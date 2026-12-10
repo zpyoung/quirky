@@ -129,9 +129,10 @@ function registeredRuntimeMethods(): Set<string> {
 }
 
 describe('mobile RPC allowlist', () => {
-  it('grants Jira reads while keeping credentials, writes, and desktop site selection private', () => {
+  it('allows Jira setup and reads without exposing issue writes or account removal', () => {
     const allowed = mobileRpcAllowlist()
     for (const method of [
+      'jira.connect',
       'jira.status',
       'jira.listIssues',
       'jira.searchIssues',
@@ -141,7 +142,6 @@ describe('mobile RPC allowlist', () => {
       expect(allowed.has(method), method).toBe(true)
     }
     for (const method of [
-      'jira.connect',
       'jira.disconnect',
       'jira.selectSite',
       'jira.createIssue',
@@ -222,12 +222,11 @@ describe('mobile RPC allowlist', () => {
     expect(missing).toEqual([])
   })
 
-  it('does not grant mobile credentials control over host updates', () => {
+  it('does not expose host rollback, recovery or lifecycle removal to phones', () => {
     const allowed = mobileRpcAllowlist()
     expect(
-      ['updater.getStatus', 'updater.check', 'updater.download', 'updater.install'].filter(
-        (method) => allowed.has(method)
-      )
+      ['managedServer.rollback', 'managedServer.recover', 'managedServer.stop', 'managedServer.forget']
+        .filter((method) => allowed.has(method))
     ).toEqual([])
   })
 
@@ -247,6 +246,7 @@ describe('mobile RPC allowlist', () => {
       'agentSession.queuedMessageUpdate',
       'agentSession.queuedMessageEditHold',
       'agentSession.queuedMessagesResume',
+      'agentSession.queuedMessagesSendAll',
       'agentSession.close',
       'agentSession.respondToApproval',
       'agentSession.respondToQuestion',
@@ -258,6 +258,7 @@ describe('mobile RPC allowlist', () => {
       'agentSession.commands',
       'agentSession.readSkillFile',
       'agentSession.history',
+      'agentSession.fork',
       'agentSession.currentRequests',
       'agentSession.subscribe',
       'agentSession.unsubscribe',

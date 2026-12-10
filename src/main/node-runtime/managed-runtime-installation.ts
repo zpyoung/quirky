@@ -24,8 +24,8 @@ const SPARED_OLDER_RELEASES = 1
 
 export type ManagedRuntimeInstallationDeps = {
   dataDirectory: string
-  /** Whether a start would run a copy found outside Quirky's releases (PATH, install folders). */
-  findExternal: () => Promise<boolean>
+  /** Which outside copy runs now, and whether it still would after a managed install. */
+  findExternal: () => Promise<'preferred' | 'fallback' | null>
   /** Told the release launches resolve to each time this reads the disk; null when none is whole. */
   onRelease?: (folder: string | null) => void
   /** Runs `work` once nothing on this host runs the runtime; rejects without running it otherwise. */
@@ -103,7 +103,8 @@ export class ManagedRuntimeInstallation {
     if (unreadable && !release?.current) {
       throw new Error(`Couldn't read the installed ${this.runtime.label} files on this host.`)
     }
-    const source = (await this.deps.findExternal()) ? 'external' : release ? 'managed' : null
+    const external = await this.deps.findExternal()
+    const source = external ? 'external' : release ? 'managed' : null
     return {
       available: pin !== null,
       version: pin?.version ?? null,
@@ -114,6 +115,7 @@ export class ManagedRuntimeInstallation {
       // A damaged copy is removable too, though no launch runs it.
       canRemove: release !== null || broken.length > 0,
       source,
+      ...(external && { externalTakesPrecedence: external === 'preferred' }),
       ...(this.runtime.refreshPin && { updatesAutomatically: true as const })
     }
   }

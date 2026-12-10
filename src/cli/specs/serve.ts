@@ -1,5 +1,5 @@
 import type { CommandSpec } from '../args'
-import { GLOBAL_FLAGS } from '../args'
+import { LOCAL_COMMAND_FLAGS } from '../args'
 
 export const SERVE_COMMAND_SPECS: CommandSpec[] = [
   {
@@ -8,7 +8,7 @@ export const SERVE_COMMAND_SPECS: CommandSpec[] = [
     usage:
       'quirky serve [--port <port>] [--bind <ip>] [--pairing-address <host>] [--allow-public | --refuse-public] [--require-e2ee-v2] [--mobile-pairing] [--no-pairing] [--grant-desktop-control] [--project-root <path>] [--recipe-json] [--supervise] [--force] [--reclaim-stale-lock [--data-root <dir>] [--yes]] [--json]',
     allowedFlags: [
-      ...GLOBAL_FLAGS,
+      ...LOCAL_COMMAND_FLAGS,
       'port',
       'bind',
       'pairing-address',
@@ -35,6 +35,7 @@ export const SERVE_COMMAND_SPECS: CommandSpec[] = [
       'Clients sign in over E2EE v2 when both sides support it. Once a client has signed in with v2 using its own credential, this host refuses that device over the older framing, which has no replay protection. --require-e2ee-v2 refuses the older framing for every client, which cuts off clients and apps released before E2EE v2.',
       'Use --recipe-json with --project-root from VM recipes to print the recipe result JSON and leave the server running.',
       'Use --mobile-pairing to print a mobile-scoped pairing QR/link instead of the default runtime-environment pairing link. To pair later without restarting, run `quirky pair`.',
+      'On a packaged macOS app serve runs Electron, which needs a desktop login; over SSH with nobody logged in, set QUIRKY_SERVE_RUNTIME=quirkyd to run the Node server instead (it has no in-app updater).',
       "A paired client cannot drive this machine's desktop (quirky computer) unless the offer was created with --grant-desktop-control.",
       'When the web client bundle is available, the server also prints a browser URL with the pairing data embedded.',
       'Exits with code 3, without starting anything, when another Quirky already serves this profile or cannot be shown to have stopped.',
@@ -58,7 +59,7 @@ export const SERVE_COMMAND_SPECS: CommandSpec[] = [
     path: ['serve', 'restore', 'resume'],
     summary: 'Resume automatic terminal restores that this host paused',
     usage: 'quirky serve restore resume [--json]',
-    allowedFlags: [...GLOBAL_FLAGS],
+    allowedFlags: [...LOCAL_COMMAND_FLAGS],
     notes: [
       'After its terminal host stops unexpectedly, or while it is overloaded, Quirky keeps restored agent sessions asleep instead of starting them all at once. Each one resumes when you open it.',
       'This clears that pause so automatic restores start again, within the normal limits. It talks to the Quirky running on this machine and never starts a server.',
@@ -70,7 +71,7 @@ export const SERVE_COMMAND_SPECS: CommandSpec[] = [
     path: ['serve', 'reset-identity'],
     summary: "Give this machine's Quirky server a new pairing identity",
     usage: 'quirky serve reset-identity [--yes] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'yes'],
+    allowedFlags: [...LOCAL_COMMAND_FLAGS, 'yes'],
     notes: [
       'Replaces the pairing key and installation id and removes every paired device, so clients must pair again. Use it on each copy of a machine image that was made after Quirky had run, so the copies stop sharing one identity.',
       'Asks for confirmation in a terminal; pass --yes to skip it. Stop Quirky (the desktop app or `quirky serve`) for this profile first; the command refuses while it runs.',
@@ -84,7 +85,7 @@ export const SERVE_COMMAND_SPECS: CommandSpec[] = [
     usage:
       'quirky serve service install [--port <port>] [--bind <ip>] [--pairing-address <host>] [--allow-public | --refuse-public] [--require-e2ee-v2] [--command <path>] [--dry-run] [--json]',
     allowedFlags: [
-      ...GLOBAL_FLAGS,
+      ...LOCAL_COMMAND_FLAGS,
       'port',
       'bind',
       'pairing-address',
@@ -111,7 +112,7 @@ export const SERVE_COMMAND_SPECS: CommandSpec[] = [
     path: ['serve', 'service', 'status'],
     summary: "Show whether this profile's quirky serve service is running",
     usage: 'quirky serve service status [--json]',
-    allowedFlags: [...GLOBAL_FLAGS],
+    allowedFlags: [...LOCAL_COMMAND_FLAGS],
     notes: [
       'Reports live, exited, or unverifiable (when the service manager cannot be asked), plus why the supervisor gave up if it did.'
     ],
@@ -121,7 +122,7 @@ export const SERVE_COMMAND_SPECS: CommandSpec[] = [
     path: ['serve', 'service', 'uninstall'],
     summary: "Stop and remove this profile's quirky serve service",
     usage: 'quirky serve service uninstall [--json]',
-    allowedFlags: [...GLOBAL_FLAGS],
+    allowedFlags: [...LOCAL_COMMAND_FLAGS],
     notes: [
       'Stops the service and removes its unit file. The terminal daemon and its sessions keep running.'
     ],

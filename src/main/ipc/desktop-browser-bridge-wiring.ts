@@ -2,13 +2,22 @@
  * Production wiring for the desktop browser bridge: which managed SSH hosts may attach, how to
  * reach their quirkyd over the paired encrypted connection, and how a forwarded command runs here.
  */
-import { randomUUID } from 'node:crypto'
-import { webContents, type BrowserWindow } from 'electron'
+import { createHash, randomUUID } from 'node:crypto'
+import { join } from 'node:path'
+import { app, webContents, type BrowserWindow } from 'electron'
 import {
   DESKTOP_BROWSER_BRIDGE_CANCEL_CAPABILITY,
+  DESKTOP_BROWSER_BRIDGE_EXPECT_URL_CAPABILITY,
+  DESKTOP_BROWSER_BRIDGE_PAGE_TOOLS_CAPABILITY,
   DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY,
-  isDesktopBrowserBridgeMethod
+  DESKTOP_BROWSER_BRIDGE_TAB_ANNOTATIONS_CAPABILITY,
+  DESKTOP_BROWSER_BRIDGE_TAB_CREATE_FOCUS_CAPABILITY,
+  isDesktopBrowserBridgeMethod,
+  isHostReachableDocument
 } from '../../shared/desktop-browser-bridge-protocol'
+import { BROWSER_ATOMIC_POINTER_RUNTIME_CAPABILITY } from '../../shared/browser-runtime-capabilities'
+import { DESKTOP_BROWSER_BRIDGE_FILE_TRANSFER_CAPABILITY } from '../../shared/desktop-browser-bridge-file-transfer-protocol'
+import { DesktopBrowserBridgeHostFiles } from '../browser/desktop-browser-bridge/desktop-browser-bridge-host-files'
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../shared/electron-remote-runtime-client-capabilities'
 import { subscribeRemoteRuntimeRequest } from '../../shared/remote-runtime-client'
 import { resolveEnvironment } from '../../shared/runtime-environment-store'
@@ -23,10 +32,7 @@ import {
   DesktopBrowserBridgeManager,
   type DesktopBrowserBridgeCandidate
 } from '../browser/desktop-browser-bridge/desktop-browser-bridge-manager'
-import {
-  executeDesktopBrowserBridgeRequest,
-  isHostReachableDocument
-} from '../browser/desktop-browser-bridge/desktop-browser-bridge-executor'
+import { executeDesktopBrowserBridgeRequest } from '../browser/desktop-browser-bridge/desktop-browser-bridge-executor'
 import { rendererResolveRemoteCliWorkspace } from '../browser/desktop-browser-bridge/desktop-browser-bridge-renderer-scope'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { RpcDispatcher } from '../runtime/rpc/dispatcher'
@@ -38,6 +44,7 @@ import { getRuntimeEnvironmentStatus } from './runtime-environments/runtime-envi
 import { isRuntimeEnvironmentManuallyDisconnected } from './runtime-environments/runtime-environment-connectivity-handlers'
 import { setDesktopBrowserBridgeControl } from './desktop-browser-bridge-reconcile'
 import { markRemoteCliDrivenWorkspace } from '../browser/desktop-browser-bridge/remote-cli-driven-workspaces'
+import { registerDesktopBrowserBridgeHostControlIpc } from './desktop-browser-bridge-host-control'
 import { persistedStore } from './ssh/ssh-ipc-context'
 import { localSshBrowserTargetIdForSession } from '../browser/local-ssh-browser-partitions'
 
@@ -46,6 +53,7 @@ const BRIDGE_CLIENT_ID = randomUUID()
 
 let manager: DesktopBrowserBridgeManager | null = null
 let stopWatchingRoutingSettings: (() => void) | null = null
+let unregisterHostControl: (() => void) | null = null
 
 function log(message: string): void {
   console.info(`[desktop-browser-bridge] ${message}`)
@@ -56,8 +64,8 @@ export function listDesktopBrowserBridgeCandidates(
   connections: Pick<SshConnectionManager, 'getState'> | null
 ): DesktopBrowserBridgeCandidate[] {
   const candidates: DesktopBrowserBridgeCandidate[] = []
-  for (const target of getSshTargetRegistryStore()?.listTargets() ?? []) {
-    if (!isRemoteCliControlAllowed(target)) {
+  for (const target of getSshTargetRegistryStore()?.getQuirkydRuntimeClaims().listTargets() ?? []) {
+    if (target.desktopBrowserControlStopped === true || !isRemoteCliControlAllowed(target)) {
       continue
     }
     if (connections?.getState(target.id)?.status !== 'connected') {
@@ -96,6 +104,7 @@ export function installDesktopBrowserBridge(options: {
     return
   }
   const { userDataPath, runtime, getMainWindow } = options
+  const hostFiles = new Map<string, DesktopBrowserBridgeHostFiles>()
   let dispatcher: RpcDispatcher | null = null
   const getDispatcher = (): RpcDispatcher => {
     dispatcher ??= new RpcDispatcher({
@@ -137,22 +146,30 @@ export function installDesktopBrowserBridge(options: {
           clientCapabilities: [
             ...ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES,
             DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY,
-            DESKTOP_BROWSER_BRIDGE_CANCEL_CAPABILITY
+            DESKTOP_BROWSER_BRIDGE_CANCEL_CAPABILITY,
+            DESKTOP_BROWSER_BRIDGE_EXPECT_URL_CAPABILITY,
+            DESKTOP_BROWSER_BRIDGE_PAGE_TOOLS_CAPABILITY,
+            BROWSER_ATOMIC_POINTER_RUNTIME_CAPABILITY,
+            DESKTOP_BROWSER_BRIDGE_TAB_ANNOTATIONS_CAPABILITY,
+            DESKTOP_BROWSER_BRIDGE_TAB_CREATE_FOCUS_CAPABILITY,
+            DESKTOP_BROWSER_BRIDGE_FILE_TRANSFER_CAPABILITY
           ]
         }
       )
     },
-    execute: (candidate, request, signal, hostRevoked) =>
+    execute: (candidate, request, signal, hostRevoked, host) =>
       executeDesktopBrowserBridgeRequest(
         request,
         {
           environmentId: candidate.environmentId,
+          targetId: candidate.targetId,
           hostLabel: candidate.hostLabel,
           resolveWorkspace: (scope) =>
             rendererResolveRemoteCliWorkspace(getMainWindow, {
               environmentId: candidate.environmentId,
               ...(scope.workspaceId ? { workspaceId: scope.workspaceId } : {}),
-              ...(scope.page ? { pageId: scope.page } : {})
+              // The renderer knows tabs, not the popups they open.
+              ...(scope.page ? { pageId: browserManager.getOwningTabIdForPage(scope.page) } : {})
             }),
           markWorkspaceDriven: markRemoteCliDrivenWorkspace,
           isHostBrowsingRouted: () => isSshTargetBrowsingRouted(candidate.targetId),
@@ -168,12 +185,32 @@ export function installDesktopBrowserBridge(options: {
           worktreeIdForPage: (browserPageId) =>
             browserManager.getWorktreeIdForTab(browserPageId) ?? null,
           dispatch: (method, params) =>
-            getDispatcher().dispatch({ id: randomUUID(), authToken: '', method, params }),
+            // Why: the SSH host's quirky CLI is an agent caller; the cursor and tab badge key off it.
+            getDispatcher().dispatch(
+              { id: randomUUID(), authToken: '', method, params },
+              { caller: { kind: 'local-cli' } }
+            ),
+          hostFiles: () => {
+            let files = hostFiles.get(candidate.environmentId)
+            if (!files) {
+              const key = createHash('sha256')
+                .update(`${userDataPath}\0${candidate.environmentId}`)
+                .digest('hex')
+                .slice(0, 16)
+              files = new DesktopBrowserBridgeHostFiles(
+                join(app.getPath('temp'), 'quirky-desktop-browser-bridge-files', key)
+              )
+              hostFiles.set(candidate.environmentId, files)
+            }
+            return files
+          },
           audit: (entry) => log(`audit ${JSON.stringify(entry)}`)
         },
         signal,
-        hostRevoked
+        hostRevoked,
+        host
       ),
+    onHostDetached: (targetId) => browserManager.endAgentCommandsFromHost(targetId),
     log
   })
   // Why: turning routing off for a host must detach it (and cancel its waiting commands) at once.
@@ -192,6 +229,10 @@ export function installDesktopBrowserBridge(options: {
     reconcile: () => manager?.reconcile(),
     resetEnvironment: (environmentId) => manager?.resetEnvironment(environmentId)
   })
+  unregisterHostControl = registerDesktopBrowserBridgeHostControlIpc(
+    getMainWindow,
+    () => persistedStore
+  )
   manager.reconcile()
 }
 
@@ -205,6 +246,8 @@ function isSshTargetBrowsingRouted(targetId: string): boolean {
 }
 
 export function disposeDesktopBrowserBridge(): void {
+  unregisterHostControl?.()
+  unregisterHostControl = null
   stopWatchingRoutingSettings?.()
   stopWatchingRoutingSettings = null
   setDesktopBrowserBridgeControl(null)

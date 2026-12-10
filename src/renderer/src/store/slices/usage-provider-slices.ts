@@ -140,8 +140,10 @@ function createUsageProviderSlice<
     const update = (patch: Partial<UsageData<T>>): void =>
       set(createUsagePatch(config.prefix, patch))
     const read = (): UsageData<T> => readUsageData<T>(get(), config.prefix)
+    let fetchSequence = 0
 
     const fetchUsage = async (opts?: { forceRefresh?: boolean }): Promise<void> => {
+      const sequence = ++fetchSequence
       try {
         const api = config.getApi()
         const scanState = (await api.getScanState()) as T['snapshot']['scanState'] | undefined
@@ -201,10 +203,21 @@ function createUsageProviderSlice<
         )
       } catch (error) {
         console.error(`Failed to fetch ${config.name} usage:`, error)
+        const current = read().scanState
+        if (sequence === fetchSequence && current?.enabled) {
+          update({
+            scanState: {
+              ...current,
+              isScanning: false,
+              lastScanError: error instanceof Error ? error.message : String(error)
+            }
+          })
+        }
       }
     }
 
     const setEnabled = async (enabled: boolean): Promise<void> => {
+      ++fetchSequence
       try {
         const nextScanState = (await config.getApi().setEnabled({ enabled })) as
           | T['snapshot']['scanState']

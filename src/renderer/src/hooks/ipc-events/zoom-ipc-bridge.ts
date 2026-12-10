@@ -33,7 +33,10 @@ export function registerZoomIpcBridge(unsubs: (() => void)[]): void {
       if (target === 'terminal') {
         return
       }
-      if (target === 'browser') {
+      if (
+        target === 'browser' &&
+        !document.activeElement?.closest('[data-browser-page-zoom-unavailable]')
+      ) {
         const browserPageId = focusedBrowserPageId(document.activeElement)
         if (browserPageId) {
           dispatchBrowserPageZoom({ browserPageId, direction })

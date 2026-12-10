@@ -119,6 +119,8 @@ export type CliStatusResult = {
     running: boolean
     pid: number | null
     desktopWindowStatus?: RuntimeDesktopWindowStatus
+    /** An update or relaunch is in progress; `overdue` means Quirky may not come back. */
+    restarting?: { reason: 'update' | 'relaunch'; since: string; overdue?: true }
   }
   runtime: {
     state: CliRuntimeState

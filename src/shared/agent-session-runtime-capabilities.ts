@@ -14,6 +14,9 @@ import { AGENT_SESSION_SHARED_SKILLS_HOST_CAPABILITY } from './native-chat-share
 import { AGENT_MENTION_RUNTIME_CAPABILITY } from './agent-mention-types'
 import { STRUCTURED_AGENT_SESSION_SURFACE_RUNTIME_CAPABILITIES } from './structured-agent-session-surface-capabilities'
 
+export const AGENT_SESSION_INTERACTION_MODE_RUNTIME_CAPABILITY =
+  'agent-session.interaction-mode.v1' as const
+
 export const AGENT_SESSION_BOUNDARY_RUNTIME_CAPABILITY =
   'agent-session.session-boundary.v1' as const
 export const AGENT_SESSION_HOST_AUTHORITY_RUNTIME_CAPABILITY =
@@ -61,18 +64,20 @@ export const AGENT_SESSION_SEND_ANSWERS_PROOF_RUNTIME_CAPABILITY =
 // capable client can render the `queued` result arm. It gates `delivery: 'queue-if-active'` and
 // the client's queueing setting and chord, never the published draft list or its card actions: a
 // host without it still publishes a message it kept unsent across a restart or a close, and both
-// clients show that card and call its actions. DARK ON PURPOSE — not in
-// AGENT_SESSION_RUNTIME_CAPABILITIES: advertising still requires the integrated Codex steer matrix (#21062) in the shipped host.
-// v1 includes `submission.queuedMessageId` on every draft hand-off: a client reads that link and
+// clients show that card and call its actions. v1 includes `submission.queuedMessageId` for
+// a draft hand-off: a client reads that link and
 // never compares a draft id with a submission id. It also publishes the queue's pause once, as
 // `queuePause` beside the list, lifted by `agentSession.queuedMessagesResume` or any turn sent
 // after it starting; while it is set every waiting card waits. `nextQueuedMessageId` beside the list
 // names the card the queue sends next once nothing runs, null while anything holds it; absent (an
 // older host) reads as null. A card carries a hold of its own when its conversion failed
-// (`send_failed`) or the host kept it unsent (`kept`). The host mechanism lands first; the constant
-// gates the rollout.
+// (`send_failed`).
 export const AGENT_SESSION_QUEUED_MESSAGES_RUNTIME_CAPABILITY =
   'agent-session.queued-messages.v1' as const
+export const AGENT_SESSION_QUEUED_AGENT_RUNTIME_CAPABILITY =
+  'agent-session.queued-agent.v1' as const
+export const AGENT_SESSION_QUEUE_SEND_ALL_RUNTIME_CAPABILITY =
+  'agent-session.queue-send-all.v1' as const
 // Why: a host advertising this edits a queued card in place (`agentSession.queuedMessageUpdate`)
 // and holds it from automatic delivery while edited (`agentSession.queuedMessageEditHold`). Apart
 // from queued-messages.v1: kept and agent-mail cards are editable with mid-turn queueing still off.
@@ -133,6 +138,9 @@ export const AGENT_SESSION_SWITCH_HARNESS_RUNTIME_CAPABILITY =
 // on a host that lacks it.
 export const AGENT_SESSION_V1_CHAT_METHODS_RUNTIME_CAPABILITY =
   'agent-session.v1-chat-methods.v1' as const
+/** The host can fork a frozen journal through a finished response, even during another reply. */
+export const AGENT_SESSION_COMPLETED_FORK_RUNTIME_CAPABILITY =
+  'agent-session.completed-fork.v1' as const
 /** The client retires acknowledged echoes even when a catch-up snapshot skips their rows. */
 export const AGENT_SESSION_SNAPSHOT_CATCH_UP_CLIENT_CAPABILITY =
   'agent-session.snapshot-catch-up.v1' as const
@@ -182,10 +190,14 @@ export const AGENT_SESSION_RUNTIME_CAPABILITIES = [
   AGENT_SESSION_ACCEPTED_SEND_RUNTIME_CAPABILITY,
   AGENT_SESSION_SEND_ANSWERS_PROOF_RUNTIME_CAPABILITY,
   AGENT_SESSION_QUEUED_COMMANDS_RUNTIME_CAPABILITY,
+  AGENT_SESSION_QUEUED_MESSAGES_RUNTIME_CAPABILITY,
+  AGENT_SESSION_QUEUE_SEND_ALL_RUNTIME_CAPABILITY,
+  AGENT_SESSION_QUEUED_AGENT_RUNTIME_CAPABILITY,
   AGENT_SESSION_QUEUED_MESSAGE_EDIT_RUNTIME_CAPABILITY,
   AGENT_SESSION_QUEUED_MESSAGE_IMAGE_EDIT_RUNTIME_CAPABILITY,
   AGENT_SESSION_CONTINUE_INTERRUPTED_RUNTIME_CAPABILITY,
   AGENT_SESSION_PERMISSION_MODES_RUNTIME_CAPABILITY,
+  AGENT_SESSION_INTERACTION_MODE_RUNTIME_CAPABILITY,
   ...STRUCTURED_AGENT_SESSION_SURFACE_RUNTIME_CAPABILITIES,
   ...AGENT_SESSION_ATTENTION_RUNTIME_CAPABILITIES,
   AGENT_SESSION_WORKSPACE_SLEEP_MARK_RUNTIME_CAPABILITY,
@@ -201,6 +213,7 @@ export const AGENT_SESSION_RUNTIME_CAPABILITIES = [
   AGENT_SESSION_PHONE_ATTACHMENTS_RUNTIME_CAPABILITY,
   AGENT_SESSION_TURN_ITEM_CAPABILITY,
   AGENT_SESSION_V1_CHAT_METHODS_RUNTIME_CAPABILITY,
+  AGENT_SESSION_COMPLETED_FORK_RUNTIME_CAPABILITY,
   AGENT_SESSION_SWITCH_HARNESS_RUNTIME_CAPABILITY,
   AGENT_SESSION_BACKGROUND_TASK_ROW_STOP_CAPABILITY,
   AGENT_SESSION_BACKGROUND_TASK_CHILD_VIEWS_CAPABILITY,

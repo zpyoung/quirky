@@ -15,7 +15,7 @@ export function isEditableTarget(target: EventTarget | null): boolean {
   }
 
   // Input proxies are editable, but global shortcuts must still work in their terminal or device.
-  if (target.matches(INPUT_PROXY_SELECTOR)) {
+  if (target.matches(`${INPUT_PROXY_SELECTOR}, ${BROWSER_KEYBOARD_PROXY_SELECTOR}`)) {
     return false
   }
 

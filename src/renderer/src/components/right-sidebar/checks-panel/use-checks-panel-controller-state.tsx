@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useRef, useState, type SetStateAction } from 'react'
+import { useSidebarPanelVisible } from '../dock-panel-visibility'
 import { useWorktreeGitOwnerTarget } from '../worktree-git-owner-target'
 import { useAppStore, type AppState } from '@/store'
 import { useActiveWorktree, useRepoById } from '@/store/selectors'
@@ -34,7 +35,7 @@ export function useChecksPanelControllerState() {
   // Why: the sidebar stays mounted when closed (perf); gate polling on visibility so we don't fetch checks/comments or poll cwd while hidden.
   const rightSidebarOpen = useAppStore((s) => s.rightSidebarOpen)
   const rightSidebarTab = useAppStore((s) => s.rightSidebarTab)
-  const isPanelVisible = rightSidebarOpen && rightSidebarTab === 'checks'
+  const isPanelVisible = useSidebarPanelVisible('checks')
 
   // Follow the active terminal's cwd so linked-PR/checks track the worktree it's operating in (e.g. across a stack), else the sidebar selection.
   const defaultActiveWorktree = useActiveWorktree()

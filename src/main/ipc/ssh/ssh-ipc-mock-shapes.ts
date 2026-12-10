@@ -9,6 +9,7 @@ export type MockCallbacksRef = { current: unknown }
 
 export type SshStoreMock = {
   listTargets: Mock
+  getQuirkydRuntimeClaims: () => { listTargets: Mock }
   listSuppressedSshConfigAliases: Mock
   getTarget: Mock
   addTarget: Mock

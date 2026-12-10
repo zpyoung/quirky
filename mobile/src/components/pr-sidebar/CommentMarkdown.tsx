@@ -3,6 +3,8 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { openExternalLink } from '../../platform/external-link'
 import { ChevronDown, ChevronRight } from 'lucide-react-native'
 import { colors, radii, spacing, typography } from '../../theme/mobile-theme'
+import { themedStyleSheet } from '../../theme/themed-styles'
+import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
 import { MermaidDiagram } from './MermaidDiagram'
 import { isAllowedMarkdownLinkUrl } from './markdown-link-scheme'
 import {
@@ -24,6 +26,7 @@ type Props = {
 // on mount; this renders a small block model and falls back to plain text on any
 // parse error, so it can never crash the comment list.
 export function CommentMarkdown({ content, variant = 'comment' }: Props) {
+  useMobileColorScheme()
   const base = variant === 'document' ? typography.bodySize : 13
   const blocks = useMemo<MarkdownBlock[] | null>(() => {
     try {
@@ -57,6 +60,7 @@ function DetailsBlock({
   body: MarkdownBlock[]
   base: number
 }) {
+  useMobileColorScheme()
   const [open, setOpen] = useState(false)
   const Chevron = open ? ChevronDown : ChevronRight
   return (
@@ -81,6 +85,7 @@ function DetailsBlock({
 }
 
 function BlockView({ block, base }: { block: MarkdownBlock; base: number }) {
+  useMobileColorScheme()
   switch (block.kind) {
     case 'details':
       return <DetailsBlock summary={block.summary} body={block.body} base={base} />
@@ -168,6 +173,7 @@ function TableBlock({
   block: Extract<MarkdownBlock, { kind: 'table' }>
   base: number
 }) {
+  useMobileColorScheme()
   const columnCount = Math.max(block.headers.length, ...block.rows.map((r) => r.length), 1)
   const columns = Array.from({ length: columnCount }, (_, c) => c)
   return (
@@ -204,6 +210,7 @@ function TableBlock({
 }
 
 function Inline({ text, base }: { text: string; base: number }) {
+  useMobileColorScheme()
   const tokens = useMemo<InlineToken[]>(() => {
     try {
       return parseInline(text)
@@ -248,7 +255,7 @@ function Inline({ text, base }: { text: string; base: number }) {
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   paragraph: { color: colors.textPrimary, marginBottom: spacing.sm },
   heading: { color: colors.textPrimary, fontWeight: '700', marginBottom: spacing.xs },
   bold: { fontWeight: '700' },
@@ -320,4 +327,4 @@ const styles = StyleSheet.create({
   },
   tableHeaderText: { color: colors.textPrimary, fontWeight: '700' },
   tableCellText: { color: colors.textPrimary }
-})
+}))

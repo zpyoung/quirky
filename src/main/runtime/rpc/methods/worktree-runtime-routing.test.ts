@@ -311,15 +311,16 @@ describe('worktree.rm waits for the delete only for clients that can show it', (
 
   async function dispatchRm(
     runtime: QuirkyRuntimeService,
-    clientCapabilities: readonly RuntimeCapability[] | undefined
-  ): Promise<void> {
+    clientCapabilities: readonly RuntimeCapability[] | undefined,
+    extraParams: Record<string, unknown> = {}
+  ) {
     const dispatcher = new RpcDispatcher({ runtime, methods: WORKTREE_METHODS })
-    await dispatcher.dispatch(
+    return dispatcher.dispatch(
       {
         id: 'req-1',
         authToken: 'tok',
         method: 'worktree.rm',
-        params: { worktree: 'id:wt-1', hostId: 'local' }
+        params: { worktree: 'id:wt-1', hostId: 'local', ...extraParams }
       },
       { clientCapabilities }
     )
@@ -351,6 +352,33 @@ describe('worktree.rm waits for the delete only for clients that can show it', (
       expect.not.objectContaining({ waitForBackgroundRemoval: true })
     )
   })
+
+  it('waits for a caller that asks for the outcome, such as the CLI', async () => {
+    const runtime = makeRuntime()
+    vi.mocked(runtime.removeManagedWorktree).mockRejectedValue(
+      new Error('working trees containing submodules cannot be moved or removed')
+    )
+
+    const response = await dispatchRm(runtime, undefined, { waitForBackgroundRemoval: true })
+
+    expect(runtime.removeManagedWorktree).toHaveBeenCalledWith(
+      'id:wt-1',
+      expect.objectContaining({ waitForBackgroundRemoval: true })
+    )
+    expect(response).toMatchObject({
+      ok: false,
+      error: { message: expect.stringContaining('containing submodules') }
+    })
+  })
+
+  it('does not call an accepted, still-running delete removed', async () => {
+    const runtime = makeRuntime()
+    vi.mocked(runtime.removeManagedWorktree).mockResolvedValue({ removing: true })
+
+    const response = await dispatchRm(runtime, [])
+
+    expect(response).toMatchObject({ ok: true, result: { removed: false, removing: true } })
+  })
 })
 
 describe('worktree.rm host qualification', () => {
@@ -381,6 +409,7 @@ describe('worktree.rm host qualification', () => {
     runHooks: false,
     allowUnverifiedPtyStop: false,
     allowFailedArchiveHook: false,
+    waitForBackgroundRemoval: false,
     ...(hostId ? { hostId } : {})
   })
 
@@ -592,6 +621,7 @@ describe('worktree.rm waivers travel on their own fields', () => {
     runHooks: false,
     allowUnverifiedPtyStop: false,
     allowFailedArchiveHook: false,
+    waitForBackgroundRemoval: false,
     hostId: 'local',
     ...overrides
   })

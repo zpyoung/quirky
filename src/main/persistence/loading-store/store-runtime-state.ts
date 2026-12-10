@@ -14,6 +14,8 @@ import {
 } from '../../terminal-scrollback-snapshots'
 import { ProtectedSecretPersistence } from '../../protected-secret-persistence'
 import { getDataFile, getGithubCacheFile } from './user-data-path'
+import { GitHubCacheRows } from './github-cache-persistence'
+import { isSqliteAvailable } from '../../sqlite/sync-database'
 import { dirname, join } from 'node:path'
 import { STALE_DURABLE_WRITE_TEMP_AGE_MS } from '../tracking-repos/worktree-metadata-normalization'
 import type { ProjectGroupPersistenceOperations } from '../tracking-repos/project-group-operations'
@@ -91,6 +93,8 @@ export class StoreRuntimeState {
   pendingAutomationRunsAfter: readonly AutomationRun[] | undefined
   githubCacheDirty = false
   githubCacheGeneration = 0
+  readonly githubCacheRows: GitHubCacheRows | null
+  githubCacheTimer: ReturnType<typeof setTimeout> | null = null
   pendingGithubCacheWrite: Promise<void> | null = null
   readonly staleGithubCacheTempCleanup: Promise<void>
   /** Reclaim compatibility-export temps left by a process killed during rename. */
@@ -125,6 +129,7 @@ export class StoreRuntimeState {
 
   constructor(options: StoreRuntimeOptions = {}) {
     this.dataFile = options.dataFile ?? getDataFile()
+    this.githubCacheRows = isSqliteAvailable() ? new GitHubCacheRows(this.dataFile) : null
     this.storageAuthority = options.storageAuthority ?? 'desktop'
     this.profileStateAuthority = options.profileStateAuthority
     this.paneShellPath = options.paneShellPath ?? resolveNewPaneShellPath

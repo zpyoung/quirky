@@ -1,10 +1,10 @@
-import { StyleSheet } from 'react-native'
 import { colors, radii, spacing, typography } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
 
 /** Phone touch targets: a control is at least this tall. */
 export const TOUCH_TARGET = 44
 
-export const needsYouStyles = StyleSheet.create({
+export const needsYouStyles = themedStyleSheet(() => ({
   content: { paddingBottom: spacing.xl },
   sectionHeader: {
     flexDirection: 'row',
@@ -161,4 +161,4 @@ export const needsYouStyles = StyleSheet.create({
     letterSpacing: 0.5
   },
   back: { minHeight: TOUCH_TARGET, justifyContent: 'center', alignSelf: 'flex-start' }
-})
+}))

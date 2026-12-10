@@ -1,6 +1,11 @@
-import { colors } from './mobile-theme'
+import { useSyncExternalStore } from 'react'
+import {
+  getMobileColorScheme,
+  subscribeMobileColorScheme,
+  type MobileColorScheme
+} from './mobile-theme'
 
-/** Quirky Mobile is dark-only, so every screen reads the one palette. */
-export function useMobileColors(): typeof colors {
-  return colors
+// Call in every component that reads `colors` or themed styles while rendering, so a scheme change repaints it.
+export function useMobileColorScheme(): MobileColorScheme {
+  return useSyncExternalStore(subscribeMobileColorScheme, getMobileColorScheme)
 }

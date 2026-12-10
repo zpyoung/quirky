@@ -17,6 +17,9 @@ import {
 import { AGENT_SESSION_PERMISSION_MODES_RUNTIME_CAPABILITY } from '../../../src/shared/agent-session-permission-modes-capability'
 import {
   AGENT_SESSION_PHONE_ATTACHMENTS_RUNTIME_CAPABILITY,
+  AGENT_SESSION_INTERACTION_MODE_RUNTIME_CAPABILITY,
+  AGENT_SESSION_QUEUE_SEND_ALL_RUNTIME_CAPABILITY,
+  AGENT_SESSION_QUEUED_AGENT_RUNTIME_CAPABILITY,
   AGENT_SESSION_REWIND_UNDO_RUNTIME_CAPABILITY,
   AGENT_SESSION_SWITCH_HARNESS_RUNTIME_CAPABILITY
 } from '../../../src/shared/agent-session-runtime-capabilities'
@@ -35,6 +38,8 @@ export type StructuredAgentSessionHostSupport = {
   queuedMessageEdit?: boolean
   /** Save may replace a queued card's images; an older host edits its text only. */
   queuedMessageImageEdit?: boolean
+  queueSendAll?: boolean
+  queuedAgent?: boolean
   /** The host publishes every session's status on one stream. A host from before phones could
    *  read it refuses the call, which reads the same as its absence. */
   statusFeed: boolean
@@ -46,6 +51,7 @@ export type StructuredAgentSessionHostSupport = {
   conversationStop: boolean
   /** The host applies each chat's permission mode; 1.4.225–1.4.226 do without advertising it. */
   permissionModes: boolean
+  interactionMode?: boolean
   /** The host keeps long output whole and serves it with `agentSession.item`. */
   itemDetail: boolean
   /** The phone may upload files into the host's chat attachment store. */
@@ -73,11 +79,16 @@ export function structuredAgentSessionHostSupport(
     queuedMessageImageEdit: capabilities.includes(
       AGENT_SESSION_QUEUED_MESSAGE_IMAGE_EDIT_RUNTIME_CAPABILITY
     ),
+    queueSendAll: capabilities.includes(AGENT_SESSION_QUEUE_SEND_ALL_RUNTIME_CAPABILITY),
+    ...(capabilities.includes(AGENT_SESSION_QUEUED_AGENT_RUNTIME_CAPABILITY)
+      ? { queuedAgent: true }
+      : {}),
     statusFeed: capabilities.includes(AGENT_SESSION_STATUS_FEED_RUNTIME_CAPABILITY),
     quietRepeatedStop: capabilities.includes(AGENT_SESSION_REPEATED_STOP_RUNTIME_CAPABILITY),
     sendOptions: capabilities.includes(AGENT_SESSION_SEND_OPTIONS_RUNTIME_CAPABILITY),
     conversationStop: capabilities.includes(AGENT_SESSION_CONVERSATION_STOP_RUNTIME_CAPABILITY),
     permissionModes: capabilities.includes(AGENT_SESSION_PERMISSION_MODES_RUNTIME_CAPABILITY),
+    interactionMode: capabilities.includes(AGENT_SESSION_INTERACTION_MODE_RUNTIME_CAPABILITY),
     itemDetail: capabilities.includes(AGENT_SESSION_ITEM_DETAIL_RUNTIME_CAPABILITY),
     phoneAttachments: capabilities.includes(AGENT_SESSION_PHONE_ATTACHMENTS_RUNTIME_CAPABILITY),
     switchHarness: capabilities.includes(AGENT_SESSION_SWITCH_HARNESS_RUNTIME_CAPABILITY),

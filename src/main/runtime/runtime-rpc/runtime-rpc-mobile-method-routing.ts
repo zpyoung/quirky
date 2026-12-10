@@ -6,6 +6,8 @@ import { PAIRED_DESKTOP_METHODS } from './runtime-rpc-mobile-paired-desktop-meth
 export type MobileRpcMethodRoute = 'execution-host' | 'paired-desktop'
 
 export const EXECUTION_HOST_METHODS = [
+  'accounts.antigravityList',
+  'accounts.antigravitySelect',
   // Asks belong to the host whose terminal the agent runs in.
   'ask.answer',
   'ask.cancel',
@@ -21,6 +23,7 @@ export const EXECUTION_HOST_METHODS = [
   'agentTeams.prepareLaunch',
   'agentTeams.tmuxCompat',
   'browser.back',
+  'browser.certificate.proceed',
   'browser.dialogAccept',
   'browser.dialogDismiss',
   'browser.forward',
@@ -32,9 +35,11 @@ export const EXECUTION_HOST_METHODS = [
   'browser.mouseMove',
   'browser.mouseUp',
   'browser.mouseWheel',
+  'browser.pagePromptAnswer',
   'browser.reload',
   'browser.screencast',
   'browser.screencast.unsubscribe',
+  'browser.stop',
   'browser.tabCreate',
   'browser.viewport',
   // Focus belongs to the host running the chat the phone is looking at.
@@ -143,6 +148,7 @@ export const EXECUTION_HOST_METHODS = [
   'preflight.check',
   'preflight.detectAgents',
   'preflight.detectRemoteAgents',
+  'preflight.refreshAgents',
   'hostedReview.create',
   'hostedReview.createStacked',
   'hostedReview.forBranch',
@@ -159,7 +165,12 @@ export const EXECUTION_HOST_METHODS = [
   'orchestration.workerAutoClose',
   'orchestration.workerKeepOpen',
   'projectGroup.list',
+  'repo.add',
   'repo.baseRefDefault',
+  'repo.cloneCancel',
+  'repo.cloneCancellable',
+  'repo.create',
+  'repo.defaultCreateParent',
   'repo.gitAvailable',
   'repo.hooks',
   'repo.list',

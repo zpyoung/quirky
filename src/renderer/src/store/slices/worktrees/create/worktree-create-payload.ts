@@ -21,6 +21,7 @@ export type CreateWorktreeCallOptions = {
   /** A terminal agent the owning host may plan from its own settings; `startup` stays the fallback. */
   hostAgentLaunch?: HostAgentLaunch
   setupOnly?: boolean
+  /** SHA-256 of the approved setup content; the host checks it against the created branch. */
   approvedSetupHash?: string
   /** True only when `name` came from the creature-name generator; gates host-side retirement. */
   nameWasGenerated?: boolean
@@ -73,8 +74,10 @@ function sharedCreateFields(
     ...(attempt.branchNameOverride ? { branchNameOverride: attempt.branchNameOverride } : {}),
     ...(options?.branchIntent ? { branchIntent: options.branchIntent } : {}),
     setupDecision: request.setupDecision,
-    ...(options?.approvedSetupHash ? { approvedSetupHash: options.approvedSetupHash } : {}),
     ...(options?.setupOnly !== undefined ? { setupOnly: options.setupOnly } : {}),
+    ...(options?.approvedSetupHash !== undefined
+      ? { approvedSetupHash: options.approvedSetupHash }
+      : {}),
     sparseCheckout: request.sparseCheckout,
     ...(request.displayName ? { displayName: request.displayName } : {}),
     ...((request.displayNameKind ?? options?.displayNameKind)

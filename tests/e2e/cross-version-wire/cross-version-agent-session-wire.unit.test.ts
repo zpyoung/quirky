@@ -25,6 +25,7 @@ import { openTestAgentSessionRecordStore } from '../../../src/main/runtime/agent
 import type { AgentSessionSubscribeEvent } from '../../../src/shared/agent-session-wire'
 import {
   AGENT_SESSION_ACCEPTED_SEND_RUNTIME_CAPABILITY,
+  AGENT_SESSION_COMPLETED_FORK_RUNTIME_CAPABILITY,
   AGENT_SESSION_CONVERSATION_STOP_RUNTIME_CAPABILITY,
   AGENT_SESSION_PENDING_SEND_RESULT_RUNTIME_CAPABILITY,
   AGENT_SESSION_QUESTION_ANSWERS_RUNTIME_CAPABILITY,
@@ -51,7 +52,9 @@ import {
 } from './structured-agent-session-host-fixture'
 import {
   attachParams,
+  completedForkParams,
   createIntentParams,
+  FORK_METHOD,
   NOW,
   paramsFor,
   resetOperationIds,
@@ -369,6 +372,55 @@ describe('cross-version structured agent sessions', () => {
         }
       }
     })
+
+    it.each([
+      { name: 'chosen response', completed: { throughItemId: 'reply-1' }, working: false },
+      { name: 'live reply', completed: {}, working: true },
+      {
+        name: 'side question',
+        completed: { throughItemId: 'reply-1', sideQuestion: 'What does this mean?' },
+        working: false
+      }
+    ])(
+      'accepts completed-fork params for $name only on a capable host',
+      async ({ completed, working }) => {
+        const params = completedForkParams(completed)
+        expect(current.capabilities).toContain(AGENT_SESSION_COMPLETED_FORK_RUNTIME_CAPABILITY)
+        for (const build of [current, baseline]) {
+          const hostCalls = structuredHostStub(SESSION, WORKSPACE)
+          hostCalls.getRecord.mockReturnValue({
+            sessionId: SESSION,
+            location: { executionHostId: 'local', workspaceId: WORKSPACE, workspaceKind: 'folder' },
+            lease: { runtimeFence: 1 }
+          })
+          hostCalls.isWorking.mockResolvedValue(working)
+          await build.installStructuredHost(installableHost(hostCalls))
+          try {
+            const replies = await callBuild(build, FORK_METHOD, params, {
+              clientKind: 'runtime',
+              clientCapabilities: current.capabilities
+            })
+            if (build.capabilities.includes(AGENT_SESSION_COMPLETED_FORK_RUNTIME_CAPABILITY)) {
+              // A valid request finds an empty journal. Refuse without creating or sending anything.
+              expect(replies).toMatchObject([
+                { ok: true, result: { ok: false, reason: working ? 'busy' : 'no-response' } }
+              ])
+              expect(hostCalls.journalSnapshot).toHaveBeenCalledExactlyOnceWith(SESSION)
+            } else {
+              const code = build.methodNames.includes(FORK_METHOD)
+                ? 'invalid_argument'
+                : 'method_not_found'
+              expect(replies).toMatchObject([{ ok: false, error: { code } }])
+              expect(hostCalls.getRecord).not.toHaveBeenCalled()
+            }
+            expect(hostCalls.create).not.toHaveBeenCalled()
+            expect(hostCalls.send).not.toHaveBeenCalled()
+          } finally {
+            await build.installStructuredHost(null)
+          }
+        }
+      }
+    )
 
     it('takes structured question answers exactly where the host advertises them', async () => {
       // A client sends `answers` only on this capability, so the two must never disagree:

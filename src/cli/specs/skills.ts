@@ -1,5 +1,5 @@
 import type { CommandSpec } from '../args'
-import { GLOBAL_FLAGS } from '../args'
+import { GLOBAL_FLAGS, LOCAL_COMMAND_FLAGS } from '../args'
 
 export const SKILL_COMMAND_SPECS: CommandSpec[] = [
   {
@@ -40,7 +40,7 @@ export const SKILL_COMMAND_SPECS: CommandSpec[] = [
     usage:
       'quirky skills install [--skill <name>]... [--all] [--agent <name>[,<name>]] ' +
       '[--local] [--dry-run] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'skill', 'all', 'agent', 'local', 'dry-run'],
+    allowedFlags: [...LOCAL_COMMAND_FLAGS, 'skill', 'all', 'agent', 'local', 'dry-run'],
     notes: [
       'Reads the bundled skill registry locally without contacting the Quirky runtime.',
       'Resolves to the same `npx skills@<pinned> add <repo>/tree/<commit> --skill <name> ...` ' +
@@ -75,7 +75,7 @@ export const SKILL_COMMAND_SPECS: CommandSpec[] = [
     usage:
       'quirky skills update [--skill <name>]... [--all] [--agent <name>[,<name>]] ' +
       '[--local] [--dry-run] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'skill', 'all', 'agent', 'local', 'dry-run'],
+    allowedFlags: [...LOCAL_COMMAND_FLAGS, 'skill', 'all', 'agent', 'local', 'dry-run'],
     notes: [
       'Reads the bundled skill registry locally without contacting the Quirky runtime.',
       'Runs the same pinned `npx skills add` command as `quirky skills install`, which ' +

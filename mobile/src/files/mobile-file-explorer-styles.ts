@@ -1,7 +1,8 @@
 import { StyleSheet } from 'react-native'
 import { colors, radii, spacing, typography } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
 
-export const fileExplorerStyles = StyleSheet.create({
+export const fileExplorerStyles = themedStyleSheet(() => ({
   container: {
     flex: 1,
     backgroundColor: colors.bgBase
@@ -17,6 +18,15 @@ export const fileExplorerStyles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.md,
     paddingHorizontal: spacing.md
+  },
+  searchInput: {
+    flex: 1,
+    minWidth: 96,
+    minHeight: 36,
+    paddingHorizontal: spacing.sm,
+    borderRadius: radii.input,
+    color: colors.textPrimary,
+    backgroundColor: colors.bgRaised
   },
   backButton: {
     width: 36,
@@ -120,4 +130,4 @@ export const fileExplorerStyles = StyleSheet.create({
     color: colors.textSecondary,
     fontSize: typography.bodySize
   }
-})
+}))

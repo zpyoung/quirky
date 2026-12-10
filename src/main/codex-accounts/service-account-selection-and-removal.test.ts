@@ -1,6 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { installFakeAppEnvironment } from '../../../config/scripts/vitest-host-ports-setup'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   createCodexAuthJson,
@@ -131,6 +131,14 @@ describe('CodexAccountService config sync', () => {
       rateLimits as never,
       runtimeHome as never
     )
+
+    const nextAuth = join(secondManagedHomePath, 'auth.json')
+    unlinkSync(nextAuth)
+    await expect(service.selectAccount('account-2')).rejects.toThrow(
+      'Sign in to this Codex account'
+    )
+    expect(service.listAccounts().activeAccountId).toBe('account-1')
+    writeFileSync(nextAuth, secondAuth, { mode: 0o600 })
 
     await service.selectAccount('account-2')
 

@@ -14,7 +14,8 @@ export const METADATA_KEYS = [
   'imageHeight',
   'scrollOffsetX',
   'scrollOffsetY',
-  'timestamp'
+  'timestamp',
+  'zoomFactor'
 ] as const
 
 export enum BrowserScreencastOpcode {
@@ -33,6 +34,8 @@ export type BrowserScreencastFrameMetadata = {
   scrollOffsetX?: number
   scrollOffsetY?: number
   timestamp?: number
+  /** The page's zoom; older hosts omit it. */
+  zoomFactor?: number
 }
 
 export type BrowserScreencastFrame = {

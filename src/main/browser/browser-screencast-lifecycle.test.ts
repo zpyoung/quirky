@@ -2,7 +2,7 @@ import { Buffer } from 'node:buffer'
 import { EventEmitter } from 'node:events'
 import { describe, expect, it, vi } from 'vitest'
 
-import { createBrowserScreencastMessageHandler } from './browser-screencast-cdp-events'
+import { createBrowserScreencastFrameHandler } from './browser-screencast-cdp-events'
 import { startBrowserScreencast } from './browser-screencast-stream'
 
 function createWebContents() {
@@ -21,7 +21,12 @@ function createWebContents() {
     attached = false
   })
   debuggerApi.sendCommand = vi.fn(async () => ({}))
-  return { isDestroyed: vi.fn(() => false), isCrashed: vi.fn(() => false), debugger: debuggerApi }
+  return {
+    isDestroyed: vi.fn(() => false),
+    isCrashed: vi.fn(() => false),
+    getZoomFactor: vi.fn(() => 1),
+    debugger: debuggerApi
+  }
 }
 
 describe('browser screencast lifecycle', () => {
@@ -47,7 +52,7 @@ describe('browser screencast lifecycle', () => {
       data: Buffer.from('live-frame').toString('base64'),
       metadata: {}
     })
-    expect(onFrame).toHaveBeenCalledOnce()
+    await vi.waitFor(() => expect(onFrame).toHaveBeenCalledOnce())
 
     await session.updateViewport({
       viewportWidth: 800,
@@ -55,10 +60,14 @@ describe('browser screencast lifecycle', () => {
       deviceScaleFactor: 2,
       mobile: true
     })
-    expect(webContents.debugger.sendCommand).toHaveBeenLastCalledWith(
-      'Page.captureScreenshot',
-      expect.anything()
-    )
+    expect(
+      session.isViewportApplied?.({
+        viewportWidth: 800,
+        viewportHeight: 600,
+        deviceScaleFactor: 2,
+        mobile: true
+      })
+    ).toBe(true)
     expect(webContents.debugger.sendCommand).toHaveBeenCalledWith(
       'Emulation.setDeviceMetricsOverride',
       { width: 800, height: 600, deviceScaleFactor: 2, mobile: true }
@@ -78,7 +87,7 @@ describe('browser screencast lifecycle', () => {
     await session.done
   })
 
-  it('restarts the screencast and retimes the pacer when the shared frame budget changes', async () => {
+  it('restarts the screencast and retimes the pacer when its lane frame budget changes', async () => {
     const webContents = createWebContents()
     const onFrame = vi.fn()
     const session = await startBrowserScreencast(webContents as never, {
@@ -91,7 +100,7 @@ describe('browser screencast lifecycle', () => {
       onFrame
     })
 
-    await session.updateFrameBudget({
+    await session.firstLane.updateFrameBudget({
       quality: 60,
       maxWidth: 975,
       maxHeight: 844,
@@ -114,6 +123,7 @@ describe('browser screencast lifecycle', () => {
       })
     }
     emitFrame(1)
+    await vi.waitFor(() => expect(onFrame).toHaveBeenCalledOnce())
     emitFrame(2)
     // Why: the new interval only takes effect if the pacer reads it live off the shared
     // options; a pinned creator interval would let both frames straight through.
@@ -124,10 +134,8 @@ describe('browser screencast lifecycle', () => {
   })
 
   it('acks malformed frames when Chromium supplied a valid session id', () => {
-    const webContents = createWebContents()
     const ackScreencastFrame = vi.fn()
-    const handler = createBrowserScreencastMessageHandler({
-      dbg: webContents.debugger as never,
+    const handler = createBrowserScreencastFrameHandler({
       options: {
         format: 'jpeg',
         quality: 70,
@@ -140,15 +148,16 @@ describe('browser screencast lifecycle', () => {
       isClosed: () => false,
       isStopping: () => false,
       queueFrame: vi.fn(),
+      isDuplicateRawLiveFrame: () => false,
+      paceDuplicateAck: vi.fn(),
       ackScreencastFrame,
       scheduleNavigationFrameCapture: vi.fn(),
       clearNavigationCaptureTimer: vi.fn(),
       bumpSnapshotGeneration: vi.fn(),
-      observeGuestViewSize: () => false,
-      setDialogOpen: vi.fn()
+      observeGuestViewSize: () => false
     })
 
-    handler({}, 'Page.screencastFrame', { sessionId: 42, data: '' })
+    handler({ sessionId: 42, data: '' })
     expect(ackScreencastFrame).toHaveBeenCalledOnce()
     expect(ackScreencastFrame).toHaveBeenCalledWith(42)
   })

@@ -1,3 +1,4 @@
+import { useId } from 'react'
 import { Terminal } from 'lucide-react'
 import type {
   AgentLaunchOptionSelection,
@@ -90,6 +91,7 @@ export function SourceControlActionRecipeRow<ActionId extends AiActionId>({
   onDiscard,
   onSave
 }: SourceControlActionRecipeRowProps<ActionId>): React.JSX.Element {
+  const fieldId = useId()
   const templateDirty =
     hasUnsavedChanges ?? JSON.stringify(draftValue) !== JSON.stringify(baseValue)
   const launchAgent = resolveAgentArgsPlaceholderAgent(selectedAgent, defaultTuiAgent)
@@ -176,13 +178,14 @@ export function SourceControlActionRecipeRow<ActionId extends AiActionId>({
           />
         ) : (
           <div className="space-y-2">
-            <Label className="text-[11px] text-muted-foreground">
+            <Label className="text-xs" htmlFor={`${fieldId}-args`}>
               {translate(
                 'auto.components.settings.SourceControlAiActionRecipeDefaults.2cb4bb7e5d',
                 'CLI arguments'
               )}
             </Label>
             <Input
+              id={`${fieldId}-args`}
               value={draftValue.agentArgs}
               spellCheck={false}
               placeholder={agentArgsPlaceholder}
@@ -192,13 +195,14 @@ export function SourceControlActionRecipeRow<ActionId extends AiActionId>({
           </div>
         )}
         <div className="space-y-2">
-          <Label className="text-[11px] text-muted-foreground">
+          <Label className="text-xs" htmlFor={`${fieldId}-template`}>
             {translate(
               'auto.components.settings.SourceControlAiActionRecipeDefaults.fb09da4345',
               'Command template'
             )}
           </Label>
           <textarea
+            id={`${fieldId}-template`}
             value={draftValue.commandInputTemplate}
             rows={3}
             spellCheck={false}

@@ -2,7 +2,8 @@ import { getStoredRepoSshConnectionId } from '../repo-execution-host'
 import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import type { Repo } from '../../shared/repo-types'
-import { getEffectiveHooks, hasHooksFile, hasUnrecognizedQuirkyYamlKeys, loadHooks } from '../hooks'
+import { getEffectiveHooks, hasHooksFile, loadHooks } from '../hooks'
+import { inspectWorkspaceHooks } from '../workspace-hook-inspection'
 import {
   getDefaultTabCommandTrustContent,
   getEffectiveSetupRunPolicy
@@ -56,15 +57,10 @@ export class RuntimeRepositoryHooksCommands {
         return { status: 'ok' as const, ...source }
       }
     }
-    const has = hasHooksFile(repo.path)
-    const loaded = has ? loadHooks(repo.path) : null
-    const hooks = isFolderRepo(repo) && loaded ? { scripts: loaded.scripts } : loaded
-    return {
-      status: 'ok' as const,
-      hasHooks: has,
-      hooks,
-      mayNeedUpdate: has && !hooks && hasUnrecognizedQuirkyYamlKeys(repo.path)
-    }
+    const inspected = await inspectWorkspaceHooks(repo.path)
+    return isFolderRepo(repo) && inspected.hooks
+      ? { ...inspected, hooks: { scripts: inspected.hooks.scripts } }
+      : inspected
   }
 
   async inspectRepoSetupScriptImports(repoSelector: string) {

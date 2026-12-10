@@ -1,28 +1,19 @@
-import type { AgentSessionProcessIdentity } from '../../shared/agent-session-record'
+import type { StructuredProviderRelayPlacement } from '../runtime/structured-provider-relay'
 import type {
   ProviderRelayAttachResult,
   ProviderRelayExit
 } from '../daemon/daemon-provider-relay-protocol'
-import type { ProviderRelayChannel } from '../provider-relay/provider-relay-channel'
 import { isProviderRecord } from '../provider-process/provider-json-record'
 import type { CodexRelayJournalBarrier } from './codex-app-server-connection-types'
 import type { CodexAppServerTransport, CodexTransportRecords } from './codex-app-server-transport'
 import { CodexRelayReplay, parseCodexRelayLine } from './codex-relay-replay'
 
-export type CodexRelayPlacement = {
-  channel: ProviderRelayChannel
-  relayId: string
-  pid: number
-  reattaching: boolean
-  fromSeq: number
-  knownReleasedThrough?: number
-  process?: AgentSessionProcessIdentity
-}
-
 const ACK_INTERVAL_MS = 1000
 const EXIT_PROOF_MS = 5000
 
-export function createCodexRelayTransport(placement: CodexRelayPlacement): CodexAppServerTransport {
+export function createCodexRelayTransport(
+  placement: StructuredProviderRelayPlacement
+): CodexAppServerTransport {
   const { channel, relayId } = placement
   let records: CodexTransportRecords
   let unbind: (() => void) | undefined
@@ -100,6 +91,7 @@ export function createCodexRelayTransport(placement: CodexRelayPlacement): Codex
     if (
       journal &&
       !disconnected &&
+      !detaching &&
       !ackTimer &&
       !ackInFlight &&
       (exit ? awaitingExit : consumed > acked)
@@ -183,8 +175,9 @@ export function createCodexRelayTransport(placement: CodexRelayPlacement): Codex
     detaching = true
     let detachSent = false
     try {
-      ack()
       await Promise.allSettled([ackInFlight, lastWrite])
+      ack()
+      await ackInFlight
       if (exit || closePending || disconnected) {
         return false
       }
@@ -255,7 +248,11 @@ export function createCodexRelayTransport(placement: CodexRelayPlacement): Codex
           }
         },
         exit: observeExit,
-        ackWanted: () => ack(),
+        ackWanted: () => {
+          if (!detaching) {
+            ack()
+          }
+        },
         disconnected: () => {
           notifyExit?.()
           releaseChannel()

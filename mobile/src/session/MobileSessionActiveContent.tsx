@@ -1,24 +1,30 @@
 import { Animated, View, Text, Pressable, ActivityIndicator } from 'react-native'
 import { saveTerminalTextScale } from '../storage/preferences'
 import { MobileBrowserPane } from '../browser/MobileBrowserPane'
+import { MobileBrowserClientHostNotice } from '../browser/MobileBrowserClientHostNotice'
 import { TerminalPaneView } from './TerminalPaneView'
-import { useCallback } from 'react'
+import { useCallback, useEffect } from 'react'
 import { MobileNativeChatOverlay } from './MobileNativeChatOverlay'
 import { openMobilePeerSessionTab } from './mobile-native-chat-peer-session-tab'
 import { resolveMobileNativeChatSessionId } from './mobile-native-chat-eligibility'
 import { colors } from '../theme/mobile-theme'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { styles } from './mobile-session-styles'
 import type { MobileSessionController } from './use-mobile-session-controller'
 import { useReportAgentFocus } from './use-report-agent-focus'
 import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-host'
 import { FileReader } from './MobileSessionFileReader'
 import { MarkdownReader } from './MobileSessionMarkdownReader'
+import { useTerminalFontStyle } from '../terminal/use-terminal-font-style'
+import { useMobileChatFork } from './use-mobile-chat-fork'
+import { useMountedTerminalHandles } from './use-mounted-terminal-handles'
 
 export function MobileSessionActiveContent({
   controller
 }: {
   controller: MobileSessionController
 }) {
+  useMobileColorScheme()
   const executionHost = useWorkspaceExecutionHost()
   const {
     hostId,
@@ -42,6 +48,7 @@ export function MobileSessionActiveContent({
     toastMessage,
     handleTerminalTap,
     browserScreencastSupported,
+    browserLoadControlsSupported,
     showToast,
     nativeChatSendError,
     nativeChatOverlayInputLockReason,
@@ -72,6 +79,7 @@ export function MobileSessionActiveContent({
     handleSelectionMode,
     handleSelectionCopy,
     handleSelectionEvicted,
+    handleClipboardWrite,
     handleModesChanged,
     handleKeyboardAvoidanceMetrics,
     handleHaptic,
@@ -92,11 +100,38 @@ export function MobileSessionActiveContent({
   } = controller
   const { sessionTabsRef, fetchSessionTabs, switchSessionTab } = controller
   const activeTab = controller.activeSessionTab
+  const chatSessionId = resolveMobileNativeChatSessionId(activeTab)
+  const chatFork = useMobileChatFork({
+    client,
+    sessionId: chatSessionId,
+    hostCapabilities: controller.hostCapabilities,
+    connected: connState === 'connected',
+    working: nativeChatController.nativeChatAgentWorking,
+    items: nativeChatController.nativeChatTurnJournal?.items,
+    getGeneration: controller.getSendCompletionGeneration,
+    fetchTabs: fetchSessionTabs,
+    getTabs: () => sessionTabsRef.current,
+    switchTab: switchSessionTab,
+    reportError: nativeChatSendError.show
+  })
+  const { terminalHostSettings } = controller
+  const { style: terminalFontStyle } = useTerminalFontStyle()
+  const terminalFrameShown =
+    !showLoadingState &&
+    !showEmptyState &&
+    !activeMarkdownTab &&
+    !activeFileTab &&
+    !activeBrowserTab &&
+    !activePendingTerminalTab
+  const mountedTerminals = useMountedTerminalHandles(terminals, activeHandle, terminalFrameShown)
   useReportAgentFocus({
     client: client ?? null,
     sessionId: activeTab?.type === 'agent-session' ? (activeTab.sessionId ?? null) : null,
     connected: connState === 'connected'
   })
+  useEffect(() => {
+    void client?.setClientHostedBrowserRows?.(true)
+  }, [client])
   const openPeerSession = useCallback(
     (peerSessionId: string, peerName: string) => {
       if (!client) {
@@ -145,12 +180,14 @@ export function MobileSessionActiveContent({
   ) : activeMarkdownTab ? (
     <View style={styles.markdownFrame}>
       <MarkdownReader
-        documentId={activeMarkdownTab.id}
+        documentId={`${worktreeId}\0${activeMarkdownTab.id}`}
+        hostId={hostId}
         doc={markdownDocs.get(activeMarkdownTab.id)}
         onRefresh={() => void readMarkdownTab(activeMarkdownTab)}
         onChange={(content) => updateMarkdownLocalContent(activeMarkdownTab.id, content)}
         onSave={() => void saveMarkdownTab(activeMarkdownTab)}
         onCopy={() => void copyMarkdownLocalContent(activeMarkdownTab.id)}
+        onCopyPath={() => void copyMarkdownLocalContent(activeMarkdownTab.id, 'path')}
         onDiscard={() => discardMarkdownLocalContent(activeMarkdownTab)}
         keyboardLift={keyboardLift}
       />
@@ -192,16 +229,24 @@ export function MobileSessionActiveContent({
   ) : activeBrowserTab ? (
     <View style={styles.browserFrame}>
       {/* Why: pane owns imperative frame refs; don't render a stale frame while the old stream effect cleans up. */}
-      <MobileBrowserPane
-        key={activeBrowserTab.browserPageId ?? activeBrowserTab.id}
-        client={client}
-        worktreeId={worktreeId}
-        tab={activeBrowserTab}
-        screencastSupported={browserScreencastSupported}
-        keyboardLift={keyboardLift}
-        bottomInset={insets.bottom}
-        onToast={showToast}
-      />
+      {activeBrowserTab.clientHost ? (
+        <MobileBrowserClientHostNotice
+          clientHost={activeBrowserTab.clientHost}
+          url={activeBrowserTab.url}
+        />
+      ) : (
+        <MobileBrowserPane
+          key={activeBrowserTab.browserPageId ?? activeBrowserTab.id}
+          client={client}
+          worktreeId={worktreeId}
+          tab={activeBrowserTab}
+          screencastSupported={browserScreencastSupported}
+          loadControlsSupported={browserLoadControlsSupported}
+          keyboardLift={keyboardLift}
+          bottomInset={insets.bottom}
+          onToast={showToast}
+        />
+      )}
       {toastMessage && (
         <Animated.View pointerEvents="none" style={[styles.toast, toastAnimatedStyle]}>
           <Text style={styles.toastText}>{toastMessage}</Text>
@@ -231,35 +276,40 @@ export function MobileSessionActiveContent({
     </View>
   ) : (
     <View style={styles.terminalFrame}>
-      {terminals.map((terminal) => (
-        <TerminalPaneView
-          key={terminal.handle}
-          handle={terminal.handle}
-          active={terminal.handle === activeHandle}
-          keyboardLift={terminal.handle === activeHandle ? activeTerminalKeyboardLift : 0}
-          terminalTheme={terminal.terminalTheme}
-          textScale={terminalTextScale}
-          onTextScaleChange={(scale) => {
-            // Why: pinch-to-zoom reports a new preset; persist it so the size sticks across panes and launches.
-            setTerminalTextScale(scale)
-            void saveTerminalTextScale(scale)
-          }}
-          onRef={setTerminalWebViewRef}
-          onWebReady={handleTerminalWebReady}
-          onCellBoxChange={notifyTerminalCellBoxChange}
-          onSelectionMode={handleSelectionMode}
-          onSelectionCopy={handleSelectionCopy}
-          onSelectionEvicted={handleSelectionEvicted}
-          onModesChanged={handleModesChanged}
-          onKeyboardAvoidanceMetrics={handleKeyboardAvoidanceMetrics}
-          onHaptic={handleHaptic}
-          onTerminalInput={handleTerminalInput}
-          onTerminalQueryReply={handleTerminalQueryReply}
-          onTerminalTap={handleTerminalTap}
-          onFileTap={handleFileTap}
-          onOpenUrl={handleTerminalOpenUrl}
-        />
-      ))}
+      {terminals
+        .filter((terminal) => mountedTerminals.includes(terminal.handle))
+        .map((terminal) => (
+          <TerminalPaneView
+            key={terminal.handle}
+            handle={terminal.handle}
+            active={terminal.handle === activeHandle}
+            keyboardLift={terminal.handle === activeHandle ? activeTerminalKeyboardLift : 0}
+            terminalTheme={terminal.terminalTheme}
+            terminalHostSettings={terminalHostSettings}
+            terminalFontStyle={terminalFontStyle}
+            textScale={terminalTextScale}
+            onTextScaleChange={(scale) => {
+              // Why: pinch-to-zoom reports a new preset; persist it so the size sticks across panes and launches.
+              setTerminalTextScale(scale)
+              void saveTerminalTextScale(scale)
+            }}
+            onRef={setTerminalWebViewRef}
+            onWebReady={handleTerminalWebReady}
+            onCellBoxChange={notifyTerminalCellBoxChange}
+            onSelectionMode={handleSelectionMode}
+            onSelectionCopy={handleSelectionCopy}
+            onSelectionEvicted={handleSelectionEvicted}
+            onClipboardWrite={handleClipboardWrite}
+            onModesChanged={handleModesChanged}
+            onKeyboardAvoidanceMetrics={handleKeyboardAvoidanceMetrics}
+            onHaptic={handleHaptic}
+            onTerminalInput={handleTerminalInput}
+            onTerminalQueryReply={handleTerminalQueryReply}
+            onTerminalTap={handleTerminalTap}
+            onFileTap={handleFileTap}
+            onOpenUrl={handleTerminalOpenUrl}
+          />
+        ))}
       <MobileNativeChatOverlay
         controller={nativeChatController}
         onOpenFile={handleNativeChatFileTap}
@@ -276,7 +326,8 @@ export function MobileSessionActiveContent({
         sendErrorMessage={nativeChatSendError.message}
         onClearSendError={nativeChatSendError.clear}
         sendSurfaceId={controller.nativeChatScopeKey ?? ''}
-        sessionId={resolveMobileNativeChatSessionId(controller.activeSessionTab)}
+        sessionId={chatSessionId}
+        {...(activeTab?.type === 'agent-session' && chatSessionId ? { fork: chatFork } : {})}
         getSendCompletionGeneration={controller.getSendCompletionGeneration}
         keyboardInset={keyboardLift}
         onConsultError={nativeChatSendError.show}

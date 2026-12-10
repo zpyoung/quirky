@@ -12,6 +12,7 @@ import { appApi } from './api/app-bridge'
 import { ledgerApi } from './api/ledger-bridge'
 import { workstreamsApi } from './api/workstreams-bridge'
 import { issuesApi } from './api/issues-bridge'
+import { mcpServersApi } from './api/mcp-servers-bridge'
 import { quirkyProfilesApi } from './api/quirky-profiles-bridge'
 import { platformApi } from './api/platform-bridge'
 import { pwshApi } from './api/pwsh-bridge'
@@ -39,6 +40,7 @@ import { agentAwakeApi } from './api/agent-awake-bridge'
 import { localhostWorktreeLabelsApi } from './api/localhost-worktree-labels-bridge'
 import { keybindingsApi } from './api/keybindings-bridge'
 import { importFromOrcaApi } from './api/import-from-orca-bridge'
+import { quirkyUninstallApi } from './api/quirky-uninstall/quirky-uninstall-bridge'
 import { codexAccountsApi } from './api/codex-accounts-bridge'
 import { claudeAccountsApi } from './api/claude-accounts-bridge'
 import { cliApi } from './api/cli-bridge'
@@ -62,6 +64,7 @@ import { cacheApi } from './api/cache-bridge'
 import { sessionApi } from './api/session-bridge'
 import { updaterApi } from './api/updater-bridge'
 import { docPreviewApi } from './api/doc-preview-bridge'
+import { localArtifactsApi } from './api/local-artifacts-bridge'
 import { notebookApi } from './api/notebook-bridge'
 import { fsApi } from './api/fs-bridge'
 import { gitApi } from './api/git-bridge'
@@ -100,6 +103,7 @@ const api = {
   forkSessionInfo: buildForkSessionInfoApi(),
   ledger: ledgerApi,
   issues: issuesApi,
+  mcpServers: mcpServersApi,
   app: appApi,
   quirkyProfiles: quirkyProfilesApi,
   platform: platformApi,
@@ -128,6 +132,7 @@ const api = {
   localhostWorktreeLabels: localhostWorktreeLabelsApi,
   keybindings: keybindingsApi,
   importFromOrca: importFromOrcaApi,
+  quirkyUninstall: quirkyUninstallApi,
   codexAccounts: codexAccountsApi,
   claudeAccounts: claudeAccountsApi,
   cli: cliApi,
@@ -151,6 +156,7 @@ const api = {
   session: sessionApi,
   updater: updaterApi,
   docPreview: docPreviewApi,
+  localArtifacts: localArtifactsApi,
   notebook: notebookApi,
   fs: fsApi,
   git: gitApi,

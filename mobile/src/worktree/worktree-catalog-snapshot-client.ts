@@ -1,3 +1,4 @@
+import { z } from 'zod'
 import type { RpcClient } from '../transport/rpc-client'
 import type { RpcFailure } from '../transport/types'
 import type { Worktree } from './workspace-list-sections'
@@ -9,51 +10,60 @@ export const WORKTREE_PS_FULL_LIMIT = 10_000
 export type WorktreeCatalogAdmission<T> =
   | { kind: 'full'; snapshotId: string | null; worktrees: T[] }
   | { kind: 'unchanged'; snapshotId: string }
+  // Entries are rows, or indexes into the catalog the caller holds under baseSnapshotId.
+  | { kind: 'delta'; snapshotId: string; baseSnapshotId: string; rowsFromBase: (number | T)[] }
   | { kind: 'invalid' }
 
 export type PendingWorktreeCatalog = {
   admission: WorktreeCatalogAdmission<Worktree>
+  requestedSnapshotId: string | null
   client: RpcClient
   hostId: string
 }
 
-// Why (STA-3123): a failed worktree.ps must stay distinguishable from an empty
-// catalog — collapsing both to "no rows" made unreachable remote-server catalogs
-// render as a healthy host with 0 worktrees.
+// A request failure is not evidence that the host has no worktrees.
 export type WorktreeCatalogFetchResult =
   | { kind: 'response'; pending: PendingWorktreeCatalog }
   | { kind: 'request_failed'; code: string }
 
-function validSnapshotId(value: unknown): string | null {
-  return typeof value === 'string' && value.length > 0 && value.length <= 128 ? value : null
-}
+const snapshotIdSchema = z.string().min(1).max(128)
 
-export function admitWorktreeCatalogResponse<T>(
+// Rows stay opaque, as consumers validate their own projections; malformed fields read as absent.
+const catalogReplySchema = z.looseObject({
+  worktrees: z.array(z.custom<Worktree>()).optional().catch(undefined),
+  snapshotId: snapshotIdSchema.optional().catch(undefined),
+  unchanged: z.boolean().optional().catch(undefined),
+  baseSnapshotId: snapshotIdSchema.optional().catch(undefined),
+  rowsFromBase: z
+    .array(z.union([z.number(), z.custom<Worktree>()]))
+    .optional()
+    .catch(undefined)
+})
+
+export function admitWorktreeCatalogResponse(
   result: unknown,
   requestedSnapshotId: string | null
-): WorktreeCatalogAdmission<T> {
-  if (!result || typeof result !== 'object') {
+): WorktreeCatalogAdmission<Worktree> {
+  const parsed = catalogReplySchema.safeParse(result)
+  if (!parsed.success) {
     return { kind: 'invalid' }
   }
-  const response = result as {
-    snapshotId?: unknown
-    unchanged?: unknown
-    worktrees?: unknown
+  const { worktrees, unchanged, baseSnapshotId, rowsFromBase } = parsed.data
+  const snapshotId = parsed.data.snapshotId ?? null
+  // Rows identify a full response; a future unchanged field must not reclassify one.
+  if (worktrees) {
+    return { kind: 'full', snapshotId, worktrees }
   }
-  // Why: a full response is defined by carrying rows, so discriminate on that rather
-  // than on the presence of `unchanged` — the latter could collide with a future
-  // catalog field and silently reclassify a full response.
-  if (Array.isArray(response.worktrees)) {
-    return {
-      kind: 'full',
-      snapshotId: validSnapshotId(response.snapshotId),
-      worktrees: response.worktrees as T[]
-    }
-  }
-
-  const snapshotId = validSnapshotId(response.snapshotId)
-  if (response.unchanged === true && snapshotId && snapshotId === requestedSnapshotId) {
+  if (unchanged === true && snapshotId && snapshotId === requestedSnapshotId) {
     return { kind: 'unchanged', snapshotId }
+  }
+  if (
+    snapshotId &&
+    requestedSnapshotId !== null &&
+    baseSnapshotId === requestedSnapshotId &&
+    rowsFromBase
+  ) {
+    return { kind: 'delta', snapshotId, baseSnapshotId, rowsFromBase }
   }
   return { kind: 'invalid' }
 }
@@ -64,6 +74,8 @@ export class WorktreeCatalogSnapshotClient {
   private snapshotId: string | null = null
   private confirmedWorktrees: Worktree[] | null = null
 
+  constructor(private readonly options: { exactActivity?: boolean } = {}) {}
+
   async fetch(client: RpcClient, hostId: string): Promise<WorktreeCatalogFetchResult> {
     if (this.client !== client || this.hostId !== hostId) {
       this.client = client
@@ -72,9 +84,12 @@ export class WorktreeCatalogSnapshotClient {
       this.confirmedWorktrees = null
     }
     const requestedSnapshotId = this.snapshotId
+    const exact = this.options.exactActivity === true
     const reply = await worktreeCatalogRead.request(client, {
       limit: WORKTREE_PS_FULL_LIMIT,
-      afterSnapshotId: requestedSnapshotId
+      ...(exact && requestedSnapshotId === null ? {} : { afterSnapshotId: requestedSnapshotId }),
+      acceptRowDelta: true,
+      ...(exact ? { exactActivity: true } : {})
     })
     const catalog = worktreeCatalogRead.interpret(reply)
     if (!catalog.accepted) {
@@ -89,7 +104,8 @@ export class WorktreeCatalogSnapshotClient {
     return {
       kind: 'response',
       pending: {
-        admission: admitWorktreeCatalogResponse<Worktree>(catalog.value, requestedSnapshotId),
+        admission: admitWorktreeCatalogResponse(catalog.value, requestedSnapshotId),
+        requestedSnapshotId,
         client,
         hostId
       }
@@ -111,12 +127,42 @@ export class WorktreeCatalogSnapshotClient {
       return null
     }
 
-    this.snapshotId = pending.admission.snapshotId
-    if (pending.admission.kind === 'full') {
-      this.confirmedWorktrees = pending.admission.worktrees
+    const { admission } = pending
+    if (admission.kind === 'delta') {
+      const rebuilt =
+        admission.baseSnapshotId === this.snapshotId && this.confirmedWorktrees
+          ? rebuildFromBase(admission.rowsFromBase, this.confirmedWorktrees)
+          : null
+      if (!rebuilt) {
+        this.snapshotId = null
+        return null
+      }
+      this.confirmedWorktrees = rebuilt
+    } else if (admission.kind === 'full') {
+      this.confirmedWorktrees = admission.worktrees
+    } else if (admission.snapshotId !== this.snapshotId) {
+      return null
     }
-    // Why: unchanged responses still return the confirmed rows so every poll reasserts
-    // host truth over optimistic local edits, exactly as the full-payload path did.
-    return this.confirmedWorktrees
+    this.snapshotId = admission.snapshotId
+    // Reassert confirmed host rows on unchanged polls too, overriding optimistic local edits.
+    // A copy: the next delta indexes into these rows, so a caller sorting in place must not reorder them.
+    return this.confirmedWorktrees ? [...this.confirmedWorktrees] : null
   }
+}
+
+// Null when an index falls outside the base; the caller then asks for a full catalog.
+function rebuildFromBase(rowsFromBase: (number | Worktree)[], base: Worktree[]): Worktree[] | null {
+  const rows: Worktree[] = []
+  for (const entry of rowsFromBase) {
+    if (typeof entry !== 'number') {
+      rows.push(entry)
+      continue
+    }
+    const row = Number.isInteger(entry) ? base[entry] : undefined
+    if (!row) {
+      return null
+    }
+    rows.push(row)
+  }
+  return rows
 }

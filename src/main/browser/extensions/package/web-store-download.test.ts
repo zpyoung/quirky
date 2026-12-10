@@ -17,6 +17,8 @@ describe('Web Store download containment', () => {
     'http://clients2.google.com/file',
     'https://clients2.google.com.foreign.invalid/file',
     'https://notgoogle.com/file',
+    'https://docs.google.com/file',
+    'https://unrelated.googleusercontent.com/file',
     'https://member@clients2.google.com/file',
     'https://clients2.google.com:444/file',
     '//foreign.invalid/back-to-google',

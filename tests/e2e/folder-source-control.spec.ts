@@ -38,7 +38,12 @@ test('Source Control discovers two repositories and opens their graph in the fol
     state.setActiveFolderWorkspace(folder.id)
     state.setRightSidebarOpen(true)
   }, folderPath)
-  await quirkyPage.getByRole('button', { name: /Source Control/ }).click()
+  await quirkyPage
+    .locator('[data-rail-stripe="left"]')
+    .getByRole('button', { name: 'More', exact: true })
+    .click()
+  await quirkyPage.getByRole('menuitemcheckbox', { name: 'Source Control', exact: true }).click()
+  await quirkyPage.locator('[data-rail-tool="folder-source-control"]').click()
   const panel = quirkyPage.getByRole('region', { name: 'Folder Source Control' })
   await expect(panel.getByText('No Git repositories or attached worktrees.')).toBeVisible()
   for (const name of ['alpha', 'beta']) {

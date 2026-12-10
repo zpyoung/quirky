@@ -101,5 +101,8 @@ export async function resolvedCodexMessageOptions(
       await applyCodexStructuredSessionOption(selected, key, value)
     }
   }
-  return Object.fromEntries(selected.options)
+  return {
+    ...Object.fromEntries(selected.options),
+    ...(choices.interactionMode ? { interactionMode: choices.interactionMode } : {})
+  }
 }

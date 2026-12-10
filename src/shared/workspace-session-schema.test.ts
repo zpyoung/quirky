@@ -541,7 +541,7 @@ describe('parseWorkspaceSession', () => {
       activeTabId: null,
       tabsByWorktree: {},
       terminalLayoutsByTabId: {},
-      browserUrlHistory: Array.from({ length: 500 }, (_, index) => ({
+      browserUrlHistory: Array.from({ length: MAX_BROWSER_HISTORY_ENTRIES + 1 }, (_, index) => ({
         url: `https://example.com/${index}`,
         normalizedUrl: `https://example.com/${index}`,
         title: `Example ${index}`,
@@ -557,7 +557,9 @@ describe('parseWorkspaceSession', () => {
       expect(result.value.browserUrlHistory?.[0]?.faviconUrl).toBe(
         'https://example.com/favicon.ico'
       )
-      expect(result.value.browserUrlHistory?.at(-1)?.url).toBe('https://example.com/199')
+      expect(result.value.browserUrlHistory?.at(-1)?.url).toBe(
+        `https://example.com/${MAX_BROWSER_HISTORY_ENTRIES - 1}`
+      )
     }
   })
 

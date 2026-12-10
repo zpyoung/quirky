@@ -9,6 +9,7 @@ import { normalizeBrowserHistoryEntries } from './workspace-session-browser-hist
 import { normalizeWorkspaceDocHistoryEntries } from './workspace-doc-history'
 import { isDocPreviewUrl } from './doc-preview-scheme'
 import { salvagingArray } from './zod-salvage'
+import { browserPageAnnotationSchema } from './browser-page-annotation-schema'
 
 const browserLoadErrorSchema = z.object({
   code: z.number(),
@@ -101,6 +102,7 @@ export const browserPageSchema = z
     // sessions still validate; stripping either half restores the page as a fresh server tab.
     remoteBrowserPageId: z.string().nullable().optional(),
     remoteBrowserPageClientHosted: z.boolean().optional(),
+    remoteBrowserPagePlacedOnThisDevice: z.literal(true).optional(),
     // Why: optional+nullable so sessions persisted before viewport presets were
     // added still validate; without this, zod would strip the field during
     // restore and reset the user's chosen preset on every app restart.
@@ -114,7 +116,9 @@ export const browserPageSchema = z
     // same prefix fence every other url sink applies stands at this door too, so a session file
     // carrying the preview scheme sheds the provenance rather than handing it back to history.
     convertedFrom: browserPageConversionOriginSchema,
-    convertedTo: browserPageConversionOriginSchema
+    convertedTo: browserPageConversionOriginSchema,
+    // Unsent notes ride with their page so a reload or restart keeps them.
+    annotations: salvagingArray(browserPageAnnotationSchema).optional()
   })
   .transform(redactBrowserMetadata)
 
@@ -124,7 +128,8 @@ const browserHistoryEntrySchema = z.object({
   title: z.string(),
   faviconUrl: z.string().nullable().optional(),
   lastVisitedAt: z.number(),
-  visitCount: z.number()
+  visitCount: z.number(),
+  imported: z.literal(true).optional()
 })
 
 export const browserHistoryEntriesSchema = salvagingArray(browserHistoryEntrySchema).transform(

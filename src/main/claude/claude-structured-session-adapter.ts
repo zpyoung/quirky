@@ -6,6 +6,7 @@ import type {
   StructuredAgentSessionAcquireInput,
   StructuredAgentSessionAdapter
 } from '../native-chat/agent-session-wire/structured-agent-session-adapter'
+import { AgentSessionRelayAdoptionError } from '../native-chat/agent-session-wire/structured-agent-session-acquisition-errors'
 import { stopCurrentClaudeBackgroundTasks } from './claude-structured-control-actions'
 import { claudeHeldSends, claudeHoldsDispatch } from './claude-command-lifecycle'
 import { releaseClaudeAcquisition } from './claude-structured-acquisition-release'
@@ -25,7 +26,8 @@ import {
 import {
   closeAllClaudeSessions,
   closeClaudeSession,
-  finishClaudeCloseAfterExit
+  finishClaudeCloseAfterExit,
+  releaseClaudeLocalSession
 } from './claude-structured-session-close'
 import { claudeStoppedRequestEndWait } from './claude-request-end-wait'
 import {
@@ -243,15 +245,27 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
       this.deps.requestTimeoutMs
     )
   open: NonNullable<StructuredAgentSessionAdapter['open']> = async (request) => {
+    const session = this.session(request.sessionId)
     try {
       return await openClaudeStructuredSession({
         request,
-        session: this.session(request.sessionId),
+        session,
         sessions: this.sessions,
         deps: this.deps,
         emit: (session, event) => this.emit(session, event)
       })
     } catch (error) {
+      const relay = session.connection.relay
+      if (
+        relay?.placement.reattaching &&
+        !relay.exited &&
+        this.sessions.get(request.sessionId) === session
+      ) {
+        await relay.detach()
+        relay.release()
+        this.releaseRelayReader(request.sessionId, session)
+        throw new AgentSessionRelayAdoptionError(error)
+      }
       const exit = this.exits.get(request.sessionId)
       // Publish an already-observed exit before the host treats this rejection as its own fault.
       if (
@@ -268,6 +282,30 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
   readOptionRestoreFailures = (sessionId: string): readonly string[] => {
     const session = this.sessions.get(sessionId)
     return session?.retiredModel !== undefined && !session.options.has('model') ? ['model'] : []
+  }
+
+  detachForRestart: NonNullable<StructuredAgentSessionAdapter['detachForRestart']> = async (
+    sessionId,
+    fence
+  ) => {
+    const session = this.sessions.get(sessionId)
+    if (
+      session?.fence !== fence ||
+      !session.connection.relay ||
+      !(await session.connection.relay.detach())
+    ) {
+      return false
+    }
+    this.releaseRelayReader(sessionId, session)
+    return true
+  }
+
+  private releaseRelayReader(sessionId: string, session: ClaudeSession): void {
+    if (this.sessions.get(sessionId) === session) {
+      this.sessions.delete(sessionId)
+    }
+    session.unbindReadingControl?.()
+    releaseClaudeLocalSession(session)
   }
 
   releaseAcquisition = (input: { sessionId: string }): Promise<boolean> =>

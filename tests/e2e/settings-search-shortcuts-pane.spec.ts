@@ -1,4 +1,5 @@
 import { test, expect } from './helpers/quirky-app'
+import { pressShortcut } from './helpers/shortcuts'
 import { waitForSessionReady } from './helpers/store'
 
 test.describe('Settings sidebar search on the Shortcuts pane', () => {
@@ -24,24 +25,58 @@ test.describe('Settings sidebar search on the Shortcuts pane', () => {
     await expect(searchInput).toBeFocused()
     await searchInput.fill('shortcuts')
 
-    // The query matches the pane title, so the Shortcuts pane auto-activates.
-    await expect(quirkyPage.getByRole('heading', { name: 'Shortcuts', exact: true })).toBeVisible()
+    const results = quirkyPage.getByRole('listbox', { name: 'Settings search results' })
+    await expect(results.getByRole('option', { name: /^Shortcuts\b/ }).first()).toBeVisible()
+    const pane = quirkyPage.locator('section[data-settings-section="shortcuts"]')
+    await expect(pane).not.toBeAttached()
+    await searchInput.press('Enter')
+    await expect(pane.getByRole('heading', { name: 'Shortcuts', exact: true })).toBeVisible()
+    await expect(pane.getByText('Go to File', { exact: true })).toBeVisible()
 
-    // Regression: a pane-title-only query used to blank the whole list (0/112).
-    await expect(quirkyPage.getByText('Go to File', { exact: true })).toBeVisible()
-    await expect(quirkyPage.getByText('No shortcuts match those filters.')).not.toBeVisible()
-
-    // Regression: the pane's own search was dead while the global query was
-    // active, because it intersected with an already-empty base list.
-    const localSearch = quirkyPage.getByPlaceholder('Search command or keys')
+    const localSearch = pane.getByPlaceholder('Search command or keys')
     await localSearch.fill('go to')
-    await expect(quirkyPage.getByText('Go to File', { exact: true })).toBeVisible()
-    await expect(quirkyPage.getByText('Force Reload', { exact: true })).not.toBeVisible()
+    await expect(pane.getByText('Go to File', { exact: true })).toBeVisible()
+    await expect(pane.getByText('Force Reload', { exact: true })).not.toBeVisible()
 
-    // A row-matching global query still narrows the list as before.
     await localSearch.clear()
     await searchInput.fill('worktree')
-    await expect(quirkyPage.getByText('Create worktree', { exact: true })).toBeVisible()
-    await expect(quirkyPage.getByText('Go to File', { exact: true })).not.toBeVisible()
+    const create = results.getByRole('option', { name: /^Create worktree\b/ }).first()
+    await expect(create).toBeVisible()
+    await expect(pane.getByText('Go to File', { exact: true })).toBeVisible()
+    await create.click()
+    await expect(pane.getByText('Create worktree', { exact: true })).toBeVisible()
+  })
+
+  test('opens Plugins without claiming the chord from a text field', async ({ quirkyPage }) => {
+    await waitForSessionReady(quirkyPage)
+    await quirkyPage.evaluate(async () => {
+      const store = window.__store
+      if (!store) {
+        throw new Error('window.__store is not available')
+      }
+      await store.getState().updateSettings({ uiLanguage: 'en' })
+      store.getState().openSettingsPage()
+    })
+
+    const search = quirkyPage.getByPlaceholder('Search settings')
+    await search.fill('shortcuts')
+    await expect(quirkyPage.getByRole('listbox', { name: 'Settings search results' })).toBeVisible()
+    await search.press('Enter')
+    const shortcuts = quirkyPage.getByRole('heading', { name: 'Shortcuts', exact: true })
+    await expect(shortcuts).toBeVisible()
+    await expect(search).toBeFocused()
+    await pressShortcut(quirkyPage, 'X', { shift: true })
+    await expect(shortcuts).toBeVisible()
+    await expect(search).toHaveValue('shortcuts')
+
+    await shortcuts.click()
+    await expect(search).not.toBeFocused()
+    await pressShortcut(quirkyPage, 'X', { shift: true })
+    await expect(
+      quirkyPage
+        .locator('[data-settings-section="plugins"]')
+        .getByRole('heading', { name: /^Plugins/ })
+    ).toBeVisible()
+    await expect(search).toHaveValue('')
   })
 })

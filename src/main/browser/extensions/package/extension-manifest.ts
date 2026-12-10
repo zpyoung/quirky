@@ -3,6 +3,10 @@ import { createWriteStream } from 'node:fs'
 import { join } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { z } from 'zod'
+import type {
+  BrowserExtensionPackage,
+  BrowserExtensionPermissions
+} from '../../../../shared/browser-extensions'
 import type { VerifiedCrx } from './crx3'
 import { indexExtensionZip, readSmallZipMember, readZipMember } from './extension-zip'
 
@@ -27,8 +31,7 @@ const localeMessage = z.object({
   placeholders: z.record(z.string(), z.object({ content: z.string() })).optional()
 })
 
-type PermissionSummary = { permissions: string[]; hostPermissions: string[] }
-export type WebStoreExtensionMetadata = { name: string; version: string } & PermissionSummary
+export type WebStoreExtensionMetadata = BrowserExtensionPackage
 
 function strings(value: unknown): string[] {
   return Array.isArray(value)
@@ -36,21 +39,47 @@ function strings(value: unknown): string[] {
     : []
 }
 
-/** Required API and host access, including legacy MV2 host permissions and content script matches. */
-export function summarizeManifestPermissions(manifest: unknown): PermissionSummary {
+function collectPermissionTargets(value: unknown, api: Set<string>, hosts: Set<string>): void {
+  for (const permission of strings(value)) {
+    const target = permission === '<all_urls>' || permission.includes('://') ? hosts : api
+    target.add(permission)
+  }
+}
+
+/** Declared current access, possible future grants, and who can message the extension. */
+export function summarizeManifestPermissions(manifest: unknown): BrowserExtensionPermissions {
   const permissions = new Set<string>()
   const hosts = new Set<string>()
+  const optionalPermissions = new Set<string>()
+  const optionalHosts = new Set<string>()
+  let externallyConnectable: BrowserExtensionPermissions['externallyConnectable']
   if (typeof manifest === 'object' && manifest !== null && !Array.isArray(manifest)) {
-    for (const permission of strings(
-      'permissions' in manifest ? manifest.permissions : undefined
-    )) {
-      const target = permission === '<all_urls>' || permission.includes('://') ? hosts : permissions
-      target.add(permission)
-    }
+    collectPermissionTargets(
+      'permissions' in manifest ? manifest.permissions : undefined,
+      permissions,
+      hosts
+    )
+    collectPermissionTargets(
+      'optional_permissions' in manifest ? manifest.optional_permissions : undefined,
+      optionalPermissions,
+      optionalHosts
+    )
     for (const host of strings(
       'host_permissions' in manifest ? manifest.host_permissions : undefined
     )) {
       hosts.add(host)
+    }
+    for (const host of strings(
+      'optional_host_permissions' in manifest ? manifest.optional_host_permissions : undefined
+    )) {
+      optionalHosts.add(host)
+    }
+    const external = 'externally_connectable' in manifest ? manifest.externally_connectable : null
+    if (external && typeof external === 'object' && !Array.isArray(external)) {
+      externallyConnectable = {
+        sites: [...new Set(strings('matches' in external ? external.matches : undefined))].sort(),
+        extensionIds: [...new Set(strings('ids' in external ? external.ids : undefined))].sort()
+      }
     }
     if ('content_scripts' in manifest && Array.isArray(manifest.content_scripts)) {
       for (const script of manifest.content_scripts) {
@@ -62,7 +91,13 @@ export function summarizeManifestPermissions(manifest: unknown): PermissionSumma
       }
     }
   }
-  return { permissions: [...permissions].sort(), hostPermissions: [...hosts].sort() }
+  return {
+    permissions: [...permissions].sort(),
+    hostPermissions: [...hosts].sort(),
+    ...(optionalPermissions.size ? { optionalPermissions: [...optionalPermissions].sort() } : {}),
+    ...(optionalHosts.size ? { optionalHostPermissions: [...optionalHosts].sort() } : {}),
+    ...(externallyConnectable ? { externallyConnectable } : {})
+  }
 }
 
 function parseJson(bytes: Buffer): unknown {

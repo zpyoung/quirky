@@ -1,4 +1,8 @@
+import { useMemo, useRef } from 'react'
+import { createDurableFieldStore } from '../device-store/durable-field-store'
 import { pendingSelectionTabId, withoutPendingHandle } from './pending-session-selection'
+import { discardClosedChatDraft } from './mobile-native-chat-draft-store'
+import { mobileNativeChatScopeKey } from './mobile-native-chat-scope-key'
 import {
   sessionTabClose,
   sessionTerminalClose,
@@ -10,9 +14,10 @@ import type { MobileSessionContentCreateActionsModel } from './use-mobile-sessio
 export function useMobileSessionCloseActions(scope: MobileSessionContentCreateActionsModel) {
   const {
     worktreeId,
+    hostId,
     client,
+    connState,
     setTerminals,
-    terminals,
     terminalsRef,
     setSessionTabs,
     setFileDocs,
@@ -20,7 +25,6 @@ export function useMobileSessionCloseActions(scope: MobileSessionContentCreateAc
     sessionTabsRef,
     reconcileBufferedDraftsRef,
     closedTabTombstonesRef,
-    clearTerminalLiveInputDefault,
     setActiveHandle,
     setActiveSessionTabId,
     activeSessionTabIdRef,
@@ -35,14 +39,45 @@ export function useMobileSessionCloseActions(scope: MobileSessionContentCreateAc
     scheduleDelayedAction,
     unsubscribeTerminal,
     subscribeToTerminal,
-    fetchTerminals
+    fetchTerminals,
+    showToast
   } = scope
+  const names = useMemo(
+    () =>
+      createDurableFieldStore<string | null>({
+        namespace: 'terminal-name',
+        empty: null,
+        decode: (value) => (typeof value === 'string' ? value : undefined)
+      }),
+    []
+  )
+  const renameScope = renameTarget ? `${hostId}\0${worktreeId}\0${renameTarget.handle}` : null
+  const renameDraft = names.useValue(renameScope)
+  const renameInFlight = useRef(false)
+  function editRenameDraft(value: string): void {
+    if (renameScope) {
+      names.update(renameScope, () => value)
+    }
+  }
+  // A refused or lost close keeps the tab, so say so rather than leave the tap unanswered.
+  function showCloseFailed(code?: string) {
+    showToast(
+      code === 'runtime_unavailable'
+        ? "Couldn't close the tab. Quirky on your computer is still loading. Try again in a moment."
+        : "Couldn't close the tab. Try again.",
+      2400
+    )
+  }
   async function handleRenameTerminal(value: string) {
-    if (!client || !renameTarget) {
+    if (!renameTarget || !renameScope || renameInFlight.current) {
+      return
+    }
+    if (!client || connState !== 'connected') {
+      showToast('Reconnect to rename the terminal. Your name is kept as a draft.', 2400)
       return
     }
     const target = renameTarget
-    setRenameTarget(null)
+    renameInFlight.current = true
 
     try {
       const title = value.trim()
@@ -60,9 +95,15 @@ export function useMobileSessionCloseActions(scope: MobileSessionContentCreateAc
           return next
         })
         scheduleDelayedAction(() => void fetchTerminals(), 300)
+        names.update(renameScope, (draft) => (draft?.trim() === title ? null : draft), true)
+        setRenameTarget((current) => (current?.handle === target.handle ? null : current))
+      } else {
+        showToast('Could not rename the terminal. Try again.', 2400)
       }
     } catch {
-      // Rename failed — refresh will restore the server title.
+      showToast('Could not confirm the rename. Check the terminal name before retrying.', 2400)
+    } finally {
+      renameInFlight.current = false
     }
   }
 
@@ -72,16 +113,16 @@ export function useMobileSessionCloseActions(scope: MobileSessionContentCreateAc
     }
 
     try {
-      const response = sessionTerminalClose.interpret(
-        await sessionTerminalClose.request(client, { terminal: target.handle })
-      )
-      if (response.accepted) {
+      const reply = await sessionTerminalClose.request(client, { terminal: target.handle })
+      const response = sessionTerminalClose.interpret(reply)
+      if (!response.accepted) {
+        showCloseFailed(reply.ok ? undefined : reply.error.code)
+      } else {
         unsubscribeTerminal(target.handle)
         terminalRefs.current.delete(target.handle)
-        clearTerminalLiveInputDefault(target.handle)
-        const next = terminals.filter((terminal) => terminal.handle !== target.handle)
-        setTerminals(next)
+        const next = terminalsRef.current.filter((terminal) => terminal.handle !== target.handle)
         terminalsRef.current = next
+        setTerminals(next)
         if (activeHandleRef.current === target.handle) {
           const replacement = next[0] ?? null
           activeHandleRef.current = replacement?.handle ?? null
@@ -99,7 +140,7 @@ export function useMobileSessionCloseActions(scope: MobileSessionContentCreateAc
         }
       }
     } catch {
-      // Close failed — keep the local tab list unchanged.
+      showCloseFailed()
     }
   }
 
@@ -108,16 +149,17 @@ export function useMobileSessionCloseActions(scope: MobileSessionContentCreateAc
       return
     }
     try {
-      const response = sessionTabClose.interpret(
-        await sessionTabClose.request(client, {
-          worktree: `id:${worktreeId}`,
-          tabId: tab.id,
-          // Why: a tapped tab close is explicit user intent; older hosts strip
-          // the unknown field and keep their legacy behavior.
-          reason: 'user'
-        })
-      )
-      if (response.accepted) {
+      const reply = await sessionTabClose.request(client, {
+        worktree: `id:${worktreeId}`,
+        tabId: tab.id,
+        // Why: a tapped tab close is explicit user intent; older hosts strip
+        // the unknown field and keep their legacy behavior.
+        reason: 'user'
+      })
+      const response = sessionTabClose.interpret(reply)
+      if (!response.accepted) {
+        showCloseFailed(reply.ok ? undefined : reply.error.code)
+      } else {
         if (tab.type === 'markdown') {
           setMarkdownDocs((prev) => {
             const doc = prev.get(tab.id)
@@ -139,6 +181,12 @@ export function useMobileSessionCloseActions(scope: MobileSessionContentCreateAc
             return next
           })
         }
+        if (tab.type === 'terminal' || tab.type === 'agent-session') {
+          const draftKey = mobileNativeChatScopeKey(hostId, worktreeId, tab.id)
+          if (draftKey) {
+            discardClosedChatDraft(draftKey)
+          }
+        }
         const remainingTabs = sessionTabsRef.current.filter((candidate) => candidate.id !== tab.id)
         reconcileBufferedDraftsRef.current(sessionTabsRef.current, remainingTabs)
         if (tab.type === 'browser' && tab.browserPageId === pendingBrowserFocusPageIdRef.current) {
@@ -148,7 +196,6 @@ export function useMobileSessionCloseActions(scope: MobileSessionContentCreateAc
           const terminalHandle = tab.terminal
           unsubscribeTerminal(terminalHandle)
           terminalRefs.current.delete(terminalHandle)
-          clearTerminalLiveInputDefault(terminalHandle)
         }
         sessionTabsRef.current = remainingTabs
         setSessionTabs(remainingTabs)
@@ -167,11 +214,13 @@ export function useMobileSessionCloseActions(scope: MobileSessionContentCreateAc
         }
       }
     } catch {
-      // Close failed — keep the authoritative session snapshot visible.
+      showCloseFailed()
     }
   }
   return {
     handleRenameTerminal,
+    renameDraft,
+    editRenameDraft,
     handleCloseTerminal,
     handleCloseSessionTab
   }

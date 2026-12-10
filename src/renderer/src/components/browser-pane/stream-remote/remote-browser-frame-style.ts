@@ -5,7 +5,9 @@ import { getPositiveFiniteNumber } from './remote-browser-page-input-model'
 // Why the device size and not the bitmap's: the host labels every frame with the CSS viewport it
 // shows, while the bitmap's own size moves with DPR and the frame budget's scaling.
 export function getRemoteBrowserFrameStyle(
-  metadata: BrowserScreencastFrameMetadata | null
+  metadata: BrowserScreencastFrameMetadata | null,
+  /** A viewport preset's page shows at its own size, as a local preset box does, and only shrinks to fit. */
+  capAtViewportSize = false
 ): CSSProperties {
   const width = getPositiveFiniteNumber(metadata?.deviceWidth)
   const height = getPositiveFiniteNumber(metadata?.deviceHeight)
@@ -19,8 +21,50 @@ export function getRemoteBrowserFrameStyle(
   return {
     inset: 0,
     margin: 'auto',
-    width: `min(100cqw, calc(100cqh * ${aspect}))`,
-    height: `min(100cqh, calc(100cqw / ${aspect}))`,
+    width: `min(100cqw, calc(100cqh * ${aspect})${capAtViewportSize ? `, ${width}px` : ''})`,
+    height: `min(100cqh, calc(100cqw / ${aspect})${capAtViewportSize ? `, ${height}px` : ''})`,
     objectFit: 'fill'
   }
+}
+
+const REMOTE_CURSORS: Readonly<Record<string, string>> = {
+  hand: 'pointer',
+  text: 'text',
+  crosshair: 'crosshair',
+  'vertical-text': 'vertical-text',
+  move: 'move',
+  grab: 'grab',
+  grabbing: 'grabbing',
+  wait: 'wait',
+  progress: 'progress',
+  help: 'help',
+  copy: 'copy',
+  alias: 'alias',
+  'context-menu': 'context-menu',
+  cell: 'cell',
+  'not-allowed': 'not-allowed',
+  nodrop: 'no-drop',
+  'e-resize': 'e-resize',
+  'w-resize': 'w-resize',
+  'n-resize': 'n-resize',
+  's-resize': 's-resize',
+  'ne-resize': 'ne-resize',
+  'nw-resize': 'nw-resize',
+  'se-resize': 'se-resize',
+  'sw-resize': 'sw-resize',
+  'ew-resize': 'ew-resize',
+  'ns-resize': 'ns-resize',
+  'nesw-resize': 'nesw-resize',
+  'nwse-resize': 'nwse-resize',
+  'col-resize': 'col-resize',
+  'row-resize': 'row-resize',
+  'zoom-in': 'zoom-in',
+  'zoom-out': 'zoom-out',
+  none: 'none'
+}
+
+export function getRemoteBrowserCursor(cursor: string | undefined): string {
+  return cursor && Object.hasOwn(REMOTE_CURSORS, cursor)
+    ? (REMOTE_CURSORS[cursor] ?? 'default')
+    : 'default'
 }

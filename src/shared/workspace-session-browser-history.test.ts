@@ -8,7 +8,7 @@ import {
 
 describe('normalizeBrowserHistoryEntries', () => {
   it('keeps the most recently visited entries when oversized history is not pre-sorted', () => {
-    const history = Array.from({ length: 500 }, (_, index) => ({
+    const history = Array.from({ length: MAX_BROWSER_HISTORY_ENTRIES + 20 }, (_, index) => ({
       url: `https://example.com/${index}`,
       normalizedUrl: `https://example.com/${index}`,
       title: `Example ${index}`,
@@ -19,8 +19,8 @@ describe('normalizeBrowserHistoryEntries', () => {
     const normalized = normalizeBrowserHistoryEntries(history)
 
     expect(normalized).toHaveLength(MAX_BROWSER_HISTORY_ENTRIES)
-    expect(normalized[0]?.url).toBe('https://example.com/499')
-    expect(normalized.at(-1)?.url).toBe('https://example.com/300')
+    expect(normalized[0]?.url).toBe(`https://example.com/${MAX_BROWSER_HISTORY_ENTRIES + 19}`)
+    expect(normalized.at(-1)?.url).toBe('https://example.com/20')
   })
   it('stops reading URLs once enough unique recent entries have been retained', () => {
     let reads = 0
@@ -35,10 +35,10 @@ describe('normalizeBrowserHistoryEntries', () => {
       visitCount: 1
     }))
     const normalized = normalizeBrowserHistoryEntries(history)
-    expect(reads).toBeLessThanOrEqual(400)
-    expect(normalized).toHaveLength(200)
+    expect(reads).toBeLessThanOrEqual(MAX_BROWSER_HISTORY_ENTRIES * 2)
+    expect(normalized).toHaveLength(MAX_BROWSER_HISTORY_ENTRIES)
     expect(normalized[0]).toBe(history[9999])
-    expect(normalized[199]).toBe(history[9800])
+    expect(normalized.at(-1)).toBe(history[10_000 - MAX_BROWSER_HISTORY_ENTRIES])
   })
 
   it('deduplicates private Kagi visits without retaining tokens in history metadata', () => {

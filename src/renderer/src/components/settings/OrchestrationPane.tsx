@@ -38,6 +38,7 @@ import {
   getOrchestrationRunRetentionTitle
 } from './orchestration-run-retention-copy'
 import { isOrchestrationRunRetentionEnabled } from '../../../../shared/orchestration-run-retention'
+import type { SettingsHostScope } from './settings-host-scope'
 
 const EXAMPLE_ICONS = {
   handoff: ArrowRightLeft,
@@ -53,11 +54,13 @@ function resolveOrchestrationExampleIcon(example: SkillUsageExample): LucideIcon
 
 type OrchestrationPaneProps = {
   settings: GlobalSettings
+  hostScope: SettingsHostScope
   updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
 }
 
 export function OrchestrationPane({
   settings,
+  hostScope,
   updateSettings
 }: OrchestrationPaneProps): React.JSX.Element {
   const searchQuery = useAppStore((s) => s.settingsSearchQuery)
@@ -168,7 +171,14 @@ export function OrchestrationPane({
       {showLocalRuntimeSettings ? (
         <NumberField
           label={getNestedWorkerDepthTitle()}
-          description={getNestedWorkerDepthDescription()}
+          description={
+            hostScope.target.kind === 'environment'
+              ? `${getNestedWorkerDepthDescription()} ${translate(
+                  'auto.components.settings.OrchestrationPane.nestedWorkerDepthLocalOnly',
+                  'This setting applies to this computer.'
+                )}`
+              : getNestedWorkerDepthDescription()
+          }
           value={resolveNestedWorkerMaxDepth(settings)}
           min={1}
           integer

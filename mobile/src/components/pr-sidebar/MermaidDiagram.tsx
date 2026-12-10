@@ -1,7 +1,12 @@
 import { memo, useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import { ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Maximize2 } from 'lucide-react-native'
+import { svgMarkupDataUri } from '../../../../src/shared/svg-document'
+import { MobileNativeChatImageViewer } from '../../session/MobileNativeChatImageViewer'
 import { colors, radii, spacing, typography } from '../../theme/mobile-theme'
-import { MERMAID_DIAGRAM_CONFIG } from './mermaid-diagram-config'
+import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import { themedStyleSheet } from '../../theme/themed-styles'
+import { mermaidDiagramConfig } from './mermaid-diagram-config'
 import { loadPageMermaid } from './mermaid-page-engine'
 
 export type MermaidDiagramProps = {
@@ -26,16 +31,19 @@ export type MermaidDiagramProps = {
  * already inside the generation the phone downloaded.
  */
 export const MermaidDiagram = memo(function MermaidDiagram({ source, base }: MermaidDiagramProps) {
+  const colorScheme = useMobileColorScheme()
   const hostRef = useRef<View>(null)
   // The source that failed, rather than a flag: a flag would need clearing from the effect that
   // renders the next one, and a render the component has already failed is the only thing the
   // fallback is about.
   const [failedSource, setFailedSource] = useState<string | null>(null)
+  const [rendered, setRendered] = useState<{ source: string; svg: string } | null>(null)
+  const [zoom, setZoom] = useState<{ source: string; uri: string } | null>(null)
   // mermaid writes `#<id>` into the stylesheet it puts inside the SVG, so this has to be a CSS
   // identifier. React spells its own `_R_0_`; the strip is for a React that changes that.
   const suffix = useId().replace(/[^\w-]/g, '')
   const id = `quirky-mermaid-${suffix}`
-  const failed = failedSource === source
+  const failed = Platform.OS !== 'web' || failedSource === source
 
   useEffect(() => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: react-native-web renders View as a div and forwards the ref to it; this module only ever runs in that build.
@@ -47,7 +55,7 @@ export const MermaidDiagram = memo(function MermaidDiagram({ source, base }: Mer
     void (async () => {
       try {
         const mermaid = await loadPageMermaid()
-        mermaid.initialize(MERMAID_DIAGRAM_CONFIG)
+        mermaid.initialize(mermaidDiagramConfig(colorScheme))
         const { svg } = await mermaid.render(id, source)
         if (disposed) {
           return
@@ -55,6 +63,7 @@ export const MermaidDiagram = memo(function MermaidDiagram({ source, base }: Mer
         // Already sanitized: `securityLevel: 'strict'` is what makes this string safe to parse,
         // and mermaid is the only thing that can sanitize its own serialization.
         host.innerHTML = svg
+        setRendered({ source, svg })
       } catch {
         if (!disposed) {
           setFailedSource(source)
@@ -67,7 +76,7 @@ export const MermaidDiagram = memo(function MermaidDiagram({ source, base }: Mer
       // previous diagram when the source changes.
       host.replaceChildren()
     }
-  }, [id, source])
+  }, [colorScheme, id, source])
 
   if (failed) {
     return (
@@ -87,12 +96,33 @@ export const MermaidDiagram = memo(function MermaidDiagram({ source, base }: Mer
   return (
     <MermaidFrame>
       <View ref={hostRef} style={styles.host} />
+      {rendered?.source === source ? (
+        <Pressable
+          style={styles.expand}
+          accessibilityRole="button"
+          accessibilityLabel="Expand diagram"
+          onPress={() => {
+            setZoom({ source, uri: svgMarkupDataUri(rendered.svg) })
+          }}
+        >
+          <Maximize2 size={16} color={colors.textSecondary} />
+        </Pressable>
+      ) : null}
+      {zoom?.source === source ? (
+        <MobileNativeChatImageViewer
+          uri={zoom.uri}
+          label="Mermaid diagram"
+          closeLabel="Close diagram"
+          onClose={() => setZoom(null)}
+        />
+      ) : null}
     </MermaidFrame>
   )
 })
 
 /** The frame and label, so a diagram and its fallback sit in the same box. */
 function MermaidFrame({ children }: { children: ReactNode }) {
+  useMobileColorScheme()
   return (
     <View style={styles.frame} testID="mermaid-diagram">
       <View style={styles.label}>
@@ -104,7 +134,7 @@ function MermaidFrame({ children }: { children: ReactNode }) {
 }
 
 // No rule reaches the SVG: mermaid emits it with `width="100%"` and its own natural `max-width`.
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   frame: {
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.borderSubtle,
@@ -126,6 +156,13 @@ const styles = StyleSheet.create({
     fontFamily: typography.monoFamily
   },
   host: { padding: spacing.sm },
+  expand: {
+    alignSelf: 'flex-end',
+    minWidth: 36,
+    minHeight: 36,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
   fallbackScroll: { padding: spacing.sm },
   fallbackText: { color: colors.textPrimary, fontFamily: typography.monoFamily }
-})
+}))

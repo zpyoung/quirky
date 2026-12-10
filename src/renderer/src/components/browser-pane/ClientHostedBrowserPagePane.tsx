@@ -1,12 +1,9 @@
-import { useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { BrowserPageFeedbackBadge } from './assemble-chrome/browser-page-feedback-badge'
+import { useBrowserAgentCursor } from './agent-cursor/use-browser-agent-cursor'
 import { BrowserLinkStatusBubble } from './assemble-chrome/browser-link-status-bubble'
 import { useAppStore } from '@/store'
-import type {
-  BrowserLoadError,
-  BrowserPage as BrowserPageState
-} from '../../../../shared/browser-workspace-types'
-import type { RuntimeBrowserClientPlacement } from '../../../../shared/runtime-browser-placement'
+import type { BrowserLoadError } from '../../../../shared/browser-workspace-types'
 import {
   readBrowserClientPageGuestMetadataIfLive,
   createBrowserClientPageLoadFailureHandler
@@ -22,26 +19,21 @@ import { useClientHostedBrowserIntroTour } from './use-client-hosted-browser-int
 import { ClientHostedBrowserUnavailableNotice } from './client-hosted-browser-unavailable-notice'
 import { watchBrowserClientPageGuestLoss } from './host-guest/browser-client-page-guest-loss'
 import { useRestoredClientHostedRecoveryWindow } from './restored-client-hosted-recovery-window'
-import { useClientHostedBrowserMarkup } from './annotate/use-client-hosted-browser-markup'
+import { useClientHostedBrowserAnnotate } from './annotate/use-client-hosted-browser-annotate'
 import BrowserFind from './assemble-chrome/BrowserFind'
-import { BrowserNavigationControlRow } from './assemble-chrome/browser-navigation-control-row'
-import BrowserAddressBar from './assemble-chrome/BrowserAddressBar'
-import { BrowserImportHintButton } from './assemble-chrome/BrowserImportHintButton'
-import { BrowserToolbarMenu } from './assemble-chrome/BrowserToolbarMenu'
-import type { BrowserChromeOverflowMenuProps } from './assemble-chrome/browser-chrome-folded-tools'
+import { ClientHostedBrowserToolbar } from './client-hosted-browser-toolbar'
+import { RemoteHostBrowserControlBanner } from './assemble-chrome/remote-host-browser-control-banner'
 import { BrowserPageContextMenu } from './assemble-chrome/browser-page-context-menu'
 import { useClientHostedBrowserProfileId } from './use-client-hosted-browser-profile-id'
 import { useBrowserPageChromeFocus } from './assemble-chrome/use-browser-page-chrome-focus'
 import { useBrowserAddressBarEditSession } from './assemble-chrome/use-browser-address-bar-edit-session'
 import { useBrowserPageFindShortcuts } from './assemble-chrome/use-browser-page-find-shortcuts'
 import { useWebviewGuestFocus } from './assemble-chrome/browser-page-guest-focus'
-import { RemoteRuntimeEgressIndicator } from './assemble-chrome/browser-egress-indicator'
 import { useBrowserPageWebviewShortcuts } from './host-guest/use-browser-page-webview-shortcuts'
 import { useBrowserPageZoomFeedback } from './host-guest/use-browser-page-zoom-feedback'
 import { isPageDocumentNavigationStart } from './host-guest/browser-page-webview-navigation-handlers'
 import { ClientHostedBrowserLoadFailure } from './client-hosted-browser-load-failure'
 import { useClientHostedPageUrlSubmission } from './navigate/use-client-hosted-page-url-submission'
-import { convertBrowserPageToWorkspaceDoc } from '@/lib/file-preview'
 import { isBlankBrowserUrl } from '@/lib/browser-palette-search'
 import { BrowserNewTabPage } from './new-tab/BrowserNewTabPage'
 import { useBrowserPageReloadActions } from './navigate/use-browser-page-reload-actions'
@@ -49,16 +41,25 @@ import { resolveActiveBrowserLoadFailure } from './navigate/browser-load-failure
 import { createGuestHistoryVisitCounter } from './client-hosted-guest-history'
 import { consumeBrowserPageDeferredNavigation } from './navigate/browser-page-deferred-navigation'
 import {
+  browserNavigationLeavesFaviconOrigin,
+  pickDisplayableFaviconUrl
+} from '../../../../shared/browser-favicon-url'
+import {
   getBrowserDisplayTitle,
   isChromiumErrorPage,
   toDisplayUrl
 } from './describe-page/browser-page-url-display'
-import type {
-  BrowserChromeShortcutScope,
-  BrowserPageUrlSetter,
-  BrowserTabPageState
-} from './describe-page/browser-page-types'
-import { BROWSER_DEVTOOLS_DOCK_SPLIT_CLASS_NAME } from './host-guest/browser-page-viewport'
+import type { ClientHostedBrowserPagePaneProps } from './describe-page/browser-page-types'
+import {
+  applyViewportPresetSizeStyles,
+  BROWSER_DEVTOOLS_DOCK_SPLIT_CLASS_NAME,
+  readBrowserPageViewportScrollState
+} from './host-guest/browser-page-viewport'
+import { useBrowserPageViewportScrollReporting } from './host-guest/use-browser-page-viewport-scroll-reporting'
+import {
+  browserViewportPresetToOverride,
+  getBrowserViewportPreset
+} from '../../../../shared/browser-viewport-presets'
 import { BrowserDevToolsDock } from './devtools-dock/BrowserDevToolsDock'
 import { useBrowserDevToolsDockPageFlex } from './devtools-dock/browser-devtools-docked-pages'
 
@@ -72,21 +73,10 @@ export function ClientHostedBrowserPagePane({
   chromeShortcutScope,
   onUpdatePageState,
   onSetUrl
-}: {
-  browserTab: BrowserPageState
-  workspaceId: string
-  runtimeEnvironmentId: string
-  worktreeId: string
-  /** Null while the tab is still an optimistic stage: the host mints the placement, not this client. */
-  placement: RuntimeBrowserClientPlacement | null
-  isActive: boolean
-  chromeShortcutScope: BrowserChromeShortcutScope
-  onUpdatePageState: (tabId: string, updates: BrowserTabPageState) => void
-  onSetUrl: BrowserPageUrlSetter
-}): React.JSX.Element {
+}: ClientHostedBrowserPagePaneProps): React.JSX.Element {
   const viewportRef = useRef<HTMLDivElement | null>(null)
-  const menuTriggerRef = useRef<HTMLButtonElement | null>(null)
-  const deferredMenuActionRef = useRef<(() => void) | null>(null)
+  const [scroller, setScroller] = useState<HTMLDivElement | null>(null)
+  const viewportPresetId = browserTab.viewportPresetId ?? null
   const browserProfileId = useClientHostedBrowserProfileId(browserTab.id)
   const devToolsPageFlex = useBrowserDevToolsDockPageFlex(browserTab.id)
   const webviewRef = useRef<Electron.WebviewTag | null>(null)
@@ -96,6 +86,7 @@ export function ClientHostedBrowserPagePane({
   // writes that back, which also deletes the page's certificate record.
   const activeLoadFailureRef = useRef<BrowserLoadError | null>(browserTab.loadError ?? null)
   const browserTabUrlRef = useRef(browserTab.url)
+  const faviconUrlRef = useRef(browserTab.faviconUrl)
   const onUpdatePageStateRef = useRef(onUpdatePageState)
   const isActiveRef = useRef(isActive)
   const [attachmentError, setAttachmentError] = useState<string | null>(null)
@@ -176,6 +167,76 @@ export function ClientHostedBrowserPagePane({
     setAddressBarValue
   })
   const runDeferredNavigation = useEffectEvent(navigateToUrl)
+  // The guest lives in a body-level host that paints above the pane, so the cursor joins it there.
+  const getAgentCursorHost = useCallback(
+    () => webviewRef.current?.parentElement ?? null,
+    [webviewRef]
+  )
+  useBrowserAgentCursor(browserTab.id, webviewRef, getAgentCursorHost)
+
+  const unavailable = Boolean(attachmentError) || restoredPageUnrecovered
+  const showFailureOverlay = !unavailable && Boolean(browserTab.loadError)
+  const showNewTab = isBlankBrowserUrl(browserTab.url)
+  const {
+    bindGuest: bindAnnotationGuest,
+    tools,
+    overlays
+  } = useClientHostedBrowserAnnotate({
+    browserTab,
+    workspaceId,
+    worktreeId,
+    runtimeEnvironmentId,
+    placement,
+    isActive,
+    chromeShortcutScope,
+    webviewRef,
+    viewportRef,
+    unavailable,
+    showFailureOverlay,
+    findOpen,
+    showNewTab
+  })
+
+  useLayoutEffect(() => {
+    const content = viewportRef.current
+    if (scroller && content) {
+      applyViewportPresetSizeStyles(
+        { scroller, content },
+        getBrowserViewportPreset(viewportPresetId)
+      )
+    }
+  }, [scroller, viewportPresetId])
+  useBrowserPageViewportScrollReporting(browserTab.id, scroller, viewportPresetId)
+  useEffect(() => {
+    return scroller
+      ? window.api.ui.onScrollBrowserPage?.((event) => {
+          if (event.browserPageId === browserTab.id) {
+            scroller.scrollLeft += event.deltaX
+            scroller.scrollTop += event.deltaY
+          }
+        })
+      : undefined
+  }, [browserTab.id, scroller])
+
+  const applyGuestViewport = useEffectEvent((afterNavigation: boolean) => {
+    const preset = getBrowserViewportPreset(viewportPresetId)
+    if (!preset && !afterNavigation) {
+      return
+    }
+    void window.api.browser
+      .setViewportOverride({
+        browserPageId: browserTab.id,
+        override: preset ? browserViewportPresetToOverride(preset) : null
+      })
+      .then(() => {
+        if (scroller?.isConnected) {
+          window.api.browser.reportViewportScrollState?.({
+            browserPageId: browserTab.id,
+            state: readBrowserPageViewportScrollState(scroller)
+          })
+        }
+      })
+  })
 
   useLayoutEffect(() => {
     const viewport = viewportRef.current
@@ -238,7 +299,9 @@ export function ClientHostedBrowserPagePane({
     let hasCommittedNavigation =
       !isBlankBrowserUrl(attachedMetadata.url) && !isChromiumErrorPage(attachedMetadata.url)
     webviewRef.current = webview
+    applyGuestViewport(false)
     setAttachmentError(null)
+    const unbindAnnotationDocument = bindAnnotationGuest(webview, attachedMetadata.url)
     // Reconcile restored failures once; failed navigations this session may never commit a URL.
     const effectiveAttachedUrl =
       !hasCommittedNavigation && savedDestinationUrl ? savedDestinationUrl : attachedMetadata.url
@@ -247,6 +310,17 @@ export function ClientHostedBrowserPagePane({
       effectiveAttachedUrl
     )
     const countsHistoryVisit = createGuestHistoryVisitCounter()
+    let faviconPageUrl = savedDestinationUrl ?? effectiveAttachedUrl
+    const clearFaviconOnOriginChange = (url: string): void => {
+      if (
+        faviconUrlRef.current &&
+        url !== faviconPageUrl &&
+        browserNavigationLeavesFaviconOrigin(faviconPageUrl, url)
+      ) {
+        faviconUrlRef.current = null
+        updatePageStateFromGuest(browserTab.id, { faviconUrl: null })
+      }
+    }
     const syncNavigation = (event?: Event): void => {
       const eventUrl = (event as (Event & { url?: string }) | undefined)?.url
       const metadata = readBrowserClientPageGuestMetadataIfLive(webview, eventUrl)
@@ -282,6 +356,8 @@ export function ClientHostedBrowserPagePane({
         })
         return
       }
+      clearFaviconOnOriginChange(metadata.url)
+      faviconPageUrl = metadata.url
       // URL writes clear certificate challenges, so preserve them while a failure stands.
       if (!activeLoadFailure) {
         setUrlFromGuest(browserTab.id, metadata.url, {
@@ -300,7 +376,7 @@ export function ClientHostedBrowserPagePane({
       recordHistoryFromGuest(
         metadata.url,
         getBrowserDisplayTitle(metadata.title, metadata.url),
-        undefined,
+        faviconUrlRef.current ?? undefined,
         { bump: countsHistoryVisit(event?.type, metadata.url) }
       )
       setAddressBarValueFromPage(toDisplayUrl(metadata.url))
@@ -309,6 +385,7 @@ export function ClientHostedBrowserPagePane({
       if (!isPageDocumentNavigationStart(event)) {
         return
       }
+      clearFaviconOnOriginChange(event.url)
       // Why: a standing failure (and its auto-retry) stays up until a load commits or fails anew.
       updatePageStateFromGuest(browserTab.id, { loading: true })
       const startMetadata = readBrowserClientPageGuestMetadataIfLive(webview, undefined, true)
@@ -325,6 +402,39 @@ export function ClientHostedBrowserPagePane({
       }
       publisher.publish(startMetadata)
     }
+    const onRedirect = (event: Electron.DidRedirectNavigationEvent): void => {
+      if (isPageDocumentNavigationStart(event)) {
+        clearFaviconOnOriginChange(event.url)
+      }
+    }
+    const onFavicon = (event: Electron.PageFaviconUpdatedEvent): void => {
+      const faviconUrl = pickDisplayableFaviconUrl(event.favicons)
+      if (faviconUrl === faviconUrlRef.current) {
+        return
+      }
+      const metadata = readBrowserClientPageGuestMetadataIfLive(webview)
+      if (!metadata) {
+        guestLoss.lose('unreadable')
+        return
+      }
+      if (
+        metadata.url !== faviconPageUrl ||
+        isBlankBrowserUrl(metadata.url) ||
+        isChromiumErrorPage(metadata.url)
+      ) {
+        return
+      }
+      faviconUrlRef.current = faviconUrl
+      updatePageStateFromGuest(browserTab.id, { faviconUrl })
+      if (faviconUrl) {
+        recordHistoryFromGuest(
+          metadata.url,
+          getBrowserDisplayTitle(metadata.title, metadata.url),
+          faviconUrl,
+          { bump: false }
+        )
+      }
+    }
     const onFailLoad = createBrowserClientPageLoadFailureHandler(
       webview,
       () => guestLoss.lose('unreadable'),
@@ -333,13 +443,18 @@ export function ClientHostedBrowserPagePane({
         updatePageStateFromGuest(browserTab.id, { loading: false, loadError })
       }
     )
+    const onDomReady = () => applyGuestViewport(true)
     const cleanupGuest = (): void => {
       webview.removeEventListener('did-start-navigation', onStart)
+      webview.removeEventListener('did-redirect-navigation', onRedirect)
       webview.removeEventListener('did-stop-loading', syncNavigation)
       webview.removeEventListener('did-navigate', syncNavigation)
       webview.removeEventListener('did-navigate-in-page', syncNavigation)
       webview.removeEventListener('page-title-updated', syncNavigation)
+      webview.removeEventListener('page-favicon-updated', onFavicon)
       webview.removeEventListener('did-fail-load', onFailLoad)
+      webview.removeEventListener('dom-ready', onDomReady)
+      unbindAnnotationDocument()
       guestLoss.dispose()
       publisher.dispose()
       forgetBrowserClientPageMetadataReports(browserTab.id)
@@ -347,11 +462,14 @@ export function ClientHostedBrowserPagePane({
     }
     releaseGuest = cleanupGuest
     webview.addEventListener('did-start-navigation', onStart)
+    webview.addEventListener('did-redirect-navigation', onRedirect)
     webview.addEventListener('did-stop-loading', syncNavigation)
     webview.addEventListener('did-navigate', syncNavigation)
     webview.addEventListener('did-navigate-in-page', syncNavigation)
     webview.addEventListener('page-title-updated', syncNavigation)
+    webview.addEventListener('page-favicon-updated', onFavicon)
     webview.addEventListener('did-fail-load', onFailLoad)
+    webview.addEventListener('dom-ready', onDomReady)
     syncNavigation()
     // Resume navigation submitted before host adoption.
     const deferredUrl = consumeBrowserPageDeferredNavigation(browserTab.id)
@@ -365,40 +483,13 @@ export function ClientHostedBrowserPagePane({
     browserHostGeneration,
     pageHostGeneration,
     runtimeEnvironmentId,
-    setAddressBarValueFromPage
+    setAddressBarValueFromPage,
+    bindAnnotationGuest
   ])
-
-  const unavailable = Boolean(attachmentError) || restoredPageUnrecovered
-  const showFailureOverlay = !unavailable && Boolean(browserTab.loadError)
-
-  const markup = useClientHostedBrowserMarkup({
-    webviewRef,
-    browserPageId: browserTab.id,
-    runtimeEnvironmentId,
-    placement,
-    isActive,
-    unavailable,
-    showFailureOverlay
-  })
 
   // Why the unrecovered case reads not-loading: nothing is coming, and a loading cue nobody
   // will ever stop is the one state this pane must not sit in.
   const loading = !restoredPageUnrecovered && (placement === null || browserTab.loading)
-  const overflowMenu: BrowserChromeOverflowMenuProps = {
-    triggerRef: menuTriggerRef,
-    tools: [],
-    deferUntilClose: (action) => {
-      deferredMenuActionRef.current = action
-    },
-    onMenuCloseAutoFocus: (event) => {
-      const action = deferredMenuActionRef.current
-      deferredMenuActionRef.current = null
-      if (action) {
-        event.preventDefault()
-        action()
-      }
-    }
-  }
 
   return (
     <div
@@ -414,67 +505,42 @@ export function ClientHostedBrowserPagePane({
         webviewRef={webviewRef}
         onReload={() => reload.reloadWebviewOrRecoverGuest(false)}
       />
-      <div data-contextual-tour-target="client-hosted-browser-controls">
-        <BrowserNavigationControlRow
-          controls={{
-            canGoBack: browserTab.canGoBack,
-            canGoForward: browserTab.canGoForward,
-            goBack: () => webviewRef.current?.goBack(),
-            goForward: () => webviewRef.current?.goForward(),
-            reload: () => reload.runReloadTrigger('button'),
-            navigate: navigateToUrl
-          }}
-          addressSlot={
-            <BrowserAddressBar
-              pageId={browserTab.id}
-              value={addressBarValue}
-              onChange={setAddressBarValue}
-              onSubmit={() => navigateToUrl(addressBarValue)}
-              onNavigate={navigateToUrl}
-              onOpenWorkspaceDoc={(docLocation) =>
-                convertBrowserPageToWorkspaceDoc(browserTab.id, docLocation)
-              }
-              inputRef={addressBarInputRef}
-              editSession={addressBarEditSession}
-              leadingIcon={
-                <RemoteRuntimeEgressIndicator
-                  runtimeEnvironmentId={runtimeEnvironmentId}
-                  presentation="client-hosted"
-                />
-              }
-              loading={loading}
-              loadFailed={browserTab.loadError !== null}
-            />
-          }
-          reloadLabel={reload.reloadButtonLabel}
-          reloadShowsStop={reload.reloadButtonLabelKind === 'stop'}
-        >
-          <BrowserImportHintButton
-            profileId={browserProfileId}
-            worktreeId={worktreeId}
-            clientHostedPage={{ environmentId: runtimeEnvironmentId, browserPageId: browserTab.id }}
-          />
-          {markup.drawButton}
-          <BrowserToolbarMenu
-            currentProfileId={browserProfileId}
-            workspaceId={workspaceId}
-            worktreeId={worktreeId}
-            browserPageId={browserTab.id}
-            viewportPresetId={browserTab.viewportPresetId ?? null}
-            onDestroyWebview={() => {}}
-            isActive={isActive}
-            clientHostEnvironmentId={runtimeEnvironmentId}
-            overflow={overflowMenu}
-          />
-        </BrowserNavigationControlRow>
-      </div>
+      <ClientHostedBrowserToolbar
+        browserTab={browserTab}
+        workspaceId={workspaceId}
+        worktreeId={worktreeId}
+        runtimeEnvironmentId={runtimeEnvironmentId}
+        isActive={isActive}
+        address={{
+          value: addressBarValue,
+          onChange: setAddressBarValue,
+          inputRef: addressBarInputRef,
+          editSession: addressBarEditSession
+        }}
+        reload={reload}
+        tools={tools}
+        webviewRef={webviewRef}
+        browserProfileId={browserProfileId}
+        loading={loading}
+        showNewTab={showNewTab}
+        navigateToUrl={navigateToUrl}
+        openFind={() => setFindOpen(true)}
+      />
+      {isActive ? <RemoteHostBrowserControlBanner browserPageId={browserTab.id} /> : null}
       <div className={BROWSER_DEVTOOLS_DOCK_SPLIT_CLASS_NAME}>
         <div
-          ref={viewportRef}
           className="relative min-h-0 min-w-0 flex-1 overflow-hidden bg-background"
           style={devToolsPageFlex === null ? undefined : { flex: devToolsPageFlex }}
         >
-          {markup.overlay}
+          <div
+            ref={setScroller}
+            data-browser-page-scroller=""
+            className="scrollbar-sleek absolute inset-0 overflow-hidden"
+          >
+            <div ref={viewportRef} className="relative mx-auto h-full w-full">
+              {overlays}
+            </div>
+          </div>
           <BrowserPageFeedbackBadge ref={zoom.feedbackBadgeRef} />
           <BrowserFind
             browserPageId={browserTab.id}
@@ -495,11 +561,21 @@ export function ClientHostedBrowserPagePane({
             <ClientHostedBrowserUnavailableNotice
               runtimeEnvironmentId={runtimeEnvironmentId}
               worktreeId={worktreeId}
+              browserPageId={browserTab.id}
               lastCommittedUrl={browserTab.url}
               placementHostClientId={browserHostClientId}
             />
-          ) : isBlankBrowserUrl(browserTab.url) ? (
-            <BrowserNewTabPage worktreeId={worktreeId} onOpenUrl={navigateToUrl} serversElsewhere />
+          ) : showNewTab ? (
+            <BrowserNewTabPage
+              worktreeId={worktreeId}
+              onOpenUrl={navigateToUrl}
+              serversElsewhere
+              importProfileId={browserProfileId}
+              importClientHostedPage={{
+                environmentId: runtimeEnvironmentId,
+                browserPageId: browserTab.id
+              }}
+            />
           ) : null}
         </div>
         {devToolsPageFlex === null ? null : <BrowserDevToolsDock browserPageId={browserTab.id} />}

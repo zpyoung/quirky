@@ -1,4 +1,5 @@
 import type { DirectoryAccountAgentDefinition } from '../native-chat/agent-session-wire/structured-agent-definition'
+import { AGENT_SESSION_INTERACTION_MODE_OPTION_ID } from '../../shared/agent-session-interaction-mode'
 import { CLAUDE_STRUCTURED_HANDLE_NAMESPACE } from '../../shared/agent-session-provider-handle-encoding'
 import { isClaudeStructuredOptionKey } from './claude-structured-options'
 import { claudeFallbackModelOptions } from './claude-structured-session-options'
@@ -22,7 +23,8 @@ export const CLAUDE_STRUCTURED_AGENT: DirectoryAccountAgentDefinition = {
     planMode: true
   },
   restingOptions: {
-    acceptsKey: isClaudeStructuredOptionKey,
+    acceptsKey: (key) =>
+      key === AGENT_SESSION_INTERACTION_MODE_OPTION_ID || isClaudeStructuredOptionKey(key),
     fallbackModels: claudeFallbackModelOptions,
     effortDefaultsToModel: true
   }

@@ -1,4 +1,5 @@
 import { defineMethod, defineStreamingMethod } from '../core'
+import { rpcCallerOperationKey } from '../rpc-caller-identity'
 import {
   AddDataAccountParams,
   SelectDataAccountParams,
@@ -6,21 +7,28 @@ import {
   AccountsUnsubscribeParams,
   BeginClaudeSignInParams,
   FinishClaudeSignInParams,
+  HostAccountSignInParams,
   AddClaudeFromConfigDirParams,
   AddCodexFromHomeParams,
   ConsumeCodexResetCreditParams,
   ListAccountsParams,
   RemoveAccountParams,
   SelectAccountParams,
-  SelectCodexAccountForTargetParams
+  SelectCodexAccountForTargetParams,
+  UpdateAccountPresentationParams
 } from '../../../../shared/rpc-contract/accounts-params'
 import { HostAccountLaunchEnvParams } from '../../../../shared/host-account-launch-env'
+import { withTimeout } from '../../../../shared/promise-timeout-fallback'
+import { readHostCodexHistoryDiskUsage } from '../../../codex/codex-history-disk-usage'
+import { resolveHostCodexSessionSourceHome } from '../../../codex/codex-session-source-home'
 
 // Why: monotonically increasing per-process counter avoids the Date.now()
 // collision that fired when two near-simultaneous accounts.subscribe calls
 // collided on the same millisecond and one evicted the other through
 // registerSubscriptionCleanup's existing-key eviction path.
 let accountsSubscriptionSeq = 0
+
+const STALE_USAGE_WAIT_MS = 10_000
 
 export const ACCOUNT_METHODS = [
   // Why runtime clients only: the desktop that owns this host's accounts (a WSL host) pushes them.
@@ -113,9 +121,24 @@ export const ACCOUNT_METHODS = [
       // this the mobile UI would render stale nulls / zeroes.
       if (params.refreshUsage) {
         await runtime.refreshAccountsForMobile()
+      } else if (params.refreshStaleUsage) {
+        await withTimeout(
+          runtime.refreshAccountsForMobileSubscriber(),
+          STALE_USAGE_WAIT_MS,
+          undefined
+        )
       }
       return runtime.getAccountsSnapshot()
     }
+  }),
+  defineMethod({
+    name: 'accounts.codexHistoryDiskUsage',
+    permission: 'accounts-admin',
+    params: null,
+    handler: async (_params, { runtime }) =>
+      readHostCodexHistoryDiskUsage(
+        resolveHostCodexSessionSourceHome(runtime.requireStore().getSettings())
+      )
   }),
   defineMethod({
     name: 'accounts.selectClaude',
@@ -156,6 +179,34 @@ export const ACCOUNT_METHODS = [
     permission: 'accounts-admin',
     params: RemoveAccountParams,
     handler: async (params, { runtime }) => runtime.removeCodexAccount(params.accountId)
+  }),
+  defineMethod({
+    name: 'accounts.updatePresentation',
+    permission: 'accounts-admin',
+    params: UpdateAccountPresentationParams,
+    handler: async (params, { runtime }) =>
+      runtime.updateAccountPresentation(params.provider, params)
+  }),
+  defineMethod({
+    name: 'accounts.hostSignIn',
+    permission: 'accounts-admin',
+    params: HostAccountSignInParams,
+    handler: async (params, { runtime, clientKind, caller }) => {
+      if (clientKind !== 'runtime' || caller?.kind !== 'paired-device') {
+        throw new Error('Only a paired desktop can add an account to this host.')
+      }
+      const owner = rpcCallerOperationKey(caller)
+      switch (params.type) {
+        case 'start':
+          return runtime.hostAccountSignIn.start(owner, params.id, params.provider)
+        case 'status':
+          return runtime.hostAccountSignIn.status(owner, params.id)
+        case 'submit':
+          return runtime.hostAccountSignIn.submit(owner, params.id, params.code)
+        case 'cancel':
+          return runtime.hostAccountSignIn.cancel(owner, params.id)
+      }
+    }
   }),
   defineMethod({
     name: 'accounts.addClaudeFromConfigDir',

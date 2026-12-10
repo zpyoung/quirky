@@ -1,8 +1,11 @@
+import { configuredClaudePermissionMode } from './claude-plan-approval-mode'
 import type {
   AgentSessionAcquisition,
   StructuredAgentSessionAcquireInput
 } from '../native-chat/agent-session-wire/structured-agent-session-adapter'
 import { openClaudeStreamJsonConnection } from './claude-stream-json-connection'
+import type { OpenClaudeRelay } from './claude-relay-connection'
+import { AgentSessionRelayAdoptionError } from '../native-chat/agent-session-wire/structured-agent-session-acquisition-errors'
 import { buildClaudePermissionCallbacks } from './claude-structured-inbound-control'
 import { resolveClaudeReplayTurn } from './claude-replay-turn-resolution'
 import { claudeStartedUnechoedSend } from './claude-command-lifecycle'
@@ -183,6 +186,10 @@ export async function acquireClaudeSession({
     attempt.account = launch.account
     observedLeafUuid = launch.resumeLeafUuid
     const open = deps.openConnection ?? openClaudeStreamJsonConnection
+    const { openRelay } = deps
+    const placeRelay: OpenClaudeRelay | undefined = openRelay
+      ? (spec, inheritedEnv) => openRelay(input, spec, inheritedEnv)
+      : undefined
     const connection = await withAgentSessionCreatePhase('spawn', input.recordPhase, () =>
       open(
         {
@@ -221,7 +228,10 @@ export async function acquireClaudeSession({
             initProof.reject(error)
             callbacks.handleExit(sessionId, attempt, error)
           }
-        }
+        },
+        undefined,
+        undefined,
+        placeRelay
       )
     )
     attempt.connection = connection
@@ -236,13 +246,16 @@ export async function acquireClaudeSession({
       // A pid-less spawn always reports its error next; surface that, not the missing pid.
       await initProof.promise
     }
-    const process = await claudeProcessIdentity(
-      { ...input, pid: connection.pid },
-      deps.readProcessStartTime
-    ).catch((error: unknown) => {
-      // A child that already ended explains a missing pid or a failed read.
-      throw childEnded ?? error
-    })
+    const placement = connection.relay?.placement
+    const process =
+      placement?.process ??
+      (await claudeProcessIdentity(
+        { ...input, pid: connection.pid },
+        deps.readProcessStartTime
+      ).catch((error: unknown) => {
+        // A child that already ended explains a missing pid or a failed read.
+        throw childEnded ?? error
+      }))
     acquisitions.assertCurrent(sessionId, attempt)
     if (connection.closed) {
       throw (
@@ -262,7 +275,17 @@ export async function acquireClaudeSession({
       translator,
       events: input.events,
       ...(unbindReadingControl ? { unbindReadingControl } : {}),
-      process,
+      process:
+        placement && !placement.process
+          ? {
+              ...process,
+              relay: {
+                protocolVersion: placement.channel.protocolVersion,
+                daemonInstance: placement.channel.daemonInstance,
+                relayId: placement.relayId
+              }
+            }
+          : process,
       acquisitionGeneration: mintClaudeAcquisitionGeneration(deps),
       options: launch.savedOptions.options,
       initialization: {
@@ -275,6 +298,7 @@ export async function acquireClaudeSession({
       observedAt: deps.now?.() ?? Date.now()
     })
     const session = publication.session
+    session.launchPermissionMode = configuredClaudePermissionMode(launch.options)
     liveSession = session
     adoptClaudeStructuredSpawnOptions(session, launch.savedOptions)
     acquisitions.deleteIfCurrent(sessionId, attempt)
@@ -296,6 +320,14 @@ export async function acquireClaudeSession({
     return publication.acquisition
   } catch (error) {
     unbindReadingControl?.()
+    const relay = attempt.connection?.relay
+    if (relay?.placement.reattaching && !relay.exited) {
+      await relay.detach()
+      relay.release()
+      translator?.dispose()
+      acquisitions.deleteIfCurrent(sessionId, attempt)
+      throw new AgentSessionRelayAdoptionError(error)
+    }
     const acquisitionError = await resolveClaudeAcquisitionError({
       error,
       sessionId,

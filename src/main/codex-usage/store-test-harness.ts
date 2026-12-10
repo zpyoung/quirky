@@ -2,10 +2,11 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, vi } from 'vitest'
-import type { Mock } from 'vitest'
 import { scanCodexUsageFilesViaWorker } from '../usage/usage-scan-worker-spawn'
-import { CodexUsageStore, initCodexUsagePath } from './store'
+import { CodexUsageStore } from './store'
 import type { CodexUsagePersistedState } from './types'
+
+const env = { tempUserData: '' }
 
 export function createEmptyScanResult() {
   return {
@@ -67,10 +68,10 @@ export function createWorktreeUsageSession(worktreeId: string) {
 }
 
 export function createStoreWithState(state: Partial<CodexUsagePersistedState>): CodexUsageStore {
-  const store = new CodexUsageStore({
-    getRepos: () => [],
-    getAllWorktreeMeta: () => ({})
-  })
+  const store = new CodexUsageStore(
+    { getRepos: () => [], getAllWorktreeMeta: () => ({}) },
+    env.tempUserData
+  )
 
   ;(store as unknown as { state: CodexUsagePersistedState }).state = {
     schemaVersion: 1,
@@ -90,14 +91,9 @@ export function createStoreWithState(state: Partial<CodexUsagePersistedState>): 
   return store
 }
 
-/** Registers the shared temp-userdata + fake-timer lifecycle; caller owns the hoisted electron mock. */
-export function setupCodexUsageStoreEnv(getPathMock: Mock): { tempUserData: string } {
-  const env = { tempUserData: '' }
-
+export function setupCodexUsageStoreEnv(): { tempUserData: string } {
   beforeEach(() => {
     env.tempUserData = mkdtempSync(join(tmpdir(), 'quirky-codex-usage-store-'))
-    getPathMock.mockReturnValue(env.tempUserData)
-    initCodexUsagePath()
     vi.mocked(scanCodexUsageFilesViaWorker).mockReset()
     vi.mocked(scanCodexUsageFilesViaWorker).mockResolvedValue(createEmptyScanResult())
     vi.useFakeTimers()

@@ -3,6 +3,7 @@
  * that may skip part of the scope check.
  * COMPAT(legacy-relay-bridge): revisit 2027-01-15.
  */
+import type { ZodType } from 'zod'
 import { ORCHESTRATION_ASK_MAX_TIMEOUT_MS } from '../../../shared/orchestration-ask-timeout'
 import { isDurableMutation } from '../../../shared/orchestration-rpc-contract'
 import type { QuirkyRuntimeService } from '../../runtime/quirky-runtime'
@@ -13,7 +14,6 @@ import {
   readPromptBasePayloadHash,
   replayStableCallerParams
 } from '../../runtime/rpc/orchestration-mutation-receipt'
-import type { ZodType } from 'zod'
 import { getCompiledSchema } from '../../zod-schema-compilation'
 import type { LegacyRelayCliCall } from './legacy-relay-cli-caller'
 

@@ -1,4 +1,4 @@
-export type ObservedWebRequestEvent = 'onBeforeRequest' | 'onBeforeSendHeaders'
+export type ObservedWebRequestEvent = 'onBeforeRequest' | 'onSendHeaders'
 
 export type ObservedWebRequestDetails = {
   id?: number

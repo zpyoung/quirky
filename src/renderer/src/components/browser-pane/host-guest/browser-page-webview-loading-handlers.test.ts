@@ -33,10 +33,8 @@ function createRig(options: {
     lastKnownWebviewUrlRef: { current: options.savedUrl },
     keepAddressBarFocusRef: { current: false },
     recoveryNavigationValidationRef: { current: null },
-    invalidateBrowserAnnotationDocumentRef: { current: vi.fn() },
     onUpdatePageStateRef: { current: onUpdatePageState },
     onSetUrlRef: { current: onSetUrl },
-    setBrowserOverlayViewport: vi.fn(),
     setAddressBarValue,
     focusAddressBarNow: () => false
   })

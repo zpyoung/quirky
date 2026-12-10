@@ -16,8 +16,14 @@ import {
   BrowserClientHostCommandResultParams,
   BrowserNetworkTunnelAttachParams
 } from '../browser-client-host-protocol'
+import { BrowserClientHostRequestResultParams } from '../browser-client-host-request-protocol'
 import { BrowserClientPageMetadataParams } from '../browser-client-page-metadata-protocol'
 import { DelegatedMobileDeviceSyncParamsSchema } from '../delegated-mobile-device-contract'
+import {
+  DesktopBrowserBridgeDownloadAbortParams,
+  DesktopBrowserBridgeDownloadWriteParams,
+  DesktopBrowserBridgeFileReadParams
+} from '../desktop-browser-bridge-file-transfer-protocol'
 import {
   DesktopBrowserBridgeAttachParams,
   DesktopBrowserBridgeResultParams
@@ -95,12 +101,14 @@ import {
   BeginClaudeSignInParams,
   ConsumeCodexResetCreditParams,
   FinishClaudeSignInParams,
+  HostAccountSignInParams,
   ListAccountsParams,
   RemoveAccountParams,
   RemoveDataAccountParams,
   SelectAccountParams,
   SelectCodexAccountForTargetParams,
-  SelectDataAccountParams
+  SelectDataAccountParams,
+  UpdateAccountPresentationParams
 } from './accounts-params'
 import { AgentCliUpdateRunParams } from './agent-cli-update-params'
 import { AgentLaunch, AgentLaunchReplay } from './agent-launch-params'
@@ -148,10 +156,12 @@ import {
   AiVaultSessionTitlesParams
 } from './ai-vault-params'
 import {
+  AntigravityAccountEditParams,
   AntigravityAccountMutationParams,
   AntigravityAccountTargetParams,
   AntigravityChatSignInCompleteParams,
-  AntigravityChatSignInFlowParams
+  AntigravityChatSignInFlowParams,
+  AntigravityTerminalAutoSwitchParams
 } from './antigravity-accounts-params'
 import {
   AskAnswerParams,
@@ -207,9 +217,30 @@ import {
   BotsSlackDisconnectParams,
   BotsUpdateParams
 } from './bots-params'
-import { CertificateProceed } from './browser-core-params'
+import {
+  CertificateProceed,
+  FindInPage,
+  PageZoom,
+  Reload,
+  SetAudioMuted,
+  SiteColorScheme
+} from './browser-core-params'
 import { MouseClick } from './browser-extras-params'
+import {
+  GrabAwait,
+  GrabCancel,
+  GrabCaptureClean,
+  GrabCaptureSelection,
+  GrabLabelAvoidArea,
+  GrabNavigate,
+  GrabPickedPresent,
+  GrabSetMode,
+  GrabTarget,
+  GrabViewportBridge
+} from './browser-grab-params'
 import { BrowserIdentitySet, ProfileCreate } from './browser-identity-params'
+import { Screenshot, Snapshot } from './browser-observation-params'
+import { PageMenuAction, PageMenuReadImage } from './browser-page-menu-params'
 import {
   Check,
   ClipboardWrite,
@@ -234,14 +265,13 @@ import {
   Keypress,
   LimitParam,
   MouseButton,
+  MouseDown,
   MouseWheel,
   MouseXY,
   ProfileClearCookies,
-  ProfileClearGoogleCookies,
   ProfileDelete,
   ProfileImportFromBrowser,
   Screencast,
-  Screenshot,
   Scroll,
   Select,
   SelectorPath,
@@ -264,9 +294,23 @@ import {
   Viewport,
   Wait
 } from './browser-params'
-import { ScreencastUnsubscribe } from './browser-screencast-params'
+import {
+  BrowserDownloadCopyToken,
+  PagePromptAnswer,
+  ReadPrintPdf,
+  ReleasePrintPdf,
+  ScreencastAck,
+  ScreencastReclaimForDesktop,
+  ScreencastUnsubscribe
+} from './browser-screencast-params'
 import { BrowserOpenUrlParams, BrowserTabCreateParams } from './browser-tab-create-params'
-import { ClientEventsUnsubscribeParams } from './client-events-params'
+import {
+  ViewerFileBegin,
+  ViewerFileDropPrepare,
+  ViewerFileFinish,
+  ViewerFileWrite
+} from './browser-viewer-file-params'
+import { ClientEventsSubscribeParams, ClientEventsUnsubscribeParams } from './client-events-params'
 import {
   NativeChatSessionOptionsMutation,
   PRBotAuthorOverrideUpdate,
@@ -288,6 +332,7 @@ import {
   ComputerPermissions,
   Drag as DragOfComputerSchemasParams,
   Hotkey,
+  LaunchApp,
   ListApps,
   ListWindows,
   PasteText,
@@ -590,6 +635,17 @@ import {
   ManagedServerSelector,
   ManagedServerUpdate
 } from './managed-server-params'
+import {
+  McpServerAdd,
+  McpServerConnect,
+  McpServerCopy,
+  McpServerPreviewPaste,
+  McpServerSetAgentDelivery,
+  McpServerSetAgentEnabled,
+  McpServerSetWorkspaces,
+  McpServerTarget,
+  McpServerUpdate
+} from './mcp-servers-params'
 import { NativeChatSession, NativeChatUnsubscribe } from './native-chat-params'
 import {
   NeedsYouAnswerParams,
@@ -693,6 +749,8 @@ import {
   ProjectGroupScanNested,
   ProjectGroupUpdate,
   RepoClone,
+  RepoCloneCancel,
+  RepoCloneCancellable,
   RepoCreate,
   RepoIssueCommandWrite,
   RepoPath,
@@ -703,7 +761,7 @@ import {
   RepoSparsePresetSave,
   RepoUpdate
 } from './repo-params'
-import { BrowserTarget } from './rpc-param-primitives'
+import { BrowserTarget, ExpectUrlBrowserTarget } from './rpc-param-primitives'
 import { ClientCapabilitiesUpdate } from './runtime-client-capabilities-params'
 import { SessionTabsUnsubscribeAllParams } from './session-tabs-params'
 import {
@@ -765,6 +823,7 @@ import {
   QueuedMessageActionParams,
   QueuedMessageMoveParams,
   QueuedMessagesResumeParams,
+  QueuedMessagesSendAllParams,
   RespondParams,
   RespondToQuestionParams,
   RestartResumableParams,
@@ -859,6 +918,7 @@ import {
   WorktreeRemove,
   WorktreeResolveMrBase,
   WorktreeResolvePrBase,
+  WorktreeRunApprovedSetup,
   WorktreeSelector as WorktreeSelectorOfWorktreeParams,
   WorktreeSet,
   WorktreeSortOrder,
@@ -882,13 +942,18 @@ export const RPC_PARAMS_BY_METHOD = {
   'accounts.antigravityChatSignInComplete': AntigravityChatSignInCompleteParams,
   'accounts.antigravityChatSignInStart': null,
   'accounts.antigravityChatSignInSubscribe': null,
+  'accounts.antigravityEdit': AntigravityAccountEditParams,
   'accounts.antigravityList': AntigravityAccountTargetParams,
+  'accounts.antigravityRefreshUsage': AntigravityAccountTargetParams,
   'accounts.antigravityRemove': AntigravityAccountMutationParams,
   'accounts.antigravitySelect': AntigravityAccountMutationParams,
+  'accounts.antigravitySetTerminalAutoSwitch': AntigravityTerminalAutoSwitchParams,
   'accounts.beginClaudeSignIn': BeginClaudeSignInParams,
   'accounts.cancelClaudeSignIn': FinishClaudeSignInParams,
+  'accounts.codexHistoryDiskUsage': null,
   'accounts.consumeCodexResetCredit': ConsumeCodexResetCreditParams,
   'accounts.finishClaudeSignIn': FinishClaudeSignInParams,
+  'accounts.hostSignIn': HostAccountSignInParams,
   'accounts.list': ListAccountsParams,
   'accounts.listData': null,
   'accounts.minimaxClearApiKey': null,
@@ -906,6 +971,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'accounts.setHostLaunchEnv': HostAccountLaunchEnvParams,
   'accounts.subscribe': null,
   'accounts.unsubscribe': AccountsUnsubscribeParams,
+  'accounts.updatePresentation': UpdateAccountPresentationParams,
   'accounts.zcodePlanClearApiKey': null,
   'accounts.zcodePlanCredentialsStatus': null,
   'accounts.zcodePlanSaveApiKey': UsageCredentialApiKeyParams,
@@ -975,6 +1041,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.queuedMessageSend': QueuedMessageActionParams,
   'agentSession.queuedMessageUpdate': QueuedMessageUpdateParams,
   'agentSession.queuedMessagesResume': QueuedMessagesResumeParams,
+  'agentSession.queuedMessagesSendAll': QueuedMessagesSendAllParams,
   'agentSession.readSkillFile': ReadSkillFileParams,
   'agentSession.readVisual': ReadVisualParams,
   'agentSession.regenerateName': OptionsParams,
@@ -1071,7 +1138,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.slackDisconnect': BotsSlackDisconnectParams,
   'bots.tidyNow': BotsDeleteParams,
   'bots.update': BotsUpdateParams,
-  'browser.back': BrowserTarget,
+  'browser.back': ExpectUrlBrowserTarget,
   'browser.capture.start': BrowserTarget,
   'browser.capture.stop': BrowserTarget,
   'browser.certificate.proceed': CertificateProceed,
@@ -1084,6 +1151,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'browser.clientHost.fileChannel.read': BrowserClientFileChannelReadParams,
   'browser.clientHost.fileChannel.write': BrowserClientFileChannelWriteParams,
   'browser.clientHost.pageMetadata': BrowserClientPageMetadataParams,
+  'browser.clientHost.requestResult': BrowserClientHostRequestResultParams,
   'browser.clipboardRead': BrowserTarget,
   'browser.clipboardWrite': ClipboardWrite,
   'browser.console': LimitParam,
@@ -1092,19 +1160,33 @@ export const RPC_PARAMS_BY_METHOD = {
   'browser.cookie.set': CookieSet,
   'browser.dblclick': Element,
   'browser.dialogAccept': DialogAccept,
-  'browser.dialogDismiss': BrowserTarget,
+  'browser.dialogDismiss': ExpectUrlBrowserTarget,
   'browser.download': SelectorPath,
+  'browser.downloadCopyStream': BrowserDownloadCopyToken,
   'browser.drag': Drag,
+  'browser.dropFiles.prepare': ViewerFileDropPrepare,
   'browser.eval': Eval,
   'browser.exec': Exec,
   'browser.fill': Fill,
   'browser.find': Find,
+  'browser.findInPage': FindInPage,
   'browser.focus': Element,
-  'browser.forward': BrowserTarget,
+  'browser.forward': ExpectUrlBrowserTarget,
   'browser.fullScreenshot': FullScreenshot,
   'browser.geolocation': Geolocation,
   'browser.get': Get,
   'browser.goto': Goto,
+  'browser.grab.await': GrabAwait,
+  'browser.grab.cancel': GrabCancel,
+  'browser.grab.captureClean': GrabCaptureClean,
+  'browser.grab.captureSelection': GrabCaptureSelection,
+  'browser.grab.extractHover': GrabTarget,
+  'browser.grab.labelAvoidArea': GrabLabelAvoidArea,
+  'browser.grab.navigate': GrabNavigate,
+  'browser.grab.pickedPresent': GrabPickedPresent,
+  'browser.grab.setMode': GrabSetMode,
+  'browser.grab.viewportBridge': GrabViewportBridge,
+  'browser.grab.watch': GrabTarget,
   'browser.highlight': Highlight,
   'browser.hover': Element,
   'browser.identity.get': null,
@@ -1116,41 +1198,55 @@ export const RPC_PARAMS_BY_METHOD = {
   'browser.keyboardInsertText': KeyboardInsert,
   'browser.keypress': Keypress,
   'browser.mouseClick': MouseClick,
-  'browser.mouseDown': MouseButton,
+  'browser.mouseDown': MouseDown,
   'browser.mouseMove': MouseXY,
   'browser.mouseUp': MouseButton,
   'browser.mouseWheel': MouseWheel,
   'browser.network': LimitParam,
   'browser.openUrl': BrowserOpenUrlParams,
+  'browser.pageMenu.action': PageMenuAction,
+  'browser.pageMenu.readImage': PageMenuReadImage,
+  'browser.pagePromptAnswer': PagePromptAnswer,
   'browser.pdf': BrowserTarget,
   'browser.profileClearCookies': ProfileClearCookies,
   'browser.profileClearDefaultCookies': null,
-  'browser.profileClearGoogleCookies': ProfileClearGoogleCookies,
+  'browser.profileClearGoogleCookies': ProfileClearCookies,
   'browser.profileCreate': ProfileCreate,
   'browser.profileDelete': ProfileDelete,
   'browser.profileDetectBrowsers': null,
   'browser.profileImportFromBrowser': ProfileImportFromBrowser,
   'browser.profileList': null,
-  'browser.reload': BrowserTarget,
+  'browser.readPrintPdf': ReadPrintPdf,
+  'browser.releaseDownloadCopy': BrowserDownloadCopyToken,
+  'browser.releasePrintPdf': ReleasePrintPdf,
+  'browser.reload': Reload,
   'browser.screencast': Screencast,
+  'browser.screencast.ack': ScreencastAck,
+  'browser.screencast.reclaimForDesktop': ScreencastReclaimForDesktop,
   'browser.screencast.unsubscribe': ScreencastUnsubscribe,
   'browser.screenshot': Screenshot,
   'browser.scroll': Scroll,
   'browser.scrollIntoView': Element,
   'browser.select': Select,
   'browser.selectAll': Element,
+  'browser.setAudioMuted': SetAudioMuted,
   'browser.setCredentials': SetCredentials,
   'browser.setDevice': SetDevice,
   'browser.setHeaders': SetHeaders,
   'browser.setMedia': SetMedia,
   'browser.setOffline': SetOffline,
-  'browser.snapshot': BrowserTarget,
-  'browser.storage.local.clear': BrowserTarget,
+  'browser.setSiteColorScheme': SiteColorScheme,
+  'browser.siteDisplay': BrowserTarget,
+  'browser.snapshot': Snapshot,
+  'browser.stop': BrowserTarget,
+  'browser.stopFindInPage': BrowserTarget,
+  'browser.storage.local.clear': ExpectUrlBrowserTarget,
   'browser.storage.local.get': StorageKey,
   'browser.storage.local.set': StorageKeyValue,
-  'browser.storage.session.clear': BrowserTarget,
+  'browser.storage.session.clear': ExpectUrlBrowserTarget,
   'browser.storage.session.get': StorageKey,
   'browser.storage.session.set': StorageKeyValue,
+  'browser.tabAnnotations': BrowserTarget,
   'browser.tabClose': TabClose,
   'browser.tabCreate': BrowserTabCreateParams,
   'browser.tabCurrent': TabCurrent,
@@ -1162,8 +1258,12 @@ export const RPC_PARAMS_BY_METHOD = {
   'browser.tabSwitch': TabSwitch,
   'browser.type': Type,
   'browser.upload': Upload,
+  'browser.viewerFiles.begin': ViewerFileBegin,
+  'browser.viewerFiles.finish': ViewerFileFinish,
+  'browser.viewerFiles.write': ViewerFileWrite,
   'browser.viewport': Viewport,
   'browser.wait': Wait,
+  'browser.zoom': PageZoom,
   'client.reportFocus': ClientReportFocusParams,
   'clipboard.abortImageUpload': AbortImageUpload,
   'clipboard.appendImageUploadChunk': AppendImageUploadChunk,
@@ -1175,6 +1275,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'computer.drag': DragOfComputerSchemasParams,
   'computer.getAppState': ComputerObserveTarget,
   'computer.hotkey': Hotkey,
+  'computer.launchApp': LaunchApp,
   'computer.listApps': ListApps,
   'computer.listWindows': ListWindows,
   'computer.pasteText': PasteText,
@@ -1185,7 +1286,11 @@ export const RPC_PARAMS_BY_METHOD = {
   'computer.scroll': ScrollOfComputerSchemasParams,
   'computer.setValue': SetValue,
   'computer.typeText': TypeText,
+  'desktop.openWindowInBackground': null,
   'desktopBrowserBridge.attach': DesktopBrowserBridgeAttachParams,
+  'desktopBrowserBridge.downloadAbort': DesktopBrowserBridgeDownloadAbortParams,
+  'desktopBrowserBridge.downloadWrite': DesktopBrowserBridgeDownloadWriteParams,
+  'desktopBrowserBridge.fileRead': DesktopBrowserBridgeFileReadParams,
   'desktopBrowserBridge.result': DesktopBrowserBridgeResultParams,
   'diagnostics.memory': null,
   'emulator.attach': AttachParamsOfEmulatorParams,
@@ -1280,8 +1385,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'git.generateCommitMessage': GitGenerateCommitMessage,
   'git.generatePullRequestFields': GitGeneratePullRequestFields,
   'git.history': GitHistory,
-  'git.localBranches': WorktreeSelectorOfGitParams,
   'git.localBaseBranchSync': GitLocalBaseBranchSync,
+  'git.localBranches': WorktreeSelectorOfGitParams,
   'git.pausedOperation': WorktreeSelectorOfGitParams,
   'git.pull': GitTargetedRemote,
   'git.push': GitPush,
@@ -1496,6 +1601,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'managedRuntime.subscribe': ManagedRuntimeAgentParams,
   'managedServer.cancelStop': ManagedServerSelector,
   'managedServer.forget': ManagedServerSelector,
+  'managedServer.list': null,
   'managedServer.recover': ManagedServerRecover,
   'managedServer.rollback': ManagedServerSelector,
   'managedServer.status': ManagedServerSelector,
@@ -1503,6 +1609,18 @@ export const RPC_PARAMS_BY_METHOD = {
   'managedServer.update': ManagedServerUpdate,
   'markdown.readTab': ActivateTab,
   'markdown.saveTab': SaveMarkdownTab,
+  'mcpServers.add': McpServerAdd,
+  'mcpServers.connect': McpServerConnect,
+  'mcpServers.copy': McpServerCopy,
+  'mcpServers.details': McpServerTarget,
+  'mcpServers.discover': null,
+  'mcpServers.list': null,
+  'mcpServers.previewPaste': McpServerPreviewPaste,
+  'mcpServers.remove': McpServerTarget,
+  'mcpServers.setAgentDelivery': McpServerSetAgentDelivery,
+  'mcpServers.setAgentEnabled': McpServerSetAgentEnabled,
+  'mcpServers.setWorkspaces': McpServerSetWorkspaces,
+  'mcpServers.update': McpServerUpdate,
   'mobileRelay.projectSections': null,
   'mobileWeb.bundle.chunk': MobileWebBundleChunkParamsSchema,
   'mobileWeb.bundle.manifest': null,
@@ -1627,6 +1745,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'repo.addRemote': RepoAddRemote,
   'repo.baseRefDefault': RepoSelector,
   'repo.clone': RepoClone,
+  'repo.cloneCancel': RepoCloneCancel,
+  'repo.cloneCancellable': RepoCloneCancellable,
   'repo.create': RepoCreate,
   'repo.defaultCreateParent': null,
   'repo.gitAvailable': null,
@@ -1647,7 +1767,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'runtime.automaticWork.resume': null,
   'runtime.automaticWork.status': null,
   'runtime.clientCapabilities.update': ClientCapabilitiesUpdate,
-  'runtime.clientEvents.subscribe': null,
+  'runtime.clientEvents.subscribe': ClientEventsSubscribeParams,
   'runtime.clientEvents.unsubscribe': ClientEventsUnsubscribeParams,
   'session.tabs.activate': ActivateTab,
   'session.tabs.close': CloseTab,
@@ -1829,6 +1949,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'worktree.resolveMrBase': WorktreeResolveMrBase,
   'worktree.resolvePrBase': WorktreeResolvePrBase,
   'worktree.rm': WorktreeRemove,
+  'worktree.runApprovedSetup': WorktreeRunApprovedSetup,
   'worktree.set': WorktreeSet,
   'worktree.show': WorktreeSelectorOfWorktreeParams,
   'worktree.sleep': WorktreeSelectorOfWorktreeParams,

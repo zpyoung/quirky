@@ -1,12 +1,16 @@
 import { useCallback, useMemo, useState, type ReactNode } from 'react'
+import { StyleSheet, Text, View } from 'react-native'
 import {
   readNativeChatReply,
   withNativeChatReply,
   type NativeChatReply
 } from '../../../src/shared/native-chat-reply'
 import { indexNativeChatSubagentDetails } from '../../../src/shared/native-chat-subagent-details'
+import { colors } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { MobileChatOutbox } from './MobileChatOutbox'
 import { MobileNativeChatSubagentDetailsContext } from './mobile-native-chat-subagent-details-context'
-import { StyleSheet, View } from 'react-native'
 import { MobileNativeChatView, type MobileNativeChatInputLockReason } from './MobileNativeChatView'
 import { foldMobileNativeChatMessages } from './mobile-native-chat-render-data'
 import { useMobileNativeChatFoldReuse } from './mobile-native-chat-fold-reuse'
@@ -37,6 +41,9 @@ import {
   MobileNativeChatConsultContext,
   type MobileNativeChatConsult
 } from './mobile-native-chat-consult-context'
+import { parseChatForkCommand } from '../../../src/shared/agent-session-fork-command'
+import { MobileChatForkActions } from './MobileChatForkActions'
+import type { MobileChatFork } from './use-mobile-chat-fork'
 
 const renderSkillFileSheet: MobileNativeChatSkillFileSheetRender = (props) => (
   <MobileNativeChatSkillFileSheet {...props} />
@@ -80,6 +87,7 @@ type Props = {
   onConsultError?: (message: string) => void
   /** Opens a peer's session as a chat tab. */
   onOpenPeerSession?: (peerSessionId: string, peerName: string) => void
+  fork?: MobileChatFork
 }
 
 /** Keeps the terminal mounted underneath chat so its PTY subscription survives
@@ -109,8 +117,10 @@ export function MobileNativeChatOverlay({
   transcriptHidden = false,
   sessionOptionsHidden = false,
   onConsultError,
-  onOpenPeerSession
+  onOpenPeerSession,
+  fork
 }: Props): React.JSX.Element | null {
+  useMobileColorScheme()
   const session = controller.nativeChatSession
   // The chat is drawn only with a resolved agent; the fallback never reaches the screen.
   const agent = controller.nativeChatAgent ?? ''
@@ -141,6 +151,8 @@ export function MobileNativeChatOverlay({
     queued: {
       cards: queued.cards,
       onSend: queued.send,
+      onSendAll: queued.sendAll,
+      sendAllSupported: queued.sendAllSupported,
       onDelete: queued.delete,
       onClearAll: queued.clear,
       onEdit: queued.edit,
@@ -154,18 +166,71 @@ export function MobileNativeChatOverlay({
     },
     backgroundTasks: controller.nativeChatBackgroundTasks
   })
+  const hasForkActions =
+    fork !== undefined && !transcriptHidden && !controller.nativeChatConsult?.peerSession
+  const send = async (text: string): Promise<boolean> => {
+    const command = hasForkActions && fork.supported ? parseChatForkCommand(text) : null
+    if (!command || !fork) {
+      return images.sendNativeChat(text)
+    }
+    if (images.attachments.length || images.isAttaching || structuredComposer?.files.length) {
+      fork.reportError('Fork commands take text only. Remove the attachments before sending.')
+      return false
+    }
+    if (command.kind === 'fork' && command.extra) {
+      fork.reportError('Send /fork on its own, or use /btw to ask a side question.')
+      return false
+    }
+    const generation = getSendCompletionGeneration()
+    const edit = controller.getChatComposerEditGeneration()
+    const accepted = await fork.run(
+      command.kind === 'side' ? { sideQuestion: command.question } : {}
+    )
+    if (
+      accepted &&
+      getSendCompletionGeneration() === generation &&
+      controller.getChatComposerEditGeneration() === edit
+    ) {
+      controller.setChatComposerText((draft) => (draft === text ? '' : draft))
+    }
+    return accepted
+  }
+  const snapshotLabelStyle = controller.nativeChatSavedAt == null ? undefined : snapshotStyles.label
   const undoSource = controller.nativeChatRewindUndoSource
   const undoBusy =
     controller.nativeChatAgentWorking ||
     Boolean(controller.nativeChatPermission || controller.nativeChatQuestion)
   const trayWithAccessory = useMemo(
     () =>
-      composerAccessory || undoSource
+      composerAccessory ||
+      hasForkActions ||
+      controller.nativeChatOffline ||
+      controller.nativeChatOutbox?.cards.length ||
+      controller.nativeChatSavedAt != null ||
+      undoSource
         ? {
             ...composerTray,
             content: (
               <>
+                {hasForkActions ? (
+                  <MobileChatForkActions
+                    fork={fork}
+                    onSide={() =>
+                      controller.setChatComposerText((draft) =>
+                        parseChatForkCommand(draft)?.kind === 'side' ? draft : `/btw ${draft}`
+                      )
+                    }
+                  />
+                ) : null}
                 {composerAccessory}
+                {controller.nativeChatSavedAt != null ? (
+                  <Text style={snapshotLabelStyle}>
+                    Last saved {new Date(controller.nativeChatSavedAt).toLocaleString()}
+                  </Text>
+                ) : null}
+                {controller.nativeChatOutbox ? (
+                  <MobileChatOutbox outbox={controller.nativeChatOutbox} />
+                ) : null}
                 {undoSource ? (
                   <MobileNativeChatUndoRewind
                     key={`${undoSource.sessionId}:${undoSource.epoch}`}
@@ -178,7 +243,19 @@ export function MobileNativeChatOverlay({
             )
           }
         : composerTray,
-    [composerAccessory, composerTray, undoBusy, undoSource]
+    [
+      composerAccessory,
+      composerTray,
+      controller.nativeChatOffline,
+      controller.nativeChatOutbox,
+      controller.nativeChatSavedAt,
+      controller.setChatComposerText,
+      fork,
+      hasForkActions,
+      snapshotLabelStyle,
+      undoBusy,
+      undoSource
+    ]
   )
   const visuals = useMobileNativeChatVisualRenderer(controller.nativeChatVisualSource)
   const replyReveals = useMobileNativeChatReplyReveals(folded, streaming !== null, sendSurfaceId)
@@ -221,6 +298,7 @@ export function MobileNativeChatOverlay({
   return (
     <MobileNativeChatRowOverlaysHost
       conversation={{ surfaceId: sendSurfaceId, sessionId }}
+      {...(hasForkActions ? { fork } : {})}
       {...(controller.nativeChatStructured &&
       !controller.nativeChatConsult?.peerSession &&
       !controller.nativeChatAsk &&
@@ -242,7 +320,9 @@ export function MobileNativeChatOverlay({
                       folded={folded}
                       status={session.status}
                       error={session.error}
-                      readFailedFinally={session.readFailedFinally === true}
+                      readFailedFinally={
+                        !controller.nativeChatOffline && session.readFailedFinally === true
+                      }
                       agent={controller.nativeChatAgent}
                       agentWorking={controller.nativeChatAgentWorking}
                       canStop={controller.nativeChatCanStop}
@@ -274,7 +354,7 @@ export function MobileNativeChatOverlay({
                       hasMore={session.hasMore}
                       olderPages={session.olderPages}
                       onLoadEarlier={session.loadEarlier}
-                      onSend={images.sendNativeChat}
+                      onSend={hasForkActions ? send : images.sendNativeChat}
                       sendSurfaceId={sendSurfaceId}
                       getSendCompletionGeneration={getSendCompletionGeneration}
                       getComposerEditGeneration={controller.getChatComposerEditGeneration}
@@ -297,7 +377,8 @@ export function MobileNativeChatOverlay({
                       dictationMode={dictationMode}
                       onMicPressIn={onMicPressIn}
                       onMicPressOut={onMicPressOut}
-                      inputLockReason={inputLockReason}
+                      inputLockReason={controller.nativeChatOffline ? null : inputLockReason}
+                      queueOffline={controller.nativeChatOffline}
                       sendErrorMessage={sendErrorMessage}
                       onClearSendError={onClearSendError}
                       filePaths={controller.nativeChatFilePaths}
@@ -334,3 +415,7 @@ export function MobileNativeChatOverlay({
 const styles = StyleSheet.create({
   overlay: StyleSheet.absoluteFillObject
 })
+
+const snapshotStyles = themedStyleSheet(() => ({
+  label: { color: colors.textMuted, paddingHorizontal: 12, paddingVertical: 4, fontSize: 12 }
+}))

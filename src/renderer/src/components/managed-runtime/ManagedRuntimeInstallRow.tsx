@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { translate } from '@/i18n/i18n'
+import { cn } from '@/lib/utils'
 import {
   cancelManagedRuntimeInstall,
   installManagedRuntime,
@@ -16,13 +17,7 @@ import {
 import { ManagedRuntimeActionsMenu } from './ManagedRuntimeActionsMenu'
 import { ManagedRuntimeLinkButton } from './ManagedRuntimeLinkButton'
 
-// Parts are joined by ' · ', so a sentence followed by another part drops its full stop.
-const said = (text: string, last: boolean): string => (last ? text : text.replace(/[.。]$/u, ''))
-
-/** Settings' one-line install state for the runtime Quirky provides an agent, on the host it runs
- *  on, with Cancel and retries as links. A first Install button, and the ⋯ menu with Update,
- *  Reinstall and Remove, are what the caller places at its row's end. A chat's install card shows
- *  the same host answer, so either one's action moves both. */
+/** Settings' install state and actions for a managed runtime on its chat host. */
 export function ManagedRuntimeInstallRow(props: {
   observation: Extract<ManagedRuntimeInstallObservation, { kind: 'active' }>
   agentLabel: string
@@ -63,56 +58,59 @@ export function ManagedRuntimeInstallRow(props: {
     chosen.kind === 'cancel'
       ? cancelManagedRuntimeInstall(subject, chosen.operationId)
       : installManagedRuntime(subject)
-  const parts: React.ReactNode[] = []
-  const trailing = Boolean(alert || action || view.note)
-  if (view.status !== null) {
-    parts.push(
-      <span key="status" className="inline-flex items-center gap-1.5">
-        {view.removing ? <LoadingSpinner className="size-3" /> : null}
-        {said(view.status, !trailing)}
-        {view.progress === null ? null : (
-          <Progress
-            value={view.progress}
-            className="h-1 w-44"
-            aria-label={translate('components.managed-runtime.progress', '{{agent}} download', {
-              agent: agentLabel
-            })}
-          />
-        )}
-      </span>
-    )
-  }
-  if (alert) {
-    parts.push(
-      <span key="alert" role="alert" className="break-words text-destructive">
-        {said(alert, !(action || view.note))}
-      </span>
-    )
-  }
-  if (action) {
-    parts.push(
-      <ManagedRuntimeLinkButton
-        key="action"
-        disabled={action.kind === 'cancel' ? pending !== null : held}
-        onClick={() => act(action.kind, primary(action))}
-      >
-        {action.label}
-      </ManagedRuntimeLinkButton>
-    )
-  }
-  if (view.note) {
-    parts.push(<span key="note">{view.note}</span>)
-  }
-  // The line keeps its height while the first read is out, so nothing shifts when it lands.
   const line = (
     <div
       role="status"
       aria-live="polite"
-      className="flex min-h-4 flex-wrap items-center gap-x-1 text-xs text-muted-foreground tabular-nums"
+      className="flex min-h-4 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground tabular-nums"
     >
-      {parts.flatMap((part, index) =>
-        index === 0 ? [part] : [<span key={`sep-${index}`}>·</span>, part]
-      )}
+      {view.status !== null ? (
+        <span className="flex min-w-0 items-center gap-1.5">
+          {view.busy ? <LoadingSpinner className="size-3 shrink-0" /> : null}
+          <span className="min-w-0 wrap-anywhere">
+            {view.spokenStatus === null ? (
+              view.status
+            ) : (
+              <>
+                <span aria-hidden="true">{view.status}</span>
+                <span className="sr-only">{view.spokenStatus}</span>
+              </>
+            )}
+          </span>
+        </span>
+      ) : null}
+      {alert ? (
+        <span role="alert" className="min-w-0 basis-full wrap-anywhere text-destructive">
+          {alert}
+        </span>
+      ) : null}
+      {view.progress !== null || action ? (
+        <div
+          className={cn(
+            'flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1',
+            view.progress !== null && 'flex-auto basis-36'
+          )}
+        >
+          {view.progress !== null ? (
+            <Progress
+              value={view.progress}
+              className="h-1 max-w-44 flex-1 basis-16"
+              aria-label={translate('components.managed-runtime.progress', '{{agent}} download', {
+                agent: agentLabel
+              })}
+            />
+          ) : null}
+          {action ? (
+            <ManagedRuntimeLinkButton
+              disabled={action.kind === 'cancel' ? pending !== null : held}
+              onClick={() => act(action.kind, primary(action))}
+            >
+              {action.label}
+            </ManagedRuntimeLinkButton>
+          ) : null}
+        </div>
+      ) : null}
+      {view.note ? <span className="min-w-0 wrap-anywhere">{view.note}</span> : null}
     </div>
   )
   const menu = view.menuAction

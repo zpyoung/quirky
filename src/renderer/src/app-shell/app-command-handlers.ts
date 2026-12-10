@@ -6,7 +6,11 @@ import { requestScrollToCurrentWorkspaceRevealAndRename } from '@/lib/scroll-to-
 import { requestVirtualizedScrollAnchorRecord } from '@/hooks/requestVirtualizedScrollAnchorRecord'
 import { showTerminalShortcutCaptureNotification } from '@/lib/terminal-shortcut-capture-notification'
 import { TOGGLE_FLOATING_TERMINAL_EVENT } from '@/lib/floating-terminal'
-import type { AppCommandDispatchResult, AppCommandSource } from '@/lib/app-command-dispatch'
+import type {
+  AppCommandDispatchOptions,
+  AppCommandDispatchResult,
+  AppCommandSource
+} from '@/lib/app-command-dispatch'
 import { openNewWorkspaceFromShortcut } from '../hooks/ipc-events/new-workspace-command'
 import { toggleAgentDashboardFromShortcut } from '../hooks/ipc-events/agent-dashboard-command'
 import { shouldShowWorktreeHistoryControls } from '../lib/titlebar-worktree-history-controls'
@@ -15,7 +19,10 @@ import {
   getRenderedLineageChipKeys,
   resolveChildWorkspacesToggleGroupKey
 } from '../components/sidebar/child-workspaces-toggle-target'
-import { requestTerminalTabRename } from '../components/tab-bar/terminal-tab-rename-request'
+import {
+  requestTerminalTabRename,
+  resolveRenameTargetTabId
+} from '../components/tab-bar/terminal-tab-rename-request'
 import {
   deleteConfirmedWorkspace,
   deleteHoveredWorkspaceImmediately,
@@ -25,7 +32,6 @@ import { useAppStore } from '../store'
 import { hasUnsentDiffNotesForActiveWorktree } from '../store/slices/ui/ui-slice-agent-actions'
 import type { usePluginCommands } from '@/store/plugin-panels'
 import { isGitRepoKind } from '../../../shared/repo-kind'
-import type { ExecutionHostId } from '../../../shared/execution-host'
 import {
   isKeybindingActionId,
   type KeybindingActionId,
@@ -38,6 +44,8 @@ import {
   resolveExplicitWorkspaceDeleteTarget
 } from './app-command-tab-handlers'
 import { ZOOM_COMMAND_FACTORIES } from './app-command-zoom'
+import { SETTINGS_COMMAND_FACTORIES } from './app-command-settings'
+import { closeDesktopRailPage, toggleSidebarCommand } from './app-rail/desktop-dock-navigation'
 
 type AppStoreState = ReturnType<typeof useAppStore.getState>
 
@@ -76,14 +84,8 @@ export type AppShortcutState = {
 }
 
 /** Per-call switches for a handler map built for something other than a key event. */
-export type AppCommandHandlerOptions = {
+export type AppCommandHandlerOptions = AppCommandDispatchOptions & {
   source?: AppCommandSource
-  /** Workspace named by an RPC caller. */
-  worktreeId?: string
-  /** Host that owns `worktreeId` when several hosts publish the same workspace id. */
-  hostId?: ExecutionHostId
-  /** Answer whether the handler would claim, without running it. */
-  probeOnly?: boolean
   /** Receives why a handler declined, keyed by action id. */
   declines?: Map<KeybindingActionId, string>
 }
@@ -107,24 +109,6 @@ export function getKeybindingContext(target: EventTarget | null): KeybindingCont
   return target instanceof HTMLElement && target.classList.contains('xterm-helper-textarea')
     ? 'terminal'
     : 'app'
-}
-
-/**
- * The tab id the inline rename editor listens on, which differs per tab kind: a terminal tab is
- * addressed by its backing terminal id (`activeTabId`), a structured chat tab by its unified tab
- * id. `activeTabId` is terminal-only state and never moves for a structured tab, so reading it
- * there targets whichever terminal was last active. Mirrors TabGroupPanel's tab-strip resolution.
- */
-function resolveRenameTargetTabId(activeWorktreeId: string | null): string | null {
-  const store = useAppStore.getState()
-  if (store.activeTabType === 'terminal') {
-    return store.activeTabId
-  }
-  if (store.activeTabType !== 'agent-session' || !activeWorktreeId) {
-    return null
-  }
-  const activeTab = store.getActiveTab(activeWorktreeId)
-  return activeTab?.contentType === 'agent-session' ? activeTab.id : null
 }
 
 /** A command that only sometimes applies: `check` reads state, `run` acts and reports whether it did. */
@@ -159,6 +143,9 @@ type HandlerFactory = (context: HandlerContext) => () => boolean
 const STORE_FACTORIES: Partial<Record<KeybindingActionId, HandlerFactory>> = {
   'worktree.history.back': (context) => () => {
     const { creationLayoutActive, activeView } = context.state
+    if (useAppStore.getState().desktopDockSlots !== undefined && activeView !== 'terminal') {
+      return context.claim('worktree.history.back', closeDesktopRailPage)
+    }
     if (creationLayoutActive || !shouldShowWorktreeHistoryControls(activeView)) {
       return context.decline(
         'worktree.history.back',
@@ -198,10 +185,10 @@ const STORE_FACTORIES: Partial<Record<KeybindingActionId, HandlerFactory>> = {
       }
       store.openModal('worktree-palette')
     }),
-  'app.settings': (context) => () =>
-    context.claim('app.settings', () => useAppStore.getState().openSettingsPage()),
   'sidebar.left.toggle': (context) => () =>
-    context.claim('sidebar.left.toggle', () => context.state.actions.toggleSidebar()),
+    context.claim('sidebar.left.toggle', () =>
+      toggleSidebarCommand('left', context.state.actions.toggleSidebar)
+    ),
   'sidebar.sleepingWorkspaces.toggle': (context) => () =>
     context.claim('sidebar.sleepingWorkspaces.toggle', () => {
       const store = useAppStore.getState()
@@ -374,7 +361,9 @@ const STORE_FACTORIES: Partial<Record<KeybindingActionId, HandlerFactory>> = {
     context.claim('issues.create', () => useAppStore.getState().requestIssueQuickCreate()),
   'sidebar.right.toggle': (context) => () =>
     context.canRevealRightSidebar
-      ? context.claim('sidebar.right.toggle', () => context.state.actions.toggleRightSidebar())
+      ? context.claim('sidebar.right.toggle', () =>
+          toggleSidebarCommand('right', context.state.actions.toggleRightSidebar)
+        )
       : context.decline('sidebar.right.toggle', 'the right sidebar is not available in this view'),
   'sidebar.explorer.toggle': (context) => () =>
     context.canRevealRightSidebar
@@ -416,6 +405,7 @@ const STORE_FACTORIES: Partial<Record<KeybindingActionId, HandlerFactory>> = {
 
 const HANDLER_FACTORIES: Partial<Record<KeybindingActionId, HandlerFactory>> = {
   ...STORE_FACTORIES,
+  ...SETTINGS_COMMAND_FACTORIES,
   ...ZOOM_COMMAND_FACTORIES,
   ...TAB_COMMAND_FACTORIES
 }
@@ -488,7 +478,10 @@ export function createAppCommandHandlers(
     consumeKey(actionId)
     return true
   }
-  const canRevealRightSidebar = !creationLayoutActive && canShowRightSidebarForView(activeView)
+  const canRevealRightSidebar =
+    !creationLayoutActive &&
+    (useAppStore.getState().desktopDockSlots !== undefined ||
+      canShowRightSidebarForView(activeView))
   const context: HandlerContext = {
     state,
     options,

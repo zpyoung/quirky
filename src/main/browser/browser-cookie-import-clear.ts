@@ -42,7 +42,12 @@ export type CookieClearStore = Pick<Cookies, 'get' | 'remove'> & {
 // cookie imported through it is downgraded on the success path with nothing to report it.
 export type CookieImportWriteStore = Pick<Cookies, 'get' | 'remove'> & {
   writeCookieIdentity(identity: CookieClearIdentity): Promise<void>
+  writeVerifiedCookieBatch?(
+    identities: readonly CookieClearIdentity[]
+  ): Promise<ReadonlySet<number>>
 }
+
+export class CookieSessionUnavailable extends Error {}
 
 // Why (STA-4061): 'set' stays out so the lossy partition-dropping reconstruction cannot return.
 // Why (STA-4797): 'clearData' stays out for the same structural reason. It can only express

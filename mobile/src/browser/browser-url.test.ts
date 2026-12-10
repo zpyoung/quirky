@@ -13,6 +13,13 @@ describe('normalizeBrowserUrl', () => {
   it('adds https for regular domains without a scheme', () => {
     expect(normalizeBrowserUrl('github.com/stablyai/orca')).toBe('https://github.com/stablyai/orca')
   })
+
+  it('searches plain text without treating unsafe schemes as search terms', () => {
+    expect(new URL(normalizeBrowserUrl('how to configure git') ?? '').searchParams.get('q')).toBe(
+      'how to configure git'
+    )
+    expect(normalizeBrowserUrl('javascript:alert(1)')).toBeNull()
+  })
 })
 
 describe('compactMobileBrowserFileAddress', () => {

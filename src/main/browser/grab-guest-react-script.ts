@@ -3,7 +3,8 @@ export const GRAB_GUEST_REACT_SCRIPT = `  function isElementFixed(el) {
     while (current && current !== document.body) {
       var position = window.getComputedStyle(current).position;
       if (position === 'fixed' || position === 'sticky') return true;
-      current = current.parentElement;
+      // Cross into the host so a fixed web component still counts for elements inside it.
+      current = pickerFrameDom.parent(current);
     }
     return false;
   }
@@ -92,9 +93,26 @@ export const GRAB_GUEST_REACT_SCRIPT = `  function isElementFixed(el) {
     }
   }
 
-  // --- Build full payload for an element ---
-  function extractPayload(el) {
-    var rect = el.getBoundingClientRect();
+  function buildFramePath(frames) {
+    var parts = [];
+    for (var frame of frames) {
+      for (var current = frame; current;) {
+        parts.push(buildSelector(current));
+        var root = pickerFrameDom.rootNode(current);
+        current = pickerFrameDom.isShadowRoot(root) ? root.host : null;
+      }
+    }
+    return parts.reverse().join(' → ');
+  }
+
+  function extractPayload(el, doc, frames, rect) {
+    var elementPath = buildReadablePath(el, doc);
+    var fullPath = buildFullPath(el, doc);
+    if (frames.length) {
+      var framePath = buildFramePath(frames) + ' → ';
+      elementPath = clampStr(framePath + elementPath, BUDGET.pathMaxLength);
+      fullPath = clampStr(framePath + fullPath, BUDGET.pathMaxLength);
+    }
     var react = getReactMetadata(el);
     return {
       page: {
@@ -110,20 +128,20 @@ export const GRAB_GUEST_REACT_SCRIPT = `  function isElementFixed(el) {
       target: {
         tagName: el.tagName.toLowerCase(),
         selector: buildSelector(el),
-        elementPath: buildReadablePath(el),
-        fullPath: buildFullPath(el),
+        elementPath: elementPath,
+        fullPath: fullPath,
         cssClasses: containsSecret(el.getAttribute('class') || '')
           ? '[redacted]'
           : clampStr(el.getAttribute('class') || '', BUDGET.cssClassesMaxLength),
         nearbyElements: getNearbyElements(el),
-        selectedText: getSelectedText() || null,
-        isFixed: isElementFixed(el),
+        selectedText: getSelectedText(doc) || null,
+        isFixed: isElementFixed(frames[frames.length - 1] || el),
         reactComponents: react.reactComponents,
         sourceFile: react.sourceFile,
         textSnippet: getTextSnippet(el),
         htmlSnippet: getHtmlSnippet(el),
         attributes: getSafeAttributes(el),
-        accessibility: getAccessibility(el),
+        accessibility: getAccessibility(el, doc),
         rectViewport: {
           x: rect.x,
           y: rect.y,
@@ -136,10 +154,10 @@ export const GRAB_GUEST_REACT_SCRIPT = `  function isElementFixed(el) {
           width: rect.width,
           height: rect.height
         },
-        computedStyles: getComputedStyleSubset(el)
+        computedStyles: getComputedStyleSubset(el, doc)
       },
       nearbyText: getNearbyText(el),
-      ancestorPath: getAncestorPath(el),
+      ancestorPath: getAncestorPath(el, doc),
       screenshot: null
     };
   }

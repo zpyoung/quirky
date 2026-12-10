@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { isDaemonRequestFrame, isHelloFrame } from '../daemon/daemon-client-frame-guards'
 import { getDaemonRuntimeDir } from '../daemon/daemon-launch-paths'
+import { stopNewerDaemonWithoutRelayReaders } from '../daemon/daemon-newer-relay-custody'
 import { PROVIDER_RELAY_PROTOCOL_VERSION } from '../daemon/daemon-provider-relay-protocol'
 import { ensureDaemonSocketDir } from '../daemon/daemon-socket-endpoint-path'
 import { getDaemonSocketPath, getDaemonTokenPath } from '../daemon/daemon-spawner'
@@ -49,8 +50,15 @@ afterEach(async () => {
 async function serveProfileDaemon({
   version = PROTOCOL_VERSION,
   relay = true,
+  acpPrompt,
   tokenOnDisk = token,
   replaceNonceOnStream = false
+}: {
+  version?: number
+  relay?: boolean
+  acpPrompt?: unknown
+  tokenOnDisk?: string
+  replaceNonceOnStream?: boolean
 } = {}): Promise<void> {
   const runtimeDir = getDaemonRuntimeDir()
   const socketPath = getDaemonSocketPath(runtimeDir, version)
@@ -81,7 +89,8 @@ async function serveProfileDaemon({
                 replaceNonceOnStream && message.role === 'stream'
                   ? 'different-daemon'
                   : launchNonce,
-              ...(relay ? { providerRelay: true } : {})
+              ...(relay ? { providerRelay: true, providerRelayKeep: true } : {}),
+              ...(acpPrompt !== undefined ? { providerRelayAcp: acpPrompt } : {})
             }
           })
         )
@@ -109,6 +118,7 @@ it.each([undefined, PROVIDER_RELAY_PROTOCOL_VERSION])(
     try {
       expect(channel.protocolVersion).toBe(version ?? PROTOCOL_VERSION)
       expect(channel.daemonInstance).toBe(launchNonce)
+      expect(channel.supportsAcpPrompt).toBe(false)
       await expect(channel.list()).resolves.toEqual({ relays: [] })
     } finally {
       channel.disconnect()
@@ -116,11 +126,62 @@ it.each([undefined, PROVIDER_RELAY_PROTOCOL_VERSION])(
   }
 )
 
+it.each([
+  { capability: true, supported: true },
+  { capability: 'true', supported: false }
+])(
+  'negotiates ACP prompt retention only for a literal true hello capability ($supported)',
+  async ({ capability, supported }) => {
+    await serveProfileDaemon({ acpPrompt: capability })
+    const channel = await connectProviderRelayChannel()
+    try {
+      expect(channel?.supportsAcpPrompt).toBe(supported)
+    } finally {
+      channel?.disconnect()
+    }
+  }
+)
+
 it('returns incapable for old or unattachable versions and an authenticated host without relay support', async () => {
   await expect(connectProviderRelayChannel(PROVIDER_RELAY_PROTOCOL_VERSION - 1)).resolves.toBeNull()
   await expect(connectProviderRelayChannel(PROTOCOL_VERSION + 1)).resolves.toBeNull()
-  await serveProfileDaemon({ relay: false })
+  await serveProfileDaemon({ relay: false, acpPrompt: true })
   await expect(connectProviderRelayChannel()).resolves.toBeNull()
+})
+
+it('reopens a newer daemon only for its authenticated recorded lease and holds its terminals', async () => {
+  const version = PROTOCOL_VERSION + 1
+  await serveProfileDaemon({ version })
+  await expect(connectProviderRelayChannel(version)).resolves.toBeNull()
+  await expect(connectProviderRelayChannel(version, undefined, 'another-start')).rejects.toThrow(
+    /no longer matches the recorded start/
+  )
+  const channel = await connectProviderRelayChannel(version, undefined, launchNonce)
+  if (!channel) {
+    throw new Error('The recorded relay generation was not connected')
+  }
+  const runtime = getDaemonRuntimeDir()
+  const kill = vi.fn(async () => true)
+  try {
+    await expect(channel.list()).resolves.toEqual({ relays: [] })
+    await expect(
+      channel.spawn({ command: 'unused', args: [], cwd: runtime, env: {} }, 'new')
+    ).rejects.toThrow(/only reconnects existing chats/)
+    await expect(stopNewerDaemonWithoutRelayReaders(runtime, version, kill)).resolves.toBe(false)
+    expect(kill).not.toHaveBeenCalled()
+  } finally {
+    channel.disconnect()
+  }
+  const stop = Promise.withResolvers<boolean>()
+  const reopening = stopNewerDaemonWithoutRelayReaders(runtime, version, () => stop.promise)
+  try {
+    await expect(connectProviderRelayChannel(version, undefined, launchNonce)).rejects.toThrow(
+      /newer daemon is being stopped/
+    )
+  } finally {
+    stop.resolve(true)
+    await expect(reopening).resolves.toBe(true)
+  }
 })
 
 it('does not turn a missing exact-version endpoint into an incapable host', async () => {
@@ -130,7 +191,7 @@ it('does not turn a missing exact-version endpoint into an incapable host', asyn
 })
 
 it('does not treat an authentication refusal as an incapable host', async () => {
-  await serveProfileDaemon({ tokenOnDisk: 'incorrect-token' })
+  await serveProfileDaemon({ tokenOnDisk: 'incorrect-token', acpPrompt: true })
   await expect(connectProviderRelayChannel()).rejects.toThrow(/Invalid daemon hello/)
 })
 

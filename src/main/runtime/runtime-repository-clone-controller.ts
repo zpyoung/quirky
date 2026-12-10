@@ -11,7 +11,12 @@ import {
   deriveValidatedClonePath,
   getClonePathComparisonKey
 } from '../git/repo-clone-path'
-import { gitSpawnAfterWindowsEnvironmentReady, promptGuardGitEnv } from '../git/runner'
+import {
+  gitExecFileAsync,
+  gitSpawnAfterWindowsEnvironmentReady,
+  promptGuardGitEnv
+} from '../git/runner'
+import { waitForPromiseWithSignal } from '../../shared/abort-signal-reason'
 import { reuseSavedCloneTarget } from '../git/saved-clone-target'
 import { runWithGitReadCacheInvalidation } from '../git/status'
 import { invalidateAuthorizedRootsCache } from '../ipc/registered-worktree-roots-cache'
@@ -31,6 +36,8 @@ type RuntimeRepositoryCloneDependencies = {
   notifyReposChanged: () => void
 }
 
+type CloneCancellation = { signal: AbortSignal; seal: () => void }
+
 export class RuntimeRepositoryCloneController {
   private readonly inFlightByPath = new Map<string, Promise<void>>()
 
@@ -39,7 +46,8 @@ export class RuntimeRepositoryCloneController {
   async clone(
     url: string,
     destination: string,
-    executionHostId?: ExecutionHostId | null
+    executionHostId?: ExecutionHostId | null,
+    cancellation?: CloneCancellation
   ): Promise<Repo> {
     if (!this.deps.getStore()) {
       throw new Error('runtime_unavailable')
@@ -52,31 +60,31 @@ export class RuntimeRepositoryCloneController {
     const clonePath = deriveValidatedClonePath({ url: trimmedUrl, destination: trimmedDestination })
     const clonePathKey = getClonePathComparisonKey(clonePath)
     const previous = this.inFlightByPath.get(clonePathKey) ?? Promise.resolve()
-    let release!: () => void
-    const current = new Promise<void>((resolve) => {
-      release = resolve
-    })
+    const { promise: current, resolve: release } = Promise.withResolvers<void>()
     const tail = previous.then(
       () => current,
       () => current
     )
     this.inFlightByPath.set(clonePathKey, tail)
     try {
-      await previous
+      await waitForPromiseWithSignal(previous, cancellation?.signal)
       return await runWithGitReadCacheInvalidation(() =>
         this.cloneAfterPathLock(
           trimmedUrl,
           trimmedDestination,
           clonePath,
           clonePathKey,
-          executionHostId
+          executionHostId,
+          cancellation
         )
       )
     } finally {
       release()
-      if (this.inFlightByPath.get(clonePathKey) === tail) {
-        this.inFlightByPath.delete(clonePathKey)
-      }
+      void tail.then(() => {
+        if (this.inFlightByPath.get(clonePathKey) === tail) {
+          this.inFlightByPath.delete(clonePathKey)
+        }
+      })
     }
   }
 
@@ -85,7 +93,8 @@ export class RuntimeRepositoryCloneController {
     trimmedDestination: string,
     clonePath: string,
     clonePathKey: string,
-    executionHostId?: ExecutionHostId | null
+    executionHostId?: ExecutionHostId | null,
+    cancellation?: CloneCancellation
   ): Promise<Repo> {
     const store = this.deps.getStore()
     if (!store) {
@@ -103,55 +112,91 @@ export class RuntimeRepositoryCloneController {
         )
       })
     const reused = await reuseSavedCloneTarget(findSaved, trimmedUrl, LOCAL_EXECUTION_HOST_ID)
+    cancellation?.signal.throwIfAborted()
     if (reused) {
+      cancellation?.seal()
       return reused
     }
 
     await mkdir(trimmedDestination, { recursive: true })
+    cancellation?.signal.throwIfAborted()
     const claimedTarget = await claimCloneTarget(clonePath)
-    let proc: Awaited<ReturnType<typeof gitSpawnAfterWindowsEnvironmentReady>>
-    try {
-      proc = await gitSpawnAfterWindowsEnvironmentReady(
-        ['clone', '--progress', '--', trimmedUrl, clonePath],
-        {
+    if (cancellation) {
+      if (!claimedTarget.canCleanup) {
+        throw new Error('The clone folder already exists. Choose a different destination.')
+      }
+      try {
+        await gitExecFileAsync(['clone', '--', trimmedUrl, clonePath], {
           cwd: trimmedDestination,
           admissionTier: 'interactive',
           env: promptGuardGitEnv(),
-          stdio: ['ignore', 'ignore', 'pipe']
-        }
-      )
-    } catch (error) {
-      await cleanupClaimedCloneTarget(clonePath, claimedTarget)
-      const message = error instanceof Error ? error.message : String(error)
-      throw new Error(`Clone failed: ${message}`)
-    }
-    await new Promise<void>((resolve, reject) => {
-      let stderrTail = ''
-      let settled = false
-      proc.stderr?.on('data', (chunk: Buffer) => {
-        stderrTail = (stderrTail + chunk.toString()).slice(-4096)
-      })
-      const finish = async (code: number | null, signal: NodeJS.Signals | null, error?: Error) => {
-        if (settled) {
-          return
-        }
-        settled = true
-        if (error || code !== 0 || signal) {
-          await cleanupClaimedCloneTarget(clonePath, claimedTarget)
-        }
-        if (error) {
-          reject(new Error(`Clone failed: ${error.message}`))
-        } else if (signal === 'SIGTERM') {
-          reject(new Error('Clone aborted'))
-        } else if (code === 0) {
-          resolve()
-        } else {
-          reject(new Error(`Clone failed: ${getGitCloneFailureMessage(stderrTail, { clonePath })}`))
-        }
+          signal: cancellation.signal,
+          terminationBarrier: true
+        })
+        cancellation.signal.throwIfAborted()
+      } catch (error) {
+        await cleanupClaimedCloneTarget(clonePath, claimedTarget)
+        cancellation.signal.throwIfAborted()
+        const stderr =
+          error instanceof Error && 'stderr' in error && typeof error.stderr === 'string'
+            ? error.stderr
+            : error instanceof Error
+              ? error.message
+              : String(error)
+        throw new Error(`Clone failed: ${getGitCloneFailureMessage(stderr, { clonePath })}`)
       }
-      proc.on('error', (error) => void finish(null, null, error))
-      proc.on('close', (code, signal) => void finish(code, signal))
-    })
+      cancellation.seal()
+    } else {
+      let proc: Awaited<ReturnType<typeof gitSpawnAfterWindowsEnvironmentReady>>
+      try {
+        proc = await gitSpawnAfterWindowsEnvironmentReady(
+          ['clone', '--progress', '--', trimmedUrl, clonePath],
+          {
+            cwd: trimmedDestination,
+            admissionTier: 'interactive',
+            env: promptGuardGitEnv(),
+            stdio: ['ignore', 'ignore', 'pipe']
+          }
+        )
+      } catch (error) {
+        await cleanupClaimedCloneTarget(clonePath, claimedTarget)
+        const message = error instanceof Error ? error.message : String(error)
+        throw new Error(`Clone failed: ${message}`)
+      }
+      await new Promise<void>((resolve, reject) => {
+        let stderrTail = ''
+        let settled = false
+        proc.stderr?.on('data', (chunk: Buffer) => {
+          stderrTail = (stderrTail + chunk.toString()).slice(-4096)
+        })
+        const finish = async (
+          code: number | null,
+          signal: NodeJS.Signals | null,
+          error?: Error
+        ) => {
+          if (settled) {
+            return
+          }
+          settled = true
+          if (error || code !== 0 || signal) {
+            await cleanupClaimedCloneTarget(clonePath, claimedTarget)
+          }
+          if (error) {
+            reject(new Error(`Clone failed: ${error.message}`))
+          } else if (signal === 'SIGTERM') {
+            reject(new Error('Clone aborted'))
+          } else if (code === 0) {
+            resolve()
+          } else {
+            reject(
+              new Error(`Clone failed: ${getGitCloneFailureMessage(stderrTail, { clonePath })}`)
+            )
+          }
+        }
+        proc.on('error', (error) => void finish(null, null, error))
+        proc.on('close', (code, signal) => void finish(code, signal))
+      })
+    }
 
     const existing = findSaved()
     if (existing) {

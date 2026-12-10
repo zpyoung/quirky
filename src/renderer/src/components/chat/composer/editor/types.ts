@@ -9,6 +9,7 @@ export type VisualRef = { viewId: string; version: number; element: string }
 export type Pill =
   | { kind: 'file'; path: string }
   | { kind: 'command'; name: string }
+  | { kind: 'side-chat'; name: string }
   | { kind: 'peer'; token: string }
   | { kind: 'skill'; name: string; path: string }
   | { kind: 'agent'; handle: string }
@@ -105,6 +106,7 @@ export type ComposerEditorProps = {
   onChange(value: string): void
   placeholder: string
   disabled?: boolean
+  sideChatPill?: boolean
   sendKey: 'enter' | 'mod-enter'
   /** Owns the IME confirm Enter; Enter never submits while it says a composition is live. */
   ime: ImeGesture
@@ -133,6 +135,7 @@ export type ComposerEditorHandle = {
   /** Swaps the whole document for text that came from outside the editor, without reporting a change. */
   setValue(value: string): void
   getValue(): string
+  leadingSkillPicked(): boolean
   selection(): { from: number; to: number }
   hasFocus(): boolean
   containsNode(node: Node | null): boolean

@@ -15,12 +15,12 @@ async function createGuest() {
   const requestAnimationFrame = vi.fn(() => 17)
   const cancelAnimationFrame = vi.fn()
   const context = { window, document: window.document, requestAnimationFrame, cancelAnimationFrame }
-  const install = (enabled = true): void => {
+  const install = (enabled = true, token = 'lifecycle-test-token'): void => {
     runInNewContext(
       buildBrowserAnnotationViewportBridgeScript({
         emitViewport: false,
         enabled,
-        token: 'lifecycle-test-token',
+        token,
         markers: [
           {
             id: 'saved-note',
@@ -70,5 +70,17 @@ describe('browser annotation guest document lifecycle', () => {
 
     expect(guest.markerHosts()).toBe(0)
     expect(guest.cancelAnimationFrame).toHaveBeenCalledTimes(1)
+  })
+
+  it("keeps the new viewer's markers when the previous viewer disables its bridge", async () => {
+    const guest = await createGuest()
+    guest.install(true, 'previous-viewer-token')
+    guest.install(true, 'current-viewer-token')
+
+    guest.install(false, 'previous-viewer-token')
+    expect(guest.markerHosts()).toBe(1)
+
+    guest.install(false, 'current-viewer-token')
+    expect(guest.markerHosts()).toBe(0)
   })
 })

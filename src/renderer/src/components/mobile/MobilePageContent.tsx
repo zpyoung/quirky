@@ -1,4 +1,13 @@
 import { translate } from '@/i18n/i18n'
+import {
+  RailPage,
+  RailPageBody,
+  RailPageError,
+  RailPageHeader,
+  RailPageLoading,
+  RailPageNotice
+} from '@/components/rail-page/RailPage'
+import { useRailPageMode } from '@/components/rail-page/rail-page-mode'
 import type { MobileNetworkInterface } from '../settings/mobile-network-interface-selection'
 import {
   HeroFlow,
@@ -17,6 +26,9 @@ type MobilePageContentProps = {
   closeMobilePage: () => void
   copyInstallUrl: () => void
   copyPairingCode: () => void
+  deviceLoadError: boolean
+  devicesLoading: boolean
+  retryDeviceLoad: () => void
   devices: readonly PairedDevice[]
   enterFlow: () => void
   generatePairing: (rotate: boolean) => void
@@ -58,6 +70,9 @@ export function MobilePageContent({
   closeMobilePage,
   copyInstallUrl,
   copyPairingCode,
+  deviceLoadError,
+  devicesLoading,
+  retryDeviceLoad,
   devices,
   enterFlow,
   generatePairing,
@@ -94,6 +109,98 @@ export function MobilePageContent({
   stepIdx,
   toggleMobileSidebarButton
 }: MobilePageContentProps): React.JSX.Element {
+  const railPage = useRailPageMode()
+  const hero = (
+    <section className="mp-hero">
+      <div className="mp-hero-copy">
+        {stage === null ? null : stage === 'intro' ? (
+          <HeroIntro onStart={enterFlow} />
+        ) : stage === 'paired' ? (
+          <HeroPaired
+            devices={devices}
+            onPairAnother={pairAnotherDevice}
+            onRevoke={(id) => revokeDevice(id)}
+            revokingDeviceIds={revokingDeviceIds}
+          />
+        ) : (
+          <HeroFlow
+            stepIdx={stepIdx}
+            platform={platform}
+            onPlatformChange={setPlatform}
+            installQrUrl={installQrUrl}
+            installCopy={getInstallCopy(platform, iosChannel)}
+            iosChannel={iosChannel}
+            onIosChannelChange={setIosChannel}
+            onOpenAndroidInstallGuide={openAndroidInstallGuide}
+            onOpenInstallUrl={openInstallUrl}
+            onCopyInstallUrl={copyInstallUrl}
+            pairQrDataUrl={pairQrDataUrl}
+            pairQrSize={pairQrSize}
+            pairingUrl={pairingUrl}
+            pairingQrError={pairingQrError}
+            pairLoading={pairLoading}
+            onRegeneratePairing={() => generatePairing(true)}
+            onCopyPairingCode={copyPairingCode}
+            networkInterfaces={networkInterfaces}
+            customAddresses={customAddresses}
+            selectedAddress={selectedAddress}
+            selectedAddressIsCustom={selectedAddressIsCustom}
+            onSelectedAddressChange={handleAddressChange}
+            onCustomAddressSelect={onCustomAddressSelect}
+            onCustomAddressRemove={onCustomAddressRemove}
+            beforeCustomAddressChange={beforeCustomAddressChange}
+            onRefreshNetworkInterfaces={loadNetworkInterfaces}
+            refreshingNetworkInterfaces={refreshingNetworkInterfaces}
+            onBack={handleBack}
+            onContinue={handleContinue}
+            onDone={devices.length > 0 ? () => showPairedDevices(devices.length) : undefined}
+          />
+        )}
+      </div>
+
+      <div
+        className="mp-stage"
+        aria-label={translate('auto.components.mobile.MobilePage.e17393c6a3', 'Phone preview')}
+      >
+        <PhoneCarousel />
+      </div>
+    </section>
+  )
+  if (railPage) {
+    return (
+      <RailPage role="main">
+        <RailPageHeader
+          title={translate('auto.components.settings.Settings.c40dadaac8', 'Mobile')}
+        />
+        {deviceLoadError ? (
+          <RailPageNotice>
+            <RailPageError
+              message={translate(
+                'auto.components.mobile.MobilePage.deviceLoadFailed',
+                'Could not load paired devices.'
+              )}
+              onRetry={retryDeviceLoad}
+              busy={devicesLoading}
+            />
+          </RailPageNotice>
+        ) : null}
+        <RailPageBody>
+          {stage === null ? (
+            !deviceLoadError ? (
+              <RailPageLoading
+                label={translate(
+                  'auto.components.mobile.MobilePage.loadingDevices',
+                  'Loading paired devices…'
+                )}
+              />
+            ) : null
+          ) : stage !== 'intro' || !deviceLoadError ? (
+            <div className="mobile-page-root scrollbar-sleek">{hero}</div>
+          ) : null}
+        </RailPageBody>
+      </RailPage>
+    )
+  }
   return (
     <div className="mobile-page-root scrollbar-sleek">
       <MobilePageToolbar
@@ -101,60 +208,7 @@ export function MobilePageContent({
         onClose={closeMobilePage}
         onToggleMobileSidebarButton={toggleMobileSidebarButton}
       />
-      <section className="mp-hero">
-        <div className="mp-hero-copy">
-          {stage === null ? null : stage === 'intro' ? (
-            <HeroIntro onStart={enterFlow} />
-          ) : stage === 'paired' ? (
-            <HeroPaired
-              devices={devices}
-              onPairAnother={pairAnotherDevice}
-              onRevoke={(id) => revokeDevice(id)}
-              revokingDeviceIds={revokingDeviceIds}
-            />
-          ) : (
-            <HeroFlow
-              stepIdx={stepIdx}
-              platform={platform}
-              onPlatformChange={setPlatform}
-              installQrUrl={installQrUrl}
-              installCopy={getInstallCopy(platform, iosChannel)}
-              iosChannel={iosChannel}
-              onIosChannelChange={setIosChannel}
-              onOpenAndroidInstallGuide={openAndroidInstallGuide}
-              onOpenInstallUrl={openInstallUrl}
-              onCopyInstallUrl={copyInstallUrl}
-              pairQrDataUrl={pairQrDataUrl}
-              pairQrSize={pairQrSize}
-              pairingUrl={pairingUrl}
-              pairingQrError={pairingQrError}
-              pairLoading={pairLoading}
-              onRegeneratePairing={() => generatePairing(true)}
-              onCopyPairingCode={copyPairingCode}
-              networkInterfaces={networkInterfaces}
-              customAddresses={customAddresses}
-              selectedAddress={selectedAddress}
-              selectedAddressIsCustom={selectedAddressIsCustom}
-              onSelectedAddressChange={handleAddressChange}
-              onCustomAddressSelect={onCustomAddressSelect}
-              onCustomAddressRemove={onCustomAddressRemove}
-              beforeCustomAddressChange={beforeCustomAddressChange}
-              onRefreshNetworkInterfaces={loadNetworkInterfaces}
-              refreshingNetworkInterfaces={refreshingNetworkInterfaces}
-              onBack={handleBack}
-              onContinue={handleContinue}
-              onDone={devices.length > 0 ? () => showPairedDevices(devices.length) : undefined}
-            />
-          )}
-        </div>
-
-        <div
-          className="mp-stage"
-          aria-label={translate('auto.components.mobile.MobilePage.e17393c6a3', 'Phone preview')}
-        >
-          <PhoneCarousel />
-        </div>
-      </section>
+      {hero}
     </div>
   )
 }

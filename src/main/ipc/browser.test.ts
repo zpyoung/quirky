@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const {
@@ -64,6 +65,7 @@ vi.mock('../browser/browser-manager', () => ({
     getWorktreeIdForTab: getWorktreeIdForTabMock,
     getAuthorizedGuest: getAuthorizedGuestMock,
     setGrabMode: setGrabModeMock,
+    cancelGrabOp: vi.fn(),
     openDevTools: openDevToolsMock,
     setAnnotationViewportBridge: setAnnotationViewportBridgeMock,
     cancelDownload: cancelDownloadMock
@@ -71,11 +73,20 @@ vi.mock('../browser/browser-manager', () => ({
 }))
 
 import { registerBrowserHandlers, setAgentBrowserBridgeRef, type BrowserGuestArgs } from './browser'
+import { resetGrabModeState } from '../browser/browser-grab-mode-sequencer'
 import {
   waitForAnyTabRegistration,
   waitForTabRegistration,
   waitForWorktreeTabRegistration
 } from './browser-tab-registration-wait'
+
+function createGrabGuest(): Electron.WebContents {
+  // SAFETY: grab mode reads liveness and subscribes to document and guest teardown.
+  return Object.assign(new EventEmitter(), {
+    id: 123,
+    isDestroyed: () => false
+  }) as unknown as Electron.WebContents
+}
 
 describe('registerBrowserHandlers', () => {
   beforeEach(() => {
@@ -107,6 +118,7 @@ describe('registerBrowserHandlers', () => {
   })
 
   afterEach(() => {
+    resetGrabModeState()
     vi.unstubAllEnvs()
   })
 
@@ -434,7 +446,12 @@ describe('registerBrowserHandlers', () => {
   })
 
   it('waits for authorized registration even when an old guest is still live', async () => {
-    const guest = { id: 123 } as Electron.WebContents
+    const guest = {
+      id: 123,
+      isDestroyed: () => false,
+      on: vi.fn(),
+      off: vi.fn()
+    } as unknown as Electron.WebContents
     getGuestWebContentsIdMock.mockReturnValue(122)
     getAuthorizedGuestMock.mockReturnValueOnce(null).mockReturnValue(guest)
     registerBrowserHandlers()
@@ -479,7 +496,7 @@ describe('registerBrowserHandlers', () => {
     ).toBe(true)
 
     await expect(pendingResult).resolves.toEqual({ ok: true })
-    expect(setGrabModeMock).toHaveBeenCalledWith('page-1', true, guest)
+    expect(setGrabModeMock.mock.calls[0]?.slice(0, 3)).toEqual(['page-1', true, guest])
   })
 
   it('returns not-ready when grab registration does not arrive', async () => {
@@ -515,7 +532,7 @@ describe('registerBrowserHandlers', () => {
   })
 
   it('does not enable grab mode after a pending request is cancelled', async () => {
-    const guest = { id: 123 } as Electron.WebContents
+    const guest = createGrabGuest()
     let registered = false
     getAuthorizedGuestMock.mockImplementation(() => (registered ? guest : null))
     registerBrowserHandlers()
@@ -566,7 +583,7 @@ describe('registerBrowserHandlers', () => {
   })
 
   it('coalesces a cancelled pending enable into one later enable', async () => {
-    const guest = { id: 123 } as Electron.WebContents
+    const guest = createGrabGuest()
     let registered = false
     getAuthorizedGuestMock.mockImplementation(() => (registered ? guest : null))
     registerBrowserHandlers()
@@ -614,11 +631,11 @@ describe('registerBrowserHandlers', () => {
       { ok: true }
     ])
     expect(setGrabModeMock).toHaveBeenCalledTimes(1)
-    expect(setGrabModeMock).toHaveBeenCalledWith('page-1', true, guest)
+    expect(setGrabModeMock).toHaveBeenCalledWith('page-1', true, guest, expect.any(Object))
   })
 
   it('serializes in-flight mode changes so a stale enable cannot tear down the latest one', async () => {
-    const guest = { id: 123 } as Electron.WebContents
+    const guest = createGrabGuest()
     let resolveFirstEnable!: (success: boolean) => void
     const firstEnable = new Promise<boolean>((resolve) => {
       resolveFirstEnable = resolve
@@ -654,13 +671,13 @@ describe('registerBrowserHandlers', () => {
     ])
 
     expect(setGrabModeMock.mock.calls).toEqual([
-      ['page-1', true, guest],
-      ['page-1', true, guest]
+      ['page-1', true, guest, expect.any(Object)],
+      ['page-1', true, guest, expect.any(Object)]
     ])
   })
 
   it('distinguishes picker injection failure from guest readiness', async () => {
-    const guest = { id: 123 } as Electron.WebContents
+    const guest = createGrabGuest()
     getAuthorizedGuestMock.mockReturnValue(guest)
     setGrabModeMock.mockResolvedValue(false)
     registerBrowserHandlers()

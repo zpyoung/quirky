@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { BrowserPagePromptRequest } from '../../shared/browser-page-prompt'
+import type { BrowserLocalPagePrompt } from '../../shared/browser-page-prompt'
 import {
   BROWSER_PAGE_PROMPT_TIMEOUT_MS,
   cancelBrowserPagePrompts,
@@ -52,7 +52,7 @@ function ask(guest: Electron.WebContents, coalesceKey?: string) {
   return { opening, settle }
 }
 
-function sentRequests(renderer: Electron.WebContents): BrowserPagePromptRequest[] {
+function sentRequests(renderer: Electron.WebContents): BrowserLocalPagePrompt[] {
   return vi
     .mocked(renderer.send)
     .mock.calls.filter(([channel]) => channel === 'browser:page-prompt-requested')
@@ -91,6 +91,7 @@ describe('browser page prompts', () => {
     expect(sentRequests(renderer)).toEqual([
       {
         requestId: expect.any(String),
+        browserPageId: 'page-1',
         kind: 'external-app',
         details: { appName: 'Zoom', scheme: 'zoommtg', origin: 'https://zoom.us' }
       }

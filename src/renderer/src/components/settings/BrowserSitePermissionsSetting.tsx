@@ -2,13 +2,16 @@ import { useEffect, useState } from 'react'
 import type { BrowserSessionProfile } from '../../../../shared/browser-workspace-types'
 import {
   BROWSER_SITE_PERMISSIONS,
+  browserExternalAppPermissionScheme,
+  isBrowserExternalAppPermission,
   isBrowserSitePermissionDecision,
-  type BrowserSitePermission,
-  type BrowserSitePermissionEntry
+  type BrowserSitePermissionEntry,
+  type BrowserSitePermissionKey
 } from '../../../../shared/browser-site-permission'
 import { Label } from '../ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select'
 import {
+  browserExternalAppPermissionLabel,
   browserSitePermissionLabel,
   browserSitePermissionSiteName
 } from '../browser-pane/browser-site-permission-copy'
@@ -25,10 +28,13 @@ function SitePermissionRow({
   onChange
 }: {
   entry: BrowserSitePermissionEntry
-  permission: BrowserSitePermission
-  onChange: (permission: BrowserSitePermission, value: string) => void
+  permission: BrowserSitePermissionKey
+  onChange: (permission: BrowserSitePermissionKey, value: string) => void
 }): React.JSX.Element {
-  const label = browserSitePermissionLabel(permission)
+  const app = isBrowserExternalAppPermission(permission)
+  const label = app
+    ? browserExternalAppPermissionLabel(browserExternalAppPermissionScheme(permission))
+    : browserSitePermissionLabel(permission)
   return (
     <SettingsRow
       label={label}
@@ -44,9 +50,11 @@ function SitePermissionRow({
             <SelectItem value="allow">
               {translate('settings.browser.sitePermissions.allow', 'Allow')}
             </SelectItem>
-            <SelectItem value="block">
-              {translate('settings.browser.sitePermissions.block', 'Block')}
-            </SelectItem>
+            {!app ? (
+              <SelectItem value="block">
+                {translate('settings.browser.sitePermissions.block', 'Block')}
+              </SelectItem>
+            ) : null}
             <SelectItem value="ask">
               {translate('settings.browser.sitePermissions.ask', 'Ask again')}
             </SelectItem>
@@ -97,7 +105,7 @@ export function BrowserSitePermissionsSetting(): React.JSX.Element {
     }
   }, [profileId])
 
-  const changeDecision = (origin: string, permission: BrowserSitePermission, value: string) => {
+  const changeDecision = (origin: string, permission: BrowserSitePermissionKey, value: string) => {
     const writtenProfileId = profileId
     void window.api.browser
       .sitePermissionsSet({
@@ -159,16 +167,17 @@ export function BrowserSitePermissionsSetting(): React.JSX.Element {
               <p className="truncate pt-2 text-sm font-medium" title={entry.origin}>
                 {browserSitePermissionSiteName(entry.origin)}
               </p>
-              {BROWSER_SITE_PERMISSIONS.filter((permission) => entry.decisions[permission]).map(
-                (permission) => (
-                  <SitePermissionRow
-                    key={permission}
-                    entry={entry}
-                    permission={permission}
-                    onChange={(changed, value) => changeDecision(entry.origin, changed, value)}
-                  />
-                )
-              )}
+              {[
+                ...BROWSER_SITE_PERMISSIONS.filter((permission) => entry.decisions[permission]),
+                ...Object.keys(entry.decisions).filter(isBrowserExternalAppPermission).sort()
+              ].map((permission) => (
+                <SitePermissionRow
+                  key={permission}
+                  entry={entry}
+                  permission={permission}
+                  onChange={(changed, value) => changeDecision(entry.origin, changed, value)}
+                />
+              ))}
             </div>
           ))}
         </div>

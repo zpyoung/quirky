@@ -52,6 +52,7 @@ vi.mock('./cdp-bridge', () => ({
 
 import { AgentBrowserBridge } from './agent-browser-bridge'
 import {
+  createSucceedWith,
   mockBrowserManager,
   mockWebContents,
   overrideBridgeWebContentsLookup,
@@ -99,7 +100,7 @@ describe('AgentBrowserBridge', () => {
     expect(release).toHaveBeenCalledTimes(1)
     expect(
       wc.debugger.sendCommand.mock.calls.filter((call) => call[0] === 'Input.dispatchMouseEvent')
-    ).toHaveLength(2)
+    ).toHaveLength(3)
   })
 
   it('uses the runtime mobile tap path when a nearby DOM target is handled', async () => {
@@ -143,9 +144,11 @@ describe('AgentBrowserBridge', () => {
     const mouseCalls = wc.debugger.sendCommand.mock.calls.filter(
       (call) => call[0] === 'Input.dispatchMouseEvent'
     )
-    expect(mouseCalls).toHaveLength(2)
-    expect(mouseCalls[0]?.[1]).toMatchObject({ type: 'mousePressed', x: 10, y: 20 })
-    expect(mouseCalls[1]?.[1]).toMatchObject({ type: 'mouseReleased', x: 10, y: 20 })
+    expect(mouseCalls.map((call) => call[1])).toEqual([
+      expect.objectContaining({ type: 'mouseMoved', x: 10, y: 20, buttons: 0 }),
+      expect.objectContaining({ type: 'mousePressed', x: 10, y: 20, buttons: 1 }),
+      expect.objectContaining({ type: 'mouseReleased', x: 10, y: 20, buttons: 0 })
+    ])
   })
 
   it('passes mobile click modifiers through to CDP mouse events', async () => {
@@ -163,8 +166,8 @@ describe('AgentBrowserBridge', () => {
     const mouseCalls = wc.debugger.sendCommand.mock.calls.filter(
       (call) => call[0] === 'Input.dispatchMouseEvent'
     )
-    expect(mouseCalls[0]?.[1]).toMatchObject({ type: 'mousePressed', modifiers: 12 })
-    expect(mouseCalls[1]?.[1]).toMatchObject({ type: 'mouseReleased', modifiers: 12 })
+    expect(mouseCalls[1]?.[1]).toMatchObject({ type: 'mousePressed', modifiers: 12 })
+    expect(mouseCalls[2]?.[1]).toMatchObject({ type: 'mouseReleased', modifiers: 12 })
   })
 
   it('keeps adjusted mobile tap coordinates but uses CDP for modifier clicks', async () => {
@@ -192,9 +195,23 @@ describe('AgentBrowserBridge', () => {
     const mouseCalls = wc.debugger.sendCommand.mock.calls.filter(
       (call) => call[0] === 'Input.dispatchMouseEvent'
     )
-    expect(mouseCalls).toHaveLength(2)
-    expect(mouseCalls[0]?.[1]).toMatchObject({ type: 'mousePressed', x: 12, y: 34, modifiers: 4 })
-    expect(mouseCalls[1]?.[1]).toMatchObject({ type: 'mouseReleased', x: 12, y: 34, modifiers: 4 })
+    expect(mouseCalls[1]?.[1]).toMatchObject({ type: 'mousePressed', x: 12, y: 34, modifiers: 4 })
+    expect(mouseCalls[2]?.[1]).toMatchObject({ type: 'mouseReleased', x: 12, y: 34, modifiers: 4 })
+  })
+
+  it('moves a held pointer before delivering a positioned wheel event', async () => {
+    const wc = mockWebContents(100)
+    wc.debugger.sendCommand.mockResolvedValue({})
+    webContentsFromIdMock.mockReturnValue(wc)
+    await bridge.mouseDown('right', undefined, 'tab-1', 4, 5)
+    await bridge.mouseWheel(100, 0, undefined, 'tab-1', 12, 23)
+    const events = wc.debugger.sendCommand.mock.calls.filter(
+      ([method]) => method === 'Input.dispatchMouseEvent'
+    )
+    expect(events.slice(-2).map(([, params]) => params)).toEqual([
+      expect.objectContaining({ type: 'mouseMoved', x: 12, y: 23, buttons: 2 }),
+      expect.objectContaining({ type: 'mouseWheel', x: 12, y: 23, buttons: 2, deltaY: 100 })
+    ])
   })
 
   it('drops empty command queues after direct CDP commands finish', async () => {
@@ -208,5 +225,53 @@ describe('AgentBrowserBridge', () => {
       (bridge as unknown as { commandQueues: Map<string, unknown[]> }).commandQueues.size
     ).toBe(0)
     expect((bridge as unknown as { processingQueues: Set<string> }).processingQueues.size).toBe(0)
+  })
+
+  function touchEmulationCalls(wc: ReturnType<typeof mockWebContents>): unknown[] {
+    return wc.debugger.sendCommand.mock.calls
+      .filter((call) => call[0] === 'Emulation.setTouchEmulationEnabled')
+      .map((call) => call[1])
+  }
+
+  it('turns on touch for a mobile device, which agent-browser leaves off', async () => {
+    const wc = mockWebContents(100)
+    webContentsFromIdMock.mockReturnValue(wc)
+    createSucceedWith(execFileMock, stdinWrites)({ device: 'iPhone 15', width: 393, mobile: true })
+
+    await bridge.setDevice('iPhone 15', undefined, 'tab-1')
+
+    expect(touchEmulationCalls(wc)).toEqual([{ enabled: true, maxTouchPoints: 5 }])
+  })
+
+  it('matches touch to the mobile flag of a viewport', async () => {
+    const wc = mockWebContents(100)
+    webContentsFromIdMock.mockReturnValue(wc)
+
+    await bridge.setViewport(390, 844, 3, true, undefined, 'tab-1')
+    await bridge.setViewport(1280, 800, 1, false, undefined, 'tab-1')
+
+    expect(touchEmulationCalls(wc)).toEqual([
+      { enabled: true, maxTouchPoints: 5 },
+      { enabled: false }
+    ])
+  })
+
+  it("sizes the page's pane to the viewport it sets, so a wider page scrolls instead of being cut off", async () => {
+    const wc = mockWebContents(100)
+    webContentsFromIdMock.mockReturnValue(wc)
+    const showAgentViewportInPane = vi.fn()
+    bridge = new AgentBrowserBridge(
+      mockBrowserManager(undefined, undefined, { showAgentViewportInPane })
+    )
+    bridge.setActiveTab(100)
+
+    await bridge.setViewport(1280, 900, 1, false, undefined, 'tab-1')
+
+    expect(showAgentViewportInPane).toHaveBeenCalledWith(100, {
+      width: 1280,
+      height: 900,
+      deviceScaleFactor: 1,
+      mobile: false
+    })
   })
 })

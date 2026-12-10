@@ -243,7 +243,7 @@ describe('AgentBrowserBridge', () => {
       clip: { x: 0, y: 0, width: 601, height: 901, scale: 1 }
     })
     expect(holdPaintForCapture).toHaveBeenCalledWith(100)
-    expect(release).toHaveBeenCalledTimes(1)
+    expect(release).toHaveBeenCalledTimes(holdPaintForCapture.mock.calls.length)
     const screenshotCall = execFileMock.mock.calls.find((call: unknown[]) =>
       (call[1] as string[]).includes('screenshot')
     )

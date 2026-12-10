@@ -15,7 +15,10 @@ export function createUiSettingsActions(set: UISliceSet, get: UISliceGet): Parti
     },
     closeSettingsPage: () =>
       set((state) => {
-        return { activeView: state.previousViewBeforeSettings }
+        return {
+          activeView:
+            state.desktopDockSlots !== undefined ? 'terminal' : state.previousViewBeforeSettings
+        }
       }),
     settingsNavigationTarget: null,
     openSettingsTarget: (target) => {

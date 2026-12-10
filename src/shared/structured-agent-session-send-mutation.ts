@@ -5,6 +5,7 @@ import type {
 } from './agent-session-journal-types'
 import type { AgentSessionMutationEnvelope } from './agent-session-wire'
 import type { z } from 'zod'
+import type { StructuredAgentId } from './agent-session-provider-handle'
 import {
   MAX_SKILL_REFS,
   type SendBody
@@ -14,6 +15,7 @@ import { structuredAgentSessionPayloadFingerprint } from './structured-agent-ses
 /** What a send carries beside its message: both join the OPERATION fingerprint, never the body's. */
 export type StructuredAgentSessionSendControl = {
   delivery?: 'queue-if-active'
+  queuedAgent?: StructuredAgentId
   options?: Readonly<Record<string, string>>
   usageLimitContinuationOfTurnItemId?: string
 }
@@ -29,6 +31,7 @@ export function agentSessionSendControlFields(
 ): StructuredAgentSessionSendControl {
   return {
     ...(send.delivery ? { delivery: send.delivery } : {}),
+    ...(send.queuedAgent ? { queuedAgent: send.queuedAgent } : {}),
     ...(send.options ? { options: send.options } : {}),
     ...(send.usageLimitContinuationOfTurnItemId
       ? { usageLimitContinuationOfTurnItemId: send.usageLimitContinuationOfTurnItemId }

@@ -8,6 +8,7 @@ import {
 import { isDaemonTerminalAdmissionClosed } from '../daemon/daemon-installed-admission-fence'
 import type { ProviderRelayInfo } from '../daemon/daemon-provider-relay-protocol'
 import { endpointIsProvenDead, probeSocketConnect } from '../daemon/daemon-endpoint-probe'
+import { inspectProcessSignal } from '../daemon/daemon-process-inspection'
 import { getDaemonRuntimeDir } from '../daemon/daemon-launch-paths'
 import { getDaemonSocketPath } from '../daemon/daemon-spawner'
 import {
@@ -32,14 +33,20 @@ function relayChatKey(sessionId: string, spawnToken: string): string {
   return `${sessionId}:${spawnToken}`
 }
 
-async function connectKnownRelayDaemon(protocolVersion: number, clientId?: string) {
-  return connectProviderRelayChannel(protocolVersion, clientId).catch(async (error: unknown) => {
-    const socketPath = getDaemonSocketPath(getDaemonRuntimeDir(), protocolVersion)
-    if (endpointIsProvenDead(await probeSocketConnect(socketPath))) {
-      return null
+async function connectKnownRelayDaemon(
+  route: { protocolVersion: number; daemonInstance: string },
+  clientId?: string
+) {
+  const { protocolVersion, daemonInstance } = route
+  return connectProviderRelayChannel(protocolVersion, clientId, daemonInstance).catch(
+    async (error: unknown) => {
+      const socketPath = getDaemonSocketPath(getDaemonRuntimeDir(), protocolVersion)
+      if (endpointIsProvenDead(await probeSocketConnect(socketPath))) {
+        return null
+      }
+      throw error
     }
-    throw error
-  })
+  )
 }
 
 async function listedOwner(
@@ -63,6 +70,22 @@ async function listedOwner(
   )
 }
 
+function providerGroupUnverified(pid: number): boolean {
+  return (
+    !Number.isSafeInteger(pid) ||
+    pid < 2 ||
+    pid > 0x7fffffff ||
+    inspectProcessSignal(-pid) !== 'missing'
+  )
+}
+
+function lostRelayOwner(pid: number): AgentSessionOwnerProbe | null {
+  // A dead leader does not release a group that still holds descendants.
+  return providerGroupUnverified(pid)
+    ? { outcome: 'indeterminate', reason: 'lost relay may still own a provider process group' }
+    : null
+}
+
 /** The inventory includes ended agents whose uncollected output still belongs to the chat. */
 export async function probeStructuredProviderRelay(
   record: AgentSessionRecord
@@ -71,23 +94,40 @@ export async function probeStructuredProviderRelay(
   if (!process?.relay || !desktopOwnsChatRelays()) {
     return null
   }
-  const channel = await connectKnownRelayDaemon(process.relay.protocolVersion)
+  const channel = await connectKnownRelayDaemon(process.relay)
   if (!channel) {
-    return null
+    return lostRelayOwner(process.pid)
   }
   try {
     return (await listedOwner(channel, record.sessionId, process))
       ? { outcome: 'identity-matched', matchedOn: ['provider-relay'], relay: process.relay }
-      : null
+      : lostRelayOwner(process.pid)
   } finally {
     channel.disconnect()
   }
 }
 
+export type StructuredProviderRelayPlacement = {
+  channel: ProviderRelayChannel
+  relayId: string
+  pid: number
+  reattaching: boolean
+  fromSeq: number
+  knownReleasedThrough?: number
+  process?: AgentSessionProcessIdentity
+}
+
+export type OpenStructuredProviderRelay = (
+  input: StructuredAgentSessionAcquireInput,
+  launch?: ProviderProcessLaunch,
+  inheritedEnv?: NodeJS.ProcessEnv
+) => Promise<StructuredProviderRelayPlacement | null>
+
 export function openStructuredProviderRelay(
-  store: Pick<AgentSessionRecordStore, 'getRecord' | 'transitionHandoff'>
-) {
-  return async (input: StructuredAgentSessionAcquireInput, launch: ProviderProcessLaunch) => {
+  store: Pick<AgentSessionRecordStore, 'getRecord' | 'transitionHandoff'>,
+  { keepAcpPrompt = false }: { keepAcpPrompt?: boolean } = {}
+): OpenStructuredProviderRelay {
+  return async (input, launch, inheritedEnv) => {
     const { sessionId } = input.identity
     const lease = store.getRecord(sessionId)?.lease
     const owner = lease?.ownerProcess
@@ -95,11 +135,13 @@ export function openStructuredProviderRelay(
       if (lease?.runtimeFence !== input.fence || owner.spawnToken !== input.spawnToken) {
         throw new AgentSessionRelayAdoptionError('Provider relay reservation moved before attach')
       }
-      const channel = await connectProviderRelayChannel(owner.relay.protocolVersion).catch(
-        (error: unknown) => {
-          throw new AgentSessionRelayAdoptionError(error)
-        }
-      )
+      const channel = await connectProviderRelayChannel(
+        owner.relay.protocolVersion,
+        undefined,
+        owner.relay.daemonInstance
+      ).catch((error: unknown) => {
+        throw new AgentSessionRelayAdoptionError(error)
+      })
       if (!channel) {
         throw new AgentSessionRelayAdoptionError('Provider relay is unavailable for adoption')
       }
@@ -107,6 +149,12 @@ export function openStructuredProviderRelay(
         const row = await listedOwner(channel, sessionId, owner)
         if (!row) {
           throw new Error('Provider relay no longer matches the recorded owner')
+        }
+        if (
+          row.requires !== undefined &&
+          (!Array.isArray(row.requires) || row.requires.length > 0)
+        ) {
+          throw new Error('This kept chat needs a newer version of Quirky')
         }
         return {
           channel,
@@ -123,19 +171,23 @@ export function openStructuredProviderRelay(
       }
     }
 
-    if (!launch.cwd || isDaemonTerminalAdmissionClosed()) {
+    if (!launch?.cwd || isDaemonTerminalAdmissionClosed()) {
       return null
     }
     // No relay command was sent: a missing or older host is safe to launch directly on.
     const clientId = randomUUID()
     const channel = await connectProviderRelayChannel(undefined, clientId).catch(() => null)
-    if (!channel?.supportsKeptSpawns) {
+    if (!channel?.supportsKeptSpawns || (keepAcpPrompt && !channel.supportsAcpPrompt)) {
       channel?.disconnect()
       return null
     }
     let submitted = false
     try {
-      const spec = providerRelaySpawnSpec(launch)
+      const spec = providerRelaySpawnSpec(launch, inheritedEnv)
+      spec.exclusiveSessionId = sessionId
+      if (keepAcpPrompt) {
+        spec.keepAcpPrompt = true
+      }
       await store.transitionHandoff(sessionId, (record) => {
         const lease = record.lease
         if (
@@ -210,11 +262,10 @@ export async function probeIncompleteProviderRelay(
   }
   // Replacing an unconfirmed launch's control connection fences its old requests before census.
   const channel = await connectKnownRelayDaemon(
-    route.protocolVersion,
+    route,
     stop ? lease.pendingRelay?.clientId : undefined
   )
-  if (!channel || channel.daemonInstance !== route.daemonInstance) {
-    channel?.disconnect()
+  if (!channel) {
     return null
   }
   const unknown: AgentSessionOwnerProbe = {
@@ -236,7 +287,9 @@ export async function probeIncompleteProviderRelay(
       listing = await channel.list()
       if (
         listing.daemonInstance !== route.daemonInstance ||
-        listing.relays.some((relay) => relay.relayId === row.relayId)
+        listing.relays.some((relay) => relay.relayId === row.relayId) ||
+        listing.pendingChatKeys?.includes(chatKey) ||
+        (row.pid !== null && providerGroupUnverified(row.pid))
       ) {
         return unknown
       }

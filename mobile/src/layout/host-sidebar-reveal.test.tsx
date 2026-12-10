@@ -20,7 +20,10 @@ vi.mock('react-native', () => ({
   PanResponder: { create: () => ({ panHandlers: {} }) },
   StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 }
 }))
-vi.mock('react-native-safe-area-context', () => ({ SafeAreaView: 'SafeAreaView' }))
+vi.mock('react-native-safe-area-context', () => ({
+  SafeAreaView: 'SafeAreaView',
+  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 })
+}))
 vi.mock('lucide-react-native', () => ({
   ChevronLeft: 'ChevronLeft',
   Folder: 'Folder',
@@ -30,6 +33,7 @@ vi.mock('lucide-react-native', () => ({
   Globe: 'Globe',
   MoreHorizontal: 'MoreHorizontal',
   PanelLeftOpen: 'PanelLeftOpen',
+  PanelRight: 'PanelRight',
   Plus: 'Plus',
   Terminal: 'Terminal'
 }))
@@ -41,7 +45,6 @@ vi.mock('./responsive-layout', () => ({
   useResponsiveLayout: () => ({ isWideLayout: true, width: 1024 })
 }))
 vi.mock('../storage/preferences', () => ({
-  HOST_SIDEBAR_DEFAULT_WIDTH: 320,
   HOST_SIDEBAR_MIN_WIDTH: 240,
   HOST_SIDEBAR_MAX_WIDTH: 480,
   loadHostSidebarWidth: async () => 320,
@@ -58,10 +61,43 @@ vi.mock('../host-screen/HostScreen', () => ({
     })
 }))
 vi.mock('../navigation/host-stack', () => ({
-  HostStack: () => createElement(MobileSessionHeader, { controller: headerController() })
+  HostStack: () =>
+    createElement(MobileSessionHeader, {
+      controller: headerController(),
+      backInRail: false,
+      tabsOpen: false,
+      setTabsOpen: vi.fn()
+    })
 }))
 vi.mock('../components/MobileAgentIcon', () => ({ MobileAgentIcon: () => null }))
-vi.mock('../platform/haptics', () => ({ triggerMediumImpact: () => {} }))
+vi.mock('../platform/haptics', () => ({
+  triggerMediumImpact: () => {},
+  triggerSelection: () => {}
+}))
+// the header's tab bar swipes through gesture-handler and reanimated, whose native builds vitest can't load
+vi.mock('react-native-gesture-handler', () => {
+  const chain: Record<string, unknown> = {}
+  for (const method of [
+    'runOnJS',
+    'enabled',
+    'activeOffsetX',
+    'failOffsetY',
+    'onUpdate',
+    'onEnd'
+  ]) {
+    chain[method] = () => chain
+  }
+  return { Gesture: { Pan: () => chain }, GestureDetector: 'GestureDetector' }
+})
+vi.mock('react-native-reanimated', () => ({
+  default: { View: 'AnimatedView' },
+  Easing: { bezier: () => () => 0 },
+  ReduceMotion: { Never: 'never' },
+  useSharedValue: (initial: number) => ({ value: initial }),
+  useAnimatedStyle: () => ({}),
+  withSequence: (...steps: number[]) => steps[steps.length - 1],
+  withTiming: (to: number) => to
+}))
 vi.mock('../transport/host-client-hooks', () => ({
   useDisconnectHostClient: vi.fn(),
   useForceReconnect: vi.fn(),

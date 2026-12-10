@@ -5,7 +5,11 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { terminalDocumentDouble } from './document/document-terminal-double.test-support'
 import type { TerminalDocumentTerminal } from './document/document-terminal-shape'
 import type { TerminalWebViewCommand } from './terminal-webview-messages'
+import type { TerminalWebViewHandle } from './terminal-webview-contract'
+import { TerminalPaneView } from '../session/TerminalPaneView'
+import { useMountedTerminalHandles } from '../session/use-mounted-terminal-handles'
 import { TERMINAL_DOCUMENT_MARKUP } from './terminal-webview-html'
+import terminalNerdFontUrl from '../../assets/fonts/SymbolsNerdFontMono-Regular.woff2'
 
 /**
  * The page's mount, as a unit.
@@ -48,9 +52,14 @@ vi.mock('react-native', () => ({
   Text: 'Text',
   Pressable: 'Pressable',
   StyleSheet: { create: (value: unknown) => value, hairlineWidth: 1 },
-  AppState: { addEventListener: () => ({ remove() {} }) }
+  AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) }
 }))
+vi.mock('expo-router', async () => {
+  const { useEffect } = await import('react')
+  return { useFocusEffect: (effect: () => () => void) => useEffect(effect, [effect]) }
+})
 vi.mock('lucide-react-native', () => ({ RefreshCw: 'Icon' }))
+vi.mock('./TerminalWebView', () => import('./TerminalWebView.web'))
 
 const { createTerminalDocument } = await import('./document/create-terminal-document')
 const { mountTerminalWebDocument } = await import('./terminal-web-document-mount')
@@ -68,6 +77,8 @@ function plantHost() {
 
 /** Long enough for init's frame and its write drain, which is where a swap commits. */
 const settle = () => new Promise((resolve) => setTimeout(resolve, 50))
+
+const settleDocumentImport = () => act(() => vi.dynamicImportSettled())
 
 const INIT = { type: 'init', cols: 80, rows: 24, initialData: '', preserveScroll: false } as const
 
@@ -91,6 +102,15 @@ afterEach(() => {
 })
 
 describe('a stopped document takes its engines with it', () => {
+  it('loads the page symbol font from its bundled asset before starting the document', () => {
+    const terminal = mountTerminalWebDocument(plantHost(), () => {})
+    const style = document.getElementById('quirky-terminal-document-style')?.textContent ?? ''
+    expect(style).toContain(`src:url('${terminalNerdFontUrl}') format('woff2')`)
+    expect(style).not.toContain('data:font/')
+    expect(style).toContain('unicode-range:U+E000-F8FF,U+F0000-FFFFD,U+100000-10FFFD')
+    terminal.dispose()
+  })
+
   /**
    * `stopTerminalInit`'s set (ruling 22's disposal): a swap that never committed leaves the
    * committed terminal with nothing pointing at it, so `scope.term` alone is not every engine the
@@ -157,6 +177,125 @@ describe('a stopped document takes its engines with it', () => {
     // `scope.term` and `scope.committedTerm` are the same object here, which is what the set
     // deduplicates: a plain pair of calls would dispose it twice.
     expect(engines[0].disposals()).toBe(1)
+  })
+})
+
+describe('terminal panes start when first selected', () => {
+  it('starts only the selected document among several terminal tabs', async () => {
+    vi.useFakeTimers()
+    const terminals = Array.from({ length: 3 }, (_, index) => ({ handle: `terminal-${index}` }))
+    const refs = new Map<string, TerminalWebViewHandle>()
+    const ready: string[] = []
+    const engines: ReturnType<typeof terminalDocumentDouble>[] = []
+    const replayed: string[] = []
+    const addListener = vi.spyOn(document, 'addEventListener')
+    const removeListener = vi.spyOn(document, 'removeEventListener')
+    gridTerminal = () => {
+      const engine = terminalDocumentDouble()
+      engine.terminal.write = (data, callback) => {
+        replayed.push(data)
+        callback?.()
+      }
+      engines.push(engine)
+      return engine.terminal
+    }
+    const noop = () => {}
+    const onRef = (handle: string, ref: TerminalWebViewHandle | null) => {
+      if (ref) {
+        refs.set(handle, ref)
+      } else {
+        refs.delete(handle)
+      }
+    }
+    const onWebReady = (handle: string) => {
+      ready.push(handle)
+      const ref = refs.get(handle)
+      expect(ref).toBeDefined()
+      void ref?.init({ ...INIT, initialData: `snapshot:${handle}`, frame: null })
+    }
+    function Panes({ selected }: { selected: number }) {
+      const activeHandle = `terminal-${selected}`
+      const mounted = useMountedTerminalHandles(terminals, activeHandle, true)
+      return createElement(
+        'div',
+        null,
+        terminals
+          .filter(({ handle }) => mounted.includes(handle))
+          .map(({ handle }) =>
+            createElement(TerminalPaneView, {
+              key: handle,
+              handle,
+              active: handle === activeHandle,
+              keyboardLift: 0,
+              textScale: 1,
+              onRef,
+              onWebReady,
+              onTextScaleChange: noop,
+              onCellBoxChange: noop,
+              onSelectionMode: noop,
+              onSelectionCopy: noop,
+              onSelectionEvicted: noop,
+              onClipboardWrite: noop,
+              onModesChanged: noop,
+              onKeyboardAvoidanceMetrics: noop,
+              onHaptic: noop,
+              onTerminalInput: noop,
+              onTerminalQueryReply: noop,
+              onTerminalTap: noop,
+              onFileTap: noop,
+              onOpenUrl: noop
+            })
+          )
+      )
+    }
+    const documentListeners = () => addListener.mock.calls.length - removeListener.mock.calls.length
+    try {
+      act(() => {
+        renderer = create(createElement(Panes, { selected: 0 }), {
+          createNodeMock: () => plantHost()
+        })
+      })
+      await settleDocumentImport()
+      expect(startedBuilds).toEqual([true])
+      expect(ready).toEqual(['terminal-0'])
+      expect(refs.size).toBe(1)
+      expect(document.querySelectorAll(`.${HOST_CLASS}`)).toHaveLength(1)
+      const perDocument = documentListeners()
+      expect(perDocument).toBeGreaterThan(0)
+      const firstHost = document.querySelector(`.${HOST_CLASS}`)
+      act(() => {
+        vi.advanceTimersByTime(32)
+      })
+      expect(replayed).toEqual(['\x1b[0msnapshot:terminal-0'])
+
+      act(() => renderer?.update(createElement(Panes, { selected: 1 })))
+      await settleDocumentImport()
+      expect(startedBuilds).toEqual([true, true])
+      expect(ready).toEqual(['terminal-0', 'terminal-1'])
+      expect(refs.size).toBe(2)
+      expect(documentListeners()).toBe(2 * perDocument)
+      act(() => {
+        vi.advanceTimersByTime(32)
+      })
+      expect(replayed).toEqual(['\x1b[0msnapshot:terminal-0', '\x1b[0msnapshot:terminal-1'])
+
+      act(() => renderer?.update(createElement(Panes, { selected: 0 })))
+      expect(document.querySelector(`.${HOST_CLASS}`)).toBe(firstHost)
+      expect(startedBuilds).toEqual([true, true])
+      expect(ready).toEqual(['terminal-0', 'terminal-1'])
+      expect(engines.map((engine) => engine.disposals())).toEqual([0, 0])
+
+      act(() => renderer?.unmount())
+      renderer = null
+      expect(refs.size).toBe(0)
+      expect(document.querySelectorAll(`.${HOST_CLASS}`)).toHaveLength(0)
+      expect(documentListeners()).toBe(0)
+      expect(engines.map((engine) => engine.disposals())).toEqual([1, 1])
+    } finally {
+      vi.useRealTimers()
+      addListener.mockRestore()
+      removeListener.mockRestore()
+    }
   })
 })
 
@@ -249,7 +388,7 @@ describe("the document's overlays on the page", () => {
 })
 
 describe('the component names the cause of a start that threw', () => {
-  it('reports it to onEngineError instead of waiting out the readiness watchdog', () => {
+  it('reports it to onEngineError instead of waiting out the readiness watchdog', async () => {
     const host = plantHost()
     startThrows = new Error('engine missing')
     const engineErrors: string[] = []
@@ -260,13 +399,14 @@ describe('the component names the cause of a start that threw', () => {
         { createNodeMock: () => host }
       )
     })
+    await settleDocumentImport()
 
     // The cause, not just the failure: the readiness watchdog's own message is what the page said
     // before this path existed, and it names nothing.
     expect(engineErrors).toEqual(['terminal document failed to start - engine missing'])
   })
 
-  it('reports nothing when the document starts', () => {
+  it('reports nothing when the document starts', async () => {
     const host = plantHost()
     const engineErrors: string[] = []
 
@@ -276,13 +416,14 @@ describe('the component names the cause of a start that threw', () => {
         { createNodeMock: () => host }
       )
     })
+    await settleDocumentImport()
 
     expect(engineErrors).toEqual([])
   })
 })
 
 describe('the text scale a document is built at', () => {
-  it('is the one the view mounted with, for a reloaded document too, as on native', () => {
+  it('is the one the view mounted with, for a reloaded document too, as on native', async () => {
     const host = plantHost()
     startThrows = new Error('engine missing')
     act(() => {
@@ -290,21 +431,24 @@ describe('the text scale a document is built at', () => {
         createNodeMock: () => host
       })
     })
+    await settleDocumentImport()
     act(() => renderer?.update(createElement(TerminalWebView, { textScale: 1.5 })))
     startThrows = null
     act(() => {
       renderer?.root.find((node) => node.props.accessibilityRole === 'button').props.onPress()
     })
+    await settleDocumentImport()
     expect(startedScales).toEqual([1.25, 1.25])
   })
 
-  it('builds nothing before ready on the page for a view hidden when it mounted', () => {
+  it('builds nothing before ready on the page for a view hidden when it mounted', async () => {
     const host = plantHost()
     act(() => {
       renderer = create(createElement(TerminalWebView, { shownAtMount: false }), {
         createNodeMock: () => host
       })
     })
+    await settleDocumentImport()
     expect(startedBuilds).toEqual([false])
   })
 })
@@ -407,7 +551,7 @@ async function framesUntil(done: () => boolean, frames = 30) {
 }
 
 describe("the page pushes its terminal frame's box into the document", () => {
-  it('refits on a box RN laid out, through the host View, with no ResizeObserver of its own', () => {
+  it('refits on a box RN laid out, through the host View, with no ResizeObserver of its own', async () => {
     let observers = 0
     vi.stubGlobal(
       'ResizeObserver',
@@ -426,6 +570,7 @@ describe("the page pushes its terminal frame's box into the document", () => {
       act(() => {
         renderer = create(createElement(TerminalWebView, {}), { createNodeMock: () => host })
       })
+      await settleDocumentImport()
       const surface = host.querySelector<HTMLElement>('#terminal-surface')!
       expect(surface.style.transform).toBe('')
       const laidOut = renderer!.root.findAll((node) => typeof node.props.onLayout === 'function')
@@ -511,7 +656,7 @@ describe("the page pushes its terminal frame's box into the document", () => {
     // The app's refit for the new width sends its grid with the frame.
     send({ type: 'resize', cols: 55, rows: 40, frame: { width: 280, height: 600 } })
     await framesUntil(() => scales.at(-1) === 280 / (7.5 * 55))
-    // fontPxForScale(2) = 26 px: 280 / (7.5 x 2) = 18 columns, under MIN_FIT_COLS, so no resize.
+    // fontPxForScale(2) = 26 px: 280 / (7.5 x 2) = 18 columns, under TERMINAL_VIEWPORT_MIN_COLS, so no resize.
     send({ type: 'set-font-scale', fontScale: 2 })
     await framesUntil(() => scales.at(-1) === 280 / (15 * 55))
     expect(grid().cols).toBe(55)
@@ -525,7 +670,7 @@ describe("the page pushes its terminal frame's box into the document", () => {
     send({ type: 'resize', cols: 55, rows: 40, frame: { width: 280, height: 600 } })
     await framesUntil(() => scales.at(-1) === 280 / (7.5 * 55))
     layOut(0, 0)
-    // fontPxForScale(2) = 26 px: 280 / (7.5 x 2) = 18 columns, under MIN_FIT_COLS, so no resize.
+    // fontPxForScale(2) = 26 px: 280 / (7.5 x 2) = 18 columns, under TERMINAL_VIEWPORT_MIN_COLS, so no resize.
     send({ type: 'set-font-scale', fontScale: 2 })
     await nextFrame()
     await nextFrame()

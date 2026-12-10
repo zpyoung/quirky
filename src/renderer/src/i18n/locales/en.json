@@ -1,4 +1,10 @@
 {
+  "keybindings": {
+    "title": {
+      "tabNewBrowserSplitRight": "New browser tab in right split",
+      "viewPlugins": "Open Plugins"
+    }
+  },
   "agentCliUpdate": {
     "title": "Agent CLI updates",
     "updating": "Updating agent CLIs",
@@ -252,9 +258,6 @@
     }
   },
   "browser": {
-    "toolbar": {
-      "profile": "Profile"
-    },
     "cookieImport": {
       "notice": {
         "importedCount_one": "Imported {{countLabel}} cookie",
@@ -274,6 +277,48 @@
         "lastUsed": "Last used",
         "noMatches": "No matches"
       }
+    },
+    "dataImport": {
+      "heading": "Bring data from another browser",
+      "summary": "Import browsing history, cookies, or extensions from a local browser profile.",
+      "thisComputer": "This computer",
+      "open": "Import Browser Data…",
+      "title": "Import Browser Data",
+      "description": "Import from a browser on this computer. Cookies go into {{profile}} on {{host}}. History is shared across Quirky browser profiles on this computer.",
+      "loading": "Looking for browsers…",
+      "serverOnly": "Choose This computer to import history or cookies from this device. To import cookies on the server, use Import Cookies on its profile.",
+      "noSources": "No browser profiles with importable data were found on this computer.",
+      "discoveryError": "Could not read browser profiles on this computer.",
+      "browser": "Source browser",
+      "profile": "Source profile",
+      "searchHistory": "history",
+      "history": "Browsing history",
+      "cookies": "Cookies",
+      "extensions": "Chrome Web Store extensions",
+      "extensionsDescription": "Choose extensions to reinstall. You’ll review each extension’s permissions before it is installed. Extension settings and data aren’t copied.",
+      "extensionLimit": "Select up to {{count}} extensions at a time.",
+      "extensionProgress": "Extension {{index}} of {{total}}",
+      "preparingExtension": "Preparing extension…",
+      "skipExtension": "Skip extension",
+      "stopExtensions": "Stop importing extensions",
+      "extensionResult": "Extensions: {{installed}} installed, {{existing}} already installed, {{skipped}} skipped, {{failed}} failed.",
+      "extensionsSourceChanged": "The source profile or its extensions changed. Reopen Import Browser Data to refresh the list.",
+      "extensionsDestinationUnavailable": "Extensions can only be imported into an existing profile on this computer.",
+      "extensionsUnavailable": "Could not start extension import. Try again.",
+      "limit": "Imports up to 1,000 entries per type. Matching cookies in the destination profile may be replaced.",
+      "cancel": "Cancel",
+      "importing": "Importing…",
+      "submit": "Import",
+      "error": "Could not import browser data.",
+      "historyEncryption": "Unlock your keychain before importing history.",
+      "historyMissing": "No history was found for this browser profile.",
+      "historyLocked": "Close the source browser completely, then try again.",
+      "historyPermission": "Allow Full Disk Access for Quirky in macOS System Settings, then try again.",
+      "historyError": "Could not import browsing history.",
+      "historyImported": "New or updated history entries: {{imported}}.",
+      "historySkipped": "Entries skipped: {{skipped}}.",
+      "cookiesImported": "Cookies imported into {{profile}}: {{imported}}.",
+      "writeRejected": "Cookies the browser rejected: {{rejected}}."
     },
     "profileCookieClear": {
       "label": "Cookies",
@@ -351,6 +396,20 @@
     "loadStall": {
       "waitingForHost": "Waiting for {{host}}…"
     },
+    "deviceMove": {
+      "toDesktop": "Open on this computer",
+      "toServer": "Open on {{host}}",
+      "tooltip": "Opens this address on the other device. You may need to sign in again.",
+      "failed": "Could not open the page on the other device.",
+      "keptSource": "Opened the page there and kept the original tab."
+    },
+    "openFailure": {
+      "notWebLink": "Not a web link.",
+      "computerNotFound": "Workspace’s computer wasn’t found.",
+      "blocked": "Link open was blocked.",
+      "stageCode": "Error · {{stage}} · {{code}}",
+      "groupRefused": "Couldn't open the link in this group"
+    },
     "clientHosted": {
       "preparationFailed": "Couldn't start the remote browser on this desktop. Check the paired connection and try again.",
       "runsOnServerTitle": "This tab runs on your server",
@@ -416,7 +475,35 @@
       "streamedDetail": "The page runs on the remote host and streams to this device."
     },
     "remote": {
-      "findUnavailable": "Find in page is not available while this page streams from the remote host."
+      "findUnavailable": "Find in page is not available while this page streams from the remote host.",
+      "frameClipboardUnavailable": "This frame does not allow clipboard access from the page menu.",
+      "imageChangedDuringCopy": "The image changed while it was being copied.",
+      "pageInput": "Remote page input",
+      "stopLoading": "Stop loading",
+      "selectionTooLargeToCopy": "The selection is too large to copy from a page streamed from the remote host."
+    },
+    "serverPage": {
+      "download": {
+        "started": "Downloading to {{path}} on {{host}}",
+        "saveHere": "Save to this computer",
+        "copying": "Downloading {{filename}} to this computer…",
+        "cancelCopy": "Cancel",
+        "copied": "Saved to {{path}}",
+        "showInFinder": "Show in Finder",
+        "copyFailed": "Couldn’t save {{filename}} to this computer."
+      },
+      "print": {
+        "failed": "Couldn’t save the page as a PDF",
+        "saved": "Saved PDF to {{path}}",
+        "open": "Open PDF",
+        "openFailed": "Couldn’t open the saved PDF"
+      }
+    },
+    "viewerFiles": {
+      "tooMany": "Select up to {{count}} files.",
+      "tooLarge": "Select files totaling {{size}} MB or less.",
+      "uploading": "Uploading files…",
+      "failed": "Could not send the files to the page."
     },
     "userAgentMigration": {
       "degradedDescription": "An old browser identity choice could not be inspected. Choose Cleaned or Native in Browser settings; changes take effect after a restart.",
@@ -469,6 +556,39 @@
       "title": "History",
       "today": "Today",
       "yesterday": "Yesterday"
+    },
+    "annotatePalette": {
+      "capturing": "Capturing page…",
+      "close": "Close annotation tools",
+      "discarded": "Drawing discarded",
+      "label": "Browser annotation tools",
+      "move": "Move annotation tools",
+      "moveHint": "Drag or use the arrow keys to move; double-click to reset",
+      "notes": "Notes ({{count}})",
+      "pickHint": "Shift-click to select more. Hold Option to see through the palette.",
+      "toggle": "Toggle annotation tools",
+      "undo": "Undo"
+    },
+    "annotateSelection": {
+      "clear": "Clear selection",
+      "copy": "Copy selected elements",
+      "copyFailed": "Could not copy selection",
+      "cut": "Cut selected elements",
+      "cutDone": "Cut selection",
+      "label": "Selected elements",
+      "remove": "Remove element {{index}}"
+    },
+    "toolbar": {
+      "annotate": "Annotate",
+      "grab": "Grab",
+      "draw": "Draw",
+      "annotateOptions": "More annotate tools",
+      "copyAllNotes": "Copy all notes",
+      "clearNotes": "Clear notes",
+      "resetZoom": "Reset zoom",
+      "resetViewport": "Reset viewport size",
+      "findOnPage": "Find on page",
+      "profile": "Profile"
     },
     "managedProfile": {
       "createFailed": "Couldn't create this workspace's browser profile. Close this tab and open a new one to try again."
@@ -539,6 +659,10 @@
     "refreshingDetails": "Refreshing check details…"
   },
   "settings": {
+    "mobile": {
+      "allowPairedPhoneUpdates": "Allow updates from paired phones",
+      "allowPairedPhoneUpdatesDescription": "Phones paired directly to this computer can update Quirky, supported agent CLIs, and managed servers. A Quirky update can restart this app."
+    },
     "chat": {
       "permissionsTitle": "Permissions for new chats",
       "permissionsDescription": "New chats only. Agent-specific defaults are in Settings → Agents.",
@@ -551,6 +675,11 @@
         "recipeDescription": "Generate a short name from the first message in a new chat.",
         "customCommandDescription": "Command line shared by recipes that select Custom command. Use {prompt} to pass the input as an argument; otherwise it is piped to stdin.",
         "saveFailed": "Could not save chat name settings.",
+        "localRecipe": "Naming recipe for this computer",
+        "hostUnavailable": "This server is no longer saved. Choose another host in Settings.",
+        "updateHostToChange": "Update Quirky on {{host}} to change this setting there.",
+        "hostReadFailed": "Could not load chat naming on {{host}}.",
+        "hostSaveFailed": "Could not update chat naming on {{host}}.",
         "searchAgent": "agent",
         "searchTemplate": "command template"
       },
@@ -565,7 +694,7 @@
         "notInstalled": "Not installed",
         "install": "Install",
         "toggleLabel": "Offer {{value0}} in Chat",
-        "antigravityDescription": "Antigravity chats run a server Quirky downloads to this host, separate from the agy CLI.",
+        "antigravityDescription": "Runtime for Antigravity chats on this host.",
         "antigravityNotSignedIn": "Not signed in. Chats need an Antigravity sign-in, separate from your agy terminal account.",
         "antigravityAccount": "Account",
         "antigravitySignInNeeded": "Chats need an Antigravity sign-in, separate from your agy terminal account."
@@ -594,6 +723,10 @@
       }
     },
     "terminal": {
+      "fontSize": {
+        "decrease": "Decrease font size",
+        "increase": "Increase font size"
+      },
       "optionLayoutAlt": "ABC or U.S. — Option sends Alt/Esc sequences",
       "optionLayoutCompose": "layout uses Option to compose characters like @, €, [, ]",
       "optionLayoutUnknown": "unknown layout — Option composes characters (safe default)",
@@ -638,6 +771,10 @@
       }
     },
     "appearance": {
+      "uiZoom": {
+        "zoomOut": "Zoom out",
+        "zoomIn": "Zoom in"
+      },
       "language": {
         "title": "Language",
         "description": "Choose the language used by the Quirky interface.",
@@ -717,6 +854,20 @@
         "installDescription": "This extension can run in the {{profile}} browser profile. Only install extensions you trust.",
         "siteAccess": "Requested site access",
         "apiAccess": "Requested browser permissions",
+        "highRisk": "High-risk access",
+        "broadSites": "Broad site access can let this extension read or change data on many websites.",
+        "cookieAccess": "Cookie access can let this extension read or change sign-in cookies on sites it can access.",
+        "optionalHelp": "The extension can ask for these additional permissions after installation.",
+        "optionalSites": "Optional site access",
+        "optionalApis": "Optional browser permissions",
+        "externalSites": "Websites that can send messages to this extension",
+        "externalExtensions": "Extensions that can send messages to this extension",
+        "checkUpdate": "Check for update",
+        "checking": "Checking Chrome Web Store…",
+        "upToDate": "The extension is up to date.",
+        "updateTitle": "Update browser extension?",
+        "updateVersion": "({{previous}} → {{next}})",
+        "update": "Update",
         "install": "Install",
         "removeTitle": "Remove browser extension?",
         "removeDescription": "Remove {{name}} from the {{profile}} browser profile.",
@@ -790,7 +941,7 @@
         "profile": "Browser profile",
         "empty": "No sites have been allowed or blocked yet.",
         "title": "Site permissions",
-        "description": "Sites ask before using your camera, microphone, location and more. Change what you allowed or blocked for each site.",
+        "description": "Sites ask before using your camera, microphone, location, opening other apps and more. Change what you allowed or blocked for each site.",
         "search": {
           "permissions": "permissions",
           "camera": "camera",
@@ -798,7 +949,8 @@
           "location": "location",
           "notifications": "notifications",
           "clipboard": "clipboard",
-          "localNetwork": "local network"
+          "localNetwork": "local network",
+          "apps": "apps"
         }
       },
       "profileScope": {
@@ -852,6 +1004,11 @@
       }
     },
     "agents": {
+      "codexHistorySharing": {
+        "title": "Share Codex history across accounts",
+        "description": "Makes conversations resumable from other Codex accounts on this host. Turning it off leaves existing history in place.",
+        "updateHost": "Update this host to change how it shares Codex history."
+      },
       "codexTerminalServerIsolation": {
         "title": "Run each Codex terminal on its own server",
         "description": "Keeps Quirky's status and closing tabs working correctly. Turn off to use Codex's shared server and its agents overview. Applies to new terminals."
@@ -865,6 +1022,7 @@
       "savedEnvironment": "Saved value · enter to replace",
       "newEnvironment": "Value",
       "removeEnvironment": "Remove",
+      "environmentUnclosedQuote": "Close the quote to save the environment.",
       "loadingHost": "Loading agent settings…",
       "updateHost": "Update this server to edit its agent launch settings.",
       "readFailed": "Couldn’t read agent settings. Check the host connection and try again.",
@@ -888,8 +1046,8 @@
       "rowPermissionsLabel": "{{agent}} permissions",
       "customPermissions": "Custom arguments",
       "replaceWithPermissionMode": "Replace with {{mode}}",
-      "expandAgentSettings": "Expand agent settings",
-      "collapseAgentSettings": "Collapse agent settings",
+      "showAgentDetails": "Show {{agent}} details",
+      "hideAgentDetails": "Hide {{agent}} details",
       "undetectedCommandHint": "If the {{agent}} CLI is installed outside PATH, enter the full path to its executable on this host.",
       "approvals": {
         "workspaceDelete": "Workspace deletion",
@@ -920,7 +1078,120 @@
     "accounts": {
       "claudeRemoveFolder": "Quirky deletes this account's Claude folder and its sign-in from this computer. Chat history shared with System default stays. If it is selected, the next Claude you start uses System default."
     },
+    "uninstall": {
+      "summary": {
+        "hooksIn": "hooks in {{targets}}",
+        "cliCommand": "the {{name}} CLI",
+        "service": "the quirky serve server",
+        "hookScripts": "hook scripts",
+        "nothing": "Nothing outside the app to remove.",
+        "loading": "Checking what Quirky installed…",
+        "stillInUse": "Some Quirky files are still in use, so they stay for now.",
+        "done": "Removed. Delete the app to finish.",
+        "problems_one": "1 item needs you before you delete the app.",
+        "problems_other": "{{count}} items need you before you delete the app.",
+        "problems": "{{count}} items need you before you delete the app."
+      },
+      "loadFailed": "Quirky could not check what it installed.",
+      "title": "Uninstall Quirky",
+      "retry": "Retry",
+      "host": {
+        "ssh": "SSH",
+        "connected": "Connected",
+        "notConnectedRetry": "Not connected. Connect this host, then Retry.",
+        "notConnected": "Not connected."
+      },
+      "hookTargets": {
+        "agents_one": "1 agent",
+        "agents_other": "{{count}} agents",
+        "sshHosts_one": "1 SSH host",
+        "sshHosts_other": "{{count}} SSH hosts",
+        "agents": "{{count}} agents",
+        "sshHosts": "{{count}} SSH hosts"
+      },
+      "rows": {
+        "hooksIn": "Hooks in {{targets}}",
+        "hookScripts": "Hook scripts",
+        "cliCommandSuffix": "CLI on your PATH",
+        "serviceSuffix": "server"
+      },
+      "path": {
+        "codexAccount": "Quirky-managed Codex account",
+        "appData": "Quirky app data"
+      },
+      "stepFailed": "Quirky could not finish this step.",
+      "finishFailed": "Quirky could not do that.",
+      "next": {
+        "macApp": "Quit Quirky, then drag it from Applications to the Trash.",
+        "unknown": "Quit Quirky, then delete the app."
+      },
+      "quit": "Quit Quirky",
+      "agentStatusOff": "Agent status is off. Quirky won't add hooks again unless you turn it on in Settings → Agents.",
+      "tryAgain": "Try again",
+      "keeps": "Projects, worktrees and Quirky settings stay.",
+      "keepsShared": "{{name}} is also installed, so hooks it shares stay too.",
+      "removing": "Removing…",
+      "button": "Uninstall",
+      "uninstalling": "Uninstalling…",
+      "status": {
+        "running": "Removing",
+        "done": "Done",
+        "problem": "Needs attention",
+        "kept": "Kept"
+      },
+      "searchDescription": "Remove agent hooks, the quirky command, the quirky serve server and hooks on SSH hosts.",
+      "keywords": {
+        "uninstall": "uninstall",
+        "remove": "remove",
+        "delete": "delete",
+        "cleanup": "cleanup",
+        "hooks": "hooks"
+      },
+      "groupTitle": "Uninstall",
+      "groupDescription": "Remove what Quirky installed outside its own folder before you delete the app."
+    },
+    "breadcrumb": {
+      "label": "Settings breadcrumb",
+      "settings": "Settings",
+      "close": "Close settings"
+    },
+    "search": {
+      "clear": "Clear search",
+      "results": "Settings search results",
+      "moreResults": "{{value0}} more · keep typing to narrow",
+      "noResults": "No settings match “{{value0}}”"
+    },
     "general": {
+      "pages": {
+        "folder": "Workspace folder",
+        "worktrees": "Worktrees from other tools",
+        "openIn": "Open in",
+        "editor": "Editor and diffs"
+      },
+      "confirmations": {
+        "title": "Confirmations"
+      },
+      "workspaces": {
+        "title": "Workspaces"
+      },
+      "folder": {
+        "perProject": "Folder per project",
+        "oneFolder": "One folder"
+      },
+      "worktrees": {
+        "description": "Claude Code, GSD and other locations"
+      },
+      "openIn": {
+        "description": "Apps in a workspace’s Open in menu",
+        "none": "No apps added"
+      },
+      "editor": {
+        "description": "Saving, editor, diff and Markdown options",
+        "sideBySide": "Side-by-side diffs",
+        "inline": "Inline diffs",
+        "diffsTitle": "Diffs",
+        "markdownTitle": "Markdown"
+      },
       "openInMenu": {
         "keyword": {
           "windsurf": "windsurf",
@@ -1184,6 +1455,7 @@
       "slices": {
         "browser": {
           "d175274b6d": "New Browser Tab",
+          "splitSourceClosed": "The source pane is no longer open.",
           "08fc23631d": "Browser",
           "remoteCookieImportUnavailable": "Manual cookie file import is unavailable while a remote runtime is active."
         },
@@ -1868,15 +2140,6 @@
         "refusedProjectRuntime": "Chat can't start here: this project's runtime doesn't support it.",
         "refusedClient": "Chat can't start here: this client can't open chats on that host.",
         "refusedHost": "Chat can't start here: this host doesn't run chats."
-      },
-      "dropFailureReason": {
-        "tooLarge": "Too large to upload to this host.",
-        "noSpace": "The host is out of disk space.",
-        "changed": "The file changed while it was uploading. Try again.",
-        "hostUnreachable": "The connection to the host changed or dropped. Try again.",
-        "disconnected": "The host is disconnected.",
-        "unknownOne": "Couldn't upload this file.",
-        "unknownMany": "Couldn't upload these files."
       }
     },
     "hooks": {
@@ -1920,6 +2183,7 @@
       "useIpcEvents": {
         "0e3cf53060": "Browser tab {{value0}} not found",
         "2f6637fe6c": "Browser tab {{value0}} is pinned",
+        "unsent_notes_close_canceled": "Browser tab {{value0}} has unsent notes, and the user kept it open",
         "a8d2bf8e9e": "No active browser tab to close",
         "f000b2ff76": "No active worktree",
         "56d3ec4203": "Failed to create untitled markdown file.",
@@ -2018,9 +2282,11 @@
         "unreadableSkillSource": "A skill folder did not respond, so this status may be incomplete."
       },
       "useMacosTccPromptNotice": {
-        "title": "Seeing “Quirky would like to access…” prompts?",
-        "description": "Permission messages from macOS may appear when an agent or terminal tool running in Quirky attempts to access protected files. Grant Full Disk Access in Settings to reduce these prompts.",
-        "openSettings": "Open Settings",
+        "titleOne": "macOS showed a file access prompt",
+        "titleMany": "macOS showed {{count}} file access prompts",
+        "subtitle": "Full Disk Access reduces prompts when Quirky or its tools open protected files.",
+        "enable": "Turn on Full Disk Access",
+        "close": "Close",
         "dismiss": "Don't show again"
       },
       "useMacTccAttributionSeveredNotice": {
@@ -4211,7 +4477,10 @@
               "failed": {
                 "toast": {
                   "62a0af2cb4": "Terminal clipboard copy could not be confirmed",
-                  "fdd3e7e977": "The terminal app requested a copy, but Quirky could not confirm that it reached the system clipboard."
+                  "fdd3e7e977": "The terminal app requested a copy, but Quirky could not confirm that it reached the system clipboard.",
+                  "de286dcfe1": "Terminal copy needs a click",
+                  "84c938ffa2": "The browser blocked a copy from the terminal app. Click Copy to put the text on your clipboard.",
+                  "a73165c6c5": "Copy"
                 }
               }
             }
@@ -4288,7 +4557,9 @@
             "0d1963f4a6": "This tab is pinned. Are you sure you want to close it?",
             "dont_ask_again": "Don't ask again for pinned tabs",
             "0b38ee2f86": "Cancel",
-            "c337c9d75c": "Close"
+            "c337c9d75c": "Close",
+            "unsent_notes_title": "Discard unsent notes?",
+            "unsent_notes_description": "This tab has notes you haven't sent. Closing it discards them."
           },
           "TerminalSshReconnectOverlay": {
             "authFailed": "Authentication failed for {{value0}}. Connect again to continue this terminal session.",
@@ -4721,6 +4992,7 @@
             "moreSshHosts_other": "Find among {{count}} more SSH hosts…"
           },
           "StatusBar": {
+            "localUsageHost": "Usage on this device",
             "9659e38343": "Ports",
             "d1e1a7a6bf": "Resource Manager",
             "24ac89df1a": "Remote Hosts",
@@ -4733,6 +5005,9 @@
             "75ded02687": "Manage Accounts…",
             "ff0fbe9311": "Active",
             "7657e3db9c": "Codex Account",
+            "codexAccountDetailsUnavailable": "Account details unavailable",
+            "pollClaudeUsage": "Poll Claude usage on this device",
+            "saveClaudePollingFailed": "Could not save the Claude polling setting.",
             "38b5647724": "Codex usage runtime",
             "ba55303942": "Open Codex details and account switcher",
             "4dff061aab": "·",
@@ -5165,7 +5440,6 @@
           "61c58f8976": "Cache read",
           "7d2efeff5e": "Output",
           "d7fb787e6b": "Input",
-          "a7902d3c1d": "tokens",
           "059945f71d": "Input, output, cache read, and cache write totals by day.",
           "c9f7cd30e9": "Daily usage"
         },
@@ -5330,6 +5604,9 @@
           "6adac63cfe": "turns"
         },
         "StatsPane": {
+          "remoteStatsUnavailable": "Stats are unavailable from this host.",
+          "remoteStatsLoading": "Reading host stats…",
+          "remoteUsageUnavailable": "Token analytics are not available for remote hosts.",
           "42d3e0bdf7": "Usage analytics provider: {{value0}}",
           "c79f073d4c": "Usage Analytics",
           "a58aba506f": "PRs created",
@@ -6223,7 +6500,8 @@
           "fdbc6cb064": "Detected setup script",
           "7275f674cc": "Detected setup",
           "822ff300ad": "Dismiss",
-          "5bfd5c8779": "Dismiss setup scripts"
+          "5bfd5c8779": "Dismiss setup scripts",
+          "reviewSetupScript": "Review setup script"
         },
         "SidebarFilter": {
           "e3b3898218": "Add project",
@@ -7340,6 +7618,13 @@
           "outsideDistro": "Pick a folder inside {{value0}}.",
           "underDistro": "This host can only add folders under \\\\wsl.localhost\\{{value0}}.",
           "windowsDrive": "Folders on a Windows drive stay on this computer. Choose this computer as the host to add one."
+        },
+        "SetupScriptReviewDialog": {
+          "title": "Review setup script",
+          "description": "Saving runs this whenever Quirky creates a worktree for {{repo}}.",
+          "setupScript": "Setup script",
+          "archiveScript": "Archive script",
+          "save": "Save local setup"
         }
       },
       "shared": {
@@ -7998,6 +8283,7 @@
           "7801ac08ec": "Computer Use permissions are only required on macOS",
           "740766c291": "Computer Use setup is already complete",
           "697005758f": "Opened macOS Privacy & Security",
+          "794807aa21": "Queued macOS Privacy & Security; a newer request or a reset may replace it",
           "2168fa5ab0": "Could not load Computer Use permissions",
           "0c9a33f468": "Capture app windows so agents can inspect visual state.",
           "07bbe4c4cb": "Screenshots",
@@ -8683,6 +8969,15 @@
           "191ac34567": "Agent Orchestration",
           "nestedWorkerDepthTitle": "Nested worker depth",
           "nestedWorkerDepthDescription": "How many generations of dispatched workers may spawn their own workers. 1 keeps the agent tree flat: a coordinator dispatches workers, and those workers do not dispatch.",
+          "nestedWorkerDepthLocalOnly": "This setting applies to this computer.",
+          "heartbeatTitle": "Worker heartbeats",
+          "heartbeatDescription": "Dispatched workers check in every few minutes so the coordinator can tell a working agent from a hung one. Turning this off means fewer messages to the coordinator, but it loses that check-in signal. Applies to workers dispatched after the change.",
+          "heartbeatKeywordHeartbeat": "heartbeat",
+          "heartbeatKeywordStalled": "stalled",
+          "heartbeatKeywordInterval": "interval",
+          "heartbeatIntervalTitle": "Heartbeat interval",
+          "heartbeatIntervalDescription": "Shorter intervals give the coordinator more frequent check-ins but send it more messages. Longer intervals send fewer messages but leave longer gaps between check-ins. Applies to workers dispatched after the change.",
+          "heartbeatIntervalSuffix": "minutes",
           "workerAutoReleaseTitle": "Automatically release finished workers",
           "workerAutoReleaseDescription": "After a worker reports completion, Quirky saves its output and closes the worker after a grace period unless you keep it open.",
           "coordinatorApprovalsTitle": "Let coordinators answer worker approvals",
@@ -13140,9 +13435,15 @@
         },
         "SettingsHostScopePicker": {
           "label": "Host",
+          "loading": "Loading hosts…",
           "unavailable": "{{value0}} (unavailable)",
           "description": "Accounts, detected agents and terminal options below are for this host.",
           "unavailableNotice": "This server is no longer saved, so nothing can be shown for it. Choose another host at the top of Settings."
+        },
+        "CodexHistoryDiskUsage": {
+          "title": "Codex history size",
+          "size": "Codex history: {{size}}",
+          "lowerBound": "Codex history: at least {{size}}"
         },
         "wslHostsExperimental": {
           "toggleLabel": "Toggle WSL distros as hosts",
@@ -13368,6 +13669,24 @@
           "sourceShell": "Login shell",
           "sourceUnset": "Not set",
           "added": "added"
+        },
+        "RepositoryRemoveProjectSection": {
+          "unknownHost": "Unknown host",
+          "filesNoteVmRecipe": "VM recipes decide whether their environments and files are deleted.",
+          "filesNote": "Files stay on disk, so you can add it again later.",
+          "hostCount_one": "{{count}} host",
+          "hostCount_other": "{{count}} hosts",
+          "checkoutCount_one": "{{count}} checkout",
+          "checkoutCount_other": "{{count}} checkouts",
+          "removeButton": "Remove…",
+          "dialogTitle": "Remove {{name}}?",
+          "terminalWarning_one": "{{count}} open terminal in this project will be closed.",
+          "terminalWarning_other": "{{count}} open terminals in this project will be closed.",
+          "cancel": "Cancel",
+          "confirm": "Remove",
+          "hostCount": "{{count}} hosts",
+          "checkoutCount": "{{count}} checkouts",
+          "terminalWarning": "{{count}} open terminals in this project will be closed."
         },
         "EmulatorOpeningSettings": {
           "d50f2ce129": "When opening",
@@ -15281,6 +15600,8 @@
         },
         "MobilePage": {
           "e17393c6a3": "Phone preview",
+          "deviceLoadFailed": "Could not load paired devices.",
+          "loadingDevices": "Loading paired devices…",
           "baea63c445": "Failed to copy link",
           "fad833de8d": "Install link copied",
           "6a66e38943": "Failed to copy pairing code",
@@ -17007,11 +17328,16 @@
               "25349b66fc": "New Markdown File",
               "784812ca24": "Open a browser tab in the active workspace.",
               "892bfa9339": "New Browser Tab",
+              "newBrowserTabSplitRight": "New Browser Tab in Right Split",
+              "newBrowserTabSplitRightDescription": "Open a browser tab in a new split to the right.",
               "verbs": {
                 "newBrowser": "new browser",
                 "newBrowserTab": "new browser tab",
                 "openBrowser": "open browser",
                 "browserTab": "browser tab",
+                "browserRight": "browser right",
+                "splitBrowser": "split browser",
+                "browserSplit": "browser split",
                 "newMarkdown": "new markdown",
                 "newMarkdownFile": "new markdown file",
                 "newMark": "new mark",
@@ -17035,17 +17361,12 @@
                 "chatPaneRight": "chat pane right",
                 "splitChatDown": "split chat down",
                 "moveChatDown": "move chat down",
-                "chatPaneBelow": "chat pane below",
-                "browserRight": "browser right",
-                "splitBrowser": "split browser",
-                "browserSplit": "browser split"
+                "chatPaneBelow": "chat pane below"
               },
               "splitChatRight": "Split Chat Right",
               "splitChatRightDescription": "Open the active chat in a split pane to the right.",
               "splitChatDown": "Split Chat Down",
-              "splitChatDownDescription": "Open the active chat in a split pane below.",
-              "newBrowserTabSplitRight": "New Browser Tab in Right Split",
-              "newBrowserTabSplitRightDescription": "Open a browser tab in a new split to the right."
+              "splitChatDownDescription": "Open the active chat in a split pane below."
             }
           },
           "palette": {
@@ -17134,8 +17455,6 @@
             "27d863542c": "Browser annotations",
             "e48569ac6d": "This site could not be reached.",
             "bbe8f15e83": "This pane is rendered from the active runtime server.",
-            "8b7e6d1f5a": "Browser annotations are only available in local browser tabs.",
-            "deb5293610": "Browser annotations unavailable in remote runtime",
             "90d021f2ad": "Add",
             "0cb3bd6221": "Annotation intent",
             "532bac48c5": "Describe what the agent should change here...",
@@ -17275,7 +17594,8 @@
                     "annotations": {
                       "0c7b9b2b7a": "Copied",
                       "c937229f19": "Screenshotted",
-                      "1f5cb19034": "Annotation added"
+                      "1f5cb19034": "Annotation added",
+                      "limitReached": "Limit of {{limit}} annotations reached. Send, delete or clear some to add more."
                     }
                   }
                 }
@@ -17290,7 +17610,10 @@
                     "024467ceac": "Cancel",
                     "449d2c2629": "Annotation intent",
                     "38d320108c": "Collapse annotations",
-                    "9f209891a7": "Expand annotations"
+                    "9f209891a7": "Expand annotations",
+                    "includePageDetails": "Include page details",
+                    "copyFeedback": "Copy feedback",
+                    "copyFeedbackWithPageDetails": "Copy feedback with page details"
                   }
                 }
               }
@@ -17494,6 +17817,7 @@
           "b264564427": "and its run history. Workspaces created by previous runs are not deleted.",
           "080dcb5fbb": "Delete Automation",
           "19a6e30eae": "Refresh automations",
+          "loadFailed": "Could not load automations.",
           "8d1afa8269": "Add automation",
           "77c2778945": "Automations",
           "0329f9bef1": "Close · Esc",
@@ -17810,6 +18134,9 @@
           "move": "Saving creates this automation on {host} and deletes the original and its run history."
         },
         "AutomationListToolbar": {
+          "failing": "Failing",
+          "projectCountOne": "across 1 project",
+          "projectCountMany": "across {{count}} projects",
           "runs": "Runs"
         },
         "AutomationRunsDashboard": {
@@ -18380,6 +18707,53 @@
         "streamCapabilityUnsupported": "The selected runtime does not support remote browser streaming."
       },
       "artifacts": {
+        "title": "Artifacts",
+        "refresh": "Refresh",
+        "search": "Search artifacts",
+        "name": "Name",
+        "type": "Type",
+        "size": "Size",
+        "updated": "Updated",
+        "expires": "Expires",
+        "expired": "Expired",
+        "filter": {
+          "title": "Filter",
+          "anyTime": "Any time",
+          "today": "Today",
+          "pastWeek": "Past 7 days",
+          "pastMonth": "Past 30 days",
+          "anyExpiry": "Any expiry",
+          "withinWeek": "Within 7 days",
+          "noExpiry": "No expiry",
+          "clear": "Clear filters",
+          "remove": "Remove {{label}} filter: {{value}}"
+        },
+        "selectAll": "Select all matching artifacts",
+        "selectNamed": "Select {{name}}",
+        "selected": "{{count}} selected",
+        "clearSelection": "Clear",
+        "delete": "Delete",
+        "cancel": "Cancel",
+        "confirmTitle": "Delete selected artifacts?",
+        "confirmOne": "“{{name}}” will be moved to Trash. A bundled artifact includes its supporting files.",
+        "confirmMany": "{{count}} artifacts will be moved to Trash. Bundled artifacts include their supporting files.",
+        "deletedOne": "Moved 1 artifact to Trash.",
+        "deletedMany": "Moved {{count}} artifacts to Trash.",
+        "trashChanged": "Could not delete “{{name}}” because it changed or is missing. Refresh to try again.",
+        "trashStopped": "Could not move “{{name}}” to Trash. Deletion stopped.",
+        "trashFailed": "Could not delete the selected artifacts.",
+        "revealNamed": "Show {{name}} in Finder",
+        "revealFailed": "Could not show the artifact in Finder. Refresh to check whether it changed.",
+        "openFolder": "Open artifacts folder",
+        "openFolderFailed": "Could not open the artifacts folder.",
+        "permissionDenied": "Could not read the artifacts folder (permission denied).",
+        "loadFailed": "Could not read the artifacts folder.",
+        "retry": "Retry",
+        "loading": "Loading artifacts",
+        "empty": "No artifacts",
+        "emptyDescription": "Reports and pages agents publish locally show up here.",
+        "noMatches": "No matching artifacts",
+        "resetSearch": "Clear search and filters",
         "ArtifactsPage": {
           "openArtifact": "Open artifact"
         },
@@ -18390,7 +18764,7 @@
       "BrowserCookieImportMachineNotice": {
         "clientLabel": "Browsers on this device",
         "remoteLabel": "Browsers on {{value0}}",
-        "clientNoteLocalStorage": "Imports read this device’s browsers. Cookies are stored locally.",
+        "clientNoteLocalStorage": "Imports read this device’s browsers and store cookies locally. Agents on the paired server can use your sign-ins, but cookie commands are unavailable to them.",
         "remoteNoteRemoteStorage": "Imports read browsers on {{value0}}. Cookies are stored on that machine, and a permission prompt may appear on its screen."
       },
       "native": {
@@ -18423,7 +18797,11 @@
           "confirm": "Open {{app}}",
           "confirmLink": "Open link",
           "cancel": "Cancel",
-          "launchFailed": "Couldn't open an app for this {{scheme}} link. It may not be installed."
+          "launchFailed": "Couldn't open an app for this {{scheme}} link. It may not be installed.",
+          "localFileDescription": "A local file wants to open another application.",
+          "tabSiteDescription": "A page on {{site}} wants to open another application.",
+          "alwaysAllowLocalFiles": "Always allow local files to open {{scheme}} links",
+          "alwaysAllow": "Always allow {{site}} to open {{scheme}} links"
         },
         "httpAuth": {
           "title": "Sign in",
@@ -18435,6 +18813,13 @@
           "confirm": "Sign in",
           "cancel": "Cancel"
         },
+        "javaScriptDialog": {
+          "title": "{{origin}} says",
+          "anonymousTitle": "This page says",
+          "confirm": "OK",
+          "cancel": "Cancel",
+          "answer": "Answer"
+        },
         "sitePermission": {
           "label": {
             "camera": "Camera",
@@ -18445,7 +18830,8 @@
             "midi": "MIDI devices",
             "windowManagement": "Window management",
             "idleDetection": "Device use",
-            "localNetwork": "Local network"
+            "localNetwork": "Local network",
+            "externalApp": "Open {{scheme}} links"
           },
           "ask": {
             "camera": "Use your camera",
@@ -18805,6 +19191,10 @@
         "checking": "Checking whether {{agent}} is ready on this host…"
       },
       "reasoning": "Reasoning",
+      "launchNotice": {
+        "chatHost": "the chat host",
+        "codexCliTooOldOnHost": "Codex on {{host}} is {{installedVersion}}. Chats need {{minimumVersion}} or newer."
+      },
       "failureWords": {
         "theAgent": "The agent",
         "providerStartFailed": "{{agent}} stopped before it finished starting.",
@@ -19208,6 +19598,8 @@
         "runFileChangeMany": "Edited {{value0}} files",
         "runWebSearchOne": "Searched the web 1 time",
         "runWebSearchMany": "Searched the web {{value0}} times",
+        "runBrowserOne": "Used the browser",
+        "runBrowserMany": "Used the browser {{value0}} times",
         "runIntegrationOne": "Used 1 integration",
         "runIntegrationMany": "Used {{value0}} integrations",
         "runAgentOne": "Ran 1 agent",
@@ -19230,6 +19622,8 @@
         "runLiveFileChangeMany": "Editing {{value0}} files",
         "runLiveWebSearchOne": "Searching the web 1 time",
         "runLiveWebSearchMany": "Searching the web {{value0}} times",
+        "runLiveBrowserOne": "Using the browser",
+        "runLiveBrowserMany": "Using the browser {{value0}} times",
         "runLiveIntegrationOne": "Using 1 integration",
         "runLiveIntegrationMany": "Using {{value0}} integrations",
         "runLiveAgentOne": "Running 1 agent",
@@ -19237,7 +19631,9 @@
         "runLivePlanOne": "Updating the plan",
         "runLivePlanMany": "Updating the plan {{value0}} times",
         "runLiveToolOne": "Using 1 tool",
-        "runLiveToolMany": "Using {{value0}} tools"
+        "runLiveToolMany": "Using {{value0}} tools",
+        "showBrowserPage": "Show",
+        "showBrowserPageLabel": "Show {{value0}}"
       },
       "providerFrame": {
         "byteLength": "{{value0}} bytes"
@@ -20424,6 +20820,76 @@
         "navDescription": "Named models a chat can consult or debate with.",
         "namePlaceholder": "reviewer"
       },
+      "mcpServers": {
+        "searchTitle": "MCP Servers",
+        "searchDescription": "MCP servers this host gives the Claude Code and Codex terminals it starts.",
+        "keywordMcp": "mcp",
+        "keywordServer": "server",
+        "keywordTools": "tools",
+        "keywordModelContext": "model context protocol",
+        "name": "Name",
+        "transportHttp": "URL",
+        "transportCommand": "Command",
+        "url": "Server URL",
+        "command": "Executable",
+        "args": "Arguments, one per line",
+        "headers": "Headers",
+        "env": "Environment",
+        "addRow": "Add",
+        "secretsNote": "Values are encrypted at rest on this host and never written to an agent’s config file. Agents Quirky starts here can still read them.",
+        "secretsUnavailable": "This host can’t seal saved values, so it can’t keep headers or environment values.",
+        "rowName": "Name",
+        "rowValue": "Value",
+        "savedValue": "Saved value",
+        "removeRow": "Remove row",
+        "editTitle": "Edit {{name}}",
+        "addTitle": "Add an MCP server",
+        "dialogDescription": "Claude Code and Codex terminals on this host get it when they start.",
+        "pasteTab": "Paste",
+        "detailsTab": "Enter details",
+        "pasteLabel": "Server to add",
+        "pastePlaceholder": "A URL, a start command, an mcpServers JSON block, or claude/codex mcp add lines",
+        "cancel": "Cancel",
+        "check": "Check",
+        "save": "Save",
+        "addMany": "Add {{count}} servers",
+        "add": "Add server",
+        "allWorkspaces": "All workspaces",
+        "allButWorkspaces": "All workspaces but {{count}}",
+        "noWorkspaces": "No workspaces",
+        "someWorkspaces": "{{count}} workspaces",
+        "badgeHttp": "HTTP",
+        "badgeCommand": "Command",
+        "agentSwitch": "Give {{name}} to {{agent}}",
+        "edit": "Edit {{name}}",
+        "remove": "Remove {{name}}",
+        "fromAgents": "In your agents’ own config",
+        "refresh": "Refresh",
+        "fromAgentsHint": "Copy a server here to give it to every agent Quirky starts. The agent keeps its own copy.",
+        "copy": "Copy",
+        "removeTitle": "Remove \"{{name}}\"?",
+        "removeWithSecrets": "Agents stop getting this server, and its saved values are deleted from this host.",
+        "removeDescription": "Agents Quirky starts stop getting this server.",
+        "removeConfirm": "Remove",
+        "loading": "Loading MCP servers…",
+        "unsupported": "Update Quirky on this host to give its agents MCP servers.",
+        "listTitle": "Servers on this host",
+        "addButton": "Add server",
+        "empty": "No servers yet. Add one, or copy one from an agent below.",
+        "workspacesHint": "Choose which repositories get a server in each repository’s settings. Agents already running keep the servers they started with.",
+        "repoTitle": "Host MCP servers",
+        "repoSsh": "Agents in this repository run over SSH, so they don’t get the host’s MCP servers.",
+        "repoDescription": "Claude Code and Codex terminals in this repository get the servers switched on here.",
+        "repoSwitch": "Give {{name}} to agents in this repository",
+        "title": "MCP Servers",
+        "description": "Add an MCP server once and every Claude Code and Codex terminal on this host gets it. Saved headers, environment values and keys are encrypted at rest on the host.",
+        "navTitle": "MCP Servers",
+        "navDescription": "Servers this host gives the agent terminals it starts.",
+        "sealedTargetHint": "Keys and tokens here are encrypted on the host and shown as asterisks. Leave them as shown to keep them.",
+        "badgeKeySealed": "Key encrypted",
+        "codexDelivery": "Give these servers to Codex terminals",
+        "codexDeliveryHint": "Codex panes that get them run without the shared Codex app-server."
+      },
       "hostScope": {
         "fallbackServerName": "this server",
         "loadFailed": "Could not load settings for this host."
@@ -20708,8 +21174,10 @@
       "downloadSize": "{{size}} MB download.",
       "downloading": "Downloading {{done}} MB.",
       "downloadingOf": "Downloading {{done}} MB of {{total}} MB.",
-      "external": "Uses the copy of {{agent}} found on this host.",
-      "extracting": "Extracting {{agent}}.",
+      "external": "Uses your own {{agent}}",
+      "externalShort": "Uses your own copy",
+      "extracting": "Unpacking {{agent}}…",
+      "extractingShort": "Unpacking…",
       "failed": "Installation failed. Try again.",
       "cancelFailed": "Couldn't cancel the installation. Try again.",
       "install": "Install {{agent}}",
@@ -20732,7 +21200,7 @@
       "thisComputer": "this computer",
       "unavailable": "{{agent}} is not available on this host.",
       "update": "Update",
-      "verifying": "Checking the downloaded runtime.",
+      "verifying": "Verifying…",
       "installTitle": "Install {{agent}} to start chatting",
       "continueTitle": "Install {{agent}} to continue",
       "heroBody": "One-time {{size}} MB download. It's shared by {{agent}} chats on the computer running this chat.",
@@ -20750,7 +21218,7 @@
       "checkingTitle": "Checking the download",
       "progressOf": "{{done}} of {{total}} MB",
       "unpackingDetail": "Unpacking the runtime",
-      "checkingDetail": "Checking the downloaded runtime",
+      "checkingDetail": "Verifying {{agent}}…",
       "stepDownload": "Download",
       "stepUnpack": "Unpack",
       "stepCheck": "Check"
@@ -20840,9 +21308,16 @@
         "sendEnterTitle": "Send (Enter)",
         "removeAttachment": "Remove {{name}}",
         "queuePaused": "Paused",
+        "queuePausedAfterFailure": "Paused after the turn failed",
         "queueQueued": "Queued",
         "queueClearAll": "Clear all",
         "queueResume": "Resume",
+        "queueSendAll": "Send all",
+        "harnessForMessage": "For next message",
+        "harnessPickUpdate": "Update the host to pick an agent for the next message.",
+        "harnessNextMessage": "Next message: {{agent}}",
+        "harnessClearMessage": "Clear pick",
+        "queueSendAllUpdate": "Update the host to use Send all.",
         "queuedMessages": "Queued messages",
         "queueReorderLabel": "Reorder queued message (drag, or Up and Down arrows)",
         "queueDragToReorder": "Drag to reorder",
@@ -20866,6 +21341,14 @@
         "commandModel": "Switch model",
         "commandEffort": "Set effort",
         "commandMode": "Choose permission mode",
+        "commandPlan": "Switch to Plan mode",
+        "commandBuild": "Switch to Build mode",
+        "interactionModeUpdateHost": "Update the host to change Build or Plan mode.",
+        "interactionModeUnavailable": "Build and Plan mode cannot be changed right now.",
+        "planMode": "Plan mode",
+        "buildPlanUpdate": "Plan (update host)",
+        "plan": "Plan",
+        "build": "Build",
         "commandStop": "Stop the running turn",
         "attachFiles": "Attach files",
         "attachFilesOrImages": "Attach files or images",
@@ -20959,6 +21442,24 @@
         "debateUsage": "Use /debate @@peer [rounds] <topic>, with a topic after the peer.",
         "debateNoImages": "Remove the images to start a debate",
         "debateButtonHint": "Debate a peer on a topic"
+      },
+      "fork": {
+        "commandDescription": "Fork through the latest finished reply",
+        "fromResponse": "Fork from this response",
+        "noArguments": "Send /fork on its own, or use /btw to ask a side question.",
+        "noResponse": "Fork is available after the first finished reply.",
+        "notReady": "Fork is not ready yet.",
+        "opening": "Forking this chat…",
+        "originalUnavailable": "The original response is no longer available to fork.",
+        "questionHint": "<question>",
+        "questionRefused": "The side chat did not send the question. Check its queue before trying again.",
+        "questionUnconfirmed": "Check the side chat before sending the question again.",
+        "replyRunning": "Available when the first reply finishes.",
+        "sideChat": "Side chat",
+        "sideDescription": "Ask a side question in a fork beside this chat",
+        "textOnly": "Fork commands take text only. Remove attachments and references before sending.",
+        "unconfirmed": "Could not confirm the fork. Check your chat tabs before trying again.",
+        "updateHost": "Update the host to fork from a finished response."
       },
       "header": {
         "forkUnsupported": "This agent can't fork a chat.",
@@ -22250,6 +22751,30 @@
     "removePath": "Remove {{name}}"
   },
   "accounts": {
+    "pairedSignIn": {
+      "olderHost": "Run {{command}} on the host to add an account.",
+      "title": "Sign in to {{provider}} on {{host}}",
+      "description": "The saved login stays on this host.",
+      "open": "Open sign-in page",
+      "openFailed": "The browser could not open the sign-in page.",
+      "deviceCode": "Enter this one-time code on the sign-in page:",
+      "code": "One-time sign-in code",
+      "continue": "Continue",
+      "codeFailed": "Could not send that code. Check the host connection and try again.",
+      "failed": "Sign-in did not complete. Check that the provider CLI is installed and signed-in accounts are supported on the host.",
+      "starting": "Starting sign-in on the host…",
+      "finishing": "Finishing sign-in on the host…",
+      "close": "Close"
+    },
+    "presentation": {
+      "actions": "Actions for {{account}}",
+      "name": "Account name",
+      "rename": "Rename",
+      "up": "Move up",
+      "down": "Move down",
+      "search": "Search saved accounts",
+      "noMatches": "No accounts match your search."
+    },
     "wslAccountNotApplied": {
       "title": "Account selection not applied in {{distro}}",
       "description": "Agents there use the distro's default Claude and Codex accounts until Quirky in WSL is updated."
@@ -22285,9 +22810,20 @@
       "changed": "The native account changed. Select a saved account again before launching agy.",
       "save": "Save current account",
       "refresh": "Refresh accounts",
+      "autoSwitch": "Automatically switch accounts for new terminals",
+      "autoSwitchDescription": "Quirky can route a new Codex terminal to another saved account after checking quota. For agy, refresh usage for each saved account after turning this on. Running terminals and chats are not restarted.",
       "usage": "Refresh usage",
       "working": "Updating account",
       "usageReading": "Session: {{session}} · Weekly: {{weekly}}",
+      "displayName": "Account name",
+      "accountActions": "Account actions for {{name}}",
+      "rename": "Rename",
+      "moveUp": "Move up",
+      "moveDown": "Move down",
+      "saveName": "Save name",
+      "cancelRename": "Cancel",
+      "lastRead": "Last read {{time}}",
+      "resetsAt": "Resets {{time}}",
       "saved": "Saved Google account",
       "nativeActive": "Native account",
       "selected": "Selected",
@@ -22395,6 +22931,16 @@
     "copyCommitId": "Copy commit ID"
   },
   "worktree": {
+    "setupTrust": {
+      "createdBranchSkipped": "Setup didn't run: this workspace's branch has different quirky.yaml setup commands than the ones you approved.",
+      "changedAgain": "Setup didn't run: this workspace's quirky.yaml changed again since you reviewed it.",
+      "reviewAction": "Review setup",
+      "hostUnsupported": "Approved. Update Quirky on the workspace host to run setup for an existing workspace.",
+      "runFailed": "Could not start setup.",
+      "branchDiffersTitle": "This workspace's branch has different setup commands",
+      "branchDiffersBody": "The workspace was created, but its setup didn't run: its branch's quirky.yaml differs from what you approved. Run these for this workspace only if you trust {{repo}}.",
+      "branchSetupScript": "Branch's setup script"
+    },
     "delete": {
       "allVerb": "Delete all",
       "batchTitle": "Delete {{count}} workspaces?",
@@ -23004,6 +23550,23 @@
       "loading": "Start work",
       "loadingBody": "Loading the issue…"
     }
+  },
+  "browserTab": {
+    "agentDriving": "An agent is using this page",
+    "pendingPrompt": "Page is waiting for a response",
+    "controlledByHost": "Controlled by {{host}}"
+  },
+  "remoteHostBrowserControl": {
+    "loadFailed": "Couldn’t load stopped SSH hosts.",
+    "reenable": "Re-enable browser control",
+    "saveFailed": "Couldn’t save the browser control change for {{host}}.",
+    "scope": "This SSH host can use desktop browser tabs in its own workspaces.",
+    "settings": "Browser settings",
+    "started": "{{host}} started controlling a browser tab",
+    "stop": "Stop controlling",
+    "stopped": "Stopped browser control for {{host}}",
+    "stoppedDescription": "Re-enable browser control in Browser settings.",
+    "stoppedHosts": "SSH hosts with browser control stopped"
   },
   "resourceManager": {
     "pty": {

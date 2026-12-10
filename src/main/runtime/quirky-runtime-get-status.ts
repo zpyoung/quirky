@@ -1,5 +1,6 @@
 import {
   BROWSER_GOOGLE_COOKIE_CLEAR_CAPABILITY,
+  BROWSER_GRAB_V2_RUNTIME_CAPABILITY,
   BROWSER_PROFILE_COOKIE_CLEAR_CAPABILITY
 } from '../../shared/browser-runtime-capabilities'
 import type { WorkspaceCleanupRun } from '../../shared/workspace-cleanup-run'
@@ -10,9 +11,12 @@ import {
   runtimeBrowserCommandsFactoryIsHeadless,
   runtimeBrowserCommandsFactorySupportsEngineCapability,
   runtimeBrowserCommandsFactorySupportsClientHosting,
+  runtimeBrowserEngineIdentity,
   runtimeBrowserUnavailableCause
 } from './runtime-browser-commands-factory'
 import { isBrowserIdentityModeStoreInitialized } from '../browser/browser-identity-mode-store'
+import { browserSidecarIdentityRecordOverride } from '../browser/browser-identity-mode-record'
+import { BROWSER_SIDECAR_IDENTITY_CAPABILITY } from '../../shared/browser-sidecar-lifetime'
 import { servesLocalWslMigrationSource } from '../quirkyd/quirkyd-migration-wsl-destination'
 import { QUIRKYD_MIGRATION_LOCAL_WSL_SOURCE_RUNTIME_CAPABILITY } from '../../shared/quirkyd-runtime-capabilities'
 import { advertisedQuirkydMigrationBlobCapabilities } from '../../shared/quirkyd-migration/quirkyd-migration-blob-transfer'
@@ -23,8 +27,17 @@ import { USAGE_CREDENTIALS_RUNTIME_CAPABILITY } from '../../shared/account-runti
 import {
   BROWSER_CERTIFICATE_TRUST_RUNTIME_CAPABILITY,
   BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY,
+  BROWSER_GRAB_RUNTIME_CAPABILITY,
+  BROWSER_VIEWER_FILES_RUNTIME_CAPABILITY,
+  BROWSER_STREAMED_PAGE_PROMPTS_RUNTIME_CAPABILITY,
   BROWSER_HEADLESS_RUNTIME_CAPABILITY,
+  BROWSER_STOP_HARD_RELOAD_RUNTIME_CAPABILITY,
+  BROWSER_TAB_HISTORY_STATE_RUNTIME_CAPABILITY,
   BROWSER_IDENTITY_RUNTIME_CAPABILITY,
+  BROWSER_PAGE_ZOOM_RUNTIME_CAPABILITY,
+  BROWSER_SITE_DISPLAY_RUNTIME_CAPABILITY,
+  BROWSER_FIND_IN_PAGE_RUNTIME_CAPABILITY,
+  BROWSER_AUDIO_MUTE_RUNTIME_CAPABILITY,
   BROWSER_TAB_CREATE_KNOWN_ID_RUNTIME_CAPABILITY,
   MANAGED_SERVER_RUNTIME_CAPABILITY,
   MIN_COMPATIBLE_RUNTIME_CLIENT_VERSION,
@@ -65,6 +78,7 @@ import { DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY } from '../../shared/desktop-
 import { darkSwitchRuntimeCapabilities } from './dark-switch-runtime-capabilities'
 import { avatarRuntimeCapabilities } from '../avatar/avatar-runtime-capability'
 import { botsCapabilities } from '../bots/bot-capability'
+import { MOBILE_HOST_UPDATES_ALLOWED_RUNTIME_CAPABILITY } from '../../shared/mobile-runtime-capabilities'
 
 type RuntimeStatusHost = {
   getAvailableAuthoritativeWindow(): unknown
@@ -114,6 +128,13 @@ export abstract class QuirkyRuntimeWithGetStatus extends QuirkyRuntimeWithGetRun
           capability !== BROWSER_PROFILE_COOKIE_CLEAR_CAPABILITY) ||
           runtimeBrowserCommandsFactorySupportsEngineCapability(capability)) &&
         (capability !== 'browser.screencast.v1' || canBrowse) &&
+        ((capability !== BROWSER_STOP_HARD_RELOAD_RUNTIME_CAPABILITY &&
+          capability !== BROWSER_PAGE_ZOOM_RUNTIME_CAPABILITY &&
+          capability !== BROWSER_SITE_DISPLAY_RUNTIME_CAPABILITY &&
+          capability !== BROWSER_FIND_IN_PAGE_RUNTIME_CAPABILITY &&
+          capability !== BROWSER_AUDIO_MUTE_RUNTIME_CAPABILITY &&
+          capability !== BROWSER_TAB_HISTORY_STATE_RUNTIME_CAPABILITY) ||
+          canBrowse) &&
         (capability !== BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY || canHostClientPages) &&
         (capability !== BROWSER_TAB_CREATE_KNOWN_ID_RUNTIME_CAPABILITY ||
           canBrowse ||
@@ -129,6 +150,8 @@ export abstract class QuirkyRuntimeWithGetStatus extends QuirkyRuntimeWithGetRun
         (capability !== TERMINAL_PROMPT_DELIVERY_RUNTIME_CAPABILITY ||
           supportsDurableTerminalPromptDelivery()) &&
         (capability !== REMOTE_SERVER_UPDATE_CAPABILITY || isRemoteServerUpdaterConfigured()) &&
+        (capability !== MOBILE_HOST_UPDATES_ALLOWED_RUNTIME_CAPABILITY ||
+          this.store?.getSettings?.().allowPairedPhoneUpdates === true) &&
         // Why: only a host with its own usage poller reads keys saved through these methods.
         (capability !== USAGE_CREDENTIALS_RUNTIME_CAPABILITY ||
           statusHost.getUsageRateLimits() !== null)
@@ -136,11 +159,12 @@ export abstract class QuirkyRuntimeWithGetStatus extends QuirkyRuntimeWithGetRun
     if (hasOffscreen || hasHeadlessCommands) {
       capabilities.push(BROWSER_HEADLESS_RUNTIME_CAPABILITY)
     }
-    // Why not a static capability: the identity is this host's own process-wide choice, fixed
-    // before ready. A host that never initialized the store has no identity to report or change,
-    // so advertising it would point clients at a method that can only throw.
-    if (isBrowserIdentityModeStoreInitialized()) {
+    const hasLocalIdentity = isBrowserIdentityModeStoreInitialized()
+    if (hasLocalIdentity || runtimeBrowserEngineIdentity()) {
       capabilities.push(BROWSER_IDENTITY_RUNTIME_CAPABILITY)
+    }
+    if (hasLocalIdentity && browserSidecarIdentityRecordOverride()) {
+      capabilities.push(BROWSER_SIDECAR_IDENTITY_CAPABILITY)
     }
     // Why not static: only the quirkyd inside a distro can receive that distro's projects.
     if (servesLocalWslMigrationSource()) {
@@ -149,11 +173,15 @@ export abstract class QuirkyRuntimeWithGetStatus extends QuirkyRuntimeWithGetRun
     // Why not static: a blob kind is advertised only once this build installs it, since an
     // unadvertised kind is refused by the sender rather than staged and silently never applied.
     capabilities.push(...advertisedQuirkydMigrationBlobCapabilities())
-    // Why: certificate proceed is owned by the browser-hosting process for both
-    // desktop webviews and offscreen pages. Advertise whenever either backend
-    // can host a page so remote clients can surface Proceed Anyway (Unsafe).
+    // Both features act on a guest that this runtime itself renders.
     if (canBrowse) {
-      capabilities.push(BROWSER_CERTIFICATE_TRUST_RUNTIME_CAPABILITY)
+      capabilities.push(
+        BROWSER_CERTIFICATE_TRUST_RUNTIME_CAPABILITY,
+        BROWSER_GRAB_RUNTIME_CAPABILITY,
+        BROWSER_VIEWER_FILES_RUNTIME_CAPABILITY,
+        BROWSER_STREAMED_PAGE_PROMPTS_RUNTIME_CAPABILITY,
+        BROWSER_GRAB_V2_RUNTIME_CAPABILITY
+      )
     }
     if (getManagedServerActions()) {
       capabilities.push(MANAGED_SERVER_RUNTIME_CAPABILITY)
@@ -382,6 +410,11 @@ export abstract class QuirkyRuntimeWithGetStatus extends QuirkyRuntimeWithGetRun
   notifyAutomationsChanged(payload: AutomationsChangedPayload = {}): void {
     this.notifier?.automationsChanged?.(payload)
     this.emitClientEvent({ type: 'automationsChanged', ...payload })
+  }
+
+  notifyMcpServersChanged(): void {
+    this.notifier?.mcpServersChanged?.()
+    this.emitClientEvent({ type: 'mcpServersChanged' })
   }
 
   /** The workspace cleanup runner finished a run; clients may toast the summary. */

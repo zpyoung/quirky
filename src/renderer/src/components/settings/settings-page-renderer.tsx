@@ -1,5 +1,8 @@
+import { SettingsGroup } from './SettingsGroup'
 import { ActiveSettingsSectionProvider, SettingsSection } from './SettingsSection'
 import { SettingsContentScrollElementProvider } from './settings-content-scroll-element'
+import { SettingsHeader } from './SettingsHeader'
+import { getGeneralSubPageTitle } from './general-sub-pages'
 import { SettingsSidebar } from './SettingsSidebar'
 import { cn } from '@/lib/utils'
 import { translate } from '@/i18n/i18n'
@@ -10,6 +13,7 @@ import {
   renderAgentsSettingsSection,
   renderDesktopCapabilitySettingsSections,
   renderLinearSettingsSection,
+  renderMcpServersSettingsSection,
   renderOrchestrationSettingsSection,
   renderPeersSettingsSection
 } from './settings-capability-section-renderers'
@@ -80,6 +84,23 @@ export function renderSettingsLoading(
 
 export function renderSettingsPage(context: SettingsRenderContext): React.JSX.Element {
   const { model, interactions, navigation, actions, view } = context
+  const activeSectionTitle =
+    navigation.navSectionById.get(model.activeSectionId)?.title ??
+    translate('auto.components.settings.Settings.7807c11c4d', 'General')
+  const generalSubPageTitle =
+    model.activeSectionId === 'general' && model.generalSubPage
+      ? getGeneralSubPageTitle(model.generalSubPage)
+      : undefined
+  const hostPicker =
+    !model.isWebClient &&
+    shouldShowSettingsHostScopePicker(model.settingsHostScope, model.runtimeEnvironments) ? (
+      <SettingsHostScopePicker
+        scope={model.settingsHostScope}
+        environments={model.runtimeEnvironments}
+        onChoose={model.setSettingsHostChoice}
+      />
+    ) : null
+
   return (
     <SettingsHostScopeProvider
       value={{ scope: model.settingsHostScope, hostName: getSettingsHostServerName(model) }}
@@ -94,22 +115,22 @@ export function renderSettingsPage(context: SettingsRenderContext): React.JSX.El
           generalGroups={view.generalNavGroups}
           repoSections={view.repoNavSections}
           hasRepos={model.repos.length > 0}
+          searchCandidates={navigation.searchCandidates}
           searchInputRef={interactions.searchInputRef}
-          // Why: deep-links open panes/modals that own focus; plain entry lands in search.
           searchAutoFocus={model.settingsNavigationTarget == null}
           onBack={interactions.closeSettingsPageWithPromptGuard}
           onSelectSection={actions.scrollToSection}
+          onOpenSearchResult={(result) => void actions.openSettingsSearchResult(result)}
         />
 
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-          {!model.isWebClient &&
-          shouldShowSettingsHostScopePicker(model.settingsHostScope, model.runtimeEnvironments) ? (
-            <SettingsHostScopePicker
-              scope={model.settingsHostScope}
-              environments={model.runtimeEnvironments}
-              onChoose={model.setSettingsHostChoice}
-            />
-          ) : null}
+          <SettingsHeader
+            title={activeSectionTitle}
+            subPageTitle={generalSubPageTitle}
+            hostPicker={hostPicker}
+            onGeneral={() => void actions.scrollToSection('general')}
+            onClose={() => void interactions.closeSettingsPageWithPromptGuard()}
+          />
           <div
             ref={interactions.setContentScrollNode}
             className={cn(
@@ -144,6 +165,7 @@ export function renderSettingsPage(context: SettingsRenderContext): React.JSX.El
                     {renderLinearSettingsSection(context)}
                     {model.isWebClient ? null : <AvatarSettingsSection />}
                     {renderPeersSettingsSection(context)}
+                    {renderMcpServersSettingsSection(context)}
                     {renderDesktopCapabilitySettingsSections(context)}
                     {renderSetupGuideSettingsSection(context)}
                     {renderGeneralSettingsSection(context)}
@@ -160,7 +182,11 @@ export function renderSettingsPage(context: SettingsRenderContext): React.JSX.El
                       )}
                       searchEntries={navigation.getSectionSearchEntries('pipelines')}
                     >
-                      {view.isSectionMounted('pipelines') ? <PipelinesSettingsSection /> : null}
+                      {view.isSectionMounted('pipelines') ? (
+                        <SettingsGroup bodyClassName="py-4">
+                          <PipelinesSettingsSection />
+                        </SettingsGroup>
+                      ) : null}
                     </SettingsSection>
                     {renderSessionHistorySettingsSection(context)}
                     {renderGitSettingsSection(context)}

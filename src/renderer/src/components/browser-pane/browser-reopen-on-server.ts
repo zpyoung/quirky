@@ -1,6 +1,8 @@
 import { normalizeBrowserNavigationUrl } from '../../../../shared/browser-url'
 import { QUIRKY_BROWSER_BLANK_URL } from '../../../../shared/constants'
 import { createWebRuntimeSessionBrowserTab } from '@/runtime/web-runtime-browser-creation'
+import { useAppStore } from '@/store'
+import { moveBrowserPageAcrossDevices } from './browser-page-device-move'
 
 /**
  * Last committed URL, reduced to what is safe to restore on another browser engine.
@@ -25,19 +27,31 @@ export function resolveBrowserReopenOnServerUrl(
   return normalized
 }
 
-/**
- * Creates a NEW server-placed page. Placement is immutable per page generation, so the
- * client-hosted page is left alone — this never migrates or mutates it.
- */
+/** Reopens the address; retires the original only when its ownership and address still match. */
 export async function reopenBrowserPageOnServer(args: {
   environmentId: string
   worktreeId: string
   lastCommittedUrl: string | null | undefined
+  browserPageId?: string
 }): Promise<boolean> {
+  const url = resolveBrowserReopenOnServerUrl(args.lastCommittedUrl)
+  if (
+    url &&
+    args.browserPageId &&
+    useAppStore.getState().remoteBrowserPageHandlesByPageId[args.browserPageId]
+  ) {
+    const outcome = await moveBrowserPageAcrossDevices({
+      browserPageId: args.browserPageId,
+      worktreeId: args.worktreeId,
+      environmentId: args.environmentId,
+      destination: 'server'
+    })
+    return outcome !== 'failed'
+  }
   return createWebRuntimeSessionBrowserTab({
     worktreeId: args.worktreeId,
     environmentId: args.environmentId,
-    url: resolveBrowserReopenOnServerUrl(args.lastCommittedUrl),
+    url,
     // Omitting client placement is what `browser.tabCreate` reads as server placement.
     placementPreference: 'server',
     focusOnCreate: true

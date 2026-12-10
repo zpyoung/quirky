@@ -20,6 +20,12 @@ import {
 } from './profile-state-automation-runs'
 
 import { readProfileStateDocuments } from './profile-state-document-reader'
+import {
+  PROFILE_STATE_PARTS_META_TABLE,
+  PROFILE_STATE_PARTS_TABLE,
+  readProfileStatePartsAuthorities
+} from './profile-state-parts-authority'
+import { readProfileStatePartIndex } from './profile-state-parts-storage'
 
 import { readProfileStateRevision } from './profile-state-revision'
 import { readProfileStateJsonAcceptance } from './legacy-json/profile-state-json-acceptance'
@@ -95,6 +101,15 @@ export function importProfileStateJson(
       throw new ProfileStateRevisionConflictError(options.expectedRevision, actualRevision)
     }
     readCurrentAutomationRunsState(db, actualRevision)
+    const parts = readProfileStatePartsAuthorities(db, actualRevision)
+    if (parts) {
+      for (const authority of parts.values()) {
+        readProfileStatePartIndex(db, authority)
+      }
+      db.exec(
+        `DELETE FROM ${PROFILE_STATE_PARTS_TABLE}; DELETE FROM ${PROFILE_STATE_PARTS_META_TABLE}`
+      )
+    }
     const revision = actualRevision + 1
     clearProfileStateAutomationRuns(db)
     db.exec('DELETE FROM profile_state_documents')

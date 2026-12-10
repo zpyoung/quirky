@@ -40,7 +40,7 @@ export function OpenInContextSubmenu({
   const runtimeSshHost = useAppStore(useShallow((s) => getWorkspaceEditorSshHost(s, workspace)))
 
   const handleOpen = useCallback(
-    (command: string) => {
+    (application: (typeof openInApplications)[number]) => {
       if (!path) {
         return
       }
@@ -49,7 +49,8 @@ export function OpenInContextSubmenu({
         worktreePath: path,
         ...openInRoute,
         workspace,
-        command,
+        openInApplicationId: application.id,
+        command: application.command,
         subject: 'path'
       })
     },
@@ -74,7 +75,7 @@ export function OpenInContextSubmenu({
           return (
             <ContextMenuItem
               key={application.id}
-              onSelect={() => handleOpen(application.command)}
+              onSelect={() => handleOpen(application)}
               disabled={!path || availability.disabled}
             >
               {application.command ? (

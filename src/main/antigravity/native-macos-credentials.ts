@@ -34,6 +34,58 @@ export type AntigravityMacOSCredentialTarget = {
 }
 const nativeTarget: AntigravityMacOSCredentialTarget = { service: 'gemini', account: 'antigravity' }
 
+// SecKeychainGetStatus reports the unlock bit without requesting the secret.
+const READ_UNLOCK_STATE = `
+ObjC.import('Security')
+function run(argv) {
+  var keychain = Ref()
+  var status = Ref()
+  if ($.SecKeychainOpen(argv[0], keychain) !== 0) return 'unknown'
+  if ($.SecKeychainGetStatus(keychain[0], status) !== 0) return 'unknown'
+  return (status[0] & 1) ? 'unlocked' : 'locked'
+}`
+
+export async function readAntigravityMacOSCredentialPresence(
+  target = nativeTarget
+): Promise<'present' | 'absent' | 'unverified'> {
+  try {
+    requireMacOS()
+    const attributes = await runSecurity([
+      'find-generic-password',
+      '-s',
+      target.service,
+      '-a',
+      target.account,
+      ...(target.keychainPath ? [target.keychainPath] : [])
+    ])
+    if (attributes.timedOut || attributes.signal || attributes.outputTruncated) {
+      return 'unverified'
+    }
+    if (attributes.code === 44) {
+      return 'absent'
+    }
+    const path = /^keychain:\s+"(.+)"$/m.exec(attributes.stdout)?.[1]
+    if (attributes.code !== 0 || !path) {
+      return 'unverified'
+    }
+    const status = await runProcess({
+      program: '/usr/bin/osascript',
+      args: ['-l', 'JavaScript', '-e', READ_UNLOCK_STATE, '--', path],
+      timeoutMs: 3000,
+      maxOutputBytes: 1024
+    })
+    return !status.timedOut &&
+      !status.signal &&
+      !status.outputTruncated &&
+      status.code === 0 &&
+      status.stdout.trim() === 'unlocked'
+      ? 'present'
+      : 'unverified'
+  } catch {
+    return 'unverified'
+  }
+}
+
 export async function readAntigravityMacOSCredential(
   target = nativeTarget
 ): Promise<AntigravityNativeCredential | null> {

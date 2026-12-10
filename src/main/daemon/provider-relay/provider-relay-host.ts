@@ -66,6 +66,10 @@ function validSpec(spec: ProviderRelaySpawnSpec | undefined): spec is ProviderRe
     typeof spec.env === 'object' &&
     !Array.isArray(spec.env) &&
     Object.entries(spec.env).every(([key, value]) => launchString(key) && launchString(value)) &&
+    (spec.exclusiveSessionId === undefined ||
+      (launchString(spec.exclusiveSessionId) &&
+        spec.exclusiveSessionId.length > 0 &&
+        spec.exclusiveSessionId.length <= MAX_CHAT_KEY_CHARS)) &&
     (spec.appVersion === undefined || typeof spec.appVersion === 'string') &&
     (spec.entryPath === undefined || typeof spec.entryPath === 'string')
   )
@@ -80,6 +84,7 @@ async function privateRelayDirectory(directory: string): Promise<boolean> {
 export class ProviderRelayHost {
   private readonly relays = new Map<string, ProviderRelay>()
   private readonly starting = new Set<string>()
+  private readonly startingSessions = new Set<string>()
   private readonly launchReceipts = new Map<string, LaunchReceipt>()
   private readonly expiries = new Map<ProviderRelay, ReturnType<typeof setTimeout>>()
   private ready: Promise<PreparedRelayHost> | null = null
@@ -139,6 +144,12 @@ export class ProviderRelayHost {
     if (typeof chatKey !== 'string' || chatKey.length > MAX_CHAT_KEY_CHARS || !validSpec(spec)) {
       throw new Error('Invalid relay launch')
     }
+    const sessionId = spec.exclusiveSessionId
+    if (sessionId !== undefined && this.hasProviderForSession(sessionId)) {
+      return {
+        spawnError: { code: 'RELAY_CHAT_BUSY', message: 'Chat already has a running provider' }
+      }
+    }
     if (this.staleFor(spec)) {
       return { refused: 'stale-bundle' }
     }
@@ -147,9 +158,15 @@ export class ProviderRelayHost {
     }
     const relayId = `r-${process.pid}-${randomUUID()}`
     this.starting.add(chatKey)
+    if (sessionId !== undefined) {
+      this.startingSessions.add(sessionId)
+    }
     const receipt: LaunchReceipt = {
       outcome: this.spawnReserved(spec, chatKey, relayId, clientStillConnected).finally(() => {
         receipt.settled = true
+        if (sessionId !== undefined) {
+          this.startingSessions.delete(sessionId)
+        }
         if (this.starting.delete(chatKey)) {
           this.retainReceipt(receipt)
           this.options.onLiveCountChanged()
@@ -163,6 +180,18 @@ export class ProviderRelayHost {
     return receipt.outcome
   }
 
+  private hasProviderForSession(sessionId: string): boolean {
+    if (this.startingSessions.has(sessionId)) {
+      return true
+    }
+    for (const relay of this.relays.values()) {
+      if (relay.blocksNewProvider(sessionId)) {
+        return true
+      }
+    }
+    return false
+  }
+
   private async spawnReserved(
     spec: ProviderRelaySpawnSpec,
     chatKey: string,
@@ -173,15 +202,18 @@ export class ProviderRelayHost {
     if (this.disposed || !this.options.acceptsWork() || !clientStillConnected()) {
       return { refused: 'unavailable' }
     }
-    const { managed, started } = spawn(
+    const { managed, started, exitProof } = spawn(
       { command: spec.command, args: spec.args, cwd: spec.cwd, env: spec.env },
       journal
     )
     const relay = new ProviderRelay({
       relayId,
       chatKey,
+      exclusiveSessionId: spec.exclusiveSessionId,
       managed,
+      exitProof,
       spoolPath: join(directory, `${relayId}.ndjson`),
+      keepAcpPrompt: spec.keepAcpPrompt === true,
       log: this.options.log,
       onSettled: () => {
         this.removeIfFinished(relay)
@@ -411,13 +443,20 @@ export class ProviderRelayHost {
         return
       }
       const entries = await opendir(directory)
+      const protectedOwners = new Set<number>()
       for await (const entry of entries) {
         if (!entry.isFile()) {
           continue
         }
         const pid = Number(RELAY_SPOOL_NAME.exec(entry.name)?.[1])
-        if (pid <= 0x7fffffff && pid !== process.pid && inspectProcessSignal(pid) === 'missing') {
+        if (!(pid <= 0x7fffffff) || pid === process.pid || protectedOwners.has(pid)) {
+          continue
+        }
+        // Cache only owners we won't touch; a reused PID can create new spools during this sweep.
+        if (inspectProcessSignal(pid) === 'missing') {
           await unlink(join(directory, entry.name)).catch(() => {})
+        } else {
+          protectedOwners.add(pid)
         }
       }
     } catch {

@@ -69,14 +69,22 @@ export function registerFilesystemDownloadHandlers(context: FilesystemHandlerCon
       const destinationPath = dialogResult.filePath
       const { existed } = await inspectDownloadDestination(destinationPath)
       const tempPath = createSiblingTransferPath(destinationPath, 'download')
-      let promoted = false
+      let cleanupTemp = true
       try {
-        await writeFile(tempPath, decodeDownloadedFileContent(content, encoding))
+        try {
+          await writeFile(tempPath, decodeDownloadedFileContent(content, encoding), {
+            flag: 'wx',
+            flush: true
+          })
+        } catch (error) {
+          cleanupTemp = !(error instanceof Error && 'code' in error && error.code === 'EEXIST')
+          throw error
+        }
         await promoteDownloadedFile(tempPath, destinationPath, existed)
-        promoted = true
+        cleanupTemp = false
         return { canceled: false, destinationPath }
       } finally {
-        if (!promoted) {
+        if (cleanupTemp) {
           await cleanupLocalTransferPath(tempPath)
         }
       }
@@ -125,8 +133,9 @@ export function registerFilesystemDownloadHandlers(context: FilesystemHandlerCon
         if (lifetime.signal.aborted) {
           return { canceled: true }
         }
-        tempPath = createSiblingTransferPath(destinationPath, 'download')
-        handle = await open(tempPath, 'wx')
+        const siblingPath = createSiblingTransferPath(destinationPath, 'download')
+        handle = await open(siblingPath, 'wx')
+        tempPath = siblingPath
         if (lifetime.signal.aborted) {
           return { canceled: true }
         }
@@ -150,7 +159,9 @@ export function registerFilesystemDownloadHandlers(context: FilesystemHandlerCon
         if (!admitted) {
           disposeRendererLifetime()
           await handle?.close().catch(() => {})
-          await cleanupLocalTransferPath(tempPath)
+          if (handle) {
+            await cleanupLocalTransferPath(tempPath)
+          }
         }
       }
     }

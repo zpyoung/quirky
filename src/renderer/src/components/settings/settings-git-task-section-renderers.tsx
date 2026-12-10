@@ -2,6 +2,7 @@ import { CommitMessageAiPane } from './CommitMessageAiPane'
 import { GitPane } from './GitPane'
 import { GitProviderApiBudgetPane } from './GitProviderApiBudgetPane'
 import { TasksPane } from './TasksPane'
+import { SettingsGroup } from './SettingsGroup'
 import { SettingsSection } from './SettingsSection'
 import { translate } from '@/i18n/i18n'
 import type { SettingsRenderContext } from './settings-render-context'
@@ -20,7 +21,7 @@ export function renderGitSettingsSection(context: SettingsRenderContext): React.
       forceVisible={model.hasUnsavedCommitPromptChanges || model.hasUnsavedBranchPromptChanges}
     >
       {view.isSectionMounted('git') ? (
-        <>
+        <SettingsGroup bodyClassName="py-4">
           <GitPane
             settings={model.settings}
             updateSettings={model.updateSettings}
@@ -43,7 +44,7 @@ export function renderGitSettingsSection(context: SettingsRenderContext): React.
             settingsSearchQuery={model.settingsSearchQuery}
             target={model.settingsHostScope.target}
           />
-        </>
+        </SettingsGroup>
       ) : null}
     </SettingsSection>
   )
@@ -62,7 +63,9 @@ export function renderTasksSettingsSection(context: SettingsRenderContext): Reac
       searchEntries={navigation.getSectionSearchEntries('tasks')}
     >
       {view.isSectionMounted('tasks') ? (
-        <TasksPane settings={model.settings} updateSettings={model.updateSettings} />
+        <SettingsGroup bodyClassName="py-4">
+          <TasksPane settings={model.settings} updateSettings={model.updateSettings} />
+        </SettingsGroup>
       ) : null}
     </SettingsSection>
   )

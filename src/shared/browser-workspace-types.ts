@@ -7,6 +7,7 @@ export type BrowserHistoryEntry = {
   faviconUrl?: string | null
   lastVisitedAt: number
   visitCount: number
+  imported?: true
 }
 
 export type BrowserLoadError = {
@@ -110,6 +111,7 @@ export type BrowserPage = {
   remoteBrowserPageId?: string | null
   /** The remote page was hosted by this desktop, not the runtime; it must not restore as streamed. */
   remoteBrowserPageClientHosted?: boolean
+  remoteBrowserPagePlacedOnThisDevice?: true
   /** Active CDP viewport emulation preset. null = default (fill pane, no CDP override) */
   viewportPresetId?: BrowserViewportPresetId | null
   /** Set on a page that shows a workspace document; absent on every page that shows a URL. */
@@ -188,6 +190,7 @@ export type BrowserCookieImportSummary = {
   totalCookies: number
   importedCookies: number
   skippedCookies: number
+  writeRejectedCookies?: number
   googleCookiesSkipped?: number
   // Includes readable cookies withheld to preserve a site with an unreadable partition.
   partitionSkippedCookies?: number

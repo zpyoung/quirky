@@ -16,6 +16,7 @@ vi.mock('./generation-store-file-system', () => ({
   createExpoGenerationFileSystem: () => fake.fileSystem
 }))
 vi.mock('../transport/host-store', () => ({ removeHost: async () => undefined }))
+vi.mock('../device-store/device-store', () => ({ wipeHostStore: vi.fn(async () => undefined) }))
 vi.mock('../notifications/push-registration', () => ({
   unregisterPushForRemovedHost: async () => () => undefined
 }))

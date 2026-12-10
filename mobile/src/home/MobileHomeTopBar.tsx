@@ -1,9 +1,11 @@
-import { Settings } from 'lucide-react-native'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { Text, View } from 'react-native'
 import { QuirkyLogo } from '../components/QuirkyLogo'
 import { colors, spacing } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 
-export function MobileHomeTopBar({ onOpenSettings }: { onOpenSettings: () => void }) {
+export function MobileHomeTopBar() {
+  useMobileColorScheme()
   return (
     <View style={styles.topBar}>
       <View style={styles.brandLockup}>
@@ -12,20 +14,11 @@ export function MobileHomeTopBar({ onOpenSettings }: { onOpenSettings: () => voi
         </View>
         <Text style={styles.brandName}>Quirky</Text>
       </View>
-      <Pressable
-        style={({ pressed }) => [styles.iconButton, pressed && styles.iconButtonPressed]}
-        onPress={onOpenSettings}
-        hitSlop={8}
-        accessibilityRole="button"
-        accessibilityLabel="Settings"
-      >
-        <Settings size={18} color={colors.textSecondary} />
-      </Pressable>
     </View>
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -36,13 +29,5 @@ const styles = StyleSheet.create({
   },
   brandLockup: { flexDirection: 'row', alignItems: 'center', minWidth: 0 },
   logoMark: { marginRight: spacing.sm },
-  brandName: { color: colors.textPrimary, fontSize: 17, fontWeight: '700' },
-  iconButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  iconButtonPressed: { backgroundColor: colors.bgRaised }
-})
+  brandName: { color: colors.textPrimary, fontSize: 17, fontWeight: '700' }
+}))

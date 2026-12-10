@@ -1,6 +1,15 @@
 import { createPortal } from 'react-dom'
-import type { MutableRefObject, RefObject } from 'react'
-import { Copy, Image } from 'lucide-react'
+import { useCallback, useState, type RefObject } from 'react'
+import { Copy, Image, MessageSquareText } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import type { BrowserGrabLabelAvoidArea } from '../../../../../shared/browser-grab-types'
+import { BrowserAnnotatePalette } from './BrowserAnnotatePalette'
+import {
+  BrowserAnnotateSelectionBar,
+  BrowserAnnotateSelectionOutlines
+} from './browser-annotate-selection'
+import { browserElementSelectionKey } from './browser-element-selection'
+import type { BrowserAnnotatePaletteController } from './use-browser-annotate-palette'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -15,13 +24,15 @@ import type { MarkupModeController } from './useMarkupMode'
 import type { GrabModeHook } from './useGrabMode'
 import {
   getBrowserOverlayAnchor,
-  type BrowserOverlayViewport
+  mapGuestRectToContainer,
+  type BrowserOverlayViewport,
+  type OverlayRectSource
 } from '../describe-page/browser-annotation-geometry'
 import { BrowserPageAnnotationTray } from './browser-page-annotation-tray'
 import { BrowserPageGrabToast } from './browser-page-grab-toast'
 import { PendingBrowserAnnotationCard } from './pending-browser-annotation-card'
-import type { useBrowserPageAnnotationSend } from './use-browser-page-annotation-send'
-import type { useBrowserPageGrabAnnotations } from './use-browser-page-grab-annotations'
+import type { BrowserPageAnnotationSend } from './use-browser-page-annotation-send'
+import type { BrowserPageGrabAnnotations } from './use-browser-page-grab-annotations'
 
 /**
  * Everything the annotate and markup tools paint over a guest: the draw surface, the pending
@@ -32,23 +43,34 @@ import type { useBrowserPageGrabAnnotations } from './use-browser-page-grab-anno
  */
 export function BrowserGuestAnnotateOverlays({
   markup,
+  palette,
+  findOpen,
+  toolTargetId,
+  onDrawControls,
   grab,
   annotationSend,
   grabAnnotations,
   containerRef,
   markupPortalContainer,
-  webviewRef,
+  markupControlsContainer,
+  guestSurfaceRef,
   browserOverlayViewport,
   worktreeId,
   currentUrl
 }: {
-  markup: MarkupModeController
+  /** Omitted where the surface draws its own markup over a hidden guest. */
+  markup?: MarkupModeController
+  palette?: BrowserAnnotatePaletteController
+  findOpen?: boolean
+  toolTargetId?: string
+  onDrawControls?: (element: HTMLDivElement | null) => void
   grab: GrabModeHook
-  annotationSend: ReturnType<typeof useBrowserPageAnnotationSend>
-  grabAnnotations: ReturnType<typeof useBrowserPageGrabAnnotations>
+  annotationSend: BrowserPageAnnotationSend
+  grabAnnotations: BrowserPageGrabAnnotations
   containerRef: RefObject<HTMLDivElement | null>
   markupPortalContainer?: HTMLDivElement | null
-  webviewRef: MutableRefObject<Electron.WebviewTag | null>
+  markupControlsContainer?: HTMLDivElement | null
+  guestSurfaceRef: RefObject<OverlayRectSource | null>
   browserOverlayViewport: BrowserOverlayViewport
   worktreeId: string
   currentUrl?: string
@@ -66,6 +88,20 @@ export function BrowserGuestAnnotateOverlays({
     dismissGrabToast,
     setGrabToast
   } = grabAnnotations
+  const [drawControls, setDrawControls] = useState<HTMLDivElement | null>(null)
+  const [showNotes, setShowNotes] = useState(false)
+  const setAvoidArea = grab.transport.setGrabLabelAvoidArea
+  const reportAvoidArea = useCallback(
+    (area: BrowserGrabLabelAvoidArea | null) => {
+      if (toolTargetId) {
+        void setAvoidArea?.({ browserPageId: toolTargetId, area }).catch(() => {})
+      }
+    },
+    [setAvoidArea, toolTargetId]
+  )
+  const draftKey = pendingAnnotationPayload
+    ? browserElementSelectionKey(pendingAnnotationPayload)
+    : null
   const markupTarget = markupPortalContainer ?? containerRef.current
   const {
     browserAnnotations,
@@ -73,6 +109,8 @@ export function BrowserGuestAnnotateOverlays({
     handleAnnotationTraySendOpenChange,
     activeGroupId,
     browserAnnotationsPrompt,
+    includePageDetails,
+    handleIncludePageDetailsChange,
     handleBrowserAnnotationsSentToAgent,
     handleBrowserAnnotationsHandedOff,
     handleCopyBrowserAnnotations,
@@ -84,13 +122,72 @@ export function BrowserGuestAnnotateOverlays({
 
   return (
     <>
-      {markup.isActive && markup.baseImage && markupTarget
+      {palette?.activeTool ? (
+        <>
+          <BrowserAnnotateSelectionOutlines
+            selected={grab.selectedPayloads}
+            containerRef={containerRef}
+            guestSurfaceRef={guestSurfaceRef}
+            viewport={browserOverlayViewport}
+          />
+          <BrowserAnnotatePalette
+            palette={palette}
+            findOpen={findOpen}
+            guestSurfaceRef={guestSurfaceRef}
+            onAvoidArea={reportAvoidArea}
+            onCopy={() => grabAnnotations.handleGrabActionShortcut('c')}
+            onScreenshot={() => grabAnnotations.handleGrabActionShortcut('s')}
+            status={
+              grab.error ??
+              (markup?.state === 'capturing'
+                ? translate('browser.annotatePalette.capturing', 'Capturing page…')
+                : palette.activeTool !== 'draw'
+                  ? translate(
+                      'browser.annotatePalette.pickHint',
+                      'Shift-click to select more. Hold Option to see through the palette.'
+                    )
+                  : null)
+            }
+            actions={
+              <>
+                <BrowserAnnotateSelectionBar
+                  selected={grab.selectedPayloads}
+                  actions={grabAnnotations}
+                />
+                {palette.activeTool === 'draw' && markup?.baseImage && !markupControlsContainer ? (
+                  <div ref={onDrawControls ?? setDrawControls} />
+                ) : null}
+                {browserAnnotations.length > 0 ? (
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="ghost"
+                    aria-expanded={showNotes}
+                    onClick={() => setShowNotes((shown) => !shown)}
+                  >
+                    <MessageSquareText />
+                    {translate('browser.annotatePalette.notes', 'Notes ({{count}})', {
+                      count: browserAnnotations.length
+                    })}
+                  </Button>
+                ) : null}
+              </>
+            }
+          />
+        </>
+      ) : null}
+      {!onDrawControls && markup?.isActive && markup.baseImage && markupTarget
         ? createPortal(
             <MarkupOverlay
               baseImage={markup.baseImage}
               busy={markup.state === 'composing'}
               onComplete={(input) => void markup.complete(input)}
-              onCancel={markup.cancel}
+              onCancel={palette?.close ?? markup.cancel}
+              initialDocument={markup.initialDocument}
+              onDocumentChange={markup.updateDocument}
+              ownsKeys={palette?.ownsKeys}
+              controlsContainer={markupControlsContainer ?? drawControls}
+              paletteControls={!markupControlsContainer && drawControls !== null}
             />,
             markupTarget
           )
@@ -98,11 +195,24 @@ export function BrowserGuestAnnotateOverlays({
       {pendingAnnotationPayload ? (
         <PendingBrowserAnnotationCard
           payload={pendingAnnotationPayload}
+          draftComment={draftKey ? grabAnnotations.drafts.get(draftKey) : undefined}
+          onCommentChange={
+            draftKey
+              ? (comment) => {
+                  if (comment.length > 0) {
+                    grabAnnotations.drafts.set(draftKey, comment)
+                  } else {
+                    grabAnnotations.drafts.delete(draftKey)
+                  }
+                }
+              : undefined
+          }
+          worktreeId={worktreeId}
           resolveAnchor={(cardHeight) =>
             getBrowserOverlayAnchor(
               pendingAnnotationPayload,
               containerRef.current,
-              webviewRef.current,
+              guestSurfaceRef.current,
               browserOverlayViewport,
               cardHeight
             )
@@ -112,15 +222,18 @@ export function BrowserGuestAnnotateOverlays({
           onCancel={handleCancelPendingBrowserAnnotation}
         />
       ) : null}
-      {browserAnnotations.length > 0 ? (
+      {browserAnnotations.length > 0 && (!palette?.activeTool || showNotes) ? (
         <BrowserPageAnnotationTray
           browserAnnotations={browserAnnotations}
+          dockAtTop={Boolean(palette?.activeTool)}
           currentUrl={currentUrl}
           annotationTraySendOpen={annotationTraySendOpen}
           handleAnnotationTraySendOpenChange={handleAnnotationTraySendOpenChange}
           worktreeId={worktreeId}
           activeGroupId={activeGroupId}
           browserAnnotationsPrompt={browserAnnotationsPrompt}
+          includePageDetails={includePageDetails}
+          handleIncludePageDetailsChange={handleIncludePageDetailsChange}
           handleBrowserAnnotationsSentToAgent={handleBrowserAnnotationsSentToAgent}
           handleBrowserAnnotationsHandedOff={handleBrowserAnnotationsHandedOff}
           handleCopyBrowserAnnotations={handleCopyBrowserAnnotations}
@@ -153,16 +266,13 @@ export function BrowserGuestAnnotateOverlays({
               if (!grab.payload) {
                 return { left: 0, top: 0 }
               }
-              const rect = grab.payload.target.rectViewport
-              const webview = webviewRef.current
-              const webviewRect = webview?.getBoundingClientRect()
-              const cRect = containerRef.current?.getBoundingClientRect()
-              const offsetX = (webviewRect?.left ?? 0) - (cRect?.left ?? 0)
-              const offsetY = (webviewRect?.top ?? 0) - (cRect?.top ?? 0)
-              return {
-                left: offsetX + rect.x + rect.width / 2,
-                top: offsetY + rect.y + rect.height / 2
-              }
+              const rect = mapGuestRectToContainer(
+                grab.payload.target.rectViewport,
+                containerRef.current?.getBoundingClientRect(),
+                guestSurfaceRef.current?.getBoundingClientRect(),
+                grab.payload.page.viewportWidth
+              )
+              return { left: rect.x + rect.width / 2, top: rect.y + rect.height / 2 }
             })()}
           />
         </DropdownMenuTrigger>
@@ -172,7 +282,8 @@ export function BrowserGuestAnnotateOverlays({
             {translate('auto.components.browser.pane.BrowserPane.c2ef0359b9', 'Copy Contents')}
             <DropdownMenuShortcut>C</DropdownMenuShortcut>
           </DropdownMenuItem>
-          {grab.payload?.screenshot?.dataUrl?.startsWith('data:image/png;base64,') ? (
+          {grab.payload?.page.selectionId ||
+          grab.payload?.screenshot?.dataUrl?.startsWith('data:image/png;base64,') ? (
             <DropdownMenuItem onSelect={handleGrabCopyScreenshot}>
               <Image className="size-3.5" />
               {translate('auto.components.browser.pane.BrowserPane.1ded0d3168', 'Copy Screenshot')}

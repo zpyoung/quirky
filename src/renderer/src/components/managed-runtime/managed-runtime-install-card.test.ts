@@ -56,7 +56,7 @@ describe('managedRuntimeInstallCard', () => {
       true
     )
     expect(checking.title).toBe('Cancelling…')
-    expect(checking.progress).toMatchObject({ percent: null })
+    expect(checking.progress).toMatchObject({ percent: null, detail: 'Verifying Fake…' })
     expect(checking.steps?.map((step) => step.state)).toEqual(['done', 'done', 'current'])
 
     const failed = managedRuntimeInstallCard(
@@ -83,6 +83,19 @@ describe('managedRuntimeInstallCard', () => {
       title: 'Installation cancelled',
       detail: 'Nothing was installed.',
       action: { label: 'Retry installation' }
+    })
+  })
+
+  it('does not show a zero-byte total as a known download size', () => {
+    const card = managedRuntimeInstallCard(
+      { ...idle, operation: op({ totalBytes: 0 }) },
+      'Fake',
+      'strip'
+    )
+    expect(card.progress).toMatchObject({
+      percent: null,
+      detail: 'Downloading 41.2 MB.',
+      percentText: null
     })
   })
 })

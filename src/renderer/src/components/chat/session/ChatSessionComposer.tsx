@@ -1,5 +1,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
+import { Button } from '@/components/ui/button'
+import { AGENT_SESSION_QUEUED_AGENT_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session-runtime-capabilities'
 import { AGENT_SESSION_BRAINSTORM_CAPABILITY } from '../../../../../shared/agent-session-brainstorm/brainstorm-capability'
 import { resolveNewChatEngine } from '../../../../../shared/chat-provider'
 import { AGENT_SESSION_SHARED_SKILLS_HOST_CAPABILITY } from '../../../../../shared/native-chat-shared-skills'
@@ -63,6 +65,7 @@ import { useAgentMentionDirectory } from './use-agent-mention-directory'
 import { useComposerHarnessSwitch } from '../composer/use-composer-harness-switch'
 import { SwitchErrorRow } from '../turn/SwitchErrorRow'
 import { SwitchConfirmDialog } from './SwitchConfirmDialog'
+import type { ChatForkActions } from './use-chat-fork'
 
 type Controller = ReturnType<typeof useStructuredAgentSession>
 
@@ -178,6 +181,7 @@ export type ChatSessionComposerProps = {
   avatar?: { takeMessagePrefix: () => string | null }
   /** The chat's consults and debates; `@@` mentions, `/debate` and the Debate button need `served`. */
   consult?: ConsultController
+  fork?: ChatForkActions
   reply?: ChatReplyTarget
   dismissReply?: (target: ChatReplyTarget) => void
   revealReply?: (itemId: string) => void
@@ -212,6 +216,7 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
       brainstorm,
       avatar,
       consult,
+      fork,
       reply,
       dismissReply,
       revealReply
@@ -232,6 +237,16 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
       target,
       isVisible
     })
+    const canPickMessageAgent = useStructuredAgentSessionHostCapability(
+      target,
+      AGENT_SESSION_QUEUED_AGENT_RUNTIME_CAPABILITY
+    )
+    const [picked, setPicked] = useState<{
+      sessionId: string
+      agent: string
+      options?: Record<string, string>
+    } | null>(null)
+    const messageTarget = picked?.sessionId === sessionId && avatar === undefined ? picked : null
     const { engineChoice, noEngine, engineUnresolved } = useChatEngineChoice({
       sessionId,
       agent,
@@ -367,7 +382,31 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
           onError
         })
       }
-      const steer = avatar === undefined && options?.intent === 'steer'
+      if (messageTarget) {
+        if (!canPickMessageAgent) {
+          onError(
+            translate(
+              'components.chat.composer.harnessPickUpdate',
+              'Update the host to pick an agent for the next message.'
+            )
+          )
+          return false
+        }
+        // The launch fallback cannot carry a per-message agent.
+        return (
+          transportEnabled &&
+          controller.send(text, attachments, {
+            queuedAgent: messageTarget.agent,
+            ...(messageTarget.options ? { options: messageTarget.options } : {}),
+            onSettled: (outcome) => {
+              if (outcome === 'recorded') {
+                setPicked((current) => (current === messageTarget ? null : current))
+              }
+            }
+          })
+        )
+      }
+      const steer = avatar === undefined && working && options?.intent === 'steer'
       const skills = hostSharesSkills ? skillPicksIn(text, commands) : []
       const command = reply ? nativeChatReplyCommand(text) : undefined
       const quoted =
@@ -377,16 +416,14 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
       const message = quoted ? withNativeChatReply(text, quoted) : text
       const prefix = avatar?.takeMessagePrefix() ?? null
       const outgoing = prefix === null ? message : `${prefix}\n${message}`
-      const result = sendThroughLaunch(outgoing, attachments.length > 0, () => {
-        const sent =
-          skills.length > 0
-            ? controller.send(outgoing, attachments, { skills })
-            : controller.send(outgoing, attachments)
-        if (steer && sent === 'queued') {
-          controller.queuedMessages.steerNewest()
-        }
-        return sent
-      })
+      const result = sendThroughLaunch(outgoing, attachments.length > 0, () =>
+        steer || skills.length > 0
+          ? controller.send(outgoing, attachments, {
+              ...(steer ? { steer: true } : {}),
+              ...(skills.length ? { skills } : {})
+            })
+          : controller.send(outgoing, attachments)
+      )
       if (quoted && result !== false) {
         dismissReply?.(quoted)
       }
@@ -465,6 +502,20 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
             />
           </div>
         ) : null}
+        {messageTarget ? (
+          <div className="mx-auto flex w-full max-w-(--chat-content-max-width) items-center justify-between gap-2 px-3 text-xs text-chat-foreground-faint sm:px-4">
+            <span>
+              {translate('components.chat.composer.harnessNextMessage', 'Next message: {{agent}}', {
+                agent: [structuredAgentLabel(messageTarget.agent), messageTarget.options?.model]
+                  .filter(Boolean)
+                  .join(' · ')
+              })}
+            </span>
+            <Button type="button" variant="ghost" size="xs" onClick={() => setPicked(null)}>
+              {translate('components.chat.composer.harnessClearMessage', 'Clear pick')}
+            </Button>
+          </div>
+        ) : null}
         {reply && revealReply && dismissReply ? (
           <ChatReplyStrip
             target={reply}
@@ -488,6 +539,7 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
           acceptsImages={acceptsImages}
           commands={commands}
           onRunCommand={onRunCommand}
+          {...(fork ? { fork } : {})}
           planModeAvailable={planModeAvailable}
           working={working}
           canStop={controller.canStop}
@@ -504,7 +556,18 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
                   'Message the avatar…'
                 )
               })}
-          {...(harness && engineChoice.locked && avatar === undefined ? { harness } : {})}
+          {...(harness && engineChoice.locked && avatar === undefined
+            ? {
+                harness:
+                  canPickMessageAgent && transportEnabled
+                    ? {
+                        ...harness,
+                        pickForMessage: (agent, options) =>
+                          setPicked({ sessionId, agent, ...(options ? { options } : {}) })
+                      }
+                    : harness
+              }
+            : {})}
           {...(peerSource
             ? { peers: peerSource, debate: { open: () => setDebateOpen(true) } }
             : {})}

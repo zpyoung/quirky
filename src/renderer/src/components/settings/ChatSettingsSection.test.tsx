@@ -23,6 +23,7 @@ import { buildCmdJSettingsResults } from '../cmd-j/palette-results'
 import { isSettingsNavigationTarget } from '@/lib/settings-navigation-types'
 import { getSettingsSectionId, getSettingsScrollTarget } from './settings-navigation-foundations'
 import { getSettingsSectionSearchEntries, matchesSettingsSearch } from './settings-search'
+import { LOCAL_SETTINGS_HOST_SCOPE } from './settings-host-scope'
 
 const state = vi.hoisted(
   (): {
@@ -70,6 +71,7 @@ function renderChat(
     <ActiveSettingsSectionProvider value={active}>
       <ChatSettingsSection
         settings={settings}
+        hostScope={LOCAL_SETTINGS_HOST_SCOPE}
         updateSettings={updateSettings}
         writeSourceControlAiSettings={async () => {}}
         searchEntries={[
@@ -217,7 +219,7 @@ describe('Chat settings page', () => {
     expect(names?.closest('[data-slot="card"]')).toBeNull()
     const appearanceCard = screen
       .getByRole('spinbutton', { name: 'Text size' })
-      .closest('[data-slot="card"]')
+      .closest('[data-settings-group-card], [data-slot="card"]')
     const namesCard = screen
       .getByRole('switch', { name: 'Name chats automatically' })
       .closest('[data-slot="card"]')

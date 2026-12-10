@@ -4,12 +4,24 @@ import { translate } from '@/i18n/i18n'
 import type { BrowserPage as BrowserPageState } from '../../../../../shared/browser-workspace-types'
 import {
   type BrowserReloadTrigger,
+  type BrowserReloadButtonLabelKind,
   reloadBrowserPageWebview,
   resolveBrowserReloadButtonLabelKind,
   resolveBrowserReloadIntent
 } from './browser-reload-action'
 import { retryBrowserTabLoad } from '../describe-page/browser-page-url-display'
 import type { BrowserTabPageState } from '../describe-page/browser-page-types'
+
+export type BrowserPageReloadActions = {
+  reloadWebviewOrRecoverGuest: (ignoreCache: boolean) => void
+  runReloadTrigger: (trigger: BrowserReloadTrigger) => void
+  reloadButtonLabel: string
+  reloadButtonLabelKind: BrowserReloadButtonLabelKind
+  reloadMenuOpen: boolean
+  setReloadMenuOpen: React.Dispatch<React.SetStateAction<boolean>>
+  reloadShortcut: string
+  hardReloadShortcut: string
+}
 
 export function useBrowserPageReloadActions({
   browserTab,
@@ -21,16 +33,7 @@ export function useBrowserPageReloadActions({
   webviewRef: MutableRefObject<Electron.WebviewTag | null>
   retryGuestRecoveryRef: MutableRefObject<() => void>
   onUpdatePageStateRef: MutableRefObject<(tabId: string, updates: BrowserTabPageState) => void>
-}): {
-  reloadWebviewOrRecoverGuest: (ignoreCache: boolean) => void
-  runReloadTrigger: (trigger: BrowserReloadTrigger) => void
-  reloadButtonLabel: string
-  reloadButtonLabelKind: ReturnType<typeof resolveBrowserReloadButtonLabelKind>
-  reloadMenuOpen: boolean
-  setReloadMenuOpen: React.Dispatch<React.SetStateAction<boolean>>
-  reloadShortcut: string
-  hardReloadShortcut: string
-} {
+}): BrowserPageReloadActions {
   const reloadShortcut = useShortcutLabel('browser.reload')
   const hardReloadShortcut = useShortcutLabel('browser.hardReload')
   const [reloadMenuOpen, setReloadMenuOpen] = useState(false)

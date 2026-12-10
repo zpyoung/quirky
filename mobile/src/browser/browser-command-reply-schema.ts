@@ -21,12 +21,18 @@ export const browserNavigationSettledSchema = z
   .nullish()
 
 /**
- * The twelve page commands whose reply body no call site reads.
- *
- * Back, forward, reload, the five pointer sends, the two keyboard sends and the two dialog
- * dismissals are all decided by whether the command was refused: the pane and the commands hook
+ * Back, forward, reload, stop, the five pointer sends, the two keyboard sends and the two dialog
+ * answers are all decided by whether the command was refused: the pane and the commands hook
  * either show the refusal's message or swallow it as a transient automation failure, and none of
  * them looks at the result. Declaring a member on any of them would be a requirement with no reader
  * behind it.
  */
 export const browserCommandUnreadReplySchema = z.unknown()
+
+export const browserPagePromptReplySchema = z.object({
+  result: z.enum(['answered', 'rejected', 'failed'])
+})
+
+export const browserCertificateProceedSchema = z.looseObject({
+  ok: z.boolean()
+})

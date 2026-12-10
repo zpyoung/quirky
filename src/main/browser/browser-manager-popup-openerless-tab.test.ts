@@ -40,6 +40,7 @@ import {
   resetBrowserManagerMocks,
   resetBrowserManagerState
 } from './browser-manager-test-harness'
+import { runWithActiveRpcCaller } from '../runtime/rpc/rpc-active-caller'
 
 const {
   appPrependListenerMock,
@@ -76,12 +77,17 @@ function popupContents(opener: Pick<Electron.WebFrameMain, 'frameTreeNodeId'> | 
 
 const guestSession = { marker: 'synthetic-opener-session' }
 const rendererSendMock = vi.fn()
+const guestDownloadURLMock = vi.fn()
 
-function attachClickedGuest(pageUrl = 'https://app.example.com/'): WindowOpenHandler {
+function attachClickedGuest(
+  pageUrl = 'https://app.example.com/',
+  clicked = true
+): WindowOpenHandler {
   const guest = {
     id: 2200,
     session: guestSession,
     getURL: vi.fn(() => pageUrl),
+    downloadURL: guestDownloadURLMock,
     isDestroyed: vi.fn(() => false),
     isCurrentlyAudible: vi.fn(() => false),
     getType: vi.fn(() => 'webview'),
@@ -108,7 +114,9 @@ function attachClickedGuest(pageUrl = 'https://app.example.com/'): WindowOpenHan
     rendererWebContentsId
   })
   const onInput = guestOnMock.mock.calls.find(([event]) => event === 'input-event')?.[1]
-  onInput?.({}, { type: 'mouseDown' })
+  if (clicked) {
+    onInput?.({}, { type: 'mouseDown' })
+  }
   const handler: WindowOpenHandler = guestSetWindowOpenHandlerMock.mock.calls[0][0]
   return handler
 }
@@ -236,16 +244,54 @@ describe('tab-shaped OAuth opens without an opener', () => {
   })
 })
 
-describe('target=_blank links to local files', () => {
+describe('target=_blank links', () => {
   const link = { frameName: '', features: '', disposition: 'foreground-tab' }
 
   beforeEach(() => {
     resetBrowserManagerMocks(browserMocks)
     resetBrowserManagerState()
     rendererSendMock.mockReset()
+    guestDownloadURLMock.mockReset()
   })
 
-  it('opens them in an Quirky tab from a local page', () => {
+  it('keeps window.opener for a clicked featureless window.open', () => {
+    const url = 'https://app.example.com/child'
+    const response = attachClickedGuest()({ url, ...link })
+    const child = popupContents({ frameTreeNodeId: 1 })
+    openPopupWithOriginBarMock.mockReturnValueOnce({
+      contentWebContents: child,
+      close: vi.fn(),
+      onClosed: vi.fn()
+    })
+    expect(response.createWindow?.({ webContents: child })).toBe(child)
+    expect(openPopupWithOriginBarMock).toHaveBeenCalledWith(
+      expect.objectContaining({ webContents: child }),
+      url,
+      expect.any(Function)
+    )
+    expect(routedTabs()).toEqual([])
+  })
+
+  it('keeps page-initiated tabs in the background after the agent activity badge goes away', () => {
+    vi.useFakeTimers()
+    try {
+      const handler = attachClickedGuest(undefined, false)
+      runWithActiveRpcCaller({ kind: 'local-cli' }, () =>
+        browserManager.beginAgentCommand('browser-1')
+      ).end()
+      vi.advanceTimersByTime(30_000)
+      expect(browserManager.isAgentUsingPage('browser-1')).toBe(false)
+
+      expect(handler({ url: 'https://app.example.com/late', ...link })).toEqual({ action: 'deny' })
+      expect(routedTabs()).toEqual([
+        { browserPageId: 'browser-1', url: 'https://app.example.com/late', activate: false }
+      ])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('opens local files in an Quirky tab from a local page', () => {
     const handler = attachClickedGuest('file:///tmp/site/index.html')
 
     expect(handler({ url: 'file:///tmp/site/detail.html#pain', ...link })).toEqual({
@@ -267,5 +313,23 @@ describe('target=_blank links to local files', () => {
       origin: 'null',
       action: 'blocked'
     })
+  })
+
+  it('downloads the link on the page during an agent download instead of opening a tab', () => {
+    const handler = attachClickedGuest()
+    const claim = browserManager.claimNextDownload(2200, '/work/out/report.csv')
+
+    expect(handler({ url: 'https://app.example.com/report.csv', ...link })).toEqual({
+      action: 'deny'
+    })
+    expect(guestDownloadURLMock).toHaveBeenCalledWith('https://app.example.com/report.csv')
+    expect(routedTabs()).toEqual([])
+
+    claim.release()
+    handler({ url: 'https://app.example.com/next', ...link })
+    expect(routedTabs()).toEqual([
+      { browserPageId: 'browser-1', url: 'https://app.example.com/next' }
+    ])
+    expect(guestDownloadURLMock).toHaveBeenCalledOnce()
   })
 })

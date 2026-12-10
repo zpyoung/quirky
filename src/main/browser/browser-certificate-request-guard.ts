@@ -1,7 +1,7 @@
 import type { Session } from 'electron'
 
 import { toSecureCertificateEndpoint } from '../../shared/browser-url'
-import { getProxySessionApplicationReadiness } from '../network/proxy-settings'
+import { installElectronProxyRequestGuard } from '../network/electron-proxy-request-guard'
 import { MAX_CERTIFICATE_GRANTS, type CertificateTrustGrant } from './browser-certificate-challenge'
 import { reportBrowserSessionWebRequest } from './browser-session-web-request-observer'
 
@@ -36,8 +36,11 @@ function certificateIdentitiesMatch(
 export class BrowserCertificateRequestGuard {
   private readonly grantsByGuestId = new Map<number, CertificateTrustGrant>()
   private readonly grantSessionByGuestId = new Map<number, Session>()
-  private readonly guardedSessions = new Set<Session>()
-  private readonly acceptedIdentityBySession = new Map<Session, Map<string, CertificateIdentity>>()
+  private readonly guardedSessions = new WeakSet<Session>()
+  private readonly acceptedIdentityBySession = new WeakMap<
+    Session,
+    Map<string, CertificateIdentity>
+  >()
 
   constructor(private readonly dependencies: RequestGuardDependencies) {}
 
@@ -45,20 +48,21 @@ export class BrowserCertificateRequestGuard {
     if (this.guardedSessions.has(session)) {
       return
     }
-    // Why: Chromium caches certificate continuations at session scope. This
-    // request gate restores the narrower per-WebContents approval boundary.
-    session.webRequest.onBeforeRequest((details, callback) => {
-      reportBrowserSessionWebRequest(session, 'onBeforeRequest', details)
-      const readiness = getProxySessionApplicationReadiness(session)
-      const answer = (ready: boolean): void => {
-        callback(!ready || this.shouldBlockRequest(session, details) ? { cancel: true } : {})
+    // Install before navigation: Chromium caches continuations across guests in a session.
+    installElectronProxyRequestGuard(
+      session,
+      (details) => this.shouldBlockRequest(session, details),
+      (details) => {
+        if (details.resourceType === 'mainFrame') {
+          reportBrowserSessionWebRequest(session, 'onBeforeRequest', details)
+        }
       }
-      if (typeof readiness === 'boolean') {
-        answer(readiness)
-      } else {
-        void readiness.then(answer)
-      }
-    })
+    )
+    // Observe navigation without keeping the blocking user-agent hook installed.
+    session.webRequest.onSendHeaders(
+      { urls: ['http://*/*', 'https://*/*'], types: ['mainFrame'] },
+      (details) => reportBrowserSessionWebRequest(session, 'onSendHeaders', details)
+    )
     this.guardedSessions.add(session)
   }
 
@@ -67,6 +71,7 @@ export class BrowserCertificateRequestGuard {
       return
     }
     session.webRequest.onBeforeRequest(null)
+    session.webRequest.onSendHeaders(null)
     this.acceptedIdentityBySession.delete(session)
     for (const [webContentsId, grantSession] of this.grantSessionByGuestId) {
       if (grantSession === session) {
@@ -156,11 +161,15 @@ export class BrowserCertificateRequestGuard {
     session: Session,
     details: Electron.OnBeforeRequestListenerDetails
   ): boolean {
+    const acceptedByEndpoint = this.acceptedIdentityBySession.get(session)
+    if (!acceptedByEndpoint) {
+      return false
+    }
     const secureEndpoint = toSecureCertificateEndpoint(details.url)
     if (!secureEndpoint) {
       return false
     }
-    const accepted = this.acceptedIdentityBySession.get(session)?.get(secureEndpoint)
+    const accepted = acceptedByEndpoint.get(secureEndpoint)
     if (!accepted) {
       return false
     }

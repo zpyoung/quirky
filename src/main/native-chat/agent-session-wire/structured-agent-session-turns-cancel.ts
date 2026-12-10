@@ -5,10 +5,10 @@ import type {
   AgentJournalSubmission
 } from '../../../shared/agent-session-journal-types'
 import type { AgentSessionCancelResult } from '../../../shared/agent-session-wire'
+import { isStructuredAgentSessionCommandTurnId } from '../../../shared/structured-agent-session-command-turn-identity'
 import { latestJournalDispatchObservation } from '../agent-session-journal/journal-dispatch-observation'
 import type { AgentSessionCancelOutcome } from './structured-agent-session-adapter'
 import {
-  isStructuredAgentSessionCommandTurnId,
   structuredAgentSessionCommandWasStopped,
   structuredAgentSessionStopNoteIdentity
 } from './structured-agent-session-command-turn'

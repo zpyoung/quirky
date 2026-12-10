@@ -54,7 +54,7 @@ export function useMobileStructuredAgentOptions(args: {
   /** Moves when the host's status says a session option changed; each move re-reads them. */
   optionStamp?: string
   /** What the host advertised; null until its status probe answers. */
-  hostSupport: Pick<StructuredAgentSessionHostSupport, 'permissionModes'> | null
+  hostSupport: Pick<StructuredAgentSessionHostSupport, 'permissionModes' | 'interactionMode'> | null
 }) {
   const { agent, client, enabled, fence, mutate, optionStamp, sessionId, hostSupport } = args
   // Every agent's seed, as on the desktop: a built-in list or the provider-default pill.
@@ -107,7 +107,14 @@ export function useMobileStructuredAgentOptions(args: {
         ? { ...seeded, catalog: previous.catalog, catalogSource: previous.catalogSource }
         : seeded
     // The chat's own, which a restart for a new mode keeps: the pill never blanks between them.
-    const next = sameSession ? { ...kept, permissionMode: previous.permissionMode } : kept
+    const next = sameSession
+      ? {
+          ...kept,
+          permissionMode: previous.permissionMode,
+          interactionMode: previous.interactionMode,
+          offersInteractionMode: previous.offersInteractionMode
+        }
+      : kept
     optionMutationGeneration.current += 1
     pendingOptionRef.current = null
     optionStateRef.current = next
@@ -192,10 +199,11 @@ export function useMobileStructuredAgentOptions(args: {
     imageSupport?.sessionId === sessionId &&
     !imageSupport.statesPermissionMode &&
     optionState.permissionMode === null
+  const interactionModeHost = hostSupport ? hostSupport.interactionMode === true : undefined
   const optionSnapshot = useMemo(() => {
-    const shown = structuredAgentSessionShownSnapshot(optionState)
+    const shown = structuredAgentSessionShownSnapshot({ ...optionState, interactionModeHost })
     return legacyHostPermissions ? [...shown, legacyHostPermissionDescriptor()] : shown
-  }, [legacyHostPermissions, optionState])
+  }, [interactionModeHost, legacyHostPermissions, optionState])
 
   const setStructuredOption = useCallback(
     async (id: string, value: SessionOptionValue): Promise<boolean> => {
@@ -208,7 +216,7 @@ export function useMobileStructuredAgentOptions(args: {
         !optionCatalog ||
         encoded === null ||
         !canSetStructuredAgentSessionOption(
-          structuredAgentSessionOptionView(currentState, undefined, {}),
+          structuredAgentSessionOptionView({ ...currentState, interactionModeHost }, undefined, {}),
           id,
           value
         )
@@ -301,7 +309,16 @@ export function useMobileStructuredAgentOptions(args: {
         }
       }
     },
-    [agent, client, createdHere, mutate, optionCatalog, sessionId, updateOptionState]
+    [
+      agent,
+      client,
+      createdHere,
+      interactionModeHost,
+      mutate,
+      optionCatalog,
+      sessionId,
+      updateOptionState
+    ]
   )
 
   // Read, not rendered: what the chat holds when the send goes out.

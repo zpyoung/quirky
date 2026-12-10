@@ -1,4 +1,5 @@
 import { getAppEnvironment } from '../../../shared/app-environment'
+import { isRecord } from '../../../shared/agent-status-child-work-value-guards'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import type { PersistedState } from '../../../shared/persisted-state-types'
@@ -34,20 +35,24 @@ export function getGithubCacheFile(dataFile = getDataFile()): string {
 
 export function readGithubCacheSnapshot(dataFile: string): PersistedState['githubCache'] | null {
   try {
-    const parsed = JSON.parse(readFileSync(getGithubCacheFile(dataFile), 'utf-8')) as unknown
-    const isPlainRecord = (value: unknown): value is Record<string, unknown> =>
-      typeof value === 'object' && value !== null && !Array.isArray(value)
-    if (
-      isPlainRecord(parsed) &&
-      isPlainRecord((parsed as { pr?: unknown }).pr) &&
-      isPlainRecord((parsed as { issue?: unknown }).issue)
-    ) {
-      return parsed as PersistedState['githubCache']
-    }
+    return (
+      parseGithubCacheSnapshot(JSON.parse(readFileSync(getGithubCacheFile(dataFile), 'utf8'))) ??
+      null
+    )
   } catch {
-    // Missing or corrupt snapshot: start with an empty cache and refetch.
+    return null
   }
-  return null
+}
+
+export function parseGithubCacheSnapshot(
+  value: unknown
+): PersistedState['githubCache'] | undefined {
+  if (!isRecord(value) || !isRecord(value.pr) || !isRecord(value.issue)) {
+    return undefined
+  }
+  // SAFETY: GitHub cache payloads are opaque here, as in the legacy sidecar reader.
+  // oxlint-disable-next-line typescript/consistent-type-assertions
+  return value as PersistedState['githubCache']
 }
 
 /**

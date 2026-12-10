@@ -30,6 +30,7 @@ import {
   readNewerDaemonHeldScreen,
   reopenNewerDaemonTerminals
 } from './daemon-newer-protocol-hold'
+import { retainNewerDaemonRelay } from './daemon-newer-relay-custody'
 import { getDaemonPidPath } from './daemon-spawner'
 import { PROTOCOL_VERSION } from './types'
 
@@ -150,6 +151,24 @@ describe('reopenNewerDaemonTerminals', () => {
       NEWER
     )
     expect(isHoldingForNewerProtocolDaemon()).toBe(false)
+  })
+
+  it('keeps newer terminals held until the downgraded app releases its chat relay', async () => {
+    const release = retainNewerDaemonRelay(runtimeDir, NEWER)
+    if (!release) {
+      throw new Error('Expected the newer daemon relay to be available')
+    }
+    try {
+      await expect(reopenNewerDaemonTerminals(runtimeDir)).resolves.toEqual({ reopened: false })
+      expect(probes.kill).not.toHaveBeenCalled()
+    } finally {
+      release()
+    }
+    probes.kill.mockImplementation(async () => {
+      rmSync(getDaemonPidPath(runtimeDir, NEWER))
+      return { killed: true, liveOwnerSurvived: false }
+    })
+    await expect(reopenNewerDaemonTerminals(runtimeDir)).resolves.toEqual({ reopened: true })
   })
 
   it('reopens nothing when the daemon survives or still reads live', async () => {

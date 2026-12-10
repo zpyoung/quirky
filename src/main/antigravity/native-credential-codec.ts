@@ -88,6 +88,7 @@ export type AntigravityNativeCredential = {
   contents: string
   authMethod: string
   identity: AntigravityCredentialIdentity | null
+  personalOAuthExpiresAt?: number
 }
 
 export function parseAntigravityNativeCredential(contents: string): AntigravityNativeCredential {
@@ -110,10 +111,18 @@ export function parseAntigravityNativeCredential(contents: string): AntigravityN
   ) {
     throw invalidCredential()
   }
+  const personalExpiry =
+    (value.auth_method === 'consumer' || value.auth_method === 'oauth-personal') &&
+    typeof value.token.refresh_token === 'string' &&
+    value.token.refresh_token.trim() &&
+    typeof value.token.expiry === 'string'
+      ? Date.parse(value.token.expiry)
+      : Number.NaN
   return {
     // Keep the exact native blob: a CLI upgrade may depend on fields Quirky does not know.
     contents,
     authMethod: value.auth_method,
-    identity: readIdentity(value.id_token ?? value.token.id_token)
+    identity: readIdentity(value.id_token ?? value.token.id_token),
+    ...(Number.isFinite(personalExpiry) ? { personalOAuthExpiresAt: personalExpiry } : {})
   }
 }

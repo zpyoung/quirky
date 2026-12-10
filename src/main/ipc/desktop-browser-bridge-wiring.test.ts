@@ -15,7 +15,10 @@ vi.mock('../managed-server/lifecycle/quirkyd-managed-tunnel', () => ({
 }))
 vi.mock('../ssh/targets/ssh-target-registry', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
-  getSshTargetRegistryStore: () => ({ listTargets: () => targets })
+  getSshTargetRegistryStore: () => ({
+    listTargets: () => targets.filter(({ owner }) => owner === undefined),
+    getQuirkydRuntimeClaims: () => ({ listTargets: () => targets })
+  })
 }))
 vi.mock('../../shared/managed-quirkyd-ssh-owner', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
@@ -70,12 +73,30 @@ describe('which managed hosts may attach the desktop browser bridge', () => {
     targets.push(
       host('absent'),
       host('on', { allowRemoteCliControl: true }),
-      host('off', { allowRemoteCliControl: false })
+      host('off', { allowRemoteCliControl: false }),
+      host('recipe', { owner: { type: 'on-demand-runtime', runtimeId: 'env-recipe' } })
     )
 
     const candidates = listDesktopBrowserBridgeCandidates('/user-data', connected)
 
-    expect(candidates.map((candidate) => candidate.targetId)).toEqual(['absent', 'on'])
+    expect(candidates.map((candidate) => candidate.targetId)).toEqual(['absent', 'on', 'recipe'])
+  })
+
+  it('never attaches a stopped direct or recipe host even when otherwise allowed', () => {
+    targets.push(
+      host('direct', { allowRemoteCliControl: true, desktopBrowserControlStopped: true }),
+      host('recipe-stopped', {
+        owner: { type: 'on-demand-runtime', runtimeId: 'env-recipe-stopped' },
+        desktopBrowserControlStopped: true
+      }),
+      host('other', { allowRemoteCliControl: true })
+    )
+
+    expect(
+      listDesktopBrowserBridgeCandidates('/user-data', connected).map(
+        (candidate) => candidate.targetId
+      )
+    ).toEqual(['other'])
   })
 })
 

@@ -89,6 +89,7 @@ export const METHOD_CLASSIFICATION: Readonly<Record<string, MethodClass>> = {
   'orchestration.reset': legacyDestructive('orchestration', 'workspace-delete'),
   'orchestration.approvalAnswer': legacyDestructive('orchestration', 'permission-answers'),
   'skills.delete': legacyDestructive('skills', 'file-overwrite-delete'),
+  'mcpServers.remove': legacyDestructive('mcp', 'workspace-delete'),
   'projectHostSetup.delete': legacyDestructive('project', 'workspace-delete'),
 
   'accounts.removeClaude': legacyDestructive('account', 'workspace-delete'),
@@ -129,6 +130,7 @@ export const METHOD_CLASSIFICATION: Readonly<Record<string, MethodClass>> = {
   'plugins.list': UNSTABLE,
   'plugins.setEnabled': UNSTABLE,
 
+  'desktop.openWindowInBackground': internal('background desktop open requested by quirky open'),
   'network.browserTunnel': internal('browser network tunnel between the host and a client'),
   'network.portForward': internal("paired desktop forwards of this host's loopback ports"),
 
@@ -168,6 +170,7 @@ export const NAMESPACE_DEFAULTS: Readonly<Record<string, MethodClass>> = {
   'linear.': legacy('linear'),
   'loops:': legacy('loop'),
   'managedServer.': legacy('environment'),
+  'mcpServers.': legacy('mcp'),
   'orchestration.': legacy('orchestration'),
   'project.': legacy('project'),
   'projectHostSetup.': legacy('project'),

@@ -184,6 +184,10 @@
     "refreshingDetails": "Actualizando los detalles de la comprobación…"
   },
   "settings": {
+    "mobile": {
+      "allowPairedPhoneUpdates": "Permitir actualizaciones desde teléfonos emparejados",
+      "allowPairedPhoneUpdatesDescription": "Los teléfonos emparejados directamente con este ordenador pueden actualizar Quirky, las CLI de agentes compatibles y los servidores gestionados. Actualizar Quirky puede reiniciar la aplicación."
+    },
     "chat": {
       "permissionsTitle": "Permisos para chats nuevos",
       "permissionsDescription": "Se aplica solo a chats nuevos. Los agentes que abres en una terminal usan Configuración → Agentes → Permisos de agentes.",
@@ -403,6 +407,49 @@
     "followSymlinkedDirectoriesDescription": "Busca carpetas enlazadas en Apertura rápida y expande las carpetas enlazadas locales en el Explorador de archivos.",
     "accounts": {
       "claudeRemoveFolder": "Quirky elimina la carpeta de Claude de esta cuenta y su inicio de sesión de este equipo. El historial de chat compartido con Predeterminado del sistema se conserva. Si está seleccionada, el próximo Claude que inicies usará Predeterminado del sistema."
+    },
+    "breadcrumb": {
+      "label": "Settings breadcrumb",
+      "settings": "Settings",
+      "close": "Close settings"
+    },
+    "search": {
+      "clear": "Clear search",
+      "results": "Settings search results",
+      "moreResults": "{{value0}} more · keep typing to narrow",
+      "noResults": "No settings match “{{value0}}”"
+    },
+    "general": {
+      "pages": {
+        "folder": "Workspace folder",
+        "worktrees": "Worktrees from other tools",
+        "openIn": "Open in",
+        "editor": "Editor and diffs"
+      },
+      "confirmations": {
+        "title": "Confirmations"
+      },
+      "workspaces": {
+        "title": "Workspaces"
+      },
+      "folder": {
+        "perProject": "Folder per project",
+        "oneFolder": "One folder"
+      },
+      "worktrees": {
+        "description": "Claude Code, GSD and other locations"
+      },
+      "openIn": {
+        "description": "Apps in a workspace’s Open in menu",
+        "none": "No apps added"
+      },
+      "editor": {
+        "description": "Saving, editor, diff and Markdown options",
+        "sideBySide": "Side-by-side diffs",
+        "inline": "Inline diffs",
+        "diffsTitle": "Diffs",
+        "markdownTitle": "Markdown"
+      }
     }
   },
   "menu": {
@@ -1440,9 +1487,11 @@
         "pasteTooLarge": "El contenido pegado es demasiado grande."
       },
       "useMacosTccPromptNotice": {
-        "title": "¿Ves avisos de “Quirky quiere acceder…”?",
-        "description": "Los mensajes de permisos de macOS pueden aparecer cuando un agente o una herramienta de terminal que se ejecuta en Quirky intenta acceder a archivos protegidos. Concede acceso total al disco en Ajustes para reducir estos avisos.",
-        "openSettings": "Abrir ajustes",
+        "titleOne": "macOS mostró un aviso de acceso a archivos",
+        "titleMany": "macOS mostró {{count}} avisos de acceso a archivos",
+        "subtitle": "El acceso total al disco reduce los avisos cuando Quirky o sus herramientas abren archivos protegidos.",
+        "enable": "Activar el acceso total al disco",
+        "close": "Cerrar",
         "dismiss": "No volver a mostrar"
       },
       "useInstalledAgentSkills": {
@@ -3532,7 +3581,10 @@
               "failed": {
                 "toast": {
                   "62a0af2cb4": "No se pudo confirmar la copia del portapapeles del terminal",
-                  "fdd3e7e977": "La app del terminal solicitó una copia, pero Quirky no pudo confirmar que llegara al portapapeles del sistema."
+                  "fdd3e7e977": "La app del terminal solicitó una copia, pero Quirky no pudo confirmar que llegara al portapapeles del sistema.",
+                  "de286dcfe1": "La copia del terminal necesita un clic",
+                  "84c938ffa2": "El navegador bloqueó una copia de la aplicación del terminal. Haz clic en Copiar para ponerla en tu portapapeles.",
+                  "a73165c6c5": "Copiar"
                 }
               }
             }
@@ -4494,7 +4546,6 @@
           "61c58f8976": "Lectura de caché",
           "7d2efeff5e": "Salida",
           "d7fb787e6b": "Entrada",
-          "a7902d3c1d": "tokens",
           "059945f71d": "Totales de entrada, salida, lectura de caché y escritura de caché por día.",
           "c9f7cd30e9": "Uso diario"
         },
@@ -12628,6 +12679,21 @@
           "lan": "Red local · {{address}}",
           "loopback": "Este equipo · {{address}}"
         },
+        "RepositoryRemoveProjectSection": {
+          "unknownHost": "Unknown host",
+          "filesNoteVmRecipe": "VM recipes decide whether their environments and files are deleted.",
+          "filesNote": "Files stay on disk, so you can add it again later.",
+          "hostCount_one": "{{count}} host",
+          "hostCount_other": "{{count}} hosts",
+          "checkoutCount_one": "{{count}} checkout",
+          "checkoutCount_other": "{{count}} checkouts",
+          "removeButton": "Remove…",
+          "dialogTitle": "Remove {{name}}?",
+          "terminalWarning_one": "{{count}} open terminal in this project will be closed.",
+          "terminalWarning_other": "{{count}} open terminals in this project will be closed.",
+          "cancel": "Cancel",
+          "confirm": "Remove"
+        },
         "SettingsSearchableSelect": {
           "noMatches": "Sin resultados.",
           "searchLanguages": "Buscar idiomas…"
@@ -16343,8 +16409,6 @@
             "27d863542c": "Anotaciones del navegador",
             "e48569ac6d": "No se pudo acceder a este sitio.",
             "bbe8f15e83": "Este panel se representa desde el servidor de ejecución activo.",
-            "8b7e6d1f5a": "Las anotaciones del navegador solo están disponibles en las pestañas del navegador local.",
-            "deb5293610": "Anotaciones del navegador no disponibles en runtime remoto",
             "90d021f2ad": "Agregar",
             "0cb3bd6221": "Intención de anotación",
             "532bac48c5": "Describe aquí lo que el agente debería cambiar...",
@@ -16453,7 +16517,8 @@
                     "annotations": {
                       "0c7b9b2b7a": "Copiado",
                       "c937229f19": "Captura tomada",
-                      "1f5cb19034": "Anotación añadida"
+                      "1f5cb19034": "Anotación añadida",
+                      "limitReached": "Se alcanzó el límite de {{limit}} anotaciones. Envíe, elimine o borre algunas para añadir más."
                     }
                   }
                 }
@@ -16468,7 +16533,10 @@
                     "09a7c1df70": "Editar anotación {{value0}}",
                     "449d2c2629": "Intención de la anotación",
                     "38d320108c": "Contraer anotaciones",
-                    "9f209891a7": "Expandir anotaciones"
+                    "9f209891a7": "Expandir anotaciones",
+                    "includePageDetails": "Incluir detalles de la página",
+                    "copyFeedback": "Copiar comentarios",
+                    "copyFeedbackWithPageDetails": "Copiar comentarios con detalles de la página"
                   }
                 }
               }
@@ -17640,6 +17708,13 @@
           "externalLinkConfirm": "Abrir enlace",
           "externalLinkCancel": "Cancelar",
           "externalLinkTitle": "¿Abrir el enlace a {{host}}?"
+        },
+        "javaScriptDialog": {
+          "title": "{{origin}} dice",
+          "anonymousTitle": "Esta página dice",
+          "confirm": "Aceptar",
+          "cancel": "Cancelar",
+          "answer": "Respuesta"
         }
       },
       "linear-issue-attribute-filter-coverage-notice": {
@@ -18230,6 +18305,8 @@
         "runFileChangeMany": "Se editaron {{value0}} archivos",
         "runWebSearchOne": "Se buscó en la web 1 vez",
         "runWebSearchMany": "Se buscó en la web {{value0}} veces",
+        "runBrowserOne": "Se usó el navegador",
+        "runBrowserMany": "Se usó el navegador {{value0}} veces",
         "runIntegrationOne": "Se usó 1 integración",
         "runIntegrationMany": "Se usaron {{value0}} integraciones",
         "runAgentOne": "Se ejecutó 1 agente",
@@ -18251,6 +18328,8 @@
         "runLiveFileChangeMany": "Editando {{value0}} archivos",
         "runLiveWebSearchOne": "Buscando en la web 1 vez",
         "runLiveWebSearchMany": "Buscando en la web {{value0}} veces",
+        "runLiveBrowserOne": "Usando el navegador",
+        "runLiveBrowserMany": "Usando el navegador {{value0}} veces",
         "runLiveIntegrationOne": "Usando 1 integración",
         "runLiveIntegrationMany": "Usando {{value0}} integraciones",
         "runLiveAgentOne": "Ejecutando 1 agente",
@@ -18258,7 +18337,9 @@
         "runLivePlanOne": "Actualizando el plan",
         "runLivePlanMany": "Actualizando el plan {{value0}} veces",
         "runLiveToolOne": "Usando 1 herramienta",
-        "runLiveToolMany": "Usando {{value0}} herramientas"
+        "runLiveToolMany": "Usando {{value0}} herramientas",
+        "showBrowserPage": "Mostrar",
+        "showBrowserPageLabel": "Mostrar {{value0}}"
       },
       "status": {
         "responding": "El agente está respondiendo",
@@ -19402,6 +19483,76 @@
         "navDescription": "Modelos con nombre con los que un chat puede consultar o debatir.",
         "namePlaceholder": "revisor"
       },
+      "mcpServers": {
+        "searchTitle": "Servidores MCP",
+        "searchDescription": "Servidores MCP que este host da a las terminales de Claude Code y Codex que inicia.",
+        "keywordMcp": "mcp",
+        "keywordServer": "servidor",
+        "keywordTools": "herramientas",
+        "keywordModelContext": "protocolo de contexto de modelo",
+        "name": "Nombre",
+        "transportHttp": "URL",
+        "transportCommand": "Comando",
+        "url": "URL del servidor",
+        "command": "Ejecutable",
+        "args": "Argumentos, uno por línea",
+        "headers": "Encabezados",
+        "env": "Entorno",
+        "addRow": "Añadir",
+        "secretsNote": "Los valores se cifran en reposo en este host y nunca se escriben en el archivo de configuración de un agente. Los agentes que Quirky inicia aquí aún pueden leerlos.",
+        "secretsUnavailable": "Este host no puede sellar valores guardados, así que no puede conservar encabezados ni valores de entorno.",
+        "rowName": "Nombre",
+        "rowValue": "Valor",
+        "savedValue": "Valor guardado",
+        "removeRow": "Quitar fila",
+        "editTitle": "Editar {{name}}",
+        "addTitle": "Añadir un servidor MCP",
+        "dialogDescription": "Las terminales de Claude Code y Codex de este host lo reciben al iniciarse.",
+        "pasteTab": "Pegar",
+        "detailsTab": "Introducir detalles",
+        "pasteLabel": "Servidor que añadir",
+        "pastePlaceholder": "Una URL, un comando de inicio, un bloque JSON mcpServers o líneas claude/codex mcp add",
+        "cancel": "Cancelar",
+        "check": "Comprobar",
+        "save": "Guardar",
+        "addMany": "Añadir {{count}} servidores",
+        "add": "Añadir servidor",
+        "allWorkspaces": "Todos los espacios de trabajo",
+        "allButWorkspaces": "Todos los espacios de trabajo salvo {{count}}",
+        "noWorkspaces": "Ningún espacio de trabajo",
+        "someWorkspaces": "{{count}} espacios de trabajo",
+        "badgeHttp": "HTTP",
+        "badgeCommand": "Comando",
+        "agentSwitch": "Dar {{name}} a {{agent}}",
+        "edit": "Editar {{name}}",
+        "remove": "Quitar {{name}}",
+        "fromAgents": "En la configuración propia de tus agentes",
+        "refresh": "Actualizar",
+        "fromAgentsHint": "Copia un servidor aquí para darlo a cada agente que Quirky inicia. El agente conserva su propia copia.",
+        "copy": "Copiar",
+        "removeTitle": "¿Quitar «{{name}}»?",
+        "removeWithSecrets": "Los agentes dejan de recibir este servidor y sus valores guardados se eliminan de este host.",
+        "removeDescription": "Los agentes que Quirky inicia dejan de recibir este servidor.",
+        "removeConfirm": "Quitar",
+        "loading": "Cargando servidores MCP…",
+        "unsupported": "Actualiza Quirky en este host para dar servidores MCP a sus agentes.",
+        "listTitle": "Servidores en este host",
+        "addButton": "Añadir servidor",
+        "empty": "Aún no hay servidores. Añade uno o copia uno de un agente abajo.",
+        "workspacesHint": "Elige qué repositorios reciben un servidor en la configuración de cada repositorio. Los agentes que ya están en ejecución conservan los servidores con los que se iniciaron.",
+        "repoTitle": "Servidores MCP del host",
+        "repoSsh": "Los agentes de este repositorio se ejecutan por SSH, así que no reciben los servidores MCP del host.",
+        "repoDescription": "Las terminales de Claude Code y Codex de este repositorio reciben los servidores activados aquí.",
+        "repoSwitch": "Dar {{name}} a los agentes de este repositorio",
+        "title": "Servidores MCP",
+        "description": "Añade un servidor MCP una vez y cada terminal de Claude Code y Codex de este host lo recibe. Los encabezados, valores de entorno y claves guardados se cifran en reposo en el host.",
+        "navTitle": "Servidores MCP",
+        "navDescription": "Servidores que este host da a las terminales de agente que inicia.",
+        "sealedTargetHint": "Las claves y tokens se cifran en el host y se muestran como asteriscos. Déjalos como se muestran para conservarlos.",
+        "badgeKeySealed": "Clave cifrada",
+        "codexDelivery": "Dar estos servidores a las terminales de Codex",
+        "codexDeliveryHint": "Los paneles de Codex que los reciben se ejecutan sin el servidor de aplicaciones compartido de Codex."
+      },
       "hostScope": {
         "fallbackServerName": "este servidor",
         "loadFailed": "No se pudieron cargar los ajustes de este host."
@@ -19779,7 +19930,7 @@
       "checkingTitle": "Comprobando la descarga",
       "progressOf": "{{done}} de {{total}} MB",
       "unpackingDetail": "Descomprimiendo el entorno de ejecución",
-      "checkingDetail": "Comprobando el entorno de ejecución descargado",
+      "checkingDetail": "Verificando {{agent}}…",
       "stepDownload": "Descargar",
       "stepUnpack": "Descomprimir",
       "stepCheck": "Comprobar"
@@ -20110,7 +20261,8 @@
       "streamedDetail": "La página se ejecuta en el host remoto y se transmite a este dispositivo."
     },
     "remote": {
-      "findUnavailable": "Buscar en la página no está disponible mientras esta página se transmite desde el host remoto."
+      "findUnavailable": "Buscar en la página no está disponible mientras esta página se transmite desde el host remoto.",
+      "selectionTooLargeToCopy": "La selección es demasiado grande para copiarla desde una página transmitida desde el host remoto."
     },
     "userAgentMigration": {
       "degradedDescription": "No se pudo inspeccionar una elección antigua de identidad del navegador. Elige Limpiada o Nativa en los ajustes del navegador; los cambios surten efecto tras reiniciar.",
@@ -21083,6 +21235,9 @@
   },
   "chatProvider": {
     "tabTitle": "Chat"
+  },
+  "browserTab": {
+    "agentDriving": "Un agente está usando esta página"
   },
   "resourceManager": {
     "pty": {

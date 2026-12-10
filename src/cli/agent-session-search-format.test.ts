@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
   formatSessionSearchResponse,
-  formatSessionSearchStatus,
-  terminalSafe
+  formatSessionSearchStatus
 } from './agent-session-search-format'
+import { terminalSafe } from '../shared/terminal-safe-text'
 import type {
   AiVaultSearchHit,
   AiVaultSearchResponse,

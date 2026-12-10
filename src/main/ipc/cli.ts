@@ -22,19 +22,23 @@ async function hydrateLocalShellPathForCli(force = false): Promise<void> {
   }
 }
 
+export async function readLocalCliInstallStatus(): Promise<CliInstallStatus> {
+  await hydrateLocalShellPathForCli()
+  return new CliInstaller().getStatus()
+}
+
+export async function removeLocalCliRegistration(): Promise<CliInstallStatus> {
+  await hydrateLocalShellPathForCli()
+  return runLocalCliRegistrationOperation(() => new CliInstaller().remove())
+}
+
 export function registerCliHandlers(): void {
-  ipcMain.handle('cli:getInstallStatus', async (): Promise<CliInstallStatus> => {
-    await hydrateLocalShellPathForCli()
-    return new CliInstaller().getStatus()
-  })
+  ipcMain.handle('cli:getInstallStatus', readLocalCliInstallStatus)
 
   ipcMain.handle('cli:install', async (): Promise<CliInstallStatus> => {
     await hydrateLocalShellPathForCli(true)
     return runLocalCliRegistrationOperation(() => new CliInstaller().install())
   })
 
-  ipcMain.handle('cli:remove', async (): Promise<CliInstallStatus> => {
-    await hydrateLocalShellPathForCli()
-    return runLocalCliRegistrationOperation(() => new CliInstaller().remove())
-  })
+  ipcMain.handle('cli:remove', removeLocalCliRegistration)
 }

@@ -96,6 +96,7 @@ export function publishPtyIpcSpawnCommit(ctx: PtyIpcSpawnState, committedSize: P
     isReattach: ctx.result.isReattach === true,
     pinnedByResume: ctx.codexResumeHomeSelected,
     launchCodexHomePath: ctx.selectedCodexHomePath,
+    codexAutoFromAccountId: ctx.codexAutoFromAccountId,
     target: ctx.codexSelectionTarget,
     settings: ctx.deps.getSettings?.()
   })

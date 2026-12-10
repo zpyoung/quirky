@@ -8,7 +8,7 @@ import type {
 } from '../../../../../shared/browser-grab-types'
 import { useBrowserPageGrabAnnotations } from './use-browser-page-grab-annotations'
 import { formatGrabPayloadAsText } from './GrabConfirmationSheet'
-import type { GrabModeHook } from './useGrabMode'
+import { useGrabMode } from './useGrabMode'
 
 const state = vi.hoisted(() => ({
   recordFeatureInteraction: vi.fn(),
@@ -87,7 +87,13 @@ beforeEach(() => {
     configurable: true,
     value: {
       ui: { writeClipboardText: writes, writeClipboardImage: imageWrites },
-      browser: { extractHoverPayload: extract, captureSelectionScreenshot: capture }
+      browser: {
+        setGrabMode: async () => ({ ok: true }),
+        awaitGrabSelection: () => new Promise(() => {}),
+        cancelGrab: async () => true,
+        extractHoverPayload: extract,
+        captureSelectionScreenshot: capture
+      }
     }
   })
 })
@@ -124,33 +130,27 @@ function mount({
   container = document.createElement('div')
 } = {}) {
   const bounds = trace ? vi.spyOn(container, 'getBoundingClientRect') : undefined
-  const grab: GrabModeHook = {
-    state: 'armed',
-    payload: null,
-    error: null,
-    contextMenu: false,
-    toggle: vi.fn(),
-    cancel: vi.fn(),
-    rearm: vi.fn(),
-    exit: vi.fn()
-  }
   const containerRef = { current: container }
   const webviewRef = { current: null }
   const view = renderHook(
-    ({ target }) =>
-      useBrowserPageGrabAnnotations({
+    ({ target }) => {
+      const grab = useGrabMode(target)
+      const annotations = useBrowserPageGrabAnnotations({
         browserTabId: id,
         toolTargetId: target,
         isActive: true,
         grab,
         containerRef,
-        webviewRef,
+        guestSurfaceRef: webviewRef,
         setBrowserOverlayViewport: vi.fn(),
         browserAnnotationsLength: 0
-      }),
+      })
+      return { ...annotations, grab }
+    },
     { initialProps: { target: id }, ...(strict ? { wrapper: strictWrapper } : {}) }
   )
-  return { view, bounds, reference: new WeakRef(container), grab }
+  act(() => view.result.current.grab.toggle())
+  return { view, bounds, reference: new WeakRef(container) }
 }
 const screenshot = {
   mimeType: 'image/png',
@@ -194,7 +194,7 @@ describe('browser grab toast owner', () => {
     }
   )
   it.each(['c', 's'] as const)(
-    'finishes late requested %s delivery without closed presentation',
+    'does not deliver late %s after the picker is closed',
     async (key) => {
       const request = deferred<BrowserExtractHoverResult>()
       const payload = makePayload()
@@ -207,16 +207,10 @@ describe('browser grab toast owner', () => {
         request.complete({ ok: true, payload })
         await Promise.resolve()
       })
-      if (key === 'c') {
-        expect(writes.mock.calls).toEqual([[formatGrabPayloadAsText(payload)]])
-      } else {
-        expect(capture.mock.calls).toEqual([
-          [{ browserPageId: 'page-1', rect: payload.target.rectViewport }]
-        ])
-        expect(imageWrites.mock.calls).toEqual([[screenshot.dataUrl]])
-        expect(payload.screenshot).toBe(screenshot)
-      }
-      expect(state.recordFeatureInteraction.mock.calls).toEqual([['browser-grab']])
+      expect(writes).not.toHaveBeenCalled()
+      expect(capture).not.toHaveBeenCalled()
+      expect(imageWrites).not.toHaveBeenCalled()
+      expect(state.recordFeatureInteraction).not.toHaveBeenCalled()
       expect(bounds).not.toHaveBeenCalled()
       expect(vi.getTimerCount()).toBe(0)
     }
@@ -227,7 +221,7 @@ describe('browser grab toast owner', () => {
       const payload = makePayload()
       extract.mockResolvedValue({ ok: true, payload })
       capture.mockResolvedValue({ ok: true, screenshot })
-      const { view, bounds, grab } = mount({ strict: true })
+      const { view, bounds } = mount({ strict: true })
       await act(async () => {
         view.result.current.handleGrabActionShortcut(key)
         await Promise.resolve()
@@ -241,7 +235,7 @@ describe('browser grab toast owner', () => {
         x: 50,
         y: 0,
         below: false,
-        payload
+        payload: key === 'c' ? payload : { ...payload, screenshot }
       })
       expect(bounds).toHaveBeenCalledTimes(1)
       expect(vi.getTimerCount()).toBe(1)
@@ -249,7 +243,6 @@ describe('browser grab toast owner', () => {
       expect(view.result.current.grabToast?.type).toBe('success')
       act(() => vi.advanceTimersByTime(1))
       expect(view.result.current.grabToast).toBeNull()
-      expect(grab.rearm).not.toHaveBeenCalled()
       expect(vi.getTimerCount()).toBe(0)
     }
   )
@@ -305,11 +298,8 @@ describe('browser grab toast owner', () => {
       request.complete({ ok: true, payload })
       await Promise.resolve()
     })
-    expect(writes.mock.calls).toEqual([
-      [formatGrabPayloadAsText(payload)],
-      [formatGrabPayloadAsText(payload)]
-    ])
-    expect(state.recordFeatureInteraction).toHaveBeenCalledTimes(2)
+    expect(writes.mock.calls).toEqual([[formatGrabPayloadAsText(payload)]])
+    expect(state.recordFeatureInteraction).toHaveBeenCalledTimes(1)
     expect(next.view.result.current.grabToast).toBe(replacementToast)
     expect(next.bounds).toHaveBeenCalledTimes(1)
     expect(vi.getTimerCount()).toBe(1)
@@ -333,17 +323,17 @@ describe('browser grab toast owner', () => {
         await Promise.resolve()
       })
       expect(writes.mock.calls).toEqual([[formatGrabPayloadAsText(payload)]])
-      expect(state.recordFeatureInteraction.mock.calls).toEqual([['browser-grab']])
+      expect(state.recordFeatureInteraction.mock.calls).toEqual(
+        point === 'clipboard' ? [] : [['browser-grab']]
+      )
       expect(bounds).not.toHaveBeenCalled()
       expect(vi.getTimerCount()).toBe(0)
     }
   )
-  it('preserves latest target reads and screenshot completion after cleanup', async () => {
+  it('does not screenshot the replacement guest with geometry from the old target', async () => {
     const extraction = deferred<BrowserExtractHoverResult>()
-    const image = deferred<{ ok: true; screenshot: typeof screenshot }>()
     const payload = makePayload()
     extract.mockReturnValue(extraction.promise)
-    capture.mockReturnValue(image.promise)
     const { view, bounds } = mount()
     act(() => view.result.current.handleGrabActionShortcut('s'))
     view.rerender({ target: 'recovered-target' })
@@ -351,18 +341,8 @@ describe('browser grab toast owner', () => {
       extraction.complete({ ok: true, payload })
       await Promise.resolve()
     })
-    expect(extract.mock.calls).toEqual([[{ browserPageId: 'page-1' }]])
-    expect(capture.mock.calls).toEqual([
-      [{ browserPageId: 'recovered-target', rect: payload.target.rectViewport }]
-    ])
-    view.unmount()
-    await act(async () => {
-      image.complete({ ok: true, screenshot })
-      await Promise.resolve()
-    })
-    expect(imageWrites.mock.calls).toEqual([[screenshot.dataUrl]])
-    expect(state.recordFeatureInteraction.mock.calls).toEqual([['browser-grab']])
-    expect(payload.screenshot).toBe(screenshot)
+    expect(capture).not.toHaveBeenCalled()
+    expect(imageWrites).not.toHaveBeenCalled()
     expect(bounds).not.toHaveBeenCalled()
     expect(vi.getTimerCount()).toBe(0)
   })

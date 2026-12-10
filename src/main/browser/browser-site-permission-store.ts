@@ -1,9 +1,10 @@
+import type { Session } from 'electron'
 import {
-  isBrowserSitePermission,
-  isBrowserSitePermissionDecision,
-  type BrowserSitePermission,
+  isBrowserSitePermissionKey,
+  isValidBrowserSitePermissionDecision,
   type BrowserSitePermissionDecision,
-  type BrowserSitePermissionEntry
+  type BrowserSitePermissionEntry,
+  type BrowserSitePermissionKey
 } from '../../shared/browser-site-permission'
 import { createBrowserProfileSiteStore } from './browser-profile-site-store'
 
@@ -11,11 +12,43 @@ export const BROWSER_SITE_PERMISSIONS_FILE_NAME = 'browser-site-permissions.json
 
 type SiteDecisions = BrowserSitePermissionEntry['decisions']
 
+export type BrowserSitePermissionMemory = {
+  get(
+    origin: string,
+    permission: BrowserSitePermissionKey
+  ): BrowserSitePermissionDecision | undefined
+  set(
+    origin: string,
+    permissions: readonly BrowserSitePermissionKey[],
+    decision: BrowserSitePermissionDecision
+  ): void
+}
+
+const permissionMemoryBySession = new WeakMap<Session, BrowserSitePermissionMemory>()
+
+export function setBrowserPermissionMemory(
+  session: Session,
+  memory: BrowserSitePermissionMemory | null
+): void {
+  if (memory) {
+    permissionMemoryBySession.set(session, memory)
+  } else {
+    permissionMemoryBySession.delete(session)
+  }
+}
+
+export function browserPermissionMemory(session: Session): BrowserSitePermissionMemory | undefined {
+  return permissionMemoryBySession.get(session)
+}
+
 function parseSiteDecisions(value: unknown): SiteDecisions | null {
   const decisions: SiteDecisions = {}
   if (value && typeof value === 'object') {
     for (const [permission, decision] of Object.entries(value)) {
-      if (isBrowserSitePermission(permission) && isBrowserSitePermissionDecision(decision)) {
+      if (
+        isBrowserSitePermissionKey(permission) &&
+        isValidBrowserSitePermissionDecision(permission, decision)
+      ) {
         decisions[permission] = decision
       }
     }
@@ -38,7 +71,7 @@ export function configureBrowserSitePermissionStore(profileDirectory: string): v
 export function getBrowserSitePermissionDecision(
   profileId: string,
   origin: string,
-  permission: BrowserSitePermission
+  permission: BrowserSitePermissionKey
 ): BrowserSitePermissionDecision | undefined {
   return store.get(profileId, origin)?.[permission]
 }
@@ -47,7 +80,7 @@ export function getBrowserSitePermissionDecision(
 export function setBrowserSitePermissionDecisions(
   profileId: string,
   origin: string,
-  permissions: readonly BrowserSitePermission[],
+  permissions: readonly BrowserSitePermissionKey[],
   decision: BrowserSitePermissionDecision | null
 ): void {
   const current = store.get(profileId, origin)

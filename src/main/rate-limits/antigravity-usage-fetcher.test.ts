@@ -42,6 +42,8 @@ function harness(
     runCommand?: ReturnType<typeof vi.fn>
     program?: string | null
     env?: NodeJS.ProcessEnv
+    checkCredentialPresence?: 'present' | 'absent' | 'unverified'
+    networkProxySettings?: { httpProxyUrl: string; httpProxyBypassRules?: string }
   } = {}
 ) {
   // Why the per-call split: the fetcher probes `--version` before the quota read, and a fixture
@@ -67,13 +69,16 @@ function harness(
     runCommand,
     resolveCommand,
     resolveEnvironment,
-    fetch: () =>
+    fetch: (force = false) =>
       fetchAntigravityRateLimits({
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the mock returns a ProcessResult, which is the whole contract runProcess exposes to this fetcher.
         runCommand: runCommand as never,
         resolveCommand,
         resolveEnvironment,
         platform: 'darwin',
+        checkCredentialPresence: async () => options.checkCredentialPresence ?? 'present',
+        networkProxySettings: options.networkProxySettings,
+        force,
         now: () => 1_700_000_000_000
       })
   }
@@ -145,6 +150,65 @@ describe('fetchAntigravityRateLimits', () => {
     expect(result.usageMetadata?.failureKind).toBe('cli-unavailable')
     expect(result.error).toContain('was not found on this machine')
     expect(h.runCommand).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['absent', 'missing-credentials'],
+    ['unverified', 'keychain-unavailable']
+  ] as const)('skips the quota command when credentials are %s', async (presence, failureKind) => {
+    const h = harness({ checkCredentialPresence: presence })
+    expect(await h.fetch()).toMatchObject({ status: 'unavailable', usageMetadata: { failureKind } })
+    expect(h.runCommand).toHaveBeenCalledTimes(1)
+    expect(h.runCommand.mock.calls[0][0].args).toEqual(ANTIGRAVITY_VERSION_ARGS)
+  })
+
+  it('stops background probes after a browser sign-in and resumes only when refreshed', async () => {
+    const h = harness({
+      result: processResult({
+        timedOut: true,
+        stderr: 'Authentication required. Please visit the URL https://example.invalid'
+      })
+    })
+    expect(await h.fetch()).toMatchObject({ status: 'unavailable' })
+    expect(await h.fetch()).toMatchObject({ status: 'unavailable' })
+    expect(h.runCommand).toHaveBeenCalledTimes(2)
+    h.runCommand
+      .mockResolvedValueOnce(processResult({ stdout: 'agy version 1.2.11' }))
+      .mockResolvedValueOnce(processResult({ stdout: USAGE_ENVELOPE }))
+    expect(await h.fetch(true)).toMatchObject({ status: 'ok' })
+    expect(await h.fetch()).toMatchObject({ status: 'unavailable' })
+    expect(h.runCommand).toHaveBeenCalledTimes(6)
+  })
+
+  it('applies the owning host’s explicit proxy only to the quota query', async () => {
+    const h = harness({
+      env: { HTTPS_PROXY: 'https://shell.example.invalid', NO_PROXY: 'shell.example.invalid' },
+      networkProxySettings: {
+        httpProxyUrl: 'http://settings.example.invalid',
+        httpProxyBypassRules: 'localhost;other.example.invalid'
+      },
+      result: processResult({ stdout: USAGE_ENVELOPE })
+    })
+    expect(await h.fetch()).toMatchObject({ status: 'ok' })
+    const [versionSpec, usageSpec] = h.runCommand.mock.calls.map(([spec]) => spec)
+    expect(versionSpec.env.HTTPS_PROXY).toBe('https://shell.example.invalid')
+    expect(usageSpec.env).toMatchObject({
+      HTTPS_PROXY: 'http://settings.example.invalid',
+      NO_PROXY: 'localhost,other.example.invalid'
+    })
+  })
+
+  it('reports a successful no-quota response as unavailable rather than a zero gauge', async () => {
+    const result = await harness({
+      result: processResult({
+        stdout: JSON.stringify({
+          status: 'SUCCESS',
+          command: { name: 'usage', data: { groups: [] } }
+        })
+      })
+    }).fetch()
+    expect(result).toMatchObject({ status: 'unavailable', session: null, weekly: null })
+    expect(result.error).toContain('reported no quota')
   })
 
   it('reports a signed-out account as unavailable, not as a failed refresh', async () => {
@@ -220,13 +284,13 @@ describe('fetchAntigravityRateLimits', () => {
     expect(result.error).not.toContain('exit')
   })
 
-  it('reports a spawn failure instead of rejecting the cycle', async () => {
-    const runCommand = vi.fn().mockRejectedValue(new Error('EACCES'))
+  it('reports a spawn failure without returning child-process exception text', async () => {
+    const runCommand = vi.fn().mockRejectedValue(new Error('synthetic-secret'))
     const result = await harness({ runCommand }).fetch()
 
     expect(result.status).toBe('error')
     expect(result.usageMetadata?.failureKind).toBe('cli-unavailable')
-    expect(result.error).toContain('EACCES')
+    expect(result.error).not.toContain('synthetic-secret')
   })
 
   it('never reports quota from a successful read as stale session data', async () => {

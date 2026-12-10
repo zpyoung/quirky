@@ -17,12 +17,14 @@ type SidebarToolbarProps = {
   workspaceBoardOpen: boolean
   workspaceBoardDragPreviewOpen?: boolean
   onWorkspaceBoardToggle: () => void
+  hideAccount?: boolean
 }
 
 const SidebarToolbar = React.memo(function SidebarToolbar({
   workspaceBoardOpen,
   workspaceBoardDragPreviewOpen = false,
-  onWorkspaceBoardToggle
+  onWorkspaceBoardToggle,
+  hideAccount = false
 }: SidebarToolbarProps) {
   // Why: this memo boundary needs its own language subscription, while
   // translate() preserves Quirky's pseudo-localization behavior. Without it the
@@ -75,7 +77,7 @@ const SidebarToolbar = React.memo(function SidebarToolbar({
       <WorkspaceCleanupFooter />
       <div className="flex items-center justify-between border-t border-worktree-sidebar-border px-2 py-1.5">
         <div className="flex min-w-0 items-center gap-1">
-          <SidebarSettingsHelpMenu />
+          {hideAccount ? null : <SidebarSettingsHelpMenu />}
         </div>
         <div className="flex items-center gap-1">
           <ScrollToCurrentWorkspaceToolbarButton />

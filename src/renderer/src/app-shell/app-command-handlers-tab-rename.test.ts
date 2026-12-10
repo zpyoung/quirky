@@ -16,7 +16,8 @@ vi.mock('../store', () => ({
   useAppStore: Object.assign(vi.fn(), { getState: () => mocks.store })
 }))
 
-vi.mock('../components/tab-bar/terminal-tab-rename-request', () => ({
+vi.mock(import('../components/tab-bar/terminal-tab-rename-request'), async (importOriginal) => ({
+  ...(await importOriginal()),
   requestTerminalTabRename: mocks.requestTerminalTabRename
 }))
 

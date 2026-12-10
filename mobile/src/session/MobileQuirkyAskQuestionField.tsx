@@ -1,9 +1,11 @@
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
+import { Pressable, Text, TextInput, View } from 'react-native'
 import { Check } from 'lucide-react-native'
 import type { AskQuestion } from '../../../src/shared/fork-ask-question-tool/ask-question-schema'
 import type { AskQuestionDraft } from '../ask/ask-answer-drafts'
 import { TEXT_INPUT_FONT_SIZE } from '../platform/text-input-font-size'
 import { colors, radii, spacing, typography } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 
 type Props = {
   question: AskQuestion
@@ -20,6 +22,7 @@ export function MobileQuirkyAskQuestionField({
   disabled,
   onChange
 }: Props): React.JSX.Element {
+  useMobileColorScheme()
   return (
     <View style={styles.field}>
       {question.header ? <Text style={styles.header}>{question.header}</Text> : null}
@@ -37,6 +40,7 @@ function QuestionInput({
   disabled,
   onChange
 }: Omit<Props, 'error'>): React.JSX.Element {
+  useMobileColorScheme()
   switch (question.type) {
     case 'select':
     case 'multiselect': {
@@ -169,7 +173,7 @@ function QuestionInput({
   }
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   field: { marginBottom: spacing.md },
   header: {
     color: colors.textMuted,
@@ -241,4 +245,4 @@ const styles = StyleSheet.create({
     borderColor: colors.borderSubtle
   },
   error: { color: colors.statusRed, fontSize: typography.metaSize, marginTop: spacing.xs }
-})
+}))

@@ -9,6 +9,7 @@ import type { AgentJournalDispatchRejection } from '../../shared/agent-session-f
 import type { JournalLoad } from '../native-chat/agent-session-journal/journal-open'
 import type { AcpLaunchSpec } from './acp-launch-specs'
 import type { ConnectAcpAgent } from './acp-structured-connection'
+import type { OpenStructuredProviderRelay } from '../runtime/structured-provider-relay'
 import type { AcpStructuredLaunch } from './acp-structured-launch-resolution'
 import type { AgentChildWorkEvidence } from '../../shared/agent-status-child-work-evidence'
 import type { AgentChatPermissionMode } from '../../shared/agent-chat-permission-mode'
@@ -37,6 +38,7 @@ export type AcpStructuredSessionAdapterDeps = {
   dataDirectory: string
   /** Starts the agent's process and owns its protocol: `createAcpAgentConnection` in production. */
   connect: ConnectAcpAgent
+  openRelay?: OpenStructuredProviderRelay
   readProcessStartTime?: (pid: number) => Promise<number | null>
   /** Every exit, expected or not: the host ends that child's record. */
   onEvent?: (event: StructuredAgentSessionLifecycleEvent) => void

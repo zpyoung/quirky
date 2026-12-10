@@ -114,7 +114,11 @@ export type Suggestion =
 
 /** Whether a click, Enter or Tab on the row does anything; notes and disabled peers are inert. */
 export function isPickable(item: Suggestion): boolean {
-  return item.source !== 'note' && !(item.source === 'peer' && item.disabledReason !== undefined)
+  return (
+    item.source !== 'note' &&
+    !(item.source === 'peer' && item.disabledReason !== undefined) &&
+    !(item.source === 'host' && item.command.disabledReason !== undefined)
+  )
 }
 
 /** The row Enter would pick: `active` when pickable, else the next pickable one, else `active`. */
@@ -159,9 +163,16 @@ export function slashSuggestions(
       source: 'local',
       command: command.name
     }))
-  const localNames = new Set<string>(localCommands().map((command) => command.name))
+  const localNames = new Set<string>(
+    localCommands()
+      .filter(({ name }) => (name !== 'plan' && name !== 'default') || available.has(name))
+      .map(({ name }) => name)
+  )
   const offered = commands.filter(
-    (command) => matches(command.name) && !localNames.has(command.name)
+    (command) =>
+      matches(command.name) &&
+      (!localNames.has(command.name) ||
+        ((command.name === 'plan' || command.name === 'default') && isCatalogSkill(command)))
   )
   const host = offered
     .filter((command) => command.kind === 'host')

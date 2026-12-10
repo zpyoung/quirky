@@ -1,3 +1,4 @@
+import { isTailscaleEndpoint } from '../../../src/shared/remote-runtime-tailscale-hint'
 import type { ConnectOptions, RpcClient, SendRequestOptions } from './rpc-client'
 import { DirectConnectionLog } from './direct-connection-log'
 import { AUTH_REJECTED, RpcClientAuthenticationRetry } from './rpc-client-authentication-retry'
@@ -19,9 +20,14 @@ import {
 import { RpcSessionLivenessWatchdog } from './rpc-session-liveness-watchdog'
 import { isStaleForegroundDial } from './rpc-stale-dial'
 import type { ConnectionState, ForegroundNudgeReason, RpcResponse } from './types'
-import { negotiateMobileRuntimeCapabilities } from './mobile-runtime-capability-negotiation'
+import {
+  negotiateMobileRuntimeCapabilities,
+  settleMobileRuntimeCapabilities
+} from './mobile-runtime-capability-negotiation'
 
 const LIVENESS_REQUEST_ID_PREFIX = 'mobile-liveness-'
+const NETWORK_CHANGE_PROBE_MS = 4_000
+const NETWORK_CHANGE_REDIAL_INTERVAL_MS = 12_000
 
 export class DirectRpcClient implements RpcClient {
   private socketSession: RpcClientSocketSession | null = null
@@ -38,6 +44,8 @@ export class DirectRpcClient implements RpcClient {
   private intentionallyClosed = false
   private authenticationGeneration = 0
   private livenessSession: RpcClientSocketSession | null = null
+  private clientHostedBrowserRows = false
+  private lastNetworkChangeRedialAt: number | null = null
 
   constructor(
     private readonly endpoint: string,
@@ -170,23 +178,55 @@ export class DirectRpcClient implements RpcClient {
     return this.connectionState.addListener(listener)
   }
 
+  async setClientHostedBrowserRows(enabled: boolean): Promise<void> {
+    if (enabled === this.clientHostedBrowserRows) {
+      return
+    }
+    this.clientHostedBrowserRows = enabled
+    if (this.getState() === 'connected') {
+      try {
+        await settleMobileRuntimeCapabilities(
+          (method, params) => this.requests.sendAuthenticatedRequest(method, params, 5_000),
+          enabled
+        )
+      } catch {
+        // Reconnect negotiates the latest capability before publishing the connection.
+      }
+    }
+  }
+
   // The watchdog starts before capability negotiation, when a probe cannot be written yet.
   readonly probeLivenessNow = (): void =>
     void (this.getState() === 'connected' && this.liveness.probeCurrentDecisively())
 
-  notifyForeground(_reason?: ForegroundNudgeReason): void {
+  notifyForeground(reason?: ForegroundNudgeReason): void {
     if (this.intentionallyClosed) {
       return
     }
     if (this.getState() === 'connected') {
       console.log('[net] foreground — probing live connection')
       if (this.livenessSession) {
-        this.liveness.probeNow(this.livenessSession)
+        if (reason === 'network-change') {
+          this.liveness.probeNow(
+            this.livenessSession,
+            NETWORK_CHANGE_PROBE_MS,
+            isTailscaleEndpoint(this.endpoint) ? 2 : 1
+          )
+        } else {
+          this.liveness.probeNow(this.livenessSession)
+        }
       }
       return
     }
+    const now = Date.now()
+    if (reason === 'network-change' && this.lastNetworkChangeRedialAt !== null) {
+      const sinceRedial = now - this.lastNetworkChangeRedialAt
+      if (sinceRedial >= 0 && sinceRedial < NETWORK_CHANGE_REDIAL_INTERVAL_MS) {
+        return
+      }
+    }
     const dialing = this.socketSession
-    const dialAgeMs = Date.now() - this.socketFactory.getDialStartedAt()
+    const dialAgeMs = now - this.socketFactory.getDialStartedAt()
     let abandoned = false
     if (dialing && isStaleForegroundDial(this.getState(), dialAgeMs)) {
       console.log('[net] foreground — abandoning stale dial', {
@@ -201,7 +241,10 @@ export class DirectRpcClient implements RpcClient {
         attempt: this.getReconnectAttempt(),
         hadTimer: this.reconnect.hasTimer()
       })
-      this.reconnect.redialNow(!abandoned)
+      if (reason === 'network-change') {
+        this.lastNetworkChangeRedialAt = now
+      }
+      this.reconnect.redialNow(!abandoned && reason !== 'network-change')
     }
   }
 
@@ -236,9 +279,11 @@ export class DirectRpcClient implements RpcClient {
     negotiateMobileRuntimeCapabilities({
       sendRequest: (method, params) =>
         this.requests.sendAuthenticatedRequest(method, params, 5_000),
+      readClientHostedRows: () => this.clientHostedBrowserRows,
       current: () => this.socketSession === session && this.authenticationGeneration === generation,
       onReady: () => {
         this.reconnect.authenticated()
+        this.lastNetworkChangeRedialAt = null
         this.authenticationRetry.accepted()
         this.connectionState.publish('connected')
         this.connectionLog.connected()

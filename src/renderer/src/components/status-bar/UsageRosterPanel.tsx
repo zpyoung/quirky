@@ -12,9 +12,9 @@ import {
   getDisplayedUsagePercentage,
   type UsagePercentageDisplay
 } from '../../../../shared/usage-percentage-display'
-import { barColor, formatResetCountdown, getWindowSections, ProviderIcon } from './tooltip'
+import { formatResetCountdown, getWindowSections, ProviderIcon } from './tooltip'
 import { getProviderDisplayName } from './usage-error-copy'
-import { formatPlanLabel, usageTextColorClass } from './usage-roster-formatting'
+import { formatPlanLabel } from './usage-roster-formatting'
 import { getUsageRosterRowState, type UsageRosterRowState } from './usage-roster-row-state'
 import type { StatusBarUsageMode } from '../../../../shared/status-bar-usage-mode'
 
@@ -105,7 +105,6 @@ function UsageMetric({
   display: UsagePercentageDisplay
   showBar?: boolean
 }): React.JSX.Element {
-  const used = clampUsedPercent(section.window.usedPercent)
   const shown = getDisplayedUsagePercentage(section.window.usedPercent, display)
 
   return (
@@ -114,12 +113,12 @@ function UsageMetric({
       {showBar ? (
         <span data-usage-bar className="h-[5px] w-7 overflow-hidden rounded-full bg-muted">
           <span
-            className={`block h-full rounded-full ${barColor(used)}`}
+            className="block h-full rounded-full bg-muted-foreground/60"
             style={{ width: `${shown}%` }}
           />
         </span>
       ) : null}
-      <span className={`tabular-nums text-[11px] ${usageTextColorClass(used)}`}>{shown}%</span>
+      <span className="tabular-nums text-2xs text-foreground">{shown}%</span>
     </span>
   )
 }
@@ -142,7 +141,7 @@ export function UsageRow({
   const sections = usedSections(p)
   const hasUsage = sections.length > 0
   const name = getProviderDisplayName(p.provider)
-  const plan = formatPlanLabel(p.planType)
+  const plan = formatPlanLabel(p.planType, p.provider)
   const reset = hasUsage ? soonestResetLabel(sections, now) : null
   const tightest = mode === 'compact' ? getUsageHeadlineSection(p) : null
 

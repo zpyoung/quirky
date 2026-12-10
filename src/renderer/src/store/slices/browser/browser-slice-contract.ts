@@ -18,10 +18,7 @@ import type {
 } from '../../../../../shared/browser-workspace-types'
 import type { WorkspaceSessionState } from '../../../../../shared/workspace-session-state-types'
 import type { WorkspaceDocHistoryEntry } from '../../../../../shared/workspace-doc-history'
-import type {
-  BrowserAnnotationIntent,
-  BrowserPageAnnotation
-} from '../../../../../shared/browser-grab-types'
+import type { BrowserPageAnnotation } from '../../../../../shared/browser-grab-types'
 import type {
   BrowserPageConversionLeg,
   BrowserPageConversionTarget
@@ -50,6 +47,8 @@ export type CreateBrowserTabOptions = {
   split?: TabSplitTarget
   /** Client-local unified tab id of the source; the new tab lands right after it when still live. */
   afterTabId?: string
+  /** Shows the tab in its pane without making it the active pane or browser surface. */
+  showInGroup?: boolean
   /** Verified execution host for the new wrapper; unset keeps createUnifiedTab's active-workspace fallback. */
   executionHostId?: ExecutionHostId
   // Explicit "New Tab" focuses the address bar even with a real home URL; link-opened tabs leave it unset.
@@ -108,6 +107,8 @@ export type RemoteBrowserPageHandle = {
   restoredFromSession?: true
   /** The restored page was hosted by this desktop, so it must not restore as a streamed pane. */
   restoredClientHosted?: true
+  /** A local user explicitly moved this page here, independent of the default placement. */
+  placedOnThisDevice?: true
 }
 
 export type RemovedBrowserHistory = {
@@ -239,7 +240,7 @@ export type BrowserSlice = {
   updateBrowserPageAnnotation: (
     pageId: string,
     annotationId: string,
-    patch: { comment: string; intent: BrowserAnnotationIntent }
+    patch: Pick<BrowserPageAnnotation, 'comment' | 'intent' | 'imagePaths'>
   ) => void
   deleteBrowserPageAnnotation: (pageId: string, annotationId: string) => void
   clearBrowserPageAnnotations: (pageId: string) => void
@@ -322,6 +323,7 @@ export type BrowserSlice = {
     serverClearsAnyProfile?: boolean
   }) => Promise<boolean>
   browserUrlHistory: BrowserHistoryEntry[]
+  mergeImportedBrowserHistory: (entries: readonly BrowserHistoryEntry[]) => number
   /** A load or route change counts one visit; a title or icon refresh (bump: false) only renames the row. */
   addBrowserHistoryEntry: (
     url: string,

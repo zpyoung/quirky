@@ -1,5 +1,6 @@
 import { useEffect, useRef, type Dispatch, type SetStateAction } from 'react'
 import { getShortcutPlatform } from '@/hooks/useShortcutLabel'
+import { isImeOwnedKeyboardEvent } from '@/lib/ime-composition-keyboard-event'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import { keybindingMatchesAction } from '../../../../../shared/keybindings'
@@ -24,13 +25,17 @@ const FIND_UNAVAILABLE_NOTICE_MS = 4000
 export function useRemoteBrowserPageChromeChords({
   chromeShortcutScope,
   workspaceId,
+  supportsHardReload,
+  openFind,
   runRemoteNavigation,
   setPaneNotice
 }: {
   chromeShortcutScope: BrowserChromeShortcutScope
   workspaceId: string
+  supportsHardReload: boolean
+  openFind?: () => void
   runRemoteNavigation: (
-    method: 'browser.reload' | 'browser.back' | 'browser.forward'
+    method: 'browser.reload' | 'browser.hardReload' | 'browser.back' | 'browser.forward'
   ) => Promise<void> | void
   setPaneNotice: Dispatch<SetStateAction<RemoteBrowserPaneNotice | null>>
 }): void {
@@ -45,6 +50,9 @@ export function useRemoteBrowserPageChromeChords({
     }
     const shortcutPlatform = getShortcutPlatform()
     const handleKeyDown = (event: KeyboardEvent): void => {
+      if (isImeOwnedKeyboardEvent(event)) {
+        return
+      }
       if (!browserChromeShortcutOwnsEvent(chromeShortcutScope, event, workspaceId)) {
         return
       }
@@ -70,10 +78,10 @@ export function useRemoteBrowserPageChromeChords({
       if (keybindingMatchesAction('browser.find', event, shortcutPlatform, keybindings)) {
         event.preventDefault()
         event.stopImmediatePropagation()
-        // Why: the pane shows decoded frames, not a live DOM, so there is nothing here to search.
-        // Saying so beats forwarding a keystroke that provably does nothing on the host.
-        // 'consequence' keeps a live stream error (which sits next to Reconnect) ranked above it,
-        // and the id makes OS key repeat a no-op instead of a re-render of the screencast image.
+        if (openFind) {
+          openFind()
+          return
+        }
         setPaneNotice((current) =>
           current?.id === REMOTE_BROWSER_FIND_UNAVAILABLE_NOTICE_ID
             ? current
@@ -118,9 +126,9 @@ export function useRemoteBrowserPageChromeChords({
       }
       event.preventDefault()
       event.stopImmediatePropagation()
-      // Why: the runtime exposes one reload; a hard reload would need a wire change, so both
-      // chords land on it rather than one of them silently doing nothing.
-      void runRemoteNavigation('browser.reload')
+      void runRemoteNavigation(
+        isHardReload && supportsHardReload ? 'browser.hardReload' : 'browser.reload'
+      )
     }
     addAppKeyListener('keydown', handleKeyDown)
     return () => {
@@ -130,5 +138,13 @@ export function useRemoteBrowserPageChromeChords({
         findNoticeTimerRef.current = null
       }
     }
-  }, [chromeShortcutScope, keybindings, runRemoteNavigation, setPaneNotice, workspaceId])
+  }, [
+    chromeShortcutScope,
+    keybindings,
+    openFind,
+    runRemoteNavigation,
+    setPaneNotice,
+    supportsHardReload,
+    workspaceId
+  ])
 }

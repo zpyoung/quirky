@@ -184,6 +184,10 @@
     "refreshingDetails": "正在刷新检查详情…"
   },
   "settings": {
+    "mobile": {
+      "allowPairedPhoneUpdates": "允许已配对的手机发起更新",
+      "allowPairedPhoneUpdatesDescription": "与此电脑直接配对的手机可以更新 Quirky、受支持的 Agent CLI 和托管服务器。更新 Quirky 时可能会重启应用。"
+    },
     "chat": {
       "permissionsTitle": "新聊天的权限",
       "permissionsDescription": "仅适用于新聊天。在终端中打开的智能体使用设置 → 智能体 → 智能体权限。",
@@ -403,6 +407,49 @@
     "followSymlinkedDirectoriesDescription": "在快速打开中搜索链接文件夹，并在文件资源管理器中展开本地链接文件夹。",
     "accounts": {
       "claudeRemoveFolder": "Quirky 会从此计算机删除此账户的 Claude 文件夹及其登录信息。与系统默认共享的聊天记录会保留。如果此账户被选中，您下次启动的 Claude 将使用系统默认。"
+    },
+    "breadcrumb": {
+      "label": "设置导航路径",
+      "settings": "设置",
+      "close": "关闭设置"
+    },
+    "search": {
+      "clear": "清除搜索",
+      "results": "设置搜索结果",
+      "moreResults": "还有 {{value0}} 项 · 继续输入以缩小范围",
+      "noResults": "没有与“{{value0}}”匹配的设置"
+    },
+    "general": {
+      "pages": {
+        "folder": "工作区文件夹",
+        "worktrees": "来自其他工具的工作树",
+        "openIn": "打开方式",
+        "editor": "编辑器与差异"
+      },
+      "confirmations": {
+        "title": "操作确认"
+      },
+      "workspaces": {
+        "title": "工作区"
+      },
+      "folder": {
+        "perProject": "按项目分文件夹",
+        "oneFolder": "单一文件夹"
+      },
+      "worktrees": {
+        "description": "Claude Code、GSD 及其他位置"
+      },
+      "openIn": {
+        "description": "工作区“打开方式”菜单中的应用",
+        "none": "未添加应用"
+      },
+      "editor": {
+        "description": "保存、编辑器、差异与 Markdown 选项",
+        "sideBySide": "并排差异",
+        "inline": "内联差异",
+        "diffsTitle": "Diffs",
+        "markdownTitle": "Markdown"
+      }
     }
   },
   "menu": {
@@ -1441,9 +1488,11 @@
         "pasteTooLarge": "粘贴内容过大。"
       },
       "useMacosTccPromptNotice": {
-        "title": "看到“Quirky 想要访问…”提示？",
-        "description": "当 Quirky 中运行的智能体或终端工具尝试访问受保护的文件时，macOS 可能会显示权限信息。请在“设置”中授予“完全磁盘访问权限”，以减少此类提示。",
-        "openSettings": "打开设置",
+        "titleOne": "macOS 显示了一条文件访问权限提示",
+        "titleMany": "macOS 显示了 {{count}} 条文件访问权限提示",
+        "subtitle": "授予完全磁盘访问权限可减少 Quirky 或其工具打开受保护文件时的提示。",
+        "enable": "开启完全磁盘访问权限",
+        "close": "关闭",
         "dismiss": "不再显示"
       },
       "useInstalledAgentSkills": {
@@ -3537,7 +3586,10 @@
               "failed": {
                 "toast": {
                   "62a0af2cb4": "无法确认终端剪贴板复制",
-                  "fdd3e7e977": "终端应用请求了复制，但 Quirky 无法确认内容已写入系统剪贴板。"
+                  "fdd3e7e977": "终端应用请求了复制，但 Quirky 无法确认内容已写入系统剪贴板。",
+                  "de286dcfe1": "终端复制需要点击",
+                  "84c938ffa2": "浏览器阻止了来自终端应用的复制。点击“复制”即可将文本放入剪贴板。",
+                  "a73165c6c5": "复制"
                 }
               }
             }
@@ -4499,7 +4551,6 @@
           "61c58f8976": "缓存读取",
           "7d2efeff5e": "输出",
           "d7fb787e6b": "输入",
-          "a7902d3c1d": "token",
           "059945f71d": "按天汇总的输入、输出、缓存读取和缓存写入。",
           "c9f7cd30e9": "每日使用量"
         },
@@ -12633,6 +12684,21 @@
           "lan": "局域网 · {{address}}",
           "loopback": "此电脑 · {{address}}"
         },
+        "RepositoryRemoveProjectSection": {
+          "unknownHost": "Unknown host",
+          "filesNoteVmRecipe": "VM recipes decide whether their environments and files are deleted.",
+          "filesNote": "Files stay on disk, so you can add it again later.",
+          "hostCount_one": "{{count}} host",
+          "hostCount_other": "{{count}} hosts",
+          "checkoutCount_one": "{{count}} checkout",
+          "checkoutCount_other": "{{count}} checkouts",
+          "removeButton": "Remove…",
+          "dialogTitle": "Remove {{name}}?",
+          "terminalWarning_one": "{{count}} open terminal in this project will be closed.",
+          "terminalWarning_other": "{{count}} open terminals in this project will be closed.",
+          "cancel": "Cancel",
+          "confirm": "Remove"
+        },
         "SettingsSearchableSelect": {
           "noMatches": "没有匹配项",
           "searchLanguages": "搜索语言…"
@@ -16329,8 +16395,6 @@
             "27d863542c": "浏览器注释",
             "e48569ac6d": "无法访问该网站。",
             "bbe8f15e83": "该窗格是从活动运行时服务器呈现的。",
-            "8b7e6d1f5a": "浏览器注释仅在本地浏览器选项卡中可用。",
-            "deb5293610": "浏览器注释在远程运行时不可用",
             "90d021f2ad": "添加",
             "0cb3bd6221": "注释意图",
             "532bac48c5": "描述智能体应该在这里改变什么......",
@@ -16461,7 +16525,8 @@
                     "annotations": {
                       "0c7b9b2b7a": "已复制",
                       "c937229f19": "截图",
-                      "1f5cb19034": "添加了注释"
+                      "1f5cb19034": "添加了注释",
+                      "limitReached": "已达到 {{limit}} 条注释的上限。请发送、删除或清除一些后再添加。"
                     }
                   }
                 }
@@ -16476,7 +16541,10 @@
                     "024467ceac": "取消",
                     "449d2c2629": "注释意图",
                     "38d320108c": "折叠注释",
-                    "9f209891a7": "展开注释"
+                    "9f209891a7": "展开注释",
+                    "includePageDetails": "包含页面详情",
+                    "copyFeedback": "复制反馈",
+                    "copyFeedbackWithPageDetails": "复制反馈及页面详情"
                   }
                 }
               }
@@ -17638,6 +17706,13 @@
           "externalLinkTitle": "打开 {{host}} 的链接？",
           "externalLinkConfirm": "打开链接",
           "externalLinkCancel": "取消"
+        },
+        "javaScriptDialog": {
+          "title": "{{origin}} 显示",
+          "anonymousTitle": "此网页显示",
+          "confirm": "确定",
+          "cancel": "取消",
+          "answer": "回答"
         }
       },
       "HostedReviewUnlinkMenuItem": {
@@ -18234,6 +18309,8 @@
         "runFileChangeMany": "编辑 {{value0}} 文件",
         "runWebSearchOne": "网上搜索了1次",
         "runWebSearchMany": "网络搜索 {{value0}} 次",
+        "runBrowserOne": "使用了浏览器",
+        "runBrowserMany": "使用了浏览器 {{value0}} 次",
         "runIntegrationOne": "使用 1 集成",
         "runIntegrationMany": "使用 {{value0}} 集成",
         "runAgentOne": "然 1 智能体",
@@ -18256,6 +18333,8 @@
         "runLiveFileChangeMany": "编辑 {{value0}} 文件",
         "runLiveWebSearchOne": "网上搜索1次",
         "runLiveWebSearchMany": "搜索网络 {{value0}} 次",
+        "runLiveBrowserOne": "正在使用浏览器",
+        "runLiveBrowserMany": "正在使用浏览器 {{value0}} 次",
         "runLiveIntegrationOne": "使用 1 集成",
         "runLiveIntegrationMany": "使用 {{value0}} 集成",
         "runLiveAgentOne": "运行 1 个智能体",
@@ -18263,7 +18342,9 @@
         "runLivePlanOne": "更新计划",
         "runLivePlanMany": "更新计划 {{value0}} 次",
         "runLiveToolOne": "使用 1 个工具",
-        "runLiveToolMany": "使用 {{value0}} 工具"
+        "runLiveToolMany": "使用 {{value0}} 工具",
+        "showBrowserPage": "显示",
+        "showBrowserPageLabel": "显示 {{value0}}"
       },
       "status": {
         "responding": "智能体正在回复",
@@ -19454,6 +19535,76 @@
         "navDescription": "聊天可用于咨询或辩论的已命名模型。",
         "namePlaceholder": "审阅者"
       },
+      "mcpServers": {
+        "searchTitle": "MCP 服务器",
+        "searchDescription": "此主机提供给它启动的 Claude Code 和 Codex 终端的 MCP 服务器。",
+        "keywordMcp": "mcp",
+        "keywordServer": "服务器",
+        "keywordTools": "工具",
+        "keywordModelContext": "模型上下文协议",
+        "name": "名称",
+        "transportHttp": "URL",
+        "transportCommand": "命令",
+        "url": "服务器 URL",
+        "command": "可执行文件",
+        "args": "参数，每行一个",
+        "headers": "请求头",
+        "env": "环境变量",
+        "addRow": "添加",
+        "secretsNote": "这些值在此主机上加密存储，绝不会写入智能体的配置文件。Quirky 在此启动的智能体仍可读取它们。",
+        "secretsUnavailable": "此主机无法加密保存的值，因此无法保存请求头或环境变量值。",
+        "rowName": "名称",
+        "rowValue": "值",
+        "savedValue": "已保存的值",
+        "removeRow": "删除行",
+        "editTitle": "编辑 {{name}}",
+        "addTitle": "添加 MCP 服务器",
+        "dialogDescription": "此主机上的 Claude Code 和 Codex 终端在启动时获得它。",
+        "pasteTab": "粘贴",
+        "detailsTab": "输入详情",
+        "pasteLabel": "要添加的服务器",
+        "pastePlaceholder": "URL、启动命令、mcpServers JSON 块，或 claude/codex mcp add 行",
+        "cancel": "取消",
+        "check": "检查",
+        "save": "保存",
+        "addMany": "添加 {{count}} 个服务器",
+        "add": "添加服务器",
+        "allWorkspaces": "所有工作区",
+        "allButWorkspaces": "除 {{count}} 个之外的所有工作区",
+        "noWorkspaces": "无工作区",
+        "someWorkspaces": "{{count}} 个工作区",
+        "badgeHttp": "HTTP",
+        "badgeCommand": "命令",
+        "agentSwitch": "将 {{name}} 提供给 {{agent}}",
+        "edit": "编辑 {{name}}",
+        "remove": "移除 {{name}}",
+        "fromAgents": "在智能体自己的配置中",
+        "refresh": "刷新",
+        "fromAgentsHint": "将服务器复制到这里，即可提供给 Quirky 启动的每个智能体。智能体会保留自己的副本。",
+        "copy": "复制",
+        "removeTitle": "移除“{{name}}”？",
+        "removeWithSecrets": "智能体将不再获得此服务器，其保存的值也会从此主机删除。",
+        "removeDescription": "Quirky 启动的智能体将不再获得此服务器。",
+        "removeConfirm": "移除",
+        "loading": "正在加载 MCP 服务器…",
+        "unsupported": "请更新此主机上的 Quirky，以便为其智能体提供 MCP 服务器。",
+        "listTitle": "此主机上的服务器",
+        "addButton": "添加服务器",
+        "empty": "还没有服务器。添加一个，或从下方的智能体复制一个。",
+        "workspacesHint": "在每个仓库的设置中选择哪些仓库获得服务器。已在运行的智能体会保留启动时的服务器。",
+        "repoTitle": "主机 MCP 服务器",
+        "repoSsh": "此仓库中的智能体通过 SSH 运行，因此不会获得主机的 MCP 服务器。",
+        "repoDescription": "此仓库中的 Claude Code 和 Codex 终端会获得在此开启的服务器。",
+        "repoSwitch": "将 {{name}} 提供给此仓库中的智能体",
+        "title": "MCP 服务器",
+        "description": "添加一次 MCP 服务器，此主机上的每个 Claude Code 和 Codex 终端都会获得它。保存的请求头、环境变量值和密钥在主机上加密存储。",
+        "navTitle": "MCP 服务器",
+        "navDescription": "此主机提供给它启动的智能体终端的服务器。",
+        "sealedTargetHint": "密钥和令牌在主机上加密，并显示为星号。保持原样即可保留它们。",
+        "badgeKeySealed": "密钥已加密",
+        "codexDelivery": "将这些服务器提供给 Codex 终端",
+        "codexDeliveryHint": "获得它们的 Codex 窗格会在没有共享 Codex 应用服务器的情况下运行。"
+      },
       "hostScope": {
         "fallbackServerName": "此服务器",
         "loadFailed": "无法加载此主机的设置。"
@@ -19778,7 +19929,7 @@
       "checkingTitle": "正在检查下载内容",
       "progressOf": "{{done}} / {{total}} MB",
       "unpackingDetail": "正在解压运行时",
-      "checkingDetail": "正在检查已下载的运行时",
+      "checkingDetail": "正在验证 {{agent}}…",
       "stepDownload": "下载",
       "stepUnpack": "解压",
       "stepCheck": "检查"
@@ -20109,7 +20260,8 @@
       "streamedDetail": "该页面在远程主机上运行并流式传输到该设备。"
     },
     "remote": {
-      "findUnavailable": "当此页面从远程主机流式传输时，在页面中查找不可用。"
+      "findUnavailable": "当此页面从远程主机流式传输时，在页面中查找不可用。",
+      "selectionTooLargeToCopy": "所选内容太大，无法从远程主机流式传输的页面中复制。"
     },
     "userAgentMigration": {
       "degradedDescription": "无法检查旧的浏览器身份选择。在浏览器设置中选择 Cleaned 或 Native；更改在重新启动后生效。",
@@ -21077,6 +21229,9 @@
   },
   "chatProvider": {
     "tabTitle": "聊天"
+  },
+  "browserTab": {
+    "agentDriving": "智能体正在使用此页面"
   },
   "resourceManager": {
     "pty": {

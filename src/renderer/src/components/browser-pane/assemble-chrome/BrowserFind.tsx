@@ -5,12 +5,17 @@ import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
 import { getFindRequestQuery } from '@/lib/find-query-bounds'
 import { useGuestEscape } from '../host-guest/use-guest-escape'
+import type {
+  BrowserFindOptions,
+  BrowserFindResultEvent,
+  BrowserFindTarget
+} from './browser-find-target'
 
 type BrowserFindProps = {
   browserPageId: string
   isOpen: boolean
   onClose: () => void
-  webviewRef: React.RefObject<Electron.WebviewTag | null>
+  webviewRef: React.RefObject<BrowserFindTarget | null>
   /** Bumped whenever the pane swaps in a new guest under the same mount; rebinds the listener. */
   guestGeneration?: number | null
 }
@@ -27,7 +32,7 @@ export default function BrowserFind({
   const activeFindRef = useRef<{
     query: string
     guestGeneration: number | null
-    webview: Electron.WebviewTag
+    webview: BrowserFindTarget
     requestId: number
   } | null>(null)
   const [query, setQuery] = useState('')
@@ -44,7 +49,7 @@ export default function BrowserFind({
   const totalMatches = currentResult?.totalMatches ?? 0
 
   const safeFindInPage = useCallback(
-    (text: string, opts?: Electron.FindInPageOptions): void => {
+    (text: string, opts?: BrowserFindOptions): void => {
       const webview = webviewRef.current
       if (!webview || !text) {
         return
@@ -138,7 +143,7 @@ export default function BrowserFind({
     if (!webview || !isOpen) {
       return
     }
-    const handleFoundInPage = (event: Electron.FoundInPageEvent): void => {
+    const handleFoundInPage = (event: BrowserFindResultEvent): void => {
       const activeFind = activeFindRef.current
       if (
         !activeFind ||

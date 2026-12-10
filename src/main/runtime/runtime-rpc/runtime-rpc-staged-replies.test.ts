@@ -1,14 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import { RuntimeRpcStagedReplies } from './runtime-rpc-staged-replies'
-import { readRuntimeRpcStagedReply } from '../../../shared/runtime-rpc-staged-reply-read'
+import { readRuntimeRpcStagedReply } from '../../../shared/read-runtime-rpc-staged-reply'
 import {
   RUNTIME_RPC_MAX_STAGED_REPLY_BYTES,
   RUNTIME_RPC_STAGED_REPLY_PART_CHARS
 } from '../../../shared/runtime-rpc-staged-reply'
 
+const ownerA = { deviceId: 'device-a', callerFingerprint: 'key-a', credentialRevision: 1 }
+const ownerB = { deviceId: 'device-b', callerFingerprint: 'key-b', credentialRevision: 1 }
+
 describe('staged RPC replies', () => {
   it('hands the asking device back the exact reply, and no other device', async () => {
-    const replies = new RuntimeRpcStagedReplies(() => 'rt')
+    const replies = new RuntimeRpcStagedReplies()
     // A surrogate pair straddles the first part boundary; quotes and escapes ride along.
     const reply = (data: string) => ({
       id: 'r1',
@@ -21,35 +24,40 @@ describe('staged RPC replies', () => {
     const original = reply(`${pad}😀"\\\n${'b'.repeat(RUNTIME_RPC_STAGED_REPLY_PART_CHARS)}`)
     const text = JSON.stringify(original)
     expect(text.charCodeAt(RUNTIME_RPC_STAGED_REPLY_PART_CHARS - 1)).toBe(0xd83d)
-    const handle = replies.stage('phone-a', text, Buffer.byteLength(text))!
+    const handle = replies.stage(ownerA, text, Buffer.byteLength(text))!
 
-    expect(replies.read('phone-b', handle.replyId, 0)).toBeNull()
+    expect(replies.read(ownerB, { replyId: handle.replyId, offset: 0 })).toBeNull()
+    expect(
+      replies.read({ ...ownerA, credentialRevision: 2 }, { replyId: handle.replyId, offset: 0 })
+    ).toBeNull()
+    expect(replies.read(ownerA, { replyId: handle.replyId, offset: 1 })).toBeNull()
     const staged = {
       id: 'r1',
       ok: false as const,
-      error: { code: 'reply_staged', message: '', data: handle }
+      error: { code: 'reply_staged', message: '', data: handle },
+      _meta: { runtimeId: 'rt' }
     }
-    const read = await readRuntimeRpcStagedReply(staged, async ({ replyId, offset }) => {
-      const part = replies.read('phone-a', replyId, offset)
+    const read = await readRuntimeRpcStagedReply(staged, async (params) => {
+      const part = replies.read(ownerA, params)
       expect(part).not.toBeNull()
       expect(part!.isWellFormed()).toBe(true)
       return { id: 'p', ok: true, result: { text: part! }, _meta: { runtimeId: 'rt' } }
     })
 
     expect(read).toEqual(original)
-    expect(replies.read('phone-a', handle.replyId, 0)).toBeNull()
+    expect(replies.read(ownerA, { replyId: handle.replyId, offset: 0 })).toBeNull()
   })
 
   it('caps what one device may hold so it cannot starve other clients', () => {
-    const replies = new RuntimeRpcStagedReplies(() => 'rt')
+    const replies = new RuntimeRpcStagedReplies()
     const half = RUNTIME_RPC_MAX_STAGED_REPLY_BYTES / 2
-    const held = replies.stage('phone-a', 'x', half)!
-    expect(replies.stage('phone-a', 'x', half)).not.toBeNull()
-    expect(replies.stage('phone-a', 'x', 1)).toBeNull()
-    expect(replies.stage('phone-b', 'x', half)).not.toBeNull()
+    const held = replies.stage(ownerA, 'x', half)!
+    expect(replies.stage(ownerA, 'x', half)).not.toBeNull()
+    expect(replies.stage({ ...ownerA, credentialRevision: 2 }, 'x', 1)).toBeNull()
+    expect(replies.stage(ownerB, 'x', half)).not.toBeNull()
 
     // Reading the last part frees the device's share.
-    expect(replies.read('phone-a', held.replyId, 0)).toBe('x')
-    expect(replies.stage('phone-a', 'x', 1)).not.toBeNull()
+    expect(replies.read(ownerA, { replyId: held.replyId, offset: 0 })).toBe('x')
+    expect(replies.stage(ownerA, 'x', 1)).not.toBeNull()
   })
 })

@@ -17,6 +17,7 @@ export function watchForSettingsDeepLinkTarget(args: {
   root: HTMLElement | null
   isTargetPresent: () => boolean
   onTargetPresent: () => void
+  onTimeout?: () => void
 }): SettingsDeepLinkTargetWatch {
   const root = args.root ?? (typeof document === 'undefined' ? null : document.body)
   if (!root || typeof MutationObserver === 'undefined') {
@@ -48,7 +49,13 @@ export function watchForSettingsDeepLinkTarget(args: {
     args.onTargetPresent()
   })
   observer.observe(root, { subtree: true, childList: true })
-  timeout = window.setTimeout(finish, TARGET_WAIT_TIMEOUT_MS)
+  timeout = window.setTimeout(() => {
+    if (settled) {
+      return
+    }
+    finish()
+    args.onTimeout?.()
+  }, TARGET_WAIT_TIMEOUT_MS)
 
   return { cancel: finish }
 }

@@ -139,28 +139,39 @@ export function isSafeBrowserProfileDirectory(directory: string): boolean {
 export function discoverProfiles(browserRoot: string): BrowserProfile[] {
   try {
     const localStatePath = join(browserRoot, 'Local State')
-    if (!existsSync(localStatePath)) {
-      return [{ name: 'Default', directory: 'Default' }]
+    if (existsSync(localStatePath)) {
+      const profiles = parseChromiumProfiles(JSON.parse(readFileSync(localStatePath, 'utf8')))
+      if (profiles.length > 0) {
+        return profiles
+      }
     }
-    const raw = readFileSync(localStatePath, 'utf-8')
-    const localState = JSON.parse(raw)
-    const infoCache = localState?.profile?.info_cache
-    if (!infoCache || typeof infoCache !== 'object') {
-      return [{ name: 'Default', directory: 'Default' }]
-    }
-    const profiles: BrowserProfile[] = []
+  } catch {
+    // Older or partially written Local State files may not list profiles.
+  }
+  return [{ name: 'Default', directory: 'Default' }]
+}
+
+export function parseChromiumProfiles(localState: unknown): BrowserProfile[] {
+  const profile =
+    localState && typeof localState === 'object' && 'profile' in localState
+      ? localState.profile
+      : null
+  const infoCache =
+    profile && typeof profile === 'object' && 'info_cache' in profile ? profile.info_cache : null
+  const profiles: BrowserProfile[] = []
+  if (infoCache && typeof infoCache === 'object' && !Array.isArray(infoCache)) {
     for (const [dir, info] of Object.entries(infoCache)) {
-      // Why: Local State is external metadata, but profile dirs become path segments.
       if (!isSafeBrowserProfileDirectory(dir)) {
         continue
       }
-      const profileName = (info as { name?: string })?.name ?? dir
-      profiles.push({ name: profileName, directory: dir })
+      const name = info && typeof info === 'object' && 'name' in info ? info.name : undefined
+      profiles.push({
+        name: typeof name === 'string' && name.trim() ? name.trim() : dir,
+        directory: dir
+      })
     }
-    return profiles.length > 0 ? profiles : [{ name: 'Default', directory: 'Default' }]
-  } catch {
-    return [{ name: 'Default', directory: 'Default' }]
   }
+  return profiles
 }
 
 // ---------------------------------------------------------------------------

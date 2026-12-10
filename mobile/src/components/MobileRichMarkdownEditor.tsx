@@ -9,12 +9,15 @@ import {
   useState,
   type ForwardedRef
 } from 'react'
-import { StyleSheet, View } from 'react-native'
+import { View } from 'react-native'
 import { colors } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { openExternalLink } from '../platform/external-link'
 import { MobileRichMarkdownToolbar } from './MobileRichMarkdownToolbar'
 import { TextInputModal } from './TextInputModal'
 import {
+  ensureDocumentStyle,
   mountRichMarkdownWebDocument,
   type RichMarkdownWebDocument
 } from './rich-markdown/rich-markdown-web-document-mount'
@@ -34,6 +37,7 @@ export type MobileRichMarkdownEditorComponentProps = Omit<
   'onOpenLink'
 > & {
   onOpenLink?: (url: string) => void
+  toolbarAtBottom?: boolean
 }
 
 export type MobileRichMarkdownEditorHandle = {
@@ -57,9 +61,16 @@ export type MobileRichMarkdownEditorHandle = {
  * screen's own bar twice. The mount supplies no inset source, so there is nothing to report.
  */
 function MobileRichMarkdownEditorWebInner(
-  { content, editable, onChange, onOpenLink }: MobileRichMarkdownEditorComponentProps,
+  {
+    content,
+    editable,
+    onChange,
+    onOpenLink,
+    toolbarAtBottom
+  }: MobileRichMarkdownEditorComponentProps,
   ref: ForwardedRef<MobileRichMarkdownEditorHandle>
 ) {
+  const colorScheme = useMobileColorScheme()
   const hostRef = useRef<View>(null)
   const documentRef = useRef<RichMarkdownWebDocument | null>(null)
   // The document reports itself ready from inside the mount call, so the controller answers it —
@@ -198,10 +209,21 @@ function MobileRichMarkdownEditorWebInner(
     // prop above changes identity on each render.
   }, [])
 
+  useEffect(() => {
+    if (documentRef.current) {
+      ensureDocumentStyle()
+    }
+  }, [colorScheme])
+
   return (
     <View style={styles.container}>
-      <MobileRichMarkdownToolbar editable={editable} onCommand={runCommand} />
+      {!toolbarAtBottom ? (
+        <MobileRichMarkdownToolbar editable={editable} onCommand={runCommand} />
+      ) : null}
       <View ref={hostRef} style={styles.host} />
+      {toolbarAtBottom ? (
+        <MobileRichMarkdownToolbar editable={editable} onCommand={runCommand} />
+      ) : null}
       <TextInputModal
         visible={urlPromptKind !== null}
         title={urlPromptKind === null ? '' : RICH_MARKDOWN_URL_PROMPT_LABELS[urlPromptKind]}
@@ -218,7 +240,7 @@ function MobileRichMarkdownEditorWebInner(
 
 export const MobileRichMarkdownEditor = memo(forwardRef(MobileRichMarkdownEditorWebInner))
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   container: { flex: 1, minHeight: 0, backgroundColor: colors.bgBase },
   host: { flex: 1, minHeight: 0, backgroundColor: colors.bgBase }
-})
+}))
