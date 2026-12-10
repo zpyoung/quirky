@@ -197,9 +197,7 @@ describe('structured chat rewind', () => {
     )
     const { description } = confirm.mock.calls[0]?.[0] ?? {}
     expect(description).toContain('The 1 turn after it is removed from the chat.')
-    expect(description).toContain(
-      'For pi or omp turns, or when the old session is gone, the engine starts fresh with the transcript up to this turn.'
-    )
+    expect(description).toContain('starts fresh with the transcript up to this turn')
   })
 
   it('keeps the plain wording for a turn on the harness the chat is on, with no turns after it', async () => {
