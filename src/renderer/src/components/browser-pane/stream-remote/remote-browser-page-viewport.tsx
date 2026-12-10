@@ -49,6 +49,7 @@ export function RemoteBrowserPageViewport({
   keyboardProxyRef,
   feedbackBadgeRef,
   findOverlay,
+  onCloseFind,
   selectPopup,
   inputBlocked,
   pagePointer,
@@ -91,6 +92,7 @@ export function RemoteBrowserPageViewport({
   keyboardProxyRef: React.RefObject<HTMLTextAreaElement | null>
   feedbackBadgeRef: React.RefObject<BrowserPageFeedbackBadgeHandle | null>
   findOverlay?: React.ReactNode
+  onCloseFind: () => void
   selectPopup?: React.ReactNode
   inputBlocked?: boolean
   pagePointer?: BrowserScreencastPointer | null
@@ -273,6 +275,16 @@ export function RemoteBrowserPageViewport({
           ref={attachKeyboard}
           aria-label={translate('browser.remote.pageInput', 'Remote page input')}
           onKeyDown={(event) => {
+            if (
+              event.key === 'Escape' &&
+              !event.nativeEvent.isComposing &&
+              !event.metaKey &&
+              !event.ctrlKey &&
+              !event.altKey &&
+              !event.shiftKey
+            ) {
+              onCloseFind()
+            }
             if (touchKeyboard.isActive()) {
               touchKeyboard.proxyHandlers.onKeyDown(event, handleRemoteScreenshotKeyDown)
             } else {

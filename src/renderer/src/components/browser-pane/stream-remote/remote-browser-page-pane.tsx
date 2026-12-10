@@ -614,19 +614,8 @@ export function RemoteBrowserPagePane({
         handleRemotePointerDown={handleRemotePointerDown}
         handleRemotePointerUp={handleRemotePointerUp}
         handleRemoteContextMenu={handleRemoteContextMenu}
-        handleRemoteScreenshotKeyDown={(event) => {
-          if (
-            event.key === 'Escape' &&
-            !event.nativeEvent.isComposing &&
-            !event.metaKey &&
-            !event.ctrlKey &&
-            !event.altKey &&
-            !event.shiftKey
-          ) {
-            find.close()
-          }
-          handleRemoteScreenshotKeyDown(event)
-        }}
+        handleRemoteScreenshotKeyDown={handleRemoteScreenshotKeyDown}
+        onCloseFind={find.close}
         handleRemoteScreenshotPaste={handleRemoteScreenshotPaste}
         handleRemoteTextInput={handleRemoteTextInput}
         sendRemoteKeyboardInput={sendRemoteKeyboardInput}
