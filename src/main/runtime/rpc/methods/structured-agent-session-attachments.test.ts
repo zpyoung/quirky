@@ -135,6 +135,28 @@ describe('agentSessionAttachment.*', () => {
     expect(preview).toMatchObject({ ok: true, result: { isBinary: true, mimeType: 'image/png' } })
   })
 
+  it('reads text and binary attachments in bounded ranges without admitting paths outside the store', async () => {
+    const contents = Buffer.from('é'.repeat(200_000))
+    const path = await uploadBytes('Pasted text.txt', contents)
+    const read = async (offset: number) =>
+      result<{ contentBase64: string; eof: boolean; bytesRead: number }>(
+        await call('agentSessionAttachment.read', { path, offset }, CLIENT_A)
+      )
+    const first = await read(0)
+    const last = await read(first.bytesRead)
+    expect(first).toMatchObject({ bytesRead: 384 * 1024, eof: false })
+    expect(last.eof).toBe(true)
+    expect(
+      Buffer.concat([first, last].map((chunk) => Buffer.from(chunk.contentBase64, 'base64')))
+    ).toEqual(contents)
+    const outside = await call(
+      'agentSessionAttachment.read',
+      { path: join(root, 'file.txt'), offset: 0 },
+      CLIENT_A
+    )
+    expect(outside).toMatchObject({ ok: false })
+  })
+
   it('refuses a client that cannot read structured sessions', async () => {
     const response = await call(
       'agentSessionAttachment.uploadStart',

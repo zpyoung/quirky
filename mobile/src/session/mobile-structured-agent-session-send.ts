@@ -7,6 +7,10 @@ import {
   structuredAgentSessionSendBody,
   type StructuredAgentSessionAttachment
 } from '../../../src/shared/structured-agent-session-send-mutation'
+import {
+  CHAT_MESSAGE_TOO_LARGE,
+  structuredChatPromptFits
+} from '../../../src/shared/rpc-contract/structured-agent-session-message-params'
 import type { RpcClient } from '../transport/rpc-client'
 import type { MobileNativeChatSendOutcome } from './mobile-native-chat-send'
 import {
@@ -40,6 +44,11 @@ export async function sendMobileStructuredAgentSessionMessage(input: {
     input.onError('Message not sent')
     return 'rejected'
   }
+  const body = structuredAgentSessionSendBody(input.text, input.attachments, input.skills)
+  if (!structuredChatPromptFits(body.blocks)) {
+    input.onError(CHAT_MESSAGE_TOO_LARGE)
+    return 'rejected'
+  }
   // Each Send is a new action, under one operation id.
   const result = await requestStructuredAgentSessionMutation<AgentSessionSendResult>({
     client: input.client,
@@ -48,7 +57,7 @@ export async function sendMobileStructuredAgentSessionMessage(input: {
     sessionId: input.sessionId,
     expectedRuntimeFence: input.expectedRuntimeFence,
     fields: {
-      body: structuredAgentSessionSendBody(input.text, input.attachments, input.skills),
+      body,
       ...(input.delivery ? { delivery: input.delivery } : {}),
       ...(input.queuedAgent ? { queuedAgent: input.queuedAgent } : {}),
       ...(input.options ? { options: input.options } : {})

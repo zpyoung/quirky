@@ -16,6 +16,7 @@ import {
 } from '../../../src/shared/agent-session-create-capabilities'
 import { AGENT_SESSION_PERMISSION_MODES_RUNTIME_CAPABILITY } from '../../../src/shared/agent-session-permission-modes-capability'
 import {
+  AGENT_SESSION_ATTACHMENT_RANGES_CAPABILITY,
   AGENT_SESSION_PHONE_ATTACHMENTS_RUNTIME_CAPABILITY,
   AGENT_SESSION_INTERACTION_MODE_RUNTIME_CAPABILITY,
   AGENT_SESSION_QUEUE_SEND_ALL_RUNTIME_CAPABILITY,
@@ -56,6 +57,7 @@ export type StructuredAgentSessionHostSupport = {
   itemDetail: boolean
   /** The phone may upload files into the host's chat attachment store. */
   phoneAttachments: boolean
+  attachmentRanges?: boolean
   /** A chat may move to another harness in place; absent reads as an older host. */
   switchHarness?: boolean
   /** A send may name the skills it picked; absent reads as an older host, which refuses the field. */
@@ -91,6 +93,9 @@ export function structuredAgentSessionHostSupport(
     interactionMode: capabilities.includes(AGENT_SESSION_INTERACTION_MODE_RUNTIME_CAPABILITY),
     itemDetail: capabilities.includes(AGENT_SESSION_ITEM_DETAIL_RUNTIME_CAPABILITY),
     phoneAttachments: capabilities.includes(AGENT_SESSION_PHONE_ATTACHMENTS_RUNTIME_CAPABILITY),
+    ...(capabilities.includes(AGENT_SESSION_ATTACHMENT_RANGES_CAPABILITY)
+      ? { attachmentRanges: true }
+      : {}),
     switchHarness: capabilities.includes(AGENT_SESSION_SWITCH_HARNESS_RUNTIME_CAPABILITY),
     rewindUndo: capabilities.includes(AGENT_SESSION_REWIND_UNDO_RUNTIME_CAPABILITY),
     sendSkills: capabilities.includes(AGENT_SESSION_SEND_SKILLS_RUNTIME_CAPABILITY),

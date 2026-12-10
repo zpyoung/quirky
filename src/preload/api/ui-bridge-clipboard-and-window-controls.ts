@@ -1,4 +1,8 @@
-import type { AgentSessionAttachmentClipboardTarget } from '../../shared/agent-session-attachments'
+import type {
+  AgentSessionAttachmentClipboardTarget,
+  AgentSessionAttachmentUploadTarget
+} from '../../shared/agent-session-attachments'
+import type { LocalGeneratedChatAttachment } from '../../shared/native-chat-file-attachments'
 import { ipcRenderer, webFrame } from 'electron'
 import { historySwipeUiApi } from './ui-history-swipe-api'
 import {
@@ -93,6 +97,10 @@ export const uiClipboardAndWindowControlsApi = {
     ipcRenderer.invoke('clipboard:readText', options),
   readSelectionClipboardText: (options?: ReadClipboardTextOptions): Promise<string> =>
     ipcRenderer.invoke('clipboard:readSelectionText', options),
+  saveChatAttachment: (
+    payload: LocalGeneratedChatAttachment,
+    target?: AgentSessionAttachmentUploadTarget
+  ): Promise<string> => ipcRenderer.invoke('clipboard:saveChatAttachment', payload, target),
   saveClipboardImageAsTempFile: (args?: {
     connectionId?: string | null
     runtimeEnvironmentId?: string | null

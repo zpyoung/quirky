@@ -38,6 +38,7 @@ import type {
 import type { RuntimeUploadFileStreamRequest } from '../../shared/runtime-upload-staging-contract'
 import type {
   AgentSessionAttachmentPathUploadResult,
+  AgentSessionAttachmentProgress,
   AgentSessionAttachmentUploadTarget
 } from '../../shared/agent-session-attachments'
 import type {
@@ -240,8 +241,11 @@ export type FilesystemApi = {
     ) => Promise<ResolveDroppedPathsResult>
     /** Uploads client-local files into a paired server's store for one structured chat. */
     uploadPathsToAgentSessionAttachments: (
-      args: AgentSessionAttachmentUploadTarget & { paths: string[] }
+      args: AgentSessionAttachmentUploadTarget & { paths: string[]; transferId?: string }
     ) => Promise<AgentSessionAttachmentPathUploadResult>
+    onAgentSessionAttachmentProgress?: (
+      callback: (progress: AgentSessionAttachmentProgress) => void
+    ) => () => void
     /** Local roots resolve with the outcome; remote roots resolve undefined. */
     watchWorktree: (args: {
       worktreePath: string

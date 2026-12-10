@@ -4,10 +4,13 @@ import { nativeChatReplyFor, type NativeChatReply } from '../../../src/shared/na
 import { nativeChatMessagePlainText } from './mobile-native-chat-message-plain-text'
 import { MobileNativeChatImageViewer } from './MobileNativeChatImageViewer'
 import { MobileNativeChatMessageActionsSheet } from './MobileNativeChatMessageActionsSheet'
+import { MobileChatAttachmentSheet } from './MobileChatAttachmentSheet'
+import type { MobileNativeChatVisualSource } from './mobile-native-chat-visual-read'
 import {
   MobileNativeChatRowOverlaysContext,
   type MobileNativeChatMessageDetails,
-  type MobileNativeChatViewedImage
+  type MobileNativeChatViewedImage,
+  type MobileNativeChatViewedAttachment
 } from './mobile-native-chat-row-overlays'
 import {
   useMobileNativeChatConversationState,
@@ -21,24 +24,28 @@ export function MobileNativeChatRowOverlaysHost({
   fork,
   children,
   onReply,
-  replyAgent
+  replyAgent,
+  attachmentSource = null
 }: {
   conversation: MobileNativeChatConversation
   fork?: MobileChatFork
   children?: React.ReactNode
   onReply?: (reply: NativeChatReply) => void
   replyAgent?: string
+  attachmentSource?: MobileNativeChatVisualSource | null
 }): React.JSX.Element {
   // What a row opened belongs to the conversation it was opened in. The message is kept as it was
   // pressed, so the sheet reads its words once.
   const [shown, setShown] = useMobileNativeChatConversationState<{
     image?: MobileNativeChatViewedImage
+    attachment?: MobileNativeChatViewedAttachment
     actionsFor?: NativeChatMessage
     details?: MobileNativeChatMessageDetails
   }>(conversation)
   const overlays = useMemo(
     () => ({
       openImage: (image: MobileNativeChatViewedImage) => setShown({ image }),
+      openAttachment: (attachment: MobileNativeChatViewedAttachment) => setShown({ attachment }),
       openActions: (actionsFor: NativeChatMessage, details?: MobileNativeChatMessageDetails) =>
         setShown(details ? { actionsFor, details } : { actionsFor })
     }),
@@ -62,7 +69,14 @@ export function MobileNativeChatRowOverlaysHost({
             message.role === 'user' ? null : (replyAgent ?? null)
           )
         : null
-    return shown?.image ? (
+    return shown?.attachment ? (
+      <MobileChatAttachmentSheet
+        key={shown.attachment.path}
+        {...shown.attachment}
+        source={attachmentSource}
+        onClose={close}
+      />
+    ) : shown?.image ? (
       <MobileNativeChatImageViewer {...shown.image} onClose={close} />
     ) : shown?.actionsFor ? (
       <MobileNativeChatMessageActionsSheet
@@ -73,7 +87,7 @@ export function MobileNativeChatRowOverlaysHost({
         onClose={close}
       />
     ) : null
-  }, [fork, shown, setShown, onReply, replyAgent])
+  }, [fork, shown, setShown, onReply, replyAgent, attachmentSource])
   return (
     <MobileNativeChatRowOverlaysContext.Provider value={overlays}>
       {children}

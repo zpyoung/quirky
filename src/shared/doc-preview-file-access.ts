@@ -161,12 +161,16 @@ export async function readAuthorizedDocPreviewFile(
 export async function readAuthorizedDocPreviewFileChunk(
   request: DocPreviewFileTarget,
   offset: number,
-  length: number
+  length: number,
+  maxFileBytes?: number
 ): Promise<DocPreviewFileChunk> {
   const { handle, canonicalTarget, stats } = await openAuthorizedDocPreviewTarget(request)
   try {
     const mimeType = docPreviewBinaryMimeType(canonicalTarget)
-    if (stats.size > (mimeType ? DOC_PREVIEW_MAX_BINARY_BYTES : DOC_PREVIEW_MAX_TEXT_BYTES)) {
+    if (
+      stats.size >
+      (maxFileBytes ?? (mimeType ? DOC_PREVIEW_MAX_BINARY_BYTES : DOC_PREVIEW_MAX_TEXT_BYTES))
+    ) {
       throw new Error('file_too_large')
     }
     const buffer = Buffer.alloc(Math.min(length, Math.max(0, stats.size - offset)))

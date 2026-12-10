@@ -68,6 +68,7 @@ vi.mock('./MobileNativeChatMessage', () => ({ MobileNativeChatMessage: 'ChatMess
 vi.mock('./MobileNativeChatMessageActionsSheet', () => ({
   MobileNativeChatMessageActionsSheet: 'MessageActionsSheet'
 }))
+vi.mock('./MobileChatAttachmentSheet', () => ({ MobileChatAttachmentSheet: 'AttachmentSheet' }))
 vi.mock('./MobileNativeChatSaveDecisionSheet', () => ({
   MobileNativeChatSaveDecisionSheet: 'SaveDecisionSheet'
 }))
