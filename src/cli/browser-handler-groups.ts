@@ -10,6 +10,11 @@ export const BROWSER_HANDLER_GROUPS: readonly HandlerGroup[] = [
     load: async () => (await import('./handlers/browser-identity.js')).BROWSER_IDENTITY_HANDLERS
   },
   {
+    name: 'browser-extension',
+    keys: ['extension list', 'extension reload'],
+    load: async () => (await import('./handlers/browser-extension.js')).BROWSER_EXTENSION_HANDLERS
+  },
+  {
     name: 'browser-nav',
     keys: QUIRKY_BROWSER_CLI_COMMAND_KEYS['browser-nav'],
     load: async () => (await import('./handlers/browser-nav.js')).BROWSER_NAV_HANDLERS

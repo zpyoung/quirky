@@ -75,4 +75,30 @@ describe('useDocumentAppearance', () => {
     expect(mocks.buildAppFontFamily).toHaveBeenCalledTimes(2)
     unmount()
   })
+
+  it('paints Match Terminal on the document and removes its tokens when Graphite returns', () => {
+    const { unmount } = renderHook(() => useDocumentAppearance())
+    const root = document.documentElement
+    act(() => {
+      const settings = useAppStore.getState().settings!
+      useAppStore.setState({
+        settings: {
+          ...settings,
+          appThemeDark: 'match-terminal',
+          terminalColorOverrides: { background: '#f1eee7', foreground: '#151515' }
+        }
+      })
+    })
+    expect(root.style.getPropertyValue('--background')).toBe('#f1eee7')
+    expect(root.style.getPropertyValue('--worktree-sidebar')).toBe('#f1eee7')
+    expect(mocks.applyDocumentTheme).toHaveBeenLastCalledWith('light')
+    act(() => {
+      const settings = useAppStore.getState().settings!
+      useAppStore.setState({ settings: { ...settings, appThemeDark: 'graphite' } })
+    })
+    expect(root.style.getPropertyValue('--background')).toBe('')
+    expect(root.style.getPropertyValue('--worktree-sidebar')).toBe('')
+    expect(mocks.applyDocumentTheme).toHaveBeenLastCalledWith('dark')
+    unmount()
+  })
 })

@@ -33,6 +33,7 @@ import type { BrowserFindSource } from '../../shared/browser-find-source'
 import type {
   BrowserHistoryNavigateCommand,
   BrowserPageCommandTarget,
+  BrowserTabCloseRequest,
   BrowserPageTabShortcut
 } from '../../shared/browser-page-command-target'
 import type { BrowserPageZoomCommand } from '../../shared/browser-page-zoom'
@@ -131,9 +132,7 @@ export type UiCommandEventApi = {
     }) => void
   ) => () => void
   replyTabSetProfile: (reply: { requestId: string; error?: string }) => void
-  onRequestTabClose: (
-    callback: (data: { requestId: string; tabId: string | null; worktreeId?: string }) => void
-  ) => () => void
+  onRequestTabClose: (callback: (data: BrowserTabCloseRequest) => void) => () => void
   replyTabClose: (reply: {
     requestId: string
     error?: string

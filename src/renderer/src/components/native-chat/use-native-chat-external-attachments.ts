@@ -28,6 +28,13 @@ import { userNamedFileAccess } from '@/lib/local-file-access'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { findTerminalTabWorktreeId } from './native-chat-file-link'
 import { isNativeChatImageAttachmentPath } from './native-chat-image-paste'
+import { basename } from '@/lib/path'
+import {
+  CHAT_PHOTO_CONVERSION_EXTENSION,
+  chatStoredFileName
+} from '../../../../shared/native-chat-file-attachments'
+import { toast } from 'sonner'
+import { extractIpcErrorMessage } from '@/lib/ipc-error'
 import type { CapturedNativeChatDrop } from './native-chat-pane-file-drop'
 
 export type UseNativeChatExternalAttachmentsArgs = {
@@ -182,11 +189,13 @@ export function useNativeChatExternalAttachments({
           return
         }
         const pending = [...reserved]
+        const failed = new Set<string>()
         try {
           if (pending.length === 0) {
             return
           }
           const readable: typeof pending = []
+          const conversionNotices: string[] = []
           for (const entry of pending) {
             if (disabledRef.current) {
               return
@@ -197,10 +206,55 @@ export function useNativeChatExternalAttachments({
             }
             try {
               await window.api.fs.stat({ filePath: entry.path, access: userNamedFileAccess() })
+              if (
+                chips.updateUpload &&
+                owner.kind === 'local' &&
+                owner.structuredSessionId &&
+                !chatStoredFileName(entry.path) &&
+                (!isNativeChatImageAttachmentPath(entry.path) ||
+                  CHAT_PHOTO_CONVERSION_EXTENSION.test(entry.path))
+              ) {
+                const stored = await window.api.ui.saveChatAttachment({
+                  kind: 'file',
+                  path: entry.path
+                })
+                if (CHAT_PHOTO_CONVERSION_EXTENSION.test(entry.path)) {
+                  conversionNotices.push(
+                    isNativeChatImageAttachmentPath(stored)
+                      ? `Converted ${basename(entry.path)} to JPEG.`
+                      : `Could not convert ${basename(entry.path)}; attached the original file.`
+                  )
+                }
+                readable.push({ ...entry, path: stored })
+                continue
+              }
               readable.push(entry)
-            } catch {
-              // Skip unreadable paths, matching workspace composer drops.
-              chips.drop(entry.chipId)
+            } catch (error) {
+              let retried = false
+              if (
+                ownerStillCurrent() &&
+                chips.updateUpload?.(entry.chipId, {
+                  uploadFailure: {
+                    message: extractIpcErrorMessage(error, nativeChatAttachmentUnreadableNotice()),
+                    retry: () => {
+                      if (retried) {
+                        return
+                      }
+                      retried = true
+                      if (disabledRef.current || !ownerStillCurrent()) {
+                        chips.drop(entry.chipId)
+                        setNotice(nativeChatAttachmentOwnerChangedNotice())
+                      } else if (chips.updateUpload?.(entry.chipId, { uploadFailure: undefined })) {
+                        void run([entry])
+                      }
+                    }
+                  }
+                })
+              ) {
+                failed.add(entry.chipId)
+              } else {
+                chips.drop(entry.chipId)
+              }
             }
           }
           if (disabledRef.current) {
@@ -211,7 +265,9 @@ export function useNativeChatExternalAttachments({
             return
           }
           if (readable.length === 0) {
-            setNotice(nativeChatAttachmentUnreadableNotice())
+            if (failed.size === 0) {
+              setNotice(nativeChatAttachmentUnreadableNotice())
+            }
             return
           }
           const prepared = pending.splice(0)
@@ -237,11 +293,16 @@ export function useNativeChatExternalAttachments({
               }
             }
           )
+          if (conversionNotices.length) {
+            toast.info(conversionNotices.join(' '))
+          }
         } catch {
           setNotice(nativeChatAttachmentUnreadableNotice())
         } finally {
           for (const { chipId } of pending) {
-            chips.drop(chipId)
+            if (!failed.has(chipId) || !ownerStillCurrent()) {
+              chips.drop(chipId)
+            }
           }
         }
       }

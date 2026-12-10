@@ -20,7 +20,7 @@ import {
   getRegisteredPairedBrowserTabCreator,
   loadPairedBrowserTabCreator
 } from './paired-browser-tab-creator'
-import { findGroupAndWorktree } from '../tab-group-state'
+import { resolveTabCreationTarget } from '../tab-group-state'
 import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/layout-owner-switch'
 import { recordBrowserTabOpen } from './browser-layout-owner-commands'
 import { browserTabOpenView } from './browser-tab-open-view'
@@ -165,14 +165,15 @@ export function createBrowserTabActions(
       return browserTab
     },
 
-    openNewBrowserTabInActiveWorkspace: async (groupId, splitDirection) => {
+    openNewBrowserTabInActiveWorkspace: async (target, splitDirection) => {
       const state = get()
-      // Why: the invoking group owns its workspace; global selection may already point elsewhere.
-      const groupWorktreeId = findGroupAndWorktree(state.groupsByWorktree, groupId)?.worktreeId
-      if (splitDirection && !groupWorktreeId) {
+      const { worktreeId, groupId } = resolveTabCreationTarget(state, target)
+      if (
+        splitDirection &&
+        (!worktreeId || !state.groupsByWorktree[worktreeId]?.some((group) => group.id === groupId))
+      ) {
         throw closedSourcePaneError()
       }
-      const worktreeId = groupWorktreeId ?? state.activeWorktreeId
       if (!worktreeId) {
         return
       }
@@ -183,7 +184,8 @@ export function createBrowserTabActions(
         throw new Error(browserAvailability.reason)
       }
       const defaultUrl = state.browserDefaultUrl ?? 'about:blank'
-      const split = splitDirection ? { sourceGroupId: groupId, splitDirection } : undefined
+      const split =
+        splitDirection && groupId ? { sourceGroupId: groupId, splitDirection } : undefined
       const runtimeEnvironmentId = runtimeEnvironmentIdWithLegacyFallbackUnlessTwin(
         state,
         worktreeId

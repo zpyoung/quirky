@@ -13,6 +13,7 @@ import { SettingsRow, SettingsSubsectionHeader } from './SettingsFormControls'
 import { SCROLLBACK_PRESETS_ROWS } from './SettingsConstants'
 import { SearchableSetting } from './SearchableSetting'
 import { TerminalMacKeyboardSection } from './TerminalMacKeyboardSection'
+import { TerminalLimitSetting } from './TerminalLimitSetting'
 import { translate } from '@/i18n/i18n'
 
 type TerminalAdvancedSectionProps = {
@@ -92,6 +93,7 @@ export function TerminalAdvancedSection({
       />
 
       <div className="divide-y divide-border/40">
+        <TerminalLimitSetting />
         <SearchableSetting
           title={translate('auto.components.settings.TerminalPane.9df53f7c14', 'Scrollback Rows')}
           description={translate(

@@ -152,6 +152,7 @@ export function BrowserPagePane({
   const {
     focusAddressBarNow,
     focusGuestNow: focusWebviewNow,
+    cancelAddressBarFocusGrab,
     keepAddressBarFocusRef
   } = useBrowserPageChromeFocus({
     browserTabId: browserTab.id,
@@ -323,6 +324,8 @@ export function BrowserPagePane({
       // Why: hidden panes stay paintable (automation/mobile) but must not stay keyboard-focusable.
       inert={!isActive}
       aria-hidden={!isActive}
+      // A user's toolbar click takes precedence over the initial blank-tab focus retries.
+      onPointerDownCapture={cancelAddressBarFocusGrab}
     >
       {/* IPC-driven context menu in a Portal so position:fixed escapes ancestor transform/backdrop-filter containing blocks. */}
       <BrowserPageContextMenu
@@ -340,6 +343,7 @@ export function BrowserPagePane({
         worktreeId={worktreeId}
         sessionProfileId={sessionProfileId}
         isActive={isActive}
+        extensionPanelSlot={inputLocked ? null : (pageViewport?.extensionSplit ?? null)}
         webviewRef={webviewRef}
         addressBarInputRef={addressBarInputRef}
         dismissAddressBarSuggestionsRef={dismissAddressBarSuggestionsRef}

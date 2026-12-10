@@ -2,6 +2,9 @@
 // The creation owner (the terminal daemon) calls it only on the branch that is
 // about to fork, so attach and adoption are never charged.
 
+import { TERMINAL_HOST_CAP_HINT } from './terminal-spawn-error-copy'
+import { WORKTREE_TERMINALS_SLEEPING_ERROR } from './worktree-terminals-sleeping-error'
+
 export type SpawnIntent = 'interactive' | 'user-resume' | 'automatic-restore' | 'automation'
 
 export type SpawnCharge = 'interactive' | 'user' | 'automatic'
@@ -83,7 +86,7 @@ export function isRestoreSpawnIntent(value: unknown): value is RestoreSpawnInten
   return typeof value === 'string' && RESTORE_SPAWN_INTENTS.some((intent) => intent === value)
 }
 
-export type SpawnDeferralReason = 'paused' | 'live_cap' | 'pressure' | 'deadline'
+export type SpawnDeferralReason = 'paused' | 'live_cap' | 'pressure' | 'deadline' | 'sleeping'
 
 /** Sent only to requests that declared an intent; the fork never started. */
 export const TERMINAL_SPAWN_DEFERRED_CODE = 'terminal_spawn_deferred'
@@ -106,8 +109,17 @@ export function parseTerminalSpawnDeferral(message: string): SpawnDeferralReason
 }
 
 /** Finds a deferral in a spawn error, whether an RPC failure or the local IPC's wrapped message. */
-export function readTerminalSpawnDeferral(error: unknown): SpawnDeferralReason | null {
+export function readTerminalSpawnDeferral(
+  error: unknown,
+  knownRestore = false
+): SpawnDeferralReason | null {
   const message = error instanceof Error ? error.message : typeof error === 'string' ? error : ''
+  if (message.includes(WORKTREE_TERMINALS_SLEEPING_ERROR)) {
+    return 'sleeping'
+  }
+  if (knownRestore && message.includes(TERMINAL_HOST_CAP_HINT)) {
+    return 'live_cap'
+  }
   const index = message.indexOf(TERMINAL_SPAWN_DEFERRED_PREFIX)
   return index === -1 ? null : parseTerminalSpawnDeferral(message.slice(index).split(/\s/)[0])
 }

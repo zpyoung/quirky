@@ -225,6 +225,19 @@
       }
     },
     "terminal": {
+      "limit": {
+        "label": "同时运行的终端上限",
+        "description": "限制此主机上所有项目可启动的新终端数量。降低上限不会关闭正在运行的终端。",
+        "keywordCapacity": "容量",
+        "disconnected": "重新连接到此主机以查看或更改终端上限。",
+        "unsupported": "此主机不支持更改终端上限。",
+        "environment": "要在此处更改上限，请先移除此主机上设置上限的环境变量。",
+        "system": "系统 PTY 上限：{{value}}（与其他应用共享的总容量）。",
+        "savedUnreadable": "无法读取已保存的上限。输入数字以替换它。",
+        "failed": "无法确认终端上限。",
+        "range": "请输入 1 到 {{maximum}} 之间的整数。",
+        "retry": "刷新"
+      },
       "optionLayoutAlt": "ABC 或 U.S. — Option 键发送 Alt/Esc 序列",
       "optionLayoutCompose": "此布局使用 Option 键输入 @、€、[、] 等字符",
       "optionLayoutUnknown": "未知布局 — Option 键输入字符（安全的默认设置）",
@@ -268,7 +281,25 @@
         "noSpaceHint": "未包含空格：双击将跨空格选择。"
       }
     },
+    "appThemeBackground": {
+      "label": "背景图片",
+      "description": "选择终端和聊天的背景图片。降低背景不透明度即可显示。",
+      "choose": "选择图片…",
+      "replace": "更换图片…",
+      "remove": "移除图片",
+      "invalidImage": "请选择静态 PNG、JPEG 或 WebP 图片（至少 640 × 360，最大 2 MB）。",
+      "error": "无法更换背景图片。"
+    },
     "appearance": {
+      "appTheme": {
+        "graphite": "Graphite",
+        "light": "浅色主题",
+        "dark": "深色主题",
+        "search": "搜索主题…",
+        "description": "选择此模式的应用配色。选择匹配终端后，整个窗口将使用终端配色。",
+        "unavailable": "主题不可用（正在使用 Graphite）",
+        "sidebarTintDescription": "使用应用主题，或为左侧边栏添加色调。"
+      },
       "language": {
         "title": "语言",
         "description": "选择 Quirky 界面使用的语言。",
@@ -3741,7 +3772,8 @@
           },
           "TerminalSleepingPaneOverlay": {
             "pausedDetail": "由于主机意外停止，自动恢复已暂停。您的会话已保存。",
-            "liveCapDetail": "此主机上已有足够多的智能体在运行。您的会话已保存。",
+            "liveCapDetail": "此主机已达到运行终端或恢复会话的上限。您的会话已保存。",
+            "sleepingDetail": "此工作区已休眠。恢复工作区即可启动此终端。",
             "pressureDetail": "主机负载过高。您的会话已保存。",
             "deadlineDetail": "主机正忙于恢复其他终端。您的会话已保存。",
             "title": "休眠中 — 点击恢复",
@@ -7068,7 +7100,6 @@
           "0f28e7b30c": "选择 Quirky 在应用程序窗口中的外观。",
           "leftSidebarAppearance": {
             "title": "左侧边栏外观",
-            "rowDescription": "让左侧边栏匹配终端、保持默认，或使用色调。",
             "default": "默认",
             "matchTerminal": "匹配终端",
             "tinted": "色调",
@@ -9486,9 +9517,7 @@
             },
             "leftSidebarAppearance": {
               "title": "左侧边栏外观",
-              "description": "让左侧边栏匹配终端、保持默认，或使用色调。",
               "project": "项目",
-              "terminal": "终端",
               "background": "背景",
               "tint": "着色"
             },

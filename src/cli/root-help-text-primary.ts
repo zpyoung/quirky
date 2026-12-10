@@ -277,6 +277,8 @@ export const ROOT_HELP_TEXT_PRIMARY = [
   '  tab profile show          Show the profile bound to a browser tab',
   '  tab profile use-default   Switch a browser tab back to the default profile',
   '  tab profile clone         Clone a browser tab into another profile',
+  '  extension list            List installed browser extensions',
+  '  extension reload          Reload an installed browser extension',
   '  tab switch                Switch the active browser tab by --index or --page',
   '  tab close                 Close a browser tab by --index/--page or the current tab',
   '  snapshot                  Accessibility snapshot with element refs (e.g. @e1, @e2)',

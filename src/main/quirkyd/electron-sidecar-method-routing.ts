@@ -1,4 +1,6 @@
 export const TARGETLESS_BROWSER_METHODS: Record<string, true> = {
+  browserExtensionList: true,
+  browserExtensionReload: true,
   browserProfileClearGoogleCookies: true,
   browserProfileClearDefaultCookies: true,
   browserProfileClearCookies: true,

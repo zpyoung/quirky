@@ -59,7 +59,8 @@ async function readOneTitle(
     const title = {
       agent: request.agent,
       sessionId: request.sessionId,
-      title: session.title.trim()
+      title: session.title.trim(),
+      ...(session.titleKind ? { kind: session.titleKind } : {})
     }
     cache?.set(title)
     return title

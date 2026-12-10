@@ -131,6 +131,7 @@ function DialogContent({
       <DialogPrimitive.Content
         data-slot="dialog-content"
         data-size={size}
+        data-surface={surface ?? 'default'}
         // Why: bg-background in dark mode is the same color as the canvas, and
         // border-border/50 is ~3.5% white over that canvas — both invisible.
         // A translucent surface, solid 14% border, dual shadow, and 2xl backdrop

@@ -14,3 +14,10 @@ export type BrowserPageTabShortcut = Pick<
   WindowShortcutInput,
   'key' | 'code' | 'alt' | 'meta' | 'control' | 'shift' | 'doubleTapModifier'
 >
+
+export type BrowserTabCloseRequest = {
+  requestId: string
+  tabId: string | null
+  worktreeId?: string
+  expectedGuestId?: number
+}

@@ -248,6 +248,15 @@ export function useBrowserPageWebviewLifecycle({
   useEffect(() => () => setBrowserGuestVisible(browserTabId, false), [browserTabId])
 
   useEffect(() => {
+    if (isActive) {
+      // Creation and restore can select this pane without calling the store's tab-switch action.
+      void window.api?.browser
+        ?.notifyActiveTabChanged?.({ browserPageId: browserTabId })
+        .catch(() => {})
+    }
+  }, [browserTabId, isActive])
+
+  useEffect(() => {
     const becamePaintable = isPaintable && !wasPaintableForGuestValidationRef.current
     wasPaintableForGuestValidationRef.current = isPaintable
     if (becamePaintable) {

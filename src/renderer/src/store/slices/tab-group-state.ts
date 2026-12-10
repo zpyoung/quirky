@@ -3,6 +3,7 @@ import type { WorkspaceSessionState } from '../../../../shared/workspace-session
 import { createBrowserUuid } from '@/lib/browser-uuid'
 import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
 import { workspaceRootGroupId } from '../../../../shared/workspace-layout/workspace-layout-minted-ids'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/constants'
 
 export function findTabAndWorktree(
   tabsByWorktree: Record<string, Tab[]>,
@@ -37,6 +38,25 @@ export function findGroupAndWorktree(
     }
   }
   return null
+}
+
+export type TabCreationTarget = string | { worktreeId: string; groupId?: string }
+
+export function resolveTabCreationTarget(
+  state: { activeWorktreeId: string | null; groupsByWorktree: Record<string, TabGroup[]> },
+  target: TabCreationTarget
+): { worktreeId: string | null; groupId?: string } {
+  if (typeof target !== 'string') {
+    return target
+  }
+  const { activeWorktreeId, groupsByWorktree } = state
+  const worktreeId =
+    activeWorktreeId && findGroupForTab(groupsByWorktree, activeWorktreeId, target)
+      ? activeWorktreeId
+      : findGroupForTab(groupsByWorktree, FLOATING_TERMINAL_WORKTREE_ID, target)
+        ? FLOATING_TERMINAL_WORKTREE_ID
+        : (findGroupAndWorktree(groupsByWorktree, target)?.worktreeId ?? activeWorktreeId)
+  return { worktreeId, groupId: target }
 }
 
 export function findTabByEntityInGroup(

@@ -1,3 +1,4 @@
+import { appThemeSettingsUpdate } from '../../../../shared/app-theme-settings'
 import {
   isAgentChatPermissionMode,
   normalizeAgentNativeChatPermissionModes
@@ -175,6 +176,7 @@ export function mergeSettings(
   const merged = {
     ...base,
     ...updates,
+    ...appThemeSettingsUpdate(base, updates),
     notifications: {
       // Why: browser-stored settings can predate a newer notification field.
       ...defaults.notifications,

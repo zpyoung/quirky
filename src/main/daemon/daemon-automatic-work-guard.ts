@@ -9,6 +9,7 @@ import { AutomaticWorkRunMarker } from './automatic-work-run-marker-store'
 import type { AutomaticWorkRequestType } from './daemon-automatic-work-protocol'
 import { DaemonProcessGrowthMonitor } from './daemon-process-growth-monitor'
 import { HostTerminalLedger, resolveMaxHostTerminals } from './host-terminal-ledger'
+import type { HostTerminalPolicy } from './host-terminal-policy'
 import { LegacyRestoreRecords, legacyRestoreRecordsPathFor } from './legacy-restore-records'
 import { TerminalSpawnGate, type TerminalSpawnAdmissionMode } from './terminal-spawn-gate'
 
@@ -16,6 +17,7 @@ type DaemonAutomaticWorkGuardOptions = {
   markerPath: string | undefined
   /** Where every daemon on this host shares its terminal count; undefined caps this one alone. */
   hostTerminalLedgerDir?: string | undefined
+  terminalLimitPolicy?: HostTerminalPolicy
   mode: TerminalSpawnAdmissionMode
   log: { log: (event: string, details: Record<string, unknown>) => void }
   listSessions: () => readonly { sessionId: string; pid: number | null }[]
@@ -36,6 +38,7 @@ export class DaemonAutomaticWorkGuard {
   private pressurePausedSince: number | null = null
 
   constructor(private readonly options: DaemonAutomaticWorkGuardOptions) {
+    const terminalPolicy = options.terminalLimitPolicy
     this.marker = new AutomaticWorkRunMarker(options.markerPath, options.log, options.ownsEndpoint)
     this.legacyRestores = new LegacyRestoreRecords(
       options.markerPath ? legacyRestoreRecordsPathFor(options.markerPath) : undefined,
@@ -59,7 +62,9 @@ export class DaemonAutomaticWorkGuard {
       legacyRestores: this.legacyRestores,
       hostTerminals: new HostTerminalLedger({
         dir: options.hostTerminalLedgerDir ?? null,
-        maxTerminals: resolveMaxHostTerminals(),
+        maxTerminals: terminalPolicy
+          ? () => terminalPolicy.admissionMaximum()
+          : resolveMaxHostTerminals(),
         log: (event, details) => options.log.log(event, details)
       })
     })
@@ -108,13 +113,13 @@ export class DaemonAutomaticWorkGuard {
     const before = this.automaticWorkMode()
     this.marker.resume()
     this.pressurePausedSince = null
-    this.gate.onPressureChanged()
+    this.gate.recheckWaiters()
     return { ...this.status(), cleared: before.kind === 'paused' ? before : null }
   }
 
   private onPressureChanged(level: HostPressureLevel): void {
     this.options.log.log('process-growth-level', { level })
-    this.gate.onPressureChanged()
+    this.gate.recheckWaiters()
   }
 
   private automaticWorkMode(): AutomaticWorkMode {

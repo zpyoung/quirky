@@ -33,5 +33,15 @@ export function nativeChatAttachmentOwnerUnchanged(
     // Why: an image saved on one server is unreadable on another.
     return captured.clipboardImageEnvironmentId === current.clipboardImageEnvironmentId
   }
+  if (captured.kind === 'runtime-session' && current.kind === 'runtime-session') {
+    return (
+      captured.environmentId === current.environmentId &&
+      captured.sessionId === current.sessionId &&
+      captured.pairingRevision === current.pairingRevision
+    )
+  }
+  if (captured.kind === 'local' && current.kind === 'local') {
+    return captured.structuredSessionId === current.structuredSessionId
+  }
   return captured.kind === current.kind && captured.kind !== 'not-ready'
 }

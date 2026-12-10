@@ -59,7 +59,8 @@ export const ActivateTab = WorktreeTabSelector.extend({
 export const CloseTab = ActivateTab.extend({
   // Why: optional preserves authenticated legacy user closes; lifecycle intent
   // uses the additive evidence-bearing method instead.
-  reason: z.literal('user').optional()
+  reason: z.enum(['user', 'replay']).optional(),
+  force: z.literal(true).optional()
 })
 
 export const CloseLifecycleTab = ActivateTab.extend({

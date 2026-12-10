@@ -20,6 +20,7 @@ import {
 import { isUnknownRequestTypeError } from './daemon-endpoint-errors'
 import type { AutomaticWorkRequestType } from './daemon-automatic-work-protocol'
 import type { DaemonAsyncIoStatus } from '../../shared/daemon-async-io-health'
+import type { TerminalLimitStatus, TerminalLimitUpdate } from '../../shared/terminal-limit-policy'
 
 export class DaemonPtyAdapter extends DaemonPtyDaemonRecovery implements IPtyProvider {
   constructor(opts: DaemonPtyAdapterOptions) {
@@ -220,6 +221,32 @@ export class DaemonPtyAdapter extends DaemonPtyDaemonRecovery implements IPtyPro
         )
       }
     })
+  }
+
+  async terminalLimit(update?: TerminalLimitUpdate): Promise<TerminalLimitStatus | null> {
+    await this.ensureConnected()
+    const nonce = this.getDaemonIdentity()?.launchNonce
+    if (update && update.daemonNonce !== nonce) {
+      throw new Error('Terminal host changed. Refresh the setting and try again.')
+    }
+    if (!nonce) {
+      return null
+    }
+    try {
+      const status = await this.client.request<TerminalLimitStatus>(
+        update ? 'setTerminalLimit' : 'terminalLimitStatus',
+        update
+      )
+      if (status.daemonNonce !== nonce || this.getDaemonIdentity()?.launchNonce !== nonce) {
+        throw new Error('Terminal host changed. Refresh the setting and try again.')
+      }
+      return status
+    } catch (error) {
+      if (isUnknownRequestTypeError(error)) {
+        return null
+      }
+      throw error
+    }
   }
 
   async getAutomaticWorkStatus(): Promise<AutomaticWorkStatus | null> {

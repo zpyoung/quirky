@@ -4,9 +4,6 @@ import type { Tab } from '../../../shared/tab-types'
 import type { TerminalTab } from '../../../shared/terminal-tab-types'
 import {
   countVisibleFloatingWorkspaceItems,
-  createFloatingWorkspaceBrowserTab,
-  createFloatingWorkspaceMarkdownTab,
-  createFloatingWorkspaceTerminalTab,
   handleEmptyFloatingWorkspacePanelCloseShortcut,
   isFloatingWorkspacePanelFocused,
   isFloatingWorkspacePanelShortcut,
@@ -22,32 +19,14 @@ import {
 } from './floating-workspace-shortcut-policy'
 
 const activateWebRuntimeSessionTabMock = vi.hoisted(() => vi.fn())
-const createWebRuntimeSessionBrowserTabMock = vi.hoisted(() => vi.fn())
-const createWebRuntimeSessionTerminalMock = vi.hoisted(() => vi.fn())
-const createUntitledMarkdownFileWithTemplateSelectionMock = vi.hoisted(() => vi.fn())
 const focusTerminalTabSurfaceMock = vi.hoisted(() => vi.fn())
 const isWebRuntimeSessionActiveMock = vi.hoisted(() => vi.fn())
 
 vi.mock('@/runtime/web-runtime-session-tab-lifecycle', () => ({
   activateWebRuntimeSessionTab: activateWebRuntimeSessionTabMock
 }))
-vi.mock('@/runtime/web-runtime-browser-creation', () => ({
-  createWebRuntimeSessionBrowserTab: createWebRuntimeSessionBrowserTabMock
-}))
-vi.mock('@/runtime/web-runtime-terminal-creation', () => ({
-  createWebRuntimeSessionTerminal: createWebRuntimeSessionTerminalMock
-}))
 vi.mock('@/runtime/web-runtime-session-environment', () => ({
   isWebRuntimeSessionActive: isWebRuntimeSessionActiveMock
-}))
-
-vi.mock('./create-untitled-markdown', () => ({
-  createUntitledMarkdownFileWithTemplateSelection:
-    createUntitledMarkdownFileWithTemplateSelectionMock
-}))
-
-vi.mock('./connection-context', () => ({
-  getConnectionId: vi.fn(() => null)
 }))
 
 vi.mock('./focus-terminal-tab-surface', () => ({
@@ -439,145 +418,6 @@ describe('matchFloatingWorkspacePanelChord', () => {
         { context: 'app' }
       )
     ).toBeNull()
-  })
-})
-
-describe('createFloatingWorkspaceTerminalTab', () => {
-  beforeEach(() => {
-    activateWebRuntimeSessionTabMock.mockReset()
-    createWebRuntimeSessionTerminalMock.mockReset()
-    focusTerminalTabSurfaceMock.mockReset()
-    isWebRuntimeSessionActiveMock.mockReset()
-  })
-
-  it('creates and focuses a local floating workspace terminal in the active floating group', async () => {
-    const store = {
-      activeGroupIdByWorktree: { [FLOATING_TERMINAL_WORKTREE_ID]: 'floating-group' },
-      settings: { activeRuntimeEnvironmentId: null },
-      createTab: vi.fn(),
-      activateTab: vi.fn()
-    }
-    createWebRuntimeSessionTerminalMock.mockResolvedValue(false)
-
-    await createFloatingWorkspaceTerminalTab(store)
-
-    expect(createWebRuntimeSessionTerminalMock).not.toHaveBeenCalled()
-    expect(store.createTab).toHaveBeenCalledWith(
-      FLOATING_TERMINAL_WORKTREE_ID,
-      'floating-group',
-      undefined,
-      { id: expect.any(String) }
-    )
-    // Why: createTab itself activates the new tab within the floating group.
-    expect(store.activateTab).not.toHaveBeenCalled()
-    expect(focusTerminalTabSurfaceMock).toHaveBeenCalledWith(store.createTab.mock.calls[0][3].id)
-  })
-
-  it('ignores the active runtime and keeps floating workspace terminals local', async () => {
-    const store = {
-      activeGroupIdByWorktree: { [FLOATING_TERMINAL_WORKTREE_ID]: 'floating-group' },
-      settings: { activeRuntimeEnvironmentId: 'env-1' },
-      createTab: vi.fn(),
-      activateTab: vi.fn()
-    }
-    createWebRuntimeSessionTerminalMock.mockResolvedValue(true)
-
-    await createFloatingWorkspaceTerminalTab(store, 'pwsh')
-
-    expect(createWebRuntimeSessionTerminalMock).not.toHaveBeenCalled()
-    expect(store.createTab).toHaveBeenCalledWith(
-      FLOATING_TERMINAL_WORKTREE_ID,
-      'floating-group',
-      'pwsh',
-      { id: expect.any(String) }
-    )
-    // Why: createTab itself activates the new tab within the floating group.
-    expect(store.activateTab).not.toHaveBeenCalled()
-    expect(focusTerminalTabSurfaceMock).toHaveBeenCalledWith(store.createTab.mock.calls[0][3].id)
-  })
-})
-
-describe('createFloatingWorkspaceBrowserTab', () => {
-  beforeEach(() => {
-    createWebRuntimeSessionBrowserTabMock.mockReset()
-  })
-
-  it('creates floating browser tabs in the active floating group', async () => {
-    const store = {
-      activeGroupIdByWorktree: { [FLOATING_TERMINAL_WORKTREE_ID]: 'floating-group' },
-      browserDefaultUrl: 'about:blank',
-      settings: { activeRuntimeEnvironmentId: null },
-      createBrowserTab: vi.fn()
-    }
-    createWebRuntimeSessionBrowserTabMock.mockResolvedValue(false)
-
-    await createFloatingWorkspaceBrowserTab(store)
-
-    expect(createWebRuntimeSessionBrowserTabMock).not.toHaveBeenCalled()
-    expect(store.createBrowserTab).toHaveBeenCalledWith(
-      FLOATING_TERMINAL_WORKTREE_ID,
-      'about:blank',
-      {
-        title: 'New Browser Tab',
-        focusAddressBar: true,
-        targetGroupId: 'floating-group',
-        browserRuntimeEnvironmentId: null
-      }
-    )
-  })
-})
-
-describe('createFloatingWorkspaceMarkdownTab', () => {
-  beforeEach(() => {
-    createUntitledMarkdownFileWithTemplateSelectionMock.mockReset()
-  })
-
-  it('creates floating markdown tabs without activating the main workspace', async () => {
-    const fileInfo = {
-      filePath: '/tmp/quirky/floating-workspace/untitled.md',
-      relativePath: 'untitled.md',
-      worktreeId: FLOATING_TERMINAL_WORKTREE_ID,
-      language: 'markdown',
-      isUntitled: true,
-      mode: 'edit'
-    }
-    const store = {
-      activeGroupIdByWorktree: { [FLOATING_TERMINAL_WORKTREE_ID]: 'floating-group' },
-      openFile: vi.fn()
-    }
-    createUntitledMarkdownFileWithTemplateSelectionMock.mockResolvedValue(fileInfo)
-
-    await createFloatingWorkspaceMarkdownTab(store as never, '/tmp/quirky/floating-workspace')
-
-    expect(createUntitledMarkdownFileWithTemplateSelectionMock).toHaveBeenCalledWith(
-      '/tmp/quirky/floating-workspace',
-      FLOATING_TERMINAL_WORKTREE_ID,
-      undefined,
-      { kind: 'local' }
-    )
-    expect(store.openFile).toHaveBeenCalledWith(fileInfo, {
-      preview: false,
-      targetGroupId: 'floating-group',
-      suppressActiveRuntimeFallback: true
-    })
-  })
-
-  it('does not open a floating markdown tab when template selection is cancelled', async () => {
-    const store = {
-      activeGroupIdByWorktree: { [FLOATING_TERMINAL_WORKTREE_ID]: 'floating-group' },
-      openFile: vi.fn()
-    }
-    createUntitledMarkdownFileWithTemplateSelectionMock.mockResolvedValue(null)
-
-    await createFloatingWorkspaceMarkdownTab(store as never, '/tmp/quirky/floating-workspace')
-
-    expect(createUntitledMarkdownFileWithTemplateSelectionMock).toHaveBeenCalledWith(
-      '/tmp/quirky/floating-workspace',
-      FLOATING_TERMINAL_WORKTREE_ID,
-      undefined,
-      { kind: 'local' }
-    )
-    expect(store.openFile).not.toHaveBeenCalled()
   })
 })
 

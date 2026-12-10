@@ -51,6 +51,7 @@ export function BrowserChromeToolbar({
   addressSlot,
   reloadControl,
   reloadLabel,
+  extensionControl,
   elementTools,
   markup,
   notes,
@@ -63,6 +64,7 @@ export function BrowserChromeToolbar({
   addressSlot: React.ReactNode
   reloadControl?: React.ReactNode
   reloadLabel?: string
+  extensionControl?: React.ReactNode
   elementTools: BrowserChromeElementTools | null
   markup: BrowserChromeMarkupTool
   notes?: BrowserChromeNoteActions | null
@@ -123,6 +125,7 @@ export function BrowserChromeToolbar({
       reloadLabel={reloadLabel}
       showTourAnchors={showTourAnchors}
     >
+      {extensionControl}
       {elementTools ? (
         <BrowserAnnotateSplitButton
           tools={elementTools}

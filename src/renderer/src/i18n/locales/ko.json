@@ -225,6 +225,19 @@
       }
     },
     "terminal": {
+      "limit": {
+        "label": "동시 실행 터미널 한도",
+        "description": "이 호스트의 모든 프로젝트에서 새 터미널을 열 수 있는 수를 제한합니다. 한도를 낮춰도 실행 중인 터미널은 닫히지 않습니다.",
+        "keywordCapacity": "용량",
+        "disconnected": "터미널 한도를 보거나 변경하려면 이 호스트에 다시 연결하세요.",
+        "unsupported": "이 호스트에서는 터미널 한도를 변경할 수 없습니다.",
+        "environment": "여기에서 한도를 변경하려면 이 호스트에서 한도를 지정하는 환경 변수를 제거하세요.",
+        "system": "시스템 PTY 한도: {{value}}(다른 앱과 공유하는 전체 용량).",
+        "savedUnreadable": "저장된 한도를 읽지 못했습니다. 숫자를 입력해 대체하세요.",
+        "failed": "터미널 한도를 확인하지 못했습니다.",
+        "range": "1부터 {{maximum}}까지의 정수를 입력하세요.",
+        "retry": "새로 고침"
+      },
       "optionLayoutAlt": "ABC 또는 U.S. — Option 키가 Alt/Esc 시퀀스를 전송합니다",
       "optionLayoutCompose": "이 배열에서는 Option 키로 @, €, [, ] 같은 문자를 입력합니다",
       "optionLayoutUnknown": "알 수 없는 배열 — Option 키로 문자를 입력합니다(안전한 기본값)",
@@ -268,7 +281,25 @@
         "noSpaceHint": "공백이 포함되지 않았습니다. 더블 클릭하면 공백을 넘어 선택됩니다."
       }
     },
+    "appThemeBackground": {
+      "label": "배경 이미지",
+      "description": "터미널과 채팅의 배경 이미지를 선택하세요. 배경 불투명도를 낮추면 이미지가 표시됩니다.",
+      "choose": "이미지 선택…",
+      "replace": "이미지 변경…",
+      "remove": "이미지 제거",
+      "invalidImage": "정적 PNG, JPEG 또는 WebP 이미지를 선택하세요(640 × 360 이상, 2 MB 이하).",
+      "error": "배경 이미지를 변경하지 못했습니다."
+    },
     "appearance": {
+      "appTheme": {
+        "graphite": "Graphite",
+        "light": "라이트 테마",
+        "dark": "다크 테마",
+        "search": "테마 검색…",
+        "description": "이 모드의 앱 색상을 선택하세요. 터미널과 일치시키면 창 전체에 터미널 색상이 적용됩니다.",
+        "unavailable": "사용할 수 없는 테마(Graphite 사용)",
+        "sidebarTintDescription": "앱 테마를 사용하거나 왼쪽 사이드바에 색조를 추가합니다."
+      },
       "language": {
         "title": "언어",
         "description": "Quirky 인터페이스에서 사용되는 언어를 선택합니다.",
@@ -3741,7 +3772,8 @@
           },
           "TerminalSleepingPaneOverlay": {
             "pausedDetail": "호스트가 예기치 않게 중지되어 자동 복원이 일시 중지되었습니다. 세션이 저장되었습니다.",
-            "liveCapDetail": "이 호스트에서 이미 충분한 에이전트가 실행 중입니다. 세션이 저장되었습니다.",
+            "liveCapDetail": "이 호스트의 실행 중인 터미널 또는 복원 한도에 도달했습니다. 세션이 저장되었습니다.",
+            "sleepingDetail": "이 작업 공간은 슬립 상태입니다. 재개하면 터미널이 시작됩니다.",
             "pressureDetail": "호스트에 부하가 심합니다. 세션이 저장되었습니다.",
             "deadlineDetail": "호스트가 다른 터미널을 복원하느라 바빴습니다. 세션이 저장되었습니다.",
             "title": "슬립 중 — 클릭하여 재개",
@@ -7071,7 +7103,6 @@
           "0f28e7b30c": "Quirky가 앱 창에 표시되는 방식을 선택합니다.",
           "leftSidebarAppearance": {
             "title": "왼쪽 사이드바 모양",
-            "rowDescription": "왼쪽 사이드바를 terminal에 맞추거나 기본값을 유지하거나 은은한 색조를 적용합니다.",
             "default": "기본값",
             "matchTerminal": "Terminal에 맞춤",
             "tinted": "색조 적용",
@@ -9486,9 +9517,7 @@
             },
             "leftSidebarAppearance": {
               "title": "왼쪽 사이드바 모양",
-              "description": "왼쪽 사이드바를 terminal에 맞추거나 기본값을 유지하거나 은은한 색조를 적용합니다.",
               "project": "프로젝트",
-              "terminal": "터미널",
               "background": "배경",
               "tint": "색조"
             },

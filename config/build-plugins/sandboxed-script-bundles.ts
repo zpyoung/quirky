@@ -22,6 +22,10 @@ const STANDALONE_SCRIPTS = [
     fileName: 'browser-session-frame-preload.js'
   },
   {
+    entry: 'src/preload/browser-extension-action.ts',
+    fileName: 'browser-extension-action-preload.js'
+  },
+  {
     entry: 'src/preload/browser-shared-worker-guard.ts',
     fileName: 'browser-shared-worker-guard-preload.js'
   },

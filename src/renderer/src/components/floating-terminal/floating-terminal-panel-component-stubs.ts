@@ -119,15 +119,6 @@ export function createWorkspaceTabDragLayerModule() {
     }
   }
 }
-
-export function createTabGroupSplitNodeTreeModule() {
-  return {
-    TabGroupSplitNodeTree: function TabGroupSplitNodeTree(): never {
-      throw new Error('The floating panel probe must not mount a workspace split tree')
-    }
-  }
-}
-
 export function createWorkspacePaneOverlayLayersModule() {
   return {
     WorkspacePaneOverlayLayers: function WorkspacePaneOverlayLayers(): never {

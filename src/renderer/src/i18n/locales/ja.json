@@ -225,6 +225,19 @@
       }
     },
     "terminal": {
+      "limit": {
+        "label": "実行中のターミナルの上限",
+        "description": "このホストの全プロジェクトで新たに起動できるターミナル数を制限します。上限を下げても実行中のターミナルは閉じません。",
+        "keywordCapacity": "容量",
+        "disconnected": "ターミナルの上限を確認または変更するには、このホストに再接続してください。",
+        "unsupported": "このホストではターミナルの上限を変更できません。",
+        "environment": "ここで上限を変更するには、このホストの環境変数による設定を解除してください。",
+        "system": "システムの PTY 上限: {{value}}（他のアプリと共有する総容量）。",
+        "savedUnreadable": "保存された上限を読み取れませんでした。数値を入力して置き換えてください。",
+        "failed": "ターミナルの上限を確認できませんでした。",
+        "range": "1 から {{maximum}} までの整数を入力してください。",
+        "retry": "再読み込み"
+      },
       "optionLayoutAlt": "ABCまたはU.S. — OptionはAlt/Escシーケンスを送信します",
       "optionLayoutCompose": "この配列ではOptionで@、€、[、]などの文字を入力します",
       "optionLayoutUnknown": "不明な配列 — Optionで文字を入力します（安全な既定値）",
@@ -268,7 +281,25 @@
         "noSpaceHint": "スペースが含まれていません。ダブルクリックでスペースをまたいで選択されます。"
       }
     },
+    "appThemeBackground": {
+      "label": "背景画像",
+      "description": "ターミナルとチャットの背景画像を選択します。背景の不透明度を下げると表示されます。",
+      "choose": "画像を選択…",
+      "replace": "画像を変更…",
+      "remove": "画像を削除",
+      "invalidImage": "静止画像の PNG、JPEG、WebP を選択してください（640 × 360 以上、2 MB 以下）。",
+      "error": "背景画像を変更できませんでした。"
+    },
     "appearance": {
+      "appTheme": {
+        "graphite": "Graphite",
+        "light": "ライトテーマ",
+        "dark": "ダークテーマ",
+        "search": "テーマを検索…",
+        "description": "このモードの配色を選びます。「ターミナルに合わせる」はウィンドウ全体にターミナルの配色を適用します。",
+        "unavailable": "利用できないテーマ（Graphite を使用）",
+        "sidebarTintDescription": "アプリのテーマを使うか、左サイドバーに色を付けます。"
+      },
       "language": {
         "title": "言語",
         "description": "Quirky インターフェースで使用される言語を選択します。",
@@ -3741,7 +3772,8 @@
           },
           "TerminalSleepingPaneOverlay": {
             "pausedDetail": "ホストが予期せず停止したため、自動復元は一時停止しています。セッションは保存されています。",
-            "liveCapDetail": "このホストではすでに十分な数の Agent が実行されています。セッションは保存されています。",
+            "liveCapDetail": "このホストは実行中のターミナルまたは復元の上限に達しました。セッションは保存されています。",
+            "sleepingDetail": "このワークスペースはスリープ中です。再開するとターミナルが起動します。",
             "pressureDetail": "ホストに高い負荷がかかっています。セッションは保存されています。",
             "deadlineDetail": "ホストが他のターミナルの復元で忙しかったためです。セッションは保存されています。",
             "title": "スリープ中 — クリックして再開",
@@ -7068,7 +7100,6 @@
           "0f28e7b30c": "アプリウィンドウで Quirky がどのように見えるかを選択します。",
           "leftSidebarAppearance": {
             "title": "左サイドバーの外観",
-            "rowDescription": "左サイドバーをターミナルに合わせるか、既定のままにするか、色合いを加えます。",
             "default": "デフォルト",
             "matchTerminal": "ターミナルに合わせる",
             "tinted": "色合い",
@@ -9523,9 +9554,7 @@
             },
             "leftSidebarAppearance": {
               "title": "左サイドバーの外観",
-              "description": "左サイドバーをターミナルに合わせるか、既定のままにするか、色合いを加えます。",
               "project": "プロジェクト",
-              "terminal": "ターミナル",
               "background": "背景",
               "tint": "色合い"
             },

@@ -1,15 +1,15 @@
 import { StyleSheet } from 'react-native'
-import { getMobileColorScheme, type MobileColorScheme } from './mobile-theme'
+import { getMobilePaletteKey } from './mobile-theme'
 
-// Module-scope styles that read `colors`: built once per scheme, and every key reads the current scheme's copy.
+// Module-scope styles that read `colors`: built once per palette.
 export function themedStyles<T extends Record<string, unknown>>(create: () => T): T {
-  const built = new Map<MobileColorScheme, T>()
+  const built = new Map<string, T>()
   const current = (): T => {
-    const scheme = getMobileColorScheme()
-    let styles = built.get(scheme)
+    const key = getMobilePaletteKey()
+    let styles = built.get(key)
     if (styles === undefined) {
       styles = create()
-      built.set(scheme, styles)
+      built.set(key, styles)
     }
     return styles
   }

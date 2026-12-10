@@ -61,6 +61,7 @@ vi.mock('./MobileNativeChatMessageActionsSheet', () => ({
   MobileNativeChatMessageActionsSheet: 'MessageActionsSheet'
 }))
 vi.mock('./MobileNativeChatImageViewer', () => ({ MobileNativeChatImageViewer: 'ImageViewer' }))
+vi.mock('./MobileChatAttachmentSheet', () => ({ MobileChatAttachmentSheet: 'AttachmentSheet' }))
 
 import { MobileNativeChatMessage } from './MobileNativeChatMessage'
 import { MobileNativeChatRowOverlaysHost } from './MobileNativeChatRowOverlaysHost'

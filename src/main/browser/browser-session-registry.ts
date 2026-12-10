@@ -49,7 +49,7 @@ import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data
 import { markBrowserIdentityMigrationNoticePending } from './browser-identity-mode-store'
 import { forgetBrowserSitePermissions } from './browser-site-permission-store'
 import { forgetBrowserSiteDisplay } from './browser-site-display-store'
-import { retireBrowserExtensionProfile } from './extensions/browser-extension-sessions'
+import { unbindBrowserExtensionRoutePartition } from './extensions/browser-extension-route-admission'
 
 export type BrowserSessionRegistryProfileOptions = {
   quirkyProfileId: string
@@ -226,6 +226,7 @@ class BrowserSessionRegistry {
   }
 
   clearRoutePartitionPolicies(partition: string): void {
+    unbindBrowserExtensionRoutePartition(partition)
     clearBrowserRoutePartitionPolicies(partition)
   }
 
@@ -300,16 +301,18 @@ class BrowserSessionRegistry {
       pendingCookieDbPath: typeof defaultPendingImport === 'string' ? defaultPendingImport : null
     })
 
+    await import('./extensions/browser-extension-sessions')
+      .then(({ retireBrowserExtensionProfile }) => retireBrowserExtensionProfile(profile.partition))
+      .catch(() => {
+        console.warn('[browser-session] Failed to retire profile extensions')
+      })
+
     try {
       await this.onProfileDeleted?.(profileId)
     } catch (error) {
       // Why: the profile is already deleted and persisted, so route cleanup stays best-effort.
       console.warn('[browser-session] Failed to retire route partitions for deleted profile', error)
     }
-
-    await retireBrowserExtensionProfile(profile.partition).catch(() => {
-      console.warn('[browser-session] Failed to retire profile extensions')
-    })
 
     // Why: clear the partition's storage so deleting a profile doesn't leave orphaned cookies/cache behind.
     // Why: saved sign-ins go before the storage clear so a failed clear cannot leave them to come back.

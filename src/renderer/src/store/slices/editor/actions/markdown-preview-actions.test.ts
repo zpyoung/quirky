@@ -46,6 +46,7 @@ describe('createMarkdownPreviewActions', () => {
     const recordFeatureInteraction = vi.fn()
     const state = {
       activeWorktreeId: 'wt-1',
+      groupsByWorktree: {},
       getKnownWorktreeById: vi.fn(() => ({ id: 'wt-1', path: '/repo' })),
       openFile,
       recordFeatureInteraction

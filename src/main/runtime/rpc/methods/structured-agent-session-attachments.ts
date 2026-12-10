@@ -74,6 +74,9 @@ export const STRUCTURED_AGENT_SESSION_ATTACHMENT_METHODS = [
     params: AttachmentReadParams,
     handler: async (params, ctx) => {
       const { store } = await requireStore(ctx)
+      if (params.offset !== undefined) {
+        return store.readChunk(params.path, params.offset)
+      }
       // A remote reply must fit the connection's outbound budget, or the server closes the socket.
       return store.readPreview(params.path, remoteFileContentBudget(ctx.clientKind, ctx.requestId))
     }

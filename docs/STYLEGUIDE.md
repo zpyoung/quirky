@@ -36,7 +36,7 @@ The palette is graphite plus one teal accent. Two canvases carry it: the **surfa
 | Selected / muted | `#22242b` | `#e7e9ef` |
 | Border           | `#24262c` | `#e3e5ea` |
 | Text             | `#eceef2` | `#1b1d22` |
-| Muted text       | `#7c828d` | `#646b76` |
+| Muted text       | `#8a909b` | `#5f6671` |
 | Accent (teal)    | `#5fd0d6` | `#14808a` |
 | Agent working    | `#6fb3ff` | `#2f74c0` |
 | Agent needs you  | `#e5b454` | `#a56e08` |
@@ -322,7 +322,7 @@ Three scrollbar classes are defined globally in `main.css`:
 
 - **`.scrollbar-sleek`** — the default thin, neutral scrollbar for sidebars, lists, popovers. Pair with `.scrollbar-sleek-parent` on a hover-target ancestor if you want the thumb to fade in only on parent hover.
 - **`.scrollbar-editor`** — slightly heavier, used inside Monaco-adjacent surfaces.
-- **`.worktree-sidebar-scrollbar`** — no reserved gutter: paired with `overflow-y-auto`, the scrollbar (and its width) exists only while content actually overflows, so a short list stays flush with the fixed header controls and classic-scrollbar Windows shows no arrow buttons on empty lists. The thumb stays invisible until the parent (`.scrollbar-sleek-parent`) is hovered. Used only in the worktree sidebar.
+- **`.worktree-sidebar-scrollbar`** — a stable gutter keeps cards the same width as overflow changes. A narrow thumb shows only while the list overflows. Used only in the worktree sidebar.
 
 Apply one of these to overflow containers; don't write a fourth style.
 

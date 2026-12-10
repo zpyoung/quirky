@@ -145,7 +145,10 @@ describe('ClaudeOldTerminalBanner', () => {
     })
     await renderBanner()
     await act(async () => button('Open new terminal').click())
-    expect(openNewTerminalTabInActiveWorkspace).toHaveBeenCalledWith('group-2')
+    expect(openNewTerminalTabInActiveWorkspace).toHaveBeenCalledWith({
+      worktreeId: 'wt-1',
+      groupId: 'group-2'
+    })
   })
 
   it('stays hidden for a terminal from this version, an SSH pane, or one after Dismiss', async () => {

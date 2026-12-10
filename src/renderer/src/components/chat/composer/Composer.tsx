@@ -50,6 +50,8 @@ import {
 } from './SuggestionList'
 import { composerSuggestionActions } from './composer-suggestion-actions'
 import { useComposerAttachments } from './use-composer-attachments'
+import { ComposerAttachmentTray, ComposerUploadWait } from './ComposerAttachmentTray'
+import { useChatAnnotationDestination } from './use-chat-annotation-destination'
 import { useComposerForkCommand } from './use-composer-fork-command'
 import { usePeerSuggestions } from './use-peer-suggestions'
 import './composer.css'
@@ -140,6 +142,19 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
     setNotice
   })
   const { images } = attachments
+  useChatAnnotationDestination({
+    scope: draftScopeKey,
+    enabled:
+      chat &&
+      imagesOn &&
+      !disabled &&
+      !quarantined &&
+      workspace?.structuredSession !== undefined &&
+      workspace.structuredSession.sessionPending !== true,
+    resolveOwner: attachments.resolveAttachmentOwner,
+    reserve: attachments.reserveAttachment,
+    drop: attachments.dropAttachment
+  })
 
   // a queued-message edit or a reload changes the draft from outside the editor
   const syncFromStore = useCallback(() => {
@@ -256,24 +271,34 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
     setNotice
   })
 
-  const { interaction, interactionAvailable, planning, pickInteractionMode, submit } =
-    useComposerSend({
-      chat,
-      settings,
-      disabled,
-      quarantined,
-      editor,
-      images,
-      commands,
-      workspace,
-      draftScopeKey,
-      queue,
-      submitFork: forkCommand.submit,
-      runPickerCommand,
-      setTrigger,
-      setNotice,
-      onSubmit
-    })
+  const {
+    interaction,
+    interactionAvailable,
+    planning,
+    pickInteractionMode,
+    submit,
+    waiting,
+    cancelWaiting
+  } = useComposerSend({
+    chat,
+    settings,
+    disabled,
+    quarantined,
+    editor,
+    images,
+    commands,
+    workspace,
+    draftScopeKey,
+    queue,
+    submitFork: forkCommand.submit,
+    runPickerCommand,
+    setTrigger,
+    setNotice,
+    onSubmit,
+    notice,
+    resolveOwner: attachments.resolveAttachmentOwner,
+    isComposing: ime.isComposing
+  })
   const dictation = useComposerDictation({ editor, draftScopeKey, disabled, submit })
 
   const localCommands = useMemo(() => {
@@ -445,7 +470,16 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
           onFocusCapture={() => setFocused(true)}
           onBlurCapture={() => setFocused(false)}
         >
-          {imagesOn && images.length > 0 ? (
+          {chat ? (
+            <ComposerAttachmentTray
+              images={images}
+              text={text}
+              remove={(id) => {
+                cancelWaiting()
+                attachments.removeImage(id)
+              }}
+            />
+          ) : imagesOn && images.length > 0 ? (
             <div
               className="flex flex-wrap gap-1.5"
               aria-label={translate('components.chat.composer.attachments', 'Attachments')}
@@ -465,11 +499,13 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
               ))}
             </div>
           ) : null}
+          {waiting ? <ComposerUploadWait cancel={cancelWaiting} /> : null}
           <div className="min-w-0 px-1">
             <ComposerEditor
               ref={editor}
               initialValue={initialText.current}
               onChange={(value) => {
+                cancelWaiting()
                 setText(value)
                 setNotice(null)
               }}
@@ -550,7 +586,7 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
             {dictation.button}
             {chat && working && canStop ? <StopButton onStop={stop} /> : null}
             <SendButton
-              disabled={sendHeld || openingFork || (!canSend && !dictation.isDictating)}
+              disabled={sendHeld || waiting || openingFork || (!canSend && !dictation.isDictating)}
               pending={openingFork}
               title={
                 quarantined

@@ -4,10 +4,9 @@ import type { Mock } from 'vitest'
 import { consumeFloatingTerminalOpenMaximizedIntent } from '@/lib/floating-terminal'
 import { clearFloatingPanelReclaimIntent } from '@/lib/floating-workspace-focus-reclaim'
 import type { useContextualTour } from '@/components/contextual-tours/use-contextual-tour'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/constants'
 import type { CliInstallStatus } from '../../../../shared/cli-install-types'
 import type { MarkdownDocument } from '../../../../shared/filesystem-entry-types'
-import type { TerminalTab } from '../../../../shared/terminal-tab-types'
+import type { AppState } from '@/store/types'
 import {
   makeTab,
   removeFloatingTerminalTabFromStore,
@@ -147,9 +146,24 @@ export const parkingBox = {
   parkedTabIds: new Set<string>()
 }
 
-function resetStore(tabs: TerminalTab[] = []): void {
+async function resetStore(): Promise<void> {
+  // These modules depend on the panel's mocked focus and store modules.
+  const [
+    { createActiveWorkspaceTerminalActions },
+    { createBrowserTabActions },
+    { createMarkdownPreviewActions }
+  ] = await Promise.all([
+    import('@/store/terminals/terminal-active-workspace-creation'),
+    import('@/store/slices/browser/browser-tab-actions'),
+    import('@/store/slices/editor/actions/markdown-preview-actions')
+  ])
+  // SAFETY: creation reads the fixture fields and delegates its writes to the mocked store methods.
+  const get = (): AppState => storeBox.state as AppState
+  const unexpectedWrite = (): never => {
+    throw new Error('Creation must write through the fixture store methods')
+  }
   const state: FloatingPanelStoreState = {
-    tabsByWorktree: { [FLOATING_TERMINAL_WORKTREE_ID]: tabs },
+    tabsByWorktree: {},
     browserTabsByWorktree: {},
     browserPagesByWorkspace: {},
     groupsByWorktree: {},
@@ -158,7 +172,7 @@ function resetStore(tabs: TerminalTab[] = []): void {
     editorBufferIdOf: {},
     editorBufferViews: {},
     activeGroupIdByWorktree: {},
-    activeTabIdByWorktree: { [FLOATING_TERMINAL_WORKTREE_ID]: tabs[0]?.id ?? null },
+    activeTabIdByWorktree: {},
     layoutByWorktree: {},
     expandedPaneByTabId: {},
     focusGroup: mocks.focusGroup,
@@ -167,9 +181,14 @@ function resetStore(tabs: TerminalTab[] = []): void {
     setActiveBrowserTab: mocks.setActiveBrowserTab,
     setActiveWorktree: mocks.setActiveWorktree,
     createEmptySplitGroup: mocks.createEmptySplitGroup,
-    openNewBrowserTabInActiveWorkspace: mocks.openNewBrowserTabInActiveWorkspace,
-    openNewMarkdownInActiveWorkspace: mocks.openNewMarkdownInActiveWorkspace,
-    openNewTerminalTabInActiveWorkspace: mocks.openNewTerminalTabInActiveWorkspace,
+    openNewBrowserTabInActiveWorkspace: createBrowserTabActions(unexpectedWrite, get)
+      .openNewBrowserTabInActiveWorkspace,
+    openNewMarkdownInActiveWorkspace: createMarkdownPreviewActions(unexpectedWrite, get)
+      .openNewMarkdownInActiveWorkspace,
+    openNewTerminalTabInActiveWorkspace: createActiveWorkspaceTerminalActions(unexpectedWrite, get)
+      .openNewTerminalTabInActiveWorkspace,
+    terminalLayoutsByTabId: {},
+    recordFeatureInteraction: vi.fn(),
     activateTab: mocks.activateTab,
     closeBrowserTab: mocks.closeBrowserTab,
     clearEditorDraft: mocks.clearEditorDraft,
@@ -188,7 +207,7 @@ function resetStore(tabs: TerminalTab[] = []): void {
     setTabPaneExpanded: mocks.setTabPaneExpanded,
     browserDefaultUrl: 'about:blank',
     keybindings: {},
-    tabBarOrderByWorktree: { [FLOATING_TERMINAL_WORKTREE_ID]: tabs.map((tab) => tab.id) },
+    tabBarOrderByWorktree: {},
     floatingWorkspacePath: null,
     // The real slice stores the host-resolved cwd; mirror the write so panes see it next render.
     setFloatingWorkspacePath: (path: string) => {
@@ -201,7 +220,7 @@ function resetStore(tabs: TerminalTab[] = []): void {
 
 // Why: the panel's per-test environment (hook runtime, store, stubbed globals and module
 // singletons) is identical across every FloatingTerminalPanel behavior area.
-export function setupFloatingTerminalPanelTest(): void {
+export async function setupFloatingTerminalPanelTest(): Promise<void> {
   vi.clearAllMocks()
   hookRuntime.effects = []
   hookRuntime.layoutEffects = []
@@ -209,7 +228,6 @@ export function setupFloatingTerminalPanelTest(): void {
   hookRuntime.values = []
   saveDialogBox.fileId = null
   parkingBox.parkedTabIds = new Set()
-  resetStore()
   // Why: the open-maximized intent is a module singleton; drain any leftover
   // from a prior test so it cannot bleed into an unrelated render.
   consumeFloatingTerminalOpenMaximizedIntent()
@@ -258,6 +276,7 @@ export function setupFloatingTerminalPanelTest(): void {
   })
   vi.stubGlobal('navigator', { userAgent: 'Macintosh' })
   vi.stubGlobal('HTMLElement', class {})
+  vi.stubGlobal('Element', HTMLElement)
   vi.stubGlobal('localStorage', localStorage)
   // Default so closeFloatingItemConfirmed's isFloatingWorkspacePanelFocused() read and the
   // panel's outside-pointerdown effect are both safe; individual tests override document with
@@ -267,4 +286,5 @@ export function setupFloatingTerminalPanelTest(): void {
     addEventListener: vi.fn(),
     removeEventListener: vi.fn()
   })
+  await resetStore()
 }

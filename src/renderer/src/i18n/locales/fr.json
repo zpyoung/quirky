@@ -346,6 +346,19 @@
       }
     },
     "terminal": {
+      "limit": {
+        "label": "Nombre maximal de terminaux actifs",
+        "description": "Limite les nouveaux terminaux de tous les projets de cet hôte. Réduire la limite ne ferme pas les terminaux ouverts.",
+        "keywordCapacity": "capacité",
+        "disconnected": "Reconnectez-vous à cet hôte pour consulter ou modifier sa limite de terminaux.",
+        "unsupported": "Cet hôte ne permet pas de modifier la limite de terminaux.",
+        "environment": "Supprimez la variable d’environnement qui fixe la limite sur cet hôte pour la modifier ici.",
+        "system": "Limite de PTY du système : {{value}} (capacité totale partagée avec les autres applications).",
+        "savedUnreadable": "Impossible de lire la limite enregistrée. Saisissez un nombre pour la remplacer.",
+        "failed": "Impossible de confirmer la limite de terminaux.",
+        "range": "Saisissez un nombre entier compris entre 1 et {{maximum}}.",
+        "retry": "Actualiser"
+      },
       "optionLayoutAlt": "ABC ou U.S. — Option envoie des séquences Alt/Esc",
       "optionLayoutCompose": "la disposition utilise Option pour composer des caractères comme @, €, [, ]",
       "optionLayoutUnknown": "disposition inconnue — Option compose des caractères (choix sûr par défaut)",
@@ -389,7 +402,25 @@
         "noSpaceHint": "Aucun espace inclus : le double-clic sélectionnera à travers les espaces."
       }
     },
+    "appThemeBackground": {
+      "label": "Image d’arrière-plan",
+      "description": "Choisissez une image pour les terminaux et les conversations. Réduisez l’opacité de l’arrière-plan pour la voir.",
+      "choose": "Choisir une image…",
+      "replace": "Remplacer l’image…",
+      "remove": "Supprimer l’image",
+      "invalidImage": "Choisissez une image statique PNG, JPEG ou WebP (au moins 640 × 360, 2 Mo maximum).",
+      "error": "Impossible de modifier l’image d’arrière-plan."
+    },
     "appearance": {
+      "appTheme": {
+        "graphite": "Graphite",
+        "light": "Thème clair",
+        "dark": "Thème sombre",
+        "search": "Rechercher des thèmes…",
+        "description": "Choisissez les couleurs pour ce mode. L’option Assortir au terminal applique ses couleurs à toute la fenêtre.",
+        "unavailable": "Thème indisponible (Graphite est utilisé)",
+        "sidebarTintDescription": "Utilisez le thème de l’application ou teintez la barre latérale gauche."
+      },
       "language": {
         "title": "Langue",
         "description": "Choisissez la langue utilisée par l'interface d'Quirky.",
@@ -3866,7 +3897,8 @@
           },
           "TerminalSleepingPaneOverlay": {
             "pausedDetail": "Les restaurations automatiques sont en pause car l'hôte s'est arrêté de façon inattendue. Votre session est enregistrée.",
-            "liveCapDetail": "Assez d'agents sont déjà en cours d'exécution sur cet hôte. Votre session est enregistrée.",
+            "liveCapDetail": "Cet hôte a atteint sa limite de terminaux actifs ou de restaurations. Votre session est enregistrée.",
+            "sleepingDetail": "Cet espace de travail est en veille. Reprenez-le pour démarrer ce terminal.",
             "pressureDetail": "L'hôte est fortement sollicité. Votre session est enregistrée.",
             "deadlineDetail": "L'hôte était occupé à restaurer d'autres terminaux. Votre session est enregistrée.",
             "title": "En veille — cliquez pour reprendre",
@@ -7211,7 +7243,6 @@
           "0f28e7b30c": "Choisissez l'apparence d'Quirky dans la fenêtre de l'app.",
           "leftSidebarAppearance": {
             "title": "Apparence de la barre latérale gauche",
-            "rowDescription": "Accordez la barre latérale gauche à votre terminal, gardez-la par défaut ou appliquez une teinte.",
             "default": "Par défaut",
             "matchTerminal": "Comme le terminal",
             "tinted": "Teintée",
@@ -9670,9 +9701,7 @@
             },
             "leftSidebarAppearance": {
               "title": "Apparence de la barre latérale gauche",
-              "description": "Accordez la barre latérale gauche à votre terminal, gardez-la par défaut ou appliquez une teinte.",
               "project": "projet",
-              "terminal": "Terminal",
               "background": "arrière-plan",
               "tint": "teinte"
             },

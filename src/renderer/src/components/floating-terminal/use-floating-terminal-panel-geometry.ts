@@ -21,7 +21,6 @@ type FloatingTerminalPanelGeometryInput = Pick<
   | 'maximized'
   | 'stagedBoundsRef'
   | 'lastPersistedBoundsRef'
-  | 'setMarkdownCwd'
 > &
   Pick<FloatingTerminalPanelStoreState, 'floatingTerminalCwd' | 'setFloatingWorkspacePath'>
 
@@ -33,7 +32,6 @@ export function useFloatingTerminalPanelGeometry({
   stagedBoundsRef,
   lastPersistedBoundsRef,
   setFloatingWorkspacePath,
-  setMarkdownCwd,
   floatingTerminalCwd
 }: FloatingTerminalPanelGeometryInput) {
   const persistUserBounds = useCallback(
@@ -114,18 +112,6 @@ export function useFloatingTerminalPanelGeometry({
       cancelled = true
     }
   }, [floatingTerminalCwd, setFloatingWorkspacePath])
-
-  useEffect(() => {
-    let cancelled = false
-    void window.api.app.getFloatingMarkdownDirectory().then((nextMarkdownCwd) => {
-      if (!cancelled) {
-        setMarkdownCwd(nextMarkdownCwd)
-      }
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [setMarkdownCwd])
 
   return { previewUserBounds, commitUserBounds }
 }

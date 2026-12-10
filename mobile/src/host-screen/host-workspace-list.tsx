@@ -17,7 +17,7 @@ import { MobileSearchField } from '../components/MobileSearchField'
 import { NewWorkspaceFab, FAB_SIZE } from '../components/NewWorkspaceFab'
 import { WorktreeListRow } from '../components/WorktreeListRow'
 import { colors, spacing } from '../theme/mobile-theme'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { useMobilePaletteKey } from '../theme/use-mobile-color-scheme'
 import { getWorktreeRowIdentity } from '../worktree/worktree-host-row-identity'
 import {
   HostWorkspaceListReopen,
@@ -45,7 +45,7 @@ import { HostPendingCreationRow } from './host-pending-creation-row'
 import type { HostScreenController } from './use-host-screen-controller'
 
 export function HostWorkspaceList({ controller }: { controller: HostScreenController }) {
-  const colorScheme = useMobileColorScheme()
+  const paletteKey = useMobilePaletteKey()
   const {
     actions,
     catalog,
@@ -242,7 +242,7 @@ export function HostWorkspaceList({ controller }: { controller: HostScreenContro
         <SectionList
           ref={activeWorktreeScroll.sectionListRef}
           sections={sections}
-          extraData={colorScheme}
+          extraData={paletteKey}
           ListHeaderComponent={
             <WorkstreamListSection
               entries={workstreams}
@@ -363,6 +363,6 @@ export function HostWorkspaceList({ controller }: { controller: HostScreenContro
 }
 
 function ListSeparator() {
-  useMobileColorScheme()
+  useMobilePaletteKey()
   return <View style={styles.separator} />
 }

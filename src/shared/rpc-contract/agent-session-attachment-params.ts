@@ -33,4 +33,9 @@ export const AttachmentUploadAppendParams = z
 
 export const AttachmentUploadIdParams = z.object({ uploadId: UploadId }).strict()
 
-export const AttachmentReadParams = z.object({ path: z.string().min(1).max(4096) }).strict()
+export const AttachmentReadParams = z
+  .object({
+    path: z.string().min(1).max(4096),
+    offset: z.number().int().nonnegative().max(AGENT_SESSION_ATTACHMENT_MAX_BYTES).optional()
+  })
+  .strict()

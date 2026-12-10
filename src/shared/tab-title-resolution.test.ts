@@ -26,6 +26,26 @@ describe('tab title resolution', () => {
     ).toBe('Payments')
   })
 
+  it('replaces launch labels only with proven session names, without overriding manual labels', () => {
+    const name = { agent: 'claude', sessionId: 'session', title: 'Session name' } as const
+    const terminal = { quickCommandLabel: 'Run Claude', title: 'Working' }
+    const unified = { quickCommandLabel: 'Run Claude', label: 'Working', customLabel: null }
+    const fallback = { ...name, kind: 'fallback' } as const
+    const named = { ...name, kind: 'named' } as const
+    for (const title of [name, fallback]) {
+      expect(resolveTerminalTabTitle({ ...terminal, aiVaultTitle: title }, true)).toBe('Run Claude')
+      expect(resolveUnifiedTabLabel({ ...unified, aiVaultTitle: title }, true)).toBe('Run Claude')
+    }
+    expect(resolveTerminalTabTitle({ ...terminal, aiVaultTitle: named }, true)).toBe('Session name')
+    expect(resolveUnifiedTabLabel({ ...unified, aiVaultTitle: named }, true)).toBe('Session name')
+    expect(
+      resolveTerminalTabTitle({ ...terminal, aiVaultTitle: named, customTitle: 'My tab' }, true)
+    ).toBe('My tab')
+    expect(
+      resolveUnifiedTabLabel({ ...unified, aiVaultTitle: named, customLabel: 'My tab' }, true)
+    ).toBe('My tab')
+  })
+
   it('uses meaningful native OpenCode session titles before generated titles', () => {
     expect(
       resolveTerminalTabTitle(
