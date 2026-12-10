@@ -188,7 +188,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   clearNativeChatComposerDraftsForTests()
-  mocks.attachments.images.length = 0
+  mocks.attachments.images = []
 })
 
 it('sends once after every attachment settles, in attachment order rather than completion order', async () => {
@@ -198,17 +198,18 @@ it('sends once after every attachment settles, in attachment order rather than c
       <Composer mode="chat" draftScopeKey={SCOPE} onSubmit={onSubmit} />
     </TooltipProvider>
   )
-  mocks.attachments.images.push(
-    { id: 'first', path: '', pending: true },
-    { id: 'second', path: '', pending: true }
-  )
+  const first = { id: 'first', path: '', pending: true }
+  const second = { id: 'second', path: '', pending: true }
+  const firstStored = { id: first.id, path: '/tmp/first.png' }
+  const secondStored = { id: second.id, path: '/tmp/second.png' }
+  mocks.attachments.images = [first, second]
   const { rerender } = setup({ onSubmit }, 'caption')
   fireEvent.click(screen.getByRole('button', { name: 'Send' }))
   expect(screen.getByRole('status')).toHaveTextContent('Waiting for attachments')
-  mocks.attachments.images.splice(1, 1, { id: 'second', path: '/tmp/second.png' })
+  mocks.attachments.images = [first, secondStored]
   rerender(view())
   expect(onSubmit).not.toHaveBeenCalled()
-  mocks.attachments.images.splice(0, 1, { id: 'first', path: '/tmp/first.png' })
+  mocks.attachments.images = [firstStored, secondStored]
   await act(async () => rerender(view()))
   expect(onSubmit).toHaveBeenCalledExactlyOnceWith('caption', [
     { path: '/tmp/first.png', previewUri: '/tmp/first.png' },
@@ -224,20 +225,17 @@ it('does not submit a held draft after a failed upload and retry', async () => {
       <Composer mode="chat" draftScopeKey={SCOPE} onSubmit={onSubmit} />
     </TooltipProvider>
   )
-  mocks.attachments.images.push({ id: 'file', path: '', pending: true, pendingName: 'shot.png' })
+  const pending = { id: 'file', path: '', pending: true, pendingName: 'shot.png' }
+  mocks.attachments.images = [pending]
   const { rerender } = setup({ onSubmit }, 'caption')
   fireEvent.click(screen.getByRole('button', { name: 'Send' }))
-  mocks.attachments.images.splice(0, 1, {
-    id: 'file',
-    path: '',
-    pending: true,
-    pendingName: 'shot.png',
-    uploadFailure: { message: 'The host is offline.', retry }
-  })
+  mocks.attachments.images = [
+    { ...pending, uploadFailure: { message: 'The host is offline.', retry } }
+  ]
   rerender(view())
   fireEvent.click(screen.getByRole('button', { name: 'Retry shot.png' }))
   expect(retry).toHaveBeenCalledOnce()
-  mocks.attachments.images.splice(0, 1, { id: 'file', path: '/tmp/shot.png' })
+  mocks.attachments.images = [{ id: pending.id, path: '/tmp/shot.png' }]
   await act(async () => rerender(view()))
   expect(onSubmit).not.toHaveBeenCalled()
   expect(readNativeChatComposerDraft(SCOPE).text).toBe('caption')
@@ -350,7 +348,7 @@ describe('Composer picker commands', () => {
   })
 
   it('applies an argument command with an image attached and keeps the image', async () => {
-    mocks.attachments.images.push({ id: 'img', path: '/tmp/a.png' })
+    mocks.attachments.images = [{ id: 'img', path: '/tmp/a.png' }]
     const draftImages = [{ id: 'img', path: '/tmp/a.png' }]
     updateNativeChatComposerDraft(SCOPE, { images: draftImages }, 'immediate')
     try {
@@ -360,7 +358,7 @@ describe('Composer picker commands', () => {
       expect(readNativeChatComposerDraft(SCOPE).text).toBe('')
       expect(readNativeChatComposerDraft(SCOPE).images).toEqual(draftImages)
     } finally {
-      mocks.attachments.images.length = 0
+      mocks.attachments.images = []
     }
   })
 
