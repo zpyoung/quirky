@@ -34,33 +34,38 @@ describe('stampTrayDevBadge', () => {
     expect(createFromBitmapMock).not.toHaveBeenCalled()
   })
 
-  it('keeps the template canvas size and stamps opaque template-black pixels', () => {
+  it('widens the canvas on the left and keeps the glyph pixels on the right', () => {
     createFromBitmapMock.mockClear()
-    const width = 22
-    const height = 14
-    stampTrayDevBadge(fakeTemplate(width, height) as never)
+    const width = 18
+    const height = 18
+    const base = fakeTemplate(width, height)
+    // a single glyph pixel at the template's top-left must land just right of the badge strip
+    base.toBitmap = vi.fn(() => {
+      const buffer = Buffer.alloc(width * height * 4, 0)
+      buffer.fill(0x7f, 0, 4)
+      return buffer
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fake implements only the getSize and toBitmap calls the badge reads.
+    stampTrayDevBadge(base as never)
 
     const [bitmap, options] = createFromBitmapMock.mock.calls[0]
-    expect(options).toEqual({ width, height })
+    const outWidth = options.width
+    expect(outWidth).toBeGreaterThan(width)
+    expect(options.height).toBe(height)
+    const strip = outWidth - width
+    expect(Array.from(bitmap.subarray(strip * 4, strip * 4 + 4))).toEqual([0x7f, 0x7f, 0x7f, 0x7f])
 
     let stamped = 0
-    let maxX = 0
-    let maxY = 0
     for (let y = 0; y < height; y++) {
-      for (let x = 0; x < width; x++) {
-        const o = (y * width + x) * 4
+      for (let x = 0; x < strip; x++) {
+        const o = (y * outWidth + x) * 4
         if (bitmap[o + 3] === 0xff) {
           expect([bitmap[o], bitmap[o + 1], bitmap[o + 2]]).toEqual([0x00, 0x00, 0x00])
           stamped++
-          maxX = Math.max(maxX, x)
-          maxY = Math.max(maxY, y)
         }
       }
     }
     expect(stamped).toBeGreaterThan(0)
-    // The badge occupies the lower-left area and never spills off canvas.
-    expect(maxX).toBeLessThan(width)
-    expect(maxY).toBeLessThan(height)
   })
 
   it('reads and scales the requested Retina representation', () => {
@@ -79,7 +84,8 @@ describe('stampTrayDevBadge', () => {
     stampTrayDevBadge(base as never, 2)
     expect(base.toBitmap).toHaveBeenCalledWith({ scaleFactor: 2 })
     const [bitmap2x, options2x] = createFromBitmapMock.mock.calls[0]
-    expect(options2x).toEqual({ width: 44, height: 28 })
+    // 22pt template plus the 12pt badge strip, at 2x
+    expect(options2x).toEqual({ width: 68, height: 28 })
 
     createFromBitmapMock.mockClear()
     stampTrayDevBadge(fakeTemplate(22, 14) as never, 1)

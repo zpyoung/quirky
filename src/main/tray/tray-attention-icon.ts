@@ -51,7 +51,8 @@ export function composeTrayAttentionIcon(base: NativeImage): NativeImage {
 
   // toBitmap()/createFromBitmap both use BGRA; the round-trip preserves format.
   const bitmap = Buffer.from(base.toBitmap())
-  const dotRadius = Math.max(2, Math.round(Math.min(width, height) * 0.2))
+  // 1/6 of the canvas keeps the 18pt template's dot at 3pt so it leaves most of the Q's ring visible
+  const dotRadius = Math.max(2, Math.round(Math.min(width, height) / 6))
   const ringRadius = dotRadius + 1
   // Hug the top-right corner so the dot reads as a badge and leaves the app
   // glyph (bottom-left) visible. The dot stays fully on-canvas; the outer ring
