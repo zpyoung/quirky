@@ -127,9 +127,15 @@ export abstract class CodexRuntimeHomeManagedHome extends CodexRuntimeHomeSync {
   // since history trees can be large — so switching accounts no longer hides
   // the user's conversations.
   protected startSelfContainedSessionBridgeForLaunch(perAccountHome: string): void {
+    const sharingIsOff = (): boolean =>
+      this.store.getSettings().codexShareHistoryAcrossAccounts === false
+    if (sharingIsOff()) {
+      return
+    }
     void startCodexAccountSessionBridgeInBackground({
       targetCodexHomePath: perAccountHome,
-      sourceCodexHomePaths: this.getSelfContainedSessionBridgeSourceHomes()
+      sourceCodexHomePaths: this.getSelfContainedSessionBridgeSourceHomes(),
+      shouldStop: sharingIsOff
     })
   }
 

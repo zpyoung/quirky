@@ -1,5 +1,6 @@
 // The provider spawn options both spawn lanes build, from facts each lane resolves its own way.
 
+import { planAgentMcpLaunch } from '../../mcp-servers/terminal-mcp-delivery'
 import { getAppEnvironment } from '../../../shared/app-environment'
 import type { GlobalSettings } from '../../../shared/global-settings-types'
 import { isTuiAgent } from '../../../shared/tui-agent-config'
@@ -131,7 +132,15 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
       : {})
   })
   const env = openCodeLaunch.env
-  const launchCommand = openCodeLaunch.command
+  const mcpLaunch = input.preAdoptedStablePane
+    ? null
+    : planAgentMcpLaunch({
+        agent: launchAgent,
+        command: openCodeLaunch.command,
+        worktreeId: args.worktreeId,
+        connectionId
+      })
+  const launchCommand = mcpLaunch ? await mcpLaunch : openCodeLaunch.command
   promoteAgentTeamsShimPath(env, input.requestedAgentTeamsPath)
   const spawnOptions: PtySpawnOptions = {
     cols: args.cols,

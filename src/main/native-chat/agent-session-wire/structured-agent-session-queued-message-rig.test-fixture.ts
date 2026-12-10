@@ -44,6 +44,7 @@ type RigSendOptions = {
   from?: AgentMessageSource
   /** The choices the send carries, fingerprinted as a client's are. */
   carried?: Readonly<Record<string, string>>
+  queuedAgent?: string
 }
 
 export function eventually(assertion: () => void | Promise<void>): Promise<void> {
@@ -62,6 +63,7 @@ export async function createQueuedMessageTestRig(
     location?: AgentSessionExecutionLocation
     /** How the host probes a recorded owner; absent answers indeterminate. */
     probeOwner?: StructuredAgentSessionHostDeps['probeOwner']
+    queuedHarnessSwitch?: StructuredAgentSessionHostDeps['queuedHarnessSwitch']
   } = {}
 ) {
   const root = await mkdtemp(join(tmpdir(), 'quirky-queued-messages-'))
@@ -80,6 +82,7 @@ export async function createQueuedMessageTestRig(
       mintSpawnToken: () => 'spawn-1',
       now: () => NOW,
       ...(options.probeOwner ? { probeOwner: options.probeOwner } : {}),
+      ...(options.queuedHarnessSwitch ? { queuedHarnessSwitch: options.queuedHarnessSwitch } : {}),
       ...(options.idleSweep ? { idleSweep: options.idleSweep } : {}),
       ...(options.recoveryCapsule ? { recoveryCapsule: new AgentSessionRecoveryCapsule(root) } : {})
     })
@@ -114,7 +117,8 @@ export async function createQueuedMessageTestRig(
     const fields = {
       body: agentSessionMessagePayload(body),
       ...(delivery ? { delivery } : {}),
-      ...(options?.carried ? { options: options.carried } : {})
+      ...(options?.carried ? { options: options.carried } : {}),
+      ...(options?.queuedAgent ? { queuedAgent: options.queuedAgent } : {})
     }
     const result = host.send(QUEUED_RIG_CALLER, {
       envelope: envelope(fields, 'agentSession.send', clientOperationId),

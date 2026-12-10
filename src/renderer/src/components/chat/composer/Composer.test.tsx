@@ -74,7 +74,7 @@ const queue: ComposerQueue = {
   editCapable: true,
   editor: undefined,
   edit: vi.fn(),
-  steerNewest: () => false
+  steerFirst: () => false
 }
 const select = (
   id: string,
