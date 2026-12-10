@@ -23,10 +23,7 @@ import {
   structuredAgentSessionPaneKey,
   structuredAgentSessionTabId
 } from '../../../src/shared/structured-agent-session-projection'
-import {
-  CLI_CONVERSATION_ADOPTING_AGENTS,
-  adoptsCliConversations
-} from '../../../src/shared/structured-agent-cli-conversation-adoption'
+import { isAgentSessionHandleProvider } from '../../../src/shared/agent-session-provider-handle'
 import { STRUCTURED_AGENT_SESSION_RESUME_SUBFOLDER_CWD_RUNTIME_CAPABILITY } from '../../../src/shared/structured-agent-session-surface-capabilities'
 import { triggerError, triggerSuccess } from '../platform/haptics'
 import type { AiVaultScope, AiVaultSession } from '../../../src/shared/ai-vault-types'
@@ -215,7 +212,7 @@ export function MobileAgentSessionHistoryPanel({
             !canResumeInChat ||
             session.executionHostId !== 'local' ||
             target.targetStatus !== 'local' ||
-            !adoptsCliConversations(session.agent)
+            !isAgentSessionHandleProvider(session.agent)
           ) {
             throw new Error(
               'Open a workspace on the conversation’s recording host to continue in Chat.'
@@ -223,36 +220,33 @@ export function MobileAgentSessionHistoryPanel({
           }
           const prepared = await prepareMobileAiVaultSessionResume(client, session)
           assertCurrentOwner()
-          for (const agent of CLI_CONVERSATION_ADOPTING_AGENTS[session.agent]) {
-            const result = await createMobileStructuredAgentSession(
-              client,
-              target.worktreeId,
-              agent,
-              {
-                source: { providerSessionId: prepared.sessionId },
-                assertCurrent: assertCurrentOwner
-              }
-            )
-            if (result.kind === 'unsupported') {
-              continue
+          const result = await createMobileStructuredAgentSession(
+            client,
+            target.worktreeId,
+            session.agent,
+            {
+              source: { providerSessionId: prepared.sessionId },
+              assertCurrent: assertCurrentOwner
             }
-            if (result.kind !== 'created') {
-              throw new Error(result.message)
-            }
-            assertCurrentOwner()
-            const paneKey = structuredAgentSessionPaneKey(
-              structuredAgentSessionTabId(result.sessionId),
-              result.sessionId
-            )
-            triggerSuccess()
-            router.push(
-              `/h/${encodeURIComponent(hostId)}/session/${encodeURIComponent(target.worktreeId)}?paneKey=${encodeURIComponent(paneKey)}` as Parameters<
-                typeof router.push
-              >[0]
-            )
-            return
+          )
+          if (result.kind === 'unsupported') {
+            throw new Error('This workspace cannot continue this conversation in Chat.')
           }
-          throw new Error('This workspace cannot continue this conversation in Chat.')
+          if (result.kind !== 'created') {
+            throw new Error(result.message)
+          }
+          assertCurrentOwner()
+          const paneKey = structuredAgentSessionPaneKey(
+            structuredAgentSessionTabId(result.sessionId),
+            result.sessionId
+          )
+          triggerSuccess()
+          router.push(
+            `/h/${encodeURIComponent(hostId)}/session/${encodeURIComponent(target.worktreeId)}?paneKey=${encodeURIComponent(paneKey)}` as Parameters<
+              typeof router.push
+            >[0]
+          )
+          return
         }
 
         const platform = resolveMobileAiVaultResumePlatform(

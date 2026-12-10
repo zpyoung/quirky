@@ -9,7 +9,7 @@ import {
   isAiVaultSessionResumableContent,
   type AiVaultSession
 } from '../../../src/shared/ai-vault-types'
-import { adoptsCliConversations } from '../../../src/shared/structured-agent-cli-conversation-adoption'
+import { isAgentSessionHandleProvider } from '../../../src/shared/agent-session-provider-handle'
 import type { MobileAgentHistorySection } from './agent-history-sections'
 import type { MobileAgentHistoryCard } from './agent-history-session-card'
 import { styles } from './agent-history-styles'
@@ -154,7 +154,7 @@ function AgentHistoryCardRow({
         onResumeInChat &&
         session.executionHostId === 'local' &&
         !session.structuredSession &&
-        adoptsCliConversations(session.agent) &&
+        isAgentSessionHandleProvider(session.agent) &&
         isAiVaultSessionResumableContent(session) ? (
           <Pressable
             style={({ pressed }) => [
