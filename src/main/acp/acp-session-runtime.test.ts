@@ -5,7 +5,7 @@ import {
   type AcpSessionRuntimeOptions,
   type AcpSessionEvent
 } from './acp-session-runtime'
-import { AcpScriptedAgent, deferred } from './acp-scripted-agent.test-support'
+import { AcpScriptedAgent, deferred, tick } from './acp-scripted-agent.test-support'
 import type {
   AgentCapabilities,
   RequestPermissionResponse
@@ -15,6 +15,11 @@ import { SetSessionConfigOptionRequestSchema } from './generated/acp-protocol.ge
 const opened: { runtime: AcpSessionRuntime; agent: AcpScriptedAgent }[] = []
 const startOptions = { cwd: '/runtime/project', mcpServers: [] }
 const textPrompt = [{ type: 'text', text: 'hello' }] as const
+const keptSession = {
+  initialized: { protocolVersion: 1, agentCapabilities: { loadSession: true } },
+  sessionId: 'persisted-session',
+  lastRequestId: 57
+}
 const permission = {
   sessionId: 'session-1',
   toolCall: { toolCallId: 'tool-1', title: 'Edit file' },
@@ -100,6 +105,118 @@ describe('ACP session runtime', () => {
     unsubscribe()
     agent.notify('session/update', { sessionId: 'session-1', update: updates[0] })
     expect(events).toHaveLength(updates.length)
+  })
+
+  it('uses the cached initialize response and persisted session ID without sending setup requests', async () => {
+    const { runtime, agent } = fixture()
+    expect(runtime.adoptKeptSession(keptSession)).toBeUndefined()
+    await expect(runtime.initialize()).resolves.toEqual(keptSession.initialized)
+    await expect(
+      runtime.start({ ...startOptions, sessionId: 'different-session' })
+    ).resolves.toEqual({ kind: 'resume', sessionId: keptSession.sessionId, response: {} })
+    expect(() => runtime.adoptKeptSession(keptSession)).toThrow('already')
+    await runtime.prompt([...textPrompt])
+    expect(agent.frames).toEqual([
+      {
+        jsonrpc: '2.0',
+        id: 58,
+        method: 'session/prompt',
+        params: { sessionId: keptSession.sessionId, prompt: [...textPrompt] }
+      }
+    ])
+  })
+
+  it('correlates only the adopted prompt ID and allocates above the previous high-water ID', async () => {
+    const { runtime, agent } = fixture()
+    const old = { jsonrpc: '2.0', id: 12 } as const
+    const prompt = runtime.adoptKeptSession({ ...keptSession, promptRequestId: old.id })
+    expect(agent.frames).toEqual([])
+    agent.reply({ ...old, id: '12' }, { stopReason: 'end_turn' })
+    agent.fail({ ...old, id: 57 }, -32603, 'unrelated request')
+    await expect(runtime.prompt([...textPrompt])).rejects.toThrow('already in progress')
+
+    agent.on('session/set_mode', (frame) => agent.reply(frame, {}))
+    await runtime.setMode('plan')
+    agent.fail(old, -32800, 'prior prompt failed', { detail: 'kept child' })
+    await expect(prompt).rejects.toMatchObject({
+      code: -32800,
+      message: 'prior prompt failed',
+      data: { detail: 'kept child' }
+    })
+    await expect(runtime.prompt([...textPrompt])).resolves.toEqual({ stopReason: 'end_turn' })
+    expect(agent.frames.map(({ method, id }) => [method, id])).toEqual([
+      ['session/set_mode', 58],
+      ['session/prompt', 59]
+    ])
+  })
+
+  it('cancels the persisted session but keeps the prompt active until the original answer', async () => {
+    const { runtime, agent } = fixture()
+    const prompt = runtime.adoptKeptSession({ ...keptSession, promptRequestId: 57 })
+    await runtime.cancel()
+    expect(agent.frames).toEqual([
+      { jsonrpc: '2.0', method: 'session/cancel', params: { sessionId: keptSession.sessionId } }
+    ])
+    await expect(runtime.prompt([...textPrompt])).rejects.toThrow('already in progress')
+    const answer = { stopReason: 'cancelled', _meta: { from: 'original' } }
+    agent.reply({ jsonrpc: '2.0', id: 57 }, answer)
+    await expect(prompt).resolves.toEqual(answer)
+  })
+
+  it('keeps close errors awaitable even if the old prompt is not awaited until after close', async () => {
+    const { runtime, agent } = fixture()
+    const prompt = runtime.adoptKeptSession({ ...keptSession, promptRequestId: 57 })
+    const error = new AcpConnectionClosedError('kept child exited')
+    runtime.close(error)
+    await tick()
+    await expect(prompt).rejects.toBe(error)
+    expect(agent.frames).toEqual([])
+  })
+
+  it('registers the waiter synchronously and validates an immediately replayed answer', async () => {
+    const { runtime, agent } = fixture()
+    const prompt = runtime.adoptKeptSession({ ...keptSession, promptRequestId: 12 })
+    agent.reply({ jsonrpc: '2.0', id: 12 }, { stopReason: false })
+    await expect(prompt).rejects.toMatchObject({
+      code: -32603,
+      message: 'Invalid ACP response: session/prompt'
+    })
+  })
+
+  it.each([
+    {
+      initialized: { protocolVersion: 1, authMethods: [{ id: 3 }] },
+      message: 'Invalid ACP response: initialize'
+    },
+    { initialized: { protocolVersion: 2 }, message: 'Unsupported ACP protocol version: 2' }
+  ])('rejects bad cached initialization synchronously ($message)', ({ initialized, message }) => {
+    const { runtime, agent } = fixture()
+    expect(() => runtime.adoptKeptSession({ ...keptSession, initialized })).toThrow(message)
+    expect(agent.frames).toEqual([])
+    expect(runtime.adoptKeptSession(keptSession)).toBeUndefined()
+  })
+
+  it.each([
+    { lastRequestId: -1 },
+    { lastRequestId: Number.MAX_SAFE_INTEGER },
+    { promptRequestId: 0 },
+    { promptRequestId: 58 }
+  ])('rejects invalid kept request IDs synchronously (%j)', (ids) => {
+    const { runtime, agent } = fixture()
+    expect(() => runtime.adoptKeptSession({ ...keptSession, ...ids })).toThrow(
+      /Invalid (?:ACP lastRequestId|prior ACP request ID)/
+    )
+    expect(agent.frames).toEqual([])
+    expect(runtime.adoptKeptSession(keptSession)).toBeUndefined()
+  })
+
+  it('does not reuse a request ID once the numeric range is exhausted', async () => {
+    const { runtime, agent } = fixture()
+    const finalId = Number.MAX_SAFE_INTEGER
+    runtime.adoptKeptSession({ ...keptSession, lastRequestId: finalId - 1 })
+    await expect(runtime.prompt([...textPrompt])).resolves.toEqual({ stopReason: 'end_turn' })
+    await expect(runtime.prompt([...textPrompt])).rejects.toThrow('ACP request IDs exhausted')
+    expect(agent.frames.map((frame) => frame.id)).toEqual([finalId])
   })
 
   it.each([
