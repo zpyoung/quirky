@@ -1,9 +1,14 @@
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { sessionIdFromFileName } from '../../ai-vault/session-scanner-accumulator'
 import type { AgentType } from '../../../shared/agent-status-types'
 import { normalizeRuntimePathForComparison } from '../../../shared/cross-platform-path'
 import { readNodeFileWithinLimit } from '../../../shared/node-bounded-file-reader'
 import { asRecord, extractString, parseJsonObject } from '../../ai-vault/session-scanner-values'
+import {
+  kimiSessionIndexPathFromStatePath,
+  readKimiWorkDirBySessionId
+} from '../../ai-vault/session-scanner-kimi-paths'
+import { extractCopilotSessionRecordIdentity } from '../../copilot/copilot-session-identity'
 import { readOpenCodeTranscriptSignalViaWorker } from '../../ai-vault/session-scanner-opencode-sqlite-worker-spawn'
 import { samePiDirectory } from '../../pi/rpc-launch-resolution'
 import { admitTranscriptPath } from '../transcript-path-admission'
@@ -88,6 +93,10 @@ export function adoptedTranscriptSourceObserver(input: {
       } else if ((input.agent === 'omp' || input.agent === 'pi') && record.type === 'session') {
         sessionId = extractString(record.id)
         cwd = extractString(record.cwd)
+      } else if (input.agent === 'copilot') {
+        const identity = extractCopilotSessionRecordIdentity(record)
+        sessionId ??= identity?.sessionId ?? null
+        cwd ??= identity?.cwd ?? null
       }
     },
     async validate() {
@@ -102,6 +111,25 @@ export function adoptedTranscriptSourceObserver(input: {
         const summary = asRecord(asRecord(JSON.parse(buffer.toString('utf8')))?.info)
         sessionId = extractString(summary?.id) ?? sessionIdFromFileName(dirname(input.filePath))
         cwd = extractString(summary?.cwd)
+      }
+      if (input.agent === 'kimi') {
+        const agentsDir = dirname(dirname(input.filePath))
+        const sessionDir = dirname(agentsDir)
+        const sessionsDir = dirname(dirname(sessionDir))
+        const index = kimiSessionIndexPathFromStatePath(join(sessionDir, 'state.json'))
+        if (
+          basename(input.filePath) !== 'wire.jsonl' ||
+          basename(agentsDir) !== 'agents' ||
+          basename(sessionsDir) !== 'sessions' ||
+          !(await admitTranscriptPath(dirname(sessionsDir), index))
+        ) {
+          throw new Error('The conversation is outside its Kimi session storage.')
+        }
+        sessionId = basename(sessionDir)
+        cwd = (await readKimiWorkDirBySessionId(index)).get(sessionId) ?? null
+      }
+      if (input.agent === 'copilot' && basename(dirname(input.filePath)) !== sessionId) {
+        throw new Error('The saved conversation header does not match its file identity.')
       }
       if (input.agent === 'pi' && sessionIdFromFileName(input.filePath) !== sessionId) {
         throw new Error('The saved conversation header does not match its file identity.')

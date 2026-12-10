@@ -112,6 +112,22 @@ async function mountOptions(props: ProbeProps) {
   }
 }
 
+describe('new ACP chat permissions on the phone', () => {
+  it.each(['kimi', 'copilot'])('cannot select Full access for %s', async (agent) => {
+    const options = await mountOptions({
+      client: optionsClient('ask').client,
+      agent,
+      fence: 1,
+      optionStamp: ''
+    })
+    expect(options.offered()).toContain('ask')
+    expect(options.offered()).not.toContain('full-access')
+    await options.pick('full-access')
+    expect(options.permission()).toBe('ask')
+    await options.unmount()
+  })
+})
+
 // STA-10671: a 1.4.224 host ignores per-chat modes and runs its own Agent Permissions.
 describe('the permission pill against a host predating per-chat modes', () => {
   it("says the chat runs the host's Agent Permissions, and offers nothing to pick", async () => {

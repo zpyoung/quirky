@@ -30,6 +30,7 @@ describe('parseCliVersion', () => {
     ['2.1.261 (Claude Code)', '2.1.261'],
     ['agy version 1.1.11\n', '1.1.11'],
     ['v1.1.10 (darwin arm64)', '1.1.10'],
+    ["GitHub Copilot CLI 1.0.109.\nRun 'copilot update' to check for updates.", '1.0.109'],
     ['1.1.11-rc.1', '1.1.11-rc.1'],
     ['agy 1.2.4+build.7', '1.2.4+build.7']
   ])('reads %j as %s', (output, expected) => {

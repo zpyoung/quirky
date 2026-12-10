@@ -31,6 +31,9 @@ import {
   decodeGrokTranscriptLine,
   decodeOmpTranscriptLine
 } from '../transcript-line-decoders'
+import { decodeCopilotTranscriptLine } from '../../copilot/copilot-transcript-decoder'
+import { decodeKimiWireLine } from '../../kimi/kimi-transcript-decoder'
+import { createKimiActiveBranch } from '../../kimi/kimi-wire-active-branch'
 import { decodeTranscriptStream } from '../transcript-stream-lines'
 import { readOpenCodeNativeChatTranscriptFull } from '../transcript-opencode'
 import { boundSubagentEntryId } from '../subagent-entry-id-bounds'
@@ -110,7 +113,13 @@ export async function prepareLegacyTranscriptImport(input: {
   const limits = options.limits ?? LEGACY_IMPORT_BLOCK_LIMITS
   // OMP is a Pi fork that kept Pi's session format, so OMP's decoder reads Pi's sessions too.
   const transcriptAgent =
-    input.agent === 'pi' ? 'omp' : resolveNativeChatTranscriptAgent(input.agent)
+    input.agent === 'pi'
+      ? 'omp'
+      : input.agent === 'kimi'
+        ? 'kimi'
+        : input.agent === 'copilot'
+          ? 'copilot'
+          : resolveNativeChatTranscriptAgent(input.agent)
   if (!transcriptAgent) {
     return { ok: false, error: `Unsupported agent for journal import: ${input.agent}` }
   }
@@ -214,7 +223,9 @@ const TRANSCRIPT_DECODERS = {
   claude: decodeClaudeTranscriptLine,
   codex: decodeCodexTranscriptLine,
   grok: decodeGrokTranscriptLine,
-  omp: decodeOmpTranscriptLine
+  omp: decodeOmpTranscriptLine,
+  kimi: (line: string) => decodeKimiWireLine(line)?.message ?? null,
+  copilot: decodeCopilotTranscriptLine
 } as const
 
 /** Run the real decoder while recording an identity anchor per emitted message. Each message is
@@ -252,15 +263,20 @@ async function decodeReplacementItems(input: {
     input.agent === 'pi'
       ? createPiTranscriptCollector(toItem, (line, lineIndex) => tracker.identify(line, lineIndex))
       : null
+  const kimiBranch =
+    input.transcriptAgent === 'kimi' ? await readKimiActiveBranch(input.filePath) : null
   let lineIndex = 0
   const decodeRecord =
     (observed: boolean) =>
     (line: string, fallbackId: string): null => {
-      if (observed) {
+      if (observed && !kimiBranch) {
         source?.observe(line)
       }
       const currentLineIndex = lineIndex
       lineIndex += 1
+      if (kimiBranch && !kimiBranch(lineIndex)) {
+        return null
+      }
       if (pi) {
         pi.record(line, fallbackId, currentLineIndex)
         return null
@@ -270,7 +286,7 @@ async function decodeReplacementItems(input: {
         retained.push(
           toItem(
             message,
-            input.decodedMessageIdentities
+            input.decodedMessageIdentities || input.transcriptAgent === 'kimi'
               ? {
                   provider: 'legacy',
                   agent: input.agent,
@@ -316,6 +332,22 @@ async function decodeReplacementItems(input: {
   } finally {
     pi?.close()
   }
+}
+
+async function readKimiActiveBranch(filePath: string): Promise<(line: number) => boolean> {
+  const branch = createKimiActiveBranch()
+  await decodeTranscriptStream(
+    createReadStream(filePath),
+    filePath,
+    0,
+    (line) => {
+      branch.number(line)
+      return null
+    },
+    true,
+    MAX_LEGACY_IMPORT_RECORD_BYTES
+  )
+  return branch.onActiveChain()
 }
 
 /**

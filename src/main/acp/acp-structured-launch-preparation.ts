@@ -10,16 +10,22 @@ import type { AcpStructuredSessionAdapterDeps } from './acp-structured-session-a
 
 /** The launch a start spawns; `closedBeforeSpawn` throws once the start was abandoned. */
 export function prepareAcpStructuredLaunch(
-  deps: Pick<AcpStructuredSessionAdapterDeps, 'spec' | 'resolveLaunch'>,
+  deps: Pick<AcpStructuredSessionAdapterDeps, 'spec' | 'resolveLaunch' | 'resolveLaunchArgs'>,
   acquire: Pick<StructuredAgentSessionAcquireInput, 'identity' | 'spawnToken' | 'permissionMode'>,
   closedBeforeSpawn: () => void
 ): Promise<AcpStructuredLaunch> {
-  const resolveLaunch = () =>
-    deps.resolveLaunch({
+  const resolveLaunch = async () => {
+    const launch = await deps.resolveLaunch({
       identity: acquire.identity,
       spawnToken: acquire.spawnToken,
       ...(acquire.permissionMode ? { permissionMode: acquire.permissionMode } : {})
     })
+    const userArgs =
+      launch.spec.userLaunchArgs && deps.resolveLaunchArgs
+        ? launch.spec.userLaunchArgs(await deps.resolveLaunchArgs(), launch.env)
+        : []
+    return userArgs.length ? { ...launch, args: [...launch.args, ...userArgs] } : launch
+  }
   return prepareAcpLaunch(deps, resolveLaunch, closedBeforeSpawn)
 }
 

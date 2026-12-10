@@ -40,6 +40,12 @@ describe('agent chat permission modes', () => {
     expect(newChatPermissionMode('omp', 'accept-edits')).toBe('ask')
     expect(newChatPermissionMode('pi', 'full-access')).toBeNull()
   })
+
+  it.each(['kimi', 'copilot'])('%s asks rather than inheriting a full-access default', (agent) => {
+    expect(newChatPermissionMode(agent, undefined)).toBe('ask')
+    expect(newChatPermissionMode(agent, 'full-access')).toBe('ask')
+    expect(agentChatPermissionModes(agent)?.modes).toContain('full-access')
+  })
 })
 
 describe('the mode a chat runs', () => {

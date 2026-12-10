@@ -136,14 +136,19 @@ export class AcpStructuredTurns {
   /** A `/compact` in the command turn the host opened. The host settles its message, so nothing
    *  here does; the answer ends the turn, or the child's end does. The prompt's write is the
    *  receipt. */
-  async compact(command: StructuredAgentSessionCommandRun): Promise<AgentSessionCommandAdmission> {
+  async compact(
+    command: StructuredAgentSessionCommandRun,
+    instructions?: string
+  ): Promise<AgentSessionCommandAdmission> {
     if (this.active || this.ended) {
       throw new Error(`${this.deps.agentName} is still working`)
     }
     const { lane } = this.deps
     const send: Send = {
       clientMessageId: command.clientMessageId,
-      prompt: [...ACP_COMPACT_PROMPT],
+      prompt: instructions
+        ? [{ type: 'text', text: `/compact ${instructions}` }]
+        : [...ACP_COMPACT_PROMPT],
       requestedAt: this.deps.now()
     }
     lane.beginCommand(command)

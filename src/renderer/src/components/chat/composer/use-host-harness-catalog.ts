@@ -73,6 +73,12 @@ export function harnessUnavailableWords(
       return translate('components.chat.composer.harnessNotOnHost', 'not available on {{host}}', {
         host
       })
+    case 'host-update':
+      return translate(
+        'components.chat.composer.harnessHostUpdate',
+        'update Quirky on {{host}} to use this engine',
+        { host }
+      )
     case 'check-failed':
       return translate(
         'components.chat.composer.harnessCheckFailed',

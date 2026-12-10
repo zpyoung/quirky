@@ -84,7 +84,7 @@ async function ended(rig: AcpAdapterRig, command: StructuredAgentSessionCommandR
 }
 
 describe('ACP compaction capability', () => {
-  it('offers /compact for Grok, OpenCode and OMP, and for no ACP agent without it', () => {
+  it('offers /compact for each agent with a native compaction command', () => {
     expect(
       Object.fromEntries(
         ACP_LAUNCH_SPECS.map((spec) => [
@@ -92,7 +92,15 @@ describe('ACP compaction capability', () => {
           acpStructuredAgentDefinition(spec).capabilities.compact
         ])
       )
-    ).toEqual({ grok: true, opencode: true, opencode2: true, omp: true, antigravity: false })
+    ).toEqual({
+      grok: true,
+      opencode: true,
+      opencode2: true,
+      omp: true,
+      antigravity: false,
+      copilot: true,
+      kimi: true
+    })
     expect(acpStructuredAgentDefinition(withoutCompaction(GROK)).capabilities.compact).toBe(false)
   })
 

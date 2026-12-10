@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { AgentLaunch } from '../../../../shared/rpc-contract/agent-launch-params'
+import { STRUCTURED_AGENT_IDS } from '../../structured-agent-ids'
 import { resolveChatLaunchEngine } from './agent-launch-chat-engine'
 
 const TARGET = { kind: 'existing', worktree: 'id:wt-1' }
@@ -108,11 +109,7 @@ describe('resolving the engine of a chat launch on the host', () => {
   })
 
   it('refuses an engine-less chat when every engine is switched off', () => {
-    const everyEngineOff = Object.fromEntries(
-      ['pi', 'codex', 'claude', 'grok', 'opencode', 'opencode2', 'omp', 'antigravity'].map(
-        (engine) => [engine, false]
-      )
-    )
+    const everyEngineOff = Object.fromEntries(STRUCTURED_AGENT_IDS.map((engine) => [engine, false]))
     expect(() =>
       resolveChatLaunchEngine(
         wire({ agent: 'chat' }),
