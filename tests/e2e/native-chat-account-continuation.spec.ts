@@ -38,7 +38,7 @@ test('a quota cut offers manual Continue and opens the owning host’s Accounts 
   await composer.fill('Keep this draft')
   await chat.getByRole('button', { name: 'Open Accounts' }).click()
   await expect(page.locator('#accounts-claude')).toBeVisible()
-  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Close settings' }).click()
   await expect(composer).toHaveText('Keep this draft')
   await expect(chat.getByText('Continue where you left off.', { exact: true })).toHaveCount(0)
   await continueButton.click()

@@ -18,6 +18,7 @@ export function ChatUsageLimitActions({
   blocked: boolean
 }) {
   const openSettingsTarget = useAppStore((state) => state.openSettingsTarget)
+  const openSettingsPage = useAppStore((state) => state.openSettingsPage)
   if (!continuation) {
     return null
   }
@@ -38,14 +39,15 @@ export function ChatUsageLimitActions({
         type="button"
         size="xs"
         variant="secondary"
-        onClick={() =>
+        onClick={() => {
           openSettingsTarget({
             pane: 'accounts',
             repoId: null,
             hostScope: target,
             sectionId: `accounts-${agent}`
           })
-        }
+          openSettingsPage()
+        }}
       >
         {translate('components.chat.usageLimit.openAccounts', 'Open Accounts')}
       </Button>
