@@ -31,6 +31,7 @@ describe('structuredAgentSessionHostSupport', () => {
       queuedCommands: false,
       queuedMessageEdit: false,
       queuedMessageImageEdit: false,
+      queueSendAll: false,
       quietRepeatedStop: false,
       statusFeed: false,
       sendOptions: false,

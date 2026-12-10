@@ -1,12 +1,10 @@
 import '../unused-default-rpc-methods.test-fixture'
-// The two in-place edit methods on the wire: registered and advertised apart from the dark
-// mid-turn queue, the caller taken from the authenticated transport, strict params, and a lease
+// The in-place edit methods use the authenticated caller, strict params, and a lease
 // release that cleanup admission always lets through.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   AGENT_SESSION_QUEUED_MESSAGE_EDIT_RUNTIME_CAPABILITY,
-  AGENT_SESSION_QUEUED_MESSAGES_RUNTIME_CAPABILITY,
   RUNTIME_CAPABILITIES
 } from '../../../../shared/protocol-version'
 import {
@@ -45,9 +43,8 @@ beforeEach(() => {
 afterEach(clearStructuredHostStub)
 
 describe('queued edit methods', () => {
-  it('the host advertises editing on its own, with mid-turn queueing still dark', () => {
+  it('advertises in-place queue editing', () => {
     expect(RUNTIME_CAPABILITIES).toContain(AGENT_SESSION_QUEUED_MESSAGE_EDIT_RUNTIME_CAPABILITY)
-    expect(RUNTIME_CAPABILITIES).not.toContain(AGENT_SESSION_QUEUED_MESSAGES_RUNTIME_CAPABILITY)
   })
 
   it.each([

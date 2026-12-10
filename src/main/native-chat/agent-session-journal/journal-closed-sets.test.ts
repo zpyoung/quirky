@@ -8,7 +8,7 @@
 
 import { expect, it } from 'vitest'
 import { z } from 'zod'
-import { AGENT_SESSION_JOURNAL_SCHEMA_VERSION } from '../../../shared/agent-session-journal-types'
+import { AGENT_SESSION_JOURNAL_TURN_ITEM_SCHEMA_VERSION } from '../../../shared/agent-session-journal-types'
 import { AgentJournalItemBodySchema } from '../../../shared/agent-session-journal-schemas'
 import { KNOWN_MUTATION_KINDS, KNOWN_ROW_KINDS } from './journal-row-schema'
 
@@ -104,7 +104,7 @@ function journalClosedSets() {
   }
   const into = { closed, catchAll: new Array<string>() }
   collectClosedSets(AgentJournalItemBodySchema, 'body', into)
-  return { v: AGENT_SESSION_JOURNAL_SCHEMA_VERSION, ...into }
+  return { v: AGENT_SESSION_JOURNAL_TURN_ITEM_SCHEMA_VERSION, ...into }
 }
 
 /** Recorded with the row version it holds for. Change it only together with that decision. */

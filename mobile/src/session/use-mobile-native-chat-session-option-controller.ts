@@ -45,7 +45,9 @@ export function useMobileNativeChatSessionOptionController(args: {
   }
   /** What a structured chat needs to move to another harness; absent offers no switch. */
   harness?: {
-    hostSupport: Pick<StructuredAgentSessionHostSupport, 'switchHarness'> | null
+    hostSupport: Pick<StructuredAgentSessionHostSupport, 'switchHarness' | 'queuedAgent'> | null
+    messageAgent?: string | null
+    pickMessageAgent?: (agent: string | null) => void
     hostName: string
     sessionId: string | null
     switchHarness: (
@@ -138,6 +140,8 @@ export function useMobileNativeChatSessionOptionController(args: {
   const harnessHostName = harness?.hostName ?? ''
   const harnessSwitchHarness = harness?.switchHarness
   const harnessOnNotice = harness?.onNotice
+  const messageAgent = harness?.messageAgent ?? null
+  const pickMessageAgent = harness?.hostSupport?.queuedAgent ? harness.pickMessageAgent : undefined
   const harnessSwitch = useMemo<MobileNativeChatHarnessSwitch | null>(() => {
     if (offer === 'older-host') {
       return { kind: 'older-host', hostName: harnessHostName }
@@ -151,6 +155,8 @@ export function useMobileNativeChatSessionOptionController(args: {
       currentAgent: agent,
       roster,
       onOpen: loadRoster,
+      messageAgent,
+      pickMessageAgent,
       switchTo: async (target, mode) => {
         const outcome = await harnessSwitchHarness(target, mode, harnessHostName)
         if (outcome.status === 'refused' || outcome.status === 'failed') {
@@ -159,7 +165,17 @@ export function useMobileNativeChatSessionOptionController(args: {
         return outcome
       }
     }
-  }, [agent, harnessHostName, harnessOnNotice, harnessSwitchHarness, loadRoster, offer, roster])
+  }, [
+    agent,
+    harnessHostName,
+    harnessOnNotice,
+    harnessSwitchHarness,
+    loadRoster,
+    messageAgent,
+    offer,
+    pickMessageAgent,
+    roster
+  ])
   const agentLabel = activeChatStructured && agent ? mobileHarnessLabel(agent) : null
   const nativeChatSessionOptions = useMemo<MobileNativeChatSessionOptionPickersProps | null>(
     () =>
