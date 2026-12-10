@@ -33,6 +33,8 @@ import {
 } from './workstream-boundary-gate'
 import type { OneOffRunInfo, Workstream } from '../../../shared/fork-workstreams/workstream-types'
 import { OWNER_RPC_CALLER_SCOPE } from './rpc-caller-scope'
+import { bindWorkstreamService } from './methods/fork-workstreams/workstream-rpc-caller'
+import type { WorkstreamService } from '../../fork-workstreams/workstream-service'
 
 const sessionStoreRef = vi.hoisted((): { records: Map<string, AgentSessionRecord> | null } => ({
   records: null
@@ -44,16 +46,6 @@ vi.mock('../orchestration/structured-session-lineage', async (importOriginal) =>
       getRecord: (id: string) => sessionStoreRef.records?.get(id) ?? null,
       listRecords: () => [...(sessionStoreRef.records?.values() ?? [])]
     }
-}))
-
-const workstreamRef = vi.hoisted((): { record: unknown; registered: boolean } => ({
-  record: null,
-  registered: true
-}))
-vi.mock('./methods/fork-workstreams/workstream-rpc-caller', async (importOriginal) => ({
-  ...(await importOriginal<Record<string, unknown>>()),
-  findWorkstreamService: () =>
-    workstreamRef.registered ? { get: () => ({ workstream: workstreamRef.record }) } : undefined
 }))
 
 vi.mock('../../../shared/public-rpc/public-methods', async (importOriginal) => {
@@ -941,15 +933,19 @@ describe('one-off worker starts', () => {
     outcome: null,
     prUrl: null
   }
-  const runtime = createWorld().runtime
+  let runtime = createWorld().runtime
+  let record: Pick<Workstream, 'oneOff'> | null = null
 
   beforeEach(() => {
-    workstreamRef.registered = true
+    record = null
+    runtime = createWorld().runtime
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the gate reads only `get` from the service.
+    const service = { get: () => ({ workstream: record }) } as unknown as WorkstreamService
+    bindWorkstreamService(runtime, service)
   })
 
   function workstreamRecord(info: OneOffRunInfo | null): void {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the guard reads only `oneOff` from the record.
-    workstreamRef.record = { oneOff: info } as Pick<Workstream, 'oneOff'>
+    record = { oneOff: info }
   }
 
   it('refuses a start that would create a worktree and names the member', () => {
@@ -1021,7 +1017,7 @@ describe('one-off worker starts', () => {
   })
 
   it('allows a start when the runtime has no workstream service', () => {
-    workstreamRef.registered = false
+    runtime = createWorld().runtime
     expect(() =>
       assertOneOffWorkerStartAllowed(runtime, WORKSTREAM_ID, { kind: 'creates-worktree' })
     ).not.toThrow()
