@@ -2,6 +2,7 @@
 // (`journal-unsent-send-hold.ts`). The queue sends in position order.
 
 import type Database from '../../sqlite/sync-database'
+import { queueColumn, QUEUE_ROWS_FOR_SESSION, updateQueueFields } from './journal-queue-storage'
 
 /** A card to move, named by its id or, for one handed off, by the submission that consumed it. */
 export type QueuedMessagePositionMove =
@@ -17,14 +18,27 @@ export function moveQueuedMessages(
   let moved = 0
   for (const move of moves) {
     const [column, key] =
-      'messageId' in move ? ['message_id', move.messageId] : ['consumed_as', move.consumedAs]
+      'messageId' in move
+        ? (['message_id', move.messageId] as const)
+        : (['consumed_as', move.consumedAs] as const)
     moved += Number(
       db
         .prepare(
-          `UPDATE queued_messages SET position = ?
-           WHERE session_id = ? AND ${column} = ? AND position <> ?`
+          `${updateQueueFields(['position'])}
+           WHERE ${QUEUE_ROWS_FOR_SESSION} AND ${queueColumn(column)} = ?
+             AND ${queueColumn('position')} <> ?${
+               'consumedAs' in move
+                 ? ` AND (SELECT count(*) FROM journal_rows WHERE ${QUEUE_ROWS_FOR_SESSION} AND ${queueColumn('consumed_as')} = ?) = 1`
+                 : ''
+             }`
         )
-        .run(move.position, sessionId, key, move.position).changes ?? 0
+        .run(
+          move.position,
+          sessionId,
+          key,
+          move.position,
+          ...('consumedAs' in move ? [sessionId, key] : [])
+        ).changes ?? 0
     )
   }
   return moved

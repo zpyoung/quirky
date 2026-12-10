@@ -1,6 +1,8 @@
 import { resolveHostCodexSessionSourceHome } from '../codex/codex-session-source-home'
 import { startSystemCodexSessionBridgeInBackground } from '../codex/codex-session-bridge'
+import { startCodexAccountSessionBridgeInBackground } from '../codex/codex-account-session-bridge'
 import {
+  getSystemCodexHomePath,
   resolveQuirkyManagedCodexHomePath,
   syncSystemCodexResourcesIntoManagedHome
 } from '../codex/codex-home-paths'
@@ -52,18 +54,39 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
       // the retired mirror is refreshed only for pre-rollout PTYs.
       this.copyMirrorLoginIntoEmptySystemHome()
       this.reconcileLegacySharedHomeForRetainedPanes()
+      this.shareHistoryWithSystemDefault()
       return null
     }
     this.invalidateBackfillAfterManagedSystemDefaultLaunch(launchEnv)
     this.syncForCurrentSelection(target, launchEnv)
     syncSystemCodexResourcesIntoManagedHome()
     syncSystemConfigIntoManagedCodexHome()
-    // Why: sessions can be large; bridge them after launch so starting a fresh TUI never waits on a full tree walk.
-    void startSystemCodexSessionBridgeInBackground(
-      {},
-      resolveHostCodexSessionSourceHome(this.store.getSettings())
-    )
+    if (this.store.getSettings().codexShareHistoryAcrossAccounts !== false) {
+      void startSystemCodexSessionBridgeInBackground(
+        {},
+        resolveHostCodexSessionSourceHome(this.store.getSettings())
+      )
+    }
     return this.getRuntimeHomePath()
+  }
+
+  private shareHistoryWithSystemDefault(): void {
+    const sharingIsOff = (): boolean =>
+      this.store.getSettings().codexShareHistoryAcrossAccounts === false
+    if (sharingIsOff()) {
+      return
+    }
+    const sourceCodexHomePaths = this.getManagedHostAccountHomesForSessionDiscovery()
+    if (sourceCodexHomePaths.length === 0) {
+      return
+    }
+    // The import-only history override is never a destination; hardlinks survive account removal.
+    void startCodexAccountSessionBridgeInBackground({
+      targetCodexHomePath: getSystemCodexHomePath(),
+      sourceCodexHomePaths,
+      hardlinkOnly: true,
+      shouldStop: sharingIsOff
+    })
   }
 
   /**

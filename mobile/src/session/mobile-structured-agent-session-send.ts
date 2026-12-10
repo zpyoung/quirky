@@ -24,6 +24,7 @@ export async function sendMobileStructuredAgentSessionMessage(input: {
   attachments: readonly StructuredAgentSessionAttachment[]
   /** Sent only when the host advertises `agent-session.queued-messages.v1`. */
   delivery?: 'queue-if-active'
+  queuedAgent?: string
   /** Sent only when the host advertises `agent-session.send-options.v1`. */
   options?: Readonly<Record<string, string>>
   /** Sent only when the host advertises `agent-session.send-skills.v1`. */
@@ -49,6 +50,7 @@ export async function sendMobileStructuredAgentSessionMessage(input: {
     fields: {
       body: structuredAgentSessionSendBody(input.text, input.attachments, input.skills),
       ...(input.delivery ? { delivery: input.delivery } : {}),
+      ...(input.queuedAgent ? { queuedAgent: input.queuedAgent } : {}),
       ...(input.options ? { options: input.options } : {})
     },
     clientOperationId: input.clientMessageId,

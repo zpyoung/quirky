@@ -3,6 +3,7 @@ import { installFakeAppEnvironment } from '../../../config/scripts/vitest-host-p
 import type { RateLimitState } from '../../shared/rate-limit-types'
 import { buildCodexResetCreditExpectedScope } from '../../shared/codex-reset-credit-scope'
 import {
+  createCodexAuthJson,
   createManagedHome,
   createRateLimits,
   createRuntimeHome,
@@ -36,7 +37,12 @@ describe('CodexAccountService config sync', () => {
 
   it('validates a reset only after an earlier account switch leaves the mutation queue', async () => {
     const firstHome = createManagedHome(testState.userDataDir, 'account-1')
-    const secondHome = createManagedHome(testState.userDataDir, 'account-2')
+    const secondHome = createManagedHome(
+      testState.userDataDir,
+      'account-2',
+      '',
+      createCodexAuthJson('second@example.com', 'second', 'refresh')
+    )
     const firstAccount = {
       id: 'account-1',
       email: 'first@example.com',
@@ -106,8 +112,18 @@ describe('CodexAccountService config sync', () => {
   })
 
   it('singleflights concurrent same-key reset attempts and forwards the approved home and target', async () => {
-    const managedHomePath = createManagedHome(testState.userDataDir, 'account-1')
-    const nextManagedHomePath = createManagedHome(testState.userDataDir, 'account-2')
+    const managedHomePath = createManagedHome(
+      testState.userDataDir,
+      'account-1',
+      '',
+      createCodexAuthJson('user@example.com', 'first', 'refresh')
+    )
+    const nextManagedHomePath = createManagedHome(
+      testState.userDataDir,
+      'account-2',
+      '',
+      createCodexAuthJson('next@example.com', 'second', 'refresh')
+    )
     const account = {
       id: 'account-1',
       email: 'user@example.com',

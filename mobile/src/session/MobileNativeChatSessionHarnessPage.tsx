@@ -1,9 +1,11 @@
+import { useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { ChevronRight } from 'lucide-react-native'
 import { colors, radii, spacing, typography } from '../theme/mobile-theme'
 import { ChoiceRow, SessionOptionCaption } from './MobileNativeChatSessionOptionRows'
 import {
   mobileHarnessOlderHostNote,
+  mobileHarnessLabel,
   mobileHarnessRows,
   type MobileHarnessRosterState,
   type MobileNativeChatHarnessSwitch
@@ -42,6 +44,17 @@ export function HarnessEntry({
         </Text>
         <ChevronRight size={16} color={colors.textMuted} strokeWidth={2.2} />
       </Pressable>
+      {harnessSwitch.messageAgent ? (
+        <ChoiceRow
+          label={`Next message: ${mobileHarnessLabel(harnessSwitch.messageAgent)}`}
+          description="Tap to clear"
+          grouped
+          selected={false}
+          disabled={false}
+          divided={false}
+          onPress={() => harnessSwitch.pickMessageAgent?.(null)}
+        />
+      ) : null}
     </View>
   )
 }
@@ -52,14 +65,19 @@ export function HarnessRows({
   currentAgent,
   roster,
   disabled,
-  onPick
+  switchDisabled,
+  onPick,
+  onPickForMessage
 }: {
   hostName: string
   currentAgent: string
   roster: MobileHarnessRosterState
   disabled: boolean
+  switchDisabled: boolean
   onPick: (agent: string) => void
+  onPickForMessage?: (agent: string) => void
 }): React.JSX.Element {
+  const [forMessage, setForMessage] = useState(false)
   if (roster.status === 'loading') {
     return <SessionOptionCaption>Loading engines…</SessionOptionCaption>
   }
@@ -71,17 +89,32 @@ export function HarnessRows({
   const rows = mobileHarnessRows({ hostName, currentAgent, entries: roster.entries })
   return (
     <View style={styles.group}>
+      {onPickForMessage ? (
+        <ChoiceRow
+          label="For next message"
+          selected={forMessage}
+          disabled={disabled}
+          grouped
+          divided
+          onPress={() => setForMessage(!forMessage)}
+        />
+      ) : null}
       {rows.map((row, index) => (
         <ChoiceRow
           key={row.agent}
           label={row.label}
           description={row.disabledReason ?? row.detail ?? undefined}
-          selected={row.current}
-          disabled={disabled || row.disabledReason !== null}
+          selected={!forMessage && row.current}
+          disabled={disabled || (!forMessage && switchDisabled) || row.disabledReason !== null}
           grouped
           divided={index < rows.length - 1}
           onPress={() => {
-            if (!row.current && !disabled && row.disabledReason === null) {
+            if (disabled || (!forMessage && switchDisabled) || row.disabledReason !== null) {
+              return
+            }
+            if (forMessage) {
+              onPickForMessage?.(row.agent)
+            } else if (!row.current) {
               onPick(row.agent)
             }
           }}

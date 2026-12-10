@@ -409,6 +409,11 @@ export abstract class QuirkyRuntimeWithGetStatus extends QuirkyRuntimeWithGetRun
     this.emitClientEvent({ type: 'automationsChanged', ...payload })
   }
 
+  notifyMcpServersChanged(): void {
+    this.notifier?.mcpServersChanged?.()
+    this.emitClientEvent({ type: 'mcpServersChanged' })
+  }
+
   /** The workspace cleanup runner finished a run; clients may toast the summary. */
   notifyWorkspaceCleanupRunFinished(run: Omit<WorkspaceCleanupRun, 'rows'>): void {
     this.notifier?.workspaceCleanupRunFinished?.(run)

@@ -101,12 +101,14 @@ import {
   BeginClaudeSignInParams,
   ConsumeCodexResetCreditParams,
   FinishClaudeSignInParams,
+  HostAccountSignInParams,
   ListAccountsParams,
   RemoveAccountParams,
   RemoveDataAccountParams,
   SelectAccountParams,
   SelectCodexAccountForTargetParams,
-  SelectDataAccountParams
+  SelectDataAccountParams,
+  UpdateAccountPresentationParams
 } from './accounts-params'
 import { AgentCliUpdateRunParams } from './agent-cli-update-params'
 import { AgentLaunch, AgentLaunchReplay } from './agent-launch-params'
@@ -631,6 +633,17 @@ import {
   ManagedServerSelector,
   ManagedServerUpdate
 } from './managed-server-params'
+import {
+  McpServerAdd,
+  McpServerConnect,
+  McpServerCopy,
+  McpServerPreviewPaste,
+  McpServerSetAgentDelivery,
+  McpServerSetAgentEnabled,
+  McpServerSetWorkspaces,
+  McpServerTarget,
+  McpServerUpdate
+} from './mcp-servers-params'
 import { NativeChatSession, NativeChatUnsubscribe } from './native-chat-params'
 import {
   NeedsYouAnswerParams,
@@ -806,6 +819,7 @@ import {
   QueuedMessageActionParams,
   QueuedMessageMoveParams,
   QueuedMessagesResumeParams,
+  QueuedMessagesSendAllParams,
   RespondParams,
   RespondToQuestionParams,
   RestartResumableParams,
@@ -930,6 +944,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'accounts.cancelClaudeSignIn': FinishClaudeSignInParams,
   'accounts.consumeCodexResetCredit': ConsumeCodexResetCreditParams,
   'accounts.finishClaudeSignIn': FinishClaudeSignInParams,
+  'accounts.hostSignIn': HostAccountSignInParams,
   'accounts.list': ListAccountsParams,
   'accounts.listData': null,
   'accounts.minimaxClearApiKey': null,
@@ -947,6 +962,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'accounts.setHostLaunchEnv': HostAccountLaunchEnvParams,
   'accounts.subscribe': null,
   'accounts.unsubscribe': AccountsUnsubscribeParams,
+  'accounts.updatePresentation': UpdateAccountPresentationParams,
   'accounts.zcodePlanClearApiKey': null,
   'accounts.zcodePlanCredentialsStatus': null,
   'accounts.zcodePlanSaveApiKey': UsageCredentialApiKeyParams,
@@ -1016,6 +1032,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.queuedMessageSend': QueuedMessageActionParams,
   'agentSession.queuedMessageUpdate': QueuedMessageUpdateParams,
   'agentSession.queuedMessagesResume': QueuedMessagesResumeParams,
+  'agentSession.queuedMessagesSendAll': QueuedMessagesSendAllParams,
   'agentSession.readSkillFile': ReadSkillFileParams,
   'agentSession.readVisual': ReadVisualParams,
   'agentSession.regenerateName': OptionsParams,
@@ -1582,6 +1599,18 @@ export const RPC_PARAMS_BY_METHOD = {
   'managedServer.update': ManagedServerUpdate,
   'markdown.readTab': ActivateTab,
   'markdown.saveTab': SaveMarkdownTab,
+  'mcpServers.add': McpServerAdd,
+  'mcpServers.connect': McpServerConnect,
+  'mcpServers.copy': McpServerCopy,
+  'mcpServers.details': McpServerTarget,
+  'mcpServers.discover': null,
+  'mcpServers.list': null,
+  'mcpServers.previewPaste': McpServerPreviewPaste,
+  'mcpServers.remove': McpServerTarget,
+  'mcpServers.setAgentDelivery': McpServerSetAgentDelivery,
+  'mcpServers.setAgentEnabled': McpServerSetAgentEnabled,
+  'mcpServers.setWorkspaces': McpServerSetWorkspaces,
+  'mcpServers.update': McpServerUpdate,
   'mobileRelay.projectSections': null,
   'mobileWeb.bundle.chunk': MobileWebBundleChunkParamsSchema,
   'mobileWeb.bundle.manifest': null,

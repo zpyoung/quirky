@@ -8,6 +8,7 @@ import type {
 import { journalDispatchRowApplies } from './journal-dispatch-settlement'
 import type { JournalQueuedMessages } from './journal-queued-messages'
 import { journalSubmissionHook, type JournalAttachmentClaim } from './journal-submission-hook'
+import type { QueuedMessageRow } from './queued-message-table'
 import type { JournalReducerState } from './journal-reducer'
 import { journalDispatchRowBuilder, journalSubmissionRowBuilder } from './journal-row-builders'
 import type {
@@ -49,6 +50,39 @@ export class JournalSubmissionWriter {
     return rowWriter.append(
       journalSubmissionRowBuilder(state, identity, input, consume),
       journalSubmissionHook(queuedMessages, claimAttachments, input, consume),
+      receipt
+    )
+  }
+
+  /** One submission, all of the presented cards, and the operation receipt commit together. */
+  appendBatch(
+    input: JournalSubmissionInput,
+    rows: readonly QueuedMessageRow[],
+    settledByOp: string | null,
+    hostInstance: string,
+    receipt: JournalOperationReceipt | undefined,
+    automatic = false
+  ): Promise<AgentJournalCursor> {
+    const { claimAttachments, identity, queuedMessages, rowWriter, state } = this.deps
+    const consumes = rows.map((row) => ({
+      messageId: row.messageId,
+      expect: row.state === 'returned' ? ('returned' as const) : ('waiting' as const),
+      settledByOp,
+      hostInstance,
+      consumedAs: input.clientMessageId,
+      fingerprint: row.fingerprint
+    }))
+    return rowWriter.append(
+      journalSubmissionRowBuilder(state, identity, input, consumes[0]),
+      (db) => {
+        for (const [index, consume] of consumes.entries()) {
+          queuedMessages.consumeInTransaction(
+            db,
+            automatic && index === 0 ? { ...consume, yieldsToPause: true } : consume
+          )
+        }
+        claimAttachments(db, input.body, false)
+      },
       receipt
     )
   }

@@ -56,6 +56,7 @@ import { WORKSPACE_PORT_METHODS } from './workspace-ports'
 import { WORKSPACE_CLEANUP_METHODS } from './workspace-cleanup'
 import { PLUGIN_METHODS } from './plugins'
 import { SKILL_METHODS } from './skills'
+import { MCP_SERVER_METHODS } from './mcp-servers'
 import { CLIPBOARD_METHODS } from './clipboard'
 import { HOST_CAPABILITY_METHODS } from './host-capabilities'
 import { MOBILE_WEB_BUNDLE_METHODS } from './mobile-web-bundle'
@@ -179,6 +180,7 @@ const METHOD_GROUPS = [
   WORKSPACE_CLEANUP_METHODS,
   PLUGIN_METHODS,
   SKILL_METHODS,
+  MCP_SERVER_METHODS,
   CLIPBOARD_METHODS,
   HOST_CAPABILITY_METHODS,
   MOBILE_WEB_BUNDLE_METHODS,
