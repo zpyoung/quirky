@@ -92,6 +92,7 @@ type Props = {
   /** Opens a peer's session as a chat tab. */
   onOpenPeerSession?: (peerSessionId: string, peerName: string) => void
   fork?: MobileChatFork
+  hostCommands?: { usage: (() => void) | null; mcp: (() => void) | null }
 }
 
 /** Keeps the terminal mounted underneath chat so its PTY subscription survives
@@ -122,7 +123,8 @@ export function MobileNativeChatOverlay({
   sessionOptionsHidden = false,
   onConsultError,
   onOpenPeerSession,
-  fork
+  fork,
+  hostCommands
 }: Props): React.JSX.Element | null {
   useMobileColorScheme()
   const session = controller.nativeChatSession
@@ -172,7 +174,41 @@ export function MobileNativeChatOverlay({
   })
   const hasForkActions =
     fork !== undefined && !transcriptHidden && !controller.nativeChatConsult?.peerSession
+  const composer = useMemo(() => {
+    if (!structuredComposer || !hostCommands) {
+      return structuredComposer
+    }
+    return {
+      ...structuredComposer,
+      catalog: {
+        ...structuredComposer.catalog,
+        surfaceCommands: [
+          ...(hostCommands.usage ? [{ name: 'usage', description: 'View account usage' }] : []),
+          ...(hostCommands.mcp ? [{ name: 'mcp', description: 'Show host MCP servers' }] : [])
+        ]
+      }
+    }
+  }, [hostCommands, structuredComposer])
   const send = async (text: string, intent?: MobileChatFollowUpIntent): Promise<boolean> => {
+    const deviceCommand = text.trim()
+    if (hostCommands && (deviceCommand === '/usage' || deviceCommand === '/mcp')) {
+      if (images.attachments.length || images.isAttaching || structuredComposer?.files.length) {
+        onConsultError?.('Remove attachments before using this chat command.')
+        return false
+      }
+      const run = deviceCommand === '/usage' ? hostCommands.usage : hostCommands.mcp
+      if (!run) {
+        onConsultError?.(
+          deviceCommand === '/usage'
+            ? 'Open Accounts on the computer running this chat.'
+            : 'MCP servers are not available from this host.'
+        )
+        return false
+      }
+      controller.setChatComposerText((draft) => (draft === text ? '' : draft))
+      run()
+      return true
+    }
     const command = hasForkActions && fork.supported ? parseChatForkCommand(text) : null
     if (!command || !fork) {
       return intent ? images.sendNativeChat(text, intent) : images.sendNativeChat(text)
@@ -418,7 +454,7 @@ export function MobileNativeChatOverlay({
                       hasMore={session.hasMore}
                       olderPages={session.olderPages}
                       onLoadEarlier={session.loadEarlier}
-                      onSend={hasForkActions ? send : images.sendNativeChat}
+                      onSend={hasForkActions || hostCommands ? send : images.sendNativeChat}
                       {...(controller.nativeChatFollowUpChoices === undefined
                         ? {}
                         : { followUpChoices: controller.nativeChatFollowUpChoices })}
@@ -458,7 +494,7 @@ export function MobileNativeChatOverlay({
                       sessionOptions={
                         sessionOptionsHidden ? null : controller.nativeChatSessionOptions
                       }
-                      structuredComposer={structuredComposer}
+                      structuredComposer={composer}
                       keyboardInset={keyboardInset}
                       transcriptHidden={transcriptHidden}
                       peerSession={controller.nativeChatConsult?.peerSession}

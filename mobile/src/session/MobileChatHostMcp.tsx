@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { chatMcpServers, type McpHostList } from '../../../src/shared/mcp-servers/mcp-servers'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
@@ -12,19 +12,22 @@ type State = { kind: 'closed' | 'loading' | 'failed' } | { kind: 'open'; list: M
 export function MobileChatHostMcp({
   client,
   agent,
-  worktreeId
+  worktreeId,
+  openRequest
 }: {
   client: RpcClient
   agent: string
   worktreeId: string
+  openRequest?: object
 }): React.JSX.Element {
   const t = useMobileTranslation()
   const [state, setState] = useState<State>({ kind: 'closed' })
-  const toggle = async (): Promise<void> => {
-    if (state.kind === 'open') {
-      setState({ kind: 'closed' })
+  const loading = useRef(false)
+  const load = useCallback(async (): Promise<void> => {
+    if (loading.current) {
       return
     }
+    loading.current = true
     setState({ kind: 'loading' })
     try {
       setState({
@@ -33,8 +36,15 @@ export function MobileChatHostMcp({
       })
     } catch {
       setState({ kind: 'failed' })
+    } finally {
+      loading.current = false
     }
-  }
+  }, [client])
+  useEffect(() => {
+    if (openRequest) {
+      void load()
+    }
+  }, [load, openRequest])
   const names =
     state.kind === 'open'
       ? chatMcpServers(state.list, agent, worktreeId).map(({ name }) => name)
@@ -45,7 +55,13 @@ export function MobileChatHostMcp({
         accessibilityRole="button"
         accessibilityState={{ expanded: state.kind === 'open', busy: state.kind === 'loading' }}
         disabled={state.kind === 'loading'}
-        onPress={() => void toggle()}
+        onPress={() => {
+          if (state.kind === 'open') {
+            setState({ kind: 'closed' })
+          } else {
+            void load()
+          }
+        }}
       >
         <Text style={styles.title}>
           {state.kind === 'failed'

@@ -56,6 +56,7 @@ type Tick = {
   outbox?: MobileNativeChatController['nativeChatOutbox']
   undo?: { client: Pick<RpcClient, 'sendRequest'>; sessionId: string; epoch: string }
   send?: (text: string) => Promise<boolean>
+  hostCommands?: { usage: (() => void) | null; mcp: (() => void) | null }
 }
 
 function overlayElement(tick: Tick): ReturnType<typeof createElement> {
@@ -102,6 +103,7 @@ function overlayElement(tick: Tick): ReturnType<typeof createElement> {
       sendNativeChat: tick.send ?? vi.fn(async () => true)
     },
     ...(tick.fork ? { fork: tick.fork } : {}),
+    ...(tick.hostCommands ? { hostCommands: tick.hostCommands } : {}),
     onMicPress: vi.fn(),
     micActive: false,
     dictationMode: 'toggle',
@@ -375,6 +377,29 @@ it('routes /btw away from the live source and leaves the draft when the side sen
     act(() => rendered?.unmount())
   }
 })
+
+it.each([true, false])(
+  'handles /mcp without sending it to the agent (available: %s)',
+  async (available) => {
+    const send = vi.fn(async () => true)
+    const openMcp = vi.fn()
+    let rendered: ReactTestRenderer | undefined
+    try {
+      await act(async () => {
+        rendered = create(
+          overlayElement({ send, hostCommands: { usage: null, mcp: available ? openMcp : null } })
+        )
+      })
+      const view = rendered?.root.find((node) => node.type === 'ChatView')
+      await act(async () => expect(await view?.props.onSend('/mcp')).toBe(available))
+      expect(openMcp).toHaveBeenCalledTimes(available ? 1 : 0)
+      expect(send).not.toHaveBeenCalled()
+      expect(view?.props.onComposerTextChange).toHaveBeenCalledTimes(available ? 1 : 0)
+    } finally {
+      act(() => rendered?.unmount())
+    }
+  }
+)
 
 it.each([true, false])('can undo a rewind when fork support is %s', async (supportsFork) => {
   const request = vi.fn(async (): Promise<RpcSuccess> => ({
