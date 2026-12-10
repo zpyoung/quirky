@@ -27,12 +27,12 @@
           "dirtyOne": "未コミットの 1 個のファイルがこの実行に含まれます:",
           "dirtyOther": "未コミットの {{count}} 個のファイルがこの実行に含まれます:",
           "dirtyMore": "ほか {{count}} 個",
-          "liveAgentOne": "このワークツリーでは {{label}} のセッションが動作中です。ステージのエージェントは、その間に同じファイルを編集します。",
-          "liveAgentMany": "このワークツリーでは {{count}} 件のエージェントセッションが動作中です。ステージのエージェントは、その間に同じファイルを編集します。",
+          "liveAgentOne": "このワークツリーでは {{label}} のセッションが動作中です。ステージの Agent は、その間に同じファイルを編集します。",
+          "liveAgentMany": "このワークツリーでは {{count}} 件の Agent セッションが動作中です。ステージの Agent は、その間に同じファイルを編集します。",
           "activeRun": "{{name}} はすでにここで実行中です。",
           "inWorkstream": "ワークストリーム {{name}} に含まれています。代わりにそのパイプラインを使用してください。",
           "openThatRun": "その実行を開く",
-          "raceLostAgent": "開始できませんでした: 少し前にエージェントがこのワークツリーで {{pipeline}} パイプラインを開始しました。",
+          "raceLostAgent": "開始できませんでした: 少し前に Agent がこのワークツリーで {{pipeline}} パイプラインを開始しました。",
           "raceLost": "開始できませんでした: このワークツリーではすでに {{pipeline}} パイプラインが実行中です。",
           "startFailed": "実行を開始できませんでした。もう一度お試しください。",
           "cancel": "キャンセル",
@@ -57,7 +57,7 @@
           "stagesReached": "{{total}} ステージ中 {{reached}}",
           "starterUser": "あなた",
           "starterAgent": "{{label}} が開始",
-          "starterAgentUnnamed": "エージェントが開始"
+          "starterAgentUnnamed": "Agent が開始"
         },
         "details": {
           "back": "実行一覧に戻る",
