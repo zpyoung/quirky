@@ -6,6 +6,7 @@ import {
   type BridgeSafeAreaInsets
 } from './bridge-safe-area-insets'
 import type {
+  BridgeColorScheme,
   BridgeConnectionSnapshot,
   BridgeHostMessage,
   BridgeInitRoute
@@ -33,6 +34,7 @@ export type BridgeClientShellSession = {
   onSafeAreaInsetsUpdate: (listener: (insets: BridgeSafeAreaInsets) => void) => () => void
   /** Fires when an `init` moved the keyboard height the page holds, including a replacement's. */
   onKeyboardInsetUpdate: (listener: (height: number) => void) => () => void
+  onColorSchemeUpdate: (listener: (scheme: BridgeColorScheme) => void) => () => void
   /** Drops the session and every listener waiting on one, which `close` is the only caller of. */
   close: () => void
 }
@@ -48,6 +50,7 @@ export function createBridgeClientShellSession(args: {
   const routeUpdateListeners = new Set<(route: BridgeInitRoute | null) => void>()
   const insetsListeners = new Set<(insets: BridgeSafeAreaInsets) => void>()
   const keyboardListeners = new Set<(height: number) => void>()
+  const schemeListeners = new Set<(scheme: BridgeColorScheme) => void>()
 
   return {
     current: () => session,
@@ -67,10 +70,18 @@ export function createBridgeClientShellSession(args: {
       const safeAreaInsets = held === null || movedInsets ? sent : held.safeAreaInsets
       const keyboardInset = message.keyboardInset ?? 0
       const movedKeyboard = held !== null && held.keyboardInset !== keyboardInset
+      const colorScheme = message.colorScheme ?? 'dark'
+      const movedScheme = held !== null && held.colorScheme !== colorScheme
       session =
         update === null
           ? { ...readShellSession(message), safeAreaInsets }
-          : { ...update, route: message.route ?? null, safeAreaInsets, keyboardInset }
+          : {
+              ...update,
+              route: message.route ?? null,
+              safeAreaInsets,
+              keyboardInset,
+              colorScheme
+            }
       // Re-primed either way, because a second `init` is also how the page recovers a cache it has
       // refused a `state` frame into: the shell rebuilt under it publishes a generation the page's
       // own is newer than, and this frame is what puts the two back in step. A pane update carries
@@ -88,6 +99,11 @@ export function createBridgeClientShellSession(args: {
       if (movedKeyboard) {
         for (const listener of keyboardListeners) {
           listener(keyboardInset)
+        }
+      }
+      if (movedScheme) {
+        for (const listener of schemeListeners) {
+          listener(colorScheme)
         }
       }
       // Only a route that moved is an update. The shell answers every `ready` with the route it
@@ -128,6 +144,12 @@ export function createBridgeClientShellSession(args: {
       keyboardListeners.add(listener)
       return () => {
         keyboardListeners.delete(listener)
+      }
+    },
+    onColorSchemeUpdate: (listener) => {
+      schemeListeners.add(listener)
+      return () => {
+        schemeListeners.delete(listener)
       }
     },
     close: () => {

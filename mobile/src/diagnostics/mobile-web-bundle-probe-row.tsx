@@ -3,6 +3,7 @@ import { View, Text, Pressable, ActivityIndicator } from 'react-native'
 import { Package } from 'lucide-react-native'
 import { loadHosts } from '../transport/host-store'
 import { colors } from '../theme/mobile-theme'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { troubleshootScreenStyles as styles } from './troubleshoot-screen-styles'
 import {
   useMobileWebBundleProbe,
@@ -20,6 +21,7 @@ function buttonLabel(state: MobileWebBundleProbeState, awaitingHost: boolean): s
 
 /** One `label — detail` line in the same row shape the diagnostic checks use. */
 function ProbeLine({ label, detail, failed }: { label: string; detail: string; failed?: boolean }) {
+  useMobileColorScheme()
   return (
     <View style={styles.checkRow}>
       <Text style={styles.checkLabel}>{label}</Text>
@@ -29,6 +31,7 @@ function ProbeLine({ label, detail, failed }: { label: string; detail: string; f
 }
 
 function ProbeResult({ state, hostName }: { state: MobileWebBundleProbeState; hostName: string }) {
+  useMobileColorScheme()
   if (state.status === 'idle' || state.status === 'running') {
     return null
   }
@@ -66,6 +69,7 @@ function ProbeResult({ state, hostName }: { state: MobileWebBundleProbeState; ho
  * result rather than implying it speaks for all of them.
  */
 export function MobileWebBundleProbeRow() {
+  useMobileColorScheme()
   const [hosts, setHosts] = useState<readonly HostProfile[]>([])
   useEffect(() => {
     let stale = false

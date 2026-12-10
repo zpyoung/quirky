@@ -94,6 +94,11 @@ export function collectRuntimeWorktreePtyAgentSources(args: {
       parsePaneKey(source.paneKey)?.tabId ??
       parseLegacyNumericPaneKey(source.paneKey)?.tabId
     const mirroredWorktreeId = tabId ? args.mirroredWorktreeIdByTabId.get(tabId) : undefined
+    const hasLivePty =
+      // Resolved only from a connected PTY's handle, so its presence is the liveness evidence.
+      source.ptyId !== undefined ||
+      args.connectedPtyEvidence.paneKeys.has(source.paneKey) ||
+      (tabId !== undefined && args.connectedPtyEvidence.tabIds.has(tabId))
     // Why a structured row skips the connected-process gate: it has no PTY, and the host that
     // holds the session drops the row itself on close, so its presence is the liveness evidence.
     if (
@@ -101,22 +106,16 @@ export function collectRuntimeWorktreePtyAgentSources(args: {
       tabId !== undefined &&
       mirroredWorktreeId === undefined &&
       isLocalHookConnectionId(source.connectionId) &&
-      !args.connectedPtyEvidence.tabIds.has(tabId) &&
-      !args.connectedPtyEvidence.paneKeys.has(source.paneKey) &&
-      // Resolved only from a connected PTY's handle, so its presence is the liveness evidence.
-      source.ptyId === undefined
+      !hasLivePty
     ) {
       continue
     }
     const worktreeId = mirroredWorktreeId ?? source.worktreeId
-    const hasLivePty =
-      source.structuredHost === undefined &&
-      (source.ptyId !== undefined || args.connectedPtyEvidence.paneKeys.has(source.paneKey))
     sources.push({
       ...source,
       tabId,
       worktreeId,
-      ...(hasLivePty ? { hasLivePty: true as const } : {})
+      ...(source.structuredHost === undefined && hasLivePty ? { hasLivePty: true } : {})
     })
   }
   return sources

@@ -50,8 +50,6 @@ describe('opening a URL from inside the shell', () => {
     vi.resetModules()
     const fresh: typeof import('./external-link.web') = await import('./external-link.web')
     fresh.openExternalLink('https://example.com')
-    expect(warned.mock.calls).toEqual([
-      ['[page] the shell did not take a URL to open', { url: 'https://example.com' }]
-    ])
+    expect(warned.mock.calls).toEqual([['[page] the shell did not take a URL to open']])
   })
 })

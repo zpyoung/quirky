@@ -112,11 +112,11 @@ export function useMobileSourceControlRunners(params: Params) {
       recordCommitFailure(null)
       try {
         await runner()
+        if (options?.clearCommitMessage) {
+          setCommitMessage((current) => (current === commitMessage ? '' : current))
+        }
         if (!mountedRef.current) {
           return false
-        }
-        if (options?.clearCommitMessage) {
-          setCommitMessage('')
         }
         triggerSuccess()
         await loadStatus({ preserveReadyOnFailure: true, force: true })
@@ -139,6 +139,7 @@ export function useMobileSourceControlRunners(params: Params) {
     },
     [
       busyActionRef,
+      commitMessage,
       loadStatus,
       mountedRef,
       recordCommitFailure,

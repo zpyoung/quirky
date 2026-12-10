@@ -43,7 +43,8 @@ describe('the bridge port pair', () => {
       host: expect.objectContaining({ id: expect.any(String) }),
       storage: expect.any(Object),
       storageOversize: [],
-      ownsHostArea: false
+      ownsHostArea: false,
+      colorScheme: 'dark'
     })
   })
 

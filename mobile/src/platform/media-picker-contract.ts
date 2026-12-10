@@ -22,6 +22,8 @@ export type PickedMobileImage = {
   // Local file URI of the picked asset — used only to render a composer preview
   // thumbnail (the host upload uses `base64`); absent when the source can't supply one.
   readonly uri?: string
+  // Non-image Files-app picks keep their name so the host saves the file under it.
+  readonly fileName?: string
 }
 
 /** Any file from the phone's file picker, read whole for the chat attachment upload. */

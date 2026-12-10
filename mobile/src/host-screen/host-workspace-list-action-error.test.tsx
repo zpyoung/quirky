@@ -58,7 +58,6 @@ function listWith(fields: { actionError: string; setActionError: (value: string)
     isReadOnly: false,
     isWideLayout: false,
     noticeParam: undefined,
-    now: 0,
     reconnectAttempts: 0,
     routeNotice: '',
     router: { push: () => {} },

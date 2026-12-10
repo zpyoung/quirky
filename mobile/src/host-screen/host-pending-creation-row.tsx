@@ -1,9 +1,12 @@
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, Text, View } from 'react-native'
 import { colors, spacing, typography } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import type { SectionPendingCreation } from '../worktree/workspace-list-types'
 
 /** A workspace the host is creating, where the desktop's sidebar shows its pending row. */
 export function HostPendingCreationRow({ creation }: { creation: SectionPendingCreation }) {
+  useMobileColorScheme()
   return (
     <View style={styles.row} accessibilityRole="progressbar">
       <View style={styles.indicator}>
@@ -23,7 +26,7 @@ export function HostPendingCreationRow({ creation }: { creation: SectionPendingC
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   // The workspace row's padding and indicator column, so the finished row lands in place.
   row: {
     flexDirection: 'row',
@@ -52,4 +55,4 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
     fontSize: typography.metaSize
   }
-})
+}))

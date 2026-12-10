@@ -42,6 +42,8 @@ export type RuntimeClientSettings = Pick<
   | 'debateDefaultRounds'
 > &
   HostOwnedSettings & {
+    terminalScrollbackRows?: GlobalSettings['terminalScrollbackRows']
+    terminalWordSeparator?: GlobalSettings['terminalWordSeparator']
     /** Always set; older hosts omit it, so clients must not write it to them (settings.update is strict). */
     workspaceCleanupPolicy: WorkspaceCleanupRules
     /** Always set by hosts that sweep chat history; older hosts omit it. */

@@ -1,6 +1,8 @@
 import { useContext } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import { colors, spacing, typography } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { MobileNativeChatConsultContext } from './mobile-native-chat-consult-context'
 import type { ConsultItemOf } from './mobile-native-chat-consult-items'
 import { scaledType } from './mobile-native-chat-message-styles'
@@ -40,6 +42,7 @@ export function MobileNativeChatDebateRoundRow({
   latest?: boolean
   fontScale?: number
 }): React.JSX.Element {
+  useMobileColorScheme()
   const consult = useContext(MobileNativeChatConsultContext)
   const { peerName, round, rounds, state, topic, decision } = item.body
   const suffix = stateWords(state)
@@ -76,11 +79,11 @@ export function MobileNativeChatDebateRoundRow({
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   column: { gap: spacing.xs },
   divider: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   rule: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: colors.borderSubtle },
   label: { flexShrink: 1, color: colors.textMuted, textAlign: 'center' },
   note: { color: colors.textMuted, textAlign: 'center' },
   save: { alignItems: 'center', gap: spacing.xs }
-})
+}))

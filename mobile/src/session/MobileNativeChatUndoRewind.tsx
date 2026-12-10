@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
-import { Alert, Pressable, StyleSheet, Text } from 'react-native'
+import { Alert, Pressable, Text } from 'react-native'
 import { Undo2 } from 'lucide-react-native'
 import {
   AgentSessionRewindUndoResultSchema,
   type AgentSessionRewindUndoParams
 } from '../../../src/shared/agent-session-rewind'
 import { colors, spacing, typography } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc-operation-result-reader'
 import type { RpcClient } from '../transport/rpc-client'
@@ -37,6 +39,7 @@ export function MobileNativeChatUndoRewind({
   source: MobileRewindUndoSource
   busy: boolean
 }): React.JSX.Element | null {
+  useMobileColorScheme()
   const [operationId, setOperationId] = useState<string | null>(null)
   const [undoing, setUndoing] = useState(false)
   useEffect(() => {
@@ -100,7 +103,7 @@ export function MobileNativeChatUndoRewind({
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   action: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -109,4 +112,4 @@ const styles = StyleSheet.create({
     padding: spacing.sm
   },
   label: { fontSize: typography.metaSize, color: colors.textPrimary }
-})
+}))

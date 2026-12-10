@@ -16,6 +16,7 @@ export type RuntimeWorktreeAgentSource = Pick<
   ptyId?: string
   terminalHandle?: string
   tabId?: string
+  /** A connected PTY on this host backs the row. */
   hasLivePty?: true
   worktreeId?: string
   connectionId: string | null

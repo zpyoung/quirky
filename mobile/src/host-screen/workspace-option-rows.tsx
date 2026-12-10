@@ -2,6 +2,7 @@ import { Children, type ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { Check, ChevronRight } from 'lucide-react-native'
 import { colors } from '../theme/mobile-theme'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { MobileSwitch } from '../components/MobileSwitch'
 import type { WorkspaceViewChoice } from '../../../src/shared/workspace-view/workspace-view-options'
 import { hostScreenStyles as styles } from './host-screen-styles'
@@ -16,6 +17,7 @@ export function CheckRow(props: {
   radio?: boolean
   disabled?: boolean
 }) {
+  useMobileColorScheme()
   return (
     <Pressable
       style={[
@@ -47,6 +49,7 @@ export function CheckRow(props: {
 
 /** Rows inside one option's card, a hairline between each. */
 export function OptionRowList({ children }: { children: ReactNode }) {
+  useMobileColorScheme()
   // Children.map keys each result by its child's own key.
   return (
     <>
@@ -88,6 +91,7 @@ export function SwitchRow(props: {
   onChange: (value: boolean) => void
   indent?: boolean
 }) {
+  useMobileColorScheme()
   return (
     <View style={[styles.filterRow, props.indent && styles.optionRowIndented]}>
       <Text style={styles.filterRowText} numberOfLines={1}>
@@ -104,6 +108,7 @@ export function SwitchRow(props: {
 
 /** An option with its current value; tapping it opens the option's own page. */
 export function DrillRow(props: { label: string; value: string; onPress: () => void }) {
+  useMobileColorScheme()
   return (
     <Pressable
       style={styles.filterRow}

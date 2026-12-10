@@ -1,5 +1,5 @@
 import { useContext } from 'react'
-import { Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native'
+import { Pressable, Text, View, type ViewStyle } from 'react-native'
 import { Bot, ChevronRight } from 'lucide-react-native'
 import {
   formatSubagentTokens,
@@ -17,6 +17,8 @@ import type {
 } from '../../../src/shared/native-chat-types'
 import { useNow } from '../hooks/use-now'
 import { colors, spacing, typography } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { MobileNativeChatSubagentDetailsContext } from './mobile-native-chat-subagent-details-context'
 
 // Desktop's StatusDot tones: the working and failed states speak; every settled one stays muted.
@@ -52,6 +54,7 @@ function Elapsed({
 }
 
 function SubagentEntry({ agent }: { agent: NativeChatSubagentEntry }) {
+  useMobileColorScheme()
   const details = useContext(MobileNativeChatSubagentDetailsContext)
   const state = normalizeSubagentState(agent.state)
   const { model, role, tool, reply } = nativeChatSubagentPreview(agent, details?.get(agent.id))
@@ -98,6 +101,7 @@ export function MobileNativeChatSubagentGroup({
   open: boolean
   onToggle?: (groupId: string) => void
 }): React.JSX.Element | null {
+  useMobileColorScheme()
   const header = nativeChatSubagentGroupHeader(block.agents, say)
   if (header.total === 0) {
     return null
@@ -164,7 +168,7 @@ export function MobileNativeChatSubagentGroup({
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   group: {
     paddingVertical: spacing.xs
   },
@@ -233,4 +237,4 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
     fontSize: typography.metaSize
   }
-})
+}))

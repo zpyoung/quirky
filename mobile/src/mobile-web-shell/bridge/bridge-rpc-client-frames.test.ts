@@ -9,7 +9,8 @@ import {
 import { BRIDGE_MAX_UNACKED_BYTES, BRIDGE_MAX_UNACKED_FRAMES } from '../bridge-host-subscriptions'
 import {
   BRIDGE_ACK_INTERVAL_BYTES,
-  BRIDGE_ACK_INTERVAL_FRAMES
+  BRIDGE_ACK_INTERVAL_FRAMES,
+  BridgeClientSubscriptions
 } from './bridge-client-subscriptions'
 import { BRIDGE_PROTOCOL_VERSION, type BridgeHostMessage } from './bridge-envelope'
 import {
@@ -39,9 +40,11 @@ afterEach(() => {
 })
 
 describe('bridge client handshake', () => {
-  it('asks for a session as soon as it exists, declaring nothing', () => {
+  it('advertises foreground exit support in its session request', () => {
     const page = createPageClient()
-    expect(page.frames()).toEqual([{ v: BRIDGE_PROTOCOL_VERSION, type: 'ready' }])
+    expect(page.frames()).toEqual([
+      { v: BRIDGE_PROTOCOL_VERSION, type: 'ready', appInactiveFrames: true }
+    ])
   })
 
   it('keeps asking on a widening backoff until init answers', () => {
@@ -131,6 +134,7 @@ describe('bridge client handshake', () => {
       // And no insets, which is the shell that reserves the bar strips outside the view.
       safeAreaInsets: { top: 0, right: 0, bottom: 0, left: 0 },
       keyboardInset: 0,
+      colorScheme: 'dark',
       // And no host and no stored keys, which is what `host-store.web.ts` then answers with.
       host: null,
       storage: {},
@@ -527,6 +531,51 @@ describe('bridge client caps', () => {
 })
 
 describe('bridge client acks', () => {
+  it('does not acknowledge later terminal frames ahead of an unparsed write', () => {
+    const send = vi.fn(() => true)
+    const subscriptions = new BridgeClientSubscriptions({
+      send,
+      onDroppedBinaryFrame: () => {}
+    })
+    const id = 'terminal-parser'
+    let parsed: (() => void) | undefined
+    subscriptions.open(id, 'terminal.subscribe', {}, (_payload, deferAck) => {
+      if (deferAck) {
+        parsed = deferAck()
+      }
+    })
+    send.mockClear()
+    subscriptions.deliver(
+      {
+        v: BRIDGE_PROTOCOL_VERSION,
+        type: 'event',
+        id,
+        seq: 1,
+        payload: { type: 'data', chunk: 'text' }
+      },
+      BRIDGE_ACK_INTERVAL_BYTES
+    )
+    subscriptions.deliver(
+      {
+        v: BRIDGE_PROTOCOL_VERSION,
+        type: 'event',
+        id,
+        seq: 2,
+        payload: { type: 'metadata' }
+      },
+      100
+    )
+    expect(send).not.toHaveBeenCalled()
+    expect(parsed).toBeTypeOf('function')
+    parsed?.()
+    expect(send).toHaveBeenCalledExactlyOnceWith({
+      v: BRIDGE_PROTOCOL_VERSION,
+      type: 'ack',
+      id,
+      seq: 2
+    })
+  })
+
   it('stays well inside the window the shell ends a stream at', () => {
     // The shell's own numbers, not a copy of them: a window narrowed there has to fail here.
     expect(BRIDGE_ACK_INTERVAL_FRAMES * 4).toBeLessThanOrEqual(BRIDGE_MAX_UNACKED_FRAMES)

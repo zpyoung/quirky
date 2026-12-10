@@ -2,6 +2,7 @@ import { ActivityIndicator, Pressable } from 'react-native'
 import { Square } from 'lucide-react-native'
 import { NATIVE_CHAT_TURN_STATUS_COPY } from '../../../src/shared/native-chat-turn-status'
 import { colors } from '../theme/mobile-theme'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { mobileNativeChatComposerStyles as styles } from './mobile-native-chat-composer-styles'
 
 /** The composer's Stop, in Send's slot. `held`: this phone's own Stop request is still in flight. */
@@ -12,6 +13,7 @@ export function MobileNativeChatStopButton({
   onStop?: () => void
   held: boolean
 }): React.JSX.Element {
+  useMobileColorScheme()
   return (
     <Pressable
       style={({ pressed }) => [styles.controlButton, pressed && styles.pressed]}

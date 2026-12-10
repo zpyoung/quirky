@@ -9,6 +9,7 @@ export async function attachRuntimeWorktreeAgentRowWaits<
 >(
   page: TPage,
   rowSources: ReadonlyMap<string, RuntimeWorktreeAgentSource>,
+  connectedPaneKeys: ReadonlySet<string>,
   terminals: {
     getTerminalInteractiveWait(
       handle: string
@@ -22,7 +23,9 @@ export async function attachRuntimeWorktreeAgentRowWaits<
         const source = rowSources.get(row.paneKey)
         const handle =
           (source?.ptyId !== undefined ? source.terminalHandle : undefined) ??
-          (source?.hasLivePty ? terminals.getTerminalHandleForPaneKey(row.paneKey) : null)
+          (source?.hasLivePty && connectedPaneKeys.has(row.paneKey)
+            ? terminals.getTerminalHandleForPaneKey(row.paneKey)
+            : null)
         if (!handle) {
           return
         }

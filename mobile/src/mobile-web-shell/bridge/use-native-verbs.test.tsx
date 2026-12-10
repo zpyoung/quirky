@@ -266,12 +266,15 @@ describe('what the surface offers a screen', () => {
     // is a capability negotiation that exists only in this file.
     expect(Object.keys(verbs).sort()).toEqual([
       'canNameMedia',
+      'canOpenPdf',
       'canPickMedia',
       'canReadClipboardText',
       'canRecognizeSpeech',
       'canWriteClipboardText',
+      'cancelPdf',
       'granted',
       'nameMedia',
+      'openPdf',
       'pickMedia',
       'readAudio',
       'readClipboardText',

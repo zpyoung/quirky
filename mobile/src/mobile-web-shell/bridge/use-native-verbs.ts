@@ -31,8 +31,10 @@ import {
 import {
   clipboardReadResultSchema,
   clipboardWriteResultSchema,
+  pdfViewResultSchema,
   type BridgeClipboardMime,
-  type BridgeNativeVerb
+  type BridgeNativeVerb,
+  type BridgePdfOpenParams
 } from './bridge-native-verbs'
 
 /**
@@ -106,6 +108,9 @@ export type NativeVerbs = {
   speechRead: () => Promise<BridgeSpeechRead>
   speechFinish: () => Promise<BridgeSpeechFinish>
   speechCancel: () => Promise<void>
+  canOpenPdf: boolean
+  openPdf: (params: BridgePdfOpenParams) => Promise<void>
+  cancelPdf: () => Promise<void>
 }
 
 /**
@@ -161,6 +166,8 @@ export const NATIVE_VERB_REASONS = [
   'native_media_permission_denied',
   'native_verb_not_a_stream',
   'native_audio_not_capturing',
+  'native_pdf_no_viewer',
+  'native_pdf_host_outdated',
   'native_verb_not_a_verb',
   'bridge_cap_exceeded',
   'bridge_host_disposed',
@@ -258,6 +265,13 @@ export function useNativeVerbs(): NativeVerbs {
       speechFinish: () => call(BRIDGE_SPEECH_VERB, { action: 'finish' }, speechFinishResultSchema),
       speechCancel: async () => {
         await call(BRIDGE_SPEECH_VERB, { action: 'cancel' }, speechCancelResultSchema)
+      },
+      canOpenPdf: has('native.pdf.view'),
+      openPdf: async (params) => {
+        await call('native.pdf.view', { action: 'open', ...params }, pdfViewResultSchema)
+      },
+      cancelPdf: async () => {
+        await call('native.pdf.view', { action: 'cancel' }, pdfViewResultSchema)
       }
     }
   }, [client])
