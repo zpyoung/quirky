@@ -116,6 +116,8 @@ export function useMobileBrowserInteractions(args: MobileBrowserInteractionArgs)
     }
   }, [cancelGesture, inputBlocked])
   const {
+    pageInput: inputQueue,
+    sendLiveInput,
     mapTouchPoint,
     sendDialogCommand,
     sendKeyboardText,
@@ -126,6 +128,7 @@ export function useMobileBrowserInteractions(args: MobileBrowserInteractionArgs)
   } = useMobileBrowserCommands({
     client,
     frameMetadataRef,
+    isInputBlocked,
     keyboardValue,
     layoutRef,
     onToast,
@@ -339,5 +342,13 @@ export function useMobileBrowserInteractions(args: MobileBrowserInteractionArgs)
     ]
   )
 
-  return { panResponder, sendDialogCommand, sendKeyboardText, sendKeypress, togglePointerModifier }
+  return {
+    inputQueue,
+    panResponder,
+    sendDialogCommand,
+    sendKeyboardText,
+    sendKeypress,
+    sendLiveInput,
+    togglePointerModifier
+  }
 }

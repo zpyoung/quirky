@@ -40,7 +40,8 @@ export const ProviderRateLimitsSchema = z
       'minimax',
       'grok',
       'antigravity',
-      'cursor'
+      'cursor',
+      'zcode'
     ]),
     session: RateLimitWindowSchema.nullable(),
     weekly: RateLimitWindowSchema.nullable(),
@@ -162,6 +163,12 @@ const ManagedDataAccountsSchema = z.object({
   activeAccountId: AccountIdSchema.nullable()
 })
 
+function optionalUsage(provider: z.infer<typeof ProviderRateLimitsSchema>['provider']) {
+  return ProviderRateLimitsSchema.refine((limits) => limits.provider === provider)
+    .nullish()
+    .catch(undefined)
+}
+
 export const AccountsSnapshotSchema = z
   .object({
     claude: z
@@ -184,9 +191,14 @@ export const AccountsSnapshotSchema = z
       .object({
         claude: ProviderRateLimitsSchema.nullable(),
         codex: ProviderRateLimitsSchema.nullable(),
-        grok: ProviderRateLimitsSchema.refine((limits) => limits.provider === 'grok')
-          .nullish()
-          .catch(undefined),
+        gemini: optionalUsage('gemini'),
+        opencodeGo: optionalUsage('opencode-go'),
+        kimi: optionalUsage('kimi'),
+        antigravity: optionalUsage('antigravity'),
+        minimax: optionalUsage('minimax'),
+        grok: optionalUsage('grok'),
+        cursor: optionalUsage('cursor'),
+        zcode: optionalUsage('zcode'),
         // Why: protocol-compatible hosts from before runtime targeting omit
         // these fields; their account selection semantics were host-only.
         claudeTarget: RateLimitRuntimeTargetSchema.default(HostRateLimitRuntimeTarget),

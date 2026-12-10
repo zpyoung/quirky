@@ -1,4 +1,11 @@
-import { useCallback, useRef, type Dispatch, type SetStateAction } from 'react'
+import {
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  type Dispatch,
+  type SetStateAction
+} from 'react'
 import type { RpcClient } from '../transport/rpc-client'
 import { isRpcDeliveryUnknown } from '../transport/rpc-delivery-ambiguity'
 import type { BrowserScreencastFrameMetadata } from '../transport/browser-screencast-protocol'
@@ -23,6 +30,7 @@ import {
 import type { BrowserPointerModifier } from './MobileBrowserPointerModifiers'
 import type { BrowserDialogState } from './mobile-browser-stream-events'
 import { useMobileBrowserWheelQueue } from './use-mobile-browser-wheel-queue'
+import { BrowserPageInputQueue, type BrowserTypingStep } from './browser-page-input-queue'
 
 const TOUCH_CLICK_RADIUS_DIP = 14
 type SendBrowserRequest = (
@@ -33,6 +41,7 @@ type SendBrowserRequest = (
 type MobileBrowserCommandArgs = {
   client: RpcClient | null
   frameMetadataRef: { current: BrowserScreencastFrameMetadata | null }
+  isInputBlocked: () => boolean
   keyboardValue: string
   layoutRef: { current: BrowserTouchLayout | null }
   onToast: (message: string, durationMs?: number) => void
@@ -51,6 +60,7 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
   const {
     client,
     frameMetadataRef,
+    isInputBlocked,
     keyboardValue,
     layoutRef,
     onToast,
@@ -74,8 +84,13 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
     setError,
     zoomRef
   })
+  const pageInput = useMemo(() => new BrowserPageInputQueue(), [client, pageParams])
+  useLayoutEffect(() => {
+    pageInput.activate()
+    return () => pageInput.retire()
+  }, [pageInput])
 
-  const sendPointerClick = useCallback(
+  const dispatchPointerClick = useCallback(
     async (point: BrowserPoint, button: 'left' | 'right') => {
       const base = pageParams()
       if (!commandsMountedRef.current || !client || !base) {
@@ -163,6 +178,15 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
       supportsFileChooserNotice
     ]
   )
+  const sendPointerClick = useCallback(
+    async (point: BrowserPoint, button: 'left' | 'right') => {
+      await pageInput.enqueue(async () => {
+        await dispatchPointerClick(point, button)
+        return true
+      }, true)
+    },
+    [dispatchPointerClick, pageInput]
+  )
 
   const togglePointerModifier = useCallback((modifier: BrowserPointerModifier) => {
     setPointerModifiers((current) =>
@@ -182,40 +206,66 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
     )
   }, [])
 
+  const sendLiveInput = useCallback(
+    async (steps: readonly BrowserTypingStep[]) => {
+      return await pageInput.enqueue(async () => {
+        const generation = commandGenerationRef.current
+        for (const step of steps) {
+          if (
+            !commandsMountedRef.current ||
+            generation !== commandGenerationRef.current ||
+            isInputBlocked()
+          ) {
+            return false
+          }
+          const reply = await sendBrowserRequest(
+            async (rpc, page, options) => {
+              const sendOptions = { ...options, failWhenDisconnected: true }
+              if ('text' in step) {
+                return browserInsertText.interpret(
+                  await browserInsertText.request(rpc, { ...page, text: step.text }, sendOptions)
+                )
+              }
+              const response = await browserKeypress.request(
+                rpc,
+                { ...page, key: step.key },
+                sendOptions
+              )
+              if (!response.ok && response.error.code === 'browser_file_chooser_opened') {
+                onToast(response.error.message, 3000)
+              }
+              return browserKeypress.interpret(response)
+            },
+            { suppressError: true }
+          )
+          if (reply === null) {
+            return false
+          }
+        }
+        return true
+      })
+    },
+    [isInputBlocked, onToast, pageInput, sendBrowserRequest]
+  )
+
   const sendKeyboardText = useCallback(async () => {
     const text = keyboardValue
     if (!text) {
       return
     }
     setKeyboardValue('')
-    const result = await sendBrowserRequest(
-      async (rpc, page, options) =>
-        browserInsertText.interpret(
-          await browserInsertText.request(rpc, { ...page, text }, options)
-        ),
-      { suppressError: true }
-    )
-    if (result !== null) {
+    if (await sendLiveInput([{ text }])) {
       onToast('Sent')
     } else {
       setKeyboardValue(text)
     }
-  }, [keyboardValue, onToast, sendBrowserRequest])
+  }, [keyboardValue, onToast, sendLiveInput])
 
   const sendKeypress = useCallback(
     async (key: string) => {
-      await sendBrowserRequest(
-        async (rpc, page, options) => {
-          const response = await browserKeypress.request(rpc, { ...page, key }, options)
-          if (!response.ok && response.error.code === 'browser_file_chooser_opened') {
-            onToast(response.error.message, 3000)
-          }
-          return browserKeypress.interpret(response)
-        },
-        { suppressError: true }
-      )
+      await sendLiveInput([{ key }])
     },
-    [onToast, sendBrowserRequest]
+    [sendLiveInput]
   )
 
   // The card is the page's block, not an overlay of the pane's: the host's `dialogClosed` is what
@@ -260,6 +310,8 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
   )
   return {
     mapTouchPoint,
+    pageInput,
+    sendLiveInput,
     sendDialogCommand,
     sendKeyboardText,
     sendKeypress,
