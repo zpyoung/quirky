@@ -34,6 +34,7 @@ const exitCodes = await Promise.all(
   [
     'build:computer-macos',
     'build:keyboard-layout-macos',
+    'build:socket-owner-macos',
     'build:notification-status-macos',
     'build:rust-helpers-macos'
   ].map((scriptName) => runPnpmScript(scriptName))

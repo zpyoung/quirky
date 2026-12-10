@@ -122,6 +122,7 @@ export type BotChannelThread = {
   bindingId: string
   threadId: string
   outsider: BotOutsider | null
+  gmailReplyTo?: { messageId: string; recipient: string } | undefined
 }
 
 export type BotMemoryProposal = {

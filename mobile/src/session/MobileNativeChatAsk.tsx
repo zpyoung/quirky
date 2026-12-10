@@ -48,6 +48,9 @@ export function MobileNativeChatAsk({
     }
     const cur = selections[qi] ?? []
     const picked = !cur.includes(optIndex)
+    if (!picked && !multi) {
+      return
+    }
     const chosen = !picked
       ? cur.filter((i) => i !== optIndex)
       : multi
@@ -56,7 +59,7 @@ export function MobileNativeChatAsk({
     const next = selections.map((s, i) => (i === qi ? chosen : s))
     setSelections(next)
     autoAdvance.cancel()
-    if (picked && !multi && optIndex !== OTHER) {
+    if (!multi && optIndex !== OTHER) {
       autoAdvance.schedule(() => void advance(next))
     }
   }
@@ -254,6 +257,8 @@ function OptionRow({
 }): React.JSX.Element {
   return (
     <Pressable
+      accessibilityRole={multi ? 'checkbox' : 'radio'}
+      accessibilityState={{ checked: selected, disabled }}
       style={[styles.option, selected && styles.optionSelected]}
       disabled={disabled}
       onPress={onPress}

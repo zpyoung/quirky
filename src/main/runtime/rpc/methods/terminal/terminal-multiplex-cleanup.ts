@@ -14,6 +14,7 @@ export function installMultiplexCleanup(state: TerminalMultiplexConnection): voi
     stream.outputBatcher.dispose()
     state.ackTotalInFlightBytes = Math.max(0, state.ackTotalInFlightBytes - stream.ackInFlightBytes)
     stream.ackInFlightBytes = 0
+    stream.ackRecoveryAwaitedBytes = 0
     stream.ackPendingOutput = []
     stream.ackPendingOutputBytes = 0
     stream.ackPendingOutputOverflowed = false

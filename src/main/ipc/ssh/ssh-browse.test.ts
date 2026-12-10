@@ -50,7 +50,7 @@ describe('registerSshBrowseHandler', () => {
     const channel = createMockChannel()
     const exec = vi.fn().mockResolvedValue(channel)
     const getConnectionManager = () => ({
-      getConnection: () => ({ exec })
+      getConnection: () => ({ execWithClosedStdin: exec })
     })
     registerSshBrowseHandler(getConnectionManager as never)
 
@@ -70,7 +70,8 @@ describe('registerSshBrowseHandler', () => {
       ]
     })
     expect(exec).toHaveBeenCalledWith(
-      expect.stringContaining('\ncd "$HOME" && pwd && entries=$(command ls -1A) && ')
+      expect.stringContaining('\ncd "$HOME" && pwd && entries=$(command ls -1A) && '),
+      undefined
     )
     expect(channel.listenerCount('data')).toBe(0)
     expect(channel.listenerCount('exit')).toBe(0)
@@ -91,7 +92,7 @@ describe('registerSshBrowseHandler', () => {
       })
       .mockRejectedValue(new Error('unexpected PowerShell fallback'))
     const getConnectionManager = () => ({
-      getConnection: () => ({ exec })
+      getConnection: () => ({ execWithClosedStdin: exec })
     })
     registerSshBrowseHandler(getConnectionManager as never)
 
@@ -119,7 +120,7 @@ describe('registerSshBrowseHandler', () => {
         return fallback
       })
     const getConnectionManager = () => ({
-      getConnection: () => ({ exec })
+      getConnection: () => ({ execWithClosedStdin: exec })
     })
     registerSshBrowseHandler(getConnectionManager as never)
 
@@ -139,7 +140,7 @@ describe('registerSshBrowseHandler', () => {
     const channel = createMockChannel()
     const exec = vi.fn().mockResolvedValue(channel)
     const getConnectionManager = () => ({
-      getConnection: () => ({ exec })
+      getConnection: () => ({ execWithClosedStdin: exec })
     })
     registerSshBrowseHandler(getConnectionManager as never)
 
@@ -160,7 +161,8 @@ describe('registerSshBrowseHandler', () => {
       entries: []
     })
     expect(exec).toHaveBeenCalledWith(
-      expect.stringContaining("\ncd '/tmp/it'\\''s here' && pwd && entries=$(command ls -1A) && ")
+      expect.stringContaining("\ncd '/tmp/it'\\''s here' && pwd && entries=$(command ls -1A) && "),
+      undefined
     )
   })
 
@@ -169,7 +171,7 @@ describe('registerSshBrowseHandler', () => {
     const windowsChannel = createMockChannel()
     const exec = vi.fn().mockResolvedValueOnce(posixChannel).mockResolvedValueOnce(windowsChannel)
     const getConnectionManager = () => ({
-      getConnection: () => ({ exec })
+      getConnection: () => ({ execWithClosedStdin: exec })
     })
     registerSshBrowseHandler(getConnectionManager as never)
 
@@ -203,7 +205,8 @@ describe('registerSshBrowseHandler', () => {
     expect(exec).toHaveBeenCalledTimes(2)
     expect(exec).toHaveBeenNthCalledWith(
       1,
-      expect.stringContaining("\ncd 'C:/Users/alice' && pwd && entries=$(command ls -1A) && ")
+      expect.stringContaining("\ncd 'C:/Users/alice' && pwd && entries=$(command ls -1A) && "),
+      undefined
     )
     expect(exec.mock.calls[1]?.[0]).toMatch(/^powershell\.exe /)
     expect(exec.mock.calls[1]?.[1]).toEqual({ wrapCommand: false })
@@ -225,7 +228,7 @@ describe('registerSshBrowseHandler', () => {
     const windowsChannel = createMockChannel()
     const exec = vi.fn().mockResolvedValueOnce(posixChannel).mockResolvedValueOnce(windowsChannel)
     const getConnectionManager = () => ({
-      getConnection: () => ({ exec })
+      getConnection: () => ({ execWithClosedStdin: exec })
     })
     registerSshBrowseHandler(getConnectionManager as never)
 
@@ -263,7 +266,7 @@ describe('registerSshBrowseHandler', () => {
     const windowsChannel = createMockChannel()
     const exec = vi.fn().mockResolvedValueOnce(posixChannel).mockResolvedValueOnce(windowsChannel)
     const getConnectionManager = () => ({
-      getConnection: () => ({ exec })
+      getConnection: () => ({ execWithClosedStdin: exec })
     })
     registerSshBrowseHandler(getConnectionManager as never)
 
@@ -297,7 +300,7 @@ describe('registerSshBrowseHandler', () => {
     const windowsChannel = createMockChannel()
     const exec = vi.fn().mockResolvedValueOnce(posixChannel).mockResolvedValueOnce(windowsChannel)
     const getConnectionManager = () => ({
-      getConnection: () => ({ exec })
+      getConnection: () => ({ execWithClosedStdin: exec })
     })
     registerSshBrowseHandler(getConnectionManager as never)
 
@@ -331,7 +334,7 @@ describe('registerSshBrowseHandler', () => {
     const windowsChannel = createMockChannel()
     const exec = vi.fn().mockResolvedValueOnce(posixChannel).mockResolvedValueOnce(windowsChannel)
     const getConnectionManager = () => ({
-      getConnection: () => ({ exec })
+      getConnection: () => ({ execWithClosedStdin: exec })
     })
     registerSshBrowseHandler(getConnectionManager as never)
 
@@ -373,7 +376,7 @@ describe('registerSshBrowseHandler', () => {
       const windowsChannel = createMockChannel()
       const exec = vi.fn().mockResolvedValueOnce(posixChannel).mockResolvedValueOnce(windowsChannel)
       const getConnectionManager = () => ({
-        getConnection: () => ({ exec })
+        getConnection: () => ({ execWithClosedStdin: exec })
       })
       registerSshBrowseHandler(getConnectionManager as never)
 
@@ -404,7 +407,7 @@ describe('registerSshBrowseHandler', () => {
     const windowsChannel = createMockChannel()
     const exec = vi.fn().mockResolvedValueOnce(posixChannel).mockResolvedValueOnce(windowsChannel)
     const getConnectionManager = () => ({
-      getConnection: () => ({ exec })
+      getConnection: () => ({ execWithClosedStdin: exec })
     })
     registerSshBrowseHandler(getConnectionManager as never)
 
@@ -433,7 +436,7 @@ describe('registerSshBrowseHandler', () => {
     const windowsChannel = createMockChannel()
     const exec = vi.fn().mockResolvedValueOnce(posixChannel).mockResolvedValueOnce(windowsChannel)
     const getConnectionManager = () => ({
-      getConnection: () => ({ exec })
+      getConnection: () => ({ execWithClosedStdin: exec })
     })
     registerSshBrowseHandler(getConnectionManager as never)
 
@@ -459,7 +462,7 @@ describe('registerSshBrowseHandler', () => {
     const windowsChannel = createMockChannel()
     const exec = vi.fn().mockResolvedValueOnce(posixChannel).mockResolvedValueOnce(windowsChannel)
     const getConnectionManager = () => ({
-      getConnection: () => ({ exec })
+      getConnection: () => ({ execWithClosedStdin: exec })
     })
     registerSshBrowseHandler(getConnectionManager as never)
 
@@ -485,7 +488,7 @@ describe('registerSshBrowseHandler', () => {
     const channel = createMockChannel()
     const exec = vi.fn().mockResolvedValue(channel)
     const getConnectionManager = () => ({
-      getConnection: () => ({ exec })
+      getConnection: () => ({ execWithClosedStdin: exec })
     })
     registerSshBrowseHandler(getConnectionManager as never)
 
@@ -511,7 +514,7 @@ describe('registerSshBrowseHandler', () => {
       const channel = createMockChannel()
       const exec = vi.fn().mockResolvedValue(channel)
       const getConnectionManager = () => ({
-        getConnection: () => ({ exec })
+        getConnection: () => ({ execWithClosedStdin: exec })
       })
       registerSshBrowseHandler(getConnectionManager as never)
 

@@ -3,6 +3,7 @@ import { getAiVaultWslHomeDirs, invalidateAiVaultSessionListCache } from './cach
 import { deleteAiVaultSessionFile, type AiVaultSessionPathRemover } from './session-delete'
 import { invalidateSessionParseCacheEntry } from './session-scanner-parse-cache'
 import { invalidateAiVaultBackgroundCache } from './session-scanner-background'
+import type { AiVaultScanOptions } from './session-scanner-types'
 import type { AiVaultAgent } from '../../shared/ai-vault-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host'
 import type {
@@ -14,6 +15,7 @@ export type HostAiVaultSessionDeleteDeps = {
   removePath: AiVaultSessionPathRemover
   invalidateMultiHostListCache?: () => void
   invalidateBackgroundCache?: (paths: string[]) => Promise<void>
+  rootOptions?: AiVaultScanOptions
 }
 
 /** Plain-Node hosts have no Trash, so a remote delete removes the files outright. */
@@ -39,6 +41,21 @@ export function deleteAiVaultSessionForRemoteClient(
   )
 }
 
+/** Host-owned privacy purge bypasses Trash but keeps the normal path checks and cache eviction. */
+export function purgeHostClaudeTranscript(
+  filePath: string,
+  projectsDir: string
+): Promise<AiVaultDeleteSessionResult> {
+  return deleteHostAiVaultSession(
+    { agent: 'claude', filePath, executionHostId: LOCAL_EXECUTION_HOST_ID },
+    {
+      ...remoteDeleteDeps,
+      removePath: removeAiVaultSessionPathPermanently,
+      rootOptions: { claudeProjectsDir: projectsDir }
+    }
+  )
+}
+
 /** Validate against this host's roots, delete, then invalidate caches so the row cannot resurrect. */
 export async function deleteHostAiVaultSession(
   args: AiVaultDeleteSessionArgs | undefined,
@@ -53,7 +70,8 @@ export async function deleteHostAiVaultSession(
       sessionId: args?.sessionId,
       filePath: args?.filePath ?? '',
       executionHostId: args?.executionHostId,
-      wslHomeDirs
+      wslHomeDirs,
+      rootOptions: deps.rootOptions
     },
     deps.removePath
   )

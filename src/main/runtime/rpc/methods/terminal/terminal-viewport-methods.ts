@@ -6,6 +6,7 @@ import {
   TerminalUnsubscribe,
   TerminalUpdateViewport
 } from '../../../../../shared/rpc-contract/terminal-viewport-schemas-params'
+import { canonicalMobileViewportClient } from './terminal-input-delivery'
 import { updateViewportForClient } from './terminal-viewport-update'
 import { TerminalGetAutoRestoreFitParams } from '../../../../../shared/rpc-contract/terminal-viewport-methods-params'
 
@@ -14,18 +15,19 @@ export const TERMINAL_VIEWPORT_METHODS_BEFORE_STREAMS = [
     name: 'terminal.setDisplayMode',
     permission: 'workspace',
     params: TerminalSetDisplayMode,
-    handler: async (params, { runtime }) => {
+    handler: async (params, { runtime, pairedDeviceId }) => {
       // Why: a stale handle must fail with terminal_handle_stale, not mutate the wrong PTY's display mode/viewport (#7718).
       const leaf = runtime.resolveLiveLeafForHandle(params.terminal)
       if (!leaf?.ptyId) {
         throw new Error('no_connected_pty')
       }
       // Why: late-bind viewport for desktop-subscribed callers; otherwise an 'auto' toggle skips phone-fit and nothing resizes.
-      if (params.viewport && params.client?.id) {
-        runtime.updateMobileSubscriberViewport(leaf.ptyId, params.client.id, params.viewport)
+      const client = canonicalMobileViewportClient(params.client, pairedDeviceId)
+      if (params.viewport && client?.id) {
+        runtime.updateMobileSubscriberViewport(leaf.ptyId, client.id, params.viewport)
       }
-      if (params.client && params.client.type === 'mobile' && params.mode !== 'desktop') {
-        runtime.markMobileActor(leaf.ptyId, params.client.id)
+      if (client && client.type === 'mobile' && params.mode !== 'desktop') {
+        runtime.markMobileActor(leaf.ptyId, client.id)
       }
       runtime.setMobileDisplayMode(leaf.ptyId, params.mode)
       await runtime.applyMobileDisplayMode(leaf.ptyId)
@@ -60,17 +62,18 @@ export const TERMINAL_VIEWPORT_METHODS_BEFORE_STREAMS = [
     name: 'terminal.updateViewport',
     permission: 'workspace',
     params: TerminalUpdateViewport,
-    handler: async (params, { runtime }) => {
+    handler: async (params, { runtime, pairedDeviceId }) => {
       // Why: a stale handle must fail with terminal_handle_stale, not write viewport state to the wrong PTY (#7718).
       const leaf = runtime.resolveLiveLeafForHandle(params.terminal)
       if (!leaf?.ptyId) {
         throw new Error('no_connected_pty')
       }
+      const client = canonicalMobileViewportClient(params.client, pairedDeviceId) ?? params.client
       const viewportUpdate = await updateViewportForClient(
         runtime,
         leaf.ptyId,
-        `viewport:${params.client.id}`,
-        params.client,
+        `viewport:${client.id}`,
+        client,
         params.viewport,
         'mobile',
         // Why: one-shot RPC with no disconnect hook — refresh the existing stream-owned floor, never create a leak-prone one.

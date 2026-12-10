@@ -33,6 +33,10 @@ import {
   preflightQuirkydMigrationExport,
   type QuirkydMigrationPreflightStore
 } from './targets/ssh-target-quirkyd-preflight'
+import {
+  preservesQuirkydMigrationBridgedPanes,
+  type QuirkydMigrationPaneLeasePredicate
+} from './quirkyd-migration-bridged-panes'
 import { quirkydMigrationRefusalReason } from './quirkyd-migration-refusal-reason'
 
 export const QUIRKYD_MIGRATION_LEAVE_BEHIND_TERMINALS = 'quirkyd_migration_leave_behind_terminals'
@@ -90,6 +94,7 @@ export async function fenceQuirkydMigrationSource(args: {
   destinationName: string
   /** Taken by the caller while the relay could still answer; see quirkyd-migration-terminal-gate. */
   terminalProof: QuirkydMigrationTerminalVerdict
+  isBridgedPaneLease?: QuirkydMigrationPaneLeasePredicate
   now?: () => Date
   signal?: AbortSignal
 }): Promise<QuirkydMigrationFenceResult> {
@@ -113,14 +118,6 @@ export async function fenceQuirkydMigrationSource(args: {
   const proof = args.terminalProof
   if (proof.verdict !== 'exited' && proof.verdict !== 'bridged') {
     return refuse(proof.verdict, 'quirkyd_migration_terminals', proof.reason)
-  }
-  if (proof.verdict === 'bridged' && target.managedServerLeaveBehind) {
-    // Why: leaving the saved tabs behind drops the identities the relay bridge reattaches through.
-    return refuse(
-      proof.relayVerdict,
-      QUIRKYD_MIGRATION_LEAVE_BEHIND_TERMINALS,
-      QUIRKYD_MIGRATION_LEAVE_BEHIND_TERMINALS_REASON
-    )
   }
   const preflight = preflightQuirkydMigrationExport(
     args.store,
@@ -150,6 +147,22 @@ export async function fenceQuirkydMigrationSource(args: {
     { ...target, generation },
     { migrationId: randomUUID(), destinationEnvironmentId: args.destinationEnvironmentId }
   )
+  if (
+    proof.verdict === 'bridged' &&
+    target.managedServerLeaveBehind &&
+    !preservesQuirkydMigrationBridgedPanes(
+      manifest.payload,
+      args.store.getSshRemotePtyLeases(target.id),
+      proof.bridgedPtyIds,
+      args.isBridgedPaneLease
+    )
+  ) {
+    return refuse(
+      proof.relayVerdict,
+      QUIRKYD_MIGRATION_LEAVE_BEHIND_TERMINALS,
+      QUIRKYD_MIGRATION_LEAVE_BEHIND_TERMINALS_REASON
+    )
+  }
   // Before the journal: a fence on a manifest no request can carry could never be released.
   assertQuirkydMigrationRequestFits({ manifest })
   const cutover: QuirkydMigrationSourceCutover = {

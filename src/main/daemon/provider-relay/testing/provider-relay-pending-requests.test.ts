@@ -5,6 +5,7 @@ import { PassThrough } from 'node:stream'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ProviderProcessExit } from '../../../provider-process/managed-provider-process'
 import { ProviderRelay } from '../provider-relay'
+import { ProviderRelayPendingRequests } from '../provider-relay-pending-requests'
 
 function fakeManaged() {
   const stdout = new PassThrough()
@@ -73,6 +74,26 @@ describe('provider relay pending requests', () => {
     )
     await vi.waitFor(() => expect(relay.info().pendingCount).toBe(0))
     await relay.dispose()
+  })
+
+  it('classifies an answer at the app write limit and resumes after skipping an overlong line', () => {
+    const pending = new ProviderRelayPendingRequests()
+    pending.observeAgentLine({ seq: 1, line: '{"id":1,"method":"request","params":{}}' })
+    pending.observeAgentLine({ seq: 2, line: '{"id":2,"method":"request","params":{}}' })
+    const prefix = '{"id":1,"result":"'
+    const ending = '"}\n'
+    const body = 'x'.repeat(32 * 1024 * 1024 - prefix.length - ending.length)
+    pending.observeClientData(prefix)
+    pending.observeClientData(body)
+    pending.releaseAnswered(pending.observeClientData(ending))
+    expect(pending.records().map(({ seq }) => seq)).toEqual([2])
+
+    pending.observeClientData('{"id":2,"result":"')
+    pending.observeClientData(body)
+    pending.releaseAnswered(pending.observeClientData(`xx${ending}`))
+    expect(pending.records().map(({ seq }) => seq)).toEqual([2])
+    pending.releaseAnswered(pending.observeClientData('{"id":2,"result":null}\n'))
+    expect(pending.records()).toEqual([])
   })
 
   it('pauses an agent owed 256 answers, and still drains its tail once it exits', async () => {

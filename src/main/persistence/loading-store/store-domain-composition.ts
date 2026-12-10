@@ -27,6 +27,7 @@ import { SshProfileOperations } from './ssh-profile-operations'
 import { RetiredWorktreeNamePersistence } from './retired-worktree-name-persistence'
 import { SshLeaseRecoveryOperations } from './ssh-lease-recovery-operations'
 import { QuirkydSourceExportPersistence } from '../migrating-quirkyd-catalog/quirkyd-source-export'
+import { PairedPortForwardPersistence } from '../../ports/paired-port-forward-persistence'
 import { QuirkydCatalogImportPersistence } from '../migrating-quirkyd-catalog/quirkyd-catalog-import'
 import { QuirkydMigrationBlobInstallPersistence } from '../migrating-quirkyd-catalog/quirkyd-migration-blob-install-persistence'
 
@@ -36,6 +37,7 @@ export type StoreDomainOperations = WriteSchedulingOperations &
   RepoLifecycleOperations &
   MobileTabSelectionPersistence &
   RemoteLayoutSnapshotPersistence &
+  PairedPortForwardPersistence &
   SparsePresetPersistence &
   WorktreeTagPersistence &
   WorktreePortBlockPersistence &
@@ -72,6 +74,7 @@ export type StoreDomains = {
   automations: AutomationPersistence
   mobileTabSelections: MobileTabSelectionPersistence
   remoteLayoutSnapshots: RemoteLayoutSnapshotPersistence
+  pairedPortForwards: PairedPortForwardPersistence
   sparsePresets: SparsePresetPersistence
   worktreeTags: WorktreeTagPersistence
   worktreePortBlocks: WorktreePortBlockPersistence
@@ -92,6 +95,7 @@ export const STORE_DOMAIN_OPERATION_CLASSES = [
   RepoLifecycleOperations,
   MobileTabSelectionPersistence,
   RemoteLayoutSnapshotPersistence,
+  PairedPortForwardPersistence,
   SparsePresetPersistence,
   WorktreeTagPersistence,
   WorktreePortBlockPersistence,
@@ -144,6 +148,7 @@ export function createStoreDomains(runtime: StoreRuntimeState): StoreDomains {
   const automations = new AutomationPersistence(runtime, flushBarriers, preferences)
   const mobileTabSelections = new MobileTabSelectionPersistence(runtime, scheduling)
   const remoteLayoutSnapshots = new RemoteLayoutSnapshotPersistence(runtime, scheduling)
+  const pairedPortForwards = new PairedPortForwardPersistence(runtime, scheduling)
   const sparsePresets = new SparsePresetPersistence(runtime, scheduling)
   const worktreeTags = new WorktreeTagPersistence(runtime, scheduling)
   const worktreePortBlocks = new WorktreePortBlockPersistence(runtime, scheduling)
@@ -175,6 +180,7 @@ export function createStoreDomains(runtime: StoreRuntimeState): StoreDomains {
     automations,
     mobileTabSelections,
     remoteLayoutSnapshots,
+    pairedPortForwards,
     sparsePresets,
     worktreeTags,
     worktreePortBlocks,

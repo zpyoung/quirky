@@ -36,11 +36,17 @@ export type WebRuntimeCredentialSource = {
   migrationUnavailable(): void
   /** A sealed device_revoked naming `deviceId`: delete the key only if it is ours. */
   deviceRevoked(deviceId: string): Promise<boolean>
+  /** Send the token over v2 to hosts that take it (falling back for older hosts); keyed pages use keys instead. */
+  tryV2Token?: boolean
 }
 
 /** Today's behaviour: a bearer token over legacy framing. */
-export function tokenOnlyCredentialSource(deviceToken: string): WebRuntimeCredentialSource {
+export function tokenOnlyCredentialSource(
+  deviceToken: string,
+  options: { tryV2Token?: boolean } = {}
+): WebRuntimeCredentialSource {
   return {
+    tryV2Token: options.tryV2Token === true,
     nextPlan: () => ({ kind: 'legacy-token', deviceToken }),
     migrated: async () => {},
     migrationUnavailable: () => {},
@@ -149,6 +155,8 @@ export function createWebRuntimeCredentialSource(args: {
   }
 
   return {
+    // Why: until a key is active the token is used, and it should travel over v2 too.
+    tryV2Token: true,
     nextPlan: (allowMigration) =>
       support === 'persistent' ? persistentPlan(allowMigration) : sessionPlan(allowMigration),
     migrated: async (plan, deviceId) => {

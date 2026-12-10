@@ -6,6 +6,7 @@ import { requiresTerminalSettlement } from '../native-chat/agent-session-journal
 import {
   codexItemIdentity,
   codexJournalItem,
+  isCodexMessageItemType,
   CodexTurnOrdinals,
   readCodexThreadItem,
   type CodexThreadItem
@@ -49,6 +50,7 @@ export class CodexJournalItems {
   readonly streams
   private readonly identities = new Map<string, AgentJournalItemIdentity>()
   private readonly details = new Map<string, string>()
+  private fullReplayTurns: Set<string> | undefined
 
   constructor(
     private readonly deps: Pick<
@@ -72,6 +74,14 @@ export class CodexJournalItems {
 
   detailFor(threadId: string, itemId: string): string | null {
     return this.details.get(codexStructuredItemKey(threadId, itemId)) ?? null
+  }
+
+  beginReplayWithoutSnapshot(): void {
+    this.fullReplayTurns = new Set()
+  }
+
+  noteReplayedTurnStart(threadId: string, turnId: string): void {
+    this.fullReplayTurns?.add(codexStructuredItemKey(threadId, turnId))
   }
 
   handle(
@@ -162,11 +172,33 @@ export class CodexJournalItems {
     return { handled: true, admission: CODEX_JOURNAL_ADMITTED }
   }
 
+  retireContinuation(threadId: string, itemId: string): CodexJournalTranslationAdmission {
+    const key = codexStructuredItemKey(threadId, itemId)
+    const identity = this.identities.get(key)
+    if (!identity) {
+      return CODEX_JOURNAL_ADMITTED
+    }
+    const { sink } = this.deps
+    if (sink.tryAppendTombstone) {
+      const admission = sink.tryAppendTombstone(identity, { lifecycle: true })
+      if (!admission.accepted) {
+        return admission
+      }
+    } else {
+      sink.appendTombstone(identity, { lifecycle: true })
+    }
+    this.streams.forget(threadId, itemId)
+    this.identities.delete(key)
+    this.activeItems.delete(key)
+    return publishCodexLifecycle(sink)
+  }
+
   dispose(): void {
     this.streams.dispose()
     this.identities.clear()
     this.details.clear()
     this.activeItems.clear()
+    this.fullReplayTurns = undefined
   }
 
   private appendTranslated(
@@ -233,7 +265,19 @@ export class CodexJournalItems {
     if (existing && !(turnId && existing.provider === 'codex' && existing.turnId !== turnId)) {
       return existing
     }
-    const identity = codexItemIdentity({ threadId, turnId, item, ordinals: this.ordinals })
+    // With no thread snapshot or replayed turn start, the ordinal could point at an unrelated
+    // saved message. Use the live item id rather than replace that message with this one.
+    const partialReplay =
+      this.fullReplayTurns &&
+      turnId &&
+      isCodexMessageItemType(item.type) &&
+      !this.fullReplayTurns.has(codexStructuredItemKey(threadId, turnId))
+    const identity = codexItemIdentity({
+      threadId,
+      turnId: partialReplay ? null : turnId,
+      item,
+      ordinals: this.ordinals
+    })
     this.identities.set(key, identity)
     while (this.identities.size > MAX_CODEX_IDENTITY_ENTRIES) {
       const oldest = this.identities.keys().next().value

@@ -8,7 +8,10 @@ import {
   pairingRevisionOf,
   type ManagedQuirkydPairingRepairs
 } from './quirkyd-managed-pairing-repair'
-import { QuirkydManagedPairingRejectedError } from './quirkyd-managed-tunnel-identity'
+import {
+  QuirkydManagedIdentityError,
+  QuirkydManagedPairingRejectedError
+} from './quirkyd-managed-tunnel-identity'
 
 export type ManagedQuirkydPairingRecovery = {
   resolve: (environmentId: string) => KnownRuntimeEnvironment
@@ -37,6 +40,14 @@ export async function buildWithPairingRepair(
     await build(refused)
     return 'built'
   } catch (error) {
+    if (error instanceof QuirkydManagedIdentityError && error.kind === 'replaced-server') {
+      throw recovery.repairs.recordStandingRefusal(
+        environmentId,
+        pairingRevisionOf(refused),
+        epoch,
+        error
+      )
+    }
     if (!(error instanceof QuirkydManagedPairingRejectedError)) {
       throw error
     }

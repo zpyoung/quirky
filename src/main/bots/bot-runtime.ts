@@ -5,19 +5,71 @@ import {
 } from '../../shared/bots/bot-types'
 import { looksSecret, memoryLine, withMemoryLine } from '../../shared/bots/bot-memory-lines'
 import { createTimeOrderedId } from '../time-ordered-id'
-import { BotChats, PAUSE_ALL_KEY, errorText, type BotTrigger } from './bot-chats'
-import type { BotChannelDelivery } from './bot-trigger-queue'
+import { BotChats, PAUSE_ALL_KEY, errorText } from './bot-chats'
+import type { BotChannelDelivery, BotTrigger } from './bot-trigger-queue'
 
-export type { BotAvatarPort, BotChatLauncher, BotRuntimeDeps, BotTrigger } from './bot-chats'
+export type { BotAvatarPort, BotChatLauncher, BotRuntimeDeps } from './bot-chats'
+export type { BotTrigger } from './bot-trigger-queue'
 
 /**
  * Every bot on this desktop host: the chats, registry and caps of `BotChats`, plus the changes you
  * make to a bot's definition, schedule and memory, pause, item closes and delete.
  */
 export class BotRuntime extends BotChats {
+  private readonly deleting = new Set<string>()
+  private gatedBotRecords: boolean | null = null
+  private purging: Promise<void> | undefined
+
+  override isRunnable(botId: string): boolean {
+    return !this.deleting.has(botId) && super.isRunnable(botId)
+  }
+
+  /** Deleted sessions still need their gate until all copies have gone. */
+  hasGatedBotState(): boolean {
+    return (this.gatedBotRecords ??= this.store.hasBotRecords())
+  }
+
+  private botsChanged(): void {
+    this.gatedBotRecords = null
+    this.deps.onBotsChanged?.()
+  }
+
+  async purgeChannelBinding(botId: string, bindingId: string): Promise<void> {
+    await this.serialized(async () => {
+      const removedItemIds = this.store.stageChannelPurge(botId, bindingId, (chatIds) =>
+        this.queue.dropBinding(botId, bindingId, chatIds)
+      )
+      this.deps.avatar.cancelAsks(removedItemIds)
+    })
+    await this.retryChannelSessionPurges()
+  }
+
+  retryChannelSessionPurges(): Promise<void> {
+    return (this.purging ??= this.drainChannelSessionPurges().finally(() => {
+      this.purging = undefined
+    }))
+  }
+
+  private async drainChannelSessionPurges(): Promise<void> {
+    for (const target of this.store.pendingChannelPurges(16)) {
+      const purge =
+        target.kind === 'session' ? this.deps.purgeChannelSession : this.deps.purgeChannelItemAsks
+      if (purge === undefined) {
+        continue
+      }
+      try {
+        await purge(target.id)
+        this.store.finishChannelPurge(target, true)
+      } catch {
+        this.store.finishChannelPurge(target, false)
+        this.warn('could not purge channel history; it will retry', target)
+      }
+    }
+  }
+
   enqueueChannel(message: BotChannelDelivery): 'queued' | 'duplicate' | 'full' | 'deleted' {
     const bot = this.store.getBot(message.botId)
-    if (bot === null || bot.deletedAt !== null) {
+    if (bot === null || bot.deletedAt !== null || this.deleting.has(bot.id)) {
       return 'deleted'
     }
     const { kind, bindingId, threadId, sender, text, owner } = message
@@ -32,7 +84,13 @@ export class BotRuntime extends BotChats {
         title: message.title,
         askedBy: owner ? 'owner' : 'outsider',
         text: turnText,
-        channel: { kind, bindingId, threadId, outsider }
+        channel: {
+          kind,
+          bindingId,
+          threadId,
+          outsider,
+          ...(message.gmailReplyTo === undefined ? {} : { gmailReplyTo: message.gmailReplyTo })
+        }
       })
     )
   }
@@ -295,16 +353,26 @@ export class BotRuntime extends BotChats {
     this.deps.avatar.logUpdate('*', { event: paused ? 'paused-all' : 'resumed-all' })
   }
 
-  /**
-   * Deletes a bot: its open items, waits and questions are canceled, its running chats close but
-   * stay readable, and the workers it created keep running, each live one shown in Needs you as
-   * orphaned so you decide whether to stop it.
-   */
+  /** Purge outsider chats; other chats stay readable and existing workers stay running. */
   async delete(botId: string): Promise<BotDefinition | null> {
     const bot = this.deps.store.getBot(botId)
-    if (bot === null || bot.deletedAt !== null) {
+    if (bot === null || bot.deletedAt !== null || this.deleting.has(botId)) {
       return null
     }
+    this.deleting.add(botId)
+    try {
+      await this.deps.removeBotChannels?.(botId)
+      for (const bindingId of this.store.channelBindingIds(botId)) {
+        await this.purgeChannelBinding(botId, bindingId)
+      }
+      return await this.finishDelete(this.store.getBot(botId) ?? bot)
+    } finally {
+      this.deleting.delete(botId)
+    }
+  }
+
+  private async finishDelete(bot: BotDefinition): Promise<BotDefinition> {
+    const botId = bot.id
     const at = this.now()
     const deleted: BotDefinition = { ...bot, deletedAt: at, paused: true, updatedAt: at }
     this.deps.store.saveBot(deleted)

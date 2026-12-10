@@ -31,6 +31,7 @@ import {
 import { BrainstormReadOnlyChip } from './brainstorm/BrainstormReadOnlyChip'
 import { BrainstormTranscriptFooter } from './brainstorm/BrainstormTranscriptFooter'
 import { projectChatTurns } from './chat-turns'
+import { ChatQuestionBand } from './turn/AskRow'
 import { ChatTurnEnvContext, type ChatTurnEnv, type ConsultTurnEnv } from './turn/chat-turn-env'
 import { AgentDock } from './panels/AgentDock'
 import { ChatSubagentSheet } from './panels/ChatSubagentSheet'
@@ -366,6 +367,7 @@ export function ChatView({
                     status={status}
                     contextUsage={controller.contextUsage}
                     journalItems={journalItems}
+                    journalEpoch={controller.epoch}
                     sessionAgent={agent}
                     target={target}
                     sessionId={sessionId}
@@ -457,6 +459,7 @@ export function ChatView({
                         {aboveComposer}
                       </div>
                     ) : null}
+                    <ChatQuestionBand prompts={prompts} />
                     {composer}
                   </div>
                   {reviewView}

@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import { DaemonRouterRetirement } from './daemon-router-retirement'
+import { isDaemonTerminalAdmissionClosed } from './daemon-installed-admission-fence'
 import { createAdapter } from './daemon-pty-router-test-fixture'
 import { PROTOCOL_VERSION } from './types'
 
@@ -80,8 +81,7 @@ it('leaves every generation serving when only a legacy relay holds uncollected o
 
 it('reports the router fence as closed admission while its census is still pending', async () => {
   const { DaemonPtyRouter } = await import('./daemon-pty-router')
-  const { installDaemonProvider, isDaemonTerminalAdmissionClosed } =
-    await import('./daemon-provider-state')
+  const { installDaemonProvider } = await import('./daemon-provider-state')
   const current = createAdapter('current', [], undefined, PROTOCOL_VERSION)
   const census = Promise.withResolvers<number>()
   vi.mocked(current.countLiveSessions).mockReturnValueOnce(census.promise)

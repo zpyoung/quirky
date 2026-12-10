@@ -65,6 +65,7 @@ function holdPersistence(inbox: AvatarInboxStore) {
       from: readonly InboxItemState[],
       change: (item: InboxItem) => InboxItem
     ) => inbox.transition(ids, from, change),
+    deleteItems: (ids: readonly string[]) => inbox.deleteItems(ids),
     lease: () => lease,
     saveLease: (next: AvatarPresenceLease | null) => {
       lease = next

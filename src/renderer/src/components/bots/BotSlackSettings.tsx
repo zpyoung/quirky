@@ -180,17 +180,17 @@ export function BotSlackSettings({
               {pending?.kind === 'disconnect'
                 ? translate(
                     'components.avatar.bots.slack.disconnectConfirm',
-                    'Quirky will forget the credentials for {{workspace}} and remove its bindings from every bot.',
+                    'Quirky will forget the credentials for {{workspace}}, remove its bindings from every bot, and delete the associated outsider chats.',
                     { workspace: pending.workspaceId }
                   )
                 : pending?.input == null
                   ? translate(
                       'components.avatar.bots.slack.unbindConfirm',
-                      'This bot will stop receiving and replying to messages in its current Slack channel.'
+                      'This bot will stop receiving and replying to messages in its current Slack channel. Its outsider chats in that channel will be deleted.'
                     )
                   : translate(
                       'components.avatar.bots.slack.bindConfirm',
-                      'These are the exact Slack settings the bot will use. Changing access ends the previous binding.'
+                      'These are the exact Slack settings the bot will use. Changing access ends the previous binding and deletes its outsider chats.'
                     )}
             </DialogDescription>
           </DialogHeader>
