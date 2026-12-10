@@ -36,6 +36,8 @@ import { FileChange } from '../cards/FileChange'
 import { TestResults } from '../cards/TestResults'
 import { ChatReviewCard } from '../cards/ChatReviewCard'
 import { readChatReviewNotice } from '../../../../../shared/native-chat-review'
+import type { NativeChatTextBlock } from '../../../../../shared/native-chat-types'
+import { ChatCompactionMarker } from './ChatCompactionMarker'
 import type { ChatBlock, ChatTurn, ChatTurnEnd } from '../chat-turns'
 import { chatBlockRowKind } from '../chat-block-row-kind'
 import { Activity } from './Activity'
@@ -285,6 +287,17 @@ function BlockView({
       const review = block.item.body.kind === 'status' && readChatReviewNotice(block.item.body)
       if (review) {
         return <ChatReviewCard notice={review} />
+      }
+      const body = block.item.body
+      const marker =
+        body.kind === 'status'
+          ? body
+          : body.blocks.find(
+              (candidate): candidate is NativeChatTextBlock =>
+                candidate.type === 'text' && candidate.presentation === 'compaction'
+            )
+      if (marker?.presentation === 'compaction') {
+        return <ChatCompactionMarker compaction={marker.compaction} />
       }
       return (
         <div className="text-xs text-chat-foreground-faint">

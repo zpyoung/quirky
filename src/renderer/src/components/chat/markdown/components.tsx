@@ -3,6 +3,7 @@ import { Children, Fragment, cloneElement, createContext, isValidElement, useCon
 import type { ComponentProps, MouseEvent, ReactNode } from 'react'
 import type { Components, CustomRenderer, ExtraProps } from 'streamdown'
 import { useIsCodeFenceIncomplete } from 'streamdown'
+import { routeNativeChatHref } from '../../../../../shared/native-chat-href-routing'
 import { Blockquote } from './blocks/Alert'
 import { CodeBlock } from './blocks/CodeBlock'
 import { ChartFence, JsonFence, TableFence } from './blocks/DataBlocks'
@@ -77,7 +78,7 @@ function anchorAttributes(props: Record<string, unknown>): Record<string, unknow
 /** True inside a link label, where inline code is ordinary code and never a path chip. */
 const InsideLinkContext = createContext(false)
 
-/** Only http and https become links, and a click goes to the caller instead of navigating. */
+/** Navigate trusted fragments in place and delegate web and workspace file opens to the caller. */
 function Link({ href, children, node: _node, ...rest }: ComponentProps<'a'> & ExtraProps) {
   const runtime = useContext(RuntimeContext)
   const label = <InsideLinkContext.Provider value={true}>{children}</InsideLinkContext.Provider>
@@ -90,6 +91,18 @@ function Link({ href, children, node: _node, ...rest }: ComponentProps<'a'> & Ex
       <a data-streamdown="link" href={href} rel="noreferrer" onClick={open} onAuxClick={open}>
         {label}
       </a>
+    )
+  }
+  if (
+    runtime.current.assets &&
+    typeof href === 'string' &&
+    !href.startsWith('//') &&
+    routeNativeChatHref(href).kind === 'file'
+  ) {
+    return (
+      <button type="button" data-streamdown="link" onClick={() => runtime.current.onOpenLink(href)}>
+        {label}
+      </button>
     )
   }
   if (typeof href === 'string' && href.length > 1 && href.startsWith('#')) {

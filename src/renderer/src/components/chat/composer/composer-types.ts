@@ -136,6 +136,7 @@ export type ComposerProps = {
   engineChoice?: ComposerEngineChoice
   /** Owner of the unsent draft and its attachments. */
   draftScopeKey: string
+  onUnsentTextEdit?: () => void
   disabled?: boolean
   /** False hides image chips; absent counts as true until the agent says otherwise. */
   acceptsImages?: boolean

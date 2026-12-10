@@ -19429,6 +19429,9 @@
       "notices": {
         "contextCleared": "Context cleared",
         "compaction": "Context compacted",
+        "compactionChange": "{{before}} → {{after}} tokens",
+        "compactionBefore": "Before: {{countText}} tokens",
+        "compactionAfter": "After: {{countText}} tokens",
         "details": "Details",
         "plan": "Plan",
         "historyRepaired": "Part of this chat's history couldn't be loaded.",
@@ -19756,6 +19759,7 @@
         "exitUnconfirmedFromTerminal": "Quirky can't confirm {{agent}} has exited in its terminal. Stop what's running there or close the terminal, then open this conversation from Session History.",
         "exitUnconfirmed": "Quirky can't confirm {{agent}} has exited in its terminal. Stop what's running there or close the terminal, then try again.",
         "notSavedYet": "{{agent}} hasn't saved this conversation yet. Try again after it replies.",
+        "updateHost": "Continue in Chat (update host)",
         "cannotResume": "This {{agent}} conversation can't be resumed in a native chat."
       },
       "state": {

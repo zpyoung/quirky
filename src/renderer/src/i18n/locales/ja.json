@@ -18419,6 +18419,7 @@
       },
       "resumeInNewChat": {
         "notSavedYet": "{{agent}} はまだこの会話を保存していません。応答してから再度お試しください。",
+        "updateHost": "チャットで続ける（ホストを更新）",
         "cannotResume": "この {{agent}} の会話はネイティブチャットで再開できません。"
       },
       "state": {

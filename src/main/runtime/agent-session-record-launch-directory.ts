@@ -1,5 +1,4 @@
 import type { AgentSessionRecord } from '../../shared/agent-session-record'
-import { isFloatingWorkspaceId } from '../../shared/floating-workspace-worktree'
 
 /**
  * Pin the directory a session's provider was launched in.
@@ -18,10 +17,7 @@ export function pinAgentSessionRecordLaunchDirectory(
   return { ...record, launchDirectory, updatedAt: now }
 }
 
-/**
- * The pinned directory a launch is held to, or undefined when the workspace id decides. Only the
- * floating id names a setting rather than a place, so only a floating session is held to its pin.
- */
+/** Floating chats and adopted subfolder chats keep the directory they were founded in. */
 export function agentSessionPinnedLaunchDirectory(record: AgentSessionRecord): string | undefined {
-  return isFloatingWorkspaceId(record.location.workspaceId) ? record.launchDirectory : undefined
+  return record.launchDirectory
 }

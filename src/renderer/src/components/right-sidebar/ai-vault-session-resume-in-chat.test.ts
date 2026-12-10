@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { AiVaultSession } from '../../../../shared/ai-vault-types'
 import {
-  aiVaultSessionCwdMatchesWorkspace,
+  aiVaultSessionCwdRelation,
   resolveAiVaultSessionResumeInChatEligibility
 } from './ai-vault-session-resume-in-chat'
 
@@ -164,20 +164,24 @@ describe('workspace matching, which binds the agents that store conversations pe
   })
 })
 
-describe('aiVaultSessionCwdMatchesWorkspace', () => {
-  it('ignores separator, case, and a trailing slash', () => {
-    expect(aiVaultSessionCwdMatchesWorkspace('C:\\repo\\Quirky', 'c:/repo/quirky')).toBe(true)
-    expect(aiVaultSessionCwdMatchesWorkspace('/repo/quirky/', '/repo/quirky')).toBe(true)
-    expect(aiVaultSessionCwdMatchesWorkspace(' /repo/quirky ', '/repo/quirky')).toBe(true)
+describe('aiVaultSessionCwdRelation', () => {
+  it('recognizes the same folder independently of its spelling', () => {
+    expect(aiVaultSessionCwdRelation('C:\\repo\\Quirky', 'c:/repo/quirky')).toBe('same')
+    expect(aiVaultSessionCwdRelation('/repo/quirky/', '/repo/quirky')).toBe('same')
+    expect(aiVaultSessionCwdRelation(' /repo/quirky ', '/repo/quirky')).toBe('same')
   })
 
   it('never calls a missing path a match', () => {
-    expect(aiVaultSessionCwdMatchesWorkspace(null, '/repo/quirky')).toBe(false)
-    expect(aiVaultSessionCwdMatchesWorkspace('/repo/quirky', null)).toBe(false)
-    expect(aiVaultSessionCwdMatchesWorkspace('', '')).toBe(false)
+    expect(aiVaultSessionCwdRelation(null, '/repo/quirky')).toBeNull()
+    expect(aiVaultSessionCwdRelation('/repo/quirky', null)).toBeNull()
+    expect(aiVaultSessionCwdRelation('', '')).toBeNull()
   })
 
-  it('does not treat a sibling directory as the same workspace', () => {
-    expect(aiVaultSessionCwdMatchesWorkspace('/repo/quirky-2', '/repo/quirky')).toBe(false)
+  it('offers a nested conversation, but not for siblings or traversal paths', () => {
+    expect(eligibility({ session: session({ cwd: '/repo/quirky/packages/chat' }) })).toMatchObject({
+      available: true
+    })
+    expect(aiVaultSessionCwdRelation('/repo/quirky-2', '/repo/quirky')).toBeNull()
+    expect(aiVaultSessionCwdRelation('/repo/quirky/../outside', '/repo/quirky')).toBeNull()
   })
 })

@@ -3623,7 +3623,6 @@
       "newRowsAnnouncement": "New messages arrived while you were away",
       "newRowsMarker": "New",
       "notices": {
-        "compaction": "Context compacted",
         "contextCleared": "Context cleared",
         "details": "Details",
         "historyItemTooLarge": "This part of the chat was too large to show.",

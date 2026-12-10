@@ -52,6 +52,7 @@ export function TerminalPaneSurface({
     contextMenu,
     contextMenuCanContinueInNewSession,
     contextMenuCanResumeInChat,
+    contextMenuResumeInChatHostUpdate,
     cwd,
     daemonActions,
     dismissTerminalError,
@@ -286,6 +287,7 @@ export function TerminalPaneSurface({
             onContinueAgentSessionInNewSession={contextMenu.onContinueAgentSessionInNewSession}
             onForkAgentSession={() => void contextMenu.onForkAgentSession()}
             canResumeInChat={contextMenuCanResumeInChat}
+            resumeInChatHostUpdateRequired={contextMenuResumeInChatHostUpdate}
             onResumeInChat={handleContextMenuResumeInChat}
             onCopyAgentSessionContext={() => void contextMenu.onCopyAgentSessionContext()}
             quickCommandHosts={visibleQuickCommandHosts}

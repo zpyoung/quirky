@@ -6,7 +6,7 @@ import type { AgentSessionRecordStore } from './agent-session-record-store'
 import { agentSessionPinnedLaunchDirectory } from './agent-session-record-launch-directory'
 import { isFloatingWorkspaceId } from '../../shared/floating-workspace-worktree'
 
-/** The floating folder a session ran in is gone; resuming anywhere else would be a different chat. */
+/** A pinned launch directory disappeared; resuming elsewhere would change the chat's context. */
 export function agentSessionLaunchFolderMissing(
   launchDirectory: string
 ): AgentSessionPreSpawnError {
@@ -34,14 +34,8 @@ async function isDirectory(path: string): Promise<boolean> {
   }
 }
 
-/**
- * The one answer to "which directory does this acquisition launch the provider in".
- *
- * The floating workspace id names a setting, not a place, so a floating session resumes in the
- * folder it was pinned to and refuses when that folder is gone. Worktree and folder ids name a
- * durable place and keep resolving by id. Old floating records without a pin are repaired on
- * launch; new floating records receive the directory in their founding reservation.
- */
+/** Adopted subfolder and floating chats keep their pin. Unpinned worktrees and folders resolve by
+ * id; legacy unpinned floating records are repaired on first launch. */
 export async function resolveAgentSessionLaunchDirectory(
   deps: AgentSessionLaunchDirectoryDeps,
   record: AgentSessionRecord

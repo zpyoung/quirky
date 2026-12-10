@@ -251,7 +251,8 @@ export abstract class QuirkyRuntimeWithGetStructuredAgentSessionCreateSupport ex
             prepareCodexResume: this.prepareAiVaultSessionResumeFn ?? undefined,
             selectedAccountHome,
             launchEnv: await resolveHostStructuredAgentLaunchEnvironment(input.agent, settings),
-            workspaceCwd: workspaceCwd
+            workspaceCwd,
+            allowSubfolder: true
           })
         : null
     return {

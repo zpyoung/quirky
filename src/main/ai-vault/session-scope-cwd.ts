@@ -175,7 +175,7 @@ const HEAD_WIDENED_READ_BYTES = 64 * 1024
  * is "unknown", never "out of scope": the caller falls back to a full parse.
  */
 export async function readTranscriptHeadCwd(
-  file: FileWithMtime,
+  file: Pick<FileWithMtime, 'path'>,
   source: { cwdOf: (record: HeadRecord) => unknown; firstReadBytes?: number },
   signal?: AbortSignal
 ): Promise<string | null> {

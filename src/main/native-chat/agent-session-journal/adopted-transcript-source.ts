@@ -9,7 +9,11 @@ import { samePiDirectory } from '../../pi/rpc-launch-resolution'
 import { admitTranscriptPath } from '../transcript-path-admission'
 import { adoptedDirectoryProbes } from './adopted-directory-probe'
 
-export type AdoptedTranscriptSource = { providerSessionId: string; workspaceCwd: string }
+export type AdoptedTranscriptSource = {
+  providerSessionId: string
+  workspaceCwd: string
+  allowSubfolder?: true
+}
 
 export async function assertAdoptedSourceIdentity(
   source: AdoptedTranscriptSource,
@@ -17,7 +21,7 @@ export async function assertAdoptedSourceIdentity(
   requireCwd = true,
   signal?: AbortSignal,
   agent?: AgentType
-): Promise<void> {
+): Promise<string | undefined> {
   if (actual.sessionId !== source.providerSessionId) {
     throw new Error('The saved conversation does not match the requested provider identity.')
   }
@@ -33,6 +37,17 @@ export async function assertAdoptedSourceIdentity(
   ) {
     return
   }
+  if (source.allowSubfolder) {
+    const folder = await adoptedDirectoryProbes.containedDirectory(
+      source.workspaceCwd,
+      actual.cwd,
+      signal
+    )
+    if (folder.matched) {
+      return folder.launchDirectory
+    }
+    throw new Error('This conversation belongs to another directory.')
+  }
   const matched =
     agent === 'pi'
       ? await samePiDirectory(actual.cwd, source.workspaceCwd)
@@ -40,6 +55,7 @@ export async function assertAdoptedSourceIdentity(
   if (!matched) {
     throw new Error('This conversation belongs to another directory.')
   }
+  return undefined
 }
 
 /** Metadata is observed from the same lines that become the imported journal. */
@@ -90,7 +106,7 @@ export function adoptedTranscriptSourceObserver(input: {
       if (input.agent === 'pi' && sessionIdFromFileName(input.filePath) !== sessionId) {
         throw new Error('The saved conversation header does not match its file identity.')
       }
-      await assertAdoptedSourceIdentity(
+      return assertAdoptedSourceIdentity(
         input.source,
         { sessionId, cwd },
         input.agent !== 'codex',
@@ -105,7 +121,7 @@ export async function validateAdoptedOpenCodeSource(
   dbPath: string,
   source: AdoptedTranscriptSource,
   signal?: AbortSignal
-): Promise<void> {
+): Promise<string | undefined> {
   const metadata = await readOpenCodeTranscriptSignalViaWorker(
     {
       dbPath,
@@ -113,7 +129,7 @@ export async function validateAdoptedOpenCodeSource(
     },
     signal
   )
-  await assertAdoptedSourceIdentity(
+  return assertAdoptedSourceIdentity(
     source,
     {
       sessionId: metadata ? source.providerSessionId : null,

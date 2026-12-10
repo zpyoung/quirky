@@ -6,6 +6,7 @@
 
 import { writeClaudeTerminalFailure } from './claude-terminal-failure'
 import type { ClaudeContextFacts } from './claude-context-facts'
+import type { ClaudeCompactionNotices } from './claude-compaction-notices'
 import { claudeCommandResultEnd } from './claude-command-turn'
 import type { ClaudeMessageJournalContext } from './claude-message-journaling'
 import type { ClaudeJournalPrompts } from './claude-structured-journal-prompts'
@@ -30,6 +31,7 @@ export type ClaudeResultJournalContext = Pick<
 > & {
   prompts: ClaudeJournalPrompts
   context: ClaudeContextFacts
+  compactions: ClaudeCompactionNotices
 }
 
 export function journalClaudeResult(
@@ -43,7 +45,8 @@ export function journalClaudeResult(
     prompts,
     context,
     authenticationFailures,
-    usageLimits
+    usageLimits,
+    compactions
   }: ClaudeResultJournalContext,
   message: Record<string, unknown>,
   observedAt: number
@@ -76,7 +79,9 @@ export function journalClaudeResult(
   if (settlesTurn) {
     turn.suppressReopenOnFailure(message.is_error === true)
     corrections.abandon()
-    context.settle(message, commandEnd ?? claudeTurnEndForResult(message, observedAt, leftToStop))
+    const end = commandEnd ?? claudeTurnEndForResult(message, observedAt, leftToStop)
+    compactions.settle(end?.outcome)
+    context.settle(message, end)
     streamedBlocks.clear()
     streamedText.settle()
   }
