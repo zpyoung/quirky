@@ -48,9 +48,10 @@ test('finds app themes from Settings, paints them live and restores Graphite', a
 
   await darkPicker.click()
   const pickerSearch = page.getByPlaceholder('Search themes…')
+  const themeOptions = page.getByRole('listbox', { name: 'Suggestions', exact: true })
   await pickerSearch.fill('dimmed')
-  await expect(page.getByRole('option')).toHaveCount(1)
-  await page.getByRole('option', { name: 'GitHub Dark Dimmed' }).click()
+  await expect(themeOptions.getByRole('option')).toHaveCount(1)
+  await themeOptions.getByRole('option', { name: 'GitHub Dark Dimmed', exact: true }).click()
   await expect.poll(background).toBe('#22272e')
   expect(await page.evaluate(async () => (await window.api.settings.get()).appThemeDark)).toBe(
     'github-dark-dimmed'
@@ -65,14 +66,14 @@ test('finds app themes from Settings, paints them live and restores Graphite', a
   )
   await darkPicker.click()
   await pickerSearch.fill('match terminal')
-  await page.getByRole('option', { name: 'Match Terminal' }).click()
+  await themeOptions.getByRole('option', { name: 'Match Terminal', exact: true }).click()
   await expect(page.locator('html')).toHaveClass(/\blight\b/)
   await expect.poll(background).toBe('#f1eee7')
   await capture(page, testInfo, 'match-terminal-dark-slot-light-palette')
 
   await darkPicker.click()
   await pickerSearch.fill('graphite')
-  await page.getByRole('option', { name: 'Graphite' }).click()
+  await themeOptions.getByRole('option', { name: 'Graphite', exact: true }).click()
   await expect(page.locator('html')).toHaveClass(/\bdark\b/)
   await expect.poll(background).toBe('#16171b')
 })
