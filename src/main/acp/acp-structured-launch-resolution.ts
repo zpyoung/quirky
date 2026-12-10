@@ -65,6 +65,8 @@ export type AcpStructuredLaunch = {
   intendedOptions?: Readonly<Record<string, string>>
   fullAccess: boolean
   version?: string
+  /** No host MCP servers are delivered to read-only consult peers. */
+  mcpWorkspaceId?: string
   /** The provider session to load; null starts a new one. */
   resume: {
     cursor?: string
@@ -343,6 +345,9 @@ export function acpStructuredLaunchPart(
         ...(launchVersion.version ? { version: launchVersion.version } : {}),
         ...(program.configureStartupModel && record.options
           ? { intendedOptions: record.options }
+          : {}),
+        ...(!isConsultPeerRecord(record.peerOf)
+          ? { mcpWorkspaceId: record.location.workspaceId }
           : {}),
         resume: head
           ? {

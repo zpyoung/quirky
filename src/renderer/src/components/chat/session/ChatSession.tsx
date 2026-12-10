@@ -43,6 +43,7 @@ import { useStructuredAgentSessionDeliveryNotices } from '@/components/native-ch
 import { useWorkstreamOrchestratorNotice } from '@/components/fork-workstreams/use-workstream-orchestrator-notice'
 import { useStructuredAgentSessionStartFailureFacts } from '@/components/native-chat/use-structured-agent-session-start-failure-facts'
 import { ChatView, useTabTitle } from '../ChatView'
+import { ChatHostMcp } from '../panels/ChatHostMcp'
 import { PeerSessionFooter } from '../consult/PeerSessionFooter'
 import { useConsult } from '../consult/use-consult'
 import { useConsultTurnEnv } from '../consult/use-consult-turn-env'
@@ -584,6 +585,9 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
               <>
                 {composerReady ? (
                   <NativeChatInstallSlot slot={install.slot} agentLabel={agentLabel} />
+                ) : null}
+                {isVisible && !avatar && ownerWorktreeId ? (
+                  <ChatHostMcp target={target} agent={agent} worktreeId={ownerWorktreeId} />
                 ) : null}
                 <ChatSessionComposer
                   ref={composerRef}
