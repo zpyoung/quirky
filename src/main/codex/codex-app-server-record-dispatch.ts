@@ -29,12 +29,13 @@ export function createCodexAppServerRecordDispatcher(input: {
   handlers: CodexAppServerConnectionHandlers
   writeResponse: (payload: Record<string, unknown>) => void
   onProtocolFailure: (error: Error) => void
+  previousRequestId: () => number
 }): {
   addPending: (id: number, waiter: CodexPendingRequest) => void
   deletePending: (id: number) => void
   timeOutPending: (id: number) => void
   failPending: (error: Error) => void
-  dispatch: (message: Record<string, unknown>) => void
+  dispatch: (message: Record<string, unknown>, replayed?: boolean) => void
   rejectOversized: (rejected: NdjsonRejectedRecord & { kind: 'line-too-long' }) => void
 } {
   const pending = new Map<number, CodexPendingRequest>()
@@ -63,10 +64,14 @@ export function createCodexAppServerRecordDispatcher(input: {
     pending.clear()
   }
 
-  const dispatch = (message: Record<string, unknown>): void => {
+  const dispatch = (message: Record<string, unknown>, replayed = false): void => {
     const hasMethod = typeof message.method === 'string'
     const hasId = typeof message.id === 'number' || typeof message.id === 'string'
     if (hasMethod && hasId) {
+      // The preamble supplies still-owed requests; the spool also holds ones already answered.
+      if (replayed) {
+        return
+      }
       input.handlers.onServerRequest?.({
         id: message.id as number | string,
         method: message.method as string,
@@ -80,6 +85,9 @@ export function createCodexAppServerRecordDispatcher(input: {
     }
     if (typeof message.id !== 'number') {
       input.handlers.onUnhandledFrame?.('frame:unclassified', message)
+      return
+    }
+    if (message.id <= input.previousRequestId()) {
       return
     }
     const waiter = pending.get(message.id)
@@ -131,6 +139,9 @@ export function createCodexAppServerRecordDispatcher(input: {
       ...('method' in classification ? { method: classification.method } : {})
     }
     if (classification.kind === 'response') {
+      if (classification.id <= input.previousRequestId()) {
+        return
+      }
       const waiter = pending.get(classification.id)
       if (waiter) {
         pending.delete(classification.id)

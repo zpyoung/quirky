@@ -12,12 +12,14 @@ const base: ServeServiceInput = {
 
 describe('renderServeService', () => {
   it('writes a LaunchAgent that supervises, never pairs, and stops after a give-up', () => {
-    const spec = renderServeService({ ...base, port: '6768' })
+    const spec = renderServeService({ ...base, port: '6768', bind: '127.0.0.1' })
     expect(spec.name).toBe('com.zpyoung.quirky.serve')
     expect(spec.unitPath).toBe('/Users/me/Library/LaunchAgents/com.zpyoung.quirky.serve.plist')
     expect(spec.content).toContain('<string>--supervise</string>')
     expect(spec.content).toContain('<string>--no-pairing</string>')
     expect(spec.content).toContain('<string>6768</string>')
+    expect(spec.content).toContain('<string>--bind</string>')
+    expect(spec.content).toContain('<string>127.0.0.1</string>')
     expect(spec.content).toMatch(/<key>ExitTimeOut<\/key>\s*<integer>90<\/integer>/)
     expect(spec.content).toMatch(/<key>SuccessfulExit<\/key>\s*<false\/>/)
     expect(spec.content).toContain('<key>QUIRKY_USER_DATA_PATH</key>')

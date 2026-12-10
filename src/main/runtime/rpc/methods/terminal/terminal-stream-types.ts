@@ -66,6 +66,8 @@ export type TerminalMultiplexStream = {
   isMobile: boolean
   ackOutput: boolean
   ackInFlightBytes: number
+  // Output sent before the last recovery image and not yet acknowledged; the next image waits for it so images cannot stack up on a slow link.
+  ackRecoveryAwaitedBytes: number
   ackWindowBytes: number
   supportsOutputPause: boolean
   // Why: lets the client skip the reveal snapshot when a pause discarded nothing.
@@ -79,6 +81,7 @@ export type TerminalMultiplexStream = {
   // unsequenced input runs one frame at a time so a chunked paste cannot interleave with later frames
   unsequencedInputTail: Promise<unknown>
   outputPaused: boolean
+  supportsOutputCadence: boolean
   supportsDesktopViewportClaims: boolean
   desktopClaimTail: Promise<boolean>
   // Whether THIS stream registered the width driver, so detach won't release a peer stream's floor.

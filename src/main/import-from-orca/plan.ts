@@ -56,6 +56,7 @@ const NOT_COPIED_DOMAINS = new Set([
   'sshRemotePtyLeases',
   'sshPtyConsumerRecoveries',
   'remoteLayoutSnapshots',
+  'pairedPortForwards',
   'legacyPaneKeyAliasEntries',
   'githubCache',
   'nativeChatUpgradeTipAudience',

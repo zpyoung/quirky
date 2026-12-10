@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { getAiVaultResumeWorkspaceExecutionHostId } from '@/lib/ai-vault-resume-target'
 import { useAppStore } from '@/store'
+import { findLastVisitedLiveWorkspaceId } from '@/store/slices/worktree-nav-history'
 import {
   ALL_EXECUTION_HOSTS_SCOPE,
   getExecutionHostLabel,
@@ -95,8 +96,18 @@ export function useAiVaultPanelHostScope(
     () => runtimeHostOptions.map((option) => option.id),
     [runtimeHostOptions]
   )
+  // Why: closing the last tab leaves no workspace, which says nothing about the host; keep the last one's.
+  const navHistory = useAppStore((s) => s.worktreeNavHistory)
+  const navHistoryIndex = useAppStore((s) => s.worktreeNavHistoryIndex)
+  const lastVisitedWorkspaceId = useMemo(
+    () =>
+      workspaceId === null
+        ? findLastVisitedLiveWorkspaceId(navHistory, navHistoryIndex, resumeTargetState)
+        : null,
+    [navHistory, navHistoryIndex, resumeTargetState, workspaceId]
+  )
   const hostScope = useAiVaultExecutionHostScope({
-    activeWorktreeId: workspaceId,
+    activeWorktreeId: workspaceId ?? lastVisitedWorkspaceId,
     resumeTargetState,
     availableExecutionHostScopes
   })

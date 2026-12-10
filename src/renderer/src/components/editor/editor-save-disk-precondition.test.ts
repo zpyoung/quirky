@@ -160,6 +160,24 @@ describe('editor saves guarded by the disk precondition', () => {
     }
   })
 
+  // Why: a granted host path must never become a write of this computer's same path.
+  it('refuses to save a host-granted tab whose owner resolves to this computer', async () => {
+    const disk = stubGuardedDisk({ [PATH]: 'original' })
+    const store = createEditorStore()
+    storeRef.current = store
+    openFile(store, { baseline: 'original', draft: 'user edit' })
+    store.getState().setTerminalArtifactGrant(PATH, 'g-1')
+
+    const cleanup = attachEditorAutosaveController(store)
+    try {
+      await expect(requestEditorFileSave({ fileId: PATH })).rejects.toThrow(/no longer this tab/)
+      expect(disk.writeFile).not.toHaveBeenCalled()
+      expect(disk.files.get(PATH)).toBe('original')
+    } finally {
+      cleanup()
+    }
+  })
+
   it('rebaselines to what the write left on disk, so the next save passes', async () => {
     // A lone surrogate is written as U+FFFD, so the baseline must describe that, not the buffer.
     const draft = 'a\uD800b'
@@ -515,11 +533,13 @@ describe('editor saves through a remote host without the guarded write (client c
   })
 
   it.each([
-    { disk: 'original', written: true },
-    { disk: 'agent rewrite', written: false }
+    { disk: 'original', written: true, grantId: undefined },
+    { disk: 'agent rewrite', written: false, grantId: undefined },
+    { disk: 'original', written: true, grantId: 'g-1' },
+    { disk: 'agent rewrite', written: false, grantId: 'g-1' }
   ])(
-    'compares from the client, then writes only if disk still matches ($disk)',
-    async ({ disk, written }) => {
+    'compares from the client before writing (disk=$disk, grant=$grantId)',
+    async ({ disk, written, grantId }) => {
       clearRuntimeCompatibilityCacheForTests()
       mocks.getConnectionIdForFile.mockReturnValue(undefined)
       const status = createCompatibleRuntimeStatusResponse('runtime-env-1')
@@ -535,11 +555,14 @@ describe('editor saves through a remote host without the guarded write (client c
       const meta = { _meta: { runtimeId: 'runtime-env-1' } }
       // The client-side compare reads the host's current text.
       mocks.readRuntimeFileContent.mockResolvedValue({ content: disk, isBinary: false })
+      const filePath = grantId ? '/outside/file.ts' : '/remote/repo/file.ts'
+      const readMethod = grantId ? 'files.readTerminalArtifact' : 'files.read'
+      const localWrite = vi.fn()
       const runtimeCall = vi.fn((args: RuntimeEnvironmentCallRequest) =>
         Promise.resolve(
           args.method === 'status.get'
             ? olderStatus
-            : args.method === 'files.read'
+            : args.method === readMethod
               ? { ok: true, result: { content: disk, truncated: false, byteLength: 0 }, ...meta }
               : { ok: true, result: { ok: true }, ...meta }
         )
@@ -551,7 +574,7 @@ describe('editor saves through a remote host without the guarded write (client c
         dispatchEvent: eventTarget.dispatchEvent.bind(eventTarget),
         setTimeout: globalThis.setTimeout.bind(globalThis),
         clearTimeout: globalThis.clearTimeout.bind(globalThis),
-        api: { fs: { writeFile: vi.fn() }, runtimeEnvironments: { call: runtimeCall } }
+        api: { fs: { writeFile: localWrite }, runtimeEnvironments: { call: runtimeCall } }
       })
       const store = createEditorStore()
       store.setState({
@@ -560,10 +583,11 @@ describe('editor saves through a remote host without the guarded write (client c
         }
       })
       const fileId = store.getState().openFile({
-        filePath: '/remote/repo/file.ts',
-        relativePath: 'file.ts',
+        filePath,
+        relativePath: grantId ? filePath : 'file.ts',
         worktreeId: 'wt-1',
         runtimeEnvironmentId: 'env-1',
+        terminalArtifactGrantId: grantId,
         language: 'typescript',
         mode: 'edit'
       })
@@ -576,9 +600,24 @@ describe('editor saves through a remote host without the guarded write (client c
         const save = requestEditorFileSave({ fileId })
         await (written ? save : expect(save).rejects.toThrow(/changed on disk/))
         const methods = runtimeCall.mock.calls.map(([args]) => args.method)
-        expect(mocks.readRuntimeFileContent).toHaveBeenCalled()
+        if (grantId) {
+          const params = { worktree: 'id:wt-1', grantId, absolutePath: filePath }
+          expect(runtimeCall).toHaveBeenCalledWith(
+            expect.objectContaining({ method: readMethod, params })
+          )
+          const grantWrites = runtimeCall.mock.calls
+            .map(([args]) => args)
+            .filter((args) => args.method === 'files.writeTerminalArtifact')
+          expect(grantWrites.map((args) => args.params)).toEqual(
+            written ? [{ ...params, content: 'edited' }] : []
+          )
+          expect(methods).not.toContain('files.write')
+        } else {
+          expect(mocks.readRuntimeFileContent).toHaveBeenCalled()
+          expect(methods.includes('files.write')).toBe(written)
+        }
         expect(methods).not.toContain('files.writeIfUnchanged')
-        expect(methods.includes('files.write')).toBe(written)
+        expect(localWrite).not.toHaveBeenCalled()
         expect(store.getState().openFiles[0]?.isDirty).toBe(!written)
       } finally {
         cleanup()

@@ -31,7 +31,10 @@ type QuirkydManagedTunnelTransportDependencies = {
   forwards: SshPortForwardProvider[]
   stdio: SshPortForwardProvider
   probe: (conn: SshConnection, port: number) => Promise<TcpForwardingVerdict>
-  checkForward: (forward: StartedPortForward) => Promise<ForwardChannelVerdict>
+  checkForward: (
+    forward: StartedPortForward,
+    options: { signal: AbortSignal }
+  ) => Promise<ForwardChannelVerdict>
   /** Frees the persisted local port from a forward an earlier Quirky left on it, before either binds. */
   reserveLocalPort: (conn: SshConnection, options: PortForwardStartOptions) => Promise<unknown>
 }
@@ -88,6 +91,8 @@ export class QuirkydManagedTunnelTransportProvider implements SshPortForwardProv
     // Why: the manager only hears an exit once it holds the forward, which it does not mid-check,
     // and an abandoned forward's late exit must not read as the bridge's.
     const exits: string[] = []
+    // a forward that exits can never listen; stop waiting on its login
+    const exited = new AbortController()
     let abandoned = false
     let started: StartedPortForward
     try {
@@ -98,6 +103,7 @@ export class QuirkydManagedTunnelTransportProvider implements SshPortForwardProv
             return
           }
           exits.push(reason.kind === 'unexpected-exit' ? (reason.detail ?? 'exited') : 'closed')
+          exited.abort()
           options.onUnexpectedClose?.(entry, reason)
         }
       })
@@ -106,7 +112,7 @@ export class QuirkydManagedTunnelTransportProvider implements SshPortForwardProv
       return { failure: error instanceof Error ? error.message : String(error) }
     }
     // Why: system SSH's listener is up before sshd is asked for a channel, so it proves nothing.
-    const verdict = await this.dependencies.checkForward(started)
+    const verdict = await this.dependencies.checkForward(started, { signal: exited.signal })
     // Why an exit counts, and first: a forward that dies before it is handed over cannot be the
     // route, and its exit carries ssh's own reason (a refused login) where not-listening has none.
     const failure =

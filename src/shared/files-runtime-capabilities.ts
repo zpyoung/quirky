@@ -19,6 +19,7 @@ export const TERMINAL_ARTIFACT_CHUNK_RUNTIME_CAPABILITY =
 export const FILES_RUNTIME_CAPABILITIES = [
   'files.pathsExist',
   'files.resolve-terminal-path.cross-workspace.v1',
+  'files.resolve-terminal-path.absolute-files.v1',
   FILE_READ_DIR_PAGED_RUNTIME_CAPABILITY,
   FILE_WRITE_DISK_PRECONDITION_RUNTIME_CAPABILITY,
   FILE_WRITE_IDENTICAL_RUNTIME_CAPABILITY,

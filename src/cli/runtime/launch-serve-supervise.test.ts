@@ -75,7 +75,8 @@ describe('serveQuirkyApp --supervise', () => {
         return child
       })
       await expect(serveQuirkyApp({ supervise: true })).resolves.toBe(0)
-      expect(spawnMock.mock.calls[0][2]).toMatchObject({ cwd: appRoot })
+      // Packaged serve runs from the profile so reinstalling the app can't delete its working directory.
+      expect(spawnMock.mock.calls[0][2]).toMatchObject({ cwd: join(root, 'profile') })
       expect(spawnMock.mock.calls[0][2].env).not.toHaveProperty('QUIRKY_SERVE_SUPERVISOR_APP_ROOT')
     } finally {
       delete process.env.QUIRKY_SERVE_SUPERVISOR_APP_ROOT
