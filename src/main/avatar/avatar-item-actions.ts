@@ -1,11 +1,9 @@
 import { z } from 'zod'
 import { parseHoldKey } from '../../shared/avatar/avatar-hold-keys'
 import type { InboxItem } from '../../shared/avatar/avatar-types'
-import { CHAT_PROMPT_APPROVAL_SOURCE_KIND } from '../../shared/needs-you/needs-you-types'
 import { localWatcherTarget } from '../../shared/avatar/avatar-verb-arg-schemas'
 import type { AskAnswer } from '../../shared/fork-ask-question-tool/ask-answer-envelope'
 import { ApprovalScopeSchema } from '../../shared/fork-heimdall/ledger-types'
-import { writeChatSession } from './avatar-chat-session-write'
 import {
   AvatarItemActionError,
   type AvatarItemActionRunner,
@@ -338,31 +336,6 @@ async function answerApproval(
   return answerAsk(run, item, key.askId, { optionId: approved ? 'yes' : 'no' })
 }
 
-/** A native chat's approval or question is answered through the chat's own respond methods, by option. */
-async function answerChatPrompt(
-  run: AvatarItemActionRunner,
-  item: InboxItem,
-  answer: AvatarItemAnswer
-): Promise<string[]> {
-  const key = holdKeyOf(item)
-  if (key.kind !== 'chat-prompt') {
-    fail('unknown-hold-key', `Unrecognized hold key ${item.holdKey}`)
-  }
-  const optionId = answer.optionId?.trim() ?? ''
-  if (optionId.length === 0) {
-    fail('answer-does-not-fit', 'A chat prompt is answered by choosing one of its options.')
-  }
-  const isApproval = item.source.kind === CHAT_PROMPT_APPROVAL_SOURCE_KIND
-  const method = isApproval ? 'agentSession.respondToApproval' : 'agentSession.respondToQuestion'
-  await writeChatSession(run, item.hostId, key.sessionId, {
-    method,
-    fingerprintMethod: 'agentSession.respondTo',
-    fields: { optionId },
-    prompt: { itemId: key.promptId, kinds: [isApproval ? 'approval' : 'question'] }
-  })
-  return [method]
-}
-
 /**
  * Runs the action an answer to this item means, by kind, and returns what ran. `settle` is the
  * avatar under a confirmed rule and never covers your kinds; `user` is your answer. Throws
@@ -419,9 +392,7 @@ export async function runItemAction(
         ? answerApproval(run, item, answer)
         : fail('kind-is-yours', 'Only you answer an approval.')
     case 'chat-prompt':
-      return mode === 'user'
-        ? answerChatPrompt(run, item, answer)
-        : fail('kind-is-yours', 'Only you answer a chat prompt.')
+      return fail('kind-is-yours', 'Chat prompts are answered by Needs you.')
     case 'permission':
       return fail('not-answerable', 'A terminal agent asks for its permission in its terminal.')
     case 'agent-finished':

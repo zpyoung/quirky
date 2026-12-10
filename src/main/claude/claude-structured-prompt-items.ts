@@ -21,8 +21,8 @@ const APPROVAL_OPTIONS: readonly AgentJournalPromptOption[] = [
 ]
 
 const PLAN_APPROVAL_OPTIONS: readonly AgentJournalPromptOption[] = [
-  { id: 'allow', label: 'Approve plan' },
-  { id: 'deny', label: 'Keep planning' }
+  { id: 'allow', label: 'Approve plan', intent: 'allow_once' },
+  { id: 'deny', label: 'Keep planning', intent: 'reject_once' }
 ]
 
 const PENDING = {

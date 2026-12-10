@@ -142,7 +142,10 @@ export function buildNeedsYouView(inputs: readonly NeedsYouHostInput[], now: num
       key: `${input.hostId}:${item.id}`,
       hostId: input.hostId,
       hostLabel: input.name,
-      item,
+      item:
+        item.kind === 'chat-prompt' && (!feed.chatPrompts || !item.source.chatPrompt)
+          ? { ...item, answerShape: 'none' }
+          : item,
       ended
     })
     for (const item of feed.items) {

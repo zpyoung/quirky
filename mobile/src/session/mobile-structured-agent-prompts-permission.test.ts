@@ -21,7 +21,11 @@ function approvalPrompt(): StructuredApprovalItem {
         ruleContent: 'Bash(git push:*)'
       },
       detail: 'git push origin main',
-      options: [{ id: 'allow', label: 'Allow' }],
+      options: [
+        { id: 'allow', label: 'Allow', intent: 'allow_once' },
+        { id: 'deny', label: 'Deny', intent: 'reject_once' },
+        { id: 'always', label: 'Allow this session' }
+      ],
       resolution: { state: 'pending', selectedOptionId: null, resolvedBy: null, resolvedAt: null }
     }
   }
@@ -36,5 +40,11 @@ describe('structured permission projection', () => {
       detail: 'git push origin main'
     })
     expect(permission).not.toHaveProperty('matchedAskRule')
+  })
+
+  it('offers only decisions the provider marked as applying to the current request', () => {
+    expect(
+      projectStructuredPermission(approvalPrompt())?.options.map(({ label }) => label)
+    ).toEqual(['Allow', 'Deny'])
   })
 })

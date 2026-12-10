@@ -66,6 +66,7 @@ const transcriptDir = join(
   'quirky-e2e-stub'
 )
 let questionRequestId = null
+let approvalRequestId = null
 
 function finishTurn(reply) {
   writeAssistant(reply)
@@ -171,6 +172,28 @@ function startTurn(frame) {
           user_message_uuid: replay.uuid,
           is_error: true,
           result: text
+        })
+        return
+      }
+      if (prompt.includes('Ask before running the preflight')) {
+        approvalRequestId = randomUUID()
+        write({
+          type: 'control_request',
+          request_id: approvalRequestId,
+          request: {
+            subtype: 'can_use_tool',
+            tool_name: 'Bash',
+            tool_use_id: `toolu_${randomUUID()}`,
+            input: { command: 'printf preflight', description: 'Run the preflight' },
+            permission_suggestions: [
+              {
+                type: 'addRules',
+                destination: 'session',
+                behavior: 'allow',
+                rules: [{ toolName: 'Bash' }]
+              }
+            ]
+          }
         })
         return
       }
@@ -369,6 +392,16 @@ process.stdin.on('data', (chunk) => {
     ) {
       questionRequestId = null
       finishTurn('Release preference answered.')
+      continue
+    }
+    if (
+      frame?.type === 'control_response' &&
+      approvalRequestId &&
+      frame.response?.request_id === approvalRequestId
+    ) {
+      approvalRequestId = null
+      const decision = frame.response.response?.behavior
+      finishTurn(decision === 'allow' ? 'Preflight approved.' : 'Preflight denied.')
       continue
     }
     if (frame?.type !== 'control_request') {

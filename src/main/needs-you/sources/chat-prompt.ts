@@ -11,7 +11,12 @@ import type {
   AgentJournalPromptOption,
   AgentJournalQuestionItem
 } from '../../../shared/agent-session-journal-types'
-import { CHAT_PROMPT_APPROVAL_SOURCE_KIND } from '../../../shared/needs-you/needs-you-types'
+import { isSingleUseApprovalOption } from '../../../shared/agent-session-approval-scope'
+import { approvalBlockedPathToShow } from '../../../shared/agent-session-approval-blocked-path'
+import {
+  CHAT_PROMPT_APPROVAL_SOURCE_KIND,
+  CHAT_PROMPT_QUESTION_SOURCE_KIND
+} from '../../../shared/needs-you/needs-you-types'
 import {
   structuredAgentSessionPaneKey,
   structuredAgentSessionTabId
@@ -38,7 +43,6 @@ type PromptDescription = {
 }
 
 const BRAINSTORM_SOURCE_KIND = 'brainstorm-step'
-const QUESTION_SOURCE_KIND = 'chat-question'
 
 function optionsOf(options: readonly AgentJournalPromptOption[]): InboxItemAnswerOption[] {
   return options.map(({ id, label }) => ({ id, label }))
@@ -50,30 +54,36 @@ function joinParagraphs(parts: readonly (string | null | undefined)[]): string |
 }
 
 function describeApproval(body: AgentJournalApprovalItem): PromptDescription {
+  const path = approvalBlockedPathToShow({ ...body, detail: body.detail ?? undefined })
   return {
     sourceKind: CHAT_PROMPT_APPROVAL_SOURCE_KIND,
     title: body.displayName ?? body.title,
     originalText: body.description ?? body.detail ?? body.title,
-    context: joinParagraphs([body.description, body.decisionReason]),
+    context: joinParagraphs([
+      body.description,
+      body.decisionReason,
+      path ? `Needs access to ${path}` : null
+    ]),
     command: body.detail,
-    answerOptions: optionsOf(body.options)
+    // Plans and newer subjects need the review surface in the chat, not a decision from the strip.
+    answerOptions: body.subject ? [] : optionsOf(body.options.filter(isSingleUseApprovalOption))
   }
 }
 
 /** A question is answered in the row only when it asks one thing with options to pick from. */
 function describeQuestion(body: AgentJournalQuestionItem): PromptDescription {
-  const single = body.questions === undefined || body.questions.length === 1
   const first = body.questions?.[0]
   const question = first?.question ?? body.question
-  const options = first?.options ?? body.options
-  const picksOne = single && first?.multiSelect !== true
+  // Only offer a flat choice that the journal also accepts from an older client.
+  const picksOne =
+    body.questions === undefined || (body.questions.length === 1 && first?.multiSelect === false)
   return {
-    sourceKind: QUESTION_SOURCE_KIND,
+    sourceKind: CHAT_PROMPT_QUESTION_SOURCE_KIND,
     title: question,
     originalText: question,
     context: null,
     command: null,
-    answerOptions: picksOne ? optionsOf(options) : []
+    answerOptions: picksOne ? optionsOf(body.options) : []
   }
 }
 
@@ -111,20 +121,22 @@ export class ChatPromptSource {
       return
     }
     const { sessionId } = snapshot
-    const waiting = new Map(snapshot.prompts.map((prompt) => [prompt.promptId, prompt.body]))
+    const waiting = new Map(snapshot.prompts.map((prompt) => [prompt.promptId, prompt]))
     const open = new Set<string>()
     for (const item of ledger.snapshot()) {
       const key = item.kind === 'chat-prompt' ? parseHoldKey(item.holdKey) : null
       if (key?.kind !== 'chat-prompt' || key.sessionId !== sessionId) {
         continue
       }
-      if (waiting.has(key.promptId)) {
+      const next = waiting.get(key.promptId)
+      const seen = item.source.chatPrompt
+      if (next && seen?.epoch === snapshot.epoch && seen.revision === next.revision) {
         open.add(key.promptId)
       } else {
         ledger.resolve(
           item.holdKey,
           stamped(
-            snapshot.closed
+            snapshot.closed || next
               ? { by: 'source', reason: 'withdrawn' }
               : { by: 'you', surface: 'chat', reason: 'answered' },
             this.deps.now
@@ -132,10 +144,10 @@ export class ChatPromptSource {
         )
       }
     }
-    for (const [promptId, body] of waiting) {
+    for (const [promptId, { body, revision }] of waiting) {
       const description = open.has(promptId) ? null : describePrompt(body)
       if (description) {
-        ledger.record(this.inputFor(snapshot, promptId, description))
+        ledger.record(this.inputFor(snapshot, promptId, revision, description))
       }
     }
   }
@@ -143,6 +155,7 @@ export class ChatPromptSource {
   private inputFor(
     snapshot: StructuredPromptSnapshot,
     promptId: string,
+    revision: number,
     description: PromptDescription
   ): InboxItemInput {
     const { scope, sessionId } = snapshot
@@ -152,7 +165,8 @@ export class ChatPromptSource {
       source: {
         kind: description.sourceKind,
         id: sessionId,
-        worktreeId: scope.workspaceId
+        worktreeId: scope.workspaceId,
+        chatPrompt: { epoch: snapshot.epoch, revision }
       },
       originalText: description.originalText.slice(0, AVATAR_ORIGINAL_TEXT_MAX),
       floor: null,
