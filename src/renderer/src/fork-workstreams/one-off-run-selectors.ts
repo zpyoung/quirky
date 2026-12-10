@@ -6,10 +6,12 @@ import {
 } from '../../../shared/fork-workstreams/one-off-run'
 import type { Workstream } from '../../../shared/fork-workstreams/workstream-types'
 import type { AppState } from '@/store/types'
+import { toRuntimeExecutionHostId } from '../../../shared/execution-host'
 import {
   hostHasCapability,
   selectActiveWorkstreams,
   workstreamsByIdOf,
+  type WorkstreamOwnerState,
   type WorkstreamsSelectorState
 } from './workstream-selectors'
 
@@ -32,15 +34,25 @@ export function selectListedWorkstreams(state: WorkstreamsSelectorState): Workst
   return listed
 }
 
+/** The host a one-off record is on from this desktop; a remote runtime stamps its own worktrees `local`, so the owner environment stands in. */
+export function oneOffEffectiveHostId(
+  state: WorkstreamOwnerState,
+  workstream: Pick<Workstream, 'id' | 'oneOff'>
+): string | undefined {
+  const environmentId = state.workstreamOwnerEnvironmentById?.[workstream.id]
+  return environmentId ? toRuntimeExecutionHostId(environmentId) : workstream.oneOff?.hostId
+}
+
 /** The active one-off run on this workspace, if any. */
 export function selectActiveOneOffByWorkspace(
-  state: WorkstreamsSelectorState,
+  state: WorkstreamsSelectorState & WorkstreamOwnerState,
   hostId: string,
   workspaceKey: WorkspaceKey
 ): Workstream | undefined {
   return selectActiveWorkstreams(state).find(
     (workstream) =>
-      workstream.oneOff?.workspaceKey === workspaceKey && workstream.oneOff.hostId === hostId
+      workstream.oneOff?.workspaceKey === workspaceKey &&
+      oneOffEffectiveHostId(state, workstream) === hostId
   )
 }
 
