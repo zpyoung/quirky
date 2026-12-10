@@ -39,6 +39,8 @@ export type PersistedUIState = {
   jiraSavedFilterState?: JiraSavedFilterState
   jiraQuickFilterState?: JiraQuickFilterState
   lastActiveRepoId: string | null
+  /** Pipeline last started as a one-off run, preselected when there is no linked issue. */
+  lastOneOffPipelineId?: string | null
   lastActiveWorktreeId: string | null
   /** Active top-level view at save time, restored on relaunch; sanitized to 'terminal' if unknown or now-gated. */
   activeView: TopLevelView

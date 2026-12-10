@@ -19,6 +19,8 @@ import type {
   ClosePreview,
   LiaisonActivityKind,
   Member,
+  OneOffRunInfo,
+  OneOffStarter,
   Todo,
   TrackerRef,
   Workstream,
@@ -130,6 +132,30 @@ const homeSchema = z.looseObject({
   projectGroupId: z.string().optional()
 })
 
+const oneOffStarterSchema = z
+  .looseObject({
+    kind: openEnum(['user', 'agent'], 'user'),
+    agentSessionId: z.string().optional(),
+    label: z.string().nullable().optional()
+  })
+  .transform((starter): OneOffStarter => {
+    if (starter.kind === 'agent' && starter.agentSessionId !== undefined) {
+      return { kind: 'agent', agentSessionId: starter.agentSessionId, label: starter.label ?? null }
+    }
+    return { kind: 'user' }
+  })
+
+const oneOffRunInfoSchema: z.ZodType<OneOffRunInfo, unknown> = z.looseObject({
+  workspaceKey: workspaceKeySchema,
+  hostId: z.string(),
+  workspaceLabel: z.string(),
+  goal: z.string(),
+  startedBy: oneOffStarterSchema,
+  startedAt: isoTimestampSchema,
+  outcome: openEnum(['finished', 'stopped', 'worktree-removed'], 'finished').nullable(),
+  prUrl: z.string().nullable()
+})
+
 export const workstreamSchema: z.ZodType<Workstream, unknown> = z.looseObject({
   id: z.string(),
   schemaVersion: z.literal(1),
@@ -169,6 +195,7 @@ export const workstreamSchema: z.ZodType<Workstream, unknown> = z.looseObject({
   lastOrchestratorReportAt: isoTimestampSchema.nullable().default(null),
   anchorRepoId: z.string().nullable().default(null),
   pipelineRun: pipelineRunSchema.nullable().default(null),
+  oneOff: oneOffRunInfoSchema.nullable().default(null),
   authorship: z.record(z.string(), z.array(authorRecordSchema)).default({}),
   authorshipTrackedSince: isoTimestampSchema.nullable().default(null)
 })
@@ -200,7 +227,8 @@ export const workstreamSummarySchema: z.ZodType<WorkstreamSummary, unknown> = z.
   orchestrator: z.object({
     agentSessionId: z.string().nullable(),
     state: orchestratorStateSchema
-  })
+  }),
+  oneOff: oneOffRunInfoSchema.nullable().default(null)
 })
 
 const evidenceCountSchema = z.union([countSchema, z.literal('unknown')])
