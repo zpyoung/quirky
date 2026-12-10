@@ -34,6 +34,7 @@ export function useComposerSubmission({
   isComposing,
   onSubmit,
   submitting,
+  submitFork,
   runLocal,
   steerFirst,
   clearTrigger
@@ -49,6 +50,7 @@ export function useComposerSubmission({
   isComposing: () => boolean
   onSubmit: ComposerSubmit
   submitting: RefObject<boolean>
+  submitFork: (value: string) => Promise<void> | null
   runLocal: (value: string) => boolean | Promise<void>
   steerFirst?: () => boolean
   clearTrigger: () => void
@@ -56,10 +58,17 @@ export function useComposerSubmission({
   const [held, setHeld] = useState<HeldSend | null>(null)
   const submit = useCallback(
     async (kind: SubmitKind, afterUpload = false) => {
-      if (disabled || submitting.current || (held && !afterUpload)) {
+      if (disabled || (held && !afterUpload)) {
         return
       }
       const value = editor.current?.getValue() ?? ''
+      const fork = submitFork(value)
+      if (fork) {
+        return fork
+      }
+      if (submitting.current) {
+        return
+      }
       const local = runLocal(value)
       if (local) {
         return local === true ? undefined : local
@@ -149,6 +158,7 @@ export function useComposerSubmission({
       scope,
       setNotice,
       steerFirst,
+      submitFork,
       submitting
     ]
   )

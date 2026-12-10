@@ -115,14 +115,11 @@ export function useComposerSend({
     isComposing,
     onSubmit,
     submitting,
+    submitFork,
     steerFirst: queue?.steerFirst,
     setNotice,
     clearTrigger: () => setTrigger(null),
     runLocal(value) {
-      const forkSubmit = submitFork(value)
-      if (forkSubmit) {
-        return forkSubmit
-      }
       const exact = value.trimEnd()
       const interactionCommand =
         exact === '/plan'
