@@ -9,12 +9,7 @@
       "ordinal": 6,
       "value": "|wt-1"
     },
-    "14ce9f03298e": {
-      "name": "pinnedIds",
-      "ordinal": 3,
-      "value": ["wt-1"]
-    },
-    "1bec9137b732": {
+    "05d3ea0486e6": {
       "name": "worktree.rm#1",
       "ordinal": 9,
       "args": [
@@ -25,7 +20,6 @@
         {
           "name": "params",
           "value": {
-            "force": true,
             "worktree": "id:wt-1"
           }
         },
@@ -38,13 +32,83 @@
         }
       ],
       "settlement": {
-        "status": "rejected",
+        "status": "pending",
+        "startedAt": 0
+      }
+    },
+    "069be0726b7a": {
+      "name": "worktree.rm#1",
+      "ordinal": 9,
+      "args": [
+        {
+          "name": "method",
+          "value": "worktree.rm"
+        },
+        {
+          "name": "params",
+          "value": {
+            "worktree": "id:wt-1"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "failWhenDisconnected": true,
+            "timeoutMs": 180000
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
         "startedAt": 0,
         "settledAt": 0,
-        "error": {
-          "category": "Error",
-          "message": "Connection closed",
-          "isRpcDeliveryUnknown": true
+        "value": {
+          "id": "frame-3",
+          "ok": true,
+          "result": {
+            "error": "refused"
+          }
+        }
+      }
+    },
+    "14ce9f03298e": {
+      "name": "pinnedIds",
+      "ordinal": 3,
+      "value": ["wt-1"]
+    },
+    "1b70d9d466b9": {
+      "name": "worktree.rm#1",
+      "ordinal": 9,
+      "args": [
+        {
+          "name": "method",
+          "value": "worktree.rm"
+        },
+        {
+          "name": "params",
+          "value": {
+            "worktree": "id:wt-1"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "failWhenDisconnected": true,
+            "timeoutMs": 180000
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "error": {
+            "code": "refused",
+            "message": ""
+          },
+          "id": "frame-3",
+          "ok": false
         }
       }
     },
@@ -96,7 +160,7 @@
       "ordinal": 11,
       "value": "transport failure"
     },
-    "3458bc6ee3cf": {
+    "2f98690867ab": {
       "name": "worktree.rm#1",
       "ordinal": 9,
       "args": [
@@ -107,7 +171,6 @@
         {
           "name": "params",
           "value": {
-            "force": true,
             "worktree": "id:wt-1"
           }
         },
@@ -120,8 +183,17 @@
         }
       ],
       "settlement": {
-        "status": "pending",
-        "startedAt": 0
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "error": {
+            "code": "refused",
+            "message": "outer refused"
+          },
+          "id": "frame-3",
+          "ok": false
+        }
       }
     },
     "3594e9c90edf": {
@@ -132,6 +204,11 @@
       "pinnedIds": ["wt-1"],
       "routeActionState": {},
       "worktrees": []
+    },
+    "3bf5386220de": {
+      "name": "worktree.rm#1",
+      "ordinal": 10,
+      "json": "{\"id\":\"frame-3\",\"deviceToken\":\"recording-device\",\"method\":\"worktree.rm\",\"params\":{\"worktree\":\"id:wt-1\"}}"
     },
     "4024ae78d9c0": {
       "name": "worktrees",
@@ -174,6 +251,42 @@
         }
       }
     },
+    "43ea9611edbe": {
+      "name": "worktree.rm#1",
+      "ordinal": 9,
+      "args": [
+        {
+          "name": "method",
+          "value": "worktree.rm"
+        },
+        {
+          "name": "params",
+          "value": {
+            "worktree": "id:wt-1"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "failWhenDisconnected": true,
+            "timeoutMs": 180000
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "error": {
+            "code": "method_not_found",
+            "message": "Unknown method"
+          },
+          "id": "frame-3",
+          "ok": false
+        }
+      }
+    },
     "47602c8e53e9": {
       "name": "worktree.activate#1",
       "ordinal": 8,
@@ -206,7 +319,7 @@
         "startedAt": 0
       }
     },
-    "581ea4ce9db7": {
+    "4ad8056fb954": {
       "name": "worktree.rm#1",
       "ordinal": 9,
       "args": [
@@ -217,7 +330,6 @@
         {
           "name": "params",
           "value": {
-            "force": true,
             "worktree": "id:wt-1"
           }
         },
@@ -295,7 +407,7 @@
         }
       ]
     },
-    "7314719c2f12": {
+    "6bdbb552222e": {
       "name": "worktree.rm#1",
       "ordinal": 9,
       "args": [
@@ -306,7 +418,6 @@
         {
           "name": "params",
           "value": {
-            "force": true,
             "worktree": "id:wt-1"
           }
         },
@@ -323,26 +434,12 @@
         "startedAt": 0,
         "settledAt": 0,
         "value": {
-          "error": {
-            "code": "refused",
-            "message": ""
-          },
           "id": "frame-3",
-          "ok": false
+          "ok": true
         }
       }
     },
-    "7a2251b6d74d": {
-      "name": "worktree.rm#1",
-      "ordinal": 10,
-      "json": "{\"id\":\"frame-3\",\"deviceToken\":\"recording-device\",\"method\":\"worktree.rm\",\"params\":{\"worktree\":\"id:wt-1\",\"force\":true}}"
-    },
-    "822a30aceed9": {
-      "name": "actionError",
-      "ordinal": 11,
-      "value": "outer refused"
-    },
-    "83f85f2da8d7": {
+    "780543c681dc": {
       "name": "worktree.rm#1",
       "ordinal": 9,
       "args": [
@@ -353,7 +450,39 @@
         {
           "name": "params",
           "value": {
-            "force": true,
+            "worktree": "id:wt-1"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "failWhenDisconnected": true,
+            "timeoutMs": 180000
+          }
+        }
+      ],
+      "settlement": {
+        "status": "rejected",
+        "startedAt": 0,
+        "settledAt": 0,
+        "error": {
+          "category": "Error",
+          "message": "",
+          "isRpcDeliveryUnknown": true
+        }
+      }
+    },
+    "7a866185f4da": {
+      "name": "worktree.rm#1",
+      "ordinal": 9,
+      "args": [
+        {
+          "name": "method",
+          "value": "worktree.rm"
+        },
+        {
+          "name": "params",
+          "value": {
             "worktree": "id:wt-1"
           }
         },
@@ -379,7 +508,7 @@
         }
       }
     },
-    "85fc70046bba": {
+    "7b8e1f1d5069": {
       "name": "worktree.rm#1",
       "ordinal": 9,
       "args": [
@@ -390,7 +519,6 @@
         {
           "name": "params",
           "value": {
-            "force": true,
             "worktree": "id:wt-1"
           }
         },
@@ -413,41 +541,10 @@
         }
       }
     },
-    "8c1a7bc81d10": {
-      "name": "worktree.rm#1",
-      "ordinal": 9,
-      "args": [
-        {
-          "name": "method",
-          "value": "worktree.rm"
-        },
-        {
-          "name": "params",
-          "value": {
-            "force": true,
-            "worktree": "id:wt-1"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "failWhenDisconnected": true,
-            "timeoutMs": 180000
-          }
-        }
-      ],
-      "settlement": {
-        "status": "fulfilled",
-        "startedAt": 0,
-        "settledAt": 0,
-        "value": {
-          "id": "frame-3",
-          "ok": true,
-          "result": {
-            "error": "refused"
-          }
-        }
-      }
+    "822a30aceed9": {
+      "name": "actionError",
+      "ordinal": 11,
+      "value": "outer refused"
     },
     "90b7342c4c57": {
       "name": "worktree.set#1",
@@ -533,81 +630,10 @@
         }
       ]
     },
-    "98139de852aa": {
-      "name": "worktree.rm#1",
-      "ordinal": 9,
-      "args": [
-        {
-          "name": "method",
-          "value": "worktree.rm"
-        },
-        {
-          "name": "params",
-          "value": {
-            "force": true,
-            "worktree": "id:wt-1"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "failWhenDisconnected": true,
-            "timeoutMs": 180000
-          }
-        }
-      ],
-      "settlement": {
-        "status": "fulfilled",
-        "startedAt": 0,
-        "settledAt": 0,
-        "value": {
-          "error": {
-            "code": "refused",
-            "message": "outer refused"
-          },
-          "id": "frame-3",
-          "ok": false
-        }
-      }
-    },
     "9a2d39ba928f": {
       "name": "worktree.set#1",
       "ordinal": 5,
       "json": "{\"id\":\"frame-1\",\"deviceToken\":\"recording-device\",\"method\":\"worktree.set\",\"params\":{\"worktree\":\"id:wt-1\",\"isPinned\":true}}"
-    },
-    "a0c5cf475491": {
-      "name": "worktree.rm#1",
-      "ordinal": 9,
-      "args": [
-        {
-          "name": "method",
-          "value": "worktree.rm"
-        },
-        {
-          "name": "params",
-          "value": {
-            "force": true,
-            "worktree": "id:wt-1"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "failWhenDisconnected": true,
-            "timeoutMs": 180000
-          }
-        }
-      ],
-      "settlement": {
-        "status": "rejected",
-        "startedAt": 0,
-        "settledAt": 0,
-        "error": {
-          "category": "Error",
-          "message": "",
-          "isRpcDeliveryUnknown": true
-        }
-      }
     },
     "a57aaf85720e": {
       "actionError": "",
@@ -705,39 +731,6 @@
       "ordinal": 12,
       "value": []
     },
-    "c5987781828d": {
-      "name": "worktree.rm#1",
-      "ordinal": 9,
-      "args": [
-        {
-          "name": "method",
-          "value": "worktree.rm"
-        },
-        {
-          "name": "params",
-          "value": {
-            "force": true,
-            "worktree": "id:wt-1"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "failWhenDisconnected": true,
-            "timeoutMs": 180000
-          }
-        }
-      ],
-      "settlement": {
-        "status": "fulfilled",
-        "startedAt": 0,
-        "settledAt": 0,
-        "value": {
-          "id": "frame-3",
-          "ok": true
-        }
-      }
-    },
     "ca91c555e48e": {
       "name": "worktrees",
       "ordinal": 1,
@@ -760,29 +753,7 @@
         }
       ]
     },
-    "da6c9e1a507d": {
-      "name": "lastKnownWorktrees",
-      "ordinal": 2,
-      "value": [
-        {
-          "branch": "feature/pin",
-          "displayName": "marlin",
-          "hasAttachedPty": false,
-          "isPinned": true,
-          "linkedPR": {
-            "$rpc": "null"
-          },
-          "liveTerminalCount": 0,
-          "path": "/repos/marlin/wt-1",
-          "preview": "",
-          "repo": "marlin",
-          "repoId": "repo-1",
-          "unread": false,
-          "worktreeId": "wt-1"
-        }
-      ]
-    },
-    "db8aaacc4a8a": {
+    "d35ae4e59b20": {
       "name": "worktree.rm#1",
       "ordinal": 9,
       "args": [
@@ -793,7 +764,6 @@
         {
           "name": "params",
           "value": {
-            "force": true,
             "worktree": "id:wt-1"
           }
         },
@@ -818,15 +788,29 @@
         }
       }
     },
-    "eb79a9b3682a": {
-      "status": "fulfilled",
-      "startedAt": 0,
-      "settledAt": 0,
-      "value": {
-        "$rpc": "undefined"
-      }
+    "da6c9e1a507d": {
+      "name": "lastKnownWorktrees",
+      "ordinal": 2,
+      "value": [
+        {
+          "branch": "feature/pin",
+          "displayName": "marlin",
+          "hasAttachedPty": false,
+          "isPinned": true,
+          "linkedPR": {
+            "$rpc": "null"
+          },
+          "liveTerminalCount": 0,
+          "path": "/repos/marlin/wt-1",
+          "preview": "",
+          "repo": "marlin",
+          "repoId": "repo-1",
+          "unread": false,
+          "worktreeId": "wt-1"
+        }
+      ]
     },
-    "ef11b557dcce": {
+    "eafd8c83cbd7": {
       "name": "worktree.rm#1",
       "ordinal": 9,
       "args": [
@@ -837,7 +821,47 @@
         {
           "name": "params",
           "value": {
-            "force": true,
+            "worktree": "id:wt-1"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "failWhenDisconnected": true,
+            "timeoutMs": 180000
+          }
+        }
+      ],
+      "settlement": {
+        "status": "rejected",
+        "startedAt": 0,
+        "settledAt": 0,
+        "error": {
+          "category": "Error",
+          "message": "Connection closed",
+          "isRpcDeliveryUnknown": true
+        }
+      }
+    },
+    "eb79a9b3682a": {
+      "status": "fulfilled",
+      "startedAt": 0,
+      "settledAt": 0,
+      "value": {
+        "$rpc": "undefined"
+      }
+    },
+    "fc3f54fee344": {
+      "name": "worktree.rm#1",
+      "ordinal": 9,
+      "args": [
+        {
+          "name": "method",
+          "value": "worktree.rm"
+        },
+        {
+          "name": "params",
+          "value": {
             "worktree": "id:wt-1"
           }
         },
@@ -864,43 +888,6 @@
           }
         }
       }
-    },
-    "f8b750c93969": {
-      "name": "worktree.rm#1",
-      "ordinal": 9,
-      "args": [
-        {
-          "name": "method",
-          "value": "worktree.rm"
-        },
-        {
-          "name": "params",
-          "value": {
-            "force": true,
-            "worktree": "id:wt-1"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "failWhenDisconnected": true,
-            "timeoutMs": 180000
-          }
-        }
-      ],
-      "settlement": {
-        "status": "fulfilled",
-        "startedAt": 0,
-        "settledAt": 0,
-        "value": {
-          "error": {
-            "code": "method_not_found",
-            "message": "Unknown method"
-          },
-          "id": "frame-3",
-          "ok": false
-        }
-      }
     }
   },
   "recording": {
@@ -922,8 +909,8 @@
       {
         "id": "host-worktree-actions-pin-open-delete.prelude:delete-optimistic",
         "observation": {
-          "sender": ["90b7342c4c57", "40f6e6f5e2cd", "3458bc6ee3cf"],
-          "payloads": ["9a2d39ba928f", "47602c8e53e9", "7a2251b6d74d"],
+          "sender": ["90b7342c4c57", "40f6e6f5e2cd", "05d3ea0486e6"],
+          "payloads": ["9a2d39ba928f", "47602c8e53e9", "3bf5386220de"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "toggle-pin": "eb79a9b3682a",
@@ -937,8 +924,8 @@
       {
         "id": "host-worktree-actions-pin-open-delete.prelude:cleanup",
         "observation": {
-          "sender": ["90b7342c4c57", "40f6e6f5e2cd", "1bec9137b732"],
-          "payloads": ["9a2d39ba928f", "47602c8e53e9", "7a2251b6d74d"],
+          "sender": ["90b7342c4c57", "40f6e6f5e2cd", "eafd8c83cbd7"],
+          "payloads": ["9a2d39ba928f", "47602c8e53e9", "3bf5386220de"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "toggle-pin": "eb79a9b3682a",
@@ -958,8 +945,8 @@
       {
         "id": "host-worktree-actions-pin-open-delete.normal:settled",
         "observation": {
-          "sender": ["90b7342c4c57", "40f6e6f5e2cd", "db8aaacc4a8a"],
-          "payloads": ["9a2d39ba928f", "47602c8e53e9", "7a2251b6d74d"],
+          "sender": ["90b7342c4c57", "40f6e6f5e2cd", "d35ae4e59b20"],
+          "payloads": ["9a2d39ba928f", "47602c8e53e9", "3bf5386220de"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "toggle-pin": "eb79a9b3682a",
@@ -980,8 +967,8 @@
       {
         "id": "host-worktree-actions-pin-open-delete.result-absent:settled",
         "observation": {
-          "sender": ["90b7342c4c57", "40f6e6f5e2cd", "c5987781828d"],
-          "payloads": ["9a2d39ba928f", "47602c8e53e9", "7a2251b6d74d"],
+          "sender": ["90b7342c4c57", "40f6e6f5e2cd", "6bdbb552222e"],
+          "payloads": ["9a2d39ba928f", "47602c8e53e9", "3bf5386220de"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "toggle-pin": "eb79a9b3682a",
@@ -1002,8 +989,8 @@
       {
         "id": "host-worktree-actions-pin-open-delete.result-null:settled",
         "observation": {
-          "sender": ["90b7342c4c57", "40f6e6f5e2cd", "581ea4ce9db7"],
-          "payloads": ["9a2d39ba928f", "47602c8e53e9", "7a2251b6d74d"],
+          "sender": ["90b7342c4c57", "40f6e6f5e2cd", "4ad8056fb954"],
+          "payloads": ["9a2d39ba928f", "47602c8e53e9", "3bf5386220de"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "toggle-pin": "eb79a9b3682a",
@@ -1024,8 +1011,8 @@
       {
         "id": "host-worktree-actions-pin-open-delete.inner-ok-missing:settled",
         "observation": {
-          "sender": ["90b7342c4c57", "40f6e6f5e2cd", "8c1a7bc81d10"],
-          "payloads": ["9a2d39ba928f", "47602c8e53e9", "7a2251b6d74d"],
+          "sender": ["90b7342c4c57", "40f6e6f5e2cd", "069be0726b7a"],
+          "payloads": ["9a2d39ba928f", "47602c8e53e9", "3bf5386220de"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "toggle-pin": "eb79a9b3682a",
@@ -1046,8 +1033,8 @@
       {
         "id": "host-worktree-actions-pin-open-delete.inner-false-string-error:settled",
         "observation": {
-          "sender": ["90b7342c4c57", "40f6e6f5e2cd", "83f85f2da8d7"],
-          "payloads": ["9a2d39ba928f", "47602c8e53e9", "7a2251b6d74d"],
+          "sender": ["90b7342c4c57", "40f6e6f5e2cd", "7a866185f4da"],
+          "payloads": ["9a2d39ba928f", "47602c8e53e9", "3bf5386220de"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "toggle-pin": "eb79a9b3682a",
@@ -1068,8 +1055,8 @@
       {
         "id": "host-worktree-actions-pin-open-delete.inner-false-object-error:settled",
         "observation": {
-          "sender": ["90b7342c4c57", "40f6e6f5e2cd", "ef11b557dcce"],
-          "payloads": ["9a2d39ba928f", "47602c8e53e9", "7a2251b6d74d"],
+          "sender": ["90b7342c4c57", "40f6e6f5e2cd", "fc3f54fee344"],
+          "payloads": ["9a2d39ba928f", "47602c8e53e9", "3bf5386220de"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "toggle-pin": "eb79a9b3682a",
@@ -1090,8 +1077,8 @@
       {
         "id": "host-worktree-actions-pin-open-delete.outer-refused:settled",
         "observation": {
-          "sender": ["90b7342c4c57", "40f6e6f5e2cd", "98139de852aa"],
-          "payloads": ["9a2d39ba928f", "47602c8e53e9", "7a2251b6d74d"],
+          "sender": ["90b7342c4c57", "40f6e6f5e2cd", "2f98690867ab"],
+          "payloads": ["9a2d39ba928f", "47602c8e53e9", "3bf5386220de"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "toggle-pin": "eb79a9b3682a",
@@ -1111,8 +1098,8 @@
       {
         "id": "host-worktree-actions-pin-open-delete.outer-refused-no-message:settled",
         "observation": {
-          "sender": ["90b7342c4c57", "40f6e6f5e2cd", "7314719c2f12"],
-          "payloads": ["9a2d39ba928f", "47602c8e53e9", "7a2251b6d74d"],
+          "sender": ["90b7342c4c57", "40f6e6f5e2cd", "1b70d9d466b9"],
+          "payloads": ["9a2d39ba928f", "47602c8e53e9", "3bf5386220de"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "toggle-pin": "eb79a9b3682a",
@@ -1132,8 +1119,8 @@
       {
         "id": "host-worktree-actions-pin-open-delete.method-not-found:settled",
         "observation": {
-          "sender": ["90b7342c4c57", "40f6e6f5e2cd", "f8b750c93969"],
-          "payloads": ["9a2d39ba928f", "47602c8e53e9", "7a2251b6d74d"],
+          "sender": ["90b7342c4c57", "40f6e6f5e2cd", "43ea9611edbe"],
+          "payloads": ["9a2d39ba928f", "47602c8e53e9", "3bf5386220de"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "toggle-pin": "eb79a9b3682a",
@@ -1153,8 +1140,8 @@
       {
         "id": "host-worktree-actions-pin-open-delete.transport-rejection:settled",
         "observation": {
-          "sender": ["90b7342c4c57", "40f6e6f5e2cd", "85fc70046bba"],
-          "payloads": ["9a2d39ba928f", "47602c8e53e9", "7a2251b6d74d"],
+          "sender": ["90b7342c4c57", "40f6e6f5e2cd", "7b8e1f1d5069"],
+          "payloads": ["9a2d39ba928f", "47602c8e53e9", "3bf5386220de"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "toggle-pin": "eb79a9b3682a",
@@ -1174,8 +1161,8 @@
       {
         "id": "host-worktree-actions-pin-open-delete.transport-rejection-no-message:settled",
         "observation": {
-          "sender": ["90b7342c4c57", "40f6e6f5e2cd", "a0c5cf475491"],
-          "payloads": ["9a2d39ba928f", "47602c8e53e9", "7a2251b6d74d"],
+          "sender": ["90b7342c4c57", "40f6e6f5e2cd", "780543c681dc"],
+          "payloads": ["9a2d39ba928f", "47602c8e53e9", "3bf5386220de"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "toggle-pin": "eb79a9b3682a",

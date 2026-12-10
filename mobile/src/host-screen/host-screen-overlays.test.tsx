@@ -266,8 +266,13 @@ async function renderRemoval(initialClient: FakeSession) {
     root.findAll(
       (node) =>
         String(node.type) === 'Pressable' &&
-        node.findAll((child) => String(child.type) === 'Text' && child.props.children === label)
-          .length > 0
+        node.findAll((child) => {
+          if (String(child.type) !== 'Text') {
+            return false
+          }
+          const { children } = child.props
+          return (Array.isArray(children) ? children.join('') : children) === label
+        }).length > 0
     )[0]
   return {
     button,

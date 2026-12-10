@@ -4,7 +4,7 @@
   "family": "host.worktree-actions",
   "namedDeltas": [],
   "values": {
-    "17dea912b628": {
+    "16d7fa389424": {
       "name": "worktree.rm#1",
       "ordinal": 1,
       "args": [
@@ -15,7 +15,6 @@
         {
           "name": "params",
           "value": {
-            "force": true,
             "worktree": "id:wt-1"
           }
         },
@@ -32,12 +31,7 @@
         "startedAt": 0
       }
     },
-    "54b07a38330f": {
-      "name": "worktree.rm#1",
-      "ordinal": 2,
-      "json": "{\"id\":\"frame-1\",\"deviceToken\":\"recording-device\",\"method\":\"worktree.rm\",\"params\":{\"worktree\":\"id:wt-1\",\"force\":true}}"
-    },
-    "7699eeb791a8": {
+    "3904cac55234": {
       "name": "worktree.rm#1",
       "ordinal": 1,
       "args": [
@@ -48,7 +42,6 @@
         {
           "name": "params",
           "value": {
-            "force": true,
             "worktree": "id:wt-1"
           }
         },
@@ -128,6 +121,11 @@
         }
       ]
     },
+    "ddc9d93f1d5c": {
+      "name": "worktree.rm#1",
+      "ordinal": 2,
+      "json": "{\"id\":\"frame-1\",\"deviceToken\":\"recording-device\",\"method\":\"worktree.rm\",\"params\":{\"worktree\":\"id:wt-1\"}}"
+    },
     "eb79a9b3682a": {
       "status": "fulfilled",
       "startedAt": 0,
@@ -188,8 +186,8 @@
       {
         "id": "delete-optimistic",
         "observation": {
-          "sender": ["17dea912b628"],
-          "payloads": ["54b07a38330f"],
+          "sender": ["16d7fa389424"],
+          "payloads": ["ddc9d93f1d5c"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "delete": "9270aeb7d9c6"
@@ -201,8 +199,8 @@
       {
         "id": "restored",
         "observation": {
-          "sender": ["7699eeb791a8"],
-          "payloads": ["54b07a38330f"],
+          "sender": ["3904cac55234"],
+          "payloads": ["ddc9d93f1d5c"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "delete": "eb79a9b3682a"
