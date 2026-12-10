@@ -2,6 +2,7 @@ import { Blocks, Loader2, SearchX } from 'lucide-react'
 import type { PluginHostListEntry } from '../../../../preload/api-types'
 import { translate } from '@/i18n/i18n'
 import { PluginCatalogEmptyState } from '../plugin-catalog/PluginCatalogEmptyState'
+import { RailPageError, RailPageLoading } from '@/components/rail-page/RailPage'
 import { PluginDevelopmentSection } from './PluginDevelopmentSection'
 import { PluginMarketplaceBrowser } from './PluginMarketplaceBrowser'
 import { PluginSettingsRow, type PluginLogsState } from './PluginSettingsRow'
@@ -27,6 +28,7 @@ type PluginSettingsOverviewProps = {
   onMarketplaceInstalled: (pluginKey: string) => Promise<void>
   onRollbackRequest: (pluginKey: string) => void
   onRemoveRequest: (pluginKey: string) => void
+  railListRetry?: { busy: boolean; retry: () => void }
   onUpdateDevPaths: (paths: string[]) => Promise<void>
 }
 
@@ -60,6 +62,7 @@ export function PluginSettingsOverview({
   onMarketplaceInstalled,
   onRollbackRequest,
   onRemoveRequest,
+  railListRetry,
   onUpdateDevPaths
 }: PluginSettingsOverviewProps): React.JSX.Element {
   return (
@@ -94,12 +97,31 @@ export function PluginSettingsOverview({
           )}
         </div>
       ) : loading ? (
-        <div className="flex items-center gap-2 px-4 py-5 text-[13px] text-muted-foreground">
-          <Loader2 className="animate-spin" />
-          {translate('auto.components.settings.PluginsSettingsSection.loading', 'Loading plugins…')}
-        </div>
+        railListRetry ? (
+          <RailPageLoading
+            label={translate(
+              'auto.components.settings.PluginsSettingsSection.loading',
+              'Loading plugins…'
+            )}
+          />
+        ) : (
+          <div className="flex items-center gap-2 px-4 py-5 text-[13px] text-muted-foreground">
+            <Loader2 className="animate-spin" />
+            {translate(
+              'auto.components.settings.PluginsSettingsSection.loading',
+              'Loading plugins…'
+            )}
+          </div>
+        )
       ) : (
         <>
+          {error && railListRetry ? (
+            <RailPageError
+              message={error}
+              onRetry={railListRetry.retry}
+              busy={railListRetry.busy}
+            />
+          ) : null}
           <PluginMarketplaceBrowser
             installedPlugins={plugins}
             onInstalled={onMarketplaceInstalled}
@@ -109,6 +131,9 @@ export function PluginSettingsOverview({
                 matchesInstalledPlugin(plugin, search)
               )
               if (error) {
+                if (railListRetry) {
+                  return null
+                }
                 return (
                   <div className="rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive">
                     {error}

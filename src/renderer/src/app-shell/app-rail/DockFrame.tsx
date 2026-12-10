@@ -198,8 +198,10 @@ export function DockFrame({
                 key={item.id}
                 aria-label={item.label}
                 data-dock-slot={slot}
+                data-dock-tool={item.id}
+                tabIndex={-1}
                 className={cn(CARD, 'group/tool focus-within:border-ring')}
-                style={geometry.slots[slot]}
+                style={geometry.slots[slot] ?? { display: 'none' }}
               >
                 <DockToolHeader
                   item={item}
@@ -213,7 +215,9 @@ export function DockFrame({
                     surface="sidebar"
                     compact
                   >
-                    <Suspense fallback={<DockLoading />}>{renderTool(item.id, !pageOpen)}</Suspense>
+                    <Suspense fallback={<DockLoading />}>
+                      {renderTool(item.id, !pageOpen && geometry.slots[slot] !== undefined)}
+                    </Suspense>
                   </RecoverableRenderErrorBoundary>
                 </div>
               </section>

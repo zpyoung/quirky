@@ -3,6 +3,15 @@ import { Plus } from 'lucide-react'
 import type { PluginHostInstallSource, PluginHostListEntry } from '../../../../preload/api-types'
 import type { GlobalSettings } from '../../../../shared/global-settings-types'
 import { translate } from '@/i18n/i18n'
+import {
+  RAIL_PAGE_GUTTER_X,
+  RAIL_PAGE_HIDE_NARROW,
+  RailPage,
+  RailPageHeader,
+  RailPageScroll
+} from '@/components/rail-page/RailPage'
+import { Badge } from '@/components/ui/badge'
+import { cn } from '@/lib/utils'
 import { Button } from '../ui/button'
 import { PluginConsentDialog } from './PluginConsentDialog'
 import { PluginInstallDialog } from './PluginInstallDialog'
@@ -18,6 +27,7 @@ type PluginsSettingsSectionProps = {
   mounted: boolean
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => Promise<void>
+  railPage?: boolean
 }
 
 function errorMessage(cause: unknown, fallback: string): string {
@@ -28,10 +38,12 @@ function errorMessage(cause: unknown, fallback: string): string {
 export function PluginsSettingsSection({
   mounted,
   settings,
-  updateSettings
+  updateSettings,
+  railPage = false
 }: PluginsSettingsSectionProps): React.JSX.Element {
   const [plugins, setPlugins] = useState<PluginHostListEntry[]>([])
   const [loading, setLoading] = useState(true)
+  const [retryingList, setRetryingList] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [installOpen, setInstallOpen] = useState(false)
   const [consentPluginId, setConsentPluginId] = useState<string | null>(null)
@@ -102,6 +114,7 @@ export function PluginsSettingsSection({
       // Why: hidden lazy panes must not resurrect dialogs or unresolved async state when reopened.
       setPlugins([])
       setLoading(true)
+      setRetryingList(false)
       setError(null)
       setInstallOpen(false)
       setConsentPluginId(null)
@@ -277,6 +290,17 @@ export function PluginsSettingsSection({
     await loadPluginList(window.api.plugins.refresh())
   }
 
+  const retryList = async (): Promise<void> => {
+    setRetryingList(true)
+    try {
+      await refresh()
+    } finally {
+      if (mountedRef.current) {
+        setRetryingList(false)
+      }
+    }
+  }
+
   const updateDevPaths = async (paths: string[]): Promise<void> => {
     setDevPathsBusy(true)
     setSettingsError(null)
@@ -300,22 +324,23 @@ export function PluginsSettingsSection({
   }
 
   const featureEnabled = settings.pluginSystemEnabled
-  return (
-    <SettingsSection
-      id="plugins"
-      {...sectionPresentation}
-      headerAction={
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={!featureEnabled || featureBusy}
-          onClick={() => setInstallOpen(true)}
-        >
-          <Plus />
-          {translate('auto.components.settings.PluginsSettingsSection.install', 'Install plugin')}
-        </Button>
-      }
+  const installLabel = translate(
+    'auto.components.settings.PluginsSettingsSection.install',
+    'Install plugin'
+  )
+  const headerAction = (
+    <Button
+      variant={railPage ? 'default' : 'outline'}
+      size="sm"
+      disabled={!featureEnabled || featureBusy}
+      onClick={() => setInstallOpen(true)}
     >
+      <Plus />
+      <span className={railPage ? RAIL_PAGE_HIDE_NARROW : undefined}>{installLabel}</span>
+    </Button>
+  )
+  const content = (
+    <>
       <PluginSettingsOverview
         featureEnabled={featureEnabled}
         featureBusy={featureBusy}
@@ -336,6 +361,7 @@ export function PluginsSettingsSection({
         onMarketplaceInstalled={marketplaceLifecycle.reloadAfterMutation}
         onRollbackRequest={marketplaceLifecycle.requestRollback}
         onRemoveRequest={setRemovePluginId}
+        railListRetry={railPage ? { busy: retryingList, retry: () => void retryList() } : undefined}
         onUpdateDevPaths={updateDevPaths}
       />
       <PluginInstallDialog open={installOpen} onOpenChange={setInstallOpen} onInstall={install} />
@@ -360,6 +386,30 @@ export function PluginsSettingsSection({
         onCancel={marketplaceLifecycle.cancelRollback}
         onConfirm={(pluginKey) => void marketplaceLifecycle.confirmRollback(pluginKey)}
       />
+    </>
+  )
+  if (railPage) {
+    return (
+      <RailPage role="main" data-plugins-page="">
+        <RailPageHeader
+          title={sectionPresentation.title}
+          count={featureEnabled && !loading && !error && plugins.length > 0 ? plugins.length : null}
+          actions={headerAction}
+        >
+          <Badge variant="outline" className="text-muted-foreground">
+            {sectionPresentation.badge}
+          </Badge>
+        </RailPageHeader>
+        <RailPageScroll className={cn(RAIL_PAGE_GUTTER_X, 'py-6')}>
+          <p className="mb-4 text-sm text-muted-foreground">{sectionPresentation.description}</p>
+          {content}
+        </RailPageScroll>
+      </RailPage>
+    )
+  }
+  return (
+    <SettingsSection id="plugins" {...sectionPresentation} headerAction={headerAction}>
+      {content}
     </SettingsSection>
   )
 }

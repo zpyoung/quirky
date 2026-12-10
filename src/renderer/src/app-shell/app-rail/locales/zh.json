@@ -55,6 +55,22 @@
     "hideFromStripe": "从栏中隐藏",
     "shortcut": "快捷键…",
     "leftStripe": "左侧栏",
-    "rightStripe": "右侧栏"
+    "rightStripe": "右侧栏",
+    "account": "账户",
+    "reloadPanel": "重新加载",
+    "noMatches": "无匹配项",
+    "chooseProject": "切换项目",
+    "chooseWorktree": "切换工作树",
+    "shortcutTitle": "{{tool}}快捷键",
+    "shortcutDescription": "设置打开或关闭此工具的快捷键。",
+    "shortcutModifier": "请同时按住 Command、Control 或 Option 再按一个键。",
+    "shortcutConflict": "该快捷键已被占用。",
+    "removeShortcut": "移除快捷键",
+    "loops": {
+      "start": "启动循环",
+      "unsupportedHost": "此主机不提供循环信息。",
+      "empty": "没有正在运行的循环",
+      "revealFailed": "无法打开循环终端。请选择该循环重试。"
+    }
   }
 }

@@ -9,7 +9,7 @@ function isEditableElement(target: EventTarget | null): target is HTMLElement {
   )
 }
 
-export function useMobilePageEscape(onClose: () => void): void {
+export function useRailPageEscape(onClose: () => void): void {
   // Why: mirror Automations/Tasks — Esc first exits field focus, then closes the page.
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent): void {

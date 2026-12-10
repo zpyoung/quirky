@@ -55,6 +55,22 @@
     "hideFromStripe": "Hide from stripe",
     "shortcut": "Shortcut…",
     "leftStripe": "Left stripe",
-    "rightStripe": "Right stripe"
+    "rightStripe": "Right stripe",
+    "account": "Account",
+    "reloadPanel": "Reload",
+    "noMatches": "No matches",
+    "chooseProject": "Switch project",
+    "chooseWorktree": "Switch worktree",
+    "shortcutTitle": "{{tool}} shortcut",
+    "shortcutDescription": "Assign a shortcut to open or close this tool.",
+    "shortcutModifier": "Press a key with Command, Control, or Option.",
+    "shortcutConflict": "That shortcut is already assigned.",
+    "removeShortcut": "Remove shortcut",
+    "loops": {
+      "start": "Start a loop",
+      "unsupportedHost": "This host does not report loops.",
+      "empty": "No loops running",
+      "revealFailed": "Could not open the loop terminal. Select the loop to retry."
+    }
   }
 }
