@@ -84,10 +84,26 @@ export async function probeStructuredProviderRelay(
   }
 }
 
+export type StructuredProviderRelayPlacement = {
+  channel: ProviderRelayChannel
+  relayId: string
+  pid: number
+  reattaching: boolean
+  fromSeq: number
+  knownReleasedThrough?: number
+  process?: AgentSessionProcessIdentity
+}
+
+export type OpenStructuredProviderRelay = (
+  input: StructuredAgentSessionAcquireInput,
+  launch?: ProviderProcessLaunch,
+  inheritedEnv?: NodeJS.ProcessEnv
+) => Promise<StructuredProviderRelayPlacement | null>
+
 export function openStructuredProviderRelay(
   store: Pick<AgentSessionRecordStore, 'getRecord' | 'transitionHandoff'>
-) {
-  return async (input: StructuredAgentSessionAcquireInput, launch: ProviderProcessLaunch) => {
+): OpenStructuredProviderRelay {
+  return async (input, launch, inheritedEnv) => {
     const { sessionId } = input.identity
     const lease = store.getRecord(sessionId)?.lease
     const owner = lease?.ownerProcess
@@ -123,7 +139,7 @@ export function openStructuredProviderRelay(
       }
     }
 
-    if (!launch.cwd || isDaemonTerminalAdmissionClosed()) {
+    if (!launch?.cwd || isDaemonTerminalAdmissionClosed()) {
       return null
     }
     // No relay command was sent: a missing or older host is safe to launch directly on.
@@ -135,7 +151,7 @@ export function openStructuredProviderRelay(
     }
     let submitted = false
     try {
-      const spec = providerRelaySpawnSpec(launch)
+      const spec = providerRelaySpawnSpec(launch, inheritedEnv)
       await store.transitionHandoff(sessionId, (record) => {
         const lease = record.lease
         if (

@@ -29,15 +29,17 @@ export function createClaudeSessionPublication(input: {
   options?: ReadonlyMap<string, string>
   initialization: ClaudeSession['initialization']
 }): { acquisition: AgentSessionAcquisition; session: ClaudeSession } {
-  const link = claudeProviderHandleLink({
-    sessionId: input.providerSessionId,
-    leafUuid: input.leafUuid,
-    resumed: input.continuesChain,
-    ...(input.forkedFromKey ? { forkedFromKey: input.forkedFromKey } : {}),
-    fence: input.fence,
-    ...(input.linkId ? { linkId: input.linkId } : {}),
-    observedAt: input.observedAt
-  })
+  const link = input.connection.relay?.placement.reattaching
+    ? undefined
+    : claudeProviderHandleLink({
+        sessionId: input.providerSessionId,
+        leafUuid: input.leafUuid,
+        resumed: input.continuesChain,
+        ...(input.forkedFromKey ? { forkedFromKey: input.forkedFromKey } : {}),
+        fence: input.fence,
+        ...(input.linkId ? { linkId: input.linkId } : {}),
+        observedAt: input.observedAt
+      })
   return {
     acquisition: {
       process: input.process,
@@ -74,7 +76,7 @@ export function createClaudeSessionPublication(input: {
       translator: input.translator,
       events: input.events,
       ...(input.unbindReadingControl ? { unbindReadingControl: input.unbindReadingControl } : {}),
-      link,
+      ...(link ? { link } : {}),
       initialization: input.initialization
     }
   }

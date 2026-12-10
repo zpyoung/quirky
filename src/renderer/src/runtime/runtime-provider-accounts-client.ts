@@ -1,6 +1,7 @@
 import type {
   ClaudeRateLimitAccountsState,
-  CodexRateLimitAccountsState
+  CodexRateLimitAccountsState,
+  ProviderAccountPresentationEdit
 } from '../../../shared/managed-account-types'
 import type { RateLimitState } from '../../../shared/rate-limit-types'
 import type { RuntimeRpcResponse } from '../../../shared/runtime-rpc-envelope'
@@ -293,4 +294,18 @@ export async function removeCodexProviderAccount(
     )
   }
   return window.api.codexAccounts.remove({ accountId })
+}
+
+export async function updateProviderAccountPresentation<P extends 'claude' | 'codex'>(
+  target: RuntimeClientTarget,
+  provider: P,
+  edit: ProviderAccountPresentationEdit
+): Promise<ProviderAccountsSnapshot[P]> {
+  const result = await callRuntimeRpc<ProviderAccountsSnapshot>(
+    target,
+    'accounts.updatePresentation',
+    { provider, ...edit },
+    { timeoutMs: REMOTE_ACCOUNT_MUTATION_TIMEOUT_MS }
+  )
+  return result[provider]
 }

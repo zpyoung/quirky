@@ -212,13 +212,13 @@ describe('protected persistence when safeStorage fails', () => {
     const persisted = readState()
     expect(persisted.settings.httpProxyUrl).toBe('')
     expect(persisted.settings.opencodeSessionCookie).toBe('')
-    expect(persisted.ui.browserKagiSessionLink).toBe('')
+    expect(persisted.ui.browserKagiSessionLink ?? '').toBe('')
 
     cipherState.availability = 'available'
     const restarted = await createStore()
     expect(restarted.getSettings().httpProxyUrl).toBe('')
     expect(restarted.getSettings().opencodeSessionCookie).toBe('')
-    expect(restarted.getUI().browserKagiSessionLink).toBe('')
+    expect(restarted.getUI().browserKagiSessionLink ?? '').toBe('')
   })
 
   it('persists clears after a healthy save preserves sealed ciphertext', async () => {

@@ -58,6 +58,8 @@ export type SkillFreshnessInstallation = {
   currentPackageDigest: string
   /** The skills.sh global lock's `source` for this name; null when it has no entry. */
   lockSource: string | null
+  /** True when an outdated copy's bytes are exactly a copy Quirky shipped, so no user edit is at stake. */
+  releasedCopy?: boolean
   errorCategory: string | null
 }
 
@@ -199,4 +201,13 @@ export type SkillUpdateRun =
 
 export type SkillUpdateStartResult =
   | { started: true }
-  | { started: false; reason: 'already-running' | 'invalid-names' | 'unsafe-command-path' }
+  | {
+      started: false
+      reason: 'already-running' | 'invalid-names' | 'unsafe-command-path' | 'state-changed'
+    }
+
+/**
+ * A silent update names, per skill, the observed state it planned from (planSilentSkillUpdates);
+ * the host re-plans from a fresh scan right before running and drops names whose state moved.
+ */
+export type SkillUpdateStartOptions = { expectedStates?: Record<string, string> }
