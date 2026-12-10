@@ -12,6 +12,8 @@ vi.mock('@/i18n/i18n', () => ({
   translate: (_key: string, defaultValue: string) => defaultValue
 }))
 
+vi.mock('./TerminalLimitSetting', () => ({ TerminalLimitSetting: () => null }))
+
 describe('TerminalAdvancedSection', () => {
   let container: HTMLDivElement
   let root: Root

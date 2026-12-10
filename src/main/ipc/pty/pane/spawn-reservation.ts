@@ -1,6 +1,6 @@
 import type { SleepingAgentLaunchConfig } from '../../../../shared/agent-session-resume'
 import type { PtySpawnResult } from '../../../providers/pty-provider-contract'
-import { isWorktreeTerminalsSleepingError } from '../../../runtime/worktree-terminals-sleeping-error'
+import { isWorktreeTerminalsSleepingError } from '../../../../shared/worktree-terminals-sleeping-error'
 
 export type PaneSpawnReservation = {
   promise: Promise<PaneSpawnReservationResult>

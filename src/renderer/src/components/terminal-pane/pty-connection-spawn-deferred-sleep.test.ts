@@ -245,6 +245,83 @@ describe('connectPanePty: a restore the host kept asleep', () => {
     binding.dispose()
   })
 
+  it.each(['room', 'close', 'new sleep'] as const)(
+    'retries the same restored terminal after refusal until %s',
+    async (ending) => {
+      const { connectPanePty } = await import('./pty-connection')
+      const { getPaneSpawnDeferral } = await import('@/lib/pane-spawn-deferral-registry')
+      const pane = createPane(1)
+      const paneKey = makePaneKey('tab-1', pane.leafId)
+      const sessionId = 'wt-1@@saved-terminal'
+      const record = {
+        paneKey,
+        tabId: 'tab-1',
+        worktreeId: 'wt-1',
+        agent: 'claude',
+        providerSession: RESUME,
+        prompt: '',
+        state: 'done',
+        capturedAt: 1,
+        updatedAt: 1,
+        origin: 'worktree-sleep'
+      }
+      mockStoreState.sleepingAgentSessionsByPaneKey[paneKey] = record
+      mockStoreState.tabsByWorktree['wt-1'] = [{ id: 'tab-1', ptyId: sessionId }]
+      const deps = createDeps({
+        isVisibleRef: { current: true },
+        restoredLeafId: pane.leafId,
+        restoredPtyIdByLeafId: { [pane.leafId]: sessionId }
+      })
+      const transport = createMockTransport()
+      transport.connect.mockImplementationOnce(async ({ callbacks }) => {
+        callbacks?.onSpawnDeferred?.('live_cap')
+        return undefined
+      })
+      transportFactoryQueue.push(transport)
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: same pane/manager/deps fixture as the other connection cases.
+      const binding = connectPanePty(pane as never, createManager(1) as never, deps as never)
+      try {
+        await flushAsyncTicks(20)
+        expect(getPaneSpawnDeferral(paneKey)?.reason).toBe('live_cap')
+        expect(mockStoreState.sleepingAgentSessionsByPaneKey[paneKey]).toBe(record)
+        expect(freshSpawns(transport)).toEqual([])
+        transport.connect.mockRejectedValueOnce(new Error('host control socket closed'))
+        await expect(drain.queued.get(paneKey)?.()).resolves.toBe(false)
+        expect(getPaneSpawnDeferral(paneKey)?.reason).toBe('live_cap')
+
+        const wake = drain.queued.get(paneKey)
+        if (ending === 'close') {
+          binding.dispose()
+        } else if (ending === 'new sleep') {
+          mockStoreState.sleepingAgentSessionsByPaneKey[paneKey] = {
+            ...record,
+            capturedAt: 2,
+            updatedAt: 2
+          }
+        } else {
+          transport.connect.mockImplementationOnce(async () => {
+            transport.getPtyId.mockReturnValue(sessionId)
+            return { id: sessionId }
+          })
+        }
+        await expect(wake?.()).resolves.toBe(ending === 'room')
+        expect(getPaneSpawnDeferral(paneKey)).toBeUndefined()
+        expect(transport.connect).toHaveBeenCalledTimes(ending === 'room' ? 3 : 2)
+        for (const [options] of transport.connect.mock.calls) {
+          expect(options).toMatchObject({
+            sessionId,
+            resumeProviderSession: RESUME
+          })
+        }
+        expect(transport.connect.mock.calls[1]?.[0]).toMatchObject({
+          resumeSpawnIntent: 'automatic-restore'
+        })
+      } finally {
+        binding.dispose()
+      }
+    }
+  )
+
   it('resumes a hidden pane in the background once the host has room, as an automatic restore', async () => {
     const { connectPanePty } = await import('./pty-connection')
     const { getPaneSpawnDeferral } = await import('@/lib/pane-spawn-deferral-registry')

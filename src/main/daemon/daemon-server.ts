@@ -22,6 +22,8 @@ import { DaemonSessionBackgroundRouting } from './daemon-session-background-rout
 import { startDaemonStreamBacklogProbe } from './daemon-stream-backlog-probe'
 import { DaemonStreamDataBatcher } from './daemon-stream-data-batcher'
 import { DaemonTerminalAdmission } from './daemon-terminal-admission'
+import { answerTerminalLimitRequest } from './daemon-terminal-limit-protocol'
+import type { HostTerminalPolicy } from './host-terminal-policy'
 import { checkPtySpawnHealth } from './pty-subprocess'
 import { TerminalHistorySeedTransferRegistry } from './terminal-history-seed-transfer-registry'
 import { TerminalHost } from './terminal-host'
@@ -52,13 +54,17 @@ export class DaemonServer {
   private readonly admission: DaemonTerminalAdmission
   private readonly requestRouter: DaemonRequestRouter
   private readonly relays: ProviderRelayHost
+  private readonly terminalLimitPolicy: HostTerminalPolicy | undefined
+  private readonly launchNonce: string | null
   private stopStreamBacklogProbe: () => void = () => {}
 
   constructor(options: DaemonServerOptions) {
     this.log = options.log ?? createNoopDaemonFileLog()
+    this.terminalLimitPolicy = options.terminalLimitPolicy
     this.automaticWork = new DaemonAutomaticWorkGuard({
       markerPath: options.automaticWorkMarkerPath,
       hostTerminalLedgerDir: options.hostTerminalLedgerDir,
+      ...(this.terminalLimitPolicy ? { terminalLimitPolicy: this.terminalLimitPolicy } : {}),
       mode: options.spawnAdmission ?? 'observe',
       log: this.log,
       listSessions: () => this.host.listSessions(),
@@ -122,6 +128,7 @@ export class DaemonServer {
     const launchNonce =
       options.launchNonce ??
       (protocolVersion >= CLEAN_DISCONNECT_PROTOCOL_VERSION ? randomUUID() : null)
+    this.launchNonce = launchNonce
     const startedAtMs =
       options.startedAtMs ??
       (protocolVersion >= CLEAN_DISCONNECT_PROTOCOL_VERSION
@@ -269,6 +276,12 @@ export class DaemonServer {
   }
 
   async start(): Promise<void> {
+    if (this.terminalLimitPolicy) {
+      await this.terminalLimitPolicy.initialize()
+      if (!this.lifecycle.isAcceptingWork()) {
+        return
+      }
+    }
     await this.lifecycle.start((socket) => this.connections.accept(socket))
     // Why after start: only the daemon that won the endpoint may judge or rewrite the marker.
     this.automaticWork.start()
@@ -329,6 +342,17 @@ export class DaemonServer {
         this.endpoint
       ) ??
         answerProviderRelayRequest(request, this.connections.get(clientId), socket, this.relays) ??
+        answerTerminalLimitRequest(
+          request,
+          this.terminalLimitPolicy,
+          this.launchNonce,
+          () =>
+            this.lifecycle.isAcceptingWork() &&
+            !socket.destroyed &&
+            this.connections.get(clientId)?.controlSocket === socket &&
+            !this.endpoint.hasLostOwnership(),
+          () => this.automaticWork.gate.recheckWaiters()
+        ) ??
         this.requestRouter.route(clientId, request))
       if (!isNotify) {
         socket.write(encodeNdjson({ id: request.id, ok: true, payload: result }), () => {

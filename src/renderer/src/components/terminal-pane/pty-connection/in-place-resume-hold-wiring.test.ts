@@ -47,6 +47,7 @@ function createSession(connect: () => Promise<unknown>) {
     deps: {
       tabId: 'tab',
       worktreeId: 'wt',
+      isVisibleRef: { current: true },
       paneTransportsRef: { current: new Map([[1, transport]]) },
       clearTabPtyId: vi.fn()
     },
