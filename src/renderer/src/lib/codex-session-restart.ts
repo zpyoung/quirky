@@ -327,7 +327,12 @@ export async function markRestoredStaleCodexSessionsForRestart(args?: {
 
 // Same-email accounts need the same workspace or ID distinction as the switcher.
 export function resolveCodexRestartPromptAccountLabel(
-  accounts: readonly { id: string; email: string; workspaceLabel?: string | null }[],
+  accounts: readonly {
+    id: string
+    email: string
+    displayName?: string
+    workspaceLabel?: string | null
+  }[],
   accountId: string | null | undefined
 ): string {
   if (accountId == null) {
@@ -341,7 +346,9 @@ export function resolveCodexRestartPromptAccountLabel(
   const sharesEmail = accounts.some(
     (entry) => entry.id !== account.id && normalizeCodexAccountEmail(entry.email) === email
   )
-  return sharesEmail ? getCodexAccountDisplayLabel(account, accounts) : account.email
+  return sharesEmail
+    ? getCodexAccountDisplayLabel(account, accounts)
+    : (account.displayName ?? account.email)
 }
 
 async function createCodexAccountLabelResolver(): Promise<(accountId: string | null) => string> {

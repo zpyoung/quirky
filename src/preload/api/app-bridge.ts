@@ -43,10 +43,15 @@ export const appApi = {
       awaitBeforeUnloadCheckpoint
     ),
   stageBeforeUnloadSync: (args: Parameters<PreloadApi['app']['stageBeforeUnloadSync']>[0]) => {
-    const result = ipcRenderer.sendSync('app:stage-before-unload-sync', args) as { ok?: unknown }
-    if (result?.ok !== true) {
-      throw new Error('Failed to stage renderer state before unload.')
+    const result: unknown = ipcRenderer.sendSync('app:stage-before-unload-sync', args)
+    if (result && typeof result === 'object' && 'ok' in result && result.ok === true) {
+      return
     }
+    throw new Error(
+      result && typeof result === 'object' && 'error' in result && typeof result.error === 'string'
+        ? result.error
+        : 'Failed to stage renderer state before unload.'
+    )
   },
   awaitBeforeUnloadCheckpoint: () => awaitBeforeUnloadCheckpoint(),
   awaitFirstWindowStartupServices: (): Promise<void> =>

@@ -1,10 +1,15 @@
 import type {
   ClaudeManagedAccount,
   ClaudeManagedAccountSummary,
-  ClaudeRateLimitAccountsState
+  ClaudeRateLimitAccountsState,
+  ProviderAccountPresentationEdit
 } from '../../shared/managed-account-types'
 import type { GlobalSettings } from '../../shared/global-settings-types'
 import type { RateLimitService } from '../rate-limits/service'
+import {
+  applyAccountPresentationEdit,
+  compareSavedAccounts
+} from '../provider-account-presentation'
 import { claudeStateFile, readClaudeFolderLogin } from './claude-account-folder'
 import { savedWslClaudeAccountHome } from './claude-profile-wsl-paths'
 import type { ClaudeRuntimeAuthService } from './runtime-auth-service'
@@ -68,6 +73,8 @@ export class ClaudeAccountSelection {
     const settings = this.store.getSettings()
     const selection = normalizeClaudeRuntimeSelection(settings)
     const accounts = settings.claudeManagedAccounts
+      .slice()
+      .sort(compareSavedAccounts)
       .map((account): ClaudeManagedAccountSummary => {
         try {
           return this.summarize(account)
@@ -76,7 +83,6 @@ export class ClaudeAccountSelection {
           return { ...this.savedSummary(account), needsSignIn: true }
         }
       })
-      .sort((a, b) => b.updatedAt - a.updatedAt)
     const userConfigDir = this.runtimeAuth.router.userConfigDir()
     // Why only with accounts, and at most every 5 s: the personal state file is large and every
     // running Claude rewrites it, so a list would otherwise re-parse it on main each time.
@@ -121,6 +127,7 @@ export class ClaudeAccountSelection {
     return {
       id: account.id,
       email: account.email,
+      ...(account.displayName ? { displayName: account.displayName } : {}),
       managedAuthRuntime: account.managedAuthRuntime ?? 'host',
       wslDistro: account.wslDistro ?? null,
       authMethod: account.authMethod ?? 'unknown',
@@ -129,6 +136,16 @@ export class ClaudeAccountSelection {
       createdAt: account.createdAt,
       updatedAt: account.updatedAt,
       lastAuthenticatedAt: account.lastAuthenticatedAt
+    }
+  }
+
+  editPresentation(edit: ProviderAccountPresentationEdit): void {
+    const accounts = applyAccountPresentationEdit(
+      this.store.getSettings().claudeManagedAccounts,
+      edit
+    )
+    if (accounts) {
+      this.saveSettings({ claudeManagedAccounts: accounts })
     }
   }
 

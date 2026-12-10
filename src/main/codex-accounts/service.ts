@@ -4,7 +4,8 @@ import type {
   CodexManagedAccount,
   CodexManagedAccountSummary,
   CodexRateLimitAccountsState,
-  CodexSystemDefaultIdentity
+  CodexSystemDefaultIdentity,
+  ProviderAccountPresentationEdit
 } from '../../shared/managed-account-types'
 import type { CodexRateLimitResetResult } from '../../shared/rate-limit-types'
 import type { CodexResetCreditExpectedScope } from '../../shared/codex-reset-credit-scope'
@@ -16,6 +17,7 @@ import type { CodexAccountSelectionTarget } from './runtime-selection'
 import { CodexAccountIdentity, type ResolvedCodexIdentity } from './codex-account-identity'
 import { CodexConfigMirror } from './codex-config-mirror'
 import { runCodexLoginSession, type CodexLoginChild } from './codex-login-session'
+import type { HostAccountSignInChannel } from '../../shared/host-account-sign-in'
 import { CodexManagedHomePath } from './codex-managed-home-path'
 import { CodexManagedHomeLifecycle } from './codex-managed-home-lifecycle'
 import { CodexResetCreditCoordinator } from './codex-reset-credit-coordinator'
@@ -120,6 +122,7 @@ export class CodexAccountService {
       configMirror: this.configMirror,
       lifecycle,
       resolveSystemDefault: () => this.resolveSystemDefaultIdentity(),
+      assertHostOwnership: (path, id) => this.managedHomePaths.assertHostOwnership(path, id),
       removeManagedHome: (path, accountId) => this.safeRemoveManagedHome(path, accountId),
       discardResetAttempts: (accountId) => this.resetCredits.discardForRemovedAccount(accountId)
     })
@@ -146,7 +149,7 @@ export class CodexAccountService {
     return this.runtimeHome
   }
 
-  private serializeMutation<T>(fn: () => Promise<T>): Promise<T> {
+  private serializeMutation<T>(fn: () => T | Promise<T>): Promise<T> {
     const next = this.mutationQueue.then(fn, fn)
     this.mutationQueue = next.catch(() => {})
     return next
@@ -156,9 +159,22 @@ export class CodexAccountService {
     return this.selection.list()
   }
 
+  editPresentation(edit: ProviderAccountPresentationEdit): Promise<void> {
+    return this.serializeMutation(() => this.selection.editPresentation(edit))
+  }
+
   async addAccount(target?: CodexAccountAddTarget): Promise<CodexRateLimitAccountsState> {
     this.supersedePendingLogin()
     return this.serializeMutation(() => this.registration.add(target))
+  }
+
+  addAccountWithDeviceCode(
+    channel: HostAccountSignInChannel
+  ): Promise<CodexRateLimitAccountsState> {
+    this.supersedePendingLogin()
+    return this.serializeMutation(() =>
+      this.registration.add({ runtime: 'host' }, (home) => this.runCodexLogin(home, channel))
+    )
   }
 
   /** Abandons the login waiting on a browser, if any. True when one was stopped. */
@@ -270,7 +286,15 @@ export class CodexAccountService {
     this.managedHomes.safeRemove(candidatePath, expectedAccountId)
   }
 
-  private async runCodexLogin(managedHomePath: string): Promise<void> {
+  private async runCodexLogin(
+    managedHomePath: string,
+    channel?: HostAccountSignInChannel
+  ): Promise<void> {
+    channel?.signal.throwIfAborted()
+    const cancel = (): void => {
+      this.cancelPendingLogin()
+    }
+    channel?.signal.addEventListener('abort', cancel, { once: true })
     try {
       await runCodexLoginSession(managedHomePath, {
         spawn: ({ command, args, env, stdio }) =>
@@ -284,9 +308,11 @@ export class CodexAccountService {
         setCancel: (cancel) => {
           this.cancelPendingCodexLogin = cancel
         },
-        onAuthUrl: (url) => this.setPendingLoginUrl(url)
+        onAuthUrl: (url) => this.setPendingLoginUrl(url),
+        deviceAuth: channel
       })
     } finally {
+      channel?.signal.removeEventListener('abort', cancel)
       // Why: both die with the login server — no surface may keep offering a
       // link nothing is listening on, or a cancel with nothing to cancel.
       this.cancelPendingCodexLogin = null

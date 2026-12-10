@@ -201,7 +201,7 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
         ? {
             ...controller.queuedMessages,
             steer: async () => undefined,
-            steerNewest: () => false,
+            steerFirst: () => false,
             ...(hostHeld ? { resume: async () => false } : {})
           }
         : hostHeld
@@ -209,7 +209,10 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
               ...controller.queuedMessages,
               steer: async () => undefined,
               resume: async () => false,
-              steerNewest: () => false
+              steerFirst: () => false,
+              ...(controller.queuedMessages.sendAll
+                ? { sendAll: { ...controller.queuedMessages.sendAll, enabled: false } }
+                : {})
             }
           : controller.queuedMessages,
     [controller.queuedMessages, hostHeld, neverSteers]
