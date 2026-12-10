@@ -64,6 +64,18 @@ export const AUTOMATION_METHODS = [
     permission: 'workspace',
     params: AutomationUpdate,
     handler: async (params, context) => {
+      if (
+        context.clientKind === 'mobile' &&
+        (!params.expectedOwner ||
+          params.destination !== undefined ||
+          params.expectedWorkspaceMode !== undefined ||
+          params.updates.enabled === undefined ||
+          Object.entries(params.updates).some(
+            ([key, value]) => key !== 'enabled' && value !== undefined
+          ))
+      ) {
+        throw new InvalidArgumentError('Mobile can only enable or pause a saved automation.')
+      }
       assertRpcLaunchPermissionMode(
         context,
         params.updates.launchOverrides?.optionValues?.permissionMode
@@ -102,12 +114,17 @@ export const AUTOMATION_METHODS = [
     name: 'automation.runNow',
     permission: 'workspace',
     params: AutomationId,
-    handler: async (params, context) => ({
-      run: await context.runtime.runAutomationNow(
-        params.id,
-        mutationOwner(params.id, params.expectedOwner, context)
-      )
-    })
+    handler: async (params, context) => {
+      if (context.clientKind === 'mobile' && !params.expectedOwner) {
+        throw new InvalidArgumentError('Refresh this automation before running it.')
+      }
+      return {
+        run: await context.runtime.runAutomationNow(
+          params.id,
+          mutationOwner(params.id, params.expectedOwner, context)
+        )
+      }
+    }
   }),
   defineMethod({
     name: 'automation.runs',

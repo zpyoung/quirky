@@ -15,6 +15,7 @@ import { emitAppLeavingForeground } from '../src/device-store/app-foreground'
 import { useAppLeavesForeground } from '../src/mobile-web-shell/use-app-leaves-foreground'
 import { colors } from '../src/theme/mobile-theme'
 import { startMobileAppearance } from '../src/theme/mobile-appearance'
+import { startMobileLanguagePreference } from '../src/i18n/mobile-language-preference'
 import { themedStyleSheet } from '../src/theme/themed-styles'
 import { useMobileColorScheme } from '../src/theme/use-mobile-color-scheme'
 import { QuirkyLogo } from '../src/components/QuirkyLogo'
@@ -46,7 +47,7 @@ publishDeviceRows({
 })
 
 // Apply the phone's scheme before the first render; the saved choice lands under the splash.
-const appearanceReady = startMobileAppearance()
+const preferencesReady = Promise.all([startMobileAppearance(), startMobileLanguagePreference()])
 
 // Why at boot and not only on subscribe: the gateway's FCM payload targets the
 // 'quirky-desktop' channel, and a background push can land before any socket has
@@ -217,7 +218,7 @@ export default function RootLayout() {
   // Previously the splash hid when a placeholder View rendered, leaving a
   // grey gap before the real screen appeared.
   const onNavigatorLayout = useCallback(async () => {
-    await appearanceReady
+    await preferencesReady
     await SplashScreen.hideAsync().finally(startDeviceStore)
   }, [])
 

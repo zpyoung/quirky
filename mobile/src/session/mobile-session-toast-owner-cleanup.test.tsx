@@ -56,6 +56,8 @@ vi.mock('./mobile-session-styles', () => ({ styles: { container: {}, kavInner: {
 vi.mock('./MobileSessionHeader', () => ({ MobileSessionHeader: () => null }))
 vi.mock('./MobileSessionContentRow', () => ({ MobileSessionContentRow: () => null }))
 vi.mock('./MobileSessionSheets', () => ({ MobileSessionSheets: () => null }))
+vi.mock('../components/RightDrawer', () => ({ RightDrawer: () => null }))
+vi.mock('./MobileSessionTabsSidebar', () => ({ MobileSessionTabsSidebar: () => null }))
 vi.mock('./session-side-rail', () => ({
   useSessionSideRail: () => ({ backInRail: false, keysInRail: false })
 }))

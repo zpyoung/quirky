@@ -4,6 +4,7 @@ import type { HostProfile } from '../transport/types'
 import { colors, radii, spacing } from '../theme/mobile-theme'
 import { themedStyleSheet } from '../theme/themed-styles'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { PickerModal } from './PickerModal'
 import { useConnectedHostPicker } from './use-connected-host-picker'
 
@@ -15,12 +16,12 @@ type Props = {
 
 export function MobileHomeQuickActions(props: Props) {
   useMobileColorScheme()
+  const t = useMobileTranslation()
   const hostPicker = useConnectedHostPicker(props.connectedHosts)
   const canCreateWorkspace = props.connectedHosts.length > 0
 
   return (
     <>
-      <Text style={styles.sectionHeading}>Quick Actions</Text>
       <View style={styles.quickActions}>
         <Pressable
           accessibilityRole="button"
@@ -30,7 +31,9 @@ export function MobileHomeQuickActions(props: Props) {
           <View style={styles.quickActionIcon}>
             <QrCode size={16} color={colors.textSecondary} />
           </View>
-          <Text style={styles.quickActionLabel}>Pair Desktop</Text>
+          <Text style={styles.quickActionLabel}>
+            {t('home.computers.pairComputer', 'Connect computer')}
+          </Text>
         </Pressable>
         <Pressable
           accessibilityRole="button"
@@ -46,7 +49,9 @@ export function MobileHomeQuickActions(props: Props) {
           <View style={styles.quickActionIcon}>
             <Plus size={16} color={colors.textSecondary} />
           </View>
-          <Text style={styles.quickActionLabel}>New Workspace</Text>
+          <Text style={styles.quickActionLabel}>
+            {t('home.bottomBar.newWorkspace', 'New Workspace')}
+          </Text>
         </Pressable>
       </View>
       <PickerModal title="Create Workspace On" {...hostPicker.pickerProps} />
@@ -55,16 +60,6 @@ export function MobileHomeQuickActions(props: Props) {
 }
 
 const styles = themedStyleSheet(() => ({
-  sectionHeading: {
-    marginTop: spacing.xl,
-    marginBottom: spacing.sm,
-    paddingHorizontal: spacing.xs,
-    color: colors.textMuted,
-    fontSize: 11,
-    fontWeight: '600',
-    textTransform: 'uppercase',
-    letterSpacing: 0.6
-  },
   quickActions: {
     flexDirection: 'row',
     gap: spacing.sm

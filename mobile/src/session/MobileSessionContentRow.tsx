@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { View, Text, Pressable } from 'react-native'
 import { AlertTriangle, X } from 'lucide-react-native'
 import { SessionDockColumn } from './SessionDockColumn'
@@ -16,11 +17,13 @@ import type { TerminalToolbarModifiers } from './use-terminal-toolbar-modifiers'
 export function MobileSessionContentRow({
   controller,
   keysInRail,
-  modifiers
+  modifiers,
+  rightSidebar
 }: {
   controller: MobileSessionController
   keysInRail: boolean
   modifiers: TerminalToolbarModifiers
+  rightSidebar?: ReactNode
 }) {
   useMobileColorScheme()
   const {
@@ -69,6 +72,7 @@ export function MobileSessionContentRow({
           </MobileNativeChatDictationPreviewContext.Provider>
         </MobileDictationLiveContext.Provider>
       </View>
+      {rightSidebar}
       {canDockPanel && activePanel !== null && (
         <SessionDockColumn
           activePanel={activePanel}
