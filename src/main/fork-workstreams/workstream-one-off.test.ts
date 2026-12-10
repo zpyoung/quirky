@@ -1,0 +1,267 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { WorkspaceKey } from '../../shared/folder-workspace-types'
+import type { Decision } from '../../shared/fork-workstreams/workstream-decision-types'
+import {
+  registerWorkstreamLifecyclePipelineHooks,
+  type OneOffCreateInput
+} from './workstream-lifecycle'
+import { WorkstreamService, type WorkstreamPorts } from './workstream-service'
+import { WorkstreamStore } from './workstream-store'
+
+const WEB: WorkspaceKey = 'worktree:repo::/w/web'
+const WEB_WORKTREE_ID = 'repo::/w/web'
+
+function testPorts(root: string, overrides: Partial<WorkstreamPorts> = {}): WorkstreamPorts {
+  return {
+    workspaceDir: () => join(root, 'quirky', 'workspaces'),
+    branchPrefix: () => Promise.resolve(null),
+    fetchTracker: () => Promise.resolve(null),
+    ensureProjectGroup: () => Promise.resolve('group-1'),
+    createFolderWorkspace: () => Promise.resolve({ id: 'fw-1' }),
+    removeFolderWorkspace: () => Promise.resolve(),
+    mintOrchestratorSessionId: (agent) => `${agent}_session_1`,
+    createRun: () => 'run_1',
+    launchOrchestrator: () => Promise.resolve(),
+    stopOrchestrator: () => Promise.resolve(),
+    removeMember: () => Promise.resolve(),
+    memberExists: () => Promise.resolve(true),
+    repoIdentity: ({ repoId, hostId }) => Promise.resolve(`repo:${repoId}@${hostId}`),
+    sessionWorkspace: () => Promise.resolve(null),
+    attachDestination: () => Promise.reject(new Error('not used')),
+    readMemberEvidence: () =>
+      Promise.resolve({ exists: true, dirtyFileCount: 0, unpushedCommitCount: 0, review: 'none' }),
+    liveWorkerCount: () => 0,
+    ...overrides
+  }
+}
+
+function oneOffInput(overrides: Partial<OneOffCreateInput> = {}): OneOffCreateInput {
+  return {
+    workspaceKey: WEB,
+    hostId: 'local',
+    workspaceLabel: 'fix-login-redirect',
+    pipelineId: 'bug',
+    pipelineName: 'Bug',
+    goal: 'Fix the login redirect loop',
+    tracker: null,
+    startStageId: null,
+    orchestratorAgent: 'claude',
+    orchestratorModel: null,
+    startedBy: { kind: 'user' },
+    ...overrides
+  }
+}
+
+function openDecision(): Decision {
+  const at = '2026-12-10T00:00:00.000Z'
+  return {
+    id: 'dec_1',
+    number: 1,
+    question: 'Ship it?',
+    options: [],
+    presented: null,
+    refs: { todoIds: [], workerSessionIds: [] },
+    floor: null,
+    source: { kind: 'orchestrator', workerSessionId: null, requestId: null },
+    state: 'waiting-on-you',
+    askId: 'ask_1',
+    batchId: null,
+    sentAt: at,
+    settlement: null,
+    history: [],
+    retired: false,
+    createdAt: at,
+    updatedAt: at
+  }
+}
+
+describe('one-off runs on the workstream service', () => {
+  let root: string
+  let service: WorkstreamService
+  let launches: number
+  let removals: number
+  let applied: { membersAtApply: string[]; startStageId: string | null | undefined }[]
+  let withdrawnAsks: string[]
+
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), 'workstream-one-off-'))
+    launches = 0
+    removals = 0
+    applied = []
+    withdrawnAsks = []
+    const ports = testPorts(root, {
+      launchOrchestrator: () => {
+        launches += 1
+        return Promise.resolve()
+      },
+      removeMember: () => {
+        removals += 1
+        return Promise.resolve()
+      }
+    })
+    service = new WorkstreamService({
+      store: new WorkstreamStore(join(root, 'profile', 'workstreams')),
+      ports
+    })
+    registerWorkstreamLifecyclePipelineHooks(ports, {
+      onPipelineApplyOnCreate: (workstreamId, _pipelineId, startStageId) => {
+        applied.push({
+          membersAtApply: service.get(workstreamId).workstream.members.map((m) => m.workspaceKey),
+          startStageId
+        })
+        return Promise.resolve()
+      },
+      onDecisionsWithdrawn: (_workstream, withdrawn) => {
+        withdrawnAsks.push(...withdrawn.flatMap((entry) => (entry.askId ? [entry.askId] : [])))
+      }
+    })
+  })
+
+  afterEach(() => {
+    rmSync(root, { recursive: true, force: true })
+  })
+
+  it('attaches the member before the pipeline opens, turns the liaison off and names the run', async () => {
+    const run = await service.createOneOff(oneOffInput({ startStageId: 'review' }))
+
+    expect(run.name).toBe('fix-login-redirect · Bug')
+    expect(run.settings.liaisonEnabled).toBe(false)
+    expect(run.liaison).toBeUndefined()
+    expect(run.members).toMatchObject([{ workspaceKey: WEB, ownership: 'attached' }])
+    expect(applied).toEqual([{ membersAtApply: [WEB], startStageId: 'review' }])
+    expect(run.oneOff).toMatchObject({
+      workspaceKey: WEB,
+      hostId: 'local',
+      workspaceLabel: 'fix-login-redirect',
+      goal: 'Fix the login redirect loop',
+      startedBy: { kind: 'user' },
+      outcome: null,
+      prUrl: null
+    })
+    expect(launches).toBe(1)
+  })
+
+  it('refuses a second run on a worktree that already has an active one', async () => {
+    const first = await service.createOneOff(oneOffInput())
+
+    await expect(
+      service.createOneOff(oneOffInput({ pipelineId: 'feature' }))
+    ).rejects.toMatchObject({
+      reason: 'one_off_run_active',
+      data: { workstreamId: first.id }
+    })
+    expect(await service.list({})).toHaveLength(1)
+  })
+
+  it('refuses a worktree that belongs to an ordinary workstream', async () => {
+    const ordinary = await service.create({ name: 'Checkout revamp', orchestratorAgent: 'claude' })
+    await service.registerOwnedMember(ordinary.id, {
+      hostId: 'local',
+      workspaceKey: WEB,
+      branch: 'b'
+    })
+
+    await expect(service.createOneOff(oneOffInput())).rejects.toMatchObject({
+      reason: 'workspace_in_other_workstream',
+      data: { workstreamId: ordinary.id }
+    })
+    expect(await service.list({})).toHaveLength(1)
+  })
+
+  it('allows a new run once the previous one has ended', async () => {
+    const first = await service.createOneOff(oneOffInput())
+    await service.archiveOneOff(first.id, 'stopped')
+
+    const second = await service.createOneOff(oneOffInput())
+
+    expect(second.id).not.toBe(first.id)
+    expect(second.members.map((member) => member.workspaceKey)).toEqual([WEB])
+  })
+
+  it('archives with outcome finished when the pipeline completes', async () => {
+    const run = await service.createOneOff(oneOffInput())
+
+    service.archiveOneOffWhenFinished(run.id)
+
+    await vi.waitFor(() => expect(service.get(run.id).workstream.archivedAt).not.toBeNull())
+    expect(service.get(run.id).workstream.oneOff?.outcome).toBe('finished')
+  })
+
+  it('leaves an ordinary workstream alone when a pipeline completes on it', async () => {
+    const ordinary = await service.create({ name: 'Checkout revamp', orchestratorAgent: 'claude' })
+
+    service.archiveOneOffWhenFinished(ordinary.id)
+    await Promise.resolve()
+
+    expect(service.get(ordinary.id).workstream.archivedAt).toBeNull()
+  })
+
+  it('archives with outcome stopped, and archiving again changes nothing', async () => {
+    const run = await service.createOneOff(oneOffInput())
+
+    const stopped = await service.archiveOneOff(run.id, 'stopped')
+    const again = await service.archiveOneOff(run.id, 'finished')
+
+    expect(stopped.archivedAt).not.toBeNull()
+    expect(stopped.oneOff?.outcome).toBe('stopped')
+    expect(again.archivedAt).toBe(stopped.archivedAt)
+    expect(again.oneOff?.outcome).toBe('stopped')
+  })
+
+  it('refuses to archive an ordinary workstream as a one-off', async () => {
+    const ordinary = await service.create({ name: 'Checkout revamp', orchestratorAgent: 'claude' })
+
+    await expect(service.archiveOneOff(ordinary.id, 'stopped')).rejects.toMatchObject({
+      reason: 'not_one_off'
+    })
+  })
+
+  it('archives with outcome worktree-removed when the worktree is deleted', async () => {
+    const run = await service.createOneOff(oneOffInput())
+
+    await service.noteWorktreeRemoved(WEB_WORKTREE_ID)
+
+    await vi.waitFor(() => expect(service.get(run.id).workstream.archivedAt).not.toBeNull())
+    const archived = service.get(run.id).workstream
+    expect(archived.oneOff?.outcome).toBe('worktree-removed')
+    expect(archived.members).toEqual([])
+  })
+
+  it('keeps the attached member and never removes the worktree on archive', async () => {
+    const run = await service.createOneOff(oneOffInput())
+
+    const archived = await service.archiveOneOff(run.id, 'finished')
+
+    expect(archived.members.map((member) => member.workspaceKey)).toEqual([WEB])
+    expect(removals).toBe(0)
+  })
+
+  it('withdraws open decisions in the archive commit', async () => {
+    const run = await service.createOneOff(oneOffInput())
+    await service.mutate(run.id, (draft) => {
+      draft.decisions = [openDecision()]
+    })
+
+    const archived = await service.archiveOneOff(run.id, 'stopped')
+
+    expect(archived.decisions?.[0]).toMatchObject({
+      state: 'settled',
+      retired: true,
+      askId: null,
+      settlement: { withdrawn: true }
+    })
+    expect(withdrawnAsks).toEqual(['ask_1'])
+  })
+
+  it('lists one-offs with their run info in the service summaries', async () => {
+    const run = await service.createOneOff(oneOffInput())
+
+    const [summary] = await service.list({})
+
+    expect(summary?.id).toBe(run.id)
+    expect(summary?.oneOff?.workspaceKey).toBe(WEB)
+  })
+})
