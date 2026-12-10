@@ -1,4 +1,3 @@
-import { z } from 'zod'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc-operation-result-reader'
 import {
@@ -148,16 +147,6 @@ export const worktreeRemove = bindDeferredRpcOperation(
     acceptance: 'success-result-or-skip',
     barrier: 'after-caller-barrier',
     read: rpcResultVariant('worktree-removed', hostScreenUnreadReplySchema)
-  })
-)
-
-export const folderWorkspaceDelete = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'folderWorkspace.remove-registration',
-    method: 'folderWorkspace.delete',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('folder-workspace-deleted', z.object({ deleted: z.boolean() }))
   })
 )
 

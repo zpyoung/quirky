@@ -10,7 +10,6 @@ export const EXECUTION_HOST_METHODS = [
   'accounts.antigravitySelect',
   'aiVault.listSessions',
   'aiVault.prepareHistoryHandoff',
-  'folderWorkspace.delete',
   // Asks belong to the host whose terminal the agent runs in.
   'ask.answer',
   'ask.cancel',
@@ -83,7 +82,10 @@ export const EXECUTION_HOST_METHODS = [
   'files.uploadCommit',
   'files.writeIfUnchanged',
   'files.writeTerminalArtifact',
+  'folderWorkspace.create',
+  'folderWorkspace.delete',
   'folderWorkspace.list',
+  'folderWorkspace.update',
   'git.abortMerge',
   'git.abortRebase',
   'git.branchCompare',

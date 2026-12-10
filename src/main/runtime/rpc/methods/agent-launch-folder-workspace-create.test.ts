@@ -141,7 +141,7 @@ describe('agent.launch creating a folder workspace', () => {
 })
 
 describe('a phone asking for a folder workspace', () => {
-  // `folderWorkspace.create` is not on the mobile allowlist, so the launch may not do it either.
+  // The phone creates the folder through its own confirmation before launching an agent there.
   const PHONE_LAUNCH = {
     ...FOLDER_LAUNCH,
     operationId: `${Date.now()}-000000000000000000000000000000ee`

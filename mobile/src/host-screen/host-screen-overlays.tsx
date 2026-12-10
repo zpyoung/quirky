@@ -2,10 +2,21 @@ import { useRef, useState } from 'react'
 import { useDurableTextOverride } from '../device-store/use-durable-text-override'
 import { TextInputModal } from '../components/TextInputModal'
 import type { Worktree } from '../worktree/workspace-list-sections'
-import { folderWorkspaceDelete, worktreeRenameWrite } from './host-screen-operations'
+import { worktreeRenameWrite } from './host-screen-operations'
 import { openExternalLink } from '../platform/external-link'
-import { Pressable, Text, View } from 'react-native'
-import { Archive, ArchiveRestore, List, Moon, Pencil, Pin, PinOff } from 'lucide-react-native'
+import {
+  Archive,
+  ArchiveRestore,
+  Bell,
+  BellOff,
+  List,
+  Moon,
+  Pencil,
+  Pin,
+  PinOff
+} from 'lucide-react-native'
+import { workspaceRouteHref } from '../navigation/workspace-execution-host'
+import { MOBILE_WORKSPACE_LIFECYCLE_RUNTIME_CAPABILITY } from '../../../src/shared/worktree-runtime-capabilities'
 import { buildWorktreeNavigationActions } from '../agent-history/worktree-navigation-actions'
 import { ActionSheetContent } from '../components/ActionSheetModal'
 import { BottomDrawer } from '../components/BottomDrawer'
@@ -14,12 +25,11 @@ import { NewWorktreeModalController } from '../components/NewWorktreeModalContro
 import { hostNewWorktreeSessionRoute } from '../host-route-action-state'
 import { isWorktreePinned } from '../worktree/workspace-list-sections'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
-import { hostScreenStyles as styles } from './host-screen-styles'
+import { WorkspaceArchiveDelete } from './WorkspaceArchiveDelete'
 import { WorkspaceOptionsSheet } from './workspace-options-sheet'
 import { WorkspaceDetailsSheet } from './workspace-details-sheet'
+import { useWorkspaceNotificationMute } from './use-workspace-notification-mute'
 import type { HostScreenController } from './use-host-screen-controller'
-import { parseWorkspaceKey } from '../../../src/shared/workspace-scope'
-import { FOLDER_WORKSPACE_MOBILE_DELETE_RUNTIME_CAPABILITY } from '../../../src/shared/worktree-runtime-capabilities'
 import { useWorkspaceServer } from '../transport/workspace-server'
 import { MobileWorkspaceItemsPage } from './MobileWorkspaceItemsPage'
 
@@ -36,58 +46,45 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
     state
   } = controller
   const actionTarget = state.actionTarget
-  const actionRow = state.confirmDelete ?? actionTarget
-  const rowHost = actionRow?.hostContextHostId ?? actionRow?.hostId
-  const isFolder = actionRow?.workspaceKind === 'folder-workspace'
-  const folderKey = isFolder && actionRow ? parseWorkspaceKey(actionRow.worktreeId) : null
-  const { routeHost, server } = useWorkspaceServer({
+  const targetOwner = actionTarget ? actions.ownerForRow(actionTarget) : null
+  const { server } = useWorkspaceServer({
     client,
     connState: controller.connState,
     desktopCapabilities: hostCapabilities,
-    executionHost: rowHost
+    executionHost: targetOwner?.executionHost ?? undefined
   })
   const targetCapabilities = server?.gates.hostCapabilities ?? hostCapabilities
-  const folderClient = server ? server.client : client
-  const folderDeleteSupported = Boolean(
-    folderClient &&
-    !server?.gates.statusPending &&
-    controller.connState === 'connected' &&
-    targetCapabilities.includes(FOLDER_WORKSPACE_MOBILE_DELETE_RUNTIME_CAPABILITY)
-  )
   const [items, setItems] = useState<Worktree | null>(null)
   const pendingItems = useRef<Worktree | null>(null)
-  const deletingFolder = useRef(false)
-  const removeFolder = async () => {
-    if (
-      !folderDeleteSupported ||
-      !folderClient ||
-      folderKey?.type !== 'folder' ||
-      deletingFolder.current
-    ) {
-      return
-    }
-    deletingFolder.current = true
-    try {
-      const reply = await folderWorkspaceDelete.request(
-        folderClient,
-        {
-          folderWorkspaceId: folderKey.folderWorkspaceId,
-          runHooks: false
-        },
-        { failWhenDisconnected: true }
-      )
-      if (!folderWorkspaceDelete.interpret(reply).deleted) {
-        state.setActionError('This folder workspace no longer exists on the host.')
-      }
-      void catalog.fetchWorktrees({ allowDuringModal: true, queueIfInFlight: true })
-    } catch (error) {
-      state.setActionError(
-        error instanceof Error ? error.message : 'Could not remove this folder workspace.'
-      )
-    } finally {
-      deletingFolder.current = false
-    }
+  const deleteRow = state.confirmDelete === actionTarget ? state.confirmDelete : null
+  const deleteOwner = deleteRow ? targetOwner : null
+  const deleteClient = controller.connState === 'connected' ? (deleteOwner?.client ?? null) : null
+  const deleteHost = deleteOwner?.hostId
+  const [deleteScope, setDeleteScope] = useState({
+    row: deleteRow,
+    client: deleteClient,
+    host: deleteHost,
+    key: 0
+  })
+  // Remount the review if either the selected row or its execution owner changes.
+  if (
+    deleteScope.row !== deleteRow ||
+    deleteScope.client !== deleteClient ||
+    deleteScope.host !== deleteHost
+  ) {
+    setDeleteScope({
+      row: deleteRow,
+      client: deleteClient,
+      host: deleteHost,
+      key: deleteScope.key + 1
+    })
   }
+  const isFolder = actionTarget?.workspaceKind === 'folder-workspace'
+  const canWriteFolder = hostCapabilities.includes(MOBILE_WORKSPACE_LIFECYCLE_RUNTIME_CAPABILITY)
+  const mute = useWorkspaceNotificationMute(
+    canWriteFolder && controller.connState === 'connected' ? client : null,
+    actionTarget?.worktreeId
+  )
   const [rename, setRename] = useState<{ hostId: string; row: Worktree } | null>(null)
   const [renameError, setRenameError] = useState('')
   const [savingRename, setSavingRename] = useState(false)
@@ -99,11 +96,17 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
     target ? `${target.hostId}\0${target.row.hostId ?? ''}\0${target.row.worktreeId}` : null,
     oldName
   )
+  const closeWorktreeActions = () => {
+    state.setConfirmDelete(null)
+    state.setActionTarget(null)
+  }
+
   const handleRename = async (displayName: string): Promise<void> => {
     if (!target || writingRename.current) {
       return
     }
-    if (!client || controller.connState !== 'connected') {
+    const renameClient = actions.ownerForRow(target.row).client
+    if (!renameClient || controller.connState !== 'connected') {
       setRenameError('Reconnect to rename the workspace. Your name is kept as a draft.')
       return
     }
@@ -112,13 +115,25 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
     setSavingRename(true)
     try {
       if (displayName !== oldName) {
-        const reply = await worktreeRenameWrite.request(client, {
-          worktree: `id:${target.row.worktreeId}`,
-          displayName
-        })
-        if (!worktreeRenameWrite.interpret(reply).accepted) {
-          setRenameError('Could not rename the workspace. Try again.')
-          return
+        if (target.row.workspaceKind === 'folder-workspace') {
+          if (!displayName.trim()) {
+            setRenameError('Enter a name for the folder workspace.')
+            return
+          }
+          await actions.updateFolder(target.row, { name: displayName.trim() })
+        } else {
+          const reply = await worktreeRenameWrite.request(
+            renameClient,
+            {
+              worktree: `id:${target.row.worktreeId}`,
+              displayName
+            },
+            { failWhenDisconnected: true }
+          )
+          if (!worktreeRenameWrite.interpret(reply).accepted) {
+            setRenameError('Could not rename the workspace. Try again.')
+            return
+          }
         }
       }
       setDraftName((current) => (current === draftName ? oldName : current))
@@ -139,10 +154,7 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
       {/* Worktree long-press action sheet (inline confirm to avoid double-Modal lag) */}
       <BottomDrawer
         visible={actionTarget != null}
-        onClose={() => {
-          state.setConfirmDelete(null)
-          state.setActionTarget(null)
-        }}
+        onClose={closeWorktreeActions}
         onAfterClose={() => {
           if (pendingItems.current) {
             setItems(pendingItems.current)
@@ -150,146 +162,125 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
           }
         }}
       >
-        {state.confirmDelete ? (
-          <View>
-            <View style={styles.confirmContent}>
-              <Text style={styles.confirmTitle}>
-                {isFolder ? 'Remove Folder Workspace' : 'Delete Worktree'}
-              </Text>
-              <Text style={styles.confirmMessage}>
-                {isFolder
-                  ? `Remove "${state.confirmDelete.displayName || state.confirmDelete.repo}" from Quirky? Open tabs and workspace metadata are removed. Files are kept and archive hooks do not run.`
-                  : `Delete "${state.confirmDelete.displayName || state.confirmDelete.repo}" (${state.confirmDelete.branch})?`}
-              </Text>
-            </View>
-            <View style={styles.confirmButtons}>
-              <Pressable
-                style={({ pressed }) => [
-                  styles.confirmBtn,
-                  styles.confirmBtnCancel,
-                  pressed && styles.confirmBtnPressed
-                ]}
-                onPress={() => state.setConfirmDelete(null)}
-              >
-                <Text style={styles.confirmBtnCancelText}>Cancel</Text>
-              </Pressable>
-              <Pressable
-                style={({ pressed }) => [
-                  styles.confirmBtn,
-                  styles.confirmBtnDestructive,
-                  pressed && styles.confirmBtnPressed
-                ]}
-                onPress={() => {
-                  if (isFolder) {
-                    void removeFolder()
-                  } else if (state.confirmDelete) {
-                    void actions.handleDeleteWorktree(state.confirmDelete)
-                  }
-                  state.setConfirmDelete(null)
-                  state.setActionTarget(null)
-                }}
-              >
-                <Text style={styles.confirmBtnDestructiveText}>
-                  {isFolder ? 'Remove' : 'Delete'}
-                </Text>
-              </Pressable>
-            </View>
-          </View>
+        {deleteRow ? (
+          <WorkspaceArchiveDelete
+            key={deleteScope.key}
+            row={deleteRow}
+            client={deleteClient}
+            onRemove={(review, token) => actions.handleDeleteWorktree(deleteRow, review, token)}
+            onComplete={closeWorktreeActions}
+            onCancel={() => state.setConfirmDelete(null)}
+          />
         ) : (
           <ActionSheetContent
             actions={
               actionTarget
                 ? [
-                    ...buildWorktreeNavigationActions({
-                      hostId,
-                      worktreeId: actionTarget.worktreeId,
-                      worktreeName: actionTarget.displayName || actionTarget.repo,
-                      hostCapabilities: targetCapabilities,
-                      ...(routeHost ? { executionHost: routeHost } : {}),
-                      ...(routeHost === null
-                        ? {
-                            worktreeUnavailableHint:
-                              'Pair with the workspace host to open this workspace.'
-                          }
-                        : {}),
-                      ...(rowHost?.startsWith('ssh:')
-                        ? {
-                            historyUnavailableHint: 'Pair with the recording host to open History.'
-                          }
-                        : {}),
-                      navigate: actions.navigateFromHostList,
-                      onDone: () => state.setActionTarget(null)
-                    }),
+                    ...(!isFolder && targetOwner?.executionHost !== null
+                      ? buildWorktreeNavigationActions({
+                          hostId,
+                          worktreeId: actionTarget.worktreeId,
+                          worktreeName: actionTarget.displayName || actionTarget.repo,
+                          hostCapabilities: targetCapabilities,
+                          ...(targetOwner?.executionHost
+                            ? { executionHost: targetOwner.executionHost }
+                            : {}),
+                          ...(targetOwner?.executionHost?.startsWith('ssh:')
+                            ? {
+                                historyUnavailableHint:
+                                  'Pair with the recording host to open History.'
+                              }
+                            : {}),
+                          navigate: actions.navigateFromHostList,
+                          onDone: () => state.setActionTarget(null)
+                        })
+                      : []),
                     {
                       label: 'Items',
                       icon: List,
                       onPress: () => {
                         pendingItems.current = actionTarget
+                        closeWorktreeActions()
+                      }
+                    },
+                    ...(hostId && (!isFolder || canWriteFolder)
+                      ? [
+                          {
+                            label: 'Rename',
+                            icon: Pencil,
+                            onPress: () => {
+                              setRename({ hostId, row: actionTarget })
+                              setRenameError('')
+                              state.setActionTarget(null)
+                            }
+                          }
+                        ]
+                      : []),
+                    {
+                      label: 'Sleep',
+                      icon: Moon,
+                      onPress: () => {
+                        actions.putWorktreeToSleep(actionTarget)
                         state.setActionTarget(null)
                       }
                     },
-                    ...(isFolder
-                      ? []
-                      : [
-                          ...(hostId
-                            ? [
-                                {
-                                  label: 'Rename',
-                                  icon: Pencil,
-                                  onPress: () => {
-                                    setRename({ hostId, row: actionTarget })
-                                    setRenameError('')
-                                    state.setActionTarget(null)
-                                  }
-                                }
-                              ]
-                            : []),
+                    ...(!isFolder || canWriteFolder
+                      ? [
                           {
-                            label: 'Sleep',
-                            icon: Moon,
+                            label: actionTarget.unread ? 'Mark read' : 'Mark unread',
+                            icon: actionTarget.unread ? BellOff : Bell,
                             onPress: () => {
-                              actions.putWorktreeToSleep(actionTarget)
-                              state.setActionTarget(null)
-                            }
-                          },
-                          {
-                            label: isWorktreePinned(actionTarget, state.pinnedIds)
-                              ? 'Unpin'
-                              : 'Pin',
-                            icon: isWorktreePinned(actionTarget, state.pinnedIds) ? PinOff : Pin,
-                            onPress: () => {
-                              actions.togglePin(actionTarget)
-                              state.setActionTarget(null)
-                            }
-                          },
-                          {
-                            label: actionTarget.isArchived === true ? 'Unarchive' : 'Archive',
-                            icon: actionTarget.isArchived === true ? ArchiveRestore : Archive,
-                            onPress: () => {
-                              actions.toggleArchive(actionTarget)
+                              void actions.toggleUnread(actionTarget)
                               state.setActionTarget(null)
                             }
                           }
-                        ]),
+                        ]
+                      : []),
+                    ...(mute.muted !== undefined
+                      ? [
+                          {
+                            label: mute.muted ? 'Unmute notifications' : 'Mute notifications',
+                            icon: mute.muted ? Bell : BellOff,
+                            onPress: () => {
+                              state.setActionTarget(null)
+                              void mute.toggle().catch((error: unknown) => {
+                                state.setActionError(
+                                  error instanceof Error
+                                    ? error.message
+                                    : 'Could not update notifications.'
+                                )
+                              })
+                            }
+                          }
+                        ]
+                      : []),
                     {
-                      label: isFolder ? 'Remove folder workspace' : 'Delete',
+                      label: isWorktreePinned(actionTarget, state.pinnedIds) ? 'Unpin' : 'Pin',
+                      icon: isWorktreePinned(actionTarget, state.pinnedIds) ? PinOff : Pin,
+                      onPress: () => {
+                        actions.togglePin(actionTarget)
+                        state.setActionTarget(null)
+                      }
+                    },
+                    {
+                      label: actionTarget.isArchived === true ? 'Unarchive' : 'Archive',
+                      icon: actionTarget.isArchived === true ? ArchiveRestore : Archive,
+                      onPress: () => {
+                        actions.toggleArchive(actionTarget)
+                        state.setActionTarget(null)
+                      }
+                    },
+                    {
+                      label: isFolder ? 'Remove workspace' : 'Delete',
                       destructive: true,
                       onPress: () => state.setConfirmDelete(actionTarget),
                       // Like desktop, git can't remove a primary checkout; older hosts omit the flag.
-                      ...(isFolder && !folderDeleteSupported
+                      ...(actionTarget.isMainWorktree === true
                         ? {
                             disabled: true,
-                            hint:
-                              controller.connState === 'connected'
-                                ? 'Update Quirky on the workspace host to remove this folder workspace.'
-                                : 'Reconnect to the workspace host to remove this folder workspace.'
+                            hint: "Primary worktree — can't be deleted. Remove the project instead."
                           }
-                        : actionTarget.isMainWorktree === true
-                          ? {
-                              disabled: true,
-                              hint: "Primary worktree — can't be deleted. Remove the project instead."
-                            }
-                          : {})
+                        : {})
                     }
                   ]
                 : []
@@ -320,7 +311,7 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
           onSubmit={(value) => void handleRename(value)}
           onCancel={() => setRename(null)}
           submitDisabled={savingRename}
-          allowEmpty
+          allowEmpty={target.row.workspaceKind !== 'folder-workspace'}
         />
       ) : null}
 
@@ -349,10 +340,13 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
         onVisibleChange={(visible) => {
           state.newWorktreeModalVisibleRef.current = visible
         }}
-        onCreated={(worktreeId, worktreeName, warning) => {
+        onCreated={(worktreeId, worktreeName, warning, executionHost) => {
           void catalog.fetchWorktrees({ allowDuringModal: true })
           actions.navigateFromHostList(
-            hostNewWorktreeSessionRoute(hostId, worktreeId, worktreeName, warning)
+            workspaceRouteHref(
+              hostNewWorktreeSessionRoute(hostId, worktreeId, worktreeName, warning),
+              executionHost
+            )
           )
         }}
         onRouteVisibleChange={actions.setShowNewWorktreeVisible}

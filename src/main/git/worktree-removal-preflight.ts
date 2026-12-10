@@ -10,6 +10,12 @@ import { resolveGitDir } from './source-control/resolve-git-dir'
 import type { WorktreeRemovalPreflightOptions } from './worktree-operation-options'
 import { WORKTREE_REMOVAL_PREFLIGHT_TIMEOUT_MS, gitExecOptions } from './worktree-operation-options'
 
+export class DirtyWorktreeRemovalError extends Error {
+  constructor(readonly stdout: string) {
+    super('Worktree has uncommitted or untracked changes.')
+  }
+}
+
 /**
  * Assert a worktree is clean enough for non-force removal.
  */
@@ -74,9 +80,7 @@ export async function assertWorktreeCleanForRemoval(
   // interior NULs, so attaching it verbatim put raw control bytes into the
   // user-facing removal error — and listed the tolerated shared link, the one
   // entry that is not the user's work and cannot be committed away.
-  throw Object.assign(new Error('Worktree has uncommitted or untracked changes.'), {
-    stdout: blockingStatus
-  })
+  throw new DirtyWorktreeRemovalError(blockingStatus)
 }
 
 /** Git's own refusal test: submodule repositories under the admin directory, or a gitlink checked out with its `.git`. */

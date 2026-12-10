@@ -27,7 +27,11 @@ import {
   ALL_WORKSPACE_VIEW_ID,
   BUILTIN_NEEDS_YOU_VIEW_ID
 } from '../../../src/shared/workspace-view/workspace-view-ui'
-import { divertWorkstreamMembers, workspaceKeyOfRow } from '../worktree/workspace-list-sections'
+import {
+  divertWorkstreamMembers,
+  isWorktreePinned,
+  workspaceKeyOfRow
+} from '../worktree/workspace-list-sections'
 import { resolveWorktreeHostId } from '../worktree/worktree-host-context-labels'
 import { useActiveWorktreeScroll } from '../hooks/use-active-worktree-scroll'
 import { WorkstreamListSection } from '../fork-workstreams/WorkstreamListSection'
@@ -48,6 +52,8 @@ import { hostScreenStyles as styles } from './host-screen-styles'
 import { useRepoLookById } from './host-repo-looks'
 import { HostPendingCreationRow } from './host-pending-creation-row'
 import type { HostScreenController } from './use-host-screen-controller'
+import { WorkspaceSwipeActions } from './WorkspaceSwipeActions'
+import { MOBILE_WORKSPACE_LIFECYCLE_RUNTIME_CAPABILITY } from '../../../src/shared/worktree-runtime-capabilities'
 
 export function HostWorkspaceList({ controller }: { controller: HostScreenController }) {
   const paletteKey = useMobilePaletteKey()
@@ -224,21 +230,6 @@ export function HostWorkspaceList({ controller }: { controller: HostScreenContro
         />
       )}
 
-      {/* Search bar */}
-      {state.showSearch && (
-        <View style={styles.searchBar}>
-          <MobileSearchField
-            value={state.search}
-            onChangeText={state.setSearch}
-            placeholder="Search workspaces…"
-            autoFocus
-            // Why: new key per open remounts the focus effect across rapid toggles so the keyboard reappears.
-            focusKey={state.showSearch}
-            accessibilityLabel="Search workspaces"
-          />
-        </View>
-      )}
-
       {/* A feed this page cannot read: the host is older or newer than the page. */}
       {controller.feed?.kind === 'reopen' ? (
         <HostWorkspaceListReopen />
@@ -354,39 +345,75 @@ export function HostWorkspaceList({ controller }: { controller: HostScreenContro
               colors={[colors.textSecondary]}
             />
           }
-          renderItem={({ item }) => (
-            <WorktreeListRow
-              item={item}
-              oneOff={
-                oneOffByRow.size === 0
-                  ? null
-                  : (oneOffByRow.get(
-                      oneOffRowKey(
-                        resolveWorktreeHostId(item, state.repoHostIdByRepoId),
-                        workspaceKeyOfRow(item.worktreeId)
-                      )
-                    ) ?? null)
-              }
-              onOpenOneOff={openOneOff}
-              isReadOnly={isReadOnly}
-              status={getWorktreeDotStatus(item)}
-              repoColor={repoLookById.get(item.repoId)?.color ?? DEFAULT_REPO_BADGE_COLOR}
-              repoIcon={repoLookById.get(item.repoId)?.icon ?? null}
-              hideRepo={state.view.groupBy === 'repo' && !item.showProjectName}
-              cardDetails={cardDetails}
-              agentActivityDisplayMode={state.view.agentActivityDisplayMode}
-              onPress={actions.openWorktreeSession}
-              onAgentPress={actions.openWorktreeSession}
-              statusLive={connState === 'connected' && !item.hostContextHealthLabel}
-              onLongPress={state.setActionTarget}
-              onToggleLineage={settings.toggleWorktreeLineage}
-            />
-          )}
+          renderItem={({ item }) => {
+            const folder = item.workspaceKind === 'folder-workspace'
+            const canWrite =
+              !folder || hostCapabilities.includes(MOBILE_WORKSPACE_LIFECYCLE_RUNTIME_CAPABILITY)
+            const row = (
+              <WorktreeListRow
+                item={item}
+                oneOff={
+                  oneOffByRow.size === 0
+                    ? null
+                    : (oneOffByRow.get(
+                        oneOffRowKey(
+                          resolveWorktreeHostId(item, state.repoHostIdByRepoId),
+                          workspaceKeyOfRow(item.worktreeId)
+                        )
+                      ) ?? null)
+                }
+                onOpenOneOff={openOneOff}
+                isReadOnly={isReadOnly}
+                status={getWorktreeDotStatus(item)}
+                repoColor={repoLookById.get(item.repoId)?.color ?? DEFAULT_REPO_BADGE_COLOR}
+                repoIcon={repoLookById.get(item.repoId)?.icon ?? null}
+                hideRepo={state.view.groupBy === 'repo' && !item.showProjectName}
+                cardDetails={cardDetails}
+                agentActivityDisplayMode={state.view.agentActivityDisplayMode}
+                onPress={actions.openWorktreeSession}
+                onAgentPress={actions.openWorktreeSession}
+                statusLive={connState === 'connected' && !item.hostContextHealthLabel}
+                onLongPress={canWrite ? state.setActionTarget : undefined}
+                onToggleLineage={settings.toggleWorktreeLineage}
+              />
+            )
+            return !embedded &&
+              canWrite &&
+              connState === 'connected' &&
+              hostCapabilities.includes(MOBILE_WORKSPACE_LIFECYCLE_RUNTIME_CAPABILITY) ? (
+              <WorkspaceSwipeActions
+                unread={item.unread}
+                pinned={isWorktreePinned(item, state.pinnedIds)}
+                onToggleUnread={() => void actions.toggleUnread(item)}
+                onTogglePin={() => actions.togglePin(item)}
+              >
+                {row}
+              </WorkspaceSwipeActions>
+            ) : (
+              row
+            )
+          }}
         />
+      )}
+      {/* Search bar */}
+      {state.showSearch && (
+        <View
+          style={[styles.searchBar, !embedded && { paddingBottom: insets.bottom + spacing.sm }]}
+        >
+          <MobileSearchField
+            value={state.search}
+            onChangeText={state.setSearch}
+            placeholder="Search workspaces…"
+            autoFocus
+            // Why: new key per open remounts the focus effect across rapid toggles so the keyboard reappears.
+            focusKey={state.showSearch}
+            accessibilityLabel="Search workspaces"
+          />
+        </View>
       )}
 
       {/* Floating "new workspace" button — phone only; embedded sidebars keep the toolbar +. */}
-      {!embedded && (
+      {!embedded && !state.showSearch && (
         <NewWorkspaceFab
           onPress={actions.openNewWorktreeModal}
           disabled={connState !== 'connected'}
