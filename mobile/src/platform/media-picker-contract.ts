@@ -67,7 +67,10 @@ export class ImageLibraryPermissionError extends Error {
  */
 export type MediaPicker = {
   pickImage: (source: MobileImageSource) => Promise<PickedMobileImage | null>
-  pickImages: (source: MobileImageSource) => AsyncIterable<PickedMobileImage>
+  pickImages: (
+    source: MobileImageSource,
+    includeNames?: boolean
+  ) => AsyncIterable<PickedMobileImage>
   /** Files of any type, several at once; a cancelled picker yields nothing. */
   pickFiles: () => AsyncIterable<PickedMobileFile>
 }

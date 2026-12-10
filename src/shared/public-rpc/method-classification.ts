@@ -78,6 +78,8 @@ export const METHOD_CLASSIFICATION: Readonly<Record<string, MethodClass>> = {
   'files.commitUpload': legacyDestructive('file', 'file-overwrite-delete'),
   'files.rename': legacyDestructive('file', 'file-overwrite-delete'),
   'files.copy': legacyDestructive('file', 'file-overwrite-delete'),
+  'files.uploadBegin': internal('private staging for mobile file uploads'),
+  'files.uploadCommit': internal('private staging for mobile file uploads'),
 
   'workspaceCleanup.runNow': legacyDestructive('workspace', 'workspace-delete'),
   'worktree.rm': legacyDestructive('worktree', 'workspace-delete'),

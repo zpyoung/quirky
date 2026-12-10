@@ -9,19 +9,23 @@ import {
   type ListRenderItem
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { ChevronLeft, X } from 'lucide-react-native'
+import { ChevronLeft, Plus, X } from 'lucide-react-native'
 import { useWorkspaceRouteHandoff } from '../navigation/workspace-route-handoff'
 import { useForceReconnect } from '../transport/host-client-hooks'
 import { useWorkspaceClient } from '../transport/use-workspace-client'
 import { connectionRetryAction } from '../transport/connection-retry-action'
 import { getWorktreeLabel } from '../session/worktree-label'
-import { useMobileNativeChatFileSearch } from '../session/use-mobile-native-chat-file-search'
+import {
+  MOBILE_FILE_MUTATION_RUNTIME_CAPABILITY,
+  MOBILE_FILE_SEARCH_RUNTIME_CAPABILITY
+} from '../../../src/shared/files-runtime-capabilities'
+import { STAGED_FILE_UPLOAD_RUNTIME_CAPABILITY } from '../../../src/shared/staged-file-save'
+import { QUICK_OPEN_REMOTE_QUERY_MAX_CODE_UNITS } from '../../../src/shared/quick-open-path-search'
 import { compareDirEntries } from '../../../src/shared/file-name-sort'
 import {
   DIRECTORY_PAGE_SIZE,
   flattenDirectoryCache,
   getDirectoryCacheState,
-  getMobileFileKind,
   searchLoadedFiles,
   type DirectoryCache,
   type FileExplorerRow
@@ -43,6 +47,13 @@ import { fileExplorerStyles as styles } from './mobile-file-explorer-styles'
 import { MobileFileExplorerRow } from './mobile-file-explorer-row'
 import { navigateToMobileFilePreview } from './mobile-file-preview-navigation'
 import { MobileLoadErrorState } from '../components/MobileLoadErrorState'
+import { useOptionalHostProtocolGates } from '../components/host-protocol-gates-context'
+import { useMobileWorkspaceFileSearch } from './use-mobile-workspace-file-search'
+import {
+  MobileFileExplorerActions,
+  ROOT_FILE_ACTION_TARGET,
+  type FileActionTarget
+} from './MobileFileExplorerActions'
 
 export function MobileFileExplorerPanel(props: {
   hostId: string
@@ -68,9 +79,22 @@ export function MobileFileExplorerPanel(props: {
   const [error, setError] = useState<string | null>(null)
   const [legacyListTruncated, setLegacyListTruncated] = useState(false)
   const [query, setQuery] = useState('')
-  const [searchAll, setSearchAll] = useState(false)
-  const { nativeChatFilePaths: foundPaths, loadNativeChatFiles: searchWorkspace } =
-    useMobileNativeChatFileSearch({ client: connState === 'connected' ? client : null, worktreeId })
+  const [searchRevision, setSearchRevision] = useState(0)
+  const [actionTarget, setActionTarget] = useState<FileActionTarget | null>()
+  const [actionMessage, setActionMessage] = useState('')
+  const connectedClient = connState === 'connected' ? client : null
+  const gates = useOptionalHostProtocolGates()
+  const capabilities =
+    connectedClient && !gates?.statusPending ? gates?.hostCapabilities : undefined
+  const canMutate = capabilities?.includes(MOBILE_FILE_MUTATION_RUNTIME_CAPABILITY) === true
+  const needle = query.trim()
+  const { names, matches } = useMobileWorkspaceFileSearch({
+    client: connectedClient,
+    worktreeId,
+    query: needle,
+    contents: capabilities?.includes(MOBILE_FILE_SEARCH_RUNTIME_CAPABILITY) === true,
+    refresh: searchRevision
+  })
   const worktreeLabel = getWorktreeLabel(name, worktreeId)
 
   const loadDirectory = useCallback(
@@ -283,7 +307,8 @@ export function MobileFileExplorerPanel(props: {
     setExpanded(new Set())
     setLoading(true)
     setQuery('')
-    setSearchAll(false)
+    setActionTarget(undefined)
+    setActionMessage('')
     setError(null)
     setLegacyListTruncated(false)
   }, [scope])
@@ -307,27 +332,30 @@ export function MobileFileExplorerPanel(props: {
     }
   }, [connState, loadDirectory])
 
-  const needle = query.trim().toLowerCase()
   const rows = useMemo<FileExplorerRow[]>(() => {
     if (!needle) {
       return flattenDirectoryCache(directoryCache, expanded)
     }
-    if (!searchAll) {
-      return searchLoadedFiles(directoryCache, needle)
+    if (!connectedClient) {
+      return [
+        { kind: 'search-status', id: 'offline', label: 'Offline · Searching loaded files only' },
+        ...searchLoadedFiles(directoryCache, needle.toLowerCase())
+      ]
     }
-    return foundPaths.map((path) => ({
-      id: `search:${path}`,
-      name: path,
-      relativePath: path,
-      depth: 0,
-      kind: getMobileFileKind(path)
-    }))
-  }, [directoryCache, expanded, needle, searchAll, foundPaths])
-  useEffect(() => {
-    if (searchAll && needle) {
-      searchWorkspace(needle)
+    const sections = [{ id: 'names', label: 'File names', result: names }]
+    if (matches) {
+      sections.push({ id: 'matches', label: 'In files', result: matches })
     }
-  }, [needle, searchAll, searchWorkspace])
+    return sections.flatMap<FileExplorerRow>(({ id, label, result }) => [
+      {
+        kind: 'search-status',
+        id,
+        label: `${label}${result.error ? ` · ${result.error}` : result.loading ? ' · Searching…' : result.rows.length === 0 ? ' · No matches' : result.truncated ? ' · More matches available' : ''}`,
+        loading: result.loading
+      },
+      ...result.rows
+    ])
+  }, [connectedClient, directoryCache, expanded, matches, names, needle])
 
   const toggleDirectory = useCallback(
     (relativePath: string) => {
@@ -363,7 +391,7 @@ export function MobileFileExplorerPanel(props: {
   )
 
   const previewFile = useCallback(
-    (relativePath: string, displayName: string) => {
+    (relativePath: string, displayName: string, at?: { line: number; column: number }) => {
       navigateToMobileFilePreview(
         router,
         {
@@ -371,6 +399,7 @@ export function MobileFileExplorerPanel(props: {
           worktreeId,
           relativePath,
           name: displayName,
+          ...(at ? { line: String(at.line), column: String(at.column) } : {}),
           worktreeName: name
         },
         { embedded, onRequestClose }
@@ -388,60 +417,68 @@ export function MobileFileExplorerPanel(props: {
         onRetryDirectory={retryDirectory}
         onToggleDirectory={toggleDirectory}
         onMoreDirectory={(path) => void loadDirectory(path, true)}
+        onActions={setActionTarget}
       />
     )
   }
 
   const headerBar = (
-    <View style={styles.topBar}>
-      {embedded ? (
-        <Pressable
-          style={({ pressed }) => [styles.backButton, pressed && styles.backButtonPressed]}
-          onPress={() => onRequestClose?.()}
-          hitSlop={8}
-          accessibilityLabel="Close files"
-        >
-          <X size={20} color={colors.textSecondary} strokeWidth={2.2} />
-        </Pressable>
-      ) : (
-        <Pressable
-          style={({ pressed }) => [styles.backButton, pressed && styles.backButtonPressed]}
-          onPress={() => router.back()}
-          hitSlop={8}
-          accessibilityRole="button"
-          accessibilityLabel="Back to session"
-        >
-          <ChevronLeft size={22} color={colors.textSecondary} strokeWidth={2.2} />
-        </Pressable>
-      )}
-      <View style={styles.titleBlock}>
-        <Text style={styles.title} numberOfLines={1}>
-          Files
-        </Text>
-        <Text style={styles.meta} numberOfLines={1}>
-          {worktreeLabel}
-          {legacyListTruncated ? ' - Showing first 5000' : ''}
-        </Text>
+    <>
+      <View style={styles.topBar}>
+        {embedded ? (
+          <Pressable
+            style={({ pressed }) => [styles.backButton, pressed && styles.backButtonPressed]}
+            onPress={() => onRequestClose?.()}
+            hitSlop={8}
+            accessibilityLabel="Close files"
+          >
+            <X size={20} color={colors.textSecondary} strokeWidth={2.2} />
+          </Pressable>
+        ) : (
+          <Pressable
+            style={({ pressed }) => [styles.backButton, pressed && styles.backButtonPressed]}
+            onPress={() => router.back()}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="Back to session"
+          >
+            <ChevronLeft size={22} color={colors.textSecondary} strokeWidth={2.2} />
+          </Pressable>
+        )}
+        <View style={styles.titleBlock}>
+          <Text style={styles.title} numberOfLines={1}>
+            Files
+          </Text>
+          <Text style={styles.meta} numberOfLines={1}>
+            {worktreeLabel}
+            {legacyListTruncated ? ' - Showing first 5000' : ''}
+          </Text>
+        </View>
+        {canMutate ? (
+          <Pressable
+            style={styles.backButton}
+            accessibilityRole="button"
+            accessibilityLabel="Add files"
+            onPress={() => setActionTarget(ROOT_FILE_ACTION_TARGET)}
+          >
+            <Plus size={20} color={colors.textPrimary} />
+          </Pressable>
+        ) : null}
       </View>
-      <TextInput
-        style={styles.searchInput}
-        value={query}
-        onChangeText={(value) => {
-          setQuery(value)
-          setSearchAll(false)
-        }}
-        placeholder="Find loaded files"
-        placeholderTextColor={colors.textMuted}
-        accessibilityLabel="Find files"
-        autoCapitalize="none"
-        autoCorrect={false}
-      />
-      {needle && !searchAll && connState === 'connected' ? (
-        <Pressable accessibilityRole="button" onPress={() => setSearchAll(true)}>
-          <Text style={styles.inlineRetryText}>Search all</Text>
-        </Pressable>
-      ) : null}
-    </View>
+      <View style={styles.searchBar}>
+        <TextInput
+          style={styles.searchInput}
+          value={query}
+          onChangeText={setQuery}
+          maxLength={QUICK_OPEN_REMOTE_QUERY_MAX_CODE_UNITS}
+          placeholder="Search workspace files"
+          placeholderTextColor={colors.textMuted}
+          accessibilityLabel="Find files"
+          autoCapitalize="none"
+          autoCorrect={false}
+        />
+      </View>
+    </>
   )
 
   // Why: while disconnected, re-sending the request is useless — revive the parked transport
@@ -452,25 +489,27 @@ export function MobileFileExplorerPanel(props: {
     forceReconnect,
     reload: () => void loadDirectory('')
   })
-  const body = loading ? (
-    <View style={styles.state}>
-      <ActivityIndicator size="small" color={colors.textSecondary} />
-    </View>
-  ) : error ? (
-    <MobileLoadErrorState message={error} onRetry={rootRetry} />
-  ) : rows.length === 0 ? (
-    <View style={styles.state}>
-      <Text style={styles.emptyText}>No files found</Text>
-    </View>
-  ) : (
-    <FlatList
-      data={rows}
-      renderItem={renderItem}
-      keyExtractor={(item) => item.id}
-      contentContainerStyle={styles.listContent}
-      style={styles.list}
-    />
-  )
+  const body =
+    !needle && loading ? (
+      <View style={styles.state}>
+        <ActivityIndicator size="small" color={colors.textSecondary} />
+      </View>
+    ) : !needle && error ? (
+      <MobileLoadErrorState message={error} onRetry={rootRetry} />
+    ) : rows.length === 0 ? (
+      <View style={styles.state}>
+        <Text style={styles.emptyText}>No files found</Text>
+      </View>
+    ) : (
+      <FlatList
+        data={rows}
+        renderItem={renderItem}
+        keyboardShouldPersistTaps="handled"
+        keyExtractor={(item) => item.id}
+        contentContainerStyle={styles.listContent}
+        style={styles.list}
+      />
+    )
 
   // Embedded: the dock column owns safe-area/layout, so render a plain View and
   // a non-inset header. Full-screen: keep the SafeAreaView top inset + chrome.
@@ -483,7 +522,32 @@ export function MobileFileExplorerPanel(props: {
           {headerBar}
         </SafeAreaView>
       )}
+      {actionMessage ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Dismiss file message"
+          onPress={() => setActionMessage('')}
+        >
+          <Text style={styles.inlineErrorText}>{actionMessage}</Text>
+        </Pressable>
+      ) : null}
       {body}
+      {actionTarget !== undefined ? (
+        <MobileFileExplorerActions
+          key={scope}
+          client={connectedClient}
+          worktreeId={worktreeId}
+          canMutate={canMutate}
+          canUpload={capabilities?.includes(STAGED_FILE_UPLOAD_RUNTIME_CAPABILITY) === true}
+          target={actionTarget}
+          onClose={() => setActionTarget(null)}
+          onChanged={(parent) => {
+            setSearchRevision((revision) => revision + 1)
+            void loadDirectory(parent)
+          }}
+          onMessage={setActionMessage}
+        />
+      ) : null}
     </View>
   )
 }

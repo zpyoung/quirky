@@ -1,11 +1,13 @@
 import { classifyMobileArtifact } from '../session/mobile-artifact-kind'
 import { ActivityIndicator, Pressable, Text, View } from 'react-native'
+import { getRuntimePathBasename } from '../../../src/shared/cross-platform-path'
 import {
   ChevronDown,
   ChevronRight,
   File,
   FileText,
   Folder,
+  Ellipsis,
   Image as ImageIcon
 } from 'lucide-react-native'
 import { triggerSelection } from '../platform/haptics'
@@ -14,11 +16,17 @@ import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { type FileExplorerRow, isMarkdownPath, type TreeNode } from './file-tree'
 import { fileExplorerStyles as styles } from './mobile-file-explorer-styles'
 import { canPreviewMobileFileRow } from './mobile-file-preview-navigation'
+import type { FileActionTarget } from './MobileFileExplorerActions'
 
 type Props = {
   item: FileExplorerRow
   expanded: ReadonlySet<string>
-  onPreviewFile: (relativePath: string, displayName: string) => void
+  onPreviewFile: (
+    relativePath: string,
+    displayName: string,
+    at?: { line: number; column: number }
+  ) => void
+  onActions: (item: FileActionTarget) => void
   onRetryDirectory: (relativePath: string) => void
   onToggleDirectory: (relativePath: string) => void
   onMoreDirectory: (relativePath: string) => void
@@ -27,6 +35,33 @@ type Props = {
 export function MobileFileExplorerRow(props: Props) {
   useMobileColorScheme()
   const { item, expanded, onPreviewFile, onRetryDirectory, onToggleDirectory } = props
+
+  if (item.kind === 'search-status') {
+    return (
+      <View style={styles.searchStatus}>
+        {item.loading ? <ActivityIndicator size="small" color={colors.textSecondary} /> : null}
+        <Text style={styles.meta}>{item.label}</Text>
+      </View>
+    )
+  }
+  if (item.kind === 'content-match') {
+    return (
+      <Pressable
+        style={({ pressed }) => [styles.contentMatch, pressed && styles.rowPressed]}
+        accessibilityRole="button"
+        onPress={() =>
+          onPreviewFile(item.relativePath, getRuntimePathBasename(item.relativePath), item)
+        }
+      >
+        <Text style={styles.meta} numberOfLines={1}>
+          {item.relativePath}:{item.line}
+        </Text>
+        <Text style={styles.matchText} numberOfLines={2}>
+          {item.lineContent}
+        </Text>
+      </Pressable>
+    )
+  }
 
   if (item.kind === 'more') {
     return (
@@ -85,6 +120,7 @@ export function MobileFileExplorerRow(props: Props) {
         expanded={expanded}
         onPreviewFile={onPreviewFile}
         onToggleDirectory={onToggleDirectory}
+        onActions={props.onActions}
       />
     )
   }
@@ -101,6 +137,7 @@ function TreeRow(props: {
   expanded: ReadonlySet<string>
   onPreviewFile: (relativePath: string, displayName: string) => void
   onToggleDirectory: (relativePath: string) => void
+  onActions: (item: TreeNode) => void
 }) {
   useMobileColorScheme()
   const { item, expanded, onPreviewFile, onToggleDirectory } = props
@@ -114,54 +151,72 @@ function TreeRow(props: {
   const markdown = item.kind === 'text' && isMarkdownPath(item.relativePath)
 
   return (
-    <Pressable
-      style={({ pressed }) => [
-        styles.row,
-        { paddingLeft: spacing.lg + item.depth * 18 },
-        pressed && !disabled && styles.rowPressed,
-        disabled && styles.rowDisabled
-      ]}
-      disabled={disabled}
-      onPress={() => {
-        triggerSelection()
-        if (isDirectory) {
-          onToggleDirectory(item.relativePath)
-        } else if (!disabled) {
-          onPreviewFile(item.relativePath, item.name)
+    <View style={styles.rowLayout}>
+      <Pressable
+        style={({ pressed }) => [
+          styles.row,
+          { paddingLeft: spacing.lg + item.depth * 18 },
+          pressed && !disabled && styles.rowPressed,
+          styles.rowMain,
+          disabled && styles.rowDisabled
+        ]}
+        disabled={disabled}
+        onPress={() => {
+          triggerSelection()
+          if (isDirectory) {
+            onToggleDirectory(item.relativePath)
+          } else if (!disabled) {
+            onPreviewFile(item.relativePath, item.name)
+          }
+        }}
+        accessibilityLabel={
+          isDirectory
+            ? `Open folder ${item.name}`
+            : disabled
+              ? `${item.name} unavailable on mobile`
+              : `Preview file ${item.name}`
         }
-      }}
-      accessibilityLabel={
-        isDirectory
-          ? `Open folder ${item.name}`
-          : disabled
-            ? `${item.name} unavailable on mobile`
-            : `Preview file ${item.name}`
-      }
-    >
-      {isDirectory ? (
-        isExpanded ? (
-          <ChevronDown size={16} color={colors.textSecondary} />
+      >
+        {isDirectory ? (
+          isExpanded ? (
+            <ChevronDown size={16} color={colors.textSecondary} />
+          ) : (
+            <ChevronRight size={16} color={colors.textSecondary} />
+          )
         ) : (
-          <ChevronRight size={16} color={colors.textSecondary} />
-        )
-      ) : (
-        <View style={styles.chevronSpacer} />
-      )}
-      {isDirectory ? (
-        <Folder size={17} color={colors.textSecondary} />
-      ) : markdown ? (
-        <FileText size={17} color={disabled ? colors.textMuted : colors.textSecondary} />
-      ) : isImage ? (
-        <ImageIcon size={17} color={colors.textSecondary} />
-      ) : (
-        <File size={17} color={disabled ? colors.textMuted : colors.textSecondary} />
-      )}
-      <View style={styles.rowTextBlock}>
-        <Text style={[styles.rowTitle, disabled && styles.rowTitleDisabled]} numberOfLines={1}>
-          {item.name}
-        </Text>
-        {disabled ? <Text style={styles.rowMeta}>Unavailable on mobile</Text> : null}
-      </View>
-    </Pressable>
+          <View style={styles.chevronSpacer} />
+        )}
+        {isDirectory ? (
+          <Folder size={17} color={colors.textSecondary} />
+        ) : markdown ? (
+          <FileText size={17} color={disabled ? colors.textMuted : colors.textSecondary} />
+        ) : isImage ? (
+          <ImageIcon size={17} color={colors.textSecondary} />
+        ) : (
+          <File size={17} color={disabled ? colors.textMuted : colors.textSecondary} />
+        )}
+        <View style={styles.rowTextBlock}>
+          <Text style={[styles.rowTitle, disabled && styles.rowTitleDisabled]} numberOfLines={1}>
+            {item.name}
+          </Text>
+          {item.searchResult && item.relativePath !== item.name ? (
+            <Text style={styles.rowMeta} numberOfLines={1}>
+              {item.relativePath}
+            </Text>
+          ) : null}
+          {disabled ? <Text style={styles.rowMeta}>Unavailable on mobile</Text> : null}
+        </View>
+      </Pressable>
+      {!item.searchResult ? (
+        <Pressable
+          style={({ pressed }) => [styles.backButton, pressed && styles.backButtonPressed]}
+          accessibilityRole="button"
+          accessibilityLabel={`Actions for ${item.name}`}
+          onPress={() => props.onActions(item)}
+        >
+          <Ellipsis size={18} color={colors.textSecondary} />
+        </Pressable>
+      ) : null}
+    </View>
   )
 }

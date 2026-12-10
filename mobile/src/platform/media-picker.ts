@@ -15,7 +15,7 @@ import type { MediaPicker } from './media-picker-contract'
  */
 const devicePicker: MediaPicker = {
   pickImage: (source) => pickMobileImage(source),
-  pickImages: (source) => pickMobileImages(source),
+  pickImages: (source, includeNames) => pickMobileImages(source, { includeNames }),
   pickFiles: () => pickMobileFiles()
 }
 

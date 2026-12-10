@@ -71,6 +71,7 @@ vi.mock('lucide-react-native', () => ({
   ChevronDown: 'ChevronDown',
   ChevronLeft: 'ChevronLeft',
   ChevronRight: 'ChevronRight',
+  Ellipsis: 'Ellipsis',
   File: 'File',
   FileText: 'FileText',
   Folder: 'Folder',
@@ -78,6 +79,7 @@ vi.mock('lucide-react-native', () => ({
   X: 'X'
 }))
 
+vi.mock('./MobileFileExplorerActions', () => ({ MobileFileExplorerActions: () => null }))
 vi.mock('../platform/haptics', () => ({
   triggerSelection: vi.fn()
 }))
