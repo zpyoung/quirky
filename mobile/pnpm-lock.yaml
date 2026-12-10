@@ -168,6 +168,7 @@ overrides:
   query-string: 9.5.1
 
 patchedDependencies:
+  '@xterm/addon-webgl@0.20.0-beta.333': c971926f0776f58ff6b1b9b9edf0fd7fe6ceed7bd3267e6ab344889f31718648
   expo-notifications@55.0.27: ce20843a3daad4185d7e8571788fa323ba4d11984936188790858650a61749c0
   query-string@9.5.1: 8624f1beedd0705bfdaf287519ed6363662a0c96f01fd594508b34583bf30d8b
   react-native-webview@13.16.2: d842e01defd7329d08658f20ef613acbfd0d5fcc6488f0b3ee11bdba656fab96
@@ -191,7 +192,7 @@ importers:
         version: 0.10.0-beta.334(@xterm/xterm@6.1.0-beta.340)
       '@xterm/addon-webgl':
         specifier: 0.20.0-beta.333
-        version: 0.20.0-beta.333(@xterm/xterm@6.1.0-beta.340)
+        version: 0.20.0-beta.333(patch_hash=c971926f0776f58ff6b1b9b9edf0fd7fe6ceed7bd3267e6ab344889f31718648)(@xterm/xterm@6.1.0-beta.340)
       '@xterm/xterm':
         specifier: 6.1.0-beta.340
         version: 6.1.0-beta.340
@@ -10503,7 +10504,7 @@ snapshots:
     dependencies:
       '@xterm/xterm': 6.1.0-beta.340
 
-  '@xterm/addon-webgl@0.20.0-beta.333(@xterm/xterm@6.1.0-beta.340)':
+  '@xterm/addon-webgl@0.20.0-beta.333(patch_hash=c971926f0776f58ff6b1b9b9edf0fd7fe6ceed7bd3267e6ab344889f31718648)(@xterm/xterm@6.1.0-beta.340)':
     dependencies:
       '@xterm/xterm': 6.1.0-beta.340
 

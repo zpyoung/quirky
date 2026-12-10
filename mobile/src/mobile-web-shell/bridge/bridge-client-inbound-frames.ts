@@ -1,4 +1,5 @@
 import { utf8ByteLength } from './bridge-caps'
+import { emitAppLeavingForeground } from '../../device-store/app-foreground'
 import { BridgeReplyRefusedError } from './bridge-client-errors'
 import type { BridgeRpcClientDiagnostic } from './bridge-client-diagnostics'
 import type { BridgeClientRequests } from './bridge-client-requests'
@@ -74,6 +75,9 @@ export function createBridgeInboundFrameReader(
         return
       case 'state':
         port.acceptState(message.connection)
+        return
+      case 'appInactive':
+        emitAppLeavingForeground()
         return
       case 'back':
         port.acceptBack()

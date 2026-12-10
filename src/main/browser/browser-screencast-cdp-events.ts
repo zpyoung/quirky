@@ -47,7 +47,10 @@ export function createBrowserScreencastMessageHandler(
       options.onEvent?.({
         type: 'dialog',
         dialogType: typeof payload.type === 'string' ? payload.type : 'alert',
-        message: typeof payload.message === 'string' ? payload.message : 'Browser dialog'
+        message: typeof payload.message === 'string' ? payload.message : 'Browser dialog',
+        ...(typeof payload.defaultPrompt === 'string'
+          ? { defaultPromptText: payload.defaultPrompt }
+          : {})
       })
       return
     }

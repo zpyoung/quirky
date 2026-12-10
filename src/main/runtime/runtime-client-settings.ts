@@ -66,6 +66,12 @@ export class RuntimeClientSettingsController {
       // Why projected: mobile's terminal Copy honours this, and a host predating
       // the setting sends no key, which the client reads as on (#19770).
       terminalCopyTrimsGutter: settings.terminalCopyTrimsGutter !== false,
+      ...(settings.terminalScrollbackRows !== undefined
+        ? { terminalScrollbackRows: settings.terminalScrollbackRows }
+        : {}),
+      ...(settings.terminalWordSeparator !== undefined
+        ? { terminalWordSeparator: settings.terminalWordSeparator }
+        : {}),
       defaultTaskSource: settings.defaultTaskSource ?? 'github',
       defaultTaskViewPreset: settings.defaultTaskViewPreset ?? 'issues',
       visibleTaskProviders: settings.visibleTaskProviders ?? [...TASK_PROVIDERS],

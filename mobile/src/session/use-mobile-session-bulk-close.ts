@@ -1,9 +1,11 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import {
   createBulkCloseSheetActions,
   createCloseWithBulkActions
 } from './mobile-bulk-close-sheet-actions'
 import type { RpcSuccess } from '../transport/types'
+import { BULK_TAB_CLOSE_COPY } from '../../../src/shared/bulk-tab-close-confirmation'
+import type { BulkTabCloseMode } from './mobile-tab-close-selection'
 import { activateMobileSessionTab } from './mobile-session-tab-activation'
 import type { MobileSessionTab, SessionTabsResult } from './mobile-session-route-types'
 import type { MobileSessionCloseActionsModel } from './use-mobile-session-close-actions'
@@ -28,12 +30,31 @@ export function useMobileSessionBulkClose(scope: MobileSessionCloseActionsModel)
     parkedPendingTerminalContext,
     retryPendingTerminalRecovery
   } = scope
+  const [bulkCloseRequest, setBulkCloseRequest] = useState<{
+    mode: BulkTabCloseMode
+    answer: (confirmed: boolean) => void
+  } | null>(null)
+  const resolveBulkCloseConfirm = (confirmed: boolean) => {
+    bulkCloseRequest?.answer(confirmed)
+    setBulkCloseRequest(null)
+  }
+  const bulkCloseConfirm = {
+    visible: bulkCloseRequest !== null,
+    title: BULK_TAB_CLOSE_COPY.title[bulkCloseRequest?.mode ?? 'others'],
+    message: BULK_TAB_CLOSE_COPY.description,
+    confirmLabel: BULK_TAB_CLOSE_COPY.confirm,
+    destructive: true,
+    onConfirm: () => resolveBulkCloseConfirm(true),
+    onCancel: () => resolveBulkCloseConfirm(false)
+  }
   const bulkCloseActions = createBulkCloseSheetActions({
     sessionTabsRef,
     markdownDocs,
     activeSessionTabIdRef,
     switchSessionTab,
-    closeSessionTab: handleCloseSessionTab
+    closeSessionTab: handleCloseSessionTab,
+    confirmBulkClose: (mode) =>
+      new Promise<boolean>((answer) => setBulkCloseRequest({ mode, answer }))
   })
   const closeWithBulkActions = createCloseWithBulkActions(handleCloseSessionTab, bulkCloseActions)
 
@@ -99,6 +120,7 @@ export function useMobileSessionBulkClose(scope: MobileSessionCloseActionsModel)
   ])
   return {
     bulkCloseActions,
+    bulkCloseConfirm,
     closeWithBulkActions,
     visibleTabs,
     activeMarkdownTab,

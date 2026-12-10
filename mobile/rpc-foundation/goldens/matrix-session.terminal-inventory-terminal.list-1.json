@@ -183,11 +183,6 @@
         }
       }
     },
-    "66f849b2483e": {
-      "name": "prune-live-input",
-      "ordinal": 3,
-      "value": ["terminal-1", "terminal-2"]
-    },
     "6948ec0dbe98": {
       "name": "terminal.list#1",
       "ordinal": 1,
@@ -353,11 +348,6 @@
         }
       }
     },
-    "8d0d6d7c8b3b": {
-      "name": "default-live-input",
-      "ordinal": 4,
-      "value": ["terminal-1", "terminal-2"]
-    },
     "9e94136c0512": {
       "name": "terminal.list#1",
       "ordinal": 1,
@@ -476,7 +466,7 @@
             "fetch": "84e5ca07cb7a"
           },
           "state": "727166f3bc25",
-          "effects": ["66f849b2483e", "8d0d6d7c8b3b"]
+          "effects": []
         }
       },
       {

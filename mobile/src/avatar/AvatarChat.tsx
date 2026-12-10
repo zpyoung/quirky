@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { Pressable, Text, View } from 'react-native'
 import { X } from 'lucide-react-native'
 import { formatScreenContextEnvelope } from '../../../src/shared/avatar/avatar-envelopes'
 import type { InboxItem, ScreenContext } from '../../../src/shared/avatar/avatar-types'
@@ -20,6 +20,8 @@ import { useMobileNativeChatSendError } from '../session/use-mobile-native-chat-
 import { useMobileNativeChatStructuredComposer } from '../session/use-mobile-native-chat-structured-composer'
 import { useMobileSendCompletionGeneration } from '../session/use-mobile-send-completion-generation'
 import { colors, radii, spacing, typography } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../transport/rpc-client'
 import type { ConnectionState } from '../transport/types'
 import { avatarClaimTurnIds, sameAvatarClaimTurnIds } from './avatar-claim-turns'
@@ -32,6 +34,7 @@ const noConnectionId = async (): Promise<string | null> => null
 
 /** What you're looking at, sent with your next message; clearing it skips one send. */
 function ContextChip({ context, onClear }: { context: ScreenContext; onClear: () => void }) {
+  useMobileColorScheme()
   return (
     <View style={styles.contextRow}>
       <Text style={styles.contextLabel}>Seeing</Text>
@@ -83,6 +86,7 @@ export function AvatarChat({
   transcriptHidden: boolean
   keyboardInset: number
 }) {
+  useMobileColorScheme()
   const { sessionId, tabId, worktreeId } = thread
   const scopeKey = mobileNativeChatScopeKey(hostId, worktreeId, tabId)
   const tab = useMemo<MobileNativeChatTab>(
@@ -222,7 +226,7 @@ export function AvatarChat({
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   contextRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -244,4 +248,4 @@ const styles = StyleSheet.create({
     backgroundColor: colors.bgRaised
   },
   contextChipLabel: { flexShrink: 1, fontSize: typography.metaSize, color: colors.textSecondary }
-})
+}))

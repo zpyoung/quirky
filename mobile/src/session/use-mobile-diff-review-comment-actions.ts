@@ -110,23 +110,20 @@ export function useMobileDiffReviewCommentActions(input: CommentActionsInput) {
   const openComposer = useCallback(
     (lineNumber: number) => {
       openSheet({ kind: 'composer', composer: { mode: 'create', lineNumber } })
-      setComposerBody('')
     },
-    [openSheet, setComposerBody]
+    [openSheet]
   )
 
   const openEditComposer = useCallback(
     (comment: DiffComment) => {
       openSheet({ kind: 'composer', composer: { mode: 'edit', comment } })
-      setComposerBody(comment.body)
     },
-    [openSheet, setComposerBody]
+    [openSheet]
   )
 
   const closeComposer = useCallback(() => {
     closeSheet('composer')
-    setComposerBody('')
-  }, [closeSheet, setComposerBody])
+  }, [closeSheet])
 
   const saveComposer = useCallback(async () => {
     if (!composer || !currentItem || screenState.kind !== 'ready') {
@@ -155,6 +152,9 @@ export function useMobileDiffReviewCommentActions(input: CommentActionsInput) {
       return
     }
     await saveCommentsAndReviewState(result.comments, screenState.reviewState)
+    setComposerBody((current) =>
+      current === composerBody ? (composer.mode === 'edit' ? composer.comment.body : '') : current
+    )
     closeComposer()
   }, [
     closeComposer,
@@ -162,6 +162,7 @@ export function useMobileDiffReviewCommentActions(input: CommentActionsInput) {
     composerBody,
     currentItem,
     saveCommentsAndReviewState,
+    setComposerBody,
     screenState,
     worktreeId
   ])

@@ -79,12 +79,10 @@ const NEW_CARD_STYLE = detailsFor(false, true)
 
 function ListRowHarness({
   item,
-  now,
   cardDetails = ALL_DETAILS,
   hideRepo = false
 }: {
   item: TestItem
-  now: number
   cardDetails?: WorktreeCardDetails
   hideRepo?: boolean
 }) {
@@ -103,7 +101,6 @@ function ListRowHarness({
     createElement(WorktreeListRow, {
       item,
       isReadOnly: false,
-      now,
       repoColor: '#000000',
       repoIcon: stableRepoIcon,
       hideRepo,
@@ -173,7 +170,6 @@ describe('memoized worktree rows', () => {
         createElement(WorktreeListRow, {
           item: { ...baseItem, showProjectName: true, lineageDepth: 1 },
           isReadOnly: false,
-          now: 2_000,
           repoColor: '#000000',
           hideRepo,
           cardDetails: ALL_DETAILS,
@@ -190,9 +186,9 @@ describe('memoized worktree rows', () => {
     expect(ownerNames).toEqual([baseItem.repo])
   })
 
-  it('skips an unrelated parent render but updates for live item fields and time', async () => {
+  it('skips an unrelated parent render but updates for live item fields', async () => {
     await act(async () => {
-      renderer = create(createElement(ListRowHarness, { item: baseItem, now: 2_000 }))
+      renderer = create(createElement(ListRowHarness, { item: baseItem }))
     })
     expect(agentSpinnerRender).toHaveBeenCalledTimes(1)
 
@@ -207,36 +203,26 @@ describe('memoized worktree rows', () => {
       { ...baseItem, status: 'working' }
     ]
     for (const liveUpdate of liveUpdates) {
-      await act(async () =>
-        renderer!.update(createElement(ListRowHarness, { item: liveUpdate, now: 2_000 }))
-      )
+      await act(async () => renderer!.update(createElement(ListRowHarness, { item: liveUpdate })))
       expect(agentSpinnerRender).toHaveBeenCalledTimes(++expectedRenders)
-      await act(async () =>
-        renderer!.update(createElement(ListRowHarness, { item: baseItem, now: 2_000 }))
-      )
+      await act(async () => renderer!.update(createElement(ListRowHarness, { item: baseItem })))
       expect(agentSpinnerRender).toHaveBeenCalledTimes(++expectedRenders)
     }
-
-    await act(async () =>
-      renderer!.update(createElement(ListRowHarness, { item: baseItem, now: 32_000 }))
-    )
-    expect(agentSpinnerRender).toHaveBeenCalledTimes(++expectedRenders)
   })
 
-  it('skips a value-equal item and re-renders for time, callbacks and nested agent fields', async () => {
+  it('skips a value-equal item and re-renders for callbacks and nested agent fields', async () => {
     const onPress = () => undefined
-    const row = (item: TestItem, overrides: { now?: number; onPress?: () => void } = {}) =>
+    const row = (item: TestItem, press = onPress) =>
       createElement(WorktreeListRow, {
         item,
         isReadOnly: false,
-        now: overrides.now ?? 2_000,
         repoColor: '#000000',
         repoIcon: { type: 'emoji', emoji: 'o' },
         // A fresh but equal details object each render, as a parent re-render makes.
         cardDetails: { ...ALL_DETAILS },
         agentActivityDisplayMode: 'compact',
         status: item.status,
-        onPress: overrides.onPress ?? onPress
+        onPress: press
       })
     await act(async () => {
       renderer = create(row(baseItem))
@@ -247,18 +233,13 @@ describe('memoized worktree rows', () => {
     await act(async () => renderer!.update(row(structuredClone(baseItem))))
     expect(agentSpinnerRender).toHaveBeenCalledTimes(1)
 
-    await act(async () => renderer!.update(row(baseItem, { now: 32_000 })))
-    expect(agentSpinnerRender).toHaveBeenCalledTimes(2)
-
     const nestedChange = structuredClone(baseItem)
     nestedChange.agents![0]!.lastAssistantMessage = 'Tests pass'
-    await act(async () => renderer!.update(row(nestedChange, { now: 32_000 })))
-    expect(agentSpinnerRender).toHaveBeenCalledTimes(3)
+    await act(async () => renderer!.update(row(nestedChange)))
+    expect(agentSpinnerRender).toHaveBeenCalledTimes(2)
 
-    await act(async () =>
-      renderer!.update(row(nestedChange, { now: 32_000, onPress: () => undefined }))
-    )
-    expect(agentSpinnerRender).toHaveBeenCalledTimes(4)
+    await act(async () => renderer!.update(row(nestedChange, () => undefined)))
+    expect(agentSpinnerRender).toHaveBeenCalledTimes(3)
   })
 
   it('memoizes agent rows without hiding agent updates', async () => {
@@ -301,12 +282,29 @@ describe('memoized worktree rows', () => {
     expect(agentStateDotRender).toHaveBeenLastCalledWith({ state: 'monitoring' })
   })
 
+  it('shows how long a silent agent row has gone without an update, keeping its task', async () => {
+    const minute = 60_000
+    await act(async () => {
+      renderer = create(
+        createElement(WorktreeAgentRow, {
+          agent: agent({ stateStartedAt: 0, updatedAt: 200 * minute, hasLivePty: true }),
+          depth: 0,
+          now: 240 * minute,
+          unvisited: false
+        })
+      )
+    })
+    const texts = renderer!.root
+      .findAll((node) => String(node.type) === 'Text')
+      .map((node) => node.props.children)
+    expect(texts).toEqual(expect.arrayContaining(['Fix the list', 'No update in 40m']))
+  })
+
   it('passes workspace monitoring mode to the status indicator', async () => {
     await act(async () => {
       renderer = create(
         createElement(ListRowHarness, {
-          item: { ...baseItem, status: 'working', workingMode: 'monitoring' },
-          now: 2_000
+          item: { ...baseItem, status: 'working', workingMode: 'monitoring' }
         })
       )
     })
@@ -327,8 +325,7 @@ describe('memoized worktree rows', () => {
     await act(async () => {
       renderer = create(
         createElement(ListRowHarness, {
-          item: { ...baseItem, hostId: 'ssh:ssh-1', hostContextLabel: 'openclaw' },
-          now: 2_000
+          item: { ...baseItem, hostId: 'ssh:ssh-1', hostContextLabel: 'openclaw' }
         })
       )
     })
@@ -344,8 +341,7 @@ describe('memoized worktree rows', () => {
             hostId: 'ssh:ssh-1',
             hostContextLabel: 'openclaw',
             hostContextHealthLabel: 'Disconnected'
-          },
-          now: 2_000
+          }
         })
       )
     )
@@ -364,17 +360,14 @@ describe('memoized worktree rows', () => {
     await act(async () =>
       renderer!.update(
         createElement(ListRowHarness, {
-          item: { ...baseItem, hostContextLabel: 'Local Mac' },
-          now: 2_000
+          item: { ...baseItem, hostContextLabel: 'Local Mac' }
         })
       )
     )
     expect(textNodes()).toContain('Local Mac')
     expect(renderer!.root.findAllByType('Monitor' as never)).toHaveLength(1)
 
-    await act(async () =>
-      renderer!.update(createElement(ListRowHarness, { item: baseItem, now: 2_000 }))
-    )
+    await act(async () => renderer!.update(createElement(ListRowHarness, { item: baseItem })))
     expect(textNodes()).not.toContain('Local Mac')
     expect(renderer!.root.findAllByType('Monitor' as never)).toHaveLength(0)
   })
@@ -391,7 +384,7 @@ describe('memoized worktree rows', () => {
       host: renderer!.root.findAll((node) => String(node.type) === 'Server').length
     })
     await act(async () => {
-      renderer = create(createElement(ListRowHarness, { item, now: 2_000 }))
+      renderer = create(createElement(ListRowHarness, { item }))
     })
     expect(shown()).toEqual({ pr: 1, host: 1 })
 
@@ -399,7 +392,6 @@ describe('memoized worktree rows', () => {
       renderer!.update(
         createElement(ListRowHarness, {
           item,
-          now: 2_000,
           cardDetails: getWorktreeCardDetails(['status', 'unread'], {
             compactWorktreeCards: false,
             newCardStyle: false
@@ -425,7 +417,7 @@ describe('memoized worktree rows', () => {
         hideRepo: boolean
       }> = {}
     ) => {
-      const element = createElement(ListRowHarness, { item: baseItem, now: 2_000, ...props })
+      const element = createElement(ListRowHarness, { item: baseItem, ...props })
       await act(async () => {
         if (renderer) {
           renderer.update(element)
@@ -535,7 +527,7 @@ describe('memoized worktree rows', () => {
     }
     const lastPresence = () => metaGlyphsRender.mock.lastCall?.[0].presence
     await act(async () => {
-      renderer = create(createElement(ListRowHarness, { item, now: 2_000 }))
+      renderer = create(createElement(ListRowHarness, { item }))
     })
     expect(lastPresence()).toMatchObject({ jira: true, automation: true, cli: true })
 
@@ -543,7 +535,6 @@ describe('memoized worktree rows', () => {
       renderer!.update(
         createElement(ListRowHarness, {
           item,
-          now: 2_000,
           cardDetails: getWorktreeCardDetails(['status', 'unread'], {
             compactWorktreeCards: false,
             newCardStyle: false
