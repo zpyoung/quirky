@@ -219,8 +219,6 @@ export async function useIpcEventsForCloseRouting({
         respondTerminalTabClose,
         onSleepWorktree: () => () => {},
         onResumeSleepingAgents: () => () => {},
-        onNewBrowserTab: () => () => {},
-        onNewMarkdownTab: () => () => {},
         onRequestTabCreate: () => () => {},
         onRequestRemoteCliBrowserScope: () => () => {},
         replyTabCreate: () => {},
@@ -233,7 +231,6 @@ export async function useIpcEventsForCloseRouting({
         replyTabClose,
         onRequestTabSetProfile: () => () => {},
         replyTabSetProfile: () => {},
-        onNewTerminalTab: () => () => {},
         onCloseActiveTab: (listener: CloseActiveTabListener) => {
           if (closeActiveTabListenerRef) {
             closeActiveTabListenerRef.current = listener
@@ -252,10 +249,8 @@ export async function useIpcEventsForCloseRouting({
           }
           return () => {}
         },
-        onSwitchTab: () => () => {},
-        onSwitchTabAcrossAllTypes: () => () => {},
+        onBrowserPageTabShortcut: () => () => {},
         onSwitchRecentTab: () => () => {},
-        onSwitchTerminalTab: () => () => {},
         onToggleStatusBar: () => () => {},
         onFullscreenChanged: () => () => {},
         onTerminalZoom: () => () => {},
@@ -272,6 +267,7 @@ export async function useIpcEventsForCloseRouting({
       browser: {
         onGuestLoadFailed: () => () => {},
         onOpenLinkInQuirkyTab: () => () => {},
+        onSessionProfilesChanged: () => () => {},
         onNavigationUpdate: () => () => {},
         onActivateView: () => () => {},
         onPaneFocus: () => () => {}
@@ -289,6 +285,7 @@ export async function useIpcEventsForCloseRouting({
         onCredentialRequest: () => () => {},
         onPortForwardsChanged: () => () => {},
         onDetectedPortsChanged: () => () => {},
+        onTargetRemoved: () => () => {},
         onCredentialResolved: () => () => {}
       },
       runtime: {

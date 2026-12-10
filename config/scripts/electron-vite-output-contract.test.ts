@@ -204,6 +204,7 @@ describe('Electron Vite output contract', () => {
     for (const name of [
       'gitlab/project-ref-parser',
       'macos-tree-clone',
+      'daemon/daemon-socket-endpoint-path',
       'quirky-profiles/profile-index-store',
       'persistence/profile-state/profile-state-access',
       'persistence/profile-state/profile-state-active-location',

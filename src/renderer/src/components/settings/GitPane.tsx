@@ -30,6 +30,9 @@ import {
 import { Trans } from 'react-i18next'
 import { i18n, translate } from '@/i18n/i18n'
 import { SettingsRow, SettingsSegmentedControl } from './SettingsFormControls'
+import { HostOwnedSettingsNotice } from './HostOwnedSettingsNotice'
+import { useSettingsHostScope } from './settings-host-scope-context'
+import { useHostOwnedSettings } from './use-host-owned-settings'
 
 export { getGitPaneSearchEntries }
 
@@ -148,23 +151,35 @@ export function GitPane({
   const searchQuery = settingsSearchQuery ?? storeSearchQuery
   const keepLocalMainUpToDateTitle = getKeepLocalMainUpToDateTitle()
 
-  const isBranchPrefixInputMode = settings.branchPrefix !== 'none'
+  const { scope: hostScope, hostName } = useSettingsHostScope()
+  // These two are read by whichever host creates the workspace, so they follow the Settings host picker.
+  const host = useHostOwnedSettings({
+    target: hostScope.target,
+    localSettings: settings,
+    updateLocalSettings: updateSettings,
+    hostName
+  })
+  const hostValues = host.settings.state === 'ready' ? host.settings.values : null
+  const scopedToServer = hostScope.target.kind === 'environment'
+  const branchPrefix = hostValues?.branchPrefix ?? settings.branchPrefix
+  const branchPrefixCustom = hostValues?.branchPrefixCustom ?? settings.branchPrefixCustom
+  const isBranchPrefixInputMode = branchPrefix !== 'none'
   // Local draft for the editable custom prefix: updateSettings persists through
   // an async IPC round-trip, so a directly-controlled value would only reflect
   // the edit a tick later and React would then re-assign it, snapping the caret
   // to the end. The draft keeps the caret put; the ref guard adopts only genuine
   // external changes (settings reloaded/reset), not the async echo of our own
   // keystrokes, which would clobber fast typing on slow (SSH) round-trips.
-  const [customPrefixDraft, setCustomPrefixDraft] = useState(settings.branchPrefixCustom)
-  const lastCommittedPrefixRef = useRef(settings.branchPrefixCustom)
+  const [customPrefixDraft, setCustomPrefixDraft] = useState(branchPrefixCustom)
+  const lastCommittedPrefixRef = useRef(branchPrefixCustom)
   useEffect(() => {
-    if (settings.branchPrefixCustom !== lastCommittedPrefixRef.current) {
-      lastCommittedPrefixRef.current = settings.branchPrefixCustom
-      setCustomPrefixDraft(settings.branchPrefixCustom)
+    if (branchPrefixCustom !== lastCommittedPrefixRef.current) {
+      lastCommittedPrefixRef.current = branchPrefixCustom
+      setCustomPrefixDraft(branchPrefixCustom)
     }
-  }, [settings.branchPrefixCustom])
+  }, [branchPrefixCustom])
   const branchPrefixInputValue =
-    settings.branchPrefix === 'git-username' ? displayedGitUsername : customPrefixDraft
+    branchPrefix === 'git-username' ? displayedGitUsername : customPrefixDraft
 
   const visibleSections = [
     matchesSettingsSearch(searchQuery, {
@@ -198,47 +213,63 @@ export function GitPane({
             )}
           </p>
         </div>
-        <div className="flex w-fit gap-1 rounded-md border border-border/50 p-1">
-          {(['git-username', 'custom', 'none'] as const).map((option) => (
-            <button
-              key={option}
-              onClick={() => updateSettings({ branchPrefix: option })}
-              className={`rounded-sm px-3 py-1 text-sm transition-colors ${
-                settings.branchPrefix === option
-                  ? 'bg-accent font-medium text-accent-foreground'
-                  : 'text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              {option === 'git-username'
-                ? translate('auto.components.settings.GitPane.a182c5125e', 'Git Username')
-                : option === 'custom'
-                  ? translate('auto.components.settings.GitPane.1f32ba27a6', 'Custom')
-                  : translate('auto.components.settings.GitPane.3d172725cc', 'None')}
-            </button>
-          ))}
-        </div>
-        {isBranchPrefixInputMode && (
-          <Input
-            value={branchPrefixInputValue}
-            onChange={(e) => {
-              const next = e.target.value
-              lastCommittedPrefixRef.current = next
-              setCustomPrefixDraft(next)
-              updateSettings({ branchPrefixCustom: next })
-            }}
-            placeholder={
-              settings.branchPrefix === 'git-username'
-                ? translate(
-                    'auto.components.settings.GitPane.aefa1ecb59',
-                    'No git username configured'
-                  )
-                : translate('auto.components.settings.GitPane.b559bf9899', 'e.g. feature')
-            }
-            className="max-w-xs"
-            readOnly={settings.branchPrefix === 'git-username'}
-          />
+        <HostOwnedSettingsNotice state={host.settings.state} hostName={hostName} />
+        {hostValues === null ? null : (
+          <>
+            <div className="flex w-fit gap-1 rounded-md border border-border/50 p-1">
+              {(['git-username', 'custom', 'none'] as const).map((option) => (
+                <button
+                  key={option}
+                  onClick={() => void host.update({ branchPrefix: option })}
+                  className={`rounded-sm px-3 py-1 text-sm transition-colors ${
+                    branchPrefix === option
+                      ? 'bg-accent font-medium text-accent-foreground'
+                      : 'text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  {option === 'git-username'
+                    ? translate('auto.components.settings.GitPane.a182c5125e', 'Git Username')
+                    : option === 'custom'
+                      ? translate('auto.components.settings.GitPane.1f32ba27a6', 'Custom')
+                      : translate('auto.components.settings.GitPane.3d172725cc', 'None')}
+                </button>
+              ))}
+            </div>
+            {scopedToServer && branchPrefix === 'git-username' ? (
+              <p className="text-xs text-muted-foreground">
+                {translate(
+                  'components.settings.hostOwned.gitUsernamePrefix',
+                  'Uses the Git username configured on {{host}}.',
+                  { host: hostName ?? '' }
+                )}
+              </p>
+            ) : null}
+            {isBranchPrefixInputMode && !(scopedToServer && branchPrefix === 'git-username') && (
+              <Input
+                value={branchPrefixInputValue}
+                onChange={(e) => {
+                  const next = e.target.value
+                  lastCommittedPrefixRef.current = next
+                  setCustomPrefixDraft(next)
+                  void host.update({ branchPrefixCustom: next })
+                }}
+                placeholder={
+                  branchPrefix === 'git-username'
+                    ? translate(
+                        'auto.components.settings.GitPane.aefa1ecb59',
+                        'No git username configured'
+                      )
+                    : translate('auto.components.settings.GitPane.b559bf9899', 'e.g. feature')
+                }
+                className="max-w-xs"
+                readOnly={branchPrefix === 'git-username'}
+              />
+            )}
+            {isBranchPrefixInputMode && !(scopedToServer && branchPrefix === 'git-username') && (
+              <BranchPrefixFeedback rawPrefix={branchPrefixInputValue} />
+            )}
+          </>
         )}
-        {isBranchPrefixInputMode && <BranchPrefixFeedback rawPrefix={branchPrefixInputValue} />}
       </SearchableSetting>
     ) : null,
     matchesSettingsSearch(searchQuery, {
@@ -282,15 +313,17 @@ export function GitPane({
             />
           </p>
         </div>
-        <Switch
-          aria-label={keepLocalMainUpToDateTitle}
-          checked={settings.refreshLocalBaseRefOnWorktreeCreate}
-          onCheckedChange={(checked) =>
-            updateSettings({
-              refreshLocalBaseRefOnWorktreeCreate: checked
-            })
-          }
-        />
+        {hostValues === null ? (
+          <HostOwnedSettingsNotice state={host.settings.state} hostName={hostName} />
+        ) : (
+          <Switch
+            aria-label={keepLocalMainUpToDateTitle}
+            checked={hostValues.refreshLocalBaseRefOnWorktreeCreate}
+            onCheckedChange={(checked) =>
+              void host.update({ refreshLocalBaseRefOnWorktreeCreate: checked })
+            }
+          />
+        )}
       </SearchableSetting>
     ) : null,
     matchesSettingsSearch(searchQuery, {

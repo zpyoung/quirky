@@ -348,6 +348,7 @@ describe('QuirkyRuntimeService', () => {
     const runtime = new QuirkyRuntimeService(runtimeStore as never)
     runtime.setOffscreenBrowserBackend({ createTab: vi.fn(), closeTab: vi.fn() })
     runtime.setAgentBrowserBridge({
+      getRemoteTabFaviconUrl: () => null,
       tabList: vi.fn(() => ({
         tabs: [
           {

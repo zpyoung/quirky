@@ -168,6 +168,7 @@ export async function createWebRuntimeSessionTerminalResult(
       }>({
         environmentId,
         ...(hostAuthority ? { hostAuthority } : {}),
+        ...(args.requireHostAuthority ? { requireHostAuthority: args.requireHostAuthority } : {}),
         ...(resumeHostAuthorityCapability
           ? { hostAuthorityCapability: resumeHostAuthorityCapability }
           : {}),

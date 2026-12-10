@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { pinOutsiderMerge } from './avatar-gate-merge'
 import { inboxItemTargetKeys } from '../../shared/avatar/avatar-hold-keys'
 import { LIFTABLE } from '../../shared/avatar/avatar-floor-lifting'
 import {
@@ -271,7 +272,7 @@ export async function planRpcCall(
   if (!prepared.ok) {
     throw svc.refuse(frame, 'invalid_args', prepared.error.message)
   }
-  const { call } = prepared
+  let { call } = prepared
   frame.target = call.target
   if (call.refusal !== null) {
     throw svc.refuse(frame, 'avatar_verb_refused', call.refusal)
@@ -338,8 +339,8 @@ export async function planRpcCall(
   if (call.uncapped) {
     reasons.push('uncapped-loop')
   }
-  if (frame.bot?.origin === 'outsider' && !reasons.includes('unsolicited')) {
-    reasons.push('unsolicited')
+  if (frame.bot?.origin === 'outsider') {
+    reasons.push('outsider')
   }
   const inboxStartsWork =
     frame.bot === undefined && call.startsWork && (frame.turn?.origin ?? 'inbox') === 'inbox'
@@ -374,13 +375,24 @@ export async function planRpcCall(
     reasons
   })
 
+  let exactAction: string[] | undefined
+  if (frame.bot?.origin === 'outsider') {
+    if (call.method === 'hostedReview.merge') {
+      const pinned = await pinOutsiderMerge(svc, frame, call)
+      call = pinned.call
+      exactAction = pinned.details
+    } else {
+      exactAction = [call.method, JSON.stringify(call.params, null, 2)]
+    }
+  }
   const card: AvatarHoldCard = {
     summary: svc.summarize(frame),
     commands: call.shellCommands.map((command) => ({
       command,
       repo: resolved?.context.repoId ?? null
     })),
-    prompts: inboxStartsWork ? call.prompts : [],
+    prompts: inboxStartsWork || frame.bot?.origin === 'outsider' ? call.prompts : [],
+    ...(exactAction === undefined ? {} : { actionDetails: exactAction }),
     worktreeId: resolved?.worktreeId ?? null
   }
   if (reasons.length > 0 && needsVerifiedHold(verb.name, call)) {

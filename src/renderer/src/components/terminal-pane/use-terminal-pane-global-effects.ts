@@ -1,5 +1,6 @@
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime-pty-id'
 import { useEffect, useRef } from 'react'
+import { syncPaneOutputCadences } from './terminal-pane-lifecycle-primitives'
 import {
   FOCUS_TERMINAL_PANE_EVENT,
   PASTE_TERMINAL_TEXT_EVENT,
@@ -46,6 +47,7 @@ type UseTerminalPaneGlobalEffectsArgs = {
   warmRendererWhileHidden?: boolean
   paneCount: number
   managerRef: React.RefObject<PaneManager | null>
+  terminalManager: PaneManager | null
   containerRef: React.RefObject<HTMLDivElement | null>
   paneTransportsRef: React.RefObject<Map<number, PtyTransport>>
   panePtyBindingsRef?: React.RefObject<Map<number, IDisposable>>
@@ -79,6 +81,7 @@ export function useTerminalPaneGlobalEffects({
   warmRendererWhileHidden = false,
   paneCount,
   managerRef,
+  terminalManager,
   containerRef,
   paneTransportsRef,
   panePtyBindingsRef,
@@ -115,13 +118,14 @@ export function useTerminalPaneGlobalEffects({
     scheduleFollowOutputIfNeeded
   } = useTerminalScrollVisibilityMemory({
     managerRef,
+    terminalManager,
     isVisibleRef,
     visibleResumeCompleteRef: wasVisibleRef,
     paneCount
   })
   useTerminalContainerFitSync({
-    isVisible: rendererVisible,
-    isSyncFitEnabled,
+    isVisible: Boolean(terminalManager) && rendererVisible,
+    isSyncFitEnabled: Boolean(terminalManager) && isSyncFitEnabled,
     managerRef,
     containerRef
   })
@@ -136,6 +140,15 @@ export function useTerminalPaneGlobalEffects({
   })
 
   useEffect(() => {
+    if (terminalManager && panePtyBindingsRef) {
+      syncPaneOutputCadences(panePtyBindingsRef.current)
+    }
+  }, [isActive, panePtyBindingsRef, terminalManager])
+
+  useEffect(() => {
+    if (!terminalManager) {
+      return
+    }
     const paneTransports = paneTransportsRef.current
     reportRendererPtyVisibility(paneTransports, rendererVisible)
     return () => {
@@ -143,10 +156,18 @@ export function useTerminalPaneGlobalEffects({
         releaseRendererPtyVisibilityClaim(transport)
       }
     }
-  }, [rendererVisible, paneTransportsRef])
+  }, [rendererVisible, paneTransportsRef, terminalManager])
 
   useEffect(() => {
-    const manager = managerRef.current
+    wasVisibleRef.current = true
+    hasCompletedVisibleResumeRef.current = false
+    renderingSuspendedByVisibilityRef.current = false
+    hiddenReasonRef.current = null
+    warmedWhileHiddenRef.current = false
+  }, [terminalManager])
+
+  useEffect(() => {
+    const manager = terminalManager
     if (!manager) {
       return
     }
@@ -227,10 +248,18 @@ export function useTerminalPaneGlobalEffects({
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isActive, isChatViewMode, isWorktreeActive, rendererVisible, warmRendererWhileHidden])
+  }, [
+    isActive,
+    isChatViewMode,
+    isWorktreeActive,
+    rendererVisible,
+    terminalManager,
+    warmRendererWhileHidden
+  ])
 
   useEffect(() => {
-    const ptyId = isActive && isVisible && isWorktreeActive ? activeLeafPtyId : null
+    const ptyId =
+      terminalManager && isActive && isVisible && isWorktreeActive ? activeLeafPtyId : null
     if (!ptyId || isRemoteRuntimePtyId(ptyId)) {
       return
     }
@@ -239,7 +268,7 @@ export function useTerminalPaneGlobalEffects({
     // reports the old PTY inactive before the effect re-runs for a rebind.
     window.api.pty.setActiveRendererPty?.(ptyId, true)
     return () => window.api.pty.setActiveRendererPty?.(ptyId, false)
-  }, [isActive, isVisible, isWorktreeActive, activeLeafPtyId])
+  }, [isActive, isVisible, isWorktreeActive, activeLeafPtyId, terminalManager])
 
   useEffect(() => {
     const onToggleExpand = (event: Event): void => {

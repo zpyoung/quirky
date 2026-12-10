@@ -1,3 +1,4 @@
+import { redactBrowserMetadata } from '../../../shared/browser-metadata-redaction'
 import type { BrowserPage, BrowserWorkspace } from '../../../shared/browser-workspace-types'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session-state-types'
 import type { RemoteBrowserPageHandle } from '../store/slices/browser'
@@ -28,7 +29,7 @@ export function buildPersistedBrowserTabsByWorktree(
   return Object.fromEntries(
     Object.entries(browserTabsByWorktree).map(([worktreeId, tabs]) => [
       worktreeId,
-      tabs.map((tab) => ({ ...tab, loading: false }))
+      tabs.map((tab) => ({ ...redactBrowserMetadata(tab), loading: false }))
     ])
   )
 }
@@ -41,7 +42,7 @@ export function buildPersistedBrowserPagesByWorkspace(
     Object.entries(browserPagesByWorkspace).map(([workspaceId, pages]) => [
       workspaceId,
       pages.map((page) => ({
-        ...page,
+        ...redactBrowserMetadata(page),
         loading: false,
         ...persistedRemoteBrowserPageIdentity(remoteBrowserPageHandlesByPageId[page.id])
       }))

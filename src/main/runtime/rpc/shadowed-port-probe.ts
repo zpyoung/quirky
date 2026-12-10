@@ -12,7 +12,11 @@ const PROBE_TIMEOUT_MS = 1_000
  * Why a connect rather than a trial wildcard bind: listening on 0.0.0.0 raises a Windows Firewall
  * prompt on the user's desktop; a loopback connect does not.
  */
-export async function assertPortNotShadowingListener(host: string, port: number): Promise<void> {
+export async function assertPortNotShadowingListener(
+  host: string,
+  port: number,
+  timeoutMs = PROBE_TIMEOUT_MS
+): Promise<void> {
   if (port === 0 || WILDCARD_HOSTS.has(host)) {
     return
   }
@@ -22,7 +26,7 @@ export async function assertPortNotShadowingListener(host: string, port: number)
       socket.destroy()
       resolve(value)
     }
-    socket.setTimeout(PROBE_TIMEOUT_MS, () => settle(false))
+    socket.setTimeout(timeoutMs, () => settle(false))
     socket.once('connect', () => settle(true))
     socket.once('error', () => settle(false))
   })

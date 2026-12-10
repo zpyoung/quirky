@@ -77,7 +77,10 @@ import {
 } from '../fork-workstreams/workstream-rpc-contract'
 import { HostAccountLaunchEnvParams } from '../host-account-launch-env'
 import { MobileWebBundleChunkParamsSchema } from '../mobile-web-bundle/bundle-rpc-contract'
+import { PairingCreateOfferParamsSchema } from '../pairing-create-offer-contract'
+import { ExchangePairingTicketParamsSchema } from '../pairing-ticket-exchange-contract'
 import { pluginConsentRequestSchema } from '../plugins/plugin-consent-request'
+import { NetworkPortForwardAttachParams } from '../port-forward-loopback-host'
 import { NotificationDismissParams } from '../public-rpc/public-methods/admin'
 import { EventsSubscribeParams, EventsUnsubscribeParams } from '../public-rpc/public-methods/events'
 import { UiListActionsParams, UiRunActionParams } from '../public-rpc/public-methods/ui'
@@ -188,12 +191,20 @@ import {
   BotsCreateParams,
   BotsDeleteParams,
   BotsDraftCancelParams,
+  BotsGmailConfigureParams,
+  BotsGmailConnectParams,
+  BotsGmailDisconnectParams,
+  BotsGmailGrantParams,
   BotsItemParams,
   BotsItemResumeParams,
   BotsListParams,
+  BotsMemoryReviewParams,
   BotsMemoryUndoParams,
   BotsSetAllPausedParams,
   BotsSetPausedParams,
+  BotsSlackConfigureParams,
+  BotsSlackConnectParams,
+  BotsSlackDisconnectParams,
   BotsUpdateParams
 } from './bots-params'
 import { CertificateProceed } from './browser-core-params'
@@ -225,6 +236,8 @@ import {
   MouseButton,
   MouseWheel,
   MouseXY,
+  ProfileClearCookies,
+  ProfileClearGoogleCookies,
   ProfileDelete,
   ProfileImportFromBrowser,
   Screencast,
@@ -334,6 +347,7 @@ import {
 } from './files-mutation-params'
 import {
   DocPreviewFileRead,
+  DocPreviewFileReadChunk,
   FileDirRead,
   FileListAll,
   FileOpenDiff,
@@ -475,7 +489,8 @@ import {
 import {
   HostedReviewChecks,
   HostedReviewFailures,
-  HostedReviewMerge
+  HostedReviewMerge,
+  HostedReviewMergePinned
 } from './hosted-review-verb-params'
 import {
   DecisionCreateInputSchema,
@@ -684,6 +699,7 @@ import {
   RepoReorder,
   RepoSearchRefs,
   RepoSetBaseRef,
+  RepoSparsePresetRemove,
   RepoSparsePresetSave,
   RepoUpdate
 } from './repo-params'
@@ -695,6 +711,7 @@ import {
   CloseLifecycleTab,
   CloseTab,
   CreateTerminalTab,
+  MovePaneToNewTab,
   MoveTab,
   SaveMarkdownTab,
   SessionTabsUnsubscribe,
@@ -826,6 +843,7 @@ import {
 import {
   WorkspacePortKillHostParams,
   WorkspacePortKillParams,
+  WorkspacePortProbePageParams,
   WorkspacePortScanHostParams,
   WorkspacePortScanParams
 } from './workspace-ports-params'
@@ -1032,15 +1050,23 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.delete': BotsDeleteParams,
   'bots.draftCancel': BotsDraftCancelParams,
   'bots.get': BotsDeleteParams,
+  'bots.gmailConfigure': BotsGmailConfigureParams,
+  'bots.gmailConnect': BotsGmailConnectParams,
+  'bots.gmailDisconnect': BotsGmailDisconnectParams,
+  'bots.gmailGrant': BotsGmailGrantParams,
   'bots.homeChat': BotsDeleteParams,
   'bots.item': BotsItemParams,
   'bots.itemResume': BotsItemResumeParams,
   'bots.list': BotsListParams,
+  'bots.memoryReview': BotsMemoryReviewParams,
   'bots.memoryUndo': BotsMemoryUndoParams,
   'bots.scheduleClear': BotsDeleteParams,
   'bots.scheduleConfirm': BotsDeleteParams,
   'bots.setAllPaused': BotsSetAllPausedParams,
   'bots.setPaused': BotsSetPausedParams,
+  'bots.slackConfigure': BotsSlackConfigureParams,
+  'bots.slackConnect': BotsSlackConnectParams,
+  'bots.slackDisconnect': BotsSlackDisconnectParams,
   'bots.tidyNow': BotsDeleteParams,
   'bots.update': BotsUpdateParams,
   'browser.back': BrowserTarget,
@@ -1095,7 +1121,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'browser.network': LimitParam,
   'browser.openUrl': BrowserOpenUrlParams,
   'browser.pdf': BrowserTarget,
+  'browser.profileClearCookies': ProfileClearCookies,
   'browser.profileClearDefaultCookies': null,
+  'browser.profileClearGoogleCookies': ProfileClearGoogleCookies,
   'browser.profileCreate': ProfileCreate,
   'browser.profileDelete': ProfileDelete,
   'browser.profileDetectBrowsers': null,
@@ -1162,6 +1190,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'emulator.availability': EmulatorAvailabilityParams,
   'emulator.ax': AxParams,
   'emulator.button': ButtonParams,
+  'emulator.checkInput': ListParams,
   'emulator.exec': ExecParams,
   'emulator.gesture': GestureParams,
   'emulator.kill': KillParams,
@@ -1197,6 +1226,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'files.readChunk': FileReadChunk,
   'files.readDir': FileDirRead,
   'files.readDocPreview': DocPreviewFileRead,
+  'files.readDocPreviewChunk': DocPreviewFileReadChunk,
   'files.readPreview': FileOpen,
   'files.readTerminalArtifact': TerminalArtifactFile,
   'files.readTerminalArtifactChunk': TerminalArtifactFileChunk,
@@ -1354,6 +1384,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'hostedReview.forBranch': HostedReviewForBranch,
   'hostedReview.getCreationEligibility': HostedReviewCreationEligibility,
   'hostedReview.merge': HostedReviewMerge,
+  'hostedReview.mergePinned': HostedReviewMergePinned,
   'hostedReview.show': HostedReviewChecks,
   'issues.claim': IssueClaimInputSchema,
   'issues.comment': IssueCommentInputSchema,
@@ -1484,6 +1515,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'needsYou.snapshot': NeedsYouRecentParams,
   'needsYou.subscribe': NeedsYouSubscribeParams,
   'network.browserTunnel': BrowserNetworkTunnelAttachParams,
+  'network.portForward': NetworkPortForwardAttachParams,
   'notifications.dismiss': NotificationDismissParams,
   'notifications.getMissedSince': NotificationGetMissedSinceParams,
   'notifications.registerPush': NotificationRegisterPushParams,
@@ -1538,7 +1570,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'orchestration.workerStart': WorkerStartParams,
   'orchestration.workerStop': WorkerDispatchParamsOfOrchestrationWorkerStopParams,
   'orchestration.workerTerminalUserInput': OrchestrationWorkerSubjectParams,
+  'pairing.createOffer': PairingCreateOfferParamsSchema,
   'pairing.delegatedMobileDevice.sync': DelegatedMobileDeviceSyncParamsSchema,
+  'pairing.exchangeTicket': ExchangePairingTicketParamsSchema,
   'pairing.registerDeviceKey': RegisterDeviceKeyParamsSchema,
   'pipeline.create': pipelineCreateParams,
   'pipeline.get': pipelineGetParams,
@@ -1592,12 +1626,14 @@ export const RPC_PARAMS_BY_METHOD = {
   'repo.baseRefDefault': RepoSelector,
   'repo.clone': RepoClone,
   'repo.create': RepoCreate,
+  'repo.defaultCreateParent': null,
   'repo.gitAvailable': null,
   'repo.hooks': RepoSelector,
   'repo.hooksCheck': RepoHooksCheck,
   'repo.issueCommandRead': RepoSelector,
   'repo.issueCommandWrite': RepoIssueCommandWrite,
   'repo.list': null,
+  'repo.removeSparsePreset': RepoSparsePresetRemove,
   'repo.reorder': RepoReorder,
   'repo.saveSparsePreset': RepoSparsePresetSave,
   'repo.searchRefs': RepoSearchRefs,
@@ -1618,6 +1654,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'session.tabs.list': WorktreeTabSelector,
   'session.tabs.listAll': null,
   'session.tabs.move': MoveTab,
+  'session.tabs.movePaneToNewTab': MovePaneToNewTab,
   'session.tabs.setTabProps': SetTabProps,
   'session.tabs.subscribe': WorktreeTabSelector,
   'session.tabs.subscribeAll': null,
@@ -1734,6 +1771,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'workspaceCleanup.scan': WorkspaceCleanupScanParams,
   'workspacePorts.kill': WorkspacePortKillParams,
   'workspacePorts.killHost': WorkspacePortKillHostParams,
+  'workspacePorts.probePage': WorkspacePortProbePageParams,
   'workspacePorts.scan': WorkspacePortScanParams,
   'workspacePorts.scanHost': WorkspacePortScanHostParams,
   'workstream.attachFile': workstreamAttachFileParams,

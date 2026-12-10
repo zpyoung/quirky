@@ -120,10 +120,15 @@ export abstract class AgentBrowserBridgeQueue extends AgentBrowserBridgeShutdown
     const sessionName = `${QUIRKY_TAB_SESSION_PREFIX}${browserPageId}`
     // Why: the page's guest can change while queued; bind to the one current at execution.
     const target = this.resolveCommandTarget(worktreeId, browserPageId)
-    if (options.ensureSession !== false) {
-      await this.ensureSession(sessionName, browserPageId, target.webContentsId)
+    const releaseGuest = this.browserManager.holdGuestActive(target.webContentsId)
+    try {
+      if (options.ensureSession !== false) {
+        await this.ensureSession(sessionName, browserPageId, target.webContentsId)
+      }
+      return await execute(sessionName, target)
+    } finally {
+      releaseGuest()
     }
-    return execute(sessionName, target)
   }
 
   /** Holds the page for a host's command, so a revocation stops every later step of it. */

@@ -23,7 +23,7 @@ import {
   recoverRefusedManagedPairing
 } from './runtime-environment-managed-pairing-refusal'
 import { setManagedQuirkydPairingRepairedListener } from '../../managed-server/lifecycle/quirkyd-managed-pairing-repaired-listener'
-import { forgetFailedManagedQuirkydPairingRepair } from '../../managed-server/lifecycle/quirkyd-managed-tunnel'
+import { forgetManagedQuirkydAutomaticFailures } from '../../managed-server/lifecycle/quirkyd-managed-tunnel'
 import { registerRuntimeEnvironmentRecoveryHandler } from './runtime-environment-recovery-handler'
 import { registerRuntimeEnvironmentRepairHandler } from './runtime-environment-repair-handler'
 import { advanceRuntimeEnvironmentTransportGeneration } from './runtime-environment-transport-generation'
@@ -37,11 +37,17 @@ import { registerQuirkydRuntimeMaintenanceHandlers } from './quirkyd-runtime-mai
 import { clearPublishedManagedServer } from '../ssh/ssh-renderer-broadcast'
 import { clearManagedServerNotes } from './runtime-environment-managed-tunnel'
 import { reconcileOrphanedRuntimeSessions } from './runtime-environment-session-reconcile'
+import { readSavedRuntimeEnvironmentIds } from './runtime-environment-saved-ids'
 import { registerRuntimeSshAccessHandlers } from '../runtime-ssh-access-handlers'
 import { retirePairedRuntimeBrowserClientHostEnvironment } from '../../browser/paired-runtime-browser-client-host-runtime'
 import { registerRuntimeEnvironmentBrowserClientHostHandler } from './runtime-environment-browser-client-host-handler'
+import {
+  forgetPortForwardsOfRemovedEnvironments,
+  registerRuntimeEnvironmentPortForwardHandlers
+} from './runtime-environment-port-forward-handlers'
 import { advanceRuntimeEnvironmentCapabilityIncarnation } from './runtime-environment-capability-evidence'
 import { watchRuntimeEnvironmentPreference } from './runtime-environment-preference'
+import { publishRuntimeEnvironmentCatalogChanged } from './runtime-environment-catalog-broadcast'
 import { resetDesktopBrowserBridgeEnvironment } from '../desktop-browser-bridge-reconcile'
 
 const remoteRuntimeSubscriptions = new Map<string, RetainedRemoteRuntimeSubscription>()
@@ -117,7 +123,11 @@ let stopPreferenceWatch: (() => void) | undefined
 
 export function registerRuntimeEnvironmentHandlers(store: Store): void {
   stopPreferenceWatch?.()
-  stopPreferenceWatch = watchRuntimeEnvironmentPreference(store, getUserDataPath())
+  stopPreferenceWatch = watchRuntimeEnvironmentPreference(store, getUserDataPath(), () => {
+    forgetPortForwardsOfRemovedEnvironments(readSavedRuntimeEnvironmentIds(getUserDataPath()))
+    // Renderers cache the catalog; CLI edits reach them only through this watch.
+    publishRuntimeEnvironmentCatalogChanged()
+  })
   for (const pending of pendingSubscriptions.values()) {
     pending.close()
   }
@@ -140,6 +150,7 @@ export function registerRuntimeEnvironmentHandlers(store: Store): void {
     getUserDataPath,
     getSettings: () => store.getSettings()
   })
+  registerRuntimeEnvironmentPortForwardHandlers({ getUserDataPath, store })
   registerRuntimeEnvironmentRecoveryHandler()
   registerRuntimeEnvironmentRepairHandler({
     getUserDataPath,
@@ -152,7 +163,7 @@ export function registerRuntimeEnvironmentHandlers(store: Store): void {
     sharedControl: (environmentId) =>
       handleManagedSharedControlRefusal(getUserDataPath(), environmentId),
     connectRequested: (environmentId) =>
-      forgetFailedManagedQuirkydPairingRepair(getUserDataPath(), environmentId)
+      forgetManagedQuirkydAutomaticFailures(getUserDataPath(), environmentId)
   })
   for (const environment of listEnvironments(getUserDataPath())) {
     if (!isRuntimeEnvironmentManuallyDisconnected(environment.id)) {

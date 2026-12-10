@@ -323,6 +323,7 @@ describe('account restart through renderer connection and host spawn', () => {
     const controller = {
       ...deps,
       managerRef: { current: manager },
+      terminalManager: manager,
       panePtyBindingsRef: { current: bindings },
       savedLayout: { ptyIdsByLeafId: { [leafId]: 'pty-old' } },
       consumePendingPaneAccountRestart: vi.fn(() => 'codex'),

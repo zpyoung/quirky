@@ -93,7 +93,10 @@ export const BOT_VERB_ARGS = {
   bot_forget: z.object({ fact: z.string().trim().min(1).max(300) }).strict(),
   bot_report: z
     .object({ text: z.string().trim().min(1).max(500), itemId: NonEmpty.optional() })
-    .strict()
+    .strict(),
+  bot_slack_reply: z.object({ text: z.string().min(1).max(3500) }).strict(),
+  bot_gmail_draft: z.object({ text: z.string().min(1).max(10_000) }).strict(),
+  bot_gmail_send: z.object({ draftId: z.uuid() }).strict()
 }
 
 /** Verbs only a bot has: its items, waits, memory, reports and questions. Each runs in this host. */
@@ -177,7 +180,7 @@ export const BOT_IN_HOST_VERBS = [
   inHostVerb({
     name: 'bot_remember',
     tier: 'core',
-    summary: 'Add one line your owner stated to MEMORY.md; work state belongs in items, not memory',
+    summary: 'Remember one owner-stated fact, or propose it for review from an outsider chat',
     effect: 'mutate',
     authority: 'free',
     args: BOT_VERB_ARGS.bot_remember
@@ -197,6 +200,31 @@ export const BOT_IN_HOST_VERBS = [
     effect: 'mutate',
     authority: 'free',
     args: BOT_VERB_ARGS.bot_report
+  }),
+  inHostVerb({
+    name: 'bot_slack_reply',
+    tier: 'core',
+    summary: 'Post text in this Slack thread. The channel can see it; do not share private data.',
+    effect: 'mutate',
+    authority: 'free',
+    args: BOT_VERB_ARGS.bot_slack_reply
+  }),
+  inHostVerb({
+    name: 'bot_gmail_draft',
+    tier: 'core',
+    summary: 'Create a Gmail reply draft for this thread. Drafting does not send email.',
+    effect: 'mutate',
+    authority: 'free',
+    args: BOT_VERB_ARGS.bot_gmail_draft
+  }),
+  inHostVerb({
+    name: 'bot_gmail_send',
+    tier: 'core',
+    summary:
+      'Send the exact reply previously drafted for this thread. Holds unless your owner has an exact recipient rule.',
+    effect: 'mutate',
+    authority: 'free',
+    args: BOT_VERB_ARGS.bot_gmail_send
   })
 ] as const
 

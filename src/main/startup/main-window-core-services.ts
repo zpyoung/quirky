@@ -1,3 +1,4 @@
+import { holdLaunchReconnectOptOuts } from '../ipc/ssh/ssh-host-user-disconnect'
 import type { BrowserWindow } from 'electron'
 import { registerCoreHandlers } from '../ipc/register-core-handlers/register-core-handlers'
 import { attachMainWindowServices } from '../window/attach-main-window-services'
@@ -54,6 +55,8 @@ export function attachMainWindowCoreServices(
   ) {
     throw new Error('Main window services must be initialized before attaching')
   }
+  // server status probes start inside registerCoreHandlers; held hosts must be marked first
+  holdLaunchReconnectOptOuts(store.getSshTargets())
   registerCoreHandlers(
     store,
     runtime,
@@ -122,6 +125,4 @@ export function attachMainWindowCoreServices(
   // Why: attach the durable renderer pull now, but launch the diagnostic process after first paint.
   initTccPromptNotice(window, { deferWatchUntilReadyToShow: true })
   rateLimits.attach(window)
-  // Why: quota probes spawn CLIs and hit network, so don't fetch immediately and compete with first paint; show/focus listeners refresh later.
-  rateLimits.start({ fetchImmediately: false })
 }

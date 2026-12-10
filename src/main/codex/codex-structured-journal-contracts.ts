@@ -6,6 +6,7 @@ import type { StructuredAgentSessionEventSink } from '../native-chat/agent-sessi
 import type { CodexStructuredSessionEvent } from './codex-structured-session-adapter'
 import type { CodexSubagentExecutions } from './codex-subagent-executions'
 import type { CodexThreadItem } from './codex-structured-item-translation'
+import type { CodexKeptTurn } from './codex-structured-thread-facts'
 import type { CodexHelperName } from './codex-collab-agent-item-translation'
 import type { StructuredAgentSessionCommandRun } from '../native-chat/agent-session-wire/structured-agent-session-adapter'
 
@@ -63,6 +64,9 @@ export type CodexJournalTranslator = {
   ) => CodexJournalTranslationAdmission
   resolvePrompt: (journalItemId: string) => void
   flush: () => void
+  flushRelayOutput: () => boolean
+  beginReplayWithoutSnapshot: () => void
+  seedKeptThread: (threadId: string, turns: readonly CodexKeptTurn[]) => void
   dispose: () => void
 }
 

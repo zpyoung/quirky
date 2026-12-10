@@ -1,16 +1,20 @@
 import {
   getServeFlagTypoError,
-  getServeOptionValidationError,
-  SERVE_BIND_REQUIRES_QUIRKYD
+  getServeOptionValidationError
 } from '../../shared/serve-option-validation'
+import { resolveQuirkydBindHost } from '../../shared/quirkyd-bind-address'
 
 export type ServeOptions = {
   json: boolean
   wsPort?: number
+  bind?: string
   pairingAddress: string | null
   noPairing: boolean
   mobilePairing: boolean
   grantDesktopControl: boolean
+  allowPublic: boolean
+  refusePublic: boolean
+  requireE2EEV2: boolean
   recipeJson: boolean
   projectRoot: string | null
 }
@@ -91,11 +95,9 @@ function hasFlag(argv: readonly string[], flags: readonly string[]): boolean {
   return argv.some((token) => flagNames.has(optionName(token)))
 }
 
+/** Parse and validate the serve options shared by direct CLI and Electron startup paths. */
 export function getServeOptions(argv: readonly string[]): ServeOptions {
   const optionsArgv = optionsBeforeTerminator(argv)
-  if (hasFlag(optionsArgv, ['--bind', '--serve-bind'])) {
-    throw new Error(SERVE_BIND_REQUIRES_QUIRKYD)
-  }
   const typoError = getServeFlagTypoError(optionsArgv)
   if (typoError) {
     throw new Error(typoError)
@@ -111,10 +113,14 @@ export function getServeOptions(argv: readonly string[]): ServeOptions {
     wsPort = parsedPort
   }
 
+  const rawBind = valueAfter(optionsArgv, ['--serve-bind', '--bind'], true, '--serve-bind')
+  const bind = rawBind === null ? undefined : resolveQuirkydBindHost(rawBind)
+
   const options: ServeOptions = {
     // The CLI uses `flags.has('json')`, so even `--json=false` enables JSON output.
     json: hasFlag(optionsArgv, ['--serve-json', '--json']),
     ...(wsPort !== undefined ? { wsPort } : {}),
+    ...(bind !== undefined ? { bind } : {}),
     pairingAddress: valueAfter(
       optionsArgv,
       ['--serve-pairing-address', '--pairing-address'],
@@ -127,6 +133,9 @@ export function getServeOptions(argv: readonly string[]): ServeOptions {
       '--serve-grant-desktop-control',
       '--grant-desktop-control'
     ]),
+    allowPublic: lastBooleanValue(optionsArgv, ['--serve-allow-public', '--allow-public']),
+    refusePublic: lastBooleanValue(optionsArgv, ['--serve-refuse-public', '--refuse-public']),
+    requireE2EEV2: lastBooleanValue(optionsArgv, ['--serve-require-e2ee-v2', '--require-e2ee-v2']),
     recipeJson: lastBooleanValue(optionsArgv, ['--serve-recipe-json', '--recipe-json']),
     projectRoot: valueAfter(
       optionsArgv,

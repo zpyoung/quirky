@@ -284,6 +284,8 @@ function getSharedControlConnection(
         environmentId,
         clientCapabilities: ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES,
         ...sharedControlEnvironmentPolicy(environmentId),
+        // Ws pongs can come from a relay hop or a runtime whose request path is stuck.
+        appHeartbeat: {},
         // Why wall clock: it advances across a suspend, so a pre-sleep answer reads as stale.
         onAnswered: () => {
           answeredAt = Date.now()

@@ -1,7 +1,12 @@
 import { BrowserNetworkTunnelSession } from '../../../browser/browser-network-tunnel-session'
 import { BrowserNetworkTunnelOutboundMemoryBudgetRegistry } from '../../../browser/browser-network-tunnel-outbound-memory-budget'
 import {
+  BROWSER_NETWORK_TUNNEL_LEGACY_FLOW_CONTROL,
+  BROWSER_NETWORK_TUNNEL_WINDOW_V2_FLOW_CONTROL
+} from '../../../browser/browser-network-tunnel-stream-state'
+import {
   browserNetworkExecutionHostKey,
+  guardRemoteBrowserNetworkConnect,
   type BrowserNetworkExecutionRouteResolver
 } from '../../../browser/browser-network-execution-route'
 import { resolveBrowserNetworkExecutionRoute } from '../../../browser/browser-network-execution-route-dispatch'
@@ -9,7 +14,8 @@ import { BrowserNetworkTunnelAttachParams } from '../../../../shared/browser-cli
 import {
   BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY,
   BROWSER_NETWORK_EXECUTION_HOSTS_RUNTIME_CAPABILITY,
-  BROWSER_NETWORK_TUNNEL_RUNTIME_CAPABILITY
+  BROWSER_NETWORK_TUNNEL_RUNTIME_CAPABILITY,
+  BROWSER_NETWORK_TUNNEL_WINDOW_V2_CAPABILITY
 } from '../../../../shared/protocol-version'
 import { getBrowserHostLeaseRegistry } from '../../browser-host/browser-host-lease-registry-instance'
 import { defineStreamingMethod } from '../core'
@@ -186,11 +192,18 @@ export function createBrowserNetworkTunnelMethods(
           params.browserHostClientId,
           tunnelIdentity.executionHostKey
         ])
+        const windowV2 = clientCapabilities.includes(BROWSER_NETWORK_TUNNEL_WINDOW_V2_CAPABILITY)
         try {
           session = new BrowserNetworkTunnelSession({
             tunnelGeneration: route.tunnelGeneration,
-            connect: executionRoute.connect,
+            connect:
+              params.executionHost.kind === 'native'
+                ? executionRoute.connect
+                : guardRemoteBrowserNetworkConnect(executionRoute.connect),
             sendBinary: (bytes) => sendBinary(bytes) !== false,
+            flowControl: windowV2
+              ? BROWSER_NETWORK_TUNNEL_WINDOW_V2_FLOW_CONTROL
+              : BROWSER_NETWORK_TUNNEL_LEGACY_FLOW_CONTROL,
             claimAggregateRetainedBytes: outboundMemory.claimApplicationBytes,
             onClose: () => {
               try {
@@ -209,7 +222,11 @@ export function createBrowserNetworkTunnelMethods(
             cleanup()
             return
           }
-          emit({ type: 'ready', tunnelGeneration: route.tunnelGeneration })
+          emit({
+            type: 'ready',
+            tunnelGeneration: route.tunnelGeneration,
+            ...(windowV2 ? { capabilities: [BROWSER_NETWORK_TUNNEL_WINDOW_V2_CAPABILITY] } : {})
+          })
           await closed
         } finally {
           signal?.removeEventListener('abort', cleanup)

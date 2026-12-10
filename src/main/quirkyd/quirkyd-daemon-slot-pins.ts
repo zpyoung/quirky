@@ -10,7 +10,7 @@ import {
   currentQuirkydPeerMachine,
   quirkydPeerPidIsJudgeableHere,
   type QuirkydPeerMachine
-} from './quirkyd-instance-lock'
+} from './quirkyd-lock-holder-locality'
 import { quirkydDataRootIsOnLocalDisk } from './quirkyd-data-root-locality'
 
 /** This machine, for telling a peer record's PID apart from one another machine issued. */

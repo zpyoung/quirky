@@ -466,7 +466,11 @@ describe('daemon-init: runRestartDaemon (7-step sequence)', () => {
 
     const requestMock = vi.fn(async (method: string) => {
       if (method === 'listSessions') {
-        return { sessions: [{ sessionId: 'live-1', isAlive: true }] }
+        return {
+          sessions: [{ sessionId: 'live-1', isAlive: true }],
+          liveRelays: 2,
+          runningRelays: 1
+        }
       }
       // `shutdown` RPC — daemon exits before reply lands; return undefined.
       return undefined
@@ -475,6 +479,7 @@ describe('daemon-init: runRestartDaemon (7-step sequence)', () => {
     const disconnectMock = vi.fn()
     const mod = await importFresh()
     await mod.initDaemonPtyProvider()
+    adapterInstances[0].getActiveSessionIds.mockReturnValue(['live-1'])
     daemonClientMock.mockImplementationOnce(function MockDaemonClientForShutdown() {
       return {
         ensureConnected: ensureConnectedMock,
@@ -506,12 +511,13 @@ describe('daemon-init: runRestartDaemon (7-step sequence)', () => {
       }
     })
 
-    await mod.restartDaemon()
+    await expect(mod.restartDaemon()).resolves.toEqual({ killedCount: 1 })
 
     // The shutdown RPC must have been issued with killSessions=true.
     expect(ensureConnectedMock).toHaveBeenCalled()
     expect(requestMock).toHaveBeenCalledWith('shutdown', {
-      killSessions: true
+      killSessions: true,
+      killChatRelays: true
     })
     // The fallback killStaleDaemon must NOT fire when the RPC path worked.
     expect(killStaleDaemonMock).not.toHaveBeenCalled()

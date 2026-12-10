@@ -12,11 +12,13 @@ import type * as SystemSshFileBinaryTransfer from '../system-transport/system-ss
 import type * as SystemSshFileTransfer from '../system-transport/system-ssh-file-transfer'
 import type * as SshGConfigResolution from '../config/ssh-g-config-resolution'
 
-vi.mock('ssh2', () => ({
-  BaseAgent: class {},
-  Client: class {},
-  createAgent: vi.fn(),
-  utils: { parseKey: vi.fn() }
+vi.mock('../ssh2-module-load', () => ({
+  loadSsh2: () => ({
+    BaseAgent: class {},
+    Client: class {},
+    createAgent: vi.fn(),
+    utils: { parseKey: vi.fn() }
+  })
 }))
 
 vi.mock('../system-transport/system-ssh-args', async (importOriginal) => ({

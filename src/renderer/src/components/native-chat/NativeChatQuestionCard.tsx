@@ -1,50 +1,42 @@
 import { ImeInput } from '@/lib/ime-text-field'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
 import { Textarea } from '@/components/ui/textarea'
-import { useRef, useState, type RefObject } from 'react'
-import { Check, Pencil, X } from 'lucide-react'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { useId, useRef, useState, type RefObject } from 'react'
+import { Check, ChevronLeft, ChevronRight, CircleHelp, Pencil } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { translate } from '@/i18n/i18n'
+import { isEditableTarget } from '@/lib/editable-target'
+import type { AgentJournalFreeTextInput } from '../../../../shared/agent-session-journal-types'
 import type { AskAnswerSelection, AskPrompt } from './native-chat-interactive-prompt'
 import { NativeChatPromptCollapseToggle } from './NativeChatPromptCollapse'
 import { useNativeChatPromptCardFocus } from './use-native-chat-prompt-card-focus'
 import { useNativeChatQuestionAutoAdvance } from './use-native-chat-question-auto-advance'
 import { useNativeChatQuestionKeys } from './use-native-chat-question-keys'
-import { isEditableTarget } from '@/lib/editable-target'
-import type { AgentJournalFreeTextInput } from '../../../../shared/agent-session-journal-types'
 
 export type NativeChatQuestionCardProps = {
   prompt: AskPrompt
-  /** Whether the snapshotted answer is still being delivered to the agent. */
   isSubmitting?: boolean
   isCancelling?: boolean
-  /** Deliver the chosen answer (per-question option indices + free text). */
   onAnswer: (selections: AskAnswerSelection[]) => void
   allowOther?: boolean | readonly boolean[]
   freeTextInputs?: readonly (AgentJournalFreeTextInput | undefined)[]
+  /** Structured hosts require an answer for every question in the batch. */
+  requireAllAnswers?: boolean
+  renderQuestion?: (question: string) => React.ReactNode
   /** Dismiss the prompt (sends Escape to the agent). */
   onCancel: () => void
   /** Fold the card to a strip and give the input back, writing nothing; Escape does too. */
   onCollapse?: () => void
   /** Take focus when the card takes the input region; number keys pick while it holds. */
   shouldFocus?: boolean
-  /** Exposes the free-text row so pane-level Paste can target it while the
-   *  card replaces the composer. */
   answerInputRef?: RefObject<HTMLInputElement | null>
 }
 
-// Selection entry for the typed answer (never a real option index), so a single-select
-// question holds exactly one choice: an option or the typed answer.
 const TYPED_ANSWER = -1
 
-/**
- * Native renderer for an agent's AskUserQuestion prompt: a numbered pick-list
- * (mobile/Claude-Code parity) with a header + close, a hover-highlighted row per
- * option, and an optional free-text row for a custom answer. Single-select
- * holds one answer (an option or the typed text, whichever was chosen last) and
- * picking an option moves on by itself; multi-select toggles options, adds any typed
- * text, and confirms via the trailing action. Number keys pick the numbered row.
- * Multi-question prompts step through tabs across the top. Neutral shadcn tokens.
- */
+/** Single-select choices advance; multi-select and typed answers wait for confirmation. */
 export function NativeChatQuestionCard({
   prompt,
   isSubmitting = false,
@@ -52,40 +44,41 @@ export function NativeChatQuestionCard({
   onAnswer,
   allowOther = true,
   freeTextInputs,
+  requireAllAnswers = false,
+  renderQuestion,
   onCancel,
   onCollapse,
   shouldFocus = false,
   answerInputRef
 }: NativeChatQuestionCardProps): React.JSX.Element {
   const cardRef = useRef<HTMLDivElement>(null)
+  const titleId = useId()
   const autoAdvance = useNativeChatQuestionAutoAdvance()
   const [index, setIndex] = useState(0)
-  useNativeChatPromptCardFocus(cardRef, shouldFocus, index)
-  // Keep option identity by index: labels are display text and are not guaranteed
-  // unique, while Claude's selector commits the numbered row (STA-1860).
   const [selections, setSelections] = useState<number[][]>(() => prompt.questions.map(() => []))
   const [otherText, setOtherText] = useState<string[]>(() =>
     prompt.questions.map((_, qi) => freeTextInputs?.[qi]?.initialValue ?? '')
   )
+  useNativeChatPromptCardFocus(cardRef, shouldFocus, index)
 
   const total = prompt.questions.length
   const isLast = index === total - 1
   const q = prompt.questions[index]!
+  const busy = isSubmitting || isCancelling
+  const selected = selections[index] ?? []
   const questionAllowsOther = Array.isArray(allowOther) ? (allowOther[index] ?? false) : allowOther
   const freeTextInput = freeTextInputs?.[index]
-  const fieldTakesFocus = q.options.length === 0 || undefined
   const answerPlaceholder =
     freeTextInput?.placeholder ??
     translate('components.native-chat.question.otherPlaceholder', 'Type your answer')
-  const acceptsEmpty = (qi: number): boolean =>
-    freeTextInputs?.[qi]?.allowEmpty === true && prompt.questions[qi]?.options.length === 0
+
   const typedText = (qi: number, oth = otherText): string =>
     freeTextInputs?.[qi]?.allowEmpty ? (oth[qi] ?? '') : (oth[qi] ?? '').trim()
 
-  // Picking an option replaces a chosen typed answer on single-select; the text stays in
-  // the field, unsent, until the user types or clicks there again.
+  // The draft survives picking a listed option, but is not sent unless chosen again.
   const typedAnswerChosen = (qi: number, sel = selections, oth = otherText): boolean =>
-    acceptsEmpty(qi) || ((sel[qi] ?? []).includes(TYPED_ANSWER) && typedText(qi, oth).length > 0)
+    (freeTextInputs?.[qi]?.allowEmpty === true && prompt.questions[qi]?.options.length === 0) ||
+    ((sel[qi] ?? []).includes(TYPED_ANSWER) && typedText(qi, oth).length > 0)
 
   const chooseTypedAnswer = (qi: number): void => {
     setSelections((prev) => {
@@ -98,134 +91,140 @@ export function NativeChatQuestionCard({
     })
   }
 
-  const pickedOptions = (qi: number, sel = selections): number[] =>
-    (sel[qi] ?? []).filter((choice) => choice !== TYPED_ANSWER)
-
   const setOther = (qi: number, value: string): void => {
+    if (busy) {
+      return
+    }
     autoAdvance.cancel()
     setOtherText((prev) => {
       const next = [...prev]
       next[qi] = value
       return next
     })
-    if (value.trim().length > 0) {
+    if ((freeTextInput?.allowEmpty ? value : value.trim()).length > 0) {
       chooseTypedAnswer(qi)
     }
   }
 
-  // The resolved answer for a question: picked labels plus the typed answer when chosen.
-  const answerFor = (qi: number, sel = selections, oth = otherText): string => {
-    const question = prompt.questions[qi]
-    const picked = pickedOptions(qi, sel)
-      .map((optionIndex) => question?.options[optionIndex]?.label ?? '')
-      .filter((label) => label.length > 0)
-    const other = typedAnswerChosen(qi, sel, oth) ? typedText(qi, oth) : ''
-    return [...picked, ...(other ? [other] : [])].join(', ')
-  }
-
-  const currentAnswered = answerFor(index).length > 0 || acceptsEmpty(index)
+  const answeredAt = (qi: number, sel = selections, oth = otherText): boolean =>
+    (sel[qi] ?? []).some((choice) => choice !== TYPED_ANSWER) || typedAnswerChosen(qi, sel, oth)
+  const currentAnswered = answeredAt(index)
   const currentTypedAnswerChosen = typedAnswerChosen(index)
+  const anyAnswered = prompt.questions.some((_, i) => answeredAt(i))
+  const fieldTakesFocus = q.options.length === 0 || (!q.multiSelect && currentTypedAnswerChosen)
+  const focusOption = fieldTakesFocus ? -1 : (selected.find((pick) => pick >= 0) ?? 0)
 
-  const submitAll = (sel: number[][], oth: string[]): void => {
-    const resolved: AskAnswerSelection[] = prompt.questions.map((_, i) => {
-      return {
-        indices: pickedOptions(i, sel),
-        other: typedAnswerChosen(i, sel, oth) ? typedText(i, oth) : ''
-      }
-    })
-    const anyAnswered = resolved.some(
-      (s, i) => s.indices.length > 0 || (s.other ?? '').length > 0 || acceptsEmpty(i)
-    )
-    if (anyAnswered) {
-      onAnswer(resolved)
+  const goTo = (questionIndex: number): void => {
+    if (busy || questionIndex < 0 || questionIndex >= total || questionIndex === index) {
+      return
     }
+    autoAdvance.cancel()
+    const card = cardRef.current
+    if (card?.contains(card.ownerDocument.activeElement)) {
+      card.focus({ preventScroll: true })
+    }
+    setIndex(questionIndex)
   }
 
-  // Advance to the next question, or submit on the last one — always from an
-  // explicit snapshot so a just-committed single-select pick isn't lost to the
-  // async setState.
+  // Use the just-picked snapshot, not the state from before the click.
   const advanceOrSubmit = (sel: number[][], oth: string[]): void => {
-    if (isLast) {
-      submitAll(sel, oth)
-    } else {
-      setIndex((i) => Math.min(i + 1, total - 1))
+    if (!isLast) {
+      goTo(index + 1)
+      return
     }
+    if (requireAllAnswers) {
+      const missing = prompt.questions.findIndex((_, i) => !answeredAt(i, sel, oth))
+      if (missing !== -1) {
+        goTo(missing)
+        return
+      }
+    }
+    onAnswer(
+      prompt.questions.map((_, i) => ({
+        indices: (sel[i] ?? []).filter((choice) => choice !== TYPED_ANSWER),
+        other: typedAnswerChosen(i, sel, oth) ? typedText(i, oth) : ''
+      }))
+    )
   }
 
-  // A single-select pick answers the question, so the card moves on after a beat that
-  // shows the row chosen; picking it again in that beat takes the answer back.
   const pickOption = (optionIndex: number): void => {
-    const cur = selections[index] ?? []
-    const picked = !cur.includes(optionIndex)
-    const chosen = !picked
-      ? cur.filter((pickedIndex) => pickedIndex !== optionIndex)
+    if (busy) {
+      return
+    }
+    const picked = selected.includes(optionIndex)
+    if (picked && !q.multiSelect) {
+      return
+    }
+    const chosen = picked
+      ? selected.filter((choice) => choice !== optionIndex)
       : q.multiSelect
-        ? [...cur, optionIndex].sort((a, b) => a - b)
+        ? [...selected, optionIndex].sort((a, b) => a - b)
         : [optionIndex]
     const next = selections.map((s, i) => (i === index ? chosen : s))
     setSelections(next)
     autoAdvance.cancel()
-    if (picked && !q.multiSelect) {
+    if (!q.multiSelect) {
       autoAdvance.schedule(() => advanceOrSubmit(next, otherText))
     }
   }
-  useNativeChatQuestionKeys(cardRef, shouldFocus && !isSubmitting, q.options.length, pickOption)
 
-  // Trailing action (also fired by Enter). On any non-final question this just
-  // advances — "Next" when answered, "Skip" when not — so skipping one question
-  // never discards answers already given on the others. Only the final question
-  // submits; an explicit Skip click there with nothing answered anywhere
-  // dismisses, but a reflexive Enter in the empty field is a no-op so it can't
-  // throw away the whole prompt.
   const confirm = (fromKeyboard = false): void => {
-    autoAdvance.cancel()
-    if (!isLast) {
-      advanceOrSubmit(selections, otherText)
+    if (busy || (requireAllAnswers && !currentAnswered)) {
       return
     }
-    const anyAnswered = prompt.questions.some((_, i) => answerFor(i).length > 0 || acceptsEmpty(i))
-    if (anyAnswered) {
-      submitAll(selections, otherText)
+    autoAdvance.cancel()
+    if (!isLast || anyAnswered) {
+      advanceOrSubmit(selections, otherText)
     } else if (!fromKeyboard) {
       onCancel()
     }
   }
+  useNativeChatQuestionKeys(cardRef, {
+    enabled: !busy,
+    paneNumberKeys: shouldFocus,
+    optionCount: q.options.length,
+    step: index,
+    goTo,
+    onPick: pickOption,
+    onEnter: (optionIndex) => {
+      if (!q.multiSelect && selected.includes(optionIndex)) {
+        confirm(true)
+      } else {
+        pickOption(optionIndex)
+      }
+    }
+  })
 
-  // Leaving the question by any other route drops a pending auto-advance.
-  const goTo = (questionIndex: number): void => {
-    autoAdvance.cancel()
-    setIndex(questionIndex)
-  }
-  const cancel = (): void => {
-    autoAdvance.cancel()
-    onCancel()
-  }
   const collapse = onCollapse
     ? (): void => {
         autoAdvance.cancel()
         onCollapse()
       }
     : undefined
+  const affirmative = requireAllAnswers || currentAnswered || (isLast && anyAnswered)
+  const label = isSubmitting
+    ? translate('components.native-chat.question.sending', 'Sending…')
+    : !affirmative
+      ? translate('components.native-chat.question.skip', 'Skip')
+      : isLast
+        ? translate('components.native-chat.question.send', 'Submit')
+        : translate('components.native-chat.question.next', 'Next')
 
   return (
-    // Part of the composer: docked in the bottom input region, matching the
-    // composer's width and padding, rendered as the "ask" dialog card directly
-    // above the text input. Its free-text row is the answer input.
     <div
       ref={cardRef}
       data-native-chat-prompt-card-focus={shouldFocus || undefined}
       role="group"
-      aria-label={q.question}
+      aria-labelledby={titleId}
+      aria-busy={busy}
       tabIndex={-1}
-      className="shrink-0 bg-chat-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-      aria-busy={isSubmitting}
+      className="min-w-0 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       onKeyDown={(event) => {
-        // Why not from a text field: Escape there is editing, and collapsing would hide the draft.
         if (
           event.key === 'Escape' &&
           !event.nativeEvent.isComposing &&
           collapse &&
-          !isSubmitting &&
+          !busy &&
           !isEditableTarget(event.target)
         ) {
           event.preventDefault()
@@ -234,172 +233,196 @@ export function NativeChatQuestionCard({
         }
       }}
     >
-      <div className="mx-auto w-full max-w-(--chat-content-max-width) px-3 pt-2 pb-4 sm:px-4">
-        {total > 1 ? (
-          <div className="mb-2 flex gap-1 overflow-x-auto pb-1 scrollbar-sleek">
-            {prompt.questions.map((qq, i) => (
-              <button
-                key={i}
-                type="button"
-                disabled={isSubmitting}
-                onClick={() => goTo(i)}
-                className={cn(
-                  'flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs font-medium disabled:pointer-events-none',
-                  i === index
-                    ? 'bg-accent text-accent-foreground'
-                    : 'text-muted-foreground hover:text-foreground'
-                )}
-              >
-                <span className="max-w-[10rem] truncate">
-                  {qq.header ||
-                    translate('components.native-chat.question.step', 'Step {{value0}}', {
-                      value0: i + 1
-                    })}
-                </span>
-                {answerFor(i).length > 0 ? (
-                  <Check className="size-3 text-primary" strokeWidth={3} />
-                ) : null}
-              </button>
-            ))}
-          </div>
-        ) : null}
-
-        <div className="overflow-hidden rounded-lg border border-input bg-card shadow-xs">
-          <div className="flex items-start gap-2 px-3.5 py-2.5">
-            <p
-              data-testid="native-chat-question-card-title"
-              className="min-w-0 flex-1 break-words text-sm font-semibold text-foreground"
-            >
-              {q.question}
-            </p>
-            {collapse ? (
-              <NativeChatPromptCollapseToggle
-                expanded
-                disabled={isSubmitting}
-                onToggle={collapse}
-              />
+      <Card className="gap-0 border-primary py-0 shadow-xs">
+        <header className="flex flex-wrap items-start gap-2 border-b border-border px-4 py-3">
+          <CircleHelp aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary" />
+          <div className="min-w-36 flex-1">
+            {q.header ? (
+              <p className="text-2xs uppercase tracking-wide text-muted-foreground">{q.header}</p>
             ) : null}
-            <button
-              type="button"
-              onClick={cancel}
-              disabled={isCancelling}
-              aria-label={translate('components.native-chat.question.cancel', 'Cancel')}
-              className="flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            <div
+              id={titleId}
+              data-testid="native-chat-question-card-title"
+              className="scrollbar-sleek max-h-[4lh] overflow-y-auto text-sm font-semibold [overflow-wrap:anywhere]"
             >
-              <X className="size-4" />
-            </button>
+              {renderQuestion ? renderQuestion(q.question) : q.question}
+            </div>
           </div>
+          {total > 1 ? (
+            <div className="ml-auto flex shrink-0 items-center gap-1">
+              {currentAnswered ? (
+                <Check
+                  aria-label={translate('components.native-chat.question.answered', 'Answered')}
+                  className="size-3.5 text-primary"
+                />
+              ) : null}
+              <span className="text-xs whitespace-nowrap text-muted-foreground">
+                {translate('components.native-chat.question.stepOf', '{{value0}} of {{value1}}', {
+                  value0: index + 1,
+                  value1: total
+                })}
+              </span>
+              <QuestionStepButton
+                direction="previous"
+                disabled={busy || index === 0}
+                onClick={() => goTo(index - 1)}
+              />
+              <QuestionStepButton
+                direction="next"
+                disabled={busy || isLast}
+                onClick={() => goTo(index + 1)}
+              />
+            </div>
+          ) : null}
+          {collapse ? (
+            <NativeChatPromptCollapseToggle expanded disabled={busy} onToggle={collapse} />
+          ) : null}
+        </header>
 
-          {/* Scroll only kicks in on long option lists; the sleek scrollbar rides
-              the card's right edge instead of crowding the choices. */}
-          <div className="max-h-[50vh] divide-y divide-border/60 overflow-y-auto border-t border-border scrollbar-sleek">
+        {q.options.length > 0 ? (
+          <div className="scrollbar-sleek flex max-h-[25vh] flex-col gap-2 overflow-y-auto px-4 py-3">
             {q.options.map((opt, i) => (
               <OptionRow
                 key={`${i}:${opt.label}`}
-                badge={String(i + 1)}
-                initialFocus={i === 0}
+                badge={i + 1}
+                initialFocus={i === focusOption}
                 label={opt.label}
                 description={opt.description}
-                selected={(selections[index] ?? []).includes(i)}
-                disabled={isSubmitting}
+                selected={selected.includes(i)}
+                disabled={busy}
                 onSelect={() => pickOption(i)}
               />
             ))}
-            <div className="flex items-center gap-3 px-3.5 py-2.5">
-              {questionAllowsOther ? (
-                <>
-                  <span
-                    className={cn(
-                      'flex size-6 shrink-0 items-center justify-center rounded-md',
-                      currentTypedAnswerChosen
-                        ? 'bg-primary text-primary-foreground'
-                        : 'bg-muted text-muted-foreground'
-                    )}
-                  >
-                    {currentTypedAnswerChosen ? (
-                      <Check className="size-3.5" strokeWidth={3} />
-                    ) : (
-                      <Pencil className="size-3.5" />
-                    )}
-                  </span>
-                  {/* No `/` or `@` picker here — that autocomplete belongs to the composer,
-                      which this card replaces. What you type is delivered verbatim as the
-                      AskUserQuestion tool result: it reaches the model but never the command
-                      parser, so `/compact` and friends are inert, while a skill name can
-                      still be acted on. */}
-                  {freeTextInput?.multiline ? (
-                    <Textarea
-                      data-native-chat-prompt-card-focus-target={fieldTakesFocus}
-                      disabled={isSubmitting}
-                      value={otherText[index]}
-                      onChange={(e) => setOther(index, e.target.value)}
-                      onClick={autoAdvance.cancel}
-                      placeholder={answerPlaceholder}
-                    />
-                  ) : (
-                    <ImeInput
-                      ref={answerInputRef}
-                      data-native-chat-prompt-card-focus-target={fieldTakesFocus}
-                      disabled={isSubmitting}
-                      value={otherText[index]}
-                      onChange={(e) => setOther(index, e.target.value)}
-                      // Click, not focus: tabbing through the field toward Submit must not
-                      // replace the option the user just picked.
-                      onClick={() => {
-                        autoAdvance.cancel()
-                        if ((otherText[index] ?? '').trim().length > 0) {
-                          chooseTypedAnswer(index)
-                        }
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault()
-                          confirm(true)
-                        }
-                      }}
-                      placeholder={answerPlaceholder}
-                      className={cn(
-                        'min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground/60 disabled:cursor-default disabled:opacity-50',
-                        currentTypedAnswerChosen || !otherText[index]
-                          ? 'text-foreground'
-                          : 'text-muted-foreground'
-                      )}
-                    />
-                  )}
-                </>
-              ) : (
-                <span className="flex-1" />
-              )}
-              <button
-                type="button"
-                disabled={isSubmitting}
-                onClick={() => confirm()}
+          </div>
+        ) : null}
+        <footer
+          className={cn(
+            'flex flex-wrap items-end justify-end gap-2 px-4 py-2',
+            q.options.length > 0 && 'border-t border-border'
+          )}
+        >
+          {questionAllowsOther ? (
+            <div className="flex min-w-36 flex-1 items-center gap-2 self-center">
+              <span
                 className={cn(
-                  'shrink-0 whitespace-nowrap rounded-md px-3 py-1 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default disabled:opacity-50',
-                  currentAnswered
-                    ? 'bg-primary text-primary-foreground hover:bg-primary/90'
-                    : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground'
+                  'flex size-6 shrink-0 items-center justify-center rounded-md',
+                  currentTypedAnswerChosen
+                    ? 'bg-primary text-primary-foreground'
+                    : 'bg-muted text-muted-foreground'
                 )}
               >
-                {isSubmitting
-                  ? translate('components.native-chat.question.sending', 'Sending…')
-                  : currentAnswered
-                    ? isLast
-                      ? translate('components.native-chat.question.send', 'Submit')
-                      : translate('components.native-chat.question.next', 'Next')
-                    : translate('components.native-chat.question.skip', 'Skip')}
-              </button>
+                {currentTypedAnswerChosen ? (
+                  <Check aria-hidden="true" className="size-3.5" />
+                ) : (
+                  <Pencil aria-hidden="true" className="size-3.5" />
+                )}
+              </span>
+              {/* Answers go to the provider, not the composer's command parser. */}
+              {freeTextInput?.multiline ? (
+                <Textarea
+                  data-native-chat-prompt-card-focus-target={fieldTakesFocus || undefined}
+                  disabled={busy}
+                  value={otherText[index]}
+                  onChange={(e) => setOther(index, e.target.value)}
+                  onClick={autoAdvance.cancel}
+                  placeholder={answerPlaceholder}
+                  aria-label={answerPlaceholder}
+                  className="scrollbar-sleek max-h-[20vh] min-w-0"
+                />
+              ) : (
+                <ImeInput
+                  ref={answerInputRef}
+                  data-native-chat-prompt-card-focus-target={fieldTakesFocus || undefined}
+                  disabled={busy}
+                  value={otherText[index]}
+                  onChange={(e) => setOther(index, e.target.value)}
+                  // Tabbing past the field must not replace an already picked option.
+                  onClick={() => {
+                    if (!busy) {
+                      autoAdvance.cancel()
+                      if (typedText(index).length > 0) {
+                        chooseTypedAnswer(index)
+                      }
+                    }
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault()
+                      if (!e.repeat) {
+                        confirm(true)
+                      }
+                    }
+                  }}
+                  placeholder={answerPlaceholder}
+                  aria-label={answerPlaceholder}
+                  className={cn(
+                    'h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50',
+                    currentTypedAnswerChosen || !otherText[index]
+                      ? 'text-foreground'
+                      : 'text-muted-foreground'
+                  )}
+                />
+              )}
             </div>
-          </div>
-        </div>
-
-        {total > 1 ? (
-          <p className="mt-2 text-right text-xs text-muted-foreground">
-            {index + 1}/{total}
-          </p>
-        ) : null}
-      </div>
+          ) : null}
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            disabled={busy}
+            onClick={() => {
+              autoAdvance.cancel()
+              onCancel()
+            }}
+          >
+            {translate('components.native-chat.question.cancel', 'Cancel')}
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant={affirmative ? 'default' : 'outline'}
+            disabled={busy || (requireAllAnswers && !currentAnswered)}
+            onClick={() => confirm()}
+          >
+            {label}
+          </Button>
+        </footer>
+      </Card>
     </div>
+  )
+}
+
+function QuestionStepButton({
+  direction,
+  disabled,
+  onClick
+}: {
+  direction: 'previous' | 'next'
+  disabled: boolean
+  onClick: () => void
+}): React.JSX.Element {
+  const previous = direction === 'previous'
+  const label = previous
+    ? translate('components.native-chat.question.previous', 'Previous question')
+    : translate('components.native-chat.question.nextQuestion', 'Next question')
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          aria-label={label}
+          disabled={disabled}
+          onClick={onClick}
+        >
+          {previous ? <ChevronLeft /> : <ChevronRight />}
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent side="top" sideOffset={4}>
+        {label}
+      </TooltipContent>
+    </Tooltip>
   )
 }
 
@@ -412,7 +435,7 @@ function OptionRow({
   disabled,
   onSelect
 }: {
-  badge: string
+  badge: number
   initialFocus: boolean
   label: string
   description?: string
@@ -421,17 +444,16 @@ function OptionRow({
   onSelect: () => void
 }): React.JSX.Element {
   return (
-    <button
+    <Button
       type="button"
+      variant="ghost"
       disabled={disabled}
       onClick={onSelect}
-      // Selection is otherwise only the visual check/badge swap; expose it to
-      // assistive tech.
       aria-pressed={selected}
       data-native-chat-prompt-card-focus-target={initialFocus || undefined}
       className={cn(
-        'flex w-full items-start gap-3 px-3.5 py-2.5 text-left transition-colors focus:bg-accent focus:outline-none disabled:pointer-events-none',
-        selected ? 'bg-accent' : 'hover:bg-accent'
+        'h-auto w-full items-start justify-start gap-3 whitespace-normal border px-3 py-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+        selected ? 'border-primary bg-accent focus-visible:border-primary' : 'border-border'
       )}
     >
       <span
@@ -440,14 +462,18 @@ function OptionRow({
           selected ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'
         )}
       >
-        {selected ? <Check className="size-3.5" strokeWidth={3} /> : badge}
+        {selected ? <Check aria-hidden="true" className="size-3.5" /> : badge}
       </span>
       <span className="min-w-0">
-        <span className="block break-words text-sm text-foreground">{label}</span>
+        <span className="block text-sm font-medium text-card-foreground [overflow-wrap:anywhere]">
+          {label}
+        </span>
         {description ? (
-          <span className="block break-words text-xs text-muted-foreground">{description}</span>
+          <span className="block whitespace-pre-wrap text-xs font-normal text-muted-foreground [overflow-wrap:anywhere]">
+            {description}
+          </span>
         ) : null}
       </span>
-    </button>
+    </Button>
   )
 }
