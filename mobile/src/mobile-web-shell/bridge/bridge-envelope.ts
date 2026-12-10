@@ -18,6 +18,7 @@ export {
   BRIDGE_FAULT_GRANT,
   BRIDGE_FOREGROUND_NUDGE_REASONS,
   BRIDGE_ID_PATTERN,
+  BRIDGE_LONG_EXTERNAL_LINK_GRANT,
   BRIDGE_NAVIGATE_BACK_NOTIFY,
   BRIDGE_PROTOCOL_VERSION,
   BRIDGE_RPC_ENVELOPE_GRANT
@@ -115,6 +116,11 @@ export const BridgeInitHostSchema = z.object({
 
 export type BridgeInitHost = z.infer<typeof BridgeInitHostSchema>
 
+// The app's resolved light/dark scheme, so the page paints the same palette as the native chrome around it.
+export const BridgeColorSchemeSchema = z.enum(['light', 'dark'])
+
+export type BridgeColorScheme = z.infer<typeof BridgeColorSchemeSchema>
+
 /** The allowlisted keys as the app holds them right now. Absent keys are absent, never empty. */
 export const BridgeInitStorageSchema = z
   .record(
@@ -171,7 +177,8 @@ const replyPartSchema = z.object({
 const BridgeClientMessageSchema = z.discriminatedUnion('type', [
   z.object({
     v: versionSchema,
-    type: z.literal('ready')
+    type: z.literal('ready'),
+    appInactiveFrames: z.literal(true).optional().catch(undefined)
   }),
   z.object({
     v: versionSchema,
@@ -258,6 +265,7 @@ const BridgeHostMessageSchema = z.union([
   // One Back press, and nothing else: the shell pops what it pushed, so a frame naming where to go
   // back to would be naming a screen the page cannot see.
   z.object({ v: versionSchema, type: z.literal(BRIDGE_BACK_FRAME) }),
+  z.object({ v: versionSchema, type: z.literal('appInactive') }),
   z.object({
     v: versionSchema,
     type: z.literal('end'),
@@ -282,6 +290,8 @@ const BridgeHostMessageSchema = z.union([
     safeAreaInsets: BridgeSafeAreaInsetsSchema.optional(),
     /** The keyboard height native screens read on the shell's OS; absent reads as 0. */
     keyboardInset: BridgeKeyboardInsetSchema.optional(),
+    // Older pages strip this key; salvage an unknown future scheme so it cannot invalidate the whole init.
+    colorScheme: salvagedOptional('colorScheme', BridgeColorSchemeSchema).optional(),
     host: BridgeInitHostSchema.optional(),
     storage: BridgeInitStorageSchema.optional(),
     /**

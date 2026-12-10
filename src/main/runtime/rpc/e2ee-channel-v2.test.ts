@@ -15,6 +15,11 @@ import { deriveSharedKey } from '../../../shared/e2ee-crypto'
 import type { RpcBinarySendResult } from './rpc-binary-sender'
 import { E2EEChannel } from './e2ee-channel'
 import { deriveMobileE2EEV2KeySchedule } from '../../../shared/mobile-e2ee-v2-node-key-schedule'
+import {
+  COMPRESSED_FRAMES_CLIENT_CAPABILITY,
+  inflateCompressedFrame
+} from '../../../shared/paired-e2ee-compressed-frame'
+import { NODE_COMPRESSED_FRAME_CODEC } from '../../../shared/paired-e2ee-node-compressed-frame'
 
 const server = nacl.box.keyPair.fromSecretKey(new Uint8Array(32).fill(1))
 const client = nacl.box.keyPair.fromSecretKey(new Uint8Array(32).fill(2))
@@ -265,14 +270,17 @@ describe('E2EEChannel v2', () => {
     expect(replayedMutation).not.toHaveBeenCalled()
   })
 
-  it('preserves one queued counter order across text and binary replies', () => {
+  it('drains queued text and once-compressed terminal replies in counter order', () => {
     const ctx = setup()
     const { schedule } = startV2(ctx)
     authenticate(ctx, schedule)
+    ctx.channel.clientCapabilities = [COMPRESSED_FRAMES_CLIENT_CAPABILITY]
+    // Keep the first gzip frame above the compression threshold so double encoding is observable.
+    const terminal = Buffer.from('\x1b[32m$ pnpm test\x1b[0m ok\r\n'.repeat(96 * 1024))
     ctx.ws.bufferedAmount = 9 * 1024 * 1024
     ctx.channel.onMessage((_request, textReply, binaryReply) => {
       textReply('one')
-      binaryReply(new Uint8Array([2]))
+      binaryReply(terminal, { compressible: true })
     })
     ctx.channel.handleRawMessage(clientText('{"method":"status.get"}', schedule, 1n))
     expect(ctx.ws.sent).toHaveLength(2)
@@ -282,9 +290,9 @@ describe('E2EEChannel v2', () => {
     expect(
       new TextDecoder().decode(openServerFrame(ctx.ws.sent[2]!.data, 'text', schedule, 1n)!)
     ).toBe('one')
-    expect(openServerFrame(ctx.ws.sent[3]!.data, 'binary', schedule, 2n)).toEqual(
-      new Uint8Array([2])
-    )
+    const packed = openServerFrame(ctx.ws.sent[3]!.data, 'binary', schedule, 2n)!
+    const inflated = inflateCompressedFrame(packed, NODE_COMPRESSED_FRAME_CODEC)
+    expect(inflated?.kind === 'binary' && terminal.equals(inflated.bytes)).toBe(true)
     expect(ctx.ws.sent[3]!.options).toEqual({ binary: true })
   })
 

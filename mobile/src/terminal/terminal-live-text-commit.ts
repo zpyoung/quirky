@@ -1,5 +1,9 @@
 import { getTerminalLiveSpecialKeyBytes } from './terminal-live-input'
 import { readUtf8CodePointAt } from '../../../src/shared/utf8-byte-limits'
+import {
+  TERMINAL_CSI_U_CTRL_ENTER_INPUT,
+  TERMINAL_KITTY_SHIFT_ENTER_INPUT
+} from '../../../src/shared/terminal-modified-enter-encoding'
 
 export type TerminalLiveSpecialKeyDecision =
   | { readonly kind: 'ignore' }
@@ -60,7 +64,11 @@ export function getTerminalLiveSpecialKeyDecision({
  * the end of this one.
  */
 export function terminalLiveAccessoryInputEndsLine(bytes: string): boolean {
-  return bytes.endsWith('\r')
+  return (
+    bytes.endsWith('\r') ||
+    bytes === TERMINAL_CSI_U_CTRL_ENTER_INPUT ||
+    bytes === TERMINAL_KITTY_SHIFT_ENTER_INPUT
+  )
 }
 
 export function getTerminalLiveAccessoryBytesDecision({

@@ -1,12 +1,13 @@
 import { StyleSheet } from 'react-native'
 import { colors, radii, spacing, typography } from '../../theme/mobile-theme'
+import { themedStyleSheet } from '../../theme/themed-styles'
 import { TEXT_INPUT_FONT_SIZE } from '../../platform/text-input-font-size'
 
 // Fixed inline-dock width (KTD2/U4): leaves the diff >= ~380px within the 700px
 // breakpoint where docking engages.
 export const PR_SIDEBAR_DOCK_WIDTH = 320
 
-export const mobilePrSidebarStyles = StyleSheet.create({
+export const mobilePrSidebarStyles = themedStyleSheet(() => ({
   // The inline-docked column lives in the screen's flex row beside the diff.
   dockColumn: {
     width: PR_SIDEBAR_DOCK_WIDTH,
@@ -321,4 +322,4 @@ export const mobilePrSidebarStyles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.sm
   }
-})
+}))

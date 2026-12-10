@@ -1,8 +1,11 @@
 import { memo, type ReactNode } from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { Pressable, Text, View } from 'react-native'
+import { agentNoUpdateLabel } from '../../../src/shared/agent-row-decay-state'
 import type { RuntimeWorktreeAgentRow } from '../../../src/shared/runtime-types'
 import { withoutNativeChatVisualDirectiveLines } from '../../../src/shared/native-chat-visual-directive'
 import { colors, spacing } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import {
   agentDisplayLabel,
   agentDotState,
@@ -42,6 +45,7 @@ function WorktreeAgentRowComponent({
   onPress,
   trailing
 }: Props) {
+  useMobileColorScheme()
   const dotState = childRow?.displayState ?? agentDotState(agent, now)
   // A visual line renders only in the transcript; the row shows the words around it, and a reply
   // that is only a visual falls back like an empty one.
@@ -55,7 +59,13 @@ function WorktreeAgentRowComponent({
   const chat = mobileChatIdentityOf(agent)
   const childText = childRow ? mobileAgentChildRowText(childRow, now) : null
   const timeAt = childRow ? childRow.firstObservedAt : agentRowTimeAt(agent)
-  const ts = childRow && timeAt <= 0 ? '' : formatTimeAgo(timeAt, now)
+  // Like desktop, a silent row reports how long since its last update, not when its turn began.
+  const ts =
+    childRow && timeAt <= 0
+      ? ''
+      : !childRow && dotState === 'unverifiable'
+        ? agentNoUpdateLabel(agent, now)
+        : formatTimeAgo(timeAt, now)
 
   const content = (
     <View style={[styles.row, { paddingLeft: depth * AGENT_ROW_INDENT_PER_DEPTH }]}>
@@ -101,7 +111,7 @@ function WorktreeAgentRowComponent({
 
 export const WorktreeAgentRow = memo(WorktreeAgentRowComponent)
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -121,4 +131,4 @@ const styles = StyleSheet.create({
     fontSize: 10,
     color: colors.textMuted
   }
-})
+}))

@@ -1,8 +1,10 @@
-import { StyleSheet, Text, View } from 'react-native'
+import { Text, View } from 'react-native'
 import { AtSign } from 'lucide-react-native'
 import type { AgentJournalMentionItem } from '../../../src/shared/agent-session-mention-item'
 import { MobileMarkdown } from '../components/MobileMarkdown'
 import { colors, spacing, typography } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { mobileMentionHeading } from './mobile-native-chat-mentions'
 import { scaledType } from './mobile-native-chat-message-styles'
 
@@ -21,6 +23,7 @@ export function MobileNativeChatMentionRow({
   onOpenFile?: (relativePath: string) => void
   onLongPress?: () => void
 }): React.JSX.Element {
+  useMobileColorScheme()
   const incoming = mention.direction === 'incoming'
   return (
     <View style={[styles.row, incoming && styles.incoming]}>
@@ -45,7 +48,7 @@ export function MobileNativeChatMentionRow({
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   row: {
     gap: spacing.xs,
     paddingLeft: spacing.md,
@@ -55,4 +58,4 @@ const styles = StyleSheet.create({
   incoming: { borderLeftColor: colors.accent },
   heading: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   label: { flexShrink: 1, color: colors.textMuted }
-})
+}))

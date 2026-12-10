@@ -12,6 +12,8 @@ import {
 import { X } from 'lucide-react-native'
 import { useWindowSafeAreaInsets } from '../../layout/side-safe-area'
 import { colors, radii, spacing, typography } from '../../theme/mobile-theme'
+import { themedStyleSheet } from '../../theme/themed-styles'
+import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
 import {
   BrainstormActionRow,
   BrainstormButton,
@@ -63,6 +65,7 @@ export function MobileBrainstormMockFrame({
   onComment,
   onVerdict
 }: Props): React.JSX.Element {
+  useMobileColorScheme()
   const insets = useWindowSafeAreaInsets()
   const [mode, setMode] = useState<Mode>('interact')
   const [screenId, setScreenId] = useState<string | null>(screens[0]?.id ?? null)
@@ -305,7 +308,7 @@ const IFRAME_STYLE = {
   backgroundColor: 'transparent'
 } as const
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   sheet: { flex: 1, backgroundColor: colors.bgBase },
   header: {
     flexDirection: 'row',
@@ -361,4 +364,4 @@ const styles = StyleSheet.create({
     borderTopColor: colors.borderSubtle,
     backgroundColor: colors.bgPanel
   }
-})
+}))

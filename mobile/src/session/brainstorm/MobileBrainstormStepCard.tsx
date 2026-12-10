@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { StyleSheet, Text, View } from 'react-native'
+import { Text, View } from 'react-native'
 import { Check } from 'lucide-react-native'
 import type { BrainstormAnswer } from '../../../../src/shared/agent-session-brainstorm/brainstorm-events'
 import {
@@ -10,6 +10,8 @@ import {
 import type { BrainstormStep } from '../../../../src/shared/agent-session-brainstorm/brainstorm-steps'
 import { MOBILE_RUNTIME_CLIENT_CAPABILITIES } from '../../transport/mobile-runtime-client-capabilities'
 import { colors, radii, spacing, typography } from '../../theme/mobile-theme'
+import { themedStyleSheet } from '../../theme/themed-styles'
+import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
 import {
   BrainstormActionRow,
   BrainstormButton,
@@ -97,6 +99,7 @@ function OpenStepCard({
   workspaceKind: AgentJournalBrainstormStateItem['workspaceKind'] | undefined
   interactiveMock: boolean
 }): React.JSX.Element {
+  useMobileColorScheme()
   const { busy, error, setError, run } = useMobileBrainstormSubmission()
   const { draft, update } = useMobileBrainstormDraft(
     actions,
@@ -303,6 +306,7 @@ function MockReview({
   onFailure: (message: string | null) => void
   error: string | null
 }): React.JSX.Element {
+  useMobileColorScheme()
   const [mock, setMock] = useState<{ html: string; screens: MockScreen[] } | null>(null)
   const [loading, setLoading] = useState(false)
   if (!interactiveMock) {
@@ -354,7 +358,7 @@ function MockReview({
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   card: {
     marginHorizontal: spacing.md,
     marginVertical: spacing.sm,
@@ -376,4 +380,4 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.xs
   },
   collapsedText: { flex: 1, color: colors.textMuted, fontSize: typography.metaSize }
-})
+}))

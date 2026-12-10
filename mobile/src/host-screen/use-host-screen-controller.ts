@@ -6,8 +6,8 @@ import { useHostProtocolGates } from '../components/host-protocol-gates-context'
 import { visibleHostRouteNotice } from '../host-route-notice'
 import { resolveHostRouteActionState } from '../host-route-action-state'
 import { useActiveWorktreeScroll } from '../hooks/use-active-worktree-scroll'
-import { useNow } from '../hooks/use-now'
 import { useResponsiveLayout } from '../layout/responsive-layout'
+import { WORKTREE_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY } from '../../../src/shared/worktree-runtime-capabilities'
 import {
   useForgetHostClient,
   useForceReconnect,
@@ -38,13 +38,16 @@ export type HostScreenProps = {
   hostId?: string
   action?: string
   onHideSidebar?: () => void
+  // The detail pane is empty, so a side rail beside it may carry the sidebar's actions.
+  actionsInRail?: boolean
 }
 
 export function useHostScreenController({
   embedded = false,
   hostId: hostIdProp,
   action: actionProp,
-  onHideSidebar
+  onHideSidebar,
+  actionsInRail = false
 }: HostScreenProps = {}) {
   const params = useLocalSearchParams<{ hostId: string; action?: string; notice?: string }>()
   const hostId = hostIdProp ?? params.hostId
@@ -66,11 +69,9 @@ export function useHostScreenController({
   const lastConnectedAt = useLastConnectedAt(hostId)
   const forgetHostClient = useForgetHostClient()
   const forceReconnectHost = useForceReconnect()
-  // One tick drives every visible agent row's relative timestamp.
-  const now = useNow(30_000)
-  const { hostCapabilities, floatingWorkspaceEnabled } = useHostProtocolGates()
+  const { hostCapabilities, floatingWorkspaceEnabled, deviceScope } = useHostProtocolGates()
   const state = useHostScreenState(hostId, action)
-  const settings = useHostViewSettings({ client, connState, state, hostCapabilities })
+  const settings = useHostViewSettings({ client, connState, hostId, state, hostCapabilities })
   const hostDisplay = useHostDisplay(
     hostId && state.hostName
       ? { id: hostId, name: state.hostName, ...state.hostStoredDescriptor }
@@ -109,6 +110,7 @@ export function useHostScreenController({
     embedded,
     fetchRepoMetadata,
     hostId,
+    rowEvents: hostCapabilities?.includes(WORKTREE_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY) === true,
     sidebarFeed: sidebarFeed?.triggers ?? null,
     state,
     syncViewSettingsFromDesktop: settings.syncViewSettingsFromDesktop
@@ -168,6 +170,7 @@ export function useHostScreenController({
     client,
     connState,
     contentMaxWidth,
+    deviceScope,
     displayWorktrees,
     embedded,
     existingWorktreePaths,
@@ -182,8 +185,8 @@ export function useHostScreenController({
     lastConnectedAt,
     needsYouCount,
     noticeParam,
-    now,
     onHideSidebar,
+    actionsInRail,
     reconnectAttempts,
     routeNotice,
     router,

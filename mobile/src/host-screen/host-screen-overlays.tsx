@@ -1,6 +1,11 @@
+import { useRef, useState } from 'react'
+import { useDurableTextOverride } from '../device-store/use-durable-text-override'
+import { TextInputModal } from '../components/TextInputModal'
+import type { Worktree } from '../worktree/workspace-list-sections'
+import { worktreeRenameWrite } from './host-screen-operations'
 import { openExternalLink } from '../platform/external-link'
 import { Pressable, Text, View } from 'react-native'
-import { Archive, ArchiveRestore, Moon, Pin, PinOff } from 'lucide-react-native'
+import { Archive, ArchiveRestore, Moon, Pencil, Pin, PinOff } from 'lucide-react-native'
 import { buildWorktreeNavigationActions } from '../agent-history/worktree-navigation-actions'
 import { ActionSheetContent } from '../components/ActionSheetModal'
 import { BottomDrawer } from '../components/BottomDrawer'
@@ -8,12 +13,14 @@ import { ConfirmModal } from '../components/ConfirmModal'
 import { NewWorktreeModalController } from '../components/NewWorktreeModalController'
 import { hostNewWorktreeSessionRoute } from '../host-route-action-state'
 import { isWorktreePinned } from '../worktree/workspace-list-sections'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { hostScreenStyles as styles } from './host-screen-styles'
 import { WorkspaceOptionsSheet } from './workspace-options-sheet'
 import { WorkspaceDetailsSheet } from './workspace-details-sheet'
 import type { HostScreenController } from './use-host-screen-controller'
 
 export function HostScreenOverlays({ controller }: { controller: HostScreenController }) {
+  useMobileColorScheme()
   const {
     actions,
     catalog,
@@ -25,6 +32,49 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
     state
   } = controller
   const actionTarget = state.actionTarget
+  const [rename, setRename] = useState<{ hostId: string; row: Worktree } | null>(null)
+  const [renameError, setRenameError] = useState('')
+  const [savingRename, setSavingRename] = useState(false)
+  const writingRename = useRef(false)
+  const target = rename?.hostId === hostId ? rename : null
+  const oldName = target?.row.displayName ?? ''
+  const [draftName, setDraftName] = useDurableTextOverride(
+    'workspace-rename',
+    target ? `${target.hostId}\0${target.row.hostId ?? ''}\0${target.row.worktreeId}` : null,
+    oldName
+  )
+  const handleRename = async (displayName: string): Promise<void> => {
+    if (!target || writingRename.current) {
+      return
+    }
+    if (!client || controller.connState !== 'connected') {
+      setRenameError('Reconnect to rename the workspace. Your name is kept as a draft.')
+      return
+    }
+    setRenameError('')
+    writingRename.current = true
+    setSavingRename(true)
+    try {
+      if (displayName !== oldName) {
+        const reply = await worktreeRenameWrite.request(client, {
+          worktree: `id:${target.row.worktreeId}`,
+          displayName
+        })
+        if (!worktreeRenameWrite.interpret(reply).accepted) {
+          setRenameError('Could not rename the workspace. Try again.')
+          return
+        }
+      }
+      setDraftName((current) => (current === draftName ? oldName : current))
+      setRename((current) => (current === target ? null : current))
+      void catalog.fetchWorktrees({ queueIfInFlight: true })
+    } catch {
+      setRenameError('Could not confirm the rename. Reopen the workspace details before retrying.')
+    } finally {
+      writingRename.current = false
+      setSavingRename(false)
+    }
+  }
 
   return (
     <>
@@ -89,6 +139,19 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
                       navigate: actions.navigateFromHostList,
                       onDone: () => state.setActionTarget(null)
                     }),
+                    ...(hostId
+                      ? [
+                          {
+                            label: 'Rename',
+                            icon: Pencil,
+                            onPress: () => {
+                              setRename({ hostId, row: actionTarget })
+                              setRenameError('')
+                              state.setActionTarget(null)
+                            }
+                          }
+                        ]
+                      : []),
                     {
                       label: 'Sleep',
                       icon: Moon,
@@ -116,7 +179,14 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
                     {
                       label: 'Delete',
                       destructive: true,
-                      onPress: () => state.setConfirmDelete(actionTarget)
+                      onPress: () => state.setConfirmDelete(actionTarget),
+                      // Like desktop, git can't remove a primary checkout; older hosts omit the flag.
+                      ...(actionTarget.isMainWorktree === true
+                        ? {
+                            disabled: true,
+                            hint: "Primary worktree — can't be deleted. Remove the project instead."
+                          }
+                        : {})
                     }
                   ]
                 : []
@@ -134,6 +204,21 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
           </ActionSheetContent>
         )}
       </BottomDrawer>
+
+      {target ? (
+        <TextInputModal
+          visible
+          title="Rename workspace"
+          placeholder="Workspace name"
+          message={renameError || undefined}
+          inputValue={draftName}
+          onChangeInput={setDraftName}
+          onSubmit={(value) => void handleRename(value)}
+          onCancel={() => setRename(null)}
+          submitDisabled={savingRename}
+          allowEmpty
+        />
+      ) : null}
 
       {/* Host remove confirmation */}
       <ConfirmModal

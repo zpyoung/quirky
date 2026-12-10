@@ -160,12 +160,12 @@ function listedRow(worktree: Worktree, repo: Repo | undefined): ListedRow | null
   return { identity: composeWorktreeHostIdentity(identityHostId, worktree.id), hostId }
 }
 
-/** Each git worktree with the repo it belongs to; the same repo id can be registered on two hosts. */
-function withOwnerRepos(
-  worktrees: readonly Worktree[],
-  repos: readonly Repo[]
-): { worktree: Worktree; repo: Repo | undefined }[] {
-  const reposById = new Map<string, Repo[]>()
+/** Each worktree with the repo it belongs to; the same repo id can be registered on two hosts. */
+export function withOwnerRepos<
+  W extends Pick<Worktree, 'repoId' | 'hostId'>,
+  R extends Pick<Repo, 'id' | 'connectionId' | 'executionHostId'>
+>(worktrees: readonly W[], repos: readonly R[]): { worktree: W; repo: R | undefined }[] {
+  const reposById = new Map<string, R[]>()
   for (const repo of repos) {
     reposById.set(repo.id, [...(reposById.get(repo.id) ?? []), repo])
   }

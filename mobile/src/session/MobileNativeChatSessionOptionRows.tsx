@@ -4,6 +4,8 @@
 import { Pressable, StyleSheet, Switch, Text, View } from 'react-native'
 import { Check, ChevronDown, ChevronUp, type LucideIcon } from 'lucide-react-native'
 import { colors, radii, spacing, typography } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import {
   sessionOptionValueMarker,
   type SessionOptionDescriptor,
@@ -13,6 +15,7 @@ import {
 
 /** Muted one-liner above a group — dispatch state, or why a row is locked. */
 export function SessionOptionCaption({ children }: { children: string }): React.JSX.Element {
+  useMobileColorScheme()
   return <Text style={styles.caption}>{children}</Text>
 }
 
@@ -32,6 +35,7 @@ export function ComposerPill({
   disabled: boolean
   onPress: () => void
 }): React.JSX.Element {
+  useMobileColorScheme()
   return (
     <Pressable
       accessibilityLabel={accessibleName}
@@ -86,6 +90,7 @@ export function ChoiceRow({
   onPress: () => void
   labelColor?: string
 }): React.JSX.Element {
+  useMobileColorScheme()
   return (
     <Pressable
       accessibilityRole="radio"
@@ -132,6 +137,7 @@ function ToggleRow({
   grouped: boolean
   onToggle: (next: boolean) => void
 }): React.JSX.Element {
+  useMobileColorScheme()
   return (
     <View style={[styles.row, grouped && styles.rowGrouped, disabled && styles.rowDisabled]}>
       <View style={styles.rowBody}>
@@ -161,6 +167,7 @@ function ActionRow({
   grouped: boolean
   onPress: () => void
 }): React.JSX.Element {
+  useMobileColorScheme()
   return (
     <Pressable
       accessibilityRole="button"
@@ -201,6 +208,7 @@ export function ChoiceRows({
   dividedLast?: boolean
   onPick: (value: string) => void
 }): React.JSX.Element {
+  useMobileColorScheme()
   return (
     <>
       {choices.map((choice, index) => (
@@ -233,6 +241,7 @@ export function MoreModelsRow({
   divided: boolean
   onPress: () => void
 }): React.JSX.Element {
+  useMobileColorScheme()
   const Chevron = expanded ? ChevronUp : ChevronDown
   return (
     <Pressable
@@ -267,6 +276,7 @@ export function DescriptorRows({
   /** A choice whose name reads in a colour of its own, as Full access does. */
   choiceLabelColor?: (value: string) => string | undefined
 }): React.JSX.Element {
+  useMobileColorScheme()
   const locked = disabled || !descriptor.settable
   // Why: flip-only without a baseline is an action — never claim On/Off.
   if (descriptor.action?.type === 'toggle-command') {
@@ -320,7 +330,7 @@ export function DescriptorRows({
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   pill: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -414,4 +424,4 @@ const styles = StyleSheet.create({
     fontSize: typography.bodySize,
     fontWeight: '600'
   }
-})
+}))

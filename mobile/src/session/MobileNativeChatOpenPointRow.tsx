@@ -1,7 +1,9 @@
 import { useContext } from 'react'
-import { StyleSheet, Text, View } from 'react-native'
+import { Text, View } from 'react-native'
 import { CircleDot } from 'lucide-react-native'
 import { colors, radii, spacing, typography } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { MobileNativeChatConsultContext } from './mobile-native-chat-consult-context'
 import type { ConsultItemOf } from './mobile-native-chat-consult-items'
 import { scaledType } from './mobile-native-chat-message-styles'
@@ -32,6 +34,7 @@ export function MobileNativeChatOpenPointRow({
   item: OpenPointItem
   fontScale?: number
 }): React.JSX.Element {
+  useMobileColorScheme()
   const consult = useContext(MobileNativeChatConsultContext)
   const { busy, run } = useConsultCall()
   const { body } = item
@@ -75,7 +78,7 @@ export function MobileNativeChatOpenPointRow({
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   card: {
     gap: spacing.sm,
     paddingHorizontal: spacing.md,
@@ -98,4 +101,4 @@ const styles = StyleSheet.create({
   text: { color: colors.textPrimary },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, paddingLeft: spacing.xl },
   resolved: { color: colors.textMuted }
-})
+}))

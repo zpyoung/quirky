@@ -21,6 +21,7 @@ vi.mock('react-native', async () => {
   const Text = ({ children, ...props }: { children?: React.ReactNode }): React.ReactNode =>
     React.createElement('Text', props, children)
   return {
+    AppState: { currentState: 'active', addEventListener: () => ({ remove: () => {} }) },
     ActivityIndicator: 'ActivityIndicator',
     Animated: {
       Text,

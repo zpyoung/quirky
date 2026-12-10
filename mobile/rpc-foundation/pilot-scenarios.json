@@ -8047,7 +8047,9 @@
           "complete": "worktree.ps#1",
           "params": {
             "limit": 10000,
-            "supportsWorktreeVisibilitySourceDefaults": true
+            "supportsWorktreeVisibilitySourceDefaults": true,
+            "acceptRowDelta": true,
+            "exactActivity": true
           },
           "reply": {
             "ok": true,
@@ -8093,7 +8095,8 @@
           "params": {
             "limit": 10000,
             "supportsWorktreeVisibilitySourceDefaults": true,
-            "afterSnapshotId": null
+            "afterSnapshotId": null,
+            "acceptRowDelta": true
           },
           "reply": {
             "ok": true,
@@ -8133,7 +8136,8 @@
           "params": {
             "limit": 10000,
             "supportsWorktreeVisibilitySourceDefaults": true,
-            "afterSnapshotId": null
+            "afterSnapshotId": null,
+            "acceptRowDelta": true
           },
           "reply": {
             "ok": true
@@ -17338,6 +17342,7 @@
           "complete": "browser.tabCreate#1",
           "params": {
             "activate": true,
+            "page": "00000000-0000-4000-8000-000000000001",
             "url": "https://example.com/",
             "worktree": "id:workspace-1"
           },
@@ -17371,6 +17376,7 @@
           "complete": "browser.tabCreate#1",
           "params": {
             "activate": true,
+            "page": "00000000-0000-4000-8000-000000000001",
             "url": "https://example.com/",
             "worktree": "id:workspace-1"
           },
@@ -18425,7 +18431,8 @@
           "complete": "files.readDir#1",
           "params": {
             "worktree": "id:wt-files",
-            "relativePath": ""
+            "relativePath": "",
+            "limit": 500
           },
           "reply": {
             "ok": false,
@@ -18483,7 +18490,8 @@
           "complete": "files.readDir#1",
           "params": {
             "worktree": "id:wt-files",
-            "relativePath": ""
+            "relativePath": "",
+            "limit": 500
           },
           "reply": {
             "ok": true,
@@ -19781,7 +19789,8 @@
         {
           "complete": "git.status#1",
           "params": {
-            "worktree": "id:repo42::/p"
+            "worktree": "id:repo42::/p",
+            "includeLineStats": false
           },
           "reply": {
             "ok": true,
@@ -22179,6 +22188,7 @@
           "complete": "browser.tabCreate#1",
           "params": {
             "activate": true,
+            "page": "00000000-0000-4000-8000-000000000001",
             "url": "https://example.com/",
             "worktree": "id:workspace-1"
           },

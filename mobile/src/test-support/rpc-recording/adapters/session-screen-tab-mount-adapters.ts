@@ -118,7 +118,9 @@ export function sessionScreenTabMountAdapters(
         actions = useClose(
           mountFixture<Parameters<typeof useClose>[0]>({
             worktreeId: WORKSPACE,
+            hostId: 'host-1',
             client,
+            connState: 'connected',
             terminals,
             terminalsRef,
             setTerminals: (update) => {
@@ -130,8 +132,6 @@ export function sessionScreenTabMountAdapters(
             },
             reconcileBufferedDraftsRef: { current: () => {} },
             closedTabTombstonesRef: { current: new Map() },
-            clearTerminalLiveInputDefault: (handle: string) =>
-              effect('clear-live-input', { handle }),
             setActiveHandle: (value) => {
               activeHandle = typeof value === 'function' ? value(activeHandle) : value
             },
@@ -150,7 +150,11 @@ export function sessionScreenTabMountAdapters(
               timers.push(setTimeout(callback, delayMs))
             },
             unsubscribeTerminal: (handle: string) => effect('unsubscribe-terminal', { handle }),
-            subscribeToTerminal: (handle: string) => effect('subscribe-terminal', { handle }),
+            showToast: (message: string) => effect('toast', { message }),
+            subscribeToTerminal: (handle: string) => {
+              effect('subscribe-terminal', { handle })
+              return true
+            },
             fetchTerminals: () => {
               effect('fetch-terminals', {})
               return Promise.resolve(true)
