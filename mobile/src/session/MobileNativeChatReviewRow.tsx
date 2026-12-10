@@ -1,8 +1,10 @@
 import { CheckCircle2, ExternalLink, GitPullRequest, XCircle } from 'lucide-react-native'
-import { Pressable, StyleSheet, Text } from 'react-native'
+import { Pressable, Text } from 'react-native'
 import { chatReviewNoticeUrl, type ChatReviewNotice } from '../../../src/shared/native-chat-review'
 import { openExternalLink } from '../platform/external-link'
 import { colors, radii, spacing, typography } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { scaledType } from './mobile-native-chat-message-styles'
 
 export function MobileNativeChatReviewRow({
@@ -12,6 +14,7 @@ export function MobileNativeChatReviewRow({
   notice: ChatReviewNotice
   fontScale: number
 }): React.JSX.Element {
+  useMobileColorScheme()
   const number = notice.review.number
   const label =
     notice.kind === 'opened'
@@ -35,7 +38,7 @@ export function MobileNativeChatReviewRow({
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -46,4 +49,4 @@ const styles = StyleSheet.create({
   },
   pressed: { backgroundColor: colors.bgRaised },
   label: { flex: 1, color: colors.textSecondary }
-})
+}))

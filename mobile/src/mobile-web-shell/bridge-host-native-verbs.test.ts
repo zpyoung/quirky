@@ -10,6 +10,7 @@ import { describe, expect, it } from 'vitest'
 import { ID, harness } from './bridge-host-test-harness'
 import { bridgeId, clientFrame, flushBridge } from './bridge-host-test-fakes'
 import { BRIDGE_MAX_PENDING_REQUESTS } from './bridge/bridge-caps'
+import { BRIDGE_LONG_EXTERNAL_LINK_GRANT } from './bridge/bridge-envelope'
 
 function request(method: string, params?: unknown): string {
   return params === undefined
@@ -183,6 +184,18 @@ describe('a native method the page asks for', () => {
     expect(refusal(bridge)?.code).toMatch(/^native_verb_/)
   })
 
+  it('opens only PDFs, so the page cannot have the shell download and hand off other files', async () => {
+    const bridge = harness({ ready: true })
+    for (const relativePath of ['notes.docx', 'archive.pdf.zip', 'pdf']) {
+      bridge.host.receive(
+        request('native.pdf.view', { action: 'open', worktreeId: 'w', relativePath })
+      )
+      await flushBridge()
+      expect(refusal(bridge)?.code, relativePath).toBe('native_verb_params')
+    }
+    expect(reachedTheDesktop(bridge)).toEqual([])
+  })
+
   it('refuses a result the verb does not declare, rather than passing it to the page', async () => {
     // The table says what a verb answers; without this the claim was decoration and a handler
     // could hand the page any shape at all.
@@ -288,13 +301,14 @@ describe('a native method the page asks for', () => {
 describe('grants scoped to the route the page was opened for', () => {
   const navigationOnly = ['navigate', 'storage'] as const
 
-  it('grants a route only what it declared', () => {
+  it('adds only the declared route grants to the protocol grants', () => {
     const bridge = harness({ routeGrants: navigationOnly })
     bridge.host.receive(clientFrame({ type: 'ready' }))
     const init = bridge.last()
     expect(init.type === 'init' && init.grants.native).toEqual([
       'fault',
       'rpcEnvelope',
+      BRIDGE_LONG_EXTERNAL_LINK_GRANT,
       'navigate',
       'storage'
     ])

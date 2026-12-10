@@ -1,4 +1,5 @@
 import type { Worktree } from './workspace-list-types'
+import type { WorktreeStatus } from '../../../src/shared/worktree-status-rollup'
 import type { WorkspaceSortBy } from '../../../src/shared/workspace-view/workspace-view-options'
 import {
   buildWorkspaceRowComparator,
@@ -57,14 +58,9 @@ export function sortWorktrees(
       })
     )
   }
-  // Why lastOutputAt too: headless serve hosts only stamp lastActivityAt at creation, so live
-  // terminal output must still count as recency for mobile-only pairings.
+  // Match desktop's effectiveRecentActivity: terminal output never counts as activity.
   const recentActivity = (w: Worktree): number =>
-    recentActivityWithCreateGrace(
-      Math.max(finiteOr(w.lastActivityAt, 0), finiteOr(w.lastOutputAt, 0)),
-      w.createdAt,
-      now
-    )
+    recentActivityWithCreateGrace(finiteOr(w.lastActivityAt, 0), w.createdAt, now)
   const compareRecent = (a: Worktree, b: Worktree): number =>
     recentActivity(b) - recentActivity(a) ||
     compareSidebarText(a.displayName, b.displayName) ||
@@ -118,4 +114,23 @@ export function getWorktreeStatus(
     return 'active'
   }
   return 'inactive'
+}
+
+// Only the host sees agent verdicts; older hosts omit sidebarStatus, and activity stays the phone's rule above.
+const HOST_VERDICT_DOT_STATUSES: ReadonlySet<string> = new Set<WorktreeStatus>([
+  'permission',
+  'failed',
+  'working',
+  'monitoring',
+  'unconfirmed',
+  'interrupted',
+  'done'
+])
+
+function isHostVerdictDotStatus(value: string | undefined): value is WorktreeStatus {
+  return value !== undefined && HOST_VERDICT_DOT_STATUSES.has(value)
+}
+
+export function getWorktreeDotStatus(w: Worktree): WorktreeStatus {
+  return isHostVerdictDotStatus(w.sidebarStatus) ? w.sidebarStatus : getWorktreeStatus(w)
 }

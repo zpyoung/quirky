@@ -118,6 +118,16 @@ export const worktreeArchiveWrite = bindDeferredRpcOperation(
   })
 )
 
+export const worktreeRenameWrite = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'worktree.rename-from-mobile-or-skip',
+    method: 'worktree.set',
+    acceptance: 'success-result-or-skip',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant('workspace-renamed', hostScreenUnreadReplySchema)
+  })
+)
+
 /** Sleeping a row. Fire and forget: the row shows slept at once, and nothing reads the reply. */
 export const worktreeSleep = bindDeferredRpcOperation(
   defineRpcOperation({

@@ -604,8 +604,8 @@ describe('QuirkyRuntimeRpcServer', () => {
     expect(replies).toContainEqual(
       expect.objectContaining({
         id: 'req_browser_certificate_proceed',
-        ok: false,
-        error: expect.objectContaining({ code: 'forbidden' })
+        ok: true,
+        result: { ok: false, reason: 'missing' }
       })
     )
     expect(replies).toContainEqual(
@@ -659,6 +659,11 @@ describe('QuirkyRuntimeRpcServer', () => {
       page: 'page-1',
       width: 390,
       height: 844
+    })
+    expect(mocks.browserProceedCertificate).toHaveBeenCalledWith({
+      worktree: 'id:wt-1',
+      page: 'page-1',
+      challengeId: 'challenge-1'
     })
     expect(mocks.browserDialogAccept).toHaveBeenCalledWith({
       worktree: 'id:wt-1',

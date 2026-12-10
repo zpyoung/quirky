@@ -18,7 +18,7 @@ export type HomeStatsSummary = {
  * be missing or the wrong type. The loop below guards all three, which is why the reader requires
  * none of them.
  */
-export type HomeStatsRow = Partial<HomeStatsSummary> | null | undefined
+export type HomeStatsRow = (Partial<HomeStatsSummary> & { fromCache?: true }) | null | undefined
 
 export function totalHomeStats(
   byHost: Record<string, HomeStatsRow>,

@@ -1,6 +1,8 @@
-import { StyleSheet, Text } from 'react-native'
+import { Text } from 'react-native'
 import type { LoopWorktreeSummary, PauseReason } from '../../../../src/shared/fork-loops/loop-types'
 import { colors } from '../../theme/mobile-theme'
+import { themedStyleSheet } from '../../theme/themed-styles'
+import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
 
 const PAUSE_REASON_TEXT: Record<PauseReason, string> = {
   user: 'paused by you',
@@ -48,6 +50,7 @@ export function formatLoopWorktreeLabel(loop: LoopWorktreeSummary): string {
 
 /** Renders nothing when the host sent no loop, so older hosts show the row unchanged. */
 export function LoopWorktreeLabel({ loop }: { loop: LoopWorktreeSummary | undefined }) {
+  useMobileColorScheme()
   if (!loop) {
     return null
   }
@@ -58,10 +61,10 @@ export function LoopWorktreeLabel({ loop }: { loop: LoopWorktreeSummary | undefi
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   label: {
     fontSize: 10,
     color: colors.textMuted,
     marginTop: 2
   }
-})
+}))

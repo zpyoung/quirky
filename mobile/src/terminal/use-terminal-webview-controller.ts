@@ -1,3 +1,4 @@
+import { parseTerminalKittyKeyboardFlags } from '../../../src/shared/terminal-kitty-keyboard-flags'
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { readTerminalCellBox, type TerminalCellBox } from './terminal-cell-box'
 import { fitDimensionsFromCell } from './terminal-grid-fit'
@@ -33,6 +34,7 @@ import { isTerminalGestureInput } from './terminal-gesture-input'
 export type TerminalWebViewTransport = {
   /** Hands one command, with its id already assigned, to the document. */
   post: (command: TerminalWebViewCommand & { id: number }) => void
+  supportsParseAck?: boolean
   /**
    * Whether returning to the foreground has to re-prove the document is alive.
    *
@@ -53,12 +55,16 @@ export function useTerminalWebViewController(
 ) {
   const {
     terminalTheme,
+    terminalHostSettings,
+    terminalFontStyle,
+    interactionActive = true,
     textScale = 1,
     onWebReady,
     onEngineError,
     onSelectionMode,
     onSelectionCopy,
     onSelectionEvicted,
+    onClipboardWrite,
     onModesChanged,
     onKeyboardAvoidanceMetrics,
     onHaptic,
@@ -70,7 +76,7 @@ export function useTerminalWebViewController(
     onTextScaleChange,
     onCellBoxChange
   } = props
-  const { pingsOnForegroundRecovery, post } = transport
+  const { pingsOnForegroundRecovery, post, supportsParseAck } = transport
   const isWebReadyRef = useRef(false)
   const pendingMessages = useMemo(() => createTerminalWebViewPendingMessages(), [])
   const messageIdRef = useRef(0)
@@ -120,12 +126,20 @@ export function useTerminalWebViewController(
     () => createTerminalWriteCoalescer((data) => postMessage({ type: 'write', data })),
     [postMessage]
   )
-
-  useEffect(() => {
-    return () => {
-      writeCoalescer.clear()
+  const unparsedWrites = useMemo(
+    () => (supportsParseAck ? new Set<() => void>() : null),
+    [supportsParseAck]
+  )
+  const discardWrites = useCallback(() => {
+    writeCoalescer.clear()
+    if (unparsedWrites) {
+      for (const settle of unparsedWrites) {
+        settle()
+      }
     }
-  }, [writeCoalescer])
+  }, [unparsedWrites, writeCoalescer])
+
+  useEffect(() => discardWrites, [discardWrites])
 
   const confirmWebReady = useCallback(
     (notifyParent: boolean) => {
@@ -133,29 +147,47 @@ export function useTerminalWebViewController(
       isWebReadyRef.current = true
       clearWebReadyWatchdog()
       clearEngineError()
+      if (terminalHostSettings || terminalFontStyle) {
+        sendToDocument({
+          type: 'set-terminal-display-options',
+          host: terminalHostSettings,
+          font: terminalFontStyle
+        })
+      }
       if (notifyParent) {
         onWebReady?.()
       }
       // Why: reload clears queued commands, so readiness must always restore the
       // native-selected theme even when its value did not change in React.
+      sendToDocument({ type: 'set-interaction-active', active: interactionActive })
       sendToDocument({ type: 'set-theme', terminalTheme })
       flushPendingMessages()
     },
     [
+      interactionActive,
       clearEngineError,
       clearWebReadyWatchdog,
       flushPendingMessages,
       onWebReady,
       sendToDocument,
-      terminalTheme
+      terminalTheme,
+      terminalHostSettings,
+      terminalFontStyle
     ]
   )
+
+  useEffect(() => {
+    if (isWebReadyRef.current) {
+      sendToDocument({ type: 'set-interaction-active', active: interactionActive })
+    }
+  }, [sendToDocument, interactionActive])
 
   /** One notify from the document, already parsed. */
   const receive = useCallback(
     (msg: Record<string, unknown>) => {
       routeTerminalQueryReply(msg, onTerminalQueryReply)
       if (
+        interactionActive &&
         msg.type === 'terminal-input' &&
         typeof msg.bytes === 'string' &&
         isTerminalGestureInput(msg.bytes)
@@ -189,24 +221,27 @@ export function useTerminalWebViewController(
           onSelectionMode,
           onSelectionCopy,
           onSelectionEvicted,
+          onClipboardWrite,
           onModesChanged,
           onKeyboardAvoidanceMetrics,
           onHaptic,
-          onTerminalInput,
-          onTerminalTap,
-          onFileTap,
-          onOpenUrl,
+          onTerminalInput: interactionActive ? onTerminalInput : undefined,
+          onTerminalTap: interactionActive ? onTerminalTap : undefined,
+          onFileTap: interactionActive ? onFileTap : undefined,
+          onOpenUrl: interactionActive ? onOpenUrl : undefined,
           onTextScaleChange
         })
       }
     },
     [
       confirmWebReady,
+      interactionActive,
       promises,
       reportEngineError,
       onSelectionMode,
       onSelectionCopy,
       onSelectionEvicted,
+      onClipboardWrite,
       onModesChanged,
       onKeyboardAvoidanceMetrics,
       onHaptic,
@@ -231,14 +266,24 @@ export function useTerminalWebViewController(
     isWebReadyRef.current = false
     pendingPingIdRef.current = null
     pendingMessages.clear()
-    writeCoalescer.clear()
+    discardWrites()
     cellBoxRef.current = null
     armWebReadyWatchdog()
-  }, [armWebReadyWatchdog, pendingMessages, writeCoalescer])
+  }, [armWebReadyWatchdog, discardWrites, pendingMessages])
 
   useEffect(() => {
     postMessage({ type: 'set-theme', terminalTheme })
   }, [postMessage, terminalThemeKey, terminalTheme])
+
+  useEffect(() => {
+    if (terminalHostSettings || terminalFontStyle) {
+      postMessage({
+        type: 'set-terminal-display-options',
+        host: terminalHostSettings,
+        font: terminalFontStyle
+      })
+    }
+  }, [postMessage, terminalHostSettings, terminalFontStyle])
 
   // Why: live-apply text-size changes to an already-mounted terminal (the pane
   // stays alive while the user visits Settings), so no terminal reload is needed.
@@ -272,19 +317,44 @@ export function useTerminalWebViewController(
       write(data: string) {
         writeCoalescer.write(data)
       },
-      init({ cols, rows, initialData, preserveScroll, oscLinks, frame }: TerminalInit) {
+      ...(unparsedWrites
+        ? {
+            writeWithParseAck(data: string, onParsed: () => void) {
+              if (!isWebReadyRef.current) {
+                writeCoalescer.write(data)
+                onParsed()
+                return
+              }
+              writeCoalescer.flushNow()
+              const settle = () => {
+                if (unparsedWrites.delete(settle)) {
+                  onParsed()
+                }
+              }
+              unparsedWrites.add(settle)
+              try {
+                postMessage({ type: 'write', data, onParsed: settle })
+              } catch (error) {
+                settle()
+                throw error
+              }
+            }
+          }
+        : {}),
+      init({ cols, rows, initialData, preserveScroll, oscLinks, kittyFlags, frame }: TerminalInit) {
         // Why: arm a fresh ready promise BEFORE posting init. The document resolves it via the
         // 'ready' notify at the end of its rAF chain.
         promises.armReady()
         // Why: pending chunks are pre-snapshot data; the init snapshot supersedes
         // them, and writing them after init would corrupt the fresh buffer.
-        writeCoalescer.clear()
+        discardWrites()
         postMessage({
           type: 'init',
           cols,
           rows,
           initialData,
           oscLinks,
+          kittyKeyboardFlags: parseTerminalKittyKeyboardFlags(kittyFlags),
           terminalTheme,
           fontScale: textScale,
           preserveScroll,
@@ -301,7 +371,7 @@ export function useTerminalWebViewController(
         postMessage({ type: 'reflow', cols, rows, frame })
       },
       clear() {
-        writeCoalescer.clear()
+        discardWrites()
         postMessage({ type: 'clear' })
       },
       fitDimensions,
@@ -320,6 +390,8 @@ export function useTerminalWebViewController(
     }),
     [
       armWebReadyWatchdog,
+      discardWrites,
+      unparsedWrites,
       fitDimensions,
       pingsOnForegroundRecovery,
       postMessage,

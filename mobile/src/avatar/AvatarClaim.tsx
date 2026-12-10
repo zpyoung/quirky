@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState } from 'react'
-import { StyleSheet, Text, type StyleProp, type TextStyle } from 'react-native'
+import { Text, type StyleProp, type TextStyle } from 'react-native'
 import type { AvatarClaimMarker } from '../../../src/shared/avatar/avatar-envelopes'
 import type { AvatarCheck, InboxItem } from '../../../src/shared/avatar/avatar-types'
 import { formatPrCommentRelativeTime } from '../../../src/shared/pr-comment-time'
@@ -9,6 +9,8 @@ import type {
 } from '../components/mobile-markdown-inline'
 import type { RpcClient } from '../transport/rpc-client'
 import { colors } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { readAvatarCheck, readAvatarLogEntry } from './avatar-claim-reads'
 
 /** Where the avatar's claims are read: its host, and the inbox items it last reported. */
@@ -39,6 +41,7 @@ function Chip({
   style: StyleProp<TextStyle>
   text: string
 }) {
+  useMobileColorScheme()
   return (
     <Text>
       {edges.before}
@@ -57,6 +60,7 @@ function CheckedClaim({
   turnId: string | null
   edges: ClaimMarkerEdges
 }) {
+  useMobileColorScheme()
   const { client } = useContext(AvatarClaimSourceContext)
   const [check, setCheck] = useState<AvatarCheck | null>(null)
   useEffect(() => {
@@ -87,6 +91,7 @@ function CheckedClaim({
 }
 
 function RelayedClaim({ id, edges }: { id: string; edges: ClaimMarkerEdges }) {
+  useMobileColorScheme()
   const { client, items } = useContext(AvatarClaimSourceContext)
   const item = items.find((candidate) => candidate.id === id)
   const [entry, setEntry] = useState<{ source: string; at: number } | null>(null)
@@ -142,8 +147,8 @@ export function avatarClaimRender(turnId: string | null): MobileMarkdownClaimRen
   return render
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   chip: { backgroundColor: colors.bgRaised },
   checked: { color: colors.statusGreen },
   relayed: { color: colors.textSecondary }
-})
+}))

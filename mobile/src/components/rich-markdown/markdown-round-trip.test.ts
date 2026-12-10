@@ -54,6 +54,38 @@ const webkitItem = (text: string) =>
   `<li><span style="font-family: var(--font-sans);">${text}</span><br></li>`
 
 describe('the editor document, from markdown and back', () => {
+  it('preserves backslash-escaped emphasis markers and recognizes marks after an even escape', () => {
+    const markdown = 'Multiply 5 \\* 3 \\* 2, then \\_hidden\\_ and \\\\*real*'
+    const { scope, editor } = surface(markdown)
+    expect(Array.from(editor.querySelectorAll('em'), (mark) => mark.textContent)).toEqual(['real'])
+    expect(currentMarkdown(scope)).toBe(markdown)
+  })
+
+  it('keeps emphasis typed after a backslash when a note is saved and reopened', () => {
+    const { scope, editor } = surface('')
+    editor.innerHTML = '<p><span>C:\\</span><em>folder</em></p>'
+    const saved = currentMarkdown(scope)
+    expect(saved).toBe('C:\\\\*folder*')
+    expect(surface(saved).editor.querySelector('em')?.textContent).toBe('folder')
+  })
+
+  it('round-trips an image inside a link without turning it into link text', () => {
+    const markdown = '[![CI](badge.svg)](https://example.com/actions)'
+    const { scope, editor } = surface(markdown)
+    expect(editor.querySelector('a > img')?.getAttribute('alt')).toBe('CI')
+    expect(editor.querySelector('a')?.getAttribute('href')).toBe('https://example.com/actions')
+    expect(currentMarkdown(scope)).toBe(markdown)
+  })
+
+  it('writes spaces outside marks and does not style spaced asterisks as emphasis', () => {
+    const { scope, editor } = surface('')
+    editor.innerHTML = '<p><b>hello </b>world and<i> more</i></p>'
+    expect(currentMarkdown(scope)).toBe('**hello** world and *more*')
+
+    const read = surface('area = 2 * 3 * 4; **hello **world; ~~ a ~~')
+    expect(read.editor.querySelector('em, strong, s')).toBeNull()
+  })
+
   it('renders and serializes nested bullet, ordered and task lists with indentation intact', () => {
     const markdown = [
       '- Parent',

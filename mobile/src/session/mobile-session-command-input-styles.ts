@@ -2,8 +2,9 @@ import { StyleSheet } from 'react-native'
 
 import { colors, spacing, radii, typography } from '../theme/mobile-theme'
 import { TEXT_INPUT_FONT_SIZE } from '../platform/text-input-font-size'
+import { themedStyleSheet } from '../theme/themed-styles'
 
-export const mobileSessionCommandInputStyles = StyleSheet.create({
+export const mobileSessionCommandInputStyles = themedStyleSheet(() => ({
   createWarningBanner: {
     flexDirection: 'row',
     alignItems: 'flex-start',
@@ -130,6 +131,35 @@ export const mobileSessionCommandInputStyles = StyleSheet.create({
     borderRadius: radii.button,
     minWidth: 36
   },
+  // The Duo side rail column: full-width keys with room for a thumb.
+  accessoryRail: {
+    flex: 1,
+    minHeight: 0
+  },
+  accessoryScrollVertical: {
+    flex: 1
+  },
+  // Keys span the 84pt rail less 4pt each side, so the widest label (Shift+Tab) fits.
+  accessoryContentVertical: {
+    paddingHorizontal: spacing.xs,
+    paddingVertical: spacing.xs,
+    gap: spacing.sm
+  },
+  accessoryKeyVertical: {
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingHorizontal: 2,
+    borderRadius: radii.composerItem
+  },
+  keyboardDismissKeyVertical: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginHorizontal: spacing.xs,
+    marginBottom: spacing.sm,
+    minHeight: 44,
+    backgroundColor: colors.bgRaised,
+    borderRadius: radii.composerItem
+  },
   keyboardDismissGlyph: {
     alignItems: 'center',
     height: 18,
@@ -188,12 +218,29 @@ export const mobileSessionCommandInputStyles = StyleSheet.create({
     opacity: 0.45
   },
 
-  liveInputCapture: {
+  stagedCommand: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs
+  },
+  railTerminalActions: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end'
+  },
+  liveInputClip: {
     position: 'absolute',
-    opacity: 0,
-    width: 1,
+    left: 0,
+    right: 0,
+    bottom: 0,
     height: 1,
-    color: colors.textPrimary
+    opacity: 0,
+    overflow: 'hidden'
+  },
+  liveInputCapture: {
+    width: '100%',
+    height: 1,
+    padding: 0,
+    fontSize: TEXT_INPUT_FONT_SIZE
   },
   sendButton: {
     backgroundColor: colors.bgRaised,
@@ -221,4 +268,4 @@ export const mobileSessionCommandInputStyles = StyleSheet.create({
   sendButtonDisabled: {
     opacity: 0.35
   }
-})
+}))

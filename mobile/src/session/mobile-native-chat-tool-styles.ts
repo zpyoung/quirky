@@ -1,5 +1,6 @@
 import { Platform, StyleSheet } from 'react-native'
 import { colors, radii, spacing, typography } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
 import { MONO_SIZE, scaledType } from './mobile-native-chat-message-styles'
 
 /** Desktop's chat type scale: tool rows in the body size, code in the code size,
@@ -15,7 +16,7 @@ export function toolType(fontScale: number) {
 // iOS has no font named `monospace`; it silently falls back to the proportional system face.
 const MONO_FAMILY = Platform.OS === 'ios' ? 'Menlo' : typography.monoFamily
 
-export const toolStyles = StyleSheet.create({
+export const toolStyles = themedStyleSheet(() => ({
   run: {
     marginTop: spacing.xs
   },
@@ -246,4 +247,4 @@ export const toolStyles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderColor: colors.borderSubtle
   }
-})
+}))

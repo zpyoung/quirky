@@ -1,6 +1,5 @@
 import { getCellHeight, getTotalScale } from './cell-metrics'
 import { routeScrollLines, shouldRouteScrollToTerminalInput } from './mouse-input-encoding'
-import { dispatcherShouldBlockSurface } from './tap-dispatch'
 import {
   enqueueNormalBufferScrollDelta,
   resetSmoothScrollOffset
@@ -30,10 +29,7 @@ export function attachSurfaceWheelHandler(
   targetSurface.addEventListener(
     'wheel',
     function (e) {
-      if (dispatcherShouldBlockSurface(scope)) {
-        return
-      }
-      if (!scope.term) {
+      if (scope.touchDispatch.mode === 'select-drag' || !scope.term) {
         return
       }
       // Why: xterm's own wheel handler scrolls its hidden viewport or emits
@@ -41,6 +37,9 @@ export function attachSurfaceWheelHandler(
       // Claim the event so indirect pointers share the touch scroll router.
       e.preventDefault()
       e.stopPropagation()
+      if (!scope.interactionActive) {
+        return
+      }
 
       // Why: a trackpad pinch arrives as ctrl+wheel. Swallow it rather than
       // firing cursor keys at the TUI; two-finger pinch still drives text size.

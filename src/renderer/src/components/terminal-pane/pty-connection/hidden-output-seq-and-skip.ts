@@ -169,21 +169,10 @@ export function bindHiddenOutputSeqAndSkip(session: ConnectPanePtySession): void
       snapshot.snapshotSeq === undefined
         ? undefined
         : parseTerminalKittyKeyboardFlags(snapshot.kittyKeyboardFlags)
+    session.kittyKeyboardModes.adoptSnapshot(snapshotData, proven)
     if (proven === undefined) {
-      // Why the demotion: a mirror grounded in this PTY's stream keeps its
-      // state, but a constructor-fresh tracker (window reload) holds a
-      // known-zero that was never proven for the reattached PTY — demote it
-      // so the serializer cannot republish it downstream as host-proven
-      // inactive.
-      if (!session.kittyKeyboardModes.hasProvenBaseline) {
-        session.kittyKeyboardModes.resetForSnapshot()
-      }
-      session.kittyKeyboardModes.scanReplay(snapshotData)
       return
     }
-    session.kittyKeyboardModes.resetForSnapshot()
-    session.kittyKeyboardModes.scanReplay(snapshotData)
-    session.kittyKeyboardModes.restoreSnapshotFlags(proven)
     // Why in the same critical section: without the baseline a quiet pane
     // could not publish a coherent snapshot until unrelated output arrived.
     session.recordRendererOrderedSeq({ seq: snapshot.snapshotSeq })

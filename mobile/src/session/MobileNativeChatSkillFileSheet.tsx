@@ -12,6 +12,8 @@ import {
 import { X } from 'lucide-react-native'
 import { useWindowSafeAreaInsets } from '../layout/side-safe-area'
 import { colors, spacing, typography } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { readMobileSkillFile, type MobileSkillFileRead } from './mobile-native-chat-skill-file-read'
 import type { MobileNativeChatVisualSource } from './mobile-native-chat-visual-read'
 
@@ -41,6 +43,7 @@ export function MobileNativeChatSkillFileSheet({
   source,
   onClose
 }: MobileNativeChatSkillFileSheetProps): React.JSX.Element {
+  useMobileColorScheme()
   const insets = useWindowSafeAreaInsets()
   const { height: windowHeight } = useWindowDimensions()
   const [read, setRead] = useState<MobileSkillFileRead | null>(null)
@@ -115,6 +118,7 @@ function SkillFileBody({
   read: MobileSkillFileRead | null
   onRetry: () => void
 }): React.JSX.Element {
+  useMobileColorScheme()
   if (read === null) {
     return (
       <View style={styles.body}>
@@ -145,7 +149,7 @@ function SkillFileBody({
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   anchor: { flex: 1, justifyContent: 'flex-end' },
   backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.5)' },
   sheet: {
@@ -178,4 +182,4 @@ const styles = StyleSheet.create({
   },
   retry: { alignSelf: 'flex-start', paddingVertical: spacing.xs },
   retryText: { color: colors.accent, fontSize: typography.bodySize }
-})
+}))
