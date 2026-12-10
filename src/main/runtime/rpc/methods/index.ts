@@ -1,4 +1,5 @@
 import { STATUS_METHODS } from './status'
+import { DESKTOP_WINDOW_METHODS } from './desktop-window'
 import { SIDEBAR_INPUT_METHODS } from './sidebar-inputs'
 import { QUIRKYD_TERMINAL_CENSUS_METHODS } from './quirkyd-terminal-census'
 import { QUIRKYD_MIGRATION_METHODS } from './quirkyd-migration'
@@ -14,6 +15,10 @@ import { BROWSER_CORE_METHODS } from './browser-core'
 import { BROWSER_IDENTITY_METHODS } from './browser-identity-rpc'
 import { BROWSER_EXTRA_METHODS } from './browser-extras'
 import { BROWSER_SCREENCAST_METHODS } from './browser-screencast'
+import { BROWSER_VIEWER_DOWNLOAD_METHODS } from './browser-viewer-downloads'
+import { BROWSER_VIEWER_PRINT_METHODS } from './browser-viewer-print'
+import { BROWSER_VIEWER_FILE_METHODS } from './browser-viewer-files'
+import { BROWSER_GRAB_METHODS } from './browser-grab'
 import { BROWSER_CLIENT_HOST_METHODS } from './browser-client-host'
 import { DESKTOP_BROWSER_BRIDGE_RPC_METHODS } from './desktop-browser-bridge'
 import { BROWSER_CLIENT_FILE_CHANNEL_METHODS } from './browser-client-file-channel'
@@ -95,10 +100,10 @@ import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-swi
 import { QUIRKY_SIDEBAR_INPUTS_IS_MAIN } from '../../../../shared/sidebar-inputs-switch'
 import type { RpcAnyMethodDeclaration } from '../core'
 
-// Keep the registration order explicit. Group before flattening so TypeScript need not infer
-// a common type across every RPC handler in a single array literal.
+// Keep groups separate during inference; runtime consumers need only the declaration shape.
 const RPC_METHOD_GROUPS = [
   STATUS_METHODS,
+  DESKTOP_WINDOW_METHODS,
   QUIRKYD_TERMINAL_CENSUS_METHODS,
   QUIRKYD_MIGRATION_METHODS,
   AI_VAULT_METHODS,
@@ -135,12 +140,15 @@ const RPC_METHOD_GROUPS = [
   BROWSER_CORE_METHODS,
   BROWSER_IDENTITY_METHODS,
   BROWSER_SCREENCAST_METHODS,
+  BROWSER_VIEWER_DOWNLOAD_METHODS,
+  BROWSER_VIEWER_PRINT_METHODS,
+  BROWSER_VIEWER_FILE_METHODS,
+  BROWSER_GRAB_METHODS,
   BROWSER_EXTRA_METHODS,
   BROWSER_CLIENT_HOST_METHODS,
   DESKTOP_BROWSER_BRIDGE_RPC_METHODS,
   BROWSER_CLIENT_FILE_CHANNEL_METHODS,
   BROWSER_NETWORK_TUNNEL_METHODS,
-  NETWORK_PORT_FORWARD_METHODS,
   ORCHESTRATION_METHODS,
   NOTIFICATION_METHODS,
   STATS_METHODS,
@@ -189,7 +197,8 @@ const RPC_METHOD_GROUPS = [
   // Switch point: a window-fed build publishes no sidebar input.
   ...(QUIRKY_SIDEBAR_INPUTS_IS_MAIN ? [SIDEBAR_INPUT_METHODS] : []),
   UPDATER_METHODS,
-  AUTOMATIC_WORK_METHODS
+  AUTOMATIC_WORK_METHODS,
+  NETWORK_PORT_FORWARD_METHODS
 ] as const
 
 export type RegisteredRpcMethod = (typeof RPC_METHOD_GROUPS)[number][number]

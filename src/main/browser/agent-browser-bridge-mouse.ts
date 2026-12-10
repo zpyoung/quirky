@@ -203,6 +203,7 @@ export async function resolveMobileTouchClickPoint(
   try {
     const result = await dbg.sendCommand('Runtime.evaluate', {
       expression: mobileTouchClickExpression(x, y, radius, allowDomActivation),
+      userGesture: true,
       returnByValue: true,
       silent: true
     })

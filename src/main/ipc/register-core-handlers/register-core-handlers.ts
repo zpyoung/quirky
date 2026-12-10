@@ -37,6 +37,7 @@ import { registerTerminalPreviewHandlers } from '../terminal-preview'
 import { registerDeveloperPermissionHandlers } from '../developer-permissions'
 import { registerComputerUsePermissionHandlers } from '../computer-use-permissions'
 import { setAgentBrowserBridgeRef, registerBrowserHandlers } from '../browser'
+import { registerBrowserServerDownloadCopyHandlers } from '../browser-server-download-copy-ipc'
 import { setTrustedBrowserRendererWebContentsId } from '../browser-renderer-trust'
 import { registerSessionHandlers } from '../session'
 import { registerSettingsHandlers } from '../settings'
@@ -233,6 +234,7 @@ export function registerCoreHandlers(
     onBeforeRelaunch: lifecycleOptions.onBeforeRelaunch
   })
   registerBrowserHandlers(store)
+  registerBrowserServerDownloadCopyHandlers()
   registerShellHandlers(store)
   registerPetHandlers()
   registerSessionHandlers(store, runtime)

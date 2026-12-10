@@ -10,7 +10,7 @@ import { RuntimeClientError } from './runtime/types'
 import { isLaunchedByAnotherRuntime } from './runtime/runtime-source-fence'
 import { assertLocalCwdWorktreeSelector } from './local-environment-selector'
 import { getOptionalStringFlag, getPresentStringFlag, getRequiredStringFlag } from './flags'
-import { readCopiedTabField, resolveCopiedTerminalReference } from './copied-tab-reference'
+import { resolveCopiedTerminalReference } from './copied-tab-reference'
 import {
   getCallerExecutionHostId,
   resolveCallerPaneWorktreeSelector,
@@ -19,10 +19,7 @@ import {
   type HostScopedWorktreeSelection
 } from './caller-host-worktree-selection'
 
-export type BrowserCliTarget = {
-  worktree?: string
-  page?: string
-}
+export { assertLocalCwdWorktreeSelector }
 
 export type ComputerCliTarget = {
   session?: string
@@ -219,36 +216,6 @@ export async function getTerminalHandle(
     ...(options.requireUnambiguous ? { requireUnambiguous: true } : {})
   })
   return response.result.handle
-}
-
-export async function getBrowserCommandTarget(
-  flags: Map<string, string | boolean>,
-  cwd: string,
-  client: RuntimeClient
-): Promise<BrowserCliTarget> {
-  const pageFlag = getOptionalStringFlag(flags, 'page')
-  const page = pageFlag ? (readCopiedTabField(pageFlag, 'browserPageId') ?? pageFlag) : undefined
-  if (!page) {
-    return {
-      worktree: await getBrowserWorktreeSelector(flags, cwd, client)
-    }
-  }
-
-  const explicitWorktree = getOptionalStringFlag(flags, 'worktree')
-  if (!explicitWorktree || explicitWorktree === 'all') {
-    return { page }
-  }
-  if (explicitWorktree === 'active' || explicitWorktree === 'current') {
-    assertLocalCwdWorktreeSelector(explicitWorktree, client)
-    return {
-      page,
-      worktree: await resolveCurrentWorktreeSelector(cwd, client)
-    }
-  }
-  return {
-    page,
-    worktree: await normalizeWorktreeSelectorForCaller(explicitWorktree, cwd, client)
-  }
 }
 
 export async function getComputerCommandTarget(

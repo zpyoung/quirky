@@ -19,7 +19,9 @@ vi.mock('./browser-client-page-renderer-installation', () => ({
   attachBrowserClientPageToViewport: mocks.attach
 }))
 // Only image/native boundaries are mocked; the button, controller and overlay are real.
-vi.mock('./annotate/markup-base-image', () => ({ captureMarkupBaseImage: mocks.capture }))
+vi.mock('./annotate/markup-base-image', () => ({
+  flattenMarkupBaseImage: async (capture: MarkupBaseImage) => capture
+}))
 vi.mock('./annotate/markup-screenshot-compose', () => ({ composeMarkupDataUrl: mocks.compose }))
 vi.mock('./annotate/markup-canvas-render', () => ({
   renderCommittedLayer: vi.fn(),
@@ -41,7 +43,10 @@ const placement = {
 }
 
 beforeEach(() => {
-  installClientHostedPaneApi({ ui: { writeClipboardImage: mocks.clipboard } })
+  installClientHostedPaneApi({
+    browser: { captureCleanPage: mocks.capture, cancelGrab: vi.fn(async () => true) },
+    ui: { writeClipboardImage: mocks.clipboard }
+  })
   useAppStore.setState({ browserCertificateFailuresByPageId: {} })
   window.localStorage.setItem('quirky.browser.markup-draw-hint-seen', 'true')
   mocks.capture.mockResolvedValue(image)
@@ -110,14 +115,21 @@ function renderPane(overrides: Partial<PaneProps> = {}, attaches = true) {
   }
 }
 
-function drawButton(): HTMLButtonElement {
-  return screen.getByRole('button', { name: 'Draw on screenshot' })
+function primaryTool(): HTMLElement {
+  return screen.getByRole('button', { name: 'Toggle annotation tools' })
+}
+function toolMenu(): HTMLElement {
+  return screen.getByRole('button', { name: 'More annotate tools' })
+}
+function selectDraw(): void {
+  fireEvent.keyDown(toolMenu(), { key: 'Enter' })
+  fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Draw on screenshot' }))
 }
 function overlay(): HTMLElement | null {
   return document.querySelector('[data-quirky-markup-overlay]')
 }
 async function startDrawing() {
-  fireEvent.click(drawButton())
+  selectDraw()
   await waitFor(() => expect(overlay()).not.toBeNull())
 }
 
@@ -130,10 +142,13 @@ describe('client-hosted screenshot markup', () => {
       })
     )
     const { webview } = renderPane()
-    fireEvent.click(drawButton())
-    expect(mocks.capture).toHaveBeenCalledWith({ kind: 'webview', webview })
+    selectDraw()
+    expect(mocks.capture).toHaveBeenCalledWith({
+      browserPageId: 'page-a',
+      requestId: expect.stringMatching(/^draw-/)
+    })
     expect(webview.style.display).toBe('flex')
-    expect(drawButton().getAttribute('aria-pressed')).toBe('true')
+    expect(primaryTool().getAttribute('aria-pressed')).toBe('true')
     expect(overlay()).toBeNull()
 
     await act(async () => resolveCapture(image))
@@ -155,18 +170,18 @@ describe('client-hosted screenshot markup', () => {
     )
     await waitFor(() => expect(overlay()).toBeNull())
     expect(webview.style.display).toBe('flex')
-    expect(drawButton().getAttribute('aria-pressed')).toBe('false')
+    expect(primaryTool().getAttribute('aria-pressed')).toBe('false')
   })
 
   it.each(['Cancel', 'Escape', 'toggle'])('restores the guest after %s', async (action) => {
     const { webview } = renderPane()
     await startDrawing()
     if (action === 'Cancel') {
-      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Close annotation tools' }))
     } else if (action === 'Escape') {
       fireEvent.keyDown(window, { key: 'Escape' })
     } else {
-      fireEvent.click(drawButton())
+      fireEvent.click(primaryTool())
     }
     expect(overlay()).toBeNull()
     expect(webview.style.display).toBe('flex')
@@ -176,11 +191,11 @@ describe('client-hosted screenshot markup', () => {
   it('returns to idle after a capture failure', async () => {
     mocks.capture.mockRejectedValue(new Error('guest capture failed'))
     const { webview } = renderPane()
-    fireEvent.click(drawButton())
+    selectDraw()
     await waitFor(() =>
       expect(mocks.error).toHaveBeenCalledWith('Could not capture the page to draw on.')
     )
-    expect(drawButton().getAttribute('aria-pressed')).toBe('false')
+    expect(primaryTool().getAttribute('aria-pressed')).toBe('false')
     expect(webview.style.display).toBe('flex')
     expect(overlay()).toBeNull()
   })
@@ -198,8 +213,11 @@ describe('client-hosted screenshot markup', () => {
       if (state === 'failed') {
         fireEvent(pane.webview, new Event('destroyed'))
       }
-      expect(drawButton().disabled).toBe(true)
-      fireEvent.click(drawButton())
+      expect(toolMenu()).toHaveProperty('disabled', true)
+      fireEvent.keyDown(toolMenu(), { key: 'Enter' })
+      const draw = screen.getByRole('menuitemcheckbox', { name: 'Draw on screenshot' })
+      expect(draw.getAttribute('aria-disabled')).toBe('true')
+      fireEvent.click(draw)
       expect(mocks.capture).not.toHaveBeenCalled()
     }
   )
@@ -214,9 +232,9 @@ describe('client-hosted screenshot markup', () => {
         })
       )
       const pane = renderPane()
-      fireEvent.click(drawButton())
+      selectDraw()
       if (action === 'cancel') {
-        fireEvent.click(drawButton())
+        fireEvent.click(primaryTool())
       }
       if (action === 'deactivate') {
         pane.update({ isActive: false })
@@ -237,7 +255,7 @@ describe('client-hosted screenshot markup', () => {
       expect(overlay()).toBeNull()
       if (action === 'loss') {
         // Guest loss clears the ref and detaches it; stale element styles aren't the UI contract.
-        expect(drawButton().disabled).toBe(true)
+        expect(toolMenu()).toHaveProperty('disabled', true)
         expect(screen.getByText('This tab runs on your server')).toBeTruthy()
         expect(mocks.attach.mock.results[0].value.detach).toHaveBeenCalled()
       } else {

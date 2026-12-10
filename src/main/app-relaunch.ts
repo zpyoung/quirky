@@ -3,6 +3,7 @@ import type { CrashReportBreadcrumbData } from '../shared/crash-reporting'
 import { recordDurableCrashBreadcrumb } from './crash-reporting/durable-crash-breadcrumb'
 import { runWithLaunchPath } from './startup/hydrate-shell-path'
 import { announceRuntimeRestart } from './runtime/runtime-restart-marker-file'
+import { BACKGROUND_OPEN_ARG } from '../shared/background-open-argv'
 
 export type AppRelaunchReason =
   | 'admin-restart'
@@ -29,7 +30,15 @@ export function relaunchApp(
   if (SAME_PROFILE_RELAUNCH_REASONS.has(reason)) {
     announceRuntimeRestart('relaunch')
   }
-  runWithLaunchPath(() => app.relaunch(options))
+  runWithLaunchPath(() => app.relaunch(options ?? defaultRelaunchOptions()))
+}
+
+// The user restarted Quirky, so the new window comes forward even when `quirky open` started this one.
+function defaultRelaunchOptions(): Electron.RelaunchOptions | undefined {
+  if (!process.argv.includes(BACKGROUND_OPEN_ARG)) {
+    return undefined
+  }
+  return { args: process.argv.slice(1).filter((arg) => arg !== BACKGROUND_OPEN_ARG) }
 }
 
 export async function runBeforeRelaunchCleanup(

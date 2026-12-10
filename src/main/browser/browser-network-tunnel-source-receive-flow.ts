@@ -45,7 +45,7 @@ export function queueBrowserNetworkSourceData(
     return 'budget_exhausted'
   }
   stream.receiveCredit -= payload.byteLength
-  stream.pendingToSocket.push({ bytes: payload.slice(), releaseApplicationBytes })
+  stream.pendingToSocket.push({ bytes: new Uint8Array(payload), releaseApplicationBytes })
   stream.pendingToSocketBytes += payload.byteLength
   flushBrowserNetworkSourceData(stream)
   return 'queued'
@@ -117,7 +117,7 @@ function flushBrowserNetworkSourceData(stream: BrowserNetworkTunnelSourceReceive
       bytes: bytes.byteLength,
       releaseApplicationBytes: pending.releaseApplicationBytes
     })
-    if (!stream.socket.push(Buffer.from(bytes))) {
+    if (!stream.socket.push(Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength))) {
       stream.readableDemand = false
     }
   }

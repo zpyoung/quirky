@@ -8,8 +8,11 @@ import type { BrowserBackend, BrowserBackendCreateTab } from './browser-backend'
 import type { BrowserManager } from './browser-manager'
 import type { AgentBrowserBridge } from './agent-browser-bridge'
 import { browserSessionRegistry } from './browser-session-registry'
+import { installBrowserJavaScriptDialogs } from './browser-javascript-dialogs'
+import { markOffscreenBrowserGuest } from './offscreen-page-viewport-capture-gate'
 import type { ServeBrowserPageState } from '../runtime/serve-browser-tab-layout'
 import { redactKagiSessionToken } from '../../shared/browser-url'
+import { browserPopupPageWebContentsId } from './browser-popup-page-id'
 import {
   mustKeepOffscreenPage,
   OffscreenPageIdleClock,
@@ -86,12 +89,17 @@ export class OffscreenBrowserBackend implements BrowserBackend {
         sandbox: true,
         contextIsolation: true,
         nodeIntegration: false,
+        // Sandboxed and without Node, this only runs the session's preloads in iframes too.
+        nodeIntegrationInSubFrames: true,
         // Only the edit observer: idle freeing must see typed input, which these windows would hide.
         preload: join(__dirname, 'browser-offscreen-page-preload.js')
       }
     })
 
+    markOffscreenBrowserGuest(win.webContents)
     this.windowsByPageId.set(browserPageId, win)
+    // Server pages have no window to ask in; agents and phones answer their dialogs.
+    installBrowserJavaScriptDialogs(win.webContents, () => null)
 
     // Why: register the guest and return immediately so the new tab appears
     // without waiting for the page to finish loading. Previously createTab
@@ -187,6 +195,13 @@ export class OffscreenBrowserBackend implements BrowserBackend {
 
   async closeTab(browserPageId: string): Promise<void> {
     this.freedPages.delete(browserPageId)
+    if (
+      !this.windowsByPageId.has(browserPageId) &&
+      browserPopupPageWebContentsId(browserPageId) !== null &&
+      (await this.browserManager.closePopupPage(browserPageId))
+    ) {
+      return
+    }
     await this.releasePage(browserPageId, 'page-closed')
   }
 

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { installElectronProxyRequestGuard } from './electron-proxy-request-guard'
 import {
   applyProxySettingsToSession,
+  awaitProxySessionApplication,
   resetSessionProxyApplicationForTests,
   retireProxySessionApplication
 } from './proxy-settings'
@@ -42,7 +43,8 @@ describe('default-session proxy request guard', () => {
       () => new Promise<void>((resolve) => (finishWrite = resolve))
     )
     resetSessionProxyApplicationForTests(proxySession)
-    installElectronProxyRequestGuard(proxySession as never)
+    const onRequest = vi.fn()
+    installElectronProxyRequestGuard(proxySession as never, undefined, onRequest)
 
     const applying = applyProxySettingsToSession(
       proxySession,
@@ -51,12 +53,48 @@ describe('default-session proxy request guard', () => {
     )
     const callback = vi.fn()
     request(callback)
+    expect(onRequest).toHaveBeenCalledOnce()
     expect(callback).not.toHaveBeenCalled()
 
     await vi.waitFor(() => expect(proxySession.setProxy).toHaveBeenCalledOnce())
     finishWrite?.()
     await applying
     await vi.waitFor(() => expect(callback).toHaveBeenCalledWith({}))
+    expect(onRequest).toHaveBeenCalledOnce()
+  })
+
+  it('does not release a held request if the next proxy transition starts as its wait settles', async () => {
+    const { proxySession, request } = createSession()
+    const secondWrite = Promise.withResolvers<void>()
+    const finishSecond = Promise.withResolvers<void>()
+    proxySession.setProxy
+      .mockImplementationOnce(async () => {})
+      .mockImplementationOnce(() => {
+        secondWrite.resolve()
+        return finishSecond.promise
+      })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the proxy guard only reads the stub's webRequest and proxy methods.
+    installElectronProxyRequestGuard(proxySession as never)
+    void applyProxySettingsToSession(
+      proxySession,
+      { httpProxyUrl: 'http://first.example:8080' },
+      { env: {} }
+    )
+    const applying = awaitProxySessionApplication(proxySession).then(() =>
+      applyProxySettingsToSession(
+        proxySession,
+        { httpProxyUrl: 'http://second.example:8080' },
+        { env: {} }
+      )
+    )
+    const response = Promise.withResolvers<{ cancel?: boolean }>()
+    const callback = vi.fn(response.resolve)
+    request(callback)
+    await secondWrite.promise
+    expect(callback).not.toHaveBeenCalled()
+    finishSecond.resolve()
+    await applying
+    await expect(response.promise).resolves.toEqual({})
   })
 
   it('keeps renderer requests blocked across a transient retry', async () => {

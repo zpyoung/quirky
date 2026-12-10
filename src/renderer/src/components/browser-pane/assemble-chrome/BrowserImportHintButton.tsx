@@ -31,7 +31,6 @@ import { translate } from '@/i18n/i18n'
 type BrowserImportHintButtonProps = {
   profileId: string | null
   worktreeId: string
-  compact?: boolean
   /** Set on a server's page this desktop hosts. */
   clientHostedPage?: BrowserClientHostedCookieImportPage | null
 }
@@ -39,7 +38,6 @@ type BrowserImportHintButtonProps = {
 export function BrowserImportHintButton({
   profileId,
   worktreeId,
-  compact = false,
   clientHostedPage = null
 }: BrowserImportHintButtonProps): React.JSX.Element | null {
   const { pageRoute, detectedBrowsers, detectedBrowsersLoaded, fetchDetectedBrowsers } =
@@ -179,22 +177,15 @@ export function BrowserImportHintButton({
       <PopoverTrigger asChild>
         <Button
           type="button"
-          variant="secondary"
+          variant="outline"
           size="sm"
-          className="h-7 shrink-0 rounded-full px-2.5 text-xs"
-          aria-label={translate(
+          data-contextual-tour-target="browser-import-hint"
+        >
+          <Import />
+          {translate(
             'auto.components.browser.pane.BrowserImportHintButton.4f5ffaa6a1',
             'Import browser data'
           )}
-          data-contextual-tour-target="browser-import-hint"
-        >
-          <Import className="size-3.5" />
-          {compact
-            ? null
-            : translate(
-                'auto.components.browser.pane.BrowserImportHintButton.b24fef25be',
-                'Import'
-              )}
         </Button>
       </PopoverTrigger>
       <PopoverContent align="end" side="bottom" sideOffset={6} className="w-80 p-3">

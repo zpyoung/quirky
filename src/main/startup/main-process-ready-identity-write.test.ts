@@ -44,7 +44,9 @@ vi.mock('../durable-file-write', async (importOriginal) => {
 })
 
 vi.mock('electron', () => ({
+  ipcMain: { on: vi.fn() },
   protocol: { handle: mocks.handleProtocol },
+  powerMonitor: { on: vi.fn() },
   app: {
     on: vi.fn(),
     setName: vi.fn(),
@@ -126,6 +128,7 @@ vi.mock('../browser/browser-manager', () => ({
     removeCertificateRequestGuard: vi.fn(),
     notifyPermissionDenied: vi.fn(),
     handleGuestWillDownload: vi.fn(),
+    setAgentLeadListener: vi.fn(),
     setSiteDisplayController: vi.fn()
   }
 }))

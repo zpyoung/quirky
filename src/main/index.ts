@@ -8,6 +8,9 @@ import {
 } from './startup/main-window-actions'
 import type { MainWindowOpenOptions } from './window/main-window-contracts'
 import { openMainWindow as openMainWindowController } from './startup/main-window-controller'
+import type { DesktopActivationRequest } from './startup/serve-desktop-activation'
+import { argvRequestsBackgroundOpen, BACKGROUND_OPEN_ARG } from '../shared/background-open-argv'
+import { setBackgroundWindowOpener } from './window/background-window-open'
 import { mainProcessState as state } from './startup/main-process-state'
 import { runMainProcessPreflight } from './startup/main-process-preflight'
 import { registerMainProcessIpcHandlers } from './startup/main-process-ipc-bootstrap'
@@ -37,9 +40,10 @@ function openMainWindow(options: MainWindowOpenOptions = {}): BrowserWindow {
 }
 
 setMainWindowOpener(openMainWindow)
+setBackgroundWindowOpener(() => requestDesktopActivation([BACKGROUND_OPEN_ARG]))
 
-function focusExistingWindow(): void {
-  focusExistingWindowAction()
+function focusExistingWindow(request: DesktopActivationRequest = {}): void {
+  focusExistingWindowAction(request)
 }
 
 const requestDesktopHandoff = createDesktopHandoff({
@@ -57,7 +61,9 @@ function requestDesktopActivation(argv: readonly string[] = []): void {
     requestDesktopHandoff()
     return
   }
-  state.desktopActivationGate?.requestActivation()
+  state.desktopActivationGate?.requestActivation({
+    background: argvRequestsBackgroundOpen(argv)
+  })
 }
 
 /**

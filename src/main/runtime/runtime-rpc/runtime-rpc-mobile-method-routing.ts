@@ -35,9 +35,11 @@ export const EXECUTION_HOST_METHODS = [
   'browser.mouseMove',
   'browser.mouseUp',
   'browser.mouseWheel',
+  'browser.pagePromptAnswer',
   'browser.reload',
   'browser.screencast',
   'browser.screencast.unsubscribe',
+  'browser.stop',
   'browser.tabCreate',
   'browser.viewport',
   // Focus belongs to the host running the chat the phone is looking at.

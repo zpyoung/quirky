@@ -25,13 +25,6 @@ describe('remote browser page input model', () => {
     expect(getPositiveFiniteNumber('12')).toBeNull()
   })
 
-  it('embeds coordinates in the guest context-menu expression', () => {
-    const expression = buildRemoteContextMenuExpression(10, 20)
-    expect(expression).toContain('10')
-    expect(expression).toContain('20')
-    expect(expression).toContain('elementFromPoint')
-  })
-
   it('parses context-menu eval results and rejects junk', () => {
     expect(readRemoteContextMenuResult(null)).toBeNull()
     expect(readRemoteContextMenuResult({ result: 1 })).toBeNull()
@@ -44,14 +37,47 @@ describe('remote browser page input model', () => {
         })
       })
     ).toEqual({
-      linkUrl: 'https://example.com',
+      linkUrl: 'https://example.com/',
       pageUrl: 'https://example.com/page',
-      selectionText: 'hi'
+      selectionText: 'hi',
+      editable: null,
+      image: null
     })
     expect(readRemoteContextMenuResult({ result: JSON.stringify({ linkUrl: '' }) })).toEqual({
       linkUrl: null,
       pageUrl: 'about:blank',
-      selectionText: ''
+      selectionText: '',
+      editable: null,
+      image: null
+    })
+  })
+
+  it('finds a link inside nested same-origin frames when only legacy hit testing is available', () => {
+    const link = { href: 'https://example.com/link' }
+    const inner = {
+      elementFromPoint: (x: number, y: number) =>
+        x === 55 && y === 45
+          ? { closest: (selector: string) => (selector === 'a[href]' ? link : null) }
+          : null,
+      getSelection: () => 'nested selection'
+    }
+    const frame = (contentDocument: object, left: number, top: number) => ({
+      contentDocument,
+      clientLeft: 2,
+      clientTop: 2,
+      getBoundingClientRect: () => ({ left, top })
+    })
+    const defaultView = { getComputedStyle: () => ({ paddingLeft: '3px', paddingTop: '3px' }) }
+    const middle = { defaultView, elementFromPoint: () => frame(inner, 15, 20) }
+    const outer = { defaultView, elementFromPoint: () => frame(middle, 10, 20) }
+    const result: unknown = new Function(
+      'document',
+      'location',
+      `return ${buildRemoteContextMenuExpression(90, 95)}`
+    )(outer, { href: 'https://example.com/page' })
+    expect(readRemoteContextMenuResult({ result })).toMatchObject({
+      linkUrl: link.href,
+      selectionText: 'nested selection'
     })
   })
 

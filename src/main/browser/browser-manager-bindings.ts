@@ -39,7 +39,7 @@ export abstract class BrowserManagerBindings extends BrowserManagerGrab {
         guest,
         resolveRenderer: (tabId) =>
           resolveRendererWebContents(this.rendererWebContentsIdByTabId, tabId),
-        hasActiveGrabOp: (tabId) => this.hasActiveGrabOp(tabId),
+        palettePickerActive: () => this.hasGrabPalette(browserTabId, guest),
         getKeybindings: () => this.settingsResolver?.().keybindings
       })
     )

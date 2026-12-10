@@ -16,17 +16,19 @@ export const RUNTIME_RPC_MAX_STAGED_REPLY_BYTES = 64 * 1024 * 1024
 export const RUNTIME_RPC_STAGED_REPLY_PART_CHARS = 1024 * 1024
 
 /** The `reply_staged` error's data: the reply's serialized JSON is `length` UTF-16 units. */
-// A UTF-16 unit is at least one UTF-8 byte, so a host can't make the reader keep more than the cap.
+// Bound the advertised length; the reader also caps the actual UTF-8 byte count.
 export const RuntimeRpcStagedReplyHandleSchema = z.object({
-  replyId: z.string().min(1),
+  replyId: z.uuid(),
   length: z.number().int().positive().max(RUNTIME_RPC_MAX_STAGED_REPLY_BYTES)
 })
 export type RuntimeRpcStagedReplyHandle = z.infer<typeof RuntimeRpcStagedReplyHandleSchema>
 
 export const RuntimeRpcReadStagedReplyParamsSchema = z.object({
-  replyId: z.string(),
+  replyId: z.uuid(),
   offset: z.number().int().nonnegative()
 })
 export type RuntimeRpcReadStagedReplyParams = z.infer<typeof RuntimeRpcReadStagedReplyParamsSchema>
 
-export type RuntimeRpcStagedReplyPart = { text: string }
+export const RuntimeRpcStagedReplyPartSchema = z.object({
+  text: z.string().min(1).max(RUNTIME_RPC_STAGED_REPLY_PART_CHARS)
+})

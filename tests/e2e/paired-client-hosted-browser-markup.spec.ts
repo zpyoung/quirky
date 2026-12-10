@@ -46,12 +46,26 @@ test('draws and copies a screenshot from a client-hosted browser without replaci
       body: await client.page.screenshot({ path: testInfo.outputPath('toolbar.png') }),
       contentType: 'image/png'
     })
-    const draw = client.page.getByRole('button', { name: 'Draw on screenshot', exact: true })
+    const markupOptions = client.page.getByRole('button', {
+      name: 'More annotate tools',
+      exact: true
+    })
+    const draw = client.page.getByRole('menuitemcheckbox', {
+      name: 'Draw on screenshot',
+      exact: true
+    })
+    const primaryTool = client.page.getByRole('button', {
+      name: 'Toggle annotation tools',
+      exact: true
+    })
+    await expect(markupOptions).toBeEnabled()
+    await markupOptions.click()
     await expect(draw).toBeEnabled()
     await draw.click()
     const overlay = client.page.locator('[data-quirky-markup-overlay]')
     await expect(overlay).toBeVisible()
     await expect(overlay.locator('img')).toHaveAttribute('src', /^data:image\/png;base64,/)
+    const palette = client.page.getByRole('toolbar', { name: 'Browser annotation tools' })
     const canvas = overlay.locator('canvas')
     const bounds = await canvas.boundingBox()
     if (!bounds) {
@@ -61,7 +75,7 @@ test('draws and copies a screenshot from a client-hosted browser without replaci
     await client.page.mouse.down()
     await client.page.mouse.move(bounds.x + 240, bounds.y + 60, { steps: 10 })
     await client.page.mouse.up()
-    const undo = overlay.getByRole('button', { name: 'Undo', exact: true })
+    const undo = palette.getByRole('button', { name: 'Undo', exact: true })
     await expect(undo).toBeEnabled()
 
     // A later stroke and a text label, then erase only the first stroke and the label.
@@ -69,7 +83,7 @@ test('draws and copies a screenshot from a client-hosted browser without replaci
     await client.page.mouse.down()
     await client.page.mouse.move(bounds.x + 240, bounds.y + 140, { steps: 10 })
     await client.page.mouse.up()
-    await overlay.getByRole('button', { name: 'Text', exact: true }).click()
+    await palette.getByRole('button', { name: 'Text', exact: true }).click()
     await client.page.mouse.click(bounds.x + 40, bounds.y + 200)
     await overlay.getByRole('textbox', { name: 'Annotation text', exact: true }).fill('gy')
     await client.page.keyboard.press('Enter')
@@ -89,7 +103,7 @@ test('draws and copies a screenshot from a client-hosted browser without replaci
       }, region)
     await expect.poll(() => hasInk(label)).toBe(true)
 
-    await overlay.getByRole('button', { name: 'Eraser', exact: true }).click()
+    await palette.getByRole('button', { name: 'Eraser', exact: true }).click()
     await client.page.mouse.click(bounds.x + 140, bounds.y + 60)
     await client.page.mouse.click(bounds.x + 48, bounds.y + 216)
     await expect.poll(() => hasInk(firstStroke)).toBe(false)
@@ -99,7 +113,15 @@ test('draws and copies a screenshot from a client-hosted browser without replaci
       body: await client.page.screenshot({ path: testInfo.outputPath('markup-erased.png') }),
       contentType: 'image/png'
     })
-    await undo.click()
+    const isMac = await client.page.evaluate(() => navigator.userAgent.includes('Mac'))
+    await canvas.dispatchEvent('keydown', {
+      key: 'я',
+      code: 'KeyZ',
+      metaKey: isMac,
+      ctrlKey: !isMac,
+      bubbles: true,
+      cancelable: true
+    })
     await undo.click()
     await expect.poll(() => hasInk(firstStroke)).toBe(true)
     await expect.poll(() => hasInk(label)).toBe(true)
@@ -108,18 +130,25 @@ test('draws and copies a screenshot from a client-hosted browser without replaci
       contentType: 'image/png'
     })
     await client.app.evaluate(({ clipboard }) => clipboard.clear())
-    await overlay.getByRole('button', { name: 'Copy Markup', exact: true }).click()
+    await palette.getByRole('button', { name: 'Copy Markup', exact: true }).click()
     await expect(overlay).toHaveCount(0)
-    expect(await client.app.evaluate(({ clipboard }) => clipboard.readImage().isEmpty())).toBe(
-      false
-    )
+    await expect
+      .poll(() =>
+        client.app.evaluate(async ({ clipboard }) => {
+          const png = (await clipboard.read()).find((item) => item.types.includes('image/png'))
+          const image = await png?.getType('image/png')
+          return image instanceof Blob ? image.size : 0
+        })
+      )
+      .toBeGreaterThan(0)
     await waitForRenderedClientWebview(client.page, target, 'guest was not restored after copying')
 
+    await markupOptions.click()
     await draw.click()
     await expect(overlay).toBeVisible()
-    await overlay.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await palette.getByRole('button', { name: 'Close annotation tools', exact: true }).click()
     await expect(overlay).toHaveCount(0)
-    await expect(draw).toHaveAttribute('aria-pressed', 'false')
+    await expect(primaryTool).toHaveAttribute('aria-pressed', 'false')
     await waitForRenderedClientWebview(
       client.page,
       target,

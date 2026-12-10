@@ -6,12 +6,9 @@ import {
 } from './browser-guest-shared-worker-guard'
 import { parseBrowserPopupWindowFeatures } from './browser-popup-window-features'
 import { SAFE_POPUP_WINDOW_OPTIONS } from './browser-manager-types'
-import {
-  allowNativeBrowserPopup,
-  discardBrowserPopupContents,
-  isNativeBrowserPopupRequest
-} from './browser-popup-native-window'
-import { openPopupWithOriginBar, type PopupChildWindowOptions } from './popup-origin-bar-window'
+import { allowNativeBrowserPopup, isNativeBrowserPopupRequest } from './browser-popup-native-window'
+import { discardPopupChildWindow, popupChildOpener } from './browser-popup-child-replacement'
+import type { PopupChildWindowOptions } from './popup-origin-bar-window'
 
 type NavFields = { url: string; frameName?: string; features?: string }
 type ResolveReq = NavFields & { source: WebContents; gesture: BrowserGuestInputGesture } & {
@@ -22,8 +19,9 @@ export function resolveGuestNoOpenerPopup(input: ResolveReq) {
   const nav = gesture.consumeNoOpenerNavigation(input)
   const pf = parseBrowserPopupWindowFeatures(input.features)
   const noOpener = !postBody && isWebviewGuestWebContents(source) && (pf.noopener || nav !== null)
-  const restricted = nav?.sandboxed || gesture.hasRestrictedSandbox(source.mainFrame, nav?.frame)
-  const preserveSandbox = noOpener && restricted
+  const preserveSandbox =
+    noOpener &&
+    (nav?.sandboxed === true || gesture.hasRestrictedSandbox(source.mainFrame, nav?.frame))
   return {
     // Exclude POST (drops body and Lax/Strict CSRF checks); Electron loadURL has no initiator option for GET.
     isGuestNoOpener: noOpener && !preserveSandbox,
@@ -34,22 +32,6 @@ export function resolveGuestNoOpenerPopup(input: ResolveReq) {
 }
 
 export type GuestNoOpenerPopupResolution = ReturnType<typeof resolveGuestNoOpenerPopup>
-
-export function popupChildOpener(options: PopupChildWindowOptions): Electron.WebFrameMain | null {
-  return (options.nativeWindow?.webContents ?? options.webContents)?.opener ?? null
-}
-
-export function discardPopupChildWindow(
-  options: PopupChildWindowOptions,
-  url: string
-): Electron.WebContents {
-  if (options.webContents && !options.nativeWindow) {
-    // Discarding directly avoids flashing an origin-bar window that would close at once.
-    discardBrowserPopupContents(options.webContents)
-    return options.webContents
-  }
-  return openPopupWithOriginBar(options, url, () => false).contentWebContents
-}
 
 type Opts = PopupChildWindowOptions
 type ManagedPopupInput = NavFields &
@@ -73,15 +55,18 @@ export function buildManagedGuestChildPopupResponse(
 ): Electron.WindowOpenHandlerResponse {
   const { guest, noOpener } = input
   const safe = input.baseOptions ?? SAFE_POPUP_WINDOW_OPTIONS
+  const childOptions = (options: Opts): Opts => ({
+    ...options,
+    show: safe.show,
+    webPreferences: { ...options.webPreferences, session: guest.session }
+  })
   if (noOpener.isGuestNoOpener) {
     // Defer direct noopener creation outside Electron's synchronous CanCreateWindow handler.
     input.onDirectStart?.()
     const { noopener: _n, noreferrer: _r, ...bounds } = noOpener.parsedFeatures
-    const webPreferences = { ...SAFE_POPUP_WINDOW_OPTIONS.webPreferences, session: guest.session }
     const httpReferrer = !noOpener.suppressReferrer && input.referrer?.url ? input.referrer : null
-    const base = input.baseOptions ?? { ...safe, webPreferences }
     const init = httpReferrer ? { initialLoadOptions: { httpReferrer } } : {}
-    const opts: Opts = { ...base, ...bounds, loadInitialUrl: true, ...init }
+    const opts = childOptions({ ...safe, ...bounds, loadInitialUrl: true, ...init })
     const open = input.openDirect ?? ((o) => void (input.hasOwner() && input.createChildWindow(o)))
     setImmediate(() => {
       try {
@@ -111,13 +96,9 @@ export function buildManagedGuestChildPopupResponse(
     })
   }
   // Restrict page-requested chrome so native popups remain verifiable and escapable.
-  const childOpts = (o: PopupChildWindowOptions): PopupChildWindowOptions => {
-    const webPreferences = { ...o.webPreferences, session: guest.session }
-    return input.baseOptions ? o : { ...o, webPreferences }
-  }
   return {
     action: 'allow',
-    overrideBrowserWindowOptions: input.baseOptions ?? SAFE_POPUP_WINDOW_OPTIONS,
-    createWindow: (o: Opts) => openAsTab(o) ?? input.createChildWindow(childOpts(o))
+    overrideBrowserWindowOptions: safe,
+    createWindow: (o: Opts) => openAsTab(o) ?? input.createChildWindow(childOptions(o))
   }
 }

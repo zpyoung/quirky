@@ -22,6 +22,7 @@ import type { BrowserClientPageRendererIdentity } from './browser-client-page-cl
 type BrowserClientPageReconciliationContext = {
   pages: Map<string, BrowserClientRetainedPage>
   failedPages: Map<string, BrowserClientHostedPageInventory>
+  retryFailedCreation: (browserPageId: string) => Promise<void> | null
   routeWebContents: BrowserClientPageLifecycleRegistry
   assertAvailable: () => void
   createPage: (event: BrowserClientHostCommandEvent, signal: AbortSignal) => Promise<void>
@@ -152,6 +153,21 @@ async function closeReconciledPage(
     throw new BrowserClientPageCommandError('browser_client_page_command_invalid')
   }
   const page = context.pages.get(event.browserPageId)
+  if (!page) {
+    const failure = context.failedPages.get(event.browserPageId)
+    if (
+      failure &&
+      event.pageHostGeneration === event.command.targetAuthority.pageHostGeneration &&
+      sameBrowserClientPageAuthority(failure, event.command.targetAuthority)
+    ) {
+      assertBrowserClientPageCommandNotAborted(signal)
+      const retry = context.retryFailedCreation(event.browserPageId)
+      if (retry) {
+        await retry
+        return
+      }
+    }
+  }
   if (
     !page ||
     page.retiring ||

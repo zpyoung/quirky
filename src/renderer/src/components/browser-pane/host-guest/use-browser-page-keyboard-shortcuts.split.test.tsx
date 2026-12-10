@@ -9,7 +9,9 @@ import type {
 import type { BrowserPageZoomCommand } from '../../../../../shared/browser-page-zoom'
 import { paneChannel } from '../client-hosted-browser-pane-test-rig'
 import type { BrowserChromeShortcutScope, GrabIntent } from '../describe-page/browser-page-types'
-import { useBrowserPageKeyboardShortcuts } from './use-browser-page-keyboard-shortcuts'
+import { useBrowserPageWebviewShortcuts } from './use-browser-page-webview-shortcuts'
+import { ipcBrowserGuestToolsTransport } from '../annotate/browser-guest-tools-transport'
+import { useBrowserGrabShortcuts } from '../annotate/use-browser-grab-shortcuts'
 
 // Why: the chords are Cmd on macOS and Ctrl elsewhere, so the platform cannot be left to the runner.
 const MAC_USER_AGENT = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)'
@@ -23,6 +25,7 @@ type PaneSpies = {
   webview: FakeWebview
   reload: Mock<(ignoreCache: boolean) => void>
   startGrabIntent: Mock<(intent: GrabIntent) => void>
+  grabAction: Mock<(key: 'c' | 's') => void>
 }
 
 let historyNavigate = paneChannel<BrowserHistoryNavigateCommand>()
@@ -39,7 +42,8 @@ function createSpies(): PaneSpies {
       goForward: vi.fn()
     },
     reload: vi.fn(),
-    startGrabIntent: vi.fn()
+    startGrabIntent: vi.fn(),
+    grabAction: vi.fn()
   }
 }
 
@@ -47,29 +51,39 @@ function PaneHarness({
   id,
   scope,
   spies,
-  markupIsActive = false
+  markupIsActive = false,
+  grabIsInteractive = false
 }: {
   id: 'a' | 'b' | 'floating'
   scope: BrowserChromeShortcutScope
   spies: PaneSpies
   markupIsActive?: boolean
+  grabIsInteractive?: boolean
 }): React.JSX.Element {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the hook only calls the history members the fake provides.
   const webviewRef = useRef(spies.webview as unknown as Electron.WebviewTag)
   const isActiveRef = useRef(true)
-  useBrowserPageKeyboardShortcuts({
-    browserTabId: `page-${id}`,
-    workspaceId: `workspace-${id}`,
+  const browserTabId = `page-${id}`
+  const workspaceId = `workspace-${id}`
+  useBrowserPageWebviewShortcuts({
+    browserTabId,
+    workspaceId,
     isActive: true,
     chromeShortcutScope: scope,
     isActiveRef,
-    markupIsActive,
     webviewRef,
     showBrowserZoomFeedback: vi.fn(),
-    reloadWebviewOrRecoverGuest: spies.reload,
+    reloadWebviewOrRecoverGuest: spies.reload
+  })
+  useBrowserGrabShortcuts({
+    browserTabId,
+    workspaceId,
+    chromeShortcutScope: scope,
+    transport: ipcBrowserGuestToolsTransport,
+    markupIsActive,
     startGrabIntent: spies.startGrabIntent,
-    handleGrabActionShortcut: vi.fn(),
-    grabIsInteractive: false
+    handleGrabActionShortcut: spies.grabAction,
+    grabIsInteractive
   })
   return (
     <div data-browser-overlay-tab-id={`workspace-${id}`}>
@@ -166,7 +180,7 @@ afterEach(() => {
   cleanup()
 })
 
-describe('useBrowserPageKeyboardShortcuts in a split of two active browser panes', () => {
+describe('browser keyboard shortcuts in a split of two active panes', () => {
   it('acts only in the pane whose guest forwarded the chord', () => {
     const { a, b } = renderSplit('focused', 'inactive')
 
@@ -247,6 +261,23 @@ describe('useBrowserPageKeyboardShortcuts in a split of two active browser panes
 
     expect(b.startGrabIntent.mock.calls).toEqual([['annotate'], ['copy']])
     expect(a.startGrabIntent).not.toHaveBeenCalled()
+  })
+
+  it('routes physical C and S on non-Latin layouts only to the owning picker', () => {
+    const first = createSpies()
+    const second = createSpies()
+    render(
+      <>
+        <PaneHarness id="a" scope="owned-target" spies={first} grabIsInteractive />
+        <PaneHarness id="b" scope="owned-target" spies={second} grabIsInteractive />
+      </>
+    )
+
+    press(byTestId('toolbar-b'), { key: 'с', code: 'KeyC', metaKey: false })
+    press(byTestId('toolbar-a'), { key: 'ы', code: 'KeyS', metaKey: false })
+
+    expect(first.grabAction.mock.calls).toEqual([['s']])
+    expect(second.grabAction.mock.calls).toEqual([['c']])
   })
 
   it('ignores a forwarded chord while markup is open, like the disabled toolbar buttons', () => {

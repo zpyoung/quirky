@@ -1486,8 +1486,9 @@
       "useMacosTccPromptNotice": {
         "titleOne": "macOS 显示了一条文件访问权限提示",
         "titleMany": "macOS 显示了 {{count}} 条文件访问权限提示",
-        "description": "授予完全磁盘访问权限可减少 Quirky 或其工具打开受保护文件时的提示。",
-        "openSettings": "开启完全磁盘访问权限",
+        "subtitle": "授予完全磁盘访问权限可减少 Quirky 或其工具打开受保护文件时的提示。",
+        "enable": "开启完全磁盘访问权限",
+        "close": "关闭",
         "dismiss": "不再显示"
       },
       "useInstalledAgentSkills": {
@@ -16389,8 +16390,6 @@
             "27d863542c": "浏览器注释",
             "e48569ac6d": "无法访问该网站。",
             "bbe8f15e83": "该窗格是从活动运行时服务器呈现的。",
-            "8b7e6d1f5a": "浏览器注释仅在本地浏览器选项卡中可用。",
-            "deb5293610": "浏览器注释在远程运行时不可用",
             "90d021f2ad": "添加",
             "0cb3bd6221": "注释意图",
             "532bac48c5": "描述智能体应该在这里改变什么......",
@@ -16521,7 +16520,8 @@
                     "annotations": {
                       "0c7b9b2b7a": "已复制",
                       "c937229f19": "截图",
-                      "1f5cb19034": "添加了注释"
+                      "1f5cb19034": "添加了注释",
+                      "limitReached": "已达到 {{limit}} 条注释的上限。请发送、删除或清除一些后再添加。"
                     }
                   }
                 }
@@ -16536,7 +16536,10 @@
                     "024467ceac": "取消",
                     "449d2c2629": "注释意图",
                     "38d320108c": "折叠注释",
-                    "9f209891a7": "展开注释"
+                    "9f209891a7": "展开注释",
+                    "includePageDetails": "包含页面详情",
+                    "copyFeedback": "复制反馈",
+                    "copyFeedbackWithPageDetails": "复制反馈及页面详情"
                   }
                 }
               }
@@ -17698,6 +17701,13 @@
           "externalLinkTitle": "打开 {{host}} 的链接？",
           "externalLinkConfirm": "打开链接",
           "externalLinkCancel": "取消"
+        },
+        "javaScriptDialog": {
+          "title": "{{origin}} 显示",
+          "anonymousTitle": "此网页显示",
+          "confirm": "确定",
+          "cancel": "取消",
+          "answer": "回答"
         }
       },
       "HostedReviewUnlinkMenuItem": {
@@ -18294,6 +18304,8 @@
         "runFileChangeMany": "编辑 {{value0}} 文件",
         "runWebSearchOne": "网上搜索了1次",
         "runWebSearchMany": "网络搜索 {{value0}} 次",
+        "runBrowserOne": "使用了浏览器",
+        "runBrowserMany": "使用了浏览器 {{value0}} 次",
         "runIntegrationOne": "使用 1 集成",
         "runIntegrationMany": "使用 {{value0}} 集成",
         "runAgentOne": "然 1 智能体",
@@ -18316,6 +18328,8 @@
         "runLiveFileChangeMany": "编辑 {{value0}} 文件",
         "runLiveWebSearchOne": "网上搜索1次",
         "runLiveWebSearchMany": "搜索网络 {{value0}} 次",
+        "runLiveBrowserOne": "正在使用浏览器",
+        "runLiveBrowserMany": "正在使用浏览器 {{value0}} 次",
         "runLiveIntegrationOne": "使用 1 集成",
         "runLiveIntegrationMany": "使用 {{value0}} 集成",
         "runLiveAgentOne": "运行 1 个智能体",
@@ -18323,7 +18337,9 @@
         "runLivePlanOne": "更新计划",
         "runLivePlanMany": "更新计划 {{value0}} 次",
         "runLiveToolOne": "使用 1 个工具",
-        "runLiveToolMany": "使用 {{value0}} 工具"
+        "runLiveToolMany": "使用 {{value0}} 工具",
+        "showBrowserPage": "显示",
+        "showBrowserPageLabel": "显示 {{value0}}"
       },
       "status": {
         "responding": "智能体正在回复",
@@ -20239,7 +20255,8 @@
       "streamedDetail": "该页面在远程主机上运行并流式传输到该设备。"
     },
     "remote": {
-      "findUnavailable": "当此页面从远程主机流式传输时，在页面中查找不可用。"
+      "findUnavailable": "当此页面从远程主机流式传输时，在页面中查找不可用。",
+      "selectionTooLargeToCopy": "所选内容太大，无法从远程主机流式传输的页面中复制。"
     },
     "userAgentMigration": {
       "degradedDescription": "无法检查旧的浏览器身份选择。在浏览器设置中选择 Cleaned 或 Native；更改在重新启动后生效。",
@@ -21207,6 +21224,9 @@
   },
   "chatProvider": {
     "tabTitle": "聊天"
+  },
+  "browserTab": {
+    "agentDriving": "智能体正在使用此页面"
   },
   "resourceManager": {
     "pty": {

@@ -1,14 +1,11 @@
 import { z } from 'zod'
 import { MouseButton, MouseXY } from './browser-params'
-import { OptionalFiniteNumber } from './rpc-param-primitives'
+import { OptionalFiniteNumber, OptionalPlainString } from './rpc-param-primitives'
 
-export const MouseModifiers = z
-  .unknown()
-  .transform((v) => (Array.isArray(v) ? v : undefined))
-  .pipe(z.union([z.array(z.enum(['cmd', 'ctrl', 'alt', 'shift'])), z.undefined()]))
-  .optional()
-
-export const MouseClick = MouseXY.merge(MouseButton).extend({
+export const MouseClick = MouseXY.extend({
+  button: OptionalPlainString,
   radius: OptionalFiniteNumber,
-  modifiers: MouseModifiers
+  modifiers: MouseButton.shape.modifiers,
+  fileChooserRefusal: z.literal(1).optional(),
+  atomic: z.boolean().optional()
 })

@@ -11,6 +11,8 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
   action: '--action <name>       Secondary accessibility action name',
   activate: '--activate             Reveal the new worktree in the Quirky app',
   app: '--app <app>            App name, bundle ID, or pid:N',
+  'allow-system-shortcut':
+    '--allow-system-shortcut Send a quit, log out or lock shortcut that is refused by default',
   direction:
     '--direction <dir>      Direction: up|down|left|right for scroll, horizontal|vertical for split',
   'display-name': '--display-name <name>  Override the Quirky display name',
@@ -23,11 +25,12 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
   enter: '--enter                Append Enter after sending text',
   force:
     '--force                Force worktree removal when supported; does not force branch deletion',
-  focus: '--focus                Reveal the created terminal session in Quirky',
+  focus: '--focus                Select the terminal or browser tab in its workspace',
   for: '--for exit|tui-idle    Wait condition to satisfy',
   'from-element-index': '--from-element-index <n> Source element index from get-app-state',
   'from-x': '--from-x <x>           Source window-local x coordinate',
   'from-y': '--from-y <y>           Source window-local y coordinate',
+  headless: '--headless             Open the tab in the server’s own headless browser',
   help: '--help                 Show this help message',
   'include-visual-layouts': '--include-visual-layouts Include tab and pane topology in JSON output',
   interrupt: '--interrupt            Send as an interrupt-style input when supported',
@@ -49,6 +52,7 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
   limit: '--limit <n>            Maximum number of rows to return',
   local: '--local                Target the current project instead of the global install',
   skill: '--skill <name>         Bundled skill to act on; repeat for several',
+  'max-elements': '--max-elements <n>    Show at most n elements of the accessibility tree',
   mode: '--mode <mode>          Mode such as edit, diff, or both',
   model: '--model <id>          Provider model id for a new agent launch',
   effort: '--effort <level>      Reasoning effort for the selected model',
@@ -58,6 +62,10 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
   name: '--name <name>          Name for the new worktree or automation',
   'no-parent': '--no-parent            Force no parent lineage for unrelated work',
   'no-screenshot': '--no-screenshot       Skip screenshot capture after the operation',
+  'screenshot-format': '--screenshot-format <png|jpeg> Screenshot image format (default png)',
+  'screenshot-scale':
+    '--screenshot-scale <n> At most n screenshot pixels per window point; 1 drops Retina detail',
+  'screenshot-max-edge': '--screenshot-max-edge <px> Shrink the screenshot so its longer side fits',
   pages: '--pages <n>           Number of scroll pages',
   'parent-worktree':
     '--parent-worktree <selector> Parent worktree selector such as identity:<identity>, id:<repo-id>::<path>, branch:<branch>, issue:<number>, path:<path>, or active/current',
@@ -109,6 +117,8 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
   relations: '--relations            Include blocking, related, and duplicate links',
   activity: '--activity             Include issue field-change history',
   full: '--full                 Include all supported V1 issue context within caps',
+  'full-tree':
+    '--full-tree           Return the whole accessibility tree instead of changes since the last snapshot',
   'reuse-session':
     '--reuse-session        Reuse the previous live session for existing-workspace runs',
   'fresh-session': '--fresh-session        Disable session reuse for future runs',
@@ -116,11 +126,12 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
     '--extra-agent-args=<args> Extra agent arguments for fresh runs; empty clears',
   'workspace-mode': '--workspace-mode <mode> existing or new-per-run',
   'missed-run-grace-minutes': '--missed-run-grace-minutes <n> Missed-run grace window',
-  'value-stdin': '--value-stdin         Read set-value payload from stdin',
+  'value-stdin': '--value-stdin          Read the value from stdin',
   'window-id': '--window-id <id>      Target a window id from list-windows',
   'window-index': '--window-index <n>   Target a window index from list-windows',
   // Browser automation flags
   element: '--element <ref>        Element ref from snapshot (e.g. e3)',
+  selector: '--selector <css|xpath>  Target an element by selector',
   url: '--url <url>            URL to navigate to',
   value: '--value <text>         Value to fill or select',
   input: '--input <text>         Text to type at current focus',
@@ -128,6 +139,8 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
   amount: '--amount <pixels>      Scroll distance in pixels',
   index: '--index <n>            Tab index to switch to',
   page: '--page <id>            Stable browser page id from `quirky tab list --json`',
+  'expect-url':
+    '--expect-url <url>     Fail before acting unless the page is at this exact absolute URL',
   profile: '--profile <id>        Browser profile id',
   'show-profile': '--show-profile        Include tab profile in text output',
   format: '--format <png|jpeg>    Screenshot image format'

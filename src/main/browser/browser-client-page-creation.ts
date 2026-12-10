@@ -40,7 +40,8 @@ export async function createReservedBrowserClientPage(
   event: BrowserClientHostCommandEvent,
   signal: AbortSignal,
   assertAvailable: () => void,
-  commit: (page: BrowserClientRetainedPage) => void
+  commit: (page: BrowserClientRetainedPage) => void,
+  rememberFailedCleanup?: (cleanup: () => Promise<void>) => void
 ): Promise<BrowserClientRetainedPage> {
   if (event.command.type !== 'createPage') {
     throw new BrowserClientPageCommandError('browser_client_page_command_invalid')
@@ -139,18 +140,19 @@ export async function createReservedBrowserClientPage(
     if (guestBound && registration) {
       dependencies.guestBinding.release(registration)
     }
+    const cleanupTarget = {
+      guestMayExist: mountAttempted,
+      lifecycleClaim,
+      renderer,
+      rendererPages: routeSession ? [browserClientPageIdentity(event, routeSession.partition)] : [],
+      route,
+      routeSession
+    }
+    const cleanup = () => cleanupBrowserClientPage(dependencies.routeWebContents, cleanupTarget)
     try {
-      await cleanupBrowserClientPage(dependencies.routeWebContents, {
-        guestMayExist: mountAttempted,
-        lifecycleClaim,
-        renderer,
-        rendererPages: routeSession
-          ? [browserClientPageIdentity(event, routeSession.partition)]
-          : [],
-        route,
-        routeSession
-      })
+      await cleanup()
     } catch (cleanupError) {
+      rememberFailedCleanup?.(cleanup)
       throw new BrowserClientPageCommandError('browser_client_page_cleanup_failed', {
         cause: new AggregateError([error, cleanupError], 'Browser client page creation failed')
       })

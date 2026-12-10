@@ -314,7 +314,7 @@ describe('BrowserNetworkTunnelClient', () => {
     client.close()
   })
 
-  it('replenishes only bytes settled after the readable consumer takes them', async () => {
+  it('coalesces only bytes settled after the readable consumer takes them', async () => {
     const sent: Uint8Array<ArrayBufferLike>[] = []
     const client = new BrowserNetworkTunnelClient({
       tunnelGeneration: 7,
@@ -335,12 +335,18 @@ describe('BrowserNetworkTunnelClient', () => {
     expect(socket.read(1)).toEqual(Buffer.from([1]))
     expect(sent).toEqual([])
     socket.settleRead(1)
+    expect(sent).toEqual([])
+    await Promise.resolve()
     expect(
       decodeBrowserNetworkTunnelWindowUpdate(decodeBrowserNetworkTunnelFrame(sent[0]!)!.payload)
     ).toBe(1)
 
     expect(socket.read(3)).toEqual(Buffer.from([2, 3, 4]))
-    socket.settleRead(3)
+    socket.settleRead(1)
+    socket.settleRead(2)
+    expect(sent).toHaveLength(1)
+    await Promise.resolve()
+    expect(sent).toHaveLength(2)
     expect(
       decodeBrowserNetworkTunnelWindowUpdate(decodeBrowserNetworkTunnelFrame(sent[1]!)!.payload)
     ).toBe(3)

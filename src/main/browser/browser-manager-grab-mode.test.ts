@@ -71,7 +71,7 @@ describe('browserManager grab operations', () => {
 
     it('cancels active grab op when disabling', async () => {
       // Start a grab op first
-      guestExecuteJavaScriptMock.mockImplementation(() => new Promise(() => {}))
+      guestExecuteJavaScriptMock.mockImplementationOnce(() => new Promise(() => {}))
       const selectionPromise = browserManager.awaitGrabSelection('tab-1', 'op-1', guest)
 
       // Disable grab mode

@@ -11,21 +11,24 @@ import {
 } from '../../shared/browser-client-file-channel-protocol'
 import type { BrowserClientHostedPageInventory } from '../../shared/browser-client-host-protocol'
 import type { BrowserClientFileChannelTransport } from './browser-client-file-channel-transport'
+import type { BrowserRemoteDownloadDestination } from '../../shared/browser-guest-events'
 
 export const BROWSER_CLIENT_FILE_CHANNEL_WRITE_METHOD = 'browser.clientHost.fileChannel.write'
 export const BROWSER_CLIENT_FILE_CHANNEL_ABORT_METHOD = 'browser.clientHost.fileChannel.abort'
 
-export type BrowserClientDownloadDestination = {
-  workspaceRelativePath: string
-  hostLabel: string
+export type BrowserClientDownloadRouteInput = {
+  guestWebContentsId: number
+  pairedTransferId?: string
 }
+
+type StagedDownloadChunk = { contentBase64: string; offset: number; final: boolean }
 
 export type BrowserClientDownloadRoute = {
   transferId: string
   browserPageId: string
   /** Temp file main hands to Chromium; never the user's Downloads folder. */
   stagingPath: string
-  complete(filename: string): Promise<BrowserClientDownloadDestination>
+  complete(filename: string): Promise<BrowserRemoteDownloadDestination>
   abort(): Promise<void>
 }
 
@@ -65,7 +68,7 @@ const nodeRelayFilesystem: RelayFilesystem = {
         if (bytesRead === 0) {
           return
         }
-        yield Buffer.from(buffer.subarray(0, bytesRead))
+        yield buffer.subarray(0, bytesRead)
       }
     } finally {
       await handle.close()
@@ -75,6 +78,29 @@ const nodeRelayFilesystem: RelayFilesystem = {
   removeDirectory: async (directory) => {
     await rm(directory, { recursive: true, force: true })
   }
+}
+
+export async function sendStagedDownload<T>(
+  stagingPath: string,
+  assertNotCanceled: () => void,
+  write: (chunk: StagedDownloadChunk) => Promise<T>,
+  filesystem: Pick<RelayFilesystem, 'size' | 'readChunks'> = nodeRelayFilesystem
+): Promise<T> {
+  assertNotCanceled()
+  if ((await filesystem.size(stagingPath)) > BROWSER_CLIENT_FILE_CHANNEL_TRANSFER_MAX_BYTES) {
+    throw new Error('browser_client_download_too_large')
+  }
+  let offset = 0
+  for await (const bytes of filesystem.readChunks(
+    stagingPath,
+    BROWSER_CLIENT_FILE_CHANNEL_CHUNK_MAX_BYTES
+  )) {
+    assertNotCanceled()
+    await write({ contentBase64: bytes.toString('base64'), offset, final: false })
+    offset += bytes.byteLength
+  }
+  assertNotCanceled()
+  return write({ contentBase64: '', offset, final: true })
 }
 
 /**
@@ -109,20 +135,24 @@ export class BrowserClientDownloadRelay {
    * asking the composition that does, instead of reading one composition's miss as permission to
    * write the bytes to the client's Downloads folder.
    */
-  route(input: { guestWebContentsId: number }): BrowserClientDownloadRouteOutcome {
+  route(input: BrowserClientDownloadRouteInput): BrowserClientDownloadRouteOutcome {
     const page = this.options.resolvePage(input.guestWebContentsId)
     if (!page) {
       return { kind: 'unowned' }
     }
     const availability = this.options.transport.availability
     if (availability !== 'negotiated') {
-      return availability === 'unsupported' ? { kind: 'local-fallback' } : { kind: 'unavailable' }
+      return availability === 'unsupported' && !input.pairedTransferId
+        ? { kind: 'local-fallback' }
+        : { kind: 'unavailable' }
     }
-    const transferId = randomUUID()
+    const stagingId = randomUUID()
+    const directory = path.join(this.options.stagingRoot, stagingId)
     const transfer: StagedTransfer = {
-      transferId,
-      directory: path.join(this.options.stagingRoot, transferId),
-      stagingPath: path.join(this.options.stagingRoot, transferId, 'download'),
+      transferId: input.pairedTransferId ?? stagingId,
+      agentDownload: input.pairedTransferId !== undefined,
+      directory,
+      stagingPath: path.join(directory, 'download'),
       canceled: false,
       aborting: null
     }
@@ -134,7 +164,7 @@ export class BrowserClientDownloadRelay {
     return {
       kind: 'remote',
       route: {
-        transferId,
+        transferId: transfer.transferId,
         browserPageId: page.browserPageId,
         stagingPath: transfer.stagingPath,
         complete: (filename) => this.complete(page, transfer, filename),
@@ -147,46 +177,30 @@ export class BrowserClientDownloadRelay {
     page: BrowserClientHostedPageInventory,
     transfer: StagedTransfer,
     filename: string
-  ): Promise<BrowserClientDownloadDestination> {
+  ): Promise<BrowserRemoteDownloadDestination> {
     const { transferId, stagingPath } = transfer
     try {
-      assertNotCanceled(transfer)
-      if (
-        (await this.filesystem.size(stagingPath)) > BROWSER_CLIENT_FILE_CHANNEL_TRANSFER_MAX_BYTES
-      ) {
-        throw new Error('browser_client_download_too_large')
-      }
       const authority = fileChannelAuthority(page)
-      let offset = 0
-      for await (const chunk of this.filesystem.readChunks(
+      const result = await sendStagedDownload(
         stagingPath,
-        BROWSER_CLIENT_FILE_CHANNEL_CHUNK_MAX_BYTES
-      )) {
-        // Why: the commit spans hundreds of round trips, so every resumption re-reads the cancel --
-        // otherwise a canceled download keeps streaming and still lands in the remote workspace.
-        assertNotCanceled(transfer)
-        await this.write(authority, {
-          transferId,
-          filename,
-          contentBase64: chunk.toString('base64'),
-          offset,
-          final: false
-        })
-        offset += chunk.byteLength
+        () => assertNotCanceled(transfer),
+        (chunk) =>
+          this.write(authority, {
+            transferId,
+            filename,
+            ...(transfer.agentDownload ? { agentDownload: true } : {}),
+            ...chunk
+          }),
+        this.filesystem
+      )
+      const hostLabel = this.options.hostLabel
+      if (transfer.agentDownload && result.hostFilename) {
+        return { hostFilename: result.hostFilename, hostLabel }
       }
-      assertNotCanceled(transfer)
-      // Why: an empty download still needs one final chunk so the remote commits a zero-byte file.
-      const workspaceRelativePath = await this.write(authority, {
-        transferId,
-        filename,
-        contentBase64: '',
-        offset,
-        final: true
-      })
-      if (!workspaceRelativePath) {
-        throw new Error('browser_client_download_destination_missing')
+      if (!transfer.agentDownload && result.workspaceRelativePath) {
+        return { workspaceRelativePath: result.workspaceRelativePath, hostLabel }
       }
-      return { workspaceRelativePath, hostLabel: this.options.hostLabel }
+      throw new Error('browser_client_download_destination_missing')
     } catch (error) {
       await this.abort(page, transfer)
       throw error
@@ -203,8 +217,9 @@ export class BrowserClientDownloadRelay {
       contentBase64: string
       offset: number
       final: boolean
+      agentDownload?: true
     }
-  ): Promise<string | null> {
+  ): Promise<BrowserClientFileChannelWriteResult> {
     const parsed = BrowserClientFileChannelWriteResult.safeParse(
       await this.options.transport.request(BROWSER_CLIENT_FILE_CHANNEL_WRITE_METHOD, {
         ...authority,
@@ -214,13 +229,7 @@ export class BrowserClientDownloadRelay {
     if (!parsed.success) {
       throw new Error('browser_client_download_chunk_rejected')
     }
-    if (!chunk.final) {
-      return null
-    }
-    if (!parsed.data.workspaceRelativePath) {
-      throw new Error('browser_client_download_destination_missing')
-    }
-    return parsed.data.workspaceRelativePath
+    return parsed.data
   }
 
   private abort(page: BrowserClientHostedPageInventory, transfer: StagedTransfer): Promise<void> {
@@ -241,6 +250,7 @@ export class BrowserClientDownloadRelay {
     await this.options.transport
       .request(BROWSER_CLIENT_FILE_CHANNEL_ABORT_METHOD, {
         ...fileChannelAuthority(page),
+        ...(transfer.agentDownload ? { agentDownload: true } : {}),
         transferId: transfer.transferId
       })
       .catch(() => undefined)
@@ -249,6 +259,7 @@ export class BrowserClientDownloadRelay {
 
 type StagedTransfer = {
   transferId: string
+  agentDownload: boolean
   /** Owns the staged file: removing it is what keeps the staging root from growing per download. */
   directory: string
   stagingPath: string

@@ -383,6 +383,10 @@ vi.mock('../browser', () => ({
   setAgentBrowserBridgeRef: setAgentBrowserBridgeRefMock
 }))
 
+vi.mock('../browser-server-download-copy-ipc', () => ({
+  registerBrowserServerDownloadCopyHandlers: vi.fn()
+}))
+
 vi.mock('../browser-renderer-trust', () => ({
   setTrustedBrowserRendererWebContentsId: setTrustedBrowserRendererWebContentsIdMock
 }))

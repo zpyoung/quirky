@@ -1,3 +1,5 @@
+import { COMPUTER_WAIT_DEFAULT_TIMEOUT_MS } from '../shared/computer-wait-timeout'
+
 // Why: the shared --focus line describes terminal create's terminal session.
 const FILE_OPEN_FOCUS_HELP =
   "--focus                Bring the user to the file (switches Quirky's window to its worktree)"
@@ -23,6 +25,23 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   'reference remove': {
     url: '--url <url>            Full review or issue URL; pass all URLs positionally or all as repeated --url',
     key: '--key <key>            Opaque key from reference list; repeat for several'
+  },
+  'computer get-app-state': {
+    'element-index':
+      '--element-index <n>   Read only this element and its descendants, including any the window snapshot cut off',
+    query:
+      '--query <text>        Show only elements whose line contains this text, with their ancestors'
+  },
+  'computer launch-app': {
+    activate: '--activate            Start the app in front; only when the user asked for it'
+  },
+  'computer wait': {
+    text: '--text <text>          Wait until an element line contains this text',
+    enabled:
+      '--enabled <text>       Wait until elements containing this text exist and none is disabled',
+    'window-title':
+      "--window-title <text>  Wait until one of the app's windows has this in its title",
+    timeout: `--timeout <ms>         How long to wait before failing with wait_timeout (default ${COMPUTER_WAIT_DEFAULT_TIMEOUT_MS})`
   },
   'reference find': {
     query: '--query <url-or-key>   Full URL or native issue key such as STA-1234',
@@ -160,6 +179,37 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   },
   ports: {
     all: '--all                  List every listener on the workspace host, not just this workspace'
+  },
+  snapshot: {
+    interactive:
+      '--interactive          Only interactive elements (buttons, inputs, links); no page text',
+    compact: '--compact              Drop empty structural nodes',
+    depth: '--depth <n>            Limit the tree to n levels',
+    selector: '--selector <css>       Snapshot only the element matching this CSS selector',
+    urls: '--urls                 Include link URLs',
+    delta: '--delta                Return only what changed since the last --delta snapshot',
+    full: '--full                 Return the whole tree and reset the --delta baseline'
+  },
+  screenshot: {
+    'if-changed':
+      '--if-changed           Skip saving when the page looks the same as the last capture',
+    annotate: '--annotate             Label interactive elements; label [N] is ref @eN'
+  },
+  exec: {
+    command: '--command <text>       agent-browser command and arguments, e.g. "get text @e3"'
+  },
+  wait: {
+    selector: '--selector <sel>       Wait for an element by ref or CSS selector',
+    timeout: '--timeout <ms>         How long to wait for the condition, or a plain pause',
+    text: '--text <text>          Wait until this text appears on the page',
+    url: '--url <pattern>        Wait until the page URL contains this text or matches a glob',
+    load: '--load <state>         Wait for load or domcontentloaded (networkidle only on quiet pages)',
+    fn: '--fn <js>              Wait until this JavaScript expression is truthy',
+    state: '--state <state>        With --selector, wait for hidden or visible'
+  },
+  download: {
+    selector: '--selector <ref>       Element ref or CSS selector of the download link',
+    path: '--path <path>          File path to save the download to'
   }
 }
 

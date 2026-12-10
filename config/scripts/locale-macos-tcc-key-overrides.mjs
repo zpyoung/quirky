@@ -11,7 +11,7 @@ export const MACOS_TCC_KEY_OVERRIDES = {
     ko: 'macOS에서 파일 접근 권한 요청을 {{count}}개 표시했습니다',
     zh: 'macOS 显示了 {{count}} 条文件访问权限提示'
   },
-  'auto.hooks.useMacosTccPromptNotice.description': {
+  'auto.hooks.useMacosTccPromptNotice.subtitle': {
     es: 'El acceso total al disco reduce los avisos cuando Quirky o sus herramientas abren archivos protegidos.',
     ja: 'フルディスクアクセスを許可すると、Quirky やそのツールが保護されたファイルを開くときの確認が減ります。',
     ko: '전체 디스크 접근을 허용하면 Quirky 또는 관련 도구가 보호된 파일을 열 때 권한 요청이 줄어듭니다.',

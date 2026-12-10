@@ -7,7 +7,7 @@ import { ExternalChromiumTabRegistry } from './external-chromium-tab-registry'
 function fakeSession(): ExternalChromiumBrowserSession {
   const session: Pick<ExternalChromiumBrowserSession, 'run' | 'selectPage' | 'readTabs'> = {
     run: vi.fn(async () => ({ tabId: 'agent-tab-1' })),
-    selectPage: vi.fn(async () => {}),
+    selectPage: vi.fn(async () => true),
     readTabs: vi.fn(async () => [
       { tabId: 'agent-tab-1', url: 'about:blank', title: '', active: true }
     ])

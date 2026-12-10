@@ -33,6 +33,7 @@ export type RpcClient = UnvalidatedRpcRequestPort & {
   getReconnectAttempt: () => number
   getLastConnectedAt: () => number | null
   getLastInboundAt?: () => number | null
+  setClientHostedBrowserRows?: (enabled: boolean) => Promise<void>
   /**
    * The logical authority epoch, advanced by `StableLogicalRpcClient.migrateTo`. Read-only and
    * optional so a holder of a bare `RpcClient` can scope cached work to it without every

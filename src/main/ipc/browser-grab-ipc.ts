@@ -3,6 +3,16 @@ import { browserManager } from '../browser/browser-manager'
 import { onDocPreviewGrantRevoked } from '../browser/doc-preview-grant-registry'
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
 import { waitForNextTabRegistration } from './browser-tab-registration-wait'
+import {
+  awaitBrowserGrabSelection,
+  cancelBrowserGrabMode,
+  captureBrowserGrabSelection,
+  captureCleanBrowserPage,
+  disposeGrabModeStateForPage,
+  setBrowserGrabMode
+} from '../browser/browser-grab-mode-sequencer'
+import { isBrowserDomNavDirection } from '../../shared/browser-dom-navigation'
+import { parseGrabLabelAvoidArea } from '../../shared/browser-grab-types'
 import type {
   BrowserSetGrabModeArgs,
   BrowserSetGrabModeResult,
@@ -12,187 +22,216 @@ import type {
   BrowserCaptureSelectionScreenshotArgs,
   BrowserCaptureSelectionScreenshotResult,
   BrowserExtractHoverArgs,
-  BrowserExtractHoverResult
+  BrowserExtractHoverResult,
+  BrowserGrabPickedElementPresentArgs,
+  BrowserNavigateGrabArgs,
+  BrowserNavigateGrabResult,
+  BrowserSetGrabLabelAvoidAreaArgs
 } from '../../shared/browser-grab-types'
+import type {
+  BrowserCaptureCleanPageArgs,
+  BrowserCleanPageCapture
+} from '../../shared/browser-grab-clean-capture'
 
-const grabModeIntentByPageId = new Map<string, { generation: number; enabled: boolean }>()
-const grabModeOperationByPageId = new Map<string, Promise<void>>()
 const GRAB_REGISTRATION_WAIT_MS = 1_000
-
-function queueGrabModeOperation(
-  browserPageId: string,
-  operation: () => Promise<BrowserSetGrabModeResult>
-): Promise<BrowserSetGrabModeResult> {
-  const previous = grabModeOperationByPageId.get(browserPageId) ?? Promise.resolve()
-  const result = previous.then(operation)
-  const completion = result.then(
-    () => {},
-    () => {}
-  )
-  grabModeOperationByPageId.set(browserPageId, completion)
-  return result.finally(() => {
-    if (grabModeOperationByPageId.get(browserPageId) === completion) {
-      grabModeOperationByPageId.delete(browserPageId)
-    }
-  })
-}
-
-export function resetGrabModeState(): void {
-  grabModeIntentByPageId.clear()
-  // Why: a stale in-flight chain from a prior registration would block new operations forever.
-  grabModeOperationByPageId.clear()
-}
-
-export function disposeGrabModeStateForPage(browserPageId: string): void {
-  grabModeIntentByPageId.delete(browserPageId)
-  // Why: don't let a reused browserPageId queue behind the destroyed guest's pending chain.
-  grabModeOperationByPageId.delete(browserPageId)
-}
-
-/**
- * Why previews need their own disposal path: a browser page announces its own death on
- * `browser:unregisterGuest`, and a preview never does — it withdraws by revoking its grant, which
- * is also what a re-mint does. Without this, every grant leaves an intent entry behind forever.
- */
 let disposePreviewGrantSubscription: (() => void) | null = null
 
-function subscribeToPreviewGrantRevocation(): void {
-  disposePreviewGrantSubscription?.()
-  disposePreviewGrantSubscription = onDocPreviewGrantRevoked((grant) => {
-    // Why cancel first: a grab still armed on that guest would otherwise leave the renderer's
-    // await hanging on a surface the reader has already closed.
-    browserManager.cancelGrabOp(grant.browserPageId, 'evicted')
-    disposeGrabModeStateForPage(grant.browserPageId)
-  })
+function validRequestId(value: unknown): value is string {
+  return typeof value === 'string' && value.length > 0 && value.length <= 200
 }
 
 export function registerBrowserGrabHandlers(): void {
-  subscribeToPreviewGrantRevocation()
+  disposePreviewGrantSubscription?.()
+  disposePreviewGrantSubscription = onDocPreviewGrantRevoked((grant) => {
+    browserManager.cancelGrabOp(grant.browserPageId, 'evicted')
+    disposeGrabModeStateForPage(grant.browserPageId)
+  })
   ipcMain.removeHandler('browser:setGrabMode')
   ipcMain.removeHandler('browser:awaitGrabSelection')
   ipcMain.removeHandler('browser:cancelGrab')
   ipcMain.removeHandler('browser:captureSelectionScreenshot')
   ipcMain.removeHandler('browser:extractHoverPayload')
+  ipcMain.removeHandler('browser:navigateGrabSelection')
+  ipcMain.removeHandler('browser:captureCleanPage')
+  ipcMain.removeHandler('browser:grabPickedElementPresent')
+  ipcMain.removeHandler('browser:setGrabLabelAvoidArea')
 
   ipcMain.handle(
     'browser:setGrabMode',
-    async (event, args: BrowserSetGrabModeArgs): Promise<BrowserSetGrabModeResult> => {
-      if (!isTrustedBrowserRenderer(event.sender)) {
+    async ({ sender }, args: BrowserSetGrabModeArgs): Promise<BrowserSetGrabModeResult> => {
+      if (!isTrustedBrowserRenderer(sender)) {
         return { ok: false, reason: 'not-authorized' }
       }
-      const intent = {
-        generation: (grabModeIntentByPageId.get(args.browserPageId)?.generation ?? 0) + 1,
-        enabled: args.enabled
-      }
-      grabModeIntentByPageId.set(args.browserPageId, intent)
-      const isCurrentIntent = (): boolean =>
-        grabModeIntentByPageId.get(args.browserPageId) === intent
-      let guest = browserManager.getAuthorizedGuest(args.browserPageId, event.sender.id)
-      if (!guest && args.enabled) {
-        // Why: fast file:// pages can expose the toolbar before did-attach registration reaches main.
-        await waitForNextTabRegistration(args.browserPageId, GRAB_REGISTRATION_WAIT_MS).catch(
-          () => {}
-        )
-        if (!isCurrentIntent()) {
-          return { ok: true }
-        }
-        guest = browserManager.getAuthorizedGuest(args.browserPageId, event.sender.id)
-      }
-      if (!guest) {
-        if (!args.enabled) {
-          return { ok: true }
-        }
+      const { browserPageId, enabled, requestId, paletteKeys } = args
+      if (requestId !== undefined && !validRequestId(requestId)) {
         return { ok: false, reason: 'not-ready' }
       }
-      return queueGrabModeOperation(args.browserPageId, async () => {
-        if (!isCurrentIntent()) {
-          return { ok: true }
+      const resolveGuest = (): Electron.WebContents | null =>
+        browserManager.getAuthorizedGuest(browserPageId, sender.id)
+      return setBrowserGrabMode(browserPageId, enabled, resolveGuest, {
+        owner: sender.id,
+        requestId,
+        paletteKeys,
+        // Fast file pages can expose tools before guest registration reaches main.
+        waitForGuest: (signal) =>
+          waitForNextTabRegistration(browserPageId, GRAB_REGISTRATION_WAIT_MS, signal).catch(
+            () => {}
+          ),
+        onShortcut: (key) => {
+          if (!sender.isDestroyed() && resolveGuest()) {
+            sender.send('browser:grabActionShortcut', { browserPageId, key })
+          }
         }
-        guest = browserManager.getAuthorizedGuest(args.browserPageId, event.sender.id)
-        if (!guest) {
-          return args.enabled ? { ok: false, reason: 'not-ready' } : { ok: true }
-        }
-        const success = await browserManager.setGrabMode(args.browserPageId, args.enabled, guest)
-        if (!isCurrentIntent()) {
-          return { ok: true }
-        }
-        return success ? { ok: true } : { ok: false, reason: 'injection-failed' }
       })
     }
   )
 
   ipcMain.handle(
     'browser:awaitGrabSelection',
-    async (event, args: BrowserAwaitGrabSelectionArgs): Promise<BrowserGrabResult> => {
-      if (!isTrustedBrowserRenderer(event.sender)) {
-        return { opId: args.opId, kind: 'error', reason: 'Not authorized' }
+    async ({ sender }, args: BrowserAwaitGrabSelectionArgs): Promise<BrowserGrabResult> => {
+      const { browserPageId, opId, requestId } = args
+      if (!isTrustedBrowserRenderer(sender)) {
+        return { opId, kind: 'error', reason: 'Not authorized' }
       }
-      const guest = browserManager.getAuthorizedGuest(args.browserPageId, event.sender.id)
+      const guest = browserManager.getAuthorizedGuest(browserPageId, sender.id)
       if (!guest) {
-        return { opId: args.opId, kind: 'error', reason: 'Guest not ready' }
+        return { opId, kind: 'error', reason: 'Guest not ready' }
       }
-      // Why: no hasActiveGrabOp guard here — awaitGrabSelection already handles
-      // the conflict by cancelling the previous op. Blocking at the IPC layer
-      // would create a race window where rearm() fails if the previous IPC call
-      // hasn't fully resolved yet.
-      return browserManager.awaitGrabSelection(args.browserPageId, args.opId, guest)
+      return awaitBrowserGrabSelection(browserPageId, opId, guest, { owner: sender.id, requestId })
     }
   )
 
-  ipcMain.handle('browser:cancelGrab', (event, args: BrowserCancelGrabArgs): boolean => {
-    if (!isTrustedBrowserRenderer(event.sender)) {
-      return false
+  ipcMain.handle(
+    'browser:cancelGrab',
+    ({ sender }, { browserPageId, requestId }: BrowserCancelGrabArgs): boolean => {
+      if (!isTrustedBrowserRenderer(sender)) {
+        return false
+      }
+      return cancelBrowserGrabMode(
+        browserPageId,
+        () => browserManager.getAuthorizedGuest(browserPageId, sender.id),
+        requestId,
+        sender.id
+      )
     }
-    // Why: verify the sender actually owns this tab, consistent with the
-    // authorization check in setGrabMode/awaitGrabSelection/captureScreenshot.
-    const guest = browserManager.getAuthorizedGuest(args.browserPageId, event.sender.id)
-    if (!guest) {
-      return false
-    }
-    browserManager.cancelGrabOp(args.browserPageId, 'user')
-    return true
-  })
+  )
 
   ipcMain.handle(
     'browser:captureSelectionScreenshot',
     async (
-      event,
+      { sender },
       args: BrowserCaptureSelectionScreenshotArgs
     ): Promise<BrowserCaptureSelectionScreenshotResult> => {
-      if (!isTrustedBrowserRenderer(event.sender)) {
+      if (!isTrustedBrowserRenderer(sender)) {
         return { ok: false, reason: 'Not authorized' }
       }
-      const guest = browserManager.getAuthorizedGuest(args.browserPageId, event.sender.id)
+      const { browserPageId, rect, selectionId } = args
+      const resolveGuest = (): Electron.WebContents | null =>
+        browserManager.getAuthorizedGuest(browserPageId, sender.id)
+      const guest = resolveGuest()
       if (!guest) {
         return { ok: false, reason: 'Guest not ready' }
       }
-      const screenshot = await browserManager.captureSelectionScreenshot(
-        args.browserPageId,
-        args.rect,
-        guest
+      const screenshot = await captureBrowserGrabSelection(
+        browserPageId,
+        rect,
+        guest,
+        resolveGuest,
+        selectionId
       )
-      if (!screenshot) {
-        return { ok: false, reason: 'Screenshot capture failed' }
-      }
-      return { ok: true, screenshot }
+      return screenshot
+        ? { ok: true, screenshot }
+        : { ok: false, reason: 'Screenshot capture failed' }
     }
   )
 
   ipcMain.handle(
     'browser:extractHoverPayload',
-    async (event, args: BrowserExtractHoverArgs): Promise<BrowserExtractHoverResult> => {
-      if (!isTrustedBrowserRenderer(event.sender)) {
+    async (
+      { sender },
+      { browserPageId }: BrowserExtractHoverArgs
+    ): Promise<BrowserExtractHoverResult> => {
+      if (!isTrustedBrowserRenderer(sender)) {
         return { ok: false, reason: 'Not authorized' }
       }
-      const guest = browserManager.getAuthorizedGuest(args.browserPageId, event.sender.id)
+      const guest = browserManager.getAuthorizedGuest(browserPageId, sender.id)
       if (!guest) {
         return { ok: false, reason: 'Guest not ready' }
       }
-      const payload = await browserManager.extractHoverPayload(args.browserPageId, guest)
-      if (!payload) {
-        return { ok: false, reason: 'No element hovered' }
+      const payload = await browserManager.extractHoverPayload(browserPageId, guest)
+      return payload ? { ok: true, payload } : { ok: false, reason: 'No element hovered' }
+    }
+  )
+
+  ipcMain.handle(
+    'browser:navigateGrabSelection',
+    async (
+      { sender },
+      { browserPageId, direction }: BrowserNavigateGrabArgs
+    ): Promise<BrowserNavigateGrabResult> => {
+      if (!isTrustedBrowserRenderer(sender)) {
+        return { ok: false, reason: 'Not authorized' }
       }
-      return { ok: true, payload }
+      if (!isBrowserDomNavDirection(direction)) {
+        return { ok: false, reason: 'Invalid direction' }
+      }
+      const guest = browserManager.getAuthorizedGuest(browserPageId, sender.id)
+      if (!guest) {
+        return { ok: false, reason: 'Guest not ready' }
+      }
+      const payload = await browserManager.extractHoverPayload(browserPageId, guest, direction)
+      return payload ? { ok: true, payload } : { ok: false, reason: 'No element to navigate' }
+    }
+  )
+
+  ipcMain.handle(
+    'browser:captureCleanPage',
+    async (
+      { sender },
+      { browserPageId, requestId }: BrowserCaptureCleanPageArgs
+    ): Promise<BrowserCleanPageCapture | null> => {
+      if (!isTrustedBrowserRenderer(sender) || !validRequestId(requestId)) {
+        return null
+      }
+      return captureCleanBrowserPage(
+        browserPageId,
+        () => browserManager.getAuthorizedGuest(browserPageId, sender.id),
+        {
+          owner: sender.id,
+          requestId
+        }
+      )
+    }
+  )
+
+  ipcMain.handle(
+    'browser:grabPickedElementPresent',
+    async (
+      { sender },
+      { browserPageId, selectionId }: BrowserGrabPickedElementPresentArgs
+    ): Promise<boolean | null> => {
+      if (!isTrustedBrowserRenderer(sender) || !validRequestId(selectionId)) {
+        return null
+      }
+      const guest = browserManager.getAuthorizedGuest(browserPageId, sender.id)
+      return guest
+        ? browserManager.isGrabPickedElementPresent(browserPageId, selectionId, guest)
+        : null
+    }
+  )
+
+  ipcMain.handle(
+    'browser:setGrabLabelAvoidArea',
+    async (
+      { sender },
+      { browserPageId, area }: BrowserSetGrabLabelAvoidAreaArgs
+    ): Promise<boolean> => {
+      const parsed = parseGrabLabelAvoidArea(area)
+      if (!isTrustedBrowserRenderer(sender) || parsed === undefined) {
+        return false
+      }
+      const guest = browserManager.getAuthorizedGuest(browserPageId, sender.id)
+      return guest ? browserManager.setGrabLabelAvoidArea(guest, browserPageId, parsed) : false
     }
   )
 }

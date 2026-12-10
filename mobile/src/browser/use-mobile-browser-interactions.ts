@@ -1,4 +1,11 @@
-import { useCallback, useMemo, useRef, type Dispatch, type SetStateAction } from 'react'
+import {
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  type Dispatch,
+  type SetStateAction
+} from 'react'
 import {
   PanResponder,
   type GestureResponderEvent,
@@ -25,6 +32,8 @@ import type { BrowserPageCommandSend, BrowserPageParams } from './use-mobile-bro
 import type { BrowserScreencastFrameMetadata } from '../transport/browser-screencast-protocol'
 
 import { useMobileBrowserCommands } from './use-mobile-browser-commands'
+import { BROWSER_VIEWER_FILES_RUNTIME_CAPABILITY } from '../../../src/shared/browser-runtime-capabilities'
+import { useOptionalHostProtocolGates } from '../components/host-protocol-gates-context'
 const TAP_SLOP = 16
 const SCROLL_START_SLOP = 22
 const LONG_PRESS_MS = 550
@@ -39,7 +48,8 @@ type SendBrowserRequest = (
 type MobileBrowserInteractionArgs = {
   clearLongPressTimer: () => void
   client: RpcClient | null
-  dialogRef: { current: { dialogType: string; message: string } | null }
+  inputBlocked: boolean
+  isInputBlocked: () => boolean
   frameGeometry: BrowserFrameGeometry | null
   frameMetadataRef: { current: BrowserScreencastFrameMetadata | null }
   keyboardValue: string
@@ -65,7 +75,8 @@ export function useMobileBrowserInteractions(args: MobileBrowserInteractionArgs)
   const {
     clearLongPressTimer,
     client,
-    dialogRef,
+    inputBlocked,
+    isInputBlocked,
     frameGeometry,
     frameMetadataRef,
     keyboardValue,
@@ -89,6 +100,21 @@ export function useMobileBrowserInteractions(args: MobileBrowserInteractionArgs)
   const rightClickSentRef = useRef(false)
   const lastWheelRef = useRef({ dx: 0, dy: 0, at: 0 })
   const wheelGestureIdRef = useRef(0)
+  const gates = useOptionalHostProtocolGates()
+  const gestureCanceled = useRef(false)
+  const cancelGesture = useCallback(() => {
+    gestureCanceled.current = true
+    clearLongPressTimer()
+    pinchRef.current = null
+    panRef.current = null
+    scrollingRef.current = false
+    startPointRef.current = null
+  }, [clearLongPressTimer, panRef, pinchRef, scrollingRef, startPointRef])
+  useLayoutEffect(() => {
+    if (inputBlocked) {
+      cancelGesture()
+    }
+  }, [cancelGesture, inputBlocked])
   const {
     mapTouchPoint,
     sendDialogCommand,
@@ -106,6 +132,9 @@ export function useMobileBrowserInteractions(args: MobileBrowserInteractionArgs)
     pageParams,
     pointerModifiers,
     sendBrowserRequest,
+    supportsFileChooserNotice: gates?.hostCapabilities.includes(
+      BROWSER_VIEWER_FILES_RUNTIME_CAPABILITY
+    ),
     setDialog,
     setError,
     setKeyboardValue,
@@ -115,6 +144,11 @@ export function useMobileBrowserInteractions(args: MobileBrowserInteractionArgs)
 
   const handleResponderGrant = useCallback(
     (event: GestureResponderEvent) => {
+      if (isInputBlocked()) {
+        cancelGesture()
+        return
+      }
+      gestureCanceled.current = false
       const pinch = createPinchGesture(event, frameGeometry, zoomRef.current)
       if (pinch) {
         clearLongPressTimer()
@@ -144,7 +178,7 @@ export function useMobileBrowserInteractions(args: MobileBrowserInteractionArgs)
       clearLongPressTimer()
       longPressTimerRef.current = setTimeout(() => {
         const start = startPointRef.current
-        if (!start) {
+        if (!start || gestureCanceled.current || isInputBlocked()) {
           return
         }
         const point = mapTouchPoint(start.x, start.y)
@@ -156,11 +190,22 @@ export function useMobileBrowserInteractions(args: MobileBrowserInteractionArgs)
         onToast('Right click')
       }, LONG_PRESS_MS)
     },
-    [clearLongPressTimer, frameGeometry, mapTouchPoint, onToast, sendPointerClick]
+    [
+      cancelGesture,
+      clearLongPressTimer,
+      frameGeometry,
+      isInputBlocked,
+      mapTouchPoint,
+      onToast,
+      sendPointerClick
+    ]
   )
 
   const handleResponderMove = useCallback(
     (event: GestureResponderEvent, gesture: PanResponderGestureState) => {
+      if (gestureCanceled.current || isInputBlocked()) {
+        return
+      }
       const startedPinch = pinchRef.current
         ? null
         : createPinchGesture(event, frameGeometry, zoomRef.current)
@@ -237,7 +282,7 @@ export function useMobileBrowserInteractions(args: MobileBrowserInteractionArgs)
       lastWheelRef.current = { dx: gesture.dx, dy: gesture.dy, at: now }
       sendWheel(point, deltaX, deltaY, wheelGestureIdRef.current)
     },
-    [clearLongPressTimer, frameGeometry, mapTouchPoint, sendWheel]
+    [clearLongPressTimer, frameGeometry, isInputBlocked, mapTouchPoint, sendWheel]
   )
 
   const handleResponderRelease = useCallback(
@@ -249,7 +294,13 @@ export function useMobileBrowserInteractions(args: MobileBrowserInteractionArgs)
       startPointRef.current = null
       const wasScrolling = scrollingRef.current
       scrollingRef.current = false
-      if (!start || rightClickSentRef.current || wasScrolling) {
+      if (
+        !start ||
+        gestureCanceled.current ||
+        isInputBlocked() ||
+        rightClickSentRef.current ||
+        wasScrolling
+      ) {
         return
       }
       const moved = Math.hypot(gesture.dx, gesture.dy)
@@ -263,29 +314,29 @@ export function useMobileBrowserInteractions(args: MobileBrowserInteractionArgs)
         }
       }
     },
-    [clearLongPressTimer, mapTouchPoint, sendPointerClick]
+    [clearLongPressTimer, isInputBlocked, mapTouchPoint, sendPointerClick]
   )
 
   const panResponder = useMemo(
     () =>
       PanResponder.create({
-        onStartShouldSetPanResponder: () => dialogRef.current === null,
-        onMoveShouldSetPanResponder: () => dialogRef.current === null,
+        onStartShouldSetPanResponder: () => !isInputBlocked(),
+        onMoveShouldSetPanResponder: () => !gestureCanceled.current && !isInputBlocked(),
         onPanResponderGrant: handleResponderGrant,
         onPanResponderMove: handleResponderMove,
         onPanResponderRelease: handleResponderRelease,
-        onPanResponderTerminate: () => {
-          clearLongPressTimer()
-          pinchRef.current = null
-          panRef.current = null
-          scrollingRef.current = false
-          startPointRef.current = null
-        },
+        onPanResponderTerminate: cancelGesture,
         // The long-press right-click outlives the WebView's own long-press contextmenu at ~500 ms.
         onPanResponderTerminationRequest: (event) =>
           !('type' in event.nativeEvent) || event.nativeEvent.type !== 'contextmenu'
       }),
-    [clearLongPressTimer, handleResponderGrant, handleResponderMove, handleResponderRelease]
+    [
+      cancelGesture,
+      handleResponderGrant,
+      handleResponderMove,
+      handleResponderRelease,
+      isInputBlocked
+    ]
   )
 
   return { panResponder, sendDialogCommand, sendKeyboardText, sendKeypress, togglePointerModifier }
