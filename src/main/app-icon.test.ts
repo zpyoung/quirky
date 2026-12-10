@@ -33,14 +33,6 @@ vi.mock('../../resources/icon-dev.png?asset', () => ({
   default: 'classic-dev-icon'
 }))
 
-vi.mock('../../resources/app-icons/quirky-watercolor.png?asset', () => ({
-  default: 'watercolor-icon'
-}))
-
-vi.mock('../../resources/app-icons/quirky-watercolor.png?asset&asarUnpack', () => ({
-  default: 'watercolor-icon-unpacked'
-}))
-
 vi.mock('../../resources/app-icons/quirky-blue.png?asset', () => ({
   default: 'blue-icon'
 }))
@@ -82,9 +74,10 @@ describe('app icon selection', () => {
     vi.useRealTimers()
   })
 
-  it('resolves classic, watercolor, blue, and invalid icon ids', () => {
+  it('resolves classic, blue, and invalid icon ids', () => {
     expect(getAppIconPath('classic')).toBe('classic-icon')
-    expect(getAppIconPath('watercolor')).toBe('watercolor-icon')
+    // watercolor was a shipped option, so saved settings may still hold it
+    expect(getAppIconPath('watercolor')).toBe('classic-icon')
     expect(getAppIconPath('blue')).toBe('blue-icon')
     expect(getAppIconPath('missing')).toBe('classic-icon')
   })
@@ -97,9 +90,9 @@ describe('app icon selection', () => {
       { isDestroyed: () => true, setIcon: vi.fn() }
     ])
 
-    applyAppIcon('watercolor')
+    applyAppIcon('blue')
 
-    expect(createFromPathMock).toHaveBeenCalledWith('watercolor-icon')
+    expect(createFromPathMock).toHaveBeenCalledWith('blue-icon')
     if (process.platform === 'darwin') {
       expect(dockSetIconMock).toHaveBeenCalledWith(image)
     } else {
@@ -124,7 +117,7 @@ describe('app icon selection', () => {
       }
     )
 
-    persistMacDockIcon('watercolor', {
+    persistMacDockIcon('blue', {
       appBundlePath: '/Applications/Quirky.app',
       execFile,
       isDevApp: false,
@@ -138,7 +131,7 @@ describe('app icon selection', () => {
       expect.objectContaining({
         env: expect.objectContaining({
           QUIRKY_APP_BUNDLE_PATH: '/Applications/Quirky.app',
-          QUIRKY_APP_ICON_PATH: 'watercolor-icon-unpacked'
+          QUIRKY_APP_ICON_PATH: 'blue-icon-unpacked'
         })
       }),
       expect.any(Function)
@@ -290,7 +283,7 @@ describe('app icon selection', () => {
       }
     )
 
-    persistMacDockIcon('watercolor', {
+    persistMacDockIcon('blue', {
       appBundlePath: '/Applications/Quirky.app',
       execFile,
       isDevApp: false,
@@ -317,7 +310,7 @@ describe('app icon selection', () => {
       expect.any(Array),
       expect.objectContaining({
         env: expect.objectContaining({
-          QUIRKY_APP_ICON_PATH: 'watercolor-icon-unpacked'
+          QUIRKY_APP_ICON_PATH: 'blue-icon-unpacked'
         })
       }),
       expect.any(Function)
@@ -326,17 +319,8 @@ describe('app icon selection', () => {
     pendingCallbacks.shift()?.()
     await waitForQueuedPersistence()
 
+    // the queued blue request is stale, so the second command is the classic clear
     expect(execFile).toHaveBeenCalledTimes(2)
-    expect(execFile).not.toHaveBeenCalledWith(
-      '/usr/bin/osascript',
-      expect.any(Array),
-      expect.objectContaining({
-        env: expect.objectContaining({
-          QUIRKY_APP_ICON_PATH: 'blue-icon-unpacked'
-        })
-      }),
-      expect.any(Function)
-    )
     expect(execFile).toHaveBeenNthCalledWith(
       2,
       '/usr/bin/osascript',
@@ -404,7 +388,7 @@ describe('app icon selection', () => {
       }
     )
 
-    persistMacDockIcon('watercolor', {
+    persistMacDockIcon('blue', {
       appBundlePath: '/Applications/Quirky.app',
       execFile,
       isDevApp: false,
