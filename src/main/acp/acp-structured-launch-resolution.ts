@@ -69,6 +69,8 @@ export type AcpStructuredLaunch = {
     sessionId: string
     /** The chain key of the session to load, which a fresh session names if it takes over. */
     key: string
+    /** An adopted transcript must open the conversation it imported, not a new one. */
+    requireRestore?: true
     /** Only a session this chat created and never exchanged a turn on may be one the agent never
      *  saved, and so be superseded. Read only when the agent cannot reopen it. */
     mayBeUnsaved: () => boolean
@@ -171,7 +173,12 @@ export async function probeAcpLaunchVersion(
   }
   const seen: { version: string | null } = { version: null }
   const answered = await probe(
-    { program: launch.command, cwd: launch.cwd, env: launch.env },
+    {
+      program: launch.command,
+      cwd: launch.cwd,
+      env: launch.env,
+      ...(spec.versionArgs ? { versionArgs: spec.versionArgs } : {})
+    },
     (version) => {
       seen.version = version
       return supportsVersion?.(version) ?? true
@@ -314,6 +321,9 @@ export function acpStructuredLaunchPart(
           ? {
               sessionId: head.handle.nativeId,
               key: agentSessionProviderHandleKey(head.handle),
+              ...(spec.dialect.reopenMovesSession && head.origin === 'adopted'
+                ? { requireRestore: true as const }
+                : {}),
               mayBeUnsaved: () =>
                 head.origin === 'created' &&
                 nothingExchangedOn(deps.readJournal, identity.sessionId, head.handle.nativeId),

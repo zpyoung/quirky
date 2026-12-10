@@ -68,10 +68,22 @@ const KIMI_AND_COPILOT_CHAT_PERMISSION_MODES: AgentChatPermissionModeSupport = {
   localExplicitFullAccess: true
 }
 
+const CURSOR_CHAT_PERMISSION_MODES: AgentChatPermissionModeSupport = {
+  modes: ACP_CHAT_PERMISSION_MODES.modes,
+  localExplicitFullAccess: true
+}
+
+const HERMES_CHAT_PERMISSION_MODES: AgentChatPermissionModeSupport = {
+  modes: ANTIGRAVITY_CHAT_PERMISSION_MODES.modes,
+  localExplicitFullAccess: true
+}
+
 const AGENT_CHAT_PERMISSION_MODES_BY_AGENT = new Map<string, AgentChatPermissionModeSupport>([
   ['claude', CLAUDE_CHAT_PERMISSION_MODES],
   ['codex', CODEX_CHAT_PERMISSION_MODES],
   ['grok', ACP_CHAT_PERMISSION_MODES],
+  ['cursor', CURSOR_CHAT_PERMISSION_MODES],
+  ['hermes', HERMES_CHAT_PERMISSION_MODES],
   ['opencode', ACP_CHAT_PERMISSION_MODES],
   ['opencode2', ACP_CHAT_PERMISSION_MODES],
   ['omp', ACP_CHAT_PERMISSION_MODES],

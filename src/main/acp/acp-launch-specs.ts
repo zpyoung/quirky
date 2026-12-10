@@ -59,6 +59,8 @@ import {
 import { readAntigravitySignInLine } from '../antigravity/antigravity-sign-in-url'
 import type { AcpSignInWatch } from './acp-agent-connection'
 import type { AcpLaunchGate } from './acp-launch-gate'
+import { CURSOR_LAUNCH_SPEC } from '../cursor/cursor-acp-launch-spec'
+import { HERMES_LAUNCH_SPEC } from '../hermes/hermes-acp-launch-spec'
 
 /** How an agent lists its models before a chat: from its `initialize` answer (plus extension
  *  requests), from a listing command, from a session it opens and deletes, or not at all. Never
@@ -98,11 +100,16 @@ export type AcpSessionModelDiscovery = {
   listingNamesConfiguredModel: boolean
   /** Arguments that keep the listing's session in `folder` instead of the agent's own store. */
   sessionFolderArgs?(folder: string): string[]
-  /** List in a private cwd; discard proven listing files after the CLI exits. */
+  /** Discard the private probe session after its ACP process exits. */
   discardSession?(session: AcpListingSession): Promise<void>
 }
 
-export type AcpListingSession = { sessionId: string; cwd: string; accountHomePath: string }
+export type AcpListingSession = {
+  sessionId: string
+  cwd: string
+  accountHomePath: string
+  runAgent(args: string[]): Promise<void>
+}
 
 /** Whether some release lists in a session in the asking chat's folder, so the listing needs one
  *  and reads that folder's project config. */
@@ -183,6 +190,8 @@ export type AcpLaunchSpec = {
   /** The `--version` releases a structured chat runs on, asked before a create and again at every
    *  launch; any other release keeps the terminal chat. Absent runs whatever is installed. */
   supportsVersion?(version: string): boolean
+  /** Subcommand before `--version`, when the bare version command performs network I/O. */
+  versionArgs?: readonly string[]
   /** Where the agent installs its own binary, searched after PATH. */
   installDirectories(input: { env: Readonly<Record<string, string>>; homePath: string }): string[]
   /** A pinned copy Quirky installs under its data folder when the person asks; a start runs an
@@ -193,17 +202,21 @@ export type AcpLaunchSpec = {
    *  a copy of `command` is there. Only a spec with `managedRuntime` names one. */
   alternateProgram?: AcpAlternateProgram
   /** The agent's `mode` config option value per chat permission mode, through which it enforces
-   *  the mode itself; Quirky then answers none of its permission requests for the person. */
+   *  the mode itself unless it still asks for command approvals in Full access. */
   permissionModeConfig?: {
     /** Earlier CLI versions use Quirky's per-request Ask/Full access handling. */
     minimumVersion?: string
     values: { ask: string } & Partial<Record<AgentChatPermissionMode, string>>
+    fullAccessAnswersRequests?: true
+    reopenReportsEnforcedMode?: true
   }
   /** Images go to the agent when it also advertises them; off sends text prompts only. */
   imagePrompts?: true
   /** The agent compacts its conversation when sent `/compact` as a prompt; off hides `/compact`. */
   compaction?: true
   compactionInstructions?: true
+  /** A shared gateway must never inherit a chat's caller credentials. */
+  sharedToolProcess?: true
   /** Throws when the chat's own arguments would send a copied conversation's CLI elsewhere than
    *  the store the copy is written to. */
   assertCopyLaunchArgs?: (args: readonly string[]) => void
@@ -421,7 +434,9 @@ export const ACP_LAUNCH_SPECS: readonly AcpLaunchSpec[] = [
   OMP_LAUNCH_SPEC,
   ANTIGRAVITY_LAUNCH_SPEC,
   COPILOT_LAUNCH_SPEC,
-  KIMI_LAUNCH_SPEC
+  KIMI_LAUNCH_SPEC,
+  CURSOR_LAUNCH_SPEC,
+  HERMES_LAUNCH_SPEC
 ]
 
 export function acpLaunchSpecFor(agent: string): AcpLaunchSpec | null {

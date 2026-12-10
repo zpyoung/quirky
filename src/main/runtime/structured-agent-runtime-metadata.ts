@@ -31,7 +31,7 @@ export type StructuredAgentRuntimeCatalogEntry =
   | { kind: 'acp'; metadata: StructuredAgentRuntimeMetadata; spec: AcpLaunchSpec }
 
 function acpMetadata(spec: AcpLaunchSpec): StructuredAgentRuntimeMetadata {
-  const { supportsVersion } = spec
+  const { supportsVersion, versionArgs } = spec
   return {
     definition: acpStructuredAgentDefinition(spec),
     supportsLocation: (location) => supportsAcpStructuredLocation(spec, location),
@@ -46,12 +46,13 @@ function acpMetadata(spec: AcpLaunchSpec): StructuredAgentRuntimeMetadata {
               })
               return { command, env }
             },
-            supportsVersion
+            supportsVersion,
+            ...(versionArgs ? { versionArgs } : {})
           }
         }
       : {}),
-    resolveAccountHome: ({ launchEnv }, { stateDirectory }) =>
-      spec.account.resolve({ launchEnv, stateDirectory }),
+    resolveAccountHome: ({ launchEnv, launchArgs }, { stateDirectory }) =>
+      spec.account.resolve({ launchEnv, stateDirectory, launchArgs }),
     modelCatalog: (context) => acpModelCatalogDiscovery(spec, context),
     transcriptImport: spec.transcriptImport,
     sessionHistory: spec.sessionHistory

@@ -29,6 +29,7 @@ function signalName(signal: string | null): signal is NodeJS.Signals {
 export class AcpRelayConnection extends AcpSessionRuntime implements AcpStructuredConnection {
   readonly relay: ProviderRelayTransport
   readonly spawned: Promise<void>
+  private readonly stderrDiagnostic?: (tail: string) => string
   private readonly exits = new Set<(exit: ProviderProcessExit) => void>()
   private observedExit: ProviderProcessExit | undefined
   private priorPrompt?: Promise<PromptResponse>
@@ -96,6 +97,7 @@ export class AcpRelayConnection extends AcpSessionRuntime implements AcpStructur
       release
     })
     this.relay = relay
+    this.stderrDiagnostic = options.stderrDiagnostic
     this.spawned = relay.attach().then((attached) => {
       if (!placement.reattaching) {
         return
@@ -141,7 +143,8 @@ export class AcpRelayConnection extends AcpSessionRuntime implements AcpStructur
   readonly processTreeUnproven = false
 
   stderrTail(): string {
-    return this.relay.stderrTail().trim()
+    const tail = this.relay.stderrTail()
+    return this.stderrDiagnostic?.(tail) ?? tail.trim()
   }
 
   onExit(listener: (exit: ProviderProcessExit) => void): void {
@@ -182,7 +185,9 @@ export class AcpRelayConnection extends AcpSessionRuntime implements AcpStructur
       processless: false
     }
     const error = new AcpConnectionClosedError(
-      this.stderrTail() || exit.error || 'The ACP agent exited'
+      this.stderrTail() ||
+        (exit.error && (this.stderrDiagnostic?.(exit.error) ?? exit.error)) ||
+        'The ACP agent exited'
     )
     super.close(error)
     await this.relay.settleOutput()

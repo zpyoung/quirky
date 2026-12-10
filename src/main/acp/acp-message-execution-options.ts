@@ -13,7 +13,12 @@ export async function applyAcpMessageOptions(
   },
   options: AgentSessionExecutionOptions | undefined,
   setOption: (
-    key: 'model' | 'effort' | typeof AGENT_SESSION_INTERACTION_MODE_OPTION_ID,
+    key:
+      | 'model'
+      | 'effort'
+      | 'fastMode'
+      | 'thinking'
+      | typeof AGENT_SESSION_INTERACTION_MODE_OPTION_ID,
     value: string
   ) => Promise<unknown>,
   isCurrent: () => boolean,
@@ -23,21 +28,41 @@ export async function applyAcpMessageOptions(
     return true
   }
   const initial = session.options.messageDefault()
-  const model = options?.model ?? initial.model
+  const variant = options.model ? session.options.resolveModel(options.model) : undefined
+  const model = variant?.model ?? initial.model
+  const { dialect } = session.spec
   const defaultEffort =
     model === initial.model
       ? initial.effort
       : session.options.read().models.find((entry) => entry.id === model)?.defaultEffort
-  for (const key of ['model', 'effort', AGENT_SESSION_INTERACTION_MODE_OPTION_ID] as const) {
+  const effort = options.effort ?? variant?.effort ?? defaultEffort
+  const values = {
+    model,
+    effort,
+    fastMode: dialect.fastConfigId
+      ? (options.fastMode ??
+        variant?.fastMode ??
+        (model === initial.model ? initial.fastMode : 'false'))
+      : undefined,
+    thinking: variant?.thinking ?? (model === initial.model ? initial.thinking : undefined),
+    [AGENT_SESSION_INTERACTION_MODE_OPTION_ID]:
+      options.interactionMode ?? (dialect.interactionModes ? 'default' : undefined)
+  }
+  for (const key of [
+    'model',
+    'thinking',
+    'effort',
+    'fastMode',
+    AGENT_SESSION_INTERACTION_MODE_OPTION_ID
+  ] as const) {
     const value =
-      options[key] ??
-      (key === 'model'
-        ? initial.model
-        : key === 'effort'
-          ? defaultEffort
-          : session.spec.dialect.interactionModes
-            ? 'default'
-            : undefined)
+      key === 'effort' && effort !== undefined ? session.options.effortValue(effort) : values[key]
+    if (
+      (key === 'fastMode' || key === 'thinking') &&
+      (value === undefined || (value === 'false' && !session.options.write(key, value)))
+    ) {
+      continue
+    }
     if (key === AGENT_SESSION_INTERACTION_MODE_OPTION_ID) {
       if (
         value === undefined ||
@@ -51,7 +76,10 @@ export async function applyAcpMessageOptions(
     }
     if (value === undefined) {
       // a peer named no effort: it runs at whatever its harness resolves for the model
-      const harnessResolves = key === 'effort' && isConsultPeerSession(session.sessionId)
+      const harnessResolves =
+        key === 'effort' &&
+        (isConsultPeerSession(session.sessionId) ||
+          (dialect.newSessionModel !== undefined && model !== initial.model))
       if (
         !harnessResolves &&
         (session.options.picked.has(key) || session.options.reported()[key] !== undefined)

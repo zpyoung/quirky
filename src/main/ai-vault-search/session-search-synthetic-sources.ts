@@ -1,4 +1,5 @@
 import type { AiVaultScanIssue } from '../../shared/ai-vault-types'
+import { splitHermesStateDbPath } from '../../shared/hermes-state-db-path'
 import { splitOpenCodeSqliteCandidate } from '../ai-vault/session-scanner-opencode-sqlite-paths'
 import type { SessionFileCandidate } from '../ai-vault/session-scanner-types'
 
@@ -10,7 +11,10 @@ import type { SessionFileCandidate } from '../ai-vault/session-scanner-types'
 export type SessionSearchSyntheticSource = { container: string; id: string }
 
 export function splitSyntheticSessionSource(path: string): SessionSearchSyntheticSource | null {
-  const sqlite = splitOpenCodeSqliteCandidate(path) ?? splitOpenCodeSqliteCandidate(path, 'zcode')
+  const sqlite =
+    splitOpenCodeSqliteCandidate(path) ??
+    splitOpenCodeSqliteCandidate(path, 'zcode') ??
+    splitHermesStateDbPath(path)
   return sqlite ? { container: sqlite.dbPath, id: sqlite.sessionId } : null
 }
 

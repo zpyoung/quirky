@@ -13,7 +13,10 @@ import {
   resolveStructuredNativeChatSupport,
   type StructuredNativeChatSupportInput
 } from './structured-native-chat-launch-route'
-import { KIMI_COPILOT_CHAT_CAPABILITY } from './structured-agent-session-surface-capabilities'
+import {
+  CURSOR_HERMES_CHAT_CAPABILITY,
+  KIMI_COPILOT_CHAT_CAPABILITY
+} from './structured-agent-session-surface-capabilities'
 
 function support(overrides: Partial<StructuredNativeChatSupportInput> = {}) {
   return resolveStructuredNativeChatSupport({
@@ -101,7 +104,12 @@ describe('agents beyond Claude and Codex', () => {
     }
   )
 
-  it.each(['kimi', 'copilot'] as const)('requires the %s engine tier on a paired host', (agent) => {
+  it.each([
+    ['kimi', KIMI_COPILOT_CHAT_CAPABILITY],
+    ['copilot', KIMI_COPILOT_CHAT_CAPABILITY],
+    ['cursor', CURSOR_HERMES_CHAT_CAPABILITY],
+    ['hermes', CURSOR_HERMES_CHAT_CAPABILITY]
+  ] as const)('requires the %s engine tier on a paired host', (agent, capability) => {
     const paired = [...REGISTERED, STRUCTURED_AGENT_SESSION_CLIENT_LAUNCH_MODE_CAPABILITY]
     const input = {
       agent,
@@ -113,7 +121,7 @@ describe('agents beyond Claude and Codex', () => {
     expect(
       support({
         ...input,
-        hostCapabilities: [...paired, KIMI_COPILOT_CHAT_CAPABILITY]
+        hostCapabilities: [...paired, capability]
       })
     ).toEqual({ supported: true })
   })

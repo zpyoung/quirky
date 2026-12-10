@@ -10,6 +10,35 @@ import type { AgentSessionProviderHandleLink } from '../../shared/agent-session-
 import type { ProviderTimelineEvent } from '../native-chat/agent-session-timeline/provider-timeline-event'
 import { AcpAuthRequiredError, AcpRpcError } from './acp-errors'
 import type { AcpStructuredLaunch } from './acp-structured-launch-resolution'
+import type { AcpStructuredConnection } from './acp-structured-connection'
+
+export async function listAcpSessionCwd(
+  connection: AcpStructuredConnection,
+  sessionId: string,
+  assertStarting: () => void
+): Promise<string | null> {
+  if (!connection.listSessions) {
+    throw new Error('ACP session listing is unavailable')
+  }
+  const seen = new Set<string>()
+  let cursor: string | undefined
+  for (;;) {
+    const page = await connection.listSessions(cursor)
+    assertStarting()
+    const listed = page.sessions.find((entry) => entry.sessionId === sessionId)
+    if (listed) {
+      return listed.cwd
+    }
+    cursor = page.nextCursor ?? undefined
+    if (!cursor) {
+      return null
+    }
+    if (seen.has(cursor) || seen.size >= 100) {
+      throw new Error('ACP session listing exceeded its page limit')
+    }
+    seen.add(cursor)
+  }
+}
 
 /** ACP's "resource not found": the agent holds no session under the id this chat proved. */
 const ACP_RESOURCE_NOT_FOUND = -32002

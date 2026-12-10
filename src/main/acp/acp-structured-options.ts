@@ -17,7 +17,7 @@ import type {
 import type { AcpStructuredConnection } from './acp-structured-connection'
 import type { AcpLaunchSpec } from './acp-launch-specs'
 import type { AcpKeptOptions } from './acp-kept-options'
-import type { AcpDialect } from './acp-dialects/acp-dialect'
+import type { AcpDialect, AcpListedChatModel } from './acp-dialects/acp-dialect'
 import {
   unpickedSessionConfiguredChoice,
   withLiveCatalogListing,
@@ -25,36 +25,18 @@ import {
   type AgentModelCatalogLiveListing
 } from '../native-chat/agent-model-catalog/agent-model-catalog-entry'
 import {
-  SessionConfigSelectGroupSchema,
-  SessionConfigSelectOptionSchema,
   type AvailableCommand,
   type SessionConfigOption,
-  type SessionConfigSelectOption,
   type SessionModelState
 } from './generated/acp-protocol.generated'
+import { acpEffortOption, selectChoices, type AcpSelectOption } from './acp-select-choices'
 
-type SelectOption = Extract<SessionConfigOption, { type: 'select' }>
+type SelectOption = AcpSelectOption
 
 /** How an Quirky option key reaches the agent: a config option it declared, or the model method. */
 export type AcpOptionWrite =
-  | { method: 'config'; configId: string; value: string }
+  | { method: 'config'; configId: string; value: string | boolean }
   | { method: 'model'; modelId: string }
-
-function selectChoices(option: SelectOption): SessionConfigSelectOption[] {
-  const choices: SessionConfigSelectOption[] = []
-  for (const entry of option.options) {
-    const group = SessionConfigSelectGroupSchema.safeParse(entry)
-    if (group.success) {
-      choices.push(...group.data.options)
-      continue
-    }
-    const choice = SessionConfigSelectOptionSchema.safeParse(entry)
-    if (choice.success) {
-      choices.push(choice.data)
-    }
-  }
-  return choices
-}
 
 function isSelect(option: SessionConfigOption): option is SelectOption {
   return option.type === 'select'
@@ -69,6 +51,12 @@ export class AcpStructuredOptions {
       | 'interactionModes'
       | 'skillDescription'
       | 'permissionConfig'
+      | 'fastConfigId'
+      | 'thinkingConfigId'
+      | 'chatModelIds'
+      | 'chatEffortIds'
+      | 'unlistedChatModel'
+      | 'newSessionModel'
     > = {}
   ) {}
 
@@ -111,6 +99,10 @@ export class AcpStructuredOptions {
     return this.initialChoice
   }
 
+  useAsMessageDefault(): void {
+    this.initialChoice = this.reported()
+  }
+
   /** Quirky sent `key` to the session, or the chat's saved options hold a value for it. */
   notePick(key: string): void {
     this.picked.add(key)
@@ -149,7 +141,27 @@ export class AcpStructuredOptions {
 
   /** Where a pick of `key` goes; null when the agent offers nothing for it. */
   write(key: string, value: string): AcpOptionWrite | null {
+    const id =
+      key === 'fastMode'
+        ? this.dialect.fastConfigId
+        : key === 'thinking'
+          ? this.dialect.thinkingConfigId
+          : undefined
+    if (id) {
+      const option = this.configOptions.find((entry) => entry.id === id)
+      if (value !== 'true' && value !== 'false') {
+        return null
+      }
+      return option
+        ? {
+            method: 'config',
+            configId: id,
+            value: option.type === 'boolean' ? value === 'true' : value
+          }
+        : null
+    }
     if (key === 'model') {
+      value = this.dialect.chatModelIds?.get(value) ?? value
       const option = this.select('model')
       if (option) {
         return { method: 'config', configId: option.id, value }
@@ -157,8 +169,10 @@ export class AcpStructuredOptions {
       return this.models ? { method: 'model', modelId: value } : null
     }
     if (key === 'effort') {
-      const option = this.select('thought_level')
-      return option ? { method: 'config', configId: option.id, value } : null
+      const option = acpEffortOption(this.configOptions)
+      return option
+        ? { method: 'config', configId: option.id, value: this.effortValue(value) }
+        : null
     }
     if (key === AGENT_SESSION_INTERACTION_MODE_OPTION_ID && isAgentSessionInteractionMode(value)) {
       const option = this.select('mode')
@@ -189,9 +203,10 @@ export class AcpStructuredOptions {
    * facts: the dialect's per-model menu when the agent advertises one, else the session's effort
    * option for the model it runs now only. The session's current values are never a default.
    */
-  read(): Pick<AgentSessionOptionsResult, 'models' | 'current'> {
+  read(): Pick<AgentSessionOptionsResult, 'models' | 'current' | 'fastModeSupport'> {
     const modelOption = this.select('model')
-    const effortOption = this.select('thought_level')
+    const effortOption = acpEffortOption(this.configOptions)
+    const fast = this.toggleValue(this.dialect.fastConfigId)
     const sessionEfforts: AgentSessionOptionChoice[] = effortOption
       ? selectChoices(effortOption).map((choice) => ({
           value: choice.value,
@@ -225,15 +240,22 @@ export class AcpStructuredOptions {
         ...model,
         isDefault: false,
         // An empty advertised menu is no menu: the running model keeps the one its session offers.
-        ...(advertised && advertised.efforts.length > 0 ? advertised : sessionMenu)
+        ...(advertised && advertised.efforts.length > 0 ? advertised : sessionMenu),
+        ...(fast !== undefined && model.id === currentModel ? { supportsFastMode: true } : {})
       })
     }
-    const confirmed = [...(currentModel ? ['model'] : []), ...(effortOption ? ['effort'] : [])]
+    const confirmed = [
+      ...(currentModel ? ['model'] : []),
+      ...(effortOption ? ['effort'] : []),
+      ...(fast !== undefined ? ['fastMode'] : [])
+    ]
     return {
       models,
+      ...(fast !== undefined ? { fastModeSupport: { supported: true } } : {}),
       current: {
         ...(currentModel ? { model: currentModel } : {}),
         ...(effortOption ? { effort: effortOption.currentValue } : {}),
+        ...(fast !== undefined ? { fastMode: fast === 'true' } : {}),
         confirmed
       }
     }
@@ -243,6 +265,9 @@ export class AcpStructuredOptions {
    *  resolution: that scope's configured default. Null when that names no listed model; undefined
    *  when this session can't say. */
   configuredDefault(): AgentModelCatalogConfiguredChoice | null | undefined {
+    if (this.dialect.newSessionModel) {
+      return undefined
+    }
     const { models, current } = this.read()
     return unpickedSessionConfiguredChoice({
       resolvesConfig: this.resolvesConfig,
@@ -260,10 +285,42 @@ export class AcpStructuredOptions {
   /** The values the agent reports now, as the record's options would name them. */
   reported(): Readonly<Record<string, string>> {
     const { current } = this.read()
+    const thinking = this.toggleValue(this.dialect.thinkingConfigId)
     return {
       ...(current.model ? { model: current.model } : {}),
-      ...(current.effort ? { effort: current.effort } : {})
+      ...(current.effort ? { effort: current.effort } : {}),
+      ...(current.fastMode !== undefined ? { fastMode: String(current.fastMode) } : {}),
+      ...(thinking !== undefined ? { thinking } : {})
     }
+  }
+
+  resolveModel(value: string): AcpListedChatModel {
+    const model = this.dialect.chatModelIds?.get(value) ?? value
+    if (!this.dialect.unlistedChatModel) {
+      return { model }
+    }
+    const listed = this.read().models
+    return listed.some((entry) => entry.id === model)
+      ? { model }
+      : (this.dialect.unlistedChatModel(model, listed) ?? { model })
+  }
+
+  effortValue(value: string): string {
+    const alias = this.dialect.chatEffortIds?.get(value)
+    if (!alias) {
+      return value
+    }
+    const option = acpEffortOption(this.configOptions)
+    return option && selectChoices(option).some((choice) => choice.value === value) ? value : alias
+  }
+
+  private toggleValue(id: string | undefined): 'true' | 'false' | undefined {
+    const value = id && this.configOptions.find((option) => option.id === id)?.currentValue
+    return value === true || value === 'true'
+      ? 'true'
+      : value === false || value === 'false'
+        ? 'false'
+        : undefined
   }
 
   permissionSelector() {
@@ -323,6 +380,8 @@ export function writeAcpSessionOption(
   options.currentProof.delete(bound.key)
   if (bound.key === 'model') {
     options.currentProof.delete('effort')
+    options.currentProof.delete('fastMode')
+    options.currentProof.delete('thinking')
   }
   const adopt = (apply: () => void): void => {
     if (options.writeRevision !== revision) {

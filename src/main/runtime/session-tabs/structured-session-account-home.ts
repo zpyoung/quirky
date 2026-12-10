@@ -1,3 +1,4 @@
+import { structuredAgentConfiguredArgs } from '../../native-chat/structured-agent-configured-args'
 import type { StructuredAgentId } from '../../../shared/agent-session-provider-handle'
 import { structuredAgentRuntimeMetadata } from '../structured-agent-runtime-metadata'
 import { getProfileUserDataPath } from '../../quirky-profiles/profile-storage-paths'
@@ -22,6 +23,7 @@ export abstract class QuirkyRuntimeWithStructuredSessionAccountHome extends Quir
           launchEnv,
           location: location ?? null,
           purpose,
+          launchArgs: () => structuredAgentConfiguredArgs(agent, this.requireStore().getSettings()),
           workspacePath:
             purpose === 'launch'
               ? async () =>
