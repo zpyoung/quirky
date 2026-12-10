@@ -120,9 +120,9 @@ export class ProfileStateWorkerAuthority implements AsyncProfileStateAuthority {
     return this.backups.drain()
   }
 
-  close(): Promise<void> {
+  close(refreshLegacyDocuments = true): Promise<void> {
     this.writer.stopAdmission()
-    this.closing ??= this.finishClose()
+    this.closing ??= this.finishClose(refreshLegacyDocuments)
     return this.closing
   }
 
@@ -132,7 +132,7 @@ export class ProfileStateWorkerAuthority implements AsyncProfileStateAuthority {
       await admission
     }
     const writer = this.writer
-    await this.close()
+    await this.close(false)
     const revision = writer.acknowledgedRevision
     let consumed = false
     return {
@@ -151,7 +151,7 @@ export class ProfileStateWorkerAuthority implements AsyncProfileStateAuthority {
           await this.writer.ready
           await this.assertWritable()
         } catch (error) {
-          await this.close()
+          await this.close(false)
           throw error
         }
       }
@@ -159,7 +159,7 @@ export class ProfileStateWorkerAuthority implements AsyncProfileStateAuthority {
   }
 
   async quarantineDatabase(quarantineRoot?: string, reason?: string) {
-    await this.close()
+    await this.close(false)
     return quarantineProfileStateDatabase(
       this.initialization.databasePath,
       this.initialization.profileId,
@@ -220,7 +220,7 @@ export class ProfileStateWorkerAuthority implements AsyncProfileStateAuthority {
 
   private async reopen(interrupted: Error): Promise<void> {
     const revision = this.writer.lastAcknowledgedRevision
-    await this.writer.close()
+    await this.writer.close(false)
     this.assertOpen()
     // An unacknowledged commit or peer write changes the revision and blocks recovery.
     const writer = this.createWriter(revision)
@@ -249,13 +249,16 @@ export class ProfileStateWorkerAuthority implements AsyncProfileStateAuthority {
     }
   }
 
-  private async finishClose(): Promise<void> {
+  private async finishClose(refreshLegacyDocuments: boolean): Promise<void> {
     this.backups.stop()
     const interrupted = this.interruptedWrite
     if (interrupted) {
       this.reportUnrecoveredWrite(interrupted)
     }
-    const settled = await Promise.allSettled([this.backups.drain(), this.writer.close()])
+    const settled = await Promise.allSettled([
+      this.backups.drain(),
+      this.writer.close(refreshLegacyDocuments && !interrupted && !this.stopped)
+    ])
     for (const result of settled) {
       if (result.status === 'rejected') {
         throw result.reason

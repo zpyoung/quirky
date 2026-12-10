@@ -43,8 +43,7 @@ import { registerSessionHandlers } from '../session'
 import { registerSettingsHandlers } from '../settings'
 import { registerForkSessionHandoffHandlers } from '../../fork-session-handoff/session-lineage-ipc'
 import { registerSessionInfoIpcHandlers } from '../../fork-session-info/session-info-ipc'
-import { registerSkillsHandlers } from '../skills'
-import { registerSkillDeleteIpcHandlers } from '../skill-delete/handlers'
+import { registerLazySkillsHandlers } from '../lazy-skills-handlers'
 import { registerWorkspaceSpaceHandlers } from '../workspace-space'
 import { registerWorkspacePortHandlers } from '../workspace-ports'
 import { registerLocalhostWorktreeLabelHandlers } from '../localhost-worktree-labels'
@@ -77,10 +76,7 @@ import {
   setTrustedClipboardRendererWebContentsId
 } from '../../window/clipboard-ipc-handlers'
 import { isDashboardPopoutRenderer } from '../../window/dashboard-popout-window'
-import type { ClaudeUsageStore } from '../../claude-usage/store'
-import type { CodexUsageStore } from '../../codex-usage/store'
-import type { OpenCodeUsageStore } from '../../opencode-usage/store'
-import type { MuseUsageStore } from '../../muse-usage/store'
+import type { UsageServiceEndpoint } from '../../usage/usage-service-protocol'
 import type { RateLimitService } from '../../rate-limits/service'
 import type { CodexAccountService } from '../../codex-accounts/service'
 import type { ClaudeAccountService } from '../../claude-accounts/service'
@@ -135,10 +131,7 @@ export function registerCoreHandlers(
   store: Store,
   runtime: QuirkyRuntimeService,
   stats: StatsCollector,
-  claudeUsage: ClaudeUsageStore,
-  codexUsage: CodexUsageStore,
-  openCodeUsage: OpenCodeUsageStore,
-  museUsage: MuseUsageStore,
+  usage: UsageServiceEndpoint,
   codexAccounts: CodexAccountService,
   claudeAccounts: ClaudeAccountService,
   rateLimits: RateLimitService,
@@ -180,7 +173,7 @@ export function registerCoreHandlers(
   })
   registerCliHandlers()
   registerPreflightHandlers(store)
-  registerUsageProviderHandlers({ claudeUsage, codexUsage, openCodeUsage, museUsage })
+  registerUsageProviderHandlers(usage)
   registerCodexAccountHandlers(codexAccounts, () => store.getSettings())
   registerAgentHookHandlers(runtime, { getPtyIdForPaneKey })
   registerCodexConfigSyncHandlers(codexAccounts.runtimeHomeService)
@@ -217,8 +210,7 @@ export function registerCoreHandlers(
   registerSettingsHandlers(store, agentAwakeService)
   registerForkSessionHandoffHandlers()
   registerSessionInfoIpcHandlers()
-  registerSkillsHandlers(store, runtime)
-  registerSkillDeleteIpcHandlers(store, runtime)
+  registerLazySkillsHandlers(store, runtime)
   if (automations) {
     registerAutomationHandlers(store, automations)
   }

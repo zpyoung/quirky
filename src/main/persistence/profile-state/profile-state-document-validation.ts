@@ -55,14 +55,10 @@ export function parseProfileStateRoot(rawJson: string): Record<string, unknown> 
   return parsed
 }
 
-export function validateProfileStateDocumentRow(
-  row: unknown,
-  options: { validateJson?: boolean; retainParsedValue?: boolean } = {}
-): ProfileStateDocument & { value?: unknown } {
+export function validateProfileStateDocumentHeader(row: unknown): ProfileStateValidatedDocument {
   if (
     !isRecord(row) ||
     typeof row.domain !== 'string' ||
-    typeof row.payload !== 'string' ||
     typeof row.domain_version !== 'number' ||
     typeof row.revision !== 'number' ||
     typeof row.updated_at !== 'number' ||
@@ -84,30 +80,55 @@ export function validateProfileStateDocumentRow(
       row.domain
     )
   }
-  if (hashProfileStatePayload(row.payload) !== row.content_hash) {
+  return {
+    domain: row.domain,
+    domainVersion: row.domain_version,
+    revision: row.revision,
+    updatedAt: row.updated_at,
+    contentHash: row.content_hash
+  }
+}
+
+export function validateProfileStateDocumentRow(
+  row: unknown,
+  options?: { validateJson?: boolean; retainParsedValue?: boolean }
+): ProfileStateDocument & { value?: unknown } {
+  if (!isRecord(row) || typeof row.payload !== 'string') {
+    throw new ProfileStateDocumentCorruptionError('Profile state document row has invalid fields')
+  }
+  return validateProfileStateDocumentPayload(
+    validateProfileStateDocumentHeader(row),
+    row.payload,
+    options
+  )
+}
+
+export function validateProfileStateDocumentPayload(
+  header: ProfileStateValidatedDocument,
+  payload: string,
+  options: { validateJson?: boolean; retainParsedValue?: boolean } = {}
+): ProfileStateDocument & { value?: unknown } {
+  const { domain, contentHash } = header
+  if (hashProfileStatePayload(payload) !== contentHash) {
     throw new ProfileStateDocumentCorruptionError(
-      `Profile state document hash mismatch: ${row.domain}`,
-      row.domain
+      `Profile state document hash mismatch: ${domain}`,
+      domain
     )
   }
   let value: unknown
   if (options.retainParsedValue || (options.validateJson ?? true)) {
     try {
-      value = JSON.parse(row.payload)
+      value = JSON.parse(payload)
     } catch {
       throw new ProfileStateDocumentCorruptionError(
-        `Profile state document payload is invalid JSON: ${row.domain}`,
-        row.domain
+        `Profile state document payload is invalid JSON: ${domain}`,
+        domain
       )
     }
   }
   return {
-    domain: row.domain,
-    payload: row.payload,
-    domainVersion: row.domain_version,
-    revision: row.revision,
-    updatedAt: row.updated_at,
-    contentHash: row.content_hash,
+    ...header,
+    payload,
     ...(options.retainParsedValue ? { value } : {})
   }
 }

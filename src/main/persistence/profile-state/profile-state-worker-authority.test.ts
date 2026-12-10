@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { ProfileStateBackupRotation } from './profile-state-backup-rotation'
+import { openProfileStateDatabaseReadOnly } from './profile-state-database'
 import { ProfileStateWriteWorkerClient } from './profile-state-writer-worker-client'
 import {
   createWorkerMaintenanceFixture,
@@ -13,6 +14,38 @@ vi.mock('../../ssh/config/ssh-config-parser', () => ({
 }))
 
 describe('worker authority close admission', () => {
+  it('refreshes the downgrade copy on writer restart and graceful close, not maintenance pause', async () => {
+    const { authority, databaseFile, profileId } = await createWorkerMaintenanceFixture()
+    const domain = 'workspaceSessionsByHostId'
+    const first = '{"ssh:host":{"activeTabId":"first"}}'
+    const second = '{"ssh:host":{"activeTabId":"second"}}'
+    const third = '{"ssh:host":{"activeTabId":"third"}}'
+    function olderBuildPayload() {
+      const { db } = openProfileStateDatabaseReadOnly(databaseFile, profileId)
+      try {
+        return db
+          .prepare('SELECT payload FROM profile_state_documents WHERE domain = ?')
+          .get(domain)?.payload
+      } finally {
+        db.close()
+      }
+    }
+    await authority.writeSerializedDomains([{ domain, payload: first }])
+    await (await authority.pauseForMaintenance()).resume()
+    expect(olderBuildPayload()).toBe(first)
+    await authority.writeSerializedDomains([{ domain, payload: second }])
+
+    const maintenance = await authority.pauseForMaintenance()
+    expect(olderBuildPayload()).toBe(first)
+    await maintenance.resume()
+    expect(olderBuildPayload()).toBe(second)
+
+    await authority.writeSerializedDomains([{ domain, payload: third }])
+    expect(olderBuildPayload()).toBe(second)
+    await authority.close()
+    expect(olderBuildPayload()).toBe(third)
+  })
+
   it('reports a failed maintenance resume without accepting a changed database', async () => {
     const notify = vi.fn()
     const { authority, peer } = await createWorkerMaintenanceFixture(undefined, notify)

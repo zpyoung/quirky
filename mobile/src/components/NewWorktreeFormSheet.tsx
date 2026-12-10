@@ -45,6 +45,7 @@ export function NewWorktreeFormSheet(props: {
   canCreate: boolean
   onClose: () => void
   onOpenExternalUrl: (url: string) => void
+  onAddProject?: () => void
   onOpenProject: () => void
   onOpenRunTarget: () => void
   onOpenSource: () => void
@@ -183,6 +184,15 @@ export function NewWorktreeFormSheet(props: {
           </View>
         </>
       )}
+      {props.onAddProject ? (
+        <Pressable
+          accessibilityRole="button"
+          style={styles.fieldButton}
+          onPress={props.onAddProject}
+        >
+          <Text style={styles.fieldButtonText}>Add project</Text>
+        </Pressable>
+      ) : null}
     </BottomDrawer>
   )
 }

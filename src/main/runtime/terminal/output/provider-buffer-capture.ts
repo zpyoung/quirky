@@ -215,13 +215,16 @@ export abstract class QuirkyRuntimeWithCaptureProviderTerminalBuffer extends Qui
       terminalReadLimit(limit, DEFAULT_TERMINAL_READ_LIMIT) +
       (this.getTerminalSize(ptyId)?.rows ?? 0)
     const state = this.readWholeScreenModel(ptyId)
-    if (!state) {
-      return this.readProviderTerminalTailLines(ptyId, rowLimit, {
+    const generation = this.getPtyLifecycleGeneration(ptyId)
+    if (!state || (state.providerOwnsScrollback && !providerSnapshot.visibleScreenOnly)) {
+      const projection = await this.readProviderTerminalTailLines(ptyId, rowLimit, {
         timeoutMs: VISIBLE_TERMINAL_SNAPSHOT_TIMEOUT_MS,
         ...providerSnapshot
       })
+      if (!state || projection.lines.length > 0) {
+        return projection
+      }
     }
-    const generation = this.getPtyLifecycleGeneration(ptyId)
     await state.writeChain
     if (
       this.headlessTerminals.get(ptyId) !== state ||

@@ -1,6 +1,7 @@
 import { openProfileStateDatabaseReadOnly } from './profile-state-database'
 import { writeProfileStateDatabaseSnapshotAsync } from './profile-state-database-snapshot'
 import { validateProfileStateSnapshot } from './profile-state-documents'
+import { refreshProfileStateLegacyDocuments } from './profile-state-legacy-document-refresh'
 
 export type ProfileStateBackupJob = {
   databasePath: string
@@ -15,6 +16,7 @@ export async function writeProfileStateBackup(job: ProfileStateBackupJob): Promi
   try {
     await writeProfileStateDatabaseSnapshotAsync(opened.db, job.targetPath, {
       temporaryPath: job.temporaryPath,
+      prepareStagedSnapshot: refreshProfileStateLegacyDocuments,
       validateStagedSnapshot: (stagingPath) =>
         validateProfileStateBackup(stagingPath, job.profileId)
     })

@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { QuirkyRuntimeService } from './runtime/quirky-runtime'
 import type { Store } from './persistence'
@@ -121,6 +124,25 @@ async function verdicts(runner: WorkspaceCleanupRunner): Promise<Record<string, 
 
 describe('folder workspace cleanup group', () => {
   beforeEach(() => dirty.clear())
+
+  it.each(['quirky.yaml', 'orca.yaml'])(
+    'keeps a checkout whose %s declares an archive hook',
+    async (config) => {
+      const directory = mkdtempSync(join(tmpdir(), 'quirky-cleanup-archive-'))
+      try {
+        writeFileSync(join(directory, config), 'scripts:\n  archive: ./archive.sh\n')
+        const scripted = `repo-a::${directory}`
+        const plain = `repo-a::${join(directory, 'no-config')}`
+        const runner = makeRunner([row(scripted), row(plain)])
+        expect(await verdicts(runner)).toEqual({
+          [scripted]: { action: 'keep', cause: 'archive-script', reason: 'merged' },
+          [plain]: { action: 'delete', reason: 'merged' }
+        })
+      } finally {
+        rmSync(directory, { recursive: true, force: true })
+      }
+    }
+  )
 
   it('keeps every worktree of a folder workspace while one of them is still in use', async () => {
     dirty.add('repo-c::/c1')

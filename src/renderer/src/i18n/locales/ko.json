@@ -184,6 +184,10 @@
     "refreshingDetails": "검사 세부 정보 새로 고치는 중…"
   },
   "settings": {
+    "mobile": {
+      "allowPairedPhoneUpdates": "페어링된 휴대폰에서 업데이트 허용",
+      "allowPairedPhoneUpdatesDescription": "이 컴퓨터에 직접 페어링된 휴대폰에서 Quirky, 지원되는 Agent CLI 및 관리형 서버를 업데이트할 수 있습니다. Quirky를 업데이트하면 앱이 다시 시작될 수 있습니다."
+    },
     "chat": {
       "permissionsTitle": "새 채팅의 권한",
       "permissionsDescription": "새 채팅에만 적용됩니다. 터미널에서 여는 에이전트는 설정 → 에이전트 → 에이전트 권한을 사용합니다.",

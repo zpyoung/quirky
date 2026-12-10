@@ -147,7 +147,8 @@ export function openProfileStateDatabase(
  */
 export function openProfileStateDatabaseReadOnly(
   dbPath: string,
-  profileId: string
+  profileId: string,
+  { verifyIntegrity = true }: { verifyIntegrity?: boolean } = {}
 ): OpenProfileStateDatabase {
   if (profileId.length === 0) {
     throw new ProfileStateDatabaseOpenError('invalid-profile-id', 'Profile ID cannot be empty')
@@ -176,7 +177,9 @@ export function openProfileStateDatabaseReadOnly(
 
   try {
     const storedVersion = profileStatePragmaNumber(db, 'user_version')
-    verifyProfileStateIntegrity(db)
+    if (verifyIntegrity || storedVersion > PROFILE_STATE_DATABASE_SCHEMA_VERSION) {
+      verifyProfileStateIntegrity(db)
+    }
     if (storedVersion > PROFILE_STATE_DATABASE_SCHEMA_VERSION) {
       throw new ProfileStateDatabaseOpenError(
         'newer-schema',

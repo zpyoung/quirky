@@ -12,6 +12,7 @@ import type { MobileNativeChatConversation } from './use-mobile-native-chat-conv
 vi.mock('react-native', () => ({
   Image: 'Image',
   Modal: 'Modal',
+  Platform: { OS: 'ios' },
   Pressable: 'Pressable',
   ScrollView: 'ScrollView',
   View: 'View',
