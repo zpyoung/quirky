@@ -13,6 +13,7 @@ import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-t
 import type { StructuredAgentSessionQueuedMessagesController } from '@/components/native-chat/use-structured-agent-session-queued-messages'
 import type { ComposerProps } from '../composer/composer-types'
 import { AGENT_SESSION_BRAINSTORM_CAPABILITY } from '../../../../../shared/agent-session-brainstorm/brainstorm-capability'
+import type * as StructuredAgentSessionClientModule from '@/runtime/structured-agent-session-client'
 import { useBrainstorm } from '../brainstorm/use-brainstorm'
 import { useConsult } from '../consult/use-consult'
 import type { ChatSessionComposerProps } from './ChatSessionComposer'
@@ -101,7 +102,7 @@ vi.mock('../consult/consult-call', () => ({
 }))
 vi.mock('../consult/DebateSheet', () => ({ DebateSheet: () => null }))
 vi.mock('@/runtime/structured-agent-session-client', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/runtime/structured-agent-session-client')>()),
+  ...(await importOriginal<typeof StructuredAgentSessionClientModule>()),
   callStructuredAgentSession: (...args: unknown[]) => mocks.callSession(...args)
 }))
 vi.mock('../composer/use-composer-harness-switch', () => ({

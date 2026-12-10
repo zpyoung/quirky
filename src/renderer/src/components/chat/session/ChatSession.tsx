@@ -9,8 +9,6 @@ import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
 import { structuredAgentLabel } from '@/lib/structured-agent-session-launch-label'
 import { openStructuredAgentSessionProvisionalTab } from '@/lib/structured-agent-session-launch-surface'
-import { releaseStructuredDraftLaunch } from '@/lib/structured-agent-session-draft-launch'
-import { retryStructuredAgentSessionLaunch } from '@/lib/structured-agent-session-launch'
 import { executionHostIdForStructuredTarget } from '@/runtime/structured-agent-session-owner'
 import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/native-chat-composer-draft-store'
 import {
@@ -52,12 +50,9 @@ import { BrainstormEmptyState } from '../brainstorm/BrainstormEmptyState'
 import { BrainstormPanel } from '../brainstorm/BrainstormPanel'
 import { BrainstormSpecReviewView } from '../brainstorm/BrainstormSpecReviewView'
 import { BrainstormUxReviewView } from '../brainstorm/BrainstormUxReviewView'
-import {
-  clearBrainstormPending,
-  useBrainstormPending
-} from '../brainstorm/brainstorm-pending-launches'
+import { useBrainstormPending } from '../brainstorm/brainstorm-pending-launches'
 import { useBrainstorm } from '../brainstorm/use-brainstorm'
-import { useBrainstormLaunchStart } from '../brainstorm/use-brainstorm-launch-start'
+import { useChatBrainstormStart } from '../brainstorm/use-chat-brainstorm-start'
 import { PlanPanel } from '../panels/PlanPanel'
 import { VisualPanel } from '../panels/VisualPanel'
 import { ChatErrorActionsProvider } from '../turn/chat-error-actions'
@@ -415,33 +410,13 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
   )
   const brainstormState = brainstorm.state
   const brainstormAwaitsIdea = useBrainstormPending([tabId, sessionId]) && brainstormState === null
-  const startBrainstormNow = useCallback(
-    async (idea: string): Promise<boolean> => {
-      const started = await brainstormBase.actions.start(idea)
-      if (started) {
-        clearBrainstormPending(tabId)
-        clearBrainstormPending(sessionId)
-      }
-      return started
-    },
-    [brainstormBase.actions, sessionId, tabId]
-  )
-  const brainstormDraft = provisionalLaunch.draft
-  const openChatForBrainstorm = useCallback((): boolean => {
-    if (ownerWorktreeId === null) {
-      return false
-    }
-    return brainstormDraft
-      ? releaseStructuredDraftLaunch(ownerWorktreeId, sessionId)
-      : retryStructuredAgentSessionLaunch(ownerWorktreeId, sessionId)
-  }, [brainstormDraft, ownerWorktreeId, sessionId])
-  const startBrainstorm = useBrainstormLaunchStart({
+  const startBrainstorm = useChatBrainstormStart({
+    tabId,
+    sessionId,
+    worktreeId: ownerWorktreeId,
     fence: controller.fence,
-    draft: brainstormDraft,
-    starting: provisionalLaunch.starting,
-    failed: provisionalLaunch.lifecycle === 'failed',
-    openChat: openChatForBrainstorm,
-    start: startBrainstormNow
+    launch: provisionalLaunch,
+    start: brainstormBase.actions.start
   })
   const brainstormKey = brainstormState?.brainstormId ?? (brainstormAwaitsIdea ? 'pending' : null)
   const [panelOpenedFor, setPanelOpenedFor] = useState<string | null>(null)
