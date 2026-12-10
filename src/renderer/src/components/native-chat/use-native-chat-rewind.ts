@@ -154,24 +154,33 @@ function laterTurnsWords(count: number): string {
  *  the turns it removes and says when the engine starts fresh instead of rewinding natively. */
 function rewindConfirmCopy(
   scope: NativeChatRewindScope | undefined,
-  offersFiles: boolean
+  offersFiles: boolean,
+  portable: boolean
 ): {
   title: string
   description: string
   confirmLabel: string
 } {
+  const fresh =
+    portable || scope?.startsFresh
+      ? translate(
+          'components.native-chat.rewind.startsFresh',
+          'The agent starts fresh with the transcript up to this turn.'
+        )
+      : null
   if (!scope) {
+    const description = offersFiles
+      ? translate(
+          'components.native-chat.rewind.confirmationBase',
+          'Discard this message and everything after it? The message returns to the composer so you can edit and resend it.'
+        )
+      : translate(
+          'components.native-chat.rewind.confirmation',
+          'Discard this message and everything after it? The message returns to the composer so you can edit and resend it. File changes on disk are kept.'
+        )
     return {
       title: translate('components.native-chat.rewind.title', 'Rewind to here?'),
-      description: offersFiles
-        ? translate(
-            'components.native-chat.rewind.confirmationBase',
-            'Discard this message and everything after it? The message returns to the composer so you can edit and resend it.'
-          )
-        : translate(
-            'components.native-chat.rewind.confirmation',
-            'Discard this message and everything after it? The message returns to the composer so you can edit and resend it. File changes on disk are kept.'
-          ),
+      description: fresh ? `${description}\n\n${fresh}` : description,
       confirmLabel: translate('components.native-chat.rewind.confirm', 'Rewind')
     }
   }
@@ -197,14 +206,7 @@ function rewindConfirmCopy(
           'components.native-chat.rewind.messageReturns',
           'The message returns to the composer so you can edit and resend it. File changes on disk are kept.'
         ),
-    ...(scope.startsFresh
-      ? [
-          translate(
-            'components.native-chat.rewind.startsFresh',
-            'For pi or omp turns, or when the old session is gone, the engine starts fresh with the transcript up to this turn.'
-          )
-        ]
-      : [])
+    ...(fresh ? [fresh] : [])
   ]
   return {
     title: scope.returnsToAgent
@@ -369,7 +371,11 @@ export function useNativeChatRewind(input: RewindInput) {
           return
         }
         let restoreFiles = false
-        const copy = rewindConfirmCopy(scope, files?.available === true)
+        const copy = rewindConfirmCopy(
+          scope,
+          files?.available === true,
+          captured.support?.supported === true && captured.support.portable === true
+        )
         const confirmed = await confirm({
           title: copy.title,
           description: copy.description,
