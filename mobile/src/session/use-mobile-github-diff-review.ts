@@ -39,16 +39,18 @@ export function useMobileGithubDiffReview({
   const details = data?.details
   const comparison = screen.kind === 'ready' ? screen.branchCompare?.summary : undefined
   const head = normalizePRHeadSha(pr?.headSha)
+  const base = normalizePRHeadSha(details?.baseSha)
   // Local branch contents are only an appropriate GitHub coordinate system for the same PR snapshot.
   const matches =
     !!head &&
-    !!details?.baseSha &&
+    !!base &&
+    !!details &&
     item?.scope === 'branch' &&
     !item.commit &&
     details.item.url === pr?.url &&
     head === normalizePRHeadSha(details.headSha) &&
     head === normalizePRHeadSha(comparison?.headOid) &&
-    normalizePRHeadSha(details.baseSha) === normalizePRHeadSha(comparison?.baseOid)
+    base === normalizePRHeadSha(comparison?.baseOid)
   const file = matches ? details?.files?.find((entry) => entry.path === item?.filePath) : undefined
   const comments = useMobilePrCommentActions({
     client,

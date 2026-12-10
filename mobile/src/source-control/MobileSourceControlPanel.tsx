@@ -230,6 +230,7 @@ function MobileWorktreeSourceControlPanel({
   const openCommitFile = useCallback(
     (commitOid: string, filePath: string) => {
       router.push(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the builder only emits the declared /h/[hostId]/review/[worktreeId] route.
         buildMobileReviewFileRoute({
           hostId,
           worktreeId,

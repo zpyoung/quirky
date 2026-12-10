@@ -165,7 +165,8 @@ async function applyPausedOperation(
     if (records.length === 0) {
       throw new Error(errors.notUnmerged)
     }
-    const file = await readWorkingPath(join(worktreePath, reportedPath))
+    const absolutePath = join(worktreePath, reportedPath)
+    const file = await readWorkingPath(absolutePath)
     if (file && !file.isFile() && !file.isSymbolicLink()) {
       throw new Error(errors.replaced)
     }
@@ -173,7 +174,16 @@ async function applyPausedOperation(
       throw new Error(errors.missing)
     }
     await assertSameRun()
-    await gitExecFileAsync(['add', '--', pathspec], writeOptions)
+    await gitExecFileAsync(['add', '--', pathspec], {
+      ...writeOptions,
+      canStart: () => {
+        const current = lstatSync(absolutePath, { throwIfNoEntry: false })
+        if (file ? !current || file.dev !== current.dev || file.ino !== current.ino : !!current) {
+          throw new Error(errors.replaced)
+        }
+        return true
+      }
+    })
     return
   }
   let stage: { index: '2' | '3'; mode: string; oid: string } | undefined
