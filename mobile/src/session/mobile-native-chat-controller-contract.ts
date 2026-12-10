@@ -3,6 +3,7 @@ import type { MobileConsultActions } from './mobile-native-chat-consult-actions'
 import type { MobilePeerSession } from './mobile-native-chat-peer-session'
 import type { StructuredMobileSendAttachment } from './use-mobile-structured-send-with-outcome'
 import type { MobileSessionView } from '../storage/session-view-preferences'
+import type { AgentSessionPromptSuggestion } from '../../../src/shared/agent-session-prompt-suggestion'
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react'
 import type {
   AskAnswerSelection,
@@ -82,6 +83,7 @@ export type MobileNativeChatController = {
   /** Terminal prompt occurrence; a replacement resets only the card's local submission state. */
   nativeChatPromptKey: string | null
   nativeChatQuestion: ReturnType<typeof parseAgentQuestion>
+  nativeChatPromptSuggestion?: AgentSessionPromptSuggestion
   /** The pending ask, already null while dismissed (dismissal lives here so it
    *  survives the chat-view subtree unmounting on a view toggle). */
   nativeChatAsk: ReturnType<typeof parseAskFromStatus>

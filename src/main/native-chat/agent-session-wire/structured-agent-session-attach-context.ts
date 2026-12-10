@@ -3,11 +3,8 @@
 // Passing the host itself would let this quietly grow new dependencies; an explicit context makes
 // each one a deliberate addition and keeps the orchestration testable without constructing a host.
 
-import type {
-  AgentSessionTurnActivity,
-  AgentSessionWireRefusal
-} from '../../../shared/agent-session-wire'
-import type { AgentSessionJournal } from '../agent-session-journal/journal-store'
+import type { AgentSessionWireRefusal } from '../../../shared/agent-session-wire'
+import type { AgentSessionSubscribers } from './structured-agent-session-subscribers'
 import type {
   StructuredAgentSessionHostDeps,
   StructuredAgentSessionHostSession,
@@ -22,14 +19,10 @@ export type StructuredAgentSessionAttachContext = {
   deps: StructuredAgentSessionHostDeps
   runtimeState: StructuredAgentSessionHostRuntimeState
   sessions: Map<string, StructuredAgentSessionHostSession>
-  subscribers: {
-    snapshot: (sessionId: string, journal: AgentSessionJournal, fence: number) => void
-    publish: (
-      sessionId: string,
-      journal: AgentSessionJournal,
-      activity?: AgentSessionTurnActivity | null
-    ) => void
-  }
+  subscribers: Pick<
+    AgentSessionSubscribers,
+    'snapshot' | 'publish' | 'wantsPromptSuggestions' | 'publishPromptSuggestion'
+  >
   tasks: StructuredAgentSessionTaskQueue
   reconcileLeases: (sessionId: string) => Promise<AgentSessionWireRefusal | null>
   serialize: <T>(sessionId: string, task: () => Promise<T>) => Promise<T>

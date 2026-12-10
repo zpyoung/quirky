@@ -145,7 +145,7 @@ export type ClaudeStructuredLaunch = {
   continuesChain: boolean
   /** The head a rewind's fork leaves behind: this launch starts the session that replaces it. */
   forkedFromKey?: string
-  supportsPromptSuggestions?: boolean
+  supportsPromptSuggestions?: () => Promise<boolean>
 }
 
 export type ClaudeStructuredLaunchPartDeps = {
@@ -249,10 +249,7 @@ export function claudeStructuredLaunchPart(
       record.sessionId,
       probeLaunch
     )
-    const supportsPromptSuggestions =
-      !avatar &&
-      !peer &&
-      (await deps.cliFlags?.supports(CLAUDE_PROMPT_SUGGESTIONS, probeLaunch, 0, false)) === true
+    const { cliFlags } = deps
     const configured = avatar
       ? { extraArgs: {}, additionalDirectories: [] }
       : peer
@@ -343,7 +340,12 @@ export function claudeStructuredLaunchPart(
       launch: {
         pathToClaudeCodeExecutable: command,
         account,
-        ...(supportsPromptSuggestions ? { supportsPromptSuggestions } : {}),
+        ...(!avatar && !peer && cliFlags
+          ? {
+              supportsPromptSuggestions: () =>
+                cliFlags.supports(CLAUDE_PROMPT_SUGGESTIONS, probeLaunch, 0, false)
+            }
+          : {}),
         options: {
           ...CLAUDE_STRUCTURED_BASE_OPTIONS,
           ...permission,

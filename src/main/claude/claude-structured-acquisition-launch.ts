@@ -100,14 +100,17 @@ export async function resolveClaudeAcquisitionLaunch(args: {
           ? error
           : new AgentSessionPreSpawnError(error)
       })
+    const promptSuggestions =
+      input.events?.wantsPromptSuggestions?.() &&
+      (await launch.supportsPromptSuggestions?.()) === true &&
+      input.events.wantsPromptSuggestions()
     acquisitions.assertCurrent(sessionId, attempt)
     const spawn = claudeStructuredSpawnOptions({ launch, saved: input.options })
     return {
       ...launch,
-      options:
-        launch.supportsPromptSuggestions && input.events?.wantsPromptSuggestions?.()
-          ? { ...spawn.sdkOptions, promptSuggestions: true }
-          : spawn.sdkOptions,
+      options: promptSuggestions
+        ? { ...spawn.sdkOptions, promptSuggestions: true }
+        : spawn.sdkOptions,
       savedOptions: {
         options: spawn.options,
         fastModeAtStart: spawn.fastModeAtStart

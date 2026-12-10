@@ -302,7 +302,9 @@ describe('useMobileStructuredAgentSession', () => {
     })
     await vi.waitFor(() => expect(listener).toEqual(expect.any(Function)))
     const snapshot = snapshotEvent()
-    if (snapshot.type !== 'snapshot') throw new Error('Expected a snapshot')
+    if (snapshot.type !== 'snapshot') {
+      throw new Error('Expected a snapshot')
+    }
     const latestTurn = {
       itemId: 'ended-turn',
       observedAt: 1,

@@ -86,8 +86,9 @@ test('only the opted-in phone sees the Claude SDK suggestion, outside transcript
       sessionId,
       direction: 'tail'
     })
-    expect(history.ok).toBe(true)
-    if (!history.ok) throw new Error('Could not read the completed chat')
+    if (!history.ok) {
+      throw new Error('Could not read the completed chat')
+    }
     const latest = history.page.latestTurn
     expect(latest?.turn).toMatchObject({ state: 'completed', outcome: 'success' })
     expect(currentFrames).toContainEqual(
