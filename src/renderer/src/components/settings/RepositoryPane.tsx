@@ -12,6 +12,7 @@ import { Label } from '../ui/label'
 import { Separator } from '../ui/separator'
 import { RepositoryHooksSection } from './RepositoryHooksSection'
 import { McpConfigSection } from './McpConfigSection'
+import { RepositoryMcpServersSection } from './mcp-servers/RepositoryMcpServersSection'
 import { WorktreeSymlinksSection } from './WorktreeSymlinksSection'
 import { SparsePresetSettingsSection } from './SparsePresetSettingsSection'
 import { RepositorySourceControlAiSection } from './RepositorySourceControlAiSection'
@@ -419,6 +420,9 @@ export function RepositoryPane({
     ) : null,
     !isFolder && (forceFullPaneForRepoMatch || matchesSettingsSearch(searchQuery, mcpEntries)) ? (
       <McpConfigSection key={`mcp-configs:${selectedHostId}:${repo.id}`} repo={repo} />
+    ) : null,
+    forceFullPaneForRepoMatch || matchesSettingsSearch(searchQuery, mcpEntries) ? (
+      <RepositoryMcpServersSection key={`mcp-servers:${selectedHostId}:${repo.id}`} repo={repo} />
     ) : null,
     forceFullPaneForRepoMatch || matchesSettingsSearch(searchQuery, [removeProjectEntry]) ? (
       <RepositoryRemoveProjectSection

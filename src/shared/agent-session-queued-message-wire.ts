@@ -3,6 +3,8 @@
 
 import type { UnreadAgentSessionFailureFact } from './agent-session-failure'
 import type { AgentJournalMessageItem } from './agent-session-journal-types'
+import type { StructuredAgentId } from './agent-session-provider-handle'
+import type { AgentSessionExecutionOptions } from './agent-session-execution-options'
 
 /** The draft could not be converted into a send; an explicit Send retries it. */
 export const QUEUED_MESSAGE_PAUSED_SEND_FAILED = 'send_failed' as const
@@ -15,7 +17,7 @@ export type AgentSessionQueuedMessagePausedReason = typeof QUEUED_MESSAGE_PAUSED
  *  its turn starts. A /clear or a reopen also holds cards until the chat's next turn, but nothing
  *  runs then, so neither is published. A client treats an unknown reason as a plain pause, so a
  *  newer host can add one. */
-export type AgentSessionQueuePause = { reason: 'stopped' }
+export type AgentSessionQueuePause = { reason: 'stopped' | 'failed' }
 
 /** What rides beside a frame's `queuedMessages`, published together with the list. */
 export type AgentSessionQueuePublicationFields = {
@@ -38,6 +40,8 @@ export type AgentSessionQueuedMessage = {
   messageId: string
   position: number
   body: AgentJournalMessageItem
+  agent?: StructuredAgentId
+  options?: AgentSessionExecutionOptions
   state: 'waiting' | 'returned'
   /** This one card is held, whatever the queue's pause: its conversion failed. */
   paused?: true

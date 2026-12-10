@@ -5,7 +5,8 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type {
   SkillFreshnessInstallation,
-  SkillFreshnessInventory
+  SkillFreshnessInventory,
+  SkillUpdateRun
 } from '../../../../shared/skill-freshness'
 import { SkillFreshnessNudge } from './SkillFreshnessNudge'
 
@@ -19,6 +20,8 @@ const mocks = vi.hoisted(() => ({
   canUseLocalSkillFreshness: true,
   freshnessEnabled: true,
   inventory: null as SkillFreshnessInventory | null,
+  run: { state: 'idle' } as SkillUpdateRun,
+  startRun: vi.fn(),
   error: null as string | null
 }))
 
@@ -76,6 +79,11 @@ vi.mock('sonner', () => ({
   toast: { info: mocks.toastInfo, dismiss: mocks.toastDismiss }
 }))
 
+vi.mock('./skill-update-run-store', () => ({
+  useSkillUpdateRun: () => mocks.run,
+  startSkillUpdateRun: mocks.startRun
+}))
+
 vi.mock('./skill-freshness-update-dialog', () => ({
   requestSkillFreshnessUpdateDialog: mocks.requestDialog
 }))
@@ -118,6 +126,8 @@ describe('SkillFreshnessNudge', () => {
     mocks.freshnessEnabled = true
     mocks.inventory = eligibleInventory()
     mocks.error = null
+    mocks.run = { state: 'idle' }
+    mocks.startRun.mockReset()
     mocks.updateSettings.mockReset()
     mocks.updateSettings.mockResolvedValue(undefined)
     mocks.toastInfo.mockReset()
@@ -143,6 +153,46 @@ describe('SkillFreshnessNudge', () => {
     expect(options.duration).toBe(Number.POSITIVE_INFINITY)
     expect(options.onAutoClose).toBeUndefined()
     expect(mocks.updateSettings).not.toHaveBeenCalled()
+  })
+
+  it('updates an unedited shipped copy silently and raises no nudge', async () => {
+    mocks.inventory = {
+      ...eligibleInventory(),
+      installations: [placement({ releasedCopy: true })]
+    }
+    await renderNudge()
+
+    expect(mocks.startRun).toHaveBeenCalledWith(['quirky-cli'], {
+      expectedStates: { 'quirky-cli': expect.any(String) }
+    })
+    expect(mocks.toastInfo).not.toHaveBeenCalled()
+  })
+
+  it('hands a silently attempted skill to the nudge when its state is unchanged', async () => {
+    mocks.inventory = {
+      ...eligibleInventory(),
+      installations: [placement({ releasedCopy: true })]
+    }
+    await renderNudge()
+    mocks.run = {
+      state: 'error',
+      names: ['quirky-cli'],
+      finishedAt: 1,
+      output: '',
+      message: 'failed',
+      failedNames: ['quirky-cli']
+    }
+    await rerenderNudge()
+
+    expect(mocks.startRun).toHaveBeenCalledTimes(1)
+    expect(mocks.toastInfo).toHaveBeenCalledTimes(1)
+  })
+
+  it('still asks about a copy that is not a shipped release', async () => {
+    await renderNudge()
+
+    expect(mocks.startRun).not.toHaveBeenCalled()
+    expect(mocks.toastInfo).toHaveBeenCalledTimes(1)
   })
 
   it('counts only Quirky-owned outdated skills', async () => {

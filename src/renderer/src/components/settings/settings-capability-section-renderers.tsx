@@ -5,6 +5,7 @@ import { LinearAgentSkillPane } from './LinearAgentSkillPane'
 import { OrchestrationPane } from './OrchestrationPane'
 import { PeersPane } from './PeersPane'
 import { SettingsGroup } from './SettingsGroup'
+import { McpServersPane } from './mcp-servers/McpServersPane'
 import { VoicePane } from './voice/VoicePane'
 import { SettingsSection } from './SettingsSection'
 import { SettingsHostScopeUnavailableNotice } from './SettingsHostScopePicker'
@@ -115,6 +116,27 @@ export function renderOrchestrationSettingsSection(
           />
         </SettingsGroup>
       ) : null}
+    </SettingsSection>
+  )
+}
+
+export function renderMcpServersSettingsSection(context: SettingsRenderContext): React.JSX.Element {
+  const { model, navigation, view } = context
+  return (
+    <SettingsSection
+      id="mcp-servers"
+      title={translate('components.settings.mcpServers.title', 'MCP Servers')}
+      description={translate(
+        'components.settings.mcpServers.description',
+        'Add an MCP server once and every Claude Code and Codex terminal on this host gets it. Saved headers, environment values and keys are encrypted at rest on the host.'
+      )}
+      searchEntries={navigation.getSectionSearchEntries('mcp-servers')}
+    >
+      {!view.isSectionMounted('mcp-servers') ? null : !model.settingsHostScope.available ? (
+        <SettingsHostScopeUnavailableNotice />
+      ) : (
+        <McpServersPane host={model.settingsHostScope.target} />
+      )}
     </SettingsSection>
   )
 }
