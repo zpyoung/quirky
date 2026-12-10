@@ -26,6 +26,11 @@ import {
 import type { QuirkyRuntimeService } from '../quirky-runtime'
 import type { RpcMethod, RpcRequest } from './core'
 import { gatePublicContract } from './public-contract-gate'
+import {
+  assertOneOffWorkerStartAllowed,
+  oneOffWorkerStartRefusal
+} from './workstream-boundary-gate'
+import type { OneOffRunInfo, Workstream } from '../../../shared/fork-workstreams/workstream-types'
 import { OWNER_RPC_CALLER_SCOPE } from './rpc-caller-scope'
 
 const sessionStoreRef = vi.hoisted((): { records: Map<string, AgentSessionRecord> | null } => ({
@@ -38,6 +43,12 @@ vi.mock('../orchestration/structured-session-lineage', async (importOriginal) =>
       getRecord: (id: string) => sessionStoreRef.records?.get(id) ?? null,
       listRecords: () => [...(sessionStoreRef.records?.values() ?? [])]
     }
+}))
+
+const workstreamRef = vi.hoisted((): { record: unknown } => ({ record: null }))
+vi.mock('./methods/fork-workstreams/workstream-rpc-caller', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  requireWorkstreamService: () => ({ get: () => ({ workstream: workstreamRef.record }) })
 }))
 
 vi.mock('../../../shared/public-rpc/public-methods', async (importOriginal) => {
@@ -888,5 +899,70 @@ describe('workstream boundary gate', () => {
 
       expect(legacy).toBeNull()
     })
+  })
+})
+
+describe('one-off worker starts', () => {
+  const oneOff: OneOffRunInfo = {
+    workspaceKey: `worktree:${MEMBER_WORKTREE}`,
+    hostId: 'local',
+    workspaceLabel: 'feature/one-off',
+    goal: 'ship it',
+    startedBy: 'user',
+    startedAt: '2026-12-09T00:00:00.000Z',
+    outcome: null,
+    prUrl: null
+  }
+  const runtime = createWorld().runtime
+
+  function workstreamRecord(info: OneOffRunInfo | null): void {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the guard reads only `oneOff` from the record.
+    workstreamRef.record = { oneOff: info } as Pick<Workstream, 'oneOff'>
+  }
+
+  it('refuses a start that would create a worktree and names the member', () => {
+    workstreamRecord(oneOff)
+    expect(() =>
+      assertOneOffWorkerStartAllowed(runtime, WORKSTREAM_ID, { kind: 'creates-worktree' })
+    ).toThrow(/feature\/one-off/)
+  })
+
+  it('refuses a start in a workspace other than the member', () => {
+    workstreamRecord(oneOff)
+    expect(() =>
+      assertOneOffWorkerStartAllowed(runtime, WORKSTREAM_ID, {
+        kind: 'existing',
+        hostId: oneOff.hostId,
+        worktreeId: OUTSIDE_WORKTREE
+      })
+    ).toThrow(/feature\/one-off/)
+  })
+
+  it('refuses the member id on another host', () => {
+    expect(
+      oneOffWorkerStartRefusal(oneOff, {
+        kind: 'existing',
+        hostId: toRuntimeExecutionHostId(REMOTE_ENVIRONMENT_ID),
+        worktreeId: MEMBER_WORKTREE
+      })
+    ).not.toBeNull()
+  })
+
+  it('allows a start in the member', () => {
+    workstreamRecord(oneOff)
+    expect(() =>
+      assertOneOffWorkerStartAllowed(runtime, WORKSTREAM_ID, {
+        kind: 'existing',
+        hostId: oneOff.hostId,
+        worktreeId: MEMBER_WORKTREE
+      })
+    ).not.toThrow()
+  })
+
+  it('leaves an ordinary workstream unrestricted', () => {
+    workstreamRecord(null)
+    expect(() =>
+      assertOneOffWorkerStartAllowed(runtime, WORKSTREAM_ID, { kind: 'creates-worktree' })
+    ).not.toThrow()
   })
 })

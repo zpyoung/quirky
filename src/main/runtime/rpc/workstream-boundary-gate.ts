@@ -8,7 +8,11 @@ import type { OrchestrationSessionCaller } from '../orchestration/orchestration-
 import { getWorkstreamWorkerHooks } from '../orchestration/workstream-worker-hooks'
 import { readAgentSessionRecordStore } from '../orchestration/structured-session-lineage'
 import { lookupQuirkyAgentSession } from '../orchestration/structured-session-mail-address'
+import type { OneOffRunInfo } from '../../../shared/fork-workstreams/workstream-types'
+import { isOneOffWorkstream } from '../../../shared/fork-workstreams/one-off-run'
 import type { QuirkyRuntimeService } from '../quirky-runtime'
+import { OrchestrationError } from '../orchestration/orchestration-error'
+import { requireWorkstreamService } from './methods/fork-workstreams/workstream-rpc-caller'
 import { resolveDestructiveForCall } from './destructive-previewers'
 import { recordField, resolveTargetWorktreeId } from './public-call-resolvers'
 import { resolveAgentSendTarget } from './methods/agent-send-target'
@@ -265,4 +269,46 @@ export function orchestratorPaneKey(caller: OrchestrationSessionCaller): string 
     caller.paneKey ??
     structuredAgentSessionPaneKey(structuredAgentSessionTabId(caller.sessionId), caller.sessionId)
   )
+}
+
+/** Where a worker start places its worker: a worktree it would create, or an existing workspace. */
+export type OneOffWorkerStartTarget =
+  | { kind: 'creates-worktree' }
+  | { kind: 'existing'; hostId: string; worktreeId: string }
+
+/**
+ * Why a one-off run's orchestrator may not start a worker here, or null when it may. A one-off has
+ * exactly one member, so a worker start that would create a worktree or land elsewhere is refused.
+ */
+export function oneOffWorkerStartRefusal(
+  oneOff: OneOffRunInfo,
+  target: OneOffWorkerStartTarget
+): string | null {
+  if (target.kind === 'existing') {
+    const keys = new Set<string>([
+      target.worktreeId,
+      `worktree:${target.worktreeId}`,
+      `folder:${target.worktreeId}`
+    ])
+    if (oneOff.hostId === target.hostId && keys.has(oneOff.workspaceKey)) {
+      return null
+    }
+  }
+  return `This one-off run works in a single workspace, so its orchestrator may not create worktrees or start workers elsewhere. Start workers in ${oneOff.workspaceLabel}, the run's own workspace.`
+}
+
+/** Refuses a worker start by a one-off run's orchestrator that leaves its member; ordinary workstreams pass. */
+export function assertOneOffWorkerStartAllowed(
+  runtime: QuirkyRuntimeService,
+  workstreamId: string,
+  target: OneOffWorkerStartTarget
+): void {
+  const { workstream } = requireWorkstreamService(runtime).get(workstreamId)
+  if (!isOneOffWorkstream(workstream) || !workstream.oneOff) {
+    return
+  }
+  const refusal = oneOffWorkerStartRefusal(workstream.oneOff, target)
+  if (refusal) {
+    throw new OrchestrationError('worker_start_refused', refusal)
+  }
 }
