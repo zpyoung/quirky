@@ -6,6 +6,7 @@ import type {
 } from '../../../shared/agent-session-rewind'
 import { GitCommandTimeoutError } from '../../../shared/git-command-timeout'
 import { CHECKPOINT_REFS_PREFIX } from './git-checkpoint-env'
+import type { RewindCheckpointStatus } from './rewind-checkpoint-schema'
 
 export const BASELINE_CAPTURE_BUDGET_MS = 5_000
 export const RESTORE_MUTATION_TIMEOUT_MS = 30_000
@@ -18,7 +19,7 @@ export const TIMEOUT_STREAK_SKIP_THRESHOLD = 2
 export const TIMEOUT_COOLDOWN_MS = 5 * 60_000
 
 export function unavailableReasonForCheckpointStatus(
-  status: 'capturing' | 'ready' | 'missing' | 'error' | 'stale' | 'deleting'
+  status: RewindCheckpointStatus
 ): AgentSessionRewindCheckpointUnavailableReason {
   if (status === 'missing') {
     return 'non-git'
