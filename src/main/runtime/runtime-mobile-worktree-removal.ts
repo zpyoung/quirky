@@ -65,14 +65,12 @@ export async function preflightRegisteredWorktreeRemoval(
     ? []
     : await findExistingWorktreeSymlinkPaths(worktree.path, linkedPaths)
   try {
-    if (localOptions || ignoredUntrackedPaths.length > 0) {
-      await assertWorktreeCleanForRemoval(worktree.path, force, {
-        ...localOptions,
-        ...(ignoredUntrackedPaths.length > 0 ? { ignoredUntrackedPaths } : {})
-      })
-    } else {
-      await assertWorktreeCleanForRemoval(worktree.path, force)
-    }
+    await (localOptions || ignoredUntrackedPaths.length > 0
+      ? assertWorktreeCleanForRemoval(worktree.path, force, {
+          ...localOptions,
+          ...(ignoredUntrackedPaths.length > 0 ? { ignoredUntrackedPaths } : {})
+        })
+      : assertWorktreeCleanForRemoval(worktree.path, force))
   } catch (error) {
     if (mobileReview && error instanceof DirtyWorktreeRemovalError) {
       return confirmReviewedDirtyWorktree({
