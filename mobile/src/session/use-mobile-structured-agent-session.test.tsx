@@ -106,8 +106,8 @@ function approvalItem(): AgentJournalRenderItem {
       title: 'Allow Bash?',
       detail: 'rm -rf build',
       options: [
-        { id: 'allow-once', label: 'Allow once' },
-        { id: 'deny', label: 'Deny' }
+        { id: 'allow-once', label: 'Allow once', intent: 'allow_once' },
+        { id: 'deny', label: 'Deny', intent: 'reject_once' }
       ],
       resolution: pendingResolution()
     }

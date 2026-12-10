@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react'
 import type { AgentSessionPromptResult } from '../../../src/shared/agent-session-wire'
 import type { AgentJournalQuestionItem } from '../../../src/shared/agent-session-journal-types'
+import type { NeedsYouChatAnswer } from '../needs-you/use-needs-you-chat-answer'
 import {
   AGENT_SESSION_RESPONSE_OPTION_ID_MAX_LENGTH,
   legacyAgentSessionSelectedOptionId,
@@ -34,6 +35,7 @@ export function useMobileStructuredPromptResponses(args: {
   stateRef: { readonly current: StructuredAgentSessionState }
   sessionKey: string
   mutate: StructuredAgentSessionMutate
+  answerInNeedsYou?: NeedsYouChatAnswer | null
   /** Host takes structured `answers`; otherwise the answer is packed into `optionId`. */
   questionAnswersSupported: boolean | null
   onSendError: (message: string) => void
@@ -42,7 +44,8 @@ export function useMobileStructuredPromptResponses(args: {
   respondPermission: (optionId: string) => Promise<boolean>
   respondQuestion: (answer: string) => Promise<boolean>
 } {
-  const { mutate, onSendError, questionAnswersSupported, sessionKey, stateRef } = args
+  const { answerInNeedsYou, mutate, onSendError, questionAnswersSupported, sessionKey, stateRef } =
+    args
   // Partially answered grouped question, held only until its last step is submitted. The session it
   // was collected in is stored with it and checked on read, so switching sessions drops the draft
   // without an effect that would render the stale one for a frame first.
@@ -61,6 +64,9 @@ export function useMobileStructuredPromptResponses(args: {
       if (!target) {
         return false
       }
+      if (answerInNeedsYou) {
+        return (await answerInNeedsYou(target, { optionId: target.optionId })) === 'accepted'
+      }
       const result = await mutate<AgentSessionPromptResult>(
         'agentSession.respondToApproval',
         'agentSession.respondTo:approval',
@@ -72,7 +78,7 @@ export function useMobileStructuredPromptResponses(args: {
       }
       return result.status === 'accepted'
     },
-    [mutate, onSendError, stateRef]
+    [answerInNeedsYou, mutate, onSendError, stateRef]
   )
 
   const sendAnswers = useCallback(
@@ -80,7 +86,13 @@ export function useMobileStructuredPromptResponses(args: {
       target: { itemId: string; expectedRevision: number },
       body: Pick<AgentJournalQuestionItem, 'questions'>,
       answers: AgentSessionQuestionAnswer[]
-    ): Promise<StructuredAgentSessionMutationResult<AgentSessionPromptResult> | null> => {
+    ): Promise<Pick<
+      StructuredAgentSessionMutationResult<AgentSessionPromptResult>,
+      'status'
+    > | null> => {
+      if (answerInNeedsYou) {
+        return answerInNeedsYou(target, { answers }).then((status) => ({ status }))
+      }
       const send = (fields: Record<string, unknown>) =>
         mutate<AgentSessionPromptResult>(
           'agentSession.respondToQuestion',
@@ -104,7 +116,7 @@ export function useMobileStructuredPromptResponses(args: {
       }
       return send({ optionId })
     },
-    [mutate, onSendError, questionAnswersSupported]
+    [answerInNeedsYou, mutate, onSendError, questionAnswersSupported]
   )
 
   const respondQuestion = useCallback(

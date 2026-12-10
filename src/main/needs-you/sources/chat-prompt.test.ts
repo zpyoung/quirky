@@ -25,8 +25,9 @@ const APPROVAL: AgentJournalItemBody = {
   detail: 'pnpm build',
   description: 'Builds the app before the tests.',
   options: [
-    { id: 'allow-once', label: 'Allow once' },
-    { id: 'deny', label: 'Deny' }
+    { id: 'allow-once', label: 'Allow once', intent: 'allow_once' },
+    { id: 'allowForSession', label: 'Allow for this session' },
+    { id: 'deny', label: 'Deny', intent: 'reject_once' }
   ],
   resolution: PENDING
 }
@@ -65,7 +66,8 @@ function snapshot(
   return {
     scope: SCOPE,
     sessionId: 'session-1',
-    prompts: prompts.map(([promptId, body]) => ({ promptId, body })),
+    epoch: 'journal-1',
+    prompts: prompts.map(([promptId, body]) => ({ promptId, revision: 1, body })),
     ...(closed ? { closed } : {})
   }
 }
@@ -79,7 +81,7 @@ function setup() {
   })
   const open = () => ledger.snapshot().filter((item) => item.kind === 'chat-prompt')
   const ended = () => ledger.recent(9_000).filter((item) => item.kind === 'chat-prompt')
-  return { source, open, ended, dispose }
+  return { source, ledger, open, ended, dispose }
 }
 
 describe('ChatPromptSource', () => {
@@ -139,6 +141,26 @@ describe('ChatPromptSource', () => {
     source.reconcile(snapshot([['approval-1', APPROVAL]]))
     source.reconcile(snapshot([['approval-1', APPROVAL]]))
     expect(open()).toHaveLength(1)
+    dispose()
+  })
+
+  it('withdraws the old item when a revision changes, and cannot close its replacement by id', () => {
+    const { source, ledger, open, ended, dispose } = setup()
+    const before = snapshot([['approval-1', APPROVAL]])
+    source.reconcile(before)
+    const original = open()[0]!
+    source.reconcile({
+      ...before,
+      prompts: [{ ...before.prompts[0]!, revision: 2 }]
+    })
+    ledger.resolveItem(original.id)
+
+    expect(open()[0]?.id).not.toBe(original.id)
+    expect(open()[0]?.source.chatPrompt).toEqual({ epoch: 'journal-1', revision: 2 })
+    expect(ended()[0]).toMatchObject({
+      id: original.id,
+      resolution: { by: 'source', reason: 'withdrawn' }
+    })
     dispose()
   })
 

@@ -124,12 +124,15 @@ export function createAvatarRpcPort(
  */
 export function createUserItemActionRunner(
   routing: AvatarRpcRouting,
-  context: Pick<RpcContext, 'caller' | 'clientKind' | 'pairedDeviceId'>
+  context: Pick<RpcContext, 'caller' | 'clientKind' | 'pairedDeviceId' | 'clientCapabilities'>
 ): AvatarItemActionRunner {
   const dispatcher = dispatcherFor(routing.runtime)
   const transport: RpcDispatchStreamingOptions = {
     ...(context.caller === undefined ? {} : { caller: context.caller }),
     ...(context.clientKind === undefined ? {} : { clientKind: context.clientKind }),
+    ...(context.clientCapabilities === undefined
+      ? {}
+      : { clientCapabilities: context.clientCapabilities }),
     ...(context.pairedDeviceId === undefined ? {} : { pairedDeviceId: context.pairedDeviceId })
   }
   return (hostId, method, params) =>

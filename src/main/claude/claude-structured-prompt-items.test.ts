@@ -73,8 +73,8 @@ describe('Claude structured approval presentation', () => {
       subject: { kind: 'plan', text: '# Release\n\n- Run tests', filePath: '/repo/plan.md' },
       detail: '# Release\n\n- Run tests',
       options: [
-        { id: 'allow', label: 'Approve plan' },
-        { id: 'deny', label: 'Keep planning' }
+        { id: 'allow', label: 'Approve plan', intent: 'allow_once' },
+        { id: 'deny', label: 'Keep planning', intent: 'reject_once' }
       ]
     })
   })

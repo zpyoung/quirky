@@ -1,4 +1,5 @@
 import type { NeedsYouItem } from '../../../src/shared/needs-you/needs-you-types'
+import type { AgentSessionQuestionAnswer } from '../../../src/shared/agent-session-question-answer'
 import { needsYouItemView } from '../../../src/shared/needs-you/needs-you-types'
 import { readHostMethodReply } from '../host-screen/host-sidebar-feed-operations'
 import type { RpcClient } from '../transport/rpc-client'
@@ -76,6 +77,7 @@ export type NeedsYouAnswer =
   | { optionId: string }
   | { text: string }
   | { optionId: string; text: string }
+  | { answers: AgentSessionQuestionAnswer[] }
 
 const UNREACHABLE_MESSAGE = 'Could not reach the host. Try again.'
 

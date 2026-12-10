@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { inboxItemSchema } from '../avatar/avatar-schema'
 import { needsYouSurfaceParamSchema } from '../needs-you/needs-you-schema'
+import { StructuredQuestionAnswers } from './structured-agent-session-params'
 import { openEnum } from '../zod-salvage'
 import type {
   NeedsYouItem,
@@ -44,6 +45,8 @@ export const NeedsYouAnswerParams = z
     optionId: NonEmpty.optional(),
     /** A note, or the reason a floor item is rejected with. */
     text: z.string().min(1).optional(),
+    /** A native chat's structured question answers, including multi-select and typed replies. */
+    answers: StructuredQuestionAnswers.optional(),
     surface: Surface
   })
   .strict()

@@ -19,7 +19,10 @@ export function useOpenNotificationRoute(): (target: NotificationNavigationTarge
         return
       }
       if (target.needsYouItemId) {
-        router.navigate({ pathname: '/needs-you', params: { itemId: target.needsYouItemId } })
+        router.navigate({
+          pathname: '/needs-you',
+          params: { itemId: target.needsYouItemId, hostId: target.hostId }
+        })
         return
       }
       if (target.sessionTarget) {
