@@ -1,3 +1,4 @@
+import { resolveRepoBadgeColor } from '../../../src/shared/repo-badge-color'
 import { colors } from './mobile-tasks-dependencies'
 import { taskTime } from './mobile-tasks-item-mapping'
 import type { TaskItem } from './mobile-tasks-project-workspace-types'
@@ -25,8 +26,8 @@ export function repoColor(name: string): string {
   return palette[Math.abs(hash) % palette.length]!
 }
 
-export function getRepoBadgeColor(repo: RepoSummary | undefined, fallbackName: string): string {
-  return repo?.badgeColor || repoColor(repo?.displayName ?? fallbackName)
+export function getRepoBadgeColor(repo: RepoSummary | undefined): string {
+  return resolveRepoBadgeColor(repo?.badgeColor)
 }
 
 // `undefined` as well as `null`: a checked `repo.hooks` reader does not require `source`, and the
@@ -50,7 +51,7 @@ export function taskRepositoryMeta(
     return {
       key: item.source.repoId,
       label: repo?.displayName ?? item.source.repoName,
-      color: getRepoBadgeColor(repo, item.source.repoName)
+      color: getRepoBadgeColor(repo)
     }
   }
   if (item.provider === 'gitlabTodo') {

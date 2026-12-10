@@ -8,6 +8,11 @@ import { PtyShellOwnershipMirror } from '../../pty-shell-ownership-mirror'
 import { PROCESS_BOUNDARY_GROUND } from '../../../../shared/terminal-mode-reset-profiles'
 
 export abstract class QuirkyRuntimeWithCreatePtyHeadlessTerminalState extends QuirkyRuntimeWithMaybeHydrateHeadlessFromRenderer {
+  /** Headless and phone replies share the per-agent reply policy desktop applies in its renderer. */
+  shouldForwardTerminalQueryReply(ptyId: string, reply: string): boolean {
+    return shouldForwardHeadlessTerminalQueryReply(this.ptysById.get(ptyId)?.launchAgent, reply)
+  }
+
   /** Shared factory for the per-PTY runtime emulators (seed, hydration, and
    *  lazy live-byte creation): wires the Phase-5 query-reply sink and the
    *  ConPTY DA1 override. The daemon emulator never goes through here. */
@@ -35,9 +40,7 @@ export abstract class QuirkyRuntimeWithCreatePtyHeadlessTerminalState extends Qu
         // disposeHeadlessTerminal, and daemon respawns reuse session ids — a
         // stale link's reply must never reach a successor PTY under this id.
         if (state !== null && this.headlessTerminals.get(ptyId) === state) {
-          if (
-            !shouldForwardHeadlessTerminalQueryReply(this.ptysById.get(ptyId)?.launchAgent, reply)
-          ) {
+          if (!this.shouldForwardTerminalQueryReply(ptyId, reply)) {
             return
           }
           // Why this write is safe pre-shell-ready: daemon Session.write

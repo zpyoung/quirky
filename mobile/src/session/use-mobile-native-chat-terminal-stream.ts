@@ -26,7 +26,8 @@ export function useMobileNativeChatTerminalStream(args: {
   /** Handles whose current subscribe went out as an input lease only. */
   leaseOnlyRef: MutableRefObject<Set<string>>
   webReadyRef: MutableRefObject<Set<string>>
-  subscribe: (handle: string) => void
+  /** False when a local gate skipped the subscribe. */
+  subscribe: (handle: string) => boolean
   unsubscribe: (handle: string) => void
 }): {
   notifyWebReady: (handle: string, wasAlreadyReady: boolean) => void
@@ -35,6 +36,8 @@ export function useMobileNativeChatTerminalStream(args: {
   hasTabsRecoveryNeed: () => boolean
 } {
   const coveredHandleRef = useRef<string | null>(null)
+  // Set by reconcileStream so list callbacks stay stable across tab switches.
+  const reconciledHandleRef = useRef<string | null>(null)
   const rearmAttemptsRef = useRef<Map<string, number>>(new Map())
   /** Handles `terminal.list` has omitted since we last saw them. Only a handle that
    *  actually went away and came back earns a fresh rearm budget. */
@@ -82,7 +85,7 @@ export function useMobileNativeChatTerminalStream(args: {
       // every subscribe with `subscribed`+`end`, so refilling merely because the handle
       // is present now would hand that loop a new budget on each list refresh and undo
       // the bound this hook exists to enforce.
-      const handle = coveredHandleRef.current
+      const handle = reconciledHandleRef.current
       if (handle == null) {
         return
       }
@@ -108,7 +111,7 @@ export function useMobileNativeChatTerminalStream(args: {
   const hasTabsRecoveryNeed = useCallback((): boolean => {
     // Keep polling until a replacement handle arrives; an equal cached snapshot
     // must not consume recovery and strand the composer on the dead handle.
-    const handle = coveredHandleRef.current
+    const handle = reconciledHandleRef.current
     return (
       handle != null &&
       absentSinceExhaustionRef.current.has(handle) &&
@@ -117,6 +120,7 @@ export function useMobileNativeChatTerminalStream(args: {
   }, [])
   const reconcileStream = useCallback(() => {
     const handle = args.activeHandle
+    reconciledHandleRef.current = handle
     if (coveredHandleRef.current && coveredHandleRef.current !== handle) {
       forgetRearmState(coveredHandleRef.current)
       coveredHandleRef.current = null
@@ -135,8 +139,8 @@ export function useMobileNativeChatTerminalStream(args: {
       streamIsLeaseOnly,
       webViewReady: handle != null && args.webReadyRef.current.has(handle)
     })
-    const streamHolding = action === 'none' && streamActive && coveredHandleRef.current === handle
-    // Any pass that isn't "this covered stream is still up" invalidates a pending
+    const streamHolding = action === 'none' && streamActive
+    // Any pass that isn't "this stream is still up" invalidates a pending
     // proof — the stream it was vouching for is gone or being replaced.
     if (!streamHolding || healthyStreamProofRef.current?.handle !== handle) {
       cancelHealthyStreamProof()
@@ -170,11 +174,10 @@ export function useMobileNativeChatTerminalStream(args: {
       if (attempts >= MAX_REARM_ATTEMPTS) {
         return
       }
-      args.subscribe(handle)
       // Why: a subscribe turned away by its own gates (no client, no webview yet)
       // never reached the host, so charging it an attempt would spend the budget on
-      // nothing and could exhaust it before a single real rearm was tried.
-      if (args.subscribingRef.current.has(handle) || args.subscriptionsRef.current.has(handle)) {
+      // nothing; one the bridge refused at once does cost an attempt.
+      if (args.subscribe(handle)) {
         rearmAttemptsRef.current.set(handle, attempts + 1)
       }
       return
@@ -190,10 +193,8 @@ export function useMobileNativeChatTerminalStream(args: {
       args.subscribe(handle)
       return
     }
-    if (coveredHandleRef.current === handle || streamIsLeaseOnly) {
-      args.unsubscribe(handle)
-      coveredHandleRef.current = null
-    }
+    args.unsubscribe(handle)
+    coveredHandleRef.current = null
     args.subscribe(handle)
   }, [
     args.activeHandle,

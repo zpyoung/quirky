@@ -54,7 +54,7 @@ export function useMobileTasksLinearItemActions(model: GithubReplyMergeActionsMo
           createdAt: new Date().toISOString(),
           user: { displayName: 'You' }
         }
-        setLinearCommentDraft('')
+        setLinearCommentDraft((current) => (current === linearCommentDraft ? '' : current))
         setDetailPayload((current) =>
           current?.provider === 'linear'
             ? { ...current, comments: [...current.comments, comment] }
@@ -66,7 +66,7 @@ export function useMobileTasksLinearItemActions(model: GithubReplyMergeActionsMo
         setMutatingStatus(false)
       }
     },
-    [client, linearCommentDraft, mutatingStatus]
+    [client, linearCommentDraft, mutatingStatus, setLinearCommentDraft]
   )
 
   const openLinearSubIssue = useCallback(

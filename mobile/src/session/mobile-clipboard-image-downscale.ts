@@ -16,23 +16,25 @@ export type MobileClipboardImageResizer = (
   target: { width: number; height: number }
 ) => Promise<{ data: string; width: number; height: number }>
 
-/**
- * Returns the pixel dimensions to resize a clipboard image to so its base64 fits
- * the upload budget, or null when it already fits (or its dimensions are unusable).
- */
+/** Fits the upload budget and optional edge limit without enlarging the source. */
 export function computeMobileClipboardImageDownscale(
   base64Length: number,
   width: number,
   height: number,
-  maxBase64Length: number
+  maxBase64Length: number,
+  maxLongEdge = Infinity
 ): { width: number; height: number } | null {
-  if (base64Length <= maxBase64Length) {
-    return null
-  }
   if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
     return null
   }
-  const scale = Math.sqrt(maxBase64Length / base64Length) * MOBILE_CLIPBOARD_IMAGE_DOWNSCALE_SAFETY
+  const byteScale =
+    base64Length > maxBase64Length
+      ? Math.sqrt(maxBase64Length / base64Length) * MOBILE_CLIPBOARD_IMAGE_DOWNSCALE_SAFETY
+      : 1
+  const scale = Math.min(byteScale, maxLongEdge / Math.max(width, height))
+  if (scale >= 1) {
+    return null
+  }
   const nextWidth = Math.max(1, Math.floor(width * scale))
   const nextHeight = Math.max(1, Math.floor(height * scale))
   // Guard against a no-op shrink (already 1px) so the retry loop can't spin forever.

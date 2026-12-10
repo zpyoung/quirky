@@ -1,4 +1,5 @@
 import { colors, radii, spacing, typography } from '../theme/mobile-theme'
+import { themedStyles } from '../theme/themed-styles'
 
 /**
  * The address bar's input and its overlaid label, minus the one thing that is a platform answer.
@@ -7,21 +8,24 @@ import { colors, radii, spacing, typography } from '../theme/mobile-theme'
  * style object is how the two platforms drift apart on everything except the difference that was
  * meant to be between them.
  */
-export const browserAddressFieldBase = {
-  input: {
-    flex: 1,
-    minWidth: 0,
-    borderRadius: radii.input,
-    backgroundColor: colors.bgRaised,
-    color: colors.textPrimary,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 0,
-    includeFontPadding: false,
-    textAlignVertical: 'center',
-    fontFamily: typography.monoFamily
-  },
-  fileLabel: {
-    color: colors.textPrimary,
-    fontFamily: typography.monoFamily
-  }
-} as const
+export const browserAddressFieldBase = themedStyles(
+  () =>
+    ({
+      input: {
+        flex: 1,
+        minWidth: 0,
+        borderRadius: radii.input,
+        backgroundColor: colors.bgRaised,
+        color: colors.textPrimary,
+        paddingHorizontal: spacing.sm,
+        paddingVertical: 0,
+        includeFontPadding: false,
+        textAlignVertical: 'center',
+        fontFamily: typography.monoFamily
+      },
+      fileLabel: {
+        color: colors.textPrimary,
+        fontFamily: typography.monoFamily
+      }
+    }) as const
+)

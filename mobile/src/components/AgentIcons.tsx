@@ -1,5 +1,6 @@
 import Svg, { Path } from 'react-native-svg'
 import { colors } from '../theme/mobile-theme'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 
 // Why: SVG paths sourced from the desktop codebase
 // (src/renderer/src/components/status-bar/icons.tsx) so mobile and desktop
@@ -18,6 +19,7 @@ export function ClaudeIcon({ size = 16 }: { size?: number }) {
 }
 
 export function OpenAIIcon({ size = 16, color }: { size?: number; color?: string }) {
+  useMobileColorScheme()
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
       <Path

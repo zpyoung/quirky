@@ -8,9 +8,12 @@ import {
   resolveMobileTerminalTabOwnedAgentId
 } from './mobile-terminal-tab-agent'
 
-function agentStatus(agentType: string | undefined): AgentStatusEntry {
+function agentStatus(
+  agentType: string | undefined,
+  state: AgentStatusEntry['state'] = 'working'
+): AgentStatusEntry {
   return {
-    state: 'working',
+    state,
     prompt: '',
     updatedAt: 1,
     stateStartedAt: 1,
@@ -22,7 +25,12 @@ function agentStatus(agentType: string | undefined): AgentStatusEntry {
 
 function terminalTab(
   title: string,
-  options: { agentType?: string; id?: string; launchAgent?: TuiAgent } = {}
+  options: {
+    agentType?: string
+    state?: AgentStatusEntry['state']
+    id?: string
+    launchAgent?: TuiAgent
+  } = {}
 ): Extract<MobileSessionTab, { type: 'terminal' }> {
   return {
     type: 'terminal',
@@ -31,7 +39,9 @@ function terminalTab(
     terminal: 'pty-1',
     isActive: true,
     ...(options.launchAgent ? { launchAgent: options.launchAgent } : {}),
-    ...(options.agentType === undefined ? {} : { agentStatus: agentStatus(options.agentType) })
+    ...(options.agentType === undefined
+      ? {}
+      : { agentStatus: agentStatus(options.agentType, options.state) })
   }
 }
 
@@ -48,14 +58,6 @@ describe('resolveMobileTerminalTabAgentId', () => {
     ).toBe('claude')
   })
 
-  it('keeps hook identity authoritative over launch identity', () => {
-    expect(
-      resolveMobileTerminalTabAgentId(
-        terminalTab('Terminal', { agentType: 'codex', launchAgent: 'claude' })
-      )
-    ).toBe('codex')
-  })
-
   it('falls back to explicit terminal titles when hook identity is unavailable', () => {
     expect(resolveMobileTerminalTabAgentId(terminalTab('✦ Gemini CLI'))).toBe('gemini')
   })
@@ -64,6 +66,23 @@ describe('resolveMobileTerminalTabAgentId', () => {
     expect(
       resolveMobileTerminalTabAgentId(terminalTab('Codex ready', { launchAgent: 'claude' }))
     ).toBe('claude')
+  })
+
+  it('lets a different agent reclaim a pane whose launched agent finished', () => {
+    const tab = terminalTab('Codex ready', {
+      agentType: 'claude',
+      state: 'done',
+      launchAgent: 'claude'
+    })
+    expect(resolveMobileTerminalTabAgentId(tab)).toBe('codex')
+  })
+
+  it('keeps an OMP-launched tab as OMP when its hook reports pi', () => {
+    expect(
+      resolveMobileTerminalTabAgentId(
+        terminalTab('Terminal', { agentType: 'pi', launchAgent: 'omp' })
+      )
+    ).toBe('omp')
   })
 
   it('treats unknown hook identity as unavailable', () => {

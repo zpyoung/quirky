@@ -18,6 +18,7 @@ import { SetupHookTrustDrawer, type SetupTrustPrompt } from './SetupHookTrustDra
 import { SmartWorkspaceSourceDrawer } from './SmartWorkspaceSourceDrawer'
 import type { JiraSite, JiraSiteSelection } from '../../../src/shared/jira-types'
 import type { NewWorktreeDrawerView } from './use-new-worktree-drawer-navigation'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 
 type Composer = ReturnType<typeof useMobileComposerSource>
 
@@ -49,6 +50,7 @@ export function NewWorktreeModalDrawers(props: {
   onSkipSetupTrust: () => void
   onCloseSetupTrust: () => void
 }) {
+  useMobileColorScheme()
   return (
     <>
       <SmartWorkspaceSourceDrawer

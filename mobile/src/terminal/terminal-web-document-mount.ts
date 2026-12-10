@@ -6,6 +6,14 @@ import type { TerminalDocumentStart, TerminalViewportChange } from './document/d
 import { TERMINAL_DOCUMENT_ELEMENT_STYLE, TERMINAL_DOCUMENT_MARKUP } from './terminal-webview-html'
 import { scopeStyleToHost } from '../style-scoping/document-style-scoping'
 import { XTERM_ENGINE_CSS } from './terminal-webview-engine-css.generated'
+import terminalNerdFontUrl from '../../assets/fonts/SymbolsNerdFontMono-Regular.woff2'
+import jetBrainsMonoLatin from '../../assets/fonts/JetBrainsMono-Latin.woff2'
+import jetBrainsMonoLatinExt from '../../assets/fonts/JetBrainsMono-LatinExt.woff2'
+import firaCodeLatin from '../../assets/fonts/FiraCode-Latin.woff2'
+import firaCodeLatinExt from '../../assets/fonts/FiraCode-LatinExt.woff2'
+import geistMonoLatin from '../../assets/fonts/GeistMono-Latin.woff2'
+import geistMonoLatinExt from '../../assets/fonts/GeistMono-LatinExt.woff2'
+import { terminalBundledFontCss, terminalNerdFontCss } from './terminal-nerd-font-css.mjs'
 import { createTerminalDocument } from './document/create-terminal-document'
 import type { TerminalWebViewCommand } from './terminal-webview-messages'
 
@@ -51,7 +59,7 @@ const HOST_CLASS = 'quirky-terminal-document-host'
  * behind entirely and every remaining selector is prefixed with the host's class, so nothing here
  * can match an element the terminal does not own. That is also what makes leaving the sheet in
  * the head after unmount the right trade: it matches nothing once the host has dropped the class,
- * the next mount wants it back, and re-parsing 11 KiB per mount is all removing it would buy.
+ * the next mount wants it back, and re-parsing the sheet per mount is all removing it would buy.
  */
 function ensureDocumentStyle() {
   if (document.getElementById(STYLE_ELEMENT_ID)) {
@@ -62,7 +70,15 @@ function ensureDocumentStyle() {
   const prefix = `.${HOST_CLASS}`
   const engine = scopeStyleToHost(XTERM_ENGINE_CSS, prefix)
   const elements = scopeStyleToHost(TERMINAL_DOCUMENT_ELEMENT_STYLE, prefix)
-  style.textContent = `${engine}\n${elements}\n${hostFrameStyle(prefix)}`
+  style.textContent = [
+    terminalNerdFontCss(terminalNerdFontUrl),
+    terminalBundledFontCss('JetBrainsMono', jetBrainsMonoLatin, jetBrainsMonoLatinExt),
+    terminalBundledFontCss('FiraCode', firaCodeLatin, firaCodeLatinExt),
+    terminalBundledFontCss('GeistMono', geistMonoLatin, geistMonoLatinExt),
+    engine,
+    elements,
+    hostFrameStyle(prefix)
+  ].join('\n')
   document.head.appendChild(style)
 }
 

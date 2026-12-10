@@ -5,6 +5,7 @@ import { BridgeClientNotReadyError } from './bridge-client-errors'
 import {
   BRIDGE_EXTERNAL_LINK_GRANT,
   BRIDGE_FAULT_GRANT,
+  BRIDGE_LONG_EXTERNAL_LINK_GRANT,
   BRIDGE_NAVIGATE_BACK_NOTIFY,
   BRIDGE_PROTOCOL_VERSION
 } from './bridge-envelope'
@@ -188,6 +189,22 @@ describe('externalLink', () => {
       name: BRIDGE_EXTERNAL_LINK_GRANT,
       url: 'https://example.com/a'
     })
+  })
+
+  it('posts long sign-in URLs only when the shell advertises the larger cap', () => {
+    const url = `https://example.com/oauth?scope=${'a'.repeat(3_000)}`
+    const old = granted()
+    const beforeNotify = old.sent.length
+    expect(old.client.notifyExternalLink(url)).toBe(false)
+    expect(old.sent).toHaveLength(beforeNotify)
+
+    const page = createPageClient()
+    page.deliver({
+      ...INIT,
+      grants: { ...GRANTS, native: [BRIDGE_EXTERNAL_LINK_GRANT, BRIDGE_LONG_EXTERNAL_LINK_GRANT] }
+    })
+    expect(page.client.notifyExternalLink(url)).toBe(true)
+    expect(page.frames().at(-1)).toMatchObject({ name: BRIDGE_EXTERNAL_LINK_GRANT, url })
   })
 
   it('answers false for a scheme the grant does not cover, and posts nothing', () => {

@@ -9,6 +9,7 @@ import {
   Trash2
 } from 'lucide-react-native'
 import { colors } from '../theme/mobile-theme'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import type { MobileQueuedMessageCard } from './mobile-structured-queued-message-cards'
 import type { MobileQueuedMessageInlineEditor } from './use-mobile-structured-queued-edit'
 import { MobileNativeChatQueuedMessageEditor } from './MobileNativeChatQueuedMessageEditor'
@@ -36,6 +37,7 @@ export function MobileQueuedMessageCardRow({
   onEditorLayout,
   ...actions
 }: QueuedMessageCardRowProps): React.JSX.Element {
+  useMobileColorScheme()
   if (editor) {
     // The editor replaces the icon, the text, the actions and the caption.
     return (
@@ -60,6 +62,7 @@ function QueuedMessageCardContents({
   onDelete,
   onMore
 }: Omit<QueuedMessageCardRowProps, 'editor' | 'onEditorLayout'>): React.JSX.Element {
+  useMobileColorScheme()
   const [expanded, setExpanded] = useState(false)
   const returned = card.state === 'returned'
   // "Steer" submits beside the running turn, the paused queue's cards too; a card whose own send

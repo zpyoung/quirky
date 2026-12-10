@@ -1,4 +1,5 @@
 import type {
+  BridgeColorScheme,
   BridgeGrants,
   BridgeHostMessage,
   BridgeInitHost,
@@ -29,6 +30,8 @@ export type BridgeShellSession = {
   safeAreaInsets: BridgeSafeAreaInsets
   /** The keyboard height native screens read on the shell's OS; 0 while it is closed. */
   keyboardInset: number
+  // Older shells omit this and paint dark native chrome, so absent means dark.
+  colorScheme: BridgeColorScheme
   /** Null for a shell too old to name it; the page's own `loadHosts()` then answers with nothing. */
   host: BridgeInitHost | null
   /** The allowlisted keys as the app held them when this page opened. */
@@ -58,6 +61,7 @@ export function readShellSession(
     pageRouteGrants: message.pageRouteGrants ?? null,
     safeAreaInsets: message.safeAreaInsets ?? ZERO_SAFE_AREA_INSETS,
     keyboardInset: message.keyboardInset ?? 0,
+    colorScheme: message.colorScheme ?? 'dark',
     host: message.host ?? null,
     storage: message.storage ?? {},
     storageOversize: message.storageOversize ?? [],

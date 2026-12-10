@@ -1,7 +1,8 @@
 import { StyleSheet, type TextStyle } from 'react-native'
 import { colors, onBrightColors, radii, spacing, typography } from '../theme/mobile-theme'
+import { themedStyleSheet, themedStyles } from '../theme/themed-styles'
 
-export const styles = StyleSheet.create({
+export const styles = themedStyleSheet(() => ({
   root: {
     gap: spacing.sm
   },
@@ -148,7 +149,7 @@ export const styles = StyleSheet.create({
     height: StyleSheet.hairlineWidth,
     backgroundColor: colors.borderSubtle
   }
-})
+}))
 
 /** A style's size and line height under the reader's zoom; null at 1x, where the sheet holds. */
 export function scaledMarkdownText(
@@ -168,18 +169,26 @@ export type MarkdownTone = {
 }
 
 /** Colours over the styles above, for one surface. The default tone overrides nothing. */
-export const MARKDOWN_TONES: Record<'default' | 'onBright' | 'rail', MarkdownTone> = {
-  default: { text: null, secondary: null, link: null, inlineCode: null },
-  rail: StyleSheet.create({
-    text: { color: colors.textSecondary },
-    secondary: { color: colors.textSecondary },
-    link: {},
-    inlineCode: { color: colors.textSecondary }
-  }),
-  onBright: StyleSheet.create({
-    text: { color: colors.bgBase },
-    secondary: { color: onBrightColors.secondary },
-    link: { color: onBrightColors.link },
-    inlineCode: { color: colors.bgBase, backgroundColor: onBrightColors.codeBackground }
-  })
-}
+export const MARKDOWN_TONES: Record<'default' | 'userMessage' | 'onBright' | 'rail', MarkdownTone> =
+  {
+    default: { text: null, secondary: null, link: null, inlineCode: null },
+    // Desktop's user bubble only strengthens the text; links and code keep their chat colors.
+    userMessage: themedStyles(() => ({
+      text: { color: colors.chatForegroundStrong },
+      secondary: null,
+      link: null,
+      inlineCode: null
+    })),
+    rail: themedStyles(() => ({
+      text: { color: colors.textSecondary },
+      secondary: { color: colors.textSecondary },
+      link: {},
+      inlineCode: { color: colors.textSecondary }
+    })),
+    onBright: themedStyles(() => ({
+      text: { color: colors.bgBase },
+      secondary: { color: onBrightColors.secondary },
+      link: { color: onBrightColors.link },
+      inlineCode: { color: colors.bgBase, backgroundColor: onBrightColors.codeBackground }
+    }))
+  }

@@ -1,6 +1,7 @@
 import { Pressable, Text, View } from 'react-native'
 import { ChevronLeft, ExternalLink, RefreshCw, X } from 'lucide-react-native'
 import { colors } from '../theme/mobile-theme'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { styles } from './mobile-source-control-styles'
 
 type Props = {
@@ -28,6 +29,7 @@ export function MobileSourceControlHeader({
   onOpenPrWeb,
   prNumber = null
 }: Props) {
+  useMobileColorScheme()
   return (
     <View style={styles.topBar}>
       {/* Two controls, not one with a conditional label: the dock's dismiss is a close, and a
