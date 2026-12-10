@@ -13,6 +13,8 @@ import Animated, {
 } from 'react-native-reanimated'
 import { useBackClaim } from '../navigation/use-back-claim'
 import { colors, spacing } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 // Why: mount-before-commit logic is anchor-agnostic, so the X-axis drawer reuses
 // the exact same gate as BottomDrawer rather than duplicating it.
 import { resolveBottomDrawerMounted } from './bottom-drawer-mount-state'
@@ -76,6 +78,7 @@ function MountedRightDrawer({
   zIndex = 1000,
   widthPx
 }: MountedRightDrawerProps) {
+  useMobileColorScheme()
   const translateX = useSharedValue(0)
   const progress = useSharedValue(0)
   const { width: screenWidth } = useSafeAreaFrame()
@@ -201,7 +204,7 @@ function MountedRightDrawer({
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   overlay: {
     ...StyleSheet.absoluteFillObject,
     zIndex: 1000
@@ -236,4 +239,4 @@ const styles = StyleSheet.create({
       android: { elevation: 8 }
     })
   }
-})
+}))

@@ -84,7 +84,7 @@ describe('the New tab menu on an updated phone', () => {
 
     actions()[1]!.onPress()
 
-    expect(scope.handleCreateTerminal).toHaveBeenCalledWith('claude')
+    expect(scope.handleCreateTerminal).toHaveBeenCalledExactlyOnceWith('claude', undefined)
     expect(scope.setNewChatComposerStart).not.toHaveBeenCalled()
   })
 

@@ -5,9 +5,9 @@ import { CircleAlert, Laptop, Smartphone } from 'lucide-react-native'
 import type { UseMobileDictationResult } from '../hooks/mobile-dictation-session-state'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { mobileNativeChatComposerStyles as composerInputStyles } from '../session/mobile-native-chat-composer-styles'
-import { radii, spacing, typography } from '../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
-import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import { colors, radii, spacing, typography } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { dictationAwayCopy } from './mobile-dictation-away-copy'
 import {
   dictationControlsCopy,
@@ -45,9 +45,8 @@ function PillStatus({
   dictation: UseMobileDictationResult
   elapsedSeconds: number
 }) {
-  const colors = useMobileColors()
+  useMobileColorScheme()
   const t = useMobileTranslation()
-  const styles = useThemedStyles(stylesSheet)
   if (dictation.failure) {
     return (
       <Text style={styles.sub} numberOfLines={1}>
@@ -92,9 +91,8 @@ function MobileDictationPill({
   onOpen: () => void
   onStop: () => void
 }) {
-  const colors = useMobileColors()
+  useMobileColorScheme()
   const t = useMobileTranslation()
-  const styles = useThemedStyles(stylesSheet)
   // Subscribed only while the pill shows, so a hidden pill never re-renders on the dictation's ticks.
   const dictation = useMobileDictationHostLive(useMobileDictationHost())
   const { elapsedSeconds } = useMobileDictationElapsed(dictation.meter)
@@ -165,7 +163,7 @@ function MobileDictationToast({
   bottom: number
 }) {
   const t = useMobileTranslation()
-  const styles = useThemedStyles(stylesSheet)
+  useMobileColorScheme()
   useEffect(() => {
     if (!toast) {
       return
@@ -202,7 +200,7 @@ function MobileDictationToast({
 
 // Floats over every screen, above the bottom inset and any reported bottom bar.
 export function MobileDictationPillLayer(): React.JSX.Element | null {
-  const styles = useThemedStyles(stylesSheet)
+  useMobileColorScheme()
   const insets = useSafeAreaInsets()
   const { stop } = useMobileDictationHost()
   const pill = useContext(MobileDictationPillContext)
@@ -227,7 +225,7 @@ export function MobileDictationPillLayer(): React.JSX.Element | null {
   )
 }
 
-const stylesSheet = themedStyleSheet((colors) => ({
+const styles = themedStyleSheet(() => ({
   // Above every screen's own floating controls, below drawers.
   layer: {
     position: 'absolute',

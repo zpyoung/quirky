@@ -1,6 +1,10 @@
 import type { ProviderLoadActionsModel } from './use-mobile-tasks-provider-load-actions'
+import { useState } from 'react'
+import { readScreenSnapshot, saveScreenSnapshot } from '../cache/screen-snapshot'
+import { deviceRowKey } from '../device-store/device-rows'
+import { taskListSnapshotSchema, type TaskListSnapshotRow } from './task-list-snapshot'
 import { fetchJiraTaskIssues } from './mobile-jira-task-source'
-import { isHostedTaskRepo, useCallback } from './mobile-tasks-dependencies'
+import { isHostedTaskRepo, useCallback, useEffect, useRef } from './mobile-tasks-dependencies'
 import {
   GITHUB_REPO_CONCURRENCY,
   GITLAB_PER_PAGE,
@@ -59,6 +63,62 @@ export function useMobileTasksTaskListLoading(model: ProviderLoadActionsModel) {
     taskStateHydrated,
     tasksSupported
   } = model
+  const unsettledLoadRef = useRef(0)
+  const { hostId } = model
+  const listKey = deviceRowKey(
+    'task-list-v1',
+    JSON.stringify([
+      provider,
+      githubMode,
+      appliedQuery.trim(),
+      gitlabFilter,
+      gitlabView,
+      Array.from(effectiveRepoIds ?? []).sort(),
+      linearFilter,
+      linearOrderBy,
+      selectedLinearWorkspaceId,
+      Array.from(selectedLinearTeamIds ?? []).sort(),
+      jiraFilter,
+      jiraConnection?.selection
+    ])
+  )
+  const lastListKey = `task-last-list-v1:${provider}`
+  const lookupKey = taskStateHydrated ? listKey : lastListKey
+  const [stored, setStored] = useState<{
+    owner: string
+    rows: TaskListSnapshotRow[]
+    at: number
+  } | null>(null)
+  const [confirmedOwner, setConfirmedOwner] = useState<string | null>(null)
+  const owner = `${hostId}\0${lookupKey}`
+  useEffect(() => {
+    if (
+      !hostId ||
+      connState === 'auth-failed' ||
+      (taskStateHydrated && provider === 'github' && githubMode === 'project')
+    ) {
+      return
+    }
+    let stale = false
+    void (async () => {
+      const entry = await readScreenSnapshot(hostId, lookupKey)
+      if (stale || lookupKey !== lastListKey) {
+        return entry
+      }
+      const key = entry?.data
+      return typeof key === 'string' && /^task-list-v1:[a-f0-9]{64}$/.test(key)
+        ? readScreenSnapshot(hostId, key)
+        : undefined
+    })().then((snapshot) => {
+      const rows = taskListSnapshotSchema.safeParse(snapshot?.data)
+      if (!stale && snapshot && rows.success) {
+        setStored({ owner, rows: rows.data, at: snapshot.savedAt })
+      }
+    })
+    return () => {
+      stale = true
+    }
+  }, [connState, githubMode, hostId, lastListKey, lookupKey, owner, provider, taskStateHydrated])
   const loadTasks = useCallback(
     async (options: { silent?: boolean } = {}): Promise<void> => {
       if (!client || connState !== 'connected' || !tasksSupported || !taskStateHydrated) {
@@ -66,6 +126,7 @@ export function useMobileTasksTaskListLoading(model: ProviderLoadActionsModel) {
       }
       const generation = loadGenerationRef.current + 1
       loadGenerationRef.current = generation
+      unsettledLoadRef.current = generation
       const requestClient = client
       const isCurrent = () =>
         loadGenerationRef.current === generation && clientRef.current === requestClient
@@ -74,6 +135,20 @@ export function useMobileTasksTaskListLoading(model: ProviderLoadActionsModel) {
         setRefreshing(true)
       } else {
         setLoading(true)
+      }
+      const installItems = (rows: TaskItem[]) => {
+        setItems(rows)
+        setConfirmedOwner(owner)
+        if (hostId) {
+          saveScreenSnapshot(
+            hostId,
+            listKey,
+            rows
+              .slice(0, 150)
+              .map(({ key, title, subtitle, status }) => ({ key, title, subtitle, status }))
+          )
+          saveScreenSnapshot(hostId, lastListKey, listKey)
+        }
       }
       try {
         if (provider !== 'github' || githubMode !== 'items') {
@@ -97,7 +172,7 @@ export function useMobileTasksTaskListLoading(model: ProviderLoadActionsModel) {
             siteId: jiraConnection.selection
           })
           if (isCurrent()) {
-            setItems(issues.map(createJiraTask))
+            installItems(issues.map(createJiraTask))
           }
           return
         }
@@ -126,7 +201,7 @@ export function useMobileTasksTaskListLoading(model: ProviderLoadActionsModel) {
             return
           }
           if (provider === 'github') {
-            const page = await fetchGitHubItemsPage(requestClient, queriedRepos)
+            const page = await fetchGitHubItemsPage(requestClient, queriedRepos, 0, isCurrent)
             if (!isCurrent()) {
               return
             }
@@ -138,13 +213,15 @@ export function useMobileTasksTaskListLoading(model: ProviderLoadActionsModel) {
             }
             setGithubPages([page.items])
             setGithubCurrentPage(0)
-            setItems(page.items)
+            installItems(page.items)
             if (effectiveRepoIds.size > 0) {
-              void countGitHubItemPages(requestClient, queriedRepos).then((totalPages) => {
-                if (isCurrent()) {
-                  setGithubCountedTotalPages(totalPages)
+              void countGitHubItemPages(requestClient, queriedRepos, isCurrent).then(
+                (totalPages) => {
+                  if (isCurrent()) {
+                    setGithubCountedTotalPages(totalPages)
+                  }
                 }
-              })
+              )
             } else {
               // Why: the default all-repos view must not spend GitHub Search
               // quota on totals before the user narrows the repository scope.
@@ -167,8 +244,12 @@ export function useMobileTasksTaskListLoading(model: ProviderLoadActionsModel) {
             if (!isCurrent()) {
               return
             }
-            setItems(
-              (todos ?? [])
+            if (todos == null) {
+              setItems([])
+              return
+            }
+            installItems(
+              todos
                 .map(createGitLabTodoTask)
                 .sort((a, b) => taskTime(b.updatedAt) - taskTime(a.updatedAt))
             )
@@ -178,6 +259,9 @@ export function useMobileTasksTaskListLoading(model: ProviderLoadActionsModel) {
             queriedRepos,
             GITHUB_REPO_CONCURRENCY,
             async (repo) => {
+              if (!isCurrent()) {
+                return { items: [] }
+              }
               try {
                 const reply = await gitlabWorkItemSearchRead.request(requestClient, {
                   repo: `id:${repo.id}`,
@@ -213,7 +297,7 @@ export function useMobileTasksTaskListLoading(model: ProviderLoadActionsModel) {
               results.find((result) => result.error)?.error ?? 'Failed to load GitLab tasks'
             )
           }
-          setItems(
+          installItems(
             results
               .flatMap((result) => result.items)
               .sort((a, b) => taskTime(b.updatedAt) - taskTime(a.updatedAt))
@@ -251,7 +335,7 @@ export function useMobileTasksTaskListLoading(model: ProviderLoadActionsModel) {
           if (!isCurrent()) {
             return
           }
-          setItems(sorted.map(createLinearTask))
+          installItems(sorted.map(createLinearTask))
         }
       } catch (err) {
         if (!isCurrent()) {
@@ -261,6 +345,9 @@ export function useMobileTasksTaskListLoading(model: ProviderLoadActionsModel) {
         resetGitHubItemsState()
         setError(err instanceof Error ? err.message : 'Failed to load tasks')
       } finally {
+        if (unsettledLoadRef.current === generation) {
+          unsettledLoadRef.current = 0
+        }
         if (isCurrent()) {
           setLoading(false)
           setRefreshing(false)
@@ -289,10 +376,33 @@ export function useMobileTasksTaskListLoading(model: ProviderLoadActionsModel) {
       selectedLinearWorkspaceId,
       effectiveRepoIds,
       taskStateHydrated,
-      tasksSupported
+      tasksSupported,
+      hostId,
+      listKey,
+      lastListKey,
+      owner
     ]
   )
-  return Object.assign(model, { loadTasks })
+  // Abandoning an in-flight load must release its spinners; a successor load in the same commit re-sets them.
+  useEffect(
+    () => () => {
+      loadGenerationRef.current += 1
+      if (unsettledLoadRef.current !== 0) {
+        unsettledLoadRef.current = 0
+        setLoading(false)
+        setRefreshing(false)
+      }
+    },
+    [loadTasks, loadGenerationRef, setLoading, setRefreshing]
+  )
+  const cachedTaskList =
+    connState !== 'auth-failed' &&
+    confirmedOwner !== owner &&
+    stored?.owner === owner &&
+    stored.rows.length > 0
+      ? stored
+      : null
+  return Object.assign(model, { loadTasks, cachedTaskList })
 }
 
 export type TaskListLoadingModel = ReturnType<typeof useMobileTasksTaskListLoading>

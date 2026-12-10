@@ -1,11 +1,16 @@
 /* oxlint-disable react-doctor/no-adjust-state-on-prop-change -- Why: mobile browser state mirrors a remote desktop screencast session and CDP dialogs, which are external systems that cannot be derived during render. */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AppState, type View } from 'react-native'
-import type { BrowserLoadError } from '../../../src/shared/browser-workspace-types'
 import type { RpcClient } from '../transport/rpc-client'
 import type { BrowserScreencastFrameMetadata } from '../transport/browser-screencast-protocol'
 import type { MobileBrowserViewMode } from './browser-screencast-request'
 import type { BrowserPointerModifier } from './MobileBrowserPointerModifiers'
+import { useOptionalHostProtocolGates } from '../components/host-protocol-gates-context'
+import { BROWSER_CERTIFICATE_TRUST_RUNTIME_CAPABILITY } from '../../../src/shared/browser-runtime-capabilities'
+import type {
+  BrowserCertificateFailure,
+  BrowserLoadError
+} from '../../../src/shared/browser-workspace-types'
 import {
   getInitialMobileBrowserViewMode,
   saveMobileBrowserViewMode
@@ -20,6 +25,7 @@ import {
 import { displayBrowserUrl, normalizeBrowserUrl } from './browser-url'
 import type { BrowserDialogState } from './mobile-browser-stream-events'
 import {
+  browserCertificateProceed,
   browserGoBack,
   browserGoForward,
   browserNavigate,
@@ -43,6 +49,7 @@ export type MobileBrowserTab = {
   canGoBack: boolean
   canGoForward: boolean
   isActive: boolean
+  certificateFailure?: BrowserCertificateFailure | null
 }
 
 type MobileBrowserPaneProps = {
@@ -73,6 +80,9 @@ export function MobileBrowserPane({
   bottomInset,
   onToast
 }: MobileBrowserPaneProps) {
+  const hostGates = useOptionalHostProtocolGates()
+  const certificateTrustSupported =
+    hostGates?.hostCapabilities.includes(BROWSER_CERTIFICATE_TRUST_RUNTIME_CAPABILITY) === true
   const [browserViewMode, setBrowserViewMode] = useState<MobileBrowserViewMode>(() =>
     getInitialMobileBrowserViewMode(worktreeId, tab.browserPageId, tab.url)
   )
@@ -295,6 +305,32 @@ export function MobileBrowserPane({
     )
   }, [controlsDisabled, sendBrowserRequest])
 
+  const challenge = tab.certificateFailure
+  const proceedCertificate =
+    certificateTrustSupported &&
+    challenge?.canProceed === true &&
+    challenge.browserPageId === tab.browserPageId &&
+    typeof challenge.challengeId === 'string' &&
+    typeof challenge.displayHost === 'string' &&
+    typeof tab.loadError?.description === 'string'
+      ? async () => {
+          const result = await sendBrowserRequest(
+            async (rpc, page, options) =>
+              browserCertificateProceed.interpret(
+                await browserCertificateProceed.request(
+                  rpc,
+                  { ...page, challengeId: challenge.challengeId },
+                  options
+                )
+              ),
+            { showBusy: true }
+          )
+          if (result?.ok === false) {
+            setError('This certificate warning changed. Reload the page to check it again.')
+          }
+        }
+      : undefined
+
   const selectBrowserViewMode = useCallback(
     (mode: MobileBrowserViewMode) => {
       if (browserViewMode === mode) {
@@ -317,7 +353,14 @@ export function MobileBrowserPane({
       busy={busy}
       controlsDisabled={controlsDisabled}
       dialog={dialog}
-      error={error}
+      error={
+        error ??
+        (proceedCertificate && typeof challenge?.displayHost === 'string'
+          ? `Certificate not trusted for ${challenge.displayHost}.`
+          : typeof tab.loadError?.description === 'string'
+            ? tab.loadError.description
+            : null)
+      }
       frameGeometry={frameGeometry}
       frameLayers={frameLayers}
       goBack={goBack}
@@ -328,6 +371,7 @@ export function MobileBrowserPane({
       navigateToAddress={navigateToAddress}
       panResponder={panResponder}
       pointerModifiers={pointerModifiers}
+      proceedCertificate={proceedCertificate}
       reloadPage={reloadPage}
       renderedFrameSource={renderedFrameSource}
       selectBrowserViewMode={selectBrowserViewMode}

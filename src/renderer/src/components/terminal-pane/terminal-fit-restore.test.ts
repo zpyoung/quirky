@@ -87,7 +87,7 @@ describe('terminal-fit-restore', () => {
     }
   })
 
-  it('deduplicates bulk restore PTYs and succeeds when any restore succeeds', async () => {
+  it('deduplicates bulk restore and identifies the restored PTYs', async () => {
     vi.mocked(getRemoteRuntimeTerminalHandle).mockReturnValue(null)
     restoreTerminalFit.mockImplementation(async (ptyId: string) => ({
       restored: ptyId === 'pty-2'
@@ -95,7 +95,7 @@ describe('terminal-fit-restore', () => {
 
     await expect(
       restoreTerminalFitsToDesktop(['pty-1', 'pty-1', 'pty-2'], undefined)
-    ).resolves.toBe(true)
+    ).resolves.toEqual(new Set(['pty-2']))
 
     expect(restoreTerminalFit).toHaveBeenCalledTimes(2)
     expect(restoreTerminalFit).toHaveBeenNthCalledWith(1, 'pty-1')
@@ -157,7 +157,7 @@ describe('terminal-fit-restore', () => {
       expect(settled).toBe(false)
       await vi.advanceTimersByTimeAsync(1)
 
-      await expect(pending).resolves.toBe(false)
+      await expect(pending).resolves.toEqual(new Set())
       expect(restoreTerminalFit).toHaveBeenCalledTimes(9)
       expect(vi.getTimerCount()).toBe(0)
     } finally {

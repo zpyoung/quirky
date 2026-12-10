@@ -1,6 +1,9 @@
 import { useRef, useState } from 'react'
+import { hashMarkdownContent } from '../../../../src/shared/mobile-markdown-document'
+import { useDurableTextOverride } from '../../device-store/use-durable-text-override'
 import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native'
 import { colors } from '../../theme/mobile-theme'
+import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
 import { isSubmittableCommentBody } from '../../session/pr-comment-actions'
 import { prCommentComposerStyles as styles } from './pr-comment-composer-styles'
 
@@ -12,6 +15,7 @@ type Props = {
   submitting: boolean
   // Seeds the field for the edit case; the reply/add cases leave it empty.
   initialBody?: string
+  draftScope?: string | null
   // Resolves to true on success; the composer clears + collapses (caller-driven via key remount or onSubmitted).
   onSubmit: (body: string) => Promise<boolean>
   onCancel?: () => void
@@ -23,11 +27,22 @@ export function PRCommentComposer({
   submitLabel,
   submitting,
   initialBody,
+  draftScope,
   onSubmit,
   onCancel,
   autoFocus
 }: Props) {
-  const [body, setBody] = useState(initialBody ?? '')
+  useMobileColorScheme()
+  const [localBody, setLocalBody] = useState(initialBody ?? '')
+  const [storedBody, setStoredBody] = useDurableTextOverride(
+    'pr-comment',
+    draftScope && initialBody !== undefined
+      ? `${draftScope}\0${hashMarkdownContent(initialBody)}`
+      : (draftScope ?? null),
+    initialBody ?? ''
+  )
+  const body = draftScope ? storedBody : localBody
+  const setBody = draftScope ? setStoredBody : setLocalBody
   // Why: parent `submitting` flips async; a fast double-tap can fire onSubmit
   // twice before it flips, so guard locally in the same synchronous tick.
   const inFlightRef = useRef(false)
@@ -41,7 +56,7 @@ export function PRCommentComposer({
     try {
       const ok = await onSubmit(body.trim())
       if (ok) {
-        setBody('')
+        setBody((current) => (current === body ? (initialBody ?? '') : current))
       }
     } finally {
       inFlightRef.current = false

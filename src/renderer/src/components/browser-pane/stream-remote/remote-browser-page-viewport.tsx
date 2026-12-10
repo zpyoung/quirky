@@ -24,6 +24,7 @@ import {
 } from './remote-browser-stream-status'
 import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
 import type { RemoteBrowserRuntimeTarget } from './remote-browser-page-input-model'
+import { useRemoteBrowserTouchKeyboard } from './use-remote-browser-touch-keyboard'
 
 export function RemoteBrowserPageViewport({
   remoteViewportRef,
@@ -49,7 +50,8 @@ export function RemoteBrowserPageViewport({
   handleRemotePointerDown,
   handleRemotePointerUp,
   handleRemoteContextMenu,
-  handleRemoteScreenshotKeyDown
+  handleRemoteScreenshotKeyDown,
+  sendRemoteKeyboardInput
 }: {
   remoteViewportRef: React.RefObject<HTMLDivElement | null>
   imageRef: React.RefObject<HTMLImageElement | null>
@@ -76,7 +78,9 @@ export function RemoteBrowserPageViewport({
   handleRemotePointerUp: (event: React.PointerEvent<HTMLImageElement>) => void
   handleRemoteContextMenu: (event: React.MouseEvent<HTMLImageElement>) => void
   handleRemoteScreenshotKeyDown: (event: React.KeyboardEvent<HTMLImageElement>) => void
+  sendRemoteKeyboardInput: (input: { key: string } | { text: string }) => boolean
 }): React.JSX.Element {
+  const keyboard = useRemoteBrowserTouchKeyboard(sendRemoteKeyboardInput)
   const remoteFrameStyle = useMemo(() => getRemoteBrowserFrameStyle(frameMetadata), [frameMetadata])
   // Why: hosts clear the error when a re-attempt starts; hold it until this pane's command settles.
   const [standingFailure, setStandingFailure] = useState(browserTab.loadError)
@@ -96,6 +100,14 @@ export function RemoteBrowserPageViewport({
     <div
       ref={remoteViewportRef}
       tabIndex={-1}
+      onPointerDownCapture={(event) => {
+        if (
+          (event.pointerType === 'touch' || event.pointerType === 'pen') &&
+          event.target !== imageRef.current
+        ) {
+          keyboard.cancelTap()
+        }
+      }}
       // Why a size container: the frame letterboxes itself in cq units of this pane.
       className="@container-size relative min-h-0 flex-1 overflow-hidden bg-background"
     >
@@ -111,20 +123,49 @@ export function RemoteBrowserPageViewport({
         </div>
       ) : null}
       {frameUrl ? (
-        <img
-          data-testid="remote-browser-frame"
-          ref={imageRef}
-          src={frameUrl}
-          alt=""
-          tabIndex={0}
-          style={remoteFrameStyle}
-          className="absolute top-0 left-0 max-w-none cursor-default bg-white outline-none"
-          onPointerDown={handleRemotePointerDown}
-          onPointerUp={handleRemotePointerUp}
-          onContextMenu={handleRemoteContextMenu}
-          onKeyDown={handleRemoteScreenshotKeyDown}
-          draggable={false}
-        />
+        <>
+          <img
+            data-testid="remote-browser-frame"
+            ref={imageRef}
+            src={frameUrl}
+            alt=""
+            tabIndex={0}
+            style={remoteFrameStyle}
+            className="absolute top-0 left-0 max-w-none cursor-default bg-white outline-none"
+            onPointerDown={(event) => {
+              if (!busy) {
+                keyboard.trackDown(event)
+              }
+              handleRemotePointerDown(event)
+            }}
+            onPointerMove={keyboard.trackMove}
+            onPointerLeave={keyboard.cancelTap}
+            onPointerCancel={keyboard.cancelTap}
+            onPointerUp={(event) => {
+              handleRemotePointerUp(event)
+              if (busy) {
+                keyboard.cancelTap()
+              } else {
+                keyboard.activateOnTap(event)
+              }
+            }}
+            onContextMenu={handleRemoteContextMenu}
+            onKeyDown={handleRemoteScreenshotKeyDown}
+            draggable={false}
+          />
+          <textarea
+            ref={keyboard.attach}
+            aria-label={translate(
+              'auto.components.browser.pane.BrowserPane.572046436a',
+              'Remote browser'
+            )}
+            tabIndex={-1}
+            className="pointer-events-none absolute top-0 left-0 size-px resize-none opacity-0 text-base"
+            autoComplete="off"
+            spellCheck={false}
+            {...keyboard.proxyHandlers}
+          />
+        </>
       ) : (
         <div className="absolute inset-0 flex items-center justify-center px-6 text-center">
           <div className="flex max-w-sm flex-col items-center gap-2">

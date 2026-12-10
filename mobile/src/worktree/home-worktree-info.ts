@@ -5,6 +5,9 @@ export type HomeWorktreeSummary = {
   displayName: string
   liveTerminalCount: number
   status?: 'working' | 'active' | 'permission' | 'done' | 'inactive'
+  hasHostSidebarActivity?: boolean
+  unread?: boolean
+  isArchived?: boolean
   isActive?: boolean
   lastOutputAt?: number
 }
@@ -50,7 +53,8 @@ export function markHomeWorktreeCatalogUnavailable(
 /** The host card's worktree line, or null when nothing is known yet. */
 export function homeHostWorktreeSummary(
   info: HostWorktreeInfo | undefined,
-  now: number = Date.now()
+  now: number = Date.now(),
+  connected = true
 ): string | null {
   if (!info) {
     return null
@@ -65,7 +69,9 @@ export function homeHostWorktreeSummary(
   // Age bounds liveness, not the counts themselves: a failed refresh — or a rehydrated snapshot the
   // host has not re-confirmed — is still the last thing it told us, so keep it and drop the claim
   // that it is current.
-  return info.staleCounts || !provenRecently(info, now) ? `Last known: ${counts}` : counts
+  return !connected || info.staleCounts || !provenRecently(info, now)
+    ? `Last known: ${counts}`
+    : counts
 }
 
 function provenRecently(info: HostWorktreeInfo, now: number): boolean {

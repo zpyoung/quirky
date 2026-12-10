@@ -175,6 +175,13 @@ describe('mobile clipboard image downscaling', () => {
     expect(computeMobileClipboardImageDownscale(400, 40, -1, 100)).toBeNull()
   })
 
+  it('fits the long edge of a lightweight portrait without upscaling its width', () => {
+    expect(computeMobileClipboardImageDownscale(80, 1500, 3000, 100, 2000)).toEqual({
+      width: 1000,
+      height: 2000
+    })
+  })
+
   it('returns the original base64 untouched when within budget', async () => {
     const resize = vi.fn()
     const data = `data:image/png;base64,${'a'.repeat(40)}`

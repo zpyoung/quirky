@@ -2,6 +2,7 @@ import { useCallback, useMemo, useState } from 'react'
 import { ActivityIndicator, Pressable, RefreshControl, SectionList, Text, View } from 'react-native'
 import { MessagesSquare, Play } from 'lucide-react-native'
 import { colors } from '../theme/mobile-theme'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { MobileAgentIcon } from '../components/MobileAgentIcon'
 import { recentSessionConversationTurns } from '../../../src/shared/ai-vault-session-display'
 import {
@@ -39,6 +40,7 @@ export function MobileAgentSessionHistoryList({
   onResumeInChat,
   onRefresh
 }: Props) {
+  const colorScheme = useMobileColorScheme()
   const [expandedId, setExpandedId] = useState<string | null>(null)
 
   const toggleExpanded = useCallback((id: string) => {
@@ -72,6 +74,7 @@ export function MobileAgentSessionHistoryList({
   return (
     <SectionList
       sections={sections}
+      extraData={colorScheme}
       keyExtractor={(card) => card.id}
       stickySectionHeadersEnabled={false}
       contentContainerStyle={styles.list}
@@ -114,6 +117,7 @@ function AgentHistoryCardRow({
   onResumeInChat?: Props['onResumeInChat']
   onPress: () => void
 }) {
+  useMobileColorScheme()
   const previewTurns = useMemo(
     () => (expanded && session ? recentSessionConversationTurns(session, PREVIEW_TURN_LIMIT) : []),
     [expanded, session]

@@ -4,6 +4,7 @@ import { triggerError, triggerSelection } from '../platform/haptics'
 import type { RpcClient } from '../transport/rpc-client'
 import { answerFloorHold, withoutOldClientLine, type AvatarFloorHold } from './avatar-floor-holds'
 import { needsYouCardStyles as styles } from './avatar-needs-you-card-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 
 const ANSWERS = [
   { approve: true, label: 'Approve' },
@@ -26,6 +27,7 @@ export function AvatarFloorHoldCard({
   onAnswered: () => void
   onNext: () => void
 }) {
+  useMobileColorScheme()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 

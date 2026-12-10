@@ -58,5 +58,9 @@ export function escapeAttr(value: string): string {
 
 /** The one scheme a link or image in untrusted markdown may not carry. */
 export function isSafeUrl(value: string | null | undefined): boolean {
-  return !/^javascript:/i.test(String(value ?? '').trim())
+  return !/^javascript:/i.test(
+    decodeMarkdownEntities(value ?? '')
+      .replace(/[\t\r\n]/g, '')
+      .trim()
+  )
 }

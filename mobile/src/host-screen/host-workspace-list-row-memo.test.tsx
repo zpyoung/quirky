@@ -86,7 +86,6 @@ function listProps(worktrees: Worktree[]) {
     hostCapabilities: [],
     insets: { bottom: 0 },
     isReadOnly: false,
-    now: 1_000,
     reconnectAttempts: 0,
     sectionsResult: { rawSections: sections, sections, repoById: stable.repoById },
     settings: {

@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { MobileWebShellFailureReason } from '../../modules/quirky-mobile-web-shell/src/load-state'
 import { useHostProtocolGates } from '../components/host-protocol-gates-context'
 import { useHostClient } from '../transport/host-client-hooks'
 import type { GenerationStore } from './generation-store'
@@ -27,6 +26,7 @@ import {
   reduceMobileWebShellSession
 } from './mobile-web-shell-session'
 import type {
+  MobileWebShellReportedFailure,
   MobileWebShellSessionEffect,
   MobileWebShellSessionEvent,
   MobileWebShellSessionState,
@@ -45,7 +45,7 @@ export type MobileWebShellSessionView = {
   readonly updateNotice: MobileWebShellUpdateNotice | null
   readonly retry: () => void
   /** B3's failure reasons, forwarded verbatim; the reducer owns what each one means. */
-  readonly reportShellFailure: (reason: MobileWebShellFailureReason) => void
+  readonly reportShellFailure: (reason: MobileWebShellReportedFailure) => void
   /** The native view began a document; drops what the document it replaces said about itself. */
   readonly reportDocumentStarted: () => void
   /** The native view finished a document; starts the wait for the page's first word. */
@@ -121,39 +121,46 @@ export function useMobileWebShellSession(args: {
     ((epoch: number, flow: number, effect: MobileWebShellSessionEffect) => void) | null
   >(null)
 
-  const dispatch = useCallback((epoch: number, event: MobileWebShellSessionEvent): void => {
-    if (epoch !== epochRef.current) {
-      return
-    }
-    const stepped = reduceMobileWebShellSession(sessionRef.current, event)
-    const trace = traceShellStep(logTraceRef.current, sessionRef.current, event, stepped.session)
-    logTraceRef.current = trace
-    for (const line of shellSessionStepLines(sessionRef.current, event, stepped.session, trace)) {
-      recordShellLifecycleLine(hostIdRef.current, line)
-    }
-    sessionRef.current = stepped.session
-    setState(stepped.session.state)
-    setPageReady(stepped.session.pageReady)
-    setPageFrame(shellPageFrame(stepped.session))
-    setBackClaimed(shellPageBackClaimed(stepped.session))
-    for (const effect of stepped.effects) {
-      // Every effect of a step belongs to the flow that step produced, and its result carries that
-      // number back, so a flow the session has since restarted reports into nothing.
-      runEffectRef.current?.(epoch, stepped.session.flow, effect)
-    }
+  const cancelPending = useCallback((): void => {
+    downloadsRef.current.forEach((controller) => controller.abort())
+    downloadsRef.current.clear()
+    timersRef.current.forEach((cancel) => cancel())
+    timersRef.current.clear()
   }, [])
+
+  const dispatch = useCallback(
+    (epoch: number, event: MobileWebShellSessionEvent): void => {
+      if (epoch !== epochRef.current) {
+        return
+      }
+      const previous = sessionRef.current
+      const stepped = reduceMobileWebShellSession(previous, event)
+      const trace = traceShellStep(logTraceRef.current, previous, event, stepped.session)
+      logTraceRef.current = trace
+      for (const line of shellSessionStepLines(previous, event, stepped.session, trace)) {
+        recordShellLifecycleLine(hostIdRef.current, line)
+      }
+      sessionRef.current = stepped.session
+      if (stepped.session.flow !== previous.flow) {
+        cancelPending()
+      }
+      setState(stepped.session.state)
+      setPageReady(stepped.session.pageReady)
+      setPageFrame(shellPageFrame(stepped.session))
+      setBackClaimed(shellPageBackClaimed(stepped.session))
+      for (const effect of stepped.effects) {
+        // Every effect of a step belongs to the flow that step produced, and its result carries that
+        // number back, so a flow the session has since restarted reports into nothing.
+        runEffectRef.current?.(epoch, stepped.session.flow, effect)
+      }
+    },
+    [cancelPending]
+  )
 
   const invalidate = useCallback((): void => {
     epochRef.current += 1
-    for (const controller of downloadsRef.current) {
-      controller.abort()
-    }
-    downloadsRef.current.clear()
-    for (const cancel of timersRef.current) {
-      cancel()
-    }
-    timersRef.current.clear()
-  }, [])
+    cancelPending()
+  }, [cancelPending])
 
   const runEffect = useCallback(
     async (epoch: number, flow: number, effect: MobileWebShellSessionEffect): Promise<void> => {
@@ -299,7 +306,7 @@ export function useMobileWebShellSession(args: {
   }, [dispatch, invalidate, runtime])
 
   const reportShellFailure = useCallback(
-    (reason: MobileWebShellFailureReason) => {
+    (reason: MobileWebShellReportedFailure) => {
       dispatch(epochRef.current, { type: 'shell-failed', reason })
     },
     [dispatch]

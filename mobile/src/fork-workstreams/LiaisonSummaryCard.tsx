@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { Pressable, Text, View } from 'react-native'
 import {
   changedSummaryParts,
   summaryStamp
@@ -11,6 +11,8 @@ import type {
 import { useNow } from '../hooks/use-now'
 import { triggerError, triggerSelection } from '../platform/haptics'
 import { colors, radii, spacing, typography } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../transport/rpc-client'
 import { formatTimeAgo } from '../worktree/agent-row-display'
 import { markWorkstreamSummarySeen, type WorkstreamEntry } from './use-workstreams'
@@ -56,6 +58,7 @@ export function LiaisonSummaryCard({
   client: RpcClient | null
   entry: WorkstreamEntry
 }) {
+  useMobileColorScheme()
   const [markedVersion, setMarkedVersion] = useState(0)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -160,7 +163,7 @@ export function LiaisonSummaryCard({
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   card: {
     marginHorizontal: spacing.lg,
     marginBottom: spacing.md,
@@ -205,4 +208,4 @@ const styles = StyleSheet.create({
   markSeenBusy: { opacity: 0.5 },
   markSeenLabel: { fontSize: typography.metaSize, color: colors.textPrimary },
   error: { fontSize: typography.metaSize, color: colors.statusRed }
-})
+}))

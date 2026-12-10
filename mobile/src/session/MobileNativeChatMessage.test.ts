@@ -30,6 +30,7 @@ vi.mock('react-native', async () => {
   const Text = ({ children, ...props }: { children?: unknown }): unknown =>
     React.createElement('Text', props, children)
   return {
+    AppState: { currentState: 'active', addEventListener: () => ({ remove: () => {} }) },
     ActivityIndicator: 'ActivityIndicator',
     Animated: {
       Text,
@@ -674,12 +675,12 @@ describe('MobileNativeChatMessage', () => {
     expect(texts.some((text) => text.includes('/tmp/host.png'))).toBe(true)
   })
 
-  it('draws your message as selectable Markdown in the bubble’s dark-on-light colours', () => {
+  it('draws your message as selectable Markdown in the bubble’s text colour', () => {
     const tree = render(userMessage([{ type: 'text', text: '**Fix** `src/a.ts`' }]))
     const markdown = tree.root.findByType('MobileMarkdown' as never)
     expect(markdown.props).toMatchObject({
       content: '**Fix** `src/a.ts`',
-      tone: 'onBright',
+      tone: 'userMessage',
       rangeSelectable: true
     })
     expect(markdown.props.renderVisual).toBeUndefined()

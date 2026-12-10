@@ -52,6 +52,11 @@ export type OwnedMobileTerminalCreateOptions = {
 }
 
 export abstract class QuirkyRuntimeWithCreateRuntimeOwnedMobileSessionTerminal extends QuirkyRuntimeWithResolveMobileSessionTerminalCommand {
+  protected abstract getSavedTerminalTabCustomTitle(
+    worktreeId: string,
+    tabId: string | null
+  ): string | null
+
   private readonly ownedMobileDispatchRecipes = new Map<
     string,
     {
@@ -219,6 +224,12 @@ export abstract class QuirkyRuntimeWithCreateRuntimeOwnedMobileSessionTerminal e
       livePty.pty.ptyId,
       existingSurface?.parentLayout
     )
+    // A terminal restarted for a saved tab keeps the tab's saved name; a row's null stays cleared.
+    const customTitle =
+      existingSurface?.customTitle !== undefined
+        ? existingSurface.customTitle
+        : this.getSavedTerminalTabCustomTitle(worktreeId, parentTabId) || undefined
+    const startupCwd = terminal.savedStartupCwd ?? cwd
     const tab: RuntimeMobileSessionTerminalTab = {
       type: 'terminal',
       id: `${parentTabId}::${leafId}`,
@@ -227,10 +238,9 @@ export abstract class QuirkyRuntimeWithCreateRuntimeOwnedMobileSessionTerminal e
       ptyId: livePty.pty.ptyId,
       incarnationId: livePty.pty.incarnationId,
       title: terminal.title ?? livePty.pty.title ?? 'Terminal',
+      ...(customTitle !== undefined ? { customTitle } : {}),
       // Omit only a proven root correction; an unverifiable fallback keeps its saved request.
-      ...((terminal.savedStartupCwd ?? cwd) && (terminal.savedStartupCwd ?? cwd) !== workspace.path
-        ? { startupCwd: terminal.savedStartupCwd ?? cwd }
-        : {}),
+      ...(startupCwd && startupCwd !== workspace.path ? { startupCwd } : {}),
       ...(opts.launchAgent ? { launchAgent: opts.launchAgent } : {}),
       ...(opts.viewMode ? { viewMode: opts.viewMode } : {}),
       parentLayout,

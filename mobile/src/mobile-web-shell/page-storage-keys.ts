@@ -27,6 +27,10 @@ export const PAGE_STORAGE_EXACT_KEYS = [
   'quirky:terminal-accessory-layout',
   /** The user's own accessory keys, which `CustomKeyModal` writes. */
   'quirky:custom-accessory-keys',
+  'quirky:terminal-input-history',
+  'quirky:terminal-font-style',
+  'quirky:terminal-toolbar-layout',
+  'quirky:new-tab-launch-surface',
   /** Whether a supported agent session opens on the terminal or the native chat. */
   'quirky:defaultSessionView',
   /** Legacy journal access for embedded pages served by older hosts. */

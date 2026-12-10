@@ -51,6 +51,7 @@ const doubles = vi.hoisted(
 
 vi.mock('expo-crypto', () => ({ getRandomBytes: (length: number) => new Uint8Array(length) }))
 vi.mock('expo-file-system', () => ({ Directory: class {}, File: class {}, Paths: { cache: '' } }))
+vi.mock('expo-modules-core', () => ({ requireOptionalNativeModule: () => null }))
 vi.mock('../transport/encode-base64url', () => ({
   encodeBase64Url: () => 'session-id'
 }))
