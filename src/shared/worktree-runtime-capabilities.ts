@@ -20,6 +20,7 @@ export const FOLDER_WORKSPACE_PATH_STATUS_RUNTIME_CAPABILITY =
 // status.worktreeCreateIdempotency carries the optional host retention policy.
 export const WORKTREE_CREATE_IDEMPOTENCY_RUNTIME_CAPABILITY =
   'worktree.create-idempotency.v1' as const
+export const WORKTREE_BRANCH_INTENT_RUNTIME_CAPABILITY = 'worktree.branch-intent.v1' as const
 // Scope of the claim: a hook that RUNS and fails cannot delete the checkout. It does not promise
 // the hook was found — an SSH host whose quirky.yaml cannot be read answers "no hook" and the removal
 // proceeds, because a failed read is indistinguishable from an absent file across the relay
@@ -58,8 +59,12 @@ export const UI_NOTIFICATIONS_MUTE_RUNTIME_CAPABILITY = 'ui.notifications-mute.v
 // Hosts that run an existing worktree's setup once the user approves that worktree's content.
 export const WORKTREE_RUN_APPROVED_SETUP_RUNTIME_CAPABILITY =
   'worktree.run-approved-setup.v1' as const
+// settings.get reports and settings.update accepts the host-owned settings (host-owned-settings.ts),
+// and the host applies its own copies of the create settings to every workspace it creates.
+export const HOST_OWNED_SETTINGS_RUNTIME_CAPABILITY = 'settings.host-owned.v1' as const
 
 export const WORKTREE_RUNTIME_CAPABILITIES = [
+  HOST_OWNED_SETTINGS_RUNTIME_CAPABILITY,
   PROJECT_HOST_SETUP_RUNTIME_CAPABILITY,
   PROJECT_HOST_SETUP_HOST_TARGET_RUNTIME_CAPABILITY,
   WORKSPACE_RUN_CONTEXT_RUNTIME_CAPABILITY,
@@ -70,6 +75,7 @@ export const WORKTREE_RUNTIME_CAPABILITIES = [
   REPO_SEARCH_QUALIFIED_REFS_RUNTIME_CAPABILITY,
   FOLDER_WORKSPACE_PATH_STATUS_RUNTIME_CAPABILITY,
   WORKTREE_CREATE_IDEMPOTENCY_RUNTIME_CAPABILITY,
+  WORKTREE_BRANCH_INTENT_RUNTIME_CAPABILITY,
   WORKTREE_ARCHIVE_FAILURE_BLOCKING_RUNTIME_CAPABILITY,
   WORKTREE_VISIBILITY_DEFAULTS_RUNTIME_CAPABILITY,
   WORKTREE_VISIBILITY_SOURCE_DEFAULTS_RUNTIME_CAPABILITY,

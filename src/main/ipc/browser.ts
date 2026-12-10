@@ -15,6 +15,7 @@ import {
   resetGrabModeState
 } from './browser-grab-ipc'
 import { registerBrowserSessionProfileHandlers } from './browser-session-profile-ipc'
+import { registerBrowserExtensionHandlers } from './browser-extension-ipc'
 import type { BrowserCertificateProceedResult } from '../../shared/browser-workspace-types'
 import {
   cancelBrowserWebAuthnAccountRequests,
@@ -26,6 +27,12 @@ import type {
   BrowserPagePromptResult
 } from '../../shared/browser-page-prompt'
 import { respondToBrowserPagePrompt } from '../browser/browser-page-prompts'
+import {
+  closeBrowserPageIdleEpisode,
+  registerBrowserGuestDiscardHandlers,
+  syncBrowserMemorySaverPolicy,
+  type BrowserMemorySaverSettingsSource
+} from './browser-guest-discard-ipc'
 
 let agentBrowserBridgeRef: AgentBrowserBridge | null = null
 
@@ -41,7 +48,7 @@ export function setAgentBrowserBridgeRef(bridge: AgentBrowserBridge | null): voi
   agentBrowserBridgeRef = bridge
 }
 
-export function registerBrowserHandlers(): void {
+export function registerBrowserHandlers(store?: BrowserMemorySaverSettingsSource): void {
   resetGrabModeState()
   ipcMain.removeHandler('browser:registerGuest')
   ipcMain.removeHandler('browser:isGuestRegistered')
@@ -186,6 +193,7 @@ export function registerBrowserHandlers(): void {
     }
     cancelBrowserWebAuthnAccountRequests(args.browserPageId)
     browserManager.unregisterGuest(args.browserPageId)
+    closeBrowserPageIdleEpisode(args.browserPageId)
     disposeGrabModeStateForPage(args.browserPageId)
     return true
   })
@@ -251,6 +259,10 @@ export function registerBrowserHandlers(): void {
   })
 
   registerBrowserGuestViewHandlers()
+  registerBrowserGuestDiscardHandlers()
+  if (store) {
+    syncBrowserMemorySaverPolicy(store)
+  }
   registerBrowserDictationHandlers()
 
   // --- Browser Context Grab IPC ---
@@ -260,4 +272,5 @@ export function registerBrowserHandlers(): void {
   // --- Browser Session Profile IPC ---
 
   registerBrowserSessionProfileHandlers()
+  registerBrowserExtensionHandlers()
 }

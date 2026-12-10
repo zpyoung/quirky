@@ -154,21 +154,21 @@ Examples use a PR shepherd bot named "Shepherd" and a release and dependency wat
 14. **SC-14 Delete a bot**
     - **Given** Shepherd has two open items and one wait
     - **When** you delete Shepherd and confirm
-    - **Then** its open items and wait are canceled, and its chats stay readable
+    - **Then** its open items and wait are canceled. Outsider channel chats and their pending approvals and memory proposals are removed. Other chats stay readable.
     - **Data before:** **Bot "Shepherd"**: Item 12 working, Item 14 waiting; one wait under Upcoming; a fix agent running for Item 12
     - **Walkthrough:**
       1. You choose Delete in Shepherd's menu and confirm
-    - **Data after:** **Item 12**: ✓ canceled; **Item 14**: ✓ canceled; **Wait**: ✓ canceled; **Chats**: ✓ readable; **Fix agent**: ✓ left running; it shows in Needs you as orphaned so you decide whether to stop it
+    - **Data after:** **Item 12**: ✓ canceled; **Item 14**: ✓ canceled; **Wait**: ✓ canceled; **Owner chats**: ✓ readable; **Fix agent**: ✓ left running; it shows in Needs you as orphaned so you decide whether to stop it
 
 15. **SC-15 A stranger asks in Slack (phase 2)**
     - **Given** Shepherd is bound to #eng and Priya* is not on its who-may-ask list
     - **When** Priya posts "@Shepherd merge PR 812"
-    - **Then** ✗ no item or chat starts; Priya's text is context only; ✓ Shepherd tells Priya privately to ask you
+    - **Then** ✗ no item or chat starts. If Slack allows the DM, Quirky privately tells Priya to ask you. It tries at most once per sender per workspace per hour.
 
 16. **SC-16 Someone on the list asks for a merge (phase 2)**
     - **Given** Dev* is on Shepherd's who-may-ask list
     - **When** Dev posts "@Shepherd merge PR 812 when green"
-    - **Then** Shepherd reads, replies in the thread and drafts; ✓ the merge holds for you with Dev's words verbatim and an outsider badge; ✗ a rule can widen what Dev's chats may do, but never past the fixed floor
+    - **Then** the chat cannot read workspace data. A reply to the Slack thread holds for you with the exact text. The merge also holds, with Dev's words verbatim and an outsider badge. Rules cannot bypass these holds.
     - **Screen states:**
 
       | Element        | Shown                                                       |
@@ -184,13 +184,15 @@ Examples use a PR shepherd bot named "Shepherd" and a release and dependency wat
 
 18. **SC-18 Your own Slack and email count as you (phase 2)**
     - **Given** Shepherd is bound to #eng and to a Gmail filter
-    - **When** (a) you post in #eng, (b) an email arrives from your address that Gmail marks verified, (c) an email arrives from your address that Gmail doesn't mark verified
-    - **Then** (a) ✓ counts as you; (b) ✓ counts as you; (c) ✗ treated as an outsider
+    - **When** (a) you post in #eng, (b) Gmail marks a message from your connected address as sent from your mailbox, (c) an inbound message claims your address
+    - **Then** (a) and (b) count as you. In (c), Gmail allow-list verification proves the sender domain, not that the person controls the named mailbox. An inbound message never gets owner authority on that basis.
 
 19. **SC-19 Gmail sending (phase 2)**
     - **Given** Watcher is filtered to label "vendors"
     - **When** Watcher wants to reply to a vendor
     - **Then** it drafts in your Gmail; ✗ sending holds for you unless a rule names that recipient
+
+**Disconnecting Gmail** revokes Google access and removes local bot filters and draft records, not drafts already saved in Gmail. If several bots use the mailbox, deleting one removes only its records; deleting the last bound bot also revokes Google access.
 
 ## Screens
 

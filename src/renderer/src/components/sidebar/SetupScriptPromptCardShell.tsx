@@ -23,6 +23,7 @@ type SetupScriptPromptCardShellProps = {
   candidateSource: string | null
   candidateProvenance: string | null
   detectedSetupPreview: DetectedSetupPreviewContent | null
+  unsupportedFields?: readonly string[]
   isImporting: boolean
   renderedStateOk: boolean
   onDismiss: () => void
@@ -41,6 +42,7 @@ export function SetupScriptPromptCardShell({
   candidateSource,
   candidateProvenance,
   detectedSetupPreview,
+  unsupportedFields,
   isImporting,
   renderedStateOk,
   onDismiss,
@@ -119,6 +121,7 @@ export function SetupScriptPromptCardShell({
           setup={detectedSetupPreview.setup}
           archive={detectedSetupPreview.archive}
           provenance={candidateProvenance}
+          unsupportedFields={unsupportedFields}
           isSaving={isImporting}
           onSave={onImport}
         />

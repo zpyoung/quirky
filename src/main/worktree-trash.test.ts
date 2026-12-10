@@ -26,8 +26,9 @@ async function createWorktreeDirectory(worktreePath: string): Promise<void> {
 }
 
 describe('sweepStaleWorktreeTrash', () => {
-  it('removes leftover entries from both workspace layouts and nothing else', async () => {
-    const nestedTrashRoot = join(scratchDir, 'repo', WORKTREE_TRASH_DIR_NAME)
+  it('removes leftover entries from the supplied roots and nothing else', async () => {
+    const nestedRoot = join(scratchDir, 'repo')
+    const nestedTrashRoot = join(nestedRoot, WORKTREE_TRASH_DIR_NAME)
     const flatTrashRoot = join(scratchDir, WORKTREE_TRASH_DIR_NAME)
     await mkdir(join(nestedTrashRoot, 'wt-1700000000000-abcdef01', 'src'), { recursive: true })
     await mkdir(join(flatTrashRoot, 'wt-1700000000001-abcdef02'), { recursive: true })
@@ -37,7 +38,7 @@ describe('sweepStaleWorktreeTrash', () => {
     const liveWorktree = join(scratchDir, 'repo', 'feature')
     await createWorktreeDirectory(liveWorktree)
 
-    const { removed } = await sweepStaleWorktreeTrash([scratchDir])
+    const { removed } = await sweepStaleWorktreeTrash([scratchDir, nestedRoot])
 
     expect(removed).toBe(2)
     expect(existsSync(join(nestedTrashRoot, 'wt-1700000000000-abcdef01'))).toBe(false)
@@ -54,7 +55,7 @@ describe('sweepStaleWorktreeTrash', () => {
     expect(await sweepStaleWorktreeTrash([join(scratchDir, 'missing')])).toEqual({ removed: 0 })
   })
 
-  it('never descends past the trash roots beside worktrees', async () => {
+  it('never descends into a worktree folder looking for trash', async () => {
     const deepTrashRoot = join(scratchDir, 'repo', 'feature', WORKTREE_TRASH_DIR_NAME)
     await mkdir(join(deepTrashRoot, 'wt-1700000000002-abcdef03'), { recursive: true })
 
@@ -62,17 +63,44 @@ describe('sweepStaleWorktreeTrash', () => {
     expect(existsSync(join(deepTrashRoot, 'wt-1700000000002-abcdef03'))).toBe(true)
   })
 
-  it.skipIf(process.platform === 'win32')(
-    'does not sweep through a symlinked trash root',
-    async () => {
-      const externalEntry = join(scratchDir, 'external', 'wt-1700000000003-abcdef04')
-      await mkdir(externalEntry, { recursive: true })
-      await symlink(join(scratchDir, 'external'), join(scratchDir, WORKTREE_TRASH_DIR_NAME))
+  it('does not sweep through a symlinked trash root', async () => {
+    const externalEntry = join(scratchDir, 'external', 'wt-1700000000003-abcdef04')
+    await mkdir(externalEntry, { recursive: true })
+    await symlink(join(scratchDir, 'external'), join(scratchDir, WORKTREE_TRASH_DIR_NAME))
 
-      expect(await sweepStaleWorktreeTrash([scratchDir])).toEqual({ removed: 0 })
-      expect(existsSync(externalEntry)).toBe(true)
-    }
-  )
+    expect(await sweepStaleWorktreeTrash([scratchDir])).toEqual({ removed: 0 })
+    expect(existsSync(externalEntry)).toBe(true)
+  })
+
+  it('does not sweep a symlinked workspace root', async () => {
+    const realRoot = join(scratchDir, 'real')
+    const entry = join(realRoot, WORKTREE_TRASH_DIR_NAME, 'wt-1700000000004-abcdef05')
+    await mkdir(entry, { recursive: true })
+    const linkedRoot = join(scratchDir, 'linked')
+    await symlink(realRoot, linkedRoot)
+
+    expect(await sweepStaleWorktreeTrash([linkedRoot])).toEqual({ removed: 0 })
+    expect(existsSync(entry)).toBe(true)
+  })
+})
+
+describe('collectWorktreeTrashSweepRoots with nested workspaces', () => {
+  it('adds the repo container only when it is a real directory', async () => {
+    const workspaceDir = join(scratchDir, 'workspaces')
+    await mkdir(join(workspaceDir, 'quirky'), { recursive: true })
+    await mkdir(join(workspaceDir, 'other-target'), { recursive: true })
+    await symlink(join(workspaceDir, 'other-target'), join(workspaceDir, 'other'))
+    const nested = { workspaceDir, nestWorkspaces: true }
+    const repos = [
+      { id: 'a', path: '/code/quirky' },
+      { id: 'b', path: '/code/other' }
+    ] as unknown as Repo[]
+
+    expect(await collectWorktreeTrashSweepRoots(repos, nested)).toEqual([
+      workspaceDir,
+      join(workspaceDir, 'quirky')
+    ])
+  })
 })
 
 describe('collectWorktreeTrashSweepRoots', () => {
@@ -82,36 +110,39 @@ describe('collectWorktreeTrashSweepRoots', () => {
     return { id: 'repo-1', path: '/home/dev/code/quirky', ...overrides } as unknown as Repo
   }
 
-  it('collects one root per local git repo', () => {
+  it('collects one root per local git repo', async () => {
     expect(
-      collectWorktreeTrashSweepRoots(
+      await collectWorktreeTrashSweepRoots(
         [repo({}), repo({ id: 'repo-2', path: '/code/other' })],
         settings
       )
     ).toEqual(['/home/dev/quirky/workspaces'])
   })
 
-  it('honours a repo-specific worktree base path', () => {
+  it('honours a repo-specific worktree base path', async () => {
     expect(
-      collectWorktreeTrashSweepRoots([repo({ worktreeBasePath: '/volumes/fast/trees' })], settings)
+      await collectWorktreeTrashSweepRoots(
+        [repo({ worktreeBasePath: '/volumes/fast/trees' })],
+        settings
+      )
     ).toEqual(['/volumes/fast/trees'])
   })
 
-  it('skips SSH repos and folder workspaces', () => {
+  it('skips SSH repos and folder workspaces', async () => {
     expect(
-      collectWorktreeTrashSweepRoots(
+      await collectWorktreeTrashSweepRoots(
         [repo({ connectionId: 'ssh-1' }), repo({ id: 'repo-3', kind: 'folder' })],
         settings
       )
     ).toEqual([])
   })
 
-  it('skips WSL repos that cannot create host trash', () => {
+  it('skips WSL repos that cannot create host trash', async () => {
     const originalPlatform = process.platform
     Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
     try {
       expect(
-        collectWorktreeTrashSweepRoots(
+        await collectWorktreeTrashSweepRoots(
           [
             repo({ path: '\\\\wsl.localhost\\Ubuntu\\home\\dev\\quirky' }),
             repo({

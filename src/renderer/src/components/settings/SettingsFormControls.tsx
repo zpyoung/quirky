@@ -260,6 +260,7 @@ type SettingsSubsectionHeaderProps = {
   title: React.ReactNode
   description?: React.ReactNode
   action?: React.ReactNode
+  wrapAction?: boolean
   className?: string
 }
 
@@ -268,11 +269,14 @@ export function SettingsSubsectionHeader({
   title,
   description,
   action,
+  wrapAction = false,
   className
 }: SettingsSubsectionHeaderProps): React.JSX.Element {
   return (
-    <div className={cn('flex items-start justify-between gap-3', className)}>
-      <div className="space-y-1">
+    <div
+      className={cn('flex items-start justify-between gap-3', wrapAction && 'flex-wrap', className)}
+    >
+      <div className="min-w-0 flex-1 space-y-1">
         <h3 data-settings-group-heading="" className="text-sm font-semibold">
           {title}
         </h3>

@@ -68,8 +68,54 @@ import {
   withoutHiddenHosts
 } from '../runtime-visible-catalog'
 import { isWorkspaceNotificationMuted } from '../workspace-notification-mute'
+import {
+  chatWorkerDispatches,
+  chatWorkerTurnStopReporter
+} from '../orchestration/chat-worker-turn-stops'
+import { WorkerStallWatch } from '../orchestration/worker-stall'
+import { WorkerAutoReleaseActivity } from '../orchestration/worker-auto-release-activity'
 
 export abstract class QuirkyRuntimeWithGetWorktreePs extends QuirkyRuntimeWithWorktreePsDependencies {
+  protected readonly workerAutoReleaseActivity = new WorkerAutoReleaseActivity(
+    () => this._orchestrationDb
+  )
+  private readonly chatWorkerStalls = new WorkerStallWatch(this.workerTurnStopReportDeps)
+
+  protected observeChatWorkerStall(sessionId: string, working: boolean): void {
+    const db = this._orchestrationDb
+    this.chatWorkerStalls.observe(
+      sessionId,
+      working && db && chatWorkerDispatches(sessionId, db).length
+        ? () => {
+            const host = getStructuredAgentSessionHost()
+            const status = host?.readStatusSummary(sessionId)
+            if (
+              this._orchestrationDb !== db ||
+              status?.status !== 'working' ||
+              !status.hostExecutionOwned ||
+              status.stopping
+            ) {
+              return undefined
+            }
+            const worker = chatWorkerDispatches(sessionId, db)[0]
+            if (!worker) {
+              return undefined
+            }
+            const turn = host?.readTurnProgress(sessionId)
+            return turn
+              ? {
+                  db,
+                  target: { kind: 'local', dispatch: worker.dispatch },
+                  handle: worker.from,
+                  sessionId,
+                  turnKey: turn.turnId,
+                  progress: turn.providerActivityAt
+                }
+              : null
+          }
+        : null
+    )
+  }
   async getWorktreePs(
     limit = DEFAULT_WORKTREE_PS_LIMIT,
     sourceDefaultsSupported = true,
@@ -334,6 +380,11 @@ export abstract class QuirkyRuntimeWithGetWorktreePs extends QuirkyRuntimeWithWo
       // workspace rename listens to instead of `agentStatus:set`.
       onSessionStatusChanged: (summary, options) => {
         this.onStructuredSessionStatusForMail(summary)
+        this.workerAutoReleaseActivity.observeChat(summary)
+        this.observeChatWorkerStall(
+          summary.sessionId,
+          summary.status === 'working' && !summary.stopping
+        )
         nameChat(summary, options)
         void maybeAutoRenameWorkspaceOnFirstStructuredTurn(
           summary,
@@ -354,6 +405,7 @@ export abstract class QuirkyRuntimeWithGetWorktreePs extends QuirkyRuntimeWithWo
         reconcile: (state) => this.mobileNotifications.reconcileStructuredPromptAttention(state),
         now: () => Date.now()
       }),
+      onTurnAttention: chatWorkerTurnStopReporter(this.workerTurnStopReportDeps),
       // Read per sweep tick from the orchestration database: a worker whose dispatch is open keeps
       // its agent running. No database answers no.
       hasOpenDispatch: (record) =>

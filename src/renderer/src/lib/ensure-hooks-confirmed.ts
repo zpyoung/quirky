@@ -85,22 +85,27 @@ async function confirmScriptContent(
   scriptContent: string,
   hostId?: ExecutionHostId,
   isCancelled: () => boolean = NEVER_CANCEL_TRUST_CHECK,
-  createdBranchReview = false
+  {
+    createdBranchReview = false,
+    reviewOnly = false
+  }: {
+    createdBranchReview?: boolean
+    reviewOnly?: boolean
+  } = {}
 ): Promise<HookTrustApproval> {
   if (isCancelled()) {
     return SKIP
   }
-  if (canUseRepoWideTrust(state, repoId)) {
-    return RUN_ANY
-  }
-
   const contentHash = await hashQuirkyHookScript(scriptContent)
   if (isCancelled()) {
     return SKIP
   }
   const approved: HookTrustApproval = { decision: 'run', approvedContentHash: contentHash }
-  const existingHash = state.trustedQuirkyHooks[repoId]?.[scriptKind]?.contentHash
-  if (!scriptContent || existingHash === contentHash) {
+  const uniqueRepo = state.repos.filter((repo) => repo.id === repoId).length === 1
+  const existingHash = uniqueRepo
+    ? state.trustedQuirkyHooks[repoId]?.[scriptKind]?.contentHash
+    : undefined
+  if (!scriptContent || canUseRepoWideTrust(state, repoId) || existingHash === contentHash) {
     return approved
   }
 
@@ -124,7 +129,9 @@ async function confirmScriptContent(
       scriptContent,
       contentHash,
       previouslyApproved,
-      ...(createdBranchReview ? { createdBranchReview: true } : {}),
+      allowRepoWide: uniqueRepo && !createdBranchReview,
+      createdBranchReview,
+      reviewOnly,
       ...(scriptKind === 'archive' && repo && isFolderRepo(repo)
         ? { sharedFolder: repo.path }
         : {}),
@@ -275,21 +282,11 @@ export function confirmCreatedWorktreeSetupContent(
   scriptContent: string,
   hostId?: ExecutionHostId
 ): Promise<HookTrustApproval> {
-  return enqueueTrustPrompt(async () => {
-    const approval = await confirmScriptContent(
-      getState(),
-      repoId,
-      'setup',
-      scriptContent,
-      hostId,
-      undefined,
-      true
-    )
-    // Repo-wide trust approves any content, but the host runs only content it can match.
-    return approval.decision === 'run' && approval.approvedContentHash === undefined
-      ? { decision: 'run', approvedContentHash: await hashQuirkyHookScript(scriptContent) }
-      : approval
-  })
+  return enqueueTrustPrompt(() =>
+    confirmScriptContent(getState(), repoId, 'setup', scriptContent, hostId, undefined, {
+      createdBranchReview: true
+    })
+  )
 }
 
 export async function ensureHooksApproved(
@@ -299,14 +296,15 @@ export async function ensureHooksApproved(
   scriptKind: HookScriptKind,
   hostId?: ExecutionHostId,
   runtimeOwnerEnvironmentId?: string | null,
-  isCancelled: () => boolean = NEVER_CANCEL_TRUST_CHECK
+  isCancelled: () => boolean = NEVER_CANCEL_TRUST_CHECK,
+  inspection?: { baseRef?: string; onApprovedHash?: (hash: string) => void; reviewOnly?: boolean }
 ): Promise<HookTrustApproval> {
   return enqueueTrustPrompt(async () => {
     if (isCancelled()) {
       return SKIP
     }
     const state = typeof stateOrGetter === 'function' ? stateOrGetter() : stateOrGetter
-    if (canUseRepoWideTrust(state, repoId)) {
+    if (!inspection && canUseRepoWideTrust(state, repoId)) {
       return RUN_ANY
     }
 
@@ -344,7 +342,8 @@ export async function ensureHooksApproved(
         }
         const result = await checkRuntimeHooks(
           hookRepoOwnerHostId(state, repoId, hostId, runtimeOwnerEnvironmentId),
-          repoId
+          repoId,
+          scriptKind === 'setup' ? inspection?.baseRef : undefined
         )
         if (result.status === 'error') {
           return SKIP
@@ -362,6 +361,43 @@ export async function ensureHooksApproved(
       return SKIP
     }
 
-    return confirmScriptContent(state, repoId, scriptKind, scriptContent, hostId, isCancelled)
+    const approval = await confirmScriptContent(
+      state,
+      repoId,
+      scriptKind,
+      scriptContent,
+      hostId,
+      isCancelled,
+      {
+        reviewOnly: inspection?.reviewOnly
+      }
+    )
+    if (isCancelled()) {
+      return SKIP
+    }
+    if (approval.approvedContentHash !== undefined && (scriptKind === 'setup' || scriptContent)) {
+      inspection?.onApprovedHash?.(approval.approvedContentHash)
+    }
+    return approval
+  })
+}
+
+export async function confirmSharedFolderArchive(
+  state: AppState,
+  workspaceName: string,
+  content: string
+): Promise<string | undefined> {
+  return enqueueTrustPrompt(async () => {
+    const hash = await hashQuirkyHookScript(content)
+    const { promise, resolve } = Promise.withResolvers<boolean>()
+    state.openModal('confirm-quirky-yaml-hooks', {
+      repoName: workspaceName,
+      scriptKind: 'archive',
+      scriptContent: content,
+      localFolderArchive: true,
+      onResolve: (decision: 'run' | 'skip') => resolve(decision === 'run'),
+      [MODAL_DISMISSED_KEY]: () => resolve(false)
+    })
+    return (await promise) ? hash : undefined
   })
 }

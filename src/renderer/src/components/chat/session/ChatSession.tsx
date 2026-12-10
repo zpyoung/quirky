@@ -59,6 +59,7 @@ import { useBrainstorm } from '../brainstorm/use-brainstorm'
 import { PlanPanel } from '../panels/PlanPanel'
 import { VisualPanel } from '../panels/VisualPanel'
 import { ChatErrorActionsProvider } from '../turn/chat-error-actions'
+import type { ChatReplyTarget } from '../turn/ChatReply'
 import { useChatMarkdownWiring } from '../turn/use-chat-markdown-wiring'
 import type { ComposerHandle } from '../composer/composer-types'
 import { BackgroundTasksPanel } from './BackgroundTasksPanel'
@@ -134,6 +135,28 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
   const queueFollowUps = avatar !== undefined || queueFollowUpsSetting
   const rootRef = useRef<HTMLDivElement>(null)
   const composerRef = useRef<ComposerHandle>(null)
+  const [replyDraft, setReplyDraft] = useState<{
+    paneKey: string
+    target: ChatReplyTarget
+  } | null>(null)
+  const reply = replyDraft?.paneKey === paneKey ? replyDraft.target : null
+  const startReply = useCallback(
+    (target: ChatReplyTarget) => {
+      if (composerRef.current) {
+        setReplyDraft({ paneKey, target })
+        composerRef.current.focus()
+      }
+    },
+    [paneKey]
+  )
+  const dismissReply = useCallback((target: ChatReplyTarget) => {
+    setReplyDraft((current) => (current?.target === target ? null : current))
+  }, [])
+  const revealReply = useCallback((itemId: string) => {
+    rootRef.current
+      ?.querySelector(`[data-chat-reply-item="${CSS.escape(itemId)}"]`)
+      ?.scrollIntoView({ block: 'nearest' })
+  }, [])
   const composerFocus = useRef<NativeChatComposerFocusHandle>({
     focus: () => {
       const composer = composerRef.current
@@ -487,6 +510,7 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
           onOpenPlan={onOpenPlan}
           onOpenVisual={onOpenVisual}
           onForked={onForked}
+          {...(composerReady && !avatar && !brainstormAwaitsIdea ? { onReply: startReply } : {})}
           workspaceRoot={imageRuntimeContext?.worktreePath ?? null}
           worktreeId={ownerWorktreeId}
           {...(readWorkspaceImage ? { readWorkspaceImage } : {})}
@@ -566,6 +590,7 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
                   onStop={stopControls.composer.onStop}
                   notices={notices}
                   onError={reportComposerError}
+                  {...(reply ? { reply, dismissReply, revealReply } : {})}
                   {...(avatar
                     ? { avatar: { takeMessagePrefix: avatar.takeMessagePrefix } }
                     : {

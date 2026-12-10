@@ -10,30 +10,35 @@ import { GlobalWorktreeVisibilitySourcesSetting } from './GlobalWorktreeVisibili
 import { GLOBAL_WORKTREE_VISIBILITY_SETTINGS_TARGET_ID } from '@/lib/settings-navigation-types'
 import { GENERAL_SETTING_ANCHORS } from './general-setting-anchors'
 import type { GeneralSubPage } from './general-sub-pages'
+import { HostOwnedSettingsNotice } from './HostOwnedSettingsNotice'
+import { useSettingsHostScope } from './settings-host-scope-context'
+import { useHostOwnedSettings } from './use-host-owned-settings'
+import { getRuntimeTargetHostId } from '@/runtime/runtime-client-target'
 
 type GeneralWorkspaceSubPage = Exclude<GeneralSubPage, 'editor'>
 
 type GeneralWorkspaceSettingsSectionProps = {
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => void
-  updateSettingsOrThrow?: (updates: Partial<GlobalSettings>) => void | Promise<void>
-  defaultsSupported?: boolean
-  sourceDefaultsSupported?: boolean
   page?: GeneralWorkspaceSubPage
 }
 
 export function GeneralWorkspaceSettingsSection({
   settings,
   updateSettings,
-  updateSettingsOrThrow = updateSettings,
-  defaultsSupported = true,
-  sourceDefaultsSupported = true,
   page
 }: GeneralWorkspaceSettingsSectionProps): React.JSX.Element {
   const showFolder = !page || page === 'folder'
   const showWorktrees = !page || page === 'worktrees'
   const showOpenIn = !page || page === 'open-in'
-
+  const { scope, hostName } = useSettingsHostScope()
+  const host = useHostOwnedSettings({
+    target: scope.target,
+    localSettings: settings,
+    updateLocalSettings: updateSettings,
+    hostName
+  })
+  const hostValues = host.settings.state === 'ready' ? host.settings.values : null
   return (
     <div className="flex flex-col gap-6">
       {showFolder ? (
@@ -59,18 +64,22 @@ export function GeneralWorkspaceSettingsSection({
             )}
             keywords={['nested', 'subfolder', 'directory']}
           >
-            <SettingsSwitchRow
-              label={translate(
-                'auto.components.settings.GeneralWorkspaceSettingsSection.ba3480642f',
-                'Nest Workspaces'
-              )}
-              description={translate(
-                'auto.components.settings.GeneralWorkspaceSettingsSection.4fbf910ded',
-                'Create workspaces inside a repo-named subfolder.'
-              )}
-              checked={settings.nestWorkspaces}
-              onChange={() => updateSettings({ nestWorkspaces: !settings.nestWorkspaces })}
-            />
+            {hostValues !== null ? (
+              <SettingsSwitchRow
+                label={translate(
+                  'auto.components.settings.GeneralWorkspaceSettingsSection.ba3480642f',
+                  'Nest Workspaces'
+                )}
+                description={translate(
+                  'auto.components.settings.GeneralWorkspaceSettingsSection.4fbf910ded',
+                  'Create workspaces inside a repo-named subfolder.'
+                )}
+                checked={hostValues.nestWorkspaces}
+                onChange={() => void host.update({ nestWorkspaces: !hostValues.nestWorkspaces })}
+              />
+            ) : (
+              <HostOwnedSettingsNotice state={host.settings.state} hostName={hostName} />
+            )}
           </SearchableSetting>
         </SettingsGroup>
       ) : null}
@@ -113,10 +122,8 @@ export function GeneralWorkspaceSettingsSection({
               ]}
             >
               <GlobalWorktreeVisibilitySourcesSetting
-                settings={settings}
-                defaultsSupported={defaultsSupported}
-                sourceDefaultsSupported={sourceDefaultsSupported}
-                updateSettings={updateSettingsOrThrow}
+                key={getRuntimeTargetHostId(scope.target)}
+                hostScope={scope}
               />
             </SearchableSetting>
           </div>

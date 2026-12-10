@@ -1,3 +1,4 @@
+import { getRepoRoutingConnectionId } from '../../../shared/execution-host'
 import type { QuirkyRuntimeWithHydrateHeadlessMobileSessionTabsFromWorkspaceSession } from '../session-tabs/mobile-session-hydration'
 import type { QuirkyRuntimeWithBuildHeadlessMobileSessionBrowserTabs } from '../session-lifecycle/projection/build-headless-mobile-session-browser-tabs'
 import type { QuirkyRuntimeWithScheduleMobileSessionTabsChanged } from '../session-tabs/session-tabs-change-publication'
@@ -117,7 +118,7 @@ export abstract class QuirkyRuntimeWithNotifySshStateChanged extends QuirkyRunti
   ): Promise<void> {
     const repoIds = new Set(
       (this.store?.getRepos() ?? [])
-        .filter((repo) => repo.connectionId === targetId)
+        .filter((repo) => getRepoRoutingConnectionId(repo) === targetId)
         .map((repo) => repo.id)
     )
     if (repoIds.size === 0) {
@@ -165,10 +166,10 @@ export abstract class QuirkyRuntimeWithNotifySshStateChanged extends QuirkyRunti
     this.emitClientEvent({ type: 'worktreesChanged', repoId })
   }
 
-  /** A background removal started or ended; every client refetches and reads the `removing` marker. */
+  /** A background removal started or ended; callers invalidate Git scans separately when Git mutated. */
   publishWorktreeRemovalChange(repoId: string): void {
     this.invalidateResolvedWorktreeCache()
-    this.notifyWorktreesChanged(repoId)
+    this.notifyWorktreesChanged(repoId, { invalidateGitScans: false })
   }
 
   // Why: structural catalog changes require a fresh Git scan; renderer metadata edits do not.
@@ -186,6 +187,12 @@ export abstract class QuirkyRuntimeWithNotifySshStateChanged extends QuirkyRunti
   // got its own repos:changed and must not be re-notified (#11994).
   notifyReposChangedForRemoteClients(): void {
     this.emitClientEvent({ type: 'reposChanged' })
+  }
+
+  // Why: browser profiles change in main's session registry, outside runtime methods.
+  notifyBrowserProfilesChanged(): void {
+    this.notifier?.browserProfilesChanged?.()
+    this.emitClientEvent({ type: 'browserProfilesChanged' })
   }
 
   /** `setup` and `defaultTabs` go to the host window only: main tried and failed to start them. */

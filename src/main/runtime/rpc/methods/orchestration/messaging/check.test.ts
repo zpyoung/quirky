@@ -5,6 +5,7 @@ import type { OrchestrationDb } from '../../../../orchestration/db'
 import { reconcileLifecycleMessage } from '../../../../orchestration/lifecycle-reconciliation'
 import type { QuirkyRuntimeService } from '../../../../quirky-runtime'
 import { createRootDispatch } from '../../../../orchestration/db/root-dispatch-test-fixture'
+import { MessageWake } from '../../../../runtime-message-waiters'
 
 describe('orchestration RPC methods', () => {
   const h = createOrchestrationRpcHarness()
@@ -220,11 +221,21 @@ describe('orchestration RPC methods', () => {
       expect(timedOut).toMatchObject({ timedOut: true, cancelled: false, count: 0 })
     })
 
-    it('lets a forgotten Run wait coexist with a new one that receives the same Delivery', async () => {
+    it('hands the same whole FIFO batch to concurrent filtered waits', async () => {
       setup()
+      const earlier = db.insertMessage({
+        from: 'worker',
+        to: `run:${activeRunId}`,
+        subject: 'earlier status'
+      })
       const waitSpy = vi.spyOn(runtime, 'waitForMessage')
       const waitForRun = () =>
-        call('orchestration.check', { terminal: 'term_coord', wait: true, timeoutMs: 5000 })
+        call('orchestration.check', {
+          terminal: 'term_coord',
+          wait: true,
+          types: 'question',
+          timeoutMs: 1000
+        })
 
       const forgotten = waitForRun()
       const recovery = waitForRun()
@@ -232,14 +243,20 @@ describe('orchestration RPC methods', () => {
       await call('orchestration.send', {
         from: 'term_coord',
         to: `run:${activeRunId}`,
-        subject: 'first'
+        subject: 'decision needed',
+        type: 'question'
       })
 
-      const [stale, fresh] = (await Promise.all([forgotten, recovery])).map((result) =>
-        result && typeof result === 'object' && 'deliveryId' in result ? result.deliveryId : null
-      )
-      expect(fresh).toMatch(/^delivery_/)
-      expect(stale).toBe(fresh)
+      const [first, other] = await Promise.all([forgotten, recovery])
+      expect(first).toMatchObject({
+        deliveryAcknowledged: true,
+        messages: [{ id: earlier.id }, { subject: 'decision needed' }]
+      })
+      expect(other).toMatchObject({
+        deliveryAcknowledged: true,
+        messages: [{ id: earlier.id }, { subject: 'decision needed' }]
+      })
+      expect(db.getUnreadRunMailbox(activeRunId!)).toEqual([])
     })
 
     it('rejects stale Delivery acknowledgment without consuming queued mail', async () => {
@@ -282,15 +299,49 @@ describe('orchestration RPC methods', () => {
         code: 'stale_delivery',
         message: `${queued.id} is a message id, not a delivery id. Acknowledge the batch with the deliveryId field from the check response; process the entire batch before acknowledging.`
       })
-      expect(db.getMessageById(queued.id)).toMatchObject({ id: queued.id, read: 0 })
+      expect(db.getMessageById(queued.id)).toMatchObject({ id: queued.id, read: 1 })
       expect(await call('orchestration.check', { terminal: 'term_coord' })).toMatchObject({
-        deliveryId,
-        messages: [{ id: queued.id }]
+        deliveryId: null,
+        messages: []
       })
       expect(
         await call('orchestration.check', { terminal: 'term_coord', ack: deliveryId })
       ).toMatchObject({ acknowledged: deliveryId })
       expect(db.getMessageById(queued.id)).toMatchObject({ read: 1 })
+    })
+
+    it.each([
+      { mode: {}, nextCount: 0 },
+      { mode: { unread: true }, nextCount: 1 },
+      { mode: { compatibilityCliCommand: 'quirky' }, nextCount: 1 }
+    ])('acknowledges an old outstanding batch with mode $mode', async ({ mode, nextCount }) => {
+      setup()
+      const run = db.getRun(activeRunId!)!
+      const send = (subject: string) =>
+        db.insertMessage({ from: 'worker', to: `run:${run.id}`, runId: run.id, subject })
+      const first = send('old batch')
+      const delivery = db.getOrCreateRunDelivery({
+        runId: run.id,
+        consumerGeneration: run.consumer_generation
+      })!
+      const second = send('new arrival')
+
+      expect(
+        await call('orchestration.check', {
+          terminal: 'term_coord',
+          ack: delivery.delivery.id,
+          ...mode
+        })
+      ).toMatchObject({
+        acknowledged: delivery.delivery.id,
+        count: nextCount,
+        messages: nextCount ? [{ id: second.id }] : []
+      })
+      expect(db.getMessageById(first.id)?.read).toBe(1)
+      expect(db.getMessageById(second.id)?.read).toBe(nextCount)
+      expect(await call('orchestration.check', { terminal: 'term_coord' })).toMatchObject({
+        messages: nextCount ? [] : [{ id: second.id }]
+      })
     })
 
     it('acknowledges a Run Delivery before returning --peek history', async () => {
@@ -357,7 +408,7 @@ describe('orchestration RPC methods', () => {
           type: 'worker_done',
           runId: activeRunId
         }).id
-        return 'notified'
+        return new MessageWake()
       })
 
       const peeked = (await call('orchestration.check', {
@@ -386,7 +437,7 @@ describe('orchestration RPC methods', () => {
           dispatchId: dispatch.id,
           filesModified: ['src/file.ts']
         })
-        return 'notified'
+        return new MessageWake()
       })
 
       const result = (await call('orchestration.check', {
@@ -400,7 +451,7 @@ describe('orchestration RPC methods', () => {
       expect(result.messages[0].type).toBe('worker_done')
       expect(db.getTask(task.id)?.status).toBe('completed')
       expect(db.getDispatchContextById(dispatch.id)?.status).toBe('completed')
-      expect(db.getUnreadMessages(`run:${activeRunId}`)).toHaveLength(1)
+      expect(db.getUnreadMessages(`run:${activeRunId}`)).toEqual([])
       const taskList = (await call('orchestration.taskList', {})) as {
         tasks: {
           id: string
@@ -424,11 +475,11 @@ describe('orchestration RPC methods', () => {
         terminal: 'term_coord',
         types: 'worker_done'
       })) as { count: number; deliveryId: string }
-      expect(repeated.count).toBe(1)
-      expect(repeated.deliveryId).toBe(result.deliveryId)
+      expect(repeated.count).toBe(0)
+      expect(repeated.deliveryId).toBeNull()
       const acknowledged = (await call('orchestration.check', {
         terminal: 'term_coord',
-        ack: repeated.deliveryId,
+        ack: result.deliveryId,
         types: 'worker_done'
       })) as { count: number }
       expect(acknowledged.count).toBe(0)
@@ -541,7 +592,7 @@ describe('orchestration RPC methods', () => {
       expect(db.getTask(task.id)?.status).toBe('dispatched')
     })
 
-    it('records heartbeat returned by unread manual check', async () => {
+    it('keeps compatibility heartbeat messages out of consuming checks', async () => {
       setup()
       const { task, dispatch } = createDispatchedTask()
       const msg = db.insertMessage({
@@ -559,7 +610,7 @@ describe('orchestration RPC methods', () => {
         types: 'heartbeat'
       })) as { count: number }
 
-      expect(result.count).toBe(1)
+      expect(result.count).toBe(0)
       expect(db.getDispatchContextById(dispatch.id)?.last_heartbeat_at).toBe(msg.created_at)
     })
 

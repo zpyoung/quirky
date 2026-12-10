@@ -10,6 +10,7 @@ import type {
   SshTarget,
   SshTargetUpdateInput,
   PortForwardEntry,
+  UnrestoredPortForward,
   EnrichedDetectedPort
 } from '../../shared/ssh-types'
 import {
@@ -33,6 +34,9 @@ export const sshApi = {
 
   removeTarget: (args: { id: string }): Promise<void> =>
     ipcRenderer.invoke('ssh:removeTarget', args),
+
+  checkRemoveTarget: (args: { id: string }): Promise<void> =>
+    ipcRenderer.invoke('ssh:checkRemoveTarget', args),
 
   importConfig: (args?: { reAdopt?: boolean }): Promise<SshConfigImportResult> =>
     ipcRenderer.invoke('ssh:importConfig', args),
@@ -106,6 +110,12 @@ export const sshApi = {
     label?: string
   }): Promise<PortForwardEntry> => ipcRenderer.invoke('ssh:addPortForward', args),
 
+  ensurePortForward: (args: {
+    targetId: string
+    remotePort: number
+  }): Promise<{ entry: PortForwardEntry; created: boolean }> =>
+    ipcRenderer.invoke('ssh:ensurePortForward', args),
+
   updatePortForward: (args: {
     id: string
     targetId: string
@@ -121,15 +131,29 @@ export const sshApi = {
   listPortForwards: (args?: { targetId?: string }): Promise<PortForwardEntry[]> =>
     ipcRenderer.invoke('ssh:listPortForwards', args),
 
+  listUnrestoredPortForwards: (args: { targetId: string }): Promise<UnrestoredPortForward[]> =>
+    ipcRenderer.invoke('ssh:listUnrestoredPortForwards', args),
+
+  removeSavedPortForward: (args: {
+    targetId: string
+    localPort: number
+    remoteHost: string
+    remotePort: number
+  }): Promise<void> => ipcRenderer.invoke('ssh:removeSavedPortForward', args),
+
   listDetectedPorts: async (args: { targetId: string }): Promise<EnrichedDetectedPort[]> =>
     admitSshDetectedPorts(await ipcRenderer.invoke('ssh:listDetectedPorts', args)),
 
   onPortForwardsChanged: (
-    callback: (data: { targetId: string; forwards: PortForwardEntry[] }) => void
+    callback: (data: {
+      targetId: string
+      forwards: PortForwardEntry[]
+      unrestored?: UnrestoredPortForward[]
+    }) => void
   ): (() => void) => {
     const handler = (
       _event: Electron.IpcRendererEvent,
-      data: { targetId: string; forwards: PortForwardEntry[] }
+      data: { targetId: string; forwards: PortForwardEntry[]; unrestored?: UnrestoredPortForward[] }
     ) => callback(data)
     ipcRenderer.on('ssh:port-forwards-changed', handler)
     return () => ipcRenderer.removeListener('ssh:port-forwards-changed', handler)

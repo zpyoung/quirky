@@ -91,3 +91,23 @@ describe('sanitizeGeneratedJiraIssueSummary', () => {
     expect(sanitizeGeneratedJiraIssueSummary('""')).toBe('')
   })
 })
+
+describe('sanitizeGeneratedJiraIssueSummary quote pairs', () => {
+  it('drops a quote pair that wraps the whole summary', () => {
+    expect(sanitizeGeneratedJiraIssueSummary('«Corriger la connexion SSO»')).toBe(
+      'Corriger la connexion SSO'
+    )
+    expect(sanitizeGeneratedJiraIssueSummary('„Login reparieren“')).toBe('Login reparieren')
+    expect(sanitizeGeneratedJiraIssueSummary('"`Fix SSO login`"')).toBe('Fix SSO login')
+    expect(sanitizeGeneratedJiraIssueSummary("'Fix the user's login'")).toBe("Fix the user's login")
+  })
+
+  it('keeps quotes that belong to the text', () => {
+    expect(sanitizeGeneratedJiraIssueSummary('Rename the "Save" button')).toBe(
+      'Rename the "Save" button'
+    )
+    expect(sanitizeGeneratedJiraIssueSummary('"Save" fails after "Export"')).toBe(
+      '"Save" fails after "Export"'
+    )
+  })
+})

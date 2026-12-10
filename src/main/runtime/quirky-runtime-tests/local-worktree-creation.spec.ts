@@ -199,6 +199,7 @@ describe('QuirkyRuntimeService', () => {
             'gc.auto=0',
             'fetch',
             '--no-tags',
+            '--no-recurse-submodules',
             'origin',
             '+refs/heads/main:refs/remotes/origin/main'
           ],
@@ -469,6 +470,7 @@ describe('QuirkyRuntimeService', () => {
           'gc.auto=0',
           'fetch',
           '--no-tags',
+          '--no-recurse-submodules',
           'team',
           '+refs/heads/feature:refs/remotes/team/feature'
         ],
@@ -615,7 +617,8 @@ describe('QuirkyRuntimeService', () => {
       'feature/something',
       'origin/feature/something',
       {},
-      undefined
+      undefined,
+      true
     )
     expect(addWorktree).toHaveBeenCalledWith(
       TEST_REPO_PATH,

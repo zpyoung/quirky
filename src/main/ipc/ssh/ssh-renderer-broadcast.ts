@@ -23,6 +23,7 @@ import {
   portForwardManager
 } from './ssh-ipc-context'
 import { requestDesktopBrowserBridgeReconcile } from '../desktop-browser-bridge-reconcile'
+import { listUnrestoredPortForwards } from './ssh-port-forward-unrestored'
 
 export function broadcastSshState(
   getMainWindow: () => BrowserWindow | null,
@@ -81,6 +82,7 @@ export function getPublicSshState(targetId: string): SshConnectionState | undefi
   return state ? withSshRemotePlatform(targetId, state) : undefined
 }
 
+/** Settings, CLI and paired-client removals all publish this so the renderer drops the target's live state once. */
 export function broadcastSshTargetRemoved(
   getMainWindow: () => BrowserWindow | null,
   targetId: string
@@ -101,7 +103,8 @@ export function broadcastPortForwards(
   }
   win.webContents.send('ssh:port-forwards-changed', {
     targetId,
-    forwards: listForwardsEnriched(targetId)
+    forwards: listForwardsEnriched(targetId),
+    unrestored: listUnrestoredPortForwards(targetId)
   })
 }
 

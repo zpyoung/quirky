@@ -34,7 +34,7 @@ function setUp(
     createSeveredDaemonController({
       inspect: () => current,
       restart,
-      listSessions: async () => sessions,
+      listPtySessions: async () => sessions,
       countFallbackSessions: () => fallbackSessions
     })
   )

@@ -161,7 +161,6 @@ export function handleTerminalWorkspaceKeyDown(
     !event.isComposing &&
     !floatingWorkspaceFocused &&
     matchShortcut('tab.newBrowserSplitRight') &&
-    !isEventTargetInsideFloatingWorkspacePanel(event.target) &&
     dispatchAppCommand('tab.newBrowserSplitRight', 'keyboard')
   ) {
     event.preventDefault()

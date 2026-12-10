@@ -23,6 +23,8 @@ export type GitHubWorkItem = {
   url: string
   labels: string[]
   updatedAt: string
+  /** Cross-repo lists merge on it; older hosts omit it. */
+  createdAt?: string
   author: string | null
   // Why: GHE user logins don't exist on github.com, so the github.com/{login}.png
   // fallback 404s. Carry the API-provided avatar_url so github.com + Enterprise
@@ -35,6 +37,8 @@ export type GitHubWorkItem = {
   // the cached check-runs endpoint instead of one `gh pr checks` call per row.
   headSha?: string
   prRepo?: GitHubRepositoryIdentity
+  /** GHES API host that read this issue when its web URL may name another host. */
+  apiHost?: string
   additions?: number
   deletions?: number
   changedFiles?: number
@@ -104,6 +108,8 @@ export type GitHubWorkItemDetails = {
 export type ListWorkItemsResult<T> = {
   items: T[]
   sources: {
+    /** Affirmative other-forge identity; absent on unresolved or legacy results. */
+    ineligible?: true
     issues: GitHubOwnerRepo | null
     prs: GitHubOwnerRepo | null
     /** Raw `origin` remote resolved for this repo, independent of the

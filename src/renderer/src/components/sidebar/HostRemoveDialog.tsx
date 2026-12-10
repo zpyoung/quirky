@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react'
+import React, { useMemo, useRef, useState } from 'react'
 import { ChevronDown, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
@@ -17,10 +17,10 @@ import { useAppStore } from '@/store'
 import { getAllWorktreesFromState } from '@/store/selectors'
 import { translate } from '@/i18n/i18n'
 import type { ExecutionHostId } from '../../../../shared/execution-host'
-import { clearHostRename } from './host-rename-remove'
 import type { HostRemovalTarget } from './host-rename-remove'
 import { resolveSshHostRemoval } from './ssh-host-remove-resolution'
 import { clearSshHostWorkspaces } from './ssh-host-remove-workspaces'
+import { removeSshHostAndWorkspaces } from './ssh-host-removal'
 
 type HostRemoveDialogProps = {
   open: boolean
@@ -33,7 +33,6 @@ type HostRemoveDialogProps = {
 export function HostRemoveDialog({
   open,
   onOpenChange,
-  hostId,
   label,
   target
 }: HostRemoveDialogProps): React.JSX.Element {
@@ -44,10 +43,17 @@ export function HostRemoveDialog({
   const [advancedOpen, setAdvancedOpen] = useState(false)
   const [deleteWorkspaces, setDeleteWorkspaces] = useState(false)
   const mountedRef = useMountedRef()
+  // bumped by every close, so a removal waiting on main's check is dropped without waiting on React state
+  const attemptRef = useRef(0)
+  const handleOpenChange = (nextOpen: boolean): void => {
+    if (!nextOpen) {
+      attemptRef.current += 1
+    }
+    onOpenChange(nextOpen)
+  }
 
   const repos = useAppStore((s) => s.repos)
   const worktreesByRepo = useAppStore((s) => s.worktreesByRepo)
-  const sshConnectionStates = useAppStore((s) => s.sshConnectionStates)
 
   // Resolve which workspaces live on the target so the dialog can offer to
   // delete/forget them alongside the host.
@@ -58,32 +64,12 @@ export function HostRemoveDialog({
     return resolveSshHostRemoval({
       targetId: target.targetId,
       repos,
-      worktrees: getAllWorktreesFromState({ worktreesByRepo }),
-      sshConnectionStates
+      worktrees: getAllWorktreesFromState({ worktreesByRepo })
     })
-  }, [target, repos, worktreesByRepo, sshConnectionStates])
+  }, [target, repos, worktreesByRepo])
 
   const workspaceCount = sshResolution?.workspaceCount ?? 0
   const hasWorkspaces = workspaceCount > 0
-  const isConnected = sshResolution?.isConnected ?? false
-
-  // Why: dropping a host should also drop its now-orphaned label override so a
-  // future host reusing the same id doesn't inherit a stale rename.
-  const dropOverridesForHost = (): void => {
-    const state = useAppStore.getState()
-    void state.updateSettings({
-      hostSettingOverrides: clearHostRename(state.settings, hostId)
-    })
-  }
-
-  const removeSshTarget = async (targetId: string): Promise<void> => {
-    // Main refuses a managed server's host; the error says why.
-    await window.api.ssh.removeTarget({ id: targetId })
-    // Why: clear deferred reconnect metadata so focused SSH tabs stop retrying
-    // the deleted target — mirrors the SSH settings pane removal flow.
-    useAppStore.getState().clearRemovedSshTargetState(targetId)
-    dropOverridesForHost()
-  }
 
   // Why: runtime-environment removal needs active-environment switching and
   // error context owned by the Quirky servers settings pane, so we deep-link
@@ -100,32 +86,35 @@ export function HostRemoveDialog({
       return
     }
     setBusy(true)
+    attemptRef.current += 1
+    const attempt = attemptRef.current
+    // closed, reopened or unmounted since this attempt started: its outcome is stale
+    const isStale = (): boolean => attemptRef.current !== attempt || !mountedRef.current
     try {
-      if (target.kind === 'ssh' && deleteWorkspaces && sshResolution) {
-        // Connected → real remote removal; offline/ghost → local forget.
-        const { failedIds } = await clearSshHostWorkspaces(
-          sshResolution,
-          isConnected ? 'delete-remote' : 'forget-local'
-        )
-        // Why: don't remove the SSH target (and report success) while some of its
-        // workspaces failed to clear — that would strand ghost rows behind a
-        // now-gone host. Surface the failure and keep the target so the user can
-        // retry or resolve the blocking workspace first.
-        if (failedIds.length > 0) {
-          if (mountedRef.current) {
-            setBusy(false)
-          }
-          toast.error(
-            translate(
-              'auto.components.sidebar.HostRemoveDialog.workspacesFailed',
-              'Could not remove {{count}} of this host’s workspaces. The host was kept so you can retry.',
-              { count: failedIds.length }
-            )
-          )
-          return
-        }
+      // main refuses a managed server's host before any workspace is forgotten, and on success
+      // clears the target's live state and rename
+      const result = await removeSshHostAndWorkspaces({
+        targetId: target.targetId,
+        clearWorkspaces:
+          deleteWorkspaces && sshResolution ? () => clearSshHostWorkspaces(sshResolution) : null,
+        isCancelled: isStale,
+        api: window.api.ssh
+      })
+      if ('cancelled' in result) {
+        return
       }
-      await removeSshTarget(target.targetId)
+      // don't report success while some workspaces failed to clear: that would strand ghost rows
+      // behind a now-gone host, so the host stays and the user can retry
+      if (!result.removed) {
+        toast.error(
+          translate(
+            'auto.components.sidebar.HostRemoveDialog.workspacesFailed',
+            'Could not remove {{count}} of this host’s workspaces. The host was kept so you can retry.',
+            { count: result.failedIds.length }
+          )
+        )
+        return
+      }
       if (mountedRef.current) {
         onOpenChange(false)
       }
@@ -178,22 +167,14 @@ export function HostRemoveDialog({
             'This removes the saved SSH host and its credentials from this computer. Remote files are not deleted.'
           )
 
-  // The destructive opt-in wording depends on whether we delete remote files or
-  // only forget Quirky's records (offline/ghost host).
-  const deleteOptionLabel = isConnected
-    ? translate(
-        'auto.components.sidebar.HostRemoveDialog.alsoDeleteRemote',
-        'Also delete these {{value0}} on {{value1}}',
-        { value0: workspaceCountLabel, value1: label }
-      )
-    : translate(
-        'auto.components.sidebar.HostRemoveDialog.alsoForgetLocal',
-        'Also remove these {{value0}} from Quirky',
-        { value0: workspaceCountLabel }
-      )
+  const deleteOptionLabel = translate(
+    'auto.components.sidebar.HostRemoveDialog.alsoForgetLocal',
+    'Also remove these {{value0}} from Quirky',
+    { value0: workspaceCountLabel }
+  )
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>
@@ -247,15 +228,10 @@ export function HostRemoveDialog({
                   <span className="min-w-0 flex-1 text-xs leading-snug">
                     <span className="font-medium text-foreground">{deleteOptionLabel}</span>
                     <span className="mt-0.5 block text-muted-foreground">
-                      {isConnected
-                        ? translate(
-                            'auto.components.sidebar.HostRemoveDialog.alsoDeleteRemoteHint',
-                            'Permanently deletes the remote Git worktrees and their branches. Cannot be undone.'
-                          )
-                        : translate(
-                            'auto.components.sidebar.HostRemoveDialog.alsoForgetLocalHint',
-                            'Clears them from Quirky only. Remote files, worktrees, and branches are left untouched.'
-                          )}
+                      {translate(
+                        'auto.components.sidebar.HostRemoveDialog.alsoForgetLocalHint',
+                        'Clears them from Quirky only. Remote files, worktrees, and branches are left untouched.'
+                      )}
                     </span>
                   </span>
                 </div>
@@ -269,7 +245,7 @@ export function HostRemoveDialog({
             type="button"
             variant="outline"
             disabled={busy}
-            onClick={() => onOpenChange(false)}
+            onClick={() => handleOpenChange(false)}
           >
             {translate('auto.components.sidebar.HostRemoveDialog.6f7a8b9c0d', 'Cancel')}
           </Button>

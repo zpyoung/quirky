@@ -1,3 +1,4 @@
+import { getRepoRoutingConnectionId } from '../../../../shared/execution-host'
 import { resolveStructuredWorkerAuthority } from '../../structured-worker-authority'
 import { QuirkyRuntimeWithAdoptTerminalOrphansFromInventory } from '../adoption/adopt-terminal-orphans-from-inventory'
 import type {
@@ -35,6 +36,11 @@ import { prepareOpenCodeModelStartupInputs } from '../../../opencode/opencode-mo
 import { resolveAgentStartupPlanInputs } from '../../../../shared/agent-startup-plan-inputs'
 
 import type { RuntimePtyWorktreeRecord } from '../../runtime-terminal-state-records'
+import {
+  activeSessionWorkspaceId,
+  resolveStoredWorkspaceContext,
+  type ActiveWorkspaceContext
+} from './active-worktree-context-fallback'
 
 import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 
@@ -137,14 +143,11 @@ export abstract class QuirkyRuntimeWithGetTerminalInteractiveWait extends Quirky
     return leaf?.worktreeId ?? this.getPtyRecordForPaneKey(paneKey)?.worktreeId ?? null
   }
 
-  // Prefer stored workspace selection, then the current renderer graph.
-  async resolveActiveWorktreeContext(): Promise<{
-    worktreeId: string
-    path: string
-    branch: string
-    displayName: string
-  } | null> {
-    let worktreeId = this.store?.getWorkspaceSession?.()?.activeWorktreeId ?? null
+  /** The focused workspace, preferring stored selection, then the renderer graph. */
+  async resolveActiveWorktreeContext(): Promise<ActiveWorkspaceContext | null> {
+    const session = this.store?.getWorkspaceSession?.()
+    const hostId = session?.activeWorkspaceExecutionHostId ?? undefined
+    let worktreeId = activeSessionWorkspaceId(session)
     if (!worktreeId && this.graphStatus === 'ready') {
       for (const tab of this.tabs.values()) {
         if (tab.activeLeafId && tab.worktreeId) {
@@ -165,7 +168,8 @@ export abstract class QuirkyRuntimeWithGetTerminalInteractiveWait extends Quirky
         displayName: resolved.displayName
       }
     } catch {
-      return null
+      // a remote worktree is not in the local catalog; project what the stored row knows
+      return resolveStoredWorkspaceContext(this.store, worktreeId, hostId)
     }
   }
 
@@ -179,12 +183,14 @@ export abstract class QuirkyRuntimeWithGetTerminalInteractiveWait extends Quirky
     }
     const live = this.getLivePtyForHandle(handle)
     const record = live?.record ?? this.handles.get(handle)
+    const pty =
+      live?.pty ??
+      (record?.ptyId ? this.ptysById.get(record.ptyId) : this.getRetainedHandlePty(handle))
+    if (pty?.incarnationId) {
+      return `${pty.ptyId}:${pty.incarnationId}`
+    }
     if (!record?.ptyId) {
       return this.getOrchestrationCompatibilitySshTerminal(handle)?.processIncarnation ?? null
-    }
-    const incarnationId = live?.pty.incarnationId ?? this.ptysById.get(record.ptyId)?.incarnationId
-    if (incarnationId) {
-      return `${record.ptyId}:${incarnationId}`
     }
     // Why: legacy providers may omit process incarnation; retain the prior restart-degraded fence.
     return `${this.runtimeId}:${record.ptyId}:${record.ptyGeneration}`
@@ -251,7 +257,7 @@ export abstract class QuirkyRuntimeWithGetTerminalInteractiveWait extends Quirky
     const repo = target.repo ? await this.resolveRepoSelector(target.repo) : null
     // SAFETY: Forward an absent target unchanged; the existing resolver owns validation.
     const workspace = repo
-      ? { repo, path: repo.path, connectionId: repo.connectionId }
+      ? { repo, path: repo.path, connectionId: getRepoRoutingConnectionId(repo) }
       : await this.resolveTerminalWorkspaceLaunchScope(target.worktree!)
     const platform = this.getAgentLaunchPlatformForWorkspace(workspace)
     const shell = resolveStartupShell(

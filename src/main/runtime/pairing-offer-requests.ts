@@ -1,3 +1,4 @@
+/** Pairing offers requested by this host's owner: the desktop's Settings and `quirky pair` mint the same offers. */
 import type {
   PairingCreateOfferParams,
   PairingCreateOfferResult
@@ -6,36 +7,37 @@ import { classifyRemotePairingHostname } from '../../shared/remote-pairing-addre
 import type { RuntimePairingReach } from '../../shared/runtime-pairing-reach'
 import { renderServePairingQr } from '../server/serve-pairing-output'
 import { NETWORK_EXPOSURE_FAILED_GUIDANCE } from './network-exposure-guidance'
+import { MOBILE_PAIRING_OFFER_TTL_MS, RUNTIME_PAIRING_OFFER_TTL_MS } from './pairing-offer-expiry'
 import { resolveAdvertisedPairingHostname } from './pairing-endpoint'
 import {
   getDefaultPairingAddress,
   type DefaultRouteInterfaceLookup
 } from './pairing-network-interfaces'
-import type { RuntimeDeviceGrant } from './rpc/rpc-caller-scope'
+import type { RuntimeDeviceGrant } from './rpc/rpc-method-permission'
 import type { RuntimeRpcPairing } from './runtime-rpc/runtime-rpc-pairing'
 import {
   pairingUnavailable,
-  type MobilePairingOffer,
-  type MobilePairingOfferAvailable,
-  type PairingOfferUnavailable
+  type MobilePairingOffer
 } from './runtime-rpc/runtime-rpc-pairing-types'
 import { getWindowsDefaultRouteInterfaceNames } from './windows-default-route-interfaces'
 
 export type PairingOfferServer = Pick<
   RuntimeRpcPairing,
-  'ensureNetworkExposure' | 'createPairingOffer'
+  'getNetworkExposureBindHost' | 'ensureNetworkExposure' | 'createPairingOffer'
 > & {
   createMobilePairingOffer(args: {
     address?: string | null
     name?: string
     rotate?: boolean
+    offerTtlMs?: number
+    retireUnexchangedTicket?: boolean
   }): Promise<MobilePairingOffer>
 }
 
 const NO_PAIRING_ADDRESS_GUIDANCE =
   'No reachable network address is available for pairing. Connect to Wi‑Fi or Tailscale, or pick an address manually.'
 
-// Only explicit this-computer intent plus a loopback address avoids widening; custom tunnel endpoints still need remote reach.
+// Why: only explicit this-computer intent plus a loopback address avoids widening; custom tunnel endpoints still need remote reach.
 function servesThisComputerOnly(reach: RuntimePairingReach | undefined, address: string): boolean {
   if (reach !== 'this-computer') {
     return false
@@ -44,22 +46,37 @@ function servesThisComputerOnly(reach: RuntimePairingReach | undefined, address:
   return hostname !== null && classifyRemotePairingHostname(hostname) === 'loopback'
 }
 
+async function pairingAddress(
+  server: PairingOfferServer,
+  address: string | undefined,
+  lookup: DefaultRouteInterfaceLookup
+): Promise<string | null> {
+  // Why: an explicit address supports overlay networks the default LAN candidate cannot reach.
+  return address ?? (await getDefaultPairingAddress(server.getNetworkExposureBindHost(), lookup))
+}
+
 export async function requestMobilePairingOffer(
   server: PairingOfferServer,
   args: {
     address?: string
     rotate?: boolean
+    // Unset leaves the offer without an expiry, as headless serve/quirkyd mint.
+    offerTtlMs?: number
+    retireUnexchangedTicket?: boolean
   },
   lookup: DefaultRouteInterfaceLookup = getWindowsDefaultRouteInterfaceNames
-): Promise<PairingOfferUnavailable | MobilePairingOfferAvailable> {
-  const ip = args.address ?? (await getDefaultPairingAddress(lookup))
+): Promise<MobilePairingOffer> {
+  const ip = await pairingAddress(server, args.address, lookup)
   if (!ip) {
     return pairingUnavailable('invalid_advertised_endpoint', NO_PAIRING_ADDRESS_GUIDANCE)
   }
+  // Why: reuse never-scanned tokens until explicit rotation; authenticated entries remain independent.
   return await server.createMobilePairingOffer({
     address: ip,
     rotate: args.rotate,
-    name: `Mobile ${new Date().toLocaleDateString()}`
+    name: `Mobile ${new Date().toLocaleDateString()}`,
+    offerTtlMs: args.offerTtlMs,
+    ...(args.retireUnexchangedTicket ? { retireUnexchangedTicket: true } : {})
   })
 }
 
@@ -70,14 +87,16 @@ export async function requestRuntimePairingOffer(
     rotate?: boolean
     reach?: RuntimePairingReach
     grants?: readonly RuntimeDeviceGrant[]
+    offerTtlMs?: number
+    retireUnexchangedTicket?: boolean
   },
   lookup: DefaultRouteInterfaceLookup = getWindowsDefaultRouteInterfaceNames
 ): Promise<ReturnType<PairingOfferServer['createPairingOffer']>> {
-  const ip = args.address ?? (await getDefaultPairingAddress(lookup))
+  const ip = await pairingAddress(server, args.address, lookup)
   if (!ip) {
     return pairingUnavailable('invalid_advertised_endpoint', NO_PAIRING_ADDRESS_GUIDANCE)
   }
-  // Widen before advertising remote reach; this-computer intent must not trigger the irreversible widening.
+  // Why: widen before advertising remote reach; this-computer intent must not trigger the irreversible widening (STA-2370).
   const thisComputerOnly = servesThisComputerOnly(args.reach, ip)
   if (!thisComputerOnly) {
     try {
@@ -90,14 +109,23 @@ export async function requestRuntimePairingOffer(
       return pairingUnavailable('network_exposure_failed', NETWORK_EXPOSURE_FAILED_GUIDANCE)
     }
   }
+  // Why: web/desktop runtime clients need full access instead of the phone allow-list.
   return server.createPairingOffer({
     address: ip,
     rotate: args.rotate,
     name: `Runtime ${new Date().toLocaleDateString()}`,
     scope: 'runtime',
+    // Why: persist local reach so local authentication cannot expose the next launch to the LAN.
     reach: thisComputerOnly ? 'this-computer' : 'network',
-    ...(args.grants !== undefined ? { grants: args.grants } : {})
+    grants: args.grants,
+    offerTtlMs: args.offerTtlMs,
+    ...(args.retireUnexchangedTicket ? { retireUnexchangedTicket: true } : {})
   })
+}
+
+// Why: a `quirky pair` code sits in terminal scrollback and logs, so it expires like a desktop UI offer.
+function ownerOfferTtlMs(params: PairingCreateOfferParams, defaultTtlMs: number): number {
+  return params.ttlSeconds === undefined ? defaultTtlMs : params.ttlSeconds * 1000
 }
 
 export async function createOwnerPairingOffer(
@@ -110,7 +138,9 @@ export async function createOwnerPairingOffer(
       server,
       {
         address: params.address,
-        rotate: params.rotate
+        rotate: params.rotate,
+        offerTtlMs: ownerOfferTtlMs(params, MOBILE_PAIRING_OFFER_TTL_MS),
+        retireUnexchangedTicket: true
       },
       lookup
     )
@@ -132,7 +162,9 @@ export async function createOwnerPairingOffer(
     {
       address: params.address,
       rotate: params.rotate,
-      grants: params.grantDesktopControl ? ['desktop-control'] : []
+      grants: params.grantDesktopControl ? ['desktop-control'] : [],
+      offerTtlMs: ownerOfferTtlMs(params, RUNTIME_PAIRING_OFFER_TTL_MS),
+      retireUnexchangedTicket: true
     },
     lookup
   )

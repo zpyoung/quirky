@@ -19,6 +19,7 @@ import {
   resolveExternalEditorLaunchSpec
 } from '../external-editor-launch'
 import { resolveOpenInEditorCommand } from '../open-in-editor-command'
+import { registerForwardedUrlOpenHandler } from './forwarded-url-open-handler'
 import { resolveRemoteSshEditorLaunchSpec } from '../remote-ssh-editor-launch'
 import { openPathInDefaultApp } from '../default-app-location-open'
 import { toSshExecutionHostId } from '../../shared/execution-host'
@@ -172,6 +173,8 @@ export function registerShellHandlers(
     (_event, request: ShellOpenExternalEditorRequest): Promise<ShellOpenExternalEditorResult> =>
       openInExternalEditor(store, request, listRuntimeEnvironments)
   )
+
+  registerForwardedUrlOpenHandler()
 
   ipcMain.handle('shell:openUrl', (_event, rawUrl: string) => {
     let parsed: URL

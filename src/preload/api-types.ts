@@ -76,10 +76,12 @@ import type { QuirkyUninstallApi } from './api/quirky-uninstall/quirky-uninstall
 import type { ShellApi } from './api/shell-api'
 import type { SpeechApi } from './api/speech/speech-api'
 import type { SshApi } from './api/ssh-api'
+import type { PlainSshTerminalApi } from './api/plain-ssh-terminal-bridge'
 import type { LegacyRelayBridgeApi } from './api/legacy-relay-bridge-api'
 import type { MemoryApi, StatsApi } from './api/stats-memory-api'
 import type { UiCommandEventApi } from './api/ui-command-event-api'
 import type { UiWindowApi } from './api/ui-window-api'
+import type { HistorySwipeUiApi } from './api/ui-history-swipe-api'
 import type { UpdaterApi } from './api/updater-api'
 import type { LedgerApi } from './api/ledger-api'
 import type { IssuesApi } from './api/issues-bridge'
@@ -164,7 +166,9 @@ export type PreloadApi = {
   nativeChat: NativeChatApi
   fs: FilesystemApi['fs']
   git: Merged<GitInspectionApi & GitOperationApi>
-  ui: Merged<UiCommandEventApi & UiWindowApi & UiActionBridgeApi & AgentActivityBridgeApi>
+  ui: Merged<
+    UiCommandEventApi & UiWindowApi & UiActionBridgeApi & AgentActivityBridgeApi & HistorySwipeUiApi
+  >
   runtime: RuntimeApi['runtime']
   runtimeEnvironments: RuntimeApi['runtimeEnvironments']
   rateLimits: RateLimitsApi
@@ -178,6 +182,8 @@ export type PreloadApi = {
   grokAccounts: GrokAccountsApi
   cursorAccounts: CursorAccountsApi
   ssh: SshApi
+  /** Desktop only: an unmanaged ssh login to a host whose move is blocked. */
+  plainSsh?: PlainSshTerminalApi
   /** COMPAT(legacy-relay-bridge): desktop-only, revisit 2027-01-15. */
   legacyRelayBridge?: LegacyRelayBridgeApi
   automations: AutomationsApi

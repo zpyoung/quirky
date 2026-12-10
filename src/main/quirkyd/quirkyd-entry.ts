@@ -36,17 +36,20 @@ import { installQuirkydStopRequestListeners } from './quirkyd-stop-request-liste
 import { prepareQuirkydManagedStop } from './quirkyd-managed-stop-admission'
 import type { QuirkydHandle, QuirkydOptions } from './quirkyd-start-contract'
 import { beginQuirkydIdleExit, bindQuirkydIdleShutdown } from './quirkyd-managed-idle-exit-host'
+import { startWorkspaceCleanupRunner } from '../workspace-cleanup-runner-startup'
 import { quirkydAutomationsKeepHostBusy, startQuirkydAutomations } from './quirkyd-automations'
 import {
   changedAiVaultSearchSettings,
   type AiVaultSearchSettings
 } from '../../shared/ai-vault-search-settings'
 import { stampRuntimeSourceEnv } from '../../shared/runtime-source-env'
-import { adoptWslHostLoginEnvironment } from './quirkyd-wsl-host-login-environment'
+import { adoptWslHostLoginEnvironmentLogged } from './quirkyd-wsl-host-login-environment'
 import { installQuirkydProcessErrorGuards } from './quirkyd-process-error-guards'
 import { quirkydWsPortOptions } from './quirkyd-ws-port-policy'
 import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../shared/layout-owner-switch'
 import { placeUnshownLiveTerminalsBestEffort } from '../runtime/terminal/adoption/unshown-live-terminal-placement'
+import { QUIRKY_SERVE_SUPERVISED_ENV } from '../../shared/serve-supervised-terminal-durability'
+import { startQuirkydEventLoopWatchdog } from '../server/quirkyd-event-loop-watchdog'
 
 export { parseArgs }
 
@@ -98,15 +101,23 @@ async function startQuirkydRuntime(
   options: QuirkydOptions,
   registerCleanup: (cleanup: QuirkydRuntimeCleanup) => void
 ): Promise<Pick<QuirkydHandle, 'readiness'>> {
+  // Read before startQuirkydDaemon consumes the supervised flag; only a supervised server exits on a long stall.
+  const eventLoopWatchdog = startQuirkydEventLoopWatchdog({
+    supervised: process.env[QUIRKY_SERVE_SUPERVISED_ENV] === '1'
+  })
+  registerCleanup(() => eventLoopWatchdog?.stop())
   // Started first so the login-shell probe overlaps the imports and store startup below.
-  const loginEnvironment = adoptWslHostLoginEnvironment().then(
-    (names) => {
-      if (names.length > 0) {
-        console.info(`[quirkyd] adopted login-shell variables: ${names.join(', ')}`)
-      }
-    },
-    (error: unknown) => console.warn('[quirkyd] could not adopt login-shell variables:', error)
-  )
+  const loginEnvironment = adoptWslHostLoginEnvironmentLogged()
+  const { startQuirkydDaemon, stopQuirkydDaemon } = await import('./quirkyd-daemon-supervision')
+  // The daemon and its PTYs inherit the adopted login env and nothing later startup writes, so it
+  // spawns as soon as that lands, in parallel with the imports, stores and hook server. Rejects only when supervised.
+  const daemonStartup = loginEnvironment.then(() => startQuirkydDaemon())
+  // Observed now: an early abort may never reach the await below.
+  void daemonStartup.catch(() => {})
+  // Registered first so it runs last: it must also cover an import that throws mid-spawn. Why
+  // disconnect and not shut down: the daemon must outlive this process, or a restart goes back to
+  // killing every running terminal.
+  registerCleanup(() => daemonStartup.catch(() => {}).then(() => stopQuirkydDaemon()))
   const { QuirkyRuntimeService } = await import('../runtime/quirky-runtime')
   const { QuirkyRuntimeRpcServer } = await import('../runtime/runtime-rpc')
   const { registerHeadlessPtyRuntime } = await import('../ipc/pty/register-headless-runtime')
@@ -117,7 +128,6 @@ async function startQuirkydRuntime(
   const { servePublishMode } = await import('../server/serve-pairing-readiness')
   const { buildQuirkydServeReadiness } = await import('./quirkyd-serve-readiness')
   const { createQuirkydProfileStateStartup } = await import('./quirkyd-profile-state-startup')
-  const { startQuirkydDaemon, stopQuirkydDaemon } = await import('./quirkyd-daemon-supervision')
   const { daemonOwnsFreshPersistentPtys } = await import('../daemon/daemon-provider-state')
   const { collectQuirkydHealth } = await import('./quirkyd-health')
   // Why importable here: the singleton's module tree never reaches Electron, and quirkyd supplies
@@ -139,13 +149,11 @@ async function startQuirkydRuntime(
     | undefined
   let uninstallHookStatusRepublish = (): void => {}
   let uninstallObservedStatusIdentity = (): void => {}
-  // Cleanups run in reverse: RPC, then recovery and watchers, then the final flush, then daemon.
+  // Cleanups run in reverse: RPC, then recovery and watchers, then the final flush; the daemon
+  // disconnect, registered above, runs last.
   registerCleanup(() => agentHookServer.stop())
   registerCleanup(() => uninstallHookStatusRepublish())
   registerCleanup(() => uninstallObservedStatusIdentity())
-  // Why disconnect and not shut down: the daemon must outlive this process, or an quirkyd
-  // restart goes back to killing every running terminal.
-  registerCleanup(() => stopQuirkydDaemon())
   registerCleanup(async () => {
     // A SQLite-backed quirkyd has no JSON mirror to absorb a debounced write after SIGTERM.
     if (profileStoreForShutdown) {
@@ -198,7 +206,7 @@ async function startQuirkydRuntime(
   // Why before the runtime and the PTY handlers: `setLocalPtyProvider` installs the daemon
   // adapter as THE local provider, and the registry's contract is that it lands before
   // registerPtyHandlers so the IPC layer routes through the daemon from the first call.
-  await startQuirkydDaemon()
+  await daemonStartup
 
   // Why a holder and not a direct reference: the index is installed after the runtime is
   // constructed, and the deps hook is only ever called later, from an RPC.
@@ -221,6 +229,9 @@ async function startQuirkydRuntime(
   })
 
   const { loadAgentSessionClaimSigner } = await import('../runtime/agent-session-claim-identity')
+  const { createQuirkydPairedEnvironmentOptions } =
+    await import('./quirkyd-paired-environment-options')
+  const pairedEnvironments = createQuirkydPairedEnvironmentOptions()
   const runtime = new QuirkyRuntimeService(profileStore, stats, {
     // Why persistent: the terminal daemon outlives quirkyd, so a per-process key would make a
     // restarted quirkyd unable to recognise (and adopt) the agent PTYs it already owns.
@@ -238,6 +249,8 @@ async function startQuirkydRuntime(
     // Why lazy: a daemon swap replaces the provider after construction, so an eager
     // reference would freeze the pre-daemon one.
     getLocalProvider: () => getLocalPtyProvider(),
+    // Why: a headless host is a Run home too; it places workers on its own paired servers.
+    ...pairedEnvironments.runtimeOptions,
     // Why the daemon predicate and not a constant: quirkyd now spawns the terminal daemon, so
     // its PTYs DO survive an quirkyd restart — but only while a daemon that owns fresh
     // sessions is installed. A failed or degraded launch has to answer false, and this reads
@@ -292,6 +305,12 @@ async function startQuirkydRuntime(
     () => runtime
   )
   registerCleanup(runtime.attachAgentStatusStore(agentHookServer))
+  const { installFirstWorkRenameHookSubscription } =
+    await import('../agent-hooks/first-work-rename-hook-subscription')
+  const { firstWorkRenameDeps } = await import('../agent-hooks/first-work-rename-runtime')
+  registerCleanup(
+    installFirstWorkRenameHookSubscription(firstWorkRenameDeps(profileStore, runtime))
+  )
 
   // Why the headless entry point rather than registerPtyHandlers directly: this is the
   // same call `--serve` makes, and it threads the store through. Without the store the
@@ -352,13 +371,24 @@ async function startQuirkydRuntime(
     // once a device has connected, so a loopback deployment would silently go wide one
     // restart after its first client paired.
     pinnedBindHost: bindHost,
+    serveNetworkSources: {
+      allowPublic: options.allowPublic === true,
+      refusePublic: options.refusePublic === true,
+      pairingAddress: options.pairingAddress ?? null
+    },
+    requireE2EEV2: options.requireE2EEV2 === true,
     webClientRoot: resolveQuirkydWebClientRoot(options.webClientRoot),
     ...quirkydWsPortOptions(options.port)
   })
+  pairedEnvironments.bindRpc(rpc)
   // Stops first: no RPC may write while the rest of the runtime is torn down.
   registerCleanup(() => rpc.stop())
   await rpc.start()
   startQuirkydAutomations(runtime, profileStore, registerCleanup)
+  const cleanupRunner = startWorkspaceCleanupRunner(runtime, profileStore)
+  if (cleanupRunner) {
+    registerCleanup(() => cleanupRunner.stop())
+  }
   console.error(`[quirkyd] ${describeQuirkydBindExposure(bindHost)}`)
 
   const readiness = await buildQuirkydServeReadiness({

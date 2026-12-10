@@ -1,16 +1,18 @@
+import { emulatorDevicePreference } from '../emulator/emulator-opening-preference'
 import type { BrowserWindow } from 'electron'
 import type { EmulatorBridge } from '../emulator/emulator-bridge'
 import { EmulatorError } from '../emulator/emulator-errors'
 import {
   disabledEmulatorAvailability,
-  EMULATOR_DISABLED_MESSAGE,
   inspectEmulatorAvailability,
   type EmulatorAvailability
 } from '../emulator/emulator-availability'
-import { resolveDefaultAttachDevice } from '../emulator/emulator-default-attach-device'
+import { EMULATOR_DISABLED_MESSAGE } from '../emulator/emulator-attach-messages'
+import { RuntimeEmulatorAttach, type RuntimeEmulatorAttachParams } from './runtime-emulator-attach'
 import { setConfiguredAndroidSdkPath } from '../emulator/android/android-sdk-host-discovery'
 import type { EmulatorGesturePoint } from '../emulator/emulator-gesture-sender'
-import type { EmulatorSessionInfo } from '../emulator/emulator-types'
+import { assertWorktreeInputNotShadowedByDeviceHub } from '../emulator/emulator-pane-input-check'
+import type { EmulatorActiveSession, EmulatorSessionInfo } from '../emulator/emulator-types'
 import type { SimulatorDevice } from '../emulator/simctl-simulator-devices'
 import type { EmulatorDevice } from '../emulator/backends/emulator-backend'
 import type { GlobalSettings } from '../../shared/global-settings-types'
@@ -18,7 +20,11 @@ import type { GlobalSettings } from '../../shared/global-settings-types'
 // Settings slice the emulator surface needs; keeps the host contract honest (no widening cast).
 type EmulatorHostSettings = Pick<
   GlobalSettings,
-  'mobileEmulatorEnabled' | 'mobileEmulatorDefaultDeviceUdid' | 'androidSdkPath'
+  | 'mobileEmulatorEnabled'
+  | 'mobileEmulatorDefaultDeviceUdid'
+  | 'androidSdkPath'
+  | 'mobileEmulatorOpeningMode'
+  | 'mobileEmulatorRecentDevices'
 >
 
 // Why: dedicated file for "one surface" separation (emulator), parallel to quirky-runtime-browser.ts. Keeps QuirkyRuntimeService focused; emulator routing easy to scan. No max-lines disable (split further if grows; per AGENTS + plan Phase 3).
@@ -28,6 +34,7 @@ export type RuntimeEmulatorCommandHost = {
   resolveEmulatorCleanupWorkspaceId(selector: string): Promise<string>
   getAuthoritativeWindow(): BrowserWindow
   getSettings(): EmulatorHostSettings
+  updateEmulatorSettings?(updates: Pick<GlobalSettings, 'mobileEmulatorRecentDevices'>): void
 }
 
 type EmulatorTargetParams = { device?: string; emulator?: string; worktree?: string }
@@ -39,7 +46,19 @@ function assertEmulatorEnabled(settings: EmulatorHostSettings): void {
 }
 
 export class RuntimeEmulatorCommands {
-  constructor(private readonly host: RuntimeEmulatorCommandHost) {}
+  private readonly attachCommands: RuntimeEmulatorAttach
+  constructor(private readonly host: RuntimeEmulatorCommandHost) {
+    this.attachCommands = new RuntimeEmulatorAttach(
+      host,
+      () => this.requireEmulatorBridge(),
+      (worktreeId, info, focus) => {
+        this.notifyRendererEmulatorAutoAttach(worktreeId, info)
+        if (focus) {
+          this.notifyRendererEmulatorPaneFocus(worktreeId)
+        }
+      }
+    )
+  }
 
   private requireEmulatorBridge(): EmulatorBridge {
     const bridge = this.host.getEmulatorBridge()
@@ -126,6 +145,13 @@ export class RuntimeEmulatorCommands {
     return RuntimeEmulatorCommands.OK
   }
 
+  // Pane touches skip main, so the pane asks whether the active simulator still accepts input.
+  async emulatorCheckInput(params: { worktree?: string }): Promise<{ ok: true }> {
+    const worktreeId = await this.resolveWorktreeId(params.worktree)
+    await assertWorktreeInputNotShadowedByDeviceHub(this.requireEmulatorBridge(), worktreeId)
+    return RuntimeEmulatorCommands.OK
+  }
+
   async emulatorExec(params: {
     command: string
     device?: string
@@ -141,78 +167,16 @@ export class RuntimeEmulatorCommands {
     })
   }
 
-  async emulatorAttach(params: {
-    device?: string
-    worktree?: string
-    focus?: boolean
-  }): Promise<{ attached: boolean; info?: EmulatorSessionInfo }> {
-    const settings = this.host.getSettings()
-    assertEmulatorEnabled(settings)
-    const bridge = this.requireEmulatorBridge()
-    let device = params.device ?? settings.mobileEmulatorDefaultDeviceUdid ?? undefined
-    if (!device) {
-      device = await resolveDefaultAttachDevice(bridge)
-    }
-    if (!device) {
-      throw new EmulatorError(
-        'emulator_device_not_found',
-        'No emulator device specified. Choose a default device in Settings > Mobile Emulator or pass a device.'
-      )
-    }
-    const worktreeId = await this.resolveWorktreeId(params.worktree)
-    if (worktreeId) {
-      const reusable = await bridge.getReusableActiveForWorktree(worktreeId, device)
-      if (reusable) {
-        // Why: renderer remounts should reconnect to the existing stream, not
-        // kill it and create the stream-disconnected reload loop users see.
-        this.notifyRendererEmulatorAutoAttach(worktreeId, reusable)
-        if (params.focus) {
-          this.notifyRendererEmulatorPaneFocus(worktreeId)
-        }
-        return { attached: true, info: reusable }
-      }
-      // A different requested device is an explicit switch; the bridge keeps a
-      // slow-to-boot Android emulator alive for instant switch-back.
-      await bridge.stopActiveForSwitch(worktreeId)
-    }
-    const lease = await bridge.acquireHelperForDevice(device)
-    const { info } = lease
-    if (worktreeId) {
-      try {
-        const currentWorktreeId = await this.resolveWorktreeId(params.worktree)
-        if (currentWorktreeId !== worktreeId) {
-          throw new EmulatorError(
-            'emulator_no_active',
-            'The workspace changed while the emulator was starting. Reattach the emulator.'
-          )
-        }
-      } catch (error) {
-        // Why: the workspace can disappear while a slow Android device boots.
-        await lease.release({ cleanupIfUnused: true }).catch(() => {})
-        if (error instanceof Error && error.message === 'selector_not_found') {
-          throw new EmulatorError(
-            'emulator_no_active',
-            'The workspace changed while the emulator was starting. Reattach the emulator.'
-          )
-        }
-        throw error
-      }
-      bridge.registerActiveEmulator(worktreeId, info, { managed: true })
-      await lease.release()
-      this.notifyRendererEmulatorAutoAttach(worktreeId, info)
-      if (params.focus) {
-        this.notifyRendererEmulatorPaneFocus(worktreeId)
-      }
-    } else {
-      await lease.release()
-    }
-    // Default: no auto steal (mirror browser tab create/switch). --focus sends emulator:pane-focus only when requested.
-    return { attached: true, info }
+  emulatorAttach(params: RuntimeEmulatorAttachParams) {
+    return this.attachCommands.attach(params)
   }
 
-  async emulatorList(_params: { worktree?: string } = {}): Promise<unknown> {
+  async emulatorList(
+    params: { worktree?: string } = {}
+  ): Promise<{ sessions: EmulatorActiveSession[] }> {
     const bridge = this.requireEmulatorBridge()
-    return bridge.listRunningHelpers()
+    const worktreeId = await this.resolveWorktreeId(params.worktree)
+    return { sessions: bridge.listActiveSessions(worktreeId) }
   }
 
   async emulatorUnregisterActive(params: { worktree?: string }): Promise<{ ok: true }> {
@@ -243,8 +207,22 @@ export class RuntimeEmulatorCommands {
   // Why: unified device inventory across backends (iOS simulators + Android
   // devices/AVDs) for the cross-platform `quirky emulator devices` command.
   async emulatorListDevices(_params: { worktree?: string } = {}): Promise<EmulatorDevice[]> {
-    assertEmulatorEnabled(this.host.getSettings())
-    return this.requireEmulatorBridge().listAllDevices()
+    const settings = this.host.getSettings()
+    assertEmulatorEnabled(settings)
+    const recent = settings.mobileEmulatorRecentDevices ?? []
+    const devices = await this.requireEmulatorBridge().listAllDevices()
+    return devices.map((device) => {
+      const identity = emulatorDevicePreference(device)
+      const remembered = recent.find(
+        (item) =>
+          item.backend === identity?.backend &&
+          item.kind === identity.kind &&
+          item.id === identity.id
+      )
+      return remembered && (!device.lastUsedAt || remembered.lastUsedAt > device.lastUsedAt)
+        ? { ...device, lastUsedAt: remembered.lastUsedAt }
+        : device
+    })
   }
 
   private async resolveWorktreeId(worktree?: string): Promise<string | undefined> {

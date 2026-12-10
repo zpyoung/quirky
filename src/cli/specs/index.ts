@@ -35,8 +35,10 @@ import { SEARCH_COMMAND_SPECS } from './search'
 import { PROFILE_STATE_COMMAND_SPECS } from './profile-state'
 import { REFERENCE_COMMAND_SPECS } from './reference'
 import { TAG_COMMAND_SPECS } from './tag'
+import { WORKSPACE_CLEANUP_COMMAND_SPECS } from './workspace-cleanup'
 import { REVIEW_COMMAND_SPECS } from './review'
 import { AVATAR_COMMAND_SPECS } from './avatar'
+import { PAIR_COMMAND_SPECS } from './pair'
 import { ADMIN_COMMAND_SPECS } from './admin'
 import { CHAT_COMMAND_SPECS } from './chat'
 import { EVENTS_COMMAND_SPECS } from './events'
@@ -45,14 +47,15 @@ import { buildGeneratedCommands } from '../public-cli/generated-commands'
 import { PUBLIC_METHOD_SPECS } from '../../shared/public-rpc/public-methods'
 import { VIEW_COMMAND_SPECS } from './view'
 import { BRAINSTORM_COMMAND_SPECS } from './brainstorm'
-import { PAIR_COMMAND_SPECS } from './pair'
 
 const HAND_WRITTEN_COMMAND_SPECS: CommandSpec[] = [
   ...CORE_COMMAND_SPECS,
   ...REFERENCE_COMMAND_SPECS,
   ...TAG_COMMAND_SPECS,
+  ...WORKSPACE_CLEANUP_COMMAND_SPECS,
   ...REVIEW_COMMAND_SPECS,
   ...AVATAR_COMMAND_SPECS,
+  ...PAIR_COMMAND_SPECS,
   ...ASK_COMMAND_SPECS,
   ...CONSULT_COMMAND_SPECS,
   ...HEIMDALL_COMMAND_SPECS,
@@ -91,8 +94,7 @@ const HAND_WRITTEN_COMMAND_SPECS: CommandSpec[] = [
   ...PUBLIC_CLI_COMMAND_SPECS,
   ...EVENTS_COMMAND_SPECS,
   ...CHAT_COMMAND_SPECS,
-  ...ADMIN_COMMAND_SPECS,
-  ...PAIR_COMMAND_SPECS
+  ...ADMIN_COMMAND_SPECS
 ]
 
 const HAND_WRITTEN_PATHS: ReadonlySet<string> = new Set(

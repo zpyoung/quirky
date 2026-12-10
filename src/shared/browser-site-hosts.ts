@@ -1,0 +1,22 @@
+// Chase's sign-in script sends any Electron UA to its "System Requirements" page.
+const CHROME_SHAPED_SITE_DOMAINS = ['chase.com']
+// Coupang, Danawa and SSG answer a top-level Electron request UA with a 403 bot-block page.
+const CHROME_SHAPED_TOP_LEVEL_DOMAINS = ['coupang.com', 'danawa.com', 'ssg.com']
+// Teams' server sends Electron request UAs to a blank page; its page script accepts them.
+const TEAMS_HOSTS = new Set(['teams.microsoft.com', 'teams.live.com', 'teams.cloud.microsoft'])
+
+function matchesDomain(hostname: string, domains: readonly string[]): boolean {
+  return domains.some((domain) => hostname === domain || hostname.endsWith(`.${domain}`))
+}
+
+/** `hostname` is lowercase. */
+export function isChromeShapedSiteHost(hostname: string): boolean {
+  return (
+    matchesDomain(hostname, CHROME_SHAPED_SITE_DOMAINS) ||
+    matchesDomain(hostname, CHROME_SHAPED_TOP_LEVEL_DOMAINS)
+  )
+}
+
+export function isTeamsHost(hostname: string): boolean {
+  return TEAMS_HOSTS.has(hostname)
+}

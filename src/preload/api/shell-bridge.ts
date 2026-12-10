@@ -1,5 +1,9 @@
 import { ipcRenderer } from 'electron'
 import type {
+  ForwardedUrlOpenRequest,
+  ForwardedUrlOpenResult
+} from '../../shared/forwarded-url-open'
+import type {
   ShellOpenExternalEditorRequest,
   ShellOpenExternalEditorResult,
   ShellOpenFileResult,
@@ -25,6 +29,9 @@ export const shellApi = {
     ipcRenderer.invoke('shell:openInExternalEditor', request),
 
   openUrl: (url: string): Promise<void> => ipcRenderer.invoke('shell:openUrl', url),
+
+  openForwardedUrl: (request: ForwardedUrlOpenRequest): Promise<ForwardedUrlOpenResult> =>
+    ipcRenderer.invoke('shell:openForwardedUrl', request),
 
   openFilePath: (
     path: string,

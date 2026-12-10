@@ -23,6 +23,7 @@ import { printHelp } from './help'
 import type { RuntimeClient } from './runtime-client'
 import { COMMAND_SPECS } from './specs'
 import { resolveOrchestrationCliExecutable } from './runtime/orchestration-recovery-command'
+import { describeRemoteServerSelection } from './remote-server-selection'
 import { refuseConflictingSessionCallerFlags } from './session-caller-flags'
 import { ignoresRemoteSelection } from './remote-selection-scope'
 import {
@@ -211,20 +212,18 @@ export async function main(
   } catch (error) {
     const worktreeSelector = parsed.flags.get('worktree')
     const repoSelector = parsed.flags.get('repo')
-    const hostFlag = parsed.flags.get('host')
+    const remoteServer =
+      ignoresRemoteSelection(parsed.commandPath) ||
+      isLocalEnvironmentSelector(parsed.flags.get('environment'))
+        ? undefined
+        : describeRemoteServerSelection(parsed.flags)
     reportCliError(error, json, {
       commandPath: parsed.commandPath,
       rawArgs: argv,
       ...(typeof worktreeSelector === 'string' ? { worktreeSelector } : {}),
       ...(typeof repoSelector === 'string' ? { repoSelector } : {}),
-      remoteServerSelected:
-        !isLocalEnvironmentSelector(parsed.flags.get('environment')) &&
-        (parsed.flags.has('environment') ||
-          parsed.flags.has('pairing-code') ||
-          (typeof hostFlag === 'string' && hostFlag.startsWith('runtime:')) ||
-          Boolean(
-            process.env.QUIRKY_ENVIRONMENT?.trim() || process.env.QUIRKY_PAIRING_CODE?.trim()
-          ))
+      remoteServerSelected: remoteServer !== undefined,
+      remoteServer
     })
     process.exitCode = exitCodeFor(error)
   }

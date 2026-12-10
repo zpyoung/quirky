@@ -2,18 +2,29 @@ import { afterEach, describe, expect, it, vi, type Mock } from 'vitest'
 import path from 'node:path'
 import { scanWorkspacePorts } from './local-workspace-port-scanner'
 import { attributePortToWorkspace, isContainerProcess } from './local-workspace-port-attribution'
-import { parseLsofListeningOutput, parseProcNetTcp } from './local-workspace-platform-port-scanner'
+import { parseLsofListeningOutput } from './local-workspace-platform-port-scanner'
+import { parseProcNetTcp } from './linux-proc-net-listeners'
 import { resetWorkspacePortScanTimeoutBackoffForTests } from './local-workspace-port-scan-state'
 import { PortScanCommandTimeoutError } from './port-scan-command-protocol'
 
 const runPortScanCommandMock = vi.hoisted(() => vi.fn())
+let netstatAvailable = true
 
 vi.mock('./port-scan-command-client', () => ({
-  runPortScanCommand: runPortScanCommandMock,
+  runPortScanCommand: (command: string, args: string[], operation?: string) =>
+    command === '/usr/sbin/netstat'
+      ? netstatAvailable
+        ? Promise.resolve({
+            stdout:
+              'Active Internet connections (including servers)\nProto Recv-Q Send-Q Local Address Foreign Address (state)\ntcp4 0 0 127.0.0.1.5173 *.* LISTEN\n',
+            spawnMs: 5
+          })
+        : Promise.reject(new Error('netstat unavailable'))
+      : runPortScanCommandMock(command, args, operation),
   isPortScanWorkerUnavailableError: () => false
 }))
 
-const LSOF_LISTEN_OUTPUT = ['p123', 'cnode', 'n127.0.0.1:5173'].join('\n')
+const LSOF_LISTEN_OUTPUT = ['p123', 'cnode', 'd0x1', 'n127.0.0.1:5173'].join('\n')
 
 function urlWatcherStub(): { lookup: () => undefined; reconcileScan: Mock } {
   return { lookup: () => undefined, reconcileScan: vi.fn() }
@@ -91,7 +102,8 @@ describe('local workspace port scanner parsing', () => {
       [
         '  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode',
         '   0: 0100007F:0BB8 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1000 0 12345 1 0000000000000000 100 0 0 10 0'
-      ].join('\n')
+      ].join('\n'),
+      1000
     )
 
     expect(ports).toEqual([{ host: '127.0.0.1', port: 3000, inode: 12345 }])
@@ -103,7 +115,8 @@ describe('local workspace port scanner parsing', () => {
       [
         '  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode',
         '   0: 0100007F:0BB8 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1000 0 12345'
-      ].join('\n')
+      ].join('\n'),
+      1000
     )
     const usedWhitespaceFieldSplit = splitSpy.mock.calls.some(
       ([separator]) => separator instanceof RegExp && separator.source.includes('\\s+')
@@ -188,7 +201,7 @@ describe('scanWorkspacePorts attribution work', () => {
     const win32ResolveSpy = vi.spyOn(path.win32, 'resolve')
     const posixResolveSpy = vi.spyOn(path.posix, 'resolve')
     runPortScanCommandMock.mockImplementation(async (command: string, args: string[]) => {
-      if (command === 'lsof' && args.includes('-iTCP')) {
+      if (command === '/usr/sbin/lsof' && args.includes('-iTCP')) {
         return {
           stdout: ['p123', 'cnode', 'n127.0.0.1:3000', 'p124', 'cnode', 'n127.0.0.1:3001'].join(
             '\n'
@@ -196,13 +209,13 @@ describe('scanWorkspacePorts attribution work', () => {
           spawnMs: 5
         }
       }
-      if (command === 'lsof') {
+      if (command === '/usr/sbin/lsof') {
         return {
           stdout: ['p123', 'n/repo/service', 'p124', 'n/repo/worktrees/feature/app'].join('\n'),
           spawnMs: 5
         }
       }
-      if (command === 'ps') {
+      if (command === '/bin/ps') {
         return {
           stdout: [
             '123 node /repo/service/server.js',
@@ -238,10 +251,10 @@ describe('scanWorkspacePorts lsof flags', () => {
   it('runs both macOS lsof commands without blocking on mounted file systems', async () => {
     vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
     runPortScanCommandMock.mockImplementation(async (command: string, args: string[]) => {
-      if (command === 'lsof' && args.includes('-iTCP')) {
+      if (command === '/usr/sbin/lsof' && args.includes('-iTCP')) {
         return { stdout: 'p123\ncnode\nd0x1\nn127.0.0.1:3000\n', spawnMs: 5 }
       }
-      if (command === 'lsof') {
+      if (command === '/usr/sbin/lsof') {
         return { stdout: 'p123\nfcwd\nn/repo/service\n', spawnMs: 5 }
       }
       return { stdout: '123 node /repo/service/server.js\n', spawnMs: 5 }
@@ -250,11 +263,11 @@ describe('scanWorkspacePorts lsof flags', () => {
     const scan = await scanWorkspacePorts(worktrees, urlWatcherStub())
 
     const lsofArgs = runPortScanCommandMock.mock.calls
-      .filter(([command]) => command === 'lsof')
+      .filter(([command]) => command === '/usr/sbin/lsof')
       .map(([, args]) => args)
     expect(lsofArgs).toEqual([
-      ['-b', '-w', '-nP', '-iTCP', '-sTCP:LISTEN', '-F', 'pcnd'],
-      ['-b', '-w', '-a', '-p', '123', '-d', 'cwd', '-Fn']
+      ['-O', '-b', '-w', '-nP', '-iTCP', '-sTCP:LISTEN', '-F', 'pcnd'],
+      ['-O', '-b', '-w', '-a', '-p', '123', '-d', 'cwd', '-Fn']
     ])
     expect(scan.ports).toEqual([
       expect.objectContaining({
@@ -268,6 +281,7 @@ describe('scanWorkspacePorts lsof flags', () => {
 
 describe('scanWorkspacePorts command timeout', () => {
   afterEach(() => {
+    netstatAvailable = true
     vi.useRealTimers()
     resetWorkspacePortScanTimeoutBackoffForTests()
     vi.restoreAllMocks()
@@ -275,6 +289,7 @@ describe('scanWorkspacePorts command timeout', () => {
   })
 
   it('returns an unavailable scan when lsof never reports completion', async () => {
+    netstatAvailable = false
     vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
     runPortScanCommandMock.mockRejectedValue(
       new PortScanCommandTimeoutError('lsof timed out after 4000ms')
@@ -288,6 +303,7 @@ describe('scanWorkspacePorts command timeout', () => {
   })
 
   it('backs off after a command timeout instead of launching lsof on every scan tick', async () => {
+    netstatAvailable = false
     vi.useFakeTimers()
     vi.setSystemTime(1_000)
     vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
@@ -376,10 +392,10 @@ describe('scanWorkspacePorts with delayed process creation', () => {
   it('re-probes metadata on the scan after a skip instead of degrading forever', async () => {
     vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
     runPortScanCommandMock.mockImplementation(async (command: string, args: string[]) => {
-      if (command === 'lsof' && args.includes('-iTCP')) {
+      if (command === '/usr/sbin/lsof' && args.includes('-iTCP')) {
         return { stdout: LSOF_LISTEN_OUTPUT, spawnMs: 4_200 }
       }
-      if (command === 'lsof') {
+      if (command === '/usr/sbin/lsof') {
         return { stdout: ['p123', 'n/repo'].join('\n'), spawnMs: 4_200 }
       }
       return { stdout: '123 node /repo/server.js', spawnMs: 4_200 }
@@ -425,11 +441,11 @@ describe('scanWorkspacePorts with delayed process creation', () => {
     // remembered metadata, so a stable pid would hide whether this scan skipped the probe or not.
     let listenerPid = 123
     runPortScanCommandMock.mockImplementation(async (command: string, args: string[]) => {
-      if (command === 'lsof' && args.includes('-iTCP')) {
+      if (command === '/usr/sbin/lsof' && args.includes('-iTCP')) {
         listenerPid += 1
         return { stdout: `p${listenerPid}\ncnode\nn127.0.0.1:5173`, spawnMs: 4_200 }
       }
-      if (command === 'lsof') {
+      if (command === '/usr/sbin/lsof') {
         return { stdout: [`p${listenerPid}`, 'n/repo'].join('\n'), spawnMs: 4_200 }
       }
       return { stdout: `${listenerPid} node /repo/server.js`, spawnMs: 4_200 }
@@ -446,10 +462,10 @@ describe('scanWorkspacePorts with delayed process creation', () => {
   it('serves an unchanged listener from remembered metadata instead of re-probing', async () => {
     vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
     runPortScanCommandMock.mockImplementation(async (command: string, args: string[]) => {
-      if (command === 'lsof' && args.includes('-iTCP')) {
+      if (command === '/usr/sbin/lsof' && args.includes('-iTCP')) {
         return { stdout: LSOF_LISTEN_OUTPUT, spawnMs: 5 }
       }
-      if (command === 'lsof') {
+      if (command === '/usr/sbin/lsof') {
         return { stdout: ['p123', 'n/repo'].join('\n'), spawnMs: 5 }
       }
       return { stdout: '123 node /repo/server.js', spawnMs: 5 }
@@ -470,7 +486,7 @@ describe('scanWorkspacePorts with delayed process creation', () => {
     let secondSocket = 'd0xbbbb'
     let cwd = '/repo'
     runPortScanCommandMock.mockImplementation(async (command: string, args: string[]) => {
-      if (command === 'lsof' && args.includes('-iTCP')) {
+      if (command === '/usr/sbin/lsof' && args.includes('-iTCP')) {
         return {
           stdout: [
             'p123',
@@ -485,7 +501,7 @@ describe('scanWorkspacePorts with delayed process creation', () => {
           spawnMs: 5
         }
       }
-      if (command === 'lsof') {
+      if (command === '/usr/sbin/lsof') {
         return { stdout: ['p123', `n${cwd}`].join('\n'), spawnMs: 5 }
       }
       return { stdout: `123 node ${cwd}/server.js`, spawnMs: 5 }
@@ -507,10 +523,10 @@ describe('scanWorkspacePorts with delayed process creation', () => {
   it('always probes metadata for a requireMetadata scan, even when the cache is warm', async () => {
     vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
     runPortScanCommandMock.mockImplementation(async (command: string, args: string[]) => {
-      if (command === 'lsof' && args.includes('-iTCP')) {
+      if (command === '/usr/sbin/lsof' && args.includes('-iTCP')) {
         return { stdout: LSOF_LISTEN_OUTPUT, spawnMs: 5 }
       }
-      if (command === 'lsof') {
+      if (command === '/usr/sbin/lsof') {
         return { stdout: ['p123', 'n/repo'].join('\n'), spawnMs: 5 }
       }
       return { stdout: '123 node /repo/server.js', spawnMs: 5 }
@@ -528,14 +544,14 @@ describe('scanWorkspacePorts with delayed process creation', () => {
     expect(runPortScanCommandMock).toHaveBeenCalledTimes(7)
   })
 
-  it('re-probes when a recycled pid is running a different process', async () => {
+  it('re-probes absent socket identities and recycled pids', async () => {
     vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
     let processName = 'node'
     runPortScanCommandMock.mockImplementation(async (command: string, args: string[]) => {
-      if (command === 'lsof' && args.includes('-iTCP')) {
+      if (command === '/usr/sbin/lsof' && args.includes('-iTCP')) {
         return { stdout: `p123\nc${processName}\nn127.0.0.1:5173`, spawnMs: 5 }
       }
-      if (command === 'lsof') {
+      if (command === '/usr/sbin/lsof') {
         return { stdout: ['p123', 'n/repo'].join('\n'), spawnMs: 5 }
       }
       return { stdout: `123 ${processName} /repo/server.js`, spawnMs: 5 }
@@ -544,21 +560,24 @@ describe('scanWorkspacePorts with delayed process creation', () => {
     await scanWorkspacePorts(worktrees, urlWatcherStub())
     expect(runPortScanCommandMock).toHaveBeenCalledTimes(3)
 
+    await scanWorkspacePorts(worktrees, urlWatcherStub())
+    expect(runPortScanCommandMock).toHaveBeenCalledTimes(6)
+
     // Same pid and address, different process: the remembered metadata must not be reused.
     processName = 'python3'
     await scanWorkspacePorts(worktrees, urlWatcherStub())
 
-    expect(runPortScanCommandMock).toHaveBeenCalledTimes(6)
+    expect(runPortScanCommandMock).toHaveBeenCalledTimes(9)
   })
 
   it('re-probes when the same pid and name listen through a different socket', async () => {
     vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
     let socketId = '0x1'
     runPortScanCommandMock.mockImplementation(async (command: string, args: string[]) => {
-      if (command === 'lsof' && args.includes('-iTCP')) {
+      if (command === '/usr/sbin/lsof' && args.includes('-iTCP')) {
         return { stdout: `p123\ncnode\nf18\nd${socketId}\nn127.0.0.1:5173`, spawnMs: 5 }
       }
-      if (command === 'lsof') {
+      if (command === '/usr/sbin/lsof') {
         return { stdout: ['p123', 'n/repo'].join('\n'), spawnMs: 5 }
       }
       return { stdout: '123 node /repo/server.js', spawnMs: 5 }
@@ -579,10 +598,10 @@ describe('scanWorkspacePorts with delayed process creation', () => {
     vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
     let cwd = '/repo'
     runPortScanCommandMock.mockImplementation(async (command: string, args: string[]) => {
-      if (command === 'lsof' && args.includes('-iTCP')) {
+      if (command === '/usr/sbin/lsof' && args.includes('-iTCP')) {
         return { stdout: LSOF_LISTEN_OUTPUT, spawnMs: 5 }
       }
-      if (command === 'lsof') {
+      if (command === '/usr/sbin/lsof') {
         return { stdout: ['p123', `n${cwd}`].join('\n'), spawnMs: 5 }
       }
       return { stdout: '123 node server.js', spawnMs: 5 }
@@ -611,10 +630,13 @@ describe('scanWorkspacePorts with delayed process creation', () => {
     vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
     let listenSpawnMs = 5
     runPortScanCommandMock.mockImplementation(async (command: string, args: string[]) => {
-      if (command === 'lsof' && args.includes('-iTCP')) {
+      if (command === '/usr/sbin/lsof' && args.includes('-iTCP')) {
         return { stdout: LSOF_LISTEN_OUTPUT, spawnMs: listenSpawnMs }
       }
-      return { stdout: command === 'lsof' ? ['p123', 'n/repo'].join('\n') : '', spawnMs: 5 }
+      return {
+        stdout: command === '/usr/sbin/lsof' ? ['p123', 'n/repo'].join('\n') : '',
+        spawnMs: 5
+      }
     })
 
     const full = await scanWorkspacePorts(worktrees, urlWatcherStub())
@@ -630,10 +652,13 @@ describe('scanWorkspacePorts with delayed process creation', () => {
     let listenOutput = LSOF_LISTEN_OUTPUT
     let listenSpawnMs = 5
     runPortScanCommandMock.mockImplementation(async (command: string, args: string[]) => {
-      if (command === 'lsof' && args.includes('-iTCP')) {
+      if (command === '/usr/sbin/lsof' && args.includes('-iTCP')) {
         return { stdout: listenOutput, spawnMs: listenSpawnMs }
       }
-      return { stdout: command === 'lsof' ? ['p123', 'n/repo'].join('\n') : '', spawnMs: 5 }
+      return {
+        stdout: command === '/usr/sbin/lsof' ? ['p123', 'n/repo'].join('\n') : '',
+        spawnMs: 5
+      }
     })
 
     await scanWorkspacePorts(worktrees, urlWatcherStub())
@@ -648,10 +673,10 @@ describe('scanWorkspacePorts with delayed process creation', () => {
 /** Darwin scan where every spawn stalls past the metadata-skip threshold. */
 function mockStalledDarwinScan(): void {
   runPortScanCommandMock.mockImplementation(async (command: string, args: string[]) => {
-    if (command === 'lsof' && args.includes('-iTCP')) {
+    if (command === '/usr/sbin/lsof' && args.includes('-iTCP')) {
       return { stdout: LSOF_LISTEN_OUTPUT, spawnMs: 4_200 }
     }
-    if (command === 'lsof') {
+    if (command === '/usr/sbin/lsof') {
       return { stdout: ['p123', 'n/repo'].join('\n'), spawnMs: 4_200 }
     }
     return { stdout: '123 node /repo/server.js', spawnMs: 4_200 }

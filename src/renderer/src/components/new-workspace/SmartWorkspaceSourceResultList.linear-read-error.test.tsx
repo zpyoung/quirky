@@ -8,6 +8,7 @@ import type { LinearIssue } from '../../../../shared/linear/issue-types'
 import type { LinearConnectionStatus } from '../../../../shared/linear/workspace-types'
 import type { Repo } from '../../../../shared/repo-types'
 import { Command } from '@/components/ui/command'
+import { getEnvironmentRuntimeContextKey } from '@/lib/provider-runtime-context'
 import {
   referenceLinearIssue,
   referenceRepo
@@ -23,9 +24,12 @@ const mocks = vi.hoisted(() => {
     selectedWorkspaceId: 'workspace-1'
   }
   return {
+    readLinearStatus: vi.fn<() => Promise<LinearConnectionStatus>>(),
     state: {
       checkLinearConnection: vi.fn(),
       linearStatus,
+      // The repo's own host: its status refresh reaches the composer's host-scoped read.
+      linearStatusContextKey: 'runtime:env-1#0',
       linearStatusChecked: true,
       settings: null,
       preflightStatus: null,
@@ -38,6 +42,9 @@ const mocks = vi.hoisted(() => {
 })
 vi.mock('@/store', () => ({
   useAppStore: (selector: (state: typeof mocks.state) => unknown) => selector(mocks.state)
+}))
+vi.mock('@/runtime/runtime-linear-client', () => ({
+  linearStatus: mocks.readLinearStatus
 }))
 vi.mock('@/lib/local-preflight-context', () => ({
   getLocalPreflightContext: () => ({}),
@@ -82,6 +89,7 @@ describe('composer Linear read errors', () => {
   afterEach(cleanup)
 
   it('shows the read credential error on the Linear tab only, and a successful search clears it', async () => {
+    mocks.readLinearStatus.mockResolvedValue(mocks.state.linearStatus)
     mocks.state.searchLinearIssues.mockImplementation(async (query) => {
       if (query === 'broken') {
         throw new Error(credentialDecryptionMessage('Linear'))
@@ -103,6 +111,8 @@ describe('composer Linear read errors', () => {
       ...mocks.state.linearStatus,
       credentialError: credentialDecryptionMessage('Linear')
     }
+    mocks.state.linearStatusContextKey = getEnvironmentRuntimeContextKey('env-1')
+    mocks.readLinearStatus.mockResolvedValue(mocks.state.linearStatus)
     rerender(<LinearPicker value="broken" />)
     expect(screen.getByText(message)).toBeTruthy()
     await waitFor(() => expect(mocks.state.searchLinearIssues).toHaveBeenCalledTimes(2))

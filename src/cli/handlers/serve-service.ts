@@ -51,13 +51,6 @@ function requireManager(platform: NodeJS.Platform): void {
   }
 }
 
-function resolveServeServiceBind(raw: string | null | undefined): string | null {
-  if (raw === null || raw === undefined) {
-    return null
-  }
-  return resolveServeBindValue(raw)
-}
-
 function serviceSpec(
   deps: ServeServiceDeps,
   options: {
@@ -65,6 +58,9 @@ function serviceSpec(
     port?: string | null
     bind?: string | null
     pairingAddress?: string | null
+    allowPublic?: boolean
+    refusePublic?: boolean
+    requireE2EEV2?: boolean
   }
 ): ServeServiceSpec {
   return renderServeService({
@@ -75,8 +71,11 @@ function serviceSpec(
     defaultUserDataPath: getPlatformUserDataPath(deps.platform, deps.homeDir),
     path: deps.env.PATH ?? '/usr/bin:/bin',
     port: options.port,
-    bind: resolveServeServiceBind(options.bind),
-    pairingAddress: options.pairingAddress
+    bind: options.bind == null ? null : resolveServeBindValue(options.bind),
+    pairingAddress: options.pairingAddress,
+    allowPublic: options.allowPublic,
+    refusePublic: options.refusePublic,
+    requireE2EEV2: options.requireE2EEV2
   })
 }
 
@@ -107,6 +106,9 @@ export async function installServeService(
     port?: string | null
     bind?: string | null
     pairingAddress?: string | null
+    allowPublic?: boolean
+    refusePublic?: boolean
+    requireE2EEV2?: boolean
     dryRun: boolean
   },
   deps: ServeServiceDeps = defaultDeps()
@@ -240,13 +242,22 @@ function optionalString(value: unknown): string | null {
 
 export const SERVE_SERVICE_HANDLERS: Record<string, CommandHandler> = {
   'serve service install': async ({ flags, json }) => {
+    if (flags.get('allow-public') === true && flags.get('refuse-public') === true) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        'Use either --allow-public or --refuse-public, not both.'
+      )
+    }
     const result = await installServeService({
       command: optionalString(flags.get('command')),
       // Why validate here: a bad value fails before the supervisor's brake and launchd would loop.
       port: getOptionalServePort(flags),
       bind: getOptionalServeBind(flags),
       pairingAddress: optionalString(flags.get('pairing-address')),
-      dryRun: flags.has('dry-run')
+      allowPublic: flags.get('allow-public') === true,
+      refusePublic: flags.get('refuse-public') === true,
+      requireE2EEV2: flags.get('require-e2ee-v2') === true,
+      dryRun: flags.get('dry-run') === true
     })
     emit(result, json, formatServeServiceInstall)
   },

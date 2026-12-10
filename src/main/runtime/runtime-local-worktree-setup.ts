@@ -5,15 +5,21 @@ import type {
 } from '../../shared/worktree/create-types'
 import type { Repo } from '../../shared/repo-types'
 import type { WorktreePortBlock } from '../../shared/worktree/port-block-types'
-import { getEffectiveHooks, loadHooks, runHook } from '../hooks'
+import { loadHooks, runResolvedHook } from '../hooks'
 import { createSetupRunnerScript, resolveSetupRunnerShell } from '../worktree-runner-script'
-import { getDefaultTabsLaunch, shouldRunSetupForCreate } from '../effective-hook-config'
 import {
   checkCreatedWorktreeSetupTrust,
   defaultTabsWithoutCommands
 } from '../created-worktree-setup-trust'
+import {
+  getDefaultTabsLaunch,
+  getEffectiveHooksFromConfig,
+  shouldRunSetupForCreate
+} from '../effective-hook-config'
 import type { RuntimeManagedWorktreeCreateArgs } from './runtime-managed-worktree-create-types'
 import type { RuntimeStore } from './runtime-store-contract'
+import type { PersistedTrustedQuirkyHooks } from '../../shared/quirky-yaml-hook-types'
+import { sharedSetupIsApproved } from '../setup-hook-approval'
 
 /** Why one place: the pre-add refusal and the post-add setup must read the same decision, or a
  *  create the first allowed could fail the second with the worktree already on disk. */
@@ -32,6 +38,7 @@ export async function prepareRuntimeLocalWorktreeSetup(args: {
   shouldUseSetupRunner: boolean
   warning?: string
   portBlock?: WorktreePortBlock | null
+  trusted?: PersistedTrustedQuirkyHooks
 }): Promise<{
   setup?: CreateWorktreeResult['setup']
   defaultTabs?: CreateWorktreeResult['defaultTabs']
@@ -46,19 +53,34 @@ export async function prepareRuntimeLocalWorktreeSetup(args: {
   let warning = args.warning
   let setup: CreateWorktreeResult['setup']
   const yamlHooks = loadHooks(worktreePath)
-  const hooks = getEffectiveHooks(repo, worktreePath)
-  const effectiveDecision = resolveRuntimeSetupDecision(request)
+  const hooks = getEffectiveHooksFromConfig(repo, yamlHooks)
+  const requested = resolveRuntimeSetupDecision(request)
   const setupTrustMismatch = checkCreatedWorktreeSetupTrust(
     repo,
     yamlHooks,
-    effectiveDecision,
+    requested,
     request.approvedSetupHash
   )
-  // Only the approved content may run; the client re-prompts with the branch's.
-  const runDecision = setupTrustMismatch ? 'skip' : effectiveDecision
+  const approved =
+    !setupTrustMismatch &&
+    (requested === 'skip' ||
+      sharedSetupIsApproved({
+        repo,
+        yaml: yamlHooks,
+        contentHash: request.approvedSetupHash,
+        trusted: args.trusted,
+        explicit:
+          request.runHooks ||
+          (request.cliProvenance?.kind === 'created-by-cli' && requested === 'run')
+      }))
+  const effectiveDecision = approved ? requested : 'skip'
+  if (!approved) {
+    const skipped = 'Setup did not run: the checked-out quirky.yaml has unapproved commands.'
+    warning = warning ? `${warning} ${skipped}` : skipped
+  }
   let defaultTabs: CreateWorktreeResult['defaultTabs']
   try {
-    const launch = getDefaultTabsLaunch(yamlHooks, repo, runDecision)
+    const launch = getDefaultTabsLaunch(yamlHooks, repo, effectiveDecision)
     // Approving the branch's commands opens the command tabs later.
     defaultTabs = setupTrustMismatch ? defaultTabsWithoutCommands(launch) : launch
   } catch (error) {
@@ -70,7 +92,7 @@ export async function prepareRuntimeLocalWorktreeSetup(args: {
   let shouldRunSetup = false
   if (hooks?.scripts.setup) {
     try {
-      shouldRunSetup = shouldRunSetupForCreate(repo, runDecision)
+      shouldRunSetup = shouldRunSetupForCreate(repo, effectiveDecision)
     } catch {
       // Why: the new branch may add a setup hook the caller never decided on; the worktree exists,
       // so skip setup rather than fail the create, as the desktop create does. The skipped-hook
@@ -95,21 +117,15 @@ export async function prepareRuntimeLocalWorktreeSetup(args: {
       }
     } else {
       didStartInProcessSetupHook = true
-      void runHook(
-        'setup',
-        worktreePath,
-        repo,
-        worktreePath,
-        args.runtimeTarget,
-        undefined,
-        args.portBlock
-      ).then((result) => {
+      void runResolvedHook('setup', worktreePath, repo, hooks.scripts.setup, {
+        portBlock: args.portBlock
+      }).then((result) => {
         if (!result.success) {
           console.error(`[hooks] setup hook failed for ${worktreePath}:`, result.output)
         }
       })
     }
-  } else if (hooks?.scripts.setup && runDecision !== 'skip') {
+  } else if (hooks?.scripts.setup && effectiveDecision !== 'skip') {
     const skipped = `quirky.yaml setup hook skipped for ${worktreePath}; pass --setup run to run it.`
     warning = warning ? `${warning} Also ${skipped}` : skipped
     console.warn(`[hooks] ${skipped}`)

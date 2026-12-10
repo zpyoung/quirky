@@ -2,7 +2,11 @@ import { QuirkyRuntimeWithResolveBrowserNetworkExecutionHostForWorktree } from '
 import type { ResolvedWorktree } from '../runtime-worktree-path-identity'
 import { splitWorktreeIdForFilesystem, worktreeIdentityKey } from '../../../shared/worktree/id'
 import { branchSelectorMatches, runtimePathsEqual } from '../runtime-worktree-path-identity'
-import { getRepoExecutionHostId, getWorktreeExecutionHostId } from '../../../shared/execution-host'
+import {
+  getRepoExecutionHostId,
+  getRepoRoutingConnectionId,
+  getWorktreeExecutionHostId
+} from '../../../shared/execution-host'
 import {
   runtimeRepoSelectorHostId,
   runtimeRepoSelectorText,
@@ -14,7 +18,6 @@ import type {
 } from '../runtime-worktree-lineage-resolution'
 import type { OrchestrationDb } from '../orchestration/db/orchestration-db'
 import { resolveNestedWorkerMaxDepth } from '../../../shared/nested-worker-depth'
-import { resolveOrchestrationHeartbeatMinutes } from '../../../shared/orchestration-heartbeat'
 import type { WorkspaceLineage, WorktreeLineage } from '../../../shared/worktree/lineage-types'
 import type { WorkspaceKey } from '../../../shared/folder-workspace-types'
 import type { Repo } from '../../../shared/repo-types'
@@ -71,7 +74,7 @@ export abstract class RuntimeWorkspaceSelectors extends QuirkyRuntimeWithResolve
         const parsed = splitWorktreeIdForFilesystem(worktreeId)
         const repo = parsed ? this.store?.getRepo(parsed.repoId) : null
         const fallback =
-          repo?.connectionId && this.store?.getWorktreeMeta(worktreeId)
+          repo && getRepoRoutingConnectionId(repo) && this.store?.getWorktreeMeta(worktreeId)
             ? this.buildResolvedWorktreeFromId(worktreeId)
             : null
         if (fallback !== null) {
@@ -146,8 +149,8 @@ export abstract class RuntimeWorkspaceSelectors extends QuirkyRuntimeWithResolve
     })
   }
 
-  getOrchestrationHeartbeatMinutes(): number | null {
-    return resolveOrchestrationHeartbeatMinutes(this.store?.getSettings?.())
+  coordinatorWorkerApprovalsEnabled(): boolean {
+    return this.store?.getSettings?.().orchestrationCoordinatorWorkerApprovals === true
   }
 
   hydrateInferredWorktreeLineage(): Promise<void> {

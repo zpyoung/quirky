@@ -28,7 +28,8 @@ import {
   parseProjectGroupIpcArgs
 } from './repo-ipc-arg-schemas'
 import { addLocalRepoFromPath } from './local-repo-registration'
-import { sshTargetNotConnectedMessage } from '../../providers/ssh-host-not-served-error'
+import { sshHostWithoutServerMessage } from '../../../shared/project-host-setup-target'
+import { getSshTargetRegistryStore } from '../../ssh/targets/ssh-target-registry'
 import {
   assertWslMoveHostSetupIdWritable,
   assertWslMoveHostSetupWritable
@@ -63,7 +64,7 @@ function alignRepoWithRequestedProject(
     const updated = store.updateRepo(
       repo,
       resolveImportedFolderProjectLink(
-        folderRemote,
+        { id: repo.id, gitRemoteIdentity: folderRemote.gitRemoteIdentity },
         projectId,
         project?.providerIdentity ?? requestedProviderIdentity
       )
@@ -169,7 +170,12 @@ export function registerProjectHostSetupHandlers(mainWindow: BrowserWindow, stor
         parsedHost.kind === 'local'
           ? await addLocalRepoFromPath(store, args.path, args.kind)
           : parsedHost.kind === 'ssh'
-            ? { error: sshTargetNotConnectedMessage(parsedHost.targetId) }
+            ? {
+                error: sshHostWithoutServerMessage(
+                  getSshTargetRegistryStore()?.getTarget(parsedHost.targetId)?.label ??
+                    parsedHost.targetId
+                )
+              }
             : {
                 error:
                   'Runtime hosts must be set up through the runtime projectHostSetup.setupExistingFolder RPC.'

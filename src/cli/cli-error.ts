@@ -20,6 +20,8 @@ import {
 } from './worktree-selector-recovery'
 import { selectorAmbiguityRecovery } from './selector-ambiguity-recovery'
 import type { RuntimeRpcFailure } from './runtime-client'
+import { linearNotConnectedRecovery } from './linear-not-connected-recovery'
+import type { RemoteServerSelection } from './remote-server-selection'
 import { RuntimeClientError, RuntimeRpcFailureError } from './runtime/types'
 
 export type CliErrorContext = {
@@ -32,6 +34,8 @@ export type CliErrorContext = {
   repoSelector?: string
   /** True when --environment, --pairing-code, --host runtime:, or their env vars chose a server. */
   remoteServerSelected?: boolean
+  /** How --environment, --pairing-code, --host runtime: or their env vars named that server. */
+  remoteServer?: RemoteServerSelection
   /** Report the stable code in `error.code`; unset, legacy commands keep their original code there. */
   publicContract?: true
 }
@@ -90,6 +94,9 @@ function contextRecovery(
       worktree: context.worktreeSelector,
       remoteServerSelected: context.remoteServerSelected
     })
+  }
+  if (code === 'linear_not_connected') {
+    return linearNotConnectedRecovery(context.remoteServer)
   }
   // Why: a paired server's handle sent to this machine reads as a dead terminal, not a missing flag.
   if (

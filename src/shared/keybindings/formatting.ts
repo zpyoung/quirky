@@ -12,11 +12,11 @@ import { parseKeybinding } from './parser'
 import {
   getEffectiveKeybindingsForAction,
   getEffectiveKeybindingsForDefinition,
-  isKeybindingInterceptedBeforeBrowserChords,
-  isKeybindingInterceptedByMainProcess
+  keybindingConflictGroups,
+  keybindingMainProcessConflictGroups
 } from './effective'
 import { isDoubleTapBinding } from './normalization'
-import { getKeybindingConflictIdentity, keybindingConflictIdentities } from './matching'
+import { getKeybindingConflictIdentity, keybindingConflictIdentities } from './matching-key'
 
 function formatModifierGlyph(modifier: ModifierToken, isMac: boolean): string {
   switch (modifier) {
@@ -164,23 +164,15 @@ export function findKeybindingConflictsForDefinitions(
     if (ignoredActionIds.has(definition.id)) {
       continue
     }
-    for (const binding of getEffectiveKeybindingsForDefinition(definition, platform, overrides)) {
-      const groups = new Set([definition.conflictGroup ?? definition.scope])
-      if (definition.conflictGroup) {
-        // Why: native menu accelerators can consume global chords, so check custom bindings against both the menu bucket and scope.
-        groups.add(definition.scope)
-      }
-      // Why: main consumes these before renderer handlers run, but a focused browser guest runs its own chords ahead of the after-browser ones.
-      if (
-        options.includeMainProcessInterception &&
-        isKeybindingInterceptedByMainProcess(definition)
-      ) {
-        for (const scope of scopes) {
-          if (scope !== 'browser' || isKeybindingInterceptedBeforeBrowserChords(definition)) {
-            groups.add(scope)
-          }
-        }
-      }
+    for (const binding of getEffectiveKeybindingsForDefinition(
+      definition,
+      platform,
+      overrides,
+      definitions
+    )) {
+      const groups = options.includeMainProcessInterception
+        ? keybindingMainProcessConflictGroups(definition, scopes)
+        : new Set(keybindingConflictGroups(definition))
       for (const group of groups) {
         for (const identity of keybindingConflictIdentities(definition.id, binding, platform)) {
           const conflictKey = `${group}\u0000${identity}`

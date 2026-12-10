@@ -9,7 +9,6 @@ import {
   createRunCoordinatorAddressTriggers,
   rememberCurrentRunCoordinatorHandles
 } from './runs/run-coordinator-mail-routing'
-import { DISPATCH_HEARTBEAT_INTERVALS_SQL } from './dispatch-context/dispatch-heartbeat-interval'
 import { createTables } from './schema/create-tables'
 import { migrate } from './schema/migrate'
 import { refreshOutstandingDeliveryTrigger } from './schema/migrate-v41'
@@ -48,6 +47,10 @@ class OrchestrationDbCore {
   pendingMailHandBacks: MailHandBack[] = []
   /** The runtime's wake for mail a settlement handed to a Run, called once the transaction ends. */
   mailHandBackListener: ((handBack: MailHandBack) => void) | undefined
+  /** The runtime's auto-release timer, re-armed whenever a deadline moves. */
+  workerTerminalAutoReleaseListener: (() => void) | undefined
+  /** The user's auto-close switch; this runtime's choice also governs the remote workers it coordinates. */
+  workerAutoReleaseEnabled: (() => boolean) | undefined
 
   constructor(dbPath: (string & {}) | ':memory:') {
     this.db = new Database(dbPath)
@@ -60,7 +63,6 @@ class OrchestrationDbCore {
     migrate.call(this as unknown as OrchestrationDb)
     refreshOutstandingDeliveryTrigger(this.db)
     this.db.exec(RETENTION_INDEXES_SQL)
-    this.db.exec(DISPATCH_HEARTBEAT_INTERVALS_SQL)
     createRunCoordinatorAddressTriggers(this.db)
     backfillFederatedStubHomeRuns(this.db)
     backfillStructuredWorkerQuirkySessionIds(this.db)

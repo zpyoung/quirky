@@ -15,7 +15,10 @@ import type { AgentSessionJournal } from '../agent-session-journal/journal-store
 import { openAgentSessionJournal } from '../agent-session-journal/journal-store-factory'
 import { holdUnsentSends } from '../agent-session-journal/journal-unsent-send-hold'
 import { computeAgentSessionPayloadFingerprint } from '../../../shared/agent-session-mutation-envelope'
-import type { AgentSessionRecord } from '../../../shared/agent-session-record'
+import {
+  restorableAgentSessionRelay,
+  type AgentSessionRecord
+} from '../../../shared/agent-session-record'
 import {
   attachFingerprintFields,
   journalIdentityFor,
@@ -106,15 +109,18 @@ export async function openStructuredAgentSessionConversationJournal(
   })
   const identity = journalIdentityFor(record, params)
   const journal = await openAgentSessionJournal({ identity, database: deps.journalDatabase })
-  try {
-    // A handed-over row found here is only doubt, which provider history decides under a won lease.
-    await journal.markPendingSubmissionsUnknown(fence)
-  } catch (error) {
-    deps.logger.warn('marking pending sends unknown on open failed', {
-      scope: 'open-pending-unknown',
-      sessionId,
-      error
-    })
+  const kept = restorableAgentSessionRelay(record)
+  if (!kept) {
+    try {
+      // A handed-over row found here is only doubt, which provider history decides under a won lease.
+      await journal.markPendingSubmissionsUnknown(fence)
+    } catch (error) {
+      deps.logger.warn('marking pending sends unknown on open failed', {
+        scope: 'open-pending-unknown',
+        sessionId,
+        error
+      })
+    }
   }
   try {
     // Before a Stop this open serves can withdraw one: a Stop never withdraws a card.
@@ -135,10 +141,7 @@ export async function openStructuredAgentSessionConversationJournal(
   // After the leftovers became cards, so the mark follows every card this open found. Every open
   // comes after the chat stopped running: the idle sweep never closes one with cards waiting.
   await markStructuredQueueReopen(sessionId, journal, fence, deps.logger)
-  // No child in this process writes to a journal nobody had open, so whatever it shows running
-  // belongs to a generation that is gone, whatever the lease still claims. Settled before any
-  // reader or child sees it.
-  if (!options.acquisition) {
+  if (!options.acquisition && !kept) {
     await settleGoneGeneration(deps, record, journal)
   }
   return { session: { journal, params, child: null } }

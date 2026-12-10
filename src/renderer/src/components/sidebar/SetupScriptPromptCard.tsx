@@ -212,34 +212,6 @@ function SetupScriptPromptCard(): React.JSX.Element | null {
     [activeRepo, mountedRef, openLocalCommandSettings, updateRepo]
   )
 
-  const handleImport = useCallback(async () => {
-    if (!activeRepo || promptState?.status !== 'ok' || !promptState.candidate) {
-      return
-    }
-    const isPackageManagerCandidate = promptState.candidate.provider === 'package-manager'
-    const actionPrefix = isPackageManagerCandidate ? 'save_detected_setup' : 'import'
-    const candidate = isPackageManagerCandidate
-      ? {
-          ...promptState.candidate,
-          setup: detectedSetupDraft.trim()
-        }
-      : promptState.candidate
-    if (!candidate.setup) {
-      toast.error(
-        translate(
-          'auto.components.sidebar.SetupScriptPromptCard.70715947fb',
-          'Setup script cannot be empty'
-        )
-      )
-      return
-    }
-    await saveSetupCandidate({
-      candidate,
-      hasSharedHooks: promptState.hasSharedHooks,
-      actionPrefix
-    })
-  }, [activeRepo, detectedSetupDraft, promptState, saveSetupCandidate])
-
   const promptTargetHidden =
     !sidebarOpen ||
     !activeRepo ||
@@ -282,8 +254,31 @@ function SetupScriptPromptCard(): React.JSX.Element | null {
     ? getDetectedSetupPreviewContent(candidate, detectedSetupDraft)
     : null
 
+  const handleImport = (): void => {
+    if (renderedPromptState.status !== 'ok' || !candidate) {
+      return
+    }
+    const editable = candidate.provider === 'package-manager'
+    const setup = editable ? detectedSetupDraft.trim() : candidate.setup
+    if (!setup) {
+      toast.error(
+        translate(
+          'auto.components.sidebar.SetupScriptPromptCard.70715947fb',
+          'Setup script cannot be empty'
+        )
+      )
+      return
+    }
+    void saveSetupCandidate({
+      candidate: editable ? { ...candidate, setup } : candidate,
+      hasSharedHooks: renderedPromptState.hasSharedHooks,
+      actionPrefix: editable ? 'save_detected_setup' : 'import'
+    })
+  }
+
   return (
     <SetupScriptPromptCardShell
+      key={activeRepoHostIdentity}
       repoBadgeColor={activeRepo.badgeColor}
       repoDisplayName={activeRepo.displayName}
       isInspectionError={isInspectionError}
@@ -292,12 +287,13 @@ function SetupScriptPromptCard(): React.JSX.Element | null {
       candidateSource={candidateSource}
       candidateProvenance={candidateProvenance}
       detectedSetupPreview={detectedSetupPreview}
+      unsupportedFields={candidate?.unsupportedFields}
       isImporting={importingRepoHostIdentity === activeRepoHostIdentity}
       renderedStateOk={renderedPromptState.status === 'ok'}
       onDismiss={handleDismiss}
       onRetryInspection={handleRetryInspection}
       onConfigure={handleConfigure}
-      onImport={() => void handleImport()}
+      onImport={handleImport}
       onSetupDraftChange={setDetectedSetupDraft}
     />
   )

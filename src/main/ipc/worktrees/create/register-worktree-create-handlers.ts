@@ -69,7 +69,7 @@ export function registerWorktreeCreateHandlers(context: WorktreeIpcContext): voi
           // Why: wrap only the helpers; the pre-validation throws above are IPC-shape bugs, not the git/filesystem failures the funnel tracks.
           if (isFolderRepo(repo)) {
             // A folder workspace is a registration, not a filesystem create, so it is host-agnostic.
-            result = createFolderWorkspace(createArgs, repo, store)
+            result = await createFolderWorkspace(createArgs, repo, store)
           } else {
             // Resolve the host rather than reading the raw field: an `executionHostId: 'ssh:*'`-only
             // row read as local here and ran `git worktree add` on the client against a remote path,

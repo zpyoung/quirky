@@ -7,6 +7,8 @@ const KIND_NAMES = {
   dir: { quirky: '.quirky', orca: '.orca' }
 } as const
 
+export const repoYamlConfigNames = [KIND_NAMES.yaml.quirky, KIND_NAMES.yaml.orca] as const
+
 /**
  * Locates a repo's Quirky config, preferring the Quirky name and falling back to
  * the legacy Orca name so repos set up for Orca keep working. Returns null when

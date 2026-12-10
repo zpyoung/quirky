@@ -235,7 +235,9 @@ function openShiftModifiedMarkdownLink({
     const destinations = httpLinkActionDestinationsFor(
       state.settings,
       sourceOwner,
-      canOpenOwnedBrowser
+      canOpenOwnedBrowser,
+      classified.url,
+      worktreeId
     )
     openRoutedHttpLink(classified.url, {
       worktreeId,

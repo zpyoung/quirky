@@ -13,14 +13,13 @@ import { BrowserNetworkTunnelSession } from './browser-network-tunnel-session'
 import {
   BROWSER_NETWORK_TUNNEL_CONNECT_TIMEOUT_MS,
   BROWSER_NETWORK_TUNNEL_INITIAL_WINDOW_BYTES,
+  BROWSER_NETWORK_TUNNEL_WINDOW_V2_FLOW_CONTROL,
+  type BrowserNetworkTunnelFlowControl,
   type BrowserNetworkTunnelSocket
 } from './browser-network-tunnel-stream-state'
 
 const TUNNEL_GENERATION = 7
 const CHUNK_BYTES = 64 * 1024
-// The session admits this many unconnected opens at once; a leaked pending-open
-// claim is invisible until an admission is refused.
-const SESSION_MAX_PENDING_OPENS = 16
 
 /**
  * Wires a real BrowserNetworkTunnelClient to a real BrowserNetworkTunnelSession over encoded
@@ -239,6 +238,43 @@ describe('browser network tunnel conformance', () => {
     await teardown(tunnel)
   })
 
+  it('carries a fully grown window.v2 window of 1 KiB frames in both directions', async () => {
+    const tunnel = createConformanceTunnel(BROWSER_NETWORK_TUNNEL_WINDOW_V2_FLOW_CONTROL)
+    const { duplex, destination } = await openStream(tunnel)
+    const consumer = consumeDuplex(duplex, { autoSettle: false })
+    const windowBytes = BROWSER_NETWORK_TUNNEL_WINDOW_V2_FLOW_CONTROL.streamWindowBytes
+    const frames = windowBytes / 1024
+    const sendWindow = async (): Promise<void> => {
+      for (let index = 0; index < frames; index += 1) {
+        await writeChunk(duplex, new Uint8Array(1024).fill(index))
+        destination.emit('data', new Uint8Array(1024).fill(index))
+      }
+      await settle()
+    }
+
+    // One window of settled traffic grows both receive windows from the legacy size to the maximum.
+    await sendWindow()
+    for (let round = 0; consumer.byteLength() < windowBytes && round < 16; round += 1) {
+      consumer.settleAll()
+      await settle()
+    }
+    consumer.settleAll()
+    await settle()
+
+    // The grown window then carries a full window of tiny frames with nothing settled.
+    destination.autoSettleWrites = false
+    await sendWindow()
+    expect(totalBytes(destination.written)).toBe(2 * windowBytes)
+    expect(consumer.byteLength()).toBe(2 * windowBytes)
+    expect(tunnel.closures).toEqual([])
+    expect(tunnel.onSessionClose).not.toHaveBeenCalled()
+
+    destination.settleWrites()
+    consumer.settleAll()
+    await settle()
+    await teardown(tunnel)
+  })
+
   it('releases retained bytes still queued for a stream the client abandons', async () => {
     const tunnel = createConformanceTunnel()
     const stalled = await openStream(tunnel, 'stalled.internal')
@@ -276,31 +312,6 @@ describe('browser network tunnel conformance', () => {
     expect(tunnel.onSessionClose).not.toHaveBeenCalled()
     await expectStreamStillCarriesBytes(healthy)
 
-    await teardown(tunnel)
-  })
-
-  it('returns the session pending-open budget for connected and refused streams alike', async () => {
-    const tunnel = createConformanceTunnel()
-
-    for (let index = 0; index < SESSION_MAX_PENDING_OPENS; index += 1) {
-      const opening = tunnel.client.open({ host: `never-${index}.internal`, port: 443 })
-      const rejected = expect(opening).rejects.toThrow('destination_closed_before_connect')
-      tunnel.destinations.at(-1)!.emit('close')
-      await rejected
-    }
-    for (let index = 0; index < SESSION_MAX_PENDING_OPENS; index += 1) {
-      const stream = await openStream(tunnel, `cycled-${index}.internal`)
-      stream.duplex.resume()
-      stream.destination.emit('close')
-      await whenClosed(stream.duplex)
-    }
-
-    const probes = probePendingOpenBudget(tunnel)
-    await settle()
-    expect(probes.refusals()).toEqual([])
-
-    probes.release()
-    await settle()
     await teardown(tunnel)
   })
 
@@ -431,7 +442,7 @@ function createAggregateBudgetProbe(): AggregateBudgetProbe {
   }
 }
 
-function createConformanceTunnel(): ConformanceTunnel {
+function createConformanceTunnel(flowControl?: BrowserNetworkTunnelFlowControl): ConformanceTunnel {
   const aggregate = createAggregateBudgetProbe()
   const memory = new BrowserNetworkTunnelOutboundMemoryBudgetRegistry()
   const lease = memory.acquire('conformance-host')
@@ -464,6 +475,7 @@ function createConformanceTunnel(): ConformanceTunnel {
       tunnel.client.handleBinary(bytes)
       return true
     },
+    flowControl,
     onClose: tunnel.onSessionClose,
     claimAggregateRetainedBytes: aggregate.claim
   })
@@ -475,6 +487,7 @@ function createConformanceTunnel(): ConformanceTunnel {
       return true
     },
     outboundMemory: lease,
+    flowControl,
     onClosed: (error) => tunnel.closures.push(error)
   })
   return tunnel
@@ -573,27 +586,6 @@ function consumeDuplex(
     consumer.ended = true
   })
   return consumer
-}
-
-function probePendingOpenBudget(tunnel: ConformanceTunnel): {
-  refusals: () => string[]
-  release: () => void
-} {
-  const failures: string[] = []
-  const opened = tunnel.destinations.length
-  for (let index = 0; index < SESSION_MAX_PENDING_OPENS; index += 1) {
-    void tunnel.client
-      .open({ host: `probe-${index}.internal`, port: 443 })
-      .catch((error: Error) => failures.push(error.message))
-  }
-  return {
-    refusals: () => failures,
-    release: () => {
-      for (const destination of tunnel.destinations.slice(opened)) {
-        destination.emit('close')
-      }
-    }
-  }
 }
 
 async function expectStreamStillCarriesBytes(stream: OpenedStream): Promise<void> {

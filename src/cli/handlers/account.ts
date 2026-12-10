@@ -225,7 +225,7 @@ async function addCodexAccount({ client, json }: HandlerContext): Promise<void> 
 }
 
 /**
- * Rejects the runtime-selector flags instead of ignoring them. shouldIgnoreRemoteSelection
+ * Rejects the runtime-selector flags instead of ignoring them. `ignoresRemoteSelection`
  * pins account commands to the local runtime, so honoring `--environment homelab`
  * silently would target the laptop rather than the host the user named — the exact
  * mistake this feature exists to avoid. A `--help` note does not reach someone who

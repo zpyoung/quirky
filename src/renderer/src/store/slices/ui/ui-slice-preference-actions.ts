@@ -41,6 +41,7 @@ import {
   normalizeWorkspaceStatuses,
   WORKSPACE_BOARD_COLUMN_WIDTH_DEFAULT
 } from '../../../../../shared/workspace-statuses'
+import { createHostWorkspaceStatusActions } from './ui-slice-host-workspace-statuses'
 
 /** Builds preference defaults and setters for the UI slice, leaving durable writes to the persistence layer. */
 export function createUiPreferenceActions(set: UISliceSet, get: UISliceGet): Partial<UISlice> {
@@ -194,17 +195,19 @@ export function createUiPreferenceActions(set: UISliceSet, get: UISliceGet): Par
     ...createAgentsViewPreferenceActions(set),
 
     collapsedGroups: new Set<string>(),
-    toggleCollapsedGroup: (key) =>
-      set((s) => {
-        const next = new Set(s.collapsedGroups)
-        if (next.has(key)) {
-          next.delete(key)
-        } else {
-          next.add(key)
-        }
-        window.api.ui.set({ collapsedGroups: [...next] }).catch(console.error)
-        return { collapsedGroups: next }
-      }),
+    setCollapsedGroups: (keys) => {
+      window.api.ui.set({ collapsedGroups: [...keys] }).catch(console.error)
+      set({ collapsedGroups: keys })
+    },
+    toggleCollapsedGroup: (key) => {
+      const next = new Set(get().collapsedGroups)
+      if (next.has(key)) {
+        next.delete(key)
+      } else {
+        next.add(key)
+      }
+      get().setCollapsedGroups(next)
+    },
 
     worktreeCardProperties: [...DEFAULT_WORKTREE_CARD_PROPERTIES],
     _worktreeCardModeDefaulted: true,
@@ -247,6 +250,7 @@ export function createUiPreferenceActions(set: UISliceSet, get: UISliceGet): Par
       window.api.ui.set({ workspaceStatuses: normalized }).catch(console.error)
       set({ workspaceStatuses: normalized })
     },
+    ...createHostWorkspaceStatusActions(set, get),
 
     workspaceBoardOpacity: 1,
     setWorkspaceBoardOpacity: (opacity) => {

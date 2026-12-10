@@ -3,8 +3,6 @@ import { Archive, FileText, FolderOpen, GitBranch, Workflow } from 'lucide-react
 import { LOCAL_EXECUTION_HOST_ID, parseExecutionHostId } from '../../../../shared/execution-host'
 import { formatAgentTypeLabel } from '../../../../shared/agent-type-label'
 import { isTerminalAskStatus } from '../../../../shared/fork-ask-question-tool/ask-answer-envelope'
-import { parsePaneKey } from '../../../../shared/stable-pane-id'
-import { parseWorkspaceKey } from '../../../../shared/workspace-scope'
 import type { Workstream } from '../../../../shared/fork-workstreams/workstream-types'
 import { AgentStateDot, type AgentDotState } from '@/components/AgentStateDot'
 import { Badge } from '@/components/ui/badge'
@@ -19,11 +17,11 @@ import {
 import type { CloseWorkstreamModalData } from '@/fork-workstreams/workstreams-slice'
 import { translate } from '@/i18n/i18n'
 import { cn } from '@/lib/utils'
-import { revealTerminalPane } from '@/lib/reveal-terminal-pane'
 import { useAppStore } from '@/store'
 import { issuesTargetKey } from '@/store/slices/issues'
 import { useFocusedWorkstreamId } from './workstream-activity-item'
 import { activateWorkspaceKey, CONTEXT_DOCS, openDoc } from './workstream-context-docs'
+import { openWorkstreamSession } from './workstream-session-navigation'
 import { WorkstreamTodos, type WorkstreamTodoOwner } from './WorkstreamTodos'
 import { WorkstreamPermissionSwitches } from './WorkstreamPermissionSwitches'
 
@@ -63,24 +61,6 @@ function repoLabel(repoIdentity: string | null): string | null {
     return null
   }
   return repoIdentity.split('/').findLast((segment) => segment !== '') ?? null
-}
-
-function openSession(session: WorkstreamMemberSession): void {
-  const scope = parseWorkspaceKey(session.workspaceKey)
-  const pane = parsePaneKey(session.paneKey)
-  const parsedHost = parseExecutionHostId(session.hostId)
-  if (scope?.type === 'worktree' && pane) {
-    const revealed = revealTerminalPane({
-      worktreeId: scope.worktreeId,
-      tabId: pane.tabId,
-      leafId: pane.leafId,
-      executionHostId: parsedHost && parsedHost.kind !== 'local' ? parsedHost.id : null
-    })
-    if (revealed) {
-      return
-    }
-  }
-  activateWorkspaceKey(session.workspaceKey, session.hostId)
 }
 
 function openHomeFolder(workstream: Workstream): void {
@@ -323,7 +303,7 @@ function WorkstreamSessions({
           return (
             <PanelRow
               key={`${session.hostId}:${session.paneKey}`}
-              onClick={() => openSession(session)}
+              onClick={() => openWorkstreamSession(session)}
               leading={<AgentStateDot state={DOT_STATE_BY_PHASE[session.phase]} />}
               title={session.label}
               subtitle={[

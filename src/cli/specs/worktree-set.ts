@@ -33,6 +33,7 @@ export const WORKTREE_SET_COMMAND_SPEC: CommandSpec = {
     'Pass --comment "" (or --comment=) to clear the comment.',
     'Tags are created on first use. Tag names match case-insensitively; manage colors with quirky tag.',
     '--archive hides the workspace on every client and puts it to sleep; --unarchive shows it again.',
+    'Pass --display-name "" (or --display-name=) to return a worktree\'s name to automatic, following its branch.',
     'Pass --linear-issue null to clear the Linear issue link.',
     'Pass --pr null, --gitlab-issue null, or --gitlab-mr null to clear only the matching link.',
     'Each link flag updates its own field and leaves unrelated links unchanged. GitLab URLs must match the stored source project or remote; they cannot select a foreign project.'

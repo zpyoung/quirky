@@ -10,6 +10,7 @@ import { isGitRepoKind } from '../../../../shared/repo-kind'
 import { useAppStore } from '../../store'
 import { toggleAgentDashboardFromShortcut } from './agent-dashboard-command'
 import { openNewWorkspaceFromShortcut } from './new-workspace-command'
+import { shouldShowWorktreeHistoryControls } from '@/lib/titlebar-worktree-history-controls'
 
 export function registerWorkspaceShortcutIpcBridge(unsubs: (() => void)[]): void {
   unsubs.push(
@@ -116,8 +117,8 @@ export function registerWorkspaceShortcutIpcBridge(unsubs: (() => void)[]): void
   unsubs.push(
     window.api.ui.onWorktreeHistoryNavigate((direction) => {
       const store = useAppStore.getState()
-      // Why: mirror button visibility — worktree history nav is only meaningful in the terminal view, so no-op elsewhere.
-      if (store.activeView !== 'terminal') {
+      // Why: mirror the title-bar arrows, in-renderer shortcut, and swipe availability.
+      if (!shouldShowWorktreeHistoryControls(store.activeView)) {
         return
       }
       if (direction === 'back') {

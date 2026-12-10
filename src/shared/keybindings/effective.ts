@@ -5,7 +5,13 @@ import type {
   KeybindingOverrides,
   TerminalShortcutPolicy
 } from './types'
-import { DEFINITIONS_BY_ID, getKeybindingPlatform, isDigitIndexActionId } from './definitions'
+import {
+  DEFINITIONS_BY_ID,
+  KEYBINDING_DEFINITIONS,
+  getKeybindingPlatform,
+  isDigitIndexActionId
+} from './definitions'
+import { keybindingConflictIdentities } from './matching-key'
 import {
   normalizeKeybindingWithOptions,
   normalizeOptionsForAction,
@@ -25,12 +31,12 @@ export function getDefaultBindings(
   })
 }
 
-export function getEffectiveKeybindingsForAction(
+function getConfiguredBindings(
   actionId: KeybindingActionId,
   platform: NodeJS.Platform,
-  overrides?: KeybindingOverrides
+  overrides?: KeybindingOverrides,
+  definition = DEFINITIONS_BY_ID.get(actionId)
 ): string[] {
-  const definition = DEFINITIONS_BY_ID.get(actionId)
   const override = overrides?.[actionId]
   if (Array.isArray(override)) {
     // Why: canonicalize digit-index overrides to <mods>+1 so display/conflict stay consistent even if a hand-edited file stored a different digit.
@@ -55,16 +61,109 @@ export function getEffectiveKeybindingsForAction(
   return definition ? getDefaultBindings(definition, platform) : []
 }
 
-export function getEffectiveKeybindingsForDefinition(
+export function keybindingConflictGroups(definition: KeybindingDefinition): readonly string[] {
+  return (
+    definition.conflictGroups ?? [definition.conflictGroup ?? definition.scope, definition.scope]
+  )
+}
+
+// Why: main consumes these before renderer handlers run, but a focused browser guest runs its own chords ahead of the after-browser ones.
+export function keybindingMainProcessConflictGroups(
   definition: KeybindingDefinition,
+  scopes: Iterable<string>
+): Set<string> {
+  const groups = new Set(keybindingConflictGroups(definition))
+  if (isKeybindingInterceptedByMainProcess(definition)) {
+    for (const scope of scopes) {
+      if (scope !== 'browser' || isKeybindingInterceptedBeforeBrowserChords(definition)) {
+        groups.add(scope)
+      }
+    }
+  }
+  return groups
+}
+
+function bindingIdentitiesOverlap(
+  left: KeybindingDefinition,
+  a: string,
+  right: KeybindingDefinition,
+  b: string,
+  platform: NodeJS.Platform
+): boolean {
+  return keybindingConflictIdentities(left.id, a, platform).some((identity) =>
+    keybindingConflictIdentities(right.id, b, platform).includes(identity)
+  )
+}
+
+export function bindingsOverlap(
+  left: KeybindingDefinition,
+  a: string,
+  right: KeybindingDefinition,
+  b: string,
+  platform: NodeJS.Platform
+): boolean {
+  return (
+    keybindingConflictGroups(left).some((group) =>
+      keybindingConflictGroups(right).includes(group)
+    ) && bindingIdentitiesOverlap(left, a, right, b, platform)
+  )
+}
+
+export function isDefaultKeybinding(
+  definition: KeybindingDefinition,
+  binding: string,
+  platform: NodeJS.Platform
+): boolean {
+  return getDefaultBindings(definition, platform).some((ownDefault) =>
+    bindingsOverlap(definition, binding, definition, ownDefault, platform)
+  )
+}
+
+export function getEffectiveKeybindingsForAction(
+  actionId: KeybindingActionId,
   platform: NodeJS.Platform,
   overrides?: KeybindingOverrides
 ): string[] {
-  const override = overrides?.[definition.id]
-  if (Array.isArray(override)) {
-    return getEffectiveKeybindingsForAction(definition.id, platform, overrides)
+  const definition = DEFINITIONS_BY_ID.get(actionId)
+  return definition
+    ? getEffectiveKeybindingsForDefinition(definition, platform, overrides)
+    : getConfiguredBindings(actionId, platform, overrides)
+}
+
+const emptyOverrides: KeybindingOverrides = {}
+
+export function getEffectiveKeybindingsForDefinition(
+  definition: KeybindingDefinition,
+  platform: NodeJS.Platform,
+  overrides: KeybindingOverrides = emptyOverrides,
+  definitions: readonly KeybindingDefinition[] = KEYBINDING_DEFINITIONS
+): string[] {
+  const configured = getConfiguredBindings(definition.id, platform, overrides, definition)
+  if (!definition.implicitDefaultYields || Object.hasOwn(overrides, definition.id)) {
+    return configured
   }
-  return getDefaultBindings(definition, platform)
+  // Why: main routes its chords from the static registry, so plugin claims can't make them yield there.
+  const claimants = isKeybindingInterceptedByMainProcess(definition)
+    ? KEYBINDING_DEFINITIONS
+    : definitions
+  const groups = keybindingMainProcessConflictGroups(
+    definition,
+    claimants.map((other) => other.scope)
+  )
+  return configured.filter(
+    (binding) =>
+      !claimants.some(
+        (other) =>
+          other.id !== definition.id &&
+          Object.hasOwn(overrides, other.id) &&
+          keybindingConflictGroups(other).some((group) => groups.has(group)) &&
+          getConfiguredBindings(other.id, platform, overrides, other).some(
+            (claim) =>
+              bindingIdentitiesOverlap(definition, binding, other, claim, platform) &&
+              !isDefaultKeybinding(other, claim, platform)
+          )
+      )
+  )
 }
 
 export function normalizeTerminalShortcutPolicy(
@@ -96,7 +195,6 @@ export function isKeybindingPotentialTerminalConflict(definition: KeybindingDefi
   return !isKeybindingAllowedInTerminal(definition)
 }
 
-// Dictation passes through when voice is off; tests pin the other main and guest routing priorities.
 const MAIN_PROCESS_INTERCEPTED_ACTIONS: Partial<
   Record<KeybindingActionId, 'beforeBrowserChords' | 'afterBrowserChords'>
 > = {
@@ -114,6 +212,7 @@ const MAIN_PROCESS_INTERCEPTED_ACTIONS: Partial<
   'worktree.quickOpen': 'afterBrowserChords',
   'workspace.create': 'afterBrowserChords',
   'workspace.delete': 'afterBrowserChords',
+  'tab.newBrowserSplitRight': 'afterBrowserChords',
   'workspace.openBoard': 'afterBrowserChords',
   'view.tasks': 'afterBrowserChords',
   'dashboard.toggle': 'afterBrowserChords',

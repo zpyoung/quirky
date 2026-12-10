@@ -14,7 +14,7 @@ import { isProcessAlive } from '../../shared/serve-bundle-coordination'
 /** Set on the re-run supervisor: the app root its own `__dirname` no longer points at. */
 export const SERVE_SUPERVISOR_APP_ROOT_ENV = 'QUIRKY_SERVE_SUPERVISOR_APP_ROOT'
 
-const PACKAGED_APP_ROOT_NAME = 'app.asar.unpacked'
+export const PACKAGED_APP_ROOT_NAME = 'app.asar.unpacked'
 const COMPLETE_MARKER = '.complete'
 const USERS_DIR = '.users'
 const TEMPORARY_PREFIX = '.tmp-'

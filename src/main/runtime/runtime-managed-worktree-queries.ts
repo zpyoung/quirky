@@ -1,3 +1,8 @@
+import { classifyWorktreeScanFailure } from '../../shared/worktree-scan-failure'
+import { adoptUnicodeWorktreeIdentities } from '../unicode-worktree-identity'
+import { readAllWorktreeMetaForRepo } from '../persistence/host-qualified-worktree-meta'
+import { isLocalWorktreeScanGenerationCurrent } from '../local-worktree-scan-generation'
+import { describeWorktreeScanFailure } from '../ipc/worktrees/listing/worktree-listing-diagnostics'
 import type { DetectedWorktreeListResult, Worktree } from '../../shared/worktree/types'
 import {
   runtimeHiddenHostIds,
@@ -150,6 +155,7 @@ export class RuntimeManagedWorktreeQueries {
       )
       return {
         repoId: repo.id,
+        repoKind: 'folder',
         authoritative: true,
         source: 'git',
         catalogVersion: getLocalWorktreeCatalogVersion(repo.id),
@@ -165,6 +171,14 @@ export class RuntimeManagedWorktreeQueries {
     // after its generation bump, brings the listing that reflects it. Nothing is pruned from rows
     // that omit a worktree created under the scan.
     if (scan.ok && !scan.superseded) {
+      if (isLocalWorktreeScanGenerationCurrent(repo.id, scan.scanGeneration)) {
+        adoptUnicodeWorktreeIdentities(
+          store,
+          repo,
+          scan.worktrees,
+          readAllWorktreeMetaForRepo(store, repo)
+        )
+      }
       // Why the runtime sweeps too: the desktop listing that used to own this runs off `ipcMain`,
       // so a headless host -- which has no renderer -- never pruned its own repos' rows (#17776).
       if (scan.metadataPruneExpectation) {
@@ -205,10 +219,16 @@ export class RuntimeManagedWorktreeQueries {
       )
       return scan.ok ? result : applyMetadataFallbackVisibility(result)
     })
+    const unavailableReason =
+      !scan.ok && scan.error !== undefined ? describeWorktreeScanFailure(scan.error) : undefined
     return {
       repoId: repo.id,
+      repoKind: 'git',
       authoritative: scan.ok && !scan.superseded,
       source: scan.ok ? 'git' : 'metadata-fallback',
+      ...(unavailableReason
+        ? { unavailableReason, failureKind: classifyWorktreeScanFailure(unavailableReason) }
+        : {}),
       // Why the scan's generation: the rows describe the catalog as of when the scan began.
       catalogVersion: localWorktreeCatalogVersionAt(scan.scanGeneration),
       worktrees: projectWorktreeLineageWithHostPeers(store, repo, detected)

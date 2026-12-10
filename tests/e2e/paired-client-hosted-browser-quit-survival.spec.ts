@@ -205,7 +205,7 @@ async function readClientHostedPaneResolution(
       return 'guest'
     }
     const heading = [...document.querySelectorAll('div')].some(
-      (node) => node.textContent === 'Client-hosted browser unavailable'
+      (node) => node.textContent === 'This tab runs on your server'
     )
     return heading ? 'unavailable' : 'waiting'
   })

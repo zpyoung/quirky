@@ -5,7 +5,12 @@
 // client hints, which bot checks read as a spoof. Every layer now asks this module instead.
 
 import type { BrowserProcessUserAgentIdentity } from './browser-process-user-agent'
-import { googleAuthUserAgent, isGoogleAuthUrl } from './browser-google-auth-ua'
+import {
+  chromeShapedSiteUserAgent,
+  googleAuthUserAgent,
+  isChromeShapedSiteUrl,
+  isGoogleAuthUrl
+} from './browser-site-user-agent'
 
 type UserAgentBrand = { brand: string; version: string }
 
@@ -23,12 +28,33 @@ export type UserAgentMetadata = {
 export type BrowserTabIdentity =
   /** The process identity, with its client hints left to Chromium. */
   | { kind: 'process'; userAgent: string }
-  /** Firefox on Google's auth hosts; real Firefox sends no client hints. */
-  | { kind: 'google-auth'; userAgent: string }
+  /** A host-pinned UA (Google sign-in, Chase) with the same desktop client hints. */
+  | { kind: 'site'; userAgent: string }
   | { kind: 'mobile'; userAgent: string; userAgentMetadata: UserAgentMetadata }
 
-export function googleAuthTabIdentity(): BrowserTabIdentity {
-  return { kind: 'google-auth', userAgent: googleAuthUserAgent() }
+type SiteTabIdentity = Extract<BrowserTabIdentity, { kind: 'site' }>
+
+export function googleAuthTabIdentity(): SiteTabIdentity {
+  return { kind: 'site', userAgent: googleAuthUserAgent() }
+}
+
+function chromeShapedSiteTabIdentity(): SiteTabIdentity {
+  return { kind: 'site', userAgent: chromeShapedSiteUserAgent() }
+}
+
+const SITE_TAB_IDENTITY_RULES = [
+  { identity: googleAuthTabIdentity, matchesUrl: isGoogleAuthUrl },
+  { identity: chromeShapedSiteTabIdentity, matchesUrl: isChromeShapedSiteUrl }
+]
+
+/** Only a UA distinct from the process UA can mark a tab's request as belonging to its site. */
+export function distinctSiteTabIdentities(
+  processUserAgent: string
+): { identity: SiteTabIdentity; matchesUrl: (url: string) => boolean }[] {
+  return SITE_TAB_IDENTITY_RULES.map((rule) => ({
+    identity: rule.identity(),
+    matchesUrl: rule.matchesUrl
+  })).filter((rule) => rule.identity.userAgent !== processUserAgent)
 }
 
 /**
@@ -40,13 +66,15 @@ export function resolveBrowserTabIdentity(args: {
   mobile: boolean
   processIdentity: BrowserProcessUserAgentIdentity
 }): BrowserTabIdentity {
-  // Firefox is delivered per-target and cannot reach workers; keep it clean-only to preserve one
-  // coherent identity per mode instead of pairing a Firefox document with native workers.
-  if (args.processIdentity.mode === 'clean' && isGoogleAuthUrl(args.url)) {
+  // Sign-in hosts outrank mobile presets: Google rejects identities claiming another browser.
+  if (isGoogleAuthUrl(args.url)) {
     return googleAuthTabIdentity()
   }
   if (args.mobile) {
     return buildMobileTabIdentity(args.processIdentity.userAgent)
+  }
+  if (isChromeShapedSiteUrl(args.url)) {
+    return chromeShapedSiteTabIdentity()
   }
   return { kind: 'process', userAgent: args.processIdentity.userAgent }
 }

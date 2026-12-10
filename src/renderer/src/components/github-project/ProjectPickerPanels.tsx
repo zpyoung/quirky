@@ -195,7 +195,7 @@ export function ProjectPickerError({
   host
 }: {
   error: GitHubProjectViewError
-  host: string
+  host: string | undefined
 }): React.JSX.Element {
   if (error.type === 'auth_required' || error.type === 'scope_missing') {
     return (

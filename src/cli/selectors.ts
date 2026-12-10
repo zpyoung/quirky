@@ -10,6 +10,7 @@ import { RuntimeClientError } from './runtime/types'
 import { isLaunchedByAnotherRuntime } from './runtime/runtime-source-fence'
 import { assertLocalCwdWorktreeSelector } from './local-environment-selector'
 import { getOptionalStringFlag, getPresentStringFlag, getRequiredStringFlag } from './flags'
+import { readCopiedTabField, resolveCopiedTerminalReference } from './copied-tab-reference'
 import {
   getCallerExecutionHostId,
   resolveCallerPaneWorktreeSelector,
@@ -102,7 +103,8 @@ export async function resolveCurrentWorktreeSelector(
 
 export async function resolveCurrentWorktreeSelection(
   cwd: string,
-  client: RuntimeClient
+  client: RuntimeClient,
+  createContext?: { inferRepo: boolean; callerWorktreeId?: string }
 ): Promise<HostScopedWorktreeSelection> {
   assertLocalCwdWorktreeSelector('current', client)
 
@@ -117,7 +119,7 @@ export async function resolveCurrentWorktreeSelection(
     worktrees.result.worktrees,
     cwd,
     getCallerExecutionHostId(),
-    process.env.QUIRKY_WORKTREE_ID
+    createContext ?? { inferRepo: false, callerWorktreeId: process.env.QUIRKY_WORKTREE_ID }
   )
   if (!selection) {
     throw new RuntimeClientError(
@@ -188,12 +190,10 @@ export async function getBrowserWorktreeSelector(
     return undefined
   }
   const hostId = getCallerExecutionHostId()
-  const enclosing = selectEnclosingWorktreeSelectionOnHost(
-    catalog,
-    cwd,
-    hostId,
-    process.env.QUIRKY_WORKTREE_ID
-  )
+  const enclosing = selectEnclosingWorktreeSelectionOnHost(catalog, cwd, hostId, {
+    inferRepo: false,
+    callerWorktreeId: process.env.QUIRKY_WORKTREE_ID
+  })
   if (enclosing || isLaunchedByAnotherRuntime(process.env, client.userDataPath)) {
     return enclosing?.selector
   }
@@ -211,7 +211,7 @@ export async function getTerminalHandle(
 ): Promise<string> {
   const explicit = getPresentStringFlag(flags, 'terminal')
   if (explicit) {
-    return explicit
+    return resolveCopiedTerminalReference(client, explicit)
   }
   const worktree = await getBrowserWorktreeSelector(flags, cwd, client)
   const response = await client.call<{ handle: string }>('terminal.resolveActive', {
@@ -226,7 +226,8 @@ export async function getBrowserCommandTarget(
   cwd: string,
   client: RuntimeClient
 ): Promise<BrowserCliTarget> {
-  const page = getOptionalStringFlag(flags, 'page')
+  const pageFlag = getOptionalStringFlag(flags, 'page')
+  const page = pageFlag ? (readCopiedTabField(pageFlag, 'browserPageId') ?? pageFlag) : undefined
   if (!page) {
     return {
       worktree: await getBrowserWorktreeSelector(flags, cwd, client)

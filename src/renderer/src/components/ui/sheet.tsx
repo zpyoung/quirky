@@ -6,6 +6,7 @@ import * as SheetPrimitive from 'radix-ui/dialog'
 import { cva, type VariantProps } from 'class-variance-authority'
 
 import { cn } from '@/lib/utils'
+import { useInsidePopover } from './popover-layer-context'
 import { handleImeOverlayEscape } from '@/lib/ime-overlay-escape'
 import { translate } from '@/i18n/i18n'
 
@@ -26,6 +27,7 @@ function SheetOverlay({
   style,
   ...props
 }: React.ComponentProps<typeof SheetPrimitive.Overlay>) {
+  const insidePopover = useInsidePopover()
   return (
     <SheetPrimitive.Overlay
       data-slot="sheet-overlay"
@@ -34,6 +36,7 @@ function SheetOverlay({
       // canvas behind the sheet so its edge reads clearly.
       className={cn(
         'fixed inset-0 z-50 bg-black/55 backdrop-blur-[2px] data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0',
+        insidePopover && 'z-[65]',
         className
       )}
       // Why: Electron's OS-level drag hit-test ignores z-index. Without
@@ -75,6 +78,7 @@ function SheetContent({
   showCloseButton = true,
   overlayClassName,
   overlayStyle,
+  portalContainer,
   style,
   ...props
 }: React.ComponentProps<typeof SheetPrimitive.Content> &
@@ -82,13 +86,15 @@ function SheetContent({
     showCloseButton?: boolean
     overlayClassName?: string
     overlayStyle?: React.CSSProperties
+    portalContainer?: HTMLElement
   }) {
+  const insidePopover = useInsidePopover()
   return (
-    <SheetPortal>
+    <SheetPortal container={portalContainer}>
       <SheetOverlay className={overlayClassName} style={overlayStyle} />
       <SheetPrimitive.Content
         data-slot="sheet-content"
-        className={cn(sheetContentVariants({ side }), className)}
+        className={cn(sheetContentVariants({ side }), insidePopover && 'z-[65]', className)}
         // Why: same as SheetOverlay — the sheet content portals to the
         // document root and its header overlaps the titlebar drag strip.
         style={{ ...style, WebkitAppRegion: 'no-drag' } as React.CSSProperties}

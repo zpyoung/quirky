@@ -117,7 +117,9 @@ export const ACTION_CATALOG: Readonly<Record<CatalogedActionId, ActionCatalogEnt
   'tab.newAgent': rpc('Open a new tab with the default agent.'),
   ...buildAgentTabEntries(),
   'tab.newBrowser': rpc('Open a new browser tab in the active workspace.'),
-  'tab.newBrowserSplitRight': rpc('Open a new browser tab in a split to the right.'),
+  'tab.newBrowserSplitRight': rpc(
+    'Open a new browser tab in a split to the right of the focused pane.'
+  ),
   'tab.newSimulator': uiOnly(
     'Open a new mobile emulator tab.',
     'gated on the emulator being enabled in the window; use `quirky emulator ...`'
@@ -148,6 +150,7 @@ export const ACTION_CATALOG: Readonly<Record<CatalogedActionId, ActionCatalogEnt
   'tab.openQuickCommandsMenu': rpc('Toggle the quick commands menu.'),
 
   'browser.find': uiOnly('Find text in the browser page.', BROWSER_PAGE),
+  'browser.showHistory': uiOnly('Open browsing history for the browser page.', BROWSER_PAGE),
   'chat.find': uiOnly(
     'Find text in the chat.',
     'acts on the focused chat view; use `quirky agent session ...`'

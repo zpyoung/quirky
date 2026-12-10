@@ -57,8 +57,13 @@ export const uiStateAndMenuCommandsApi = {
     ipcRenderer.on('ui:toggleLeftSidebar', listener)
     return () => ipcRenderer.removeListener('ui:toggleLeftSidebar', listener)
   },
-  onToggleRightSidebar: (callback: () => void): (() => void) => {
-    const listener = (_event: Electron.IpcRendererEvent) => callback()
+  onToggleRightSidebar: (
+    callback: (options?: { preferBrowserAddressBar?: boolean }) => void
+  ): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      options?: { preferBrowserAddressBar?: boolean }
+    ) => callback(options)
     ipcRenderer.on('ui:toggleRightSidebar', listener)
     return () => ipcRenderer.removeListener('ui:toggleRightSidebar', listener)
   },
@@ -131,26 +136,11 @@ export const uiStateAndMenuCommandsApi = {
     ipcRenderer.on('ui:worktreeHistoryNavigate', listener)
     return () => ipcRenderer.removeListener('ui:worktreeHistoryNavigate', listener)
   },
-  onNewBrowserTab: (callback: () => void): (() => void) => {
-    const listener = (_event: Electron.IpcRendererEvent) => callback()
-    ipcRenderer.on('ui:newBrowserTab', listener)
-    return () => ipcRenderer.removeListener('ui:newBrowserTab', listener)
-  },
   onNewBrowserTabSplitRight: (callback: (browserPageId: string) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, browserPageId: string) =>
       callback(browserPageId)
     ipcRenderer.on('ui:newBrowserTabSplitRight', listener)
     return () => ipcRenderer.removeListener('ui:newBrowserTabSplitRight', listener)
-  },
-  onNewMarkdownTab: (callback: () => void): (() => void) => {
-    const listener = (_event: Electron.IpcRendererEvent) => callback()
-    ipcRenderer.on('ui:newMarkdownTab', listener)
-    return () => ipcRenderer.removeListener('ui:newMarkdownTab', listener)
-  },
-  onNewSimulatorTab: (callback: () => void): (() => void) => {
-    const listener = (_event: Electron.IpcRendererEvent) => callback()
-    ipcRenderer.on('ui:newSimulatorTab', listener)
-    return () => ipcRenderer.removeListener('ui:newSimulatorTab', listener)
   },
   onRequestTabCreate: (
     callback: (data: {

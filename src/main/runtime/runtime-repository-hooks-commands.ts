@@ -12,6 +12,7 @@ import { isENOENT } from '../ipc/filesystem-path-containment'
 import { isFolderRepo } from '../../shared/repo-kind'
 import { inspectSetupScriptImportCandidates } from '../../shared/setup-script-imports'
 import { joinWorktreeRelativePath } from './runtime-relative-paths'
+import { readCreateSourceSetupHooks } from '../create-source-setup-hooks'
 
 type RuntimeRepositoryHooksCommandsDeps = {
   resolveRepo: (selector: string) => Promise<Repo>
@@ -34,7 +35,8 @@ export class RuntimeRepositoryHooksCommands {
     }
     const hasFile = hasHooksFile(repo.path)
     const hooks = getEffectiveHooks(repo)
-    const sharedHooks = hasFile ? loadHooks(repo.path) : null
+    const loaded = hasFile ? loadHooks(repo.path) : null
+    const sharedHooks = isFolderRepo(repo) && loaded ? { scripts: loaded.scripts } : loaded
     return {
       hasHooksFile: hasFile,
       hooks,
@@ -44,16 +46,21 @@ export class RuntimeRepositoryHooksCommands {
     }
   }
 
-  async checkRepoHooks(repoSelector: string) {
+  async checkRepoHooks(repoSelector: string, setupBaseRef?: string) {
     const repo = await this.deps.resolveRepo(repoSelector)
-    if (isFolderRepo(repo)) {
-      return { status: 'ok' as const, hasHooks: false, hooks: null, mayNeedUpdate: false }
-    }
-    const connectionId = getStoredRepoSshConnectionId(repo)
-    if (connectionId) {
+    if (getStoredRepoSshConnectionId(repo)) {
       return { status: 'error' as const, hasHooks: false, hooks: null, mayNeedUpdate: false }
     }
-    return inspectWorkspaceHooks(repo.path)
+    if (setupBaseRef !== undefined) {
+      const source = await readCreateSourceSetupHooks(repo, setupBaseRef)
+      if (source) {
+        return { status: 'ok' as const, ...source }
+      }
+    }
+    const inspected = await inspectWorkspaceHooks(repo.path)
+    return isFolderRepo(repo) && inspected.hooks
+      ? { ...inspected, hooks: { scripts: inspected.hooks.scripts } }
+      : inspected
   }
 
   async inspectRepoSetupScriptImports(repoSelector: string) {

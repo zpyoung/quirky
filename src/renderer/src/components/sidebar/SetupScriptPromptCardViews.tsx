@@ -248,10 +248,6 @@ export function SetupScriptPromptBody({
           'Found a setup command in'
         )}{' '}
         <span className="break-words">{candidateSource}</span>
-        {translate(
-          'auto.components.sidebar.SetupScriptPromptCardViews.8349e3fa4c',
-          '. Save it to run for new worktrees.'
-        )}
       </>
     )
   }

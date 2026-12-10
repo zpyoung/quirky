@@ -1,3 +1,4 @@
+import { setLocalRuntimeCapabilitiesForTests } from '@/runtime/local-runtime-capabilities'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { toast } from 'sonner'
 import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
@@ -51,6 +52,7 @@ const mockAttachResult = {
 
 describe('openMobileEmulatorTab', () => {
   beforeEach(() => {
+    setLocalRuntimeCapabilitiesForTests([])
     mockStoreState.activeGroupIdByWorktree = { 'wt-1': 'group-1' }
     mockStoreState.groupsByWorktree = { 'wt-1': [{ id: 'group-1' }] }
     mockStoreState.unifiedTabsByWorktree = {}

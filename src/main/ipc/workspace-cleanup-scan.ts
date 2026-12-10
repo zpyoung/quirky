@@ -2,9 +2,12 @@ import type { Store } from '../persistence'
 import { isFolderRepo } from '../../shared/repo-kind'
 import { readWorktreeMetaForHost } from '../persistence/host-qualified-worktree-meta'
 import type { Repo } from '../../shared/repo-types'
+import type { PRInfo } from '../../shared/github/pull-request-types'
+import type { PRCacheView } from '../../shared/sidebar-list/workspace-review-facts'
 import type { GitWorktreeInfo, Worktree } from '../../shared/worktree/types'
 import { mergeWorktree } from './worktree-metadata-merge'
 import type {
+  WorkspaceCleanupAutomationRunLookup,
   WorkspaceCleanupCandidate,
   WorkspaceCleanupScanArgs,
   WorkspaceCleanupScanError,
@@ -24,6 +27,7 @@ import {
 import {
   buildWorkspaceCleanupCandidate,
   buildWorkspaceCleanupCandidateFromError,
+  createWorkspaceCleanupAutomationRunLookup,
   isWorkspaceInactiveForCleanup
 } from './workspace-cleanup-candidate'
 import { synthesizeDisconnectedSshCleanupCandidates } from './workspace-cleanup-disconnected-ssh'
@@ -45,6 +49,11 @@ import {
   hasTargetedWorkspaceCleanupScan
 } from './workspace-cleanup-scan-targets'
 import { isWorktreeMetaOwnedByRepo } from '../worktree-metadata-ownership'
+import { createWorkspaceCleanupRepoRefs } from './workspace-cleanup-merge-evidence'
+import {
+  createWorkspaceCleanupReleasedWorkerLookup,
+  type WorkspaceCleanupReleasedWorkerLookup
+} from './workspace-cleanup-orchestration-workers'
 
 const WORKTREE_SCAN_CONCURRENCY = 3
 // Why: SSH repos pay a worktree-list round trip each; strictly serial repos
@@ -77,6 +86,14 @@ export async function scanWorkspaceCleanup(
   for (const repo of allRepos) {
     repoOwnerCountById.set(repo.id, (repoOwnerCountById.get(repo.id) ?? 0) + 1)
   }
+  // One snapshot per scan: merged-review evidence reads it without the network.
+  const prCache = store.getGitHubCache().pr
+  const findAutomationRun =
+    options.findAutomationRun ?? createWorkspaceCleanupAutomationRunLookup(store)
+  const findReleasedWorker = createWorkspaceCleanupReleasedWorkerLookup(
+    store,
+    options.getOrchestrationDb
+  )
   const progress = createWorkspaceCleanupProgressEmitter(args.scanId, scannedAt, options)
   const errors: WorkspaceCleanupScanResult['errors'] = []
   const candidates: WorkspaceCleanupCandidate[] = []
@@ -92,6 +109,9 @@ export async function scanWorkspaceCleanup(
           repo,
           repoOwnerCount: repoOwnerCountById.get(repo.id) ?? 1,
           scannedAt,
+          prCache,
+          findAutomationRun,
+          findReleasedWorker,
           targetWorktreeIds: targetWorktreeIdsByRepo.get(repo.id),
           refreshTargetActivity: args.worktreeId !== undefined || args.refreshActivity === true,
           includeAllWorkspaces: args.includeAllWorkspaces === true,
@@ -119,6 +139,9 @@ async function scanRepoWorkspaces(
     repo: Repo
     repoOwnerCount: number
     scannedAt: number
+    prCache: PRCacheView<PRInfo>
+    findAutomationRun: WorkspaceCleanupAutomationRunLookup
+    findReleasedWorker: WorkspaceCleanupReleasedWorkerLookup
     targetWorktreeIds?: ReadonlySet<string>
     refreshTargetActivity: boolean
     includeAllWorkspaces: boolean
@@ -131,6 +154,9 @@ async function scanRepoWorkspaces(
     repo,
     repoOwnerCount,
     scannedAt,
+    prCache,
+    findAutomationRun,
+    findReleasedWorker,
     targetWorktreeIds,
     refreshTargetActivity,
     includeAllWorkspaces,
@@ -219,6 +245,7 @@ async function scanRepoWorkspaces(
   // stop statting this repo and use persisted activity only.
   let activityStatsUnavailable = false
   const fsActivityCache: WorkspaceCleanupFsActivityCache = new Map()
+  const repoRefs = createWorkspaceCleanupRepoRefs(repo, signal)
   const candidatesWithSkipped = await mapWorkspaceCleanupWithConcurrency(
     candidateWorktrees,
     WORKTREE_SCAN_CONCURRENCY,
@@ -256,10 +283,14 @@ async function scanRepoWorkspaces(
         worktree: worktreeWithActivity,
         scannedAt,
         route,
+        prCache,
         // Why: full-fleet scans defer git for recently active rows; removal preflight
         // forces a fresh read before any selected row can be deleted.
         skipGit: skipGitWorktreeIds.has(worktreeWithActivity.id) || !isInactive,
         forceGitCheck: Boolean(targetWorktreeIds),
+        findAutomationRun,
+        releasedWorker: await findReleasedWorker(worktreeWithActivity, mergedWorktrees),
+        repoRefs,
         signal
       }).catch((error) => {
         if (error instanceof WorkspaceCleanupScanCancelledError) {

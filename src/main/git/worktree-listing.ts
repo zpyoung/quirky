@@ -1,5 +1,5 @@
 import { throwIfSignalAborted, waitForPromiseWithSignal } from '../../shared/abort-signal-reason'
-import { readFile, realpath, stat } from 'node:fs/promises'
+import { lstat, readFile, realpath, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isDefinitiveAbsence } from '../../shared/definitive-filesystem-absence'
 import { resolveGitMetadataPath } from '../../shared/git-metadata-path'
@@ -72,6 +72,10 @@ export async function listWorktreesUnshared(
  * path is gone, or it is not a Git repo. Every other failure means the scan could not read Git.
  */
 export async function isTrueEmptyWorktreeListing(repoPath: string, err: unknown): Promise<boolean> {
+  if (process.platform === 'darwin' && repoPath.startsWith('/Volumes/')) {
+    // a missing or replaced volume is not evidence that its worktrees were deleted.
+    return false
+  }
   if (getErrorCode(err) === 'ENOENT') {
     try {
       await stat(repoPath)
@@ -82,7 +86,16 @@ export async function isTrueEmptyWorktreeListing(repoPath: string, err: unknown)
       }
     }
   }
-  return isNotGitRepositoryError(err)
+  if (!isNotGitRepositoryError(err)) {
+    return false
+  }
+  try {
+    // a broken gitfile can name a store on a drive that is temporarily unavailable
+    await lstat(join(repoPath, '.git'))
+    return false
+  } catch (markerError) {
+    return isDefinitiveAbsence(markerError)
+  }
 }
 
 export async function listWorktreesStrict(
@@ -93,7 +106,9 @@ export async function listWorktreesStrict(
   const visibleWorktrees = options.includeCreatePreparations
     ? worktrees
     : worktrees.filter((worktree) => !isWorktreeCreatePreparation(worktree))
-  return annotateSparseCheckoutStatus(repoPath, visibleWorktrees, options)
+  return options.skipSparseDetection
+    ? visibleWorktrees
+    : annotateSparseCheckoutStatus(repoPath, visibleWorktrees, options)
 }
 
 /**

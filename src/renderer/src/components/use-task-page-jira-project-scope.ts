@@ -1,9 +1,14 @@
-import { useCallback, useState } from 'react'
+import { useState } from 'react'
 import type { Repo } from '../../../shared/repo-types'
 import type { JiraProjectReference } from '../../../shared/jira-project-reference'
 import { getRepoExecutionHostId, type ExecutionHostId } from '../../../shared/execution-host'
 import { resolveJiraSourceHostId } from '../../../shared/jira-source-host'
 import { getRepoHostIdentity } from '@/store/slices/repo-host-identity'
+import {
+  readJiraProjectOverrides,
+  writeJiraProjectOverride,
+  type JiraProjectOverride
+} from './jira-project-override-session'
 
 export function useTaskPageJiraProjectScope(
   repos: readonly Repo[],
@@ -29,23 +34,28 @@ export function useTaskPageJiraProjectScope(
           ? preselectedRepo
           : selectedRepo
   const scopeKey = JSON.stringify([hostId, repo ? getRepoHostIdentity(repo) : null, siteId ?? null])
-  const [override, setOverride] = useState<{
-    scopeKey: string
-    project: JiraProjectReference | null
-  } | null>(null)
+  const [overrides, setOverrides] =
+    useState<ReadonlyMap<string, JiraProjectOverride>>(readJiraProjectOverrides)
+  const override = overrides.get(scopeKey)
   const defaultProject =
     repo && resolveJiraSourceHostId({ workspaceHostId: getRepoExecutionHostId(repo) }) === hostId
       ? (repo.defaultJiraProject ?? null)
       : null
-  const jiraProjectFilter =
-    override?.scopeKey === scopeKey
+  const scopedDefaultProject =
+    defaultProject && (!siteId || siteId === 'all' || defaultProject.siteId === siteId)
+      ? defaultProject
+      : null
+  const pick =
+    override &&
+    override.defaultProject?.id === scopedDefaultProject?.id &&
+    override.defaultProject?.siteId === scopedDefaultProject?.siteId
       ? override.project
-      : defaultProject && (!siteId || siteId === 'all' || defaultProject.siteId === siteId)
-        ? defaultProject
-        : null
-  const setJiraProjectFilter = useCallback(
-    (project: JiraProjectReference | null) => setOverride({ scopeKey, project }),
-    [scopeKey]
-  )
-  return { jiraProjectFilter, setJiraProjectFilter }
+      : undefined
+  const jiraProjectFilter = pick === undefined ? scopedDefaultProject : pick
+  const setJiraProjectFilter = (project: JiraProjectReference | null): void => {
+    setOverrides(
+      writeJiraProjectOverride(scopeKey, { project, defaultProject: scopedDefaultProject })
+    )
+  }
+  return { jiraProjectFilter, setJiraProjectFilter, jiraDefaultProjectFilter: scopedDefaultProject }
 }

@@ -20,6 +20,7 @@ import {
   renderSessionHistorySettingsSection,
   renderAutomationsSettingsSection,
   renderGeneralSettingsSection,
+  renderWorkspaceCleanupSettingsSection,
   renderIntegrationsSettingsSection,
   renderMobileSettingsSection,
   renderSetupGuideSettingsSection
@@ -62,6 +63,8 @@ import {
   SettingsHostScopePicker,
   shouldShowSettingsHostScopePicker
 } from './SettingsHostScopePicker'
+import { SettingsHostScopeProvider } from './settings-host-scope-context'
+import { getSettingsHostServerName } from './settings-render-context'
 
 export function renderSettingsLoading(
   interactions: SettingsInteractionController
@@ -98,116 +101,121 @@ export function renderSettingsPage(context: SettingsRenderContext): React.JSX.El
     ) : null
 
   return (
-    <div
-      ref={interactions.setSettingsRootNode}
-      className="settings-view-shell flex min-h-0 flex-1 overflow-hidden bg-background"
+    <SettingsHostScopeProvider
+      value={{ scope: model.settingsHostScope, hostName: getSettingsHostServerName(model) }}
     >
-      <SettingsSidebar
-        settings={model.settings}
-        activeSectionId={model.activeSectionId}
-        generalGroups={view.generalNavGroups}
-        repoSections={view.repoNavSections}
-        hasRepos={model.repos.length > 0}
-        searchCandidates={navigation.searchCandidates}
-        searchInputRef={interactions.searchInputRef}
-        searchAutoFocus={model.settingsNavigationTarget == null}
-        onBack={interactions.closeSettingsPageWithPromptGuard}
-        onSelectSection={actions.scrollToSection}
-        onOpenSearchResult={(result) => void actions.openSettingsSearchResult(result)}
-      />
-
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <SettingsHeader
-          title={activeSectionTitle}
-          subPageTitle={generalSubPageTitle}
-          hostPicker={hostPicker}
-          onGeneral={() => void actions.scrollToSection('general')}
-          onClose={() => void interactions.closeSettingsPageWithPromptGuard()}
+      <div
+        ref={interactions.setSettingsRootNode}
+        className="settings-view-shell flex min-h-0 flex-1 overflow-hidden bg-background"
+      >
+        <SettingsSidebar
+          settings={model.settings}
+          activeSectionId={model.activeSectionId}
+          generalGroups={view.generalNavGroups}
+          repoSections={view.repoNavSections}
+          hasRepos={model.repos.length > 0}
+          searchCandidates={navigation.searchCandidates}
+          searchInputRef={interactions.searchInputRef}
+          searchAutoFocus={model.settingsNavigationTarget == null}
+          onBack={interactions.closeSettingsPageWithPromptGuard}
+          onSelectSection={actions.scrollToSection}
+          onOpenSearchResult={(result) => void actions.openSettingsSearchResult(result)}
         />
-        <div
-          ref={interactions.setContentScrollNode}
-          className={cn(
-            'min-h-0 flex-1',
-            view.isFocusedShortcutsPane ? 'overflow-hidden' : 'overflow-y-auto scrollbar-sleek'
-          )}
-        >
+
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <SettingsHeader
+            title={activeSectionTitle}
+            subPageTitle={generalSubPageTitle}
+            hostPicker={hostPicker}
+            onGeneral={() => void actions.scrollToSection('general')}
+            onClose={() => void interactions.closeSettingsPageWithPromptGuard()}
+          />
           <div
+            ref={interactions.setContentScrollNode}
             className={cn(
-              'mx-auto flex w-full flex-col gap-10 px-8 pt-10',
-              view.isFocusedShortcutsPane ? 'h-full pb-6' : 'pb-24',
-              view.isFocusedSetupGuidePane || model.activeSectionId === 'pipelines'
-                ? 'max-w-6xl'
-                : 'max-w-4xl'
+              'min-h-0 flex-1',
+              view.isFocusedShortcutsPane ? 'overflow-hidden' : 'overflow-y-auto scrollbar-sleek'
             )}
           >
-            {navigation.visibleNavSections.length === 0 ? (
-              <div className="flex min-h-[24rem] items-center justify-center rounded-2xl border border-dashed border-border/60 bg-card/30 text-sm text-muted-foreground">
-                {translate(
-                  'auto.components.settings.Settings.3c88ec55d6',
-                  'No settings found for "'
-                )}
-                {model.settingsSearchQuery.trim()}
-                {translate('auto.components.settings.Settings.add3b97ee6', '"')}
-              </div>
-            ) : (
-              <SettingsContentScrollElementProvider value={interactions.contentScrollElement}>
-                <ActiveSettingsSectionProvider value={model.activeSectionId}>
-                  {renderAgentsSettingsSection(context)}
-                  {renderAccountsSettingsSection(context)}
-                  {renderOrchestrationSettingsSection(context)}
-                  {renderLinearSettingsSection(context)}
-                  {model.isWebClient ? null : <AvatarSettingsSection />}
-                  {renderPeersSettingsSection(context)}
-                  {renderDesktopCapabilitySettingsSections(context)}
-                  {renderSetupGuideSettingsSection(context)}
-                  {renderGeneralSettingsSection(context)}
-                  {renderIntegrationsSettingsSection(context)}
-                  {renderMobileSettingsSection(context)}
-                  {renderAutomationsSettingsSection(context)}
-                  <SettingsSection
-                    id="pipelines"
-                    title={translate('settings.pipelines.title', 'Pipelines')}
-                    description={translate(
-                      'settings.pipelines.description',
-                      'The process a workstream follows: its stages, who runs each one, and what has to be true to move on. Each workstream keeps its own copy from the day it starts, so edits here apply to new workstreams.'
-                    )}
-                    searchEntries={navigation.getSectionSearchEntries('pipelines')}
-                  >
-                    {view.isSectionMounted('pipelines') ? (
-                      <SettingsGroup bodyClassName="py-4">
-                        <PipelinesSettingsSection />
-                      </SettingsGroup>
-                    ) : null}
-                  </SettingsSection>
-                  {renderSessionHistorySettingsSection(context)}
-                  {renderGitSettingsSection(context)}
-                  {renderTasksSettingsSection(context)}
-                  {renderTerminalSettingsSection(context)}
-                  {renderQuickCommandsSettingsSection(context)}
-                  <ForkSessionHandoffSettingsSection />
-                  {renderBrowserSettingsSection(context)}
-                  {renderMobileEmulatorSettingsSection(context)}
-                  {renderFloatingWorkspaceSettingsSection(context)}
-                  {renderAppearanceSettingsSection(context)}
-                  {renderChatSettingsSection(context)}
-                  {renderInputSettingsSection(context)}
-                  {renderNotificationsSettingsSection(context)}
-                  {renderShortcutsSettingsSection(context)}
-                  {renderStatsSettingsSection(context)}
-                  {renderServersSettingsSection(context)}
-                  {renderSshSettingsSection(context)}
-                  {renderDeveloperPermissionsSettingsSection(context)}
-                  {renderAdvancedSettingsSection(context)}
-                  {renderDevSettingsSection(context)}
-                  {renderExperimentalSettingsSection(context)}
-                  {renderPluginsSettingsSection(context)}
-                  {renderProjectSettingsSections(context)}
-                </ActiveSettingsSectionProvider>
-              </SettingsContentScrollElementProvider>
-            )}
+            <div
+              className={cn(
+                'mx-auto flex w-full flex-col gap-10 px-8 pt-10',
+                view.isFocusedShortcutsPane ? 'h-full pb-6' : 'pb-24',
+                view.isFocusedSetupGuidePane || model.activeSectionId === 'pipelines'
+                  ? 'max-w-6xl'
+                  : 'max-w-4xl'
+              )}
+            >
+              {navigation.visibleNavSections.length === 0 ? (
+                <div className="flex min-h-[24rem] items-center justify-center rounded-2xl border border-dashed border-border/60 bg-card/30 text-sm text-muted-foreground">
+                  {translate(
+                    'auto.components.settings.Settings.3c88ec55d6',
+                    'No settings found for "'
+                  )}
+                  {model.settingsSearchQuery.trim()}
+                  {translate('auto.components.settings.Settings.add3b97ee6', '"')}
+                </div>
+              ) : (
+                <SettingsContentScrollElementProvider value={interactions.contentScrollElement}>
+                  <ActiveSettingsSectionProvider value={model.activeSectionId}>
+                    {renderAgentsSettingsSection(context)}
+                    {renderAccountsSettingsSection(context)}
+                    {renderOrchestrationSettingsSection(context)}
+                    {renderLinearSettingsSection(context)}
+                    {model.isWebClient ? null : <AvatarSettingsSection />}
+                    {renderPeersSettingsSection(context)}
+                    {renderDesktopCapabilitySettingsSections(context)}
+                    {renderSetupGuideSettingsSection(context)}
+                    {renderGeneralSettingsSection(context)}
+                    {renderWorkspaceCleanupSettingsSection(context)}
+                    {renderIntegrationsSettingsSection(context)}
+                    {renderMobileSettingsSection(context)}
+                    {renderAutomationsSettingsSection(context)}
+                    <SettingsSection
+                      id="pipelines"
+                      title={translate('settings.pipelines.title', 'Pipelines')}
+                      description={translate(
+                        'settings.pipelines.description',
+                        'The process a workstream follows: its stages, who runs each one, and what has to be true to move on. Each workstream keeps its own copy from the day it starts, so edits here apply to new workstreams.'
+                      )}
+                      searchEntries={navigation.getSectionSearchEntries('pipelines')}
+                    >
+                      {view.isSectionMounted('pipelines') ? (
+                        <SettingsGroup bodyClassName="py-4">
+                          <PipelinesSettingsSection />
+                        </SettingsGroup>
+                      ) : null}
+                    </SettingsSection>
+                    {renderSessionHistorySettingsSection(context)}
+                    {renderGitSettingsSection(context)}
+                    {renderTasksSettingsSection(context)}
+                    {renderTerminalSettingsSection(context)}
+                    {renderQuickCommandsSettingsSection(context)}
+                    <ForkSessionHandoffSettingsSection />
+                    {renderBrowserSettingsSection(context)}
+                    {renderMobileEmulatorSettingsSection(context)}
+                    {renderFloatingWorkspaceSettingsSection(context)}
+                    {renderAppearanceSettingsSection(context)}
+                    {renderChatSettingsSection(context)}
+                    {renderInputSettingsSection(context)}
+                    {renderNotificationsSettingsSection(context)}
+                    {renderShortcutsSettingsSection(context)}
+                    {renderStatsSettingsSection(context)}
+                    {renderServersSettingsSection(context)}
+                    {renderSshSettingsSection(context)}
+                    {renderDeveloperPermissionsSettingsSection(context)}
+                    {renderAdvancedSettingsSection(context)}
+                    {renderDevSettingsSection(context)}
+                    {renderExperimentalSettingsSection(context)}
+                    {renderPluginsSettingsSection(context)}
+                    {renderProjectSettingsSections(context)}
+                  </ActiveSettingsSectionProvider>
+                </SettingsContentScrollElementProvider>
+              )}
+            </div>
           </div>
         </div>
       </div>
-    </div>
+    </SettingsHostScopeProvider>
   )
 }

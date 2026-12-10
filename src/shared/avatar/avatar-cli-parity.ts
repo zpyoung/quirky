@@ -155,7 +155,8 @@ export const AVATAR_CLI_PARITY: Readonly<Record<string, AvatarCliParityEntry>> =
   'orchestration worker-show': { verb: 'orchestration.read' },
   'orchestration worker-start': { verb: 'orchestration.run' },
   'orchestration worker-stop': { verb: 'orchestration.run' },
-  pair: { excluded: 'local-admin' },
+  // Mints a credential for this machine; only its own user may hand one out.
+  pair: { excluded: 'user-only' },
   pdf: { excluded: 'gui' },
   'plugins *': { excluded: 'local-admin' },
   ports: { excluded: 'local-admin' },
@@ -211,6 +212,8 @@ export const AVATAR_CLI_PARITY: Readonly<Record<string, AvatarCliParityEntry>> =
   viewport: { excluded: 'gui' },
   'vm *': { excluded: 'local-admin' },
   wait: { excluded: 'gui' },
+  // bulk deletion stays a user decision
+  'workspace *': { excluded: 'user-only' },
   'workstream *': { excluded: 'user-only' },
   'workstream attach-file': { excluded: 'files' },
   'workstream decision list': { verb: 'workstream.decisionList' },

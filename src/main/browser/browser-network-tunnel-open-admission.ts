@@ -4,18 +4,21 @@ import {
 } from '../../shared/browser-network-tunnel-protocol'
 import type { BrowserNetworkTunnelResourceBudget } from './browser-network-tunnel-resource-budget'
 import { createBrowserNetworkTunnelStream } from './browser-network-tunnel-stream-lifecycle'
+import { browserTunnelDestinationFailureCode } from './browser-network-tunnel-destination-policy'
 import {
+  BROWSER_NETWORK_TUNNEL_MAX_STREAMS,
   reserveBrowserNetworkTunnelStreamId,
   type BrowserNetworkTunnelSessionOptions,
   type BrowserNetworkTunnelSocket,
   type BrowserNetworkTunnelStream
 } from './browser-network-tunnel-stream-state'
 
-const BROWSER_NETWORK_TUNNEL_MAX_STREAMS = 128
+export { BROWSER_NETWORK_TUNNEL_MAX_STREAMS } from './browser-network-tunnel-stream-state'
 
 type BrowserNetworkTunnelOpenAdmissionContext = {
   openedStreamIds: Set<number>
   streamCount: number
+  windowBytes: number
   resourceBudget: BrowserNetworkTunnelResourceBudget
   connect: BrowserNetworkTunnelSessionOptions['connect']
   sendError: (streamId: number, code: string) => void
@@ -47,23 +50,20 @@ export function admitBrowserNetworkTunnelOpen(
     context.sendError(frame.streamId, 'invalid_open_target')
     return null
   }
-  const releasePendingOpen = context.resourceBudget.claimPendingOpen()
-  if (!releasePendingOpen) {
-    context.sendError(frame.streamId, 'pending_open_limit_exceeded')
-    return null
-  }
   let socket: BrowserNetworkTunnelSocket
   try {
     socket = context.connect(target)
-  } catch {
-    releasePendingOpen()
-    context.sendError(frame.streamId, 'destination_connect_failed')
+  } catch (error) {
+    context.sendError(
+      frame.streamId,
+      browserTunnelDestinationFailureCode(error, 'destination_connect_failed')
+    )
     return null
   }
   return createBrowserNetworkTunnelStream({
     id: frame.streamId,
     socket,
-    releasePendingOpen,
+    windowBytes: context.windowBytes,
     onConnectTimeout: context.onConnectTimeout
   })
 }

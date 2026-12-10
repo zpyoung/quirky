@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { openPageInSystemBrowser } from '../describe-page/open-page-in-system-browser'
 import { useAppStore } from '@/store'
 import { BROWSER_CERTIFICATE_TRUST_RUNTIME_CAPABILITY } from '../../../../../shared/protocol-version'
 import type { BrowserPage as BrowserPageState } from '../../../../../shared/browser-workspace-types'
@@ -30,6 +31,7 @@ import {
   useRemoteBrowserPageInputQueue
 } from './use-remote-browser-page-input'
 import { useRemoteBrowserPageChromeChords } from './use-remote-browser-page-chrome-chords'
+import { useRemoteBrowserPagePointerHistory } from './use-remote-browser-page-pointer-history'
 import { useRemoteBrowserPageWheel } from './use-remote-browser-page-wheel'
 import {
   RemoteBrowserPageContextMenu,
@@ -223,6 +225,7 @@ export function RemoteBrowserPagePane({
     runRemoteNavigation,
     setPaneNotice
   })
+  useRemoteBrowserPagePointerHistory({ isActive, remoteViewportRef, runRemoteNavigation })
 
   // Why: focus given to the pane before the first frame can only land on the viewport, but the
   // screencast <img> is what carries key input — hand it over as soon as there is one.
@@ -376,6 +379,9 @@ export function RemoteBrowserPagePane({
               })
             })
           }}
+          onOpenExternal={(url) =>
+            openPageInSystemBrowser(url, { worktreeId, runtimeEnvironmentId })
+          }
           onNavigate={(method) => {
             void runRemoteNavigation(method)
             setContextMenu(null)
@@ -395,6 +401,7 @@ export function RemoteBrowserPagePane({
         addressBarEditSession={addressBarEditSession}
         busy={busy}
         loading={browserTab.loading}
+        loadFailed={browserTab.loadError !== null}
         markup={markup}
         frameUrl={frameUrl}
         isActive={isActive}
@@ -419,8 +426,9 @@ export function RemoteBrowserPagePane({
         worktreeId={worktreeId}
         runtimeWorktree={runtimeWorktree}
         runtimeTarget={runtimeTarget}
-        onReload={() => void runRemoteNavigation('browser.reload')}
-        onGoto={(url) => void runRemoteNavigation('browser.goto', url)}
+        isActive={isActive}
+        onGoto={(url) => runRemoteNavigation('browser.goto', url)}
+        onNavigateToUrl={navigateToUrl}
         onReconnect={reconnectRemoteStream}
         handleRemotePointerDown={handleRemotePointerDown}
         handleRemotePointerUp={handleRemotePointerUp}

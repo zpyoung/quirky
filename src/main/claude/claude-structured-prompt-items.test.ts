@@ -51,9 +51,9 @@ describe('Claude structured approval presentation', () => {
       blockedPath: '/repo/secrets.txt',
       matchedAskRule: { source: 'project', toolName: 'Write', ruleContent: 'ask' },
       options: [
-        { id: 'allow', label: 'Allow' },
+        { id: 'allow', label: 'Allow', intent: 'allow_once' },
         { id: 'allowForSession', label: 'Allow for this session' },
-        { id: 'deny', label: 'Deny' }
+        { id: 'deny', label: 'Deny', intent: 'reject_once' }
       ]
     })
   })

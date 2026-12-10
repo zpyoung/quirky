@@ -46,13 +46,18 @@ export function installClientHostedPaneApi(overrides?: {
         onPermissionDenied: inert,
         onContextMenuRequested: inert,
         onContextMenuDismissed: inert,
+        onTargetUrlChanged: inert,
         openDevTools: vi.fn(async () => true),
+        onDevToolsDockChanged: inert,
         proceedCertificate: vi.fn(async () => ({ ok: true })),
         publishClientPageMetadata: vi.fn(async () => ({ status: 'published', accepted: true })),
+        getPageSiteDisplay: vi.fn(async () => null),
+        sessionDetectBrowsers: vi.fn(async () => []),
         ...overrides?.browser
       },
       ui: {
         onFocusBrowserAddressBar: inert,
+        onShowBrowserHistory: inert,
         onFindInBrowserPage: inert,
         onBrowserHistoryNavigate: inert,
         onReloadBrowserPage: inert,

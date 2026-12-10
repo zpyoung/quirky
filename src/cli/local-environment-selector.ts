@@ -5,7 +5,7 @@ import { quoteCliCommandArgument } from './shell-command-quote'
 
 export const LOCAL_ENVIRONMENT = 'local'
 
-export function isLocalEnvironmentSelector(value: unknown): value is string {
+export function isLocalEnvironmentSelector(value: unknown): boolean {
   return typeof value === 'string' && normalizeTypedName(value) === LOCAL_ENVIRONMENT
 }
 

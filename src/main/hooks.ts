@@ -189,6 +189,21 @@ export function runHook(
 ): Promise<{ success: boolean; output: string; exitCode?: number }> {
   const hooks = getEffectiveHooks(repo, hooksPath)
   const script = hooks?.scripts[hookName]
+  return runResolvedHook(hookName, cwd, repo, script, { timeoutMs, portBlock })
+}
+
+export function runResolvedHook(
+  hookName: 'setup' | 'archive',
+  cwd: string,
+  repo: Pick<Repo, 'path'>,
+  script: string | undefined,
+  options: {
+    timeoutMs?: number
+    portBlock?: WorktreePortBlock | null
+    workspace?: { id: string; name: string; path: string }
+  } = {}
+): Promise<HookProcessOutcome> {
+  const { timeoutMs = HOOK_TIMEOUT, portBlock, workspace } = options
 
   if (!script) {
     return Promise.resolve({ success: true, output: '' })
@@ -196,7 +211,7 @@ export function runHook(
 
   const shellHookEnv: NodeJS.ProcessEnv = {
     ...process.env,
-    ...getSetupEnvVars(repo, cwd, portBlock)
+    ...getSetupEnvVars(repo, cwd, portBlock, workspace)
   }
   if (!portBlock) {
     for (const key of PORT_BLOCK_ENV_KEYS) {

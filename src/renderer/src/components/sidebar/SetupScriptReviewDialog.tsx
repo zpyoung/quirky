@@ -19,6 +19,7 @@ export type SetupScriptReviewDialogProps = {
   setup: string
   archive: string | null
   provenance: string | null
+  unsupportedFields?: readonly string[]
   isSaving: boolean
   onSave: () => void
 }
@@ -47,12 +48,13 @@ export function SetupScriptReviewDialog({
   setup,
   archive,
   provenance,
+  unsupportedFields,
   isSaving,
   onSave
 }: SetupScriptReviewDialogProps): React.JSX.Element {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent scrollable className="sm:max-w-xl">
+      <DialogContent surface="security" scrollable className="sm:max-w-xl">
         <DialogHeader>
           <DialogTitle size="compact">
             {translate(
@@ -93,6 +95,13 @@ export function SetupScriptReviewDialog({
               'Detected from'
             )}{' '}
             <code className="rounded bg-muted px-1 py-0.5">{provenance}</code>
+          </p>
+        ) : null}
+        {unsupportedFields?.length ? (
+          <p className="text-xs text-muted-foreground">
+            {translate('sidebar.setupImport.skipped', 'Not imported: {{fields}}', {
+              fields: unsupportedFields.join(', ')
+            })}
           </p>
         ) : null}
 

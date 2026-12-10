@@ -214,8 +214,8 @@ describe('a fresh worker through the launch executor', () => {
       terminalHandle: 'term_startup',
       structuredSession: null,
       setupReceipt: {
-        requested: 'run',
-        effective: 'run',
+        requested: 'skip',
+        effective: 'skip',
         source: 'orchestration_default',
         hookFound: false,
         startupPolicy: 'start-immediately',

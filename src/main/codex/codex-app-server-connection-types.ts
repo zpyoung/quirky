@@ -15,6 +15,18 @@ export type CodexAppServerConnectionHandlers = {
   onSpawned?: (pid: number) => Promise<void>
 }
 
+export type CodexRelayJournalBarrier = {
+  flush: () => boolean
+  written: () => Promise<{ ok: boolean }>
+}
+
+export type CodexAppServerRelay = {
+  readonly reattaching: boolean
+  readonly exited: boolean
+  releaseReplay: (journal?: CodexRelayJournalBarrier) => Promise<void>
+  detach: (abandonOnFailure?: boolean) => Promise<boolean>
+}
+
 export type CodexAppServerConnection = {
   readonly pid: number | undefined
   readonly closed: boolean
@@ -35,4 +47,5 @@ export type CodexAppServerConnection = {
   close: () => Promise<boolean>
   /** The root exited, but the forced kill of its process tree could not prove the tree gone. */
   readonly processTreeUnproven?: boolean
+  readonly relay?: CodexAppServerRelay
 }

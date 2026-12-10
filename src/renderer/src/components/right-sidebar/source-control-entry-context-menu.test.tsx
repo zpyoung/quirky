@@ -198,7 +198,8 @@ describe('SourceControlEntryContextMenu', () => {
       ownerUnresolved: false,
       workspace: { workspaceId: 'worktree-1' },
       openInApplicationId: 'zed',
-      command: 'zed'
+      command: 'zed',
+      subject: 'path'
     })
   })
 

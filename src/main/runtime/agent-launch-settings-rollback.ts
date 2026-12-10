@@ -31,6 +31,10 @@ export function agentLaunchSettingsRollbackUpdates(
     Object.is(current.agentDefaultArgs, applied.agentDefaultArgs)
       ? { agentDefaultArgs: before.agentDefaultArgs ?? {} }
       : {}),
+    ...(Object.hasOwn(updates, 'agentLaunchDefaults') &&
+    Object.is(current.agentLaunchDefaults, applied.agentLaunchDefaults)
+      ? { agentLaunchDefaults: before.agentLaunchDefaults ?? {} }
+      : {}),
     ...(Object.hasOwn(updates, 'agentDefaultEnv') &&
     Object.is(current.agentDefaultEnv, applied.agentDefaultEnv)
       ? { agentDefaultEnv: before.agentDefaultEnv ?? {} }

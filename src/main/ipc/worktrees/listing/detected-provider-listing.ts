@@ -42,6 +42,8 @@ import { readAllWorktreeMetaForRepo } from '../../../persistence/host-qualified-
 import { classifyWorktreeScanFailure } from '../../../../shared/worktree-scan-failure'
 import { scanUntilNotOvertaken } from './overtaken-scan-rerun'
 import { withoutInFlightWorktreeCreates } from '../../../worktree-create-in-flight'
+import { adoptUnicodeWorktreeIdentities } from '../../../unicode-worktree-identity'
+import { isLocalWorktreeScanGenerationCurrent } from '../../../local-worktree-scan-generation'
 
 export async function listDetectedWorktreesForCapturedRepo(
   store: Store,
@@ -79,6 +81,7 @@ export async function listDetectedWorktreesForCapturedRepo(
       return {
         repoId: repo.id,
         authoritative: true,
+        repoKind: 'folder',
         source: 'git',
         catalogVersion: getLocalWorktreeCatalogVersion(repo.id),
         worktrees: projectWorktreeLineageWithHostPeers(
@@ -145,6 +148,12 @@ export async function listDetectedWorktreesForCapturedRepo(
         catalogVersion: localWorktreeCatalogVersionAt(scan.generation)
       }
     }
+    const listingMeta =
+      allMeta &&
+      isLocalWorktreeScanGenerationCurrent(repo.id, scan.generation) &&
+      adoptUnicodeWorktreeIdentities(store, repo, gitWorktrees, allMeta)
+        ? readAllWorktreeMetaForRepo(store, repo)
+        : allMeta
     if (freshScan) {
       await applyFreshDetectedWorktreeScanSideEffects(store, repo, gitWorktrees, metadataPrune, {
         isCurrent: () => isCurrent() && !providerAbort?.signal.aborted,
@@ -165,12 +174,13 @@ export async function listDetectedWorktreesForCapturedRepo(
     // scan began. A client orders this against the create and remove replies it has applied.
     return {
       repoId: repo.id,
+      repoKind: 'git',
       authoritative: true,
       source: 'git',
       catalogVersion: localWorktreeCatalogVersionAt(scan.generation),
       // Why always marked: the desktop renderer ships with this main process.
       worktrees: projectPendingWorktreeRemovals(
-        buildDetectedGitWorktrees(store, repo, localRows, allMeta),
+        buildDetectedGitWorktrees(store, repo, localRows, listingMeta),
         (worktree) => worktree.id,
         true,
         pendingAtScan
@@ -195,6 +205,7 @@ export async function listDetectedWorktreesForCapturedRepo(
     const failureKind = classifyWorktreeScanFailure(unavailableReason)
     return {
       repoId: repo.id,
+      repoKind: 'git',
       authoritative: false,
       source: 'metadata-fallback',
       worktrees: [],

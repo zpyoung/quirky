@@ -2,21 +2,21 @@ import type { BrowserWindow } from 'electron'
 import { ipcMain } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { access, mkdir, readdir, rm } from 'node:fs/promises'
-import { homedir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 import type { Store } from '../../persistence'
 import type { Repo } from '../../../shared/repo-types'
-import { DEFAULT_REPO_BADGE_COLOR, getDefaultWorkspaceDir } from '../../../shared/constants'
+import { DEFAULT_REPO_BADGE_COLOR } from '../../../shared/constants'
 import { normalizeRuntimePathForComparison } from '../../../shared/cross-platform-path'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host'
-import { getEffectiveHostSetting } from '../../../shared/host-setting-overrides'
+import { getRepoExecutionHostId, LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host'
 import { probeGitAvailability } from '../../git/git-availability'
 import { gitExecFileAsync } from '../../git/runner'
 import { detectRepoIconAndUpstream } from '../../repo-icon-autodetect'
 import { prepareLocalWorktreeRootForRepo } from '../../worktree-root-preparation'
+import { resolveCreatePathAlias } from '../../worktree-create-in-flight'
 import { invalidateAuthorizedRootsCache } from '../registered-worktree-roots-cache'
 import { notifyReposChanged } from './repos-changed-notification'
 import { addLocalRepoFromPath } from './local-repo-registration'
+import { getDefaultCreateProjectParent } from '../../runtime/default-create-project-parent'
 
 const GIT_AVAILABILITY_TIMEOUT_MS = 1500
 
@@ -28,37 +28,11 @@ export async function probeLocalGitAvailability(): Promise<boolean> {
   })
 }
 
-/**
- * Where the "Create new project" Location field starts. Settings -> Workspace
- * Directory owns this once the user has actually set it, including a per-host
- * override for the local host, which is the only scope this handler answers for.
- *
- * Why the untouched default does not count: `workspaceDir` is never blank -- new
- * installs seed it with `~/quirky/workspaces`. Treating that seeded value as a choice
- * would silently relocate every existing user's projects into the worktree root,
- * where each project would then host its own worktrees inside its working tree.
- */
-function getDefaultCreateProjectParent(store: Store): string {
-  const home = homedir()
-  const settings = store.getSettings()
-  const configured = getEffectiveHostSetting(
-    settings,
-    LOCAL_EXECUTION_HOST_ID,
-    'defaultWorktreeLocation',
-    settings.workspaceDir ?? ''
-  ).trim()
-  const isUntouchedDefault =
-    normalizeRuntimePathForComparison(configured) ===
-    normalizeRuntimePathForComparison(getDefaultWorkspaceDir(home))
-  if (configured && !isUntouchedDefault) {
-    return configured
-  }
-  return join(home, 'quirky', 'projects')
-}
-
 export function registerRepoCreationHandlers(mainWindow: BrowserWindow, store: Store): void {
   ipcMain.handle('repos:isGitAvailable', () => probeLocalGitAvailability())
-  ipcMain.handle('repos:getDefaultCreateProjectParent', () => getDefaultCreateProjectParent(store))
+  ipcMain.handle('repos:getDefaultCreateProjectParent', () =>
+    getDefaultCreateProjectParent(store.getSettings())
+  )
 
   ipcMain.handle(
     'repos:add',
@@ -107,9 +81,19 @@ export function registerRepoCreationHandlers(mainWindow: BrowserWindow, store: S
       }
 
       const targetPath = join(parentPath, name)
+      const canonicalPath = await resolveCreatePathAlias(targetPath)
+      const pathKey = normalizeRuntimePathForComparison(targetPath)
+      const canonicalKey = normalizeRuntimePathForComparison(canonicalPath)
+      const matchesTarget = (repo: Repo): boolean => {
+        const key = normalizeRuntimePathForComparison(repo.path)
+        return (
+          getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID &&
+          (key === pathKey || key === canonicalKey)
+        )
+      }
 
       // Dedup by path so a double-click on Create doesn't make two entries for one folder (first of three dedup checks).
-      const existing = store.getRepos().find((r) => r.path === targetPath)
+      const existing = store.getRepos().find(matchesTarget)
       if (existing) {
         return { repo: existing }
       }
@@ -163,7 +147,7 @@ export function registerRepoCreationHandlers(mainWindow: BrowserWindow, store: S
               : undefined
           const isEexist = code === 'EEXIST' || (err instanceof Error && /EEXIST/.test(err.message))
           if (isEexist) {
-            const raceWinner = store.getRepos().find((r) => r.path === targetPath)
+            const raceWinner = store.getRepos().find(matchesTarget)
             if (raceWinner) {
               return { repo: raceWinner }
             }
@@ -208,20 +192,21 @@ export function registerRepoCreationHandlers(mainWindow: BrowserWindow, store: S
       }
 
       // Why: ipcMain.handle doesn't serialize calls, so re-check dedup here to close the race between the first check and addRepo.
-      const raceWinner = store.getRepos().find((r) => r.path === targetPath)
+      const raceWinner = store.getRepos().find(matchesTarget)
       if (raceWinner) {
         // Why: don't rm even if we made the dir — the race winner owns it; leaking an empty folder beats deleting a dir in use.
         return { repo: raceWinner }
       }
 
+      const repoPath = repoKind === 'git' ? canonicalPath : targetPath
       const detected = await detectRepoIconAndUpstream({
-        repoPath: targetPath,
+        repoPath,
         kind: repoKind,
         executionHostId: LOCAL_EXECUTION_HOST_ID
       })
       const repo: Repo = {
         id: randomUUID(),
-        path: targetPath,
+        path: repoPath,
         displayName: name,
         badgeColor: DEFAULT_REPO_BADGE_COLOR,
         ...detected,

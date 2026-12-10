@@ -22,8 +22,8 @@ import { SearchableSetting } from './SearchableSetting'
 import { SettingsSwitchRow } from './SettingsFormControls'
 import { SettingsGroup } from './SettingsGroup'
 import { SettingsNavigationRow } from './SettingsNavigationRow'
+import { useSettingsHostScope } from './settings-host-scope-context'
 import { translate } from '@/i18n/i18n'
-import { defaultScopeHost } from '@/lib/default-creation-host'
 
 export {
   createAutoSaveDelayDraftState,
@@ -61,7 +61,6 @@ export function getTabOrderControlSearchKeywords(
 type GeneralPaneProps = {
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => void
-  updateSettingsOrThrow?: (updates: Partial<GlobalSettings>) => void | Promise<void>
   fontSuggestions: string[]
   onRequestFontSuggestions?: () => void
   wslSupportedPlatform?: boolean
@@ -75,7 +74,6 @@ type GeneralPaneProps = {
 export function GeneralPane({
   settings,
   updateSettings,
-  updateSettingsOrThrow,
   fontSuggestions,
   onRequestFontSuggestions,
   wslSupportedPlatform,
@@ -85,20 +83,8 @@ export function GeneralPane({
   onSelectSubPage
 }: GeneralPaneProps): React.JSX.Element {
   const searchQuery = useAppStore((s) => s.settingsSearchQuery)
-  const sourceDefaultsSupportedRuntimeEnvironmentId = useAppStore(
-    (s) => s.worktreeVisibilitySourceDefaultsSupportedRuntimeEnvironmentId
-  )
-  const defaultsSupportedRuntimeEnvironmentId = useAppStore(
-    (s) => s.worktreeVisibilityDefaultsSupportedRuntimeEnvironmentId
-  )
-  const activeRuntimeTarget = defaultScopeHost(settings)
-  const defaultsSupported =
-    activeRuntimeTarget.kind === 'local' ||
-    activeRuntimeTarget.environmentId === defaultsSupportedRuntimeEnvironmentId
-  const sourceDefaultsSupported =
-    defaultsSupported &&
-    (activeRuntimeTarget.kind === 'local' ||
-      activeRuntimeTarget.environmentId === sourceDefaultsSupportedRuntimeEnvironmentId)
+  const { scope } = useSettingsHostScope()
+  const showLocalFolderSummary = scope.target.kind === 'local'
 
   if (subPage === 'editor') {
     return (
@@ -116,14 +102,10 @@ export function GeneralPane({
       <GeneralWorkspaceSettingsSection
         settings={settings}
         updateSettings={updateSettings}
-        updateSettingsOrThrow={updateSettingsOrThrow}
-        defaultsSupported={defaultsSupported}
-        sourceDefaultsSupported={sourceDefaultsSupported}
         page={subPage}
       />
     )
   }
-
   const generalNavigationSearchEntries = getGeneralNavigationSearchEntries()
   const tabOrderKeywords = getTabOrderControlSearchKeywords(generalNavigationSearchEntries)
   const openInSummary =
@@ -175,11 +157,13 @@ export function GeneralPane({
       <SettingsGroup title={translate('settings.general.workspaces.title', 'Workspaces')}>
         <SettingsNavigationRow
           title={getGeneralSubPageTitle('folder')}
-          description={settings.workspaceDir}
+          description={showLocalFolderSummary ? settings.workspaceDir : undefined}
           value={
-            settings.nestWorkspaces
-              ? translate('settings.general.folder.perProject', 'Folder per project')
-              : translate('settings.general.folder.oneFolder', 'One folder')
+            !showLocalFolderSummary
+              ? undefined
+              : settings.nestWorkspaces
+                ? translate('settings.general.folder.perProject', 'Folder per project')
+                : translate('settings.general.folder.oneFolder', 'One folder')
           }
           onClick={() => onSelectSubPage?.('folder')}
         />

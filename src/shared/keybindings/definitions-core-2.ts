@@ -99,7 +99,8 @@ export const KEYBINDING_DEFINITION_CORE_2: readonly KeybindingDefinition[] = [
     title: 'New browser tab in right split',
     group: 'Tabs',
     scope: 'tabs',
-    searchKeywords: ['shortcut', 'tab', 'browser', 'new', 'split', 'right', 'pane'],
+    searchKeywords: ['shortcut', 'tab', 'browser', 'new', 'split', 'right', 'side', 'pane'],
+    // Why: macOS only — Ctrl+Alt+letter is AltGr text input on Windows/Linux.
     defaultBindings: {
       darwin: ['Mod+Alt+B'],
       linux: [],
@@ -288,5 +289,14 @@ export const KEYBINDING_DEFINITION_CORE_2: readonly KeybindingDefinition[] = [
       linux: ['Alt+ArrowRight'],
       win32: ['Alt+ArrowRight']
     }
+  },
+  {
+    id: 'browser.showHistory',
+    title: 'Show Browser History',
+    group: 'Browser',
+    scope: 'browser',
+    searchKeywords: ['shortcut', 'browser', 'history', 'visited', 'clear'],
+    // Why: Ctrl+Y is redo (and readline yank) in pages on Linux/Windows.
+    defaultBindings: { darwin: ['Mod+Y'], linux: ['Mod+H'], win32: ['Mod+H'] }
   }
 ]

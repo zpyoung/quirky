@@ -208,11 +208,14 @@ export const ACCOUNT_METHODS = [
     name: 'accounts.subscribe',
     permission: 'workspace',
     params: null,
-    handler: async (_params, { runtime, connectionId }, emit) => {
+    handler: async (_params, { runtime, connectionId, pairedDeviceId }, emit) => {
       await new Promise<void>((resolve) => {
         const unsubscribe = runtime.onAccountsChanged((snapshot) => {
           emit({ type: 'snapshot', snapshot })
         })
+        // Why: a paired client watching keeps polls running without a window; the host's own renderer follows window focus.
+        const releaseUsageViewer =
+          pairedDeviceId === undefined ? undefined : runtime.getUsageRateLimits()?.addUsageViewer()
 
         // Why: scope the id by connectionId so two sockets from the same
         // device (host + accounts screen) cannot evict each other through
@@ -225,6 +228,7 @@ export const ACCOUNT_METHODS = [
           subscriptionId,
           () => {
             unsubscribe()
+            releaseUsageViewer?.()
             emit({ type: 'end' })
             resolve()
           },

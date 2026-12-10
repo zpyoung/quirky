@@ -5,10 +5,8 @@ import {
   computeWorktreePathMock,
   createSetupRunnerScript,
   ensurePathWithinWorkspaceMock,
-  getEffectiveHooks,
   listWorktrees,
-  setRuntimeDesktopSurface,
-  shouldRunSetupForCreate
+  setRuntimeDesktopSurface
 } from '../quirky-runtime-test-mocks.spec'
 import { makeRuntimeStoreWithWorkspaceSession, store } from '../quirky-runtime-test-fixtures.spec'
 import { getDefaultWorkspaceSession } from '../../../shared/constants'
@@ -16,6 +14,7 @@ import type { WorkspaceSessionState } from '../../../shared/workspace-session-st
 import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../shared/layout-owner-switch'
 import { collectLeafIds } from '../../../shared/terminal-pane-layout-tree'
 import { ProvisioningRuntime } from '../quirky-runtime-layout-owner-start-fixture'
+import { mockWorktreeSetupHook } from '../quirky-runtime-test-scenario-builders.spec'
 
 const WORKTREE_PATH = '/tmp/workspaces/runtime-setup-all'
 const RUNNER = '/tmp/repo/.git/quirky/setup-runner.sh'
@@ -80,8 +79,7 @@ async function createActivated(options: {
 
   computeWorktreePathMock.mockReturnValue(WORKTREE_PATH)
   ensurePathWithinWorkspaceMock.mockReturnValue(WORKTREE_PATH)
-  vi.mocked(getEffectiveHooks).mockReturnValue({ scripts: { setup: 'pnpm worktree:setup' } })
-  vi.mocked(shouldRunSetupForCreate).mockReturnValue(true)
+  const approvedSetupHash = mockWorktreeSetupHook('pnpm worktree:setup')
   vi.mocked(createSetupRunnerScript).mockReturnValue({
     runnerScriptPath: RUNNER,
     envVars: { QUIRKY_ROOT_PATH: '/tmp/repo', QUIRKY_WORKTREE_PATH: WORKTREE_PATH }
@@ -101,6 +99,7 @@ async function createActivated(options: {
       repoSelector: 'id:repo-1',
       name: 'runtime-setup-all',
       setupDecision: 'run',
+      approvedSetupHash,
       activate: true,
       navigation: 'all',
       ...(options.startup ? { startup: options.startup } : {})

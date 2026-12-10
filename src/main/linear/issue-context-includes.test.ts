@@ -152,7 +152,8 @@ describe('Linear issue context includes', () => {
   it('declares cursor variables on every paged include query', () => {
     for (const query of [
       COMMENTS_QUERY,
-      CHILDREN_QUERY,
+      CHILDREN_QUERY(1),
+      CHILDREN_QUERY(2),
       ATTACHMENTS_QUERY,
       RELATIONS_QUERY,
       ACTIVITY_QUERY,

@@ -40,7 +40,7 @@ function query(): ParsedTaskQuery {
     state: 'open',
     draft: false,
     assignee: null,
-    author: null,
+    authors: [],
     reviewRequested: null,
     reviewedBy: null,
     labels: [],

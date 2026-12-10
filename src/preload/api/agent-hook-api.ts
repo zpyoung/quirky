@@ -4,7 +4,7 @@ import type { ExecutionHostId } from '../../shared/execution-host'
 import type { SetupScriptImportCandidate } from '../../shared/setup-script-imports'
 
 export type HooksApi = {
-  check: (args: { repoId: string; hostId?: ExecutionHostId }) => Promise<{
+  check: (args: { repoId: string; hostId?: ExecutionHostId; setupBaseRef?: string }) => Promise<{
     status?: 'ok' | 'error'
     hasHooks: boolean
     hooks: QuirkyHooks | null

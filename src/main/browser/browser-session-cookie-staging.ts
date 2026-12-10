@@ -1,7 +1,6 @@
 import { app } from 'electron'
-import { copyFileSync, existsSync, mkdirSync, unlinkSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, statSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
-import { isBrowserRoutePartition } from './browser-route-identity'
 import {
   loadBrowserSessionMeta,
   persistBrowserSessionMeta,
@@ -12,19 +11,12 @@ import { renameFileWithWindowsRetry } from '../codex-accounts/fs-utils'
 import {
   applyScopedStagedCookieImport,
   isScopedStagedCookieImport,
+  isPermanentStagedCookieImportFailure,
+  InvalidStagedCookieImportError,
   removeCookieImportScopeMarker,
   SCOPED_COOKIE_IMPORT_FORMAT
 } from './browser-cookie-staged-import'
 import { resolveChromiumCookiesPath } from './chromium-cookie-path'
-
-/**
- * Whether a cold-start replay can ever run for `partition`. Startup only knows the default
- * partition and persisted session profiles; a client-hosted route partition is derived at runtime
- * and never lands in the metadata, so staging one would leave a plaintext DB nothing replays.
- */
-export function supportsPendingBrowserCookieImportReplay(partition: string): boolean {
-  return !isBrowserRoutePartition(partition)
-}
 
 function unlinkStagedCookieDb(stagedPath: string): void {
   for (const suffix of ['', '-wal', '-shm']) {
@@ -115,15 +107,28 @@ export function applyPendingBrowserCookieImports({
       }
 
       const liveCookiesPath = partitionCookiesPath(partition)
+      let expired = false
       try {
+        expired = Date.now() - statSync(stagedPath).mtimeMs >= 14 * 24 * 60 * 60 * 1_000
         mkdirSync(join(liveCookiesPath, '..'), { recursive: true })
         // Why: a scoped stage is still a complete valid image. If the live DB was removed, copying
         // it cannot overwrite a newer unrelated cookie and avoids creating an empty DB that can
         // never satisfy the scoped merge's schema check.
         const liveCookiesExist = existsSync(liveCookiesPath)
         const markedScopedImage = isScopedStagedCookieImport(stagedPath)
-        if (scopedPath && !markedScopedImage) {
-          throw new Error('Scoped cookie import is missing its scope marker')
+        if (!markedScopedImage) {
+          if (scopedPath) {
+            throw new InvalidStagedCookieImportError(
+              'Scoped cookie import is missing its scope marker'
+            )
+          }
+          // Never replace the live jar with an unmarked legacy whole-image stage.
+          if (!expired) {
+            continue
+          }
+          unlinkStagedCookieDb(stagedPath)
+          delete remainingEntries[partition]
+          continue
         }
         const copiedScopedImage = !liveCookiesExist && markedScopedImage
         const appliedScopedImport =
@@ -131,8 +136,7 @@ export function applyPendingBrowserCookieImports({
             ? applyScopedStagedCookieImport(liveCookiesPath, stagedPath)
             : false
         if (!appliedScopedImport) {
-          // Why: staged imports written before scoped replay existed have no marker. Preserve their
-          // existing whole-image behavior so an update does not strand an already pending import.
+          // Only a validated scoped image may initialize an absent live database.
           copyFileSync(stagedPath, liveCookiesPath)
           // Why: stale WAL/SHM sidecars would corrupt CookieMonster's read of the freshly swapped DB.
           let sidecarCopyFailed = false
@@ -153,8 +157,7 @@ export function applyPendingBrowserCookieImports({
             }
           }
           if (sidecarCopyFailed) {
-            // Why: sidecar copy failed → inconsistent replay; keep this entry for retry.
-            continue
+            throw new Error('Could not copy scoped cookie import sidecars')
           }
           if (copiedScopedImage) {
             removeCookieImportScopeMarker(liveCookiesPath)
@@ -162,8 +165,12 @@ export function applyPendingBrowserCookieImports({
         }
         consumeStagedCookieImport(stagedPath)
         delete remainingEntries[partition]
-      } catch {
-        // Why: keep this entry for retry — one partition's failed replay shouldn't drop unrelated entries.
+      } catch (error) {
+        // Retry transient failures for fourteen days without persisting another lifetime field.
+        if (isPermanentStagedCookieImportFailure(error) || expired) {
+          unlinkStagedCookieDb(stagedPath)
+          delete remainingEntries[partition]
+        }
       }
     }
     persistBrowserSessionMeta(resolveMetadataPath, defaultPartition, {
@@ -175,24 +182,7 @@ export function applyPendingBrowserCookieImports({
   }
 }
 
-export function setPendingBrowserCookieImport({
-  resolveMetadataPath,
-  defaultPartition,
-  partition,
-  stagingDbPath
-}: PendingCookieImportTarget & { partition: string; stagingDbPath: string }): void {
-  const meta = loadBrowserSessionMeta(resolveMetadataPath, defaultPartition)
-  const pendingCookieImports = {
-    ...meta.pendingCookieImports,
-    [partition]: { format: SCOPED_COOKIE_IMPORT_FORMAT, path: stagingDbPath }
-  }
-  persistBrowserSessionMeta(resolveMetadataPath, defaultPartition, {
-    pendingCookieImports,
-    pendingCookieDbPath: legacyPendingPath(pendingCookieImports[defaultPartition])
-  })
-}
-
-// Why: a degraded import still rewrites the live session, so an older staged DB must stop replaying over it.
+// Even a degraded import must prevent older staged cookies from overwriting it on restart.
 export function clearPendingBrowserCookieImport({
   resolveMetadataPath,
   defaultPartition,

@@ -3,7 +3,33 @@ export type LocalBaseRefRefreshResult = {
   baseRef: string
   localBranch: string
   ownerWorktreePath?: string
+  shallowHistory?: true
+  localOnly?: LocalBaseOnlyCommits
 }
+
+export type LocalBaseOnlyCommits = {
+  ahead: number
+  localOid: string
+  remoteOid: string
+  remoteTrackingRef: string
+}
+
+export type LocalBaseBranchSyncAction =
+  | {
+      kind: 'sync'
+      operationId: string
+      snapshot: Omit<LocalBaseOnlyCommits, 'ahead'> & { localBranch: string }
+    }
+  | { kind: 'undo' | 'status'; operationId: string }
+
+export type LocalBaseBranchSyncResult =
+  | { status: 'synced' | 'restored'; backupBranch: string }
+  | { status: 'running' }
+  | {
+      status: 'failed'
+      reason: 'unknown' | 'busy' | 'unverifiable' | 'not_eligible' | 'checked_out' | 'changed'
+    }
+  | { status: 'uncertain'; backupBranch?: string }
 
 export type LocalBaseRefUpdateSuggestion = {
   baseRef: string

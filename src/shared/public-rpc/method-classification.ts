@@ -79,6 +79,7 @@ export const METHOD_CLASSIFICATION: Readonly<Record<string, MethodClass>> = {
   'files.rename': legacyDestructive('file', 'file-overwrite-delete'),
   'files.copy': legacyDestructive('file', 'file-overwrite-delete'),
 
+  'workspaceCleanup.runNow': legacyDestructive('workspace', 'workspace-delete'),
   'worktree.rm': legacyDestructive('worktree', 'workspace-delete'),
   'workstream.closeCommit': legacyDestructive('workstream', 'workspace-delete'),
   'worktree.forceDeleteBranch': legacyDestructive('worktree', 'workspace-delete'),
@@ -86,6 +87,7 @@ export const METHOD_CLASSIFICATION: Readonly<Record<string, MethodClass>> = {
 
   'automation.delete': legacyDestructive('automations', 'workspace-delete'),
   'orchestration.reset': legacyDestructive('orchestration', 'workspace-delete'),
+  'orchestration.approvalAnswer': legacyDestructive('orchestration', 'permission-answers'),
   'skills.delete': legacyDestructive('skills', 'file-overwrite-delete'),
   'projectHostSetup.delete': legacyDestructive('project', 'workspace-delete'),
 
@@ -99,7 +101,9 @@ export const METHOD_CLASSIFICATION: Readonly<Record<string, MethodClass>> = {
   'speech.openAiKey.clear': legacyDestructive('speech', 'workspace-delete'),
 
   'browser.profileDelete': legacyDestructive('browser', 'workspace-delete'),
+  'browser.profileClearCookies': legacyDestructive('browser', 'workspace-delete'),
   'browser.profileClearDefaultCookies': legacyDestructive('browser', 'workspace-delete'),
+  'browser.profileClearGoogleCookies': legacyDestructive('browser', 'workspace-delete'),
   'linear.commentDelete': legacyDestructive('linear', 'workspace-delete'),
 
   'terminal.stop': legacyDestructive('terminal', 'workspace-delete'),
@@ -126,6 +130,7 @@ export const METHOD_CLASSIFICATION: Readonly<Record<string, MethodClass>> = {
   'plugins.setEnabled': UNSTABLE,
 
   'network.browserTunnel': internal('browser network tunnel between the host and a client'),
+  'network.portForward': internal("paired desktop forwards of this host's loopback ports"),
 
   'notifications.registerPush': internal('mobile push registration'),
   'notifications.unregisterPush': internal('mobile push registration'),
@@ -174,6 +179,7 @@ export const NAMESPACE_DEFAULTS: Readonly<Record<string, MethodClass>> = {
   'terminal.': legacy('terminal'),
   'terminalDaemon.': legacy('terminal-daemon'),
   'workstream.': legacy('workstream'),
+  'workspaceCleanup.': legacy('workspace'),
   'worktree.': legacy('worktree'),
   'worktreeTag.': legacy('worktree'),
 

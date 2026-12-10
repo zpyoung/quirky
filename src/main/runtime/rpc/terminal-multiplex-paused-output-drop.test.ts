@@ -23,9 +23,7 @@ async function subscribePausable(
   const viewSubscribers = new RuntimeTerminalViewSubscribers({
     notifyPresenceChanged: () => {},
     hasMobileSubscribers: () => false,
-    isAttachableLocalSession: () => false,
-    hasMainTerminalState: () => false,
-    attachProvider: () => null
+    ensureProviderAttach: () => {}
   })
   const harness = startDesktopMultiplexSubscribe({
     subscribeToTerminalData: vi.fn((_ptyId, listener) => {

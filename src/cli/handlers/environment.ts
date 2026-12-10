@@ -20,6 +20,8 @@ import type { RuntimeClient, RuntimeRpcSuccess } from '../runtime-client'
 import { rejectRemoteSelectionFlags } from '../remote-selection-flag-rejection'
 import { refuseReservedEnvironmentName } from '../local-environment-selector'
 import { redactRuntimeEnvironment } from '../../shared/runtime-environments'
+import { exchangeCliPairingCode } from '../runtime/environment-pairing-exchange'
+import { configureRemoteRuntimeE2EEV2HostLatch } from '../../shared/remote-runtime-e2ee-v2-host-latch'
 import type { RuntimeStatus } from '../../shared/runtime-types'
 import {
   addEnvironmentFromPairingCode,
@@ -56,9 +58,12 @@ export const ENVIRONMENT_HANDLERS: Record<string, CommandHandler> = {
   'environment add': async ({ flags, json }) => {
     const name = getRequiredStringFlag(flags, 'name')
     refuseReservedEnvironmentName(name)
-    const pairingCode = getRequiredStringFlag(flags, 'pairing-code')
+    const userDataPath = getDefaultUserDataPath()
+    // Why: the pairing probe opens with v2; a host that takes it stays on v2 for this profile.
+    configureRemoteRuntimeE2EEV2HostLatch(userDataPath)
+    const pairingCode = await exchangeCliPairingCode(getRequiredStringFlag(flags, 'pairing-code'))
     const environment = redactRuntimeEnvironment(
-      addEnvironmentFromPairingCode(getDefaultUserDataPath(), {
+      addEnvironmentFromPairingCode(userDataPath, {
         name,
         pairingCode
       })
@@ -118,6 +123,7 @@ export const ENVIRONMENT_HANDLERS: Record<string, CommandHandler> = {
       'Run `quirky host rm` on that machine to remove an SSH target registered there.'
     )
     const targetId = requireSshHostFlag(flags)
+    // Unlike listSshTargets, this keeps runtime_unavailable instead of reporting an unknown target.
     const { targets } = await fetchSshTargetSummaries<SshTargetSummary>(client)
     const target = targets.find((candidate) => candidate.id === targetId)
     if (!target) {
@@ -130,6 +136,7 @@ export const ENVIRONMENT_HANDLERS: Record<string, CommandHandler> = {
         }
       )
     }
+    // The runtime tombstones the alias so the ~/.ssh/config import skips it.
     const response = await client.call('ssh.removeTarget', { targetId })
     const removed = { kind: 'ssh' as const, name: target.label, id: target.id }
     printResult(
@@ -186,7 +193,7 @@ async function readLocalHostDescriptor(client: RuntimeClient): Promise<HostNameR
 }
 
 /**
- * These two listings are pinned local by `shouldIgnoreRemoteSelection`, so a runtime selector is
+ * These commands are pinned local by `ignoresRemoteSelection`, so a runtime selector is
  * dropped for routing. It used to still reach the SSH half of `host list` through the routed
  * client, producing a listing whose SSH rows came from the named server and whose paired-server
  * rows came from this machine — one answer describing two hosts, stamped `runtimeId: local`.

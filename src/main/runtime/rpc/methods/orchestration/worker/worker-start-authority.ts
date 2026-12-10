@@ -7,6 +7,8 @@ import type {
 import type { DispatchContextRow, RunRow, TaskRow } from '../../../../orchestration/types'
 import type { QuirkyRuntimeService } from '../../../../quirky-runtime'
 import { resolveDispatchCreator } from '../runs/dispatch-creator'
+import { createBoundRun } from '../runs/runs'
+import { ROOT_DISPATCH_DEPTH } from '../../../../../../shared/nested-worker-depth'
 
 /**
  * The Run a worker-start lands in, and who may start it. The Run's coordinator starts workers in
@@ -20,36 +22,56 @@ export function resolveWorkerStartRun(
     from: string
     callerSession: OrchestrationSessionCaller | undefined
     runId: string | undefined
+    objective?: string
+    taskReferences?: readonly string[]
   }
-): { run: RunRow; helperCreator?: DispatchContextRow } {
+): { run?: RunRow; bindRun: () => RunRow; helperCreator?: DispatchContextRow } {
   const db = runtime.getOrchestrationDb()
-  const coordinated = args.coordinator
-    ? db.getCurrentRunForCoordinator(args.coordinator)
-    : undefined
-  if (coordinated) {
-    if (args.runId && args.runId !== coordinated.id) {
+  const { coordinator, objective } = args
+  const coordinated = coordinator ? db.getCurrentRunForCoordinator(coordinator) : undefined
+  if (coordinator && coordinated) {
+    const run = args.runId ? db.getCoordinatedRun(coordinator, args.runId) : coordinated
+    if (!run) {
       throw fenced(`This caller coordinates Run ${coordinated.id}, not ${args.runId}.`)
     }
-    return { run: coordinated }
+    return { run, bindRun: () => run }
   }
   // Same resolution that stamps the helper's creator, so authority and reporting always agree.
   // It returns only an active, delegated Dispatch; a remote one has no row on this host.
-  const creatorId = db.resolveCreatorDispatchId(
-    resolveDispatchCreator(runtime, args.from, args.callerSession)
-  )
+  const dispatchCreator = resolveDispatchCreator(runtime, args.from, args.callerSession)
+  const creatorId = db.resolveCreatorDispatchId(dispatchCreator)
   const creator = creatorId ? db.getDispatchContextById(creatorId) : undefined
   const run = creator ? db.getRun(creator.run_id) : undefined
-  if (!creator || !run || run.legacy === 1) {
-    throw fenced(
-      'worker-start needs the coordinator bound to the Run, or a worker on an active Dispatch in it.'
-    )
+  if (creator && run && run.legacy !== 1) {
+    if (args.runId && args.runId !== run.id) {
+      throw fenced(
+        `This worker's Dispatch ${creator.id} is in Run ${run.id}; it starts helpers only there.`
+      )
+    }
+    return { run, bindRun: () => run, helperCreator: creator }
   }
-  if (args.runId && args.runId !== run.id) {
-    throw fenced(
-      `This worker's Dispatch ${creator.id} is in Run ${run.id}; it starts helpers only there.`
-    )
+  if (
+    coordinator &&
+    objective &&
+    !args.runId &&
+    db.resolveCreatorDepth(dispatchCreator) === ROOT_DISPATCH_DEPTH
+  ) {
+    if (args.taskReferences?.length) {
+      throw new OrchestrationError(
+        'task_not_found',
+        `Task ${args.taskReferences[0]} is not in a Run this caller coordinates.`,
+        { effectsApplied: false }
+      )
+    }
+    return {
+      bindRun: () =>
+        db.getCurrentRunForCoordinator(coordinator) ??
+        createBoundRun(runtime, coordinator, args.from, objective)
+    }
   }
-  return { run, helperCreator: creator }
+  throw fenced(
+    'worker-start needs the coordinator bound to the Run, or a worker on an active Dispatch in it.'
+  )
 }
 
 /**

@@ -66,9 +66,16 @@ async function flushAsyncWorktreeCreation(): Promise<void> {
 
 describe('background script preparation', () => {
   it('shows preparation immediately and waits for trust before creating', async () => {
-    const trust = Promise.withResolvers<{ decision: 'run' | 'skip' }>()
+    const trust = Promise.withResolvers<{
+      decision: 'run' | 'skip'
+      approvedContentHash?: string
+    }>()
     vi.mocked(ensureHooksApproved).mockReturnValueOnce(trust.promise)
-    const request = makeRequest({ hookPreparation: { executionHostId: 'ssh:remote-1' } })
+    const approvedSetupHash = 'a'.repeat(64)
+    const request = makeRequest({
+      baseBranch: 'origin/main',
+      hookPreparation: { executionHostId: 'ssh:remote-1' }
+    })
 
     runBackgroundWorktreeCreation(request)
 
@@ -85,14 +92,15 @@ describe('background script preparation', () => {
       'setup',
       'ssh:remote-1',
       undefined,
-      expect.any(Function)
+      expect.any(Function),
+      { baseRef: 'origin/main' }
     )
 
-    trust.resolve({ decision: 'run' })
+    trust.resolve({ decision: 'run', approvedContentHash: approvedSetupHash })
     await vi.waitFor(() => expect(store.createWorktree).toHaveBeenCalledOnce())
     expect(store.pendingWorktreeCreations['creation-1'].phase).toBe('fetching')
     expect(store.createWorktree.mock.calls[0]).toContainEqual(
-      expect.objectContaining({ executionHostId: 'ssh:remote-1' })
+      expect.objectContaining({ executionHostId: 'ssh:remote-1', approvedSetupHash })
     )
   })
 

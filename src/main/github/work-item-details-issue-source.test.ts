@@ -38,7 +38,14 @@ vi.mock('./client', async () => ({
   getWorkItemWithRepository: (
     await vi.importActual<typeof WorkItemDetailsTestLookup>('./work-item-details-test-lookup')
   ).makeWorkItemDetailsLookupMock(getWorkItemMock),
-  getWorkItemByOwnerRepo: getWorkItemByOwnerRepoMock,
+  getWorkItemWithExactRepository: async (
+    repoPath: string,
+    repository: unknown,
+    ...rest: unknown[]
+  ) => {
+    const item = await getWorkItemByOwnerRepoMock(repoPath, repository, ...rest.slice(0, 4))
+    return { item, repository: item ? repository : null }
+  },
   getPRChecks: vi.fn(),
   getPRComments: vi.fn()
 }))
@@ -55,7 +62,8 @@ vi.mock('./rate-limit', () => ({
 }))
 
 vi.mock('../git/remote-name-listing', () => ({
-  shouldProbeGitRemote: vi.fn().mockResolvedValue(true)
+  shouldProbeGitRemote: vi.fn().mockResolvedValue(true),
+  listCachedRemoteNames: async () => null
 }))
 
 import { getWorkItemDetails } from './work-item-details'

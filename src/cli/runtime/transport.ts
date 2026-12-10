@@ -12,6 +12,7 @@ import { MAX_TIMER_DELAY_MS, isSafeTimerDelayMs } from '../../shared/timer-delay
 import { runtimeAccessDeniedError } from './runtime-access-denied'
 import { isConnectFailureCode } from './runtime-restart-wait'
 import { MAX_LOCAL_RUNTIME_RPC_MESSAGE_BYTES } from '../../shared/local-runtime-rpc-limits'
+import { daemonSocketDirIsTrusted } from '../../main/daemon/daemon-socket-endpoint-path'
 
 /** Request-frame fields only the public CLI sends; legacy callers omit them, so their frames are unchanged. */
 export type PublicRequestFields = {
@@ -66,6 +67,16 @@ export async function sendRequest<TResult>(
         new RuntimeClientError(
           'runtime_unavailable',
           'No compatible transport found in Quirky runtime metadata.'
+        )
+      )
+      return
+    }
+    // A relocated socket lives in shared /tmp; never send the auth token to a planted listener.
+    if (transport.kind === 'unix' && !daemonSocketDirIsTrusted(transport.endpoint)) {
+      reject(
+        new RuntimeClientError(
+          'runtime_unavailable',
+          'Quirky runtime socket directory is not private to this user.'
         )
       )
       return

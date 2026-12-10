@@ -1,6 +1,8 @@
 import React from 'react'
 import { ChevronDown, Settings2 } from 'lucide-react'
-import AgentCombobox from '@/components/agent/AgentCombobox'
+import AgentLaunchPicker from '@/components/agent/AgentLaunchPicker'
+import { parseExecutionHostId } from '../../../../shared/execution-host'
+import { isTuiAgent } from '../../../../shared/tui-agent-config'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
@@ -11,6 +13,10 @@ type NewWorkspaceComposerAgentSectionProps = Pick<
   NewWorkspaceComposerCardProps,
   | 'quickAgent'
   | 'onQuickAgentChange'
+  | 'launchPick'
+  | 'onLaunchPickChange'
+  | 'selectedRepoExecutionHostId'
+  | 'selectedRepoConnectionId'
   | 'quickSetupOnly'
   | 'onQuickSetupOnlySelect'
   | 'onOpenAgentSettings'
@@ -20,16 +26,15 @@ type NewWorkspaceComposerAgentSectionProps = Pick<
   | 'onToggleAdvanced'
 > & {
   advancedLocked?: boolean
-  visibleQuickAgents: React.ComponentProps<typeof AgentCombobox>['agents']
-  defaultTuiAgent: React.ComponentProps<typeof AgentCombobox>['defaultAgent']
-  handleSetDefaultAgent: (
-    next: Parameters<NonNullable<React.ComponentProps<typeof AgentCombobox>['onSetDefault']>>[0]
-  ) => void
 }
 
 export function NewWorkspaceComposerAgentSection({
   quickAgent,
   onQuickAgentChange,
+  launchPick,
+  onLaunchPickChange,
+  selectedRepoExecutionHostId,
+  selectedRepoConnectionId,
   quickSetupOnly = false,
   onQuickSetupOnlySelect,
   onOpenAgentSettings,
@@ -37,11 +42,19 @@ export function NewWorkspaceComposerAgentSection({
   onCreate,
   advancedOpen,
   advancedLocked = false,
-  onToggleAdvanced,
-  visibleQuickAgents,
-  defaultTuiAgent,
-  handleSetDefaultAgent
+  onToggleAdvanced
 }: NewWorkspaceComposerAgentSectionProps): React.JSX.Element {
+  const host = selectedRepoExecutionHostId
+    ? parseExecutionHostId(selectedRepoExecutionHostId)
+    : null
+  const target =
+    host?.kind === 'runtime'
+      ? { kind: 'runtime' as const, environmentId: host.environmentId }
+      : host?.kind === 'ssh'
+        ? { kind: 'ssh' as const, connectionId: host.targetId }
+        : selectedRepoConnectionId
+          ? { kind: 'ssh' as const, connectionId: selectedRepoConnectionId }
+          : null
   return (
     <>
       <div className="min-w-0 space-y-1" data-contextual-tour-target="workspace-creation-agent">
@@ -71,14 +84,19 @@ export function NewWorkspaceComposerAgentSection({
             </TooltipContent>
           </Tooltip>
         </div>
-        <AgentCombobox
-          agents={visibleQuickAgents}
-          value={quickAgent}
-          onValueChange={onQuickAgentChange}
+        <AgentLaunchPicker
+          target={target}
+          value={launchPick ?? { agent: quickAgent }}
+          onValueChange={(pick) => {
+            if (onLaunchPickChange) {
+              onLaunchPickChange(pick)
+            } else if (isTuiAgent(pick.agent) || pick.agent === null) {
+              onQuickAgentChange(pick.agent)
+            }
+          }}
+          allowChat={Boolean(onLaunchPickChange)}
           allowBlankTerminal
           onOpenManageAgents={onOpenAgentSettings}
-          defaultAgent={defaultTuiAgent}
-          onSetDefault={handleSetDefaultAgent}
           clearSelection={
             onQuickSetupOnlySelect
               ? {
@@ -87,7 +105,6 @@ export function NewWorkspaceComposerAgentSection({
                 }
               : undefined
           }
-          allowNarrowTrigger
           triggerClassName="h-9 w-full min-w-0 border-input text-sm focus:border-ring focus:ring-[3px] focus:ring-ring/50"
           onTriggerEnter={createDisabled ? undefined : onCreate}
         />

@@ -2,6 +2,7 @@ import { platform } from 'node:os'
 import type { EmulatorBridge } from './emulator-bridge'
 import type { SimulatorDevice } from './simctl-simulator-devices'
 import type { BackendAvailability, EmulatorDevice } from './backends/emulator-backend'
+import { EMULATOR_DISABLED_MESSAGE } from './emulator-attach-messages'
 
 export type EmulatorAvailability = {
   platform: NodeJS.Platform
@@ -12,8 +13,6 @@ export type EmulatorAvailability = {
   android: { sdkFound: boolean; sdkPath?: string; message: string }
   message: string
 }
-
-export const EMULATOR_DISABLED_MESSAGE = 'Mobile Emulator is disabled in Settings.'
 
 export function disabledEmulatorAvailability(): EmulatorAvailability {
   return {
@@ -26,21 +25,6 @@ export function disabledEmulatorAvailability(): EmulatorAvailability {
     message: EMULATOR_DISABLED_MESSAGE
   }
 }
-
-export function pickDefaultSimulatorDevice(devices: SimulatorDevice[]): SimulatorDevice | null {
-  const available = devices.filter((device) => device.isAvailable !== false)
-  const booted = available.filter((device) => device.state === 'Booted')
-  const bootedIphone = booted.find((device) => /iPhone/i.test(device.name || ''))
-  return (
-    bootedIphone ||
-    booted[0] ||
-    available.find((device) => /iPhone/i.test(device.name || '')) ||
-    available[0] ||
-    devices[0] ||
-    null
-  )
-}
-
 type IosAvailability = {
   available: boolean
   devices: SimulatorDevice[]
@@ -85,7 +69,7 @@ async function inspectIosAvailability(bridge: EmulatorBridge): Promise<IosAvaila
 function toSimulatorRow(device: EmulatorDevice): SimulatorDevice {
   return {
     name: device.name,
-    udid: device.id,
+    udid: device.detail === 'avd' || device.detail === 'emulator' ? device.name : device.id,
     state: device.state === 'booted' ? 'Booted' : 'Shutdown',
     runtime: 'Android',
     isAvailable: device.isAvailable

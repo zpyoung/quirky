@@ -1,5 +1,7 @@
 import type { ExecutionHostId } from '../../shared/execution-host'
 import type { WorkspaceSessionState } from '../../shared/workspace-session-state-types'
+import type { SleepingAgentSessionRecord } from '../../shared/agent-session-resume'
+import { exposeUtcTimestamp } from './orchestration/db/utc-timestamp'
 import { retireTerminalSurfaceFromPersistence } from './mobile-session-terminal-persistence-retirement'
 import type { OrchestrationDb } from './orchestration/db'
 import {
@@ -16,6 +18,15 @@ import { rollbackWorkspaceSessionAfterFailedAsyncWrite } from '../persistence/re
 import { worktreeIdsEqual } from '../../shared/worktree/id'
 
 export class RuntimeLegacyWorkerTerminalRecoveryPersistence {
+  private readonly resumeRecords = new Map<string, SleepingAgentSessionRecord>()
+
+  takeResumeRecord(
+    candidate: LegacyWorkerRecoveryCandidate
+  ): SleepingAgentSessionRecord | undefined {
+    const record = this.resumeRecords.get(candidate.dispatchId)
+    this.resumeRecords.delete(candidate.dispatchId)
+    return record
+  }
   constructor(
     private readonly getStore: () => RuntimeStore | null,
     private readonly getDb: () => OrchestrationDb,
@@ -42,13 +53,30 @@ export class RuntimeLegacyWorkerTerminalRecoveryPersistence {
     const staged = new Map<ExecutionHostId, WorkspaceSessionState>()
     const dispatchIds = new Set<string>()
     let adopted = false
+    const resumeRecords = new Map<string, SleepingAgentSessionRecord>()
     try {
-      return await store.runDurableMutation(() => {
+      const persisted = await store.runDurableMutation(() => {
         for (const { candidate, resolution, hostId: observedHostId } of resolutions) {
           const hostId = observedHostId ?? this.getHostId(candidate.worktreeId)
           const session = hostId ? getWorkspaceSession(hostId) : null
           if (!hostId || !session) {
             continue
+          }
+          const resume = session.sleepingAgentSessionsByPaneKey?.[candidate.paneKey]
+          if (
+            resolution === 'exited' &&
+            resume &&
+            worktreeIdsEqual(resume.worktreeId, candidate.worktreeId) &&
+            (resume.origin === 'quit' || resume.origin === 'live')
+          ) {
+            const dispatch = this.getDb().getDispatchContextById(candidate.dispatchId)
+            if (
+              dispatch &&
+              dispatch.process_incarnation === candidate.processIncarnation &&
+              resume.updatedAt >= Date.parse(exposeUtcTimestamp(dispatch.created_at) ?? '')
+            ) {
+              resumeRecords.set(candidate.dispatchId, resume)
+            }
           }
           let next =
             resolution === 'exited'
@@ -99,6 +127,13 @@ export class RuntimeLegacyWorkerTerminalRecoveryPersistence {
           }
         }
       })
+      for (const id of persisted) {
+        const record = resumeRecords.get(id)
+        if (record) {
+          this.resumeRecords.set(id, record)
+        }
+      }
+      return persisted
     } catch (error) {
       console.warn('[orchestration] failed to persist legacy worker recovery batch', {
         dispatchIds: [...dispatchIds],
@@ -108,11 +143,16 @@ export class RuntimeLegacyWorkerTerminalRecoveryPersistence {
     }
   }
 
-  reconcileMissing(candidate: LegacyWorkerRecoveryCandidate): boolean {
+  reconcileMissing(
+    candidate: LegacyWorkerRecoveryCandidate,
+    notify?: (to: string, type: string) => void
+  ): boolean {
+    this.resumeRecords.delete(candidate.dispatchId)
     try {
       this.getDb().reconcileMissingWorkerTerminal(
         candidate.dispatchId,
-        'The assigned worker terminal is no longer live after orchestration recovery.'
+        'The assigned worker terminal is no longer live after orchestration recovery.',
+        notify ? { notify } : undefined
       )
       return true
     } catch (error) {

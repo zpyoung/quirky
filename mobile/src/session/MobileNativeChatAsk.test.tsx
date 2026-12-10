@@ -77,6 +77,15 @@ describe('MobileNativeChatAsk single-select auto-advance', () => {
     expect(onAnswer).toHaveBeenCalledExactlyOnceWith([{ indices: [1] }, { indices: [0] }])
   })
 
+  it('keeps a repeated single-select tap set and delivers it once', async () => {
+    const onAnswer = render({ questions: [indent] })
+    press('Spaces')
+    press('Spaces')
+    await passAutoAdvanceBeat()
+
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith([{ indices: [1] }])
+  })
+
   it('waits for the typed text when "Other…" is picked', async () => {
     const onAnswer = render({ questions: [indent] })
 

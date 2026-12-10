@@ -262,7 +262,7 @@ export abstract class QuirkyRuntimeWithRestoreStructuredAgentSessionTabsOnce ext
       return { repo, repoPath: repo.path }
     }
 
-    const worktree = await this.resolveWorktreeSelector(args.worktreeSelector)
+    const worktree = await this.resolveWorkspaceSelector(args.worktreeSelector)
     if (worktree.repoId !== repo.id) {
       throw new Error('Access denied: worktree does not belong to repository')
     }

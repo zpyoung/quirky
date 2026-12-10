@@ -25,6 +25,7 @@ export { getRepoSlug, getRepoUpstream } from './client/fetch/repo-slug-upstream'
 export {
   getWorkItem,
   getWorkItemByOwnerRepo,
+  getWorkItemWithExactRepository,
   getWorkItemWithRepository
 } from './client/fetch/get-work-item'
 export { listWorkItems } from './client/list/list-work-items'

@@ -141,6 +141,7 @@ export async function openWorktreePath(args: {
   /** Saved Open In application; `command` only drives renderer capability checks. */
   openInApplicationId?: string
   command?: string
+  subject?: 'workspace' | 'path'
 }): Promise<void> {
   const owner = getLocalPathOpenOwnerForRoute({
     connectionId: args.connectionId,
@@ -187,7 +188,7 @@ export async function openWorktreePath(args: {
           ownerHostId: owner
         })
   if (!result.ok) {
-    showOpenFailureToast(result, Boolean(editorConnectionId?.trim()))
+    showOpenFailureToast(result, Boolean(editorConnectionId?.trim()), args.subject)
   }
 }
 

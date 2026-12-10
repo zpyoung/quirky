@@ -5,21 +5,24 @@ import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/co
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { cn } from '@/lib/utils'
 import { translate } from '@/i18n/i18n'
-import type { WorkspaceCleanupCandidate } from '../../../../shared/workspace-cleanup'
-import { getWorkspaceCleanupCandidateIdentity } from './workspace-cleanup-host-identity'
+import type { WorkspaceCleanupGroup } from '../../../../shared/workspace-cleanup-groups'
+import { getWorkspaceCleanupCandidateIdentity } from '../../../../shared/workspace-cleanup-host-identity'
 import {
   getWorkspaceCleanupCandidateAccessibleName,
   getWorkspaceCleanupCandidateHostLabel
 } from './workspace-cleanup-host-label'
 import { WorkspaceCleanupMetadataChip } from './workspace-cleanup-metadata-chip'
+import { focusWorkspaceCleanupConfirmOpener } from './workspace-cleanup-confirm-opener-focus'
+import type { WorkspaceCleanupAgentStopRequest } from './use-workspace-cleanup-agent-stop-gate'
 
-/** Names the workspaces whose running agents a delete would stop, before anything is queued. */
 export function WorkspaceCleanupConfirmStopAgents({
-  candidates,
+  request: { candidates, unverifiedCandidate },
+  activeGroup,
   onBack,
   onConfirm
 }: {
-  candidates: readonly WorkspaceCleanupCandidate[]
+  request: WorkspaceCleanupAgentStopRequest
+  activeGroup: WorkspaceCleanupGroup
   onBack: () => void
   onConfirm: () => void
 }): React.JSX.Element {
@@ -33,18 +36,18 @@ export function WorkspaceCleanupConfirmStopAgents({
               <Bot className="size-4" />
             </div>
             <div className="min-w-0">
-              <DialogTitle>
-                {count === 1
-                  ? translate(
-                      'auto.components.terminal.pane.CloseTerminalDialog.stop_agent_title',
-                      'Stop this agent?'
-                    )
-                  : translate(
-                      'components.workspace.cleanup.stopAgents.titleMany',
-                      'Stop these agents?'
-                    )}
-              </DialogTitle>
+              <DialogTitle>{translate('common.delete', 'Delete')}</DialogTitle>
               <DialogDescription className="mt-1.5">
+                <span className="block">
+                  {translate(
+                    'components.workspace.cleanup.browse.workspaceCount',
+                    '{{count}} workspaces',
+                    {
+                      count,
+                      defaultValue_one: '{{count}} workspace'
+                    }
+                  )}
+                </span>
                 {count === 1
                   ? translate(
                       'components.workspace.cleanup.stopAgents.descriptionOne',
@@ -81,7 +84,9 @@ export function WorkspaceCleanupConfirmStopAgents({
                     label={translate(
                       'components.workspace.cleanup.host.label',
                       'Host: {{value0}}',
-                      { value0: hostLabel }
+                      {
+                        value0: hostLabel
+                      }
                     )}
                     value={hostLabel}
                   />
@@ -96,7 +101,21 @@ export function WorkspaceCleanupConfirmStopAgents({
       </ScrollArea>
       <div className="border-t border-border px-5 py-3">
         <DialogFooter>
-          <Button variant="outline" onClick={onBack}>
+          <Button
+            variant="outline"
+            onClick={() => {
+              onBack()
+              if (unverifiedCandidate) {
+                focusWorkspaceCleanupConfirmOpener(
+                  {
+                    kind: 'retry',
+                    identity: getWorkspaceCleanupCandidateIdentity(unverifiedCandidate)
+                  },
+                  activeGroup
+                )
+              }
+            }}
+          >
             {translate(
               'auto.components.workspace.cleanup.WorkspaceCleanupDialog.74f6c16279',
               'Back'
@@ -104,15 +123,7 @@ export function WorkspaceCleanupConfirmStopAgents({
           </Button>
           <Button variant="destructive" onClick={onConfirm}>
             <Trash2 className="size-4" />
-            {count === 1
-              ? translate(
-                  'components.workspace.cleanup.stopAgents.confirmOne',
-                  'Stop agent and delete'
-                )
-              : translate(
-                  'components.workspace.cleanup.stopAgents.confirm',
-                  'Stop agents and delete'
-                )}
+            {translate('common.delete', 'Delete')}
           </Button>
         </DialogFooter>
       </div>

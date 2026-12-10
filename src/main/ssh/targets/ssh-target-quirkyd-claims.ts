@@ -76,11 +76,13 @@ export class SshTargetQuirkydClaims {
     }
     const target = this.requireTarget(targetId)
     const owned = getManagedQuirkydFenceEnvironmentId(target) === environmentId
-    if (owned && target.generation) {
+    if (owned && target.generation && !target.managedServerRemoved) {
       return target
     }
     const claimed = this.store.updateSshTarget(targetId, {
       quirkydFence: { environmentId },
+      // a new claim is the user setting a server up again; lift any earlier removal hold
+      managedServerRemoved: undefined,
       generation: target.generation ?? this.store.allocateSshTargetGeneration(),
       ...(deployName && !target.quirkydProvisioning
         ? { quirkydProvisioning: { requestId: environmentId, name: deployName } }
@@ -139,6 +141,19 @@ export class SshTargetQuirkydClaims {
     return this.store.updateSshTarget(targetId, {
       quirkydFence: undefined,
       quirkydProvisioning: undefined
+    })
+  }
+
+  /** The user removed this server: release it and keep automatic dials from deploying another. */
+  releaseForUserRemoval(targetId: string, environmentId: string): SshTarget | null {
+    const target = this.store.getSshTarget(targetId)
+    if (!target) {
+      return null
+    }
+    const owned = getManagedQuirkydFenceEnvironmentId(target) === environmentId
+    return this.store.updateSshTarget(targetId, {
+      ...(owned ? { quirkydFence: undefined, quirkydProvisioning: undefined } : {}),
+      managedServerRemoved: { removedAt: new Date().toISOString() }
     })
   }
 
