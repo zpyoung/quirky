@@ -48,7 +48,8 @@ export const UpdatePrState = RepoSelector.extend({
 
 export const MarkPrReadyForReview = RepoSelector.extend({
   prNumber: z.number().int().positive(),
-  prRepo: SlugRepo.nullable().optional()
+  prRepo: SlugRepo.nullable().optional(),
+  draft: z.boolean().optional()
 })
 
 export const RequestPrReviewers = RepoSelector.extend({

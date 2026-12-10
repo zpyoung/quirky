@@ -67,11 +67,13 @@ export type HostedReviewItem =
 export type PendingHostedMerge = {
   item: HostedReviewItem
   method: HostedReviewMergeMethod
+  expectedHeadSha?: string
 }
 
 export type PendingProjectGitHubMerge = {
   row: GitHubProjectRow
   method: HostedReviewMergeMethod
+  expectedHeadSha?: string
 }
 
 export type PendingHostedStateChange =

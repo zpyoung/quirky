@@ -21,6 +21,7 @@ import type {
   MobileCommitFailureRecovery,
   RecordMobileCommitFailure
 } from './mobile-commit-failure-recovery'
+import { runMobilePausedOperation, type MobilePausedAction } from './mobile-paused-operation'
 
 type GitStep = { method: string; params?: Record<string, unknown> }
 type SendGitRequest = <T>(method: string, params?: Record<string, unknown>) => Promise<T>
@@ -368,6 +369,15 @@ export function useMobileSourceControlRunners(params: Params) {
     [runGitAction]
   )
 
+  const runPausedOperation = useCallback(
+    (request: MobilePausedAction) =>
+      runGitWorkflow(
+        request.action === 'continue' ? 'continue-operation' : `resolve:${request.path}`,
+        () => runMobilePausedOperation(sendGitRequest, status, request)
+      ),
+    [runGitWorkflow, sendGitRequest, status]
+  )
+
   return {
     runGitAction,
     stageAll,
@@ -380,6 +390,7 @@ export function useMobileSourceControlRunners(params: Params) {
     openHistory,
     checkoutBranch,
     abortConflictOperation,
+    runPausedOperation,
     ...actionSheetRunners
   }
 }

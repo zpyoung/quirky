@@ -45,6 +45,7 @@ describe('toMobileCommitRow', () => {
       id: 'a'.repeat(40),
       shortId: 'aaaaaaa',
       subject: 'feat: thing',
+      message: 'feat: thing\n\nbody',
       author: 'Jane',
       parentId: 'b'.repeat(40),
       relativeTime: '1h'

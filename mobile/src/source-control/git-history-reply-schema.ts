@@ -1,13 +1,8 @@
 import { z } from 'zod'
-import { salvagingArray } from '../../../src/shared/zod-salvage'
+import { salvagedOptional, salvagingArray } from '../../../src/shared/zod-salvage'
 
 // `git.history` reply. Checked against GitHistoryResult in src/shared/git-history-types.ts, which
 // src/main/runtime/rpc/methods/git.ts returns from getRuntimeGitHistory verbatim.
-//
-// The host publishes nine members; mobile reads one. `currentRef`, `remoteRef`, `baseRef`,
-// `mergeBase`, `hasIncomingChanges`, `hasOutgoingChanges`, `hasMore` and `limit` have no reader in
-// mobile/, so they are undeclared and pass through rather than becoming eight ways for an older
-// host to fail.
 
 /**
  * One commit row.
@@ -22,6 +17,8 @@ const gitHistoryItemSchema = z.looseObject({
   id: z.string(),
   parentIds: z.array(z.string()),
   subject: z.string().optional(),
+  message: salvagedOptional('message', z.string()).optional(),
+  pushed: salvagedOptional('pushed', z.boolean()).optional(),
   displayId: z.string().optional(),
   author: z.string().optional(),
   // Nullish, not optional: the host sends `timestamp: null` for a commit with no date, and
@@ -35,7 +32,20 @@ const gitHistoryItemSchema = z.looseObject({
  * A salvaging array so one unreadable commit drops out of the list instead of emptying the screen.
  */
 export const gitHistoryResultSchema = z.looseObject({
-  items: salvagingArray(gitHistoryItemSchema)
+  items: salvagingArray(gitHistoryItemSchema),
+  hasMore: salvagedOptional('hasMore', z.boolean()).optional(),
+  branch: salvagedOptional(
+    'branch',
+    z.object({
+      baseRef: z.object({
+        name: z.string(),
+        revision: z.string().optional(),
+        category: z.string().optional()
+      }),
+      headOid: z.string(),
+      skip: z.number().int().min(0)
+    })
+  ).optional()
 })
 
 export type MobileGitHistoryResult = z.output<typeof gitHistoryResultSchema>
