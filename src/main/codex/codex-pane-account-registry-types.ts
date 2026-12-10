@@ -7,6 +7,8 @@ export type CodexPaneAccountRecord = {
   accountId: string | null
   /** Absent only on records written before route provenance was introduced. */
   homeRoute?: CodexPaneHomeRoute
+  /** Intentionally different from the host's selection when this pane started. */
+  autoRoutedFromAccountId?: string
 }
 
 export type CodexPaneAccountRegistryFile = {

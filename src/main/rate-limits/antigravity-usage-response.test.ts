@@ -277,12 +277,37 @@ describe('parseAntigravityUsageEnvelope', () => {
     expect(reading?.buckets[0]?.resetsAt).toBeNull()
   })
 
+  it.each(['0001-01-01T00:00:00Z', '1970-01-01T00:00:00Z'])(
+    'omits sentinel reset time %s from both quota buckets and summaries',
+    (reset_time) => {
+      const reading = parseAntigravityUsageEnvelope(
+        envelope([
+          {
+            name: 'Gemini Models',
+            buckets: [
+              { id: 'gemini-weekly', window: 'weekly', remaining_fraction: 0.8, reset_time }
+            ]
+          }
+        ])
+      )
+      expect(reading?.buckets[0]).toMatchObject({ usedPercent: 20, resetsAt: null })
+      expect(reading?.weekly).toMatchObject({ usedPercent: 20, resetsAt: null })
+    }
+  )
+
+  it('distinguishes an explicit no-quota answer from a malformed quota payload', () => {
+    expect(parseAntigravityUsageEnvelope(envelope([]))).toMatchObject({
+      session: null,
+      weekly: null,
+      buckets: []
+    })
+  })
+
   it.each([
     ['a non-SUCCESS status', { status: 'ERROR', command: { name: 'usage', data: { groups: [] } } }],
     ['another command’s payload', { status: 'SUCCESS', command: { name: 'models', data: {} } }],
     ['a missing command', { status: 'SUCCESS' }],
     ['no groups', envelope(undefined)],
-    ['an empty group list', envelope([])],
     ['a group with no usable bucket', envelope([{ name: 'G', buckets: [{ id: 'a' }] }])],
     [
       'a group with every bucket disabled',

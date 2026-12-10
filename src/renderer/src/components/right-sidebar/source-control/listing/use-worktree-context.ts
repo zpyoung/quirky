@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { useSidebarPanelVisible } from '../../dock-panel-visibility'
 import { getConnectionId } from '@/lib/connection-context'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/runtime-client-target'
 import { resolveRepoWorktreeLaunchPlatform } from '@/lib/execution-host-facts'
@@ -124,7 +125,6 @@ export function useSourceControlWorktreeContext() {
   )
   const activeRepoRuntimeEnvironmentId =
     activeRepoTarget?.kind === 'environment' ? activeRepoTarget.environmentId : null
-  const rightSidebarOpen = useAppStore((s) => s.rightSidebarOpen)
 
   const isFolder = activeRepo ? isFolderRepo(activeRepo) : false
   const worktreePath = activeWorktree?.path ?? null
@@ -137,7 +137,7 @@ export function useSourceControlWorktreeContext() {
       ? resolveRepoWorktreeLaunchPlatform(useAppStore.getState(), activeRepo, activeWorktree)
       : undefined
   // Why: the sidebar stays mounted when closed, so gate polling on tab AND open or branchCompare/PR fetch would run with no visible consumer.
-  const isBranchVisible = rightSidebarTab === 'source-control' && rightSidebarOpen
+  const isBranchVisible = useSidebarPanelVisible('source-control')
   const hasUncommittedEntries = entries.length > 0
 
   return {

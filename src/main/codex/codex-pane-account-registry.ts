@@ -129,7 +129,10 @@ function parseRegistry(parsed: unknown): CodexPaneAccountRegistryFile {
       empty.panes[ptyId] = {
         selectionKey: record.selectionKey,
         accountId: record.accountId,
-        ...(homeRoute ? { homeRoute } : {})
+        ...(homeRoute ? { homeRoute } : {}),
+        ...(typeof record.autoRoutedFromAccountId === 'string'
+          ? { autoRoutedFromAccountId: record.autoRoutedFromAccountId }
+          : {})
       }
     }
   }

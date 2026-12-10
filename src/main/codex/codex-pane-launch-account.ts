@@ -29,19 +29,24 @@ type CodexPaneLaunchAccountSettings = Pick<
 export function resolveCodexPaneLaunchAccount(args: {
   pinnedByResume: boolean
   launchCodexHomePath: string | null
+  codexAutoFromAccountId?: string
   systemCodexHomePath: string
   settings: CodexPaneLaunchAccountSettings
   target: CodexAccountSelectionTarget
 }): CodexPaneAccountRecord | null {
-  const accountId = args.pinnedByResume
-    ? resolveCodexHomeOwnerAccountId(args)
-    : getSelectedCodexAccountIdForTarget(args.settings, args.target)
+  const accountId =
+    args.pinnedByResume || args.codexAutoFromAccountId
+      ? resolveCodexHomeOwnerAccountId(args)
+      : getSelectedCodexAccountIdForTarget(args.settings, args.target)
   if (accountId === undefined) {
     return null
   }
   return {
     selectionKey: getCodexSelectionLaneKey(args.target),
     accountId,
+    ...(args.codexAutoFromAccountId
+      ? { autoRoutedFromAccountId: args.codexAutoFromAccountId }
+      : {}),
     homeRoute: resolveCodexPaneHomeRoute(args)
   }
 }

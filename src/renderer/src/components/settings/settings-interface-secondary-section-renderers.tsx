@@ -1,4 +1,4 @@
-import { StatsPane } from '../stats/StatsPane'
+import { RemoteStatsPane, StatsPane } from '../stats/StatsPane'
 import { AppearancePane } from './AppearancePane'
 import { ChatSettingsSection } from './ChatSettingsSection'
 import { InputPane } from './InputPane'
@@ -6,6 +6,7 @@ import { NotificationsPane } from './NotificationsPane'
 import { ShortcutsPane } from './ShortcutsPane'
 import { SettingsGroup } from './SettingsGroup'
 import { SettingsSection } from './SettingsSection'
+import { SettingsHostScopeUnavailableNotice } from './SettingsHostScopePicker'
 import { translate } from '@/i18n/i18n'
 import type { SettingsRenderContext } from './settings-render-context'
 
@@ -143,7 +144,8 @@ export function renderShortcutsSettingsSection(context: SettingsRenderContext): 
 }
 
 export function renderStatsSettingsSection(context: SettingsRenderContext): React.JSX.Element {
-  const { navigation, view } = context
+  const { model, navigation, view } = context
+  const { available, target } = model.settingsHostScope
   return (
     <SettingsSection
       id="stats"
@@ -154,11 +156,23 @@ export function renderStatsSettingsSection(context: SettingsRenderContext): Reac
       )}
       searchEntries={navigation.getSectionSearchEntries('stats')}
     >
-      {view.isSectionMounted('stats') ? (
+      {!view.isSectionMounted('stats') ? null : !available ? (
+        <SettingsHostScopeUnavailableNotice />
+      ) : (
         <SettingsGroup bodyClassName="py-4">
-          <StatsPane />
+          {target.kind === 'environment' ? (
+            <RemoteStatsPane
+              key={target.environmentId}
+              environmentId={target.environmentId}
+              hostName={
+                model.runtimeEnvironments.find(({ id }) => id === target.environmentId)?.name
+              }
+            />
+          ) : (
+            <StatsPane />
+          )}
         </SettingsGroup>
-      ) : null}
+      )}
     </SettingsSection>
   )
 }

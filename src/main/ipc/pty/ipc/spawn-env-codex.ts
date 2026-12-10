@@ -25,6 +25,11 @@ export async function assemblePtyIpcSpawnCodexEnv(ctx: PtyIpcSpawnState): Promis
     callerNamedSession: args.sessionId !== undefined,
     mintedSessionId: ctx.isMintedSessionId,
     resumeOnSelectedAccount: Boolean(args.replacesPtyId),
+    hostOwnedFreshLaunch:
+      Boolean(ctx.paneAgentLaunch) &&
+      !args.connectionId &&
+      !args.spawnIntent &&
+      !args.envToDelete?.includes('CODEX_HOME'),
     emptySessionIdSkipsHostEnv: false,
     requestedAgentTeamsPath: ctx.requestedAgentTeamsPath,
     provider: ctx.provider,
@@ -36,6 +41,7 @@ export async function assemblePtyIpcSpawnCodexEnv(ctx: PtyIpcSpawnState): Promis
   ctx.baseEnv = hostEnv.baseEnv
   ctx.env = hostEnv.env
   ctx.selectedCodexHomePath = hostEnv.selectedCodexHomePath
+  ctx.codexAutoFromAccountId = hostEnv.codexAutoFromAccountId
   ctx.codexResumeHomeSelected = hostEnv.codexResumeHomeSelected
   ctx.skipCodexHomeEnv = hostEnv.skipCodexHomeEnv
   ctx.stripInheritedQuirkyCodexHome = hostEnv.stripInheritedQuirkyCodexHome

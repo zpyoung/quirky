@@ -1,3 +1,6 @@
+import { RailPageError, RailPageNotice } from '@/components/rail-page/RailPage'
+import { useRailPageMode } from '@/components/rail-page/rail-page-mode'
+import { cn } from '@/lib/utils'
 import type { TaskPageComposerActionsModel } from '../../use-task-page-composer-actions'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
@@ -9,17 +12,26 @@ export function TaskPageGitLabItemList({
 }: {
   model: TaskPageComposerActionsModel
 }): React.JSX.Element | null {
+  const railPage = useRailPageMode()
   const {
     gitlabItems,
     gitlabLoading,
     gitlabError,
+    setGitlabRefreshNonce,
     gitlabEmptyState,
     displayedGitLabItems,
     openGitLabDetailPage,
     handleUseGitLabItem
   } = model
   return (
-    <div className="flex min-h-0 max-h-full flex-col rounded-md border border-t-0 border-border/50 bg-muted/50 overflow-hidden rounded-t-none shadow-sm">
+    <div
+      className={cn(
+        'flex min-h-0 max-h-full flex-col overflow-hidden',
+        railPage
+          ? 'flex-1 bg-background'
+          : 'rounded-md rounded-t-none border border-t-0 border-border/50 bg-muted/50 shadow-sm'
+      )}
+    >
       <div className="flex-none grid grid-cols-[80px_minmax(0,3fr)_120px_110px_50px] gap-3 border-b border-border/50 px-3 py-2 text-[10px] font-medium uppercase tracking-[0.16em] text-muted-foreground">
         <span>{translate('auto.components.TaskPage.eb10c32872', 'ID')}</span>
         <span>{translate('auto.components.TaskPage.16cba35bee', 'Title')}</span>
@@ -34,9 +46,19 @@ export function TaskPageGitLabItemList({
         }}
       >
         {gitlabError ? (
-          <div className="border-b border-border px-4 py-4 text-sm text-destructive">
-            {gitlabError}
-          </div>
+          railPage ? (
+            <RailPageNotice>
+              <RailPageError
+                message={gitlabError}
+                onRetry={() => setGitlabRefreshNonce((nonce) => nonce + 1)}
+                busy={gitlabLoading}
+              />
+            </RailPageNotice>
+          ) : (
+            <div className="border-b border-border px-4 py-4 text-sm text-destructive">
+              {gitlabError}
+            </div>
+          )
         ) : null}
         {gitlabLoading && gitlabItems.length === 0 ? (
           // Why: shimmer rows fill the viewport so the card never flashes empty and the table doesn't jump when real rows land.

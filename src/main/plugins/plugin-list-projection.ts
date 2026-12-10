@@ -42,7 +42,7 @@ export type PluginListPanelEntry = {
   title: string
   icon?: string
   tabKey: `plugin:${string}`
-  location: 'sidebar' | 'main'
+  location: 'sidebar' | 'main' | 'page'
 }
 
 export type PluginListServiceEntry = {

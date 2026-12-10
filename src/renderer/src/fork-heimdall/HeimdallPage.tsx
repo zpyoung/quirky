@@ -32,7 +32,9 @@ function historyRowSignature(row: WatcherFleetEntry): string {
   ].join(':')
 }
 
-export default function HeimdallPage(): React.JSX.Element {
+export default function HeimdallPage({
+  compact = false
+}: { compact?: boolean } = {}): React.JSX.Element {
   const snapshot = useAppStore((state) => state.heimdallFleet)
   const loading = useAppStore((state) => state.heimdallFleetLoading)
   const fleetError = useAppStore((state) => state.heimdallFleetError)
@@ -164,6 +166,9 @@ export default function HeimdallPage(): React.JSX.Element {
   }, [])
 
   useEffect(() => {
+    if (compact) {
+      return
+    }
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.key !== 'Escape' || event.defaultPrevented) {
         return
@@ -186,17 +191,21 @@ export default function HeimdallPage(): React.JSX.Element {
     }
     window.addEventListener('keydown', onKeyDown, { capture: true })
     return () => window.removeEventListener('keydown', onKeyDown, { capture: true })
-  }, [closePage, selectWatcher, selectedTarget])
+  }, [closePage, compact, selectWatcher, selectedTarget])
 
   const actions = useMemo(() => projectFleetActions(Object.values(detailsByKey)), [detailsByKey])
   return (
     <main ref={pageRef} className="flex h-full min-h-0 flex-col bg-background text-foreground">
       <header className="flex shrink-0 items-center gap-3 border-b border-border px-4 py-3 md:px-6">
-        <Button type="button" variant="outline" size="sm" onClick={closePage}>
-          <ArrowLeft aria-hidden />
-          {translate('fork.heimdall.page.back', 'Back')}
-        </Button>
-        <Bot className="size-4 text-muted-foreground" aria-hidden />
+        {compact ? null : (
+          <>
+            <Button type="button" variant="outline" size="sm" onClick={closePage}>
+              <ArrowLeft aria-hidden />
+              {translate('fork.heimdall.page.back', 'Back')}
+            </Button>
+            <Bot className="size-4 text-muted-foreground" aria-hidden />
+          </>
+        )}
         <div className="min-w-0">
           <h1 className="text-sm font-semibold">
             {translate('fork.heimdall.page.title', 'Heimdall fleet')}
@@ -214,10 +223,13 @@ export default function HeimdallPage(): React.JSX.Element {
           variant="outline"
           size="sm"
           className="ml-auto"
+          aria-label={translate('fork.heimdallObjective.enrollment.newAction', 'New objective')}
           onClick={() => setObjectiveSheetOpen(true)}
         >
           <Plus aria-hidden />
-          {translate('fork.heimdallObjective.enrollment.newAction', 'New objective')}
+          {compact
+            ? null
+            : translate('fork.heimdallObjective.enrollment.newAction', 'New objective')}
         </Button>
         <Button
           type="button"

@@ -1,3 +1,5 @@
+import { homedir } from 'node:os'
+import { join } from 'node:path'
 import type { ProviderRateLimits } from '../../shared/rate-limit-types'
 import {
   readClaudeOAuthCredentials,
@@ -25,9 +27,8 @@ export async function fetchActiveClaudeRateLimits(
   if (options?.signal?.aborted) {
     return abortedClaudeRateLimitResult()
   }
-  const credentials = await readClaudeOAuthCredentials(
-    resolveClaudeOAuthCredentialReadOptions(options?.authPreparation)
-  )
+  const credentialOptions = resolveClaudeOAuthCredentialReadOptions(options?.authPreparation)
+  const credentials = await readClaudeOAuthCredentials(credentialOptions)
   const metadata = {
     credentialSource: credentials.source,
     authProvenance: options?.authPreparation?.provenance ?? 'system'
@@ -59,7 +60,13 @@ export async function fetchActiveClaudeRateLimits(
     )
   }
   try {
-    return await fetchClaudeOAuthUsage(credentials.token, options?.signal)
+    const usage = await fetchClaudeOAuthUsage(credentials.token, options?.signal, {
+      configDir: credentialOptions?.credentialsFileConfigDir ?? join(homedir(), '.claude'),
+      networkProxySettings: options?.networkProxySettings
+    })
+    return credentials.planType && usage.status === 'ok'
+      ? { ...usage, planType: credentials.planType }
+      : usage
   } catch (error) {
     const { failureKind } = classifyClaudeOAuthUsageError(error)
     // Why: the 429 wait gates the poll, and both messages tell the user why usage is missing.

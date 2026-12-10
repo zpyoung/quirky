@@ -5,6 +5,15 @@ import type { GlobalSettings } from '../../../../shared/global-settings-types'
 import { translate } from '@/i18n/i18n'
 import { useShortcutKeyDetails } from '@/hooks/useShortcutLabel'
 import { ShortcutKeyCombo } from '../ShortcutKeyCombo'
+import {
+  RAIL_PAGE_GUTTER_X,
+  RAIL_PAGE_HIDE_NARROW,
+  RailPage,
+  RailPageHeader,
+  RailPageScroll
+} from '@/components/rail-page/RailPage'
+import { Badge } from '@/components/ui/badge'
+import { cn } from '@/lib/utils'
 import { Button } from '../ui/button'
 import { PluginConsentDialog } from './PluginConsentDialog'
 import { PluginInstallDialog } from './PluginInstallDialog'
@@ -21,6 +30,7 @@ type PluginsSettingsSectionProps = {
   mounted: boolean
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => Promise<void>
+  railPage?: boolean
 }
 
 function errorMessage(cause: unknown, fallback: string): string {
@@ -36,10 +46,12 @@ function PluginsShortcutHint(): React.JSX.Element | null {
 export function PluginsSettingsSection({
   mounted,
   settings,
-  updateSettings
+  updateSettings,
+  railPage = false
 }: PluginsSettingsSectionProps): React.JSX.Element {
   const [plugins, setPlugins] = useState<PluginHostListEntry[]>([])
   const [loading, setLoading] = useState(true)
+  const [retryingList, setRetryingList] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [installOpen, setInstallOpen] = useState(false)
   const [consentPluginId, setConsentPluginId] = useState<string | null>(null)
@@ -110,6 +122,7 @@ export function PluginsSettingsSection({
       // Why: hidden lazy panes must not resurrect dialogs or unresolved async state when reopened.
       setPlugins([])
       setLoading(true)
+      setRetryingList(false)
       setError(null)
       setInstallOpen(false)
       setConsentPluginId(null)
@@ -285,6 +298,17 @@ export function PluginsSettingsSection({
     await loadPluginList(window.api.plugins.refresh())
   }
 
+  const retryList = async (): Promise<void> => {
+    setRetryingList(true)
+    try {
+      await refresh()
+    } finally {
+      if (mountedRef.current) {
+        setRetryingList(false)
+      }
+    }
+  }
+
   const updateDevPaths = async (paths: string[]): Promise<void> => {
     setDevPathsBusy(true)
     setSettingsError(null)
@@ -308,47 +332,49 @@ export function PluginsSettingsSection({
   }
 
   const featureEnabled = settings.pluginSystemEnabled
-  return (
-    <SettingsSection
-      id="plugins"
-      {...sectionPresentation}
-      badgeAccessory={<PluginsShortcutHint />}
-      headerAction={
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={!featureEnabled || featureBusy}
-          onClick={() => setInstallOpen(true)}
-        >
-          <Plus />
-          {translate('auto.components.settings.PluginsSettingsSection.install', 'Install plugin')}
-        </Button>
-      }
+  const installLabel = translate(
+    'auto.components.settings.PluginsSettingsSection.install',
+    'Install plugin'
+  )
+  const headerAction = (
+    <Button
+      variant={railPage ? 'default' : 'outline'}
+      size="sm"
+      disabled={!featureEnabled || featureBusy}
+      onClick={() => setInstallOpen(true)}
     >
-      <SettingsGroup bodyClassName="py-4">
-        <PluginSettingsOverview
-          featureEnabled={featureEnabled}
-          featureBusy={featureBusy}
-          settingsError={settingsError}
-          loading={loading}
-          error={error}
-          plugins={plugins}
-          busyPluginKeys={busyPluginKeys}
-          openLogs={pluginLogs.openLogs}
-          logsByPlugin={pluginLogs.logsByPlugin}
-          devPaths={settings.devPluginPaths}
-          devPathsBusy={devPathsBusy}
-          onToggleFeature={() => void toggleFeature()}
-          onRefresh={refresh}
-          onReview={setConsentPluginId}
-          onToggleEnabled={(entry) => void toggleEnabled(entry)}
-          onToggleLogs={pluginLogs.toggleLogs}
-          onMarketplaceInstalled={marketplaceLifecycle.reloadAfterMutation}
-          onRollbackRequest={marketplaceLifecycle.requestRollback}
-          onRemoveRequest={setRemovePluginId}
-          onUpdateDevPaths={updateDevPaths}
-        />
-      </SettingsGroup>
+      <Plus />
+      <span className={railPage ? RAIL_PAGE_HIDE_NARROW : undefined}>{installLabel}</span>
+    </Button>
+  )
+  const overview = (
+    <PluginSettingsOverview
+      featureEnabled={featureEnabled}
+      featureBusy={featureBusy}
+      settingsError={settingsError}
+      loading={loading}
+      error={error}
+      plugins={plugins}
+      busyPluginKeys={busyPluginKeys}
+      openLogs={pluginLogs.openLogs}
+      logsByPlugin={pluginLogs.logsByPlugin}
+      devPaths={settings.devPluginPaths}
+      devPathsBusy={devPathsBusy}
+      onToggleFeature={() => void toggleFeature()}
+      onRefresh={refresh}
+      onReview={setConsentPluginId}
+      onToggleEnabled={(entry) => void toggleEnabled(entry)}
+      onToggleLogs={pluginLogs.toggleLogs}
+      onMarketplaceInstalled={marketplaceLifecycle.reloadAfterMutation}
+      onRollbackRequest={marketplaceLifecycle.requestRollback}
+      onRemoveRequest={setRemovePluginId}
+      railListRetry={railPage ? { busy: retryingList, retry: () => void retryList() } : undefined}
+      onUpdateDevPaths={updateDevPaths}
+    />
+  )
+  const content = (
+    <>
+      {railPage ? overview : <SettingsGroup bodyClassName="py-4">{overview}</SettingsGroup>}
       <PluginInstallDialog open={installOpen} onOpenChange={setInstallOpen} onInstall={install} />
       <PluginConsentDialog
         key={consentPlugin?.pluginKey ?? 'closed'}
@@ -371,6 +397,35 @@ export function PluginsSettingsSection({
         onCancel={marketplaceLifecycle.cancelRollback}
         onConfirm={(pluginKey) => void marketplaceLifecycle.confirmRollback(pluginKey)}
       />
+    </>
+  )
+  if (railPage) {
+    return (
+      <RailPage role="main" data-plugins-page="">
+        <RailPageHeader
+          title={sectionPresentation.title}
+          count={featureEnabled && !loading && !error && plugins.length > 0 ? plugins.length : null}
+          actions={headerAction}
+        >
+          <Badge variant="outline" className="text-muted-foreground">
+            {sectionPresentation.badge}
+          </Badge>
+        </RailPageHeader>
+        <RailPageScroll className={cn(RAIL_PAGE_GUTTER_X, 'py-6')}>
+          <p className="mb-4 text-sm text-muted-foreground">{sectionPresentation.description}</p>
+          {content}
+        </RailPageScroll>
+      </RailPage>
+    )
+  }
+  return (
+    <SettingsSection
+      id="plugins"
+      {...sectionPresentation}
+      badgeAccessory={<PluginsShortcutHint />}
+      headerAction={headerAction}
+    >
+      {content}
     </SettingsSection>
   )
 }

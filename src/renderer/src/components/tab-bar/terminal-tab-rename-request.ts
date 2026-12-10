@@ -1,3 +1,5 @@
+import { useAppStore } from '@/store'
+
 /**
  * Targeted rename dispatch for the `tab.rename` shortcut.
  *
@@ -16,4 +18,17 @@ export function requestTerminalTabRename(tabId: string): void {
   window.dispatchEvent(
     new CustomEvent<RenameTerminalTabDetail>(RENAME_TERMINAL_TAB_EVENT, { detail: { tabId } })
   )
+}
+
+// Native chat renames use the unified tab ID; terminal renames use the backing terminal ID.
+export function resolveRenameTargetTabId(activeWorktreeId: string | null): string | null {
+  const store = useAppStore.getState()
+  if (store.activeTabType === 'terminal') {
+    return store.activeTabId
+  }
+  if (store.activeTabType !== 'agent-session' || !activeWorktreeId) {
+    return null
+  }
+  const activeTab = store.getActiveTab(activeWorktreeId)
+  return activeTab?.contentType === 'agent-session' ? activeTab.id : null
 }
