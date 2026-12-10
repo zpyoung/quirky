@@ -1,5 +1,8 @@
 import type { Code, List, RootContent, Table } from 'mdast'
-import { Fragment, type ReactNode } from 'react'
+import { Fragment, useState, type ReactNode } from 'react'
+import { Square, SquareCheck } from 'lucide-react-native'
+import { colors, spacing } from '../theme/mobile-theme'
+import { MobileMarkdownMath } from './MobileMarkdownMath'
 import {
   Pressable,
   ScrollView,
@@ -73,15 +76,25 @@ function renderList(node: List, key: number, ctx: MarkdownBlockContext, depth: n
     <View key={key} style={styles.list}>
       {node.children.map((item, itemIndex) => (
         <View key={itemIndex} style={styles.listItem}>
-          <NativeText style={[styles.listMarker, ctx.tone.secondary]}>
-            {item.checked == null
-              ? node.ordered
-                ? `${(node.start ?? 1) + itemIndex}.`
-                : '-'
-              : item.checked
-                ? '[x]'
-                : '[ ]'}
-          </NativeText>
+          {item.checked == null ? (
+            <NativeText style={[styles.listMarker, ctx.tone.secondary]}>
+              {node.ordered ? `${(node.start ?? 1) + itemIndex}.` : '•'}
+            </NativeText>
+          ) : (
+            <View
+              style={styles.listMarker}
+              accessible
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: item.checked, disabled: true }}
+              accessibilityLabel={item.checked ? 'Completed task' : 'Incomplete task'}
+            >
+              {item.checked ? (
+                <SquareCheck size={15} color={colors.accent} />
+              ) : (
+                <Square size={15} color={colors.textMuted} />
+              )}
+            </View>
+          )}
           <View style={styles.listItemBody}>
             {renderBlocks(item.children, ctx, itemText, depth + 1)}
           </View>
@@ -196,11 +209,39 @@ function renderBlock(
           {renderInline(node.children, ctx)}
         </MarkdownText>
       )
-    case 'blockquote':
+    case 'blockquote': {
+      const first = node.children[0]
+      const leading = first?.type === 'paragraph' ? first.children[0] : null
+      const match =
+        leading?.type === 'text'
+          ? /^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\](?:\n|$)/i.exec(leading.value)
+          : null
+      const kind = match?.[1]?.toLowerCase()
+      const tint =
+        kind === 'warning'
+          ? colors.statusAmber
+          : kind === 'caution'
+            ? colors.statusRed
+            : colors.accent
+      let children = node.children
+      if (match && leading?.type === 'text' && first?.type === 'paragraph') {
+        const rest = leading.value.slice(match[0].length)
+        const prose = rest
+          ? [{ ...leading, value: rest }, ...first.children.slice(1)]
+          : first.children.slice(1)
+        children = prose.length
+          ? [{ ...first, children: prose }, ...children.slice(1)]
+          : children.slice(1)
+      }
       return (
-        <View key={key} style={styles.quote}>
+        <View key={key} style={[styles.quote, kind ? { borderLeftColor: tint } : null]}>
+          {kind ? (
+            <MarkdownText style={[styles.bold, { color: tint, marginBottom: spacing.xs }]}>
+              {kind.charAt(0).toUpperCase() + kind.slice(1)}
+            </MarkdownText>
+          ) : null}
           {renderBlocks(
-            node.children,
+            children,
             ctx,
             {
               style: [
@@ -213,6 +254,19 @@ function renderBlock(
             depth + 1
           )}
         </View>
+      )
+    }
+    case 'math':
+      return <MobileMarkdownMath key={key} source={node.value} display />
+    case 'details':
+      return (
+        <MarkdownDisclosure
+          key={key}
+          open={node.open}
+          label={node.summary.length ? renderInline(node.summary, ctx) : 'Details'}
+        >
+          {renderBlocks(node.children, ctx, text, depth + 1)}
+        </MarkdownDisclosure>
       )
     case 'code':
       return renderCode(node, key, ctx)
@@ -247,6 +301,8 @@ function renderBlock(
     case 'image':
     case 'imageReference':
     case 'inlineCode':
+    case 'inlineMath':
+    case 'inlineTag':
     case 'link':
     case 'linkReference':
     case 'strong':
@@ -263,6 +319,33 @@ function renderBlock(
     case 'yaml':
       return null
   }
+}
+
+function MarkdownDisclosure({
+  open,
+  label,
+  children
+}: {
+  open: boolean
+  label: ReactNode
+  children: ReactNode
+}) {
+  const [expanded, setExpanded] = useState(open)
+  return (
+    <View style={styles.quote}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded }}
+        onPress={() => setExpanded(!expanded)}
+      >
+        <MarkdownText style={styles.bold}>
+          {expanded ? '▾ ' : '▸ '}
+          {label}
+        </MarkdownText>
+      </Pressable>
+      {expanded ? children : null}
+    </View>
+  )
 }
 
 /** Block content as views; `text` is how paragraphs draw in the container holding them. */

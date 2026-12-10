@@ -1,3 +1,5 @@
+import type { Image } from 'mdast'
+import { routeMarkdownHref } from './markdown-href-routing'
 import {
   findMobileMarkdownMarkupTagEnd,
   findNextPairedMarkupOpener,
@@ -119,6 +121,18 @@ function attrValue(tag: string, name: string): string {
 
 const tagAttributesSource = `(?:[^<>"']|"[^"]*"|'[^']*')*`
 const imageTagPattern = new RegExp(`<img\\b${tagAttributesSource}>`, 'gi')
+const standaloneImageTag = new RegExp(`^<img\\b${tagAttributesSource}>$`, 'i')
+
+export function readMobileMarkdownHtmlImage(markup: string): Image | null {
+  if (!standaloneImageTag.test(markup)) {
+    return null
+  }
+  const url = attrValue(markup, 'src')
+  const route = routeMarkdownHref(url)
+  return route.kind === 'file' || /^https?:\/\//i.test(url)
+    ? { type: 'image', url, alt: attrValue(markup, 'alt') }
+    : null
+}
 
 function normalizeAnchorTags(value: string): string {
   const lowerValue = value.toLowerCase()

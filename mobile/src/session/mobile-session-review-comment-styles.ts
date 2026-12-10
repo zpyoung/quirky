@@ -104,6 +104,14 @@ export const mobileSessionReviewCommentStyles = themedStyleSheet(() => ({
   markdownButtonDisabled: {
     opacity: 0.45
   },
+  markdownNoteBar: {
+    alignItems: 'flex-end',
+    gap: spacing.xs,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderTopWidth: 1,
+    borderColor: colors.borderSubtle
+  },
   markdownFloatingBar: {
     position: 'absolute',
     left: spacing.md,
