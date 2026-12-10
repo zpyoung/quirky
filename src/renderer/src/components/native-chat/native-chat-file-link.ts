@@ -6,7 +6,8 @@ import {
 } from '@/lib/explicit-file-link-target'
 import { runtimeEnvironmentIdWithLegacyFallbackUnlessTwin } from '@/lib/worktree-runtime-owner'
 import type { AppState } from '@/store/types'
-import { resolveNativeChatTabDirectory } from './native-chat-tab-directory'
+import type { Tab } from '../../../../shared/tab-types'
+import { resolveOwnedNativeChatTabDirectory } from './native-chat-tab-directory'
 import { resolveWorkspaceDirectory } from '@/lib/workspace-directory'
 import { isFloatingWorkspaceId } from '../../../../shared/floating-workspace-worktree'
 import { parseExecutionHostId } from '../../../../shared/execution-host'
@@ -97,34 +98,44 @@ export function resolveNativeChatFileLinkContext(
   state: NativeChatFileLinkState,
   terminalTabId: string
 ): NativeChatFileLinkContext | null {
-  return resolveNativeChatFileLinkContextForOwner(
-    state,
-    terminalTabId,
-    findNativeChatTabOwnerWorktreeId(state, terminalTabId)
-  )
+  const worktreeId = findNativeChatTabOwnerWorktreeId(state, terminalTabId)
+  if (!worktreeId) {
+    return null
+  }
+  const tab = state.unifiedTabsByWorktree?.[worktreeId]?.find((row) => row.id === terminalTabId)
+  return resolveNativeChatFileLinkContextForOwner(state, terminalTabId, worktreeId, tab)
 }
 
 export function createNativeChatFileLinkContextSelector(tabId: string) {
   const selectOwner = createNativeChatTabOwnerSelector(tabId)
-  return (state: NativeChatFileLinkState) =>
-    resolveNativeChatFileLinkContextForOwner(state, tabId, selectOwner(state))
+  let tabs: readonly Tab[] | undefined
+  let tab: Tab | undefined
+  return (state: NativeChatFileLinkState) => {
+    const worktreeId = selectOwner(state)
+    if (!worktreeId) {
+      return null
+    }
+    const current = state.unifiedTabsByWorktree?.[worktreeId]
+    if (current !== tabs) {
+      tabs = current
+      tab = current?.find((row) => row.id === tabId)
+    }
+    return resolveNativeChatFileLinkContextForOwner(state, tabId, worktreeId, tab)
+  }
 }
 
 function resolveNativeChatFileLinkContextForOwner(
   state: NativeChatFileLinkState,
   terminalTabId: string,
-  worktreeId: string | null
+  worktreeId: string,
+  tab: Tab | undefined
 ): NativeChatFileLinkContext | null {
-  if (!worktreeId) {
+  const owner = tab?.executionHostId
+  const resolved = resolveOwnedNativeChatTabDirectory(state, tab, worktreeId, owner)
+  if (resolved.status !== 'resolved') {
     return null
   }
-  const owner = state.unifiedTabsByWorktree?.[worktreeId]?.find(
-    (tab) => tab.id === terminalTabId
-  )?.executionHostId
-  const directory = resolveNativeChatTabDirectory(state, terminalTabId, worktreeId, owner)
-  if (!directory) {
-    return null
-  }
+  const { directory } = resolved
   const worktreePath = isFloatingWorkspaceId(worktreeId)
     ? directory
     : resolveWorkspaceDirectory(state, worktreeId, owner)

@@ -34,8 +34,18 @@ export function resolveNativeChatTabDirectoryResolution(
   const tab = state.unifiedTabsByWorktree?.[worktreeId]?.find(
     (candidate) => candidate.id === tabId && isStructuredTab(candidate)
   )
+  return resolveOwnedNativeChatTabDirectory(state, tab, worktreeId, executionHostId)
+}
+
+export function resolveOwnedNativeChatTabDirectory(
+  state: NativeChatTabDirectoryState,
+  candidate: NativeChatDirectoryTab | undefined,
+  worktreeId: string,
+  executionHostId?: ExecutionHostId | null
+): NativeChatTabDirectoryResolution {
+  const tab = candidate && isStructuredTab(candidate) ? candidate : undefined
   const owner = executionHostId ?? tab?.executionHostId
-  const recorded = state.structuredSessionLaunchDirectoryByTabId?.[tabId]
+  const recorded = tab && state.structuredSessionLaunchDirectoryByTabId?.[tab.id]
   const pinned = tab && recorded?.sessionId === tab.entityId ? recorded?.launchDirectory : undefined
   if (tab && isFloatingWorkspaceId(worktreeId)) {
     if (owner && owner !== 'local') {

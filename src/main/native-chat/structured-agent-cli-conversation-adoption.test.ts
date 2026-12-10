@@ -63,7 +63,10 @@ afterEach(async () => {
 })
 
 /** Each agent's CLI conversation as its own CLI lays it out under an account home. */
-const RECORDED: Record<'grok' | 'omp' | 'pi', (home: string, text: string) => Promise<string>> = {
+const RECORDED: Record<
+  'grok' | 'omp' | 'pi',
+  (home: string, text: string, cwd?: string) => Promise<string>
+> = {
   grok: async (home, text) => {
     const dir = join(home, 'sessions', encodeURIComponent('/repo/quirky'), SESSION_ID)
     await mkdir(dir, { recursive: true })
@@ -74,7 +77,7 @@ const RECORDED: Record<'grok' | 'omp' | 'pi', (home: string, text: string) => Pr
     )
     return file
   },
-  omp: async (home, text) => {
+  omp: async (home, text, cwd = '/repo/quirky') => {
     const dir = join(home, 'sessions', '--repo-quirky--')
     await mkdir(dir, { recursive: true })
     const file = join(dir, `2026-10-12T00-00-00-000Z_${SESSION_ID}.jsonl`)
@@ -84,7 +87,7 @@ const RECORDED: Record<'grok' | 'omp' | 'pi', (home: string, text: string) => Pr
         {
           type: 'session',
           id: SESSION_ID,
-          cwd: '/repo/quirky',
+          cwd,
           timestamp: '2026-10-12T00:00:00.000Z'
         },
         {
@@ -142,7 +145,8 @@ function adopt(
   selectedAccountHome: AgentSessionAccountHome,
   providerSessionId = SESSION_ID,
   launchEnv: NodeJS.ProcessEnv = process.env,
-  workspaceCwd = '/repo/quirky'
+  workspaceCwd = '/repo/quirky',
+  allowSubfolder?: true
 ) {
   const transcriptImport = structuredAgentRuntimeRegistration(agent)?.transcriptImport
   if (!transcriptImport) {
@@ -155,7 +159,8 @@ function adopt(
     providerSessionId,
     selectedAccountHome,
     launchEnv,
-    workspaceCwd
+    workspaceCwd,
+    ...(allowSubfolder ? { allowSubfolder } : {})
   })
 }
 
@@ -330,18 +335,39 @@ it.each(['win32', 'linux', 'darwin'] as const)(
 
 it('refuses OMP history from another workspace without creating a blank chat', async () => {
   root = await createAdoptionTestDirectory(join(tmpdir(), 'quirky-omp-adopt-other-cwd-'))
-  await RECORDED.omp(root, 'OTHER-WORKSPACE')
+  const workspace = join(root, 'workspace')
+  const other = join(root, 'workspace-other')
+  await Promise.all([mkdir(workspace), mkdir(other)])
+  await RECORDED.omp(root, 'OTHER-WORKSPACE', other)
   await expect(
     adopt(
       'omp',
       { variable: 'PI_CODING_AGENT_DIR', path: root },
       SESSION_ID,
       process.env,
-      '/another/workspace'
+      workspace,
+      true
     )
   ).rejects.toMatchObject({
     refusal: { code: 'agent_session_identity_required' }
   })
+})
+
+it('locates OMP history in a verified subfolder when the workspace bucket misses', async () => {
+  root = await createAdoptionTestDirectory(join(tmpdir(), 'quirky-omp-adopt-subfolder-'))
+  const workspace = join(root, 'workspace')
+  const subfolder = join(workspace, 'packages', 'app')
+  await mkdir(subfolder, { recursive: true })
+  const recorded = await RECORDED.omp(root, 'SUBFOLDER', subfolder)
+  const adoption = await adopt(
+    'omp',
+    { variable: 'PI_CODING_AGENT_DIR', path: root },
+    SESSION_ID,
+    process.env,
+    workspace,
+    true
+  )
+  expect(adoption.transcriptPath).toBe(recorded)
 })
 
 describe.each(['grok', 'omp', 'pi'] as const)('adopting a %s CLI conversation', (agent) => {
