@@ -21,6 +21,7 @@ export const QUIRKYD_CHILD_ENTRY_POINTS = {
   writer: 'src/main/persistence/profile-state/profile-state-writer-worker-entry.ts',
   backup: 'src/main/persistence/profile-state/profile-state-backup-worker-entry.ts',
   foreignSqliteReader: 'src/main/foreign-sqlite-readers/foreign-sqlite-reader-entry.ts',
+  keyedJsonCacheWorker: 'src/main/sqlite/keyed-json-row-cache-worker-entry.ts',
   portScanCommandWorker: 'src/main/ports/port-scan-command-worker-entry.ts',
   sessionScanner: 'src/main/ai-vault/session-scanner-service-entry.ts',
   workerThreadChildProcess:
@@ -68,6 +69,8 @@ const jsoncParserEsm = {
   }
 }
 
+export const QUIRKYD_BUNDLE_PLUGINS = [jsoncParserEsm, externalNativeAddons]
+
 export function buildQuirkydEntry(outfile) {
   return build({
     ...QUIRKYD_COMMONJS_MODULE_OPTIONS,
@@ -78,7 +81,7 @@ export function buildQuirkydEntry(outfile) {
     format: 'cjs',
     outfile,
     external: QUIRKYD_EXTERNAL_MODULES,
-    plugins: [jsoncParserEsm, externalNativeAddons],
+    plugins: QUIRKYD_BUNDLE_PLUGINS,
     metafile: true,
     minify: true,
     sourcemap: false,
@@ -98,6 +101,7 @@ export function buildQuirkydCli(outfile) {
     target: QUIRKYD_COMPAT_BUILD_TARGET,
     format: 'cjs',
     outfile,
+    plugins: QUIRKYD_BUNDLE_PLUGINS,
     metafile: true,
     minify: true,
     sourcemap: false,

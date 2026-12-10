@@ -1,7 +1,7 @@
 import { getStoredRepoSshConnectionId } from '../repo-execution-host'
 import type { GitRuntimeOptions } from '../git/git-runtime-options'
 import type { Repo } from '../../shared/repo-types'
-import { readIssueCommand, writeIssueCommand } from '../issue-command-file'
+import { readIssueCommandWithTrust, writeIssueCommand } from '../issue-command-file'
 import { isFolderRepo } from '../../shared/repo-kind'
 import { joinWorktreeRelativePath } from './runtime-relative-paths'
 import type { RuntimeStore } from './runtime-store-contract'
@@ -29,7 +29,7 @@ export class RuntimeRepositoryIssueCommand {
     }
     const connectionId = getStoredRepoSshConnectionId(repo)
     if (!connectionId) {
-      return readIssueCommand(repo.path)
+      return readIssueCommandWithTrust(repo.path, () => this.deps.getLocalGitArgs(repo)[0] ?? {})
     }
     // Why: an `ssh:` repo is not served here; it reads as having no command.
     return {

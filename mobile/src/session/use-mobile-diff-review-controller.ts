@@ -31,6 +31,7 @@ import {
 import { useMobileDiffReviewInteractions } from './use-mobile-diff-review-interactions'
 import { resolveMobileAgentLaunchAvailability } from './mobile-agent-launch-availability'
 import { useMobilePrSidebarController } from './use-mobile-pr-sidebar-controller'
+import { useMobileGithubDiffReview } from './use-mobile-github-diff-review'
 
 type ControllerInput = {
   client: RpcClient | null
@@ -43,6 +44,8 @@ type ControllerInput = {
   name: string
   initialFilter: MobileDiffReviewQueueFilter
   initialTarget: MobileDiffReviewInitialTarget | null
+  commitOid?: string
+  initialLine?: number
   onOpenSession: () => void
   /** Null on the page, where the shell owns the connection. */
   onReconnect: ((hostId: string) => void | Promise<void>) | null
@@ -60,6 +63,8 @@ export function useMobileDiffReviewController(input: ControllerInput) {
     name,
     initialFilter,
     initialTarget,
+    commitOid,
+    initialLine,
     onOpenSession,
     onReconnect
   } = input
@@ -96,7 +101,9 @@ export function useMobileDiffReviewController(input: ControllerInput) {
     }
     setScreenState(keepReady({ kind: 'loading' }))
     try {
-      const nextState = await loadMobileDiffReviewSnapshot(client, worktreeId)
+      const nextState = commitOid
+        ? await loadMobileDiffReviewSnapshot(client, worktreeId, commitOid)
+        : await loadMobileDiffReviewSnapshot(client, worktreeId)
       if (!isCurrent()) {
         return
       }
@@ -114,7 +121,7 @@ export function useMobileDiffReviewController(input: ControllerInput) {
         )
       }
     }
-  }, [client, connState, worktreeId])
+  }, [client, commitOid, connState, worktreeId])
 
   useEffect(() => {
     void loadReviewData()
@@ -125,13 +132,16 @@ export function useMobileDiffReviewController(input: ControllerInput) {
       return []
     }
     const branchEntries =
-      screenState.branchCompare && canOpenMobileBranchCompareDiff(screenState.branchCompare.summary)
+      screenState.commit?.entries ??
+      (screenState.branchCompare &&
+      canOpenMobileBranchCompareDiff(screenState.branchCompare.summary)
         ? (screenState.branchCompare.entries ?? [])
-        : []
+        : [])
     return buildMobileDiffReviewQueue({
       worktreeId,
       statusEntries: screenState.status.entries,
       branchEntries,
+      commit: screenState.commit,
       branchHeadOid: screenState.branchCompare?.summary.headOid,
       branchMergeBase: screenState.branchCompare?.summary.mergeBase,
       comments: screenState.comments,
@@ -242,6 +252,29 @@ export function useMobileDiffReviewController(input: ControllerInput) {
     branch: prSidebarBranch,
     headSha: prSidebarHeadSha
   })
+  const { refetchPRSidebar, prSidebarIsGithubRepo, prSidebarState } = prSidebar
+  const wantsGithubReview = currentItem?.scope === 'branch' && !currentItem.commit
+  const prSidebarKind = prSidebarState.kind
+  useEffect(() => {
+    if (
+      wantsGithubReview &&
+      prSidebarIsGithubRepo &&
+      prSidebarKind === 'hidden' &&
+      connState === 'connected'
+    ) {
+      void refetchPRSidebar()
+    }
+  }, [connState, prSidebarIsGithubRepo, prSidebarKind, refetchPRSidebar, wantsGithubReview])
+  const githubReview = useMobileGithubDiffReview({
+    client,
+    connState,
+    worktreeId,
+    hostId,
+    item: currentItem,
+    screen: screenState,
+    prState: prSidebarState,
+    reload: refetchPRSidebar
+  })
 
   const interactions = useMobileDiffReviewInteractions({
     client,
@@ -299,6 +332,9 @@ export function useMobileDiffReviewController(input: ControllerInput) {
     currentIndex,
     currentItem,
     diffState,
+    githubReview,
+    initialLine: currentItem?.filePath === initialTarget?.filePath ? initialLine : undefined,
+    selectFile: setCurrentIndex,
     fileNotes: commentsByLine.get(0) ?? [],
     filter,
     filteredQueue,

@@ -5,9 +5,23 @@ import {
   nativeChatShellEnvironmentPolicy,
   type NativeChatShellEnvironmentPolicy
 } from '../../shared/native-chat-shell-environment'
+import { buildConfiguredProxyEnv, type NetworkProxySettings } from '../../shared/network-proxy'
 
 // Why: with the whole shell off, the child must still find its CLI and keep locale and agent socket.
 const BASELINE_SHELL_VARIABLES = ['PATH', 'LANG', 'LC_ALL', 'LC_CTYPE', 'SSH_AUTH_SOCK']
+
+export function structuredAgentProxyOverlay(
+  settings: NetworkProxySettings,
+  overrides: Record<string, string>
+): Record<string, string> {
+  const proxy = buildConfiguredProxyEnv(settings)
+  for (const key of Object.keys(proxy)) {
+    // A conflicting lower/upper-case alias can take precedence in the agent's HTTP library.
+    const alias = key === key.toUpperCase() ? key.toLowerCase() : key.toUpperCase()
+    proxy[key] = overrides[key] ?? overrides[alias] ?? proxy[key]
+  }
+  return Object.assign(proxy, overrides)
+}
 
 function definedEnv(env: NodeJS.ProcessEnv): Record<string, string> {
   const defined: Record<string, string> = {}

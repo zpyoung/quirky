@@ -1,6 +1,10 @@
 import { app } from 'electron'
 import { recordUpdaterLifecycle } from './updater-lifecycle-diagnostics'
 import { recordAgentSessionRuntimeEnd } from './runtime/agent-session-runtime-end-record'
+import {
+  announceRuntimeRestart,
+  withdrawRuntimeRestart
+} from './runtime/runtime-restart-marker-file'
 
 // Why 20s: comfortably above a healthy shutdown (renderer buffer capture,
 // daemon final checkpoints, bounded 2s telemetry flush) but bounded — a wedged
@@ -25,6 +29,7 @@ export function armUpdateInstallExitWatchdog(timeoutMs = UPDATE_INSTALL_EXIT_TIM
   if (exitTimer) {
     return
   }
+  announceRuntimeRestart('update')
   exitTimer = setTimeout(() => {
     recordUpdaterLifecycle(
       'install_exit_watchdog_fired',
@@ -49,5 +54,6 @@ export function disarmUpdateInstallExitWatchdog(): void {
   if (exitTimer) {
     clearTimeout(exitTimer)
     exitTimer = null
+    withdrawRuntimeRestart()
   }
 }

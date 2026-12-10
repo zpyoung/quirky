@@ -136,6 +136,7 @@ const BROWSER_ONLY_TAB_HANDLERS: Record<string, CommandHandler> = {
         profileId,
         ...(split ? { split, ...(callerTabId ? { splitFromTabId: callerTabId } : {}) } : {}),
         ...(headless ? { placement: { kind: 'server' } } : {}),
+        // A CLI has no screen, so a paired caller's default 'caller' audience would show it nowhere.
         ...(focus ? { activate: true, navigation: 'all' } : {})
       },
       { timeoutMs: 60_000 }

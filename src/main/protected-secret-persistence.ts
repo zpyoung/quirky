@@ -84,7 +84,14 @@ export class ProtectedSecretPersistence {
     }
   }
 
-  encrypt(slot: string, plaintext: string, reuseCommitted = false): ProtectedSecretEncryption {
+  encrypt(
+    slot: string,
+    plaintext: string,
+    {
+      requireStrongProtection = false,
+      reuseCommitted = false
+    }: { requireStrongProtection?: boolean; reuseCommitted?: boolean } = {}
+  ): ProtectedSecretEncryption {
     this.retentionEpochs.delete(slot)
     const retained = this.retainedBlobs.get(slot) ?? ''
     if (!plaintext && !retained) {
@@ -96,7 +103,14 @@ export class ProtectedSecretPersistence {
           : {})
       }
     }
-    if (!this.encryptionAvailable()) {
+    if (requireStrongProtection && !plaintext && !this.sealedSlots.has(slot)) {
+      return {
+        blob: '',
+        degraded: false,
+        retentionUpdate: this.prepareRetentionUpdate(slot, null, '')
+      }
+    }
+    if (!this.encryptionAvailable(requireStrongProtection)) {
       if (!this.isSealed(slot, plaintext) && (plaintext || !this.sealedSlots.has(slot))) {
         this.pendingEncryption.add(slot)
       }
@@ -127,9 +141,9 @@ export class ProtectedSecretPersistence {
         degraded: false,
         retentionUpdate: this.prepareRetentionUpdate(slot, blob, plaintext)
       }
-    } catch (err) {
+    } catch {
       this.pendingEncryption.add(slot)
-      console.error('[persistence] Encryption failed; retaining the prior protected value:', err)
+      console.error('[persistence] Encryption failed; retaining the prior protected value.')
       return { blob: retained, degraded: true }
     }
   }
@@ -141,7 +155,8 @@ export class ProtectedSecretPersistence {
   decryptWithStatus(
     slot: string,
     ciphertext: string,
-    isLegacyPlaintext?: LegacyPlaintextValidator
+    isLegacyPlaintext?: LegacyPlaintextValidator,
+    requireStrongProtection = false
   ): ProtectedSecretDecryption {
     this.retentionEpochs.delete(slot)
     this.retainedPlaintexts.delete(slot)
@@ -150,7 +165,7 @@ export class ProtectedSecretPersistence {
       return { plaintext: '', status: 'decrypted' }
     }
     this.retainedBlobs.set(slot, ciphertext)
-    if (!this.encryptionAvailable()) {
+    if (!this.encryptionAvailable(requireStrongProtection)) {
       this.sealedSlots.add(slot)
       return { plaintext: '', status: 'unavailable' }
     }
@@ -185,16 +200,19 @@ export class ProtectedSecretPersistence {
     return { slot, blob, plaintext, epoch }
   }
 
-  private encryptionAvailable(): boolean {
+  private encryptionAvailable(requireStrongProtection = false): boolean {
     // Why getSecretStore() sits outside the try: an uninstalled store is a startup bug,
     // not a keyring failure. Swallowing it would degrade to an empty blob and report
     // 'unavailable' — the silent-wrong-state outcome the port throws to prevent. Only
     // the backend probe itself may fail softly.
     const store = getSecretStore()
     try {
-      return store.isEncryptionAvailable()
-    } catch (err) {
-      console.warn('[persistence] secret store availability check failed:', err)
+      return (
+        store.isEncryptionAvailable() &&
+        (!requireStrongProtection || store.describeProtectionGap() === null)
+      )
+    } catch {
+      console.warn('[persistence] secret store availability check failed.')
       return false
     }
   }

@@ -89,7 +89,8 @@ export function useMobileSourceControlOpeners(params: Params) {
           worktreeId,
           worktreeName: name,
           filePath,
-          area
+          area,
+          sectionOnly: true
         }) as Parameters<typeof router.push>[0]
       )
     },
@@ -241,7 +242,7 @@ export function useMobileSourceControlOpeners(params: Params) {
 
       openingBranchPathRef.current = entry.path
       setOpeningBranchPath(entry.path)
-      if (origin !== 'session') {
+      if (origin !== 'session' || !embedded) {
         openReviewScreen(entry.path, 'branch')
         openingBranchPathRef.current = null
         if (mountedRef.current) {
@@ -308,6 +309,7 @@ export function useMobileSourceControlOpeners(params: Params) {
       busyActionRef,
       client,
       connState,
+      embedded,
       mountedRef,
       openReviewScreen,
       origin,

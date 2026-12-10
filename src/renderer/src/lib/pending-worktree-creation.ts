@@ -73,6 +73,7 @@ export type WorktreeCreationRequest = {
   baseBranch?: string
   compareBaseRef?: string
   setupDecision: SetupDecision
+  /** Hash of the setup content approved before creation. */
   approvedSetupHash?: string
   /** Inspect and confirm scripts on the captured host after the composer closes. */
   hookPreparation?: {

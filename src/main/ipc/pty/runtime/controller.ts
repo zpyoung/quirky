@@ -1,6 +1,6 @@
 import { adoptMaterializedRuntimePtySpawn } from './spawn-early'
 import { createRuntimePtySpawnState } from './spawn-state'
-import { localProvider } from '../provider/registry'
+import { localProvider, tryGetProviderForPty } from '../provider/registry'
 import {
   getLocalAutomaticWorkStatus,
   resumeLocalAutomaticWork
@@ -97,6 +97,8 @@ export function installPtyRuntimeController(deps: PtyRuntimeControllerDeps): voi
     serializeProviderBuffer: (ptyId, opts) =>
       serializeProviderBufferFromRuntimeController(ptyId, opts),
     supportsVisibleProjectionSnapshot: supportsVisibleProjectionSnapshotFromRuntimeController,
+    canProvideAuthoritativeBufferSnapshot: (ptyId) =>
+      tryGetProviderForPty(ptyId)?.canProvideAuthoritativeBufferSnapshot?.(ptyId) === true,
     hasRendererSerializer: (ptyId) => hasRendererSerializerFromRuntimeController(ptyId),
     getRendererSerializerGeneration: (ptyId) =>
       getRendererSerializerGenerationFromRuntimeController(ptyId),

@@ -1,58 +1,128 @@
-import { escapeAttr, escapeHtml, isSafeUrl } from './markdown-escaping'
+import {
+  createRawMarkdownCodeSpanScanner,
+  type MarkdownCodeSpanScanner
+} from './markdown-code-span-runs'
+import { escapeAttr, escapeHtml, escapeLiteralHtml, isSafeUrl } from './markdown-escaping'
 
-/**
- * One line of markdown as inline markup: images, code, strikethrough, emphasis, links and bare
- * URLs, with everything between them escaped.
- *
- * The pattern is built per call rather than shared: it is a global regex read with `exec`, so a
- * module-level one would carry its `lastIndex` into the next call — and this function recurses
- * into its own matches, so the next call is usually itself.
- */
-export function renderInline(text: string, insideLink = false): string {
-  const pattern = insideLink
-    ? /(\\[\\*_]|!\[[^\]\n]*\]\([^)]+\)|`[^`]+`|~~[^~]+~~|\*\*[^*]+\*\*|__[^_]+__|\*[^*\n]+\*|_[^_\n]+_)/g
-    : /(\\[\\*_]|!\[[^\]\n]*\]\([^)]+\)|`[^`]+`|~~[^~]+~~|\*\*[^*]+\*\*|__[^_]+__|\*[^*\n]+\*|_[^_\n]+_|\[(?:!\[[^[\]\n]*\]\([^)]+\)|[^[\]\n!]|!(?!\[))+\]\([^)]+\)|https?:\/\/[^\s<]+)/g
+/** Holds the URL a bare-URL link was rendered from. */
+export const BARE_URL_LINK_ATTRIBUTE = 'data-bare-url'
+
+function linkTarget(target: string): [string, string] {
+  const titled = target.match(/^(\S+)\s+"([^"]*)"$/)
+  return titled ? [titled[1]!, ` title="${escapeAttr(titled[2]!)}"`] : [target, '']
+}
+
+const WORD_CHAR_BEFORE = /[\p{L}\p{M}\p{N}]$/u
+const WORD_CHAR_AFTER = /^[\p{L}\p{M}\p{N}]/u
+
+// ASCII is checked by char code: the Unicode regex costs far more per call on iOS JavaScriptCore.
+const isAsciiWordCode = (code: number) =>
+  (code >= 48 && code <= 57) || ((code | 32) >= 97 && (code | 32) <= 122)
+
+// Out-of-range indexes give NaN, which reaches the regex with an empty slice and returns false.
+function isWordCharBefore(text: string, index: number): boolean {
+  const code = text.charCodeAt(index - 1)
+  return code < 0x80
+    ? isAsciiWordCode(code)
+    : WORD_CHAR_BEFORE.test(text.slice(Math.max(0, index - 2), index))
+}
+
+function isWordCharAfter(text: string, index: number): boolean {
+  const code = text.charCodeAt(index)
+  return code < 0x80 ? isAsciiWordCode(code) : WORD_CHAR_AFTER.test(text.slice(index, index + 2))
+}
+
+// Like CommonMark for word characters, `_` and `__` mark only at word edges, so snake_case stays text.
+// A delimiter is inside a word when a word character touches it or its underscore run joins two (x__y__z).
+// Checked here rather than with regex lookbehind, which drops iOS JavaScriptCore's scan to its slow interpreter.
+function isInsideWord(text: string, start: number, token: string): boolean {
+  const end = start + token.length
+  const marker = token.startsWith('__') ? 2 : 1
+  let runStart = start
+  while (text[runStart - 1] === '_') {
+    runStart--
+  }
+  let runEnd = end
+  while (text[runEnd] === '_') {
+    runEnd++
+  }
+  return (
+    ((runStart === start || isWordCharAfter(text, start + marker)) &&
+      isWordCharBefore(text, runStart)) ||
+    ((runEnd === end || isWordCharBefore(text, end - marker)) && isWordCharAfter(text, runEnd))
+  )
+}
+
+// Like CommonMark, a delimiter with whitespace on its inner side cannot open or close (`Name: ___ Date: ___`).
+function hasInnerEdgeSpace(token: string): boolean {
+  const marker = token[0] === token[1] ? 2 : 1
+  return /\s/.test(token.charAt(marker)) || /\s/.test(token.charAt(token.length - marker - 1))
+}
+
+// Build global exec regex per recursive call: shared lastIndex would leak between nested parses. Escape text between recognized inline forms.
+// Table cells and list items opt in to attribute-free `<br>` tokens, the only way they hold a line break.
+export function renderInline(text: string, allowLineBreaks = false, linkBareUrls = true): string {
+  const pattern =
+    /(\\[\\*_]|!\[[^\]]*\]\([^)]+\)|`+|~~[^~]+~~|\*\*[^*]+\*\*|__[^_]+__|\*[^*\n]+\*|_[^_\n]+_|\[(?:!\[[^[\]\n]*\]\([^)]+\)|[^[\]\n!]|!(?!\[))+\]\([^)]+\)|https?:\/\/[^\s<>]+|<[bB][rR][ \t]*\/?>)/g
+  let codeSpans: MarkdownCodeSpanScanner | undefined
   let output = ''
   let lastIndex = 0
   let match = pattern.exec(text)
   while (match !== null) {
     const token = match[0]
-    if (/^[*_~]/.test(token)) {
-      const delimiter = token[0]
-      const width = delimiter === token[1] ? 2 : 1
-      if (/\s/.test(token.charAt(width)) || /\s/.test(token.charAt(token.length - width - 1))) {
-        let next = match.index + width
-        while (text[next] === delimiter) {
-          next++
-        }
-        pattern.lastIndex = next
-        match = pattern.exec(text)
-        continue
+    if (
+      (/^[*_~]/.test(token) && hasInnerEdgeSpace(token)) ||
+      (token.startsWith('_') && isInsideWord(text, match.index, token))
+    ) {
+      // A rejected `_` token has no other alternative here, so it stays text. Resume after its whole underscore run:
+      // a later start inside the run would reuse the rejected delimiter (word__(x)__ read as word_<em>(x)</em>_).
+      let next = match.index + 1
+      while (text[next] === token[0]) {
+        next++
       }
+      pattern.lastIndex = next
+      match = pattern.exec(text)
+      continue
     }
     output += escapeHtml(text.slice(lastIndex, match.index))
     const image = token.match(/^!\[([^\]]*)\]\(([^)]+)\)$/)
     const link = token.match(/^\[((?:!\[[^[\]\n]*\]\([^)]+\)|[^[\]\n!]|!(?!\[))+)\]\(([^)]+)\)$/)
-    const imageUrl = image?.[2]
-    const linkUrl = link?.[2]
     if (token.startsWith('\\')) {
       output += token
-    } else if (imageUrl && isSafeUrl(imageUrl)) {
-      output += `<img src="${escapeAttr(imageUrl)}" alt="${escapeAttr(image?.[1] ?? '')}" />`
-    } else if (linkUrl && isSafeUrl(linkUrl)) {
-      output += `<a href="${escapeAttr(linkUrl)}">${renderInline(link?.[1] ?? '', true)}</a>`
+    } else if (token.startsWith('<')) {
+      output += allowLineBreaks ? '<br />' : escapeHtml(token)
+    } else if (image && isSafeUrl(image[2])) {
+      const [src, title] = linkTarget(image[2]!)
+      output += `<img src="${escapeAttr(src)}"${title} alt="${escapeAttr(image[1] ?? '')}" />`
+    } else if (link && isSafeUrl(link[2])) {
+      const [href, title] = linkTarget(link[2]!)
+      output += `<a href="${escapeAttr(href)}"${title}>${renderInline(link[1]!, allowLineBreaks, false)}</a>`
     } else if (/^https?:\/\//i.test(token)) {
-      output += `<a href="${escapeAttr(token)}">${escapeHtml(token)}</a>`
+      const href = escapeAttr(token)
+      output += linkBareUrls
+        ? `<a href="${href}" ${BARE_URL_LINK_ATTRIBUTE}="${href}">${escapeHtml(token)}</a>`
+        : escapeHtml(token)
     } else if (token.startsWith('`')) {
-      output += `<code>${escapeHtml(token.slice(1, -1))}</code>`
+      codeSpans ??= createRawMarkdownCodeSpanScanner(text)
+      const spanEnd = codeSpans.findSpanEnd(match.index)
+      if (spanEnd === null) {
+        output += escapeHtml(token)
+      } else {
+        let code = text.slice(pattern.lastIndex, spanEnd - token.length).replace(/\r\n?|\n/g, ' ')
+        if (code.startsWith(' ') && code.endsWith(' ') && /[^ ]/.test(code)) {
+          code = code.slice(1, -1)
+        }
+        output += `<code>${escapeLiteralHtml(code)}</code>`
+        pattern.lastIndex = spanEnd
+      }
     } else if (token.startsWith('~~')) {
-      output += `<s>${renderInline(token.slice(2, -2), insideLink)}</s>`
+      output += `<s>${renderInline(token.slice(2, -2), allowLineBreaks, linkBareUrls)}</s>`
     } else if (token.startsWith('**') || token.startsWith('__')) {
-      output += `<strong>${renderInline(token.slice(2, -2), insideLink)}</strong>`
+      output += `<strong>${renderInline(token.slice(2, -2), allowLineBreaks, linkBareUrls)}</strong>`
     } else if (image || link) {
       output += escapeHtml(token)
     } else {
-      output += `<em>${renderInline(token.slice(1, -1), insideLink)}</em>`
+      output += `<em>${renderInline(token.slice(1, -1), allowLineBreaks, linkBareUrls)}</em>`
     }
     lastIndex = pattern.lastIndex
     match = pattern.exec(text)

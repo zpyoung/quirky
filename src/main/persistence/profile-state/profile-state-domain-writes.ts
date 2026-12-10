@@ -18,6 +18,17 @@ import {
 import { isRecord, validateProfileStateDocumentRow } from './profile-state-document-validation'
 import { assertProfileStateDocumentRevision } from './profile-state-revision'
 import {
+  createProfileStatePartsTables,
+  readProfileStatePartsAuthorities
+} from './profile-state-parts-authority'
+import {
+  deleteProfileStateParts,
+  readProfileStatePartIndex,
+  writeProfileStateParts,
+  type ProfileStatePartIndex
+} from './profile-state-parts-storage'
+import { profileStatePartDepth } from './profile-state-document-parts'
+import {
   prepareProfileStateDomainMutation,
   validateProfileStateDomainTransaction,
   type PreparedProfileStateMutation
@@ -51,6 +62,10 @@ export type ProfileStateDomainTransaction = {
   replacements: readonly ProfileStateDomainMutation[]
   /** Changed run projection supplied by Store for selective row updates. */
   automationRunsAfter?: readonly unknown[]
+  /** A complete replacement must also check split domains an older build removed. */
+  complete?: boolean
+  /** Only the live worker defers refreshing copies; offline writers leave them current. */
+  deferLegacyDocumentRefresh?: boolean
 }
 
 export type ProfileStateDomainWriteResult = {
@@ -109,9 +124,27 @@ export function writeProfileStateDomains(
       throw new ProfileStateRevisionConflictError(transaction.expectedRevision, actualRevision)
     }
     const currentAutomationRuns = readCurrentAutomationRunsState(db, actualRevision)
+    const authorities = readProfileStatePartsAuthorities(
+      db,
+      actualRevision,
+      transaction.complete ? undefined : prepared.map(({ domain }) => domain)
+    )
+    let partsTables = authorities !== undefined
+    const partIndexes = new Map<string, ProfileStatePartIndex>()
 
     const updates: PreparedProfileStateMutation[] = []
     for (const mutation of prepared) {
+      const authority = authorities?.get(mutation.domain)
+      if (authority) {
+        const index = readProfileStatePartIndex(db, authority)
+        if (authority.contentHash !== mutation.payloadHash) {
+          updates.push(mutation)
+          if (mutation.parts) {
+            partIndexes.set(mutation.domain, index)
+          }
+        }
+        continue
+      }
       const existing = db
         .prepare(
           `SELECT domain, payload, domain_version, revision, updated_at, content_hash
@@ -191,12 +224,37 @@ export function writeProfileStateDomains(
       if (mutation.domain === 'automationRuns') {
         clearProfileStateAutomationRuns(db)
       }
+      const splitDomain = profileStatePartDepth(mutation.domain) !== undefined
+      const authority = authorities?.get(mutation.domain)
+      if (splitDomain && partsTables && (!authority || !mutation.parts)) {
+        deleteProfileStateParts(db, mutation.domain)
+      }
       if (mutation.payload === null) {
         db.prepare('DELETE FROM profile_state_documents WHERE domain = ?').run(mutation.domain)
       } else {
         const updatedAt = (mutation.now ?? Date.now)()
         if (!Number.isSafeInteger(updatedAt) || updatedAt < 0) {
           throw new Error(`Profile state domain update timestamp is invalid: ${mutation.domain}`)
+        }
+        const { domain, domainVersion, payloadHash, parts } = mutation
+        if (parts && payloadHash !== null) {
+          if (!partsTables) {
+            createProfileStatePartsTables(db)
+            partsTables = true
+          }
+          const deferCopy = authority !== undefined && transaction.deferLegacyDocumentRefresh
+          writeProfileStateParts(
+            db,
+            { domain, domainVersion, revision: nextRevision, updatedAt, contentHash: payloadHash },
+            parts,
+            partIndexes.get(domain),
+            deferCopy
+              ? { revision: authority.legacyRevision, contentHash: authority.legacyHash }
+              : { revision: nextRevision, contentHash: payloadHash }
+          )
+          if (deferCopy) {
+            continue
+          }
         }
         db.prepare(
           `INSERT INTO profile_state_documents

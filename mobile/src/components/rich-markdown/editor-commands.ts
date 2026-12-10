@@ -17,6 +17,40 @@ const TASK_LIST_HTML =
 
 const CODE_BLOCK_HTML = '<pre data-language=""><code>code</code></pre><p><br></p>'
 
+function formatCodeBlock(scope: RichMarkdownEditorScope): void {
+  const selection = scope.getSelection()
+  if (!selection?.rangeCount) {
+    return
+  }
+  const range = selection.getRangeAt(0)
+  const editor = editorElement(scope)
+  if (!selection.isCollapsed) {
+    // Formatting a table or list as PRE would remove structure outside the selection.
+    if (
+      !Array.from(
+        editor.querySelectorAll('blockquote,ul,ol,table,img,input,hr,[contenteditable="false"]')
+      ).some((node) => range.intersectsNode(node.closest('p,h1,h2,h3,h4,h5,h6,pre') ?? node))
+    ) {
+      exec(scope, 'formatBlock', 'pre')
+    }
+    return
+  }
+  const anchor =
+    range.startContainer instanceof Element
+      ? range.startContainer
+      : range.startContainer.parentElement
+  const block = anchor?.closest('p, div, li, h1, h2, h3, h4, h5, h6, blockquote')
+  let followsContent = false
+  if (block && block !== editor && editor.contains(block) && !anchor?.closest('table, pre')) {
+    const before = scope.getDocument().createRange()
+    before.setStart(block, 0)
+    before.setEnd(range.startContainer, range.startOffset)
+    const fragment = before.cloneContents()
+    followsContent = !!fragment.textContent?.trim() || fragment.querySelector('img') !== null
+  }
+  exec(scope, 'insertHTML', followsContent ? `<br>${CODE_BLOCK_HTML}` : CODE_BLOCK_HTML)
+}
+
 function exec(scope: RichMarkdownEditorScope, command: string, value?: string) {
   scope.getDocument().execCommand(command, false, value)
 }
@@ -89,7 +123,7 @@ const COMMANDS: Record<
   taskList: (scope) => exec(scope, 'insertHTML', TASK_LIST_HTML),
   quote: (scope) => exec(scope, 'formatBlock', 'blockquote'),
   inlineCode: (scope) => wrapSelection(scope, 'code'),
-  codeBlock: (scope) => exec(scope, 'insertHTML', CODE_BLOCK_HTML),
+  codeBlock: formatCodeBlock,
   link: (scope) => insertUrl(scope, 'link', 'createLink'),
   image: (scope) => insertUrl(scope, 'image', 'insertImage')
 }

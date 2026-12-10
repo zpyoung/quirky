@@ -1,8 +1,8 @@
 import { RuntimeClientError } from './runtime/types'
 
 /**
- * The flags that pick which runtime answers a command. `shouldIgnoreRemoteSelection`
- * in `src/cli/index.ts` pins some command families to the local runtime, which drops
+ * The flags that pick which runtime answers a command. `ignoresRemoteSelection`
+ * pins some command families to the local runtime, which drops
  * these silently — so every pinned family pairs the pin with this rejection instead.
  */
 export const REMOTE_SELECTION_FLAGS = ['environment', 'pairing-code'] as const

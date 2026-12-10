@@ -59,6 +59,28 @@ export function DashboardHostBadge({
     return null
   }
   return (
+    <ResolvedDashboardHostBadge
+      tooltipLabel={tooltipLabel}
+      hostKind={hostKind}
+      keyboardFocusable={keyboardFocusable}
+      className={className}
+      iconClassName={iconClassName}
+    />
+  )
+}
+
+function ResolvedDashboardHostBadge({
+  tooltipLabel,
+  hostKind,
+  keyboardFocusable,
+  className,
+  iconClassName
+}: Omit<DashboardHostBadgeProps, 'executionHostId' | 'hostLabel'> & {
+  tooltipLabel: string
+}): React.JSX.Element {
+  'use memo'
+
+  return (
     <Tooltip>
       <TooltipTrigger asChild>
         <span

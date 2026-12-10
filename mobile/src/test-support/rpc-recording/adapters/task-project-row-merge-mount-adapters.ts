@@ -65,6 +65,8 @@ const DETAIL_FILE = {
   viewerViewedState: 'UNVIEWED'
 } as const
 
+const RECORDED_PR_HEAD = 'a1b2c3d4e5a1b2c3d4e5a1b2c3d4e5a1b2c3d4e5'
+
 function githubDetailPayload(): Record<string, unknown> {
   return {
     provider: 'github',
@@ -75,7 +77,7 @@ function githubDetailPayload(): Record<string, unknown> {
     reviewDecision: null,
     reviewRequests: [],
     latestReviews: [],
-    headSha: 'a1b2c3d4e5a1b2c3d4e5a1b2c3d4e5a1b2c3d4e5',
+    headSha: RECORDED_PR_HEAD,
     baseSha: 'base-sha',
     pullRequestId: 'PR_kwDO',
     checks: [],
@@ -212,6 +214,11 @@ export function taskProjectRowMergeMountAdapters(
         expandedPrFilePath: null,
         loadTasks: async () => {},
         mutatingStatus: false,
+        tasksSupportState: {
+          kind: 'supported',
+          client: context.client,
+          githubMergeHeadFencing: true
+        },
         prFileCommentDrafts: { 'src/index.ts:12': 'a review comment' },
         prFileContents: {},
         prFileLoadingPath: null,
@@ -234,7 +241,7 @@ export function taskProjectRowMergeMountAdapters(
             12
           ),
         merge: () =>
-          actions().mergeProjectGitHubPullRequest(mountFixture(PR_ROW), mountFixture('squash')),
+          actions().mergeProjectGitHubPullRequest(mountFixture(PR_ROW), 'squash', RECORDED_PR_HEAD),
         // The same hook also owns the item screen's open/close toggle, whose method is a local
         // two-literal ternary over the item type rather than a project-board call.
         'issue-state': () => actions().toggleGitHubStatus(mountFixture(GITHUB_ISSUE_ITEM)),

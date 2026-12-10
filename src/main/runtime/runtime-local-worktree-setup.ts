@@ -1,8 +1,16 @@
-import type { CreateWorktreeResult, SetupDecision } from '../../shared/worktree/create-types'
+import type {
+  CreateWorktreeResult,
+  SetupDecision,
+  SetupTrustMismatch
+} from '../../shared/worktree/create-types'
 import type { Repo } from '../../shared/repo-types'
 import type { WorktreePortBlock } from '../../shared/worktree/port-block-types'
 import { loadHooks, runResolvedHook } from '../hooks'
 import { createSetupRunnerScript, resolveSetupRunnerShell } from '../worktree-runner-script'
+import {
+  checkCreatedWorktreeSetupTrust,
+  defaultTabsWithoutCommands
+} from '../created-worktree-setup-trust'
 import {
   getDefaultTabsLaunch,
   getEffectiveHooksFromConfig,
@@ -36,6 +44,7 @@ export async function prepareRuntimeLocalWorktreeSetup(args: {
   defaultTabs?: CreateWorktreeResult['defaultTabs']
   warning?: string
   effectiveDecision: SetupDecision
+  setupTrustMismatch?: SetupTrustMismatch
   hookFound: boolean
   shouldRunSetup: boolean
   didStartInProcessSetupHook: boolean
@@ -46,17 +55,24 @@ export async function prepareRuntimeLocalWorktreeSetup(args: {
   const yamlHooks = loadHooks(worktreePath)
   const hooks = getEffectiveHooksFromConfig(repo, yamlHooks)
   const requested = resolveRuntimeSetupDecision(request)
+  const setupTrustMismatch = checkCreatedWorktreeSetupTrust(
+    repo,
+    yamlHooks,
+    requested,
+    request.approvedSetupHash
+  )
   const approved =
-    requested === 'skip' ||
-    sharedSetupIsApproved({
-      repo,
-      yaml: yamlHooks,
-      contentHash: request.approvedSetupHash,
-      trusted: args.trusted,
-      explicit:
-        request.runHooks ||
-        (request.cliProvenance?.kind === 'created-by-cli' && requested === 'run')
-    })
+    !setupTrustMismatch &&
+    (requested === 'skip' ||
+      sharedSetupIsApproved({
+        repo,
+        yaml: yamlHooks,
+        contentHash: request.approvedSetupHash,
+        trusted: args.trusted,
+        explicit:
+          request.runHooks ||
+          (request.cliProvenance?.kind === 'created-by-cli' && requested === 'run')
+      }))
   const effectiveDecision = approved ? requested : 'skip'
   if (!approved) {
     const skipped = 'Setup did not run: the checked-out quirky.yaml has unapproved commands.'
@@ -64,7 +80,9 @@ export async function prepareRuntimeLocalWorktreeSetup(args: {
   }
   let defaultTabs: CreateWorktreeResult['defaultTabs']
   try {
-    defaultTabs = getDefaultTabsLaunch(yamlHooks, repo, effectiveDecision)
+    const launch = getDefaultTabsLaunch(yamlHooks, repo, effectiveDecision)
+    // Approving the branch's commands opens the command tabs later.
+    defaultTabs = setupTrustMismatch ? defaultTabsWithoutCommands(launch) : launch
   } catch (error) {
     console.warn(`[hooks] default tab commands skipped for ${worktreePath}:`, error)
     defaultTabs = yamlHooks?.defaultTabs
@@ -117,6 +135,7 @@ export async function prepareRuntimeLocalWorktreeSetup(args: {
     ...(defaultTabs ? { defaultTabs } : {}),
     ...(warning ? { warning } : {}),
     effectiveDecision,
+    ...(setupTrustMismatch ? { setupTrustMismatch } : {}),
     hookFound: Boolean(hooks?.scripts.setup),
     shouldRunSetup,
     didStartInProcessSetupHook

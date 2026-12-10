@@ -117,6 +117,14 @@ describe('quirky serve asking the app which host to run', () => {
     ])
   })
 
+  it('passes an explicit standalone bind exactly once and otherwise uses the host default', () => {
+    expect(quirkydServeArgs({ port: '6768' }, undefined, null)).toEqual(['--port', '6768'])
+    expect(quirkydServeArgs({ bind: '127.0.0.1' }, undefined, null)).toEqual([
+      '--bind',
+      '127.0.0.1'
+    ])
+  })
+
   // #30100: the slot carries no browser client, so without this quirkyd served no web page.
   it("hands quirkyd the app's browser client directory when the app has one", () => {
     expect(

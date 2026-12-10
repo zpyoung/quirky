@@ -1,4 +1,4 @@
-import { mkdtempSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
@@ -20,6 +20,12 @@ import {
   type AgentModelCatalogSessionAccess,
   type AgentModelCatalogSuccess
 } from './agent-model-catalog-store'
+import { registerKeyedJsonCacheTestWorker } from '../../sqlite/keyed-json-cache-test-worker'
+
+const writeCache = registerKeyedJsonCacheTestWorker()
+vi.mock('../../sqlite/keyed-json-row-cache-worker', () => ({
+  writeKeyedJsonRowsInBackground: (...args: Parameters<typeof writeCache>) => writeCache(...args)
+}))
 
 function models(...ids: string[]): AgentSessionModelOption[] {
   return ids.map((id, index) => ({
@@ -476,9 +482,42 @@ describe('agent model catalog store', () => {
     expect(persisted.map((entry) => entry.fingerprint)).toEqual(['fp-1'])
   })
 
-  it('loads nothing from a malformed persistence file', async () => {
-    const directory = mkdtempSync(join(tmpdir(), 'agent-model-catalog-'))
-    const persistence = createAgentModelCatalogFilePersistence(directory)
-    expect(await persistence.load()).toEqual([])
+  it('imports a v3 listing, preserves later rows, and accepts a replacement from a downgrade', async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'agent-model-catalog-migration-'))
+    const path = join(directory, 'agent-model-catalog.json')
+    const writeLegacy = (id: string) => {
+      writeFileSync(
+        path,
+        JSON.stringify({
+          version: 3,
+          entries: [
+            {
+              agent: 'codex',
+              fingerprint: 'fp',
+              discovered: { ...success(id), at: 1_000 },
+              live: null
+            }
+          ]
+        })
+      )
+    }
+    try {
+      writeLegacy('legacy-model')
+      const store = new AgentModelCatalogStore()
+      await store.attachPersistence(createAgentModelCatalogFilePersistence(directory))
+      expect(store.get('fp')?.models.map((model) => model.id)).toEqual(['legacy-model'])
+      store.recordSuccess('fp', 'codex', success('modern-model'), 'discovery')
+      await store.flushPersistence()
+      const [saved] = await createAgentModelCatalogFilePersistence(directory).load()
+      expect(saved?.models.map((model) => model.id)).toEqual(['modern-model'])
+
+      writeLegacy('downgrade-model')
+      const reopened = createAgentModelCatalogFilePersistence(directory)
+      const [replacement] = await reopened.load()
+      expect(replacement?.models.map((model) => model.id)).toEqual(['downgrade-model'])
+      await reopened.flush()
+    } finally {
+      rmSync(directory, { recursive: true, force: true })
+    }
   })
 })

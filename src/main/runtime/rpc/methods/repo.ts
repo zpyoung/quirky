@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { defineMethod } from '../core'
 import { PROJECT_RUNTIME_METHODS } from './project-runtime-rpc-methods'
 import { FOLDER_WORKSPACE_METHODS } from './folder-workspace'
+import { REPO_CLONE_CANCELLATION_METHODS } from './repo-clone-cancellation'
 import {
   includesQualifiedSearchRefs,
   projectRepoSearchRefsForClient
@@ -212,6 +213,7 @@ export const REPO_METHODS = [
       )
     })
   }),
+  ...REPO_CLONE_CANCELLATION_METHODS,
   defineMethod({
     name: 'repo.show',
     permission: 'workspace',

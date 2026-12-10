@@ -1,10 +1,4 @@
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue
-} from '@/components/ui/select'
+import { HostCombobox } from '@/components/host-picker/HostCombobox'
 import { translate } from '@/i18n/i18n'
 import { getLocalExecutionHostLabel } from '../../../../shared/execution-host'
 import type { PublicKnownRuntimeEnvironment } from '../../../../shared/runtime-environments'
@@ -37,14 +31,41 @@ export function SettingsHostScopePicker({
   const value = scopeEnvironmentId
     ? `${ENVIRONMENT_VALUE_PREFIX}${scopeEnvironmentId}`
     : LOCAL_VALUE
+  const options = [
+    { id: LOCAL_VALUE, label: getLocalExecutionHostLabel() },
+    ...environments
+      .filter((environment) => scope.available || environment.id !== scopeEnvironmentId)
+      .map((environment) => ({
+        id: `${ENVIRONMENT_VALUE_PREFIX}${environment.id}`,
+        label: environment.name,
+        searchText: environment.id
+      })),
+    ...(scopeEnvironmentId &&
+    (!scope.available || !environments.some(({ id }) => id === scopeEnvironmentId))
+      ? [
+          {
+            id: value,
+            label: scope.available
+              ? translate(
+                  'auto.components.settings.SettingsHostScopePicker.loading',
+                  'Loading hosts…'
+                )
+              : translate(
+                  'auto.components.settings.SettingsHostScopePicker.unavailable',
+                  '{{value0}} (unavailable)',
+                  { value0: scopeEnvironmentId }
+                ),
+            disabled: true
+          }
+        ]
+      : [])
+  ]
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-8 py-2 text-xs">
-      <span className="font-medium text-foreground">
-        {translate('auto.components.settings.SettingsHostScopePicker.label', 'Host')}
-      </span>
-      <Select
+    <div className="flex min-w-0 items-center gap-2 text-settings-detail">
+      <HostCombobox
         value={value}
-        onValueChange={(next) =>
+        options={options}
+        onChange={(next) =>
           onChoose(
             next.startsWith(ENVIRONMENT_VALUE_PREFIX)
               ? {
@@ -54,39 +75,10 @@ export function SettingsHostScopePicker({
               : { kind: 'local' }
           )
         }
-      >
-        <SelectTrigger
-          size="sm"
-          aria-label={translate('auto.components.settings.SettingsHostScopePicker.label', 'Host')}
-          className="min-w-44"
-        >
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value={LOCAL_VALUE}>{getLocalExecutionHostLabel()}</SelectItem>
-          {environments.map((environment) => (
-            <SelectItem key={environment.id} value={`${ENVIRONMENT_VALUE_PREFIX}${environment.id}`}>
-              {environment.name}
-            </SelectItem>
-          ))}
-          {scopeEnvironmentId && !scope.available ? (
-            // Why: a removed server stays selected and says so; it never turns into another host.
-            <SelectItem value={value} disabled>
-              {translate(
-                'auto.components.settings.SettingsHostScopePicker.unavailable',
-                '{{value0}} (unavailable)',
-                { value0: scopeEnvironmentId }
-              )}
-            </SelectItem>
-          ) : null}
-        </SelectContent>
-      </Select>
-      <span className="text-muted-foreground">
-        {translate(
-          'auto.components.settings.SettingsHostScopePicker.description',
-          'Accounts, detected agents and terminal options below are for this host.'
-        )}
-      </span>
+        size="sm"
+        ariaLabel={translate('auto.components.settings.SettingsHostScopePicker.label', 'Host')}
+        className="min-w-40"
+      />
     </div>
   )
 }

@@ -13,7 +13,7 @@
  */
 export const BROWSER_HISTORY_MATCH_BUDGET = {
   /** Entries prepared in one omnibox open. Tracks MAX_BROWSER_HISTORY_ENTRIES. */
-  candidateCount: 200,
+  candidateCount: 1_000,
   /** Milliseconds to prepare the whole corpus once (cold open), lower quartile. Measured 0.07 ms. */
   prepareMs: 2,
   /** Milliseconds to match the prepared corpus against one query, lower quartile. Measured 0.03 ms. */

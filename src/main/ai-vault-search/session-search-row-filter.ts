@@ -1,4 +1,5 @@
 import { cwdKey } from './session-search-file-records'
+import { sinceAsStoredInstant } from '../../shared/ai-vault-search-contract'
 import type { SessionSearchFilters } from './session-search-engine-types'
 
 /** SQL fragments for the `sessions` WHERE clause; every condition is ANDed. */
@@ -46,7 +47,7 @@ export function sessionRowFilter(
   }
   if (filters.since) {
     filter.conditions.push('updated_at >= ?')
-    filter.values.push(filters.since)
+    filter.values.push(sinceAsStoredInstant(filters.since))
   }
   if (filters.scopePaths && filters.scopePaths.length > 0) {
     // Several scopes mean any of them; every other narrowing is ANDed on.

@@ -12,6 +12,10 @@ import type {
 } from './browser-cookie-import-clear'
 import { restoreEveryCookieIdentity } from './browser-cookie-identity-restore'
 import { normalizeCookiePartitionSite } from './browser-cookie-source-partition'
+import {
+  isSavedSessionCookie,
+  type SavedSessionCookie
+} from './browser-session-cookie-snapshot-file'
 
 import { cdpCookiesFromCommand, type CdpCookie } from './browser-cdp-cookie'
 
@@ -179,7 +183,116 @@ async function writeIdentityWithCdp(
   // Why: Network.setCookie reports rejection in the reply rather than throwing, so an unchecked
   // call reads as a successful write of a cookie that was never stored.
   if (!cdpSetCookieSucceeded(result)) {
-    throw new Error(`Could not ${failureLabel} cookie ${identity.name}`)
+    throw new Error(`Could not ${failureLabel} cookie`)
+  }
+}
+
+async function writeVerifiedCookieBatch(
+  cookieDebugger: CookieClearDebugger,
+  identities: readonly CookieClearIdentity[]
+): Promise<ReadonlySet<number>> {
+  const scopes = new Set<string>()
+  for (const identity of identities) {
+    const key = cookieScopeKey(
+      identity.name,
+      identity.domain,
+      identity.path,
+      identity.hostOnly === true
+    )
+    const coordinate = JSON.stringify([key, identity.partitionKey])
+    // Repeated coordinates must be written in source order, including when the last one fails.
+    if (!key || scopes.has(coordinate)) {
+      return new Set()
+    }
+    scopes.add(coordinate)
+  }
+  await cookieDebugger.sendCommand('Network.setCookies', {
+    cookies: identities.map(cdpSetCookieParamsFromIdentity)
+  })
+  const live = indexCdpCookies(
+    cdpCookiesFromCommand(await cookieDebugger.sendCommand('Network.getAllCookies'))
+  )
+  const confirmed = new Set<number>()
+  for (const [index, identity] of identities.entries()) {
+    const key = cookieScopeKey(
+      identity.name,
+      identity.domain,
+      identity.path,
+      identity.hostOnly === true
+    )
+    if (
+      key &&
+      live
+        .get(key)
+        ?.some(
+          (cookie) =>
+            !cookie.partitionKeyOpaque &&
+            (cookie.partitionKey
+              ? normalizeCookiePartitionSite(cookie.partitionKey.topLevelSite ?? '')
+              : undefined) === identity.partitionKey?.topLevelSite &&
+            cookie.partitionKey?.hasCrossSiteAncestor ===
+              identity.partitionKey?.hasCrossSiteAncestor &&
+            cookie.value === identity.value &&
+            cookie.secure === identity.secure &&
+            cookie.httpOnly === identity.httpOnly &&
+            electronSameSite(cookie.sameSite) === identity.sameSite &&
+            (identity.expirationDate === undefined
+              ? cookie.session === true
+              : cookie.session !== true &&
+                cookie.expires !== undefined &&
+                Math.abs(cookie.expires - identity.expirationDate) < 1)
+        )
+    ) {
+      confirmed.add(index)
+    }
+  }
+  return confirmed
+}
+
+export async function readSessionCookieIdentities(
+  target: Session,
+  includePersistent = false
+): Promise<SavedSessionCookie[]> {
+  const { attach, dispose } = openCookieDebuggerSession(target)
+  try {
+    const result = await (await attach()).debugger.sendCommand('Network.getAllCookies')
+    if (
+      typeof result !== 'object' ||
+      result === null ||
+      !('cookies' in result) ||
+      !Array.isArray(result.cookies)
+    ) {
+      throw new Error('Could not read browser session cookies')
+    }
+    const saved: SavedSessionCookie[] = []
+    for (const cookie of cdpCookiesFromCommand(result)) {
+      if ((!includePersistent && cookie.session !== true) || cookie.partitionKeyOpaque) {
+        continue
+      }
+      let partitionKey: CookieClearPartitionKey | undefined
+      try {
+        partitionKey = partitionKeyFromCdp(cookie)
+      } catch {
+        continue
+      }
+      const row = {
+        name: cookie.name,
+        value: cookie.value,
+        domain: cookie.domain,
+        hostOnly: !cookie.domain?.startsWith('.'),
+        path: cookie.path,
+        secure: cookie.secure,
+        httpOnly: cookie.httpOnly,
+        sameSite: electronSameSite(cookie.sameSite),
+        ...(partitionKey ? { partitionKey } : {})
+      }
+      if (isSavedSessionCookie(row)) {
+        saved.push(row)
+      }
+    }
+    return saved
+  } finally {
+    dispose()
   }
 }
 
@@ -200,6 +313,8 @@ export function openCookieClearStore(
     },
     writeCookieIdentity: async (identity) =>
       writeIdentityWithCdp((await attach()).debugger, identity, 'import'),
+    writeVerifiedCookieBatch: async (identities) =>
+      writeVerifiedCookieBatch((await attach()).debugger, identities),
     dispose
   }
 }

@@ -76,4 +76,34 @@ describe('hidden-output recovery after provider reattach', () => {
     })
     expect(serializeProviderBuffer).not.toHaveBeenCalled()
   })
+
+  it('reads history from a compatible daemon and keeps screen-only reads on the main mirror', async () => {
+    const runtime = createRuntime()
+    const serializeProviderBuffer = vi.fn(async () => ({
+      data: 'live prompt',
+      scrollbackAnsi: 'daemon history\r\n',
+      cols: 80,
+      rows: 24,
+      seq: 1000,
+      source: 'headless' as const
+    }))
+    runtime.setPtyController({
+      write: () => true,
+      kill: () => true,
+      getForegroundProcess: async () => null,
+      canProvideAuthoritativeBufferSnapshot: (ptyId) => ptyId === 'pty-1',
+      serializeProviderBuffer
+    })
+    syncSinglePty(runtime, 'pty-1')
+    runtime.onPtyData('pty-1', 'live prompt', 60)
+
+    expect((await runtime.serializeHiddenOutputRecoveryBuffer('pty-1'))?.data).toContain(
+      'live prompt'
+    )
+    expect(serializeProviderBuffer).not.toHaveBeenCalled()
+    expect(
+      (await runtime.serializeHiddenOutputRecoveryBuffer('pty-1', { scrollbackRows: 100 }))
+        ?.scrollbackAnsi
+    ).toBe('daemon history\r\n')
+  })
 })

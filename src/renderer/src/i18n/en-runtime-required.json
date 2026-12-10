@@ -1388,6 +1388,7 @@
           "a0832ccdb1": "downloaded"
         },
         "GeneralWorkspaceSettingsSection": {
+          "7511097c5d": "Workspace",
           "externalWorktreesDescription": "Choose whether worktrees created outside Quirky appear by default.",
           "hide": "Hide",
           "show": "Show"
@@ -1502,6 +1503,14 @@
           "d3756cf5bc": "disabled"
         },
         "OrchestrationPane": {
+          "heartbeatDescription": "Dispatched workers check in every few minutes so the coordinator can tell a working agent from a hung one. Turning this off means fewer messages to the coordinator, but it loses that check-in signal. Applies to workers dispatched after the change.",
+          "heartbeatIntervalDescription": "Shorter intervals give the coordinator more frequent check-ins but send it more messages. Longer intervals send fewer messages but leave longer gaps between check-ins. Applies to workers dispatched after the change.",
+          "heartbeatIntervalSuffix": "minutes",
+          "heartbeatIntervalTitle": "Heartbeat interval",
+          "heartbeatKeywordHeartbeat": "heartbeat",
+          "heartbeatKeywordInterval": "interval",
+          "heartbeatKeywordStalled": "stalled",
+          "heartbeatTitle": "Worker heartbeats",
           "runRetentionKeywordCleanup": "cleanup",
           "runRetentionKeywordDatabase": "database",
           "runRetentionKeywordHistory": "history"
@@ -1579,6 +1588,14 @@
           "setupHost": "Import",
           "setupProjectOnHost": "Set up on another host",
           "setupProjectOnHostHelp": "Choose a host, then import an existing checkout, clone the repository there, or track a setup that will be provisioned later."
+        },
+        "RepositoryRemoveProjectSection": {
+          "checkoutCount_one": "{{count}} checkout",
+          "checkoutCount_other": "{{count}} checkouts",
+          "hostCount_one": "{{count}} host",
+          "hostCount_other": "{{count}} hosts",
+          "terminalWarning_one": "{{count}} open terminal in this project will be closed.",
+          "terminalWarning_other": "{{count}} open terminals in this project will be closed."
         },
         "RepositorySourceControlAiActionRows": {
           "7a3a8e431d": "CLI arguments"
@@ -1715,6 +1732,9 @@
         "SettingsFormControls": {
           "3119c012a5": "string",
           "fac59213fc": "Search builtin themes"
+        },
+        "SettingsHostScopePicker": {
+          "description": "Accounts, detected agents and terminal options below are for this host."
         },
         "SourceControlAiActionRecipeDefaults": {
           "a9359c8aa9": "Unknown error"
@@ -4442,6 +4462,18 @@
         "runAdministratorHelp": "Administrator guide",
         "standardStatus": "Standard user",
         "unknownAdministrator": "Unable to determine"
+      }
+    },
+    "uninstall": {
+      "hookTargets": {
+        "agents_one": "1 agent",
+        "agents_other": "{{count}} agents",
+        "sshHosts_one": "1 SSH host",
+        "sshHosts_other": "{{count}} SSH hosts"
+      },
+      "summary": {
+        "problems_one": "1 item needs you before you delete the app.",
+        "problems_other": "{{count}} items need you before you delete the app."
       }
     }
   },

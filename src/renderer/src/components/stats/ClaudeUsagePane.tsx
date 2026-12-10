@@ -98,7 +98,11 @@ export function ClaudeUsagePane(): React.JSX.Element {
     )
   }
 
-  if (!summary && (scanState.isScanning || scanState.lastScanCompletedAt === null)) {
+  if (
+    !summary &&
+    !scanState.lastScanError &&
+    (scanState.isScanning || scanState.lastScanCompletedAt === null)
+  ) {
     return <ClaudeUsageLoadingState />
   }
 

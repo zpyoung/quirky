@@ -11,6 +11,7 @@ export async function writeProfileStateDatabaseSnapshotAsync(
   targetPath: string,
   options: {
     temporaryPath?: string
+    prepareStagedSnapshot?: (db: Database.Database) => void
     validateStagedSnapshot?: (stagingPath: string) => Promise<void> | void
   } = {}
 ): Promise<void> {
@@ -38,6 +39,7 @@ export async function writeProfileStateDatabaseSnapshotAsync(
       if (snapshot.pragma('journal_mode = DELETE', { simple: true }) !== 'delete') {
         throw new Error('Profile state snapshot could not become a self-contained database')
       }
+      options.prepareStagedSnapshot?.(snapshot)
     } finally {
       snapshot.close()
     }

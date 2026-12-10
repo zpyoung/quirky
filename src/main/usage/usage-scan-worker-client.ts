@@ -1,4 +1,4 @@
-import { WorkerThreadRequestQueue } from '../worker-thread-request-queue'
+import { UsageScanRequestScheduler } from './usage-scan-request-scheduler'
 import type { WorkerThreadFactory } from '../lazy-worker-thread-host'
 import type { ClaudeUsageDailyAggregate, ClaudeUsageSession } from '../claude-usage/types'
 import type { CodexUsageDailyAggregate, CodexUsageSession } from '../codex-usage/types'
@@ -7,9 +7,7 @@ import type { MuseUsageDailyAggregate, MuseUsageSession } from '../muse-usage/ty
 import type { UsageScanWorktreeRef } from './usage-provider-contract'
 import type {
   UsageScanWorkerProviderId,
-  UsageScanWorkerRequest,
   UsageScanWorkerRequestBody,
-  UsageScanWorkerResponse,
   UsageScanWorkerScanBody,
   UsageScanWorkerValue
 } from './usage-scan-worker-protocol'
@@ -18,14 +16,7 @@ import type {
   UsageCacheSplitResult,
   UsageSourceCacheRef
 } from './usage-source-cache-file'
-import { isUsageScanWorkerProgress } from './usage-scan-worker-protocol'
 import { createUsageScanWorkerTransport } from './usage-scan-worker-cache-cleanup'
-
-// Why (#20940): this module owns the request half of the shared usage scan
-// worker — FIFO one-at-a-time dispatch, a no-progress deadline, respawn-on-fault
-// — while WorkerThreadRequestQueue owns the queue mechanics and
-// LazyWorkerThreadHost owns the thread's lifetime. The default spawn and the
-// process-wide singleton live in usage-scan-worker-spawn.ts.
 
 // Why no-progress rather than wall clock: a cold scan of a real history is
 // legitimately minutes — 637 s measured on a 30 GB corpus with 300 worktrees
@@ -57,25 +48,27 @@ type ProviderScanResult<TSession, TDaily> = {
  * projection rather than moving the parse back onto the main thread.
  */
 export class UsageScanWorkerClient {
-  private readonly queue: WorkerThreadRequestQueue<UsageScanWorkerRequest, UsageScanWorkerResponse>
+  private readonly queue: UsageScanRequestScheduler
 
-  constructor(options: { workerFactory: WorkerThreadFactory; log?: (message: string) => void }) {
+  constructor(options: {
+    workerFactory: WorkerThreadFactory
+    parallelProviders?: boolean
+    log?: (message: string) => void
+  }) {
     const log = options.log ?? ((message: string) => console.warn(message))
-    this.queue = new WorkerThreadRequestQueue({
+    this.queue = new UsageScanRequestScheduler({
       factory: () => createUsageScanWorkerTransport(options.workerFactory),
       idleTeardownMs: IDLE_TEARDOWN_MS,
       maxConsecutiveDeaths: MAX_CONSECUTIVE_DEATHS,
+      parallelProviders: options.parallelProviders ?? false,
       createUnavailableError: (message) => new UsageScanWorkerUnavailableError(message),
-      isProgress: isUsageScanWorkerProgress,
-      describeTimeout: (timeoutMs) => `Usage scan worker reported no progress for ${timeoutMs}ms`,
-      describeExit: (code) => `Usage scan worker exited with code ${code}`,
-      describeCrashLoop: (lastError) => `Usage scan worker crashed repeatedly (${lastError})`,
-      // Why: never fall back to scanning on the main thread here. A missing
-      // bundle or a resource-exhausted spawn must surface as a scan error, not
-      // reintroduce the main-process occupancy this boundary exists to remove.
       onUnavailable: (err) =>
         log(`[usage-scan] worker unavailable; usage scans will report an error. ${message(err)}`)
     })
+  }
+
+  dispose(): Promise<void> {
+    return this.queue.dispose()
   }
 
   /**
@@ -103,10 +96,7 @@ export class UsageScanWorkerClient {
   }
 
   private async dispatch(body: UsageScanWorkerRequestBody): Promise<UsageScanWorkerValue> {
-    const response = await this.queue.dispatch(
-      (id) => ({ ...body, id }),
-      USAGE_SCAN_NO_PROGRESS_TIMEOUT_MS
-    )
+    const response = await this.queue.dispatch(body, USAGE_SCAN_NO_PROGRESS_TIMEOUT_MS)
     if (!response.ok) {
       throw new Error(response.error)
     }

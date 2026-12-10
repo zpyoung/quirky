@@ -32,6 +32,7 @@ type PrSidebarControllerInput = {
 // Load options: the hub chip needs only phase 1 (PR + checks); phase 2 (comments/body) is heavy and waits until the PR segment opens.
 export type PrSidebarLoadOptions = {
   includeDetails?: boolean
+  preserveReadyOnFailure?: boolean
 }
 
 // Identity is worktree + branch only: headSha advances every commit and must not wipe a ready chip to "loading" (soft-refresh handles it).
@@ -155,13 +156,21 @@ export function useMobilePrSidebarController(input: PrSidebarControllerInput) {
         return
       }
       stateIdentityRef.current = loadIdentity
+      if (
+        options?.preserveReadyOnFailure &&
+        previousIdentity === loadIdentity &&
+        stateRef.current.kind === 'ready' &&
+        next.kind === 'error'
+      ) {
+        return
+      }
 
       // Preserve prior details across phase 1 (loadPrSidebarData returns details:null) so soft/PR-tab refresh doesn't blank the comment tree.
       const priorDetails =
         next.kind === 'ready' &&
         stateRef.current.kind === 'ready' &&
         stateRef.current.data.details != null &&
-        stateRef.current.data.pr.number === next.data.pr.number
+        stateRef.current.data.pr.url === next.data.pr.url
           ? stateRef.current.data.details
           : null
 

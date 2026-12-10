@@ -18,7 +18,6 @@ type SettingsGroupProps = {
   className?: string
   bodyClassName?: string
   bodyRef?: React.Ref<HTMLDivElement>
-  /** Anchors the card, the same element a search for the group title lands on. */
   id?: string
   onHeaderClick?: (event: React.MouseEvent<HTMLDivElement>) => void
 }
@@ -47,7 +46,6 @@ export function SettingsGroup({
   )
   const card = (
     <div
-      id={id}
       data-settings-group-card=""
       className={cn(
         'overflow-hidden rounded-xl border border-border bg-card/50 shadow-xs has-[>[data-settings-group-body]:empty]:hidden',
@@ -59,7 +57,7 @@ export function SettingsGroup({
     </div>
   )
   return (
-    <section data-settings-group="" className={cn('space-y-3', className)}>
+    <section id={id} data-settings-group="" className={cn('space-y-3', className)}>
       {title ? (
         <SettingsGroupHeader
           title={title}

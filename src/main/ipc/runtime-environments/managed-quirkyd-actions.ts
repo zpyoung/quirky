@@ -12,7 +12,7 @@ import {
   updateManagedQuirkydEnvironment
 } from '../../ssh/quirkyd-runtime-maintenance'
 import { getQuirkydSshDeployment } from '../../../shared/runtime-environments'
-import { resolveEnvironment } from '../../../shared/runtime-environment-store'
+import { listEnvironments, resolveEnvironment } from '../../../shared/runtime-environment-store'
 import type {
   QuirkydManagedRestartResult,
   QuirkydManagedStaleLockReclaimRequest,
@@ -58,6 +58,10 @@ export function createManagedQuirkydActions(
     releaseHostTransport: releaseUnlinkedHostTransport
   }
   return {
+    list: () =>
+      listEnvironments(userDataPath()).flatMap((entry) =>
+        getQuirkydSshDeployment(entry) ? [{ id: entry.id, name: entry.name }] : []
+      ),
     status: (selector) => getManagedQuirkydRuntimeStatus(userDataPath(), selector),
     update: (selector, force, pastLiveTerminals, endInProcessTerminals) =>
       asExplicitServerAction(userDataPath(), selector, async () => {

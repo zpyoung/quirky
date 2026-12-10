@@ -17,12 +17,14 @@ import {
 } from '../runtime-worktree-ps-activity'
 import { applyRuntimeWorktreePsUnverifiableTerminals } from '../runtime-worktree-ps-unverifiable-terminals'
 import { attachRuntimeWorktreeAgentRows } from '../runtime-worktree-agent-rows'
+import { attachRuntimeWorktreeAgentRowWaits } from '../runtime-worktree-agent-row-waits'
 import { requireLoopService } from '../rpc/methods/fork-loops/service-binding'
 import { attachWorktreeLoopSummaries } from '../../fork-loops/worktree-ps-loop-summary'
 import { compareWorktreePs } from '../runtime-worktree-status-projection'
 import type { Repo } from '../../../shared/repo-types'
 import type { StructuredAgentId } from '../../../shared/agent-session-provider-handle'
 import type { GlobalSettings } from '../../../shared/global-settings-types'
+import { structuredAgentProxyOverlay } from '../structured-agent-shell-environment'
 import { enrichMissingRepoGitRemoteIdentities } from '../../repo-git-remote-identity-enrichment'
 import {
   ensureStructuredAgentSessionHost as installStructuredAgentSessionHost,
@@ -116,7 +118,8 @@ export abstract class QuirkyRuntimeWithGetWorktreePs extends QuirkyRuntimeWithWo
   }
   async getWorktreePs(
     limit = DEFAULT_WORKTREE_PS_LIMIT,
-    sourceDefaultsSupported = true
+    sourceDefaultsSupported = true,
+    includeAgentWait = false
   ): Promise<RuntimeWorktreePsResult> {
     if (!Number.isInteger(limit) || limit <= 0) {
       throw new Error('invalid_limit')
@@ -167,16 +170,17 @@ export abstract class QuirkyRuntimeWithGetWorktreePs extends QuirkyRuntimeWithWo
         getTerminalHandlesForPty: (ptyId) => this.getExistingTerminalHandlesForPtyId(ptyId),
         getSummary
       })
+    const rowSources = collectRuntimeWorktreeAgentSources({
+      mirroredWorktreeIdByTabId,
+      connectedPtyEvidence,
+      // Structured sessions are in here too: the host publishes them into the same store.
+      hookSnapshots: this.getAgentStatusSnapshotFn?.() ?? [],
+      readStructuredSummary: getStructuredAgentSessionHost()?.readStatusSummary
+    })
     attachRuntimeWorktreeAgentRows({
       summaries,
       terminalTitleEvidenceByWorktreeId,
-      rowSources: collectRuntimeWorktreeAgentSources({
-        mirroredWorktreeIdByTabId,
-        connectedPtyEvidence,
-        // Structured sessions are in here too: the host publishes them into the same store.
-        hookSnapshots: this.getAgentStatusSnapshotFn?.() ?? [],
-        readStructuredSummary: getStructuredAgentSessionHost()?.readStatusSummary
-      }),
+      rowSources,
       orchestrationByPaneKey: this.agentOrchestrationProjection.buildByPaneKey(),
       getSummary
     })
@@ -185,11 +189,14 @@ export abstract class QuirkyRuntimeWithGetWorktreePs extends QuirkyRuntimeWithWo
     const sorted = [...summaries.values()].sort(compareWorktreePs)
     // Why: the same cap starvation as worktree.list — a host whose rows all sort last gets no
     // page at all, which is indistinguishable from it having no workspaces (#18104).
-    return buildWorktreeListingPage(
+    const page = buildWorktreeListingPage(
       sorted,
       limit,
       withoutHiddenHosts(this.listKnownExecutionHostIds(), runtimeHiddenHostIds(this.store))
     )
+    return includeAgentWait
+      ? attachRuntimeWorktreeAgentRowWaits(page, rowSources, connectedPtyEvidence.paneKeys, this)
+      : page
   }
 
   /** A resolved listing as clients see it: no hidden repo, and imported worktrees only where the
@@ -224,12 +231,12 @@ export abstract class QuirkyRuntimeWithGetWorktreePs extends QuirkyRuntimeWithWo
    *  laid over it, as its own launches here carry. */
   protected structuredAgentLaunchEnv(
     agent: StructuredAgentId,
-    settings: Pick<GlobalSettings, 'agentDefaultEnv'>
+    settings: Pick<GlobalSettings, 'agentDefaultEnv' | 'httpProxyUrl' | 'httpProxyBypassRules'>
   ) {
-    return {
+    return structuredAgentProxyOverlay(settings, {
       ...resolveTuiAgentLaunchEnv(agent, settings.agentDefaultEnv),
       ...this.accounts.hostLaunchEnvFor(agent)
-    }
+    })
   }
 
   /** Whether a terminal agent pane in the workspace is mid-turn, so a chat's file rewind waits. */
@@ -358,10 +365,12 @@ export abstract class QuirkyRuntimeWithGetWorktreePs extends QuirkyRuntimeWithWo
       resolveAgentFullAccess: (agent) =>
         isTuiAgent(agent) &&
         preModeChatGetsFullAccess(agent, this.requireStore().getSettings(), process.platform),
-      resolveAgentLaunchEnv: (agent) =>
-        isTuiAgent(agent)
-          ? this.structuredAgentLaunchEnv(agent, this.requireStore().getSettings())
-          : {},
+      resolveAgentLaunchEnv: (agent) => {
+        const settings = this.requireStore().getSettings()
+        return isTuiAgent(agent)
+          ? this.structuredAgentLaunchEnv(agent, settings)
+          : structuredAgentProxyOverlay(settings, {})
+      },
       resolveAgentCommandSettings: () => this.requireStore().getSettings(),
       resolveCodexAccountKind: (home) =>
         resolveStructuredCodexAccountKind(home, this.requireStore().getSettings()),

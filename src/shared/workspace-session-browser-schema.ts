@@ -128,7 +128,8 @@ const browserHistoryEntrySchema = z.object({
   title: z.string(),
   faviconUrl: z.string().nullable().optional(),
   lastVisitedAt: z.number(),
-  visitCount: z.number()
+  visitCount: z.number(),
+  imported: z.literal(true).optional()
 })
 
 export const browserHistoryEntriesSchema = salvagingArray(browserHistoryEntrySchema).transform(

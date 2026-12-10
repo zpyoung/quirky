@@ -112,9 +112,13 @@ it('connects the notice to the macOS prompt and keeps it open until closed', asy
     | undefined
   const acknowledge = vi.fn()
 
-  showNotice?.({ promptCount: 1 }, acknowledge)
+  showNotice?.({ promptCount: 4 }, acknowledge)
 
-  expect(toastCustom).toHaveBeenCalledOnce()
+  const render = toastCustom.mock.calls[0]?.[0] as ((toastId: string) => ReactElement) | undefined
+  await act(async () => {
+    root?.render(render?.('toast-1'))
+  })
+  expect(container.textContent).toContain('macOS showed 4 file access prompts')
   const options = toastCustom.mock.calls[0]?.[1] as
     | { duration?: number; onDismiss?: () => void }
     | undefined

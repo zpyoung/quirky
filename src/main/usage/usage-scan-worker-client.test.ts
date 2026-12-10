@@ -52,9 +52,13 @@ class FakeWorker {
   }
 }
 
-function createClient(factory: () => FakeWorker): UsageScanWorkerClient {
+function createClient(factory: () => FakeWorker, parallelProviders = false): UsageScanWorkerClient {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: FakeWorker implements the transport lifecycle; absent threadId skips optional owner cleanup.
-  return new UsageScanWorkerClient({ workerFactory: factory as never, log: () => {} })
+  return new UsageScanWorkerClient({
+    workerFactory: factory as never,
+    log: () => {},
+    parallelProviders
+  })
 }
 
 const SOURCE_CACHE: UsageSourceCacheRef = {
@@ -120,6 +124,50 @@ describe('UsageScanWorkerClient', () => {
     })
 
     await expect(pending).resolves.toEqual({ reportText: '{}', migrated: true })
+  })
+
+  it('overlaps independent scans without letting another scan touch a busy provider or migration', async () => {
+    const worker = new FakeWorker()
+    const client = createClient(() => worker, true)
+    const first = client.scan(CODEX_BODY)
+    const sameProvider = client.scan(CODEX_BODY)
+    const otherProvider = client.scan({ ...CODEX_BODY, providerId: 'muse' })
+    const split = client.splitCacheFile({
+      cacheFile: '/tmp/usage.json',
+      sourceKey: 'processedFiles'
+    })
+    const afterSplit = client.scan({ ...CODEX_BODY, providerId: 'muse' })
+    const all = Promise.allSettled([first, sameProvider, otherProvider, split, afterSplit])
+    try {
+      expect(worker.postedRequests).toMatchObject([{ providerId: 'codex' }, { providerId: 'muse' }])
+      worker.emit('message', {
+        id: worker.postedRequests[1]?.id,
+        ok: true,
+        value: { ...CODEX_VALUE, providerId: 'muse' }
+      })
+      await expect(otherProvider).resolves.toMatchObject({ providerId: 'muse' })
+      expect(worker.postedRequests).toHaveLength(2)
+      worker.emit('message', { id: worker.postedRequests[0]?.id, ok: true, value: CODEX_VALUE })
+      expect(worker.postedRequests[2]).toMatchObject({ providerId: 'codex' })
+      worker.emit('message', { id: worker.lastId(), ok: true, value: CODEX_VALUE })
+      expect(worker.postedRequests[3]).toMatchObject({ operation: 'splitCacheFile' })
+      expect(worker.postedRequests).toHaveLength(4)
+      worker.emit('message', {
+        id: worker.lastId(),
+        ok: true,
+        value: { operation: 'splitCacheFile', reportText: '{}', migrated: true }
+      })
+      expect(worker.postedRequests[4]).toMatchObject({ providerId: 'muse' })
+      worker.emit('message', {
+        id: worker.lastId(),
+        ok: true,
+        value: { ...CODEX_VALUE, providerId: 'muse' }
+      })
+      await expect(afterSplit).resolves.toMatchObject({ providerId: 'muse' })
+    } finally {
+      await client.dispose()
+      await all
+    }
   })
 
   it('keeps worker verification attached to the exact returned report text', async () => {

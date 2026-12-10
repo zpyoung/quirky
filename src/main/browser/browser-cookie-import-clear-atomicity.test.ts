@@ -5,8 +5,7 @@ import type { ValidatedCookie } from './browser-cookie-validation'
 vi.mock('electron', () => ({ dialog: {}, session: {} }))
 vi.mock('./browser-cookie-import-diagnostics', () => ({
   diag: vi.fn(),
-  reasonWithDiagLog: (message: string) => message,
-  summarizeCookieImportError: String
+  reasonWithDiagLog: (message: string) => message
 }))
 
 import { importValidatedCookies } from './browser-cookie-import-pipeline'
@@ -39,8 +38,8 @@ function target() {
     restoreClearIdentities: vi.fn(),
     dispose: vi.fn(),
     writeCookieIdentity: vi.fn(async (identity: CookieClearIdentity) => {
-      if (identity.sameSite === 'no_restriction' && !identity.secure) {
-        throw new Error('SameSite=None requires Secure')
+      if (identity.value.includes('\n')) {
+        throw new Error('The browser rejected the invalid cookie value')
       }
       jar.set(identity.name, identity.value)
     })
@@ -58,15 +57,14 @@ describe('merge-only cookie import', () => {
   it('keeps an existing session on rejection and imports valid/rejected/valid rows without rollback', async () => {
     const destination = target()
     const result = await importValidatedCookies(
-      [
-        cookie('first'),
-        cookie('sid', { sameSite: 'no_restriction', secure: false }),
-        cookie('last')
-      ],
+      [cookie('first'), cookie('sid', { value: 'invalid\nvalue' }), cookie('last')],
       3,
       destination
     )
-    expect(result).toMatchObject({ ok: true, summary: { importedCookies: 2, skippedCookies: 1 } })
+    expect(result).toMatchObject({
+      ok: true,
+      summary: { importedCookies: 2, skippedCookies: 1, writeRejectedCookies: 1 }
+    })
     expect([...destination.jar]).toEqual([
       ['sid', 'working'],
       ['site-set', 'rotated'],

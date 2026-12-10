@@ -86,6 +86,7 @@ async function proveKeySavedOnServer(options: {
     state.openSettingsTarget({ pane: 'accounts', repoId: null })
   })
   await page.getByRole('combobox', { name: 'Host' }).click()
+  await page.getByRole('combobox', { name: 'Search hosts…' }).fill(HOST_NAME)
   await page.getByRole('option', { name: HOST_NAME }).click()
   const section = page.locator('#accounts-minimax')
   await section.scrollIntoViewIfNeeded()

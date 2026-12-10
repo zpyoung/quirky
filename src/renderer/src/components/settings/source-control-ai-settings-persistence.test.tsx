@@ -31,6 +31,7 @@ function GitPersistenceHarness({ model }: { model: SettingsPersistenceModel }) {
       />
       <ChatNamingSetting
         settings={settings}
+        hostScope={model.settingsHostScope}
         updateSettings={model.updateSettings}
         writeSourceControlAiSettings={controller.writeSourceControlAiSettingsOrThrow}
         onDirtyChange={model.setHasUnsavedChatPromptChanges}

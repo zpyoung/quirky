@@ -21,6 +21,7 @@ type Props = {
   staleCommentIds: ReadonlySet<string>
   onEditNote: (comment: DiffComment) => void
   onJumpHunk: (direction: 'next' | 'previous') => void
+  onJumpFile: () => void
 }
 
 function statusColor(status: MobileDiffReviewQueueItem['status']): string {
@@ -48,7 +49,8 @@ export function MobileDiffReviewFileSummary({
   item,
   staleCommentIds,
   onEditNote,
-  onJumpHunk
+  onJumpHunk,
+  onJumpFile
 }: Props) {
   useMobileColorScheme()
   const hunkDisabled = diffState.kind !== 'ready' || diffState.hunks.length === 0
@@ -61,7 +63,12 @@ export function MobileDiffReviewFileSummary({
             {MOBILE_GIT_STATUS_LABELS[item.status]}
           </Text>
         </View>
-        <View style={styles.fileTitleBlock}>
+        <Pressable
+          style={styles.fileTitleBlock}
+          onPress={onJumpFile}
+          accessibilityRole="button"
+          accessibilityLabel={`Jump to file, current file ${item.filePath}`}
+        >
           <Text style={styles.filePath} numberOfLines={1}>
             {item.filePath}
           </Text>
@@ -69,7 +76,7 @@ export function MobileDiffReviewFileSummary({
             {mobileReviewScopeLabel(item)}
             {item.oldPath ? ` from ${item.oldPath}` : ''}
           </Text>
-        </View>
+        </Pressable>
       </View>
       <View style={styles.fileMetaRow}>
         <Text style={styles.fileMeta}>

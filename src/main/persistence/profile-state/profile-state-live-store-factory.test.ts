@@ -8,6 +8,9 @@ import { buildProfileStateCutoverFixture } from '../profile-state-cutover-fixtur
 import type { Store } from '../loading-store/store'
 import { ProfileStateSqliteAuthority } from './profile-state-sqlite-authority'
 import { createLiveProfileStateStore } from './profile-state-live-store-factory'
+import { ensureProfileStateAuthorityMarker } from './profile-state-authority-marker'
+import { openProfileStateDatabase } from './profile-state-database'
+import { ProfileStateRecoveryRequiredError } from './profile-state-recovery-required'
 import {
   profileStateJsonExportPath,
   profileStateJsonExportPaths
@@ -184,6 +187,44 @@ describe('live profile authority admission', () => {
     const reopened = await open(input)
     expect(reopened.backend).toBe('sqlite')
   })
+
+  it.each([false, true])(
+    'requires recovery for an unreadable SQLite page (early worker exit=%s)',
+    async (workerExits) => {
+      const input = options()
+      const { db } = openProfileStateDatabase(input.databaseFile, input.profileId)
+      let corruptAt: number
+      try {
+        // A page the startup document snapshot never reads; only an integrity check finds it.
+        db.exec(
+          "CREATE TABLE integrity_probe(payload TEXT); INSERT INTO integrity_probe VALUES ('retained')"
+        )
+        const row = db
+          .prepare("SELECT rootpage FROM sqlite_master WHERE name = 'integrity_probe'")
+          .get()
+        if (typeof row?.rootpage !== 'number') {
+          throw new Error('Missing probe table root page')
+        }
+        corruptAt = (row.rootpage - 1) * Number(db.pragma('page_size', { simple: true }))
+        db.pragma('wal_checkpoint(TRUNCATE)')
+      } finally {
+        db.close()
+      }
+      ensureProfileStateAuthorityMarker(input.databaseFile)
+      const bytes = readFileSync(input.databaseFile)
+      bytes[corruptAt] = 0xff
+      writeFileSync(input.databaseFile, bytes)
+      const workerPath = workerExits
+        ? join(input.databaseFile, '..', 'missing-worker.js')
+        : workerOptions.workerPath
+
+      await expect(createLiveProfileStateStore(input, { workerPath })).rejects.toBeInstanceOf(
+        ProfileStateRecoveryRequiredError
+      )
+      expect(readFileSync(input.databaseFile)).toEqual(bytes)
+      expect(existsSync(input.dataFile)).toBe(false)
+    }
+  )
 
   it('orders exports with full checkpoints and closes backup and writer handles on final flush', async () => {
     const input = options()

@@ -6,7 +6,11 @@ import { requestScrollToCurrentWorkspaceRevealAndRename } from '@/lib/scroll-to-
 import { requestVirtualizedScrollAnchorRecord } from '@/hooks/requestVirtualizedScrollAnchorRecord'
 import { showTerminalShortcutCaptureNotification } from '@/lib/terminal-shortcut-capture-notification'
 import { TOGGLE_FLOATING_TERMINAL_EVENT } from '@/lib/floating-terminal'
-import type { AppCommandDispatchResult, AppCommandSource } from '@/lib/app-command-dispatch'
+import type {
+  AppCommandDispatchOptions,
+  AppCommandDispatchResult,
+  AppCommandSource
+} from '@/lib/app-command-dispatch'
 import { openNewWorkspaceFromShortcut } from '../hooks/ipc-events/new-workspace-command'
 import { toggleAgentDashboardFromShortcut } from '../hooks/ipc-events/agent-dashboard-command'
 import { shouldShowWorktreeHistoryControls } from '../lib/titlebar-worktree-history-controls'
@@ -28,7 +32,6 @@ import { useAppStore } from '../store'
 import { hasUnsentDiffNotesForActiveWorktree } from '../store/slices/ui/ui-slice-agent-actions'
 import type { usePluginCommands } from '@/store/plugin-panels'
 import { isGitRepoKind } from '../../../shared/repo-kind'
-import type { ExecutionHostId } from '../../../shared/execution-host'
 import {
   isKeybindingActionId,
   type KeybindingActionId,
@@ -41,6 +44,7 @@ import {
   resolveExplicitWorkspaceDeleteTarget
 } from './app-command-tab-handlers'
 import { ZOOM_COMMAND_FACTORIES } from './app-command-zoom'
+import { SETTINGS_COMMAND_FACTORIES } from './app-command-settings'
 import { closeDesktopRailPage, toggleSidebarCommand } from './app-rail/desktop-dock-navigation'
 
 type AppStoreState = ReturnType<typeof useAppStore.getState>
@@ -80,14 +84,8 @@ export type AppShortcutState = {
 }
 
 /** Per-call switches for a handler map built for something other than a key event. */
-export type AppCommandHandlerOptions = {
+export type AppCommandHandlerOptions = AppCommandDispatchOptions & {
   source?: AppCommandSource
-  /** Workspace named by an RPC caller. */
-  worktreeId?: string
-  /** Host that owns `worktreeId` when several hosts publish the same workspace id. */
-  hostId?: ExecutionHostId
-  /** Answer whether the handler would claim, without running it. */
-  probeOnly?: boolean
   /** Receives why a handler declined, keyed by action id. */
   declines?: Map<KeybindingActionId, string>
 }
@@ -187,8 +185,6 @@ const STORE_FACTORIES: Partial<Record<KeybindingActionId, HandlerFactory>> = {
       }
       store.openModal('worktree-palette')
     }),
-  'app.settings': (context) => () =>
-    context.claim('app.settings', () => useAppStore.getState().openSettingsPage()),
   'sidebar.left.toggle': (context) => () =>
     context.claim('sidebar.left.toggle', () =>
       toggleSidebarCommand('left', context.state.actions.toggleSidebar)
@@ -409,6 +405,7 @@ const STORE_FACTORIES: Partial<Record<KeybindingActionId, HandlerFactory>> = {
 
 const HANDLER_FACTORIES: Partial<Record<KeybindingActionId, HandlerFactory>> = {
   ...STORE_FACTORIES,
+  ...SETTINGS_COMMAND_FACTORIES,
   ...ZOOM_COMMAND_FACTORIES,
   ...TAB_COMMAND_FACTORIES
 }

@@ -88,11 +88,15 @@ export function fetchSetPRAutoMerge(
     enabled: boolean
     method?: GitHubPRMergeMethod
     prRepo?: GitHubPrRepoSlug | null
+    expectedHeadSha?: string
   }
 ): Promise<GitHubPrMutationOutcome> {
   const params: Record<string, unknown> = { prNumber: args.prNumber, enabled: args.enabled }
   if (args.method) {
     params.method = args.method
+  }
+  if (args.expectedHeadSha) {
+    params.expectedHeadSha = args.expectedHeadSha
   }
   return settleGithubPrMutation(githubPrAutoMergeSet, () =>
     githubPrAutoMergeSet.request(

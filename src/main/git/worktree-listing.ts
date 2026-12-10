@@ -22,7 +22,7 @@ import {
   isNotGitRepositoryError,
   normalizeLocalBranchRef
 } from './worktree-operation-options'
-import { areWorktreePathsEqual } from './worktree-path-comparison'
+import { areWorktreePathsEqual, resolveRegisteredWorktreePath } from './worktree-path-comparison'
 import { detectSparseCheckoutCached } from './worktree-sparse-checkout-cache'
 import { isRepoSparseCheckoutDisabled } from './worktree-sparse-state'
 import { BACKGROUND_WORKTREE_FS_CONCURRENCY } from '../lib/worktree-background-fs-semaphore'
@@ -273,6 +273,19 @@ async function withDeadline<T>(work: Promise<T>, timeoutMs: number): Promise<T> 
   }
 }
 
+async function readRegisteredWorktreePath(
+  gitDir: string,
+  topLevel: string,
+  timeoutMs: number
+): Promise<string> {
+  try {
+    const backlink = await withDeadline(readFile(join(gitDir, 'gitdir'), 'utf8'), timeoutMs)
+    return resolveRegisteredWorktreePath(backlink, gitDir, topLevel)
+  } catch {
+    return topLevel
+  }
+}
+
 async function canonicalizeLocalPath(pathValue: string): Promise<string> {
   try {
     return await realpath(pathValue)
@@ -317,10 +330,8 @@ export async function describeCreatedWorktree(
 ): Promise<GitWorktreeInfo | undefined> {
   const expectedRef = `refs/heads/${normalizeLocalBranchRef(branch)}`
   // Bound Git recovery after the bounded listing failed; filesystem canonicalization stays best effort.
-  const deadlined: GitWorktreeExecOptions = {
-    ...options,
-    timeout: options.timeout ?? WORKTREE_LIST_TIMEOUT_MS
-  }
+  const timeoutMs = options.timeout ?? WORKTREE_LIST_TIMEOUT_MS
+  const deadlined: GitWorktreeExecOptions = { ...options, timeout: timeoutMs }
   const [created, repoGitCommonDir, checkedOutRef, head] = await Promise.all([
     readRepoLocation(worktreePath, toWslExecutionSpace(worktreePath), deadlined),
     readRepoCommonDirFromGit(repoPath, deadlined),
@@ -334,30 +345,16 @@ export async function describeCreatedWorktree(
   if (!(await isSameRepoCommonDir(created.commonDir, [repoGitCommonDir]))) {
     // Only now read the second opinion from disk: a `.git` on a hung mount pins a threadpool thread
     // that no deadline can reclaim, so never pay that on the path where Git already agreed.
-    const repoDiskCommonDir = await readRepoCommonDirFromDisk(
-      repoPath,
-      deadlined.timeout ?? WORKTREE_LIST_TIMEOUT_MS
-    )
+    const repoDiskCommonDir = await readRepoCommonDirFromDisk(repoPath, timeoutMs)
     if (!(await isSameRepoCommonDir(created.commonDir, [repoDiskCommonDir]))) {
       return undefined
     }
   }
-  let registeredPath = created.topLevel
-  if (process.platform === 'darwin' && !options.wslDistro && /\P{ASCII}/u.test(registeredPath)) {
-    try {
-      const backlink = await readFile(join(created.gitDir, 'gitdir'), 'utf8')
-      const marker = backlink.replace(/\r?\n$/, '')
-      const path = resolveGitMetadataPath(created.gitDir, marker)
-      if (path?.endsWith('/.git')) {
-        const candidate = path.slice(0, -'/.git'.length)
-        if (candidate.normalize('NFC') === registeredPath.normalize('NFC')) {
-          registeredPath = candidate
-        }
-      }
-    } catch {
-      // the git-confirmed top level is still usable if the backlink cannot be read.
-    }
-  }
+  const registeredPath = await readRegisteredWorktreePath(
+    created.gitDir,
+    created.topLevel,
+    timeoutMs
+  )
   const [described] = await annotateSparseCheckoutStatus(
     repoPath,
     [

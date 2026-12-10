@@ -15,6 +15,7 @@ export type PrActionMutations = {
     enabled: boolean
     method?: GitHubPRMergeMethod
     prRepo?: GitHubPrRepoSlug | null
+    expectedHeadSha?: string
   }) => Promise<GitHubPrMutationOutcome>
   updatePRState: (args: {
     prNumber: number

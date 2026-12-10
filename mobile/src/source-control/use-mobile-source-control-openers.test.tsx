@@ -95,7 +95,7 @@ describe('tapping a changed file from the session', () => {
     expect(route.opened).toEqual([
       [
         'push',
-        '/h/host-1/review/wt?scope=all&file=src%2Fapp.ts&area=unstaged&name=api&executionHost=runtime%3Avm'
+        '/h/host-1/review/wt?scope=unstaged&file=src%2Fapp.ts&area=unstaged&name=api&executionHost=runtime%3Avm'
       ]
     ])
     expect(result.actionErrors).toEqual([null])

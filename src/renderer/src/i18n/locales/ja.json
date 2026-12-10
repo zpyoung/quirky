@@ -184,6 +184,10 @@
     "refreshingDetails": "チェックの詳細を更新中…"
   },
   "settings": {
+    "mobile": {
+      "allowPairedPhoneUpdates": "ペアリング済みのスマートフォンからの更新を許可",
+      "allowPairedPhoneUpdatesDescription": "このコンピュータと直接ペアリングしたスマートフォンから、Quirky、対応する Agent CLI、管理対象サーバーを更新できます。Quirky の更新時にアプリが再起動する場合があります。"
+    },
     "chat": {
       "permissionsTitle": "新しいチャットの権限",
       "permissionsDescription": "新しいチャットにのみ適用されます。ターミナルで開くAgentには、設定 → Agent → Agentの権限が適用されます。",
@@ -403,6 +407,49 @@
     "followSymlinkedDirectoriesDescription": "クイックオープンでリンクされたフォルダーを検索し、ファイルエクスプローラーでローカルのリンクされたフォルダーを展開します。",
     "accounts": {
       "claudeRemoveFolder": "Quirky はこのアカウントの Claude フォルダーとサインイン情報をこのコンピュータから削除します。システムのデフォルトと共有しているチャット履歴は残ります。このアカウントが選択されている場合、次に起動する Claude はシステムのデフォルトを使用します。"
+    },
+    "breadcrumb": {
+      "label": "設定のパンくずリスト",
+      "settings": "設定",
+      "close": "設定を閉じる"
+    },
+    "search": {
+      "clear": "検索をクリア",
+      "results": "設定の検索結果",
+      "moreResults": "ほか {{value0}} 件 · 入力を続けて絞り込めます",
+      "noResults": "「{{value0}}」に一致する設定はありません"
+    },
+    "general": {
+      "pages": {
+        "folder": "ワークスペースフォルダー",
+        "worktrees": "他のツールのワークツリー",
+        "openIn": "アプリで開く",
+        "editor": "エディターと差分"
+      },
+      "confirmations": {
+        "title": "確認"
+      },
+      "workspaces": {
+        "title": "ワークスペース"
+      },
+      "folder": {
+        "perProject": "プロジェクトごとのフォルダー",
+        "oneFolder": "1 つのフォルダー"
+      },
+      "worktrees": {
+        "description": "Claude Code、GSD などの場所"
+      },
+      "openIn": {
+        "description": "ワークスペースの「アプリで開く」メニューに表示するアプリ",
+        "none": "追加されたアプリはありません"
+      },
+      "editor": {
+        "description": "保存、エディター、差分、Markdown のオプション",
+        "sideBySide": "左右に並べた差分",
+        "inline": "インライン差分",
+        "diffsTitle": "Diffs",
+        "markdownTitle": "Markdown"
+      }
     }
   },
   "menu": {
@@ -1441,9 +1488,9 @@
         "pasteTooLarge": "貼り付け内容が大きすぎます。"
       },
       "useMacosTccPromptNotice": {
-        "titleOne": "macOS が Agent の処理を中断しました",
-        "titleMany": "macOS が Agent の処理を {{count}} 回中断しました",
-        "subtitle": "フルディスクアクセスを許可すると、このファイルアクセスの確認は表示されなくなります。",
+        "titleOne": "macOS がファイルへのアクセス確認を表示しました",
+        "titleMany": "macOS がファイルへのアクセス確認を {{count}} 件表示しました",
+        "subtitle": "フルディスクアクセスを許可すると、Quirky やそのツールが保護されたファイルを開くときの確認が減ります。",
         "enable": "フルディスクアクセスを許可",
         "close": "閉じる",
         "dismiss": "今後表示しない"
@@ -12636,6 +12683,21 @@
           "lan": "ローカルネットワーク · {{address}}",
           "loopback": "このコンピューター · {{address}}"
         },
+        "RepositoryRemoveProjectSection": {
+          "unknownHost": "Unknown host",
+          "filesNoteVmRecipe": "VM recipes decide whether their environments and files are deleted.",
+          "filesNote": "Files stay on disk, so you can add it again later.",
+          "hostCount_one": "{{count}} host",
+          "hostCount_other": "{{count}} hosts",
+          "checkoutCount_one": "{{count}} checkout",
+          "checkoutCount_other": "{{count}} checkouts",
+          "removeButton": "Remove…",
+          "dialogTitle": "Remove {{name}}?",
+          "terminalWarning_one": "{{count}} open terminal in this project will be closed.",
+          "terminalWarning_other": "{{count}} open terminals in this project will be closed.",
+          "cancel": "Cancel",
+          "confirm": "Remove"
+        },
         "SettingsSearchableSelect": {
           "noMatches": "一致する項目がありません。",
           "searchLanguages": "言語を検索…"
@@ -19866,7 +19928,7 @@
       "checkingTitle": "ダウンロードを確認中",
       "progressOf": "{{total}} MB 中 {{done}} MB",
       "unpackingDetail": "ランタイムを展開しています",
-      "checkingDetail": "ダウンロードしたランタイムを確認しています",
+      "checkingDetail": "{{agent}} を検証中…",
       "stepDownload": "ダウンロード",
       "stepUnpack": "展開",
       "stepCheck": "確認"
