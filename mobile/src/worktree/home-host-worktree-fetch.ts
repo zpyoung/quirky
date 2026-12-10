@@ -118,6 +118,7 @@ export function fetchHomeHostWorktreeInfo(
           hostId,
           totalWorktrees: listed.length,
           activeCount: listed.filter(isWorktreeActive).length,
+          unreadCount: listed.filter((row) => row.unread).length,
           lastActiveWorktree: lastActive,
           countsProvenAt: Date.now()
         }

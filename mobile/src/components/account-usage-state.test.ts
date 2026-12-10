@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { hasHomeUsage } from '../home/home-usage-providers'
+import { getHomeUsageProviders } from '../home/home-usage-providers'
 import {
   decodeAccountsSnapshot,
   getInactiveProviderUsage,
@@ -60,7 +60,7 @@ function makeSnapshot(
 
 it('shows non-Claude usage without mistaking an old or malformed provider slot for data', () => {
   const oldHost = makeSnapshot()
-  expect(hasHomeUsage(decodeAccountsSnapshot(oldHost))).toBe(false)
+  expect(getHomeUsageProviders(decodeAccountsSnapshot(oldHost))).toEqual([])
 
   const cursor = makeLimits({
     provider: 'cursor',
@@ -68,21 +68,31 @@ it('shows non-Claude usage without mistaking an old or malformed provider slot f
     monthly: { usedPercent: 61, windowMinutes: 43_200, resetsAt: null, resetDescription: null }
   })
   expect(
-    hasHomeUsage(
+    getHomeUsageProviders(
       decodeAccountsSnapshot({
         ...oldHost,
         rateLimits: { ...oldHost.rateLimits, cursor }
       })
     )
-  ).toBe(true)
+  ).toMatchObject([{ id: 'cursor', limits: { monthly: { usedPercent: 61 } } }])
   expect(
-    hasHomeUsage(
+    getHomeUsageProviders(
       decodeAccountsSnapshot({
         ...oldHost,
         rateLimits: { ...oldHost.rateLimits, cursor: { ...cursor, provider: 'grok' } }
       })
     )
-  ).toBe(false)
+  ).toEqual([])
+})
+
+it('renders a provider from a newer host without adding it to Accounts or duplicating the card', () => {
+  const snapshot = makeSnapshot()
+  const provider = { ...makeLimits({ status: 'error' }), provider: 'new-provider' }
+  const decoded = decodeAccountsSnapshot({
+    ...snapshot,
+    rateLimits: { ...snapshot.rateLimits, newProvider: provider, alias: provider }
+  })
+  expect(getHomeUsageProviders(decoded)).toMatchObject([{ id: 'new-provider' }])
 })
 
 describe('hasActiveProviderUsage', () => {

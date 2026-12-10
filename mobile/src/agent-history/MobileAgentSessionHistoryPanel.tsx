@@ -24,9 +24,19 @@ import {
   structuredAgentSessionTabId
 } from '../../../src/shared/structured-agent-session-projection'
 import { isAgentSessionHandleProvider } from '../../../src/shared/agent-session-provider-handle'
-import { STRUCTURED_AGENT_SESSION_RESUME_SUBFOLDER_CWD_RUNTIME_CAPABILITY } from '../../../src/shared/structured-agent-session-surface-capabilities'
+import {
+  PI_STRUCTURED_DIALOGS_RUNTIME_CAPABILITY,
+  STRUCTURED_AGENT_SESSION_RESUME_SUBFOLDER_CWD_RUNTIME_CAPABILITY,
+  STRUCTURED_AGENT_SESSION_REVEAL_RUNTIME_CAPABILITY
+} from '../../../src/shared/structured-agent-session-surface-capabilities'
 import { triggerError, triggerSuccess } from '../platform/haptics'
-import type { AiVaultScope, AiVaultSession } from '../../../src/shared/ai-vault-types'
+import {
+  AI_VAULT_AGENTS,
+  type AiVaultAgent,
+  type AiVaultScope,
+  type AiVaultSession,
+  type AiVaultSort
+} from '../../../src/shared/ai-vault-types'
 import type { Worktree } from '../worktree/workspace-list-types'
 import { useMobileAgentHistoryState } from './use-mobile-agent-history-state'
 import { buildMobileAgentHistorySections } from './agent-history-sections'
@@ -37,6 +47,20 @@ import { buildMobileAgentHistoryResumeActionState } from './agent-history-sessio
 import { styles } from './agent-history-styles'
 import { useNow } from '../hooks/use-now'
 import { useMobileResumeOperationOwnership } from './use-mobile-resume-operation-ownership'
+import { makePaneKey } from '../../../src/shared/stable-pane-id'
+import { MobileHistoryActionSheets, HistoryHandoffRecovery } from './MobileHistoryActionSheets'
+import type { MobileNewTabAgentOption } from '../session/mobile-new-tab-agent-options'
+import { callAgentSession } from '../session/mobile-structured-agent-session-rpc'
+import { MobileHistoryViewControls } from './MobileHistoryViewControls'
+import type { RouterHref } from '../navigation/route-href'
+import {
+  historyActionAvailability,
+  historyCliFork,
+  launchHistoryHandoff,
+  prepareHistoryHandoff,
+  savedHistorySessionRef,
+  type HistoryHandoff
+} from './mobile-history-actions'
 
 export type MobileAgentSessionHistoryPanelProps = {
   hostId: string
@@ -69,6 +93,14 @@ export function MobileAgentSessionHistoryPanel({
   const [worktrees, setWorktrees] = useState<Worktree[]>([])
   const [worktreesLoaded, setWorktreesLoaded] = useState(false)
   const [query, setQuery] = useState('')
+  const [agentFilter, setAgentFilter] = useState<readonly AiVaultAgent[] | null>(null)
+  const [sort, setSort] = useState<AiVaultSort>('updated')
+  const [actionSession, setActionSession] = useState<AiVaultSession | null>(null)
+  const [handoff, setHandoff] = useState<HistoryHandoff | null>(null)
+  const [handoffRecovery, setHandoffRecovery] = useState<{
+    prompt: string
+    href: RouterHref
+  } | null>(null)
   const [resumingSessionId, setResumingSessionId] = useState<string | null>(null)
   const [resumeMessage, setResumeMessage] = useState<string | null>(null)
   const now = useNow(30_000)
@@ -132,16 +164,22 @@ export function MobileAgentSessionHistoryPanel({
     () => new Map(sessions.map((session) => [session.id, session])),
     [sessions]
   )
+  const availableAgents = useMemo(() => {
+    const present = new Set(sessions.map(({ agent }) => agent))
+    return AI_VAULT_AGENTS.filter((agent) => present.has(agent) || agentFilter?.includes(agent))
+  }, [agentFilter, sessions])
   const sections = useMemo(
     () =>
       buildMobileAgentHistorySections(sessions, {
         query,
+        agents: agentFilter ?? undefined,
+        sort,
         scope,
         scopeFilterPaths,
         activeWorktreePath,
         now
       }),
-    [sessions, query, scope, scopeFilterPaths, activeWorktreePath, now]
+    [sessions, query, agentFilter, sort, scope, scopeFilterPaths, activeWorktreePath, now]
   )
 
   const resumeHost = useMemo(
@@ -152,6 +190,13 @@ export function MobileAgentSessionHistoryPanel({
     resumeHost.capabilities?.includes(
       STRUCTURED_AGENT_SESSION_RESUME_SUBFOLDER_CWD_RUNTIME_CAPABILITY
     ) === true
+  const canContinueInChat = useCallback(
+    (session: AiVaultSession) =>
+      isAgentSessionHandleProvider(session.agent) ||
+      (session.agent === 'pi' &&
+        resumeHost.capabilities?.includes(PI_STRUCTURED_DIALOGS_RUNTIME_CAPABILITY) === true),
+    [resumeHost.capabilities]
+  )
   const hostTerminalWindowsShell = useMemo(
     () => readMobileRuntimeTerminalWindowsShell(hostStatusResult),
     [hostStatusResult]
@@ -161,9 +206,60 @@ export function MobileAgentSessionHistoryPanel({
     () => buildMobileAgentHistoryResumeActionState(sessions, resumingSessionId),
     [resumingSessionId, sessions]
   )
+  const openWorkspace = useCallback(
+    (targetId: string, paneKey?: string) => {
+      router.push(historySessionHref(hostId, targetId, paneKey))
+    },
+    [hostId, router]
+  )
+
+  const onLaunchHandoff = async (
+    selection: HistoryHandoff,
+    agent: MobileNewTabAgentOption,
+    prompt: string
+  ) => {
+    if (!client || resumeLaunchInFlightRef.current) {
+      return
+    }
+    const { session, worktreeId: targetId } = selection
+    resumeLaunchInFlightRef.current = true
+    setResumingSessionId(session.id)
+    setHandoffRecovery(null)
+    setResumeMessage(null)
+    try {
+      const { paneKey, message, unsentPrompt } = await launchHistoryHandoff(
+        client,
+        resumeHost.capabilities,
+        selection,
+        agent,
+        prompt
+      )
+      if (message) {
+        setResumeMessage(message)
+        setHandoffRecovery({
+          prompt: unsentPrompt ?? '',
+          href: historySessionHref(hostId, targetId, paneKey)
+        })
+        return
+      }
+      triggerSuccess()
+      openWorkspace(targetId, paneKey)
+    } catch (error) {
+      triggerError()
+      setResumeMessage(
+        error instanceof Error ? error.message : 'Could not hand off the saved session.'
+      )
+    } finally {
+      resumeLaunchInFlightRef.current = false
+      setResumingSessionId(null)
+    }
+  }
 
   const onResumeSession = useCallback(
-    async (session: AiVaultSession, surface: 'terminal' | 'chat' = 'terminal'): Promise<void> => {
+    async (
+      session: AiVaultSession,
+      surface: 'terminal' | 'chat' | 'fork' | 'handoff' = 'terminal'
+    ): Promise<void> => {
       if (resumeLaunchInFlightRef.current) {
         return
       }
@@ -182,7 +278,46 @@ export function MobileAgentSessionHistoryPanel({
       resumeLaunchInFlightRef.current = true
       setResumingSessionId(session.id)
       setResumeMessage(null)
+      setHandoffRecovery(null)
       try {
+        if (session.structuredSession && surface === 'terminal') {
+          if (
+            session.executionHostId !== 'local' ||
+            !resumeHost.capabilities?.includes(STRUCTURED_AGENT_SESSION_REVEAL_RUNTIME_CAPABILITY)
+          ) {
+            throw new Error('Update Quirky on the recording host to open this saved chat.')
+          }
+          const { sessionId, workspaceId } = session.structuredSession
+          const revealed = await callAgentSession<{
+            ok: boolean
+            sessionId?: string
+            workspaceId?: string
+          }>(client, 'agentSession.reveal', { sessionId })
+          assertCurrentOwner()
+          if (
+            revealed?.ok !== true ||
+            revealed.sessionId !== sessionId ||
+            revealed.workspaceId !== workspaceId
+          ) {
+            throw new Error('This saved chat is no longer in the recorded workspace.')
+          }
+          openWorkspace(
+            workspaceId,
+            structuredAgentSessionPaneKey(structuredAgentSessionTabId(sessionId), sessionId)
+          )
+          return
+        }
+        const exactHistoryAction = surface === 'handoff' || surface === 'fork'
+        if (exactHistoryAction) {
+          const available = historyActionAvailability(session, resumeHost.capabilities)
+          if (
+            surface === 'fork'
+              ? !available.fork || !available.supported
+              : !available.eligible || !available.handoffSupported
+          ) {
+            throw new Error('This action is unavailable on the recording host.')
+          }
+        }
         const {
           repos,
           folderWorkspaces,
@@ -202,9 +337,42 @@ export function MobileAgentSessionHistoryPanel({
           folderWorkspaces,
           projectGroups
         })
+        if (exactHistoryAction && (target.status !== 'ready' || target.targetStatus !== 'local')) {
+          throw new Error('Open a workspace on the conversation’s recording host.')
+        }
         if (target.status !== 'ready') {
           setResumeMessage(target.message)
           triggerError()
+          return
+        }
+        if (surface === 'fork') {
+          const response = await historyCliFork.request(
+            client,
+            {
+              worktree: `id:${target.worktreeId}`,
+              sourceChatFork: { history: savedHistorySessionRef(session) },
+              clientMutationId: resumeMutationRegistryRef.current.claim(`fork:${session.id}`),
+              activate: true,
+              navigation: 'caller'
+            },
+            { timeoutMs: 90_000 }
+          )
+          const { tab } = historyCliFork.interpret(response)
+          resumeMutationRegistryRef.current.releaseOnSuccess(`fork:${session.id}`)
+          assertCurrentOwner()
+          openWorkspace(target.worktreeId, makePaneKey(tab.parentTabId, tab.leafId))
+          return
+        }
+        if (surface === 'handoff') {
+          setHandoff(
+            await prepareHistoryHandoff(
+              client,
+              resumeHost.capabilities,
+              session,
+              target.worktreeId,
+              assertCurrentOwner
+            )
+          )
           return
         }
         if (surface === 'chat') {
@@ -212,7 +380,7 @@ export function MobileAgentSessionHistoryPanel({
             !canResumeInChat ||
             session.executionHostId !== 'local' ||
             target.targetStatus !== 'local' ||
-            !isAgentSessionHandleProvider(session.agent)
+            !canContinueInChat(session)
           ) {
             throw new Error(
               'Open a workspace on the conversation’s recording host to continue in Chat.'
@@ -241,11 +409,7 @@ export function MobileAgentSessionHistoryPanel({
             result.sessionId
           )
           triggerSuccess()
-          router.push(
-            `/h/${encodeURIComponent(hostId)}/session/${encodeURIComponent(target.worktreeId)}?paneKey=${encodeURIComponent(paneKey)}` as Parameters<
-              typeof router.push
-            >[0]
-          )
+          openWorkspace(target.worktreeId, paneKey)
           return
         }
 
@@ -288,11 +452,7 @@ export function MobileAgentSessionHistoryPanel({
           return
         }
         setResumeMessage('Agent session queued.')
-        router.push(
-          `/h/${encodeURIComponent(hostId)}/session/${encodeURIComponent(target.worktreeId)}` as Parameters<
-            typeof router.push
-          >[0]
-        )
+        openWorkspace(target.worktreeId)
       } catch (err) {
         triggerError()
         setResumeMessage(err instanceof Error ? err.message : 'Failed to resume session.')
@@ -305,10 +465,10 @@ export function MobileAgentSessionHistoryPanel({
       client,
       connState,
       canResumeInChat,
-      hostId,
+      canContinueInChat,
       resumeHost,
       hostTerminalWindowsShell,
-      router,
+      openWorkspace,
       worktreeId,
       worktrees,
       claimResumeOwnership
@@ -407,13 +567,21 @@ export function MobileAgentSessionHistoryPanel({
           {resumeMessage ? (
             <View style={styles.resumeBanner}>
               <Text style={styles.resumeBannerText}>{resumeMessage}</Text>
+              {handoffRecovery ? (
+                <HistoryHandoffRecovery
+                  {...handoffRecovery}
+                  open={() => router.push(handoffRecovery.href)}
+                />
+              ) : null}
             </View>
           ) : null}
           {sections.length === 0 ? (
             <View style={styles.state}>
               <Text style={styles.stateTitle}>No agent sessions</Text>
               <Text style={styles.stateText}>
-                {query ? 'No sessions match your search.' : 'No past agent sessions in this scope.'}
+                {query || agentFilter
+                  ? 'No sessions match your filters.'
+                  : 'No past agent sessions in this scope.'}
               </Text>
             </View>
           ) : (
@@ -425,13 +593,42 @@ export function MobileAgentSessionHistoryPanel({
               resumeActionStateBySessionId={resumeActionStateBySessionId}
               onResume={onResumeSession}
               onResumeInChat={canResumeInChat ? onResumeSession : undefined}
+              canContinueInChat={canContinueInChat}
+              onOpenActions={setActionSession}
               onRefresh={() => void onRefresh()}
             />
           )}
+          <SafeAreaView style={styles.historyControls} edges={['bottom']}>
+            <MobileHistoryViewControls
+              availableAgents={availableAgents}
+              agents={agentFilter}
+              sort={sort}
+              onAgents={setAgentFilter}
+              onSort={setSort}
+            />
+          </SafeAreaView>
         </>
       )}
+      <MobileHistoryActionSheets
+        session={actionSession}
+        capabilities={resumeHost.capabilities}
+        onAction={(session, action) => void onResumeSession(session, action)}
+        onCloseActions={() => setActionSession(null)}
+        handoff={handoff}
+        onCloseHandoff={() => setHandoff(null)}
+        onLaunchHandoff={(selection, agent, prompt) =>
+          void onLaunchHandoff(selection, agent, prompt)
+        }
+      />
     </View>
   )
+}
+
+function historySessionHref(hostId: string, worktreeId: string, paneKey?: string): RouterHref {
+  return {
+    pathname: '/h/[hostId]/session/[worktreeId]',
+    params: { hostId, worktreeId, ...(paneKey ? { paneKey } : {}) }
+  }
 }
 
 const EMPTY_SESSIONS: AiVaultSession[] = []

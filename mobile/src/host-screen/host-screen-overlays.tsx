@@ -2,10 +2,10 @@ import { useRef, useState } from 'react'
 import { useDurableTextOverride } from '../device-store/use-durable-text-override'
 import { TextInputModal } from '../components/TextInputModal'
 import type { Worktree } from '../worktree/workspace-list-sections'
-import { worktreeRenameWrite } from './host-screen-operations'
+import { folderWorkspaceDelete, worktreeRenameWrite } from './host-screen-operations'
 import { openExternalLink } from '../platform/external-link'
 import { Pressable, Text, View } from 'react-native'
-import { Archive, ArchiveRestore, Moon, Pencil, Pin, PinOff } from 'lucide-react-native'
+import { Archive, ArchiveRestore, List, Moon, Pencil, Pin, PinOff } from 'lucide-react-native'
 import { buildWorktreeNavigationActions } from '../agent-history/worktree-navigation-actions'
 import { ActionSheetContent } from '../components/ActionSheetModal'
 import { BottomDrawer } from '../components/BottomDrawer'
@@ -18,6 +18,10 @@ import { hostScreenStyles as styles } from './host-screen-styles'
 import { WorkspaceOptionsSheet } from './workspace-options-sheet'
 import { WorkspaceDetailsSheet } from './workspace-details-sheet'
 import type { HostScreenController } from './use-host-screen-controller'
+import { parseWorkspaceKey } from '../../../src/shared/workspace-scope'
+import { FOLDER_WORKSPACE_MOBILE_DELETE_RUNTIME_CAPABILITY } from '../../../src/shared/worktree-runtime-capabilities'
+import { useWorkspaceServer } from '../transport/workspace-server'
+import { MobileWorkspaceItemsPage } from './MobileWorkspaceItemsPage'
 
 export function HostScreenOverlays({ controller }: { controller: HostScreenController }) {
   useMobileColorScheme()
@@ -32,6 +36,58 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
     state
   } = controller
   const actionTarget = state.actionTarget
+  const actionRow = state.confirmDelete ?? actionTarget
+  const rowHost = actionRow?.hostContextHostId ?? actionRow?.hostId
+  const isFolder = actionRow?.workspaceKind === 'folder-workspace'
+  const folderKey = isFolder && actionRow ? parseWorkspaceKey(actionRow.worktreeId) : null
+  const { routeHost, server } = useWorkspaceServer({
+    client,
+    connState: controller.connState,
+    desktopCapabilities: hostCapabilities,
+    executionHost: rowHost
+  })
+  const targetCapabilities = server?.gates.hostCapabilities ?? hostCapabilities
+  const folderClient = server ? server.client : client
+  const folderDeleteSupported = Boolean(
+    folderClient &&
+    !server?.gates.statusPending &&
+    controller.connState === 'connected' &&
+    targetCapabilities.includes(FOLDER_WORKSPACE_MOBILE_DELETE_RUNTIME_CAPABILITY)
+  )
+  const [items, setItems] = useState<Worktree | null>(null)
+  const pendingItems = useRef<Worktree | null>(null)
+  const deletingFolder = useRef(false)
+  const removeFolder = async () => {
+    if (
+      !folderDeleteSupported ||
+      !folderClient ||
+      folderKey?.type !== 'folder' ||
+      deletingFolder.current
+    ) {
+      return
+    }
+    deletingFolder.current = true
+    try {
+      const reply = await folderWorkspaceDelete.request(
+        folderClient,
+        {
+          folderWorkspaceId: folderKey.folderWorkspaceId,
+          runHooks: false
+        },
+        { failWhenDisconnected: true }
+      )
+      if (!folderWorkspaceDelete.interpret(reply).deleted) {
+        state.setActionError('This folder workspace no longer exists on the host.')
+      }
+      void catalog.fetchWorktrees({ allowDuringModal: true, queueIfInFlight: true })
+    } catch (error) {
+      state.setActionError(
+        error instanceof Error ? error.message : 'Could not remove this folder workspace.'
+      )
+    } finally {
+      deletingFolder.current = false
+    }
+  }
   const [rename, setRename] = useState<{ hostId: string; row: Worktree } | null>(null)
   const [renameError, setRenameError] = useState('')
   const [savingRename, setSavingRename] = useState(false)
@@ -87,14 +143,23 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
           state.setConfirmDelete(null)
           state.setActionTarget(null)
         }}
+        onAfterClose={() => {
+          if (pendingItems.current) {
+            setItems(pendingItems.current)
+            pendingItems.current = null
+          }
+        }}
       >
         {state.confirmDelete ? (
           <View>
             <View style={styles.confirmContent}>
-              <Text style={styles.confirmTitle}>Delete Worktree</Text>
+              <Text style={styles.confirmTitle}>
+                {isFolder ? 'Remove Folder Workspace' : 'Delete Worktree'}
+              </Text>
               <Text style={styles.confirmMessage}>
-                Delete "{state.confirmDelete.displayName || state.confirmDelete.repo}" (
-                {state.confirmDelete.branch})?
+                {isFolder
+                  ? `Remove "${state.confirmDelete.displayName || state.confirmDelete.repo}" from Quirky? Open tabs and workspace metadata are removed. Files are kept and archive hooks do not run.`
+                  : `Delete "${state.confirmDelete.displayName || state.confirmDelete.repo}" (${state.confirmDelete.branch})?`}
               </Text>
             </View>
             <View style={styles.confirmButtons}>
@@ -115,14 +180,18 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
                   pressed && styles.confirmBtnPressed
                 ]}
                 onPress={() => {
-                  if (state.confirmDelete) {
+                  if (isFolder) {
+                    void removeFolder()
+                  } else if (state.confirmDelete) {
                     void actions.handleDeleteWorktree(state.confirmDelete)
                   }
                   state.setConfirmDelete(null)
                   state.setActionTarget(null)
                 }}
               >
-                <Text style={styles.confirmBtnDestructiveText}>Delete</Text>
+                <Text style={styles.confirmBtnDestructiveText}>
+                  {isFolder ? 'Remove' : 'Delete'}
+                </Text>
               </Pressable>
             </View>
           </View>
@@ -135,58 +204,92 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
                       hostId,
                       worktreeId: actionTarget.worktreeId,
                       worktreeName: actionTarget.displayName || actionTarget.repo,
-                      hostCapabilities,
+                      hostCapabilities: targetCapabilities,
+                      ...(routeHost ? { executionHost: routeHost } : {}),
+                      ...(routeHost === null
+                        ? {
+                            worktreeUnavailableHint:
+                              'Pair with the workspace host to open this workspace.'
+                          }
+                        : {}),
+                      ...(rowHost?.startsWith('ssh:')
+                        ? {
+                            historyUnavailableHint: 'Pair with the recording host to open History.'
+                          }
+                        : {}),
                       navigate: actions.navigateFromHostList,
                       onDone: () => state.setActionTarget(null)
                     }),
-                    ...(hostId
-                      ? [
+                    {
+                      label: 'Items',
+                      icon: List,
+                      onPress: () => {
+                        pendingItems.current = actionTarget
+                        state.setActionTarget(null)
+                      }
+                    },
+                    ...(isFolder
+                      ? []
+                      : [
+                          ...(hostId
+                            ? [
+                                {
+                                  label: 'Rename',
+                                  icon: Pencil,
+                                  onPress: () => {
+                                    setRename({ hostId, row: actionTarget })
+                                    setRenameError('')
+                                    state.setActionTarget(null)
+                                  }
+                                }
+                              ]
+                            : []),
                           {
-                            label: 'Rename',
-                            icon: Pencil,
+                            label: 'Sleep',
+                            icon: Moon,
                             onPress: () => {
-                              setRename({ hostId, row: actionTarget })
-                              setRenameError('')
+                              actions.putWorktreeToSleep(actionTarget)
+                              state.setActionTarget(null)
+                            }
+                          },
+                          {
+                            label: isWorktreePinned(actionTarget, state.pinnedIds)
+                              ? 'Unpin'
+                              : 'Pin',
+                            icon: isWorktreePinned(actionTarget, state.pinnedIds) ? PinOff : Pin,
+                            onPress: () => {
+                              actions.togglePin(actionTarget)
+                              state.setActionTarget(null)
+                            }
+                          },
+                          {
+                            label: actionTarget.isArchived === true ? 'Unarchive' : 'Archive',
+                            icon: actionTarget.isArchived === true ? ArchiveRestore : Archive,
+                            onPress: () => {
+                              actions.toggleArchive(actionTarget)
                               state.setActionTarget(null)
                             }
                           }
-                        ]
-                      : []),
+                        ]),
                     {
-                      label: 'Sleep',
-                      icon: Moon,
-                      onPress: () => {
-                        actions.putWorktreeToSleep(actionTarget)
-                        state.setActionTarget(null)
-                      }
-                    },
-                    {
-                      label: isWorktreePinned(actionTarget, state.pinnedIds) ? 'Unpin' : 'Pin',
-                      icon: isWorktreePinned(actionTarget, state.pinnedIds) ? PinOff : Pin,
-                      onPress: () => {
-                        actions.togglePin(actionTarget)
-                        state.setActionTarget(null)
-                      }
-                    },
-                    {
-                      label: actionTarget.isArchived === true ? 'Unarchive' : 'Archive',
-                      icon: actionTarget.isArchived === true ? ArchiveRestore : Archive,
-                      onPress: () => {
-                        actions.toggleArchive(actionTarget)
-                        state.setActionTarget(null)
-                      }
-                    },
-                    {
-                      label: 'Delete',
+                      label: isFolder ? 'Remove folder workspace' : 'Delete',
                       destructive: true,
                       onPress: () => state.setConfirmDelete(actionTarget),
                       // Like desktop, git can't remove a primary checkout; older hosts omit the flag.
-                      ...(actionTarget.isMainWorktree === true
+                      ...(isFolder && !folderDeleteSupported
                         ? {
                             disabled: true,
-                            hint: "Primary worktree — can't be deleted. Remove the project instead."
+                            hint:
+                              controller.connState === 'connected'
+                                ? 'Update Quirky on the workspace host to remove this folder workspace.'
+                                : 'Reconnect to the workspace host to remove this folder workspace.'
                           }
-                        : {})
+                        : actionTarget.isMainWorktree === true
+                          ? {
+                              disabled: true,
+                              hint: "Primary worktree — can't be deleted. Remove the project instead."
+                            }
+                          : {})
                     }
                   ]
                 : []
@@ -204,6 +307,7 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
           </ActionSheetContent>
         )}
       </BottomDrawer>
+      {items ? <MobileWorkspaceItemsPage row={items} onClose={() => setItems(null)} /> : null}
 
       {target ? (
         <TextInputModal

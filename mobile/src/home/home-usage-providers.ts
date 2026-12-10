@@ -1,32 +1,62 @@
-import {
-  hasActiveProviderUsage,
-  hasRenderableUsage,
-  type AccountsSnapshot
-} from '../components/account-usage-state'
+import { z } from 'zod'
+import { hasRenderableUsage, type AccountsSnapshot } from '../components/account-usage-state'
+import { ProviderRateLimitsSchema } from '../components/accounts-snapshot'
 
-export const HOME_USAGE_PROVIDERS = [
-  { key: 'claude', label: 'Claude', id: 'claude' },
-  { key: 'codex', label: 'Codex', id: 'codex' },
-  { key: 'gemini', label: 'Gemini', id: 'gemini' },
-  { key: 'opencodeGo', label: 'OpenCode Go', id: 'opencode-go' },
-  { key: 'kimi', label: 'Kimi', id: 'kimi' },
-  { key: 'antigravity', label: 'Antigravity', id: 'antigravity' },
-  { key: 'minimax', label: 'MiniMax', id: 'minimax' },
-  { key: 'grok', label: 'Grok', id: 'grok' },
-  { key: 'cursor', label: 'Cursor', id: 'cursor' },
-  { key: 'zcode', label: 'ZCode', id: 'zcode' }
-] as const
+// A provider newer than this phone is a read-only Usage card, never an Accounts control.
+const ReportedUsageSchema = ProviderRateLimitsSchema.extend({
+  provider: z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/)
+})
 
-type HomeUsageProvider = (typeof HOME_USAGE_PROVIDERS)[number]
-
-export function showsHomeProviderUsage(snapshot: AccountsSnapshot, provider: HomeUsageProvider) {
-  if (provider.key === 'claude' || provider.key === 'codex') {
-    return hasRenderableUsage(snapshot, provider.key)
-  }
-  const limits = snapshot.rateLimits[provider.key]
-  return limits?.provider === provider.id && hasActiveProviderUsage(limits)
+const PROVIDER_NAMES: Readonly<Record<string, string>> = {
+  claude: 'Claude',
+  codex: 'Codex',
+  gemini: 'Gemini',
+  'opencode-go': 'OpenCode Go',
+  kimi: 'Kimi',
+  antigravity: 'Antigravity',
+  minimax: 'MiniMax',
+  grok: 'Grok',
+  cursor: 'Cursor',
+  zcode: 'ZCode'
 }
 
-export function hasHomeUsage(snapshot: AccountsSnapshot): boolean {
-  return HOME_USAGE_PROVIDERS.some((provider) => showsHomeProviderUsage(snapshot, provider))
+export type HomeUsageProvider = {
+  id: string
+  label: string
+  limits: z.output<typeof ReportedUsageSchema> | null
+}
+
+export function getHomeUsageProviders(snapshot: AccountsSnapshot): HomeUsageProvider[] {
+  const providers: HomeUsageProvider[] = []
+  const seen = new Set<string>()
+  for (const [slot, value] of Object.entries(snapshot.rateLimits)) {
+    const accountUsage =
+      (slot === 'claude' || slot === 'codex') && hasRenderableUsage(snapshot, slot)
+    const parsed = ReportedUsageSchema.safeParse(value)
+    const limits = parsed.success ? parsed.data : null
+    if (!limits && !accountUsage) {
+      continue
+    }
+    const id = limits?.provider ?? slot
+    if (seen.has(id)) {
+      continue
+    }
+    if (
+      !accountUsage &&
+      !limits?.session &&
+      !limits?.weekly &&
+      !limits?.fableWeekly &&
+      !limits?.monthly &&
+      !limits?.buckets?.length &&
+      limits?.status !== 'error' &&
+      limits?.status !== 'fetching' &&
+      limits?.status !== 'ok'
+    ) {
+      continue
+    }
+    seen.add(id)
+    const label = Object.hasOwn(PROVIDER_NAMES, id) ? PROVIDER_NAMES[id] : undefined
+    providers.push({ id, label: label ?? id.replaceAll('-', ' '), limits })
+  }
+  return providers
 }

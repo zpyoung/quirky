@@ -55,6 +55,8 @@ type MobileAgentLaunchContextArgs = {
   worktreeId: string
   /** Whether the host refuses, rather than answers for, a workspace another runtime owns. */
   hostRefusesOtherRuntime?: boolean
+  /** History already resolved this folder workspace on the recording host, with no SSH hop. */
+  localFolderWorkspace?: boolean
   /** What the host advertised; one listing its registered agents is asked which can chat. */
   hostCapabilities?: readonly string[] | null
   /** Re-reads the host's login-shell PATH before probing, as desktop's refresh does. */
@@ -174,10 +176,13 @@ type DetectedAgentsReply = {
 async function loadDetectedAgents(
   client: RpcClient,
   worktreeId: string,
-  host: Pick<MobileAgentLaunchContextArgs, 'hostRefusesOtherRuntime' | 'refresh'>
+  host: Pick<
+    MobileAgentLaunchContextArgs,
+    'hostRefusesOtherRuntime' | 'refresh' | 'localFolderWorkspace'
+  >
 ): Promise<DetectedAgentsReply> {
-  // Why: the floating workspace runs on the paired host, so it has no repo connection to resolve.
-  if (isFloatingWorkspaceWorktreeId(worktreeId)) {
+  // Local folder workspaces and the floating workspace have no Git repo to resolve.
+  if (host.localFolderWorkspace || isFloatingWorkspaceWorktreeId(worktreeId)) {
     return { ...(await probeHostAgents(client, undefined, host.refresh)), repo: null }
   }
   const repoResponse = await newTabRepoListRead.request(client)

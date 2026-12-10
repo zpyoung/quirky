@@ -35,6 +35,7 @@ export abstract class QuirkyRuntimeWithCreateMobileSessionTerminal extends Quirk
     opts: {
       afterTabId?: string
       sourceChatFork?: { sessionId: string }
+      sourceHistoryFork?: MobileTerminalCreateOptions['sourceHistoryFork']
       targetGroupId?: string
       command?: string
       shellOverride?: string

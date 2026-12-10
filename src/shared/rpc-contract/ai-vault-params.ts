@@ -58,6 +58,20 @@ export const AiVaultListSessionsParams = z
     }
   })
 
+// A scan row's id includes the provider, provider session id, and transcript path. The host
+// resolves it from its own scan instead of opening a path or choosing an account sent by the phone.
+export const AiVaultSavedSessionRef = z.strictObject({
+  id: z.string().min(1).max(8192),
+  agent: z.enum(AI_VAULT_AGENTS),
+  sessionId: z.string().min(1).max(512),
+  filePath: z.string().min(1).max(AI_VAULT_SCOPE_PATH_MAX_LENGTH),
+  cwd: z.string().min(1).max(AI_VAULT_SCOPE_PATH_MAX_LENGTH).optional()
+})
+
+export const AiVaultPrepareHistoryHandoffParams = z.strictObject({
+  source: AiVaultSavedSessionRef
+})
+
 const AiVaultRowResumeParams = z
   .object({
     agent: z.enum(AI_VAULT_AGENTS),

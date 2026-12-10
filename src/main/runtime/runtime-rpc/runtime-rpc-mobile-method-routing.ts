@@ -8,6 +8,9 @@ export type MobileRpcMethodRoute = 'execution-host' | 'paired-desktop'
 export const EXECUTION_HOST_METHODS = [
   'accounts.antigravityList',
   'accounts.antigravitySelect',
+  'aiVault.listSessions',
+  'aiVault.prepareHistoryHandoff',
+  'folderWorkspace.delete',
   // Asks belong to the host whose terminal the agent runs in.
   'ask.answer',
   'ask.cancel',

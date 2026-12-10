@@ -378,9 +378,7 @@ export function HostWorkspaceList({ controller }: { controller: HostScreenContro
               onPress={actions.openWorktreeSession}
               onAgentPress={actions.openWorktreeSession}
               statusLive={connState === 'connected' && !item.hostContextHealthLabel}
-              onLongPress={
-                item.workspaceKind === 'folder-workspace' ? undefined : state.setActionTarget
-              }
+              onLongPress={state.setActionTarget}
               onToggleLineage={settings.toggleWorktreeLineage}
             />
           )}

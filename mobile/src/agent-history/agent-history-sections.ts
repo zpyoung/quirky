@@ -3,7 +3,12 @@ import {
   groupAiVaultSessions
 } from '../../../src/shared/ai-vault-session-filters'
 import { AI_VAULT_AGENTS } from '../../../src/shared/ai-vault-types'
-import type { AiVaultScope, AiVaultSession } from '../../../src/shared/ai-vault-types'
+import type {
+  AiVaultAgent,
+  AiVaultScope,
+  AiVaultSession,
+  AiVaultSort
+} from '../../../src/shared/ai-vault-types'
 import {
   buildMobileAgentHistoryCard,
   type MobileAgentHistoryCard
@@ -28,6 +33,8 @@ export function buildMobileAgentHistorySections(
   sessions: readonly AiVaultSession[],
   options: {
     query: string
+    agents?: readonly AiVaultAgent[]
+    sort?: AiVaultSort
     scope: AiVaultScope
     scopeFilterPaths: readonly string[]
     activeWorktreePath: string | null
@@ -41,9 +48,9 @@ export function buildMobileAgentHistorySections(
   const narrowByPath = options.scope !== 'all' && options.scopeFilterPaths.length > 0
   const filtered = filterAiVaultSessions(sessions, {
     query: options.query,
-    agents: AI_VAULT_AGENTS,
+    agents: options.agents ?? AI_VAULT_AGENTS,
     scope: narrowByPath ? 'workspace' : 'all',
-    sort: 'updated',
+    sort: options.sort ?? 'updated',
     activeWorktreePaths: narrowByPath ? options.scopeFilterPaths : [],
     hideEmptySessions: true
   })
