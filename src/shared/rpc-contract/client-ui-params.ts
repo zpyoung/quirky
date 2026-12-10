@@ -150,6 +150,7 @@ export const TopLevelViewSchema = z.enum([
 export const UiUpdateFields = z
   .object({
     lastActiveRepoId: NullableString.optional(),
+    lastOneOffPipelineId: NullableString.optional(),
     lastActiveWorktreeId: NullableString.optional(),
     // Why: sync hydration ignores this persisted startup view, so paired windows stay put.
     activeView: TopLevelViewSchema.optional(),

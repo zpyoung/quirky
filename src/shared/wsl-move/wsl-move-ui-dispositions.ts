@@ -87,6 +87,7 @@ export const UI_STATE_GLOBAL_FIELDS = [
   'groupBy',
   'sortBy',
   'projectOrderBy',
+  'lastOneOffPipelineId',
   'showActiveOnly',
   'hideSleepingWorkspaces',
   'showSleepingWorkspaces',
