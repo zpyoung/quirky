@@ -25,6 +25,7 @@ import {
   getTypographyEntries,
   getZoomEntries
 } from './appearance-search'
+import { getAppThemeEntries, getAppThemeBackgroundEntry } from './app-theme-search'
 import { getSidebarSectionSeparatorEntry } from './fork-sidebar-section-separator/section-separator-search'
 import { getTerminalAppearanceSearchEntries } from './terminal-search'
 import { TerminalAppearanceSection } from './TerminalAppearanceSection'
@@ -139,6 +140,8 @@ export function AppearancePane({
   const interfaceSearchEntries = [
     { title: interfaceTitle },
     ...getThemeEntries(),
+    ...getAppThemeEntries(),
+    ...(isWebClient ? [] : [getAppThemeBackgroundEntry()]),
     ...getZoomEntries(),
     ...getTypographyEntries(),
     ...(SHOW_UI_LANGUAGE_SETTING ? getLanguageEntries() : []),

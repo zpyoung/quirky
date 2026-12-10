@@ -770,10 +770,28 @@
         "noSpaceHint": "No space included — double-click will select across spaces."
       }
     },
+    "appThemeBackground": {
+      "label": "Background image",
+      "description": "Choose an image for terminals and chats. Lower Background Opacity to show it.",
+      "choose": "Choose image…",
+      "replace": "Replace image…",
+      "remove": "Remove image",
+      "invalidImage": "Choose a static PNG, JPEG, or WebP image (at least 640 × 360, up to 2 MB).",
+      "error": "Could not update the background image."
+    },
     "appearance": {
       "uiZoom": {
         "zoomOut": "Zoom out",
         "zoomIn": "Zoom in"
+      },
+      "appTheme": {
+        "graphite": "Graphite",
+        "light": "Light theme",
+        "dark": "Dark theme",
+        "search": "Search themes…",
+        "description": "Choose app colors for this mode. Match Terminal follows the terminal palette across the window.",
+        "unavailable": "Unavailable theme (using Graphite)",
+        "sidebarTintDescription": "Use the app theme or add a tint to the left sidebar."
       },
       "language": {
         "title": "Language",
@@ -8010,7 +8028,6 @@
           "0f28e7b30c": "Choose how Quirky looks in the app window.",
           "leftSidebarAppearance": {
             "title": "Left Sidebar Appearance",
-            "rowDescription": "Make the left sidebar match your terminal, stay default, or use a tint.",
             "default": "Default",
             "matchTerminal": "Match Terminal",
             "tinted": "Tinted",
@@ -10490,9 +10507,7 @@
             },
             "leftSidebarAppearance": {
               "title": "Left Sidebar Appearance",
-              "description": "Make the left sidebar match your terminal, stay default, or use a tint.",
               "project": "project",
-              "terminal": "terminal",
               "background": "background",
               "tint": "tint"
             },

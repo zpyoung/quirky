@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { getDefaultSettings } from '../../shared/constants'
 import { WINDOW_BACKGROUND, resolveWindowBackground } from './window-background'
 
 describe('resolveWindowBackground', () => {
@@ -7,15 +8,33 @@ describe('resolveWindowBackground', () => {
   })
 
   it.each([true, false])('returns dark for the dark preference (dark OS=%s)', (prefersDark) => {
-    expect(resolveWindowBackground('dark', prefersDark)).toBe('#0c0d0f')
+    expect(
+      resolveWindowBackground({ ...getDefaultSettings('/tmp'), theme: 'dark' }, prefersDark)
+    ).toBe('#0c0d0f')
   })
 
   it.each([true, false])('returns light for the light preference (dark OS=%s)', (prefersDark) => {
-    expect(resolveWindowBackground('light', prefersDark)).toBe('#eef0f3')
+    expect(
+      resolveWindowBackground({ ...getDefaultSettings('/tmp'), theme: 'light' }, prefersDark)
+    ).toBe('#eef0f3')
   })
 
   it('follows the operating system for the system preference', () => {
-    expect(resolveWindowBackground('system', true)).toBe('#0c0d0f')
-    expect(resolveWindowBackground('system', false)).toBe('#eef0f3')
+    expect(resolveWindowBackground(undefined, true)).toBe('#0c0d0f')
+    expect(resolveWindowBackground(undefined, false)).toBe('#eef0f3')
+  })
+
+  it('uses the matching app rail for a dark request that paints light', () => {
+    expect(
+      resolveWindowBackground(
+        {
+          ...getDefaultSettings('/tmp'),
+          theme: 'dark',
+          appThemeDark: 'match-terminal',
+          terminalColorOverrides: { background: '#f1eee7', foreground: '#151515' }
+        },
+        true
+      )
+    ).toBe('#f1eee7')
   })
 })

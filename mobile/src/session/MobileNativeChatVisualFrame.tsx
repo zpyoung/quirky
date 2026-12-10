@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native'
 import { buildNativeChatVisualDocument } from '../../../src/shared/native-chat-visual-shell'
 import type { MobileNativeChatVisualHostMode } from './mobile-native-chat-visual-host-document'
 import { MOBILE_NATIVE_CHAT_VISUAL_THEME } from './mobile-native-chat-visual-theme'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { useMobilePaletteKey } from '../theme/use-mobile-color-scheme'
 
 export type MobileNativeChatVisualFrameProps = {
   html: string
@@ -30,7 +30,7 @@ export const MobileNativeChatVisualFrame = memo(function MobileNativeChatVisualF
   title,
   mode
 }: MobileNativeChatVisualFrameProps) {
-  const colorScheme = useMobileColorScheme()
+  const paletteKey = useMobilePaletteKey()
   // No script runs in this frame, so nothing ever reports on this channel.
   const document = useMemo(
     () =>
@@ -40,7 +40,7 @@ export const MobileNativeChatVisualFrame = memo(function MobileNativeChatVisualF
         theme: MOBILE_NATIVE_CHAT_VISUAL_THEME
       }),
     // Sealed frames run no script, so a scheme rebuild loses no state.
-    [html, colorScheme]
+    [html, paletteKey]
   )
   return (
     <View style={mode === 'inline' ? styles.inline : styles.fullscreen}>

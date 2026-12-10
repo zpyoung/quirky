@@ -160,20 +160,6 @@ describe('SettingsSidebar', () => {
     expect(buttons.some((button) => button.textContent === 'Chat')).toBe(true)
   })
 
-  it('applies left sidebar appearance styles to the settings navigation', () => {
-    const markup = renderSidebar('orchestration', {
-      ...getDefaultSettings('/tmp'),
-      leftSidebarAppearanceMode: 'match-terminal',
-      terminalColorOverrides: {
-        background: '#101820',
-        foreground: '#f0f4f8'
-      }
-    })
-
-    expect(markup).toContain('--worktree-sidebar:#101820')
-    expect(markup).toContain('--worktree-sidebar-foreground:#f0f4f8')
-  })
-
   it('reserves install state labels for actionable skill states', () => {
     const markup = renderSidebar()
 

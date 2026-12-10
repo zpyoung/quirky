@@ -36,6 +36,7 @@ import { installMediaPreviewProtocolHandler } from '../media/media-preview-proto
 import { installJiraImageProtocolHandler } from '../jira/attachment-image-protocol'
 import { registerDocPreviewGrantHandlers } from '../ipc/doc-preview-grant-ipc'
 import { registerLocalArtifactsHandlers } from '../ipc/local-artifacts'
+import { registerAppThemeBackgroundHandlers } from '../ipc/app-theme-background'
 import {
   initializeBrowserSessionsForApp,
   restoreBrowserSessionCookiesForLaunch
@@ -205,6 +206,7 @@ export async function initializeReadyFoundation(): Promise<void> {
   registerDocPreviewGrantHandlers()
   if (!state.isServeMode) {
     registerLocalArtifactsHandlers(profile.profileDirectory)
+    registerAppThemeBackgroundHandlers(profile.profileDirectory)
   }
   // Why: browser sessions serve desktop webviews and runtime profile commands, so init at app startup rather than via a renderer IPC path.
   initializeBrowserSessionsForApp({

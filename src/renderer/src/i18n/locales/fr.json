@@ -389,7 +389,25 @@
         "noSpaceHint": "Aucun espace inclus : le double-clic sélectionnera à travers les espaces."
       }
     },
+    "appThemeBackground": {
+      "label": "Image d’arrière-plan",
+      "description": "Choisissez une image pour les terminaux et les conversations. Réduisez l’opacité de l’arrière-plan pour la voir.",
+      "choose": "Choisir une image…",
+      "replace": "Remplacer l’image…",
+      "remove": "Supprimer l’image",
+      "invalidImage": "Choisissez une image statique PNG, JPEG ou WebP (au moins 640 × 360, 2 Mo maximum).",
+      "error": "Impossible de modifier l’image d’arrière-plan."
+    },
     "appearance": {
+      "appTheme": {
+        "graphite": "Graphite",
+        "light": "Thème clair",
+        "dark": "Thème sombre",
+        "search": "Rechercher des thèmes…",
+        "description": "Choisissez les couleurs pour ce mode. L’option Assortir au terminal applique ses couleurs à toute la fenêtre.",
+        "unavailable": "Thème indisponible (Graphite est utilisé)",
+        "sidebarTintDescription": "Utilisez le thème de l’application ou teintez la barre latérale gauche."
+      },
       "language": {
         "title": "Langue",
         "description": "Choisissez la langue utilisée par l'interface d'Quirky.",
@@ -7211,7 +7229,6 @@
           "0f28e7b30c": "Choisissez l'apparence d'Quirky dans la fenêtre de l'app.",
           "leftSidebarAppearance": {
             "title": "Apparence de la barre latérale gauche",
-            "rowDescription": "Accordez la barre latérale gauche à votre terminal, gardez-la par défaut ou appliquez une teinte.",
             "default": "Par défaut",
             "matchTerminal": "Comme le terminal",
             "tinted": "Teintée",
@@ -9670,9 +9687,7 @@
             },
             "leftSidebarAppearance": {
               "title": "Apparence de la barre latérale gauche",
-              "description": "Accordez la barre latérale gauche à votre terminal, gardez-la par défaut ou appliquez une teinte.",
               "project": "projet",
-              "terminal": "Terminal",
               "background": "arrière-plan",
               "tint": "teinte"
             },

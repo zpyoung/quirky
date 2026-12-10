@@ -1,7 +1,7 @@
 import { FlatList, Pressable, Text, View } from 'react-native'
 import { ChevronLeft, ListChecks, MoreHorizontal } from 'lucide-react-native'
 import { colors } from '../theme/mobile-theme'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { useMobilePaletteKey } from '../theme/use-mobile-color-scheme'
 import type { MobileDiffReviewQueueFilter } from '../session/mobile-diff-review-queue'
 import { REVIEW_FILTERS, mobileReviewCountLabel } from '../session/mobile-diff-review-screen-model'
 import { shouldShowTrigger } from './mobile-pr-sidebar-presentation'
@@ -36,7 +36,7 @@ export function MobileDiffReviewHeader({
   onOpenPRSidebar,
   onSelectFilter
 }: Props) {
-  const colorScheme = useMobileColorScheme()
+  const paletteKey = useMobilePaletteKey()
   // The dedicated PR icon appears on any GitHub repo in narrow/overlay mode; in wide
   // mode the sidebar is docked, so it is hidden (not disabled).
   const showPRTrigger = shouldShowTrigger({
@@ -95,7 +95,7 @@ export function MobileDiffReviewHeader({
         horizontal
         showsHorizontalScrollIndicator={false}
         keyExtractor={(item) => item}
-        extraData={colorScheme}
+        extraData={paletteKey}
         contentContainerStyle={styles.filterRow}
         renderItem={({ item }) => (
           <Pressable

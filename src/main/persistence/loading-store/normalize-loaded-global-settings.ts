@@ -1,3 +1,4 @@
+import { normalizeAppThemeSettings } from '../../../shared/app-theme-settings'
 import { normalizeWorkspaceCleanupRules } from '../../../shared/workspace-cleanup-policy'
 import { normalizeNativeChatAppearanceSettings } from '../../../shared/native-chat-appearance-settings'
 import { getDefaultVoiceSettings } from '../../../shared/constants'
@@ -107,6 +108,7 @@ export function normalizeLoadedGlobalSettings(
     // old default indistinguishable from a real opt-in. Preserve stored `true`; only
     // the default changed.
     ...normalizeWorkspaceDirSetting(stripRetiredGlobalSettings(parsed.settings), defaults.settings),
+    ...normalizeAppThemeSettings(parsed.settings),
     nativeChatAppearance: normalizeNativeChatAppearanceSettings(
       parsed.settings?.nativeChatAppearance
     ),

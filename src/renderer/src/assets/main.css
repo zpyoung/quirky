@@ -211,7 +211,7 @@
   --quirky-security-secondary: #e7e9ef;
   --quirky-security-secondary-foreground: #1b1d22;
   --quirky-security-muted: #e7e9ef;
-  --quirky-security-muted-foreground: #646b76;
+  --quirky-security-muted-foreground: #5f6671;
   --quirky-security-accent: #e7e9ef;
   --quirky-security-accent-foreground: #1b1d22;
   --quirky-security-border: #e3e5ea;
@@ -254,7 +254,7 @@
   --secondary: #e7e9ef;
   --secondary-foreground: #1b1d22;
   --muted: #e7e9ef;
-  --muted-foreground: #646b76;
+  --muted-foreground: #5f6671;
   --accent: #e7e9ef;
   --accent-foreground: #1b1d22;
   --border: #e3e5ea;
@@ -346,7 +346,7 @@
   --quirky-security-secondary: #22242b;
   --quirky-security-secondary-foreground: #eceef2;
   --quirky-security-muted: #22242b;
-  --quirky-security-muted-foreground: #7c828d;
+  --quirky-security-muted-foreground: #8a909b;
   --quirky-security-accent: #22242b;
   --quirky-security-accent-foreground: #eceef2;
   --quirky-security-border: #24262c;
@@ -387,7 +387,7 @@
   --secondary: #22242b;
   --secondary-foreground: #eceef2;
   --muted: #22242b;
-  --muted-foreground: #7c828d;
+  --muted-foreground: #8a909b;
   --accent: #22242b;
   --accent-foreground: #eceef2;
   --border: #24262c;
@@ -461,7 +461,8 @@
 /* Status and diff colors follow the chat scheme without copying the app palette. */
 :root,
 .native-chat-appearance[data-native-chat-scheme='light'] {
-  --destructive: #d6455d;
+  color-scheme: light;
+  --destructive: #be2e46;
   --destructive-foreground: #ffffff;
   --status-success: #1f9d63;
   --status-success-background: color-mix(in srgb, var(--status-success) 10%, transparent);
@@ -493,6 +494,7 @@
 
 .dark,
 .native-chat-appearance[data-native-chat-scheme='dark'] {
+  color-scheme: dark;
   --destructive: #ef6b73;
   --destructive-foreground: #0c0d0f;
   --status-success: #4cc38a;
@@ -542,6 +544,58 @@
   --border: var(--quirky-security-border);
   --input: var(--quirky-security-input);
   --ring: var(--quirky-security-ring);
+  --link: var(--quirky-security-primary);
+}
+
+:root[data-app-palette] {
+  --chat-canvas-mix: 0%;
+  --chat-foreground-mix: 100%;
+  --chat-strong-mix: 100%;
+  --chat-faint-mix: 100%;
+  --chat-composer-base: var(--card);
+  --chat-composer-mix: 0%;
+  --floating-outline: color-mix(in srgb, var(--popover-foreground) 24%, var(--popover));
+  --menu-separator: color-mix(in srgb, var(--popover-foreground) 18%, var(--popover));
+}
+
+:root[data-app-palette]
+  :is(
+    [data-slot='popover-content'],
+    [data-slot='dropdown-menu-content'],
+    [data-slot='command-dialog-content'],
+    [data-slot='dropdown-menu-sub-content'],
+    [data-slot='context-menu-content'],
+    [data-slot='context-menu-sub-content'],
+    [data-slot='select-content'],
+    [data-slot='hover-card-content']
+  ):not(.plugin-security-chrome, .plugin-security-chrome *) {
+  background-color: var(--popover);
+  color: var(--popover-foreground);
+  border-color: var(--floating-outline);
+}
+
+:root[data-app-palette]
+  :is(
+    [data-slot='command-separator'],
+    [data-slot='dropdown-menu-separator'],
+    [data-slot='context-menu-separator'],
+    [data-slot='select-separator']
+  ):not(.plugin-security-chrome, .plugin-security-chrome *) {
+  background-color: var(--menu-separator);
+}
+
+:root[data-app-palette] [data-slot='dialog-content'][data-surface='default'] {
+  background-color: var(--background);
+  border-color: var(--floating-outline);
+}
+
+:root[data-app-palette]
+  :is([data-chat-view], .native-chat-appearance:not([data-native-chat-scheme])) {
+  --chat-focus-ring: var(--ring);
+  --chat-code-foreground: var(--foreground);
+  --chat-user-surface: var(--accent);
+  --code-accent: var(--link);
+  --code-accent-surface: var(--muted);
 }
 
 .linear-priority-bars {
@@ -867,7 +921,6 @@ body[data-modal-overlay-open]
 /* Radix owns the available-height variable on PopoverContent. Make that same
    node scrollable so Chromium scrollbar hit-testing stays inside the layer. */
 .popover-scroll-content {
-  color-scheme: dark;
   max-height: min(15rem, var(--radix-popover-content-available-height, 15rem));
   overflow-x: hidden;
   overflow-y: auto;
