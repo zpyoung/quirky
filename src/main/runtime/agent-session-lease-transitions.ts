@@ -163,6 +163,7 @@ export function proveAgentSessionOwner(args: {
   record: AgentSessionRecord
   fence: number
   link?: AgentSessionProviderHandleLink
+  launchedAccount?: AgentSessionRecord['launchedAccount']
   now: number
   leaseTtlMs: number
 }): AgentSessionRecord {
@@ -194,6 +195,7 @@ export function proveAgentSessionOwner(args: {
   return {
     ...record,
     providerHandleChain,
+    ...(args.launchedAccount ? { launchedAccount: args.launchedAccount } : {}),
     lease: {
       ...record.lease,
       handoffStage: null,

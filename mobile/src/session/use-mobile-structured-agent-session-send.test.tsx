@@ -22,6 +22,7 @@ import {
   type StructuredAgentSessionHostSupport
 } from './mobile-structured-agent-session-host-support'
 import { agentSessionFailureWords } from '../../../src/shared/agent-session-failure-words'
+import { agentSessionFailureFact } from '../../../src/shared/agent-session-failure'
 import { agentJournalSubmissionKey } from '../../../src/shared/agent-session-journal-item-key'
 import {
   useMobileNativeChatSendError,
@@ -115,12 +116,12 @@ describe('mobile structured send actions', () => {
     return createElement('span', null, banner.message)
   }
 
-  async function mountSession(): Promise<void> {
+  async function mountSession(snapshot = snapshotEvent()): Promise<void> {
     act(() => {
       renderer = create(createElement(Harness))
     })
     await vi.waitFor(() => expect(listener).toEqual(expect.any(Function)))
-    act(() => listener?.(snapshotEvent()))
+    act(() => listener?.(snapshot))
   }
 
   function calls() {
@@ -163,6 +164,82 @@ describe('mobile structured send actions', () => {
     agent = 'codex'
     hostSupport = null
     skillCatalog = undefined
+  })
+
+  it('continues only the typed quota cut and refreshes instead of sending a superseded continuation again', async () => {
+    hostSupport = { ...structuredAgentSessionHostSupport([]), hostAccountSwitch: true }
+    const snapshot = snapshotEvent()
+    snapshot.page.items = [
+      {
+        itemId: 'limited-turn',
+        revision: 1,
+        sequence: 1,
+        observedAt: 1,
+        body: { kind: 'turn', turnId: 'provider-turn', state: 'completed', outcome: 'failure' }
+      },
+      {
+        itemId: 'quota-status',
+        revision: 1,
+        sequence: 2,
+        observedAt: 2,
+        turnScope: { kind: 'turn', turnItemId: 'limited-turn' },
+        body: {
+          kind: 'status',
+          ...agentSessionFailureWords(agentSessionFailureFact('usageLimitReached'), {
+            surface: 'row'
+          })
+        }
+      }
+    ]
+    snapshot.page.window = {
+      oldest: { epoch: 'epoch-1', sequence: 1 },
+      newest: { epoch: 'epoch-1', sequence: 2 },
+      nextCursor: { epoch: 'epoch-1', sequence: 2 }
+    }
+    snapshot.page.liveCursor = { epoch: 'epoch-1', sequence: 2 }
+    const resetsAt = Date.now() + 60_000
+    let sent = 0
+    sendRequest.mockImplementation(async (method) => {
+      if (method !== 'agentSession.send') {
+        return ok({})
+      }
+      sent += 1
+      if (sent === 1) {
+        throw markRpcDeliveryUnknown(new Error('No answer'))
+      }
+      return ok({
+        ok: false,
+        refusal: {
+          code: 'agent_session_operation_invalid',
+          message: 'internal log',
+          details:
+            sent === 2
+              ? { reason: 'usageLimitWaiting', resetsAt }
+              : { reason: 'continuationSuperseded' }
+        }
+      })
+    })
+    await mountSession(snapshot)
+    expect(calls()).toHaveLength(0)
+    expect(hook?.usageLimitContinuation?.busy).toBe(false)
+    await act(async () => hook?.usageLimitContinuation?.continue())
+    expect(calls()).toHaveLength(1)
+    await act(async () => hook?.usageLimitContinuation?.continue())
+    expect(calls()[1]?.[1]).toEqual(calls()[0]?.[1])
+    expect(calls()[0]?.[1]).toEqual({
+      envelope: expect.objectContaining({ sessionId: 'session-1', expectedRuntimeFence: 3 }),
+      body: {
+        kind: 'message',
+        role: 'user',
+        blocks: [{ type: 'text', text: 'Continue where you left off.' }]
+      },
+      usageLimitContinuationOfTurnItemId: 'limited-turn'
+    })
+    expect(onSendError).toHaveBeenLastCalledWith(expect.stringContaining('It resets at'))
+    await act(async () => hook?.usageLimitContinuation?.continue())
+    expect(sentIds()[2]).not.toBe(sentIds()[0])
+    expect(subscribe).toHaveBeenCalledTimes(2)
+    expect(hook?.usageLimitContinuation).toBeNull()
   })
 
   it.each([

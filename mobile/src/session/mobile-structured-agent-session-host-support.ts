@@ -62,6 +62,7 @@ export type StructuredAgentSessionHostSupport = {
   switchHarness?: boolean
   /** A send may name the skills it picked; absent reads as an older host, which refuses the field. */
   sendSkills?: boolean
+  hostAccountSwitch?: boolean
   /** The host merges the shared skill catalog and translates a picked skill for every engine. */
   sharedSkills?: boolean
   /** The host serves `agentSession.consult.*`: `@@`, `/debate` and the consult rows act. */

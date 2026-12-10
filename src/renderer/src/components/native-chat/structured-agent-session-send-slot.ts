@@ -10,6 +10,7 @@ import {
 import type { StructuredAgentSessionSendOutcome } from './structured-agent-session-send-runtime'
 import { createBrowserUuid } from '@/lib/browser-uuid'
 import {
+  getStructuredAgentSessionContinuation,
   getStructuredAgentSessionPendingSends,
   publishStructuredAgentSessionSends,
   structuredAgentSessionSendOut,
@@ -28,6 +29,7 @@ export type StructuredAgentSessionSendInput = {
   /** The caller keeps the text if it comes back, instead of the chat's composer. */
   callerKeepsText?: true
   usageLimitContinuationOfTurnItemId?: string
+  continuationScope?: string
   /** Skills picked from the menu, by file; only to a host that takes them. */
   skills?: readonly AgentJournalSkillRef[]
   /** Made while the chat read Stopping: drawn after that turn until the host records it. */
@@ -37,7 +39,12 @@ export type StructuredAgentSessionSendInput = {
 
 export type StructuredAgentSessionSendRequest = Pick<
   StructuredAgentSessionSendInput,
-  'callerKeepsText' | 'usageLimitContinuationOfTurnItemId' | 'skills' | 'queuedAgent' | 'options'
+  | 'callerKeepsText'
+  | 'usageLimitContinuationOfTurnItemId'
+  | 'continuationScope'
+  | 'skills'
+  | 'queuedAgent'
+  | 'options'
 > & { steer?: true; onSettled?: (outcome: StructuredAgentSessionSendOutcome) => void }
 
 /** Takes the chat's one send slot, drawn as sending; null while another send of the chat is out. */
@@ -47,9 +54,17 @@ export function takeStructuredAgentSessionSendSlot(
   if (structuredAgentSessionSendOut(input.sessionId)) {
     return null
   }
+  const previous = input.continuationScope
+    ? getStructuredAgentSessionContinuation(input.sessionId)
+    : undefined
+  const replay = previous?.scope === input.continuationScope ? previous : undefined
+  if (replay?.closed) {
+    return null
+  }
   const attachments = input.attachments ?? []
   const entry: StructuredAgentSessionPendingSend = {
-    clientMessageId: createStructuredAgentSessionOperationId(createBrowserUuid),
+    clientMessageId:
+      replay?.clientMessageId ?? createStructuredAgentSessionOperationId(createBrowserUuid),
     sessionId: input.sessionId,
     body: structuredAgentSessionSendBody(input.text, attachments, input.skills),
     previewUris: attachments.map((attachment) => attachment.previewUri),
@@ -60,6 +75,7 @@ export function takeStructuredAgentSessionSendSlot(
     ...(input.usageLimitContinuationOfTurnItemId
       ? { usageLimitContinuationOfTurnItemId: input.usageLimitContinuationOfTurnItemId }
       : {}),
+    ...(input.continuationScope ? { continuationScope: input.continuationScope } : {}),
     ...(input.callerKeepsText ? { callerKeepsText: true as const } : {}),
     ...(input.sentWhileStopping ? { sentWhileStopping: true as const } : {}),
     ...(attachments.some((attachment) => attachment.connectionId)
@@ -71,7 +87,7 @@ export function takeStructuredAgentSessionSendSlot(
   publishStructuredAgentSessionSends(input.sessionId, {
     entries: [...getStructuredAgentSessionPendingSends(input.sessionId), entry],
     // The notice explains text given back to this chat's composer; only its own sends replace it.
-    ...(input.callerKeepsText ? {} : { notice: null })
+    ...(input.callerKeepsText && !input.continuationScope ? {} : { notice: null })
   })
   return entry
 }

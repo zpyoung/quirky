@@ -337,6 +337,9 @@ export function useMobileNativeChatController(args: {
   })
 
   const { consultActions, peerSession } = structuredNativeChat
+  const usageLimitContinuation = activeChatStructured
+    ? structuredNativeChat.usageLimitContinuation
+    : null
   const structuredConsult = useMemo(
     () => ({ actions: consultActions, peerSession }),
     [consultActions, peerSession]
@@ -375,6 +378,14 @@ export function useMobileNativeChatController(args: {
       : {}),
     nativeChatConsult: activeChatStructured ? structuredConsult : null,
     nativeChatAgentWorking,
+    ...(usageLimitContinuation
+      ? {
+          nativeChatUsageLimitContinuation: {
+            busy: usageLimitContinuation.busy || !inputSendable || !chatOutbox.idle,
+            continue: () => chatOutbox.runWhenIdle(usageLimitContinuation.continue)
+          }
+        }
+      : {}),
     nativeChatTurnIndicator: activeChatStructured ? structuredNativeChat.turnIndicator : null,
     nativeChatWorkingStartedAt: activeChatStructured ? structuredNativeChat.workingStartedAt : null,
     nativeChatSettledTurns: activeChatStructured ? structuredNativeChat.settledTurns : null,

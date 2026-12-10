@@ -32,6 +32,7 @@ import type { AgentChatPermissionMode } from '../../../shared/agent-chat-permiss
 import type { StructuredAgentSessionSharedSkillsDeps } from './structured-agent-session-shared-skills'
 
 import type { HarnessSwitchPorts } from '../harness-switch/harness-switch-operation'
+import type { StructuredChatAccountSelection } from './structured-chat-account-selection'
 
 export type StructuredAgentSessionCaller = { callerKey: string; paired?: true }
 
@@ -121,6 +122,8 @@ export type StructuredAgentSessionHostSession = {
    *  has none — so it may not be evicted to free a child, nor have its lease released as an
    *  observed exit. */
   child: StructuredAgentSessionProviderChild | null
+  /** An Antigravity child retired for selection; its replacement must reopen, not start fresh. */
+  pendingAntigravityAccountMove?: true
   lastEndedChild?: StructuredAgentSessionEndedChild
   /** Bumped by every signal that a generation ended, which can change what is current with no
    *  journal row or lease write: readers key what they cache of current work on it. */
@@ -139,6 +142,7 @@ export type StructuredAgentSessionHostDeps = {
   /** The host's one chat journal database. */
   journalDatabase: JournalHostDatabase
   queuedHarnessSwitch?: HarnessSwitchPorts
+  chatAccounts?: StructuredChatAccountSelection
   claimKeyId: string
   probeOwner?: (record: AgentSessionRecord) => Promise<AgentSessionOwnerProbe>
   probeOwners?: (

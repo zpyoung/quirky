@@ -49,6 +49,7 @@ export const AGENT_SESSION_REFUSAL_REASONS = {
     'handoffInFlight',
     'turnActive',
     'continuationSuperseded',
+    'usageLimitWaiting',
     'promptPending',
     'backgroundTasksRunning',
     'messagesUnsettled',
@@ -180,6 +181,8 @@ type AgentSessionRefusalFactsByCode = {
     /** The chat's agent a `stopFailed` Stop could not stop. */
     agent?: TuiAgent
     codexInstallation?: CodexInstallationProblem
+    /** Provider-reported reset time of the limited account, in epoch milliseconds. */
+    resetsAt?: number
   }
   agent_session_operation_unknown: RewindFacts
   agent_session_checkpoint_stale: {
@@ -335,7 +338,14 @@ export function readAgentSessionRefusalDetails<C extends AgentSessionWireRefusal
     isNamedAgent(value.agent)
       ? { agent: value.agent }
       : {}),
-    ...(codexInstallation ? { codexInstallation } : {})
+    ...(codexInstallation ? { codexInstallation } : {}),
+    ...(code === 'agent_session_operation_invalid' &&
+    value.reason === 'usageLimitWaiting' &&
+    typeof value.resetsAt === 'number' &&
+    Number.isFinite(value.resetsAt) &&
+    value.resetsAt > 0
+      ? { resetsAt: value.resetsAt }
+      : {})
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the reason was checked against `code`'s list and only the facts `code` lists (plus the verdict every code may carry) were kept.
   return Object.keys(read).length > 0 ? (read as AgentSessionRefusalDetails<C>) : undefined

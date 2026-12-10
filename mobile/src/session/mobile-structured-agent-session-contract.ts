@@ -1,3 +1,4 @@
+import type { MobileUsageLimitContinuation } from './use-mobile-usage-limit-continuation'
 import type { MobileConsultActions } from './mobile-native-chat-consult-actions'
 import type { AgentSessionSlashCommand } from '../../../src/shared/agent-session-wire'
 import type { RpcClient } from '../transport/rpc-client'
@@ -30,6 +31,7 @@ export type StructuredMobileSession = ReturnType<typeof useMobileStructuredAgent
     turnId: string | null
     /** What labels the live turn's one indicator row. */
     turnIndicator: NativeChatLiveTurnIndicator
+    usageLimitContinuation: MobileUsageLimitContinuation | null
     sendWithOutcome: (
       text: string,
       images?: string[],

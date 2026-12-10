@@ -5,8 +5,8 @@
 // the message back in the composer when the host did not take it, or nobody can say. While it is
 // out the chat takes no other send, which keeps the host's arrival order without a client line.
 //
-// Nothing here is saved, nothing outlives one deadline, and nothing is ever sent twice: a send makes
-// one request, and whatever its answer, nothing sends it again.
+// Nothing here is saved or retried automatically. An explicit Continue can replay its operation
+// id when delivery was ambiguous.
 
 import type {
   AgentJournalCursor,

@@ -5,6 +5,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { agentSessionFailureFact } from '../../../shared/agent-session-failure'
 import { agentSessionFailureWords } from '../../../shared/agent-session-failure-words'
+import { agentJournalItemKey } from '../../../shared/agent-session-journal-item-key'
+import { computeAgentSessionPayloadFingerprint } from '../../../shared/agent-session-mutation-envelope'
+import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE } from '../../../shared/native-chat-usage-limit-cut'
 import {
   acceptedDispatch,
   createRestTestRig,
@@ -29,6 +32,7 @@ import type {
 } from '../../../shared/agent-session-journal-types'
 import type { AgentChildWorkView } from '../../../shared/agent-status-child-work-view'
 import type { JournalItemLinkageVisitor } from '../agent-session-journal/journal-store-contracts'
+import { AgentSessionPreSpawnError } from './structured-agent-session-adapter'
 
 describe('a send after the agent said it is not signed in', () => {
   let rig: RestTestRig
@@ -82,6 +86,172 @@ describe('a send after the agent said it is not signed in', () => {
     expect((await rig.host.send(CALLER, restTestSend('next', fence()))).ok).toBe(true)
     await vi.waitFor(() => expect(rig.adapter.dispatch).toHaveBeenCalledTimes(3))
     expect(rig.adapter.acquire).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('a saved account moves the existing chat on the next send', () => {
+  let rig: RestTestRig
+  let selected: { variable: string; path: string } | null
+  let usable: boolean
+  const next = { variable: 'CODEX_HOME', path: '/protected/account-b/home' }
+
+  beforeEach(async () => {
+    selected = { variable: 'CODEX_HOME', path: '/home/dev/.codex' }
+    usable = true
+    rig = await createRestTestRig({
+      chatAccounts: {
+        resolve: () => selected,
+        validate: async () => {
+          if (!usable) {
+            throw new AgentSessionPreSpawnError(new Error('No saved login'), {
+              reason: 'notSignedIn'
+            })
+          }
+        }
+      }
+    })
+    await foundRestTestChat(rig)
+  })
+
+  afterEach(() => rig.dispose())
+
+  it('proves a new owner for the same thread and never hands the next message to the old owner', async () => {
+    const before = rig.store.getRecord(SESSION)!
+    selected = next
+    expect(rig.store.getRecord(SESSION)?.lease.runtimeFence).toBe(before.lease.runtimeFence)
+    expect((await rig.host.send(CALLER, restTestSend('next', before.lease.runtimeFence))).ok).toBe(
+      true
+    )
+    await vi.waitFor(() => expect(rig.adapter.dispatch).toHaveBeenCalledTimes(2))
+    const after = rig.store.getRecord(SESSION)!
+    expect(after.lease.runtimeFence).toBeGreaterThan(before.lease.runtimeFence)
+    expect(after.launchedAccount).toMatchObject({ fence: after.lease.runtimeFence, home: next })
+    expect(after.accountHome).toEqual(before.accountHome)
+    expect(after.location).toEqual(before.location)
+    expect(after.providerHandleChain.at(-1)?.handle.nativeId).toBe(
+      before.providerHandleChain.at(-1)?.handle.nativeId
+    )
+    expect(rig.adapter.dispatch.mock.lastCall?.[0].fence).toBe(after.lease.runtimeFence)
+  })
+
+  it('does not stop the old owner or deliver on it when the replacement login is missing', async () => {
+    const before = rig.store.getRecord(SESSION)!
+    selected = next
+    usable = false
+    const send = restTestSend('do not deliver on account a', before.lease.runtimeFence)
+    expect((await rig.host.send(CALLER, send)).ok).toBe(true)
+    await vi.waitFor(async () => {
+      const history = await rig.host.history({ sessionId: SESSION, direction: 'tail' })
+      expect(
+        history.ok &&
+          history.page.items.some(
+            ({ body }) => body.kind === 'status' && body.failure?.kind === 'notSignedIn'
+          )
+      ).toBe(true)
+    })
+    expect(rig.adapter.dispatch).toHaveBeenCalledTimes(1)
+    expect(rig.store.getRecord(SESSION)?.lease).toMatchObject({
+      runtimeFence: before.lease.runtimeFence,
+      claimStatus: 'live'
+    })
+    selected = null
+    expect(
+      (await rig.host.send(CALLER, restTestSend('keep account a', before.lease.runtimeFence))).ok
+    ).toBe(true)
+    await vi.waitFor(() => expect(rig.adapter.dispatch).toHaveBeenCalledTimes(2))
+    expect(rig.adapter.dispatch.mock.lastCall?.[0].fence).toBe(before.lease.runtimeFence)
+  })
+
+  it('holds Continue for the account that hit quota, then admits one deliberate Continue after selection', async () => {
+    const session = rig.host.collaboratorsForTests().sessions.get(SESSION)!
+    const before = rig.store.getRecord(SESSION)!
+    const fence = before.lease.runtimeFence
+    const resetsAt = rig.clock.now + 60_000
+    const turnIdentity = { provider: 'quirky' as const, clientMessageId: 'limited-account' }
+    const turnItemId = agentJournalItemKey(turnIdentity)
+    await session.journal.appendItem(
+      turnIdentity,
+      {
+        kind: 'turn',
+        turnId: 'limited-account',
+        state: 'completed',
+        outcome: 'failure',
+        startedAt: rig.clock.now,
+        completedAt: rig.clock.now
+      },
+      { fence, turnScope: { kind: 'thread' } }
+    )
+    await session.journal.appendItem(
+      { ...turnIdentity, clientMessageId: 'quota' },
+      {
+        kind: 'status',
+        ...agentSessionFailureWords(
+          agentSessionFailureFact('usageLimitReached', {
+            usageLimit: { resetsAt }
+          }),
+          { surface: 'row' }
+        )
+      },
+      { fence, turnScope: { kind: 'turn', turnItemId } }
+    )
+    const manualContinue = () => {
+      const { envelope, body } = restTestSend(NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE, fence)
+      const fields = { body, usageLimitContinuationOfTurnItemId: turnItemId }
+      return rig.host.send(CALLER, {
+        ...fields,
+        envelope: {
+          ...envelope,
+          payloadFingerprint: computeAgentSessionPayloadFingerprint({
+            method: 'agentSession.send',
+            sessionId: SESSION,
+            fields
+          })
+        }
+      })
+    }
+    expect(await manualContinue()).toMatchObject({
+      ok: false,
+      refusal: { details: { reason: 'usageLimitWaiting', resetsAt } }
+    })
+    selected = next
+    await rig.host.flushStreamedEvents(SESSION)
+    expect(rig.adapter.dispatch).toHaveBeenCalledTimes(1)
+    expect(await manualContinue()).toMatchObject({ ok: true })
+    await vi.waitFor(() => expect(rig.adapter.dispatch).toHaveBeenCalledTimes(2))
+    expect(rig.store.getRecord(SESSION)?.launchedAccount?.home).toEqual(next)
+  })
+
+  it('does not retire or answer a pending prompt on a live turn', async () => {
+    const before = rig.store.getRecord(SESSION)!
+    const session = rig.host.collaboratorsForTests().sessions.get(SESSION)!
+    const turn = { provider: 'quirky' as const, clientMessageId: 'asking' }
+    const fence = before.lease.runtimeFence
+    await session.journal.appendItem(
+      turn,
+      { kind: 'turn', turnId: 'asking', state: 'running' },
+      {
+        fence,
+        turnScope: { kind: 'thread' }
+      }
+    )
+    await session.journal.appendItem(
+      { ...turn, clientMessageId: 'approval' },
+      {
+        kind: 'approval',
+        title: 'Approve?',
+        detail: null,
+        options: [{ id: 'yes', label: 'Allow' }],
+        resolution: { state: 'pending', selectedOptionId: null, resolvedBy: null, resolvedAt: null }
+      },
+      { fence, turnScope: { kind: 'turn', turnItemId: agentJournalItemKey(turn) } }
+    )
+    selected = next
+    await rig.host.send(CALLER, restTestSend('while waiting', fence))
+    await rig.host.collaboratorsForTests().conversationDelivery.loop.wake(SESSION)
+    expect(rig.store.getRecord(SESSION)?.lease.runtimeFence).toBe(fence)
+    expect(
+      session.journal.itemBody(agentJournalItemKey({ ...turn, clientMessageId: 'approval' }))
+    ).toMatchObject({ resolution: { state: 'pending' } })
   })
 })
 

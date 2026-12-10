@@ -44,6 +44,7 @@ import {
   type AgentSessionOptionsReplacement,
   type AgentSessionRecord
 } from '../../shared/agent-session-record'
+import type { AgentSessionLaunchedAccount } from '../../shared/agent-session-launched-account'
 import {
   commitAgentSessionProcessIdentity,
   evictAgentSessionOwner,
@@ -259,15 +260,14 @@ export class AgentSessionRecordStore {
     sessionId: string
     fence: number
     link?: AgentSessionProviderHandleLink
+    launchedAccount?: AgentSessionLaunchedAccount
     now: number
     leaseTtlMs?: number
   }): Promise<AgentSessionRecord> {
     return this.mutate(args.sessionId, (record) =>
       proveAgentSessionOwner({
+        ...args,
         record,
-        fence: args.fence,
-        ...(args.link ? { link: args.link } : {}),
-        now: args.now,
         leaseTtlMs: args.leaseTtlMs ?? AGENT_SESSION_LEASE_TTL_MS
       })
     )

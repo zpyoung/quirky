@@ -50,6 +50,7 @@ export function useMobileStructuredAgentState(args: {
 }): {
   state: StructuredAgentSessionState
   stateRef: { readonly current: StructuredAgentSessionState }
+  refresh: () => void
   /** Host-held queued drafts from the live stream; null until the host claims any. */
   queuedMessages: MobileQueuedMessageFeed
   /** The whole queue's pause, published with the drafts. */
@@ -74,6 +75,17 @@ export function useMobileStructuredAgentState(args: {
   const queuedMessages = queued.messages
   const { phase: olderPages, load: loadOlderPages, supersede } = useMobileOlderPageLoader()
   const stateRef = useRef(state)
+  const refreshRef = useRef<{
+    client: RpcClient
+    sessionKey: string | null
+    refresh: () => void
+  } | null>(null)
+  const refresh = useCallback(() => {
+    const reader = refreshRef.current
+    if (reader?.client === client && reader.sessionKey === sessionKey) {
+      reader.refresh()
+    }
+  }, [client, sessionKey])
   useLayoutEffect(() => {
     stateRef.current = state
   }, [state])
@@ -177,8 +189,10 @@ export function useMobileStructuredAgentState(args: {
       // The app coming back (or a new network) cuts a grown reopen wait short.
       subscribeRetryNow: subscribeConnectionRevival
     })
+    refreshRef.current = { client, sessionKey, refresh: read.refresh }
     return () => {
       ended = true
+      refreshRef.current = null
       read.dispose()
       void held
         .then(() =>
@@ -285,5 +299,13 @@ export function useMobileStructuredAgentState(args: {
     loadEarlier()
   }, [drawsNothingFrom, loadEarlier, loadingEarlier])
 
-  return { state, stateRef, queuedMessages, queuePause: queued.pause, olderPages, loadEarlier }
+  return {
+    state,
+    stateRef,
+    refresh,
+    queuedMessages,
+    queuePause: queued.pause,
+    olderPages,
+    loadEarlier
+  }
 }

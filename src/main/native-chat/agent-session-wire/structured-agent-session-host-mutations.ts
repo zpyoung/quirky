@@ -70,6 +70,7 @@ import {
   type StructuredAgentSessionOptionsReader
 } from './structured-agent-session-options-read'
 import { settleStructuredAgentSessionLateDispatch } from './structured-agent-session-late-dispatch'
+import { manualChatUsageLimitRefusal } from './structured-chat-usage-limit'
 
 export function sendStructuredAgentSessionTurn(
   context: StructuredAgentSessionMutationContext,
@@ -151,6 +152,16 @@ export function sendStructuredAgentSessionTurn(
                   'This chat has moved on. Check the latest messages before continuing.'
                 )
               }
+            }
+            const waiting = await manualChatUsageLimitRefusal({
+              record,
+              accounts: context.deps.chatAccounts,
+              cutFence: ctx.journal.itemFence(cut.turnItemId),
+              resetsAt: cut.usageLimit.resetsAt,
+              now: context.now()
+            })
+            if (waiting) {
+              return { ok: false as const, refusal: waiting }
             }
           }
           interjecting =

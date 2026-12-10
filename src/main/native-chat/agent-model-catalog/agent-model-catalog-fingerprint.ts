@@ -8,6 +8,7 @@ import {
   isLegacyAgentSessionAccountHome,
   type AgentSessionAccountHome
 } from '../../../shared/agent-session-account-home'
+import { agentSessionLaunchedAccount } from '../../../shared/agent-session-launched-account'
 
 /**
  * Everything that changes which models a listing can answer with: the agent,
@@ -46,21 +47,25 @@ export function agentModelCatalogFingerprint(identity: AgentModelCatalogIdentity
     .digest('hex')
 }
 
-/** The durable record pins the account home at launch, so this names the
- *  catalog THAT session lists from — not whichever account is selected now. */
+type SessionModelAccount = Pick<
+  AgentSessionRecord,
+  'provider' | 'location' | 'accountHome' | 'liveSegmentId' | 'launchedAccount'
+>
+
+/** Match the account the proved child launched under, not the latest selection. */
 export function agentModelCatalogIdentityForRecord(
-  record: Pick<AgentSessionRecord, 'provider' | 'accountHome' | 'location'>
+  record: SessionModelAccount
 ): AgentModelCatalogIdentity {
   return {
     agent: record.provider,
-    accountHome: record.accountHome,
+    accountHome: agentSessionLaunchedAccount(record)?.home ?? record.accountHome,
     wslDistro: record.location.wslDistro
   }
 }
 
 /** `folder` only for an agent whose catalog is kept per folder. */
 export function agentModelCatalogFingerprintForRecord(
-  record: Pick<AgentSessionRecord, 'provider' | 'accountHome' | 'location'>,
+  record: SessionModelAccount,
   folder?: string
 ): string {
   return agentModelCatalogFingerprint({ ...agentModelCatalogIdentityForRecord(record), folder })

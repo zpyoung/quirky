@@ -23,7 +23,9 @@ const mocks = vi.hoisted(() => ({
   call: vi.fn(),
   sendArgs: Array.of<{ queue?: { capability: string; enabled: boolean } }>(),
   operations: 0,
-  rewindPending: false
+  rewindPending: false,
+  send: vi.fn(),
+  refresh: vi.fn()
 }))
 let items: AgentJournalRenderItem[] = []
 let queuedMessages: AgentSessionQueuedMessage[] | undefined
@@ -40,6 +42,7 @@ vi.mock('./use-structured-agent-session-read', () => ({
   useStructuredAgentSessionRead: () => ({
     state: {
       fence: 3,
+      epoch: 'test-epoch',
       items,
       submissions,
       status: 'ready',
@@ -48,6 +51,8 @@ vi.mock('./use-structured-agent-session-read', () => ({
       ...(queuedMessages !== undefined ? { queuedMessages, nextQueuedMessageId } : {})
     },
     loadingOlder: false,
+    readCurrent: true,
+    refresh: mocks.refresh,
     loadOlder: vi.fn()
   })
 }))
@@ -72,7 +77,7 @@ vi.mock('./use-structured-agent-session-sends', () => ({
     return {
       pending: pendingSends,
       error: null,
-      send: vi.fn(),
+      send: mocks.send,
       stopSends: vi.fn()
     }
   }
@@ -92,6 +97,9 @@ import {
 } from './native-chat-draft-cache'
 import { useStructuredAgentSession } from './use-structured-agent-session'
 import { nativeChatStructuredStopControls } from './native-chat-structured-stop-controls'
+import { AGENT_SESSION_HOST_ACCOUNT_SWITCH_RUNTIME_CAPABILITY } from '../../../../shared/agent-session-runtime-capabilities'
+import { agentSessionFailureFact } from '../../../../shared/agent-session-failure'
+import { agentSessionFailureWords } from '../../../../shared/agent-session-failure-words'
 
 const RUNNING_TURN: AgentJournalRenderItem = {
   itemId: 'turn-1',
@@ -178,6 +186,46 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   setLocalRuntimeCapabilitiesForTests(null)
+})
+
+it('offers quota continuation only for a capable host at the failed cut and refreshes a superseded click', () => {
+  items = [
+    {
+      ...RUNNING_TURN,
+      body: { kind: 'turn', turnId: 'provider-turn', state: 'completed', outcome: 'failure' }
+    },
+    {
+      itemId: 'quota',
+      revision: 1,
+      sequence: 2,
+      observedAt: 2,
+      turnScope: { kind: 'turn', turnItemId: RUNNING_TURN.itemId },
+      body: {
+        kind: 'status',
+        ...agentSessionFailureWords(agentSessionFailureFact('usageLimitReached'), {
+          surface: 'row'
+        })
+      }
+    }
+  ]
+  setLocalRuntimeCapabilitiesForTests([])
+  const older = render()
+  expect(older.result.current.usageLimitContinuation).toBeNull()
+  older.unmount()
+  setLocalRuntimeCapabilitiesForTests([AGENT_SESSION_HOST_ACCOUNT_SWITCH_RUNTIME_CAPABILITY])
+  const capable = render()
+  expect(mocks.send).not.toHaveBeenCalled()
+  expect(capable.result.current.usageLimitContinuation?.busy).toBe(false)
+  act(() => capable.result.current.usageLimitContinuation?.continue())
+  expect(mocks.send).toHaveBeenCalledExactlyOnceWith('Continue where you left off.', [], {
+    callerKeepsText: true,
+    continuationScope: expect.any(String),
+    usageLimitContinuationOfTurnItemId: RUNNING_TURN.itemId,
+    onSettled: expect.any(Function)
+  })
+  act(() => mocks.send.mock.calls[0][2].onSettled('superseded'))
+  expect(mocks.refresh).toHaveBeenCalledOnce()
+  expect(mocks.send).toHaveBeenCalledOnce()
 })
 
 describe('against a capable host', () => {

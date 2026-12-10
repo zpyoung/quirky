@@ -6,6 +6,7 @@
 import type { AgentSessionJournalIdentity } from '../../shared/agent-session-journal-types'
 import type { AgentChatPermissionMode } from '../../shared/agent-chat-permission-mode'
 import type { AgentSessionRecord } from '../../shared/agent-session-record'
+import type { LegacyAgentSessionAccountHome } from '../../shared/agent-session-account-home'
 import { isNativeLocalLocation } from '../../shared/execution-host'
 import type { StructuredAgentDefinition } from '../native-chat/agent-session-wire/structured-agent-definition'
 import { agentDrivesSession } from '../native-chat/agent-session-wire/structured-agent-session-provider-support'
@@ -97,6 +98,7 @@ export type StructuredAgentLaunchBasis = {
   refreshAfterMissingProgram?: (askedAt: number) => Promise<void>
   /** The permission mode the host decided this start runs with; absent asks. */
   permissionMode?: AgentChatPermissionMode
+  selectedAccountHome?: LegacyAgentSessionAccountHome
 }
 
 export type StructuredLaunchRequest = {
@@ -104,6 +106,7 @@ export type StructuredLaunchRequest = {
   /** The reservation's token, which the seal hands the child. */
   spawnToken: string
   permissionMode?: AgentChatPermissionMode
+  selectedAccountHome?: LegacyAgentSessionAccountHome
 }
 
 /** What the composition sets on a launch; an agent's part never does. */
@@ -183,7 +186,8 @@ async function composedPart<L>(
   sources: StructuredAgentLaunchSources,
   part: StructuredAgentLaunchPartResolver<L>,
   identity: AgentSessionJournalIdentity,
-  permissionMode?: AgentChatPermissionMode
+  permissionMode?: AgentChatPermissionMode,
+  selectedAccountHome?: LegacyAgentSessionAccountHome
 ): Promise<StructuredAgentLaunchPart<L> & { cwd: string }> {
   const record = admittedRecord(definition, sources.store, identity.sessionId)
   const launchEnv = once(() => sources.resolveAgentLaunchEnv?.(definition.agent) ?? {})
@@ -247,7 +251,8 @@ async function composedPart<L>(
           }
         }
       : {}),
-    ...(permissionMode ? { permissionMode } : {})
+    ...(permissionMode ? { permissionMode } : {}),
+    ...(selectedAccountHome ? { selectedAccountHome } : {})
   }
   const composed = await part(basis, identity)
   return { ...composed, cwd: await basis.launchDirectory() }
@@ -259,13 +264,14 @@ export function composeStructuredLaunch<L>(
   part: StructuredAgentLaunchPartResolver<L>,
   sharedToolProcess?: true
 ): StructuredAgentLaunchResolver<L> {
-  return async ({ identity, spawnToken, permissionMode }) => {
+  return async ({ identity, spawnToken, permissionMode, selectedAccountHome }) => {
     const { launch, cwd, env, inheritedEnvToDelete, cliRuntimeCommand } = await composedPart(
       definition,
       sources,
       part,
       identity,
-      permissionMode
+      permissionMode,
+      selectedAccountHome
     )
     const child = sealStructuredSessionChild({
       sessionId: identity.sessionId,

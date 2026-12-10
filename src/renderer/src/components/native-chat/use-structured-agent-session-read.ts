@@ -62,6 +62,7 @@ export function useStructuredAgentSessionRead(args: {
     loadingOlder: snapshot.loadingOlder,
     olderHistoryGeneration: snapshot.olderHistoryGeneration,
     loadOlder: owner.loadOlder,
+    refresh: owner.refresh,
     providerSession: snapshot.providerSession
   }
 }

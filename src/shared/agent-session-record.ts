@@ -45,6 +45,7 @@ import {
   MAX_PATH_LENGTH,
   type AgentSessionAccountHome
 } from './agent-session-account-home'
+import type { AgentSessionLaunchedAccount } from './agent-session-launched-account'
 
 export type { AgentSessionAccountHome } from './agent-session-account-home'
 
@@ -174,6 +175,7 @@ export type AgentSessionRecord = {
   providerHandleChain: AgentSessionProviderHandleLink[]
   providerContextBoundary?: AgentSessionProviderContextBoundary
   accountHome: AgentSessionAccountHome
+  launchedAccount?: AgentSessionLaunchedAccount
   /** The directory the provider first launched in, in the execution host's path syntax. Floating
    *  sessions resume here; worktree and folder ids still resolve by id to their durable place. */
   launchDirectory?: string

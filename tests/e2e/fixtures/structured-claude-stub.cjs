@@ -145,6 +145,35 @@ function startTurn(frame) {
   turnTimer = setTimeout(
     () => {
       turnTimer = null
+      if (prompt.includes('Trigger the Claude quota limit')) {
+        const text = "You've hit your limit"
+        write({
+          type: 'rate_limit_event',
+          uuid: randomUUID(),
+          session_id: sessionId,
+          rate_limit_info: { status: 'rejected', rateLimitType: 'five_hour' }
+        })
+        write({
+          type: 'assistant',
+          uuid: randomUUID(),
+          session_id: sessionId,
+          user_message_uuid: replay.uuid,
+          is_api_error_message: true,
+          error: 'rate_limit',
+          api_error: 'usage_limit_reached',
+          message: { role: 'assistant', content: [{ type: 'text', text }] }
+        })
+        write({
+          type: 'result',
+          subtype: 'success',
+          uuid: randomUUID(),
+          session_id: sessionId,
+          user_message_uuid: replay.uuid,
+          is_error: true,
+          result: text
+        })
+        return
+      }
       if (prompt.includes('Ask for my release preference')) {
         questionRequestId = randomUUID()
         write({

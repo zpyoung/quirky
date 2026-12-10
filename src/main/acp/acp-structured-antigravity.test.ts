@@ -3,7 +3,7 @@
 import { mkdtemp, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { computeAgentSessionPayloadFingerprint } from '../../shared/agent-session-mutation-envelope'
 import { readAgentJournalTurn } from '../../shared/agent-session-turn-record'
@@ -29,6 +29,7 @@ import {
 import { deferred } from './acp-scripted-agent.test-support'
 import { resolveAcpLaunchInvocation } from './acp-structured-launch-resolution'
 import { readAcpFixture, type AcpFixtureFrame } from './acp-timeline-fixture.test-support'
+import * as AntigravitySessionProcess from '../antigravity/antigravity-session-process'
 
 const ANTIGRAVITY = acpLaunchSpecFor('antigravity')!
 const result = (frame: AcpFixtureFrame | undefined) =>
@@ -166,6 +167,43 @@ it('runs the chat permission mode picked mid-chat as the server mode on the next
     expect.objectContaining({ configId: 'mode', value: 'yolo' })
   ])
 })
+
+it.each(['different account', 'resume refused'])(
+  'never starts an empty chat during a saved-account move: %s',
+  async (failure) => {
+    const home = await mkdtemp(join(tmpdir(), 'quirky-account-move-test-'))
+    const binding = vi
+      .spyOn(AntigravitySessionProcess, 'readAntigravityChatLaunchAccount')
+      .mockReturnValue({
+        accountKey: failure === 'different account' ? 'account-a' : 'account-b',
+        generation: 'gen-acp'
+      })
+    try {
+      const rig = await openAcpAdapterRig({
+        spec: ANTIGRAVITY,
+        initialize: RESUMES,
+        deps: {
+          resolveLaunch: async () => ({
+            ...(await launch(() => true, ANTIGRAVITY)()),
+            env: { GEMINI_HOME: home }
+          })
+        },
+        script: (agent) =>
+          agent.on('session/resume', (frame) => agent.fail(frame, -32000, 'Session not found'))
+      })
+      await rig.acquire({ antigravityAccountForResume: 'account-b' })
+      expect(rig.openFailure()).toMatchObject({
+        reason:
+          failure === 'different account' ? 'accountSwitchInProgress' : 'historyInOtherAccount'
+      })
+      expect(rig.sent('session/new')).toEqual([])
+      expect(rig.sent('session/prompt')).toEqual([])
+    } finally {
+      binding.mockRestore()
+      await rm(home, { recursive: true, force: true })
+    }
+  }
+)
 
 it('refuses a new start while its sign-in changes, and stops one already starting', async () => {
   const gate = ANTIGRAVITY.launchGate!
