@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { isDaemonRequestFrame, isHelloFrame } from '../daemon/daemon-client-frame-guards'
 import { getDaemonRuntimeDir } from '../daemon/daemon-launch-paths'
+import { stopNewerDaemonWithoutRelayReaders } from '../daemon/daemon-newer-relay-custody'
 import { PROVIDER_RELAY_PROTOCOL_VERSION } from '../daemon/daemon-provider-relay-protocol'
 import { ensureDaemonSocketDir } from '../daemon/daemon-socket-endpoint-path'
 import { getDaemonSocketPath, getDaemonTokenPath } from '../daemon/daemon-spawner'
@@ -146,6 +147,41 @@ it('returns incapable for old or unattachable versions and an authenticated host
   await expect(connectProviderRelayChannel(PROTOCOL_VERSION + 1)).resolves.toBeNull()
   await serveProfileDaemon({ relay: false, acpPrompt: true })
   await expect(connectProviderRelayChannel()).resolves.toBeNull()
+})
+
+it('reopens a newer daemon only for its authenticated recorded lease and holds its terminals', async () => {
+  const version = PROTOCOL_VERSION + 1
+  await serveProfileDaemon({ version })
+  await expect(connectProviderRelayChannel(version)).resolves.toBeNull()
+  await expect(connectProviderRelayChannel(version, undefined, 'another-start')).rejects.toThrow(
+    /no longer matches the recorded start/
+  )
+  const channel = await connectProviderRelayChannel(version, undefined, launchNonce)
+  if (!channel) {
+    throw new Error('The recorded relay generation was not connected')
+  }
+  const runtime = getDaemonRuntimeDir()
+  const kill = vi.fn(async () => true)
+  try {
+    await expect(channel.list()).resolves.toEqual({ relays: [] })
+    await expect(
+      channel.spawn({ command: 'unused', args: [], cwd: runtime, env: {} }, 'new')
+    ).rejects.toThrow(/only reconnects existing chats/)
+    await expect(stopNewerDaemonWithoutRelayReaders(runtime, version, kill)).resolves.toBe(false)
+    expect(kill).not.toHaveBeenCalled()
+  } finally {
+    channel.disconnect()
+  }
+  const stop = Promise.withResolvers<boolean>()
+  const reopening = stopNewerDaemonWithoutRelayReaders(runtime, version, () => stop.promise)
+  try {
+    await expect(connectProviderRelayChannel(version, undefined, launchNonce)).rejects.toThrow(
+      /newer daemon is being stopped/
+    )
+  } finally {
+    stop.resolve(true)
+    await expect(reopening).resolves.toBe(true)
+  }
 })
 
 it('does not turn a missing exact-version endpoint into an incapable host', async () => {
