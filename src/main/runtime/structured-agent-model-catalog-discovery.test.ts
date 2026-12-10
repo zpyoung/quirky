@@ -90,6 +90,7 @@ describe('the model catalog contract on every registration', () => {
     )
     expect([...listsInChatFolder].sort()).toEqual([
       'copilot',
+      'hermes',
       'kimi',
       'omp',
       'opencode',

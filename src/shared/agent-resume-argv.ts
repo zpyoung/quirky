@@ -1,4 +1,5 @@
 import type { AgentProviderSessionMetadata, ResumableTuiAgent } from './agent-session-resume'
+import { hermesStateDbProfileArgs } from './hermes-state-db-path'
 
 /** The argv that re-enters an existing session, per agent. Split from
  *  `agent-session-resume.ts` so adding an agent does not push that module past its line
@@ -88,7 +89,9 @@ export function getAgentResumeArgv(
     case 'kiro':
       return providerSession.key === 'session_id' ? ['kiro-cli', '--resume-id', id] : null
     case 'hermes':
-      return providerSession.key === 'session_id' ? ['hermes', '--resume', id] : null
+      return providerSession.key === 'session_id'
+        ? ['hermes', ...hermesStateDbProfileArgs(providerSession.transcriptPath), '--resume', id]
+        : null
   }
 }
 

@@ -130,6 +130,7 @@ export function structuredAdoptionConflictError(
 export async function resolveStructuredAgentSessionAdoption(input: {
   providerSessionId: string
   candidateAccountHomes: readonly AgentSessionAccountHome[]
+  requireUniqueMatch?: true
   resolveTranscript: (args: {
     providerSessionId: string
     accountHome: AgentSessionAccountHome
@@ -140,6 +141,7 @@ export async function resolveStructuredAgentSessionAdoption(input: {
   workspaceCwd: string
 }): Promise<StructuredAgentSessionAdoption> {
   const seen: AgentSessionAccountHome[] = []
+  let match: StructuredAgentSessionAdoption | null = null
   for (const accountHome of input.candidateAccountHomes) {
     if (seen.some((home) => agentSessionAccountHomesEqual(home, accountHome))) {
       continue
@@ -152,8 +154,21 @@ export async function resolveStructuredAgentSessionAdoption(input: {
       workspaceCwd: input.workspaceCwd
     })
     if (transcriptPath) {
-      return { accountHome, transcriptPath }
+      if (!input.requireUniqueMatch) {
+        return { accountHome, transcriptPath }
+      }
+      if (match) {
+        throw agentSessionRefusalError(
+          'agent_session_identity_required',
+          { reason: 'transcriptUnreadable' },
+          'More than one account holds this conversation ID.'
+        )
+      }
+      match = { accountHome, transcriptPath }
     }
+  }
+  if (match) {
+    return match
   }
   // Refuse rather than fall back to the default home. Resuming under a home that does not hold the
   // conversation is how a "resume" silently becomes a blank chat wearing the old chat's name.

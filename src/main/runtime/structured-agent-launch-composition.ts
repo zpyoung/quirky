@@ -28,7 +28,10 @@ import {
 import { resolveAgentSessionLaunchDirectory } from './agent-session-launch-directory'
 import type { AgentSessionRecordStore } from './agent-session-record-store'
 import type { StructuredAgentAdapterContext } from './structured-agent-runtime-registrations'
-import { sealStructuredSessionChild } from './structured-session-child-env'
+import {
+  sealStructuredSessionChild,
+  withoutStructuredSessionCaller
+} from './structured-session-child-env'
 import type { WorktreePortBlock } from '../../shared/worktree/port-block-types'
 import { applyPortBlockEnv } from '../ports/worktree-port-blocks'
 import {
@@ -253,7 +256,8 @@ async function composedPart<L>(
 export function composeStructuredLaunch<L>(
   definition: StructuredAgentDefinition,
   sources: StructuredAgentLaunchSources,
-  part: StructuredAgentLaunchPartResolver<L>
+  part: StructuredAgentLaunchPartResolver<L>,
+  sharedToolProcess?: true
 ): StructuredAgentLaunchResolver<L> {
   return async ({ identity, spawnToken, permissionMode }) => {
     const { launch, cwd, env, inheritedEnvToDelete, cliRuntimeCommand } = await composedPart(
@@ -270,6 +274,9 @@ export function composeStructuredLaunch<L>(
       inheritedEnvToDelete,
       ...(cliRuntimeCommand ? { cliRuntimeCommand } : {})
     })
+    if (sharedToolProcess) {
+      return { ...launch, cwd, ...withoutStructuredSessionCaller(child) }
+    }
     return {
       ...launch,
       cwd,

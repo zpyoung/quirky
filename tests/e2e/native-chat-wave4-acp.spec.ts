@@ -8,14 +8,21 @@ import { chatComposer, chatSendButton, chatView } from './helpers/native-chat-vi
 
 const cases = [
   { agent: 'kimi', label: 'Kimi', ask: 'default' },
-  { agent: 'copilot', label: 'GitHub Copilot', ask: 'off' }
+  { agent: 'copilot', label: 'GitHub Copilot', ask: 'off' },
+  { agent: 'cursor', label: 'Cursor', ask: 'ask' },
+  { agent: 'hermes', label: 'Hermes', ask: 'ask' }
 ] as const
 
 const test = base.extend<{ acpCommands: Record<(typeof cases)[number]['agent'], string> }>({
   // oxlint-disable-next-line no-empty-pattern -- Playwright fixture callbacks destructure the inputs.
   acpCommands: async ({}, provideFixture) => {
     const dir = await mkdtemp(join(tmpdir(), 'quirky-wave4-acp-'))
-    const command = { kimi: join(dir, 'kimi'), copilot: join(dir, 'copilot') }
+    const command = {
+      kimi: join(dir, 'kimi'),
+      copilot: join(dir, 'copilot'),
+      cursor: join(dir, 'cursor-agent'),
+      hermes: join(dir, 'hermes')
+    }
     const quote = (arg: string) => `'${arg.replaceAll("'", "'\\''")}'`
     const script = quote(resolve('tests/e2e/fixtures/wave4-acp-stub.cjs'))
     try {

@@ -470,8 +470,7 @@ describe('adopting a conversation recorded outside Quirky', () => {
       runtime.resolveStructuredAgentSessionCreateIntent({
         envelope: { sessionId: 'session-1', clientOperationId: 'operation-1' },
         worktree: 'id:workspace-1',
-        // Every registered agent adopts; an unregistered one has no importer.
-        agent: 'hermes',
+        agent: 'cursor',
         resumeFrom: { providerSessionId: 'provider-1' }
       })
     ).rejects.toMatchObject({

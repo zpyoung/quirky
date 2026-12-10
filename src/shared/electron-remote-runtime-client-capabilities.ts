@@ -25,7 +25,10 @@ import {
 import { AGENT_SESSION_CREATE_MESSAGE_RUNTIME_CAPABILITY } from './agent-session-create-capabilities'
 import { AGENT_SESSION_OPTIONAL_MODEL_CLIENT_CAPABILITY } from './agent-session-optional-model-capability'
 import { AGENT_SESSION_REVIEW_CARDS_CAPABILITY } from './native-chat-review'
-import { KIMI_COPILOT_CHAT_CAPABILITY } from './structured-agent-session-surface-capabilities'
+import {
+  CURSOR_HERMES_CHAT_CAPABILITY,
+  KIMI_COPILOT_CHAT_CAPABILITY
+} from './structured-agent-session-surface-capabilities'
 
 // Electron clients can decode client-hosted page placement; becoming a page
 // host still requires the separate authenticated browser-client lease.
@@ -48,6 +51,7 @@ export const ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES = [
   STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY,
   PI_STRUCTURED_DIALOGS_RUNTIME_CAPABILITY,
   KIMI_COPILOT_CHAT_CAPABILITY,
+  CURSOR_HERMES_CHAT_CAPABILITY,
   // The desktop picks each launch's mode from its own settings before asking the host.
   STRUCTURED_AGENT_SESSION_CLIENT_LAUNCH_MODE_CAPABILITY,
   // The renderer shows a chat row as Chat with its engine as detail.

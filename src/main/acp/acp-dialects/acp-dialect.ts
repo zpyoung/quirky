@@ -11,7 +11,7 @@ import type { AcpAgentError } from '../acp-errors'
 import type { AgentSessionOptionChoice } from '../../../shared/agent-session-wire'
 import type {
   AvailableCommand,
-  ClientCapabilities,
+  InitializeRequest,
   ModelInfo,
   ToolCallUpdate
 } from '../generated/acp-protocol.generated'
@@ -60,6 +60,7 @@ export type AcpDialectNotification =
       end?: { stopReason: string; durationMs?: number; failureDetail?: string }
       /** The provider's own words for why `turn` failed, sent apart from its end. */
       failureDetail?: string
+      replyFailure?: { detail: string; notSignedIn?: true }
       usage?: AgentSessionContextUsage
       backgroundTasks?: AcpBackgroundTaskUpdate[]
       subagents?: AcpSubagentUpdate[]
@@ -68,11 +69,30 @@ export type AcpDialectNotification =
 /** How a `/compact` the agent ended normally went, read from its reply; absent compacted. */
 export type AcpCompactionReply = { outcome: 'skipped' | 'failed'; detail: string }
 
+export type AcpListedChatModel = {
+  model: string
+  effort?: string
+  fastMode?: 'true' | 'false'
+  thinking?: string
+}
+
 /** Hooks interpret extensions; lifecycle and row identity stay shared. */
 export type AcpDialect = {
-  clientCapabilities?: Pick<ClientCapabilities, 'elicitation'>
+  clientCapabilities?: InitializeRequest['clientCapabilities']
   permissionConfig?: { category: string; defaultId: string }
   skillDescription?(command: AvailableCommand): string | null
+  stderrDiagnostic?(tail: string): string
+  sessionlessRequests?: readonly string[]
+  modelConfirmation?(method: string, params: unknown): boolean
+  withdrawRequestsOnPromptEnd?: true
+  fastConfigId?: string
+  thinkingConfigId?: string
+  newSessionModel?: string
+  chatModelIds?: ReadonlyMap<string, string>
+  chatEffortIds?: ReadonlyMap<string, string>
+  unlistedChatModel?(value: string, models: readonly { id: string }[]): AcpListedChatModel | null
+  reopenMovesSession?: true
+  compactCommand?: string
   subagentStop?: {
     /** Missing required target: proves the route exists without addressing any child. */
     probe: { method: string; params: unknown }

@@ -64,7 +64,12 @@ export async function observeStructuredAgentLaunch(
     { env: ({ env }) => env, cwd: once }
   )
   return observeAgentCliVersion(
-    { program: launch.command, cwd: await once(), env: launch.env },
+    {
+      program: launch.command,
+      cwd: await once(),
+      env: launch.env,
+      ...(check.versionArgs ? { versionArgs: check.versionArgs } : {})
+    },
     check.supportsVersion,
     (version) => noteObservedAgentCliVersion(agent, version)
   )

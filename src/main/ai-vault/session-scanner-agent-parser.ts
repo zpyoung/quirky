@@ -11,9 +11,12 @@ import { parseMessageGraphSessionFile, parseRovoSessionFile } from './session-sc
 import { parseKimiSessionFile } from './session-scanner-kimi-parser'
 import { parseMuseSessionFile } from './session-scanner-muse-parser'
 import { splitOpenCodeSqliteCandidate } from './session-scanner-opencode-sqlite-paths'
+import { splitHermesStateDbPath } from '../../shared/hermes-state-db-path'
 import { parseJcodeSessionFile } from './session-scanner-jcode-parser'
 import { parseKiroSessionFile } from './session-scanner-kiro-parser'
 import {
+  captureHermesSqliteSessionViaWorker,
+  parseHermesSqliteSessionViaWorker,
   captureOpenCodeSqliteSessionViaWorker,
   captureOpenCode2SqliteSessionViaWorker,
   captureZcodeSqliteSessionViaWorker,
@@ -44,7 +47,7 @@ async function readOpenCodeSqliteCandidate(
   platform: NodeJS.Platform,
   messages?: TranscriptMessageSink,
   signal?: AbortSignal,
-  agent?: 'opencode2' | 'zcode'
+  agent?: 'opencode2' | 'zcode' | 'hermes'
 ): Promise<AiVaultSession | null> {
   throwIfSignalAborted(signal)
   const request = { ...sqliteCandidate, platform, signal }
@@ -54,7 +57,9 @@ async function readOpenCodeSqliteCandidate(
         ? parseOpenCode2SqliteSessionViaWorker
         : agent === 'zcode'
           ? parseZcodeSqliteSessionViaWorker
-          : parseOpenCodeSqliteSessionViaWorker
+          : agent === 'hermes'
+            ? parseHermesSqliteSessionViaWorker
+            : parseOpenCodeSqliteSessionViaWorker
     const session = await parse(request)
     throwIfSignalAborted(signal)
     return session
@@ -64,7 +69,9 @@ async function readOpenCodeSqliteCandidate(
       ? captureOpenCode2SqliteSessionViaWorker
       : agent === 'zcode'
         ? captureZcodeSqliteSessionViaWorker
-        : captureOpenCodeSqliteSessionViaWorker
+        : agent === 'hermes'
+          ? captureHermesSqliteSessionViaWorker
+          : captureOpenCodeSqliteSessionViaWorker
   const result = await capture(request)
   for (const message of result.messages) {
     throwIfSignalAborted(signal)
@@ -141,8 +148,12 @@ export async function parseAgentSessionFile(
     }
     case 'grok':
       return parseGrokSessionFile(candidate.file, platform, messages)
-    case 'hermes':
-      return parseHermesSessionFile(candidate.file, platform, messages, signal)
+    case 'hermes': {
+      const sqlite = splitHermesStateDbPath(candidate.file.path)
+      return sqlite
+        ? readOpenCodeSqliteCandidate(sqlite, platform, messages, signal, 'hermes')
+        : parseHermesSessionFile(candidate.file, platform, messages, signal)
+    }
     case 'rovo':
       return parseRovoSessionFile(candidate.file, platform, messages)
     case 'openclaw':

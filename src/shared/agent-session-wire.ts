@@ -401,6 +401,8 @@ export type AgentSessionModelOption = {
   description?: string
   isDefault: boolean
   defaultEffort?: string
+  /** The model's own default Fast setting, independent of the account's preference. */
+  defaultFastMode?: boolean
   efforts: AgentSessionOptionChoice[]
   /** Provider catalog fact. Absent means the host could not determine support. */
   supportsFastMode?: boolean

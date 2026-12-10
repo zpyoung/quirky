@@ -7,6 +7,7 @@ import { openCodeTranscriptPageLimit } from '../../shared/opencode-transcript-pa
 import type { SessionFileCandidate } from './session-scanner-types'
 import type { OpenCodeSqliteCaptureValue } from './session-scanner-opencode-sqlite-worker-protocol'
 import { splitOpenCodeSqliteCandidate } from './session-scanner-opencode-sqlite-paths'
+import { splitHermesStateDbPath } from '../../shared/hermes-state-db-path'
 import { OpenCodeSqliteWorkerClient } from './session-scanner-opencode-sqlite-worker-client'
 import { findForeignSqliteReaderEntry } from '../foreign-sqlite-readers/foreign-sqlite-reader-entry-path'
 import { noteAiVaultScanDatabases, openAiVaultScanSource } from './ai-vault-scan-progress'
@@ -138,7 +139,13 @@ async function listForHost(
   try {
     const candidates = await listCandidatesForHost({ ...args, issues })
     // A database counts once it holds this agent's sessions: OpenCode 1 and 2 share one file.
-    const dbPaths = candidates.map((c) => splitOpenCodeSqliteCandidate(c.file.path, agent)?.dbPath)
+    const dbPaths = candidates.map(
+      ({ file }) =>
+        (agent === 'hermes'
+          ? splitHermesStateDbPath(file.path)
+          : splitOpenCodeSqliteCandidate(file.path, agent)
+        )?.dbPath
+    )
     if (!scoped) {
       noteAiVaultScanDatabases(args.signal, agent, new Set(dbPaths.filter(Boolean)).size)
     }
@@ -224,6 +231,36 @@ export async function readOpenCodeTranscriptSignalViaWorker(
   )
   if (value !== null && !('messageCount' in value)) {
     throw new Error('Invalid OpenCode transcript signal')
+  }
+  return value
+}
+
+export function listHermesSqliteSessionsViaWorker(args: SqliteListArgs) {
+  return listForHost({ ...args, agent: 'hermes' })
+}
+
+export function parseHermesSqliteSessionViaWorker(args: SqliteParseArgs) {
+  return parseForHost({ ...args, agent: 'hermes' })
+}
+
+export function captureHermesSqliteSessionViaWorker(args: SqliteCaptureArgs) {
+  return captureForHost({ ...args, agent: 'hermes' })
+}
+
+export async function hasHermesSessionViaWorker(args: { dbPath: string; sessionId: string }) {
+  return (await getSharedClient().readHermesHistory({ ...args, kind: 'hermes-exists' })) === true
+}
+
+export async function readHermesChatTranscriptViaWorker(
+  args: { dbPath: string; sessionId: string },
+  signal?: AbortSignal
+) {
+  const value = await getSharedClient().readHermesHistory(
+    { ...args, kind: 'hermes-transcript' },
+    signal
+  )
+  if (typeof value === 'boolean') {
+    throw new Error('Invalid Hermes transcript')
   }
   return value
 }

@@ -130,14 +130,26 @@ export async function acquireAcpStructuredSession(input: {
   const handlers: AcpAgentConnectionOptions = {
     clientInfo: { name: 'quirky', version: '1' },
     clientCapabilities: spec.dialect.clientCapabilities,
+    stderrDiagnostic: spec.dialect.stderrDiagnostic,
     ...(spec.signIn ? { signIn: spec.signIn } : {}),
     onPermission: (request, context) => {
+      if (
+        prompts.modelWritePending &&
+        !isConsultPeerSession(sessionId) &&
+        spec.dialect.modelConfirmation?.('session/request_permission', request)
+      ) {
+        return prompts
+          .handle('session/request_permission', request, context, true)
+          .then((reply) => RequestPermissionResponseSchema.parse(reply))
+      }
       if (!isAcpReadySession(session) || !session.turns?.acceptsRequests) {
         // No prompt of Quirky's runs (a turn the agent began itself included), or a Stop or steer
         // is cutting it short: nobody is there to ask.
         return { outcome: { outcome: 'cancelled' } }
       }
-      const providerEnforcesPermission = Boolean(session.spec.permissionModeConfig)
+      const permission = session.spec.permissionModeConfig
+      const providerEnforcesPermission =
+        permission !== undefined && !permission.fullAccessAnswersRequests
       // A peer is never asked about: its gate answers before brainstorm, full access or a prompt.
       if (isConsultPeerSession(sessionId)) {
         const answered = acpPeerPermissionResponse(request, launch.spec.dialect)

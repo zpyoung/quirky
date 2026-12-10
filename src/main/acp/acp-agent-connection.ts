@@ -31,6 +31,7 @@ export type AcpAgentConnectionOptions = Omit<AcpSessionRuntimeOptions, 'peer'> &
   /** Any stdout or stderr chunk from the child. */
   onOutput?: () => void
   signIn?: AcpSignInWatch
+  stderrDiagnostic?: (tail: string) => string
 }
 
 /** The execution host owns the child and protocol lifetime; the adapter owns turns and Stop. */
@@ -44,6 +45,7 @@ export function createAcpAgentConnection(
 
 export class AcpAgentConnection extends AcpSessionRuntime {
   private readonly managed: ManagedProviderProcess
+  private readonly stderrDiagnostic?: (tail: string) => string
   private readonly lifecycle: { closing: boolean; error?: Error }
   private readonly diagnoseLifecycle: (message: string) => void
   readonly spawned: Promise<void>
@@ -116,6 +118,7 @@ export class AcpAgentConnection extends AcpSessionRuntime {
       }
     })
     this.managed = managed
+    this.stderrDiagnostic = options.stderrDiagnostic
     this.lifecycle = lifecycle
     this.diagnoseLifecycle = diagnose
     const { child } = managed
@@ -146,7 +149,7 @@ export class AcpAgentConnection extends AcpSessionRuntime {
     managed.onExit((exit) => {
       const error =
         lifecycle.error ??
-        new AcpConnectionClosedError(managed.stderrTail().trim() || `${launch.command} exited`)
+        new AcpConnectionClosedError(this.stderrTail() || `${launch.command} exited`)
       super.close(error)
       try {
         options.onExit?.(error, { expected: lifecycle.closing, exit })
@@ -180,7 +183,8 @@ export class AcpAgentConnection extends AcpSessionRuntime {
   }
 
   stderrTail(): string {
-    return this.managed.stderrTail().trim()
+    const tail = this.managed.stderrTail()
+    return this.stderrDiagnostic?.(tail) ?? tail.trim()
   }
 
   onExit(listener: (exit: ProviderProcessExit) => void): void {

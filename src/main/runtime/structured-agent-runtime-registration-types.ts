@@ -48,6 +48,7 @@ export type StructuredAgentAccountHomeRequest = {
   purpose: 'launch' | 'read'
   /** The launch's workspace directory on this host; a read has none. */
   workspacePath: (() => Promise<string>) | null
+  launchArgs?: () => readonly string[]
 }
 
 /** What resolving an account may ask of the runtime around it. */
@@ -75,6 +76,7 @@ export type StructuredAgentLaunchCheck = {
   ) => { command: string; env: Record<string, string> }
   /** Whether a release that binary prints on `--version` runs a structured chat. */
   supportsVersion: (version: string) => boolean
+  versionArgs?: readonly string[]
 }
 
 export type StructuredAgentRuntimeMetadata = StructuredAgentCliConversations & {

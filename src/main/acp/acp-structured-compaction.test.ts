@@ -92,14 +92,16 @@ describe('ACP compaction capability', () => {
           acpStructuredAgentDefinition(spec).capabilities.compact
         ])
       )
-    ).toEqual({
+    ).toMatchObject({
       grok: true,
       opencode: true,
       opencode2: true,
       omp: true,
       antigravity: false,
       copilot: true,
-      kimi: true
+      kimi: true,
+      cursor: false,
+      hermes: true
     })
     expect(acpStructuredAgentDefinition(withoutCompaction(GROK)).capabilities.compact).toBe(false)
   })

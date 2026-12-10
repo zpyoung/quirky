@@ -6,10 +6,7 @@ import { LOCAL_EXECUTION_HOST_ID, toRuntimeExecutionHostId } from '../../../shar
 import { STRUCTURED_AGENT_SESSION_AVAILABILITY_RUNTIME_CAPABILITY } from '../../../shared/protocol-version'
 import type { RuntimeClientTarget } from '../../../shared/runtime-client-target'
 import { lastVerifiedRuntimeStatus } from '../../../shared/runtime-host-status'
-import {
-  KIMI_COPILOT_CHAT_CAPABILITY,
-  KIMI_COPILOT_CHAT_ENGINES
-} from '../../../shared/structured-agent-session-surface-capabilities'
+import { chatEnginesNeedingHostUpdate } from '../../../shared/structured-agent-session-surface-capabilities'
 import { useHostStructuredAgentsVersion } from '@/lib/chat-provider-agents'
 import { useAppStore } from '@/store'
 import type { HostStructuredAgentAvailability } from './host-structured-agent-availability'
@@ -138,12 +135,14 @@ export function useSwitchableHarnesses(
       : null
   )
   const registered = readHostStructuredAgentsForRuntime(executionHostId, facts.runtimeId)
-  const unsupportedEngines =
-    facts.capabilities && !facts.capabilities.includes(KIMI_COPILOT_CHAT_CAPABILITY)
-      ? KIMI_COPILOT_CHAT_ENGINES
-      : undefined
+  const capabilities = facts.capabilities
   return useMemo(
-    () => buildSwitchableHarnesses({ registered, availability, unsupportedEngines }),
-    [registered, availability, unsupportedEngines]
+    () =>
+      buildSwitchableHarnesses({
+        registered,
+        availability,
+        unsupportedEngines: capabilities ? chatEnginesNeedingHostUpdate(capabilities) : undefined
+      }),
+    [registered, availability, capabilities]
   )
 }
