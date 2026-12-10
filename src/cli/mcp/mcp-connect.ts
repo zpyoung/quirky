@@ -1,0 +1,141 @@
+// `quirky mcp connect <id>`: what an agent's MCP config runs for a host server with saved values.
+// It asks this host's running Quirky for the server as this session gets it and bridges the
+// agent's stdio to it. Stdout carries only the MCP protocol; a failure is one line on stderr.
+import type { JSONRPCMessage } from '@modelcontextprotocol/sdk/types.js'
+import type { McpServerConnection } from '../../shared/mcp-servers/mcp-servers'
+import { readQuirkyCliVersion } from '../cli-version'
+import type { RuntimeClient } from '../runtime-client'
+import { spawnProcess } from '@quirky/process-host'
+
+type ConnectRequest = { id: string; agent: string; workspaceId: string | null; cwd: string }
+
+function stdinEnded(): Promise<void> {
+  return new Promise((resolve) => {
+    process.stdin.once('end', () => resolve())
+    process.stdin.once('close', () => resolve())
+  })
+}
+
+/** A server that's off for this session answers with no tools, so the agent never shows it failing. */
+async function serveNoTools(): Promise<void> {
+  const { Server } = await import('@modelcontextprotocol/sdk/server/index.js')
+  const { StdioServerTransport } = await import('@modelcontextprotocol/sdk/server/stdio.js')
+  const server = new Server(
+    { name: 'quirky', version: readQuirkyCliVersion() ?? '0.0.0' },
+    { capabilities: {} }
+  )
+  const ended = stdinEnded()
+  await server.connect(new StdioServerTransport())
+  await ended
+  await server.close()
+}
+
+function runCommand(
+  connection: Extract<McpServerConnection, { command: string }>,
+  cwd: string
+): Promise<number> {
+  const child = spawnProcess({
+    program: connection.command,
+    args: connection.args,
+    cwd,
+    env: { ...process.env, ...connection.env },
+    stdio: 'inherit',
+    timeoutMs: null
+  })
+  const forward = (signal: NodeJS.Signals) => () => child.kill(signal)
+  process.on('SIGTERM', forward('SIGTERM'))
+  process.on('SIGINT', forward('SIGINT'))
+  return new Promise((resolve) => {
+    child.once('error', (error) => {
+      process.stderr.write(`quirky mcp connect: ${error.message}\n`)
+      resolve(1)
+    })
+    child.once('exit', (code, signal) => resolve(code ?? (signal ? 1 : 0)))
+  })
+}
+
+/** An HTTP error's text without any URL, which can carry a key the host list keeps sealed. */
+function withoutUrls(error: unknown): string {
+  const text = error instanceof Error ? error.message : String(error)
+  return text.replace(/https?:\/\/\S+/gi, '<server URL>')
+}
+
+function isRequest(message: JSONRPCMessage): message is JSONRPCMessage & {
+  id: string | number
+  method: string
+} {
+  return 'method' in message && 'id' in message
+}
+
+async function bridgeHttp(
+  connection: Extract<McpServerConnection, { url: string }>
+): Promise<void> {
+  const { StdioServerTransport } = await import('@modelcontextprotocol/sdk/server/stdio.js')
+  const { StreamableHTTPClientTransport } =
+    await import('@modelcontextprotocol/sdk/client/streamableHttp.js')
+  const stdio = new StdioServerTransport()
+  const http = new StreamableHTTPClientTransport(new URL(connection.url), {
+    requestInit: { headers: connection.headers }
+  })
+  const ended = stdinEnded()
+  http.onmessage = (message) => {
+    void stdio.send(message)
+  }
+  http.onerror = (error) => {
+    process.stderr.write(`quirky mcp connect: ${withoutUrls(error)}\n`)
+  }
+  stdio.onmessage = (message) => {
+    http.send(message).catch((error: unknown) => {
+      // A request the server never answered would leave the agent waiting forever.
+      if (isRequest(message)) {
+        void stdio.send({
+          jsonrpc: '2.0',
+          id: message.id,
+          error: { code: -32000, message: withoutUrls(error) }
+        })
+      }
+    })
+  }
+  await http.start()
+  await stdio.start()
+  await ended
+  await http.terminateSession().catch(() => {})
+  await http.close()
+  await stdio.close()
+}
+
+async function readConnection(
+  client: RuntimeClient,
+  request: ConnectRequest
+): Promise<McpServerConnection> {
+  if (client.isRemote) {
+    // Saved values are this host's; a session never reaches them through another one.
+    return { on: false }
+  }
+  const response = await client.call<McpServerConnection>('mcpServers.connect', {
+    id: request.id,
+    agent: request.agent,
+    workspaceId: request.workspaceId
+  })
+  return response.result
+}
+
+export async function runMcpConnect(client: RuntimeClient, request: ConnectRequest): Promise<void> {
+  try {
+    const connection = await readConnection(client, request)
+    if (!connection.on) {
+      await serveNoTools()
+      return
+    }
+    if ('command' in connection) {
+      process.exitCode = await runCommand(connection, request.cwd)
+      return
+    }
+    await bridgeHttp(connection)
+  } catch (error) {
+    // Quirky isn't running or refused: the agent shows this server as failed to start.
+    const reason = withoutUrls(error)
+    process.stderr.write(`quirky mcp connect: ${reason}\n`)
+    process.exitCode = 1
+  }
+}
