@@ -9,6 +9,7 @@ import {
 const GAP = 4
 const CENTER_MIN_WIDTH = 240
 const CENTER_MIN_HEIGHT = 120
+const COMPACT_FRAME_WIDTH = 560
 
 type DockRect = { left: number; top: number; width: number; height: number }
 export type DockHandle = {
@@ -28,8 +29,9 @@ export function dockGeometry(
   width: number,
   height: number
 ) {
-  const hasLeft = Boolean(open['left-top'] || open['left-bottom'])
-  const hasRight = Boolean(open['right-top'] || open['right-bottom'])
+  const showColumns = width >= COMPACT_FRAME_WIDTH
+  const hasLeft = showColumns && Boolean(open['left-top'] || open['left-bottom'])
+  const hasRight = showColumns && Boolean(open['right-top'] || open['right-bottom'])
   const hasBottom = Boolean(open['bottom-left'] || open['bottom-right'])
   const sideBudget = Math.max(
     0,

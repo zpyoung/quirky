@@ -68,8 +68,12 @@ export default function TabGroupPanel({
   isTabDragActive?: boolean
   hoveredTabInsertion?: HoveredTabInsertion | null
 }): React.JSX.Element {
-  const rightSidebarOpen = useAppStore((state) => state.rightSidebarOpen)
-  const sidebarOpen = useAppStore((state) => state.sidebarOpen)
+  const rightSidebarOpen = useAppStore(
+    (state) => state.desktopDockSlots !== undefined || state.rightSidebarOpen
+  )
+  const sidebarOpen = useAppStore(
+    (state) => state.desktopDockSlots !== undefined || state.sidebarOpen
+  )
   const model = useTabGroupWorkspaceModel({ groupId, worktreeId })
   useHiddenSessionTabGuard({ groupId, worktreeId })
   const {

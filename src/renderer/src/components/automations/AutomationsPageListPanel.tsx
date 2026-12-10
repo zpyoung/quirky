@@ -2,14 +2,21 @@ import React from 'react'
 import type { AutomationsPageController } from './use-automations-page-controller'
 import { AutomationsListPanel } from './AutomationsListPanel'
 import { nextAutomationListSort } from './automation-list-view'
+import { getRepoExecutionHostId } from '../../../../shared/execution-host'
+import { translate } from '@/i18n/i18n'
+import { useRailPageMode } from '@/components/rail-page/rail-page-mode'
+import { automationHostLoadSummaryMessage } from './AutomationHostFilterNotice'
 
 export function AutomationsPageListPanel({
   controller,
-  onOpenDetail
+  onOpenDetail,
+  notice
 }: {
   controller: AutomationsPageController
   onOpenDetail: () => void
+  notice?: React.ReactNode
 }): React.JSX.Element {
+  const railPage = useRailPageMode()
   const {
     store,
     local,
@@ -26,6 +33,7 @@ export function AutomationsPageListPanel({
     projectHostSetups,
     repoMap,
     worktreeMap,
+    repoForRow,
     sshConnectionStates,
     runtimeStatusByEnvironmentId
   } = store
@@ -55,8 +63,67 @@ export function AutomationsPageListPanel({
       hostCatalog.selectHost({ kind: 'all' })
     }
   }
+  const { failedHostCount, totalHostCount } = hostCatalog.loadCounts
+  const catalogLoading =
+    railPage &&
+    hostCatalog.entries.some(
+      (entry) => entry.catalogState !== 'removed' && entry.authorityHealth === 'loading'
+    )
+  const railBusy = isLoading || catalogLoading || list.scopedExternal.loading
+  const catalogComplete =
+    railPage &&
+    !railBusy &&
+    hostCatalog.resolution.effective.kind === 'all' &&
+    !listFilter.hostStableKeys?.length &&
+    failedHostCount === 0 &&
+    list.scopedExternal.failures.length === 0 &&
+    hostCatalog.entries.every(
+      (entry) => entry.catalogState === 'removed' || entry.catalogState === 'authoritative'
+    )
+  const projectCount = React.useMemo(() => {
+    if (
+      !catalogComplete ||
+      list.externalAutomationEntries.length > 0 ||
+      list.visibleRows.length === 0
+    ) {
+      return null
+    }
+    const projects = new Set<string>()
+    for (const row of list.visibleRows) {
+      const repo = repoForRow(row)
+      if (!repo) {
+        return null
+      }
+      projects.add(JSON.stringify([getRepoExecutionHostId(repo), repo.id]))
+    }
+    return projects.size
+  }, [catalogComplete, list.externalAutomationEntries.length, list.visibleRows, repoForRow])
+  const loadError =
+    railPage && hostCatalog.resolution.effective.kind === 'all'
+      ? (automationHostLoadSummaryMessage(failedHostCount, totalHostCount) ??
+        list.externalManagersUncheckedNotice ??
+        (!hasListItems && !railBusy && local.failedAuthorityKeys.size > 0
+          ? translate(
+              'auto.components.automations.AutomationsPage.loadFailed',
+              'Could not load automations.'
+            )
+          : null))
+      : null
   return (
     <AutomationsListPanel
+      rail={
+        railPage
+          ? {
+              count: catalogComplete
+                ? list.visibleRows.length + list.externalAutomationEntries.length
+                : null,
+              projectCount,
+              loading: railBusy && !hasListItems && !loadError,
+              loadError,
+              notice
+            }
+          : undefined
+      }
       hasListItems={hasListItems}
       hasFilteredListItems={hasFilteredListItems}
       listSearchQuery={listSearchQuery}
@@ -86,7 +153,7 @@ export function AutomationsPageListPanel({
       relativeNow={relativeNow}
       repoMap={repoMap}
       worktreeMap={worktreeMap}
-      repoForRow={store.repoForRow}
+      repoForRow={repoForRow}
       worktreeForRow={store.worktreeForRow}
       projectHostSetups={projectHostSetups}
       sshConnectionStates={sshConnectionStates}
@@ -110,7 +177,7 @@ export function AutomationsPageListPanel({
         hostCatalog.refreshHosts()
         void pageRefresh.refresh()
       }}
-      isRefreshing={isLoading}
+      isRefreshing={railPage ? railBusy : isLoading}
       onOpenRuns={() => {
         hostCatalog.selectHost({ kind: 'all' })
         setPageView('runs')

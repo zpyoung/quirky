@@ -55,6 +55,22 @@
     "hideFromStripe": "Masquer de la barre",
     "shortcut": "Raccourci…",
     "leftStripe": "Barre de gauche",
-    "rightStripe": "Barre de droite"
+    "rightStripe": "Barre de droite",
+    "account": "Compte",
+    "reloadPanel": "Recharger",
+    "noMatches": "Aucun résultat",
+    "chooseProject": "Changer de projet",
+    "chooseWorktree": "Changer d’arbre de travail",
+    "shortcutTitle": "Raccourci de {{tool}}",
+    "shortcutDescription": "Assignez un raccourci pour ouvrir ou fermer cet outil.",
+    "shortcutModifier": "Appuyez sur une touche avec Commande, Contrôle ou Option.",
+    "shortcutConflict": "Ce raccourci est déjà attribué.",
+    "removeShortcut": "Supprimer le raccourci",
+    "loops": {
+      "start": "Démarrer une boucle",
+      "unsupportedHost": "Cet hôte ne signale pas les boucles.",
+      "empty": "Aucune boucle en cours",
+      "revealFailed": "Impossible d’ouvrir le terminal de la boucle. Sélectionnez la boucle pour réessayer."
+    }
   }
 }
