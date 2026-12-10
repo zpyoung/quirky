@@ -176,9 +176,9 @@ describe('file links open beside their source', () => {
     expect(b).not.toBe(c)
   })
 
-  it('opens a second view in the neighbor when only the source holds the file', () => {
+  it('reuses the source view when only the source group holds the file', () => {
     const store = createEditorTabsStore()
-    const { a, b } = seedColumns(store, 'terminal', 'terminal', 'terminal')
+    const { a } = seedColumns(store, 'terminal', 'terminal', 'terminal')
     addEditor(store, '/repo/link.ts', a)
     store.getState().activateTab('source')
 
@@ -186,9 +186,9 @@ describe('file links open beside their source', () => {
       .getState()
       .openFileForLink(fileInput('/repo/link.ts'), {}, linkIntent(store))
 
-    expect(groupOfFile(store, '/repo/link.ts').sort()).toEqual([a, b].sort())
+    expect(groupOfFile(store, '/repo/link.ts')).toEqual([a])
     expect(store.getState().openFiles.filter((f) => f.filePath === '/repo/link.ts')).toHaveLength(1)
-    expect(opened?.groupId).toBe(b)
+    expect(opened?.groupId).toBe(a)
   })
 
   it('keeps placement on the captured source when focus moves during resolution', () => {

@@ -15,6 +15,7 @@ type BrowserPageViewport = {
   chromeInset: HTMLDivElement
   /** Holds the page container and, while docked, DevTools below or beside it. */
   devToolsSplit: HTMLDivElement
+  extensionSplit: HTMLDivElement
   container: HTMLDivElement
   scroller: HTMLDivElement
   content: HTMLDivElement
@@ -125,6 +126,9 @@ export function ensureBrowserPageViewport(
   const devToolsSplit = document.createElement('div')
   devToolsSplit.className = BROWSER_DEVTOOLS_DOCK_SPLIT_CLASS_NAME
 
+  const extensionSplit = document.createElement('div')
+  extensionSplit.className = 'flex min-h-0 min-w-0 flex-1'
+
   const container = document.createElement('div')
   container.dataset.browserPageContainer = ''
   container.className = 'relative flex min-h-0 min-w-0 flex-1 overflow-hidden bg-background'
@@ -139,12 +143,21 @@ export function ensureBrowserPageViewport(
 
   scroller.appendChild(content)
   container.appendChild(scroller)
-  devToolsSplit.appendChild(container)
+  extensionSplit.appendChild(container)
+  devToolsSplit.appendChild(extensionSplit)
 
   shell.append(chromeInset, devToolsSplit)
   root.appendChild(shell)
 
-  const viewport = { shell, chromeInset, devToolsSplit, container, scroller, content }
+  const viewport = {
+    shell,
+    chromeInset,
+    devToolsSplit,
+    extensionSplit,
+    container,
+    scroller,
+    content
+  }
   browserPageViewports.set(browserPageId, viewport)
   applyViewportPresetSizeStyles(viewport, browserPageBoxSize(browserPageId))
   return viewport

@@ -14,6 +14,8 @@ function cssAttributeString(value: string): string {
 let pendingFocusFrameIds: number[] = []
 
 type FocusTerminalTabSurfaceOptions = {
+  allowUnscopedFallback?: boolean
+  shouldFocus?: () => boolean
   onlyIfFocusUnclaimed?: boolean
   onImeRefocusSkipped?: (activeElement: Element | null) => void
   refreshImeContext?: boolean
@@ -71,7 +73,10 @@ export function focusTerminalTabSurface(
       pendingFocusFrameIds = pendingFocusFrameIds.filter((frameId) => frameId !== secondFrameId)
       // Why: this can be queued before inline tab rename mounts. If it runs
       // afterward, focusing xterm blurs the rename input and commits it closed.
-      if (document.querySelector('[data-tab-rename-input="true"]')) {
+      if (
+        options.shouldFocus?.() === false ||
+        document.querySelector('[data-tab-rename-input="true"]')
+      ) {
         return
       }
       const escapedTabId = cssAttributeString(tabId)
@@ -114,6 +119,9 @@ export function focusTerminalTabSurface(
           }
           return
         }
+        return
+      }
+      if (options.allowUnscopedFallback === false) {
         return
       }
       const fallback = document.querySelector(

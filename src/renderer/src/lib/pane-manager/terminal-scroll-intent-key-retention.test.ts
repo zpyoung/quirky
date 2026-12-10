@@ -1,6 +1,8 @@
+// @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ManagedPaneInternal } from './pane-manager-types'
 import type { TerminalLeafId } from '../../../../shared/stable-pane-id'
+import type * as PaneTreeOps from './pane-tree-ops'
 
 const disposePane = vi.hoisted(() =>
   vi.fn((pane: ManagedPaneInternal, panes: Map<number, ManagedPaneInternal>) => {
@@ -8,9 +10,9 @@ const disposePane = vi.hoisted(() =>
   })
 )
 
-vi.mock('./pane-tree-ops', () => ({
+vi.mock('./pane-tree-ops', async (importOriginal) => ({
+  ...(await importOriginal<typeof PaneTreeOps>()),
   captureScrollState: vi.fn(),
-  findPaneChildren: vi.fn(() => []),
   promoteSibling: vi.fn(),
   removeDividers: vi.fn(),
   safeFit: vi.fn(),
@@ -54,18 +56,16 @@ function createPinnedTerminal(): TerminalScrollIntentTarget {
 }
 
 function createPane(id: number, leafId: TerminalLeafId): ManagedPaneInternal {
-  const container = {
-    classList: { contains: (className: string) => className === 'pane' },
-    dataset: { paneId: String(id), leafId },
-    parentElement: null,
-    remove: vi.fn()
-  }
+  const container = document.createElement('div')
+  container.className = 'pane'
+  container.dataset.paneId = String(id)
+  container.dataset.leafId = leafId
   return {
     id,
     leafId,
     stablePaneId: leafId,
     terminal: { focus: vi.fn() } as never,
-    container: container as unknown as HTMLElement,
+    container,
     xtermContainer: {} as never,
     dockContainer: {} as never,
     linkTooltip: {} as never,
@@ -116,6 +116,32 @@ describe('terminal scroll intent key retention', () => {
   beforeEach(() => {
     vi.clearAllMocks()
   })
+
+  it.each(['horizontal', 'vertical'])(
+    'focuses the adjoining leaf after closing a %s split pane',
+    (axis) => {
+      const unrelated = createPane(1, leafIdAt(1))
+      const far = createPane(2, leafIdAt(2))
+      const neighbor = createPane(3, leafIdAt(3))
+      const closed = createPane(4, leafIdAt(4))
+      const panes = new Map([unrelated, far, neighbor, closed].map((pane) => [pane.id, pane]))
+      const root = document.createElement('div')
+      const outer = document.createElement('div')
+      const inner = document.createElement('div')
+      outer.className = inner.className = `pane-split is-${axis}`
+      inner.append(far.container, neighbor.container)
+      outer.append(inner, closed.container)
+      root.append(unrelated.container, outer)
+      const args = { ...closeArgs(closed, panes), root, activePaneId: closed.id }
+
+      closeManagedPane(args)
+
+      expect(args.setActivePaneId).toHaveBeenCalledWith(neighbor.id)
+      expect(neighbor.terminal.focus).toHaveBeenCalledOnce()
+      expect(unrelated.terminal.focus).not.toHaveBeenCalled()
+      expect(far.terminal.focus).not.toHaveBeenCalled()
+    }
+  )
 
   it('returns both keyed maps to baseline after 200 pane open/close cycles', () => {
     const baseline = readTerminalScrollIntentKeyRetention()

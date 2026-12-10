@@ -271,13 +271,13 @@ describe('setActiveWorktree', () => {
             id: emptyGroupId,
             worktreeId: wt,
             activeTabId: null,
-            tabOrder: []
+            tabOrder: ['editor-view-1']
           }),
           makeTabGroup({
             id: editorGroupId,
             worktreeId: wt,
             activeTabId: 'editor-view-1',
-            tabOrder: ['editor-view-1']
+            tabOrder: []
           })
         ]
       },
@@ -293,6 +293,7 @@ describe('setActiveWorktree', () => {
       activeGroupIdByWorktree: { [wt]: emptyGroupId }
     })
 
+    expect(store.getState().closeEmptyGroup(wt, editorGroupId)).toBe(false)
     store.getState().closeEmptyGroup(wt, emptyGroupId)
 
     const s = store.getState()

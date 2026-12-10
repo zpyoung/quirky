@@ -11,6 +11,7 @@ import { buildRenderableRows } from '../listing/renderable-rows'
 import { useFolderWorkspacePathStatusRows } from '../listing/use-folder-path-statuses'
 import { useGroupToggleWithScrollAnchor } from './use-group-toggle'
 import { usePendingSidebarReveal } from '../navigation/use-pending-reveal'
+import { useKeepActiveRowAfterSleepFilter } from '../navigation/use-keep-active-row-after-sleep-filter'
 import { usePrimaryActiveWorktreeRow } from '../navigation/use-active-row'
 import { useSidebarRevealHighlight } from '../navigation/use-reveal-highlight'
 import { useVirtualRowMeasurementSync } from './use-row-measurement'
@@ -224,6 +225,8 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
     selectedWorktreeIds: props.selectedWorktreeIds,
     viewScope: autoViewScope
   })
+
+  useKeepActiveRowAfterSleepFilter(scrollRef)
 
   usePendingSidebarReveal({
     occurrencePlan: props.occurrencePlan,
@@ -448,7 +451,7 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
           onWheel={markDirectScrollInput}
           onDragOver={nativeDrag.handleWorktreeDragOver}
           onDrop={nativeDrag.handleWorktreeDrop}
-          className="worktree-sidebar-scrollbar h-full overflow-y-auto overflow-x-hidden pl-1 scrollbar-sleek outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset pt-px"
+          className="worktree-sidebar-scrollbar h-full overflow-y-auto overflow-x-hidden pl-1 outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset pt-px"
           style={WORKTREE_SIDEBAR_SCROLL_STYLE}
         >
           <div

@@ -268,7 +268,25 @@
         "noSpaceHint": "未包含空格：双击将跨空格选择。"
       }
     },
+    "appThemeBackground": {
+      "label": "背景图片",
+      "description": "选择终端和聊天的背景图片。降低背景不透明度即可显示。",
+      "choose": "选择图片…",
+      "replace": "更换图片…",
+      "remove": "移除图片",
+      "invalidImage": "请选择静态 PNG、JPEG 或 WebP 图片（至少 640 × 360，最大 2 MB）。",
+      "error": "无法更换背景图片。"
+    },
     "appearance": {
+      "appTheme": {
+        "graphite": "Graphite",
+        "light": "浅色主题",
+        "dark": "深色主题",
+        "search": "搜索主题…",
+        "description": "选择此模式的应用配色。选择匹配终端后，整个窗口将使用终端配色。",
+        "unavailable": "主题不可用（正在使用 Graphite）",
+        "sidebarTintDescription": "使用应用主题，或为左侧边栏添加色调。"
+      },
       "language": {
         "title": "语言",
         "description": "选择 Quirky 界面使用的语言。",
@@ -7068,7 +7086,6 @@
           "0f28e7b30c": "选择 Quirky 在应用程序窗口中的外观。",
           "leftSidebarAppearance": {
             "title": "左侧边栏外观",
-            "rowDescription": "让左侧边栏匹配终端、保持默认，或使用色调。",
             "default": "默认",
             "matchTerminal": "匹配终端",
             "tinted": "色调",
@@ -9486,9 +9503,7 @@
             },
             "leftSidebarAppearance": {
               "title": "左侧边栏外观",
-              "description": "让左侧边栏匹配终端、保持默认，或使用色调。",
               "project": "项目",
-              "terminal": "终端",
               "background": "背景",
               "tint": "着色"
             },

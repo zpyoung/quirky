@@ -18,6 +18,7 @@ import type {
   getProjectRuntimeShellMenuMode,
   resolveWindowsPowerShellImplementationSetting
 } from './use-tab-bar-runtime-model'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/constants'
 const NEW_TAB_MENU_TERMINAL_FOCUS_RETRY_MS = 50
 const NEW_TAB_MENU_TERMINAL_FOCUS_TIMEOUT_MS = 5000
 export type TabBarCreateMenuController = {
@@ -134,6 +135,10 @@ export function useTabBarCreateMenuController({
     }, NEW_TAB_MENU_TERMINAL_FOCUS_RETRY_MS)
   }
   const queueNewActiveTerminalFocusAfterNewTabMenuClose = (): void => {
+    if (worktreeId === FLOATING_TERMINAL_WORKTREE_ID) {
+      // The local floating creation action focuses its own terminal, never the background workspace.
+      return
+    }
     const previousActiveTabId = useAppStore.getState().activeTabId
     queueFocusAfterNewTabMenuClose(() => {
       // Why: paired web/SSH tab creation is async; await the host snapshot's new terminal instead of the pre-existing active tab.

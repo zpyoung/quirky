@@ -4,6 +4,7 @@ import { app, ipcMain, powerMonitor, session } from 'electron'
 import { is } from '@electron-toolkit/utils'
 import os from 'node:os'
 import { join } from 'node:path'
+import v8 from 'node:v8'
 import { maybeRedirectCliLaunch } from './cli-launch-redirect'
 import { runProfileStateRecoveryPreflight } from './profile-state-recovery-preflight'
 import { argvRequestsServeMode, normalizeServeModeArgv } from './serve-mode-argv'
@@ -82,6 +83,7 @@ import { recoverPendingProfileProjectMoves } from '../quirky-profiles/profile-pr
 import { initStatsPath } from '../stats/collector'
 import { USAGE_SERVICE_PROTOCOL } from '../usage/usage-service-protocol'
 import { registerDocPreviewSchemePrivileges } from '../browser/doc-preview-protocol'
+import { EXTENSION_WORKER_CUSTOM_SCHEME } from '../browser/extensions/api-runtime/worker-protocol'
 import { MEDIA_PREVIEW_CUSTOM_SCHEME } from '../media/media-preview-protocol'
 import { JIRA_IMAGE_CUSTOM_SCHEME } from '../jira/attachment-image-protocol'
 import { startCrashpadCapture } from '../crash-reporting/crashpad-capture'
@@ -127,6 +129,8 @@ export function runMainProcessPreflight(options: MainProcessPreflightOptions): b
 }
 
 function initializeMainProcessPreflight(options: MainProcessPreflightOptions): boolean {
+  // DNR patterns are translated to V8's linear subset before they run on the request path.
+  v8.setFlagsFromString('--enable-experimental-regexp-engine-on-excessive-backtracks')
   // Why first: every step below, recovery and the instance lock included, may resolve userData.
   ensureWindowsAppDataPath(app)
   if (runProfileStateRecoveryPreflight()) {
@@ -364,7 +368,11 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
   }
   // Why: Electron freezes the privileged scheme table at ready, so the doc-preview
   // scheme must be declared here or its webview loses fetch/secure-origin privileges.
-  registerDocPreviewSchemePrivileges([MEDIA_PREVIEW_CUSTOM_SCHEME, JIRA_IMAGE_CUSTOM_SCHEME])
+  registerDocPreviewSchemePrivileges([
+    MEDIA_PREVIEW_CUSTOM_SCHEME,
+    JIRA_IMAGE_CUSTOM_SCHEME,
+    EXTENSION_WORKER_CUSTOM_SCHEME
+  ])
   // Why: must precede app.whenReady() so Crashpad is installed before the
   // first renderer spawns; a CHECK before this point is still exit-code-only.
   startCrashpadCapture()

@@ -60,14 +60,18 @@ const CHROME = CHROMIUM_BROWSERS.find(({ family }) => family === 'chrome')!
 const UPDATE_URL = 'https://clients2.google.com/service/update2/crx'
 const profileCookies = vi.fn()
 const load = vi.fn()
+const loaded = new Map<string, Electron.Extension>()
+const readTabs = () => ({ tabs: [], currentWindowId: null })
 const runtime = {
+  protocol: { handle: vi.fn(), unhandle: vi.fn() },
   clearStorageData: vi.fn(),
   getStoragePath: () => null,
   extensions: {
-    getAllExtensions: () => [],
-    getExtension: () => null,
+    getExtension: (id: string) => loaded.get(id) ?? null,
     loadExtension: load,
-    removeExtension: vi.fn()
+    removeExtension: (id: string) => {
+      loaded.delete(id)
+    }
   }
 }
 let temp: string
@@ -171,6 +175,7 @@ async function writeProfiles(...directories: string[]): Promise<void> {
 beforeEach(async () => {
   vi.clearAllMocks()
   channels.clear()
+  loaded.clear()
   temp = await realpath(await mkdtemp(join(tmpdir(), 'quirky-extension-import-')))
   vi.stubEnv('HOME', temp)
   vi.stubEnv('XDG_CONFIG_HOME', temp)
@@ -193,7 +198,18 @@ beforeEach(async () => {
   )
   load.mockImplementation(async (path: string) => {
     const manifest = JSON.parse(await readFile(join(path, 'manifest.json'), 'utf8'))
-    return { id: manifest.name === 'Signed first' ? FIRST : SECOND }
+    const id = manifest.name === 'Signed first' ? FIRST : SECOND
+    const extension = {
+      id,
+      path,
+      url: `chrome-extension://${id}/`,
+      dynamicId: id,
+      name: manifest.name,
+      version: manifest.version,
+      manifest
+    }
+    loaded.set(id, extension)
+    return extension
   })
   download.mockImplementation(async (id: string) => ({
     publicKey: Buffer.from('developer key fixture'),
@@ -344,7 +360,7 @@ describe('browser data extension import', () => {
   })
 
   it('stages only the selected IDs and loads only the individually approved signed package', async () => {
-    await destination.prepare(runtime)
+    await destination.prepare(runtime, readTabs)
     const token = await batchToken([FIRST, SECOND])
     expect(await extensionRequest({ kind: 'prepareImport', token, id: NOT_SELECTED })).toEqual({
       ok: false
@@ -436,7 +452,7 @@ describe('browser data extension import', () => {
   })
 
   it('cannot approve a staged package after its destination disappears', async () => {
-    await destination.prepare(runtime)
+    await destination.prepare(runtime, readTabs)
     const token = await batchToken([FIRST])
     const prepared = await extensionRequest({ kind: 'prepareImport', token, id: FIRST })
     if (!prepared.ok || !('approval' in prepared)) {

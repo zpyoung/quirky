@@ -245,12 +245,14 @@ describe('AI Vault tab title sync', () => {
       path: '/workspace/albacore'
     })
     let title = 'First name'
+    let clock = 0
     let refresh: (() => void) | undefined
     const stop = startAiVaultTabTitleSync({
       ...store,
       resolveSessionTitles: async () => titleResult('codex', title),
+      now: () => clock,
       setTimer: (callback, delay) => {
-        expect(delay).toBe(5 * 60_000)
+        expect(delay).toBe(10_000)
         refresh = callback
         return 1
       },
@@ -259,6 +261,7 @@ describe('AI Vault tab title sync', () => {
 
     await vi.waitFor(() => expect(refresh).toBeTypeOf('function'))
     title = 'Renamed conversation'
+    clock += 10_000
     refresh?.()
     await vi.waitFor(() =>
       expect(store.getState().tabsByWorktree['worktree-1'][0].aiVaultTitle?.title).toBe(
@@ -277,6 +280,7 @@ describe('AI Vault tab title sync', () => {
     let refreshDelay: number | undefined
     const stop = startAiVaultTabTitleSync({
       ...store,
+      now: () => 0,
       resolveSessionTitles: async () => ({ titles: [] }),
       setTimer: (_callback, delay) => {
         refreshDelay = delay
@@ -285,7 +289,7 @@ describe('AI Vault tab title sync', () => {
       clearTimer: () => {}
     })
 
-    await vi.waitFor(() => expect(refreshDelay).toBe(20_000))
+    await vi.waitFor(() => expect(refreshDelay).toBe(10_000))
     stop()
   })
 

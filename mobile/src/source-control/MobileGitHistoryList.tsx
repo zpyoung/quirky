@@ -7,7 +7,7 @@ import type { MobileGitHistoryResult } from './git-history-reply-schema'
 import { openMobilePrUrl } from '../components/mobile-pr-url'
 import { colors, radii, spacing, typography } from '../theme/mobile-theme'
 import { themedStyleSheet } from '../theme/themed-styles'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { useMobilePaletteKey } from '../theme/use-mobile-color-scheme'
 import type { ConnectionState } from '../transport/types'
 import type { RpcClient } from '../transport/rpc-client'
 import { useForceReconnect } from '../transport/host-client-hooks'
@@ -59,7 +59,7 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
   onUpdateBranch,
   busy = false
 }: Props) {
-  const colorScheme = useMobileColorScheme()
+  const paletteKey = useMobilePaletteKey()
   const clipboard = useClipboardWriter()
   const [clipboardError, setClipboardError] = useState<string | null>(null)
   const forceReconnect = useForceReconnect()
@@ -316,7 +316,7 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
         </View>
       )
     },
-    [colorScheme, connected, connState, expanded, filesById, onOpenFile, retryAction, toggleCommit]
+    [paletteKey, connected, connState, expanded, filesById, onOpenFile, retryAction, toggleCommit]
   )
 
   const view = resolveMobileHistoryScreenView({ connected, rows, error })
@@ -354,7 +354,7 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
   return (
     <FlatList
       data={expanded ? view.rows.filter((row) => row.id === expanded) : view.rows}
-      extraData={colorScheme}
+      extraData={paletteKey}
       renderItem={renderCommit}
       keyExtractor={(row) => row.id}
       contentContainerStyle={{ paddingBottom: spacing.lg + bottomInset }}

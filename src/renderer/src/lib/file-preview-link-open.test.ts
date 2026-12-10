@@ -301,6 +301,7 @@ it('a folder workspace uses its own layout and activates its browser without Git
     },
     worktreesByRepo: {}
   })
+  const layout = store.getState().layoutByWorktree[folder]
   const outcome = vi.fn()
   await new Promise((resolve) =>
     openFileInBrowserTab({
@@ -316,13 +317,13 @@ it('a folder workspace uses its own layout and activates its browser without Git
   expect(outcome).toHaveBeenCalledWith(
     expect.objectContaining({
       status: 'opened',
-      result: expect.objectContaining({ worktreeId: folder })
+      result: expect.objectContaining({ worktreeId: folder, groupId: 'right' })
     })
   )
-  expect(['left', 'right']).not.toContain(store.getState().activeGroupIdByWorktree[folder])
-  expect(store.getState().layoutByWorktree[folder]).toMatchObject({
-    first: { type: 'split', first: { groupId: 'left' } }
-  })
+  const state = store.getState()
+  expect(state.activeGroupIdByWorktree[folder]).toBe('right')
+  expect(state.groupsByWorktree[folder]?.find(({ id }) => id === 'left')?.activeTabId).toBe('chat')
+  expect(state.layoutByWorktree[folder]).toEqual(layout)
 })
 
 it.each([false, true])(

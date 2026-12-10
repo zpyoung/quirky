@@ -1,3 +1,4 @@
+import type { TabCreationTarget } from '../tab-group-state'
 import type { StateCreator } from 'zustand'
 import type { ManagedBrowserProfileOwner } from '../../../../../shared/browser-profile-scope'
 
@@ -174,7 +175,7 @@ export type BrowserSlice = {
     options?: CreateBrowserTabOptions
   ) => BrowserWorkspace
   openNewBrowserTabInActiveWorkspace: (
-    groupId: string,
+    target: TabCreationTarget,
     splitDirection?: TabSplitDirection
   ) => Promise<void>
   /** `profileId: null` uses the workspace default profile. */

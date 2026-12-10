@@ -28,9 +28,8 @@ describe.each(['dark', 'light'] as const)('mobile text contrast (%s)', (scheme) 
   const peerColors = peerColorsForScheme(scheme)
   const onBrightColors = onBrightColorsForScheme(scheme)
 
-  // Light bgRaised is desktop's own --secondary under --muted-foreground (4.43:1), so only page surfaces are held to 4.5.
-  it('keeps muted text readable on page and panel surfaces', () => {
-    for (const surface of [colors.bgBase, colors.bgPanel]) {
+  it('keeps muted text readable on page, panel, and raised surfaces', () => {
+    for (const surface of [colors.bgBase, colors.bgPanel, colors.bgRaised]) {
       expect(contrastRatio(colors.textMuted, surface)).toBeGreaterThanOrEqual(4.5)
     }
   })
@@ -67,6 +66,7 @@ describe.each(['dark', 'light'] as const)('mobile text contrast (%s)', (scheme) 
       }
     }
     expect(contrastRatio(colors.onAccent, colors.accent)).toBeGreaterThanOrEqual(4.5)
+    expect(contrastRatio(colors.onStatusRed, colors.statusRed)).toBeGreaterThanOrEqual(4.5)
   })
 
   it('keeps every peer color readable as a card name on the chat surfaces', () => {

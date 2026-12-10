@@ -24,6 +24,9 @@ import {
   getTypographyEntries,
   getZoomEntries
 } from './appearance-search'
+import { AppThemeSetting } from './AppThemeSetting'
+import { AppThemeBackgroundSetting } from './AppThemeBackgroundSetting'
+import { getAppThemeEntries } from './app-theme-search'
 import { SHOW_UI_LANGUAGE_SETTING } from '@/i18n/supported-languages'
 import { translate } from '@/i18n/i18n'
 import { matchesSettingsSearch, normalizeSettingsSearchQuery } from './settings-search'
@@ -105,6 +108,18 @@ export function AppearanceInterfaceSection({
           }
         />
       </SearchableSetting>
+
+      {getAppThemeEntries().map((entry) => (
+        <AppThemeSetting
+          key={entry.mode}
+          entry={entry}
+          settings={settings}
+          updateSettings={updateSettings}
+          forceVisible={forceVisiblePrimary}
+        />
+      ))}
+
+      <AppThemeBackgroundSetting />
 
       {SHOW_UI_LANGUAGE_SETTING ? (
         <SearchableSetting

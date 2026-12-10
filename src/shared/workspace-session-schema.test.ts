@@ -282,7 +282,8 @@ describe('parseWorkspaceSession', () => {
             aiVaultTitle: {
               agent: 'codex',
               sessionId: 'session-1',
-              title: 'Provider thread name'
+              title: 'Provider thread name',
+              kind: 'named'
             },
             customTitle: null,
             color: null,
@@ -306,7 +307,8 @@ describe('parseWorkspaceSession', () => {
             aiVaultTitle: {
               agent: 'codex',
               sessionId: 'session-1',
-              title: 'Provider thread name'
+              title: 'Provider thread name',
+              kind: 'named'
             },
             customLabel: null,
             color: null,
@@ -320,9 +322,15 @@ describe('parseWorkspaceSession', () => {
     expect(result.ok).toBe(true)
     if (result.ok) {
       expect(result.value.tabsByWorktree.wt[0].generatedTitle).toBe('Refactor auth')
-      expect(result.value.tabsByWorktree.wt[0].aiVaultTitle?.title).toBe('Provider thread name')
+      expect(result.value.tabsByWorktree.wt[0].aiVaultTitle).toMatchObject({
+        title: 'Provider thread name',
+        kind: 'named'
+      })
       expect(result.value.unifiedTabs?.wt[0].generatedLabel).toBe('Refactor auth')
-      expect(result.value.unifiedTabs?.wt[0].aiVaultTitle?.title).toBe('Provider thread name')
+      expect(result.value.unifiedTabs?.wt[0].aiVaultTitle).toMatchObject({
+        title: 'Provider thread name',
+        kind: 'named'
+      })
       expect(result.value.unifiedTabs?.wt[0].executionHostId).toBe('runtime:host-b')
     }
   })

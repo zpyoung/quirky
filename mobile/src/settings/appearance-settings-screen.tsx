@@ -2,6 +2,8 @@ import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useRouter } from 'expo-router'
 import { Check, ChevronLeft } from 'lucide-react-native'
+import { BUILT_IN_APP_THEMES } from '../../../src/shared/built-in-app-themes'
+import { GRAPHITE_APP_THEME } from '../../../src/shared/app-theme-settings'
 import { colors, radii, spacing, typography } from '../theme/mobile-theme'
 import { themedStyleSheet } from '../theme/themed-styles'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
@@ -13,7 +15,9 @@ import {
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import {
   setMobileAppearancePreference,
+  setMobileAppTheme,
   useMobileAppearancePreference,
+  useMobileAppTheme,
   type MobileAppearancePreference
 } from '../theme/mobile-appearance'
 
@@ -34,12 +38,18 @@ const DISPLAY_LANGUAGES = [
 ] as const satisfies readonly { value: BuiltInUiLanguage; label: string }[]
 
 export default function AppearanceSettingsScreen() {
-  useMobileColorScheme()
+  const scheme = useMobileColorScheme()
   const router = useRouter()
   const insets = useSafeAreaInsets()
   const preference = useMobileAppearancePreference()
   const language = useMobileLanguagePreference()
   const t = useMobileTranslation()
+  const appTheme = useMobileAppTheme(scheme)
+  const palettes = [
+    { id: GRAPHITE_APP_THEME, label: 'Graphite' },
+    ...BUILT_IN_APP_THEMES.filter((theme) => theme.mode === scheme)
+  ]
+  const selectedPalette = palettes.some(({ id }) => id === appTheme) ? appTheme : GRAPHITE_APP_THEME
 
   return (
     <View style={[styles.container, { paddingTop: insets.top + spacing.sm }]}>
@@ -89,7 +99,26 @@ export default function AppearanceSettingsScreen() {
             )
           })}
         </View>
-        <Text style={[styles.groupHeading, styles.languageHeading]}>
+        <Text style={[styles.groupHeading, styles.additionalGroupHeading]}>
+          {scheme === 'dark' ? 'Dark theme' : 'Light theme'}
+        </Text>
+        <View style={[styles.section, styles.sectionTopGap]} accessibilityRole="radiogroup">
+          {palettes.map(({ id, label }, index) => (
+            <View key={id}>
+              {index > 0 && <View style={styles.separator} />}
+              <Pressable
+                accessibilityRole="radio"
+                accessibilityState={{ checked: selectedPalette === id }}
+                style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
+                onPress={() => void setMobileAppTheme(scheme, id).catch(() => {})}
+              >
+                <Text style={styles.rowLabel}>{label}</Text>
+                {selectedPalette === id && <Check size={18} color={colors.textPrimary} />}
+              </Pressable>
+            </View>
+          ))}
+        </View>
+        <Text style={[styles.groupHeading, styles.additionalGroupHeading]}>
           {t('settings.appearance.language.heading', 'Display language')}
         </Text>
         <View style={[styles.section, styles.sectionTopGap]} accessibilityRole="radiogroup">
@@ -154,7 +183,7 @@ const styles = themedStyleSheet(() => ({
     marginBottom: spacing.xs,
     paddingHorizontal: spacing.xs
   },
-  languageHeading: { marginTop: spacing.lg },
+  additionalGroupHeading: { marginTop: spacing.lg },
   groupDescription: {
     fontSize: typography.bodySize - 1,
     color: colors.textSecondary,

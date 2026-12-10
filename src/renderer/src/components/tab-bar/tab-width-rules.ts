@@ -1,5 +1,5 @@
-// Why: the strip shrink-wraps its tabs, so a content-derived width lets one live title update
-// resize every tab; a definite width pins them and flex-shrink still narrows to the floor.
-export const TAB_CONTAINER_WIDTH_CLASSES = 'w-[180px] min-w-[72px] min-[1280px]:w-[220px]'
+// Zero-basis flex shares spare space evenly, capped by each title's intrinsic width.
+export const TAB_CONTAINER_WIDTH_CLASSES =
+  'flex-1 min-w-[88px] max-w-max [&>*]:max-w-[220px] has-[[data-tab-rename-input]]:w-[220px] has-[[data-tab-rename-input]]:max-w-[220px] has-[[data-tab-rename-input]]:flex-none'
 
-export const TAB_LABEL_WIDTH_CLASSES = 'min-w-0 flex-1 truncate'
+export const TAB_LABEL_WIDTH_CLASSES = 'tab-label min-w-0 flex-1 truncate'

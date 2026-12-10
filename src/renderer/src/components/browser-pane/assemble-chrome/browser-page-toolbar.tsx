@@ -28,6 +28,9 @@ import type {
   BrowserChromeMarkupTool,
   BrowserChromeNoteActions
 } from './browser-annotate-split-button'
+import { BrowserExtensionControls } from './browser-extension-controls'
+import { BrowserWebStoreInstallButton } from './browser-web-store-install-button'
+import { parseChromeWebStoreExtensionId } from '../../../../../shared/browser-extensions'
 
 /** Binds the shared browser chrome to a browsing page: an editable address bar and session tools. */
 export function BrowserPageToolbar({
@@ -63,7 +66,8 @@ export function BrowserPageToolbar({
   notes,
   onOpenFind,
   currentBrowserUrl,
-  externalUrl
+  externalUrl,
+  extensionPanelSlot
 }: {
   browserPageId: string
   workspaceId: string
@@ -100,7 +104,11 @@ export function BrowserPageToolbar({
   onOpenFind: () => void
   currentBrowserUrl: string
   externalUrl: string | null
+  extensionPanelSlot: HTMLElement | null
 }): React.JSX.Element {
+  const extensionRequest = window.api?.browser?.extensionSurfaces
+  const installRequest = window.api?.browser?.extensions
+  const storeId = installRequest ? parseChromeWebStoreExtensionId(currentBrowserUrl) : null
   const browserTourStep = useAppStore((state) =>
     state.activeContextualTourId === 'browser' ? state.activeContextualTourStepIndex : null
   )
@@ -187,6 +195,27 @@ export function BrowserPageToolbar({
           onReload={() => runReloadTrigger('reload')}
           onHardReload={() => runReloadTrigger('hard-reload')}
         />
+      }
+      extensionControl={
+        isActive ? (
+          <>
+            {extensionRequest ? (
+              <BrowserExtensionControls
+                key={browserPageId}
+                browserPageId={browserPageId}
+                request={extensionRequest}
+                sidePanelSlot={extensionPanelSlot}
+              />
+            ) : null}
+            {storeId && installRequest ? (
+              <BrowserWebStoreInstallButton
+                key={storeId}
+                browserPageId={browserPageId}
+                request={installRequest}
+              />
+            ) : null}
+          </>
+        ) : null
       }
       elementTools={elementTools}
       markup={markup}

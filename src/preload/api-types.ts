@@ -1,3 +1,4 @@
+import type { AppThemeBackgroundApi } from '../shared/app-theme-background'
 import type { AskRegistryEvent } from '../shared/fork-ask-question-tool/ask-question-schema'
 import type { ClaudeSuppressionVerdict } from '../shared/fork-ask-question-tool/claude-suppression-verdict'
 import type { HeimdallApi } from '../shared/fork-heimdall/api'
@@ -130,6 +131,7 @@ export type PreloadApi = {
   linear: LinearApi
   jira: JiraApi
   settings: SettingsApi
+  appThemeBackground?: AppThemeBackgroundApi
   agentAwake: AgentAwakeApi
   localhostWorktreeLabels: LocalhostWorktreeLabelsApi
   keybindings: KeybindingsApi

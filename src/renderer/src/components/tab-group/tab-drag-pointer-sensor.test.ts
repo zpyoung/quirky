@@ -2,8 +2,10 @@
 import type { PointerSensorOptions, SensorProps } from '@dnd-kit/core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TabDragPointerSensor } from './tab-drag-pointer-sensor'
+import { getDragPointer } from './tab-drag-pointer'
 
 function startSensor(options: PointerSensorOptions = {}) {
+  const activatorEvent = new PointerEvent('pointerdown', { clientX: 10, clientY: 10 })
   const callbacks = {
     onAbort: vi.fn(),
     onPending: vi.fn(),
@@ -14,11 +16,11 @@ function startSensor(options: PointerSensorOptions = {}) {
   }
   new TabDragPointerSensor({
     active: 'tab-1',
-    event: new PointerEvent('pointerdown', { clientX: 10, clientY: 10 }),
+    event: activatorEvent,
     options,
     ...callbacks
   } as unknown as SensorProps<PointerSensorOptions>)
-  return callbacks
+  return { ...callbacks, activatorEvent }
 }
 
 function movePointer(): void {
@@ -35,6 +37,18 @@ afterEach(() => {
 })
 
 describe('tab drag pointer sensor cancellation', () => {
+  it('uses the pointer release, not the scroll-adjusted drag delta', () => {
+    const { activatorEvent } = startSensor()
+    movePointer()
+    document.dispatchEvent(new PointerEvent('pointerup', { clientX: 107, clientY: 55 }))
+    const pointer = getDragPointer({
+      activatorEvent,
+      delta: { x: 260, y: 40 },
+      active: { rect: { current: { initial: null } } }
+    })
+    expect(pointer).toEqual({ x: 107, y: 55 })
+  })
+
   it('cancels an active gesture on blur and stops subsequent moves and drops', () => {
     const callbacks = startSensor()
     expect(callbacks.onStart).toHaveBeenCalledOnce()

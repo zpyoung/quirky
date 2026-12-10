@@ -74,7 +74,7 @@
 
 .qmd [data-streamdown='link'] {
   border-bottom: 1px solid color-mix(in srgb, currentColor 40%, transparent);
-  color: var(--chat-foreground-strong);
+  color: var(--link, var(--chat-foreground-strong));
   cursor: pointer;
   text-decoration: none;
 }

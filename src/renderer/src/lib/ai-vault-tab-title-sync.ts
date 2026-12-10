@@ -1,4 +1,5 @@
 import type {
+  AiVaultSessionTitle,
   AiVaultSessionTitlesArgs,
   AiVaultSessionTitlesResult
 } from '../../../shared/ai-vault-session-title'
@@ -13,6 +14,7 @@ import { aiVaultTitleSyncInputsChanged } from './ai-vault-tab-title-sync-inputs'
 
 const MISSING_TITLE_REFRESH_MS = 20_000
 const LIVE_TITLE_REFRESH_MS = 5 * 60_000
+const ACTIVE_WORKSPACE_TITLE_REFRESH_MS = 10_000
 
 function requestIdentity(request: AiVaultTitleRequest): string {
   return `${request.executionHostId}\0${request.agent}\0${request.providerSession.id}`
@@ -29,6 +31,7 @@ type SyncDependencies = {
   scheduleReconcile?: (callback: () => void) => () => void
   setTimer?: (callback: () => void, delay: number) => ReturnType<typeof setTimeout> | number
   clearTimer?: (timer: ReturnType<typeof setTimeout> | number) => void
+  now?: () => number
 }
 
 function scheduleMicrotask(callback: () => void): () => void {
@@ -43,29 +46,47 @@ function scheduleMicrotask(callback: () => void): () => void {
   }
 }
 
-function nextLiveRefreshDelay(state: AppState, requests: AiVaultTitleRequest[]): number | null {
-  const liveRequests = requests.filter((request) => request.refresh)
-  if (liveRequests.length === 0) {
-    return null
+function titleRefreshPeriod(
+  state: AppState,
+  request: AiVaultTitleRequest,
+  stored: AiVaultSessionTitle | null | undefined
+): number {
+  if (request.worktreeId === state.activeWorktreeId) {
+    return ACTIVE_WORKSPACE_TITLE_REFRESH_MS
   }
+  return stored?.title.trim() ? LIVE_TITLE_REFRESH_MS : MISSING_TITLE_REFRESH_MS
+}
+
+function titleReadKey(request: AiVaultTitleRequest): string {
+  return `${request.tabId}\0${requestIdentity(request)}\0${request.providerSession.transcriptPath ?? ''}`
+}
+
+function nextLiveRefreshDelay(
+  state: AppState,
+  requests: AiVaultTitleRequest[],
+  lastReadAt: ReadonlyMap<string, number>,
+  now: number
+): number | null {
+  let earliest = Infinity
   const tabsById = new Map(
     Object.values(state.tabsByWorktree)
       .flat()
-      .map((tab) => [tab.id, tab] as const)
+      .map((tab) => [tab.id, tab])
   )
-  const hasMissingTitle = liveRequests.some((request) => {
-    const stored = tabsById.get(request.tabId)?.aiVaultTitle
-    return (
-      stored?.agent !== request.agent ||
-      stored.sessionId !== request.providerSession.id ||
-      !stored.title.trim()
-    )
-  })
-  return hasMissingTitle ? MISSING_TITLE_REFRESH_MS : LIVE_TITLE_REFRESH_MS
+  for (const request of requests) {
+    if (request.refresh) {
+      const stored = tabsById.get(request.tabId)?.aiVaultTitle
+      const due =
+        (lastReadAt.get(titleReadKey(request)) ?? now) + titleRefreshPeriod(state, request, stored)
+      earliest = Math.min(earliest, due)
+    }
+  }
+  return Number.isFinite(earliest) ? Math.max(0, earliest - now) : null
 }
 
 export function startAiVaultTabTitleSync(dependencies: SyncDependencies): () => void {
   const setTimer = dependencies.setTimer ?? setTimeout
+  const now = dependencies.now ?? Date.now
   const clearTimer =
     dependencies.clearTimer ??
     ((timer: ReturnType<typeof setTimeout> | number) =>
@@ -78,16 +99,12 @@ export function startAiVaultTabTitleSync(dependencies: SyncDependencies): () => 
   let stopped = false
   let writing = false
   const clearedHarnessTitleTabs = new Set<string>()
+  const lastReadAt = new Map<string, number>()
 
-  const writeTitle = (request: AiVaultTitleRequest, title: string | null): void => {
+  const writeTitle = (tabId: string, title: AiVaultSessionTitle | null): void => {
     writing = true
     try {
-      dependencies
-        .getState()
-        .setAiVaultTabTitle(
-          request.tabId,
-          title ? { agent: request.agent, sessionId: request.providerSession.id, title } : null
-        )
+      dependencies.getState().setAiVaultTabTitle(tabId, title)
     } finally {
       writing = false
     }
@@ -108,14 +125,14 @@ export function startAiVaultTabTitleSync(dependencies: SyncDependencies): () => 
     if (stopped) {
       return
     }
-    const titleByIdentity = new Map<string, string>()
+    const titleByIdentity = new Map<string, AiVaultSessionTitle>()
     for (const title of result.titles) {
       // older hosts still name Claude sessions with harness markup such as /clear's command caveat
       if (title.title.trim() && !isClaudeHarnessTitle(title)) {
-        titleByIdentity.set(
-          `${first.executionHostId}\0${title.agent}\0${title.sessionId}`,
-          title.title.trim()
-        )
+        titleByIdentity.set(`${first.executionHostId}\0${title.agent}\0${title.sessionId}`, {
+          ...title,
+          title: title.title.trim()
+        })
       }
     }
     const currentByTabId = new Map(
@@ -127,8 +144,8 @@ export function startAiVaultTabTitleSync(dependencies: SyncDependencies): () => 
     for (const request of requests) {
       const current = currentByTabId.get(request.tabId)
       const title = titleByIdentity.get(requestIdentity(request))
-      if (current && requestIdentity(current) === requestIdentity(request) && title) {
-        writeTitle(request, title)
+      if (current && titleReadKey(current) === titleReadKey(request) && title) {
+        writeTitle(request.tabId, title)
       }
     }
   }
@@ -154,10 +171,16 @@ export function startAiVaultTabTitleSync(dependencies: SyncDependencies): () => 
         .map((tab) => [tab.id, tab] as const)
     )
     const requests = collectAiVaultTitleRequests(state)
+    const clock = now()
+    const currentKeys = new Set<string>()
     const requestsToScan = requests.filter((request) => {
       const stored = tabsById.get(request.tabId)?.aiVaultTitle
       const identityMatches =
         stored?.agent === request.agent && stored.sessionId === request.providerSession.id
+      const key = titleReadKey(request)
+      currentKeys.add(key)
+      const last = lastReadAt.get(key)
+      const due = last === undefined || clock - last >= titleRefreshPeriod(state, request, stored)
       // drop a harness-markup title saved from an older host once per tab, and re-ask
       const savedHarnessTitle =
         identityMatches &&
@@ -167,14 +190,29 @@ export function startAiVaultTabTitleSync(dependencies: SyncDependencies): () => 
         clearedHarnessTitleTabs.add(request.tabId)
       }
       if (stored && (!identityMatches || savedHarnessTitle)) {
-        writeTitle(request, null)
+        writeTitle(request.tabId, null)
       }
-      return request.refresh || !identityMatches || savedHarnessTitle || !stored?.title.trim()
+      if (request.refresh) {
+        return due || savedHarnessTitle
+      }
+      return (
+        savedHarnessTitle ||
+        (last === undefined && (!identityMatches || !stored?.title.trim() || !stored.kind))
+      )
     })
+    for (const key of lastReadAt.keys()) {
+      if (!currentKeys.has(key)) {
+        lastReadAt.delete(key)
+      }
+    }
 
     if (requestsToScan.length > 0) {
       scanInFlight = true
       await settleAiVaultTitleRequestBatches(requestsToScan, resolveBatch)
+      const finishedAt = now()
+      for (const request of requestsToScan) {
+        lastReadAt.set(titleReadKey(request), finishedAt)
+      }
       scanInFlight = false
     }
 
@@ -184,7 +222,7 @@ export function startAiVaultTabTitleSync(dependencies: SyncDependencies): () => 
     } else if (!stopped) {
       const currentState = dependencies.getState()
       const currentRequests = collectAiVaultTitleRequests(currentState)
-      const refreshDelay = nextLiveRefreshDelay(currentState, currentRequests)
+      const refreshDelay = nextLiveRefreshDelay(currentState, currentRequests, lastReadAt, now())
       if (refreshDelay !== null) {
         refreshTimer = setTimer(schedule, refreshDelay)
       }

@@ -210,7 +210,10 @@ export async function finalizeClaudeSessionParseState(
       snapshot.accumulator.filePath
     )
   }
-  return finalizeSession(snapshot.accumulator, platform, options)
+  return finalizeSession(snapshot.accumulator, platform, {
+    ...options,
+    titleKind: snapshot.accumulator.title || snapshot.generatedTitle ? 'named' : 'fallback'
+  })
 }
 
 export function createClaudeSessionResumeState(

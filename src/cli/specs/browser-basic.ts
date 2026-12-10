@@ -11,6 +11,18 @@ const TAB_TYPE_NOTES = [
 
 const browserBasicSpecs: CommandSpec[] = [
   {
+    path: ['extension', 'list'],
+    summary: 'List installed browser extensions in a profile',
+    usage: 'quirky extension list [--profile <id>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'profile']
+  },
+  {
+    path: ['extension', 'reload'],
+    summary: 'Reload an already installed extension in active browser sessions',
+    usage: 'quirky extension reload --extension-id <id> [--profile <id>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'extension-id', 'profile']
+  },
+  {
     path: ['browser', 'identity', 'get'],
     summary: 'Show the browser identity configured on this Quirky host',
     usage: 'quirky browser identity get [--json]',

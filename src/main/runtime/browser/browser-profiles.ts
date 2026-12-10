@@ -15,6 +15,11 @@ import type {
 import { BrowserError } from '../../browser/browser-error'
 import type { BrowserSessionProfile } from '../../../shared/browser-workspace-types'
 import { browserSessionRegistry } from '../../browser/browser-session-registry'
+import { browserExtensionProfileForId } from '../../browser/extensions/browser-extension-sessions'
+import type {
+  BrowserExtensionListResult,
+  BrowserExtensionReloadResult
+} from '../../../shared/browser-extensions'
 import { browserManager } from '../../browser/browser-manager'
 import { randomUUID } from 'node:crypto'
 import { ipcMain } from 'electron'
@@ -239,6 +244,45 @@ export class RuntimeBrowserProfiles {
       profiles: browserSessionRegistry.listProfiles(),
       executorRuntimeId: this.host.getRuntimeId()
     }
+  }
+
+  async browserExtensionList({
+    profileId = 'default'
+  }: {
+    profileId?: string
+  }): Promise<BrowserExtensionListResult> {
+    const profile = browserExtensionProfileForId(requireBrowserProfile(profileId).id)
+    if (!profile) {
+      throw new BrowserError('invalid_argument', 'Browser profile is no longer available')
+    }
+    return { profileId, extensions: await profile.list() }
+  }
+
+  async browserExtensionReload({
+    extensionId,
+    profileId
+  }: {
+    extensionId: string
+    profileId?: string
+  }): Promise<BrowserExtensionReloadResult> {
+    const profiles = profileId
+      ? [requireBrowserProfile(profileId)]
+      : browserSessionRegistry.listProfiles()
+    let installed = false
+    let reloaded = 0
+    let failed = 0
+    for (const { id } of profiles) {
+      const result = await browserExtensionProfileForId(id)?.reload(extensionId)
+      if (result) {
+        installed ||= result.installed
+        reloaded += result.reloaded
+        failed += result.failed
+      }
+    }
+    if (!installed) {
+      throw new BrowserError('invalid_argument', 'Browser extension is not installed')
+    }
+    return { extensionId, reloaded, failed }
   }
 
   async browserProfileCreate(params: {

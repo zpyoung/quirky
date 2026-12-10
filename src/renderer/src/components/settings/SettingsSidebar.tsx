@@ -15,7 +15,6 @@ import { useSettingsSetupGuideProgress } from './settings-setup-guide-progress'
 import type { SettingsSetupGuideProgress } from './settings-setup-guide-progress'
 import { translate } from '@/i18n/i18n'
 import { resolveLeftSidebarStyleVariables } from '@/lib/left-sidebar-appearance'
-import { useSystemPrefersDark } from '../terminal-pane/use-system-prefers-dark'
 import { WorkspaceCleanupNavProgress } from '../workspace-cleanup/WorkspaceCleanupNavProgress'
 import { useAppStore } from '@/store'
 import {
@@ -195,11 +194,9 @@ export function SettingsSidebar({
   }
 
   const setupGuideProgress = useSettingsSetupGuideProgress(true)
-  const systemPrefersDark = useSystemPrefersDark()
-  const leftSidebarStyle = useMemo(
-    () => resolveLeftSidebarStyleVariables(settings, systemPrefersDark),
-    [settings, systemPrefersDark]
-  ) as CSSProperties | undefined
+  const leftSidebarStyle = useMemo(() => resolveLeftSidebarStyleVariables(settings), [settings]) as
+    | CSSProperties
+    | undefined
   const setupActive = activeSectionId === 'setup-guide'
   const showSetupGuideTopRow =
     setupGuideProgress.ready && setupGuideProgress.doneCount < setupGuideProgress.total

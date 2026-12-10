@@ -15,6 +15,7 @@ import type { TabSplitTarget } from '@/store/slices/tabs/tabs-slice-contract'
 import { isLiveLinkOpenGroup, liveLinkOpenGroupIds, type LinkOpenIntent } from './link-open-intent'
 import { runtimeEnvironmentIdWithLegacyFallbackUnlessTwin } from './worktree-runtime-owner'
 import type { BrowserOpenFailureDetails } from './workspace-browser-tab-presentation'
+import { findExistingLinkSideGroup } from './adjacent-link-open-group'
 
 export type BrowserLinkDestination = {
   worktreeId: string
@@ -287,14 +288,21 @@ export function selectBrowserLinkDestination(
         : focusedGroupId && liveGroups.has(focusedGroupId)
           ? focusedGroupId
           : [...liveGroups][0]
+    groupId = sourceGroupId
     if (sourceGroupId && groups.find((group) => group.id === sourceGroupId)?.activeTabId) {
-      return {
-        status: 'ready',
-        split: { sourceGroupId, splitDirection: 'right', activate: false },
-        match: null
+      groupId = findExistingLinkSideGroup(
+        state.layoutByWorktree[worktreeId],
+        liveGroups,
+        sourceGroupId
+      )
+      if (!groupId) {
+        return {
+          status: 'ready',
+          split: { sourceGroupId, splitDirection: 'right', activate: false },
+          match: null
+        }
       }
     }
-    groupId = sourceGroupId
   }
   const group = groups.find((item) => item.id === groupId)
   for (const id of group ? [group.activeTabId, ...group.tabOrder] : []) {

@@ -12,6 +12,7 @@ import {
 } from './browser-route-session-policy'
 import { enforceBrowserRouteWebRtcPolicy } from './browser-route-webrtc-policy'
 import { browserSessionRegistry } from './browser-session-registry'
+import { bindBrowserExtensionRoutePartition } from './extensions/browser-extension-route-admission'
 import {
   bindLocalSshBrowserPartitionFor,
   boundLocalSshBrowserPartitionsForProfile,
@@ -171,6 +172,13 @@ async function prepareFresh(
   }
   preparedByPartition.set(derived.partition, prepared)
   partitionBySession.set(session.fromPartition(derived.partition), derived.partition)
+  bindBrowserExtensionRoutePartition(
+    derived.partition,
+    prepared.browserProfileId,
+    () =>
+      activeBrowserRoutePartitionQuirkyProfileId() === quirkyProfileId &&
+      isLocalSshBrowserPartition(derived.partition)
+  )
   ensureLocalSshWebRtcGuard()
   return prepared
 }

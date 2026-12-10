@@ -344,16 +344,14 @@ describe('FloatingTerminalPanel close behavior', () => {
     runEffects()
 
     const tabBar = findByTypeName(element, 'TabBar')
-    ;(tabBar.props.onClose as (tabId: string) => void)('tab-file-a')
+    ;(tabBar.props.onCloseFile as (tabId: string) => void)('tab-file-a')
 
     // The close is parked on the save dialog: nothing closed yet, so nothing reclaims focus yet.
     const onClosed = requestedEditorCloseReaction()
     expect(mocks.closeFile).not.toHaveBeenCalledWith('file-a')
     expect(window.requestAnimationFrame).not.toHaveBeenCalled()
 
-    // The central queue resolves and the file leaves the panel. Its callback arms reclaim on
-    // the now-empty count and the count→0 effect consumes it. The deferred reclaim frame is the
-    // signal here — the empty panel's own open-focus effect focuses synchronously, without a frame.
+    // The central queue resolves, then the close callback arms reclaim against the empty panel.
     setFloatingEditorTabs([])
     onClosed()
     const emptyElement = await renderPanel(true)
@@ -409,7 +407,7 @@ describe('FloatingTerminalPanel close behavior', () => {
     runEffects()
 
     const tabBar = findByTypeName(element, 'TabBar')
-    ;(tabBar.props.onClose as (tabId: string) => void)('tab-file-a')
+    ;(tabBar.props.onCloseFile as (tabId: string) => void)('tab-file-a')
     requestedEditorCloseReaction()
 
     // Cancel never invokes onClosed; a later removal from another path must not reclaim focus.
@@ -418,20 +416,25 @@ describe('FloatingTerminalPanel close behavior', () => {
     attachRef(findByProp(emptyElement, 'data-floating-terminal-panel').props.ref, panelElement)
     runEffects()
 
-    // No intent armed and no deferred reclaim frame; the empty panel's synchronous open-focus
-    // effect still runs, which is orthogonal to the reclaim.
+    // A later passive removal must leave focus alone.
     expect(consumeFloatingPanelReclaimIntent()).toBe(false)
     expect(window.requestAnimationFrame).not.toHaveBeenCalled()
+    expect(panelElement.focus).not.toHaveBeenCalled()
   })
 
   it('preserves terminal focus when dragging the titlebar from inside the floating panel', async () => {
     setFloatingTabs([makeTab({ id: 'tab-1' })])
     const element = await renderPanel(true)
     const panel = findByProp(element, 'data-floating-terminal-panel')
-    const titlebar = findByProp(element, 'data-floating-terminal-shortcut-surface')
+    const titlebar = findByProp(element, 'data-floating-terminal-drag-root')
     const panelElement = { focus: vi.fn() }
     const activeElement = { closest: vi.fn().mockReturnValue(panelElement) }
-    const titlebarTarget = { closest: vi.fn().mockReturnValue(null) }
+    const titlebarTarget = {
+      closest: vi.fn((selector: string): unknown =>
+        selector.includes('[data-tab-group-strip-id]') ? titlebarTarget : null
+      ),
+      setPointerCapture: vi.fn()
+    }
     Object.setPrototypeOf(activeElement, HTMLElement.prototype)
     Object.setPrototypeOf(titlebarTarget, HTMLElement.prototype)
     attachRef(panel.props.ref, panelElement)
@@ -441,7 +444,6 @@ describe('FloatingTerminalPanel close behavior', () => {
       button: 0,
       clientX: 10,
       clientY: 20,
-      currentTarget: { setPointerCapture: vi.fn() },
       pointerId: 1,
       target: titlebarTarget
     })
@@ -453,10 +455,15 @@ describe('FloatingTerminalPanel close behavior', () => {
     setFloatingTabs([makeTab({ id: 'tab-1' })])
     const element = await renderPanel(true)
     const panel = findByProp(element, 'data-floating-terminal-panel')
-    const titlebar = findByProp(element, 'data-floating-terminal-shortcut-surface')
+    const titlebar = findByProp(element, 'data-floating-terminal-drag-root')
     const panelElement = { focus: vi.fn() }
     const activeElement = { closest: vi.fn().mockReturnValue(null) }
-    const titlebarTarget = { closest: vi.fn().mockReturnValue(null) }
+    const titlebarTarget = {
+      closest: vi.fn((selector: string): unknown =>
+        selector.includes('[data-tab-group-strip-id]') ? titlebarTarget : null
+      ),
+      setPointerCapture: vi.fn()
+    }
     Object.setPrototypeOf(activeElement, HTMLElement.prototype)
     Object.setPrototypeOf(titlebarTarget, HTMLElement.prototype)
     attachRef(panel.props.ref, panelElement)
@@ -466,7 +473,6 @@ describe('FloatingTerminalPanel close behavior', () => {
       button: 0,
       clientX: 10,
       clientY: 20,
-      currentTarget: { setPointerCapture: vi.fn() },
       pointerId: 1,
       target: titlebarTarget
     })

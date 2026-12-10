@@ -1,5 +1,9 @@
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import { useAppStore } from '@/store'
+import {
+  terminalUsesAppThemeBackground,
+  useAppThemeBackgroundStore
+} from '@/lib/app-theme-background'
 import { getConnectionId } from '@/lib/connection-context'
 import { httpLinkActionDestinationsFor } from '@/lib/http-link-destinations'
 import {
@@ -306,7 +310,8 @@ export function prepareTerminalPaneMount(
         deps.paneTransportsRef.current,
         deps.effectiveMacOptionAsAltRef.current,
         deps.paneMode2031Ref.current,
-        deps.paneLastThemeModeRef.current
+        deps.paneLastThemeModeRef.current,
+        useAppThemeBackgroundStore.getState().active && terminalUsesAppThemeBackground(container)
       )
     },
     cancelResizeAll

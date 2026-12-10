@@ -1,5 +1,6 @@
 import { useCallback, useMemo } from 'react'
-import { applyDocumentTheme } from '@/lib/document-theme'
+import { paintStoredAppTheme } from '@/lib/app-theme-paint'
+import { useAppStore } from '@/store'
 import { useSettingsNavigationMetadata } from '@/hooks/useSettingsNavigationMetadata'
 import type { SettingsNavInstallStatus } from '@/lib/settings-navigation-types'
 import {
@@ -38,7 +39,10 @@ export function useSettingsNavigationModel(
   }
 
   const applyTheme = useCallback((theme: 'system' | 'dark' | 'light') => {
-    applyDocumentTheme(theme)
+    const settings = useAppStore.getState().settings
+    if (settings) {
+      paintStoredAppTheme({ ...settings, theme })
+    }
   }, [])
 
   const displayedGitUsername = model.repos[0]?.gitUsername ?? ''

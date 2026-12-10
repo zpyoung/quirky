@@ -71,6 +71,7 @@ export function buildPluginPanelShellHtml(pluginHtml: string): string {
     '<meta charset="utf-8">\n' +
     `<meta http-equiv="Content-Security-Policy" content="${PLUGIN_PANEL_CSP}">\n` +
     `<style>:root{${PANEL_SHELL_TOKENS_PLACEHOLDER}}</style>\n` +
+    '<style>:where(html.light){color-scheme:light}:where(html.dark){color-scheme:dark}</style>\n' +
     '<script>\n' +
     "'use strict'\n" +
     '// Host policy: plugin panels are documents, never browsing contexts.\n' +

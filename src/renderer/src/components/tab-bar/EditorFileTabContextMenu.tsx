@@ -32,6 +32,7 @@ import {
 import { isRevealOrEditorOpenBlocked } from '@/lib/local-path-open-guard'
 import { TabWorkspaceLayoutMenuSection } from './TabWorkspaceLayoutMenuSection'
 import { TAB_CONTEXT_MENU_CONTENT_CLASS } from './tab-context-menu-sizing'
+import { preventSecondaryTabMenuSelection } from './prevent-secondary-tab-menu-selection'
 import { CopyTabIdMenuItem } from './CopyTabIdMenuItem'
 import { isVirtualEditorFile } from '@/store/slices/editor/tabs/editor-tab-content-type'
 import { CloseSplitPaneMenuItem } from './CloseSplitPaneMenuItem'
@@ -127,6 +128,7 @@ export function EditorFileTabContextMenu({
         className={TAB_CONTEXT_MENU_CONTENT_CLASS}
         sideOffset={0}
         align="start"
+        onPointerUpCapture={preventSecondaryTabMenuSelection}
         onCloseAutoFocus={(event) => {
           if (!skipMenuFocusRestoreRef.current) {
             return

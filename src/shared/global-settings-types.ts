@@ -96,7 +96,9 @@ export type GlobalSettings = GlobalSettingsBase & {
    *  Existing workspaces and user-typed names are never rewritten. */
   jiraIssueKeyCasing?: JiraIssueKeyCasing
   theme: 'system' | 'dark' | 'light'
-  /** Controls the left sidebar surface without changing terminal brightness. */
+  appThemeLight?: string
+  appThemeDark?: string
+  /** Sidebar tint plus the Match Terminal mirror read by older versions. */
   leftSidebarAppearanceMode: LeftSidebarAppearanceMode
   sidebarSectionSeparators?: boolean
   leftSidebarTintColor?: string

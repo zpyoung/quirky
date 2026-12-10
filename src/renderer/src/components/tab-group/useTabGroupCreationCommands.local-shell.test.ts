@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { stubHeadlessReact } from '../tab-bar/tab-bar-windows-shell-launch-render-stubs'
 import { stubRuntimeEnvironmentBridge } from '../../runtime/runtime-environment-bridge-fixture'
+import { createActiveWorkspaceTerminalActions } from '@/store/terminals/terminal-active-workspace-creation'
+import type { AppState } from '@/store/types'
 
 const mocks = vi.hoisted(() => ({
   createTab: vi.fn(),
@@ -12,7 +14,7 @@ const mocks = vi.hoisted(() => ({
   createEmptySplitGroup: vi.fn(),
   openNewBrowserTabInActiveWorkspace: vi.fn(),
   openNewMarkdownInActiveWorkspace: vi.fn(),
-  openNewTerminalTabInActiveWorkspace: vi.fn(),
+  setTabBarOrder: vi.fn(),
   runtimeEnvironmentIdWithLegacyFallbackUnlessTwin: vi.fn(),
   focusTerminalTabSurface: vi.fn(),
   runtimeCall: vi.fn()
@@ -28,11 +30,18 @@ vi.mock('@/lib/runtime-session-mirror-owners', () => ({
   getRuntimeSessionMirrorEnvironmentIds: () => []
 }))
 
-vi.mock('../../lib/focus-terminal-tab-surface', () => ({
+vi.mock('@/lib/worktree-operation-route', () => ({
+  resolveWorktreeOperationRouteResult: () => ({
+    kind: 'resolved',
+    route: { runtimeEnvironmentId: null }
+  })
+}))
+
+vi.mock('@/lib/focus-terminal-tab-surface', () => ({
   focusTerminalTabSurface: mocks.focusTerminalTabSurface
 }))
 
-const WORKTREE_ID = 'repo::C:/Users/neil/quirky/workspaces/quirky/aug23-triage'
+const WORKTREE_ID = 'repo::/checkout'
 const GROUP_ID = 'group-1'
 const FOCUSED_ENVIRONMENT_ID = 'arch-dev'
 
@@ -43,6 +52,10 @@ const storeState = {
   browserTabsByWorktree: {},
   browserPagesByWorkspace: {},
   remoteBrowserPageHandlesByPageId: {},
+  openFiles: [],
+  tabsByWorktree: {},
+  tabBarOrderByWorktree: {},
+  setTabBarOrder: mocks.setTabBarOrder,
   createTab: mocks.createTab,
   setActiveTab: mocks.setActiveTab,
   setActiveTabType: mocks.setActiveTabType,
@@ -52,7 +65,10 @@ const storeState = {
   createEmptySplitGroup: mocks.createEmptySplitGroup,
   openNewBrowserTabInActiveWorkspace: mocks.openNewBrowserTabInActiveWorkspace,
   openNewMarkdownInActiveWorkspace: mocks.openNewMarkdownInActiveWorkspace,
-  openNewTerminalTabInActiveWorkspace: mocks.openNewTerminalTabInActiveWorkspace
+  ...createActiveWorkspaceTerminalActions(vi.fn(), (): AppState => {
+    // SAFETY: the production command reads only the supplied fixture fields.
+    return storeState as unknown as AppState
+  })
 }
 
 const useAppStore = Object.assign(
@@ -77,6 +93,9 @@ describe('tab group "+" menu shell launch on a locally-owned workspace', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     storeState.activeWorkspaceExecutionHostId = 'local'
+    mocks.createTab.mockImplementation((_worktreeId, _groupId, _shell, options) => ({
+      id: options.id
+    }))
     mocks.runtimeEnvironmentIdWithLegacyFallbackUnlessTwin.mockReturnValue(null)
     stubRuntimeEnvironmentBridge({ call: mocks.runtimeCall })
   })
@@ -93,11 +112,11 @@ describe('tab group "+" menu shell launch on a locally-owned workspace', () => {
       worktreeState: { mobileEmulatorEnabled: false } as never
     })
 
-    commands.newTerminalWithShell('powershell.exe')
+    commands.newTerminalWithShell('/bin/bash')
     await vi.waitFor(() => expect(mocks.createTab).toHaveBeenCalled())
 
     expect(mocks.runtimeCall).not.toHaveBeenCalled()
-    expect(mocks.createTab).toHaveBeenCalledWith(WORKTREE_ID, GROUP_ID, 'powershell.exe', {
+    expect(mocks.createTab).toHaveBeenCalledWith(WORKTREE_ID, GROUP_ID, '/bin/bash', {
       id: expect.any(String)
     })
     expect(mocks.setActiveTab).toHaveBeenCalledWith(mocks.createTab.mock.calls[0][3].id)
@@ -111,7 +130,7 @@ describe('tab group "+" menu shell launch on a locally-owned workspace', () => {
       worktreeState: { mobileEmulatorEnabled: false } as never
     })
 
-    commands.newTerminalWithShell('powershell.exe')
+    commands.newTerminalWithShell('/bin/bash')
     await vi.waitFor(() => expect(mocks.createTab).toHaveBeenCalled())
 
     // Latching the workspace onto the focused runtime is what silently broke the next Ctrl+T.

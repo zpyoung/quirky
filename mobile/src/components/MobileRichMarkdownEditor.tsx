@@ -12,7 +12,7 @@ import {
 import { View } from 'react-native'
 import { colors } from '../theme/mobile-theme'
 import { themedStyleSheet } from '../theme/themed-styles'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { useMobilePaletteKey } from '../theme/use-mobile-color-scheme'
 import { openExternalLink } from '../platform/external-link'
 import { MobileRichMarkdownToolbar } from './MobileRichMarkdownToolbar'
 import { TextInputModal } from './TextInputModal'
@@ -70,7 +70,7 @@ function MobileRichMarkdownEditorWebInner(
   }: MobileRichMarkdownEditorComponentProps,
   ref: ForwardedRef<MobileRichMarkdownEditorHandle>
 ) {
-  const colorScheme = useMobileColorScheme()
+  const paletteKey = useMobilePaletteKey()
   const hostRef = useRef<View>(null)
   const documentRef = useRef<RichMarkdownWebDocument | null>(null)
   // The document reports itself ready from inside the mount call, so the controller answers it —
@@ -213,7 +213,7 @@ function MobileRichMarkdownEditorWebInner(
     if (documentRef.current) {
       ensureDocumentStyle()
     }
-  }, [colorScheme])
+  }, [paletteKey])
 
   return (
     <View style={styles.container}>

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { isTerminalPaneCloseChord } from '@/components/terminal-pane/terminal-shortcut-policy'
-import { ensureClientCreationActionAllowed } from '@/lib/client-creation-action-error'
+import { floatingTerminalCreateActions } from '@/lib/floating-workspace-tab-creation'
+import { dispatchWorkspaceTabCommand } from '@/lib/workspace-tab-commands'
+import { activateTabNumberShortcut } from '@/lib/tab-number-shortcuts'
 import {
   matchFloatingWorkspacePanelOwnedAction,
   matchFloatingWorkspacePanelShortcut
@@ -16,8 +18,6 @@ import type {
   FloatingPanelShortcutResolution,
   FloatingShortcutOutcome
 } from './floating-terminal-panel-types'
-import type { FloatingTerminalCloseActions } from './use-floating-terminal-close-actions'
-import type { FloatingTerminalCreateActions } from './use-floating-terminal-create-actions'
 import type { FloatingWorkspaceChromeModel } from './use-floating-workspace-chrome-model'
 import type { FloatingTerminalPanelLocalState } from './use-floating-terminal-panel-local-state'
 import type { FloatingTerminalPanelMaximize } from './use-floating-terminal-panel-maximize'
@@ -26,11 +26,9 @@ const FLOATING_TERMINAL_SHORTCUT_SURFACE_SELECTOR = '[data-floating-terminal-sho
 
 type FloatingTerminalPanelShortcutsInput = Pick<
   FloatingWorkspaceChromeModel,
-  'activeTab' | 'activeClosableTab' | 'visibleFloatingTabOrder'
+  'activeTab' | 'hasVisibleFloatingTabs'
 > &
   Pick<FloatingTerminalPanelLocalState, 'panelRef'> &
-  Pick<FloatingTerminalCloseActions, 'closeFloatingItemConfirmed'> &
-  FloatingTerminalCreateActions &
   FloatingTerminalPanelMaximize & {
     open: boolean
     onOpenChange: (open: boolean) => void
@@ -38,15 +36,8 @@ type FloatingTerminalPanelShortcutsInput = Pick<
 
 export function useFloatingTerminalPanelShortcuts({
   activeTab,
-  activeClosableTab,
-  visibleFloatingTabOrder,
+  hasVisibleFloatingTabs,
   panelRef,
-  closeFloatingItemConfirmed,
-  activateFloatingItem,
-  createFloatingTerminalTab,
-  createFloatingBrowserTab,
-  createFloatingMarkdownTab,
-  openFloatingMarkdownTab,
   toggleMaximized,
   open,
   onOpenChange
@@ -54,11 +45,14 @@ export function useFloatingTerminalPanelShortcuts({
   // Why the tab (not a pane): with an xterm focused the capture policy defers to the terminal's
   // own dispatch, which closes the active pane; outside terminal focus the close targets the tab,
   // matching the main workspace's strip-close semantics.
-  const closeActiveFloatingTerminalPane = useCallback(() => {
-    if (activeClosableTab) {
-      closeFloatingItemConfirmed(activeClosableTab.id)
+  const closeActiveTab = useCallback(() => {
+    if (activeTab) {
+      dispatchWorkspaceTabCommand({
+        type: 'close',
+        target: { kind: 'tab', worktreeId: FLOATING_TERMINAL_WORKTREE_ID, tabId: activeTab.id }
+      })
     }
-  }, [activeClosableTab, closeFloatingItemConfirmed])
+  }, [activeTab])
 
   const resolveFloatingPanelShortcut = useCallback(
     (input: FloatingPanelShortcutInput): FloatingPanelShortcutResolution | null => {
@@ -120,18 +114,13 @@ export function useFloatingTerminalPanelShortcuts({
       if (resolution.kind === 'create') {
         consume()
         if (resolution.action === 'tab.newTerminal') {
-          createFloatingTerminalTab()
+          floatingTerminalCreateActions.createFloatingTerminalTab()
         } else if (resolution.action === 'tab.newBrowser') {
-          if (
-            !ensureClientCreationActionAllowed(FLOATING_TERMINAL_WORKTREE_ID, 'managed-browser')
-          ) {
-            return 'handled'
-          }
-          createFloatingBrowserTab()
+          floatingTerminalCreateActions.createFloatingBrowserTab()
         } else if (resolution.action === 'tab.newMarkdown') {
-          createFloatingMarkdownTab()
+          floatingTerminalCreateActions.createFloatingMarkdownTab()
         } else {
-          openFloatingMarkdownTab()
+          floatingTerminalCreateActions.openFloatingMarkdownTab()
         }
         return 'handled'
       }
@@ -139,25 +128,22 @@ export function useFloatingTerminalPanelShortcuts({
         if (resolution.focusedFloatingTerminal) {
           if (input.doubleTapModifier) {
             consume()
-            closeActiveFloatingTerminalPane()
+            closeActiveTab()
             return 'handled'
           }
           return 'deferred'
         }
         consume()
-        if (activeClosableTab) {
-          closeFloatingItemConfirmed(activeClosableTab.id)
-        } else {
+        if (activeTab) {
+          closeActiveTab()
+        } else if (!hasVisibleFloatingTabs) {
           onOpenChange(false)
         }
         return 'handled'
       }
       if (resolution.kind === 'index') {
         consume()
-        const visibleId = visibleFloatingTabOrder[resolution.index]
-        if (visibleId) {
-          activateFloatingItem(visibleId)
-        }
+        activateTabNumberShortcut(resolution.index, FLOATING_TERMINAL_WORKTREE_ID)
         return 'handled'
       }
       if (resolution.action === 'tab.rename') {
@@ -176,20 +162,7 @@ export function useFloatingTerminalPanelShortcuts({
       }
       return 'handled'
     },
-    [
-      activeClosableTab,
-      activeTab,
-      activateFloatingItem,
-      closeActiveFloatingTerminalPane,
-      closeFloatingItemConfirmed,
-      createFloatingBrowserTab,
-      createFloatingMarkdownTab,
-      createFloatingTerminalTab,
-      onOpenChange,
-      openFloatingMarkdownTab,
-      toggleMaximized,
-      visibleFloatingTabOrder
-    ]
+    [activeTab, closeActiveTab, hasVisibleFloatingTabs, onOpenChange, toggleMaximized]
   )
 
   const handleFloatingPanelShortcutAction = useCallback(
@@ -202,25 +175,10 @@ export function useFloatingTerminalPanelShortcuts({
     [applyFloatingPanelShortcut, resolveFloatingPanelShortcut]
   )
 
-  const floatingShortcutListenersRef = useRef({
-    activateFloatingItem,
-    closeFloatingItemConfirmed,
-    handleFloatingPanelShortcutAction,
-    visibleFloatingTabOrder
-  })
+  const floatingShortcutListenersRef = useRef({ handleFloatingPanelShortcutAction })
   useEffect(() => {
-    floatingShortcutListenersRef.current = {
-      activateFloatingItem,
-      closeFloatingItemConfirmed,
-      handleFloatingPanelShortcutAction,
-      visibleFloatingTabOrder
-    }
-  }, [
-    activateFloatingItem,
-    closeFloatingItemConfirmed,
-    handleFloatingPanelShortcutAction,
-    visibleFloatingTabOrder
-  ])
+    floatingShortcutListenersRef.current = { handleFloatingPanelShortcutAction }
+  }, [handleFloatingPanelShortcutAction])
 
   const handleShortcutSurfaceKeyDown = useCallback(
     (event: ReactKeyboardEvent<HTMLDivElement>) => {

@@ -1,37 +1,33 @@
 import { useEffect } from 'react'
+import { resolveAppThemePalette } from '../../../shared/resolve-app-theme'
 import { buildAppFontFamily } from '@/lib/app-font-family'
-import { applyDocumentTheme } from '../lib/document-theme'
+import {
+  subscribeToSystemPrefersDarkChange,
+  useSystemPrefersDark
+} from '@/components/terminal-pane/use-system-prefers-dark'
+import { paintAppTheme } from '../lib/app-theme-paint'
 import { scheduleRuntimeGraphSync } from '../runtime/sync-runtime-graph'
 import { useAppStore } from '../store'
 
-/** Applies the settings-driven theme and app font to the document root. */
-export function useDocumentAppearance(): void {
-  const theme = useAppStore((s) => s.settings?.theme)
-  const appFontFamily = useAppStore((s) => s.settings?.appFontFamily)
+export function useDocumentAppearance(syncMobile = true): void {
+  const systemDark = useSystemPrefersDark()
+  const theme = useAppStore((state) => state.settings?.theme)
+  const palette = useAppStore((state) => resolveAppThemePalette(state.settings, systemDark))
+  const appFontFamily = useAppStore((state) => state.settings?.appFontFamily)
 
   useEffect(() => {
-    if (!theme) {
-      return
+    if (theme) {
+      paintAppTheme(theme, palette, syncMobile)
     }
+  }, [theme, palette, systemDark, syncMobile])
 
-    if (theme === 'dark') {
-      applyDocumentTheme('dark')
-      return undefined
-    } else if (theme === 'light') {
-      applyDocumentTheme('light')
-      return undefined
+  useEffect(() => {
+    if (syncMobile && theme === 'system') {
+      // A system change does not mutate settings, but paired terminal colors may have changed.
+      return subscribeToSystemPrefersDarkChange(scheduleRuntimeGraphSync)
     }
-    // system
-    const mq = window.matchMedia('(prefers-color-scheme: dark)')
-    applyDocumentTheme('system')
-    const handler = (): void => {
-      applyDocumentTheme('system')
-      // System theme changes don't mutate the store, so mobile terminal colors need an explicit graph republish.
-      scheduleRuntimeGraphSync()
-    }
-    mq.addEventListener('change', handler)
-    return () => mq.removeEventListener('change', handler)
-  }, [theme])
+    return undefined
+  }, [theme, syncMobile])
 
   useEffect(() => {
     document.documentElement.style.setProperty(

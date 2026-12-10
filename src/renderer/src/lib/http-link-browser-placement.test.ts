@@ -39,7 +39,7 @@ describe('resolveHttpLinkBrowserPlacement', () => {
     ).toEqual({ targetGroupId: 'right' })
   })
 
-  it('ignores a browser hidden behind another tab and splits beside the source instead', () => {
+  it('reuses the existing neighbor without activating a browser hidden behind another tab', () => {
     const editor = { id: 'editor', contentType: 'editor' } as const
     expect(
       resolveHttpLinkBrowserPlacement(
@@ -50,7 +50,13 @@ describe('resolveHttpLinkBrowserPlacement', () => {
         }),
         WT
       )
-    ).toEqual({
+    ).toEqual({ targetGroupId: 'right' })
+  })
+
+  it('creates a split only when the source is the last live group in the layout', () => {
+    const single = state({ rightActiveTabId: 'browser', activeGroupId: 'left' })
+    single.layoutByWorktree = { [WT]: { type: 'leaf', groupId: 'left' } }
+    expect(resolveHttpLinkBrowserPlacement(single, WT)).toEqual({
       split: { sourceGroupId: 'left', splitDirection: 'right', activate: false }
     })
   })

@@ -146,7 +146,7 @@ describe('runtime link opens through staging and materialization', () => {
     ).toMatchObject({ remotePageId: 'actual-host-page', environmentId: ENV })
   })
 
-  it('creates a client split beside the source when no browser is visible', async () => {
+  it('reuses the neighboring client group when no browser is visible', async () => {
     useAppStore.setState((state) => ({
       groupsByWorktree: {
         [WT]: state.groupsByWorktree[WT]!.map((group) => ({
@@ -171,17 +171,16 @@ describe('runtime link opens through staging and materialization', () => {
         ]
       }
     }))
+    const layout = useAppStore.getState().layoutByWorktree[WT]
     const creating = open()
     expect(pendingCreates).toHaveLength(1)
     const provisional = pendingCreates[0]!.params.page!
     const staged = wrapperForRemotePage(provisional)!
-    expect([G1, G2]).not.toContain(staged.groupId)
-    expect(useAppStore.getState().layoutByWorktree[WT]).toMatchObject({
-      first: { type: 'split', first: { groupId: G1 }, second: { groupId: staged.groupId } }
-    })
-    pendingCreates[0]!.resolve('split-host-page')
-    expect(await creating).toMatchObject({ status: 'opened', result: { groupId: staged.groupId } })
-    expect(wrapperForRemotePage('split-host-page')?.groupId).toBe(staged.groupId)
+    expect(staged.groupId).toBe(G2)
+    expect(useAppStore.getState().layoutByWorktree[WT]).toEqual(layout)
+    pendingCreates[0]!.resolve('neighbor-host-page')
+    expect(await creating).toMatchObject({ status: 'opened', result: { groupId: G2 } })
+    expect(wrapperForRemotePage('neighbor-host-page')?.groupId).toBe(G2)
   })
 
   it('refuses new explicit creation before staging when strict peer placement is unproven', async () => {

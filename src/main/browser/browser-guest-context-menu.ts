@@ -10,6 +10,11 @@ export function setupGuestContextMenu(args: {
   browserTabId: string
   guest: Electron.WebContents
   resolveRenderer: ResolveRenderer
+  extensionMenu?: (
+    renderer: Electron.WebContents,
+    params: Electron.ContextMenuParams
+  ) => BrowserContextMenuRequestedEvent['extensionMenu']
+  clearExtensionMenu?: (renderer: Electron.WebContents) => void
 }): () => void {
   const { browserTabId, guest, resolveRenderer } = args
   const handler = (_event: Electron.Event, params: Electron.ContextMenuParams): void => {
@@ -20,11 +25,13 @@ export function setupGuestContextMenu(args: {
     const target = readGuestContextMenuTarget(guest, params)
     // Why: send both viewport and screen-cursor coords; screen cursor avoids coordinate-space mismatch, guest coords are the fallback.
     const cursor = screen.getCursorScreenPoint()
+    const extensionMenu = args.extensionMenu?.(renderer, params)
     renderer.send('browser:context-menu-requested', {
       ...target,
       browserPageId: browserTabId,
       screenX: cursor.x,
-      screenY: cursor.y
+      screenY: cursor.y,
+      ...(extensionMenu ? { extensionMenu } : {})
     } satisfies BrowserContextMenuRequestedEvent)
   }
 
@@ -60,6 +67,7 @@ export function setupGuestContextMenu(args: {
       }
       const renderer = resolveRenderer(browserTabId)
       if (renderer) {
+        args.clearExtensionMenu?.(renderer)
         renderer.send('browser:context-menu-dismissed', { browserPageId: browserTabId })
       }
       removeDismissListener()
@@ -68,10 +76,23 @@ export function setupGuestContextMenu(args: {
   }
 
   guest.on('context-menu', contextMenuHandler)
+  const clear = (): void => {
+    const renderer = resolveRenderer(browserTabId)
+    if (renderer) {
+      args.clearExtensionMenu?.(renderer)
+    }
+  }
+  if (args.clearExtensionMenu) {
+    guest.on('did-start-navigation', clear)
+  }
 
   return () => {
     try {
       guest.off('context-menu', contextMenuHandler)
+      if (args.clearExtensionMenu) {
+        guest.off('did-start-navigation', clear)
+        clear()
+      }
       removeDismissListener()
     } catch {
       // Why: browser tabs can briefly outlive the guest webContents during teardown, so cleanup is best-effort.

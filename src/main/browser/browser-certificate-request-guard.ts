@@ -3,7 +3,13 @@ import type { Session } from 'electron'
 import { toSecureCertificateEndpoint } from '../../shared/browser-url'
 import { installElectronProxyRequestGuard } from '../network/electron-proxy-request-guard'
 import { MAX_CERTIFICATE_GRANTS, type CertificateTrustGrant } from './browser-certificate-challenge'
+import {
+  hasBrowserExtensionRequestObserver,
+  watchBrowserSessionHeaderDemand
+} from './browser-session-ua-demand'
 import { reportBrowserSessionWebRequest } from './browser-session-web-request-observer'
+import { reportExtensionWebRequest } from './extensions/api-runtime/web-request-observer'
+import { extensionNetworkSessions } from './extensions/declarative-net-request/network-hooks'
 
 type CertificateIdentity = Pick<
   CertificateTrustGrant,
@@ -36,7 +42,7 @@ function certificateIdentitiesMatch(
 export class BrowserCertificateRequestGuard {
   private readonly grantsByGuestId = new Map<number, CertificateTrustGrant>()
   private readonly grantSessionByGuestId = new Map<number, Session>()
-  private readonly guardedSessions = new WeakSet<Session>()
+  private readonly guardedSessions = new WeakMap<Session, () => void>()
   private readonly acceptedIdentityBySession = new WeakMap<
     Session,
     Map<string, CertificateIdentity>
@@ -56,20 +62,46 @@ export class BrowserCertificateRequestGuard {
         if (details.resourceType === 'mainFrame') {
           reportBrowserSessionWebRequest(session, 'onBeforeRequest', details)
         }
+      },
+      (details) => {
+        reportExtensionWebRequest(session, 'webRequest.onBeforeRequest', details)
+        return extensionNetworkSessions.get(session)?.beforeRequest(details)
       }
     )
-    // Observe navigation without keeping the blocking user-agent hook installed.
-    session.webRequest.onSendHeaders(
-      { urls: ['http://*/*', 'https://*/*'], types: ['mainFrame'] },
-      (details) => reportBrowserSessionWebRequest(session, 'onSendHeaders', details)
-    )
-    this.guardedSessions.add(session)
+    // Electron has one native listener per event. Keep unrelated subresources off the hook.
+    let observingExtensions: boolean | undefined
+    const reportHeaders = (details: Electron.OnSendHeadersListenerDetails): void => {
+      if (details.resourceType === 'mainFrame') {
+        reportBrowserSessionWebRequest(session, 'onSendHeaders', details)
+      }
+      if (observingExtensions) {
+        reportExtensionWebRequest(session, 'webRequest.onSendHeaders', details)
+      }
+    }
+    const refresh = (): void => {
+      const needed = hasBrowserExtensionRequestObserver(session)
+      if (needed === observingExtensions) {
+        return
+      }
+      observingExtensions = needed
+      session.webRequest.onSendHeaders(
+        needed
+          ? { urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] }
+          : { urls: ['http://*/*', 'https://*/*'], types: ['mainFrame'] },
+        reportHeaders
+      )
+    }
+    this.guardedSessions.set(session, watchBrowserSessionHeaderDemand(session, refresh))
+    refresh()
   }
 
   removeSession(session: Session): void {
-    if (!this.guardedSessions.delete(session)) {
+    const stopWatching = this.guardedSessions.get(session)
+    if (!stopWatching) {
       return
     }
+    this.guardedSessions.delete(session)
+    stopWatching()
     session.webRequest.onBeforeRequest(null)
     session.webRequest.onSendHeaders(null)
     this.acceptedIdentityBySession.delete(session)

@@ -17,8 +17,6 @@ const mocks = vi.hoisted(() => ({
   callRuntimeRpc: vi.fn(),
   runtimeEnvironmentSupportsCapability: vi.fn(),
   createBrowserTab: vi.fn(),
-  createTab: vi.fn(),
-  createWebRuntimeSessionTerminal: vi.fn(),
   destroyWorkspaceWebviews: vi.fn(),
   dispatchEvent: vi.fn(),
   dropUnifiedTab: vi.fn(),
@@ -79,9 +77,6 @@ vi.mock('../../runtime/web-runtime-session-tab-lifecycle', () => ({
 }))
 vi.mock('../../runtime/web-runtime-browser-creation', () => ({
   createWebRuntimeSessionBrowserTab: vi.fn()
-}))
-vi.mock('../../runtime/web-runtime-terminal-creation', () => ({
-  createWebRuntimeSessionTerminal: mocks.createWebRuntimeSessionTerminal
 }))
 vi.mock('../../runtime/web-runtime-session-environment', () => ({
   isWebRuntimeSessionActive: mocks.isWebRuntimeSessionActive
@@ -163,7 +158,6 @@ function resetStore(): void {
     closeUnifiedTab: mocks.closeUnifiedTab,
     recordClientHostedBrowserCloseIntents: vi.fn(),
     createBrowserTab: mocks.createBrowserTab,
-    createTab: mocks.createTab,
     dropUnifiedTab: mocks.dropUnifiedTab,
     focusGroup: mocks.focusGroup,
     makePreviewFilePermanent: mocks.makePreviewFilePermanent,
@@ -183,10 +177,6 @@ function resetStore(): void {
 describe('useTabGroupWorkspaceModel terminal activation focus', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    mocks.createWebRuntimeSessionTerminal.mockResolvedValue({
-      status: 'failed',
-      message: 'The workspace is not connected to a remote Quirky host.'
-    })
     mocks.callRuntimeRpc.mockResolvedValue({ ok: true })
     mocks.runtimeEnvironmentSupportsCapability.mockResolvedValue(true)
     resetStore()
@@ -253,19 +243,6 @@ describe('useTabGroupWorkspaceModel terminal activation focus', () => {
     await vi.waitFor(() => expect(mocks.closeUnifiedTab).toHaveBeenCalledWith(agentTab.id))
     // Why: the unified store action owns cancellation and host retirement for every close path.
     expect(mocks.callRuntimeRpc).not.toHaveBeenCalled()
-  })
-
-  it('falls back to a local shell when the typed remote-create outcome is unavailable', async () => {
-    const { useTabGroupWorkspaceModel } = await import('./useTabGroupWorkspaceModel')
-    const model = useTabGroupWorkspaceModel({ groupId: 'group-1', worktreeId: 'wt-1' })
-
-    model.commands.newTerminalWithShell('zsh')
-    await vi.waitFor(() => expect(mocks.createTab).toHaveBeenCalled())
-
-    expect(mocks.createTab).toHaveBeenCalledWith('wt-1', 'group-1', 'zsh', {
-      id: expect.any(String)
-    })
-    expect(mocks.setActiveTab).toHaveBeenCalledWith(mocks.createTab.mock.calls[0][3].id)
   })
 
   it('returns keyboard focus to the active split pane leaf when a terminal tab is activated', async () => {
