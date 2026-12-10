@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, type MutableRefObject } from 'react'
+import { useContext, useLayoutEffect, useMemo, useRef, type MutableRefObject } from 'react'
 import type { AgentSessionSlashCommand } from '../../../src/shared/agent-session-wire'
 import type { RpcClient } from '../transport/rpc-client'
 import type { ConnectionState } from '../transport/types'
@@ -24,6 +24,8 @@ import { useMobileStructuredSessionLiveAgent } from './use-mobile-structured-ses
 import { useMobileChatOutbox } from './use-mobile-chat-outbox'
 import { useMobileChatTranscriptSnapshot } from './use-mobile-chat-transcript-snapshot'
 import { useHostDescriptor } from '../transport/host-descriptor-store'
+import { WorkspaceServerContext } from '../transport/workspace-server-context'
+import { AGENT_SESSION_PHONE_CONVERSATION_CONTROL_CAPABILITY } from '../../../src/shared/agent-session-runtime-capabilities'
 
 export type { MobileNativeChatController } from './mobile-native-chat-controller-contract'
 
@@ -61,10 +63,17 @@ export function useMobileNativeChatController(args: {
     deviceTokenRef,
     nativeChatInputLeaseReady,
     connState,
-    agentSessionHostSupport = null,
+    agentSessionHostSupport: executionHostSupport = null,
     onSendError,
     onSendResolved
   } = args
+  const relay = useContext(WorkspaceServerContext)
+  const agentSessionHostSupport =
+    relay &&
+    executionHostSupport?.phoneConversationControl &&
+    !relay.desktopCapabilities?.includes(AGENT_SESSION_PHONE_CONVERSATION_CONTROL_CAPABILITY)
+      ? { ...executionHostSupport, phoneConversationControl: false }
+      : executionHostSupport
   const {
     activeChatAgent,
     activeChatAgentRef,
@@ -100,6 +109,7 @@ export function useMobileNativeChatController(args: {
   // Until the drafts mount, nothing is copied, so Edit deletes nothing.
   const appendComposerTextRef = useRef<(text: string) => boolean>(() => false)
   const skillCatalogRef = useRef<readonly AgentSessionSlashCommand[] | undefined>(undefined)
+  const promptScopeKey = mobileNativeChatScopeKey(hostId, worktreeId, activeSessionTabId)
   const { structuredSession: structuredNativeChat, session: nativeChatSession } =
     useMobileNativeChatSessionLane({
       client,
@@ -109,6 +119,8 @@ export function useMobileNativeChatController(args: {
       transcriptPath: activeChatResolution?.transcriptPath ?? null,
       sessionId: activeChatSessionId,
       sourceIdentity,
+      draftKey: promptScopeKey,
+      queueSettingsClient: relay?.desktopClient ?? client,
       enabled: showNativeChat,
       connState,
       hostSupport: agentSessionHostSupport,
@@ -186,7 +198,6 @@ export function useMobileNativeChatController(args: {
   const nativeChatTranscriptSettled =
     nativeChatSession.status === 'ready' ||
     (nativeChatSession.status === 'error' && nativeChatSession.messages.length > 0)
-  const promptScopeKey = mobileNativeChatScopeKey(hostId, worktreeId, activeSessionTabId)
   const askDismissal = useMobileNativeChatAskDismiss({
     ask: nativeChatAskPrompt,
     detectedAsk: nativeChatDetectedAsk,
@@ -379,6 +390,31 @@ export function useMobileNativeChatController(args: {
     ...(activeChatStructured && structuredNativeChat.rewindUndoSource
       ? { nativeChatRewindUndoSource: structuredNativeChat.rewindUndoSource }
       : {}),
+    ...(activeChatStructured && structuredNativeChat.rewind
+      ? {
+          nativeChatRewind: {
+            ...structuredNativeChat.rewind,
+            unavailable: chatOutbox.idle
+              ? structuredNativeChat.rewind.unavailable
+              : 'Wait for the phone outbox before rewinding.',
+            run: (itemId) =>
+              chatOutbox.runWhenIdle(
+                () => structuredNativeChat.rewind?.run(itemId) ?? Promise.resolve()
+              )
+          }
+        }
+      : {}),
+    ...(activeChatStructured && structuredNativeChat.interruptedContinue
+      ? {
+          nativeChatInterruptedContinue: {
+            ...structuredNativeChat.interruptedContinue,
+            run: () =>
+              chatOutbox.runWhenIdle(
+                () => structuredNativeChat.interruptedContinue?.run() ?? Promise.resolve()
+              )
+          }
+        }
+      : {}),
     nativeChatConsult: activeChatStructured ? structuredConsult : null,
     nativeChatAgentWorking,
     ...(usageLimitContinuation
@@ -402,6 +438,15 @@ export function useMobileNativeChatController(args: {
       ? structuredNativeChat.turnId !== null ||
         (agentSessionHostSupport?.conversationStop === true && structuredNativeChat.isWorking)
       : nativeChatAgentWorking,
+    ...(activeChatStructured &&
+    structuredNativeChat.turnId &&
+    !structuredNativeChat.turnIndicator.stopping
+      ? {
+          nativeChatFollowUpChoices:
+            agentSessionHostSupport?.phoneConversationControl === true &&
+            agentSessionHostSupport.queuedMessages
+        }
+      : {}),
     nativeChatStreamingText,
     nativeChatStreamLive,
     nativeChatStreamScopeKey: streamScopeKey,

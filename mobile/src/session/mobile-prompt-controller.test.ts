@@ -24,6 +24,8 @@ import {
   getTree
 } from './__mocks__/mobile-prompt-controller'
 
+vi.mock('./MobileNativeChatContextTools', () => ({ MobileNativeChatContextTools: 'ContextTools' }))
+
 const client: RpcClient = {
   sendRequest: vi.fn<RpcClient['sendRequest']>(),
   subscribe: () => () => {},

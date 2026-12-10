@@ -1,4 +1,7 @@
 import type { MobileUsageLimitContinuation } from './use-mobile-usage-limit-continuation'
+import type { MobileChatRewind } from './use-mobile-chat-rewind'
+import type { MobileInterruptedContinue } from './use-mobile-interrupted-continue'
+import type { MobileChatFollowUpIntent } from './mobile-native-chat-follow-up-preference'
 import type { MobileConsultActions } from './mobile-native-chat-consult-actions'
 import type { MobilePeerSession } from './mobile-native-chat-peer-session'
 import type { StructuredMobileSendAttachment } from './use-mobile-structured-send-with-outcome'
@@ -54,6 +57,8 @@ export type MobileNativeChatController = {
   /** The same chat, where its host serves whole items; null before that host. */
   nativeChatItemSource: MobileNativeChatVisualSource | null
   nativeChatRewindUndoSource?: MobileNativeChatVisualSource & { epoch: string }
+  nativeChatRewind?: MobileChatRewind
+  nativeChatInterruptedContinue?: MobileInterruptedContinue
   /** Structured lane: the owner's consult calls (null where the host serves none), and whether the
    *  chat serves another as its peer (undefined until the host says). */
   nativeChatConsult: {
@@ -74,6 +79,7 @@ export type MobileNativeChatController = {
   /** What a refused command's line stands on. */
   nativeChatCommandRefusalCauses: MobileNativeChatCommandRefusalCauses
   nativeChatCanStop: boolean
+  nativeChatFollowUpChoices?: boolean
   nativeChatStreamingText?: string
   /** Agent mid-turn, regardless of whether chat is the visible view. */
   nativeChatStreamLive: boolean
@@ -129,7 +135,8 @@ export type MobileNativeChatController = {
     images?: string[],
     deadline?: number,
     attachments?: readonly StructuredMobileSendAttachment[],
-    sentAt?: number
+    sentAt?: number,
+    intent?: MobileChatFollowUpIntent
   ) => Promise<MobileNativeChatSendOutcome>
   /** Launch-context text still parked on the agent's TUI input line, or null.
    *  Image sends read it to size their leading clear (one Ctrl+U per line). */

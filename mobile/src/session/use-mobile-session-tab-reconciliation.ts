@@ -10,7 +10,7 @@ import {
   BROWSER_MOBILE_STOP_RUNTIME_CAPABILITY,
   BROWSER_STOP_HARD_RELOAD_RUNTIME_CAPABILITY
 } from '../../../src/shared/browser-runtime-capabilities'
-import { WorkspaceServerContext } from '../transport/use-workspace-client'
+import { WorkspaceServerContext } from '../transport/workspace-server-context'
 import { PROGRAM_STATUS_RUNTIME_CAPABILITY } from '../../../src/shared/program-status/protocol'
 import { structuredAgentSessionHostSupport } from './mobile-structured-agent-session-host-support'
 import { runAcceptedMobileSessionTabsEffects } from './mobile-session-tabs-accepted-effects'

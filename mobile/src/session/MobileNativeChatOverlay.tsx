@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import {
+  nativeChatReplyFor,
   readNativeChatReply,
   withNativeChatReply,
   type NativeChatReply
@@ -10,6 +11,7 @@ import { colors } from '../theme/mobile-theme'
 import { themedStyleSheet } from '../theme/themed-styles'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { MobileChatOutbox } from './MobileChatOutbox'
+import { MobileChatInterruptedContinue } from './MobileChatInterruptedContinue'
 import { MobileNativeChatSubagentDetailsContext } from './mobile-native-chat-subagent-details-context'
 import { MobileNativeChatView, type MobileNativeChatInputLockReason } from './MobileNativeChatView'
 import { foldMobileNativeChatMessages } from './mobile-native-chat-render-data'
@@ -45,6 +47,9 @@ import {
 import { parseChatForkCommand } from '../../../src/shared/agent-session-fork-command'
 import { MobileChatForkActions } from './MobileChatForkActions'
 import type { MobileChatFork } from './use-mobile-chat-fork'
+import type { MobileChatFollowUpIntent } from './mobile-native-chat-follow-up-preference'
+import { MobileNativeChatContextTools } from './MobileNativeChatContextTools'
+import type { ClipboardReader } from '../platform/clipboard'
 
 const renderSkillFileSheet: MobileNativeChatSkillFileSheetRender = (props) => (
   <MobileNativeChatSkillFileSheet {...props} />
@@ -58,6 +63,8 @@ type Props = {
   /** Native-chat image attachments: picking adds a composer chip, and sending
    *  rides the pending images along with the message text (desktop parity). */
   images: MobileNativeChatImageAttachments
+  clipboard?: ClipboardReader
+  onPasteImage?: () => void
   /** A structured chat's + sheet, files and skills; null on a terminal-backed chat. */
   structuredComposer?: MobileNativeChatStructuredComposer | null
   onMicPress: (() => void) | undefined
@@ -89,6 +96,7 @@ type Props = {
   /** Opens a peer's session as a chat tab. */
   onOpenPeerSession?: (peerSessionId: string, peerName: string) => void
   fork?: MobileChatFork
+  hostCommands?: { usage: (() => void) | null; mcp: (() => void) | null }
 }
 
 /** Keeps the terminal mounted underneath chat so its PTY subscription survives
@@ -99,6 +107,8 @@ export function MobileNativeChatOverlay({
   controller,
   onOpenFile,
   images,
+  clipboard,
+  onPasteImage,
   structuredComposer = null,
   onMicPress,
   micActive,
@@ -119,7 +129,8 @@ export function MobileNativeChatOverlay({
   sessionOptionsHidden = false,
   onConsultError,
   onOpenPeerSession,
-  fork
+  fork,
+  hostCommands
 }: Props): React.JSX.Element | null {
   useMobileColorScheme()
   const session = controller.nativeChatSession
@@ -169,10 +180,44 @@ export function MobileNativeChatOverlay({
   })
   const hasForkActions =
     fork !== undefined && !transcriptHidden && !controller.nativeChatConsult?.peerSession
-  const send = async (text: string): Promise<boolean> => {
+  const composer = useMemo(() => {
+    if (!structuredComposer || !hostCommands) {
+      return structuredComposer
+    }
+    return {
+      ...structuredComposer,
+      catalog: {
+        ...structuredComposer.catalog,
+        surfaceCommands: [
+          ...(hostCommands.usage ? [{ name: 'usage', description: 'View account usage' }] : []),
+          ...(hostCommands.mcp ? [{ name: 'mcp', description: 'Show host MCP servers' }] : [])
+        ]
+      }
+    }
+  }, [hostCommands, structuredComposer])
+  const send = async (text: string, intent?: MobileChatFollowUpIntent): Promise<boolean> => {
+    const deviceCommand = text.trim()
+    if (hostCommands && (deviceCommand === '/usage' || deviceCommand === '/mcp')) {
+      if (images.attachments.length || images.isAttaching || structuredComposer?.files.length) {
+        onConsultError?.('Remove attachments before using this chat command.')
+        return false
+      }
+      const run = deviceCommand === '/usage' ? hostCommands.usage : hostCommands.mcp
+      if (!run) {
+        onConsultError?.(
+          deviceCommand === '/usage'
+            ? 'Open Accounts on the computer running this chat.'
+            : 'MCP servers are not available from this host.'
+        )
+        return false
+      }
+      controller.setChatComposerText((draft) => (draft === text ? '' : draft))
+      run()
+      return true
+    }
     const command = hasForkActions && fork.supported ? parseChatForkCommand(text) : null
     if (!command || !fork) {
-      return images.sendNativeChat(text)
+      return intent ? images.sendNativeChat(text, intent) : images.sendNativeChat(text)
     }
     if (images.attachments.length || images.isAttaching || structuredComposer?.files.length) {
       fork.reportError('Fork commands take text only. Remove the attachments before sending.')
@@ -198,6 +243,15 @@ export function MobileNativeChatOverlay({
   }
   const snapshotLabelStyle = controller.nativeChatSavedAt == null ? undefined : snapshotStyles.label
   const undoSource = controller.nativeChatRewindUndoSource
+  const interruptedContinue = controller.nativeChatInterruptedContinue
+  const turnItems = controller.nativeChatTurnJournal?.items
+  const canQuote =
+    controller.nativeChatStructured &&
+    !controller.nativeChatConsult?.peerSession &&
+    !controller.nativeChatAsk &&
+    !controller.nativeChatQuestion &&
+    !controller.nativeChatPermission &&
+    inputLockReason === null
   const undoBusy =
     controller.nativeChatAgentWorking ||
     Boolean(controller.nativeChatPermission || controller.nativeChatQuestion)
@@ -208,6 +262,8 @@ export function MobileNativeChatOverlay({
       controller.nativeChatOffline ||
       controller.nativeChatOutbox?.cards.length ||
       controller.nativeChatSavedAt != null ||
+      interruptedContinue ||
+      turnItems ||
       undoSource
         ? {
             ...composerTray,
@@ -223,7 +279,39 @@ export function MobileNativeChatOverlay({
                     }
                   />
                 ) : null}
+                {turnItems && !transcriptHidden ? (
+                  <MobileNativeChatContextTools
+                    key={sendSurfaceId}
+                    items={turnItems}
+                    messages={session.messages}
+                    onOpenFile={onOpenFile}
+                    {...(canQuote
+                      ? {
+                          onQuote: (text: string) => {
+                            const reply = nativeChatReplyFor(
+                              text,
+                              tuiAgentDisplayName(agent) ?? agent
+                            )
+                            if (reply) {
+                              controller.setChatComposerText((draft) =>
+                                withNativeChatReply(
+                                  readNativeChatReply(draft)?.text ?? draft,
+                                  reply
+                                )
+                              )
+                            }
+                          }
+                        }
+                      : {})}
+                  />
+                ) : null}
                 {composerAccessory}
+                {interruptedContinue && !controller.nativeChatConsult?.peerSession ? (
+                  <MobileChatInterruptedContinue
+                    action={interruptedContinue}
+                    locked={inputLockReason !== null || controller.nativeChatOutbox?.idle === false}
+                  />
+                ) : null}
                 {controller.nativeChatSavedAt != null ? (
                   <Text style={snapshotLabelStyle}>
                     Last saved {new Date(controller.nativeChatSavedAt).toLocaleString()}
@@ -245,15 +333,26 @@ export function MobileNativeChatOverlay({
           }
         : composerTray,
     [
+      agent,
+      canQuote,
       composerAccessory,
       composerTray,
+      controller.nativeChatConsult?.peerSession,
+      controller.nativeChatOutbox?.idle,
       controller.nativeChatOffline,
       controller.nativeChatOutbox,
       controller.nativeChatSavedAt,
       controller.setChatComposerText,
       fork,
       hasForkActions,
+      inputLockReason,
+      interruptedContinue,
       snapshotLabelStyle,
+      onOpenFile,
+      sendSurfaceId,
+      session.messages,
+      transcriptHidden,
+      turnItems,
       undoBusy,
       undoSource
     ]
@@ -317,6 +416,11 @@ export function MobileNativeChatOverlay({
       conversation={{ surfaceId: sendSurfaceId, sessionId }}
       attachmentSource={controller.nativeChatAttachmentSource}
       {...(hasForkActions ? { fork } : {})}
+      {...(!transcriptHidden &&
+      !controller.nativeChatConsult?.peerSession &&
+      controller.nativeChatRewind
+        ? { rewind: controller.nativeChatRewind }
+        : {})}
       {...(controller.nativeChatStructured &&
       !controller.nativeChatConsult?.peerSession &&
       !controller.nativeChatAsk &&
@@ -388,7 +492,10 @@ export function MobileNativeChatOverlay({
                       hasMore={session.hasMore}
                       olderPages={session.olderPages}
                       onLoadEarlier={session.loadEarlier}
-                      onSend={hasForkActions ? send : images.sendNativeChat}
+                      onSend={hasForkActions || hostCommands ? send : images.sendNativeChat}
+                      {...(controller.nativeChatFollowUpChoices === undefined
+                        ? {}
+                        : { followUpChoices: controller.nativeChatFollowUpChoices })}
                       sendSurfaceId={sendSurfaceId}
                       getSendCompletionGeneration={getSendCompletionGeneration}
                       getComposerEditGeneration={controller.getChatComposerEditGeneration}
@@ -401,6 +508,8 @@ export function MobileNativeChatOverlay({
                           ? () => void images.attachImage('library')
                           : undefined
                       }
+                      {...(clipboard ? { clipboard } : {})}
+                      onPasteImage={controller.nativeChatAcceptsImages ? onPasteImage : undefined}
                       attachments={images.attachments}
                       onRemoveAttachment={images.removeAttachment}
                       isAttaching={images.isAttaching}
@@ -420,7 +529,7 @@ export function MobileNativeChatOverlay({
                       sessionOptions={
                         sessionOptionsHidden ? null : controller.nativeChatSessionOptions
                       }
-                      structuredComposer={structuredComposer}
+                      structuredComposer={composer}
                       keyboardInset={keyboardInset}
                       transcriptHidden={transcriptHidden}
                       peerSession={controller.nativeChatConsult?.peerSession}

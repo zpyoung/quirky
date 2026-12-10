@@ -1,10 +1,11 @@
-import { AtSign, Image, Package, Paperclip, Terminal } from 'lucide-react-native'
+import { AtSign, ClipboardPaste, Image, Package, Paperclip, Terminal } from 'lucide-react-native'
 import type { ActionSheetAction } from '../components/ActionSheetModal'
 
 /** The composer's + sheet: every way to add to the message, then the session's skills and
  *  commands. Each runs once the sheet is gone, since iOS cannot present a picker over it. */
 export function mobileNativeChatAttachActions(args: {
   onPhotos: (() => void) | undefined
+  onPaste?: () => void
   /** Absent where the host cannot take a file from a phone. */
   onFiles: (() => void) | undefined
   onWorkspaceFile: () => void
@@ -13,6 +14,14 @@ export function mobileNativeChatAttachActions(args: {
   skillCount: number
 }): ActionSheetAction[] {
   const actions: ActionSheetAction[] = []
+  if (args.onPaste) {
+    actions.push({
+      label: 'Paste from clipboard',
+      icon: ClipboardPaste,
+      closeBeforePress: true,
+      onPress: args.onPaste
+    })
+  }
   if (args.onPhotos) {
     actions.push({ label: 'Photos', icon: Image, closeBeforePress: true, onPress: args.onPhotos })
   }

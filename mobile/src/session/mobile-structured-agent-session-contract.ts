@@ -1,5 +1,8 @@
 import type { AgentSessionPromptSuggestion } from '../../../src/shared/agent-session-prompt-suggestion'
 import type { MobileUsageLimitContinuation } from './use-mobile-usage-limit-continuation'
+import type { MobileChatRewind } from './use-mobile-chat-rewind'
+import type { MobileInterruptedContinue } from './use-mobile-interrupted-continue'
+import type { MobileChatFollowUpIntent } from './mobile-native-chat-follow-up-preference'
 import type { MobileConsultActions } from './mobile-native-chat-consult-actions'
 import type { AgentSessionSlashCommand } from '../../../src/shared/agent-session-wire'
 import type { RpcClient } from '../transport/rpc-client'
@@ -37,7 +40,8 @@ export type StructuredMobileSession = ReturnType<typeof useMobileStructuredAgent
       text: string,
       images?: string[],
       deadline?: number,
-      attachments?: readonly StructuredMobileSendAttachment[]
+      attachments?: readonly StructuredMobileSendAttachment[],
+      intent?: MobileChatFollowUpIntent
     ) => Promise<MobileNativeChatSendOutcome>
     cancel: () => void
     receipts: ReadonlyMap<string, NativeChatResolvedPrompt>
@@ -57,6 +61,8 @@ export type StructuredMobileSession = ReturnType<typeof useMobileStructuredAgent
     /** Where this chat's `::quirky-visual` lines read their HTML from; null without a client. */
     visualSource: MobileNativeChatVisualSource | null
     rewindUndoSource?: MobileNativeChatVisualSource & { epoch: string }
+    rewind?: MobileChatRewind
+    interruptedContinue?: MobileInterruptedContinue
     /** This phone's photos, by the row id their send is drawn under. */
     imagePreviewsByMessageId: Record<string, string[]>
     /** The owner's consult and debate calls, acting on the lead chat; null where the host serves none. */
@@ -73,9 +79,11 @@ export type StructuredMobileSession = ReturnType<typeof useMobileStructuredAgent
 
 export type MobileStructuredAgentSessionArgs = {
   client: RpcClient | null
+  queueSettingsClient?: RpcClient
   sessionId: string | null
   /** Host/workspace scope used to keep same provider ids isolated. */
   sourceIdentity?: string
+  draftKey?: string | null
   enabled: boolean
   /** Live transport only; gates the connection-scoped hold, and whether child rows may read live. */
   connected: boolean

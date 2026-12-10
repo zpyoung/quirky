@@ -446,7 +446,13 @@ function MobileNativeChatMessageImpl({
             </MobileNativeChatUserMessageFold>
           </>
         ) : (
-          pacedProse
+          <View
+            {...(message.role === 'assistant' && !mayStillGrow
+              ? { dataSet: { chatQuotable: 'true' } }
+              : {})}
+          >
+            {pacedProse}
+          </View>
         )}
         {isUser ? null : showFull}
         {askRow}

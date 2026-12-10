@@ -1,8 +1,7 @@
 import type { RpcClient } from '../transport/rpc-client'
 import type { ConnectionState } from '../transport/types'
 import type { MobileImageSource } from './mobile-image-source-picker'
-import type { MobileNativeChatSendOutcome } from './mobile-native-chat-send'
-import type { StructuredMobileSendAttachment } from './use-mobile-structured-send-with-outcome'
+import type { MobileNativeChatController } from './mobile-native-chat-controller-contract'
 import { useMobileImageAttachment } from './use-mobile-image-attachment'
 import {
   useMobileNativeChatImageAttachments,
@@ -33,13 +32,7 @@ type Args = {
   /** Outcome-preserving so an ambiguous ('unknown') delivery after an image
    *  paste can mark the terminal input for healing (#10228). Takes the image
    *  send's budget so the paste and this text body share one `sending` window. */
-  readonly nativeChatBaseSend: (
-    text: string,
-    images?: string[],
-    deadline?: number,
-    attachments?: readonly StructuredMobileSendAttachment[],
-    sentAt?: number
-  ) => Promise<MobileNativeChatSendOutcome>
+  readonly nativeChatBaseSend: MobileNativeChatController['handleNativeChatSendWithOutcome']
   /** Structured agent sessions do not have a terminal paste path. */
   readonly structuredNativeChat: boolean
   /** The structured chat's session, which owns the files uploaded for it. */

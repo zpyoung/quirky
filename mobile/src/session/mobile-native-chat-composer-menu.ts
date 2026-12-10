@@ -16,7 +16,10 @@ import {
   buildNativeChatPickerItems,
   type NativeChatPickerItem
 } from '../../../src/shared/native-chat-picker-items'
-import { sessionReportedSkills } from '../../../src/shared/native-chat-slash-commands'
+import {
+  sessionReportedSkills,
+  type SlashCommandSuggestion
+} from '../../../src/shared/native-chat-slash-commands'
 import { structuredSessionSlashCommands } from '../../../src/shared/structured-agent-session-composer'
 import { tuiAgentDisplayName } from '../../../src/shared/tui-agent-display-names'
 import { getMobileNativeChatCommands } from './mobile-native-chat-send-classification'
@@ -34,6 +37,7 @@ export type MobileComposerStructuredCatalog = {
   sharedSkills?: boolean
   /** The host serves consults, so `/debate` is offered. */
   consult?: boolean
+  surfaceCommands?: readonly SlashCommandSuggestion[]
 }
 
 type SlashMenuInput = {
@@ -60,11 +64,18 @@ function slashItems(
         consult: structured.consult === true
       })
     : getMobileNativeChatCommands(agent)
+  const surfaceCommands = structured?.surfaceCommands
+  const menuCommands = surfaceCommands?.length
+    ? [
+        ...surfaceCommands,
+        ...commands.filter((command) => !surfaceCommands.some(({ name }) => name === command.name))
+      ]
+    : commands
   const skillSigil = structured?.sharedSkills
     ? '/'
     : (getNativeChatAgentProfile(agent)?.skillPrefix ?? '/')
   return buildNativeChatPickerItems(
-    commands,
+    menuCommands,
     [],
     query,
     skillSigil,

@@ -13,13 +13,15 @@ import { newChatOutboxMessage, type MobileChatOutboxMessage } from './mobile-nat
 import { normalizedUserText, normalizeReconcileText } from './mobile-native-chat-draft-reconcile'
 import type { MobileNativeChatSendOutcome } from './mobile-native-chat-send'
 import type { StructuredMobileSendAttachment } from './use-mobile-structured-send-with-outcome'
+import type { MobileChatFollowUpIntent } from './mobile-native-chat-follow-up-preference'
 
 type Send = (
   text: string,
   images?: string[],
   deadline?: number,
   attachments?: readonly StructuredMobileSendAttachment[],
-  sentAt?: number
+  sentAt?: number,
+  intent?: MobileChatFollowUpIntent
 ) => Promise<MobileNativeChatSendOutcome>
 
 type Args = {
@@ -152,9 +154,13 @@ export function useMobileChatOutbox(args: Args): MobileChatOutboxControls {
   }, [canDrain, entries, key, messages, sessionId])
 
   const send: Send = useCallback(
-    async (text, images, deadline, attachments, sentAt) => {
+    async (text, images, deadline, attachments, sentAt, intent) => {
       const current = active.current
       if (current.key !== key || (key !== null && idleActions.has(key))) {
+        return 'rejected'
+      }
+      if (intent && (current.offline || (key && readChatOutbox(key).length > 0))) {
+        current.onSendError('Wait for the phone outbox before choosing how to send this draft.')
         return 'rejected'
       }
       if (!key) {
@@ -190,7 +196,7 @@ export function useMobileChatOutbox(args: Args): MobileChatOutboxControls {
       }
       void flushChatDraft(key)
       const outcome = await current
-        .send(text, images, deadline, attachments, sentAt)
+        .send(text, images, deadline, attachments, sentAt, ...(intent ? ([intent] as const) : []))
         .catch(() => 'unknown' as const)
       liveSends.delete(entry.id)
       editChatOutbox(key, (entries) =>

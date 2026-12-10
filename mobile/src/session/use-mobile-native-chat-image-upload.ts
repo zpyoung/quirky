@@ -15,6 +15,9 @@ import {
 type CurrentRef<T> = { readonly current: T }
 type UploadedNativeChatImage = Omit<PendingNativeChatImage, 'id'>
 type ShowToast = (message: string, durationMs?: number) => void
+export type MobileNativeChatImageSource =
+  | MobileImageSource
+  | { readBase64: () => Promise<string | null> }
 
 export function useMobileNativeChatImageUpload(args: {
   client: RpcClient | null
@@ -28,7 +31,7 @@ export function useMobileNativeChatImageUpload(args: {
   onAttachSuccess?: () => void
   onError?: () => void
 }): {
-  attachImage: (source: MobileImageSource) => Promise<void>
+  attachImage: (source: MobileNativeChatImageSource) => Promise<void>
   isAttaching: boolean
 } {
   const {
@@ -52,7 +55,7 @@ export function useMobileNativeChatImageUpload(args: {
   }, [connState])
 
   const attachImage = useCallback(
-    async (source: MobileImageSource): Promise<void> => {
+    async (source: MobileNativeChatImageSource): Promise<void> => {
       const scope = scopeKey
       if (
         !client ||
@@ -66,10 +69,19 @@ export function useMobileNativeChatImageUpload(args: {
       const uploadedImages: UploadedNativeChatImage[] = []
       let uploadError: unknown = null
       try {
-        await uploadMobileNativeChatImages(source, {
+        await uploadMobileNativeChatImages(typeof source === 'string' ? source : 'library', {
           client,
           getConnectionId: getActiveWorktreeConnectionId,
-          pickImages: picker.pickImages,
+          pickImages:
+            typeof source !== 'string'
+              ? async () => {
+                  const base64 = await source.readBase64()
+                  if (!base64) {
+                    throw new Error('No image could be read from the clipboard')
+                  }
+                  return [{ base64 }]
+                }
+              : picker.pickImages,
           onImageUploaded: (image) => uploadedImages.push(image),
           onUploadStart: () => {
             started = true
