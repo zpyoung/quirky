@@ -63,7 +63,6 @@ test('Session History continues a subfolder CLI chat and opens its relative file
     state?.setRightSidebarTab('vault')
     state?.setRightSidebarWidth(400)
   }, buildFakeAgentCommandOverride(claudeStub.command))
-  await page.getByRole('button', { name: 'Agents', exact: true }).click()
   await page.getByRole('radio', { name: 'All', exact: true }).click()
   await page.getByRole('button', { name: 'Refresh Session History', exact: true }).click()
   await page.getByText(title, { exact: true }).click({ button: 'right' })
