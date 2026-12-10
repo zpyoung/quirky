@@ -92,6 +92,7 @@ vi.mock('./use-mobile-structured-agent-session', () => ({
   useMobileStructuredAgentSession: () => ({
     session: structuredSessionState,
     ...structuredActivity,
+    turnIndicator: { thinking: false, activityText: null, stopping: false },
     queued: { cards: [], send: vi.fn(), delete: vi.fn(), edit: vi.fn() },
     sendWithOutcome: structuredSendWithOutcome,
     acceptsImages: false,
