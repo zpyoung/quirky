@@ -300,11 +300,9 @@ export const ANTIGRAVITY_SESSION_STORE: AcpSessionStore = {
           const target = targetSessionId
             ? antigravityConversationSlot(dataDirectory, targetSessionId)
             : nativeStore
-          if (targetSessionId) {
-            await ensureAntigravityPrivateDirectory(target)
-          } else {
-            await assertTerminalAccount()
-          }
+          await (targetSessionId
+            ? ensureAntigravityPrivateDirectory(target)
+            : assertTerminalAccount())
           if (targetSessionId && native) {
             await writeFile(join(target, '.native-fork'), '', { mode: 0o600 })
           }
