@@ -4,6 +4,7 @@ import path from 'node:path'
 import type { Page, TestInfo } from '@stablyai/playwright-test'
 import { test, expect } from './helpers/quirky-app'
 import {
+  closeRightDock,
   ensureTerminalVisible,
   getAllWorktreeIds,
   switchToWorktree,
@@ -52,26 +53,17 @@ type TerminalRenderDiagnostics = {
 }
 
 async function setNarrowTerminalViewport(page: Page): Promise<void> {
-  await page.setViewportSize({ width: 900, height: 820 })
+  // Why: the two w-10 (40px) app rails take 80px compared to the legacy shell.
+  await page.setViewportSize({ width: 980, height: 820 })
   await page.waitForTimeout(250)
-  await page.evaluate(() => {
-    const store = window.__store
-    if (store?.getState().rightSidebarOpen) {
-      store.getState().setRightSidebarOpen(false)
-    }
-  })
+  await closeRightDock(page)
   await page.waitForTimeout(250)
 }
 
 async function setRenderedTableViewport(page: Page): Promise<void> {
   await page.setViewportSize({ width: 1180, height: 820 })
   await page.waitForTimeout(250)
-  await page.evaluate(() => {
-    const store = window.__store
-    if (store?.getState().rightSidebarOpen) {
-      store.getState().setRightSidebarOpen(false)
-    }
-  })
+  await closeRightDock(page)
   await page.waitForTimeout(250)
 }
 
