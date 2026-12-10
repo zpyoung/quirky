@@ -241,8 +241,14 @@ export class AcpStructuredSessionAdapter implements StructuredAgentSessionAdapte
     return { state: 'admitted' }
   }
 
-  compact: NonNullable<StructuredAgentSessionAdapter['compact']> = async (input) =>
-    this.live(input.sessionId).turns.compact(input.command)
+  compact: NonNullable<StructuredAgentSessionAdapter['compact']> = async (input) => {
+    const session = this.live(input.sessionId)
+    const { command } = input
+    const instructions =
+      session.spec.compactionInstructions && 'instructions' in command &&
+      typeof command.instructions === 'string' ? command.instructions : undefined
+    return session.turns.compact(command, instructions)
+  }
 
   cancelTurn: StructuredAgentSessionAdapter['cancelTurn'] = async (input) => {
     const session = this.live(input.sessionId)

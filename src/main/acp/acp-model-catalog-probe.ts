@@ -11,6 +11,7 @@ import {
 } from '../native-chat/agent-model-catalog/agent-model-catalog-probe-runner'
 import { AgentModelCatalogListingStoppedError } from '../native-chat/agent-model-catalog/agent-model-catalog-failures'
 import type { ProviderProcessLaunch } from '../provider-process/provider-process-launch'
+import { isLegacyAgentSessionAccountHome } from '../../shared/agent-session-account-home'
 import type { AgentSessionModelOption } from '../../shared/agent-session-wire'
 import { createAcpAgentConnection } from './acp-agent-connection'
 import { acpRunFolder } from './acp-private-temp'
@@ -43,6 +44,8 @@ export type AcpModelCatalogSessionConnection = Omit<
 > & {
   start(options: AcpSessionStartOptions): Promise<AcpSessionStarted>
   deleteSession(sessionId: string): Promise<unknown>
+  readonly exited?: boolean
+  onExit?(listener: () => void): void
 }
 
 export type AcpModelCatalogProbeDeps = AcpLaunchInvocationDeps & {
@@ -111,21 +114,41 @@ export function createAcpModelCatalogProbe(
       if (!workspace) {
         throw folderlessListing(spec)
       }
-      // Kept out of the agent's own store, and removed once `close` has ended the process.
       const folderArgs = listing.sessionFolderArgs
-      const folder = folderArgs
+      const discard = listing.discardSession
+      const folder = folderArgs || discard
         ? await acpRunFolder(join(deps.dataDirectory, 'acp-listing-sessions', spec.agent))
         : null
+      const sessionCwd = discard && folder ? folder.path : workspace
+      const state: { connection?: AcpModelCatalogSessionConnection; sessionId?: string } = {}
       try {
         const args =
           folderArgs && folder ? [...launch.args, ...folderArgs(folder.path)] : launch.args
         models = await runAgentModelCatalogSession(
-          () => (deps.connectSession ?? createAcpAgentConnection)({ ...launch, args }),
-          (connection) => readSessionModels(spec, listing, connection, workspace),
+          () => (state.connection = (deps.connectSession ?? createAcpAgentConnection)({ ...launch, args })),
+          (connection) => readSessionModels(spec, listing, connection, sessionCwd, (sessionId) => {
+            state.sessionId = sessionId
+          }),
           run
         )
       } finally {
-        await folder?.remove()
+        const cleanup = async () => {
+          try {
+            if (discard && state.sessionId && isLegacyAgentSessionAccountHome(accountHome)) {
+              await discard({ sessionId: state.sessionId, cwd: sessionCwd, accountHomePath: accountHome.path })
+            }
+          } catch (error) {
+            console.warn(`[acp-model-catalog] ${spec.agent} kept its listing session:`, error)
+          } finally {
+            await folder?.remove()
+          }
+        }
+        const connection = state.connection
+        if (discard && connection?.exited === false && connection.onExit) {
+          connection.onExit(() => void cleanup())
+        } else {
+          await cleanup()
+        }
       }
     } else {
       models = await runAgentModelCatalogSession(
@@ -165,14 +188,16 @@ async function readSessionModels(
   spec: AcpLaunchSpec,
   listing: AcpSessionModelDiscovery,
   connection: AcpModelCatalogSessionConnection,
-  workspace: string
+  workspace: string,
+  opened: (sessionId: string) => void
 ): Promise<AgentSessionModelOption[]> {
   const initialized = await connection.initialize()
   const deletes = Boolean(initialized.agentCapabilities?.sessionCapabilities?.delete)
-  if (!deletes && !listing.sessionFolderArgs) {
+  if (!deletes && !listing.sessionFolderArgs && !listing.discardSession) {
     throw new Error(`${spec.agent} cannot delete a session, so it lists its models only in chats`)
   }
   const started = await connection.start({ cwd: workspace, mcpServers: [] })
+  opened(started.sessionId)
   // Best effort: a failed delete, or a listing stopped mid-create, leaves one empty conversation.
   if (deletes) {
     await connection.deleteSession(started.sessionId).catch((error: unknown) => {

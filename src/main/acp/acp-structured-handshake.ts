@@ -5,6 +5,7 @@
 // it sends is written except context usage.
 
 import type { AgentSessionProviderHandleLink } from '../../shared/agent-session-provider-handle'
+import { compareAppVersions, isValidAppVersion } from '../../shared/app-version'
 import type { StructuredAgentSessionAcquireInput } from '../native-chat/agent-session-wire/structured-agent-session-adapter'
 import type { StructuredAgentSessionProviderOpenResult } from '../native-chat/agent-session-wire/structured-agent-session-provider-open-contract'
 import { AgentSessionRelayAdoptionError } from '../native-chat/agent-session-wire/structured-agent-session-acquisition-errors'
@@ -68,6 +69,16 @@ export async function initializeAcpStructuredSession(
   const resume = launch.resume
   const relay = connection.relay
   const kept = relay?.placement.reattaching === true
+  const mode = launch.spec.permissionModeConfig
+  const choice = acquire.permissionMode ?? 'ask'
+  // The executable on disk need not be the one already held by the daemon.
+  const version = (kept ? undefined : launch.version) ?? initialized.agentInfo?.version
+  const minimum = mode?.minimumVersion
+  const versioned = version && isValidAppVersion(version) ? version : null
+  const legacyVersion = Boolean(minimum && versioned && compareAppVersions(versioned, minimum) < 0)
+  if (legacyVersion && choice === 'auto') {
+    throw new Error(`${agentName} requires version ${minimum} or newer for Auto approval`)
+  }
   if (kept && !resume) {
     throw new AgentSessionRelayAdoptionError('The kept ACP agent has no resume handle')
   }
@@ -121,20 +132,35 @@ export async function initializeAcpStructuredSession(
   liveLane.apply(
     liveLane.translator.contextModels(keptOptions?.initial.models ?? started.response.models, now())
   )
-  const mode = launch.spec.permissionModeConfig
-  if (mode && !kept) {
-    // A refusal fails the start: the session would otherwise run another permission mode.
-    const requested = mode.values[acquire.permissionMode ?? 'ask'] ?? mode.values.ask
-    const configId = options.modeConfigId()
-    const { configOptions } = await connection.setConfigOption(configId, requested)
-    assertStarting()
-    if (configOptions.find((option) => option.id === configId)?.currentValue !== requested) {
-      throw new Error('Permission mode could not be confirmed')
+  if (mode) {
+    const selector = options.permissionSelector()
+    if (legacyVersion || (minimum && !versioned && selector.current === undefined)) {
+      if (choice === 'auto') {
+        throw new Error(`${agentName} did not offer Auto approval`)
+      }
+      child.spec = { ...child.spec, permissionModeConfig: undefined }
+    } else {
+      const requested = mode.values[choice] ?? mode.values.ask
+      if (kept) {
+        if (launch.spec.dialect.permissionConfig && selector.current !== requested) {
+          throw new AgentSessionRelayAdoptionError('The kept agent permission mode does not match this chat')
+        }
+      } else if (!launch.spec.dialect.permissionConfig || selector.current !== requested) {
+        if (choice === 'auto' && selector.choices.length > 0 &&
+          !selector.choices.some((option) => option.value === requested)) {
+          throw new Error(`${agentName} did not offer Auto approval`)
+        }
+        const { configOptions } = await connection.setConfigOption(selector.id, requested)
+        assertStarting()
+        if (configOptions.find((option) => option.id === selector.id)?.currentValue !== requested) {
+          throw new Error('Permission mode could not be confirmed')
+        }
+        options.adoptSession(
+          { ...started.response, configOptions },
+          started.kind === 'new' ? 'new' : 'loaded'
+        )
+      }
     }
-    options.adoptSession(
-      { ...started.response, configOptions },
-      started.kind === 'new' ? 'new' : 'loaded'
-    )
   }
   const link: AgentSessionProviderHandleLink | undefined = kept
     ? undefined

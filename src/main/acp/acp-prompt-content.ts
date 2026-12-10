@@ -140,7 +140,7 @@ export async function acpPromptBlocks(
 function isWithheldCommand(body: AgentJournalMessageItem, withheld: readonly string[]): boolean {
   const [block, ...rest] = body.blocks
   const text = block?.type === 'text' && rest.length === 0 ? block.text.trim() : ''
-  return text.startsWith('/') && withheld.includes(text.slice(1))
+  return text.startsWith('/') && withheld.includes(text.slice(1).split(/\s/, 1)[0] ?? '')
 }
 
 /** The prompt for `body` to `session`'s agent, or Quirky's refusal of it in words that name the

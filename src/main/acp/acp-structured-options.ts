@@ -64,7 +64,7 @@ export class AcpStructuredOptions {
   constructor(
     private readonly dialect: Pick<
       AcpDialect,
-      'modelEfforts' | 'withheldCommands' | 'interactionModes'
+      'modelEfforts' | 'withheldCommands' | 'interactionModes' | 'skillDescription' | 'permissionConfig'
     > = {}
   ) {}
 
@@ -128,12 +128,15 @@ export class AcpStructuredOptions {
     const withheld = this.dialect.withheldCommands ?? []
     this.commands = commands
       .filter((command) => !withheld.includes(command.name))
-      .map((command) => ({
-        name: command.name,
-        kind: 'command',
-        ...(command.description ? { description: command.description } : {}),
-        ...(command.input?.hint ? { argumentHint: command.input.hint } : {})
-      }))
+      .map((command) => {
+        const skill = this.dialect.skillDescription?.(command)
+        return {
+          name: command.name,
+          kind: skill == null ? 'command' : 'skill',
+          ...(command.description ? { description: command.description } : {}),
+          ...(skill == null && command.input?.hint ? { argumentHint: command.input.hint } : {})
+        }
+      })
   }
 
   readCommands(): AgentSessionSlashCommand[] | undefined {
@@ -204,17 +207,23 @@ export class AcpStructuredOptions {
           label: model.name,
           ...(model.description ? { description: model.description } : {})
         })) ?? [])
-    const models: AgentSessionModelOption[] = listed.map((model) => {
+    const seen = new Set<string>()
+    const models: AgentSessionModelOption[] = []
+    for (const model of listed) {
+      if (seen.has(model.id)) {
+        continue
+      }
+      seen.add(model.id)
       const info = this.models?.availableModels.find((entry) => entry.modelId === model.id)
       const advertised = info ? this.dialect.modelEfforts?.(info) : undefined
       const sessionMenu = { efforts: model.id === currentModel ? sessionEfforts : [] }
-      return {
+      models.push({
         ...model,
         isDefault: false,
         // An empty advertised menu is no menu: the running model keeps the one its session offers.
         ...(advertised && advertised.efforts.length > 0 ? advertised : sessionMenu)
-      }
-    })
+      })
+    }
     const confirmed = [...(currentModel ? ['model'] : []), ...(effortOption ? ['effort'] : [])]
     return {
       models,
@@ -253,9 +262,14 @@ export class AcpStructuredOptions {
     }
   }
 
-  /** The session's mode is its `mode`-category select, whatever the agent names it. */
-  modeConfigId(): string {
-    return this.select('mode')?.id ?? 'mode'
+  permissionSelector() {
+    const binding = this.dialect.permissionConfig
+    const option = this.select(binding?.category ?? 'mode')
+    return {
+      id: option?.id ?? binding?.defaultId ?? 'mode',
+      current: option?.currentValue,
+      choices: option ? selectChoices(option) : []
+    }
   }
 
   private select(category: string): SelectOption | null {

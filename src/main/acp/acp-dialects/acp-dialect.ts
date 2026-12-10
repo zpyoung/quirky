@@ -9,7 +9,7 @@ import type {
 import type { ProviderTimelineRequestBody } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import type { AcpAgentError } from '../acp-errors'
 import type { AgentSessionOptionChoice } from '../../../shared/agent-session-wire'
-import type { ModelInfo, ToolCallUpdate } from '../generated/acp-protocol.generated'
+import type { AvailableCommand, ClientCapabilities, ModelInfo, ToolCallUpdate } from '../generated/acp-protocol.generated'
 
 export type AcpRequestPresentation = {
   body: ProviderTimelineRequestBody
@@ -65,6 +65,9 @@ export type AcpCompactionReply = { outcome: 'skipped' | 'failed'; detail: string
 
 /** Hooks interpret extensions; lifecycle and row identity stay shared. */
 export type AcpDialect = {
+  clientCapabilities?: Pick<ClientCapabilities, 'elicitation'>
+  permissionConfig?: { category: string; defaultId: string }
+  skillDescription?(command: AvailableCommand): string | null
   subagentStop?: {
     /** Missing required target: proves the route exists without addressing any child. */
     probe: { method: string; params: unknown }
