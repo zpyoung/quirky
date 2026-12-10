@@ -18,6 +18,7 @@ import { LINEAR_ERROR_CODES } from '../../../shared/linear/agent-access'
 import { AGENT_SESSION_RPC_ERROR_CODES } from '../../../shared/agent-session-host-authority'
 import { LedgerError } from '../../../shared/ledger'
 import { IssuesError } from '../../../shared/issues/issues-error'
+import { McpServersError } from '../../../shared/mcp-servers/mcp-servers-error'
 import {
   SKILL_INSTALL_RPC_ERROR_CODE,
   classifySkillInstallFailureCode
@@ -209,6 +210,9 @@ export function mapRuntimeError(id: string, meta: RpcEnvelopeMeta, error: unknow
   }
   if (error instanceof IssuesError) {
     return errorResponse(id, meta, error.code, message, error.details)
+  }
+  if (error instanceof McpServersError) {
+    return errorResponse(id, meta, error.code, message)
   }
   if (isAgentSessionRefusalError(error)) {
     return agentSessionRefusalErrorResponse(id, meta, error)

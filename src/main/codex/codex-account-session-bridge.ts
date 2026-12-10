@@ -88,10 +88,13 @@ export function startCodexAccountSessionBridgeInBackground(
   args: {
     targetCodexHomePath: string
     sourceCodexHomePaths: readonly string[]
+    hardlinkOnly?: boolean
+    shouldStop?: () => boolean
   },
   dependenciesOverride: Partial<BackgroundBridgeDependencies> = {}
 ): Promise<void> {
-  if (stopping) {
+  const shouldStop = (): boolean => stopping || args.shouldStop?.() === true
+  if (shouldStop()) {
     return Promise.resolve()
   }
   const key = normalizeRuntimePathForComparison(args.targetCodexHomePath)
@@ -107,13 +110,11 @@ export function startCodexAccountSessionBridgeInBackground(
   )
     .then(async (ready) => {
       // Why: skip rather than feed a running backfill; the next launch retries.
-      if (!ready || stopping) {
+      if (!ready || shouldStop()) {
         return
       }
       const summary = await bridgeCodexSessionsIntoAccountHome(args)
-      await dependencies.healIndex(args.targetCodexHomePath, summary.bridgedThreads, {
-        shouldStop: () => stopping
-      })
+      await dependencies.healIndex(args.targetCodexHomePath, summary.bridgedThreads, { shouldStop })
     })
     .catch((error: unknown) => {
       console.warn('[codex-account-session-bridge] Background session bridge failed:', error)
@@ -139,11 +140,14 @@ export function stopCodexAccountSessionBridges(): void {
 export async function bridgeCodexSessionsIntoAccountHome(args: {
   targetCodexHomePath: string
   sourceCodexHomePaths: readonly string[]
+  hardlinkOnly?: boolean
+  shouldStop?: () => boolean
 }): Promise<CodexAccountSessionBridgeSummary> {
   return linkMissingCodexSessionRollouts({
     sourceCodexHomePaths: args.sourceCodexHomePaths,
     targetCodexHomePath: args.targetCodexHomePath,
-    shouldStop: () => stopping
+    hardlinkOnly: args.hardlinkOnly,
+    shouldStop: () => stopping || args.shouldStop?.() === true
   })
 }
 

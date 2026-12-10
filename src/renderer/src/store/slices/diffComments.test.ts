@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import type { DiffComment } from '../../../../shared/diff-comment-types'
+import type { DiffCommentChanges } from '../../../../shared/diff-comment-changes'
 import type { Worktree } from '../../../../shared/worktree/types'
 import {
   createCompatibleRuntimeStatusResponseIfNeeded,
@@ -21,7 +22,7 @@ const updateMeta = vi.fn().mockResolvedValue({})
 const runtimeEnvironmentCall = vi.fn().mockResolvedValue({
   id: 'rpc-1',
   ok: true,
-  result: { ok: true },
+  result: { diffCommentChangesApplied: true },
   _meta: { runtimeId: 'remote-runtime' }
 })
 const runtimeEnvironmentTransportCall = vi.fn()
@@ -167,7 +168,7 @@ describe('addDiffComment', () => {
     runtimeEnvironmentCall.mockResolvedValue({
       id: 'rpc-1',
       ok: true,
-      result: { ok: true },
+      result: { diffCommentChangesApplied: true },
       _meta: { runtimeId: 'remote-runtime' }
     })
   })
@@ -197,14 +198,10 @@ describe('addDiffComment', () => {
     )
     expect(updateMeta).toHaveBeenCalledWith({
       worktreeId: WT,
-      updates: {
-        diffComments: [
-          expect.objectContaining({
-            source: 'markdown',
-            startLine: 2,
-            lineNumber: 4
-          })
-        ]
+      updates: {},
+      diffCommentChanges: {
+        upsert: [expect.objectContaining({ source: 'markdown', startLine: 2, lineNumber: 4 })],
+        remove: []
       }
     })
   })
@@ -222,7 +219,7 @@ describe('updateDiffComment', () => {
     runtimeEnvironmentCall.mockResolvedValue({
       id: 'rpc-1',
       ok: true,
-      result: { ok: true },
+      result: { diffCommentChangesApplied: true },
       _meta: { runtimeId: 'remote-runtime' }
     })
   })
@@ -289,10 +286,87 @@ describe('updateDiffComment', () => {
       method: 'worktree.set',
       params: {
         worktree: `id:${WT}`,
-        diffComments: [expect.objectContaining({ id: 'c1', body: 'remote body' })]
+        diffCommentChanges: {
+          upsert: [expect.objectContaining({ id: 'c1', body: 'remote body' })],
+          remove: []
+        }
       },
       timeoutMs: 15_000
     })
+  })
+
+  it('keeps another device’s notes when a write landed but the reply was lost', async () => {
+    const store = createTestStore()
+    store.setState({ settings: { activeRuntimeEnvironmentId: 'env-1' } as never })
+    const existing = makeComment({ id: 'existing', body: 'original' })
+    const other = makeComment({ id: 'phone', body: 'phone note' })
+    seed(store, [existing], { hostId: 'local', runtimeOwnerEnvironmentId: 'env-1' })
+    let hostNotes = [existing]
+    runtimeEnvironmentCall.mockImplementation(
+      async (request: { params: { diffCommentChanges: DiffCommentChanges } }) => {
+        const changes = request.params.diffCommentChanges
+        const changed = new Set([...changes.upsert.map((note) => note.id), ...changes.remove])
+        hostNotes = [...hostNotes.filter((note) => !changed.has(note.id)), ...changes.upsert]
+        return {
+          id: 'rpc-1',
+          ok: true,
+          result: { diffCommentChangesApplied: true },
+          _meta: { runtimeId: 'remote-runtime' }
+        }
+      }
+    )
+    runtimeEnvironmentCall.mockImplementationOnce(
+      async (request: { params: { diffCommentChanges: DiffCommentChanges } }) => {
+        hostNotes.push(...request.params.diffCommentChanges.upsert, other)
+        throw new Error('reply lost')
+      }
+    )
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      expect(
+        await store.getState().addDiffComment({
+          worktreeId: WT,
+          filePath: 'src/foo.ts',
+          lineNumber: 10,
+          body: 'ambiguous add',
+          side: 'modified'
+        })
+      ).toBeNull()
+      expect(await store.getState().updateDiffComment(WT, existing.id, 'edited')).toBe(true)
+
+      expect(hostNotes.map((note) => [note.id, note.body]).sort()).toEqual([
+        ['existing', 'edited'],
+        ['phone', 'phone note']
+      ])
+    } finally {
+      errSpy.mockRestore()
+    }
+  })
+
+  it('uses the old host’s current notes when it does not support deltas', async () => {
+    const store = createTestStore()
+    store.setState({ settings: { activeRuntimeEnvironmentId: 'env-1' } as never })
+    const existing = makeComment({ id: 'c1', body: 'old' })
+    const other = makeComment({ id: 'phone', body: 'from another device' })
+    seed(store, [existing], { hostId: 'local', runtimeOwnerEnvironmentId: 'env-1' })
+    const reply = (notes: DiffComment[]) => ({
+      id: 'rpc-1',
+      ok: true,
+      result: { worktree: makeWorktree(notes) },
+      _meta: { runtimeId: 'remote-runtime' }
+    })
+    runtimeEnvironmentCall
+      .mockResolvedValueOnce(reply([existing, other]))
+      .mockImplementationOnce(async (request: { params: { diffComments: DiffComment[] } }) =>
+        reply(request.params.diffComments)
+      )
+
+    expect(await store.getState().updateDiffComment(WT, existing.id, 'edited')).toBe(true)
+
+    expect(runtimeEnvironmentCall.mock.calls[1][0].params.diffComments).toEqual([
+      expect.objectContaining({ id: existing.id, body: 'edited' }),
+      other
+    ])
   })
 
   it('persists explicit local worktree comments locally while a runtime is focused', async () => {
@@ -317,8 +391,10 @@ describe('updateDiffComment', () => {
     expect(ok).toBe(true)
     expect(updateMeta).toHaveBeenCalledWith({
       worktreeId: WT,
-      updates: {
-        diffComments: [expect.objectContaining({ id: 'c1', body: 'local body' })]
+      updates: {},
+      diffCommentChanges: {
+        upsert: [expect.objectContaining({ id: 'c1', body: 'local body' })],
+        remove: []
       }
     })
     expect(runtimeEnvironmentCall).not.toHaveBeenCalled()
@@ -411,7 +487,7 @@ describe('markDiffCommentsSent', () => {
     runtimeEnvironmentCall.mockResolvedValue({
       id: 'rpc-1',
       ok: true,
-      result: { ok: true },
+      result: { diffCommentChangesApplied: true },
       _meta: { runtimeId: 'remote-runtime' }
     })
   })
@@ -434,8 +510,10 @@ describe('markDiffCommentsSent', () => {
     expect(updateMeta).toHaveBeenCalledTimes(1)
     expect(updateMeta).toHaveBeenCalledWith({
       worktreeId: WT,
-      updates: {
-        diffComments: [expect.objectContaining({ id: 'c1', sentAt: 3000 }), expect.any(Object)]
+      updates: {},
+      diffCommentChanges: {
+        upsert: [expect.objectContaining({ id: 'c1', sentAt: 3000 })],
+        remove: []
       }
     })
     expect(store.getState().featureInteractions['review-notes']).toEqual(
@@ -468,7 +546,7 @@ describe('clearDeliveredDiffComments', () => {
     runtimeEnvironmentCall.mockResolvedValue({
       id: 'rpc-1',
       ok: true,
-      result: { ok: true },
+      result: { diffCommentChangesApplied: true },
       _meta: { runtimeId: 'remote-runtime' }
     })
   })
@@ -486,7 +564,8 @@ describe('clearDeliveredDiffComments', () => {
     expect(updateMeta).toHaveBeenCalledTimes(1)
     expect(updateMeta).toHaveBeenCalledWith({
       worktreeId: WT,
-      updates: { diffComments: [pending] }
+      updates: {},
+      diffCommentChanges: { upsert: [], remove: ['c1'] }
     })
   })
 
@@ -503,7 +582,8 @@ describe('clearDeliveredDiffComments', () => {
     expect(store.getState().getDiffComments(WT)).toEqual([edited])
     expect(updateMeta).toHaveBeenCalledWith({
       worktreeId: WT,
-      updates: { diffComments: [edited] }
+      updates: {},
+      diffCommentChanges: { upsert: [], remove: ['c2'] }
     })
   })
 
@@ -534,7 +614,7 @@ describe('bulk clear diff comments', () => {
     runtimeEnvironmentCall.mockResolvedValue({
       id: 'rpc-1',
       ok: true,
-      result: { ok: true },
+      result: { diffCommentChangesApplied: true },
       _meta: { runtimeId: 'remote-runtime' }
     })
   })
@@ -553,7 +633,8 @@ describe('bulk clear diff comments', () => {
     expect(updateMeta).toHaveBeenCalledTimes(1)
     expect(updateMeta).toHaveBeenCalledWith({
       worktreeId: WT,
-      updates: { diffComments: [] }
+      updates: {},
+      diffCommentChanges: { upsert: [], remove: ['c1', 'c2'] }
     })
   })
 
@@ -577,7 +658,8 @@ describe('bulk clear diff comments', () => {
     expect(updateMeta).toHaveBeenCalledTimes(1)
     expect(updateMeta).toHaveBeenCalledWith({
       worktreeId: WT,
-      updates: { diffComments: [expect.objectContaining({ id: 'c2' })] }
+      updates: {},
+      diffCommentChanges: { upsert: [], remove: ['c1', 'c3'] }
     })
   })
 
@@ -654,7 +736,7 @@ describe('bulk clear diff comments', () => {
       method: 'worktree.set',
       params: {
         worktree: `id:${WT}`,
-        diffComments: []
+        diffCommentChanges: { upsert: [], remove: ['c1'] }
       },
       timeoutMs: 15_000
     })
@@ -715,7 +797,7 @@ describe('worktree diff comment rollback convergence', () => {
     runtimeEnvironmentCall.mockResolvedValue({
       id: 'rpc-1',
       ok: true,
-      result: { ok: true },
+      result: { diffCommentChangesApplied: true },
       _meta: { runtimeId: 'remote-runtime' }
     })
     errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})

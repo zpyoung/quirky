@@ -270,6 +270,8 @@ export type MobileNativeChatHarnessSwitch =
       hostName: string
       currentAgent: string
       roster: MobileHarnessRosterState
+      messageAgent?: string | null
+      pickMessageAgent?: (agent: string | null) => void
       /** The harness page opened; the roster loads from here. */
       onOpen: () => void
       switchTo: (

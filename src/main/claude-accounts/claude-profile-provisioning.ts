@@ -1,12 +1,11 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { isDefinitiveAbsence } from '../../shared/definitive-filesystem-absence'
 import {
   resolveClaudeGlobalConfigFile,
   updateClaudeGlobalConfig
 } from '../claude/claude-folder-trust-file'
-import { getManagedScriptFileName, removeManagedHooks } from '../claude/hook-settings'
 import { publishFileWithoutOverwrite } from '../codex-accounts/fs-utils'
 import { CLAUDE_PROFILE_HISTORY_DIRS } from './claude-profile-history'
 import { readClaudeProfileObject, resolveClaudeDefaultHome } from './claude-profile-paths'
@@ -20,6 +19,7 @@ import {
   type ClaudeProfileSurfaceOutcome
 } from './claude-profile-report'
 import { copyClaudeProfileFile, linkClaudeProfileDirectory } from './claude-profile-sharing'
+import { syncClaudeProfileSettings } from './claude-profile-settings'
 
 const CLAUDE_PROFILE_MEMORY_IMPORT = '@~/.claude/CLAUDE.md\n'
 
@@ -94,7 +94,7 @@ const CLAUDE_RUNTIME_STATE_ENTRIES = [
   'usage-data'
 ] as const
 
-/** Never linked or copied: runtime state, settings.json (copied whole) and history (linked the other way). */
+/** Runtime state and settings use their own rules; conversation history is linked the other way. */
 const UNSHARED_ENTRIES: ReadonlySet<string> = new Set<string>([
   ...CLAUDE_RUNTIME_STATE_ENTRIES,
   'settings.json',
@@ -159,33 +159,6 @@ function isAccountBoundState(key: string): boolean {
     key.startsWith('cached') ||
     key.startsWith('passes')
   )
-}
-
-// Why without Quirky's hooks: the profile's own hook install owns those, so differing there alone
-// would recopy, and the install rewrite, the file on every launch.
-function settingsWithoutQuirkyHooks(value: Record<string, unknown>): string {
-  return JSON.stringify(removeManagedHooks(value, getManagedScriptFileName()).config)
-}
-
-/** The whole file: the default home is the master copy, proxy address and key included. */
-function copySettings(source: string, target: string): ClaudeProfileSurfaceOutcome {
-  const input = readClaudeProfileObject(source)
-  const current = readClaudeProfileObject(target)
-  // Why by value: the hook installer rewrites the copy in its own layout after every refresh.
-  if (
-    input.kind === 'present' &&
-    current.kind === 'present' &&
-    !lstatIfPresent(target)?.isSymbolicLink() &&
-    settingsWithoutQuirkyHooks(input.value) === settingsWithoutQuirkyHooks(current.value)
-  ) {
-    return 'unchanged'
-  }
-  const outcome = copyClaudeProfileFile(source, target)
-  if (outcome === 'absent' && lstatIfPresent(target)?.isFile()) {
-    rmSync(target, { force: true })
-    return 'synced'
-  }
-  return outcome
 }
 
 /** Keyed by folder path or server name: entries the account recorded on its own are kept. */
@@ -302,7 +275,11 @@ export async function provisionClaudeProfile(args: {
     })
   }
   await runClaudeProfileSurface(report, 'settings.json', () =>
-    copySettings(join(defaultHome, 'settings.json'), join(args.profileHome, 'settings.json'))
+    syncClaudeProfileSettings(
+      join(defaultHome, 'settings.json'),
+      join(args.profileHome, 'settings.json'),
+      join(dirname(args.profileHome), 'settings-sync.json')
+    )
   )
   const statePath = (configDir: string | undefined): string =>
     resolveClaudeGlobalConfigFile({

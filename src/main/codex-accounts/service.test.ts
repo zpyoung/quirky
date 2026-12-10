@@ -83,7 +83,8 @@ describe('CodexAccountService config sync', () => {
     const managedHomePath = createManagedHome(
       testState.userDataDir,
       'account-1',
-      'approval_policy = "on-request"\n'
+      'approval_policy = "on-request"\n',
+      '{"OPENAI_API_KEY":"test-api-key"}'
     )
     const settings = createSettings({
       codexManagedAccounts: [
@@ -288,7 +289,8 @@ describe('CodexAccountService config sync', () => {
     const managedHomePath = createManagedHome(
       testState.userDataDir,
       'account-1',
-      'approval_policy = "on-request"\n'
+      'approval_policy = "on-request"\n',
+      '{"OPENAI_API_KEY":"test-api-key"}'
     )
     const settings = createSettings({
       codexManagedAccounts: [

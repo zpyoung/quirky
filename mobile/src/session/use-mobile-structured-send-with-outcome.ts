@@ -71,6 +71,9 @@ export function useMobileStructuredSendWithOutcome(args: {
   onSendError: MobileNativeChatSendErrorReporter
   /** The chat's own model and effort each send carries; absent for an older host, which takes neither. */
   sendOptions?: () => Readonly<Record<string, string>> | undefined
+  queuedAgent?: string
+  queuedAgentSupported?: boolean
+  clearMessagePick?: () => void
   /** The skills the message's leading pick names; empty unless the host takes them. */
   skillRefs?: (text: string) => readonly AgentJournalSkillRef[]
   /** The chat's consult calls, where its host serves them: `@@` and `/debate` sends go there. */
@@ -93,6 +96,9 @@ export function useMobileStructuredSendWithOutcome(args: {
     hold,
     onSendError,
     queueCapable,
+    queuedAgent,
+    queuedAgentSupported,
+    clearMessagePick,
     sendOptions,
     skillRefs,
     sessionId,
@@ -170,7 +176,12 @@ export function useMobileStructuredSendWithOutcome(args: {
           onError: onSendError
         })
       }
-      const skills = skillRefs?.(wireText) ?? []
+      if (queuedAgent && !queuedAgentSupported) {
+        onSendError('The host no longer supports this pick. The message was not sent.')
+        clearMessagePick?.()
+        return 'rejected'
+      }
+      const skills = queuedAgent && queuedAgent !== agent ? [] : (skillRefs?.(wireText) ?? [])
       const body = structuredAgentSessionSendBody(wireText, imageAttachments, skills)
       if (body.blocks.length === 0) {
         return 'rejected'
@@ -183,7 +194,7 @@ export function useMobileStructuredSendWithOutcome(args: {
         ...(stopping ? { sentWhileStopping: true as const } : {})
       }
       // A pick on its way holds the send, so the chat's values are what it holds.
-      const options = sendOptions?.()
+      const options = !queuedAgent || queuedAgent === agent ? sendOptions?.() : undefined
       const outcome = await sendMobileStructuredAgentSessionMessage({
         client,
         sessionId,
@@ -193,6 +204,7 @@ export function useMobileStructuredSendWithOutcome(args: {
         ...(mobileStructuredSendQueues(queueCapable, stateRef.current)
           ? { delivery: 'queue-if-active' as const }
           : {}),
+        ...(queuedAgent ? { queuedAgent } : {}),
         ...(options ? { options } : {}),
         ...(skills.length > 0 ? { skills } : {}),
         deadline,
@@ -201,6 +213,9 @@ export function useMobileStructuredSendWithOutcome(args: {
           accept({ ...send, ...(cursor ? { recordedCursor: cursor } : {}) }, images),
         onError: onSendError
       })
+      if (queuedAgent && outcome === 'accepted') {
+        clearMessagePick?.()
+      }
       if (outcome === 'unknown') {
         hold(send)
       }
@@ -218,6 +233,9 @@ export function useMobileStructuredSendWithOutcome(args: {
       hold,
       onSendError,
       queueCapable,
+      queuedAgent,
+      queuedAgentSupported,
+      clearMessagePick,
       sendOptions,
       skillRefs,
       sessionId,
