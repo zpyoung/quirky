@@ -70,6 +70,7 @@ import { MobileNativeChatPeerSessionBanner } from './MobileNativeChatPeerSession
 import type { MobileNativeChatStatus } from './use-mobile-native-chat-session'
 import type { OlderPagePhase } from './use-mobile-older-page-loader'
 import type { MobileChatFollowUpIntent } from './mobile-native-chat-follow-up-preference'
+import type { ClipboardReader } from '../platform/clipboard'
 
 /** Why the composer input is locked: the transport is disconnected, or the
  *  terminal subscription has not acknowledged its input lease yet. */
@@ -127,6 +128,7 @@ type Props = ComposerTrayProps & {
   onComposerTextChange: (text: string) => void
   onAttachImage?: () => void
   onPasteImage?: () => void
+  clipboard?: ClipboardReader
   /** Pending image attachments shown as composer thumbnails until the next send. */
   attachments?: PendingNativeChatImage[]
   onRemoveAttachment?: (id: string) => void
@@ -221,6 +223,7 @@ export function MobileNativeChatView({
   onComposerTextChange,
   onAttachImage,
   onPasteImage,
+  clipboard,
   attachments,
   onRemoveAttachment,
   isAttaching,
@@ -499,6 +502,7 @@ export function MobileNativeChatView({
           sessionOptions={sessionOptions}
           onAttachImage={onAttachImage}
           onPasteImage={onPasteImage}
+          {...(clipboard ? { clipboard } : {})}
           attachments={attachments}
           onRemoveAttachment={onRemoveAttachment}
           isAttaching={isAttaching}

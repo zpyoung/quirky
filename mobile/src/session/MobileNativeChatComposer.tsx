@@ -37,7 +37,7 @@ import { mobileNativeChatComposerShowsStop } from './mobile-native-chat-composer
 import { MobileNativeChatStopButton } from './MobileNativeChatStopButton'
 import { mobileNativeChatComposerStyles as styles } from './mobile-native-chat-composer-styles'
 import type { MobileChatFollowUpIntent } from './mobile-native-chat-follow-up-preference'
-import { useClipboardReader } from '../platform/clipboard'
+import type { ClipboardReader } from '../platform/clipboard'
 import { isSlashCommandDraft } from '../../../src/shared/native-chat-slash-commands'
 
 const NO_FILE_PATHS: string[] = []
@@ -82,6 +82,7 @@ type Props = {
   sessionOptions?: MobileNativeChatSessionOptionPickersProps | null
   onAttachImage?: () => void
   onPasteImage?: () => void
+  clipboard?: ClipboardReader
   /** Images picked-and-uploaded but not yet sent — shown as removable thumbnails
    *  and ridden along on the next send (desktop native-chat parity). */
   attachments?: PendingNativeChatImage[]
@@ -119,6 +120,7 @@ export function MobileNativeChatComposer({
   sessionOptions,
   onAttachImage,
   onPasteImage,
+  clipboard,
   attachments = NO_ATTACHMENTS,
   onRemoveAttachment,
   isAttaching = false,
@@ -143,7 +145,6 @@ export function MobileNativeChatComposer({
   const t = useMobileTranslation()
   const dictationLive = useContext(MobileDictationLiveContext)
   const keepsField = useKeyboardPersistingTaps('always')
-  const clipboard = useClipboardReader()
   const releaseMic = useMobileDictationCancelDrop(cancelRef, dictationLive?.cancel, onMicPressOut)
   const [focused, setFocused] = useState(false)
   const [attachOpen, setAttachOpen] = useState(false)
@@ -264,6 +265,9 @@ export function MobileNativeChatComposer({
   }
   const [pasteFailedAt, setPasteFailedAt] = useState<string | null>(null)
   const pasteFromClipboard = async () => {
+    if (!clipboard) {
+      return
+    }
     const origin = sendSurfaceGenerationRef.current
     try {
       const contents = await clipboard.contents()
@@ -459,7 +463,9 @@ export function MobileNativeChatComposer({
           visible={attachOpen}
           onClose={() => setAttachOpen(false)}
           actions={mobileNativeChatAttachActions({
-            ...(disabled || isAttaching ? {} : { onPaste: () => void pasteFromClipboard() }),
+            ...(disabled || isAttaching || !clipboard
+              ? {}
+              : { onPaste: () => void pasteFromClipboard() }),
             onPhotos: onAttachImage,
             onFiles: structured.onAttachFiles,
             onWorkspaceFile: menu.openFileMenu,

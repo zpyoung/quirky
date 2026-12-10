@@ -22,6 +22,7 @@ vi.mock('./MobileNativeChatView', () => ({
 }))
 vi.mock('../platform/use-reduced-motion', () => ({ useReducedMotionEnabled: () => null }))
 vi.mock('./MobileNativeChatQueuedMessages', () => ({ MobileNativeChatQueuedMessages: 'Queued' }))
+vi.mock('./MobileNativeChatContextTools', () => ({ MobileNativeChatContextTools: 'ContextTools' }))
 vi.mock('lucide-react-native', () => ({ Undo2: 'UndoIcon' }))
 vi.mock('./MobileNativeChatBackgroundTasks', () => ({
   MobileNativeChatBackgroundTasks: 'BackgroundTasks'

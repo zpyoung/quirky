@@ -48,6 +48,7 @@ import { MobileChatForkActions } from './MobileChatForkActions'
 import type { MobileChatFork } from './use-mobile-chat-fork'
 import type { MobileChatFollowUpIntent } from './mobile-native-chat-follow-up-preference'
 import { MobileNativeChatContextTools } from './MobileNativeChatContextTools'
+import type { ClipboardReader } from '../platform/clipboard'
 
 const renderSkillFileSheet: MobileNativeChatSkillFileSheetRender = (props) => (
   <MobileNativeChatSkillFileSheet {...props} />
@@ -61,6 +62,8 @@ type Props = {
   /** Native-chat image attachments: picking adds a composer chip, and sending
    *  rides the pending images along with the message text (desktop parity). */
   images: MobileNativeChatImageAttachments
+  clipboard?: ClipboardReader
+  onPasteImage?: () => void
   /** A structured chat's + sheet, files and skills; null on a terminal-backed chat. */
   structuredComposer?: MobileNativeChatStructuredComposer | null
   onMicPress: (() => void) | undefined
@@ -103,6 +106,8 @@ export function MobileNativeChatOverlay({
   controller,
   onOpenFile,
   images,
+  clipboard,
+  onPasteImage,
   structuredComposer = null,
   onMicPress,
   micActive,
@@ -470,11 +475,8 @@ export function MobileNativeChatOverlay({
                           ? () => void images.attachImage('library')
                           : undefined
                       }
-                      onPasteImage={
-                        controller.nativeChatAcceptsImages
-                          ? () => void images.attachImage('clipboard')
-                          : undefined
-                      }
+                      {...(clipboard ? { clipboard } : {})}
+                      onPasteImage={controller.nativeChatAcceptsImages ? onPasteImage : undefined}
                       attachments={images.attachments}
                       onRemoveAttachment={images.removeAttachment}
                       isAttaching={images.isAttaching}

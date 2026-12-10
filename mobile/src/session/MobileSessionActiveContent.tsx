@@ -89,6 +89,8 @@ export function MobileSessionActiveContent({
     handleKeyboardAvoidanceMetrics,
     handleHaptic,
     nativeChatImages,
+    nativeChatClipboard,
+    readChatClipboardImage,
     nativeChatStructuredComposer,
     activeMarkdownTab,
     activeFileTab,
@@ -356,6 +358,10 @@ export function MobileSessionActiveContent({
         controller={nativeChatController}
         onOpenFile={handleNativeChatFileTap}
         images={nativeChatImages}
+        clipboard={nativeChatClipboard}
+        onPasteImage={() =>
+          void nativeChatImages.attachImage({ readBase64: readChatClipboardImage })
+        }
         structuredComposer={nativeChatStructuredComposer}
         onMicPress={dictationEnabled ? handleDictationToggle : undefined}
         micActive={dictation.isStarting || dictation.isRecording}

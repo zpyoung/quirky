@@ -24,7 +24,7 @@ import { useMobileStructuredSessionLiveAgent } from './use-mobile-structured-ses
 import { useMobileChatOutbox } from './use-mobile-chat-outbox'
 import { useMobileChatTranscriptSnapshot } from './use-mobile-chat-transcript-snapshot'
 import { useHostDescriptor } from '../transport/host-descriptor-store'
-import { WorkspaceServerContext } from '../transport/use-workspace-client'
+import { WorkspaceServerContext } from '../transport/workspace-server-context'
 import { AGENT_SESSION_PHONE_CONVERSATION_CONTROL_CAPABILITY } from '../../../src/shared/agent-session-runtime-capabilities'
 
 export type { MobileNativeChatController } from './mobile-native-chat-controller-contract'

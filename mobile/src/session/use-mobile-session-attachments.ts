@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useCallback, useEffect } from 'react'
 import { AppState, type AppStateStatus } from 'react-native'
 import { useClipboardReader } from '../platform/clipboard'
 import { triggerSelection, triggerError } from '../platform/haptics'
@@ -8,6 +8,8 @@ import { useMobileNativeChatStructuredComposer } from './use-mobile-native-chat-
 import { resolveMobileNativeChatSessionId } from './mobile-native-chat-eligibility'
 import { useMobileAttachmentInputLeaseGate } from './use-mobile-attachment-input-lease-gate'
 import { useMobileTerminalPaste } from './use-mobile-terminal-paste'
+import { prepareMobileClipboardImageBase64 } from './mobile-clipboard-image'
+import { resizeMobileClipboardImage } from './mobile-clipboard-image-resize'
 import type { MobileSessionAccessorySelectionModel } from './use-mobile-session-accessory-selection'
 
 export function useMobileSessionAttachments(scope: MobileSessionAccessorySelectionModel) {
@@ -44,7 +46,12 @@ export function useMobileSessionAttachments(scope: MobileSessionAccessorySelecti
     agentSessionHostSupport,
     hostId
   } = scope
-  const clipboardContents = useClipboardReader().contents
+  const clipboard = useClipboardReader()
+  const clipboardContents = clipboard.contents
+  const readChatClipboardImage = useCallback(async () => {
+    const image = await clipboard.readImage()
+    return image ? prepareMobileClipboardImageBase64(image, resizeMobileClipboardImage) : null
+  }, [clipboard])
   const agent =
     activeSessionTab && 'agentStatus' in activeSessionTab
       ? (activeSessionTab.agentStatus?.agentType ?? nativeChatController.nativeChatAgent)
@@ -160,6 +167,8 @@ export function useMobileSessionAttachments(scope: MobileSessionAccessorySelecti
     attachImage,
     isAttaching,
     nativeChatImages,
+    nativeChatClipboard: clipboard,
+    readChatClipboardImage,
     nativeChatStructuredComposer
   }
 }
