@@ -127,6 +127,7 @@ describe('workstreamSchema', () => {
       lastOrchestratorReportAt: null,
       anchorRepoId: null,
       pipelineRun: null,
+      oneOff: null,
       authorship: {},
       authorshipTrackedSince: null
     })
