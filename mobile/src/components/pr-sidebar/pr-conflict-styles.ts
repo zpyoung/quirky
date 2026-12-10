@@ -1,11 +1,12 @@
 import { StyleSheet } from 'react-native'
 import { colors, radii, spacing, typography } from '../../theme/mobile-theme'
+import { themedStyleSheet } from '../../theme/themed-styles'
 
 // Styles for the conflicting-files section (file list + fallback notice). Muted/
 // monochrome to match the rest of the PR sidebar; split out so the section file and
 // the shared sidebar styles each stay focused. Ports the LOOK of the desktop
 // ConflictingFilesSection / MergeConflictNotice.
-export const prConflictStyles = StyleSheet.create({
+export const prConflictStyles = themedStyleSheet(() => ({
   meta: {
     color: colors.textSecondary,
     fontSize: 11
@@ -101,4 +102,4 @@ export const prConflictStyles = StyleSheet.create({
     lineHeight: 15,
     marginTop: spacing.sm
   }
-})
+}))

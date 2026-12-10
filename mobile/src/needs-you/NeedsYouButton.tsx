@@ -1,5 +1,6 @@
 import { Pressable, Text } from 'react-native'
 import { needsYouStyles as styles } from './needs-you-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 
 /** A phone-sized button for the list's answers and actions. */
 export function NeedsYouButton({
@@ -13,6 +14,7 @@ export function NeedsYouButton({
   disabled?: boolean
   tone?: 'default' | 'primary' | 'destructive'
 }) {
+  useMobileColorScheme()
   return (
     <Pressable
       accessibilityRole="button"

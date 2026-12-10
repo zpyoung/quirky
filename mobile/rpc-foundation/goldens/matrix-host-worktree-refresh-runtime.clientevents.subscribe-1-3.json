@@ -23,6 +23,15 @@
         }
       }
     },
+    "1c709cbaa9da": {
+      "name": "fetchWorktrees",
+      "ordinal": 8,
+      "value": {
+        "options": {
+          "queueIfInFlight": true
+        }
+      }
+    },
     "1d8fe76c29c7": {
       "name": "runtime.clientEvents.unsubscribe#1",
       "ordinal": 10,
@@ -42,11 +51,6 @@
       "fetchWorktrees": 4,
       "running": true
     },
-    "223025cafc76": {
-      "fetchRepoMetadata": 2,
-      "fetchWorktrees": 3,
-      "running": false
-    },
     "306fcb72ddc5": {
       "name": "fetchRepoMetadata",
       "ordinal": 8,
@@ -54,15 +58,6 @@
         "options": {
           "force": true,
           "queueIfInFlight": true
-        }
-      }
-    },
-    "33f55f98e9eb": {
-      "name": "fetchWorktrees",
-      "ordinal": 9,
-      "value": {
-        "options": {
-          "$rpc": "undefined"
         }
       }
     },
@@ -80,15 +75,6 @@
         }
       }
     },
-    "4e7ae49574b8": {
-      "name": "fetchWorktrees",
-      "ordinal": 4,
-      "value": {
-        "options": {
-          "$rpc": "undefined"
-        }
-      }
-    },
     "5073e6d40272": {
       "name": "fetchRepoMetadata",
       "ordinal": 12,
@@ -98,6 +84,11 @@
           "queueIfInFlight": true
         }
       }
+    },
+    "66cdc2695fab": {
+      "name": "runtime.clientEvents.unsubscribe#1",
+      "ordinal": 10,
+      "json": "{\"id\":\"frame-3\",\"deviceToken\":\"recording-device\",\"method\":\"runtime.clientEvents.unsubscribe\",\"params\":{\"subscriptionId\":\"sub-2\"}}"
     },
     "6d9fd24a7491": {
       "fetchRepoMetadata": 1,
@@ -109,12 +100,12 @@
       "fetchWorktrees": 1,
       "running": true
     },
-    "8fa922dbb034": {
+    "8a1ce04e52c5": {
       "name": "fetchWorktrees",
       "ordinal": 11,
       "value": {
         "options": {
-          "$rpc": "undefined"
+          "queueIfInFlight": true
         }
       }
     },
@@ -132,15 +123,20 @@
         }
       }
     },
-    "a719bd67772b": {
-      "name": "runtime.clientEvents.unsubscribe#1",
-      "ordinal": 8,
-      "json": "{\"id\":\"frame-3\",\"deviceToken\":\"recording-device\",\"method\":\"runtime.clientEvents.unsubscribe\",\"params\":{\"subscriptionId\":\"sub-2\"}}"
-    },
     "b6a25eca1497": {
       "name": "runtime.clientEvents.subscribe#2",
       "ordinal": 9,
       "json": "{\"id\":\"frame-2\",\"deviceToken\":\"recording-device\",\"method\":\"runtime.clientEvents.subscribe\",\"params\":null}"
+    },
+    "c1862e4f2c5a": {
+      "name": "fetchRepoMetadata",
+      "ordinal": 9,
+      "value": {
+        "options": {
+          "force": true,
+          "queueIfInFlight": true
+        }
+      }
     },
     "dc1675ef428c": {
       "name": "runtime.clientEvents.unsubscribe#2",
@@ -193,6 +189,24 @@
       "ordinal": 7,
       "json": "{\"id\":\"frame-2\",\"deviceToken\":\"recording-device\",\"method\":\"runtime.clientEvents.subscribe\",\"params\":null}"
     },
+    "f89cd9467db5": {
+      "name": "fetchWorktrees",
+      "ordinal": 9,
+      "value": {
+        "options": {
+          "queueIfInFlight": true
+        }
+      }
+    },
+    "fcb7ad7ccd67": {
+      "name": "fetchWorktrees",
+      "ordinal": 4,
+      "value": {
+        "options": {
+          "queueIfInFlight": true
+        }
+      }
+    },
     "fd7422ad76af": {
       "name": "fetchRepoMetadata",
       "ordinal": 10,
@@ -240,7 +254,7 @@
             "start": "eb79a9b3682a"
           },
           "state": "6d9fd24a7491",
-          "effects": ["4a27571a011a", "18399efbe63d", "4e7ae49574b8"]
+          "effects": ["4a27571a011a", "18399efbe63d", "fcb7ad7ccd67"]
         }
       },
       {
@@ -255,7 +269,7 @@
           "effects": [
             "4a27571a011a",
             "18399efbe63d",
-            "4e7ae49574b8",
+            "fcb7ad7ccd67",
             "1e1067bda316",
             "96ebe4a1b522"
           ]
@@ -273,7 +287,7 @@
           "effects": [
             "4a27571a011a",
             "18399efbe63d",
-            "4e7ae49574b8",
+            "fcb7ad7ccd67",
             "1e1067bda316",
             "96ebe4a1b522",
             "121f5eaa52a4",
@@ -294,7 +308,7 @@
           "effects": [
             "4a27571a011a",
             "18399efbe63d",
-            "4e7ae49574b8",
+            "fcb7ad7ccd67",
             "1e1067bda316",
             "96ebe4a1b522",
             "121f5eaa52a4",
@@ -315,12 +329,12 @@
           "effects": [
             "4a27571a011a",
             "18399efbe63d",
-            "4e7ae49574b8",
+            "fcb7ad7ccd67",
             "1e1067bda316",
             "96ebe4a1b522",
             "121f5eaa52a4",
             "306fcb72ddc5",
-            "8fa922dbb034",
+            "8a1ce04e52c5",
             "5073e6d40272"
           ]
         }
@@ -339,12 +353,12 @@
           "effects": [
             "4a27571a011a",
             "18399efbe63d",
-            "4e7ae49574b8",
+            "fcb7ad7ccd67",
             "1e1067bda316",
             "96ebe4a1b522",
             "121f5eaa52a4",
             "306fcb72ddc5",
-            "8fa922dbb034",
+            "8a1ce04e52c5",
             "5073e6d40272"
           ]
         }
@@ -361,7 +375,7 @@
           "effects": [
             "4a27571a011a",
             "18399efbe63d",
-            "4e7ae49574b8",
+            "fcb7ad7ccd67",
             "1e1067bda316",
             "96ebe4a1b522"
           ]
@@ -380,7 +394,7 @@
           "effects": [
             "4a27571a011a",
             "18399efbe63d",
-            "4e7ae49574b8",
+            "fcb7ad7ccd67",
             "1e1067bda316",
             "96ebe4a1b522"
           ]
@@ -399,10 +413,10 @@
           "effects": [
             "4a27571a011a",
             "18399efbe63d",
-            "4e7ae49574b8",
+            "fcb7ad7ccd67",
             "1e1067bda316",
             "96ebe4a1b522",
-            "33f55f98e9eb",
+            "f89cd9467db5",
             "fd7422ad76af"
           ]
         }
@@ -421,10 +435,10 @@
           "effects": [
             "4a27571a011a",
             "18399efbe63d",
-            "4e7ae49574b8",
+            "fcb7ad7ccd67",
             "1e1067bda316",
             "96ebe4a1b522",
-            "33f55f98e9eb",
+            "f89cd9467db5",
             "fd7422ad76af"
           ]
         }
@@ -441,7 +455,7 @@
           "effects": [
             "4a27571a011a",
             "18399efbe63d",
-            "4e7ae49574b8",
+            "fcb7ad7ccd67",
             "1e1067bda316",
             "96ebe4a1b522"
           ]
@@ -460,7 +474,7 @@
           "effects": [
             "4a27571a011a",
             "18399efbe63d",
-            "4e7ae49574b8",
+            "fcb7ad7ccd67",
             "1e1067bda316",
             "96ebe4a1b522"
           ]
@@ -479,10 +493,10 @@
           "effects": [
             "4a27571a011a",
             "18399efbe63d",
-            "4e7ae49574b8",
+            "fcb7ad7ccd67",
             "1e1067bda316",
             "96ebe4a1b522",
-            "33f55f98e9eb",
+            "f89cd9467db5",
             "fd7422ad76af"
           ]
         }
@@ -501,10 +515,10 @@
           "effects": [
             "4a27571a011a",
             "18399efbe63d",
-            "4e7ae49574b8",
+            "fcb7ad7ccd67",
             "1e1067bda316",
             "96ebe4a1b522",
-            "33f55f98e9eb",
+            "f89cd9467db5",
             "fd7422ad76af"
           ]
         }
@@ -521,7 +535,7 @@
           "effects": [
             "4a27571a011a",
             "18399efbe63d",
-            "4e7ae49574b8",
+            "fcb7ad7ccd67",
             "1e1067bda316",
             "96ebe4a1b522"
           ]
@@ -540,7 +554,7 @@
           "effects": [
             "4a27571a011a",
             "18399efbe63d",
-            "4e7ae49574b8",
+            "fcb7ad7ccd67",
             "1e1067bda316",
             "96ebe4a1b522"
           ]
@@ -559,10 +573,10 @@
           "effects": [
             "4a27571a011a",
             "18399efbe63d",
-            "4e7ae49574b8",
+            "fcb7ad7ccd67",
             "1e1067bda316",
             "96ebe4a1b522",
-            "33f55f98e9eb",
+            "f89cd9467db5",
             "fd7422ad76af"
           ]
         }
@@ -581,10 +595,10 @@
           "effects": [
             "4a27571a011a",
             "18399efbe63d",
-            "4e7ae49574b8",
+            "fcb7ad7ccd67",
             "1e1067bda316",
             "96ebe4a1b522",
-            "33f55f98e9eb",
+            "f89cd9467db5",
             "fd7422ad76af"
           ]
         }
@@ -601,7 +615,7 @@
           "effects": [
             "4a27571a011a",
             "18399efbe63d",
-            "4e7ae49574b8",
+            "fcb7ad7ccd67",
             "1e1067bda316",
             "96ebe4a1b522"
           ]
@@ -620,7 +634,7 @@
           "effects": [
             "4a27571a011a",
             "18399efbe63d",
-            "4e7ae49574b8",
+            "fcb7ad7ccd67",
             "1e1067bda316",
             "96ebe4a1b522"
           ]
@@ -639,10 +653,10 @@
           "effects": [
             "4a27571a011a",
             "18399efbe63d",
-            "4e7ae49574b8",
+            "fcb7ad7ccd67",
             "1e1067bda316",
             "96ebe4a1b522",
-            "33f55f98e9eb",
+            "f89cd9467db5",
             "fd7422ad76af"
           ]
         }
@@ -661,10 +675,10 @@
           "effects": [
             "4a27571a011a",
             "18399efbe63d",
-            "4e7ae49574b8",
+            "fcb7ad7ccd67",
             "1e1067bda316",
             "96ebe4a1b522",
-            "33f55f98e9eb",
+            "f89cd9467db5",
             "fd7422ad76af"
           ]
         }
@@ -681,7 +695,7 @@
           "effects": [
             "4a27571a011a",
             "18399efbe63d",
-            "4e7ae49574b8",
+            "fcb7ad7ccd67",
             "1e1067bda316",
             "96ebe4a1b522"
           ]
@@ -700,7 +714,7 @@
           "effects": [
             "4a27571a011a",
             "18399efbe63d",
-            "4e7ae49574b8",
+            "fcb7ad7ccd67",
             "1e1067bda316",
             "96ebe4a1b522"
           ]
@@ -719,10 +733,10 @@
           "effects": [
             "4a27571a011a",
             "18399efbe63d",
-            "4e7ae49574b8",
+            "fcb7ad7ccd67",
             "1e1067bda316",
             "96ebe4a1b522",
-            "33f55f98e9eb",
+            "f89cd9467db5",
             "fd7422ad76af"
           ]
         }
@@ -741,10 +755,10 @@
           "effects": [
             "4a27571a011a",
             "18399efbe63d",
-            "4e7ae49574b8",
+            "fcb7ad7ccd67",
             "1e1067bda316",
             "96ebe4a1b522",
-            "33f55f98e9eb",
+            "f89cd9467db5",
             "fd7422ad76af"
           ]
         }
@@ -761,7 +775,7 @@
           "effects": [
             "4a27571a011a",
             "18399efbe63d",
-            "4e7ae49574b8",
+            "fcb7ad7ccd67",
             "1e1067bda316",
             "96ebe4a1b522"
           ]
@@ -780,7 +794,7 @@
           "effects": [
             "4a27571a011a",
             "18399efbe63d",
-            "4e7ae49574b8",
+            "fcb7ad7ccd67",
             "1e1067bda316",
             "96ebe4a1b522"
           ]
@@ -795,13 +809,15 @@
             "start": "eb79a9b3682a",
             "cutover": "f2af146a9f12"
           },
-          "state": "e54e98a537b8",
+          "state": "1e5c2d0839f0",
           "effects": [
             "4a27571a011a",
             "18399efbe63d",
-            "4e7ae49574b8",
+            "fcb7ad7ccd67",
             "1e1067bda316",
-            "96ebe4a1b522"
+            "96ebe4a1b522",
+            "1c709cbaa9da",
+            "c1862e4f2c5a"
           ]
         }
       },
@@ -809,19 +825,21 @@
         "id": "host-worktree-refresh-stream.outer-refused:stopped",
         "observation": {
           "sender": [],
-          "payloads": ["eef1ee3c2773", "f2e52e0a5e43", "a719bd67772b"],
+          "payloads": ["eef1ee3c2773", "f2e52e0a5e43", "66cdc2695fab"],
           "settlements": {
             "start": "eb79a9b3682a",
             "cutover": "f2af146a9f12",
             "stop": "f2af146a9f12"
           },
-          "state": "223025cafc76",
+          "state": "e14cb0033202",
           "effects": [
             "4a27571a011a",
             "18399efbe63d",
-            "4e7ae49574b8",
+            "fcb7ad7ccd67",
             "1e1067bda316",
-            "96ebe4a1b522"
+            "96ebe4a1b522",
+            "1c709cbaa9da",
+            "c1862e4f2c5a"
           ]
         }
       },
@@ -837,7 +855,7 @@
           "effects": [
             "4a27571a011a",
             "18399efbe63d",
-            "4e7ae49574b8",
+            "fcb7ad7ccd67",
             "1e1067bda316",
             "96ebe4a1b522"
           ]
@@ -856,7 +874,7 @@
           "effects": [
             "4a27571a011a",
             "18399efbe63d",
-            "4e7ae49574b8",
+            "fcb7ad7ccd67",
             "1e1067bda316",
             "96ebe4a1b522"
           ]
@@ -871,13 +889,15 @@
             "start": "eb79a9b3682a",
             "cutover": "f2af146a9f12"
           },
-          "state": "e54e98a537b8",
+          "state": "1e5c2d0839f0",
           "effects": [
             "4a27571a011a",
             "18399efbe63d",
-            "4e7ae49574b8",
+            "fcb7ad7ccd67",
             "1e1067bda316",
-            "96ebe4a1b522"
+            "96ebe4a1b522",
+            "1c709cbaa9da",
+            "c1862e4f2c5a"
           ]
         }
       },
@@ -885,19 +905,21 @@
         "id": "host-worktree-refresh-stream.outer-refused-no-message:stopped",
         "observation": {
           "sender": [],
-          "payloads": ["eef1ee3c2773", "f2e52e0a5e43", "a719bd67772b"],
+          "payloads": ["eef1ee3c2773", "f2e52e0a5e43", "66cdc2695fab"],
           "settlements": {
             "start": "eb79a9b3682a",
             "cutover": "f2af146a9f12",
             "stop": "f2af146a9f12"
           },
-          "state": "223025cafc76",
+          "state": "e14cb0033202",
           "effects": [
             "4a27571a011a",
             "18399efbe63d",
-            "4e7ae49574b8",
+            "fcb7ad7ccd67",
             "1e1067bda316",
-            "96ebe4a1b522"
+            "96ebe4a1b522",
+            "1c709cbaa9da",
+            "c1862e4f2c5a"
           ]
         }
       },
@@ -913,7 +935,7 @@
           "effects": [
             "4a27571a011a",
             "18399efbe63d",
-            "4e7ae49574b8",
+            "fcb7ad7ccd67",
             "1e1067bda316",
             "96ebe4a1b522"
           ]
@@ -932,7 +954,7 @@
           "effects": [
             "4a27571a011a",
             "18399efbe63d",
-            "4e7ae49574b8",
+            "fcb7ad7ccd67",
             "1e1067bda316",
             "96ebe4a1b522"
           ]
@@ -947,13 +969,15 @@
             "start": "eb79a9b3682a",
             "cutover": "f2af146a9f12"
           },
-          "state": "e54e98a537b8",
+          "state": "1e5c2d0839f0",
           "effects": [
             "4a27571a011a",
             "18399efbe63d",
-            "4e7ae49574b8",
+            "fcb7ad7ccd67",
             "1e1067bda316",
-            "96ebe4a1b522"
+            "96ebe4a1b522",
+            "1c709cbaa9da",
+            "c1862e4f2c5a"
           ]
         }
       },
@@ -961,19 +985,21 @@
         "id": "host-worktree-refresh-stream.method-not-found:stopped",
         "observation": {
           "sender": [],
-          "payloads": ["eef1ee3c2773", "f2e52e0a5e43", "a719bd67772b"],
+          "payloads": ["eef1ee3c2773", "f2e52e0a5e43", "66cdc2695fab"],
           "settlements": {
             "start": "eb79a9b3682a",
             "cutover": "f2af146a9f12",
             "stop": "f2af146a9f12"
           },
-          "state": "223025cafc76",
+          "state": "e14cb0033202",
           "effects": [
             "4a27571a011a",
             "18399efbe63d",
-            "4e7ae49574b8",
+            "fcb7ad7ccd67",
             "1e1067bda316",
-            "96ebe4a1b522"
+            "96ebe4a1b522",
+            "1c709cbaa9da",
+            "c1862e4f2c5a"
           ]
         }
       }

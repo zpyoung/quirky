@@ -25,6 +25,7 @@ import {
 import { Image, StyleSheet, Text, View } from 'react-native'
 import type { MobileRenderableRepoIcon } from '../host-screen/host-screen-reply-schema'
 import { colors } from '../theme/mobile-theme'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 
 // The lucide names the desktop repo-icon picker offers (src/renderer/src/
 // components/repo/repo-icon.tsx). Mobile renders the same glyph so the project
@@ -64,6 +65,7 @@ type Props = {
 // (favicon/avatar/upload), an emoji, or a lucide glyph. Falls back to Folder,
 // the desktop default, so a project always shows an icon rather than a dot.
 export function MobileRepoIcon({ repoIcon, size = 14, color = colors.textSecondary }: Props) {
+  useMobileColorScheme()
   if (repoIcon?.type === 'image') {
     return (
       <Image

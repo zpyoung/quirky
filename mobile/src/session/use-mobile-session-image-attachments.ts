@@ -27,6 +27,7 @@ type Args = {
    *  are scoped per tab so a switch can't ride an image into another terminal. */
   readonly nativeChatScopeKey: string | null
   readonly nativeChatInputLeaseReady: boolean
+  readonly queueOffline?: boolean
   readonly getActiveWorktreeConnectionId: () => Promise<string | null>
   readonly beforeTerminalSend: (terminal: string) => Promise<boolean>
   /** Outcome-preserving so an ambiguous ('unknown') delivery after an image
@@ -71,6 +72,7 @@ export function useMobileSessionImageAttachments({
   getActiveWorktreeConnectionId,
   beforeTerminalSend,
   nativeChatBaseSend,
+  queueOffline,
   structuredNativeChat,
   nativeChatSessionId,
   readSeededLaunchDraft,
@@ -113,6 +115,7 @@ export function useMobileSessionImageAttachments({
     connState,
     scopeKey: nativeChatScopeKey,
     enabled: structuredNativeChat ? connState === 'connected' : nativeChatInputLeaseReady,
+    ...(queueOffline ? { queueOffline } : {}),
     structuredNativeChat,
     files: nativeChatFiles.files,
     onFilesSent: nativeChatFiles.removeFiles,

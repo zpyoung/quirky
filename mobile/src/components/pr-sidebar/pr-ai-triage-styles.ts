@@ -1,10 +1,11 @@
 import { StyleSheet } from 'react-native'
 import { colors, radii, spacing, typography } from '../../theme/mobile-theme'
+import { themedStyleSheet } from '../../theme/themed-styles'
 
 // Styles for the "Fix checks with AI" / "Resolve conflicts with AI" triage
 // affordances. Kept in their own focused file (rather than growing the shared
 // sidebar/conflict style sheets) and muted/monochrome to match the sidebar.
-export const prAiTriageStyles = StyleSheet.create({
+export const prAiTriageStyles = themedStyleSheet(() => ({
   triageArea: {
     gap: spacing.xs
   },
@@ -74,4 +75,4 @@ export const prAiTriageStyles = StyleSheet.create({
     color: colors.statusRed,
     fontSize: typography.metaSize
   }
-})
+}))

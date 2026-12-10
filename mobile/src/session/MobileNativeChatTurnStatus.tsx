@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import {
   describeNativeChatTurnFooter,
@@ -9,21 +9,16 @@ import {
   nativeChatElapsedSeconds
 } from '../../../src/shared/native-chat-turn-status'
 import { colors, spacing, typography } from '../theme/mobile-theme'
+import { useNow } from '../hooks/use-now'
+import { themedStyleSheet } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 
 /** Seconds tick only while a turn is actually counting, so a settled transcript
  *  holds no timers. */
 function useElapsedSeconds(startedAt: number | null, counting: boolean): number {
   // Preserves the pre-stamp epoch for the frame before the turn's startedAt lands.
   const [mountedAt] = useState(() => Date.now())
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    if (!counting) {
-      return
-    }
-    setNow(Date.now())
-    const timer = setInterval(() => setNow(Date.now()), 1_000)
-    return () => clearInterval(timer)
-  }, [counting])
+  const now = useNow(1_000, counting)
   return counting ? nativeChatElapsedSeconds(startedAt, mountedAt, now) : 0
 }
 
@@ -43,6 +38,7 @@ export function MobileNativeChatTurnStatus({
   /** The control that copies the answer; the caller supplies it so this footer stays clipboard-free. */
   copy?: ReactNode
 }): React.JSX.Element {
+  useMobileColorScheme()
   const counting = ending === 'running' || ending === 'waiting'
   const elapsedSeconds = useElapsedSeconds(startedAt, counting)
   const { key, duration, tone } = describeNativeChatTurnFooter({
@@ -69,7 +65,7 @@ export function MobileNativeChatTurnStatus({
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   gutter: {
     paddingHorizontal: spacing.lg
   },
@@ -91,4 +87,4 @@ const styles = StyleSheet.create({
   failure: {
     color: colors.statusRed
   }
-})
+}))

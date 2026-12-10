@@ -2,14 +2,22 @@ import { View, Text, Pressable } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { ChevronLeft, Folder, GitBranch, MoreHorizontal, PanelLeftOpen } from 'lucide-react-native'
 import { MobileSessionHeaderIconButton } from './MobileSessionHeaderIconButton'
-import { MobileSessionTabStrip } from './MobileSessionTabStrip'
+import { MobileSessionTabBar } from './MobileSessionTabBar'
 import { StatusDot } from '../components/StatusDot'
 import { styles } from './mobile-session-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { useHostSidebarReveal } from '../layout/host-sidebar-reveal'
 import { useResponsiveLayout } from '../layout/responsive-layout'
 import type { MobileSessionController } from './use-mobile-session-controller'
 
-export function MobileSessionHeader({ controller }: { controller: MobileSessionController }) {
+export function MobileSessionHeader({
+  controller,
+  backInRail
+}: {
+  controller: MobileSessionController
+  backInRail: boolean
+}) {
+  useMobileColorScheme()
   const {
     hostId,
     isFolderWorkspaceRoute,
@@ -31,7 +39,7 @@ export function MobileSessionHeader({ controller }: { controller: MobileSessionC
   const hasTabs = visibleTabs.length > 0
   const tabsInTopBar = useResponsiveLayout().isLandscapePhone && hasTabs
   const tabStrip = hasTabs ? (
-    <MobileSessionTabStrip controller={controller} inTopBar={tabsInTopBar} />
+    <MobileSessionTabBar controller={controller} inTopBar={tabsInTopBar} />
   ) : null
   return (
     <SafeAreaView style={styles.sessionChrome} edges={['top']}>
@@ -43,11 +51,13 @@ export function MobileSessionHeader({ controller }: { controller: MobileSessionC
             onPress={revealSidebar}
           />
         ) : null}
-        <MobileSessionHeaderIconButton
-          accessibilityLabel="Back to worktrees"
-          icon={ChevronLeft}
-          onPress={requestLeaveSession}
-        />
+        {backInRail ? null : (
+          <MobileSessionHeaderIconButton
+            accessibilityLabel="Back to worktrees"
+            icon={ChevronLeft}
+            onPress={requestLeaveSession}
+          />
+        )}
 
         <View
           style={[styles.sessionTitleBlock, tabsInTopBar && styles.sessionTitleBlockBesideTabs]}

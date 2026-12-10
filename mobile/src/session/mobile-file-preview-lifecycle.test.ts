@@ -85,6 +85,7 @@ function previewSession() {
         sessionTabsRef,
         setSessionTabs: () => {},
         setFileDocs,
+        showToast: () => {},
         reconcileBufferedDraftsRef: { current: () => {} },
         closedTabTombstonesRef: { current: new Map() },
         pendingBrowserFocusPageIdRef: { current: null },

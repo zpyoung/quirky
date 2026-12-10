@@ -2,11 +2,12 @@ import type { ForegroundNudgeReason } from '../../transport/types'
 import {
   BRIDGE_EXTERNAL_LINK_GRANT,
   BRIDGE_FAULT_GRANT,
+  BRIDGE_LONG_EXTERNAL_LINK_GRANT,
   BRIDGE_NAVIGATE_BACK_NOTIFY,
   BRIDGE_PROTOCOL_VERSION,
   type BridgeClientMessage
 } from './bridge-envelope'
-import { readBridgeExternalLinkUrl } from './bridge-caps'
+import { BRIDGE_LEGACY_EXTERNAL_LINK_CHARS, readBridgeExternalLinkUrl } from './bridge-caps'
 import {
   BRIDGE_HAPTICS_GRANT,
   BRIDGE_HAPTICS_NOTIFY,
@@ -15,6 +16,7 @@ import {
 import { captureBridgeError } from './bridge-error-capture'
 import { BRIDGE_LIVENESS_PROBE_NOTIFY } from './bridge-liveness-probe-notify'
 import { BRIDGE_BACK_CLAIM_NOTIFY } from './bridge-page-back'
+import { BRIDGE_PAGE_LOCATION } from './bridge-page-location'
 import { BRIDGE_PAGE_PAINTED } from './bridge-page-painted'
 
 /**
@@ -61,6 +63,7 @@ export type BridgeClientNotifications = {
   notifyPageFault: (error: unknown) => boolean
   notifyPagePainted: () => void
   notifyBackClaim: (claimed: boolean) => void
+  notifyPageLocation: (href: string) => void
 }
 
 export function createBridgeClientNotifications(
@@ -108,7 +111,12 @@ export function createBridgeClientNotifications(
       }
       // The parser's URL goes on the wire, never the caller's string: the two differ for anything
       // carrying a stripped tab or newline, and the shell would open what the parser read anyway.
-      const target = readBridgeExternalLinkUrl(url)
+      const target = readBridgeExternalLinkUrl(
+        url,
+        deps.hasGrant(BRIDGE_LONG_EXTERNAL_LINK_GRANT)
+          ? undefined
+          : BRIDGE_LEGACY_EXTERNAL_LINK_CHARS
+      )
       if (target === null) {
         return false
       }
@@ -149,6 +157,9 @@ export function createBridgeClientNotifications(
     },
     notifyBackClaim: (claimed) => {
       post({ v: BRIDGE_PROTOCOL_VERSION, type: 'notify', name: BRIDGE_BACK_CLAIM_NOTIFY, claimed })
+    },
+    notifyPageLocation: (href) => {
+      post({ v: BRIDGE_PROTOCOL_VERSION, type: 'notify', name: BRIDGE_PAGE_LOCATION, href })
     }
   }
 }
