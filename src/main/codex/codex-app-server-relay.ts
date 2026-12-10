@@ -91,6 +91,7 @@ export function createCodexRelayTransport(
     if (
       journal &&
       !disconnected &&
+      !detaching &&
       !ackTimer &&
       !ackInFlight &&
       (exit ? awaitingExit : consumed > acked)
@@ -174,8 +175,9 @@ export function createCodexRelayTransport(
     detaching = true
     let detachSent = false
     try {
-      ack()
       await Promise.allSettled([ackInFlight, lastWrite])
+      ack()
+      await ackInFlight
       if (exit || closePending || disconnected) {
         return false
       }
@@ -246,7 +248,11 @@ export function createCodexRelayTransport(
           }
         },
         exit: observeExit,
-        ackWanted: () => ack(),
+        ackWanted: () => {
+          if (!detaching) {
+            ack()
+          }
+        },
         disconnected: () => {
           notifyExit?.()
           releaseChannel()
