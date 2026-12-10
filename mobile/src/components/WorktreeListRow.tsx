@@ -48,7 +48,7 @@ type Props = {
   onToggleLineage?: (item: Worktree) => void
   /** The one-off run active on this worktree, if any. */
   oneOff?: OneOffRowSummary | null
-  onOpenOneOff?: (oneOff: OneOffRowSummary) => void
+  onOpenOneOff?: (workstreamId: string) => void
 }
 
 function WorktreeListRowComponent({
@@ -243,7 +243,7 @@ function WorktreeListRowComponent({
               accessibilityLabel={`One-off run, ${oneOff.stageLabel}${oneOff.stuck ? ', stuck' : ''}`}
               onPress={(event) => {
                 event.stopPropagation()
-                onOpenOneOff?.(oneOff)
+                onOpenOneOff?.(oneOff.workstreamId)
               }}
             >
               <Text
