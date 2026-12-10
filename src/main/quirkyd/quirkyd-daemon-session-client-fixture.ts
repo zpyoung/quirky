@@ -4,31 +4,41 @@ import { build } from 'esbuild'
 
 export type DaemonSessionClientResult = { pid: number; isReattach: boolean; output: boolean }
 
-/** Bundles the client to `outfile`; run it with Node as `<op: create|attach> <daemonDir> <sessionId> <marker> <cwd>`. */
+/** Bundles the client; run it as `create|attach <daemonDir> <sessionId> <marker> <cwd> <daemonPid>`. */
 export async function buildDaemonSessionClient(outfile: string): Promise<void> {
   await build({
     stdin: {
       contents: `
         import { DaemonPtyAdapter } from './src/main/daemon/daemon-pty-adapter'
+        import { daemonEndpointProtocol, listDaemonEndpoints } from './src/main/daemon/daemon-endpoint-generation'
+        import { readDaemonPidRecord } from './src/main/daemon/daemon-endpoint-incarnation'
         import { getDaemonPidPath, getDaemonSocketPath, getDaemonTokenPath } from './src/main/daemon/daemon-spawner'
         import { setAppEnvironment } from './src/shared/app-environment'
-        const [op, runtimeDir, sessionId, marker, cwd] = process.argv.slice(2)
+        const [op, runtimeDir, sessionId, marker, cwd, expectedPid] = process.argv.slice(2)
         setAppEnvironment({
           getPath: () => cwd, getAppPath: () => cwd, getVersion: () => 'test', isPackaged: () => true,
           onWillQuit() {}, exit: code => process.exit(code), getAppMetrics: () => []
         })
-        const adapter = new DaemonPtyAdapter({
-          socketPath: getDaemonSocketPath(runtimeDir), tokenPath: getDaemonTokenPath(runtimeDir),
-          pidPath: getDaemonPidPath(runtimeDir), profileScope: runtimeDir, runtimeDir
-        })
-        let output = ''
-        adapter.onData(event => { if (event.id === sessionId) output += event.data })
-        const deadline = setTimeout(() => { console.error('timed out; output: ' + output); process.exit(98) }, 20_000)
         ;(async () => {
+          const endpoints = await listDaemonEndpoints(runtimeDir)
+          const generation = endpoints.find(id =>
+            readDaemonPidRecord(getDaemonPidPath(runtimeDir, id))?.pid === Number(expectedPid)
+          )
+          if (generation === undefined) throw new Error('No daemon endpoint for PID ' + expectedPid)
+          const adapter = new DaemonPtyAdapter({
+            socketPath: getDaemonSocketPath(runtimeDir, generation),
+            tokenPath: getDaemonTokenPath(runtimeDir, generation),
+            pidPath: getDaemonPidPath(runtimeDir, generation),
+            protocolVersion: daemonEndpointProtocol(generation),
+            profileScope: runtimeDir, runtimeDir
+          })
+          let output = ''
+          adapter.onData(event => { if (event.id === sessionId) output += event.data })
+          const deadline = setTimeout(() => { console.error('timed out; output: ' + output); process.exit(98) }, 20_000)
           const win32 = process.platform === 'win32'
           const spawned = await adapter.spawn(op === 'create'
             ? { sessionId, cols: 80, rows: 24, cwd, shellOverride: win32 ? 'cmd.exe' : '/bin/sh' }
-            : { sessionId, cols: 80, rows: 24 })
+            : { sessionId, cols: 80, rows: 24, attachOnly: true })
           // Both shells echo what is typed, so the typed form must not already read as the marker.
           const typed = win32 ? 'echo QUIRKY_^SERVE_' + marker : "printf 'QUIRKY_SERVE_%s\\\\n' " + marker
           adapter.write(spawned.id, typed + "\\r")

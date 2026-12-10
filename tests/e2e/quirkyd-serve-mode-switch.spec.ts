@@ -78,11 +78,21 @@ function daemonPid(userDataDir: string): number | null {
 async function terminal(
   host: HeadlessPairedRuntimeHost,
   op: 'create' | 'attach',
-  marker: string
+  marker: string,
+  ownerPid = daemonPid(host.userDataDir)
 ): Promise<DaemonSessionClientResult> {
+  expect(ownerPid).toBeTruthy()
   const result = await runProcess({
     program: process.execPath,
-    args: [clientScript, op, path.join(host.userDataDir, 'daemon'), 'serve-d7', marker, scratch],
+    args: [
+      clientScript,
+      op,
+      path.join(host.userDataDir, 'daemon'),
+      'serve-d7',
+      marker,
+      scratch,
+      String(ownerPid)
+    ],
     env: host.env,
     timeoutMs: 30_000
   })
@@ -156,7 +166,7 @@ test('a terminal survives Electron serve → quirkyd serve → Electron serve on
         const quirkyd = await startQuirkydServe(host)
         try {
           expect(quirkyd.daemonPid).toBe(electronDaemon)
-          expect(await terminal(host, 'attach', 'QUIRKYD')).toEqual({
+          expect(await terminal(host, 'attach', 'QUIRKYD', electronDaemon)).toEqual({
             pid: created.pid,
             isReattach: true,
             output: true
@@ -199,7 +209,7 @@ test("Electron serve adopts a terminal quirkyd's daemon owns", async () => {
         try {
           quirkydDaemon = quirkyd.daemonPid
           expect(quirkydDaemon).not.toBe(previous)
-          created = await terminal(host, 'create', 'QUIRKYD')
+          created = await terminal(host, 'create', 'QUIRKYD', quirkyd.daemonPid)
           expect(created).toMatchObject({ isReattach: false, output: true })
         } finally {
           await quirkyd.stop()
@@ -207,7 +217,7 @@ test("Electron serve adopts a terminal quirkyd's daemon owns", async () => {
       }
     })
     expect(daemonPid(host.userDataDir)).toBe(quirkydDaemon)
-    expect(await terminal(host, 'attach', 'ELECTRON')).toEqual({
+    expect(await terminal(host, 'attach', 'ELECTRON', quirkydDaemon)).toEqual({
       pid: created!.pid,
       isReattach: true,
       output: true

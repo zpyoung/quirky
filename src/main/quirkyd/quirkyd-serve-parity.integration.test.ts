@@ -237,7 +237,7 @@ describe.skipIf(skip)('quirky serve on quirkyd', () => {
     const session = async (op: 'create' | 'attach', marker: string) => {
       const result = await runProcess({
         program: runtime!,
-        args: [client, op, join(userData, 'daemon'), 'serve-d7', marker, userData],
+        args: [client, op, join(userData, 'daemon'), 'serve-d7', marker, userData, String(first)],
         env: serveEnv(userData),
         timeoutMs: 30_000
       })
