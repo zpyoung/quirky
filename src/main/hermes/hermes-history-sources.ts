@@ -35,13 +35,16 @@ export async function discoverHermesHistory(
       }
     })
   )
-  const candidates = await listHermesSqliteSessionsViaWorker({
-    dbPaths: paths.filter((path) => path !== null),
-    limit,
-    issues,
-    scopePaths: options.scopePaths,
-    signal: options.signal
-  })
+  const dbPaths = paths.filter((path) => path !== null)
+  const candidates = dbPaths.length
+    ? await listHermesSqliteSessionsViaWorker({
+        dbPaths,
+        limit,
+        issues,
+        scopePaths: options.scopePaths,
+        signal: options.signal
+      })
+    : []
   const newest = candidates.map(({ file }) => file)
   return {
     agent: 'hermes',
