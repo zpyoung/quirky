@@ -187,7 +187,8 @@
         "fe28c9821f": "view"
       },
       "Terminal": {
-        "cdc9ac4b2d": "editor"
+        "cdc9ac4b2d": "editor",
+        "f0600556b3": "Failed to create untitled markdown file."
       },
       "UpdateCard": {
         "522df222b9": "spinner",
@@ -539,7 +540,8 @@
       "floating": {
         "terminal": {
           "FloatingTerminalPanel": {
-            "25d7817f79": "terminal"
+            "25d7817f79": "terminal",
+            "8b14ba6c17": "New Browser Tab"
           },
           "FloatingTerminalWindowControls": {
             "1e502f1284": "Open"
@@ -3192,6 +3194,15 @@
         "permissionDenied": "Permission denied.",
         "symlink": "Symbolic links cannot be attached.",
         "unsupported": "Unsupported file type."
+      },
+      "floating": {
+        "workspace": {
+          "tab": {
+            "creation": {
+              "f3785eddc2": "New Browser Tab"
+            }
+          }
+        }
       },
       "terminal": {
         "shortcut": {
