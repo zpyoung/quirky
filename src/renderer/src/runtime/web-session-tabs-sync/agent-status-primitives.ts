@@ -31,9 +31,13 @@ export function toMirroredPaneKey(
   return makePaneKey(toWebTerminalSurfaceTabId(surface.parentTabId), leafId)
 }
 
-/** Normalises and mirrors agent status updates from the host payload, preserving ownership metadata. */
+/** Normalises and mirrors agent status updates from the host payload, preserving ownership metadata.
+ *  `frameWorktreeId` is the worktree the frame publishes: older hosts omit it on agents restored
+ *  after a restart, and clients judge a row's ownership (and retraction) by worktree, so every
+ *  reader must see the same owner. */
 export function remapHostAgentStatus(
   surface: TerminalSurface,
+  frameWorktreeId: string,
   retainedSurface?: TerminalSurface
 ): AgentStatusEntry | null {
   if (!surface.agentStatus) {
@@ -47,10 +51,16 @@ export function remapHostAgentStatus(
     launchAgent: retainedSurface?.launchAgent ?? surface.launchAgent,
     hookAgent: surface.agentStatus.agentType
   })
-  return {
-    ...normalizeCompatibleAgentStatusEntryForOwner(surface.agentStatus, ownerRecord?.agent, {
+  const entry = normalizeCompatibleAgentStatusEntryForOwner(
+    surface.agentStatus,
+    ownerRecord?.agent,
+    {
       ownerIsLaunch: ownerRecord?.ownerIsLaunch === true
-    }),
+    }
+  )
+  return {
+    ...entry,
+    worktreeId: entry.worktreeId || frameWorktreeId,
     paneKey,
     tabId: toWebTerminalSurfaceTabId(surface.parentTabId)
   }
@@ -77,12 +87,17 @@ export function hostAgentStatusPiercesClientAuthority(entry: AgentStatusEntry): 
 
 /** True while this renderer's own byte-derived status owns the pane: it claimed
  *  the pane at transport creation and wrote status from bytes. The claim is
- *  released on pane teardown, which is how the host takes the pane back. */
+ *  released on pane teardown, which is how the host takes the pane back. Adopting a host row
+ *  also yields authority, so only the current byte-derived row fences host snapshots. */
 export function isClientOwnedAgentStatus(
   paneKey: string,
   existing: AgentStatusEntry | undefined
 ): existing is AgentStatusEntry {
-  return existing !== undefined && isClientAuthoritativeAgentStatusPane(paneKey)
+  return (
+    existing !== undefined &&
+    existing.mirroredEvidenceReceivedAt === undefined &&
+    isClientAuthoritativeAgentStatusPane(paneKey)
+  )
 }
 
 /** Owned AND still fresh — the arbitration rule for a pane the host also has an
@@ -93,6 +108,19 @@ export function isFencedClientAgentStatus(
   now: number
 ): existing is AgentStatusEntry {
   return isClientOwnedAgentStatus(paneKey, existing) && isAgentStatusFresh(existing, now)
+}
+
+/** A fresh client byte writer keeps the pane unless the host carries a host-only state class. */
+export function clientAgentStatusFencesHost(
+  paneKey: string,
+  existing: AgentStatusEntry | undefined,
+  hostEntry: AgentStatusEntry | null | undefined,
+  now: number
+): boolean {
+  return (
+    isFencedClientAgentStatus(paneKey, existing, now) &&
+    !(hostEntry && hostAgentStatusPiercesClientAuthority(hostEntry))
+  )
 }
 
 export function batchAgentPaneKeysForTabs(

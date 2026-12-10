@@ -6,6 +6,7 @@ import { wrapRemoteCommandForPosixShell } from '../ssh-posix-command-wrapper'
 import type { SshExecOptions } from '../connection/ssh-exec-options'
 import { buildSshArgs, type SystemSshBuildArgsOptions } from './system-ssh-args'
 import { findSystemSsh } from './system-ssh-binary'
+import { terminateSystemSsh } from './system-ssh-termination'
 
 export type SystemSshProcess = {
   stdin: NodeJS.WritableStream
@@ -21,7 +22,11 @@ export type SystemSshCommandChannel = ClientChannel & {
   _closeRequested?: boolean
 }
 
-type SystemSshCommandOptions = SshExecOptions & SystemSshBuildArgsOptions
+export type SystemSshCommandOptions = SshExecOptions &
+  SystemSshBuildArgsOptions & {
+    /** For commands that send no input: some OpenSSH builds stay alive after the remote command exits while its stdin pipe is open. */
+    closeStdin?: boolean
+  }
 
 /**
  * Spawn a system ssh process connecting to the given target.
@@ -70,7 +75,11 @@ export function spawnSystemSshCommand(
     stdio: ['pipe', 'pipe', 'pipe'],
     windowsHide: true
   })
-  return wrapCommandProcess(proc)
+  const channel = wrapCommandProcess(proc)
+  if (options?.closeStdin) {
+    channel.stdin.end()
+  }
+  return channel
 }
 
 function wrapChildProcess(proc: ChildProcess): SystemSshProcess {
@@ -119,11 +128,7 @@ function wrapCommandProcess(proc: ChildProcess): SystemSshCommandChannel {
   mutableChannel._process = proc
   mutableChannel.close = () => {
     mutableChannel._closeRequested = true
-    try {
-      proc.kill('SIGTERM')
-    } catch {
-      // Process may already be dead
-    }
+    terminateSystemSsh(proc)
   }
 
   const cleanupProcessListeners = (): void => {

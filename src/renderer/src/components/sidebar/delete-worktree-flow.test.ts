@@ -31,6 +31,8 @@ const mocks = vi.hoisted(() => {
       }
     >(),
     repos: [] as { id: string; displayName: string; connectionId?: string }[],
+    sshTargetLabels: new Map<string, string>(),
+    sshConnectionStates: new Map<string, { status: string }>(),
     worktreeLineageById: {},
     allWorktrees: () => Array.from(state.worktreeMap.values()),
     clearWorktreeDeleteState: vi.fn((worktreeId: string) => {
@@ -128,6 +130,8 @@ function setWorktrees(
 describe('delete worktree flow', () => {
   beforeEach(() => {
     mocks.state.settings = { skipDeleteWorktreeConfirm: false }
+    mocks.state.sshTargetLabels = new Map()
+    mocks.state.sshConnectionStates = new Map()
     mocks.state.clearWorktreeDeleteState.mockClear()
     mocks.state.markWorktreesDeleting.mockClear()
     mocks.state.openModal.mockClear()
@@ -620,6 +624,23 @@ describe('delete worktree flow', () => {
       displayName: 'quirky',
       hostId: 'local'
     })
+  })
+
+  // a connected SSH target does not make this app's main able to delete there
+  it('offers only Remove from Quirky for a workspace on a connected SSH target', () => {
+    mocks.state.settings = { skipDeleteWorktreeConfirm: true }
+    setWorktrees([{ id: 'repo-1::/srv/wt', displayName: 'wt', hostId: 'ssh:builder' }])
+    mocks.state.repos = [{ id: 'repo-1', displayName: 'remote', connectionId: 'builder' }]
+    mocks.state.sshTargetLabels = new Map([['builder', 'Builder']])
+    mocks.state.sshConnectionStates = new Map([['builder', { status: 'connected' }]])
+
+    runWorktreeDelete('repo-1::/srv/wt')
+
+    expect(mocks.state.openModal).toHaveBeenCalledWith(
+      'forget-ssh-workspace',
+      expect.objectContaining({ resolution: { kind: 'saved', targetId: 'builder' } })
+    )
+    expect(mocks.state.removeWorktree).not.toHaveBeenCalled()
   })
 
   it('routes primary workspace removal to its exact SSH host', () => {

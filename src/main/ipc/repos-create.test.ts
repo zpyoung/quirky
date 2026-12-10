@@ -158,16 +158,16 @@ describe('repos:create', () => {
   // ── create-project default parent (quirky#14767) ────────────────────
 
   it('defaults new projects to a configured Workspace Directory', async () => {
-    mockStore.getSettings.mockReturnValue({ workspaceDir: 'J:\\PROJECTS' })
-    await expect(callDefaultCreateProjectParent()).resolves.toBe('J:\\PROJECTS')
+    mockStore.getSettings.mockReturnValue({ workspaceDir: '/Volumes/Work/PROJECTS' })
+    await expect(callDefaultCreateProjectParent()).resolves.toBe('/Volumes/Work/PROJECTS')
   })
 
   it('prefers the local host override over the client-default workspace directory', async () => {
     mockStore.getSettings.mockReturnValue({
-      workspaceDir: 'J:\\PROJECTS',
-      hostSettingOverrides: { local: { defaultWorktreeLocation: 'D:\\code' } }
+      workspaceDir: '/Volumes/Work/PROJECTS',
+      hostSettingOverrides: { local: { defaultWorktreeLocation: '/Volumes/Work/code' } }
     })
-    await expect(callDefaultCreateProjectParent()).resolves.toBe('D:\\code')
+    await expect(callDefaultCreateProjectParent()).resolves.toBe('/Volumes/Work/code')
   })
 
   it.each([undefined, '', '   '])(

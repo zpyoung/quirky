@@ -14,6 +14,7 @@ vi.mock('@quirky/process-host', () => ({ runProcess: mocks.run }))
 vi.mock('./quirky-app-executable', () => ({
   resolveForegroundQuirkyExecutable: () => '/packaged/Quirky',
   resolveAppRoot: () => '/application',
+  resolveAppChildCwd: () => '/application',
   getExecutableAppArgs: () => ['/application'],
   stripElectronRunAsNode: (env: NodeJS.ProcessEnv) => {
     const clean = { ...env }

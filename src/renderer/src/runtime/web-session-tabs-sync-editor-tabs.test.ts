@@ -638,11 +638,12 @@ describe('applyWebSessionTabsSnapshot host-invariant editor dedup', () => {
       buildOwnedEditorFileId('/repo/README.md', WT, null),
       '/repo/README.md'
     ]
+    const hostFile = { ...ownedFile, mirroredFromRuntimeSession: false }
     const published = buildMobileSessionTabSnapshots(
       makePublisherState({
-        openFiles: [ownedFile],
+        openFiles: [hostFile],
         unifiedTabsByWorktree: {
-          [WT]: ids.flatMap((id) => stateWithVariant(id, ownedFile).unifiedTabsByWorktree[WT] ?? [])
+          [WT]: ids.flatMap((id) => stateWithVariant(id, hostFile).unifiedTabsByWorktree[WT] ?? [])
         }
       })
     )[0]

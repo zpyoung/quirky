@@ -136,7 +136,7 @@ export function useWorkItemSourceFoundation(props: NormalizedWorkItemSourceSearc
     [props.linearSourceContext, selectedRepo]
   )
   const state = useWorkItemSourceState(textOnly, value)
-  // Why: Linear's status must come from the host the search runs on, not the focused one (#32924).
+  // Why: Linear's status must come from the host the search runs on, not the focused one.
   const hasLinearSearchSource = linearSourceContext !== null
   const linearConnection = useLinearSourceConnection({
     enabled: hasLinearSearchSource && !disabled && !textOnly,

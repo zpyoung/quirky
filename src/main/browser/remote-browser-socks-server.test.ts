@@ -1,10 +1,18 @@
 import { once } from 'node:events'
 import { connect, type Socket } from 'node:net'
 import { PassThrough } from 'node:stream'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { useVouchingSocketOwnerHelper } from './darwin-socket-owner-helper.test-fixture'
 import { RemoteBrowserSocksServer } from './remote-browser-socks-server'
 
 const servers: RemoteBrowserSocksServer[] = []
+
+// The listener refuses clients its owner helper can't vouch for.
+let restoreOwnerHelper = async (): Promise<void> => {}
+beforeAll(async () => {
+  restoreOwnerHelper = (await useVouchingSocketOwnerHelper()).restore
+})
+afterAll(() => restoreOwnerHelper())
 
 afterEach(async () => {
   await Promise.all(servers.splice(0).map((server) => server.close()))
@@ -143,17 +151,15 @@ describe('RemoteBrowserSocksServer', () => {
     socket.destroy()
   })
 
-  it('closes deterministically during bind and with a failed half-open peer', async () => {
+  it('closes deterministically before bind and with a failed half-open peer', async () => {
     const server = new RemoteBrowserSocksServer({
       open: async () => new PassThrough()
     })
     servers.push(server)
     const listening = server.listen()
     const closing = server.close()
-    const address = await listening
+    await expect(listening).rejects.toThrow('closed')
     await closing
-    const postCloseSocket = connect(address.port, address.host)
-    await expect(once(postCloseSocket, 'connect')).rejects.toBeTruthy()
     await expect(server.listen()).rejects.toThrow('closed')
 
     const peerServer = new RemoteBrowserSocksServer({

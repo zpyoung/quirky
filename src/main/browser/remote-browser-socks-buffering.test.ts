@@ -8,6 +8,13 @@ vi.mock('node:net', () => ({
   createServer: vi.fn(() => ({ listening: false }))
 }))
 
+// The faked sockets carry no local address; owner admission has its own tests.
+vi.mock('./remote-browser-socks-client-owner', () => ({
+  assertSocksClientOwnerLookup: async () => {},
+  holdSocksClientOwnerLookup: () => () => {},
+  createSocksClientAdmission: () => (_socket: unknown, admit: () => void) => admit()
+}))
+
 function setup(requestTail: Buffer = Buffer.alloc(0)) {
   const upstream = new PassThrough()
   const write = vi.spyOn(upstream, 'write')

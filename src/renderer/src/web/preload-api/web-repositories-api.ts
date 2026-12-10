@@ -2,6 +2,7 @@ import type { PreloadApi } from '../../../../preload/api-types'
 import { legacyBaseRefSearchResult } from '../../../../shared/base-ref-search-result'
 import type { Repo } from '../../../../shared/repo-types'
 import { getDefaultCreateProjectParent } from '@/components/sidebar/create-project-defaults'
+import { hasRuntimeRpcErrorCode } from '../../../../shared/runtime-rpc-error-code'
 import {
   callRuntimeResult,
   callRuntimeResultWithOwner,
@@ -65,10 +66,19 @@ export function createReposApi(): NonNullable<Partial<PreloadApi>['repos']> {
     isGitAvailable: async () =>
       (await callRuntimeResult<{ available: boolean }>('repo.gitAvailable')).available,
     getDefaultCreateProjectParent: async () => {
-      const result = await callRuntimeResult<{ resolvedPath: string }>('files.browseServerDir', {
-        path: '~'
-      })
-      return getDefaultCreateProjectParent(result.resolvedPath)
+      try {
+        return (await callRuntimeResult<{ parentPath: string }>('repo.defaultCreateParent'))
+          .parentPath
+      } catch (error) {
+        // Older servers can't read their settings for us; keep their previous <home>/quirky/projects suggestion.
+        if (!hasRuntimeRpcErrorCode(error, 'method_not_found')) {
+          throw error
+        }
+        const result = await callRuntimeResult<{ resolvedPath: string }>('files.browseServerDir', {
+          path: '~'
+        })
+        return getDefaultCreateProjectParent(result.resolvedPath)
+      }
     },
     onCloneProgress: () => noopUnsubscribe,
     getGitUsername: () => Promise.resolve(''),

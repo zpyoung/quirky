@@ -1,10 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { OpenFile } from '@/store/slices/editor'
-import {
-  createEditorSaveQueue,
-  HOST_GRANT_SAVE_REFUSAL,
-  type EditorSaveQueue
-} from './editor-save-queue'
+import { createEditorSaveQueue, type EditorSaveQueue } from './editor-save-queue'
 import { __clearSelfWriteRegistryForTests } from './editor-self-write-registry'
 import {
   createEditorStore,
@@ -82,15 +78,13 @@ describe('editor save queue: one running and one queued save per record', () => 
     vi.unstubAllGlobals()
   })
 
-  it('refuses to save a tab opened through a host file grant, even if it lost read-only', async () => {
+  it('refuses to use a host grant for a writable tab on this computer', async () => {
     store.setState((state) => ({
       openFiles: state.openFiles.map((open) => ({ ...open, terminalArtifactGrantId: 'grant-1' }))
     }))
     edit('a', 'edited')
 
-    await expect(queue.queueSave(file('a'), 'edited', 'user')).rejects.toThrow(
-      HOST_GRANT_SAVE_REFUSAL
-    )
+    await expect(queue.queueSave(file('a'), 'edited', 'user')).rejects.toThrow(/no longer this tab/)
     await expect(queue.queueSave(file('a'), 'edited', 'autosave')).resolves.toBe('failed')
     expect(disk.fs.writeFile).not.toHaveBeenCalled()
   })

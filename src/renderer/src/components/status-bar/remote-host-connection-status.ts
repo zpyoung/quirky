@@ -16,47 +16,6 @@ import { isConnectingSshStatus } from '@/ssh/ssh-connection-recoverability'
 
 /** 'blocked' is a host that refused us (revoked pairing or incompatible versions). */
 export type OverallHostStatus = HostStatus | 'blocked'
-export type OverallRemoteHostsStatus =
-  | 'connected'
-  | 'partial'
-  | 'disconnected'
-  | 'connecting'
-  | 'attention'
-
-export function overallStatus(statuses: OverallHostStatus[]): OverallRemoteHostsStatus {
-  if (statuses.length === 0) {
-    return 'disconnected'
-  }
-  if (statuses.every((s) => s === 'connected')) {
-    return 'connected'
-  }
-  if (statuses.some((s) => s === 'connecting')) {
-    return 'connecting'
-  }
-  // Why: a refused host never recovers on its own, so it must not hide behind "partial"/idle grey.
-  if (statuses.some((s) => s === 'blocked')) {
-    return 'attention'
-  }
-  if (statuses.some((s) => s === 'connected')) {
-    return 'partial'
-  }
-  return 'disconnected'
-}
-
-export function overallDotColor(status: OverallRemoteHostsStatus, connectedCount: number): string {
-  switch (status) {
-    case 'connected':
-      return 'bg-emerald-500'
-    case 'partial':
-      return connectedCount > 0 ? 'bg-emerald-500' : 'bg-muted-foreground/40'
-    case 'connecting':
-      return 'bg-yellow-500'
-    case 'attention':
-      return 'bg-destructive'
-    case 'disconnected':
-      return 'bg-muted-foreground/40'
-  }
-}
 
 export function sshStatusForOverall(status: SshConnectionStatus): HostStatus {
   if (status === 'connected') {
@@ -78,6 +37,21 @@ export type RuntimeHostBlockedCopy = {
   explanation: string
   /** Untranslated protocol detail, shown in the diagnostics box. */
   detail?: string
+}
+
+/** `repair`: a new access link re-pairs; `open-settings`: the server must be forgotten there first. */
+export type RuntimeHostBlockedRecovery = 'repair' | 'open-settings'
+
+/** The row action that can actually get a refused host back; null when only another surface can. */
+export function runtimeHostBlockedRecovery(
+  reason: RuntimeHostBlockedReason,
+  repairRoute: RuntimePairingRepairRoute
+): RuntimeHostBlockedRecovery | null {
+  if (reason === 'server-replaced') {
+    // Why not Connect: SSH access alone can't pair with the host's new server key.
+    return 'open-settings'
+  }
+  return reason === 'access-revoked' && repairRoute === 'access-link' ? 'repair' : null
 }
 
 export function runtimeHostBlockedCopy(
@@ -111,6 +85,22 @@ export function runtimeHostBlockedCopy(
                 'auto.components.status.bar.RuntimeHostStatusRow.connect_access_revoked_explanation',
                 'Connect to try again.'
               )
+    }
+  }
+  if (reason === 'server-replaced') {
+    return {
+      label: translate(
+        'auto.components.status.bar.RuntimeHostStatusRow.server_replaced',
+        'Different server'
+      ),
+      summary: translate(
+        'auto.components.status.bar.RuntimeHostStatusRow.server_replaced_summary',
+        'This host now runs a different Quirky server than the one this computer paired with'
+      ),
+      explanation: translate(
+        'auto.components.status.bar.RuntimeHostStatusRow.server_replaced_explanation',
+        'Quirky connects to the host as a different SSH user, or its server was reinstalled. In Settings › Remote Quirky Servers, open the ⋯ menu on this server and choose Forget…, then connect the SSH host to pair with its current server.'
+      )
     }
   }
   return {

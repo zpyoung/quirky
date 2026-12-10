@@ -1,3 +1,5 @@
+import { SSH_CONNECT_IN_PROGRESS_SUFFIX } from '../../../shared/ssh-sign-in-required-copy'
+import { markSshSessionStartFailure } from '../ssh-session-start-failure'
 import type { SshTarget, SshConnectionState } from '../../../shared/ssh-types'
 import { SshConnection, type SshCachedCredentials } from './ssh-connection'
 import type { SshConnectionCallbacks } from './ssh-connection-callbacks'
@@ -40,6 +42,17 @@ export class SshConnectionManager {
 
   /** `probe`: a user's connection test, which a Disconnect does not refuse. */
   async connect(target: SshTarget, options?: { probe?: boolean }): Promise<SshConnection> {
+    try {
+      return await this.openSession(target, options)
+    } catch (error) {
+      throw markSshSessionStartFailure(error)
+    }
+  }
+
+  private async openSession(
+    target: SshTarget,
+    options?: { probe?: boolean }
+  ): Promise<SshConnection> {
     // Why: background dials would revive a host the user disconnected (#30086); before reuse, so
     // none borrows the transport a connection test opened.
     if (!options?.probe && isSshUserDisconnected(target.id)) {
@@ -60,7 +73,7 @@ export class SshConnectionManager {
     // Why: replacing a connection whose own reconnect is asking the user would close that dialog
     // and open another one.
     if (this.connectingTargets.has(target.id) || existing?.isAwaitingCredential()) {
-      throw new Error(`Connection to ${target.label} is already in progress`)
+      throw new Error(`Connection to ${target.label} ${SSH_CONNECT_IN_PROGRESS_SUFFIX}`)
     }
 
     const attempt = Symbol(target.id)

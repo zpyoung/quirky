@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { parseKnownHosts } from './config/ssh-known-hosts'
 import {
   createHostKeyVerifier,
-  DEFAULT_SERVER_HOST_KEY_ALGORITHMS,
+  getDefaultServerHostKeyAlgorithms,
   hostKeyFingerprintOf,
   orderServerHostKeyAlgorithms,
   type HostKeyVerifierDeps
@@ -210,7 +210,7 @@ describe('the ssh2 default algorithm list', () => {
   }
 
   it('is read from ssh2, not guessed', () => {
-    expect(DEFAULT_SERVER_HOST_KEY_ALGORITHMS).toEqual(ssh2Constants.DEFAULT_SERVER_HOST_KEY)
+    expect(getDefaultServerHostKeyAlgorithms()).toEqual(ssh2Constants.DEFAULT_SERVER_HOST_KEY)
   })
 
   // The failure this prevents: generateAlgorithmList throws `Unsupported algorithm` from inside
@@ -219,7 +219,7 @@ describe('the ssh2 default algorithm list', () => {
   it('proposes nothing ssh2 would refuse', () => {
     // Null is the "could not read it" case, and the caller then leaves ssh2's defaults alone rather
     // than proposing a guessed list — which is the only way this loop could ever have failed.
-    for (const algorithm of DEFAULT_SERVER_HOST_KEY_ALGORITHMS ?? []) {
+    for (const algorithm of getDefaultServerHostKeyAlgorithms() ?? []) {
       expect(ssh2Constants.SUPPORTED_SERVER_HOST_KEY).toContain(algorithm)
     }
   })
@@ -230,7 +230,7 @@ describe('the ssh2 default algorithm list', () => {
   // Type scoping is only safe because we can promote the type we hold, and RSA is negotiated under
   // three different names for one key.
   it('contains the RSA signature algorithms the ordering maps onto', () => {
-    expect(DEFAULT_SERVER_HOST_KEY_ALGORITHMS ?? []).toEqual(
+    expect(getDefaultServerHostKeyAlgorithms() ?? []).toEqual(
       expect.arrayContaining(['ssh-rsa', 'rsa-sha2-256', 'rsa-sha2-512'])
     )
   })

@@ -9,7 +9,7 @@ import type {
   GetGitLabRateLimitResult,
   GitLabRateLimitSnapshot
 } from '../../../../shared/gitlab-types'
-import { getProviderRateLimitScope } from '@/components/settings/provider-account-scope'
+import { useProviderRateLimitScope } from '@/components/settings/use-provider-host-scope'
 import { ProviderHostScopeControl } from '@/components/settings/ProviderHostScopeControl'
 import { translate } from '@/i18n/i18n'
 
@@ -159,7 +159,7 @@ export function GitLabRateLimitPanel({
   target: RuntimeClientTarget
 }): React.JSX.Element {
   const { snapshot, hasError, isFetching, refresh } = useGitLabRateLimitSnapshot(target)
-  const budgetScope = getProviderRateLimitScope(target, 'GitLab')
+  const budgetScope = useProviderRateLimitScope(target, 'GitLab')
 
   return (
     <div className={cn('space-y-3 rounded-md border border-border/60 p-3', className)}>
