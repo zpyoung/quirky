@@ -32,6 +32,17 @@ describe('picker launches', () => {
     ).toEqual(['-m', 'gpt-retired', '-c', 'model_reasoning_effort=high'])
   })
 
+  it('passes a Pi provider-qualified model and only the selected effort', () => {
+    expect(
+      resolveAgentSessionOptionLaunch(
+        'pi',
+        { model: 'openai/gpt-5.5', effort: 'medium' },
+        [],
+        false
+      ).args
+    ).toEqual(['--model', 'openai/gpt-5.5', '--thinking', 'medium'])
+  })
+
   it('removes inherited permission bypass without swallowing arguments or touching text after --', () => {
     const args = applyAgentLaunchPermissionArgs(
       'claude',

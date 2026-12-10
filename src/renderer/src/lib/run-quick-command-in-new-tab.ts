@@ -2,6 +2,13 @@ import { useAppStore } from '@/store'
 import { persistAgentLaunchTabOrder } from '@/lib/launch-agent-tab-order'
 import { launchAgentInNewTab } from '@/lib/launch-agent-in-new-tab'
 import { newAgentLaunchRequestId } from '@/lib/agent-launch-request-id'
+import { getResolvedExecutionHostIdForWorktree } from '@/lib/resolved-worktree-execution-host'
+import { terminalQuickCommandHostSupportsLaunchOptions } from './terminal-quick-command-host-prompt-limit'
+import { parseExecutionHostId } from '../../../shared/execution-host'
+import {
+  agentLaunchOverridesToSessionOptionValues,
+  inheritAgentLaunchOptions
+} from '../../../shared/fork-automation-launch-settings/agent-launch-overrides'
 import {
   flattenTerminalQuickCommand,
   isTerminalAgentQuickCommand,
@@ -65,6 +72,18 @@ export function runQuickCommandInNewTab({
     if (!command.prompt.trim() || !supportsTerminalAgentQuickCommand(command.agent)) {
       return null
     }
+    const state = useAppStore.getState()
+    const host = getResolvedExecutionHostIdForWorktree(state, worktreeId)
+    const optionsSupported = terminalQuickCommandHostSupportsLaunchOptions(state, host)
+    const runtimeOwnsOptions = optionsSupported && parseExecutionHostId(host)?.kind === 'runtime'
+    const sessionOptions = optionsSupported
+      ? agentLaunchOverridesToSessionOptionValues(
+          inheritAgentLaunchOptions(
+            command.launchOverrides,
+            runtimeOwnsOptions ? undefined : state.settings?.agentLaunchDefaults?.[command.agent]
+          )
+        )
+      : undefined
     const result = launchAgentInNewTab({
       requestId: newAgentLaunchRequestId(),
       agent: command.agent,
@@ -73,6 +92,10 @@ export function runQuickCommandInNewTab({
       groupId: targetGroupId,
       ...(command.agent === 'opencode' || command.agent === 'opencode2'
         ? { promptDelivery: 'submit-after-ready' as const }
+        : {}),
+      requestedSurface: 'terminal',
+      ...(sessionOptions || runtimeOwnsOptions
+        ? { sessionOptions, includeSessionOptionCatalogDefaults: false }
         : {}),
       launchSource: 'quick_command',
       quickCommandLabel: command.label

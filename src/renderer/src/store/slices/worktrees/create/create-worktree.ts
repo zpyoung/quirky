@@ -1,3 +1,4 @@
+import { AGENT_LAUNCH_PICKER_RUNTIME_CAPABILITY } from '../../../../../../shared/agent-launch-picker-defaults'
 import { createWorktreeOnRuntimeHost } from './host-planned-agent-launch'
 import { runtimeRpcTargetForAuthorityKey } from '@/runtime/runtime-client-target'
 import { repoHostId } from '../listing/worktree-host-ownership'
@@ -201,6 +202,17 @@ export function createCreateWorktree(
       }
       if (parent.staleBeforeCreate) {
         warnParentDroppedOnce()
+      }
+      if (
+        target.kind === 'environment' &&
+        options?.startupDraft &&
+        options.startupLaunchOverrides
+      ) {
+        await assertRuntimeEnvironmentCapability(
+          target.environmentId,
+          AGENT_LAUNCH_PICKER_RUNTIME_CAPABILITY,
+          'Update the remote runtime to use the selected launch options'
+        )
       }
       if (
         target.kind === 'environment' &&

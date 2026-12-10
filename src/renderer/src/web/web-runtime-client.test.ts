@@ -16,6 +16,7 @@ import {
 } from '../../../shared/e2ee-crypto'
 import type { RuntimeRpcResponse } from '../../../shared/runtime-rpc-envelope'
 import { SESSION_TAB_CLOSE_INTENT_RUNTIME_CAPABILITY } from '../../../shared/protocol-version'
+import { TERMINAL_QUICK_COMMAND_LAUNCH_OPTIONS_CAPABILITY } from '../../../shared/terminal-quick-command-capabilities'
 
 const fakeSockets: FakeWebSocket[] = []
 
@@ -120,7 +121,10 @@ describe('WebRuntimeClient', () => {
     expect(JSON.parse(auth!)).toEqual({
       type: 'e2ee_auth',
       deviceToken: 'token',
-      clientCapabilities: expect.arrayContaining([SESSION_TAB_CLOSE_INTENT_RUNTIME_CAPABILITY])
+      clientCapabilities: expect.arrayContaining([
+        SESSION_TAB_CLOSE_INTENT_RUNTIME_CAPABILITY,
+        TERMINAL_QUICK_COMMAND_LAUNCH_OPTIONS_CAPABILITY
+      ])
     })
 
     client.close()

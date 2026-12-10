@@ -60,6 +60,7 @@ export type WorkstreamPorts = {
   launchOrchestrator(args: {
     agent: string
     model: string | null
+    launchOverrides?: Workstream['orchestrator']['launchOverrides']
     homeWorkspaceKey: WorkspaceKey
     sessionId: string
     prompt: string
@@ -186,14 +187,7 @@ export type OrchestratorRuntime = {
     providerSessionId: string
     role?: WorkstreamAgentRole
   }): Promise<void>
-  launchFresh(args: {
-    agent: string
-    model: string | null
-    homeWorkspaceKey: WorkspaceKey
-    sessionId: string
-    prompt: string
-    role?: WorkstreamAgentRole
-  }): Promise<void>
+  launchFresh: WorkstreamPorts['launchOrchestrator']
 }
 
 export type WorkstreamSupervisorDeps = {

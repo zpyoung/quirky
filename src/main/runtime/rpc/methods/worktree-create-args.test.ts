@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { buildManagedWorktreeCreateArgs } from './worktree-create-args'
 import { WorktreeCreate } from '../../../../shared/rpc-contract/worktree-create-params'
+import type { RpcContext } from '../core'
 
 const PROVENANCE = {
   automationProvenance: undefined,
@@ -12,6 +13,19 @@ const build = (params: Record<string, unknown>) =>
   buildManagedWorktreeCreateArgs(WorktreeCreate.parse(params), PROVENANCE)
 
 describe('buildManagedWorktreeCreateArgs', () => {
+  it('refuses a paired workspace draft with Full access before building the startup request', () => {
+    const params = WorktreeCreate.parse({
+      repo: 'id:repo-1',
+      name: 'feature',
+      startupDraft: 'Review the diff',
+      startupLaunchOverrides: { optionValues: { permissionMode: 'full-access' } }
+    })
+    const caller: RpcContext['caller'] = { kind: 'paired-device', deviceId: 'phone-1' }
+    expect(() => buildManagedWorktreeCreateArgs(params, PROVENANCE, { caller })).toThrow(
+      'Paired clients cannot launch an agent with Full access.'
+    )
+  })
+
   it('omits name provenance when the client did not claim a generated name', () => {
     // Why: absent must mean user-typed. A truthy default would let the host permanently retire
     // names people chose on purpose — the pool contains ordinary words like "quirky" and "molly".

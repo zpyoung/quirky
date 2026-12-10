@@ -88,7 +88,8 @@ function normalizeCompleteRecipe(
       ? recipe.commandInputTemplate
       : DEFAULT_SOURCE_CONTROL_ACTION_COMMAND_TEMPLATES[actionId]
   const rawAgentArgs = recipe.agentArgs
-  const agentArgs = typeof rawAgentArgs === 'string' ? rawAgentArgs.trim() : undefined
+  const agentArgs =
+    typeof rawAgentArgs === 'string' ? rawAgentArgs.trim() : rawAgentArgs === null ? '' : undefined
   const launchOptions = normalizeSourceControlActionRecipe({
     launchOptions: recipe.launchOptions
   })?.launchOptions
@@ -221,7 +222,7 @@ export function saveSourceControlActionRecipe(
         : {}),
       actionOverrides: {
         ...currentRepoAi?.actionOverrides,
-        [input.actionId]: savedRecipe
+        [input.actionId]: { ...savedRecipe, launchOptions: savedRecipe.launchOptions ?? null }
       }
     },
     input.actionId

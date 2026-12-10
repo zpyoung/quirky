@@ -9,6 +9,15 @@ import {
   MAX_QUICK_COMMAND_AGENT_PROMPT_MESSAGE_BYTES
 } from '../../../../shared/terminal-quick-command-prompt-limit'
 import { TerminalQuickCommandDialog } from './TerminalQuickCommandDialog'
+import { TooltipProvider } from '@/components/ui/tooltip'
+
+vi.mock('@/hooks/useDetectedAgents', () => ({
+  useDetectedAgents: () => ({
+    detectedIds: ['claude', 'codex'],
+    needsServerUpdate: false,
+    refresh: vi.fn()
+  })
+}))
 
 const mountedRoots: Root[] = []
 
@@ -28,16 +37,18 @@ async function renderDialog(
 
   await act(async () => {
     root.render(
-      <TerminalQuickCommandDialog
-        open={true}
-        mode="add"
-        command={command}
-        repos={[]}
-        defaultAdvancedOpen={props.defaultAdvancedOpen}
-        agentPromptMaxLength={props.agentPromptMaxLength}
-        onOpenChange={props.onOpenChange ?? vi.fn()}
-        onSave={props.onSave ?? vi.fn(() => true)}
-      />
+      <TooltipProvider>
+        <TerminalQuickCommandDialog
+          open={true}
+          mode="add"
+          command={command}
+          repos={[]}
+          defaultAdvancedOpen={props.defaultAdvancedOpen}
+          agentPromptMaxLength={props.agentPromptMaxLength}
+          onOpenChange={props.onOpenChange ?? vi.fn()}
+          onSave={props.onSave ?? vi.fn(() => true)}
+        />
+      </TooltipProvider>
     )
   })
 }
@@ -299,26 +310,30 @@ describe('TerminalQuickCommandDialog animation structure', () => {
       })
     }
 
-    const agentSelect = document.body.querySelector<HTMLButtonElement>('[role="combobox"]')!
-    await submit(agentSelect)
-    expect(agentSelect.getAttribute('data-state')).toBe('open')
-    expect(onSave).not.toHaveBeenCalled()
-    const codex = Array.from(document.body.querySelectorAll<HTMLElement>('[role="option"]')).find(
-      (option) => option.textContent?.trim() === 'Codex'
+    const agentSelect = document.body.querySelector<HTMLButtonElement>(
+      '[data-agent-launch-picker-trigger]'
     )!
+    await act(async () => agentSelect.click())
+    expect(agentSelect.getAttribute('aria-expanded')).toBe('true')
+    expect(onSave).not.toHaveBeenCalled()
+    const picker = document.body.querySelector('[data-agent-launch-picker]')!
+    const codex = picker.querySelector<HTMLButtonElement>('button[aria-label="Codex"]')!
     expect(textarea.closest('fieldset')?.contains(codex)).toBe(false)
     await submit(codex)
     expect(onSave).not.toHaveBeenCalled()
+    await act(async () => codex.click())
+    await act(async () =>
+      Array.from(picker.querySelectorAll('button'))
+        .find((button) => button.textContent === 'Done')
+        ?.click()
+    )
     expect(agentSelect.textContent).toContain('Codex')
 
-    await submit(agentSelect)
+    await act(async () => agentSelect.click())
     await submit()
     expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ agent: 'codex', prompt }))
     expect(agentSelect.disabled).toBe(true)
-    const options = Array.from(document.body.querySelectorAll<HTMLElement>('[role="option"]'))
-    expect(options.length).toBeGreaterThan(0)
-    expect(options.every((option) => option.getAttribute('aria-disabled') === 'true')).toBe(true)
-    await act(async () => options.find((option) => option.textContent?.includes('Claude'))?.click())
+    expect(document.body.querySelector('[data-agent-launch-picker]')).toBeNull()
     expect(agentSelect.textContent).toContain('Codex')
     expect(textarea.closest('fieldset')?.disabled).toBe(true)
     expect(cancel.disabled).toBe(true)

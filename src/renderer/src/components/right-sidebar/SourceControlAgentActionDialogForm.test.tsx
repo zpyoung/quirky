@@ -5,16 +5,16 @@ import { SourceControlAgentActionDialogForm } from './SourceControlAgentActionDi
 import type { GlobalSettings } from '../../../../shared/global-settings-types'
 import type { Repo } from '../../../../shared/repo-types'
 
-vi.mock('@/components/agent/AgentCombobox', () => ({
+vi.mock('@/components/agent/AgentLaunchPicker', () => ({
   default: ({
     value,
     allowBlankTerminal
   }: {
-    value: string | null
+    value: { agent: string | null }
     allowBlankTerminal?: boolean
   }) =>
     React.createElement('div', {
-      'data-agent-value': value ?? '',
+      'data-agent-value': value.agent ?? '',
       'data-allow-blank': String(allowBlankTerminal === true)
     })
 }))
@@ -56,10 +56,7 @@ function renderForm(
       agentScopeNote: null,
       agentOptions: [],
       selectedAgent: 'codex',
-      hasEnabledAgents: true,
-      detecting: false,
       statusCopy: null,
-      agentArgs: '',
       agentArgsApply: true,
       launchOptions: {},
       commandTemplate: '{basePrompt}',

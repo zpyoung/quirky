@@ -74,7 +74,8 @@ describe('terminal quick command dialog draft transitions', () => {
       ...toAgent.draft,
       action: 'agent-prompt',
       agent: 'codex',
-      prompt: 'Investigate failures'
+      prompt: 'Investigate failures',
+      launchOverrides: { model: 'older-model', optionValues: { effort: 'high', fastMode: false } }
     }
     const backToTerminal = switchTerminalQuickCommandDialogAction(
       editedAgent,
@@ -101,7 +102,8 @@ describe('terminal quick command dialog draft transitions', () => {
     expect(backToAgent.draft).toMatchObject({
       action: 'agent-prompt',
       agent: 'codex',
-      prompt: 'Investigate failures'
+      prompt: 'Investigate failures',
+      launchOverrides: { model: 'older-model', optionValues: { effort: 'high', fastMode: false } }
     })
 
     const finalTerminal = switchTerminalQuickCommandDialogAction(

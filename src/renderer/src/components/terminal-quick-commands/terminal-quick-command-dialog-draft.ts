@@ -2,7 +2,10 @@ import {
   getTerminalQuickCommandScope,
   isTerminalAgentQuickCommand
 } from '../../../../shared/terminal-quick-commands'
-import type { TerminalQuickCommand } from '../../../../shared/terminal-quick-command-types'
+import type {
+  TerminalAgentQuickCommand,
+  TerminalQuickCommand
+} from '../../../../shared/terminal-quick-command-types'
 import type { TuiAgent } from '../../../../shared/tui-agent'
 
 export type TerminalQuickCommandDialogAction = 'terminal-command' | 'agent-prompt'
@@ -12,6 +15,7 @@ export type TerminalQuickCommandDialogDraftMemory = {
   terminalAppendEnter: boolean
   agent: TuiAgent
   agentPrompt: string
+  launchOverrides?: TerminalAgentQuickCommand['launchOverrides']
 }
 
 export function createTerminalQuickCommandDialogDraftMemory(
@@ -23,7 +27,8 @@ export function createTerminalQuickCommandDialogDraftMemory(
       terminalCommand: '',
       terminalAppendEnter: true,
       agent: command.agent,
-      agentPrompt: command.prompt
+      agentPrompt: command.prompt,
+      launchOverrides: command.launchOverrides
     }
   }
   return {
@@ -42,7 +47,8 @@ export function rememberTerminalQuickCommandDialogDraft(
     return {
       ...memory,
       agent: draft.agent,
-      agentPrompt: draft.prompt
+      agentPrompt: draft.prompt,
+      launchOverrides: draft.launchOverrides
     }
   }
   return {
@@ -76,7 +82,8 @@ export function switchTerminalQuickCommandDialogAction(
         ...base,
         action: 'agent-prompt',
         agent: nextMemory.agent,
-        prompt: nextMemory.agentPrompt
+        prompt: nextMemory.agentPrompt,
+        ...(nextMemory.launchOverrides ? { launchOverrides: nextMemory.launchOverrides } : {})
       }
     }
   }

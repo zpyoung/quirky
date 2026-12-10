@@ -3444,8 +3444,6 @@
               "e604bd40d6": "Admite skills, rutas de archivos y comandos integrados como",
               "79af0c0841": "npm run dev",
               "577a342c7d": "Pide al agente que investigue este espacio de trabajo",
-              "026cfb232a": "No admite comandos de prompt",
-              "346d409ab2": "Elige agente",
               "0adba8fa0c": "Agente",
               "ec8f081919": "Acción",
               "ed04233b3e": "Los elementos guardados aparecen en el menú de la barra de pestañas para ejecutarlos con un clic.",
@@ -8297,8 +8295,6 @@
         "RepositorySourceControlAiActionRows": {
           "548a6e1281": "Plantilla de comando",
           "7a3a8e431d": "Argumentos CLI",
-          "2b2f38652b": "Comando personalizado",
-          "0ffb081b3a": "Usar agente predeterminado",
           "f4310cf63f": "Agente",
           "1cd88d470a": "Personalizar",
           "403876bb48": "Usar global",
@@ -8680,7 +8676,6 @@
           "2576299196": "argumentos",
           "b3914ecbbc": "Desechar",
           "fb09da4345": "Plantilla de comando",
-          "2cb4bb7e5d": "Argumentos CLI",
           "0740d30915": "Comando personalizado",
           "ee0e5c2a48": "Usar agente predeterminado",
           "bf84dea6af": "Usa variables solo cuando quieras que Quirky inyecte contexto. Deja el agente predeterminado para seguir tu preferencia normal de agente.",
@@ -13276,8 +13271,6 @@
             "15c5d85706": "Agente",
             "3e8f21954f": "error",
             "74168d7ada": "idle",
-            "1d47db9bf0": "No hay agentes habilitados",
-            "c7ff8cef11": "Detectando agentes...",
             "b0da3a4d3e": "La receta de lanzamiento ya está guardada",
             "bff4795a6d": "Cambia el agente, los argumentos o la plantilla del prompt para actualizar la receta guardada.",
             "5c75b24735": "Personaliza lo que recibe el agente antes de que Quirky lo inicie.",
@@ -13295,8 +13288,6 @@
             "1f6fcfb6cf": "Plantilla de comando",
             "551ffd111b": "--model sonnet",
             "4eab815004": "Argumentos CLI",
-            "914c8f6ac2": "Comando personalizado",
-            "cce2cbd01d": "Elegir agente",
             "9c14186dd2": "Agente"
           },
           "activity": {
@@ -14850,15 +14841,10 @@
           "AiCommitPrSettingsCard": {
             "8d4152701a": "p. ej. ollama run llama3.1 {{value0}}",
             "9ee54037a4": "Comando personalizado",
-            "4b2fc4b80c": "Esfuerzo de razonamiento",
-            "be8917699e": "Modelo",
             "4d9b6d84df": "no compatible. Elige Claude, Codex o Personalizado.",
-            "560d4feb00": "Personalizado",
             "29d119fe95": "Agente",
             "f9382b48a1": "Habilitar autor de IA",
-            "1c0cb4fabb": "Autor de IA",
-            "bd14e9c42a": "No configurado",
-            "1f9468c5c9": "{{value0}} no compatible"
+            "1c0cb4fabb": "Autor de IA"
           },
           "BrowserAnimatedVisual": {
             "46df009982": "Comienza tu prueba gratuita",
@@ -16870,6 +16856,8 @@
           "ownerChanged": "Esta automatización cambió de host. Actualiza e inténtalo de nuevo."
         },
         "CreateFromPicker": {
+          "setAsDefault": "Establecer como predeterminado",
+          "currentDefault": "Valor predeterminado actual",
           "f061f49e3f": "Buscar ramas del repositorio...",
           "dd3841b442": "Crear desde",
           "ef6d762538": "Valor predeterminado del proyecto",
@@ -17124,14 +17112,6 @@
         }
       },
       "agent": {
-        "AgentCombobox": {
-          "19522e25ee": "Administrar agents",
-          "986f946354": "Terminal en blanco",
-          "579c768bde": "Ningún agente coincide con su búsqueda.",
-          "48c6a5a9b4": "Agentes de búsqueda...",
-          "9c6b59fe58": "Establecer como predeterminado",
-          "1b0d6965fa": "Valor predeterminado actual"
-        },
         "AgentSettingsDialog": {
           "50cdb57c03": "Administre agents de IA, establezca un valor predeterminado y personalice comandos.",
           "fc0268e4ed": "Agentes"
@@ -19130,7 +19110,6 @@
       "untitledSession": "Sesión actual",
       "originalAgent": "Agente original: {{agent}}",
       "agent": "Agente",
-      "selectAgent": "Selecciona un agente",
       "detectingAgents": "Detectando agentes en el host de este espacio de trabajo…",
       "detectionFailed": "No se pudieron detectar agentes en el host de este espacio de trabajo.",
       "noAgents": "No se detectaron agentes habilitados en el host de este espacio de trabajo.",
@@ -19871,7 +19850,14 @@
       "warning": "Advertencia",
       "caution": "Precaución"
     },
+    "terminalQuickCommands": {
+      "launchOptionsHostUpdate": "Actualiza Quirky en {{host}} para elegir modelos y nivel de esfuerzo aquí.",
+      "thisHost": "este host"
+    },
     "automations": {
+      "chatHostUpdate": "Actualiza Quirky en este host para guardar una automatización de chat.",
+      "runChatNotOpen": "El chat de la ejecución ya no está abierto.",
+      "launchPicksFreshSession": "Estas opciones se aplican al iniciar una sesión nueva.",
       "runTerminalUnavailable": "La terminal de ejecución no está disponible."
     },
     "jiraIssueTitleField": {
@@ -19882,9 +19868,6 @@
       "hostUpdateRequired": "Generar títulos de Jira requiere un servidor de Quirky más reciente. Actualiza el host de la conexión de Jira e inténtalo de nuevo.",
       "generating": "Generando título. Haz clic para detener.",
       "failed": "No se pudo generar un resumen a partir de la descripción."
-    },
-    "agentCombobox": {
-      "clearSelection": "Borrar selección de agente"
     },
     "newWorkspace": {
       "agentOptional": "Agente [Opcional]",

@@ -230,6 +230,7 @@ export function SourceControlDialogLayer({
         generateLabel="Generate"
         settings={settings}
         repo={repo}
+        worktreeId={worktreeId}
         discoveryHostKey={discoveryHostKey}
         linkedIssue={linkedIssue}
         onGenerate={onGenerateCommitMessage}
@@ -250,6 +251,7 @@ export function SourceControlDialogLayer({
         generateLabel="Generate"
         settings={settings}
         repo={repo}
+        worktreeId={worktreeId}
         discoveryHostKey={discoveryHostKey}
         linkedIssue={linkedIssue}
         onGenerate={onGeneratePullRequestFields}

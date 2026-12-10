@@ -176,6 +176,7 @@ export function FloatingTerminalWindowControls({
         worktreeId={FLOATING_TERMINAL_WORKTREE_ID}
         value={{ agent: defaultAgent }}
         allowChat
+        inheritChatDefaults
         triggerIcon={<Bot className="size-3.5" />}
         ariaLabel="Configure a new agent in the floating workspace"
         triggerClassName={controlButtonClassName}

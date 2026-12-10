@@ -4320,8 +4320,6 @@
               "e604bd40d6": "Supports skills, file paths, and built-in commands like",
               "79af0c0841": "npm run dev",
               "577a342c7d": "Ask the agent to investigate this workspace",
-              "026cfb232a": "Does not support prompt commands",
-              "346d409ab2": "Choose agent",
               "0adba8fa0c": "Agent",
               "ec8f081919": "Action",
               "ed04233b3e": "Saved items appear in the tab bar menu for one-click run.",
@@ -9297,8 +9295,6 @@
         "RepositorySourceControlAiActionRows": {
           "548a6e1281": "Command template",
           "7a3a8e431d": "CLI arguments",
-          "2b2f38652b": "Custom command",
-          "0ffb081b3a": "Use default agent",
           "f4310cf63f": "Agent",
           "1cd88d470a": "Customize",
           "403876bb48": "Use global",
@@ -9680,7 +9676,6 @@
           "2576299196": "args",
           "b3914ecbbc": "Discard",
           "fb09da4345": "Command template",
-          "2cb4bb7e5d": "CLI arguments",
           "0740d30915": "Custom command",
           "ee0e5c2a48": "Use default agent",
           "bf84dea6af": "Use variables only when you want Quirky to inject context. Leave the agent as default to follow your normal agent preference.",
@@ -14294,8 +14289,6 @@
             "15c5d85706": "Agent",
             "3e8f21954f": "error",
             "74168d7ada": "idle",
-            "1d47db9bf0": "No enabled agents",
-            "c7ff8cef11": "Detecting agents...",
             "b0da3a4d3e": "Launch recipe already saved",
             "bff4795a6d": "Change the agent, arguments, or prompt template to update the saved recipe.",
             "5c75b24735": "Customize what the agent receives before Quirky starts it.",
@@ -14313,8 +14306,6 @@
             "1f6fcfb6cf": "Command template",
             "551ffd111b": "--model sonnet",
             "4eab815004": "CLI arguments",
-            "914c8f6ac2": "Custom command",
-            "cce2cbd01d": "Choose agent",
             "9c14186dd2": "Agent"
           },
           "activity": {
@@ -15877,15 +15868,10 @@
           "AiCommitPrSettingsCard": {
             "8d4152701a": "e.g. ollama run llama3.1 {{value0}}",
             "9ee54037a4": "Custom command",
-            "4b2fc4b80c": "Thinking effort",
-            "be8917699e": "Model",
             "4d9b6d84df": "unsupported. Choose Claude, Codex, or Custom.",
-            "560d4feb00": "Custom",
             "29d119fe95": "Agent",
             "f9382b48a1": "Enable AI author",
-            "1c0cb4fabb": "AI author",
-            "bd14e9c42a": "Not configured",
-            "1f9468c5c9": "{{value0}} unsupported"
+            "1c0cb4fabb": "AI author"
           },
           "BrowserAnimatedVisual": {
             "46df009982": "Start your free trial",
@@ -17938,6 +17924,8 @@
           "55527b7bcf": "Loading automations"
         },
         "CreateFromPicker": {
+          "setAsDefault": "Set as default",
+          "currentDefault": "Current default",
           "f061f49e3f": "Search repo branches...",
           "dd3841b442": "Branch from",
           "ef6d762538": "Project default",
@@ -18224,14 +18212,6 @@
         }
       },
       "agent": {
-        "AgentCombobox": {
-          "19522e25ee": "Manage agents",
-          "986f946354": "Blank Terminal",
-          "579c768bde": "No agents match your search.",
-          "48c6a5a9b4": "Search agents...",
-          "9c6b59fe58": "Set as default",
-          "1b0d6965fa": "Current default"
-        },
         "AgentSettingsDialog": {
           "50cdb57c03": "Manage AI agents, set a default, and customize commands.",
           "fc0268e4ed": "Agents"
@@ -20467,7 +20447,6 @@
       "untitledSession": "Current session",
       "originalAgent": "Original Agent: {{agent}}",
       "agent": "Agent",
-      "selectAgent": "Select an Agent",
       "detectingAgents": "Detecting Agents on this workspace host…",
       "detectionFailed": "Could not detect Agents on this workspace host.",
       "noAgents": "No enabled Agents were detected on this workspace host.",
@@ -21171,11 +21150,15 @@
       "warning": "Warning",
       "caution": "Caution"
     },
-    "automations": {
-      "runTerminalUnavailable": "Run terminal is unavailable."
+    "terminalQuickCommands": {
+      "launchOptionsHostUpdate": "Update Quirky on {{host}} to pick models and effort here.",
+      "thisHost": "this host"
     },
-    "agentCombobox": {
-      "clearSelection": "Clear agent selection"
+    "automations": {
+      "chatHostUpdate": "Update Quirky on this host to save a Chat automation.",
+      "runChatNotOpen": "The run chat is no longer open.",
+      "launchPicksFreshSession": "These options apply when a fresh session starts.",
+      "runTerminalUnavailable": "Run terminal is unavailable."
     },
     "newWorkspace": {
       "agentOptional": "Agent [Optional]",

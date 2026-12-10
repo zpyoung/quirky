@@ -14,6 +14,7 @@ export type RuntimeClientSettings = Pick<
   | 'agentCmdOverrides'
   | 'agentDefaultArgs'
   | 'agentDefaultEnv'
+  | 'agentLaunchDefaults'
   | 'agentStatusHooksEnabled'
   | 'terminalCopyTrimsGutter'
   | 'defaultTaskSource'

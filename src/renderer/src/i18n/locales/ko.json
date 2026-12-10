@@ -3445,8 +3445,6 @@
               "e604bd40d6": "다음과 같은 스킬, 파일 경로 및 내장 명령을 지원합니다.",
               "79af0c0841": "npm run dev",
               "577a342c7d": "agent에게 이 워크스페이스를 조사하도록 요청하세요.",
-              "026cfb232a": "프롬프트 명령을 지원하지 않습니다",
-              "346d409ab2": "agent 선택",
               "0adba8fa0c": "에이전트",
               "ec8f081919": "작업",
               "ed04233b3e": "저장한 항목은 탭 바 메뉴에 표시되어 한 번의 클릭으로 실행할 수 있습니다.",
@@ -8287,8 +8285,6 @@
         "RepositorySourceControlAiActionRows": {
           "548a6e1281": "명령 템플릿",
           "7a3a8e431d": "CLI 인수",
-          "2b2f38652b": "사용자 지정 명령",
-          "0ffb081b3a": "기본 에이전트 사용",
           "f4310cf63f": "에이전트",
           "1cd88d470a": "사용자 정의",
           "403876bb48": "글로벌 사용",
@@ -8670,7 +8666,6 @@
           "2576299196": "인수",
           "b3914ecbbc": "버리기",
           "fb09da4345": "명령 템플릿",
-          "2cb4bb7e5d": "CLI 인수",
           "0740d30915": "사용자 지정 명령",
           "ee0e5c2a48": "기본 에이전트 사용",
           "bf84dea6af": "Quirky가 컨텍스트를 삽입하도록 하려는 경우에만 변수를 사용하십시오. 일반 에이전트 기본 설정을 따르려면 에이전트를 기본값으로 둡니다.",
@@ -13273,8 +13268,6 @@
             "15c5d85706": "에이전트",
             "3e8f21954f": "오류",
             "74168d7ada": "idle",
-            "1d47db9bf0": "활성화된 agents가 없습니다.",
-            "c7ff8cef11": "agents 감지 중...",
             "013c9ac04a": "저장 대상",
             "1bb611240f": "Quirky 기본 프롬프트를 사용하려면 {basePrompt}를 사용하세요.",
             "23280cbab1": "이 템플릿에는 {basePrompt}가 포함되어 있지 않아 agent가 Quirky 기본 프롬프트를 받지 못합니다.",
@@ -13300,8 +13293,6 @@
             "1f6fcfb6cf": "명령 템플릿",
             "551ffd111b": "--model sonnet",
             "4eab815004": "CLI 인수",
-            "914c8f6ac2": "사용자 지정 명령",
-            "cce2cbd01d": "agent 선택",
             "9c14186dd2": "에이전트"
           },
           "activity": {
@@ -14855,15 +14846,10 @@
           "AiCommitPrSettingsCard": {
             "8d4152701a": "예: ollama run llama3.1 {{value0}}",
             "9ee54037a4": "사용자 지정 명령",
-            "4b2fc4b80c": "사고 강도",
-            "be8917699e": "모델",
             "4d9b6d84df": "지원되지 않습니다. Claude, Codex 또는 Custom을 선택하세요.",
-            "560d4feb00": "사용자 정의",
             "29d119fe95": "에이전트",
             "f9382b48a1": "AI author 활성화",
-            "1c0cb4fabb": "AI 작성자",
-            "bd14e9c42a": "구성되지 않음",
-            "1f9468c5c9": "{{value0}} 지원되지 않음"
+            "1c0cb4fabb": "AI 작성자"
           },
           "BrowserAnimatedVisual": {
             "46df009982": "무료 평가판을 시작하세요",
@@ -16875,6 +16861,8 @@
           "ownerChanged": "이 자동화로 인해 호스트가 변경되었습니다. 새로고침하고 다시 시도하세요."
         },
         "CreateFromPicker": {
+          "setAsDefault": "기본값으로 설정",
+          "currentDefault": "현재 기본값",
           "f061f49e3f": "repo 브랜치 검색...",
           "dd3841b442": "브랜치 생성 기준",
           "ef6d762538": "프로젝트 기본값",
@@ -17129,14 +17117,6 @@
         }
       },
       "agent": {
-        "AgentCombobox": {
-          "19522e25ee": "agents 관리",
-          "986f946354": "빈 Terminal",
-          "579c768bde": "검색어와 일치하는 agents가 없습니다.",
-          "48c6a5a9b4": "agents 검색...",
-          "9c6b59fe58": "기본값으로 설정",
-          "1b0d6965fa": "현재 기본값"
-        },
         "AgentSettingsDialog": {
           "50cdb57c03": "AI agents를 관리하고, 기본값을 설정하고, 명령을 사용자 정의하세요.",
           "fc0268e4ed": "에이전트"
@@ -19177,7 +19157,6 @@
       "untitledSession": "현재 세션",
       "originalAgent": "원래 에이전트: {{agent}}",
       "agent": "에이전트",
-      "selectAgent": "에이전트 선택",
       "detectingAgents": "이 워크스페이스 호스트에서 에이전트를 찾는 중…",
       "detectionFailed": "이 워크스페이스 호스트에서 에이전트를 찾을 수 없습니다.",
       "noAgents": "이 워크스페이스 호스트에서 활성화된 에이전트를 찾지 못했습니다.",
@@ -19883,7 +19862,14 @@
       "warning": "경고",
       "caution": "주의"
     },
+    "terminalQuickCommands": {
+      "launchOptionsHostUpdate": "여기에서 모델과 추론 강도를 선택하려면 {{host}}의 Quirky를 업데이트하세요.",
+      "thisHost": "이 호스트"
+    },
     "automations": {
+      "chatHostUpdate": "채팅 자동화를 저장하려면 이 호스트의 Quirky를 업데이트하세요.",
+      "runChatNotOpen": "이 실행의 채팅은 더 이상 열려 있지 않습니다.",
+      "launchPicksFreshSession": "이 옵션은 새 세션을 시작할 때 적용됩니다.",
       "runTerminalUnavailable": "실행 터미널을 사용할 수 없습니다."
     },
     "jiraIssueTitleField": {
@@ -19894,9 +19880,6 @@
       "hostUpdateRequired": "Jira 제목을 생성하려면 더 새로운 Quirky 서버가 필요합니다. Jira 연결의 호스트를 업데이트한 후 다시 시도하세요.",
       "generating": "제목 생성 중입니다. 중지하려면 클릭하세요.",
       "failed": "설명에서 요약을 생성하지 못했습니다."
-    },
-    "agentCombobox": {
-      "clearSelection": "에이전트 선택 지우기"
     },
     "newWorkspace": {
       "agentOptional": "에이전트 [선택 사항]",

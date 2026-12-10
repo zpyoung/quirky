@@ -25,6 +25,7 @@ import {
   STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY
 } from '../../shared/protocol-version'
 import { AGENT_SESSION_CURRENT_REQUESTS_CLIENT_CAPABILITY } from '../../shared/agent-session-current-requests-capability'
+import { TERMINAL_QUICK_COMMAND_LAUNCH_OPTIONS_CAPABILITY } from '../../shared/terminal-quick-command-capabilities'
 
 vi.mock('./launch', () => ({
   launchQuirkyApp: vi.fn()
@@ -64,6 +65,13 @@ describe('CLI remote WebSocket transport', () => {
 
     expect(response.ok).toBe(true)
     expect(response.result.runtimeId).toBe('runtime-ws-1')
+    expect(runtime.authFrames).toContainEqual(
+      expect.objectContaining({
+        clientCapabilities: expect.arrayContaining([
+          TERMINAL_QUICK_COMMAND_LAUNCH_OPTIONS_CAPABILITY
+        ])
+      })
+    )
   })
 
   it('advertises compressed frames, structured chat, current requests, and staged one-shot replies', async () => {

@@ -1,5 +1,7 @@
 import type { TerminalQuickCommand } from '../../../src/shared/terminal-quick-command-types'
 import type { TuiAgent } from '../../../src/shared/tui-agent'
+import { agentLaunchOverridesToSessionOptionValues } from '../../../src/shared/fork-automation-launch-settings/agent-launch-overrides'
+import { encodeStructuredAgentSessionOptionValue } from '../../../src/shared/structured-agent-session-option-codec'
 import {
   applyTerminalQuickCommandMutation,
   flattenTerminalQuickCommand,
@@ -50,6 +52,7 @@ export type MobileQuickCommandLaunch = {
   agent?: TuiAgent
   options: {
     agentPrompt?: string
+    quickCommandSessionOptions?: Record<string, string>
     startupCommand?: string
     startupCommandDelivery?: 'shell-ready'
     initialPrompt?: string
@@ -65,7 +68,23 @@ export function buildMobileQuickCommandLaunch(
     if (!command.prompt.trim() || !supportsTerminalAgentQuickCommand(command.agent)) {
       return null
     }
-    return { agent: command.agent, options: { agentPrompt: command.prompt } }
+    const options = agentLaunchOverridesToSessionOptionValues(command.launchOverrides)
+    const sessionOptions: Record<string, string> = {}
+    for (const [id, value] of Object.entries(options ?? {})) {
+      const encoded = encodeStructuredAgentSessionOptionValue(id, value)
+      if (encoded !== null) {
+        sessionOptions[id] = encoded
+      }
+    }
+    return {
+      agent: command.agent,
+      options: {
+        agentPrompt: command.prompt,
+        ...(Object.keys(sessionOptions).length
+          ? { quickCommandSessionOptions: sessionOptions }
+          : {})
+      }
+    }
   }
   if (!command.command.trim()) {
     return null

@@ -6,6 +6,7 @@ import type { ProjectHostSetup } from '../../../../shared/project-types'
 import type { Repo } from '../../../../shared/repo-types'
 import type { Worktree } from '../../../../shared/worktree/types'
 import type { AgentCatalogEntry } from '@/lib/agent-catalog'
+import type { AgentDetectionTarget } from '@/hooks/useDetectedAgents'
 import { AUTOMATION_EDITOR_SECTION_LABEL_CLASS, Field } from './automation-page-parts'
 import { AutomationAgentLaunchFields } from './fork-automation-launch-settings/AutomationAgentLaunchFields'
 import type { AutomationLaunchOverridesGate } from './fork-automation-launch-settings/automation-launch-overrides-gate'
@@ -37,6 +38,8 @@ type AutomationEditorSettingsSidebarProps = {
   draft: AutomationDraft
   visibleAgents: AgentCatalogEntry[]
   launchOverridesGate: AutomationLaunchOverridesGate
+  agentTarget?: AgentDetectionTarget
+  allowChat?: boolean
   pickerTriggerClassName: string
   segmentedGroupClassName: string
   segmentedItemClassName: string
@@ -59,6 +62,8 @@ export function AutomationEditorSettingsSidebar({
   draft,
   visibleAgents,
   launchOverridesGate,
+  agentTarget,
+  allowChat,
   pickerTriggerClassName,
   segmentedGroupClassName,
   segmentedItemClassName,
@@ -78,9 +83,13 @@ export function AutomationEditorSettingsSidebar({
             visibleAgents={visibleAgents}
             pickerTriggerClassName={pickerTriggerClassName}
             launchOverridesGate={launchOverridesGate}
+            target={agentTarget}
+            allowChat={allowChat}
             onDraftChange={onDraftChange}
           />
-          <AutomationExtraAgentArgsField draft={draft} onDraftChange={onDraftChange} />
+          {draft.launchSurface !== 'chat' && (
+            <AutomationExtraAgentArgsField draft={draft} onDraftChange={onDraftChange} />
+          )}
         </div>
         {destination ? (
           <div className="mb-4">
@@ -122,14 +131,16 @@ export function AutomationEditorSettingsSidebar({
             onDraftChange={onDraftChange}
           />
         </div>
-        <div className="mb-4">
-          <AutomationSessionField
-            draft={draft}
-            toggleGroupClassName={segmentedGroupClassName}
-            toggleItemClassName={segmentedItemClassName}
-            onDraftChange={onDraftChange}
-          />
-        </div>
+        {draft.launchSurface !== 'chat' && (
+          <div className="mb-4">
+            <AutomationSessionField
+              draft={draft}
+              toggleGroupClassName={segmentedGroupClassName}
+              toggleItemClassName={segmentedItemClassName}
+              onDraftChange={onDraftChange}
+            />
+          </div>
+        )}
         <Field
           className="mb-4"
           labelClassName={AUTOMATION_EDITOR_SECTION_LABEL_CLASS}

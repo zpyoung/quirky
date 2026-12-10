@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { SourceControlAiSettings } from '../../../../../shared/source-control-ai-types'
 import {
-  actionRecipeDraftToAgentLaunchOverrides,
   agentLaunchOptionSelectionFromOverrides,
   readActionRecipeInputValues
 } from '../source-control-ai-action-recipe-draft'
@@ -13,7 +12,7 @@ import {
 } from '../repository-source-control-ai-draft'
 
 describe('source-control action recipe launch drafts', () => {
-  it('maps sibling launch options and top-level agent args into the shared edit shape', () => {
+  it('loads structured choices without moving the recipe CLI arguments', () => {
     const config: SourceControlAiSettings = {
       enabled: true,
       agentId: null,
@@ -30,9 +29,8 @@ describe('source-control action recipe launch drafts', () => {
     }
     const values = readActionRecipeInputValues(config)
 
-    expect(actionRecipeDraftToAgentLaunchOverrides(values.fixChecks)).toEqual({
-      model: 'sonnet',
-      optionValues: { effort: 'high' },
+    expect(values.fixChecks).toMatchObject({
+      launchOptions: { model: 'sonnet', optionValues: { effort: 'high' } },
       agentArgs: '--verbose'
     })
     expect(

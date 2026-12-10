@@ -1,3 +1,7 @@
+import {
+  agentPickerBlankTerminalMatches,
+  isAgentPickerQueryTooLarge
+} from '@/lib/agent-picker-search'
 import { CircleAlert } from 'lucide-react'
 import { toast } from 'sonner'
 import { AgentIcon, type AgentCatalogEntry } from '@/lib/agent-catalog'
@@ -123,6 +127,8 @@ export function AgentLaunchPickerPane({
   pickModel,
   selectOption
 }: AgentLaunchPickerPaneProps): React.JSX.Element {
+  const queryTooLarge = isAgentPickerQueryTooLarge(query)
+  const blankMatches = allowBlankTerminal && agentPickerBlankTerminalMatches(rawSearch)
   const updateGroup = useAgentCliUpdateGroup(
     target?.kind === 'runtime' ? target.environmentId : null
   )
@@ -223,20 +229,25 @@ export function AgentLaunchPickerPane({
             ))}
           </ToggleGroup>
         )}
-        {(agent || rawSearch) && !status && (
+        {!status && (
           <LaunchPickerSearch
             query={query}
             onQueryChange={setQuery}
             onEnter={() => {
-              if (rawSearch) {
-                const match = searchResults.find(
-                  (group) => group.matches.length && !unavailable(group.entry.id)
-                )
-                if (match) {
-                  pickModel(match.entry.id, match.matches[0])
-                }
-              } else {
+              if (queryTooLarge) {
+                return
+              }
+              if (!rawSearch) {
                 finish()
+              } else if (blankMatches) {
+                select(null)
+              } else {
+                const match = searchResults.find((group) => !unavailable(group.entry.id))
+                if (match?.matches[0]) {
+                  pickModel(match.entry.id, match.matches[0])
+                } else if (match) {
+                  select(match.entry.id)
+                }
               }
             }}
             onRefresh={() => {
@@ -245,8 +256,13 @@ export function AgentLaunchPickerPane({
               }
             }}
             refreshing={catalogs.refreshing}
-            disabled={usingOldHost || !agent}
+            disabled={usingOldHost}
           />
+        )}
+        {queryTooLarge && (
+          <p className="px-3 py-1 text-xs text-muted-foreground">
+            Search queries must be 2 KB or less.
+          </p>
         )}
         {(disabledReason || host.disabledReason) && (
           <p className="px-3 py-1 text-xs text-muted-foreground">
@@ -381,7 +397,7 @@ export function AgentLaunchPickerPane({
             )}
           </div>
         )}
-        {agent && !status && !rawSearch && (
+        {agent && !status && !rawSearch && !queryTooLarge && (
           <>
             <AgentLaunchModelList
               state={modelState}

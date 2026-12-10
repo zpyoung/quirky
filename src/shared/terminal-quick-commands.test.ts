@@ -14,6 +14,31 @@ import {
 } from './terminal-quick-commands'
 
 describe('terminal quick commands', () => {
+  it('retains a no-longer-listed model and Fast off across settings normalization and remote reads', () => {
+    const selection = {
+      model: 'older-model',
+      optionValues: { effort: 'high', fastMode: false, permissionMode: 'ask' }
+    }
+    const commands = normalizeTerminalQuickCommands([
+      {
+        id: 'review',
+        label: 'Review',
+        action: 'agent-prompt',
+        agent: 'codex',
+        prompt: 'Review the diff',
+        launchOverrides: selection
+      }
+    ])
+    expect(parseNormalizedTerminalQuickCommands(commands)).toMatchObject([
+      { launchOverrides: selection }
+    ])
+    expect(
+      parseNormalizedTerminalQuickCommands([
+        { ...commands[0], launchOverrides: { model: ' older-model ' } }
+      ])
+    ).toBeNull()
+  })
+
   it('returns safe defaults when persisted settings are missing', () => {
     expect(normalizeTerminalQuickCommands(undefined)).toEqual([])
     expect(getDefaultTerminalQuickCommands()).toEqual([])

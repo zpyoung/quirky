@@ -1,40 +1,27 @@
 import { useId } from 'react'
-import { Terminal } from 'lucide-react'
-import type {
-  AgentLaunchOptionSelection,
-  AgentLaunchOverrides
-} from '../../../../shared/fork-automation-launch-settings/agent-launch-overrides'
+import type { AgentLaunchOptionSelection } from '../../../../shared/fork-automation-launch-settings/agent-launch-overrides'
+import type { AgentDetectionTarget } from '@/hooks/useDetectedAgents'
+import { SourceControlRecipeAgentPicker } from '../source-control/SourceControlRecipeAgentPicker'
+import { SourceControlRecipeArguments } from '../source-control/SourceControlRecipeArguments'
 import type { GlobalSettings } from '../../../../shared/global-settings-types'
 import type { TuiAgent } from '../../../../shared/tui-agent'
 import type { CustomAgentId } from '../../../../shared/commit-message-agent-spec'
-import { CUSTOM_AGENT_ID, isCustomAgentId } from '../../../../shared/commit-message-agent-spec'
+import { isCustomAgentId } from '../../../../shared/commit-message-agent-spec'
 import {
   SOURCE_CONTROL_ACTION_LABELS,
   type AiActionId
 } from '../../../../shared/source-control-ai-actions'
-import { AgentIcon } from '@/lib/agent-catalog'
 import { SourceControlActionVariableChips } from '../source-control/SourceControlActionVariableChips'
-import { AgentLaunchOverridesFields } from '../fork-automation-launch-settings/AgentLaunchOverridesFields'
 import { Button } from '../ui/button'
-import { Input } from '../ui/input'
 import { Label } from '../ui/label'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select'
-import {
-  actionRecipeDraftToAgentLaunchOverrides,
-  agentLaunchOptionSelectionFromOverrides,
-  type ActionRecipeDraftValue
-} from './source-control-ai-action-recipe-draft'
+import type { ActionRecipeDraftValue } from './source-control-ai-action-recipe-draft'
 import {
   getActionDescriptions,
-  AI_TEXT_ACTION_ID_SET,
-  getAgentCatalogForAction,
   getSourceControlActionAgentSupportText,
   getSourceControlActionAgentWarningText,
   getSourceControlAgentArgsPlaceholder
 } from './source-control-action-recipe-options'
 import { translate } from '@/i18n/i18n'
-
-const DEFAULT_AGENT_VALUE = '__default_agent__'
 
 type SourceControlActionRecipeRowProps<ActionId extends AiActionId> = {
   actionId: ActionId
@@ -42,13 +29,18 @@ type SourceControlActionRecipeRowProps<ActionId extends AiActionId> = {
   draftValue: ActionRecipeDraftValue
   baseValue: ActionRecipeDraftValue
   defaultTuiAgent: GlobalSettings['defaultTuiAgent']
+  target?: AgentDetectionTarget | null
   isSavingTemplate: boolean
   hasUnsavedChanges?: boolean
   repoOverrideNote?: React.ReactNode
-  onAgentChange: (actionId: ActionId, value: string) => void
+  onAgentChange: (
+    actionId: ActionId,
+    agent: TuiAgent | CustomAgentId | null,
+    options?: AgentLaunchOptionSelection
+  ) => void
   onTemplateChange: (actionId: ActionId, value: string) => void
   onAgentArgsChange: (actionId: ActionId, value: string) => void
-  onLaunchOptionsChange?: (actionId: ActionId, value: AgentLaunchOptionSelection) => void
+  onLaunchOptionsChange: (actionId: ActionId, value: AgentLaunchOptionSelection) => void
   onAppendVariable: (actionId: ActionId, variable: string) => void
   onDiscard: (actionId: ActionId) => void
   onSave: (actionId: ActionId) => void
@@ -80,6 +72,7 @@ export function SourceControlActionRecipeRow<ActionId extends AiActionId>({
   draftValue,
   baseValue,
   defaultTuiAgent,
+  target,
   isSavingTemplate,
   hasUnsavedChanges,
   repoOverrideNote,
@@ -95,22 +88,7 @@ export function SourceControlActionRecipeRow<ActionId extends AiActionId>({
   const templateDirty =
     hasUnsavedChanges ?? JSON.stringify(draftValue) !== JSON.stringify(baseValue)
   const launchAgent = resolveAgentArgsPlaceholderAgent(selectedAgent, defaultTuiAgent)
-  const launchOverrides = actionRecipeDraftToAgentLaunchOverrides(draftValue)
-  const onLaunchOverridesChange = (
-    updater: (current: AgentLaunchOverrides) => AgentLaunchOverrides
-  ): void => {
-    const next = updater(launchOverrides)
-    const nextAgentArgs = next.agentArgs ?? ''
-    if (nextAgentArgs !== draftValue.agentArgs) {
-      onAgentArgsChange(actionId, nextAgentArgs)
-    }
-    const nextLaunchOptions = agentLaunchOptionSelectionFromOverrides(next)
-    if (JSON.stringify(nextLaunchOptions) !== JSON.stringify(draftValue.launchOptions)) {
-      onLaunchOptionsChange?.(actionId, nextLaunchOptions)
-    }
-  }
   const agentArgsPlaceholder = getSourceControlAgentArgsPlaceholder(launchAgent)
-  const agentOptions = getAgentCatalogForAction(actionId, selectedAgent)
   const agentWarningText = getSourceControlActionAgentWarningText(actionId, selectedAgent)
   const agentSupportText = getSourceControlActionAgentSupportText(actionId)
 
@@ -122,44 +100,16 @@ export function SourceControlActionRecipeRow<ActionId extends AiActionId>({
           <p className="text-[11px] text-muted-foreground">{getActionDescriptions()[actionId]}</p>
         </div>
         <div className="w-full shrink-0 space-y-1 sm:w-[220px]">
-          <Select
-            value={selectedAgent ?? DEFAULT_AGENT_VALUE}
-            onValueChange={(value) => onAgentChange(actionId, value)}
-          >
-            <SelectTrigger size="sm" className="h-8 w-full text-xs">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={DEFAULT_AGENT_VALUE}>
-                <span className="flex items-center gap-2">
-                  <Terminal className="size-3.5 text-muted-foreground" />
-                  {translate(
-                    'auto.components.settings.SourceControlAiActionRecipeDefaults.ee0e5c2a48',
-                    'Use default agent'
-                  )}
-                </span>
-              </SelectItem>
-              {AI_TEXT_ACTION_ID_SET.has(actionId) ? (
-                <SelectItem value={CUSTOM_AGENT_ID}>
-                  <span className="flex items-center gap-2">
-                    <Terminal className="size-3.5 text-muted-foreground" />
-                    {translate(
-                      'auto.components.settings.SourceControlAiActionRecipeDefaults.0740d30915',
-                      'Custom command'
-                    )}
-                  </span>
-                </SelectItem>
-              ) : null}
-              {agentOptions.map((agent) => (
-                <SelectItem key={agent.id} value={agent.id}>
-                  <span className="flex items-center gap-2">
-                    <AgentIcon agent={agent.id} size={14} />
-                    {agent.label}
-                  </span>
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <SourceControlRecipeAgentPicker
+            actionId={actionId}
+            selectedAgent={selectedAgent}
+            launchOptions={draftValue.launchOptions}
+            defaultAgent={defaultTuiAgent}
+            target={target}
+            disabled={isSavingTemplate}
+            onAgentChange={(agent, options) => onAgentChange(actionId, agent, options)}
+            onLaunchOptionsChange={(options) => onLaunchOptionsChange(actionId, options)}
+          />
           {agentWarningText ? (
             <p className="text-[11px] text-destructive">{agentWarningText}</p>
           ) : agentSupportText ? (
@@ -168,32 +118,14 @@ export function SourceControlActionRecipeRow<ActionId extends AiActionId>({
         </div>
       </div>
       <div className="mt-3 grid gap-3 sm:grid-cols-[220px_1fr]">
-        {onLaunchOptionsChange ? (
-          <AgentLaunchOverridesFields
-            agent={launchAgent}
-            value={launchOverrides}
-            onChange={onLaunchOverridesChange}
-            agentArgsPlaceholder={agentArgsPlaceholder}
-            idPrefix={`source-control-action-${actionId}`}
-          />
-        ) : (
-          <div className="space-y-2">
-            <Label className="text-xs" htmlFor={`${fieldId}-args`}>
-              {translate(
-                'auto.components.settings.SourceControlAiActionRecipeDefaults.2cb4bb7e5d',
-                'CLI arguments'
-              )}
-            </Label>
-            <Input
-              id={`${fieldId}-args`}
-              value={draftValue.agentArgs}
-              spellCheck={false}
-              placeholder={agentArgsPlaceholder}
-              onChange={(event) => onAgentArgsChange(actionId, event.target.value)}
-              className="h-8 font-mono text-xs"
-            />
-          </div>
-        )}
+        <SourceControlRecipeArguments
+          id={`${fieldId}-args`}
+          agent={launchAgent}
+          value={draftValue.agentArgs ?? ''}
+          launchOptions={draftValue.launchOptions}
+          placeholder={agentArgsPlaceholder}
+          onChange={(value) => onAgentArgsChange(actionId, value)}
+        />
         <div className="space-y-2">
           <Label className="text-xs" htmlFor={`${fieldId}-template`}>
             {translate(

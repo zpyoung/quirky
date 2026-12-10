@@ -31,7 +31,9 @@ export function describeStrandedAutomationRun(run: AutomationRun): string {
   if (run.status === 'dispatching') {
     return 'Quirky stopped before this run reported that its agent started.'
   }
-  return 'Quirky lost the terminal for this run before it reported completion.'
+  return run.sessionKind === 'chat'
+    ? 'Quirky lost the chat for this run before it reported completion.'
+    : 'Quirky lost the terminal for this run before it reported completion.'
 }
 
 /** Why a fixed sentence: the throws here carry internal transport tokens

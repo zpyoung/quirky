@@ -1,3 +1,4 @@
+import { AgentLaunchOptionSelectionParam } from '../rpc-contract/agent-launch-option-selection'
 import { z } from 'zod'
 import { ruleScopeSchema } from '../avatar/avatar-schema'
 import type { WorkspaceKey } from '../folder-workspace-types'
@@ -197,6 +198,7 @@ export const workstreamCreateParams = z.object({
   tracker: trackerRefSchema.optional(),
   orchestratorAgent: z.string(),
   orchestratorModel: z.string().optional(),
+  orchestratorLaunchOverrides: AgentLaunchOptionSelectionParam.optional(),
   pipelineId: z.string().nullable().optional(),
   anchorRepoId: z.string().nullable().optional()
 })

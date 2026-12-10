@@ -100,7 +100,7 @@ export class AgentRestart {
         this.deps.orchestrator.rebindCoordinator(runId, sessionId)
         await this.deps.orchestrator.resume({
           agent,
-          model,
+          model: role === 'orchestrator' && record.orchestrator.launchOverrides ? null : model,
           homeWorkspaceKey,
           sessionId,
           providerSessionId,
@@ -139,6 +139,9 @@ export class AgentRestart {
         homeWorkspaceKey,
         sessionId,
         prompt: this.restartPreamble(record, role),
+        ...(role === 'orchestrator' && record.orchestrator.launchOverrides
+          ? { launchOverrides: record.orchestrator.launchOverrides }
+          : {}),
         ...(role === 'liaison' ? { role } : {})
       })
     } catch (error) {

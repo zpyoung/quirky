@@ -3445,8 +3445,6 @@
               "e604bd40d6": "スキル、ファイルパス、および次のような組み込みコマンドに対応しています:",
               "79af0c0841": "npm run dev",
               "577a342c7d": "Agent にこのワークスペースを調査するよう依頼します",
-              "026cfb232a": "プロンプトコマンドをサポートしていません",
-              "346d409ab2": "Agent を選択",
               "0adba8fa0c": "Agent",
               "ec8f081919": "操作",
               "ed04233b3e": "保存した項目はタブバーのメニューに表示され、ワンクリックで実行できます。",
@@ -8324,8 +8322,6 @@
         "RepositorySourceControlAiActionRows": {
           "548a6e1281": "コマンドテンプレート",
           "7a3a8e431d": "CLI 引数",
-          "2b2f38652b": "カスタムコマンド",
-          "0ffb081b3a": "デフォルトの Agent を使用する",
           "f4310cf63f": "Agent",
           "1cd88d470a": "カスタマイズ",
           "403876bb48": "グローバルを使用する",
@@ -8707,7 +8703,6 @@
           "2576299196": "引数",
           "b3914ecbbc": "破棄",
           "fb09da4345": "コマンドテンプレート",
-          "2cb4bb7e5d": "CLI 引数",
           "0740d30915": "カスタムコマンド",
           "ee0e5c2a48": "デフォルトの Agent を使用する",
           "bf84dea6af": "Quirky にコンテキストを挿入する場合にのみ変数を使用します。通常の Agent 設定に従い、Agent をデフォルトのままにしておきます。",
@@ -13273,8 +13268,6 @@
             "15c5d85706": "Agent",
             "3e8f21954f": "エラー",
             "74168d7ada": "idle",
-            "1d47db9bf0": "有効な Agent がありません",
-            "c7ff8cef11": "Agent を検出中…",
             "013c9ac04a": "保存対象",
             "1bb611240f": "Quirky の既定のプロンプトを使うには、{basePrompt} を指定します。",
             "23280cbab1": "このテンプレートには {basePrompt} が含まれていないため、Agent は Quirky の既定のプロンプトを受け取りません。",
@@ -13300,8 +13293,6 @@
             "1f6fcfb6cf": "コマンドテンプレート",
             "551ffd111b": "--model sonnet",
             "4eab815004": "CLI 引数",
-            "914c8f6ac2": "カスタムコマンド",
-            "cce2cbd01d": "Agent を選択",
             "9c14186dd2": "Agent"
           },
           "activity": {
@@ -14855,15 +14846,10 @@
           "AiCommitPrSettingsCard": {
             "8d4152701a": "例: ollama run llama3.1 {{value0}}",
             "9ee54037a4": "カスタムコマンド",
-            "4b2fc4b80c": "考える努力",
-            "be8917699e": "モデル",
             "4d9b6d84df": "サポートされていません。Claude、Codex、またはカスタムを選択します。",
-            "560d4feb00": "カスタム",
             "29d119fe95": "Agent",
             "f9382b48a1": "AI 著者を有効にする",
-            "1c0cb4fabb": "AI作者",
-            "bd14e9c42a": "未設定",
-            "1f9468c5c9": "{{value0}} はサポートされていません"
+            "1c0cb4fabb": "AI作者"
           },
           "BrowserAnimatedVisual": {
             "46df009982": "無料トライアルを開始する",
@@ -16875,6 +16861,8 @@
           "ownerChanged": "この自動化によりホストが変更されました。更新して再試行してください。"
         },
         "CreateFromPicker": {
+          "setAsDefault": "デフォルトとして設定",
+          "currentDefault": "現在のデフォルト",
           "f061f49e3f": "リポジトリブランチを検索…",
           "dd3841b442": "からの分岐",
           "ef6d762538": "プロジェクトのデフォルト",
@@ -17129,14 +17117,6 @@
         }
       },
       "agent": {
-        "AgentCombobox": {
-          "19522e25ee": "Agent の管理",
-          "986f946354": "ブランクターミナル",
-          "579c768bde": "検索に一致する Agent はありません。",
-          "48c6a5a9b4": "Agent を検索…",
-          "9c6b59fe58": "デフォルトとして設定",
-          "1b0d6965fa": "現在のデフォルト"
-        },
         "AgentSettingsDialog": {
           "50cdb57c03": "AI Agent を管理し、デフォルトを設定し、コマンドをカスタマイズします。",
           "fc0268e4ed": "Agent"
@@ -19169,7 +19149,6 @@
       "untitledSession": "現在のセッション",
       "originalAgent": "元の Agent: {{agent}}",
       "agent": "Agent",
-      "selectAgent": "Agent を選択",
       "detectingAgents": "このワークスペースホストで Agent を検出中…",
       "detectionFailed": "このワークスペースホストで Agent を検出できませんでした。",
       "noAgents": "このワークスペースホストで有効な Agent が検出されませんでした。",
@@ -19870,7 +19849,14 @@
       "warning": "警告",
       "caution": "注意"
     },
+    "terminalQuickCommands": {
+      "launchOptionsHostUpdate": "ここでモデルと推論の強度を選ぶには、{{host}}上のQuirkyを更新してください。",
+      "thisHost": "このホスト"
+    },
     "automations": {
+      "chatHostUpdate": "チャットの自動化を保存するには、このホスト上のQuirkyを更新してください。",
+      "runChatNotOpen": "この実行のチャットはすでに閉じています。",
+      "launchPicksFreshSession": "これらのオプションは、新しいセッションを開始するときに適用されます。",
       "runTerminalUnavailable": "実行ターミナルを利用できません。"
     },
     "jiraIssueTitleField": {
@@ -19881,9 +19867,6 @@
       "hostUpdateRequired": "Jira のタイトルを生成するには、更新された Quirky サーバーが必要です。Jira 接続のホストを更新して、再試行してください。",
       "generating": "タイトルを生成しています。クリックして停止します。",
       "failed": "説明から概要を生成できませんでした。"
-    },
-    "agentCombobox": {
-      "clearSelection": "Agent の選択をクリア"
     },
     "newWorkspace": {
       "agentOptional": "Agent [オプション]",

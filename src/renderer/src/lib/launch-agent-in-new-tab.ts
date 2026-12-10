@@ -274,15 +274,8 @@ function launchAgentInNewTabInternal(args: LaunchAgentInNewTabArgs): LaunchAgent
       ...(groupId ? { groupId } : {}),
       prompt: trimmedPrompt,
       ...(agentArgs !== undefined ? { agentArgs } : {}),
-      ...(pickerOptions
-        ? {
-            sessionOptions: {
-              ...pickerOptions,
-              ...(typeof pickerOptions.fastMode === 'boolean'
-                ? { fastMode: String(pickerOptions.fastMode) }
-                : {})
-            }
-          }
+      ...(pickerOptions || sessionOptions
+        ? { sessionOptions: pickerOptions ?? sessionOptions }
         : {}),
       ...(initialCwd?.trim() ? { cwd: initialCwd } : {}),
       // The same source main's window stamps on its own launches.

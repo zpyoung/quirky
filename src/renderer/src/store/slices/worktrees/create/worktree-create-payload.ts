@@ -1,3 +1,4 @@
+import type { AgentLaunchOptionSelection } from '../../../../../../shared/fork-automation-launch-settings/agent-launch-overrides'
 import type { TuiAgent } from '../../../../../../shared/tui-agent'
 import { QUIRKY_SIDEBAR_INPUTS_IS_MAIN } from '../../../../../../shared/sidebar-inputs-switch'
 import type {
@@ -18,6 +19,7 @@ export type CreateWorktreeCallOptions = {
   linkedTaskSourceContext?: TaskSourceContext | null
   /** Lets the owning runtime launch and prefill a task agent without first creating an idle shell. */
   startupDraft?: string
+  startupLaunchOverrides?: AgentLaunchOptionSelection
   /** A terminal agent the owning host may plan from its own settings; `startup` stays the fallback. */
   hostAgentLaunch?: HostAgentLaunch
   setupOnly?: boolean
@@ -145,7 +147,14 @@ export function buildRuntimeWorktreeCreateParams(
     ...(QUIRKY_SIDEBAR_INPUTS_IS_MAIN && request.creationId
       ? { creationId: request.creationId }
       : {}),
-    ...(options?.startupDraft ? { startupDraft: options.startupDraft } : {}),
+    ...(options?.startupDraft
+      ? {
+          startupDraft: options.startupDraft,
+          ...(options.startupLaunchOverrides
+            ? { startupLaunchOverrides: options.startupLaunchOverrides }
+            : {})
+        }
+      : {}),
     ...(hostAgentLaunch
       ? buildHostAgentLaunchParams(hostAgentLaunch)
       : startup

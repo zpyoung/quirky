@@ -4,9 +4,13 @@ import {
   AGENT_LAUNCH_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_SURFACE_RUNTIME_CAPABILITY
 } from '../../../src/shared/agent-launch-runtime-capability'
+import { AGENT_LAUNCH_PICKER_RUNTIME_CAPABILITY } from '../../../src/shared/agent-launch-picker-defaults'
 import type { RpcClient } from '../transport/rpc-client'
 import { newChatLaunch, newChatLaunchAttempt } from './mobile-new-chat-launch'
-import { launchNewTabAgentThroughHost } from './new-tab-agent-host-launch'
+import {
+  launchNewTabAgentThroughHost,
+  type NewTabAgentLaunchOptions
+} from './new-tab-agent-host-launch'
 import type { PendingSessionSelection } from './pending-session-selection'
 
 // haptics imports react-native, which vitest can't parse
@@ -39,13 +43,16 @@ function chatLaunchHarness(sendRequest: RpcClient['sendRequest']) {
   const onOutcomeUnknown = vi.fn()
   const reportCreateFailure = vi.fn()
   const pendingSelectionRef: { current: PendingSessionSelection | null } = { current: null }
-  const launch = (chat: ReturnType<typeof newChatLaunch>) =>
+  const launchWith = (
+    options: NewTabAgentLaunchOptions,
+    hostCapabilities: readonly string[] = CHAT_HOST
+  ) =>
     launchNewTabAgentThroughHost({
       client,
-      hostCapabilities: CHAT_HOST,
+      hostCapabilities,
       worktreeId: 'wt-1',
       agent: 'claude',
-      options: { chat },
+      options,
       lock: 'lock-1',
       pendingSelectionRef,
       fetchSessionTabs: async () => {},
@@ -55,7 +62,12 @@ function chatLaunchHarness(sendRequest: RpcClient['sendRequest']) {
       setCreateError: () => {},
       onOutcomeUnknown
     })
-  return { launch, onOutcomeUnknown, reportCreateFailure }
+  return {
+    launch: (chat: ReturnType<typeof newChatLaunch>) => launchWith({ chat }),
+    launchWith,
+    onOutcomeUnknown,
+    reportCreateFailure
+  }
 }
 
 describe('launching a chat from the New tab composer', () => {
@@ -115,5 +127,31 @@ describe('launching a chat from the New tab composer', () => {
 
     expect(onOutcomeUnknown).not.toHaveBeenCalled()
     expect(reportCreateFailure).toHaveBeenCalledWith('No chat engine is available on this host.')
+  })
+})
+
+describe('launching a terminal with phone picker choices', () => {
+  const terminalSessionOptions = { model: 'opus', effort: 'high', fastMode: 'true' }
+
+  it('sends the picks to the owning host as a terminal launch', async () => {
+    const send = vi.fn<RpcClient['sendRequest']>(async () => {
+      throw new Error('Request timed out')
+    })
+    const { launchWith } = chatLaunchHarness(send)
+    await launchWith({ terminalSessionOptions }, [
+      ...CHAT_HOST,
+      AGENT_LAUNCH_PICKER_RUNTIME_CAPABILITY
+    ])
+    expect(send.mock.calls[0]?.[1]).toMatchObject({
+      surface: 'terminal',
+      sessionOptions: terminalSessionOptions
+    })
+  })
+
+  it('does not send the launch if the host would drop the choices', async () => {
+    const send = vi.fn<RpcClient['sendRequest']>()
+    const { launchWith } = chatLaunchHarness(send)
+    await expect(launchWith({ terminalSessionOptions })).resolves.toBe(false)
+    expect(send).not.toHaveBeenCalled()
   })
 })

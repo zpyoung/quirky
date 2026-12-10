@@ -13,7 +13,6 @@ import {
   type AgentLaunchOptionSelection
 } from '../../../../shared/fork-automation-launch-settings/agent-launch-overrides'
 import { resolveAgentPickerOverrides } from '../../../../shared/agent-launch-picker-defaults'
-import { applyAgentLaunchPermissionArgs } from '../../../../shared/agent-launch-picker-permissions'
 import { narrowStructuredLaunchSeedOptions } from '../../../../shared/native-chat-session-option-defaults'
 import {
   holdStructuredLaunchPicksForRequest,
@@ -123,14 +122,7 @@ export async function submitFolderWorkspaceCreate({
       ? undefined
       : resolveAgentPickerOverrides(launchDefault, launchOverrides)
   const sessionOptions = agentLaunchOverridesToSessionOptionValues(terminalOptions)
-  const agentArgs =
-    quickAgent && terminalOptions?.optionValues?.permissionMode !== undefined
-      ? applyAgentLaunchPermissionArgs(
-          quickAgent,
-          terminalOptions.optionValues.permissionMode,
-          configuredAgentArgs ?? ''
-        )
-      : configuredAgentArgs
+  const agentArgs = configuredAgentArgs
   const startupPlan =
     quickAgent && launchPlatform && linkedWorkItem
       ? buildFolderWorkspaceLinkedStartupPlan({

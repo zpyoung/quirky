@@ -1,8 +1,13 @@
 import React, { useCallback, useMemo, useState } from 'react'
-import { RefreshCw, Save, Sparkles, Terminal, TriangleAlert } from 'lucide-react'
+import { RefreshCw, Save, Sparkles, TriangleAlert } from 'lucide-react'
+import AgentLaunchPicker from '@/components/agent/AgentLaunchPicker'
+import type { AgentDetectionTarget } from '@/hooks/useDetectedAgents'
+import { recipeAgentFromPick } from '@/components/source-control/SourceControlRecipeAgentPicker'
+import { SourceControlRecipeArguments } from '@/components/source-control/SourceControlRecipeArguments'
+import { openSourceControlPickerAgentSettings } from '@/components/source-control/source-control-picker-target'
+import { getAgentCatalogForAction } from '@/components/settings/source-control-action-recipe-options'
 import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'
-import { AgentLaunchOverridesFields } from '@/components/fork-automation-launch-settings/AgentLaunchOverridesFields'
 import { Label } from '@/components/ui/label'
 import {
   Select,
@@ -11,25 +16,18 @@ import {
   SelectTrigger,
   SelectValue
 } from '@/components/ui/select'
-import { getAgentCatalog, AgentIcon } from '@/lib/agent-catalog'
 import { planSourceControlTextGeneration } from '@/lib/source-control-generation-plan'
 import type { AgentLaunchOverrides } from '../../../../../../shared/fork-automation-launch-settings/agent-launch-overrides'
-import {
-  CUSTOM_AGENT_ID,
-  isCustomAgentId,
-  listCommitMessageAgentCapabilities
-} from '../../../../../../shared/commit-message-agent-spec'
+import { isCustomAgentId } from '../../../../../../shared/commit-message-agent-spec'
 import type { ResolvedSourceControlAiGenerationParams } from '../../../../../../shared/source-control-ai'
 import { formatLinkedIssueTemplateValue } from '../../../../../../shared/source-control-ai-action-variables'
-import type { SourceControlTextActionId } from '../../../../../../shared/source-control-ai-actions'
+import type {
+  SourceControlActionRecipe,
+  SourceControlTextActionId
+} from '../../../../../../shared/source-control-ai-actions'
 import type { SourceControlAiWriteTarget } from '../../../../../../shared/source-control-ai-recipe-save'
 import type { GlobalSettings } from '../../../../../../shared/global-settings-types'
 import type { Repo } from '../../../../../../shared/repo-types'
-import type { TuiAgent } from '../../../../../../shared/tui-agent'
-import {
-  getTuiAgentDefaultArgs,
-  resolveTuiAgentLaunchArgs
-} from '../../../../../../shared/tui-agent-launch-defaults'
 import { toast } from 'sonner'
 import { SourceControlActionVariableChips } from '../../../source-control/SourceControlActionVariableChips'
 import { sourceControlTextGenerationDefaultsMatchTarget } from './text-generation-defaults'
@@ -38,8 +36,6 @@ import {
   type CommitMessageGenerationAgentChoice
 } from './text-generation-params'
 import { translate } from '@/i18n/i18n'
-
-const UNCONFIGURED_AGENT_SELECT_VALUE = ''
 
 export type SourceControlTextGenerationSaveTarget = {
   target: SourceControlAiWriteTarget
@@ -52,7 +48,10 @@ type SourceControlTextGenerationDialogFormProps = {
   generateLabel: string
   settings: GlobalSettings | null
   repo: Pick<Repo, 'id' | 'sourceControlAi'> | null
+  target?: AgentDetectionTarget
+  customAgentCommand?: string
   baseParams: ResolvedSourceControlAiGenerationParams | null
+  draftRecipe?: SourceControlActionRecipe
   basePromptPreview?: string
   /** Omitted by workspace-less callers (Settings dry-run); `null` means "linked to nothing". */
   linkedIssue?: number | null
@@ -79,16 +78,15 @@ export function getDefaultSourceControlTextGenerationSaveTargetKey(
   return defaultTarget ? sourceControlTextGenerationSaveTargetKey(defaultTarget.target) : 'global'
 }
 
-function agentLabel(agentId: TuiAgent): string {
-  return getAgentCatalog().find((agent) => agent.id === agentId)?.label ?? agentId
-}
-
 export function SourceControlTextGenerationDialogForm({
   actionId,
   generateLabel,
   settings,
   repo,
+  target,
+  customAgentCommand,
   baseParams,
+  draftRecipe,
   basePromptPreview,
   linkedIssue,
   saveTargets,
@@ -96,19 +94,16 @@ export function SourceControlTextGenerationDialogForm({
   onOpenChange,
   onSaveDefaults
 }: SourceControlTextGenerationDialogFormProps): React.JSX.Element {
-  const capabilities = useMemo(() => listCommitMessageAgentCapabilities(), [])
-  const showCustomAgent = Boolean(
-    baseParams && (isCustomAgentId(baseParams.agentId) || baseParams.customAgentCommand?.trim())
-  )
+  const initialRecipe = baseParams ?? draftRecipe
   const [agentId, setAgentId] = useState<CommitMessageGenerationAgentChoice>(
-    baseParams?.agentId ?? ''
+    initialRecipe?.agentId ?? ''
   )
   const [commandTemplate, setCommandTemplate] = useState(
-    baseParams?.commandInputTemplate ?? '{basePrompt}'
+    initialRecipe?.commandInputTemplate ?? '{basePrompt}'
   )
   const [launchOverrides, setLaunchOverrides] = useState<AgentLaunchOverrides>({
-    ...baseParams?.launchOptions,
-    ...(baseParams?.agentArgs ? { agentArgs: baseParams.agentArgs } : {})
+    ...initialRecipe?.launchOptions,
+    ...(initialRecipe?.agentArgs !== undefined ? { agentArgs: initialRecipe.agentArgs } : {})
   })
   const agentArgs = launchOverrides.agentArgs ?? ''
   const selectedTuiAgent = agentId && !isCustomAgentId(agentId) ? agentId : null
@@ -125,14 +120,14 @@ export function SourceControlTextGenerationDialogForm({
   const params = buildCommitMessageGenerationParams({
     agentId,
     commandTemplate,
-    agentArgs,
+    agentArgs: launchOverrides.agentArgs,
     launchOptions: {
       ...(launchOverrides.model ? { model: launchOverrides.model } : {}),
       ...(launchOverrides.optionValues ? { optionValues: launchOverrides.optionValues } : {})
     },
     baseParams,
     settings,
-    customAgentCommand: baseParams?.customAgentCommand
+    customAgentCommand
   })
   // Why: chip previews only. The plan below stays synthetic so a workspace-empty
   // `{linkedIssue}` cannot disable Save/Generate for a repo- or global-scoped recipe.
@@ -234,67 +229,47 @@ export function SourceControlTextGenerationDialogForm({
               'Agent'
             )}
           </Label>
-          <Select
-            value={agentId || UNCONFIGURED_AGENT_SELECT_VALUE}
-            onValueChange={(value) => {
-              if (value === UNCONFIGURED_AGENT_SELECT_VALUE) {
+          <AgentLaunchPicker
+            value={{ agent: agentId || null, overrides: launchOverrides }}
+            agents={getAgentCatalogForAction(actionId, agentId || null)}
+            target={target}
+            defaultAgent={settings?.defaultTuiAgent}
+            textTask
+            allowChat={false}
+            allowBlankTerminal={false}
+            onOpenManageAgents={openSourceControlPickerAgentSettings}
+            triggerClassName="w-full"
+            ariaLabel={translate(
+              'auto.components.right.sidebar.SourceControlTextGenerationDialogForm.9c14186dd2',
+              'Agent'
+            )}
+            onValueChange={(pick) => {
+              const agent = recipeAgentFromPick(pick)
+              if (!agent) {
                 return
               }
-              setAgentId(value === CUSTOM_AGENT_ID ? CUSTOM_AGENT_ID : (value as TuiAgent))
-              setLaunchOverrides((current) =>
-                current.agentArgs ? { agentArgs: current.agentArgs } : {}
-              )
+              setAgentId(agent)
+              setLaunchOverrides((current) => ({
+                ...(pick.overrides?.model ? { model: pick.overrides.model } : {}),
+                ...(pick.overrides?.optionValues
+                  ? { optionValues: pick.overrides.optionValues }
+                  : {}),
+                ...(current.agentArgs !== undefined ? { agentArgs: current.agentArgs } : {})
+              }))
               setGenerationError(null)
             }}
-          >
-            <SelectTrigger size="sm" className="h-8 text-xs">
-              <SelectValue
-                placeholder={translate(
-                  'auto.components.right.sidebar.SourceControlTextGenerationDialogForm.cce2cbd01d',
-                  'Choose agent'
-                )}
-              />
-            </SelectTrigger>
-            <SelectContent>
-              {capabilities.map((capability) => (
-                <SelectItem key={capability.id} value={capability.id}>
-                  <span className="flex items-center gap-2">
-                    <AgentIcon agent={capability.id} size={14} />
-                    {agentLabel(capability.id)}
-                  </span>
-                </SelectItem>
-              ))}
-              {showCustomAgent ? (
-                <SelectItem value={CUSTOM_AGENT_ID}>
-                  <span className="flex items-center gap-2">
-                    <Terminal className="size-3.5 text-muted-foreground" />
-                    {translate(
-                      'auto.components.right.sidebar.SourceControlTextGenerationDialogForm.914c8f6ac2',
-                      'Custom command'
-                    )}
-                  </span>
-                </SelectItem>
-              ) : null}
-            </SelectContent>
-          </Select>
+          />
         </div>
 
-        <AgentLaunchOverridesFields
+        <SourceControlRecipeArguments
+          id={`source-control-${actionId}-agent-args`}
           agent={selectedTuiAgent}
-          value={launchOverrides}
-          onChange={(updater) => {
-            setLaunchOverrides(updater)
+          value={agentArgs}
+          launchOptions={launchOverrides}
+          onChange={(value) => {
+            setLaunchOverrides((current) => ({ ...current, agentArgs: value }))
             setGenerationError(null)
           }}
-          agentArgsPlaceholder={
-            selectedTuiAgent ? getTuiAgentDefaultArgs(selectedTuiAgent) : undefined
-          }
-          inheritedAgentArgs={
-            selectedTuiAgent
-              ? resolveTuiAgentLaunchArgs(selectedTuiAgent, settings?.agentDefaultArgs)
-              : null
-          }
-          idPrefix={`source-control-${actionId}`}
         />
 
         <div className="space-y-2">

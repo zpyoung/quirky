@@ -148,22 +148,26 @@ vi.mock('@/components/new-workspace/smart-workspace-name-field-surface', () => (
   )
 }))
 
-vi.mock('@/components/agent/AgentCombobox', () => ({
+vi.mock('@/components/agent/AgentLaunchPicker', () => ({
   default: (props: {
-    agents: { id: string; label: string }[]
-    value: string | null
-    onValueChange: (agent: string) => void
+    value: { agent: string | null }
+    onValueChange: (pick: {
+      agent: string
+      overrides: { model: string; optionValues: { effort: string } }
+    }) => void
   }) => (
     <select
       aria-label="orchestrator agent"
-      value={props.value ?? ''}
-      onChange={(event) => props.onValueChange(event.target.value)}
+      value={props.value.agent ?? ''}
+      onChange={(event) =>
+        props.onValueChange({
+          agent: event.target.value,
+          overrides: { model: 'sonnet', optionValues: { effort: 'high' } }
+        })
+      }
     >
-      {props.agents.map((agent) => (
-        <option key={agent.id} value={agent.id}>
-          {agent.label}
-        </option>
-      ))}
+      <option value="codex">Codex</option>
+      <option value="claude">Claude</option>
     </select>
   )
 }))
@@ -254,7 +258,7 @@ describe('NewWorkstreamDialog', () => {
     expect(buttonByText('Create workstream').disabled).toBe(false)
   })
 
-  it('creates with the typed name and the chosen orchestrator agent', async () => {
+  it('creates with the picked orchestrator model and effort', async () => {
     await renderDialog()
     expect(element<HTMLSelectElement>('select[aria-label="orchestrator agent"]').value).toBe(
       'codex'
@@ -273,6 +277,7 @@ describe('NewWorkstreamDialog', () => {
     expect(mocks.bridge.create).toHaveBeenCalledWith({
       name: 'Checkout tax',
       orchestratorAgent: 'claude',
+      orchestratorLaunchOverrides: { model: 'sonnet', optionValues: { effort: 'high' } },
       pipelineId: null,
       anchorRepoId: null
     })

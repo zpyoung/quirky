@@ -160,15 +160,15 @@ export function withRepoAiActionAgent(
   base: RepoSourceControlAiOverrides,
   settings: GlobalSettings | null,
   actionId: SourceControlActionId,
-  agentId: RepoActionRecipe['agentId']
+  agentId: RepoActionRecipe['agentId'],
+  launchOptions: RepoActionRecipe['launchOptions'] = null
 ): RepoSourceControlAiOverrides {
-  const currentRecipe =
-    base.actionOverrides?.[actionId] ?? readCompleteRecipeForDraft(base, settings, actionId)
+  const currentRecipe = readCompleteRecipeForDraft(base, settings, actionId)
   return normalizeRepoAiDraft(
     setActionOverride(base, actionId, {
       ...currentRecipe,
       agentId,
-      launchOptions: null
+      launchOptions
     })
   )
 }
@@ -179,21 +179,22 @@ export function withRepoAiActionRecipeText(
   actionId: SourceControlActionId,
   text: ActionRecipeTextDraft
 ): RepoSourceControlAiOverrides {
-  const currentRecipe =
-    base.actionOverrides?.[actionId] ?? readCompleteRecipeForDraft(base, settings, actionId)
+  const currentRecipe = readCompleteRecipeForDraft(base, settings, actionId)
   return normalizeRepoAiDraft(
     setActionOverride(base, actionId, {
       ...currentRecipe,
-      commandInputTemplate: text.commandInputTemplate,
-      agentArgs: text.agentArgs,
+      ...(text.commandInputTemplate !== undefined
+        ? { commandInputTemplate: text.commandInputTemplate }
+        : {}),
+      ...(text.agentArgs !== undefined ? { agentArgs: text.agentArgs } : {}),
       ...(Object.hasOwn(text, 'launchOptions') ? { launchOptions: text.launchOptions } : {})
     })
   )
 }
 
 export type ActionRecipeTextDraft = {
-  commandInputTemplate: string
-  agentArgs: string
+  commandInputTemplate?: string | null
+  agentArgs?: string | null
   launchOptions?: AgentLaunchOptionSelection | null
 }
 
@@ -203,9 +204,8 @@ export function readActionRecipeTextDraft(
 ): ActionRecipeTextDraft {
   const recipe = value.actionOverrides?.[actionId]
   return {
-    commandInputTemplate:
-      typeof recipe?.commandInputTemplate === 'string' ? recipe.commandInputTemplate : '',
-    agentArgs: typeof recipe?.agentArgs === 'string' ? recipe.agentArgs : '',
+    commandInputTemplate: recipe?.commandInputTemplate,
+    agentArgs: recipe?.agentArgs,
     ...(recipe?.launchOptions !== undefined
       ? { launchOptions: structuredClone(recipe.launchOptions) }
       : {})
