@@ -145,6 +145,7 @@ function parseDaemonEndpointIdentity(value: unknown): DaemonEndpointIdentity | n
     spawnerExecPath?: unknown
     providerRelay?: unknown
     providerRelayKeep?: unknown
+    providerRelayAcp?: unknown
   }
   if (
     !Number.isSafeInteger(identity.pid) ||
@@ -163,6 +164,9 @@ function parseDaemonEndpointIdentity(value: unknown): DaemonEndpointIdentity | n
     launchNonce: identity.launchNonce,
     ...(identity.providerRelay === true ? { providerRelay: true as const } : {}),
     ...(identity.providerRelayKeep === true ? { providerRelayKeep: true as const } : {}),
+    ...(identity.providerRelay === true && identity.providerRelayAcp === true
+      ? { providerRelayAcp: true as const }
+      : {}),
     ...(typeof identity.entryPath === 'string' && identity.entryPath.length > 0
       ? { entryPath: identity.entryPath }
       : {}),

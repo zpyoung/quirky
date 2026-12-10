@@ -1,6 +1,9 @@
-import type { ProviderRelayExit } from '../daemon/daemon-provider-relay-protocol'
+import type {
+  ProviderRelayAttachResult,
+  ProviderRelayExit
+} from '../daemon/daemon-provider-relay-protocol'
 import { startResponsiveDeadline } from '../daemon/daemon-responsive-deadline'
-import type { ProviderRelaySink } from '../provider-relay/provider-relay-channel'
+import type { ProviderRelaySink } from './provider-relay-channel'
 import type { StructuredProviderRelayPlacement } from '../runtime/structured-provider-relay'
 import type { StructuredAgentSessionSinkBarrier } from '../native-chat/agent-session-wire/structured-agent-session-event-sink'
 import {
@@ -13,13 +16,13 @@ const MAX_BUFFERED_RECORDS = 16_384
 const ACK_INTERVAL_MS = 1000
 const EXIT_PROOF_MS = 5000
 
-type ClaudeRelayJournal = {
+type ProviderRelayJournal = {
   flush(): boolean
   written(): Promise<StructuredAgentSessionSinkBarrier>
   turnId(): string | null
 }
 
-type ClaudeRelayConsumer = {
+type ProviderRelayConsumer = {
   data(seq: number, line: string, replayed: boolean): void
   pending?(line: string): void
   initialize?(line: string): void
@@ -30,8 +33,8 @@ type ClaudeRelayConsumer = {
 
 type BufferedRecord = { seq: number; line: string }
 
-/** One local Claude reader. The daemon alone owns the child and its unread output. */
-export class ClaudeRelayTransport {
+/** One local reader. The daemon alone owns the child and its unread output. */
+export class ProviderRelayTransport {
   private readonly queue: (BufferedRecord | undefined)[] = []
   private pendingRequests?: string[]
   private head = 0
@@ -53,7 +56,7 @@ export class ClaudeRelayTransport {
   private unbind?: () => void
   private lastWrite?: Promise<void>
   private readonly exitProof = Promise.withResolvers<boolean>()
-  private journal?: ClaudeRelayJournal
+  private journal?: ProviderRelayJournal
   private consumed = 0
   private acknowledged: number
   private acknowledgedKeepFrom: number | null | undefined = null
@@ -64,7 +67,7 @@ export class ClaudeRelayTransport {
 
   constructor(
     readonly placement: StructuredProviderRelayPlacement,
-    private readonly consumer: ClaudeRelayConsumer
+    private readonly consumer: ProviderRelayConsumer
   ) {
     this.replayReleased = !placement.reattaching
     this.acknowledged = Math.max(placement.fromSeq, placement.knownReleasedThrough ?? 0)
@@ -82,30 +85,31 @@ export class ClaudeRelayTransport {
     return this.stderr
   }
 
-  async attach(): Promise<void> {
+  async attach(): Promise<ProviderRelayAttachResult> {
     const { channel, relayId, fromSeq, knownReleasedThrough, reattaching } = this.placement
     try {
       this.unbind = channel.bind(relayId, {
         line: this.line,
         exit: (exit) => this.observeExit(exit),
         ackWanted: () => this.scheduleAck(),
-        disconnected: () => this.fail(new Error('Lost contact with the Claude relay'))
+        disconnected: () => this.fail(new Error('Lost contact with the provider relay'))
       })
       const result = await channel.attach(relayId, fromSeq, knownReleasedThrough)
       this.replayThrough = result.replayThroughSeq
       this.stderr = result.stderrTail
       if (reattaching) {
         if (!result.initializeResultSent || this.cachedInitialize === undefined) {
-          throw new Error('The kept Claude agent did not finish initializing')
+          throw new Error('The kept agent did not finish initializing')
         }
         if (result.truncatedThrough !== undefined && result.truncatedThrough > fromSeq) {
-          throw new Error('The kept Claude agent has an incomplete replay')
+          throw new Error('The kept agent has an incomplete replay')
         }
         this.consumer.initialize?.(this.cachedInitialize)
       } else if (this.exit || result.exit) {
-        throw new Error('The Claude relay ended during startup')
+        throw new Error('The provider relay ended during startup')
       }
       delete this.cachedInitialize
+      return result
     } catch (error) {
       this.release()
       throw reattaching
@@ -131,7 +135,7 @@ export class ClaudeRelayTransport {
       this.queuedChars + line.length > MAX_BUFFERED_CHARS ||
       this.queue.length - this.head >= MAX_BUFFERED_RECORDS
     ) {
-      this.fail(new Error('Claude relay output exceeded the reader buffer'))
+      this.fail(new Error('Provider relay output exceeded the reader buffer'))
       return
     }
     this.queuedChars += line.length
@@ -211,9 +215,9 @@ export class ClaudeRelayTransport {
     this.drain()
   }
 
-  releaseReplay = (journal?: ClaudeRelayJournal): Promise<void> => {
+  releaseReplay = (journal?: ProviderRelayJournal): Promise<void> => {
     if (this.disconnected) {
-      return Promise.reject(this.terminalFault ?? new Error('Claude relay was released'))
+      return Promise.reject(this.terminalFault ?? new Error('Provider relay was released'))
     }
     this.journal = journal
     this.replayReleased = true
@@ -296,7 +300,7 @@ export class ClaudeRelayTransport {
 
   write = (line: string): Promise<void> => {
     if (this.detaching || this.disconnected || this.exit || this.requestedClose) {
-      return Promise.reject(new Error('Claude relay is not writable'))
+      return Promise.reject(new Error('Provider relay is not writable'))
     }
     const { channel, relayId } = this.placement
     this.lastWrite = channel.write(relayId, line).catch((error: unknown) => {
@@ -394,7 +398,7 @@ export class ClaudeRelayTransport {
       this.disconnected = true
       this.releaseNotice.resolve()
       this.replaySettled?.reject(
-        this.terminalFault ?? new Error('Claude relay reader was released')
+        this.terminalFault ?? new Error('Provider relay reader was released')
       )
       clearTimeout(this.ackTimer)
       this.exitProof.resolve(this.exited)
