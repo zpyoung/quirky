@@ -295,7 +295,7 @@ describe('memoized worktree rows', () => {
 
     const renderRow = async (props: {
       oneOff?: OneOffRowSummary | null
-      onOpenOneOff?: (summary: OneOffRowSummary) => void
+      onOpenOneOff?: (workstreamId: string) => void
     }) => {
       await act(async () => {
         renderer = create(
@@ -324,7 +324,7 @@ describe('memoized worktree rows', () => {
 
       const chip = root.findByProps({ accessibilityLabel: 'One-off run, Build 2/4' })
       chip.props.onPress({ stopPropagation: vi.fn() })
-      expect(onOpenOneOff).toHaveBeenCalledWith(oneOff)
+      expect(onOpenOneOff).toHaveBeenCalledWith('ws-1')
     })
 
     it('marks a stuck stage and hides the count when nothing waits', async () => {

@@ -358,12 +358,14 @@ export function HostWorkspaceList({ controller }: { controller: HostScreenContro
             <WorktreeListRow
               item={item}
               oneOff={
-                oneOffByRow.get(
-                  oneOffRowKey(
-                    resolveWorktreeHostId(item, state.repoHostIdByRepoId),
-                    workspaceKeyOfRow(item.worktreeId)
-                  )
-                ) ?? null
+                oneOffByRow.size === 0
+                  ? null
+                  : (oneOffByRow.get(
+                      oneOffRowKey(
+                        resolveWorktreeHostId(item, state.repoHostIdByRepoId),
+                        workspaceKeyOfRow(item.worktreeId)
+                      )
+                    ) ?? null)
               }
               onOpenOneOff={openOneOff}
               isReadOnly={isReadOnly}
