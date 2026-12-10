@@ -45,6 +45,55 @@ afterEach(async () => {
 })
 
 describe('AgentSessionSubscribers', () => {
+  it('sends a live suggestion only to opted-in readers at the same fence', async () => {
+    const journal = await journals.open({
+      identity: {
+        sessionId: SESSION,
+        workspaceId: 'workspace-1',
+        hostId: 'local',
+        agent: 'claude',
+        providerHandle: claudeProviderHandle('provider-session', null)
+      },
+      stateDirectory: join(root, 'suggestion-journal')
+    })
+    const readers = new AgentSessionSubscribers()
+    const modern: AgentSessionSubscribeEvent[] = []
+    const legacy: AgentSessionSubscribeEvent[] = []
+    const close = readers.open({
+      id: 'mobile',
+      sessionId: SESSION,
+      journal,
+      fence: 1,
+      readsPromptSuggestions: true,
+      boundedFrames: true,
+      emit: (event) => modern.push(event)
+    })
+    readers.open({
+      id: 'legacy',
+      sessionId: SESSION,
+      journal,
+      fence: 1,
+      emit: (event) => legacy.push(event)
+    })
+    const cursor = journal.cursor()
+    const suggestion = { turnItemId: 'turn-1', text: 'Add a unit test' }
+
+    readers.publishPromptSuggestion(SESSION, journal, 2, suggestion)
+    readers.publishPromptSuggestion(SESSION, journal, 1, suggestion)
+    expect(modern.filter((frame) => 'promptSuggestion' in frame)).toEqual([
+      {
+        type: 'batch',
+        sessionId: SESSION,
+        batch: { cursor, items: [], removedItemIds: [], submissions: [] },
+        fence: 1,
+        promptSuggestion: suggestion
+      }
+    ])
+    expect(legacy.some((frame) => 'promptSuggestion' in frame)).toBe(false)
+    close()
+    expect(readers.wantsPromptSuggestions(SESSION)).toBe(false)
+  })
+
   it('bounds retained turn activity across session churn', async () => {
     const journal = await journals.open({
       identity: {

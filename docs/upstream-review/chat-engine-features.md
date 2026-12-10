@@ -70,6 +70,16 @@ Antigravity uses native `agy` 1.5.5 or later when available. Sign in on the host
 
 Host MCP uses the existing engine and workspace access controls. Older hosts do not show the new list. Credentials stay with the MCP registry and process on the launch host; chat does not add MCP access for consult peers.
 
+## Suggested next messages on the phone
+
+When a phone is reading a Claude chat as the provider starts, supported Claude versions can
+suggest the next message after a completed turn. Tap the suggestion or swipe right to put it
+in an empty draft. It never sends on its own. Suggestions are live only and don't enter chat
+history. Older phones and hosts continue reading the same transcript without suggestion controls.
+
+Rebuilt from [Orca #42907](https://github.com/stablyai/orca/pull/42907) and
+[#59611](https://github.com/stablyai/orca/pull/59611).
+
 ## Host accounts
 
 | Feature                   | Origin | Source                                                                                                                                                                                                                                                                                                                                   | Notes                                                                                                                                                                                                                                                                                                                                     |

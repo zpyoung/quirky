@@ -67,6 +67,7 @@ const transcriptDir = join(
 )
 let questionRequestId = null
 let approvalRequestId = null
+let promptSuggestions = false
 
 function finishTurn(reply) {
   writeAssistant(reply)
@@ -275,6 +276,14 @@ function startTurn(frame) {
         })
       }
       finishTurn('Stub reply.')
+      if (promptSuggestions && prompt.includes('Show the next-message suggestion')) {
+        write({
+          type: 'prompt_suggestion',
+          uuid: randomUUID(),
+          session_id: sessionId,
+          suggestion: 'Add a focused regression test.'
+        })
+      }
     },
     prompt.includes('slow') ? SLOW_TURN_MS : TURN_MS
   )
@@ -410,6 +419,7 @@ process.stdin.on('data', (chunk) => {
     const subtype = frame.request?.subtype
     if (subtype === 'initialize') {
       recordPausedEvent('initialize')
+      promptSuggestions = frame.request.promptSuggestions === true
     }
     if (subtype === 'interrupt') {
       interruptTurn()

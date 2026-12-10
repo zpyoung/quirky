@@ -349,6 +349,9 @@ export function useMobileNativeChatController(args: {
     isTabChatView,
     setTabView,
     toggleTabChatView,
+    ...(activeChatStructured && structuredNativeChat.promptSuggestion
+      ? { nativeChatPromptSuggestion: structuredNativeChat.promptSuggestion }
+      : {}),
     showNativeChat,
     showNativeChatRef,
     nativeChatAgent: chatAgent,

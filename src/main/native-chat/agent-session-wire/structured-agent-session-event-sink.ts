@@ -6,6 +6,7 @@ import type {
   AgentJournalTurnScope
 } from '../../../shared/agent-session-journal-types'
 import type { AgentSessionTurnActivity } from '../../../shared/agent-session-wire'
+import type { AgentSessionPromptSuggestion } from '../../../shared/agent-session-prompt-suggestion'
 import type { AgentSessionJournal } from '../agent-session-journal/journal-store'
 import type { JournalLifecycleIdentityMutationInput } from '../agent-session-journal/journal-row-builders'
 import { estimateStructuredAgentSessionItemBytes } from './structured-agent-session-event-sink-estimate'
@@ -106,6 +107,8 @@ export type StructuredAgentSessionEventSink = StructuredAgentSessionTransitionSi
    *  failed or a close dropped it unwritten. */
   written?(): Promise<StructuredAgentSessionSinkBarrier>
   setActivity?(activity: AgentSessionTurnActivity | null): void
+  wantsPromptSuggestions?(): boolean
+  setPromptSuggestion?(suggestion: AgentSessionPromptSuggestion | null): void
   tryAppendItem?(
     identity: AgentJournalItemIdentity,
     body: AgentJournalItemBody,
@@ -170,6 +173,7 @@ export type StructuredAgentSessionEventTarget = {
   journal: AgentSessionJournal
   fence: number
   publish: (activity?: AgentSessionTurnActivity | null) => void
+  publishPromptSuggestion?: (suggestion: AgentSessionPromptSuggestion | null) => void
 }
 
 export type DeferredStructuredAgentSessionEventSink = {
@@ -216,6 +220,7 @@ export function createDeferredStructuredAgentSessionEventSink(deps: {
   logger: StructuredAgentSessionLogger
   /** Reads each tool call as it first lands, to record the skill it runs. */
   toolCalls?: StructuredAgentSessionToolCallObserver
+  wantsPromptSuggestions?: () => boolean
   /** The sink failed for good; the owner decides what that costs the provider. */
   onFailed?: (error: unknown) => void
   watermarks?: Partial<StructuredAgentSessionSinkWatermarks>
@@ -344,6 +349,17 @@ export function createDeferredStructuredAgentSessionEventSink(deps: {
           publicationKey: 'turn-activity',
           run: (bound) => bound.publish(activity)
         })
+      },
+      wantsPromptSuggestions: deps.wantsPromptSuggestions,
+      setPromptSuggestion: (suggestion) => {
+        if (deps.wantsPromptSuggestions?.()) {
+          queue.submit({
+            bytes:
+              suggestion === null ? 64 : Buffer.byteLength(JSON.stringify(suggestion), 'utf8') + 64,
+            publicationKey: 'prompt-suggestion',
+            run: (bound) => bound.publishPromptSuggestion?.(suggestion)
+          })
+        }
       },
       tryPublish: publish
     },

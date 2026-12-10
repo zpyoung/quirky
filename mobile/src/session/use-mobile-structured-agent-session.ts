@@ -97,8 +97,16 @@ export function useMobileStructuredAgentSession(
   // Against a host that predates the quiet repeated Stop, a Stop of a turn still being stopped joins it.
   const inFlightStopsRef = useRef(new Map<string, Promise<boolean>>())
   const stateArgs = { client, sessionId, sessionKey, enabled, connected }
-  const { state, stateRef, queuedMessages, queuePause, olderPages, loadEarlier, refresh } =
-    useMobileStructuredAgentState(stateArgs)
+  const {
+    state,
+    stateRef,
+    promptSuggestion,
+    queuedMessages,
+    queuePause,
+    olderPages,
+    loadEarlier,
+    refresh
+  } = useMobileStructuredAgentState(stateArgs)
 
   const mutate = useMobileStructuredAgentMutate({
     client,
@@ -415,6 +423,13 @@ export function useMobileStructuredAgentSession(
     isWorking,
     turnId,
     turnIndicator,
+    ...(!isWorking &&
+    !stopping &&
+    !queuedMessages?.length &&
+    sends.optimistic.length === 0 &&
+    promptSuggestion
+      ? { promptSuggestion }
+      : {}),
     usageLimitContinuation,
     ...turnTiming,
     sendWithOutcome,

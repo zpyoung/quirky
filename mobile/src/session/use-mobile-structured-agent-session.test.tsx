@@ -354,6 +354,41 @@ describe('useMobileStructuredAgentSession', () => {
     ).toBe(false)
   })
 
+  it('shows a live suggestion only for its completed turn in the current journal', async () => {
+    await act(async () => {
+      renderer = create(createElement(Harness))
+    })
+    await vi.waitFor(() => expect(listener).toEqual(expect.any(Function)))
+    const snapshot = snapshotEvent()
+    if (snapshot.type !== 'snapshot') {
+      throw new Error('Expected a snapshot')
+    }
+    const latestTurn = {
+      itemId: 'ended-turn',
+      observedAt: 1,
+      turn: { turnId: 'turn-1', state: 'completed', outcome: 'success' }
+    } as const
+    act(() => listener?.({ ...snapshot, page: { ...snapshot.page, latestTurn, working: false } }))
+    const offer = {
+      type: 'batch',
+      sessionId: 'session-1',
+      fence: 3,
+      batch: {
+        cursor: { epoch: 'epoch-1', sequence: 0 },
+        items: [],
+        removedItemIds: [],
+        submissions: []
+      },
+      promptSuggestion: { turnItemId: latestTurn.itemId, text: 'Try another regression case' }
+    } satisfies AgentSessionSubscribeEvent
+    act(() => listener?.({ ...offer, fence: 2 }))
+    expect(hook?.promptSuggestion).toBeUndefined()
+    act(() => listener?.(offer))
+    expect(hook?.promptSuggestion).toEqual(offer.promptSuggestion)
+    act(() => listener?.({ ...offer, promptSuggestion: null }))
+    expect(hook?.promptSuggestion).toBeUndefined()
+  })
+
   it('subscribes and holds structured sessions without nativeChat or terminal RPCs', async () => {
     act(() => {
       renderer = create(createElement(Harness))

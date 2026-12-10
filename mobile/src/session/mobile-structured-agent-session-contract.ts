@@ -1,3 +1,4 @@
+import type { AgentSessionPromptSuggestion } from '../../../src/shared/agent-session-prompt-suggestion'
 import type { MobileUsageLimitContinuation } from './use-mobile-usage-limit-continuation'
 import type { MobileConsultActions } from './mobile-native-chat-consult-actions'
 import type { AgentSessionSlashCommand } from '../../../src/shared/agent-session-wire'
@@ -40,6 +41,7 @@ export type StructuredMobileSession = ReturnType<typeof useMobileStructuredAgent
     ) => Promise<MobileNativeChatSendOutcome>
     cancel: () => void
     receipts: ReadonlyMap<string, NativeChatResolvedPrompt>
+    promptSuggestion?: AgentSessionPromptSuggestion
     /** Undefined from a host too old to say. */
     actionablePromptIds: readonly string[] | undefined
     permission: MobileChatPermission | null
