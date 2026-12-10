@@ -3,7 +3,7 @@ import { mkdirSync, realpathSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { expect } from './helpers/quirky-app'
 import { buildFakeAgentCommandOverride } from './helpers/fake-agent-command-override'
-import { chatComposer, chatView } from './helpers/native-chat-view'
+import { chatSendButton, chatView } from './helpers/native-chat-view'
 import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
 import { SUPPORTED, test } from './helpers/structured-claude-stub'
 
@@ -71,7 +71,7 @@ test('Session History continues a subfolder CLI chat and opens its relative file
 
   const chat = chatView(page)
   await expect(chat.getByText(title, { exact: true })).toBeVisible({ timeout: 30_000 })
-  await expect(chatComposer(chat)).toHaveText('')
+  await expect(chatSendButton(chat)).toBeDisabled()
   await expect
     .poll(() =>
       page.evaluate((workspaceId) => {
@@ -84,5 +84,14 @@ test('Session History continues a subfolder CLI chat and opens its relative file
     )
     .toBe(subfolder)
   await chat.getByText('Open the continuation note', { exact: true }).click()
+  await expect
+    .poll(() =>
+      page.evaluate(
+        (filePath) =>
+          window.__store?.getState().openFiles.some((file) => file.filePath === filePath),
+        path.join(subfolder, 'continuation-note.md')
+      )
+    )
+    .toBe(true)
   await expect(page.getByText('Only in the subfolder', { exact: true })).toBeVisible()
 })
