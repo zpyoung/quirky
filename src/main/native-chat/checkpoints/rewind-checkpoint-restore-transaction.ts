@@ -39,8 +39,7 @@ async function resolveSameDeviceBackupRoot(row: RewindCheckpointRow): Promise<st
   return candidates[0] ?? tmpdir()
 }
 
-/** Restore `row` using a scratch index and a raw byte-for-byte rollback backup (never touching
- *  `.git/index`). `captureUndo` snapshots the workspace first; a failed snapshot refuses. */
+/** Restore with a raw rollback backup (never touching `.git/index`), held until `commit` succeeds. */
 export async function executeRewindCheckpointRestore(input: {
   sessionId: string
   itemId: string
@@ -49,39 +48,48 @@ export async function executeRewindCheckpointRestore(input: {
   isWorkspaceBusy: RewindCheckpointWorkspaceBusyCheck
   logger: StructuredAgentSessionLogger
   captureUndo?: () => Promise<boolean>
+  commit?: () => Promise<void>
 }): Promise<RewindFileRestoreOutcome> {
   const { row, logger } = input
-  if (await input.isWorkspaceBusy(row.cwd, input.sessionId)) {
-    return { ok: false, reason: 'workspace-busy' }
-  }
-  const target: CheckpointGitTarget = {
-    cwd: row.cwd,
-    timeoutMs: RESTORE_MUTATION_TIMEOUT_MS
-  }
-  if (!(await hasGitCheckpointRef(target, row.checkpointRef).catch(() => false))) {
-    return { ok: false, reason: 'checkpoint-unavailable' }
-  }
-  const headMoved = await hasHeadMovedSinceCheckpoint(target, row.checkpointRef).catch(() => null)
-  if (headMoved !== false) {
-    return { ok: false, reason: headMoved ? 'head-moved' : 'checkpoint-unavailable' }
-  }
-  if (input.captureUndo && !(await input.captureUndo())) {
-    return { ok: false, reason: 'undo-unavailable' }
-  }
-  const backupRoot = await resolveSameDeviceBackupRoot(row)
   let backup: RawWorkspaceBackup | null = null
+  let committing = false
   try {
-    backup = await RawWorkspaceBackup.create(backupRoot, input.operationId)
-    const restored = await restoreGitCheckpoint(target, row.checkpointRef, { backup })
-    if (!restored) {
-      throw new Error('checkpoint ref became unavailable during restore')
+    if (row.status !== 'restored') {
+      if (await input.isWorkspaceBusy(row.cwd, input.sessionId)) {
+        return { ok: false, reason: 'workspace-busy' }
+      }
+      const target: CheckpointGitTarget = {
+        cwd: row.cwd,
+        timeoutMs: RESTORE_MUTATION_TIMEOUT_MS
+      }
+      if (!(await hasGitCheckpointRef(target, row.checkpointRef).catch(() => false))) {
+        return { ok: false, reason: 'checkpoint-unavailable' }
+      }
+      const headMoved = await hasHeadMovedSinceCheckpoint(target, row.checkpointRef).catch(
+        () => null
+      )
+      if (headMoved !== false) {
+        return { ok: false, reason: headMoved ? 'head-moved' : 'checkpoint-unavailable' }
+      }
+      if (input.captureUndo && !(await input.captureUndo())) {
+        return { ok: false, reason: 'undo-unavailable' }
+      }
+      backup = await RawWorkspaceBackup.create(
+        await resolveSameDeviceBackupRoot(row),
+        input.operationId
+      )
+      const restored = await restoreGitCheckpoint(target, row.checkpointRef, { backup })
+      if (!restored) {
+        throw new Error('checkpoint ref became unavailable during restore')
+      }
     }
-    await backup.cleanup()
+    committing = true
+    await input.commit?.()
+    await backup?.cleanup()
     return { ok: true }
   } catch (error) {
-    const reason: AgentSessionRewindReason = isGitIndexLockedError(error)
-      ? 'git-index-locked'
-      : 'file-restore-failed'
+    const reason: AgentSessionRewindReason =
+      !committing && isGitIndexLockedError(error) ? 'git-index-locked' : 'file-restore-failed'
     logger.warn('restoring rewind checkpoint failed', {
       scope: 'rewind-checkpoint-restore',
       sessionId: input.sessionId,
@@ -99,7 +107,7 @@ export async function executeRewindCheckpointRestore(input: {
         logger.warn('failed to roll back workspace after rewind failure; raw backup kept', {
           scope: 'rewind-checkpoint-rollback',
           sessionId: input.sessionId,
-          cwd: target.cwd,
+          cwd: row.cwd,
           backupDir: backup.backupDir,
           failedEntries: outcome.failed,
           error: outcome.errors[0]
