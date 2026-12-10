@@ -52,12 +52,9 @@ import * as sessionLogger from './structured-agent-session-logger'
 import { createHostTurnObserver } from './structured-agent-session-turn-observer'
 import {
   createHostPlanObserver,
-  recordPermissionMode
+  observePlanPermissionOption
 } from './structured-agent-session-plan-observer'
-import {
-  AGENT_CHAT_PERMISSION_MODE_OPTION_ID,
-  isAgentChatPermissionMode
-} from '../../../shared/agent-chat-permission-mode'
+import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../shared/agent-chat-permission-mode'
 import { sleepStructuredAgentSessionWorkspace } from './structured-agent-session-workspace-sleep'
 import {
   BRAINSTORM_CALLER_KEY,
@@ -446,21 +443,12 @@ export class StructuredAgentSessionHost {
   private mutations = createMutations(this.mutationContext, this.attachContext, this)
   cancel = this.mutations.cancel
   respondToPrompt = this.mutations.respondToPrompt
-  setOption: typeof this.mutations.setOption = async (caller, params) => {
-    const { sessionId } = params.envelope
-    const before = recordPermissionMode(this.deps.store.getRecord(sessionId))
-    const result = await this.mutations.setOption(caller, params)
-    const journal = this.sessions.get(sessionId)?.journal
-    if (
-      result.ok &&
-      journal &&
-      params.key === AGENT_CHAT_PERMISSION_MODE_OPTION_ID &&
-      isAgentChatPermissionMode(params.value)
-    ) {
-      this.planObserver.recordPermissionMode(sessionId, journal, params.value, before)
-    }
-    return result
-  }
+  setOption = observePlanPermissionOption({
+    setOption: this.mutations.setOption,
+    readRecord: (id) => this.deps.store.getRecord(id),
+    readJournal: (id) => this.sessions.get(id)?.journal,
+    observer: this.planObserver
+  })
   readOptions = this.mutations.readOptions
 
   rewind = this.mutations.rewind
