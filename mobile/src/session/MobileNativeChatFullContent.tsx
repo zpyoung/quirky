@@ -20,6 +20,7 @@ import {
   MobileNativeChatItemSourceContext,
   readMobileNativeChatItem
 } from './mobile-native-chat-item-read'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 
 // "Show full output" and "Show full message": a row the phone was sent a head of, read whole from
 // the host that keeps it. State is the row's own, so a live revision never fights it.
@@ -35,6 +36,7 @@ function ShowFull({
   load: Load
   onPress: () => void
 }): React.JSX.Element {
+  useMobileColorScheme()
   return (
     <Pressable
       style={styles.showFull}
@@ -69,6 +71,7 @@ export function MobileNativeChatToolOutput({
   rootIdentity: string
   positionKey: string
 }): React.JSX.Element {
+  useMobileColorScheme()
   const source = useContext(MobileNativeChatItemSourceContext)
   const { output, isError, fullOutputItemId } = body
   const client = source?.client,
@@ -149,6 +152,7 @@ export function useMobileNativeChatFullMessage(message: NativeChatMessage): {
   showFull: React.JSX.Element | null
   recovery: { load: Load; onPress: () => void } | null
 } {
+  useMobileColorScheme()
   const source = useContext(MobileNativeChatItemSourceContext)
   const detail = source?.messageDetail
   const client = source?.client,

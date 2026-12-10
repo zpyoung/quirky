@@ -1,8 +1,77 @@
 import { getLineText } from './cell-geometry'
 import type { TerminalDocumentScope, TerminalDocumentSelection } from './document-scope'
+import type { TerminalDocumentLine } from './document-terminal-shape'
+import {
+  TERMINAL_DEFAULT_WORD_SEPARATOR,
+  isTerminalWordSeparator
+} from '../../../../src/shared/terminal-word-separator'
 
-/** What counts as one word for select-all and for word seeding. */
-const WORD_RE = /[\p{L}\p{N}_./:@~+=?&#%-]/u
+// Match xterm double-click: a space grows over spaces, anything else over non-separators.
+function joinsPressedWord(pressed: string, text: string, separator: string) {
+  return pressed === ' ' ? text === ' ' : !isTerminalWordSeparator(text, separator)
+}
+
+type SelectionUnit = { text: string; start: number; end: number }
+
+function selectionUnits(line: TerminalDocumentLine, cols: number): SelectionUnit[] | null {
+  const cells: SelectionUnit[] = []
+  let lastWritten = 0
+  for (let col = 0; col < Math.min(cols, line.length);) {
+    const cell = line.getCell?.(col)
+    if (!cell?.getChars || !cell.getWidth) {
+      return null
+    }
+    const width = cell.getWidth()
+    if (width <= 0) {
+      col++
+      continue
+    }
+    const text = cell.getChars()
+    cells.push({ text: text || ' ', start: col, end: col + width - 1 })
+    if (text) {
+      lastWritten = cells.length
+    }
+    col += width
+  }
+  cells.length = lastWritten
+  if (typeof Intl.Segmenter !== 'function') {
+    return cells
+  }
+  // A grapheme can occupy several xterm cells; UTF-16 length is never its cell width.
+  const columns = cells.flatMap((cell) => Array.from({ length: cell.text.length }, () => cell))
+  const text = cells.map((cell) => cell.text).join('')
+  return Array.from(
+    new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text),
+    (part) => ({
+      text: part.segment,
+      start: columns[part.index].start,
+      end: columns[part.index + part.segment.length - 1].end
+    })
+  )
+}
+
+function wordCellRange(
+  line: TerminalDocumentLine | undefined,
+  col: number,
+  cols: number,
+  separator: string
+) {
+  const units = line && selectionUnits(line, cols)
+  const index = units?.findIndex((unit) => unit.start <= col && col <= unit.end) ?? -1
+  if (!units || index < 0) {
+    return null
+  }
+  const pressed = units[index].text
+  let start = index
+  let end = index
+  while (start > 0 && joinsPressedWord(pressed, units[start - 1].text, separator)) {
+    start--
+  }
+  while (end + 1 < units.length && joinsPressedWord(pressed, units[end + 1].text, separator)) {
+    end++
+  }
+  return { start: units[start].start, end: units[end].end }
+}
 
 /** The ordered ends of the selection, whichever way the user dragged it. */
 export type TerminalSelectionRange = {
@@ -11,6 +80,23 @@ export type TerminalSelectionRange = {
 }
 
 export function seedWordSelection(scope: TerminalDocumentScope, col: number, absRow: number) {
+  const separator = scope.term?.options.wordSeparator ?? TERMINAL_DEFAULT_WORD_SEPARATOR
+  const cells = wordCellRange(
+    scope.term?.buffer.active.getLine(absRow),
+    col,
+    scope.term?.cols ?? 0,
+    separator
+  )
+  if (cells) {
+    scope.sel = {
+      anchor: { col: cells.start, row: absRow },
+      focus: { col: cells.end, row: absRow },
+      activeHandle: null
+    }
+    applyXtermSelection(scope)
+    return
+  }
+  // Small host/test seams can expose text only; keep their existing ASCII behavior.
   const line = getLineText(scope, absRow)
   if (!line) {
     scope.sel = {
@@ -23,11 +109,11 @@ export function seedWordSelection(scope: TerminalDocumentScope, col: number, abs
   }
   let s = col
   let e = col
-  if (col >= 0 && col < line.length && WORD_RE.test(line[col])) {
-    while (s > 0 && WORD_RE.test(line[s - 1])) {
+  if (col >= 0 && col < line.length) {
+    while (s > 0 && joinsPressedWord(line[col], line[s - 1], separator)) {
       s--
     }
-    while (e < line.length - 1 && WORD_RE.test(line[e + 1])) {
+    while (e < line.length - 1 && joinsPressedWord(line[col], line[e + 1], separator)) {
       e++
     }
   }

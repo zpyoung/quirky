@@ -3,6 +3,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { Decision } from '../../../src/shared/fork-workstreams/workstream-decision-types'
 import type { PipelineRun } from '../../../src/shared/fork-workstreams/workstream-pipeline-types'
 import { colors, radii, spacing, typography } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import {
   formatStageStatus,
   stageDecisionBadgeLabel,
@@ -17,12 +19,12 @@ export type StageHandoffSheetProps = {
   onClose: () => void
 }
 
-const STAGE_TONE_COLORS: Record<Exclude<StageBadgeTone, 'muted'>, string> = {
+const stageToneColors = (): Record<Exclude<StageBadgeTone, 'muted'>, string> => ({
   amber: colors.statusAmber,
   green: colors.statusGreen,
   red: colors.statusRed,
   blue: colors.statusBlue
-}
+})
 
 export function PipelineStageStrip({
   pipelineRun,
@@ -33,6 +35,7 @@ export function PipelineStageStrip({
   handoff: StageHandoffSummary | null
   onOpenHandoff: () => void
 }) {
+  useMobileColorScheme()
   const stageStatus = formatStageStatus(pipelineRun)
   return (
     <View style={styles.pipelineStrip} accessibilityLabel="Pipeline stage">
@@ -43,13 +46,13 @@ export function PipelineStageStrip({
         <View
           style={[
             styles.stageBadge,
-            stageStatus.tone !== 'muted' && { borderColor: STAGE_TONE_COLORS[stageStatus.tone] }
+            stageStatus.tone !== 'muted' && { borderColor: stageToneColors()[stageStatus.tone] }
           ]}
         >
           <Text
             style={[
               styles.stageBadgeLabel,
-              stageStatus.tone !== 'muted' && { color: STAGE_TONE_COLORS[stageStatus.tone] }
+              stageStatus.tone !== 'muted' && { color: stageToneColors()[stageStatus.tone] }
             ]}
           >
             {stageStatus.badge}
@@ -71,6 +74,7 @@ export function PipelineStageStrip({
 }
 
 export function StageDecisionBadge({ decision }: { decision: Decision }) {
+  useMobileColorScheme()
   const label = stageDecisionBadgeLabel(decision)
   if (label === null) {
     return null
@@ -95,6 +99,7 @@ export function StageHandoffSheet({
   handoffNote,
   onClose
 }: StageHandoffSheetProps) {
+  useMobileColorScheme()
   const insets = useSafeAreaInsets()
 
   if (!visible) {
@@ -148,7 +153,7 @@ export function StageHandoffSheet({
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   pipelineStrip: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -283,4 +288,4 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     color: colors.textPrimary
   }
-})
+}))

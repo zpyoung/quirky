@@ -45,6 +45,7 @@ import {
   getTaskPresetQuery
 } from './mobile-tasks-legacy-foundation'
 import { useMobileTasksItemState } from './use-mobile-tasks-item-state'
+import { useDurableTextField } from '../device-store/use-durable-text-field'
 import { useMobileJiraConnectionState } from './use-mobile-jira-connection-state'
 import type { JiraIssueFilter } from '../../../src/shared/jira-types'
 
@@ -158,8 +159,9 @@ export function useMobileTasksRouteAndItemState() {
   const [showGitHubPagePicker, setShowGitHubPagePicker] = useState(false)
   const [showCreateTask, setShowCreateTask] = useState(false)
   const [showCreateTargetPicker, setShowCreateTargetPicker] = useState(false)
-  const [createTitle, setCreateTitle] = useState('')
-  const [createBody, setCreateBody] = useState('')
+  const newIssueScope = hostId && showCreateTask ? `${hostId}\0new-issue` : null
+  const [createTitle, setCreateTitle] = useDurableTextField('task-create-title', newIssueScope)
+  const [createBody, setCreateBody] = useDurableTextField('task-create-body', newIssueScope)
   const [createRepoId, setCreateRepoId] = useState<string | null>(null)
   const [createTeamId, setCreateTeamId] = useState<string | null>(null)
   const [linearTeams, setLinearTeams] = useState<LinearTeam[]>([])
@@ -181,7 +183,9 @@ export function useMobileTasksRouteAndItemState() {
     useState<PendingProjectGitHubMerge | null>(null)
   const [pendingHostedStateChange, setPendingHostedStateChange] =
     useState<PendingHostedStateChange | null>(null)
-  const itemState = useMobileTasksItemState()
+  const itemState = useMobileTasksItemState(
+    hostId && actionItem ? `${hostId}\0${actionItem.provider}\0${actionItem.key}` : null
+  )
   return {
     hostId,
     taskSource,

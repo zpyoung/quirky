@@ -1,7 +1,10 @@
 import { useState } from 'react'
+import { hashMarkdownContent } from '../../../../src/shared/mobile-markdown-document'
+import { useDurableTextOverride } from '../../device-store/use-durable-text-override'
 import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native'
 import { ArrowRight, ExternalLink, Pencil } from 'lucide-react-native'
 import { colors } from '../../theme/mobile-theme'
+import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
 import type { PRInfo } from '../../../../src/shared/github/pull-request-types'
 import type { GitHubWorkItemDetails } from '../../../../src/shared/github/work-item-types'
 import type { MobilePrTitleAction } from '../../session/use-mobile-pr-title-action'
@@ -17,6 +20,7 @@ type Props = {
   details: GitHubWorkItemDetails | null
   // Inline title-edit action; the pencil affordance only shows when the PR is editable.
   titleAction: MobilePrTitleAction
+  draftScope?: string | null
   // Hub chrome already surfaces open-on-web; hide the duplicate icon in that case.
   showOpenOnWeb?: boolean
   // When true, render without section chrome so identity can share a card with actions.
@@ -29,9 +33,11 @@ export function PRSidebarHeader({
   pr,
   details,
   titleAction,
+  draftScope,
   showOpenOnWeb = true,
   bare = false
 }: Props) {
+  useMobileColorScheme()
   const item = details?.item
   const badge = prStateBadge(pr.state)
   const badgeColor = statusColor(badge.token)
@@ -81,7 +87,12 @@ export function PRSidebarHeader({
           </Pressable>
         ) : null}
       </View>
-      <PRTitle title={title} editable={editable} titleAction={titleAction} />
+      <PRTitle
+        title={title}
+        editable={editable}
+        titleAction={titleAction}
+        draftScope={draftScope}
+      />
       {baseRef && headRef ? (
         <View style={styles.branchRow}>
           <Text style={styles.branchPill} numberOfLines={1}>
@@ -109,18 +120,30 @@ export function PRSidebarHeader({
 function PRTitle({
   title,
   editable,
-  titleAction
+  titleAction,
+  draftScope
 }: {
   title: string
   editable: boolean
   titleAction: MobilePrTitleAction
+  draftScope?: string | null
 }) {
+  useMobileColorScheme()
   const [editing, setEditing] = useState(false)
-  const [draft, setDraft] = useState(title)
+  const [localDraft, setLocalDraft] = useState(title)
+  const [storedDraft, setStoredDraft] = useDurableTextOverride(
+    'pr-title',
+    draftScope ? `${draftScope}\0${hashMarkdownContent(title)}` : null,
+    title
+  )
+  const draft = draftScope ? storedDraft : localDraft
+  const setDraft = draftScope ? setStoredDraft : setLocalDraft
 
   const startEdit = () => {
     titleAction.clearError()
-    setDraft(title)
+    if (!draftScope) {
+      setLocalDraft(title)
+    }
     setEditing(true)
   }
   const cancel = () => {
@@ -132,6 +155,7 @@ function PRTitle({
     // real edit it refetches, so on success we just collapse the editor.
     const ok = await titleAction.setTitle(draft, title)
     if (ok) {
+      setDraft((current) => (current === draft ? title : current))
       setEditing(false)
     }
   }

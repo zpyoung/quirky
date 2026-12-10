@@ -1,12 +1,15 @@
 import { useAppStore } from '../../store'
 import { isExplicitAgentStatusFresh, agentTypeToIconAgent } from '@/lib/agent-status'
-import { applyAgentPaneActivityFlags } from '@/lib/agent-pane-activity-flags'
 import type { AgentStatusEntry } from '../../../../shared/agent-status-types'
 import type { TerminalTabActivityStatus } from '../tab-bar/terminal-tab-activity-status'
 import { AGENT_STATUS_STALE_AFTER_MS } from '../../../../shared/agent-status-types'
 import { makePaneKey } from '../../../../shared/stable-pane-id'
 import type { TerminalAgent } from '../../../../shared/terminal-agent'
 import type { TerminalTab } from '../../../../shared/terminal-tab-types'
+import {
+  applyAgentPaneActivityFlags,
+  createAgentPaneActivityFlags
+} from '../../../../shared/worktree-status-rollup'
 import { terminalTabActivityToAgentDotState } from '../tab-bar/terminal-tab-activity-status'
 import { isTerminalAskStatus } from '../../../../shared/fork-ask-question-tool/ask-answer-envelope'
 
@@ -24,15 +27,7 @@ function paneActivityStatus(
   entry: AgentStatusEntry | undefined,
   hasPendingAsk: boolean
 ): TerminalTabActivityStatus {
-  const flags = {
-    hasPermission: false,
-    hasLiveWorking: false,
-    hasLiveMonitoring: false,
-    hasFailed: false,
-    hasInterrupted: false,
-    hasUnconfirmed: false,
-    hasLiveDone: false
-  }
+  const flags = createAgentPaneActivityFlags()
   if (entry && isExplicitAgentStatusFresh(entry, Date.now(), AGENT_STATUS_STALE_AFTER_MS)) {
     applyAgentPaneActivityFlags(flags, entry)
   }

@@ -1,3 +1,4 @@
+import { z } from 'zod'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc-operation-result-reader'
 import {
@@ -7,7 +8,21 @@ import {
   jiraIssueRowSchema
 } from './jira-reply-schema'
 
-// Credentials and issue mutations stay on desktop.
+export const jiraAccountConnect = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'jira.connect-account',
+    method: 'jira.connect',
+    acceptance: 'require-result-or-throw-message',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant(
+      'jira-connect-result',
+      z.discriminatedUnion('ok', [
+        z.looseObject({ ok: z.literal(true) }),
+        z.object({ ok: z.literal(false), error: z.string() })
+      ])
+    )
+  })
+)
 
 const jiraStatusReader = rpcResultVariant('jira-status', jiraConnectionStatusSchema)
 

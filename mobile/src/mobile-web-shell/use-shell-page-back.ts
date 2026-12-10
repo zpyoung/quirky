@@ -14,6 +14,7 @@ import { BackHandler, Platform } from 'react-native'
  */
 export function useShellPageBack(args: {
   claimed: boolean
+  isFocused: () => boolean
   /** Posts one press to the page. False when it could not be delivered, which leaves the key to
    *  the navigator for this press rather than swallowing it. */
   sendBack: () => boolean
@@ -38,8 +39,9 @@ export function useShellPageBack(args: {
     }
     // The handler's own answer is the frame's: `false` lets the press fall through to the
     // navigator, which is what a page that cannot be reached has to leave behind.
-    const subscription = BackHandler.addEventListener('hardwareBackPress', () =>
-      latest.current.sendBack()
+    const subscription = BackHandler.addEventListener(
+      'hardwareBackPress',
+      () => latest.current.isFocused() && latest.current.sendBack()
     )
     return () => subscription.remove()
   }, [claimed])

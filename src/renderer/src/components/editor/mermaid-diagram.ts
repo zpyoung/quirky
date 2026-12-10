@@ -1,5 +1,5 @@
 import { BoundedMap } from '../../../../shared/bounded-map'
-import { contrastRatio, parseCssRgbColor } from '@/lib/terminal-title-contrast'
+import { contrastRatio, parseCssRgbColor } from '../../../../shared/terminal-title-contrast'
 
 type MathMarkup = { html: string; width: number; height: number }
 type MathResolver = (tex: string, size: number) => MathMarkup | null

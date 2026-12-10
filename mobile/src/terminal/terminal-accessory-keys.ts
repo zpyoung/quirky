@@ -1,4 +1,9 @@
 import {
+  TERMINAL_CTRL_BACKSPACE_INPUT,
+  TERMINAL_CSI_U_CTRL_ENTER_INPUT,
+  TERMINAL_KITTY_SHIFT_ENTER_INPUT
+} from '../../../src/shared/terminal-modified-enter-encoding'
+import {
   SPECIAL_KEY_LABELS,
   TERMINAL_ACCESSORY_KEY_DEFINITIONS,
   TERMINAL_SHORTCUT_SPECIAL_KEY_DEFINITIONS
@@ -68,6 +73,14 @@ const SHIFTED_PRINTABLE: Record<string, string> = {
 const CTRL_PRINTABLE_BYTES: Record<string, string> = {
   ' ': '\x00',
   '@': '\x00',
+  '2': '\x00',
+  '3': '\x1b',
+  '4': '\x1c',
+  '5': '\x1d',
+  '6': '\x1e',
+  '7': '\x1f',
+  '8': '\x7f',
+  '/': '\x1f',
   '`': '\x00',
   '[': '\x1b',
   '{': '\x1b',
@@ -173,10 +186,20 @@ function buildShortcutBytes(key: string, modifiers: TerminalShortcutModifier[]):
     return modifiers.includes('alt') ? `${ESC}${bytes}` : bytes
   }
   if (key === 'enter') {
+    // Saved keys carry no pane; the send path encodes this for the pane's negotiated keyboard modes.
+    if (hasOnlyModifier(modifiers, 'shift')) {
+      return TERMINAL_KITTY_SHIFT_ENTER_INPUT
+    }
+    if (hasOnlyModifier(modifiers, 'ctrl')) {
+      return TERMINAL_CSI_U_CTRL_ENTER_INPUT
+    }
     const bytes = '\r'
     return modifiers.includes('alt') ? `${ESC}${bytes}` : bytes
   }
   if (key === 'backspace') {
+    if (hasOnlyModifier(modifiers, 'ctrl')) {
+      return TERMINAL_CTRL_BACKSPACE_INPUT
+    }
     const bytes = modifiers.includes('ctrl') ? '\b' : '\x7f'
     return modifiers.includes('alt') ? `${ESC}${bytes}` : bytes
   }
@@ -184,6 +207,13 @@ function buildShortcutBytes(key: string, modifiers: TerminalShortcutModifier[]):
     return buildPrintableShortcutBytes(key, modifiers)
   }
   return null
+}
+
+function hasOnlyModifier(
+  modifiers: TerminalShortcutModifier[],
+  modifier: TerminalShortcutModifier
+): boolean {
+  return modifiers.length === 1 && modifiers[0] === modifier
 }
 
 function buildPrintableShortcutBytes(

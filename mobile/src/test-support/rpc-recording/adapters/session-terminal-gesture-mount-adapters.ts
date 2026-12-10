@@ -19,7 +19,10 @@ const PTY_MODES: TerminalModes = {
   altScreen: false,
   mouseTrackingMode: 'any',
   sgrMouseMode: true,
-  sgrMousePixelsMode: false
+  sgrMousePixelsMode: false,
+  applicationCursorKeysMode: false,
+  kittyKeyboardFlags: 0,
+  modifyOtherKeys: 0
 }
 
 /**
@@ -70,12 +73,9 @@ export function sessionTerminalGestureMountAdapters(
             terminalGestureInputBucketsRef: buckets,
             terminalGestureInputQueuesRef: queues,
             terminalGestureInputInFlightRef: inFlight,
-            liveInputRef: { current: null },
-            liveInputFocusTimerRef: { current: null },
             terminalUnsubsRef: { current: new Map() },
             hostQueryReplyInputSupportedRef: { current: false },
-            clearPendingLiveInputCommit: () => {},
-            toggleTerminalLiveInput: () => false,
+            hostProgramStatusSupportedRef: { current: false },
             getTerminalRef: () => undefined,
             showToast: (message: string, durationMs?: number) =>
               effect('toast', { message, durationMs: durationMs ?? null })
