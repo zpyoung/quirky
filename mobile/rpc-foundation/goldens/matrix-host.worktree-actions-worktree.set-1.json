@@ -4,276 +4,57 @@
   "family": "host.worktree-actions",
   "namedDeltas": [],
   "values": {
-    "01ee62307265": {
-      "name": "worktree.set#1",
-      "ordinal": 4,
-      "args": [
-        {
-          "name": "method",
-          "value": "worktree.set"
-        },
-        {
-          "name": "params",
-          "value": {
-            "isPinned": true,
-            "worktree": "id:wt-1"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "$rpc": "absent"
-          }
-        }
-      ],
-      "settlement": {
-        "status": "fulfilled",
-        "startedAt": 0,
-        "settledAt": 0,
-        "value": {
-          "id": "frame-1",
-          "ok": true,
-          "result": {
-            "error": "inner refused",
-            "ok": false
-          }
-        }
-      }
-    },
     "047f5e4dfc2b": {
       "name": "optimisticActiveWorktreeIdentity",
       "ordinal": 6,
       "value": "|wt-1"
-    },
-    "04adcc2c4239": {
-      "name": "lastKnownWorktrees",
-      "ordinal": 10,
-      "value": []
-    },
-    "0a3047808458": {
-      "name": "worktree.set#1",
-      "ordinal": 4,
-      "args": [
-        {
-          "name": "method",
-          "value": "worktree.set"
-        },
-        {
-          "name": "params",
-          "value": {
-            "isPinned": true,
-            "worktree": "id:wt-1"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "$rpc": "absent"
-          }
-        }
-      ],
-      "settlement": {
-        "status": "fulfilled",
-        "startedAt": 0,
-        "settledAt": 0,
-        "value": {
-          "id": "frame-1",
-          "ok": true,
-          "result": {
-            "error": {
-              "message": "inner refused"
-            },
-            "ok": false
-          }
-        }
-      }
-    },
-    "0eb00a9a894a": {
-      "name": "worktree.rm#1",
-      "ordinal": 12,
-      "json": "{\"id\":\"frame-3\",\"deviceToken\":\"recording-device\",\"method\":\"worktree.rm\",\"params\":{\"worktree\":\"id:wt-1\",\"force\":true}}"
-    },
-    "1087ee04296d": {
-      "name": "worktree.set#1",
-      "ordinal": 4,
-      "args": [
-        {
-          "name": "method",
-          "value": "worktree.set"
-        },
-        {
-          "name": "params",
-          "value": {
-            "isPinned": true,
-            "worktree": "id:wt-1"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "$rpc": "absent"
-          }
-        }
-      ],
-      "settlement": {
-        "status": "fulfilled",
-        "startedAt": 0,
-        "settledAt": 0,
-        "value": {
-          "id": "frame-1",
-          "ok": true,
-          "result": {
-            "$rpc": "null"
-          }
-        }
-      }
     },
     "14ce9f03298e": {
       "name": "pinnedIds",
       "ordinal": 3,
       "value": ["wt-1"]
     },
-    "1c5bb0f1882e": {
-      "name": "worktree.set#1",
-      "ordinal": 4,
+    "3458bc6ee3cf": {
+      "name": "worktree.rm#1",
+      "ordinal": 9,
       "args": [
         {
           "name": "method",
-          "value": "worktree.set"
+          "value": "worktree.rm"
         },
         {
           "name": "params",
           "value": {
-            "isPinned": true,
+            "force": true,
             "worktree": "id:wt-1"
           }
         },
         {
           "name": "options",
           "value": {
-            "$rpc": "absent"
+            "failWhenDisconnected": true,
+            "timeoutMs": 180000
           }
         }
       ],
       "settlement": {
-        "status": "fulfilled",
-        "startedAt": 0,
-        "settledAt": 0,
-        "value": {
-          "id": "frame-1",
-          "ok": true,
-          "result": {
-            "ok": true
-          }
-        }
+        "status": "pending",
+        "startedAt": 0
       }
     },
-    "268f33cbfe5e": {
-      "name": "worktree.set#1",
-      "ordinal": 4,
-      "args": [
-        {
-          "name": "method",
-          "value": "worktree.set"
-        },
-        {
-          "name": "params",
-          "value": {
-            "isPinned": true,
-            "worktree": "id:wt-1"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "$rpc": "absent"
-          }
-        }
-      ],
-      "settlement": {
-        "status": "fulfilled",
-        "startedAt": 0,
-        "settledAt": 0,
-        "value": {
-          "id": "frame-1",
-          "ok": true,
-          "result": {
-            "error": "refused"
-          }
-        }
-      }
+    "3594e9c90edf": {
+      "actionError": "",
+      "confirmRemoveHost": false,
+      "lastKnownWorktrees": [],
+      "optimisticActiveWorktreeIdentity": "|wt-1",
+      "pinnedIds": ["wt-1"],
+      "routeActionState": {},
+      "worktrees": []
     },
-    "33ef7c1e7ddd": {
-      "name": "worktree.set#1",
-      "ordinal": 4,
-      "args": [
-        {
-          "name": "method",
-          "value": "worktree.set"
-        },
-        {
-          "name": "params",
-          "value": {
-            "isPinned": true,
-            "worktree": "id:wt-1"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "$rpc": "absent"
-          }
-        }
-      ],
-      "settlement": {
-        "status": "fulfilled",
-        "startedAt": 0,
-        "settledAt": 0,
-        "value": {
-          "error": {
-            "code": "method_not_found",
-            "message": "Unknown method"
-          },
-          "id": "frame-1",
-          "ok": false
-        }
-      }
-    },
-    "38ff2d87e8b1": {
-      "name": "worktree.set#1",
-      "ordinal": 4,
-      "args": [
-        {
-          "name": "method",
-          "value": "worktree.set"
-        },
-        {
-          "name": "params",
-          "value": {
-            "isPinned": true,
-            "worktree": "id:wt-1"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "$rpc": "absent"
-          }
-        }
-      ],
-      "settlement": {
-        "status": "fulfilled",
-        "startedAt": 0,
-        "settledAt": 0,
-        "value": {
-          "error": {
-            "code": "refused",
-            "message": ""
-          },
-          "id": "frame-1",
-          "ok": false
-        }
-      }
+    "4024ae78d9c0": {
+      "name": "worktrees",
+      "ordinal": 11,
+      "value": []
     },
     "40f6e6f5e2cd": {
       "name": "worktree.activate#1",
@@ -316,15 +97,7 @@
       "ordinal": 8,
       "json": "{\"id\":\"frame-2\",\"deviceToken\":\"recording-device\",\"method\":\"worktree.activate\",\"params\":{\"worktree\":\"id:wt-1\",\"notifyClients\":false,\"navigation\":\"caller\"}}"
     },
-    "6e959a9dd70e": {
-      "confirmRemoveHost": false,
-      "lastKnownWorktrees": [],
-      "optimisticActiveWorktreeIdentity": "|wt-1",
-      "pinnedIds": ["wt-1"],
-      "routeActionState": {},
-      "worktrees": []
-    },
-    "74a52ecbdd8d": {
+    "48d3f97c9a75": {
       "name": "worktree.set#1",
       "ordinal": 4,
       "args": [
@@ -342,7 +115,141 @@
         {
           "name": "options",
           "value": {
-            "$rpc": "absent"
+            "failWhenDisconnected": true
+          }
+        }
+      ],
+      "settlement": {
+        "status": "pending",
+        "startedAt": 0
+      }
+    },
+    "577dcc41302e": {
+      "name": "worktree.set#1",
+      "ordinal": 4,
+      "args": [
+        {
+          "name": "method",
+          "value": "worktree.set"
+        },
+        {
+          "name": "params",
+          "value": {
+            "isPinned": true,
+            "worktree": "id:wt-1"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "failWhenDisconnected": true
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "error": {
+            "code": "refused",
+            "message": "outer refused"
+          },
+          "id": "frame-1",
+          "ok": false
+        }
+      }
+    },
+    "5acd42a234f1": {
+      "name": "worktree.set#1",
+      "ordinal": 4,
+      "args": [
+        {
+          "name": "method",
+          "value": "worktree.set"
+        },
+        {
+          "name": "params",
+          "value": {
+            "isPinned": true,
+            "worktree": "id:wt-1"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "failWhenDisconnected": true
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "error": {
+            "code": "method_not_found",
+            "message": "Unknown method"
+          },
+          "id": "frame-1",
+          "ok": false
+        }
+      }
+    },
+    "5fd2e1ba9cae": {
+      "name": "worktree.set#1",
+      "ordinal": 4,
+      "args": [
+        {
+          "name": "method",
+          "value": "worktree.set"
+        },
+        {
+          "name": "params",
+          "value": {
+            "isPinned": true,
+            "worktree": "id:wt-1"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "failWhenDisconnected": true
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "id": "frame-1",
+          "ok": true,
+          "result": {
+            "$rpc": "null"
+          }
+        }
+      }
+    },
+    "78a0206da711": {
+      "name": "worktree.set#1",
+      "ordinal": 4,
+      "args": [
+        {
+          "name": "method",
+          "value": "worktree.set"
+        },
+        {
+          "name": "params",
+          "value": {
+            "isPinned": true,
+            "worktree": "id:wt-1"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "failWhenDisconnected": true
           }
         }
       ],
@@ -357,11 +264,12 @@
         }
       }
     },
-    "9270aeb7d9c6": {
-      "status": "pending",
-      "startedAt": 0
+    "7a2251b6d74d": {
+      "name": "worktree.rm#1",
+      "ordinal": 10,
+      "json": "{\"id\":\"frame-3\",\"deviceToken\":\"recording-device\",\"method\":\"worktree.rm\",\"params\":{\"worktree\":\"id:wt-1\",\"force\":true}}"
     },
-    "92e7c2e2b918": {
+    "7e0db7008cd9": {
       "name": "worktree.set#1",
       "ordinal": 4,
       "args": [
@@ -379,7 +287,7 @@
         {
           "name": "options",
           "value": {
-            "$rpc": "absent"
+            "failWhenDisconnected": true
           }
         }
       ],
@@ -389,21 +297,54 @@
         "settledAt": 0,
         "value": {
           "id": "frame-1",
-          "ok": true
+          "ok": true,
+          "result": {
+            "error": "refused"
+          }
         }
       }
     },
-    "989153283864": {
-      "name": "worktrees",
-      "ordinal": 9,
-      "value": []
-    },
-    "9a2d39ba928f": {
+    "90b7342c4c57": {
       "name": "worktree.set#1",
-      "ordinal": 5,
-      "json": "{\"id\":\"frame-1\",\"deviceToken\":\"recording-device\",\"method\":\"worktree.set\",\"params\":{\"worktree\":\"id:wt-1\",\"isPinned\":true}}"
+      "ordinal": 4,
+      "args": [
+        {
+          "name": "method",
+          "value": "worktree.set"
+        },
+        {
+          "name": "params",
+          "value": {
+            "isPinned": true,
+            "worktree": "id:wt-1"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "failWhenDisconnected": true
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "id": "frame-1",
+          "ok": true,
+          "result": {
+            "ok": true
+          }
+        }
+      }
     },
-    "9a9b0d6699b2": {
+    "9270aeb7d9c6": {
+      "status": "pending",
+      "startedAt": 0
+    },
+    "96aaa7699074": {
+      "actionError": "",
       "confirmRemoveHost": false,
       "lastKnownWorktrees": [
         {
@@ -447,40 +388,55 @@
         }
       ]
     },
-    "a0224ad477f4": {
+    "9a2d39ba928f": {
       "name": "worktree.set#1",
-      "ordinal": 4,
-      "args": [
+      "ordinal": 5,
+      "json": "{\"id\":\"frame-1\",\"deviceToken\":\"recording-device\",\"method\":\"worktree.set\",\"params\":{\"worktree\":\"id:wt-1\",\"isPinned\":true}}"
+    },
+    "a57aaf85720e": {
+      "actionError": "",
+      "confirmRemoveHost": false,
+      "lastKnownWorktrees": [
         {
-          "name": "method",
-          "value": "worktree.set"
-        },
-        {
-          "name": "params",
-          "value": {
-            "isPinned": true,
-            "worktree": "id:wt-1"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "$rpc": "absent"
-          }
+          "branch": "feature/pin",
+          "displayName": "marlin",
+          "hasAttachedPty": false,
+          "isPinned": true,
+          "linkedPR": {
+            "$rpc": "null"
+          },
+          "liveTerminalCount": 0,
+          "path": "/repos/marlin/wt-1",
+          "preview": "",
+          "repo": "marlin",
+          "repoId": "repo-1",
+          "unread": false,
+          "worktreeId": "wt-1"
         }
       ],
-      "settlement": {
-        "status": "rejected",
-        "startedAt": 0,
-        "settledAt": 0,
-        "error": {
-          "category": "Error",
-          "message": "",
-          "isRpcDeliveryUnknown": true
+      "optimisticActiveWorktreeIdentity": "|wt-1",
+      "pinnedIds": ["wt-1"],
+      "routeActionState": {},
+      "worktrees": [
+        {
+          "branch": "feature/pin",
+          "displayName": "marlin",
+          "hasAttachedPty": false,
+          "isPinned": true,
+          "linkedPR": {
+            "$rpc": "null"
+          },
+          "liveTerminalCount": 0,
+          "path": "/repos/marlin/wt-1",
+          "preview": "",
+          "repo": "marlin",
+          "repoId": "repo-1",
+          "unread": false,
+          "worktreeId": "wt-1"
         }
-      }
+      ]
     },
-    "ab935dad4cfb": {
+    "b02b4e18bbb3": {
       "name": "worktree.set#1",
       "ordinal": 4,
       "args": [
@@ -498,34 +454,7 @@
         {
           "name": "options",
           "value": {
-            "$rpc": "absent"
-          }
-        }
-      ],
-      "settlement": {
-        "status": "pending",
-        "startedAt": 0
-      }
-    },
-    "ad7a8aaf8fb6": {
-      "name": "worktree.set#1",
-      "ordinal": 4,
-      "args": [
-        {
-          "name": "method",
-          "value": "worktree.set"
-        },
-        {
-          "name": "params",
-          "value": {
-            "isPinned": true,
-            "worktree": "id:wt-1"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "$rpc": "absent"
+            "failWhenDisconnected": true
           }
         }
       ],
@@ -536,10 +465,47 @@
         "value": {
           "error": {
             "code": "refused",
-            "message": "outer refused"
+            "message": ""
           },
           "id": "frame-1",
           "ok": false
+        }
+      }
+    },
+    "c0ed9523645b": {
+      "name": "lastKnownWorktrees",
+      "ordinal": 12,
+      "value": []
+    },
+    "c30a18f6f699": {
+      "name": "worktree.set#1",
+      "ordinal": 4,
+      "args": [
+        {
+          "name": "method",
+          "value": "worktree.set"
+        },
+        {
+          "name": "params",
+          "value": {
+            "isPinned": true,
+            "worktree": "id:wt-1"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "failWhenDisconnected": true
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "id": "frame-1",
+          "ok": true
         }
       }
     },
@@ -565,6 +531,113 @@
         }
       ]
     },
+    "cea5eb1caacf": {
+      "name": "worktree.set#1",
+      "ordinal": 4,
+      "args": [
+        {
+          "name": "method",
+          "value": "worktree.set"
+        },
+        {
+          "name": "params",
+          "value": {
+            "isPinned": true,
+            "worktree": "id:wt-1"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "failWhenDisconnected": true
+          }
+        }
+      ],
+      "settlement": {
+        "status": "rejected",
+        "startedAt": 0,
+        "settledAt": 0,
+        "error": {
+          "category": "Error",
+          "message": "",
+          "isRpcDeliveryUnknown": true
+        }
+      }
+    },
+    "d094e00bd05d": {
+      "name": "worktree.set#1",
+      "ordinal": 4,
+      "args": [
+        {
+          "name": "method",
+          "value": "worktree.set"
+        },
+        {
+          "name": "params",
+          "value": {
+            "isPinned": true,
+            "worktree": "id:wt-1"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "failWhenDisconnected": true
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "id": "frame-1",
+          "ok": true,
+          "result": {
+            "error": "inner refused",
+            "ok": false
+          }
+        }
+      }
+    },
+    "d96729f27657": {
+      "name": "worktree.set#1",
+      "ordinal": 4,
+      "args": [
+        {
+          "name": "method",
+          "value": "worktree.set"
+        },
+        {
+          "name": "params",
+          "value": {
+            "isPinned": true,
+            "worktree": "id:wt-1"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "failWhenDisconnected": true
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "id": "frame-1",
+          "ok": true,
+          "result": {
+            "error": {
+              "message": "inner refused"
+            },
+            "ok": false
+          }
+        }
+      }
+    },
     "da6c9e1a507d": {
       "name": "lastKnownWorktrees",
       "ordinal": 2,
@@ -587,17 +660,9 @@
         }
       ]
     },
-    "eb79a9b3682a": {
-      "status": "fulfilled",
-      "startedAt": 0,
-      "settledAt": 0,
-      "value": {
-        "$rpc": "undefined"
-      }
-    },
-    "ec185de41563": {
+    "db8aaacc4a8a": {
       "name": "worktree.rm#1",
-      "ordinal": 11,
+      "ordinal": 9,
       "args": [
         {
           "name": "method",
@@ -613,7 +678,8 @@
         {
           "name": "options",
           "value": {
-            "$rpc": "absent"
+            "failWhenDisconnected": true,
+            "timeoutMs": 180000
           }
         }
       ],
@@ -630,31 +696,12 @@
         }
       }
     },
-    "f2dc0532d090": {
-      "name": "worktree.rm#1",
-      "ordinal": 11,
-      "args": [
-        {
-          "name": "method",
-          "value": "worktree.rm"
-        },
-        {
-          "name": "params",
-          "value": {
-            "force": true,
-            "worktree": "id:wt-1"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "$rpc": "absent"
-          }
-        }
-      ],
-      "settlement": {
-        "status": "pending",
-        "startedAt": 0
+    "eb79a9b3682a": {
+      "status": "fulfilled",
+      "startedAt": 0,
+      "settledAt": 0,
+      "value": {
+        "$rpc": "undefined"
       }
     }
   },
@@ -664,497 +711,420 @@
       {
         "id": "host-worktree-actions-pin-open-delete.prelude:pin-optimistic",
         "observation": {
-          "sender": ["ab935dad4cfb"],
+          "sender": ["48d3f97c9a75"],
           "payloads": ["9a2d39ba928f"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "toggle-pin": "eb79a9b3682a"
           },
-          "state": "9a9b0d6699b2",
+          "state": "96aaa7699074",
           "effects": ["ca91c555e48e", "da6c9e1a507d", "14ce9f03298e"]
         }
       },
       {
         "id": "host-worktree-actions-pin-open-delete.normal:delete-optimistic",
         "observation": {
-          "sender": ["1c5bb0f1882e", "40f6e6f5e2cd", "f2dc0532d090"],
-          "payloads": ["9a2d39ba928f", "47602c8e53e9", "0eb00a9a894a"],
+          "sender": ["90b7342c4c57", "40f6e6f5e2cd", "3458bc6ee3cf"],
+          "payloads": ["9a2d39ba928f", "47602c8e53e9", "7a2251b6d74d"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "toggle-pin": "eb79a9b3682a",
             "open-session": "eb79a9b3682a",
             "delete": "9270aeb7d9c6"
           },
-          "state": "6e959a9dd70e",
-          "effects": [
-            "ca91c555e48e",
-            "da6c9e1a507d",
-            "14ce9f03298e",
-            "047f5e4dfc2b",
-            "989153283864",
-            "04adcc2c4239"
-          ]
+          "state": "a57aaf85720e",
+          "effects": ["ca91c555e48e", "da6c9e1a507d", "14ce9f03298e", "047f5e4dfc2b"]
         }
       },
       {
         "id": "host-worktree-actions-pin-open-delete.normal:settled",
         "observation": {
-          "sender": ["1c5bb0f1882e", "40f6e6f5e2cd", "ec185de41563"],
-          "payloads": ["9a2d39ba928f", "47602c8e53e9", "0eb00a9a894a"],
+          "sender": ["90b7342c4c57", "40f6e6f5e2cd", "db8aaacc4a8a"],
+          "payloads": ["9a2d39ba928f", "47602c8e53e9", "7a2251b6d74d"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "toggle-pin": "eb79a9b3682a",
             "open-session": "eb79a9b3682a",
             "delete": "eb79a9b3682a"
           },
-          "state": "6e959a9dd70e",
+          "state": "3594e9c90edf",
           "effects": [
             "ca91c555e48e",
             "da6c9e1a507d",
             "14ce9f03298e",
             "047f5e4dfc2b",
-            "989153283864",
-            "04adcc2c4239"
+            "4024ae78d9c0",
+            "c0ed9523645b"
           ]
         }
       },
       {
         "id": "host-worktree-actions-pin-open-delete.result-absent:delete-optimistic",
         "observation": {
-          "sender": ["92e7c2e2b918", "40f6e6f5e2cd", "f2dc0532d090"],
-          "payloads": ["9a2d39ba928f", "47602c8e53e9", "0eb00a9a894a"],
+          "sender": ["c30a18f6f699", "40f6e6f5e2cd", "3458bc6ee3cf"],
+          "payloads": ["9a2d39ba928f", "47602c8e53e9", "7a2251b6d74d"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "toggle-pin": "eb79a9b3682a",
             "open-session": "eb79a9b3682a",
             "delete": "9270aeb7d9c6"
           },
-          "state": "6e959a9dd70e",
-          "effects": [
-            "ca91c555e48e",
-            "da6c9e1a507d",
-            "14ce9f03298e",
-            "047f5e4dfc2b",
-            "989153283864",
-            "04adcc2c4239"
-          ]
+          "state": "a57aaf85720e",
+          "effects": ["ca91c555e48e", "da6c9e1a507d", "14ce9f03298e", "047f5e4dfc2b"]
         }
       },
       {
         "id": "host-worktree-actions-pin-open-delete.result-absent:settled",
         "observation": {
-          "sender": ["92e7c2e2b918", "40f6e6f5e2cd", "ec185de41563"],
-          "payloads": ["9a2d39ba928f", "47602c8e53e9", "0eb00a9a894a"],
+          "sender": ["c30a18f6f699", "40f6e6f5e2cd", "db8aaacc4a8a"],
+          "payloads": ["9a2d39ba928f", "47602c8e53e9", "7a2251b6d74d"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "toggle-pin": "eb79a9b3682a",
             "open-session": "eb79a9b3682a",
             "delete": "eb79a9b3682a"
           },
-          "state": "6e959a9dd70e",
+          "state": "3594e9c90edf",
           "effects": [
             "ca91c555e48e",
             "da6c9e1a507d",
             "14ce9f03298e",
             "047f5e4dfc2b",
-            "989153283864",
-            "04adcc2c4239"
+            "4024ae78d9c0",
+            "c0ed9523645b"
           ]
         }
       },
       {
         "id": "host-worktree-actions-pin-open-delete.result-null:delete-optimistic",
         "observation": {
-          "sender": ["1087ee04296d", "40f6e6f5e2cd", "f2dc0532d090"],
-          "payloads": ["9a2d39ba928f", "47602c8e53e9", "0eb00a9a894a"],
+          "sender": ["5fd2e1ba9cae", "40f6e6f5e2cd", "3458bc6ee3cf"],
+          "payloads": ["9a2d39ba928f", "47602c8e53e9", "7a2251b6d74d"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "toggle-pin": "eb79a9b3682a",
             "open-session": "eb79a9b3682a",
             "delete": "9270aeb7d9c6"
           },
-          "state": "6e959a9dd70e",
-          "effects": [
-            "ca91c555e48e",
-            "da6c9e1a507d",
-            "14ce9f03298e",
-            "047f5e4dfc2b",
-            "989153283864",
-            "04adcc2c4239"
-          ]
+          "state": "a57aaf85720e",
+          "effects": ["ca91c555e48e", "da6c9e1a507d", "14ce9f03298e", "047f5e4dfc2b"]
         }
       },
       {
         "id": "host-worktree-actions-pin-open-delete.result-null:settled",
         "observation": {
-          "sender": ["1087ee04296d", "40f6e6f5e2cd", "ec185de41563"],
-          "payloads": ["9a2d39ba928f", "47602c8e53e9", "0eb00a9a894a"],
+          "sender": ["5fd2e1ba9cae", "40f6e6f5e2cd", "db8aaacc4a8a"],
+          "payloads": ["9a2d39ba928f", "47602c8e53e9", "7a2251b6d74d"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "toggle-pin": "eb79a9b3682a",
             "open-session": "eb79a9b3682a",
             "delete": "eb79a9b3682a"
           },
-          "state": "6e959a9dd70e",
+          "state": "3594e9c90edf",
           "effects": [
             "ca91c555e48e",
             "da6c9e1a507d",
             "14ce9f03298e",
             "047f5e4dfc2b",
-            "989153283864",
-            "04adcc2c4239"
+            "4024ae78d9c0",
+            "c0ed9523645b"
           ]
         }
       },
       {
         "id": "host-worktree-actions-pin-open-delete.inner-ok-missing:delete-optimistic",
         "observation": {
-          "sender": ["268f33cbfe5e", "40f6e6f5e2cd", "f2dc0532d090"],
-          "payloads": ["9a2d39ba928f", "47602c8e53e9", "0eb00a9a894a"],
+          "sender": ["7e0db7008cd9", "40f6e6f5e2cd", "3458bc6ee3cf"],
+          "payloads": ["9a2d39ba928f", "47602c8e53e9", "7a2251b6d74d"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "toggle-pin": "eb79a9b3682a",
             "open-session": "eb79a9b3682a",
             "delete": "9270aeb7d9c6"
           },
-          "state": "6e959a9dd70e",
-          "effects": [
-            "ca91c555e48e",
-            "da6c9e1a507d",
-            "14ce9f03298e",
-            "047f5e4dfc2b",
-            "989153283864",
-            "04adcc2c4239"
-          ]
+          "state": "a57aaf85720e",
+          "effects": ["ca91c555e48e", "da6c9e1a507d", "14ce9f03298e", "047f5e4dfc2b"]
         }
       },
       {
         "id": "host-worktree-actions-pin-open-delete.inner-ok-missing:settled",
         "observation": {
-          "sender": ["268f33cbfe5e", "40f6e6f5e2cd", "ec185de41563"],
-          "payloads": ["9a2d39ba928f", "47602c8e53e9", "0eb00a9a894a"],
+          "sender": ["7e0db7008cd9", "40f6e6f5e2cd", "db8aaacc4a8a"],
+          "payloads": ["9a2d39ba928f", "47602c8e53e9", "7a2251b6d74d"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "toggle-pin": "eb79a9b3682a",
             "open-session": "eb79a9b3682a",
             "delete": "eb79a9b3682a"
           },
-          "state": "6e959a9dd70e",
+          "state": "3594e9c90edf",
           "effects": [
             "ca91c555e48e",
             "da6c9e1a507d",
             "14ce9f03298e",
             "047f5e4dfc2b",
-            "989153283864",
-            "04adcc2c4239"
+            "4024ae78d9c0",
+            "c0ed9523645b"
           ]
         }
       },
       {
         "id": "host-worktree-actions-pin-open-delete.inner-false-string-error:delete-optimistic",
         "observation": {
-          "sender": ["01ee62307265", "40f6e6f5e2cd", "f2dc0532d090"],
-          "payloads": ["9a2d39ba928f", "47602c8e53e9", "0eb00a9a894a"],
+          "sender": ["d094e00bd05d", "40f6e6f5e2cd", "3458bc6ee3cf"],
+          "payloads": ["9a2d39ba928f", "47602c8e53e9", "7a2251b6d74d"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "toggle-pin": "eb79a9b3682a",
             "open-session": "eb79a9b3682a",
             "delete": "9270aeb7d9c6"
           },
-          "state": "6e959a9dd70e",
-          "effects": [
-            "ca91c555e48e",
-            "da6c9e1a507d",
-            "14ce9f03298e",
-            "047f5e4dfc2b",
-            "989153283864",
-            "04adcc2c4239"
-          ]
+          "state": "a57aaf85720e",
+          "effects": ["ca91c555e48e", "da6c9e1a507d", "14ce9f03298e", "047f5e4dfc2b"]
         }
       },
       {
         "id": "host-worktree-actions-pin-open-delete.inner-false-string-error:settled",
         "observation": {
-          "sender": ["01ee62307265", "40f6e6f5e2cd", "ec185de41563"],
-          "payloads": ["9a2d39ba928f", "47602c8e53e9", "0eb00a9a894a"],
+          "sender": ["d094e00bd05d", "40f6e6f5e2cd", "db8aaacc4a8a"],
+          "payloads": ["9a2d39ba928f", "47602c8e53e9", "7a2251b6d74d"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "toggle-pin": "eb79a9b3682a",
             "open-session": "eb79a9b3682a",
             "delete": "eb79a9b3682a"
           },
-          "state": "6e959a9dd70e",
+          "state": "3594e9c90edf",
           "effects": [
             "ca91c555e48e",
             "da6c9e1a507d",
             "14ce9f03298e",
             "047f5e4dfc2b",
-            "989153283864",
-            "04adcc2c4239"
+            "4024ae78d9c0",
+            "c0ed9523645b"
           ]
         }
       },
       {
         "id": "host-worktree-actions-pin-open-delete.inner-false-object-error:delete-optimistic",
         "observation": {
-          "sender": ["0a3047808458", "40f6e6f5e2cd", "f2dc0532d090"],
-          "payloads": ["9a2d39ba928f", "47602c8e53e9", "0eb00a9a894a"],
+          "sender": ["d96729f27657", "40f6e6f5e2cd", "3458bc6ee3cf"],
+          "payloads": ["9a2d39ba928f", "47602c8e53e9", "7a2251b6d74d"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "toggle-pin": "eb79a9b3682a",
             "open-session": "eb79a9b3682a",
             "delete": "9270aeb7d9c6"
           },
-          "state": "6e959a9dd70e",
-          "effects": [
-            "ca91c555e48e",
-            "da6c9e1a507d",
-            "14ce9f03298e",
-            "047f5e4dfc2b",
-            "989153283864",
-            "04adcc2c4239"
-          ]
+          "state": "a57aaf85720e",
+          "effects": ["ca91c555e48e", "da6c9e1a507d", "14ce9f03298e", "047f5e4dfc2b"]
         }
       },
       {
         "id": "host-worktree-actions-pin-open-delete.inner-false-object-error:settled",
         "observation": {
-          "sender": ["0a3047808458", "40f6e6f5e2cd", "ec185de41563"],
-          "payloads": ["9a2d39ba928f", "47602c8e53e9", "0eb00a9a894a"],
+          "sender": ["d96729f27657", "40f6e6f5e2cd", "db8aaacc4a8a"],
+          "payloads": ["9a2d39ba928f", "47602c8e53e9", "7a2251b6d74d"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "toggle-pin": "eb79a9b3682a",
             "open-session": "eb79a9b3682a",
             "delete": "eb79a9b3682a"
           },
-          "state": "6e959a9dd70e",
+          "state": "3594e9c90edf",
           "effects": [
             "ca91c555e48e",
             "da6c9e1a507d",
             "14ce9f03298e",
             "047f5e4dfc2b",
-            "989153283864",
-            "04adcc2c4239"
+            "4024ae78d9c0",
+            "c0ed9523645b"
           ]
         }
       },
       {
         "id": "host-worktree-actions-pin-open-delete.outer-refused:delete-optimistic",
         "observation": {
-          "sender": ["ad7a8aaf8fb6", "40f6e6f5e2cd", "f2dc0532d090"],
-          "payloads": ["9a2d39ba928f", "47602c8e53e9", "0eb00a9a894a"],
+          "sender": ["577dcc41302e", "40f6e6f5e2cd", "3458bc6ee3cf"],
+          "payloads": ["9a2d39ba928f", "47602c8e53e9", "7a2251b6d74d"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "toggle-pin": "eb79a9b3682a",
             "open-session": "eb79a9b3682a",
             "delete": "9270aeb7d9c6"
           },
-          "state": "6e959a9dd70e",
-          "effects": [
-            "ca91c555e48e",
-            "da6c9e1a507d",
-            "14ce9f03298e",
-            "047f5e4dfc2b",
-            "989153283864",
-            "04adcc2c4239"
-          ]
+          "state": "a57aaf85720e",
+          "effects": ["ca91c555e48e", "da6c9e1a507d", "14ce9f03298e", "047f5e4dfc2b"]
         }
       },
       {
         "id": "host-worktree-actions-pin-open-delete.outer-refused:settled",
         "observation": {
-          "sender": ["ad7a8aaf8fb6", "40f6e6f5e2cd", "ec185de41563"],
-          "payloads": ["9a2d39ba928f", "47602c8e53e9", "0eb00a9a894a"],
+          "sender": ["577dcc41302e", "40f6e6f5e2cd", "db8aaacc4a8a"],
+          "payloads": ["9a2d39ba928f", "47602c8e53e9", "7a2251b6d74d"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "toggle-pin": "eb79a9b3682a",
             "open-session": "eb79a9b3682a",
             "delete": "eb79a9b3682a"
           },
-          "state": "6e959a9dd70e",
+          "state": "3594e9c90edf",
           "effects": [
             "ca91c555e48e",
             "da6c9e1a507d",
             "14ce9f03298e",
             "047f5e4dfc2b",
-            "989153283864",
-            "04adcc2c4239"
+            "4024ae78d9c0",
+            "c0ed9523645b"
           ]
         }
       },
       {
         "id": "host-worktree-actions-pin-open-delete.outer-refused-no-message:delete-optimistic",
         "observation": {
-          "sender": ["38ff2d87e8b1", "40f6e6f5e2cd", "f2dc0532d090"],
-          "payloads": ["9a2d39ba928f", "47602c8e53e9", "0eb00a9a894a"],
+          "sender": ["b02b4e18bbb3", "40f6e6f5e2cd", "3458bc6ee3cf"],
+          "payloads": ["9a2d39ba928f", "47602c8e53e9", "7a2251b6d74d"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "toggle-pin": "eb79a9b3682a",
             "open-session": "eb79a9b3682a",
             "delete": "9270aeb7d9c6"
           },
-          "state": "6e959a9dd70e",
-          "effects": [
-            "ca91c555e48e",
-            "da6c9e1a507d",
-            "14ce9f03298e",
-            "047f5e4dfc2b",
-            "989153283864",
-            "04adcc2c4239"
-          ]
+          "state": "a57aaf85720e",
+          "effects": ["ca91c555e48e", "da6c9e1a507d", "14ce9f03298e", "047f5e4dfc2b"]
         }
       },
       {
         "id": "host-worktree-actions-pin-open-delete.outer-refused-no-message:settled",
         "observation": {
-          "sender": ["38ff2d87e8b1", "40f6e6f5e2cd", "ec185de41563"],
-          "payloads": ["9a2d39ba928f", "47602c8e53e9", "0eb00a9a894a"],
+          "sender": ["b02b4e18bbb3", "40f6e6f5e2cd", "db8aaacc4a8a"],
+          "payloads": ["9a2d39ba928f", "47602c8e53e9", "7a2251b6d74d"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "toggle-pin": "eb79a9b3682a",
             "open-session": "eb79a9b3682a",
             "delete": "eb79a9b3682a"
           },
-          "state": "6e959a9dd70e",
+          "state": "3594e9c90edf",
           "effects": [
             "ca91c555e48e",
             "da6c9e1a507d",
             "14ce9f03298e",
             "047f5e4dfc2b",
-            "989153283864",
-            "04adcc2c4239"
+            "4024ae78d9c0",
+            "c0ed9523645b"
           ]
         }
       },
       {
         "id": "host-worktree-actions-pin-open-delete.method-not-found:delete-optimistic",
         "observation": {
-          "sender": ["33ef7c1e7ddd", "40f6e6f5e2cd", "f2dc0532d090"],
-          "payloads": ["9a2d39ba928f", "47602c8e53e9", "0eb00a9a894a"],
+          "sender": ["5acd42a234f1", "40f6e6f5e2cd", "3458bc6ee3cf"],
+          "payloads": ["9a2d39ba928f", "47602c8e53e9", "7a2251b6d74d"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "toggle-pin": "eb79a9b3682a",
             "open-session": "eb79a9b3682a",
             "delete": "9270aeb7d9c6"
           },
-          "state": "6e959a9dd70e",
-          "effects": [
-            "ca91c555e48e",
-            "da6c9e1a507d",
-            "14ce9f03298e",
-            "047f5e4dfc2b",
-            "989153283864",
-            "04adcc2c4239"
-          ]
+          "state": "a57aaf85720e",
+          "effects": ["ca91c555e48e", "da6c9e1a507d", "14ce9f03298e", "047f5e4dfc2b"]
         }
       },
       {
         "id": "host-worktree-actions-pin-open-delete.method-not-found:settled",
         "observation": {
-          "sender": ["33ef7c1e7ddd", "40f6e6f5e2cd", "ec185de41563"],
-          "payloads": ["9a2d39ba928f", "47602c8e53e9", "0eb00a9a894a"],
+          "sender": ["5acd42a234f1", "40f6e6f5e2cd", "db8aaacc4a8a"],
+          "payloads": ["9a2d39ba928f", "47602c8e53e9", "7a2251b6d74d"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "toggle-pin": "eb79a9b3682a",
             "open-session": "eb79a9b3682a",
             "delete": "eb79a9b3682a"
           },
-          "state": "6e959a9dd70e",
+          "state": "3594e9c90edf",
           "effects": [
             "ca91c555e48e",
             "da6c9e1a507d",
             "14ce9f03298e",
             "047f5e4dfc2b",
-            "989153283864",
-            "04adcc2c4239"
+            "4024ae78d9c0",
+            "c0ed9523645b"
           ]
         }
       },
       {
         "id": "host-worktree-actions-pin-open-delete.transport-rejection:delete-optimistic",
         "observation": {
-          "sender": ["74a52ecbdd8d", "40f6e6f5e2cd", "f2dc0532d090"],
-          "payloads": ["9a2d39ba928f", "47602c8e53e9", "0eb00a9a894a"],
+          "sender": ["78a0206da711", "40f6e6f5e2cd", "3458bc6ee3cf"],
+          "payloads": ["9a2d39ba928f", "47602c8e53e9", "7a2251b6d74d"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "toggle-pin": "eb79a9b3682a",
             "open-session": "eb79a9b3682a",
             "delete": "9270aeb7d9c6"
           },
-          "state": "6e959a9dd70e",
-          "effects": [
-            "ca91c555e48e",
-            "da6c9e1a507d",
-            "14ce9f03298e",
-            "047f5e4dfc2b",
-            "989153283864",
-            "04adcc2c4239"
-          ]
+          "state": "a57aaf85720e",
+          "effects": ["ca91c555e48e", "da6c9e1a507d", "14ce9f03298e", "047f5e4dfc2b"]
         }
       },
       {
         "id": "host-worktree-actions-pin-open-delete.transport-rejection:settled",
         "observation": {
-          "sender": ["74a52ecbdd8d", "40f6e6f5e2cd", "ec185de41563"],
-          "payloads": ["9a2d39ba928f", "47602c8e53e9", "0eb00a9a894a"],
+          "sender": ["78a0206da711", "40f6e6f5e2cd", "db8aaacc4a8a"],
+          "payloads": ["9a2d39ba928f", "47602c8e53e9", "7a2251b6d74d"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "toggle-pin": "eb79a9b3682a",
             "open-session": "eb79a9b3682a",
             "delete": "eb79a9b3682a"
           },
-          "state": "6e959a9dd70e",
+          "state": "3594e9c90edf",
           "effects": [
             "ca91c555e48e",
             "da6c9e1a507d",
             "14ce9f03298e",
             "047f5e4dfc2b",
-            "989153283864",
-            "04adcc2c4239"
+            "4024ae78d9c0",
+            "c0ed9523645b"
           ]
         }
       },
       {
         "id": "host-worktree-actions-pin-open-delete.transport-rejection-no-message:delete-optimistic",
         "observation": {
-          "sender": ["a0224ad477f4", "40f6e6f5e2cd", "f2dc0532d090"],
-          "payloads": ["9a2d39ba928f", "47602c8e53e9", "0eb00a9a894a"],
+          "sender": ["cea5eb1caacf", "40f6e6f5e2cd", "3458bc6ee3cf"],
+          "payloads": ["9a2d39ba928f", "47602c8e53e9", "7a2251b6d74d"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "toggle-pin": "eb79a9b3682a",
             "open-session": "eb79a9b3682a",
             "delete": "9270aeb7d9c6"
           },
-          "state": "6e959a9dd70e",
-          "effects": [
-            "ca91c555e48e",
-            "da6c9e1a507d",
-            "14ce9f03298e",
-            "047f5e4dfc2b",
-            "989153283864",
-            "04adcc2c4239"
-          ]
+          "state": "a57aaf85720e",
+          "effects": ["ca91c555e48e", "da6c9e1a507d", "14ce9f03298e", "047f5e4dfc2b"]
         }
       },
       {
         "id": "host-worktree-actions-pin-open-delete.transport-rejection-no-message:settled",
         "observation": {
-          "sender": ["a0224ad477f4", "40f6e6f5e2cd", "ec185de41563"],
-          "payloads": ["9a2d39ba928f", "47602c8e53e9", "0eb00a9a894a"],
+          "sender": ["cea5eb1caacf", "40f6e6f5e2cd", "db8aaacc4a8a"],
+          "payloads": ["9a2d39ba928f", "47602c8e53e9", "7a2251b6d74d"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "toggle-pin": "eb79a9b3682a",
             "open-session": "eb79a9b3682a",
             "delete": "eb79a9b3682a"
           },
-          "state": "6e959a9dd70e",
+          "state": "3594e9c90edf",
           "effects": [
             "ca91c555e48e",
             "da6c9e1a507d",
             "14ce9f03298e",
             "047f5e4dfc2b",
-            "989153283864",
-            "04adcc2c4239"
+            "4024ae78d9c0",
+            "c0ed9523645b"
           ]
         }
       }

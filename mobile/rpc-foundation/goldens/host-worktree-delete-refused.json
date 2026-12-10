@@ -4,9 +4,9 @@
   "family": "host.worktree-actions",
   "namedDeltas": [],
   "values": {
-    "145530c614fb": {
+    "17dea912b628": {
       "name": "worktree.rm#1",
-      "ordinal": 3,
+      "ordinal": 1,
       "args": [
         {
           "name": "method",
@@ -22,7 +22,41 @@
         {
           "name": "options",
           "value": {
-            "$rpc": "absent"
+            "failWhenDisconnected": true,
+            "timeoutMs": 180000
+          }
+        }
+      ],
+      "settlement": {
+        "status": "pending",
+        "startedAt": 0
+      }
+    },
+    "54b07a38330f": {
+      "name": "worktree.rm#1",
+      "ordinal": 2,
+      "json": "{\"id\":\"frame-1\",\"deviceToken\":\"recording-device\",\"method\":\"worktree.rm\",\"params\":{\"worktree\":\"id:wt-1\",\"force\":true}}"
+    },
+    "7699eeb791a8": {
+      "name": "worktree.rm#1",
+      "ordinal": 1,
+      "args": [
+        {
+          "name": "method",
+          "value": "worktree.rm"
+        },
+        {
+          "name": "params",
+          "value": {
+            "force": true,
+            "worktree": "id:wt-1"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "failWhenDisconnected": true,
+            "timeoutMs": 180000
           }
         }
       ],
@@ -40,107 +74,17 @@
         }
       }
     },
-    "192bfc4c6eac": {
-      "name": "worktree.rm#1",
-      "ordinal": 4,
-      "json": "{\"id\":\"frame-1\",\"deviceToken\":\"recording-device\",\"method\":\"worktree.rm\",\"params\":{\"worktree\":\"id:wt-1\",\"force\":true}}"
-    },
-    "4da755eea670": {
-      "name": "worktree.rm#1",
-      "ordinal": 3,
-      "args": [
-        {
-          "name": "method",
-          "value": "worktree.rm"
-        },
-        {
-          "name": "params",
-          "value": {
-            "force": true,
-            "worktree": "id:wt-1"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "$rpc": "absent"
-          }
-        }
-      ],
-      "settlement": {
-        "status": "pending",
-        "startedAt": 0
-      }
-    },
-    "50378a292ce7": {
-      "name": "worktrees",
-      "ordinal": 5,
-      "value": [
-        {
-          "branch": "feature/pin",
-          "displayName": "marlin",
-          "hasAttachedPty": false,
-          "isPinned": false,
-          "linkedPR": {
-            "$rpc": "null"
-          },
-          "liveTerminalCount": 0,
-          "path": "/repos/marlin/wt-1",
-          "preview": "",
-          "repo": "marlin",
-          "repoId": "repo-1",
-          "unread": false,
-          "worktreeId": "wt-1"
-        }
-      ]
-    },
-    "753a3ae9bdd7": {
-      "name": "lastKnownWorktrees",
-      "ordinal": 6,
-      "value": [
-        {
-          "branch": "feature/pin",
-          "displayName": "marlin",
-          "hasAttachedPty": false,
-          "isPinned": false,
-          "linkedPR": {
-            "$rpc": "null"
-          },
-          "liveTerminalCount": 0,
-          "path": "/repos/marlin/wt-1",
-          "preview": "",
-          "repo": "marlin",
-          "repoId": "repo-1",
-          "unread": false,
-          "worktreeId": "wt-1"
-        }
-      ]
-    },
-    "7a68c6ea2c44": {
-      "name": "lastKnownWorktrees",
-      "ordinal": 2,
-      "value": []
-    },
-    "8056533b940f": {
-      "confirmRemoveHost": false,
-      "lastKnownWorktrees": [],
-      "optimisticActiveWorktreeIdentity": {
-        "$rpc": "null"
-      },
-      "pinnedIds": [],
-      "routeActionState": {},
-      "worktrees": []
-    },
-    "8f27c443230b": {
-      "name": "worktrees",
-      "ordinal": 1,
-      "value": []
-    },
     "9270aeb7d9c6": {
       "status": "pending",
       "startedAt": 0
     },
-    "bcb66b345fcd": {
+    "9acd274d977d": {
+      "name": "actionError",
+      "ordinal": 3,
+      "value": "Worktree is busy"
+    },
+    "abb46d14e3e4": {
+      "actionError": "",
       "confirmRemoveHost": false,
       "lastKnownWorktrees": [
         {
@@ -191,6 +135,51 @@
       "value": {
         "$rpc": "undefined"
       }
+    },
+    "f0e6d9448d4c": {
+      "actionError": "Worktree is busy",
+      "confirmRemoveHost": false,
+      "lastKnownWorktrees": [
+        {
+          "branch": "feature/pin",
+          "displayName": "marlin",
+          "hasAttachedPty": false,
+          "isPinned": false,
+          "linkedPR": {
+            "$rpc": "null"
+          },
+          "liveTerminalCount": 0,
+          "path": "/repos/marlin/wt-1",
+          "preview": "",
+          "repo": "marlin",
+          "repoId": "repo-1",
+          "unread": false,
+          "worktreeId": "wt-1"
+        }
+      ],
+      "optimisticActiveWorktreeIdentity": {
+        "$rpc": "null"
+      },
+      "pinnedIds": [],
+      "routeActionState": {},
+      "worktrees": [
+        {
+          "branch": "feature/pin",
+          "displayName": "marlin",
+          "hasAttachedPty": false,
+          "isPinned": false,
+          "linkedPR": {
+            "$rpc": "null"
+          },
+          "liveTerminalCount": 0,
+          "path": "/repos/marlin/wt-1",
+          "preview": "",
+          "repo": "marlin",
+          "repoId": "repo-1",
+          "unread": false,
+          "worktreeId": "wt-1"
+        }
+      ]
     }
   },
   "recording": {
@@ -199,27 +188,27 @@
       {
         "id": "delete-optimistic",
         "observation": {
-          "sender": ["4da755eea670"],
-          "payloads": ["192bfc4c6eac"],
+          "sender": ["17dea912b628"],
+          "payloads": ["54b07a38330f"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "delete": "9270aeb7d9c6"
           },
-          "state": "8056533b940f",
-          "effects": ["8f27c443230b", "7a68c6ea2c44"]
+          "state": "abb46d14e3e4",
+          "effects": []
         }
       },
       {
         "id": "restored",
         "observation": {
-          "sender": ["145530c614fb"],
-          "payloads": ["192bfc4c6eac"],
+          "sender": ["7699eeb791a8"],
+          "payloads": ["54b07a38330f"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "delete": "eb79a9b3682a"
           },
-          "state": "bcb66b345fcd",
-          "effects": ["8f27c443230b", "7a68c6ea2c44", "50378a292ce7", "753a3ae9bdd7"]
+          "state": "f0e6d9448d4c",
+          "effects": ["9acd274d977d"]
         }
       }
     ]
