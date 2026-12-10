@@ -76,11 +76,15 @@ export type StructuredAgentSessionForkPorts = {
   /** Whether this chat's live agent copies its conversation. */
   canCopy: (record: AgentSessionRecord) => boolean
   /** Copies the chat's provider conversation; answers the copy. */
-  copy: (record: AgentSessionRecord) => Promise<StructuredAgentSessionForkCopy>
+  copy: (
+    record: AgentSessionRecord,
+    targetSessionId: string
+  ) => Promise<StructuredAgentSessionForkCopy>
   /** Deletes a copy no chat adopted; answers whether it is gone. */
   discardCopy: (
     record: AgentSessionRecord,
-    copy: StructuredAgentSessionForkCopy
+    copy: StructuredAgentSessionForkCopy,
+    targetSessionId: string
   ) => Promise<boolean>
   /** The chat's journal as it stands, for attributing the fork point and seeding a copy from it. */
   history: (sessionId: string) => Promise<readonly AgentJournalRenderItem[]>
@@ -159,18 +163,36 @@ export async function forkStructuredAgentSession(
     const hasSeededHistory = items.some(
       ({ body }) => body.kind === 'switch' && body.origin === 'fork'
     )
-    if (!completed && !hasSeededHistory && origin?.live !== false && ports.canCopy(record)) {
+    const isolated = record.provider === 'antigravity'
+    if (
+      !completed &&
+      !hasSeededHistory &&
+      origin?.live !== false &&
+      (!isolated || !fromItemId) &&
+      ports.canCopy(record)
+    ) {
       newSessionId = ports.newSessionId(record, record.provider)
-      copied = await ports.copy(record)
+      copied = await ports.copy(record, newSessionId)
+      const nativeHistory = isolated
+        ? seededFork(record, record.provider, items, undefined, null, newSessionId, true)
+        : undefined
       await ports.create({
         sessionId: newSessionId,
         record,
         providerSessionId: copied.providerSessionId,
-        // the native copy imports the provider's transcript, which holds no consult items
-        openingItems: [
+        openingItems: nativeHistory?.openingItems ?? [
           forkOpeningItem(record, params.fromItemId),
           ...forkedConsultItems(items, params.fromItemId, newSessionId)
-        ]
+        ],
+        ...(nativeHistory
+          ? {
+              seed: {
+                accountHome: record.accountHome,
+                liveSegmentId: nativeHistory.liveSegmentId,
+                dormantSegments: nativeHistory.dormantSegments
+              }
+            }
+          : {})
       })
     } else {
       const source = origin && !origin.live ? origin.dormant : record
@@ -217,8 +239,8 @@ export async function forkStructuredAgentSession(
     })
     // A refusal after the durable create (its tab unconfirmed) leaves a usable chat: that is the answer.
     if (!newSessionId || !ports.exists(newSessionId)) {
-      if (copied) {
-        await discardUnadoptedCopy(ports, record, copied)
+      if (copied && newSessionId) {
+        await discardUnadoptedCopy(ports, record, copied, newSessionId)
       }
       return { ok: false, reason: 'failed' }
     }
@@ -254,7 +276,8 @@ export async function forkStructuredAgentSession(
 async function discardUnadoptedCopy(
   ports: StructuredAgentSessionForkPorts,
   record: AgentSessionRecord,
-  copy: StructuredAgentSessionForkCopy
+  copy: StructuredAgentSessionForkCopy,
+  targetSessionId: string
 ): Promise<void> {
   const fields = {
     scope: 'agent-session-fork-copy-cleanup',
@@ -262,7 +285,7 @@ async function discardUnadoptedCopy(
     copySessionId: copy.providerSessionId
   }
   try {
-    if (!(await ports.discardCopy(record, copy))) {
+    if (!(await ports.discardCopy(record, copy, targetSessionId))) {
       ports.warn("the agent cannot delete a failed fork's conversation copy; it is kept", fields)
     }
   } catch (error) {
@@ -291,24 +314,32 @@ function hostPorts(
     record: (sessionId) => store.getRecord(sessionId),
     isWorking: (sessionId) => host.isWorking(sessionId),
     canCopy: (record) => structuredChatCopiesConversation(host.deps.adapter, record),
-    copy: async (record) => {
+    copy: async (record, targetSessionId) => {
       const history = structuredAgentRuntimeMetadata(record.provider)?.sessionHistory
       const head = agentSessionProviderHandleChainHead(record.providerHandleChain)
       if (!history || !head) {
         throw new Error('The chat has no provider conversation to copy.')
       }
-      const copied = await copyStructuredChatRecordConversation(record, history.rowSessionId(head))
+      const copied = await copyStructuredChatRecordConversation(
+        record,
+        history.rowSessionId(head),
+        targetSessionId
+      )
       if (!copied.forkedSession) {
         throw new Error('The agent made no copy of the conversation.')
       }
       const { sessionId, filePath } = copied.forkedSession
       return { providerSessionId: sessionId, ...(filePath ? { filePath } : {}) }
     },
-    discardCopy: (record, copy) =>
-      deleteStructuredChatRecordConversationCopy(record, {
-        sessionId: copy.providerSessionId,
-        ...(copy.filePath ? { filePath: copy.filePath } : {})
-      }),
+    discardCopy: (record, copy, targetSessionId) =>
+      deleteStructuredChatRecordConversationCopy(
+        record,
+        {
+          sessionId: copy.providerSessionId,
+          ...(copy.filePath ? { filePath: copy.filePath } : {})
+        },
+        targetSessionId
+      ),
     history: async (sessionId) => (await host.journalSnapshot(sessionId)).items,
     snapshot: host.journalSnapshot,
     askSideQuestion: async (sessionId, question) => {
@@ -368,9 +399,10 @@ function hostPorts(
     create: async (input) => {
       const { record } = input
       const agent = input.segment?.agent ?? record.provider
-      const resumeFrom = input.providerSessionId
-        ? { providerSessionId: input.providerSessionId }
-        : undefined
+      const resumeFrom =
+        input.providerSessionId && agent !== 'antigravity'
+          ? { providerSessionId: input.providerSessionId }
+          : undefined
       const source = input.segment ?? record
       const options = {
         ...source.options,
@@ -410,11 +442,30 @@ function hostPorts(
       if ('refusal' in prepared) {
         throw new Error(prepared.refusal.message)
       }
+      const isolatedAdoption =
+        agent === 'antigravity' && input.providerSessionId
+          ? {
+              providerHandle: {
+                transport: 'acp',
+                agent: 'antigravity' as const,
+                nativeId: input.providerSessionId
+              }
+            }
+          : undefined
       const result = await commitStructuredAgentSessionCreate({
         runtime: ctx.runtime,
         caller,
         prepared: {
           ...prepared,
+          ...(isolatedAdoption
+            ? {
+                attachParams: {
+                  ...prepared.attachParams,
+                  accountHome: record.accountHome,
+                  adopt: isolatedAdoption
+                }
+              }
+            : {}),
           openingItems: input.openingItems,
           ...(input.seed ? { foundingSeed: input.seed } : {})
         },

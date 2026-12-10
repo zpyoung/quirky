@@ -19,6 +19,9 @@ export function aiVaultSessionCliForkWorktreeId(
   if (!session.structuredSession || resume.disabled || !resume.worktreeId) {
     return null
   }
+  if (session.agent === 'antigravity' && !session.structuredSession.antigravityTerminalCopy) {
+    return null
+  }
   const providerSession = getAiVaultAgentProviderSession(session)
   return providerSession &&
     isResumableTuiAgent(session.agent) &&

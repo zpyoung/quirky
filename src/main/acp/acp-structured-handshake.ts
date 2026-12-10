@@ -26,6 +26,7 @@ import type { AcpStructuredOptions } from './acp-structured-options'
 import type { AcpStructuredPrompts } from './acp-structured-prompts'
 import type { AcpStructuredSessionAdapterDeps } from './acp-structured-session-adapter-deps'
 import { AcpStructuredTurns, type AcpStructuredTurnsDeps } from './acp-structured-turns'
+import { ACP_OPTION_WRITE_TIMEOUT_MS } from './acp-structured-session-adapter-deps'
 import {
   assertAcpStartingSession,
   isAcpReadySession,
@@ -63,11 +64,11 @@ export async function initializeAcpStructuredSession(
   const initialized = await connection.initialize()
   assertStarting()
   // Chosen here, on the machine Grok runs on, from the environment it was launched with.
-  const authMethodId = spec.authMethod?.({
+  const authMethodId = launch.spec.authMethod?.({
     advertised: (initialized.authMethods ?? []).map((method) => method.id),
     env: launch.env
   })
-  const setup = { authMethodId, resumePreference: spec.resumePreference }
+  const setup = { authMethodId, resumePreference: launch.spec.resumePreference }
   const resume = launch.resume
   const relay = connection.relay
   const kept = relay?.placement.reattaching === true
@@ -205,16 +206,33 @@ export async function initializeAcpStructuredSession(
     assertStarting()
     options.useAsMessageDefault()
   }
+  const resumeCursor = kept
+    ? undefined
+    : await launch.spec.configureStartupModel?.({
+        launch,
+        connection,
+        options,
+        signal: acquire.signal,
+        started: started.kind,
+        availableModels: started.response.models?.availableModels,
+        timeoutMs: deps.optionWriteTimeoutMs ?? ACP_OPTION_WRITE_TIMEOUT_MS
+      })
+  assertStarting()
   const link: AgentSessionProviderHandleLink | undefined = kept
     ? undefined
     : {
         linkId:
           deps.mintLinkId?.() ??
           `${spec.agent}-${acquire.fence}-${started.sessionId}`.slice(0, 128),
-        handle: { transport: ACP_HANDLE_TRANSPORT, agent: spec.agent, nativeId: started.sessionId },
         origin: started.kind === 'new' ? 'created' : 'resumed',
         mintedAtFence: acquire.fence,
         observedAt: now(),
+        handle: {
+          transport: ACP_HANDLE_TRANSPORT,
+          agent: spec.agent,
+          nativeId: started.sessionId,
+          ...(resumeCursor !== undefined ? { resumeCursor } : {})
+        },
         ...takeover
       }
   const reading = liveLane

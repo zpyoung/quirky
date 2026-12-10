@@ -106,7 +106,13 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
     permission: 'accounts-admin',
     params: null,
     handler: async (_, ctx) =>
-      startAntigravityChatSignIn(chatSignInHost(ctx.runtime), signInOwner(ctx))
+      startAntigravityChatSignIn(
+        {
+          ...chatSignInHost(ctx.runtime),
+          allowNativeSignIn: ctx.caller?.kind === 'desktop'
+        },
+        signInOwner(ctx)
+      )
   }),
   // A full snapshot on subscribe, then one per revision, until the transport closes.
   defineStreamingMethod({

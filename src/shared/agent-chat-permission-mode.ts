@@ -60,7 +60,8 @@ const ACP_CHAT_PERMISSION_MODES: AgentChatPermissionModeSupport = {
 
 // No Auto: the server has no reviewer that answers approvals for the person.
 const ANTIGRAVITY_CHAT_PERMISSION_MODES: AgentChatPermissionModeSupport = {
-  modes: ['ask', 'accept-edits', 'full-access']
+  modes: ['ask', 'accept-edits', 'full-access'],
+  localExplicitFullAccess: true
 }
 
 const KIMI_AND_COPILOT_CHAT_PERMISSION_MODES: AgentChatPermissionModeSupport = {

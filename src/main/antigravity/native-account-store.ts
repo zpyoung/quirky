@@ -96,7 +96,10 @@ export function createEncryptedAntigravityAccountStore(path: string): Antigravit
         const accounts = value.accounts.map((account): StoredAntigravityAccount => {
           const { id, email, subject, authMethod, createdAt, updatedAt, credentials } = account
           const credential = parseAntigravityNativeCredential(credentials)
-          if (credential.authMethod !== authMethod || credential.identity?.subject !== subject) {
+          if (
+            credential.authMethod !== authMethod ||
+            (credential.identity?.subject ?? null) !== subject
+          ) {
             throw new Error('inconsistent identity')
           }
           const usage =

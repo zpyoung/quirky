@@ -540,7 +540,7 @@ function normalized(value: string): string {
     .join('<node>')
     .split(process.cwd())
     .join('<repo>')
-    .replace(/(acp-temp[\\/]\w+[\\/]run-)\w+/, '$1<random>')
+    .replace(/(acp-temp[\\/][\w-]+[\\/]run-)\w+/, '$1<random>')
 }
 
 /** Keys whose value is the installed SDK's own, which a dependency bump changes. */

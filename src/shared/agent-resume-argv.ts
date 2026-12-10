@@ -111,6 +111,7 @@ const FORK_ARGV: Partial<
  *  it with a plain resume. A host whose agent does not advertise the copy refuses it. OpenCode 2.x
  *  lists its chats' conversations as `opencode2` rows. */
 const FORKS_THROUGH_CHAT: ReadonlySet<string> = new Set<ResumableTuiAgent>([
+  'antigravity',
   'opencode',
   'opencode2',
   'omp'

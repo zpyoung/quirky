@@ -14,6 +14,8 @@ import { AcpRpcError } from './acp-errors'
 import { acpAgentName } from './acp-structured-agent-definitions'
 import type { AcpStructuredConnection } from './acp-structured-connection'
 import type { AcpStructuredSessionAdapterDeps } from './acp-structured-session-adapter-deps'
+import type { AcpStoredSessionProcess } from './acp-session-store'
+import { prepareAcpLaunch } from './acp-structured-launch-preparation'
 
 class AcpCopyAccountMismatchError extends Error {
   constructor() {
@@ -30,6 +32,7 @@ export async function copyAcpConversation(
   >,
   input: {
     identity: AgentSessionJournalIdentity
+    targetSessionId?: string
     providerSessionId: string
     accountHome: AgentSessionAccountHome
   },
@@ -40,6 +43,7 @@ export async function copyAcpConversation(
   }
 ): Promise<AiVaultConversationCopy> {
   const name = acpAgentName(deps.spec.agent)
+  let slot: (AcpStoredSessionProcess & { finalize(id: string): Promise<void> }) | undefined
   const timeout = AbortSignal.timeout(options.timeoutMs ?? ACP_CONVERSATION_COPY_TIMEOUT_MS)
   const signal = options.signal ? AbortSignal.any([timeout, options.signal]) : timeout
   let connection: AcpStructuredConnection | null = null
@@ -52,9 +56,35 @@ export async function copyAcpConversation(
       )
     }
     signal.throwIfAborted()
-    const opened = await openCopyConnection(deps, input, signal, options.track)
-    connection = opened.connection
-    const { launch } = opened
+    const launch = await waitForPromiseWithSignal(deps.readLaunch(input.identity), signal)
+    await assertCopyAccountSelected(deps, input.accountHome, launch.env, signal)
+    if (launch.spec.sessionStore) {
+      await prepareAcpLaunch(
+        deps,
+        async () => launch,
+        () => signal.throwIfAborted()
+      )
+      slot = await launch.spec.sessionStore.prepareCopy({
+        dataDirectory: deps.dataDirectory,
+        sessionId: input.identity.sessionId,
+        providerSessionId: input.providerSessionId,
+        targetSessionId: input.targetSessionId,
+        launch,
+        assertCurrent: () => signal.throwIfAborted()
+      })
+    }
+    signal.throwIfAborted()
+    connection = deps.connect(
+      {
+        command: launch.command,
+        args: slot?.args ?? launch.args,
+        cwd: launch.cwd,
+        env: slot?.env ?? launch.env,
+        envToDelete: launch.envToDelete
+      },
+      { clientInfo: { name: 'quirky', version: '1' } }
+    )
+    options.track(connection)
     const sessionId = await waitForPromiseWithSignal(
       forkAdvertised(connection, input.providerSessionId, launch.cwd),
       signal
@@ -66,6 +96,15 @@ export async function copyAcpConversation(
     }
     if (sessionId === input.providerSessionId) {
       throw new Error('The agent returned the original conversation instead of a copy.')
+    }
+    if (slot) {
+      if (!(await connection.close().catch(() => false)) && !connection.exited) {
+        throw new Error(
+          'Could not stop the Antigravity copy process before saving the conversation.'
+        )
+      }
+      connection = null
+      await slot.finalize(sessionId)
     }
     const filePath =
       deps.spec.agent === 'omp'
@@ -99,7 +138,15 @@ export async function copyAcpConversation(
       { cause: error }
     )
   } finally {
-    await closeCopyConnection(deps, connection, input.identity.sessionId)
+    const closed = await closeCopyConnection(deps, connection, input.identity.sessionId)
+    if (slot) {
+      const { cleanup } = slot
+      if (connection && !connection.exited && !closed) {
+        connection.onExit(() => void cleanup())
+      } else {
+        await cleanup()
+      }
+    }
   }
 }
 
@@ -114,6 +161,7 @@ export async function deleteAcpConversationCopy(
   >,
   input: {
     identity: AgentSessionJournalIdentity
+    targetSessionId?: string
     copy: AiVaultConversationCopy
     accountHome: AgentSessionAccountHome
   },
@@ -123,6 +171,14 @@ export async function deleteAcpConversationCopy(
     track: (connection: AcpStructuredConnection) => void
   }
 ): Promise<boolean> {
+  if (deps.spec.sessionStore) {
+    options.signal?.throwIfAborted()
+    return deps.spec.sessionStore.deleteCopy({
+      dataDirectory: deps.dataDirectory,
+      targetSessionId: input.targetSessionId,
+      providerSessionId: input.copy.sessionId
+    })
+  }
   const timeout = AbortSignal.timeout(options.timeoutMs ?? ACP_CONVERSATION_COPY_TIMEOUT_MS)
   const signal = options.signal ? AbortSignal.any([timeout, options.signal]) : timeout
   let connection: AcpStructuredConnection | null = null
@@ -174,13 +230,15 @@ async function closeCopyConnection(
   deps: Pick<AcpStructuredSessionAdapterDeps, 'logger'>,
   connection: AcpStructuredConnection | null,
   sessionId: string
-): Promise<void> {
-  if (connection && !(await connection.close().catch(() => false))) {
-    deps.logger?.warn('ACP conversation copy child exit is unproven; retained for cleanup', {
-      scope: 'acp-conversation-copy',
-      sessionId
-    })
+): Promise<boolean> {
+  if (!connection || connection.exited || (await connection.close().catch(() => false))) {
+    return true
   }
+  deps.logger?.warn('ACP conversation copy child exit is unproven; retained for cleanup', {
+    scope: 'acp-conversation-copy',
+    sessionId
+  })
+  return connection.exited
 }
 
 async function forkAdvertised(
