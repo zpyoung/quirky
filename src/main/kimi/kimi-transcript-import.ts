@@ -47,7 +47,10 @@ export const KIMI_TRANSCRIPT_IMPORT = directoryTranscriptImport({
       return null
     }
     const wire = kimiPrimaryAgentWirePath(statePath, await readJsonObjectIfExists(statePath))
-    const admitted = await KIMI_TRANSCRIPT_IMPORT.admitTranscriptPath({ store, transcriptPath: wire })
+    const admitted = await KIMI_TRANSCRIPT_IMPORT.admitTranscriptPath({
+      store,
+      transcriptPath: wire
+    })
     return admitted && (await stat(admitted).catch(() => null))?.isFile() ? admitted : null
   }
 })

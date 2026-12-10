@@ -1,5 +1,6 @@
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { agentSessionSignInFor } from '../../shared/agent-session-sign-in'
 import type { AcpLaunchSpec } from '../acp/acp-launch-specs'
 import { COPILOT_ACP_DIALECT } from '../acp/acp-dialects/copilot-dialect'
 import { directoryAccountBinding } from '../acp/acp-account-binding'
@@ -18,7 +19,8 @@ export const COPILOT_LAUNCH_SPEC: AcpLaunchSpec = {
   agent: 'copilot',
   command: 'copilot',
   args: () => ['--acp'],
-  userLaunchArgs: (tokens, env) => resolveCopilotUserLaunchArgs(tokens, env.HOME?.trim() || homedir()),
+  userLaunchArgs: (tokens, env) =>
+    resolveCopilotUserLaunchArgs(tokens, env.HOME?.trim() || homedir()),
   env: {},
   scrubEnvironment: (env) => {
     for (const key of APPROVAL_ENV) {
@@ -27,7 +29,7 @@ export const COPILOT_LAUNCH_SPEC: AcpLaunchSpec = {
     return [...APPROVAL_ENV]
   },
   dialect: COPILOT_ACP_DIALECT,
-  loginCommand: ['copilot', 'login'],
+  loginCommand: agentSessionSignInFor('copilot')?.loginCommand ?? [],
   account: directoryAccountBinding('COPILOT_HOME', (homePath) => join(homePath, '.copilot')),
   installDirectories: ({ homePath }) => [join(homePath, '.local', 'bin')],
   // Earlier ACP sessions ignored managed enterprise settings.

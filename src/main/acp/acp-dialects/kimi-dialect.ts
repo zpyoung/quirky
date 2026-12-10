@@ -1,5 +1,8 @@
 import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
-import { ACP_FORM_ELICITATION_METHOD, acpFormElicitationPresentation } from '../acp-form-elicitation'
+import {
+  ACP_FORM_ELICITATION_METHOD,
+  acpFormElicitationPresentation
+} from '../acp-form-elicitation'
 import { readAcpPermissionRequest } from '../acp-permission-requests'
 import { acpPermissionPresentation } from '../acp-timeline-requests'
 import type { AcpDialect, AcpRequestPresentation } from './acp-dialect'

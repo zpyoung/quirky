@@ -143,11 +143,16 @@ export async function initializeAcpStructuredSession(
       const requested = mode.values[choice] ?? mode.values.ask
       if (kept) {
         if (launch.spec.dialect.permissionConfig && selector.current !== requested) {
-          throw new AgentSessionRelayAdoptionError('The kept agent permission mode does not match this chat')
+          throw new AgentSessionRelayAdoptionError(
+            'The kept agent permission mode does not match this chat'
+          )
         }
       } else if (!launch.spec.dialect.permissionConfig || selector.current !== requested) {
-        if (choice === 'auto' && selector.choices.length > 0 &&
-          !selector.choices.some((option) => option.value === requested)) {
+        if (
+          choice === 'auto' &&
+          selector.choices.length > 0 &&
+          !selector.choices.some((option) => option.value === requested)
+        ) {
           throw new Error(`${agentName} did not offer Auto approval`)
         }
         const { configOptions } = await connection.setConfigOption(selector.id, requested)

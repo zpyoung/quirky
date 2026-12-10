@@ -11,6 +11,7 @@ import type { HarnessSwitchAnswer } from '../../../native-chat/harness-switch/ha
 import { defineMethod } from '../core'
 import {
   requireInstalledStructuredHost,
+  requireStructuredAgentAudience,
   structuredCallerFor
 } from './structured-agent-session-gate'
 
@@ -20,6 +21,7 @@ export const STRUCTURED_AGENT_SESSION_SWITCH_METHODS = [
     permission: 'workspace',
     params: AgentSessionSwitchHarnessParams,
     handler: async (params, ctx): Promise<HarnessSwitchAnswer> => {
+      requireStructuredAgentAudience(ctx, params.agent)
       const host = await requireInstalledStructuredHost(ctx, params.envelope.sessionId)
       return host.switchHarness(structuredCallerFor(ctx), params, {
         resolveAccountHome: (agent) => ctx.runtime.resolveStructuredAgentAccountHome(agent),

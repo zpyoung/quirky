@@ -13,6 +13,7 @@ import {
   STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY,
   STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY
 } from './protocol-version'
+import { structuredChatEngineCapability } from './structured-agent-session-surface-capabilities'
 import type { TuiAgent } from './tui-agent'
 import type { WorkspaceLaunchKind } from './workspace-launch-kind'
 
@@ -88,8 +89,10 @@ export function resolveStructuredNativeChatSupport(
   if (input.hostCapabilities === null) {
     return { supported: false, blocker: 'runtime-capability-unknown' }
   }
+  const engineCapability = structuredChatEngineCapability(input.agent)
   if (
     !input.hostCapabilities.includes(STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY) ||
+    (engineCapability !== undefined && !input.hostCapabilities.includes(engineCapability)) ||
     // A host that does not advertise its registered agents accepts only Claude and Codex.
     (!builtInAgent &&
       !input.hostCapabilities.includes(

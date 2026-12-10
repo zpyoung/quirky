@@ -1,5 +1,6 @@
 import { isAgentSessionHandleProvider } from '../../../src/shared/agent-session-provider-handle'
 import { resolveNewChatEngine } from '../../../src/shared/chat-provider'
+import { structuredChatEngineCapability } from '../../../src/shared/structured-agent-session-surface-capabilities'
 import type { TuiAgent } from '../../../src/shared/tui-agent'
 import {
   AGENT_LAUNCH_PICKER_RUNTIME_CAPABILITY,
@@ -100,7 +101,8 @@ export function mobileNewTabChatEngines(
     (agent) =>
       (registeredAgentIds
         ? registeredAgentIds.includes(agent)
-        : isAgentSessionHandleProvider(agent) || agent === preferred) &&
+        : isAgentSessionHandleProvider(agent) ||
+          (agent === preferred && !structuredChatEngineCapability(agent))) &&
       switchedOff[agent] !== false
   )
 }

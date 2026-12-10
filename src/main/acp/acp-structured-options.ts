@@ -64,7 +64,11 @@ export class AcpStructuredOptions {
   constructor(
     private readonly dialect: Pick<
       AcpDialect,
-      'modelEfforts' | 'withheldCommands' | 'interactionModes' | 'skillDescription' | 'permissionConfig'
+      | 'modelEfforts'
+      | 'withheldCommands'
+      | 'interactionModes'
+      | 'skillDescription'
+      | 'permissionConfig'
     > = {}
   ) {}
 

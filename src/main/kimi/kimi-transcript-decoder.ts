@@ -1,5 +1,10 @@
 import type { NativeChatMessage } from '../../shared/native-chat-types'
-import { asRecord, extractString, parseJsonObject, timestampMs } from '../ai-vault/session-scanner-values'
+import {
+  asRecord,
+  extractString,
+  parseJsonObject,
+  timestampMs
+} from '../ai-vault/session-scanner-values'
 import { claudeContentBlocks } from '../native-chat/transcript-record-blocks'
 
 /** One Kimi wire record as chat history: the person's messages and each text block of the

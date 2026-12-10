@@ -13,30 +13,56 @@ const version = '1.0.119'
 const listingId = '6d943cc6-da76-4f4e-8ccd-fb3fbf4c670a'
 const terminalId = '9f1fdd82-77ed-456d-9ec5-00819c661bc8'
 let root: string
-beforeEach(async () => { root = await realpath(await mkdtemp(join(tmpdir(), 'quirky-copilot-acp-'))) })
-afterEach(async () => { await rm(root, { recursive: true, force: true }) })
+beforeEach(async () => {
+  root = await realpath(await mkdtemp(join(tmpdir(), 'quirky-copilot-acp-')))
+})
+afterEach(async () => {
+  await rm(root, { recursive: true, force: true })
+})
 
 const account = () => ({ variable: 'COPILOT_HOME', path: join(root, 'copilot-account') })
 const config = () => ({
   homePath: root,
   dataDirectory: root,
   inheritedEnv: { COPILOT_ALLOW_ALL: '1' },
-  resolveEnvironment: async () => ({ HOME: root, GH_HOST: 'enterprise.example', COPILOT_ALLOW_ALL: '1' }),
+  resolveEnvironment: async () => ({
+    HOME: root,
+    GH_HOST: 'enterprise.example',
+    COPILOT_ALLOW_ALL: '1'
+  }),
   resolveLaunchEnv: () => ({ COPILOT_ASSISTED_APPROVAL: '1', COPILOT_HOME: '/ignored' }),
   resolveCommand: () => '/tools/copilot'
 })
 
 it('uses the pinned account and keeps enterprise env but removes inherited and configured approval grants', async () => {
-  const { env, envToDelete } = await resolveAcpLaunchInvocation(COPILOT_LAUNCH_SPEC, account(), config())
+  const { env, envToDelete } = await resolveAcpLaunchInvocation(
+    COPILOT_LAUNCH_SPEC,
+    account(),
+    config()
+  )
   expect(env).toMatchObject({ COPILOT_HOME: account().path, GH_HOST: 'enterprise.example' })
   expect(env).not.toHaveProperty('COPILOT_ALLOW_ALL')
   expect(env).not.toHaveProperty('COPILOT_ASSISTED_APPROVAL')
   expect(envToDelete).toEqual(['COPILOT_ALLOW_ALL', 'COPILOT_ASSISTED_APPROVAL'])
-  expect(resolveCopilotUserLaunchArgs([
-    '--allow-all-tools', '--assisted-approval', '--mode=autopilot', '--trust-folder',
-    '--allow-tool', 'shell(*)', '--add-dir=~/project', '--deny-tool', 'shell(rm)', 'write(.env)',
-    '--', '--log-level=debug'
-  ], root)).toEqual(['--add-dir', join(root, 'project'), '--deny-tool', 'shell(rm)', 'write(.env)'])
+  expect(
+    resolveCopilotUserLaunchArgs(
+      [
+        '--allow-all-tools',
+        '--assisted-approval',
+        '--mode=autopilot',
+        '--trust-folder',
+        '--allow-tool',
+        'shell(*)',
+        '--add-dir=~/project',
+        '--deny-tool',
+        'shell(rm)',
+        'write(.env)',
+        '--',
+        '--log-level=debug'
+      ],
+      root
+    )
+  ).toEqual(['--add-dir', join(root, 'project'), '--deny-tool', 'shell(rm)', 'write(.env)'])
   for (const argument of ['--log-level=--allow-all', '--deny-tool=--allow-all']) {
     expect(() => resolveCopilotUserLaunchArgs([argument], root)).toThrow('not a flag')
   }
@@ -47,7 +73,9 @@ it('lists from a private workspace and removes only the proven listing, after ex
   const listingDir = join(state, listingId)
   const terminalDir = join(state, terminalId)
   const lockDir = join(state, '.session-operation-locks')
-  await Promise.all([listingDir, terminalDir, lockDir].map((folder) => mkdir(folder, { recursive: true })))
+  await Promise.all(
+    [listingDir, terminalDir, lockDir].map((folder) => mkdir(folder, { recursive: true }))
+  )
   const lock = join(lockDir, listingId + '.lock')
   await writeFile(lock, '')
   await writeFile(join(terminalDir, 'events.jsonl'), '')
@@ -60,15 +88,33 @@ it('lists from a private workspace and removes only the proven listing, after ex
       initialize: async () => ({ protocolVersion: 1 }),
       start: async ({ cwd }) => {
         probeCwd = cwd
-        await writeFile(join(listingDir, 'workspace.yaml'), 'id: ' + listingId + '\ncwd: ' + JSON.stringify(cwd) + '\n')
-        return { kind: 'new', sessionId: listingId, response: { sessionId: listingId, models: {
-          currentModelId: 'auto', availableModels: [{ modelId: 'auto', name: 'Auto' }, { modelId: 'auto', name: 'Auto' }]
-        } } }
+        await writeFile(
+          join(listingDir, 'workspace.yaml'),
+          'id: ' + listingId + '\ncwd: ' + JSON.stringify(cwd) + '\n'
+        )
+        return {
+          kind: 'new',
+          sessionId: listingId,
+          response: {
+            sessionId: listingId,
+            models: {
+              currentModelId: 'auto',
+              availableModels: [
+                { modelId: 'auto', name: 'Auto' },
+                { modelId: 'auto', name: 'Auto' }
+              ]
+            }
+          }
+        }
       },
-      deleteSession: async () => { throw Error('CLI does not implement session/delete') },
+      deleteSession: async () => {
+        throw Error('CLI does not implement session/delete')
+      },
       close: async () => false,
       exited: false,
-      onExit: (listener) => { exit = listener }
+      onExit: (listener) => {
+        exit = listener
+      }
     })
   })
   const workspacePath = join(root, 'project')
@@ -91,11 +137,28 @@ it('adopts a terminal transcript inside the account, never a linked external tra
   const state = join(root, 'session-state')
   await mkdir(join(state, terminalId), { recursive: true })
   const nativePath = join(state, terminalId, 'events.jsonl')
-  const message = JSON.stringify({ type: 'user.message', id: 'u1', data: { content: 'Continue this' } })
+  const message = JSON.stringify({
+    type: 'user.message',
+    id: 'u1',
+    data: { content: 'Continue this' }
+  })
   await writeFile(nativePath, message)
   await expect(findCopilotSessionTranscript(state, terminalId)).resolves.toBe(nativePath)
-  expect(decodeCopilotTranscriptLine(message, 'entry')).toMatchObject({ id: 'entry:u1', role: 'user', blocks: [{ type: 'text', text: 'Continue this' }] })
-  expect(decodeCopilotTranscriptLine(JSON.stringify({ type: 'assistant.message', agentId: 'worker', data: { content: 'Child transcript' } }), 'child')).toBeNull()
+  expect(decodeCopilotTranscriptLine(message, 'entry')).toMatchObject({
+    id: 'entry:u1',
+    role: 'user',
+    blocks: [{ type: 'text', text: 'Continue this' }]
+  })
+  expect(
+    decodeCopilotTranscriptLine(
+      JSON.stringify({
+        type: 'assistant.message',
+        agentId: 'worker',
+        data: { content: 'Child transcript' }
+      }),
+      'child'
+    )
+  ).toBeNull()
   await mkdir(join(state, listingId))
   const outside = join(root, 'outside.jsonl')
   await writeFile(outside, message)

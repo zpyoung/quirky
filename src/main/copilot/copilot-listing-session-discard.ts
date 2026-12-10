@@ -9,11 +9,10 @@ const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 // Real Copilot workspace.yaml metadata is ~300 bytes; refuse oversized files before buffering/parsing.
 const MAX_WORKSPACE_YAML_BYTES = 16 * 1024
 
-const workspaceYamlSchema =
-  z.looseObject({
-    id: z.string().optional(),
-    cwd: z.string().min(1)
-  })
+const workspaceYamlSchema = z.looseObject({
+  id: z.string().optional(),
+  cwd: z.string().min(1)
+})
 
 async function readBoundedRegularFile(filePath: string, maxBytes: number): Promise<string | null> {
   // Check lstat before open so FIFOs or symlinks cannot block a libuv threadpool worker.
@@ -60,8 +59,10 @@ export async function discardCopilotListingSession({
   }
   const sessionStateDir = join(accountHomePath, 'session-state')
   const sessionDir = join(sessionStateDir, sessionId)
-  if (!(await lstat(sessionStateDir).catch(() => null))?.isDirectory() ||
-      !(await lstat(sessionDir).catch(() => null))?.isDirectory()) {
+  if (
+    !(await lstat(sessionStateDir).catch(() => null))?.isDirectory() ||
+    !(await lstat(sessionDir).catch(() => null))?.isDirectory()
+  ) {
     return
   }
   const raw = await readBoundedRegularFile(

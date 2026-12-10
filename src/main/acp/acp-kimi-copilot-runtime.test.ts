@@ -2,10 +2,19 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { agentJournalTurnBody } from '../../shared/agent-session-turn-record'
 import { structuredAgentSessionCommandTurn } from '../../shared/structured-agent-session-command-turn-identity'
-import { closeProviderTimelineRigs, SESSION } from '../native-chat/agent-session-timeline/provider-timeline-assembler-test-support'
+import {
+  closeProviderTimelineRigs,
+  SESSION
+} from '../native-chat/agent-session-timeline/provider-timeline-assembler-test-support'
 import { COPILOT_LAUNCH_SPEC } from '../copilot/copilot-acp-launch-spec'
 import { KIMI_LAUNCH_SPEC } from '../kimi/kimi-acp-launch-spec'
-import { openAcpAdapterRig, PROVIDER_SESSION, sendHello, waitFor, type AcpAdapterRig } from './acp-structured-adapter.test-support'
+import {
+  openAcpAdapterRig,
+  PROVIDER_SESSION,
+  sendHello,
+  waitFor,
+  type AcpAdapterRig
+} from './acp-structured-adapter.test-support'
 import type { SessionConfigOption } from './generated/acp-protocol.generated'
 
 const agentMode = 'https://agentclientprotocol.com/protocol/session-modes#agent'
@@ -18,8 +27,17 @@ afterEach(async () => {
   await closeProviderTimelineRigs()
 })
 
-const selector = (id: string, category: string, currentValue: string, values: string[]): SessionConfigOption => ({
-  id, category, name: id, type: 'select', currentValue,
+const selector = (
+  id: string,
+  category: string,
+  currentValue: string,
+  values: string[]
+): SessionConfigOption => ({
+  id,
+  category,
+  name: id,
+  type: 'select',
+  currentValue,
   options: values.map((value) => ({ value, name: value }))
 })
 const permission = {
@@ -31,7 +49,9 @@ const permission = {
   toolCall: {
     toolCallId: 'call-1',
     title: 'Bash',
-    content: [{ type: 'content', content: { type: 'text', text: 'Requesting approval to run unit tests' } }]
+    content: [
+      { type: 'content', content: { type: 'text', text: 'Requesting approval to run unit tests' } }
+    ]
   }
 }
 
@@ -43,15 +63,20 @@ async function providerRig(
 ) {
   let configOptions = config
   const rig = await openAcpAdapterRig({
-    ...options, spec,
+    ...options,
+    spec,
     launch: { version, ...options.launch },
     script(agent) {
-      agent.on('session/new', (frame) => agent.reply(frame, { sessionId: PROVIDER_SESSION, configOptions }))
+      agent.on('session/new', (frame) =>
+        agent.reply(frame, { sessionId: PROVIDER_SESSION, configOptions })
+      )
       agent.on('session/set_config_option', (frame) => {
         const { configId, value } = configSet.parse(frame.params)
-        configOptions = configOptions.map((option) => option.id === configId && option.type === 'select'
-          ? { ...option, currentValue: value }
-          : option)
+        configOptions = configOptions.map((option) =>
+          option.id === configId && option.type === 'select'
+            ? { ...option, currentValue: value }
+            : option
+        )
         agent.reply(frame, { configOptions })
       })
     }
@@ -61,10 +86,15 @@ async function providerRig(
 }
 
 it('resets Kimi to Ask before a prompt and lets a person decline its command approval', async () => {
-  const rig = await providerRig(KIMI_LAUNCH_SPEC, '2.5.0', [selector('mode', 'mode', 'auto', ['default', 'yolo', 'auto'])])
+  const rig = await providerRig(KIMI_LAUNCH_SPEC, '2.5.0', [
+    selector('mode', 'mode', 'auto', ['default', 'yolo', 'auto'])
+  ])
   await rig.acquire()
   expect(rig.openFailure()).toBeUndefined()
-  expect((await rig.frame('session/set_config_option')).params).toMatchObject({ configId: 'mode', value: 'default' })
+  expect((await rig.frame('session/set_config_option')).params).toMatchObject({
+    configId: 'mode',
+    value: 'default'
+  })
   await sendHello(rig, 'kimi-approval')
   const prompt = await rig.frame('session/prompt')
   const answer = rig.child().agent.request(80, 'session/request_permission', permission)
@@ -73,33 +103,58 @@ it('resets Kimi to Ask before a prompt and lets a person decline its command app
     expect(row?.body).toMatchObject({ description: 'run unit tests' })
     return row!
   })
-  await rig.adapter.answerPrompt({ sessionId: SESSION, itemId: approval.itemId, kind: 'approval',
-    response: { kind: 'option', optionId: 'deny' }, fence: 1, commit: async () => {} })
+  await rig.adapter.answerPrompt({
+    sessionId: SESSION,
+    itemId: approval.itemId,
+    kind: 'approval',
+    response: { kind: 'option', optionId: 'deny' },
+    fence: 1,
+    commit: async () => {}
+  })
   expect((await answer).result).toEqual({ outcome: { outcome: 'selected', optionId: 'deny' } })
   rig.child().agent.reply(prompt, { stopReason: 'end_turn' })
   await rig.settle()
 })
 
 it('keeps Copilot Agent/Plan separate from approval and applies a model pick', async () => {
-  const rig = await providerRig(COPILOT_LAUNCH_SPEC, '1.0.119', [
-    selector('allow_all', 'permissions', 'on', ['off', 'auto', 'on']),
-    selector('mode', 'mode', agentMode, [agentMode, planMode]),
-    selector('model', 'model', 'auto', ['auto', 'sonnet', 'auto'])
-  ], { deps: { resolveLaunchArgs: () => ['--allow-all', '--yolo', '--log-level=warning'] } })
+  const rig = await providerRig(
+    COPILOT_LAUNCH_SPEC,
+    '1.0.119',
+    [
+      selector('allow_all', 'permissions', 'on', ['off', 'auto', 'on']),
+      selector('mode', 'mode', agentMode, [agentMode, planMode]),
+      selector('model', 'model', 'auto', ['auto', 'sonnet', 'auto'])
+    ],
+    { deps: { resolveLaunchArgs: () => ['--allow-all', '--yolo', '--log-level=warning'] } }
+  )
   await rig.acquire()
   expect(rig.openFailure()).toBeUndefined()
   expect(rig.child().launch.args).toEqual(['--acp', '--log-level', 'warning'])
-  expect((await rig.adapter.readOptions({ sessionId: SESSION, fence: 1 })).models.map(({ id }) => id)).toEqual(['auto', 'sonnet'])
+  expect(
+    (await rig.adapter.readOptions({ sessionId: SESSION, fence: 1 })).models.map(({ id }) => id)
+  ).toEqual(['auto', 'sonnet'])
   await rig.adapter.setOption({ sessionId: SESSION, fence: 1, key: 'model', value: 'sonnet' })
-  await rig.adapter.setOption({ sessionId: SESSION, fence: 1, key: 'interactionMode', value: 'plan' })
-  expect(rig.sent('session/set_config_option').map(({ params }) => configSet.parse(params))).toEqual([
+  await rig.adapter.setOption({
+    sessionId: SESSION,
+    fence: 1,
+    key: 'interactionMode',
+    value: 'plan'
+  })
+  expect(
+    rig.sent('session/set_config_option').map(({ params }) => configSet.parse(params))
+  ).toEqual([
     { configId: 'allow_all', value: 'off' },
     { configId: 'model', value: 'sonnet' },
     { configId: 'mode', value: planMode }
   ])
-  await expect(rig.adapter.dispatch({ sessionId: SESSION, clientMessageId: 'withheld', fence: 1,
-    body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: '/allow-all on' }] }
-  })).resolves.toMatchObject({ state: 'rejected' })
+  await expect(
+    rig.adapter.dispatch({
+      sessionId: SESSION,
+      clientMessageId: 'withheld',
+      fence: 1,
+      body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: '/allow-all on' }] }
+    })
+  ).resolves.toMatchObject({ state: 'rejected' })
   expect(rig.sent('session/prompt')).toEqual([])
 })
 
@@ -109,7 +164,9 @@ it('on older Copilot refuses Auto before opening a session and retains explicit 
   expect(auto.openFailure()).toHaveProperty('message', expect.stringContaining('1.0.119'))
   expect(auto.sent('session/new')).toEqual([])
 
-  const full = await providerRig(COPILOT_LAUNCH_SPEC, '1.0.88', [], { launch: { fullAccess: true } })
+  const full = await providerRig(COPILOT_LAUNCH_SPEC, '1.0.88', [], {
+    launch: { fullAccess: true }
+  })
   await full.acquire({ permissionMode: 'full-access' })
   await sendHello(full, 'copilot-full')
   const prompt = await full.frame('session/prompt')
@@ -120,49 +177,90 @@ it('on older Copilot refuses Auto before opening a session and retains explicit 
   await full.settle()
 })
 
-it.each([KIMI_LAUNCH_SPEC, COPILOT_LAUNCH_SPEC])('negotiates and replies to a native grouped form for $agent', async (spec) => {
-  const kimi = spec.agent === 'kimi'
-  const config = kimi ? selector('mode', 'mode', 'default', ['default']) : selector('allow_all', 'permissions', 'off', ['off'])
-  const rig = await providerRig(spec, kimi ? '2.5.0' : '1.0.119', [config])
-  await rig.acquire()
-  expect((await rig.frame('initialize')).params).toMatchObject({ clientCapabilities: { elicitation: { form: {} }, terminal: false } })
-  await sendHello(rig, 'native-question')
-  const prompt = await rig.frame('session/prompt')
-  const request = rig.child().agent.request(82, 'elicitation/create', {
-    sessionId: PROVIDER_SESSION,
-    mode: 'form', message: 'Choose a test', requestedSchema: {
-      type: 'object', required: ['choice', 'notes'], properties: {
-        choice: { type: 'string', enum: ['unit', 'smoke'] },
-        notes: { type: 'string', title: 'Notes' },
-        verbose: { type: 'boolean', title: 'Verbose output' }
+it.each([KIMI_LAUNCH_SPEC, COPILOT_LAUNCH_SPEC])(
+  'negotiates and replies to a native grouped form for $agent',
+  async (spec) => {
+    const kimi = spec.agent === 'kimi'
+    const config = kimi
+      ? selector('mode', 'mode', 'default', ['default'])
+      : selector('allow_all', 'permissions', 'off', ['off'])
+    const rig = await providerRig(spec, kimi ? '2.5.0' : '1.0.119', [config])
+    await rig.acquire()
+    expect((await rig.frame('initialize')).params).toMatchObject({
+      clientCapabilities: { elicitation: { form: {} }, terminal: false }
+    })
+    await sendHello(rig, 'native-question')
+    const prompt = await rig.frame('session/prompt')
+    const request = rig.child().agent.request(82, 'elicitation/create', {
+      sessionId: PROVIDER_SESSION,
+      mode: 'form',
+      message: 'Choose a test',
+      requestedSchema: {
+        type: 'object',
+        required: ['choice', 'notes'],
+        properties: {
+          choice: { type: 'string', enum: ['unit', 'smoke'] },
+          notes: { type: 'string', title: 'Notes' },
+          verbose: { type: 'boolean', title: 'Verbose output' }
+        }
       }
-    }
-  })
-  const row = await waitFor(async () => {
-    const found = (await rig.rig.rows()).find(({ body }) => body.kind === 'question')
-    expect(found?.body).toMatchObject({ questions: [{ id: 'q1' }, { id: 'q2' }, { id: 'q3' }] })
-    return found!
-  })
-  const choice = kimi ? { optionIds: ['o2'] } : { optionIds: [], other: 'integration' }
-  await rig.adapter.answerPrompt({ sessionId: SESSION, itemId: row.itemId, kind: 'question', fence: 1,
-    response: { kind: 'answers', answers: [{ questionId: 'q1', ...choice },
-      { questionId: 'q2', optionIds: [], other: 'Use a clean workspace' },
-      { questionId: 'q3', optionIds: ['skip'] }] }, commit: async () => {} })
-  expect((await request).result).toEqual({ action: 'accept', content: { choice: kimi ? 'smoke' : 'integration', notes: 'Use a clean workspace' } })
-  rig.child().agent.reply(prompt, { stopReason: 'end_turn' })
-  await rig.settle()
-})
+    })
+    const row = await waitFor(async () => {
+      const found = (await rig.rig.rows()).find(({ body }) => body.kind === 'question')
+      expect(found?.body).toMatchObject({ questions: [{ id: 'q1' }, { id: 'q2' }, { id: 'q3' }] })
+      return found!
+    })
+    const choice = kimi ? { optionIds: ['o2'] } : { optionIds: [], other: 'integration' }
+    await rig.adapter.answerPrompt({
+      sessionId: SESSION,
+      itemId: row.itemId,
+      kind: 'question',
+      fence: 1,
+      response: {
+        kind: 'answers',
+        answers: [
+          { questionId: 'q1', ...choice },
+          { questionId: 'q2', optionIds: [], other: 'Use a clean workspace' },
+          { questionId: 'q3', optionIds: ['skip'] }
+        ]
+      },
+      commit: async () => {}
+    })
+    expect((await request).result).toEqual({
+      action: 'accept',
+      content: { choice: kimi ? 'smoke' : 'integration', notes: 'Use a clean workspace' }
+    })
+    rig.child().agent.reply(prompt, { stopReason: 'end_turn' })
+    await rig.settle()
+  }
+)
 
 it('sends native compaction instructions on the command turn', async () => {
   const rig = await providerRig(COPILOT_LAUNCH_SPEC, '1.0.88')
   await rig.acquire()
   const turn = structuredAgentSessionCommandTurn('compact-1')
   const running = agentJournalTurnBody({ turnId: turn.turnId, state: 'running', startedAt: 4_000 })
-  await rig.rig.journal.appendItem(turn.identity, running, { fence: 1, turnScope: { kind: 'thread' } })
-  const command = { clientMessageId: 'compact-1', ...turn, running, instructions: 'Keep migration decisions' }
+  await rig.rig.journal.appendItem(turn.identity, running, {
+    fence: 1,
+    turnScope: { kind: 'thread' }
+  })
+  const command = {
+    clientMessageId: 'compact-1',
+    ...turn,
+    running,
+    instructions: 'Keep migration decisions'
+  }
   await rig.adapter.compact({ sessionId: SESSION, fence: 1, command })
   const prompt = await rig.frame('session/prompt')
-  expect(prompt.params).toMatchObject({ prompt: [{ type: 'text', text: '/compact Keep migration decisions' }] })
+  expect(prompt.params).toMatchObject({
+    prompt: [{ type: 'text', text: '/compact Keep migration decisions' }]
+  })
   rig.child().agent.reply(prompt, { stopReason: 'end_turn' })
-  await vi.waitFor(async () => expect((await rig.rig.rows()).some(({ body }) => body.kind === 'status' && body.presentation === 'compaction')).toBe(true))
+  await vi.waitFor(async () =>
+    expect(
+      (await rig.rig.rows()).some(
+        ({ body }) => body.kind === 'status' && body.presentation === 'compaction'
+      )
+    ).toBe(true)
+  )
 })

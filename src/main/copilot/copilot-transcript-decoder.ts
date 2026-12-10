@@ -1,8 +1,10 @@
-import type {
-  NativeChatBlock,
-  NativeChatMessage
-} from '../../shared/native-chat-types'
-import { asRecord, extractString, parseJsonObject, timestampMs } from '../ai-vault/session-scanner-values'
+import type { NativeChatBlock, NativeChatMessage } from '../../shared/native-chat-types'
+import {
+  asRecord,
+  extractString,
+  parseJsonObject,
+  timestampMs
+} from '../ai-vault/session-scanner-values'
 import { toolResultOutput } from '../native-chat/transcript-record-blocks'
 
 function nonBlankText(value: unknown): string | null {

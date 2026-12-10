@@ -21407,6 +21407,7 @@
         "harnessCurrent": "current",
         "harnessSignedOut": "signed out, sign in in Accounts",
         "harnessNotOnHost": "not available on {{host}}",
+        "harnessHostUpdate": "update Quirky on {{host}} to use this engine",
         "harnessCheckFailed": "couldn't check on {{host}}",
         "harnessNotInstalled": "not installed on {{host}}",
         "switchStays": "The chat stays on {{from}}.",

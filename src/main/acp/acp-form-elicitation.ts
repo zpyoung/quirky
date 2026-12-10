@@ -13,7 +13,11 @@ export const ACP_FORM_ELICITATION_METHOD = 'elicitation/create'
 const SKIP = 'skip'
 const OTHER = 'other'
 const OTHER_SUFFIXES = ['__other', '_custom', '_other']
-const choiceSchema = z.object({ const: z.string(), title: z.string().optional(), description: z.string().optional() })
+const choiceSchema = z.object({
+  const: z.string(),
+  title: z.string().optional(),
+  description: z.string().optional()
+})
 const propertySchema = z.object({
   type: z.enum(['string', 'boolean', 'array', 'number', 'integer']),
   title: z.string().optional(),
@@ -23,12 +27,17 @@ const propertySchema = z.object({
   minLength: z.number().optional(),
   enum: z.array(z.string()).optional(),
   oneOf: z.array(choiceSchema).optional(),
-  items: z.object({ enum: z.array(z.string()).optional(), anyOf: z.array(choiceSchema).optional() }).optional()
+  items: z
+    .object({ enum: z.array(z.string()).optional(), anyOf: z.array(choiceSchema).optional() })
+    .optional()
 })
 const formSchema = z.object({
   mode: z.literal('form'),
   message: z.string(),
-  requestedSchema: z.object({ properties: z.record(z.string(), propertySchema), required: z.array(z.string()).optional() })
+  requestedSchema: z.object({
+    properties: z.record(z.string(), propertySchema),
+    required: z.array(z.string()).optional()
+  })
 })
 
 type Property = z.infer<typeof propertySchema>
@@ -37,17 +46,24 @@ type Value = string | number | boolean | string[]
 
 function choices(property: Property): Choice[] | undefined {
   if (property.type === 'boolean') {
-    return [{ const: 'true', title: 'Yes' }, { const: 'false', title: 'No' }]
+    return [
+      { const: 'true', title: 'Yes' },
+      { const: 'false', title: 'No' }
+    ]
   }
   return property.type === 'array'
-    ? property.items?.anyOf ?? property.items?.enum?.map((value) => ({ const: value }))
-    : property.oneOf ?? property.enum?.map((value) => ({ const: value }))
+    ? (property.items?.anyOf ?? property.items?.enum?.map((value) => ({ const: value })))
+    : (property.oneOf ?? property.enum?.map((value) => ({ const: value })))
 }
 
 function textValue(property: Property, text: string): string | number {
   if (property.type === 'number' || property.type === 'integer') {
     const value = Number(text)
-    if (!text.trim() || !Number.isFinite(value) || (property.type === 'integer' && !Number.isInteger(value))) {
+    if (
+      !text.trim() ||
+      !Number.isFinite(value) ||
+      (property.type === 'integer' && !Number.isInteger(value))
+    ) {
       throw new AcpRpcError(-32602, 'This question needs a numeric answer')
     }
     return value
@@ -80,7 +96,13 @@ export function acpFormElicitationPresentation(
   const companions = new Set<string>()
   function isCompanion(key: string): boolean {
     const property = Object.hasOwn(properties, key) ? properties[key] : undefined
-    return property?.type === 'string' && !property.enum && !property.oneOf && !property.format && !required.has(key)
+    return (
+      property?.type === 'string' &&
+      !property.enum &&
+      !property.oneOf &&
+      !property.format &&
+      !required.has(key)
+    )
   }
   for (const [key, property] of entries) {
     const listed = choices(property)
@@ -112,32 +134,49 @@ export function acpFormElicitationPresentation(
     if ((!offered && property.type === 'array') || (offered?.length === 0 && !otherKey)) {
       throw unsupported()
     }
-    const writeIn = writeIns && !otherKey && (property.type === 'string' || property.type === 'array')
+    const writeIn =
+      writeIns && !otherKey && (property.type === 'string' || property.type === 'array')
     const optional = !required.has(key)
     const id = 'q' + (index + 1)
-    const defaultValues = [property.default].flat().map((value) => typeof value === 'boolean' ? String(value) : value)
+    const defaultValues = [property.default]
+      .flat()
+      .map((value) => (typeof value === 'boolean' ? String(value) : value))
     const ownText = [property.title, property.description].filter(Boolean)
-    const options = offered?.map((choice, i) => ({
-      id: 'o' + (i + 1),
-      label: (choice.title || choice.const) + (defaultValues.includes(choice.const) ? ' (Recommended)' : ''),
-      ...(choice.description ? { description: choice.description } : {})
-    })) ?? []
+    const options =
+      offered?.map((choice, i) => ({
+        id: 'o' + (i + 1),
+        label:
+          (choice.title || choice.const) +
+          (defaultValues.includes(choice.const) ? ' (Recommended)' : ''),
+        ...(choice.description ? { description: choice.description } : {})
+      })) ?? []
     const question: AgentJournalQuestion = {
       id,
-      question: [...new Set([
-        ...(index === 0 || ownText.length === 0 ? [message] : []),
-        ...ownText
-      ].filter(Boolean))].join('\n\n'),
+      question: [
+        ...new Set(
+          [...(index === 0 || ownText.length === 0 ? [message] : []), ...ownText].filter(Boolean)
+        )
+      ].join('\n\n'),
       ...(property.title ? { header: property.title } : {}),
       multiSelect: property.type === 'array',
       options: optional ? [...options, { id: SKIP, label: 'Skip' }] : options,
       ...(!offered || otherKey || writeIn ? { freeTextQuestionId: id } : {}),
-      ...(!offered ? { freeTextInput: {
-        ...(property.type === 'string' && !(property.minLength ?? 0) ? { allowEmpty: true } : {}),
-        ...(typeof property.default === 'string' ? { multiline: true, initialValue: property.default } : {}),
-        ...(typeof property.default === 'number' ? { initialValue: String(property.default) } : {}),
-        ...(property.description ? { placeholder: property.description } : {})
-      } } : {})
+      ...(!offered
+        ? {
+            freeTextInput: {
+              ...(property.type === 'string' && !(property.minLength ?? 0)
+                ? { allowEmpty: true }
+                : {}),
+              ...(typeof property.default === 'string'
+                ? { multiline: true, initialValue: property.default }
+                : {}),
+              ...(typeof property.default === 'number'
+                ? { initialValue: String(property.default) }
+                : {}),
+              ...(property.description ? { placeholder: property.description } : {})
+            }
+          }
+        : {})
     }
     return { key, property, otherKey, useOtherChoice, offered, writeIn, question }
   })
@@ -152,53 +191,68 @@ export function acpFormElicitationPresentation(
     questions,
     resolution: pendingAcpResolution
   }
-  return { body, reply: (response) => {
-    if (!response) {
-      return { action: 'cancel' }
-    }
-    const answers = response.kind === 'answers' ? response.answers : legacyAgentSessionQuestionAnswers(body, response.optionId)
-    const invalid = () => new AcpRpcError(-32602, 'Question answer does not match the offered questions')
-    if (!answers || !isValidAgentSessionQuestionAnswers(questions, answers)) {
-      throw invalid()
-    }
-    const content = new Map<string, Value>()
-    for (const { key, property, otherKey, useOtherChoice, offered, writeIn, question } of fields) {
-      const answer = answers.find((entry) => entry.questionId === question.id)
-      if (!answer) {
+  return {
+    body,
+    reply: (response) => {
+      if (!response) {
+        return { action: 'cancel' }
+      }
+      const answers =
+        response.kind === 'answers'
+          ? response.answers
+          : legacyAgentSessionQuestionAnswers(body, response.optionId)
+      const invalid = () =>
+        new AcpRpcError(-32602, 'Question answer does not match the offered questions')
+      if (!answers || !isValidAgentSessionQuestionAnswers(questions, answers)) {
         throw invalid()
       }
-      if (answer.optionIds.includes(SKIP)) {
-        if (answer.optionIds.length !== 1 || answer.other?.trim()) {
+      const content = new Map<string, Value>()
+      for (const {
+        key,
+        property,
+        otherKey,
+        useOtherChoice,
+        offered,
+        writeIn,
+        question
+      } of fields) {
+        const answer = answers.find((entry) => entry.questionId === question.id)
+        if (!answer) {
           throw invalid()
         }
-        continue
-      }
-      if (!offered) {
-        content.set(key, textValue(property, answer.other ?? ''))
-        continue
-      }
-      const values = answer.optionIds.flatMap((id) => {
-        const choice = offered[question.options.findIndex((option) => option.id === id)]
-        return choice ? [choice.const] : []
-      })
-      if (answer.other?.trim()) {
-        if (otherKey) {
-          content.set(otherKey, answer.other)
+        if (answer.optionIds.includes(SKIP)) {
+          if (answer.optionIds.length !== 1 || answer.other?.trim()) {
+            throw invalid()
+          }
+          continue
         }
-        if (useOtherChoice) {
-          values.push(OTHER)
-        } else if (writeIn) {
-          values.push(answer.other)
+        if (!offered) {
+          content.set(key, textValue(property, answer.other ?? ''))
+          continue
+        }
+        const values = answer.optionIds.flatMap((id) => {
+          const choice = offered[question.options.findIndex((option) => option.id === id)]
+          return choice ? [choice.const] : []
+        })
+        if (answer.other?.trim()) {
+          if (otherKey) {
+            content.set(otherKey, answer.other)
+          }
+          if (useOtherChoice) {
+            values.push(OTHER)
+          } else if (writeIn) {
+            values.push(answer.other)
+          }
+        }
+        if (question.multiSelect) {
+          if (values.length > 0) {
+            content.set(key, values)
+          }
+        } else if (values[0] !== undefined) {
+          content.set(key, property.type === 'boolean' ? values[0] === 'true' : values[0])
         }
       }
-      if (question.multiSelect) {
-        if (values.length > 0) {
-          content.set(key, values)
-        }
-      } else if (values[0] !== undefined) {
-        content.set(key, property.type === 'boolean' ? values[0] === 'true' : values[0])
-      }
+      return { action: 'accept', content: Object.fromEntries(content) }
     }
-    return { action: 'accept', content: Object.fromEntries(content) }
-  } }
+  }
 }

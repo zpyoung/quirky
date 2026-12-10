@@ -245,8 +245,11 @@ export class AcpStructuredSessionAdapter implements StructuredAgentSessionAdapte
     const session = this.live(input.sessionId)
     const { command } = input
     const instructions =
-      session.spec.compactionInstructions && 'instructions' in command &&
-      typeof command.instructions === 'string' ? command.instructions : undefined
+      session.spec.compactionInstructions &&
+      'instructions' in command &&
+      typeof command.instructions === 'string'
+        ? command.instructions
+        : undefined
     return session.turns.compact(command, instructions)
   }
 

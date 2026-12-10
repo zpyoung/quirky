@@ -6,6 +6,10 @@ import { LOCAL_EXECUTION_HOST_ID, toRuntimeExecutionHostId } from '../../../shar
 import { STRUCTURED_AGENT_SESSION_AVAILABILITY_RUNTIME_CAPABILITY } from '../../../shared/protocol-version'
 import type { RuntimeClientTarget } from '../../../shared/runtime-client-target'
 import { lastVerifiedRuntimeStatus } from '../../../shared/runtime-host-status'
+import {
+  KIMI_COPILOT_CHAT_CAPABILITY,
+  KIMI_COPILOT_CHAT_ENGINES
+} from '../../../shared/structured-agent-session-surface-capabilities'
 import { useHostStructuredAgentsVersion } from '@/lib/chat-provider-agents'
 import { useAppStore } from '@/store'
 import type { HostStructuredAgentAvailability } from './host-structured-agent-availability'
@@ -18,6 +22,7 @@ export type SwitchableHarnessReason =
   | 'not-installed'
   | 'signed-out'
   | 'not-on-host'
+  | 'host-update'
   | 'check-failed'
 
 export type SwitchableHarness = {
@@ -54,6 +59,7 @@ export function switchableHarnessReason(reason: string | undefined): SwitchableH
 export function buildSwitchableHarnesses(input: {
   registered: readonly AgentSessionRegisteredAgent[] | undefined
   availability: HostStructuredAgentAvailability | null
+  unsupportedEngines?: readonly string[]
 }): SwitchableHarness[] {
   const snapshot = input.availability?.state === 'received' ? input.availability.byAgent : null
   const registeredByAgent = new Map((input.registered ?? []).map((row) => [row.agent, row]))
@@ -64,7 +70,7 @@ export function buildSwitchableHarnesses(input: {
     ...BUILT_IN_HARNESSES.filter((name) => agents.includes(name)),
     ...agents.filter((agent) => !isBuiltIn(agent))
   ]
-  return ordered.map((agent): SwitchableHarness => {
+  const harnesses = ordered.map((agent): SwitchableHarness => {
     const capabilities = registeredByAgent.get(agent)?.capabilities ?? null
     if (!snapshot) {
       return { agent, state: 'available', reason: null, capabilities }
@@ -82,6 +88,12 @@ export function buildSwitchableHarnesses(input: {
         }
       : { agent, state: 'available', reason: null, capabilities }
   })
+  for (const agent of input.unsupportedEngines ?? []) {
+    if (!agents.includes(agent)) {
+      harnesses.push({ agent, state: 'unavailable', reason: 'host-update', capabilities: null })
+    }
+  }
+  return harnesses
 }
 
 /**
@@ -100,8 +112,10 @@ export function useSwitchableHarnesses(
     useShallow((state) => {
       const status =
         environmentId === null ? undefined : state.runtimeStatusByEnvironmentId.get(environmentId)
+      const verified = lastVerifiedRuntimeStatus(status)
       return {
-        runtimeId: environmentId === null ? null : lastVerifiedRuntimeStatus(status)?.runtimeId,
+        runtimeId: environmentId === null ? null : verified?.runtimeId,
+        capabilities: verified?.capabilities,
         contact: `${status?.connectionGeneration}:${status?.hostContactEpoch}`
       }
     })
@@ -124,8 +138,12 @@ export function useSwitchableHarnesses(
       : null
   )
   const registered = readHostStructuredAgentsForRuntime(executionHostId, facts.runtimeId)
+  const unsupportedEngines =
+    facts.capabilities && !facts.capabilities.includes(KIMI_COPILOT_CHAT_CAPABILITY)
+      ? KIMI_COPILOT_CHAT_ENGINES
+      : undefined
   return useMemo(
-    () => buildSwitchableHarnesses({ registered, availability }),
-    [registered, availability]
+    () => buildSwitchableHarnesses({ registered, availability, unsupportedEngines }),
+    [registered, availability, unsupportedEngines]
   )
 }

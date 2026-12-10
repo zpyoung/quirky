@@ -82,7 +82,7 @@ function expandHomePath(value: string, homePath?: string): string {
 /** Extracts safe `copilot --acp`-compatible flags from saved Arguments while dropping permission-widening, Quirky-owned, TUI-only, and unknown flags. */
 export function resolveCopilotUserLaunchArgs(
   tokens: readonly string[],
-  homePath?: string,
+  homePath?: string
 ): string[] {
   const forwarded: string[] = []
   for (let index = 0; index < tokens.length; index += 1) {
@@ -128,9 +128,7 @@ export function resolveCopilotUserLaunchArgs(
       if (!rawValue.trim() || rawValue.startsWith('-')) {
         throw new Error(`Copilot ${allowedValue.option} requires a value that is not a flag`)
       }
-      const value = allowedValue.expandHome
-        ? expandHomePath(rawValue, homePath)
-        : rawValue
+      const value = allowedValue.expandHome ? expandHomePath(rawValue, homePath) : rawValue
       forwarded.push(allowedValue.option, value)
       continue
     }

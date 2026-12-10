@@ -1,4 +1,5 @@
 import { join } from 'node:path'
+import { agentSessionSignInFor } from '../../shared/agent-session-sign-in'
 import type { AcpLaunchSpec } from '../acp/acp-launch-specs'
 import { KIMI_ACP_DIALECT } from '../acp/acp-dialects/kimi-dialect'
 import { directoryAccountBinding } from '../acp/acp-account-binding'
@@ -12,7 +13,7 @@ export const KIMI_LAUNCH_SPEC: AcpLaunchSpec = {
   args: () => ['acp'],
   env: { KIMI_CODE_NO_AUTO_UPDATE: '1' },
   dialect: KIMI_ACP_DIALECT,
-  loginCommand: ['kimi', 'login'],
+  loginCommand: agentSessionSignInFor('kimi')?.loginCommand ?? [],
   account: directoryAccountBinding('KIMI_CODE_HOME', (homePath) => join(homePath, '.kimi-code')),
   installDirectories: ({ homePath }) => [join(homePath, '.kimi-code', 'bin')],
   // Earlier CLIs fail initialize if the first request arrives during startup.

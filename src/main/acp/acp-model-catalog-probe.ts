@@ -116,26 +116,36 @@ export function createAcpModelCatalogProbe(
       }
       const folderArgs = listing.sessionFolderArgs
       const discard = listing.discardSession
-      const folder = folderArgs || discard
-        ? await acpRunFolder(join(deps.dataDirectory, 'acp-listing-sessions', spec.agent))
-        : null
+      const folder =
+        folderArgs || discard
+          ? await acpRunFolder(join(deps.dataDirectory, 'acp-listing-sessions', spec.agent))
+          : null
       const sessionCwd = discard && folder ? folder.path : workspace
       const state: { connection?: AcpModelCatalogSessionConnection; sessionId?: string } = {}
       try {
         const args =
           folderArgs && folder ? [...launch.args, ...folderArgs(folder.path)] : launch.args
         models = await runAgentModelCatalogSession(
-          () => (state.connection = (deps.connectSession ?? createAcpAgentConnection)({ ...launch, args })),
-          (connection) => readSessionModels(spec, listing, connection, sessionCwd, (sessionId) => {
-            state.sessionId = sessionId
-          }),
+          () =>
+            (state.connection = (deps.connectSession ?? createAcpAgentConnection)({
+              ...launch,
+              args
+            })),
+          (connection) =>
+            readSessionModels(spec, listing, connection, sessionCwd, (sessionId) => {
+              state.sessionId = sessionId
+            }),
           run
         )
       } finally {
         const cleanup = async () => {
           try {
             if (discard && state.sessionId && isLegacyAgentSessionAccountHome(accountHome)) {
-              await discard({ sessionId: state.sessionId, cwd: sessionCwd, accountHomePath: accountHome.path })
+              await discard({
+                sessionId: state.sessionId,
+                cwd: sessionCwd,
+                accountHomePath: accountHome.path
+              })
             }
           } catch (error) {
             console.warn(`[acp-model-catalog] ${spec.agent} kept its listing session:`, error)

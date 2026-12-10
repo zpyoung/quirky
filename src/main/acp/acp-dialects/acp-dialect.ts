@@ -9,7 +9,12 @@ import type {
 import type { ProviderTimelineRequestBody } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import type { AcpAgentError } from '../acp-errors'
 import type { AgentSessionOptionChoice } from '../../../shared/agent-session-wire'
-import type { AvailableCommand, ClientCapabilities, ModelInfo, ToolCallUpdate } from '../generated/acp-protocol.generated'
+import type {
+  AvailableCommand,
+  ClientCapabilities,
+  ModelInfo,
+  ToolCallUpdate
+} from '../generated/acp-protocol.generated'
 
 export type AcpRequestPresentation = {
   body: ProviderTimelineRequestBody
