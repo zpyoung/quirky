@@ -22,6 +22,7 @@ export const readFileMock: IpcMock = vi.fn()
 export const writeFileMock: IpcMock = vi.fn()
 export const statMock: IpcMock = vi.fn()
 export const openMock: IpcMock = vi.fn()
+export const linkMock: IpcMock = vi.fn()
 export const renameMock: IpcMock = vi.fn()
 export const rmMock: IpcMock = vi.fn()
 export const realpathMock: IpcMock = vi.fn()
@@ -70,6 +71,7 @@ export const fsPromisesMock = {
   writeFile: writeFileMock,
   stat: statMock,
   open: openMock,
+  link: linkMock,
   rename: renameMock,
   rm: rmMock,
   realpath: realpathMock,
@@ -274,6 +276,7 @@ export function resetFilesystemIpcMocks(): void {
     isDirectory: () => false,
     mtimeMs: 123
   })
+  linkMock.mockResolvedValue(undefined)
   renameMock.mockResolvedValue(undefined)
   rmMock.mockResolvedValue(undefined)
   openMock.mockResolvedValue(localFileHandleMock(Buffer.from('a'.repeat(10))))

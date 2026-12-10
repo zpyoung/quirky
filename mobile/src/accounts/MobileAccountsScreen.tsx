@@ -284,7 +284,7 @@ export function MobileAccountsScreen() {
                 >
                   <View style={styles.rowMain}>
                     <Text style={styles.rowTitle} numberOfLines={1}>
-                      {account.email}
+                      {account.displayName ?? account.email}
                     </Text>
                     <View style={styles.usageRow}>
                       <UsageBar

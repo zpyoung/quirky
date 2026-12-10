@@ -5,6 +5,7 @@ import type {
 } from '../../../shared/rpc-contract/structured-agent-session-switch-params'
 import {
   switchStructuredAgentSessionHarness,
+  type HarnessSwitchHost,
   type HarnessSwitchPorts
 } from '../harness-switch/harness-switch-operation'
 import { createStructuredAgentSessionRewindCheckpoints } from '../checkpoints/rewind-checkpoint-host'
@@ -34,7 +35,6 @@ import {
   type StructuredAgentSessionMutationContext
 } from './structured-agent-session-host-mutations'
 import { flushStructuredAgentSessionHost } from './structured-agent-session-host-teardown'
-import { closeStructuredAgentSessionConversationUnderSerialize } from './structured-agent-session-host-lifetime'
 import type * as HostTypes from './structured-agent-session-host-types'
 import { StructuredAgentSessionEventRecovery } from './structured-agent-session-event-recovery'
 import { StructuredAgentSessionBackgroundTaskChannel } from './structured-agent-session-background-task-channel'
@@ -128,8 +128,10 @@ export class StructuredAgentSessionHost {
     now: () => this.now()
   })
   /** Its `observeRows` reports each held chat's queued cards after every journal publish. */
-  readonly queued = wireStructuredAgentSessionQueuedMessages(this.sessions, () =>
-    this.mutationContext()
+  readonly queued = wireStructuredAgentSessionQueuedMessages(
+    this.sessions,
+    () => this.mutationContext(),
+    () => this.harnessSwitchHost()
   )
   private readonly sharedSkills = new StructuredAgentSessionSharedSkills({
     deps: () => this.deps,
@@ -434,6 +436,7 @@ export class StructuredAgentSessionHost {
   queuedMessageSend = this.queued.queuedMessageSend
   queuedMessageDelete = this.queued.queuedMessageDelete
   queuedMessagesResume = this.queued.queuedMessagesResume
+  queuedMessagesSendAll = this.queued.queuedMessagesSendAll
   queuedMessageUpdate = this.queued.queuedMessageUpdate
   queuedMessageEditHold = this.queued.queuedMessageEditHold
   queuedMessageMove = this.queued.queuedMessageMove
@@ -461,39 +464,26 @@ export class StructuredAgentSessionHost {
     caller: HostTypes.StructuredAgentSessionCaller,
     params: AgentSessionSwitchHarnessParams,
     ports: HarnessSwitchPorts
-  ) =>
-    switchStructuredAgentSessionHarness(
-      {
-        deps: this.deps,
-        sessions: this.sessions,
-        now: () => this.now(),
-        serialize: (sessionId, task) => this.serialize(sessionId, task),
-        open: this.conversationDelivery.open,
-        closeConversation: (sessionId) =>
-          closeStructuredAgentSessionConversationUnderSerialize(
-            {
-              sessions: this.sessions,
-              closeStatus: (id) => {
-                const tabs = this.deps.store.getVisibleSessionTabIndex()
-                this.clientDelivery.closeSession(id, {
-                  listed: !tabs.present || tabs.sessionIds.includes(id)
-                })
-              }
-            },
-            sessionId
-          ),
-        stopAgent: (sessionId, ending) => this.lifetime.stopAgent(sessionId, ending),
-        reconcileLeases: (sessionId) => this.reconcileLeases(sessionId),
-        readChildWork: this.clientDelivery.readChildWork,
-        childWorkOpen: this.clientDelivery.childWorkOpen,
-        claimAgent: (sessionId) => agentStart.claimOperationStart(this.attachContext(), sessionId),
-        publishStatus: this.clientDelivery.publishStatus,
-        answers: this.switchAnswers
-      },
-      ports,
-      params,
-      caller
-    )
+  ) => switchStructuredAgentSessionHarness(this.harnessSwitchHost(), ports, params, caller)
+
+  private harnessSwitchHost(): HarnessSwitchHost {
+    return {
+      deps: this.deps,
+      sessions: this.sessions,
+      now: () => this.now(),
+      serialize: (sessionId, task) => this.serialize(sessionId, task),
+      open: this.conversationDelivery.open,
+      closeConversation: this.lifetime.closeConversation,
+      stopAgent: (sessionId, ending) => this.lifetime.stopAgent(sessionId, ending),
+      reconcileLeases: (sessionId) => this.reconcileLeases(sessionId),
+      readChildWork: this.clientDelivery.readChildWork,
+      childWorkOpen: this.clientDelivery.childWorkOpen,
+      isStarting: (id) => this.runtimeState.startFlights.has(id),
+      claimAgent: (sessionId) => agentStart.claimOperationStart(this.attachContext(), sessionId),
+      publishStatus: this.clientDelivery.publishStatus,
+      answers: this.switchAnswers
+    }
+  }
 
   conversationCommand = this.conversationCommands.run
   /** Undefined means unavailable; an empty array is an authoritative catalog. */

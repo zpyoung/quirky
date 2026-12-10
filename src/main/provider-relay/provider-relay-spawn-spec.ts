@@ -6,8 +6,11 @@ import {
   type ProviderProcessLaunch
 } from '../provider-process/provider-process-launch'
 
-export function providerRelaySpawnSpec(launch: ProviderProcessLaunch): ProviderRelaySpawnSpec {
-  const resolved = resolveProviderChildEnv(launch, process.env)
+export function providerRelaySpawnSpec(
+  launch: ProviderProcessLaunch,
+  inheritedEnv = process.env
+): ProviderRelaySpawnSpec {
+  const resolved = resolveProviderChildEnv(launch, inheritedEnv)
   const env: Record<string, string> = {}
   for (const key in resolved) {
     const value = resolved[key]

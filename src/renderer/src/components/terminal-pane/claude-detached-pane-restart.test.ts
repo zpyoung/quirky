@@ -99,8 +99,10 @@ describe('detached Claude account-move restart', () => {
     }
   })
 
-  it('respawns an unmounted Claude pane with a resume of its own session', async () => {
-    seedClaudePane()
+  it('respawns an unmounted Claude pane with its own session and working directory', async () => {
+    seedClaudePane({
+      providerSession: { key: 'session_id', id: SESSION_ID, cwd: '/tmp/agent-cwd' }
+    })
     useAppStore.getState().queuePaneAccountRestarts([OLD_PTY], 'claude')
 
     await sweepUnclaimedCodexPaneRestarts()
@@ -110,6 +112,7 @@ describe('detached Claude account-move restart', () => {
       expect.objectContaining({
         launchAgent: 'claude',
         startupCommandDelivery: 'shell-ready',
+        cwd: '/tmp/agent-cwd',
         replacesPtyId: OLD_PTY,
         leafId: LEAF_ID
       })

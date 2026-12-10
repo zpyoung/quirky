@@ -124,10 +124,13 @@ export function replaceJournalEpoch(input: {
     applyJournalRow(state, row)
     rows.push(row)
   }
-  const { lifted, liveStop, reopened } = input.queuePause
+  const { lifted, liveStop, reopened, keepsFailure } = input.queuePause
   const place = () => ({ state, seq: state.lastSequence + 1, fence: input.fence, ts: input.now() })
   if (lifted) {
-    const row = buildJournalQueueResumeRow(place())
+    const row = buildJournalQueueResumeRow({
+      ...place(),
+      ...(keepsFailure ? { keepsFailure } : {})
+    })
     applyJournalRow(state, row)
     rows.push(row)
   }

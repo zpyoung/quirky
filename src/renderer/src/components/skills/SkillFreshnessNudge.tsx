@@ -9,7 +9,9 @@ import {
   isQuirkySkillLockSource,
   skillPlacementParticipatesInGlobalFreshness
 } from '../../../../shared/skill-freshness'
+import { planSilentSkillUpdates } from '../../../../shared/skill-silent-update-plan'
 import { requestSkillFreshnessUpdateDialog } from './skill-freshness-update-dialog'
+import { startSkillUpdateRun, useSkillUpdateRun } from './skill-update-run-store'
 
 const MAX_DISMISSED_FRESHNESS_NUDGES = 512
 const NO_DISMISSED_FRESHNESS_NUDGES: string[] = []
@@ -39,6 +41,8 @@ export function SkillFreshnessNudge(): null {
   const shownFingerprints = useRef(new Set<string>())
   const persistedFingerprints = useRef(new Set<string>())
   const activeNudgeRef = useRef<ActiveFreshnessNudge | null>(null)
+  const silentAttempts = useRef(new Set<string>())
+  const updateRun = useSkillUpdateRun()
 
   useEffect(() => {
     if (!activeSkillRuntime.canUseLocalSkillFreshness) {
@@ -66,6 +70,40 @@ export function SkillFreshnessNudge(): null {
       return
     }
     const eligibleNames = new Set(inventory.eligibleUpdateNames)
+    // Why: unedited shipped copies update without a prompt; a name already tried in this
+    // observed state is handed to the prompt instead of being retried in a loop.
+    const silentPlan = planSilentSkillUpdates(inventory)
+    const planKeys = new Set(silentPlan.values())
+    for (const key of silentAttempts.current) {
+      if (!planKeys.has(key)) {
+        silentAttempts.current.delete(key)
+      }
+    }
+    const runCoversNames =
+      updateRun.state === 'running' || updateRun.state === 'success' ? updateRun.names : []
+    const withheldNames = new Set<string>()
+    const namesToStart: string[] = []
+    for (const [name, key] of silentPlan) {
+      if (silentAttempts.current.has(key)) {
+        if (runCoversNames.includes(name)) {
+          withheldNames.add(name)
+        }
+      } else if (updateRun.state === 'idle') {
+        silentAttempts.current.add(key)
+        namesToStart.push(name)
+        withheldNames.add(name)
+      } else if (updateRun.state !== 'error') {
+        withheldNames.add(name)
+      }
+    }
+    if (namesToStart.length > 0) {
+      // Main re-plans from a fresh scan and skips any name whose observed state moved meanwhile.
+      void startSkillUpdateRun(namesToStart, {
+        expectedStates: Object.fromEntries(
+          namesToStart.map((name) => [name, silentPlan.get(name) ?? ''])
+        )
+      })
+    }
     const candidates = inventory.installations.flatMap((installation) =>
       // Why: a project copy the global update never touches must not enter the dismissal
       // fingerprint, or re-checking out that repo re-raises a nudge the user already
@@ -73,6 +111,7 @@ export function SkillFreshnessNudge(): null {
       skillPlacementParticipatesInGlobalFreshness(installation) &&
       installation.status === 'outdated' &&
       eligibleNames.has(installation.name) &&
+      !withheldNames.has(installation.name) &&
       // Why: a same-named skill from somewhere else is listed in the dialog, never nudged.
       isQuirkySkillLockSource(installation.lockSource) &&
       installation.physicalIdentity
@@ -204,6 +243,7 @@ export function SkillFreshnessNudge(): null {
     settingsLoaded,
     state.error,
     state.inventory,
+    updateRun,
     updateSettings
   ])
 

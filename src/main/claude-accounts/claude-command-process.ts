@@ -23,6 +23,7 @@ export type ClaudeCommandOptions = {
   keepStdinOpen?: boolean
   /** BROWSER for Claude, as Claude's own host sees the path. */
   browser?: string
+  onStdout?: (text: string, writeStdin: (text: string) => void) => void
 }
 
 export function runClaudeCommandProcess(
@@ -89,12 +90,27 @@ export function runClaudeCommandProcess(
     let timeout: ReturnType<typeof setTimeout> | null = null
     let terminationPending = false
 
+    const stdin = child.stdin
+    const writeStdin = (text: string): void => {
+      if (!settled && stdin && !stdin.destroyed) {
+        stdin.write(text)
+      }
+    }
+    const forwardStdout = (chunk: Buffer): void => {
+      options?.onStdout?.(chunk.toString(), writeStdin)
+    }
+    const onStdinError = (): void => {
+      killChild(() =>
+        settle(() => rejectPromise(new Error('Claude stopped accepting the sign-in code.')))
+      )
+    }
     const cleanupListeners = (): void => {
       if (timeout) {
         clearTimeout(timeout)
         timeout = null
       }
       stdout?.off('data', appendOutput)
+      stdout?.off('data', forwardStdout)
       stderr?.off('data', appendOutput)
       child.off('error', onError)
       child.off(completionEvent, onDone)
@@ -168,6 +184,11 @@ export function runClaudeCommandProcess(
       )
     }, timeoutMs)
     stdout?.on('data', appendOutput)
+    if (options?.onStdout) {
+      stdout?.on('data', forwardStdout)
+      // Keep the error listener through teardown; a pending write can fail after cancellation.
+      stdin?.on('error', onStdinError)
+    }
     stderr?.on('data', appendOutput)
     child.on('error', onError)
     child.on(completionEvent, onDone)

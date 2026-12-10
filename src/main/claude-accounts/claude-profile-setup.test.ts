@@ -167,8 +167,11 @@ describe('Claude account profile setup', () => {
       platform: 'linux'
     })
     expect(skipped.surfaces.hooks).toBe('absent')
-    // Copied as is from the default home, where Claude reports it the same way.
-    writeFileSync(join(f.defaultHome, 'settings.json'), '{bad')
+    const settings = join(f.dataRoot, 'claude-profiles/a/home/settings.json')
+    const malformed = join(f.root, 'malformed-settings.json')
+    writeFileSync(malformed, '{bad')
+    rmSync(settings, { force: true })
+    symlinkSync(malformed, settings)
     const failed = await f.setup()
     expect(failed.surfaces.hooks).toBe('failed')
     expect(failed.surfaces.projects).toBe('unchanged')

@@ -42,13 +42,16 @@ type CodexAccountRegistrationDependencies = {
 export class CodexAccountRegistration {
   constructor(private readonly dependencies: CodexAccountRegistrationDependencies) {}
 
-  async add(_target?: CodexAccountAddTarget): Promise<CodexRateLimitAccountsState> {
+  async add(
+    _target?: CodexAccountAddTarget,
+    login = this.dependencies.login
+  ): Promise<CodexRateLimitAccountsState> {
     const accountId = randomUUID()
     const managedHome = this.dependencies.managedHomes.create(accountId)
     const { managedHomePath } = managedHome
     try {
       this.prepareManagedHomeForLogin(managedHomePath, accountId)
-      await this.dependencies.login(managedHomePath)
+      await login(managedHomePath)
       return await this.persistCapturedAccount(accountId, managedHome)
     } catch (error) {
       this.dependencies.managedHomes.removeUnlessUnproven(error, managedHomePath, accountId)
@@ -168,6 +171,17 @@ export class CodexAccountRegistration {
     }
 
     const settings = this.dependencies.store.getSettings()
+    const workspace = account.workspaceAccountId ?? account.providerAccountId
+    const email = account.email.trim().toLowerCase()
+    if (
+      settings.codexManagedAccounts.some(
+        (saved) =>
+          saved.email.trim().toLowerCase() === email &&
+          (saved.workspaceAccountId ?? saved.providerAccountId) === workspace
+      )
+    ) {
+      throw new Error('This Codex account is already added.')
+    }
     const selection = normalizeCodexRuntimeSelection(settings)
     const targetSelection = getCodexSelectionTargetForAccount(account)
     this.dependencies.store.updateSettings({
