@@ -60,6 +60,7 @@ export function MobileBrowserAddressField({
         inputMode={Platform.OS === 'web' ? 'url' : undefined}
         numberOfLines={1}
         returnKeyType="go"
+        accessibilityLabel="Browser address"
         placeholder="URL"
         placeholderTextColor={colors.textMuted}
         editable={!disabled}

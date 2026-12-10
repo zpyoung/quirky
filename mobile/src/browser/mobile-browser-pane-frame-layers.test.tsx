@@ -297,9 +297,14 @@ async function renderPane() {
   }
   /** A render from state the frame path does not own, as a pinch or an address edit makes. */
   const rerender = (): void => {
-    const address = hostNodes(mounted, 'TextInput')[0]
+    const address = hostNodes(mounted, 'TextInput').find(
+      (node) => node.props.accessibilityLabel === 'Browser address'
+    )
+    if (!address) {
+      throw new Error('The browser address field did not mount')
+    }
     act(() => {
-      address?.props.onChangeText('https://caret.example/typed')
+      address.props.onChangeText('https://caret.example/typed')
     })
     commitRenderedProps(mounted)
   }
