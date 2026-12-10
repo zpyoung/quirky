@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from 'node:fs/
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
+import * as appEnvironment from '../../shared/app-environment'
 import { ANTIGRAVITY_LAUNCH_SPEC, acpLaunchSpecForProgram } from '../acp/acp-launch-specs'
 import {
   ANTIGRAVITY_APP_DATA,
@@ -14,6 +15,7 @@ import {
   readAntigravityChatLaunchAccount
 } from './antigravity-session-process'
 import * as login from './antigravity-isolated-login'
+import * as accountHost from './native-account-host'
 import { credential } from './native-account-test-fixtures'
 
 const roots: string[] = []
@@ -46,6 +48,28 @@ async function put(path: string, text: string) {
   await mkdir(dirname(path), { recursive: true })
   await writeFile(path, text, { mode: 0o600 })
 }
+
+it('reuses a private managed login without opening the absent saved-account vault', async () => {
+  const { dataDirectory, legacy } = await fixture()
+  const contents = credential('legacy')
+  await put(join(legacy, 'antigravity-oauth-token'), contents)
+  vi.spyOn(appEnvironment, 'hasAppEnvironment').mockReturnValue(true)
+  vi.spyOn(accountHost, 'getAntigravityAccountVaultPath').mockReturnValue(
+    join(dataDirectory, 'absent-account-vault')
+  )
+  vi.spyOn(accountHost, 'getAntigravityAccountService').mockImplementation(() => {
+    throw new Error('The native account backend is unavailable.')
+  })
+
+  await expect(
+    login.resolveAntigravityIsolatedLogin({
+      dataDirectory,
+      home: dataDirectory,
+      native: true,
+      preferLegacy: false
+    })
+  ).resolves.toEqual({ contents })
+})
 
 it('resumes legacy data from private stores while two live children hold different logins', async () => {
   const { dataDirectory, legacy, input } = await fixture()
