@@ -199,18 +199,6 @@ function press(target: HTMLElement, init: KeyboardEventInit & { keyCode?: number
 
 const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 80)))
 
-function deferSelectionChange() {
-  const dispatch = document.dispatchEvent.bind(document)
-  vi.spyOn(document, 'dispatchEvent').mockImplementation((event) => {
-    if (event.type === 'selectionchange') {
-      // Browsers deliver this after the CodeMirror update; Happy DOM fires it synchronously.
-      queueMicrotask(() => dispatch(event))
-      return true
-    }
-    return dispatch(event)
-  })
-}
-
 beforeEach(() => {
   setNativeChatComposerDraftStorageForTests(createMemoryNativeChatComposerDraftStorage())
 })
@@ -218,7 +206,6 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   clearNativeChatComposerDraftsForTests()
-  vi.restoreAllMocks()
 })
 
 describe('Fork commands', () => {
@@ -263,17 +250,20 @@ describe('Fork commands', () => {
   })
 
   it('forks from the keyboard picker while a source send is still settling', async () => {
-    deferSelectionChange()
+    const forked = Promise.withResolvers<boolean>()
     const sent = Promise.withResolvers<boolean>()
-    const run = vi.fn(async () => true)
+    const run = vi.fn(() => forked.promise)
     const { onSubmit, content } = setup({ fork: { ...offered, run }, working: true, queue })
     onSubmit.mockReturnValueOnce(sent.promise)
     press(content, { key: 'Enter', keyCode: 13 })
     replaceAsTyped(editorView(content), '/fo')
     expect(screen.getByRole('option', { name: /\/fork/ })).toBeInTheDocument()
-    await act(async () => press(content, { key: 'Tab' }))
+    press(content, { key: 'Tab' })
     expect(run).toHaveBeenCalledWith({}, expect.any(Function), '/fork')
     expect(onSubmit.mock.calls).toEqual([['hello', []]])
+    expect(readNativeChatComposerDraft(SCOPE).text).toBe('/fork')
+    act(() => content.blur())
+    await act(async () => forked.resolve(true))
     expect(readNativeChatComposerDraft(SCOPE).text).toBe('')
     await act(async () => sent.resolve(true))
   })
@@ -349,38 +339,47 @@ describe('Composer picker commands', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
-  it.each(['typed', 'picker'])(
-    'takes /plan locally (%s) and uses the chip to exit',
-    async (entry) => {
-      const session = pickerSession([
-        ...pickerSnapshot('ask'),
-        select('interactionMode', 'Interaction mode', 'default', [
-          ['default', 'Build'],
-          ['plan', 'Plan']
-        ])
+  it('takes /plan locally without changing permissions and uses the chip to exit', async () => {
+    const session = pickerSession([
+      ...pickerSnapshot('ask'),
+      select('interactionMode', 'Interaction mode', 'default', [
+        ['default', 'Build'],
+        ['plan', 'Plan']
       ])
-      const { onSubmit, content } = setup(
-        { settings: session.settings },
-        entry === 'typed' ? '/plan' : ''
-      )
-      if (entry === 'picker') {
-        deferSelectionChange()
-        replaceAsTyped(editorView(content), '/pla')
-      }
-      await act(async () =>
-        press(content, entry === 'typed' ? { key: 'Enter', keyCode: 13 } : { key: 'Tab' })
-      )
-      expect(readNativeChatComposerDraft(SCOPE).text).toBe('')
-      const chip = screen.getByRole('button', { name: 'Plan mode', pressed: true })
-      await act(async () => fireEvent.click(chip))
-      expect(screen.getByRole('button', { name: 'Plan mode', pressed: false })).toBeTruthy()
-      expect(session.setOption.mock.calls).toEqual([
-        ['interactionMode', 'plan'],
-        ['interactionMode', 'default']
+    ])
+    const { onSubmit, content } = setup({ settings: session.settings }, '/plan')
+    await act(async () => press(content, { key: 'Enter', keyCode: 13 }))
+    expect(readNativeChatComposerDraft(SCOPE).text).toBe('')
+    const chip = screen.getByRole('button', { name: 'Plan mode', pressed: true })
+    await act(async () => fireEvent.click(chip))
+    expect(screen.getByRole('button', { name: 'Plan mode', pressed: false })).toBeTruthy()
+    expect(session.setOption.mock.calls).toEqual([
+      ['interactionMode', 'plan'],
+      ['interactionMode', 'default']
+    ])
+    expect(onSubmit).not.toHaveBeenCalled()
+  })
+
+  it('applies a keyboard-picked /plan without sending the draft', async () => {
+    const session = pickerSession([
+      select('interactionMode', 'Interaction mode', 'default', [
+        ['default', 'Build'],
+        ['plan', 'Plan']
       ])
-      expect(onSubmit).not.toHaveBeenCalled()
-    }
-  )
+    ])
+    const accepted = Promise.withResolvers<boolean>()
+    session.setOption.mockReturnValueOnce(accepted.promise)
+    const { onSubmit, content } = setup({ settings: session.settings }, '')
+    replaceAsTyped(editorView(content), '/pla')
+    expect(screen.getByRole('option', { name: /\/plan/ })).toBeInTheDocument()
+    press(content, { key: 'Tab' })
+    expect(session.setOption.mock.calls).toEqual([['interactionMode', 'plan']])
+    expect(readNativeChatComposerDraft(SCOPE).text).toBe('/pla')
+    act(() => content.blur())
+    await act(async () => accepted.resolve(true))
+    expect(readNativeChatComposerDraft(SCOPE).text).toBe('')
+    expect(onSubmit).not.toHaveBeenCalled()
+  })
 
   it('holds /plan and explains why when a paired host lacks the option', async () => {
     const mode = select('interactionMode', 'Interaction mode', 'default', [
