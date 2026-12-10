@@ -8,6 +8,7 @@ import type { SkillDiscoveryResult, SkillDiscoveryTarget } from '../../shared/sk
 import type {
   SkillFreshnessInventory,
   SkillUpdateRun,
+  SkillUpdateStartOptions,
   SkillUpdateStartResult
 } from '../../shared/skill-freshness'
 import type { PreloadApi } from '../api-types'
@@ -17,8 +18,10 @@ export const skillsApi = {
     ipcRenderer.invoke('skills:discover', target),
   freshnessInventory: (): Promise<SkillFreshnessInventory> =>
     ipcRenderer.invoke('skills:freshnessInventory'),
-  startUpdateRun: (names: string[]): Promise<SkillUpdateStartResult> =>
-    ipcRenderer.invoke('skills:startUpdateRun', names),
+  startUpdateRun: (
+    names: string[],
+    options?: SkillUpdateStartOptions
+  ): Promise<SkillUpdateStartResult> => ipcRenderer.invoke('skills:startUpdateRun', names, options),
   cancelUpdateRun: (): Promise<void> => ipcRenderer.invoke('skills:cancelUpdateRun'),
   acknowledgeUpdateRun: (): Promise<void> => ipcRenderer.invoke('skills:acknowledgeUpdateRun'),
   getUpdateRun: (): Promise<SkillUpdateRun> => ipcRenderer.invoke('skills:getUpdateRun'),
