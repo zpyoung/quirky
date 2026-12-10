@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import {
-  STRUCTURED_AGENT_RUNTIME_REGISTRATIONS,
   structuredAgentRuntimeRegistration,
   type StructuredAgentAccountHomeServices
 } from './structured-agent-runtime-registrations'

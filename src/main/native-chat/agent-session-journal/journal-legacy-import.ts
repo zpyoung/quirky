@@ -115,9 +115,11 @@ export async function prepareLegacyTranscriptImport(input: {
   const transcriptAgent =
     input.agent === 'pi'
       ? 'omp'
-      : input.agent === 'kimi' || input.agent === 'copilot'
-        ? input.agent
-        : resolveNativeChatTranscriptAgent(input.agent)
+      : input.agent === 'kimi'
+        ? 'kimi'
+        : input.agent === 'copilot'
+          ? 'copilot'
+          : resolveNativeChatTranscriptAgent(input.agent)
   if (!transcriptAgent) {
     return { ok: false, error: `Unsupported agent for journal import: ${input.agent}` }
   }
