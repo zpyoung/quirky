@@ -139,8 +139,12 @@ const oneOffStarterSchema = z
     label: z.string().nullable().optional()
   })
   .transform((starter): OneOffStarter => {
-    if (starter.kind === 'agent' && starter.agentSessionId !== undefined) {
-      return { kind: 'agent', agentSessionId: starter.agentSessionId, label: starter.label ?? null }
+    if (starter.kind === 'agent') {
+      return {
+        kind: 'agent',
+        agentSessionId: starter.agentSessionId ?? '',
+        label: starter.label ?? null
+      }
     }
     return { kind: 'user' }
   })

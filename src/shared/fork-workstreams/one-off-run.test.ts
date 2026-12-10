@@ -226,6 +226,14 @@ describe('oneOff schema', () => {
     })
   })
 
+  it('keeps an agent starter that lacks a session id as an agent', () => {
+    const parsed = workstreamSchema.parse({
+      ...record,
+      oneOff: { ...RUN, startedBy: { kind: 'agent' } }
+    })
+    expect(parsed.oneOff?.startedBy).toEqual({ kind: 'agent', agentSessionId: '', label: null })
+  })
+
   it('carries oneOff on summaries and defaults it to null', () => {
     const summary = {
       id: 'ws_1',

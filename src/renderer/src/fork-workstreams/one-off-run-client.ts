@@ -1,4 +1,7 @@
-import { parseExecutionHostId } from '../../../shared/execution-host'
+import {
+  isUnresolvedOwnerHostId,
+  parseRoutableExecutionHostId
+} from '../../../shared/execution-host'
 import type {
   WorkstreamOneOffListParams,
   WorkstreamOneOffListResult,
@@ -14,7 +17,7 @@ import type { WorkstreamsBridge } from '../../../shared/fork-workstreams/workstr
 import { callRuntimeRpc } from '../runtime/runtime-rpc-client'
 import { getWorkstreamsBridge } from './workstreams-bridge-access'
 
-export type OneOffRunHostTarget = { environmentId: string | null }
+export type OneOffRunHostTarget = { environmentId: string | null; unresolved?: boolean }
 
 type OneOffRunCalls = {
   'workstream.oneOffPreflight': {
@@ -37,8 +40,16 @@ type OneOffRunCalls = {
 
 /** The environment that owns a remote host's worktrees; null for the local host. */
 export function oneOffEnvironmentIdForHost(hostId: string | null | undefined): string | null {
-  const parsed = parseExecutionHostId(hostId)
+  const parsed = parseRoutableExecutionHostId(hostId)
   return parsed?.kind === 'runtime' ? parsed.environmentId : null
+}
+
+/** Builds the call target for a host id, flagging the unresolved-owner sentinel so it is never dialed. */
+export function oneOffTargetForHost(hostId: string | null | undefined): OneOffRunHostTarget {
+  return {
+    environmentId: oneOffEnvironmentIdForHost(hostId),
+    unresolved: isUnresolvedOwnerHostId(hostId)
+  }
 }
 
 const LOCAL_CALLS: {
@@ -59,6 +70,9 @@ export async function callOneOffRun<M extends WorkstreamOneOffRpcMethod>(
   method: M,
   params: OneOffRunCalls[M]['params']
 ): Promise<OneOffRunCalls[M]['result']> {
+  if (target.unresolved) {
+    throw new Error('The run host is unresolved, so the one-off call cannot be routed')
+  }
   if (target.environmentId === null) {
     const bridge = getWorkstreamsBridge()
     if (bridge === null) {
