@@ -18,7 +18,9 @@ import {
   quirkydNodeSlotRuntimeCommand,
   selectQuirkydSlotEntryCommand
 } from './quirkyd-remote-runtime'
-import { execCommand } from '../../ssh/remote-exec/remote-exec-command'
+import { execCommand, isSshCommandExitError } from '../../ssh/remote-exec/remote-exec-command'
+import { SYSTEM_SSH_TRANSPORT_EXIT_CODE } from '../../ssh/system-transport/system-ssh-operation-lifecycle'
+import { errorMessage } from '../../../shared/error-message'
 import { quotePosixShell } from '../../../shared/shell-argument-quoting'
 import {
   isWindowsRemoteHost,
@@ -26,6 +28,14 @@ import {
   type RemoteHostPlatform
 } from '../../ssh/ssh-remote-platform'
 import type { QuirkydHostTransport } from '../../ssh/quirkyd-host-transport'
+
+/** The preflight timed out or lost its channel before the host answered, so it proves nothing about the host. */
+export class QuirkydPreflightUnansweredError extends Error {
+  constructor(cause: unknown) {
+    super(errorMessage(cause), { cause })
+    this.name = 'QuirkydPreflightUnansweredError'
+  }
+}
 
 export function quirkydProfilePreflightCommand(
   host: RemoteHostPlatform,
@@ -59,12 +69,32 @@ export async function preflightInstalledQuirkyd(options: {
   const command = isWindowsRemoteHost(options.host)
     ? await windowsQuirkydProfilePreflightCommand(options, nonce)
     : quirkydProfilePreflightCommand(options.host, options.remoteInstallDir, nonce)
-  const output = await execCommand(options.conn, command, {
+  const output = await execPreflightCommand(options.conn, command, {
     signal: options.signal,
     timeoutMs: QUIRKYD_PROFILE_PREFLIGHT_TIMEOUT_MS,
     wrapCommand: !isWindowsRemoteHost(options.host)
   })
   parseQuirkydProfilePreflight(output, nonce, QUIRKYD_NODE_RUNTIME_IDENTITY, options.fullVersion)
+}
+
+async function execPreflightCommand(
+  conn: QuirkydHostTransport,
+  command: string,
+  options: NonNullable<Parameters<typeof execCommand>[2]>
+): Promise<string> {
+  const systemSsh = conn.usesSystemSshTransport?.() === true
+  try {
+    return await execCommand(conn, command, options)
+  } catch (error) {
+    // only the remote command's own exit is the host's answer; OpenSSH exits 255 for itself
+    const hostExited =
+      isSshCommandExitError(error) &&
+      !(systemSsh && error.exitCode === SYSTEM_SSH_TRANSPORT_EXIT_CODE)
+    if (hostExited || options.signal?.aborted) {
+      throw error
+    }
+    throw new QuirkydPreflightUnansweredError(error)
+  }
 }
 
 /**
@@ -81,7 +111,7 @@ async function windowsQuirkydProfilePreflightCommand(
   nonce: string
 ): Promise<string> {
   const { host, remoteInstallDir } = options
-  const slotAnswer = await execCommand(
+  const slotAnswer = await execPreflightCommand(
     options.conn,
     quirkydWindowsSlotOpCommand(host, remoteInstallDir, 'slot-runtime', [remoteInstallDir]),
     { signal: options.signal, wrapCommand: false }

@@ -107,6 +107,7 @@ describe('AgentHookServer startup failure lifecycle', () => {
           return failedServer
         }),
         off: vi.fn(() => failedServer),
+        on: vi.fn(() => failedServer),
         listen: vi.fn(() => {
           startupErrorListener?.(new Error('listener unavailable'))
           return failedServer

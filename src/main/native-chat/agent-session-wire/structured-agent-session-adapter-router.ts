@@ -241,6 +241,20 @@ export class StructuredAgentSessionAdapterRouter implements StructuredAgentSessi
     return route?.state === 'stopped' ? route.acquisition : undefined
   }
 
+  detachForRestart = async (sessionId: string, fence: number): Promise<boolean> => {
+    const route = this.routes.get(sessionId)
+    if (
+      route?.state !== 'live' ||
+      (await route.registration.adapter.detachForRestart?.(sessionId, fence)) !== true
+    ) {
+      return false
+    }
+    if (this.routes.get(sessionId) === route) {
+      this.routes.delete(sessionId)
+    }
+    return true
+  }
+
   async closeAll(): Promise<void> {
     if (this.allAdaptersClosed) {
       return

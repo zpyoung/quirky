@@ -20,6 +20,7 @@ type VisibleScrollSnapshot = {
 
 type UseTerminalScrollVisibilityMemoryArgs = {
   managerRef: React.RefObject<PaneManager | null>
+  terminalManager: PaneManager | null
   isVisibleRef: React.RefObject<boolean>
   visibleResumeCompleteRef: React.RefObject<boolean>
   paneCount: number
@@ -36,6 +37,7 @@ const FOLLOW_OUTPUT_FLUSH_CHARS = 256 * 1024
 
 export function useTerminalScrollVisibilityMemory({
   managerRef,
+  terminalManager,
   isVisibleRef,
   visibleResumeCompleteRef,
   paneCount
@@ -133,13 +135,6 @@ export function useTerminalScrollVisibilityMemory({
     return didScroll
   }, [isVisibleRef, managerRef, rememberVisibleScrollSnapshot, visibleResumeCompleteRef])
 
-  const cancelPendingFollowOutputFrames = useCallback((): void => {
-    for (const frameId of followOutputFrameIdsRef.current) {
-      cancelAnimationFrame(frameId)
-    }
-    followOutputFrameIdsRef.current = []
-  }, [])
-
   const scheduleFollowOutputIfNeeded = useCallback(
     (paneId: number): void => {
       pendingFollowOutputPaneIdsRef.current.add(paneId)
@@ -163,10 +158,19 @@ export function useTerminalScrollVisibilityMemory({
     [applyPendingFollowOutputRequests]
   )
 
-  useEffect(() => cancelPendingFollowOutputFrames, [cancelPendingFollowOutputFrames])
+  useEffect(() => {
+    visibleScrollSnapshotsRef.current.clear()
+    pendingFollowOutputPaneIdsRef.current.clear()
+    return () => {
+      for (const frameId of followOutputFrameIdsRef.current) {
+        cancelAnimationFrame(frameId)
+      }
+      followOutputFrameIdsRef.current = []
+    }
+  }, [terminalManager])
 
   useEffect(() => {
-    const manager = managerRef.current
+    const manager = terminalManager
     if (!manager) {
       return
     }
@@ -178,7 +182,7 @@ export function useTerminalScrollVisibilityMemory({
         pendingFollowOutputPaneIdsRef.current.delete(paneId)
       }
     }
-  }, [managerRef, paneCount])
+  }, [terminalManager, paneCount])
 
   return {
     captureViewportPositions,

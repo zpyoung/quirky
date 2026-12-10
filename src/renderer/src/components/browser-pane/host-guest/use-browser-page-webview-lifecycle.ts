@@ -25,6 +25,7 @@ import {
 import { syncGuestAnnotationViewportBridge } from '../annotate/guest-annotation-viewport-bridge'
 import { attachBrowserPageWebview } from './attach-browser-page-webview'
 import { setBrowserPageWebviewInputLock } from './browser-page-webview'
+import { setBrowserGuestVisible } from './browser-guest-activity'
 import type {
   BrowserPageRecoveryNavigationValidation,
   BrowserPageUrlSetter,
@@ -59,14 +60,11 @@ export function useBrowserPageWebviewLifecycle({
   setFindOpen,
   focusAddressBarNow,
   focusWebviewNow,
-  paneZoomLevelRef,
-  setBrowserZoomPercent,
   pendingAnnotationPayload,
   inputLocked,
   faviconUrl,
   webviewRef,
   lastKnownWebviewUrlRef,
-  trackNextLoadingEventRef,
   recoveryNavigationValidationRef,
   activeLoadFailureRef,
   retryGuestRecoveryRef,
@@ -100,14 +98,11 @@ export function useBrowserPageWebviewLifecycle({
   setFindOpen: Dispatch<SetStateAction<boolean>>
   focusAddressBarNow: () => boolean
   focusWebviewNow: () => boolean
-  paneZoomLevelRef: MutableRefObject<number>
-  setBrowserZoomPercent: Dispatch<SetStateAction<number>>
   pendingAnnotationPayload: BrowserGrabPayload | null
   inputLocked: boolean
   faviconUrl: string | null
   webviewRef: MutableRefObject<Electron.WebviewTag | null>
   lastKnownWebviewUrlRef: MutableRefObject<string | null>
-  trackNextLoadingEventRef: MutableRefObject<boolean>
   recoveryNavigationValidationRef: MutableRefObject<BrowserPageRecoveryNavigationValidation | null>
   activeLoadFailureRef: MutableRefObject<BrowserLoadError | null>
   retryGuestRecoveryRef: MutableRefObject<() => void>
@@ -235,50 +230,65 @@ export function useBrowserPageWebviewLifecycle({
 
   // Why: browserTab.url excluded from deps (changes every navigation → would destroy/recreate the webview); URL logic reads browserTabUrlRef.
   useEffect(() => {
-    return attachBrowserPageWebview({
-      browserTabId,
-      browserTabUrl,
-      workspaceId,
-      worktreeId,
-      sessionProfileId,
-      webviewPartition,
-      isActive,
-      isPaintable,
-      inputLockedRef,
-      webviewRef,
-      handleInternalFileDragOverRef,
-      handleInternalFileDropRef,
-      dismissAddressBarSuggestionsRef,
-      isPaintableRef,
-      guestRecoveryPendingRef,
-      browserTabUrlRef,
-      addressBarValueRef,
-      activeLoadFailureRef,
-      recoveryNavigationValidationRef,
-      keepAddressBarFocusRef,
-      paneZoomLevelRef,
-      viewportPresetIdRef,
-      onUpdatePageStateRef,
-      setGuestRecoveryGeneration,
-      setBrowserZoomPercent,
-      focusAddressBarNow,
-      syncNavigationState,
-      syncBrowserAnnotationViewportBridge,
-      faviconUrlRef,
-      addressBarInputRef,
-      lastKnownWebviewUrlRef,
-      trackNextLoadingEventRef,
-      invalidateBrowserAnnotationDocumentRef,
-      onSetUrlRef,
-      setBrowserOverlayViewport,
-      setAddressBarValue,
-      addBrowserHistoryEntryRef,
-      annotationViewportBridgeTokenRef,
-      initialBrowserUrlRef,
-      validateVisibleGuestRegistrationRef,
-      retryGuestRecoveryRef,
-      setFindOpen
-    })
+    const attach = (): (() => void) | undefined =>
+      attachBrowserPageWebview({
+        browserTabId,
+        browserTabUrl: browserTabUrlRef.current,
+        workspaceId,
+        worktreeId,
+        sessionProfileId,
+        webviewPartition,
+        isActive,
+        isPaintable,
+        inputLockedRef,
+        webviewRef,
+        handleInternalFileDragOverRef,
+        handleInternalFileDropRef,
+        dismissAddressBarSuggestionsRef,
+        isPaintableRef,
+        guestRecoveryPendingRef,
+        browserTabUrlRef,
+        addressBarValueRef,
+        activeLoadFailureRef,
+        recoveryNavigationValidationRef,
+        keepAddressBarFocusRef,
+        viewportPresetIdRef,
+        onUpdatePageStateRef,
+        setGuestRecoveryGeneration,
+        focusAddressBarNow,
+        syncNavigationState,
+        syncBrowserAnnotationViewportBridge,
+        faviconUrlRef,
+        addressBarInputRef,
+        lastKnownWebviewUrlRef,
+        invalidateBrowserAnnotationDocumentRef,
+        onSetUrlRef,
+        setBrowserOverlayViewport,
+        setAddressBarValue,
+        addBrowserHistoryEntryRef,
+        annotationViewportBridgeTokenRef,
+        initialBrowserUrlRef,
+        validateVisibleGuestRegistrationRef,
+        retryGuestRecoveryRef,
+        setFindOpen
+      })
+    const request = window.api?.browser?.extensions
+    if (!request) {
+      return attach()
+    }
+    // The first page must not outrun the installed content scripts for its profile.
+    let cancelled = false
+    let detach: (() => void) | undefined
+    const ready = (): void => {
+      if (!cancelled) {
+        detach = attach()
+      }
+    }
+    void request({ kind: 'prepareProfile', partition: webviewPartition }).then(ready, ready)
+    return () => {
+      cancelled = true
+      detach?.()
+    }
     // Why: wire listeners once per tab identity. browserTab.url is excluded (re-running would detach/reattach and cancel navigations; callbacks use refs).
     // webviewPartition IS included: Electron can't change a webview's partition after creation, so a profile switch must recreate it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -295,6 +305,12 @@ export function useBrowserPageWebviewLifecycle({
     syncNavigationState,
     syncBrowserAnnotationViewportBridge
   ])
+
+  // Main frees guests that stay hidden; a pane that leaves the tree reads as hidden.
+  useLayoutEffect(() => {
+    setBrowserGuestVisible(browserTabId, isPaintable)
+  }, [browserTabId, isPaintable])
+  useEffect(() => () => setBrowserGuestVisible(browserTabId, false), [browserTabId])
 
   useEffect(() => {
     const becamePaintable = isPaintable && !wasPaintableForGuestValidationRef.current

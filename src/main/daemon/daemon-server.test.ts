@@ -7,6 +7,10 @@ import { existsSync, mkdtempSync, rmSync, readFileSync, writeFileSync } from 'no
 import { DaemonServer } from './daemon-server'
 import type { ConnectedDaemonClient } from './daemon-client-connections'
 import { DaemonClient } from './client'
+import {
+  PROVIDER_RELAY_PROTOCOL_VERSION,
+  type ProviderRelayListResult
+} from './daemon-provider-relay-protocol'
 import { encodeNdjson } from './ndjson'
 import { PROTOCOL_VERSION, type DaemonRequest } from './types'
 import type { SubprocessHandle } from './session-subprocess-handle'
@@ -162,6 +166,52 @@ describe('DaemonServer', () => {
   })
 
   describe('RPC routing', () => {
+    it('admits relay RPCs only on an authenticated control and stream pair', async () => {
+      await startServer()
+      const control = await connectRawHello('control', 'unpaired')
+      try {
+        const reply = Promise.withResolvers<Buffer>()
+        control.once('data', reply.resolve)
+        control.write(encodeNdjson({ id: 'relay-list', type: 'relayList' }))
+        expect(JSON.parse((await reply.promise).toString().trim())).toMatchObject({
+          id: 'relay-list',
+          ok: false,
+          error: 'Relay host unavailable'
+        })
+      } finally {
+        control.destroy()
+      }
+
+      const c = await connectClient()
+      const identity = c.getDaemonIdentity()
+      expect(identity?.providerRelay).toBe(true)
+      const result = await c.request<ProviderRelayListResult>('relayList', undefined)
+      expect(result.daemonInstance).toBe(identity?.launchNonce)
+      await expect(c.request('listSessions', undefined)).resolves.toEqual({
+        sessions: [],
+        liveRelays: 0,
+        runningRelays: 0
+      })
+    })
+
+    it('keeps the previous protocol usable without advertising or starting relays', async () => {
+      const protocolVersion = PROVIDER_RELAY_PROTOCOL_VERSION - 1
+      server = new DaemonServer({
+        socketPath,
+        tokenPath,
+        protocolVersion,
+        spawnSubprocess: createMockSubprocess
+      })
+      await server.start()
+      client = new DaemonClient({ socketPath, tokenPath, protocolVersion })
+      await client.ensureConnected()
+      expect(client.getDaemonIdentity()?.providerRelay).toBeUndefined()
+      await expect(client.request('listSessions', undefined)).resolves.toEqual({ sessions: [] })
+      await expect(client.request('relaySpawn', undefined)).resolves.toEqual({
+        refused: 'unavailable'
+      })
+    })
+
     it('handles createOrAttach and returns result', async () => {
       await startServer()
       const c = await connectClient()

@@ -1,10 +1,16 @@
 // Unanchored so caller-owned context around an Electron wrapper survives.
 const IPC_INVOKE_PREFIX = /Error invoking remote method '[^']*':\s*(?:Error:\s*)?/
+const IPC_INVOKE_REJECTION = /^Error invoking remote method '[^']*': /
 const IPC_HANDLER_PREFIX = /Error occurred in handler for '[^']*':\s*(?:Error:\s*)?/
 // Why (#19334): once the wrapper is gone, a typed main-process error still leads with its class
 // name — "WorktreeArchiveHookFailedError: Archive hook failed for worktree: …". That is noise to
 // someone reading a toast, and it pushes the sentence that matters off the first line.
 const ERROR_CLASS_PREFIX = /^(?:[A-Za-z_$][\w$]*)?Error:\s*/
+
+/** True when the message starts with the wrapper ipcRenderer.invoke adds when a main handler throws. */
+export function isIpcInvokeRejection(message: string): boolean {
+  return IPC_INVOKE_REJECTION.test(message)
+}
 
 function unwrapIpcErrorMessage(message: string): string | undefined {
   const wrapped = IPC_INVOKE_PREFIX.test(message) || IPC_HANDLER_PREFIX.test(message)

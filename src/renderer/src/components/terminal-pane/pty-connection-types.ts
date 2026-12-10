@@ -74,6 +74,7 @@ export type PtyConnectionDeps = {
   /** Park intent sampled at render time, before the host disposes the tab's
    *  watchers; consumed once the restored layout has been replayed. */
   mountFollowsTerminalPark: boolean
+  forgetPaneScrollback?: (leafId: string) => void
   paneTransportsRef: React.RefObject<Map<number, PtyTransport>>
   paneMode2031Ref: React.RefObject<Map<number, boolean>>
   /** Per-pane mirror of the kitty keyboard flags the pane's application

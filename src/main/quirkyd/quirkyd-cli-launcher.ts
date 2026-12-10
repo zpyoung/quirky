@@ -36,7 +36,6 @@ export async function prepareQuirkydCliLauncher(): Promise<void> {
     launcherPath = await prepareWindowsLauncher(installRoot, entry, userDataPath, binDir)
     return
   }
-  const path = join(binDir, 'quirky')
   const standalone = isBunCompiledExecutable()
   const script = buildUnixCliLauncher(
     standalone ? realpathSync(process.execPath) : process.execPath,
@@ -45,12 +44,17 @@ export async function prepareQuirkydCliLauncher(): Promise<void> {
     standalone ? 'bun-compiled' : 'node'
   )
   await mkdir(binDir, { recursive: true })
-  const current = await readFile(path, 'utf8').catch(() => null)
-  if (current !== script) {
-    writeFileAtomically(path, script, { mode: 0o700 })
+  // Older clients type the Linux desktop `quirky-ide claude-teams` into server terminals.
+  const names = process.platform === 'linux' ? ['quirky', 'quirky-ide'] : ['quirky']
+  for (const name of names) {
+    const path = join(binDir, name)
+    const current = await readFile(path, 'utf8').catch(() => null)
+    if (current !== script) {
+      writeFileAtomically(path, script, { mode: 0o700 })
+    }
+    await chmod(path, 0o700)
   }
-  await chmod(path, 0o700)
-  launcherPath = path
+  launcherPath = join(binDir, 'quirky')
 }
 
 export function buildWindowsCliLauncherConfig(

@@ -14,6 +14,12 @@ import {
 } from '../../shared/protocol-version'
 import type { RuntimeStatus } from '../../shared/runtime-types'
 import { isSafeTimerDelayMs, MAX_TIMER_DELAY_MS } from '../../shared/timer-delay'
+import {
+  RUNTIME_RPC_READ_STAGED_REPLY_METHOD,
+  RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY,
+  type RuntimeRpcStagedReplyPart
+} from '../../shared/runtime-rpc-staged-reply'
+import { readRuntimeRpcStagedReply } from '../../shared/runtime-rpc-staged-reply-read'
 import { RuntimeClientError, RuntimeRpcFailureError, type RuntimeRpcResponse } from './types'
 
 /**
@@ -23,7 +29,9 @@ import { RuntimeClientError, RuntimeRpcFailureError, type RuntimeRpcResponse } f
  */
 export const CLI_REMOTE_CLIENT_CAPABILITIES: readonly RuntimeCapability[] = [
   STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY,
-  AGENT_SESSION_CURRENT_REQUESTS_CLIENT_CAPABILITY
+  AGENT_SESSION_CURRENT_REQUESTS_CLIENT_CAPABILITY,
+  // a full-page screenshot can outgrow one reply
+  RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY
 ]
 
 export async function sendWebSocketRequest<TResult>(
@@ -34,7 +42,7 @@ export async function sendWebSocketRequest<TResult>(
   envelope?: RemoteRuntimeRequestEnvelope
 ): Promise<RuntimeRpcResponse<TResult>> {
   try {
-    return await sendRemoteRuntimeRequest<TResult>(
+    const response = await sendRemoteRuntimeRequest<TResult>(
       connection,
       method,
       params,
@@ -43,6 +51,7 @@ export async function sendWebSocketRequest<TResult>(
       undefined,
       CLI_REMOTE_CLIENT_CAPABILITIES
     )
+    return await readStagedReply(connection, response, timeoutMs)
   } catch (error) {
     if (error instanceof RemoteRuntimeClientError) {
       throw new RuntimeClientError(error.code, error.message, error.data)
@@ -60,7 +69,7 @@ export async function sendWebSocketRequestWithStatusPreflight<TResult>(
   envelope?: RemoteRuntimeRequestEnvelope
 ): Promise<RuntimeRpcResponse<TResult>> {
   try {
-    return await sendRemoteRuntimeRequestWithStatusPreflight<TResult>(
+    const response = await sendRemoteRuntimeRequestWithStatusPreflight<TResult>(
       connection,
       method,
       params,
@@ -69,12 +78,32 @@ export async function sendWebSocketRequestWithStatusPreflight<TResult>(
       envelope,
       CLI_REMOTE_CLIENT_CAPABILITIES
     )
+    return await readStagedReply(connection, response, timeoutMs)
   } catch (error) {
     if (error instanceof RemoteRuntimeClientError) {
       throw new RuntimeClientError(error.code, error.message, error.data)
     }
     throw error
   }
+}
+
+// a host that staged a reply too large for one frame hands it back in parts, one request each
+async function readStagedReply<TResult>(
+  connection: PairedRuntimeConnection,
+  response: RuntimeRpcResponse<TResult>,
+  timeoutMs: number
+): Promise<RuntimeRpcResponse<TResult>> {
+  return await readRuntimeRpcStagedReply(response, (params) =>
+    sendRemoteRuntimeRequest<RuntimeRpcStagedReplyPart>(
+      connection,
+      RUNTIME_RPC_READ_STAGED_REPLY_METHOD,
+      params,
+      timeoutMs,
+      undefined,
+      undefined,
+      CLI_REMOTE_CLIENT_CAPABILITIES
+    )
+  )
 }
 
 export type WebSocketStreamOptions = {

@@ -7,6 +7,7 @@ function createRuntime() {
   const removed: string[] = []
   const runtime = {
     getRuntimeId: () => 'runtime-a',
+    resolveRuntimeFileTarget: vi.fn().mockResolvedValue({ executionHostId: 'local' }),
     writeFileExplorerFileBase64Chunk: vi.fn().mockResolvedValue(undefined),
     commitFileExplorerUpload: vi.fn().mockResolvedValue(undefined),
     deleteFileExplorerPath: vi.fn(async (_worktree: string, relativePath: string) => {
@@ -61,7 +62,8 @@ describe('runtime-side download transfer cleanup', () => {
     await vi.waitFor(() =>
       expect(getBrowserClientDownloadTransferStore(runtime).activeTransferCount()).toBe(0)
     )
-    expect(removed).toEqual(['.quirky/browser-downloads/.incoming-transfer-page-a'])
+    expect(removed).toHaveLength(1)
+    expect(removed[0]).toMatch(/^\.quirky\/browser-downloads\/\.incoming-/)
   })
 
   it('releases staged transfers of every page a fenced lease hosted', async () => {

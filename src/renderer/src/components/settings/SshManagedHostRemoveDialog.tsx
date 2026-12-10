@@ -1,4 +1,5 @@
 import type { SshTarget } from '../../../../shared/ssh-types'
+import { getManagedQuirkydClaimEnvironmentIds } from '../../../../shared/managed-quirkyd-ssh-owner'
 import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
 import { Button } from '../ui/button'
@@ -16,6 +17,25 @@ export function isManagedServerSshHost(
   target: Pick<SshTarget, 'quirkydFence' | 'quirkydProvisioning'>
 ): boolean {
   return target.quirkydFence !== undefined || target.quirkydProvisioning !== undefined
+}
+
+/**
+ * A claim naming no loaded server is abandoned setup with nothing to Stop or Forget; main decides.
+ * First setup never claims a host with direct workspaces, so those mean a conversion still needs them.
+ */
+export function refusesManagedSshHostRemoval(
+  target: Pick<SshTarget, 'quirkydFence' | 'quirkydProvisioning'>,
+  hasDirectWorkspaces: boolean
+): boolean {
+  const { runtimeEnvironmentCatalogHydrated, runtimeEnvironments } = useAppStore.getState()
+  return (
+    isManagedServerSshHost(target) &&
+    (hasDirectWorkspaces ||
+      !runtimeEnvironmentCatalogHydrated ||
+      getManagedQuirkydClaimEnvironmentIds(target).some((id) =>
+        runtimeEnvironments.some((environment) => environment.id === id)
+      ))
+  )
 }
 
 /** Sends a host Quirky runs on to its server row instead of a removal main would refuse. */

@@ -1,20 +1,17 @@
 import type { SshTarget } from '../../shared/ssh-types'
 import type { SshResolvedConfig } from './config/ssh-g-config-resolution'
 import { isHostKeyVerificationError } from './ssh-host-key-decision'
+import {
+  SSH2_STARTUP_TIMEOUT_MESSAGE,
+  SSH_DEFINITE_HOST_FAILURE_FRAGMENTS,
+  SSH_NETWORK_LIKE_FAILURE_FRAGMENTS,
+  SSH_TRANSIENT_ERRNO_CODES
+} from '../../shared/ssh-network-failure-vocabulary'
 
 export function isPassphraseError(err: Error): boolean {
   const msg = err.message.toLowerCase()
   return msg.includes('passphrase') || msg.includes('encrypted key') || msg.includes('bad decrypt')
 }
-
-const TRANSIENT_ERROR_CODES = new Set([
-  'ETIMEDOUT',
-  'ECONNREFUSED',
-  'ECONNRESET',
-  'EHOSTUNREACH',
-  'ENETUNREACH',
-  'EAI_AGAIN'
-])
 
 function sshErrorLevel(err: Error): unknown {
   return 'level' in err ? err.level : undefined
@@ -38,14 +35,11 @@ export function isAgentFallbackError(err: Error): boolean {
 }
 
 export function isTransientError(err: Error): boolean {
-  if (
-    sshErrorLevel(err) === 'client-timeout' ||
-    err.message === 'Timed out while waiting for SSH authentication'
-  ) {
+  if (sshErrorLevel(err) === 'client-timeout' || err.message === SSH2_STARTUP_TIMEOUT_MESSAGE) {
     return true
   }
   const code = 'code' in err && typeof err.code === 'string' ? err.code : undefined
-  if (code && TRANSIENT_ERROR_CODES.has(code)) {
+  if (code && SSH_TRANSIENT_ERRNO_CODES.has(code)) {
     return true
   }
   if (err.message.includes('ETIMEDOUT')) {
@@ -70,6 +64,11 @@ export function isSystemSshFallbackError(err: Error): boolean {
   return err.message.includes('EHOSTUNREACH') || err.message.includes('ENETUNREACH')
 }
 
+/** ssh2 supports fewer algorithms than OpenSSH (no host certificates, for one), so no shared algorithm is a client gap. */
+export function isSsh2AlgorithmNegotiationError(err: Error): boolean {
+  return err.message.startsWith('Handshake failed: no matching ')
+}
+
 // Why: ssh2 has no gssapi-with-mic support. When the effective OpenSSH config
 // enables GSSAPIAuthentication (often a distro-wide /etc/ssh default), a
 // Kerberos ticket can still authenticate through the system ssh binary after
@@ -87,41 +86,6 @@ export function isGssapiSystemSshFallbackCandidate(
   }
   return (isAuthError(err) || isPassphraseError(err)) && resolved?.gssapiAuthentication === true
 }
-
-const DEFINITE_HOST_FAILURE_FRAGMENTS = [
-  'no route to host',
-  'network is unreachable',
-  'network is down',
-  'host is down',
-  'temporary failure in name resolution',
-  'name or service not known',
-  'nodename nor servname',
-  'could not resolve hostname'
-]
-
-// Why: the system-SSH transport reports network failures as OpenSSH prose, not errno codes, so its
-// probe timeouts and connect failures never match isTransientError's code table.
-const NETWORK_LIKE_ERROR_FRAGMENTS = [
-  ...DEFINITE_HOST_FAILURE_FRAGMENTS,
-  'system ssh connection timed out',
-  'timed out while waiting for handshake',
-  'connection timed out',
-  'operation timed out',
-  'connection refused',
-  'connection reset',
-  'broken pipe',
-  'kex_exchange_identification',
-  // Pre-7.x OpenSSH wording for the same banner-exchange failure.
-  'ssh_exchange_identification',
-  'lost connection',
-  // ssh2's wording when TCP connects but the socket closes before the server's banner, as it does
-  // while a port forwarder or NAT still accepts connections for a host it can no longer reach.
-  'connection lost before handshake',
-  'remote end closed',
-  // Deliberately not the bare 'connection closed by': OpenSSH prints "Connection closed by <ip> port 22"
-  // for server-side rejections (MaxStartups, DenyUsers) too, and those must stay permanent.
-  'connection closed by remote'
-]
 
 const DEFINITE_HOST_FAILURE_CODES = new Set(['EHOSTUNREACH', 'ENETUNREACH', 'EAI_AGAIN'])
 
@@ -146,13 +110,14 @@ export function isTransientReconnectError(err: Error): boolean {
   if (isAuthError(err) || isPassphraseError(err)) {
     return false
   }
-  if (isTransientError(err)) {
+  // ssh2's ENOTFOUND is OpenSSH's "could not resolve hostname": a known host's DNS is not back yet.
+  if (isTransientError(err) || ('code' in err && err.code === 'ENOTFOUND')) {
     return true
   }
   const message = err.message.toLowerCase()
   return (
     EMPTY_SYSTEM_SSH_PROBE_EXIT_255.test(message) ||
-    NETWORK_LIKE_ERROR_FRAGMENTS.some((fragment) => message.includes(fragment))
+    SSH_NETWORK_LIKE_FAILURE_FRAGMENTS.some((fragment) => message.includes(fragment))
   )
 }
 
@@ -167,7 +132,7 @@ export function isDefiniteSystemSshHostFailure(err: unknown): boolean {
   }
   const message = err.message.toLowerCase()
   return (
-    DEFINITE_HOST_FAILURE_FRAGMENTS.some((fragment) => message.includes(fragment)) ||
+    SSH_DEFINITE_HOST_FAILURE_FRAGMENTS.some((fragment) => message.includes(fragment)) ||
     OPENSSH_HOST_CONNECT_FAILURE.test(err.message)
   )
 }

@@ -5,6 +5,7 @@ import { LoadingSpinner } from '../LoadingSpinner'
 import { Button } from '../ui/button'
 import { DropdownMenuItem, DropdownMenuSeparator } from '../ui/dropdown-menu'
 import {
+  forceUpdateMessage,
   managedServerOutcomeLabel,
   migrationPhaseLabel,
   recoveryLabel,
@@ -19,6 +20,7 @@ export function managedServerVersionLabel(
 ): string {
   if (status) {
     return (
+      status.activeAppVersion ??
       status.activeVersion ??
       translate('auto.components.settings.managedServers.row.notRunning', 'Not running')
     )
@@ -100,10 +102,22 @@ export function ManagedServerDetailLines({
   )
 }
 
+// Why not during a migration: an update restarting the server would race its cutover.
+function managedServerUpdateOffered(lifecycle: ManagedServerLifecycle): boolean {
+  return (
+    lifecycle.recovery === null &&
+    !lifecycle.status?.migration &&
+    Boolean(lifecycle.status?.availableUpdate) &&
+    lifecycle.confirmingForceUpdate === null
+  )
+}
+
 export function managedServerHasPrimaryAction(lifecycle: ManagedServerLifecycle): boolean {
   const { recovery } = lifecycle
   return (
-    recovery !== null && (recovery.operation === 'decommission' || !lifecycle.confirmingRestore)
+    (recovery !== null &&
+      (recovery.operation === 'decommission' || !lifecycle.confirmingRestore)) ||
+    managedServerUpdateOffered(lifecycle)
   )
 }
 
@@ -114,6 +128,20 @@ export function ManagedServerPrimaryAction({
   lifecycle: ManagedServerLifecycle
 }): React.JSX.Element | null {
   const { recovery, busy, run } = lifecycle
+  if (!recovery && managedServerUpdateOffered(lifecycle)) {
+    return (
+      <Button
+        type="button"
+        size="xs"
+        variant="outline"
+        disabled={busy !== null}
+        onClick={() => void run('update')}
+      >
+        {busy === 'update' || busy === 'forceUpdate' ? <LoadingSpinner className="size-3" /> : null}
+        {translate('auto.components.settings.managedServers.row.update', 'Update')}
+      </Button>
+    )
+  }
   if (!recovery || !managedServerHasPrimaryAction(lifecycle)) {
     return null
   }
@@ -139,6 +167,7 @@ function ConfirmStrip({
   confirmLabel,
   keepLabel,
   disabled,
+  tone = 'destructive',
   onConfirm,
   onKeep
 }: {
@@ -146,6 +175,7 @@ function ConfirmStrip({
   confirmLabel: string
   keepLabel: string
   disabled: boolean
+  tone?: 'destructive' | 'default'
   onConfirm: () => void
   onKeep: () => void
 }): React.JSX.Element {
@@ -156,13 +186,7 @@ function ConfirmStrip({
         <Button type="button" size="xs" variant="ghost" onClick={onKeep}>
           {keepLabel}
         </Button>
-        <Button
-          type="button"
-          size="xs"
-          variant="destructive"
-          disabled={disabled}
-          onClick={onConfirm}
-        >
+        <Button type="button" size="xs" variant={tone} disabled={disabled} onClick={onConfirm}>
           {confirmLabel}
         </Button>
       </div>
@@ -170,22 +194,55 @@ function ConfirmStrip({
   )
 }
 
-export function managedServerHasConfirmation(lifecycle: ManagedServerLifecycle): boolean {
+/**
+ * Forget unlinks without contacting the host, so it is offered only when the host can't be asked:
+ * it failed to answer, or it now runs a different server that refuses this computer's pairing.
+ */
+export function managedServerForgettable(
+  lifecycle: Pick<ManagedServerLifecycle, 'statusError'>,
+  serverReplaced: boolean
+): boolean {
+  return lifecycle.statusError !== null || serverReplaced
+}
+
+export function managedServerHasConfirmation(
+  lifecycle: ManagedServerLifecycle,
+  forgettable: boolean
+): boolean {
   return (
+    lifecycle.confirmingForceUpdate !== null ||
     lifecycle.confirmingStop ||
-    (lifecycle.statusError !== null && lifecycle.confirmingForget) ||
+    (forgettable && lifecycle.confirmingForget) ||
     (lifecycle.recovery !== null && lifecycle.confirmingRestore)
   )
 }
 
 /** Second-step confirmations; they stay on the row until answered. */
 export function ManagedServerConfirmations({
-  lifecycle
+  lifecycle,
+  forgettable
 }: {
   lifecycle: ManagedServerLifecycle
+  forgettable: boolean
 }): React.JSX.Element | null {
-  const { recovery, statusError, busy, run } = lifecycle
+  const { recovery, busy, run } = lifecycle
   const disabled = busy !== null
+  if (lifecycle.confirmingForceUpdate) {
+    return (
+      <ConfirmStrip
+        message={forceUpdateMessage()}
+        confirmLabel={translate(
+          'auto.components.settings.managedServers.row.updateAnyway',
+          'Update anyway'
+        )}
+        keepLabel={translate('auto.components.settings.managedServers.row.notNow', 'Not now')}
+        disabled={disabled}
+        tone="default"
+        onConfirm={() => void run('forceUpdate')}
+        onKeep={() => lifecycle.setConfirmingForceUpdate(null)}
+      />
+    )
+  }
   if (lifecycle.confirmingStop) {
     return (
       <ConfirmStrip
@@ -207,8 +264,8 @@ export function ManagedServerConfirmations({
       />
     )
   }
-  // Only once the host failed to answer: a reachable host is stopped, not forgotten.
-  if (statusError && lifecycle.confirmingForget) {
+  // A host that answers with its paired server is stopped, not forgotten.
+  if (forgettable && lifecycle.confirmingForget) {
     return (
       <ConfirmStrip
         message={translate(
@@ -254,11 +311,13 @@ export function ManagedServerConfirmations({
 }
 
 export function ManagedServerMenuItems({
-  lifecycle
+  lifecycle,
+  forgettable
 }: {
   lifecycle: ManagedServerLifecycle
+  forgettable: boolean
 }): React.JSX.Element {
-  const { status, statusError, recovery, busy, run } = lifecycle
+  const { status, recovery, busy, run } = lifecycle
   const disabled = busy !== null
   return (
     <>
@@ -298,7 +357,7 @@ export function ManagedServerMenuItems({
         <ServerOff />
         {translate('auto.components.settings.managedServers.row.stop', 'Stop…')}
       </DropdownMenuItem>
-      {statusError ? (
+      {forgettable ? (
         <DropdownMenuItem
           variant="destructive"
           disabled={disabled}

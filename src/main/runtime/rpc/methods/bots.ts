@@ -4,15 +4,23 @@ import {
   BotsCreateParams,
   BotsDeleteParams,
   BotsDraftCancelParams,
+  BotsGmailConfigureParams,
+  BotsGmailConnectParams,
+  BotsGmailDisconnectParams,
+  BotsGmailGrantParams,
   BotsGetParams,
   BotsHomeChatParams,
   BotsItemParams,
   BotsItemResumeParams,
   BotsListParams,
+  BotsMemoryReviewParams,
   BotsMemoryUndoParams,
   BotsScheduleParams,
   BotsSetAllPausedParams,
   BotsSetPausedParams,
+  BotsSlackConfigureParams,
+  BotsSlackConnectParams,
+  BotsSlackDisconnectParams,
   BotsTidyNowParams,
   BotsUpdateParams,
   type BotSummary,
@@ -145,6 +153,10 @@ export const BOT_METHODS = [
           summary,
           undone
         })),
+        memoryProposals: store.listMemoryProposals(bot.id),
+        ...(hasUserTransportProvenance(context.caller, context.clientKind)
+          ? { slack: bound.slack.settings(bot.id), gmail: bound.gmail.settings(bot.id) }
+          : {}),
         tidyUp: tidy === null ? null : { lastSlot: tidy.lastSlot, lastResult: tidy.lastResult },
         queued: bound.runtime.queuedCount(bot.id),
         homeChatId: bound.runtime.homeChat(bot.id)?.id ?? null
@@ -162,7 +174,13 @@ export const BOT_METHODS = [
       if (item === null) {
         throw notFound('That item')
       }
-      return { item, activity: store.listActivity(item.id), waits: store.listItemWaits(item.id) }
+      const outsider = item.chatId === null ? null : store.getChat(item.chatId)?.channel?.outsider
+      return {
+        item,
+        activity: store.listActivity(item.id),
+        waits: store.listItemWaits(item.id),
+        ...(outsider == null ? {} : { outsider })
+      }
     }
   }),
   defineMethod({
@@ -296,12 +314,117 @@ export const BOT_METHODS = [
     }
   }),
   defineMethod({
+    name: 'bots.memoryReview',
+    permission: 'workspace',
+    params: BotsMemoryReviewParams,
+    handler: async ({ botId, proposalId, accept }, context): Promise<BotsOkResult> => {
+      assertBotOwner(context)
+      return {
+        ok: await requireBots(context).runtime.reviewMemoryProposal(botId, proposalId, accept)
+      }
+    }
+  }),
+  defineMethod({
     name: 'bots.memoryUndo',
     permission: 'workspace',
     params: BotsMemoryUndoParams,
     handler: async (params, context): Promise<BotsOkResult> => {
       assertBotOwner(context)
       return { ok: await requireBots(context).runtime.undoMemory(params.botId, params.rowId) }
+    }
+  }),
+  defineMethod({
+    name: 'bots.gmailConnect',
+    permission: 'workspace',
+    params: BotsGmailConnectParams,
+    handler: async (_params, context) => {
+      if (context.caller?.kind !== 'desktop') {
+        throw new PublicRpcError(
+          'unauthorized',
+          'caller_not_allowed',
+          [],
+          undefined,
+          'Connect Gmail from the desktop running the bots.'
+        )
+      }
+      const { gmail, pickCredentials, openGmailAuthorization } = requireBots(context)
+      const document = await pickCredentials('Choose Google OAuth desktop client JSON')
+      return {
+        accountEmail:
+          document === null ? null : await gmail.connect(document, openGmailAuthorization)
+      }
+    }
+  }),
+  defineMethod({
+    name: 'bots.gmailConfigure',
+    permission: 'workspace',
+    params: BotsGmailConfigureParams,
+    handler: async ({ botId, expectedBindingId, binding }, context) => {
+      assertBotOwner(context)
+      const bound = requireBots(context)
+      requireBot(bound, botId)
+      return { binding: await bound.gmail.configure(botId, expectedBindingId, binding) }
+    }
+  }),
+  defineMethod({
+    name: 'bots.gmailDisconnect',
+    permission: 'workspace',
+    params: BotsGmailDisconnectParams,
+    handler: async ({ accountEmail }, context): Promise<BotsOkResult> => {
+      assertBotOwner(context)
+      await requireBots(context).gmail.disconnect(accountEmail)
+      return { ok: true }
+    }
+  }),
+  defineMethod({
+    name: 'bots.gmailGrant',
+    permission: 'workspace',
+    params: BotsGmailGrantParams,
+    handler: ({ botId, recipient }, context) => {
+      assertBotOwner(context)
+      const bound = requireBots(context)
+      requireBot(bound, botId)
+      return { ruleId: bound.gmail.grantRecipient(botId, recipient) }
+    }
+  }),
+  defineMethod({
+    name: 'bots.slackConnect',
+    permission: 'workspace',
+    params: BotsSlackConnectParams,
+    handler: async (_params, context) => {
+      if (context.caller?.kind !== 'desktop') {
+        throw new PublicRpcError(
+          'unauthorized',
+          'caller_not_allowed',
+          [],
+          undefined,
+          'Connect Slack from the desktop running the bots.'
+        )
+      }
+      const { slack, pickCredentials } = requireBots(context)
+      const document = await pickCredentials('Choose Slack credentials JSON')
+      return { connection: document === null ? null : await slack.connect(document) }
+    }
+  }),
+  defineMethod({
+    name: 'bots.slackConfigure',
+    permission: 'workspace',
+    params: BotsSlackConfigureParams,
+    handler: async ({ botId, expectedBindingId, binding }, context) => {
+      assertBotOwner(context)
+      const bound = requireBots(context)
+      requireBot(bound, botId)
+      return { binding: await bound.slack.configure(botId, expectedBindingId, binding) }
+    }
+  }),
+  defineMethod({
+    name: 'bots.slackDisconnect',
+    permission: 'workspace',
+    params: BotsSlackDisconnectParams,
+    handler: async ({ workspaceId }, context): Promise<BotsOkResult> => {
+      assertBotOwner(context)
+      await requireBots(context).slack.disconnect(workspaceId)
+      return { ok: true }
     }
   }),
   defineMethod({

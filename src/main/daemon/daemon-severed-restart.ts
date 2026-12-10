@@ -23,7 +23,8 @@ import { getDaemonPidPath } from './daemon-spawner'
 type Dependencies = {
   inspect: () => ReturnType<typeof inspectDaemonHostImage>
   restart: (expectedDaemonPid: number) => Promise<{ killedCount: number }>
-  listSessions: () => Promise<{ isAlive: boolean }[]>
+  /** Public restart status describes terminals; keep chat relays out of that count. */
+  listPtySessions: () => Promise<{ isAlive: boolean }[]>
   /** Local terminals opened while quarantined; a restart ends them as well. */
   countFallbackSessions: () => number
 }
@@ -32,7 +33,7 @@ const defaultDependencies: Dependencies = {
   inspect: () =>
     inspectDaemonHostImage(readDaemonPidRecord(getDaemonPidPath(getDaemonRuntimeDir()))),
   restart: (expectedDaemonPid) => restartDaemon({ expectedDaemonPid }),
-  listSessions: async () => {
+  listPtySessions: async () => {
     const provider = getDaemonProvider()
     return provider ? getCurrentDaemonAdapter(provider).listSessions() : []
   },
@@ -50,10 +51,11 @@ export function createSeveredDaemonController(
   return {
     countLiveSessions: async () => {
       try {
-        const daemonSessions = (await dependencies.listSessions()).filter(
-          (session) => session.isAlive
-        ).length
-        return daemonSessions + dependencies.countFallbackSessions()
+        const daemonPtys = (await dependencies.listPtySessions()).reduce(
+          (count, session) => count + (session.isAlive ? 1 : 0),
+          0
+        )
+        return daemonPtys + dependencies.countFallbackSessions()
       } catch {
         return null
       }

@@ -112,6 +112,7 @@ export function TerminalPaneSurface({
     splitTerminalPaneFromHeader,
     tabId,
     terminalContainerStyle,
+    terminalManager,
     terminalContentVisible,
     terminalLinkActionRequest,
     titleUsesLightSurface,
@@ -140,7 +141,12 @@ export function TerminalPaneSurface({
         data-terminal-tab-id={tabId}
         data-terminal-layout-leaf-ids={expectedLayoutLeafIdsAttr}
         data-pane-title-surface={titleUsesLightSurface ? 'light' : 'dark'}
-        style={terminalContainerStyle}
+        inert={!terminalManager}
+        style={
+          terminalManager
+            ? terminalContainerStyle
+            : { ...terminalContainerStyle, visibility: 'hidden' }
+        }
         onContextMenuCapture={contextMenu.onContextMenuCapture}
         onMouseDownCapture={(event) => {
           contextMenu.onMouseDownCapture(event)
@@ -218,6 +224,7 @@ export function TerminalPaneSurface({
               onOpenNewTerminal={() => {
                 openTerminalBesideTab(tabId)
               }}
+              onClosePane={() => handleRequestClosePane(activePane.id)}
             />,
             activePane.container,
             `terminal-error-${activePane.id}`
@@ -251,7 +258,7 @@ export function TerminalPaneSurface({
       />
       {dockMounts}
       {loopRail}
-      {contextMenu.open || (isActive && hasOpenedContextMenu) ? (
+      {terminalManager && (contextMenu.open || (isActive && hasOpenedContextMenu)) ? (
         <Suspense fallback={null}>
           <TerminalContextMenu
             {...terminalDockMenuProps}
@@ -302,7 +309,10 @@ export function TerminalPaneSurface({
           />
         </Suspense>
       ) : null}
-      <LinkActionPopover request={terminalLinkActionRequest} onClose={closeTerminalLinkActions} />
+      <LinkActionPopover
+        request={terminalManager ? terminalLinkActionRequest : null}
+        onClose={closeTerminalLinkActions}
+      />
       {quickCommandEditorOpen ? (
         <TerminalQuickCommandEditorDialog
           command={quickCommandDraft}

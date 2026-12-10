@@ -6,6 +6,7 @@ import {
   openRemoteRuntimeWebSocket,
   type RemoteRuntimeWebSocket
 } from './remote-runtime-request-websocket'
+import type { RemoteRuntimeSealedFrame } from './remote-runtime-sealed-frame'
 import { formatSharedControlCloseMessage } from './remote-runtime-shared-control-protocol'
 import {
   startRemoteRuntimeSocketLiveness,
@@ -18,7 +19,9 @@ export function openSharedControlSocket(
     getCurrentSocket: () => WebSocket | null
     onClose: (close: { code: number; reason: string }, error: RemoteRuntimeClientError) => void
     onError: (error: RemoteRuntimeClientError) => void
-    onTextFrame: (frame: string) => void
+    /** The current socket finished its opening handshake. */
+    onOpened: () => void
+    onFrame: (frame: RemoteRuntimeSealedFrame) => void
     /** Any inbound frame, ping or pong on the current socket. */
     onActivity?: () => void
     // Why: reconnect is edge-triggered on `close`, but a half-open tunnel
@@ -36,6 +39,11 @@ export function openSharedControlSocket(
     callbacks.onActivity?.()
   }
   const opened = openRemoteRuntimeWebSocket(connection, {
+    onOpen: (ws) => {
+      if (callbacks.getCurrentSocket() === ws) {
+        callbacks.onOpened()
+      }
+    },
     onClose: (ws, code, reason) => {
       if (callbacks.getCurrentSocket() === ws) {
         callbacks.onClose(
@@ -49,10 +57,10 @@ export function openSharedControlSocket(
         callbacks.onError(error)
       }
     },
-    onTextFrame: (ws, frame) => {
+    onFrame: (ws, frame) => {
       if (callbacks.getCurrentSocket() === ws) {
         noteActivity()
-        callbacks.onTextFrame(frame)
+        callbacks.onFrame(frame)
       }
     },
     onPong: (ws) => {
