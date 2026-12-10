@@ -28,7 +28,7 @@ import {
   stopMacDaemonJob
 } from './macos-daemon-job-state'
 import { recoverRetiredMacDaemonJob } from './macos-retired-daemon-recovery'
-import { PROTOCOL_VERSION } from './daemon-protocol-version'
+import { activeDaemonEndpoint } from './daemon-endpoint-generation'
 
 type MacDaemonLaunchOptions = Omit<
   DaemonChildSpawnOptions,
@@ -109,7 +109,7 @@ async function recoverBlockingMacDaemonJob(options: MacDaemonLaunchOptions): Pro
     return await recoverRetiredMacDaemonJob(
       options.userDataPath,
       options.runtimeDir,
-      PROTOCOL_VERSION
+      activeDaemonEndpoint(options.runtimeDir)
     )
   } catch (error) {
     console.warn('[daemon] Could not recover the earlier macOS terminal service', error)
@@ -138,7 +138,7 @@ export async function launchMacDaemonFromStableBundle(
   if (!systemVersion || compareDottedVersions(systemVersion, NODE_RUNTIME_DARWIN_MINIMUM_OS) < 0) {
     return null
   }
-  const label = macDaemonJobLabel(options.userDataPath)
+  const label = macDaemonJobLabel(options.userDataPath, activeDaemonEndpoint(options.runtimeDir))
   const domain = `gui/${process.getuid?.()}`
   const service = `${domain}/${label}`
   // Preparation ends early enough for bootstrap and this job's readiness wait to meet the deadline.

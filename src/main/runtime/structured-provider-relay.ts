@@ -7,10 +7,7 @@ import {
 } from '../../shared/agent-session-record'
 import { isDaemonTerminalAdmissionClosed } from '../daemon/daemon-installed-admission-fence'
 import type { ProviderRelayInfo } from '../daemon/daemon-provider-relay-protocol'
-import { endpointIsProvenDead, probeSocketConnect } from '../daemon/daemon-endpoint-probe'
 import { inspectProcessSignal } from '../daemon/daemon-process-inspection'
-import { getDaemonRuntimeDir } from '../daemon/daemon-launch-paths'
-import { getDaemonSocketPath } from '../daemon/daemon-spawner'
 import {
   AgentSessionAcquisitionExitUnprovenError,
   AgentSessionRelayAdoptionError
@@ -37,16 +34,7 @@ async function connectKnownRelayDaemon(
   route: { protocolVersion: number; daemonInstance: string },
   clientId?: string
 ) {
-  const { protocolVersion, daemonInstance } = route
-  return connectProviderRelayChannel(protocolVersion, clientId, daemonInstance).catch(
-    async (error: unknown) => {
-      const socketPath = getDaemonSocketPath(getDaemonRuntimeDir(), protocolVersion)
-      if (endpointIsProvenDead(await probeSocketConnect(socketPath))) {
-        return null
-      }
-      throw error
-    }
-  )
+  return connectProviderRelayChannel(route.protocolVersion, clientId, route.daemonInstance)
 }
 
 async function listedOwner(

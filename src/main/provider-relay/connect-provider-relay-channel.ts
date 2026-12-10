@@ -1,4 +1,10 @@
 import { DaemonClient } from '../daemon/client'
+import {
+  daemonEndpointProtocol,
+  listDaemonEndpoints,
+  preferredDaemonEndpoint
+} from '../daemon/daemon-endpoint-generation'
+import { endpointIsProvenDead, probeSocketConnect } from '../daemon/daemon-endpoint-probe'
 import { getDaemonRuntimeDir } from '../daemon/daemon-launch-paths'
 import { retainNewerDaemonRelay } from '../daemon/daemon-newer-relay-custody'
 import { PROVIDER_RELAY_PROTOCOL_VERSION } from '../daemon/daemon-provider-relay-protocol'
@@ -31,10 +37,56 @@ export async function connectProviderRelayChannel(
   }
 
   const runtimeDir = getDaemonRuntimeDir()
-  const socketPath = getDaemonSocketPath(runtimeDir, protocolVersion)
-  const tokenPath = getDaemonTokenPath(runtimeDir, protocolVersion)
+  const preferred = preferredDaemonEndpoint(runtimeDir, protocolVersion)
+  if (!expectedDaemonInstance) {
+    return connectAtEndpoint(runtimeDir, preferred, protocolVersion, clientId)
+  }
+  const candidates = new Set([preferred, protocolVersion])
+  for (const candidate of await listDaemonEndpoints(runtimeDir)) {
+    if (daemonEndpointProtocol(candidate) === protocolVersion) {
+      candidates.add(candidate)
+    }
+  }
+  let uncertain: unknown
+  for (const candidate of candidates) {
+    if (
+      endpointIsProvenDead(await probeSocketConnect(getDaemonSocketPath(runtimeDir, candidate)))
+    ) {
+      continue
+    }
+    try {
+      const channel = await connectAtEndpoint(
+        runtimeDir,
+        candidate,
+        protocolVersion,
+        clientId,
+        expectedDaemonInstance
+      )
+      if (channel) {
+        return channel
+      }
+    } catch (error) {
+      uncertain ??= error
+    }
+  }
+  if (uncertain) {
+    throw uncertain
+  }
+  return null
+}
+
+async function connectAtEndpoint(
+  runtimeDir: string,
+  generation: number,
+  protocolVersion: number,
+  clientId?: string,
+  expectedDaemonInstance?: string
+): Promise<ProviderRelayChannel | null> {
+  const newer = protocolVersion > PROTOCOL_VERSION
+  const socketPath = getDaemonSocketPath(runtimeDir, generation)
+  const tokenPath = getDaemonTokenPath(runtimeDir, generation)
   const client = new DaemonClient({ socketPath, tokenPath, protocolVersion, clientId })
-  const releaseNewer = newer ? retainNewerDaemonRelay(runtimeDir, protocolVersion) : null
+  const releaseNewer = newer ? retainNewerDaemonRelay(runtimeDir, generation) : null
   if (newer && !releaseNewer) {
     throw new DaemonProtocolError('The newer daemon is being stopped')
   }

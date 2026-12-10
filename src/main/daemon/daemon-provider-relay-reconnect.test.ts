@@ -8,6 +8,7 @@ import type { ProviderRelayChannel } from '../provider-relay/provider-relay-chan
 import compatibilityJson from '../../shared/local-build-compatibility-contract.json'
 import { LOCAL_BUILD_COMPATIBILITY_CONTRACT } from '../../shared/local-build-compatibility-contract'
 import { DaemonClient } from './client'
+import { selectDaemonEndpoint } from './daemon-endpoint-generation'
 import type {
   ProviderRelayAttachResult,
   ProviderRelayListResult,
@@ -153,25 +154,31 @@ it('keeps one chat agent across concurrent launches, retries, and reconnect', as
   }
 }, 20_000)
 
-it.each([52, 53])(
+it.each([52, 53, PROTOCOL_VERSION])(
   'starts the current daemon without replacing the v%i chat owner',
   async (legacyProtocol) => {
     profile = await mkdtemp(join(tmpdir(), 'qru-'))
     const runtime = getDaemonRuntimeDir()
     const gate = join(profile, 'continue')
-    const settings = (version: number) => ({
-      socketPath: getDaemonSocketPath(runtime, version),
-      tokenPath: getDaemonTokenPath(runtime, version),
+    const sameWire = legacyProtocol === PROTOCOL_VERSION
+    const settings = (version: number, generation?: number) => ({
+      socketPath: getDaemonSocketPath(runtime, generation),
+      tokenPath: getDaemonTokenPath(runtime, generation),
       protocolVersion: version,
       spawnSubprocess: () => {
         throw new Error('A provider relay must not spawn a PTY')
       }
     })
-    const previous = new DaemonServer(settings(legacyProtocol))
-    const current = new DaemonServer(settings(PROTOCOL_VERSION))
+    if (sameWire) {
+      selectDaemonEndpoint(runtime, '2026.1209.0')
+    }
+    const previous = new DaemonServer(
+      settings(legacyProtocol, sameWire ? undefined : legacyProtocol)
+    )
     let before: ProviderRelayChannel | null = null
     let after: ProviderRelayChannel | null = null
     let recovered: ProviderRelayChannel | null = null
+    let current: DaemonServer | undefined
     try {
       await writeFile(gate, '')
       await previous.start()
@@ -179,8 +186,8 @@ it.each([52, 53])(
       if (!before) {
         throw new Error('Expected the previous relay endpoint')
       }
-      expect(before.supportsKeptSpawns).toBe(legacyProtocol === 53)
-      expect(before.supportsAcpPrompt).toBe(legacyProtocol === 53)
+      expect(before.supportsKeptSpawns).toBe(legacyProtocol >= 53)
+      expect(before.supportsAcpPrompt).toBe(legacyProtocol >= 53)
       const launch = {
         command: process.execPath,
         args: ['-e', provider, gate],
@@ -200,9 +207,15 @@ it.each([52, 53])(
       before.disconnect()
       await writeFile(gate, 'continue')
 
+      selectDaemonEndpoint(runtime, '2026.1210.0')
+      current = new DaemonServer(settings(PROTOCOL_VERSION))
       await current.start()
       after = await connectProviderRelayChannel()
-      const exactOwner = await connectProviderRelayChannel(legacyProtocol)
+      const exactOwner = await connectProviderRelayChannel(
+        legacyProtocol,
+        undefined,
+        before.daemonInstance
+      )
       recovered = exactOwner
       if (!after || !exactOwner) {
         throw new Error('Both daemon generations must still be available')
@@ -231,7 +244,8 @@ it.each([52, 53])(
       before?.disconnect()
       after?.disconnect()
       recovered?.disconnect()
-      await Promise.all([current.shutdown(), previous.shutdown()])
+      await Promise.all([current?.shutdown(), previous.shutdown()])
+      selectDaemonEndpoint(runtime, null)
       await rm(profile, { recursive: true, force: true })
     }
   },

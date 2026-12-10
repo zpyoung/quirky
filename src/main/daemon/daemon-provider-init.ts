@@ -9,6 +9,7 @@ import {
   releaseDaemonAdoptionLease,
   takeDaemonAdoptionLeaseRelease
 } from './daemon-endpoint-adoption'
+import { selectDaemonEndpoint } from './daemon-endpoint-generation'
 import { createLegacyDaemonAdapters } from './daemon-legacy-adapters'
 import {
   discoverNewerProtocolHolds,
@@ -57,13 +58,15 @@ export async function initDaemonPtyProvider(
     await new Promise((resolve) => setTimeout(resolve, e2eInitDelayMs))
   }
   const runtimeDir = getRuntimeDir()
+  const staleDaemonRecycleVersion = resolveStaleDaemonRecycleVersion(
+    options.recycleStaleDaemonOnEveryPlatform === true
+  )
+  selectDaemonEndpoint(runtimeDir, process.platform === 'darwin' ? staleDaemonRecycleVersion : null)
 
   const newSpawner = new DaemonSpawner({
     runtimeDir,
     launcher: createOutOfProcessLauncher(runtimeDir, options),
-    staleDaemonRecycleVersion: resolveStaleDaemonRecycleVersion(
-      options.recycleStaleDaemonOnEveryPlatform === true
-    )
+    staleDaemonRecycleVersion
   })
 
   // Why: assign the module-level spawner/adapter only after both succeed, so a failed ensureRunning() leaves no stale spawner.

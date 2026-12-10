@@ -188,6 +188,8 @@ it('recovers from a killed shared host without overwriting a buffered verified e
     original.stdout.write(hostJson({ id: 2, ok: true, payload: { pid: 1235 } }))
     const [lostSession, verifiedSession] = await Promise.all([openLost, openVerified])
     const pending = expect(terminal.createOrAttach(fresh)).rejects.toThrow('broken pipe')
+    // Break the pipe after the request was submitted, not while the caller awaits readiness.
+    await Promise.resolve()
 
     original.kill('SIGKILL')
     const replacement = bridge()

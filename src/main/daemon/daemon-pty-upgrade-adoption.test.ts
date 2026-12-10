@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { selectDaemonEndpoint } from './daemon-endpoint-generation'
+import { createLegacyDaemonAdapters } from './daemon-legacy-adapters'
 import { DaemonPtyAdapter } from './daemon-pty-adapter'
 import { DaemonPtyRouter } from './daemon-pty-router'
 import { DaemonServer } from './daemon-server'
@@ -10,7 +12,7 @@ import {
   PROTOCOL_VERSION,
   STABLE_PANE_ATTACH_ONLY_DAEMON_PROTOCOL_VERSION
 } from './daemon-protocol-version'
-import { getDaemonSocketPath } from './daemon-spawner'
+import { getDaemonSocketPath, getDaemonTokenPath } from './daemon-spawner'
 import type { DaemonFileLog } from './daemon-file-log'
 import type { SubprocessHandle } from './session-subprocess-handle'
 
@@ -54,20 +56,34 @@ describe('daemon PTY upgrade adoption', () => {
     }
     await Promise.all(servers.splice(0).map((server) => server.shutdown()))
     for (const directory of directories.splice(0)) {
+      selectDaemonEndpoint(directory, null)
       rmSync(directory, { recursive: true, force: true })
     }
   })
 
-  it.each([STABLE_PANE_ATTACH_ONLY_DAEMON_PROTOCOL_VERSION, PROTOCOL_VERSION])(
-    'reattaches a live pane after crossing to v%i and uses the new owner for new sessions',
-    async (currentProtocol) => {
+  it.each([
+    { currentProtocol: STABLE_PANE_ATTACH_ONLY_DAEMON_PROTOCOL_VERSION, sameWire: false },
+    { currentProtocol: PROTOCOL_VERSION, sameWire: false },
+    { currentProtocol: PROTOCOL_VERSION, sameWire: true }
+  ])(
+    'adopts the original PTY at v$currentProtocol (unchanged protocol: $sameWire)',
+    async ({ currentProtocol, sameWire }) => {
       const directory = mkdtempSync(join(tmpdir(), 'daemon-pty-upgrade-adoption-'))
       directories.push(directory)
-      const legacyProtocol = currentProtocol - 1
-      const legacySocketPath = getDaemonSocketPath(directory, legacyProtocol)
-      const currentSocketPath = getDaemonSocketPath(directory, currentProtocol)
-      const legacyTokenPath = join(directory, 'legacy.token')
-      const currentTokenPath = join(directory, 'current.token')
+      const legacyProtocol = sameWire ? currentProtocol : currentProtocol - 1
+      if (sameWire) {
+        selectDaemonEndpoint(directory, '2026.1209.0')
+      }
+      const legacySocketPath = getDaemonSocketPath(directory, sameWire ? undefined : legacyProtocol)
+      const legacyTokenPath = getDaemonTokenPath(directory, sameWire ? undefined : legacyProtocol)
+      if (sameWire) {
+        selectDaemonEndpoint(directory, '2026.1210.0')
+      }
+      const currentSocketPath = getDaemonSocketPath(
+        directory,
+        sameWire ? undefined : currentProtocol
+      )
+      const currentTokenPath = getDaemonTokenPath(directory, sameWire ? undefined : currentProtocol)
       const log: DaemonFileLog = { log: () => {}, close: () => {} }
       const legacySubprocesses: FixtureSubprocess[] = []
       const currentSubprocesses: FixtureSubprocess[] = []
@@ -123,18 +139,23 @@ describe('daemon PTY upgrade adoption', () => {
       oldAppAdapter.dispose()
 
       legacySubprocesses[0]?.emitData('output-while-disconnected')
-      const legacyAdapter = new DaemonPtyAdapter({
-        socketPath: legacySocketPath,
-        tokenPath: legacyTokenPath,
-        protocolVersion: legacyProtocol
-      })
+      const legacy =
+        currentProtocol === PROTOCOL_VERSION
+          ? await createLegacyDaemonAdapters(directory, join(directory, 'history'))
+          : [
+              new DaemonPtyAdapter({
+                socketPath: legacySocketPath,
+                tokenPath: legacyTokenPath,
+                protocolVersion: legacyProtocol
+              })
+            ]
       const currentAdapter = new DaemonPtyAdapter({
         socketPath: currentSocketPath,
         tokenPath: currentTokenPath,
         protocolVersion: currentProtocol
       })
-      adapters.push(legacyAdapter, currentAdapter)
-      router = new DaemonPtyRouter({ current: currentAdapter, legacy: [legacyAdapter] })
+      adapters.push(...legacy, currentAdapter)
+      router = new DaemonPtyRouter({ current: currentAdapter, legacy })
       await router.discoverLegacySessions()
 
       const adopted = await router.spawn({
@@ -162,6 +183,32 @@ describe('daemon PTY upgrade adoption', () => {
       expect(fresh).toMatchObject({ id: 'new-pane' })
       expect(currentSubprocesses.map((subprocess) => subprocess.pid)).toEqual([31_031])
       expect(legacySubprocesses).toHaveLength(1)
+      if (sameWire) {
+        await router.disconnectOnly()
+        selectDaemonEndpoint(directory, '2026.1209.0')
+        const downgraded = new DaemonPtyAdapter({
+          socketPath: getDaemonSocketPath(directory),
+          tokenPath: getDaemonTokenPath(directory),
+          protocolVersion: currentProtocol
+        })
+        const surviving = await createLegacyDaemonAdapters(directory, join(directory, 'history'))
+        adapters.push(downgraded, ...surviving)
+        router = new DaemonPtyRouter({ current: downgraded, legacy: surviving })
+        await router.discoverLegacySessions()
+        currentSubprocesses[0]?.emitData('output-across-downgrade')
+        await expect(
+          router.spawn({
+            sessionId: fresh.id,
+            attachOnly: true,
+            cols: 80,
+            rows: 24
+          })
+        ).resolves.toMatchObject({
+          incarnationId: fresh.incarnationId,
+          isReattach: true,
+          snapshot: expect.stringContaining('output-across-downgrade')
+        })
+      }
     }
   )
 })

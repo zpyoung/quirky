@@ -11,7 +11,7 @@ import {
 } from './daemon-endpoint-probe'
 import { parseDaemonPidFile, type ParsedDaemonPid } from './daemon-pid-file-parse'
 import { inspectDaemonProcessIdentity, isNoSuchProcessError } from './daemon-pid-identity'
-import { PROTOCOL_VERSION } from './types'
+import { activeDaemonEndpoint } from './daemon-endpoint-generation'
 
 const KILL_WAIT_MS = 3_000
 const KILL_POLL_MS = 100
@@ -58,11 +58,11 @@ export async function killStaleDaemon(
   runtimeDir: string,
   socketPath: string,
   tokenPath: string,
-  protocolVersion = PROTOCOL_VERSION,
+  generation = activeDaemonEndpoint(runtimeDir),
   testHooks?: StaleDaemonKillTestHooks
 ): Promise<StaleDaemonKillOutcome> {
   const probeEndpoint = testHooks?.probeEndpoint ?? probeSocketConnect
-  const pidPath = getDaemonPidPath(runtimeDir, protocolVersion)
+  const pidPath = getDaemonPidPath(runtimeDir, generation)
   let killedDaemon = false
   let liveOwnerSurvived = false
   // Why: identity is resolved once, and the record we may later remove is captured here so
