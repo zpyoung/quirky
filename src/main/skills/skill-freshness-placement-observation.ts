@@ -29,6 +29,7 @@ export async function observeSkillFreshnessInstallation(args: {
   sourceLabel: string
   unresolvedPath: string
   topology: ClassifiedSkillTopology
+  releasedDigests?: ReadonlySet<string>
 }): Promise<SkillFreshnessInstallation> {
   const base = {
     id: skillPlacementId(args.unresolvedPath, args.current.name),
@@ -53,9 +54,13 @@ export async function observeSkillFreshnessInstallation(args: {
     const observed = await observeSkillPackage(args.topology.resolvedPath)
     // Why: the only question is whether this is the version this build ships. Any
     // difference, older release, unreleased commit or local edit alike, is outdated.
+    if (matchesBundledSkillFiles(observed, args.current.files)) {
+      return { ...base, status: 'current' }
+    }
     return {
       ...base,
-      status: matchesBundledSkillFiles(observed, args.current.files) ? 'current' : 'outdated'
+      status: 'outdated',
+      releasedCopy: args.releasedDigests?.has(observed.observedDigest) ?? false
     }
   } catch (error) {
     // Why: a package Quirky could not read is never offered for overwrite on a guess.
@@ -73,6 +78,7 @@ export async function classifyHomeSkillCandidate(args: {
   lockSource: string | null
   canonicalRootPath: string
   candidateLstat: CandidateLstat
+  releasedDigests?: ReadonlySet<string>
 }): Promise<SkillFreshnessInstallation | null> {
   const unresolvedPath = join(args.root.path, args.current.name)
   try {
@@ -89,6 +95,7 @@ export async function classifyHomeSkillCandidate(args: {
       sourceKind: args.root.sourceKind,
       sourceLabel: args.root.label,
       unresolvedPath,
+      releasedDigests: args.releasedDigests,
       topology: {
         topology: 'broken-link',
         resolvedPath: null,
@@ -117,7 +124,8 @@ export async function classifyHomeSkillCandidate(args: {
     sourceKind: args.root.sourceKind,
     sourceLabel: args.root.label,
     unresolvedPath,
-    topology
+    topology,
+    releasedDigests: args.releasedDigests
   })
 }
 
