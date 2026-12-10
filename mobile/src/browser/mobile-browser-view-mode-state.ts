@@ -2,6 +2,7 @@ import type { MobileBrowserViewMode } from './browser-screencast-request'
 
 const BROWSER_VIEW_MODE_STATE_LIMIT = 40
 const browserViewModeByPageKey = new Map<string, MobileBrowserViewMode>()
+const phoneOpenedPages = new Set<string>()
 
 export function getInitialMobileBrowserViewMode(
   worktreeId: string,
@@ -12,7 +13,26 @@ export function getInitialMobileBrowserViewMode(
   if (!pageKey) {
     return defaultMobileBrowserViewMode(url)
   }
-  return browserViewModeByPageKey.get(pageKey) ?? defaultMobileBrowserViewMode(url)
+  return (
+    browserViewModeByPageKey.get(pageKey) ??
+    (phoneOpenedPages.has(pageKey) ? 'mobile' : defaultMobileBrowserViewMode(url))
+  )
+}
+
+export function markPhoneOpenedBrowserPage(worktreeId: string, browserPageId: string): void {
+  const pageKey = makeBrowserViewModePageKey(worktreeId, browserPageId)
+  if (pageKey) {
+    phoneOpenedPages.delete(pageKey)
+    phoneOpenedPages.add(pageKey)
+    trimBrowserPageKeys(phoneOpenedPages)
+  }
+}
+
+export function unmarkPhoneOpenedBrowserPage(worktreeId: string, browserPageId: string): void {
+  const pageKey = makeBrowserViewModePageKey(worktreeId, browserPageId)
+  if (pageKey) {
+    phoneOpenedPages.delete(pageKey)
+  }
 }
 
 function defaultMobileBrowserViewMode(url: string): MobileBrowserViewMode {
@@ -35,17 +55,21 @@ export function saveMobileBrowserViewMode(
   }
   browserViewModeByPageKey.delete(pageKey)
   browserViewModeByPageKey.set(pageKey, viewMode)
-  while (browserViewModeByPageKey.size > BROWSER_VIEW_MODE_STATE_LIMIT) {
-    const oldestKey = browserViewModeByPageKey.keys().next().value
-    if (typeof oldestKey !== 'string') {
-      break
+  trimBrowserPageKeys(browserViewModeByPageKey)
+}
+
+function trimBrowserPageKeys(keys: Map<string, MobileBrowserViewMode> | Set<string>): void {
+  if (keys.size > BROWSER_VIEW_MODE_STATE_LIMIT) {
+    const oldestKey = keys.keys().next().value
+    if (oldestKey !== undefined) {
+      keys.delete(oldestKey)
     }
-    browserViewModeByPageKey.delete(oldestKey)
   }
 }
 
 export function clearMobileBrowserViewModeState(): void {
   browserViewModeByPageKey.clear()
+  phoneOpenedPages.clear()
 }
 
 function makeBrowserViewModePageKey(

@@ -59,7 +59,7 @@ function catalogResponse(count: number, active: number): RpcResponse {
     branch: `branch-${index}`,
     displayName: `Workspace ${index}`,
     liveTerminalCount: 0,
-    status: index < active ? ('working' as const) : ('done' as const)
+    status: index < active ? ('working' as const) : ('inactive' as const)
   }))
   return { ok: true, result: { worktrees } } as RpcResponse
 }
@@ -101,6 +101,24 @@ describe('fetchHomeHostWorktreeInfo', () => {
       // Age-stamped so the card can stop calling day-old counts "last known".
       countsProvenAt: expect.any(Number)
     })
+  })
+
+  it('counts only the rows the list shows, with its activity rule', async () => {
+    const store = infoStore()
+    const host = fakeSession()
+    const row = { repo: 'quirky', branch: 'b', displayName: 'w', liveTerminalCount: 0 }
+    const worktrees = [
+      { ...row, worktreeId: 'archived', isArchived: true, status: 'working' },
+      { ...row, worktreeId: 'tab-only', status: 'inactive', hasHostSidebarActivity: true },
+      { ...row, worktreeId: 'idle', status: 'inactive', hasHostSidebarActivity: false }
+    ]
+
+    const response: RpcResponse = { id: 'catalog', ok: true, result: { worktrees } }
+    const loaded = fetchHomeHostWorktreeInfo(host.client, 'host-1', store.setInfo, notDisposed)
+    host.settle(response)
+    await loaded
+
+    expect(store.current['host-1']).toMatchObject({ totalWorktrees: 2, activeCount: 1 })
   })
 
   it('stamps when the host proved the counts', async () => {
@@ -225,6 +243,44 @@ describe('fetchHomeHostWorktreeInfo', () => {
     // 1 original + CUTOVER_RETRY_LIMIT retries, then the failure is surfaced.
     expect(host.calls).toBe(4)
     expect(store.current['host-1'].staleCounts).toBe(true)
+  })
+
+  it('answers concurrent refreshes with one trailing read', async () => {
+    const store = infoStore()
+    const host = fakeSession()
+    const refresh = () =>
+      fetchHomeHostWorktreeInfo(host.client, 'host-1', store.setInfo, notDisposed)
+    const first = refresh()
+    const second = refresh()
+    const third = refresh()
+    host.settle(catalogResponse(12, 2))
+    await first
+    host.settle(catalogResponse(13, 3))
+    await Promise.all([second, third])
+
+    expect(host.calls).toBe(2)
+    expect(store.current['host-1']).toMatchObject({ totalWorktrees: 13, activeCount: 3 })
+  })
+
+  it('recovers an invalid delta with a full catalog read', async () => {
+    const store = infoStore()
+    const host = fakeSession()
+    const first = fetchHomeHostWorktreeInfo(host.client, 'host-1', store.setInfo, notDisposed)
+    host.settle({ id: 'frame-1', ok: true, result: { snapshotId: 'base', worktrees: [] } })
+    await first
+
+    const next = fetchHomeHostWorktreeInfo(host.client, 'host-1', store.setInfo, notDisposed)
+    host.settle({
+      id: 'frame-2',
+      ok: true,
+      result: { snapshotId: 'next', baseSnapshotId: 'base', rowsFromBase: [0] }
+    })
+    await flush()
+    expect(host.calls).toBe(3)
+    host.settle(catalogResponse(3, 1))
+    await next
+
+    expect(store.current['host-1']).toMatchObject({ totalWorktrees: 3, activeCount: 1 })
   })
 
   it('ignores a response that lands after the screen is disposed', async () => {

@@ -21,14 +21,6 @@
       "ordinal": 81,
       "value": false
     },
-    "01a6b0ebee33": {
-      "name": "tasksSupportState",
-      "ordinal": 115,
-      "value": {
-        "client": "logical-client",
-        "kind": "supported"
-      }
-    },
     "04c64bb9be60": {
       "name": "showGitHubProjectPicker",
       "ordinal": 94,
@@ -288,14 +280,6 @@
       "name": "showLinearWorkspacePicker",
       "ordinal": 77,
       "value": false
-    },
-    "3d60f87d082e": {
-      "name": "tasksSupportState",
-      "ordinal": 41,
-      "value": {
-        "client": "logical-client",
-        "kind": "supported"
-      }
     },
     "3f5a8bf8fa28": {
       "name": "showLinearConnect",
@@ -1009,6 +993,15 @@
       "ordinal": 130,
       "value": false
     },
+    "afe040db76d2": {
+      "name": "tasksSupportState",
+      "ordinal": 41,
+      "value": {
+        "client": "logical-client",
+        "jiraConnect": false,
+        "kind": "supported"
+      }
+    },
     "b00bd02317c1": {
       "name": "showRepoPicker",
       "ordinal": 17,
@@ -1368,6 +1361,15 @@
         "$rpc": "null"
       }
     },
+    "fc8c5d56f3ef": {
+      "name": "tasksSupportState",
+      "ordinal": 115,
+      "value": {
+        "client": "logical-client",
+        "jiraConnect": false,
+        "kind": "supported"
+      }
+    },
     "fe7472dae00e": {
       "name": "showGitHubPresetPicker",
       "ordinal": 12,
@@ -1473,7 +1475,7 @@
             "2d1b83d7dc85",
             "1221fd1c3ae9",
             "da3527bc5f58",
-            "3d60f87d082e",
+            "afe040db76d2",
             "294741680522"
           ]
         }
@@ -1540,7 +1542,7 @@
             "2d1b83d7dc85",
             "1221fd1c3ae9",
             "da3527bc5f58",
-            "3d60f87d082e",
+            "afe040db76d2",
             "294741680522",
             "b789d794a9ca",
             "a6e3fa569e72",
@@ -1629,7 +1631,7 @@
             "2d1b83d7dc85",
             "1221fd1c3ae9",
             "da3527bc5f58",
-            "3d60f87d082e",
+            "afe040db76d2",
             "294741680522",
             "b789d794a9ca",
             "a6e3fa569e72",
@@ -1721,7 +1723,7 @@
             "2d1b83d7dc85",
             "1221fd1c3ae9",
             "da3527bc5f58",
-            "3d60f87d082e",
+            "afe040db76d2",
             "294741680522",
             "b789d794a9ca",
             "a6e3fa569e72",
@@ -1861,7 +1863,7 @@
             "2d1b83d7dc85",
             "1221fd1c3ae9",
             "da3527bc5f58",
-            "3d60f87d082e",
+            "afe040db76d2",
             "294741680522",
             "b789d794a9ca",
             "a6e3fa569e72",
@@ -1923,7 +1925,7 @@
             "d8dffa1a0ac1",
             "a49440853271",
             "10332891fd43",
-            "01a6b0ebee33",
+            "fc8c5d56f3ef",
             "4ff45f7e9f6f",
             "e1d9e6a3a12a",
             "6adea0fe7b75",

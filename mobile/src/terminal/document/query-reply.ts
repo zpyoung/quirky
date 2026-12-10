@@ -1,6 +1,11 @@
+import { installProgramStatusQueryResponder } from '../../../../src/shared/program-status/query-responder'
 import { enqueueWriteBoundary } from './write-queue'
 import { notify } from './host-notify'
-import type { TerminalDocumentDisposable, TerminalDocumentScope } from './document-scope'
+import type {
+  TerminalDocumentDisposable,
+  TerminalDocumentScope,
+  TerminalDocumentTerminal
+} from './document-scope'
 
 /**
  * The gate deciding when xterm's parser replies may reach the native host.
@@ -67,4 +72,17 @@ export function attachTerminalQueryReplyBridge(
   // Why: live output can queue before initial replay finishes. Enable replies
   // at the replay boundary so those live queries are answered, never replayed ones.
   enqueueTerminalDataReplyBoundary(scope, gen)
+}
+
+// Answer OSC 7501 like desktop's capability replies; native drops it for hosts that cannot read reports.
+export function attachProgramStatusQueryReplies(
+  scope: TerminalDocumentScope,
+  term: TerminalDocumentTerminal
+) {
+  if (term.parser) {
+    installProgramStatusQueryResponder({
+      parser: term.parser,
+      emitReply: (reply) => forwardTerminalDataReply(scope, reply)
+    })
+  }
 }

@@ -4,6 +4,8 @@ const removeHostMock = vi.hoisted(() => vi.fn())
 const unregisterPushMock = vi.hoisted(() => vi.fn(async () => vi.fn()))
 const forgetUpdateFailuresMock = vi.hoisted(() => vi.fn(async () => undefined))
 const deletePageCacheMock = vi.hoisted(() => vi.fn(async () => undefined))
+const wipeHostStoreMock = vi.hoisted(() => vi.fn(async (_hostId: string) => undefined))
+vi.mock('../device-store/device-store', () => ({ wipeHostStore: wipeHostStoreMock }))
 
 vi.mock('./host-store', () => ({
   removeHost: (hostId: string) => removeHostMock(hostId)

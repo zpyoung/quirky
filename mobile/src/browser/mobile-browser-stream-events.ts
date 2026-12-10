@@ -2,13 +2,17 @@ import type { Dispatch, SetStateAction } from 'react'
 import { displayBrowserUrl } from './browser-url'
 import { shouldSurfaceBrowserError } from './mobile-browser-frame-state'
 
+let dialogOccurrence = 0
+
 /**
  * `error` is set when an answer did not reach the page, which leaves the page still blocked, and
  * `pending` is the token of the answer in flight — the card's buttons are dead while one is.
  */
 export type BrowserDialogState = {
+  occurrence: number
   dialogType: string
   message: string
+  defaultPromptText: string
   error?: string
   pending?: number
 }
@@ -18,6 +22,7 @@ export type ScreencastEvent = {
   message?: string
   error?: { message?: string }
   dialogType?: string
+  defaultPromptText?: string
   tab?: { url?: string; title?: string; canGoBack?: boolean; canGoForward?: boolean }
 }
 
@@ -66,10 +71,16 @@ export function handleBrowserScreencastEvent(args: HandleScreencastEventArgs): v
       setBusy(false)
     }
   } else if (event.type === 'dialog') {
-    setDialog({
-      dialogType: event.dialogType ?? 'alert',
-      message: event.message ?? 'Browser dialog'
-    })
+    const dialogType = event.dialogType ?? 'alert'
+    const message = event.message ?? 'Browser dialog'
+    const defaultPromptText =
+      typeof event.defaultPromptText === 'string' ? event.defaultPromptText : ''
+    const occurrence = ++dialogOccurrence
+    setDialog((current) =>
+      current?.dialogType === dialogType && current.message === message
+        ? current
+        : { dialogType, message, defaultPromptText, occurrence }
+    )
   } else if (event.type === 'dialogClosed') {
     setDialog(null)
   } else if (event.type === 'error') {

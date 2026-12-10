@@ -1,5 +1,9 @@
 import { bindDeferredRpcOperation, defineRpcOperation } from './rpc-operation'
 import type { RpcCompatibleReader } from './rpc-operation-contract'
+import {
+  mobileTerminalHostSettings,
+  type MobileTerminalHostSettings
+} from '../terminal/terminal-display-options'
 
 function settingsMember(raw: unknown): unknown {
   const boxed: { readonly settings?: unknown } | null | undefined = raw == null ? raw : Object(raw)
@@ -88,7 +92,11 @@ export const newTabSettingsRead = bindDeferredRpcOperation(
   })
 )
 
-const copyTrimsGutterReader: RpcCompatibleReader<unknown, 'copy-trims-gutter', boolean> = (raw) => {
+const terminalDisplaySettingsReader: RpcCompatibleReader<
+  unknown,
+  'copy-trims-gutter',
+  { trimsGutter: boolean; display: MobileTerminalHostSettings }
+> = (raw) => {
   const settings = raw == null ? undefined : settingsMember(raw)
   const trims: unknown =
     settings == null ? undefined : settingsField(settings, 'terminalCopyTrimsGutter')
@@ -97,18 +105,18 @@ const copyTrimsGutterReader: RpcCompatibleReader<unknown, 'copy-trims-gutter', b
     variant: 'copy-trims-gutter',
     // Why `!== false`: a host predating the setting sends no key, and the
     // desktop default is on, so absence must read as on.
-    value: trims !== false,
+    value: { trimsGutter: trims !== false, display: mobileTerminalHostSettings(settings) },
     salvage: { droppedPaths: [], droppedCount: 0 }
   }
 }
 
-export const terminalCopyTrimsGutterRead = bindDeferredRpcOperation(
+export const terminalDisplaySettingsRead = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'settings.terminal-copy-trims-gutter-or-skip',
     method: 'settings.get',
     acceptance: 'success-result-or-skip',
     barrier: 'after-caller-barrier',
-    read: copyTrimsGutterReader
+    read: terminalDisplaySettingsReader
   })
 )
 
