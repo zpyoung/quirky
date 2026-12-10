@@ -4,7 +4,7 @@ import { app, ipcMain, powerMonitor, session } from 'electron'
 import { is } from '@electron-toolkit/utils'
 import os from 'node:os'
 import { join } from 'node:path'
-import { setFlagsFromString } from 'node:v8'
+import v8 from 'node:v8'
 import { maybeRedirectCliLaunch } from './cli-launch-redirect'
 import { runProfileStateRecoveryPreflight } from './profile-state-recovery-preflight'
 import { argvRequestsServeMode, normalizeServeModeArgv } from './serve-mode-argv'
@@ -133,7 +133,7 @@ export function runMainProcessPreflight(options: MainProcessPreflightOptions): b
 
 function initializeMainProcessPreflight(options: MainProcessPreflightOptions): boolean {
   // DNR patterns are translated to V8's linear subset before they run on the request path.
-  setFlagsFromString('--enable-experimental-regexp-engine-on-excessive-backtracks')
+  v8.setFlagsFromString('--enable-experimental-regexp-engine-on-excessive-backtracks')
   // Why first: every step below, recovery and the instance lock included, may resolve userData.
   ensureWindowsAppDataPath(app)
   if (runProfileStateRecoveryPreflight()) {
