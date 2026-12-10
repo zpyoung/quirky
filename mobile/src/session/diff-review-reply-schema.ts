@@ -150,8 +150,18 @@ const reviewTextDiffSchema = z
   }))
 
 const reviewBinaryDiffSchema = z
-  .looseObject({ kind: z.literal('binary') })
-  .transform(() => ({ kind: 'binary' as const }))
+  .object({
+    kind: z.literal('binary'),
+    originalContent: salvagedOptional('originalContent', z.string()),
+    modifiedContent: salvagedOptional('modifiedContent', z.string()),
+    isImage: salvagedOptional('isImage', z.boolean()),
+    mimeType: salvagedOptional('mimeType', z.string()),
+    modifiedDeleted: salvagedOptional('modifiedDeleted', z.boolean()),
+    tooLarge: salvagedOptional('tooLarge', z.boolean())
+  })
+  .transform((diff) =>
+    diff.tooLarge ? { kind: 'too-large' as const, byteLength: undefined } : diff
+  )
 
 const reviewTooLargeDiffSchema = z
   .looseObject({

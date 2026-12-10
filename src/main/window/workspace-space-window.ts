@@ -50,10 +50,7 @@ export function createOrFocusWorkspaceSpaceWindow(store: Store): BrowserWindow {
     title: 'Quirky Space Beta',
     show: false,
     autoHideMenuBar: true,
-    backgroundColor: resolveWindowBackground(
-      store.getSettings().theme,
-      nativeTheme.shouldUseDarkColors
-    ),
+    backgroundColor: resolveWindowBackground(store.getSettings(), nativeTheme.shouldUseDarkColors),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       sandbox: true,

@@ -7,10 +7,47 @@
 
 import type { TerminalQuickCommand } from '../../../../shared/terminal-quick-command-types'
 import { isLegacyReadableTerminalQuickCommand } from '../../../../shared/terminal-quick-command-prompt-limit'
-import { TERMINAL_QUICK_COMMAND_LONG_PROMPTS_RUNTIME_CAPABILITY } from '../../../../shared/terminal-quick-command-capabilities'
+import {
+  TERMINAL_QUICK_COMMAND_LAUNCH_OPTIONS_CAPABILITY,
+  TERMINAL_QUICK_COMMAND_LONG_PROMPTS_RUNTIME_CAPABILITY
+} from '../../../../shared/terminal-quick-command-capabilities'
+import {
+  isTerminalAgentQuickCommand,
+  type TerminalQuickCommandMutation
+} from '../../../../shared/terminal-quick-commands'
 import type { RpcContext } from '../core'
 
 type QuickCommandReader = Pick<RpcContext, 'clientKind' | 'clientCapabilities'>
+
+function readsLaunchOptions(ctx: QuickCommandReader): boolean {
+  return (
+    ctx.clientKind === undefined ||
+    ctx.clientCapabilities?.includes(TERMINAL_QUICK_COMMAND_LAUNCH_OPTIONS_CAPABILITY) === true
+  )
+}
+
+export function preserveQuickCommandLaunchOptions(
+  commands: () => readonly TerminalQuickCommand[],
+  mutation: TerminalQuickCommandMutation,
+  ctx: QuickCommandReader
+): TerminalQuickCommandMutation {
+  if (
+    readsLaunchOptions(ctx) ||
+    mutation.type !== 'upsert' ||
+    !isTerminalAgentQuickCommand(mutation.command) ||
+    mutation.command.launchOverrides
+  ) {
+    return mutation
+  }
+  const command = mutation.command
+  const existing = commands().find((entry) => entry.id === command.id)
+  return existing &&
+    isTerminalAgentQuickCommand(existing) &&
+    existing.agent === command.agent &&
+    existing.launchOverrides
+    ? { type: 'upsert', command: { ...command, launchOverrides: existing.launchOverrides } }
+    : mutation
+}
 
 function readsLongPrompts(ctx: QuickCommandReader): boolean {
   // An in-process caller is this build; only a negotiated client can predate long prompts.
@@ -25,8 +62,21 @@ export function projectTerminalQuickCommandsForClient(
   commands: TerminalQuickCommand[],
   ctx: QuickCommandReader
 ): TerminalQuickCommand[] {
-  if (readsLongPrompts(ctx) || commands.every(isLegacyReadableTerminalQuickCommand)) {
-    return commands
+  const readable =
+    readsLongPrompts(ctx) || commands.every(isLegacyReadableTerminalQuickCommand)
+      ? commands
+      : commands.filter(isLegacyReadableTerminalQuickCommand)
+  if (
+    readsLaunchOptions(ctx) ||
+    !readable.some((command) => isTerminalAgentQuickCommand(command) && command.launchOverrides)
+  ) {
+    return readable
   }
-  return commands.filter(isLegacyReadableTerminalQuickCommand)
+  return readable.map((command) => {
+    if (!isTerminalAgentQuickCommand(command) || !command.launchOverrides) {
+      return command
+    }
+    const { launchOverrides: _selection, ...legacy } = command
+    return legacy
+  })
 }

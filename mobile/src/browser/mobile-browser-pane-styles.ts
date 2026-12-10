@@ -1,8 +1,9 @@
 import { StyleSheet } from 'react-native'
 import { TEXT_INPUT_FONT_SIZE } from '../platform/text-input-font-size'
 import { colors, radii, spacing, typography } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
 
-export const mobileBrowserPaneStyles = StyleSheet.create({
+export const mobileBrowserPaneStyles = themedStyleSheet(() => ({
   root: {
     flex: 1,
     minHeight: 0,
@@ -14,11 +15,9 @@ export const mobileBrowserPaneStyles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.xs,
     paddingHorizontal: spacing.sm,
-    paddingVertical: 2,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.borderSubtle,
-    backgroundColor: colors.bgPanel
+    paddingVertical: 2
   },
+  liveTypingInput: { position: 'absolute', bottom: 0, left: 0, width: 1, height: 1, opacity: 0 },
   viewport: {
     flex: 1,
     minHeight: 0,
@@ -112,6 +111,15 @@ export const mobileBrowserPaneStyles = StyleSheet.create({
     lineHeight: 18,
     marginTop: spacing.sm
   },
+  promptInput: {
+    minHeight: 34,
+    marginTop: spacing.sm,
+    backgroundColor: colors.bgRaised,
+    color: colors.textPrimary,
+    borderRadius: radii.input,
+    paddingHorizontal: spacing.md,
+    fontSize: TEXT_INPUT_FONT_SIZE
+  },
   dialogActions: {
     flexDirection: 'row',
     justifyContent: 'flex-end',
@@ -181,4 +189,4 @@ export const mobileBrowserPaneStyles = StyleSheet.create({
   disabledText: {
     color: colors.textMuted
   }
-})
+}))

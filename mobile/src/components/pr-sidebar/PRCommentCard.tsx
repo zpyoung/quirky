@@ -8,6 +8,7 @@ import type {
   PRComment
 } from '../../../../src/shared/github/comment-types'
 import { colors } from '../../theme/mobile-theme'
+import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
 import { canEditComment, isResolvableComment } from '../../session/pr-comment-actions'
 import { ConfirmModal } from '../ConfirmModal'
 import { CommentMarkdown } from './CommentMarkdown'
@@ -30,6 +31,7 @@ export type PRCommentCardActions = {
   isDeleteBusy: (commentId: number) => boolean
   // Repo slug for the slug-addressed edit/delete RPCs; gates the affordances when absent.
   prRepo: PRCommentRepoSlug | null
+  draftScope?: string | null
 }
 
 const REACTION_EMOJI: Record<GitHubReactionContent, string> = {
@@ -44,6 +46,7 @@ const REACTION_EMOJI: Record<GitHubReactionContent, string> = {
 }
 
 function Reactions({ reactions }: { reactions?: GitHubReaction[] }) {
+  useMobileColorScheme()
   const visible = (reactions ?? []).filter((r) => r.count > 0)
   if (visible.length === 0) {
     return null
@@ -75,6 +78,7 @@ export const PRCommentCard = memo(function PRCommentCard({
   actions?: PRCommentCardActions
   now: number
 }) {
+  useMobileColorScheme()
   const [replyOpen, setReplyOpen] = useState(false)
   const [editOpen, setEditOpen] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -156,6 +160,7 @@ export const PRCommentCard = memo(function PRCommentCard({
       {editOpen && actions ? (
         <View style={styles.composer}>
           <PRCommentComposer
+            draftScope={actions.draftScope ? `${actions.draftScope}\0edit:${comment.id}` : null}
             placeholder="Edit comment…"
             submitLabel="Save"
             submitting={editBusy}
@@ -238,6 +243,7 @@ export const PRCommentCard = memo(function PRCommentCard({
       {replyOpen && !editOpen && actions ? (
         <View style={styles.composer}>
           <PRCommentComposer
+            draftScope={actions.draftScope ? `${actions.draftScope}\0reply:${comment.id}` : null}
             placeholder="Write a reply…"
             submitLabel="Reply"
             submitting={replyBusy}

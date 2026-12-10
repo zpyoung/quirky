@@ -16,7 +16,6 @@ import { useSidebarProjectDrop } from './useSidebarProjectDrop'
 import { useWorkspaceBoardPanel } from './useWorkspaceBoardPanel'
 import { useWorkspaceRevealBodyRedirect } from './use-workspace-reveal-body-redirect'
 import { resolveLeftSidebarStyleVariables } from '@/lib/left-sidebar-appearance'
-import { useSystemPrefersDark } from '@/components/terminal-pane/use-system-prefers-dark'
 import { lazyWithRetry } from '@/lib/lazy-with-retry'
 import { LocalGitToolchainScanBanner } from './LocalGitToolchainScanBanner'
 import { SeveredTerminalDaemonBanner } from './SeveredTerminalDaemonBanner'
@@ -25,6 +24,7 @@ import WorkstreamsSidebarSection from '@/components/fork-workstreams/Workstreams
 import BotsSidebarSection from '@/components/bots/BotsSidebarSection'
 import { WorkspaceViewTabs } from './workspace-views/WorkspaceViewTabs'
 import { useTagCatalogSync } from './worktree-tags/tag-catalog-store'
+import { HiddenProjectsSection } from './HiddenProjectsSection'
 
 // Why lazy: the Agents list pulls the whole activity pipeline (virtualizer, markdown
 // previews, thread derivation); users on the workspace view should not load or render any of it.
@@ -34,7 +34,6 @@ const WorktreeMetaDialog = lazyWithRetry(() => import('./WorktreeMetaDialog'))
 const RemoveFolderDialog = lazyWithRetry(() => import('./RemoveFolderDialog'))
 const SleepTwinWorkspaceDialog = lazyWithRetry(() => import('./SleepTwinWorkspaceDialog'))
 const WorktreeVisibilityDialog = lazyWithRetry(() => import('./WorktreeVisibilityDialog'))
-const QuirkyYamlTrustDialog = lazyWithRetry(() => import('./QuirkyYamlTrustDialog'))
 const ForgetSshWorkspaceDialog = lazyWithRetry(() => import('./ForgetSshWorkspaceDialog'))
 const AgentDashboardSidebarHost = lazyWithRetry(() => import('./AgentDashboardSidebarHost'))
 
@@ -50,14 +49,17 @@ export const WORKTREE_SIDEBAR_RESIZE_HANDLE_LINE_CLASS_NAME =
 type SidebarProps = {
   worktreeScrollOffsetRef: React.MutableRefObject<number>
   worktreeScrollAnchorRef: React.MutableRefObject<VirtualizedScrollAnchor>
+  docked?: boolean
 }
 
 function Sidebar({
   worktreeScrollOffsetRef,
-  worktreeScrollAnchorRef
+  worktreeScrollAnchorRef,
+  docked = false
 }: SidebarProps): React.JSX.Element {
   useTagCatalogSync()
-  const sidebarOpen = useAppStore((s) => s.sidebarOpen)
+  const legacySidebarOpen = useAppStore((s) => s.sidebarOpen)
+  const sidebarOpen = docked || legacySidebarOpen
   const sidebarWidth = useAppStore((s) => s.sidebarWidth)
   const setSidebarWidth = useAppStore((s) => s.setSidebarWidth)
   const repos = useAppStore((s) => s.repos)
@@ -98,11 +100,9 @@ function Sidebar({
   const fetchAllWorktrees = useAppStore((s) => s.fetchAllWorktrees)
   const activeModal = useAppStore((s) => s.activeModal)
   const statusBarVisible = useAppStore((s) => s.statusBarVisible)
-  const systemPrefersDark = useSystemPrefersDark()
-  const leftSidebarStyle = useMemo(
-    () => resolveLeftSidebarStyleVariables(settings, systemPrefersDark),
-    [settings, systemPrefersDark]
-  ) as React.CSSProperties | undefined
+  const leftSidebarStyle = useMemo(() => resolveLeftSidebarStyleVariables(settings), [settings]) as
+    | React.CSSProperties
+    | undefined
   const { dropOwnerRef, dropHandlers, affordance } = useSidebarProjectDrop()
   const {
     workspaceBoardOpen,
@@ -146,7 +146,7 @@ function Sidebar({
   }, [agentDashboardDrawerOpen, setAgentDashboardDrawerOpen, showAgentDashboard])
 
   const { containerRef, onResizeStart, isResizing } = useSidebarResize<HTMLDivElement>({
-    isOpen: sidebarOpen,
+    isOpen: !docked && sidebarOpen,
     width: sidebarWidth,
     minWidth: MIN_WIDTH,
     maxWidth: MAX_WIDTH,
@@ -159,25 +159,28 @@ function Sidebar({
   // A collapsed sidebar takes no drops.
   const sidebarRef = React.useCallback(
     (node: HTMLDivElement | null) => {
-      containerRef.current = node
+      containerRef.current = docked ? null : node
       dropOwnerRef(sidebarOpen ? node : null)
     },
-    [containerRef, dropOwnerRef, sidebarOpen]
+    [containerRef, docked, dropOwnerRef, sidebarOpen]
   )
 
   return (
     <TooltipProvider delayDuration={400}>
       <div
         ref={sidebarRef}
-        className="relative min-h-0 flex-shrink-0 bg-worktree-sidebar flex flex-col overflow-hidden scrollbar-sleek-parent"
+        className={cn(
+          'relative min-h-0 flex flex-col overflow-hidden scrollbar-sleek-parent',
+          docked ? 'flex-1' : 'flex-shrink-0 bg-worktree-sidebar'
+        )}
         style={leftSidebarStyle}
         {...dropHandlers}
       >
         {sidebarOpen && (
           <>
             {/* Fixed controls */}
-            <SidebarNav />
-            {sidebarBody !== 'agents' ? <WorkstreamsSidebarSection /> : null}
+            {docked ? null : <SidebarNav />}
+            {!docked && sidebarBody !== 'agents' ? <WorkstreamsSidebarSection /> : null}
             {sidebarBody !== 'agents' ? <BotsSidebarSection /> : null}
             <SidebarHeader
               onWorkspaceBoardMenuOpenChange={setWorkspaceBoardMenuOpen}
@@ -213,6 +216,7 @@ function Sidebar({
                   onWorkspaceBoardDragPreviewCommit={solidifyWorkspaceBoardFromDrag}
                   onWorkspaceBoardDragPreviewCancel={cancelWorkspaceBoardDragPreview}
                 />
+                <HiddenProjectsSection repos={repos} />
               </>
             )}
 
@@ -223,6 +227,7 @@ function Sidebar({
               <SidebarToolbar
                 workspaceBoardOpen={workspaceBoardOpen}
                 workspaceBoardDragPreviewOpen={workspaceBoardDragPreviewOpen}
+                hideAccount={docked}
                 onWorkspaceBoardToggle={toggleWorkspaceBoard}
               />
             </div>
@@ -249,7 +254,7 @@ function Sidebar({
         ) : null}
 
         {/* Resize handle */}
-        {sidebarOpen && (
+        {!docked && sidebarOpen && (
           <div
             data-sidebar-resize-handle=""
             className={cn(WORKTREE_SIDEBAR_RESIZE_HANDLE_CLASS_NAME, isResizing && 'bg-ring/10')}
@@ -272,7 +277,6 @@ function Sidebar({
         {activeModal === 'confirm-remove-folder' ? <RemoveFolderDialog /> : null}
         {activeModal === 'confirm-sleep-twin' ? <SleepTwinWorkspaceDialog /> : null}
         {activeModal === 'worktree-visibility' ? <WorktreeVisibilityDialog /> : null}
-        {activeModal === 'confirm-quirky-yaml-hooks' ? <QuirkyYamlTrustDialog /> : null}
         {activeModal === 'forget-ssh-workspace' ? <ForgetSshWorkspaceDialog /> : null}
       </React.Suspense>
       {sidebarOpen ? (

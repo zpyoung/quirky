@@ -1,6 +1,9 @@
 import { defineMethod } from '../core'
 import { assertRpcClipboardTextWriteWithinLimit } from '../rpc-clipboard-text-validation'
-import { BrowserTarget } from '../../../../shared/rpc-contract/rpc-param-primitives'
+import {
+  BrowserTarget,
+  ExpectUrlBrowserTarget
+} from '../../../../shared/rpc-contract/rpc-param-primitives'
 import {
   ClipboardWrite,
   CookieDelete,
@@ -10,6 +13,7 @@ import {
   Geolocation,
   InterceptEnable,
   MouseButton,
+  MouseDown,
   MouseWheel,
   MouseXY,
   SetCredentials,
@@ -22,6 +26,7 @@ import {
   Viewport
 } from '../../../../shared/rpc-contract/browser-params'
 import { MouseClick } from '../../../../shared/rpc-contract/browser-extras-params'
+import { PageZoom, SiteColorScheme } from '../../../../shared/rpc-contract/browser-core-params'
 
 export const BROWSER_EXTRA_METHODS = [
   defineMethod({
@@ -81,7 +86,7 @@ export const BROWSER_EXTRA_METHODS = [
   defineMethod({
     name: 'browser.mouseDown',
     permission: 'workspace',
-    params: MouseButton,
+    params: MouseDown,
     handler: async (params, { runtime }) => runtime.browserMouseDown(params)
   }),
   defineMethod({
@@ -95,6 +100,24 @@ export const BROWSER_EXTRA_METHODS = [
     permission: 'workspace',
     params: MouseButton,
     handler: async (params, { runtime }) => runtime.browserMouseUp(params)
+  }),
+  defineMethod({
+    name: 'browser.zoom',
+    permission: 'workspace',
+    params: PageZoom,
+    handler: async (params, { runtime }) => runtime.browserZoom(params)
+  }),
+  defineMethod({
+    name: 'browser.siteDisplay',
+    permission: 'workspace',
+    params: BrowserTarget,
+    handler: async (params, { runtime }) => runtime.browserSiteDisplay(params)
+  }),
+  defineMethod({
+    name: 'browser.setSiteColorScheme',
+    permission: 'workspace',
+    params: SiteColorScheme,
+    handler: async (params, { runtime }) => runtime.browserSetSiteColorScheme(params)
   }),
   defineMethod({
     name: 'browser.mouseWheel',
@@ -156,7 +179,7 @@ export const BROWSER_EXTRA_METHODS = [
   defineMethod({
     name: 'browser.dialogDismiss',
     permission: 'workspace',
-    params: BrowserTarget,
+    params: ExpectUrlBrowserTarget,
     handler: async (params, { runtime }) => runtime.browserDialogDismiss(params)
   }),
   defineMethod({
@@ -174,7 +197,7 @@ export const BROWSER_EXTRA_METHODS = [
   defineMethod({
     name: 'browser.storage.local.clear',
     permission: 'workspace',
-    params: BrowserTarget,
+    params: ExpectUrlBrowserTarget,
     handler: async (params, { runtime }) => runtime.browserStorageLocalClear(params)
   }),
   defineMethod({
@@ -192,7 +215,7 @@ export const BROWSER_EXTRA_METHODS = [
   defineMethod({
     name: 'browser.storage.session.clear',
     permission: 'workspace',
-    params: BrowserTarget,
+    params: ExpectUrlBrowserTarget,
     handler: async (params, { runtime }) => runtime.browserStorageSessionClear(params)
   })
 ]

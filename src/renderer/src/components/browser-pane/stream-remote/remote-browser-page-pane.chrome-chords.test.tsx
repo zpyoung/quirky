@@ -8,6 +8,7 @@ import {
   REMOTE_BROWSER_STREAM_LIVE,
   type RemoteBrowserStreamStatus
 } from './remote-browser-stream-status'
+import type * as RemoteBrowserInputModule from './use-remote-browser-page-input'
 
 // Everything the streamed pane wraps is inert here; this suite is about which chords the pane
 // answers itself instead of forwarding to the remote page as raw keystrokes.
@@ -66,20 +67,16 @@ vi.mock('./use-remote-browser-page-lifecycle', () => ({
 vi.mock('./use-remote-browser-page-stream', () => ({
   useRemoteBrowserPageStream: () => ({ reconnectRemoteStream: vi.fn() })
 }))
-vi.mock('./use-remote-browser-page-input', () => ({
-  useRemoteBrowserPageInputQueue: () => ({
-    enqueueRemoteInput: vi.fn(),
-    clearPendingRemoteWheel: vi.fn(),
-    resetRemoteInputQueue: vi.fn(),
-    pendingRemoteWheelRef: { current: null },
-    remoteWheelFrameRef: { current: null },
-    remoteWheelInFlightRef: { current: false }
-  }),
+vi.mock('./use-remote-browser-page-input', async (importOriginal) => ({
+  ...(await importOriginal<typeof RemoteBrowserInputModule>()),
   useRemoteBrowserPageInput: () => ({
     getRemoteImagePoint: () => null,
     handleRemotePointerDown: vi.fn(),
     handleRemotePointerUp: vi.fn(),
-    handleRemoteScreenshotKeyDown: mocks.handleRemoteScreenshotKeyDown
+    handleRemotePointerMove: undefined,
+    handleRemoteScreenshotKeyDown: mocks.handleRemoteScreenshotKeyDown,
+    handleRemoteScreenshotPaste: vi.fn(),
+    runRemoteEditCommand: vi.fn()
   })
 }))
 vi.mock('./use-remote-browser-page-wheel', () => ({ useRemoteBrowserPageWheel: vi.fn() }))
@@ -87,7 +84,8 @@ vi.mock('./remote-browser-page-context-menu', () => ({
   RemoteBrowserPageContextMenu: () => null,
   useRemoteBrowserPageContextMenu: () => ({
     contextMenu: null,
-    setContextMenu: vi.fn(),
+    dismissContextMenu: vi.fn(),
+    hostActions: {},
     handleRemoteContextMenu: vi.fn()
   })
 }))
@@ -147,7 +145,9 @@ beforeEach(() => {
   mocks.viewportRenders.current = 0
   Object.defineProperty(window, 'api', {
     configurable: true,
-    value: { ui: { onFocusBrowserAddressBar: () => () => {} } }
+    value: {
+      ui: { onFocusBrowserAddressBar: () => () => {}, onShowBrowserHistory: () => () => {} }
+    }
   })
 })
 
@@ -298,6 +298,24 @@ describe('streamed browser pane chrome chords', () => {
 
     expect(event.defaultPrevented).toBe(false)
     expect(mocks.runRemoteNavigation).not.toHaveBeenCalled()
+  })
+
+  it('walks remote history with the mouse side buttons and keeps the outer browser from following', () => {
+    renderPane()
+    const press = (type: 'mousedown' | 'mouseup', button: number): MouseEvent => {
+      const event = new MouseEvent(type, { button, bubbles: true, cancelable: true })
+      act(() => {
+        screen.getByTestId('frame').dispatchEvent(event)
+      })
+      return event
+    }
+
+    expect(press('mousedown', 3).defaultPrevented).toBe(true)
+    expect(press('mouseup', 3).defaultPrevented).toBe(true)
+    press('mouseup', 4)
+    press('mouseup', 0)
+
+    expect(mocks.runRemoteNavigation.mock.calls).toEqual([['browser.back'], ['browser.forward']])
   })
 
   it('walks remote history from the address bar only inside its own overlay when no split is focused', () => {

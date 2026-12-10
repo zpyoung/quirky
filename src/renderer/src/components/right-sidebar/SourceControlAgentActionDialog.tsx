@@ -79,8 +79,7 @@ export function SourceControlAgentActionDialog(
     agentScopeNote,
     agentOptions,
     selectedAgent,
-    hasEnabledAgents,
-    detecting,
+    target,
     statusCopy,
     agentArgs,
     agentArgsApply,
@@ -118,8 +117,7 @@ export function SourceControlAgentActionDialog(
             agentScopeNote={agentScopeNote}
             agentOptions={agentOptions}
             selectedAgent={selectedAgent}
-            hasEnabledAgents={hasEnabledAgents}
-            detecting={detecting}
+            target={target}
             statusCopy={statusCopy}
             agentArgs={agentArgs}
             agentArgsApply={agentArgsApply}

@@ -23,6 +23,7 @@ import configureElectronVite, { electronViteConfig } from '../../electron.vite.c
 import { BOOTSTRAP_FATAL_EXIT_GUARD_KEY } from '../../src/main/startup/bootstrap-fatal-exit-guard'
 import { FOREIGN_SQLITE_READER_ENTRY_FILENAME } from '../../src/main/foreign-sqlite-readers/foreign-sqlite-reader-entry-path'
 import { QUIRKYD_CHILD_ENTRY_POINTS } from './quirkyd-entry-build.mjs'
+import { USAGE_SERVICE_ENTRY_FILENAME } from '../../src/main/usage/usage-service-protocol'
 
 type BootstrapProcessMock = EventEmitter & {
   env: Record<string, string>
@@ -167,11 +168,6 @@ describe('Electron Vite output contract', () => {
       throw new Error('Expected named main-process inputs')
     }
 
-    const entryName = nodePath.parse(FOREIGN_SQLITE_READER_ENTRY_FILENAME).name
-    expect(input[entryName]).toBe(nodePath.resolve(QUIRKYD_CHILD_ENTRY_POINTS.foreignSqliteReader))
-    const outputFilename = output.entryFileNames.replace('[name]', entryName)
-    expect(outputFilename).toBe(FOREIGN_SQLITE_READER_ENTRY_FILENAME)
-
     const appRoot = join(tmpdir(), 'quirky-sqlite-unpack-app')
     const matcher = new FileMatcher(
       appRoot,
@@ -183,8 +179,20 @@ describe('Electron Vite output contract', () => {
       nodePath.resolve('.'),
       nodePath.resolve(build?.outDir ?? join('out', 'main'))
     )
-    const outputPath = join(appRoot, relativeOutDir, outputFilename)
-    expect(matcher.createFilter()(outputPath, { isDirectory: () => false })).toBe(true)
+    for (const [filename, source] of [
+      [FOREIGN_SQLITE_READER_ENTRY_FILENAME, QUIRKYD_CHILD_ENTRY_POINTS.foreignSqliteReader],
+      [USAGE_SERVICE_ENTRY_FILENAME, 'src/main/usage/usage-service-entry.ts']
+    ]) {
+      const entryName = nodePath.parse(filename).name
+      expect(input[entryName]).toBe(nodePath.resolve(source))
+      const outputPath = join(
+        appRoot,
+        relativeOutDir,
+        output.entryFileNames.replace('[name]', entryName)
+      )
+      expect(nodePath.basename(outputPath)).toBe(filename)
+      expect(matcher.createFilter()(outputPath, { isDirectory: () => false })).toBe(true)
+    }
   })
 
   it('keeps CLI main imports unpacked at stable paths', () => {
@@ -196,6 +204,7 @@ describe('Electron Vite output contract', () => {
     for (const name of [
       'gitlab/project-ref-parser',
       'macos-tree-clone',
+      'daemon/daemon-socket-endpoint-path',
       'quirky-profiles/profile-index-store',
       'persistence/profile-state/profile-state-access',
       'persistence/profile-state/profile-state-active-location',

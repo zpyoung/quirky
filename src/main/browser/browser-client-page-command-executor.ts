@@ -17,7 +17,7 @@ import { assertBrowserClientPageAdmission } from './browser-client-page-admissio
 import { createReservedBrowserClientPage } from './browser-client-page-creation'
 import { retireSupersededExecutionHostPages } from './browser-client-page-execution-host-supersession'
 import {
-  browserClientPageCommandFailureCode,
+  browserClientPageCommandFailure,
   BrowserClientPageCommandError,
   isBrowserClientPageCleanupFailure
 } from './browser-client-page-command-failure'
@@ -25,7 +25,9 @@ import { BrowserClientPageNavigationFence } from './browser-client-page-navigati
 import { executeBrowserClientPageReconciliationCommand } from './browser-client-page-reconciliation'
 import {
   findBrowserClientPageByWebContentsId,
+  retainedBrowserClientPageCookieJar,
   retireBrowserClientRetainedPage,
+  type BrowserClientPageCookieJar,
   type BrowserClientRetainedPage
 } from './browser-client-page-retained-state'
 import {
@@ -49,6 +51,10 @@ export class BrowserClientPageCommandExecutor {
   private readonly pages = new Map<string, BrowserClientRetainedPage>()
   private readonly creatingPages = new Map<string, BrowserClientHostedPageInventory>()
   private readonly failedPages = new Map<string, BrowserClientHostedPageInventory>()
+  private readonly failedCreateCleanups = new Map<
+    string,
+    { cleanup: () => Promise<void>; inFlight: Promise<void> | null }
+  >()
   private readonly profileSwitches = new BrowserClientProfileSwitches()
   private readonly navigationFence = new BrowserClientPageNavigationFence()
   private closePromise: Promise<void> | null = null
@@ -82,10 +88,7 @@ export class BrowserClientPageCommandExecutor {
       const value = await this.executeCommand(event, signal)
       return value === undefined ? { status: 'completed' } : { status: 'completed', value }
     } catch (error) {
-      return {
-        status: 'failed',
-        errorCode: browserClientPageCommandFailureCode(error, signal)
-      }
+      return browserClientPageCommandFailure(error, signal)
     }
   }
 
@@ -124,10 +127,7 @@ export class BrowserClientPageCommandExecutor {
           this.dependencies.executeAutomation,
           event,
           signal,
-          {
-            transport: this.dependencies.fileChannel,
-            staging: this.dependencies.uploadStaging
-          }
+          this.dependencies
         )
       case 'reclaimPage':
       case 'closePage':
@@ -136,6 +136,7 @@ export class BrowserClientPageCommandExecutor {
           {
             pages: this.pages,
             failedPages: this.failedPages,
+            retryFailedCreation: (browserPageId) => this.retryFailedCreation(browserPageId),
             routeWebContents: this.dependencies.routeWebContents,
             assertAvailable: () =>
               this.navigationFence.assertAvailable(this.closed || this.authorityTransitioning),
@@ -163,6 +164,10 @@ export class BrowserClientPageCommandExecutor {
 
   hostsPage(browserPageId: string): boolean {
     return !this.closed && this.pages.has(browserPageId)
+  }
+
+  pageCookieJar(browserPageId: string): BrowserClientPageCookieJar | null {
+    return this.closed ? null : retainedBrowserClientPageCookieJar(this.pages.get(browserPageId))
   }
 
   hasUnresolvedPage(browserPageId: string, pageHostGeneration: number): boolean {
@@ -224,6 +229,25 @@ export class BrowserClientPageCommandExecutor {
     )
   }
 
+  private retryFailedCreation(browserPageId: string): Promise<void> | null {
+    const failure = this.failedCreateCleanups.get(browserPageId)
+    if (!failure) {
+      return null
+    }
+    return (failure.inFlight ??= Promise.resolve()
+      .then(failure.cleanup)
+      .then(() => {
+        this.failedCreateCleanups.delete(browserPageId)
+        this.failedPages.delete(browserPageId)
+      })
+      .catch((cause: unknown) => {
+        throw new BrowserClientPageCommandError('browser_client_page_cleanup_failed', { cause })
+      })
+      .finally(() => {
+        failure.inFlight = null
+      }))
+  }
+
   private async createPage(
     event: BrowserClientHostCommandEvent,
     signal: AbortSignal
@@ -268,6 +292,9 @@ export class BrowserClientPageCommandExecutor {
       () => this.navigationFence.assertAvailable(this.closed || this.authorityTransitioning),
       (page) => {
         publishBrowserClientRetainedPage(this.dependencies, this.pages, page)
+      },
+      (cleanup) => {
+        this.failedCreateCleanups.set(event.browserPageId, { cleanup, inFlight: null })
       }
     )
   }

@@ -1,10 +1,15 @@
-// Stand-in for Claude Code's stream-json control protocol: answers `initialize`, reports init and
-// runs each prompt as a short turn, so a structured chat works without the real CLI. Launched only
-// through a generated wrapper whose first argument is the launch log the spec reads back.
+// Stand-in for Claude Code's stream-json control protocol. The wrapper supplies the launch log
+// and can opt into a gated turn instead of the default timed reply.
 const { randomUUID } = require('node:crypto')
 const fs = require('node:fs')
+const { homedir } = require('node:os')
+const { dirname, join } = require('node:path')
 
 const [launchLog, ...args] = process.argv.slice(2)
+const pausedTurnDir = args[0] === '--stub-paused-turn' ? dirname(launchLog) : null
+if (pausedTurnDir) {
+  args.shift()
+}
 fs.appendFileSync(launchLog, `${JSON.stringify({ pid: process.pid, args })}\n`)
 
 if (args.includes('--version') || args.includes('-v')) {
@@ -21,8 +26,28 @@ function argValue(name) {
   return index !== -1 ? args[index + 1] : undefined
 }
 
-const sessionId = argValue('--session-id') ?? argValue('--resume') ?? randomUUID()
-const write = (frame) => process.stdout.write(`${JSON.stringify(frame)}\n`)
+const conversationId = argValue('--session-id') ?? argValue('--resume')
+const sessionId = conversationId ?? randomUUID()
+
+function recordPausedEvent(event) {
+  if (pausedTurnDir && conversationId) {
+    fs.appendFileSync(join(pausedTurnDir, 'provider-events.log'), `${event} ${process.pid}\n`)
+  }
+}
+
+function write(frame, recordedEvent) {
+  const line = `${JSON.stringify(frame)}\n`
+  if (!recordedEvent) {
+    process.stdout.write(line)
+    return
+  }
+  process.stdout.write(line, (error) => {
+    if (error) {
+      throw error
+    }
+    recordPausedEvent(recordedEvent)
+  })
+}
 const initializeResponse = {
   commands: [],
   models: [{ value: 'default', displayName: 'Default', description: '' }],
@@ -35,38 +60,243 @@ const initializeResponse = {
 const TURN_MS = 500
 const SLOW_TURN_MS = 60_000
 let turnTimer = null
+const transcriptDir = join(
+  process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'),
+  'projects',
+  'quirky-e2e-stub'
+)
+let questionRequestId = null
+
+function finishTurn(reply) {
+  writeAssistant(reply)
+  writeResult(reply)
+}
+
+function writeAssistant(text, recordedEvent) {
+  write(
+    {
+      type: 'assistant',
+      uuid: randomUUID(),
+      session_id: sessionId,
+      parent_tool_use_id: null,
+      message: {
+        id: randomUUID(),
+        role: 'assistant',
+        model: 'claude-fake',
+        content: [{ type: 'text', text }]
+      }
+    },
+    recordedEvent
+  )
+}
+
+function writeResult(text, recordedEvent) {
+  write(
+    {
+      type: 'result',
+      subtype: 'success',
+      uuid: randomUUID(),
+      session_id: sessionId,
+      is_error: false,
+      terminal_reason: 'completed',
+      result: text
+    },
+    recordedEvent
+  )
+}
+
+function waitForGate(name, proceed) {
+  const path = join(pausedTurnDir, name)
+  const check = () => {
+    if (fs.existsSync(path)) {
+      turnTimer = null
+      proceed()
+    } else {
+      turnTimer = setTimeout(check, 25)
+    }
+  }
+  check()
+}
 
 function startTurn(frame) {
+  recordPausedEvent('turn-start')
   // The CLI's --replay-user-messages echo, which opens the turn.
-  write({ ...frame, isReplay: true })
-  const slow = JSON.stringify(frame.message ?? '').includes('slow')
+  const replay = {
+    ...frame,
+    uuid: frame.uuid ?? randomUUID(),
+    session_id: sessionId,
+    isReplay: true
+  }
+  fs.mkdirSync(transcriptDir, { recursive: true })
+  fs.appendFileSync(
+    join(transcriptDir, `${sessionId}.jsonl`),
+    `${JSON.stringify({ ...replay, sessionId, parentUuid: null })}\n`
+  )
+  write(replay)
+  if (pausedTurnDir) {
+    const reply = 'Claude wrote this while Quirky was closed.'
+    waitForGate('continue', () => {
+      writeAssistant(reply, 'offline-output')
+      waitForGate('finish', () => writeResult(reply, 'result'))
+    })
+    return
+  }
+  const prompt = JSON.stringify(frame.message ?? '')
   turnTimer = setTimeout(
     () => {
       turnTimer = null
-      write({
-        type: 'assistant',
-        uuid: randomUUID(),
-        session_id: sessionId,
-        parent_tool_use_id: null,
-        message: {
-          id: randomUUID(),
-          role: 'assistant',
-          model: 'claude-fake',
-          content: [{ type: 'text', text: 'Stub reply.' }]
-        }
-      })
-      write({
-        type: 'result',
-        subtype: 'success',
-        uuid: randomUUID(),
-        session_id: sessionId,
-        is_error: false,
-        terminal_reason: 'completed',
-        result: 'Stub reply.'
-      })
+      if (prompt.includes('Ask for my release preference')) {
+        questionRequestId = randomUUID()
+        write({
+          type: 'control_request',
+          request_id: questionRequestId,
+          request: {
+            subtype: 'can_use_tool',
+            tool_name: 'AskUserQuestion',
+            tool_use_id: `toolu_${randomUUID()}`,
+            input: {
+              questions: [
+                {
+                  question: 'Which release channel?',
+                  header: 'Release',
+                  multiSelect: false,
+                  options: [
+                    { label: 'Stable', description: 'Use the stable channel' },
+                    { label: 'Preview', description: 'Use the preview channel' }
+                  ]
+                }
+              ]
+            },
+            permission_suggestions: []
+          }
+        })
+        return
+      }
+      if (prompt.includes('Report the opened review card')) {
+        const toolId = randomUUID()
+        write({
+          type: 'assistant',
+          uuid: randomUUID(),
+          session_id: sessionId,
+          parent_tool_use_id: null,
+          message: {
+            id: randomUUID(),
+            role: 'assistant',
+            model: 'claude-fake',
+            content: [
+              {
+                type: 'tool_use',
+                id: toolId,
+                name: 'Bash',
+                input: { command: 'glab mr create --fill' }
+              }
+            ]
+          }
+        })
+        write({
+          type: 'user',
+          uuid: randomUUID(),
+          session_id: sessionId,
+          parent_tool_use_id: null,
+          message: {
+            role: 'user',
+            content: [
+              {
+                type: 'tool_result',
+                tool_use_id: toolId,
+                content: 'https://gitlab.com/fixture/chat/-/merge_requests/42'
+              }
+            ]
+          }
+        })
+      }
+      if (prompt.includes('Delegate the release notes')) {
+        writeSubagentTurn()
+      }
+      if (prompt.includes('Show the compaction marker')) {
+        write({
+          type: 'system',
+          subtype: 'compact_boundary',
+          uuid: randomUUID(),
+          session_id: sessionId,
+          compact_metadata: { trigger: 'auto', pre_tokens: 150_000, post_tokens: 12_000 }
+        })
+      }
+      finishTurn('Stub reply.')
     },
-    slow ? SLOW_TURN_MS : TURN_MS
+    prompt.includes('slow') ? SLOW_TURN_MS : TURN_MS
   )
+}
+
+function writeSubagentTurn() {
+  const toolUseId = `toolu_${randomUUID()}`
+  const taskId = `agent_${randomUUID()}`
+  write({
+    type: 'assistant',
+    uuid: randomUUID(),
+    session_id: sessionId,
+    parent_tool_use_id: null,
+    message: {
+      id: randomUUID(),
+      role: 'assistant',
+      model: 'claude-fake',
+      content: [
+        {
+          type: 'tool_use',
+          id: toolUseId,
+          name: 'Task',
+          input: {
+            description: 'Map release notes',
+            prompt: 'Inspect the changelog.',
+            subagent_type: 'Explore'
+          }
+        }
+      ]
+    }
+  })
+  write({
+    type: 'system',
+    subtype: 'task_started',
+    uuid: randomUUID(),
+    session_id: sessionId,
+    task_id: taskId,
+    tool_use_id: toolUseId,
+    task_type: 'local_agent',
+    subagent_type: 'Explore',
+    description: 'Map release notes'
+  })
+  write({
+    type: 'assistant',
+    uuid: randomUUID(),
+    session_id: sessionId,
+    parent_tool_use_id: toolUseId,
+    message: {
+      id: randomUUID(),
+      role: 'assistant',
+      model: 'claude-fake',
+      content: [{ type: 'text', text: 'Subagent inspected the changelog.' }]
+    }
+  })
+  write({
+    type: 'user',
+    uuid: randomUUID(),
+    session_id: sessionId,
+    parent_tool_use_id: null,
+    message: {
+      role: 'user',
+      content: [{ type: 'tool_result', tool_use_id: toolUseId, content: 'Done' }]
+    }
+  })
+  write({
+    type: 'system',
+    subtype: 'task_notification',
+    uuid: randomUUID(),
+    session_id: sessionId,
+    task_id: taskId,
+    tool_use_id: toolUseId,
+    status: 'completed',
+    summary: 'Map release notes finished'
+  })
 }
 
 function interruptTurn() {
@@ -103,10 +333,22 @@ process.stdin.on('data', (chunk) => {
       startTurn(frame)
       continue
     }
+    if (
+      frame?.type === 'control_response' &&
+      questionRequestId &&
+      frame.response?.request_id === questionRequestId
+    ) {
+      questionRequestId = null
+      finishTurn('Release preference answered.')
+      continue
+    }
     if (frame?.type !== 'control_request') {
       continue
     }
     const subtype = frame.request?.subtype
+    if (subtype === 'initialize') {
+      recordPausedEvent('initialize')
+    }
     if (subtype === 'interrupt') {
       interruptTurn()
     }

@@ -27,10 +27,8 @@ type BrowserClientHostPlacementPreparationOptions = {
 export async function prepareBrowserClientHostPlacement(
   options: BrowserClientHostPlacementPreparationOptions
 ): Promise<BrowserPageCreationPlacement> {
-  // Why a partial check here: everything below costs a status round-trip, and these two inputs are
-  // already known. The authoritative decision is made once the status arrives, so a drift in this
-  // shortcut costs a wasted round-trip rather than a wrong placement.
-  if (!options.enabled || options.preference === 'server') {
+  // Avoid a status round trip for an explicit server request; the setting alone defers to the server's ability to stream.
+  if (options.preference === 'server') {
     return SERVER_PLACEMENT
   }
 
@@ -38,6 +36,9 @@ export async function prepareBrowserClientHostPlacement(
   const pairingRevision = requireCurrentPairing(initialEnvironment, options.expectedPairingRevision)
   const response = await options.getStatus(initialEnvironment.id)
   if (!response.ok) {
+    if (options.preference === 'client') {
+      throw new Error('browser_client_host_unavailable')
+    }
     // Why server instead of a throw: an unanswered probe never told us whether this host can
     // client-host, and every create probes now that the renderer no longer gates on cached
     // capabilities — so rethrowing would turn one flaky `status.get` (its own fresh socket, 15s
@@ -59,6 +60,9 @@ export async function prepareBrowserClientHostPlacement(
       capabilities: status.capabilities
     })
   ) {
+    if (options.preference === 'client') {
+      throw new Error('browser_client_host_unavailable')
+    }
     return SERVER_PLACEMENT
   }
   if (status.graphStatus !== 'ready') {

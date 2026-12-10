@@ -21,6 +21,7 @@ import {
 } from './host-selector-alternatives'
 import type { RuntimeClient } from './runtime-client'
 import { RuntimeClientError } from './runtime/types'
+import { isLocalEnvironmentSelector } from './local-environment-selector'
 
 export type HostFlagRoutingSelection = {
   // Why: SSH targets live in the running Quirky host, not on disk, so enumerating them needs a
@@ -82,6 +83,11 @@ export async function resolveHostFlagEnvironmentId(
   if (host?.kind !== 'runtime' && host?.kind !== 'alias') {
     return null
   }
+  // Why: with --environment or --pairing-code the command already runs on a chosen server, so a
+  // bare name is this machine or an SSH target that server reaches, never a second server.
+  if (host.kind === 'alias' && (selection.environmentSelector || selection.pairingCode)) {
+    return null
+  }
   const [{ listEnvironments, resolveEnvironment }, { getDefaultUserDataPath }] = await Promise.all([
     import('./runtime/environments.js'),
     import('./runtime-client.js')
@@ -93,11 +99,6 @@ export async function resolveHostFlagEnvironmentId(
   }))
   const wanted = host.kind === 'runtime' ? host.environmentId : host.alias
   const flagSpelling = host.kind === 'runtime' ? `--host ${host.id}` : `--host ${host.alias}`
-  // Why: with --environment or --pairing-code the command already runs on a chosen server, so a
-  // bare name is this machine or an SSH target that server reaches, never a second server.
-  if (host.kind === 'alias' && (selection.environmentSelector || selection.pairingCode)) {
-    return null
-  }
   // Why: --environment has always taken a name or an id, and the name is what people and agents
   // actually know. Requiring the raw uuid here made the obvious spelling fail; accept either and
   // canonicalize to the id so stored host ids still compare correctly downstream.
@@ -151,9 +152,10 @@ export async function resolveHostFlagEnvironmentId(
   }
   if (selection.environmentSelector) {
     const { value } = selection.environmentSelector
-    const selected =
-      findEnvironmentByName(environments, value) ?? resolveEnvironment(userDataPath, value)
-    if (selected.id !== environment.id) {
+    const selected = isLocalEnvironmentSelector(value)
+      ? null
+      : (findEnvironmentByName(environments, value) ?? resolveEnvironment(userDataPath, value))
+    if (selected?.id !== environment.id) {
       throw new RuntimeClientError(
         'invalid_argument',
         `${flagSpelling} and ${selection.environmentSelector.label} ${selection.environmentSelector.value} name different Quirky servers.`
@@ -226,6 +228,14 @@ export function hostFilterMatchesHostId(
   return filter.kind === 'runtime' && candidate === LOCAL_EXECUTION_HOST_ID
 }
 
+async function readEnvironmentSummaries(): Promise<EnvironmentSummary[]> {
+  const [{ listEnvironments }, { getDefaultUserDataPath }] = await Promise.all([
+    import('./runtime/environments.js'),
+    import('./runtime-client.js')
+  ])
+  return listEnvironments(getDefaultUserDataPath()).map(({ id, name }) => ({ id, name }))
+}
+
 // Why: `ssh:` reaches a machine the connected runtime owns, so it can only be checked against
 // that runtime — unlike `runtime:`, which is resolved from this machine's pairing store before a
 // client exists. Callers that act on a --host value run this so an unknown target fails loudly
@@ -238,14 +248,6 @@ export async function resolveHostFlagTarget(
   if (host?.kind !== 'ssh' && host?.kind !== 'alias') {
     return host
   }
-  const [{ listEnvironments }, { getDefaultUserDataPath }] = await Promise.all([
-    import('./runtime/environments.js'),
-    import('./runtime-client.js')
-  ])
-  const environments = listEnvironments(getDefaultUserDataPath()).map((candidate) => ({
-    id: candidate.id,
-    name: candidate.name
-  }))
   if (host.kind === 'alias' && isLocalHostListName(host.alias)) {
     return resolveLocalHostListName(host.alias, client)
   }
@@ -256,7 +258,7 @@ export async function resolveHostFlagTarget(
   const targetId = await resolveSshHostTargetId(
     client,
     wanted,
-    environments,
+    readEnvironmentSummaries,
     flagSpelling,
     host.kind === 'alias'
   )

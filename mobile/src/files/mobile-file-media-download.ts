@@ -1,5 +1,5 @@
-import { Buffer } from 'buffer/index.js'
 import { z } from 'zod'
+import { decodeBase64Bytes } from '../transport/base64-byte-codec'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc-operation-result-reader'
 import type { MobileFilePreviewRpcSender } from './mobile-file-preview-operations'
@@ -9,21 +9,34 @@ import { isMobileMethodUnavailableError } from '../transport/mobile-method-unava
 export const MOBILE_MEDIA_CHUNK_BYTES = 384 * 1024
 export const MOBILE_MEDIA_MAX_BYTES = 256 * 1024 * 1024
 
+const statResult = rpcResultVariant(
+  'media-file-stat',
+  z.looseObject({
+    size: z.number().int().nonnegative(),
+    isDirectory: z.boolean(),
+    mtime: z.number().finite(),
+    ctime: z.number().finite().optional()
+  })
+)
+const chunkResult = rpcResultVariant(
+  'media-file-chunk',
+  z.looseObject({
+    contentBase64: z
+      .string()
+      .max((MOBILE_MEDIA_CHUNK_BYTES * 4) / 3)
+      .regex(/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/),
+    bytesRead: z.number().int().min(0).max(MOBILE_MEDIA_CHUNK_BYTES),
+    eof: z.boolean()
+  })
+)
+
 const statRead = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'files.media-preview-stat',
     method: 'files.stat',
     acceptance: 'require-result-or-throw-message',
     barrier: 'after-caller-barrier',
-    read: rpcResultVariant(
-      'media-file-stat',
-      z.looseObject({
-        size: z.number().int().nonnegative(),
-        isDirectory: z.boolean(),
-        mtime: z.number().finite(),
-        ctime: z.number().finite().optional()
-      })
-    )
+    read: statResult
   })
 )
 const chunkRead = bindDeferredRpcOperation(
@@ -32,17 +45,25 @@ const chunkRead = bindDeferredRpcOperation(
     method: 'files.readChunk',
     acceptance: 'require-result-or-throw-message',
     barrier: 'after-caller-barrier',
-    read: rpcResultVariant(
-      'media-file-chunk',
-      z.looseObject({
-        contentBase64: z
-          .string()
-          .max((MOBILE_MEDIA_CHUNK_BYTES * 4) / 3)
-          .regex(/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/),
-        bytesRead: z.number().int().min(0).max(MOBILE_MEDIA_CHUNK_BYTES),
-        eof: z.boolean()
-      })
-    )
+    read: chunkResult
+  })
+)
+export const terminalStatRead = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'files.terminal-media-stat',
+    method: 'files.statTerminalArtifact',
+    acceptance: 'success-result-or-skip',
+    barrier: 'after-caller-barrier',
+    read: statResult
+  })
+)
+const terminalChunkRead = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'files.terminal-media-chunk',
+    method: 'files.readTerminalArtifactChunk',
+    acceptance: 'require-result-or-throw-message',
+    barrier: 'after-caller-barrier',
+    read: chunkResult
   })
 )
 
@@ -52,27 +73,48 @@ export type MobileMediaSink = {
   dispose(): void
 }
 
+// Typed so the shell can tell the page an update is needed; retrying cannot help.
+export class MobileMediaHostOutdatedError extends Error {
+  constructor() {
+    super('Update Quirky on your desktop to preview media files on mobile')
+    this.name = 'MobileMediaHostOutdatedError'
+  }
+}
+
 export async function downloadMobileFileMedia(
   client: MobileFilePreviewRpcSender,
   media: MobileFileMedia,
   sink: MobileMediaSink,
   signal: AbortSignal,
-  onProgress: (bytes: number, total: number) => void
+  onProgress: (bytes: number, total: number) => void,
+  allowEmpty = false
 ): Promise<string> {
   const params = { worktree: `id:${media.worktreeId}`, relativePath: media.relativePath }
   const options = { failWhenDisconnected: true, timeoutMs: 30_000 }
+  const artifact = media.grantId
+    ? { worktree: params.worktree, absolutePath: media.relativePath, grantId: media.grantId }
+    : null
+  const readStat = async () => {
+    const reply = artifact
+      ? await terminalStatRead.request(client, artifact, options)
+      : await statRead.request(client, params, options)
+    if (!reply.ok && isMobileMethodUnavailableError(reply.error.code, reply.error.message)) {
+      throw new MobileMediaHostOutdatedError()
+    }
+    if (artifact) {
+      const parsed = terminalStatRead.interpret(reply)
+      if (!parsed.accepted) {
+        throw new Error(!reply.ok ? reply.error.message : 'Unable to read the media file')
+      }
+      return parsed.value
+    }
+    return statRead.interpret(reply)
+  }
   try {
     checkDownloadActive(signal)
-    const statReply = await statRead.request(client, params, options)
-    if (
-      !statReply.ok &&
-      isMobileMethodUnavailableError(statReply.error.code, statReply.error.message)
-    ) {
-      throw new Error('Update Quirky on your desktop to preview media files on mobile')
-    }
-    const stat = statRead.interpret(statReply)
+    const stat = await readStat()
     checkDownloadActive(signal)
-    if (stat.isDirectory || stat.size === 0) {
+    if (stat.isDirectory || (!allowEmpty && stat.size === 0)) {
       throw new Error('This file has no playable media')
     }
     if (stat.size > MOBILE_MEDIA_MAX_BYTES) {
@@ -82,11 +124,15 @@ export async function downloadMobileFileMedia(
     while (offset < stat.size) {
       checkDownloadActive(signal)
       const length = Math.min(MOBILE_MEDIA_CHUNK_BYTES, stat.size - offset)
-      const chunk = chunkRead.interpret(
-        await chunkRead.request(client, { ...params, offset, length }, options)
-      )
+      const chunk = artifact
+        ? terminalChunkRead.interpret(
+            await terminalChunkRead.request(client, { ...artifact, offset, length }, options)
+          )
+        : chunkRead.interpret(
+            await chunkRead.request(client, { ...params, offset, length }, options)
+          )
       checkDownloadActive(signal)
-      const bytes = Buffer.from(chunk.contentBase64, 'base64')
+      const bytes = decodeBase64Bytes(chunk.contentBase64)
       if (
         bytes.byteLength !== chunk.bytesRead ||
         chunk.bytesRead === 0 ||
@@ -99,7 +145,7 @@ export async function downloadMobileFileMedia(
       offset += chunk.bytesRead
       onProgress(offset, stat.size)
     }
-    const latest = statRead.interpret(await statRead.request(client, params, options))
+    const latest = await readStat()
     checkDownloadActive(signal)
     if (
       latest.isDirectory ||

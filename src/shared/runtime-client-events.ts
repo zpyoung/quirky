@@ -10,12 +10,17 @@ import type { RuntimeNativeChatLaunchDraftResolution } from './runtime-types'
 import type { RuntimeNavigationTarget } from './runtime-navigation'
 import type { WorktreeSortOrderUpdate } from './worktree/sort-order-update'
 import type { SidebarInputsChangedEvent } from './sidebar-list/sidebar-inputs-feed-contract'
+import type { BrowserClientHostRequestEvent } from './browser-client-host-request-protocol'
+import type { WorkspaceCleanupRun } from './workspace-cleanup-run'
 
 export type RuntimeClientEvent =
   | { type: 'reposChanged' }
+  /** A host's cleanup run ended; old clients drop the unknown type. */
+  | { type: 'workspaceCleanupRunFinished'; run: Omit<WorkspaceCleanupRun, 'rows'> }
   | { type: 'issuesChanged'; projectKeys: string[]; revision: number }
   /** The Workspace options UI state changed; a mirroring phone re-reads it. */
   | { type: 'workspaceViewChanged' }
+  | { type: 'worktreeRowsChanged' }
   | {
       type: 'worktreesChanged'
       repoId: string
@@ -46,6 +51,9 @@ export type RuntimeClientEvent =
       selector?: { kind: 'self' } | { kind: 'ssh'; targetId: string } | { kind: 'orphan' }
       reason?: 'definition' | 'run' | 'usage'
     }
+  | { type: 'mcpServersChanged' }
+  // Why: browser profiles live on the host; old clients drop the unknown type and refetch on their old triggers.
+  | { type: 'browserProfilesChanged' }
   | {
       type: 'linearLinkedIssueUpdated'
       worktreeId: string
@@ -72,6 +80,8 @@ export type RuntimeClientEventStreamMessage =
       }
     })
   | RuntimeClientEvent
+  // Addressed to this subscriber only, never broadcast.
+  | BrowserClientHostRequestEvent
   | { type: 'end' }
 
 export type RuntimeActivateWorktreeEvent = Extract<RuntimeClientEvent, { type: 'activateWorktree' }>

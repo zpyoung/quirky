@@ -1,4 +1,6 @@
+import { terminalArtifactPreviewMatchesBase } from './mobile-file-preview-editability'
 import { mobileFileMedia } from './mobile-file-media'
+import { terminalStatRead } from './mobile-file-media-download'
 import { classifyMobileArtifact } from '../session/mobile-artifact-kind'
 import type { RpcAcceptedResult } from '../transport/rpc-accepted-result'
 import type { RpcFailure, RpcResponse } from '../transport/types'
@@ -65,6 +67,7 @@ type MobileFilePreviewOutcome =
 type TerminalArtifactSource = MobileTerminalArtifactPreviewSource
 type TerminalArtifactSaveOptions = TerminalArtifactRetryOptions & {
   baseContent?: string
+  isCurrent?: () => boolean
 }
 
 export function createMobileFilePreviewRequest(
@@ -154,6 +157,43 @@ export async function loadMobileFilePreview(
     return { status: 'ready', kind: 'media', media }
   }
   let source = worktreeIdOrSource
+  if (typeof source !== 'string' && source.source === 'terminalArtifact') {
+    const terminalMedia = mobileFileMedia(source.worktreeId, source.absolutePath)
+    if (terminalMedia && /^(audio|video)\//.test(terminalMedia.mimeType)) {
+      const worktree = `id:${source.worktreeId}`
+      let reply = await terminalStatRead.request(client, {
+        worktree,
+        absolutePath: source.absolutePath,
+        grantId: source.grantId
+      })
+      if (!reply.ok) {
+        const refreshed = await refreshTerminalArtifactSourceAfterGrantFailure(
+          client,
+          source,
+          reply.error,
+          options
+        )
+        if (refreshed && options.isCurrent?.() !== false) {
+          source = refreshed
+          options.onTerminalArtifactSourceRefreshed?.(refreshed)
+          reply = await terminalStatRead.request(client, {
+            worktree,
+            absolutePath: source.absolutePath,
+            grantId: source.grantId
+          })
+        }
+      }
+      if (!reply.ok) {
+        return previewErrorFromRefusal(reply.error)
+      }
+      terminalStatRead.interpret(reply)
+      return {
+        status: 'ready',
+        kind: 'media',
+        media: { ...terminalMedia, grantId: source.grantId }
+      }
+    }
+  }
   let read = await sendMobileFilePreviewRead(
     client,
     createMobileFilePreviewRequest(source, relativePath)
@@ -165,7 +205,7 @@ export async function loadMobileFilePreview(
       read.refusal,
       options
     )
-    if (refreshed) {
+    if (refreshed && options.isCurrent?.() !== false) {
       source = refreshed
       options.onTerminalArtifactSourceRefreshed?.(refreshed)
       read = await sendMobileFilePreviewRead(
@@ -197,6 +237,9 @@ export async function saveMobileTerminalArtifactPreview(
       options.baseContent,
       options
     )
+    if (options.isCurrent?.() === false) {
+      return previewError('Save canceled')
+    }
     if (verified.status === 'error') {
       return verified.error
     }
@@ -206,6 +249,9 @@ export async function saveMobileTerminalArtifactPreview(
     }
   }
   let write = await writeTerminalArtifactPreview(client, writeSource, content)
+  if (options.isCurrent?.() === false) {
+    return previewError('Save canceled')
+  }
   if (write.accepted) {
     return { status: 'saved' }
   }
@@ -219,12 +265,16 @@ export async function saveMobileTerminalArtifactPreview(
     write.refusal,
     options
   )
-  if (!refreshed) {
+  if (!refreshed || options.isCurrent?.() === false) {
     return previewErrorFromRefusal(write.refusal)
   }
   const verified = await verifyTerminalArtifactBaseContent(client, refreshed, options.baseContent, {
+    ...options,
     refreshGrant: false
   })
+  if (options.isCurrent?.() === false) {
+    return previewError('Save canceled')
+  }
   if (verified.status === 'error') {
     return verified.error
   }
@@ -241,7 +291,7 @@ async function verifyTerminalArtifactBaseContent(
   client: MobileFilePreviewRpcSender,
   source: TerminalArtifactSource,
   baseContent: string,
-  options: TerminalArtifactRetryOptions
+  options: TerminalArtifactSaveOptions
 ): Promise<
   | { status: 'ok'; source: TerminalArtifactSource; refreshed: boolean }
   | { status: 'error'; error: MobileFilePreviewResult }
@@ -249,6 +299,9 @@ async function verifyTerminalArtifactBaseContent(
   let readSource = source
   let read = await sendMobileFilePreviewRead(client, createMobileFilePreviewRequest(readSource))
   let refreshed = false
+  if (options.isCurrent?.() === false) {
+    return { status: 'error', error: previewError('Save canceled') }
+  }
   if (!read.accepted) {
     const nextSource = await refreshTerminalArtifactSourceAfterGrantFailure(
       client,
@@ -256,7 +309,7 @@ async function verifyTerminalArtifactBaseContent(
       read.refusal,
       options
     )
-    if (!nextSource) {
+    if (!nextSource || options.isCurrent?.() === false) {
       return { status: 'error', error: previewErrorFromRefusal(read.refusal) }
     }
     readSource = nextSource
@@ -296,21 +349,6 @@ async function writeTerminalArtifactPreview(
       content
     }),
     terminalArtifactWrite.interpret
-  )
-}
-
-function terminalArtifactPreviewMatchesBase(
-  preview: MobileFilePreviewResult,
-  baseContent: string
-): boolean {
-  if (preview.status === 'empty') {
-    return baseContent.length === 0
-  }
-  return (
-    preview.status === 'ready' &&
-    preview.kind !== 'image' &&
-    preview.kind !== 'media' &&
-    preview.content === baseContent
   )
 }
 

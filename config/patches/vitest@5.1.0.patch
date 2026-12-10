@@ -1,0 +1,14 @@
+diff --git a/dist/chunks/cli-api.COfZo8lK.js b/dist/chunks/cli-api.COfZo8lK.js
+index cf6eb5994336904548b27bd1eeda59aaa76bea04..209ee7b00bbdc22974aad80e1df711bd611c7ac6 100644
+--- a/dist/chunks/cli-api.COfZo8lK.js
++++ b/dist/chunks/cli-api.COfZo8lK.js
+@@ -12393,7 +12393,8 @@ class TestRun {
+ 	}
+ }
+ function getExternalSourceMap(project, file) {
+-	if (!project.vite.moduleGraph.getModuleById(file)?.transformResult && existsSync(file)) {
++	// Quirky patch: a stack frame can resolve to a directory; reading it throws EISDIR and fails the run.
++	if (!project.vite.moduleGraph.getModuleById(file)?.transformResult && existsSync(file) && statSync(file).isFile()) {
+ 		const code = readFileSync(file, "utf-8");
+ 		return extractSourcemapFromFile(code, file)?.map;
+ 	}

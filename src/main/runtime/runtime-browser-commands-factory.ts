@@ -3,6 +3,11 @@ import {
   BROWSER_UNAVAILABLE_ERROR_CODE,
   type RuntimeBrowserUnavailableReason
 } from '../../shared/runtime-types'
+import type {
+  BrowserIdentityModeSetResult,
+  BrowserIdentityModeStatus,
+  BrowserUserAgentMode
+} from '../../shared/browser-user-agent-mode'
 import type { RuntimeBrowserCommandHost } from './browser/browser-command-contracts'
 import type { RuntimeBrowserCommands } from './browser/browser-commands'
 import { closeBrowserPageWithoutEngine } from './browser/browser-client-page-close'
@@ -27,13 +32,24 @@ export type RuntimeBrowserCommandsFactory = (
   host: RuntimeBrowserCommandHost
 ) => RuntimeBrowserCommands
 
+export type RuntimeBrowserIdentity = {
+  get(): Promise<BrowserIdentityModeStatus>
+  set(
+    mode: BrowserUserAgentMode,
+    options: { reset?: boolean }
+  ): Promise<BrowserIdentityModeSetResult>
+}
+
 export type RuntimeBrowserCommandsFactoryOptions = {
   /** The provider creates pages against this runtime's client-host lease registry. */
   clientHosting?: boolean
+  /** Capabilities only the browser engine can serve; absent means none. */
+  supportsEngineCapability?: (capability: string) => boolean
   /** Client pages live in this runtime's own registries, so they need no healthy engine. */
   clientHostingWithoutEngine?: boolean
   /** The provider owns browser pages without a renderer window. */
   headless?: boolean
+  identity?: () => RuntimeBrowserIdentity | null
   /** Live health probe; failure must remove advertised capability. */
   isAvailable?: () => boolean
 }
@@ -68,6 +84,17 @@ export function runtimeBrowserCommandsFactorySupportsClientHosting(): boolean {
     return true
   }
   return runtimeBrowserCommandsFactoryIsAvailable() && currentOptions.clientHosting === true
+}
+
+export function runtimeBrowserCommandsFactorySupportsEngineCapability(capability: string): boolean {
+  return (
+    runtimeBrowserCommandsFactoryIsAvailable() &&
+    currentOptions.supportsEngineCapability?.(capability) === true
+  )
+}
+
+export function runtimeBrowserEngineIdentity(): RuntimeBrowserIdentity | null {
+  return currentOptions.identity?.() ?? null
 }
 
 export type RuntimeBrowserUnavailableCause = {

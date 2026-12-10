@@ -9,6 +9,8 @@ import { useDetectedAgents, type AgentDetectionTarget } from '@/hooks/useDetecte
 import { translate } from '@/i18n/i18n'
 import { getAgentCatalog, type AgentCatalogEntry } from '@/lib/agent-catalog'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/resolved-worktree-execution-host'
+import { runtimeEnvironmentIdForWorkspaceOwner } from '@/lib/resolve-owner'
+import { callRuntimeRpc, runtimeEnvironmentSupportsCapability } from '@/runtime/runtime-rpc-client'
 import { useAppStore } from '@/store'
 import {
   defaultSessionPolicyForPreset,
@@ -16,6 +18,8 @@ import {
   type LoopConfig,
   type LoopCreateInput
 } from '../../../shared/fork-loops/loop-types'
+import { LOOPS_CHANNELS } from '../../../shared/fork-loops/api'
+import { LOOPS_RUNTIME_CAPABILITY } from '../../../shared/fork-loops/capability'
 import { parseExecutionHostId } from '../../../shared/execution-host'
 import type { TuiAgent } from '../../../shared/tui-agent'
 import {
@@ -130,6 +134,7 @@ function buildLoopCreateInput(
     worktreeId,
     name: autoName(draft),
     agent,
+    ...(draft.launchOverrides ? { launchOverrides: draft.launchOverrides } : {}),
     preset: draft.preset,
     config,
     ...(draft.preset === 'queue'
@@ -176,6 +181,7 @@ function detectionTargetForHost(
 function useSelectableAgents(worktreeId: string): {
   agents: AgentCatalogEntry[]
   isLocalHost: boolean
+  target: AgentDetectionTarget | undefined
 } {
   // routes by the worktree's own host; the shared hook falls back to the Active Server setting
   const hostId = useAppStore((s) => getResolvedExecutionHostIdForWorktree(s, worktreeId))
@@ -190,7 +196,7 @@ function useSelectableAgents(worktreeId: string): {
   const agents = getAgentCatalog()
     .filter((entry) => enabled.includes(entry.id))
     .sort((a, b) => isDefault(a.id) - isDefault(b.id))
-  return { agents, isLocalHost: target?.kind === 'local' }
+  return { agents, isLocalHost: target?.kind === 'local', target }
 }
 
 function LoopSetupForm({
@@ -202,7 +208,7 @@ function LoopSetupForm({
 }): React.JSX.Element {
   const [draft, setDraft] = useState<LoopSetupDraft>(INITIAL_DRAFT)
   const [submitting, setSubmitting] = useState(false)
-  const { agents, isLocalHost } = useSelectableAgents(worktreeId)
+  const { agents, isLocalHost, target } = useSelectableAgents(worktreeId)
   const defaultAgent = useAppStore((s) => s.settings?.defaultTuiAgent ?? null)
   const loops = useAppStore((s) => selectLoopsForWorktree(s, worktreeId))
   const applyLoopSnapshot = useAppStore((s) => s.applyLoopSnapshot)
@@ -224,7 +230,33 @@ function LoopSetupForm({
     }
     setSubmitting(true)
     try {
-      applyLoopSnapshot(await window.api.loops.create(built.input))
+      const owner = runtimeEnvironmentIdForWorkspaceOwner(useAppStore.getState(), {
+        workspaceId: worktreeId
+      })
+      if (owner.kind === 'ambiguous') {
+        throw new Error(
+          translate('appRail.loops.unsupportedHost', 'This host does not report loops.')
+        )
+      }
+      if (owner.environmentId) {
+        if (
+          !(await runtimeEnvironmentSupportsCapability(
+            owner.environmentId,
+            LOOPS_RUNTIME_CAPABILITY
+          ))
+        ) {
+          throw new Error(
+            translate('appRail.loops.unsupportedHost', 'This host does not report loops.')
+          )
+        }
+        await callRuntimeRpc(
+          { kind: 'environment', environmentId: owner.environmentId },
+          LOOPS_CHANNELS.create,
+          built.input
+        )
+      } else {
+        applyLoopSnapshot(await window.api.loops.create(built.input))
+      }
       onOpenChange(false)
     } catch (error) {
       toast.error(translate('fork.loops.setup.createFailed', 'Could not start the loop.'), {
@@ -262,12 +294,12 @@ function LoopSetupForm({
           draft={draft}
           errors={errors}
           update={update}
-          agents={agents}
+          target={target}
           agent={agent}
           defaultAgent={defaultAgent}
           showCost={showCost}
           showCheckpointCommits={!isFolderWorkspace}
-          onAgentChange={(next) => update({ agent: next })}
+          onAgentChange={(agent, launchOverrides) => update({ agent, launchOverrides })}
         />
       </div>
       <div className="flex items-center justify-between gap-3 border-t border-border/50 px-5 py-3">

@@ -23,7 +23,9 @@ export const CLI_MAIN_ENTRY_NAMES = [
   'gitlab/project-ref-parser',
   'quirky-profiles/profile-index-store',
   'claude-accounts/keychain',
+  'daemon/daemon-socket-endpoint-path',
   'macos-tree-clone',
+  'quirkyd/quirkyd-stale-lock-reclaim',
   ...[
     'access',
     'active-location',
@@ -43,7 +45,10 @@ export const CLI_MAIN_ENTRY_NAMES = [
 const PLAIN_NODE_ENTRY_NAMES = [
   'daemon-entry',
   'parcel-watcher-process-entry',
+  // Utility process on desktop, forked child in quirkyd.
+  'stt-worker',
   'session-scanner-service-entry',
+  'usage-service-entry',
   'computer-sidecar',
   'wsl-transcript-fs-process-entry',
   'quirkyd/quirkyd-local-serve-selection-entry',
@@ -58,9 +63,9 @@ const PLAIN_NODE_ENTRY_NAMES = [
 // particular sits one import away from a client module that deliberately does
 // require electron.
 const WORKER_THREAD_ENTRY_NAMES = [
-  'stt-worker',
   'warp-theme-parser-worker',
   'foreign-sqlite-reader-entry',
+  'keyed-json-row-cache-worker-entry',
   'main-thread-hang-watchdog-entry',
   'port-scan-command-worker-entry',
   'worker-thread-child-process-entry',

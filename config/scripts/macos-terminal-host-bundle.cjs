@@ -1,4 +1,4 @@
-// The signed `com.zpyoung.quirky` helper that runs the terminal daemon on the pinned Node.
+// The separately signed Quirky Agents helper runs the terminal daemon on the pinned Node.
 // See docs/reference/macos-daemon-tcc-attribution.md.
 const { spawnSync } = require('node:child_process')
 const {
@@ -15,9 +15,17 @@ const {
 const { builtinModules } = require('node:module')
 const { basename, dirname, join, relative, resolve, sep } = require('node:path')
 const { pathToFileURL } = require('node:url')
+const {
+  assertMacExecutableUuid,
+  giveMacExecutableUniqueUuid
+} = require('./macos-executable-uuid.cjs')
 
-const MAC_TERMINAL_HOST_NAME = 'Quirky Terminal Host'
-const MAC_TERMINAL_HOST_EXECUTABLE = 'quirky-terminal-host'
+const {
+  name: MAC_TERMINAL_HOST_NAME,
+  idSuffix,
+  executable: MAC_TERMINAL_HOST_EXECUTABLE
+} = require('../../src/shared/macos-agents-bundle.json')
+
 const RUST_TERMINAL_HOST_EXECUTABLE = 'quirky-terminal-host'
 const macTerminalHostSignIgnore = [`/Contents/Helpers/${MAC_TERMINAL_HOST_NAME}\\.app(/|$)`]
 const NODE_PTY_FILES = [
@@ -40,6 +48,12 @@ const LOAD_CALL = /\b(?:require|import)\(/g
 // The whole argument must be one plain string literal; anything else is a computed name.
 const LITERAL_ARGUMENT = /^\s*([`'"])([^`'"$]+)\1\s*\)/
 const LIPO_ARCH_TO_NODE_ARCH = { x86_64: 'x64', arm64: 'arm64' }
+
+const macTerminalHostId = (appId) => `${appId}${idSuffix}`
+
+function assertMacTerminalHostUuid(appPath, appId) {
+  assertMacExecutableUuid(macTerminalHostPaths(appPath).executable, macTerminalHostId(appId))
+}
 
 function macTerminalHostPaths(appPath) {
   const bundle = join(appPath, 'Contents', 'Helpers', `${MAC_TERMINAL_HOST_NAME}.app`)
@@ -196,15 +210,14 @@ function spawnChecked(program, args) {
 function buildMacTerminalHostInfo({ appInfo, usageDescriptions, minimumOs }) {
   return {
     ...usageDescriptions,
-    CFBundleIdentifier: appInfo.CFBundleIdentifier,
-    CFBundleName: 'Quirky',
-    CFBundleDisplayName: 'Quirky',
+    CFBundleIdentifier: macTerminalHostId(appInfo.CFBundleIdentifier),
+    CFBundleName: MAC_TERMINAL_HOST_NAME,
+    CFBundleDisplayName: MAC_TERMINAL_HOST_NAME,
     CFBundleExecutable: MAC_TERMINAL_HOST_EXECUTABLE,
     CFBundlePackageType: 'APPL',
     CFBundleInfoDictionaryVersion: '6.0',
     CFBundleIconFile: 'icon.icns',
-    // Lower than the app's so LaunchServices ranks the helper below Quirky.app among duplicates.
-    CFBundleVersion: '0',
+    CFBundleVersion: appInfo.CFBundleVersion,
     CFBundleShortVersionString: appInfo.CFBundleShortVersionString,
     LSMinimumSystemVersion: minimumOs,
     LSUIElement: true
@@ -213,8 +226,17 @@ function buildMacTerminalHostInfo({ appInfo, usageDescriptions, minimumOs }) {
 
 function findMacTerminalHostInfoProblems(info, { appId, usageDescriptions, minimumOs }) {
   const problems = []
-  if (info.CFBundleIdentifier !== appId) {
-    problems.push(`CFBundleIdentifier is ${info.CFBundleIdentifier}, expected ${appId}`)
+  for (const [key, expected] of Object.entries({
+    CFBundleIdentifier: macTerminalHostId(appId),
+    CFBundleName: MAC_TERMINAL_HOST_NAME,
+    CFBundleDisplayName: MAC_TERMINAL_HOST_NAME,
+    CFBundleExecutable: MAC_TERMINAL_HOST_EXECUTABLE,
+    CFBundlePackageType: 'APPL',
+    LSUIElement: true
+  })) {
+    if (info[key] !== expected) {
+      problems.push(`${key} is ${info[key]}, expected ${expected}`)
+    }
   }
   for (const key of FORBIDDEN_INFO_KEYS) {
     if (Object.hasOwn(info, key)) {
@@ -280,6 +302,8 @@ function assembleMacTerminalHost({ appPath, nodeExecutable, iconPath, info }) {
   mkdirSync(join(paths.bundle, 'Contents', 'MacOS'), { recursive: true })
   cpSync(nodeExecutable, paths.executable)
   chmodSync(paths.executable, 0o755)
+  // Local Network needs an executable UUID stable across updates to this separately identified app.
+  giveMacExecutableUniqueUuid(paths.executable, info.CFBundleIdentifier)
   cpSync(iconPath, paths.icon)
   cpSync(join(daemonOut, 'main'), join(paths.daemon, 'out', 'main'), { recursive: true })
   // Pins out/ to CommonJS so a stray parent package.json cannot change the loader.
@@ -358,6 +382,39 @@ function hasAllowJitEntitlement(bundle) {
   return /<key>com\.apple\.security\.cs\.allow-jit<\/key>\s*<true\/>/.test(stdout)
 }
 
+function findMacTerminalHostSignatureProblems(bundle, helperId, expectedTeamId) {
+  const problems = []
+  const { identifier, teamId } = readCodesignDetails(bundle)
+  if (identifier !== helperId) {
+    problems.push(`signed identifier is ${identifier}, expected ${helperId}`)
+  }
+  if (expectedTeamId && teamId !== expectedTeamId) {
+    problems.push(`signed team is ${teamId}, expected ${expectedTeamId}`)
+  }
+  if (!hasAllowJitEntitlement(bundle)) {
+    problems.push('the signature lacks the allow-jit entitlement Node needs')
+  }
+  const verified = spawnSync('/usr/bin/codesign', ['--verify', '--deep', '--strict', bundle], {
+    encoding: 'utf8'
+  })
+  if (verified.status !== 0) {
+    problems.push(`codesign --verify --deep --strict failed: ${verified.stderr.trim()}`)
+  }
+  return problems
+}
+
+function assertMacTerminalHostSignature(appPath, appId, expectedTeamId) {
+  const { bundle } = macTerminalHostPaths(appPath)
+  const problems = findMacTerminalHostSignatureProblems(
+    bundle,
+    macTerminalHostId(appId),
+    expectedTeamId
+  )
+  if (problems.length > 0) {
+    throw new Error(`[macos-terminal-host] ${problems.join('; ')}`)
+  }
+}
+
 /** Fails packaging on any layout, plist, OS floor, architecture or signature drift. */
 async function verifyMacTerminalHost({ appPath, arch, usageDescriptions, expectedTeamId }) {
   const { NODE_RUNTIME_DARWIN_MINIMUM_OS: minimumOs } = await loadNodeRuntimePin()
@@ -403,6 +460,11 @@ async function verifyMacTerminalHost({ appPath, arch, usageDescriptions, expecte
       `the Node binary's minos is ${minos}, but NODE_RUNTIME_DARWIN_MINIMUM_OS is ${minimumOs}`
     )
   }
+  try {
+    assertMacTerminalHostUuid(appPath, appId)
+  } catch (error) {
+    problems.push(error.message)
+  }
   for (const binary of [
     paths.executable,
     paths.ptyNode,
@@ -414,23 +476,10 @@ async function verifyMacTerminalHost({ appPath, arch, usageDescriptions, expecte
       problems.push(`${binary} has architectures ${archs.join(',')}, expected ${arch}`)
     }
   }
-  const { identifier, teamId } = readCodesignDetails(paths.bundle)
-  if (identifier !== appId) {
-    problems.push(`signed identifier is ${identifier}, expected ${appId}`)
-  }
-  if (expectedTeamId && teamId !== expectedTeamId) {
-    problems.push(`signed team is ${teamId}, expected ${expectedTeamId}`)
-  }
-  if (!hasAllowJitEntitlement(paths.bundle)) {
-    problems.push('the signature lacks the allow-jit entitlement Node needs')
-  }
   // After the boot check, so a write into the bundle while it ran fails the build.
-  const verified = spawnSync('/usr/bin/codesign', ['--verify', '--strict', paths.bundle], {
-    encoding: 'utf8'
-  })
-  if (verified.status !== 0) {
-    problems.push(`codesign --verify --strict failed: ${verified.stderr.trim()}`)
-  }
+  problems.push(
+    ...findMacTerminalHostSignatureProblems(paths.bundle, macTerminalHostId(appId), expectedTeamId)
+  )
   if (problems.length > 0) {
     throw new Error(`[macos-terminal-host] ${problems.join('; ')}`)
   }
@@ -440,6 +489,8 @@ async function verifyMacTerminalHost({ appPath, arch, usageDescriptions, expecte
 module.exports = {
   MAC_TERMINAL_HOST_NAME,
   assembleMacTerminalHost,
+  assertMacTerminalHostSignature,
+  assertMacTerminalHostUuid,
   buildMacTerminalHost,
   buildMacTerminalHostInfo,
   daemonBareRequires,

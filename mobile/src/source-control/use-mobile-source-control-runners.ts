@@ -21,6 +21,7 @@ import type {
   MobileCommitFailureRecovery,
   RecordMobileCommitFailure
 } from './mobile-commit-failure-recovery'
+import { runMobilePausedOperation, type MobilePausedAction } from './mobile-paused-operation'
 
 type GitStep = { method: string; params?: Record<string, unknown> }
 type SendGitRequest = <T>(method: string, params?: Record<string, unknown>) => Promise<T>
@@ -112,11 +113,11 @@ export function useMobileSourceControlRunners(params: Params) {
       recordCommitFailure(null)
       try {
         await runner()
+        if (options?.clearCommitMessage) {
+          setCommitMessage((current) => (current === commitMessage ? '' : current))
+        }
         if (!mountedRef.current) {
           return false
-        }
-        if (options?.clearCommitMessage) {
-          setCommitMessage('')
         }
         triggerSuccess()
         await loadStatus({ preserveReadyOnFailure: true, force: true })
@@ -139,6 +140,7 @@ export function useMobileSourceControlRunners(params: Params) {
     },
     [
       busyActionRef,
+      commitMessage,
       loadStatus,
       mountedRef,
       recordCommitFailure,
@@ -367,6 +369,15 @@ export function useMobileSourceControlRunners(params: Params) {
     [runGitAction]
   )
 
+  const runPausedOperation = useCallback(
+    (request: MobilePausedAction) =>
+      runGitWorkflow(
+        request.action === 'continue' ? 'continue-operation' : `resolve:${request.path}`,
+        () => runMobilePausedOperation(sendGitRequest, status, request)
+      ),
+    [runGitWorkflow, sendGitRequest, status]
+  )
+
   return {
     runGitAction,
     stageAll,
@@ -379,6 +390,7 @@ export function useMobileSourceControlRunners(params: Params) {
     openHistory,
     checkoutBranch,
     abortConflictOperation,
+    runPausedOperation,
     ...actionSheetRunners
   }
 }

@@ -107,6 +107,7 @@ export async function resolveStructuredAgentSessionAdoptionForCreate(input: {
   selectedAccountHome: AgentSessionAccountHome
   launchEnv: NodeJS.ProcessEnv
   workspaceCwd: string
+  allowSubfolder?: true
   resolveTranscriptPath?: () => string | undefined
   prepareCodexResume?: NativeCodexResumePreparation
 }) {
@@ -175,6 +176,7 @@ export async function resolveStructuredAgentSessionAdoptionForCreate(input: {
           store,
           launchEnv: args.launchEnv,
           workspaceCwd: args.workspaceCwd,
+          ...(input.allowSubfolder ? { allowSubfolder: true } : {}),
           strictErrors: true
         })
         if (!found) {

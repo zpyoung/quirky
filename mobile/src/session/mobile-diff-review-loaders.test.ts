@@ -3,6 +3,7 @@ import type { RpcClient } from '../transport/rpc-client'
 import type { RpcResponse } from '../transport/types'
 import type { MobileDiffReviewQueueItem } from './mobile-diff-review-queue'
 import { loadMobileDiffReviewDiff } from './mobile-diff-review-loaders'
+import * as diffLines from './mobile-diff-lines'
 
 const DELETED_ITEM: MobileDiffReviewQueueItem = {
   key: 'unstaged\0unstaged\0\0deleted.ts',
@@ -55,5 +56,60 @@ describe('loadMobileDiffReviewDiff', () => {
         branchCompare: null
       })
     ).resolves.toEqual({ kind: 'deleted', itemKey: DELETED_ITEM.key })
+  })
+
+  it('uses the selected commit and first parent to preview a deleted image', async () => {
+    const png =
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAFgwJ/l8sm7wAAAABJRU5ErkJggg=='
+    const commit = { oid: '1'.repeat(40), parentOid: '2'.repeat(40) }
+    const client = clientWith({
+      id: 'rpc-1',
+      ok: true,
+      result: {
+        kind: 'binary',
+        isImage: true,
+        mimeType: 'image/png',
+        originalContent: png,
+        modifiedContent: ''
+      }
+    })
+    await expect(
+      loadMobileDiffReviewDiff({
+        client,
+        worktreeId: 'wt-1',
+        item: { ...DELETED_ITEM, filePath: 'deleted.png', scope: 'branch', area: 'branch', commit },
+        branchCompare: null
+      })
+    ).resolves.toEqual({
+      kind: 'image',
+      itemKey: DELETED_ITEM.key,
+      dataUri: `data:image/png;base64,${png}`
+    })
+    expect(client.sendRequest).toHaveBeenCalledWith('git.commitDiff', {
+      worktree: 'id:wt-1',
+      filePath: 'deleted.png',
+      commitOid: commit.oid,
+      parentOid: commit.parentOid
+    })
+  })
+
+  it('skips projection for a reply whose load was abandoned', async () => {
+    const buildDiff = vi.spyOn(diffLines, 'buildMobileDiffLines')
+    const controller = new AbortController()
+    controller.abort()
+    await expect(
+      loadMobileDiffReviewDiff({
+        client: clientWith({
+          id: 'rpc-1',
+          ok: true,
+          result: { kind: 'text', originalContent: 'old', modifiedContent: 'new' }
+        }),
+        worktreeId: 'wt-1',
+        item: { ...DELETED_ITEM, status: 'modified' },
+        branchCompare: null,
+        signal: controller.signal
+      })
+    ).resolves.toEqual({ kind: 'idle' })
+    expect(buildDiff).not.toHaveBeenCalled()
   })
 })

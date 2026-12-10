@@ -6,6 +6,13 @@ import type {
   BrowserNetworkExecutionRouteContext
 } from './browser-network-execution-route'
 import type { BrowserNetworkTunnelSocket } from './browser-network-tunnel-stream-state'
+// CI runners lack the macOS socket owner helper; owner admission has its own tests.
+vi.mock('./remote-browser-socks-client-owner', () => ({
+  assertSocksClientOwnerLookup: async () => {},
+  holdSocksClientOwnerLookup: () => () => {},
+  createSocksClientAdmission: () => (_socket: unknown, admit: () => void) => admit()
+}))
+
 import {
   closeAllLocalSshBrowserRoutes,
   closeLocalSshBrowserRouteForTarget,
@@ -241,52 +248,15 @@ describe('LocalSshBrowserRoute', () => {
     expect(first.port).not.toBe(0)
   })
 
-  it('classifies forwarding probes by the wire reason code, never by scary wording', async () => {
-    let failure: (Error & { reason?: number }) | null = null
+  it('reports a blocked route without probing through its host proxy', async () => {
+    const executionRoute = { ...fakeExecutionRoute('route-probe'), forwardingBlocked: true }
     const route = new LocalSshBrowserRoute('target-probe', {
-      resolveExecutionRoute: async () => {
-        const executionRoute = fakeExecutionRoute('route-probe')
-        const originalConnect = executionRoute.connect
-        executionRoute.connect = (target) => {
-          if (failure) {
-            const socket = new FakeTunnelSocket('never-connect')
-            const error = failure
-            queueMicrotask(() => {
-              socket.emit('error', error)
-            })
-            return socket
-          }
-          return originalConnect(target)
-        }
-        return executionRoute
-      },
+      resolveExecutionRoute: async () => executionRoute,
       getAuthority: () => ({ providerEpoch: 'epoch-1', connectionGeneration: 1 })
     })
     routes.push(route)
-    await route.listen()
-
-    const withReason = (message: string, reason?: number): Error & { reason?: number } => {
-      const error = new Error(message) as Error & { reason?: number }
-      if (reason !== undefined) {
-        error.reason = reason
-      }
-      return error
-    }
-
-    // RFC 4254 reason 1 = ADMINISTRATIVELY_PROHIBITED, regardless of wording.
-    failure = withReason('(SSH) Channel open failure: open failed', 1)
-    expect(await route.probeForwarding(500)).toBe('forwarding-blocked')
-    // Why (false-positive pin): CONNECT_FAILED with hostile wording must read
-    // as ok — a firewall's "denied" text proves the CHANNEL was allowed.
-    failure = withReason('(SSH) Channel open failure: connection denied by firewall', 2)
-    expect(await route.probeForwarding(500)).toBe('ok')
-    // No wire code: only the canonical OpenSSH phrase classifies as blocked.
-    failure = withReason('administratively prohibited: open failed')
-    expect(await route.probeForwarding(500)).toBe('forwarding-blocked')
-    failure = withReason('open forbidden: access denied, not allowed')
-    expect(await route.probeForwarding(500)).toBe('ok')
-    failure = null
-    expect(await route.probeForwarding(500)).toBe('ok')
+    expect(await route.probeForwarding()).toBe('forwarding-blocked')
+    expect(executionRoute.dials).toEqual([])
   })
 
   it('reports ssh-unavailable when the probe cannot resolve a route', async () => {
@@ -297,6 +267,6 @@ describe('LocalSshBrowserRoute', () => {
       getAuthority: () => ({ providerEpoch: 'epoch-1', connectionGeneration: 1 })
     })
     routes.push(route)
-    expect(await route.probeForwarding(500)).toBe('ssh-unavailable')
+    expect(await route.probeForwarding()).toBe('ssh-unavailable')
   })
 })

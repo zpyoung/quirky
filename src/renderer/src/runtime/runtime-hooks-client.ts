@@ -28,20 +28,26 @@ export type IssueCommandReadResult = {
   effectiveContent: string | null
   localFilePath: string
   source: 'local' | 'shared' | 'none'
+  localUntracked?: true
 }
 
 export async function checkRuntimeHooks(
   hostId: ExecutionHostId,
-  repoId: string
+  repoId: string,
+  setupBaseRef?: string
 ): Promise<HookCheckResult> {
   const target = getHookInspectionTarget(hostId)
   if (target.kind !== 'environment') {
-    return window.api.hooks.check({ repoId, hostId })
+    return window.api.hooks.check({
+      repoId,
+      hostId,
+      ...(setupBaseRef !== undefined ? { setupBaseRef } : {})
+    })
   }
   return callRuntimeRpc<HookCheckResult>(
     target,
     'repo.hooksCheck',
-    { repo: repoId },
+    { repo: repoId, ...(setupBaseRef !== undefined ? { setupBaseRef } : {}) },
     { timeoutMs: 15_000 }
   )
 }

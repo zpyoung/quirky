@@ -261,6 +261,54 @@ describe('claude import', () => {
     ])
   })
 
+  it('recovers one automatic boundary by provider UUID and does not repeat manual or child compaction', async () => {
+    const boundary = {
+      type: 'system',
+      subtype: 'compact_boundary',
+      sessionId: CLAUDE_SESSION,
+      uuid: '92cd9b78-c290-4a91-8d8c-54a8102135f2',
+      compactMetadata: { trigger: 'auto', preTokens: 150_000, postTokens: 12_000 }
+    }
+    const filePath = await writeFixture('compacted.jsonl', [
+      boundary,
+      {
+        ...boundary,
+        uuid: 'manual-boundary',
+        compactMetadata: { trigger: 'manual', preTokens: 50_000 }
+      },
+      { ...boundary, uuid: 'child-boundary', isSidechain: true }
+    ])
+    const journal = await open('claude', CLAUDE_SESSION)
+    await importLegacyTranscriptIntoJournal({
+      journal,
+      agent: 'claude',
+      sessionId: CLAUDE_SESSION,
+      fence: 1,
+      options: { filePath }
+    })
+    expect(journal.snapshot().items).toMatchObject([
+      {
+        itemId: agentJournalItemKey({
+          provider: 'claude',
+          sessionId: CLAUDE_SESSION,
+          uuid: boundary.uuid
+        }),
+        body: {
+          kind: 'message',
+          role: 'system',
+          blocks: [
+            {
+              type: 'text',
+              text: 'Context compacted',
+              presentation: 'compaction',
+              compaction: { tokensBefore: 150_000, tokensAfter: 12_000 }
+            }
+          ]
+        }
+      }
+    ])
+  })
+
   it('stays aligned when the decoder drops lines the tracker still walks', async () => {
     const filePath = await writeFixture('claude.jsonl', CLAUDE_LINES)
     const journal = await open('claude', CLAUDE_SESSION)

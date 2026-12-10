@@ -1,12 +1,17 @@
 import * as DocumentPicker from 'expo-document-picker'
 import { File as FsFile } from 'expo-file-system'
 import * as ImagePicker from 'expo-image-picker'
+import { agentReadableLibraryImageOptions } from '../platform/agent-readable-library-image-options'
 import {
   CLIPBOARD_IMAGE_MAX_SOURCE_BYTES,
   assertClipboardImageBase64LengthWithinLimit,
   assertClipboardImageByteLengthWithinLimit
 } from '../../../src/shared/clipboard-image'
 import { MobileImageBase64Accumulator } from './mobile-image-base64-accumulator'
+import {
+  isPickedImageMime,
+  mobilePickedFileFallbackName
+} from '../platform/mobile-picked-file-name'
 // The seam's contract, which is where these three now live: a screen that catches the permission
 // error must not import this module for it, or the page bundle gets the native picker chain with it.
 import { ImageLibraryPermissionError } from '../platform/media-picker-contract'
@@ -79,7 +84,8 @@ async function* pickFromLibrary(
   multiple: boolean,
   requestPermission: typeof ImagePicker.requestMediaLibraryPermissionsAsync = ImagePicker.requestMediaLibraryPermissionsAsync,
   launch: typeof ImagePicker.launchImageLibraryAsync = ImagePicker.launchImageLibraryAsync,
-  createFile: MobileImageFileFactory = defaultMobileImageFileFactory
+  createFile: MobileImageFileFactory = defaultMobileImageFileFactory,
+  includeNames = false
 ): AsyncGenerator<PickedMobileImage> {
   const permission = await requestPermission()
   // Why: `granted` covers full + limited iOS access; only a hard denial blocks us.
@@ -91,18 +97,29 @@ async function* pickFromLibrary(
     base64: false,
     allowsMultipleSelection: multiple,
     ...(multiple ? { selectionLimit: 0, orderedSelection: true } : {}),
-    quality: 1
+    ...agentReadableLibraryImageOptions()
   })
   if (result.canceled) {
     return
   }
+  let index = 0
   for (const asset of result.assets) {
+    index++
     if (!asset.uri) {
       continue
     }
     const base64 = await readUriAsBase64(asset.uri, asset.fileSize, createFile)
     if (base64) {
-      yield { base64, uri: asset.uri }
+      yield {
+        base64,
+        uri: asset.uri,
+        ...(includeNames
+          ? {
+              fileName:
+                asset.fileName?.trim() || mobilePickedFileFallbackName(asset.mimeType ?? '', index)
+            }
+          : {})
+      }
     }
   }
 }
@@ -113,7 +130,7 @@ async function* pickFromFiles(
   createFile: MobileImageFileFactory = defaultMobileImageFileFactory
 ): AsyncGenerator<PickedMobileImage> {
   const result = await launch({
-    type: 'image/*',
+    type: '*/*',
     multiple,
     copyToCacheDirectory: true
   })
@@ -126,12 +143,16 @@ async function* pickFromFiles(
     }
     const base64 = await readUriAsBase64(asset.uri, asset.size, createFile)
     if (base64) {
-      yield { base64, uri: asset.uri }
+      const fileName = isPickedImageMime(asset.mimeType)
+        ? undefined
+        : asset.name.trim() || 'attachment'
+      yield { base64, uri: asset.uri, fileName }
     }
   }
 }
 
 type MobileImagePickerDeps = {
+  readonly includeNames?: boolean
   readonly requestLibraryPermission?: typeof ImagePicker.requestMediaLibraryPermissionsAsync
   readonly launchLibrary?: typeof ImagePicker.launchImageLibraryAsync
   readonly launchFiles?: typeof DocumentPicker.getDocumentAsync
@@ -148,7 +169,8 @@ function pickMobileImagesWithMode(
       multiple,
       deps?.requestLibraryPermission,
       deps?.launchLibrary,
-      deps?.createFile
+      deps?.createFile,
+      deps?.includeNames
     )
   }
   return pickFromFiles(multiple, deps?.launchFiles, deps?.createFile)

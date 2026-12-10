@@ -71,6 +71,7 @@ export const TerminalListParams = z.object({
   // Why: layouts are ~31% of a large listing and only the human CLI formatter
   // reads them. Absent means "include" so pre-flag clients keep rendering them.
   includeVisualLayouts: z.boolean().optional(),
+  includePreview: z.boolean().optional(),
   // Layout-owner hosts show the workspace's unshown live terminals before listing (a window's
   // activation sweep); other hosts drop it, as they did before it existed.
   placeUnshownLiveTerminals: z.boolean().optional()
@@ -250,6 +251,9 @@ export const TerminalSplit = z
       .optional(),
     command: OptionalString,
     env: z.record(z.string(), z.string()).optional(),
+    // A timed-out split's leaf id; sent only to hosts advertising TERMINAL_SPLIT_RETRY_RUNTIME_CAPABILITY.
+    // Strict, unlike OptionalString: a stripped blank id would read as a fresh split.
+    retrySplit: z.string().min(1, 'Missing split id').optional(),
     // Layout-owner build: a window names its own pane; main writes the split and starts it.
     pane: z
       .object({

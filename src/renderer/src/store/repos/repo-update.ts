@@ -143,6 +143,16 @@ export function createRepoUpdateActions(
                     { timeoutMs: 15_000 }
                   )
                 ).repo
+          // Older hosts strip unknown fields; require the persisted row to echo these updates.
+          if (
+            (sanitizedUpdates.hiddenAt !== undefined &&
+              (!updatedRepo || (updatedRepo.hiddenAt ?? null) !== sanitizedUpdates.hiddenAt)) ||
+            (sanitizedUpdates.dictationTerms !== undefined &&
+              JSON.stringify(updatedRepo?.dictationTerms ?? []) !==
+                JSON.stringify(sanitizedUpdates.dictationTerms))
+          ) {
+            return false
+          }
           set((s) => {
             const nextRepos = s.repos.map((r) => {
               const matchesOwner = ownerHasExplicitHost
@@ -158,9 +168,11 @@ export function createRepoUpdateActions(
               const {
                 sourceControlAi,
                 externalWorktreeDiscoverySuppressedAt,
+                hiddenAt: _hiddenAt,
                 ghAccount,
                 externalWorktreeVisibility,
                 agentWorktreeVisibility,
+                workspaceCleanupPolicy,
                 ...updatesWithoutClearSentinels
               } = sanitizedUpdates
               mergedRepo = { ...mergedRepo, ...updatesWithoutClearSentinels }
@@ -199,6 +211,12 @@ export function createRepoUpdateActions(
                 mergedRepo = repoWithoutGhAccount
               } else if (ghAccount !== undefined) {
                 mergedRepo = { ...mergedRepo, ghAccount }
+              }
+              if (workspaceCleanupPolicy === null) {
+                const { workspaceCleanupPolicy: _policy, ...repoWithoutCleanupPolicy } = mergedRepo
+                mergedRepo = repoWithoutCleanupPolicy
+              } else if (workspaceCleanupPolicy !== undefined) {
+                mergedRepo = { ...mergedRepo, workspaceCleanupPolicy }
               }
               return mergedRepo
             })

@@ -16,27 +16,19 @@ import {
 } from '../../../shared/agent-chat-permission-mode'
 import type { AgentSessionAccountHome } from '../../../shared/agent-session-account-home'
 import { agentJournalItemKey } from '../../../shared/agent-session-journal-item-key'
-import {
-  AGENT_JOURNAL_THREAD_SCOPE,
-  type AgentJournalRenderItem
-} from '../../../shared/agent-session-journal-types'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../shared/agent-session-journal-types'
 import { isRootAgentJournalItem } from '../../../shared/agent-session-journal-producer'
 import type { StructuredAgentId } from '../../../shared/agent-session-provider-handle'
-import type { AgentSessionRecord } from '../../../shared/agent-session-record'
 import {
   MAX_AGENT_SESSION_CARRIED_PROMPTS,
   type AgentSessionCarriedPrompt,
-  type AgentSessionDormantSegment,
   type AgentSessionPendingHandoff
 } from '../../../shared/agent-session-segment'
 import {
   switchItemIdentity,
   type AgentJournalSwitchItem
 } from '../../../shared/agent-session-switch-item'
-import type {
-  AgentSessionModelOption,
-  AgentSessionWireRefusal
-} from '../../../shared/agent-session-wire'
+import type { AgentSessionWireRefusal } from '../../../shared/agent-session-wire'
 import { isLiveChildWork } from '../../../shared/agent-status-child-work-liveness'
 import type { AgentChildWorkView } from '../../../shared/agent-status-child-work-view'
 import type {
@@ -44,7 +36,6 @@ import type {
   AgentSessionSwitchHarnessParams,
   AgentSessionSwitchHarnessResult
 } from '../../../shared/rpc-contract/structured-agent-session-switch-params'
-import { assertAgentSessionOptionsAdmitted } from '../../runtime/agent-session-record-options'
 import type { AgentSessionSegmentSwitchPlan } from '../../runtime/agent-session-record-store'
 import type { AgentSessionJournal } from '../agent-session-journal/journal-store'
 import type { StructuredAgentSessionStartClaim } from '../agent-session-wire/structured-agent-session-agent-start'
@@ -66,11 +57,8 @@ import {
   type HarnessSwitchAnswer,
   type HarnessSwitchCaller
 } from './harness-switch-admission'
-import {
-  buildPendingHarnessHandoff,
-  pendingHandoffPrompts,
-  unapprovedPlanDraft
-} from './harness-switch-handoff-delivery'
+import { pendingHandoffPrompts, unapprovedPlanDraft } from './harness-switch-handoff-delivery'
+import { planTarget, type PlannedTarget } from './harness-switch-target'
 import { newSegmentId, settleSwitchStart, type StartingSwitch } from './harness-switch-start'
 import {
   leaseReleasedAfterExit,
@@ -88,13 +76,17 @@ export type HarnessSwitchHost = {
   now: () => number
   serialize: <T>(sessionId: string, task: () => Promise<T>) => Promise<T>
   /** Opens the conversation when closed; for a caller inside the session's serialize. */
-  open: (sessionId: string) => Promise<StructuredAgentSessionHostSession | null>
+  open: (
+    sessionId: string,
+    options?: { harnessRebind?: true }
+  ) => Promise<StructuredAgentSessionHostSession | null>
   /** Drops the open conversation; for a caller inside the session's serialize. */
   closeConversation: (sessionId: string) => Promise<boolean>
   stopAgent: (sessionId: string, ending: StructuredAgentSessionStopEnding) => Promise<void>
   reconcileLeases: (sessionId: string) => Promise<AgentSessionWireRefusal | null>
   readChildWork: (sessionId: string) => readonly AgentChildWorkView[] | undefined
   childWorkOpen: (sessionId: string) => boolean
+  isStarting?: (sessionId: string) => boolean
   /** Claims the agent's start on the session's lane; its outcome is awaited outside. */
   claimAgent: (sessionId: string) => StructuredAgentSessionStartClaim
   publishStatus: (sessionId: string) => void
@@ -113,17 +105,8 @@ export type HarnessSwitchPorts = {
 
 type SwitchResult = AgentSessionSwitchHarnessResult
 type RefusedResult = Extract<SwitchResult, { status: 'refused' }>
-type FallbackReason = 'not-resumable' | 'account-gone' | 'catch-up-too-large'
 
 type Committed = { kind: 'done'; result: SwitchResult } | ({ kind: 'starting' } & StartingSwitch)
-
-type PlannedTarget = {
-  resume: AgentSessionDormantSegment | null
-  accountHome: AgentSessionAccountHome
-  options: Record<string, string> | undefined
-  models: readonly AgentSessionModelOption[] | undefined
-  fallback: FallbackReason | null
-}
 
 const messageOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error)
@@ -151,7 +134,7 @@ export async function switchStructuredAgentSessionHarness(
       return admission
     }
     try {
-      const step = await commitSwitch(host, ports, params)
+      const step = await commitSwitch(host, ports, params, !caller.paired)
       if (step.kind === 'done') {
         await recordHarnessSwitchResult(host, caller, params, step.result)
       }
@@ -172,10 +155,77 @@ export async function switchStructuredAgentSessionHarness(
   return result
 }
 
+type SwitchTarget = Pick<
+  AgentSessionSwitchHarnessParams,
+  'agent' | 'options' | 'interrupt' | 'carryPrompts'
+> & {
+  envelope: { sessionId: string }
+}
+
+export type QueuedHarnessSwitchResult =
+  | { status: 'ready' | 'wait' | 'changed' }
+  | { status: 'refused'; reason: string }
+
+/** Resolve the runtime's account off-lane; only a still-current idle queue head may commit. */
+export async function switchHarnessForQueuedMessage(
+  host: HarnessSwitchHost,
+  ports: HarnessSwitchPorts,
+  sessionId: string,
+  journal: AgentSessionJournal,
+  agent: StructuredAgentId,
+  stillNext: () => boolean
+): Promise<QueuedHarnessSwitchResult> {
+  const record = host.deps.store.getRecord(sessionId)
+  if (!record || host.sessions.get(sessionId)?.journal !== journal) {
+    return { status: 'changed' }
+  }
+  if (record.provider === agent) {
+    return { status: 'ready' }
+  }
+  if (
+    host.isStarting?.(sessionId) ||
+    backgroundSummaries(host.readChildWork(sessionId), host.childWorkOpen(sessionId)).length
+  ) {
+    return { status: 'wait' }
+  }
+  const options = {
+    envelope: { sessionId },
+    agent,
+    interrupt: 'none',
+    carryPrompts: false
+  } as const
+  const sequence = journal.cursor().sequence
+  const planned = await planTarget(host, ports, record, options, journal.snapshot().items)
+  return host.serialize(sessionId, async () => {
+    if (
+      !stillNext() ||
+      journal.cursor().sequence !== sequence ||
+      host.deps.store.getRecord(sessionId)?.liveSegmentId !== record.liveSegmentId
+    ) {
+      return { status: 'changed' }
+    }
+    // A queued send is not a new local permission choice when it eventually switches engines.
+    const committed = await commitSwitch(host, ports, options, false, planned)
+    if (committed.kind === 'starting') {
+      throw new Error('a queued harness switch must start through delivery')
+    }
+    switch (committed.result.status) {
+      case 'switched':
+        return { status: 'ready' }
+      case 'busy':
+        return { status: 'wait' }
+      case 'refused':
+        return { status: 'refused', reason: committed.result.detail ?? committed.result.reason }
+    }
+  })
+}
+
 async function commitSwitch(
   host: HarnessSwitchHost,
   ports: HarnessSwitchPorts,
-  params: AgentSessionSwitchHarnessParams
+  params: SwitchTarget,
+  canInheritFullAccess: boolean,
+  queuedTarget?: PlannedTarget | { refusal: RefusedResult }
 ): Promise<Committed> {
   const { sessionId } = params.envelope
   const { store, adapter, agents } = host.deps
@@ -212,8 +262,9 @@ async function commitSwitch(
     host.childWorkOpen(sessionId)
   )
   if (
-    (params.interrupt === 'none' && (turnRunning || background.length > 0)) ||
-    (!params.carryPrompts && prompts.all.length > 0)
+    (params.interrupt === 'none' &&
+      (turnRunning || background.length > 0 || (queuedTarget && host.isStarting?.(sessionId)))) ||
+    (!params.carryPrompts && (work?.hasActionablePrompt() ?? false))
   ) {
     return done({
       status: 'busy',
@@ -222,16 +273,29 @@ async function commitSwitch(
       pendingPrompts: prompts.all
     })
   }
+  if (queuedTarget && 'refusal' in queuedTarget) {
+    return done(queuedTarget.refusal)
+  }
   const refusal = await restChat(
     host,
     session,
     sessionId,
-    turnRunning || background.length > 0 || prompts.all.length > 0
+    turnRunning || background.length > 0 || prompts.all.length > 0,
+    false
   )
   if (refusal) {
     return done(refusal)
   }
-  return swapSegments(host, ports, params, session, prompts, planDraft)
+  return swapSegments(
+    host,
+    ports,
+    params,
+    session,
+    prompts,
+    planDraft,
+    canInheritFullAccess,
+    queuedTarget
+  )
 }
 
 /** Settles what was queued and stops the agent with proof of its exit, leaving the lease released.
@@ -240,11 +304,12 @@ export async function restChat(
   host: HarnessSwitchHost,
   session: StructuredAgentSessionHostSession,
   sessionId: string,
-  interrupting: boolean
+  interrupting: boolean,
+  markAsClosed = true
 ): Promise<RefusedResult | null> {
   const { logger, adapter } = host.deps
   await holdClosedStructuredAgentSessionSends(host.deps, sessionId, session.journal, {
-    mark: 'always'
+    mark: markAsClosed || interrupting ? 'always' : 'settled'
   })
   try {
     // The person chose to stop what runs, so a turn this cuts is their Stop, as a close of the chat is.
@@ -269,10 +334,12 @@ export async function restChat(
 async function swapSegments(
   host: HarnessSwitchHost,
   ports: HarnessSwitchPorts,
-  params: AgentSessionSwitchHarnessParams,
+  params: SwitchTarget,
   session: StructuredAgentSessionHostSession,
   prompts: ReturnType<typeof pendingHandoffPrompts>,
-  planDraft: string | null
+  planDraft: string | null,
+  canInheritFullAccess: boolean,
+  queuedTarget?: PlannedTarget
 ): Promise<Committed> {
   const { sessionId } = params.envelope
   const { store } = host.deps
@@ -281,7 +348,7 @@ async function swapSegments(
     return done(refused('session-not-found'))
   }
   const items = session.journal.snapshot().items
-  const planned = await planTarget(host, ports, live, params, items)
+  const planned = queuedTarget ?? (await planTarget(host, ports, live, params, items))
   if ('refusal' in planned) {
     return done(planned.refusal)
   }
@@ -294,7 +361,8 @@ async function swapSegments(
           currentMode,
           params.agent,
           undefined,
-          chatModelSupportsAutoMode(planned.models ?? [], planned.options?.model)
+          chatModelSupportsAutoMode(planned.models ?? [], planned.options?.model),
+          canInheritFullAccess
         )
       : 'ask'
   const identity = switchItemIdentity(nextSwitchOrdinal(session.journal))
@@ -362,92 +430,27 @@ async function swapSegments(
       fence: structuredAgentSessionConversationFence(store, sessionId),
       turnScope: AGENT_JOURNAL_THREAD_SCOPE
     })
-    await reopenUnderLiveAgent(host, sessionId)
+    await reopenUnderLiveAgent(host, sessionId, true)
   } catch (error) {
     return done(await undoSwitch(host, undo, null, messageOf(error)))
   }
   host.publishStatus(sessionId)
-  return {
-    kind: 'starting',
-    claim: host.claimAgent(sessionId),
-    result: {
-      status: 'switched',
-      segmentId: toSegmentId,
-      resumed: planned.resume !== null,
-      permission: body.permission,
-      switchItemId
-    },
-    undo,
-    row: body
+  const result = {
+    status: 'switched' as const,
+    segmentId: toSegmentId,
+    resumed: planned.resume !== null,
+    permission: body.permission,
+    switchItemId
   }
-}
-
-/** Where the target goes and what it runs with: the agent's last segment when it can resume and
- *  its catch-up fits, else a new one. */
-async function planTarget(
-  host: HarnessSwitchHost,
-  ports: HarnessSwitchPorts,
-  live: AgentSessionRecord,
-  params: AgentSessionSwitchHarnessParams,
-  items: readonly AgentJournalRenderItem[]
-): Promise<PlannedTarget | { refusal: RefusedResult }> {
-  const remembered = (live.dormantSegments ?? []).findLast(
-    (segment) => segment.provider === params.agent
-  )
-  const models = await savedCatalogModels(host, params.agent)
-  let fallback: FallbackReason | null = null
-  let resume = remembered ?? null
-  if (resume && resume.providerHandleChain.length === 0) {
-    fallback = 'not-resumable'
-  } else if (resume && !(await ports.accountHomeResolves(resume.accountHome))) {
-    fallback = 'account-gone'
-  } else if (resume) {
-    const catchUp = buildPendingHarnessHandoff({
-      items,
-      pending: {
-        switchItemId: '',
-        kind: 'catch-up',
-        sinceItemId: resume.endedAfterItemId,
-        untilItemId: null,
-        carriedPrompts: [],
-        planDraft: null
-      },
-      agent: params.agent,
-      model: params.options?.model ?? resume.options?.model,
-      transcriptPath: ''
-    })
-    fallback = catchUp.trimmed ? 'catch-up-too-large' : null
-  }
-  if (fallback) {
-    resume = null
-  }
-  let accountHome = resume?.accountHome
-  if (!accountHome) {
-    try {
-      accountHome = await ports.resolveAccountHome(params.agent)
-    } catch (error) {
-      return {
-        refusal: refused('agent-unavailable', messageOf(error))
+  return queuedTarget
+    ? done(result)
+    : {
+        kind: 'starting',
+        claim: host.claimAgent(sessionId),
+        result,
+        undo,
+        row: body
       }
-    }
-  }
-  const defaultModel = models?.find((model) => model.isDefault)
-  const options = resume
-    ? params.options
-    : (params.options ??
-      remembered?.options ??
-      (defaultModel
-        ? {
-            model: defaultModel.id,
-            ...(defaultModel.defaultEffort ? { effort: defaultModel.defaultEffort } : {})
-          }
-        : undefined))
-  try {
-    assertAgentSessionOptionsAdmitted(params.agent, models, options ?? resume?.options)
-  } catch (error) {
-    return { refusal: refused('unsupported', messageOf(error)) }
-  }
-  return { resume, accountHome, options: options ?? resume?.options, models, fallback }
 }
 
 function distinctPrompts(
@@ -484,12 +487,4 @@ function backgroundSummaries(
       label: child.name ?? child.description ?? child.kind
     }))
   return listed.length === 0 && unlistedOpen ? [{ kind: 'task', label: 'Background work' }] : listed
-}
-
-export async function savedCatalogModels(
-  host: HarnessSwitchHost,
-  agent: StructuredAgentId
-): Promise<readonly AgentSessionModelOption[] | undefined> {
-  const listing = await host.deps.modelCatalog?.read({ agent, savedOnly: true }).catch(() => null)
-  return listing && listing.origin !== 'unknown' ? listing.models : undefined
 }

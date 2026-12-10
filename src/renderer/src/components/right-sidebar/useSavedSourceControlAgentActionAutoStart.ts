@@ -66,7 +66,7 @@ function buildSavedLaunchRecipe(input: {
   return {
     agentId: input.savedAgentId,
     commandInputTemplate: input.savedCommandInputTemplate ?? '{basePrompt}',
-    agentArgs: input.savedAgentArgs ?? '',
+    ...(input.savedAgentArgs != null ? { agentArgs: input.savedAgentArgs } : {}),
     ...(input.savedLaunchOptions ? { launchOptions: input.savedLaunchOptions } : {})
   }
 }

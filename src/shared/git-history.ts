@@ -188,9 +188,9 @@ export async function loadGitHistoryFromExecutor(
       ? rawBaseRef
       : undefined
 
-  // Why: this panel is scoped to the active workspace. Upstream and base refs
-  // stay as comparison metadata so old workspaces do not list newly fetched upstream/base commits.
-  const historyRevisions = [headOid]
+  const branchBase =
+    options.branchOnly && branchName && rawBaseRef?.revision ? rawBaseRef : undefined
+  const skip = branchBase ? (options.skip ?? 0) : 0
 
   let mergeBase: string | undefined
   if (remoteRef?.revision && currentRef.revision && remoteRef.revision !== currentRef.revision) {
@@ -213,12 +213,40 @@ export async function loadGitHistoryFromExecutor(
       '--topo-order',
       '--decorate=full',
       `-n${limit + 1}`,
-      ...historyRevisions
+      ...(skip ? [`--skip=${skip}`] : []),
+      headOid,
+      ...(branchBase?.revision ? [`^${branchBase.revision}`] : [])
     ],
     cwd
   )
   const parsed = parseGitHistoryLog(stdout)
   const items = parsed.slice(0, limit)
+  if (branchBase?.revision && items.length > 0) {
+    if (!remoteRef?.revision) {
+      for (const item of items) {
+        item.pushed = false
+      }
+    } else {
+      // Bound the auxiliary walk; omit push status rather than assume on a large diverged branch.
+      const { stdout: outgoing } = await git(
+        [
+          'rev-list',
+          '--max-count=1001',
+          headOid,
+          `^${branchBase.revision}`,
+          `^${remoteRef.revision}`
+        ],
+        cwd
+      )
+      const ids = outgoing.trim().split('\n')
+      if (ids.length <= 1000) {
+        const unpushed = new Set(ids)
+        for (const item of items) {
+          item.pushed = !unpushed.has(item.id)
+        }
+      }
+    }
+  }
   const hasIncomingChanges =
     Boolean(remoteRef?.revision && mergeBase) && remoteRef?.revision !== mergeBase
   const hasOutgoingChanges =
@@ -234,6 +262,7 @@ export async function loadGitHistoryFromExecutor(
     hasIncomingChanges,
     hasOutgoingChanges,
     hasMore: parsed.length > limit,
-    limit
+    limit,
+    ...(branchBase ? { branch: { baseRef: branchBase, headOid, skip } } : {})
   }
 }

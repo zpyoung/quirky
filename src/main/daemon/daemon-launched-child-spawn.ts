@@ -18,6 +18,9 @@ import {
 import { daemonLogArgs } from './daemon-launch-paths'
 import { TERMINAL_SPAWN_ADMISSION_ARG } from './terminal-spawn-gate'
 
+// Polling allocations can grow the daemon's V8 young generation without retaining live data.
+export const DAEMON_V8_FLAGS = ['--max-semi-space-size=4'] as const
+
 export type DaemonChildSpawnOptions = {
   entryPath: string
   forkEntryPath: string
@@ -111,7 +114,9 @@ export function spawnDaemonChildProcess(
       args: scriptArgs,
       // Why: run the byte-identical relocated Quirky.exe so the image path sits outside the updater's kill zone.
       ...(relocatedExecPath ? { execPath: relocatedExecPath } : {}),
-      ...(standalone ? { execArgv: [...BUN_STANDALONE_INTERPRETER_ARGS] } : {}),
+      execArgv: standalone
+        ? BUN_STANDALONE_INTERPRETER_ARGS
+        : [...process.execArgv, ...DAEMON_V8_FLAGS],
       env: daemonEnv
     })
   }

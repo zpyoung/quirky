@@ -179,4 +179,50 @@ describe('automation RPC methods', () => {
       { expectedOwner: undefined, destination: undefined }
     )
   })
+
+  it('requires the observed owner and allows phones to change only the schedule switch', async () => {
+    const updateAutomation = vi.fn().mockResolvedValue({ id: 'auto-1', enabled: false })
+    const runAutomationNow = vi.fn()
+    const runtime = {
+      getRuntimeId: () => 'test-runtime',
+      updateAutomation,
+      runAutomationNow
+      // SAFETY: only these members are reachable in these dispatches.
+    } as unknown as QuirkyRuntimeService
+    const dispatcher = new RpcDispatcher({ runtime, methods: AUTOMATION_METHODS })
+    const phone = { clientKind: 'mobile' } as const
+    const owner = { selector: { kind: 'self' } }
+
+    await expect(
+      dispatcher.dispatch(
+        makeRequest('automation.update', {
+          id: 'auto-1',
+          expectedOwner: owner,
+          updates: { enabled: false, prompt: 'Different prompt' }
+        }),
+        phone
+      )
+    ).resolves.toMatchObject({ ok: false, error: { code: 'invalid_argument' } })
+    await expect(
+      dispatcher.dispatch(makeRequest('automation.runNow', { id: 'auto-1' }), phone)
+    ).resolves.toMatchObject({ ok: false, error: { code: 'invalid_argument' } })
+    expect(updateAutomation).not.toHaveBeenCalled()
+    expect(runAutomationNow).not.toHaveBeenCalled()
+
+    await expect(
+      dispatcher.dispatch(
+        makeRequest('automation.update', {
+          id: 'auto-1',
+          expectedOwner: owner,
+          updates: { enabled: false }
+        }),
+        phone
+      )
+    ).resolves.toMatchObject({ ok: true, result: { automation: { enabled: false } } })
+    expect(updateAutomation).toHaveBeenCalledWith(
+      'auto-1',
+      { enabled: false },
+      { expectedOwner: owner }
+    )
+  })
 })

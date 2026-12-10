@@ -1,72 +1,79 @@
 // @vitest-environment happy-dom
-
 import { renderHook } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import {
-  arrangeWorkspaceCleanupRowsByFrozenOrder,
-  createWorkspaceCleanupFrozenRowOrder,
-  extendWorkspaceCleanupFrozenRowOrder,
-  useWorkspaceCleanupRowOrder
+  arrangeWorkspaceCleanupHeldRows,
+  createWorkspaceCleanupHeldRowOrder,
+  extendWorkspaceCleanupHeldRowOrder,
+  useWorkspaceCleanupHeldRows
 } from './use-workspace-cleanup-row-order'
-import type { WorkspaceCleanupSortState } from '../../../../shared/workspace-cleanup-filter-model'
 
-type Row = { worktreeId: string }
+type Row = { identity: string; rev: number }
+type Props = Parameters<typeof useWorkspaceCleanupHeldRows<Row>>[0]
 
-const row = (worktreeId: string): Row => ({ worktreeId })
-const ids = (rows: readonly Row[]): string[] => rows.map((entry) => entry.worktreeId)
-const ascending: WorkspaceCleanupSortState = { field: 'name', direction: 'asc' }
+const row = (identity: string, rev = 0): Row => ({ identity, rev })
+const ids = (rows: readonly Row[]): string[] => rows.map((entry) => entry.identity)
 
-describe('workspace cleanup streaming row order', () => {
-  it('keeps existing rows in their frozen slots when streamed values would resort them', () => {
-    const order = createWorkspaceCleanupFrozenRowOrder([row('a'), row('b'), row('c')], 'name:asc')
+function makeProps(rows: Row[], extra: Partial<Props> = {}): Props {
+  return {
+    liveRows: rows,
+    liveRowByIdentity: new Map(rows.map((entry) => [entry.identity, entry])),
+    resetKey: 'last-activity:asc:{}',
+    filterKey: '{}',
+    open: true,
+    loading: false,
+    shouldResortAtSettle: () => true,
+    ...extra
+  }
+}
 
-    // The live sort now says c < a < b (values changed mid-stream).
-    const arranged = arrangeWorkspaceCleanupRowsByFrozenOrder([row('c'), row('a'), row('b')], order)
+describe('workspace cleanup held row order', () => {
+  it('keeps held slots, uses live data, drops vanished rows and appends unseen ones', () => {
+    const order = createWorkspaceCleanupHeldRowOrder([row('a'), row('b'), row('c')], 'k')
+    const live = [row('d'), row('c', 2), row('a', 2)]
+    const byIdentity = new Map([...live, row('b', 2)].map((entry) => [entry.identity, entry]))
+    byIdentity.delete('c')
 
-    expect(ids(arranged)).toEqual(['a', 'b', 'c'])
+    expect(arrangeWorkspaceCleanupHeldRows(live, byIdentity, order)).toEqual([
+      row('a', 2),
+      row('b', 2),
+      row('d')
+    ])
   })
 
-  it('holds slots for rows a filter temporarily hides', () => {
-    const order = createWorkspaceCleanupFrozenRowOrder([row('a'), row('b'), row('c')], 'name:asc')
+  it('grows the held order from empty during a cold-start stream', () => {
+    const order = createWorkspaceCleanupHeldRowOrder([], 'name:asc')
+    const firstRows = [row('b'), row('d')]
+    const firstById = new Map(firstRows.map((entry) => [entry.identity, entry]))
 
-    expect(ids(arrangeWorkspaceCleanupRowsByFrozenOrder([row('c'), row('a')], order))).toEqual([
+    expect(ids(arrangeWorkspaceCleanupHeldRows(firstRows, firstById, order))).toEqual(['b', 'd'])
+    const extendedOrder = extendWorkspaceCleanupHeldRowOrder(firstRows, order)
+    const allRows = [row('a'), row('b'), row('c'), row('d')]
+    const allById = new Map(allRows.map((entry) => [entry.identity, entry]))
+    expect(ids(arrangeWorkspaceCleanupHeldRows(allRows, allById, extendedOrder))).toEqual([
+      'b',
+      'd',
       'a',
       'c'
     ])
-    // Un-hiding b restores its original slot between a and c.
-    expect(
-      ids(arrangeWorkspaceCleanupRowsByFrozenOrder([row('c'), row('b'), row('a')], order))
-    ).toEqual(['a', 'b', 'c'])
   })
 
-  it('grows the frozen order from empty during a cold-start stream', () => {
-    const order = createWorkspaceCleanupFrozenRowOrder([], 'name:asc')
-    const firstRows = [row('b'), row('d')]
+  it('holds order across settle and evidence updates while refreshing row data in place', () => {
+    const view = renderHook((props: Props) => useWorkspaceCleanupHeldRows(props), {
+      initialProps: makeProps([row('a'), row('b'), row('c')], { loading: true })
+    })
 
-    expect(ids(arrangeWorkspaceCleanupRowsByFrozenOrder(firstRows, order))).toEqual(['b', 'd'])
-    const extendedOrder = extendWorkspaceCleanupFrozenRowOrder(firstRows, order)
-    // New rows slot after the already-presented ones even when they sort earlier.
-    expect(
-      ids(
-        arrangeWorkspaceCleanupRowsByFrozenOrder(
-          [row('a'), row('b'), row('c'), row('d')],
-          extendedOrder
-        )
-      )
-    ).toEqual(['b', 'd', 'a', 'c'])
-  })
-
-  it('commits appended positions after each rendered stream tick', () => {
-    const view = renderHook(
-      ({ rows, streaming }: { rows: readonly Row[]; streaming: boolean }) =>
-        useWorkspaceCleanupRowOrder({ rows, streaming, sort: ascending }),
-      { initialProps: { rows: [row('a'), row('b')], streaming: false } }
+    view.rerender(
+      makeProps([row('a'), row('b'), row('c')], {
+        loading: false,
+        shouldResortAtSettle: () => false
+      })
     )
+    expect(ids(view.result.current.rows)).toEqual(['a', 'b', 'c'])
 
-    view.rerender({ rows: [row('a'), row('d'), row('b'), row('c')], streaming: true })
-    expect(ids(view.result.current)).toEqual(['a', 'b', 'd', 'c'])
-
-    view.rerender({ rows: [row('c'), row('d'), row('b'), row('a')], streaming: true })
-    expect(ids(view.result.current)).toEqual(['a', 'b', 'd', 'c'])
+    view.rerender(
+      makeProps([row('c', 1), row('b', 1), row('a', 1)], { shouldResortAtSettle: () => false })
+    )
+    expect(view.result.current.rows).toEqual([row('a', 1), row('b', 1), row('c', 1)])
   })
 })

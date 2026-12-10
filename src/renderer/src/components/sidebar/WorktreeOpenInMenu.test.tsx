@@ -164,13 +164,37 @@ describe('WorktreeOpenInMenu', () => {
 
     expect(openInExternalEditorMock).toHaveBeenCalledWith({
       path: '/tmp/workspace',
-      command: undefined,
+      openInApplicationId: undefined,
       connectionId: null,
       ownerHostId: 'local'
     })
     expect(toastErrorMock).toHaveBeenCalledWith('Could not open workspace folder.', {
       description: 'Check the editor command or file manager configuration on this machine.'
     })
+  })
+
+  it('words a failed file row open as a path, not the workspace', async () => {
+    openInExternalEditorMock.mockResolvedValueOnce({ ok: false, reason: 'not-absolute' })
+    openInExternalEditorMock.mockResolvedValueOnce({ ok: false, reason: 'not-found' })
+    openInExternalEditorMock.mockResolvedValueOnce({ ok: false, reason: 'launch-failed' })
+    const args = {
+      target: 'external-editor',
+      worktreePath: '/tmp/workspace/a.txt',
+      subject: 'path'
+    } as const
+
+    await openWorktreePath(args)
+    await openWorktreePath(args)
+    await openWorktreePath(args)
+
+    expect(toastErrorMock.mock.calls).toEqual([
+      ['Path is not a valid local path.', undefined],
+      ['File or folder not found. It may have been moved or deleted.'],
+      [
+        'Could not open the path in the editor.',
+        { description: 'Check the editor command configured on this machine.' }
+      ]
+    ])
   })
 
   it('opens a local workspace while a server is focused', async () => {
@@ -188,7 +212,7 @@ describe('WorktreeOpenInMenu', () => {
     expect(openInFileManagerMock).toHaveBeenCalledWith('/tmp/workspace', 'local')
     expect(openInExternalEditorMock).toHaveBeenCalledWith({
       path: '/tmp/workspace',
-      command: 'cursor',
+      openInApplicationId: undefined,
       connectionId: undefined,
       ownerHostId: 'local'
     })
@@ -228,7 +252,7 @@ describe('WorktreeOpenInMenu', () => {
     })
     expect(openInExternalEditorMock).toHaveBeenCalledWith({
       path: '/tmp/workspace',
-      command: 'cursor',
+      openInApplicationId: undefined,
       connectionId: null,
       ownerHostId: 'local'
     })
@@ -291,7 +315,7 @@ describe('WorktreeOpenInMenu', () => {
 
     expect(openInExternalEditorMock).toHaveBeenCalledWith({
       path: '/home/ada/project',
-      command: 'code',
+      openInApplicationId: undefined,
       connectionId: 'ssh-1',
       ownerHostId: 'ssh:ssh-1'
     })
@@ -451,7 +475,7 @@ describe('WorktreeOpenInMenu', () => {
 
       expect(openInExternalEditorMock).toHaveBeenCalledWith({
         path: '/home/ada/project',
-        command: 'code',
+        openInApplicationId: undefined,
         connectionId: 'ssh-1',
         ownerHostId: 'runtime:managed-owner'
       })

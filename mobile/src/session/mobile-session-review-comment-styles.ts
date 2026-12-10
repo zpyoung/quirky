@@ -1,8 +1,9 @@
 import { StyleSheet } from 'react-native'
 
 import { colors, spacing, radii, typography } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
 
-export const mobileSessionReviewCommentStyles = StyleSheet.create({
+export const mobileSessionReviewCommentStyles = themedStyleSheet(() => ({
   diffCommentAddButton: {
     width: 26,
     height: 22,
@@ -103,6 +104,14 @@ export const mobileSessionReviewCommentStyles = StyleSheet.create({
   markdownButtonDisabled: {
     opacity: 0.45
   },
+  markdownNoteBar: {
+    alignItems: 'flex-end',
+    gap: spacing.xs,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderTopWidth: 1,
+    borderColor: colors.borderSubtle
+  },
   markdownFloatingBar: {
     position: 'absolute',
     left: spacing.md,
@@ -174,4 +183,4 @@ export const mobileSessionReviewCommentStyles = StyleSheet.create({
     borderRadius: radii.button,
     overflow: 'hidden'
   }
-})
+}))

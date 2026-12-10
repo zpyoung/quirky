@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, View } from 'react-native'
+import { ActivityIndicator, Pressable, Switch, Text, View } from 'react-native'
 import { Check, Download } from 'lucide-react-native'
 import { BottomDrawer } from './BottomDrawer'
 import { colors, radii, spacing, typography } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../transport/rpc-client'
 import { triggerError, triggerSuccess } from '../platform/haptics'
 import { useDictationSetupPoller } from '../dictation/use-dictation-setup-poller'
 import {
-  CLOUD_MODEL_NEEDS_KEY,
+  cloudModelNeedsKey,
   dictationModelRowAction,
   downloadDictationModel,
   fetchDictationSetup,
@@ -16,6 +18,7 @@ import {
   type MobileSpeechModel,
   type MobileSpeechSetup
 } from '../dictation/mobile-dictation-setup'
+import { translate } from '../i18n/mobile-i18n'
 
 const POLL_INTERVAL_MS = 1500
 
@@ -37,6 +40,7 @@ function formatSize(bytes: number | null | undefined): string {
 // Lets the user enable dictation and download or pick a speech model on the paired
 // computer, from the phone. Polls while a download is in flight.
 export function MobileDictationSetupSheet({ visible, client, onClose, onReady }: Props) {
+  useMobileColorScheme()
   const [setup, setSetup] = useState<MobileSpeechSetup | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
@@ -170,7 +174,7 @@ export function MobileDictationSetupSheet({ visible, client, onClose, onReady }:
                     </Text>
                   </View>
                   {action === 'needs-api-key' ? (
-                    <Text style={styles.modelStateText}>{CLOUD_MODEL_NEEDS_KEY}</Text>
+                    <Text style={styles.modelStateText}>{cloudModelNeedsKey(translate)}</Text>
                   ) : action === 'in-use' ? (
                     <View style={styles.selectedTag}>
                       <Check size={14} color={colors.statusGreen} strokeWidth={2.4} />
@@ -225,7 +229,7 @@ export function MobileDictationSetupSheet({ visible, client, onClose, onReady }:
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   heading: {
     color: colors.textPrimary,
     fontSize: typography.bodySize,
@@ -279,4 +283,4 @@ const styles = StyleSheet.create({
   selectedTag: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   selectedText: { color: colors.statusGreen, fontSize: typography.metaSize, fontWeight: '600' },
   error: { color: colors.statusRed, fontSize: typography.metaSize, marginTop: spacing.md }
-})
+}))

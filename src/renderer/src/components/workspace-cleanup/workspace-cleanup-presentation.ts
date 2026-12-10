@@ -99,15 +99,35 @@ export function getWorkspaceCleanupReviewInfo(
   }
 }
 
-export function buildWorkspaceCleanupReviewLookup(
-  state: Pick<WorkspaceCleanupRendererStateInputs, 'repos' | 'worktreesByRepo'>
-): WorkspaceCleanupReviewLookup {
+export function groupWorkspaceCleanupReposById(
+  repos: readonly Repo[]
+): ReadonlyMap<string, Repo[]> {
   const reposById = new Map<string, Repo[]>()
-  for (const repo of state.repos) {
+  for (const repo of repos) {
     const matches = reposById.get(repo.id) ?? []
     matches.push(repo)
     reposById.set(repo.id, matches)
   }
+  return reposById
+}
+
+export function findWorkspaceCleanupCandidateRepo(
+  candidate: WorkspaceCleanupCandidate,
+  reposById: ReadonlyMap<string, readonly Repo[]>
+): Repo | null {
+  const matches = reposById.get(candidate.repoId) ?? []
+  if (!candidate.executionHostId && !candidate.connectionId) {
+    return matches.length === 1 ? matches[0] : null
+  }
+  const hostId = getWorkspaceCleanupCandidateHostId(candidate)
+  const hostMatches = matches.filter((repo) => getRepoExecutionHostId(repo) === hostId)
+  return hostMatches.length === 1 ? hostMatches[0] : null
+}
+
+export function buildWorkspaceCleanupReviewLookup(
+  state: Pick<WorkspaceCleanupRendererStateInputs, 'repos' | 'worktreesByRepo'>
+): WorkspaceCleanupReviewLookup {
+  const reposById = groupWorkspaceCleanupReposById(state.repos)
   const worktreesByRepoAndId = new Map<string, Worktree[]>()
   for (const [repoId, worktrees] of Object.entries(state.worktreesByRepo)) {
     for (const worktree of worktrees) {
@@ -145,13 +165,7 @@ function findCandidateRepo(
   candidate: WorkspaceCleanupCandidate,
   lookup: WorkspaceCleanupReviewLookup
 ): Repo | null {
-  const matches = lookup.reposById.get(candidate.repoId) ?? []
-  if (!candidate.executionHostId && !candidate.connectionId) {
-    return matches.length === 1 ? matches[0] : null
-  }
-  const hostId = getWorkspaceCleanupCandidateHostId(candidate)
-  const hostMatches = matches.filter((repo) => getRepoExecutionHostId(repo) === hostId)
-  return hostMatches.length === 1 ? hostMatches[0] : null
+  return findWorkspaceCleanupCandidateRepo(candidate, lookup.reposById)
 }
 
 function findCandidateWorktree(

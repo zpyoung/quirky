@@ -13,5 +13,7 @@ export const ManagedServerRecover = ManagedServerSelector.extend({
 
 export const ManagedServerUpdate = ManagedServerSelector.extend({
   // Restarts over live terminals when the update would otherwise defer.
-  force: z.boolean().optional()
+  force: z.boolean().optional(),
+  // With force, accepts that terminals quirkyd runs itself end when the census cannot count them.
+  endInProcessTerminals: z.boolean().optional()
 })

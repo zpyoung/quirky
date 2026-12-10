@@ -2,16 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RuntimeTerminalIdlePolls } from './terminal/wait/terminal-idle-polls'
 import { RuntimeTerminalWait } from './terminal/wait/terminal-wait'
 import { RuntimeTerminalWaiterRegistry } from './terminal/wait/terminal-waiter-registry'
-import {
-  errorMessage,
-  makeTuiIdleLeaf,
-  makeTuiIdlePty,
-  makeTuiIdleRuntime
-} from './tui-idle-wait-test-harness'
+import { errorMessage, makeTuiIdlePty, makeTuiIdleRuntime } from './tui-idle-wait-test-harness'
 import type { RuntimeSyncWindowGraph } from '../../shared/runtime-types'
 import type { AgentStatus } from '../../shared/agent-detection'
 import type { TuiAgent } from '../../shared/tui-agent'
-import type { RuntimeLeafRecord, RuntimePtyWorktreeRecord } from './runtime-terminal-state-records'
+import type { RuntimePtyWorktreeRecord } from './runtime-terminal-state-records'
 import type { FirstPartyAgentStatus } from './tui-idle-evidence'
 
 // #6011: `terminal wait --for tui-idle` returned satisfied in ~0s against a working agent,
@@ -35,19 +30,17 @@ const MUSE_READY_TAIL = [
 ]
 
 function createWait(options: {
-  pty?: RuntimePtyWorktreeRecord
-  leaf?: RuntimeLeafRecord
+  pty: RuntimePtyWorktreeRecord
   adoptedIdleStatus?: AgentStatus | null
-  tabTitle?: string | null
   foreground?: string | null
   agent?: TuiAgent | null
   firstPartyStatus?: FirstPartyAgentStatus
-  liveLeaf?: () => RuntimeLeafRecord
+  outputClock?: () => number
 }) {
   const waiters = new RuntimeTerminalWaiterRegistry()
   const startVisibleReadProbe = vi.fn()
   const shared = {
-    getTabTitle: () => options.tabTitle ?? null,
+    getOutputClockAt: options.outputClock,
     getAdoptedPtyIdleStatus: () => options.adoptedIdleStatus ?? null,
     getPaneAgent: () => options.agent ?? null,
     getFirstPartyAgentStatus: () => options.firstPartyStatus ?? null,
@@ -60,15 +53,13 @@ function createWait(options: {
     intervalMs: POLL_INTERVAL_MS,
     getForegroundProcess: () => Promise.resolve(options.foreground ?? null),
     hasCommandPainted: () => true,
-    getLiveLeaf: (leaf) => options.liveLeaf?.() ?? leaf,
     resolve: (waiter, result) => waiters.resolve(waiter, result)
   })
   const wait = new RuntimeTerminalWait(
     {
       ...shared,
       defaultTimeoutMs: 60_000,
-      getLivePty: () => (options.pty ? { pty: options.pty } : null),
-      getLiveLeaf: () => ({ leaf: options.leaf ?? makeTuiIdleLeaf() }),
+      getTerminalPty: () => ({ pty: options.pty }),
       startVisibleReadProbe
     },
     waiters,
@@ -133,21 +124,6 @@ describe('tui-idle evidence ranking', () => {
     ).resolves.toMatchObject({ satisfied: true })
   })
 
-  // Why this case exists: tier 1 used to read only the renderer-synced pane title, so a
-  // daemon-hosted pane with no renderer dropped its explicit `Codex ready` to the
-  // quiescence lane and waited the whole window for a result it already had.
-  it('reads an explicit idle title off the record when no renderer published one', async () => {
-    const leaf = makeTuiIdleLeaf({
-      lastAgentStatus: 'idle',
-      lastOscTitle: EXPLICIT_IDLE_TITLE,
-      paneTitle: null
-    })
-    const { wait } = createWait({ leaf, agent: 'codex', tabTitle: null })
-    await expect(
-      wait.wait(HANDLE, { condition: 'tui-idle', timeoutMs: 60_000 })
-    ).resolves.toMatchObject({ satisfied: true })
-  })
-
   it('lets the agent own status stream veto an otherwise-quiet name-only idle', async () => {
     const pty = makeTuiIdlePty({
       lastAgentStatus: 'idle',
@@ -184,19 +160,19 @@ describe('tui-idle evidence ranking', () => {
     expect(settled).not.toHaveBeenCalled()
   })
 
-  // Why: `syncWindowGraph` rebuilds leaf records, so a poll that keeps reading the record it
-  // captured sees a frozen `lastOutputAt`, and its quiescence gate passes while the real pane
-  // is still streaming.
-  it('tracks the live leaf record across a graph sync instead of a frozen capture', async () => {
-    const registered = makeTuiIdleLeaf({ lastAgentStatus: 'idle', lastOscTitle: NAME_ONLY_TITLE })
-    let live = registered
-    const { wait } = createWait({ leaf: registered, agent: 'codex', liveLeaf: () => live })
+  it('reads the PTY’s current output clock even when the preserved record looks idle', async () => {
+    const pty = makeTuiIdlePty({
+      lastAgentStatus: 'idle',
+      lastOscTitle: NAME_ONLY_TITLE,
+      lastOutputAt: Date.now() - QUIESCENCE_MS * 10
+    })
+    let outputClockAt = Date.now()
+    const { wait } = createWait({ pty, agent: 'codex', outputClock: () => outputClockAt })
     const settled = watch(wait.wait(HANDLE, { condition: 'tui-idle', timeoutMs: 60_000 }))
-
-    // The renderer republishes: a brand-new object replaces the captured one.
-    live = makeTuiIdleLeaf({ lastAgentStatus: 'idle', lastOscTitle: NAME_ONLY_TITLE })
-    registered.lastOutputAt = Date.now() - QUIESCENCE_MS * 10
-    await advanceWhileStreaming(live, 4)
+    for (let tick = 0; tick < 4; tick += 1) {
+      outputClockAt = Date.now()
+      await vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS)
+    }
     expect(settled).not.toHaveBeenCalled()
   })
 

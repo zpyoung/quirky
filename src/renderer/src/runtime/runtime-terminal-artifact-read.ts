@@ -1,27 +1,86 @@
-import type { RuntimeClientTarget } from '../../../shared/runtime-client-target'
 import type { RuntimeReadableFileContent } from './runtime-file-client-types'
 import { readRemoteFileContent } from './runtime-remote-file-content'
 import { toRuntimeWorktreeSelector } from './runtime-worktree-selector'
+import { chatScratchFileAddress } from './runtime-chat-scratch-file-address'
+import {
+  isRenewableGrantError,
+  pinTerminalArtifactGrantTarget,
+  renewRestoredHostFileGrant,
+  renewTerminalArtifactGrant,
+  type TerminalArtifactGrantTarget
+} from './runtime-terminal-artifact-grant'
+
+/** A granted host file, or a restored tab's absolute host path (grants are never persisted). */
+export function isHostFileOutsideWorkspaces(args: {
+  filePath: string
+  relativePath?: string
+  grantId?: string
+}): boolean {
+  return Boolean(
+    args.grantId ?? (args.relativePath === args.filePath && !chatScratchFileAddress(args.filePath))
+  )
+}
+
+export async function readHostFileOutsideWorkspaces(args: {
+  target: TerminalArtifactGrantTarget['target']
+  worktreeId: string
+  filePath: string
+  relativePath?: string
+  grantId?: string
+  expectedEnvironmentPairingRevision?: number
+  pageOversizedBinary?: boolean
+}): Promise<RuntimeReadableFileContent> {
+  const pinned = pinTerminalArtifactGrantTarget({
+    target: args.target,
+    worktreeId: args.worktreeId,
+    absolutePath: args.filePath,
+    expectedEnvironmentPairingRevision: args.expectedEnvironmentPairingRevision
+  })
+  const grantId = args.grantId ?? (await renewRestoredHostFileGrant(pinned))
+  return readRuntimeTerminalArtifactContent({
+    ...pinned,
+    grantId,
+    pageOversizedBinary: args.pageOversizedBinary === true
+  })
+}
+
+/** Reads a host file outside every workspace through its grant, renewing a lapsed or stale one. */
+export async function readRuntimeTerminalArtifactContent(
+  unpinned: TerminalArtifactGrantTarget & { grantId: string; pageOversizedBinary?: boolean }
+): Promise<RuntimeReadableFileContent> {
+  const args = pinTerminalArtifactGrantTarget(unpinned)
+  const pageOversizedBinary = unpinned.pageOversizedBinary === true
+  try {
+    return await readThroughGrant(args, pageOversizedBinary)
+  } catch (error) {
+    if (!isRenewableGrantError(error)) {
+      throw error
+    }
+  }
+  // Why: a file changed on its host stales the tab's grant; Reload and Compare must still read it.
+  const renewed = await renewTerminalArtifactGrant(args)
+  if (!renewed) {
+    throw new Error(`File not found on its host: ${args.absolutePath}`)
+  }
+  return readThroughGrant({ ...args, grantId: renewed.grantId }, pageOversizedBinary)
+}
 
 // Why: hosts cap a grant write at their mobile read budget, so a larger file opens read-only.
 const TERMINAL_ARTIFACT_WRITE_MAX_BYTES = 512 * 1024
 
-/** Reads a host file outside every workspace through the grant its host issued for it. */
-export async function readRuntimeTerminalArtifactContent(args: {
-  target: RuntimeClientTarget & { kind: 'environment' }
-  worktreeId: string
-  absolutePath: string
-  grantId: string
+async function readThroughGrant(
+  args: TerminalArtifactGrantTarget & { grantId: string },
   pageOversizedBinary: boolean
-}): Promise<RuntimeReadableFileContent> {
+): Promise<RuntimeReadableFileContent> {
   const content = await readRemoteFileContent(
     {
       target: args.target,
       worktree: toRuntimeWorktreeSelector(args.worktreeId),
       grantId: args.grantId,
-      absolutePath: args.absolutePath
+      absolutePath: args.absolutePath,
+      expectedEnvironmentPairingRevision: args.expectedEnvironmentPairingRevision
     },
-    { pageOversizedBinary: args.pageOversizedBinary }
+    { pageOversizedBinary }
   )
   return {
     ...content,

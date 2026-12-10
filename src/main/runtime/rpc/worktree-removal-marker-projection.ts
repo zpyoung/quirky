@@ -20,6 +20,13 @@ export function readsWorktreeRemovalMarker(
   )
 }
 
+export function waitsForWorktreeRemoval(
+  context: Pick<RpcContext, 'clientCapabilities'>,
+  params: { waitForBackgroundRemoval?: boolean }
+): boolean {
+  return readsWorktreeRemovalMarker(context) || params.waitForBackgroundRemoval === true
+}
+
 export function projectWorktreeListRemovals<
   T extends RuntimeWorktreeListResult | DetectedWorktreeListResult
 >(

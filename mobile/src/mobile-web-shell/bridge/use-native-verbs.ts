@@ -17,10 +17,25 @@ import {
   type BridgeAudioChunk
 } from './bridge-audio-verbs'
 import {
+  BRIDGE_SPEECH_VERB,
+  speechCancelResultSchema,
+  speechFinishResultSchema,
+  speechReadResultSchema,
+  speechStartResultSchema,
+  speechStatusResultSchema,
+  type BridgeSpeechFinish,
+  type BridgeSpeechRead,
+  type BridgeSpeechStartResult,
+  type BridgeSpeechStatusResult
+} from './bridge-speech-verbs'
+import {
   clipboardReadResultSchema,
   clipboardWriteResultSchema,
+  pdfViewResultSchema,
+  type BridgeFileHandoffParams,
   type BridgeClipboardMime,
-  type BridgeNativeVerb
+  type BridgeNativeVerb,
+  type BridgePdfOpenParams
 } from './bridge-native-verbs'
 
 /**
@@ -87,6 +102,19 @@ export type NativeVerbs = {
    *  utterance no drain came back for. `stopped` is false for a session that was not capturing,
    *  which is not a fault. */
   stopAudio: () => Promise<z.infer<typeof audioStopResultSchema>>
+  // Without it dictation goes to the computer exactly as before.
+  canRecognizeSpeech: boolean
+  speechStatus: (locale: string) => Promise<BridgeSpeechStatusResult>
+  speechStart: (locale: string) => Promise<BridgeSpeechStartResult>
+  speechRead: () => Promise<BridgeSpeechRead>
+  speechFinish: () => Promise<BridgeSpeechFinish>
+  speechCancel: () => Promise<void>
+  canOpenPdf: boolean
+  openPdf: (params: BridgePdfOpenParams) => Promise<void>
+  cancelPdf: () => Promise<void>
+  canHandOffFile: boolean
+  handOffFile: (params: BridgeFileHandoffParams) => Promise<void>
+  cancelFileHandoff: () => Promise<void>
 }
 
 /**
@@ -142,6 +170,8 @@ export const NATIVE_VERB_REASONS = [
   'native_media_permission_denied',
   'native_verb_not_a_stream',
   'native_audio_not_capturing',
+  'native_pdf_no_viewer',
+  'native_pdf_host_outdated',
   'native_verb_not_a_verb',
   'bridge_cap_exceeded',
   'bridge_host_disposed',
@@ -229,7 +259,31 @@ export function useNativeVerbs(): NativeVerbs {
       startAudio: (sampleRate) =>
         call('native.audio.start', { sampleRate }, audioStartResultSchema),
       readAudio: (maxBytes) => call('native.audio.read', { maxBytes }, audioReadResultSchema),
-      stopAudio: () => call('native.audio.stop', {}, audioStopResultSchema)
+      stopAudio: () => call('native.audio.stop', {}, audioStopResultSchema),
+      canRecognizeSpeech: has(BRIDGE_SPEECH_VERB),
+      speechStatus: (locale) =>
+        call(BRIDGE_SPEECH_VERB, { action: 'status', locale }, speechStatusResultSchema),
+      speechStart: (locale) =>
+        call(BRIDGE_SPEECH_VERB, { action: 'start', locale }, speechStartResultSchema),
+      speechRead: () => call(BRIDGE_SPEECH_VERB, { action: 'read' }, speechReadResultSchema),
+      speechFinish: () => call(BRIDGE_SPEECH_VERB, { action: 'finish' }, speechFinishResultSchema),
+      speechCancel: async () => {
+        await call(BRIDGE_SPEECH_VERB, { action: 'cancel' }, speechCancelResultSchema)
+      },
+      canOpenPdf: has('native.pdf.view'),
+      openPdf: async (params) => {
+        await call('native.pdf.view', { action: 'open', ...params }, pdfViewResultSchema)
+      },
+      cancelPdf: async () => {
+        await call('native.pdf.view', { action: 'cancel' }, pdfViewResultSchema)
+      },
+      canHandOffFile: has('native.file.handoff'),
+      handOffFile: async (params) => {
+        await call('native.file.handoff', params, pdfViewResultSchema)
+      },
+      cancelFileHandoff: async () => {
+        await call('native.file.handoff', { action: 'cancel' }, pdfViewResultSchema)
+      }
     }
   }, [client])
 }

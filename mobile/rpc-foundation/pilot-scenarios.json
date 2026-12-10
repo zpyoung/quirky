@@ -8047,7 +8047,9 @@
           "complete": "worktree.ps#1",
           "params": {
             "limit": 10000,
-            "supportsWorktreeVisibilitySourceDefaults": true
+            "supportsWorktreeVisibilitySourceDefaults": true,
+            "acceptRowDelta": true,
+            "exactActivity": true
           },
           "reply": {
             "ok": true,
@@ -8093,7 +8095,8 @@
           "params": {
             "limit": 10000,
             "supportsWorktreeVisibilitySourceDefaults": true,
-            "afterSnapshotId": null
+            "afterSnapshotId": null,
+            "acceptRowDelta": true
           },
           "reply": {
             "ok": true,
@@ -8133,7 +8136,8 @@
           "params": {
             "limit": 10000,
             "supportsWorktreeVisibilitySourceDefaults": true,
-            "afterSnapshotId": null
+            "afterSnapshotId": null,
+            "acceptRowDelta": true
           },
           "reply": {
             "ok": true
@@ -11955,6 +11959,7 @@
         {
           "complete": "github.mergePR#1",
           "params": {
+            "expectedHeadSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
             "method": "squash",
             "prNumber": 12,
             "repo": "id:repo-1"
@@ -13305,7 +13310,7 @@
         },
         {
           "complete": "speech.models.list#1",
-          "params": null,
+          "params": { "locale": "en-US" },
           "reply": {
             "ok": true,
             "result": {
@@ -13344,7 +13349,8 @@
         {
           "complete": "speech.models.delete#1",
           "params": {
-            "modelId": "whisper-small"
+            "modelId": "whisper-small",
+            "locale": "en-US"
           },
           "reply": {
             "ok": true,
@@ -13363,7 +13369,8 @@
           "complete": "speech.dictation.setup#1",
           "params": {
             "enabled": true,
-            "modelId": "whisper-small"
+            "modelId": "whisper-small",
+            "locale": "en-US"
           },
           "reply": {
             "ok": true,
@@ -13398,7 +13405,7 @@
         },
         {
           "complete": "speech.models.list#1",
-          "params": null,
+          "params": { "locale": "en-US" },
           "reply": {
             "ok": true,
             "result": {
@@ -13446,7 +13453,7 @@
         },
         {
           "complete": "speech.models.list#1",
-          "params": null,
+          "params": { "locale": "en-US" },
           "reply": {
             "ok": false,
             "error": {
@@ -13473,7 +13480,7 @@
         },
         {
           "complete": "speech.models.list#1",
-          "params": null,
+          "params": { "locale": "en-US" },
           "reply": {
             "ok": false,
             "error": {
@@ -13568,10 +13575,7 @@
       "steps": [
         {
           "action": "start",
-          "id": "start",
-          "args": {
-            "recording": false
-          }
+          "id": "start"
         },
         {
           "complete": "speech.dictation.start#1",
@@ -13579,9 +13583,10 @@
             "dictationId": "dictation-1"
           },
           "reply": {
-            "ok": true,
-            "result": {
-              "started": true
+            "ok": false,
+            "error": {
+              "code": "voice_dictation_disabled",
+              "message": "voice_dictation_disabled"
             }
           }
         },
@@ -13618,7 +13623,8 @@
           "params": {
             "audioBase64": "ACVKb5S53gM=",
             "dictationId": "dictation-1",
-            "sampleRate": 16000
+            "sampleRate": 16000,
+            "seq": 0
           },
           "reply": {
             "ok": true,
@@ -17337,6 +17343,7 @@
           "complete": "browser.tabCreate#1",
           "params": {
             "activate": true,
+            "page": "00000000-0000-4000-8000-000000000001",
             "url": "https://example.com/",
             "worktree": "id:workspace-1"
           },
@@ -17370,6 +17377,7 @@
           "complete": "browser.tabCreate#1",
           "params": {
             "activate": true,
+            "page": "00000000-0000-4000-8000-000000000001",
             "url": "https://example.com/",
             "worktree": "id:workspace-1"
           },
@@ -18424,7 +18432,8 @@
           "complete": "files.readDir#1",
           "params": {
             "worktree": "id:wt-files",
-            "relativePath": ""
+            "relativePath": "",
+            "limit": 500
           },
           "reply": {
             "ok": false,
@@ -18482,7 +18491,8 @@
           "complete": "files.readDir#1",
           "params": {
             "worktree": "id:wt-files",
-            "relativePath": ""
+            "relativePath": "",
+            "limit": 500
           },
           "reply": {
             "ok": true,
@@ -19780,7 +19790,8 @@
         {
           "complete": "git.status#1",
           "params": {
-            "worktree": "id:repo42::/p"
+            "worktree": "id:repo42::/p",
+            "includeLineStats": false
           },
           "reply": {
             "ok": true,
@@ -22178,6 +22189,7 @@
           "complete": "browser.tabCreate#1",
           "params": {
             "activate": true,
+            "page": "00000000-0000-4000-8000-000000000001",
             "url": "https://example.com/",
             "worktree": "id:workspace-1"
           },

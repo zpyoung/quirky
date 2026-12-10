@@ -1,3 +1,5 @@
+import { stat } from 'node:fs/promises'
+import { basename, join } from 'node:path'
 import { AGENT_LAUNCH_RUNTIME_CAPABILITY } from '../../../shared/agent-launch-runtime-capability'
 import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../shared/layout-owner-switch'
 import { placeUnshownLiveTerminalsBestEffort } from '../terminal/adoption/unshown-live-terminal-placement'
@@ -24,22 +26,24 @@ import {
 } from './runtime-rpc-pairing-types'
 import {
   createRuntimeTransportMetadata,
+  runtimeSocketDirs,
   sweepOrphanedRuntimeSockets
 } from './runtime-rpc-socket-metadata'
+import {
+  daemonSocketDirIsTrusted,
+  ensureDaemonSocketDir
+} from '../../daemon/daemon-socket-endpoint-path'
 import { errorMessage } from '../../../shared/error-message'
 import { loadHostDescriptor, publishHostDescriptor } from '../host-descriptor'
 import { askRosterFor } from '../../fork-ask-question-tool/ask-attached-surface-roster'
 import { recordChatProviderIdentity } from '../device-registry-chat-provider-identity'
+import { createServeNetworkSourceGuard } from '../rpc/serve-network-source-policy'
+import { logClientConnection } from './runtime-rpc-client-connection-log'
 
 export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
   async start(): Promise<void> {
     if (this.activeTransports.length > 0) {
       return
-    }
-
-    // Why: SIGKILL/OOM skip stop(), orphaning `o-<pid>-*.sock` files; sweep them. Skipped on Windows: named pipes leave no filesystem entries.
-    if (this.platform !== 'win32') {
-      sweepOrphanedRuntimeSockets(this.userDataPath, this.pid)
     }
 
     const transportMeta = createRuntimeTransportMetadata(
@@ -48,6 +52,27 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
       this.platform,
       this.runtime.getRuntimeId()
     )
+
+    // Why: verify a relocated dir's owner before anything lists or unlinks inside it.
+    if (transportMeta.kind === 'unix') {
+      ensureDaemonSocketDir(transportMeta.endpoint)
+    }
+
+    // Why: SIGKILL/OOM skip stop(), orphaning `o-<pid>-*.sock` files; sweep them. Skipped on Windows: named pipes leave no filesystem entries.
+    if (this.platform !== 'win32') {
+      for (const dir of runtimeSocketDirs(this.userDataPath)) {
+        if (
+          dir === this.userDataPath ||
+          ((await stat(dir).then(
+            () => true,
+            () => false
+          )) &&
+            daemonSocketDirIsTrusted(join(dir, basename(transportMeta.endpoint))))
+        ) {
+          sweepOrphanedRuntimeSockets(dir, this.pid)
+        }
+      }
+    }
 
     const socketTransport = new UnixSocketTransport({
       endpoint: transportMeta.endpoint,
@@ -99,6 +124,12 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
         publishHostDescriptor(this.runtime.getRuntimeId(), this.hostDescriptor)
         try {
           const host = this.resolveInitialWebSocketBindHost()
+          this.webSocketSourceGuard = createServeNetworkSourceGuard({
+            options: this.serveNetworkSources,
+            bindHost: host,
+            userDataPath: this.userDataPath,
+            devices: pairingIdentity.deviceRegistry.listDevices()
+          })
           const { transport, endpoint } = await this.startWebSocketTransport({
             host,
             port: this.wsPort,
@@ -197,13 +228,17 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
       host: options.host,
       port: options.port,
       staticRoot: this.webClientRoot,
+      ...(this.webSocketSourceGuard ? { sourceGuard: this.webSocketSourceGuard } : {}),
       ...(options.fallbackPort !== undefined ? { fallbackPort: options.fallbackPort } : {}),
       ...(options.preferPinnedPort ? { preferPinnedPort: true } : {}),
       ...(options.requirePinnedPort ? { requirePinnedPort: true } : {}),
       fallbackLadder: wsFallbackPortLadder(this.wsPort)
     })
     const mobileSocketWiring = this.ensureMobileSocketWiring(deviceRegistry, e2eeKeypair)
-    this.detachWebSocketWiring = mobileSocketWiring.attachTransport(wsTransport)
+    this.detachWebSocketWiring = mobileSocketWiring.attachTransport(wsTransport, (ws) => {
+      const sourceClass = wsTransport.sourceClassOf(ws)
+      return sourceClass ? { transport: 'direct', sourceClass } : { transport: 'direct' }
+    })
 
     try {
       await wsTransport.start()
@@ -238,6 +273,7 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
     const mobileSocketWiring = new MobileSocketWiring({
       deviceRegistry,
       e2eeKeypair,
+      requireE2EEV2: this.requireE2EEV2,
       onText: (socket, plaintext, reply, sendBinary) => {
         void this.trackClientRequest(() =>
           this.handleWebSocketMessage(
@@ -255,12 +291,19 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
         this.lastClientRequestAt = Date.now()
         this.handleWebSocketBinaryMessage(bytes, socket.ws)
       },
-      onReady: (socket) => {
-        // Why: first authenticated mobile/remote client starts path-candidate tracking.
-        // Activation is a local-host concern: candidate buffers live on the
-        // buffer-owning host's runtime, so a remote runtime proxy may
-        // legitimately lack this method (its own server activates it).
-        this.runtime.activateRecentPtyPathCandidateTracking?.()
+      onReady: (socket, firstPairedDevice) => {
+        logClientConnection('connected', socket)
+        this.authenticatedSourceRecorder.note(socket.transport.sourceClass)
+        if (firstPairedDevice) {
+          this.emitDesktopPairingNotification({
+            kind: 'device-paired',
+            deviceId: firstPairedDevice.deviceId,
+            deviceName: firstPairedDevice.name,
+            scope: firstPairedDevice.scope,
+            source: socket.transport.sourceClass ?? 'private',
+            pairedAt: Date.now()
+          })
+        }
         if (socket.clientCapabilities.includes(AGENT_LAUNCH_RUNTIME_CAPABILITY)) {
           this.runtime.noteAgentLaunchClientReady?.()
         }
@@ -292,13 +335,16 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
         this.abortWebSocketDispatches(socket.ws)
         // Why: subscriptions and binary streams are socket-scoped, but disconnect state is device-scoped across transports.
         this.runtime.cleanupSubscriptionsForConnection(socket.connectionId)
-        this.runtime.cancelMobileDictationForConnection(socket.connectionId)
         askRosterFor(this.runtime)?.forgetConnection(socket.connectionId)
         // Optional: runtime stand-ins without staged saves must still close cleanly.
         void this.runtime.stagedFileSaves?.abortConnection(socket.connectionId)
         this.binaryMessageRouter.deleteConnection(socket.connectionId)
+        logClientConnection('disconnected', socket)
         if (!hasOtherConnections) {
-          this.runtime.onClientDisconnected(socket.device.clientId)
+          this.runtime.onClientDisconnected(socket.device.deviceId)
+          if (socket.device.clientId !== socket.device.deviceId) {
+            this.runtime.onClientDisconnected(socket.device.clientId)
+          }
         }
       },
       // Why: relay attempts are authorized upstream; only direct failures should prompt local re-pairing.

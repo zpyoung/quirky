@@ -28,7 +28,7 @@ import { initializeTerminalScopes } from './terminal-scopes-runtime'
 import { isNativePtyException } from './daemon-native-pty-exception'
 import { startDaemonScopeDeathWatch } from './daemon-scope-death-watch'
 import { createDaemonShutdownDeadline } from './daemon-shutdown-deadline'
-import { consumeStandaloneTerminalHostEnvironment } from './pty-subprocess/standalone-terminal-host-path'
+import { consumeDaemonTerminalHostEnvironment } from './pty-subprocess/standalone-terminal-host-path'
 
 export type ParsedDaemonArgs = {
   socketPath: string
@@ -111,8 +111,6 @@ export function parseArgs(argv: string[]): ParsedDaemonArgs {
 }
 
 async function main(): Promise<void> {
-  consumeStandaloneTerminalHostEnvironment()
-
   // Why: the parent captures daemon startup stderr then destroys its end of the
   // pipe once the daemon is ready. A later write here (e.g. the uncaughtException
   // console.error below) would then hit a broken pipe and emit 'error' on
@@ -136,7 +134,10 @@ async function main(): Promise<void> {
   const readyIdentity = await readCurrentDaemonReadyIdentity(startedAtMs)
   // Fail-open: a broken log path must never block daemon startup.
   const daemonLog = logFilePath ? createDaemonFileLog(logFilePath) : createNoopDaemonFileLog()
+  consumeDaemonTerminalHostEnvironment(daemonLog.log, process.argv[1])
   daemonLog.log('startup', { protocolVersion: PROTOCOL_VERSION, socketPath })
+  // Log writes are async; every exit, including process.exit below, flushes the queued tail.
+  process.once('exit', () => daemonLog.close())
   const daemonScope = ownFreshDaemonScope(freshDaemonScope === true, launchNonce)
   const log = (event: string, details?: Record<string, unknown>): void =>
     daemonLog.log(event, details)
@@ -171,6 +172,8 @@ async function main(): Promise<void> {
       return
     }
     daemonLog.log('uncaught-exception-fatal', { name: err?.name, message: msg })
+    // rethrowing from this handler skips 'exit' listeners
+    daemonLog.close()
     console.error('[daemon] Uncaught exception (fatal):', err)
     throw err
   })
@@ -178,7 +181,7 @@ async function main(): Promise<void> {
   let daemon: DaemonHandle | null = null
   let deathWatch: MacosLoginSessionDeathWatch | null = null
   let shuttingDown = false
-  const shutdownDeadline = createDaemonShutdownDeadline(daemonLog, () => process.exit(0))
+  const shutdownDeadline = createDaemonShutdownDeadline(daemonLog, () => daemon)
   const beginShutdown = (): void => {
     shuttingDown = true
     shutdownDeadline.start()
@@ -205,7 +208,6 @@ async function main(): Promise<void> {
       daemonLog.log('shutdown-error', { message: (err as Error)?.message })
     } finally {
       shutdownDeadline.cancel()
-      daemonLog.close()
       process.exit(0)
     }
   }
@@ -263,7 +265,6 @@ async function main(): Promise<void> {
             shuttingDown = true
             daemonLog.log('login-session-dead-retire', details)
             daemon?.recordOrderlyExit()
-            daemonLog.close()
             // Why: crash-style exit (no PTY teardown) keeps session meta unclean so the
             // replacement daemon cold-restores scrollback; stale socket/pid files ride
             // the existing dead-endpoint recovery.
@@ -320,22 +321,22 @@ async function main(): Promise<void> {
       deathWatch?.stop()
       shuttingDown = true
       daemonLog.log('shutdown', { reason: 'idle' })
-      daemonLog.close()
       process.exit(0)
     },
     onRpcShutdown: () => {
       shutdownDeadline.cancel()
-      daemonLog.close()
       process.exit(0)
     },
     onShutdownRequested: beginShutdown
   })
   deathWatch?.start()
 
-  // Signal readiness to parent via IPC (if available)
-  if (process.send) {
-    process.send({ type: 'ready', ...readyIdentity })
-  }
+  // Without a callback, Node emits an unhandled 'error' when the launcher is already gone.
+  process.send?.({ type: 'ready', ...readyIdentity }, (error) => {
+    if (error) {
+      daemonLog.log('ready-undelivered', { message: error.message })
+    }
+  })
   daemonLog.log('ready')
 }
 
@@ -350,7 +351,7 @@ if (isDirectExecution) {
       // process, not that the parent dispatched 'message' before it observed the exit — and the
       // parent settles the launch on exit. A code rides the same event that ends the wait, so it
       // cannot lose that race. The message is still sent best-effort for log detail.
-      process.send?.({ type: 'endpoint-unavailable', reason: err.reason })
+      process.send?.({ type: 'endpoint-unavailable', reason: err.reason }, () => {})
       process.exit(DAEMON_EXIT_ENDPOINT_OCCUPIED)
     }
     process.exit(1)

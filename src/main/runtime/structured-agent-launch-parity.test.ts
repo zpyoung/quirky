@@ -155,7 +155,7 @@ import {
 } from './structured-worker-identity'
 
 // A new agent goes last: its cases then shift only the configured ones' session ids.
-const AGENTS = [
+const BASE_AGENTS = [
   'claude',
   'codex',
   'grok',
@@ -165,6 +165,8 @@ const AGENTS = [
   'antigravity',
   'opencode2'
 ] as const
+const ADDED_AGENTS = ['kimi', 'copilot'] as const
+const AGENTS = [...BASE_AGENTS, ...ADDED_AGENTS] as const
 type Agent = (typeof AGENTS)[number]
 
 /** What each fake binary prints for `--version`: a release every launch gate accepts. */
@@ -176,7 +178,9 @@ const VERSIONS: Record<Agent, string> = {
   omp: '17.1.0',
   pi: '1.1.0',
   antigravity: '1.3.0',
-  opencode2: '2.0.20'
+  opencode2: '2.0.20',
+  kimi: 'Kimi Code 2.5.0',
+  copilot: 'GitHub Copilot CLI 1.0.119.'
 }
 /** An agent whose binary is not named after it. */
 const BINARIES: Partial<Record<Agent, string>> = { antigravity: 'agy_acp_server.par' }
@@ -191,7 +195,7 @@ type LaunchCase = {
   configured: boolean
 }
 
-const CASES: readonly LaunchCase[] = AGENTS.flatMap((agent) => [
+const CASES: readonly LaunchCase[] = BASE_AGENTS.flatMap((agent): LaunchCase[] => [
   ...(['worktree', 'floating'] as const).flatMap((workspace) =>
     (['fresh', 'resumed'] as const).map((start) => ({
       agent,
@@ -210,7 +214,7 @@ const CASES: readonly LaunchCase[] = AGENTS.flatMap((agent) => [
   }
 ]).concat(
   // Last, so every case before them keeps its session id.
-  AGENTS.flatMap((agent) =>
+  BASE_AGENTS.flatMap((agent) =>
     (['fresh', 'resumed'] as const).map((start) => ({
       agent,
       workspace: 'worktree' as const,
@@ -218,7 +222,11 @@ const CASES: readonly LaunchCase[] = AGENTS.flatMap((agent) => [
       worker: false,
       configured: true
     }))
-  )
+  ),
+  ...ADDED_AGENTS.flatMap((agent): LaunchCase[] => [
+    { agent, workspace: 'worktree', start: 'fresh', worker: false, configured: false },
+    { agent, workspace: 'floating', start: 'resumed', worker: false, configured: true }
+  ])
 )
 
 const SPAWN_TOKEN = 'parity-spawn-token'
@@ -366,6 +374,10 @@ function accountHomeFor(agent: Agent): AgentSessionAccountHome {
       return { variable: 'PI_CODING_AGENT_DIR', path: directory('pi') }
     case 'antigravity':
       return { variable: 'GEMINI_HOME', path: directory('antigravity') }
+    case 'kimi':
+      return { variable: 'KIMI_CODE_HOME', path: directory('kimi') }
+    case 'copilot':
+      return { variable: 'COPILOT_HOME', path: directory('copilot') }
   }
 }
 
@@ -390,6 +402,8 @@ async function resumedHandleFor(
     case 'opencode2':
     case 'omp':
     case 'antigravity':
+    case 'kimi':
+    case 'copilot':
       return { transport: 'acp', agent, nativeId: `acp-session-${sessionId}` }
   }
 }

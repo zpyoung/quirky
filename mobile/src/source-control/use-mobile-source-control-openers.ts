@@ -89,7 +89,8 @@ export function useMobileSourceControlOpeners(params: Params) {
           worktreeId,
           worktreeName: name,
           filePath,
-          area
+          area,
+          sectionOnly: true
         }) as Parameters<typeof router.push>[0]
       )
     },
@@ -241,7 +242,7 @@ export function useMobileSourceControlOpeners(params: Params) {
 
       openingBranchPathRef.current = entry.path
       setOpeningBranchPath(entry.path)
-      if (origin !== 'session') {
+      if (origin !== 'session' || !embedded) {
         openReviewScreen(entry.path, 'branch')
         openingBranchPathRef.current = null
         if (mountedRef.current) {
@@ -262,6 +263,9 @@ export function useMobileSourceControlOpeners(params: Params) {
             mergeBase: summary.mergeBase
           }
         })
+        if (!mountedRef.current) {
+          return
+        }
         let result: MobileGitDiffReply
         try {
           result = gitBranchDiffRead.interpret(reply)
@@ -273,9 +277,6 @@ export function useMobileSourceControlOpeners(params: Params) {
         }
         const diff = buildMobileDiffLines(result.originalContent, result.modifiedContent)
         const syntaxLanguage = resolveMobileSyntaxLanguage(entry.path)
-        if (!mountedRef.current) {
-          return
-        }
         setBranchDiffPreview({
           kind: 'ready',
           entry,
@@ -308,6 +309,7 @@ export function useMobileSourceControlOpeners(params: Params) {
       busyActionRef,
       client,
       connState,
+      embedded,
       mountedRef,
       openReviewScreen,
       origin,

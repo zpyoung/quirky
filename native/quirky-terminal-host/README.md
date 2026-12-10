@@ -37,7 +37,7 @@ Binary locations:
 
 - Build output: `native/quirky-terminal-host/.build/darwin-<arch>/quirky-terminal-host`
 - Packaged app: `Quirky.app/Contents/Resources/bin/quirky-terminal-host`
-- Inside the helper: `Quirky.app/Contents/Helpers/Quirky Terminal Host.app/Contents/Resources/daemon/bin/quirky-terminal-host`
+- Inside the helper: `Quirky.app/Contents/Helpers/Quirky Agents.app/Contents/Resources/daemon/bin/quirky-terminal-host`
 
 ## Build and test
 

@@ -1,7 +1,8 @@
-import { ListChecks } from 'lucide-react-native'
+import { GitBranch, ListChecks } from 'lucide-react-native'
 import { MobileAgentSessionHistoryIcon } from '../agent-history/MobileAgentSessionHistoryIcon'
 import { ActionSheetModal } from '../components/ActionSheetModal'
 import { colors } from '../theme/mobile-theme'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 
 type Props = {
   visible: boolean
@@ -9,6 +10,7 @@ type Props = {
   showChecks: boolean
   onOpenAgentSessionHistory: () => void
   onOpenChecks: () => void
+  onOpenFolderSourceControl?: () => void
   onClose: () => void
 }
 
@@ -18,12 +20,23 @@ export function MobileSessionHeaderMoreActionsSheet({
   showChecks,
   onOpenAgentSessionHistory,
   onOpenChecks,
+  onOpenFolderSourceControl,
   onClose
 }: Props) {
+  useMobileColorScheme()
   return (
     <ActionSheetModal
       visible={visible}
       actions={[
+        ...(onOpenFolderSourceControl
+          ? [
+              {
+                label: 'Source control',
+                icon: GitBranch,
+                onPress: onOpenFolderSourceControl
+              }
+            ]
+          : []),
         ...(showAgentSessionHistory
           ? [
               {

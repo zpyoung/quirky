@@ -2,6 +2,25 @@ import { describe, expect, it, vi } from 'vitest'
 import { AntigravityAccountService } from './native-account-service'
 import { parseAntigravityNativeCredential } from './native-credential-codec'
 import { credential, harness } from './native-account-test-fixtures'
+import type { ProviderRateLimits } from '../../shared/rate-limit-types'
+
+const limits: ProviderRateLimits = {
+  provider: 'antigravity',
+  status: 'ok',
+  updatedAt: 1000,
+  error: null,
+  session: null,
+  weekly: null,
+  buckets: [
+    {
+      name: 'Gemini Models',
+      windowMinutes: 10_080,
+      usedPercent: 31,
+      resetsAt: null,
+      resetDescription: null
+    }
+  ]
+}
 
 describe('Antigravity native account identity and selection', () => {
   it('keeps one stable account through access, refresh, expiry, ID-token and email rotation', async () => {
@@ -51,14 +70,20 @@ describe('Antigravity native account identity and selection', () => {
     expect(h.backend.write).not.toHaveBeenCalled()
   })
 
-  it('protects the current and selected account against deletion, including after external sign-out', async () => {
+  it('protects the live login but clears stale selection when its snapshot is removed', async () => {
     const h = harness()
     const id = (await h.service.addCurrentAccount()).activeAccountId!
     await expect(h.service.removeAccount(id)).rejects.toThrow('Select another')
     await h.service.selectAccount(id)
     h.setNative(null)
-    await expect(h.service.removeAccount(id)).rejects.toThrow('Select another')
-    expect(h.getVault().accounts).toHaveLength(1)
+    await expect(h.service.prepareForLaunch()).rejects.toThrow('native Antigravity account changed')
+    expect(await h.service.removeAccount(id)).toMatchObject({
+      accounts: [],
+      currentAccount: null,
+      selectedAccountId: null
+    })
+    await h.service.prepareForLaunch()
+    expect(h.getNative()).toBeNull()
   })
 
   it('does not fabricate a stable identity from rotating secrets or an email', async () => {
@@ -155,5 +180,47 @@ describe('Antigravity native account identity and selection', () => {
       .mockResolvedValueOnce(parseAntigravityNativeCredential(credential('a', 2)))
     await expect(h.service.removeAccount(id)).rejects.toThrow('Select another')
     expect(h.getVault().accounts).toHaveLength(1)
+  })
+
+  it('keeps last-known quota with its saved account after switching and a failed refresh', async () => {
+    const h = harness()
+    const a = (await h.service.addCurrentAccount()).activeAccountId!
+    await h.service.refreshUsage(async () => limits)
+    await h.service.refreshUsage(async () => ({ ...limits, status: 'error', updatedAt: 2000 }))
+    h.setNative(credential('b'))
+    const b = (await h.service.addCurrentAccount()).activeAccountId!
+    await h.service.editAccount(b, { kind: 'rename', displayName: 'Work' })
+    await h.service.editAccount(b, { kind: 'move', direction: 'up' })
+
+    const restarted = new AntigravityAccountService(h.store, h.backend)
+    const state = await restarted.listAccounts()
+    expect(state.accounts).toMatchObject([
+      { id: b, displayName: 'Work' },
+      { id: a, usage: { updatedAt: limits.updatedAt, buckets: limits.buckets } }
+    ])
+    expect(state.accounts[0]).not.toHaveProperty('usage')
+    expect(state.activeAccountId).toBe(b)
+    expect(h.getNative()).toBe(credential('b'))
+    expect(h.backend.write).not.toHaveBeenCalled()
+  })
+
+  it('drops an in-flight read if Quirky switches the native slot away and back', async () => {
+    const h = harness()
+    const a = (await h.service.addCurrentAccount()).activeAccountId!
+    h.setNative(credential('b'))
+    const b = (await h.service.addCurrentAccount()).activeAccountId!
+    await h.service.selectAccount(a)
+    const reading = Promise.withResolvers<ProviderRateLimits>()
+    const started = Promise.withResolvers<void>()
+    const pending = h.service.refreshUsage(() => {
+      started.resolve()
+      return reading.promise
+    })
+    await started.promise
+    await h.service.selectAccount(b)
+    await h.service.selectAccount(a)
+    reading.resolve(limits)
+    await expect(pending).rejects.toThrow('native account changed')
+    expect((await h.service.listAccounts()).accounts.every((account) => !account.usage)).toBe(true)
   })
 })

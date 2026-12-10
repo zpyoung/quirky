@@ -1,3 +1,4 @@
+import type { PtyEscapeBoundary } from './pty/delivery/pty-escape-boundary'
 import type { SynchronizedOutputLatchState } from '../../shared/terminal-synchronized-output-scan'
 import type { Mode2031ReplyScanState } from '../../shared/terminal-color-scheme-protocol'
 
@@ -7,7 +8,11 @@ export type PendingPtyData = {
   rawLength?: number
   transformed?: true
   containsBackgroundOutput?: boolean
+  /** Escape-parser boundary where `data` begins when not ground (null = unknown); see pty-escape-boundary. */
+  startEscapeBoundary?: PtyEscapeBoundary
   droppedOutput?: true
+  /** Queries assigned to the renderer before a graphics claim was revoked. */
+  deliverWhileHidden?: true
   droppedMode2031Data?: string
   droppedMode2031ScanState?: Mode2031ReplyScanState
   /** Latch state across bytes the renderer never received, so a drop that swallowed

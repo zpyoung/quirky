@@ -9,6 +9,7 @@ export { DEFAULT_WORKSPACE_STATUSES } from './workspace-status-defaults'
 
 const WORKSPACE_STATUS_GROUP_PREFIX = 'workspace-status:'
 const MAX_STATUS_LABEL_LENGTH = 32
+let statusLabelSegmenter: Intl.Segmenter | undefined
 type WorkspaceStatusNormalizationOptions = {
   migrateDefaultWorkflowStatuses?: boolean
   migrateLegacyDefaultStatusVisuals?: boolean
@@ -64,7 +65,16 @@ function sanitizeWorkspaceStatusLabel(value: unknown, fallback: string): string 
     return fallback
   }
   const trimmed = value.trim().replace(/\s+/g, ' ')
-  return trimmed ? trimmed.slice(0, MAX_STATUS_LABEL_LENGTH) : fallback
+  if (trimmed.length <= MAX_STATUS_LABEL_LENGTH) {
+    return trimmed || fallback
+  }
+  if (typeof Intl.Segmenter !== 'function') {
+    const last = trimmed.codePointAt(MAX_STATUS_LABEL_LENGTH - 1) ?? 0
+    return trimmed.slice(0, MAX_STATUS_LABEL_LENGTH - Number(last > 0xffff))
+  }
+  const graphemes = (statusLabelSegmenter ??= new Intl.Segmenter()).segment(trimmed)
+  const boundary = graphemes.containing(MAX_STATUS_LABEL_LENGTH)?.index ?? MAX_STATUS_LABEL_LENGTH
+  return trimmed.slice(0, boundary) || fallback
 }
 
 function slugWorkspaceStatusLabel(label: string): string {
@@ -264,6 +274,22 @@ export function withDefaultWorkspaceStatuses(
   statuses: readonly WorkspaceStatusDefinition[]
 ): readonly WorkspaceStatusDefinition[] {
   return statuses.length > 0 ? statuses : DEFAULT_WORKSPACE_STATUSES
+}
+
+/** Local columns first, then paired hosts' columns the local list lacks; an id clash keeps the local column. */
+export function mergeHostWorkspaceStatuses(
+  local: readonly WorkspaceStatusDefinition[],
+  hosts: readonly (readonly WorkspaceStatusDefinition[])[]
+): readonly WorkspaceStatusDefinition[] {
+  const seen = new Set(local.map((status) => status.id))
+  const extra: WorkspaceStatusDefinition[] = []
+  for (const status of hosts.flat()) {
+    if (!seen.has(status.id)) {
+      seen.add(status.id)
+      extra.push(status)
+    }
+  }
+  return extra.length > 0 ? [...local, ...extra] : local
 }
 
 export function getWorkspaceStatus(

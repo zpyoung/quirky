@@ -19,6 +19,7 @@ import { settleAgentLaunchPaneStart } from '@/lib/agent-launch-pane-start'
 import type { IpcPtyTransportOptions, PtyConnectResult, PtyTransport } from './pty-transport-types'
 
 const SSH_PTY_CONNECTION_MISMATCH_MARKER = 'belongs to SSH connection'
+const LOCAL_SESSION_NOT_FOUND = /Session not found: \S/
 
 type PtyConnectOptions = Parameters<PtyTransport['connect']>[0]
 
@@ -176,10 +177,17 @@ function handleConnectError(
   if (connectionId && options.sessionId && isSshSessionGoneError(message)) {
     return { id: options.sessionId, sessionExpired: true }
   }
+  // The local daemon's SessionNotFoundError: the pane respawns either way, so it needs no toast.
+  if (!connectionId && options.sessionId && LOCAL_SESSION_NOT_FOUND.test(message)) {
+    return { id: options.sessionId, sessionExpired: true }
+  }
   if (message.includes('was explicitly killed')) {
     return undefined
   }
-  const deferral = readTerminalSpawnDeferral(message)
+  const deferral = readTerminalSpawnDeferral(
+    message,
+    Boolean(options.resumeProviderSession ?? context.transportOptions.resumeProviderSession)
+  )
   if (deferral) {
     context.getCallbacks().onSpawnDeferred?.(deferral)
     return undefined

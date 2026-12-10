@@ -1,4 +1,5 @@
 import type { getAgentCatalog } from '@/lib/agent-catalog'
+import type { AgentDetectionTarget } from '@/hooks/useDetectedAgents'
 import type {
   AgentLaunchOptionSelection,
   AgentLaunchOverrides
@@ -19,10 +20,9 @@ export type UseSourceControlAgentActionDialogResult = {
   agentScopeNote: SourceControlAgentScopeNote | null
   agentOptions: ReturnType<typeof getAgentCatalog>
   selectedAgent: TuiAgent | null
-  hasEnabledAgents: boolean
-  detecting: boolean
+  target?: AgentDetectionTarget
   statusCopy: string | null
-  agentArgs: string
+  agentArgs?: string
   /** False when this launch would be a structured native chat session, which reads no CLI arguments. */
   agentArgsApply: boolean
   launchOptions: AgentLaunchOptionSelection
@@ -35,7 +35,7 @@ export type UseSourceControlAgentActionDialogResult = {
   deliveryPlan: SourceControlAgentActionDeliveryPlanState
   canStart: boolean
   isStarting: boolean
-  onSelectedAgentChange: (agent: TuiAgent | null) => void
+  onSelectedAgentChange: (agent: TuiAgent | null, options?: AgentLaunchOptionSelection) => void
   onLaunchOverridesChange: (
     updater: (current: AgentLaunchOverrides) => AgentLaunchOverrides
   ) => void

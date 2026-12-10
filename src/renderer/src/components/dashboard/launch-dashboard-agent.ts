@@ -6,9 +6,14 @@ import type { DashboardSpawnAgentArgs } from '../../../../shared/dashboard-snaps
 import { isTuiAgentEnabled } from '../../../../shared/tui-agent-selection'
 
 /** Starts the requested agent through the same host-aware tab path as Quick Launch. */
-export function launchDashboardAgent({ worktreeId, agent }: DashboardSpawnAgentArgs): boolean {
+export function launchDashboardAgent({
+  worktreeId,
+  agent,
+  executionHostId: pickedHost,
+  launchOverrides
+}: DashboardSpawnAgentArgs): boolean {
   const state = useAppStore.getState()
-  const executionHostId = getExecutionHostIdForWorktree(state, worktreeId)
+  const executionHostId = pickedHost ?? getExecutionHostIdForWorktree(state, worktreeId)
   const worktree = state.getKnownWorktreeById(worktreeId, executionHostId)
   if (!worktree || !isTuiAgentEnabled(agent, state.settings?.disabledTuiAgents)) {
     return false
@@ -19,6 +24,8 @@ export function launchDashboardAgent({ worktreeId, agent }: DashboardSpawnAgentA
       requestId: newAgentLaunchRequestId(),
       agent,
       worktreeId,
+      ...(pickedHost ? { selectedExecutionHostId: pickedHost } : {}),
+      ...(launchOverrides ? { launchOverrides } : {}),
       launchSource: 'unknown'
     }) !== null
   )

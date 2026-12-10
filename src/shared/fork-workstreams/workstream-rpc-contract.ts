@@ -1,3 +1,4 @@
+import { AgentLaunchOptionSelectionParam } from '../rpc-contract/agent-launch-option-selection'
 import { z } from 'zod'
 import { ruleScopeSchema } from '../avatar/avatar-schema'
 import type { WorkspaceKey } from '../folder-workspace-types'
@@ -172,7 +173,18 @@ export const workstreamListResult = z.object({ workstreams: z.array(workstreamSu
 export const workstreamGetParams = z.object({ id: optionalIdParam })
 export const workstreamGetResult = z.object({
   workstream: workstreamSchema,
-  liveWorkerCount: z.number().int().min(0)
+  liveWorkerCount: z.number().int().min(0),
+  stalledWorkers: z
+    .array(
+      z.object({
+        dispatchId: z.string(),
+        paneKey: z.string().nullable(),
+        sessionId: z.string().optional(),
+        quietMinutes: z.number().int().min(0),
+        handle: z.string().nullable()
+      })
+    )
+    .optional()
 })
 
 export const workstreamReadDocParams = z.object({
@@ -186,6 +198,7 @@ export const workstreamCreateParams = z.object({
   tracker: trackerRefSchema.optional(),
   orchestratorAgent: z.string(),
   orchestratorModel: z.string().optional(),
+  orchestratorLaunchOverrides: AgentLaunchOptionSelectionParam.optional(),
   pipelineId: z.string().nullable().optional(),
   anchorRepoId: z.string().nullable().optional()
 })

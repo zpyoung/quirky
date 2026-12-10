@@ -50,6 +50,13 @@ export abstract class BrowserManagerRegistration extends BrowserManagerGuestPoli
       return false
     }
 
+    // Why: dispose before updating the renderer map so an active swipe clears on the previous renderer.
+    const previousShortcutCleanup = this.shortcutForwardingCleanupByTabId.get(browserTabId)
+    if (previousShortcutCleanup) {
+      this.shortcutForwardingCleanupByTabId.delete(browserTabId)
+      previousShortcutCleanup()
+    }
+
     const previousWebContentsId = this.webContentsIdByTabId.get(browserTabId)
     if (previousWebContentsId !== undefined && previousWebContentsId !== webContentsId) {
       if (options?.retainPreviousGuestPolicies) {
@@ -72,12 +79,17 @@ export abstract class BrowserManagerRegistration extends BrowserManagerGuestPoli
       this.worktreeIdByTabId.set(browserTabId, worktreeId)
     }
     this.certificateTrustController?.onGuestRegistered(webContentsId, browserTabId)
+    // Earlier audio events had no page; this report also cues the renderer to re-apply a tab's mute.
+    this.notifyAudioStateChanged(browserTabId, guest.isCurrentlyAudible())
+    this.siteDisplayController?.onGuestRegistered(guest, sessionProfileId ?? null)
 
     this.setupContextMenu(browserTabId, guest)
     this.setupGrabShortcut(browserTabId, guest)
     this.setupShortcutForwarding(browserTabId, guest)
     this.setupMouseWheelZoomForwarding(browserTabId, guest)
+    this.setupTargetUrlForwarding(browserTabId, guest)
     this.flushPendingLoadFailure(browserTabId, webContentsId)
+    this.flushPendingLoadStall(browserTabId, webContentsId)
     this.flushPendingPermissionEvents(browserTabId, webContentsId)
     this.flushPendingPopupEvents(browserTabId, webContentsId)
     this.flushPendingDownloadRequests(browserTabId, webContentsId)
@@ -101,6 +113,8 @@ export abstract class BrowserManagerRegistration extends BrowserManagerGuestPoli
     // Why: teardown mid-grab must cancel it so the renderer gets a signal, not a dangling Promise.
     this.cancelGrabOp(browserTabId, 'evicted')
     cancelBrowserPagePrompts(browserTabId)
+    this.notifyAudioStateChanged(browserTabId, false)
+    this.agentActivity.end(browserTabId)
 
     // Why: remove attachGuestPolicies listeners so their guest-WebContents closures don't block GC.
     const guestWebContentsId = this.webContentsIdByTabId.get(browserTabId)
@@ -128,6 +142,8 @@ export abstract class BrowserManagerRegistration extends BrowserManagerGuestPoli
       mouseWheelZoomCleanup()
       this.mouseWheelZoomCleanupByTabId.delete(browserTabId)
     }
+    this.targetUrlCleanupByTabId.get(browserTabId)?.()
+    this.targetUrlCleanupByTabId.delete(browserTabId)
     let hasActiveDownloads = false
     for (const [downloadId, download] of this.downloadsById.entries()) {
       if (download.browserTabId === browserTabId && !download.terminalEvent) {
@@ -186,6 +202,7 @@ export abstract class BrowserManagerRegistration extends BrowserManagerGuestPoli
     this.attachGuestPolicies(guest)
     const previousWebContentsId = this.webContentsIdByTabId.get(browserPageId)
     if (previousWebContentsId !== undefined && previousWebContentsId !== webContentsId) {
+      this.cancelGrabOp(browserPageId, 'evicted')
       this.retireStaleGuestWebContents(previousWebContentsId)
       this.viewportPresetByTabId.delete(browserPageId)
       this.viewportScrollStateByTabId.delete(browserPageId)
@@ -197,6 +214,7 @@ export abstract class BrowserManagerRegistration extends BrowserManagerGuestPoli
       this.worktreeIdByTabId.set(browserPageId, worktreeId)
     }
     this.certificateTrustController?.onGuestRegistered(webContentsId, browserPageId)
+    this.siteDisplayController?.onGuestRegistered(guest, sessionProfileId ?? null)
     return true
   }
 
@@ -209,6 +227,9 @@ export abstract class BrowserManagerRegistration extends BrowserManagerGuestPoli
     browserDownloadDestinationReservations.clear()
     for (const browserTabId of this.webContentsIdByTabId.keys()) {
       this.unregisterGuest(browserTabId)
+    }
+    for (const guestId of this.policyAttachedGuestIds) {
+      this.releaseAgentLead(guestId)
     }
     this.policyAttachedGuestIds.clear()
     this.offscreenGuestIds.clear()
@@ -227,12 +248,15 @@ export abstract class BrowserManagerRegistration extends BrowserManagerGuestPoli
     this.cdpUserAgentOverrideStateByGuestId.clear()
     this.pendingNavigationByGuestId.clear()
     this.pendingLoadFailuresByGuestId.clear()
+    this.pendingLoadStallsByGuestId.clear()
+    this.loadStallPageIdByGuestId.clear()
     this.loadErrorsByGuestId.clear()
     this.clearedLoadErrorsByGuestId.clear()
     this.pendingPermissionEventsByGuestId.clear()
     this.pendingPopupEventsByGuestId.clear()
     this.pendingDownloadIdsByGuestId.clear()
     this.mouseWheelZoomCleanupByTabId.clear()
+    this.targetUrlCleanupByTabId.clear()
     this.annotationViewportBridgeOpsByTabId.clear()
   }
 }

@@ -7,12 +7,14 @@ import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { createServer, connect, type Server } from 'node:net'
 import { DaemonServer } from './daemon-server'
+import { selectDaemonEndpoint } from './daemon-endpoint-generation'
 import { getDaemonPidPath, serializeDaemonPidFile } from './daemon-spawner'
 import type { SocketProbeOutcome } from './daemon-endpoint-probe'
 import {
   checkDaemonHealth,
   checkDaemonHealthWithCoverage,
   E2E_FORCE_DAEMON_HEALTH_UNREACHABLE_ENV,
+  getMacDaemonSystemResolverHealth,
   healthCheckDaemon
 } from './daemon-health'
 import { killStaleDaemon } from './daemon-stale-kill'
@@ -25,6 +27,15 @@ import {
 } from './daemon-process-start-time'
 import { parseDaemonPidFile } from './daemon-pid-file-parse'
 import type { SubprocessHandle } from './session-subprocess-handle'
+import type * as ResolverHealthModule from '../network/macos-system-resolver-health'
+import type { SystemResolverHealth } from './types'
+
+const readResolverHealthMock = vi.hoisted(() => vi.fn<() => Promise<SystemResolverHealth>>())
+
+vi.mock('../network/macos-system-resolver-health', async (importOriginal) => ({
+  ...(await importOriginal<typeof ResolverHealthModule>()),
+  readCurrentProcessMacSystemResolverHealth: readResolverHealthMock
+}))
 
 function createMockSubprocess(): SubprocessHandle {
   return {
@@ -241,6 +252,72 @@ describe('daemon health', () => {
     } finally {
       await closeServer(server)
     }
+  })
+
+  describe('macOS resolver health probe', () => {
+    beforeEach(() => {
+      vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
+    })
+
+    afterEach(() => {
+      vi.useRealTimers()
+      readResolverHealthMock.mockReset()
+      vi.restoreAllMocks()
+    })
+
+    it('answers concurrent probes instead of evicting each other', async () => {
+      // hold every answer until all three probes are live so their control sockets overlap
+      const releaseProbes: (() => void)[] = []
+      readResolverHealthMock.mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            releaseProbes.push(() => resolve('healthy'))
+            if (releaseProbes.length === 3) {
+              releaseProbes.forEach((release) => release())
+            }
+          })
+      )
+      const server = new DaemonServer({
+        socketPath,
+        tokenPath,
+        spawnSubprocess: () => createMockSubprocess()
+      })
+      await server.start()
+
+      try {
+        const results = await Promise.all([
+          getMacDaemonSystemResolverHealth(socketPath, tokenPath),
+          getMacDaemonSystemResolverHealth(socketPath, tokenPath),
+          getMacDaemonSystemResolverHealth(socketPath, tokenPath)
+        ])
+        expect(results).toEqual(['healthy', 'healthy', 'healthy'])
+      } finally {
+        await server.shutdown()
+      }
+    })
+
+    it('settles as unknown when the daemon closes the probe socket', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      writeFileSync(tokenPath, 'token', { mode: 0o600 })
+      const server = createServer((socket) => {
+        socket.once('data', () => {
+          socket.write(`${JSON.stringify({ type: 'hello', ok: true })}\n`)
+          socket.once('data', () => socket.end())
+        })
+      })
+      await new Promise<void>((resolve, reject) => {
+        server.once('error', reject)
+        server.listen(socketPath, resolve)
+      })
+
+      try {
+        await expect(getMacDaemonSystemResolverHealth(socketPath, tokenPath)).resolves.toBe(
+          'unknown'
+        )
+      } finally {
+        await closeServer(server)
+      }
+    })
   })
 })
 
@@ -524,38 +601,59 @@ describe('killStaleDaemon ownership decisions', () => {
     }
   )
 
-  it('preserves a daemon that cannot be proven dead', async () => {
-    const record = serializeDaemonPidFile({
-      pid: process.pid,
-      startedAtMs: null,
-      launchNonce: 'live-owner'
-    })
-    writeFileSync(getDaemonPidPath(dir), record, { mode: 0o600 })
-    const killSpy = vi.spyOn(process, 'kill').mockImplementation(() => {
-      throw Object.assign(new Error('operation not permitted'), { code: 'EPERM' })
-    })
+  it.each([
+    { appVersion: null, outcome: 'unknown' },
+    { appVersion: '2026.1210.0', outcome: 'missing' }
+  ] as const)(
+    'preserves a daemon that cannot be proven dead (release $appVersion, endpoint $outcome)',
+    async ({ appVersion, outcome }) => {
+      selectDaemonEndpoint(dir, appVersion)
+      const record = serializeDaemonPidFile({
+        pid: process.pid,
+        startedAtMs: null,
+        launchNonce: 'live-owner'
+      })
+      writeFileSync(getDaemonPidPath(dir), record, { mode: 0o600 })
+      const killSpy = vi.spyOn(process, 'kill').mockImplementation(() => {
+        throw Object.assign(new Error('operation not permitted'), { code: 'EPERM' })
+      })
 
-    try {
-      await expect(
-        killStaleDaemon(dir, socketPath, tokenPath, undefined, {
-          probeEndpoint: async () => 'unknown'
-        })
-      ).resolves.toEqual({ killed: false, liveOwnerSurvived: true })
-      expect(readFileSync(getDaemonPidPath(dir), 'utf8')).toBe(record)
-    } finally {
-      killSpy.mockRestore()
+      try {
+        await expect(
+          killStaleDaemon(dir, socketPath, tokenPath, undefined, {
+            probeEndpoint: async () => outcome
+          })
+        ).resolves.toEqual({ killed: false, liveOwnerSurvived: true })
+        expect(readFileSync(getDaemonPidPath(dir), 'utf8')).toBe(record)
+        expect(killSpy.mock.calls.every(([, signal]) => signal === 0)).toBe(true)
+      } finally {
+        killSpy.mockRestore()
+        selectDaemonEndpoint(dir, null)
+      }
     }
-  })
+  )
 
-  it('removes a malformed pid record', async () => {
-    writeFileSync(getDaemonPidPath(dir), '{truncated', { mode: 0o600 })
+  it.each(['', ' \n', '{truncated'])(
+    'reclaims %j only once the endpoint is dead',
+    async (record) => {
+      const pidPath = getDaemonPidPath(dir)
+      writeFileSync(pidPath, record, { mode: 0o600 })
+      for (const outcome of ['connected', 'unknown'] as const) {
+        await expect(
+          killStaleDaemon(dir, socketPath, tokenPath, undefined, {
+            probeEndpoint: async () => outcome
+          })
+        ).resolves.toEqual({ killed: false, liveOwnerSurvived: true })
+        expect(readFileSync(pidPath, 'utf8')).toBe(record)
+      }
 
-    await killStaleDaemon(dir, socketPath, tokenPath, undefined, {
-      probeEndpoint: async () => 'missing'
-    })
+      await killStaleDaemon(dir, socketPath, tokenPath, undefined, {
+        probeEndpoint: async () => 'missing'
+      })
 
-    expect(existsSync(getDaemonPidPath(dir))).toBe(false)
-  })
+      expect(existsSync(getDaemonPidPath(dir))).toBe(false)
+    }
+  )
 
   it('removes a legacy bare-integer pid record', async () => {
     writeFileSync(getDaemonPidPath(dir), String(999_999), { mode: 0o600 })

@@ -4,7 +4,7 @@
   "family": "session.browser-tab-create",
   "namedDeltas": [],
   "values": {
-    "0126fcbbbea0": {
+    "072a6d7aaf0b": {
       "name": "browser.tabCreate#1",
       "ordinal": 1,
       "args": [
@@ -16,43 +16,7 @@
           "name": "params",
           "value": {
             "activate": true,
-            "url": "https://example.com/",
-            "worktree": "id:workspace-1"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "timeoutMs": 30000
-          }
-        }
-      ],
-      "settlement": {
-        "status": "fulfilled",
-        "startedAt": 0,
-        "settledAt": 0,
-        "value": {
-          "id": "frame-1",
-          "ok": true,
-          "result": {
-            "error": "inner refused",
-            "ok": false
-          }
-        }
-      }
-    },
-    "0848f676dd74": {
-      "name": "browser.tabCreate#1",
-      "ordinal": 1,
-      "args": [
-        {
-          "name": "method",
-          "value": "browser.tabCreate"
-        },
-        {
-          "name": "params",
-          "value": {
-            "activate": true,
+            "page": "00000000-0000-4000-8000-000000000001",
             "url": "https://example.com/",
             "worktree": "id:workspace-1"
           }
@@ -86,7 +50,7 @@
         "$rpc": "null"
       }
     },
-    "1c09d93a111a": {
+    "14ae016c82ae": {
       "name": "browser.tabCreate#1",
       "ordinal": 1,
       "args": [
@@ -98,50 +62,7 @@
           "name": "params",
           "value": {
             "activate": true,
-            "url": "https://example.com/",
-            "worktree": "id:workspace-1"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "timeoutMs": 30000
-          }
-        }
-      ],
-      "settlement": {
-        "status": "fulfilled",
-        "startedAt": 0,
-        "settledAt": 0,
-        "value": {
-          "error": {
-            "code": "refused",
-            "message": "outer refused"
-          },
-          "id": "frame-1",
-          "ok": false
-        }
-      }
-    },
-    "1d5503a7e274": {
-      "name": "toast",
-      "ordinal": 3,
-      "value": {
-        "message": "Unknown method"
-      }
-    },
-    "20aae2d43214": {
-      "name": "browser.tabCreate#1",
-      "ordinal": 1,
-      "args": [
-        {
-          "name": "method",
-          "value": "browser.tabCreate"
-        },
-        {
-          "name": "params",
-          "value": {
-            "activate": true,
+            "page": "00000000-0000-4000-8000-000000000001",
             "url": "https://example.com/",
             "worktree": "id:workspace-1"
           }
@@ -169,7 +90,14 @@
         }
       }
     },
-    "4a842fa3c9c1": {
+    "1d5503a7e274": {
+      "name": "toast",
+      "ordinal": 3,
+      "value": {
+        "message": "Unknown method"
+      }
+    },
+    "33759918abe5": {
       "name": "browser.tabCreate#1",
       "ordinal": 1,
       "args": [
@@ -181,6 +109,45 @@
           "name": "params",
           "value": {
             "activate": true,
+            "page": "00000000-0000-4000-8000-000000000001",
+            "url": "https://example.com/",
+            "worktree": "id:workspace-1"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "timeoutMs": 30000
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "error": {
+            "code": "refused",
+            "message": "outer refused"
+          },
+          "id": "frame-1",
+          "ok": false
+        }
+      }
+    },
+    "390b90ebd378": {
+      "name": "browser.tabCreate#1",
+      "ordinal": 1,
+      "args": [
+        {
+          "name": "method",
+          "value": "browser.tabCreate"
+        },
+        {
+          "name": "params",
+          "value": {
+            "activate": true,
+            "page": "00000000-0000-4000-8000-000000000001",
             "url": "https://example.com/",
             "worktree": "id:workspace-1"
           }
@@ -200,7 +167,7 @@
           "id": "frame-1",
           "ok": true,
           "result": {
-            "browserPageId": "page-1"
+            "$rpc": "null"
           }
         }
       }
@@ -225,7 +192,7 @@
         "$rpc": "null"
       }
     },
-    "6e66950b7e8a": {
+    "64c7ca043b33": {
       "name": "browser.tabCreate#1",
       "ordinal": 1,
       "args": [
@@ -237,6 +204,133 @@
           "name": "params",
           "value": {
             "activate": true,
+            "page": "00000000-0000-4000-8000-000000000001",
+            "url": "https://example.com/",
+            "worktree": "id:workspace-1"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "timeoutMs": 30000
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "id": "frame-1",
+          "ok": true,
+          "result": {
+            "error": "inner refused",
+            "ok": false
+          }
+        }
+      }
+    },
+    "7ed3d39f0607": {
+      "status": "fulfilled",
+      "startedAt": 0,
+      "settledAt": 0,
+      "value": false
+    },
+    "84e5ca07cb7a": {
+      "status": "fulfilled",
+      "startedAt": 0,
+      "settledAt": 0,
+      "value": true
+    },
+    "9744697e6cb8": {
+      "name": "toast",
+      "ordinal": 3,
+      "value": {
+        "message": "transport failure"
+      }
+    },
+    "9fbe59f6bbce": {
+      "name": "browser.tabCreate#1",
+      "ordinal": 1,
+      "args": [
+        {
+          "name": "method",
+          "value": "browser.tabCreate"
+        },
+        {
+          "name": "params",
+          "value": {
+            "activate": true,
+            "page": "00000000-0000-4000-8000-000000000001",
+            "url": "https://example.com/",
+            "worktree": "id:workspace-1"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "timeoutMs": 30000
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "id": "frame-1",
+          "ok": true
+        }
+      }
+    },
+    "a018b79b0b32": {
+      "name": "browser.tabCreate#1",
+      "ordinal": 1,
+      "args": [
+        {
+          "name": "method",
+          "value": "browser.tabCreate"
+        },
+        {
+          "name": "params",
+          "value": {
+            "activate": true,
+            "page": "00000000-0000-4000-8000-000000000001",
+            "url": "https://example.com/",
+            "worktree": "id:workspace-1"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "timeoutMs": 30000
+          }
+        }
+      ],
+      "settlement": {
+        "status": "rejected",
+        "startedAt": 0,
+        "settledAt": 0,
+        "error": {
+          "category": "Error",
+          "message": "",
+          "isRpcDeliveryUnknown": true
+        }
+      }
+    },
+    "a0418d09ae48": {
+      "name": "browser.tabCreate#1",
+      "ordinal": 1,
+      "args": [
+        {
+          "name": "method",
+          "value": "browser.tabCreate"
+        },
+        {
+          "name": "params",
+          "value": {
+            "activate": true,
+            "page": "00000000-0000-4000-8000-000000000001",
             "url": "https://example.com/",
             "worktree": "id:workspace-1"
           }
@@ -259,19 +353,7 @@
         }
       }
     },
-    "7ed3d39f0607": {
-      "status": "fulfilled",
-      "startedAt": 0,
-      "settledAt": 0,
-      "value": false
-    },
-    "84e5ca07cb7a": {
-      "status": "fulfilled",
-      "startedAt": 0,
-      "settledAt": 0,
-      "value": true
-    },
-    "8c04a4093021": {
+    "ac0fc081e694": {
       "name": "browser.tabCreate#1",
       "ordinal": 1,
       "args": [
@@ -283,6 +365,7 @@
           "name": "params",
           "value": {
             "activate": true,
+            "page": "00000000-0000-4000-8000-000000000001",
             "url": "https://example.com/",
             "worktree": "id:workspace-1"
           }
@@ -308,13 +391,6 @@
         }
       }
     },
-    "9744697e6cb8": {
-      "name": "toast",
-      "ordinal": 3,
-      "value": {
-        "message": "transport failure"
-      }
-    },
     "b562af7f460c": {
       "createError": "The host sent a reply this app could not read (browser.tabCreate)",
       "creatingBrowser": false,
@@ -323,7 +399,7 @@
         "$rpc": "null"
       }
     },
-    "bdb961e7dfd9": {
+    "b847e52bbacd": {
       "name": "browser.tabCreate#1",
       "ordinal": 1,
       "args": [
@@ -335,6 +411,7 @@
           "name": "params",
           "value": {
             "activate": true,
+            "page": "00000000-0000-4000-8000-000000000001",
             "url": "https://example.com/",
             "worktree": "id:workspace-1"
           }
@@ -366,20 +443,7 @@
         "message": "The host sent a reply this app could not read (browser.tabCreate)"
       }
     },
-    "d574cdcd4bef": {
-      "createError": "",
-      "creatingBrowser": false,
-      "creatingMarkdown": false,
-      "pendingBrowserFocusPageId": {
-        "$rpc": "null"
-      }
-    },
-    "d9a882adde26": {
-      "name": "browser.tabCreate#1",
-      "ordinal": 2,
-      "json": "{\"id\":\"frame-1\",\"deviceToken\":\"recording-device\",\"method\":\"browser.tabCreate\",\"params\":{\"worktree\":\"id:workspace-1\",\"url\":\"https://example.com/\",\"activate\":true}}"
-    },
-    "dbd60af06eac": {
+    "c00cd22f407d": {
       "name": "browser.tabCreate#1",
       "ordinal": 1,
       "args": [
@@ -391,6 +455,7 @@
           "name": "params",
           "value": {
             "activate": true,
+            "page": "00000000-0000-4000-8000-000000000001",
             "url": "https://example.com/",
             "worktree": "id:workspace-1"
           }
@@ -408,14 +473,30 @@
         "settledAt": 0,
         "value": {
           "id": "frame-1",
-          "ok": true
+          "ok": true,
+          "result": {
+            "browserPageId": "page-1"
+          }
         }
+      }
+    },
+    "d574cdcd4bef": {
+      "createError": "",
+      "creatingBrowser": false,
+      "creatingMarkdown": false,
+      "pendingBrowserFocusPageId": {
+        "$rpc": "null"
       }
     },
     "dfb723df461a": {
       "name": "fetch-pending-browser-tabs",
       "ordinal": 5,
       "value": {}
+    },
+    "e36617856d6f": {
+      "name": "browser.tabCreate#1",
+      "ordinal": 2,
+      "json": "{\"id\":\"frame-1\",\"deviceToken\":\"recording-device\",\"method\":\"browser.tabCreate\",\"params\":{\"worktree\":\"id:workspace-1\",\"page\":\"00000000-0000-4000-8000-000000000001\",\"url\":\"https://example.com/\",\"activate\":true}}"
     },
     "e6b6cf30c6ee": {
       "createError": "Unknown method",
@@ -442,76 +523,6 @@
       "value": {
         "message": ""
       }
-    },
-    "f8d713d84895": {
-      "name": "browser.tabCreate#1",
-      "ordinal": 1,
-      "args": [
-        {
-          "name": "method",
-          "value": "browser.tabCreate"
-        },
-        {
-          "name": "params",
-          "value": {
-            "activate": true,
-            "url": "https://example.com/",
-            "worktree": "id:workspace-1"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "timeoutMs": 30000
-          }
-        }
-      ],
-      "settlement": {
-        "status": "rejected",
-        "startedAt": 0,
-        "settledAt": 0,
-        "error": {
-          "category": "Error",
-          "message": "",
-          "isRpcDeliveryUnknown": true
-        }
-      }
-    },
-    "fcc0356b0433": {
-      "name": "browser.tabCreate#1",
-      "ordinal": 1,
-      "args": [
-        {
-          "name": "method",
-          "value": "browser.tabCreate"
-        },
-        {
-          "name": "params",
-          "value": {
-            "activate": true,
-            "url": "https://example.com/",
-            "worktree": "id:workspace-1"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "timeoutMs": 30000
-          }
-        }
-      ],
-      "settlement": {
-        "status": "fulfilled",
-        "startedAt": 0,
-        "settledAt": 0,
-        "value": {
-          "id": "frame-1",
-          "ok": true,
-          "result": {
-            "$rpc": "null"
-          }
-        }
-      }
     }
   },
   "recording": {
@@ -520,8 +531,8 @@
       {
         "id": "session-browser-tab-created.normal:created",
         "observation": {
-          "sender": ["4a842fa3c9c1"],
-          "payloads": ["d9a882adde26"],
+          "sender": ["c00cd22f407d"],
+          "payloads": ["e36617856d6f"],
           "settlements": {
             "browser": "84e5ca07cb7a"
           },
@@ -532,8 +543,8 @@
       {
         "id": "session-browser-tab-created.result-absent:created",
         "observation": {
-          "sender": ["dbd60af06eac"],
-          "payloads": ["d9a882adde26"],
+          "sender": ["9fbe59f6bbce"],
+          "payloads": ["e36617856d6f"],
           "settlements": {
             "browser": "7ed3d39f0607"
           },
@@ -544,8 +555,8 @@
       {
         "id": "session-browser-tab-created.result-null:created",
         "observation": {
-          "sender": ["fcc0356b0433"],
-          "payloads": ["d9a882adde26"],
+          "sender": ["390b90ebd378"],
+          "payloads": ["e36617856d6f"],
           "settlements": {
             "browser": "7ed3d39f0607"
           },
@@ -556,8 +567,8 @@
       {
         "id": "session-browser-tab-created.inner-ok-missing:created",
         "observation": {
-          "sender": ["bdb961e7dfd9"],
-          "payloads": ["d9a882adde26"],
+          "sender": ["b847e52bbacd"],
+          "payloads": ["e36617856d6f"],
           "settlements": {
             "browser": "84e5ca07cb7a"
           },
@@ -568,8 +579,8 @@
       {
         "id": "session-browser-tab-created.inner-false-string-error:created",
         "observation": {
-          "sender": ["0126fcbbbea0"],
-          "payloads": ["d9a882adde26"],
+          "sender": ["64c7ca043b33"],
+          "payloads": ["e36617856d6f"],
           "settlements": {
             "browser": "84e5ca07cb7a"
           },
@@ -580,8 +591,8 @@
       {
         "id": "session-browser-tab-created.inner-false-object-error:created",
         "observation": {
-          "sender": ["20aae2d43214"],
-          "payloads": ["d9a882adde26"],
+          "sender": ["14ae016c82ae"],
+          "payloads": ["e36617856d6f"],
           "settlements": {
             "browser": "84e5ca07cb7a"
           },
@@ -592,8 +603,8 @@
       {
         "id": "session-browser-tab-created.outer-refused:created",
         "observation": {
-          "sender": ["1c09d93a111a"],
-          "payloads": ["d9a882adde26"],
+          "sender": ["33759918abe5"],
+          "payloads": ["e36617856d6f"],
           "settlements": {
             "browser": "7ed3d39f0607"
           },
@@ -604,8 +615,8 @@
       {
         "id": "session-browser-tab-created.outer-refused-no-message:created",
         "observation": {
-          "sender": ["0848f676dd74"],
-          "payloads": ["d9a882adde26"],
+          "sender": ["072a6d7aaf0b"],
+          "payloads": ["e36617856d6f"],
           "settlements": {
             "browser": "7ed3d39f0607"
           },
@@ -616,8 +627,8 @@
       {
         "id": "session-browser-tab-created.method-not-found:created",
         "observation": {
-          "sender": ["8c04a4093021"],
-          "payloads": ["d9a882adde26"],
+          "sender": ["ac0fc081e694"],
+          "payloads": ["e36617856d6f"],
           "settlements": {
             "browser": "7ed3d39f0607"
           },
@@ -628,8 +639,8 @@
       {
         "id": "session-browser-tab-created.transport-rejection:created",
         "observation": {
-          "sender": ["6e66950b7e8a"],
-          "payloads": ["d9a882adde26"],
+          "sender": ["a0418d09ae48"],
+          "payloads": ["e36617856d6f"],
           "settlements": {
             "browser": "7ed3d39f0607"
           },
@@ -640,8 +651,8 @@
       {
         "id": "session-browser-tab-created.transport-rejection-no-message:created",
         "observation": {
-          "sender": ["f8d713d84895"],
-          "payloads": ["d9a882adde26"],
+          "sender": ["a018b79b0b32"],
+          "payloads": ["e36617856d6f"],
           "settlements": {
             "browser": "7ed3d39f0607"
           },

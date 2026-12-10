@@ -44,12 +44,14 @@ describe('github.prForBranch refresh reason', () => {
       undefined,
       undefined,
       undefined,
-      'manual'
+      'manual',
+      undefined
     )
     expect(runtime.getRepoPRForBranch).toHaveBeenNthCalledWith(
       2,
       'repo-1',
       'feature/legacy',
+      undefined,
       undefined,
       undefined,
       undefined,
@@ -60,6 +62,7 @@ describe('github.prForBranch refresh reason', () => {
       3,
       'repo-1',
       'feature/future',
+      undefined,
       undefined,
       undefined,
       undefined,

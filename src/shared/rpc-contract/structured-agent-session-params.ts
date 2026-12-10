@@ -25,6 +25,7 @@ import { z } from 'zod'
 import { isAgentSessionSurfaceTabId } from '../agent-session-surface-tab-id'
 import { isAgentSessionOptions } from '../agent-session-record'
 import { isStructuredAgentId } from '../agent-session-provider-handle-encoding'
+import { MAX_QUEUE_BATCH_MESSAGES } from '../agent-session-queue-batch'
 import { normalizeExecutionHostId } from '../execution-host'
 import {
   AGENT_SESSION_QUESTION_ANSWER_MAX_BYTES,
@@ -143,6 +144,7 @@ export const SendParams = z
      *  older host refuses it: clients send it only when `agent-session.queued-messages.v1` is
      *  advertised. Participates in the operation fingerprint, never the body fingerprint. */
     delivery: z.literal('queue-if-active').optional(),
+    queuedAgent: StructuredAgent.optional(),
     /** The composer's choices for the turn this message starts, kept with the message until it is
      *  dispatched. Sent only when `agent-session.send-options.v1` is advertised. Operation fingerprint only. */
     options: AgentSessionOptions.optional(),
@@ -214,6 +216,23 @@ export const QueuedMessageActionParams = z
 /** `agentSession.queuedMessagesResume`: ends the queue's pause (a Stop's, or a
  *  restart's) so the cards send again. Gated like the draft actions above. */
 export const QueuedMessagesResumeParams = z.object({ envelope: MutationEnvelope }).strict()
+
+export const QueuedMessagesSendAllParams = z
+  .object({
+    envelope: MutationEnvelope,
+    entries: z
+      .array(
+        z
+          .object({
+            messageId: Identifier('Invalid queued message id'),
+            fingerprint: Identifier('Invalid queued message fingerprint')
+          })
+          .strict()
+      )
+      .min(2)
+      .max(MAX_QUEUE_BATCH_MESSAGES)
+  })
+  .strict()
 
 export const RespondParams = z
   .object({
@@ -300,12 +319,35 @@ export const AgentSessionForkParams = z
   .object({
     envelope: MutationEnvelope,
     fromItemId: Identifier('Invalid item id').optional(),
+    completed: z
+      .object({
+        throughItemId: Identifier('Invalid response id').optional(),
+        sideQuestion: z
+          .string()
+          .refine(
+            (text) => Buffer.byteLength(text, 'utf8') <= MAX_PROMPT_BYTES,
+            'Question is too long'
+          )
+          .optional()
+      })
+      .strict()
+      .optional(),
     title: z.string().min(1).max(MAX_TITLE_LENGTH).optional()
   })
   .strict()
+export type AgentSessionCompletedFork = NonNullable<
+  z.infer<typeof AgentSessionForkParams>['completed']
+>
+export type AgentSessionForkFailure =
+  | 'unsupported'
+  | 'busy'
+  | 'no-response'
+  | 'original-unavailable'
+  | 'failed'
+  | 'unconfirmed'
 export type AgentSessionForkResult =
-  | { ok: true; sessionId: string }
-  | { ok: false; reason: 'unsupported' | 'busy' | 'failed' }
+  | { ok: true; sessionId: string; agent?: string; questionAccepted?: boolean }
+  | { ok: false; reason: AgentSessionForkFailure }
 
 /** `agentSession.turnDiff`: one file's patch for a turn's `turn-changes` item. */
 export const AgentSessionTurnDiffParams = OptionsParams.extend({
@@ -375,7 +417,9 @@ export const ModelCatalogParams = z.strictObject({
   waitForListing: z.boolean().optional(),
   // Answer only from what the host has saved; never start a listing. Sent only to a host advertising
   // the saved-only capability: an older one refuses the unknown key.
-  savedOnly: z.boolean().optional()
+  savedOnly: z.boolean().optional(),
+  launchPicker: z.literal(true).optional(),
+  refresh: z.literal(true).optional()
 })
 
 export const ConversationCommandParams = z
@@ -453,3 +497,14 @@ export const RewindCheckpointParams = z
   .strict()
 
 export const UndoRewindFilesParams = z.object({ sessionId: SessionId }).strict()
+
+export const UndoRewindParams = z.discriminatedUnion('action', [
+  z.object({ sessionId: SessionId, action: z.literal('status') }).strict(),
+  z
+    .object({
+      sessionId: SessionId,
+      action: z.literal('restore'),
+      operationId: Identifier('Invalid rewind operation id')
+    })
+    .strict()
+])

@@ -3,6 +3,8 @@ import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-
 import { Check } from 'lucide-react-native'
 import type { AskAnswerSelection, AskPrompt } from '../../../src/shared/native-chat-ask'
 import { colors, radii, spacing, typography } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { TEXT_INPUT_FONT_SIZE } from '../platform/text-input-font-size'
 import { MobileNativeChatCardHeaderAction } from './MobileNativeChatCardHeaderAction'
 import { useMobileNativeChatAskAutoAdvance } from './use-mobile-native-chat-ask-auto-advance'
@@ -32,6 +34,7 @@ export function MobileNativeChatAsk({
   onCancel,
   onCollapse
 }: Props): React.JSX.Element {
+  useMobileColorScheme()
   const [index, setIndex] = useState(0)
   const [selections, setSelections] = useState<number[][]>(() => prompt.questions.map(() => []))
   const [otherText, setOtherText] = useState<string[]>(() => prompt.questions.map(() => ''))
@@ -48,6 +51,9 @@ export function MobileNativeChatAsk({
     }
     const cur = selections[qi] ?? []
     const picked = !cur.includes(optIndex)
+    if (!picked && !multi) {
+      return
+    }
     const chosen = !picked
       ? cur.filter((i) => i !== optIndex)
       : multi
@@ -56,7 +62,7 @@ export function MobileNativeChatAsk({
     const next = selections.map((s, i) => (i === qi ? chosen : s))
     setSelections(next)
     autoAdvance.cancel()
-    if (picked && !multi && optIndex !== OTHER) {
+    if (!multi && optIndex !== OTHER) {
       autoAdvance.schedule(() => void advance(next))
     }
   }
@@ -252,8 +258,11 @@ function OptionRow({
   disabled: boolean
   onPress: () => void
 }): React.JSX.Element {
+  useMobileColorScheme()
   return (
     <Pressable
+      accessibilityRole={multi ? 'checkbox' : 'radio'}
+      accessibilityState={{ checked: selected, disabled }}
       style={[styles.option, selected && styles.optionSelected]}
       disabled={disabled}
       onPress={onPress}
@@ -280,7 +289,7 @@ function OptionRow({
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   card: {
     maxHeight: 380,
     backgroundColor: colors.bgPanel,
@@ -425,4 +434,4 @@ const styles = StyleSheet.create({
   nextTextDisabled: {
     color: colors.textMuted
   }
-})
+}))

@@ -1,9 +1,14 @@
+import { isColdRestoreStartup, paneResumeRecord } from './pane-resume-record'
 import { useAppStore } from '@/store'
+import { hasWorktreeTeardownStarted } from '@/store/slices/worktree-delete-state-types'
+import { hasWorktreeSleepIntent, requestWorktreeWake } from '@/lib/worktree-sleep-intent'
 import { writeTerminalOutput } from '@/lib/pane-manager/pane-terminal-output-scheduler'
-import type { SpawnDeferralReason } from '../../../../../shared/host-spawn-admission'
+import type {
+  RestoreSpawnIntent,
+  SpawnDeferralReason
+} from '../../../../../shared/host-spawn-admission'
 import {
   agentProviderSessionsEqual,
-  isResumableTuiAgent,
   type AgentProviderSessionMetadata,
   type SleepingAgentSessionRecord
 } from '../../../../../shared/agent-session-resume'
@@ -24,11 +29,8 @@ import {
 } from '@/runtime/resume-host-automatic-restores'
 import type { ConnectPanePtySession } from './connect-pane-pty-session'
 import { releaseHiddenAgentResumeHold } from './hidden-agent-resume-deferral'
-import type {
-  ColdRestoreAgentResumeStartup,
-  FreshSpawnOptions,
-  PendingStartupCommand
-} from './fresh-spawn-types'
+import type { FreshSpawnOptions, PendingStartupCommand } from './fresh-spawn-types'
+import { findTerminalTabForPane } from './terminal-tab-id'
 
 const SESSION_RUNNING_ELSEWHERE_NOTICE =
   '\r\n\x1b[2mThis agent session is already running in another tab.\x1b[0m\r\n'
@@ -37,45 +39,8 @@ type DeferredSpawn = {
   reason: SpawnDeferralReason
   startupOverride: PendingStartupCommand | null | undefined
   options: FreshSpawnOptions
-}
-
-function isColdRestoreStartup(
-  startup: PendingStartupCommand | null | undefined
-): startup is ColdRestoreAgentResumeStartup {
-  return Boolean(startup && 'launchConfig' in startup && 'resumeProviderSession' in startup)
-}
-
-/** The record a deferred restore leaves behind, so the session stays listed and resumable even if
- *  this pane goes away before the user opens it. */
-function deferredResumeRecord(
-  session: ConnectPanePtySession,
-  startupOverride: PendingStartupCommand | null | undefined
-): SleepingAgentSessionRecord | null {
-  const coldRestore = isColdRestoreStartup(startupOverride) ? startupOverride : null
-  const agent = coldRestore?.agent ?? session.paneStartup?.launchAgent
-  const providerSession =
-    coldRestore?.resumeProviderSession ?? session.paneStartup?.resumeProviderSession
-  if (!agent || !isResumableTuiAgent(agent) || !providerSession) {
-    return null
-  }
-  const launchConfig = coldRestore?.launchConfig ?? session.paneStartup?.launchConfig
-  const now = Date.now()
-  return {
-    paneKey: session.cacheKey,
-    tabId: session.deps.tabId,
-    worktreeId: session.deps.worktreeId,
-    agent,
-    providerSession,
-    prompt: '',
-    state: 'done',
-    capturedAt: now,
-    updatedAt: now,
-    ...(launchConfig ? { launchConfig } : {}),
-    // Why `quit`: like a quit capture it names a pane that still exists and is unfinished work,
-    // so a sweep never discards it as passive history (a `live` done note is).
-    origin: 'quit',
-    restoreOnTabOpenOnly: true
-  }
+  record: SleepingAgentSessionRecord | null
+  retry?: (intent: RestoreSpawnIntent) => Promise<string | null>
 }
 
 function providerSessionLiveInAnotherPane(resume: SleepingAgentSessionRecord): boolean {
@@ -149,44 +114,96 @@ export function installSpawnDeferredSleep(session: ConnectPanePtySession): void 
   session.pendingSpawnDeferral = null
   session.deferredSpawn = null
 
+  const isCurrent = (deferred: DeferredSpawn): boolean => {
+    const state = useAppStore.getState()
+    return (
+      !session.disposed &&
+      session.deps.paneTransportsRef.current.get(session.pane.id) === session.transport &&
+      !hasWorktreeTeardownStarted(state.deleteStateByWorktreeId?.[session.deps.worktreeId]) &&
+      (findTerminalTabForPane(state, session.deps.worktreeId, session.deps.tabId)?.generation ??
+        0) === session.tabGeneration &&
+      (!deferred.record ||
+        state.sleepingAgentSessionsByPaneKey[deferred.record.paneKey] === deferred.record)
+    )
+  }
+
+  const show = (deferred: DeferredSpawn): void => {
+    session.deferredSpawn = deferred
+    const { reason } = deferred
+    const deferral = {
+      reason,
+      resume: () => {
+        if (session.deferredSpawn === deferred && isCurrent(deferred)) {
+          requestWorktreeWake(session.deps.worktreeId)
+          void session.resumeDeferredSpawn('user-resume')
+        }
+      }
+    }
+    setPaneSpawnDeferral(session.cacheKey, deferral)
+    if (reason === 'paused') {
+      offerHostResume(session, deferral)
+    } else if (reason !== 'sleeping' && !hasWorktreeSleepIntent(session.deps.worktreeId)) {
+      queueDeferredRestoreRetry(
+        session.cacheKey,
+        session.runtimeEnvironmentId ?? null,
+        async () => (await session.resumeDeferredSpawn('automatic-restore')) !== null
+      )
+    }
+  }
+
   session.enterSpawnDeferredSleep = (
     reason: SpawnDeferralReason,
     startupOverride: PendingStartupCommand | null | undefined,
     options: FreshSpawnOptions,
-    visibleAtSpawn: boolean
+    visibleAtSpawn: boolean,
+    retry?: DeferredSpawn['retry']
   ): void => {
-    const record = deferredResumeRecord(session, startupOverride)
-    if (record) {
-      // Why left after a later resume: the next quit capture replaces it, and a pane with a live PTY owns it.
-      useAppStore.getState().rememberSleepingAgentSession(record)
+    const state = useAppStore.getState()
+    const resume = paneResumeRecord(session, startupOverride)
+    const captured = isColdRestoreStartup(startupOverride)
+      ? startupOverride.sleepingRecordEntry?.record
+      : undefined
+    const existing = captured ?? state.sleepingAgentSessionsByPaneKey[session.cacheKey]
+    const record =
+      existing &&
+      (!resume ||
+        (existing.agent === resume.agent &&
+          agentProviderSessionsEqual(
+            resume.agent,
+            existing.providerSession,
+            resume.providerSession
+          )))
+        ? existing
+        : resume
+    if (record && !existing) {
+      state.rememberSleepingAgentSession(record)
     }
-    session.deferredSpawn = { reason, startupOverride, options }
-    const deferral = { reason, resume: () => void session.resumeDeferredSpawn() }
-    setPaneSpawnDeferral(session.cacheKey, deferral)
-    if (reason === 'paused') {
-      // Why no background retry: a crash pause is cleared by the user, not by waiting.
-      offerHostResume(session, deferral)
-    } else {
-      queueDeferredRestoreRetry(
-        session.cacheKey,
-        session.runtimeEnvironmentId ?? null,
-        async () => (await session.resumeDeferredSpawn().catch(() => null)) !== null
-      )
+    const deferred = { reason, startupOverride, options, record, retry }
+    if (!isCurrent(deferred)) {
+      return
     }
-    if (!visibleAtSpawn) {
-      // Why: a pane opened while its hidden restore was in flight resumes as the user's own.
+    show(deferred)
+    if (!visibleAtSpawn && reason !== 'sleeping') {
+      // A reveal that arrived during the hidden attempt is itself a user resume.
       queueMicrotask(() => session.resumeDeferredSpawnOnReveal())
     }
   }
 
-  session.resumeDeferredSpawn = (): Promise<string | null> => {
+  session.resumeDeferredSpawn = async (intent: RestoreSpawnIntent): Promise<string | null> => {
     const deferred: DeferredSpawn | null = session.deferredSpawn
     if (!deferred || session.disposed || session.transport.getPtyId()) {
-      return Promise.resolve(null)
+      return null
+    }
+    cancelDeferredRestoreRetry(session.cacheKey)
+    if (hasWorktreeSleepIntent(session.deps.worktreeId)) {
+      return null
     }
     session.deferredSpawn = null
-    cancelDeferredRestoreRetry(session.cacheKey)
-    const resume = deferredResumeRecord(session, deferred.startupOverride)
+    if (!isCurrent(deferred)) {
+      clearPaneSpawnDeferral(session.cacheKey)
+      return null
+    }
+    const resume = deferred.record
     if (
       resume &&
       (providerSessionLiveInAnotherPane(resume) ||
@@ -197,32 +214,45 @@ export function installSpawnDeferredSleep(session: ConnectPanePtySession): void 
       writeTerminalOutput(session.pane.terminal, SESSION_RUNNING_ELSEWHERE_NOTICE, {
         foreground: session.deps.isVisibleRef.current === true
       })
-      return Promise.resolve(null)
+      return null
     }
     // Why keep the entry while in flight: until the PTY binds, the pane is still the session's
     // owner, and a sweep in between must not start it in another tab.
     const resuming = { reason: deferred.reason, resume: () => {}, resuming: true as const }
     setPaneSpawnDeferral(session.cacheKey, resuming)
-    const settle = (): void => {
+    let ptyId: string | null = null
+    let retryGeneration = session.transportStreamGeneration
+    try {
+      const starting: Promise<string | null> = deferred.retry
+        ? deferred.retry(intent)
+        : session.startFreshSpawn(deferred.startupOverride, {
+            ...deferred.options,
+            resumeSpawnIntent: intent
+          })
+      retryGeneration = session.transportStreamGeneration
+      ptyId = await starting
+    } catch {
+      // A transient owner failure isn't evidence that the conversation was lost.
+    } finally {
       if (getPaneSpawnDeferral(session.cacheKey) === resuming) {
-        clearPaneSpawnDeferral(session.cacheKey)
+        if (
+          !ptyId &&
+          !session.transport.getPtyId() &&
+          retryGeneration === session.transportStreamGeneration &&
+          isCurrent(deferred)
+        ) {
+          show(deferred)
+        } else {
+          clearPaneSpawnDeferral(session.cacheKey)
+        }
       }
     }
-    return session.startFreshSpawn(deferred.startupOverride, deferred.options).then(
-      (ptyId: string | null) => {
-        settle()
-        return ptyId
-      },
-      (error: unknown) => {
-        settle()
-        throw error
-      }
-    )
+    return ptyId
   }
 
   session.resumeDeferredSpawnOnReveal = (): void => {
     if (session.deferredSpawn && session.deps.isVisibleRef.current) {
-      void session.resumeDeferredSpawn()
+      void session.resumeDeferredSpawn('user-resume')
     }
   }
 

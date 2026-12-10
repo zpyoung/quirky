@@ -30,7 +30,8 @@ const browserSession = {
       ) => {
         beforeRequestListener = listener
       }
-    )
+    ),
+    onSendHeaders: vi.fn()
   }
 } as unknown as Electron.Session
 

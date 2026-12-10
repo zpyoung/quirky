@@ -7,7 +7,7 @@ function textSpec(question = 'Q1?', withDefault?: string): AskSpec {
   return { questions: [{ id: 'q1', type: 'text', question, default: withDefault }] }
 }
 
-function paneOrigin(paneKey: string): AskOrigin {
+function paneOrigin(paneKey: string | null): AskOrigin {
   return { paneKey, worktreeId: null }
 }
 
@@ -29,6 +29,29 @@ describe('AskRegistry', () => {
       requestId: 'req_1'
     })
     expect(db.getAsk(askId)).toBeTruthy()
+  })
+
+  it('withdraws live and ended item asks without exposing payloads on reconnect', async () => {
+    const registry = new AskRegistry(db)
+    const ask = async (requestId: string) =>
+      (await registry.register(textSpec('Private question'), paneOrigin(null), { requestId })).askId
+    const live = await ask('bot-ask:item:live')
+    const ended = await ask('bot-ask:item:ended')
+    const unrelated = await ask('bot-ask:item-longer:live')
+    registry.updatePartial(live, { q1: { value: 'Private draft' } })
+    registry.answer(ended, { q1: { value: 'Private answer', source: 'input' } }, [])
+    const seq = db.currentSeq()
+    const waiting = registry.waitChunk(live, 60_000, new AbortController().signal)
+
+    const scope = { requestIdPrefix: 'bot-ask:item:' }
+    expect(registry.purgeAsks(scope)).toEqual(new Set([live, ended]))
+    await expect(waiting).resolves.toMatchObject({ status: 'unavailable', answers: {} })
+    expect(registry.listOpen().map((entry) => entry.askId)).toEqual([unrelated])
+    const replay = db.listSinceSeq(seq)
+    expect(replay.map((row) => row.status)).toEqual(['unavailable', 'unavailable'])
+    expect(JSON.stringify(replay)).not.toContain('Private')
+    expect(registry.purgeAsks(scope)).toEqual(new Set([live, ended]))
+    expect(db.currentSeq()).toBe(replay.at(-1)?.seq)
   })
 
   describe('getEpoch', () => {

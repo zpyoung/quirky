@@ -4,43 +4,37 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { setLocalRuntimeCapabilitiesForTests } from '@/runtime/local-runtime-capabilities'
 import { QuickLaunchAgentMenuItems } from './QuickLaunchButton'
 
-const {
-  shortcutLabelMock,
-  storeState,
-  openSettingsPageMock,
-  openSettingsTargetMock,
-  useDetectedAgentsMock
-} = vi.hoisted(() => ({
-  shortcutLabelMock: vi.fn<() => string | null>(),
-  storeState: {
-    settings: {
-      defaultTuiAgent: 'codex' as 'claude' | 'codex' | 'gemini' | 'blank' | null,
-      disabledTuiAgents: [] as string[]
+const { storeState, openSettingsPageMock, openSettingsTargetMock, useDetectedAgentsMock } =
+  vi.hoisted(() => ({
+    storeState: {
+      settings: {
+        defaultTuiAgent: 'codex' as 'claude' | 'codex' | 'gemini' | 'blank' | null,
+        disabledTuiAgents: [] as string[]
+      },
+      runtimeStatusByEnvironmentId: new Map(),
+      detectedAgentIds: null,
+      localDetectedAgentIdsByContext: {},
+      remoteDetectedAgentIds: {},
+      runtimeDetectedAgentIds: {},
+      worktreesByRepo: {} as Record<string, unknown[]>,
+      repos: [] as unknown[],
+      openSettingsPage: vi.fn(),
+      openSettingsTarget: vi.fn()
     },
-    runtimeStatusByEnvironmentId: new Map(),
-    detectedAgentIds: null,
-    localDetectedAgentIdsByContext: {},
-    remoteDetectedAgentIds: {},
-    runtimeDetectedAgentIds: {},
-    worktreesByRepo: {} as Record<string, unknown[]>,
-    repos: [] as unknown[],
-    openSettingsPage: vi.fn(),
-    openSettingsTarget: vi.fn()
-  },
-  openSettingsPageMock: vi.fn(),
-  openSettingsTargetMock: vi.fn(),
-  useDetectedAgentsMock: vi.fn((): { detectedIds: string[] | null; detectionFailed?: boolean } => ({
-    detectedIds: ['claude', 'codex', 'gemini']
+    openSettingsPageMock: vi.fn(),
+    openSettingsTargetMock: vi.fn(),
+    useDetectedAgentsMock: vi.fn(
+      (): { detectedIds: string[] | null; detectionFailed?: boolean } => ({
+        detectedIds: ['claude', 'codex', 'gemini']
+      })
+    )
   }))
-}))
 
 vi.mock('@/hooks/useDetectedAgents', () => ({
   useDetectedAgents: useDetectedAgentsMock
 }))
 
-vi.mock('@/hooks/useShortcutLabel', () => ({
-  useOptionalShortcutLabel: shortcutLabelMock
-}))
+vi.mock('./NewAgentLaunchMenu', () => ({ NewAgentLaunchMenu: () => null }))
 
 vi.mock('@/store', () => {
   const useAppStore = Object.assign(
@@ -118,18 +112,7 @@ function renderAgentMenuItems(): string {
   )
 }
 
-function rowMarkup(html: string, label: string): string {
-  const start = html.indexOf(`title="Launch ${label} in a new terminal"`)
-  expect(start).toBeGreaterThanOrEqual(0)
-  const end = html.indexOf('</div>', start)
-  expect(end).toBeGreaterThan(start)
-
-  return html.slice(start, end)
-}
-
 beforeEach(() => {
-  shortcutLabelMock.mockReset()
-  shortcutLabelMock.mockReturnValue(null)
   useDetectedAgentsMock.mockClear()
   openSettingsPageMock.mockReset()
   openSettingsTargetMock.mockReset()
@@ -144,34 +127,6 @@ beforeEach(() => {
 })
 
 describe('QuickLaunchAgentMenuItems', () => {
-  it('lists the Chat row first, disabled with its reason, above the agents', () => {
-    const html = renderAgentMenuItems()
-
-    expect(html).toContain('No chat on this host')
-    expect(html.indexOf('No chat on this host')).toBeLessThan(
-      html.indexOf('title="Launch Claude in a new terminal"')
-    )
-  })
-
-  it('renders the new-agent shortcut next to the configured default agent only', () => {
-    shortcutLabelMock.mockReturnValue('⌘⌥T')
-
-    const html = renderAgentMenuItems()
-
-    expect(html.match(/data-dropdown-shortcut="true"/g) ?? []).toHaveLength(1)
-    expect(rowMarkup(html, 'Codex')).toContain('⌘⌥T')
-    expect(rowMarkup(html, 'Claude')).not.toContain('⌘⌥T')
-    expect(rowMarkup(html, 'Gemini')).not.toContain('⌘⌥T')
-  })
-
-  it('hides the default-agent shortcut when the action is unbound', () => {
-    shortcutLabelMock.mockReturnValue(null)
-
-    const html = renderAgentMenuItems()
-
-    expect(html).not.toContain('data-dropdown-shortcut="true"')
-  })
-
   it('routes agent detection to the worktree-owning runtime host, not the local client', () => {
     // Repro for the "Remote Server lists local agents" bug: a worktree owned by
     // a paired runtime must probe that runtime, never the client's PATH.
@@ -232,15 +187,5 @@ describe('QuickLaunchAgentMenuItems', () => {
 
     expect(html).toContain('reach this workspace')
     expect(html).not.toContain('No agents detected')
-  })
-
-  it('does not label an auto-picked or blank default as configured', () => {
-    shortcutLabelMock.mockReturnValue('⌘⌥T')
-
-    storeState.settings.defaultTuiAgent = null
-    expect(renderAgentMenuItems()).not.toContain('data-dropdown-shortcut="true"')
-
-    storeState.settings.defaultTuiAgent = 'blank'
-    expect(renderAgentMenuItems()).not.toContain('data-dropdown-shortcut="true"')
   })
 })

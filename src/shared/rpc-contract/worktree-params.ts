@@ -12,7 +12,11 @@ import {
 import { RUNTIME_NAVIGATION_TARGETS } from '../runtime-navigation'
 import { WorkspaceLinkedItemSchema } from '../workspace-linked-item-schema'
 import { WorkspaceAttachmentsSchema } from '../workspace-attachment-schema'
-import { DiffCommentSchema, MobileDiffReviewSchema } from '../diff-comment-schema'
+import {
+  DiffCommentChangesSchema,
+  DiffCommentSchema,
+  MobileDiffReviewSchema
+} from '../diff-comment-schema'
 import { TaskSourceContextSchema } from '../task-source-context-schema'
 import { isWorkspaceLinkedItemSourceContextMatch } from '../workspace-linked-item-source-context'
 import { UNREAD_SOURCES } from '../worktree/unread-source'
@@ -73,8 +77,12 @@ export const WorktreeTeardownMissingTerminalsParams = WorktreeDetectedListParams
 export const WorktreePsParams = z.object({
   limit: OptionalFiniteNumber,
   afterSnapshotId: z.string().min(1).max(128).nullable().optional(),
+  // Opt-in: the caller holds afterSnapshotId's rows and can rebuild a catalog from rowsFromBase; older hosts ignore it.
+  acceptRowDelta: z.literal(true).optional(),
+  exactActivity: z.literal(true).optional(),
   supportsWorktreeVisibilitySourceDefaults: z.literal(true).optional(),
-  supportsChatProviderIdentity: z.literal(true).optional()
+  supportsChatProviderIdentity: z.literal(true).optional(),
+  includeAgentWait: z.literal(true).optional()
 })
 
 export const WorktreeSortOrder = z.object({
@@ -88,6 +96,10 @@ export const WorktreeSelector = z.object({
     .unknown()
     .transform((v) => (typeof v === 'string' ? v : ''))
     .pipe(z.string().min(1, 'Missing worktree selector'))
+})
+
+export const WorktreeRunApprovedSetup = WorktreeSelector.extend({
+  approvedSetupHash: z.string().min(1).max(128)
 })
 
 export const WorktreeActivate = WorktreeSelector.extend({
@@ -120,6 +132,7 @@ export const WorktreeSet = WorktreeSelector.extend({
   // OptionalString coerced it to undefined, so on remote/SSH hosts clearing the
   // name was dropped here and the old name came back on the next refresh.
   displayName: OptionalPlainString,
+  firstAgentMessageRenameError: z.null().optional(),
   // Why: empty comments are meaningful metadata updates, so use the plain
   // string parser instead of OptionalString's empty-as-undefined behavior.
   comment: OptionalPlainString,
@@ -163,6 +176,7 @@ export const WorktreeSet = WorktreeSelector.extend({
     .optional(),
   // Older clients may send unsupported review shapes alongside unrelated metadata edits.
   diffComments: z.array(DiffCommentSchema).optional().catch(undefined),
+  diffCommentChanges: DiffCommentChangesSchema.optional(),
   mobileDiffReview: MobileDiffReviewSchema.optional().catch(undefined),
   parentWorktree: OptionalString,
   noParent: OptionalBoolean,
@@ -185,13 +199,18 @@ export const WorktreeRemove = WorktreeSelector.extend({
   // waiver travels on its own field.
   allowUnverifiedPtyStop: OptionalBoolean,
   runHooks: OptionalBoolean,
+  approvedArchiveHash: z
+    .string()
+    .regex(/^(?:[a-f0-9]{64})?$/)
+    .optional(),
   approvedFolderArchiveHash: z
     .string()
     .regex(/^[a-f0-9]{64}$/)
     .optional(),
   // Why (#19334): a failed archive hook blocks removal. This waives that refusal and is recorded
   // in the result; it is NOT `force`, and it does not decide whether the hook runs.
-  allowFailedArchiveHook: OptionalBoolean
+  allowFailedArchiveHook: OptionalBoolean,
+  waitForBackgroundRemoval: OptionalBoolean
 })
 
 export const WorktreeForceDeleteBranch = WorktreeSelector.extend({

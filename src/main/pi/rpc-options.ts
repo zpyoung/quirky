@@ -5,6 +5,7 @@ import type {
   AgentSessionOptionsResult
 } from '../../shared/agent-session-wire'
 import { piRpcModelSchema, piRpcStateSchema } from './rpc-protocol'
+import { PI_THINKING_LEVELS as THINKING_LEVELS } from '../../shared/agent-session-option-catalog-pi'
 
 export type PiRpcRequester = {
   request(
@@ -33,7 +34,6 @@ const commandsSchema = z.object({
   )
 })
 
-const THINKING_LEVELS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const
 /** The levels a reasoning model offers unless its thinking map removes one; the rest need a map entry. */
 export const PI_UNMAPPED_THINKING_LEVELS = THINKING_LEVELS.filter(
   (level) => level !== 'xhigh' && level !== 'max'

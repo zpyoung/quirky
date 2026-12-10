@@ -1,9 +1,13 @@
-import React, { useCallback } from 'react'
+import React, { useCallback, useEffect } from 'react'
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager'
 import { getMobileFitOverridePtyIds } from '@/lib/pane-manager/mobile-fit-overrides'
 import { getAllDrivers } from '@/lib/pane-manager/mobile-driver-state'
 import { refitAndRefreshAllTerminalPanes } from '@/lib/pane-manager/pane-manager-registry'
 import { restoreTerminalFitToDesktop, restoreTerminalFitsToDesktop } from './terminal-fit-restore'
+import { getMeasurablePaneFitDimensions } from '@/lib/pane-manager/pane-fit-measurability'
+import { isManagedPaneDisplayNone } from '@/lib/pane-manager/pane-display-visibility'
+import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime-pty-id'
+import type { PtyTransport } from './pty-transport-types'
 import {
   armPrimarySelectionNativePasteSuppression,
   isPrimarySelectionEnabled,
@@ -17,7 +21,30 @@ import { formatTerminalPasteExecutionError } from './terminal-paste-errors'
 import { recordTerminalUserInputForLeaf } from './terminal-input-activity'
 import { splitTerminalPaneWithInheritedCwd } from './terminal-pane-split-with-inherited-cwd'
 import type { TerminalPaneContextController } from './use-terminal-pane-context-actions'
+import { isTerminalMiddleClickActivation } from './terminal-link-activation'
+import { isTerminalLinkAtMouseEvent } from './terminal-url-link-hit-testing'
 import { terminalDockLeafOwnsFocus } from './fork-terminal-dock/terminal-dock-controller-bridge'
+
+const restoredViewportClaimers = new Set<(ptyIds: ReadonlySet<string>) => void>()
+
+function claimRestoredViewport(
+  pane: ManagedPane,
+  transport: PtyTransport | undefined,
+  ptyId: string
+): void {
+  if (
+    !transport?.claimViewport ||
+    transport.getPtyId() !== ptyId ||
+    !isRemoteRuntimePtyId(ptyId) ||
+    isManagedPaneDisplayNone(pane)
+  ) {
+    return
+  }
+  const grid = getMeasurablePaneFitDimensions(pane)
+  if (grid) {
+    transport.claimViewport(grid.cols, grid.rows)
+  }
+}
 
 // Why: mirrors xterm's SelectionService.shouldForceSelection — a shifted click
 // (Option-click on Mac, via macOptionClickForcesSelection) is never forwarded
@@ -38,6 +65,21 @@ export function useTerminalPaneMobileActions(controller: TerminalPaneContextCont
     tabId,
     worktreeId
   } = controller
+  useEffect(() => {
+    const claim = (ptyIds: ReadonlySet<string>) => {
+      for (const pane of managerRef.current?.getPanes() ?? []) {
+        const transport = paneTransportsRef.current.get(pane.id)
+        const ptyId = transport?.getPtyId()
+        if (ptyId && ptyIds.has(ptyId)) {
+          claimRestoredViewport(pane, transport, ptyId)
+        }
+      }
+    }
+    restoredViewportClaimers.add(claim)
+    return () => {
+      restoredViewportClaimers.delete(claim)
+    }
+  }, [managerRef, paneTransportsRef])
   const getMobileOwnedTerminalPtyIds = useCallback((): string[] => {
     const ptyIds = new Set(getMobileFitOverridePtyIds())
     for (const [ptyId, driver] of getAllDrivers()) {
@@ -60,6 +102,7 @@ export function useTerminalPaneMobileActions(controller: TerminalPaneContextCont
       }
       const restored = await restoreTerminalFitToDesktop(ptyId, settingsRef.current ?? undefined)
       if (restored) {
+        claimRestoredViewport(pane, paneTransportsRef.current.get(pane.id), ptyId)
         scheduleRestoredTerminalRefit()
         // Why: after the overlay unmounts, refocus the reclaimed terminal instead of the removed
         // button/body — unless the composer owns focus for this pane, which it keeps.
@@ -77,7 +120,10 @@ export function useTerminalPaneMobileActions(controller: TerminalPaneContextCont
         getMobileOwnedTerminalPtyIds(),
         settingsRef.current ?? undefined
       )
-      if (restored) {
+      if (restored.size > 0) {
+        for (const claim of restoredViewportClaimers) {
+          claim(restored)
+        }
         scheduleRestoredTerminalRefit()
         if (!terminalDockLeafOwnsFocus(tabId, focusPane.leafId)) {
           focusPane.terminal.focus()
@@ -142,6 +188,15 @@ export function useTerminalPaneMobileActions(controller: TerminalPaneContextCont
       // must not have propagation stopped — unless the modifier makes xterm
       // withhold the report, in which case nobody else will paste.
       event.preventDefault()
+      if (
+        settingsRef.current?.terminalUrlMiddleClickBehavior !== 'none' &&
+        isTerminalMiddleClickActivation(event.nativeEvent) &&
+        !targetPane.terminal.hasSelection() &&
+        isTerminalLinkAtMouseEvent(targetPane.terminal, event.nativeEvent)
+      ) {
+        // the link opens on mouseup and its preventDefault blocks Chromium's paste, so nothing pastes here
+        return
+      }
       armPrimarySelectionNativePasteSuppression()
       if (
         targetPane.terminal.modes.mouseTrackingMode !== 'none' &&
@@ -195,7 +250,7 @@ export function useTerminalPaneMobileActions(controller: TerminalPaneContextCont
       })
     },
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- Preserve the pre-split dependency contract.
-    [findTerminalPaneForMiddleClick, tabId]
+    [findTerminalPaneForMiddleClick, settingsRef, tabId]
   )
   const handlePrimarySelectionAuxClick = useCallback(
     (event: React.MouseEvent<HTMLDivElement>): void => {

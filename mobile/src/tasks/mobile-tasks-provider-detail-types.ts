@@ -32,6 +32,7 @@ export type GitHubWorkItem = {
   url: string
   labels: string[]
   updatedAt: string
+  createdAt?: string
   author: string | null
   branchName?: string
   baseRefName?: string
@@ -82,7 +83,7 @@ export type TaskRuntimeStatus = {
 
 export type TasksSupportState =
   | { kind: 'unknown'; client: RpcClient | null }
-  | { kind: 'supported'; client: RpcClient }
+  | { kind: 'supported'; client: RpcClient; jiraConnect?: boolean; githubMergeHeadFencing?: true }
   | { kind: 'unsupported'; client: RpcClient }
 
 export type GitLabWorkItem = {

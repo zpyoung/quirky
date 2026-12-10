@@ -6,6 +6,13 @@ import { dedupeTabOrder } from '../../../shared/workspace-layout/tab-order'
 import type { Tab } from '../../../shared/tab-types'
 import { activateWebRuntimeSessionTab } from '@/runtime/web-runtime-session-tab-lifecycle'
 import { isWebRuntimeSessionActive } from '@/runtime/web-runtime-session-environment'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../shared/constants'
+import {
+  getActiveFloatingWorkspaceGroup,
+  getFloatingWorkspaceVisibleTabs
+} from './floating-workspace-terminal-actions'
+import { activateStructuredAgentSessionTab } from './structured-agent-session-tab-activation'
+import { browserWorkspaceHasRemoteOwner } from '@/runtime/remote-browser-tab-ownership'
 
 type TabNumberShortcutState = Pick<
   AppState,
@@ -21,13 +28,13 @@ type TabNumberShortcutState = Pick<
 
 export function resolveTabNumberShortcutTarget(
   state: TabNumberShortcutState,
-  index: number
+  index: number,
+  worktreeId = state.activeView === 'terminal' ? state.activeWorktreeId : null
 ): Tab | null {
-  if (state.activeView !== 'terminal' || state.activeWorktreeId === null || index < 0) {
+  if (worktreeId === null || index < 0) {
     return null
   }
 
-  const worktreeId = state.activeWorktreeId
   const groupId = state.activeGroupIdByWorktree[worktreeId]
   const group =
     state.groupsByWorktree[worktreeId]?.find((candidate) => candidate.id === groupId) ??
@@ -52,58 +59,85 @@ export function resolveTabNumberShortcutTarget(
   return tabById.get(orderedIds[index] ?? '') ?? null
 }
 
-export function activateTabNumberShortcut(index: number): boolean {
+export function activateTabNumberShortcut(index: number, workspaceId?: string): boolean {
   const store = useAppStore.getState()
-  const target = resolveTabNumberShortcutTarget(store, index)
+  const floating = workspaceId === FLOATING_TERMINAL_WORKTREE_ID
+  const group = floating ? getActiveFloatingWorkspaceGroup(store) : null
+  const visibleId = group ? getFloatingWorkspaceVisibleTabs(store, group)[index]?.tabId : null
+  const target = floating
+    ? store.unifiedTabsByWorktree[workspaceId]?.find((tab) => tab.id === visibleId)
+    : resolveTabNumberShortcutTarget(store, index, workspaceId)
   if (!target) {
     return false
   }
 
   const worktreeId = target.worktreeId
-  const runtimeEnvironmentId = runtimeEnvironmentIdWithLegacyFallbackUnlessTwin(store, worktreeId)
+  if (target.contentType === 'agent-session') {
+    return activateStructuredAgentSessionTab({ worktreeId, tabId: target.id })
+  }
+  const runtimeEnvironmentId = floating
+    ? null
+    : runtimeEnvironmentIdWithLegacyFallbackUnlessTwin(store, worktreeId)
   store.focusGroup(worktreeId, target.groupId)
-  store.activateTab(target.id)
 
   if (target.contentType === 'terminal') {
-    if (isWebRuntimeSessionActive(runtimeEnvironmentId)) {
+    // a tab-wide focus or host activation picks the first split pane
+    const activeLeafId = store.terminalLayoutsByTabId[target.entityId]?.activeLeafId ?? null
+    if (runtimeEnvironmentId && isWebRuntimeSessionActive(runtimeEnvironmentId)) {
       void activateWebRuntimeSessionTab({
         worktreeId,
         tabId: target.entityId,
-        environmentId: runtimeEnvironmentId
+        environmentId: runtimeEnvironmentId,
+        leafId: activeLeafId
       })
     }
-    store.setActiveTab(target.entityId)
+    store.setActiveTab(target.entityId, worktreeId)
+    ensureShortcutTabSelected(target)
     store.setActiveTabType('terminal', worktreeId)
-    focusTerminalTabSurface(target.entityId)
+    focusTerminalTabSurface(target.entityId, activeLeafId)
     return true
   }
 
   if (target.contentType === 'browser') {
-    if (isWebRuntimeSessionActive(runtimeEnvironmentId)) {
+    if (
+      runtimeEnvironmentId &&
+      isWebRuntimeSessionActive(runtimeEnvironmentId) &&
+      browserWorkspaceHasRemoteOwner(store, target.entityId, runtimeEnvironmentId)
+    ) {
       void activateWebRuntimeSessionTab({
         worktreeId,
         tabId: target.id,
         environmentId: runtimeEnvironmentId
       })
     }
-    store.setActiveBrowserTab(target.entityId)
-    store.setActiveTabType('browser', worktreeId)
+    store.setActiveBrowserTab(target.entityId, worktreeId)
+    ensureShortcutTabSelected(target)
     return true
   }
 
   if (target.contentType === 'plugin') {
-    store.activateTab(target.id)
+    store.activateTab(target.id, { worktreeId })
     store.setActiveTabType('plugin', worktreeId)
     return true
   }
 
   if (target.contentType === 'simulator') {
-    store.setActiveTab(target.id)
+    store.activateTab(target.id, { worktreeId })
     store.setActiveTabType('simulator', worktreeId)
     return true
   }
 
-  store.setActiveFile(target.entityId)
+  store.setActiveFile(target.entityId, worktreeId)
+  ensureShortcutTabSelected(target)
   store.setActiveTabType('editor', worktreeId)
   return true
+}
+
+// A rendered tab can precede its backing entity during hydration.
+function ensureShortcutTabSelected(tab: Tab): void {
+  const state = useAppStore.getState()
+  const group = state.groupsByWorktree[tab.worktreeId]?.find((item) => item.id === tab.groupId)
+  if (group?.activeTabId !== tab.id) {
+    state.activateTab(tab.id, { worktreeId: tab.worktreeId })
+  }
 }

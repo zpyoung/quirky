@@ -8,7 +8,6 @@ import { readEditorCsvFileContent } from './csv/csv-file-content'
 import { RuntimeRpcCallError } from '@/runtime/runtime-rpc-result'
 import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
 import { requireRuntimeTargetForFileOwner } from '@/lib/file-owner-runtime-target'
-import { findWorkspaceFileRoute } from '@/lib/runtime-workspace-file-route'
 import { selectWorktreeHostConnectionPhase } from '@/lib/worktree-host-connection-phase'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -21,11 +20,15 @@ import {
   type InFlightContentRead
 } from './editor-panel-content-types'
 import type { EditorPanelContentLoadOptions } from './useEditorPanelExternalContentEvents'
-import { migrateRestoredEditorFileOwner } from './migrate-restored-editor-file-owner'
+import {
+  findAbsoluteTabOwnerRoute,
+  migrateRestoredEditorFileOwner
+} from './migrate-restored-editor-file-owner'
 import { findRestoredEditorWorkspaceRuntimeOwner } from './restored-editor-workspace-runtime-owner'
 import type { RuntimeWorkspaceFileRoute } from '@/lib/runtime-workspace-file-route'
 import { editorTabFileAccess, isClientLocalReadOnlyTab } from '@/lib/local-file-access'
-import { isFloatingWorkspaceId } from '../../../../shared/floating-workspace-worktree'
+import { grantRestoredHostFile } from './restored-host-file-grant'
+import { captureRuntimeEnvironmentRequestRevision } from '@/runtime/runtime-environment-revision'
 import { chatScratchFileAddress } from '@/runtime/runtime-chat-scratch-file-address'
 import { stampCleanTabDiskBaseline } from './editor-clean-tab-disk-baseline'
 import { applyEditorFileLoadFailure } from './editor-deleted-file-reload'
@@ -97,6 +100,8 @@ export function useEditorPanelFileContentLoader({
           readTarget.kind === 'environment' ? readTarget.environmentId : undefined
         readConnectionId = connectionId
         let readWorktreeId = worktreeId
+        let readGrantId = restoredOpenFile?.terminalArtifactGrantId
+        let readGrantPairing: number | undefined
         let readRelativePath = restoredOpenFile?.relativePath ?? relativePath
         // Re-owning re-keys the tab, which starts a fresh load under the new owner.
         const reownRestoredFile = async (
@@ -161,10 +166,12 @@ export function useEditorPanelFileContentLoader({
               : runtimeEnvironmentId
                 ? toRuntimeExecutionHostId(runtimeEnvironmentId)
                 : LOCAL_EXECUTION_HOST_ID
-            // Floating files stay in their panel even when a project also contains the path.
-            const route = isFloatingWorkspaceId(worktreeId)
-              ? null
-              : findWorkspaceFileRoute(currentState, executionHostId, filePath)
+            const route = findAbsoluteTabOwnerRoute(
+              currentState,
+              worktreeId,
+              restoredOpenFile,
+              executionHostId
+            )
             if (route && route.worktreeId !== worktreeId) {
               await reownRestoredFile(route, runtimeEnvironmentId ?? null)
               return
@@ -172,10 +179,24 @@ export function useEditorPanelFileContentLoader({
             if (
               runtimeEnvironmentId &&
               !route &&
-              !restoredOpenFile.terminalArtifactGrantId &&
+              !readGrantId &&
               !chatScratchFileAddress(filePath)
             ) {
-              throw new Error('External local files are not available for remote workspaces.')
+              readGrantPairing =
+                readTarget.kind === 'environment'
+                  ? captureRuntimeEnvironmentRequestRevision(readTarget.environmentId)
+                  : undefined
+              const restored = await grantRestoredHostFile(
+                readTarget,
+                readWorktreeId,
+                filePath,
+                readGrantPairing
+              )
+              readGrantId = restored.grantId
+              // Why: a read-only grant stays off the tab, so its save asks the host again and is refused.
+              if (!restored.readOnly) {
+                useAppStore.getState().setTerminalArtifactGrant(id, readGrantId)
+              }
             }
             if (!externalSshOwnerId) {
               // Why: a client-local external tab names a client path, so this read must stay off
@@ -212,7 +233,8 @@ export function useEditorPanelFileContentLoader({
           expectedExternalSshTargetId: restoredOpenFile?.externalSshTargetId,
           includeLocalLogMetadata: isLiveTailLogTab,
           access,
-          terminalArtifactGrantId: restoredOpenFile?.terminalArtifactGrantId,
+          terminalArtifactGrantId: readGrantId,
+          expectedEnvironmentPairingRevision: readGrantPairing,
           pageOversizedBinary: true
         }
         let pending = inFlightFileReads.get(key)

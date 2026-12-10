@@ -59,7 +59,8 @@ export const ActivateTab = WorktreeTabSelector.extend({
 export const CloseTab = ActivateTab.extend({
   // Why: optional preserves authenticated legacy user closes; lifecycle intent
   // uses the additive evidence-bearing method instead.
-  reason: z.literal('user').optional()
+  reason: z.enum(['user', 'replay']).optional(),
+  force: z.literal(true).optional()
 })
 
 export const CloseLifecycleTab = ActivateTab.extend({
@@ -147,6 +148,20 @@ export const UpdatePaneLayout = WorktreeTabSelector.extend({
   // Why: panes the user renamed in this edit; the rest of titlesByLeafId is a resend, not a rename.
   // An older client's `intent: 'gesture'` tag is stripped unread: renamedLeafIds is the one delta.
   renamedLeafIds: z.array(z.string().max(128)).max(64).optional().catch(undefined)
+})
+
+const MovePaneId = z
+  .unknown()
+  .transform((v) => (typeof v === 'string' ? v : ''))
+  .pipe(z.string().min(1).max(512))
+
+export const MovePaneToNewTab = WorktreeTabSelector.extend({
+  sourceTabId: MovePaneId,
+  targetTabId: MovePaneId,
+  leafId: MovePaneId,
+  // where the client dropped the new tab; without it the host appends the tab
+  targetGroupId: z.string().min(1).max(512).optional(),
+  index: z.number().int().min(0).optional()
 })
 
 export const SetTabProps = WorktreeTabSelector.extend({

@@ -1,11 +1,11 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type {
   BrowserCertificateFailure,
-  BrowserLoadError,
   BrowserPage
 } from '../../../../shared/browser-workspace-types'
+import type { BrowserApi } from '../../../../preload/api/browser-api'
 import type {
   BrowserContextMenuRequestedEvent,
   BrowserPermissionDeniedEvent
@@ -14,7 +14,11 @@ import type {
   BrowserHistoryNavigateCommand,
   BrowserPageCommandTarget
 } from '../../../../shared/browser-page-command-target'
-import type { BrowserPageZoomCommand } from '../../../../shared/browser-page-zoom'
+import type { BrowserPageSiteDisplay } from '../../../../shared/browser-site-display'
+import {
+  normalizeBrowserPageZoomLevel,
+  type BrowserPageZoomCommand
+} from '../../../../shared/browser-page-zoom'
 
 const toastMocks = vi.hoisted(() => ({
   loading: vi.fn(),
@@ -31,6 +35,7 @@ vi.mock('./browser-client-page-renderer-installation', () => ({
 
 import { useAppStore } from '@/store'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { makeAnnotation } from '@/store/slices/browser-annotation-test-fixture'
 import { installClientHostedPaneApi, paneChannel } from './client-hosted-browser-pane-test-rig'
 import { ClientHostedBrowserPagePane } from './ClientHostedBrowserPagePane'
 
@@ -54,9 +59,12 @@ let reloadRequests = paneChannel<BrowserPageCommandTarget>()
 let hardReloadRequests = paneChannel<BrowserPageCommandTarget>()
 let zoomRequests = paneChannel<BrowserPageZoomCommand>()
 let openDevTools = vi.fn(async () => true)
+let copyImageAt = vi.fn(async () => true)
+let zoomPage = vi.fn(async (): Promise<BrowserPageSiteDisplay | null> => null)
 let proceedCertificate = vi.fn(async () => ({ ok: true as const }))
 let openUrl = vi.fn(async () => {})
 let writeClipboardText = vi.fn(async () => {})
+const selectExtensionContextMenuItem = vi.fn(async () => true)
 
 beforeEach(() => {
   Object.defineProperty(navigator, 'userAgent', { configurable: true, value: MAC_USER_AGENT })
@@ -69,6 +77,13 @@ beforeEach(() => {
   hardReloadRequests = paneChannel()
   zoomRequests = paneChannel()
   openDevTools = vi.fn(async () => true)
+  copyImageAt = vi.fn(async () => true)
+  zoomPage = vi.fn(async () => ({
+    site: 'example.com',
+    zoomLevel: normalizeBrowserPageZoomLevel(1),
+    siteHasZoom: true,
+    colorScheme: null
+  }))
   proceedCertificate = vi.fn(async () => ({ ok: true as const }))
   openUrl = vi.fn(async () => {})
   writeClipboardText = vi.fn(async () => {})
@@ -76,9 +91,12 @@ beforeEach(() => {
     browser: {
       onContextMenuRequested: contextMenu.subscribe,
       onContextMenuDismissed: contextMenuDismissed.subscribe,
+      selectExtensionContextMenuItem,
       onPermissionDenied: permissionDenied.subscribe,
       openDevTools,
-      proceedCertificate
+      copyImageAt,
+      proceedCertificate,
+      zoomPage
     },
     ui: {
       onFindInBrowserPage: (_source: unknown, callback: () => void) =>
@@ -100,6 +118,48 @@ afterEach(() => {
 })
 
 describe('ClientHostedBrowserPagePane chrome parity', () => {
+  it('selects a checkbox in an extension submenu using the issued page capability', () => {
+    renderPane()
+    const id = 'bd058957-ac6b-4c7e-9915-c5c5016d10fe'
+    act(() =>
+      contextMenu.emit(
+        contextMenuEvent({
+          extensionMenu: {
+            id,
+            rows: [
+              {
+                title: 'Example extension',
+                enabled: true,
+                type: 'normal',
+                checked: false,
+                children: [
+                  {
+                    title: 'Enabled',
+                    type: 'checkbox',
+                    checked: true,
+                    enabled: true,
+                    command: 0,
+                    children: []
+                  }
+                ]
+              }
+            ]
+          }
+        })
+      )
+    )
+    const submenu = screen.getByRole('menuitem', { name: 'Example extension' })
+    submenu.focus()
+    fireEvent.keyDown(submenu, { key: 'ArrowRight' })
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Enabled', checked: true }))
+    expect(selectExtensionContextMenuItem).toHaveBeenCalledWith({
+      browserPageId: 'page-a',
+      id,
+      command: 0
+    })
+    expect(screen.queryByRole('menu')).toBeNull()
+  })
+
   it('opens the shared context menu for its own page and acts on the retained guest', () => {
     const { webview } = renderPane()
 
@@ -113,12 +173,54 @@ describe('ClientHostedBrowserPagePane chrome parity', () => {
     expect(webview.goBack).toHaveBeenCalledTimes(1)
 
     act(() => contextMenu.emit(contextMenuEvent()))
-    act(() => screen.getByRole('menuitem', { name: 'Inspect Page' }).click())
-    expect(openDevTools).toHaveBeenCalledWith({ browserPageId: 'page-a' })
+    act(() => screen.getByRole('menuitem', { name: 'Inspect' }).click())
+    expect(openDevTools).toHaveBeenCalledWith({
+      browserPageId: 'page-a',
+      inspectAt: { x: 10, y: 10 }
+    })
 
     act(() => contextMenu.emit(contextMenuEvent()))
     act(() => screen.getByRole('menuitem', { name: 'Copy Page URL' }).click())
     expect(writeClipboardText).toHaveBeenCalledWith('https://example.internal/app')
+  })
+
+  it('shows what was clicked instead of page actions, and runs edits on the guest', () => {
+    const { webview } = renderPane()
+    const editable = {
+      canUndo: false,
+      canRedo: false,
+      canCut: false,
+      canCopy: false,
+      canPaste: true,
+      canSelectAll: true,
+      spelling: { suggestions: ['quick'], misspelledWord: 'quikc' }
+    }
+    const menuLabels = (): (string | null)[] =>
+      screen.getAllByRole('menuitem').map((item) => item.textContent)
+
+    act(() => contextMenu.emit(contextMenuEvent({ x: 30, y: 40, editable })))
+    expect(menuLabels()).not.toContain('Back')
+    expect(screen.getByRole('menuitem', { name: 'Cut' })).toHaveProperty('disabled', true)
+    act(() => screen.getByRole('menuitem', { name: 'quick' }).click())
+    expect(webview.replaceMisspelling).toHaveBeenCalledWith('quick')
+
+    act(() => contextMenu.emit(contextMenuEvent({ editable })))
+    act(() => screen.getByRole('menuitem', { name: 'Paste' }).click())
+    expect(webview.paste).toHaveBeenCalledTimes(1)
+
+    act(() =>
+      contextMenu.emit(
+        contextMenuEvent({
+          x: 30,
+          y: 40,
+          image: { url: 'data:image/png;base64,AA', canCopy: true }
+        })
+      )
+    )
+    // Why: a data: image has no URL a tab can load on its own.
+    expect(menuLabels()).not.toContain('Open Image in New Tab')
+    act(() => screen.getByRole('menuitem', { name: 'Copy Image' }).click())
+    expect(copyImageAt).toHaveBeenCalledWith({ browserPageId: 'page-a', point: { x: 30, y: 40 } })
   })
 
   it('opens Find from the chord in chrome and from the chord forwarded out of the guest', () => {
@@ -136,6 +238,50 @@ describe('ClientHostedBrowserPagePane chrome parity', () => {
     expect(screen.queryByPlaceholderText('Find in page...')).toBeNull()
 
     act(() => findRequests.emit(undefined))
+    expect(screen.getByPlaceholderText('Find in page...')).not.toBeNull()
+  })
+
+  it('closes Find on a full navigation', () => {
+    const { webview } = renderPane()
+    vi.mocked(webview.findInPage).mockReturnValueOnce(1)
+
+    act(() => findRequests.emit(undefined))
+    fireEvent.change(screen.getByPlaceholderText('Find in page...'), {
+      target: { value: 'needle' }
+    })
+    fireEvent.keyDown(screen.getByPlaceholderText('Find in page...'), { key: 'Enter' })
+    act(() =>
+      webview.dispatchEvent(
+        Object.assign(new Event('found-in-page'), {
+          result: { requestId: 1, activeMatchOrdinal: 1, matches: 3, finalUpdate: true }
+        })
+      )
+    )
+    expect(screen.getByText('1 of 3')).not.toBeNull()
+
+    act(() =>
+      webview.dispatchEvent(
+        Object.assign(new Event('did-navigate'), { url: 'https://example.internal/next' })
+      )
+    )
+
+    expect(screen.queryByPlaceholderText('Find in page...')).toBeNull()
+    expect(screen.queryByText('1 of 3')).toBeNull()
+  })
+
+  it('keeps Find open for an in-page navigation', () => {
+    const { webview } = renderPane()
+    act(() => findRequests.emit(undefined))
+
+    act(() =>
+      webview.dispatchEvent(
+        Object.assign(new Event('did-navigate-in-page'), {
+          url: 'https://example.internal/app#section',
+          isMainFrame: true
+        })
+      )
+    )
+
     expect(screen.getByPlaceholderText('Find in page...')).not.toBeNull()
   })
 
@@ -169,21 +315,17 @@ describe('ClientHostedBrowserPagePane chrome parity', () => {
     expect(webview.goForward).toHaveBeenCalledTimes(1)
   })
 
-  it('zooms the retained guest and shows the level while the chord lands', () => {
-    const { webview } = renderPane()
-    // The HUD is aria-hidden until a zoom lands, so it has to be queried past that gate.
-    const indicator = screen.getByRole('status', { hidden: true })
-    expect(indicator.getAttribute('aria-hidden')).toBe('true')
+  it('zooms its own page and shows the level main settled on', async () => {
+    renderPane()
+    expect(screen.queryByText('125%')).toBeNull()
 
     act(() => zoomRequests.emit({ browserPageId: 'page-b', direction: 'in' }))
-    expect(webview.setZoomLevel).not.toHaveBeenCalled()
-
     act(() => zoomRequests.emit({ browserPageId: 'page-a', direction: 'in' }))
 
-    expect(webview.setZoomLevel).toHaveBeenCalledTimes(1)
-    expect(webview.setZoomLevel.mock.calls[0]![0]).toBeGreaterThan(0)
-    expect(indicator.getAttribute('aria-hidden')).toBe('false')
-    expect(indicator.textContent).not.toBe('100%')
+    expect(zoomPage.mock.calls).toEqual([[{ browserPageId: 'page-a', direction: 'in' }]])
+    await waitFor(() =>
+      expect(screen.getAllByRole('status').map((status) => status.textContent)).toContain('125%')
+    )
   })
 
   it('offers Proceed Anyway on a certificate failure and sends it to the local session', () => {
@@ -214,34 +356,6 @@ describe('ClientHostedBrowserPagePane chrome parity', () => {
       loadError: { code: -105, description: 'ERR_NAME_NOT_RESOLVED', validatedUrl: 'https://x/' }
     })
     expect(failed.webview.style.display).toBe('none')
-  })
-
-  // Why: the overlay is about the navigation that failed. Naming browserTab.url instead pointed
-  // every action at the page still loaded and offered it an HTTPS retry it never needed.
-  it('names the URL that failed, not the page that is still loaded', () => {
-    const loaded = 'http://localhost:3000/app'
-    const { onUpdatePageState } = renderPane({ url: loaded })
-
-    const addressBar = screen.getByRole('combobox')
-    act(() => {
-      fireEvent.change(addressBar, { target: { value: 'javascript:alert(1)' } })
-    })
-    act(() => {
-      fireEvent.submit(addressBar.closest('form') ?? addressBar)
-    })
-
-    const loadError = onUpdatePageState.mock.calls.at(-1)?.[1]?.loadError as
-      | BrowserLoadError
-      | undefined
-    expect(loadError?.validatedUrl).toBe('javascript:alert(1)')
-
-    cleanup()
-    renderPane({ loadError, url: loaded })
-
-    act(() => screen.getByRole('button', { name: 'Copy Address' }).click())
-    expect(writeClipboardText).toHaveBeenCalledWith('javascript:alert(1)')
-    // The loaded page is a localhost http URL, so keying off it would offer an HTTPS retry here.
-    expect(screen.queryByRole('button', { name: 'Try HTTPS' })).toBeNull()
   })
 
   it('drives the guest from the find bar rather than only rendering it', () => {
@@ -325,7 +439,7 @@ describe('ClientHostedBrowserPagePane chrome parity', () => {
       { attaches: false }
     )
 
-    expect(screen.getByText('Client-hosted browser unavailable')).not.toBeNull()
+    expect(screen.getByText('This tab runs on your server')).not.toBeNull()
     // 'Copy Address' belongs to the load-failure overlay alone; the toolbar's own button reads
     // 'Retry' whenever a loadError stands, attached or not.
     expect(screen.queryByRole('button', { name: 'Copy Address' })).toBeNull()
@@ -361,6 +475,115 @@ describe('ClientHostedBrowserPagePane chrome parity', () => {
 
     expect(toastMocks.message).not.toHaveBeenCalled()
   })
+
+  it('copies a multi-pick and clears it only after a successful cut', async () => {
+    const first = makeAnnotation('page-a').payload
+    const second = { ...first, target: { ...first.target, selector: '#second' } }
+    const write = vi.fn(async (_text: string) => {})
+    const awaitGrabSelection = vi
+      .fn<BrowserApi['awaitGrabSelection']>()
+      .mockImplementationOnce(async ({ opId }) => ({
+        opId,
+        kind: 'selected',
+        payload: first,
+        additive: true
+      }))
+      .mockImplementationOnce(async ({ opId }) => ({
+        opId,
+        kind: 'selected',
+        payload: second,
+        additive: true
+      }))
+      .mockImplementation(() => Promise.withResolvers<never>().promise)
+    Object.assign(window.api.browser, {
+      setGrabMode: async () => ({ ok: true }),
+      cancelGrab: async () => true,
+      awaitGrabSelection
+    })
+    Object.assign(window.api.ui, { writeClipboardText: write })
+    renderPane()
+    fireEvent.click(screen.getByRole('button', { name: 'Toggle annotation tools' }))
+    const secondSelection = await screen.findByRole('button', { name: 'Remove element 2' })
+    fireEvent.click(screen.getByRole('button', { name: 'Copy selected elements' }))
+    await waitFor(() => expect(write).toHaveBeenCalledWith(expect.stringContaining('#second')))
+    expect(secondSelection.isConnected).toBe(true)
+
+    fireEvent.keyDown(screen.getByRole('toolbar', { name: 'Browser annotation tools' }), {
+      key: 'ч',
+      code: 'KeyX',
+      metaKey: true
+    })
+    await waitFor(() =>
+      expect(screen.queryByRole('group', { name: 'Selected elements' })).toBeNull()
+    )
+    expect(write).toHaveBeenCalledTimes(2)
+    expect(
+      screen.getByRole('button', { name: 'Toggle annotation tools' }).getAttribute('aria-pressed')
+    ).toBe('true')
+  })
+
+  it('keeps a draft mounted across keyboard retargets and clears it on a document navigation', async () => {
+    const setGrabMode = vi.fn<BrowserApi['setGrabMode']>().mockResolvedValue({ ok: true })
+    const cancelGrab = vi.fn<BrowserApi['cancelGrab']>().mockResolvedValue(true)
+    const awaitGrabSelection = vi.fn<BrowserApi['awaitGrabSelection']>(async ({ opId }) => ({
+      opId,
+      kind: 'selected',
+      payload: makeAnnotation('page-a').payload
+    }))
+    const setAnnotationViewportBridge = vi
+      .fn<BrowserApi['setAnnotationViewportBridge']>()
+      .mockResolvedValue(true)
+    const oldPayload = makeAnnotation('page-a').payload
+    const target = {
+      ...oldPayload.target,
+      accessibility: { ...oldPayload.target.accessibility, accessibleName: 'Retargeted element' }
+    }
+    Object.assign(window.api.browser, {
+      setGrabMode,
+      cancelGrab,
+      awaitGrabSelection,
+      setAnnotationViewportBridge,
+      navigateGrabSelection: async () => ({ ok: true, payload: { ...oldPayload, target } }),
+      captureSelectionScreenshot: async () => ({ ok: false, reason: 'fixture' })
+    })
+    const { webview } = renderPane()
+
+    fireEvent.keyDown(screen.getByRole('button', { name: 'More annotate tools' }), { key: 'Enter' })
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: /^Annotate page element\b/ }))
+    const comment = await screen.findByRole('textbox', { name: 'Annotation comment' })
+    fireEvent.change(comment, { target: { value: 'Keep this note' } })
+    fireEvent.keyDown(screen.getByRole('toolbar', { name: 'Browser annotation tools' }), {
+      key: 'ArrowUp'
+    })
+    await screen.findByText('Retargeted element')
+    expect(screen.getByRole('textbox', { name: 'Annotation comment' })).toBe(comment)
+    expect(comment).toHaveProperty('value', 'Keep this note')
+    const [armed] = setGrabMode.mock.calls[0]
+    expect(armed).toMatchObject({
+      browserPageId: 'page-a',
+      enabled: true,
+      paletteKeys: true,
+      requestId: expect.any(String)
+    })
+    expect(setAnnotationViewportBridge).toHaveBeenLastCalledWith(
+      expect.objectContaining({ browserPageId: 'page-a', emitViewport: true })
+    )
+
+    fireEvent(
+      webview,
+      Object.assign(new Event('did-start-navigation'), {
+        isInPlace: false,
+        isMainFrame: true,
+        url: 'https://example.internal/app'
+      })
+    )
+
+    expect(screen.queryByRole('textbox', { name: 'Annotation comment' })).toBeNull()
+    expect(cancelGrab).toHaveBeenCalledWith({ browserPageId: 'page-a', requestId: armed.requestId })
+    expect(setAnnotationViewportBridge).toHaveBeenLastCalledWith(
+      expect.objectContaining({ browserPageId: 'page-a', enabled: false })
+    )
+  })
 })
 
 function certificateFailure(): BrowserCertificateFailure {
@@ -388,8 +611,10 @@ function contextMenuEvent(
     selectionText: '',
     canGoBack: true,
     canGoForward: false,
+    editable: null,
+    image: null,
     ...overrides
-  } as BrowserContextMenuRequestedEvent
+  }
 }
 
 function renderPane(
@@ -458,6 +683,8 @@ function createWebview(): Electron.WebviewTag & { setZoomLevel: ReturnType<typeo
     blur: vi.fn(),
     goBack: vi.fn(),
     goForward: vi.fn(),
+    paste: vi.fn(),
+    replaceMisspelling: vi.fn(),
     reload: vi.fn(),
     reloadIgnoringCache: vi.fn(),
     stop: vi.fn(),

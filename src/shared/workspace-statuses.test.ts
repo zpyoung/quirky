@@ -21,6 +21,14 @@ describe('workspace status visuals', () => {
     )
   })
 
+  it('does not split emoji or combining characters at the status label limit', () => {
+    const prefix = 'x'.repeat(31)
+    const labels = [`${prefix}👩🏽‍💻 done`, `${prefix}e\u0301 done`, `${prefix}A done`]
+    expect(
+      normalizeWorkspaceStatuses(labels.map((label) => ({ label }))).map(({ label }) => label)
+    ).toEqual([prefix, prefix, `${prefix}A`])
+  })
+
   it('keeps the default workflow order', () => {
     expect(cloneDefaultWorkspaceStatuses().map((status) => status.id)).toEqual([
       'todo',

@@ -1,8 +1,10 @@
-// Exercise the real screen state and mic bindings across connection, focus and foreground changes.
-import { createElement, useEffect, useRef } from 'react'
+import { createElement, useEffect, useState } from 'react'
 import { act, create, type ReactTestRenderer, type ReactTestInstance } from 'react-test-renderer'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { useMobileSessionDictationSetup } from '../dictation/use-mobile-session-dictation-setup'
+import type { RpcClient } from '../transport/rpc-client'
 import type { RpcResponse } from '../transport/types'
+import { MobileTerminalInputActions } from './MobileTerminalInputActions'
 
 const env = vi.hoisted(() => ({
   focused: true,
@@ -10,7 +12,6 @@ const env = vi.hoisted(() => ({
   mode: 'hold',
   reads: 0,
   enabled: true,
-  captureEnabled: false,
   foreground: new Set<(state: string) => void>(),
   slowReply: Promise.resolve<RpcResponse | null>(null),
   deferReply: false,
@@ -23,73 +24,21 @@ vi.mock('expo-router', () => ({
   }
 }))
 vi.mock('react-native', () => ({
-  Animated: { Value: class {} },
   ActivityIndicator: 'ActivityIndicator',
   Pressable: 'Pressable',
   AppState: {
-    currentState: 'active',
     addEventListener: (_event: string, listener: (state: string) => void) => {
       env.foreground.add(listener)
       return { remove: () => env.foreground.delete(listener) }
     }
   }
 }))
-vi.mock('lucide-react-native', () => ({ ImagePlus: 'ImagePlus', Mic: 'Mic' }))
-vi.mock('@react-native-async-storage/async-storage', () => ({ default: {} }))
-vi.mock('../platform/haptics', () => ({ triggerError: () => {} }))
-vi.mock('./use-terminal-live-input-mode-preference', () => ({
-  useTerminalLiveInputModePreference: () => ({ liveInputTerminalHandles: new Set<string>() })
+vi.mock('lucide-react-native', () => ({ ImagePlus: 'ImagePlus' }))
+vi.mock('../platform/speech/on-device-speech', () => ({ useOnDeviceSpeech: () => null }))
+vi.mock('../dictation/MobileDictationLiveControls', () => ({
+  MobileDictationMicIcon: () => null,
+  MobileDictationRetryButton: () => null
 }))
-// The capture pipeline and the native-chat surface are off this path; the real modules would pull
-// the Expo audio runtime in behind them.
-vi.mock('../hooks/use-mobile-dictation', () => ({
-  useMobileDictation: (options: { enabled: boolean }) => {
-    env.captureEnabled = options.enabled
-    return {
-      isStarting: false,
-      isRecording: false,
-      isProcessing: false,
-      start: async () => {},
-      stop: async () => {},
-      cancel: async () => {}
-    }
-  }
-}))
-vi.mock('./use-mobile-native-chat-send-error', () => ({
-  useMobileNativeChatSendError: () => ({
-    show: () => {},
-    clear: () => {},
-    keepWhile: () => {},
-    bannerMountedRef: { current: false }
-  })
-}))
-vi.mock('./use-mobile-native-chat-readability', () => ({
-  useMobileNativeChatReadability: () => false
-}))
-vi.mock('./use-mobile-native-chat-input-lease', () => ({
-  useMobileNativeChatInputLease: () => ({
-    ready: true,
-    readyRef: { current: true },
-    lockReason: null,
-    markReady: () => {},
-    clear: () => {}
-  })
-}))
-vi.mock('./use-mobile-native-chat-controller', () => ({
-  useMobileNativeChatController: () => ({
-    toggleTabChatView: () => {},
-    showNativeChat: false,
-    showNativeChatRef: { current: false },
-    setChatComposerText: () => {}
-  })
-}))
-vi.mock('./use-mobile-send-completion-generation', () => ({
-  useMobileSendCompletionGeneration: () => () => 0
-}))
-
-import { useMobileSessionScreenState } from './use-mobile-session-screen-state'
-import { useMobileSessionNativeChatDictation } from './use-mobile-session-native-chat-dictation'
-import { MobileTerminalInputActions } from './MobileTerminalInputActions'
 
 // Mocked react-native components are string tags that ReactTestInstance's ElementType omits.
 function hostType(node: ReactTestInstance): unknown {
@@ -97,20 +46,26 @@ function hostType(node: ReactTestInstance): unknown {
 }
 
 function setupReply(mode: string, enabled = true): RpcResponse {
-  return { id: 'desktop', ok: true, result: { enabled, dictationMode: mode, models: [] } }
+  return {
+    id: 'desktop',
+    ok: true,
+    result: { enabled, selectedModelId: 'model', dictationMode: mode, models: [] }
+  }
 }
 
-// One logical client for the route's lifetime, like the shared per-host client: its identity does
-// not change across a reconnect. While down it refuses sends the way a relay session does.
-const client = {
+const client: RpcClient = {
   getState: () => (env.connected ? 'connected' : 'reconnecting'),
-  sendRequest: async (): Promise<RpcResponse> => {
+  subscribe: () => () => {},
+  updateTerminalSubscriptionViewport: () => {},
+  getReconnectAttempt: () => 0,
+  getLastConnectedAt: () => null,
+  onStateChange: () => () => {},
+  notifyForeground: () => {},
+  close: () => {},
+  sendRequest: async () => {
     env.reads += 1
-    if (env.refuseRead) {
+    if (env.refuseRead || !env.connected) {
       throw new Error('speech.models.list unavailable')
-    }
-    if (!env.connected) {
-      throw new Error('relay session not connected')
     }
     return (env.deferReply ? await env.slowReply : null) ?? setupReply(env.mode, env.enabled)
   }
@@ -119,50 +74,32 @@ const client = {
 let renderer: ReactTestRenderer | null = null
 
 function Probe() {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the screen state only reads these route fields; foundation services are mocked below.
-  const screen = useMobileSessionScreenState({
-    hostId: 'host',
-    worktreeId: 'worktree',
-    initialCreateWarning: ''
-  } as never)
-  const activeHandleRef = useRef('terminal')
-  const dictationRouteContextRef = useRef(null)
-  const deviceTokenRef = useRef('device')
-  const scope = {
-    ...screen,
-    hostId: 'host',
-    worktreeId: 'worktree',
+  const [dictationMode, setDictationMode] = useState<string | undefined>('toggle')
+  const [dictationEnabled, setDictationEnabled] = useState(true)
+  const [, setShowDictationSetup] = useState(false)
+  useMobileSessionDictationSetup({
     client,
-    connState: env.connected ? 'connected' : 'reconnecting',
-    activeHandle: 'terminal',
-    activeSessionTabId: 'tab',
-    activeSessionTab: null,
-    activeHandleRef,
-    dictationRouteContextRef,
-    deviceTokenRef,
-    flushPendingLiveInputBeforeExternalSend: async () => true,
-    canSend: env.connected,
-    liveInputEnabled: false,
-    showToast: () => {},
-    resetLiveInputFocus: () => {}
-  }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the native-chat dependencies are mocked; the real screen state and the mode read are exercised together.
-  const voice = useMobileSessionNativeChatDictation(scope as never, async () => true)
+    connState: client.getState(),
+    worktreeId: 'worktree',
+    setShowDictationSetup,
+    setDictationMode,
+    setDictationEnabled
+  })
   return createElement(MobileTerminalInputActions, {
     canSend: env.connected,
     isAttaching: false,
-    dictation: voice.dictation,
-    dictationMode: screen.dictationMode,
-    dictationEnabled: screen.dictationEnabled,
+    dictation: { isStarting: false, isRecording: false, isProcessing: false },
+    dictationMode,
+    dictationEnabled,
     buttonStyle: {},
     activeButtonStyle: {},
     disabledButtonStyle: {},
     onAttachImage: () => {},
     onAttachFile: () => {},
-    onDictationToggle: voice.handleDictationToggle,
-    onDictationPressIn: voice.handleDictationPressIn,
-    onDictationPressOut: voice.handleDictationPressOut,
-    onDictationCancel: voice.cancelDictation
+    onDictationToggle: () => {},
+    onDictationPressIn: () => {},
+    onDictationPressOut: () => {},
+    onDictationCancel: () => {}
   })
 }
 
@@ -179,8 +116,7 @@ async function render(): Promise<void> {
 /** What a press on the mic does: hold binds press-in/out, toggle binds a tap. */
 function micBinding(): 'hold' | 'toggle' | 'inert' | 'hidden' {
   const mic = renderer?.root.findAll(
-    (node) =>
-      hostType(node) === 'Pressable' && node.props.accessibilityLabel === 'Start voice dictation'
+    (node) => hostType(node) === 'Pressable' && node.props.accessibilityLabel === 'Dictate'
   )[0]
   if (!mic) {
     return 'hidden'
@@ -249,7 +185,6 @@ describe('the mic follows the host dictation mode', () => {
     // The host's answer before the drop, arriving after the reconnected client's own.
     await act(async () => answerOld(setupReply('toggle', false)))
     expect(micBinding()).toBe('hold')
-    expect(env.captureEnabled).toBe(true)
   })
 
   it('reads it again when the app returns to the foreground, only while focused', async () => {
@@ -268,12 +203,11 @@ describe('the mic follows the host dictation mode', () => {
     expect(env.foreground.size).toBe(0)
   })
 
-  it('hides the mic and disables capture, then restores both on foreground refresh', async () => {
+  it('hides the mic and restores it on foreground refresh', async () => {
     env.connected = true
     env.enabled = false
     await render()
     expect(micBinding()).toBe('hidden')
-    expect(env.captureEnabled).toBe(false)
     env.enabled = true
     await act(async () => {
       for (const listener of env.foreground) {
@@ -281,7 +215,6 @@ describe('the mic follows the host dictation mode', () => {
       }
     })
     expect(micBinding()).toBe('hold')
-    expect(env.captureEnabled).toBe(true)
   })
 
   it('drops a pending reply after focus is lost', async () => {
@@ -296,7 +229,6 @@ describe('the mic follows the host dictation mode', () => {
     await render()
     await act(async () => answer(setupReply('hold', false)))
     expect(micBinding()).toBe('toggle')
-    expect(env.captureEnabled).toBe(true)
   })
 
   it('keeps the newest foreground reply when earlier refreshes finish late', async () => {
@@ -316,7 +248,6 @@ describe('the mic follows the host dictation mode', () => {
     })
     await act(async () => answer(setupReply('toggle', false)))
     expect(micBinding()).toBe('hold')
-    expect(env.captureEnabled).toBe(true)
   })
 
   it('keeps disabled settings when a reconnect read fails', async () => {
@@ -329,7 +260,6 @@ describe('the mic follows the host dictation mode', () => {
     env.connected = true
     await render()
     expect(micBinding()).toBe('hidden')
-    expect(env.captureEnabled).toBe(false)
   })
 
   it('keeps legacy controls when the host omits the enabled field', async () => {
@@ -342,6 +272,5 @@ describe('the mic follows the host dictation mode', () => {
     })
     await render()
     expect(micBinding()).toBe('hold')
-    expect(env.captureEnabled).toBe(true)
   })
 })

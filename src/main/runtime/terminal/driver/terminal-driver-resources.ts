@@ -1,5 +1,8 @@
 import type { RuntimeServiceCommandSurface } from '../../runtime-service-command-surface'
-import { resolveRemoteCliBrowserScopeSelector } from '../../desktop-browser-bridge/remote-cli-browser-scope'
+import {
+  remoteCliBrowserScopeWorkspaceId,
+  resolveRemoteCliBrowserScopeSelector
+} from '../../desktop-browser-bridge/remote-cli-browser-scope'
 import type { ResolvedWorktree } from '../../runtime-worktree-path-identity'
 import type { ExecutionHostId } from '../../../../shared/execution-host'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session-state-types'
@@ -26,8 +29,10 @@ import type {
 
 import { RuntimeTerminalDriverController } from '../../runtime-terminal-driver-controller'
 import { RuntimeEdgeCommandController } from '../../runtime-edge-command-controller'
+import { readSavedBrowserPageAnnotations } from '../../browser/browser-tab-annotations'
 import { getBrowserHostLeaseRegistry } from '../../browser-host/browser-host-lease-registry-instance'
 import { getRuntimeBrowserPageRegistry } from '../../runtime-browser-page-registry'
+import { getBrowserHostRequestRegistry } from '../../browser-host/browser-host-request-registry'
 
 import { RuntimeBrowserDriverController } from '../../runtime-browser-driver-controller'
 import { RemoteDesktopTerminalFloor } from '../../remote-desktop-terminal-floor'
@@ -37,6 +42,9 @@ import { RuntimeRemoteFetchController } from '../../runtime-remote-fetch-control
 import { RuntimeWorktreeBaseReconciliation } from '../../runtime-worktree-base-reconciliation'
 import { RuntimeWorktreeRemovalInFlight } from '../../runtime-worktree-removal-in-flight'
 import { ServeBrowserTabs } from '../../serve-browser-tabs'
+import { readBrowserTabBar, rendersBrowserPagesIn } from '../../browser/browser-tab-listing'
+import { parseWorkspaceKey } from '../../../../shared/workspace-scope'
+import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
 import type { ServeBrowserPageState } from '../../serve-browser-tab-layout'
 import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
 import type { LayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-command-types'
@@ -163,18 +171,42 @@ export abstract class QuirkyRuntimeWithTerminalDrivers extends QuirkyRuntimeWith
     this.serveBrowserTabs.navigated(page)
   }
 
+  serveBrowserPageSaved(page: { browserPageId: string; worktreeId: string }): boolean {
+    return this.serveBrowserTabs.isSaved(page)
+  }
+
   protected readonly edgeCommands = new RuntimeEdgeCommandController({
     jiraHost: {
       getSettings: () => this.requireStore().getSettings(),
       getAgentEnvironment: () => this.accounts.getCommitMessageAgentEnvironment()
     },
     browserHost: {
+      getRuntimeId: () => this.getRuntimeId(),
       getAgentBrowserBridge: () => this.agentBrowserBridge,
-      resolveWorktreeSelector: (selector) =>
-        resolveRemoteCliBrowserScopeSelector(selector) ?? this.resolveWorktreeSelector(selector),
+      resolveWorktreeSelector: async (selector) => {
+        const scoped = resolveRemoteCliBrowserScopeSelector(selector)
+        if (scoped) {
+          return scoped
+        }
+        try {
+          return await this.resolveWorkspaceSelector(selector)
+        } catch (error) {
+          const id = selector.startsWith('id:') ? selector.slice(3) : null
+          if (
+            id &&
+            error instanceof Error &&
+            error.message === 'selector_not_found' &&
+            rendersBrowserPagesIn(this.mobileSessionTabsByWorktree.get(id))
+          ) {
+            return { id }
+          }
+          throw error
+        }
+      },
       resolveBrowserWorkspace: (selector) =>
         resolveRemoteCliBrowserScopeSelector(selector) ?? this.resolveBrowserWorkspace(selector),
       getBrowserHostLeaseRegistry: () => getBrowserHostLeaseRegistry(this),
+      getBrowserHostRequestRegistry: () => getBrowserHostRequestRegistry(this),
       getRuntimeBrowserPageRegistry: () => getRuntimeBrowserPageRegistry(this),
       resolveBrowserNetworkExecutionHost: (worktree) =>
         this.resolveBrowserNetworkExecutionHostForWorktree(worktree),
@@ -184,6 +216,21 @@ export abstract class QuirkyRuntimeWithTerminalDrivers extends QuirkyRuntimeWith
       markHeadlessBrowserSessionTabActive: this.markHeadlessBrowserSessionTabActive.bind(this),
       notifyHeadlessBrowserSessionTabsChanged: (worktreeId) =>
         this.notifyMobileSessionTabsChanged(worktreeId),
+      readBrowserTabBar: (worktreeId) =>
+        readBrowserTabBar(this.mobileSessionTabsByWorktree, worktreeId, (id) => {
+          // Why: an SSH host's bridged workspace may have no row here, yet its pages render in this window.
+          if (id === remoteCliBrowserScopeWorkspaceId()) {
+            return true
+          }
+          const scope = parseWorkspaceKey(id)
+          return scope?.type === 'folder'
+            ? (this.store?.getFolderWorkspaces?.() ?? []).some(
+                (workspace) => workspace.id === scope.folderWorkspaceId
+              )
+            : (this.store?.getRepos() ?? []).some((repo) => repo.id === getRepoIdFromWorktreeId(id))
+        }),
+      readBrowserPageAnnotations: (browserPageId) =>
+        readSavedBrowserPageAnnotations(this.store, browserPageId),
       retireRuntimeOwnedBrowserSessionTab: (worktreeId, browserPageId) =>
         this.retireRuntimeOwnedBrowserSessionTab(worktreeId, browserPageId),
       serveBrowserTabs: this.serveBrowserTabs
@@ -204,7 +251,14 @@ export abstract class QuirkyRuntimeWithTerminalDrivers extends QuirkyRuntimeWith
       resolveEmulatorCleanupWorkspaceId: (selector) =>
         this.resolveEmulatorCleanupWorkspaceId(selector),
       getAuthoritativeWindow: () => this.getAuthoritativeWindow(),
-      getSettings: () => this.requireStore().getSettings()
+      getSettings: () => this.requireStore().getSettings(),
+      updateEmulatorSettings: (updates) => {
+        const store = this.requireStore()
+        if (!store.updateSettings) {
+          throw new Error('This host cannot save emulator preferences.')
+        }
+        store.updateSettings(updates, { notifyListeners: true })
+      }
     }
   })
 
@@ -212,8 +266,10 @@ export abstract class QuirkyRuntimeWithTerminalDrivers extends QuirkyRuntimeWith
   protected browserCommands = this.edgeCommands.getBrowserCommands()
 
   protected readonly browserDrivers = new RuntimeBrowserDriverController({
-    notifyChanged: (browserPageId, next) =>
-      this.notifier?.browserDriverChanged?.(browserPageId, next),
+    notifyChanged: (browserPageId, next) => {
+      this.notifier?.browserDriverChanged?.(browserPageId, next)
+      this.edgeCommands.publishBrowserDriver(browserPageId, next)
+    },
     cancelScreencast: (browserPageId) => this.edgeCommands.cancelScreencast(browserPageId)
   })
 

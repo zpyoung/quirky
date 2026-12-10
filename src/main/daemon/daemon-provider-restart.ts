@@ -1,3 +1,4 @@
+import { daemonDiedRespawnMessage } from './daemon-exit-record'
 import {
   rebindLocalProviderListeners,
   unbindLocalProviderListeners
@@ -109,7 +110,17 @@ async function runRestartDaemon(
   // Step 3: kill the current-protocol daemon process; legacy adapters untouched.
   let info: Awaited<ReturnType<DaemonSpawner['ensureRunning']>>
   try {
-    await cleanupDaemonForProtocol(runtimeDir, PROTOCOL_VERSION, expectedDaemonPid)
+    const { killedRelayCount } = await cleanupDaemonForProtocol(
+      runtimeDir,
+      PROTOCOL_VERSION,
+      expectedDaemonPid,
+      { relayPolicy: 'kill' }
+    )
+    if (killedRelayCount) {
+      console.info(
+        `[daemon] Restart ended ${killedRelayCount} running chat ${killedRelayCount === 1 ? 'relay' : 'relays'}`
+      )
+    }
 
     // Step 4: reuse the existing spawner so the respawn closure baked into long-lived adapters stays valid (do NOT new one).
     currentSpawner.resetHandle()
@@ -131,7 +142,7 @@ async function runRestartDaemon(
     historyPath: getHistoryDir(),
     respawn: async (reason: DaemonRespawnReason) => {
       if (reason === 'daemon_died') {
-        console.warn('[daemon] Daemon process died — respawning')
+        console.warn(daemonDiedRespawnMessage())
       }
       currentSpawner.resetHandle()
       await currentSpawner.ensureRunning()
@@ -192,14 +203,14 @@ async function assertDaemonEndpointOwner(
   expectedPid: number,
   endpointMayBeGone: boolean
 ): Promise<void> {
-  const socketPath = getDaemonSocketPath(runtimeDir, PROTOCOL_VERSION)
+  const socketPath = getDaemonSocketPath(runtimeDir)
   // Only a proven-dead endpoint skips the check; a timeout or EPERM proves nothing.
   if (endpointMayBeGone && endpointIsProvenDead(await probeSocketConnect(socketPath))) {
     return
   }
   const client = new DaemonClient({
     socketPath,
-    tokenPath: getDaemonTokenPath(runtimeDir, PROTOCOL_VERSION)
+    tokenPath: getDaemonTokenPath(runtimeDir)
   })
   try {
     await client.ensureConnected()

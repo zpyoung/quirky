@@ -19,21 +19,38 @@ import { readBridgeExternalLinkUrl } from '../mobile-web-shell/bridge/bridge-cap
 type ExternalLinkOpener = (url: string) => boolean
 
 let post: ExternalLinkOpener = () => false
+let requestOpen: ((url: string) => Promise<boolean>) | undefined
 
 /** Called once by the entry, with the page client's own notify. */
-export function publishExternalLinkOpener(opener: ExternalLinkOpener): void {
+export function publishExternalLinkOpener(
+  opener: ExternalLinkOpener,
+  request?: (url: string) => Promise<boolean>
+): void {
   post = opener
+  requestOpen = request
 }
 
 export function openExternalLink(url: string): void {
   // Checked before the post so the reason is this side's to name: the shell answers nothing, and a
   // refused frame would otherwise leave a tap looking exactly like one that opened a browser.
   if (readBridgeExternalLinkUrl(url) === null) {
-    console.warn('[page] refused to open a URL outside the allowed schemes', { url })
+    console.warn('[page] refused a URL outside the allowed schemes or length limit')
     return
   }
   // The client normalizes again before it posts; this one only decides whether to ask at all.
   if (!post(url)) {
-    console.warn('[page] the shell did not take a URL to open', { url })
+    console.warn('[page] the shell did not take a URL to open')
   }
+}
+
+export function canOpenBrowserPromptLink(url: string): boolean {
+  return readBridgeExternalLinkUrl(url) !== null
+}
+
+export async function tryOpenExternalLink(url: string): Promise<boolean> {
+  const target = readBridgeExternalLinkUrl(url)
+  if (!target) {
+    return false
+  }
+  return requestOpen ? requestOpen(target) : post(target)
 }

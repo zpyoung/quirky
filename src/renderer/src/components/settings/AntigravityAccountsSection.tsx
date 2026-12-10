@@ -2,17 +2,25 @@ import { useEffect, useRef, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import { AgentIcon } from '@/lib/agent-catalog'
-import { callAntigravityAccounts } from '@/runtime/runtime-antigravity-accounts-client'
+import {
+  callAntigravityAccounts,
+  editAntigravityAccount,
+  refreshAntigravityAccountUsage,
+  setAntigravityTerminalAutoSwitch
+} from '@/runtime/runtime-antigravity-accounts-client'
 import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
 import { useManagedRuntimeInstall } from '@/runtime/use-managed-runtime-install'
 import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
 import type {
+  AntigravityAccountEdit,
   AntigravityAccountState,
   AntigravityAccountTarget
 } from '../../../../shared/antigravity-account-types'
 import type { ProviderRateLimits, RateLimitState } from '../../../../shared/rate-limit-types'
 import { Button } from '../ui/button'
-import { Badge } from '../ui/badge'
+import { Label } from '../ui/label'
+import { Switch } from '../ui/switch'
+import { AntigravitySavedAccountRow } from './AntigravitySavedAccountRow'
 import { ManagedRuntimeInstallRow } from '../managed-runtime/ManagedRuntimeInstallRow'
 import { antigravityChatSignInRunning } from '@/runtime/antigravity-chat-sign-in-status'
 import {
@@ -84,8 +92,11 @@ export function AntigravityAccountsSection({
   }, [ownerKind, environmentId, runtime, wslDistro])
 
   async function run(
-    action: 'List' | 'AddCurrent' | 'Select' | 'Remove' | 'Usage',
-    accountId?: string
+    ...[action, accountId, edit]:
+      | ['List' | 'AddCurrent' | 'Usage']
+      | ['Select' | 'Remove', string]
+      | ['Edit', string, AntigravityAccountEdit]
+      | ['AutoSwitch', boolean]
   ) {
     if (pending.current) {
       return
@@ -96,6 +107,26 @@ export function AntigravityAccountsSection({
     try {
       if (action === 'Usage') {
         setUsageSnapshot(null)
+        if (state?.terminalAccountSettings) {
+          const response = await refreshAntigravityAccountUsage(owner, target)
+          if (!mounted.current) {
+            return
+          }
+          setState(response.state)
+          if (response.limits.error) {
+            throw new Error(response.limits.error)
+          }
+          const login = response.state.currentAccount
+          if (!response.state.activeAccountId && login?.subject) {
+            setUsageSnapshot({
+              subject: login.subject,
+              authMethod: login.authMethod,
+              limits: response.limits
+            })
+          }
+          return
+        }
+        // Older paired hosts still provide the legacy current-login readout.
         const before = await callAntigravityAccounts(owner, target, 'List')
         const snapshot = await callRuntimeRpc<{ rateLimits: RateLimitState }>(
           owner,
@@ -120,17 +151,31 @@ export function AntigravityAccountsSection({
             limits: snapshot.rateLimits.antigravity
           })
         }
+      } else if (action === 'AutoSwitch') {
+        const { enabled } = await setAntigravityTerminalAutoSwitch(owner, target, accountId)
+        if (mounted.current) {
+          setState((previous) => previous && { ...previous, terminalAutoSwitch: enabled })
+        }
       } else {
         if (action === 'Select') {
           setUsageSnapshot(null)
         }
-        const next = await callAntigravityAccounts(owner, target, action, accountId)
+        const next =
+          action === 'Edit'
+            ? await editAntigravityAccount(owner, target, accountId, edit)
+            : await callAntigravityAccounts(owner, target, action, accountId)
         if (mounted.current) {
           setState(next)
         }
       }
     } catch (cause) {
-      if (action === 'Select' || action === 'Remove' || action === 'AddCurrent') {
+      if (
+        action === 'Select' ||
+        action === 'Remove' ||
+        action === 'AddCurrent' ||
+        action === 'Edit' ||
+        (action === 'Usage' && state?.terminalAccountSettings)
+      ) {
         try {
           const observed = await callAntigravityAccounts(owner, target, 'List')
           if (mounted.current) {
@@ -206,6 +251,34 @@ export function AntigravityAccountsSection({
               )}
             </p>
           )}
+          {typeof state.terminalAutoSwitch === 'boolean' && (
+            <div className="flex items-start justify-between gap-3">
+              <div className="space-y-1">
+                <Label htmlFor="antigravity-terminal-auto-switch">
+                  {translate(
+                    'accounts.antigravity.autoSwitch',
+                    'Automatically switch accounts for new terminals'
+                  )}
+                </Label>
+                <p
+                  id="antigravity-terminal-auto-switch-description"
+                  className="text-xs text-muted-foreground"
+                >
+                  {translate(
+                    'accounts.antigravity.autoSwitchDescription',
+                    'Quirky can route a new Codex terminal to another saved account after checking quota. For agy, refresh usage for each saved account after turning this on. Running terminals and chats are not restarted.'
+                  )}
+                </p>
+              </div>
+              <Switch
+                id="antigravity-terminal-auto-switch"
+                aria-describedby="antigravity-terminal-auto-switch-description"
+                disabled={busy}
+                checked={state.terminalAutoSwitch}
+                onCheckedChange={(enabled) => void run('AutoSwitch', enabled)}
+              />
+            </div>
+          )}
           <div className="flex flex-wrap items-center gap-2">
             <Button
               size="sm"
@@ -245,46 +318,20 @@ export function AntigravityAccountsSection({
                 )}
             </p>
           )}
-          {state.accounts.map((account) => (
-            <div
+          {state.accounts.map((account, index) => (
+            <AntigravitySavedAccountRow
               key={account.id}
-              className="flex items-center justify-between gap-3 rounded-md border p-3"
-            >
-              <div className="space-y-1">
-                <p className="text-xs font-medium">
-                  {account.email ?? translate('accounts.antigravity.saved', 'Saved Google account')}
-                </p>
-                {state.activeAccountId === account.id && (
-                  <Badge variant="secondary">
-                    {translate('accounts.antigravity.nativeActive', 'Native account')}
-                  </Badge>
-                )}
-              </div>
-              <div className="flex items-center gap-2">
-                <Button
-                  size="xs"
-                  variant="outline"
-                  disabled={busy}
-                  onClick={() => void run('Select', account.id)}
-                >
-                  {state.selectedAccountId === account.id && state.activeAccountId === account.id
-                    ? translate('accounts.antigravity.selected', 'Selected')
-                    : translate('accounts.antigravity.select', 'Select')}
-                </Button>
-                <Button
-                  size="xs"
-                  variant="ghost"
-                  disabled={
-                    busy ||
-                    state.activeAccountId === account.id ||
-                    state.selectedAccountId === account.id
-                  }
-                  onClick={() => void run('Remove', account.id)}
-                >
-                  {translate('accounts.antigravity.remove', 'Remove')}
-                </Button>
-              </div>
-            </div>
+              account={account}
+              active={state.activeAccountId === account.id}
+              selected={state.selectedAccountId === account.id}
+              busy={busy}
+              canEdit={state.terminalAccountSettings === true}
+              canMoveUp={index > 0}
+              canMoveDown={index < state.accounts.length - 1}
+              onEdit={(edit) => void run('Edit', account.id, edit)}
+              onSelect={() => void run('Select', account.id)}
+              onRemove={() => void run('Remove', account.id)}
+            />
           ))}
         </div>
       )}
@@ -302,12 +349,12 @@ export function AntigravityAccountsSection({
             signInRunning={antigravityChatSignInRunning(signIn.flow)}
           >
             {(line, actions) => (
-              <div className="flex items-center justify-between gap-3">
-                <div className="min-w-0 flex-1 space-y-2">
+              <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
+                <div className="min-w-0 grow basis-40 space-y-2">
                   <p className="text-xs text-muted-foreground">
                     {translate(
                       'settings.chat.providers.antigravityDescription',
-                      'Antigravity chats run a server Quirky downloads to this host, separate from the agy CLI.'
+                      'Runtime for Antigravity chats on this host.'
                     )}
                   </p>
                   {line}

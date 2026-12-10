@@ -35,8 +35,9 @@ import {
   type InteractiveLoginSession,
   withInteractiveLoginCleanup
 } from './interactive-login-interruption'
-import { addDataAccount, listDataAccounts, mutateDataAccount } from './data-account-commands'
+import { addDataAccount } from './data-account-commands'
 import { formatAccountsBlock, formatDataAccounts } from './account-list-format'
+import { listAgentAccounts, removeAgentAccount, selectAgentAccount } from './account-selection'
 
 // Why: add returns just that provider's state; list returns the full snapshot.
 type AccountsListSnapshot = {
@@ -224,7 +225,7 @@ async function addCodexAccount({ client, json }: HandlerContext): Promise<void> 
 }
 
 /**
- * Rejects the runtime-selector flags instead of ignoring them. shouldIgnoreRemoteSelection
+ * Rejects the runtime-selector flags instead of ignoring them. `ignoresRemoteSelection`
  * pins account commands to the local runtime, so honoring `--environment homelab`
  * silently would target the laptop rather than the host the user named — the exact
  * mistake this feature exists to avoid. A `--help` note does not reach someone who
@@ -285,14 +286,13 @@ export const ACCOUNT_HANDLERS: Record<string, CommandHandler> = {
     rejectAccountRemoteSelectionFlags(ctx, 'quirky account list')
     const provider = ctx.flags.get('agent')
     if (provider !== undefined) {
-      await listDataAccounts(ctx, provider)
+      await listAgentAccounts(ctx, provider)
       return
     }
     const { client, json } = ctx
-    // Why: this command renders no usage numbers, so skip the forced provider
-    // refresh — it is one serial network round-trip per managed account.
     const result = await client.call<AccountsListSnapshot>('accounts.list', {
-      refreshUsage: false
+      refreshUsage: false,
+      ...(json ? { refreshStaleUsage: true } : {})
     })
     printResult(result, json, (snapshot) =>
       [
@@ -305,10 +305,10 @@ export const ACCOUNT_HANDLERS: Record<string, CommandHandler> = {
   },
   'account select': async (ctx) => {
     rejectAccountRemoteSelectionFlags(ctx, 'quirky account select')
-    await mutateDataAccount(ctx, 'select')
+    await selectAgentAccount(ctx)
   },
   'account rm': async (ctx) => {
     rejectAccountRemoteSelectionFlags(ctx, 'quirky account rm')
-    await mutateDataAccount(ctx, 'remove')
+    await removeAgentAccount(ctx)
   }
 }

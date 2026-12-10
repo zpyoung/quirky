@@ -1,3 +1,5 @@
+import { redactBrowserMetadata } from '../../../../shared/browser-metadata-redaction'
+import { browserNavigationLeavesFaviconOrigin } from '../../../../shared/browser-favicon-url'
 import type {
   RuntimeMobileSessionBrowserTab,
   RuntimeMobileSessionTabsResult
@@ -7,6 +9,7 @@ import type { Tab } from '../../../../shared/tab-types'
 import type { WebSessionTabsSyncState, MirroredBrowserTab } from './state'
 import { readBrowserClientHostId } from '../browser-client-host-identity'
 import { peekWebSessionBrowserPlacementGroup } from '../web-session-browser-placement'
+import { getBrowserPageRemoteOwnerEnvironmentId } from '../remote-browser-tab-ownership'
 import { browserPageEqual } from './state-equality-tabs'
 import { sameStringArray } from './state-equality-core'
 import { collectLayoutGroupIds } from './tab-group-layout-tree'
@@ -24,7 +27,11 @@ export function findBrowserWorkspaceForRemotePage(
     const pages = state.browserPagesByWorkspace[workspace.id] ?? []
     for (const page of pages) {
       const handle = state.remoteBrowserPageHandlesByPageId[page.id]
-      if (handle?.environmentId === environmentId && handle.remotePageId === remotePageId) {
+      const matches = handle
+        ? handle.environmentId === environmentId && handle.remotePageId === remotePageId
+        : page.browserRuntimeEnvironmentId === environmentId &&
+          page.remoteBrowserPageId === remotePageId
+      if (matches) {
         return {
           workspace,
           page,
@@ -37,6 +44,34 @@ export function findBrowserWorkspaceForRemotePage(
     }
   }
   return null
+}
+
+function isEchoedBrowserTab(
+  state: WebSessionTabsSyncState,
+  worktreeId: string,
+  environmentId: string,
+  tab: RuntimeMobileSessionBrowserTab
+): boolean {
+  const isOtherHost = (page: BrowserPage): boolean => {
+    const owner = getBrowserPageRemoteOwnerEnvironmentId(state, page)
+    return (
+      owner === null ||
+      (owner !== environmentId &&
+        (state.runtimeEnvironments?.some((environment) => environment.id === owner) ?? true))
+    )
+  }
+  let sameWorkspaceHasOtherHost = false
+  for (const workspace of state.browserTabsByWorktree[worktreeId] ?? []) {
+    for (const page of state.browserPagesByWorkspace[workspace.id] ?? []) {
+      if (page.id === tab.browserPageId) {
+        return isOtherHost(page)
+      }
+      if (workspace.id === tab.browserWorkspaceId && isOtherHost(page)) {
+        sameWorkspaceHasOtherHost = true
+      }
+    }
+  }
+  return sameWorkspaceHasOtherHost
 }
 
 export function browserWorkspaceHasRemoteEnvironmentPage(
@@ -119,14 +154,15 @@ export function clientHostsMirroredBrowserPage(tab: RuntimeMobileSessionBrowserT
 export function resolveMirroredBrowserPageContent(
   tab: RuntimeMobileSessionBrowserTab,
   existingPage: BrowserPage | undefined
-): Pick<BrowserPage, 'url' | 'title' | 'loading' | 'canGoBack' | 'canGoForward'> {
+): Pick<BrowserPage, 'url' | 'title' | 'loading' | 'canGoBack' | 'canGoForward' | 'faviconUrl'> {
   if (clientHostsMirroredBrowserPage(tab) && existingPage) {
     return {
       url: existingPage.url,
       title: existingPage.title,
       loading: existingPage.loading,
       canGoBack: existingPage.canGoBack,
-      canGoForward: existingPage.canGoForward
+      canGoForward: existingPage.canGoForward,
+      faviconUrl: existingPage.faviconUrl
     }
   }
   return {
@@ -134,7 +170,16 @@ export function resolveMirroredBrowserPageContent(
     title: resolveMirroredBrowserTitle(tab, existingPage),
     loading: tab.loading,
     canGoBack: tab.canGoBack,
-    canGoForward: tab.canGoForward
+    canGoForward: tab.canGoForward,
+    // An older host may omit the icon, but navigation to another site still invalidates it.
+    faviconUrl:
+      tab.faviconUrl === undefined
+        ? existingPage?.faviconUrl &&
+          (existingPage.url === tab.url ||
+            !browserNavigationLeavesFaviconOrigin(existingPage.url, tab.url))
+          ? existingPage.faviconUrl
+          : null
+        : tab.faviconUrl
   }
 }
 
@@ -151,13 +196,16 @@ export function buildMirroredBrowserTabs(
   const clientGroupIds = new Set(
     (state.groupsByWorktree[snapshot.worktree] ?? []).map((group) => group.id)
   )
-  return snapshot.tabs.filter(isReadyBrowserTab).map((tab, index) => {
+  return snapshot.tabs.filter(isReadyBrowserTab).flatMap((tab, index) => {
     const existing = findBrowserWorkspaceForRemotePage(
       state,
       snapshot.worktree,
       environmentId,
       tab.browserPageId
     )
+    if (!existing && isEchoedBrowserTab(state, snapshot.worktree, environmentId, tab)) {
+      return []
+    }
     const workspaceId = existing?.workspace.id ?? tab.browserWorkspaceId
     const pageId = existing?.page.id ?? tab.browserPageId
     const createdAt = existing?.page.createdAt ?? now + sortOffset + index
@@ -185,12 +233,11 @@ export function buildMirroredBrowserTabs(
         : undefined
     const groupId = clientGroupId ?? hostGroupId
     const content = resolveMirroredBrowserPageContent(tab, existing?.page)
-    const nextPage: BrowserPage = {
+    const nextPage: BrowserPage = redactBrowserMetadata({
       id: pageId,
       workspaceId,
       worktreeId: snapshot.worktree,
       ...content,
-      faviconUrl: existing?.page.faviconUrl ?? null,
       // Why: a client-hosted page's load failure is observed by the local guest webview and the
       // host publishes no loadError for it, so the host snapshot must not clear the local record.
       loadError:
@@ -198,7 +245,7 @@ export function buildMirroredBrowserTabs(
       createdAt,
       browserRuntimeEnvironmentId: environmentId,
       viewportPresetId: existing?.page.viewportPresetId ?? null
-    }
+    })
     // Why: reuse hinges on browserPageEqual comparing workspaceId — the removed-workspace
     // page-list cleanup gates on page.workspaceId matching this entry's workspace.id.
     const page = existing && browserPageEqual(existing.page, nextPage) ? existing.page : nextPage
@@ -227,7 +274,11 @@ export function buildMirroredBrowserTabs(
       workspace,
       page,
       certificateFailure: tab.certificateFailure ?? null,
+      audible: tab.audible === true,
+      audioMuted: tab.audioMuted === true,
+      agentDriving: tab.agentDriving === true,
       remotePageId: tab.browserPageId,
+      ...(tab.browserProfileId ? { browserProfileId: tab.browserProfileId } : {}),
       ...(tab.placement ? { placement: tab.placement } : {}),
       unifiedTab: buildBrowserUnifiedTab(
         workspace,

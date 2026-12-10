@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import * as esbuild from 'esbuild'
 import { buildMobileWebAppBundle } from './build-mobile-web-app-bundle.mjs'
 import { isDirectInvocation } from './script-entry-detection.mjs'
+import { mobileWebAppBundleMaxChunks } from './mobile-web-app-chunk-budget.mjs'
 import { assertNoCarriageReturnsInSource } from './mobile-web-source-line-endings.mjs'
 import {
   MOBILE_WEB_BUNDLE_DIR as defaultBundleDir,
@@ -38,96 +39,54 @@ export function mobileWebAppBundleMaxAssets(routeCount, imageCount) {
  * refused asset on a phone. Splitting barely moves it — the same code is emitted in more files —
  * so shrinking this still means cutting code.
  *
- * This head reads 7,686,714 bytes of the 9,437,184 here, 81.5%, leaving 1,750,470. A reading and
- * not a pin: nothing asserts it, because the number moves with every build. It is here so the
- * generation that spends the rest can see it was already this close.
+ * The combined OVH build on main through #833 with Notes at 26e2ad4ab1 measured 9,637,282
+ * budgeted bytes. Round up to the next 32 KiB boundary (29,278 bytes of headroom).
+ * The first-route, chunk-count and asset-count limits are unchanged.
  */
-export const MOBILE_WEB_APP_BUNDLE_MAX_TOTAL_BYTES = 9 * 1024 * 1024
+export const MOBILE_WEB_APP_BUNDLE_MAX_TOTAL_BYTES = 9 * 1024 * 1024 + 224 * 1024
 
-/**
- * Scripts emitted at every prefix of the sorted route key list, and the route each prefix added.
- *
- * A chunk is emitted per distinct set of importers, not per route, so a route's marginal cost is
- * what it fails to share rather than what it weighs. Re-measured on this head by building
- * `routes.slice(0, n)` for every n, which is what the fence below is derived from rather than
- * fitted to. The spread it shows is 1 to 11: `pr` adds one script, `tasks` adds eleven.
- * The root `./_layout.tsx` (the page's web sibling of the native root) sorts first; with it the
- * swept tree reads 78 scripts at 15 routes, with theme tokens in the entry.
- *
- * This table is the fence's only input, so a route added to the tree stales it and the pins beside
- * the fence fail until it is re-measured. That is the point: the bound is re-derived, never bumped.
- */
-export const MOBILE_WEB_APP_BUNDLE_SCRIPT_SWEEP = [
-  ['./_layout.tsx', 3],
-  ['./h/[hostId]/[...page].tsx', 6],
-  ['./h/[hostId]/accounts.tsx', 10],
-  ['./h/[hostId]/agent-history/[worktreeId].tsx', 15],
-  ['./h/[hostId]/edit.tsx', 20],
-  ['./h/[hostId]/files/[worktreeId].tsx', 24],
-  ['./h/[hostId]/files/preview/[worktreeId].tsx', 31],
-  ['./h/[hostId]/history/[worktreeId].tsx', 34],
-  ['./h/[hostId]/index.tsx', 42],
-  ['./h/[hostId]/pr/[worktreeId].tsx', 43],
-  ['./h/[hostId]/review/[worktreeId].tsx', 50],
-  ['./h/[hostId]/session/[worktreeId].tsx', 60],
-  ['./h/[hostId]/source-control/[worktreeId].tsx', 64],
-  ['./h/[hostId]/tasks.tsx', 75],
-  ['./h/_layout.tsx', 78]
+// Only these licensed terminal fonts have their own allowance; other fonts and code count.
+export const MOBILE_WEB_APP_TERMINAL_FONT_MAX_BYTES = 1300 * 1024
+const APPROVED_TERMINAL_FONTS = [
+  // Symbols Nerd Font Mono, identical to desktop's.
+  ['8efa6ba89f0a1f3eefde028f36aa64a13e36282e15ea0ca6929c664501037467', 1_177_916],
+  // JetBrains Mono, Fira Code and Geist Mono, latin and latin-ext.
+  ['18be452724bfdc236c074ca94a249a7f41a86752c7d04ab258ce9ed5651f6a7e', 40_404],
+  ['79bfdab9ba467e26eea4122e6f2567e188dd8a09a8c730d501fc487c4ab99c6e', 15_196],
+  ['771bf4b79a97fc005d12866168bd39d868a9dd3d5903008fe8b796723c8a56f4', 36_276],
+  ['801677342d1191c5e964719bbcb5834f5da3c39a00e1e1501f450b1379fcc116', 13_272],
+  ['684ad5b531f81d43c1e8c7038262d5db7cdc1f68006e04d6c7769efa8d33c8cc', 23_128],
+  ['1a189eb997c3e2ece68373e387afaec9e8617424186c4b1ab3cff7c54ba6223b', 14_696]
 ]
 
-const sweptScripts = MOBILE_WEB_APP_BUNDLE_SCRIPT_SWEEP.map(([, scripts]) => scripts)
-
-/** What each route after the first cost, which is the spread the envelope is an upper bound of. */
-export const MOBILE_WEB_APP_BUNDLE_ROUTE_SCRIPT_SPREAD = sweptScripts
-  .slice(1)
-  .map((scripts, index) => scripts - sweptScripts[index])
-
-/**
- * How far above the measurement the envelope sits, and the only slack a refactor gets.
- *
- * Measured, not chosen, and per head rather than cumulative: at 8, 10, 12 and 14 routes the head
- * that wrote the old `4r + 16` read 32, 43, 61 and 69, and one refactor with no route added moved
- * the 12-route prefix by four (61 to 57). Four is the worst step a refactor alone has cost. The
- * sweep before this branch read 34, 40, 58 and 71 and this head reads 34, 40, 59 and 75: four at
- * 14 routes, from main's own drift plus the server-workspace modules this head adds. A head
- * between them read 77 there, six past that sweep, and re-measured rather than fitting inside the
- * margin, which is what a step past four is meant to force.
- * Summing the steps instead would grow this number every head and loosen the fence for free.
- */
-export const MOBILE_WEB_APP_BUNDLE_SCRIPT_MARGIN = 4
-
-/**
- * How many scripts the page may be cut into, for a given number of routes.
- *
- * Anchored on the sweep above rather than fitted to the route count, because the count is not a
- * function of the route count alone: `4r + 16` was a guess at break-even and its slack ran from 17
- * at one route to 4 at thirteen, so it was a near-miss exactly where the tree actually sits. This
- * is the measurement plus the margin at the swept tree, growing by the worst route the sweep saw
- * for every route past it — a route cannot breach it without costing more than any route measured.
- *
- * Flat below the swept length, which is the whole sweep's upper bound too: the count rises with the
- * prefix, so one number above its top row is above every row. The fence is only ever asked about
- * the real tree, and routes are only ever added.
- *
- * Two-sided in the test beside it. An envelope more than the margin above the build is a fence
- * nobody re-derived, and it fails there rather than surviving as headroom for a bump.
- *
- * The route count stays the only term. A deferred engine belongs inside one artifact and costs one
- * script: C7.10 item B first reached mermaid with `import('mermaid')`, which emitted 103 more
- * because mermaid lazily imports each of its own diagram types, and a second term admitting those
- * would have raised this fence far enough to admit any split at all. The build test's control is
- * what holds that line.
- *
- * This is the ceiling that catches a split running away; MOBILE_WEB_APP_BUNDLE_MAX_ENTRY_BYTES
- * below is the one that catches it collapsing, and it is the real budget of the two.
- */
-export function mobileWebAppBundleMaxChunks(routeCount) {
-  const beyondTheSweep = Math.max(0, routeCount - MOBILE_WEB_APP_BUNDLE_SCRIPT_SWEEP.length)
+function isApprovedTerminalFont(asset) {
   return (
-    sweptScripts.at(-1) +
-    MOBILE_WEB_APP_BUNDLE_SCRIPT_MARGIN +
-    Math.max(...MOBILE_WEB_APP_BUNDLE_ROUTE_SCRIPT_SPREAD) * beyondTheSweep
+    asset.contentType === 'font/woff2' &&
+    asset.path === `assets/${asset.sha256}.woff2` &&
+    APPROVED_TERMINAL_FONTS.some(
+      ([sha256, byteLength]) => asset.sha256 === sha256 && asset.byteLength === byteLength
+    )
   )
+}
+
+export function mobileWebAppBundleBudgetBytes(manifest) {
+  let fontBytes = 0
+  for (const asset of manifest.assets) {
+    if (isApprovedTerminalFont(asset)) {
+      fontBytes += asset.byteLength
+    }
+  }
+  return manifest.totalBytes - (fontBytes <= MOBILE_WEB_APP_TERMINAL_FONT_MAX_BYTES ? fontBytes : 0)
+}
+
+export function mobileWebAppBundleBudgetAssetCount(manifest) {
+  let count = 0
+  for (const asset of manifest.assets) {
+    if (!isApprovedTerminalFont(asset)) {
+      count++
+    }
+  }
+  return count
 }
 
 /**
@@ -189,8 +148,8 @@ export async function readMobileWebBundleMaxAssets() {
  * The derived ceiling is only a budget while it stays inside the map the phone can hold: the
  * shells return null for a manifest over MOBILE_WEB_BUNDLE_MAX_ASSETS rather than dropping the
  * extra assets, so a route count that pushes the chunk envelope plus images plus the document past
- * it would pass this build and fail on the device with nothing to read. At today's 42 images that
- * is 28 routes, inside what Phase C adds, which is why this is a build failure and not a comment.
+ * it would pass this build and fail on the device with nothing to read. At 42 images, the
+ * retained sweep crosses that limit at 25 routes, which is why this is a build failure.
  * The envelope grants the worst swept route to each one past the sweep, so re-measuring a tree
  * whose routes share more moves that crossing out again.
  */
@@ -222,9 +181,10 @@ export async function verifyMobileWebAppBundle({ bundleDir = defaultBundleDir } 
 
   const manifest = assertMobileWebBundleBuilt(bundleDir)
 
-  if (manifest.totalBytes > MOBILE_WEB_APP_BUNDLE_MAX_TOTAL_BYTES) {
+  const budgetBytes = mobileWebAppBundleBudgetBytes(manifest)
+  if (budgetBytes > MOBILE_WEB_APP_BUNDLE_MAX_TOTAL_BYTES) {
     fail(
-      `bundle is ${String(manifest.totalBytes)} bytes, over the Phase C budget of ` +
+      `bundle excluding the approved terminal fonts is ${String(budgetBytes)} bytes, over the Phase C budget of ` +
         `${String(MOBILE_WEB_APP_BUNDLE_MAX_TOTAL_BYTES)}`
     )
   }
@@ -247,9 +207,10 @@ export async function verifyMobileWebAppBundle({ bundleDir = defaultBundleDir } 
     first.imageCount,
     await readMobileWebBundleMaxAssets()
   )
-  if (manifest.assets.length > maxAssets) {
+  const countedAssets = mobileWebAppBundleBudgetAssetCount(manifest)
+  if (countedAssets > maxAssets) {
     fail(
-      `bundle has ${String(manifest.assets.length)} assets, over the Phase C budget of ` +
+      `bundle has ${String(countedAssets)} assets besides the approved terminal fonts, over the Phase C budget of ` +
         `${String(maxAssets)} for ${String(first.routeKeys.length)} route(s) and ` +
         `${String(first.imageCount)} image(s)`
     )
@@ -257,7 +218,7 @@ export async function verifyMobileWebAppBundle({ bundleDir = defaultBundleDir } 
   const maxChunks = mobileWebAppBundleMaxChunks(first.routeKeys.length)
   if (first.chunkCount > maxChunks) {
     fail(
-      `bundle is cut into ${String(first.chunkCount)} chunks, over the Phase C budget of ` +
+      `bundle is cut into ${String(first.chunkCount)} chunks (${String(first.ungroupedChunkCount)} ungrouped), over the Phase C budget of ` +
         `${String(maxChunks)} for ${String(first.routeKeys.length)} route(s)`
     )
   }
@@ -275,7 +236,8 @@ if (isDirectInvocation(import.meta.url, process.argv[1])) {
     const manifest = await verifyMobileWebAppBundle()
     console.log(
       `[verify-mobile-web-app-bundle] OK — ${String(manifest.assets.length)} asset(s), ` +
-        `${String(manifest.totalBytes)}/${String(MOBILE_WEB_APP_BUNDLE_MAX_TOTAL_BYTES)} bytes, ` +
+        `${String(manifest.totalBytes)} total bytes, ` +
+        `${String(mobileWebAppBundleBudgetBytes(manifest))}/${String(MOBILE_WEB_APP_BUNDLE_MAX_TOTAL_BYTES)} bytes excluding the approved terminal fonts, ` +
         `reproducible buildId ${manifest.buildId}`
     )
   } catch (error) {

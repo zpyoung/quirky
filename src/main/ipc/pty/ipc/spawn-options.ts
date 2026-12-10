@@ -93,6 +93,7 @@ export async function buildPtyIpcSpawnOptions(ctx: PtyIpcSpawnState): Promise<vo
         runtime,
         spawnWorktreeTarget(args.worktreeId, args.connectionId),
         {
+          refuseSleptWorktree: ctx.spawnOptions.spawnIntent === 'automatic-restore',
           // A pre-adopted stable pane attaches to its live owner, not a new terminal.
           reattachSessionId: ctx.preAdoptedStablePane?.owner.ptyId ?? args.sessionId,
           requireAttachOnly: () => {

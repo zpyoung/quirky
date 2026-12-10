@@ -1,7 +1,8 @@
 import { StyleSheet } from 'react-native'
 import { colors, radii, spacing, typography } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
 
-export const fileExplorerStyles = StyleSheet.create({
+export const fileExplorerStyles = themedStyleSheet(() => ({
   container: {
     flex: 1,
     backgroundColor: colors.bgBase
@@ -17,6 +18,31 @@ export const fileExplorerStyles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.md,
     paddingHorizontal: spacing.md
+  },
+  searchInput: {
+    marginHorizontal: spacing.md,
+    marginBottom: spacing.sm,
+    minHeight: 36,
+    paddingHorizontal: spacing.sm,
+    borderRadius: radii.input,
+    color: colors.textPrimary,
+    backgroundColor: colors.bgRaised
+  },
+  searchStatus: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm
+  },
+  contentMatch: {
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm
+  },
+  matchText: {
+    fontFamily: typography.monoFamily,
+    fontSize: typography.bodySize,
+    color: colors.textPrimary
   },
   backButton: {
     width: 36,
@@ -53,6 +79,12 @@ export const fileExplorerStyles = StyleSheet.create({
     gap: spacing.sm,
     paddingRight: spacing.md
   },
+  rowLayout: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingRight: spacing.md
+  },
+  rowMain: { flex: 1 },
   rowPressed: {
     backgroundColor: colors.bgRaised
   },
@@ -120,4 +152,4 @@ export const fileExplorerStyles = StyleSheet.create({
     color: colors.textSecondary,
     fontSize: typography.bodySize
   }
-})
+}))

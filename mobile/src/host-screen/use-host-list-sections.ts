@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { QUIRKY_SIDEBAR_INPUTS_IS_MAIN } from '../../../src/shared/sidebar-inputs-switch'
 import { buildSidebarFeedRows } from '../../../src/shared/sidebar-list/sidebar-feed-rows'
+import { indexHiddenProjects } from '../../../src/shared/hidden-projects'
 import { repoIconFeedKey } from '../../../src/shared/sidebar-list/repo-icon-data-urls-contract'
 import type { ProjectOrderBy } from '../../../src/shared/ui-chrome-types'
 import type { RpcClient } from '../transport/rpc-client'
@@ -144,10 +145,20 @@ function useFeedHostListSections({
               rows: displayWorktrees,
               view: state.view,
               search: state.search,
-              repoHostIdByRepoId: state.repoHostIdByRepoId
+              repoHostIdByRepoId: state.repoHostIdByRepoId,
+              hiddenProjects: indexHiddenProjects(catalog.repos, view.defaultHostId)
             })
           : NO_SECTIONS,
-    [built, loading, displayWorktrees, state.view, state.repoHostIdByRepoId, state.search]
+    [
+      built,
+      loading,
+      displayWorktrees,
+      state.view,
+      state.repoHostIdByRepoId,
+      state.search,
+      catalog.repos,
+      view.defaultHostId
+    ]
   )
 
   const iconIds = useMemo(() => [...new Set(domains?.repoIcons.values() ?? [])], [domains])

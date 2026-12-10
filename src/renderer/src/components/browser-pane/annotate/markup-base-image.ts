@@ -31,13 +31,13 @@ async function captureFromWebview(webview: Electron.WebviewTag): Promise<MarkupB
   if (native.isEmpty()) {
     throw new Error('markup: webview capturePage returned an empty image')
   }
-  const size = native.getSize()
-  // Why: capturePage() can include an alpha channel where the page has no opaque
-  // background, which would let the live webview ghost through the frozen
-  // backdrop. Flatten onto white (the browser's default canvas color) so the
-  // base image is fully opaque.
-  const image = await loadImage(native.toDataURL())
-  return { dataUrl: flattenToOpaquePng(image, size.width, size.height), ...size }
+  return flattenMarkupBaseImage({ dataUrl: native.toDataURL(), ...native.getSize() })
+}
+
+export async function flattenMarkupBaseImage(capture: MarkupBaseImage): Promise<MarkupBaseImage> {
+  const { width, height } = capture
+  const image = await loadImage(capture.dataUrl)
+  return { dataUrl: flattenToOpaquePng(image, width, height), width, height }
 }
 
 function captureFromImage(element: HTMLImageElement): MarkupBaseImage {

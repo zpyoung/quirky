@@ -113,6 +113,10 @@ export class BrowserClientPageRendererBridgeRegistry {
     return bridge
   }
 
+  hasCurrentRenderer(): boolean {
+    return this.current !== null && this.isCurrent(this.current)
+  }
+
   selectRenderer = (): BrowserClientPageRenderer => {
     const state = this.current
     const bridge = state?.bridge
@@ -222,7 +226,8 @@ export class BrowserClientPageRendererBridgeRegistry {
         resolve,
         reject
       }
-      if (signal) {
+      // Mount identity must reach creation's lifecycle claim before canceled guest cleanup.
+      if (signal && request.type !== 'mountPage') {
         pending.onAbort = () =>
           this.rejectPending(request.requestId, 'browser_client_page_renderer_request_aborted')
         signal.addEventListener('abort', pending.onAbort, { once: true })

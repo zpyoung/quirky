@@ -1,3 +1,5 @@
+import { RailPageToolbar } from '@/components/rail-page/RailPage'
+import { useRailPageMode } from '@/components/rail-page/rail-page-mode'
 import type { TaskPageComposerActionsModel } from '../../use-task-page-composer-actions'
 import {
   getGitHubPRStateChips,
@@ -26,6 +28,7 @@ import {
   gitHubPRWhoChange,
   gitHubPRWhoPreset
 } from './task-page-pr-chips'
+import { deriveGitHubTaskPreset } from './task-page-preset-highlight'
 
 function PresetChip({
   label,
@@ -68,6 +71,8 @@ export function TaskPageGitHubFilters({
 }: {
   model: TaskPageComposerActionsModel
 }): React.JSX.Element | null {
+  const railPage = useRailPageMode()
+  const Toolbar = railPage ? RailPageToolbar : 'div'
   const {
     setTaskResumeState,
     setIssueSourcePreference,
@@ -77,7 +82,6 @@ export function TaskPageGitHubFilters({
     appliedTaskSearch,
     setAppliedTaskSearch,
     taskSearchInputRef,
-    activeTaskPreset,
     setActiveTaskPreset,
     setTaskRefreshNonce,
     perRepoSourceState,
@@ -100,6 +104,7 @@ export function TaskPageGitHubFilters({
     handleTaskSearchKeyDown,
     githubTasksBusy
   } = model
+  const highlightedPreset = deriveGitHubTaskPreset(activeGithubTaskKind, appliedTaskQuery)
   const prStateChip = deriveGitHubPRStateChip(appliedTaskQuery)
   const prWhoChip = deriveGitHubPRWhoChip(appliedTaskQuery)
   // Why: filter metadata for the primary slug is read from the host that owns the repo it came from.
@@ -115,10 +120,12 @@ export function TaskPageGitHubFilters({
     )
   )
   return (
-    // Why: top of the joined GitHub list card — pairs with the
-    // table shell below (rounded-t-none border-t-0) as one surface.
-    <div
-      className="flex min-w-0 flex-col gap-2.5 rounded-md rounded-b-none border border-border/50 bg-muted/35 px-3 py-2.5"
+    <Toolbar
+      className={
+        railPage
+          ? 'flex-col items-stretch gap-2.5 py-2'
+          : 'flex min-w-0 flex-col gap-2.5 rounded-md rounded-b-none border border-border/50 bg-muted/35 px-3 py-2.5'
+      }
       data-contextual-tour-target="tasks-search-presets"
     >
       {activeGithubTaskKind === 'prs' ? (
@@ -167,9 +174,10 @@ export function TaskPageGitHubFilters({
             <PresetChip
               key={option.id}
               label={option.label}
-              active={activeTaskPreset === option.id}
+              active={highlightedPreset === option.id}
               onSelect={() => {
                 const query = option.query
+                model.filteredDraftResumeRef.current = null
                 setTaskSearchInput(query)
                 setAppliedTaskSearch(query)
                 setActiveTaskPreset(option.id)
@@ -344,6 +352,6 @@ export function TaskPageGitHubFilters({
           </div>
         )
       })()}
-    </div>
+    </Toolbar>
   )
 }

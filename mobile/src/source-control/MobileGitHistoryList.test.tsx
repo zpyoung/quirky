@@ -26,6 +26,7 @@ vi.mock('react-native', () => ({
   View: 'View'
 }))
 vi.mock('lucide-react-native', () => ({ ChevronDown: 'ChevronDown', ChevronRight: 'ChevronRight' }))
+vi.mock('../platform/clipboard', () => ({ useClipboardWriter: () => ({ writeText: vi.fn() }) }))
 const transport = vi.hoisted(
   (): { forceReconnect: ((hostId: string) => Promise<void>) | null } => ({
     forceReconnect: () => Promise.resolve()

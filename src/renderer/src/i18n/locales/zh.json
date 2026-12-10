@@ -1,4 +1,26 @@
 {
+  "agentCliUpdate": {
+    "title": "智能体 CLI 更新",
+    "updating": "正在更新智能体 CLI",
+    "updatingAgent": "正在更新 {{agent}}…",
+    "thisComputer": "此电脑",
+    "offline": "离线",
+    "none": "没有可用的智能体 CLI 更新。",
+    "update": "更新",
+    "running": "正在更新…",
+    "retry": "重试",
+    "instructions": "查看说明",
+    "copy": "复制",
+    "copyFailed": "无法复制更新命令。",
+    "timedOut": "更新未在规定时间内完成。",
+    "unverified": "无法验证更新后安装的版本。",
+    "busy": "此主机正在更新另一个 CLI。",
+    "unavailable": "此处已无法更新此 CLI。请检查安装。",
+    "failed": "未能完成 CLI 更新。",
+    "updated": "{{host}} 上的 {{agent}} 已是最新版本",
+    "updatedVersion": "{{host}} 上的 {{agent}} 已更新",
+    "failedOnHost": "未能在 {{host}} 上完成 {{agent}} 更新"
+  },
   "scmBranch": {
     "changing": "正在切换分支…",
     "create": "创建分支 {{branch}}",
@@ -162,6 +184,10 @@
     "refreshingDetails": "正在刷新检查详情…"
   },
   "settings": {
+    "mobile": {
+      "allowPairedPhoneUpdates": "允许已配对的手机发起更新",
+      "allowPairedPhoneUpdatesDescription": "与此电脑直接配对的手机可以更新 Quirky、受支持的 Agent CLI 和托管服务器。更新 Quirky 时可能会重启应用。"
+    },
     "chat": {
       "permissionsTitle": "新聊天的权限",
       "permissionsDescription": "仅适用于新聊天。在终端中打开的智能体使用设置 → 智能体 → 智能体权限。",
@@ -199,6 +225,19 @@
       }
     },
     "terminal": {
+      "limit": {
+        "label": "同时运行的终端上限",
+        "description": "限制此主机上所有项目可启动的新终端数量。降低上限不会关闭正在运行的终端。",
+        "keywordCapacity": "容量",
+        "disconnected": "重新连接到此主机以查看或更改终端上限。",
+        "unsupported": "此主机不支持更改终端上限。",
+        "environment": "要在此处更改上限，请先移除此主机上设置上限的环境变量。",
+        "system": "系统 PTY 上限：{{value}}（与其他应用共享的总容量）。",
+        "savedUnreadable": "无法读取已保存的上限。输入数字以替换它。",
+        "failed": "无法确认终端上限。",
+        "range": "请输入 1 到 {{maximum}} 之间的整数。",
+        "retry": "刷新"
+      },
       "optionLayoutAlt": "ABC 或 U.S. — Option 键发送 Alt/Esc 序列",
       "optionLayoutCompose": "此布局使用 Option 键输入 @、€、[、] 等字符",
       "optionLayoutUnknown": "未知布局 — Option 键输入字符（安全的默认设置）",
@@ -236,9 +275,31 @@
         "runAdministratorHelp": "管理员指南",
         "standardStatus": "标准用户",
         "unknownAdministrator": "无法确定"
+      },
+      "wordSeparators": {
+        "description": "双击选择时视为单词边界的字符，包括空格。",
+        "noSpaceHint": "未包含空格：双击将跨空格选择。"
       }
     },
+    "appThemeBackground": {
+      "label": "背景图片",
+      "description": "选择终端和聊天的背景图片。降低背景不透明度即可显示。",
+      "choose": "选择图片…",
+      "replace": "更换图片…",
+      "remove": "移除图片",
+      "invalidImage": "请选择静态 PNG、JPEG 或 WebP 图片（至少 640 × 360，最大 2 MB）。",
+      "error": "无法更换背景图片。"
+    },
     "appearance": {
+      "appTheme": {
+        "graphite": "Graphite",
+        "light": "浅色主题",
+        "dark": "深色主题",
+        "search": "搜索主题…",
+        "description": "选择此模式的应用配色。选择匹配终端后，整个窗口将使用终端配色。",
+        "unavailable": "主题不可用（正在使用 Graphite）",
+        "sidebarTintDescription": "使用应用主题，或为左侧边栏添加色调。"
+      },
       "language": {
         "title": "语言",
         "description": "选择 Quirky 界面使用的语言。",
@@ -377,6 +438,49 @@
     "followSymlinkedDirectoriesDescription": "在快速打开中搜索链接文件夹，并在文件资源管理器中展开本地链接文件夹。",
     "accounts": {
       "claudeRemoveFolder": "Quirky 会从此计算机删除此账户的 Claude 文件夹及其登录信息。与系统默认共享的聊天记录会保留。如果此账户被选中，您下次启动的 Claude 将使用系统默认。"
+    },
+    "breadcrumb": {
+      "label": "设置导航路径",
+      "settings": "设置",
+      "close": "关闭设置"
+    },
+    "search": {
+      "clear": "清除搜索",
+      "results": "设置搜索结果",
+      "moreResults": "还有 {{value0}} 项 · 继续输入以缩小范围",
+      "noResults": "没有与“{{value0}}”匹配的设置"
+    },
+    "general": {
+      "pages": {
+        "folder": "工作区文件夹",
+        "worktrees": "来自其他工具的工作树",
+        "openIn": "打开方式",
+        "editor": "编辑器与差异"
+      },
+      "confirmations": {
+        "title": "操作确认"
+      },
+      "workspaces": {
+        "title": "工作区"
+      },
+      "folder": {
+        "perProject": "按项目分文件夹",
+        "oneFolder": "单一文件夹"
+      },
+      "worktrees": {
+        "description": "Claude Code、GSD 及其他位置"
+      },
+      "openIn": {
+        "description": "工作区“打开方式”菜单中的应用",
+        "none": "未添加应用"
+      },
+      "editor": {
+        "description": "保存、编辑器、差异与 Markdown 选项",
+        "sideBySide": "并排差异",
+        "inline": "内联差异",
+        "diffsTitle": "Diffs",
+        "markdownTitle": "Markdown"
+      }
     }
   },
   "menu": {
@@ -400,6 +504,7 @@
     "view": "查看",
     "reload": "重新加载",
     "forceReload": "强制重新加载",
+    "toggleDevTools": "切换开发者工具",
     "resetSize": "重置缩放",
     "zoomIn": "放大",
     "zoomOut": "缩小",
@@ -536,7 +641,9 @@
         "cb4d287238": "服务器名称",
         "3affe7de3a": "粘贴来自该浏览器可以访问的 Quirky 服务器的配对 URL。",
         "e3bcd082ac": "连接到 Quirky",
-        "mobileScopeRejected": "此二维码仅授予受限（移动端）访问权限。若要使用完整 Web 应用，请从设置 → 远程 Quirky 服务器 → 分享此 Quirky 服务器 → 新链接打开浏览器访问链接。"
+        "mobileScopeRejected": "此二维码仅授予受限（移动端）访问权限。若要使用完整 Web 应用，请从设置 → 远程 Quirky 服务器 → 分享此 Quirky 服务器 → 新链接打开浏览器访问链接。",
+        "replaceSavedServer": "此链接连接的服务器与“{{name}}”（{{endpoint}}）不同。仅在信任下方端点时才连接。",
+        "keepSavedServer": "保留已保存的服务器"
       },
       "webPreloadApi": {
         "aiVaultUnavailableForHost": "此执行主机不支持智能体会话历史。",
@@ -582,7 +689,8 @@
       "runtimeAuth": {
         "insecureOrigin": "Quirky 拒绝从此页面配对：它是另一台机器上的纯 http 页面，因此网络路径上的任何人都可以替换它并取走配对码。请通过 https、本机的 localhost 或 SSH 隧道打开 Web 客户端。如需仍然允许，服务器操作员可以使用 QUIRKY_ALLOW_INSECURE_WEB_PAIRING=1 重新启动 Quirky。",
         "deviceDowngraded": "此 Quirky 服务器不再支持此浏览器的登录密钥（可能已被降级）。请更新服务器，或重新配对此浏览器。",
-        "unauthorized": "未授权。请重新配对此 Web 客户端。"
+        "unauthorized": "未授权。请重新配对此 Web 客户端。",
+        "unauthorizedLinkUsedOrExpired": "未授权。此配对链接可能已过期或已被使用。请在 Quirky 中创建新的配对链接并打开。"
       }
     },
     "store": {
@@ -657,6 +765,22 @@
           "localBaseRefRefreshFailedDetailDirtyNamed": "{{value0}} 处的工作树（本地 {{value1}} 的检出位置）有未提交的更改。请提交、暂存或丢弃这些更改，然后手动更新本地 {{value1}}。",
           "localBaseRefRefreshFailedDetailDirty": "检出本地 {{value0}} 的工作树有未提交的更改。请提交、暂存或丢弃这些更改，然后手动更新本地 {{value0}}。",
           "localBaseRefRefreshFailedDetailNotFastForward": "本地 {{value0}} 不存在，或无法从远程基线干净快进。手动更新前请检查是否有仅存在于本地的提交。",
+          "createMissingBaseHelp": "请创建一个初始提交（例如在 main 上），或在“创建自”中选择现有分支，然后重试。",
+          "createPreparationNeedsInput": "准备工作树需要更多输入。",
+          "createPreparationTimedOut": "准备工作树超时。",
+          "localBaseDisableCheck": "停止检查",
+          "localBaseOnlyCommits": "本地 {{branch}} 有 {{count}} 个远程基线没有的提交。",
+          "localBaseShallowHistory": "此浅克隆缺少共同历史记录。更新本地基线前，请运行 git fetch --unshallow。",
+          "localBaseSync": "同步",
+          "localBaseSyncCheck": "再次检查",
+          "localBaseSyncCheckedOut": "基线分支正在使用。请切换到其他分支后再同步。",
+          "localBaseSyncPending": "正在检查本地基线分支…",
+          "localBaseSyncRefused": "无法同步本地基线。请检查当前分支的最新提交后重试。",
+          "localBaseSyncRestored": "已恢复本地基线，备份 {{branch}} 已保留。",
+          "localBaseSyncSaved": "你的本地提交保存在 {{branch}} 上。",
+          "localBaseSyncUnconfirmed": "未能确认同步结果。请检查分支及其备份后再重试。",
+          "localBaseSyncUndo": "撤销",
+          "reopenCreateComposer": "重新打开",
           "localBaseRefRefreshFailedDetailError": "更新本地 {{value0}} 时 Git 返回错误。请检查仓库是否有锁定的 refs 或异常工作树状态，然后手动更新本地 {{value0}}。",
           "0216895fb5": "删除分支失败",
           "19db0085fb": "本地分支已删除",
@@ -679,6 +803,7 @@
             "worktree": {
               "meta": {
                 "persist": {
+                  "dismissNameFailure": "请更新远程运行时以关闭工作区命名错误。",
                   "877e3638d8": "更新远程运行时以更改此工作区的链接议题",
                   "4367540861": "更新远程运行时以链接 Linear 议题",
                   "github": {
@@ -708,7 +833,11 @@
           "wslFilesystemBoundaryTitle": "该项目存储在 Windows 驱动器上",
           "wslFilesystemBoundaryDescription": "该项目的 Git 在 {{distro}} 中运行，它通过 WSL 文件系统桥到达 Windows 驱动器。预计 git 的速度比存储在 {{distro}} 内的副本慢大约 20 倍。",
           "moveToGroupOtherHost": "无法将项目移动到分组",
-          "moveToGroupOtherHostDesc": "运行此项目的计算机上没有此分组。项目只能加入保存在其所在计算机上的分组。"
+          "moveToGroupOtherHostDesc": "运行此项目的计算机上没有此分组。项目只能加入保存在其所在计算机上的分组。",
+          "pendingRemovalRefused": "您在离线时删除的项目仍被服务器保留",
+          "removeProjectHostUnreachable": "无法连接其服务器。现在从此桌面移除，Quirky 会在服务器重新连接时将其从服务器移除。",
+          "removeProjectLocallyNow": "现在从此桌面移除",
+          "removeProjectHostDisconnected": "其服务器已断开连接。现在从此桌面移除，Quirky 会在您重新连接时将其从服务器移除。"
         },
         "settings": {
           "e12dab333b": "切换服务器失败",
@@ -856,6 +985,9 @@
             "creation": {
               "f3785eddc2": "新浏览器选项卡"
             }
+          },
+          "availability": {
+            "web": "悬浮工作区在您自己的计算机上运行，因此仅在 Quirky 桌面应用中可用。"
           }
         }
       },
@@ -865,7 +997,9 @@
             "new": {
               "tab": {
                 "11cce5cc77": "无法在新终端中启动 {{value0}}。",
-                "a5a1f7033f": "您的 {{value0}} 未发送 - 智能体准备好后将其粘贴。"
+                "a5a1f7033f": "您的 {{value0}} 未发送 - 智能体准备好后将其粘贴。",
+                "agentExited": "在发送您的提示之前，智能体已退出。",
+                "copy": "复制"
               }
             }
           },
@@ -1017,6 +1151,23 @@
               "searchFailed": "无法使用 {{value0}} 搜索。"
             }
           }
+        },
+        "ports": {
+          "serverPortForward": {
+            "updateServer": "无法转发 {{host}} 的端口 {{port}}。请更新 {{host}} 上的 Quirky 后重试。",
+            "failed": "无法转发 {{host}} 的端口 {{port}}。请检查连接后重试。",
+            "forwarded": "已转发 {{host}} 的端口 {{port}}",
+            "opened": "已在默认浏览器中打开 {{address}}。",
+            "otherMachine": "无法转发端口 {{port}}：此工作区并非运行在 {{host}} 本机上。",
+            "useSshPorts": "无法转发 {{host}} 的端口 {{port}}。请先在“端口”中转发，然后重试。",
+            "restoredMoved": "已将 {{host}} 的端口 {{port}} 转发到 localhost:{{localPort}}",
+            "restoredMovedReason": "此电脑上的 localhost:{{previousPort}} 已被占用。"
+          },
+          "forwardedUrl": {
+            "openedIpv4": "已打开 127.0.0.1:{{port}}，而不是 localhost",
+            "openedIpv4Reason": "此电脑上的另一个应用正在使用 localhost:{{port}}。",
+            "openFailed": "无法在默认浏览器中打开 {{address}}。"
+          }
         }
       },
       "worktree": {
@@ -1132,8 +1283,6 @@
         "cookie": {
           "import": {
             "toast": {
-              "restartFallbackUnavailableNone": "{{value0}} 个 Cookie 均无法加载，且重启回退不可用。此配置文件的旧 Cookie 已被替换。请重试导入。",
-              "restartFallbackUnavailablePartial": "已导入 {{value1}} 个 Cookie 中的 {{value0}} 个。其余无法加载，且重启回退不可用。请重试导入。",
               "googleCookiesSkipped": "未导入 Google cookie。使用此配置文件在 {{value0}} 上的 Quirky 中打开浏览器，然后登录 Google。",
               "undecryptableAppBound": "Quirky 无法解密此浏览器 cookie 的 {{value0}}，因为它们使用应用程序绑定加密。您可以使用“从文件...”从文件导入 cookie。",
               "undecryptableAppBoundMixed": "Quirky 无法解密该浏览器 cookie 的 {{value0}}，因为它们使用应用程序绑定加密；由于其他原因，{{value1}} more 无法解密。您可以使用“从文件...”从文件导入 cookie。",
@@ -1142,7 +1291,8 @@
               "undecryptableUnknown": "{{value0}} cookie 无法解密并被跳过。完全关闭源浏览器并再次尝试导入。",
               "unrecognizedWarning": "cookie 导入结束时出现此版本的 Quirky 无法识别的警告。更新 Quirky 以查看详细信息，然后在依赖其 cookie 之前检查此配置文件。",
               "undecryptableUnrecognizedReason": "{{value0}} cookies 无法解密并被跳过，原因是此版本的 Quirky 无法识别。更新 Quirky 以查看详细信息，然后再次尝试导入。",
-              "partitionSkippedBreakdown": "无法读取网站分区的 Cookie：{{value0}}。为保护现有会话而未导入的相关 Cookie：{{value1}}。这些网站现有的 Cookie 保持不变。再次登录前，请在此配置文件中检查这些网站。",
+              "cookiesSkipped": "已跳过 {{value0}} 个 Cookie。",
+              "partitionSkippedCounts": "无法读取网站分区的 Cookie：{{value0}}。同时跳过的相关 Cookie：{{value1}}。再次登录前，请在此配置文件中检查这些网站。",
               "partitionSkipped": "{{value0}} cookie 未导入，因为无法读取其站点分区。在 Quirky 中再次登录这些网站。",
               "locationClientHosted": "从此设备读取并存储在此处以供 {{value0}} 工作区使用。",
               "locationRemoteHost": "从 {{value0}} 上的浏览​​器读取并存储在那里。",
@@ -1174,6 +1324,15 @@
       },
       "clipboardWriteFailure": {
         "tooLarge": "文字太大，无法复制。"
+      },
+      "dropFailureReason": {
+        "tooLarge": "文件过大，无法上传到此主机。",
+        "noSpace": "主机磁盘空间不足。",
+        "changed": "文件在上传过程中发生了变化。请重试。",
+        "hostUnreachable": "与主机的连接已变更或中断。请重试。",
+        "disconnected": "主机已断开连接。",
+        "unknownOne": "无法上传此文件。",
+        "unknownMany": "无法上传这些文件。"
       },
       "dropSkipReason": {
         "missing": "该文件已不在原始路径。",
@@ -1360,9 +1519,11 @@
         "pasteTooLarge": "粘贴内容过大。"
       },
       "useMacosTccPromptNotice": {
-        "title": "看到“Quirky 想要访问…”提示？",
-        "description": "当 Quirky 中运行的智能体或终端工具尝试访问受保护的文件时，macOS 可能会显示权限信息。请在“设置”中授予“完全磁盘访问权限”，以减少此类提示。",
-        "openSettings": "打开设置",
+        "titleOne": "macOS 显示了一条文件访问权限提示",
+        "titleMany": "macOS 显示了 {{count}} 条文件访问权限提示",
+        "subtitle": "授予完全磁盘访问权限可减少 Quirky 或其工具打开受保护文件时的提示。",
+        "enable": "开启完全磁盘访问权限",
+        "close": "关闭",
         "dismiss": "不再显示"
       },
       "useInstalledAgentSkills": {
@@ -2282,7 +2443,7 @@
         "99c2755218": "搜索议题或输入 JQL，例如 project = ABC",
         "2ff9fd71fd": "刷新 Jira 议题",
         "0b65d3fb2c": "搜索 Linear 项目...",
-        "eec0c5c079": "搜索 Linear 议题...",
+        "eec0c5c079": "搜索...",
         "8964184a8b": "刷新 Linear",
         "3feb524d42": "新建 Linear 议题",
         "0cbf7e5cf3": "Linear 任务模式",
@@ -2506,7 +2667,8 @@
         "e57db40c11": "无法为 {{value0}} 构建启动命令。",
         "5b2c1a9e44": "未检测到智能体 CLI，请安装一个，或在设置中选择默认智能体。",
         "b7c1f0a934": "无法访问远程主机，因此 Quirky 无法判断工作是否仍在运行。还是关窗吧？",
-        "quitSnapshotSaveFailed": "退出已取消：无法保存会话快照 ({{value0}})。"
+        "quitSnapshotSaveFailed": "退出已取消：无法保存会话快照 ({{value0}})。",
+        "reloadSnapshotSaveFailed": "重新加载已取消：无法保存会话快照 ({{value0}})。"
       },
       "TerminalSearch": {
         "db234b7519": "关闭",
@@ -2879,7 +3041,11 @@
           "4e50c7bc03": "负责人",
           "7bf3a6e5ac": "作者",
           "66256a73b3": "状态",
-          "3ce4d5e96e": "PR"
+          "3ce4d5e96e": "PR",
+          "labelCount_one": "{{count}} 个标签",
+          "labelCount_other": "{{count}} 个标签",
+          "authorCount_one": "{{count}} 位作者",
+          "authorCount_other": "{{count}} 位作者"
         },
         "github": {
           "rate": {
@@ -3080,6 +3246,8 @@
         },
         "cleanup": {
           "WorkspaceCleanupDialog": {
+            "mergedStatus": "已合并",
+            "unchangedStatus": "无新提交",
             "3828408538": "删除 {{value0}}",
             "352f15d6fc": "最后活跃",
             "cbf2f664e2": "删除",
@@ -3199,9 +3367,15 @@
             "volatileLocalContextBlocker": "易变本地上下文",
             "recentVisibleContextBlocker": "最近访问的标签页",
             "liveAgentBlocker": "活动智能体",
+            "workstreamMemberBlocker": "属于未关闭的工作流",
+            "avatarHeldBlocker": "由头像保留",
+            "openPrBlocker": "存在未关闭的拉取请求",
             "sshDisconnectedBlocker": "远程不可用",
             "gitStatusErrorBlocker": "Git 状态不可用",
             "dirtyFilesBlocker": "已更改文件",
+            "ignoredFilesBlocker": "被忽略的本地文件",
+            "ignoredFilesNamed": "被忽略的文件:{{value0}}",
+            "ignoredFilesUnchecked": "未完整检查被忽略的文件",
             "unknownBaseBlocker": "无法验证未推送提交",
             "dismissedBlocker": "已忽略"
           },
@@ -3214,6 +3388,12 @@
                 }
               }
             }
+          },
+          "reasonSentence": {
+            "merged": "已合并到基础分支",
+            "orchestrationWorker": "Worker 已释放,其工作已并入",
+            "automationRun": "自动化运行已完成",
+            "unchanged": "与基础分支相比无更改"
           }
         }
       },
@@ -3265,8 +3445,6 @@
               "e604bd40d6": "支持技能、文件路径和内置命令，例如",
               "79af0c0841": "npm run dev",
               "577a342c7d": "要求智能体调查此工作区",
-              "026cfb232a": "不支持提示命令",
-              "346d409ab2": "选择智能体",
               "0adba8fa0c": "智能体",
               "ec8f081919": "操作",
               "ed04233b3e": "保存的条目会显示在标签栏菜单中，一键即可运行。",
@@ -3375,6 +3553,7 @@
             "retry": "重试",
             "retrying": "正在重试...",
             "retryUnavailable": "重试仍无法重新连接。稍后再试。",
+            "copyErrorDetails": "复制错误详情",
             "openNewTerminal": "打开新终端",
             "ownerUnknown": "Quirky 无法验证该终端的所有者。",
             "42b283ecfc": "Quirky 无法安全地重新连接此终端，因为主机无法验证其保存的会话。 Quirky 保持保存的会话不变。单击“重试”立即尝试重新连接。如果仍然无法重新连接，请打开一个新终端。",
@@ -3436,7 +3615,10 @@
               "failed": {
                 "toast": {
                   "62a0af2cb4": "无法确认终端剪贴板复制",
-                  "fdd3e7e977": "终端应用请求了复制，但 Quirky 无法确认内容已写入系统剪贴板。"
+                  "fdd3e7e977": "终端应用请求了复制，但 Quirky 无法确认内容已写入系统剪贴板。",
+                  "de286dcfe1": "终端复制需要点击",
+                  "84c938ffa2": "浏览器阻止了来自终端应用的复制。点击“复制”即可将文本放入剪贴板。",
+                  "a73165c6c5": "复制"
                 }
               }
             }
@@ -3533,10 +3715,16 @@
             "retryingTitle": "正在重新连接到远程运行时",
             "pairingRefusedTitle": "此主机不再接受这台电脑",
             "pairingRefusedBody": "Quirky 无法通过 SSH 重新与其配对。主机上没有任何内容被停止。请重新连接以重试。",
+            "serverReplacedTitle": "此主机运行的是另一个 Quirky 服务器",
+            "serverReplacedBody": "Quirky 以其他 SSH 用户连接该主机，或其服务器已重新安装，因此重新连接无法恢复此终端。请在设置中忘记此服务器，然后连接 SSH 主机以与其当前服务器配对。",
+            "serverReplacedButton": "打开服务器设置",
             "disconnectedTitle": "远程运行时已断开连接",
             "retryingBody": "Quirky 正在自动重试。如果连接恢复，此终端将恢复。",
             "disconnectedBody": "自动重试已停止。重新连接以恢复此终端会话。",
-            "reconnectButton": "重新连接"
+            "reconnectButton": "重新连接",
+            "signInTitle": "正在等待 SSH 登录",
+            "signInBody": "登录到主机后，此终端会自动继续。",
+            "signInButton": "登录"
           },
           "TerminalLinkActionPopover": {
             "openLink": "打开链接",
@@ -3555,9 +3743,15 @@
             "copiedLink": "已复制链接",
             "copyLinkFailed": "复制链接失败",
             "downloadOpenWithDefaultApp": "下载并使用默认应用程序打开",
+            "download": "下载…",
+            "downloadAlreadyLocal": "'{{value0}}' 已在此计算机上。",
+            "downloadFolderUnsupported": "无法从此主机下载文件夹 '{{value0}}'。",
             "downloadOpenFailed": "无法下载“{{value0}}”。",
-            "openInThisGroup": "在此分组中打开",
-            "openInThisGroupRefused": "无法在此分组中打开 {{value0}}"
+            "openInThisGroupRefused": "无法在此分组中打开 {{value0}}",
+            "openInNewTab": "在新标签页中打开",
+            "copyFilePath": "复制文件路径",
+            "copiedFilePath": "已复制文件路径",
+            "copyFilePathFailed": "复制文件路径失败"
           },
           "TerminalQuickCommandsSubmenu": {
             "3ccc7981bb": "主机不可用",
@@ -3576,7 +3770,8 @@
           },
           "TerminalSleepingPaneOverlay": {
             "pausedDetail": "由于主机意外停止，自动恢复已暂停。您的会话已保存。",
-            "liveCapDetail": "此主机上已有足够多的智能体在运行。您的会话已保存。",
+            "liveCapDetail": "此主机已达到运行终端或恢复会话的上限。您的会话已保存。",
+            "sleepingDetail": "此工作区已休眠。恢复工作区即可启动此终端。",
             "pressureDetail": "主机负载过高。您的会话已保存。",
             "deadlineDetail": "主机正忙于恢复其他终端。您的会话已保存。",
             "title": "休眠中 — 点击恢复",
@@ -4338,6 +4533,10 @@
             "update_required": "Update required",
             "update_required_summary": "Quirky versions are not compatible",
             "update_required_explanation": "Update Quirky on this computer or on the server, then connect again.",
+            "open_settings": "打开设置…",
+            "server_replaced": "其他服务器",
+            "server_replaced_summary": "此主机现在运行的 Quirky 服务器与此电脑配对的不同",
+            "server_replaced_explanation": "Quirky 以其他 SSH 用户连接该主机，或其服务器已重新安装。请在 设置 › 远程 Quirky 服务器 中打开此服务器的 ⋯ 菜单并选择“忘记…”，然后连接 SSH 主机以与其当前服务器配对。",
             "repair": "Re-pair…"
           },
           "NativeChatResumeStatusSegment": {
@@ -4382,7 +4581,6 @@
           "61c58f8976": "缓存读取",
           "7d2efeff5e": "输出",
           "d7fb787e6b": "输入",
-          "a7902d3c1d": "token",
           "059945f71d": "按天汇总的输入、输出、缓存读取和缓存写入。",
           "c9f7cd30e9": "每日使用量"
         },
@@ -5217,6 +5415,7 @@
           "remoteCloneParentPlaceholder": "/home/user/projects"
         },
         "AutoRenameFailedDialog": {
+          "dismissFailure": "关闭错误提示",
           "aed1623b1e": "关闭",
           "eab8b45238": "复制错误",
           "a23b22d16f": "已复制",
@@ -5410,6 +5609,7 @@
           "keepDefaultBranchAria": "隐藏休眠工作区时仍显示默认分支"
         },
         "SidebarHeader": {
+          "addProjectChooseHost": "选择主机…",
           "projects": "项目",
           "92154beb7e": "新工作区",
           "49f62c5665": "工作区板",
@@ -5679,6 +5879,9 @@
           "fed49903c9": "{{value0}} 直播 {{value1}}"
         },
         "WorktreeContextMenu": {
+          "newChildWorktree": "新建子工作树…",
+          "copySubmenu": "复制",
+          "relationshipsSubmenu": "工作树关系",
           "c39c37676a": "创建一个组并将该项目移入其中。",
           "6664418e98": "新项目组",
           "e091caab15": "找不到该项目",
@@ -5714,12 +5917,30 @@
           "deleteWithDescendants": "与后代一起删除..."
         },
         "WorktreeList": {
+          "hideProject": "隐藏项目",
+          "showProject": "显示项目",
+          "hiddenProjects": "隐藏的项目",
+          "projectVisibilityFailed": "无法更改项目可见性。请检查主机连接和版本。",
+          "collapseProjects": "折叠所有项目",
+          "expandProjects": "展开所有项目",
+          "refreshProjectGroup": "刷新项目",
+          "refreshingProjectGroup": "正在刷新 {{group}}…",
+          "projectGroupScanFailed": "无法扫描项目组。",
+          "projectGroupScanIncomplete": "文件夹扫描提前停止，可能遗漏部分项目。",
+          "noNewProjects": "未找到新项目。",
+          "projectGroupRefreshPartial": "部分项目无法添加到项目组。",
+          "projectGroupRefreshed": "已将项目添加到 {{group}}。",
+          "placeProjectGroup": "调整组的位置",
+          "placeGroupFirst": "放在项目之前",
+          "placeGroupAfter": "放在 {{project}} 之后",
+          "projectGroupOrderFailed": "无法调整组的顺序。请检查主机连接和版本。",
           "d880ea0744": "创建一个组并将该项目移入其中。",
           "bc1460beb3": "更新侧栏中显示的组名称。",
           "13757c053c": "新项目组",
           "f9dc6cc5d3": "重命名项目组",
           "370c6a55dd": "清除筛选条件",
           "b7acbf038b": "未找到工作区",
+          "discovering": "正在查找工作区…",
           "0c6ee14f23": "子",
           "5fc9d1891b": "正在删除...",
           "c83968f87f": "删除项目",
@@ -5756,9 +5977,12 @@
           "failedNestWorkspace": "无法嵌套工作区",
           "sidebarRowMissing": "目标不再存在",
           "failedUnnestWorkspace": "展开工作区失败",
+          "groupCreateFailed": "创建组失败",
+          "groupCreateFailedDesc": "Quirky 无法与该项目的主机确认新组。重新连接后请先检查组列表，然后再试。",
           "groupRenameFailed": "重命名组失败",
           "groupRenameFailedDesc": "Quirky 无法与该群组的主持人确认新名称。重新连接后重新检查该组。",
-          "hostRepairRequired": "Re-pair required"
+          "hostRepairRequired": "Re-pair required",
+          "hostServerReplaced": "其他服务器：先忘记，再连接"
         },
         "WorktreeMetaDialog": {
           "3db0a2a593": "取消",
@@ -5809,8 +6033,10 @@
           "remoteEditorUnsupportedDetail": "请选择 VS Code、Cursor 或 Zed，或在本地使用该应用。",
           "remotePathInvalid": "路径对此 SSH 主机无效。",
           "remotePathInvalidDetail": "请先刷新工作区，再重试。",
-          "remoteLaunchFailed": "无法在编辑器中打开此路径。",
-          "remoteLaunchFailedDetail": "请检查此计算机上配置的编辑器命令。",
+          "pathLaunchFailed": "无法在编辑器中打开此路径。",
+          "pathLaunchFailedDetail": "请检查此计算机上配置的编辑器命令。",
+          "pathNotFound": "未找到文件或文件夹。它可能已被移动或删除。",
+          "pathInvalid": "路径不是有效的本地路径。",
           "wsl": "WSL",
           "remoteEditorHint": "只有 VS Code、Cursor 和 Zed 可以打开 SSH 主机上的文件夹。"
         },
@@ -6174,10 +6400,8 @@
           "oneWorkspace": "1 个工作区",
           "manyWorkspaces": "{{count}} 个工作区",
           "hostHasWorkspacesDefault": "从此计算机移除 {{value0}} 及其凭据。其 {{value1}} 保留在 Quirky 中 — 远程文件不会被删除。",
-          "alsoDeleteRemote": "同时在 {{value1}} 上删除这些 {{value0}}",
           "alsoForgetLocal": "同时从 Quirky 中移除这些 {{value0}}",
           "advanced": "高级",
-          "alsoDeleteRemoteHint": "永久删除远程 Git worktree 及其分支。此操作不可撤销。",
           "alsoForgetLocalHint": "仅从 Quirky 中清除。远程文件、worktree 和分支不受影响。",
           "wslHostEndsTerminals": "从 Quirky 中移除 {{value0}}，结束其打开的终端，并停止该发行版中的 Quirky 服务器。发行版中的文件不受影响。"
         },
@@ -6337,14 +6561,11 @@
           "pairingHelpShareComputer": "在另一台电脑上通过“设置 → 远程 Quirky 服务器 → 共享此电脑”创建。"
         },
         "ForgetSshWorkspaceDialog": {
-          "reconnectFailed": "重新连接失败",
-          "forgetBody": "仅从 Quirky 中移除此工作区。文件、Git 工作树和 {{host}} 上的分支保持不变。",
-          "title": "从 Quirky 中移除“{{name}}”？",
-          "disconnectedBody": "此工作区的 SSH 主机未连接。重新连接以同时在远程删除，或仅从 Quirky 中移除。",
+          "removeTitle": "从 Quirky 中移除“{{name}}”？",
+          "savedHostBody": "此工作区的项目未由 {{host}} 上的 Quirky 服务器提供，因此 Quirky 无法在那里删除它。你可以将其从 Quirky 中移除；{{host}} 上的文件、Git 工作树和分支保持不变。",
           "ghostBody": "{{host}} 不再是已保存的 SSH 主机，因此此工作区不再连接到活跃主机。只能从 Quirky 中移除 — 远程文件和分支保持不变。",
           "cancel": "取消",
-          "forget": "从 Quirky 中移除",
-          "reconnectAndDelete": "重新连接并删除"
+          "forget": "从 Quirky 中移除"
         },
         "MarkdownImageLightbox": {
           "image": "Image",
@@ -6399,6 +6620,10 @@
           "branch": {
             "batch": {
               "toast": {
+                "branchesToReview": "{{count}} 个待检查的分支",
+                "branchesToReview_one": "{{count}} 个待检查的分支",
+                "branchesToReview_other": "{{count}} 个待检查的分支",
+                "review": "检查",
                 "a3cdd9d9e6": "Git 保留 {{count}} 本地分支，因为它们可能包含未合并的提交。保留的分支不保留工作区文件夹；他们的提交保留在存储库中。 Quirky 可能会继续在后台释放工作区磁盘空间。",
                 "a3cdd9d9e6_one": "Git 保留 {{count}} 本地分支，因为它可能包含未合并的提交。保留的分支不保留工作区文件夹；他们的提交保留在存储库中。 Quirky 可能会继续在后台释放工作区磁盘空间。",
                 "a3cdd9d9e6_other": "Git 保留 {{count}} 本地分支，因为它们可能包含未合并的提交。保留的分支不保留工作区文件夹；他们的提交保留在存储库中。 Quirky 可能会继续在后台释放工作区磁盘空间。",
@@ -6423,6 +6648,7 @@
           }
         },
         "PreservedBranchBatchReviewDialog": {
+          "keptReason": "这些分支可能包含未合并的提交，因此 Git 保留了它们。",
           "c4bf8e7eaf": "审查保留的分支",
           "f21976c9a8": "选择要强制删除的本地分支。未选择的分支保留在其存储库中。",
           "38c947f7c5": "选择全部",
@@ -6440,7 +6666,7 @@
         "RepoScanUnavailableIndicator": {
           "title": "{{value0}} 的工作树扫描失败",
           "retry": "重试扫描",
-          "retained": "现有工作树将保留，直到扫描成功。单击警告图标重试。",
+          "retained": "现有工作树将保留，直到扫描成功。",
           "xcodeLicense": "Apple 开发者工具需要接受许可证才能运行 Git。",
           "developerTools": "Apple 命令行开发人员工具丢失或不可用。",
           "architectureMismatch": "与 Git 相关的可执行文件无法运行，因为其 CPU 架构与此执行主机不兼容。为主机架构安装 Git 和相关工具。",
@@ -6872,7 +7098,6 @@
           "0f28e7b30c": "选择 Quirky 在应用程序窗口中的外观。",
           "leftSidebarAppearance": {
             "title": "左侧边栏外观",
-            "rowDescription": "让左侧边栏匹配终端、保持默认，或使用色调。",
             "default": "默认",
             "matchTerminal": "匹配终端",
             "tinted": "色调",
@@ -6946,8 +7171,6 @@
           "ee110e1830": "没有默认的基本参考"
         },
         "BrowserDefaultZoomSetting": {
-          "2622126877": "缩放级别应用于新打开的浏览器选项卡。",
-          "bbeec087d3": "应用于新打开的浏览器选项卡。",
           "265597101f": "默认缩放"
         },
         "BrowserHomePageSetting": {
@@ -7681,6 +7904,7 @@
           "d7ce676270": "配对设备",
           "e778ecb209": "或者将此代码粘贴到手机应用程序中：",
           "310924ad2c": "使用 Quirky 手机应用程序扫描此代码。每个代码都会创建一个唯一的设备token。",
+          "codeRefreshesAutomatically": "代码会自动刷新。复制的代码最长 10 分钟内有效。",
           "870e1b5ca5": "撤销设备失败",
           "2e3dd0bc29": "设备已撤销",
           "711231348f": "复制配对码失败",
@@ -7697,7 +7921,9 @@
           "pairingQrError": "无法将此配对码呈现为二维码。请改为将其复制到 Quirky Mobile。",
           "pairingCodeReady": "配对码已准备就绪",
           "copyPairingCode": "复制配对码",
-          "5e2c7a1f84": "当您在手机上使用终端时，Quirky 会将其缩小以适合您的手机屏幕。当您关闭应用程序或切换离开时，这可以控制它是保持手机大小（因此交互式 CLI 工具不会回流）还是将大小调整回桌面。您始终可以使用横幅上的“还原”或“全部还原”来手动调整大小。"
+          "5e2c7a1f84": "当您在手机上使用终端时，Quirky 会将其缩小以适合您的手机屏幕。当您关闭应用程序或切换离开时，这可以控制它是保持手机大小（因此交互式 CLI 工具不会回流）还是将大小调整回桌面。您始终可以使用横幅上的“还原”或“全部还原”来手动调整大小。",
+          "olderPairingMethod": "使用较旧的配对方式。请更新这部手机上的 Quirky 应用。",
+          "legacyEncryption": "使用较旧的加密。请更新此设备上的 Quirky 应用。"
         },
         "MobileSettingsPane": {
           "9a3c280e49": "GitHub 发布",
@@ -7743,23 +7969,23 @@
           "d3756cf5bc": "已禁用"
         },
         "OpenAiTranscriptionKeyDialog": {
-          "fa83512e48": "保存密钥",
-          "07b26f2742": "清除键",
           "d246b2bdb3": "本地运行时密钥使用 Electron 加密存储（如果可用）存储在 ~/.quirky 中。",
           "c3380e4ca5": "sk-...",
           "2f797018f0": "API 密钥已配置",
-          "16015322f9": "API密钥",
           "07ed3e512e": "仅当选择 OpenAI 语音模型时，音频才会发送到 OpenAI。",
-          "439e91879e": "OpenAI 转录"
+          "bce1b6d18a": "保存密钥",
+          "be6c3f2eba": "清除键",
+          "bf1ff9c891": "OpenAI 转录",
+          "c3dfb3840e": "API密钥"
         },
         "OpenAiTranscriptionSettingsRow": {
           "85c589cd61": "添加API密钥",
           "ae2df8f511": "断开 OpenAI API 密钥",
           "a622bc3b37": "更换密钥",
           "3b0ab3fc0b": "已连接",
-          "27e0cb656d": "OpenAI 转录",
           "893790e13b": "在选择云语音转文本模型之前添加 OpenAI API 密钥。",
-          "b59b9b2b51": "为云语音转文本模型配置的 API 密钥。"
+          "b59b9b2b51": "为云语音转文本模型配置的 API 密钥。",
+          "ff28e99b54": "OpenAI 转录"
         },
         "OpenInMenuSetting": {
           "03b00b1f64": "定制应用程序",
@@ -7789,14 +8015,10 @@
           "191ac34567": "智能体编排",
           "nestedWorkerDepthTitle": "嵌套工人深度",
           "nestedWorkerDepthDescription": "多少代的派遣工可能会产生自己的工人。 1 保持智能体树平坦：协调者调度工人，而那些工人不调度。",
-          "heartbeatTitle": "工作者心跳",
-          "heartbeatDescription": "已分派的工作者每隔几分钟报告一次，让协调者能区分正在工作的智能体和卡住的智能体。关闭后发给协调者的消息会减少，但协调者也不再收到这一报告信号。仅对更改后分派的工作者生效。",
-          "heartbeatKeywordHeartbeat": "心跳",
-          "heartbeatKeywordStalled": "卡住",
-          "heartbeatKeywordInterval": "间隔",
-          "heartbeatIntervalTitle": "心跳间隔",
-          "heartbeatIntervalDescription": "间隔越短，协调者收到报告越频繁，但消息也越多。间隔越长，消息越少，但两次报告之间的空档也越长。仅对更改后分派的工作者生效。",
-          "heartbeatIntervalSuffix": "分钟",
+          "workerAutoReleaseTitle": "自动释放已完成的工作者",
+          "workerAutoReleaseDescription": "工作者报告完成后，Quirky 会保存其输出。除非你选择保持打开，否则工作者将在宽限期过后关闭。",
+          "coordinatorApprovalsTitle": "允许协调者回答工作者的权限请求",
+          "coordinatorApprovalsDescription": "协调者可以在其工作者的聊天中逐一允许或拒绝权限请求。获准的请求可能会运行命令或修改文件，而不会再次询问你。",
           "runRetentionTitle": "清除已完成的编排历史",
           "runRetentionDescription": "在已完成的 Run 最后一次活动一天后，删除它及其消息和工作者记录，使编排数据库保持精简。工作流拥有的 Run 以及打开的终端仍在使用的 Run 会被保留。关闭此项可保留所有 Run。",
           "runRetentionKeywordHistory": "历史",
@@ -8063,8 +8285,6 @@
         "RepositorySourceControlAiActionRows": {
           "548a6e1281": "提示词模板",
           "7a3a8e431d": "CLI 参数",
-          "2b2f38652b": "自定义命令",
-          "0ffb081b3a": "使用默认智能体",
           "f4310cf63f": "智能体",
           "1cd88d470a": "定制",
           "403876bb48": "使用全局",
@@ -8124,7 +8344,9 @@
           "activeLinks": "有效链接",
           "noActiveLinks": "没有有效链接。",
           "createdAt": "创建于 {{value0}}",
-          "revoke": "撤销"
+          "revoke": "撤销",
+          "olderPairingMethod": "使用较旧的配对方式。请更新使用此链接的设备上的 Quirky。",
+          "legacyEncryption": "上次使用的是较旧的加密。请更新使用此链接处的 Quirky。"
         },
         "RuntimeEnvironmentsPane": {
           "aeb26635d2": "删除 {{value0}}",
@@ -8225,6 +8447,7 @@
           "serverRuntimeUnavailableDescription": "SSH 传输已连接，但 Quirky 运行时未应答。主机可能仍在运行。",
           "serverReconnecting": "重新连接",
           "accessRevoked": "{{value0}} no longer accepts this computer. Re-pair it with a new access link.",
+          "serverReplaced": "{{value0}} 不是此电脑配对的 Quirky 服务器：Quirky 以其他 SSH 用户连接该主机，或其服务器已重新安装。请在此处打开 ⋯ 菜单并选择“忘记…”，然后连接 SSH 主机以与其当前服务器配对。",
           "managedAccessRevoked": "{{value0}} 不再接受这台电脑，且 Quirky 无法通过 SSH 重新与其配对。请连接以重试。",
           "connectAccessRevoked": "{{value0}} 不再接受这台电脑。请连接以重试。",
           "repair": "Re-pair…",
@@ -8285,12 +8508,15 @@
           "localLink": "仅本地链接",
           "localLinkHelp": "此链接仅在运行于此计算机上的浏览器或 Quirky 客户端中有效。",
           "noExternalAddress": "未找到其他设备的地址。将此计算机连接到 LAN 或 Tailscale，刷新，或选择“自定义地址”。",
+          "interfaceDisconnected": "{{address}} 已断开连接。请重新连接并刷新，或选择其他地址来创建链接。",
           "staleAddress": "连接地址已更改。为 {{address}} 生成新链接。",
           "customInvalid": "请输入有效的主机、主机:端口、IPv6 地址或 ws(s):// URL。",
           "thisComputer": "此电脑",
           "whoOpens": "谁会打开此链接",
           "addressLabel": "地址",
           "createLink": "创建链接",
+          "linkExpired": "链接已过期",
+          "unusedLinkExpires": "未使用的链接将于 {{time}} 过期",
           "browserLinkLabel": "浏览器链接",
           "accessLinkLabel": "访问链接",
           "accessLinkHelp": "将其粘贴到另一个 Quirky 的“添加服务器”中。",
@@ -8440,7 +8666,6 @@
           "2576299196": "参数",
           "b3914ecbbc": "放弃",
           "fb09da4345": "提示词模板",
-          "2cb4bb7e5d": "CLI 参数",
           "0740d30915": "自定义命令",
           "ee0e5c2a48": "使用默认智能体",
           "bf84dea6af": "仅当您希望 Quirky 注入上下文时才使用变量。将智能体保留为默认值以遵循您的正常智能体偏好。",
@@ -8607,6 +8832,8 @@
           "editDescription": "更新此机器的连接详情。更改将在下次连接时生效。",
           "addDescription": "添加一台可通过 SSH 登录的持久机器。",
           "editingPrefix": "正在编辑",
+          "reconnectOnLaunch": "启动时重新连接",
+          "reconnectOnLaunchHelp": "关闭后，Quirky 启动时会让此主机及通过它访问的 Quirky 服务器保持断开，直到你手动连接。",
           "allowRemoteCliControl": "允许此主机的 quirky CLI 控制 Quirky",
           "allowRemoteCliControlHelp": "新主机默认开启。允许在此主机上运行的 quirky 命令打开并操作此桌面上的 Quirky 浏览器标签页，但仅限此主机的工作区，且仅在主机连接期间；并允许此主机上由旧版 Quirky 启动的终端为其自身受监督的工作运行编排命令（check、inbox、send、ask、reply）。它们无法读取你的文件、剪贴板或 Cookie。关闭时，它们只能访问此主机自身的 Quirky 服务器。",
           "addHost": "添加主机"
@@ -8712,7 +8939,6 @@
           "a016ffbeed": "Auto 现在使用 Windows PowerShell，并在安装后切换到 PowerShell 7+。",
           "5ed5c95344": "为新的终端窗格选择 Windows PowerShell 和 PowerShell 7+。",
           "3d88af864d": "选择 PowerShell shell 选项是为新终端窗格启动 Windows PowerShell 还是 PowerShell 7+。",
-          "8a956cc91e": "双击选择时将字符视为单词边界。",
           "4bebcc2b2c": "单词分隔符",
           "12e06178fa": "行",
           "907b0b9d3e": "自定义",
@@ -8738,7 +8964,7 @@
           "902f5dee1f": "选择时复制",
           "9129b7e805": "将鼠标悬停在终端窗格上即可将其激活，无需单击。",
           "8eefeaa3da": "焦点跟随鼠标",
-          "96fe15def8": "终端窗格的鼠标和剪贴板行为。",
+          "96fe15def8": "终端窗格的滚动、鼠标和剪贴板行为。",
           "45721f3e67": "终端交互",
           "9c0b1c1792": "开",
           "c1fc9e9444": "GPU加速",
@@ -8925,33 +9151,25 @@
         },
         "VoicePane": {
           "68de13f72c": "删除模型失败。",
-          "1ba81c0ff0": "受到推崇的",
           "cfde55c7b0": "下载模型失败。",
-          "43fd4f454b": "语音模型",
           "ba4a900d1d": "听写模式",
-          "0121960365": "启用语音听写",
           "62d2a84d31": "无法清除 OpenAI API 密钥",
           "37aba8bb63": "OpenAI API 密钥已清除",
           "8572bbb537": "无法保存 OpenAI API 密钥",
           "506df81ba6": "OpenAI API 密钥已保存",
           "91980ce124": "{{value0}} MB",
           "61a16c8141": "正在提取...",
-          "b6536a1d12": "提取",
-          "8f4d2a51d7": "离线",
-          "d504ab05f0": "流媒体",
-          "fbe5990716": "选择型号",
-          "e24f7d43d2": "选择语音模型，本地模型离线运行；云模型需要 API 密钥。",
           "174da92062": "按住",
           "118b3c2dee": "切换",
-          "901985625d": "切换",
           "ad5d036ecc": "无法请求麦克风权限。未启用语音听写。",
           "f9a9cf6928": "启用语音听写之前需要麦克风许可。",
           "1eac933202": "打开 macOS 隐私和安全。授予访问权限后再次启用听写。",
           "cd9fe37556": "已授予麦克风权限",
           "6fa734ed95": "删除 {{value0}}",
           "openAiKeyName": "您的 OpenAI 转录密钥",
-          "dictationShortcutDescription": "按 {{shortcut}} 可将文本听写到当前聚焦的任意窗格中。",
-          "dictationModesDescription": "切换：按一次 {{shortcut}} 开始，再按一次停止。按住：按住 {{shortcut}} 期间进行听写。"
+          "c5ea32143e": "语音模型",
+          "dictationModeAuto": "自动",
+          "speechGpuLabel": "使用 GPU"
         },
         "WorktreeSymlinksSection": {
           "1c1e35b219": "删除 {{value0}}",
@@ -9294,9 +9512,7 @@
             },
             "leftSidebarAppearance": {
               "title": "左侧边栏外观",
-              "description": "让左侧边栏匹配终端、保持默认，或使用色调。",
               "project": "项目",
-              "terminal": "终端",
               "background": "背景",
               "tint": "着色"
             },
@@ -9405,6 +9621,11 @@
               "modifier": "修饰键",
               "invert": "反转",
               "opposite": "相反"
+            },
+            "linkRoutingBackground": {
+              "background": "后台",
+              "focus": "焦点",
+              "tab": "标签页"
             },
             "72c58f7792": "网页视图",
             "82ba1c80ea": "本地主机",
@@ -10775,26 +10996,49 @@
               "080202facb": "模型",
               "7640ed9848": "语音",
               "56defcd6c3": "选择用于听写的本地或云语音转文本模型。",
-              "7e62cd7c41": "语音模型",
               "931b1a9e53": "即按即说",
               "064a9bd94a": "抓住",
               "6fa48bcd41": "切换",
               "d86f5600da": "模式",
               "089d31a45b": "听写",
               "748b33e531": "切换或按住说话听写行为。",
-              "6a3abb4338": "听写模式",
               "e360027a65": "麦克风",
               "698376a38d": "语音听写功能的主开关。",
-              "20574cbc72": "启用语音听写",
               "322d457a0d": "转录",
               "dcc7846641": "配置用于云语音转文本模型的 OpenAI API 密钥。",
-              "ebfd0b32e5": "OpenAI 转录",
               "microphoneTitle": "麦克风",
               "microphoneDescription": "选择语音听写使用的输入设备。",
               "micInput": "输入",
               "micDevice": "设备",
               "micAirpods": "耳机",
-              "micDefault": "系统默认"
+              "micDefault": "系统默认",
+              "7f5a2416a6": "语音模型",
+              "9d83747eae": "听写语言",
+              "c7a7eaa0da": "移除语气词",
+              "cleanupDescription": "在文本插入前，用你的智能体修正标点、数字和口头更正",
+              "cleanupKeyword": "纠正词",
+              "cleanupScratchKeyword": "撤回刚才的话",
+              "d0c230c061": "听写模式",
+              "dictationLanguageDescription": "告诉语音模型你说的是哪种语言",
+              "dictationLanguageKeyword": "语言",
+              "dictationTitle": "听写",
+              "ffaa3efe7c": "OpenAI 转录",
+              "fillerWordsDescription": "从听写文本中去掉“嗯”“呃”之类的语气词",
+              "fillerWordsKeyword": "语气词",
+              "gpuKeyword": "显卡",
+              "keepLoadedTitle": "保持模型加载",
+              "modelMemoryKeyword": "内存",
+              "modelUnloadDescription": "选择何时从内存中卸载本地语音模型",
+              "modelUnloadKeyword": "卸载",
+              "shortcutDescription": "开始听写的按键",
+              "shortcutKeyword": "键盘",
+              "shortcutTitle": "快捷键",
+              "silenceStopDescription": "选择你停止说话后听写还会继续听多久",
+              "silenceStopKeyword": "静音",
+              "silenceStopTitle": "静音后停止",
+              "vocabularyDescription": "听写按你的写法拼写的名称和代码术语，可用于个人或某个仓库",
+              "vocabularyKeyword": "词典",
+              "vocabularyTitle": "词汇"
             }
           }
         },
@@ -11439,7 +11683,8 @@
           "failed": "更新失败",
           "serviceManagerHelp": "通过启动此服务器的服务管理器更新 Quirky。",
           "unpackedHelp": "开发版本必须从其源代码检出进行更新。",
-          "legacyHelp": "此服务器无法远程更新。请在服务器主机上更新 Quirky。"
+          "legacyHelp": "此服务器无法远程更新。请在服务器主机上更新 Quirky。",
+          "managedOverSshHelp": "此桌面通过 SSH 更新该服务器。请在“远程 Quirky 服务器”中使用其行上的“更新”。"
         },
         "BrowserLinkRoutingSetting": {
           "description": "在 Quirky 内置浏览器中打开来自终端、Markdown 和编辑器的 http(s) 链接。{{shortcut}} 始终使用系统浏览器。",
@@ -11450,6 +11695,10 @@
           "titleQuirky": "按住 Shift 在 Quirky 中打开",
           "descriptionSystem": "链接在 Quirky 中打开，因此 {{chord}}+点击会将其发送到系统浏览器。",
           "descriptionQuirky": "链接在系统浏览器中打开。启用后，{{chord}}+点击会改在 Quirky 内置浏览器中打开。"
+        },
+        "BrowserLinkRoutingBackgroundSetting": {
+          "title": "在后台打开链接",
+          "description": "终端、聊天和 Markdown 中的链接会在浏览器中打开，焦点仍停留在你点击的位置。"
         },
         "PluginConsentDialog": {
           "workerTrust": "后台工作进程 — 运行自己的进程",
@@ -11822,7 +12071,6 @@
           "systemDefault": "系统默认",
           "unavailable": "不可用",
           "label": "麦克风",
-          "description": "用于语音听写的输入设备，系统默认会跟随操作系统的麦克风设置。",
           "accessHint": "允许麦克风访问以列出输入设备。",
           "allowAccess": "允许访问",
           "noMicrophoneFound": "没有找到麦克风。连接一个，然后重试。",
@@ -12042,6 +12290,9 @@
             "refresh": "刷新状态",
             "migration": "迁移：{{phase}}",
             "update": "更新",
+            "updateAnyway": "仍然更新",
+            "notNow": "暂不",
+            "forceUpdate": "此主机上有终端正在运行。更新期间它们会继续运行，Quirky 服务器重启后其窗格会重新连接。",
             "rollback": "回滚",
             "recover": "恢复",
             "cancelStop": "取消停止",
@@ -12140,13 +12391,19 @@
             "unverifiable": "未完成：Quirky 无法确认此服务器上正在运行什么。请在主机可访问时重试。",
             "migration": "未完成：迁移到此服务器的操作尚未完成。请先继续该操作。",
             "deferred": "尚未完成：服务器尚未准备好执行此操作。请稍后重试。",
+            "stopIncomplete": "未完成：Quirky 无法确认当前服务器已退出，因此没有开始更新。请先检查主机上 ~/.quirky-remote 下服务器安装文件夹中的 quirkyd.log，然后重试。",
+            "rollbackStopIncomplete": "未完成：Quirky 无法确认当前服务器已退出，因此没有回滚。请先检查主机上 ~/.quirky-remote 下服务器安装文件夹中的 quirkyd.log，然后重试。",
             "failed": "Quirky 无法在服务器上完成此操作。请重试。",
-            "defaultServer": "未执行：此服务器是新项目的默认主机。停止前请在“新项目打开位置”中选择其他主机。"
+            "defaultServer": "未执行：此服务器是新项目的默认主机。停止前请在“新项目打开位置”中选择其他主机。",
+            "recoveryRequired": "未完成：中断的更新或停止操作正占用此主机，如果 Quirky 提供“恢复”或“取消停止”，请使用后重试",
+            "snapshotSpace": "未完成：此主机没有足够空间存放 Quirky 在更新前创建的副本，请释放主机空间后重试",
+            "policyRefused": "未完成：Quirky 不会在此主机上激活此构建版本，请检查主机后重新更新；如果上次运行它的是较新的 Quirky 版本，请先更新 Quirky",
+            "preflightFailed": "未完成：新的 Quirky 服务器未通过此主机上的启动检查，因此 Quirky 未改动此主机"
           },
           "reassurance": "在各个主机上运行，通过你自己的 SSH 连接访问。你的代码和文件留在原处。只有 Quirky 的项目、标签页和终端列表会移到该主机。"
         },
         "sshHostServer": {
-          "sourceChanged": "较旧版本的 Quirky 更改了此主机的项目。要重新连接，请将这些更改迁移到此主机上的 Quirky 服务器，或保留服务器版本。",
+          "sourceChanged": "此计算机上有此主机的 Quirky 服务器尚未包含的项目或文件夹，通常是由较旧版本的 Quirky 添加的。要重新连接，请将它们迁移到此主机上的 Quirky 服务器，或保留服务器版本。",
           "deploying": "正在 {{host}} 上设置 Quirky…",
           "converting": "正在迁移到 {{host}} 上的 Quirky…",
           "connecting": "正在连接到 {{host}} 上的 Quirky…",
@@ -12166,10 +12423,16 @@
           "updateDeferredLater": "运行 Quirky 服务器；它会在下次连接时更新。",
           "updateFailedPrevious": "在其先前版本上运行 Quirky 服务器；更新失败。",
           "refusedBlocked": "此主机尚未设置 Quirky：主机上的某些因素阻止了迁移。",
+          "refusedBlockedReason": "此主机尚未设置 Quirky。{{reason}}",
+          "refusedLeaveBehind": "此主机的部分已保存项目无法移到其 Quirky 服务器：{{items}}。选择“仍要迁移”将连接该主机，并将这些项目保留在此电脑上。",
+          "refusedLeaveBehindUnnamed": "此主机的部分已保存项目无法移到其 Quirky 服务器。选择“仍要迁移”将连接该主机，并将这些项目保留在此电脑上。",
           "unsupported": "此版本的 Quirky 不支持此主机（{{reason}}）。如需继续使用，请安装旧版本的 Quirky。",
           "unsupportedUnknown": "此版本的 Quirky 不支持此主机。如需继续使用，请安装旧版本的 Quirky。",
           "tunnelUnsupported": "此版本的 Quirky 不支持此主机：其 SSH 服务器不允许端口转发，Quirky 也无法通过 SSH 会话连接到其服务器。如需继续使用，请安装旧版本的 Quirky。",
           "setupRetry": "Quirky 无法在此主机上启动其服务器。请重新连接。",
+          "setupFreeHostSpace": "此主机的可用磁盘空间不足，Quirky 在启动服务器时无法为其数据保留备份。请释放主机上的空间，然后重新连接。",
+          "setupStopUnmanagedRuntime": "一个并非由此应用启动的 Quirky 服务器似乎仍在使用此主机的 Quirky 数据。请在主机上停止它，然后重新连接。设置 > SSH 主机中此主机的详细信息会列出其进程。",
+          "setupSeeDetails": "Quirky 无法在此主机上启动其服务器。原因见设置 > SSH 主机中此主机的详细信息。",
           "moveHeld": "由于无法确认服务器上的副本，Quirky 已暂停将此主机的项目迁移到主机上的 Quirky 服务器。没有任何数据丢失：在迁移完成之前，主机会保留其项目并保持锁定。重新连接即可继续。如果服务器无法恢复，请在“设置 > SSH 主机上的 Quirky”中停止或忘记它。",
           "olderTerminalsBridged": "此主机尚未设置 Quirky：由旧版本 Quirky 启动的终端仍在此主机的项目中运行。它们在这里仍可正常使用。请关闭它们或在主机上结束它们，然后重新连接。",
           "olderTerminalsUncounted": "由旧版本 Quirky 启动的终端仍在此主机上运行，且不会自行停止。请在该版本的 Quirky 中关闭它们，或在主机上结束它们，然后重新连接。",
@@ -12294,6 +12557,28 @@
           "terminalsRunning": "此主机上仍有 {{count}} 个终端在运行。请关闭它们，然后重启 Quirky 服务器。",
           "cancel": "取消",
           "confirm": "重启"
+        },
+        "recoverServer": {
+          "title": "恢复 Quirky 服务器",
+          "description": "此主机上的 Quirky 服务器无法启动，因为上次运行遗留的锁仍然存在。",
+          "checking": "正在检查锁…",
+          "confirmCheck": "共享此主目录的其他机器上没有运行 Quirky",
+          "cancel": "取消",
+          "confirm": "清除锁并重启",
+          "eligible": "此机器上没有任何东西在其旧地址响应，但 Quirky 无法排除共享此主目录的同名机器。",
+          "host": "主机",
+          "lockBoot": "写入时的启动",
+          "currentBoot": "当前启动",
+          "warning": "仅当共享此主目录的其他机器没有为此配置文件运行 Quirky 时才继续。",
+          "none": "已没有需要清除的锁。重新连接以启动此主机的 Quirky 服务器。",
+          "manualCommand": "在主机上运行以下命令，或删除“详情”中显示的锁文件：",
+          "manualDelete": "确认没有其他机器使用后，删除“详情”中显示的锁文件。",
+          "action": "恢复服务器…",
+          "written": "写入时间",
+          "manualDeleteCommand": "手动删除主机上的锁：",
+          "manualDeleteWarning": "仅当共享此主目录的其他机器没有为此配置文件运行 Quirky 时才这样做。",
+          "close": "关闭",
+          "reclaimedNotStarted": "锁已清除，但 Quirky 服务器没有启动。"
         },
         "SshPaneToolbar": {
           "filter": "筛选主机",
@@ -12422,6 +12707,25 @@
           "tailscale": "Tailscale · {{address}}",
           "lan": "局域网 · {{address}}",
           "loopback": "此电脑 · {{address}}"
+        },
+        "RepositoryRemoveProjectSection": {
+          "unknownHost": "Unknown host",
+          "filesNoteVmRecipe": "VM recipes decide whether their environments and files are deleted.",
+          "filesNote": "Files stay on disk, so you can add it again later.",
+          "hostCount_one": "{{count}} host",
+          "hostCount_other": "{{count}} hosts",
+          "checkoutCount_one": "{{count}} checkout",
+          "checkoutCount_other": "{{count}} checkouts",
+          "removeButton": "Remove…",
+          "dialogTitle": "Remove {{name}}?",
+          "terminalWarning_one": "{{count}} open terminal in this project will be closed.",
+          "terminalWarning_other": "{{count}} open terminals in this project will be closed.",
+          "cancel": "Cancel",
+          "confirm": "Remove"
+        },
+        "SettingsSearchableSelect": {
+          "noMatches": "没有匹配项",
+          "searchLanguages": "搜索语言…"
         }
       },
       "right": {
@@ -12646,6 +12950,9 @@
             "6bc058dbe1": "端口",
             "d4c3cd679c": "正在重新连接...",
             "a2f1a47f42": "SSH 连接丢失",
+            "04adb5f5e7": "无法启动：{{value0}}",
+            "4c119f5e2a": "尚未启动",
+            "b817a96fcf": "已停止：{{value0}}",
             "409afcc145": "没有为浏览器选择工作区。",
             "153145e675": "证据",
             "c7b4702b7b": "工作区",
@@ -12961,8 +13268,6 @@
             "15c5d85706": "智能体",
             "3e8f21954f": "错误",
             "74168d7ada": "空闲",
-            "1d47db9bf0": "没有启用智能体",
-            "c7ff8cef11": "检测剂...",
             "013c9ac04a": "保存范围",
             "1bb611240f": "使用 {basePrompt} 作为 Quirky 的默认提示词。",
             "23280cbab1": "此模板不包含 {basePrompt}，因此智能体不会收到 Quirky 的默认提示词。",
@@ -12988,8 +13293,6 @@
             "1f6fcfb6cf": "提示词模板",
             "551ffd111b": "--model sonnet",
             "4eab815004": "CLI 参数",
-            "914c8f6ac2": "自定义命令",
-            "cce2cbd01d": "选择智能体",
             "9c14186dd2": "智能体"
           },
           "activity": {
@@ -14543,15 +14846,10 @@
           "AiCommitPrSettingsCard": {
             "8d4152701a": "例如llama 运行 llama3.1 {{value0}}",
             "9ee54037a4": "自定义命令",
-            "4b2fc4b80c": "思考努力",
-            "be8917699e": "模型",
             "4d9b6d84df": "不支持。选择 Claude、Codex 或 Custom。",
-            "560d4feb00": "自定义",
             "29d119fe95": "智能体",
             "f9382b48a1": "启用AI作者",
-            "1c0cb4fabb": "AI 作者",
-            "bd14e9c42a": "未配置",
-            "1f9468c5c9": "{{value0}} 不支持"
+            "1c0cb4fabb": "AI 作者"
           },
           "BrowserAnimatedVisual": {
             "46df009982": "开始免费试用",
@@ -14980,7 +15278,6 @@
                 "06e10d7356": "关闭模拟器",
                 "e7a0d1897e": "家",
                 "6bd8dff42a": "旋转",
-                "3d836b879c": "选择模拟器",
                 "81b3571a07": "连接",
                 "868c0f2938": "处理中…"
               }
@@ -15067,7 +15364,6 @@
           },
           "useEmulatorScreenKeyboard": {
             "pasteTooLarge": "模拟器键盘输入的粘贴内容过大。",
-            "unsupportedPasteText": "模拟器键盘粘贴仅支持美式键盘文本。",
             "pasteTargetUnavailable": "模拟器键盘粘贴失败，因为设备尚未就绪。"
           }
         }
@@ -15858,21 +16154,41 @@
       "dictation": {
         "DictationController": {
           "de136f1199": "语音错误：{{value0}}",
-          "7afff43472": "听写完成，但没有聚焦文本字段。",
           "55127a3706": "听写失败：{{value0}}",
           "bb7f599ee7": "打开设置",
           "2d5b9fabf9": "麦克风访问被拒绝。在系统设置中授予访问权限，然后重新启动 Quirky。",
           "5d2c3e7ae3": "未检测到语音。",
           "micFallback": "所选麦克风不可用。使用系统默认值。",
-          "micDisconnected": "麦克风已断开。听写停止了。"
+          "micDisconnected": "麦克风已断开。听写停止了。",
+          "cloudLimitReached": "已达 10 分钟云端上限。听写已停止",
+          "disabled": "语音听写已禁用，请前往“设置 > 语音”启用",
+          "modelNeedsUpdate": "你的语音模型需要更新才能继续使用。请在“设置 > 语音”中更新到更快的版本",
+          "noModel": "尚未选择语音模型，请前往“设置 > 语音”下载模型",
+          "notReady": "语音模型尚未就绪，请前往“设置 > 语音”下载模型",
+          "retryUnmatched": "重试时无法判断哪些字词已输入，因此已全部插入",
+          "unknownModel": "所选模型已不可用，请前往“设置 > 语音”选择其他模型"
         },
         "DictationIndicator": {
-          "335e1bc6cb": "停止听写",
-          "7f3660a7ba": "正在启动麦克风…",
-          "f082d0cb9d": "正在处理…",
-          "3de5a129e7": "正在聆听",
           "4977162383": "音量过大",
-          "25f2b7a6a5": "正在说话"
+          "cancel": "取消",
+          "entersWhenLanded": "文字送达后自动按 Enter",
+          "finish": "完成",
+          "finishing": "正在完成…",
+          "listening": "正在聆听…",
+          "oneMinuteLeft": "还剩 1 分钟",
+          "sendsWhenLanded": "文字送达后自动发送"
+        },
+        "DictationPillFailure": {
+          "discard": "舍弃录音",
+          "modelFailed": "无法加载语音模型",
+          "openSettings": "打开设置",
+          "retry": "重试",
+          "transcribeFailed": "无法转录。已保留录音"
+        },
+        "dictation-transcript-delivery": {
+          "copiedAfterFailedInsert": "无法插入听写内容，已复制到剪贴板",
+          "copiedWithoutTarget": "没有聚焦的文本框，已将听写内容复制到剪贴板",
+          "lost": "无法插入或复制听写内容"
         }
       },
       "dashboard": {
@@ -16067,7 +16383,6 @@
             "95af781091": "向智能体发送反馈",
             "ac39b9366b": "发送",
             "a3508d7e6e": "{{value0}} 注释{{value1}} 准备就绪。选择另一个元素或复制所有反馈。",
-            "f796c774a4": "在上面输入 URL 即可开始浏览。",
             "366bf5d62c": "新标签",
             "1c78adc73d": "在外部打开",
             "da68d35f7b": "在默认浏览器中打开失败页面",
@@ -16081,7 +16396,6 @@
             "ec75d0c412": "打开浏览器开发工具",
             "fc9be38f6f": "注释页面元素",
             "fdfc7fe0ef": "抓取页面元素",
-            "a8f37f70c3": "检查页面",
             "1b179ab561": "复制页面网址",
             "f7ab83f7ed": "在默认浏览器中打开页面",
             "0e080d820e": "重新加载",
@@ -16096,8 +16410,6 @@
             "27d863542c": "浏览器注释",
             "e48569ac6d": "无法访问该网站。",
             "bbe8f15e83": "该窗格是从活动运行时服务器呈现的。",
-            "8b7e6d1f5a": "浏览器注释仅在本地浏览器选项卡中可用。",
-            "deb5293610": "浏览器注释在远程运行时不可用",
             "90d021f2ad": "添加",
             "0cb3bd6221": "注释意图",
             "532bac48c5": "描述智能体应该在这里改变什么......",
@@ -16144,7 +16456,26 @@
             "09a9489aa5": "显示",
             "2a4c4b8e1f": "复制",
             "b71dc3d930": "重新连接",
-            "fileUrlUnsupported": "此浏览器选项卡无法打开本地文件。对文件使用“打开侧面预览”。"
+            "fileUrlUnsupported": "此浏览器选项卡无法打开本地文件。对文件使用“打开侧面预览”。",
+            "addToDictionary": "添加到词典",
+            "undo": "撤销",
+            "redo": "重做",
+            "cut": "剪切",
+            "paste": "粘贴",
+            "pasteAndMatchStyle": "粘贴并匹配样式",
+            "pasteAsPlainText": "粘贴为纯文本",
+            "selectAll": "全选",
+            "openImageInNewTab": "在新标签页中打开图片",
+            "saveImage": "保存图片",
+            "copyImage": "复制图片",
+            "copyImageAddress": "复制图片地址",
+            "searchSelection": "使用 {{value0}} 搜索“{{value1}}”",
+            "inspect": "检查",
+            "devToolsTitle": "DevTools",
+            "devToolsDockRight": "停靠到右侧",
+            "devToolsDockBottom": "停靠到底部",
+            "devToolsUndock": "在单独窗口中打开",
+            "devToolsClose": "关闭 DevTools"
           },
           "BrowserToolbarMenu": {
             "429ef481f9": "取消",
@@ -16193,7 +16524,8 @@
               "bar": {
                 "suggestions": {
                   "87fcdd0da9": "{{value0}} 搜索"
-                }
+                },
+                "placeholder": "搜索或输入网址"
               }
             }
           },
@@ -16208,7 +16540,8 @@
                     "annotations": {
                       "0c7b9b2b7a": "已复制",
                       "c937229f19": "截图",
-                      "1f5cb19034": "添加了注释"
+                      "1f5cb19034": "添加了注释",
+                      "limitReached": "已达到 {{limit}} 条注释的上限。请发送、删除或清除一些后再添加。"
                     }
                   }
                 }
@@ -16223,7 +16556,10 @@
                     "024467ceac": "取消",
                     "449d2c2629": "注释意图",
                     "38d320108c": "折叠注释",
-                    "9f209891a7": "展开注释"
+                    "9f209891a7": "展开注释",
+                    "includePageDetails": "包含页面详情",
+                    "copyFeedback": "复制反馈",
+                    "copyFeedbackWithPageDetails": "复制反馈及页面详情"
                   }
                 }
               }
@@ -16525,6 +16861,8 @@
           "ownerChanged": "这种自动化改变了主机。刷新并重试。"
         },
         "CreateFromPicker": {
+          "setAsDefault": "设置为默认值",
+          "currentDefault": "当前默认值",
           "f061f49e3f": "搜索仓库分支...",
           "dd3841b442": "分支来自",
           "ef6d762538": "项目默认",
@@ -16779,14 +17117,6 @@
         }
       },
       "agent": {
-        "AgentCombobox": {
-          "19522e25ee": "管理智能体",
-          "986f946354": "空白终端",
-          "579c768bde": "没有智能体符合您的搜索。",
-          "48c6a5a9b4": "搜索智能体...",
-          "9c6b59fe58": "设置为默认值",
-          "1b0d6965fa": "当前默认值"
-        },
         "AgentSettingsDialog": {
           "50cdb57c03": "管理 AI 智能体、设置默认值并自定义命令。",
           "fc0268e4ed": "智能体"
@@ -17385,6 +17715,13 @@
           "externalLinkTitle": "打开 {{host}} 的链接？",
           "externalLinkConfirm": "打开链接",
           "externalLinkCancel": "取消"
+        },
+        "javaScriptDialog": {
+          "title": "{{origin}} 显示",
+          "anonymousTitle": "此网页显示",
+          "confirm": "确定",
+          "cancel": "取消",
+          "answer": "回答"
         }
       },
       "HostedReviewUnlinkMenuItem": {
@@ -17510,6 +17847,21 @@
           "import": "从 Orca Dev 导入"
         }
       },
+      "plainSshTerminal": {
+        "open": "打开普通 SSH 终端",
+        "openHint": "在 Quirky 无法在主机上完成设置期间，让你继续在该主机上工作。",
+        "unmanaged": "普通 SSH，不受管理。这不是 Quirky 工作区：此处的代理和标签页不会被跟踪，此终端也不会恢复。关闭它会结束 SSH 会话。",
+        "ended": "ssh 以代码 {{code}} 退出。读完后请关闭此窗口。",
+        "title": "普通 SSH · {{host}}",
+        "minimize": "最小化",
+        "close": "关闭并结束会话",
+        "unknownTarget": "此 SSH 主机已不再保存在 Quirky 中。",
+        "notBlocked": "Quirky 又能连接到此主机了，请改用它的终端。普通 SSH 仅用于 Quirky 无法在主机上完成设置的期间。",
+        "alreadyOpen": "另一个 Quirky 窗口已打开了到此主机的普通 SSH 终端。",
+        "endedBySignal": "ssh 已被停止（信号 {{signal}}）。读完后请关闭此窗口。",
+        "cancelled": "此普通 SSH 终端在启动前已被关闭。",
+        "terminalUnavailable": "Quirky 无法在此处打开终端。"
+      },
       "railPage": {
         "closeSearch": "关闭搜索"
       },
@@ -17545,7 +17897,8 @@
         "reconnectTimeout": "服务器未以更新后的版本重新连接。"
       },
       "webRuntimeSession": {
-        "remoteHostDisconnected": "工作区未连接到远程 Quirky 主机。"
+        "remoteHostDisconnected": "工作区未连接到远程 Quirky 主机。",
+        "splitSourceUnpublished": "窗格未拆分：其终端尚未在主机上启动。"
       },
       "gitlabJobTraceClient": {
         "loadFailed": "加载 GitLab 作业日志失败。",
@@ -17965,6 +18318,8 @@
         "runFileChangeMany": "编辑 {{value0}} 文件",
         "runWebSearchOne": "网上搜索了1次",
         "runWebSearchMany": "网络搜索 {{value0}} 次",
+        "runBrowserOne": "使用了浏览器",
+        "runBrowserMany": "使用了浏览器 {{value0}} 次",
         "runIntegrationOne": "使用 1 集成",
         "runIntegrationMany": "使用 {{value0}} 集成",
         "runAgentOne": "然 1 智能体",
@@ -17987,6 +18342,8 @@
         "runLiveFileChangeMany": "编辑 {{value0}} 文件",
         "runLiveWebSearchOne": "网上搜索1次",
         "runLiveWebSearchMany": "搜索网络 {{value0}} 次",
+        "runLiveBrowserOne": "正在使用浏览器",
+        "runLiveBrowserMany": "正在使用浏览器 {{value0}} 次",
         "runLiveIntegrationOne": "使用 1 集成",
         "runLiveIntegrationMany": "使用 {{value0}} 集成",
         "runLiveAgentOne": "运行 1 个智能体",
@@ -17994,7 +18351,9 @@
         "runLivePlanOne": "更新计划",
         "runLivePlanMany": "更新计划 {{value0}} 次",
         "runLiveToolOne": "使用 1 个工具",
-        "runLiveToolMany": "使用 {{value0}} 工具"
+        "runLiveToolMany": "使用 {{value0}} 工具",
+        "showBrowserPage": "显示",
+        "showBrowserPageLabel": "显示 {{value0}}"
       },
       "status": {
         "responding": "智能体正在回复",
@@ -18025,6 +18384,7 @@
       },
       "resumeInNewChat": {
         "notSavedYet": "{{agent}} 尚未保存此对话。请在它回复后重试。",
+        "updateHost": "在聊天中继续（需更新主机）",
         "cannotResume": "此 {{agent}} 对话无法在本机聊天中恢复。"
       },
       "state": {
@@ -18372,7 +18732,9 @@
         },
         "BrowserTab": {
           "closeOthers": "关闭其他",
-          "closeTabsToLeft": "关闭左侧的所有选项卡"
+          "closeTabsToLeft": "关闭左侧的所有选项卡",
+          "muteTab": "静音标签",
+          "unmuteTab": "取消静音标签"
         },
         "EditorFileTabContextMenu": {
           "closeOthers": "关闭其他",
@@ -18395,7 +18757,96 @@
     },
     "workspace": {
       "cleanup": {
+        "confirm": {
+          "back": "返回",
+          "deletePermanently": "永久删除",
+          "localFilesSection": "本地文件将丢失",
+          "retryDescription": "这会永久删除 {{name}} 及其本地文件",
+          "showMore": "再显示 {{count}} 个",
+          "title": "删除 {{count}} 个工作区？",
+          "title_other": "删除 {{count}} 个工作区？"
+        },
+        "deleting": {
+          "progress": "已删除 {{done}}/{{total}}",
+          "runInBackground": "在后台运行",
+          "statusDeleted": "已删除",
+          "statusDeleting": "正在删除…",
+          "statusFailed": "无法删除",
+          "statusWaiting": "等待中",
+          "title": "正在删除 {{count}} 个工作区",
+          "title_other": "正在删除 {{count}} 个工作区",
+          "unconfirmed": "无法确认已删除。请刷新以检查"
+        },
+        "done": {
+          "button": "完成",
+          "failedLine": "{{count}} 个无法删除",
+          "failedLine_other": "{{count}} 个无法删除",
+          "singleTitle": "已删除 {{deleted}}/{{total}} 个工作区",
+          "title": "已删除 {{deleted}}/{{total}} 个工作区"
+        },
+        "footer": {
+          "delete": "删除 {{count}} 个工作区",
+          "delete_other": "删除 {{count}} 个工作区",
+          "selected": "已选 {{count}} 个",
+          "waitForDelete": "请等待当前删除完成"
+        },
+        "group": {
+          "cannotDelete": "无法删除",
+          "empty": "这里没有工作区",
+          "label": "工作区分组",
+          "localFiles": "有本地文件",
+          "nothingLocal": "无本地内容",
+          "selected": "已选 {{count}} 个"
+        },
+        "review": {
+          "checking": "正在检查更改",
+          "refresh": "刷新",
+          "title": "检查工作区",
+          "updatesAvailable": "有更新。刷新"
+        },
+        "row": {
+          "avatarHeld": "虚拟形象占用期间无法删除。",
+          "couldntCheck": "无法检查更改",
+          "mainCheckout": "无法删除项目的主工作树",
+          "notGit": "不是 Git 工作区。请改为从 Quirky 中移除该项目",
+          "projectOnHost": "{{project}} · {{host}}",
+          "reviewLabel": "评审",
+          "signalsLabel": "信号",
+          "sizeLabel": "大小",
+          "statusLabel": "状态",
+          "uncommittedFiles": "{{count}} 个未提交的文件",
+          "uncommittedFiles_other": "{{count}} 个未提交的文件",
+          "unreachable": "无法连接 {{host}}。重新连接后即可删除，或将其从 Quirky 中移除",
+          "workstreamMember": "工作区属于未关闭的工作流时无法删除。"
+        },
+        "runCard": {
+          "dismiss": "关闭",
+          "progress": "{{done}}/{{total}}",
+          "show": "显示",
+          "title": "正在删除工作区"
+        },
+        "selectAll": {
+          "all": "全选 {{count}} 个",
+          "partial": "已选 {{selected}}/{{total}} 个"
+        },
         "browse": {
+          "copyPath": "复制路径",
+          "gitNotChecked": "未检查",
+          "ignoreTooltip": "忽略：批量删除时跳过",
+          "lastActive": "最后活跃：{{value0}}",
+          "pathLabel": "路径",
+          "projectNamed": "项目：{{value0}}",
+          "restoreFailed": "无法取消忽略 {{value0}}",
+          "selectionVanishedCount": "所选的 {{count}} 个工作区已不存在",
+          "selectionVanishedCount_other": "所选的 {{count}} 个工作区已不存在",
+          "selectionWithheldCount": "所选的 {{count}} 个工作区被当前筛选条件隐藏，已取消选择",
+          "selectionWithheldCount_other": "所选的 {{count}} 个工作区被当前筛选条件隐藏，已取消选择",
+          "sortAscending": "升序",
+          "sortDescending": "降序",
+          "stopIgnoring": "取消忽略",
+          "stopIgnoringNamed": "取消忽略 {{value0}}",
+          "workspaceCount": "{{count}} 个工作区",
+          "workspaceCount_other": "{{count}} 个工作区",
           "gitStatusCheckFailed": "Git 状态检查失败",
           "gitStatusUnverified": "无法验证 Git 状态",
           "deleteAnyway": "仍然删除",
@@ -18651,6 +19102,10 @@
           "checkingDetails": "检查…",
           "unavailableDetails": "详细信息不可用"
         }
+      },
+      "atRiskLocalFiles": {
+        "namesAndMore": "{{names}} 等",
+        "namesWithCount": "{{names}} +{{value0}}"
       }
     },
     "agentSessionContinuation": {
@@ -18660,7 +19115,6 @@
       "untitledSession": "当前会话",
       "originalAgent": "原智能体：{{agent}}",
       "agent": "智能体",
-      "selectAgent": "选择智能体",
       "detectingAgents": "正在此工作区主机上检测智能体…",
       "detectionFailed": "无法检测此工作区主机上的智能体。",
       "noAgents": "未在此工作区主机上检测到已启用的智能体。",
@@ -18685,7 +19139,11 @@
       "TerminalContextMenu": {
         "copySessionId": "复制会话 ID",
         "copySessionIdSuccess": "已复制会话 ID",
-        "copySessionIdError": "复制会话 ID 失败"
+        "copySessionIdError": "复制会话 ID 失败",
+        "copySessionIdUnavailable": "没有可复制的会话 ID"
+      },
+      "hostFile": {
+        "updateHostForOutsideFiles": "请更新 {{value0}} 上的 Quirky 以打开其工作区之外的文件"
       }
     },
     "onboarding": {
@@ -18726,7 +19184,8 @@
     "jiraUserPicker": {
       "select": "选择{{value0}}",
       "search": "搜索用户",
-      "empty": "没有找到用户"
+      "empty": "没有找到用户",
+      "useKnownId": "使用已知用户 ID“{{value0}}”"
     },
     "status": {
       "bar": {
@@ -18744,10 +19203,247 @@
       }
     },
     "settings": {
+      "repository": {
+        "workspaceCleanup": {
+          "custom": "自定义",
+          "description": "仅适用于 {{name}} 的规则，选择“使用全局设置”则跟随“设置 / 工作区清理”",
+          "globalDefault": "全局默认：{{rules}}",
+          "keywordCleanup": "清理",
+          "keywordDelete": "删除",
+          "keywordMerged": "已合并",
+          "off": "关闭",
+          "rules": "清理规则",
+          "rulesDescription": "此项目适用哪些工作区清理规则",
+          "title": "工作区清理",
+          "useGlobal": "使用全局设置",
+          "usingGlobal": "正在使用全局设置：{{rules}}"
+        }
+      },
+      "workspaceCleanup": {
+        "activity": {
+          "archived": "已归档",
+          "chatsDeletedCount": "{{count}} 条对话记录已移到废纸篓",
+          "chatsDeletedCount_one": "{{count}} 条对话记录已移到废纸篓",
+          "chatsDeletedCount_other": "{{count}} 条对话记录已移到废纸篓",
+          "chatsDeleted": "已将已删除工作区的 {{count}} 条对话记录移到废纸篓",
+          "chatsDeleted_one": "已将已删除工作区的 {{count}} 条对话记录移到废纸篓",
+          "chatsDeleted_other": "已将已删除工作区的 {{count}} 条对话记录移到废纸篓",
+          "chatsFailed": "{{count}} 条对话记录无法移到废纸篓",
+          "chatsFailed_one": "{{count}} 条对话记录无法移到废纸篓",
+          "chatsFailed_other": "{{count}} 条对话记录无法移到废纸篓",
+          "deleted": "已删除",
+          "empty": "清理尚未运行过",
+          "failed": "失败 · {{count}}",
+          "failedCount": "失败 {{count}} 个",
+          "kept": "已保留 · {{count}}",
+          "keptCount": "已保留 {{count}} 个",
+          "loadFailed": "无法加载活动记录：{{error}}",
+          "notListed": "另有 {{count}} 个保留的工作区未列出",
+          "notListed_other": "另有 {{count}} 个保留的工作区未列出",
+          "nothingRemoved": "没有需要清理的内容",
+          "removed": "已移除 · {{count}}",
+          "removedCount": "已移除 {{count}} 个",
+          "showMore": "再显示 {{count}} 个",
+          "title": "活动记录",
+          "unfinished": "未能完成",
+          "waiting": "已不活跃 {{elapsed}}/{{after}} 天"
+        },
+        "automatic": {
+          "off": "已关闭",
+          "offDetail": "开启一条规则，即可按计划移除工作区",
+          "on": "已开启",
+          "runNow": "立即运行规则",
+          "running": "正在移除规则匹配的工作区…",
+          "runningButton": "正在运行…",
+          "title": "自动清理"
+        },
+        "change": {
+          "apply": "应用",
+          "description": "此更改会让另外 {{count}} 个工作区符合规则，清理时会在删除前重新检查。",
+          "description_one": "此更改会让另外 {{count}} 个工作区符合规则，清理时会在删除前重新检查。",
+          "description_other": "此更改会让另外 {{count}} 个工作区符合规则，清理时会在删除前重新检查。",
+          "title": "更改“{{rule}}”？"
+        },
+        "chatHistory": {
+          "confirmDescription": "Quirky 会将已不存在的工作区的 Claude Code 对话记录移到废纸篓，包括今天以前删除的工作区。仍存在的工作区的记录会保留。",
+          "confirmTitle": "将已删除工作区的 Claude Code 对话记录移到废纸篓？",
+          "deleteWithWorkspace": "将已删除工作区的 Claude Code 对话记录移到废纸篓",
+          "deleteWithWorkspaceDescription": "自动将已删除工作区的 Claude Code 对话记录移到废纸篓，以释放磁盘空间。",
+          "title": "聊天记录",
+          "unsupported": "更新 {{host}} 上的 Quirky 后即可使用此设置。",
+          "updateFailed": "无法更新 {{host}} 上的设置。"
+        },
+        "description": "移除你已不再需要的工作区。在移除任何内容之前，Quirky 会再次检查是否有未保存的工作",
+        "disableIgnoredFiles": {
+          "description": "对于使用这些清理规则的项目，被忽略的文件将不再阻止自动清理。.env 和本地配置这类文件可能会被删除，且无法恢复",
+          "matches": "关闭保护后，另有 {{count}} 个工作区符合清理规则，除非将其固定。",
+          "matches_one": "关闭保护后，另有 {{count}} 个工作区符合清理规则，除非将其固定。",
+          "matches_other": "关闭保护后，另有 {{count}} 个工作区符合清理规则，除非将其固定。",
+          "noMatches": "当前没有额外匹配的工作区，此设置会影响使用这些规则的项目今后的清理",
+          "title": "关闭被忽略文件保护？",
+          "turnOff": "关闭保护"
+        },
+        "enable": {
+          "cancel": "取消",
+          "description": "目前有 {{count}} 个工作区符合此规则，清理时会在删除前重新检查。",
+          "description_one": "目前有 {{count}} 个工作区符合此规则，清理时会在删除前重新检查。",
+          "description_other": "目前有 {{count}} 个工作区符合此规则，清理时会在删除前重新检查。",
+          "summary": "将删除 {{count}} 个",
+          "title": "开启“{{rule}}”？",
+          "turnOn": "开启"
+        },
+        "keep": {
+          "activeWorkspace": "当前已打开",
+          "agentRunning": "智能体正在运行",
+          "archiveScript": "有归档脚本",
+          "archiveUnavailable": "无法归档",
+          "avatarHeld": "被虚拟形象占用",
+          "folderWorkspaceSibling": "此工作区中的另一个仓库仍在使用中",
+          "gitUnknown": "无法读取 Git 状态",
+          "ignoredFiles": "被忽略的文件",
+          "noRuleMatched": "没有匹配的规则",
+          "notRemovable": "主工作区或文件夹项目",
+          "openPr": "未关闭的拉取请求",
+          "pinned": "已固定",
+          "projectOff": "此项目已关闭清理",
+          "recentlyActive": "过去一小时内使用过",
+          "removing": "正在移除中",
+          "rulesOff": "未开启任何规则",
+          "terminalRunning": "终端正在运行进程",
+          "terminalUnknown": "终端状态未知",
+          "uncommittedChanges": "未提交的更改",
+          "unpushedCommits": "未推送的提交",
+          "unsavedEditorChanges": "编辑器中未保存的更改",
+          "waiting": "等待中",
+          "withDetail": "{{cause}} · {{detail}}",
+          "workstreamMember": "属于未关闭的工作流"
+        },
+        "manual": {
+          "description": "查看所有工作区，并选择要删除哪些",
+          "label": "删除你选择的工作区",
+          "review": "检查工作区",
+          "title": "手动清理"
+        },
+        "pinAndKeep": {
+          "description": "确认后会固定所选工作区，已固定的工作区在取消固定前不会被自动清理",
+          "label": "固定并保留",
+          "named": "固定并保留 {{name}}"
+        },
+        "pinFailed": "无法保留 {{name}}",
+        "previewFailed": "无法检查此更改会匹配哪些工作区",
+        "protection": {
+          "alwaysKeptLabel": "始终保留",
+          "alwaysKeptList": "已固定的工作区、正在运行的智能体或终端、编辑器中未保存的更改、未提交的更改、未推送的提交",
+          "keepIgnoredFiles": "保留含有被忽略文件的工作区",
+          "keepIgnoredFilesDescription": ".env 和本地配置这类文件无法恢复，node_modules 和构建产物不算在内",
+          "title": "保护"
+        },
+        "reason": {
+          "automationRun": "自动化运行",
+          "inactive": "不活跃",
+          "merged": "已合并",
+          "mergedNumber": "{{label}} · #{{number}}",
+          "orchestrationWorker": "编排工作者",
+          "unchanged": "无改动"
+        },
+        "retry": "重试",
+        "rules": {
+          "advancedDescription": "自动化和编排工作者的工作区",
+          "archive": "归档",
+          "archiveDescription": "归档会释放磁盘空间，并将工作区保留在侧边栏中",
+          "automationRuns": "删除已完成的自动化工作区",
+          "automationRunsDescription": "自动化运行创建的工作区，在运行结束后删除",
+          "branchNote": "已合并的分支会随工作区一起删除，未合并的分支会保留",
+          "checkFailed": "无法检查匹配的工作区",
+          "checking": "正在检查匹配的工作区…",
+          "days": "天",
+          "delete": "删除",
+          "deleteDescription": "删除会移除工作区及其文件夹",
+          "hideMatches": "隐藏",
+          "inactive": "删除不活跃的工作区",
+          "inactiveCleanUp": "清理不活跃的工作区",
+          "inactiveDescription": "{{count}} 天没有活动",
+          "inactiveDescription_other": "{{count}} 天没有活动",
+          "inactiveFor": "不活跃时长",
+          "matchesCount": "当前匹配 {{count}} 个工作区",
+          "matchesCount_other": "当前匹配 {{count}} 个工作区",
+          "merged": "删除已合并的工作区",
+          "mergedDescription": "拉取请求已合并，且工作区中的所有内容都已包含在其中",
+          "orchestrationWorkers": "删除已释放的编排工作者工作区",
+          "orchestrationWorkersDescription": "编排工作者使用过的工作区，在协调者释放它之后删除",
+          "recommended": "推荐",
+          "showMatches": "显示",
+          "then": "然后",
+          "unchanged": "删除无改动的工作区",
+          "unchangedDescription": "相对默认分支没有新提交，也没有任何编辑"
+        },
+        "rulesLoadFailed": "无法加载此主机的清理规则：{{error}}",
+        "runFailed": "无法运行清理",
+        "search": {
+          "activityDescription": "每次清理移除和保留了哪些工作区",
+          "automatic": "自动",
+          "automaticDescription": "自动清理是否已开启、下次运行时间，以及立即运行规则",
+          "automations": "自动化",
+          "chat": "聊天",
+          "cleanUp": "清理",
+          "cleanUpNow": "立即清理",
+          "cleanup": "清理",
+          "days": "天",
+          "delete": "删除",
+          "diskSpace": "磁盘空间",
+          "envFile": ".env",
+          "history": "历史记录",
+          "inactiveDescription": "若干天没有活动",
+          "manual": "手动",
+          "orchestration": "编排",
+          "protection": "保护",
+          "pullRequest": "PR",
+          "runRulesNow": "立即运行规则",
+          "runs": "运行记录",
+          "schedule": "计划",
+          "stale": "陈旧",
+          "transcripts": "对话记录"
+        },
+        "status": {
+          "inUnderAMinute": "不到一分钟后",
+          "justNow": "刚刚",
+          "lastRunChats": "上次运行（{{when}}）将已删除工作区的 {{count}} 条对话记录移到了废纸篓。",
+          "lastRunChats_one": "上次运行（{{when}}）将已删除工作区的 {{count}} 条对话记录移到了废纸篓。",
+          "lastRunChats_other": "上次运行（{{when}}）将已删除工作区的 {{count}} 条对话记录移到了废纸篓。",
+          "lastRunFailed": "上次运行（{{when}}）未能完成：{{error}}",
+          "lastRunFreed": "上次运行（{{when}}）移除了 {{count}} 个工作区，释放了 {{size}}",
+          "lastRunFreed_other": "上次运行（{{when}}）移除了 {{count}} 个工作区，释放了 {{size}}",
+          "lastRunNothing": "上次运行（{{when}}）没有移除任何工作区",
+          "lastRunRemoved": "上次运行（{{when}}）移除了 {{count}} 个工作区",
+          "lastRunRemoved_other": "上次运行（{{when}}）移除了 {{count}} 个工作区",
+          "nextRun": "下次运行：{{when}}"
+        },
+        "summary": {
+          "automationRuns": "自动化工作区",
+          "inactive": "删除不活跃",
+          "inactiveCleanUp": "清理不活跃",
+          "merged": "删除已合并",
+          "off": "关闭",
+          "orchestrationWorkers": "编排工作者",
+          "unchanged": "删除无改动"
+        },
+        "title": "工作区清理",
+        "trigger": {
+          "cli": "通过 CLI",
+          "hourly": "每小时",
+          "runNow": "立即运行规则",
+          "settings": "规则更改后",
+          "startup": "启动时"
+        },
+        "unsupportedHost": "此主机上的 Quirky 版本不支持自动清理，请更新该主机上的 Quirky 以使用这些设置",
+        "updateFailed": "无法保存清理规则"
+      },
       "TerminalInteraction": {
         "copyTrimsGutter": "修剪副本上的装订线",
         "copyTrimsGutterDescription": "将左侧装订线智能体输出绘制在后面，因此复制的文本不会缩进。仅删除每个选定行共享的缩进。",
-        "copyOnSelectDescription": "自动将在终端或聊天中选择的文本复制到剪贴板。"
+        "copyOnSelectDescription": "自动将在终端或聊天中选择的文本复制到剪贴板。",
+        "scrollOnUserInput": "输入时滚动到底部",
+        "scrollOnUserInputDescription": "向上滚动时键入或粘贴会跳至最新输出。关闭此项可保持当前位置。"
       },
       "terminal": {
         "clipboard": {
@@ -18762,6 +19458,18 @@
             "highlight": "高亮",
             "chat": "聊天"
           }
+        },
+        "search": {
+          "bold": "粗体",
+          "bright": "亮色",
+          "ansi": "ansi",
+          "typing": "输入",
+          "input": "输入内容",
+          "jump": "跳转",
+          "bottom": "底部",
+          "scrollback": "回滚",
+          "snap": "吸附",
+          "position": "位置"
         }
       },
       "nativeChat": {
@@ -18835,6 +19543,296 @@
         "navTitle": "对等方",
         "navDescription": "聊天可用于咨询或辩论的已命名模型。",
         "namePlaceholder": "审阅者"
+      },
+      "mcpServers": {
+        "searchTitle": "MCP 服务器",
+        "searchDescription": "此主机提供给它启动的 Claude Code 和 Codex 终端的 MCP 服务器。",
+        "keywordMcp": "mcp",
+        "keywordServer": "服务器",
+        "keywordTools": "工具",
+        "keywordModelContext": "模型上下文协议",
+        "name": "名称",
+        "transportHttp": "URL",
+        "transportCommand": "命令",
+        "url": "服务器 URL",
+        "command": "可执行文件",
+        "args": "参数，每行一个",
+        "headers": "请求头",
+        "env": "环境变量",
+        "addRow": "添加",
+        "secretsNote": "这些值在此主机上加密存储，绝不会写入智能体的配置文件。Quirky 在此启动的智能体仍可读取它们。",
+        "secretsUnavailable": "此主机无法加密保存的值，因此无法保存请求头或环境变量值。",
+        "rowName": "名称",
+        "rowValue": "值",
+        "savedValue": "已保存的值",
+        "removeRow": "删除行",
+        "editTitle": "编辑 {{name}}",
+        "addTitle": "添加 MCP 服务器",
+        "dialogDescription": "此主机上的 Claude Code 和 Codex 终端在启动时获得它。",
+        "pasteTab": "粘贴",
+        "detailsTab": "输入详情",
+        "pasteLabel": "要添加的服务器",
+        "pastePlaceholder": "URL、启动命令、mcpServers JSON 块，或 claude/codex mcp add 行",
+        "cancel": "取消",
+        "check": "检查",
+        "save": "保存",
+        "addMany": "添加 {{count}} 个服务器",
+        "add": "添加服务器",
+        "allWorkspaces": "所有工作区",
+        "allButWorkspaces": "除 {{count}} 个之外的所有工作区",
+        "noWorkspaces": "无工作区",
+        "someWorkspaces": "{{count}} 个工作区",
+        "badgeHttp": "HTTP",
+        "badgeCommand": "命令",
+        "agentSwitch": "将 {{name}} 提供给 {{agent}}",
+        "edit": "编辑 {{name}}",
+        "remove": "移除 {{name}}",
+        "fromAgents": "在智能体自己的配置中",
+        "refresh": "刷新",
+        "fromAgentsHint": "将服务器复制到这里，即可提供给 Quirky 启动的每个智能体。智能体会保留自己的副本。",
+        "copy": "复制",
+        "removeTitle": "移除“{{name}}”？",
+        "removeWithSecrets": "智能体将不再获得此服务器，其保存的值也会从此主机删除。",
+        "removeDescription": "Quirky 启动的智能体将不再获得此服务器。",
+        "removeConfirm": "移除",
+        "loading": "正在加载 MCP 服务器…",
+        "unsupported": "请更新此主机上的 Quirky，以便为其智能体提供 MCP 服务器。",
+        "listTitle": "此主机上的服务器",
+        "addButton": "添加服务器",
+        "empty": "还没有服务器。添加一个，或从下方的智能体复制一个。",
+        "workspacesHint": "在每个仓库的设置中选择哪些仓库获得服务器。已在运行的智能体会保留启动时的服务器。",
+        "repoTitle": "主机 MCP 服务器",
+        "repoSsh": "此仓库中的智能体通过 SSH 运行，因此不会获得主机的 MCP 服务器。",
+        "repoDescription": "此仓库中的 Claude Code 和 Codex 终端会获得在此开启的服务器。",
+        "repoSwitch": "将 {{name}} 提供给此仓库中的智能体",
+        "title": "MCP 服务器",
+        "description": "添加一次 MCP 服务器，此主机上的每个 Claude Code 和 Codex 终端都会获得它。保存的请求头、环境变量值和密钥在主机上加密存储。",
+        "navTitle": "MCP 服务器",
+        "navDescription": "此主机提供给它启动的智能体终端的服务器。",
+        "sealedTargetHint": "密钥和令牌在主机上加密，并显示为星号。保持原样即可保留它们。",
+        "badgeKeySealed": "密钥已加密",
+        "codexDelivery": "将这些服务器提供给 Codex 终端",
+        "codexDeliveryHint": "获得它们的 Codex 窗格会在没有共享 Codex 应用服务器的情况下运行。"
+      },
+      "hostScope": {
+        "fallbackServerName": "此服务器",
+        "loadFailed": "无法加载此主机的设置。"
+      },
+      "hostOwned": {
+        "updateFailed": "无法在 {{host}} 上更新此设置。",
+        "unsupported": "请更新 {{host}} 上的 Quirky，以便在此处更改此设置。",
+        "loadFailed": "无法从 {{host}} 加载此设置。",
+        "loading": "正在从 {{host}} 加载…",
+        "gitUsernamePrefix": "使用 {{host}} 上配置的 Git 用户名。"
+      },
+      "TerminalRendering": {
+        "boldBrightTitle": "粗体文本使用亮色",
+        "boldBrightDescription": "使用 8 种基础 ANSI 颜色的亮色版本绘制粗体文本。关闭后保持其常规颜色。"
+      },
+      "notifications": {
+        "server": {
+          "fallbackHost": "此服务器"
+        }
+      },
+      "voice": {
+        "advanced": {
+          "title": "高级"
+        },
+        "cleanup": {
+          "agent": "智能体和模型",
+          "agentDescription": "在这台计算机上运行，选用小而快的模型可缩短等待时间",
+          "anAgent": "AI 智能体",
+          "consent": {
+            "cancel": "取消",
+            "confirm": "开启",
+            "description": "每次听写后，Quirky 会先把文本发送给 {{agent}} 整理，然后再插入",
+            "goesToAgent": "取决于这台计算机上的 {{agent}} 将提示词发往何处",
+            "goesToKnown": "{{company}}，经由这台计算机上的 {{agent}}，计入你的 {{plan}} 套餐用量",
+            "goesToLabel": "发送至",
+            "history": "智能体可能会在自己的历史记录中保留转录文本。",
+            "notSent": "音频、文件或屏幕上的内容",
+            "notSentLabel": "不会发送",
+            "sent": "听写文本、你的词汇和你的指令",
+            "sentLabel": "会发送",
+            "title": "开启 AI 整理？",
+            "wait": "文本会延迟几秒插入",
+            "waitLabel": "等待"
+          },
+          "correctionWord": "更正词",
+          "correctionWordDescription": "说出这个词即可撤回刚说的内容：“四点，{{word}}，五点”",
+          "correctionWordOff": "无",
+          "description": "在文本插入前修正标点和数字，并处理口头更正，仅将文本发送给 {{agent}}，从不发送音频",
+          "instructions": {
+            "builtIn": "内置：修正标点和数字，处理口头更正，保留我的措辞",
+            "cancel": "取消",
+            "custom": "你的自定义指令",
+            "edit": "编辑",
+            "emptyHint": "留空则使用内置指令",
+            "label": "指令",
+            "reset": "重置",
+            "save": "保存"
+          },
+          "label": "AI 整理",
+          "noAgent": "没有可运行 AI 整理的智能体，请在下方选择一个",
+          "saveFailed": "无法保存 AI 整理设置",
+          "title": "整理",
+          "recipeDescription": "整理听写文本中的标点、数字和口头更正。"
+        },
+        "dictation": {
+          "downloading": "{{model}} 下载完成后即可使用",
+          "label": "听写",
+          "needsUpdate": "在下方更新 {{model}} 以继续听写",
+          "noModel": "在下方下载一个语音模型即可开始，模型在这台电脑上运行，音频不会离开这里",
+          "off": "开启后，可在任意面板中按 {{shortcut}} 听写",
+          "ready": "在任意面板中按 {{shortcut}}"
+        },
+        "dictationLanguage": {
+          "alwaysUses": "你说的语言，{{model}} 始终使用{{language}}",
+          "auto": "自动检测",
+          "detectsItself": "你说的语言，{{model}} 会自动识别",
+          "rated": "你说的语言，质量按此语言评分",
+          "unsupported": "{{model}} 不支持{{language}}，因此会自动检测语言"
+        },
+        "fillerWords": {
+          "0134406785": "移除语气词",
+          "short": "去掉“嗯”和“呃”"
+        },
+        "gpu": {
+          "description": "如果听写导致电脑卡死，请关闭"
+        },
+        "input": {
+          "changeShortcut": "更改",
+          "description": "除非你另选，否则跟随系统设置",
+          "missing": "{{microphone}} 未连接，在它重新连接前使用系统默认设备",
+          "shortcut": "快捷键",
+          "title": "输入"
+        },
+        "keepLoaded": {
+          "always": "始终",
+          "description": "模型加载期间，听写会立即开始",
+          "label": "保持模型加载",
+          "never": "从不"
+        },
+        "language": {
+          "title": "语言"
+        },
+        "localOnlyNotice": "在任意面板中用说话代替打字。这些设置仅对此电脑生效，{{host}} 会保留自己的设置",
+        "micTest": {
+          "afterCleanup": "整理后 · {{agent}}，{{model}} · {{seconds}} 秒",
+          "cleaningUp": "正在整理…",
+          "cleanupFailed": "整理失败：{{reason}}",
+          "cleanupOff": "AI 整理已关闭",
+          "cleanupTimedOut": "整理超时",
+          "heardFailed": "{{model}} 无法转写这段录音",
+          "heardLabel": "{{model}} 听到的内容",
+          "heardNothing": "没有听到任何词，请大声一点",
+          "hint": "像平时听写那样说一句话",
+          "levelGood": "音量正常",
+          "levelQuiet": "声音很小，请检查麦克风或靠近一些",
+          "listening": "{{model}} 也在听…",
+          "playAgain": "再听一遍",
+          "playing": "正在回放 {{elapsed}}",
+          "recording": "正在录音 {{elapsed}} / {{limit}}",
+          "skip": "跳过",
+          "stop": "停止",
+          "test": "测试",
+          "testAgain": "重新测试",
+          "tryCleanup": "试用整理"
+        },
+        "mode": {
+          "auto": "轻按 {{shortcut}} 开始和停止，或说话时按住",
+          "hold": "按住 {{shortcut}} 时说话",
+          "label": "模式",
+          "toggle": "按 {{shortcut}} 开始，再按一次停止"
+        },
+        "modelUnload": {
+          "cloud": "云端模型在服务商的服务器上运行，因此这里不会加载任何内容"
+        },
+        "models": {
+          "about": {
+            "nemotron": "{{languages}} 种语言，包括阿拉伯语、印地语和日语",
+            "parakeetUnifiedEn": "仅限英语，说话时即时显示文字",
+            "parakeetV2": "速度快，仅支持英语，英语识别最准确",
+            "parakeetV3": "速度快，支持 {{languages}} 种欧洲语言",
+            "senseVoice": "速度快，适用于中文、日语和韩语",
+            "whisperTiny": "下载最小，适合试用听写",
+            "whisperTurbo": "语言最多（约 100 种），没有 GPU 时较慢"
+          },
+          "cloud": "云端",
+          "columnModel": "模型",
+          "columnQuality": "质量",
+          "columnSize": "大小",
+          "delete": "删除",
+          "download": "下载",
+          "downloadingProgress": "正在下载，{{done}} / {{total}} MB（{{percent}}%）",
+          "inUse": "使用中",
+          "local": "这台电脑",
+          "needsUpdate": "需要为更快的引擎下载一次",
+          "recommended": "推荐",
+          "retired": "已不再提供，删除即可释放空间",
+          "sendsToCompatible": "会把你的音频发送到你设置的服务",
+          "sendsToOpenAi": "会把你的音频发送给 OpenAI",
+          "setUpCloud": "设置",
+          "use": "使用",
+          "where": "模型运行位置"
+        },
+        "openAiCompatible": {
+          "apiKey": "API 密钥",
+          "baseUrl": "基础 URL",
+          "baseUrlPlaceholder": "https://api.groq.com/openai/v1",
+          "description": "仅在选中兼容 OpenAI 的模型时，音频才会发送到此服务，适用于 Groq、Mistral、OpenAI 和本地服务器",
+          "edit": "编辑",
+          "keyOptional": "本地服务器可不填",
+          "keySaved": "保留已保存的密钥",
+          "model": "模型",
+          "modelPlaceholder": "whisper-large-v3-turbo",
+          "removeLabel": "移除兼容 OpenAI 的服务商",
+          "rowConfigured": "已为兼容 OpenAI 的模型保存基础 URL 和模型",
+          "rowMissing": "选择兼容 OpenAI 的模型前，请先添加基础 URL 和模型",
+          "save": "保存",
+          "setUp": "设置",
+          "title": "兼容 OpenAI 的服务商",
+          "updateFailed": "无法更新服务商"
+        },
+        "pageDescription": "在任意面板中用说话代替打字",
+        "quality": {
+          "excellent": "优秀",
+          "fair": "一般",
+          "good": "良好",
+          "poor": "差",
+          "unmeasured": "未测量",
+          "unsupported": "不支持你的语言",
+          "veryGood": "很好"
+        },
+        "setup": {
+          "savedMicrophone": "你的麦克风"
+        },
+        "silenceStop": {
+          "label": "静音后停止",
+          "off": "关闭",
+          "short": "你停止说话时结束听写"
+        },
+        "vocabulary": {
+          "add": "添加",
+          "description": "按你的写法拼写的名称和代码术语，如果模型总是听错，可以加上它听成的说法",
+          "heardAs": "听成（可选）",
+          "heardAsChip": "← {{heardAs}}",
+          "heardAsLabel": "听成",
+          "personal": "个人 · {{total}}",
+          "personalScope": "在所有仓库中使用",
+          "remove": "移除 {{term}}",
+          "repo": "{{repo}} · {{total}}",
+          "repoNameHint": "将仓库名用作提示",
+          "repoNameHintDescription": "帮助识别仓库名称",
+          "repoSaveFailed": "无法保存仓库的术语，运行此仓库的主机可能需要更新 Quirky",
+          "repoScope": "仅在 {{repo}} 中听写时使用",
+          "scope": "术语范围",
+          "term": "词语或短语",
+          "title": "词汇"
+        },
+        "words": {
+          "title": "词语"
+        }
       }
     },
     "agentChildRow": {
@@ -18852,7 +19850,14 @@
       "warning": "警告",
       "caution": "注意"
     },
+    "terminalQuickCommands": {
+      "launchOptionsHostUpdate": "请更新{{host}}上的 Quirky，以便在此选择模型和推理强度。",
+      "thisHost": "此主机"
+    },
     "automations": {
+      "chatHostUpdate": "请更新此主机上的 Quirky，以保存聊天自动化。",
+      "runChatNotOpen": "本次运行的聊天已关闭。",
+      "launchPicksFreshSession": "这些选项在启动新会话时生效。",
       "runTerminalUnavailable": "运行终端不可用。"
     },
     "jiraIssueTitleField": {
@@ -18863,9 +19868,6 @@
       "hostUpdateRequired": "生成 Jira 标题需要较新版本的 Quirky 服务器。请更新 Jira 连接的主机并重试。",
       "generating": "正在生成标题。点击停止。",
       "failed": "无法根据描述生成摘要。"
-    },
-    "agentCombobox": {
-      "clearSelection": "清除智能体选择"
     },
     "newWorkspace": {
       "agentOptional": "智能体 [可选]",
@@ -18940,7 +19942,7 @@
       "checkingTitle": "正在检查下载内容",
       "progressOf": "{{done}} / {{total}} MB",
       "unpackingDetail": "正在解压运行时",
-      "checkingDetail": "正在检查已下载的运行时",
+      "checkingDetail": "正在验证 {{agent}}…",
       "stepDownload": "下载",
       "stepUnpack": "解压",
       "stepCheck": "检查"
@@ -19056,6 +20058,22 @@
         "peerWaiting": "{{agent}} 正在等待 1 个对等方",
         "peersWaiting": "{{agent}} 正在等待 {{n}} 个对等方"
       }
+    },
+    "terminalPaneHeader": {
+      "needsInput": "需要输入",
+      "failed": "失败"
+    },
+    "dictation": {
+      "DictationIndicator": {
+        "cleaningUp": "正在整理…",
+        "skipCleanup": "跳过润色"
+      },
+      "cleanupNotice": {
+        "dismiss": "关闭",
+        "failed": "整理失败，已按原文插入",
+        "timedOut": "整理超时，已按原文插入"
+      },
+      "stoppedAfterSilenceSeconds": "静音 {{seconds}} 秒后已停止"
     }
   },
   "dashboardPopout": {
@@ -19156,12 +20174,8 @@
       "certificateDateInvalid": "{{value0}} 的证书在当前日期和时间无效。",
       "certificateAuthorityInvalid": "Quirky 不信任签发 {{value0}} 证书的机构。",
       "certificateVerificationFailed": "Quirky 无法验证 {{value0}} 的证书。",
-      "trustedCertificateGuidance": "进行本地开发时，请尽可能使用受信任的本地证书。",
       "retry": "重试",
-      "copyAddress": "复制地址",
-      "addressCopied": "已复制当前页面地址。",
       "openExternally": "在外部打开",
-      "tryHttps": "尝试 HTTPS",
       "proceedUnsafe": "仍然继续（不安全）",
       "connecting": "正在连接…",
       "certificateChallengeExpired": "此证书审批已过期。请重试该页面以请求新的审批。",
@@ -19169,18 +20183,38 @@
       "certificateChallengeUnavailable": "此证书请求已不可用。请重试该页面以重新请求。",
       "certificateProceedFailed": "Quirky 无法批准此证书请求。请重试该页面后再试。",
       "sshRoutedHint": "此页面浏览工作区的 SSH 主机 - 该主机可能已断开连接或无法访问此站点。",
-      "recheckSshRoute": "运行连接检查"
+      "recheckSshRoute": "运行连接检查",
+      "notRunningTitle": "{{host}} 上还没有运行任何服务",
+      "notRunningDescription": "请启动此地址的开发服务器。",
+      "refusedTitle": "{{host}} 拒绝了连接",
+      "refusedDescription": "网站可能已关闭，或地址有误。",
+      "dnsTitle": "找不到 {{host}}",
+      "dnsDescription": "请检查地址是否有拼写错误。",
+      "offlineTitle": "你已离线",
+      "timeoutTitle": "{{host}} 响应时间过长",
+      "resetTitle": "与 {{host}} 的连接已中断",
+      "routeDownTitle": "无法连接到 SSH 主机",
+      "routeDownDescription": "此页面通过工作区的 SSH 主机加载，但该主机当前未连接。",
+      "waiting": "服务器响应后将重新加载",
+      "waitingForHost": "SSH 主机重新连接后将重新加载",
+      "waitingForNetwork": "恢复联网后将重新加载",
+      "notRunningSshDescription": "请在工作区的 SSH 主机上启动开发服务器。",
+      "waitingForServer": "服务器启动后将重新加载"
     },
     "guestRecovery": {
       "title": "浏览器页面已停止",
       "failed": "浏览器页面意外停止。重试恢复它。"
     },
+    "loadStall": {
+      "waitingForHost": "正在等待 {{host}}…"
+    },
     "clientHosted": {
       "preparationFailed": "无法在此桌面上启动远程浏览器。检查配对连接并重试。",
-      "unavailableTitle": "客户端托管的浏览器不可用",
-      "unavailableDescription": "此页面目前在此桌面上不可用。",
-      "unavailableOtherDesktopDescription": "此页面已在另一台桌面上打开。",
-      "unavailableHostOfflineDescription": "{{host}} 已离线。重新连接后，此页面将在此处重新加载。",
+      "runsOnServerTitle": "此标签页在你的服务器上运行",
+      "runsOnServerBody": "请在那里打开以继续。",
+      "details": "详细信息",
+      "noBrowserTitle": "无法在此打开此标签页",
+      "noBrowserBody": "此服务器没有浏览器。",
       "download": {
         "started": "正在下载 {{filename}}...",
         "completed": "已下载{{filename}}",
@@ -19206,9 +20240,9 @@
       "reload": "重新加载"
     },
     "reopenOnServer": {
-      "action": "在服务器上重新打开",
-      "pending": "重新打开…",
-      "caveat": "这将在远程主机上的该页面的最后一个地址处打开一个新页面。登录状态和其他临时页面状态可能会有所不同，并且来自表单提交的页面会打开空白。",
+      "action": "在服务器上打开",
+      "pending": "正在打开…",
+      "caveat": "将在服务器上以此页面的最后地址打开。登录状态可能不同。",
       "failed": "无法在远程主机上打开此页面。检查连接并重试。"
     },
     "sshRoute": {
@@ -19239,7 +20273,8 @@
       "streamedDetail": "该页面在远程主机上运行并流式传输到该设备。"
     },
     "remote": {
-      "findUnavailable": "当此页面从远程主机流式传输时，在页面中查找不可用。"
+      "findUnavailable": "当此页面从远程主机流式传输时，在页面中查找不可用。",
+      "selectionTooLargeToCopy": "所选内容太大，无法从远程主机流式传输的页面中复制。"
     },
     "userAgentMigration": {
       "degradedDescription": "无法检查旧的浏览器身份选择。在浏览器设置中选择 Cleaned 或 Native；更改在重新启动后生效。",
@@ -19292,11 +20327,35 @@
     }
   },
   "sidebar": {
+    "baseRefNotNow": "暂不",
+    "setupImport": {
+      "review": "查看设置脚本",
+      "skipped": "未导入：{{fields}}",
+      "cancel": "取消",
+      "save": "保存脚本"
+    },
+    "groupScripts": {
+      "title": "文件夹工作区脚本",
+      "description": "脚本在项目组主机上的工作区文件夹中运行。创建工作区时运行设置脚本；运行归档脚本前会询问。",
+      "notSaved": "主机未保存这些脚本。",
+      "archiveConfirmation": "此脚本在共享文件夹中运行。移除工作区不会删除文件夹。"
+    },
+    "hookApproval": {
+      "approve": "批准",
+      "reviewArchive": "查看归档脚本",
+      "reviewDescription": "批准后，这些命令可在以后的工作区操作中运行。现在不会运行任何命令。",
+      "futureVersions": "信任 {{repo}} 中 quirky.yaml 的后续版本"
+    },
     "revealFiltered": {
       "title": "显示隐藏的工作区？",
       "description": "活动工作区隐藏在侧边栏中。显示它只会调整隐藏它的过滤器。",
       "confirm": "调整滤镜并显示",
       "cancel": "保留过滤器"
+    },
+    "agentSummary": {
+      "idleChildCount": "{{count}} 个空闲",
+      "hideIdleChildren": "隐藏 {{count}} 个空闲子代理",
+      "showIdleChildren": "显示 {{count}} 个空闲子代理"
     }
   },
   "editor": {
@@ -19305,7 +20364,8 @@
       "openAnyway": "无论如何打开"
     },
     "fileLoad": {
-      "hostUnresolved": "主机找不到该文件的工作区。它可能已被删除，或者主机可能还不知道。重试，或从选项卡栏中关闭此选项卡。"
+      "hostUnresolved": "主机找不到该文件的工作区。它可能已被删除，或者主机可能还不知道。重试，或从选项卡栏中关闭此选项卡。",
+      "remoteTooLarge": "此文件过大，无法从其主机打开。"
     },
     "markdownPreview": {
       "tooLarge": "文件超过 {{limit}} 预览限制。请打开文件查看源代码。",
@@ -19354,16 +20414,17 @@
       "enableError": "无法启用聊天模式。"
     },
     "voice": {
-      "demoPrompt": "查看此差异以了解边缘情况，并为您发现的任何内容添加测试。",
-      "startDictation": "开始听写",
-      "agentPromptTitle": "智能体提示",
-      "listening": "听...",
       "focusPaneInstruction": "聚焦终端、编辑器或智能体提示符，然后按",
       "startInstruction": "开始语音听写。按",
       "stopInstruction": "再次停止。",
       "unassignedInstruction": "在焦点窗格中开始语音听写之前指定听写快捷方式。",
       "settingsInstruction": "随时更改模型、听写模式或快捷方式",
-      "settingsLink": "设置 → 语音"
+      "settingsLink": "设置 → 语音",
+      "demoFirstPhrase": "在小屏幕上，结账按钮会盖住页脚",
+      "demoReply": "已在结账页脚加上支付徽标",
+      "demoSecondPhrase": "能加个测试吗？",
+      "demoTabTitle": "结账页脚",
+      "demoUserPrompt": "加上支付徽标"
     },
     "sessionSearch": {
       "ageHours": "2小时",
@@ -19552,7 +20613,9 @@
   },
   "common": {
     "retry": "重试",
-    "cancel": "取消"
+    "cancel": "取消",
+    "close": "关闭",
+    "delete": "删除"
   },
   "fileExplorer": {
     "root": {
@@ -19617,6 +20680,7 @@
     "edit": "编辑稀疏检出预设",
     "description": "选择新工作区要检出的文件夹。",
     "saveFailed": "无法保存预设。请重试。",
+    "updateServerToRemove": "请更新此项目所在服务器上的 Quirky，以删除其预设。",
     "loading": "正在加载预设...",
     "details": "会检出哪些文件？",
     "finishEditing": "保存或取消预设后，即可继续创建工作区。",
@@ -19830,6 +20894,23 @@
       "body": "此计算机上的后台工作已停滞。输入和新终端可能无法工作。重新启动终端服务会结束其正在运行的终端和命令。",
       "review": "查看重新启动选项",
       "title": "终端服务可能需要重新启动"
+    },
+    "recentImages": {
+      "setting": "粘贴和拖放图片预览",
+      "settingDescription": "粘贴或拖放本地图片后，在窗格标题栏显示最近的图片。",
+      "pasted": "已粘贴的图片",
+      "open": "打开预览",
+      "copyPath": "复制路径",
+      "copied": "已复制"
+    },
+    "fileDrop": {
+      "uploadedWithoutPaste": "上传已完成，但无法将路径粘贴到终端。",
+      "copyUploadedPaths": "复制路径",
+      "copyUploadedPathsFailed": "无法复制已上传的路径。"
+    },
+    "remoteViewportHeld": {
+      "sizedElsewhere": "已按其他窗口调整大小",
+      "fitHere": "在此适配"
     }
   },
   "fileSearch": {
@@ -19880,6 +20961,11 @@
     "inspectionOnly": "仅查看 · 文件行顺序不变"
   },
   "worktree": {
+    "delete": {
+      "allVerb": "全部删除",
+      "batchTitle": "要删除 {{count}} 个工作区吗？",
+      "singleTitle": "要删除 {{name}} 吗？"
+    },
     "nestedRemoval": {
       "refreshFailed": "无法刷新工作区列表",
       "review": "连同嵌套工作树一起删除…",
@@ -19893,6 +20979,16 @@
       "deleting": "正在删除…",
       "confirm": "删除所有列出的工作树",
       "preservedBranches": "部分嵌套工作树分支已保留"
+    },
+    "archiveWarning": {
+      "manualHowToRun": "请在仓库中手动运行归档脚本，或检查项目设置 › 钩子。",
+      "failedExited": "删除前归档脚本失败（退出码 {{exitCode}}）。",
+      "failedHowToRun": "删除仍已继续。请在仓库中手动运行归档脚本，或检查项目设置 › 钩子。",
+      "failedToStart": "归档脚本未运行：它在删除前未能启动或完成。",
+      "checkoutMissing": "归档脚本未运行：工作树检出目录已经不存在。",
+      "checkoutMissingHowToRun": "如果仍需清理，请在仓库中手动运行归档脚本。",
+      "notAttempted": "归档脚本未运行：未注册的工作树检出目录已被直接删除。",
+      "skipped": "归档脚本未运行：删除前已被跳过。"
     }
   },
   "mediaPreview": {
@@ -19922,7 +21018,13 @@
     "preferenceSaveFailed": "无法保存删除偏好设置",
     "alwaysForceDelete": "始终强制删除",
     "moreActions": "更多强制删除选项",
-    "alwaysForceDeleteTooltip": "适用于今后所有工作区删除操作。"
+    "alwaysForceDeleteTooltip": "适用于今后所有工作区删除操作。",
+    "detachedCommitsWorkspaceTitle": "工作区已删除，提交已保存",
+    "detachedCommitsWorktreeTitle": "工作树已删除，提交已保存",
+    "detachedCommitsDescription": "其未推送的提交位于这个新分支上。",
+    "detachedCommitsNotSavedTitle": "工作区已删除，但其提交未能保存",
+    "detachedCommitsNotSavedDescription": "Quirky 无法将其未推送的提交保存在分支上。可用以下命令恢复：{{command}}",
+    "copyCommitId": "复制提交 ID"
   },
   "workspace": {
     "links": {
@@ -20086,7 +21188,9 @@
       "chooseTransition": "选择状态更改：",
       "cancel": "取消",
       "noTransition": "{{key}} 没有可转到 {{column}} 的状态更改。",
-      "queryTooLong": "Jira 查询过长。请缩短查询或清除筛选条件。"
+      "queryTooLong": "Jira 查询过长。请缩短查询或清除筛选条件。",
+      "reorderColumn": "重新排列 {{column}}",
+      "reorderColumnHint": "此列中的议题：{{count}}。使用左右方向键移动此列。"
     },
     "favourites": {
       "activeLabel": "Jira 收藏夹：{{name}}",
@@ -20138,5 +21242,86 @@
   },
   "chatProvider": {
     "tabTitle": "聊天"
+  },
+  "browserTab": {
+    "agentDriving": "智能体正在使用此页面"
+  },
+  "resourceManager": {
+    "pty": {
+      "bound": "有标签页",
+      "unbound": "无标签页",
+      "unavailable": "不可用",
+      "ownerPresent": "存在",
+      "ownerAbsent": "不存在",
+      "ownerUnknown": "未知",
+      "sessionId": "Quirky 会话 ID",
+      "incarnation": "实例化",
+      "workspace": "工作区",
+      "cwd": "最近报告的 cwd",
+      "binding": "标签页",
+      "agentOwnership": "智能体所有权证据",
+      "observationTime": "观测时间",
+      "pid": "PID",
+      "idCopied": "已复制 Quirky 会话 ID",
+      "copyFailed": "无法复制 Quirky 会话 ID",
+      "detailsNamed": "{{terminal}} 的详情",
+      "goToTerminal": "转到终端",
+      "copyId": "复制 Quirky 会话 ID",
+      "refreshBeforeEnd": "刷新 PTY 之前无法结束。",
+      "endUnsupported": "此终端无法结束。其主机不支持所需的安全检查。请从其标签页或在其主机上关闭。",
+      "checkingTabs": "正在检查标签页…",
+      "endTitle": "结束 {{terminal}}？",
+      "endDescription": "这会结束该终端及其子进程。未保存的工作可能会丢失。",
+      "lastProcess": "最后看到的进程：{{process}}",
+      "cancel": "取消",
+      "ending": "正在结束…",
+      "end": "结束终端",
+      "unassigned": "未分配",
+      "thisComputer": "此计算机",
+      "localOwnedCount_one": "此计算机上有 {{count}} 个 Quirky PTY",
+      "localOwnedCount_other": "此计算机上有 {{count}} 个 Quirky PTY",
+      "withoutTab": "{{count}} 个无标签页",
+      "observedTime": "最后观测于 {{time}}",
+      "failed": "无法验证：无法刷新本地终端。显示的是最近观测到的终端。",
+      "retry": "重试",
+      "loading": "正在加载终端…",
+      "noLocalPtys": "没有本地 Quirky PTY",
+      "openNamed": "打开 {{terminal}}",
+      "endNamed": "结束 {{terminal}}",
+      "endShort": "结束",
+      "endHint": "结束此终端及其子进程。",
+      "claimed": "智能体现在拥有此终端。请刷新后重试。",
+      "attached": "现在有客户端连接到此终端。请刷新后重试。",
+      "unverifiableEnd": "无法验证：主机无法确认结果。终端可能仍在运行。"
+    },
+    "resources": "资源",
+    "ptys": "PTY",
+    "localDaemonScope": "这会影响此计算机上的终端。",
+    "countUnavailable": "终端数量不可用",
+    "openToObserve": "打开“资源”以观察终端会话。",
+    "refresh": "刷新",
+    "restartLocal": "重启本地守护进程",
+    "killAllLocal": "终止所有本地会话",
+    "killFailed": "无法结束该终端。保留最近观测到的会话。"
+  },
+  "speechModelUpdate": {
+    "cancel": "取消",
+    "pill": {
+      "cancelDownload": "取消下载",
+      "deleteFailed": "无法删除 {{model}}",
+      "deleteOld": "删除旧模型",
+      "dismiss": "关闭",
+      "downloading": "正在设置语音输入",
+      "downloadingTooltip": "{{done}} / {{size}} MB",
+      "failed": "下载已中断。请检查网络连接",
+      "install": "安装",
+      "installTooltip": "一次性下载 · {{size}} MB",
+      "ready": "语音输入已就绪。按 <kbd></kbd>",
+      "readyNoShortcut": "语音输入已就绪",
+      "retiredNotice": "语音输入已改用更快的语音模型",
+      "tryAgain": "重试",
+      "updateNotice": "更快的语音输入已可安装"
+    },
+    "update": "更新"
   }
 }

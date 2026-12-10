@@ -2,7 +2,8 @@
 import type { AgentStatus } from '../../shared/agent-detection'
 import type { RuntimeTerminalWaitBlockedReason } from '../../shared/runtime-types'
 import type { TuiAgent } from '../../shared/tui-agent'
-import type { RuntimeLeafRecord, RuntimePtyWorktreeRecord } from './runtime-terminal-state-records'
+import type { TerminalCursorContext } from '../../shared/terminal-composer-draft'
+import type { RuntimePtyWorktreeRecord } from './runtime-terminal-state-records'
 import {
   detectTerminalWaitBlockedReason,
   isKnownReadyPromptBody,
@@ -24,20 +25,40 @@ import type {
 /** The runtime state every tui-idle site reads its evidence from. */
 export type TuiIdleEvidenceSource = {
   quiescenceMs: number
-  getTabTitle(tabId: string): string | null
   getAdoptedPtyIdleStatus(pty: RuntimePtyWorktreeRecord): AgentStatus | null
   getPaneAgent(ptyId: string | null | undefined): TuiAgent | null
   getFirstPartyAgentStatus(ptyId: string | null | undefined): FirstPartyAgentStatus
   /** The hook server's fresh row for the pane's main agent; absent on a host with no store. */
   getHookTurn?(ptyId: string, agent: TuiAgent): TuiIdleHookTurn | null
   readScreenLines(ptyId: string | null | undefined): readonly string[] | null
+  /** The rows around the cursor of a screen model caught up on every PTY chunk; null when unknown. */
+  readCursorLineContext?(ptyId: string, rowsAroundCursor: number): TerminalCursorContext | null
   /** The painted grid on the PTY's own size, which only agents whose rules read the trusted
    *  screen, and screen vetoes, use. Absent, they have no trustworthy screen. */
   readRuledScreen?(ptyId: string | null | undefined): RuledScreen | null
-  /** The settled screen when it proves the tail's blocked text a dialog erased in place; null keeps the tail. */
+  /** A settled screen that proves the tail's blocked dialog was erased in place. */
   readScreenClearingBlockedTail?(ptyId: string): string | null
-  /** When the PTY last observed a title of its own. Absent, no title has an age. */
-  getTitleObservedAtEpochMs?(ptyId: string | null | undefined): number | null
+  /** The PTY's quiet clock: its last output, else when main began receiving its silent stream. */
+  getOutputClockAt?(ptyId: string | null | undefined): number | null
+}
+
+/** One clock per terminal, read by ptyId. */
+export function outputClockOf(
+  source: Pick<TuiIdleEvidenceSource, 'getOutputClockAt'>,
+  record: { ptyId: string | null; lastOutputAt: number | null }
+): number | null {
+  return source.getOutputClockAt?.(record.ptyId) ?? record.lastOutputAt
+}
+
+function evidenceRecord(
+  source: TuiIdleEvidenceSource,
+  record: TuiIdleEvidenceRecord & { ptyId: string | null }
+): TuiIdleEvidenceRecord {
+  return {
+    lastAgentStatus: record.lastAgentStatus,
+    lastOscTitle: record.lastOscTitle,
+    lastOutputAt: outputClockOf(source, record)
+  }
 }
 
 // Why per agent: every other agent keeps the live screen its rules were recorded against.
@@ -127,31 +148,6 @@ function tailBlockEvidence(
   }
 }
 
-export function leafTuiIdleEvidence(
-  source: TuiIdleEvidenceSource,
-  leaf: RuntimeLeafRecord,
-  readWaitText: () => string
-): TuiIdleEvaluationInput {
-  const { waitText, readTailBlockedReason } = tailBlockEvidence(source, leaf.ptyId, readWaitText)
-  const agent = source.getPaneAgent(leaf.ptyId)
-  const readScreen = screenReader(source, agent, leaf.ptyId)
-  return {
-    record: leaf,
-    readTailBlockedReason,
-    rendererTitle: leaf.paneTitle ?? source.getTabTitle(leaf.tabId),
-    readPositiveBodyEvidence: () =>
-      isKnownReadyPromptBody(waitText(), agent, readScreen, leaf.lastOutputAt !== null),
-    readQuietReadyBodyEvidence: () => isQuietReadyScreenBody(waitText(), agent, readScreen),
-    readAgentRuleVerdict: () => readAgentRuleVerdict(agent, leaf, readScreen, waitText),
-    readScreenInputVeto: screenInputVetoReader(source, agent, leaf.ptyId),
-    titleObservedAtEpochMs: source.getTitleObservedAtEpochMs?.(leaf.ptyId) ?? null,
-    agent,
-    firstPartyStatus: source.getFirstPartyAgentStatus(leaf.ptyId),
-    readHookTurn: hookTurnReader(source, agent, leaf.ptyId),
-    quiescenceMs: source.quiescenceMs
-  }
-}
-
 export function ptyTuiIdleEvidence(
   source: TuiIdleEvidenceSource,
   pty: RuntimePtyWorktreeRecord,
@@ -160,19 +156,26 @@ export function ptyTuiIdleEvidence(
   const { waitText, readTailBlockedReason } = tailBlockEvidence(source, pty.ptyId, readWaitText)
   const agent = source.getPaneAgent(pty.ptyId)
   const readScreen = screenReader(source, agent, pty.ptyId)
+  const record = evidenceRecord(source, pty)
   return {
-    record: pty,
+    record,
     readTailBlockedReason,
     readPositiveBodyEvidence: () =>
       (agent !== 'qoder' &&
         agent !== 'qoder-cn' &&
         agent !== 'hermes' &&
         source.getAdoptedPtyIdleStatus(pty) === 'idle') ||
-      isKnownReadyPromptBody(waitText(), agent, readScreen, pty.lastOutputAt !== null),
+      isKnownReadyPromptBody(
+        waitText(),
+        agent,
+        readScreen,
+        record.lastOutputAt !== null,
+        (rowsAroundCursor) => source.readCursorLineContext?.(pty.ptyId, rowsAroundCursor) ?? null
+      ),
     readQuietReadyBodyEvidence: () => isQuietReadyScreenBody(waitText(), agent, readScreen),
-    readAgentRuleVerdict: () => readAgentRuleVerdict(agent, pty, readScreen, waitText),
+    readAgentRuleVerdict: () => readAgentRuleVerdict(agent, record, readScreen, waitText),
     readScreenInputVeto: screenInputVetoReader(source, agent, pty.ptyId),
-    titleObservedAtEpochMs: pty.lastOscTitleEpochMs,
+    titleObservedAtEpochMs: pty.lastOscTitleEpochMs ?? null,
     agent,
     firstPartyStatus: source.getFirstPartyAgentStatus(pty.ptyId),
     readHookTurn: hookTurnReader(source, agent, pty.ptyId),

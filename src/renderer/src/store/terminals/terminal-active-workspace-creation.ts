@@ -5,21 +5,30 @@ import { runtimeEnvironmentIdWithLegacyFallbackUnlessTwin } from '@/lib/worktree
 import { resolveWorktreeOperationRouteResult } from '@/lib/worktree-operation-route'
 import { isWebClientLocation } from '@/lib/web-client-location'
 import type { TerminalSlice, TerminalStoreGet, TerminalStoreSet } from './terminal-state'
+import { resolveTabCreationTarget } from '../slices/tab-group-state'
+import { createBrowserUuid } from '@/lib/browser-uuid'
 
 export function createActiveWorkspaceTerminalActions(
   _set: TerminalStoreSet,
   get: TerminalStoreGet
 ): Pick<TerminalSlice, 'openNewTerminalTabInActiveWorkspace'> {
   return {
-    openNewTerminalTabInActiveWorkspace: async (groupId) => {
+    openNewTerminalTabInActiveWorkspace: async (target, shellOverride) => {
       const state = get()
-      const worktreeId = state.activeWorktreeId
+      const { worktreeId, groupId } = resolveTabCreationTarget(state, target)
       if (!worktreeId) {
+        return
+      }
+      if (worktreeId === FLOATING_TERMINAL_WORKTREE_ID) {
+        // Floating terminals are local even while a paired workspace is selected.
+        const id = createBrowserUuid()
+        get().createTab(worktreeId, groupId, shellOverride, { id })
+        focusTerminalTabSurface(id, undefined, { allowUnscopedFallback: false })
         return
       }
       const workspaceScope = parseWorkspaceKey(worktreeId)
       const worktreeRoute =
-        worktreeId === FLOATING_TERMINAL_WORKTREE_ID || workspaceScope?.type === 'folder'
+        workspaceScope?.type === 'folder'
           ? null
           : resolveWorktreeOperationRouteResult(state, worktreeId)
       if (worktreeRoute && worktreeRoute.kind !== 'resolved') {
@@ -35,14 +44,17 @@ export function createActiveWorkspaceTerminalActions(
           worktreeId,
           environmentId: runtimeEnvironmentId,
           targetGroupId: groupId,
+          ...(shellOverride ? { shell: shellOverride } : {}),
           activate: true
         })
         return
       }
-      if (isWebClientLocation() && worktreeId !== FLOATING_TERMINAL_WORKTREE_ID) {
+      if (isWebClientLocation()) {
         return
       }
-      const terminal = get().createTab(worktreeId, groupId)
+      const terminal = shellOverride
+        ? get().createTab(worktreeId, groupId, shellOverride, { id: createBrowserUuid() })
+        : get().createTab(worktreeId, groupId)
       get().setActiveTab(terminal.id)
       get().setActiveTabType('terminal', worktreeId)
       const latest = get()

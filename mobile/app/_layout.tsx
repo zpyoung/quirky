@@ -3,13 +3,21 @@ import { registerPushDismissalTask } from '../src/notifications/push-background-
 import { readNativeNotificationData } from '../src/notifications/native-notification-data'
 import { setNotificationViewingWorkspace } from '../src/notifications/notification-viewing-policy'
 import { useCallback, useEffect, useRef } from 'react'
-import { View, StyleSheet } from 'react-native'
+import { View } from 'react-native'
 import { Stack, useRouter, useGlobalSearchParams, usePathname } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import * as SplashScreen from 'expo-splash-screen'
 import * as Notifications from 'expo-notifications'
 import * as Linking from 'expo-linking'
+import { publishDeviceRows } from '../src/device-store/device-rows'
+import { processDeviceStore, startDeviceStore } from '../src/device-store/device-store'
+import { emitAppLeavingForeground } from '../src/device-store/app-foreground'
+import { useAppLeavesForeground } from '../src/mobile-web-shell/use-app-leaves-foreground'
 import { colors } from '../src/theme/mobile-theme'
+import { startMobileAppearance } from '../src/theme/mobile-appearance'
+import { startMobileLanguagePreference } from '../src/i18n/mobile-language-preference'
+import { themedStyleSheet } from '../src/theme/themed-styles'
+import { useMobileColorScheme } from '../src/theme/use-mobile-color-scheme'
 import { QuirkyLogo } from '../src/components/QuirkyLogo'
 import { RpcClientProvider } from '../src/transport/client-context'
 import { getNotificationNavigationTarget } from '../src/notifications/notification-routing'
@@ -26,11 +34,20 @@ import { extractPairingCodeFromUrl } from '../src/transport/pairing'
 import { appUpdateChecker } from '../src/app-update/app-update-runtime'
 import { SideSafeArea } from '../src/layout/side-safe-area'
 import { recordMobileScreenVisit } from '../src/avatar/avatar-screen-context'
+import { MobileDictationHostProvider } from '../src/dictation/mobile-dictation-host'
+import { MobileDictationPillLayer } from '../src/dictation/MobileDictationPill'
 
 // Why: keeps the native splash screen visible until the React tree is mounted
 // and ready to render. Without this the user sees a blank white/black frame
 // between the native splash and the first React paint.
 SplashScreen.preventAutoHideAsync()
+publishDeviceRows({
+  read: (hostId, table, key) => processDeviceStore().read(hostId, table, [key]),
+  write: (hostId, table, key, value) => processDeviceStore().write(hostId, table, [{ key, value }])
+})
+
+// Apply the phone's scheme before the first render; the saved choice lands under the splash.
+const preferencesReady = Promise.all([startMobileAppearance(), startMobileLanguagePreference()])
 
 // Why at boot and not only on subscribe: the gateway's FCM payload targets the
 // 'quirky-desktop' channel, and a background push can land before any socket has
@@ -44,6 +61,8 @@ Notifications.setNotificationHandler({
 })
 
 export default function RootLayout() {
+  useAppLeavesForeground(emitAppLeavingForeground)
+  const colorScheme = useMobileColorScheme()
   const router = useRouter()
   const pathname = usePathname()
   const { hostId, worktreeId, executionHost, name } = useGlobalSearchParams<{
@@ -199,65 +218,69 @@ export default function RootLayout() {
   // Previously the splash hid when a placeholder View rendered, leaving a
   // grey gap before the real screen appeared.
   const onNavigatorLayout = useCallback(async () => {
-    await SplashScreen.hideAsync()
+    await preferencesReady
+    await SplashScreen.hideAsync().finally(startDeviceStore)
   }, [])
 
   return (
     <RpcClientProvider>
-      <View style={styles.root} onLayout={onNavigatorLayout}>
-        <StatusBar style="light" />
-        <SideSafeArea>
-          <Stack
-            screenOptions={{
-              headerStyle: { backgroundColor: colors.bgPanel },
-              headerTintColor: colors.textPrimary,
-              headerTitleStyle: { fontSize: 16, fontWeight: '600' },
-              contentStyle: { backgroundColor: colors.bgBase },
-              headerShadowVisible: false
-              // Why: deliberately no `orientation` screenOption. react-native-screens
-              // has no value that respects the device rotation lock — even 'default'
-              // calls setRequestedOrientation(UNSPECIFIED) at runtime, overriding the
-              // manifest. Leaving it unset lets the manifest's "fullUser" (set by the
-              // android-respect-rotation-lock config plugin) honor the auto-rotate lock.
-            }}
-          >
-            <Stack.Screen
-              name="index"
-              options={{
-                headerShown: false,
-                headerTitle: () => <QuirkyLogo size={22} />
+      <MobileDictationHostProvider>
+        <View style={styles.root} onLayout={onNavigatorLayout}>
+          <StatusBar style={colorScheme === 'dark' ? 'light' : 'dark'} />
+          <SideSafeArea>
+            <Stack
+              screenOptions={{
+                headerStyle: { backgroundColor: colors.bgPanel },
+                headerTintColor: colors.textPrimary,
+                headerTitleStyle: { fontSize: 16, fontWeight: '600' },
+                contentStyle: { backgroundColor: colors.bgBase },
+                headerShadowVisible: false
+                // Why: deliberately no `orientation` screenOption. react-native-screens
+                // has no value that respects the device rotation lock — even 'default'
+                // calls setRequestedOrientation(UNSPECIFIED) at runtime, overriding the
+                // manifest. Leaving it unset lets the manifest's "fullUser" (set by the
+                // android-respect-rotation-lock config plugin) honor the auto-rotate lock.
               }}
-            />
-            <Stack.Screen name="needs-you" options={{ headerShown: false, animation: 'none' }} />
-            <Stack.Screen name="avatar" options={{ headerShown: false, animation: 'none' }} />
-            <Stack.Screen name="avatar-rules" options={{ headerShown: false }} />
-            <Stack.Screen name="pair-scan" options={{ headerShown: false }} />
-            <Stack.Screen name="pair" options={{ headerShown: false }} />
-            <Stack.Screen name="pair-confirm" options={{ headerShown: false }} />
-            <Stack.Screen
-              name="mobile-onboarding"
-              options={{ headerShown: false, presentation: 'modal', gestureEnabled: false }}
-            />
-            <Stack.Screen name="settings" options={{ headerShown: false }} />
-            <Stack.Screen name="terminal-settings" options={{ headerShown: false }} />
-            <Stack.Screen name="native-chat-settings" options={{ headerShown: false }} />
-            <Stack.Screen name="browser-settings" options={{ headerShown: false }} />
-            <Stack.Screen name="voice-settings" options={{ headerShown: false }} />
-            <Stack.Screen name="notifications" options={{ headerShown: false }} />
-            <Stack.Screen name="troubleshoot" options={{ headerShown: false }} />
-            <Stack.Screen name="connection-log" options={{ headerShown: false }} />
-            <Stack.Screen name="about" options={{ headerShown: false }} />
-            <Stack.Screen name="h" options={{ headerShown: false }} />
-          </Stack>
-        </SideSafeArea>
-      </View>
+            >
+              <Stack.Screen
+                name="index"
+                options={{
+                  headerShown: false,
+                  headerTitle: () => <QuirkyLogo size={22} />
+                }}
+              />
+              <Stack.Screen name="needs-you" options={{ headerShown: false, animation: 'none' }} />
+              <Stack.Screen name="avatar" options={{ headerShown: false, animation: 'none' }} />
+              <Stack.Screen name="avatar-rules" options={{ headerShown: false }} />
+              <Stack.Screen name="pair-scan" options={{ headerShown: false }} />
+              <Stack.Screen name="pair" options={{ headerShown: false }} />
+              <Stack.Screen name="pair-confirm" options={{ headerShown: false }} />
+              <Stack.Screen
+                name="mobile-onboarding"
+                options={{ headerShown: false, presentation: 'modal', gestureEnabled: false }}
+              />
+              <Stack.Screen name="settings" options={{ headerShown: false }} />
+              <Stack.Screen name="terminal-settings" options={{ headerShown: false }} />
+              <Stack.Screen name="native-chat-settings" options={{ headerShown: false }} />
+              <Stack.Screen name="browser-settings" options={{ headerShown: false }} />
+              <Stack.Screen name="voice-settings" options={{ headerShown: false }} />
+              <Stack.Screen name="notifications" options={{ headerShown: false }} />
+              <Stack.Screen name="troubleshoot" options={{ headerShown: false }} />
+              <Stack.Screen name="connection-log" options={{ headerShown: false }} />
+              <Stack.Screen name="about" options={{ headerShown: false }} />
+              <Stack.Screen name="h" options={{ headerShown: false }} />
+            </Stack>
+          </SideSafeArea>
+          <MobileDictationPillLayer />
+        </View>
+      </MobileDictationHostProvider>
     </RpcClientProvider>
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   root: {
     flex: 1,
     backgroundColor: colors.bgBase
   }
-})
+}))

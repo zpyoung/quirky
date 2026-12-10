@@ -2,6 +2,26 @@
 // moved these fields between the envelope and a nested `thread` / `turn` object
 // across releases, so each reader accepts both shapes rather than pinning one.
 
+export type CodexKeptTurn = { id: string; running: boolean; items: readonly unknown[] }
+
+export function readCodexKeptTurns(value: unknown): CodexKeptTurn[] {
+  if (!Array.isArray(value)) {
+    return []
+  }
+  const turns: CodexKeptTurn[] = []
+  for (const entry of value) {
+    const turn = record(entry)
+    if (typeof turn?.id === 'string') {
+      turns.push({
+        id: turn.id,
+        running: turn.status === 'inProgress',
+        items: Array.isArray(turn.items) ? turn.items : []
+      })
+    }
+  }
+  return turns
+}
+
 function record(value: unknown): Record<string, unknown> | null {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
     ? (value as Record<string, unknown>)

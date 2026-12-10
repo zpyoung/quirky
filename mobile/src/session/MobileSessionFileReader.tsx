@@ -21,7 +21,10 @@ import {
   resolveMobileSyntaxLanguage
 } from './mobile-file-syntax'
 import { MobileHtmlPreview } from '../components/MobileHtmlPreview'
+import { MobilePanZoomImage } from '../components/MobilePanZoomImage'
+import { isSvgFilePath, svgMarkupDataUri } from '../../../src/shared/svg-document'
 import { colors } from '../theme/mobile-theme'
+import { useMobilePaletteKey } from '../theme/use-mobile-color-scheme'
 import { styles } from './mobile-session-styles'
 import type { DiffComment } from '../../../src/shared/diff-comment-types'
 import type {
@@ -59,6 +62,7 @@ function FileReaderDocument({
   language,
   diffCommentActions
 }: FileReaderProps) {
+  const paletteKey = useMobilePaletteKey()
   const syntaxLanguage = useMemo(
     () => resolveMobileSyntaxLanguage(relativePath || title, language),
     [language, relativePath, title]
@@ -249,6 +253,7 @@ function FileReaderDocument({
         ) : null}
         <FlatList
           data={activeDiffSyntax ?? plainDiffLines}
+          extraData={paletteKey}
           style={styles.filePreviewScroll}
           contentContainerStyle={styles.filePreviewContent}
           keyExtractor={(line, index) =>
@@ -269,6 +274,9 @@ function FileReaderDocument({
     return <MobileFileMediaPreview media={doc.media} client={client} title={title} />
   }
   if (doc.kind === 'image') {
+    if (Platform.OS === 'web') {
+      return <MobilePanZoomImage key={doc.dataUri} uri={doc.dataUri} label={`${title} image`} />
+    }
     return (
       <View style={styles.imagePreviewContainer}>
         <ScrollView
@@ -308,6 +316,23 @@ function FileReaderDocument({
     </View>
   )
 
+  if (
+    Platform.OS === 'web' &&
+    doc.kind === 'file' &&
+    !doc.truncated &&
+    isSvgFilePath(relativePath)
+  ) {
+    return (
+      <MobileHtmlPreview
+        html={doc.content}
+        format="SVG"
+        renderSource={() => renderSourceText(doc.content)}
+        renderPreview={() => (
+          <MobilePanZoomImage uri={svgMarkupDataUri(doc.content)} label={`${title} drawing`} />
+        )}
+      />
+    )
+  }
   if (doc.kind === 'html') {
     return (
       <View style={styles.markdownEditor}>

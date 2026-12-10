@@ -71,7 +71,13 @@ export async function getCodexBackendAuthHeaders(
     return null
   }
   const authPath = join(getCodexHomePath(options?.codexHomePath), 'auth.json')
-  const auth = JSON.parse(await readBackendAuth(authPath, signal)) as CodexAuthFile
+  return codexBackendAuthHeadersFromContents(await readBackendAuth(authPath, signal))
+}
+
+export function codexBackendAuthHeadersFromContents(
+  contents: string
+): Record<string, string> | null {
+  const auth = JSON.parse(contents) as CodexAuthFile
   const accessToken = auth.tokens?.access_token
   if (!accessToken) {
     return null

@@ -5,6 +5,7 @@ import {
   isWatcherProcessFailure
 } from './parcel-watcher-process-failure'
 import {
+  waitForMountedWatcherRoot,
   waitForWatcherCrashFuseCooldown,
   type WaitForLocalWatcherRetry
 } from './filesystem-watcher-local-capacity'
@@ -22,6 +23,7 @@ import {
   trackDetachedLocalUnsubscribe
 } from './filesystem-watcher-listener-lifecycle'
 import { cancelLocalBatchFlush } from './filesystem-watcher-batch-control'
+import { isDefinitiveAbsence } from '../../shared/definitive-filesystem-absence'
 
 export async function installLocalWatcher(
   rootKey: string,
@@ -33,6 +35,7 @@ export async function installLocalWatcher(
   ) => void
 ): Promise<LocalWatcherInstallResult> {
   let root: WatchedRoot
+  const waitForRoot = waitForMountedWatcherRoot(rootPath)
   try {
     try {
       const s = await stat(rootPath)
@@ -41,7 +44,11 @@ export async function installLocalWatcher(
         rememberUnwatchableRoot(rootKey)
         return 'unavailable'
       }
-    } catch {
+    } catch (error) {
+      if (waitForRoot && isDefinitiveAbsence(error) && !cancelToken.cancelled) {
+        scheduleCapacityRetry(cancelToken.listeners, waitForRoot)
+        return 'capacity'
+      }
       console.warn(`[filesystem-watcher] cannot stat root: ${rootKey}`)
       rememberUnwatchableRoot(rootKey)
       return 'unavailable'
@@ -56,7 +63,8 @@ export async function installLocalWatcher(
           if (!watcherLifecycleState.localWatchersClosed) {
             scheduleCapacityRetry(listeners, waitForWatcherCrashFuseCooldown)
           }
-        }
+        },
+        waitForRoot ? (listeners) => scheduleCapacityRetry(listeners, waitForRoot) : undefined
       )
     } catch (error) {
       // Why: setup can fail after its child misses the exit deadline; retain that owner even when the renderer-facing error is swallowed.

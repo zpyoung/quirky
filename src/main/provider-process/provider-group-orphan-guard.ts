@@ -26,6 +26,7 @@ export type ProviderGroupGuardDeps = {
   now?: () => number
   /** May settle either way once `signal` aborts; the proof checks it after. */
   sleep?: (ms: number, signal: AbortSignal) => Promise<void>
+  onReported?: (pgid: number) => void
   onProven?: (identity: ProviderGroupIdentity) => void
   /** `unproven`: no group was reported and proven ours, so nothing was swept. */
   onSwept?: (verdict: ProviderGroupSweepVerdict | 'unproven') => void
@@ -113,6 +114,7 @@ export function guardSupervisedProviderGroup(
   child.once('message', (message: unknown) => {
     const pgid = reportedGroup(message)
     if (pgid !== null) {
+      deps.onReported?.(pgid)
       identity = proveReportedGroup(pgid, supervisorPid, deps, proof.signal)
       void identity.then((proven) => proven && deps.onProven?.(proven))
     }

@@ -1,4 +1,4 @@
-import { app, session } from 'electron'
+import { app, session, type Session } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { QUIRKY_BROWSER_PARTITION } from '../../shared/constants'
@@ -13,8 +13,7 @@ import type {
 } from '../../shared/browser-workspace-types'
 import {
   applyPendingBrowserCookieImports,
-  clearPendingBrowserCookieImport,
-  setPendingBrowserCookieImport
+  clearPendingBrowserCookieImport
 } from './browser-session-cookie-staging'
 import {
   BROWSER_SESSION_META_FILE_NAME,
@@ -27,6 +26,7 @@ import {
   installBrowserSessionPartitionPolicies,
   retireBrowserSessionUserAgentPolicy
 } from './browser-session-partition-policies'
+import { unregisterBrowserSessionPagePreload } from './browser-session-frame-preloads'
 import {
   isValidPersistedBrowserSessionProfile,
   inspectRetiredBrowserSessionProfileUserAgentModes
@@ -38,9 +38,18 @@ import {
 import { retireProxySessionApplication } from '../network/proxy-settings'
 import { invalidateBrowserSessionProxyApplication } from './browser-session-proxy'
 import { retireFailedBrowserSessionProfile } from './browser-session-profile-retirement'
+import {
+  clearWithSessionCookieSnapshotReset,
+  forgetBrowserSessionCookies,
+  restoreBrowserSessionCookiesForPartition
+} from './browser-session-cookie-persistence'
+import { withCookieMutationLock } from './browser-cookie-import-clear'
 import { cancelBrowserWebAuthnAccountRequestsForSession } from './browser-webauthn-account-picker'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
 import { markBrowserIdentityMigrationNoticePending } from './browser-identity-mode-store'
+import { forgetBrowserSitePermissions } from './browser-site-permission-store'
+import { forgetBrowserSiteDisplay } from './browser-site-display-store'
+import { unbindBrowserExtensionRoutePartition } from './extensions/browser-extension-route-admission'
 
 export type BrowserSessionRegistryProfileOptions = {
   quirkyProfileId: string
@@ -54,6 +63,9 @@ class BrowserSessionRegistry {
   private activeQuirkyProfileId = DEFAULT_LOCAL_QUIRKY_PROFILE_ID
   private metadataPathOverride: string | null = null
   private defaultPartition = QUIRKY_BROWSER_PARTITION
+  // Why: profiles change from IPC, the CLI and managed-profile owners; open windows and paired clients only learn of it here.
+  onProfilesChanged: (() => void) | null = null
+  onProfileDeleted: ((profileId: string) => Promise<void>) | null = null
 
   constructor() {
     this.resetDefaultProfile()
@@ -148,16 +160,6 @@ class BrowserSessionRegistry {
     })
   }
 
-  setPendingCookieImport(partition: string, stagingDbPath: string): void {
-    setPendingBrowserCookieImport({
-      resolveMetadataPath: () => this.metadataPath,
-      defaultPartition: this.defaultPartition,
-      partition,
-      stagingDbPath
-    })
-  }
-
-  // Why: a degraded import still rewrites the live session, so an older staged DB must stop replaying over it.
   clearPendingCookieImport(partition: string): void {
     clearPendingBrowserCookieImport({
       resolveMetadataPath: () => this.metadataPath,
@@ -176,6 +178,15 @@ class BrowserSessionRegistry {
 
   listProfiles(): BrowserSessionProfile[] {
     return [...this.profiles.values()]
+  }
+
+  isLocalProfileSession(candidate: Session): boolean {
+    for (const profile of this.profiles.values()) {
+      if (session.fromPartition(profile.partition) === candidate) {
+        return true
+      }
+    }
+    return false
   }
 
   isAllowedPartition(partition: string): boolean {
@@ -215,12 +226,14 @@ class BrowserSessionRegistry {
   }
 
   clearRoutePartitionPolicies(partition: string): void {
+    unbindBrowserExtensionRoutePartition(partition)
     clearBrowserRoutePartitionPolicies(partition)
   }
 
   async createProfile(
     scope: BrowserSessionProfileScope,
-    label: string
+    label: string,
+    owner?: BrowserSessionProfile['owner']
   ): Promise<BrowserSessionProfile | null> {
     // Why: the registry is also an IPC boundary, so runtime types alone cannot keep invalid values out of persisted metadata.
     if (scope !== 'isolated' && scope !== 'imported') {
@@ -234,7 +247,8 @@ class BrowserSessionRegistry {
       scope,
       partition,
       label,
-      source: null
+      source: null,
+      owner
     }
     try {
       await installBrowserSessionPartitionPolicies(profile)
@@ -244,6 +258,8 @@ class BrowserSessionRegistry {
     }
     this.profiles.set(id, profile)
     this.persistProfiles()
+    void restoreBrowserSessionCookiesForPartition(partition)
+    this.onProfilesChanged?.()
     return profile
   }
 
@@ -262,6 +278,7 @@ class BrowserSessionRegistry {
     } else {
       this.persistProfiles()
     }
+    this.onProfilesChanged?.()
     return updated
   }
 
@@ -272,6 +289,9 @@ class BrowserSessionRegistry {
     }
     this.profiles.delete(profileId)
     this.persistProfiles()
+    forgetBrowserSitePermissions(profileId)
+    forgetBrowserSiteDisplay(profileId)
+    this.onProfilesChanged?.()
     const meta = this.loadPersistedMeta()
     const pendingCookieImports = { ...meta.pendingCookieImports }
     delete pendingCookieImports[profile.partition]
@@ -281,11 +301,27 @@ class BrowserSessionRegistry {
       pendingCookieDbPath: typeof defaultPendingImport === 'string' ? defaultPendingImport : null
     })
 
+    await import('./extensions/browser-extension-sessions')
+      .then(({ retireBrowserExtensionProfile }) => retireBrowserExtensionProfile(profile.partition))
+      .catch(() => {
+        console.warn('[browser-session] Failed to retire profile extensions')
+      })
+
+    try {
+      await this.onProfileDeleted?.(profileId)
+    } catch (error) {
+      // Why: the profile is already deleted and persisted, so route cleanup stays best-effort.
+      console.warn('[browser-session] Failed to retire route partitions for deleted profile', error)
+    }
+
     // Why: clear the partition's storage so deleting a profile doesn't leave orphaned cookies/cache behind.
+    // Why: saved sign-ins go before the storage clear so a failed clear cannot leave them to come back.
+    await forgetBrowserSessionCookies(profile.partition)
     try {
       const sess = session.fromPartition(profile.partition)
       forgetBrowserSessionPartitionConfiguration(profile.partition)
       retireBrowserSessionUserAgentPolicy(sess)
+      unregisterBrowserSessionPagePreload(sess)
       invalidateBrowserSessionProxyApplication(sess)
       const release = retireProxySessionApplication(sess)
       // Why: persistent partitions can retain service workers after every WebContents dies, so a retired session's deny policies must remain permanent.
@@ -303,25 +339,30 @@ class BrowserSessionRegistry {
     return true
   }
 
-  // Why: lets users undo a cookie import without deleting the default profile itself.
-  async clearDefaultSessionCookies(): Promise<boolean> {
+  /** Clears every cookie in one profile's own jar; false for an unknown profile or a failed clear. */
+  async clearProfileSessionCookies(profileId: string): Promise<boolean> {
+    const profile = this.profiles.get(profileId)
+    if (!profile) {
+      return false
+    }
     try {
       // Why: persist metadata before clearing storage so a mid-clear quit doesn't leave a stale "imported from X" badge.
-      const defaultProfile = this.profiles.get('default')
-      if (defaultProfile) {
-        this.profiles.set('default', { ...defaultProfile, source: null })
-      }
+      this.profiles.set(profileId, { ...profile, source: null })
       const meta = this.loadPersistedMeta()
       const pendingCookieImports = { ...meta.pendingCookieImports }
-      delete pendingCookieImports[this.defaultPartition]
+      delete pendingCookieImports[profile.partition]
       this.persistMeta({
-        defaultSource: null,
-        pendingCookieDbPath: null,
+        ...(profileId === 'default'
+          ? { defaultSource: null, pendingCookieDbPath: null }
+          : { profiles: [...this.profiles.values()].filter((p) => p.id !== 'default') }),
         pendingCookieImports
       })
+      this.onProfilesChanged?.()
 
-      const sess = session.fromPartition(this.defaultPartition)
-      await sess.clearStorageData({ storages: ['cookies'] })
+      const sess = session.fromPartition(profile.partition)
+      await clearWithSessionCookieSnapshotReset(profile.partition, () =>
+        withCookieMutationLock(sess, () => sess.clearStorageData({ storages: ['cookies'] }))
+      )
       return true
     } catch {
       return false

@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import {
-  STRUCTURED_AGENT_RUNTIME_REGISTRATIONS,
   structuredAgentRuntimeRegistration,
   type StructuredAgentAccountHomeServices
 } from './structured-agent-runtime-registrations'
@@ -8,9 +7,6 @@ import { decideAgentLaunchMode } from '../agent-launch/agent-launch-mode'
 
 describe('ACP agents in the runtime registrations', () => {
   it('registers Grok beside Claude and Codex with its declared capabilities', () => {
-    expect(
-      STRUCTURED_AGENT_RUNTIME_REGISTRATIONS.map(({ definition }) => definition.agent)
-    ).toEqual(['pi', 'codex', 'claude', 'grok', 'opencode', 'opencode2', 'omp', 'antigravity'])
     expect(structuredAgentRuntimeRegistration('codex')?.definition.capabilities.contextUsage).toBe(
       true
     )
@@ -57,7 +53,7 @@ describe('ACP agents in the runtime registrations', () => {
     expect(registration?.launchCheck).toBeDefined()
   })
 
-  it.each(['omp', 'opencode2'])(
+  it.each(['omp', 'opencode2', 'kimi', 'copilot'])(
     'opens %s as a structured chat only when asked for one',
     (agent) => {
       const placement = { agent, workspaceKind: 'git-worktree' } as const

@@ -1,5 +1,11 @@
 import type { MobileTerminalTheme } from '../terminal/terminal-webview-contract'
 import type { AgentStatusEntry } from '../../../src/shared/agent-status-types'
+import type {
+  BrowserCertificateFailure,
+  BrowserLoadError
+} from '../../../src/shared/browser-workspace-types'
+import { browserLoadErrorsEqual } from '../../../src/shared/browser-load-failure'
+import type { RuntimeMobileSessionBrowserClientHost } from '../../../src/shared/runtime-mobile-session-tab-contracts'
 
 export type TerminalRecord = {
   handle: string
@@ -56,10 +62,13 @@ type MobileSessionTabLike =
       title?: string
       browserWorkspaceId?: string
       browserPageId?: string | null
+      clientHost?: RuntimeMobileSessionBrowserClientHost
       url?: string
       loading?: boolean
+      loadError?: BrowserLoadError | null
       canGoBack?: boolean
       canGoForward?: boolean
+      certificateFailure?: BrowserCertificateFailure | null
       isActive?: boolean
     }
   | {
@@ -69,6 +78,7 @@ type MobileSessionTabLike =
       sessionId?: string
       agent?: string
       chatProvider?: true
+      chatStatus?: unknown
       isActive?: boolean
     }
 
@@ -156,17 +166,24 @@ function mobileSessionTabEqual(
         b.type === 'browser' &&
         a.browserWorkspaceId === b.browserWorkspaceId &&
         a.browserPageId === b.browserPageId &&
+        Boolean(a.clientHost) === Boolean(b.clientHost) &&
+        a.clientHost?.deviceName === b.clientHost?.deviceName &&
+        a.clientHost?.offline === b.clientHost?.offline &&
         a.url === b.url &&
         a.loading === b.loading &&
+        browserLoadErrorsEqual(a.loadError, b.loadError) &&
         a.canGoBack === b.canGoBack &&
-        a.canGoForward === b.canGoForward
+        a.canGoForward === b.canGoForward &&
+        a.certificateFailure?.challengeId === b.certificateFailure?.challengeId &&
+        a.certificateFailure?.canProceed === b.certificateFailure?.canProceed
       )
     case 'agent-session':
       return (
         b.type === 'agent-session' &&
         a.sessionId === b.sessionId &&
         a.agent === b.agent &&
-        a.chatProvider === b.chatProvider
+        a.chatProvider === b.chatProvider &&
+        JSON.stringify(a.chatStatus ?? null) === JSON.stringify(b.chatStatus ?? null)
       )
   }
 }

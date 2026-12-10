@@ -12,6 +12,7 @@ import {
   insertDirectRunMessage,
   pointerCount,
   PTY_ID,
+  publishMailboxPane,
   TERMINAL_HANDLE,
   temporaryDirectories
 } from './orchestration-mailbox-notification-test-harness'
@@ -35,6 +36,7 @@ describe('orchestration mailbox cold-park idle continuation', () => {
     expect(pointerCount(harness.write)).toBe(1)
     harness.runtime.onPtyData(PTY_ID, '\x1b]0;Codex working\x07', 3)
     harness.runtime.syncWindowGraph(1, { tabs: [], leaves: [] })
+    publishMailboxPane(harness.runtime, true)
     harness.runtime.onPtyData(PTY_ID, '\x1b]0;Codex done\x07', 4)
     await vi.advanceTimersByTimeAsync(0)
 
@@ -72,6 +74,7 @@ describe('orchestration mailbox cold-park idle continuation', () => {
     expect(settlePointerWrite).toBeDefined()
     harness.runtime.onPtyData(PTY_ID, '\x1b]0;Codex working\x07', 3)
     harness.runtime.syncWindowGraph(1, { tabs: [], leaves: [] })
+    publishMailboxPane(harness.runtime, true)
     harness.runtime.onPtyData(PTY_ID, '\x1b]0;Codex done\x07', 4)
     await vi.advanceTimersByTimeAsync(0)
     expect(harness.write.mock.calls.filter(([, payload]) => payload === '\r')).toHaveLength(0)

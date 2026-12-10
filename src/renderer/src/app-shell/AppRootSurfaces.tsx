@@ -1,6 +1,8 @@
 import { NotificationCardStack } from '../components/NotificationCardStack'
+import { WorkspaceCleanupRunCard } from '../components/workspace-cleanup/WorkspaceCleanupRunCard'
 import { GlobalAskPrompt } from '../components/fork-ask-question-tool/GlobalAskPrompt'
-import { Suspense } from 'react'
+import { useTranslation } from 'react-i18next'
+import { memo, Suspense } from 'react'
 import { lazyWithRetry as lazy } from '@/lib/lazy-with-retry'
 import { translate } from '@/i18n/i18n'
 import { RecoverableRenderErrorBoundary } from '../components/error-boundaries/RecoverableRenderErrorBoundary'
@@ -8,9 +10,10 @@ import NewWorkspaceComposerModal from '../components/NewWorkspaceComposerModal'
 import { CrashReportDialog } from '../components/crash-report/CrashReportDialog'
 import { MarkdownTemplatePicker } from '../components/editor/MarkdownTemplatePicker'
 import RecentTabSwitcher from '../components/tab-bar/RecentTabSwitcher'
-import { SkillFreshnessUpdateDialog } from '../components/skills/SkillFreshnessUpdateDialog'
+import { SkillFreshnessUpdateDialogHost } from '../components/skills/SkillFreshnessUpdateDialogHost'
 import { NativeChatResumeOnRestartModal } from '../components/NativeChatResumeOnRestartModal'
 import { ZoomOverlay } from '../components/ZoomOverlay'
+import { HistorySwipeIndicator } from './HistorySwipeIndicator'
 import { shouldRenderPetOverlay } from '../components/pet/pet-overlay-visibility'
 import { useAppStore } from '../store'
 import type { UpdateStatus } from '../../../shared/update-status-types'
@@ -23,6 +26,7 @@ import {
 import type { FloatingWorkspacePanelState } from './use-floating-workspace-panel'
 import type { OnboardingGate } from './use-onboarding-and-feature-tips'
 import { useImportOfferStatus } from '../components/import-from-orca/import-from-orca-offer-state'
+import { AgentCliUpdateChecks } from './AgentCliUpdateChecks'
 
 const QuickOpen = lazy(() => import('../components/QuickOpen'))
 const WorkspaceCleanupDialog = lazy(
@@ -46,6 +50,7 @@ const AiVaultSessionHistoryDialog = lazy(
   () => import('../components/right-sidebar/AiVaultSessionHistoryDialog')
 )
 const DeleteWorktreeDialog = lazy(() => import('../components/sidebar/DeleteWorktreeDialog'))
+const QuirkyYamlTrustDialog = lazy(() => import('../components/sidebar/QuirkyYamlTrustDialog'))
 const NewWorkstreamDialog = lazy(() => import('../components/fork-workstreams/NewWorkstreamDialog'))
 const CloseWorkstreamDialog = lazy(
   () => import('../components/fork-workstreams/CloseWorkstreamDialog')
@@ -130,11 +135,13 @@ function shouldMountUpdateCardForStatus(status: UpdateStatus): boolean {
  * Every overlay and modal hosted at the App root, in a fixed sibling order so stacking stays
  * stable. Each is gated so its chunk is only fetched once the surface can actually appear.
  */
-export function AppRootSurfaces(props: {
+export const AppRootSurfaces = memo(function AppRootSurfaces(props: {
   floatingWorkspace: FloatingWorkspacePanelState
   onboardingGate: OnboardingGate
 }): React.JSX.Element {
   const { floatingWorkspace, onboardingGate } = props
+  // Memoized: subscribe so a language change still repaints its labels.
+  useTranslation()
   const importOfferStatus = useImportOfferStatus()
   const { mountedLazyModalIds, shouldMountAddRepoDialog } = useLazyModalMounts()
   usePreloadWorktreeJumpPalette()
@@ -158,6 +165,7 @@ export function AppRootSurfaces(props: {
 
   return (
     <>
+      <AgentCliUpdateChecks />
       {floatingWorkspace.shouldMountPanel ? (
         <Suspense fallback={null}>
           <OverlayBoundary
@@ -203,6 +211,7 @@ export function AppRootSurfaces(props: {
         </ModalBoundary>
       ) : null}
       <Suspense fallback={null}>
+        {activeModal === 'confirm-quirky-yaml-hooks' ? <QuirkyYamlTrustDialog /> : null}
         {shouldMountAddRepoDialog ? (
           <ModalBoundary boundaryId="modal.add-repo" resetKey={activeModal === 'add-repo'}>
             <AddRepoDialog />
@@ -298,6 +307,9 @@ export function AppRootSurfaces(props: {
         </Suspense>
       ) : null}
       <NotificationCardStack>
+        <OverlayBoundary boundaryId="overlay.workspace-cleanup-run" resetKey={activeView}>
+          <WorkspaceCleanupRunCard />
+        </OverlayBoundary>
         <GlobalAskPrompt />
         {shouldMountUpdateCard ? (
           <Suspense fallback={null}>
@@ -312,6 +324,9 @@ export function AppRootSurfaces(props: {
       </OverlayBoundary>
       <OverlayBoundary boundaryId="overlay.zoom" resetKey={activeView}>
         <ZoomOverlay />
+      </OverlayBoundary>
+      <OverlayBoundary boundaryId="overlay.history-swipe" resetKey>
+        <HistorySwipeIndicator />
       </OverlayBoundary>
       <Suspense fallback={null}>
         {activeModal === 'delete-worktree' ? (
@@ -399,7 +414,7 @@ export function AppRootSurfaces(props: {
       </OverlayBoundary>
       {/* Why: hosts a live terminal pane needing the link-routing preference context; mounting outside crashes it. */}
       <OverlayBoundary boundaryId="overlay.skill-freshness-update-dialog">
-        <SkillFreshnessUpdateDialog />
+        <SkillFreshnessUpdateDialogHost />
       </OverlayBoundary>
       <Suspense fallback={null}>
         <OverlayBoundary boundaryId="overlay.remote-server-update-dialog">
@@ -408,4 +423,4 @@ export function AppRootSurfaces(props: {
       </Suspense>
     </>
   )
-}
+})

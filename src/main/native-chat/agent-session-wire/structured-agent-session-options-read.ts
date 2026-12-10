@@ -8,6 +8,11 @@ import type {
   AgentSessionOptionsResult
 } from '../../../shared/agent-session-wire'
 import type { AgentSessionRecord } from '../../../shared/agent-session-record'
+import {
+  AGENT_SESSION_INTERACTION_MODE_OPTION_ID,
+  isAgentSessionInteractionMode
+} from '../../../shared/agent-session-interaction-mode'
+import { isConsultPeerRecord } from '../consult-peer-session-gate'
 import type { AgentSessionRewindSupport } from '../../../shared/agent-session-rewind'
 import { decodeStructuredAgentSessionOptionValue } from '../../../shared/structured-agent-session-option-codec'
 import { finishedListingIds } from '../../../shared/structured-agent-session-options'
@@ -208,6 +213,13 @@ export async function readStructuredAgentSessionOptions(
   // does not exist): that shows what the child runs instead.
   const refusedModel = live && !!adapter.readOptionRestoreFailures?.(sessionId).includes('model')
   const saved = record?.options ?? {}
+  const offersInteractionMode =
+    agents
+      .definition(agent)
+      ?.restingOptions.acceptsKey(AGENT_SESSION_INTERACTION_MODE_OPTION_ID) === true &&
+    !isConsultPeerRecord(record?.peerOf) &&
+    options.offersInteractionMode !== false
+  const interactionMode = saved.interactionMode
   const { model: _refused, ...selectedWithoutModel } = selected.current
   const model = refusedModel
     ? options.current.model
@@ -244,8 +256,19 @@ export async function readStructuredAgentSessionOptions(
   )
   return {
     ...options,
+    ...(offersInteractionMode ||
+    agents.definition(agent)?.restingOptions.acceptsKey(AGENT_SESSION_INTERACTION_MODE_OPTION_ID)
+      ? { offersInteractionMode }
+      : {}),
     current: {
       ...current,
+      ...(offersInteractionMode || interactionMode === 'plan'
+        ? {
+            interactionMode: isAgentSessionInteractionMode(interactionMode)
+              ? interactionMode
+              : 'default'
+          }
+        : {}),
       defaulted,
       confirmed,
       ...(options.current.fastModeState ? { fastModeState: options.current.fastModeState } : {}),
@@ -255,13 +278,15 @@ export async function readStructuredAgentSessionOptions(
     rewind:
       phase === 'prepared' || phase === 'provider-succeeded'
         ? { supported: false, reason: 'outcome-unknown' }
-        : rewindSupportAcrossSegments(
-            adapter.rewindSupport?.(sessionId, agent) ?? {
-              supported: false,
-              reason: 'unsupported'
-            },
-            record
-          ),
+        : record && agents.supportsPortableRewind(record)
+          ? { supported: true, portable: true }
+          : rewindSupportAcrossSegments(
+              adapter.rewindSupport?.(sessionId, agent) ?? {
+                supported: false,
+                reason: 'unsupported'
+              },
+              record
+            ),
     conversationCommands: capabilities?.compact ? ['clear', 'compact'] : ['clear'],
     // A live child may narrow what its agent declares, never widen it.
     acceptsImages: capabilities?.imagePrompts === true && options.acceptsImages !== false,

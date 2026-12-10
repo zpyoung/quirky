@@ -100,6 +100,21 @@ describe('mobile new-tab Chat option', () => {
     ).toMatchObject({ engine: 'claude', engines: ['claude'] })
   })
 
+  it.each(['kimi', 'copilot'])(
+    'lets the phone select %s only when its host lists the engine',
+    (agent) => {
+      const settings = { newChatEngine: { agent } }
+      const detected = ['claude', agent]
+      expect(buildMobileNewTabChatOption(settings, detected)).toMatchObject({
+        engine: 'claude',
+        engines: ['claude']
+      })
+      expect(
+        buildMobileNewTabChatOption(settings, detected, { registeredAgentIds: detected })
+      ).toMatchObject({ engine: agent, engines: [agent, 'claude'] })
+    }
+  )
+
   it('still leaves out a registered engine the owner switched off for chat', () => {
     expect(
       buildMobileNewTabChatOption({ nativeChatProviders: { pi: false } }, ['claude', 'pi'], {

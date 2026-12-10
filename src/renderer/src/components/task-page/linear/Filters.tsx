@@ -1,3 +1,5 @@
+import { RailPageToolbar } from '@/components/rail-page/RailPage'
+import { useRailPageMode } from '@/components/rail-page/rail-page-mode'
 import type { TaskPageComposerActionsModel } from '../../use-task-page-composer-actions'
 import { translate } from '@/i18n/i18n'
 import { cn } from '@/lib/utils'
@@ -14,6 +16,8 @@ export function TaskPageLinearFilters({
 }: {
   model: TaskPageComposerActionsModel
 }): React.JSX.Element | null {
+  const railPage = useRailPageMode()
+  const Toolbar = railPage ? RailPageToolbar : 'div'
   const {
     settings,
     setTaskResumeState,
@@ -60,8 +64,12 @@ export function TaskPageLinearFilters({
     setNewLinearIssueProjectId
   } = model
   return (
-    <div
-      className="min-w-0 rounded-md rounded-b-none border border-border/50 bg-muted/50 px-3 pt-2 pb-0 shadow-sm"
+    <Toolbar
+      className={
+        railPage
+          ? 'block py-2'
+          : 'min-w-0 rounded-md rounded-b-none border border-border/50 bg-muted/50 px-3 pt-2 pb-0 shadow-sm'
+      }
       data-contextual-tour-target="tasks-search-presets"
     >
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
@@ -206,7 +214,7 @@ export function TaskPageLinearFilters({
       </div>
 
       {linearMode === 'issues' || linearMode === 'in-quirky' ? (
-        <div className="mt-3 flex min-w-0 items-center gap-2">
+        <div className={cn('mt-3 flex min-w-0 items-center gap-2', railPage && 'flex-wrap')}>
           {showLinearAttributeFilters ? (
             <LinearIssueAttributeFilterDropdowns
               value={linearAttributeFilter}
@@ -256,7 +264,15 @@ export function TaskPageLinearFilters({
                       'auto.components.TaskPage.linearHasWorktreeSearchPlaceholder',
                       'Filter issues linked to an Quirky workspace...'
                     )
-                  : translate('auto.components.TaskPage.eec0c5c079', 'Search Linear issues...')
+                  : translate('auto.components.TaskPage.eec0c5c079', 'Search...')
+              }
+              aria-label={
+                linearMode === 'in-quirky'
+                  ? undefined
+                  : translate(
+                      'auto.components.new.workspace.SmartWorkspaceNameField.searchLinear',
+                      'Search Linear issues'
+                    )
               }
               className="h-8 rounded-md border-border/50 bg-background pl-8 pr-8 text-xs"
             />
@@ -312,6 +328,6 @@ export function TaskPageLinearFilters({
           </div>
         </div>
       ) : null}
-    </div>
+    </Toolbar>
   )
 }

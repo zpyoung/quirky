@@ -90,6 +90,33 @@ describe('mobile structured agent-session launch', () => {
     expect(params.envelope.sessionId).toMatch(/^codex_[A-Za-z0-9_]{8,128}$/)
   })
 
+  it('continues saved history without sending an opening message, and refuses a retired host before create', async () => {
+    const support = { ok: true, result: { supported: true } }
+    const source = { providerSessionId: 'saved-conversation' }
+    const client = clientReturning(support, acceptedCreate)
+    const retired = clientReturning(support, acceptedCreate)
+    await expect(
+      createMobileStructuredAgentSession(client, 'workspace-1', 'codex', {
+        source,
+        assertCurrent: () => {}
+      })
+    ).resolves.toMatchObject({ kind: 'created' })
+    const params = client.sendRequest.mock.calls[1]?.[1]
+    expect(params).toMatchObject({ worktree: 'id:workspace-1', resumeFrom: source })
+    expect(params).not.toHaveProperty('firstMessage')
+    await expect(
+      createMobileStructuredAgentSession(retired, 'workspace-1', 'codex', {
+        source,
+        assertCurrent: () => {
+          throw new Error('History host changed')
+        }
+      })
+    ).rejects.toThrow('History host changed')
+    expect(retired.sendRequest.mock.calls.map(([method]) => method)).toEqual([
+      'agentSession.createSupport'
+    ])
+  })
+
   it('creates a Claude session through the same envelope, keyed to the claude provider', async () => {
     const client = clientReturning(
       { ok: true, result: { supported: true } },

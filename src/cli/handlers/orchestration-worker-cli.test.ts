@@ -863,7 +863,7 @@ describe('orchestration worker-start CLI contract', () => {
 
   it('keeps cleanup and retention TTL controls off the public CLI surface', async () => {
     const retainSpec = ORCHESTRATION_WORKER_COMMAND_SPECS.find(
-      (spec) => spec.path.join(' ') === 'orchestration worker-retain'
+      (spec) => spec.path.join(' ') === 'orchestration worker-keep-open'
     )
     expect(
       ORCHESTRATION_WORKER_COMMAND_SPECS.some(
@@ -877,7 +877,7 @@ describe('orchestration worker-start CLI contract', () => {
     callMock.mockResolvedValue({
       result: { dispatchId: 'ctx_1', state: 'retained', processAction: 'none' }
     })
-    await ORCHESTRATION_HANDLERS['orchestration worker-retain']({
+    await ORCHESTRATION_HANDLERS['orchestration worker-keep-open']({
       flags: new Map<string, string | boolean>([['dispatch', 'ctx_1']]),
       client: { call: callMock },
       cwd: '/tmp/repo',

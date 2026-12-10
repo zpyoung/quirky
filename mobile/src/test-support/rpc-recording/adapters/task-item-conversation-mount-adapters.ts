@@ -113,6 +113,8 @@ const DETAIL_FILE = {
   viewerViewedState: 'UNVIEWED'
 } as const
 
+const RECORDED_PR_HEAD = 'a'.repeat(40)
+
 function githubDetailPayload(): Record<string, unknown> {
   return {
     provider: 'github',
@@ -247,7 +249,15 @@ export function taskItemConversationMountAdapters(
           taskUiReady: true,
           actionItem: item,
           items: [item],
-          detailPayload: item.provider === 'github' ? githubDetailPayload() : gitlabDetailPayload(),
+          detailPayload:
+            item.provider === 'github'
+              ? { ...githubDetailPayload(), headSha: RECORDED_PR_HEAD }
+              : gitlabDetailPayload(),
+          tasksSupportState: {
+            kind: 'supported',
+            client: context.client,
+            githubMergeHeadFencing: true
+          },
           error: ''
         },
         actions: ({ actions }) => ({
@@ -255,7 +265,7 @@ export function taskItemConversationMountAdapters(
             actions().replyToGitHubComment(mountFixture(item), mountFixture(REVIEW_COMMENT)),
           'issue-reply': () =>
             actions().replyToGitHubComment(mountFixture(item), mountFixture(ISSUE_COMMENT)),
-          merge: () => actions().mergeHostedReview(mountFixture(item), 'squash'),
+          merge: () => actions().mergeHostedReview(mountFixture(item), 'squash', RECORDED_PR_HEAD),
           'linear-status': () =>
             actions().setLinearStatus(
               mountFixture(LINEAR_ITEM),

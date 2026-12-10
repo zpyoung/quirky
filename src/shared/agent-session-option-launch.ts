@@ -1,11 +1,13 @@
 import type { AgentType } from './agent-status-types'
 import { findCatalogModel, getAgentSessionOptionCatalog } from './agent-session-option-catalog'
 import { OPENCODE_LAUNCH_OPTION_CATALOG } from './agent-session-option-catalog-opencode'
+import { PI_LAUNCH_OPTION_CATALOG } from './agent-session-option-catalog-pi'
 import type {
   AgentSessionOptionCatalog,
   CatalogOptionApply
 } from './agent-session-option-catalog-types'
 import type { SessionOptionValue } from './native-chat-session-options'
+import { removeAgentArgOption } from './agent-session-option-agent-args'
 
 export type ResolvedSessionOptionLaunch = {
   args: string[]
@@ -20,6 +22,9 @@ function isOverriddenByAgentArgs(apply: CatalogOptionApply, tokens: readonly str
 export function getAgentSessionOptionLaunchCatalog(
   agent: AgentType
 ): AgentSessionOptionCatalog | null {
+  if (agent === 'pi') {
+    return PI_LAUNCH_OPTION_CATALOG
+  }
   return agent === 'opencode' ? OPENCODE_LAUNCH_OPTION_CATALOG : getAgentSessionOptionCatalog(agent)
 }
 
@@ -30,11 +35,11 @@ export function removeOverriddenAgentSessionArgs(
 ): string[] {
   const catalog = getAgentSessionOptionLaunchCatalog(agent)
   const modelId = typeof values?.model === 'string' ? values.model : null
-  if (!catalog || !values || !modelId) {
+  if (!catalog || !values) {
     return [...tokens]
   }
-  let result = catalog.modelApply.removeAgentArgs?.(tokens) ?? [...tokens]
-  const model = findCatalogModel(catalog, modelId)
+  let result = (modelId && catalog.modelApply.removeAgentArgs?.(tokens)) || [...tokens]
+  const model = modelId ? findCatalogModel(catalog, modelId) : undefined
   const modelOptions = model?.options ?? catalog.unknownModelOptions ?? []
   for (const option of modelOptions) {
     if (values[option.id] !== undefined && option.apply.removeAgentArgs) {
@@ -52,11 +57,11 @@ export function resolveAgentSessionOptionLaunch(
 ): ResolvedSessionOptionLaunch {
   const catalog = getAgentSessionOptionLaunchCatalog(agent)
   const modelId = typeof values?.model === 'string' ? values.model : null
-  if (!catalog || !values || !modelId) {
+  if (!catalog || !values) {
     return { args: [], appliedValues: {} }
   }
 
-  const model = findCatalogModel(catalog, modelId)
+  const model = modelId ? findCatalogModel(catalog, modelId) : undefined
   const appliedValues: Record<string, SessionOptionValue> = {}
   const args: string[] = []
   const modelOptions = model?.options ?? catalog.unknownModelOptions ?? []
@@ -76,14 +81,15 @@ export function resolveAgentSessionOptionLaunch(
       return model && includeCatalogDefaults ? [[option.id, option.kind.defaultValue]] : []
     })
   )
-  const composedModelId = catalog.composeModelValue
-    ? catalog.composeModelValue(modelId, modelValues)
-    : modelId
-  const modelOverridden = isOverriddenByAgentArgs(catalog.modelApply, trailingAgentArgs)
+  const modelOverridden = Boolean(
+    modelId && isOverriddenByAgentArgs(catalog.modelApply, trailingAgentArgs)
+  )
 
   // Why: a repeated model flag can prevent the CLI from starting.
-  if (catalog.modelApply.launchArgs && !modelOverridden) {
-    args.push(...catalog.modelApply.launchArgs(composedModelId))
+  if (modelId && catalog.modelApply.launchArgs && !modelOverridden) {
+    args.push(
+      ...catalog.modelApply.launchArgs(catalog.composeModelValue?.(modelId, modelValues) ?? modelId)
+    )
     appliedValues.model = modelId
   }
   for (const option of modelOptions) {
@@ -92,7 +98,7 @@ export function resolveAgentSessionOptionLaunch(
       continue
     }
     if (option.apply.composedIntoModel) {
-      if (catalog.modelApply.launchArgs && !modelOverridden) {
+      if (modelId && catalog.modelApply.launchArgs && !modelOverridden) {
         appliedValues[option.id] = value
       }
       continue
@@ -107,6 +113,29 @@ export function resolveAgentSessionOptionLaunch(
     }
     args.push(...option.apply.launchArgs(value))
     appliedValues[option.id] = value
+  }
+  if (
+    !modelOverridden &&
+    agent === 'codex' &&
+    (values.serviceTier === 'fast' || values.serviceTier === 'default') &&
+    removeAgentArgOption(agent, trailingAgentArgs, ['-c', '--config'], (value) =>
+      /^service_tier\s*=/.test(value ?? '')
+    ).length === trailingAgentArgs.length
+  ) {
+    args.push('-c', `service_tier=${JSON.stringify(values.serviceTier)}`)
+    appliedValues.serviceTier = values.serviceTier
+  }
+  const fastMode = values.fastMode
+  if (
+    !modelOverridden &&
+    agent === 'claude' &&
+    (typeof fastMode === 'boolean' || fastMode === 'true' || fastMode === 'false') &&
+    removeAgentArgOption(agent, trailingAgentArgs, ['--settings']).length ===
+      trailingAgentArgs.length
+  ) {
+    const fast = fastMode === true || fastMode === 'true'
+    args.push('--settings', JSON.stringify({ fastMode: fast }))
+    appliedValues.fastMode = fast
   }
   return { args, appliedValues }
 }

@@ -12,19 +12,14 @@ import type { NativeChatResolvedTarget } from '@/components/native-chat/native-c
 import type { AgentMentionTarget } from '../../../../../shared/agent-mention-types'
 import type { ComposerCommand } from './composer-commands'
 import type { PeerPickerSource } from './use-peer-suggestions'
+import type { ChatForkActions } from '../session/use-chat-fork'
 
 export type ComposerMode = 'chat' | 'terminal'
 
 /** What `onSubmit` answers: `false` keeps the draft, anything else means the message was taken. */
 export type ComposerSubmitResult = void | boolean | 'queued'
 
-/**
- * `steer` is the steering chord pressed over a non-empty draft in chat mode; a plain send otherwise.
- * The session controller has no steer field on `StructuredAgentSessionSendRequest`, so for `steer`
- * the caller sends with `send(text, attachments)` (no request, which queues the text as a card while a
- * turn runs and returns `'queued'`) and then steers that card into the running turn with
- * `queue.steer(messageId)` / `queue.steerNewest()`. When the agent is idle it is an ordinary send.
- */
+/** The send chord queues normally; the steer chord sends the non-empty draft immediately. */
 export type ComposerSubmitOptions = { intent: 'send' | 'steer' }
 
 export type ComposerSubmit = (
@@ -92,6 +87,7 @@ export type ComposerHarnessSwitch = {
   /** Starts reading the harness's models; the picker calls it when a harness is looked at. */
   prepare(agent: string): void
   switchTo(agent: string, options?: Record<string, string>): void
+  pickForMessage?: (agent: string, options?: Record<string, string>) => void
 }
 
 /** Where a queue reorder is sent; without it the queue offers no drag handle. */
@@ -140,12 +136,14 @@ export type ComposerProps = {
   engineChoice?: ComposerEngineChoice
   /** Owner of the unsent draft and its attachments. */
   draftScopeKey: string
+  onUnsentTextEdit?: () => void
   disabled?: boolean
   /** False hides image chips; absent counts as true until the agent says otherwise. */
   acceptsImages?: boolean
   /** The `/` list; host commands appear only when `onRunCommand` is given. */
   commands?: readonly ComposerCommand[]
   onRunCommand?: (command: ComposerCommand) => void
+  fork?: ChatForkActions
   /** Chat only: the session has a plan mode. */
   planModeAvailable?: boolean
   /** Chat only: switching the chat to another harness; absent where it is not offered. */
@@ -159,6 +157,7 @@ export type ComposerProps = {
   working?: boolean
   canStop?: boolean
   onStop?: () => void
+  onDismissReply?: () => void
   /** Terminal only: sends are held, and `quarantineReason` says why. */
   quarantined?: boolean
   quarantineReason?: string

@@ -19,6 +19,7 @@ import { makeTab } from '@/store/slices/store-test-helpers'
 import { makeCandidate } from './workspace-cleanup-presentation-fixtures'
 import { useWorkspaceCleanupRemoval } from './use-workspace-cleanup-removal'
 import { useWorkspaceCleanupDialogLifecycle } from './use-workspace-cleanup-dialog-lifecycle'
+import { useWorkspaceCleanupRunStore } from './workspace-cleanup-run-store'
 
 const initialState = useAppStore.getInitialState()
 const LEAF_ID = '11111111-1111-4111-8111-111111111111'
@@ -90,9 +91,7 @@ function approvedBlockersById(calls: readonly RemoveCall[]): Record<string, stri
 }
 
 function renderAtConfirm(candidates: WorkspaceCleanupCandidate[]) {
-  const rendered = renderHook(() =>
-    useWorkspaceCleanupRemoval({ onDeselect: () => {}, closeModal: () => {} })
-  )
+  const rendered = renderHook(() => useWorkspaceCleanupRemoval({ onDeselect: () => {} }))
   act(() => rendered.result.current.openConfirmRemove(candidates))
   return rendered
 }
@@ -100,6 +99,7 @@ function renderAtConfirm(candidates: WorkspaceCleanupCandidate[]) {
 describe('workspace cleanup removal of workspaces with a running agent', () => {
   beforeEach(() => {
     useAppStore.setState(initialState, true)
+    useWorkspaceCleanupRunStore.setState({ run: null })
     Object.assign(window, { api: { workspaceCleanup: {} } })
   })
 
@@ -192,9 +192,7 @@ describe('workspace cleanup removal of workspaces with a running agent', () => {
   it('asks before "Delete anyway" stops a running agent', async () => {
     const calls = installRemoval()
     startAgent('b')
-    const { result } = renderHook(() =>
-      useWorkspaceCleanupRemoval({ onDeselect: () => {}, closeModal: () => {} })
-    )
+    const { result } = renderHook(() => useWorkspaceCleanupRemoval({ onDeselect: () => {} }))
 
     act(() => result.current.confirmUnverifiedRemoval(candidateFor('b')))
     expect(result.current.agentStopRequest?.unverifiedCandidate?.displayName).toBe('b')

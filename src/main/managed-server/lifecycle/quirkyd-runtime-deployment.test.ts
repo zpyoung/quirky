@@ -1,13 +1,17 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { getAppEnvironment } from '../../../shared/app-environment'
 import { encodePairingOffer, PAIRING_OFFER_VERSION } from '../../../shared/pairing'
 import { getManagedQuirkydFenceEnvironmentId } from '../../../shared/managed-quirkyd-ssh-owner'
 import { writeQuirkydMigrationSourceCutover } from '../../ssh/quirkyd-migration-cutover-journal'
 import { quirkydMigrationCutoverFixture } from '../../ssh/quirkyd-migration-cutover-fixture'
-import { listEnvironments, resolveEnvironment } from '../../../shared/runtime-environment-store'
+import {
+  getEnvironmentStorePath,
+  listEnvironments,
+  resolveEnvironment
+} from '../../../shared/runtime-environment-store'
 import type { SshTarget } from '../../../shared/ssh-types'
 import { getRemoteHostPlatform } from '../../ssh/ssh-remote-platform'
 import { SshTargetQuirkydClaims } from '../../ssh/targets/ssh-target-quirkyd-claims'
@@ -62,7 +66,8 @@ vi.mock('../../quirkyd/quirkyd-artifact-materializer', () => ({
   materializeQuirkydArtifact: async () => '/local/quirkyd'
 }))
 vi.mock('./quirkyd-managed-wake', () => ({ wakeStoppedManagedQuirkyd: mocks.wake }))
-vi.mock('../activation/quirkyd-activation-fence-hold', () => ({
+vi.mock('../activation/quirkyd-activation-fence-hold', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
   quirkydActivationFenceRefusal: mocks.fenceRefusal
 }))
 vi.mock('../install/quirkyd-remote-build-hash', () => ({
@@ -209,6 +214,15 @@ describe('createManagedQuirkydEnvironment', () => {
       }
     )
     expect(mocks.closeTunnel).not.toHaveBeenCalled()
+  })
+
+  it('registers over a server list a crash left NUL-filled', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    onTestFinished(() => warn.mockRestore())
+    writeFileSync(getEnvironmentStorePath(userDataPath), Buffer.alloc(640))
+
+    await expect(deploy()).resolves.toMatchObject({ outcome: 'created' })
+    expect(listEnvironments(userDataPath)).toHaveLength(1)
   })
 
   it('tunnels to the port quirkyd bound when 6768 is taken, and keeps 6768 as its launch port', async () => {
@@ -698,6 +712,7 @@ describe('getManagedQuirkydRuntimeStatus', () => {
       environmentId: environment?.id,
       sshTargetId: 'ssh-1',
       activeVersion: VERSION,
+      activeAppVersion: null,
       previousVersion: null,
       activatedAt: 'now',
       rollbackAvailable: false,
@@ -709,7 +724,8 @@ describe('getManagedQuirkydRuntimeStatus', () => {
       },
       terminals: { liveSessions: 0, startedSinceActivation: 0, daemonProtocolVersion: 39 },
       migration: null,
-      deferredUpdate: null
+      deferredUpdate: null,
+      availableUpdate: null
     })
     expect(mocks.recover).toHaveBeenCalledTimes(1)
   })

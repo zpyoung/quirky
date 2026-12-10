@@ -1,5 +1,5 @@
 import { createAcpStructuredLaunchResolver } from '../runtime/structured-agent-launch-composition.test-support'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
@@ -450,13 +450,20 @@ describe('ACP launch folder of a floating chat', () => {
     )
   })
 
-  it('keeps resolving a worktree chat by its workspace, ignoring any recorded folder', async () => {
-    const { resolve, resolveWorkspacePath, pinLaunchDirectory } = resolveIn(
-      grokRecord({ launchDirectory: '/somewhere/else' }),
-      '/repo/worktree'
-    )
-    await expect(resolve({ identity })).resolves.toMatchObject({ cwd: '/repo/worktree' })
-    expect(resolveWorkspacePath).toHaveBeenCalledWith('workspace-1')
-    expect(pinLaunchDirectory).not.toHaveBeenCalled()
+  it('launches an adopted worktree chat in its recorded subfolder', async () => {
+    const workspace = mkdtempSync(join(tmpdir(), 'quirky-acp-worktree-'))
+    try {
+      const pinned = join(workspace, 'adopted')
+      mkdirSync(pinned)
+      const { resolve, resolveWorkspacePath, pinLaunchDirectory } = resolveIn(
+        grokRecord({ launchDirectory: pinned }),
+        workspace
+      )
+      await expect(resolve({ identity })).resolves.toMatchObject({ cwd: pinned })
+      expect(resolveWorkspacePath).not.toHaveBeenCalled()
+      expect(pinLaunchDirectory).not.toHaveBeenCalled()
+    } finally {
+      rmSync(workspace, { recursive: true, force: true })
+    }
   })
 })

@@ -1,11 +1,15 @@
 import { useMemo, useSyncExternalStore } from 'react'
-import { StyleSheet, useWindowDimensions, View } from 'react-native'
+import { useWindowDimensions, View } from 'react-native'
 import { Slot } from 'expo-router'
 import { SafeAreaFrameContext, SafeAreaInsetsContext } from 'react-native-safe-area-context'
 import { ZERO_SAFE_AREA_INSETS } from '../src/mobile-web-shell/bridge/bridge-safe-area-insets'
 import { SideSafeArea } from '../src/layout/side-safe-area'
 import { usePageBridgeClient } from '../src/transport/client-context.web'
 import { colors } from '../src/theme/mobile-theme'
+import { themedStyleSheet } from '../src/theme/themed-styles'
+import { useMobileColorScheme } from '../src/theme/use-mobile-color-scheme'
+import { MobileDictationHostProvider } from '../src/dictation/mobile-dictation-host'
+import { MobileDictationPillLayer } from '../src/dictation/MobileDictationPill'
 
 /**
  * The page's root layout, standing where the native `_layout.tsx` does. Without one expo-router
@@ -14,6 +18,7 @@ import { colors } from '../src/theme/mobile-theme'
  * ExpoRoot's own provider, whose web half reads `env(safe-area-inset-*)`: 0 in both WebViews.
  */
 export default function PageRootLayout() {
+  useMobileColorScheme()
   const client = usePageBridgeClient()
   const insets = useSyncExternalStore(
     client.onSafeAreaInsetsUpdate,
@@ -24,19 +29,22 @@ export default function PageRootLayout() {
   return (
     <SafeAreaFrameContext.Provider value={frame}>
       <SafeAreaInsetsContext.Provider value={insets}>
-        <View style={styles.root}>
-          <SideSafeArea>
-            <Slot />
-          </SideSafeArea>
-        </View>
+        <MobileDictationHostProvider>
+          <View style={styles.root}>
+            <SideSafeArea>
+              <Slot />
+            </SideSafeArea>
+            <MobileDictationPillLayer />
+          </View>
+        </MobileDictationHostProvider>
       </SafeAreaInsetsContext.Provider>
     </SafeAreaFrameContext.Provider>
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   root: {
     flex: 1,
     backgroundColor: colors.bgBase
   }
-})
+}))

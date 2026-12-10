@@ -3,6 +3,7 @@ import type { Repo } from './repo-types'
 import {
   readSourceControlActionDefault,
   resolveSourceControlActionCommandTemplate,
+  isGlobalAiTextAction,
   type AiActionId,
   type SourceControlTextActionId,
   type SourceControlActionRecipe
@@ -37,10 +38,9 @@ export function resolveInstructionsFromNormalized(
   operation: AiTextOperation,
   legacyCustomPrompt: string | undefined
 ): string {
-  const repoInstruction =
-    operation === 'conversationName'
-      ? undefined
-      : readRepoInstructionOverride(repoOverrides?.instructionsByOperation, operation)
+  const repoInstruction = isGlobalAiTextAction(operation)
+    ? undefined
+    : readRepoInstructionOverride(repoOverrides?.instructionsByOperation, operation)
   if (repoInstruction !== undefined) {
     return repoInstruction.trim()
   }
@@ -73,14 +73,12 @@ export function hasConfiguredSourceControlAiInstructions(args: {
   repo?: Pick<Repo, 'sourceControlAi'> | null
   operation: AiTextOperation
 }): boolean {
-  const repoInstruction =
-    args.operation === 'conversationName'
-      ? undefined
-      : readRepoInstructionOverride(
-          normalizeRepoSourceControlAiOverrides(args.repo?.sourceControlAi)
-            ?.instructionsByOperation,
-          args.operation
-        )
+  const repoInstruction = isGlobalAiTextAction(args.operation)
+    ? undefined
+    : readRepoInstructionOverride(
+        normalizeRepoSourceControlAiOverrides(args.repo?.sourceControlAi)?.instructionsByOperation,
+        args.operation
+      )
   return repoInstruction !== undefined || resolveSourceControlAiInstructions(args).length > 0
 }
 
@@ -111,12 +109,12 @@ export function resolveActionRecipeForTextOperation(
   operation: AiTextOperation
 ): SourceControlActionRecipe & { commandInputTemplate: string } {
   const globalRecipe = readSourceControlActionDefault(source.actions, operation)
-  const repoRecipe =
-    operation === 'conversationName' ? undefined : repoOverrides?.actionOverrides?.[operation]
-  const repoInstruction =
-    operation === 'conversationName'
-      ? undefined
-      : readRepoInstructionOverride(repoOverrides?.instructionsByOperation, operation)
+  const repoRecipe = isGlobalAiTextAction(operation)
+    ? undefined
+    : repoOverrides?.actionOverrides?.[operation]
+  const repoInstruction = isGlobalAiTextAction(operation)
+    ? undefined
+    : readRepoInstructionOverride(repoOverrides?.instructionsByOperation, operation)
   const fallbackTemplate =
     repoInstruction !== undefined
       ? commandTemplateFromOperationInstruction(operation, repoInstruction)
@@ -137,13 +135,13 @@ export function resolveActionRecipeForTextOperation(
       : globalRecipe.agentId !== undefined
         ? { agentId: globalRecipe.agentId }
         : {}),
-    ...(repoRecipe?.launchOptions === null
-      ? {}
-      : repoRecipe?.launchOptions
-        ? { launchOptions: repoRecipe.launchOptions }
-        : globalRecipe.launchOptions
-          ? { launchOptions: globalRecipe.launchOptions }
-          : {}),
+    ...(repoRecipe?.launchOptions
+      ? { launchOptions: repoRecipe.launchOptions }
+      : repoRecipe?.launchOptions !== null &&
+          (repoRecipe?.agentId === undefined || repoRecipe.agentId === globalRecipe.agentId) &&
+          globalRecipe.launchOptions
+        ? { launchOptions: globalRecipe.launchOptions }
+        : {}),
     ...(repoAgentArgs !== undefined
       ? { agentArgs: repoAgentArgs }
       : globalRecipe.agentArgs !== undefined
@@ -197,12 +195,11 @@ export function resolveSourceControlActionRecipe(input: {
     input.settings?.commitMessageAi
   )
   const globalRecipe = readSourceControlActionDefault(source.actions, input.actionId)
-  const repoRecipe =
-    input.actionId === 'conversationName'
-      ? undefined
-      : normalizeRepoSourceControlAiOverrides(input.repo?.sourceControlAi)?.actionOverrides?.[
-          input.actionId
-        ]
+  const repoRecipe = isGlobalAiTextAction(input.actionId)
+    ? undefined
+    : normalizeRepoSourceControlAiOverrides(input.repo?.sourceControlAi)?.actionOverrides?.[
+        input.actionId
+      ]
   const commandInputTemplate = resolveSourceControlActionCommandTemplate(
     source.actions,
     input.actionId
@@ -224,7 +221,12 @@ export function resolveSourceControlActionRecipe(input: {
         : {}),
     ...(repoRecipe.launchOptions ? { launchOptions: repoRecipe.launchOptions } : {})
   }
-  if (repoRecipe.launchOptions === null) {
+  if (
+    repoRecipe.launchOptions === null ||
+    (!repoRecipe.launchOptions &&
+      repoRecipe.agentId !== undefined &&
+      repoRecipe.agentId !== globalRecipe.agentId)
+  ) {
     delete resolved.launchOptions
   }
   return resolved

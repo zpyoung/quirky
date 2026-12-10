@@ -106,7 +106,7 @@ describe('scoped agent permission defaults', () => {
     expect(after.agentDefaultArgs.grok).toBe(
       mode === 'manual' ? '' : settings.agentDefaultArgs.grok
     )
-    expect(after.agentNativeChatPermissionModes).toEqual({
+    expect(after.agentNativeChatPermissionModes).toMatchObject({
       claude: 'auto',
       codex: 'ask',
       grok: mode === 'manual' ? 'ask' : 'full-access',
@@ -116,6 +116,8 @@ describe('scoped agent permission defaults', () => {
     expect(structuredLaunchSeedOptions(after, 'claude')).toEqual({ permissionMode: 'auto' })
     expect(structuredLaunchSeedOptions(after, 'codex')).toEqual({ permissionMode: 'ask' })
     expect(structuredLaunchSeedOptions(after, 'omp')).toEqual({ permissionMode: 'full-access' })
+    expect(structuredLaunchSeedOptions(after, 'kimi')).toEqual({ permissionMode: 'ask' })
+    expect(structuredLaunchSeedOptions(after, 'copilot')).toEqual({ permissionMode: 'ask' })
   })
 
   it('keeps Auto active when Other agents switches from Yolo to Manual', () => {

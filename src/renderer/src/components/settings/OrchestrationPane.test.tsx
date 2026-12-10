@@ -13,6 +13,7 @@ import { getOrchestrationPaneSearchEntries } from './orchestration-search'
 import { matchesSettingsSearch } from './settings-search'
 import { SKILLS_CLI_VERSION } from '../../../../shared/agent-feature-install-commands'
 import { QUIRKY_SKILLS_REPOSITORY_URL } from '../../../../shared/fork-skills-repository/skills-repository-url'
+import { LOCAL_SETTINGS_HOST_SCOPE, type SettingsHostScope } from './settings-host-scope'
 
 const INSTALL_COMMAND = `npx skills@${SKILLS_CLI_VERSION} add ${QUIRKY_SKILLS_REPOSITORY_URL}/tree/${QUIRKY_BUILD_COMMIT} --skill quirky-orchestration --global`
 const WINDOWS_INSTALL_COMMAND = `cmd.exe /d /s /c "where.exe npx >nul 2>nul & if errorlevel 1 (echo ERROR: npx was not found. Install Node.js LTS from https://nodejs.org/ to get npx. & echo Then close this terminal and start skill setup again - a new terminal picks up the updated PATH. & exit /b 1) else (npx skills@${SKILLS_CLI_VERSION} add ${QUIRKY_SKILLS_REPOSITORY_URL}/tree/${QUIRKY_BUILD_COMMIT} --skill quirky-orchestration --global)"`
@@ -110,18 +111,22 @@ function setNativeValue(input: HTMLInputElement, text: string): void {
   setValue?.call(input, text)
 }
 
-function getPaneProps(settings: GlobalSettings = getDefaultSettings('/tmp')) {
-  return { settings, updateSettings: mocks.updateSettings }
+function getPaneProps(
+  settings: GlobalSettings = getDefaultSettings('/tmp'),
+  hostScope: SettingsHostScope = LOCAL_SETTINGS_HOST_SCOPE
+) {
+  return { settings, hostScope, updateSettings: mocks.updateSettings }
 }
 
 async function renderPane(
-  settings: GlobalSettings = getDefaultSettings('/tmp')
+  settings: GlobalSettings = getDefaultSettings('/tmp'),
+  hostScope = LOCAL_SETTINGS_HOST_SCOPE
 ): Promise<HTMLDivElement> {
   container = document.createElement('div')
   document.body.appendChild(container)
   root = createRoot(container)
   await act(async () => {
-    root?.render(<OrchestrationPane {...getPaneProps(settings)} />)
+    root?.render(<OrchestrationPane {...getPaneProps(settings, hostScope)} />)
   })
   return container
 }
@@ -218,8 +223,12 @@ describe('OrchestrationPane', () => {
     expect(markup).toContain('aria-label="Nested worker depth"')
   })
 
-  it('commits a whole-number depth and rejects fractional values', async () => {
-    const rendered = await renderPane()
+  it('keeps depth edits on this computer even when Settings shows a server', async () => {
+    const rendered = await renderPane(undefined, {
+      target: { kind: 'environment', environmentId: 'server-a' },
+      available: true
+    })
+    expect(rendered.textContent).toContain('This setting applies to this computer.')
     const input = rendered.querySelector<HTMLInputElement>(
       'input[aria-label="Nested worker depth"]'
     )
@@ -244,39 +253,18 @@ describe('OrchestrationPane', () => {
     expect(input.value).toBe('1')
   })
 
-  it('shows worker heartbeats on by default and saves the opposite choice when toggled', async () => {
+  it('lets the user prevent finished workers from closing automatically', async () => {
     const rendered = await renderPane()
-    const toggle = rendered.querySelector<HTMLButtonElement>('[aria-label="Worker heartbeats"]')
+    const toggle = rendered.querySelector<HTMLButtonElement>(
+      '[aria-label="Automatically release finished workers"]'
+    )
     expect(toggle?.getAttribute('aria-checked')).toBe('true')
-
     await act(async () => {
       toggle?.click()
     })
-    expect(mocks.updateSettings).toHaveBeenCalledWith({ orchestrationHeartbeatsEnabled: false })
-    expect(matchesSettingsSearch('heartbeat', getOrchestrationPaneSearchEntries())).toBe(true)
-  })
-
-  it('hides the heartbeat interval while heartbeats are off', async () => {
-    const rendered = await renderPane({
-      ...getDefaultSettings('/tmp'),
-      orchestrationHeartbeatsEnabled: false
+    expect(mocks.updateSettings).toHaveBeenCalledWith({
+      orchestrationWorkerAutoReleaseEnabled: false
     })
-    expect(rendered.textContent).not.toContain('Heartbeat interval')
-  })
-
-  it('saves a whole number of heartbeat minutes while heartbeats are on', async () => {
-    const rendered = await renderPane()
-    const input = rendered.querySelector<HTMLInputElement>('input[aria-label="Heartbeat interval"]')
-    if (!input) {
-      throw new Error('Heartbeat interval input was not rendered')
-    }
-    expect(input.value).toBe('5')
-    await act(async () => {
-      setNativeValue(input, '15')
-      input.dispatchEvent(new Event('input', { bubbles: true }))
-      input.dispatchEvent(new FocusEvent('focusout', { bubbles: true }))
-    })
-    expect(mocks.updateSettings).toHaveBeenCalledWith({ orchestrationHeartbeatIntervalMinutes: 15 })
   })
 
   it('keeps host-only nested depth out of paired web clients', () => {
@@ -284,7 +272,7 @@ describe('OrchestrationPane', () => {
     const markup = renderToStaticMarkup(<OrchestrationPane {...getPaneProps()} />)
 
     expect(markup).not.toContain('Nested worker depth')
-    expect(markup).not.toContain('Worker heartbeats')
+    expect(markup).not.toContain('Automatically release finished workers')
     expect(
       matchesSettingsSearch(
         'nested worker',

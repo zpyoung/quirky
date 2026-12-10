@@ -1,3 +1,4 @@
+import { recordTerminalInputHistory } from '../terminal/terminal-input-history'
 import { useCallback, useContext, useMemo } from 'react'
 import { nativeChatTaskListPredecessors } from '../../../src/shared/native-chat-task-list-history'
 import {
@@ -22,6 +23,7 @@ import type {
 import type { NativeChatTurnJournal } from '../../../src/shared/native-chat-turn-membership'
 import type { NativeChatResolvedPrompt } from '../../../src/shared/native-chat-resolution-receipt'
 import { colors } from '../theme/mobile-theme'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { styles } from './mobile-native-chat-view-styles'
 import { mobileNativeChatListFooter } from './mobile-native-chat-list-footer'
 import { mobileNativeChatListHeader } from './mobile-native-chat-list-header'
@@ -128,10 +130,13 @@ type Props = ComposerTrayProps & {
   isAttaching?: boolean
   onMicPress?: () => void
   micActive?: boolean
+  micStarting?: boolean
+  micProcessing?: boolean
   dictationMode?: string
   onMicPressIn?: () => void
   onMicPressOut?: () => void
   inputLockReason?: MobileNativeChatInputLockReason | null
+  queueOffline?: boolean
   /** Route-reported send failure (answer cards, permission replies, stop). Shares the
    *  inline banner with a rejected composer send, so one failure paints once. The
    *  route routes these here only while this view is mounted, and falls back to its
@@ -216,10 +221,13 @@ export function MobileNativeChatView({
   isAttaching,
   onMicPress,
   micActive,
+  micStarting,
+  micProcessing,
   dictationMode,
   onMicPressIn,
   onMicPressOut,
   inputLockReason,
+  queueOffline = false,
   sendErrorMessage,
   onClearSendError,
   filePaths,
@@ -246,6 +254,7 @@ export function MobileNativeChatView({
   keyboardInset = 0,
   transcriptHidden = false
 }: Props): React.JSX.Element {
+  useMobileColorScheme()
   const insets = useSafeAreaInsets()
   // Lift the composer clear of the keyboard, plus the bottom safe-area so it
   // never sits under the home indicator / nav bar (mirrors the terminal dock).
@@ -279,7 +288,11 @@ export function MobileNativeChatView({
 
   const handleSend = useCallback(
     async (text: string): Promise<boolean> => {
+      const historyText = text.trim()
       const accepted = await onSend(text)
+      if (accepted && historyText) {
+        recordTerminalInputHistory(historyText, 'chat')
+      }
       if (!accepted) {
         return false
       }
@@ -484,11 +497,13 @@ export function MobileNativeChatView({
           isAttaching={isAttaching}
           onMicPress={onMicPress}
           micActive={micActive}
+          micStarting={micStarting}
+          micProcessing={micProcessing}
           dictationMode={dictationMode}
           onMicPressIn={onMicPressIn}
           onMicPressOut={onMicPressOut}
           disabled={lockReason !== null}
-          sendDisabled={expandedPromptOwnsSend}
+          sendDisabled={expandedPromptOwnsSend && !queueOffline}
           placeholder={mobileNativeChatComposerPlaceholder(
             lockReason,
             turnIndicator?.afterStop,

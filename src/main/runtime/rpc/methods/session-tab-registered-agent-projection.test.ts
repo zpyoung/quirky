@@ -5,6 +5,7 @@ import {
   STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY,
   STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY
 } from '../../../../shared/protocol-version'
+import { KIMI_COPILOT_CHAT_CAPABILITY } from '../../../../shared/structured-agent-session-surface-capabilities'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/runtime-types'
 import {
   STRUCTURED_CHAT_UPDATE_REQUIRED_TAB_TITLE,
@@ -96,6 +97,21 @@ describe('a tab of an agent beyond Claude and Codex', () => {
       'codex chat',
       STRUCTURED_CHAT_UPDATE_REQUIRED_TAB_TITLE
     ])
+  })
+
+  it.each(['kimi', 'copilot'])('gives an older phone an update row for %s', (agent) => {
+    const tab = chatTab(agent, false)
+    const base = snapshot()
+    const payload = { ...base, tabs: [...base.tabs, tab] }
+    expect(
+      projectSessionTabAgentStatus(payload, 'mobile', REGISTERED_AGENTS_CLIENT).tabs.at(-1)
+    ).toMatchObject({ id: tab.id, title: STRUCTURED_CHAT_UPDATE_REQUIRED_TAB_TITLE })
+    expect(
+      projectSessionTabAgentStatus(payload, 'mobile', [
+        ...REGISTERED_AGENTS_CLIENT,
+        KIMI_COPILOT_CHAT_CAPABILITY
+      ]).tabs.at(-1)
+    ).toEqual(tab)
   })
 
   it('cannot be closed by a client that cannot render it', () => {

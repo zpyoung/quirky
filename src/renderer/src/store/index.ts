@@ -1,3 +1,9 @@
+import { canOfferHttpLinkGroupAction } from '@/lib/http-link-in-group-availability'
+import {
+  BrowserOpenFailure,
+  intentPresentation,
+  showBrowserOpenInGroupRefusedToast
+} from '@/lib/workspace-browser-tab-presentation'
 import { create, type StateCreator } from 'zustand'
 import type { AppState } from './types'
 import { createRepoSlice } from './slices/repos'
@@ -60,8 +66,10 @@ import { e2eConfig } from '@/lib/e2e-config'
 import type { createWebRuntimeSessionTerminal } from '@/runtime/web-runtime-terminal-creation'
 import {
   registerHttpLinkStoreAccessor,
+  registerHttpLinkGroupActionAvailability,
   registerWorkspaceHttpLinkBrowserOpener
 } from '@/lib/http-link-routing'
+import { registerServerPortForwardStateAccessor } from '@/lib/server-port-forward-support'
 import { installStoreListenerCensus } from './store-listener-census'
 import { installSettledSortEpoch } from './settled-sort-epoch'
 import { QUIRKY_SIDEBAR_INPUTS_IS_MAIN } from '../../../shared/sidebar-inputs-switch'
@@ -159,12 +167,41 @@ export const useAppStore = create<AppState>()(
   )
 )
 
-registerHttpLinkStoreAccessor(() => useAppStore.getState())
+registerServerPortForwardStateAccessor(() => useAppStore.getState())
+registerHttpLinkStoreAccessor(() => useAppStore.getState(), useAppStore.subscribe)
+registerHttpLinkGroupActionAvailability((request) =>
+  canOfferHttpLinkGroupAction(useAppStore.getState(), request)
+)
 attachEditorBufferIdentityEvents(() => useAppStore.getState())
 registerWindowsPathAccessEnvironments(() => useAppStore.getState().runtimeEnvironments)
 registerWorkspaceHttpLinkBrowserOpener(async (request) => {
-  const { openWorkspaceBrowserTab } = await import('@/lib/workspace-browser-tab-open')
-  await openWorkspaceBrowserTab(request)
+  const { openWorkspaceBrowserTab, openWorkspaceBrowserTabForLink } =
+    await import('@/lib/workspace-browser-tab-open')
+  if (request.linkContext) {
+    const outcome = await openWorkspaceBrowserTabForLink({
+      ...request,
+      linkContext: request.linkContext
+    })
+    if (
+      outcome.status === 'failed' ||
+      (outcome.status === 'refused' && !request.linkContext.linkIntent?.targetGroupId)
+    ) {
+      throw new BrowserOpenFailure(
+        intentPresentation(request.intent, request.url).error,
+        outcome.status === 'failed' ? (outcome.failure ?? { kind: 'unknown' }) : { kind: 'blocked' }
+      )
+    }
+    if (
+      request.linkContext.linkIntent?.targetGroupId &&
+      (outcome.status === 'refused' || outcome.status === 'unsupported')
+    ) {
+      if (request.linkContext.isCurrentRequest?.() !== false) {
+        showBrowserOpenInGroupRefusedToast()
+      }
+    }
+    return outcome.status === 'opened' ? outcome.result.browserPageId : null
+  }
+  return openWorkspaceBrowserTab(request)
 })
 
 // Why: names the fattest store slices in renderer_memory_highwater breadcrumbs

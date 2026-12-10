@@ -1,5 +1,5 @@
 import { toast } from 'sonner'
-import { agentLaunchOverridesToSessionOptionValues } from '../../../shared/fork-automation-launch-settings/agent-launch-overrides'
+import { resolveSourceControlWorkspaceTerminalArgs } from '@/lib/source-control-terminal-launch'
 import {
   ensureDetectedAgentsForRepo,
   ensureDetectedAgentsForWorktree,
@@ -183,18 +183,20 @@ export async function startFixChecksAgent(args: StartFixChecksAgentArgs): Promis
       return false
     }
     let revealFailed = false
-    const recipeSessionOptions = recipe.launchOptions?.model
-      ? agentLaunchOverridesToSessionOptionValues(recipe.launchOptions)
-      : undefined
+    const terminalArgs = await resolveSourceControlWorkspaceTerminalArgs({
+      state: latestStore,
+      worktreeId: targetWorktreeId,
+      agent,
+      agentArgs: recipe.agentArgs,
+      launchOptions: recipe.launchOptions
+    })
     const result = launchAgentInNewTab({
       requestId: newAgentLaunchRequestId(),
       agent,
       worktreeId: targetWorktreeId,
       groupId: args.groupId ?? targetWorktreeId,
       prompt: commandInput,
-      agentArgs: recipe.agentArgs,
-      ...(recipeSessionOptions ? { sessionOptions: recipeSessionOptions } : {}),
-      includeSessionOptionCatalogDefaults: recipeSessionOptions ? false : undefined,
+      agentArgs: terminalArgs,
       promptDelivery: 'submit-after-ready',
       launchPlatform,
       launchSource: args.launchSource,
@@ -248,7 +250,7 @@ export async function startFixChecksAgent(args: StartFixChecksAgentArgs): Promis
     launchSource: args.launchSource,
     promptDelivery: 'submit-after-ready',
     agentArgs: recipe.agentArgs,
-    launchOptions: recipe.launchOptions,
+    launchOptions: recipe.launchOptions ?? {},
     ...(agentOverride.kind === 'agent' ? { agentOverride: agentOverride.agent } : {}),
     openModalFallback: args.openModalFallback
   })

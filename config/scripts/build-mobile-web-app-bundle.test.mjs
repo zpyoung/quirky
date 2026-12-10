@@ -22,15 +22,19 @@ import {
   collectMobileWebAppRouteKeys
 } from './mobile-web-app-route-manifest.mjs'
 import {
-  MOBILE_WEB_APP_BUNDLE_MAX_ENTRY_BYTES,
-  MOBILE_WEB_APP_BUNDLE_MAX_TOTAL_BYTES,
   MOBILE_WEB_APP_BUNDLE_ROUTE_SCRIPT_SPREAD,
   MOBILE_WEB_APP_BUNDLE_SCRIPT_MARGIN,
   MOBILE_WEB_APP_BUNDLE_SCRIPT_SWEEP,
+  mobileWebAppBundleMaxChunks
+} from './mobile-web-app-chunk-budget.mjs'
+import {
+  MOBILE_WEB_APP_BUNDLE_MAX_ENTRY_BYTES,
+  MOBILE_WEB_APP_BUNDLE_MAX_TOTAL_BYTES,
   MOBILE_WEB_APP_SOURCE_DIRS,
   assertAssetCeilingFitsShell,
   mobileWebAppBundleMaxAssets,
-  mobileWebAppBundleMaxChunks,
+  mobileWebAppBundleBudgetAssetCount,
+  mobileWebAppBundleBudgetBytes,
   readMobileWebBundleMaxAssets,
   verifyMobileWebAppBundle
 } from './verify-mobile-web-app-bundle.mjs'
@@ -380,6 +384,46 @@ describeBundling('the app bundle', () => {
 })
 
 describe('the Phase C budget', () => {
+  it('reserves the font allowance only for the exact licensed terminal assets', async () => {
+    const fonts = await Promise.all(
+      [
+        'SymbolsNerdFontMono-Regular.woff2',
+        'JetBrainsMono-Latin.woff2',
+        'JetBrainsMono-LatinExt.woff2',
+        'FiraCode-Latin.woff2',
+        'FiraCode-LatinExt.woff2',
+        'GeistMono-Latin.woff2',
+        'GeistMono-LatinExt.woff2'
+      ].map(async (name) =>
+        hashedAsset(await readFile(join(projectDir, 'mobile/assets/fonts', name)), 'woff2')
+      )
+    )
+    const fontBytes = fonts.reduce((total, font) => total + font.byteLength, 0)
+    const manifest = { totalBytes: fontBytes + 123, assets: fonts }
+    expect(mobileWebAppBundleBudgetBytes(manifest)).toBe(123)
+    expect(
+      mobileWebAppBundleBudgetBytes({
+        ...manifest,
+        totalBytes: fontBytes + MOBILE_WEB_APP_BUNDLE_MAX_TOTAL_BYTES + 1
+      })
+    ).toBeGreaterThan(MOBILE_WEB_APP_BUNDLE_MAX_TOTAL_BYTES)
+    expect(mobileWebAppBundleBudgetBytes({ totalBytes: 123, assets: [] })).toBe(123)
+    expect(mobileWebAppBundleBudgetAssetCount(manifest)).toBe(0)
+    const [font] = fonts
+    for (const change of [
+      { path: 'assets/another.woff2' },
+      { sha256: 'a'.repeat(64) },
+      { contentType: 'text/javascript' },
+      { byteLength: font.byteLength + 1 }
+    ]) {
+      const changed = { totalBytes: font.byteLength, assets: [{ ...font, ...change }] }
+      expect(mobileWebAppBundleBudgetBytes(changed)).toBe(font.byteLength)
+      expect(mobileWebAppBundleBudgetAssetCount(changed)).toBe(1)
+    }
+    const overAllowance = { totalBytes: fontBytes * 2, assets: [...fonts, ...fonts] }
+    expect(mobileWebAppBundleBudgetBytes(overAllowance)).toBe(overAllowance.totalBytes)
+  })
+
   it('sits below the contract per-asset ceiling, so growth trips a build not a phone', () => {
     expect(MOBILE_WEB_APP_BUNDLE_MAX_TOTAL_BYTES).toBeLessThan(MOBILE_WEB_BUNDLE_MAX_ASSET_BYTES)
   })
@@ -387,18 +431,19 @@ describe('the Phase C budget', () => {
   itBundling(
     'is not already exceeded by the current bundle',
     async () => {
-      const { manifest, chunkCount, entryStaticBytes, imageCount, routeKeys } =
+      const { manifest, chunkCount, ungroupedChunkCount, entryStaticBytes, imageCount, routeKeys } =
         await readWrittenBundle()
-      expect(manifest.totalBytes).toBeLessThanOrEqual(MOBILE_WEB_APP_BUNDLE_MAX_TOTAL_BYTES)
-      expect(manifest.assets.length).toBeLessThanOrEqual(
+      expect(mobileWebAppBundleBudgetBytes(manifest)).toBeLessThanOrEqual(
+        MOBILE_WEB_APP_BUNDLE_MAX_TOTAL_BYTES
+      )
+      expect(mobileWebAppBundleBudgetAssetCount(manifest)).toBeLessThanOrEqual(
         mobileWebAppBundleMaxAssets(routeKeys.length, imageCount)
       )
       expect(chunkCount).toBeLessThanOrEqual(mobileWebAppBundleMaxChunks(routeKeys.length))
-      // The other side of the same fence: an envelope further than the margin above the build is
-      // one nobody re-derived, so it fails here rather than surviving as headroom for a bump.
+      // Grouping is a fallback, not a new measurement to anchor the sweep.
       expect(
-        mobileWebAppBundleMaxChunks(routeKeys.length) - chunkCount,
-        'the chunk envelope is looser than this build; re-measure MOBILE_WEB_APP_BUNDLE_SCRIPT_SWEEP'
+        mobileWebAppBundleMaxChunks(routeKeys.length) - ungroupedChunkCount,
+        'the chunk envelope is looser than the original graph; re-measure MOBILE_WEB_APP_BUNDLE_SCRIPT_SWEEP'
       ).toBeLessThanOrEqual(MOBILE_WEB_APP_BUNDLE_SCRIPT_MARGIN)
       expect(entryStaticBytes).toBeLessThanOrEqual(MOBILE_WEB_APP_BUNDLE_MAX_ENTRY_BYTES)
     },
@@ -430,10 +475,9 @@ describe('the Phase C budget', () => {
         key
       ).toBeGreaterThanOrEqual(measured)
     }
-    // 1 to 11 per route, which is why four per route was a bound rather than a fit and why the
-    // envelope cannot be a line through the measurement either.
+    // The merged session route is the largest measured increment.
     expect(Math.min(...MOBILE_WEB_APP_BUNDLE_ROUTE_SCRIPT_SPREAD)).toBe(1)
-    expect(Math.max(...MOBILE_WEB_APP_BUNDLE_ROUTE_SCRIPT_SPREAD)).toBe(11)
+    expect(Math.max(...MOBILE_WEB_APP_BUNDLE_ROUTE_SCRIPT_SPREAD)).toBe(33)
   })
 
   it('sits exactly one margin over the swept tree and grants the worst route beyond it', () => {
@@ -464,8 +508,7 @@ describe('the Phase C budget', () => {
     const CHUNKED_ALONG_THE_ENGINE = 172
     expect(WITH_ONE_ARTIFACT).toBeLessThanOrEqual(mobileWebAppBundleMaxChunks(ROUTES))
     expect(CHUNKED_ALONG_THE_ENGINE).toBeGreaterThan(mobileWebAppBundleMaxChunks(ROUTES))
-    // And the assets that came with it: 215 against the 113 this head's envelope allows, of the
-    // 256 the shell will load.
+    // The same split must trip the derived asset budget before the shell's manifest ceiling.
     expect(mobileWebAppBundleMaxAssets(ROUTES, 42)).toBeLessThan(CHUNKED_ALONG_THE_ENGINE + 42 + 1)
   })
 
@@ -492,7 +535,7 @@ describe('the Phase C budget', () => {
     async () => {
       const { manifest, routeKeys, imageCount } = await readWrittenBundle()
       const ceiling = mobileWebAppBundleMaxAssets(routeKeys.length, imageCount)
-      expect(manifest.assets.length).toBeLessThanOrEqual(ceiling)
+      expect(mobileWebAppBundleBudgetAssetCount(manifest)).toBeLessThanOrEqual(ceiling)
       // The native side refuses a manifest past this, so the derived ceiling has to stay inside it.
       expect(ceiling).toBeLessThanOrEqual(MOBILE_WEB_BUNDLE_MAX_ASSETS)
       // And the build is what has to say so: the guard runs on the counts this bundle measured.
@@ -503,15 +546,15 @@ describe('the Phase C budget', () => {
   )
 
   it('fails the build when the derived ceiling passes what the phone will accept', async () => {
-    // The shell hands back null for a manifest over its own ceiling, so a derived ceiling above
-    // that ships a green build no device can open. At the 42 images the tree carries, the envelope
-    // plus 42 plus the document crosses 256 at 27 routes, which Phase C reaches. The crossing came
-    // in from 50 with the envelope: it grants the worst swept route to each one past the sweep,
-    // where `4r + 16` granted four, so re-measuring a tree whose routes share more moves it out.
+    // At the measured 56 images, the 19th route is the first past the shell limit.
     expect(await readMobileWebBundleMaxAssets()).toBe(MOBILE_WEB_BUNDLE_MAX_ASSETS)
-    expect(assertAssetCeilingFitsShell(26, 42, MOBILE_WEB_BUNDLE_MAX_ASSETS)).toBe(246)
-    expect(() => assertAssetCeilingFitsShell(27, 42, MOBILE_WEB_BUNDLE_MAX_ASSETS)).toThrow(
-      /257 .*256/
+    expect(assertAssetCeilingFitsShell(17, 56, MOBILE_WEB_BUNDLE_MAX_ASSETS)).toBe(202)
+    expect(assertAssetCeilingFitsShell(18, 56, MOBILE_WEB_BUNDLE_MAX_ASSETS)).toBe(235)
+    expect(() => assertAssetCeilingFitsShell(19, 56, MOBILE_WEB_BUNDLE_MAX_ASSETS)).toThrow(
+      /268 .*256/
+    )
+    expect(() => assertAssetCeilingFitsShell(20, 56, MOBILE_WEB_BUNDLE_MAX_ASSETS)).toThrow(
+      /301 .*256/
     )
   })
 })

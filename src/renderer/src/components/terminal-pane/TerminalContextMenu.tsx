@@ -1,3 +1,4 @@
+import { cliChatResumeHostUpdateLabel } from '../tab-bar/cli-chat-resume-feedback'
 import { useMemo } from 'react'
 import {
   Clipboard,
@@ -27,7 +28,10 @@ import {
 import { shouldIgnoreTerminalMenuPointerDownOutside } from './terminal-context-menu-dismiss'
 import type { TerminalQuickCommand } from '../../../../shared/terminal-quick-command-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host'
-import { formatPrimaryShortcutLabel } from '@/hooks/useShortcutLabel'
+import {
+  formatOptionalPrimaryShortcutLabel,
+  formatPrimaryShortcutLabel
+} from '@/hooks/useShortcutLabel'
 import type { KeybindingOverrides } from '../../../../shared/keybindings'
 import { translate } from '@/i18n/i18n'
 import { AgentSessionContinuationMenuItem } from './AgentSessionContinuationMenuItem'
@@ -64,6 +68,7 @@ type TerminalContextMenuProps = {
   /** True when this pane may switch between the terminal and native chat views.
    *  Structured sessions are excluded — they have no terminal underneath. */
   canResumeInChat: boolean
+  resumeInChatHostUpdateRequired?: boolean
   onResumeInChat: () => void
   onCopyAgentSessionContext: () => void
   quickCommandHosts: TerminalQuickCommandMenuHost[]
@@ -156,6 +161,7 @@ function TerminalContextMenuItems({
   isTerminalDockDocked,
   onToggleTerminalDock,
   canResumeInChat,
+  resumeInChatHostUpdateRequired,
   onResumeInChat,
   onCopyAgentSessionContext,
   quickCommandHosts,
@@ -185,6 +191,7 @@ function TerminalContextMenuItems({
       expand: formatPrimaryShortcutLabel('terminal.expandPane', keybindings),
       setTitle: formatPrimaryShortcutLabel('terminal.setTitle', keybindings),
       clearPaneTitle: formatPrimaryShortcutLabel('terminal.clearPaneTitle', keybindings),
+      copySessionId: formatOptionalPrimaryShortcutLabel('terminal.copySessionId', keybindings),
       close: formatPrimaryShortcutLabel('terminal.closePane', keybindings),
       terminalDock: formatPrimaryShortcutLabel('terminal.dock.toggle', keybindings)
     }),
@@ -249,12 +256,14 @@ function TerminalContextMenuItems({
       ) : null}
       <AgentSessionContextCopyMenuItem onSelect={onCopyAgentSessionContext} />
       {canResumeInChat ? (
-        <DropdownMenuItem onSelect={onResumeInChat}>
+        <DropdownMenuItem onSelect={onResumeInChat} disabled={resumeInChatHostUpdateRequired}>
           <MessageSquare />
-          {translate(
-            'components.tab.bar.SortableTabContextMenu.switchToChatView',
-            'Continue in Chat'
-          )}
+          {resumeInChatHostUpdateRequired
+            ? cliChatResumeHostUpdateLabel()
+            : translate(
+                'components.tab.bar.SortableTabContextMenu.switchToChatView',
+                'Continue in Chat'
+              )}
         </DropdownMenuItem>
       ) : null}
       <DropdownMenuSeparator />
@@ -329,6 +338,9 @@ function TerminalContextMenuItems({
             'components.terminalPane.TerminalContextMenu.copySessionId',
             'Copy Session ID'
           )}
+          {shortcuts.copySessionId ? (
+            <DropdownMenuShortcut>{shortcuts.copySessionId}</DropdownMenuShortcut>
+          ) : null}
         </DropdownMenuItem>
       ) : null}
       <DropdownMenuItem onSelect={onCopyTerminalId}>

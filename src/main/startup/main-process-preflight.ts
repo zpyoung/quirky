@@ -4,6 +4,7 @@ import { app, ipcMain, powerMonitor, session } from 'electron'
 import { is } from '@electron-toolkit/utils'
 import os from 'node:os'
 import { join } from 'node:path'
+import v8 from 'node:v8'
 import { maybeRedirectCliLaunch } from './cli-launch-redirect'
 import { runProfileStateRecoveryPreflight } from './profile-state-recovery-preflight'
 import { argvRequestsServeMode, normalizeServeModeArgv } from './serve-mode-argv'
@@ -68,8 +69,7 @@ import { setRuntimeDesktopSurface } from '../runtime/runtime-desktop-surface'
 import { installElectronBrowserCommands } from '../host/electron-browser-commands'
 import { electronHttpClient } from '../host/electron-http-client'
 import { setMainHttpClient } from '../network/http-client'
-import { electronSpeechServiceFactories } from '../host/electron-speech-services'
-import { setSpeechServiceFactories } from '../speech/speech-runtime-service'
+import { setSpeechServiceFactoriesLoader } from '../speech/speech-runtime-service'
 import { setWorktreeWatcherRemoval } from '../ipc/worktree-watcher-removal'
 import { desktopWorktreeWatcherRemoval } from '../ipc/filesystem-watcher'
 import { installRuntimeEnvironmentDiagnosticsHost } from '../host/fork-heimdall/runtime-environment-diagnostics-host'
@@ -81,11 +81,9 @@ import { initQuirkyProfilePaths } from '../quirky-profiles/profile-index-store'
 import { getProfileUserDataPath } from '../quirky-profiles/profile-storage-paths'
 import { recoverPendingProfileProjectMoves } from '../quirky-profiles/profile-project-move-intent'
 import { initStatsPath } from '../stats/collector'
-import { initClaudeUsagePath } from '../claude-usage/store'
-import { initCodexUsagePath } from '../codex-usage/store'
-import { initOpenCodeUsagePath } from '../opencode-usage/store'
-import { initMuseUsagePath } from '../muse-usage/store'
+import { USAGE_SERVICE_PROTOCOL } from '../usage/usage-service-protocol'
 import { registerDocPreviewSchemePrivileges } from '../browser/doc-preview-protocol'
+import { EXTENSION_WORKER_CUSTOM_SCHEME } from '../browser/extensions/api-runtime/worker-protocol'
 import { MEDIA_PREVIEW_CUSTOM_SCHEME } from '../media/media-preview-protocol'
 import { JIRA_IMAGE_CUSTOM_SCHEME } from '../jira/attachment-image-protocol'
 import { startCrashpadCapture } from '../crash-reporting/crashpad-capture'
@@ -115,7 +113,7 @@ import {
 import { ensureWindowsAppDataPath } from './windows-app-data-path'
 
 export type MainProcessPreflightOptions = {
-  focusExistingWindow: () => void
+  focusExistingWindow: (request: { background?: boolean }) => void
   requestDesktopActivation: (argv?: readonly string[]) => void
 }
 
@@ -131,6 +129,8 @@ export function runMainProcessPreflight(options: MainProcessPreflightOptions): b
 }
 
 function initializeMainProcessPreflight(options: MainProcessPreflightOptions): boolean {
+  // DNR patterns are translated to V8's linear subset before they run on the request path.
+  v8.setFlagsFromString('--enable-experimental-regexp-engine-on-excessive-backtracks')
   // Why first: every step below, recovery and the instance lock included, may resolve userData.
   ensureWindowsAppDataPath(app)
   if (runProfileStateRecoveryPreflight()) {
@@ -170,10 +170,10 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
     // Why held for desktop too: an activation before the startup window exists would open a
     // second main window and abort launch; runtime launch releases it once that window exists.
     initialState: 'initializing',
-    activateWindow: () => {
+    activateWindow: (request) => {
       // Why: an updater replacement must not resurrect the old app bundle.
       if (!isQuittingForUpdate()) {
-        options.focusExistingWindow()
+        options.focusExistingWindow(request)
       }
     },
     onBlocked: (reason) => console.error(`[serve] Desktop activation blocked: ${reason}`)
@@ -322,9 +322,12 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
   // falls back to the platform default, which is a real behavioural difference (proxy
   // read from the environment, Node's user agent) rather than a transparent swap.
   setMainHttpClient(electronHttpClient)
-  // Why here: constructing the speech services is what pulls Electron's streaming net
-  // request in. A host without them rejects speech calls rather than pretending.
-  setSpeechServiceFactories(electronSpeechServiceFactories)
+  // Only Electron supplies streaming speech services, loaded on first use; other hosts reject speech calls.
+  setSpeechServiceFactoriesLoader(() =>
+    import('../host/electron-speech-services').then(
+      (module) => module.electronSpeechServiceFactories
+    )
+  )
   setWorktreeWatcherRemoval(desktopWorktreeWatcherRemoval)
   // Why: couple to dev-parent only for electron-vite desktop runs; `quirky serve`'s parent (CLI shim/background shell) isn't the intended server lifetime.
   const shouldCoupleToDevParent = is.dev && !state.isServeMode
@@ -356,13 +359,20 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
   )
   // Why: same timing as initDataPath — capture userData before app.setName changes it. See persistence.ts:20-28.
   initStatsPath()
-  initClaudeUsagePath()
-  initCodexUsagePath()
-  initOpenCodeUsagePath()
-  initMuseUsagePath()
+  state.usageBootstrap = {
+    protocol: USAGE_SERVICE_PROTOCOL,
+    userDataPath: getCanonicalUserDataPath(),
+    appPath: app.getAppPath(),
+    version: app.getVersion(),
+    isPackaged: app.isPackaged
+  }
   // Why: Electron freezes the privileged scheme table at ready, so the doc-preview
   // scheme must be declared here or its webview loses fetch/secure-origin privileges.
-  registerDocPreviewSchemePrivileges([MEDIA_PREVIEW_CUSTOM_SCHEME, JIRA_IMAGE_CUSTOM_SCHEME])
+  registerDocPreviewSchemePrivileges([
+    MEDIA_PREVIEW_CUSTOM_SCHEME,
+    JIRA_IMAGE_CUSTOM_SCHEME,
+    EXTENSION_WORKER_CUSTOM_SCHEME
+  ])
   // Why: must precede app.whenReady() so Crashpad is installed before the
   // first renderer spawns; a CHECK before this point is still exit-code-only.
   startCrashpadCapture()

@@ -1,5 +1,6 @@
 import { PTY_LIVE_NOTE, describeUnconfirmedCloseStop } from '../shared/pty-liveness-verdict'
 import { describeTerminalWaitBlockedReason } from '../shared/terminal-wait-blocked-reason-legacy-alias'
+import { QUIRKY_SESSION_ADDRESS_PREFIX } from '../shared/quirky-session-address'
 import { formatListingHostScope, type WithAnnotatedHostScope } from './omitted-host-scope-selectors'
 import type {
   RuntimeTerminalClose,
@@ -29,7 +30,7 @@ export function formatTerminalList(
   const body = result.terminals
     .map(
       (terminal) =>
-        `${terminal.handle}  ${terminal.paneTitle ?? terminal.title ?? '(untitled)'}  ${terminal.connected ? 'connected' : 'disconnected'}  host=${terminal.executionHostId ?? 'unverifiable'}  ${terminal.worktreePath}\n${terminal.preview ? `preview: ${terminal.preview}` : 'preview: <empty>'}`
+        `${terminal.handle}  ${terminal.paneTitle ?? terminal.title ?? '(untitled)'}  ${terminal.connected ? 'connected' : 'disconnected'}${terminal.orphaned ? '  orphaned' : ''}  host=${terminal.executionHostId ?? 'unverifiable'}  ${terminal.worktreePath}${terminal.quirkySessionId ? `\nsession: ${QUIRKY_SESSION_ADDRESS_PREFIX}${terminal.quirkySessionId}` : ''}\n${terminal.preview ? `preview: ${terminal.preview}` : 'preview: <empty>'}`
     )
     .join('\n\n')
   const visualLayout = formatTerminalVisualLayouts(result.visualLayouts)
@@ -90,7 +91,7 @@ function formatVisualPaneNode(node: RuntimeTerminalVisualPaneNode, depth: number
   }
   const marker = node.active ? '* ' : '  '
   return [
-    `${indent}${marker}${node.handle}  ${node.title ?? '(untitled)'}  tab=${node.tabId} leaf=${node.leafId}`
+    `${indent}${marker}${node.handle}  ${node.paneTitle ?? node.title ?? '(untitled)'}  tab=${node.tabId} leaf=${node.leafId}`
   ]
 }
 
@@ -98,12 +99,16 @@ export function formatTerminalShow(result: { terminal: RuntimeTerminalShow }): s
   const terminal = result.terminal
   return [
     `handle: ${terminal.handle}`,
+    ...(terminal.quirkySessionId
+      ? [`session: ${QUIRKY_SESSION_ADDRESS_PREFIX}${terminal.quirkySessionId}`]
+      : []),
     `title: ${terminal.title ?? '(untitled)'}`,
     ...(terminal.paneTitle ? [`paneTitle: ${terminal.paneTitle}`] : []),
     `worktree: ${terminal.worktreePath}`,
     `branch: ${terminal.branch}`,
     `leaf: ${terminal.leafId}`,
     `ptyId: ${terminal.ptyId ?? 'none'}`,
+    ...(terminal.orphaned ? ['orphaned: true'] : []),
     `connected: ${terminal.connected}`,
     `writable: ${terminal.writable}`,
     // Why listed above the preview: the preview is where a reader would otherwise have to

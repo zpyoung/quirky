@@ -5,8 +5,11 @@ import {
   toModifierDoubleTapEvent
 } from '../../shared/modifier-double-tap-detector'
 import {
+  keybindingMatchesAction,
   normalizeTerminalShortcutPolicy,
-  type KeybindingMatchOptions
+  type KeybindingInput,
+  type KeybindingMatchOptions,
+  type KeybindingOverrides
 } from '../../shared/keybindings'
 import {
   getWindowShortcutActionId,
@@ -21,6 +24,17 @@ import type { CreateMainWindowOptions } from './main-window-contracts'
 import type { MainWindowFocusLifecycle } from './main-window-focus-lifecycle'
 import { sendResolvedWindowShortcutAction } from './main-window-shortcut-actions'
 import { isMacAppPasteInput } from './mac-app-paste-input'
+import { dictationShortcutMode } from '../../shared/speech/dictation/dictation-shortcut-mode'
+
+type ImeShortcutInput = {
+  isComposing?: boolean
+  key?: string
+  doubleTapModifier?: string
+}
+
+// An IME composition keeps the key, so a dictation chord must not steal it.
+const imeOwnsKey = (input: ImeShortcutInput): boolean =>
+  Boolean(input.isComposing) || input.key === 'Process' || input.key === 'Dead'
 
 export function installMainWindowShortcutRouting(args: {
   focus: MainWindowFocusLifecycle
@@ -37,6 +51,8 @@ export function installMainWindowShortcutRouting(args: {
     options: {
       isAutoRepeat: boolean
       focusedShortcutContext: KeybindingMatchOptions
+      input: KeybindingInput & ImeShortcutInput
+      keybindings?: KeybindingOverrides
     }
   ): boolean => {
     const { focusedShortcutContext, isAutoRepeat } = options
@@ -68,14 +84,19 @@ export function installMainWindowShortcutRouting(args: {
         ? getWindowShortcutActionId(action)
         : null
 
-    // Why: hold-mode dictation needs renderer keyup events, so main only consumes single-keydown dictation toggles.
+    // Hold and Auto need renderer keyup; consume only single-keydown toggles in main.
     if (action.type === 'dictationKeyDown') {
       const voiceSettings = store?.getSettings().voice
-      if (!voiceSettings?.enabled || !voiceSettings.sttModel) {
+      // No model still forwards: the renderer's startDictation shows the setup toast.
+      if (!voiceSettings?.enabled || imeOwnsKey(options.input)) {
         return false
       }
-      const dictationMode = voiceSettings.dictationMode ?? 'toggle'
-      if (dictationMode === 'hold') {
+      const dictationMode = dictationShortcutMode(voiceSettings)
+      // A double tap has no release to hold, so Auto toggles on it.
+      const toggles =
+        dictationMode === 'toggle' ||
+        (dictationMode === 'auto' && options.input.doubleTapModifier !== undefined)
+      if (!toggles) {
         return false
       }
       if (isAutoRepeat) {
@@ -107,7 +128,18 @@ export function installMainWindowShortcutRouting(args: {
       })
     }
 
-    sendResolvedWindowShortcutAction(mainWindow, action, opts?.onBeforeReload)
+    const preferBrowserAddressBar =
+      action.type === 'toggleRightSidebar' &&
+      focusedShortcutContext.context !== 'terminal' &&
+      keybindingMatchesAction(
+        'browser.focusAddressBar',
+        options.input,
+        process.platform,
+        options.keybindings
+      )
+    sendResolvedWindowShortcutAction(mainWindow, action, opts?.onBeforeReload, {
+      preferBrowserAddressBar
+    })
     return true
   }
 
@@ -174,7 +206,9 @@ export function installMainWindowShortcutRouting(args: {
           doubleTapAction &&
           dispatchResolvedWindowShortcutAction(event, doubleTapAction, {
             isAutoRepeat: false,
-            focusedShortcutContext: terminalShortcutContext
+            focusedShortcutContext: terminalShortcutContext,
+            input: { ...input, doubleTapModifier: detected.modifier },
+            keybindings
           })
         ) {
           // preventDefault only the emitting keydown so the renderer detector can't also fire for the same gesture.
@@ -222,7 +256,9 @@ export function installMainWindowShortcutRouting(args: {
 
     dispatchResolvedWindowShortcutAction(event, action, {
       isAutoRepeat: Boolean(input.isAutoRepeat),
-      focusedShortcutContext: terminalShortcutContext
+      focusedShortcutContext: terminalShortcutContext,
+      input,
+      keybindings
     })
   })
 

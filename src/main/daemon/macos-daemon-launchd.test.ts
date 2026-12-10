@@ -71,7 +71,8 @@ vi.mock('./client', () => ({
 import { launchMacDaemonFromStableBundle, macDaemonJobLabel } from './macos-daemon-launchd'
 import type { DaemonChildSpawnOptions } from './daemon-launched-child-spawn'
 import { PROTOCOL_VERSION } from './daemon-protocol-version'
-import { LOCAL_BUILD_COMPATIBILITY_CONTRACT } from '../../shared/local-build-compatibility-contract'
+
+const FIXTURE_APP_ID = 'com.zpyoung.quirky-canary'
 
 const ok: ProcessResult = { code: 0, signal: null, stdout: '', stderr: '', timedOut: false }
 const stopped = { ...ok, stdout: 'gui/501/x = {\n\tstate = not running\n}\n' }
@@ -157,9 +158,12 @@ beforeEach(async () => {
     launchNonce: 'owned-launch',
     macosLoginSessionWatch: true
   }
-  materializeMock
-    .mockReset()
-    .mockResolvedValue({ directory: copyDir, execPath: helperExec(), entryPath: helperEntry() })
+  materializeMock.mockReset().mockResolvedValue({
+    directory: copyDir,
+    appId: FIXTURE_APP_ID,
+    execPath: helperExec(),
+    entryPath: helperEntry()
+  })
   ensureWithinMock.mockReset().mockResolvedValue(undefined)
   disconnectMock.mockReset()
   recoverMock.mockReset().mockResolvedValue(false)
@@ -223,7 +227,8 @@ it('launches the copied helper on plain Node and leaves no inherited credentials
     Label: macDaemonJobLabel(state.root),
     KeepAlive: false,
     // Local Network access for a plist-launched job resolves through its associated app.
-    AssociatedBundleIdentifiers: [LOCAL_BUILD_COMPATIBILITY_CONTRACT.appId],
+    AssociatedBundleIdentifiers: [FIXTURE_APP_ID],
+    MaterializeDatalessFiles: true,
     EnvironmentVariables: { QUIRKY_TEST_SECRET: 'test-value' }
   })
   expect(JSON.stringify(job)).not.toContain('NODE_CHANNEL_FD')
@@ -235,7 +240,13 @@ it('launches the copied helper on plain Node and leaves no inherited credentials
     Array.isArray(job.ProgramArguments)
       ? job.ProgramArguments.map(String)
       : []
-  expect(args.slice(0, 4)).toEqual([helperExec(), helperEntry(), '--socket', options.socketPath])
+  expect(args.slice(0, 5)).toEqual([
+    helperExec(),
+    '--max-semi-space-size=4',
+    helperEntry(),
+    '--socket',
+    options.socketPath
+  ])
   // The replacement preflight compares the installed entry, never the private copy's.
   expect(args[args.indexOf('--entry-path') + 1]).toBe(options.entryPath)
   expect(args[args.indexOf('--spawner-exec-path') + 1]).toBe(helperExec())
@@ -254,7 +265,9 @@ it('uses one launchd label per profile and protocol', () => {
   expect(macDaemonJobLabel('/Users/a/Library/Application Support/quirky')).not.toBe(
     macDaemonJobLabel('/Users/a/Library/Application Support/quirky-dev')
   )
-  expect(macDaemonJobLabel('/p')).toMatch(/^com\.zpyoung\.quirky\.terminal\.[0-9a-f]{16}\.v50$/)
+  expect(macDaemonJobLabel('/p')).toMatch(
+    new RegExp(`^com\\.zpyoung\\.quirky\\.terminal\\.[0-9a-f]{16}\\.v${PROTOCOL_VERSION}$`)
+  )
 })
 
 it.each(['13.4.1', '12.7.6'])(
@@ -435,7 +448,12 @@ it('retries a connection refusal within the same job', async () => {
 it('forks without submitting a job whose own readiness wait would overrun the deadline', async () => {
   materializeMock.mockImplementation(async (_root: string, signal: AbortSignal) => {
     signal.throwIfAborted()
-    return { directory: copyDir, execPath: helperExec(), entryPath: helperEntry() }
+    return {
+      directory: copyDir,
+      appId: FIXTURE_APP_ID,
+      execPath: helperExec(),
+      entryPath: helperEntry()
+    }
   })
   expect(await launchFailure(Date.now() + 19_000)).toBeNull()
   expect(launchctlCalls('bootstrap')).toHaveLength(0)

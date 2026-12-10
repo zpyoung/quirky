@@ -40,7 +40,6 @@ type TabBarItemRowProps = {
   isActive: boolean
   isExpanded: boolean
   dropIndicator: DropIndicator
-  includeTopTabBorder: boolean
   canDuplicate: boolean
   canCloseSplitPane: boolean
   /** This editor tab's own status, so a git status write re-renders only the tabs it changed. */
@@ -59,7 +58,6 @@ function TabBarItemRow({
   isActive,
   isExpanded,
   dropIndicator,
-  includeTopTabBorder,
   canDuplicate,
   canCloseSplitPane,
   gitStatus
@@ -98,8 +96,7 @@ function TabBarItemRow({
     onTogglePin: () => actions.togglePinned(item),
     onCloseSplitPane: canCloseSplitPane ? actions.closeSplitPane : undefined,
     dragData,
-    dropIndicator,
-    includeTopTabBorder
+    dropIndicator
   }
   const sortableTabProps = {
     ...shared,

@@ -80,49 +80,90 @@ describe('AgentBrowserBridge', () => {
     bridge.setActiveTab(100)
   })
 
-  it('clears reload fallback timer after the load event settles', async () => {
-    vi.useFakeTimers()
-    try {
-      succeedWith(null)
-      const wc = {
-        ...mockWebContents(100, 'https://reloaded.example', 'Reloaded'),
-        reload: vi.fn(),
-        on: vi.fn(),
-        removeListener: vi.fn()
+  it.each([false, true])(
+    'clears the reload fallback timer (ignore cache: %s)',
+    async (ignoreCache) => {
+      vi.useFakeTimers()
+      try {
+        succeedWith(null)
+        const wc = {
+          ...mockWebContents(100, 'https://reloaded.example', 'Reloaded'),
+          reload: vi.fn(),
+          reloadIgnoringCache: vi.fn(),
+          on: vi.fn(),
+          removeListener: vi.fn()
+        }
+        webContentsFromIdMock.mockReturnValue(wc)
+
+        const result = bridge.reload(undefined, undefined, ignoreCache)
+
+        await vi.waitFor(() => {
+          expect(wc.on).toHaveBeenCalledWith('did-finish-load', expect.any(Function))
+        })
+        expect(wc.reload).toHaveBeenCalledTimes(ignoreCache ? 0 : 1)
+        expect(wc.reloadIgnoringCache).toHaveBeenCalledTimes(ignoreCache ? 1 : 0)
+
+        const finishListener = wc.on.mock.calls.find(
+          ([event]) => event === 'did-finish-load'
+        )?.[1] as (() => void) | undefined
+        const failListener = wc.on.mock.calls.find(([event]) => event === 'did-fail-load')?.[1] as
+          | (() => void)
+          | undefined
+        expect(finishListener).toBeDefined()
+        expect(failListener).toBeDefined()
+        expect(vi.getTimerCount()).toBe(1)
+
+        finishListener!()
+
+        await expect(result).resolves.toEqual({
+          url: 'https://reloaded.example',
+          title: 'Reloaded'
+        })
+        expect(wc.removeListener).toHaveBeenCalledWith('did-finish-load', finishListener)
+        expect(wc.removeListener).toHaveBeenCalledWith('did-fail-load', failListener)
+        expect(vi.getTimerCount()).toBe(0)
+
+        await vi.advanceTimersByTimeAsync(10_000)
+        expect(wc.removeListener).toHaveBeenCalledTimes(3)
+      } finally {
+        vi.useRealTimers()
       }
-      webContentsFromIdMock.mockReturnValue(wc)
-
-      const result = bridge.reload()
-
-      await vi.waitFor(() => {
-        expect(wc.on).toHaveBeenCalledWith('did-finish-load', expect.any(Function))
-      })
-
-      const finishListener = wc.on.mock.calls.find(
-        ([event]) => event === 'did-finish-load'
-      )?.[1] as (() => void) | undefined
-      const failListener = wc.on.mock.calls.find(([event]) => event === 'did-fail-load')?.[1] as
-        | (() => void)
-        | undefined
-      expect(finishListener).toBeDefined()
-      expect(failListener).toBeDefined()
-      expect(vi.getTimerCount()).toBe(1)
-
-      finishListener!()
-
-      await expect(result).resolves.toEqual({
-        url: 'https://reloaded.example',
-        title: 'Reloaded'
-      })
-      expect(wc.removeListener).toHaveBeenCalledWith('did-finish-load', finishListener)
-      expect(wc.removeListener).toHaveBeenCalledWith('did-fail-load', failListener)
-      expect(vi.getTimerCount()).toBe(0)
-
-      await vi.advanceTimersByTimeAsync(10_000)
-      expect(wc.removeListener).toHaveBeenCalledTimes(2)
-    } finally {
-      vi.useRealTimers()
     }
+  )
+
+  it('reports a reload that lands on a network error page as a failure', async () => {
+    const wc = mockWebContents(100)
+    const listeners = new Map<string, () => void>()
+    wc.on.mockImplementation((event: string, listener: () => void) =>
+      listeners.set(event, listener)
+    )
+    Object.assign(wc, {
+      reload: vi.fn(() => queueMicrotask(() => listeners.get('did-fail-load')?.()))
+    })
+    webContentsFromIdMock.mockReturnValue(wc)
+    succeedWith({})
+    bridge = new AgentBrowserBridge(
+      mockBrowserManager(undefined, undefined, {
+        getBrowserPageLoadError: vi.fn(() => ({
+          code: -106,
+          description: 'ERR_INTERNET_DISCONNECTED',
+          validatedUrl: 'https://example.com'
+        }))
+      })
+    )
+    bridge.setActiveTab(100)
+
+    await expect(bridge.reload(undefined, 'tab-1')).rejects.toThrow(
+      'ERR_INTERNET_DISCONNECTED (-106)'
+    )
+  })
+
+  it('fails fast when reloading a page that never committed', async () => {
+    const wc = mockWebContents(100, '', '')
+    wc.isLoading.mockReturnValue(false)
+    webContentsFromIdMock.mockReturnValue(wc)
+
+    await expect(bridge.reload(undefined, 'tab-1')).rejects.toThrow('Nothing to reload')
   })
 
   // ── goto command ──
@@ -473,6 +514,30 @@ describe('AgentBrowserBridge', () => {
       message: 'ReferenceError: missingValue is not defined'
     })
     expect(execFileMock).not.toHaveBeenCalled()
+  })
+
+  it('frees the page queue when callers leave a never-settling evaluation', async () => {
+    const wc = mockWebContents(100)
+    wc.debugger.sendCommand
+      .mockReturnValueOnce(new Promise(() => {}))
+      .mockResolvedValue({ result: { value: 'example.com' } })
+    webContentsFromIdMock.mockReturnValue(wc)
+    const hungCaller = new AbortController()
+    const queuedCaller = new AbortController()
+
+    const hung = bridge.evaluate('new Promise(() => {})', undefined, undefined, hungCaller.signal)
+    const queued = bridge.evaluate('sideEffect()', undefined, undefined, queuedCaller.signal)
+    const next = bridge.evaluate('location.host')
+    queuedCaller.abort()
+    hungCaller.abort()
+
+    await expect(hung).rejects.toThrow()
+    await expect(queued).rejects.toThrow()
+    await expect(next).resolves.toMatchObject({ result: 'example.com' })
+    expect(wc.debugger.sendCommand).not.toHaveBeenCalledWith(
+      'Runtime.evaluate',
+      expect.objectContaining({ expression: 'sideEffect()' })
+    )
   })
 
   it('fails closed when the registered webContents debugger is stale', async () => {

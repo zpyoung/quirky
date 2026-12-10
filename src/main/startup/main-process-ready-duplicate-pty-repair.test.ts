@@ -90,7 +90,7 @@ vi.mock('../browser/agent-browser-bridge', () => ({
 vi.mock('../emulator/emulator-bridge', () => ({ EmulatorBridge: class {} }))
 vi.mock('../runtime/rpc/dispatcher', () => ({ RpcDispatcher: class {} }))
 vi.mock('../browser/browser-manager', () => ({
-  browserManager: { setBrowserGuestStateChangedListener: vi.fn() }
+  browserManager: { setBrowserGuestStateChangedListener: vi.fn(), setOffscreenTabActions: vi.fn() }
 }))
 vi.mock('../browser/browser-client-page-automation-runtime', () => ({
   configureBrowserClientPageAutomationRuntime: vi.fn()
@@ -102,7 +102,9 @@ vi.mock('./main-window-lifecycle-flags', () => ({ recordProcessGoneCrash: vi.fn(
 vi.mock('./gpu-lifecycle', () => ({ handleGpuChildCrash: vi.fn() }))
 vi.mock('./configure-process', () => ({ shouldInstallManagedHooks: () => false }))
 vi.mock('./main-process-observers', () => ({ initializeMainProcessObservers: vi.fn() }))
-vi.mock('./branch-rename-hook', () => ({ installFirstWorkRenameHookSubscription: vi.fn() }))
+vi.mock('../agent-hooks/first-work-rename-hook-subscription', () => ({
+  installFirstWorkRenameHookSubscription: vi.fn()
+}))
 vi.mock('./main-process-account-services', () => ({
   initializeMainProcessAccountServices: vi.fn()
 }))

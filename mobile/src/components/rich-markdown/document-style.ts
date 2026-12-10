@@ -1,4 +1,4 @@
-import { colors } from '../../theme/mobile-theme'
+import { colors, getMobileColorScheme } from '../../theme/mobile-theme'
 import { TEXT_INPUT_FONT_SIZE } from '../../platform/text-input-font-size'
 
 /**
@@ -16,7 +16,7 @@ import { TEXT_INPUT_FONT_SIZE } from '../../platform/text-input-font-size'
  */
 export function richMarkdownEditorStyle(): string {
   return `    :root {
-      color-scheme: dark;
+      color-scheme: ${getMobileColorScheme()};
       --background: ${colors.bgBase};
       --editor-surface: ${colors.bgBase};
       --foreground: ${colors.textPrimary};
@@ -135,6 +135,10 @@ export function richMarkdownEditorStyle(): string {
       background: color-mix(in srgb, var(--foreground) 2%, transparent);
     }
     table {
+      display: block;
+      max-width: 100%;
+      overflow-x: auto;
+      overflow-wrap: normal;
       width: 100%;
       margin: 1em 0;
       border-collapse: collapse;

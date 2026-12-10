@@ -168,6 +168,7 @@ overrides:
   query-string: 9.5.1
 
 patchedDependencies:
+  '@xterm/addon-webgl@0.20.0-beta.333': c971926f0776f58ff6b1b9b9edf0fd7fe6ceed7bd3267e6ab344889f31718648
   expo-notifications@55.0.27: ce20843a3daad4185d7e8571788fa323ba4d11984936188790858650a61749c0
   query-string@9.5.1: 8624f1beedd0705bfdaf287519ed6363662a0c96f01fd594508b34583bf30d8b
   react-native-webview@13.16.2: d842e01defd7329d08658f20ef613acbfd0d5fcc6488f0b3ee11bdba656fab96
@@ -191,7 +192,7 @@ importers:
         version: 0.10.0-beta.334(@xterm/xterm@6.1.0-beta.340)
       '@xterm/addon-webgl':
         specifier: 0.20.0-beta.333
-        version: 0.20.0-beta.333(@xterm/xterm@6.1.0-beta.340)
+        version: 0.20.0-beta.333(patch_hash=c971926f0776f58ff6b1b9b9edf0fd7fe6ceed7bd3267e6ab344889f31718648)(@xterm/xterm@6.1.0-beta.340)
       '@xterm/xterm':
         specifier: 6.1.0-beta.340
         version: 6.1.0-beta.340
@@ -315,6 +316,9 @@ importers:
       remend:
         specifier: 1.4.0
         version: 1.4.0
+      temml:
+        specifier: 0.14.0
+        version: 0.14.0
       tweetnacl:
         specifier: ^1.0.3
         version: 1.0.3
@@ -6717,6 +6721,10 @@ packages:
     resolution: {integrity: sha512-uxc/zpqFg6x7C8vOE7lh6Lbda8eEL9zmVm/PLeTPBRhh1xCgdWaQ+J1CUieGpIfm2HdtsUpRv+HshiasBMcc6A==}
     engines: {node: '>=6'}
 
+  temml@0.14.0:
+    resolution: {integrity: sha512-tz1LW/5IZpThK8c7ZpdTSH/n56eAj+ThirLieErtKxYC3EKCIiB4sKdRUehAgH+fQmvIKqMfP3gqTLBdLpy9zw==}
+    engines: {node: '>=18.13.0'}
+
   terminal-link@2.1.1:
     resolution: {integrity: sha512-un0FmiRUQNr5PJqy9kP7c40F5BOfpGlYTrxonDChEZB7pzZxRNp/bt+ymiy9/npwXya9KH99nJ/GXFIiUkYGFQ==}
     engines: {node: '>=8'}
@@ -10503,7 +10511,7 @@ snapshots:
     dependencies:
       '@xterm/xterm': 6.1.0-beta.340
 
-  '@xterm/addon-webgl@0.20.0-beta.333(@xterm/xterm@6.1.0-beta.340)':
+  '@xterm/addon-webgl@0.20.0-beta.333(patch_hash=c971926f0776f58ff6b1b9b9edf0fd7fe6ceed7bd3267e6ab344889f31718648)(@xterm/xterm@6.1.0-beta.340)':
     dependencies:
       '@xterm/xterm': 6.1.0-beta.340
 
@@ -15004,6 +15012,8 @@ snapshots:
   tagged-tag@1.0.0: {}
 
   tapable@2.3.3: {}
+
+  temml@0.14.0: {}
 
   terminal-link@2.1.1:
     dependencies:

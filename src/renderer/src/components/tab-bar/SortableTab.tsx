@@ -13,13 +13,12 @@ import type { TerminalAgent } from '../../../../shared/terminal-agent'
 import type { TabDragItemData } from '../tab-group/useTabDragSplit'
 import { useAppStore } from '../../store'
 import {
-  ACTIVE_TAB_INDICATOR_CLASSES,
   getDropIndicatorClasses,
   getTabRootStateClasses,
-  getTabStripBorderClasses,
   type DropIndicator
 } from './drop-indicator'
 import { preventMiddleButtonDefault } from './middle-button-default-guard'
+import { keepFocusPressProps } from '@/lib/focus-keeping-press'
 import { useSortableTabRename } from './use-sortable-tab-rename'
 import { SortableTabContextMenu } from './SortableTabContextMenu'
 import { useSortableTabContextMenu } from './use-sortable-tab-context-menu'
@@ -72,7 +71,6 @@ export type SortableTabProps = {
   onToggleExpand: (tabId: string) => void
   dragData: TabDragItemData
   dropIndicator?: DropIndicator
-  includeTopTabBorder?: boolean
   canSplitTerminal?: boolean
   /** Set only for a native chat tab. */
   nativeChat?: NativeChatTabSession
@@ -104,7 +102,6 @@ export default function SortableTab({
   onToggleExpand,
   dragData,
   dropIndicator,
-  includeTopTabBorder = true,
   canSplitTerminal = true,
   nativeChat,
   namingFailure
@@ -199,8 +196,7 @@ export default function SortableTab({
       data-agent-activity-status={activityStatus}
       {...attributes}
       {...dragListeners}
-      // Why: subtle amber wash flags unread activity at a glance, layered over the active highlight so it still reads selected.
-      className={`group relative flex items-center h-full px-1.5 text-xs cursor-pointer select-none outline-none focus:outline-none focus-visible:outline-none ${getTabStripBorderClasses(hasTabsToRight, { includeTopBorder: includeTopTabBorder })} ${getDropIndicatorClasses(dropIndicator ?? null)} ${getTabRootStateClasses(isActive)}`}
+      className={`${getTabRootStateClasses(isActive)} ${getDropIndicatorClasses(dropIndicator ?? null)}`}
       onDoubleClick={(e) => {
         if (isEditing) {
           return
@@ -235,10 +231,12 @@ export default function SortableTab({
         }
       }}
     >
-      {isActive && <span className={ACTIVE_TAB_INDICATOR_CLASSES} aria-hidden />}
       {showUnreadActivity && (
         // Why: a real DOM child keeps both drop-indicator pseudo-elements free and pointer events reaching the tab.
-        <span aria-hidden className="pointer-events-none absolute inset-0 bg-amber-500/10" />
+        <span
+          aria-hidden
+          className="pointer-events-none absolute inset-0 rounded-[inherit] bg-status-warning/10"
+        />
       )}
       <AgentTouchMarker tabIds={[unifiedTabId, tab.id]} />
       <TerminalTabLeadingIcon
@@ -323,11 +321,7 @@ export default function SortableTab({
       )}
       {!isEditing && !isPinned && (
         <button
-          className={`relative z-10 flex items-center justify-center w-4 h-4 rounded-sm shrink-0 ${
-            isActive
-              ? 'text-muted-foreground hover:text-foreground hover:bg-muted focus-visible:text-foreground focus-visible:bg-muted'
-              : 'text-transparent group-hover:text-muted-foreground hover:!text-foreground hover:!bg-muted focus-visible:!text-foreground focus-visible:!bg-muted'
-          }`}
+          className="relative flex size-4 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-accent hover:text-accent-foreground focus-visible:ring-1 focus-visible:ring-ring"
           // Why: stable accessible name lets E2E drive the real close path instead of calling the store.
           aria-label={translate(
             'auto.components.tab.bar.SortableTab.6df69d9388',
@@ -336,12 +330,14 @@ export default function SortableTab({
           )}
           type="button"
           data-tab-close-button="true"
+          {...keepFocusPressProps}
           onPointerDown={(e) => {
             if (e.button === 0) {
               e.stopPropagation()
             }
           }}
           onMouseDown={(e) => {
+            keepFocusPressProps.onMouseDown(e)
             if (e.button === 0) {
               e.stopPropagation()
             }

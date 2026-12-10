@@ -92,6 +92,7 @@ export abstract class RemoteRuntimeTerminalBinarySnapshots extends RemoteRuntime
           kittyKeyboardFlags: info?.kittyKeyboardFlags,
           alternateScreen: info?.alternateScreen,
           terminalOwner: info?.terminalOwner,
+          lastTitle: info?.lastTitle,
           // Why: the image encodes wraps and cursor moves against the host's
           // grid, so the restorer must replay it there — the request path has
           // always carried these; the pushes silently dropped them.
@@ -126,6 +127,7 @@ export abstract class RemoteRuntimeTerminalBinarySnapshots extends RemoteRuntime
               kittyKeyboardFlags: info?.kittyKeyboardFlags,
               alternateScreen: info?.alternateScreen,
               terminalOwner: info?.terminalOwner,
+              lastTitle: info?.lastTitle,
               pendingEscapeTailAnsi: info?.pendingEscapeTailAnsi,
               // The host folds the normal buffer into `data` (see terminal-snapshot-publication.ts).
               carriesNormalBuffer: true
@@ -135,6 +137,9 @@ export abstract class RemoteRuntimeTerminalBinarySnapshots extends RemoteRuntime
         } else if (target === 'initial') {
           stream.callbacks.onSnapshot(data ?? '', pushedMeta)
         } else if (target === 'recovery') {
+          if (info !== null) {
+            stream.callbacks.onOutputGapRecovered?.()
+          }
           // Why: a server-pushed recovery snapshot follows dropped output, so the
           // pane's history ends before this image; clear screen and scrollback
           // rather than splice them with a silent gap (P2-5).

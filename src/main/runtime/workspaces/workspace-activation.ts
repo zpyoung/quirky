@@ -171,7 +171,8 @@ export abstract class QuirkyRuntimeWithActivateManagedWorktree extends QuirkyRun
     repo: Repo,
     draft: string,
     requestedAgent?: TuiAgent,
-    launchSource?: string
+    launchSource?: string,
+    launchOverrides?: AgentLaunchOverrides
   ): ReturnType<typeof buildWorktreeStartupForDraft> {
     if (!this.store) {
       return null
@@ -181,6 +182,7 @@ export abstract class QuirkyRuntimeWithActivateManagedWorktree extends QuirkyRun
       draft,
       ...(requestedAgent ? { requestedAgent } : {}),
       ...(launchSource ? { launchSource } : {}),
+      ...(launchOverrides ? { launchOverrides } : {}),
       settings: this.store.getSettings(),
       getLaunchRuntime: (agent) => this.resolveStartupAgentLaunchRuntime(repo, agent)
     })

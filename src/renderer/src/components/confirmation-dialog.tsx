@@ -55,6 +55,13 @@ export function ConfirmationDialogProvider({
   const compact = displayedRequest?.options.compact === true
   const buttonSize = compact ? 'sm' : 'default'
   const guarded = displayedRequest?.options.ignoresOpeningGesture === true
+  // Why: the gesture that opened the prompt may still be repeating or clicking, and either answer can stick.
+  const ignoreRepeatedKey = (event: React.KeyboardEvent): void => {
+    if (guarded && event.repeat) {
+      event.preventDefault()
+    }
+  }
+  const isFreshClick = (event: React.MouseEvent): boolean => !guarded || event.detail <= 1
 
   useEffect(() => {
     // Why: this provider's dialog is not represented by activeModal. Block
@@ -106,7 +113,13 @@ export function ConfirmationDialogProvider({
         request.options.dontAskAgain?.onConfirmed()
       }
       if (confirmed) {
-        request.options.fields?.onConfirmed(fieldValues)
+        const fields = request.options.fields
+        if (fields) {
+          const defaults = Object.fromEntries(
+            fields.inputs.map((field) => [field.id, field.defaultValue ?? ''])
+          )
+          fields.onConfirmed({ ...defaults, ...fieldValues })
+        }
         const { option } = request.options
         option?.onConfirmed(!option.disabled && (optionToggled ?? option.checked === true))
       }
@@ -183,7 +196,7 @@ export function ConfirmationDialogProvider({
                     id={`confirmation-dialog-field-${field.id}`}
                     type={field.type ?? 'text'}
                     autoComplete={field.autoComplete}
-                    value={fieldValues[field.id] ?? ''}
+                    value={fieldValues[field.id] ?? field.defaultValue ?? ''}
                     onChange={(event) => {
                       const { value } = event.target
                       setFieldValues((current) => ({ ...current, [field.id]: value }))
@@ -191,7 +204,9 @@ export function ConfirmationDialogProvider({
                     onKeyDown={(event) => {
                       if (event.key === 'Enter') {
                         event.preventDefault()
-                        settleActiveRequest(true)
+                        if (!(guarded && event.repeat)) {
+                          settleActiveRequest(true)
+                        }
                       }
                     }}
                   />
@@ -237,28 +252,32 @@ export function ConfirmationDialogProvider({
               Icon && '-mx-6 -mb-6 rounded-b-lg border-t border-border bg-muted/30 px-6 py-4'
             )}
           >
-            <Button
-              type="button"
-              variant={displayedRequest?.options.cancelVariant ?? 'outline'}
-              size={buttonSize}
-              onClick={() => settleActiveRequest(false)}
-            >
-              {displayedRequest?.options.cancelLabel ??
-                translate('auto.components.confirmation.dialog.56f5c60e0c', 'Cancel')}
-            </Button>
+            {displayedRequest?.options.acknowledgeOnly ? null : (
+              <Button
+                type="button"
+                variant={displayedRequest?.options.cancelVariant ?? 'outline'}
+                size={buttonSize}
+                onKeyDown={ignoreRepeatedKey}
+                onClick={(event) => {
+                  if (!isFreshClick(event)) {
+                    return
+                  }
+                  activeRequestRef.current?.options.onCancelClicked?.()
+                  settleActiveRequest(false)
+                }}
+              >
+                {displayedRequest?.options.cancelLabel ??
+                  translate('auto.components.confirmation.dialog.56f5c60e0c', 'Cancel')}
+              </Button>
+            )}
             <Button
               ref={confirmButtonRef}
               type="button"
               variant={displayedRequest?.options.confirmVariant ?? 'default'}
               size={buttonSize}
-              // Why: the gesture that opened the prompt may still be repeating or clicking.
-              onKeyDown={(event) => {
-                if (guarded && event.repeat) {
-                  event.preventDefault()
-                }
-              }}
+              onKeyDown={ignoreRepeatedKey}
               onClick={(event) => {
-                if (!guarded || event.detail <= 1) {
+                if (isFreshClick(event)) {
                   settleActiveRequest(true)
                 }
               }}

@@ -2,11 +2,26 @@ import { QUIRKY_SIDEBAR_INPUTS_IS_MAIN } from '../../../shared/sidebar-inputs-sw
 
 /** Phone methods the relaying Mac always answers itself, even when the call names a server. */
 export const PAIRED_DESKTOP_METHODS = [
+  // The scheduler checks each row's stored execution owner rather than trusting a route target.
+  'automation.list',
+  'automation.runNow',
+  'automation.runs',
+  'automation.update',
   // The avatar and its inbox live on the paired desktop; the phone answers items and confirms rules there.
   'avatar.answer',
   'avatar.reopen',
   'avatar.ruleConfirm',
   'avatar.ruleRemove',
+  // Host maintenance runs where the computer's app and managed server registry live.
+  'agentCliUpdate.check',
+  'agentCliUpdate.run',
+  'managedServer.list',
+  'managedServer.status',
+  'managedServer.update',
+  'updater.check',
+  'updater.download',
+  'updater.getStatus',
+  'updater.install',
   // Device and pairing concerns of the phone's own pairing.
   'mobileWeb.bundle.chunk',
   'mobileWeb.bundle.manifest',
@@ -18,6 +33,7 @@ export const PAIRED_DESKTOP_METHODS = [
   'notifications.unregisterPush',
   'notifications.unsubscribe',
   'pairing.registerDeviceKey',
+  'pairing.exchangeTicket',
   // The sidebar's Project grouping inputs, as the desktop window last published them.
   'mobileRelay.projectSections',
   'speech.dictation.cancel',
@@ -44,10 +60,12 @@ export const PAIRED_DESKTOP_METHODS = [
   'accounts.selectClaude',
   'accounts.selectCodex',
   'accounts.selectCodexForTarget',
+  'accounts.selectData',
   'accounts.subscribe',
   'accounts.unsubscribe',
-  // Jira credentials and issue mutations remain desktop-only.
+  // Tracker connection setup follows the tracker host, not the selected workspace.
   'jira.attachmentImage',
+  'jira.connect',
   'jira.getIssue',
   'jira.issueComments',
   'jira.listIssues',
@@ -122,6 +140,7 @@ export const PAIRED_DESKTOP_METHODS = [
   'bots.item',
   'bots.itemResume',
   'bots.list',
+  'bots.memoryReview',
   'bots.setAllPaused',
   'bots.setPaused',
   // Needs you answers and cancels reach the host that owns the item; the phone reads each host's ledger.

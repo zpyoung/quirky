@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 
-import type { BrowserClientHostCommandEvent } from '../../shared/browser-client-host-protocol'
 import {
   BROWSER_CLIENT_FILE_CHANNEL_READ_METHOD,
   fetchBrowserClientUploadFiles,
+  fileChannelUploadChunkReader,
   readBrowserClientUploadPaths
 } from './browser-client-upload-transfer'
 
@@ -14,15 +14,15 @@ const event = {
   browserHostGeneration: 2,
   browserPageId: 'page-1',
   pageHostGeneration: 3
-} as BrowserClientHostCommandEvent
+}
 
 describe('fetchBrowserClientUploadFiles', () => {
   it('reassembles a multi-chunk remote file and stamps the page authority on every read', async () => {
     const requests: { method: string; params: Record<string, unknown> }[] = []
     const chunks = ['abc', 'de']
     const files = await fetchBrowserClientUploadFiles({
-      request: async (method, params) => {
-        requests.push({ method, params: params as Record<string, unknown> })
+      readChunk: fileChannelUploadChunkReader(async (method, params) => {
+        requests.push({ method, params })
         const chunk = chunks.shift() ?? ''
         return {
           contentBase64: Buffer.from(chunk).toString('base64'),
@@ -30,8 +30,7 @@ describe('fetchBrowserClientUploadFiles', () => {
           totalBytes: 5,
           eof: chunks.length === 0
         }
-      },
-      event,
+      }, event),
       remotePaths: ['docs/a.txt']
     })
 
@@ -51,8 +50,7 @@ describe('fetchBrowserClientUploadFiles', () => {
   it('stops instead of looping forever on a host that never reports eof', async () => {
     await expect(
       fetchBrowserClientUploadFiles({
-        request: async () => ({ contentBase64: '', bytesRead: 0, totalBytes: 0, eof: false }),
-        event,
+        readChunk: async () => ({ contentBase64: '', bytesRead: 0, totalBytes: 0, eof: false }),
         remotePaths: ['a.txt']
       })
     ).rejects.toThrow('browser_client_upload_transfer_stalled')
@@ -61,13 +59,12 @@ describe('fetchBrowserClientUploadFiles', () => {
   it('rejects a chunk whose declared length does not match its bytes', async () => {
     await expect(
       fetchBrowserClientUploadFiles({
-        request: async () => ({
+        readChunk: async () => ({
           contentBase64: Buffer.from('abc').toString('base64'),
           bytesRead: 99,
           totalBytes: 99,
           eof: true
         }),
-        event,
         remotePaths: ['a.txt']
       })
     ).rejects.toThrow('browser_client_upload_chunk_invalid')
@@ -76,8 +73,7 @@ describe('fetchBrowserClientUploadFiles', () => {
   it('rejects a request naming more files than the command budget allows', async () => {
     await expect(
       fetchBrowserClientUploadFiles({
-        request: async () => ({ contentBase64: '', bytesRead: 0, totalBytes: 0, eof: true }),
-        event,
+        readChunk: async () => ({ contentBase64: '', bytesRead: 0, totalBytes: 0, eof: true }),
         remotePaths: Array.from({ length: 17 }, (_unused, index) => `${index}.txt`)
       })
     ).rejects.toThrow('browser_client_upload_file_count_exceeded')

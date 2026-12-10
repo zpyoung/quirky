@@ -74,6 +74,9 @@ describe('loadLocalBuildCandidate', () => {
     expect(candidate.version).toBe('1.2.3-local.1')
     expect([...candidate.artifacts.keys()]).toEqual(['quirky-macos-arm64.zip'])
     expect(candidate.manifestContent).toContain('quirky-macos-arm64.zip')
+    expect(candidate.manifestContent).toContain(
+      `daemonProtocolVersion: ${compatibility().daemonProtocolVersion}`
+    )
     await candidate.close()
   })
 

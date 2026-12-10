@@ -1,8 +1,12 @@
 import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { clearDisclosuresForTests } from '../worktree/agent-child-disclosure'
 import type { RuntimeWorktreeAgentRow } from '../../../src/shared/runtime-types'
 import { WorktreeAgentList } from './WorktreeAgentList'
+
+// Disclosures persist in a module cache across list remounts; isolate each test.
+beforeEach(clearDisclosuresForTests)
 
 vi.mock('react-native', () => ({
   Pressable: 'Pressable',
@@ -16,6 +20,15 @@ vi.mock('lucide-react-native', () => ({
 }))
 vi.mock('./AgentStateDot', () => ({ AgentStateDot: () => null }))
 vi.mock('./MobileAgentIcon', () => ({ MobileAgentIcon: () => null }))
+const { useSharedNow } = vi.hoisted(() => ({ useSharedNow: vi.fn(() => 120_100) }))
+vi.mock('../hooks/use-now', () => ({ useSharedNow }))
+
+async function pressByLabel(renderer: ReactTestRenderer, label: string) {
+  const toggle = renderer.root
+    .findAllByType('Pressable')
+    .find((node) => node.props.accessibilityLabel === label)
+  await act(async () => toggle!.props.onPress({ stopPropagation: vi.fn() }))
+}
 
 function agent(paneKey: string, parentPaneKey: string | null = null): RuntimeWorktreeAgentRow {
   return {
@@ -41,6 +54,7 @@ describe('WorktreeAgentList', () => {
   afterEach(() => {
     act(() => renderer?.unmount())
     renderer = null
+    useSharedNow.mockReset()
   })
 
   it.each([
@@ -74,7 +88,6 @@ describe('WorktreeAgentList', () => {
             agent('agent-2'),
             agent('agent-3')
           ],
-          now: 120_100,
           unvisited: false,
           statusLive: true,
           onAgentPress
@@ -91,6 +104,8 @@ describe('WorktreeAgentList', () => {
 
     expect(stopPropagation).toHaveBeenCalledTimes(1)
     expect(summary.props.accessibilityLabel).toBe('Collapse 3 agents')
+    expect(renderer!.root.findAll((node) => node.props.agent !== undefined)).toHaveLength(3)
+    await pressByLabel(renderer!, 'Show 1 child agent')
     const rows = renderer!.root.findAll((node) => node.props.agent !== undefined)
     expect(rows).toHaveLength(4)
     expect(rows[1].props.depth).toBe(1)
@@ -120,7 +135,6 @@ describe('WorktreeAgentList', () => {
             agent('agent-2'),
             agent('agent-3')
           ],
-          now: 2_000,
           unvisited: false,
           fullList: true,
           statusLive: true,
@@ -128,10 +142,11 @@ describe('WorktreeAgentList', () => {
         })
       )
     })
+    await pressByLabel(renderer!, 'Show 1 child agent')
     const rows = renderer!.root.findAll((node) => node.props.agent !== undefined)
     expect(rows).toHaveLength(4)
     expect(rows[1].props.childRow.id).toBe('child')
-    const childPress = renderer!.root.findByType('Pressable')
+    const childPress = rows[1].findByType('Pressable')
     await act(async () => childPress.props.onPress({ stopPropagation: vi.fn() }))
     expect(onAgentPress).toHaveBeenCalledWith('agent-1')
   })
@@ -141,7 +156,6 @@ describe('WorktreeAgentList', () => {
       renderer = create(
         createElement(WorktreeAgentList, {
           agents: [agent('agent-1')],
-          now: 2_000,
           unvisited: false
         })
       )
@@ -156,12 +170,52 @@ describe('WorktreeAgentList', () => {
       renderer = create(
         createElement(WorktreeAgentList, {
           agents: [agent('parent-1'), agent('child-1', 'parent-1'), agent('parent-2')],
-          now: 2_000,
           unvisited: false
         })
       )
     })
 
     expect(renderer!.root.findByType('Pressable').props.accessibilityLabel).toBe('Expand 2 agents')
+  })
+
+  it('folds two or more idle children behind one row once the parent is expanded', async () => {
+    const now = 24 * 60 * 60_000
+    useSharedNow.mockReturnValue(now)
+    const fresh = (paneKey: string, parent?: string) => ({
+      ...agent(paneKey, parent),
+      updatedAt: now
+    })
+    // Silent rows without a live PTY decay to idle.
+    const idle = (paneKey: string) => agent(paneKey, 'parent')
+    await act(async () => {
+      renderer = create(
+        createElement(WorktreeAgentList, {
+          agents: [fresh('parent'), fresh('busy', 'parent'), idle('idle-1'), idle('idle-2')],
+          unvisited: false
+        })
+      )
+    })
+    const paneKeys = () =>
+      renderer!.root
+        .findAll((node) => node.props.agent !== undefined && node.props.depth !== undefined)
+        .map((node) => node.props.agent.paneKey)
+
+    expect(paneKeys()).toEqual(['parent'])
+    await pressByLabel(renderer!, 'Show 3 child agents')
+    expect(paneKeys()).toEqual(['parent', 'busy'])
+    await pressByLabel(renderer!, 'Show 2 idle child agents')
+    expect(paneKeys()).toEqual(['parent', 'busy', 'idle-1', 'idle-2'])
+
+    // Scrolling the workspace list remounts cards; the user's disclosures must survive.
+    act(() => renderer?.unmount())
+    await act(async () => {
+      renderer = create(
+        createElement(WorktreeAgentList, {
+          agents: [fresh('parent'), fresh('busy', 'parent'), idle('idle-1'), idle('idle-2')],
+          unvisited: false
+        })
+      )
+    })
+    expect(paneKeys()).toEqual(['parent', 'busy', 'idle-1', 'idle-2'])
   })
 })

@@ -1,4 +1,5 @@
 import type {
+  BrowserTabAnnotationsResult,
   BrowserTabCurrentResult,
   BrowserTabListResult,
   BrowserTabShowResult,
@@ -14,6 +15,7 @@ import type {
 } from './browser-command-contracts'
 import type { RuntimeBrowserCommandTargets } from './browser-command-targets'
 import type { RuntimeBrowserTabCatalog } from './browser-tab-catalog'
+import { findListedBrowserTab, readBrowserTabAnnotations } from './browser-tab-annotations'
 
 export class RuntimeBrowserTabQueries {
   constructor(
@@ -24,6 +26,7 @@ export class RuntimeBrowserTabQueries {
       | 'getRuntimeBrowserPageRegistry'
       | 'markHeadlessBrowserSessionTabActive'
       | 'notifyHeadlessBrowserSessionTabsChanged'
+      | 'readBrowserPageAnnotations'
     >,
     private readonly targets: Pick<
       RuntimeBrowserCommandTargets,
@@ -31,6 +34,7 @@ export class RuntimeBrowserTabQueries {
       | 'resolveBrowserCommandTarget'
       | 'resolveBrowserWorktreeId'
       | 'notifyRendererBrowserPaneFocus'
+      | 'ensureBrowserPageActive'
     >,
     private readonly catalog: Pick<
       RuntimeBrowserTabCatalog,
@@ -85,6 +89,21 @@ export class RuntimeBrowserTabQueries {
     return { tab: this.catalog.describeBrowserTab(params.page, target.worktreeId) }
   }
 
+  async browserTabAnnotations(params: {
+    page?: string
+    worktree?: string
+  }): Promise<BrowserTabAnnotationsResult> {
+    if (!params.page) {
+      return readBrowserTabAnnotations(this.host, (await this.browserTabCurrent(params)).tab)
+    }
+    const workspaceId = params.worktree
+      ? (await this.host.resolveBrowserWorkspace(params.worktree)).id
+      : undefined
+    const clientPages = this.host.getRuntimeBrowserPageRegistry().listPages(workspaceId)
+    const tabs = this.catalog.listLogicalBrowserTabs(workspaceId, clientPages)
+    return readBrowserTabAnnotations(this.host, findListedBrowserTab(tabs, params.page))
+  }
+
   async browserTabCurrent(params: { worktree?: string }): Promise<BrowserTabCurrentResult> {
     const tab = (await this.browserTabList(params)).tabs.find((candidate) => candidate.active)
     if (!tab) {
@@ -110,6 +129,17 @@ export class RuntimeBrowserTabQueries {
         'browser_tab_not_found',
         `${label} out of range (0-${listed.tabs.length - 1})`
       )
+    }
+    if (selected.loaded === false) {
+      try {
+        await this.targets.ensureBrowserPageActive(
+          selected.worktreeId ?? undefined,
+          selected.browserPageId,
+          { waitForFirstLoad: true }
+        )
+      } catch {
+        // The switch below reports browser_tab_not_found if the page could not load.
+      }
     }
     const clientPage = this.host.getRuntimeBrowserPageRegistry().getPage(selected.browserPageId)
     if (clientPage) {

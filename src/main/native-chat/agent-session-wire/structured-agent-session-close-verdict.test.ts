@@ -16,6 +16,7 @@ import { withNativeChatCutTurnNotices } from '../../../shared/native-chat-cut-tu
 import { selectStructuredAgentSettledTurns } from '../../../shared/structured-agent-session-turn-timing'
 import { AgentSessionRecoveryCapsule } from '../../runtime/agent-session-recovery-capsule'
 import { openTestJournalHostDatabase } from '../agent-session-journal/journal-host-database-test-support'
+import { stageJournalRewindUndo } from '../agent-session-journal/journal-rewind-undo'
 import { StructuredAgentSessionHost } from './structured-agent-session-host'
 import {
   adapter,
@@ -141,6 +142,36 @@ function lastSummary(statuses: AgentSessionStatusEvent[]) {
   const last = statuses.at(-1)
   return last?.type === 'status' ? last.session : null
 }
+
+it('retains the retired chat for a purge retry until its provider history is gone', async () => {
+  await runningTurn()
+  const record = host.deps.store.getRecord(SESSION)
+  if (!record) {
+    throw new Error('missing chat record')
+  }
+  const { cursor } = await host.journalSnapshot(SESSION)
+  const database = openTestJournalHostDatabase(hostTestState().root)
+  database.transaction((db) => stageJournalRewindUndo(db, record, cursor, 'test-rewind', []))
+  const readUndoArchive = database.db.prepare(
+    'SELECT operation_id FROM journal_rewind_undo WHERE session_id = ?'
+  )
+  await expect(
+    host.purgeConversation(SESSION, async () => {
+      if (closeCalls !== 1) {
+        throw new Error('provider was not stopped')
+      }
+      throw new Error('history is temporarily unavailable')
+    })
+  ).rejects.toThrow('history is temporarily unavailable')
+  expect(host.deps.store.getRecord(SESSION)?.sessionId).toBe(SESSION)
+  expect((await host.journalSnapshot(SESSION)).items).not.toHaveLength(0)
+  expect(readUndoArchive.get(SESSION)).toEqual({ operation_id: 'test-rewind' })
+
+  await host.purgeConversation(SESSION, async () => {})
+  expect(host.deps.store.getRecord(SESSION)).toBeNull()
+  await expect(host.journalSnapshot(SESSION)).rejects.toThrow()
+  expect(readUndoArchive.get(SESSION)).toBeUndefined()
+})
 
 describe('a turn cut short by closing its provider', () => {
   it("records the user's close of this chat as their cancellation", async () => {

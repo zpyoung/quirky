@@ -175,7 +175,7 @@ async function executeDetachedCodexPaneRestart(
   }
 
   const workspacePath = getWorkspacePath(state, worktreeId)
-  const cwd = tab.startupCwd ?? workspacePath ?? undefined
+  const cwd = startup.resumeProviderSession?.cwd ?? tab.startupCwd ?? workspacePath ?? undefined
   const capabilities = hasCachedWindowsTerminalCapabilities()
     ? getCachedWindowsTerminalCapabilities()
     : null
@@ -203,7 +203,6 @@ async function executeDetachedCodexPaneRestart(
     cols: 80,
     rows: 24,
     ...(cwd ? { cwd } : {}),
-    cwdFallback: 'worktree',
     ...startup,
     env: { ...startup.env, ...buildPaneIdentityEnv(state, worktreeId, tab.id, leafId) },
     worktreeId,

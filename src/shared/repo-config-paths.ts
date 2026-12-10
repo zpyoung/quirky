@@ -1,10 +1,13 @@
 import { existsSync } from 'node:fs'
+import { access } from 'node:fs/promises'
 import { join } from 'node:path'
 
 const KIND_NAMES = {
   yaml: { quirky: 'quirky.yaml', orca: 'orca.yaml' },
   dir: { quirky: '.quirky', orca: '.orca' }
 } as const
+
+export const repoYamlConfigNames = [KIND_NAMES.yaml.quirky, KIND_NAMES.yaml.orca] as const
 
 /**
  * Locates a repo's Quirky config, preferring the Quirky name and falling back to
@@ -19,4 +22,24 @@ export function resolveRepoConfigPath(repoPath: string, kind: 'yaml' | 'dir'): s
   }
   const orcaPath = join(repoPath, names.orca)
   return existsSync(orcaPath) ? orcaPath : null
+}
+
+/** Same lookup as `resolveRepoConfigPath`, without blocking the caller's thread on the stat calls. */
+export async function resolveRepoConfigPathAsync(
+  repoPath: string,
+  kind: 'yaml' | 'dir'
+): Promise<string | null> {
+  const names = KIND_NAMES[kind]
+  for (const name of [names.quirky, names.orca]) {
+    const candidate = join(repoPath, name)
+    if (
+      await access(candidate).then(
+        () => true,
+        () => false
+      )
+    ) {
+      return candidate
+    }
+  }
+  return null
 }

@@ -1,6 +1,7 @@
 import { normalizeAgentSessionConversationName } from './agent-session-conversation-name'
 import { cleanGeneratedCommitMessage } from './commit-message-agent-output'
 import { sliceAtCodeUnitLimit } from './surrogate-safe-text-slice'
+import { CONVERSATION_NAME_PROMPT_OPENING } from './text-generation/text-task-prompt-openings'
 
 export type ConversationNameContext = { firstPrompt: string }
 
@@ -10,9 +11,6 @@ const MAX_GENERATED_NAME_LENGTH = 48
 export function clampConversationNameFirstPrompt(firstPrompt: string): string {
   return sliceAtCodeUnitLimit(firstPrompt.trim(), MAX_FIRST_PROMPT_LENGTH)
 }
-
-/** The naming request's first line; Session History reads it to hide these one-shot runs. */
-export const CONVERSATION_NAME_PROMPT_OPENING = "Name this chat from the user's first request."
 
 export function buildConversationNamePrompt(
   context: ConversationNameContext,

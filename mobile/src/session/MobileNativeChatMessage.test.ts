@@ -30,6 +30,7 @@ vi.mock('react-native', async () => {
   const Text = ({ children, ...props }: { children?: unknown }): unknown =>
     React.createElement('Text', props, children)
   return {
+    AppState: { currentState: 'active', addEventListener: () => ({ remove: () => {} }) },
     ActivityIndicator: 'ActivityIndicator',
     Animated: {
       Text,
@@ -400,15 +401,22 @@ describe('MobileNativeChatMessage', () => {
     expect(Object.assign({}, ...text.props.style)).toMatchObject({ color })
   })
 
-  it('draws a compaction as a divider, not as a reply', () => {
+  it.each([
+    [undefined, 'Context compacted'],
+    [{ tokensBefore: 150_000, tokensAfter: 12_000 }, 'Context compacted · 150K → 12K tokens']
+  ] as const)('draws a compaction with %j as a divider, not a reply', (compaction, label) => {
     const tree = render(
-      statusRow({ kind: 'status', text: 'Context compacted', presentation: 'compaction' })
+      statusRow({
+        kind: 'status',
+        text: 'Context compacted',
+        presentation: 'compaction',
+        ...(compaction ? { compaction } : {})
+      })
     )
     expect(tree.root.findAll((node) => String(node.type) === 'MobileMarkdown')).toHaveLength(0)
     expect(
       tree.root.findAll(
-        (node) =>
-          String(node.type) === 'View' && node.props.accessibilityLabel === 'Context compacted'
+        (node) => String(node.type) === 'View' && node.props.accessibilityLabel === label
       )
     ).toHaveLength(1)
   })
@@ -630,10 +638,13 @@ describe('MobileNativeChatMessage', () => {
     expect(clips(folded)).toHaveLength(1)
     // Native layout fits the cut text to the clip, so it measures at the fold: it stays folded and
     // offers the rest, rather than unfolding to measure taller and folding again.
+    const clip = clips(folded)[0]!
     act(() =>
-      clips(folded)[0]!
+      clip
         .find((node) => node.props.onLayout !== undefined)
-        .props.onLayout({ nativeEvent: { layout: { height: 190 } } })
+        .props.onLayout({
+          nativeEvent: { layout: { height: clip.props.style.maxHeight } }
+        })
     )
     expect(clips(folded)).toHaveLength(1)
     act(() =>
@@ -667,12 +678,12 @@ describe('MobileNativeChatMessage', () => {
     expect(texts.some((text) => text.includes('/tmp/host.png'))).toBe(true)
   })
 
-  it('draws your message as selectable Markdown in the bubble’s dark-on-light colours', () => {
+  it('draws your message as selectable Markdown in the bubble’s text colour', () => {
     const tree = render(userMessage([{ type: 'text', text: '**Fix** `src/a.ts`' }]))
     const markdown = tree.root.findByType('MobileMarkdown' as never)
     expect(markdown.props).toMatchObject({
       content: '**Fix** `src/a.ts`',
-      tone: 'onBright',
+      tone: 'userMessage',
       rangeSelectable: true
     })
     expect(markdown.props.renderVisual).toBeUndefined()

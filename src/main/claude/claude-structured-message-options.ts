@@ -1,3 +1,4 @@
+import { AGENT_SESSION_INTERACTION_MODE_OPTION_ID } from '../../shared/agent-session-interaction-mode'
 import { claudeExecutionObservations } from './claude-structured-execution-observations'
 import { dispatchClaudeTurn } from './claude-structured-dispatch'
 import type { StructuredAgentSessionAdapter } from '../native-chat/agent-session-wire/structured-agent-session-adapter'
@@ -50,6 +51,20 @@ export async function applyClaudeMessageOptions(
       setClaudeStructuredOption(session, { key: 'fastMode', value: fastMode }, timeoutMs),
       signal
     )
+  }
+  throwIfSignalAborted(signal)
+  const previousMode = session.appliedInputOptions.get(AGENT_SESSION_INTERACTION_MODE_OPTION_ID)
+  const interactionMode =
+    options.interactionMode ?? (previousMode === 'plan' ? 'default' : undefined)
+  if (interactionMode !== undefined && interactionMode !== previousMode) {
+    await waitForPromiseWithSignal(
+      session.connection.setPermissionMode(
+        interactionMode === 'plan' ? 'plan' : (session.launchPermissionMode ?? 'default'),
+        { timeoutMs }
+      ),
+      signal
+    )
+    session.appliedInputOptions.set(AGENT_SESSION_INTERACTION_MODE_OPTION_ID, interactionMode)
   }
   throwIfSignalAborted(signal)
 }

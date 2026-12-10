@@ -6,10 +6,11 @@ import type { Platform, StepIndex } from './MobileHero'
 import type { IosChannel } from './mobile-platform-copy'
 import type { MobileNetworkInterface } from '../settings/mobile-network-interface-selection'
 import { translate } from '@/i18n/i18n'
-import { useMobilePageEscape } from './use-mobile-page-escape'
+import { useRailPageEscape } from '@/components/rail-page/use-rail-page-escape'
 import { MobilePageContent } from './MobilePageContent'
 import { useMobileInstallQr } from './use-mobile-install-qr'
 import { useMobilePairingGeneration } from './use-mobile-pairing-generation'
+import { usePairingOfferExpiry } from './use-pairing-offer-expiry'
 import { useMobileInstallActions } from './use-mobile-install-actions'
 import { useMobilePagePairedDevices } from './use-mobile-page-paired-devices'
 import {
@@ -28,6 +29,7 @@ export default function MobilePage(): React.JSX.Element {
   const [pairQrDataUrl, setPairQrDataUrl] = useState<string | null>(null)
   const [pairQrSize, setPairQrSize] = useState<number | null>(null)
   const [pairingUrl, setPairingUrl] = useState<string | null>(null)
+  const [pairExpiresAt, setPairExpiresAt] = useState<number | null>(null)
   const [pairingQrError, setPairingQrError] = useState(false)
   const [pairLoading, setPairLoading] = useState(false)
   const [networkInterfaces, setNetworkInterfaces] = useState<MobileNetworkInterface[]>([])
@@ -64,6 +66,9 @@ export default function MobilePage(): React.JSX.Element {
   const updateSettings = useAppStore((s) => s.updateSettings)
   const {
     devices,
+    deviceLoadError,
+    devicesLoading,
+    retryDeviceLoad,
     enterFlow: showFirstPairingFlow,
     handleBack,
     pairAnotherDevice: showPairAnotherDeviceFlow,
@@ -86,6 +91,7 @@ export default function MobilePage(): React.JSX.Element {
     setPairQrDataUrl,
     setPairQrSize,
     setPairingUrl,
+    setPairExpiresAt,
     setPairingQrError,
     setPairLoading
   })
@@ -198,6 +204,10 @@ export default function MobilePage(): React.JSX.Element {
     void generatePairing(false)
   }, [stage, stepIdx, generatePairing, pairingAddressSettled])
 
+  // Why: refresh only a code on screen; the old one stays valid for a phone mid-scan.
+  const pairingCodeShown = stage === 'flow' && stepIdx === 1 && pairingUrl != null
+  usePairingOfferExpiry(pairingCodeShown ? pairExpiresAt : null, () => void generatePairing(false))
+
   // Why: entering the flow must mint a fresh pairing token — clear stale QR
   // state so we never flash an expired code from a previous session.
   const beginPairingVisit = (): void => {
@@ -242,7 +252,7 @@ export default function MobilePage(): React.JSX.Element {
     }
   }, [showMobileButton, updateSettings])
 
-  useMobilePageEscape(closeMobilePage)
+  useRailPageEscape(closeMobilePage)
 
   // Why: while the deferred first mint waits on the address, Step 2 would
   // otherwise read "Generate a pairing code to continue" — a prompt for work it
@@ -254,6 +264,9 @@ export default function MobilePage(): React.JSX.Element {
       closeMobilePage={closeMobilePage}
       copyInstallUrl={() => void copyInstallUrl()}
       copyPairingCode={() => void copyPairingCode()}
+      deviceLoadError={deviceLoadError}
+      devicesLoading={devicesLoading}
+      retryDeviceLoad={retryDeviceLoad}
       devices={devices}
       enterFlow={enterFlow}
       generatePairing={(rotate) => void generatePairing(rotate)}

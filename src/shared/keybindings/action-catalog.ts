@@ -82,6 +82,7 @@ export const ACTION_CATALOG: Readonly<Record<CatalogedActionId, ActionCatalogEnt
     'a hold gesture that needs a focused text field; use `quirky terminal send`'
   ),
   'view.tasks': rpc('Open the Tasks page.'),
+  'view.plugins': rpc('Open Settings at Plugins.'),
   'view.ledger': rpc('Open the Issues page.'),
   'issues.create': rpc('Open the new issue dialog.'),
 
@@ -116,6 +117,9 @@ export const ACTION_CATALOG: Readonly<Record<CatalogedActionId, ActionCatalogEnt
   'tab.newAgent': rpc('Open a new tab with the default agent.'),
   ...buildAgentTabEntries(),
   'tab.newBrowser': rpc('Open a new browser tab in the active workspace.'),
+  'tab.newBrowserSplitRight': rpc(
+    'Open a new browser tab in a split to the right of the focused pane.'
+  ),
   'tab.newSimulator': uiOnly(
     'Open a new mobile emulator tab.',
     'gated on the emulator being enabled in the window; use `quirky emulator ...`'
@@ -146,6 +150,7 @@ export const ACTION_CATALOG: Readonly<Record<CatalogedActionId, ActionCatalogEnt
   'tab.openQuickCommandsMenu': rpc('Toggle the quick commands menu.'),
 
   'browser.find': uiOnly('Find text in the browser page.', BROWSER_PAGE),
+  'browser.showHistory': uiOnly('Open browsing history for the browser page.', BROWSER_PAGE),
   'chat.find': uiOnly(
     'Find text in the chat.',
     'acts on the focused chat view; use `quirky agent session ...`'
@@ -221,6 +226,7 @@ export const ACTION_CATALOG: Readonly<Record<CatalogedActionId, ActionCatalogEnt
   'terminal.expandPane': uiOnly('Expand or collapse the active terminal pane.', TERMINAL_PANE),
   'terminal.setTitle': uiOnly('Set the title of the active terminal pane.', TERMINAL_PANE),
   'terminal.clearPaneTitle': uiOnly('Clear the active pane title.', TERMINAL_PANE),
+  'terminal.copySessionId': uiOnly('Copy the active pane agent session ID.', TERMINAL_PANE),
   'terminal.closePane': uiOnly('Close the active terminal pane.', TERMINAL_PANE),
   'terminal.splitRight': uiOnly('Split the active terminal pane to the right.', TERMINAL_PANE),
   'terminal.splitDown': uiOnly('Split the active terminal pane downward.', TERMINAL_PANE),

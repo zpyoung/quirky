@@ -1,0 +1,76 @@
+{
+  "appRail": {
+    "tools": {
+      "worktrees": "ワークツリー",
+      "needsYou": "要対応",
+      "issues": "課題",
+      "heimdall": "Heimdall",
+      "workstreams": "作業ストリーム",
+      "bots": "ボット",
+      "avatar": "アバター",
+      "files": "ファイル",
+      "sourceControl": "ソース管理",
+      "checks": "チェック",
+      "agentSessions": "Agent セッション",
+      "loops": "ループ",
+      "sessionInfo": "セッション情報",
+      "ports": "ポート"
+    },
+    "pages": {
+      "tasks": "タスク",
+      "automations": "自動化",
+      "artifacts": "成果物",
+      "skills": "スキル",
+      "plugins": "プラグイン",
+      "mobile": "モバイル"
+    },
+    "slots": {
+      "leftTop": "左上",
+      "leftBottom": "左下",
+      "rightTop": "右上",
+      "rightBottom": "右下",
+      "bottomLeft": "下段左",
+      "bottomRight": "下段右"
+    },
+    "resize": {
+      "leftWidth": "左の列の幅を変更",
+      "rightWidth": "右の列の幅を変更",
+      "leftSplit": "左の列の分割位置を変更",
+      "rightSplit": "右の列の分割位置を変更",
+      "bottomHeight": "下段の高さを変更",
+      "bottomSplit": "下段の分割位置を変更"
+    },
+    "moveTool": "ツールを移動",
+    "openAsPage": "ページとして開く",
+    "hideTool": "ツールを非表示",
+    "closeSlot": "スロットを閉じる",
+    "loadingTool": "ツールを読み込み中",
+    "more": "その他",
+    "folded": "折りたたみ済み（ウィンドウの高さ不足）",
+    "hidden": "非表示",
+    "showTools": "ツールを表示",
+    "showPages": "ページを表示",
+    "reset": "レイアウトをリセット",
+    "moveTo": "移動先",
+    "hideFromStripe": "バーから非表示",
+    "shortcut": "ショートカット…",
+    "leftStripe": "左のバー",
+    "rightStripe": "右のバー",
+    "account": "アカウント",
+    "reloadPanel": "再読み込み",
+    "noMatches": "一致する項目がありません",
+    "chooseProject": "プロジェクトを切り替え",
+    "chooseWorktree": "ワークツリーを切り替え",
+    "shortcutTitle": "{{tool}}のショートカット",
+    "shortcutDescription": "このツールを開閉するショートカットを割り当てます。",
+    "shortcutModifier": "Command、Control、Option のいずれかとキーを押してください。",
+    "shortcutConflict": "そのショートカットはすでに使われています。",
+    "removeShortcut": "ショートカットを削除",
+    "loops": {
+      "start": "ループを開始",
+      "unsupportedHost": "このホストはループの情報を提供していません。",
+      "empty": "実行中のループはありません",
+      "revealFailed": "ループのターミナルを開けませんでした。ループを選択して再試行してください。"
+    }
+  }
+}

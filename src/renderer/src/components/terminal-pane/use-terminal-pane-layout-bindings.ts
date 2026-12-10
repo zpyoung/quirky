@@ -52,8 +52,11 @@ export function useTerminalPaneLayoutBindings(controller: TerminalPaneLayoutCont
       }
 
       if (ptyId) {
+        // a new split is selected before its shell binds, so persistence kept a bound sibling
+        const isManagerActiveLeaf = managerRef.current?.getActivePane()?.leafId === leafId
         setTabLayout(tabId, {
           ...layoutWithoutPtyBindings,
+          ...(isManagerActiveLeaf ? { activeLeafId: leafId } : {}),
           ptyIdsByLeafId: { ...existingBindings, [leafId]: ptyId }
         })
         return

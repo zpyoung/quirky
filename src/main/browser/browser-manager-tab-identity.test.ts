@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   guestSetWindowOpenHandlerMock: vi.fn(),
   guestOpenDevToolsMock: vi.fn(),
   webContentsFromIdMock: vi.fn(),
+  webFrameMainFromIdMock: vi.fn(),
   screenGetCursorScreenPointMock: vi.fn(() => ({ x: 0, y: 0 })),
   openPopupWithOriginBarMock: vi.fn(),
   processUserAgentMode: 'clean',
@@ -24,20 +25,26 @@ vi.mock('electron', () => ({
   shell: { openExternal: mocks.shellOpenExternalMock },
   Menu: { buildFromTemplate: mocks.menuBuildFromTemplateMock },
   screen: { getCursorScreenPoint: mocks.screenGetCursorScreenPointMock },
-  webContents: { fromId: mocks.webContentsFromIdMock }
+  webContents: { fromId: mocks.webContentsFromIdMock },
+  webFrameMain: { fromId: mocks.webFrameMainFromIdMock }
 }))
 vi.mock('./popup-origin-bar-window', () => ({
   openPopupWithOriginBar: mocks.openPopupWithOriginBarMock
 }))
-vi.mock('./browser-process-user-agent', () => ({
+vi.mock('./browser-process-user-agent', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  isBrowserProcessUserAgentInitialized: () => true,
   getBrowserProcessUserAgentIdentity: () => ({
     mode: mocks.processUserAgentMode,
-    userAgent: mocks.processUserAgent
+    userAgent: mocks.processUserAgent,
+    electronUserAgent: NATIVE_UA
   })
 }))
 
+import { BROWSER_GUEST_SUBFRAME_UNLOADED_CHANNEL } from '../../shared/browser-subframe-unload'
 import { browserManager } from './browser-manager'
-import { googleAuthUserAgent } from './browser-google-auth-ua'
+import { installBrowserSessionUserAgentPolicy } from './browser-session-ua'
+import { googleAuthUserAgent } from './browser-site-user-agent'
 import { resetBrowserManagerMocks, resetBrowserManagerState } from './browser-manager-test-harness'
 import {
   createViewportGuestFactory,
@@ -55,9 +62,10 @@ const PRESETS = {
   mobile: { width: 375, height: 667, deviceScaleFactor: 2, mobile: true }
 } as const
 type Preset = keyof typeof PRESETS
+const NATIVE_UA = GUEST_ELECTRON_UA.replace(' quirky/1.0.0', '')
 const MODES = [
   ['clean', GUEST_CLEAN_UA],
-  ['native', GUEST_ELECTRON_UA]
+  ['native', NATIVE_UA]
 ] as const
 const ORDINARY_URL = 'https://example.com/'
 const AUTH_URL = 'https://accounts.google.com/v3/signin/identifier'
@@ -70,8 +78,10 @@ type Observed = {
   requestIdentity: ReturnType<typeof browserManager.resolveBrowserGuestRequestUserAgent>
 }
 
+type OpenedTab = { tab: string; id: number; handle: ViewportGuestHandle }
+
 /** Opens a tab on `url` the way a real load does: did-start-navigation runs before any preset. */
-function openTab(url: string): { tab: string; id: number; handle: ViewportGuestHandle } {
+function openTab(url: string): OpenedTab {
   const id = nextGuestId++
   const tab = `tab-${id}`
   const handle = makeGuest(id, url)
@@ -79,32 +89,18 @@ function openTab(url: string): { tab: string; id: number; handle: ViewportGuestH
   expect(browserManager.registerOffscreenGuest({ browserPageId: tab, webContentsId: id })).toBe(
     true
   )
-  navigate(url)
+  handle.startNavigation(url)
   return { tab, id, handle }
 }
 
-function navigate(url: string, { inPlace = false } = {}): void {
-  const didStartNavigation = mocks.guestOnMock.mock.calls.findLast(
-    ([event]) => event === 'did-start-navigation'
-  )?.[1]
-  expect(didStartNavigation).toBeTypeOf('function')
-  didStartNavigation(null, url, inPlace, true)
-}
-
-function redirectTo(url: string): void {
-  const willRedirect = mocks.guestOnMock.mock.calls.findLast(
-    ([event]) => event === 'will-redirect'
-  )?.[1]
-  willRedirect({ preventDefault: vi.fn() }, url, false, true)
+function redirectTo(handle: ViewportGuestHandle, url: string): void {
+  handle.emit('will-redirect', { preventDefault: vi.fn(), initiator: null }, url, false, true)
 }
 
 // A redirect target that fails: the one failed-load path whose restore could otherwise write the UA.
-function failLoad(url: string): void {
-  redirectTo(url)
-  const didFailLoad = mocks.guestOnMock.mock.calls.findLast(
-    ([event]) => event === 'did-fail-load'
-  )?.[1]
-  didFailLoad(null, -102, 'ERR_CONNECTION_REFUSED', url, true)
+function failLoad(handle: ViewportGuestHandle, url: string): void {
+  redirectTo(handle, url)
+  handle.emit('did-fail-load', {}, -102, 'ERR_CONNECTION_REFUSED', url, true)
 }
 
 function failDeviceMetrics(handle: ViewportGuestHandle): void {
@@ -157,7 +153,7 @@ async function presentWith(url: string, preset: Preset): Promise<Observed> {
 }
 
 // Why: Chromium drops navigator.userAgentData and every sec-ch-ua header for a UA override that
-// carries no userAgentMetadata, so only Firefox (which sends no hints) may stand without it.
+// carries no userAgentMetadata, so only the Google sign-in identity may stand without it.
 function expectClientHintsKept(observed: Observed): void {
   const override = observed.standingOverride
   if (override && override.userAgent !== googleAuthUserAgent()) {
@@ -191,13 +187,12 @@ describe('tab identity ownership', () => {
         const desktop = await presentWith(url, 'desktop')
         expect(desktop).toEqual(none)
         expectClientHintsKept(desktop)
-        const expected =
-          mode === 'clean' && url === AUTH_URL ? googleAuthUserAgent() : processUserAgent
-        expect(desktop.presented).toBe(expected)
-        expect(desktop.requestIdentity.userAgent).toBe(expected)
-        expect(desktop.requestIdentity.kind).toBe(
-          expected === processUserAgent ? 'process' : 'google-auth'
-        )
+        const auth = url === AUTH_URL
+        expect(desktop.presented).toBe(auth ? googleAuthUserAgent() : processUserAgent)
+        expect(desktop.requestIdentity).toEqual({
+          kind: auth ? 'site' : 'process',
+          userAgent: desktop.presented
+        })
       }
     )
 
@@ -211,16 +206,11 @@ describe('tab identity ownership', () => {
       expect(observed.requestIdentity.userAgent).toBe(observed.presented)
     })
 
-    it('keeps the Google sign-in identity ahead of a mobile preset only in clean mode', async () => {
+    it('keeps the Google sign-in identity ahead of a mobile preset', async () => {
       const observed = await presentWith(AUTH_URL, 'mobile')
       expectClientHintsKept(observed)
-      if (mode === 'clean') {
-        expect(observed.presented).toBe(googleAuthUserAgent())
-        expect(observed.requestIdentity.kind).toBe('google-auth')
-      } else {
-        expect(observed.presented).toContain('iPhone')
-        expect(observed.requestIdentity.kind).toBe('mobile')
-      }
+      expect(observed.presented).toBe(googleAuthUserAgent())
+      expect(observed.requestIdentity.kind).toBe('site')
     })
 
     it.each(['desktop', 'none'] as const)(
@@ -239,15 +229,86 @@ describe('tab identity ownership', () => {
     )
   })
 
-  it('never puts the Electron or app tokens on a clean-mode tab under any preset', async () => {
+  it('only intercepts an ordinary Native tab while its viewport emulates a phone', async () => {
+    mocks.processUserAgentMode = 'native'
+    mocks.processUserAgent = GUEST_ELECTRON_UA
+    const opened = openTab(ORDINARY_URL)
+    const onBeforeSendHeaders = vi.fn()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the policy reads only the webRequest listener on the existing guest session.
+    const session = opened.handle.guest.session as Electron.Session
+    Object.assign(session, { webRequest: { onBeforeSendHeaders } })
+    const dispose = installBrowserSessionUserAgentPolicy(session)
+    try {
+      expect(onBeforeSendHeaders).not.toHaveBeenCalled()
+      await browserManager.setViewportOverride(opened.tab, PRESETS.mobile)
+      expect(onBeforeSendHeaders).toHaveBeenLastCalledWith(expect.any(Object), expect.any(Function))
+      await browserManager.setViewportOverride(opened.tab, PRESETS.desktop)
+      expect(onBeforeSendHeaders).toHaveBeenLastCalledWith(null)
+
+      await browserManager.setViewportOverride(opened.tab, PRESETS.mobile)
+      expect(onBeforeSendHeaders).toHaveBeenLastCalledWith(expect.any(Object), expect.any(Function))
+      debuggerDetachHandler(opened.handle)()
+      expect(onBeforeSendHeaders).toHaveBeenLastCalledWith(null)
+    } finally {
+      dispose()
+    }
+  })
+
+  it('keeps the header policy until the last live site iframe is gone', () => {
+    vi.useFakeTimers()
+    mocks.processUserAgentMode = 'native'
+    mocks.processUserAgent = GUEST_ELECTRON_UA
+    const { handle } = openTab(ORDINARY_URL)
+    const onBeforeSendHeaders = vi.fn()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the policy reads only the webRequest listener on this stub.
+    const session = handle.guest.session as Electron.Session
+    Object.assign(session, { webRequest: { onBeforeSendHeaders } })
+    const dispose = installBrowserSessionUserAgentPolicy(session)
+    try {
+      const first = { frameTreeNodeId: 1, detached: false, isDestroyed: () => false }
+      const second = { frameTreeNodeId: 2, detached: false, isDestroyed: () => false }
+      const start = mocks.guestOnMock.mock.calls.find(
+        ([event]) => event === 'did-start-navigation'
+      )?.[1]
+      const listeners = mocks.guestOnMock.mock.calls.filter(([event]) => event === 'ipc-message')
+      start({ frame: first }, 'https://teams.microsoft.com/', false, false)
+      start({ frame: second }, 'https://www.chase.com/', false, false)
+      expect(onBeforeSendHeaders).toHaveBeenLastCalledWith(expect.any(Object), expect.any(Function))
+      vi.runAllTimers()
+
+      first.detached = true
+      for (const [, listener] of listeners) {
+        listener(
+          { sender: handle.guest, senderFrame: null },
+          BROWSER_GUEST_SUBFRAME_UNLOADED_CHANNEL
+        )
+      }
+      vi.runAllTimers()
+      expect(onBeforeSendHeaders).toHaveBeenLastCalledWith(expect.any(Object), expect.any(Function))
+
+      mocks.webFrameMainFromIdMock.mockReturnValueOnce({
+        ...second,
+        origin: 'https://example.com',
+        url: ORDINARY_URL
+      })
+      const commit = mocks.guestOnMock.mock.calls.find(
+        ([event]) => event === 'did-frame-navigate'
+      )?.[1]
+      commit({}, ORDINARY_URL, 200, 'OK', false, 1, 2)
+      expect(onBeforeSendHeaders).toHaveBeenLastCalledWith(null)
+    } finally {
+      dispose()
+      vi.useRealTimers()
+    }
+  })
+
+  it('keeps the Electron and app tokens off a clean-mode tab outside Google sign-in under any preset', async () => {
     mocks.processUserAgentMode = 'clean'
     mocks.processUserAgent = GUEST_CLEAN_UA
-    for (const url of [ORDINARY_URL, AUTH_URL]) {
-      for (const preset of ['none', 'desktop', 'mobile'] as const) {
-        const observed = await presentWith(url, preset)
-        expect(observed.presented).not.toMatch(APP_TOKENS)
-        expect(observed.requestIdentity.userAgent).not.toMatch(APP_TOKENS)
-      }
+    for (const preset of ['none', 'desktop', 'mobile'] as const) {
+      const observed = await presentWith(ORDINARY_URL, preset)
+      expect(observed.presented).not.toMatch(APP_TOKENS)
+      expect(observed.requestIdentity.userAgent).not.toMatch(APP_TOKENS)
     }
   })
 
@@ -294,7 +355,7 @@ describe('tab identity ownership', () => {
     expect(failed.presented).toBe(GUEST_CLEAN_UA)
     expect(failed.standingOverride).toBeNull()
     expect(failed.requestIdentity).toEqual({ kind: 'process', userAgent: GUEST_CLEAN_UA })
-    navigate('https://example.org/')
+    opened.handle.startNavigation('https://example.org/')
     expect((await observe(opened, 'https://example.org/')).presented).toBe(GUEST_CLEAN_UA)
 
     opened.handle.debuggerSendCommand.mockResolvedValue(undefined)
@@ -318,7 +379,7 @@ describe('tab identity ownership', () => {
       const failed = await observe(opened, ORDINARY_URL)
       expect(failed.presented).toContain('iPhone')
       expect(failed.requestIdentity.kind).toBe('mobile')
-      navigate('https://example.org/')
+      opened.handle.startNavigation('https://example.org/')
       const reloaded = await observe(opened, 'https://example.org/')
       expect(reloaded.presented).toContain('iPhone')
       expect(reloaded.requestIdentity.kind).toBe('mobile')
@@ -336,7 +397,7 @@ describe('tab identity ownership', () => {
 
     debuggerDetachHandler(opened.handle)()
     opened.handle.debuggerSendCommand.mockClear()
-    navigate('https://example.org/')
+    opened.handle.startNavigation('https://example.org/')
     const observed = await observe(opened, 'https://example.org/')
     expect(opened.handle.debuggerSendCommand).not.toHaveBeenCalledWith(
       'Emulation.setUserAgentOverride',
@@ -366,7 +427,7 @@ describe('tab identity ownership', () => {
     // Another CDP client (the agent bridge) re-attaches before the preset is sent again.
     opened.handle.debuggerIsAttached.mockReturnValue(true)
     opened.handle.debuggerSendCommand.mockClear()
-    navigate('https://example.org/')
+    opened.handle.startNavigation('https://example.org/')
     const observed = await observe(opened, 'https://example.org/')
     expect(opened.handle.debuggerSendCommand).not.toHaveBeenCalledWith(
       'Emulation.setUserAgentOverride',
@@ -380,14 +441,11 @@ describe('tab identity ownership', () => {
     mocks.processUserAgent = GUEST_CLEAN_UA
     const opened = openTab(AUTH_URL)
     await browserManager.setViewportOverride(opened.tab, PRESETS.desktop)
-    const willRedirect = mocks.guestOnMock.mock.calls.findLast(
-      ([event]) => event === 'will-redirect'
-    )?.[1]
-    willRedirect({ preventDefault: vi.fn() }, ORDINARY_URL, false, true)
-    // The WebContents UA still says Firefox, so clearing here would expose it on an ordinary host.
+    redirectTo(opened.handle, ORDINARY_URL)
+    // The WebContents UA still says the auth identity, so clearing here would expose it on an ordinary host.
     expect((await observe(opened, ORDINARY_URL)).presented).toBe(GUEST_CLEAN_UA)
 
-    navigate('https://example.org/')
+    opened.handle.startNavigation('https://example.org/')
     const healed = await observe(opened, 'https://example.org/')
     expect(healed.presented).toBe(GUEST_CLEAN_UA)
     expect(healed.standingOverride).toBeNull()
@@ -396,13 +454,13 @@ describe('tab identity ownership', () => {
   // Why a table over every entry point: Chromium cancels a redirect, and reloads a loading document,
   // when the WebContents UA changes anywhere but a cross-document navigation start.
   it.each([
-    ['a redirect', () => redirectTo(ORDINARY_URL)],
-    ['a failed load', () => failLoad(ORDINARY_URL)],
-    ['a desktop preset', (tab: string) => browserManager.setViewportOverride(tab, PRESETS.desktop)],
-    ['a mobile preset', (tab: string) => browserManager.setViewportOverride(tab, PRESETS.mobile)],
-    ['clearing a preset', (tab: string) => browserManager.setViewportOverride(tab, null)],
-    ['a same-document navigation', () => navigate(`${AUTH_URL}#step`, { inPlace: true })]
-  ])(
+    ['a redirect', ({ handle }) => redirectTo(handle, ORDINARY_URL)],
+    ['a failed load', ({ handle }) => failLoad(handle, ORDINARY_URL)],
+    ['a desktop preset', ({ tab }) => browserManager.setViewportOverride(tab, PRESETS.desktop)],
+    ['a mobile preset', ({ tab }) => browserManager.setViewportOverride(tab, PRESETS.mobile)],
+    ['clearing a preset', ({ tab }) => browserManager.setViewportOverride(tab, null)],
+    ['a same-document navigation', ({ handle }) => handle.startNavigation(`${AUTH_URL}#step`, true)]
+  ] satisfies [string, (opened: OpenedTab) => unknown][])(
     'writes the WebContents UA only at a cross-document navigation start, not on %s',
     async (_label, act) => {
       mocks.processUserAgentMode = 'clean'
@@ -410,11 +468,11 @@ describe('tab identity ownership', () => {
       const opened = openTab(AUTH_URL)
       expect(opened.handle.guest.setUserAgent).toHaveBeenCalledOnce()
 
-      await act(opened.tab)
+      await act(opened)
       await flushViewportOps()
       expect(opened.handle.guest.setUserAgent).toHaveBeenCalledOnce()
 
-      navigate('https://example.org/')
+      opened.handle.startNavigation('https://example.org/')
       // Synchronous: the write must land inside did-start-navigation, before any await.
       expect(opened.handle.guest.setUserAgent).toHaveBeenCalledTimes(2)
       expect(opened.handle.webContentsUserAgent()).toBe(GUEST_CLEAN_UA)
@@ -427,17 +485,14 @@ describe('tab identity ownership', () => {
     mocks.processUserAgentMode = 'clean'
     mocks.processUserAgent = GUEST_CLEAN_UA
     const opened = openTab(AUTH_URL)
-    const willRedirect = mocks.guestOnMock.mock.calls.findLast(
-      ([event]) => event === 'will-redirect'
-    )?.[1]
-    willRedirect({ preventDefault: vi.fn() }, `${ORDINARY_URL}callback?code=1`, false, true)
+    redirectTo(opened.handle, `${ORDINARY_URL}callback?code=1`)
     await flushViewportOps()
 
-    navigate(`${ORDINARY_URL}callback`, { inPlace: true })
+    opened.handle.startNavigation(`${ORDINARY_URL}callback`, true)
     expect(opened.handle.webContentsUserAgent()).toBe(googleAuthUserAgent())
     expect((await observe(opened, ORDINARY_URL)).presented).toBe(GUEST_CLEAN_UA)
 
-    navigate('https://example.org/')
+    opened.handle.startNavigation('https://example.org/')
     expect(opened.handle.webContentsUserAgent()).toBe(GUEST_CLEAN_UA)
   })
 
@@ -447,22 +502,16 @@ describe('tab identity ownership', () => {
     mocks.processUserAgentMode = 'clean'
     mocks.processUserAgent = GUEST_CLEAN_UA
     const opened = openTab(ORDINARY_URL)
-    navigate(`${ORDINARY_URL}start`)
-    const willRedirect = mocks.guestOnMock.mock.calls.findLast(
-      ([event]) => event === 'will-redirect'
-    )?.[1]
-    willRedirect({ preventDefault: vi.fn() }, AUTH_URL, false, true)
+    opened.handle.startNavigation(`${ORDINARY_URL}start`)
+    redirectTo(opened.handle, AUTH_URL)
     await flushViewportOps()
 
     opened.handle.commitNavigationTo(AUTH_URL)
-    const didFailLoad = mocks.guestOnMock.mock.calls.findLast(
-      ([event]) => event === 'did-fail-load'
-    )?.[1]
-    didFailLoad(null, -102, 'ERR_CONNECTION_REFUSED', AUTH_URL, true)
+    opened.handle.emit('did-fail-load', {}, -102, 'ERR_CONNECTION_REFUSED', AUTH_URL, true)
     expect(opened.handle.webContentsUserAgent()).toBe(GUEST_CLEAN_UA)
     const observed = await observe(opened, AUTH_URL)
     expect(observed.presented).toBe(googleAuthUserAgent())
-    expect(observed.requestIdentity.kind).toBe('google-auth')
+    expect(observed.requestIdentity.kind).toBe('site')
   })
 
   // Why: a debugger that cannot attach (DevTools open on the guest) installs no mobile identity, so
@@ -480,7 +529,7 @@ describe('tab identity ownership', () => {
     await expect(browserManager.setViewportOverride(opened.tab, PRESETS.mobile)).resolves.toBe(
       false
     )
-    navigate('https://example.org/')
+    opened.handle.startNavigation('https://example.org/')
     const observed = await observe(opened, 'https://example.org/')
     expect(observed.presented).toBe(GUEST_CLEAN_UA)
     expect(observed.requestIdentity).toEqual({ kind: 'process', userAgent: GUEST_CLEAN_UA })

@@ -10,6 +10,8 @@ export type NativeChatComposerImageAttachment = {
   pending?: boolean
   /** The file's name while it uploads: a dropped or picked file, not a pasted image. */
   pendingName?: string
+  uploadPercent?: number
+  uploadFailure?: { message: string; retry: () => void }
   /** Set on an image the draft names but can't send: the file to attach again. */
   unavailableName?: string
 }

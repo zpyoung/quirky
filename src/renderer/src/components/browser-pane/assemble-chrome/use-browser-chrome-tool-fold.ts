@@ -1,27 +1,12 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { BROWSER_CHROME_ADDRESS_SLOT_ATTRIBUTE } from './browser-chrome-address-slot'
 
-/**
- * One step of toolbar compaction. Steps apply in this order as the row narrows, so the least-used
- * tools leave first and the page tools the chrome exists for (grab, annotate) leave last.
- */
-export type BrowserChromeFoldStage =
-  | 'import-label'
-  | 'external'
-  | 'devtools'
-  | 'import'
-  | 'draw'
-  | 'grab'
-  | 'annotate'
+/** Compaction stages run in order: pinned extensions fold into ⋯ first, then Annotate drops its label. */
+export type BrowserChromeFoldStage = 'extensions' | 'annotate-label'
 
 export const BROWSER_CHROME_FOLD_ORDER: readonly BrowserChromeFoldStage[] = [
-  'import-label',
-  'external',
-  'devtools',
-  'import',
-  'draw',
-  'grab',
-  'annotate'
+  'extensions',
+  'annotate-label'
 ]
 
 /** Below this the URL stops being readable, so tools fold before the address shrinks further. */

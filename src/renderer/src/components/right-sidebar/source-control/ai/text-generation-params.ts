@@ -6,7 +6,7 @@ import {
 import type { AgentLaunchOptionSelection } from '../../../../../../shared/fork-automation-launch-settings/agent-launch-overrides'
 import { normalizeAgentLaunchOverrides } from '../../../../../../shared/fork-automation-launch-settings/agent-launch-overrides'
 import type { ResolvedSourceControlAiGenerationParams } from '../../../../../../shared/source-control-ai'
-import { resolveSourceControlTextLaunchAgentArgs } from '../../../../../../shared/fork-automation-launch-settings/source-control-text-launch-args'
+import { materializeSourceControlTextGenerationParams } from '../../../../../../shared/fork-automation-launch-settings/source-control-text-launch-args'
 import type { GlobalSettings } from '../../../../../../shared/global-settings-types'
 
 export type CommitMessageGenerationAgentChoice =
@@ -19,7 +19,7 @@ export function buildCommitMessageGenerationParams(args: {
   agentArgs?: string
   launchOptions?: AgentLaunchOptionSelection
   baseParams: ResolvedSourceControlAiGenerationParams | null
-  settings: Pick<GlobalSettings, 'agentCmdOverrides'> | null | undefined
+  settings: Pick<GlobalSettings, 'agentCmdOverrides' | 'agentLaunchDefaults'> | null | undefined
   customAgentCommand?: string
 }): ResolvedSourceControlAiGenerationParams | null {
   if (!args.agentId) {
@@ -43,37 +43,30 @@ export function buildCommitMessageGenerationParams(args: {
   }
   const launchOptions = normalizeAgentLaunchOverrides(args.launchOptions)
   const sameResolvedAgent = args.baseParams?.agentId === args.agentId
-  const recipeModel = launchOptions?.model
+  const defaults = args.settings?.agentLaunchDefaults?.[args.agentId]
   const modelId =
-    recipeModel ??
-    (sameResolvedAgent && args.baseParams?.model
+    sameResolvedAgent && args.baseParams?.model
       ? args.baseParams.model
-      : (capability.models.find((model) => model.id === capability.defaultModelId)?.id ??
-        capability.defaultModelId))
+      : (defaults?.model ?? capability.defaultModelId)
   const model = capability.models.find((candidate) => candidate.id === modelId)
-  const recipeEffort = recipeModel ? launchOptions?.optionValues?.effort : undefined
+  const defaultEffort =
+    !defaults?.model || defaults.model === modelId ? defaults?.optionValues?.effort : undefined
   const thinkingLevel =
-    typeof recipeEffort === 'string'
-      ? recipeEffort
-      : sameResolvedAgent && args.baseParams?.thinkingLevel
-        ? args.baseParams.thinkingLevel
+    sameResolvedAgent && args.baseParams?.thinkingLevel
+      ? args.baseParams.thinkingLevel
+      : typeof defaultEffort === 'string'
+        ? defaultEffort
         : model?.defaultThinkingLevel
   const agentCommandOverride = args.settings?.agentCmdOverrides?.[args.agentId]?.trim()
   const customAgentCommand = args.baseParams?.customAgentCommand ?? args.customAgentCommand
-  const effectiveAgentArgs = resolveSourceControlTextLaunchAgentArgs({
-    agentId: args.agentId,
-    launchOptions,
-    agentArgs: args.agentArgs
-  })
-  return {
+  return materializeSourceControlTextGenerationParams({
     agentId: args.agentId,
     model: modelId,
     ...(thinkingLevel ? { thinkingLevel } : {}),
     commandInputTemplate: args.commandTemplate,
-    ...(effectiveAgentArgs !== undefined ? { agentArgs: effectiveAgentArgs } : {}),
-    recipeAgentArgs: args.agentArgs ?? '',
+    ...(args.agentArgs !== undefined ? { agentArgs: args.agentArgs } : {}),
     ...(launchOptions ? { launchOptions } : {}),
     ...(customAgentCommand ? { customAgentCommand } : {}),
     ...(agentCommandOverride ? { agentCommandOverride } : {})
-  }
+  })
 }

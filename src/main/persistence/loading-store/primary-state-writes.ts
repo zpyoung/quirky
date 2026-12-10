@@ -60,7 +60,10 @@ export class PrimaryStateWriteOperations {
     }
     return enqueuePrimaryStateOperation(this, async () => {
       if (runtime.profileStateAuthority?.asynchronous) {
-        runtime.profileStateAuthority.assertWritable()
+        const admission = runtime.profileStateAuthority.assertWritable()
+        if (admission) {
+          await admission
+        }
       }
       let mutation: DurableProfileStateMutation<T>
       try {

@@ -14,7 +14,8 @@ import {
   installRendererCrashDiagnostics,
   recordRendererCrashBreadcrumb
 } from './lib/crash-diagnostics'
-import { applyDocumentTheme } from './lib/document-theme'
+import { useDocumentAppearance } from './app-shell/use-document-appearance'
+import { paintStoredAppTheme } from './lib/app-theme-paint'
 import { buildAppFontFamily } from './lib/app-font-family'
 import { I18nProvider } from './i18n/I18nProvider'
 import { translate } from './i18n/i18n'
@@ -35,7 +36,7 @@ installRendererCrashDiagnostics('dashboard-popout')
 setReactCommitCascadeRendererSurface('dashboard-popout')
 
 function applyPopoutAppearance(settings: GlobalSettings | null): void {
-  applyDocumentTheme(settings?.theme ?? 'system', { disableTransitions: false })
+  paintStoredAppTheme(settings)
   document.documentElement.style.setProperty(
     '--app-font-family',
     buildAppFontFamily(settings?.appFontFamily)
@@ -62,12 +63,14 @@ if (!rootElement) {
 }
 
 function PopoutSettingsSync(): null {
-  const settings = useAppStore((state) => state.settings)
-
+  useDocumentAppearance(false)
   useEffect(() => {
     let disposed = false
-    // Why: the preview terminal's copy/paste chords honor user keybinding
-    // overrides, which live in a separate file from settings.
+    // Why: the preview terminal's copy/paste chords and the close chord honor user keybinding
+    // overrides, which live in a separate file from settings; main broadcasts edits to every window.
+    const offKeybindingsChanged = window.api.keybindings?.onChanged((snapshot) =>
+      useAppStore.getState().setKeybindingSnapshot(snapshot)
+    )
     void useAppStore.getState().fetchKeybindings()
     const setSettings = (next: GlobalSettings): void => {
       if (!disposed) {
@@ -87,19 +90,9 @@ function PopoutSettingsSync(): null {
     return () => {
       disposed = true
       offChanged()
+      offKeybindingsChanged?.()
     }
   }, [])
-
-  useEffect(() => {
-    applyPopoutAppearance(settings)
-    if (settings?.theme !== 'system') {
-      return
-    }
-    const media = window.matchMedia('(prefers-color-scheme: dark)')
-    const handleChange = (): void => applyDocumentTheme('system')
-    media.addEventListener('change', handleChange)
-    return () => media.removeEventListener('change', handleChange)
-  }, [settings])
 
   return null
 }

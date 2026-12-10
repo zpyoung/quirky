@@ -20,6 +20,8 @@ import {
 } from './worktree-selector-recovery'
 import { selectorAmbiguityRecovery } from './selector-ambiguity-recovery'
 import type { RuntimeRpcFailure } from './runtime-client'
+import { linearNotConnectedRecovery } from './linear-not-connected-recovery'
+import type { RemoteServerSelection } from './remote-server-selection'
 import { RuntimeClientError, RuntimeRpcFailureError } from './runtime/types'
 
 export type CliErrorContext = {
@@ -32,6 +34,8 @@ export type CliErrorContext = {
   repoSelector?: string
   /** True when --environment, --pairing-code, --host runtime:, or their env vars chose a server. */
   remoteServerSelected?: boolean
+  /** How --environment, --pairing-code, --host runtime: or their env vars named that server. */
+  remoteServer?: RemoteServerSelection
   /** Report the stable code in `error.code`; unset, legacy commands keep their original code there. */
   publicContract?: true
 }
@@ -91,6 +95,9 @@ function contextRecovery(
       remoteServerSelected: context.remoteServerSelected
     })
   }
+  if (code === 'linear_not_connected') {
+    return linearNotConnectedRecovery(context.remoteServer)
+  }
   // Why: a paired server's handle sent to this machine reads as a dead terminal, not a missing flag.
   if (
     code === 'terminal_handle_stale' &&
@@ -132,7 +139,11 @@ function formatCliErrorMessage(error: unknown, context: CliErrorContext): string
       nextStepsFromData(mergeContextRecovery(errorData(error), selector))
     )
   }
-  if (error instanceof RuntimeClientError && error.code === 'runtime_unavailable') {
+  if (
+    error instanceof RuntimeClientError &&
+    error.code === 'runtime_unavailable' &&
+    !hasRestartingData(error.data)
+  ) {
     if (hasOrchestrationRequestId(error.data)) {
       return message
     }
@@ -166,6 +177,10 @@ function formatCliErrorMessage(error: unknown, context: CliErrorContext): string
     return formatMessageWithNextSteps(message, nextStepsFromData(error.response.error.data))
   }
   return message
+}
+
+function hasRestartingData(data: unknown): boolean {
+  return data !== null && typeof data === 'object' && 'restarting' in data
 }
 
 function hasOrchestrationRequestId(data: unknown): boolean {

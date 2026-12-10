@@ -7,6 +7,7 @@ import {
   type FileLinkHost
 } from '@/components/terminal-pane/terminal-file-link-target'
 import { createTerminalPathExistenceBatch } from '@/components/terminal-pane/terminal-path-existence-batch'
+import type { TerminalPathExistsCache } from '@/components/terminal-pane/terminal-path-exists-cache'
 import { useAppStore } from '@/store'
 import { routeNativeChatHref } from '../../../../../shared/native-chat-href-routing'
 import { resolveNativeChatFileLink } from '../../native-chat/native-chat-file-link'
@@ -36,13 +37,13 @@ export function useChatMarkdownWiring(tabId: string | undefined): Wiring {
       return { assets: undefined, onOpenLink: () => {} }
     }
     const host: FileLinkHost = {
-      cwd: context.worktreePath,
+      cwd: context.pathBase ?? context.worktreePath,
       worktreeId: context.worktreeId,
       worktreePath: context.worktreePath,
       runtimeEnvironmentId: context.runtimeEnvironmentId
     }
     const pathExists = createTerminalPathExistenceBatch()
-    const existsCache = new Map<string, boolean>()
+    const existsCache: TerminalPathExistsCache = new Map()
     const openFile = (href: string): void => {
       const target = resolveNativeChatFileLink(href, context)
       if (!target) {
@@ -97,7 +98,11 @@ export function useChatMarkdownWiring(tabId: string | undefined): Wiring {
         return
       }
       if (route.kind === 'web' && /^https?:/i.test(route.url)) {
-        const routing = resolveNativeChatHttpLinkRouting(useAppStore.getState(), context.worktreeId)
+        const routing = resolveNativeChatHttpLinkRouting(
+          useAppStore.getState(),
+          context.worktreeId,
+          route.url
+        )
         openNativeChatWebLink(
           route.url,
           { worktreeId: context.worktreeId, sourceOwner: routing.sourceOwner },

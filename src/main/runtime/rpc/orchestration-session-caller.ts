@@ -58,6 +58,7 @@ export const ORCHESTRATION_CALLER_PARAM: Readonly<Record<string, CallerParam>> =
   'orchestration.send': 'from',
   'orchestration.reply': 'from',
   'orchestration.ask': 'from',
+  'orchestration.approvalAnswer': 'from',
   'orchestration.dispatch': 'from',
   'orchestration.gateCreate': 'from',
   'orchestration.gateResolve': 'from',
@@ -101,6 +102,9 @@ export const SESSION_CALLER_ONLY_METHODS: ReadonlySet<string> = new Set([
  */
 export const SESSION_ATTRIBUTED_METHODS: ReadonlySet<string> = new Set(['ask.register'])
 
+// An unverified claim must not fall back to sending as the person or reading their receipt.
+const SESSION_SEND_RECEIPT_METHODS: ReadonlySet<string> = new Set(['agent.send', 'agent.wait'])
+
 export type OrchestrationRequestRoute = {
   /** Set only by the paired WebSocket route: the request came from another host's client. */
   pairedDeviceId?: string
@@ -122,7 +126,8 @@ export function needsOrchestrationCallerResolution(request: RpcRequest): boolean
   if (
     !request.method.startsWith('orchestration.') &&
     !SESSION_CALLER_ONLY_METHODS.has(request.method) &&
-    !SESSION_ATTRIBUTED_METHODS.has(request.method)
+    !SESSION_ATTRIBUTED_METHODS.has(request.method) &&
+    !SESSION_SEND_RECEIPT_METHODS.has(request.method)
   ) {
     return false
   }

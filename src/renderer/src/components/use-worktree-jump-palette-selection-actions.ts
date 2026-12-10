@@ -1,3 +1,4 @@
+import { skipPaletteExitAnimation } from './worktree-jump-palette-exit-animation'
 import { useWorktreeJumpPaletteTaskSelection } from './use-worktree-jump-palette-task-selection'
 import type { WorktreeJumpPaletteTaskSearch } from './use-worktree-jump-palette-task-search'
 import { useCallback } from 'react'
@@ -81,6 +82,7 @@ export function useWorktreeJumpPaletteSelectionActions({
       }
       recordFeatureInteraction('cmd-j-workspace-open')
       skipRestoreFocusRef.current = true
+      skipPaletteExitAnimation()
       closeModal()
       setSelectedItemId('')
       if (!queueWorkspaceActivationTerminalFocus(worktree.id, activation)) {
@@ -112,6 +114,7 @@ export function useWorktreeJumpPaletteSelectionActions({
       }
       recordFeatureInteraction('cmd-j-browser-page-open')
       skipRestoreFocusRef.current = true
+      skipPaletteExitAnimation()
       closeModal()
       setSelectedItemId('')
       requestBrowserFocus({ pageId: activation.pageId, target: activation.focusTarget })
@@ -140,6 +143,7 @@ export function useWorktreeJumpPaletteSelectionActions({
         return
       }
       skipRestoreFocusRef.current = true
+      skipPaletteExitAnimation()
       closeModal()
       setSelectedItemId('')
     },
@@ -167,6 +171,7 @@ export function useWorktreeJumpPaletteSelectionActions({
         return
       }
       skipRestoreFocusRef.current = true
+      skipPaletteExitAnimation()
       closeModal()
       setSelectedItemId('')
     },
@@ -180,6 +185,7 @@ export function useWorktreeJumpPaletteSelectionActions({
         target.sectionId = result.targetSectionId
       }
       skipRestoreFocusRef.current = true
+      skipPaletteExitAnimation()
       closeModal()
       setSelectedItemId('')
       openSettingsTarget(target)
@@ -195,6 +201,7 @@ export function useWorktreeJumpPaletteSelectionActions({
         return
       }
       skipRestoreFocusRef.current = true
+      skipPaletteExitAnimation()
       closeModal()
       setSelectedItemId('')
       const context = buildQuickActionContext()
@@ -230,6 +237,7 @@ export function useWorktreeJumpPaletteSelectionActions({
   const handleSelectProjectTarget = useCallback(
     (result: CmdJProjectSearchResult) => {
       skipRestoreFocusRef.current = true
+      skipPaletteExitAnimation()
       // Why switch: picking a project row explicitly asks to see it in the workspace list.
       useAppStore.getState().setSidebarBody('workspaces')
       revealSidebarRow(result.rowKey, { behavior: 'smooth', highlight: true })

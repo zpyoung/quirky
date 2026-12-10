@@ -1,5 +1,6 @@
 import { stripLeadingAgentTitleDecorationOrEmpty } from '../../../src/shared/agent-title-decoration'
-import { resolveExplicitTerminalTitleAgentType } from '../../../src/shared/terminal-title-agent-type'
+import { agentTypeToIconAgent } from '../../../src/shared/agent-type-icon-agent'
+import { resolveTabAgentFromSignalSnapshot } from '../../../src/shared/tab-agent-from-signals'
 import type { AgentStatusEntry } from '../../../src/shared/agent-status-types'
 import type { TuiAgent } from '../../../src/shared/tui-agent'
 import { isBlankBrowserUrl } from '../browser/browser-url'
@@ -12,16 +13,12 @@ import {
 // Why: tab identity + title cleaning uses the same shared glyph/label maps as
 // desktop, so the two platforms do not drift on which titles identify agents.
 
-/**
- * Resolve which coding agent a mobile terminal tab is running, for its tab
- * icon. Hook-reported `agentType` is the authoritative signal; the OSC title is
- * the fallback for sessions without hook status or a host launch identity.
- * Returns null when no agent is identified (plain shell / unknown), so the tab
- * keeps its text-only label.
- */
 type MobileTerminalTabAgentIdentity = {
   title: string
-  agentStatus?: { agentType?: AgentStatusEntry['agentType'] | null } | null
+  agentStatus?: {
+    agentType?: AgentStatusEntry['agentType'] | null
+    state?: AgentStatusEntry['state']
+  } | null
   launchAgent?: TuiAgent | null
 }
 
@@ -39,14 +36,22 @@ export function resolveMobileTerminalTabOwnedAgentId(
   return null
 }
 
+/**
+ * Resolve which coding agent a mobile terminal tab is running, for its tab icon, with the rule the
+ * desktop tab strip runs. Phones get no process, sleeping-session or sibling signals. Returns null
+ * when no agent is identified, so the tab keeps its text-only label.
+ */
 export function resolveMobileTerminalTabAgentId(
   tab: MobileTerminalTabAgentIdentity
 ): string | null {
-  const ownedAgent = resolveMobileTerminalTabOwnedAgentId(tab)
-  if (ownedAgent) {
-    return ownedAgent
-  }
-  return resolveExplicitTerminalTitleAgentType(tab.title)
+  const status = tab.agentStatus
+  const hookAgent = agentTypeToIconAgent(status?.agentType)
+  return resolveTabAgentFromSignalSnapshot({
+    title: tab.title,
+    hookAgent: status?.state === 'done' ? null : hookAgent,
+    focusedCompletedHookAgent: status?.state === 'done' ? hookAgent : null,
+    launchAgent: tab.launchAgent ?? undefined
+  })
 }
 
 export function getMobileSessionTabTitle(tab: MobileSessionTab): string {

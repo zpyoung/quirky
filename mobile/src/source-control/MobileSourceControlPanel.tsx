@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ActivityIndicator, Pressable, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { colors } from '../theme/mobile-theme'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { connectionRetryAction } from '../transport/connection-retry-action'
 import { useMobileSourceControlState } from './use-mobile-source-control-state'
 import { useMobileSourceControlActionSheet } from './use-mobile-source-control-action-sheet'
@@ -20,6 +21,9 @@ import { useMobilePrSidebarController } from '../session/use-mobile-pr-sidebar-c
 import { prSidebarDetailsNeedFetch } from '../session/mobile-pr-sidebar-state'
 import { MobilePrViewPanelBody } from '../components/pr-sidebar/MobilePrViewPanel'
 import { openMobilePrUrl } from '../components/mobile-pr-url'
+import { buildMobileReviewFileRoute } from './mobile-review-route'
+import { MobileFolderSourceControl } from './MobileFolderSourceControl'
+import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-host'
 
 export type MobileSourceControlPanelProps = {
   hostId: string
@@ -35,7 +39,17 @@ export type MobileSourceControlPanelProps = {
   onOpenedFileDiff?: (relativePath: string) => void
 }
 
-export function MobileSourceControlPanel({
+export function MobileSourceControlPanel(props: MobileSourceControlPanelProps) {
+  const executionHost = useWorkspaceExecutionHost()
+  const source = `${props.hostId}\0${executionHost ?? ''}\0${props.worktreeId}`
+  return props.worktreeId.startsWith('folder:') ? (
+    <MobileFolderSourceControl key={source} {...props} />
+  ) : (
+    <MobileWorktreeSourceControlPanel key={source} {...props} />
+  )
+}
+
+function MobileWorktreeSourceControlPanel({
   hostId,
   worktreeId,
   name = '',
@@ -46,6 +60,7 @@ export function MobileSourceControlPanel({
   onFileOpenStart,
   onOpenedFileDiff
 }: MobileSourceControlPanelProps) {
+  useMobileColorScheme()
   const [activeTab, setActiveTab] = useState<SourceControlHubTab>(initialTab)
   // Track first visit so Changes/History stay mounted (keep scroll) after first open; PR still unmounts when inactive.
   const [visitedTabs, setVisitedTabs] = useState<ReadonlySet<SourceControlHubTab>>(
@@ -215,6 +230,24 @@ export function MobileSourceControlPanel({
     void refetchPr({ includeDetails: false })
   }, [activeTab, isHostedRepo, loadStatus, refetchPr])
 
+  const openCommitFile = useCallback(
+    (commitOid: string, filePath: string) => {
+      router.push(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the builder only emits the declared /h/[hostId]/review/[worktreeId] route.
+        buildMobileReviewFileRoute({
+          hostId,
+          worktreeId,
+          worktreeName: name,
+          filePath,
+          area: 'branch',
+          commitOid,
+          sectionOnly: true
+        }) as Parameters<typeof router.push>[0]
+      )
+    },
+    [hostId, name, router, worktreeId]
+  )
+
   // Embedded mode docks beside the terminal: close the dock instead of popping a route; skip
   // safe-area chrome (the dock column owns it). Two handlers rather than one chosen by mode,
   // because the header renders a Close or a Back and they are not the same control.
@@ -270,7 +303,8 @@ export function MobileSourceControlPanel({
 
   // History only needs the RPC client, so it isn't gated on git.status; Changes/PR need status (branch, files, head).
   const showChanges = ready && (activeTab === 'changes' || visitedTabs.has('changes'))
-  const showHistory = activeTab === 'history' || visitedTabs.has('history')
+  const showHistory =
+    screenState.kind !== 'unavailable' && (activeTab === 'history' || visitedTabs.has('history'))
   // Only mount PR body while active: keep-mounting retained Mermaid WebViews and re-rendered the comment tree per keystroke.
   const showPrBody = ready && activeTab === 'pr'
   const conflictOperation = status?.conflictOperation ?? null
@@ -321,6 +355,7 @@ export function MobileSourceControlPanel({
             client={client}
             connState={connState}
             worktreeId={worktreeId}
+            hostId={hostId}
             branch={prBranch}
             headSha={prHeadSha}
             gitStatus={status}
@@ -344,9 +379,39 @@ export function MobileSourceControlPanel({
             hostId={hostId}
             bottomInset={insets.bottom}
             refreshNonce={historyRefreshNonce}
+            baseRef={
+              branchCompareResult?.summary.status === 'ready'
+                ? branchCompareResult.summary.baseRef
+                : undefined
+            }
+            busy={ioBusy}
+            onUpdateBranch={
+              status?.entries.length === 0 && !hasActiveConflict
+                ? (baseRef) =>
+                    void state
+                      .runGitAction('rebase', 'git.rebaseFromBase', { baseRef })
+                      .then((ok) => {
+                        if (ok) {
+                          setHistoryRefreshNonce((n) => n + 1)
+                        }
+                      })
+                : undefined
+            }
+            onOpenFile={openCommitFile}
+            onPush={
+              status?.upstreamStatus?.hasUpstream && status.upstreamStatus.ahead > 0
+                ? () =>
+                    void state.runGitAction('push', 'git.push', {}).then((ok) => {
+                      if (ok) {
+                        setHistoryRefreshNonce((n) => n + 1)
+                      }
+                    })
+                : undefined
+            }
           />
         </View>
       ) : null}
+      {!showHistory && activeTab === 'history' ? statusGate : null}
 
       <MobileSourceControlModals state={state} actionSheetActions={actionSheetActions} />
     </View>

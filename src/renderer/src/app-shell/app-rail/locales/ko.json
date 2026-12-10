@@ -1,0 +1,76 @@
+{
+  "appRail": {
+    "tools": {
+      "worktrees": "작업 트리",
+      "needsYou": "확인 필요",
+      "issues": "이슈",
+      "heimdall": "Heimdall",
+      "workstreams": "작업 스트림",
+      "bots": "봇",
+      "avatar": "아바타",
+      "files": "파일",
+      "sourceControl": "소스 제어",
+      "checks": "검사",
+      "agentSessions": "에이전트 세션",
+      "loops": "루프",
+      "sessionInfo": "세션 정보",
+      "ports": "포트"
+    },
+    "pages": {
+      "tasks": "작업",
+      "automations": "자동화",
+      "artifacts": "아티팩트",
+      "skills": "스킬",
+      "plugins": "플러그인",
+      "mobile": "모바일"
+    },
+    "slots": {
+      "leftTop": "왼쪽 위",
+      "leftBottom": "왼쪽 아래",
+      "rightTop": "오른쪽 위",
+      "rightBottom": "오른쪽 아래",
+      "bottomLeft": "하단 행 왼쪽",
+      "bottomRight": "하단 행 오른쪽"
+    },
+    "resize": {
+      "leftWidth": "왼쪽 열 크기 조절",
+      "rightWidth": "오른쪽 열 크기 조절",
+      "leftSplit": "왼쪽 열 분할 조절",
+      "rightSplit": "오른쪽 열 분할 조절",
+      "bottomHeight": "하단 행 높이 조절",
+      "bottomSplit": "하단 행 분할 조절"
+    },
+    "moveTool": "도구 이동",
+    "openAsPage": "페이지로 열기",
+    "hideTool": "도구 숨기기",
+    "closeSlot": "슬롯 닫기",
+    "loadingTool": "도구 불러오는 중",
+    "more": "더 보기",
+    "folded": "접힘 (창 높이 부족)",
+    "hidden": "숨김",
+    "showTools": "도구 표시",
+    "showPages": "페이지 표시",
+    "reset": "레이아웃 초기화",
+    "moveTo": "이동 위치",
+    "hideFromStripe": "사이드 바에서 숨기기",
+    "shortcut": "단축키…",
+    "leftStripe": "왼쪽 바",
+    "rightStripe": "오른쪽 바",
+    "account": "계정",
+    "reloadPanel": "다시 로드",
+    "noMatches": "일치하는 항목 없음",
+    "chooseProject": "프로젝트 전환",
+    "chooseWorktree": "작업 트리 전환",
+    "shortcutTitle": "{{tool}} 단축키",
+    "shortcutDescription": "이 도구를 열거나 닫을 단축키를 지정합니다.",
+    "shortcutModifier": "Command, Control 또는 Option과 함께 키를 누르세요.",
+    "shortcutConflict": "이미 할당된 단축키입니다.",
+    "removeShortcut": "단축키 제거",
+    "loops": {
+      "start": "루프 시작",
+      "unsupportedHost": "이 호스트는 루프 정보를 제공하지 않습니다.",
+      "empty": "실행 중인 루프 없음",
+      "revealFailed": "루프 터미널을 열지 못했습니다. 루프를 선택하여 다시 시도하세요."
+    }
+  }
+}

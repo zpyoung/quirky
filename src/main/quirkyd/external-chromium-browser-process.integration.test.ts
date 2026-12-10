@@ -22,7 +22,7 @@ describe('ExternalChromiumBrowserProcess integration', () => {
       const fixturePath = join(root, 'fixture.html')
       await writeFile(
         fixturePath,
-        '<!doctype html><title>External Chromium</title><main>external-ready</main>'
+        '<!doctype html><title>External Chromium</title><main>external-ready</main><input><input id="password" type="password" aria-label="Password" value="private"><a id="extra" onclick="this.textContent = \'done\'">Extra action</a>'
       )
       const provider = await resolveQuirkydBrowserProvider({
         userDataPath: root,
@@ -35,6 +35,7 @@ describe('ExternalChromiumBrowserProcess integration', () => {
           throw new Error('External Chromium provider did not resolve.')
         }
         const commands = provider.factory({
+          getRuntimeId: () => 'fixture-runtime',
           getAgentBrowserBridge: () => null,
           resolveWorktreeSelector: async (selector) => ({ id: selector }),
           resolveBrowserWorkspace: async (selector) => ({ id: selector }),
@@ -70,6 +71,30 @@ describe('ExternalChromiumBrowserProcess integration', () => {
             expression: 'document.querySelector("main")?.textContent'
           })
         ).resolves.toMatchObject({ result: 'external-ready' })
+        const snapshot = await commands.browserSnapshot({ page: 'external-page' })
+        expect(snapshot.snapshot).toContain('textbox "Password"')
+        expect(snapshot.snapshot).toContain('••••••••')
+        expect(snapshot.snapshot).not.toContain('private')
+        expect(snapshot.snapshot).toContain('[selector="#extra"]')
+        await expect(
+          commands.browserGet({ page: 'external-page', what: 'value', selector: '#password' })
+        ).resolves.toEqual({ value: '••••••••' })
+        const page = 'external-page'
+        await expect(commands.browserMouseClick({ page, x: 1.5, y: 2.5 })).resolves.toMatchObject({
+          clicked: { x: 1.5, y: 2.5 }
+        })
+        const inputValue = (): Promise<unknown> =>
+          commands.browserEval({ page, expression: 'document.querySelector("input").value' })
+        for (const text of ['--help', '-x', '--', 'a -- b', '--json --session other']) {
+          await commands.browserFill({ page, element: 'input', value: text })
+          await expect(inputValue()).resolves.toMatchObject({ result: text })
+          await commands.browserFill({ page, element: 'input', value: '' })
+          await commands.browserKeyboardInsertText({ page, text })
+          await expect(inputValue()).resolves.toMatchObject({ result: text })
+          await commands.browserFill({ page, element: 'input', value: '' })
+          await commands.browserType({ page, input: text })
+          await expect(inputValue()).resolves.toMatchObject({ result: text })
+        }
         await expect(
           commands.browserScreenshot({ page: 'external-page', format: 'png' })
         ).resolves.toMatchObject({ data: expect.stringMatching(/\S+/), format: 'png' })

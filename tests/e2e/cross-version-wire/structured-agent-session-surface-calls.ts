@@ -10,6 +10,7 @@ export const ATTENTION_READ = {
   observedCursor: { epoch: 'attention-epoch', sequence: 7 }
 } as const
 export const REWIND_METHOD = 'agentSession.rewind'
+export const FORK_METHOD = 'agentSession.fork'
 export const CONVERSATION_OUTLINE_METHOD = 'agentSession.conversationOutline'
 export const ITEM_DETAIL_METHOD = 'agentSession.item'
 export const STATUS_FEED_METHOD = 'agentSession.subscribeStatus'
@@ -69,6 +70,11 @@ export const STRUCTURED_CALLS: {
     hostMethod: 'queuedMessagesResume',
     result: { ok: true, replayed: false }
   },
+  {
+    method: 'agentSession.queuedMessagesSendAll',
+    hostMethod: 'queuedMessagesSendAll',
+    result: { ok: true, replayed: false }
+  },
   // Editing a queued card in place. Clients call these only on a host advertising
   // `agent-session.queued-message-edit.v1`; an older host answers `method_not_found`.
   {
@@ -85,6 +91,11 @@ export const STRUCTURED_CALLS: {
     method: REWIND_METHOD,
     hostMethod: 'rewind',
     result: { ok: true, replayed: false, value: { itemId: 'item-1', epoch: 'rewound-epoch' } }
+  },
+  {
+    method: 'agentSession.undoRewind',
+    hostMethod: 'undoRewind',
+    result: { ok: false, reason: 'undo-unavailable' }
   },
   {
     method: 'agentSession.rewindCheckpoint',
@@ -251,7 +262,8 @@ export const STRUCTURED_CALLS: {
   // Surfaces added after the cross-version gate was last extended. Bare additions: an older host
   // answers `method_not_found` and the client treats the feature as unavailable. `refusal` marks a
   // method whose declared answer against this stub host is a typed refusal.
-  { method: 'agentSession.fork', hostMethod: null, result: { ok: false, reason: 'failed' } },
+  // The legacy shape still uses this method; completed forks and side questions extend its params.
+  { method: FORK_METHOD, hostMethod: 'getRecord', result: { ok: false, reason: 'failed' } },
   {
     method: 'agentSession.queuedMessageMove',
     hostMethod: 'queuedMessageMove',

@@ -22,13 +22,18 @@ export function needsYouCountLabel(count: number): string {
  * anything waits, quiet at zero; it opens the Needs you panel, and a second click closes it. It
  * also keeps every host's list streaming for the life of the window.
  */
-export function NeedsYouTitlebarCount(): React.JSX.Element | null {
+export function NeedsYouTitlebarCount({
+  railOpen,
+  onToggle
+}: { railOpen?: boolean; onToggle?: () => void } = {}): React.JSX.Element | null {
   useNeedsYouSync()
   const available = useNeedsYouAvailable()
   const count = useNeedsYouCount()
-  const open = useAppStore(
-    (state) => state.rightSidebarOpen && state.rightSidebarTab === 'needs-you'
+  const sidebarOpen = useAppStore(
+    (state) =>
+      railOpen === undefined && state.rightSidebarOpen && state.rightSidebarTab === 'needs-you'
   )
+  const open = railOpen ?? sidebarOpen
   if (!available) {
     return null
   }
@@ -43,7 +48,7 @@ export function NeedsYouTitlebarCount(): React.JSX.Element | null {
           aria-pressed={open}
           data-needs-you-titlebar-count=""
           data-count={count}
-          onClick={toggleNeedsYouTab}
+          onClick={onToggle ?? toggleNeedsYouTab}
         >
           <span
             className={cn(

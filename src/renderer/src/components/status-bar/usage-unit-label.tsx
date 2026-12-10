@@ -31,17 +31,19 @@ export function getUsageUnitLabelState(
 /** Stays measurable while collapsed so the density calculation remains stable. */
 export function UsageUnitLabel({
   collapsed,
-  display
+  display,
+  compact = false
 }: {
   collapsed: boolean
   display: UsagePercentageDisplay
+  compact?: boolean
 }): React.JSX.Element {
   return (
     <span
       data-usage-unit
       data-usage-collapsed={collapsed}
       aria-hidden={collapsed}
-      className="text-muted-foreground data-[usage-collapsed=true]:invisible data-[usage-collapsed=true]:absolute"
+      className={`${compact ? 'border-r border-border pr-2 ' : ''}text-muted-foreground data-[usage-collapsed=true]:invisible data-[usage-collapsed=true]:absolute`}
     >
       {display === 'used'
         ? translate('auto.components.status.bar.usageUnitLabel.used', 'Used')

@@ -9,6 +9,7 @@ import type { NeedsYouActionOutcome, NeedsYouAnswer } from './needs-you-operatio
 import { needsYouSourceTarget, type NeedsYouSourceTarget } from './needs-you-source-target'
 import { needsYouStyles as styles } from './needs-you-styles'
 import type { NeedsYouItemRow } from './needs-you-view'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 
 const CANCEL_LABELS: Partial<Record<InboxItemKind, string>> = {
   ask: 'Cancel the question',
@@ -94,6 +95,7 @@ export function NeedsYouRow({
   onLayoutY: (y: number) => void
   onAnswerFocusChange?: (focused: boolean) => void
 }) {
+  useMobileColorScheme()
   const { item } = row
   const [busy, setBusy] = useState(false)
   const [outcome, setOutcome] = useState<{ tone: 'message' | 'error'; text: string } | null>(null)

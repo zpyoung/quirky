@@ -5,7 +5,10 @@ import {
   resolveTabTitleAfterPaneClose,
   shouldClearLaunchAgentForClosedPane
 } from './terminal-pane-close-identity'
-import { reportActiveRendererPtyForPane } from './terminal-pane-lifecycle-primitives'
+import {
+  reportActiveRendererPtyForPane,
+  syncPaneOutputCadences
+} from './terminal-pane-lifecycle-primitives'
 import {
   retireMountedTerminalPaneSurface,
   suppressIntentionalPaneCloseExit
@@ -15,6 +18,7 @@ import {
   discardDeferredSplitPaneHandoffForKey
 } from './deferred-split-pane-handoff'
 import type { PaneClosedHandlerContext } from './terminal-pane-mount-context'
+import { clearTerminalFontSizeOverride } from './terminal-font-size-overrides'
 import { pruneTerminalDockPaneKeysEverywhere } from './fork-terminal-dock/terminal-pane-dock-prune'
 import { notifyTerminalDockPaneRetired } from './fork-terminal-dock/terminal-dock-controller-bridge'
 
@@ -33,7 +37,6 @@ export function createTerminalPaneClosedHandler(
       paneCwdRef,
       paneTransportsRef,
       panePtyBindingsRef,
-      paneFontSizesRef,
       replayingPanesRef,
       clearRuntimePaneTitle,
       syncPanePtyLayoutBinding,
@@ -151,7 +154,9 @@ export function createTerminalPaneClosedHandler(
       paneTransportsRef.current.delete(paneId)
     }
     clearRuntimePaneTitle(tabId, paneId)
-    paneFontSizesRef.current.delete(paneId)
+    if (leafId && closedPane?.reason === 'close') {
+      clearTerminalFontSizeOverride(leafId)
+    }
     replayingPanesRef.current.delete(paneId)
     refs.restoredViewportBlankingPanesRef.current.delete(paneId)
     setPaneTitles((current) => {
@@ -172,6 +177,7 @@ export function createTerminalPaneClosedHandler(
     const activePane = managerRef.current?.getActivePane()
     if (activePane) {
       reportActiveRendererPtyForPane(paneTransportsRef.current, activePane.id)
+      syncPaneOutputCadences(panePtyBindingsRef.current)
       const paneTitles = useAppStore.getState().runtimePaneTitlesByTabId[tabId] ?? {}
       updateTabTitle(tabId, resolveTabTitleAfterPaneClose(paneTitles, activePane.id))
     }

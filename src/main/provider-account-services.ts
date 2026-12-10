@@ -52,6 +52,11 @@ export function createProviderAccountServices(
   // usage fetch must read the WSL-side credentials when that's the configured runtime (#12370).
   rateLimits.setKimiHomeResolver(() => resolveKimiHome(getKimiRuntimeTarget(store.getSettings())))
   rateLimits.setClaudeFetchTarget(getInitialClaudeRateLimitTarget(store.getSettings()))
+  const applyClaudeUsagePolling = (enabled: boolean | undefined): void => {
+    void rateLimits.setClaudeOAuthUsageEnabled(enabled !== false).catch((error: unknown) => {
+      console.warn('[rate-limits] Failed to apply Claude polling preference:', error)
+    })
+  }
   const syncAccountRuntimeTargets = createAccountRuntimeTargetSettingsSync(
     rateLimits,
     store.getSettings()
@@ -61,6 +66,9 @@ export function createProviderAccountServices(
     void syncAccountRuntimeTargets(updates, settings).catch((error) =>
       console.warn('[rate-limits] Failed to apply account runtime target:', error)
     )
+    if ('claudeOAuthUsageEnabled' in updates) {
+      applyClaudeUsagePolling(settings.claudeOAuthUsageEnabled)
+    }
     if ('opencodeSessionCookie' in updates || 'opencodeWorkspaceId' in updates) {
       rateLimits.invalidateOpenCodeGoCredentialState()
       void rateLimits.refresh().catch((error: unknown) => {
@@ -167,5 +175,8 @@ export function createProviderAccountServices(
         }
       }))
   })
+  applyClaudeUsagePolling(store.getSettings().claudeOAuthUsageEnabled)
+  // Why: every host runs the poll timer; ticks fetch only while a window or remote reader watches.
+  rateLimits.start({ fetchImmediately: false })
   return { rateLimits, codexRuntimeHome, codexAccounts, claudeRuntimeAuth, claudeAccounts }
 }

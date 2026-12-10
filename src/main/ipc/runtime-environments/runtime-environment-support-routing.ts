@@ -7,7 +7,7 @@ import type {
 } from '../../../shared/runtime-rpc-envelope'
 import type { KnownRuntimeEnvironment } from '../../../shared/runtime-environments'
 import { getPreferredPairedRuntimeConnection } from '../../../shared/runtime-environments'
-import { markEnvironmentUsed, resolveEnvironment } from '../../../shared/runtime-environment-store'
+import { resolveEnvironment } from '../../../shared/runtime-environment-store'
 import { recordRuntimeEnvironmentUsage } from './runtime-environment-usage-record'
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../shared/electron-remote-runtime-client-capabilities'
 import {
@@ -90,6 +90,19 @@ export function executeSupportRoutedCall(args: {
   envelope?: RuntimeOrchestrationEnvelope
   signal?: AbortSignal
 }): Promise<RuntimeRpcResponse<unknown>> {
+  const sendOneShot = (route: SupportRoute): Promise<RuntimeRpcResponse<unknown>> =>
+    args.expectedRuntimeId !== undefined
+      ? sendSupportRoutedCallOnRuntime(route, args, args.expectedRuntimeId, 'one-shot')
+      : sendRemoteRuntimeRequestAbortable(
+          route.connection,
+          args.method,
+          args.params,
+          args.timeoutMs,
+          args.envelope,
+          args.signal,
+          ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES
+        )
+
   return routeRuntimeEnvironmentCallBySupport({
     userDataPath: args.userDataPath,
     initialEnvironment: args.environment,
@@ -98,33 +111,26 @@ export function executeSupportRoutedCall(args: {
     expectedPairingRevision: args.expectedPairingRevision,
     expectedRuntimeId: args.expectedRuntimeId,
     signal: args.signal,
-    supported: (route) =>
-      args.expectedRuntimeId !== undefined
-        ? sendSupportRoutedCallOnRuntime(route, args, args.expectedRuntimeId, 'shared')
-        : sendRemoteRuntimeSharedControlRequestAbortable(
-            route.environment.id,
-            route.connection,
-            args.method,
-            args.params,
-            args.timeoutMs,
-            args.envelope,
-            args.signal
-          ),
-    unsupported: (route) =>
-      args.expectedRuntimeId !== undefined
-        ? sendSupportRoutedCallOnRuntime(route, args, args.expectedRuntimeId, 'one-shot')
-        : sendRemoteRuntimeRequestAbortable(
-            route.connection,
-            args.method,
-            args.params,
-            args.timeoutMs,
-            args.envelope,
-            args.signal,
-            ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES
-          ),
+    // Aborting a shared request only drops its local reply; Grab must release the host picker.
+    supported:
+      args.method === 'browser.grab.await'
+        ? sendOneShot
+        : (route) =>
+            args.expectedRuntimeId !== undefined
+              ? sendSupportRoutedCallOnRuntime(route, args, args.expectedRuntimeId, 'shared')
+              : sendRemoteRuntimeSharedControlRequestAbortable(
+                  route.environment.id,
+                  route.connection,
+                  args.method,
+                  args.params,
+                  args.timeoutMs,
+                  args.envelope,
+                  args.signal
+                ),
+    unsupported: sendOneShot,
     markUsed: (environmentId, response) => {
       if (response.ok) {
-        markEnvironmentUsed(args.userDataPath, environmentId, {
+        recordRuntimeEnvironmentUsage(args.userDataPath, environmentId, {
           runtimeId: response._meta.runtimeId
         })
       }

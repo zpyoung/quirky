@@ -1,18 +1,16 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { RuntimeClientEvent } from '../../../../shared/runtime-client-events'
 import type { QuirkyRuntimeService } from '../../quirky-runtime'
-import {
-  eraseRpcMethods,
-  isStreamingMethod,
-  type RpcContext,
-  type RpcStreamingMethod
-} from '../core'
+import { eraseRpcMethods, isStreamingMethod, type RpcContext } from '../core'
 // Why: importing client-events directly trips its module-init cycle through ipc/ssh; the index resolves it.
 import { ALL_RPC_METHODS } from './index'
 
 const subscribeMethod = eraseRpcMethods(ALL_RPC_METHODS).find(
-  (method) => method.name === 'runtime.clientEvents.subscribe' && isStreamingMethod(method)
-) as RpcStreamingMethod
+  (method) => method.name === 'runtime.clientEvents.subscribe'
+)
+if (!subscribeMethod || !isStreamingMethod(subscribeMethod)) {
+  throw new Error('runtime.clientEvents.subscribe must be registered as a streaming method')
+}
 
 function makeRuntime(): {
   runtime: QuirkyRuntimeService
@@ -41,7 +39,7 @@ describe('runtime.clientEvents.subscribe', () => {
     const { runtime, onClientEvent, cleanups } = makeRuntime()
 
     const done = subscribeMethod.handler(
-      undefined,
+      subscribeMethod.params?.parse(undefined),
       { runtime, connectionId: 'conn-1', clientKind: 'mobile' } as RpcContext,
       () => {}
     )
@@ -57,7 +55,7 @@ describe('runtime.clientEvents.subscribe', () => {
     const { runtime, onClientEvent, cleanups } = makeRuntime()
 
     const done = subscribeMethod.handler(
-      undefined,
+      subscribeMethod.params?.parse(undefined),
       { runtime, connectionId: 'conn-1' } as RpcContext,
       () => {}
     )

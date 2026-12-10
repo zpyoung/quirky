@@ -22,7 +22,8 @@ export function buildInterfaceSettingsSections({
   isWebClient,
   hostQueuesMessages,
   managedBrowserCreationEnabled,
-  mobileEmulatorCreationEnabled
+  mobileEmulatorCreationEnabled,
+  showWorkspaceCardLayout
 }: SettingsNavigationBuildOptions): SettingsNavSection[] {
   const showDesktopOnlySettings = !isWebClient
   return [
@@ -37,7 +38,8 @@ export function buildInterfaceSettingsSections({
       searchEntries: getAppearancePaneSearchEntries({
         showDesktopThemeImports: showDesktopOnlySettings,
         showSystemTray: showDesktopOnlySettings && isWindows,
-        showMenuBarIcon: showDesktopOnlySettings && isMac
+        showMenuBarIcon: showDesktopOnlySettings && isMac,
+        showWorkspaceCardLayout
       }),
       group: 'interface'
     },

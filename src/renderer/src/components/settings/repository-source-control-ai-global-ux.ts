@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { AgentLaunchOptionSelection } from '../../../../shared/fork-automation-launch-settings/agent-launch-overrides'
 import type { GlobalSettings } from '../../../../shared/global-settings-types'
+import type { CustomAgentId } from '../../../../shared/commit-message-agent-spec'
 import type { TuiAgent } from '../../../../shared/tui-agent'
-import { CUSTOM_AGENT_ID } from '../../../../shared/commit-message-agent-spec'
 import type {
   RepoSourceControlAiOverrides,
   SourceControlAiSettings
@@ -30,7 +30,6 @@ import {
 import { toRepoActionLaunchOptions } from './fork-automation-launch-settings/repository-source-control-ai-action-draft'
 import {
   ACTION_MODE_INHERIT,
-  DEFAULT_AGENT_VALUE,
   readInheritedCommandTemplate
 } from './repository-source-control-ai-labels'
 import { createRepoAiPersistQueue } from './repository-source-control-ai-persist-queue'
@@ -208,19 +207,20 @@ export function useRepositorySourceControlAiGlobalUx({
     persist((base) => withRepoAiActionMode(base, settings, actionId, nextMode))
   }
 
-  const updateActionAgent = (actionId: SourceControlActionId, value: string): void => {
-    const agentId =
-      value === DEFAULT_AGENT_VALUE
-        ? null
-        : value === CUSTOM_AGENT_ID
-          ? CUSTOM_AGENT_ID
-          : (value as TuiAgent)
+  const updateActionAgent = (
+    actionId: SourceControlActionId,
+    agentId: TuiAgent | CustomAgentId | null,
+    options?: AgentLaunchOptionSelection
+  ): void => {
+    const launchOptions = options ? toRepoActionLaunchOptions(options) : null
     setActionTextDrafts((current) => {
       const draft = current[actionId]
-      return draft ? { ...current, [actionId]: { ...draft, launchOptions: null } } : current
+      return draft ? { ...current, [actionId]: { ...draft, launchOptions } } : current
     })
-    commitImmediate(withRepoAiActionAgent(immediateRepoAiRef.current, settings, actionId, agentId))
-    persist((base) => withRepoAiActionAgent(base, settings, actionId, agentId))
+    commitImmediate(
+      withRepoAiActionAgent(immediateRepoAiRef.current, settings, actionId, agentId, launchOptions)
+    )
+    persist((base) => withRepoAiActionAgent(base, settings, actionId, agentId, launchOptions))
   }
 
   const updateActionTemplate = (actionId: SourceControlActionId, value: string): void => {
@@ -253,9 +253,7 @@ export function useRepositorySourceControlAiGlobalUx({
       const draft =
         current[actionId] ?? readActionRecipeTextDraft(immediateRepoAiRef.current, actionId)
       const currentTemplate =
-        draft.commandInputTemplate.length > 0
-          ? draft.commandInputTemplate
-          : readInheritedCommandTemplate(source, actionId)
+        draft.commandInputTemplate ?? readInheritedCommandTemplate(source, actionId)
       const separator = currentTemplate.endsWith('\n') || currentTemplate.length === 0 ? '' : ' '
       return patchActionTextDraft(current, immediateRepoAiRef.current, actionId, {
         commandInputTemplate: `${currentTemplate}${separator}{${variable}}`

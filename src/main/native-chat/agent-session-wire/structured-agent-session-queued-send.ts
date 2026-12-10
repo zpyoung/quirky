@@ -2,6 +2,7 @@
 // accepted turn lifts a paused queue (`queued-message-pause.ts`), not anything here.
 
 import type { AgentSessionSendResult } from '../../../shared/agent-session-wire'
+import type { StructuredAgentSessionSendControl } from '../../../shared/structured-agent-session-send-mutation'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session-journal-types'
 import type { StructuredAgentSessionMutationContext } from './structured-agent-session-host-mutations'
 import { maybeQueueStructuredAgentSessionSend } from './structured-agent-session-queued-messages'
@@ -14,10 +15,12 @@ export async function runQueueableStructuredAgentSessionSend(
     envelope: { clientOperationId: string }
     body: AgentJournalMessageItem
     delivery?: 'queue-if-active'
+    queuedAgent?: StructuredAgentSessionSendControl['queuedAgent']
     queuedImageCards?: boolean
     options?: Readonly<Record<string, string>>
     userSend?: true
     personsMessage?: true
+    beforeRun?: () => void
   },
   immediate: () => Promise<TurnOutcome<AgentSessionSendResult>>
 ): Promise<TurnOutcome<AgentSessionSendResult>> {

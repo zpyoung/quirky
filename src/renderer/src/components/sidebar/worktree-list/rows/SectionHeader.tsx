@@ -10,8 +10,12 @@ import { RepoForkIndicator } from '@/components/repo/repo-fork-indicator'
 import type { FolderWorkspacePathStatus } from '../../../../../../shared/folder-workspace-path-status'
 import { isConfirmedStaleFolderPathStatus } from '../../../../../../shared/folder-workspace-path-status'
 import type { ProjectGroup } from '../../../../../../shared/project-group-types'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host'
+import {
+  getRepoExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host'
 import { getProjectGroupHostId } from '@/store/slices/project-group-owner-routing'
+import { refreshFolderProjectGroup } from './project-group-folder-refresh'
 import type {
   WorkspaceStatus,
   WorkspaceStatusDefinition
@@ -53,6 +57,8 @@ import { CollapsedProjectGroupAttention } from '../../workspace-attention/Folded
 
 export type SectionHeaderRowContext = {
   groupBy: WorktreeGroupBy
+  activeWorktreeId?: string | null
+  activeWorkspaceExecutionHostId?: ExecutionHostId | null
   projectHeaderHostContexts?: ReadonlyMap<string, ProjectHeaderHostContext>
   collapsedGroups: Set<string>
   workspaceStatuses: readonly WorkspaceStatusDefinition[]
@@ -104,6 +110,13 @@ export function renderWorktreeSectionHeaderRow(args: {
   const isProjectGroupHeader = ctx.groupBy === 'repo' && row.projectGroup !== undefined
   const headerRepo = isRepoHeader ? row.repo : undefined
   const projectIdForHeader = headerRepo?.id
+  const isCurrentProject = Boolean(
+    headerRepo &&
+    ctx.activeWorktreeId &&
+    row.worktreeIds?.includes(ctx.activeWorktreeId) &&
+    (ctx.activeWorkspaceExecutionHostId == null ||
+      (row.hostId ?? getRepoExecutionHostId(headerRepo)) === ctx.activeWorkspaceExecutionHostId)
+  )
   const projectGroupIdForHeader =
     isProjectGroupHeader && !row.repo && typeof row.projectGroup?.id === 'string'
       ? row.projectGroup.id
@@ -227,6 +240,8 @@ export function renderWorktreeSectionHeaderRow(args: {
           tabIndex={0}
           aria-label={hostContext ? `${label} — ${hostContext.label}` : undefined}
           aria-expanded={showHeaderCollapseAffordance ? !isHeaderCollapsed : undefined}
+          aria-current={isCurrentProject || undefined}
+          data-current={isCurrentProject || undefined}
           data-repo-header-id={projectIdForHeader}
           data-repo-header-index={repoHeaderIndex}
           data-repo-header-bucket={repoHeaderBucketKey}
@@ -255,6 +270,8 @@ export function renderWorktreeSectionHeaderRow(args: {
             // actions use cursor-pointer so … / + never look reorderable.
             'group relative flex h-6 w-full items-center gap-1.5 pr-2 text-left transition-all',
             !(isDraggableRepoHeader || isDraggableProjectGroupHeader) && 'cursor-pointer',
+            isCurrentProject &&
+              'rounded-md bg-worktree-sidebar-accent text-worktree-sidebar-accent-foreground',
             ctx.highlightedRevealRowKey === row.key &&
               'rounded-md bg-worktree-sidebar-accent ring-1 ring-worktree-sidebar-ring/50',
             (isDraggingThis || isDraggingThisProjectGroup) &&
@@ -397,10 +414,24 @@ export function renderWorktreeSectionHeaderRow(args: {
                 hostId={projectGroupHostIdForHeader}
                 label={label}
                 onRename={ctx.onRenameProjectGroup}
+                scriptGroup={projectGroupForHeader}
+                orderableGroup={
+                  ctx.headerDrag.canReorderRepoHeaders && !projectGroupForHeader?.parentGroupId
+                    ? projectGroupForHeader
+                    : undefined
+                }
                 onDelete={ctx.onDeleteProjectGroup}
                 onOpenIssues={
                   projectGroupForHeader
                     ? () => ctx.onOpenGroupIssues(projectGroupForHeader)
+                    : undefined
+                }
+                onRefresh={
+                  projectGroupForHeader?.createdFrom === 'folder-scan' &&
+                  (projectGroupHostIdForHeader === 'local' ||
+                    projectGroupHostIdForHeader?.startsWith('runtime:')) &&
+                  projectGroupForHeader.parentPath
+                    ? () => void refreshFolderProjectGroup(projectGroupForHeader)
                     : undefined
                 }
               />

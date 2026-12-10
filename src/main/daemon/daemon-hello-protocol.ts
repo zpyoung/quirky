@@ -16,6 +16,10 @@ export type DaemonEndpointIdentity = {
   entryPath?: string
   appVersion?: string
   spawnerExecPath?: string
+  providerRelay?: true
+  providerRelayKeep?: true
+  /** Retains the latest ACP prompt's response metadata when requested at spawn. */
+  providerRelayAcp?: true
 }
 
 export type HelloResponse = {
@@ -25,4 +29,6 @@ export type HelloResponse = {
   daemonIdentity?: DaemonEndpointIdentity
   /** Echoed only when the daemon switches this stream socket to that framing after this line. */
   streamFraming?: string
+  /** Advertised on the control connection: getSnapshot accepts `visibleProjection`. */
+  visibleProjectionSnapshots?: true
 }

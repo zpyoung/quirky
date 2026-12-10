@@ -73,12 +73,32 @@ export function getClientCreationActionPolicy(
   state: AppState,
   worktreeId: string | null
 ): ClientCreationActionPolicy {
+  return worktreeId
+    ? getWorkspaceClientCreationActionPolicy(state, worktreeId)
+    : creationPolicyForRuntime(
+        state,
+        state.settings?.activeRuntimeEnvironmentId?.trim() ?? null,
+        false
+      )
+}
+
+export function getWorkspaceClientCreationActionPolicy(
+  state: AppState,
+  worktreeId: string
+): ClientCreationActionPolicy {
   const floatingWorkspace = worktreeId === FLOATING_TERMINAL_WORKTREE_ID
-  const runtimeEnvironmentId = floatingWorkspace
-    ? null
-    : worktreeId
-      ? runtimeEnvironmentIdWithLegacyFallbackUnlessTwin(state, worktreeId)
-      : (state.settings?.activeRuntimeEnvironmentId?.trim() ?? null)
+  return creationPolicyForRuntime(
+    state,
+    floatingWorkspace ? null : runtimeEnvironmentIdWithLegacyFallbackUnlessTwin(state, worktreeId),
+    floatingWorkspace
+  )
+}
+
+function creationPolicyForRuntime(
+  state: AppState,
+  runtimeEnvironmentId: string | null,
+  floatingWorkspace: boolean
+): ClientCreationActionPolicy {
   const runtimeStatus = runtimeEnvironmentId
     ? (state.runtimeStatusByEnvironmentId?.get(runtimeEnvironmentId)?.status ?? null)
     : null
@@ -120,7 +140,8 @@ export type RuntimeBrowserHostingState = {
  */
 export function runtimeHostsPagesOnThisDesktop(
   state: RuntimeBrowserHostingState,
-  runtimeEnvironmentId: string
+  runtimeEnvironmentId: string,
+  preference?: 'client'
 ): boolean {
   if (isPairedWebClientWindow()) {
     return false
@@ -132,7 +153,7 @@ export function runtimeHostsPagesOnThisDesktop(
   const status = state.runtimeStatusByEnvironmentId?.get(runtimeEnvironmentId)?.status
   return expectsBrowserClientHosting({
     enabled: state.settings?.browserClientHostedRemoteEnabled !== false,
-    preference: undefined,
+    preference,
     deviceScope: status?.deviceScope,
     capabilities: status?.capabilities
   })

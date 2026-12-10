@@ -28,6 +28,7 @@ export async function linkMissingCodexSessionRollouts(args: {
   sourceCodexHomePaths: readonly string[]
   targetCodexHomePath: string
   shouldStop?: () => boolean
+  hardlinkOnly?: boolean
 }): Promise<CodexSessionLinkPass> {
   const pass: CodexSessionLinkPass = {
     scannedFiles: 0,
@@ -42,7 +43,8 @@ export async function linkMissingCodexSessionRollouts(args: {
       sourceRoots,
       join(args.targetCodexHomePath, 'sessions'),
       args.shouldStop ?? (() => false),
-      pass
+      pass,
+      args.hardlinkOnly === true
     ).visit([])
   }
   return pass
@@ -57,7 +59,8 @@ class RolloutLinkWalk {
     private readonly sourceRoots: readonly string[],
     private readonly targetRoot: string,
     private readonly shouldStop: () => boolean,
-    private readonly pass: CodexSessionLinkPass
+    private readonly pass: CodexSessionLinkPass,
+    private readonly hardlinkOnly: boolean
   ) {}
 
   async visit(relativeParts: readonly string[]): Promise<void> {
@@ -151,7 +154,11 @@ class RolloutLinkWalk {
   ): Promise<'linked' | 'existing' | 'failed'> {
     let outcome: 'linked' | 'existing' | 'failed' = 'failed'
     for (const sourceDir of sourceDirs) {
-      outcome = await linkCodexSessionFileAsync(join(sourceDir, name), join(targetDir, name))
+      outcome = await linkCodexSessionFileAsync(
+        join(sourceDir, name),
+        join(targetDir, name),
+        this.hardlinkOnly
+      )
       if (outcome === 'existing' && !(await isTargetPresent(join(targetDir, name)))) {
         // A dangling link another writer made after the listing is not readable history.
         return 'failed'

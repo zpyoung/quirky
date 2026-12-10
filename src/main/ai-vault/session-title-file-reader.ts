@@ -5,6 +5,7 @@ import {
   type AiVaultSessionTitleRequest,
   type AiVaultSessionTitlesResult
 } from '../../shared/ai-vault-session-title'
+import { generatedSessionTitle } from './session-scanner-accumulator'
 import { parseAgentSessionFileCached } from './session-scanner-parse-cache'
 
 const TITLE_PARSE_CONCURRENCY = 4
@@ -58,7 +59,8 @@ async function readOneTitle(
     const title = {
       agent: request.agent,
       sessionId: request.sessionId,
-      title: session.title.trim()
+      title: session.title.trim(),
+      ...(session.titleKind ? { kind: session.titleKind } : {})
     }
     cache?.set(title)
     return title
@@ -86,5 +88,11 @@ export async function readAiVaultSessionTitlesFromFiles(
   await Promise.all(
     Array.from({ length: Math.min(TITLE_PARSE_CONCURRENCY, bounded.length) }, parseNext)
   )
-  return { titles: resolved.filter((title): title is AiVaultSessionTitle => title !== null) }
+  return {
+    titles: resolved.filter(
+      (title): title is AiVaultSessionTitle =>
+        // history's "<Agent> <id prefix>" placeholder names nothing; the tab keeps the agent's live title
+        title !== null && title.title !== generatedSessionTitle(title.agent, title.sessionId)
+    )
+  }
 }

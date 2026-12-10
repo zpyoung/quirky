@@ -18,8 +18,10 @@ export const KEYBINDING_DEFINITION_CORE_1: readonly KeybindingDefinition[] = [
     group: 'Global',
     scope: 'global',
     searchKeywords: ['shortcut', 'settings', 'preferences'],
-    // Leave Cmd/Ctrl+, to terminal apps such as Codex unless the user opts in.
-    defaultBindings: platformBindings([]),
+    // macOS convention: ⌘, opens Settings; keep Ctrl+, on Windows/Linux for terminal apps such as Codex.
+    defaultBindings: { darwin: ['Mod+Comma'], linux: [], win32: [] },
+    // Why: ⌘, was unbound until now, so a user may have assigned it to another action.
+    implicitDefaultYields: true,
     conflictGroup: 'menu'
   },
   {
@@ -181,6 +183,14 @@ export const KEYBINDING_DEFINITION_CORE_1: readonly KeybindingDefinition[] = [
     scope: 'global',
     searchKeywords: ['shortcut', 'tasks', 'github issues', 'linear'],
     defaultBindings: platformBindings([])
+  },
+  {
+    id: 'view.plugins',
+    title: 'Open Plugins',
+    group: 'Global',
+    scope: 'global',
+    searchKeywords: ['shortcut', 'plugins', 'extensions', 'marketplace'],
+    defaultBindings: platformBindings(['Mod+Shift+X'])
   },
   {
     id: 'view.ledger',

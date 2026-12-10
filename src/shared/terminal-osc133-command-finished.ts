@@ -50,14 +50,32 @@ function findPrefixCarry(data: string): string {
   return ''
 }
 
+// one terminal row with its styling and links fits well inside this; longer output is no marked row
+const MAX_MARKED_ROW_SPAN = 16 * 1024
+
 /**
- * TUIs such as OMP end each prompt bubble with `B C D;0`, closing their own zone while they keep
- * running (#10923). A shell's `C` follows the typed command line, never its own prompt's `B`
- * directly. `adjacentMarkers` holds the markers seen back to back before this one, e.g. 'BC'.
+ * TUIs such as OMP mark a user message entering scrollback as a zone they close in the same write:
+ * `A <row> B C D;0`, or `A B <row> C D;0` since OMP 19.3 (#10923). A shell's `B` follows prompt
+ * text and its `C` follows the typed line's line break, so shell finishes still count.
+ * `adjacentMarkers` holds the preceding markers as `withOsc133Output` keeps them.
  */
 export function closesAppOsc133Zone(adjacentMarkers: string, payload: string): boolean {
   const [sequence, exitCode] = payload.split(';')
   return sequence === 'D' && exitCode === '0' && adjacentMarkers.endsWith('BC')
+}
+
+/** Other output breaks marker adjacency, except one row without a line break inside an app's open A B zone. */
+export function withOsc133Output(
+  adjacentMarkers: string,
+  data: string,
+  start: number,
+  end: number
+): string {
+  if (adjacentMarkers !== 'AB' || end - start > MAX_MARKED_ROW_SPAN) {
+    return ''
+  }
+  const span = data.slice(start, end)
+  return span.includes('\n') || span.includes('\r') ? '' : 'AB'
 }
 
 export type Osc133CommandFinishedScanner = {
@@ -80,8 +98,8 @@ export function createOsc133CommandFinishedScanner(
   // OSC 133 markers seen back to back since the last other output, e.g. 'BC'.
   let adjacentMarkers = ''
 
-  const noteOutput = (): void => {
-    adjacentMarkers = ''
+  const noteOutput = (data: string, start: number, end: number): void => {
+    adjacentMarkers = withOsc133Output(adjacentMarkers, data, start, end)
   }
 
   const handleOsc133 = (payload: string, endInChunk: number): void => {
@@ -112,12 +130,12 @@ export function createOsc133CommandFinishedScanner(
       if (start === -1) {
         carry = findPrefixCarry(combined)
         if (carry.length < combined.length) {
-          noteOutput()
+          noteOutput(combined, 0, combined.length - carry.length)
         }
         break
       }
       if (start > 0) {
-        noteOutput()
+        noteOutput(combined, 0, start)
       }
 
       const payloadStart = start + OSC_133_PREFIX.length

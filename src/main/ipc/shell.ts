@@ -3,11 +3,11 @@ import { ipcMain, shell } from 'electron'
 import { showSingleFlightOpenDialog } from './single-flight-open-dialog'
 import { constants, copyFile, readFile, stat } from 'node:fs/promises'
 import { basename, extname, isAbsolute, normalize, posix, win32 } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { isHttpUrl } from '../plugins/plugin-external-url-policy'
 import type {
   ShellOpenExternalEditorRequest,
   ShellOpenExternalEditorResult,
+  ShellOpenFileResult,
   ShellOpenLocalPathResult
 } from '../../shared/shell-open-types'
 import type { RuntimeFileOpenPosition } from '../../shared/runtime-file-contracts'
@@ -18,6 +18,8 @@ import {
   launchExternalEditor,
   resolveExternalEditorLaunchSpec
 } from '../external-editor-launch'
+import { resolveOpenInEditorCommand } from '../open-in-editor-command'
+import { registerForwardedUrlOpenHandler } from './forwarded-url-open-handler'
 import { resolveRemoteSshEditorLaunchSpec } from '../remote-ssh-editor-launch'
 import { openPathInDefaultApp } from '../default-app-location-open'
 import { toSshExecutionHostId } from '../../shared/execution-host'
@@ -28,10 +30,12 @@ import {
 } from './shell-editor-ssh-host'
 import {
   isLocallyOwned,
+  localFileUriPath,
   pathExists,
   resolveOwnedPathTarget,
   validateLocalPathTarget
 } from './shell-owned-path-target'
+import { inspectLinkedFile } from './linked-file-inspection'
 
 export { EXTERNAL_EDITOR_CLI_COMMAND }
 
@@ -57,11 +61,19 @@ async function openInFileManager(
   }
 }
 
+type ShellHandlerStore = Pick<Store, 'getSshTarget'> & {
+  getSettings: () => Pick<ReturnType<Store['getSettings']>, 'openInApplications'>
+}
+
 async function openInExternalEditor(
-  store: Pick<Store, 'getSshTarget'>,
+  store: ShellHandlerStore,
   request: ShellOpenExternalEditorRequest,
   listRuntimeEnvironments: ListRuntimeEnvironments
 ): Promise<ShellOpenExternalEditorResult> {
+  const command = resolveOpenInEditorCommand(request, store.getSettings().openInApplications)
+  if (command === null) {
+    return { ok: false, reason: 'launch-failed' }
+  }
   const connectionId = request.connectionId?.trim()
   if (connectionId) {
     const sshTarget = store.getSshTarget(connectionId)
@@ -79,7 +91,7 @@ async function openInExternalEditor(
     if (!posix.isAbsolute(request.path) && !win32.isAbsolute(request.path)) {
       return { ok: false, reason: 'not-absolute' }
     }
-    const remoteLaunch = resolveRemoteSshEditorLaunchSpec(request.command, request.path, sshTarget)
+    const remoteLaunch = resolveRemoteSshEditorLaunchSpec(command, request.path, sshTarget)
     if (!remoteLaunch.ok) {
       return remoteLaunch
     }
@@ -97,35 +109,48 @@ async function openInExternalEditor(
   }
   try {
     // Why the UNC path for a WSL owner: VS Code and Cursor turn it into `--remote wsl+<distro>`.
-    await launchExternalEditor(resolveExternalEditorLaunchSpec(request.command, target.path))
+    await launchExternalEditor(resolveExternalEditorLaunchSpec(command, target.path))
     return { ok: true }
   } catch {
     return { ok: false, reason: 'launch-failed' }
   }
 }
 
+/**
+ * Open with the system default unless that would run the target. Reveal launchable files, or let
+ * the Markdown caller show launchable text in Quirky.
+ */
 async function openWithSystemDefault(
   pathValue: string,
   ownerHostId: unknown,
+  textInEditor: boolean,
   location?: RuntimeFileOpenPosition
-): Promise<boolean> {
+): Promise<ShellOpenFileResult> {
   if (!isLocallyOwned(ownerHostId)) {
-    return false
+    return 'failed'
   }
   const target = await validateLocalPathTarget(pathValue)
   if (!target.ok) {
-    return false
+    return 'failed'
   }
   try {
+    const action = await inspectLinkedFile(target.path)
+    if (action === 'view-as-text' && textInEditor) {
+      return 'open-in-editor'
+    }
+    if (action !== 'open') {
+      shell.showItemInFolder(target.path)
+      return 'revealed'
+    }
     const errorMessage = await openPathInDefaultApp(target.path, location)
-    return errorMessage.length === 0
+    return errorMessage.length === 0 ? 'opened' : 'failed'
   } catch {
-    return false
+    return 'failed'
   }
 }
 
 export function registerShellHandlers(
-  store: Pick<Store, 'getSshTarget'>,
+  store: ShellHandlerStore,
   listRuntimeEnvironments: ListRuntimeEnvironments = listAppRuntimeEnvironments
 ): void {
   ipcMain.handle(
@@ -149,6 +174,8 @@ export function registerShellHandlers(
       openInExternalEditor(store, request, listRuntimeEnvironments)
   )
 
+  registerForwardedUrlOpenHandler()
+
   ipcMain.handle('shell:openUrl', (_event, rawUrl: string) => {
     let parsed: URL
     try {
@@ -171,43 +198,18 @@ export function registerShellHandlers(
       filePath: string,
       ownerHostId: unknown,
       location?: RuntimeFileOpenPosition
-    ): Promise<boolean> => openWithSystemDefault(filePath, ownerHostId, location)
+    ): Promise<boolean> =>
+      (await openWithSystemDefault(filePath, ownerHostId, false, location)) !== 'failed'
   )
 
-  ipcMain.handle('shell:openFileUri', async (_event, rawUri: string, ownerHostId: unknown) => {
-    if (!isLocallyOwned(ownerHostId)) {
-      return
+  ipcMain.handle(
+    'shell:openFileUri',
+    async (_event, rawUri: string, ownerHostId: unknown): Promise<ShellOpenFileResult> => {
+      const filePath = localFileUriPath(rawUri)
+      // Callers of this channel show `open-in-editor` results in a Quirky editor tab.
+      return filePath === null ? 'failed' : openWithSystemDefault(filePath, ownerHostId, true)
     }
-    let parsed: URL
-    try {
-      parsed = new URL(rawUri)
-    } catch {
-      return
-    }
-
-    if (parsed.protocol !== 'file:') {
-      return
-    }
-
-    // Only local files are supported. Remote hosts are intentionally rejected.
-    if (parsed.hostname && parsed.hostname !== 'localhost') {
-      return
-    }
-
-    let filePath: string
-    try {
-      filePath = fileURLToPath(parsed)
-    } catch {
-      return
-    }
-
-    const target = await validateLocalPathTarget(filePath)
-    if (!target.ok) {
-      return
-    }
-
-    await openWithSystemDefault(target.path, ownerHostId)
-  })
+  )
 
   ipcMain.handle('shell:pathsExist', async (_event, paths: string[]): Promise<boolean[]> => {
     validatePathExistenceBatch(paths)

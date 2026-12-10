@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { loadUpdaterModule, warmUpdaterModule } from './updater-test-module-loader'
+import { PROTOCOL_VERSION } from './daemon/daemon-protocol-version'
 
 const {
   appMock,
@@ -353,6 +354,45 @@ describe('updater', () => {
         provider: 'generic',
         url: 'http://127.0.0.1:1234/token/'
       })
+    }
+  )
+
+  it.each([
+    { version: '1.3.18', protocol: PROTOCOL_VERSION - 1, rejected: true },
+    { version: '1.3.16', protocol: undefined, rejected: true },
+    { version: '1.3.16', protocol: PROTOCOL_VERSION, rejected: false }
+  ])(
+    'checks terminal compatibility before offering a pinned build $version ($protocol)',
+    async ({ version, protocol, rejected }) => {
+      appMock.getVersion.mockReturnValue('1.3.17')
+      autoUpdaterMock.checkForUpdates.mockImplementation(() => {
+        autoUpdaterMock.emit('checking-for-update')
+        autoUpdaterMock.emit('update-available', {
+          version,
+          ...(protocol === undefined ? {} : { vendor: { daemonProtocolVersion: protocol } })
+        })
+        return Promise.resolve(undefined)
+      })
+      const send = vi.fn()
+      const { setupAutoUpdater, checkForUpdatesFromMenu, downloadUpdate } =
+        await loadUpdaterModule()
+      setupAutoUpdater({ webContents: { send } } as never, {
+        getLastUpdateCheckAt: () => Date.now()
+      })
+
+      checkForUpdatesFromMenu({ channel: 'stable', targetTag: `v${version}` })
+
+      await vi.waitFor(() => {
+        expect(send).toHaveBeenCalledWith(
+          'updater:status',
+          expect.objectContaining(rejected ? { state: 'error' } : { state: 'available', version })
+        )
+      })
+      if (rejected) {
+        downloadUpdate()
+        expect(autoUpdaterMock.downloadUpdate).not.toHaveBeenCalled()
+        expect(autoUpdaterMock.allowDowngrade).toBe(false)
+      }
     }
   )
 

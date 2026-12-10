@@ -1,8 +1,8 @@
+import { useEffect } from 'react'
+import { floatingTerminalCreateActions } from '@/lib/floating-workspace-tab-creation'
 import { useContextualTour } from '@/components/contextual-tours/use-contextual-tour'
 import { createFloatingTerminalPanelDragActions } from './floating-terminal-panel-drag-actions'
 import type { FloatingTerminalPanelProps } from './floating-terminal-panel-types'
-import { useFloatingTerminalCloseActions } from './use-floating-terminal-close-actions'
-import { useFloatingTerminalCreateActions } from './use-floating-terminal-create-actions'
 import { useFloatingTerminalFocusLifecycle } from './use-floating-terminal-focus-lifecycle'
 import { useFloatingTerminalGlobalShortcutListeners } from './use-floating-terminal-global-shortcut-listeners'
 import { useFloatingTerminalGuestBridge } from './use-floating-terminal-guest-bridge'
@@ -40,14 +40,6 @@ export function useFloatingTerminalPanelController({
     ...localState,
     open
   })
-  const createActions = useFloatingTerminalCreateActions({
-    ...storeState,
-    ...localState,
-    ...items
-  })
-  const closeActions = useFloatingTerminalCloseActions({
-    ...items
-  })
   const focusReclaim = useFloatingTerminalPanelFocusReclaim({
     ...storeState,
     ...localState,
@@ -57,14 +49,12 @@ export function useFloatingTerminalPanelController({
   const shortcuts = useFloatingTerminalPanelShortcuts({
     ...localState,
     ...items,
-    ...createActions,
-    ...closeActions,
     ...maximize,
     open,
     onOpenChange
   })
   useFloatingTerminalGlobalShortcutListeners({ ...localState, ...shortcuts, open })
-  useFloatingTerminalGuestBridge({ ...shortcuts, open })
+  useFloatingTerminalGuestBridge(open)
   useFloatingTerminalFocusLifecycle({ ...localState, ...items, open })
   const dragActions = createFloatingTerminalPanelDragActions({
     ...localState,
@@ -73,6 +63,17 @@ export function useFloatingTerminalPanelController({
     ...maximize
   })
   const orchestrationDismissal = useFloatingTerminalOrchestrationDismissal(localState)
+  const { dragRef } = localState
+  const { commitUserBounds } = geometry
+  useEffect(() => {
+    const drag = dragRef.current
+    if (!open && drag) {
+      dragRef.current = null
+      if (drag.moved) {
+        commitUserBounds()
+      }
+    }
+  }, [commitUserBounds, dragRef, open])
 
   return {
     open,
@@ -83,8 +84,7 @@ export function useFloatingTerminalPanelController({
     ...items,
     ...geometry,
     ...orchestrationVisibility,
-    ...createActions,
-    ...closeActions,
+    ...floatingTerminalCreateActions,
     ...focusReclaim,
     ...maximize,
     ...shortcuts,

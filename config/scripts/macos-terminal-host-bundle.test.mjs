@@ -1,5 +1,6 @@
-import { spawnSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import {
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -20,6 +21,7 @@ import {
 const require = createRequire(import.meta.url)
 const {
   assembleMacTerminalHost,
+  assertMacTerminalHostUuid,
   buildMacTerminalHostInfo,
   daemonBareRequires,
   findMacTerminalHostInfoProblems,
@@ -33,20 +35,25 @@ const { macCommandPrefixForArch } = require('./verify-packaged-daemon-entry.cjs'
 const electronBuilderConfig = require('../electron-builder.config.cjs')
 
 const usageDescriptions = electronBuilderConfig.mac.extendInfo
-const appInfo = { CFBundleIdentifier: 'com.zpyoung.quirky', CFBundleShortVersionString: '1.4.300' }
+const appInfo = {
+  CFBundleIdentifier: 'com.zpyoung.quirky',
+  CFBundleVersion: '1.4.300',
+  CFBundleShortVersionString: '1.4.300'
+}
+const INFO = { CFBundleIdentifier: 'com.zpyoung.quirky.agents' }
 const expectations = { appId: 'com.zpyoung.quirky', usageDescriptions, minimumOs: '13.5' }
 
 describe('terminal host Info.plist', () => {
   const info = buildMacTerminalHostInfo({ appInfo, usageDescriptions, minimumOs: '13.5' })
 
-  it("carries the app's identifier, every purpose string and the Node floor", () => {
+  it("uses the install's Agents identifier, every purpose string and the Node floor", () => {
     expect(info).toMatchObject({
       ...usageDescriptions,
-      CFBundleIdentifier: 'com.zpyoung.quirky',
-      CFBundleName: 'Quirky',
-      CFBundleDisplayName: 'Quirky',
+      CFBundleIdentifier: 'com.zpyoung.quirky.agents',
+      CFBundleName: 'Quirky Agents',
+      CFBundleDisplayName: 'Quirky Agents',
       CFBundleExecutable: 'quirky-terminal-host',
-      CFBundleVersion: '0',
+      CFBundleVersion: '1.4.300',
       LSMinimumSystemVersion: '13.5',
       LSUIElement: true
     })
@@ -54,12 +61,31 @@ describe('terminal host Info.plist', () => {
     expect(findMacTerminalHostInfoProblems(info, expectations)).toEqual([])
   })
 
+  it('keeps separate installs distinct without changing identity across updates', () => {
+    for (const appId of [
+      'com.zpyoung.quirky',
+      'com.zpyoung.quirky-dev',
+      'com.zpyoung.quirky-canary'
+    ]) {
+      for (const version of ['1.0.0', '1.1.0']) {
+        expect(
+          buildMacTerminalHostInfo({
+            appInfo: { CFBundleIdentifier: appId, CFBundleShortVersionString: version },
+            usageDescriptions,
+            minimumOs: '13.5'
+          }).CFBundleIdentifier
+        ).toBe(`${appId}.agents`)
+      }
+    }
+  })
+
   it('rejects link, document and type claims, drifted purpose strings and a stale floor', () => {
     expect(
       findMacTerminalHostInfoProblems(
         {
           ...info,
-          CFBundleIdentifier: 'com.zpyoung.quirky.helper',
+          CFBundleIdentifier: appInfo.CFBundleIdentifier,
+          CFBundleExecutable: 'Quirky Agents',
           CFBundleURLTypes: [],
           CFBundleDocumentTypes: [],
           UTExportedTypeDeclarations: [],
@@ -69,7 +95,8 @@ describe('terminal host Info.plist', () => {
         expectations
       )
     ).toEqual([
-      'CFBundleIdentifier is com.zpyoung.quirky.helper, expected com.zpyoung.quirky',
+      'CFBundleIdentifier is com.zpyoung.quirky, expected com.zpyoung.quirky.agents',
+      'CFBundleExecutable is Quirky Agents, expected quirky-terminal-host',
       'declares CFBundleURLTypes',
       'declares CFBundleDocumentTypes',
       'declares UTExportedTypeDeclarations',
@@ -126,12 +153,12 @@ describe('terminal host packaging config', () => {
     expect(electronBuilderConfig.mac.signIgnore).toEqual(
       expect.arrayContaining(macTerminalHostSignIgnore)
     )
-    const helper = '/out/mac-arm64/Quirky.app/Contents/Helpers/Quirky Terminal Host.app'
+    const helper = '/out/mac-arm64/Quirky.app/Contents/Helpers/Quirky Agents.app'
     expect(pattern.test(helper)).toBe(true)
     expect(pattern.test(`${helper}/Contents/MacOS/quirky-terminal-host`)).toBe(true)
-    expect(
-      pattern.test('/out/mac-arm64/Quirky.app/Contents/Helpers/Quirky Terminal Host.bundle')
-    ).toBe(false)
+    expect(pattern.test('/out/mac-arm64/Quirky.app/Contents/Helpers/Quirky Agents.bundle')).toBe(
+      false
+    )
     expect(pattern.test('/out/mac-arm64/Quirky.app/Contents/Frameworks/Quirky Helper.app')).toBe(
       false
     )
@@ -169,12 +196,27 @@ describe.skipIf(process.platform !== 'darwin')('terminal host assembly', () => {
     writeFileSync(join(nodePty, 'src', 'unix.cc'), 'source')
     mkdirSync(join(resources, 'bin'), { recursive: true })
     writeFileSync(join(resources, 'bin', 'quirky-terminal-host'), 'rust-host', { mode: 0o644 })
-    writeFileSync(join(root, 'node'), 'pinned-node', { mode: 0o644 })
+    // a real Mach-O stands in for the pinned Node, whose UUID assembly rewrites
+    copyFileSync('/usr/bin/true', join(root, 'node'))
     writeFileSync(join(root, 'icon.icns'), 'icon')
   })
 
   afterEach(() => {
     rmSync(root, { recursive: true, force: true })
+  })
+
+  it('gives Agents its own executable UUID instead of sharing the desktop UUID', () => {
+    const paths = assembleMacTerminalHost({
+      appPath,
+      nodeExecutable: join(root, 'node'),
+      iconPath: join(root, 'icon.icns'),
+      info: INFO
+    })
+    execFileSync(paths.executable)
+    const uuids = execFileSync('dwarfdump', ['--uuid', paths.executable], { encoding: 'utf8' })
+    expect(uuids).not.toContain('D23E7A05-2F12-83EF-8A8A-75403E349CC5 (arm64e)')
+    assertMacTerminalHostUuid(appPath, appInfo.CFBundleIdentifier)
+    expect(() => assertMacTerminalHostUuid(appPath, 'com.zpyoung.quirky-canary')).toThrow()
   })
 
   it('lays out the pinned Node, daemon JS and runtime node-pty files only', () => {
@@ -186,10 +228,12 @@ describe.skipIf(process.platform !== 'darwin')('terminal host assembly', () => {
       info
     })
     expect(paths).toEqual(macTerminalHostPaths(appPath))
-    expect(paths.bundle).toBe(join(appPath, 'Contents', 'Helpers', 'Quirky Terminal Host.app'))
-    expect(readFileSync(paths.executable, 'utf8')).toBe('pinned-node')
+    expect(paths.bundle).toBe(join(appPath, 'Contents', 'Helpers', 'Quirky Agents.app'))
     expect(statSync(paths.executable).mode & 0o777).toBe(0o755)
     expect(statSync(paths.spawnHelper).mode & 0o777).toBe(0o755)
+    expect(paths.terminalHostBin).toBe(
+      join(paths.bundle, 'Contents', 'Resources', 'daemon', 'bin', 'quirky-terminal-host')
+    )
     expect(readFileSync(paths.terminalHostBin, 'utf8')).toBe('rust-host')
     expect(statSync(paths.terminalHostBin).mode & 0o777).toBe(0o755)
     expect(readFileSync(paths.entry, 'utf8')).toBe('entry')
@@ -228,7 +272,7 @@ describe.skipIf(process.platform !== 'darwin')('terminal host assembly', () => {
       appPath,
       nodeExecutable: join(root, 'node'),
       iconPath: join(root, 'icon.icns'),
-      info: {}
+      info: INFO
     })
     const helperModules = join(paths.daemon, 'node_modules')
     expect(daemonBareRequires(join(paths.daemon, 'out', 'main'))).toEqual([
@@ -249,7 +293,7 @@ describe.skipIf(process.platform !== 'darwin')('terminal host assembly', () => {
         appPath,
         nodeExecutable: join(root, 'node'),
         iconPath: join(root, 'icon.icns'),
-        info: {}
+        info: INFO
       })
     ).toThrow(/requires yaml, missing/)
   })
@@ -259,7 +303,7 @@ describe.skipIf(process.platform !== 'darwin')('terminal host assembly', () => {
       appPath,
       nodeExecutable: join(root, 'node'),
       iconPath: join(root, 'icon.icns'),
-      info: {}
+      info: INFO
     })
     writeFileSync(paths.entry, "require('jsonc-parser')")
     // The build tree's node_modules above dist/ is what hid this from the boot check.
@@ -294,7 +338,7 @@ describe.skipIf(process.platform !== 'darwin')('terminal host assembly', () => {
       appPath,
       nodeExecutable: join(root, 'node'),
       iconPath: join(root, 'icon.icns'),
-      info: {}
+      info: INFO
     })
     expect(daemonBareRequires(join(paths.daemon, 'out', 'main'))).toEqual(['outer'])
     expect(existsSync(join(paths.daemon, 'node_modules', 'outer', 'node_modules', 'inner'))).toBe(
@@ -324,7 +368,7 @@ describe.skipIf(process.platform !== 'darwin')('terminal host assembly', () => {
       appPath,
       nodeExecutable: join(root, 'node'),
       iconPath: join(root, 'icon.icns'),
-      info: {}
+      info: INFO
     })
     const helperModules = join(paths.daemon, 'node_modules')
     expect(existsSync(join(helperModules, 'b', 'node_modules', 'c', 'package.json'))).toBe(true)
@@ -344,7 +388,7 @@ describe.skipIf(process.platform !== 'darwin')('terminal host assembly', () => {
         appPath,
         nodeExecutable: join(root, 'node'),
         iconPath: join(root, 'icon.icns'),
-        info: {}
+        info: INFO
       })
     ).toThrow(/loads a module by a computed name/)
   })
@@ -356,7 +400,7 @@ describe.skipIf(process.platform !== 'darwin')('terminal host assembly', () => {
         appPath,
         nodeExecutable: join(root, 'node'),
         iconPath: join(root, 'icon.icns'),
-        info: {}
+        info: INFO
       })
     ).toThrow(/missing .*daemon-entry\.js/)
     expect(existsSync(join(appPath, 'Contents', 'Helpers'))).toBe(false)

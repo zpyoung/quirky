@@ -1,3 +1,7 @@
+import {
+  discardKagiPrivateInitialNavigation,
+  queueKagiPrivateInitialNavigation
+} from '@/lib/kagi-private-initial-navigation'
 import type {
   BrowserSlice,
   BrowserSliceGet,
@@ -36,6 +40,9 @@ export function createBrowserPageCreateActions(
         undefined,
         options?.docLocation
       )
+      if (!options?.browserRuntimeEnvironmentId && !options?.docLocation) {
+        queueKagiPrivateInitialNavigation(page.id, url)
+      }
       if (!options?.browserRuntimeEnvironmentId && !options?.docLocation) {
         admitBrowserPageMount(page.id)
       }
@@ -108,6 +115,7 @@ export function createBrowserPageCreateActions(
     },
 
     closeBrowserPage: (pageId) => {
+      discardKagiPrivateInitialNavigation(pageId)
       let closedWorkspaceIdForLabel: string | null = null
       let docPageIdToRelease: string | null = null
       const remotePagesToClose: { worktreeId: string; handle: RemoteBrowserPageHandle }[] = []

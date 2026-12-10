@@ -5,6 +5,7 @@ const {
   MACOS_FOLDER_USAGE_DESCRIPTIONS,
   applyMacHelperFolderUsageDescriptions
 } = require('./scripts/macos-folder-usage-descriptions.cjs')
+const { giveMacExecutableUniqueUuid } = require('./scripts/macos-executable-uuid.cjs')
 const electronBuilderNativeRebuild = require('./scripts/electron-builder-native-rebuild.cjs')
 const {
   assertPackagedDaemonEntryExists,
@@ -12,6 +13,7 @@ const {
   verifyPackagedMacTerminalHostBoots
 } = require('./scripts/verify-packaged-daemon-entry.cjs')
 const {
+  assertMacTerminalHostSignature,
   buildMacTerminalHost,
   macTerminalHostSignIgnore,
   verifyMacTerminalHost
@@ -20,9 +22,12 @@ const {
   assertPackagedNativeVariantsInstalled,
   assertProcessHostOutputBuilt,
   createPackagedRuntimeNodeModuleResources,
+  normalizeElectronArchitecture,
   prunePackagedRuntimeNodeModules,
+  readPackage,
   verifyPackagedMainRuntimeDeps
 } = require('./packaged-runtime-node-modules.cjs')
+const { copyPackagedTranscribeCpp } = require('./packaged-transcribe-cpp.cjs')
 const { writeMacBuildCompatibility } = require('./scripts/mac-build-compatibility.cjs')
 const {
   MOBILE_WEB_BUNDLE_DIR,
@@ -48,6 +53,7 @@ const {
 } = require('./scripts/packaged-quirkyd-template.cjs')
 const { verifySkillsCliRuntime } = require('./scripts/verify-skills-cli-runtime.cjs')
 const { assertNotDarkBuild } = require('./dark-build-switches.cjs')
+const { buildMacNativeAddon } = require('./scripts/macos-native-addon.cjs')
 const { buildMacShipItScheduling } = require('./scripts/macos-shipit-scheduling.cjs')
 const { packageMacRustHelpers } = require('./scripts/packaged-rust-helpers.cjs')
 
@@ -64,6 +70,11 @@ const skillFreshnessResources = {
   from: 'resources/skills',
   to: 'skills'
 }
+// The bundled agent-browser binary finds its version-matched catalog via the nearest skills/ above it (Resources/).
+const agentBrowserSkillResources = [
+  { from: 'node_modules/agent-browser/skills/agent-browser', to: 'skills/agent-browser' },
+  { from: 'node_modules/agent-browser/skill-data', to: 'skill-data' }
+]
 // Why a real directory: native-chat agents load this skill plugin by path (Claude --plugin-dir,
 // Codex skill roots), and neither can read inside app.asar.
 const nativeChatVisualsResource = {
@@ -101,15 +112,10 @@ const commonExtraResources = [
   ...bundledRipgrepExtraResources,
   bundledPluginResources,
   skillFreshnessResources,
+  ...agentBrowserSkillResources,
   nativeChatVisualsResource,
   emojiShortcodeDatasetResource
 ]
-// Why: native speech addons must be real files outside app.asar; copy only the
-// package matching the artifact target instead of every optional variant.
-const macSpeechNativeResource = {
-  from: 'node_modules/sherpa-onnx-darwin-${arch}',
-  to: 'node_modules/sherpa-onnx-darwin-${arch}'
-}
 // Why mirrored, not imported: this config is CJS loaded by electron-builder outside the TS build.
 // Keep in sync with isOsOpenedDocumentName() in src/main/startup/os-opened-documents.ts.
 const MARKDOWN_FILE_EXTENSIONS = ['md', 'markdown', 'mdx']
@@ -123,12 +129,22 @@ const macUsageDescriptions = {
     'Quirky allows terminal-launched developer tools to access Bluetooth devices when you request it.',
   NSBluetoothPeripheralUsageDescription:
     'Quirky allows terminal-launched developer tools to access Bluetooth devices when you request it.',
+  NSCalendarsUsageDescription:
+    'Quirky allows terminal-launched developer tools to access your calendars when you request it.',
+  NSCalendarsFullAccessUsageDescription:
+    'Quirky allows terminal-launched developer tools to access your calendars when you request it.',
   NSCameraUsageDescription: "Application requests access to the device's camera.",
+  NSContactsUsageDescription:
+    'Quirky allows terminal-launched developer tools to access your contacts when you request it.',
   NSLocationUsageDescription:
     'Quirky allows terminal-launched developer tools to access location when you request it.',
   NSLocalNetworkUsageDescription:
     'Quirky allows terminal-launched developer tools to discover and connect to local development servers when you request it.',
   NSMicrophoneUsageDescription: "Application requests access to the device's microphone.",
+  NSRemindersUsageDescription:
+    'Quirky allows terminal-launched developer tools to access your reminders when you request it.',
+  NSRemindersFullAccessUsageDescription:
+    'Quirky allows terminal-launched developer tools to access your reminders when you request it.',
   NSAudioCaptureUsageDescription:
     'Quirky allows terminal-launched developer tools to capture desktop audio when you request it.',
   NSBonjourServices: ['_http._tcp', '_https._tcp'],
@@ -223,10 +239,12 @@ module.exports = {
     // Why: bundled plugins ship via extraResources to resources/plugins/launch;
     // packing the source tree into app.asar would duplicate those exact bytes.
     '!resources/plugins/launch/**',
-    // Why: speech packages are copied selectively through the platform
-    // extraResources entry below; keeping them in app.asar would ship every
-    // native variant (and duplicate the selected one).
-    '!node_modules/sherpa-onnx*{,/**/*}'
+    // Why: afterPack copies the speech engine and its FFI into Resources/node_modules, where
+    // koffi can dlopen it; app.asar would carry a second, unloadable copy.
+    '!node_modules/transcribe-cpp{,/**/*}',
+    '!node_modules/@transcribe-cpp{,/**/*}',
+    '!node_modules/koffi{,/**/*}',
+    '!node_modules/@koromix{,/**/*}'
   ],
   // Why: the CLI entry-point lives in out/cli/ but imports shared modules
   // from out/shared/ and local hook mutators from out/main/. These paths must be
@@ -270,16 +288,19 @@ module.exports = {
     'out/main/hermes/**',
     'out/main/asar-transparent-fs.js',
     'out/main/macos-tree-clone.js',
+    'out/main/daemon/daemon-{socket-endpoint-path,private-file-modes}.js',
     'out/main/quirky-profiles/profile-index-store.js',
     'out/main/persistence/profile-state/**',
     'out/main/startup/http1-compatibility-marker.js',
     'out/main/daemon-entry.js',
     'out/main/session-scanner-service-entry.js',
     'out/main/foreign-sqlite-reader-entry.js',
+    'out/main/usage-service-entry.js',
     'out/main/plugin-host-entry.js',
     'out/main/computer-sidecar.js',
     'out/main/parcel-watcher-process-entry.js',
     'out/main/quirkyd/quirkyd-local-serve-selection-entry.js',
+    'out/main/quirkyd/quirkyd-stale-lock-reclaim.js',
     'out/main/chunks/**',
     'out/renderer/**',
     'out/mobile-web/**',
@@ -326,9 +347,31 @@ module.exports = {
         join(context.appOutDir, `${context.packager.appInfo.productFilename}.app`),
         context.packager.appInfo.productFilename
       )
+      // Before signing, so the signature seals the rewritten executable.
+      giveMacExecutableUniqueUuid(
+        join(
+          context.appOutDir,
+          `${context.packager.appInfo.productFilename}.app`,
+          'Contents',
+          'MacOS',
+          context.packager.appInfo.productFilename
+        ),
+        context.packager.appInfo.id
+      )
       const architecture = macSliceArch(context.arch, 'local-build compatibility')
       const schedulingAddon = buildMacShipItScheduling(resourcesDir, architecture)
       await signMacStandaloneHelper(schedulingAddon, 'ShipIt scheduling', context.packager)
+      const historySwipeAddon = buildMacNativeAddon(
+        resourcesDir,
+        architecture,
+        'macos-history-swipe',
+        'quirky_history_swipe.node'
+      )
+      await signMacStandaloneHelper(
+        historySwipeAddon,
+        'History swipe lift monitor',
+        context.packager
+      )
       const version = context.packager.appInfo.version
       let commit = process.env.QUIRKY_BUILD_COMMIT || process.env.GITHUB_SHA || 'unknown'
       if (commit === 'unknown') {
@@ -343,6 +386,12 @@ module.exports = {
       writeMacBuildCompatibility(resourcesDir, { version, commit, architecture })
     }
     stampPackagedCliVersion(resourcesDir, context.packager.appInfo.version)
+    copyPackagedTranscribeCpp(
+      readPackage,
+      resourcesDir,
+      context.electronPlatformName,
+      normalizeElectronArchitecture(context.arch)
+    )
     prunePackagedRuntimeNodeModules(resourcesDir, context.electronPlatformName, context.arch)
     verifyPackagedMainRuntimeDeps(resourcesDir)
     // Why: boot the packaged daemon-entry under plain Node, but only for the
@@ -408,6 +457,11 @@ module.exports = {
         'quirky-keyboard-layout',
         context.packager
       )
+      await signMacStandaloneHelper(
+        join(resourcesDir, '..', 'MacOS', 'quirky-socket-owner'),
+        'quirky-socket-owner',
+        context.packager
+      )
       // Why before the terminal host: its helper bundle copies Resources/bin/quirky-terminal-host.
       await packageMacRustHelpers(resourcesDir, {
         arch: macSliceArch(context.arch, 'macOS Rust helpers'),
@@ -415,6 +469,23 @@ module.exports = {
         signBinary: (path, name) => signMacStandaloneHelper(path, name, context.packager)
       })
       await packageMacTerminalHost(join(resourcesDir, '..', '..'), context)
+    }
+  },
+  afterSign: (context) => {
+    if (context.electronPlatformName === 'darwin' && isMacRelease) {
+      // The outer app's notary submission includes the nested helper with this signature intact.
+      assertMacTerminalHostSignature(
+        join(context.appOutDir, `${context.packager.appInfo.productFilename}.app`),
+        context.packager.appInfo.id,
+        readReleaseMacTeamId()
+      )
+    }
+    if (
+      context.electronPlatformName === 'darwin' &&
+      process.env.QUIRKY_VERIFY_PACKAGED_SPEECH === '1'
+    ) {
+      const { verifyPackagedMacSpeech } = require('./scripts/verify-packaged-mac-speech.cjs')
+      verifyPackagedMacSpeech(context.appOutDir, context.packager.appInfo.productFilename)
     }
   },
   mac: {
@@ -437,6 +508,8 @@ module.exports = {
         rank: 'Alternate'
       }))
     ],
+    // transcribe-cpp and Electron's own floor; the update-manifest gate reads this from Info.plist.
+    minimumSystemVersion: '13.4',
     icon: 'resources/build/icon.icns',
     entitlements: 'resources/build/entitlements.mac.plist',
     entitlementsInherit: 'resources/build/entitlements.mac.plist',
@@ -446,7 +519,7 @@ module.exports = {
       ...quirkydTemplateMacSignIgnore,
       // afterPack signs these with their own entitlements; osx-sign would replace them with entitlementsInherit.
       '/Contents/Resources/Quirky Computer Use\\.app(?:/|$)',
-      '/Contents/MacOS/quirky-(notification-status|keyboard-layout)$',
+      '/Contents/MacOS/quirky-(notification-status|keyboard-layout|socket-owner)$',
       ...macTerminalHostSignIgnore
     ],
     extendInfo: macUsageDescriptions,
@@ -459,7 +532,6 @@ module.exports = {
     extraResources: [
       ...commonExtraResources,
       ...createPackagedRuntimeNodeModuleResources('darwin'),
-      macSpeechNativeResource,
       {
         from: 'resources/darwin/bin/quirky',
         to: 'bin/quirky'
@@ -485,6 +557,10 @@ module.exports = {
       {
         from: 'native/keyboard-layout-macos/.build/release/quirky-keyboard-layout',
         to: 'MacOS/quirky-keyboard-layout'
+      },
+      {
+        from: 'native/socket-owner-macos/.build/release/quirky-socket-owner',
+        to: 'MacOS/quirky-socket-owner'
       }
     ],
     // Fork: arm64 only. Each arch is a separate ~40min notarization submission,

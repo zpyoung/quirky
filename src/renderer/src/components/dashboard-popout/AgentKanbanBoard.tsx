@@ -4,13 +4,14 @@ import {
   DASHBOARD_BUCKET_ORDER,
   type DashboardBucket,
   type DashboardCard,
+  type DashboardSpawnAgentArgs,
   type DashboardSnapshot
 } from '../../../../shared/dashboard-snapshot'
 import type { RepoIcon } from '../../../../shared/repo-icon'
 import { cn } from '@/lib/utils'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { installWindowVisibilityInterval } from '@/lib/window-visibility-interval'
-import { AgentKanbanCard } from './AgentKanbanCard'
+import { AgentKanbanLaneCards } from './AgentKanbanLaneCards'
 import { AgentDashboardToolbar } from './AgentDashboardToolbar'
 import { AgentTerminalDialog, type AgentRevealArgs } from './AgentTerminalDialog'
 import {
@@ -21,6 +22,7 @@ import {
 import './agent-board-transitions.css'
 import { translate } from '@/i18n/i18n'
 import type { AgentSubjectReadIntent } from '@/attention/agent-subject-read-actions'
+import { DashboardAgentLaunchPicker } from './DashboardAgentLaunchPicker'
 
 /** Ack an agent in the pop-out window: relayed over IPC to the main renderer.
  *  ?. shields dialog-opening from dev-HMR preload skew (renderer updates hot,
@@ -34,6 +36,10 @@ function ackAgentViaPopoutRelay(paneKey: string, intent: AgentSubjectReadIntent)
  *  both channels ship together, so a stale preload lacks both. */
 function revealAgentViaPopoutRelay(args: AgentRevealArgs): void {
   void window.api.dashboard.revealAgent?.(args)
+}
+
+function launchAgentViaPopoutRelay(args: DashboardSpawnAgentArgs): void {
+  void window.api.dashboard.spawnAgent(args)
 }
 
 function bucketLabel(bucket: DashboardBucket): string {
@@ -72,15 +78,18 @@ function KanbanColumn({
   cards,
   repoIconsByRepoId,
   now,
-  onOpenTerminal
+  onOpenTerminal,
+  dialogPaneKey
 }: {
   bucket: DashboardBucket
   cards: DashboardCard[]
   repoIconsByRepoId: Record<string, RepoIcon | null> | undefined
   now: number
   onOpenTerminal: (card: DashboardCard) => void
+  dialogPaneKey: string | undefined
 }): React.JSX.Element {
   const label = bucketLabel(bucket)
+  const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null)
 
   return (
     // Why: attention no longer tints the whole column — the cards inside carry
@@ -97,21 +106,23 @@ function KanbanColumn({
           {cards.length}
         </span>
       </header>
-      <div className="scrollbar-sleek flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-2 pb-2">
+      <div
+        ref={setScrollElement}
+        className="scrollbar-sleek flex min-h-0 flex-1 flex-col overflow-y-auto px-2 pb-2"
+      >
         {cards.length === 0 ? (
           <p className="px-1 py-2 text-[11px] text-muted-foreground">
             {translate('dashboardPopout.bucket.empty', 'None')}
           </p>
         ) : (
-          cards.map((card) => (
-            <AgentKanbanCard
-              key={card.paneKey}
-              card={card}
-              repoIcon={repoIconsByRepoId?.[card.repoId] ?? null}
-              now={now}
-              onOpenTerminal={onOpenTerminal}
-            />
-          ))
+          <AgentKanbanLaneCards
+            cards={cards}
+            scrollElement={scrollElement}
+            repoIcons={repoIconsByRepoId}
+            now={now}
+            dialogPaneKey={dialogPaneKey}
+            onOpenTerminal={onOpenTerminal}
+          />
         )}
       </div>
     </section>
@@ -129,6 +140,7 @@ type AgentKanbanBoardProps = {
   /** Focuses the agent's pane. Defaults to the pop-out IPC relay; the in-window
    *  host activates the worktree/pane locally and closes the overlay. */
   onRevealAgent?: (args: AgentRevealArgs) => void
+  onLaunchAgent?: (args: DashboardSpawnAgentArgs) => void
   /** When provided, renders a close control in the header (in-window mode). The
    *  pop-out relies on its native window controls, so it omits this. */
   onClose?: () => void
@@ -145,6 +157,7 @@ export function AgentKanbanBoard({
   containerClassName = 'h-screen w-screen',
   onAckAgent = ackAgentViaPopoutRelay,
   onRevealAgent = revealAgentViaPopoutRelay,
+  onLaunchAgent = launchAgentViaPopoutRelay,
   onClose,
   headerActions
 }: AgentKanbanBoardProps): React.JSX.Element {
@@ -253,6 +266,9 @@ export function AgentKanbanBoard({
     }
   }, [dialogCard?.paneKey, dialogCard?.unseen, dialogCard?.stateChangedAt, onAckAgent])
 
+  const availableAgents = dialogCard
+    ? snapshot.launchableAgentsByWorktreeId?.[dialogCard.worktreeId]
+    : undefined
   return (
     // Why: the pop-out is its own React root with no app-level provider, and the
     // card's repo tooltip needs one in both hosts. Nesting inside the main
@@ -307,6 +323,7 @@ export function AgentKanbanBoard({
                 repoIconsByRepoId={snapshot.repoIconsByRepoId}
                 now={now}
                 onOpenTerminal={handleOpenTerminal}
+                dialogPaneKey={dialogCard?.paneKey}
               />
             ))}
           </div>
@@ -315,6 +332,18 @@ export function AgentKanbanBoard({
           card={dialogCard}
           onOpenChange={handleDialogOpenChange}
           onReveal={onRevealAgent}
+          actions={
+            dialogCard && availableAgents?.length ? (
+              <DashboardAgentLaunchPicker
+                card={dialogCard}
+                available={availableAgents}
+                onLaunch={(args) => {
+                  onLaunchAgent(args)
+                  handleDialogOpenChange(false)
+                }}
+              />
+            ) : undefined
+          }
         />
       </div>
     </TooltipProvider>

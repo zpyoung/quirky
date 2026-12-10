@@ -1,8 +1,16 @@
+import { orderMainWorktreeFirst } from '../../../src/shared/sidebar-list/section-order'
+import { withFolderWorkspacesLast } from './folder-workspace-lane-order'
+import { prGroupOfPsLinkedPR } from '../../../src/shared/sidebar-list/workspace-review-facts'
 import {
   buildWorktreeOccurrencePlan,
   type WorktreeOccurrenceSection
 } from '../../../src/shared/worktree-occurrence-plan'
 import type { WorkspaceStatusDefinition } from '../../../src/shared/worktree/types'
+import {
+  indexHiddenProjects,
+  isRepoHidden,
+  type HiddenProjects
+} from '../../../src/shared/hidden-projects'
 import {
   DEFAULT_WORKSPACE_STATUSES,
   getWorkspaceStatus,
@@ -14,7 +22,6 @@ import {
   getMobileWorkspaceLineageChildren
 } from './mobile-workspace-lineage'
 import {
-  getPRGroupKeyForState,
   getPRLaneKey,
   PR_GROUP_LABELS,
   PR_GROUP_ORDER
@@ -106,10 +113,12 @@ function makeSection(
   }
 }
 
-// Why: the previous 10-minute lastOutputAt window was too strict — most
-// worktrees with idle terminal prompts had no recent output and were excluded.
-// Any worktree with live terminals or unread output counts as "active".
-export function isWorktreeActive(w: Worktree): boolean {
+// Idle prompts have no recent output; live terminals or unread output still count as active.
+export function isWorktreeActive(
+  w: Pick<Worktree, 'hasHostSidebarActivity' | 'status' | 'liveTerminalCount'> & {
+    unread?: boolean
+  }
+): boolean {
   if (w.hasHostSidebarActivity !== undefined) {
     return w.hasHostSidebarActivity
   }
@@ -174,21 +183,20 @@ function buildTagSections(worktrees: readonly Worktree[]): Section[] {
     .map(({ bucket, rows }) => makeSection(bucket.key, bucket.label ?? 'Untagged', rows))
 }
 
-function orderMainWorktreeFirst(worktrees: Worktree[]): Worktree[] {
-  const mainWorktrees = worktrees.filter((worktree) => worktree.isMainWorktree)
-  if (mainWorktrees.length === 0) {
-    return worktrees
-  }
-  return [...mainWorktrees, ...worktrees.filter((worktree) => !worktree.isMainWorktree)]
-}
-
 export function filterWorktrees(
   worktrees: Worktree[],
   filters: FilterState,
   search: string,
-  repoHostIdByRepoId: ReadonlyMap<string, ExecutionHostId> = new Map()
+  repoHostIdByRepoId: ReadonlyMap<string, ExecutionHostId> = new Map(),
+  hiddenProjects?: HiddenProjects
 ): Worktree[] {
-  const result = filterWorkspaceRows(worktrees, filters, phoneRowFacts(repoHostIdByRepoId))
+  const result = filterWorkspaceRows(
+    worktrees,
+    hiddenProjects
+      ? { ...filters, filterRepoIds: hiddenProjects.filterIds(filters.filterRepoIds) }
+      : filters,
+    { ...phoneRowFacts(repoHostIdByRepoId), isInHiddenProject: hiddenProjects?.isHidden }
+  )
   const q = search.trim().toLowerCase()
   if (!q) {
     return result
@@ -218,12 +226,16 @@ export function buildMobileWorkspacePlan(
   showPinnedInGroups = false,
   repoHostIdByRepoId: ReadonlyMap<string, ExecutionHostId> = new Map()
 ) {
-  const filtered = filterWorktrees(worktrees, filters, search, repoHostIdByRepoId)
+  const hiddenProjects = indexHiddenProjects(projectCatalog.repos, 'local')
+  const filterRepoIds = hiddenProjects.filterIds(filters.filterRepoIds)
+  const filtered = filterWorktrees(worktrees, filters, search, repoHostIdByRepoId, hiddenProjects)
   const sorted = sortWorktrees(filtered, sortMode, Date.now(), hostSortsByStamps(worktrees))
   const childrenByParentIdentity = getMobileWorkspaceLineageChildren(
-    filters.filterRepoIds.length > 0
-      ? worktrees.filter((w) => filters.filterRepoIds.includes(w.repoId))
-      : worktrees
+    worktrees.filter(
+      (row) =>
+        !hiddenProjects.isHidden(row) &&
+        (filterRepoIds.length === 0 || filterRepoIds.includes(row.repoId))
+    )
   )
   const repoMap = buildSectionRepoMap(projectCatalog.repos, worktrees)
   const projectIndex = buildProjectGroupingIndex(projectCatalog.grouping ?? undefined)
@@ -243,7 +255,9 @@ export function buildMobileWorkspacePlan(
       }
       if (groupMode === 'none') {
         if (canonicalGroupWorktrees.length > 0) {
-          sections.push(makeSection('all', 'All', canonicalGroupWorktrees))
+          sections.push(
+            makeSection('all', 'All', withFolderWorkspacesLast(canonicalGroupWorktrees))
+          )
         }
       } else if (groupMode === 'repo') {
         const representedRepoIds = new Set(worktrees.map((w) => w.repoId))
@@ -251,8 +265,9 @@ export function buildMobileWorkspacePlan(
         const placeholderRepoIds = projectCatalog.repos
           .filter(
             (repo) =>
+              !isRepoHidden(repo) &&
               !representedRepoIds.has(repo.id) &&
-              (filters.filterRepoIds.length === 0 || filters.filterRepoIds.includes(repo.id)) &&
+              (filterRepoIds.length === 0 || filterRepoIds.includes(repo.id)) &&
               (!query || repo.displayName.toLowerCase().includes(query))
           )
           .map((repo) => repo.id)
@@ -293,13 +308,19 @@ export function buildMobileWorkspacePlan(
         for (const status of renderableWorkspaceStatuses) {
           const items = byStatus.get(status.id)
           if (items && items.length > 0) {
-            sections.push(makeSection(getWorkspaceStatusGroupKey(status.id), status.label, items))
+            sections.push(
+              makeSection(
+                getWorkspaceStatusGroupKey(status.id),
+                status.label,
+                withFolderWorkspacesLast(items)
+              )
+            )
           }
         }
       } else if (groupMode === 'pr-status') {
         const byGroup = new Map<string, Worktree[]>()
         for (const w of canonicalGroupWorktrees) {
-          const key = getPRGroupKeyForState(w.linkedPR?.state)
+          const key = prGroupOfPsLinkedPR(w.linkedPR)
           const list = byGroup.get(key)
           if (list) {
             list.push(w)
@@ -310,7 +331,13 @@ export function buildMobileWorkspacePlan(
         for (const groupKey of PR_GROUP_ORDER) {
           const items = byGroup.get(groupKey)
           if (items && items.length > 0) {
-            sections.push(makeSection(getPRLaneKey(groupKey), PR_GROUP_LABELS[groupKey], items))
+            sections.push(
+              makeSection(
+                getPRLaneKey(groupKey),
+                PR_GROUP_LABELS[groupKey],
+                withFolderWorkspacesLast(items)
+              )
+            )
           }
         }
       }

@@ -5,15 +5,18 @@
 // it sends is written except context usage.
 
 import type { AgentSessionProviderHandleLink } from '../../shared/agent-session-provider-handle'
+import { compareAppVersions, isValidAppVersion } from '../../shared/app-version'
 import type { StructuredAgentSessionAcquireInput } from '../native-chat/agent-session-wire/structured-agent-session-adapter'
 import type { StructuredAgentSessionProviderOpenResult } from '../native-chat/agent-session-wire/structured-agent-session-provider-open-contract'
+import { AgentSessionRelayAdoptionError } from '../native-chat/agent-session-wire/structured-agent-session-acquisition-errors'
+import { readAcpKeptPrompt } from './acp-kept-prompt'
 import {
   ACP_REOPEN_FAILED,
   acpReopenTakeover,
   acpSessionNotRestoredRow
 } from './acp-session-reopen-failure'
 import { ACP_HANDLE_TRANSPORT, acpAgentName } from './acp-structured-agent-definitions'
-import { probeAcpChildStops } from './acp-structured-child-stop'
+import { NO_ACP_CHILD_STOPS, probeAcpChildStops } from './acp-structured-child-stop'
 import type { AcpStructuredConnection } from './acp-structured-connection'
 import type { AcpStructuredLane } from './acp-structured-lane'
 import type { AcpStructuredLaunch } from './acp-structured-launch-resolution'
@@ -64,11 +67,26 @@ export async function initializeAcpStructuredSession(
   })
   const setup = { authMethodId, resumePreference: spec.resumePreference }
   const resume = launch.resume
+  const relay = connection.relay
+  const kept = relay?.placement.reattaching === true
+  const mode = launch.spec.permissionModeConfig
+  const choice = acquire.permissionMode ?? 'ask'
+  // The executable on disk need not be the one already held by the daemon.
+  const version = (kept ? undefined : launch.version) ?? initialized.agentInfo?.version
+  const minimum = mode?.minimumVersion
+  const versioned = version && isValidAppVersion(version) ? version : null
+  const legacyVersion = Boolean(minimum && versioned && compareAppVersions(versioned, minimum) < 0)
+  if (legacyVersion && choice === 'auto') {
+    throw new Error(`${agentName} requires version ${minimum} or newer for Auto approval`)
+  }
+  if (kept && !resume) {
+    throw new AgentSessionRelayAdoptionError('The kept ACP agent has no resume handle')
+  }
   let started: Awaited<ReturnType<AcpStructuredConnection['start']>> | null = null
   let liveLane: AcpStructuredLane | null = null
   let takeover: ReturnType<typeof acpReopenTakeover> | null = null
   if (resume) {
-    const attaching = input.lanes.create(resume.sessionId, true)
+    const attaching = input.lanes.create(resume.sessionId, !kept)
     liveLane = attaching
     try {
       started = await connection.start({
@@ -78,9 +96,14 @@ export async function initializeAcpStructuredSession(
         ...setup
       })
       assertStarting()
-      input.lanes.finishLoad()
-      attaching.translator.finishLoad()
+      if (!kept) {
+        input.lanes.finishLoad()
+        attaching.translator.finishLoad()
+      }
     } catch (error) {
+      if (kept) {
+        throw new AgentSessionRelayAdoptionError(error)
+      }
       assertStarting()
       takeover = acpReopenTakeover(error, resume, {
         over: connection.closed || input.abandoned(),
@@ -98,34 +121,64 @@ export async function initializeAcpStructuredSession(
     assertStarting()
     liveLane = input.lanes.create(started.sessionId)
   }
-  const childStops = await probeAcpChildStops(connection, spec.dialect)
+  const childStops = kept ? NO_ACP_CHILD_STOPS : await probeAcpChildStops(connection, spec.dialect)
   assertStarting()
-  options.adoptSession(started.response, started.kind === 'new' ? 'new' : 'loaded')
-  liveLane.apply(liveLane.translator.contextModels(started.response.models, now()))
-  const mode = launch.spec.permissionModeConfig
+  const keptOptions = connection.keptOptions
+  if (keptOptions) {
+    options.adoptKeptSession(keptOptions)
+  } else {
+    options.adoptSession(started.response, started.kind === 'new' ? 'new' : 'loaded')
+  }
+  liveLane.apply(
+    liveLane.translator.contextModels(keptOptions?.initial.models ?? started.response.models, now())
+  )
   if (mode) {
-    // A refusal fails the start: the session would otherwise run another permission mode.
-    const requested = mode.values[acquire.permissionMode ?? 'ask'] ?? mode.values.ask
-    const configId = options.modeConfigId()
-    const { configOptions } = await connection.setConfigOption(configId, requested)
-    assertStarting()
-    if (configOptions.find((option) => option.id === configId)?.currentValue !== requested) {
-      throw new Error('Permission mode could not be confirmed')
+    const selector = options.permissionSelector()
+    if (legacyVersion || (minimum && !versioned && selector.current === undefined)) {
+      if (choice === 'auto') {
+        throw new Error(`${agentName} did not offer Auto approval`)
+      }
+      child.spec = { ...child.spec, permissionModeConfig: undefined }
+    } else {
+      const requested = mode.values[choice] ?? mode.values.ask
+      if (kept) {
+        if (launch.spec.dialect.permissionConfig && selector.current !== requested) {
+          throw new AgentSessionRelayAdoptionError(
+            'The kept agent permission mode does not match this chat'
+          )
+        }
+      } else if (!launch.spec.dialect.permissionConfig || selector.current !== requested) {
+        if (
+          choice === 'auto' &&
+          selector.choices.length > 0 &&
+          !selector.choices.some((option) => option.value === requested)
+        ) {
+          throw new Error(`${agentName} did not offer Auto approval`)
+        }
+        const { configOptions } = await connection.setConfigOption(selector.id, requested)
+        assertStarting()
+        if (configOptions.find((option) => option.id === selector.id)?.currentValue !== requested) {
+          throw new Error('Permission mode could not be confirmed')
+        }
+        options.adoptSession(
+          { ...started.response, configOptions },
+          started.kind === 'new' ? 'new' : 'loaded'
+        )
+      }
     }
-    options.adoptSession(
-      { ...started.response, configOptions },
-      started.kind === 'new' ? 'new' : 'loaded'
-    )
   }
-  const link: AgentSessionProviderHandleLink = {
-    linkId:
-      deps.mintLinkId?.() ?? `${spec.agent}-${acquire.fence}-${started.sessionId}`.slice(0, 128),
-    handle: { transport: ACP_HANDLE_TRANSPORT, agent: spec.agent, nativeId: started.sessionId },
-    origin: started.kind === 'new' ? 'created' : 'resumed',
-    mintedAtFence: acquire.fence,
-    observedAt: now(),
-    ...takeover
-  }
+  const link: AgentSessionProviderHandleLink | undefined = kept
+    ? undefined
+    : {
+        linkId:
+          deps.mintLinkId?.() ??
+          `${spec.agent}-${acquire.fence}-${started.sessionId}`.slice(0, 128),
+        handle: { transport: ACP_HANDLE_TRANSPORT, agent: spec.agent, nativeId: started.sessionId },
+        origin: started.kind === 'new' ? 'created' : 'resumed',
+        mintedAtFence: acquire.fence,
+        observedAt: now(),
+        ...takeover
+      }
   const reading = liveLane
   const unbind = acquire.events?.bindReadingControl?.({
     pauseReading: () => connection.pauseReading(),
@@ -164,8 +217,34 @@ export async function initializeAcpStructuredSession(
   if (!isAcpReadySession(child)) {
     throw new Error('ACP session did not open')
   }
+  if (kept && connection.keptPrompt) {
+    const work = readAcpKeptPrompt(deps.readJournal?.(sessionId), acquire.fence, started.sessionId)
+    if (work) {
+      reading.keepPrompt(work)
+      child.turns.keep(
+        work.submission.clientMessageId,
+        work.submission.dispatchState === 'accepted',
+        connection.keptPrompt
+      )
+    }
+  }
+  if (relay) {
+    const { written } = acquire.events ?? {}
+    await relay.releaseReplay(
+      written
+        ? {
+            flush: () => reading.flushRelayOutput(),
+            written: () => written.call(acquire.events),
+            turnId: () => reading.openTurnId
+          }
+        : undefined
+    )
+    if (kept && !relay.exited) {
+      child.childStops = await probeAcpChildStops(connection, spec.dialect)
+    }
+  }
   return {
-    link,
+    ...(link ? { link } : {}),
     reportedOptions: options.read().current,
     catalogListing: options.startListing()
   }

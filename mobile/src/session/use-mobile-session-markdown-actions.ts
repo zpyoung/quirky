@@ -31,7 +31,9 @@ export type MobileSessionMarkdownActionsScope = Pick<
   | 'markdownSaveInFlightRef'
   | 'showToast'
   | 'readMarkdownTab'
->
+> & {
+  dictationLeaveHold?: MobileSessionDiffCommentsModel['dictationLeaveHold']
+}
 
 export function useMobileSessionMarkdownActions(scope: MobileSessionMarkdownActionsScope) {
   const {
@@ -70,25 +72,32 @@ export function useMobileSessionMarkdownActions(scope: MobileSessionMarkdownActi
   }, [])
 
   const copyMarkdownLocalContent = useCallback(
-    async (tabId: string) => {
+    async (tabId: string, kind: 'source' | 'path' = 'source') => {
       const current = markdownDocs.get(tabId)
-      if (current?.status !== 'ready') {
+      const tab =
+        kind === 'path'
+          ? sessionTabs.find((candidate) => candidate.type === 'markdown' && candidate.id === tabId)
+          : undefined
+      const content =
+        kind === 'path' && tab?.type === 'markdown'
+          ? tab.relativePath
+          : kind === 'source' && current?.status === 'ready'
+            ? current.localContent
+            : undefined
+      if (content === undefined) {
         return
       }
-      // Caught here because the only caller is `void copyMarkdownLocalContent(...)`: the seam
-      // rejects when the pasteboard refused the text, and an uncaught rejection would leave
-      // "Copied" as the last word on a copy that did not happen.
       try {
-        await clipboard.writeText(current.localContent)
+        await clipboard.writeText(content)
       } catch {
         triggerError()
         showToast("Couldn't copy", 1500)
         return
       }
       triggerSuccess()
-      showToast('Copied')
+      showToast(kind === 'path' ? 'Copied path' : 'Copied')
     },
-    [clipboard, markdownDocs, showToast]
+    [clipboard, markdownDocs, sessionTabs, showToast]
   )
 
   const getDirtyMarkdownDrafts = useCallback(() => {
@@ -112,6 +121,9 @@ export function useMobileSessionMarkdownActions(scope: MobileSessionMarkdownActi
   }, [hostId, router])
 
   const requestLeaveSession = useCallback(() => {
+    if (scope.dictationLeaveHold?.hold()) {
+      return
+    }
     const dirtyDrafts = getDirtyMarkdownDrafts()
     if (dirtyDrafts.length === 0) {
       leaveSession()
@@ -119,14 +131,15 @@ export function useMobileSessionMarkdownActions(scope: MobileSessionMarkdownActi
     }
     Keyboard.dismiss()
     setLeaveDrafts(dirtyDrafts)
-  }, [getDirtyMarkdownDrafts, leaveSession])
+  }, [getDirtyMarkdownDrafts, leaveSession, scope.dictationLeaveHold])
 
   // Native holds the key always: `leaveSession` replaces to the host at the root, where an
   // unclaimed press would exit the app. On the page an unclaimed press is the shell's own pop,
-  // which is already "leave", so the claim is held only while there is a draft to ask about.
+  // which is already "leave", so the claim is held only while there is a draft or active dictation to hold.
   const hasDirtyDraft = getDirtyMarkdownDrafts().length > 0
+  const holdsLeave = hasDirtyDraft || scope.dictationLeaveHold?.holdsLeave === true
   useBackClaim(
-    Platform.OS === 'web' && !hasDirtyDraft
+    Platform.OS === 'web' && !holdsLeave
       ? null
       : () => {
           requestLeaveSession()
@@ -198,15 +211,18 @@ export function useMobileSessionMarkdownActions(scope: MobileSessionMarkdownActi
         }
         setMarkdownDocs((prev) => {
           const existing = prev.get(tab.id)
-          const revision =
-            existing?.status === 'ready' ? existing.localRevision : current.localRevision
+          if (existing?.status !== 'ready') {
+            return prev
+          }
+          const localContent =
+            existing.localContent === current.localContent ? result.content : existing.localContent
           return new Map(prev).set(tab.id, {
-            localRevision: (revision ?? 0) + 1,
+            localRevision: (existing.localRevision ?? 0) + 1,
             status: 'ready',
             content: result.content,
-            localContent: result.content,
+            localContent,
             baseVersion: result.version,
-            isDirty: false,
+            isDirty: localContent !== result.content,
             editable: true
           })
         })

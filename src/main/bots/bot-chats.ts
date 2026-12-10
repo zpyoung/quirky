@@ -4,7 +4,13 @@ import {
   BOT_ITEM_TURN_CAP,
   BOT_SEED_JOURNAL_LINES
 } from '../../shared/bots/bot-limits'
-import type { BotChat, BotDefinition, BotItem, BotSessionRole } from '../../shared/bots/bot-types'
+import type {
+  BotChannelThread,
+  BotChat,
+  BotDefinition,
+  BotItem,
+  BotSessionRole
+} from '../../shared/bots/bot-types'
 import { BOT_OPEN_ITEM_STATUSES } from '../../shared/bots/bot-types'
 import type { AvatarTarget } from '../../shared/avatar/avatar-types'
 import type { AvatarLaunchBinding, AvatarLaunchRecord } from '../avatar/avatar-launch-binding'
@@ -14,8 +20,6 @@ import { createTimeOrderedId } from '../time-ordered-id'
 import { BotHomeFiles, type BotHome } from './bot-home'
 import type { BotStore } from './bot-store'
 import { BotTriggerQueue, type BotTrigger } from './bot-trigger-queue'
-
-export type { BotTrigger } from './bot-trigger-queue'
 
 export const PAUSE_ALL_KEY = 'pause-all'
 
@@ -63,6 +67,10 @@ export type BotRuntimeDeps = {
   toolProfile(sessionId: string): AvatarToolProfile
   toolFreeProfile(): AvatarToolProfile
   isBotHomeLocation(location: AvatarLaunchRecord['location']): boolean
+  channelIsCurrent?(botId: string, thread: BotChannelThread): boolean
+  purgeChannelSession?(sessionId: string): Promise<void>
+  purgeChannelItemAsks?(itemId: string): void | Promise<void>
+  removeBotChannels?(botId: string): Promise<void>
   /** Told when a bot is created or deleted, so cached home ids and the boundary refresh. */
   onBotsChanged?: () => void
   now?: () => number
@@ -84,7 +92,6 @@ export class BotChats {
   private readonly rejected = new Set<string>()
   private readonly toolFree = new Map<string, (finished: boolean) => void>()
   private chain: Promise<unknown> = Promise.resolve()
-  private botsExist: boolean | null = null
   private sessions: Set<string> | null = null
   protected readonly queue: BotTriggerQueue
 
@@ -129,16 +136,29 @@ export class BotChats {
     if (bot === null || bot.deletedAt !== null) {
       return null
     }
-    return { botId: bot.id, chatId: chat.id, origin: 'owner' }
+    const outsider = chat.channel?.outsider
+    if ((chat.kind === 'slack' || chat.kind === 'gmail') && chat.channel?.kind !== chat.kind) {
+      return null
+    }
+    if (
+      chat.channel !== undefined &&
+      this.deps.channelIsCurrent?.(bot.id, chat.channel) === false
+    ) {
+      return null
+    }
+    return outsider == null
+      ? { botId: bot.id, chatId: chat.id, origin: 'owner' }
+      : { botId: bot.id, chatId: chat.id, origin: 'outsider', outsider }
   }
 
   /** Whether a session is a bot's; answered from memory, since the RPC boundary asks per request. */
   isBotSession(sessionId: string): boolean {
-    this.sessions ??= new Set(
-      this.deps.store
+    this.sessions ??= new Set([
+      ...this.deps.store
         .listSessionChats()
-        .flatMap((chat) => (chat.sessionId === null ? [] : [chat.sessionId]))
-    )
+        .flatMap((chat) => (chat.sessionId === null ? [] : [chat.sessionId])),
+      ...this.deps.store.listRetiredChannelSessionIds()
+    ])
     return (
       this.toolFree.has(sessionId) || this.launching.has(sessionId) || this.sessions.has(sessionId)
     )
@@ -148,17 +168,6 @@ export class BotChats {
   isRunnable(botId: string): boolean {
     const bot = this.deps.store.getBot(botId)
     return bot !== null && bot.deletedAt === null && !bot.paused && !this.allPaused()
-  }
-
-  /** Whether any bot exists, cached so the RPC boundary stays cheap on every request. */
-  hasBots(): boolean {
-    this.botsExist ??= this.deps.store.listBots().length > 0
-    return this.botsExist
-  }
-
-  protected botsChanged(): void {
-    this.botsExist = null
-    this.deps.onBotsChanged?.()
   }
 
   allPaused(): boolean {
@@ -184,7 +193,16 @@ export class BotChats {
           if (bot === null || bot.deletedAt !== null) {
             throw new Error('This bot was deleted; its chats stay readable but never run again.')
           }
+          if (
+            chat.channel !== undefined &&
+            this.deps.channelIsCurrent?.(chat.botId, chat.channel) === false
+          ) {
+            throw new Error('This bot chat is no longer bound to its channel.')
+          }
           return this.deps.toolProfile(record.sessionId)
+        }
+        if (this.isBotSession(record.sessionId)) {
+          throw new Error('This bot session was replaced; its transcript is read-only.')
         }
         if (this.deps.isBotHomeLocation(record.location)) {
           throw new Error("This chat is in a bot's home, where only that bot runs.")
@@ -262,7 +280,30 @@ export class BotChats {
       }
       return null
     }
-    const item = trigger.itemId === undefined ? null : this.deps.store.getItem(trigger.itemId)
+    const { channel } = trigger
+    const chatId =
+      trigger.chatId ?? (trigger.kind === 'home' ? this.homeChat(bot.id)?.id : undefined)
+    let existing =
+      channel === undefined
+        ? chatId === undefined
+          ? null
+          : this.store.getChat(chatId)
+        : this.store.chatByChannelThread(bot.id, channel.bindingId, channel.threadId)
+    if (existing !== null && existing.botId !== bot.id) {
+      return null
+    }
+    const sourceThread = channel ?? existing?.channel
+    if (
+      sourceThread !== undefined &&
+      this.deps.channelIsCurrent?.(bot.id, sourceThread) === false
+    ) {
+      return null
+    }
+    const itemId = trigger.itemId ?? existing?.itemId
+    const item = itemId == null ? null : this.store.getItem(itemId)
+    if (item?.askedBy === 'outsider' && channel === undefined && existing?.channel === undefined) {
+      return null
+    }
     if (item !== null && trigger.rewake === true) {
       const counted: BotItem = { ...item, rewakes: item.rewakes + 1, updatedAt: this.now() }
       this.deps.store.saveItem(counted)
@@ -275,47 +316,77 @@ export class BotChats {
       return null
     }
     this.deps.store.addUsage(bot.id, { wakes: 1 })
-    const chatId =
-      trigger.chatId ?? (trigger.kind === 'home' ? this.homeChat(bot.id)?.id : undefined)
-    const existing = chatId === undefined ? null : this.deps.store.getChat(chatId)
+    if (channel?.outsider != null && existing?.channel?.outsider === null) {
+      const sessionId = existing.sessionId
+      existing = this.store.retireChannelSession(existing, channel)
+      if (sessionId !== null) {
+        await this.deps.launcher.close(sessionId)
+      }
+    }
+    if (
+      channel?.gmailReplyTo !== undefined &&
+      existing?.channel?.kind === 'gmail' &&
+      existing.channel.gmailReplyTo === undefined
+    ) {
+      existing = {
+        ...existing,
+        channel: { ...existing.channel, gmailReplyTo: channel.gmailReplyTo }
+      }
+      this.store.saveChat(existing)
+    }
     if (existing !== null && existing.sessionId !== null) {
       const sent = await this.deps.launcher.send(existing.sessionId, trigger.text)
       if (sent) {
         const touched: BotChat = {
-          ...existing,
+          ...(this.store.getChat(existing.id) ?? existing),
           lastActiveAt: this.now(),
           ...(trigger.itemId === undefined ? {} : { itemId: trigger.itemId })
         }
         this.deps.store.saveChat(touched)
         return touched
       }
-      this.warn('a bot chat refused a turn; starting a new chat instead', { chatId: existing.id })
+      if (existing.channel !== undefined) {
+        existing = this.store.retireChannelSession(existing)
+      } else {
+        this.warn('a bot chat refused a turn; starting a new chat instead', { chatId: existing.id })
+        existing = null
+      }
     }
-    return this.startChat(bot, trigger)
+    return this.startChat(bot, trigger, existing)
   }
 
-  private async startChat(bot: BotDefinition, trigger: BotTrigger): Promise<BotChat> {
+  private async startChat(
+    bot: BotDefinition,
+    trigger: BotTrigger,
+    existing: BotChat | null
+  ): Promise<BotChat> {
     const home = await this.deps.launcher.ensureHome(bot)
     const files = this.homeFiles(bot.id, home.folderPath)
     const at = this.now()
     const sessionId = this.deps.launcher.mintSessionId()
     const chat: BotChat = {
-      id: createTimeOrderedId('bchat_', at),
+      id: existing?.id ?? createTimeOrderedId('bchat_', at),
       botId: bot.id,
-      kind: trigger.kind,
-      title: trigger.title,
+      kind: existing?.kind ?? trigger.kind,
+      title: existing?.title ?? trigger.title,
       sessionId,
       tabId: null,
-      itemId: trigger.itemId ?? null,
-      createdAt: at,
+      itemId: trigger.itemId ?? existing?.itemId ?? null,
+      createdAt: existing?.createdAt ?? at,
       lastActiveAt: at
     }
+    const channel = existing?.channel ?? trigger.channel
+    if (channel !== undefined) {
+      chat.channel = channel
+    }
+    const outsider = channel?.outsider != null
     const prompt = buildBotSeed({
       bot,
-      chatKind: trigger.kind,
-      memory: await files.readMemory(),
-      journal: await files.recentJournal(BOT_SEED_JOURNAL_LINES),
-      openItems: this.deps.store.listOpenItems(bot.id),
+      chatKind: chat.kind,
+      memory: outsider ? '' : await files.readMemory(),
+      journal: outsider ? [] : await files.recentJournal(BOT_SEED_JOURNAL_LINES),
+      openItems: outsider ? [] : this.deps.store.listOpenItems(bot.id),
+      outsider,
       trigger: trigger.text
     })
     this.launching.add(sessionId)
@@ -327,9 +398,9 @@ export class BotChats {
         sessionId,
         prompt,
         model: bot.model,
-        title: `${bot.name} · ${trigger.title}`
+        title: `${bot.name} · ${chat.title}`
       })
-      const started = { ...chat, tabId: launched.tabId }
+      const started = { ...(this.store.getChat(chat.id) ?? chat), tabId: launched.tabId }
       this.deps.store.saveChat(started)
       return started
     } finally {
@@ -347,14 +418,19 @@ export class BotChats {
    * The scheduler calls it each tick, so a long queue drains a few at a time.
    */
   async flushSome(botId: string, limit: number): Promise<number> {
-    if (!this.isRunnable(botId) || limit <= 0) {
-      return 0
-    }
-    const due = this.queue.take(botId, limit)
-    for (const trigger of due) {
-      await this.deliver(trigger)
-    }
-    return due.length
+    return this.serialized(async () => {
+      let count = 0
+      while (count < limit && this.isRunnable(botId)) {
+        const trigger = this.queue.list(botId)[0]
+        if (trigger === undefined) {
+          break
+        }
+        await this.deliverNow(trigger)
+        this.queue.take(botId, 1)
+        count++
+      }
+      return count
+    })
   }
 
   /** Puts a trigger whose delivery failed back at the front of the bot's queue. */
@@ -384,7 +460,10 @@ export class BotChats {
     }
     void this.serialized(async () => {
       this.deps.store.addUsage(chat.botId, { turns: 1 })
-      const current = this.deps.store.getChat(chat.id) ?? chat
+      const current = this.deps.store.getChat(chat.id)
+      if (current === null || current.sessionId !== sessionId) {
+        return
+      }
       this.deps.store.saveChat({ ...current, lastActiveAt: this.now() })
       const bot = this.deps.store.getBot(chat.botId)
       const itemId = current.itemId ?? null

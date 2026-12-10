@@ -26,7 +26,7 @@ export function isLogicalClientCutoverError(error: unknown): boolean {
 type SubscriptionRecord = {
   method: string
   params: unknown
-  listener: (result: unknown) => void
+  listener: Parameters<RpcClient['subscribe']>[2]
   options?: Parameters<RpcClient['subscribe']>[3]
   disposePhysical: (() => void) | null
   cancelled: boolean
@@ -53,6 +53,7 @@ export function createStableLogicalRpcClient(
   let activePath = initialPath
   let generation = 1
   let closed = false
+  let clientHostedBrowserRows = false
   let nextSubscriptionId = 0
   let activeStateUnsubscribe: (() => void) | null = null
   const subscriptions = new Map<number, SubscriptionRecord>()
@@ -128,6 +129,27 @@ export function createStableLogicalRpcClient(
       activeSession.updateTerminalSubscriptionViewport(terminal, viewport)
     },
 
+    async setClientHostedBrowserRows(enabled) {
+      if (closed || clientHostedBrowserRows === enabled) {
+        return
+      }
+      clientHostedBrowserRows = enabled
+      const session = activeSession
+      await session.setClientHostedBrowserRows?.(enabled)
+      if (closed || activeSession !== session || clientHostedBrowserRows !== enabled) {
+        return
+      }
+      for (const record of subscriptions.values()) {
+        if (
+          record.method === 'session.tabs.subscribe' ||
+          record.method === 'session.tabs.subscribeAll'
+        ) {
+          record.disposePhysical?.()
+          attachSubscription(record, session, generation)
+        }
+      }
+    },
+
     getState: () => state,
     getReconnectAttempt: () => activeSession.getReconnectAttempt(),
     getLastConnectedAt: () => activeSession.getLastConnectedAt(),
@@ -137,6 +159,7 @@ export function createStableLogicalRpcClient(
       return () => stateListeners.delete(listener)
     },
     notifyForeground: (reason) => activeSession.notifyForeground(reason),
+    probeLivenessNow: () => activeSession.probeLivenessNow?.(),
     close() {
       if (closed) {
         return
@@ -161,7 +184,12 @@ export function createStableLogicalRpcClient(
         throw new Error('Client closed')
       }
       try {
-        await waitForAuthenticated(nextSession, timeoutMs)
+        const authenticated = waitForAuthenticated(nextSession, timeoutMs)
+        await Promise.all([
+          authenticated,
+          nextSession.setClientHostedBrowserRows?.(clientHostedBrowserRows)
+        ])
+        await nextSession.setClientHostedBrowserRows?.(clientHostedBrowserRows)
         if (closed) {
           throw new Error('Client closed')
         }
@@ -212,9 +240,13 @@ export function createStableLogicalRpcClient(
     record.disposePhysical = session.subscribe(
       record.method,
       record.params,
-      (result) => {
+      (result, deferAck) => {
         if (!closed && !record.cancelled && generation === subscriptionGeneration) {
-          record.listener(result)
+          if (deferAck) {
+            record.listener(result, deferAck)
+          } else {
+            record.listener(result)
+          }
         }
       },
       record.options

@@ -15,6 +15,7 @@ import { terminalImageViewerSupported } from '../../terminal-image-viewer-env'
  */
 
 import { randomUUID } from 'node:crypto'
+import { isAgentChatPermissionMode } from '../../../../shared/agent-chat-permission-mode'
 import { narrowStructuredLaunchSeedOptions } from '../../../../shared/native-chat-session-option-defaults'
 import { createStructuredAgentSessionOperationId } from '../../../../shared/structured-agent-session-mutation'
 import { structuredAgentSessionTabId } from '../../../../shared/structured-agent-session-projection'
@@ -25,6 +26,7 @@ import {
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/structured-agent-session-registry'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/structured-agent-session-host'
 import type { RpcContext } from '../core'
+import { STARTUP_CWD_FALLBACK_SENTENCE } from '../../../../shared/startup-cwd-fallback'
 import { structuredCallerFor } from './structured-agent-session-gate'
 import { createStructuredAgentSessionForWorktree } from './structured-agent-session-create'
 import { commitStructuredAgentSessionLaunchPrompt } from './agent-launch-structured-prompt'
@@ -32,7 +34,8 @@ import { deliverTerminalAgentLaunchPrompt } from './agent-launch-terminal-prompt
 import { AgentLaunchSessionAlreadyExistsError } from '../../../../shared/agent-launch-session-already-exists'
 import { AGENT_SESSION_CREATE_MESSAGE_RUNTIME_CAPABILITY } from '../../../../shared/agent-session-create-capabilities'
 import { createStructuredAgentSessionId } from '../../../../shared/structured-agent-session-create'
-import { toAgentLaunchPreferences } from '../../../../shared/agent-launch-preferences'
+import { toAgentLaunchPreferencesWithOptionValues } from '../../../../shared/fork-automation-launch-settings/agent-launch-preferences-with-option-values'
+import { decodeStructuredAgentSessionOptionValue } from '../../../../shared/structured-agent-session-option-codec'
 import { paneIdentity } from '../../runtime-terminal-pane-identity'
 import {
   trackTerminalSpawnDispatch,
@@ -69,7 +72,11 @@ export function agentLaunchSurfaceFactory(
       withoutPrompt
     }) => {
       const sessionId = requested ?? createStructuredAgentSessionId(agent, randomUUID)
-      const seeded = narrowStructuredLaunchSeedOptions(options)
+      const permissionMode = options?.permissionMode
+      const modelOptions = narrowStructuredLaunchSeedOptions(options)
+      const seeded = isAgentChatPermissionMode(permissionMode)
+        ? { ...modelOptions, permissionMode }
+        : modelOptions
       // A client that creates chats without starting them starts this one on its first message.
       const atRest =
         withoutPrompt === true &&
@@ -143,7 +150,26 @@ export function agentLaunchSurfaceFactory(
       viewMode,
       accountEnv
     }) => {
-      const launchPreferences = toAgentLaunchPreferences(options)
+      const launchPreferences =
+        launchSource === 'quick_command' && options
+          ? toAgentLaunchPreferencesWithOptionValues(
+              Object.fromEntries(
+                Object.entries(options).flatMap(([id, value]) => {
+                  const decoded =
+                    typeof value === 'string'
+                      ? decodeStructuredAgentSessionOptionValue(id, value)
+                      : null
+                  return decoded === null ? [] : [[id, decoded]]
+                })
+              ),
+              { includeOptionValues: true }
+            )
+          : toAgentLaunchPreferencesWithOptionValues(options, {
+              includeOptionValues:
+                options?.permissionMode !== undefined ||
+                options?.fastMode !== undefined ||
+                options?.serviceTier !== undefined
+            })
       let promptRodeLaunchCommand = false
       const hasEarlyTab = earlyTab !== null
       if (earlyTab?.closedByUser()) {
@@ -200,8 +226,11 @@ export function agentLaunchSurfaceFactory(
         // The runtime already minted this pane and baked it into the PTY's env and its own reveal;
         // dropping it here was what left a client with no way to name the tab it just asked for.
         ...(terminal.paneKey ? { paneKey: terminal.paneKey } : {}),
-        // Its only warning is that the host could not reveal the tab, which the caller shows itself.
-        ...(terminal.warning && !callerPresentsSurface ? { warning: terminal.warning } : {}),
+        // A caller that shows the tab itself reports a failed reveal; the fallback it can't know.
+        ...launchWarning(
+          terminal.startupCwdFallback ? STARTUP_CWD_FALLBACK_SENTENCE : undefined,
+          callerPresentsSurface ? undefined : terminal.warning
+        ),
         ...(promptRodeLaunchCommand ? { promptRodeLaunchCommand } : {})
       }
     },
@@ -214,6 +243,11 @@ export function agentLaunchSurfaceFactory(
         text: prompt.text
       })
   }
+}
+
+function launchWarning(...parts: (string | undefined)[]): { warning?: string } {
+  const warning = parts.filter(Boolean).join(' ')
+  return warning ? { warning } : {}
 }
 
 function requireInstalledHost(): StructuredAgentSessionHost {

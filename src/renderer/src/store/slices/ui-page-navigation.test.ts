@@ -177,7 +177,7 @@ describe('createUISlice settings navigation', () => {
       'repo-1',
       '/repo',
       expect.any(Number),
-      'is:issue is:open',
+      'is:pr is:open',
       { sourceContext: null }
     )
     expect(prefetchLinearIssues).not.toHaveBeenCalled()
@@ -227,7 +227,7 @@ describe('createUISlice settings navigation', () => {
       'repo-1',
       '/repo',
       expect.any(Number),
-      'is:issue is:open',
+      'is:pr is:open',
       { sourceContext }
     )
   })
@@ -675,15 +675,11 @@ describe('createUISlice space navigation', () => {
     expect(store.getState().worktreeNavHistoryIndex).toBe(0)
   })
 
-  it('falls back to terminal when the persisted view is the removed Artifacts page', () => {
+  it('restores Artifacts when it was the persisted startup view', () => {
     const store = createUIStore()
 
-    store
-      .getState()
-      .hydratePersistedUI(
-        makePersistedUI({ activeView: 'artifacts' as unknown as 'terminal' }),
-        'startup'
-      )
-    expect(store.getState().activeView).toBe('terminal')
+    store.getState().hydratePersistedUI(makePersistedUI({ activeView: 'artifacts' }), 'startup')
+
+    expect(store.getState().activeView).toBe('artifacts')
   })
 })

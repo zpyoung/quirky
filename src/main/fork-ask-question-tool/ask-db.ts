@@ -1,5 +1,6 @@
 import { chmodSync, existsSync } from 'node:fs'
 import Database from '../sqlite/sync-database'
+import { withReentrantImmediateTransaction } from '../fork-heimdall/transaction-scope'
 import {
   isTerminalAskStatus,
   type PersistedAskStatus
@@ -8,6 +9,7 @@ import {
 const TERMINAL_RETENTION_MS = 24 * 60 * 60 * 1000
 const DEFAULT_PURGE_INTERVAL_MS = 60 * 60 * 1000
 
+const PURGED_ASK_SPEC = '{}'
 // ECMAScript's own Date range limit; ms past this makes `new Date(...).toISOString()` throw RangeError.
 const MAX_DATE_MS = 8_640_000_000_000_000
 
@@ -90,6 +92,15 @@ export type RegisterAskResult = { row: AskRow; created: boolean }
 export type CommitAskResultParams = {
   status: Exclude<PersistedAskStatus, 'registered'>
   answersJson: string | null
+}
+
+export type AskPurgeScope = { paneKey: string } | { requestIdPrefix: string }
+
+type PurgeAskRow = Pick<
+  AskRow,
+  'ask_id' | 'pane_key' | 'worktree_id' | 'origin' | 'created_at' | 'seq'
+> & {
+  redacted: number
 }
 
 function hardenAskDatabaseFiles(dbPath: (string & {}) | ':memory:'): void {
@@ -284,6 +295,34 @@ export class AskDb {
       )
       .run(params.status, params.answersJson, resolvedAt, seq, askId)
     return this.requireAsk(askId)
+  }
+
+  /** Keeps only unavailable receipts so reconnects can drop cards they already received. */
+  purgeAsks(scope: AskPurgeScope): PurgeAskRow[] {
+    return withReentrantImmediateTransaction(this.db, () => {
+      const filter =
+        'paneKey' in scope ? 'pane_key = ?' : 'pane_key IS NULL AND instr(request_id, ?) = 1'
+      const key = 'paneKey' in scope ? scope.paneKey : scope.requestIdPrefix
+      const rows = this.db
+        .prepare(
+          `SELECT ask_id, pane_key, worktree_id, origin, created_at, seq, spec_json = ? AS redacted
+           FROM asks WHERE ${filter} AND origin = 'cli' ORDER BY seq`
+        )
+        // SAFETY: query projects the exact PurgeAskRow columns.
+        .all(PURGED_ASK_SPEC, key) as PurgeAskRow[]
+      const redact = this.db.prepare(
+        `UPDATE asks SET status = 'unavailable', spec_json = ?, partial_json = NULL,
+          answers_json = NULL, resolved_at = COALESCE(resolved_at, ?), seq = ? WHERE ask_id = ?`
+      )
+      const now = new Date().toISOString()
+      for (const row of rows) {
+        if (row.redacted === 0) {
+          row.seq = this.nextSeq()
+          redact.run(PURGED_ASK_SPEC, now, row.seq, row.ask_id)
+        }
+      }
+      return rows
+    })
   }
 
   /** Persists the orchestration question id once C7 creates it, so a restart never creates a second one. */

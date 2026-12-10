@@ -11,7 +11,17 @@
       "idle": true,
       "started": "unstarted"
     },
-    "217153ab0a32": {
+    "403f9e1f806d": {
+      "status": "rejected",
+      "startedAt": 0,
+      "settledAt": 0,
+      "error": {
+        "category": "Error",
+        "message": "voice_dictation_disabled",
+        "isRpcDeliveryUnknown": false
+      }
+    },
+    "4c97e2d0e296": {
       "name": "speech.dictation.cancel#1",
       "ordinal": 4,
       "args": [
@@ -28,7 +38,7 @@
         {
           "name": "options",
           "value": {
-            "$rpc": "absent"
+            "failWhenDisconnected": true
           }
         }
       ],
@@ -45,7 +55,17 @@
         }
       }
     },
-    "3b5708754539": {
+    "9369f4de87f0": {
+      "name": "rollback-recording",
+      "ordinal": 3,
+      "value": {}
+    },
+    "a7ddd021010a": {
+      "name": "speech.dictation.start#1",
+      "ordinal": 2,
+      "json": "{\"id\":\"frame-1\",\"deviceToken\":\"recording-device\",\"method\":\"speech.dictation.start\",\"params\":{\"dictationId\":\"dictation-1\"}}"
+    },
+    "af0cd8c6c42c": {
       "name": "speech.dictation.start#1",
       "ordinal": 1,
       "args": [
@@ -62,7 +82,7 @@
         {
           "name": "options",
           "value": {
-            "$rpc": "absent"
+            "timeoutMs": 30000
           }
         }
       ],
@@ -71,33 +91,14 @@
         "startedAt": 0,
         "settledAt": 0,
         "value": {
+          "error": {
+            "code": "voice_dictation_disabled",
+            "message": "voice_dictation_disabled"
+          },
           "id": "frame-1",
-          "ok": true,
-          "result": {
-            "started": true
-          }
+          "ok": false
         }
       }
-    },
-    "7a657475cacc": {
-      "status": "rejected",
-      "startedAt": 0,
-      "settledAt": 0,
-      "error": {
-        "category": "Error",
-        "message": "Failed to start microphone recording",
-        "isRpcDeliveryUnknown": false
-      }
-    },
-    "9369f4de87f0": {
-      "name": "rollback-recording",
-      "ordinal": 3,
-      "value": {}
-    },
-    "a7ddd021010a": {
-      "name": "speech.dictation.start#1",
-      "ordinal": 2,
-      "json": "{\"id\":\"frame-1\",\"deviceToken\":\"recording-device\",\"method\":\"speech.dictation.start\",\"params\":{\"dictationId\":\"dictation-1\"}}"
     },
     "d6e61920633f": {
       "name": "speech.dictation.cancel#1",
@@ -111,10 +112,10 @@
       {
         "id": "rolled-back",
         "observation": {
-          "sender": ["3b5708754539", "217153ab0a32"],
+          "sender": ["af0cd8c6c42c", "4c97e2d0e296"],
           "payloads": ["a7ddd021010a", "d6e61920633f"],
           "settlements": {
-            "start": "7a657475cacc"
+            "start": "403f9e1f806d"
           },
           "state": "1cf8d4be517f",
           "effects": ["9369f4de87f0"]

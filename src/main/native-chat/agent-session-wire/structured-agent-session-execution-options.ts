@@ -19,6 +19,7 @@ export function captureStructuredExecutionOptions(
     ...(saved.personality ? { personality: saved.personality } : {}),
     ...(saved.fastMode ? { fastMode: saved.fastMode } : {}),
     ...(saved.serviceTier ? { serviceTier: saved.serviceTier } : {}),
+    ...(saved.interactionMode ? { interactionMode: saved.interactionMode } : {}),
     ...supplied
   }
   const options = readAgentSessionExecutionOptions(candidate)

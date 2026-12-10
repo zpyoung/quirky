@@ -1,4 +1,5 @@
 import { rm } from 'node:fs/promises'
+import { normalizeAutomationLaunchOverrides } from '../../shared/fork-automation-launch-settings/automation-launch-overrides-migration'
 import { folderWorkspaceKey } from '../../shared/workspace-scope'
 import { buildOrchestratorPreamble } from '../../shared/fork-workstreams/orchestrator-preamble'
 import { workstreamBranchBase, workstreamSlug } from '../../shared/fork-workstreams/workstream-slug'
@@ -118,6 +119,7 @@ export class WorkstreamLifecycle {
         workstreamId: id
       })
       const at = this.book.now().toISOString()
+      const launchOverrides = normalizeAutomationLaunchOverrides(input.orchestratorLaunchOverrides)
       const record: Workstream = {
         id,
         schemaVersion: 1,
@@ -141,7 +143,8 @@ export class WorkstreamLifecycle {
         },
         orchestrator: {
           agent: input.orchestratorAgent,
-          model: input.orchestratorModel ?? null,
+          model: launchOverrides?.model ?? input.orchestratorModel ?? null,
+          ...(launchOverrides ? { launchOverrides } : {}),
           agentSessionId: sessionId,
           providerSessionId: null,
           state: 'starting',
@@ -236,13 +239,15 @@ export class WorkstreamLifecycle {
       ...(pipelineRun && currentStage
         ? { pipeline: { name: pipelineRun.definition.name, currentStage } }
         : {}),
-      markReadyAfterQa: record.settings.markReadyAfterQa === true,
-      heartbeatIntervalMinutes: this.ports.heartbeatIntervalMinutes?.()
+      markReadyAfterQa: record.settings.markReadyAfterQa === true
     })
     try {
       await this.ports.launchOrchestrator({
         agent: record.orchestrator.agent,
         model: record.orchestrator.model,
+        ...(record.orchestrator.launchOverrides
+          ? { launchOverrides: record.orchestrator.launchOverrides }
+          : {}),
         homeWorkspaceKey: record.home.workspaceKey,
         sessionId,
         prompt: brief ? `${preamble}\n\n${brief}` : preamble

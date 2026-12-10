@@ -8,6 +8,7 @@ import {
   type AgentSessionJournalIdentity
 } from '../../../shared/agent-session-journal-types'
 import { codexProviderHandle } from '../../../shared/agent-session-provider-handle-encoding'
+import { claudeProviderHandle } from '../../../shared/agent-session-provider-handle-encoding'
 import { createTrackedJournalOpener } from '../agent-session-journal/journal-host-database-test-support'
 import type { AgentSessionJournal } from '../agent-session-journal/journal-store'
 import { budgetQuestionItemId } from '../consult/consult-budget'
@@ -87,6 +88,56 @@ function context(
     now: () => 5
   } satisfies AgentSessionTurnContext
 }
+
+describe('Claude plan decisions', () => {
+  it.each([
+    ['allow', 'plan', 'default'],
+    ['deny', 'default', 'plan'],
+    ['cancel', 'plan', 'plan']
+  ])('keeps plan approval and next-turn intent in sync on %s', async (optionId, before, after) => {
+    root = await mkdtemp(join(tmpdir(), 'quirky-turns-prompt-'))
+    const journal = await journals.open({
+      identity: {
+        ...IDENTITY,
+        agent: 'claude',
+        providerHandle: claudeProviderHandle('claude-session', null)
+      },
+      stateDirectory: root
+    })
+    const item = await journal.appendItem(
+      { provider: 'claude', sessionId: 'claude-session', uuid: 'plan-approval' },
+      {
+        kind: 'approval',
+        title: 'Review proposed plan',
+        detail: 'The plan',
+        subject: { kind: 'plan', text: 'The plan' },
+        options: ['allow', 'deny', 'cancel'].map((id) => ({ id, label: id })),
+        resolution: { state: 'pending', selectedOptionId: null, resolvedBy: null, resolvedAt: null }
+      },
+      { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+    )
+    let saved = { interactionMode: before, model: 'sonnet' }
+    const ctx: AgentSessionTurnContext = {
+      ...context(journal, async ({ commit }) => {
+        await commit()
+      }),
+      agent: 'claude',
+      persistedOptions: saved,
+      persistOptions: async (options) => {
+        saved = { interactionMode: options.interactionMode, model: options.model }
+      }
+    }
+    await expect(
+      performPrompt(ctx, {
+        itemId: item.itemId,
+        expectedRevision: item.revision,
+        kind: 'approval',
+        optionId
+      })
+    ).resolves.toMatchObject({ ok: true, value: { resolution: { selectedOptionId: optionId } } })
+    expect(saved).toEqual({ interactionMode: after, model: 'sonnet' })
+  })
+})
 
 describe('performPrompt for a question Quirky asked', () => {
   it('records the answer and hands it to the asker, never the adapter', async () => {

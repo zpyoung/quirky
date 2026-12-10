@@ -1,3 +1,4 @@
+import { linearNotConnectedError } from '../linear/linear-not-connected-error'
 import {
   resolve,
   isPathInsideOrEqual,
@@ -16,6 +17,7 @@ import type {
 import type { ResolvedWorktree } from './runtime-worktree-path-identity'
 import { RuntimeLinearDedupeCommands } from './runtime-linear-dedupe-commands'
 import { isWslMoveWorktreeBlocked } from '../persistence/moving-wsl-projects/wsl-move-background-backoff'
+import { parseWorkspaceKey } from '../../shared/workspace-scope'
 
 export class RuntimeLinearTeamWriteCommands extends RuntimeLinearDedupeCommands {
   public parseLinearAttachmentUrl(value: string): URL {
@@ -75,7 +77,8 @@ export class RuntimeLinearTeamWriteCommands extends RuntimeLinearDedupeCommands 
 
   public async resolveLinearTeamInput(
     teamInput: string,
-    workspaceId?: (string & {}) | 'all'
+    workspaceId?: (string & {}) | 'all',
+    signal?: AbortSignal
   ): Promise<{
     id: string
     key: string
@@ -83,10 +86,11 @@ export class RuntimeLinearTeamWriteCommands extends RuntimeLinearDedupeCommands 
     workspaceId: string
     workspaceName?: string
   }> {
+    signal?.throwIfAborted()
     this.validateLinearCreateWorkspaceScope(workspaceId === 'all' ? undefined : workspaceId)
     let teams: Awaited<ReturnType<typeof listLinearTeamsOrThrow>>
     try {
-      teams = await listLinearTeamsOrThrow(workspaceId ?? 'all')
+      teams = await listLinearTeamsOrThrow(workspaceId ?? 'all', signal)
     } catch (error) {
       throw this.mapLinearReadFailure(error)
     }
@@ -125,8 +129,10 @@ export class RuntimeLinearTeamWriteCommands extends RuntimeLinearDedupeCommands 
   public async resolveLinearCreateTeam(
     teamInput: string | undefined,
     workspaceId: string | undefined,
-    parent: LinearAgentWriteTarget | null
+    parent: LinearAgentWriteTarget | null,
+    signal?: AbortSignal
   ): Promise<{ id: string; key: string; name: string; workspaceId: string }> {
+    signal?.throwIfAborted()
     if (!teamInput && parent?.issue.team?.id && parent.issue.team.key && parent.issue.team.name) {
       return {
         id: parent.issue.team.id,
@@ -145,14 +151,12 @@ export class RuntimeLinearTeamWriteCommands extends RuntimeLinearDedupeCommands 
     this.validateLinearCreateWorkspaceScope(scope)
     let teams: Awaited<ReturnType<typeof listLinearTeamsOrThrow>>
     try {
-      teams = await listLinearTeamsOrThrow(scope ?? 'all')
+      teams = await listLinearTeamsOrThrow(scope ?? 'all', signal)
     } catch (error) {
       throw this.mapLinearReadFailure(error)
     }
     if (teams.length === 0 && (getLinearStatus().workspaces?.length ?? 0) === 0) {
-      throw linearError('linear_not_connected', 'Linear is not connected.', {
-        nextSteps: ['Connect Linear from Quirky settings, then retry the issue create.']
-      })
+      throw linearNotConnectedError('issue create')
     }
     const matches = teams.filter(
       (team) =>
@@ -183,7 +187,7 @@ export class RuntimeLinearTeamWriteCommands extends RuntimeLinearDedupeCommands 
     if (parent) {
       let globalTeams: Awaited<ReturnType<typeof listLinearTeamsOrThrow>>
       try {
-        globalTeams = await listLinearTeamsOrThrow('all')
+        globalTeams = await listLinearTeamsOrThrow('all', signal)
       } catch (error) {
         throw this.mapLinearReadFailure(error)
       }
@@ -215,7 +219,8 @@ export class RuntimeLinearTeamWriteCommands extends RuntimeLinearDedupeCommands 
     }
   }
   async linearResolveCurrentIssue(
-    context?: LinearCurrentIssueContextHints
+    context?: LinearCurrentIssueContextHints,
+    signal?: AbortSignal
   ): Promise<ReturnType<typeof getLinearCurrentIssueFromWorktree>> {
     if (!this.runtimeAvailable()) {
       throw new Error('runtime_unavailable')
@@ -262,6 +267,7 @@ export class RuntimeLinearTeamWriteCommands extends RuntimeLinearDedupeCommands 
       )
     }
 
+    signal?.throwIfAborted()
     const link = getLinearCurrentIssueFromWorktree(worktree)
     if (!link.workspaceId) {
       const backfill = resolveLegacyLinearLinkWorkspace(
@@ -270,7 +276,10 @@ export class RuntimeLinearTeamWriteCommands extends RuntimeLinearDedupeCommands 
       )
       if (backfill?.workspaceId) {
         // The answer still serves this lookup; persisting it waits out a WSL move.
-        if (!isWslMoveWorktreeBlocked(worktree.id, worktree.hostId, worktree.path)) {
+        if (
+          parseWorkspaceKey(worktree.id)?.type !== 'folder' &&
+          !isWslMoveWorktreeBlocked(worktree.id, worktree.hostId, worktree.path)
+        ) {
           this.setWorktreeMeta(worktree, {
             linkedLinearIssueWorkspaceId: backfill.workspaceId,
             linkedLinearIssueOrganizationUrlKey: backfill.organizationUrlKey ?? null

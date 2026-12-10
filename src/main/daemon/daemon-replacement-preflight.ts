@@ -2,6 +2,7 @@ import { getAppEnvironment } from '../../shared/app-environment'
 import { migrateLegacyDaemonScope } from './daemon-cgroup-scope'
 import { isDaemonStaleForCurrentBundle } from './daemon-bundle-staleness'
 import { DaemonEndpointOwnershipError } from './daemon-endpoint-adoption'
+import { activeDaemonEndpoint } from './daemon-endpoint-generation'
 import { checkDaemonHealth, getMacDaemonSystemResolverHealth } from './daemon-health'
 import {
   DAEMON_SOCKET_PROBE_TIMEOUT_MS,
@@ -31,6 +32,7 @@ type ReplacementPreflightOptions = {
   entryPath: string
   /** Absolute deadline for the whole adopt-or-replace decision; see DAEMON_RECOVERY_BUDGET_MS. */
   recoveryDeadlineMs: number
+  knownRelayHost?: boolean
   releaseAdoptionClient: () => void
   preserveDaemon: PreserveDaemon
   launchNonce: string
@@ -49,6 +51,19 @@ export async function prepareDaemonReplacement(
     preserveDaemon,
     launchNonce
   } = options
+  let guardedShutdown = false
+  const ownerPreventsReplacement = async (): Promise<boolean> => {
+    // A different release gets its own endpoint. On an existing release, never use
+    // a prior idle census to authorize taking down a daemon that can still accept work.
+    if (activeDaemonEndpoint(runtimeDir) !== PROTOCOL_VERSION) {
+      return true
+    }
+    const result = await cleanupDaemonForProtocol(runtimeDir, PROTOCOL_VERSION, undefined, {
+      relayPolicy: options.knownRelayHost ? 'keep-known' : 'probe'
+    })
+    guardedShutdown = result.relayGuardedShutdown === true
+    return result.preservedLiveRelays === true
+  }
   const health = await checkDaemonHealth(socketPath, tokenPath)
   if (health === 'healthy') {
     const pidRecord = readDaemonPidRecord(getDaemonPidPath(runtimeDir))
@@ -79,7 +94,9 @@ export async function prepareDaemonReplacement(
         return preserveDaemon('degraded-new-pty-fallback')
       }
       console.warn('[daemon] Replacing idle daemon whose AppImage files are gone')
-      await cleanupDaemonForProtocol(runtimeDir, PROTOCOL_VERSION)
+      if (await ownerPreventsReplacement()) {
+        return preserveDaemon('degraded-new-pty-fallback')
+      }
     } else if (resolverHealth === 'unhealthy') {
       const liveSessionCount = await getAliveDaemonSessionCount(
         socketPath,
@@ -95,7 +112,9 @@ export async function prepareDaemonReplacement(
         return preserveDaemon()
       }
       console.warn('[daemon] Replacing daemon with unavailable macOS system resolver')
-      await cleanupDaemonForProtocol(runtimeDir, PROTOCOL_VERSION)
+      if (await ownerPreventsReplacement()) {
+        return preserveDaemon()
+      }
     } else {
       // Why: a protocol-healthy daemon can outlive its launching app bundle (dev worktree rebuild, or packaged update replacing the app path).
       const identity = await getDaemonLaunchIdentity(runtimeDir, socketPath, tokenPath, entryPath)
@@ -127,7 +146,9 @@ export async function prepareDaemonReplacement(
             ? '[daemon] Replacing daemon launched before the current app bundle was installed'
             : '[daemon] Replacing daemon launched from a different app path'
         )
-        await cleanupDaemonForProtocol(runtimeDir, PROTOCOL_VERSION)
+        if (await ownerPreventsReplacement()) {
+          return preserveDaemon()
+        }
       } else {
         const attributionHealth = await getMacDaemonTccAttributionHealth(
           runtimeDir,
@@ -146,7 +167,9 @@ export async function prepareDaemonReplacement(
             console.warn(
               '[daemon] Replacing daemon whose macOS TCC attribution is severed (spawning app binary no longer exists)'
             )
-            await cleanupDaemonForProtocol(runtimeDir, PROTOCOL_VERSION)
+            if (await ownerPreventsReplacement()) {
+              return preserveDaemon()
+            }
           } else {
             return preserveDaemon()
           }
@@ -155,6 +178,9 @@ export async function prepareDaemonReplacement(
           return preserveDaemon()
         }
       }
+    }
+    if (guardedShutdown) {
+      return null
     }
   } else {
     // Why: a busy machine can time out the health check on a live daemon; re-verify with a session list before killing its sessions.
@@ -191,6 +217,12 @@ export async function prepareDaemonReplacement(
         `[daemon] Preserving daemon that failed the health check because it owns ${liveSessionCount} live session${liveSessionCount === 1 ? '' : 's'}`
       )
       return preserveDaemon()
+    }
+    if (options.knownRelayHost) {
+      if (liveSessionCount === null || (await ownerPreventsReplacement())) {
+        return preserveDaemon('degraded-new-pty-fallback')
+      }
+      return null
     }
     // Why: the sibling replace branches announce themselves, but this one used
     // to kill a daemon silently — leaving no way to tell a replacement apart

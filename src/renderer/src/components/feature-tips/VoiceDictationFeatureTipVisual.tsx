@@ -1,108 +1,184 @@
-import { useEffect, useState, type JSX } from 'react'
-import { Mic, Square } from 'lucide-react'
-import { ShortcutKeyCombo } from '@/components/ShortcutKeyCombo'
+import { useEffect, useMemo, useState, type CSSProperties, type JSX } from 'react'
+import { ArrowUp, Plus, X } from 'lucide-react'
+import {
+  DictationPillElapsed,
+  DictationPillFinishButton,
+  DictationPillStatus,
+  DictationPillWords
+} from '@/components/dictation/DictationIndicator'
+import { DictationGrapes } from '@/components/dictation/DictationGrapes'
+import { DictationPillCloseButton } from '@/components/dictation/DictationPillFailure'
+import { DictationPillShell } from '@/components/dictation/DictationPillShell'
 import { usePrefersReducedMotion } from '@/components/feature-wall/feature-wall-modal-helpers'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import { useShortcutKeyDetails } from '@/hooks/useShortcutLabel'
-import { translate } from '@/i18n/i18n'
+import { getIntlLocale, translate } from '@/i18n/i18n'
+import { AgentIcon } from '@/lib/agent-catalog'
+import { cn } from '@/lib/utils'
+import { FeatureTipKeycaps } from './FeatureTipKeycaps'
+import {
+  createDictationDemoTimeline,
+  DICTATION_DEMO_PLAYS,
+  DICTATION_DEMO_SLOT_GROW_MS,
+  type DictationDemoFrame
+} from './voice-dictation-feature-tip-demo'
 
-const TYPE_START_DELAY_MS = 650
-const TYPE_INTERVAL_MS = 36
-const WAVEFORM_BAR_HEIGHTS = [38, 70, 100, 58, 82]
+const CHAT_SCALE: CSSProperties & { '--chat-font-size': string } = { '--chat-font-size': '12px' }
+const noop = (): void => {}
 
+/** The app's own listening pill, laid out in flow and driven by the demo clock. */
+function DemoDictationPill({ frame }: { frame: DictationDemoFrame }): JSX.Element {
+  return (
+    <TooltipProvider>
+      <DictationPillShell anchor={null} inline testId="feature-tip-dictation-pill">
+        <DictationPillCloseButton
+          label={translate('auto.components.dictation.DictationIndicator.cancel', 'Cancel')}
+          onClick={noop}
+        />
+        <DictationGrapes level={frame.level} active />
+        {frame.heard ? (
+          <DictationPillWords committed={frame.heard} tentative="" speechPending={false} />
+        ) : (
+          <DictationPillStatus
+            label={translate(
+              'auto.components.dictation.DictationIndicator.listening',
+              'Listening…'
+            )}
+          />
+        )}
+        <DictationPillElapsed seconds={frame.seconds} />
+        <DictationPillFinishButton
+          label={translate('auto.components.dictation.DictationIndicator.finish', 'Finish')}
+        />
+      </DictationPillShell>
+    </TooltipProvider>
+  )
+}
+
+/** A chat tab where the shortcut starts dictation and spoken words land in the composer; plays twice. */
 export function VoiceDictationFeatureTipVisual(): JSX.Element {
+  const intlLocale = getIntlLocale()
   const reducedMotion = usePrefersReducedMotion()
   const shortcut = useShortcutKeyDetails('voice.dictation')
-  const dictatedPrompt = translate(
-    'featureTips.voice.demoPrompt',
-    'Review this diff for edge cases and add tests for anything you find.'
+  const firstPhrase = translate(
+    'featureTips.voice.demoFirstPhrase',
+    'The checkout button overlaps the footer on small screens.'
   )
-  const [typedLength, setTypedLength] = useState(0)
-  const effectiveTypedLength = reducedMotion ? dictatedPrompt.length : typedLength
-  const typing = !reducedMotion && effectiveTypedLength < dictatedPrompt.length
+  const secondPhrase = translate('featureTips.voice.demoSecondPhrase', 'Can you add a test?')
+  const timeline = useMemo(
+    () => createDictationDemoTimeline(firstPhrase, secondPhrase, intlLocale),
+    [firstPhrase, secondPhrase, intlLocale]
+  )
+  const [clock, setClock] = useState({ at: 0, play: 1 })
+  const finished = clock.play >= DICTATION_DEMO_PLAYS && clock.at >= timeline.endAt
+  const frame = timeline.frameAt(reducedMotion ? timeline.endAt : clock.at)
 
   useEffect(() => {
-    if (reducedMotion) {
+    if (reducedMotion || finished) {
       return
     }
-
-    let cancelled = false
-    let timeoutId: number | undefined
-    let nextLength = 0
-    const typeNext = (): void => {
-      if (cancelled) {
-        return
-      }
-      nextLength += 1
-      setTypedLength(nextLength)
-      if (nextLength < dictatedPrompt.length) {
-        timeoutId = window.setTimeout(typeNext, TYPE_INTERVAL_MS)
-      }
-    }
-
-    timeoutId = window.setTimeout(typeNext, TYPE_START_DELAY_MS)
-    return () => {
-      cancelled = true
-      if (timeoutId !== undefined) {
-        window.clearTimeout(timeoutId)
-      }
-    }
-  }, [dictatedPrompt, reducedMotion])
+    const next = timeline.nextBeat(clock.at)
+    const timeoutId = window.setTimeout(
+      () =>
+        setClock(
+          next >= timeline.loopAt ? { at: 0, play: clock.play + 1 } : { at: next, play: clock.play }
+        ),
+      next - clock.at
+    )
+    return () => window.clearTimeout(timeoutId)
+  }, [clock, finished, reducedMotion, timeline])
 
   return (
+    // Inert: the pill's real buttons must not reach the app's dictation controls.
     <div
       className="relative flex h-full min-h-[23rem] flex-col items-center justify-center overflow-hidden px-6 py-7"
       aria-hidden="true"
+      inert
     >
-      {shortcut.keys.length > 0 ? (
-        <div className="flex items-center gap-2.5">
-          <ShortcutKeyCombo
-            keys={shortcut.keys}
-            doubleTap={shortcut.doubleTap}
-            keyCapClassName="h-7 min-w-7 bg-foreground/[0.08] px-2 font-semibold shadow-xs"
-          />
-          <span className="text-[10px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">
-            {translate('featureTips.voice.startDictation', 'Start dictation')}
-          </span>
-        </div>
-      ) : null}
-
-      <div className="relative mt-4 h-56 w-full max-w-[21rem] overflow-hidden rounded-xl border border-border/80 bg-card text-left shadow-xs">
-        <div className="flex h-10 items-center gap-2 border-b border-border px-3 text-[11px] text-muted-foreground">
-          <span className="size-2 rounded-full bg-foreground/35" />
-          <span>{translate('featureTips.voice.agentPromptTitle', 'Agent prompt')}</span>
-        </div>
-
-        <div className="absolute inset-x-0 bottom-0 top-10 bg-[var(--editor-surface)] px-4 py-5 font-mono text-xs leading-relaxed">
-          <div className="flex min-w-0 gap-2.5">
-            <span className="shrink-0 text-muted-foreground">›</span>
-            <span
-              data-testid="dictated-prompt"
-              className="min-w-0 flex-1 whitespace-pre-wrap break-words text-foreground"
-            >
-              {dictatedPrompt.slice(0, effectiveTypedLength)}
-              {typing ? (
-                <span className="ml-px inline-block h-3.5 w-px translate-y-0.5 bg-foreground/75" />
-              ) : null}
+      <div className="relative w-full max-w-[22rem]">
+        <div
+          className="flex h-[22rem] w-full max-w-[22rem] flex-col overflow-hidden rounded-xl border border-border/80 bg-chat-canvas text-left tracking-[0.01em] shadow-xs motion-reduce:**:transition-none"
+          aria-hidden="true"
+        >
+          <div className="flex h-9 shrink-0 items-stretch border-b border-border bg-card">
+            <span className="-mb-px flex max-w-[75%] items-center gap-1.5 border-r border-border bg-chat-canvas px-3 text-[11px] whitespace-nowrap text-foreground">
+              <span className="shrink-0">
+                <AgentIcon agent="claude" size={12} />
+              </span>
+              <span className="truncate">
+                {translate('featureTips.voice.demoTabTitle', 'Checkout footer')}
+              </span>
+              <X className="ml-1 size-2.5 shrink-0 text-muted-foreground" />
             </span>
           </div>
+          <div
+            className="native-chat-appearance flex min-h-0 flex-1 flex-col text-sm leading-relaxed text-chat-foreground"
+            style={CHAT_SCALE}
+          >
+            <div className="flex min-h-0 flex-1 flex-col justify-end overflow-hidden px-[calc(var(--spacing)*3+5px)]">
+              <div className="mb-4 flex flex-col items-end">
+                <div className="max-w-[80%] rounded-xl border border-chat-user-border bg-chat-user-surface px-3.5 py-2.5 text-chat-foreground-strong">
+                  {translate('featureTips.voice.demoUserPrompt', 'Add payment badges')}
+                </div>
+              </div>
+              <p className="mt-1 mb-2">
+                {translate(
+                  'featureTips.voice.demoReply',
+                  'Added payment badges to the checkout footer.'
+                )}
+              </p>
+            </div>
+            <div
+              data-on={frame.listening}
+              className="h-0 shrink-0 px-4 transition-[height] ease-out data-[on=true]:h-[2.625rem]"
+              style={{ transitionDuration: `${DICTATION_DEMO_SLOT_GROW_MS}ms` }}
+            >
+              {frame.pill ? <DemoDictationPill frame={frame} /> : null}
+            </div>
+            <div className="shrink-0 px-3 pt-1.5 pb-3">
+              <div className="rounded-lg border border-chat-composer-border bg-chat-composer-surface p-1 shadow-xs">
+                <div
+                  data-testid="dictated-prompt"
+                  className="relative min-h-8 overflow-hidden px-2 py-0.5 whitespace-nowrap"
+                >
+                  {frame.draft ? (
+                    <span className="whitespace-normal text-chat-foreground-strong">
+                      {frame.draft}
+                    </span>
+                  ) : (
+                    <span className="text-chat-foreground-faint">
+                      {translate(
+                        'components.native-chat.composer.placeholder',
+                        'Ask anything, @ to mention files, / for commands'
+                      )}
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center justify-between gap-1.5 text-chat-foreground-faint">
+                  <span className="flex size-6.5 shrink-0 items-center justify-center">
+                    <Plus className="size-3.5" />
+                  </span>
+                  <span
+                    className={cn(
+                      'flex size-6.5 items-center justify-center rounded-full bg-primary text-primary-foreground transition-opacity duration-100',
+                      !frame.draft && 'opacity-50'
+                    )}
+                  >
+                    <ArrowUp className="size-3.5" />
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
-
-        <div className="absolute inset-x-3 bottom-3 flex h-10 items-center gap-2 rounded-lg bg-foreground/90 px-3 text-xs font-medium text-background shadow-lg">
-          <Mic className="size-4 shrink-0" />
-          <span className="flex h-4 items-center gap-0.5" aria-hidden="true">
-            {WAVEFORM_BAR_HEIGHTS.map((height, index) => (
-              <span
-                key={height}
-                className={`block w-0.5 rounded-full bg-current ${typing ? 'animate-waveform' : ''}`}
-                style={{ height: `${height}%`, animationDelay: `${index * 0.1}s` }}
-              />
-            ))}
-          </span>
-          <span className="min-w-0 flex-1 truncate">
-            {translate('featureTips.voice.listening', 'Listening...')}
-          </span>
-          <Square className="size-2.5 shrink-0 fill-current opacity-55" />
-        </div>
+        {frame.keys === 'hidden' ? null : (
+          <FeatureTipKeycaps
+            shortcut={shortcut}
+            pressed={frame.keys === 'pressed'}
+            macGlyphs
+            className="absolute top-14 left-1/2 -translate-x-1/2 transition-opacity duration-150 starting:opacity-0"
+          />
+        )}
       </div>
     </div>
   )

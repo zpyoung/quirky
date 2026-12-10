@@ -1,13 +1,5 @@
-// Why this module exists: @xterm/addon-serialize restores the cursor with
-// RELATIVE moves (CUD/CUB) computed from where it assumes replay leaves the
-// cursor. When the final content row is filled exactly to the right margin,
-// replay leaves the fresh terminal wrap-pending (internal x == cols), so the
-// relative math lands one column short of the real cursor. Every Quirky buffer
-// snapshot that will be replayed into another terminal must therefore end
-// with an absolute CUP derived from the SOURCE terminal's authoritative
-// cursor position. Snapshot producers that also need the VT100 DECSC
-// saved-cursor register carried across the restore compose it here too, and
-// the mouse encoding the addon's mode trailer omits rides beside it.
+// SerializeAddon’s relative cursor math can land one column short after a full-width wrap-pending row. Restore source cursor coordinates with absolute CUP.
+// Compose DECSC and mouse-encoding state omitted by the serializer for callers that require them.
 
 import {
   buildMouseEncodingRestoreSequence,
@@ -20,18 +12,57 @@ type SerializeCursorTerminal = {
   buffer: { active: { cursorX: number; cursorY: number } }
 }
 
-type BufferSerializer<TOpts> = {
-  serialize: (opts?: TOpts) => string
+type ReprintCell = {
+  getChars: () => string
+  getWidth: () => number
+  // Headless builds return bit flags, browser builds booleans.
+  isInverse: () => number | boolean
+  isFgPalette: () => number | boolean
+  isFgRGB: () => number | boolean
+  getFgColor: () => number
+  isBgPalette: () => number | boolean
+  isBgRGB: () => number | boolean
+  getBgColor: () => number
+}
+type ReprintLine = { getCell: (x: number) => ReprintCell | undefined }
+
+// Structural view of an xterm Terminal for reprinting the cursor row.
+type SnapshotTerminal = SerializeCursorTerminal & {
+  modes: { insertMode: boolean }
+  buffer: {
+    active: {
+      type: string
+      cursorX: number
+      cursorY: number
+      baseY: number
+      getLine: (y: number) => ReprintLine | undefined
+    }
+    normal: { length: number }
+  }
+}
+
+type SnapshotSerializeOptions = {
+  scrollback?: number
+  range?: { start: number; end: number }
+  excludeAltBuffer?: boolean
+  excludeModes?: boolean
+}
+
+type SnapshotSerializer = {
+  serialize(opts?: SnapshotSerializeOptions): string
+  // Vendored addon internal: serializes rows of any buffer (the public range API reads only normal).
+  _serializeBufferByRange?: (
+    terminal: SnapshotTerminal,
+    buffer: SnapshotTerminal['buffer']['active'],
+    range: { start: number; end: number },
+    excludeFinalCursorPosition: boolean
+  ) => string
 }
 
 /** VT100 DECSC saved-cursor register (0-based, viewport-relative row). */
 export type SavedCursorRegister = { x: number; y: number; originMode: boolean }
 
-// xterm keeps the DECSC register on each Buffer (savedY is absolute:
-// ybase-included). It is not exposed through the public API, so snapshot
-// producers read the core buffer directly — `_core.buffer` is the ACTIVE
-// buffer, so an alt-screen TUI yields the alternate screen's own register,
-// matching the one a post-restore DECRC would consult.
+// DECSC is private and per buffer; _core.buffer exposes the active register (including alt), matching what a later DECRC reads.
 type TerminalWithSavedCursorCore = SerializeCursorTerminal & {
   modes?: { originMode?: boolean }
   _core?: {
@@ -59,31 +90,27 @@ export function readSavedCursorRegister(
   ) {
     return null
   }
-  // savedY is absolute; DECRC restores it relative to the ybase current at
-  // restore time, clamping at the top — mirror that clamp here. savedX can be
-  // cols (DECSC during wrap-pending); CUP cannot re-create pending, so clamp.
+  // Mirror DECRC’s ybase-relative top clamp. CUP cannot recreate wrap-pending savedX == cols, so clamp that too.
   const y = Math.min(Math.max(core.savedY - core.ybase, 0), terminal.rows - 1)
   const x = Math.min(Math.max(core.savedX, 0), terminal.cols - 1)
   const originMode = core.savedOriginMode === true
   if (x === 0 && y === 0 && !originMode) {
-    // Home is xterm's never-saved default: a fresh restore terminal already
-    // sends DECRC to home, and skipping the injection avoids overwriting the
-    // fresh terminal's default saved SGR/charset when nothing was ever saved.
+    // Home is indistinguishable from never-saved; keep the fresh default register rather than overwrite its SGR/charset.
     return null
   }
   return { x, y, originMode }
 }
 
-export function serializeWithAbsoluteCursor<TOpts>(
-  serializer: BufferSerializer<TOpts>,
-  terminal: SerializeCursorTerminal,
-  opts?: TOpts,
-  savedCursor?: SavedCursorRegister | null
+export function serializeWithAbsoluteCursor(
+  serializer: SnapshotSerializer,
+  terminal: SnapshotTerminal,
+  opts?: SnapshotSerializeOptions,
+  savedCursor?: SavedCursorRegister | null,
+  // Off for replays into a pane of unknown width, where repainted cells would land on reflowed rows.
+  { repaintPendingWrap = true }: { repaintPendingWrap?: boolean } = {}
 ): string {
   const serialized = serializer.serialize(opts)
-  // Why skip empty snapshots: several callers treat '' as "nothing to
-  // restore" (e.g. shutdown layout capture drops empty buffers); a bare CUP
-  // would turn every idle pane into a persisted snapshot.
+  // Empty means nothing to restore to callers; a bare CUP would persist every idle pane.
   if (serialized.length === 0) {
     return serialized
   }
@@ -91,7 +118,138 @@ export function serializeWithAbsoluteCursor<TOpts>(
   const mouseEncodingRestore = serializesModes(opts)
     ? buildMouseEncodingRestoreSequence(readTerminalMouseEncoding(terminal))
     : ''
-  return `${serialized}${mouseEncodingRestore}${buildAbsoluteCursorRestoreSequence(terminal, savedCursor)}`
+  const cursorRestore = buildAbsoluteCursorRestoreSequence(
+    terminal,
+    savedCursor,
+    repaintPendingWrap && isFullSnapshot(opts, terminal)
+      ? {
+          pendingWrapRestore: (cupCursorY, pinOriginRow) =>
+            buildPendingWrapRestore(serializer, terminal, cupCursorY, pinOriginRow)
+        }
+      : {}
+  )
+  return `${serialized}${mouseEncodingRestore}${cursorRestore}`
+}
+
+// The repaint writes the active cursor row and toggles insert mode, so a partial snapshot must not get it.
+function isFullSnapshot(
+  opts: SnapshotSerializeOptions | undefined,
+  terminal: SnapshotTerminal
+): boolean {
+  return (
+    opts?.range === undefined &&
+    opts?.excludeModes !== true &&
+    !(opts?.excludeAltBuffer === true && terminal.buffer.active.type === 'alternate')
+  )
+}
+
+/** Live pen SGR and OSC 8 link, without cells. */
+export function serializeCurrentPenState(
+  serializer: SnapshotSerializer,
+  _terminal?: { buffer: { normal: { length: number } } }
+): string {
+  // Fractional row 0.5 never hits an integer CircularList slot even after wrap; emits only live pen state.
+  return serializer.serialize({
+    range: { start: 0.5, end: 0.5 },
+    excludeAltBuffer: true,
+    excludeModes: true
+  })
+}
+
+// A cursor move cannot set pending wrap; printing the edge cell again can (STA-16354).
+function buildPendingWrapRestore(
+  serializer: SnapshotSerializer,
+  terminal: SnapshotTerminal,
+  cupCursorY: number,
+  pinOriginRow: boolean
+): string | null {
+  const buffer = terminal.buffer.active
+  const row = buffer.baseY + buffer.cursorY
+  const line = buffer.getLine(row)
+  const edge = line?.getCell(terminal.cols - 1)
+  if (!line || !edge) {
+    return null
+  }
+  const penState = serializeCurrentPenState(serializer, terminal)
+  let repaint: string
+  if (edge.getChars() === '' && edge.getWidth() !== 0) {
+    // An empty edge serializes to nothing, so print a blank that looks the same to arm the wrap.
+    repaint = `${buildBlankEdgeRepaint(line, edge, terminal.cols, cupCursorY)}\x1b[0m${penState}`
+  } else if (typeof serializer._serializeBufferByRange === 'function') {
+    // Reprint the whole row so the edge cell keeps its exact style, link and width.
+    const rowAnsi = serializer._serializeBufferByRange(
+      terminal,
+      buffer,
+      { start: row, end: row },
+      true
+    )
+    // Under origin mode with scrollTop > 0, xterm's CUF reapplies scrollTop to y; VPA pins y back to cupCursorY.
+    const safeRowAnsi = pinOriginRow
+      ? // oxlint-disable-next-line no-control-regex -- matches CSI CUF sequences emitted by SerializeAddon.
+        rowAnsi.replace(/\x1b\[\d*C/g, `$&\x1b[${cupCursorY + 1}d`)
+      : rowAnsi
+    // The row serializer already restores the pen against the edge cell. Trailing escapes would stop a later combining mark from joining the edge, so emit them only for a styled pen or an open link.
+    repaint = `\x1b[${cupCursorY + 1};1H\x1b[0m${safeRowAnsi}${penState === '' ? '' : `\x1b[0m${penState}`}`
+  } else {
+    return null
+  }
+  // Insert mode would shift old cells into skipped blanks; an open OSC 8 link would claim unlinked cells.
+  const insertMode = terminal.modes.insertMode
+  return `${insertMode ? '\x1b[4l' : ''}\x1b]8;;\x1b\\${repaint}${insertMode ? '\x1b[4h' : ''}`
+}
+
+function buildBlankEdgeRepaint(
+  line: ReprintLine,
+  edge: ReprintCell,
+  cols: number,
+  cupCursorY: number
+): string {
+  const moveToEdge = `\x1b[${cupCursorY + 1};${cols}H`
+  if (edge.isInverse()) {
+    // Inverse shows the foreground as the blank's color; erasing cannot recreate that.
+    return `${moveToEdge}\x1b[0;7${buildColorSgr(edge, 'fg')}${buildColorSgr(edge, 'bg')}m `
+  }
+  const background = `\x1b[0${buildColorSgr(edge, 'bg')}m`
+  // EL 1 keeps a wrap-pending cursor, so a fully erased row is rebuilt exactly; otherwise the edge holds a space.
+  return isUniformlyErasedRow(line, edge, cols)
+    ? `${moveToEdge}${background} \x1b[1K`
+    : `${moveToEdge}${background} `
+}
+
+function isUniformlyErasedRow(line: ReprintLine, edge: ReprintCell, cols: number): boolean {
+  for (let x = 0; x < cols; x++) {
+    const cell = line.getCell(x)
+    if (
+      !cell ||
+      cell.getChars() !== '' ||
+      cell.getWidth() !== 1 ||
+      cell.isInverse() ||
+      cell.isBgRGB() !== edge.isBgRGB() ||
+      cell.isBgPalette() !== edge.isBgPalette() ||
+      cell.getBgColor() !== edge.getBgColor()
+    ) {
+      return false
+    }
+  }
+  return true
+}
+
+/** `;`-prefixed SGR params for one color of a cell, or '' for the default. */
+function buildColorSgr(cell: ReprintCell, layer: 'fg' | 'bg'): string {
+  const rgb = layer === 'fg' ? cell.isFgRGB() : cell.isBgRGB()
+  const palette = layer === 'fg' ? cell.isFgPalette() : cell.isBgPalette()
+  const color = layer === 'fg' ? cell.getFgColor() : cell.getBgColor()
+  const base = layer === 'fg' ? 30 : 40
+  if (rgb) {
+    return `;${base + 8};2;${(color >> 16) & 0xff};${(color >> 8) & 0xff};${color & 0xff}`
+  }
+  if (!palette) {
+    return ''
+  }
+  if (color < 8) {
+    return `;${base + color}`
+  }
+  return color < 16 ? `;${base + 60 + color - 8}` : `;${base + 8};5;${color}`
 }
 
 function serializesModes(opts: unknown): boolean {
@@ -107,7 +265,10 @@ function serializesModes(opts: unknown): boolean {
 export function buildAbsoluteCursorRestoreSequence(
   terminal: SerializeCursorTerminal,
   savedCursor?: SavedCursorRegister | null,
-  options: { restoreModesWithoutCursor?: boolean } = {}
+  options: {
+    restoreModesWithoutCursor?: boolean
+    pendingWrapRestore?: (cupCursorY: number, pinOriginRow: boolean) => string | null
+  } = {}
 ): string {
   const { cursorX, cursorY } = terminal.buffer.active
   const terminalWithCore = terminal as TerminalWithSavedCursorCore
@@ -116,24 +277,24 @@ export function buildAbsoluteCursorRestoreSequence(
   const scrollBottom = buffer?.scrollBottom ?? terminal.rows - 1
   const originMode = terminalWithCore.modes?.originMode === true
   const cupCursorY = cursorY - (originMode ? scrollTop : 0)
-  // Why skip wrap-pending sources (cursorX == cols): plain replay already
-  // reproduces that state exactly, while CUP would clamp to the last column
-  // and clear the pending-wrap flag, changing how the next byte renders.
-  // The remaining bounds checks are defensive: never emit a clamping CUP.
+  const cursorRowInView = cupCursorY >= 0 && cupCursorY < terminal.rows
+  // Origin-mode CUP clamps to the margins, so a repaint outside them would hit another row.
+  const cursorRowAddressable = originMode
+    ? cursorY >= scrollTop && cursorY <= scrollBottom
+    : cursorRowInView
+  // Trailing DECSTBM/DECOM home the cursor, so a wrap-pending cursor (cursorX == cols) needs its edge repainted.
+  const pendingWrapRestore =
+    cursorX === terminal.cols && cursorRowAddressable
+      ? (options.pendingWrapRestore?.(cupCursorY, originMode && scrollTop > 0) ?? null)
+      : null
+  // Never emit a CUP that clamps; a clamped wrap-pending cursor would overwrite the edge cell.
   const canRestoreCurrentCursor =
-    cursorX >= 0 && cursorX < terminal.cols && cupCursorY >= 0 && cupCursorY < terminal.rows
+    pendingWrapRestore !== null || (cursorX >= 0 && cursorX < terminal.cols && cursorRowInView)
   if (!canRestoreCurrentCursor && options.restoreModesWithoutCursor !== true) {
     return ''
   }
-  // Why the DECSC injection: the serialized screen cannot carry the VT100
-  // saved-cursor register, so a hidden DECSC followed by a post-reveal DECRC
-  // restored to home and clobbered live cells (Bug D in
-  // notes/garble-fuzz-divergences.md). Re-establish the register by saving at
-  // the source's saved position, then CUP back to the real cursor. Saved SGR/
-  // charset are not carried — the synthetic ESC 7 saves the serializer's
-  // final pen, a deliberate position-only fidelity trade.
-  // Install the saved register against a full region so its absolute row is
-  // representable even when it predates the current DECSTBM/DECOM state.
+  // Carry saved position or a later DECRC can restore home over live cells (Bug D). Save against a full region so older margins/origin cannot hide the row.
+  // Position-only tradeoff: synthetic DECSC saves the serializer’s final pen, not the source saved SGR/charset.
   const savedRestore = savedCursor
     ? `\x1b[r\x1b[?6${savedCursor.originMode ? 'h' : 'l'}\x1b[${savedCursor.y + 1};${savedCursor.x + 1}H\x1b7`
     : ''
@@ -143,10 +304,8 @@ export function buildAbsoluteCursorRestoreSequence(
       ? `\x1b[${scrollTop + 1};${scrollBottom + 1}r`
       : ''
   const originModeRestore = mustRestoreModes ? `\x1b[?6${originMode ? 'h' : 'l'}` : ''
-  // CUP rows become margin-relative under DECOM; ordinary snapshots keep the
-  // zero offset because scrollback length does not shift viewport coordinates.
-  const currentCursorRestore = canRestoreCurrentCursor
-    ? `\x1b[${cupCursorY + 1};${cursorX + 1}H`
-    : ''
+  // DECOM makes CUP margin-relative; scrollback length does not change viewport coordinates.
+  const currentCursorRestore =
+    pendingWrapRestore ?? (canRestoreCurrentCursor ? `\x1b[${cupCursorY + 1};${cursorX + 1}H` : '')
   return `${savedRestore}${scrollRegionRestore}${originModeRestore}${currentCursorRestore}`
 }

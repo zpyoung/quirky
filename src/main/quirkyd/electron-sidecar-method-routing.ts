@@ -1,5 +1,9 @@
 export const TARGETLESS_BROWSER_METHODS: Record<string, true> = {
+  browserExtensionList: true,
+  browserExtensionReload: true,
+  browserProfileClearGoogleCookies: true,
   browserProfileClearDefaultCookies: true,
+  browserProfileClearCookies: true,
   browserProfileCreate: true,
   browserProfileDelete: true,
   browserProfileDetectBrowsers: true,
@@ -23,10 +27,11 @@ export function electronSidecarRuntimeMethodName(browserMethod: string): string 
   if (suffix === 'SetGeolocation') {
     return 'browser.geolocation'
   }
-  for (const group of ['Cookie', 'Intercept', 'Capture'] as const) {
+  for (const group of ['Cookie', 'Intercept', 'Capture', 'Grab', 'PageMenu'] as const) {
     if (suffix.startsWith(group)) {
       const action = suffix.slice(group.length)
-      return `browser.${group.toLowerCase()}.${action[0].toLowerCase()}${action.slice(1)}`
+      const namespace = group[0].toLowerCase() + group.slice(1)
+      return `browser.${namespace}.${action[0].toLowerCase()}${action.slice(1)}`
     }
   }
   for (const storage of ['StorageLocal', 'StorageSession'] as const) {

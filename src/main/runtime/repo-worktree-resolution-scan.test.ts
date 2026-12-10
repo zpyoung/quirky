@@ -16,7 +16,8 @@ describe('scanLocalRepoWorktreesForResolution', () => {
 
     await expect(scanLocalRepoWorktreesForResolution('/repo', {})).resolves.toEqual({
       ok: false,
-      worktrees: []
+      worktrees: [],
+      error: expect.objectContaining({ message: 'spawn git EAGAIN' })
     })
   })
 

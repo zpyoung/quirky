@@ -5,6 +5,20 @@ import { LINEAR_MCP_COMMAND_SPECS } from './linear-mcp'
 export const LINEAR_COMMAND_SPECS: CommandSpec[] = [
   ...LINEAR_MCP_COMMAND_SPECS,
   {
+    path: ['linear', 'connect'],
+    summary: 'Connect Linear on this Quirky host with an API key read from stdin',
+    usage: 'quirky linear connect [--json] < key-file',
+    allowedFlags: [...GLOBAL_FLAGS],
+    notes: [
+      'Reads the key from stdin so it never lands in shell history or a process list.',
+      'Each Quirky host keeps its own Linear connection: with --environment the key is saved on that paired server, not on this machine.'
+    ],
+    examples: [
+      'printf %s "$LINEAR_API_KEY" | quirky linear connect',
+      'printf %s "$LINEAR_API_KEY" | quirky linear connect --environment build-vm --json'
+    ]
+  },
+  {
     path: ['linear', 'issue'],
     summary: 'Read Linear issue context for agents',
     usage:
@@ -22,6 +36,7 @@ export const LINEAR_COMMAND_SPECS: CommandSpec[] = [
       'workspace',
       'id'
     ],
+    booleanFlags: ['activity'],
     positionalArgs: ['id'],
     examples: [
       'quirky linear issue ENG-123',

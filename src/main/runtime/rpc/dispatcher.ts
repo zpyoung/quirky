@@ -30,6 +30,7 @@ import { mapDispatcherError } from './dispatcher-error-response'
 import { createDispatcherStreamingFeatureEmitter } from './dispatcher-streaming-feature-emitter'
 import { recordRuntimeFeatureInteraction } from './runtime-feature-interaction'
 import type { RpcCallerScope } from './rpc-caller-scope'
+import { runWithActiveRpcCaller } from './rpc-active-caller'
 import { admitRpcRequest } from './rpc-request-admission-prologue'
 import { noteAvatarUserMutation } from '../../avatar/avatar-user-actions'
 
@@ -176,7 +177,8 @@ export class RpcDispatcher {
     // Why: test fakes of the runtime omit the client-hosted browser route.
     const clientHostedBrowser = await (runtime.routeClientHostedBrowserRpc?.(
       request.method,
-      params
+      params,
+      context
     ) ?? { handled: false as const })
     if (clientHostedBrowser.handled) {
       recordRuntimeFeatureInteraction(
@@ -218,21 +220,29 @@ export class RpcDispatcher {
       legacyCoordinator?.mutationCallerFingerprint ?? fallbackCallerFingerprint
     const invoke = (mutation?: DurableMutationInvocation) => {
       const legacyCoordinatorRunId = legacyCoordinator?.revalidate()
-      return method.handler(effectiveParams, {
-        ...context,
-        authenticatedCallerFingerprint: mutation?.identity.callerFingerprint ?? callerFingerprint,
-        recordMutationReceipt: mutation?.recordReceipt,
-        markWorkerDoneMutationEffectFree: mutation?.markWorkerDoneEffectFree,
-        markMutationEffectPossible: mutation?.markEffectPossible,
-        orchestrationMutation: mutation?.identity,
-        replayedMutationReceipt: mutation?.replayedReceipt,
-        legacyCoordinatorRunId,
-        legacyCoordinatorAuthority: legacyCoordinator?.authority,
-        revalidateLegacyCoordinator: legacyCoordinator?.revalidate,
-        orchestrationCompatibilityCallerAuthority:
-          compatibility.orchestrationCompatibilityCallerAuthority,
-        orchestrationCompatibilityEvidence: request.orchestrationCompatibilityEvidence
-      })
+      return runWithActiveRpcCaller(
+        context.caller,
+        () =>
+          method.handler(effectiveParams, {
+            ...context,
+            authenticatedCallerFingerprint:
+              mutation?.identity.callerFingerprint ?? callerFingerprint,
+            recordMutationReceipt: mutation?.recordReceipt,
+            markWorkerDoneMutationEffectFree: mutation?.markWorkerDoneEffectFree,
+            markMutationEffectPossible: mutation?.markEffectPossible,
+            orchestrationMutation: mutation?.identity,
+            replayedMutationReceipt: mutation?.replayedReceipt,
+            checkpointAgentSend: mutation?.checkpointAgentSend,
+            pendingAgentSend: mutation?.pendingAgentSend,
+            legacyCoordinatorRunId,
+            legacyCoordinatorAuthority: legacyCoordinator?.authority,
+            revalidateLegacyCoordinator: legacyCoordinator?.revalidate,
+            orchestrationCompatibilityCallerAuthority:
+              compatibility.orchestrationCompatibilityCallerAuthority,
+            orchestrationCompatibilityEvidence: request.orchestrationCompatibilityEvidence
+          }),
+        { clientKind: context.clientKind, clientCapabilities: context.clientCapabilities }
+      )
     }
     const result = await orchestrationMutations.run(
       request,

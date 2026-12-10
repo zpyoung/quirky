@@ -20,7 +20,7 @@ export const GitUpdatePausedOperation = z.discriminatedUnion('action', [
     operation: PausedOperation
   }),
   WorktreeSelector.extend({
-    action: z.enum(['keep-file', 'accept-deletion']),
+    action: z.enum(['keep-file', 'accept-deletion', 'mark-resolved']),
     operation: PausedOperation.nullable(),
     path: z.string().min(1)
   })
@@ -100,7 +100,9 @@ export const GitCommitCompare = WorktreeSelector.extend({
 
 export const GitHistory = WorktreeSelector.extend({
   limit: z.number().int().min(1).max(200).optional(),
-  baseRef: z.string().nullable().optional()
+  baseRef: z.string().nullable().optional(),
+  branchOnly: z.boolean().optional(),
+  skip: z.number().int().min(0).max(100_000).optional()
 })
 
 export const GitBranchDiff = GitFilePath.extend({
@@ -270,6 +272,23 @@ export const GitForkSync = WorktreeSelector.extend({
     repo: z.string().trim().min(1),
     host: z.string().trim().optional()
   })
+})
+
+export const GitLocalBaseBranchSync = WorktreeSelector.extend({
+  action: z.discriminatedUnion('kind', [
+    z.object({
+      kind: z.literal('sync'),
+      operationId: z.string().uuid(),
+      snapshot: z.object({
+        localBranch: z.string().min(1),
+        localOid: z.string().min(40).max(64),
+        remoteOid: z.string().min(40).max(64),
+        remoteTrackingRef: z.string().min(1)
+      })
+    }),
+    z.object({ kind: z.literal('status'), operationId: z.string().uuid() }),
+    z.object({ kind: z.literal('undo'), operationId: z.string().uuid() })
+  ])
 })
 
 export const GitRebaseFromBase = WorktreeSelector.extend({

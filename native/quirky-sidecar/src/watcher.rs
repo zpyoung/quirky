@@ -314,6 +314,9 @@ pub fn run_watch_loop() -> io::Result<()> {
             }
         };
         match msg {
+            HostToWatcherMessage::Ping { id } => {
+                emitter.emit(&WatcherToHostMessage::Pong { id });
+            }
             HostToWatcherMessage::Subscribe {
                 id,
                 dir,

@@ -141,6 +141,22 @@ describe('BrowserClientPageCommandExecutor', () => {
     )
   })
 
+  it('refuses desktop data commands from an older server', async () => {
+    const { dependencies, executor } = createHarness()
+    const signal = new AbortController().signal
+    await executor.handle(createCommand('createPage'), signal)
+    await expect(
+      executor.handle(
+        createCommand('navigate', {
+          commandId: 'clipboard',
+          command: { type: 'automation', method: 'browser.keypress', params: { key: 'v+Cmd' } }
+        }),
+        signal
+      )
+    ).resolves.toEqual({ status: 'failed', errorCode: 'browser_client_clipboard_unsupported' })
+    expect(dependencies.executeAutomation).not.toHaveBeenCalled()
+  })
+
   it('keeps legacy-valid command identities when inventory cannot encode them', async () => {
     const { executor } = createHarness()
     const browserProfileId = '\0'.repeat(256)
@@ -316,6 +332,58 @@ describe('BrowserClientPageCommandExecutor', () => {
       status: 'failed',
       errorCode: 'browser_client_page_generation_conflict'
     })
+  })
+
+  it('lets the replacement server retire a failed creation by its previous authority', async () => {
+    const { dependencies, executor, renderer, route, routeSession } = createHarness()
+    const signal = new AbortController().signal
+    const create = createCommand('createPage')
+    dependencies.routeWebContents.registerGuest.mockReturnValueOnce(false)
+    renderer.retirePage.mockRejectedValueOnce(new Error('renderer retirement failed'))
+
+    await expect(executor.handle(create, signal)).resolves.toEqual({
+      status: 'failed',
+      errorCode: 'browser_client_page_cleanup_failed'
+    })
+    const targetAuthority = {
+      authorityRuntimeId: create.authorityRuntimeId,
+      authorityEpoch: create.authorityEpoch,
+      browserHostClientId: create.browserHostClientId,
+      browserHostGeneration: create.browserHostGeneration,
+      pageHostGeneration: create.pageHostGeneration
+    }
+    executor.beginAuthorityTransition()
+    executor.completeAuthorityTransition({
+      authorityConnectionIdentity: 'authority-record-b',
+      pairingAuthorityConnectionIdentity: 'pairing-authority-record-b',
+      legacyAuthorityConnectionIdentity: 'legacy-authority-record-b'
+    })
+    const close = createCommand('navigate', {
+      authorityEpoch: 'epoch-b',
+      browserHostGeneration: 4,
+      command: { type: 'closePage', targetAuthority }
+    })
+    await expect(
+      executor.handle(
+        {
+          ...close,
+          command: {
+            type: 'closePage',
+            targetAuthority: { ...targetAuthority, authorityEpoch: 'other' }
+          }
+        },
+        signal
+      )
+    ).resolves.toMatchObject({ errorCode: 'browser_client_page_reconciliation_authority_stale' })
+
+    await expect(executor.handle(close, signal)).resolves.toEqual({ status: 'completed' })
+    expect(renderer.retirePage).toHaveBeenCalledTimes(2)
+    expect(routeSession.release).toHaveBeenCalledOnce()
+    expect(route.release).toHaveBeenCalledOnce()
+    expect(executor.snapshotPageInventory()).toEqual([])
+    await expect(
+      executor.handle(createCommand('createPage', { pageHostGeneration: 8 }), signal)
+    ).resolves.toEqual({ status: 'completed' })
   })
 
   it('holds network resources when a failed mount may have created a guest', async () => {

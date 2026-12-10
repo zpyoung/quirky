@@ -23,9 +23,12 @@ export const TerminalMultiplexSubscribeFrame = TerminalHandle.extend({
       // Why separate from writeUnavailable: older clients read that frame as rejected input and
       // quarantine the next line, so only clients that know it can also mean "host lost" get it.
       endpointLossNotice: z.literal(1).optional(),
-      inputAck: z.literal(1).optional()
+      inputAck: z.literal(1).optional(),
+      outputCadence: z.literal(1).optional()
     })
     .optional(),
+  // Initial cadence, so a resubscribe resumes coalescing without a follow-up frame.
+  outputCadence: z.enum(['focused', 'background']).optional(),
   // Why: names the client's input sequence space; it survives stream replacement so replays dedupe.
   inputSessionId: z.string().min(1).max(128).optional()
 })

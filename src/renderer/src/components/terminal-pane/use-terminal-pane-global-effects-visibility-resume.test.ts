@@ -1,4 +1,5 @@
 import type * as ReactModule from 'react'
+import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import type * as StoreModule from '@/store'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { schedulePaneRevealRepaint } from '@/lib/pane-manager/pane-reveal-repaint'
@@ -28,16 +29,20 @@ const mocks = vi.hoisted(() => ({
 
 const reactRefState = vi.hoisted(() => ({
   slots: [] as { current: unknown }[],
-  index: 0
+  index: 0,
+  effectDeps: [] as (readonly unknown[] | undefined)[],
+  effectIndex: 0
 }))
 
 function beginHookRender(): void {
   reactRefState.index = 0
+  reactRefState.effectIndex = 0
 }
 
 function resetHookRefs(): void {
   reactRefState.slots = []
-  reactRefState.index = 0
+  reactRefState.effectDeps = []
+  beginHookRender()
 }
 
 vi.mock('react', async (importOriginal) => {
@@ -45,8 +50,13 @@ vi.mock('react', async (importOriginal) => {
   return {
     ...actual,
     useCallback: <T extends (...args: never[]) => unknown>(callback: T) => callback,
-    useEffect: (effect: () => void | (() => void)) => {
-      effect()
+    useEffect: (effect: () => void | (() => void), deps?: readonly unknown[]) => {
+      const index = reactRefState.effectIndex++
+      const previous = reactRefState.effectDeps[index]
+      reactRefState.effectDeps[index] = deps
+      if (!deps || !previous || deps.some((value, i) => !Object.is(value, previous[i]))) {
+        effect()
+      }
     },
     useRef: <T>(value: T) => {
       const index = reactRefState.index
@@ -183,6 +193,7 @@ describe('useTerminalPaneGlobalEffects', () => {
       isSyncFitEnabled: true,
       paneCount: 2,
       managerRef: { current: manager as never },
+      terminalManager: manager as never,
       containerRef: { current: null },
       paneTransportsRef: { current: new Map() },
       isActiveRef,
@@ -201,13 +212,12 @@ describe('useTerminalPaneGlobalEffects', () => {
       'fit-reveal',
       'intent:terminal-a',
       'intent:terminal-b',
-      'reveal-repaint'
+      'reveal-present'
     ])
-    expect(manager.resetWebglTextureAtlases).not.toHaveBeenCalled()
     vi.advanceTimersByTime(0)
-    expect(order.slice(-3)).toEqual(['reveal-repaint', 'reset-atlas', 'refresh'])
-    expect(manager.resetWebglTextureAtlases).toHaveBeenCalledTimes(1)
-    expect(manager.refreshAllPanes).toHaveBeenCalledTimes(1)
+    // A healthy shared atlas is not cleared on an ordinary worktree reveal.
+    expect(manager.resetWebglTextureAtlases).not.toHaveBeenCalled()
+    expect(manager.scheduleRevealRepaint).not.toHaveBeenCalled()
     expect(mocks.restoreScrollStateAfterLayout).not.toHaveBeenCalled()
     expect(mocks.flushTerminalOutput).toHaveBeenNthCalledWith(1, terminalA, {
       maxChars: 256 * 1024
@@ -247,6 +257,7 @@ describe('useTerminalPaneGlobalEffects', () => {
     const baseArgs = {
       tabId: 'tab-1',
       managerRef: { current: manager as never },
+      terminalManager: manager as never,
       containerRef: { current: null },
       paneTransportsRef: { current: new Map() },
       isActiveRef: { current: false },
@@ -340,6 +351,7 @@ describe('useTerminalPaneGlobalEffects', () => {
     useTerminalPaneGlobalEffects({
       tabId: 'tab-1',
       managerRef: { current: manager as never },
+      terminalManager: manager as never,
       containerRef: { current: null },
       paneTransportsRef: { current: new Map() },
       isActiveRef: { current: false },
@@ -388,6 +400,7 @@ describe('useTerminalPaneGlobalEffects', () => {
     const baseArgs = {
       tabId: 'tab-1',
       managerRef: { current: manager as never },
+      terminalManager: manager as never,
       containerRef: { current: null },
       paneTransportsRef: { current: new Map() },
       isActiveRef: { current: false },
@@ -436,7 +449,7 @@ describe('useTerminalPaneGlobalEffects', () => {
     vi.advanceTimersByTime(500)
   })
 
-  it('suspends rendering when a terminal tab first mounts hidden', () => {
+  it('suspends rendering when delayed hydration mounts a hidden terminal', () => {
     const terminal = { name: 'terminal-a' }
     const manager = {
       getPanes: vi.fn(() => [{ id: 1, terminal }]),
@@ -452,9 +465,11 @@ describe('useTerminalPaneGlobalEffects', () => {
       setActivePane: vi.fn()
     }
     registerManagerForReset(manager)
+    const managerRef: { current: PaneManager | null } = { current: null }
     const baseArgs = {
       tabId: 'tab-1',
-      managerRef: { current: manager as never },
+      managerRef,
+      terminalManager: manager as never,
       containerRef: { current: null },
       paneTransportsRef: { current: new Map() },
       isActiveRef: { current: false },
@@ -465,6 +480,16 @@ describe('useTerminalPaneGlobalEffects', () => {
       toggleExpandPane: vi.fn()
     }
 
+    beginHookRender()
+    useTerminalPaneGlobalEffects({
+      ...baseArgs,
+      terminalManager: null,
+      isActive: false,
+      isVisible: false
+    })
+    expect(manager.suspendRendering).not.toHaveBeenCalled()
+
+    managerRef.current = baseArgs.terminalManager
     beginHookRender()
     useTerminalPaneGlobalEffects({
       ...baseArgs,
@@ -510,6 +535,7 @@ describe('useTerminalPaneGlobalEffects', () => {
     const baseArgs = {
       tabId: 'tab-1',
       managerRef: { current: manager as never },
+      terminalManager: manager as never,
       containerRef: { current: null },
       paneTransportsRef: { current: new Map() },
       isActiveRef: { current: false },
@@ -576,7 +602,8 @@ describe('useTerminalPaneGlobalEffects', () => {
     expect(mocks.fitAndFocusPanes).not.toHaveBeenCalled()
     expect(manager.resetWebglTextureAtlases).not.toHaveBeenCalled()
     expect(manager.refreshAllPanes).not.toHaveBeenCalled()
-    expect(manager.scheduleRevealRepaint).toHaveBeenCalledTimes(1)
+    expect(manager.scheduleRevealRepaint).not.toHaveBeenCalled()
+    expect(manager.scheduleRevealPresent).toHaveBeenCalled()
   })
 
   it('enforces scroll intent after hidden layout changes the viewport', () => {
@@ -602,6 +629,7 @@ describe('useTerminalPaneGlobalEffects', () => {
     const baseArgs = {
       tabId: 'tab-1',
       managerRef: { current: manager as never },
+      terminalManager: manager as never,
       containerRef: { current: null },
       paneTransportsRef: { current: new Map() },
       isActiveRef: { current: false },

@@ -22,6 +22,7 @@ function requestFromRenderer<TReply extends { requestId: string }>(
   channels: { request: string; reply: string },
   payload: Record<string, unknown>
 ): Promise<TReply> {
+  const sender = win.webContents
   const requestId = randomUUID()
   return new Promise<TReply>((resolve, reject) => {
     const timer = setTimeout(() => {
@@ -38,7 +39,7 @@ function requestFromRenderer<TReply extends { requestId: string }>(
     }, UI_RENDERER_REQUEST_TIMEOUT_MS)
 
     const handler = (event: IpcMainEvent, reply: TReply): void => {
-      if (event.sender !== win.webContents || reply.requestId !== requestId) {
+      if (event.sender !== sender || reply.requestId !== requestId) {
         return
       }
       clearTimeout(timer)
@@ -46,7 +47,7 @@ function requestFromRenderer<TReply extends { requestId: string }>(
       resolve(reply)
     }
     getRuntimeDesktopSurface().onIpc(channels.reply, handler)
-    win.webContents.send(channels.request, { requestId, ...payload })
+    sender.send(channels.request, { requestId, ...payload })
   })
 }
 

@@ -150,10 +150,14 @@ export function approvalCategoryFor(
   )
 }
 
+function usesApprovalContract(request: RpcRequest): boolean {
+  return request.publicContract === 1 || request.method === 'orchestration.approvalAnswer'
+}
+
 /** Whether an opted-in call is destructive and unconfirmed, so it returns its preview and asks nothing. */
 function returnsPreview(request: RpcRequest): boolean {
   return (
-    request.publicContract === 1 &&
+    usesApprovalContract(request) &&
     request.confirm !== true &&
     destructiveSpecFor(request.method, request.params) !== undefined
   )
@@ -180,7 +184,7 @@ export function mayAwaitApproval(request: RpcRequest): boolean {
   if (mayNeedBoundaryApproval(request)) {
     return true
   }
-  if (request.publicContract !== 1) {
+  if (!usesApprovalContract(request)) {
     return false
   }
   const destructive = destructiveSpecFor(request.method, request.params)
@@ -232,7 +236,8 @@ function isRefusal(result: unknown): boolean {
 function bindPublicCall(
   method: RpcMethod | RpcStreamingMethod,
   publicCaller: AttributedCaller,
-  onSettled: ((result: unknown) => void) | null
+  onSettled: ((result: unknown) => void) | null,
+  approvedAgentSendWorktree?: string
 ): RpcMethod | RpcStreamingMethod {
   const settle = (result: unknown): void => {
     try {
@@ -253,7 +258,11 @@ function bindPublicCall(
   return {
     ...method,
     handler: async (params, ctx) => {
-      const result = await method.handler(params, { ...ctx, publicCaller })
+      const result = await method.handler(params, {
+        ...ctx,
+        publicCaller,
+        approvedAgentSendWorktree
+      })
       settle(result)
       return result
     }
@@ -275,7 +284,7 @@ export function gatePublicContract<M extends RpcMethod | RpcStreamingMethod>(
   input: PublicContractInput<M>
 ): Promise<M> | null {
   const { request } = input
-  const optedIn = request.publicContract === 1
+  const optedIn = usesApprovalContract(request)
   const recordsMutation = publicSpecForMethod(request.method)?.effect === 'mutate'
   const boundary = workstreamBoundaryFor(input.orchestrationCaller, request.method, input.params)
   if (!optedIn && !recordsMutation && !boundary) {
@@ -335,6 +344,8 @@ async function admitPublicCall<M extends RpcMethod | RpcStreamingMethod>(
   const boundaryTarget = boundary
     ? await resolveBoundaryTarget(runtime, request.method, params)
     : undefined
+  const approvedAgentSendWorktree =
+    request.method === 'agent.send' ? boundaryTarget?.worktreeId : undefined
   // a target on another host has no local workspace to show
   const resolvedTarget = boundary
     ? boundaryTarget?.hostId === LOCAL_EXECUTION_HOST_ID
@@ -394,9 +405,9 @@ async function admitPublicCall<M extends RpcMethod | RpcStreamingMethod>(
         })
       }
     : null
-  if (!optedIn && !onSettled) {
+  if (!optedIn && !onSettled && approvedAgentSendWorktree === undefined) {
     return method
   }
   // SAFETY: bindPublicCall keeps the unary or streaming shape of the method it is given.
-  return bindPublicCall(method, publicCaller, onSettled) as M
+  return bindPublicCall(method, publicCaller, onSettled, approvedAgentSendWorktree) as M
 }

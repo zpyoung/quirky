@@ -13,11 +13,12 @@ import {
 } from '../../../../shared/structured-agent-cli-conversation-adoption'
 import {
   STRUCTURED_AGENT_SESSION_RESUME_HISTORY_RUNTIME_CAPABILITY,
-  STRUCTURED_AGENT_SESSION_RESUME_LINKED_CWD_RUNTIME_CAPABILITY
+  STRUCTURED_AGENT_SESSION_RESUME_LINKED_CWD_RUNTIME_CAPABILITY,
+  STRUCTURED_AGENT_SESSION_RESUME_SUBFOLDER_CWD_RUNTIME_CAPABILITY
 } from '../../../../shared/protocol-version'
 import { resolveAiVaultTargetWorkspacePath } from './ai-vault-session-launch-target'
 import {
-  aiVaultSessionCwdMatchesWorkspace,
+  aiVaultSessionCwdRelation,
   aiVaultSessionResumeInChatWorkspaceMatters,
   resolveAiVaultSessionResumeInChatEligibility,
   type AiVaultResumeInChatEligibility
@@ -38,19 +39,22 @@ export function resolveAiVaultSessionResumeInChatForWorkspace(args: {
   const targetWorkspaceId = args.resumeState.usesSessionWorktree
     ? args.resumeState.worktreeId
     : (args.resumeState.worktreeId ?? args.activeWorkspaceId)
-  const targetWorkspacePath = targetWorkspaceId
-    ? resolveAiVaultTargetWorkspacePath(args.targetState, targetWorkspaceId)
-    : null
   const state = useAppStore.getState()
   // The conversation lives on the host that recorded it, so only a chat on that same host can
   // resume it, the rule the terminal resume follows; that host also answers for the capability.
   const targetOwner = targetWorkspaceId
     ? resolveStructuredAgentSessionOwner(state, targetWorkspaceId)
     : null
-  const aliasDependent =
-    args.session.agent !== 'pi' &&
-    aiVaultSessionResumeInChatWorkspaceMatters(args.session.agent) &&
-    !aiVaultSessionCwdMatchesWorkspace(args.session.cwd, targetWorkspacePath)
+  const targetWorkspacePath =
+    targetWorkspaceId && targetOwner
+      ? resolveAiVaultTargetWorkspacePath(args.targetState, targetWorkspaceId, targetOwner)
+      : null
+  const workspaceMatters = aiVaultSessionResumeInChatWorkspaceMatters(args.session.agent)
+  const directRelation = aiVaultSessionCwdRelation(args.session.cwd, targetWorkspacePath)
+  const relation =
+    directRelation ??
+    aiVaultSessionCwdRelation(args.session.cwd, targetWorkspacePath, args.session.cwdAliases)
+  const aliasDependent = args.session.agent !== 'pi' && workspaceMatters && !directRelation
   const capabilities = targetOwner ? resolveHostCapabilities(state, targetOwner) : null
   return resolveAiVaultSessionResumeInChatEligibility({
     session: args.session,
@@ -73,6 +77,10 @@ export function resolveAiVaultSessionResumeInChatForWorkspace(args: {
       ) &&
       (!aliasDependent ||
         capabilities?.includes(STRUCTURED_AGENT_SESSION_RESUME_LINKED_CWD_RUNTIME_CAPABILITY) ===
+          true) &&
+      (!workspaceMatters ||
+        relation !== 'inside' ||
+        capabilities?.includes(STRUCTURED_AGENT_SESSION_RESUME_SUBFOLDER_CWD_RUNTIME_CAPABILITY) ===
           true) &&
       capabilities?.includes(STRUCTURED_AGENT_SESSION_RESUME_HISTORY_RUNTIME_CAPABILITY) === true
   })

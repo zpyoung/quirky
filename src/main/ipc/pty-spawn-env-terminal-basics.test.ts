@@ -8,7 +8,11 @@ import { buildPtyHostEnv } from './pty/host-env/assembly'
 import { buildJcodeRuntimeDir, shouldInjectJcodeRuntimeDir } from '../../shared/jcode-runtime-dir'
 import { makePaneKey } from '../../shared/stable-pane-id'
 import { selectShellStartupFeatures } from '../shell-startup-features'
-import { CODEX_REMOTE_VIEWER_SSH_CONNECTION } from './pty/host-env/codex-terminal-clipboard'
+import {
+  CODEX_REMOTE_VIEWER_SSH_CONNECTION,
+  REMOTE_VIEWER_CLIPBOARD_ENV
+} from '../../shared/remote-viewer-clipboard-env'
+import { PI_CLIPBOARD_OSC52_ENV } from './pty/host-env/remote-viewer-clipboard-env'
 import { randomUUID } from 'node:crypto'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -193,7 +197,7 @@ describe('registerPtyHandlers', () => {
           }
         )
 
-        expect(env.BROWSER).toBe('quirky open-url --url %s')
+        expect(env.BROWSER).toBe('quirky')
       } finally {
         if (inheritedBrowser === undefined) {
           delete process.env.BROWSER
@@ -220,32 +224,34 @@ describe('registerPtyHandlers', () => {
     })
 
     describe('Codex terminal clipboard on headless runtimes (#23530)', () => {
-      const buildEnv = (launchAgent: 'codex' | 'claude', routeBrowserOpensToClient: boolean) =>
-        buildPtyHostEnv(
-          'pty-codex-clipboard',
-          {},
-          {
-            isPackaged: true,
-            userDataPath: '/tmp/quirky-user-data',
-            selectedCodexHomePath: null,
-            agentStatusHooksEnabled: false,
-            launchCommand: launchAgent,
-            launchAgent,
-            routeBrowserOpensToClient
-          }
-        )
-
       it.each([
         ['codex', true, CODEX_REMOTE_VIEWER_SSH_CONNECTION],
         ['codex', false, undefined],
-        ['claude', true, undefined]
+        ['claude', true, undefined],
+        [undefined, true, undefined]
       ] as const)(
-        'launching %s with a remote viewer=%s sets SSH_CONNECTION=%s',
+        'routes clipboard for %s with a remote viewer=%s and SSH_CONNECTION=%s',
         (launchAgent, remoteViewer, expected) => {
           vi.stubEnv('SSH_CONNECTION', undefined)
           vi.stubEnv('SSH_TTY', undefined)
+          vi.stubEnv(PI_CLIPBOARD_OSC52_ENV, undefined)
           try {
-            expect(buildEnv(launchAgent, remoteViewer).SSH_CONNECTION).toBe(expected)
+            const env = buildPtyHostEnv(
+              'pty-codex-clipboard',
+              {},
+              {
+                isPackaged: true,
+                userDataPath: '/tmp/quirky-user-data',
+                selectedCodexHomePath: null,
+                agentStatusHooksEnabled: false,
+                launchCommand: launchAgent,
+                launchAgent,
+                routeBrowserOpensToClient: remoteViewer
+              }
+            )
+            expect(env.SSH_CONNECTION).toBe(expected)
+            expect(env[REMOTE_VIEWER_CLIPBOARD_ENV]).toBe(remoteViewer ? '1' : undefined)
+            expect(env[PI_CLIPBOARD_OSC52_ENV]).toBe(remoteViewer ? '1' : undefined)
           } finally {
             vi.unstubAllEnvs()
           }
@@ -257,7 +263,9 @@ describe('registerPtyHandlers', () => {
       await spawnAndGetEnv()
 
       expect(mainWindow.webContents.send).toHaveBeenCalledWith('pty:spawned', {
-        id: expect.any(String)
+        id: expect.any(String),
+        incarnationId: expect.any(String),
+        hostId: 'local'
       })
     })
     it('defaults LANG to en_US.UTF-8 when not inherited from process.env', async () => {
@@ -406,11 +414,17 @@ describe('registerPtyHandlers', () => {
       const env = await spawnAndGetEnv(undefined, {
         CLAUDE_CODE_CHILD_SESSION: '1',
         CLAUDE_CODE_SESSION_ID: '85935aed-98a7-4094-89a8-85c75e1a5a95',
-        CLAUDE_CODE_BRIDGE_SESSION_ID: 'session_01UCkWN5nDXNyD1V7cfamCxa'
+        CLAUDE_CODE_BRIDGE_SESSION_ID: 'session_01UCkWN5nDXNyD1V7cfamCxa',
+        CLAUDECODE: '1',
+        CLAUDE_CODE_EXECPATH: '/old/claude',
+        CLAUDE_CODE_ENTRYPOINT: 'cli'
       })
       expect(env.CLAUDE_CODE_CHILD_SESSION).toBeUndefined()
       expect(env.CLAUDE_CODE_SESSION_ID).toBeUndefined()
       expect(env.CLAUDE_CODE_BRIDGE_SESSION_ID).toBeUndefined()
+      expect(env.CLAUDECODE).toBeUndefined()
+      expect(env.CLAUDE_CODE_EXECPATH).toBeUndefined()
+      expect(env.CLAUDE_CODE_ENTRYPOINT).toBeUndefined()
     })
     it('strips an inherited agent session id so a pane never claims that session', async () => {
       // Why: an Quirky launched inside a structured session inherits its id; every pane would then

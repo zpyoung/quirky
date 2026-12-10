@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { Info } from 'lucide-react'
 import type { GlobalSettings } from '../../../../shared/global-settings-types'
 import { normalizeGlobalWindowsRuntimeDefault } from '../../../../shared/project-execution-runtime'
@@ -96,6 +96,7 @@ export function AgentSessionSourceHomeInput({
   value,
   onSave
 }: AgentSessionSourceHomeControl): React.JSX.Element {
+  const inputId = useId()
   const [draft, setDraft] = useState(value)
 
   const commit = (): void => {
@@ -104,11 +105,13 @@ export function AgentSessionSourceHomeInput({
 
   return (
     <div className="flex flex-col gap-1">
-      <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-        {translate(
-          'auto.components.settings.AgentsPane.codexSessionSource',
-          'Codex home to import from'
-        )}
+      <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+        <label htmlFor={inputId}>
+          {translate(
+            'auto.components.settings.AgentsPane.codexSessionSource',
+            'Codex home to import from'
+          )}
+        </label>
         <Tooltip>
           <TooltipTrigger asChild>
             <button
@@ -129,9 +132,10 @@ export function AgentSessionSourceHomeInput({
             )}
           </TooltipContent>
         </Tooltip>
-      </span>
+      </div>
       <div className="flex items-center gap-2">
         <Input
+          id={inputId}
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           onBlur={commit}
@@ -147,7 +151,7 @@ export function AgentSessionSourceHomeInput({
           }}
           placeholder={runtimeLabel}
           spellCheck={false}
-          className="h-7 flex-1 font-mono text-xs"
+          className="h-7 flex-1 font-mono text-xs md:text-xs"
         />
         {value.trim() && (
           <Button

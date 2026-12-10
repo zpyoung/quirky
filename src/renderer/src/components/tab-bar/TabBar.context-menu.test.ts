@@ -152,10 +152,15 @@ vi.mock('./QuickLaunchButton', () => ({
   QuickLaunchAgentMenuItems: function QuickLaunchAgentMenuItems() {
     return null
   },
+  NewBrainstormMenuItems: () => null,
   ProjectedAgentMenuItems: function ProjectedAgentMenuItems() {
     return null
   },
   useTabAgentMenuLaunch: () => () => undefined
+}))
+
+vi.mock('./NewAgentLaunchMenu', () => ({
+  NewAgentLaunchMenu: () => null
 }))
 
 vi.mock('./shell-icons', () => ({

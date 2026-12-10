@@ -23,3 +23,15 @@ export function isTrustedBrowserRenderer(sender: Electron.WebContents): boolean 
 
   return senderUrl.startsWith('file://')
 }
+
+export function isTrustedBrowserMainFrame({
+  sender,
+  senderFrame
+}: Electron.IpcMainInvokeEvent): boolean {
+  return (
+    trustedBrowserRendererWebContentsId === sender.id &&
+    isTrustedBrowserRenderer(sender) &&
+    Boolean(senderFrame) &&
+    senderFrame === sender.mainFrame
+  )
+}

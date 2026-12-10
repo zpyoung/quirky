@@ -1,3 +1,4 @@
+import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../shared/layout-owner-switch'
 import { withDurableRuntimeStore } from '../runtime-durable-store-fixture'
 import { describe, expect, it, vi } from 'vitest'
 import { QuirkyRuntimeService, electronMocks } from '../quirky-runtime-test-mocks.spec'
@@ -89,7 +90,7 @@ describe('QuirkyRuntimeService', () => {
     expect(suppressed?.type === 'terminal' && suppressed.agentStatus?.terminalTitle).toBeUndefined()
   })
 
-  it('publishes a renamed tab over the live agent title, and the live title once cleared', async () => {
+  it("publishes the desktop's tab name over the live agent title, and the live title without one", async () => {
     const runtime = new QuirkyRuntimeService(store)
     runtime.setPtyController({
       spawn: vi.fn().mockResolvedValue({ id: 'renamed-pty' }),
@@ -100,7 +101,10 @@ describe('QuirkyRuntimeService', () => {
     const leafId = HEADLESS_LEAF_ID
     await runtime.createTerminal(`id:${TEST_WORKTREE_ID}`, { tabId: 'renamed-tab', leafId })
     runtime.attachWindow(1)
-    const publish = (snapshotVersion: number, customTitle: string | null) =>
+    const publish = (
+      snapshotVersion: number,
+      names: { customTitle: string | null; generatedTitle?: string }
+    ) =>
       runtime.syncWindowGraph(1, {
         tabs: [
           {
@@ -127,20 +131,25 @@ describe('QuirkyRuntimeService', () => {
                 parentTabId: 'renamed-tab',
                 leafId,
                 title: '✳ Claude Code',
-                customTitle,
+                ...names,
                 isActive: true
               }
             ]
           }
         ]
       })
-    publish(1, 'Build fixer')
+    publish(1, { customTitle: 'Build fixer' })
     runtime.onPtyData('renamed-pty', '\x1b]0;⠂ Claude Code\x07', 124)
 
     const renamed = await runtime.listMobileSessionTabs(`id:${TEST_WORKTREE_ID}`)
     expect(renamed.tabs[0]).toEqual(expect.objectContaining({ title: 'Build fixer' }))
 
-    publish(2, null)
+    // #30538: a generated name the desktop shows outranks every OSC frame, as it does there.
+    publish(2, { customTitle: null, generatedTitle: 'Fix tab titles' })
+    const generated = await runtime.listMobileSessionTabs(`id:${TEST_WORKTREE_ID}`)
+    expect(generated.tabs[0]).toEqual(expect.objectContaining({ title: 'Fix tab titles' }))
+
+    publish(3, { customTitle: null })
     const cleared = await runtime.listMobileSessionTabs(`id:${TEST_WORKTREE_ID}`)
     expect(cleared.tabs[0]).toEqual(expect.objectContaining({ title: '⠂ Claude Code' }))
   })
@@ -596,6 +605,91 @@ describe('QuirkyRuntimeService', () => {
     expect(getSession().terminalLayoutsByTabId['durable-tab']).toBeUndefined()
     expect(flushOrThrow).toHaveBeenCalledTimes(1)
   })
+
+  // Main-owned layouts restore a ready headless graph when the window closes.
+  it.skipIf(QUIRKY_LAYOUT_OWNER_IS_MAIN)(
+    'closes a paired session tab after the desktop window is gone',
+    async () => {
+      const { runtimeStore, getSession } = makeRuntimeStoreWithWorkspaceSession(
+        makeWorkspaceSessionWithHeadlessTerminal()
+      )
+      const closeTerminalTab = vi.fn(async () => undefined)
+      const kill = vi.fn(() => true)
+      const runtime = new QuirkyRuntimeService(
+        withDurableRuntimeStore({ ...runtimeStore, flushOrThrow: vi.fn() })
+      )
+      runtime.setNotifier({ closeTerminal: vi.fn(), closeTerminalTab } as never)
+      runtime.setPtyController({
+        write: () => true,
+        kill,
+        getForegroundProcess: async () => null,
+        listProcesses: async () => []
+      })
+      runtime.syncWindowGraph(1, {
+        tabs: [
+          {
+            tabId: 'host-tab',
+            worktreeId: TEST_WORKTREE_ID,
+            title: 'Durable',
+            activeLeafId: HEADLESS_LEAF_ID,
+            layout: null
+          }
+        ],
+        leaves: [
+          {
+            tabId: 'host-tab',
+            worktreeId: TEST_WORKTREE_ID,
+            leafId: HEADLESS_LEAF_ID,
+            paneRuntimeId: 1,
+            ptyId: 'persisted-pty'
+          }
+        ],
+        mobileSessionTabs: [
+          {
+            worktree: TEST_WORKTREE_ID,
+            publicationEpoch: 'renderer:paired-close',
+            snapshotVersion: 1,
+            activeGroupId: 'group-1',
+            activeTabId: `host-tab::${HEADLESS_LEAF_ID}`,
+            activeTabType: 'terminal',
+            tabs: [
+              {
+                type: 'terminal',
+                id: `host-tab::${HEADLESS_LEAF_ID}`,
+                parentTabId: 'host-tab',
+                leafId: HEADLESS_LEAF_ID,
+                ptyId: 'persisted-pty',
+                title: 'Durable',
+                isActive: true
+              }
+            ]
+          }
+        ]
+      })
+      runtime.registerPty('persisted-pty', TEST_WORKTREE_ID, null, {
+        tabId: 'host-tab',
+        leafId: HEADLESS_LEAF_ID
+      })
+
+      const closePaired = () =>
+        runtime.closeMobileSessionTab(`id:${TEST_WORKTREE_ID}`, 'host-tab', {
+          reason: 'user',
+          clientNavigationId: 'device-a'
+        })
+      runtime.markGraphUnavailable(1)
+      runtime.setNotifier(null)
+      runtime.attachWindow(2)
+
+      await expect(closePaired()).rejects.toThrow('runtime_unavailable')
+
+      runtime.markGraphUnavailable(2)
+
+      await expect(closePaired()).resolves.toEqual({ closed: true })
+      expect(closeTerminalTab).not.toHaveBeenCalled()
+      expect(getSession().tabsByWorktree[TEST_WORKTREE_ID] ?? []).toEqual([])
+      expect(getSession().terminalLayoutsByTabId['host-tab']).toBeUndefined()
+    }
+  )
 
   it('lists PTY-backed mobile session terminals without a renderer graph', async () => {
     const spawn = vi.fn().mockResolvedValue({ id: 'laptop-created-pty' })

@@ -48,7 +48,8 @@ describe('readAiVaultSessionTitlesFromFiles', () => {
     parseAgentSessionFileCached.mockResolvedValue({
       agent: 'codex',
       sessionId: 'session-1',
-      title: '  Exact title  '
+      title: '  Exact title  ',
+      titleKind: 'named'
     })
 
     await expect(
@@ -56,7 +57,7 @@ describe('readAiVaultSessionTitlesFromFiles', () => {
         { agent: 'codex', sessionId: 'session-1', transcriptPath: path }
       ])
     ).resolves.toEqual({
-      titles: [{ agent: 'codex', sessionId: 'session-1', title: 'Exact title' }]
+      titles: [{ agent: 'codex', sessionId: 'session-1', title: 'Exact title', kind: 'named' }]
     })
     expect(parseAgentSessionFileCached).toHaveBeenCalledTimes(1)
     expect(parseAgentSessionFileCached.mock.calls[0]?.[0]).toMatchObject({

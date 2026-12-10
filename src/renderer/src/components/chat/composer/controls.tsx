@@ -1,6 +1,8 @@
 import { translate } from '@/i18n/i18n'
-import { ArrowUp, MessagesSquare, Paperclip, Square } from 'lucide-react'
+import { ArrowUp, Loader2, MessagesSquare, Mic, Paperclip, Square } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { keepFocusPressProps } from '@/lib/focus-keeping-press'
 
 export function AttachButton({
   disabled,
@@ -46,10 +48,12 @@ export function StopButton({ onStop }: { onStop: () => void }): React.JSX.Elemen
 
 export function SendButton({
   disabled,
+  pending = false,
   title,
   onSend
 }: {
   disabled: boolean
+  pending?: boolean
   title: string
   onSend: () => void
 }): React.JSX.Element {
@@ -60,10 +64,74 @@ export function SendButton({
       aria-label={translate('components.chat.composer.send', 'Send')}
       title={title}
       disabled={disabled}
+      aria-busy={pending || undefined}
       onClick={onSend}
     >
-      <ArrowUp />
+      {pending ? <Loader2 className="animate-spin" /> : <ArrowUp />}
     </Button>
+  )
+}
+
+export function DictationButton({
+  disabled,
+  isDictating,
+  isHoldMode,
+  onToggle,
+  onHoldStart,
+  onHoldEnd
+}: {
+  disabled: boolean
+  isDictating: boolean
+  isHoldMode: boolean
+  onToggle: () => void
+  onHoldStart: () => void
+  onHoldEnd: () => void
+}): React.JSX.Element {
+  const label = isDictating
+    ? translate('components.native-chat.composer.stopDictation', 'Stop dictation')
+    : translate('components.native-chat.composer.startDictation', 'Start dictation')
+  const holds = isHoldMode && !disabled
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          type="button"
+          variant={isDictating ? 'secondary' : 'ghost'}
+          size="icon-xs"
+          aria-label={label}
+          disabled={disabled}
+          {...keepFocusPressProps}
+          onClick={isHoldMode ? undefined : onToggle}
+          onPointerDown={(event) => {
+            if (!holds) {
+              return
+            }
+            event.preventDefault()
+            onHoldStart()
+          }}
+          onPointerUp={() => {
+            if (holds) {
+              onHoldEnd()
+            }
+          }}
+          onPointerCancel={() => {
+            if (holds) {
+              onHoldEnd()
+            }
+          }}
+          onPointerLeave={(event) => {
+            if (holds && event.buttons === 1) {
+              onHoldEnd()
+            }
+          }}
+        >
+          {isDictating ? <Square className="fill-current" /> : <Mic />}
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent side="top" sideOffset={4}>
+        {label}
+      </TooltipContent>
+    </Tooltip>
   )
 }
 

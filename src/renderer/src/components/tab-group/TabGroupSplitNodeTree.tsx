@@ -1,21 +1,26 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { TabGroupLayoutNode } from '../../../../shared/tab-types'
 import { useAppStore } from '../../store'
-import TabGroupPanel, { type TabGroupPanelTabStrip } from './TabGroupPanel'
+import TabGroupPanel from './TabGroupPanel'
 import type { HoveredTabInsertion } from './useTabDragSplit'
 import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
 import { setGroupRatioThroughLayoutOwner } from './tab-group-layout-owner-commands'
 
 const MIN_RATIO = 0.15
 const MAX_RATIO = 0.85
+const MIN_STRIP_WIDTH = 120
 
-function ResizeHandle({
+export function ResizeHandle({
   direction,
+  secondPaneMinWidth,
   onResizeStart,
+  onResizeEnd,
   onRatioChange
 }: {
   direction: 'horizontal' | 'vertical'
+  secondPaneMinWidth?: number
   onResizeStart: () => void
+  onResizeEnd?: () => void
   onRatioChange: (ratio: number) => void
 }): React.JSX.Element {
   const isHorizontal = direction === 'horizontal'
@@ -61,10 +66,15 @@ function ResizeHandle({
         if (moveEvent.pointerId !== event.pointerId || !handle.hasPointerCapture(event.pointerId)) {
           return
         }
-        const ratio = isHorizontal
-          ? (moveEvent.clientX - rect.left) / rect.width
-          : (moveEvent.clientY - rect.top) / rect.height
-        const clamped = Math.min(MAX_RATIO, Math.max(MIN_RATIO, ratio))
+        const size = isHorizontal
+          ? rect.width - handle.offsetWidth
+          : rect.height - handle.offsetHeight
+        const position = isHorizontal ? moveEvent.clientX - rect.left : moveEvent.clientY - rect.top
+        const maxRatio =
+          secondPaneMinWidth === undefined
+            ? MAX_RATIO
+            : Math.max(MIN_RATIO, Math.min(MAX_RATIO, 1 - secondPaneMinWidth / Math.max(size, 1)))
+        const clamped = Math.min(maxRatio, Math.max(MIN_RATIO, position / Math.max(size, 1)))
         draggedRatio = clamped
         // Why: direct style writes keep the drag off the store — a commit per
         // pointermove published 60-120 global store updates/s against every
@@ -80,6 +90,7 @@ function ResizeHandle({
         }
         cleaned = true
         resizeObserver.disconnect()
+        onResizeEnd?.()
         if (draggedRatio !== null) {
           onRatioChange(draggedRatio)
         }
@@ -126,7 +137,7 @@ function ResizeHandle({
       handle.addEventListener('lostpointercapture', onLostPointerCapture)
       activeResizeCleanupRef.current = cleanup
     },
-    [isHorizontal, onRatioChange, onResizeStart]
+    [isHorizontal, onRatioChange, onResizeStart, onResizeEnd, secondPaneMinWidth]
   )
 
   return (
@@ -146,7 +157,7 @@ function SplitNode({
   focusedGroupId,
   isWorktreeActive,
   hasSplitGroups,
-  tabStrip,
+  reservedTopRightWidth,
   markdownAnnotationsEnabled,
   touchesTopEdge,
   touchesRightEdge,
@@ -164,7 +175,7 @@ function SplitNode({
   focusedGroupId?: string
   isWorktreeActive: boolean
   hasSplitGroups: boolean
-  tabStrip: TabGroupPanelTabStrip
+  reservedTopRightWidth?: number
   markdownAnnotationsEnabled: boolean
   touchesTopEdge: boolean
   touchesRightEdge: boolean
@@ -191,7 +202,6 @@ function SplitNode({
         // "focused", Cmd/Ctrl+W and split shortcuts can hit the wrong worktree.
         isFocused={isWorktreeActive && node.groupId === focusedGroupId}
         hasSplitGroups={hasSplitGroups}
-        tabStrip={tabStrip}
         markdownAnnotationsEnabled={markdownAnnotationsEnabled}
         touchesRightEdge={touchesRightEdge}
         touchesLeftEdge={touchesLeftEdge}
@@ -199,8 +209,13 @@ function SplitNode({
         suppressLeftBorder={suppressLeftBorder}
         suppressRightBorder={suppressRightBorder}
         suppressBottomBorder={suppressBottomBorder}
-        reserveClosedExplorerToggleSpace={touchesTopEdge && touchesRightEdge}
-        reserveCollapsedSidebarHeaderSpace={touchesTopEdge && touchesLeftEdge}
+        reservedRightWidth={touchesTopEdge && touchesRightEdge ? reservedTopRightWidth : undefined}
+        reserveClosedExplorerToggleSpace={
+          reservedTopRightWidth === undefined && touchesTopEdge && touchesRightEdge
+        }
+        reserveCollapsedSidebarHeaderSpace={
+          reservedTopRightWidth === undefined && touchesTopEdge && touchesLeftEdge
+        }
         isTabDragActive={isTabDragActive}
         hoveredTabInsertion={
           hoveredTabInsertion?.groupId === node.groupId ? hoveredTabInsertion : null
@@ -211,6 +226,10 @@ function SplitNode({
 
   const isHorizontal = node.direction === 'horizontal'
   const ratio = node.ratio ?? 0.5
+  const secondPaneMinWidth =
+    isHorizontal && touchesTopEdge && touchesRightEdge && reservedTopRightWidth !== undefined
+      ? reservedTopRightWidth + MIN_STRIP_WIDTH
+      : undefined
 
   return (
     <div
@@ -225,7 +244,7 @@ function SplitNode({
           focusedGroupId={focusedGroupId}
           isWorktreeActive={isWorktreeActive}
           hasSplitGroups={hasSplitGroups}
-          tabStrip={tabStrip}
+          reservedTopRightWidth={reservedTopRightWidth}
           markdownAnnotationsEnabled={markdownAnnotationsEnabled}
           touchesTopEdge={touchesTopEdge}
           touchesRightEdge={isHorizontal ? false : touchesRightEdge}
@@ -242,6 +261,7 @@ function SplitNode({
       </div>
       <ResizeHandle
         direction={node.direction}
+        secondPaneMinWidth={secondPaneMinWidth}
         onResizeStart={() => recordFeatureInteraction('terminal-panes')}
         onRatioChange={(nextRatio) =>
           // Switch point: main saves the group sizes once the drag ends.
@@ -250,7 +270,16 @@ function SplitNode({
             : setTabGroupSplitRatio(worktreeId, nodePath, nextRatio)
         }
       />
-      <div className="flex min-w-0 min-h-0 overflow-hidden" style={{ flex: `${1 - ratio} 1 0%` }}>
+      <div
+        className="flex min-w-0 min-h-0 overflow-hidden"
+        style={{
+          flex: `${1 - ratio} 1 0%`,
+          minWidth:
+            secondPaneMinWidth === undefined
+              ? undefined
+              : `min(${secondPaneMinWidth}px, ${MAX_RATIO * 100}%)`
+        }}
+      >
         <SplitNode
           node={node.second}
           nodePath={nodePath.length > 0 ? `${nodePath}.second` : 'second'}
@@ -258,7 +287,7 @@ function SplitNode({
           focusedGroupId={focusedGroupId}
           isWorktreeActive={isWorktreeActive}
           hasSplitGroups={hasSplitGroups}
-          tabStrip={tabStrip}
+          reservedTopRightWidth={reservedTopRightWidth}
           markdownAnnotationsEnabled={markdownAnnotationsEnabled}
           touchesTopEdge={isHorizontal ? touchesTopEdge : false}
           touchesRightEdge={touchesRightEdge}
@@ -290,7 +319,7 @@ export function TabGroupSplitNodeTree({
   isWorktreeActive,
   isTabDragActive,
   hoveredTabInsertion,
-  tabStrip = 'attached',
+  reservedTopRightWidth,
   markdownAnnotationsEnabled = true,
   rootTouchesBottomEdge = false
 }: {
@@ -300,7 +329,8 @@ export function TabGroupSplitNodeTree({
   isWorktreeActive: boolean
   isTabDragActive: boolean
   hoveredTabInsertion: HoveredTabInsertion | null
-  tabStrip?: TabGroupPanelTabStrip
+  /** Width reserved for the host's controls, on the top-right strip only. */
+  reservedTopRightWidth?: number
   /** Off for scratch workspaces (the floating panel) whose markdown is not a review surface. */
   markdownAnnotationsEnabled?: boolean
   /** True when the host's own chrome bounds the tree's bottom edge (no border-b to paint). */
@@ -314,7 +344,7 @@ export function TabGroupSplitNodeTree({
       focusedGroupId={focusedGroupId}
       isWorktreeActive={isWorktreeActive}
       hasSplitGroups={layout.type === 'split'}
-      tabStrip={tabStrip}
+      reservedTopRightWidth={reservedTopRightWidth}
       markdownAnnotationsEnabled={markdownAnnotationsEnabled}
       touchesTopEdge={true}
       touchesRightEdge={true}

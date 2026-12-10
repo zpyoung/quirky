@@ -3,8 +3,10 @@ import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import { recoverVisibleTerminalWindowWake } from './terminal-visibility-resume'
 import { repairPaneWebglCanvasDpr } from '@/lib/pane-manager/terminal-canvas-dpr-repair'
 import { presentPaneViewport } from '@/lib/pane-manager/pane-webgl-renderer'
+import { requestStablePaneFit } from '@/lib/pane-manager/pane-fit-resize-observer'
 import { recordTerminalFreezeBreadcrumb } from './terminal-freeze-breadcrumbs'
 import type { IDisposable } from '@xterm/xterm'
+import { watchDevicePixelRatio } from '@/lib/device-pixel-ratio-watch'
 import { activePaneIsCoveredByNativeChat } from './native-chat-covered-pane'
 
 type UseTerminalWindowWakeRecoveryArgs = {
@@ -41,6 +43,7 @@ export function useTerminalWindowWakeRecovery({
     let dprRecoveryFramesRemaining = 0
     let settledClearGlyphAtlases = false
     let observedDevicePixelRatio = window.devicePixelRatio
+    let fittedDevicePixelRatio = observedDevicePixelRatio
     const cancelScheduledWakeRecovery = (): void => {
       if (wakeRecoveryFrameId === null || typeof cancelAnimationFrame !== 'function') {
         wakeRecoveryFrameId = null
@@ -140,11 +143,21 @@ export function useTerminalWindowWakeRecovery({
         return false
       }
       let deferred = false
-      for (const pane of manager.getPanes?.() ?? []) {
+      let repaired = false
+      const panes = manager.getPanes?.() ?? []
+      for (const pane of panes) {
         const state = repairPaneWebglCanvasDpr(pane)
         deferred ||= state === 'deferred'
         if (state === 'repaired') {
+          repaired = true
           presentPaneViewport(pane)
+        }
+      }
+      if (repaired || devicePixelRatio !== fittedDevicePixelRatio) {
+        // DPR changes cells without a box change, so no ResizeObserver fit follows; one stable fit per DPR coalesces with zoom's observer fit.
+        fittedDevicePixelRatio = devicePixelRatio
+        for (const pane of panes) {
+          requestStablePaneFit(pane)
         }
       }
       if (!deferred) {
@@ -170,10 +183,11 @@ export function useTerminalWindowWakeRecovery({
       }
       dprRecoveryFrameId = requestAnimationFrame(retry)
     }
-    const onWindowResize = (): void => {
+    const onDevicePixelRatioSignal = (): void => {
       // Why: Chromium emits window resize on devicePixelRatio changes even when
       // the CSS box is unchanged (monitor move / undock). xterm's own observer
-      // misses that while the canvas had no box (laptop lid closed).
+      // misses that while the canvas had no box (laptop lid closed); the
+      // resolution media query also fires for scale changes with no resize.
       const devicePixelRatio = window.devicePixelRatio
       if (devicePixelRatio === observedDevicePixelRatio) {
         return
@@ -185,8 +199,9 @@ export function useTerminalWindowWakeRecovery({
         scheduleDprRecovery()
       }
     }
+    const stopWatchingDevicePixelRatio = watchDevicePixelRatio(onDevicePixelRatioSignal)
     window.addEventListener('focus', onFocus)
-    window.addEventListener('resize', onWindowResize)
+    window.addEventListener('resize', onDevicePixelRatioSignal)
     if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
       document.addEventListener('visibilitychange', onVisibilityChange)
     }
@@ -202,7 +217,8 @@ export function useTerminalWindowWakeRecovery({
       cancelScheduledWakeRecovery()
       cancelScheduledDprRecovery()
       window.removeEventListener('focus', onFocus)
-      window.removeEventListener('resize', onWindowResize)
+      window.removeEventListener('resize', onDevicePixelRatioSignal)
+      stopWatchingDevicePixelRatio()
       if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
         document.removeEventListener('visibilitychange', onVisibilityChange)
       }

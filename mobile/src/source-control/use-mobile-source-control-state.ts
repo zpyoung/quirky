@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
+import { useDurableTextField } from '../device-store/use-durable-text-field'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useForceReconnect } from '../transport/host-client-hooks'
 import { useWorkspaceClient } from '../transport/use-workspace-client'
@@ -11,6 +12,8 @@ import { useMobileSourceControlRunners } from './use-mobile-source-control-runne
 import { useMobileSourceControlCreatePrAction } from './use-mobile-source-control-create-pr-action'
 import { useMobileSourceControlKeyboardLift } from './use-mobile-source-control-keyboard-lift'
 import type { RuntimeGitLocalBranches } from '../../../src/shared/runtime-types'
+import { useOptionalHostProtocolGates } from '../components/host-protocol-gates-context'
+import { MOBILE_PAUSED_GIT_RUNTIME_CAPABILITY } from '../../../src/shared/source-control-runtime-capabilities'
 import {
   buildMobileBranchCompareSection,
   canOpenMobileBranchCompareDiff,
@@ -61,9 +64,13 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
   } = params
   const insets = useSafeAreaInsets()
   const { client, state: connState } = useWorkspaceClient(hostId)
+  const gates = useOptionalHostProtocolGates()
   const forceReconnect = useForceReconnect()
   const [busyAction, setBusyAction] = useState<string | null>(null)
-  const [commitMessage, setCommitMessage] = useState('')
+  const [commitMessage, setCommitMessage] = useDurableTextField(
+    'git-commit-message',
+    `${hostId}\0${worktreeId}`
+  )
   const [generatingMessage, setGeneratingMessage] = useState(false)
   const [showBranchPicker, setShowBranchPicker] = useState(false)
   const [localBranches, setLocalBranches] = useState<RuntimeGitLocalBranches | null>(null)
@@ -289,6 +296,8 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
     openingBranchPath,
     // derived
     status,
+    pausedOperationsSupported:
+      gates?.hostCapabilities.includes(MOBILE_PAUSED_GIT_RUNTIME_CAPABILITY) === true,
     sections,
     branchCompareResult,
     branchCompareSummaryText,

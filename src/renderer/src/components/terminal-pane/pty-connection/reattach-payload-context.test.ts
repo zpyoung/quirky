@@ -23,7 +23,8 @@ function createSession(overrides: Record<string, unknown> = {}): ReattachPayload
       hasProvenBaseline: true,
       reset: vi.fn(),
       resetForSnapshot: vi.fn(),
-      scanReplay: vi.fn()
+      scanReplay: vi.fn(),
+      adoptSnapshot: vi.fn()
     },
     ...overrides
   } as unknown as ReattachPayloadSession
@@ -88,9 +89,9 @@ describe('reattach payload context', () => {
       applyColdRestoreAgentResumeStartup,
       schedulePendingStartupCommandDelivery,
       showSessionRestoredBanner: vi.fn(),
-      clearSleepingRecordAfterColdRestoreSpawn: vi.fn(),
+      keepResumeRecordAfterColdRestoreSpawn: vi.fn(),
       consumeRestoredViewportBlankingMarker: vi.fn(),
-      writeFreshShellViewportBlanking: vi.fn()
+      writeFreshShellViewport: vi.fn()
     })
     const context: ReattachPayloadContext = {
       ...createContext('', 1),

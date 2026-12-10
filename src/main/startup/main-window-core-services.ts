@@ -1,3 +1,4 @@
+import { holdLaunchReconnectOptOuts } from '../ipc/ssh/ssh-host-user-disconnect'
 import type { BrowserWindow } from 'electron'
 import { registerCoreHandlers } from '../ipc/register-core-handlers/register-core-handlers'
 import { attachMainWindowServices } from '../window/attach-main-window-services'
@@ -31,10 +32,7 @@ export function attachMainWindowCoreServices(
   const store = state.store
   const runtime = state.runtime
   const stats = state.stats
-  const claudeUsage = state.claudeUsage
-  const codexUsage = state.codexUsage
-  const openCodeUsage = state.openCodeUsage
-  const museUsage = state.museUsage
+  const usage = state.usage
   const codexAccounts = state.codexAccounts
   const claudeAccounts = state.claudeAccounts
   const rateLimits = state.rateLimits
@@ -46,10 +44,7 @@ export function attachMainWindowCoreServices(
     !store ||
     !runtime ||
     !stats ||
-    !claudeUsage ||
-    !codexUsage ||
-    !openCodeUsage ||
-    !museUsage ||
+    !usage ||
     !codexAccounts ||
     !claudeAccounts ||
     !rateLimits ||
@@ -60,14 +55,13 @@ export function attachMainWindowCoreServices(
   ) {
     throw new Error('Main window services must be initialized before attaching')
   }
+  // server status probes start inside registerCoreHandlers; held hosts must be marked first
+  holdLaunchReconnectOptOuts(store.getSshTargets())
   registerCoreHandlers(
     store,
     runtime,
     stats,
-    claudeUsage,
-    codexUsage,
-    openCodeUsage,
-    museUsage,
+    usage,
     codexAccounts,
     claudeAccounts,
     rateLimits,
@@ -131,6 +125,4 @@ export function attachMainWindowCoreServices(
   // Why: attach the durable renderer pull now, but launch the diagnostic process after first paint.
   initTccPromptNotice(window, { deferWatchUntilReadyToShow: true })
   rateLimits.attach(window)
-  // Why: quota probes spawn CLIs and hit network, so don't fetch immediately and compete with first paint; show/focus listeners refresh later.
-  rateLimits.start({ fetchImmediately: false })
 }

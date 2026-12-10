@@ -19,6 +19,7 @@ type RuntimeFileCommandName =
   | 'readFileExplorerPreview'
   | 'readFileExplorerChunk'
   | 'readDocPreviewFile'
+  | 'readDocPreviewChunk'
   | 'writeFileExplorerFile'
   | 'formatFileExplorerText'
   | 'writeFileExplorerFileBase64'
@@ -62,6 +63,7 @@ export function installRuntimeFileCommandSurface(
     readFileExplorerPreview: commands.readFileExplorerPreview.bind(commands),
     readFileExplorerChunk: commands.readFileExplorerChunk.bind(commands),
     readDocPreviewFile: commands.readDocPreviewFile.bind(commands),
+    readDocPreviewChunk: commands.readDocPreviewChunk.bind(commands),
     writeFileExplorerFile: commands.writeFileExplorerFile.bind(commands),
     formatFileExplorerText: commands.formatFileExplorerText.bind(commands),
     writeFileExplorerFileBase64: commands.writeFileExplorerFileBase64.bind(commands),

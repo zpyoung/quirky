@@ -37,8 +37,7 @@ const WIDEST_JSON_DOUBLE_CHARS = 25
 const LARGEST_INTEGER_CHARS = JSON.stringify(Number.MAX_SAFE_INTEGER).length
 
 /**
- * A frame's metadata as Chromium sends it: all nine fields, and a `timestamp` that is a real
- * `Page.screencastFrame` value rather than a toy integer.
+ * A full frame's metadata, including app-added image and zoom fields and a realistic CDP timestamp.
  *
  * The timestamp is the whole difference between a plausible envelope and the real one — epoch
  * seconds with microseconds is sixteen characters where `1` is one — so a pin written with a small
@@ -53,6 +52,7 @@ const CDP_METADATA = {
   imageHeight: 1424,
   scrollOffsetX: 0,
   scrollOffsetY: 2048.5,
+  zoomFactor: 1.25,
   timestamp: 1_758_326_400.123456
 }
 
@@ -143,8 +143,7 @@ describe('the envelope bound against a real posted frame', () => {
   })
 
   it('covers every metadata field the protocol declares, not the ones this case sends', () => {
-    // If a tenth field is added, `METADATA_KEYS` grows, the bound grows with it, and the frame
-    // above keeps fitting. The guard is that this case sends all of them.
+    // Sending all fields keeps the measurement tied to the real encoded envelope.
     expect(Object.keys(CDP_METADATA).sort()).toEqual([...METADATA_KEYS].sort())
   })
 })

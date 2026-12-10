@@ -1,10 +1,12 @@
 import { readFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { parseQuirkyYaml } from '../shared/quirky-yaml'
-import { resolveRepoConfigPath } from '../shared/repo-config-paths'
+import { repoYamlConfigNames, resolveRepoConfigPath } from '../shared/repo-config-paths'
 import { resolveHookCommandSourcePolicy } from '../shared/hook-command-source-policy'
 import { getEffectiveHooksFromConfig } from './effective-hook-config'
 import { getSetupEnvVars } from './setup-hook-env-vars'
-import { iterateLfScriptLines } from './setup-runner-script-text'
+import { hasUnrecognizedQuirkyYamlContent } from './workspace-hook-inspection'
 import { promptGuardShellEnv } from './git/runner'
 import { dropIncoherentCondaActivationEnv } from './pty/conda-activation-env'
 import type { HookRuntimeTarget } from './hook-runtime-target'
@@ -126,16 +128,6 @@ export function hasHooksFile(repoPath: string): boolean {
   return resolveRepoConfigPath(repoPath, 'yaml') !== null
 }
 
-// Why: detect unrecognised keys so the UI can suggest an update instead of showing a "could not be parsed" error.
-const RECOGNIZED_QUIRKY_YAML_KEYS = new Set([
-  'scripts',
-  'setupAgentStartupPolicy',
-  'issueCommand',
-  'defaultTabs',
-  'environmentRecipes',
-  'worktree'
-])
-
 /** True when `quirky.yaml` has a top-level key this version of Quirky does not handle. */
 export function hasUnrecognizedQuirkyYamlKeys(repoPath: string): boolean {
   try {
@@ -143,15 +135,7 @@ export function hasUnrecognizedQuirkyYamlKeys(repoPath: string): boolean {
     if (!yamlPath) {
       return false
     }
-    const content = readFileSync(yamlPath, 'utf-8')
-    for (const line of iterateLfScriptLines(content)) {
-      // Why: match bare `key:` at end-of-line too, since a mapping with a block value on the next line is valid YAML.
-      const m = line.match(/^([A-Za-z][A-Za-z0-9_-]*):(\s|$)/)
-      if (m != null && !RECOGNIZED_QUIRKY_YAML_KEYS.has(m[1])) {
-        return true
-      }
-    }
-    return false
+    return hasUnrecognizedQuirkyYamlContent(readFileSync(yamlPath, 'utf-8'))
   } catch {
     return false
   }
@@ -160,6 +144,24 @@ export function hasUnrecognizedQuirkyYamlKeys(repoPath: string): boolean {
 export function getEffectiveHooks(repo: Repo, worktreePath?: string): QuirkyHooks | null {
   const hooksRoot = worktreePath ?? repo.path
   return getEffectiveHooksFromConfig(repo, loadHooks(hooksRoot))
+}
+
+export async function getEffectiveHooksAsync(
+  repo: Repo,
+  worktreePath = repo.path
+): Promise<QuirkyHooks | null> {
+  let hooks: QuirkyHooks | null = null
+  for (const name of repoYamlConfigNames) {
+    try {
+      hooks = parseQuirkyYaml(await readFile(join(worktreePath, name), 'utf8'))
+      break
+    } catch (error) {
+      if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
+        break
+      }
+    }
+  }
+  return getEffectiveHooksFromConfig(repo, hooks)
 }
 
 export function getSetupCommandSource(
@@ -207,6 +209,21 @@ export function runHook(
 ): Promise<{ success: boolean; output: string; exitCode?: number }> {
   const hooks = getEffectiveHooks(repo, hooksPath)
   const script = hooks?.scripts[hookName]
+  return runResolvedHook(hookName, cwd, repo, script, { timeoutMs, portBlock })
+}
+
+export function runResolvedHook(
+  hookName: 'setup' | 'archive',
+  cwd: string,
+  repo: Pick<Repo, 'path'>,
+  script: string | undefined,
+  options: {
+    timeoutMs?: number
+    portBlock?: WorktreePortBlock | null
+    workspace?: { id: string; name: string; path: string }
+  } = {}
+): Promise<HookProcessOutcome> {
+  const { timeoutMs = HOOK_TIMEOUT, portBlock, workspace } = options
 
   if (!script) {
     return Promise.resolve({ success: true, output: '' })
@@ -214,7 +231,7 @@ export function runHook(
 
   const shellHookEnv: NodeJS.ProcessEnv = {
     ...process.env,
-    ...getSetupEnvVars(repo, cwd, portBlock)
+    ...getSetupEnvVars(repo, cwd, portBlock, workspace)
   }
   if (!portBlock) {
     for (const key of PORT_BLOCK_ENV_KEYS) {

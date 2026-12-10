@@ -54,6 +54,38 @@ const webkitItem = (text: string) =>
   `<li><span style="font-family: var(--font-sans);">${text}</span><br></li>`
 
 describe('the editor document, from markdown and back', () => {
+  it('preserves backslash-escaped emphasis markers and recognizes marks after an even escape', () => {
+    const markdown = 'Multiply 5 \\* 3 \\* 2, then \\_hidden\\_ and \\\\*real*'
+    const { scope, editor } = surface(markdown)
+    expect(Array.from(editor.querySelectorAll('em'), (mark) => mark.textContent)).toEqual(['real'])
+    expect(currentMarkdown(scope)).toBe(markdown)
+  })
+
+  it('keeps emphasis typed after a backslash when a note is saved and reopened', () => {
+    const { scope, editor } = surface('')
+    editor.innerHTML = '<p><span>C:\\</span><em>folder</em></p>'
+    const saved = currentMarkdown(scope)
+    expect(saved).toBe('C:\\\\*folder*')
+    expect(surface(saved).editor.querySelector('em')?.textContent).toBe('folder')
+  })
+
+  it('round-trips an image inside a link without turning it into link text', () => {
+    const markdown = '[![CI](badge.svg)](https://example.com/actions)'
+    const { scope, editor } = surface(markdown)
+    expect(editor.querySelector('a > img')?.getAttribute('alt')).toBe('CI')
+    expect(editor.querySelector('a')?.getAttribute('href')).toBe('https://example.com/actions')
+    expect(currentMarkdown(scope)).toBe(markdown)
+  })
+
+  it('writes spaces outside marks and does not style spaced asterisks as emphasis', () => {
+    const { scope, editor } = surface('')
+    editor.innerHTML = '<p><b>hello </b>world and<i> more</i></p>'
+    expect(currentMarkdown(scope)).toBe('**hello** world and *more*')
+
+    const read = surface('area = 2 * 3 * 4; **hello **world; ~~ a ~~')
+    expect(read.editor.querySelector('em, strong, s')).toBeNull()
+  })
+
   it('renders and serializes nested bullet, ordered and task lists with indentation intact', () => {
     const markdown = [
       '- Parent',
@@ -70,7 +102,7 @@ describe('the editor document, from markdown and back', () => {
     )
     expect(html).toContain('<ul data-type="taskList">')
     expect(html).toContain('<li><p>Sibling</p></li></ul>')
-    expect(currentMarkdown(scope)).toBe(markdown)
+    expect(currentMarkdown(scope)).toBe(markdown.replaceAll('\n    - [', '\n     - ['))
   })
 
   it('serializes a bullet list the engine nested inside a paragraph, as the flat shape does', () => {
@@ -135,7 +167,7 @@ describe('the editor document, from markdown and back', () => {
     const editor = document.getElementById('editor')!
     editor.innerHTML = '<ol start="8"><li><p>Pasted step</p></li><li><p>Inserted step</p></li></ol>'
 
-    expect(listMarkdown(editor.firstElementChild!, 0)).toBe(
+    expect(listMarkdown(editor.firstElementChild!)).toBe(
       ['8. Pasted step', '9. Inserted step'].join('\n')
     )
   })
@@ -220,8 +252,26 @@ describe('the editor document, from markdown and back', () => {
     const markdown = ['| a \\| b | c\\\\d |', '| --- | --- |', '| 1 \\| 2 | 3 |'].join('\n')
     const { scope, html } = surface(markdown)
 
-    expect(html).toContain('<th>a | b</th><th>c\\d</th>')
+    expect(html).toContain('<th>a | b</th><th>c\\\\d</th>')
     expect(html).toContain('<td>1 | 2</td><td>3</td>')
+    expect(currentMarkdown(scope)).toBe(markdown)
+  })
+
+  it('keeps code entities, quote fences and titled links through a rich edit', () => {
+    const markdown = [
+      '> A literal `` `tick` &amp; ``',
+      '>',
+      '> ```ts additional info',
+      '> a < b && c > d',
+      '> ```',
+      '',
+      'https://example.com/doc',
+      '',
+      '[Docs](https://example.com/doc "Read me")'
+    ].join('\n')
+    const { scope, editor } = surface(markdown)
+    expect(editor.querySelector('blockquote pre code')?.textContent).toBe('a < b && c > d')
+    expect(editor.querySelector('a[title]')?.getAttribute('href')).toBe('https://example.com/doc')
     expect(currentMarkdown(scope)).toBe(markdown)
   })
 })

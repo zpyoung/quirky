@@ -1,5 +1,6 @@
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime-pty-id'
 import { useEffect, useRef } from 'react'
+import { syncPaneOutputCadences } from './terminal-pane-lifecycle-primitives'
 import {
   FOCUS_TERMINAL_PANE_EVENT,
   PASTE_TERMINAL_TEXT_EVENT,
@@ -16,6 +17,8 @@ import { useAppStore } from '@/store'
 import { useTerminalScrollVisibilityMemory } from './use-terminal-scroll-visibility-memory'
 import { useTerminalContainerFitSync } from './use-terminal-container-fit-sync'
 import { handleTerminalProgrammaticTextPaste } from './terminal-programmatic-text-paste'
+import { registerDictationTerminalTarget } from '@/components/dictation/dictation-insertion-target'
+import { AGENT_PROMPT_POST_PASTE_SUBMIT_DELAY_MS } from '../../../../shared/agent-prompt-injection'
 import {
   hideTerminalVisibility,
   resumeTerminalVisibility,
@@ -26,6 +29,10 @@ import {
   releaseRendererPtyVisibilityClaim,
   setRendererPtyVisibilityClaim
 } from './pty-renderer-delivery-claims'
+import {
+  forgetHiddenWorktreeSurface,
+  noteWorktreeSurfaceVisibility
+} from '@/lib/pane-manager/hidden-worktree-webgl-budget'
 import { activePaneIsCoveredByNativeChat } from './native-chat-covered-pane'
 
 type UseTerminalPaneGlobalEffectsArgs = {
@@ -36,8 +43,11 @@ type UseTerminalPaneGlobalEffectsArgs = {
   isChatViewMode?: boolean
   isWorktreeActive?: boolean
   isSyncFitEnabled: boolean
+  /** Keep WebGL attached in a laid-out hidden host so a likely reveal skips context and atlas setup. */
+  warmRendererWhileHidden?: boolean
   paneCount: number
   managerRef: React.RefObject<PaneManager | null>
+  terminalManager: PaneManager | null
   containerRef: React.RefObject<HTMLDivElement | null>
   paneTransportsRef: React.RefObject<Map<number, PtyTransport>>
   panePtyBindingsRef?: React.RefObject<Map<number, IDisposable>>
@@ -68,8 +78,10 @@ export function useTerminalPaneGlobalEffects({
   isChatViewMode = false,
   isWorktreeActive = isVisible,
   isSyncFitEnabled,
+  warmRendererWhileHidden = false,
   paneCount,
   managerRef,
+  terminalManager,
   containerRef,
   paneTransportsRef,
   panePtyBindingsRef,
@@ -86,6 +98,7 @@ export function useTerminalPaneGlobalEffects({
   const hasCompletedVisibleResumeRef = useRef(false)
   const renderingSuspendedByVisibilityRef = useRef(false)
   const hiddenReasonRef = useRef<TerminalHiddenReason | null>(null)
+  const warmedWhileHiddenRef = useRef(false)
   const rendererVisible = isVisible && isWorktreeActive
   // Why: the active pane can rebind to a new PTY (deferred reattach / eager
   // adopt) or switch active leaf without isActive/isVisible/isWorktreeActive
@@ -105,13 +118,14 @@ export function useTerminalPaneGlobalEffects({
     scheduleFollowOutputIfNeeded
   } = useTerminalScrollVisibilityMemory({
     managerRef,
+    terminalManager,
     isVisibleRef,
     visibleResumeCompleteRef: wasVisibleRef,
     paneCount
   })
   useTerminalContainerFitSync({
-    isVisible: rendererVisible,
-    isSyncFitEnabled,
+    isVisible: Boolean(terminalManager) && rendererVisible,
+    isSyncFitEnabled: Boolean(terminalManager) && isSyncFitEnabled,
     managerRef,
     containerRef
   })
@@ -126,6 +140,15 @@ export function useTerminalPaneGlobalEffects({
   })
 
   useEffect(() => {
+    if (terminalManager && panePtyBindingsRef) {
+      syncPaneOutputCadences(panePtyBindingsRef.current)
+    }
+  }, [isActive, panePtyBindingsRef, terminalManager])
+
+  useEffect(() => {
+    if (!terminalManager) {
+      return
+    }
     const paneTransports = paneTransportsRef.current
     reportRendererPtyVisibility(paneTransports, rendererVisible)
     return () => {
@@ -133,14 +156,26 @@ export function useTerminalPaneGlobalEffects({
         releaseRendererPtyVisibilityClaim(transport)
       }
     }
-  }, [rendererVisible, paneTransportsRef])
+  }, [rendererVisible, paneTransportsRef, terminalManager])
 
   useEffect(() => {
-    const manager = managerRef.current
+    wasVisibleRef.current = true
+    hasCompletedVisibleResumeRef.current = false
+    renderingSuspendedByVisibilityRef.current = false
+    hiddenReasonRef.current = null
+    warmedWhileHiddenRef.current = false
+  }, [terminalManager])
+
+  useEffect(() => {
+    const manager = terminalManager
     if (!manager) {
       return
     }
     manager.setAtlasRecoveryVisible?.(rendererVisible)
+    // Why: the active worktree stays warm; hidden ones release GPU backing after 30s.
+    const container = containerRef.current
+    container?.toggleAttribute('data-worktree-surface-hidden', !isWorktreeActive)
+    noteWorktreeSurfaceVisibility(container, isWorktreeActive)
     const wasVisible = wasVisibleRef.current
     const wasWorktreeActive = wasWorktreeActiveRef.current
     isActiveRef.current = isActive
@@ -168,7 +203,30 @@ export function useTerminalPaneGlobalEffects({
       wasWorktreeActiveRef.current = isWorktreeActive
       hasCompletedVisibleResumeRef.current = true
       hiddenReasonRef.current = null
+      warmedWhileHiddenRef.current = false
       applyPendingFollowOutputRequests()
+      return
+    }
+    if (warmRendererWhileHidden && isWorktreeActive === false) {
+      if (wasVisible) {
+        captureViewportPositions(false)
+      }
+      manager.resumeRendering()
+      warmedWhileHiddenRef.current = true
+      renderingSuspendedByVisibilityRef.current = false
+      hiddenReasonRef.current = 'surface'
+      wasVisibleRef.current = false
+      wasWorktreeActiveRef.current = isWorktreeActive
+      return
+    }
+    if (warmedWhileHiddenRef.current) {
+      // Warm-up ended without a reveal; release the context like any hidden worktree.
+      warmedWhileHiddenRef.current = false
+      manager.suspendRendering()
+      renderingSuspendedByVisibilityRef.current = true
+      hiddenReasonRef.current = 'surface'
+      wasVisibleRef.current = false
+      wasWorktreeActiveRef.current = isWorktreeActive
       return
     }
     const hiddenState = hideTerminalVisibility({
@@ -184,11 +242,24 @@ export function useTerminalPaneGlobalEffects({
 
     wasVisibleRef.current = false
     wasWorktreeActiveRef.current = isWorktreeActive
+    return () => {
+      if (container && !container.isConnected) {
+        forgetHiddenWorktreeSurface(container)
+      }
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isActive, isChatViewMode, isWorktreeActive, rendererVisible])
+  }, [
+    isActive,
+    isChatViewMode,
+    isWorktreeActive,
+    rendererVisible,
+    terminalManager,
+    warmRendererWhileHidden
+  ])
 
   useEffect(() => {
-    const ptyId = isActive && isVisible && isWorktreeActive ? activeLeafPtyId : null
+    const ptyId =
+      terminalManager && isActive && isVisible && isWorktreeActive ? activeLeafPtyId : null
     if (!ptyId || isRemoteRuntimePtyId(ptyId)) {
       return
     }
@@ -197,7 +268,7 @@ export function useTerminalPaneGlobalEffects({
     // reports the old PTY inactive before the effect re-runs for a rebind.
     window.api.pty.setActiveRendererPty?.(ptyId, true)
     return () => window.api.pty.setActiveRendererPty?.(ptyId, false)
-  }, [isActive, isVisible, isWorktreeActive, activeLeafPtyId])
+  }, [isActive, isVisible, isWorktreeActive, activeLeafPtyId, terminalManager])
 
   useEffect(() => {
     const onToggleExpand = (event: Event): void => {
@@ -253,40 +324,33 @@ export function useTerminalPaneGlobalEffects({
     return () => window.removeEventListener(PASTE_TERMINAL_TEXT_EVENT, onPasteText)
   }, [tabId, managerRef, paneTransportsRef])
 
-  // Why: dictation events are dispatched globally; gate on isActiveRef so only
-  // the foreground terminal pane consumes the inserted text — otherwise text
-  // would be duplicated across all mounted but inactive tabs.
-  useEffect(() => {
-    if (typeof document === 'undefined') {
-      return
-    }
-    const onDictationInsert = (event: Event): void => {
-      if (!isActiveRef.current) {
-        return
-      }
-      const detail = (
-        event as CustomEvent<string | { text?: string; tabId?: string; paneId?: number }>
-      ).detail
-      const text = typeof detail === 'string' ? detail : detail?.text
-      if (!text) {
-        return
-      }
-      if (typeof detail === 'object' && detail.tabId && detail.tabId !== tabId) {
-        return
-      }
-      const requestedPaneId = typeof detail === 'object' ? detail.paneId : undefined
-      handleTerminalProgrammaticTextPaste({
-        detail: {
-          tabId,
-          text,
-          ...(typeof requestedPaneId === 'number' ? { paneId: requestedPaneId } : {})
-        },
-        tabId,
-        getManager: () => managerRef.current,
-        getPaneTransports: () => paneTransportsRef.current
-      })
-    }
-    document.addEventListener('dictation:insertText', onDictationInsert)
-    return () => document.removeEventListener('dictation:insertText', onDictationInsert)
-  }, [isActiveRef, managerRef, paneTransportsRef, tabId])
+  // Dictation finishes into the pane it started in, even if this tab was switched away meanwhile.
+  useEffect(
+    () =>
+      registerDictationTerminalTarget(tabId, {
+        insert: (text, paneId) =>
+          handleTerminalProgrammaticTextPaste({
+            detail: { tabId, text, paneId },
+            tabId,
+            getManager: () => managerRef.current,
+            getPaneTransports: () => paneTransportsRef.current,
+            // A hidden tab's terminal must not take focus from where the user went.
+            focusAfterPaste: () => isActiveRef.current
+          }),
+        pressEnter: async (paneId, stillQueued) => {
+          // Like an agent prompt paste: the TUI must see the bracketed paste end before Enter.
+          await new Promise((resolve) =>
+            window.setTimeout(resolve, AGENT_PROMPT_POST_PASTE_SUBMIT_DELAY_MS)
+          )
+          if (!stillQueued()) {
+            return
+          }
+          managerRef.current
+            ?.getPanes()
+            .find((pane) => pane.id === paneId)
+            ?.terminal.input('\r')
+        }
+      }),
+    [isActiveRef, managerRef, paneTransportsRef, tabId]
+  )
 }

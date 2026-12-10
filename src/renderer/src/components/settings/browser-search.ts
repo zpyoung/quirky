@@ -2,8 +2,12 @@ import type { SettingsSearchEntry } from './settings-search'
 import { translate } from '@/i18n/i18n'
 import { translateSearchKeyword } from './settings-search-keywords'
 import { getBrowserUserAgentSearchEntry } from './browser-user-agent-search'
+import { getBrowserSitePermissionsSearchEntry } from './browser-site-permissions-search'
+import { getBrowserMemorySaverSearchEntry } from './browser-memory-saver-search'
+import { getBrowserProfileScopeSearchEntry } from './browser-profile-scope-search'
 import {
   getBrowserLinkRoutingDescription,
+  getLinkRoutingBackgroundSearchEntry,
   getLinkRoutingModifierDescription,
   getLinkRoutingModifierTitle
 } from './browser-link-routing-copy'
@@ -228,10 +232,13 @@ export function getBrowserPaneSearchEntries(
         'Import cookies from Chrome, Edge, or other browsers to use existing logins inside Quirky.'
       ),
       keywords: [
+        ...translateSearchKeyword('auto.components.settings.browser.search.8a489aab8d', 'google'),
+        ...translateSearchKeyword('browser.googleCookieClear.signInKeyword', 'sign-in'),
         ...translateSearchKeyword('auto.components.settings.browser.search.2d2d995c58', 'browser'),
         ...translateSearchKeyword('auto.components.settings.browser.search.29193a51d5', 'cookies'),
         ...translateSearchKeyword('auto.components.settings.browser.search.66dd641a47', 'session'),
         ...translateSearchKeyword('auto.components.settings.browser.search.2e7f951773', 'import'),
+        ...translateSearchKeyword('browser.dataImport.searchHistory', 'history'),
         ...translateSearchKeyword('auto.components.settings.browser.search.3910a41f32', 'auth'),
         ...translateSearchKeyword('auto.components.settings.browser.search.854ef6ce83', 'login'),
         ...translateSearchKeyword('auto.components.settings.browser.search.75a0d435b7', 'chrome'),
@@ -273,6 +280,10 @@ export function getBrowserPaneSearchEntries(
       title: getBrowserSshWorkspaceRoutingTitle(),
       description: getBrowserSshWorkspaceRoutingDescription(),
       keywords: [
+        translate(
+          'remoteHostBrowserControl.stoppedHosts',
+          'SSH hosts with browser control stopped'
+        ),
         ...translateSearchKeyword('auto.components.settings.browser.search.2d2d995c58', 'browser'),
         ...translateSearchKeyword(
           'auto.components.settings.browser.search.sshWorkspaceRouting.ssh',
@@ -296,6 +307,10 @@ export function getBrowserPaneSearchEntries(
         )
       ]
     },
-    getBrowserUserAgentSearchEntry()
+    getBrowserUserAgentSearchEntry(),
+    getLinkRoutingBackgroundSearchEntry(),
+    getBrowserSitePermissionsSearchEntry(),
+    getBrowserMemorySaverSearchEntry(),
+    getBrowserProfileScopeSearchEntry()
   ]
 }

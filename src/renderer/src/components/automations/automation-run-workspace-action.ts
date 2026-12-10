@@ -3,6 +3,8 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { activateAndRevealWorktree } from '@/lib/worktree-activation'
 import { useAppStore } from '@/store'
+import { activateStructuredAgentSessionById } from '@/lib/structured-agent-session-tab-activation'
+import { runtimeTargetForOwnerEnvironment } from '@/runtime/runtime-client-target'
 import { activateTerminalTabOnOwner } from '@/lib/terminal-tab-owner-activation'
 import { activateWebRuntimeSessionTab } from '@/runtime/web-runtime-session-tab-lifecycle'
 import { resolveWebSessionVisibleTabId } from '@/runtime/web-session-focus-intent'
@@ -48,6 +50,22 @@ export function createAutomationRunWorkspaceAction({ store, list }: AutomationsP
     })
     if (!run.workspaceId || !runWorktree || !runViewState.canOpen) {
       toast.error(runViewState.statusLabel)
+      return
+    }
+    if (runViewState.availability === 'chat' && run.chatSessionId) {
+      if (!activateAndRevealWorktree(run.workspaceId)) {
+        toast.error(workspaceUnavailableMessage())
+      } else if (
+        !activateStructuredAgentSessionById({
+          worktreeId: run.workspaceId,
+          sessionId: run.chatSessionId,
+          target: runtimeTargetForOwnerEnvironment(ownerEnvironmentId)
+        })
+      ) {
+        toast.message(
+          translate('components.automations.runChatNotOpen', 'The run chat is no longer open.')
+        )
+      }
       return
     }
     const paneRef = parsePaneKey(run.terminalPaneKey ?? '')

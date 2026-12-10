@@ -13,10 +13,12 @@ import { PublicRpcError } from './public-rpc-error'
 import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES } from '../../../shared/orchestration-session-caller-codes'
 import { computerUseErrorRecoveryData } from '../../../shared/computer-use-error-recovery'
 import { COMPUTER_ERROR_CODES } from '../../../shared/runtime-types'
+import { TerminalSplitOutcomeError } from '../../../shared/terminal-split-outcome'
 import { LINEAR_ERROR_CODES } from '../../../shared/linear/agent-access'
 import { AGENT_SESSION_RPC_ERROR_CODES } from '../../../shared/agent-session-host-authority'
 import { LedgerError } from '../../../shared/ledger'
 import { IssuesError } from '../../../shared/issues/issues-error'
+import { McpServersError } from '../../../shared/mcp-servers/mcp-servers-error'
 import {
   SKILL_INSTALL_RPC_ERROR_CODE,
   classifySkillInstallFailureCode
@@ -151,9 +153,18 @@ const STRUCTURED_RUNTIME_PASSTHROUGH_CODES: ReadonlySet<string> = new Set([
   'worker_prompt_too_large',
   'terminal_worktree_mismatch',
   'terminal_is_coordinator',
+  // The user chose Keep open; only they can undo it, so a coordinator must not retry blindly.
+  'terminal_kept_open',
   'worker_cannot_coordinate_own_run',
   'worker_cannot_take_over_run',
   'request_mismatch',
+  'receipt_unavailable',
+  'agent_send_unkeyed',
+  'agent_unavailable',
+  'agent_terminal_handle',
+  'agent_provider_id',
+  'agent_invalid_id',
+  'agent_unknown',
   'mutation_ledger_full',
   'legacy_read_only',
   'orchestration_migration_required',
@@ -200,8 +211,15 @@ export function mapRuntimeError(id: string, meta: RpcEnvelopeMeta, error: unknow
   if (error instanceof IssuesError) {
     return errorResponse(id, meta, error.code, message, error.details)
   }
+  if (error instanceof McpServersError) {
+    return errorResponse(id, meta, error.code, message)
+  }
   if (isAgentSessionRefusalError(error)) {
     return agentSessionRefusalErrorResponse(id, meta, error)
+  }
+  if (error instanceof TerminalSplitOutcomeError) {
+    // Keeps the code callers already match; the split's id rides in `data` for scripts.
+    return errorResponse(id, meta, 'runtime_error', message, error.data)
   }
   if (
     error instanceof Error &&
@@ -300,21 +318,6 @@ function agentSessionRefusalErrorResponse(
 }
 
 export const computerErrorData = computerUseErrorRecoveryData
-
-// Why: browser errors carry a structured .code property (BrowserError from
-// cdp-bridge.ts) that maps directly to agent-facing error codes. We forward
-// that code rather than falling back to the runtime allowlist, because the
-// browser surface area uses its own code namespace (browser_no_tab, etc.).
-export function mapBrowserError(id: string, meta: RpcEnvelopeMeta, error: unknown): RpcFailure {
-  if (
-    error instanceof Error &&
-    'code' in error &&
-    typeof (error as { code: unknown }).code === 'string'
-  ) {
-    return errorResponse(id, meta, (error as { code: string }).code, error.message)
-  }
-  return mapRuntimeError(id, meta, error)
-}
 
 // Why: same as browser — emulator errors (EmulatorError) carry .code (emulator_no_active etc.)
 // so we forward the structured code instead of generic runtime_error.

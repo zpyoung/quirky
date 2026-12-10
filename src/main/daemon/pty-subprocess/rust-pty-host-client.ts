@@ -11,6 +11,8 @@ import { RustPtyHandle, rustPtyDimension } from './rust-pty-handle'
 import { encodeCommand, encodeWrite, RustPtyFrameReader, WRITE_PREFIX_BYTES } from './rust-pty-wire'
 
 const SPAWN_TIMEOUT_MS = 10_000
+const HOST_START_TIMEOUT_MS = 1_000
+const BRIDGE_PROTOCOL = 'pty-bridge-v1'
 const HOST_EXIT_GRACE_MS = 2_000
 const MAX_QUEUED_INPUT_BYTES = 16 * 1024 * 1024
 const WRITE_CHUNK_BYTES = 64 * 1024
@@ -33,19 +35,38 @@ type PendingSpawn = {
 
 let sharedHost: RustPtyHostClient | undefined
 
-export function spawnRustDaemonPty(
+export class RustPtyHostUnavailableError extends Error {
+  constructor(cause: unknown) {
+    super(cause instanceof Error ? cause.message : String(cause), { cause })
+  }
+}
+
+export async function spawnRustDaemonPty(
   path: string,
   file: string,
   args: string[],
   options: SpawnOptions
 ): Promise<RustPtyHandle> {
   options.signal?.throwIfAborted()
-  sharedHost ??= new RustPtyHostClient(path)
-  return sharedHost.spawn(file, args, options)
+  let bridge: RustPtyHostClient
+  try {
+    bridge = sharedHost ??= new RustPtyHostClient(path)
+    await bridge.ensureReady()
+    bridge.requireOpen()
+  } catch (error) {
+    throw new RustPtyHostUnavailableError(error)
+  }
+  if (options.signal?.aborted) {
+    queueMicrotask(() => bridge.retireIfIdle())
+    options.signal.throwIfAborted()
+  }
+  // After submitting spawn, a transport failure can't prove the shell never started.
+  return bridge.spawn(file, args, options)
 }
 
 /** Stdio is owned by the existing durable TypeScript daemon, not by the runtime client. */
 class RustPtyHostClient {
+  private ready: Promise<void> | undefined
   private readonly child: PipedChildProcess
   private readonly reader = new RustPtyFrameReader()
   private readonly pending = new Map<number, PendingSpawn>()
@@ -89,6 +110,58 @@ class RustPtyHostClient {
     child.on('close', (code, signal) => {
       fail(new Error(`quirky-terminal-host closed (code ${code}, signal ${signal})`))
     })
+  }
+
+  ensureReady(): Promise<void> {
+    return (this.ready ??= this.ping())
+  }
+
+  requireOpen(): void {
+    if (this.state !== 'open') {
+      throw new Error('quirky-terminal-host stopped before spawning')
+    }
+  }
+
+  private ping(): Promise<void> {
+    const { promise, resolve, reject } = Promise.withResolvers<void>()
+    const settle = (error?: unknown): void => {
+      this.pending.delete(0)
+      clearTimeout(timer)
+      if (error !== undefined) {
+        this.retireIfIdle()
+        reject(error)
+      } else {
+        resolve()
+      }
+    }
+    const timer = setTimeout(
+      () => settle(new Error('quirky-terminal-host did not answer its startup ping')),
+      HOST_START_TIMEOUT_MS
+    )
+    this.pending.set(0, {
+      fail: settle,
+      reply: ({ ok, payload }) => {
+        if (
+          ok === true &&
+          typeof payload === 'object' &&
+          payload !== null &&
+          'protocol' in payload &&
+          payload.protocol === BRIDGE_PROTOCOL &&
+          'pong' in payload &&
+          payload.pong === true
+        ) {
+          settle()
+        } else {
+          settle(new Error('quirky-terminal-host returned an incompatible startup reply'))
+        }
+      }
+    })
+    try {
+      this.child.stdin.write(encodeCommand({ op: 'ping', id: 0 }))
+    } catch (error) {
+      settle(error)
+    }
+    return promise
   }
 
   spawn(file: string, args: string[], options: SpawnOptions): Promise<RustPtyHandle> {
@@ -228,7 +301,7 @@ class RustPtyHostClient {
     }
   }
 
-  private retireIfIdle(): void {
+  retireIfIdle(): void {
     if (this.state === 'open' && this.pending.size === 0 && this.handles.size === 0) {
       this.close(false)
     }

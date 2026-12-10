@@ -1,4 +1,3 @@
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host'
 import { toast } from 'sonner'
 import { getConnectionIdForFile } from '@/lib/connection-context'
 import { detectLanguage } from '@/lib/language-detect'
@@ -13,12 +12,15 @@ import { relativePathInsideRoot } from '../../../../shared/cross-platform-path'
 import { openMarkdownExternalUrl } from './markdown-external-url-open'
 import { resolveMarkdownLinkTarget } from './markdown-internal-links'
 import { fileUrlToAbsolutePath, resolveMarkdownPreviewHref } from './markdown-preview-links'
-import { parseMarkdownPreviewLineTarget } from './markdown-preview-editor-reveal'
 import {
   findMarkdownPreviewOpenedEditFileId,
   findMarkdownPreviewTargetWorktree
 } from './markdown-preview-source-routing'
-import { handleMarkdownPreviewSystemLinkClick } from './markdown-preview-system-link-action'
+import {
+  handleMarkdownPreviewSystemLinkClick,
+  markdownPreviewLinkEditorOpener
+} from './markdown-preview-system-link-action'
+import { openMarkdownFileLinkWithSystemDefault } from './markdown-file-link-system-open'
 import type { MarkdownPreviewFoundation } from './use-markdown-preview-foundation'
 import type { MarkdownPreviewViewport } from './use-markdown-preview-viewport'
 
@@ -82,7 +84,7 @@ export async function handleMarkdownPreviewLinkClick({
   filePath,
   context
 }: {
-  event: React.MouseEvent<HTMLAnchorElement>
+  event: React.MouseEvent
   href: string | undefined
   filePath: string
   context: MarkdownPreviewLinkContext
@@ -144,7 +146,7 @@ export async function handleMarkdownPreviewLinkClick({
   const lineTarget =
     classifiedFileTarget?.line !== undefined
       ? { line: classifiedFileTarget.line, column: classifiedFileTarget.column }
-      : parseMarkdownPreviewLineTarget(target.hash)
+      : null
 
   // Why: same-file anchors need no ownership resolution.
   if (absolutePath === filePath && target.hash && !lineTarget) {
@@ -182,7 +184,10 @@ export async function handleMarkdownPreviewLinkClick({
       showLocalPathOpenBlockedToast()
       return
     }
-    void window.api.shell.openFileUri(target.toString(), LOCAL_EXECUTION_HOST_ID)
+    void openMarkdownFileLinkWithSystemDefault(
+      target.toString(),
+      markdownPreviewLinkEditorOpener(href, filePath, context)
+    )
     return
   }
 

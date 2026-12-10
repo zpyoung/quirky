@@ -1,3 +1,4 @@
+import { foldLatinAccents } from '../../shared/latin-accent-folding'
 import type { Automation, AutomationRun } from '../../shared/automations-types'
 import { buildAutomationWorkspaceProvenance } from '../../shared/automation-workspace-provenance'
 import type { Repo } from '../../shared/repo-types'
@@ -12,7 +13,7 @@ export function buildHeadlessAutomationWorkspaceName(
 ): string {
   // Why: generated workspace names must stay deterministic and short enough for
   // cross-provider branch/path displays while still carrying the run timestamp.
-  const slug = runTitle
+  const slug = foldLatinAccents(runTitle)
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '')
@@ -39,10 +40,14 @@ export function buildHeadlessAutomationWorktreeCreateArgs({
     setupDecision: automation.setupDecision ?? 'skip',
     activate: false,
     createdWithAgent: automation.agentId,
-    startupAgent: automation.agentId,
-    startupLaunchOverrides: automation.launchOverrides ?? undefined,
-    startupPrompt: automation.prompt,
-    ...(automation.extraAgentArgs ? { startupExtraAgentArgs: automation.extraAgentArgs } : {}),
+    ...(automation.launchSurface === 'chat'
+      ? {}
+      : {
+          startupAgent: automation.agentId,
+          startupLaunchOverrides: automation.launchOverrides ?? undefined,
+          startupPrompt: automation.prompt,
+          ...(automation.extraAgentArgs ? { startupExtraAgentArgs: automation.extraAgentArgs } : {})
+        }),
     automationProvenance: buildAutomationWorkspaceProvenance(automation, run, repo, createdAt)
   }
 }

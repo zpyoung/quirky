@@ -31,7 +31,9 @@ import type { StructuredAgentSessionStartupLimits } from './structured-agent-ses
 import type { AgentChatPermissionMode } from '../../../shared/agent-chat-permission-mode'
 import type { StructuredAgentSessionSharedSkillsDeps } from './structured-agent-session-shared-skills'
 
-export type StructuredAgentSessionCaller = { callerKey: string }
+import type { HarnessSwitchPorts } from '../harness-switch/harness-switch-operation'
+
+export type StructuredAgentSessionCaller = { callerKey: string; paired?: true }
 
 /** What the host believes about a session it just made addressable again. The workspace and agent
  *  come from the record, so a caller publishes the host's view rather than a client's assertion.
@@ -136,6 +138,7 @@ export type StructuredAgentSessionHostDeps = {
   recoveryCapsule?: AgentSessionRecoveryCapsule
   /** The host's one chat journal database. */
   journalDatabase: JournalHostDatabase
+  queuedHarnessSwitch?: HarnessSwitchPorts
   claimKeyId: string
   probeOwner?: (record: AgentSessionRecord) => Promise<AgentSessionOwnerProbe>
   probeOwners?: (

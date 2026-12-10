@@ -4,13 +4,15 @@ import { ComputerUsePane } from './ComputerUsePane'
 import { LinearAgentSkillPane } from './LinearAgentSkillPane'
 import { OrchestrationPane } from './OrchestrationPane'
 import { PeersPane } from './PeersPane'
-import { VoicePane } from './VoicePane'
+import { SettingsGroup } from './SettingsGroup'
+import { McpServersPane } from './mcp-servers/McpServersPane'
+import { VoicePane } from './voice/VoicePane'
 import { SettingsSection } from './SettingsSection'
 import { SettingsHostScopeUnavailableNotice } from './SettingsHostScopePicker'
 import { LOCAL_SETTINGS_HOST_SCOPE } from './settings-host-scope'
 import { wslHostDistroForTarget } from '@/lib/wsl-host-account-owner'
 import { translate } from '@/i18n/i18n'
-import type { SettingsRenderContext } from './settings-render-context'
+import { getSettingsHostServerName, type SettingsRenderContext } from './settings-render-context'
 
 export function renderAgentsSettingsSection(context: SettingsRenderContext): React.JSX.Element {
   const { model, navigation, terminal, view } = context
@@ -25,15 +27,17 @@ export function renderAgentsSettingsSection(context: SettingsRenderContext): Rea
       searchEntries={navigation.getSectionSearchEntries('agents')}
     >
       {view.isSectionMounted('agents') ? (
-        <AgentsPane
-          settings={model.settings}
-          updateSettings={model.updateSettings}
-          hostScope={model.settingsHostScope}
-          wslSupportedPlatform={terminal.localWslSupportedPlatform}
-          wslAvailable={terminal.localWindowsRuntimeCapabilities.wslAvailable}
-          wslDistros={terminal.localWindowsRuntimeCapabilities.wslDistros}
-          wslCapabilitiesLoading={terminal.localWindowsRuntimeCapabilities.isLoading}
-        />
+        <SettingsGroup bodyClassName="py-4">
+          <AgentsPane
+            settings={model.settings}
+            updateSettings={model.updateSettings}
+            hostScope={model.settingsHostScope}
+            wslSupportedPlatform={terminal.localWslSupportedPlatform}
+            wslAvailable={terminal.localWindowsRuntimeCapabilities.wslAvailable}
+            wslDistros={terminal.localWindowsRuntimeCapabilities.wslDistros}
+            wslCapabilitiesLoading={terminal.localWindowsRuntimeCapabilities.isLoading}
+          />
+        </SettingsGroup>
       ) : null}
     </SettingsSection>
   )
@@ -56,31 +60,34 @@ export function renderAccountsSettingsSection(context: SettingsRenderContext): R
       badge={translate('auto.hooks.useSettingsNavigationMetadata.7c79d3b7bf', 'Optional')}
       searchEntries={navigation.getSectionSearchEntries('accounts')}
     >
-      {!view.isSectionMounted('accounts') ? null : !model.settingsHostScope.available ? (
-        <SettingsHostScopeUnavailableNotice />
-      ) : wslHostDistro ? (
-        // A WSL host's quirkyd has no account services; this desktop owns its distro's accounts.
-        <AccountsPane
-          settings={model.settings}
-          updateSettings={model.updateSettings}
-          hostScope={LOCAL_SETTINGS_HOST_SCOPE}
-          wslHostDistro={wslHostDistro}
-          wslSupportedPlatform={terminal.localWslSupportedPlatform}
-          wslAvailable={terminal.localWindowsRuntimeCapabilities.wslAvailable}
-          wslDistros={terminal.localWindowsRuntimeCapabilities.wslDistros}
-          wslCapabilitiesLoading={terminal.localWindowsRuntimeCapabilities.isLoading}
-        />
-      ) : (
-        <AccountsPane
-          settings={model.settings}
-          updateSettings={model.updateSettings}
-          hostScope={model.settingsHostScope}
-          wslSupportedPlatform={terminal.runtimeWslSupportedPlatform}
-          wslAvailable={terminal.windowsTerminalCapabilities.wslAvailable}
-          wslDistros={terminal.windowsTerminalCapabilities.wslDistros}
-          wslCapabilitiesLoading={terminal.windowsTerminalCapabilities.isLoading}
-          accountOwnerPlatform={terminal.windowsTerminalCapabilities.hostPlatform}
-        />
+      {!view.isSectionMounted('accounts') ? null : (
+        <SettingsGroup bodyClassName="py-4">
+          {!model.settingsHostScope.available ? (
+            <SettingsHostScopeUnavailableNotice />
+          ) : wslHostDistro ? (
+            <AccountsPane
+              settings={model.settings}
+              updateSettings={model.updateSettings}
+              hostScope={LOCAL_SETTINGS_HOST_SCOPE}
+              wslHostDistro={wslHostDistro}
+              wslSupportedPlatform={terminal.localWslSupportedPlatform}
+              wslAvailable={terminal.localWindowsRuntimeCapabilities.wslAvailable}
+              wslDistros={terminal.localWindowsRuntimeCapabilities.wslDistros}
+              wslCapabilitiesLoading={terminal.localWindowsRuntimeCapabilities.isLoading}
+            />
+          ) : (
+            <AccountsPane
+              settings={model.settings}
+              updateSettings={model.updateSettings}
+              hostScope={model.settingsHostScope}
+              wslSupportedPlatform={terminal.runtimeWslSupportedPlatform}
+              wslAvailable={terminal.windowsTerminalCapabilities.wslAvailable}
+              wslDistros={terminal.windowsTerminalCapabilities.wslDistros}
+              wslCapabilitiesLoading={terminal.windowsTerminalCapabilities.isLoading}
+              accountOwnerPlatform={terminal.windowsTerminalCapabilities.hostPlatform}
+            />
+          )}
+        </SettingsGroup>
       )}
     </SettingsSection>
   )
@@ -101,8 +108,35 @@ export function renderOrchestrationSettingsSection(
       searchEntries={navigation.getSectionSearchEntries('orchestration')}
     >
       {view.isSectionMounted('orchestration') ? (
-        <OrchestrationPane settings={model.settings} updateSettings={model.updateSettings} />
+        <SettingsGroup bodyClassName="py-4">
+          <OrchestrationPane
+            settings={model.settings}
+            hostScope={model.settingsHostScope}
+            updateSettings={model.updateSettings}
+          />
+        </SettingsGroup>
       ) : null}
+    </SettingsSection>
+  )
+}
+
+export function renderMcpServersSettingsSection(context: SettingsRenderContext): React.JSX.Element {
+  const { model, navigation, view } = context
+  return (
+    <SettingsSection
+      id="mcp-servers"
+      title={translate('components.settings.mcpServers.title', 'MCP Servers')}
+      description={translate(
+        'components.settings.mcpServers.description',
+        'Add an MCP server once and every Claude Code and Codex terminal on this host gets it. Saved headers, environment values and keys are encrypted at rest on the host.'
+      )}
+      searchEntries={navigation.getSectionSearchEntries('mcp-servers')}
+    >
+      {!view.isSectionMounted('mcp-servers') ? null : !model.settingsHostScope.available ? (
+        <SettingsHostScopeUnavailableNotice />
+      ) : (
+        <McpServersPane host={model.settingsHostScope.target} />
+      )}
     </SettingsSection>
   )
 }
@@ -120,7 +154,9 @@ export function renderPeersSettingsSection(context: SettingsRenderContext): Reac
       searchEntries={navigation.getSectionSearchEntries('peers')}
     >
       {view.isSectionMounted('peers') ? (
-        <PeersPane settings={model.settings} updateSettings={model.updateSettings} />
+        <SettingsGroup bodyClassName="py-4">
+          <PeersPane settings={model.settings} updateSettings={model.updateSettings} />
+        </SettingsGroup>
       ) : null}
     </SettingsSection>
   )
@@ -140,7 +176,11 @@ export function renderLinearSettingsSection(
       )}
       searchEntries={navigation.getSectionSearchEntries('linear')}
     >
-      {view.isSectionMounted('linear') ? <LinearAgentSkillPane /> : null}
+      {view.isSectionMounted('linear') ? (
+        <SettingsGroup bodyClassName="py-4">
+          <LinearAgentSkillPane />
+        </SettingsGroup>
+      ) : null}
     </SettingsSection>
   ) : null
 }
@@ -148,7 +188,8 @@ export function renderLinearSettingsSection(
 export function renderDesktopCapabilitySettingsSections(
   context: SettingsRenderContext
 ): React.JSX.Element | null {
-  const { model, navigation, view } = context
+  const { interactions, model, navigation, view } = context
+  const serverName = getSettingsHostServerName(model)
   return model.showDesktopOnlySettings ? (
     <>
       <SettingsSection
@@ -160,20 +201,37 @@ export function renderDesktopCapabilitySettingsSections(
         )}
         searchEntries={navigation.getSectionSearchEntries('computer-use')}
       >
-        {view.isSectionMounted('computer-use') ? <ComputerUsePane /> : null}
+        {view.isSectionMounted('computer-use') ? (
+          <SettingsGroup bodyClassName="py-4">
+            <ComputerUsePane />
+          </SettingsGroup>
+        ) : null}
       </SettingsSection>
 
       <SettingsSection
         id="voice"
         title={translate('auto.components.settings.Settings.5063bb47a5', 'Voice')}
-        description={translate(
-          'auto.components.settings.Settings.eb1176a14e',
-          'Local speech-to-text dictation with on-device models.'
-        )}
+        description={
+          serverName === null
+            ? translate(
+                'components.settings.voice.pageDescription',
+                'Talk instead of typing in any pane.'
+              )
+            : translate(
+                'components.settings.voice.localOnlyNotice',
+                'Talk instead of typing in any pane. These settings apply to this computer only; {{host}} keeps its own.',
+                { host: serverName }
+              )
+        }
         searchEntries={navigation.getSectionSearchEntries('voice')}
+        bodyClassName="rounded-none border-0 bg-transparent p-0 shadow-none"
       >
         {view.isSectionMounted('voice') ? (
-          <VoicePane settings={model.settings} updateSettings={model.updateSettings} />
+          <VoicePane
+            settings={model.settings}
+            updateSettings={model.updateSettings}
+            writeSourceControlAiSettings={interactions.writeSourceControlAiSettingsOrThrow}
+          />
         ) : null}
       </SettingsSection>
     </>

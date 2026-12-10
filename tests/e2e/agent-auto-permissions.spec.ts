@@ -14,7 +14,8 @@ test('global Auto syncs native defaults only for supporting agents and persists'
     }
     return store.getState().updateSettingsOrThrow({ nativeChatPermissionMode: 'accept-edits' })
   })
-  await quirkyPage.getByRole('button', { name: 'Settings', exact: true }).click()
+  await quirkyPage.getByRole('button', { name: 'Account', exact: true }).click()
+  await quirkyPage.getByRole('menuitem', { name: 'Settings', exact: true }).click()
   await quirkyPage.getByRole('button', { name: 'Agents', exact: true }).click()
   const group = quirkyPage.getByRole('radiogroup', { name: 'Agent Permissions' })
   const others = quirkyPage.getByRole('radiogroup', { name: 'Permissions for other agents' })
@@ -67,6 +68,8 @@ test('global Auto syncs native defaults only for supporting agents and persists'
   await quirkyPage.reload()
   await quirkyPage.waitForFunction(() => Boolean(window.__store))
   await waitForSessionReady(quirkyPage)
+  await quirkyPage.getByRole('button', { name: 'Account', exact: true }).click()
+  await quirkyPage.getByRole('menuitem', { name: 'Settings', exact: true }).click()
   await quirkyPage.getByRole('button', { name: 'Agents', exact: true }).click()
   await expect(group.getByRole('radio', { name: 'Auto', exact: true })).toHaveAttribute(
     'aria-checked',

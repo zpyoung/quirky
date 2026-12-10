@@ -71,9 +71,17 @@ export const gitBranchCompareResultSchema = z.looseObject({
   entries: salvagingArray(gitBranchChangeEntrySchema).nullish()
 })
 
-/** The commit-compare list. Only `entries` has a reader: MobileGitHistoryList.tsx:114-115. */
+/** A commit's files and first parent; old hosts may omit the summary. */
 export const gitCommitCompareResultSchema = z.looseObject({
-  entries: salvagingArray(gitChangedFileSchema)
+  entries: salvagingArray(gitChangedFileSchema),
+  summary: salvagedOptional(
+    'summary',
+    z.object({
+      parentOid: z.string().nullable().optional(),
+      status: z.enum(['ready', 'invalid-commit', 'error']),
+      errorMessage: z.string().optional()
+    })
+  )
 })
 
 /**

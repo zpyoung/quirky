@@ -1,6 +1,10 @@
 import { useAppStore } from '@/store'
 import type { WorktreeCreationRequest } from './pending-worktree-creation'
-import { ensureHooksConfirmed, readAndConfirmRuntimeIssueCommand } from './ensure-hooks-confirmed'
+import {
+  ensureHooksApproved,
+  readAndConfirmRuntimeIssueCommand,
+  type HookTrustApproval
+} from './ensure-hooks-confirmed'
 import { buildTrustedComposerIssueCommand } from './composer-issue-command'
 import { getInitialWorktreeCreationPhase } from './worktree-creation-flow-startup'
 
@@ -14,16 +18,19 @@ export async function prepareWorktreeCreationHooks(
   }
 
   const isCancelled = (): boolean => !useAppStore.getState().pendingWorktreeCreations[creationId]
-  const confirmHook = (kind: 'setup' | 'vmRecipe'): Promise<'run' | 'skip'> =>
-    ensureHooksConfirmed(
+  const confirmHook = (kind: 'setup' | 'vmRecipe'): Promise<HookTrustApproval> =>
+    ensureHooksApproved(
       useAppStore.getState,
       request.repoId,
       kind,
       preparation.executionHostId,
       undefined,
-      isCancelled
+      isCancelled,
+      kind === 'setup' ? { baseRef: request.baseBranch ?? '' } : undefined
     )
-  const trustDecision = await confirmHook('setup')
+  const approval: HookTrustApproval =
+    request.setupDecision === 'skip' ? { decision: 'run' } : await confirmHook('setup')
+  const { decision: trustDecision, approvedContentHash } = approval
   if (isCancelled()) {
     return null
   }
@@ -48,7 +55,7 @@ export async function prepareWorktreeCreationHooks(
   }
 
   if (preparation.confirmVmRecipe) {
-    const decision = await confirmHook('vmRecipe')
+    const { decision } = await confirmHook('vmRecipe')
     if (isCancelled()) {
       return null
     }
@@ -63,6 +70,7 @@ export async function prepareWorktreeCreationHooks(
     hookPreparation: undefined,
     executionHostId: request.executionHostId ?? preparation.executionHostId,
     setupDecision: trustDecision === 'skip' ? 'skip' : request.setupDecision,
+    approvedSetupHash: trustDecision === 'run' ? approvedContentHash : undefined,
     issueCommand
   }
   useAppStore.getState().updatePendingWorktreeCreation(creationId, {
@@ -70,4 +78,16 @@ export async function prepareWorktreeCreationHooks(
     phase: getInitialWorktreeCreationPhase(prepared)
   })
   return prepared
+}
+
+/** Setup fields for the create call; the approved hash lets the host check the created branch. */
+export function setupCreateArgs(
+  request: Pick<WorktreeCreationRequest, 'setupOnly' | 'approvedSetupHash'>
+): { setupOnly?: boolean; approvedSetupHash?: string } {
+  return {
+    setupOnly: request.setupOnly,
+    ...(request.approvedSetupHash !== undefined
+      ? { approvedSetupHash: request.approvedSetupHash }
+      : {})
+  }
 }

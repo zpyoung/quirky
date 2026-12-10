@@ -7,7 +7,11 @@ vi.mock('electron', () => ({
 
 import { isAgentInjectingInput, withAgentInputInjection } from './agent-input-injection'
 import { setupGuestShortcutForwarding } from './browser-guest-shortcut-forwarding'
-import { setupGrabShortcutForwarding } from './browser-guest-grab-shortcuts'
+import {
+  setupGrabActionForwarding,
+  setupGrabShortcutForwarding
+} from './browser-guest-grab-shortcuts'
+import { setupGuestEscapeForwarding } from './browser-guest-escape-forwarding'
 
 type BeforeInputHandler = (event: Electron.Event, input: Electron.Input) => void
 
@@ -21,6 +25,7 @@ function fakeGuest() {
     }),
     off: vi.fn(),
     isDestroyed: vi.fn(() => false),
+    executeJavaScript: vi.fn(async () => true),
     setIgnoreMenuShortcuts: vi.fn()
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fake implements every WebContents member these functions call.
@@ -74,7 +79,7 @@ describe('withAgentInputInjection', () => {
     expect(isAgentInjectingInput(webContents)).toBe(false)
   })
 
-  it('keeps Quirky shortcuts and grab copy from acting on injected keys', async () => {
+  it('keeps Quirky shortcuts, grab copy and Escape from acting on injected keys', async () => {
     const { webContents, press } = fakeGuest()
     const send = vi.fn()
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: forwarding only calls send and isDestroyed.
@@ -88,17 +93,38 @@ describe('withAgentInputInjection', () => {
       browserTabId: 'tab-1',
       guest: webContents,
       resolveRenderer: () => renderer,
-      hasActiveGrabOp: () => true
+      palettePickerActive: () => true
+    })
+    setupGrabActionForwarding({
+      guest: webContents,
+      paletteKeys: true,
+      send,
+      confirm: () => true
+    })
+    setupGuestEscapeForwarding({
+      guest: webContents,
+      resolveTarget: () => ({ browserPageId: 'tab-1', renderer })
     })
 
     await withAgentInputInjection(webContents, async () => {
       expect(press({ code: 'KeyT', key: 't' })).not.toHaveBeenCalled()
       expect(press({ code: 'KeyW', key: 'w' })).not.toHaveBeenCalled()
-      press({ code: 'KeyC', key: 'c', meta: false, control: false })
+      expect(press({ code: 'KeyC', key: 'c', meta: false, control: false })).not.toHaveBeenCalled()
+      expect(
+        press({ code: 'Escape', key: 'Escape', meta: false, control: false })
+      ).not.toHaveBeenCalled()
     })
     expect(send).not.toHaveBeenCalled()
 
     // Why: the same key from the user still reaches Quirky.
     expect(press({ code: 'KeyT', key: 't' })).toHaveBeenCalled()
+    expect(press({ code: 'KeyC', key: 'с', meta: false, control: false })).toHaveBeenCalled()
+    expect(send).toHaveBeenLastCalledWith('c')
+    expect(press({ code: 'KeyS', key: 'c', meta: false, control: false })).toHaveBeenCalled()
+    expect(send).toHaveBeenLastCalledWith('c')
+    const cut = press({ code: 'KeyX', key: 'ч', meta: true, control: false })
+    await Promise.resolve()
+    expect(cut).toHaveBeenCalled()
+    expect(send).toHaveBeenLastCalledWith('cut')
   })
 })

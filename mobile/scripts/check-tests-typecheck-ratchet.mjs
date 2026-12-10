@@ -141,7 +141,7 @@ export function diffBaseline(current, baseline) {
 }
 
 // One pass answers both questions: --listFiles names the program, the diagnostics name the failures.
-export function collectTypecheckPass(root = process.cwd()) {
+function runTypecheckPass(root) {
   const compiler = resolveMobileTypecheckCompiler()
   const cache = process.env.QUIRKY_MOBILE_TYPECHECK_CACHE_DIR
   const cwd = fs.realpathSync(root)
@@ -180,9 +180,17 @@ export function collectTypecheckPass(root = process.cwd()) {
   return { failing, programTestFiles }
 }
 
-function printAddedFailure(added) {
+function printAddedFailure(added, tscOutput = '') {
   for (const entry of added) {
     console.error(`::error::Test file no longer typechecks: ${entry}`)
+  }
+  // CI is the only place this runs for most changes, so show the diagnostics rather than a command.
+  const addedSet = new Set(added)
+  for (const line of tscOutput.split('\n')) {
+    const matched = ERROR_LINE.exec(line)
+    if (matched && addedSet.has(toPosix(matched[1]))) {
+      console.error(line)
+    }
   }
   console.error('')
   console.error('╭────────────────────────────────────────────────────────────────────────────╮')
@@ -284,7 +292,7 @@ export function main(root = process.cwd()) {
     )
     return 1
   }
-  const pass = collectTypecheckPass(root)
+  const pass = runTypecheckPass(root)
   const census = diffCensus(collectTestFilesOnDisk(root), pass.programTestFiles)
   const nocheck = findTsNocheckFiles(root, pass.programTestFiles)
   if (census.missing.length > 0 || census.staleAllowance.length > 0 || nocheck.length > 0) {
@@ -297,7 +305,7 @@ export function main(root = process.cwd()) {
   const { added, stale } = diffBaseline(current, baseline)
 
   if (added.length > 0) {
-    printAddedFailure(added)
+    printAddedFailure(added, pass.output)
     if (stale.length > 0) {
       printStaleFailure(stale)
     }

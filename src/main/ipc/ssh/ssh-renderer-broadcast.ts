@@ -23,12 +23,14 @@ import {
   portForwardManager
 } from './ssh-ipc-context'
 import { requestDesktopBrowserBridgeReconcile } from '../desktop-browser-bridge-reconcile'
+import { listUnrestoredPortForwards } from './ssh-port-forward-unrestored'
 
 export function broadcastSshState(
   getMainWindow: () => BrowserWindow | null,
   targetId: string,
   state: SshConnectionState
 ): void {
+  requestDesktopBrowserBridgeReconcile()
   const target = getSshTargetRegistryStore()?.getTarget(targetId)
   // Why: owned targets are hidden from clients; broadcasting them leaks internal transport state into persisted reconnect hints.
   if (isOwnedSshTargetId(targetId) || (target && isRuntimeOwnedSshTarget(target))) {
@@ -42,8 +44,6 @@ export function broadcastSshState(
   }
   // Why: paired remote clients have no ssh:state-changed IPC; without this their terminals keep a stale reconnect overlay.
   currentRuntime?.notifySshStateChanged?.(targetId, enrichedState)
-  // Why: a host that connects or drops attaches or detaches its desktop browser bridge now.
-  requestDesktopBrowserBridgeReconcile()
 }
 
 function withSshRemotePlatform(targetId: string, state: SshConnectionState): SshConnectionState {
@@ -81,6 +81,17 @@ export function getPublicSshState(targetId: string): SshConnectionState | undefi
   return state ? withSshRemotePlatform(targetId, state) : undefined
 }
 
+/** Settings, CLI and paired-client removals all publish this so the renderer drops the target's live state once. */
+export function broadcastSshTargetRemoved(
+  getMainWindow: () => BrowserWindow | null,
+  targetId: string
+): void {
+  const win = getMainWindow()
+  if (win && !win.isDestroyed()) {
+    win.webContents.send('ssh:target-removed', { targetId })
+  }
+}
+
 export function broadcastPortForwards(
   getMainWindow: () => BrowserWindow | null,
   targetId: string
@@ -91,7 +102,8 @@ export function broadcastPortForwards(
   }
   win.webContents.send('ssh:port-forwards-changed', {
     targetId,
-    forwards: listForwardsEnriched(targetId)
+    forwards: listForwardsEnriched(targetId),
+    unrestored: listUnrestoredPortForwards(targetId)
   })
 }
 

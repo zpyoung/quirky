@@ -110,26 +110,39 @@ const TABLE_ROW_SKELETONS = [
   }
 ] as const
 
-export function AutomationsPageSkeleton(): React.JSX.Element {
+export function AutomationsPageSkeleton({
+  rowsOnly = false
+}: {
+  rowsOnly?: boolean
+}): React.JSX.Element {
   return (
     <div
-      className="flex min-h-0 flex-1 flex-col gap-4 overflow-hidden px-3 pb-4 md:px-5"
+      className={cn(
+        'flex min-h-0 flex-1 flex-col overflow-hidden',
+        !rowsOnly && 'gap-4 px-3 pb-4 md:px-5'
+      )}
       aria-busy="true"
       aria-label={translate(
         'auto.components.automations.AutomationsPageSkeleton.55527b7bcf',
         'Loading automations'
       )}
     >
-      <div className="flex shrink-0 items-center justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-2">
-          <SkeletonBar className="h-8 w-56 shrink-0 rounded-md" />
-          <SkeletonBar className="h-8 w-20 shrink-0 rounded-md" />
-          <SkeletonBar className="size-8 shrink-0 rounded-md" />
+      {!rowsOnly ? (
+        <div className="flex shrink-0 items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-2">
+            <SkeletonBar className="h-8 w-56 shrink-0 rounded-md" />
+            <SkeletonBar className="h-8 w-20 shrink-0 rounded-md" />
+            <SkeletonBar className="size-8 shrink-0 rounded-md" />
+          </div>
+          <SkeletonBar className="h-8 w-32 shrink-0 rounded-md" />
         </div>
-        <SkeletonBar className="h-8 w-32 shrink-0 rounded-md" />
-      </div>
+      ) : null}
       <div
-        className={cn('scrollbar-sleek min-h-0 flex-1 overflow-auto', LIST_TABLE_CONTAINER_CLASS)}
+        className={
+          rowsOnly
+            ? undefined
+            : cn('scrollbar-sleek min-h-0 flex-1 overflow-auto', LIST_TABLE_CONTAINER_CLASS)
+        }
         data-contextual-fix-target="automations-list"
       >
         <div className="min-w-full w-fit">

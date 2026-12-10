@@ -3,7 +3,11 @@ import type { BrowserWindow } from 'electron'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import type { RuntimeNotifier } from '../runtime/runtime-notifier-contract'
 
-vi.mock('electron', () => ({ ipcMain: { on: vi.fn(), removeListener: vi.fn() } }))
+const { ipcMain } = await vi.hoisted(async () => {
+  const { EventEmitter } = await import('node:events')
+  return { ipcMain: new EventEmitter() }
+})
+vi.mock('electron', () => ({ ipcMain }))
 vi.mock('../ipc/worktree-change-invalidators', () => ({ runWorktreeChangeInvalidators: vi.fn() }))
 vi.mock('./renderer-document-navigation', () => ({ registerRendererDocumentNavigation: vi.fn() }))
 vi.mock('./session-tab-close-request-relay', () => ({
@@ -15,14 +19,21 @@ vi.mock('./terminal-tab-close-request-relay', () => ({
 
 import { registerRuntimeWindowLifecycle } from './runtime-window-lifecycle'
 
-function attachNotifier(): { notifier: RuntimeNotifier; send: ReturnType<typeof vi.fn> } {
+function attachNotifier(id = 1) {
   const send = vi.fn()
   const attached: { notifier: RuntimeNotifier | null } = { notifier: null }
+  let destroyed = false
+  const webContents = { isDestroyed: () => destroyed, send, on: vi.fn() }
   const mainWindow = {
-    id: 1,
-    isDestroyed: () => false,
+    id,
+    isDestroyed: () => destroyed,
     on: vi.fn(),
-    webContents: { isDestroyed: () => false, send, on: vi.fn() }
+    get webContents() {
+      if (destroyed) {
+        throw new Error('Object has been destroyed')
+      }
+      return webContents
+    }
   }
   const runtime = {
     attachWindow: vi.fn(),
@@ -40,7 +51,14 @@ function attachNotifier(): { notifier: RuntimeNotifier; send: ReturnType<typeof 
   if (!attached.notifier) {
     throw new Error('runtime notifier was not attached')
   }
-  return { notifier: attached.notifier, send }
+  return {
+    notifier: attached.notifier,
+    send,
+    webContents,
+    destroy: () => {
+      destroyed = true
+    }
+  }
 }
 
 describe('runtime window file-open notifications', () => {
@@ -97,4 +115,32 @@ describe('runtime window file-open notifications', () => {
       expect.objectContaining({ navigation: 'caller' })
     )
   })
+})
+
+it('lets the replacement renderer answer while a closed window has a pending request', async () => {
+  vi.useFakeTimers()
+  try {
+    const old = attachNotifier()
+    const stale = old.notifier.revealTerminalSession?.('old-worktree', { ptyId: 'pty-1' })
+    const staleRejected = expect(stale).rejects.toThrow('Terminal reveal timed out')
+    old.destroy()
+
+    const current = attachNotifier(2)
+    const reveal = current.notifier.revealTerminalSession?.('new-worktree', { ptyId: 'pty-2' })
+    const [, { requestId }] = current.send.mock.calls[0]
+    ipcMain.emit(
+      'terminal:tabCreateReply',
+      { sender: current.webContents },
+      {
+        requestId,
+        tabId: 'new-tab'
+      }
+    )
+    await expect(reveal).resolves.toMatchObject({ tabId: 'new-tab' })
+    await vi.advanceTimersByTimeAsync(10_000)
+    await staleRejected
+  } finally {
+    ipcMain.removeAllListeners()
+    vi.useRealTimers()
+  }
 })

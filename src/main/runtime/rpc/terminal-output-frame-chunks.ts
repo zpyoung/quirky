@@ -18,6 +18,8 @@ export type TerminalOutputFrameChunk = {
   displayLength: number
   seq?: number
   opcode?: TerminalStreamOpcode
+  replayedQuery?: { seq: number; data: string }
+  replayedEscapeTail?: true
 }
 
 export const TERMINAL_STREAM_BYTE_PROBE_CODE_UNITS = 8 * 1024

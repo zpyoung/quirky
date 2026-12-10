@@ -10,10 +10,10 @@ export function getRuntimeFeatureInteractionId(
   if (method === 'browser.profileImportFromBrowser') {
     return hasBooleanResult(result, 'ok') ? 'cookie-import' : null
   }
-  if (method === 'browser.profileClearDefaultCookies') {
+  if (method === 'browser.profileClearDefaultCookies' || method === 'browser.profileClearCookies') {
     return hasBooleanResult(result, 'cleared') ? 'cookie-import' : null
   }
-  if (method === 'browser.screencast.unsubscribe') {
+  if (method === 'browser.screencast.unsubscribe' || method === 'browser.screencast.ack') {
     return null
   }
   if (method.startsWith('browser.') && isBrowserPaneUiRuntimeRpcParams(rawParams)) {

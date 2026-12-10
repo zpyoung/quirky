@@ -1,5 +1,6 @@
 /** Binds managed idle exit to this quirkyd's RPC server, PTY provider and terminal daemon. */
 import { getAppEnvironment } from '../../shared/app-environment'
+import { isDaemonTerminalAdmissionClosed } from '../daemon/daemon-installed-admission-fence'
 import type { RuntimeRpcClientActivity } from '../runtime/runtime-rpc/runtime-rpc-shutdown'
 import type { QuirkydIdleExitEvidence } from './quirkyd-idle-exit-monitor'
 import {
@@ -68,7 +69,7 @@ async function startQuirkydManagedIdleExit(
   }
 ): Promise<void> {
   const { getLocalPtyProvider } = await import('../ipc/pty/provider/registry')
-  const { getCurrentDaemonPid, getDaemonEndpointFacts, isDaemonTerminalAdmissionClosed } =
+  const { getCurrentDaemonPid, getDaemonEndpointFacts } =
     await import('../daemon/daemon-provider-state')
   const { countLiveQuirkydDaemonSessions, retireQuirkydDaemonIfIdle } =
     await import('./quirkyd-daemon-retirement')

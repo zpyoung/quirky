@@ -66,6 +66,7 @@ describe('CodexAccountService.addAccountFromHome', () => {
 
       await service.addAccountFromHome(sourceHomes[0])
       const result = await service.addAccountFromHome(sourceHomes[1])
+      await expect(service.addAccountFromHome(sourceHomes[0])).rejects.toThrow('already added')
       const accounts = store.getSettings().codexManagedAccounts
       expect(result.accounts).toHaveLength(2)
       expect(new Set(accounts.map((account) => account.id)).size).toBe(2)

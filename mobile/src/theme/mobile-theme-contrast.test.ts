@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { colors, onBrightColors, peerColors } from './mobile-theme'
+import { onBrightColorsForScheme, paletteForScheme, peerColorsForScheme } from './mobile-theme'
 
 function channelLuminance(channel: number): number {
   const value = channel / 255
@@ -23,8 +23,12 @@ function contrastRatio(foreground: string, background: string): number {
   return (lighter + 0.05) / (darker + 0.05)
 }
 
-describe('mobile text contrast', () => {
-  it('keeps muted text readable on every standard dark surface', () => {
+describe.each(['dark', 'light'] as const)('mobile text contrast (%s)', (scheme) => {
+  const colors = paletteForScheme(scheme)
+  const peerColors = peerColorsForScheme(scheme)
+  const onBrightColors = onBrightColorsForScheme(scheme)
+
+  it('keeps muted text readable on page, panel, and raised surfaces', () => {
     for (const surface of [colors.bgBase, colors.bgPanel, colors.bgRaised]) {
       expect(contrastRatio(colors.textMuted, surface)).toBeGreaterThanOrEqual(4.5)
     }
@@ -36,14 +40,20 @@ describe('mobile text contrast', () => {
     )
   })
 
-  it("keeps every colour on your own message's fill readable", () => {
+  it('keeps your own message readable on its bubble', () => {
+    expect(
+      contrastRatio(colors.chatForegroundStrong, colors.chatUserSurface)
+    ).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it('keeps every colour on an inverted surface readable', () => {
     for (const foreground of [colors.bgBase, onBrightColors.secondary, onBrightColors.link]) {
       expect(contrastRatio(foreground, colors.textPrimary)).toBeGreaterThanOrEqual(4.5)
     }
     expect(contrastRatio(colors.bgBase, onBrightColors.codeBackground)).toBeGreaterThanOrEqual(4.5)
   })
 
-  it('keeps the accent, its on-fill text and every status colour readable on the dark surfaces', () => {
+  it('keeps the accent, its on-fill text and every status colour readable on standard surfaces', () => {
     for (const surface of [colors.bgBase, colors.bgPanel, colors.bgRaised]) {
       for (const foreground of [
         colors.accent,
@@ -56,6 +66,7 @@ describe('mobile text contrast', () => {
       }
     }
     expect(contrastRatio(colors.onAccent, colors.accent)).toBeGreaterThanOrEqual(4.5)
+    expect(contrastRatio(colors.onStatusRed, colors.statusRed)).toBeGreaterThanOrEqual(4.5)
   })
 
   it('keeps every peer color readable as a card name on the chat surfaces', () => {

@@ -71,7 +71,6 @@ export async function spawnIpcPty(
   }
   const {
     cwd,
-    cwdFallback,
     env,
     envToDelete,
     command,
@@ -93,18 +92,15 @@ export async function spawnIpcPty(
     telemetry,
     agentLaunch
   } = transportOptions
-  const shouldSendLocalCwdFallback =
-    cwdFallback === 'worktree' && !connectionId && !admittedSessionId
   const resumesAgent = Boolean(connectOptions.resumeProviderSession ?? resumeProviderSession)
-  const spawnIntent =
-    resumesAgent && !admittedSessionId ? connectOptions.resumeSpawnIntent : undefined
+  // The daemon checks for an existing PTY before applying the fork gate.
+  const spawnIntent = resumesAgent ? connectOptions.resumeSpawnIntent : undefined
   // Why: a reattach under an admitted session id must never stop the PTY it is reattaching.
   const replacesPtyId = admittedSessionId ? null : (connectOptions.claimReplacedPtyId?.() ?? null)
   return window.api.pty.spawn({
     cols: connectOptions.cols ?? 80,
     rows: connectOptions.rows ?? 24,
     cwd,
-    ...(shouldSendLocalCwdFallback ? { cwdFallback } : {}),
     env: connectOptions.env ?? env,
     ...((connectOptions.envToDelete ?? envToDelete)
       ? { envToDelete: connectOptions.envToDelete ?? envToDelete }

@@ -13,12 +13,35 @@ function closestFocusedElement(element: unknown, selector: string): unknown {
   return null
 }
 
+const BROWSER_PAGE_ID_ATTRIBUTES = [
+  'data-browser-page-pane-id',
+  'data-browser-page-viewport-id',
+  'data-browser-page-menu-id'
+]
+
+/** Resolve browser page focus from page, address bar/toolbar or external menu, which may live outside the pane. */
+export function focusedBrowserPageId(activeElement: unknown): string | null {
+  for (const attribute of BROWSER_PAGE_ID_ATTRIBUTES) {
+    const owner = closestFocusedElement(activeElement, `[${attribute}]`)
+    if (
+      typeof owner === 'object' &&
+      owner !== null &&
+      'getAttribute' in owner &&
+      typeof owner.getAttribute === 'function'
+    ) {
+      const browserPageId: unknown = owner.getAttribute(attribute)
+      return typeof browserPageId === 'string' ? browserPageId : null
+    }
+  }
+  return null
+}
+
 /** Zoom belongs to the focused surface within the current workspace. */
 export function resolveZoomTarget(args: {
   activeView: TopLevelView
   activeTabType: WorkspaceVisibleTabType
   activeElement: unknown
-}): 'terminal' | 'editor' | 'simulator' | 'chat' | 'ui' {
+}): 'terminal' | 'editor' | 'simulator' | 'chat' | 'browser' | 'ui' {
   const { activeView, activeTabType, activeElement } = args
   const terminalInputFocused =
     typeof activeElement === 'object' &&
@@ -37,14 +60,18 @@ export function resolveZoomTarget(args: {
     )
   )
 
+  // Why first: as in Chrome, zooming from the address bar or toolbar zooms the page, and a
+  // floating browser can hold focus over Tasks or Settings.
+  if (focusedBrowserPageId(activeElement)) {
+    return 'browser'
+  }
   if (activeView !== 'terminal') {
     return 'ui'
   }
   if (activeTabType === 'simulator') {
     return 'simulator'
   }
-  // Why: keyboard/menu zoom in an active browser tab belongs to Quirky chrome.
-  // Browser page zoom has a dedicated route for wheel and page-specific IPC.
+  // Why: with focus outside the pane, the chord belongs to Quirky's own zoom.
   if (activeTabType === 'browser') {
     return 'ui'
   }

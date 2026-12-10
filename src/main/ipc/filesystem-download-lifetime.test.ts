@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   showSaveDialog: vi.fn(),
   stat: vi.fn(),
   open: vi.fn(),
+  link: vi.fn(),
   rename: vi.fn(),
   rm: vi.fn()
 }))
@@ -38,7 +39,11 @@ function makeSender(id = 1) {
 }
 
 function makeHandle() {
-  return { close: vi.fn(async () => {}), writeFile: vi.fn(async () => {}) }
+  return {
+    close: vi.fn(async () => {}),
+    sync: vi.fn(async () => {}),
+    writeFile: vi.fn(async () => {})
+  }
 }
 
 function invoke(name: string, sender: ReturnType<typeof makeSender>, args: unknown) {
@@ -75,7 +80,7 @@ beforeEach(() => {
   mocks.showSaveDialog.mockResolvedValue({ canceled: false, filePath: destination })
   mocks.stat.mockRejectedValue(Object.assign(new Error('missing'), { code: 'ENOENT' }))
   mocks.open.mockImplementation(async () => makeHandle())
-  mocks.rename.mockResolvedValue(undefined)
+  mocks.link.mockResolvedValue(undefined)
   mocks.rm.mockResolvedValue(undefined)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Download handlers never access the store; unrelated handlers are not registered.
   const store = {} as Store
@@ -327,18 +332,26 @@ describe('chunked download renderer ownership', () => {
     expect(handle.close).toHaveBeenCalledOnce()
   })
 
-  it('keeps ownership cleanup when promotion fails or handle close rejects', async () => {
-    const sender = makeSender(),
-      handle = makeHandle()
-    handle.close.mockRejectedValueOnce(new Error('close failed'))
-    mocks.open.mockResolvedValueOnce(handle)
-    mocks.rename.mockRejectedValueOnce(new Error('promotion failed'))
-    const transferId = await start(sender)
-    await expect(invoke('finishDownloadedFile', sender, { transferId })).rejects.toThrow(
-      'promotion failed'
-    )
-    expectNoListeners(sender)
-    expect(mocks.rm).toHaveBeenCalledOnce()
-    expect(handle.close).toHaveBeenCalledOnce()
-  })
+  it.each(['sync', 'close', 'promotion'] as const)(
+    'cleans up without saving when %s fails',
+    async (stage) => {
+      const sender = makeSender()
+      const handle = makeHandle()
+      const failure = new Error(`${stage} failed`)
+      if (stage === 'promotion') {
+        mocks.link.mockRejectedValueOnce(failure)
+      } else {
+        handle[stage].mockRejectedValueOnce(failure)
+      }
+      mocks.open.mockResolvedValueOnce(handle)
+      const transferId = await start(sender)
+      await expect(invoke('finishDownloadedFile', sender, { transferId })).rejects.toThrow(failure)
+      if (stage !== 'promotion') {
+        expect(mocks.link).not.toHaveBeenCalled()
+      }
+      expectNoListeners(sender)
+      expect(mocks.rm).toHaveBeenCalledOnce()
+      expect(handle.close).toHaveBeenCalledOnce()
+    }
+  )
 })

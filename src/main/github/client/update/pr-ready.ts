@@ -13,7 +13,8 @@ export async function markPRReadyForReview(
   prNumber: number,
   connectionId?: string | null,
   prRepo?: GitHubApiRepository | null,
-  localGitOptions: LocalGitExecOptions = {}
+  localGitOptions: LocalGitExecOptions = {},
+  draft = false
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const { ownerRepo, ghOptions } = await resolveGitHubRepoExecution(
     repoPath,
@@ -28,7 +29,14 @@ export async function markPRReadyForReview(
   await acquire()
   try {
     await ghExecFileAsync(
-      ['pr', 'ready', String(prNumber), '--repo', `${ownerRepo.owner}/${ownerRepo.repo}`],
+      [
+        'pr',
+        'ready',
+        String(prNumber),
+        '--repo',
+        `${ownerRepo.owner}/${ownerRepo.repo}`,
+        ...(draft ? ['--undo'] : [])
+      ],
       ghOptions
     )
     invalidateReviewLookupsAfterPRMutation(repoPath, connectionId)

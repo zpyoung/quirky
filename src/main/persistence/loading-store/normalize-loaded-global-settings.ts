@@ -1,5 +1,10 @@
+import { normalizeAppThemeSettings } from '../../../shared/app-theme-settings'
+import { normalizeWorkspaceCleanupRules } from '../../../shared/workspace-cleanup-policy'
 import { normalizeNativeChatAppearanceSettings } from '../../../shared/native-chat-appearance-settings'
 import { getDefaultVoiceSettings } from '../../../shared/constants'
+import { replaceRetiredSpeechModelId } from '../../speech/model-catalog'
+import type { VoiceSettings } from '../../../shared/speech/speech-types'
+import { dictationShortcutModeSettings } from '../../../shared/speech/dictation/dictation-shortcut-mode'
 import { normalizePRBotAuthorOverrides } from '../../../shared/pr-bot-author-overrides'
 import { normalizeTerminalQuickCommands } from '../../../shared/terminal-quick-commands'
 import { normalizeOpenInApplications } from '../../../shared/open-in-applications'
@@ -15,7 +20,10 @@ import {
   loadedChatPermissionSetting,
   normalizeAgentNativeChatPermissionModes
 } from '../../../shared/agent-chat-permission-mode'
-import { stripRetiredGlobalSettings } from '../applying-settings/terminal-settings-migrations'
+import {
+  normalizeWorkspaceDirSetting,
+  stripRetiredGlobalSettings
+} from '../applying-settings/terminal-settings-migrations'
 import { readLegacySidekickFlag } from '../applying-settings/onboarding-normalization'
 import { normalizeMachineName } from '../../../shared/machine-name'
 import type { PersistedState } from '../../../shared/persisted-state-types'
@@ -88,17 +96,24 @@ export function normalizeLoadedGlobalSettings(
     normalizedNotifications,
     normalizedSourceControlGroupOrder
   } = profile
+  const voice = {
+    ...getDefaultVoiceSettings(),
+    ...parsed.settings?.voice,
+    ...migrateDictationShortcutMode(parsed.settings)
+  }
 
   return {
     ...defaults.settings,
     // Why (#7977): v1.4.130 onboarding persisted this as a plain boolean, making the
     // old default indistinguishable from a real opt-in. Preserve stored `true`; only
     // the default changed.
-    ...stripRetiredGlobalSettings(parsed.settings),
+    ...normalizeWorkspaceDirSetting(stripRetiredGlobalSettings(parsed.settings), defaults.settings),
+    ...normalizeAppThemeSettings(parsed.settings),
     nativeChatAppearance: normalizeNativeChatAppearanceSettings(
       parsed.settings?.nativeChatAppearance
     ),
     worktreeVisibilityDefaults: migratedExternalVisibility.defaults,
+    workspaceCleanupPolicy: normalizeWorkspaceCleanupRules(parsed.settings?.workspaceCleanupPolicy),
     prBotAuthorOverrides: normalizePRBotAuthorOverrides(parsed.settings?.prBotAuthorOverrides),
     // Why: v1.3.42 renamed the sidekick setting to pet; carry the old flag forward once so enabled users don't lose it.
     experimentalPet: parsed.settings?.experimentalPet ?? readLegacySidekickFlag(parsed) ?? false,
@@ -206,9 +221,23 @@ export function normalizeLoadedGlobalSettings(
       migratedSourceControlAi,
       parsed.settings?.commitMessageAi ?? defaults.settings.commitMessageAi
     ),
-    voice: {
-      ...getDefaultVoiceSettings(),
-      ...parsed.settings?.voice
-    }
+    voice: { ...voice, sttModel: replaceRetiredSpeechModelId(voice.sttModel) },
+    voiceDictationModeDefaultedToAuto: true
   }
+}
+
+function migrateDictationShortcutMode(
+  settings: PersistedState['settings'] | undefined
+): Pick<VoiceSettings, 'dictationMode' | 'dictationHoldToRecord'> {
+  const stored: { dictationMode?: unknown; dictationHoldToRecord?: unknown } = settings?.voice ?? {}
+  if (stored.dictationMode === 'hold') {
+    return dictationShortcutModeSettings('hold')
+  }
+  // Builds that stored Auto wrote 'auto'. A 'toggle' saved before the marker was everyone's old default.
+  const dictationHoldToRecord =
+    stored.dictationMode === 'auto' ||
+    (typeof stored.dictationHoldToRecord === 'boolean'
+      ? stored.dictationHoldToRecord
+      : settings?.voiceDictationModeDefaultedToAuto !== true)
+  return dictationShortcutModeSettings(dictationHoldToRecord ? 'auto' : 'toggle')
 }

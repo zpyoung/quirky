@@ -1,4 +1,5 @@
 import { agentSessionProviderHandleChainHead } from '../../../shared/agent-session-provider-handle'
+import type { AgentSessionRecord } from '../../../shared/agent-session-record'
 import type { JournalOperationReceipt } from '../agent-session-journal/journal-row-writer'
 import {
   agentSessionRewindFields,
@@ -7,7 +8,6 @@ import {
   type AgentSessionRewindResult
 } from '../../../shared/agent-session-rewind'
 import type { AgentSessionMutationResult } from '../../../shared/agent-session-wire'
-import type { AgentSessionOperationOutcome } from '../../../shared/agent-session-operation-ledger'
 import {
   agentSessionFingerprintConflict,
   computeAgentSessionPayloadFingerprint
@@ -28,7 +28,7 @@ import {
 } from './structured-agent-session-mutation-admission'
 import { hostStructuredAgentSessionCurrentWork } from './structured-agent-session-host-current-work'
 import { conversationCommandBlocked } from './structured-conversation-command-admission'
-import { completedStructuredRewind } from './structured-rewind-replay'
+import { rewindOutcomes, rewindResultAtCurrentPosition } from './structured-rewind-replay'
 import { rewindRefusal, rewindRefusalBehindClear } from './structured-rewind-refusal'
 import {
   isStructuredRewindTarget,
@@ -46,11 +46,11 @@ import {
 } from './structured-rewind-segments'
 import { rewindInDoubt, sendPreparation } from './structured-agent-session-send-preparation'
 import {
-  pruneStructuredRewoundCheckpoints,
   restoreStructuredRewindFilesFirst,
-  settleStructuredRewindProvider
+  settleStructuredRewindProvider,
+  stageStructuredRewindUndo
 } from './structured-rewind-files'
-import type { AgentSessionTurnContext } from './structured-agent-session-turns'
+import { rewindPortableStructuredAgentSession } from './structured-rewind-portable'
 
 export async function rewindStructuredAgentSession(
   context: StructuredAgentSessionMutationContext,
@@ -59,6 +59,7 @@ export async function rewindStructuredAgentSession(
   params: AgentSessionRewindParams
 ): Promise<AgentSessionMutationResult<AgentSessionRewindResult>> {
   const { sessionId } = params.envelope
+  const original = context.deps.store.getRecord(sessionId)
   const entered = await enterRewindTargetSegment(context, attachContext, caller, params)
   if (entered.kind === 'refused') {
     return entered.refusal
@@ -73,8 +74,8 @@ export async function rewindStructuredAgentSession(
   try {
     result =
       entered.kind === 'fresh'
-        ? await rewindIntoFreshSegment(context, caller, params, entered.switchRow)
-        : await rewindOnLiveSegment(context, attachContext, caller, params)
+        ? await rewindIntoFreshSegment(context, caller, params, entered.switchRow, original)
+        : await rewindOnLiveSegment(context, attachContext, caller, params, original)
   } catch (error) {
     await undoEntry()
     throw error
@@ -89,7 +90,8 @@ async function rewindOnLiveSegment(
   context: StructuredAgentSessionMutationContext,
   attachContext: StructuredAgentSessionAttachContext,
   caller: StructuredAgentSessionCaller,
-  params: AgentSessionRewindParams
+  params: AgentSessionRewindParams,
+  original: AgentSessionRecord | null
 ): Promise<AgentSessionMutationResult<AgentSessionRewindResult>> {
   const { sessionId, clientOperationId } = params.envelope
   const {
@@ -98,11 +100,13 @@ async function rewindOnLiveSegment(
     deps: { store }
   } = context
   const operation = rewindOperation(params)
-  // A fork can be saved without a running agent; other rewinds require the provider itself.
-  const agent = store.getRecord(sessionId)?.provider
-  const rewindsByFork =
-    agent !== undefined &&
-    context.deps.agents.registration(agent)?.adapter.forkForRewind !== undefined
+  const initial = store.getRecord(sessionId)
+  const portable = initial !== null && context.deps.agents.supportsPortableRewind(initial)
+  // A rewind by fork or fresh start can be committed without starting the old agent.
+  const rewindsWithoutChild =
+    portable ||
+    (initial !== null &&
+      context.deps.agents.registration(initial.provider)?.adapter.forkForRewind !== undefined)
   const run = async (selection: ReadyOperationSelection) => {
     let completionReceipt: JournalOperationReceipt | undefined
     const result = await admitAndRunAgentSessionMutation<AgentSessionRewindResult>({
@@ -113,7 +117,7 @@ async function rewindOnLiveSegment(
       callerKey: caller.callerKey,
       envelope: params.envelope,
       // A provider's own rewind needs it running, so an agent at rest is started first.
-      prepareSession: rewindsByFork
+      prepareSession: rewindsWithoutChild
         ? sendPreparation(context, params.envelope, { refusesInRun: true }, selection)
         : openWithReadyStructuredAgentSessionChild(context, params.envelope, selection),
       journal: () => context.sessions.get(sessionId)?.journal,
@@ -124,7 +128,7 @@ async function rewindOnLiveSegment(
       plan: {
         ...operation,
         // A fork is written to the conversation, not the agent, so whoever owns the agent does not matter.
-        ...(rewindsByFork ? { conversationWrite: true } : {}),
+        ...(rewindsWithoutChild ? { conversationWrite: true } : {}),
         recoverUnknownFromDurableState: true,
         settlesWithWrite: true,
         ...rewindOutcomes(context, caller, params),
@@ -136,7 +140,7 @@ async function rewindOnLiveSegment(
           await attachContext.runtimeState.flushEventSink(sessionId)
           const record = store.getRecord(sessionId)!
           const support = ctx.adapter.rewindSupport?.(sessionId, ctx.agent)
-          if (!support?.supported) {
+          if (!portable && !support?.supported) {
             return rewindRefusal(support?.reason ?? 'unsupported')
           }
           if (rewindInDoubt(record)) {
@@ -152,6 +156,21 @@ async function rewindOnLiveSegment(
           if (!isStructuredRewindTarget(ctx.journal, params.itemId)) {
             return rewindRefusal('invalid-target')
           }
+          if (portable) {
+            return rewindPortableStructuredAgentSession({
+              context,
+              attachContext,
+              ctx,
+              record,
+              original: original ?? record,
+              params,
+              callerKey: caller.callerKey,
+              writeReceipt: (receipt) => {
+                completionReceipt = receipt
+                return ctx.operationReceipt!
+              }
+            })
+          }
           // The head belongs to the record's provider: the record store refuses any other.
           const head = agentSessionProviderHandleChainHead(record.providerHandleChain)?.handle
           const cut = head
@@ -164,6 +183,7 @@ async function rewindOnLiveSegment(
           if (!cut) {
             return rewindRefusal('invalid-target')
           }
+          await stageStructuredRewindUndo(context, ctx.journal, original ?? record, params)
           const restored = await restoreStructuredRewindFilesFirst(context, sessionId, params)
           if (!restored.ok) {
             return rewindRefusal(restored.reason)
@@ -250,7 +270,7 @@ async function rewindOnLiveSegment(
         }
       }
     })
-    return withCurrentPosition(context, sessionId, result)
+    return rewindResultAtCurrentPosition(context, sessionId, result)
   }
   return runWithReadyStructuredAgentSessionOperation(
     context,
@@ -259,7 +279,7 @@ async function rewindOnLiveSegment(
     operation,
     run,
     {
-      needsAgent: () => !rewindsByFork,
+      needsAgent: () => !rewindsWithoutChild,
       beforeAgent: () => rewindRefusalBehindClear(context.sessions.get(sessionId)?.journal, params)
     }
   )
@@ -278,47 +298,6 @@ const rewindOperation = (params: AgentSessionRewindParams) => ({
   method: 'agentSession.rewind',
   fields: agentSessionRewindFields(params)
 })
-
-/** What a rewind records for its operation id and answers a replay with. */
-function rewindOutcomes(
-  context: StructuredAgentSessionMutationContext,
-  caller: StructuredAgentSessionCaller,
-  params: AgentSessionRewindParams
-) {
-  const { sessionId, clientOperationId } = params.envelope
-  return {
-    settledOutcome: (rewind: AgentSessionRewindResult): AgentSessionOperationOutcome => ({
-      status: 'succeeded',
-      sessionId,
-      rewind
-    }),
-    replay: (
-      _ctx: AgentSessionTurnContext,
-      outcome: AgentSessionOperationOutcome
-    ): AgentSessionRewindResult | null =>
-      outcome.status === 'succeeded' && outcome.rewind
-        ? outcome.rewind
-        : completedStructuredRewind(
-            context.deps.store.getRecord(sessionId)?.rewind,
-            caller.callerKey,
-            clientOperationId
-          )
-  }
-}
-
-function withCurrentPosition(
-  context: StructuredAgentSessionMutationContext,
-  sessionId: string,
-  result: AgentSessionMutationResult<AgentSessionRewindResult>
-): AgentSessionMutationResult<AgentSessionRewindResult> {
-  return result.ok
-    ? {
-        ...result,
-        fence: context.deps.store.getRecord(sessionId)!.lease.runtimeFence,
-        cursor: context.sessions.get(sessionId)!.journal.cursor()
-      }
-    : result
-}
 
 type EnteredSegment =
   | { kind: 'same'; restore?: SegmentRestore }
@@ -433,7 +412,8 @@ async function enterRewindTargetSegment(
       segment,
       stale,
       itemId: params.itemId,
-      native
+      native,
+      canInheritFullAccess: !caller.paired
     })
     return settled.switchRow
       ? { kind: 'fresh', switchRow: settled.switchRow, restore: settled.restore }
@@ -448,7 +428,8 @@ async function rewindIntoFreshSegment(
   context: StructuredAgentSessionMutationContext,
   caller: StructuredAgentSessionCaller,
   params: AgentSessionRewindParams,
-  switchRow: RewindSwitchRow
+  switchRow: RewindSwitchRow,
+  original: AgentSessionRecord | null
 ): Promise<AgentSessionMutationResult<AgentSessionRewindResult>> {
   const { sessionId, clientOperationId } = params.envelope
   const { store } = context.deps
@@ -494,6 +475,12 @@ async function rewindIntoFreshSegment(
           if (!kept) {
             return rewindRefusal('invalid-target')
           }
+          await stageStructuredRewindUndo(
+            context,
+            ctx.journal,
+            original ?? store.getRecord(sessionId)!,
+            params
+          )
           const restored = await restoreStructuredRewindFilesFirst(context, sessionId, params)
           if (!restored.ok) {
             return rewindRefusal(restored.reason)
@@ -510,18 +497,22 @@ async function rewindIntoFreshSegment(
                   rewind: { itemId: params.itemId, epoch: replaced.epoch, ...files }
                 }
               })
-              return ctx.operationReceipt!
+              return ctx.journal.confirmRewindUndo(
+                clientOperationId,
+                replaced,
+                files.filesRestored === true,
+                ctx.operationReceipt!
+              )
             })
             .catch(async (error: unknown) => {
               await restored.undo()
               throw error
             })
           context.publish(sessionId, ctx.journal)
-          await pruneStructuredRewoundCheckpoints(context, sessionId, params.itemId)
           return { ok: true, value: { itemId: params.itemId, epoch: cursor.epoch, ...files } }
         }
       }
     })
   )
-  return withCurrentPosition(context, sessionId, result)
+  return rewindResultAtCurrentPosition(context, sessionId, result)
 }

@@ -1,3 +1,4 @@
+import { mintServePtySessionId } from '../../../../shared/pty-session-id-format'
 import { QuirkyRuntimeWithResolveMobileSessionTerminalCommand } from './mobile-terminal-startup'
 import type { WorktreeStartupLaunch } from '../../../../shared/worktree/launch-types'
 import type { TuiAgent } from '../../../../shared/tui-agent'
@@ -51,6 +52,11 @@ export type OwnedMobileTerminalCreateOptions = {
 }
 
 export abstract class QuirkyRuntimeWithCreateRuntimeOwnedMobileSessionTerminal extends QuirkyRuntimeWithResolveMobileSessionTerminalCommand {
+  protected abstract getSavedTerminalTabCustomTitle(
+    worktreeId: string,
+    tabId: string | null
+  ): string | null
+
   private readonly ownedMobileDispatchRecipes = new Map<
     string,
     {
@@ -81,7 +87,8 @@ export abstract class QuirkyRuntimeWithCreateRuntimeOwnedMobileSessionTerminal e
     const cwd = this.resolveWorkspaceTerminalStartupCwd(workspace, opts.cwd)
     // Why: an SSH sessionId means reattach; only synthesize local serve ids so SSH fresh terminals still call pty.spawn.
     const stableSessionId =
-      opts.identity?.sessionId ?? (workspace.connectionId ? undefined : `serve-${randomUUID()}`)
+      opts.identity?.sessionId ??
+      (workspace.connectionId ? undefined : mintServePtySessionId(workspace.id, randomUUID()))
     const isNewSession = stableSessionId !== undefined && opts.identity?.sessionId === undefined
     const mutationHandle = opts.createMutation
       ? deriveRemoteRuntimeTerminalCreateHandle(
@@ -217,6 +224,12 @@ export abstract class QuirkyRuntimeWithCreateRuntimeOwnedMobileSessionTerminal e
       livePty.pty.ptyId,
       existingSurface?.parentLayout
     )
+    // A terminal restarted for a saved tab keeps the tab's saved name; a row's null stays cleared.
+    const customTitle =
+      existingSurface?.customTitle !== undefined
+        ? existingSurface.customTitle
+        : this.getSavedTerminalTabCustomTitle(worktreeId, parentTabId) || undefined
+    const startupCwd = terminal.savedStartupCwd ?? cwd
     const tab: RuntimeMobileSessionTerminalTab = {
       type: 'terminal',
       id: `${parentTabId}::${leafId}`,
@@ -225,7 +238,9 @@ export abstract class QuirkyRuntimeWithCreateRuntimeOwnedMobileSessionTerminal e
       ptyId: livePty.pty.ptyId,
       incarnationId: livePty.pty.incarnationId,
       title: terminal.title ?? livePty.pty.title ?? 'Terminal',
-      ...(cwd ? { startupCwd: cwd } : {}),
+      ...(customTitle !== undefined ? { customTitle } : {}),
+      // Omit only a proven root correction; an unverifiable fallback keeps its saved request.
+      ...(startupCwd && startupCwd !== workspace.path ? { startupCwd } : {}),
       ...(opts.launchAgent ? { launchAgent: opts.launchAgent } : {}),
       ...(opts.viewMode ? { viewMode: opts.viewMode } : {}),
       parentLayout,
@@ -301,7 +316,8 @@ export abstract class QuirkyRuntimeWithCreateRuntimeOwnedMobileSessionTerminal e
     return {
       tab: created,
       publicationEpoch: result.publicationEpoch,
-      snapshotVersion: result.snapshotVersion
+      snapshotVersion: result.snapshotVersion,
+      ...(terminal.startupCwdFallback ? { startupCwdFallback: 'workspace-root' as const } : {})
     }
   }
 }

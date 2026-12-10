@@ -14,6 +14,8 @@ import {
   type MobileE2EEOutboundSocketMemory
 } from './mobile-e2ee-outbound-memory-budget'
 import type { RpcBinarySendOptions } from './rpc-binary-sender'
+import type { RuntimeCapability } from '../../../shared/protocol-version'
+import { compressMobileE2EEV2Item } from './mobile-e2ee-v2-compressed-frame'
 
 export class MobileE2EEDesktopOutboundOwner {
   private readonly memoryBudget: MobileE2EEOutboundMemoryBudget
@@ -26,6 +28,7 @@ export class MobileE2EEDesktopOutboundOwner {
     private readonly ws: WebSocket,
     private readonly isLegacyKeyed: () => boolean,
     private readonly onOverflow: () => void,
+    private readonly clientCapabilities: () => readonly RuntimeCapability[],
     memoryBudget: MobileE2EEOutboundMemoryBudget = createMobileE2EEOutboundMemoryBudget()
   ) {
     this.memoryBudget = memoryBudget
@@ -62,7 +65,7 @@ export class MobileE2EEDesktopOutboundOwner {
   }
 
   enqueueV2(
-    item: DesktopMobileE2EEV2OutboundItem,
+    plain: DesktopMobileE2EEV2OutboundItem,
     session: DesktopMobileE2EEV2Session,
     options?: RpcBinarySendOptions
   ): boolean | 'backlogged' {
@@ -70,6 +73,7 @@ export class MobileE2EEDesktopOutboundOwner {
       this.onOverflow()
       return false
     }
+    const item = compressMobileE2EEV2Item(plain, this.clientCapabilities(), options)
     this.v2Queue ??= createDesktopMobileE2EEV2OutboundQueue({
       ws: this.ws,
       session,

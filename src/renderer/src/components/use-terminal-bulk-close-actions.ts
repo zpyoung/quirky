@@ -1,4 +1,5 @@
 import { useCallback } from 'react'
+import { hasUnsentBrowserNotes } from '@/store/slices/browser/browser-page-annotation'
 import { useAppStore } from '../store'
 import { needsSavePromptOnClose } from '@/store/slices/editor/buffers/editor-buffer-close-rule'
 import { closeTerminalTab } from './terminal/terminal-tab-actions'
@@ -36,7 +37,12 @@ export function useTerminalBulkCloseActions(
         const unifiedTab = (state.unifiedTabsByWorktree[activeWorktreeId] ?? []).find(
           (candidate) => candidate.id === id || candidate.entityId === id
         )
-        if (unifiedTab?.isPinned) {
+        // Bulk closes keep pinned tabs and tabs holding unsent browser notes open.
+        if (
+          unifiedTab?.isPinned ||
+          (unifiedTab?.contentType === 'browser' &&
+            hasUnsentBrowserNotes(state, unifiedTab.entityId))
+        ) {
           continue
         }
         let browserCloseOptions: { reason: 'cleanup' } | undefined
@@ -62,7 +68,7 @@ export function useTerminalBulkCloseActions(
           unifiedTab?.contentType === 'terminal' &&
           isWebRuntimeSessionActive(getActiveWorktreeRuntimeEnvironmentId(activeWorktreeId))
         ) {
-          closeTerminalTab(unifiedTab.entityId, { skipRunningProcessConfirm: true })
+          closeTerminalTab(unifiedTab.entityId, { reason: 'user', skipRunningProcessConfirm: true })
           continue
         }
         if (unifiedTab?.contentType === 'agent-session') {

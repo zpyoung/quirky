@@ -1,3 +1,5 @@
+import { handleDaemonTerminalKill } from './daemon-terminal-kill'
+import { handleDaemonFencedTermination } from './daemon-fenced-termination'
 import { performance } from 'node:perf_hooks'
 import { setPtyOwnerHostColors } from '../../shared/pty-owner-color-query-colors'
 import type { ConnectedDaemonClient, DaemonClientConnections } from './daemon-client-connections'
@@ -12,6 +14,7 @@ import type { DaemonTerminalAdmission } from './daemon-terminal-admission'
 import { DaemonHealthRequests } from './daemon-health-requests'
 import type { TerminalHistorySeedTransferRegistry } from './terminal-history-seed-transfer-registry'
 import type { TerminalHost } from './terminal-host'
+import type { ProviderRelayHost } from './provider-relay/provider-relay-host'
 import { SessionNotFoundError, type DaemonRequest } from './types'
 
 type DaemonRequestRouterOptions = {
@@ -26,6 +29,9 @@ type DaemonRequestRouterOptions = {
   streamDataBatcher: DaemonStreamDataBatcher
   ptySpawnHealthCheck: () => Promise<void>
   log: DaemonFileLog
+  relays: ProviderRelayHost
+  reportRelayInventory: boolean
+  disposeSessionOwners: () => Promise<void>
 }
 
 export class DaemonRequestRouter {
@@ -38,6 +44,14 @@ export class DaemonRequestRouter {
   async route(clientId: string, request: DaemonRequest): Promise<unknown> {
     const client = this.options.connections.get(clientId)
     switch (request.type) {
+      case 'relaySpawn':
+      case 'relayAttach':
+      case 'relayWrite':
+      case 'relayAck':
+      case 'relayClose':
+      case 'relayList':
+      case 'relayDetach':
+        throw new Error('Relay requests must be handled on the authenticated connection')
       case 'startHistorySeedTransfer': {
         if (!client?.authenticatedPairEstablished || client.streamSocket === null) {
           throw new Error('Daemon client connection is incomplete; reconnect')
@@ -99,7 +113,14 @@ export class DaemonRequestRouter {
           request.payload.background === true
         )
       case 'kill':
-        return this.kill(clientId, request.payload.sessionId, request.payload.immediate)
+        if (
+          request.payload.expectedIncarnationId !== undefined ||
+          request.payload.requireNoAgentOwner !== undefined ||
+          request.payload.requireUnattached !== undefined
+        ) {
+          return handleDaemonFencedTermination(request.payload, this.options)
+        }
+        return handleDaemonTerminalKill(clientId, request.payload, this.options)
       case 'signal':
         this.options.host.signal(request.payload.sessionId, request.payload.signal)
         return {}
@@ -142,11 +163,19 @@ export class DaemonRequestRouter {
         this.options.host.resetInputModes(request.payload.sessionId)
         return {}
       case 'listSessions':
-        return { sessions: this.options.host.listSessions() }
+        return {
+          sessions: this.options.host.listSessions(),
+          ...(this.options.reportRelayInventory
+            ? {
+                liveRelays: this.options.relays.liveCount,
+                runningRelays: this.options.relays.runningCount
+              }
+            : {})
+        }
       case 'shutdownIfIdle':
         return this.shutdownIfIdle(clientId, request.id)
       case 'getSnapshot':
-        return this.getSnapshot(request.payload.sessionId, request.payload.scrollbackRows)
+        return this.getSnapshot(request.payload)
       case 'getSize':
         return { size: this.options.host.getAppliedSize(request.payload.sessionId) }
       case 'takePendingOutput':
@@ -162,6 +191,9 @@ export class DaemonRequestRouter {
       case 'asyncIoHealth':
         return this.health.handle(request)
       case 'shutdown':
+        if (request.payload.killChatRelays !== true && this.options.relays.liveCount > 0) {
+          return { relaysKept: true }
+        }
         return this.shutdown(clientId, request.id, request.payload.killSessions)
     }
     throw new Error(`Unknown request type: ${(request as { type: string }).type}`)
@@ -202,30 +234,6 @@ export class DaemonRequestRouter {
     return {}
   }
 
-  private async kill(
-    clientId: string,
-    sessionId: string,
-    immediate: boolean | undefined
-  ): Promise<Record<string, never>> {
-    const canceledPendingSpawn = this.options.preparations.cancel(sessionId)
-    this.options.attachments.clearInput(sessionId)
-    const attribution = { sessionId, immediate: immediate === true, clientId }
-    try {
-      await this.options.host.kill(sessionId, { immediate })
-    } catch (error) {
-      if (!(canceledPendingSpawn && error instanceof SessionNotFoundError)) {
-        this.options.log.log('session-kill-failed', {
-          ...attribution,
-          errorName: error instanceof Error ? error.name : typeof error,
-          error: error instanceof Error ? error.message : String(error)
-        })
-        throw error
-      }
-    }
-    this.options.log.log('session-killed', attribution)
-    return {}
-  }
-
   private shutdownIfIdle(clientId: string, requestId: string): { retiring: boolean } {
     const client = this.options.connections.get(clientId)
     const retiring =
@@ -234,6 +242,7 @@ export class DaemonRequestRouter {
       this.options.connections.size === 1 &&
       this.options.admission.inFlight === 0 &&
       this.options.host.listSessions().length === 0 &&
+      this.options.relays.liveCount === 0 &&
       this.options.connections.hasOnlyTransportsFor(client)
     if (retiring) {
       this.options.lifecycle.retireAfterIdleReply(clientId, requestId, client.controlSocket)
@@ -241,13 +250,20 @@ export class DaemonRequestRouter {
     return { retiring }
   }
 
-  private async getSnapshot(sessionId: string, requestedRows: unknown): Promise<unknown> {
+  private async getSnapshot({
+    sessionId,
+    scrollbackRows: requestedRows,
+    visibleProjection
+  }: Extract<DaemonRequest, { type: 'getSnapshot' }>['payload']): Promise<unknown> {
     const startedAt = performance.now()
     const scrollbackRows =
       typeof requestedRows === 'number' && Number.isFinite(requestedRows)
         ? Math.max(0, Math.min(50_000, Math.floor(requestedRows)))
         : undefined
-    const snapshot = await this.options.host.getSettledSnapshot(sessionId, { scrollbackRows })
+    const snapshot = await this.options.host.getSettledSnapshot(sessionId, {
+      scrollbackRows,
+      ...(visibleProjection === true ? { visibleProjection } : {})
+    })
     const snapshotMs = performance.now() - startedAt
     if (snapshotMs >= 25) {
       recordDaemonStreamBacklogEvent('slowGetSnapshot', {
@@ -269,13 +285,7 @@ export class DaemonRequestRouter {
     })
     const serverClose = this.options.lifecycle.beginOrdinaryShutdownFence()
     if (killSessions) {
-      try {
-        await this.options.host.dispose()
-      } catch (error) {
-        this.options.log.log('shutdown-dispose-failed', {
-          error: error instanceof Error ? error.message : String(error)
-        })
-      }
+      await this.options.disposeSessionOwners()
     }
     const controlSocket = this.options.connections.get(clientId)?.controlSocket
     if (controlSocket) {

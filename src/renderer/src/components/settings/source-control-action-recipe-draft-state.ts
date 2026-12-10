@@ -130,15 +130,18 @@ export function useSourceControlActionRecipeDraftState({
     }))
   }
 
-  const resetActionLaunchOptions = (actionId: SourceControlActionId): void => {
+  const resetActionLaunchOptions = (
+    actionId: SourceControlActionId,
+    launchOptions: AgentLaunchOptionSelection = {}
+  ): void => {
     setActionRecipeDraftState((current) => ({
       values: {
         ...current.values,
-        [actionId]: { ...current.values[actionId], launchOptions: {} }
+        [actionId]: { ...current.values[actionId], launchOptions }
       },
       baseValues: {
         ...current.baseValues,
-        [actionId]: { ...current.baseValues[actionId], launchOptions: {} }
+        [actionId]: { ...current.baseValues[actionId], launchOptions }
       }
     }))
   }

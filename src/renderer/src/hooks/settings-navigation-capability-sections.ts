@@ -3,22 +3,26 @@ import { getAccountsPaneSearchEntries } from '@/components/settings/accounts-sea
 import { getAgentsPaneSearchEntries } from '@/components/settings/agents-search'
 import { getComputerUsePaneSearchEntries } from '@/components/settings/computer-use-search'
 import { getGeneralPaneSearchEntries } from '@/components/settings/general-search'
+import { getWorkspaceCleanupSettingsSearchEntries } from '@/components/settings/workspace-cleanup/workspace-cleanup-settings-search'
 import { getIntegrationsPaneSearchEntries } from '@/components/settings/integrations-search'
 import { getLinearAgentSkillPaneSearchEntries } from '@/components/settings/linear-agent-skill-search'
 import { getMobileSettingsPaneSearchEntries } from '@/components/settings/mobile-settings-search'
 import { QuirkyLogoSettingsIcon } from '@/components/settings/quirky-logo-settings-icon'
 import { getOrchestrationPaneSearchEntries } from '@/components/settings/orchestration-search'
 import { getPeersPaneSearchEntries } from '@/components/settings/peers-search'
-import { getVoicePaneSearchEntries } from '@/components/settings/voice-pane-search'
+import { getMcpServersPaneSearchEntries } from '@/components/settings/mcp-servers/mcp-servers-search'
+import { getVoicePaneSearchEntries } from '@/components/settings/voice/voice-pane-search'
 import { getAvatarSettingsNavSections } from '@/components/settings/avatar-settings-nav-section'
 import { translate } from '@/i18n/i18n'
 import type { SettingsNavSection } from '@/lib/settings-navigation-types'
 import {
   Blocks,
   Bot,
+  BrushCleaning,
   Mic,
   MousePointerClick,
   Network,
+  Server,
   SlidersHorizontal,
   Smartphone,
   UserCog,
@@ -106,6 +110,17 @@ export function buildCapabilitySettingsSections({
       searchEntries: getPeersPaneSearchEntries(),
       group: 'capabilities'
     },
+    {
+      id: 'mcp-servers',
+      title: translate('components.settings.mcpServers.navTitle', 'MCP Servers'),
+      description: translate(
+        'components.settings.mcpServers.navDescription',
+        'Servers this host gives the agent terminals it starts.'
+      ),
+      icon: Server,
+      searchEntries: getMcpServersPaneSearchEntries(),
+      group: 'capabilities'
+    },
     ...(showDesktopOnlySettings
       ? [
           {
@@ -185,6 +200,21 @@ export function buildSetupSettingsSections({
       searchEntries: getGeneralPaneSearchEntries({ includeProjectRuntime: isLocalWindowsHost }),
       group: 'setup'
     },
+    ...(showDesktopOnlySettings
+      ? [
+          {
+            id: 'workspace-cleanup',
+            title: translate('components.settings.workspaceCleanup.title', 'Workspace Cleanup'),
+            description: translate(
+              'components.settings.workspaceCleanup.description',
+              "Remove workspaces you're done with. Before removing anything, Quirky checks again for unsaved work."
+            ),
+            icon: BrushCleaning,
+            searchEntries: getWorkspaceCleanupSettingsSearchEntries(),
+            group: 'setup'
+          }
+        ]
+      : []),
     {
       id: 'integrations',
       title: translate('auto.hooks.useSettingsNavigationMetadata.2b043783ef', 'Integrations'),

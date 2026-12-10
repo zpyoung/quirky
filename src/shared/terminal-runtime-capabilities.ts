@@ -1,4 +1,5 @@
 import { PROGRAM_STATUS_RUNTIME_CAPABILITY } from './program-status/protocol'
+import { TERMINAL_LIMIT_RUNTIME_CAPABILITY } from './terminal-limit-policy'
 import { TERMINAL_QUICK_COMMAND_RUNTIME_CAPABILITIES } from './terminal-quick-command-capabilities'
 
 // Why: hosts without this strip terminal.send's inputKind (zod object drops
@@ -26,6 +27,9 @@ export const TERMINAL_CREATE_IDEMPOTENCY_RUNTIME_CAPABILITY =
 export const TERMINAL_CREATE_SHELL_SELECTION_RUNTIME_CAPABILITY =
   'terminal.create-shell-selection.v1' as const
 
+// Why: an older host strips terminal.split's `retrySplit` and splits again, duplicating the command.
+export const TERMINAL_SPLIT_RETRY_RUNTIME_CAPABILITY = 'terminal.split-retry.v1' as const
+
 export const TERMINAL_RUNTIME_CAPABILITIES = [
   'terminal.binary-stream.v1',
   PROGRAM_STATUS_RUNTIME_CAPABILITY,
@@ -35,7 +39,9 @@ export const TERMINAL_RUNTIME_CAPABILITIES = [
   TERMINAL_PAIRED_PARKING_RUNTIME_CAPABILITY,
   AGENT_STATUS_TURN_END_RUNTIME_CAPABILITY,
   TERMINAL_SPAWN_INTENT_RUNTIME_CAPABILITY,
+  TERMINAL_LIMIT_RUNTIME_CAPABILITY,
   ...TERMINAL_QUICK_COMMAND_RUNTIME_CAPABILITIES,
   TERMINAL_CREATE_IDEMPOTENCY_RUNTIME_CAPABILITY,
-  TERMINAL_CREATE_SHELL_SELECTION_RUNTIME_CAPABILITY
+  TERMINAL_CREATE_SHELL_SELECTION_RUNTIME_CAPABILITY,
+  TERMINAL_SPLIT_RETRY_RUNTIME_CAPABILITY
 ] as const

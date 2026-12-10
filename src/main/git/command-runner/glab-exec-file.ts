@@ -1,3 +1,4 @@
+import { withConfiguredProxyEnv } from '../../network/configured-proxy-child-env'
 import { extractExecError, parseRetryAfterMs } from '../exec-error'
 import { execFileCaptureToTermination } from './exec-file-capture'
 import { logHostedCliDeadlineKill } from './hosted-cli-deadline-log'
@@ -48,6 +49,7 @@ export async function glabExecFileAsync(
   options: GlabExecOptions = {}
 ): Promise<{ stdout: string; stderr: string }> {
   ;({ args, options } = redirectPortedHostnameToEnv(args, options))
+  const env = withConfiguredProxyEnv(options.env)
   const resolved = { binary: 'glab', args, cwd: options.cwd }
   const timeoutMs = options.timeout ?? DEFAULT_GLAB_EXEC_TIMEOUT_MS
   let lastError: unknown
@@ -63,7 +65,7 @@ export async function glabExecFileAsync(
           encoding: (options.encoding ?? 'utf-8') as BufferEncoding,
           maxBuffer: options.maxBuffer,
           timeout: timeoutMs,
-          env: options.env,
+          env,
           signal: options.signal,
           onDeadlineKill: () => logHostedCliDeadlineKill('glab', resolved.binary, args, timeoutMs)
         }

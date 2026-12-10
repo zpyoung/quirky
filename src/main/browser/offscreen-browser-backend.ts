@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { join } from 'node:path'
 import { BrowserWindow } from 'electron'
 import { QUIRKY_BROWSER_PARTITION } from '../../shared/constants'
 import { QUIRKY_BROWSER_GUEST_WEB_PREFERENCES } from '../../shared/browser-guest-web-preferences'
@@ -7,7 +8,16 @@ import type { BrowserBackend, BrowserBackendCreateTab } from './browser-backend'
 import type { BrowserManager } from './browser-manager'
 import type { AgentBrowserBridge } from './agent-browser-bridge'
 import { browserSessionRegistry } from './browser-session-registry'
+import { installBrowserJavaScriptDialogs } from './browser-javascript-dialogs'
+import { markOffscreenBrowserGuest } from './offscreen-page-viewport-capture-gate'
 import type { ServeBrowserPageState } from '../runtime/serve-browser-tab-layout'
+import { redactKagiSessionToken } from '../../shared/browser-url'
+import { browserPopupPageWebContentsId } from './browser-popup-page-id'
+import {
+  mustKeepOffscreenPage,
+  OffscreenPageIdleClock,
+  type OffscreenFreedPage
+} from './offscreen-page-idle-freeing'
 
 // Why: headless quirky serve has no renderer window to host a <webview>, so each
 // browser page is backed by a main-process offscreen BrowserWindow. The window
@@ -27,15 +37,30 @@ export class OffscreenBrowserBackend implements BrowserBackend {
   // where destroyAll snapshots ownership and a new page appears afterward.
   private shutdownStarted = false
   private readonly pendingOwnerRetirements = new Set<Promise<void>>()
+  // A freed page's back/forward list, so waking it under the same id feels like it never left.
+  private readonly freedPages = new Map<string, OffscreenFreedPage>()
+  private readonly firstLoads = new Map<string, Promise<void>>()
+  private readonly idleClock: OffscreenPageIdleClock
 
   constructor(
     private readonly browserManager: BrowserManager,
     private readonly options: {
-      getAgentBrowserBridge?: () => Pick<AgentBrowserBridge, 'onPageClosed'> | null
+      getAgentBrowserBridge?: () => Pick<
+        AgentBrowserBridge,
+        'onPageClosed' | 'isRoutedPage' | 'holdsPageNetworkState'
+      > | null
       /** A page's committed address or title changed, so its saved tab can follow. */
       onPageNavigated?: (page: ServeBrowserPageState) => void
+      /** Only pages whose tab is saved are freed, since their next use restores them from it. */
+      isPageSaved?: (page: { browserPageId: string; worktreeId: string }) => boolean
+      /** How long a page may go without a command, capture or viewer before it is freed; 0 keeps it. */
+      idleFreeMs?: () => number
     } = {}
-  ) {}
+  ) {
+    this.idleClock = new OffscreenPageIdleClock(() =>
+      options.isPageSaved ? (options.idleFreeMs?.() ?? 0) : 0
+    )
+  }
 
   async createTab(params: BrowserBackendCreateTab): Promise<{ browserPageId: string }> {
     if (this.shutdownStarted) {
@@ -63,11 +88,18 @@ export class OffscreenBrowserBackend implements BrowserBackend {
         partition,
         sandbox: true,
         contextIsolation: true,
-        nodeIntegration: false
+        nodeIntegration: false,
+        // Sandboxed and without Node, this only runs the session's preloads in iframes too.
+        nodeIntegrationInSubFrames: true,
+        // Only the edit observer: idle freeing must see typed input, which these windows would hide.
+        preload: join(__dirname, 'browser-offscreen-page-preload.js')
       }
     })
 
+    markOffscreenBrowserGuest(win.webContents)
     this.windowsByPageId.set(browserPageId, win)
+    // Server pages have no window to ask in; agents and phones answer their dialogs.
+    installBrowserJavaScriptDialogs(win.webContents, () => null)
 
     // Why: register the guest and return immediately so the new tab appears
     // without waiting for the page to finish loading. Previously createTab
@@ -103,6 +135,7 @@ export class OffscreenBrowserBackend implements BrowserBackend {
       }
       void this.retirePageOwner(browserPageId)
       this.windowsByPageId.delete(browserPageId)
+      this.idleClock.untrack(browserPageId)
       this.browserManager.unregisterGuest(browserPageId)
     })
 
@@ -121,21 +154,110 @@ export class OffscreenBrowserBackend implements BrowserBackend {
       win.webContents.on('did-stop-loading', report)
     }
 
+    if (worktreeId && this.options.isPageSaved) {
+      const onIdle = (): void => this.freeIdlePage(browserPageId, worktreeId, win, onIdle)
+      this.idleClock.track(browserPageId, win.webContents, onIdle)
+    }
+
+    const freed = this.freedPages.get(browserPageId)
+    this.freedPages.delete(browserPageId)
     const url = params.url || 'about:blank'
-    void this.loadUrl(win, url).catch((error) => {
+    // A woken page comes back with its back/forward list; a failed or superseded restore still
+    // left that history, so only an empty page needs the saved URL.
+    const load = (): Promise<void> =>
+      freed
+        ? win.webContents.navigationHistory
+            .restore({ entries: freed.entries, index: freed.index })
+            .catch(() =>
+              win.webContents.navigationHistory.length() > 0 ? undefined : this.loadUrl(win, url)
+            )
+        : this.loadUrl(win, url)
+    const loaded = load().catch((error) => {
       console.warn(
         '[offscreen-browser] page load failed:',
         error instanceof Error ? error.message : String(error)
       )
     })
+    this.firstLoads.set(browserPageId, loaded)
+    void loaded.finally(() => {
+      if (this.firstLoads.get(browserPageId) === loaded) {
+        this.firstLoads.delete(browserPageId)
+      }
+    })
 
     return { browserPageId }
   }
 
+  /** Settles when the page's first load ends, so a woken page reads like one open all along. */
+  whenFirstLoadSettled(browserPageId: string): Promise<void> {
+    return this.firstLoads.get(browserPageId) ?? Promise.resolve()
+  }
+
   async closeTab(browserPageId: string): Promise<void> {
+    this.freedPages.delete(browserPageId)
+    if (
+      !this.windowsByPageId.has(browserPageId) &&
+      browserPopupPageWebContentsId(browserPageId) !== null &&
+      (await this.browserManager.closePopupPage(browserPageId))
+    ) {
+      return
+    }
+    await this.releasePage(browserPageId, 'page-closed')
+  }
+
+  /** Frees an unused page's renderer; its saved tab stays listed and the next use restores it. */
+  private freeIdlePage(
+    browserPageId: string,
+    worktreeId: string,
+    win: BrowserWindow,
+    onIdle: () => void
+  ): void {
+    const isSaved = this.options.isPageSaved
+    if (this.windowsByPageId.get(browserPageId) !== win || win.isDestroyed()) {
+      return
+    }
+    if (
+      !isSaved?.({ browserPageId, worktreeId }) ||
+      mustKeepOffscreenPage(
+        browserPageId,
+        win.webContents,
+        this.options.getAgentBrowserBridge?.() ?? null
+      )
+    ) {
+      this.idleClock.restart(browserPageId, win.webContents, onIdle)
+      return
+    }
+    let entries: Electron.NavigationEntry[]
+    let index: number
+    try {
+      const history = win.webContents.navigationHistory
+      entries = history
+        .getAllEntries()
+        .map((entry) => ({ ...entry, url: redactKagiSessionToken(entry.url) }))
+      index = history.getActiveIndex()
+    } catch {
+      this.idleClock.restart(browserPageId, win.webContents, onIdle)
+      return
+    }
+    // Tabs closed while freed never come back through this backend; drop their history here.
+    for (const [pageId, page] of this.freedPages) {
+      if (!isSaved({ browserPageId: pageId, worktreeId: page.worktreeId })) {
+        this.freedPages.delete(pageId)
+      }
+    }
+    this.freedPages.set(browserPageId, { worktreeId, entries, index })
+    // Downloads outlive the page, as they do when its renderer dies.
+    void this.releasePage(browserPageId, 'guest-destroyed')
+  }
+
+  private async releasePage(
+    browserPageId: string,
+    reason: 'page-closed' | 'guest-destroyed'
+  ): Promise<void> {
     const win = this.windowsByPageId.get(browserPageId)
     this.windowsByPageId.delete(browserPageId)
-    this.browserManager.unregisterGuest(browserPageId)
+    this.idleClock.untrack(browserPageId)
+    this.browserManager.unregisterGuest(browserPageId, reason)
     try {
       if (win) {
         await this.retirePageOwner(browserPageId)

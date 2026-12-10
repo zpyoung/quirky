@@ -19,6 +19,14 @@ export function parseOwnerRepoFromItemUrl(url: string): GitHubOwnerRepo | null {
   }
 }
 
+/** Issue rows read from a GHES API host carry it as apiHost; owner/repo stay URL-derived for renamed repos. */
+export function resolveGitHubItemUrlRepository(
+  item: Pick<GitHubWorkItem, 'url' | 'apiHost'>
+): GitHubOwnerRepo | null {
+  const repository = parseOwnerRepoFromItemUrl(item.url)
+  return repository && item.apiHost ? { ...repository, host: item.apiHost } : repository
+}
+
 /** Why: a Project row may not belong to the active repo; when set, mutations route through slug-addressed IPCs against `owner`/`repo` so edits don't land on the workspace's repo. See docs/design/github-project-view-tasks.md §Dialog editing from Project rows. */
 export type GitHubWorkItemProjectOrigin = {
   owner: string
@@ -35,7 +43,7 @@ export type GitHubWorkItemProjectOrigin = {
 // Why: every PR mutation needs the same host-pinned identity so process GH_HOST
 // cannot redirect a github.com item or a Project row to the wrong server.
 export function resolvePullRequestRepo(
-  item: Pick<GitHubWorkItem, 'prRepo' | 'url'>,
+  item: Pick<GitHubWorkItem, 'prRepo' | 'url' | 'apiHost'>,
   projectOrigin?: Pick<GitHubWorkItemProjectOrigin, 'owner' | 'repo' | 'host'>
 ): GitHubOwnerRepo | null {
   const repo =
@@ -47,7 +55,7 @@ export function resolvePullRequestRepo(
           host: projectOrigin.host
         }
       : null) ??
-    parseOwnerRepoFromItemUrl(item.url)
+    resolveGitHubItemUrlRepository(item)
   return repo ? { ...repo, host: githubProjectHost(repo.host) } : null
 }
 

@@ -15,17 +15,14 @@ import {
 } from 'react'
 import { useImeEnterGestureOwnership } from '@/lib/ime-composition-keyboard-event'
 import { cn } from '@/lib/utils'
-import {
-  clearNativeChatComposerDraftIfUnchanged,
-  readNativeChatComposerDraft,
-  updateNativeChatComposerDraft
-} from '@/components/native-chat/native-chat-composer-draft-store'
+import { readNativeChatComposerDraft } from '@/components/native-chat/native-chat-composer-draft-store'
 import { AttachButton, DebateButton, SendButton, StopButton } from './controls'
+import { useComposerDictation } from './use-composer-dictation'
+import { useComposerSend } from './use-composer-send'
 import { ComposerEditor } from './editor/ComposerEditor'
-import type { ComposerEditorHandle, NavKey, Trigger } from './editor/types'
+import type { ComposerEditorHandle, Trigger } from './editor/types'
 import { useComposerDraftText } from './composer-draft'
 import {
-  parsePickerCommand,
   switchArgumentQuery,
   type ComposerCommand,
   type LocalCommandName,
@@ -36,6 +33,7 @@ import { ImageChip } from './ImageChip'
 import { useFileSearch } from './Mentions'
 import { QueuedList } from './QueuedList'
 import { ModeChip } from './ModeChip'
+import { InteractionModeButton } from './InteractionModeButton'
 import { ModelChip } from './ModelChip'
 import { usePickerNotices } from './picker-notice'
 import { skillMenuNotes } from './skill-menu-notes'
@@ -43,20 +41,23 @@ import { agentsMatchingMention } from './composer-agent-mentions'
 import {
   agentMentionSuggestions,
   fileSuggestions,
-  isPickable,
   pickableIndex,
   slashSuggestions,
   SuggestionList,
+  suggestionListLabel,
   switchArgumentSuggestions,
   type Suggestion
 } from './SuggestionList'
+import { composerSuggestionActions } from './composer-suggestion-actions'
 import { useComposerAttachments } from './use-composer-attachments'
+import { ComposerAttachmentTray, ComposerUploadWait } from './ComposerAttachmentTray'
+import { useChatAnnotationDestination } from './use-chat-annotation-destination'
+import { useComposerForkCommand } from './use-composer-fork-command'
 import { usePeerSuggestions } from './use-peer-suggestions'
 import './composer.css'
 
 const NO_COMMANDS: readonly ComposerCommand[] = []
 const NO_WORKSPACE = { terminalTabId: '' } as const
-const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 /**
  * The CodeMirror message composer, in two modes. `chat` is the structured chat's: the queue above the
@@ -80,10 +81,12 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
     settings,
     engineChoice,
     draftScopeKey,
+    onUnsentTextEdit,
     disabled = false,
     acceptsImages,
     commands = NO_COMMANDS,
     onRunCommand,
+    fork,
     planModeAvailable = false,
     harness,
     peers,
@@ -92,6 +95,7 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
     working = false,
     canStop = false,
     onStop,
+    onDismissReply,
     quarantined = false,
     quarantineReason = 'Input is paused while the terminal reconnects.',
     queueMove,
@@ -117,7 +121,6 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
   const [focusControl, setFocusControl] = useState<PickerCommandName | 'harness' | null>(null)
   const [focused, setFocused] = useState(false)
   const lastQuery = useRef('')
-  const submitting = useRef(false)
   const setNotice = useCallback((next: string | null) => setNoticeText(next), [])
   const picks = usePickerNotices(chat ? settings : undefined)
 
@@ -140,6 +143,19 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
     setNotice
   })
   const { images } = attachments
+  useChatAnnotationDestination({
+    scope: draftScopeKey,
+    enabled:
+      chat &&
+      imagesOn &&
+      !disabled &&
+      !quarantined &&
+      workspace?.structuredSession !== undefined &&
+      workspace.structuredSession.sessionPending !== true,
+    resolveOwner: attachments.resolveAttachmentOwner,
+    reserve: attachments.reserveAttachment,
+    drop: attachments.dropAttachment
+  })
 
   // a queued-message edit or a reload changes the draft from outside the editor
   const syncFromStore = useCallback(() => {
@@ -160,14 +176,10 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
   )
 
   useEffect(() => {
-    if (autoFocus) {
-      editor.current?.focus()
-    }
-  }, [autoFocus])
-  useEffect(() => {
     if (!autoFocus) {
       return
     }
+    editor.current?.focus()
     // a window that regains focus lands on the body, never on the docked composer
     const refocus = () => {
       const current = document.activeElement
@@ -245,65 +257,58 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
     }
   }
 
-  const submit = async (kind: 'send' | 'steer') => {
-    if (disabled || quarantined || submitting.current) {
-      return
-    }
-    const value = editor.current?.getValue() ?? ''
-    const pickerCommand = chat && settings ? parsePickerCommand(value) : null
-    if (pickerCommand) {
-      const typed = readNativeChatComposerDraft(draftScopeKey)
-      runPickerCommand(pickerCommand.command, pickerCommand.argument)
-      setNotice(null)
-      setTrigger(null)
-      if (readNativeChatComposerDraft(draftScopeKey).text === typed.text) {
-        updateNativeChatComposerDraft(draftScopeKey, { text: '' }, 'immediate')
-      }
-      return
-    }
-    const empty = value.trim() === '' && images.length === 0
-    if (kind === 'steer' && empty && queue?.steerNewest()) {
-      return
-    }
-    if (images.some((image) => image.pending)) {
-      setNotice('Wait for the attachment to finish uploading.')
-      return
-    }
-    const unavailable = images.find((image) => image.unavailableName !== undefined)
-    if (unavailable) {
-      setNotice(`Attach ${unavailable.unavailableName} again before sending.`)
-      return
-    }
-    const attached = images.map(({ path, connectionId }) => ({
-      path,
-      previewUri: path,
-      ...(connectionId ? { connectionId } : {})
-    }))
-    if (value.trim() === '' && attached.length === 0) {
-      return
-    }
-    const submitted = readNativeChatComposerDraft(draftScopeKey)
-    submitting.current = true
-    try {
-      const result = await (kind === 'steer' && chat
-        ? onSubmit(value, attached, { intent: 'steer' })
-        : onSubmit(value, attached))
-      if (result !== false) {
-        setNotice(null)
-        setTrigger(null)
-        clearNativeChatComposerDraftIfUnchanged(draftScopeKey, submitted)
-      }
-    } catch (error) {
-      setNotice(`Could not send: ${messageOf(error)}`)
-    } finally {
-      submitting.current = false
-    }
-  }
+  const forkCommand = useComposerForkCommand({
+    fork,
+    commands,
+    working,
+    hasImages: images.length > 0,
+    editor,
+    scopeKey: draftScopeKey,
+    dismissPicker: () => setTrigger(null),
+    setNotice
+  })
+
+  const {
+    interaction,
+    interactionAvailable,
+    planning,
+    pickInteractionMode,
+    submit,
+    submitting,
+    waiting,
+    cancelWaiting
+  } = useComposerSend({
+    chat,
+    settings,
+    disabled,
+    quarantined,
+    editor,
+    images,
+    commands,
+    workspace,
+    draftScopeKey,
+    queue,
+    submitFork: forkCommand.submit,
+    runPickerCommand,
+    setTrigger,
+    setNotice,
+    onSubmit,
+    notice,
+    resolveOwner: attachments.resolveAttachmentOwner,
+    isComposing: ime.isComposing
+  })
+  const dictation = useComposerDictation({ editor, draftScopeKey, disabled, submit })
 
   const localCommands = useMemo(() => {
     const available = new Set<LocalCommandName>()
     if (chat && settings) {
       available.add('model').add('effort').add('mode')
+    }
+    if (interactionAvailable) {
+      available.add('plan')
+      if (workspace?.agent === 'codex') {
+        available.add('default')
+      }
     }
     if (chat && working && canStop && onStop) {
       available.add('stop')
@@ -312,10 +317,13 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
       available.add('switch')
     }
     return available
-  }, [canStop, chat, harness, onStop, settings, working])
+  }, [canStop, chat, harness, interactionAvailable, onStop, settings, working, workspace?.agent])
   const slashCommands = useMemo(
-    () => commands.filter((command) => command.kind !== 'host' || onRunCommand !== undefined),
-    [commands, onRunCommand]
+    () =>
+      forkCommand.rows.filter(
+        (command) => command.kind !== 'host' || command.forkCommand || onRunCommand !== undefined
+      ),
+    [forkCommand.rows, onRunCommand]
   )
 
   const listKey = trigger ? `${trigger.kind}:${trigger.from}` : null
@@ -346,7 +354,13 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
           ? fileSuggestions(search.items)
           : []
         : (switchArgumentSuggestions(trigger.query, harness) ??
-          slashSuggestions(slashCommands, trigger.query, localCommands))
+          slashSuggestions(
+            text.slice(0, trigger.from).trim() === ''
+              ? slashCommands
+              : slashCommands.filter((command) => !command.forkCommand),
+            trigger.query,
+            localCommands
+          ))
   const activeRow = pickableIndex(items, Math.min(active, Math.max(items.length - 1, 0)))
   const switchListOpen =
     listOpen && trigger.kind === '/' && switchArgumentQuery(trigger.query) !== null
@@ -364,91 +378,27 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
     }
   }, [harness, switchListOpen])
 
-  const dropTrigger = () => {
-    if (!trigger) {
-      return
-    }
-    const value = editor.current?.getValue() ?? text
-    replaceText(value.slice(0, trigger.from) + value.slice(trigger.to))
-    setTrigger(null)
-  }
-
-  const choose = (item: Suggestion) => {
-    if (item.source === 'note' || !isPickable(item)) {
-      return
-    }
-    if (item.source === 'peer') {
-      if (item.insert === 'pill') {
-        editor.current?.insertPill({ kind: 'peer', token: item.token })
-      } else if (trigger) {
-        editor.current?.insertText(`@@${item.token}`, { from: trigger.from, to: trigger.to })
-      }
-      return
-    }
-    if (item.source === 'file') {
-      editor.current?.insertPill({ kind: 'file', path: item.path })
-      return
-    }
-    if (item.source === 'mention') {
-      editor.current?.insertPill({ kind: 'agent', handle: item.handle })
-      return
-    }
-    if (item.source === 'agent') {
-      editor.current?.insertPill({ kind: 'command', name: item.name })
-      return
-    }
-    if (item.source === 'skill') {
-      editor.current?.insertPill({ kind: 'skill', name: item.name, path: item.path })
-      return
-    }
-    if (item.source === 'host' && item.command.insertText !== undefined) {
-      if (trigger) {
-        const value = editor.current?.getValue() ?? text
-        replaceText(
-          value.slice(0, trigger.from) + item.command.insertText + value.slice(trigger.to)
-        )
-        setTrigger(null)
-      }
-      editor.current?.focus()
-      return
-    }
-    dropTrigger()
-    if (item.source === 'switch') {
-      harness?.switchTo(item.agent)
-    } else if (item.source === 'host') {
-      onRunCommand?.(item.command)
-    } else if (item.command === 'switch') {
-      openPicker('harness')
-    } else if (item.command === 'stop') {
-      stop()
-    } else {
-      runPickerCommand(item.command, null)
-    }
-    editor.current?.focus()
-  }
-
-  const navigate = (key: NavKey): boolean => {
-    if (!listOpen) {
-      return false
-    }
-    if (key === 'escape') {
-      setDismissed(listKey)
-      return true
-    }
-    if (!items.some(isPickable)) {
-      return false
-    }
-    if (key === 'up' || key === 'down') {
-      const step = key === 'down' ? 1 : -1
-      setActive(pickableIndex(items, (activeRow + step + items.length) % items.length, step))
-      return true
-    }
-    const picked = items[activeRow]
-    if (picked && isPickable(picked)) {
-      choose(picked)
-    }
-    return true
-  }
+  const { choose, navigate } = composerSuggestionActions({
+    editor,
+    text,
+    trigger,
+    replaceText,
+    setTrigger,
+    submit,
+    harness,
+    onRunCommand,
+    openPicker,
+    stop,
+    runPickerCommand,
+    draftScopeKey,
+    pickInteractionMode,
+    items,
+    activeRow,
+    listKey,
+    listOpen,
+    setDismissed,
+    setActive
+  })
 
   const trackTrigger = (detected: Trigger | null) => {
     // without a peer or chat picker `@@x` reads as the file trigger it was before peers existed
@@ -469,6 +419,7 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
 
   const sendHeld = quarantined || disabled
   const canSend = text.trim() !== '' || images.length > 0
+  const openingFork = forkCommand.openingDraft !== null && forkCommand.openingDraft === text
   const attached = listOpen || (chat && (queue?.cards.length ?? 0) > 0)
   const placeholder = working
     ? sendKey === 'mod-enter'
@@ -486,15 +437,7 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
           <SuggestionList
             items={items}
             active={activeRow}
-            label={
-              trigger?.kind === '@@'
-                ? mentions
-                  ? translate('components.chat.composer.suggestionsAgents', 'Agents')
-                  : translate('components.chat.composer.suggestionsPeers', 'Peers')
-                : trigger?.kind === '@'
-                  ? translate('components.chat.composer.suggestionsFiles', 'Files')
-                  : translate('components.chat.composer.suggestionsCommands', 'Commands')
-            }
+            label={suggestionListLabel(trigger?.kind, Boolean(mentions))}
             empty={
               trigger?.kind === '@@'
                 ? mentions
@@ -515,6 +458,7 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
           <QueuedList queue={queue} working={working} {...(queueMove ? { move: queueMove } : {})} />
         ) : null}
         <div
+          ref={dictation.rootRef}
           className={cn(
             'flex min-w-0 flex-col gap-1.5 border border-chat-composer-border bg-chat-composer-surface p-1.5 shadow-xs',
             attached ? 'rounded-b-xl rounded-t-none' : 'rounded-xl',
@@ -524,7 +468,16 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
           onFocusCapture={() => setFocused(true)}
           onBlurCapture={() => setFocused(false)}
         >
-          {imagesOn && images.length > 0 ? (
+          {chat ? (
+            <ComposerAttachmentTray
+              images={images}
+              text={text}
+              remove={(id) => {
+                cancelWaiting()
+                attachments.removeImage(id)
+              }}
+            />
+          ) : imagesOn && images.length > 0 ? (
             <div
               className="flex flex-wrap gap-1.5"
               aria-label={translate('components.chat.composer.attachments', 'Attachments')}
@@ -544,22 +497,30 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
               ))}
             </div>
           ) : null}
+          {waiting ? <ComposerUploadWait cancel={cancelWaiting} /> : null}
           <div className="min-w-0 px-1">
             <ComposerEditor
               ref={editor}
               initialValue={initialText.current}
               onChange={(value) => {
+                cancelWaiting()
                 setText(value)
+                if (!submitting.current) {
+                  onUnsentTextEdit?.()
+                }
                 setNotice(null)
               }}
               placeholder={placeholder}
               disabled={disabled}
+              sideChatPill={fork?.supported === true}
               sendKey={sendKey}
               ime={ime}
-              onSubmit={(kind) => void submit(kind)}
+              onSubmit={dictation.sendAfterDictation}
               onTrigger={trackTrigger}
               onKeyNav={navigate}
-              {...(working && canStop ? { onEscape: stop } : {})}
+              {...(onDismissReply || (working && canStop)
+                ? { onEscape: onDismissReply ?? stop }
+                : {})}
               {...(chat && settings ? { onCycleMode: () => cycleMode(settings) } : {})}
               {...(chat && queue && lastQueued && queue.editCapable && !lastQueued.command
                 ? { onUpInEmpty: () => void queue.edit(lastQueued.messageId) }
@@ -613,19 +574,31 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
                 />
               </>
             ) : null}
+            {chat && interaction ? (
+              <InteractionModeButton
+                planning={planning}
+                updateRequired={Boolean(interaction.description)}
+                disabled={!interactionAvailable}
+                onToggle={() => void pickInteractionMode(planning ? 'default' : 'plan')}
+              />
+            ) : null}
             {chat && debate ? <DebateButton disabled={disabled} onOpen={debate.open} /> : null}
             <span className="flex-1" />
+            {dictation.button}
             {chat && working && canStop ? <StopButton onStop={stop} /> : null}
             <SendButton
-              disabled={sendHeld || !canSend}
+              disabled={sendHeld || waiting || openingFork || (!canSend && !dictation.isDictating)}
+              pending={openingFork}
               title={
                 quarantined
                   ? quarantineReason
-                  : working
-                    ? translate('components.chat.composer.queueEnterTitle', 'Queue (Enter)')
-                    : translate('components.chat.composer.sendEnterTitle', 'Send (Enter)')
+                  : openingFork
+                    ? translate('components.chat.fork.opening', 'Forking this chat…')
+                    : working
+                      ? translate('components.chat.composer.queueEnterTitle', 'Queue (Enter)')
+                      : translate('components.chat.composer.sendEnterTitle', 'Send (Enter)')
               }
-              onSend={() => void submit('send')}
+              onSend={() => dictation.sendAfterDictation('send')}
             />
           </div>
         </div>

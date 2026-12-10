@@ -10,6 +10,8 @@ export type MobileCommitRow = {
   author: string
   parentId: string | null
   relativeTime: string
+  message?: string
+  pushed?: boolean
 }
 
 // Short relative time for a commit list (just now / Xm / Xh / Xd / Xmo / Xy).
@@ -49,7 +51,9 @@ export function toMobileCommitRow(item: MobileGitHistoryItem, nowMs: number): Mo
     subject: item.subject || '(no commit message)',
     author: item.author ?? '',
     parentId: item.parentIds[0] ?? null,
-    relativeTime: formatCommitTime(item.timestamp, nowMs)
+    relativeTime: formatCommitTime(item.timestamp, nowMs),
+    ...(item.message ? { message: item.message } : {}),
+    ...(item.pushed === undefined ? {} : { pushed: item.pushed })
   }
 }
 
@@ -63,10 +67,15 @@ export function mapMobileCommitRows(
 export async function fetchMobileGitHistory(
   client: RpcOperationSender,
   worktreeId: string,
-  limit = 50
+  limit = 50,
+  branch?: { baseRef: string; skip?: number }
 ): Promise<MobileGitHistoryResult> {
   // Not inside the try: a transport rejection must reach the caller as the original error object.
-  const reply = await gitHistoryRead.request(client, { worktree: `id:${worktreeId}`, limit })
+  const reply = await gitHistoryRead.request(client, {
+    worktree: `id:${worktreeId}`,
+    limit,
+    ...(branch ? { branchOnly: true, baseRef: branch.baseRef, skip: branch.skip ?? 0 } : {})
+  })
   try {
     return gitHistoryRead.interpret(reply)
   } catch (error) {

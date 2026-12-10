@@ -4,6 +4,7 @@ import type { DaemonFileLog } from './daemon-file-log'
 import { readTerminalSpawnAdmissionArg } from './terminal-spawn-gate'
 import { automaticWorkMarkerPathFor } from './automatic-work-run-marker-store'
 import { defaultHostTerminalLedgerDir } from './host-terminal-ledger'
+import { HostTerminalPolicy } from './host-terminal-policy'
 
 export type DaemonStartOptions = {
   socketPath: string
@@ -37,6 +38,8 @@ export type DaemonHandle = {
   recordOrderlyExit(): void
   /** Marks this run as stopped from outside before the teardown, which may not finish. */
   recordStopRequested(): void
+  /** SIGKILLs each live PTY's process group synchronously, for a shutdown that overran its deadline. */
+  killLiveSessionGroupsSync(): void
 }
 
 export async function startDaemon(opts: DaemonStartOptions): Promise<DaemonHandle> {
@@ -73,6 +76,7 @@ export async function startDaemon(opts: DaemonStartOptions): Promise<DaemonHandl
         }
       : {}),
     ...(hostTerminalLedgerDir ? { hostTerminalLedgerDir } : {}),
+    ...(opts.pidPath ? { terminalLimitPolicy: new HostTerminalPolicy() } : {}),
     ...(opts.onIdleShutdown ? { onIdleShutdown: opts.onIdleShutdown } : {}),
     ...(opts.onRpcShutdown ? { onRpcShutdown: opts.onRpcShutdown } : {}),
     ...(opts.onShutdownRequested ? { onShutdownRequested: opts.onShutdownRequested } : {}),
@@ -86,6 +90,7 @@ export async function startDaemon(opts: DaemonStartOptions): Promise<DaemonHandl
   return {
     shutdown: () => server.shutdown(),
     recordOrderlyExit: () => server.automaticWork.recordOrderlyExit(),
-    recordStopRequested: () => server.automaticWork.recordStopRequested()
+    recordStopRequested: () => server.automaticWork.recordStopRequested(),
+    killLiveSessionGroupsSync: () => server.host.killLiveSessionGroupsSync()
   }
 }

@@ -1,0 +1,76 @@
+{
+  "appRail": {
+    "tools": {
+      "worktrees": "工作树",
+      "needsYou": "待你处理",
+      "issues": "议题",
+      "heimdall": "Heimdall",
+      "workstreams": "工作流",
+      "bots": "机器人",
+      "avatar": "头像",
+      "files": "文件",
+      "sourceControl": "源代码管理",
+      "checks": "检查",
+      "agentSessions": "代理会话",
+      "loops": "循环",
+      "sessionInfo": "会话信息",
+      "ports": "端口"
+    },
+    "pages": {
+      "tasks": "任务",
+      "automations": "自动化",
+      "artifacts": "制品",
+      "skills": "技能",
+      "plugins": "插件",
+      "mobile": "移动端"
+    },
+    "slots": {
+      "leftTop": "左上",
+      "leftBottom": "左下",
+      "rightTop": "右上",
+      "rightBottom": "右下",
+      "bottomLeft": "底部左侧",
+      "bottomRight": "底部右侧"
+    },
+    "resize": {
+      "leftWidth": "调整左列宽度",
+      "rightWidth": "调整右列宽度",
+      "leftSplit": "调整左列分隔位置",
+      "rightSplit": "调整右列分隔位置",
+      "bottomHeight": "调整底部行高度",
+      "bottomSplit": "调整底部行分隔位置"
+    },
+    "moveTool": "移动工具",
+    "openAsPage": "作为页面打开",
+    "hideTool": "隐藏工具",
+    "closeSlot": "关闭槽位",
+    "loadingTool": "正在加载工具",
+    "more": "更多",
+    "folded": "已折叠（窗口高度不足）",
+    "hidden": "已隐藏",
+    "showTools": "显示工具",
+    "showPages": "显示页面",
+    "reset": "重置布局",
+    "moveTo": "移动到",
+    "hideFromStripe": "从栏中隐藏",
+    "shortcut": "快捷键…",
+    "leftStripe": "左侧栏",
+    "rightStripe": "右侧栏",
+    "account": "账户",
+    "reloadPanel": "重新加载",
+    "noMatches": "无匹配项",
+    "chooseProject": "切换项目",
+    "chooseWorktree": "切换工作树",
+    "shortcutTitle": "{{tool}}快捷键",
+    "shortcutDescription": "设置打开或关闭此工具的快捷键。",
+    "shortcutModifier": "请同时按住 Command、Control 或 Option 再按一个键。",
+    "shortcutConflict": "该快捷键已被占用。",
+    "removeShortcut": "移除快捷键",
+    "loops": {
+      "start": "启动循环",
+      "unsupportedHost": "此主机不提供循环信息。",
+      "empty": "没有正在运行的循环",
+      "revealFailed": "无法打开循环终端。请选择该循环重试。"
+    }
+  }
+}

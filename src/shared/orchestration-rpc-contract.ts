@@ -32,6 +32,7 @@ const ORCHESTRATION_MUTATION_METHODS = new Set([
   'orchestration.workerRelease',
   'orchestration.workerRetain',
   'orchestration.ask',
+  'orchestration.approvalAnswer',
   'orchestration.gateCreate',
   'orchestration.gateResolve',
   'orchestration.reset',
@@ -39,7 +40,8 @@ const ORCHESTRATION_MUTATION_METHODS = new Set([
   'orchestration.federationAck',
   'orchestration.federationImport',
   'orchestration.federationStop',
-  'orchestration.federationRelease'
+  'orchestration.federationRelease',
+  'orchestration.federationRetain'
 ])
 
 const RETIRED_ORCHESTRATION_METHODS = new Set(['orchestration.run', 'orchestration.runStop'])
@@ -81,7 +83,11 @@ export function isTerminalPromptMutation(method: string, params: unknown): boole
 }
 
 export function isDurableMutation(method: string, params: unknown): boolean {
-  return isOrchestrationMutation(method, params) || isTerminalPromptMutation(method, params)
+  return (
+    method === 'agent.send' ||
+    isOrchestrationMutation(method, params) ||
+    isTerminalPromptMutation(method, params)
+  )
 }
 
 export function orchestrationSkillRecoveryData(): {

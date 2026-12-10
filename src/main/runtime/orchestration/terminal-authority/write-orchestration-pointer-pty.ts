@@ -2,10 +2,7 @@ import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime-pty-id'
 import { QuirkyRuntimeWithRefreshFloatingWorkspacePtyLiveness } from '../../terminal/lifecycle/floating-session-liveness'
 import { writeOrchestrationPointerWithSettlement } from '../mailbox-pointer-pty-write'
 import type { WriteSettlement } from '../../../../shared/pty-write-settlement'
-import type {
-  RuntimeLeafRecord,
-  RuntimePtyWorktreeRecord
-} from '../../runtime-terminal-state-records'
+import type { RuntimeLeafRecord } from '../../runtime-terminal-state-records'
 import type { ExecutionHostId } from '../../../../shared/execution-host'
 import { getPtyExecutionHost } from '../../../../shared/terminal-execution-host'
 import type { TuiAgent } from '../../../../shared/tui-agent'
@@ -18,16 +15,14 @@ import type { ResolvedWorktree } from '../../runtime-worktree-path-identity'
 import { getLatestLeafTitle } from '../../runtime-worktree-status-projection'
 import { parseAppSshPtyId } from '../../../../shared/ssh-pty-id'
 import { isTerminalLeafId, makePaneKey } from '../../../../shared/stable-pane-id'
-import type { OrchestrationMailboxLeaf } from '../mailbox-owner'
 import type { OrchestrationMailboxPointerSubmitTarget } from '../mailbox-pointer-submit'
-import { ptyMailboxLeaf } from '../pty-mailbox-leaf'
 import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
 import { startedMainTerminalSurfaces } from '../../terminal/surface/main-terminal-surfaces'
 import { mainPaneVerdict } from '../../terminal/surface/main-pane-verdict'
+import { terminalAgentSessionId } from '../../terminal/identity/terminal-agent-session-id'
 
 export abstract class QuirkyRuntimeWithWriteOrchestrationPointerPty extends QuirkyRuntimeWithRefreshFloatingWorkspacePtyLiveness {
   protected abstract issueHandle(leaf: RuntimeLeafRecord): string
-  protected abstract headlessMailboxLaneAdmitsPty(pty: RuntimePtyWorktreeRecord): boolean
 
   protected writeOrchestrationPointerPty(
     ptyId: string,
@@ -40,39 +35,13 @@ export abstract class QuirkyRuntimeWithWriteOrchestrationPointerPty extends Quir
     })
   }
 
-  // A parked leaf has left the renderer graph but its PTY is still addressable, so the pointer
-  // target is rebuilt from the PTY record rather than refused.
+  /** The terminal a staged pointer's Enter goes to, re-read so a replaced process gets none. */
   protected resolveOrchestrationPointerSubmitTarget(
-    stagedLeaf: OrchestrationMailboxLeaf,
     ptyId: string
   ): OrchestrationMailboxPointerSubmitTarget | null {
-    const leafKey = this.getLeafKey(stagedLeaf.tabId, stagedLeaf.leafId)
-    const currentLeaf = this.leaves.get(leafKey)
-    const parked = currentLeaf === undefined
-    const terminalHandle = parked
-      ? this.handleByPtyId.get(ptyId)
-      : this.handleByLeafKey.get(leafKey)
-    if (!terminalHandle) {
-      return null
-    }
-    const pty = this.ptysById.get(ptyId)
-    const leaf = parked
-      ? pty?.connected &&
-        pty.tabId === stagedLeaf.tabId &&
-        isTerminalLeafId(stagedLeaf.leafId) &&
-        pty.paneKey === makePaneKey(stagedLeaf.tabId, stagedLeaf.leafId) &&
-        // Re-checked at Enter: a second claimant may have appeared since the pointer was staged.
-        this.headlessMailboxLaneAdmitsPty(pty)
-        ? { ...stagedLeaf, ...ptyMailboxLeaf(stagedLeaf, pty) }
-        : null
-      : currentLeaf.ptyId === ptyId
-        ? currentLeaf
-        : null
-    if (!leaf) {
-      return null
-    }
-    const processIncarnation = this.getTerminalProcessIncarnation(terminalHandle)
-    return processIncarnation ? { leaf, terminalHandle, processIncarnation } : null
+    const terminal = this.getOrchestrationMailboxTerminal(ptyId)
+    const processIncarnation = terminal && this.getTerminalProcessIncarnation(terminal.handle)
+    return processIncarnation ? { terminal, processIncarnation } : null
   }
 
   protected getPrimaryLeafForPty(ptyId: string): RuntimeLeafRecord | null {
@@ -150,6 +119,8 @@ export abstract class QuirkyRuntimeWithWriteOrchestrationPointerPty extends Quir
       handle: this.issueHandle(leaf),
       ptyId: leaf.ptyId,
       incarnationId: pty?.incarnationId ?? null,
+      quirkySessionId:
+        provenAbsent || mainPane?.hasStatus ? undefined : terminalAgentSessionId(pty),
       orphaned: false,
       worktreeId: leaf.worktreeId,
       worktreePath: worktree?.path ?? '',

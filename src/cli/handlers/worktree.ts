@@ -3,13 +3,14 @@ import type {
   RuntimeWorktreePsResult,
   RuntimeWorktreeRecord,
   RuntimeWorktreeSetResult,
-  RuntimeWorktreeCreateResult,
-  RuntimeWorktreeRemoveResult
+  RuntimeWorktreeCreateResult
 } from '../../shared/runtime-types'
 import type { CommandHandler } from '../dispatch'
 import { getOptionalWorktreeArchiveFlag } from './worktree-archive-flag'
 import { filterWorktreeRowsByTag } from '../worktree-tag-filter'
 import { printHookWarning, printPreservedBranchWarning } from './worktree-removal-warnings'
+import { requestWorktreeRemoval } from './worktree-removal-request'
+import { refuseCurrentForRemoval } from './worktree-removal-current-refusal'
 import { formatWorktreeList, formatWorktreePs, formatWorktreeShow, printResult } from '../format'
 import {
   annotateOmittedHostScope,
@@ -19,6 +20,8 @@ import { RuntimeClientError } from '../runtime-client'
 import {
   getOptionalPositiveIntegerFlag,
   getOptionalStringFlag,
+  getOptionalStringFlagAllowingEmpty,
+  getPresentStringFlag,
   getRepeatedStringFlag,
   getRequiredStringFlag
 } from '../flags'
@@ -29,6 +32,8 @@ import {
   resolveCurrentWorktreeSelector
 } from '../selectors'
 import type { HostScopedWorktreeSelection } from '../caller-host-worktree-selection'
+import { resolveLiveCallerWorkspace } from '../caller-workspace'
+import { worktreeIdsEqual } from '../../shared/worktree/id'
 import { parseCliAgent, readCliAgentLaunch, type CliAgentChoice } from '../agent-launch-request'
 import { createWorktreeWithAgent } from './worktree-create-agent-launch'
 import { printLineageSummary } from './worktree-lineage-summary'
@@ -53,21 +58,6 @@ import {
   getCreateReferenceInputs,
   resolveReferenceInputs
 } from '../reference-input'
-
-function getPresentStringFlag(
-  flags: Map<string, string | boolean>,
-  name: string,
-  options: { allowEmpty?: boolean } = {}
-): string | undefined {
-  if (!flags.has(name)) {
-    return undefined
-  }
-  const value = flags.get(name)
-  if (typeof value === 'string' && (options.allowEmpty || value.length > 0)) {
-    return value
-  }
-  throw new RuntimeClientError('invalid_argument', `Missing value for --${name}`)
-}
 
 function getOptionalStartupAgent(flags: Map<string, string | boolean>): CliAgentChoice | undefined {
   const agent = getPresentStringFlag(flags, 'agent')
@@ -108,7 +98,8 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
       'worktree.ps',
       {
         limit: getOptionalPositiveIntegerFlag(flags, 'limit'),
-        supportsChatProviderIdentity: true
+        supportsChatProviderIdentity: true,
+        ...(json && flags.has('agent-wait') ? { includeAgentWait: true } : {})
       }
     )
     await annotateOmittedHostScope(result.result)
@@ -153,6 +144,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
     const referenceInputs = getCreateReferenceInputs(flags)
     assertWorktreeParentFlagsCompatible(flags)
     assertWorkspaceTargetFlagsCompatible(flags)
+    const branchNameOverride = getPresentStringFlag(flags, 'branch')
     const reviewLinks = getReviewTargetLinkFlags(flags)
     const callerTerminalHandle =
       typeof process.env.QUIRKY_TERMINAL_HANDLE === 'string' &&
@@ -183,15 +175,25 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
         // Why: agent shells can lose QUIRKY_TERMINAL_HANDLE while still running
         // inside an Quirky worktree. Cwd keeps CLI-created children nestable and
         // lets create infer the repo for the common current-workspace case.
-        cwdParentWorktree = await resolveCurrentWorktreeSelection(cwd, client)
-      } catch {
-        cwdParentWorktree = undefined
+        cwdParentWorktree = await resolveCurrentWorktreeSelection(cwd, client, {
+          inferRepo: needsCwdRepoInference,
+          callerWorktreeId: process.env.QUIRKY_WORKTREE_ID
+        })
+      } catch (error) {
+        if (error instanceof RuntimeClientError && error.code === 'selector_ambiguous') {
+          throw error
+        }
       }
     }
     const linearIssueLink = getOptionalLinearIssueLinkFlag(flags, 'linear-issue')
     const activate = flags.get('activate') === true || flags.get('run-hooks') === true
     const name = getRequiredStringFlag(flags, 'name')
-    const repoTarget = await getCreateRepoTarget(flags, cwdParentWorktree, client)
+    const repoTarget = {
+      ...(await getCreateRepoTarget(flags, cwdParentWorktree, client)),
+      ...(needsCwdRepoInference && cwdParentWorktree?.hostId && cwdParentWorktree.hostId !== 'local'
+        ? { repoHostId: cwdParentWorktree.hostId }
+        : {})
+    }
     await assertGitLabLinkFlagProjectsMatch(flags, client, repoTarget)
     const linkedItems = referenceInputs
       ? await resolveReferenceInputs(context, referenceInputs)
@@ -206,6 +208,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
       displayName: name,
       displayNameKind: 'user',
       baseBranch: getOptionalStringFlag(flags, 'base-branch'),
+      ...(branchNameOverride !== undefined ? { branchNameOverride } : {}),
       ...reviewLinks,
       ...linearIssueLink,
       ...(linkedItems ? { linkedItems } : {}),
@@ -218,7 +221,9 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
       parentWorktree: explicitParentWorktree,
       ...(explicitParentWorkspace ? { parentWorkspace: explicitParentWorkspace } : {}),
       ...(envParentWorkspace ? { envParentWorkspace } : {}),
-      ...(cwdParentWorktree ? { cwdParentWorktree: cwdParentWorktree.selector } : {}),
+      ...(cwdParentWorktree && !cwdParentWorktree.parentAmbiguous
+        ? { cwdParentWorktree: cwdParentWorktree.selector }
+        : {}),
       noParent,
       callerTerminalHandle,
       // Why: marks the workspace as CLI-created so the sidebar can badge and
@@ -253,10 +258,10 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
     await assertGitLabLinkFlagProjectsMatch(flags, client, { worktree })
     const result = await client.call<RuntimeWorktreeSetResult>('worktree.set', {
       worktree,
-      displayName: getOptionalStringFlag(flags, 'display-name'),
+      displayName: getOptionalStringFlagAllowingEmpty(flags, 'display-name'),
       ...reviewLinks,
       ...linearIssueLink,
-      comment: getOptionalStringFlag(flags, 'comment'),
+      comment: getOptionalStringFlagAllowingEmpty(flags, 'comment'),
       workspaceStatus: getOptionalStringFlag(flags, 'workspace-status'),
       isUnread,
       isArchived,
@@ -273,6 +278,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
     printResult(result, json, formatWorktreeShow)
   },
   'worktree rm': async ({ flags, client, cwd, json }) => {
+    await refuseCurrentForRemoval(flags, cwd, client)
     const worktree = await getRequiredWorktreeSelector(flags, 'worktree', cwd, client)
     const resolved = await client.call<{ worktree: RuntimeWorktreeRecord }>('worktree.show', {
       worktree
@@ -292,22 +298,31 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
         '--allow-failed-archive-hook waives a FAILED archive hook, but without --run-hooks no hook runs at all. Pass --run-hooks too, or drop the waiver.'
       )
     }
-    const result = await client.call<RuntimeWorktreeRemoveResult>('worktree.rm', {
+    const caller = await resolveLiveCallerWorkspace(client)
+    if (
+      caller?.hostId === hostId &&
+      worktreeIdsEqual(caller.worktreeId, resolved.result.worktree.id)
+    ) {
+      throw new RuntimeClientError(
+        caller.kind === 'terminal'
+          ? 'caller_terminal_in_target_workspace'
+          : 'caller_session_in_target_workspace',
+        `quirky worktree rm would stop the ${caller.kind} running it (${caller.handle}). Nothing was removed.`,
+        { nextSteps: ['Run the same command from another workspace.'] }
+      )
+    }
+    const result = await requestWorktreeRemoval(client, {
       worktree,
       hostId,
       force: flags.get('force') === true,
-      // Why (#11960): --force is explicit here, so it may also waive PTY-stop proof.
-      allowUnverifiedPtyStop: flags.get('force') === true,
       runHooks: flags.get('run-hooks') === true,
-      // Why (#19334): deliberately NOT coupled to --force, which above already waives PTY-stop
-      // proof. Waiving a failed archive hook is a separate decision about the user's data.
       allowFailedArchiveHook: flags.get('allow-failed-archive-hook') === true
     })
     printHookWarning(result.result, json)
     printPreservedBranchWarning(result.result, json)
     printResult(result, json, (value) =>
       value.removing
-        ? `removed: ${value.removed}\nQuirky is still deleting the checkout in the background.`
+        ? 'removed: false\nQuirky is still deleting the checkout in the background.'
         : `removed: ${value.removed}`
     )
   }

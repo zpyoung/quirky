@@ -17,6 +17,7 @@ import {
 import { StatusBarUsageEmptyCta } from './StatusBarUsageEmptyCta'
 import { StatusBarUsageChangeNotices } from './StatusBarUsageChangeNotices'
 import { UpdateStatusSegment } from './UpdateStatusSegment'
+import { AgentCliUpdateStatusSegment } from './AgentCliUpdateStatusSegment'
 import { SkillUpdateStatusSegment } from './SkillUpdateStatusSegment'
 import { NativeChatResumeStatusSegment } from './NativeChatResumeStatusSegment'
 import { AvatarStatusSegment } from '../avatar/AvatarStatusSegment'
@@ -35,6 +36,11 @@ import {
   getUsageUnitLabelState,
   usageChipShowsPercentage
 } from './usage-unit-label'
+import { getStatusBarUsageSections } from './status-bar-usage-sections'
+import { getProviderDisplayName } from './tooltip'
+import { formatUsagePercentageLabel } from './usage-percentage-label'
+import type { ProviderRateLimits } from '../../../../shared/rate-limit-types'
+import type { UsagePercentageDisplay } from '../../../../shared/usage-percentage-display'
 import { useStatusBarController } from './use-status-bar-controller'
 import { isOwnerNotSetUpPlaceholder } from './owner-usage-rate-limits'
 import { StatusBarVisibilityMenu } from './StatusBarVisibilityMenu'
@@ -57,6 +63,33 @@ const SshStatusSegment = lazyWithRetry(() =>
 
 export type StatusBarProps = {
   floatingTerminalOpen: boolean
+}
+
+function UsageChipTooltipRows({
+  providers,
+  display
+}: {
+  providers: readonly ProviderRateLimits[]
+  display: UsagePercentageDisplay
+}): React.JSX.Element {
+  return (
+    <>
+      {providers.map((provider) => {
+        const headline = getStatusBarUsageSections(provider, 'compact')[0]
+        if (!headline) {
+          return null
+        }
+        const name = getProviderDisplayName(provider.provider)
+        return (
+          <div key={provider.provider}>
+            {headline.label.startsWith(name) ? headline.label : `${name} ${headline.label}`}
+            {' · '}
+            {formatUsagePercentageLabel(headline.window.usedPercent, display)}
+          </div>
+        )
+      })}
+    </>
+  )
 }
 
 export function StatusBarSurface({
@@ -86,6 +119,7 @@ export function StatusBarSurface({
     hasVisibleUsageMeters,
     isEmptyUsageState,
     isRefreshing,
+    ownerUsage,
     overflowing,
     petEnabled,
     remoteOwner,
@@ -110,6 +144,15 @@ export function StatusBarSurface({
   } = controller
   const usageMode = usageTightestOnly ? 'compact' : statusBarUsageMode
   const unitLabelState = getUsageUnitLabelState(rosterProviders, collapsedUsageProviders, usageMode)
+  const usageHostLabel = remoteOwner
+    ? translate(
+        'auto.components.status.bar.StatusBarUsageEmptyCta.remoteTitle',
+        'Usage on {{host}}',
+        {
+          host: remoteOwner.label
+        }
+      )
+    : translate('auto.components.status.bar.StatusBar.localUsageHost', 'Usage on this device')
 
   return (
     <div
@@ -146,51 +189,66 @@ export function StatusBarSurface({
                 onOpenChange={handleUsageMenuOpenChange}
                 modal={false}
               >
-                <DropdownMenuTrigger asChild>
-                  <button
-                    type="button"
-                    className="inline-flex items-center gap-3 rounded px-1 py-0.5 hover:bg-accent/70"
-                    aria-label={translate(
-                      'auto.components.status.bar.UsageRosterPanel.title',
-                      'Usage'
-                    )}
-                  >
-                    {unitLabelState !== 'absent' ? (
-                      <UsageUnitLabel
-                        collapsed={unitLabelState === 'collapsed'}
-                        display={usagePercentageDisplay}
-                      />
-                    ) : null}
-                    {rosterProviders.map((p) => (
-                      // Why: collapsed chips leave the row but stay measurable, so the density hook can bring them back.
-                      <span
-                        key={p.provider}
-                        data-usage-chip={p.provider}
-                        data-usage-urgent={getUsageTone(p) === 'urgent'}
-                        data-usage-percentage={usageChipShowsPercentage(p, usageMode)}
-                        data-usage-collapsed={collapsedUsageProviders.includes(p.provider)}
-                        aria-hidden={collapsedUsageProviders.includes(p.provider)}
-                        className="inline-flex data-[usage-collapsed=true]:invisible data-[usage-collapsed=true]:absolute"
-                      >
-                        <ProviderSegment
-                          p={p}
-                          compact={compact}
-                          display={usagePercentageDisplay}
-                          mode={usageMode}
-                        />
-                      </span>
-                    ))}
-                    {collapseUsage ? (
-                      <UsageOverflowChip
-                        providerCount={rosterProviders.length}
-                        hidden={rosterProviders.filter((p) =>
-                          collapsedUsageProviders.includes(p.provider)
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <DropdownMenuTrigger asChild>
+                      <button
+                        type="button"
+                        className="inline-flex items-center gap-3 rounded px-1 py-0.5 hover:bg-accent/70"
+                        aria-label={translate(
+                          'auto.components.status.bar.UsageRosterPanel.title',
+                          'Usage'
                         )}
+                      >
+                        {unitLabelState !== 'absent' ? (
+                          <UsageUnitLabel
+                            collapsed={unitLabelState === 'collapsed'}
+                            compact={statusBarUsageMode === 'compact'}
+                            display={usagePercentageDisplay}
+                          />
+                        ) : null}
+                        {rosterProviders.map((p) => (
+                          // Why: collapsed chips leave the row but stay measurable, so the density hook can bring them back.
+                          <span
+                            key={p.provider}
+                            data-usage-chip={p.provider}
+                            data-usage-urgent={getUsageTone(p) === 'urgent'}
+                            data-usage-percentage={usageChipShowsPercentage(p, usageMode)}
+                            data-usage-collapsed={collapsedUsageProviders.includes(p.provider)}
+                            aria-hidden={collapsedUsageProviders.includes(p.provider)}
+                            className="inline-flex data-[usage-collapsed=true]:invisible data-[usage-collapsed=true]:absolute"
+                          >
+                            <ProviderSegment
+                              p={p}
+                              compact={compact}
+                              display={usagePercentageDisplay}
+                              mode={usageMode}
+                              barMode={statusBarUsageMode}
+                            />
+                          </span>
+                        ))}
+                        {collapseUsage ? (
+                          <UsageOverflowChip
+                            providerCount={rosterProviders.length}
+                            hidden={rosterProviders.filter((p) =>
+                              collapsedUsageProviders.includes(p.provider)
+                            )}
+                            display={usagePercentageDisplay}
+                          />
+                        ) : null}
+                      </button>
+                    </DropdownMenuTrigger>
+                  </TooltipTrigger>
+                  <TooltipContent side="top" sideOffset={4}>
+                    {usageHostLabel}
+                    {usageMode === 'compact' ? (
+                      <UsageChipTooltipRows
+                        providers={rosterProviders}
                         display={usagePercentageDisplay}
                       />
                     ) : null}
-                  </button>
-                </DropdownMenuTrigger>
+                  </TooltipContent>
+                </Tooltip>
                 <DropdownMenuContent
                   {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}
                   side="top"
@@ -237,6 +295,8 @@ export function StatusBarSurface({
                       if (p.provider === 'codex') {
                         return (
                           <CodexSwitcherMenu
+                            key={remoteOwner ? `environment:${remoteOwner.environmentId}` : 'local'}
+                            ownerUsage={ownerUsage}
                             codex={p}
                             compact={compact}
                             iconOnly={false}
@@ -300,6 +360,7 @@ export function StatusBarSurface({
             <CaffeinateStatusSegment iconOnly={segmentsIconOnly} />
           ) : null}
           <RemoteServerUpdateStatusSegment iconOnly={segmentsIconOnly} />
+          <AgentCliUpdateStatusSegment iconOnly={segmentsIconOnly} />
           <SkillUpdateStatusSegment iconOnly={segmentsIconOnly} />
           <NativeChatResumeStatusSegment iconOnly={segmentsIconOnly} />
           <AvatarStatusSegment iconOnly={segmentsIconOnly} />

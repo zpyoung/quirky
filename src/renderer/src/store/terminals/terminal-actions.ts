@@ -1,3 +1,4 @@
+import type { TabCreationTarget } from '../slices/tab-group-state'
 import type { TerminalState } from './terminal-state'
 import type { Tab } from '../../../../shared/tab-types'
 import type { TabSplitTarget } from '../slices/tabs/tabs-slice-contract'
@@ -74,6 +75,8 @@ export type TerminalActions = {
       split?: TabSplitTarget
       recordInteraction?: boolean
       id?: string
+      /** `id` is a mirrored host tab's `web-terminal-` id, minted here and never taken from IPC. */
+      mirroredHostTab?: boolean
       launchAgent?: TuiAgent
       /** The pane a host `agent.launch` laid out before its agent existed, while its fate is open. */
       agentLaunchPane?: TerminalTab['agentLaunchPane']
@@ -83,7 +86,10 @@ export type TerminalActions = {
       forceHostRuntime?: boolean
     }
   ) => TerminalTab
-  openNewTerminalTabInActiveWorkspace: (groupId: string) => Promise<void>
+  openNewTerminalTabInActiveWorkspace: (
+    target: TabCreationTarget,
+    shellOverride?: string
+  ) => Promise<void>
   /** Synchronous retirement: provider teardown starts before state removal but is never awaited. */
   closeTab: (
     tabId: string,
@@ -98,7 +104,7 @@ export type TerminalActions = {
   ) => void
   reorderTabs: (worktreeId: string, tabIds: string[]) => void
   setTabBarOrder: (worktreeId: string, order: string[]) => void
-  setActiveTab: (tabId: string) => void
+  setActiveTab: (tabId: string, targetWorktreeId?: string) => void
   setActiveTabForWorktree: (worktreeId: string, tabId: string) => void
   /** Resolve the canonical legacy terminal-tab owner key for renderer lifecycle guards. */
   getTerminalTabOwnerWorktreeId?: (tabId: string) => string | null

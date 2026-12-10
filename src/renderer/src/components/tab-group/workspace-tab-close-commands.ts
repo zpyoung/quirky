@@ -5,6 +5,7 @@ import { requestEditorFileClose } from '../editor/editor-autosave'
 import { closeTerminalTab } from '../terminal/terminal-tab-actions'
 import { closeWorkspaceBrowserTab } from '@/lib/workspace-browser-tab-close'
 import { isEditorTabContentType } from '@/store/slices/editor/tabs/editor-tab-content-type'
+import { notifyHostOfMirroredEditorClose } from '@/runtime/close-mirrored-editor-tab'
 
 export function createWorkspaceTabCloseCommands({
   worktreeId,
@@ -26,7 +27,10 @@ export function createWorkspaceTabCloseCommands({
         item.entityId === entityId &&
         isEditorTabContentType(item.contentType)
     )
-    if (!otherReference) {
+    if (otherReference) {
+      // The file stays open, so closeFile never runs; the host must still drop this view's tab.
+      notifyHostOfMirroredEditorClose(useAppStore.getState(), worktreeId, entityId, closingTabId)
+    } else {
       if (needsSavePromptOnClose(useAppStore.getState(), entityId)) {
         // Why: route through Terminal.tsx so the unsaved-confirmation save/discard queue stays centralized across all close paths.
         requestEditorFileClose(entityId, whenEmptied ? { onClosed: whenEmptied } : undefined)
@@ -56,6 +60,7 @@ export function createWorkspaceTabCloseCommands({
       // Why: closeTerminalTab can defer behind a pin / running-process dialog, so the
       // empty check has to run on the actual close — never on cancel.
       closeTerminalTab(item.entityId, {
+        reason: 'user',
         ...(opts?.skipRunningProcessConfirm ? { skipRunningProcessConfirm: true } : {}),
         ...(whenEmptied ? { onClosed: whenEmptied } : {})
       })

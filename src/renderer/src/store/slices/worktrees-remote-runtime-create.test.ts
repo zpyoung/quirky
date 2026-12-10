@@ -88,8 +88,7 @@ describe('worktree remote runtime mutations', () => {
         baseBranch: 'origin/main',
         setupDecision: 'skip',
         sparseCheckout: { directories: ['src'], presetId: 'preset-1' },
-        nestWorkspaces: false,
-        refreshLocalBaseRefOnWorktreeCreate: true,
+        // the host owns nesting and the local-main refresh, so only the suggestion state travels
         localBaseRefSuggestionDismissed: false,
         displayName: 'Feature title',
         linkedIssue: 123,
@@ -106,6 +105,46 @@ describe('worktree remote runtime mutations', () => {
         runtimeOwnerEnvironmentId: 'env-1'
       }
     ])
+  })
+
+  it("sends this computer's create settings to a host that does not own them", async () => {
+    const oldRuntimeStatus = createCompatibleRuntimeStatusResponse('runtime-old')
+    if (oldRuntimeStatus.ok) {
+      oldRuntimeStatus.result.capabilities = oldRuntimeStatus.result.capabilities?.filter(
+        (capability) => capability !== 'settings.host-owned.v1'
+      )
+    }
+    runtimeEnvironmentTransportCall.mockImplementation((args: RuntimeEnvironmentCallRequest) =>
+      args.method === 'status.get' ? oldRuntimeStatus : runtimeEnvironmentCall(args)
+    )
+    const store = createRepoTestStore()
+    runtimeEnvironmentCall.mockResolvedValue({
+      id: 'rpc-create',
+      ok: true,
+      result: { worktree: makeWorktree({ id: 'repo1::/path/feature', repoId: 'repo1' }) },
+      _meta: { runtimeId: 'runtime-old' }
+    })
+    store.setState({
+      settings: {
+        ...store.getState().settings!,
+        activeRuntimeEnvironmentId: 'env-1',
+        nestWorkspaces: false,
+        refreshLocalBaseRefOnWorktreeCreate: true
+      },
+      worktreesByRepo: { repo1: [] }
+    })
+    seedRepoHost(store, 'runtime:env-1')
+
+    await store.getState().createWorktree('repo1', 'feature')
+
+    expect(runtimeEnvironmentCall).toHaveBeenCalledWith(
+      expect.objectContaining({
+        params: expect.objectContaining({
+          nestWorkspaces: false,
+          refreshLocalBaseRefOnWorktreeCreate: true
+        })
+      })
+    )
   })
 
   it('forwards generated-name provenance through paired-runtime create', async () => {

@@ -2,6 +2,7 @@ import type { RuntimeTerminalSend } from '../../../shared/runtime-types'
 import { isTerminalInputTooLargeWithDeferredMeasurement } from '../../../shared/terminal-input'
 import { recordRuntimeTerminalInputForPtyId } from './runtime-terminal-input-recording'
 import { callRuntimeRpc } from './runtime-rpc-client'
+import { noteTerminalWebglAtlasTyping } from '@/lib/pane-manager/terminal-webgl-atlas-rebuild-interaction'
 import { readTerminalSendAcknowledgment } from '../../../shared/terminal-send-acknowledgment'
 import { sendRuntimePtyInputVerified as sendRuntimePtyInputVerifiedUpstream } from './runtime-terminal-verified-input'
 import {
@@ -138,6 +139,10 @@ export function sendRuntimePtyInput(
   const tooLarge = isRuntimePtyInputTooLarge(data)
   if (tooLarge === true) {
     return false
+  }
+  if (inputKind === 'driving') {
+    // native chat controls and other runtime writes are user input too
+    noteTerminalWebglAtlasTyping()
   }
   if (tooLarge !== false) {
     // Why: this is a fire-and-forget path, so accepted paste-sized input must

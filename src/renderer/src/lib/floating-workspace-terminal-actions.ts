@@ -19,11 +19,6 @@ import { TOGGLE_FLOATING_TERMINAL_EVENT } from './floating-terminal'
 import { focusTerminalTabSurface } from './focus-terminal-tab-surface'
 import { keybindingMatchesAction, type KeybindingOverrides } from '../../../shared/keybindings'
 export {
-  createFloatingWorkspaceBrowserTab,
-  createFloatingWorkspaceMarkdownTab,
-  createFloatingWorkspaceTerminalTab
-} from './floating-workspace-tab-creation'
-export {
   isFloatingWorkspacePanelShortcut,
   isFloatingWorkspacePanelShortcutTarget,
   matchFloatingWorkspacePanelChord,
@@ -60,7 +55,9 @@ type EmptyFloatingWorkspaceCloseShortcutEvent = Pick<
   | 'stopPropagation'
 >
 
-function getActiveFloatingWorkspaceGroup(store: FloatingWorkspaceTabSwitchStore): TabGroup | null {
+export function getActiveFloatingWorkspaceGroup(
+  store: Pick<FloatingWorkspaceTabSwitchStore, 'groupsByWorktree' | 'activeGroupIdByWorktree'>
+): TabGroup | null {
   const groups = store.groupsByWorktree[FLOATING_TERMINAL_WORKTREE_ID] ?? []
   const activeGroupId = store.activeGroupIdByWorktree[FLOATING_TERMINAL_WORKTREE_ID]
   if (activeGroupId) {
@@ -72,7 +69,7 @@ function getActiveFloatingWorkspaceGroup(store: FloatingWorkspaceTabSwitchStore)
   return groups.find((group) => group.activeTabId != null) ?? groups[0] ?? null
 }
 
-function getFloatingWorkspaceVisibleTabs(
+export function getFloatingWorkspaceVisibleTabs(
   store: FloatingWorkspaceTabSwitchStore,
   group: TabGroup
 ): TypeCyclableTab[] {
@@ -88,7 +85,10 @@ function getFloatingWorkspaceVisibleTabs(
         .filter((file) => file.worktreeId === FLOATING_TERMINAL_WORKTREE_ID)
         .map((file) => file.id)
     ),
-    new Set((store.browserTabsByWorktree[FLOATING_TERMINAL_WORKTREE_ID] ?? []).map((tab) => tab.id))
+    new Set(
+      (store.browserTabsByWorktree[FLOATING_TERMINAL_WORKTREE_ID] ?? []).map((tab) => tab.id)
+    ),
+    new Set(groupTabs.filter((tab) => tab.contentType === 'simulator').map((tab) => tab.id))
   )
 }
 
@@ -211,6 +211,10 @@ export function isFloatingWorkspacePanelFocused(
 // Used for routing ownership when activeElement is transiently body/null during blur/IME churn (F6/F7).
 export function isEventTargetInsideFloatingWorkspacePanel(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && target.closest(FLOATING_WORKSPACE_PANEL_SELECTOR) !== null
+}
+
+export function isFloatingWorkspaceKeyTarget(target: EventTarget | null): boolean {
+  return isEventTargetInsideFloatingWorkspacePanel(target) || isFloatingWorkspacePanelFocused()
 }
 
 export function resolveKeyboardWorkspaceId(

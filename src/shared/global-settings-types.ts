@@ -1,11 +1,12 @@
 import type { AvatarSettings } from './avatar/avatar-types'
+import type { BrowserProfileScope } from './browser-profile-scope'
 import type { GlobalSettingsBase } from './global-settings-base'
 import type { TierCandidate } from './fork-workstreams/workstream-pipeline-types'
 import type { ExecutionHostId } from './execution-host'
 import type { EditorEndOfLine } from './editor-end-of-line'
 import type { QuirkyWorkspaceLayout } from './quirky-workspace-layout'
 import type { GitHubProjectSettings } from './github/project-types'
-import type { VoiceSettings } from './speech-types'
+import type { VoiceSettings } from './speech/speech-types'
 import type { AiVaultSearchSettings } from './ai-vault-search-settings'
 import type { GitLabProjectSettings } from './gitlab-types'
 import type { TaskProvider } from './task-providers'
@@ -17,6 +18,7 @@ import type { TerminalCustomTheme } from './terminal-custom-themes'
 import type { UiLanguage } from './ui-language'
 import type { GlobalWindowsRuntimeDefault } from './project-execution-runtime'
 import type { PersistedNativeChatSessionOptions } from './native-chat-session-options'
+import type { AgentLaunchDefaults } from './agent-launch-picker-defaults'
 import type { AgentChatPermissionMode } from './agent-chat-permission-mode'
 import type { ComputerAwakeMode } from './computer-awake-mode'
 import type { CommitMessageAiSettings } from './commit-message-ai-types'
@@ -47,6 +49,7 @@ import type {
   TaskViewPresetId
 } from './ui-chrome-types'
 import type { WorktreeVisibilityDefaults } from './repo-types'
+import type { WorkspaceCleanupRules } from './workspace-cleanup-policy'
 import type { ApprovalCategory } from './public-rpc/public-method-spec'
 import type { SavedPeer } from './consult/consult-saved-peer'
 
@@ -67,6 +70,10 @@ export type GlobalSettings = GlobalSettingsBase & {
   workspaceDir: string
   /** Host-owned defaults used when a repository has no explicit visibility override. */
   worktreeVisibilityDefaults?: WorktreeVisibilityDefaults
+  /** Host-owned automatic cleanup rules; read through resolveWorkspaceCleanupPolicy. */
+  workspaceCleanupPolicy?: WorkspaceCleanupRules
+  /** Host-owned, off by default: trash the Claude Code transcripts of workspaces that no longer exist. */
+  deleteAgentTranscriptsWithWorkspace?: boolean
   /** Per-host overrides keyed by ExecutionHostId. Effective value for a
    *  host-varying setting is `host override ?? client default`. */
   hostSettingOverrides?: Partial<Record<ExecutionHostId, HostSettingOverrides>>
@@ -89,7 +96,9 @@ export type GlobalSettings = GlobalSettingsBase & {
    *  Existing workspaces and user-typed names are never rewritten. */
   jiraIssueKeyCasing?: JiraIssueKeyCasing
   theme: 'system' | 'dark' | 'light'
-  /** Controls the left sidebar surface without changing terminal brightness. */
+  appThemeLight?: string
+  appThemeDark?: string
+  /** Sidebar tint plus the Match Terminal mirror read by older versions. */
   leftSidebarAppearanceMode: LeftSidebarAppearanceMode
   sidebarSectionSeparators?: boolean
   leftSidebarTintColor?: string
@@ -154,6 +163,10 @@ export type GlobalSettings = GlobalSettingsBase & {
    *  canvas layers are only created once a pane actually receives an image, so
    *  idle panes retain parser/decoder setup but no decoded image storage. */
   terminalInlineImages: boolean
+  /** Show recent local pasted or dropped images as chips in the pane header; on unless false. */
+  terminalDroppedImagesPreview?: boolean
+  /** Draw bold text in the bright ANSI palette (xterm default). Unset reads as true. */
+  terminalBoldBrightColors?: boolean
   terminalCursorStyle: 'bar' | 'block' | 'underline'
   /** One-shot migration guard for moving inherited cursor defaults to block. */
   terminalCursorStyleDefaultedToBlock?: boolean
@@ -304,6 +317,10 @@ export type GlobalSettings = GlobalSettingsBase & {
    *  Renderer-writable only: omitted from the SettingsUpdate RPC schema so a worker
    *  cannot raise its own cap via `quirky settings update`. */
   nestedWorkerMaxDepth?: number
+  /** Release a settled worker after its grace period unless kept open. */
+  orchestrationWorkerAutoReleaseEnabled?: boolean
+  /** User opt-in for an attested coordinator to answer scoped worker approvals. */
+  orchestrationCoordinatorWorkerApprovals?: boolean
   /** Settings > Peers. Renderer-writable only, like `nestedWorkerMaxDepth`, so an agent cannot
    *  add a peer through `quirky settings update`. */
   consultPeers?: SavedPeer[]
@@ -326,6 +343,10 @@ export type GlobalSettings = GlobalSettingsBase & {
   floatingTerminalEnabled: boolean
   /** Main-side new-page kill switch for paired Electron client-hosted browser placement. */
   browserClientHostedRemoteEnabled?: boolean
+  /** Browser profile new tabs in a workspace use; missing = 'shared' (the Default profile). */
+  browserProfileScope?: BrowserProfileScope
+  /** Profile new tabs use per browser host when no repo/workspace profile applies; missing = Default. */
+  browserDefaultProfileIdByHostId?: Partial<Record<ExecutionHostId, string>>
   /** Routes SSH-workspace browser pages through the workspace's SSH host; off = plain local browsing. */
   browserSshWorkspaceRoutingEnabled?: boolean
   /** Per-target opt-outs recorded from the routing error card's "Browse from this device instead". */
@@ -378,12 +399,16 @@ export type GlobalSettings = GlobalSettingsBase & {
   terminalHiddenWorktreeRetentionBudget?: boolean
   /** Kill switch for the browser-guest worktree retention budget: destroys the least-recently-activated hidden worktrees' webview guests beyond an LRU count budget. */
   browserGuestWorktreeRetentionBudget?: boolean
+  /** Hours a hidden browser page goes unviewed before Memory Saver frees it; 1-168, default 4. */
+  browserMemorySaverHours?: number
   /** Kill switch for main-process PTY side-effect authority; on (default) = title/bell/agent facts via pty:sideEffect channel, not renderer byte parsing. */
   terminalMainSideEffectAuthority?: boolean
   /** Kill switch for main's hidden-delivery gate (Phase 4): drops PTY bytes to hidden views after model ingestion; requires terminalMainSideEffectAuthority. */
   terminalHiddenDeliveryGate?: boolean
   /** Kill switch for main's model query responder (Phase 5); active only when both Phase-4 gates are also on. */
   terminalModelQueryAuthority?: boolean
+  /** Kill switch for replaying hidden output on reveal instead of restoring a snapshot. */
+  terminalHiddenOutputTailReplay?: boolean
   /** Which agent to pre-select in the new-workspace composer.
    *  - null: auto (first detected agent)
    *  - 'blank': blank terminal (no agent launched)
@@ -448,6 +473,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   zcodePlanSite?: ZcodePlanSite
   /** Extract OAuth credentials from the local Gemini CLI for rate-limit fetching. Off by default (explicit opt-in). */
   geminiCliOAuthEnabled: boolean
+  /** Read quota through Claude's OAuth usage endpoint in addition to its live statusline. Defaults on. */
+  claudeOAuthUsageEnabled?: boolean
   /** Per-agent CLI command overrides. A missing key means use the catalog default binary name. */
   agentCmdOverrides: Partial<Record<TuiAgent, string>>
   /** Custom CODEX_HOME for Codex session-history discovery (defaults to ~/.codex).
@@ -458,8 +485,11 @@ export type GlobalSettings = GlobalSettingsBase & {
     /** Per-WSL-distro absolute Linux path; missing distro falls back to <wslHome>/.codex. */
     wsl?: Record<string, string>
   }
+  /** Off stops linking new history between accounts without removing existing rollouts. Defaults on. */
+  codexShareHistoryAcrossAccounts?: boolean
   /** Per-agent default CLI arguments appended after the binary/path and before prompts. */
   agentDefaultArgs?: Partial<Record<TuiAgent, string>>
+  agentLaunchDefaults?: AgentLaunchDefaults
   /** Per-agent launch environment defaults used when yolo mode is exposed as env. */
   agentDefaultEnv?: Partial<Record<TuiAgent, Record<string, string>>>
   /** One-shot guard for adding yolo-mode default args to untouched agent launch profiles. */
@@ -497,6 +527,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   /** Whether macOS terminal input maps the physical JIS Yen (¥) key to backslash, per common terminal expectation. */
   terminalJISYenToBackslash: boolean
   experimentalMobile: boolean
+  /** Grants this computer’s own paired phones permission to request updates. */
+  allowPairedPhoneUpdates?: boolean
   /** Why: iOS Simulator is default-on for capable macOS hosts; this is the durable off switch (hides UI, blocks CLI attach). */
   mobileEmulatorEnabled?: boolean
   /** Preferred iOS Simulator UDID for UI auto-attach and agent CLI attach. */
@@ -511,6 +543,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   mobilePairingCustomAddress?: string | null
   /** Saved custom addresses available in both mobile pairing pickers. */
   mobilePairingCustomAddresses?: string[]
+  /** Share this computer: interface picked for "Another device", kept while it is briefly disconnected. */
+  runtimePairingInterface?: { name: string; address: string } | null
   /** Name this runtime reports to paired clients; empty uses the host's detected name. */
   machineName: string
   /** Experimental: floating animated pet in the bottom-right corner. Opt-in cosmetic;
@@ -566,6 +600,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   tabSwitchKeybindingSeed?: 'pending' | 'done'
   /** Local voice/dictation config. Optional for pre-voice profiles; getDefaultSettings() hydrates defaults via the persistence merge. */
   voice?: VoiceSettings
+  /** One-shot migration flag for the Auto dictation-mode default; after migration an explicit Toggle sticks. */
+  voiceDictationModeDefaultedToAuto?: boolean
   /** Transcript full-text search consent + retention. Absent means off; nothing indexes until the user opts in. */
   aiVaultSearch?: AiVaultSearchSettings
   /** Per category, whether a public-API call from an agent runs directly or waits for the user's approval. */

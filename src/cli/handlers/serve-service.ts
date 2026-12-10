@@ -1,10 +1,10 @@
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname } from 'node:path'
-import { runProcess } from '@quirky/process-host'
 import type { CommandHandler } from '../dispatch'
 import { RuntimeClientError } from '../runtime/types'
 import { getOptionalServePort } from '../runtime/serve-port-flag'
+import { getOptionalServeBind, resolveServeBindValue } from '../runtime/serve-bind-flag'
 import { formatServeServiceInstall, formatServeServiceStatus } from './serve-service-format'
 import { resolveLaunchUserDataPath } from '../runtime/launch-user-data-path'
 import { getPlatformUserDataPath } from '../runtime/metadata'
@@ -18,24 +18,18 @@ import {
   type ServeServiceSpec
 } from '../runtime/serve-service-unit'
 import { resolveServiceCommand } from '../runtime/serve-app-launcher'
-
-type Run = (program: string, args: string[]) => Promise<{ code: number | null; out: string }>
+import {
+  removeServeServiceUnit,
+  runServeServiceManager,
+  type ServeServiceRun
+} from '../../shared/serve-service-unit-removal'
 
 export type ServeServiceDeps = {
   platform: NodeJS.Platform
   env: NodeJS.ProcessEnv
   homeDir: string
   uid: number
-  run: Run
-}
-
-const defaultRun: Run = async (program, args) => {
-  try {
-    const result = await runProcess({ program, args, timeoutMs: 20_000 })
-    return { code: result.timedOut ? null : result.code, out: `${result.stdout}${result.stderr}` }
-  } catch (error) {
-    return { code: null, out: error instanceof Error ? error.message : String(error) }
-  }
+  run: ServeServiceRun
 }
 
 function defaultDeps(): ServeServiceDeps {
@@ -44,7 +38,7 @@ function defaultDeps(): ServeServiceDeps {
     env: process.env,
     homeDir: homedir(),
     uid: process.getuid?.() ?? 0,
-    run: defaultRun
+    run: runServeServiceManager
   }
 }
 
@@ -59,7 +53,15 @@ function requireManager(platform: NodeJS.Platform): void {
 
 function serviceSpec(
   deps: ServeServiceDeps,
-  options: { command: string; port?: string | null; pairingAddress?: string | null }
+  options: {
+    command: string
+    port?: string | null
+    bind?: string | null
+    pairingAddress?: string | null
+    allowPublic?: boolean
+    refusePublic?: boolean
+    requireE2EEV2?: boolean
+  }
 ): ServeServiceSpec {
   return renderServeService({
     platform: deps.platform,
@@ -69,7 +71,11 @@ function serviceSpec(
     defaultUserDataPath: getPlatformUserDataPath(deps.platform, deps.homeDir),
     path: deps.env.PATH ?? '/usr/bin:/bin',
     port: options.port,
-    pairingAddress: options.pairingAddress
+    bind: options.bind == null ? null : resolveServeBindValue(options.bind),
+    pairingAddress: options.pairingAddress,
+    allowPublic: options.allowPublic,
+    refusePublic: options.refusePublic,
+    requireE2EEV2: options.requireE2EEV2
   })
 }
 
@@ -98,7 +104,11 @@ export async function installServeService(
   options: {
     command: string | null
     port?: string | null
+    bind?: string | null
     pairingAddress?: string | null
+    allowPublic?: boolean
+    refusePublic?: boolean
+    requireE2EEV2?: boolean
     dryRun: boolean
   },
   deps: ServeServiceDeps = defaultDeps()
@@ -217,14 +227,7 @@ export async function uninstallServeService(
 ): Promise<Record<string, unknown>> {
   requireManager(deps.platform)
   const spec = serviceSpec(deps, { command: 'quirky' })
-  await (spec.manager === 'launchd'
-    ? deps.run('launchctl', ['bootout', `gui/${deps.uid}/${spec.name}`])
-    : deps.run('systemctl', ['--user', 'disable', '--now', spec.name]))
-  const existed = existsSync(spec.unitPath)
-  rmSync(spec.unitPath, { force: true })
-  if (spec.manager === 'systemd') {
-    await deps.run('systemctl', ['--user', 'daemon-reload'])
-  }
+  const existed = await removeServeServiceUnit(spec, deps.run, deps.uid)
   return { removed: existed, manager: spec.manager, name: spec.name, unitPath: spec.unitPath }
 }
 
@@ -239,11 +242,21 @@ function optionalString(value: unknown): string | null {
 
 export const SERVE_SERVICE_HANDLERS: Record<string, CommandHandler> = {
   'serve service install': async ({ flags, json }) => {
+    if (flags.get('allow-public') === true && flags.get('refuse-public') === true) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        'Use either --allow-public or --refuse-public, not both.'
+      )
+    }
     const result = await installServeService({
       command: optionalString(flags.get('command')),
       // Why validate here: a bad value fails before the supervisor's brake and launchd would loop.
       port: getOptionalServePort(flags),
+      bind: getOptionalServeBind(flags),
       pairingAddress: optionalString(flags.get('pairing-address')),
+      allowPublic: flags.get('allow-public') === true,
+      refusePublic: flags.get('refuse-public') === true,
+      requireE2EEV2: flags.get('require-e2ee-v2') === true,
       dryRun: flags.get('dry-run') === true
     })
     emit(result, json, formatServeServiceInstall)

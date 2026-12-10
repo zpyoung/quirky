@@ -4,7 +4,7 @@ import type { WorkspaceSessionState } from '../../../shared/workspace-session-st
 import { rollbackFailedPtyBinding } from './pty-binding-write-rollback'
 import { cloneWorkspaceSessionState } from '../restoring-sessions/session-owner-fields'
 import { rollbackWorkspaceSessionAfterFailedAsyncWrite } from '../restoring-sessions/workspace-session-write-rollback'
-import { clearReplacedPaneBinding } from './replaced-pane-binding'
+import { clearReplacedPaneBinding, replacedPaneBindingState } from './replaced-pane-binding'
 
 import type { PtyBindingSourceExpectation } from './store'
 
@@ -76,6 +76,8 @@ export type PersistPtyBindingArgs = {
   ptyId: string
   incarnationId?: string
   startupCwd?: string
+  /** Proven host fallback correction; ordinary binds only seed new tabs. */
+  correctStartupCwd?: string
   expectedBinding?: { ptyId: string; incarnationId?: string }
   expectedSourceBinding?: PtyBindingSourceExpectation
   /**
@@ -135,12 +137,11 @@ export class PtyBindingPersistenceOperations {
     }
     return runtime.runDurableMutation(() => {
       const session = sessions.getWorkspaceSession(resolved)
-      const currentId =
-        session.terminalLayoutsByTabId[binding.tabId]?.ptyIdsByLeafId?.[binding.leafId]
-      if (!currentId) {
+      const bindingState = replacedPaneBindingState(session, binding)
+      if (bindingState === 'unbound') {
         return { value: true, persist: 'if-dirty' }
       }
-      if (currentId !== binding.ptyId) {
+      if (bindingState === 'taken') {
         return { value: false, persist: false }
       }
       if (
@@ -148,9 +149,6 @@ export class PtyBindingPersistenceOperations {
         session.terminalPtyIncarnationsByPaneKey?.[makePaneKey(binding.tabId, binding.leafId)] !==
           fence.incarnationId
       ) {
-        return { value: false, persist: false }
-      }
-      if (!session.tabsByWorktree[binding.worktreeId]?.some((tab) => tab.id === binding.tabId)) {
         return { value: false, persist: false }
       }
       const before = cloneWorkspaceSessionState(session)

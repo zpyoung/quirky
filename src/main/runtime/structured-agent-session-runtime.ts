@@ -72,7 +72,12 @@ import { resolveNativeChatVisualsSkillLocation } from '../native-chat/native-cha
 import type { StructuredAgentSessionSharedSkillsDeps } from '../native-chat/agent-session-wire/structured-agent-session-shared-skills'
 import type { GlobalSettings } from '../../shared/global-settings-types'
 import type { DirectoryEnvironmentResolver } from './direnv-directory-environment'
+import { switchAccountHomeResolves } from './structured-agent-switch-account'
 import { offerFailedAvatarTurn } from '../avatar/avatar-started-work'
+import type {
+  AgentSessionStatusSummary,
+  AgentSessionTurnCompletionEvent
+} from '../../shared/agent-session-wire'
 
 /** Whether this profile holds a structured chat: a record or tab in the journal database. */
 export function hasPersistedStructuredAgentSessionStore(
@@ -158,6 +163,11 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   onSessionTabHidden?: StructuredAgentSessionHostDeps['onSessionTabHidden']
   /** Host-owned phone delivery and reconciliation from the current journal projection. */
   attentionDelivery?: StructuredAttentionMobileDelivery
+  /** Every live turn completion and pending prompt, with the host's status at that edge. */
+  onTurnAttention?: (
+    event: AgentSessionTurnCompletionEvent,
+    readStatus: (sessionId: string) => AgentSessionStatusSummary | undefined
+  ) => void
   /** The account home a structured launch would pin right now, for catalog
    *  reads with no session record. Absent disables the catalog surface. */
   resolveAgentAccountHome?: RuntimeAgentAccountHomeResolver
@@ -389,6 +399,14 @@ async function installOnJournal(
     probeOwner: createStructuredAgentSessionOwnerProbe(deps.hostId),
     probeOwners: createStructuredAgentSessionOwnerProbes(deps.hostId),
     resolveWorkspacePath: deps.resolveWorkspacePath,
+    ...(deps.resolveAgentAccountHome
+      ? {
+          queuedHarnessSwitch: {
+            resolveAccountHome: deps.resolveAgentAccountHome,
+            accountHomeResolves: switchAccountHomeResolves
+          }
+        }
+      : {}),
     ...(deps.hasWorkingTerminalAgent
       ? { hasWorkingTerminalAgent: deps.hasWorkingTerminalAgent }
       : {}),
@@ -424,6 +442,15 @@ async function installOnJournal(
         delivery.deliver(event, installed.readStatusSummary(sessionId))
       },
       onState: delivery.reconcile
+    })
+  }
+  if (deps.onTurnAttention) {
+    const installed = host
+    const onTurnAttention = deps.onTurnAttention
+    installed.subscribeTurnCompletions({
+      id: 'host-turn-attention',
+      includePrompts: true,
+      emit: (event) => onTurnAttention(event, installed.readStatusSummary)
     })
   }
   host.subscribeTurnCompletions({ id: 'avatar-failed-turns', emit: offerFailedAvatarTurn })

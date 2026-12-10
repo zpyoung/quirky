@@ -20,14 +20,13 @@ import { useEditorGroupFileDropOwner } from '../editor/use-editor-group-file-dro
 import { cn } from '@/lib/utils'
 import { useHiddenSessionTabGuard } from '@/fork-workstreams/use-hidden-session-tab-guard'
 import { PluginMainTab } from '../plugin-tab/PluginMainTab'
+import { isFocusKeepingPress } from '@/lib/focus-keeping-press'
 import { TabGroupEditorSlot } from './TabGroupEditorSlot'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/constants'
+import { getFloatingTerminalDragSurface } from '../floating-terminal/floating-terminal-panel-drag-target'
 
 const EMPTY_GROUPS: readonly TabGroup[] = []
 const EMPTY_CLIENT_HOSTED_ROWS: readonly ClientHostedBrowserRow[] = []
-
-/** Who renders this group's tab strip: the panel itself ('attached', the main surface), or the
- *  host shell ('external', the floating panel's titlebar strip). */
-export type TabGroupPanelTabStrip = 'attached' | 'external'
 
 export default function TabGroupPanel({
   groupId,
@@ -35,7 +34,6 @@ export default function TabGroupPanel({
   isVisible,
   isFocused,
   hasSplitGroups,
-  tabStrip = 'attached',
   markdownAnnotationsEnabled = true,
   touchesRightEdge,
   touchesLeftEdge,
@@ -43,6 +41,7 @@ export default function TabGroupPanel({
   suppressLeftBorder = false,
   suppressRightBorder = false,
   suppressBottomBorder = false,
+  reservedRightWidth,
   reserveClosedExplorerToggleSpace,
   reserveCollapsedSidebarHeaderSpace,
   isTabDragActive = false,
@@ -53,7 +52,7 @@ export default function TabGroupPanel({
   isVisible: boolean
   isFocused: boolean
   hasSplitGroups: boolean
-  tabStrip?: TabGroupPanelTabStrip
+  reservedRightWidth?: number
   /** Off for scratch workspaces (the floating panel) whose markdown is not a review surface. */
   markdownAnnotationsEnabled?: boolean
   touchesRightEdge: boolean
@@ -67,8 +66,13 @@ export default function TabGroupPanel({
   isTabDragActive?: boolean
   hoveredTabInsertion?: HoveredTabInsertion | null
 }): React.JSX.Element {
-  const rightSidebarOpen = useAppStore((state) => state.rightSidebarOpen)
-  const sidebarOpen = useAppStore((state) => state.sidebarOpen)
+  const floating = worktreeId === FLOATING_TERMINAL_WORKTREE_ID
+  const rightSidebarOpen = useAppStore(
+    (state) => state.desktopDockSlots !== undefined || state.rightSidebarOpen
+  )
+  const sidebarOpen = useAppStore(
+    (state) => state.desktopDockSlots !== undefined || state.sidebarOpen
+  )
   const model = useTabGroupWorkspaceModel({ groupId, worktreeId })
   useHiddenSessionTabGuard({ groupId, worktreeId })
   const {
@@ -147,7 +151,7 @@ export default function TabGroupPanel({
           return
         }
         // Why: agent quick-launch can briefly desync unified/runtime tab ids before the host snapshot lands, so still route close through the shared helper.
-        closeTerminalTab(terminalId)
+        closeTerminalTab(terminalId, { reason: 'user' })
       }}
       onCloseOthers={(visibleId) => {
         // Why: TabBar emits entityId for terminals/browsers but unifiedTabId for editors; match both so the menu works on every tab kind.
@@ -172,7 +176,9 @@ export default function TabGroupPanel({
       onNewTerminalWithShell={commands.newTerminalWithShell}
       onNewBrowserTab={commands.newBrowserTab}
       onNewSimulatorTab={commands.newSimulatorTab}
-      onOpenEntry={commands.openEntry}
+      onOpenEntry={floating ? undefined : commands.openEntry}
+      onOpenFileTab={commands.openFileTab}
+      newTabMenuOrder={floating ? 'markdown-first' : undefined}
       onNewFileTab={commands.newFileTab}
       onSetCustomTitle={commands.setTabCustomTitle}
       onSetTabColor={commands.setTabColor}
@@ -264,22 +270,29 @@ export default function TabGroupPanel({
               touchesBottomEdge || suppressBottomBorder ? '' : 'border-b'
             } border-border ${
               isFocused && !touchesBottomEdge && !suppressBottomBorder ? 'border-b-accent' : ''
-            } ${isFocused ? '' : 'opacity-95'}`
+            } rounded-md ${isFocused ? '' : 'opacity-95'}`
           : ''
       }`}
-      onPointerDown={commands.focusGroup}
+      onPointerDown={(event) => {
+        // Why: a focus-keeping press (a tab's close X) must not make this pane active before it closes.
+        if (
+          !isFocusKeepingPress(event.target) &&
+          !(floating && getFloatingTerminalDragSurface(event.target))
+        ) {
+          commands.focusGroup()
+        }
+      }}
       // Why: keyboard/AT focus can enter a split group without a pointer event, so sync group focus to DOM focus for global shortcuts.
       onFocusCapture={commands.focusGroup}
     >
       {/* Why: each split group needs its own tab row because multiple groups can show at once but the titlebar has only one shared center slot. */}
-      {/* Why: macOS hiddenInset titleBarStyle makes -webkit-app-region: drag the only way to move the window from this tab row. */}
-      {/* Why absent (not hidden) for an 'external' host: the floating panel's titlebar owns the one
-          strip, and a mounted second strip would register duplicate sortables in the drag scope. */}
-      {tabStrip !== 'attached' ? null : (
+      {!floating || isVisible ? (
         <div
           className="@container/tab-strip h-[32px] shrink-0 border-b border-border bg-card"
           data-tab-group-strip-id={groupId}
-          data-terminal-focus-release-surface="true"
+          data-tab-group-focused={isFocused}
+          data-terminal-focus-release-surface={floating ? undefined : 'true'}
+          data-floating-terminal-shortcut-surface={floating ? '' : undefined}
           data-worktree-id={worktreeId}
         >
           <div className="flex h-full items-stretch pr-1.5">
@@ -300,17 +313,21 @@ export default function TabGroupPanel({
               className={actionChromeClassName}
               style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
             >
-              <TabBarQuickCommandsButton
-                worktreeId={worktreeId}
-                groupId={groupId}
-                isFocused={isFocused}
-              />
+              {!floating ? (
+                <TabBarQuickCommandsButton
+                  worktreeId={worktreeId}
+                  groupId={groupId}
+                  isFocused={isFocused}
+                />
+              ) : null}
               {hasSplitGroups ? (
                 <TabGroupPaneActionsMenu isFocused={isFocused} onCloseGroup={commands.closeGroup} />
               ) : null}
             </div>
             {/* Why: Electron drag hit-test respects no-drag only on DOM descendants, not z-index siblings, so this no-drag spacer keeps the floating right-sidebar toggle + window controls clickable. */}
-            {reserveClosedExplorerToggleSpace && !rightSidebarOpen ? (
+            {reservedRightWidth !== undefined ? (
+              <div className="shrink-0" style={{ width: reservedRightWidth }} />
+            ) : reserveClosedExplorerToggleSpace && !rightSidebarOpen ? (
               <div
                 className="shrink-0"
                 style={
@@ -323,6 +340,8 @@ export default function TabGroupPanel({
             ) : null}
           </div>
         </div>
+      ) : (
+        <div className="h-8 shrink-0" />
       )}
 
       <div

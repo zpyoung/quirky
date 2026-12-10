@@ -106,6 +106,7 @@ export function stubQuickLaunchButton(): Record<string, unknown> {
     ProjectedAgentMenuItems: function ProjectedAgentMenuItems() {
       return null
     },
+    NewBrainstormMenuItems: () => null,
     useTabAgentMenuLaunch: () => () => undefined
   }
 }
@@ -127,6 +128,9 @@ export function stubDropdownMenu(): Record<string, unknown> {
   return {
     DropdownMenu: function DropdownMenu(props: { children?: unknown }) {
       return { type: 'DropdownMenu', props }
+    },
+    DropdownMenuPortal: function DropdownMenuPortal(props: { children?: unknown }) {
+      return { type: 'DropdownMenuPortal', props }
     },
     DropdownMenuContent: function DropdownMenuContent(props: { children?: unknown }) {
       return { type: 'DropdownMenuContent', props }

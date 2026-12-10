@@ -1,14 +1,26 @@
 import { useEffect, useMemo } from 'react'
 import type { BridgeNativeVerb } from '../mobile-web-shell/bridge/bridge-native-verbs'
 import { useMediaHandleRegistry } from '../mobile-web-shell/use-media-handle-registry'
-import { createNativeAudioCapture } from './native-audio'
-import { nativeAudioDeviceEngine } from './native-audio-device'
+import { createNativeAudioCapture } from './audio-capture/native-audio'
+import {
+  NATIVE_AUDIO_DEVICE_SAMPLE_RATE,
+  nativeAudioDeviceEngine
+} from './audio-capture/native-audio-device'
+import { createNativeSpeechServer } from './speech/native-speech'
+import { nativeSpeechDeviceEngine } from './speech/native-speech-device'
 import { serveNativeClipboardVerb } from './native-clipboard'
 import { createNativeMediaVerbServer } from './native-media'
 import { discardStagedMedia, nativeMediaDeviceDeps } from './native-media-device'
 
-/** The storage read is the shell's own store, answered before this dispatcher is reached. */
-export type NativeDeviceVerb = Exclude<BridgeNativeVerb, 'native.storage.read'>
+/** Storage, document handoff and external links are served by the shell before this dispatcher. */
+export type NativeDeviceVerb = Exclude<
+  BridgeNativeVerb,
+  | 'native.storage.read'
+  | 'native.link.open'
+  | 'native.pdf.view'
+  | 'native.file.handoff'
+  | 'native.store.row'
+>
 
 /**
  * Every `native.` verb this device serves, behind the one function the host dispatches to.
@@ -30,13 +42,29 @@ export function useNativeDeviceVerbs(
   // microphone the previous one left open is nobody's to stop but this seam's.
   const audio = useMemo(() => createNativeAudioCapture(nativeAudioDeviceEngine), [sessionId])
   useEffect(() => () => audio.dispose(), [audio])
+  const speech = useMemo(() => createNativeSpeechServer(nativeSpeechDeviceEngine), [sessionId])
+  useEffect(() => () => speech.dispose(), [speech])
   return useMemo(
     () => (verb, params) => {
       if (verb === 'native.clipboard.write' || verb === 'native.clipboard.read') {
         return serveNativeClipboardVerb(verb, params)
       }
+      if (verb === 'native.speech.act') {
+        return speech.serve(params)
+      }
+      if (verb === 'native.audio.start') {
+        return speech.mayCapture().then((may) =>
+          may
+            ? audio.serve(verb, params)
+            : {
+                started: false,
+                sampleRate: NATIVE_AUDIO_DEVICE_SAMPLE_RATE,
+                permission: 'granted'
+              }
+        )
+      }
       return verb.startsWith('native.audio.') ? audio.serve(verb, params) : serveMedia(verb, params)
     },
-    [audio, serveMedia]
+    [audio, serveMedia, speech]
   )
 }

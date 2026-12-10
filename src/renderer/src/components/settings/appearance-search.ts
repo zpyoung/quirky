@@ -1,6 +1,11 @@
+import { getAppThemeEntries, getAppThemeBackgroundEntry } from './app-theme-search'
 import type { SettingsSearchEntry } from './settings-search'
 import { getTerminalAppearanceSearchEntries } from './terminal-search'
-import { getLeftSidebarAppearanceEntry, getSidebarEntries } from './appearance-sidebar-search'
+import {
+  getLeftSidebarAppearanceEntry,
+  getSidebarEntries,
+  getWorkspaceCardLayoutEntry
+} from './appearance-sidebar-search'
 import { getSidebarSectionSeparatorEntry } from './fork-sidebar-section-separator/section-separator-search'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { translate } from '@/i18n/i18n'
@@ -251,6 +256,7 @@ type AppearancePaneSearchOptions = {
   showDesktopThemeImports?: boolean
   showSystemTray?: boolean
   showMenuBarIcon?: boolean
+  showWorkspaceCardLayout?: boolean
 }
 
 export function getAppearancePaneSearchEntries(
@@ -259,6 +265,8 @@ export function getAppearancePaneSearchEntries(
   return [
     ...getAppearanceSectionEntries(),
     ...getThemeEntries(),
+    ...getAppThemeEntries(),
+    ...(options.showDesktopThemeImports === false ? [] : [getAppThemeBackgroundEntry()]),
     ...(SHOW_UI_LANGUAGE_SETTING ? getLanguageEntries() : []),
     ...getTypographyEntries(),
     ...getZoomEntries(),
@@ -268,6 +276,7 @@ export function getAppearancePaneSearchEntries(
     ...getStatusBarEntries(),
     getSidebarSectionSeparatorEntry(),
     ...getSidebarEntries(),
+    ...(options.showWorkspaceCardLayout === false ? [] : [getWorkspaceCardLayoutEntry()]),
     ...getAppIconEntries(),
     ...getSystemTrayEntries(options),
     ...getMenuBarIconEntries(options)

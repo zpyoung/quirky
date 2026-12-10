@@ -1,7 +1,24 @@
 import type SyncDatabase from '../sqlite/sync-database'
+import type { SqliteStatement } from '../sqlite/sqlite-statement'
 import type { TranscriptMessage } from '../ai-vault/session-transcript-consumers'
 import { sliceAtCodeUnitLimit } from '../ai-vault/session-scanner-text-normalization'
 import { identifierShadowText } from './session-search-identifier-split'
+
+const inserts = new WeakMap<
+  SyncDatabase,
+  {
+    message: SqliteStatement
+    full: SqliteStatement
+  }
+>()
+const deletes = new WeakMap<
+  SyncDatabase,
+  {
+    ids: SqliteStatement
+    message: SqliteStatement
+    full: SqliteStatement
+  }
+>()
 
 const CHUNK_TARGET_CHARS = 8000
 
@@ -103,15 +120,21 @@ export function insertSearchMessage(
   message: TranscriptMessage
 ): void {
   const text = message.text
-  const id = db
-    .prepare('INSERT INTO messages(session_row_id, role, ts) VALUES (?, ?, ?)')
-    .run(sessionId, message.role, message.timestamp).lastInsertRowid
+  let write = inserts.get(db)
+  if (!write) {
+    write = {
+      message: db.prepare('INSERT INTO messages(session_row_id, role, ts) VALUES (?, ?, ?)'),
+      full: db.prepare(
+        'INSERT INTO messages_fts(rowid,user_text,assistant_text,tool_text,identifiers) VALUES (?,?,?,?,?)'
+      )
+    }
+    inserts.set(db, write)
+  }
+  const id = write.message.run(sessionId, message.role, message.timestamp).lastInsertRowid
   const user = message.role === 'user' ? text : ''
   const assistant = message.role === 'assistant' ? text : ''
   const tool = message.role === 'tool' ? text : ''
-  db.prepare(
-    'INSERT INTO messages_fts(rowid,user_text,assistant_text,tool_text,identifiers) VALUES (?,?,?,?,?)'
-  ).run(id, user, assistant, tool, identifierShadowText(text))
+  write.full.run(id, user, assistant, tool, identifierShadowText(text))
 }
 
 /**
@@ -122,14 +145,22 @@ export function insertSearchMessage(
  * have to land together.
  */
 export function deleteSearchMessages(db: SyncDatabase, sessionId: number, limit = -1): number {
-  const ids = db
-    .prepare('SELECT id FROM messages WHERE session_row_id = ? LIMIT ?')
-    .all(sessionId, limit) as { id: number }[]
-  const full = db.prepare('DELETE FROM messages_fts WHERE rowid = ?')
-  const message = db.prepare('DELETE FROM messages WHERE id = ?')
+  let remove = deletes.get(db)
+  if (!remove) {
+    remove = {
+      ids: db.prepare('SELECT id FROM messages WHERE session_row_id = ? LIMIT ?'),
+      message: db.prepare('DELETE FROM messages WHERE id = ?'),
+      full: db.prepare('DELETE FROM messages_fts WHERE rowid = ?')
+    }
+    deletes.set(db, remove)
+  }
+  const ids = remove.ids.all(sessionId, limit)
   for (const { id } of ids) {
-    full.run(id)
-    message.run(id)
+    if (typeof id !== 'number' && typeof id !== 'bigint') {
+      throw new Error('Invalid session search message ID')
+    }
+    remove.full.run(id)
+    remove.message.run(id)
   }
   return ids.length
 }

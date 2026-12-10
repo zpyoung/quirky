@@ -1,8 +1,15 @@
 import type { Session } from 'electron'
 
 import { toSecureCertificateEndpoint } from '../../shared/browser-url'
-import { getProxySessionApplicationReadiness } from '../network/proxy-settings'
+import { installElectronProxyRequestGuard } from '../network/electron-proxy-request-guard'
 import { MAX_CERTIFICATE_GRANTS, type CertificateTrustGrant } from './browser-certificate-challenge'
+import {
+  hasBrowserExtensionRequestObserver,
+  watchBrowserSessionHeaderDemand
+} from './browser-session-ua-demand'
+import { reportBrowserSessionWebRequest } from './browser-session-web-request-observer'
+import { reportExtensionWebRequest } from './extensions/api-runtime/web-request-observer'
+import { extensionNetworkSessions } from './extensions/declarative-net-request/network-hooks'
 
 type CertificateIdentity = Pick<
   CertificateTrustGrant,
@@ -35,8 +42,11 @@ function certificateIdentitiesMatch(
 export class BrowserCertificateRequestGuard {
   private readonly grantsByGuestId = new Map<number, CertificateTrustGrant>()
   private readonly grantSessionByGuestId = new Map<number, Session>()
-  private readonly guardedSessions = new Set<Session>()
-  private readonly acceptedIdentityBySession = new Map<Session, Map<string, CertificateIdentity>>()
+  private readonly guardedSessions = new WeakMap<Session, () => void>()
+  private readonly acceptedIdentityBySession = new WeakMap<
+    Session,
+    Map<string, CertificateIdentity>
+  >()
 
   constructor(private readonly dependencies: RequestGuardDependencies) {}
 
@@ -44,27 +54,56 @@ export class BrowserCertificateRequestGuard {
     if (this.guardedSessions.has(session)) {
       return
     }
-    // Why: Chromium caches certificate continuations at session scope. This
-    // request gate restores the narrower per-WebContents approval boundary.
-    session.webRequest.onBeforeRequest((details, callback) => {
-      const readiness = getProxySessionApplicationReadiness(session)
-      const answer = (ready: boolean): void => {
-        callback(!ready || this.shouldBlockRequest(session, details) ? { cancel: true } : {})
+    // Install before navigation: Chromium caches continuations across guests in a session.
+    installElectronProxyRequestGuard(
+      session,
+      (details) => this.shouldBlockRequest(session, details),
+      (details) => {
+        if (details.resourceType === 'mainFrame') {
+          reportBrowserSessionWebRequest(session, 'onBeforeRequest', details)
+        }
+      },
+      (details) => {
+        reportExtensionWebRequest(session, 'webRequest.onBeforeRequest', details)
+        return extensionNetworkSessions.get(session)?.beforeRequest(details)
       }
-      if (typeof readiness === 'boolean') {
-        answer(readiness)
-      } else {
-        void readiness.then(answer)
+    )
+    // Electron has one native listener per event. Keep unrelated subresources off the hook.
+    let observingExtensions: boolean | undefined
+    const reportHeaders = (details: Electron.OnSendHeadersListenerDetails): void => {
+      if (details.resourceType === 'mainFrame') {
+        reportBrowserSessionWebRequest(session, 'onSendHeaders', details)
       }
-    })
-    this.guardedSessions.add(session)
+      if (observingExtensions) {
+        reportExtensionWebRequest(session, 'webRequest.onSendHeaders', details)
+      }
+    }
+    const refresh = (): void => {
+      const needed = hasBrowserExtensionRequestObserver(session)
+      if (needed === observingExtensions) {
+        return
+      }
+      observingExtensions = needed
+      session.webRequest.onSendHeaders(
+        needed
+          ? { urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] }
+          : { urls: ['http://*/*', 'https://*/*'], types: ['mainFrame'] },
+        reportHeaders
+      )
+    }
+    this.guardedSessions.set(session, watchBrowserSessionHeaderDemand(session, refresh))
+    refresh()
   }
 
   removeSession(session: Session): void {
-    if (!this.guardedSessions.delete(session)) {
+    const stopWatching = this.guardedSessions.get(session)
+    if (!stopWatching) {
       return
     }
+    this.guardedSessions.delete(session)
+    stopWatching()
     session.webRequest.onBeforeRequest(null)
+    session.webRequest.onSendHeaders(null)
     this.acceptedIdentityBySession.delete(session)
     for (const [webContentsId, grantSession] of this.grantSessionByGuestId) {
       if (grantSession === session) {
@@ -154,11 +193,15 @@ export class BrowserCertificateRequestGuard {
     session: Session,
     details: Electron.OnBeforeRequestListenerDetails
   ): boolean {
+    const acceptedByEndpoint = this.acceptedIdentityBySession.get(session)
+    if (!acceptedByEndpoint) {
+      return false
+    }
     const secureEndpoint = toSecureCertificateEndpoint(details.url)
     if (!secureEndpoint) {
       return false
     }
-    const accepted = this.acceptedIdentityBySession.get(session)?.get(secureEndpoint)
+    const accepted = acceptedByEndpoint.get(secureEndpoint)
     if (!accepted) {
       return false
     }

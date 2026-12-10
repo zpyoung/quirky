@@ -40,6 +40,8 @@ quirky open --json
 quirky status --json
 ```
 
+`quirky open` starts Quirky without taking keyboard focus from the app you're using. If a Quirky window is already open, it does nothing.
+
 Use `--json` when another tool will parse the result. Human-readable output is for quick terminal checks.
 
 ## Selectors
@@ -68,15 +70,24 @@ The result includes this machine, its registered [SSH targets](/docs/ssh), and p
 
 `--host` also takes the bare name shown in the `name` column, on either axis — `--host trader-local` reaches the same machine as `--host ssh:ssh-1783599077486-fyasux`. Names resolve only when they are unique: a name held by two SSH targets, by two paired servers, or by one of each is refused, and the error hands back the id form for each candidate — `--host ssh:<target-id>` for an SSH target and `--host runtime:<environment-id>` for a paired server. Use those to settle it, since `--environment <server-name>` cannot separate two servers sharing a name.
 
+Remove a saved SSH target with the id `quirky host list` prints:
+
+```bash
+quirky host rm --host ssh:<target-id> --json
+```
+
+It removes the target the same way Settings does, so the passive `~/.ssh/config` import does not add the alias back on the next launch. It takes only the `ssh:<target-id>` form, not the bare name, because it deletes data. It refuses `--host local`, paired servers (use `quirky environment rm`), and an id this Quirky host does not have.
+
 ## Runtime commands
 
 ```bash
 quirky open --json
 quirky status --json
-quirky serve --port 6768 --pairing-address 100.64.1.20 --json
+quirky serve --port 6768 --bind 100.64.1.20 --pairing-address 100.64.1.20 --json
 ```
 
-`quirky serve` starts a runtime server in the foreground without opening the desktop window. Use it for [Remote Quirky Servers](/docs/remote-servers) or headless environments, and stop it with `Ctrl-C`.
+`quirky serve` starts a runtime server in the foreground without opening the desktop window. Use it for [Remote Quirky Servers](/docs/remote-servers) or headless environments, and stop it with `Ctrl-C`. It accepts clients from localhost, LAN and Tailscale addresses; add `--allow-public` to accept public internet addresses too.
+Use `--bind <literal-ip>` to choose the listening interface; `--pairing-address` changes the address advertised to clients.
 
 ## Repos
 
@@ -162,6 +173,33 @@ quirky orchestration send --to '<mailbox-from-find>' --subject 'Status?' --type 
 
 Mailboxes are `dispatch:<id>` or `quirky_session_id:<id>`; a `run:<id>` addresses a coordinator. Find never sends messages or assigns ownership. Adding references from a shell does not associate that shell with an agent.
 
+## Send a message to an agent
+
+Use the Quirky session ID from `quirky chat list` or `quirky terminal list`. A terminal gets a
+session ID when Quirky can identify its active agent launch. A plain shell has no agent session ID.
+
+```bash
+quirky agent send quirky_session_id:<session-id> "Summarize the changes" --json
+quirky agent wait <request-id> --timeout 120 --json
+```
+
+Use the same `--environment` and caller for both commands. Use the send's request ID for `wait`,
+not the session ID. A busy chat queues the message unless you use `--now` to steer the current
+turn. Terminal agents handle queued input in their own TUI, and `--now` is not supported for them.
+
+Quirky names the sending agent when the command comes from a verified chat session. A session
+can't send a message to itself. The avatar uses its separate `agent.message` action, which
+doesn't issue the CLI receipt that `agent wait` reads.
+
+`done` means the chat turn ended, even if it failed or was cancelled. On a terminal, it means
+Quirky observed the prompt's turn start and then terminal idle; read the output to check the
+answer. If Quirky can't correlate a terminal turn, it won't claim the agent is done. Exit codes:
+`0` for done, `2` for a timeout, and `1` for a refusal or an unproven or replaced turn.
+
+If the send reply is lost, repeat the exact command with `--retry-request <request-id>` on the
+same host. It recovers that request without starting a fresh send. If the host predates `agent send` or
+`agent wait`, update Quirky on that host; the CLI never falls back to typing into a terminal.
+
 ## Terminals
 
 ```bash
@@ -229,6 +267,8 @@ quirky screenshot --worktree active --json
 
 Refs such as `@e3` come from `snapshot`. Re-snapshot after navigation, tab switches, clicks that change the page, and any stale-ref error.
 
+`snapshot --interactive` lists only controls and links, `--delta` returns only what changed since the last `--delta` snapshot, and `--selector <css>` or `--depth <n>` narrow the tree. `screenshot` and `full-screenshot` save the image where the CLI runs and print its path; `screenshot` is in CSS pixels in Quirky's desktop browser.
+
 Tab and capture commands:
 
 ```bash
@@ -258,6 +298,7 @@ Use `quirky computer` for native desktop apps outside the built-in browser:
 ```bash
 quirky computer permissions --json
 quirky computer list-apps --json
+quirky computer launch-app Safari --json
 quirky computer get-app-state --app com.apple.Safari --json
 quirky computer click --app com.apple.Safari --element-index 12 --json
 quirky computer paste-text --app com.apple.Safari --text "hello" --json
@@ -288,6 +329,15 @@ Coordinates are normalized from `0` to `1`. Prefer `tap` for single taps, and us
 
 The `quirky linear` surface is what agents use via the `quirky-linear` skill (legacy install name `linear-tickets` still works). Prefer `--json`. Linked worktrees resolve with `--current`.
 
+### Connect
+
+Each Quirky host keeps its own Linear connection. Connect a headless server or recipe VM from a shell, with the API key on stdin:
+
+```bash
+printf %s "$LINEAR_API_KEY" | quirky linear connect
+printf %s "$LINEAR_API_KEY" | quirky linear connect --environment build-vm --json
+```
+
 ### Read
 
 ```bash
@@ -301,9 +351,15 @@ quirky linear team list --json
 quirky linear team states --team ENG --json
 quirky linear team labels --team ENG --json
 quirky linear project list --query launch --json
+quirky linear view list --model issue --json
+quirky linear view show https://linear.app/acme/view/release-blockers-b2d9e46c90d1 --json
+quirky linear view issues <view-id|url> --limit 50 --json
+quirky linear view projects <view-id|url> --json
 ```
 
 `--full` expands comments, children, attachments, relations, and activity. Section flags (`--comments`, `--children`, `--attachments`, `--relations`, `--activity`) work individually.
+
+`quirky linear view` reads Linear custom views. `view show`, `view issues`, and `view projects` take a view UUID, slug, or `https://linear.app/<org>/view/...` URL; `view issues` needs an issue view and `view projects` a project view.
 
 ### MCP-style write
 

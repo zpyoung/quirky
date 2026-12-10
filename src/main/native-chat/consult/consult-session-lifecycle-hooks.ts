@@ -128,7 +128,12 @@ export async function endClosedChatTabSession(
   host: ChatTabCloseHost,
   sessionId: string,
   cause: StructuredAgentSessionCloseCause,
-  closeSession: (sessionId: string, cause: StructuredAgentSessionCloseCause) => Promise<void>
+  closeSession: (
+    sessionId: string,
+    cause: StructuredAgentSessionCloseCause,
+    admit?: () => boolean
+  ) => Promise<void>,
+  admit?: () => boolean
 ): Promise<void> {
   // an evict still closes a live peer's child: retiring a peer stops it that way
   const record = host.deps.store.getRecord(sessionId)
@@ -144,7 +149,7 @@ export async function endClosedChatTabSession(
       })
     })
   }
-  await closeSession(sessionId, cause)
+  await closeSession(sessionId, cause, admit)
 }
 
 /**

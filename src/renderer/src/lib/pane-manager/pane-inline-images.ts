@@ -19,12 +19,16 @@ const panesAwaitingImageAddon = new Set<ManagedPaneInternal>()
 
 // Keyed on the terminal, not the pane: PTY connections hold a toPublicPane()
 // wrapper, which does not carry imageAddon.
-const terminalsRenderingInlineImages = new WeakSet<Terminal>()
+const terminalsRenderingInlineImages = new WeakMap<Terminal, ImageAddon>()
 const imageRepaintByPane = new WeakMap<ManagedPaneInternal, { dispose(): void }>()
 
 /** True only once the addon is really attached — not while its chunk loads or after it fails. */
 export function terminalRendersInlineImages(terminal: Terminal): boolean {
   return terminalsRenderingInlineImages.has(terminal)
+}
+
+export function terminalHasStoredInlineImages(terminal: Terminal): boolean {
+  return (terminalsRenderingInlineImages.get(terminal)?.storageUsage ?? 0) > 0
 }
 
 setTerminalImageAddonLoadHandlers({
@@ -72,7 +76,7 @@ export function attachInlineImages(pane: ManagedPaneInternal): void {
     if (repaint) {
       imageRepaintByPane.set(pane, repaint)
     }
-    terminalsRenderingInlineImages.add(pane.terminal)
+    terminalsRenderingInlineImages.set(pane.terminal, imageAddon)
   } catch (err) {
     console.warn('[terminal] inline-image addon failed to attach for pane', pane.id, err)
     try {

@@ -1,0 +1,159 @@
+import { describe, expect, it } from 'vitest'
+import { dockGeometry } from './dock-geometry'
+import {
+  DEFAULT_DOCK_LAYOUT,
+  DOCK_SLOTS,
+  dockGroups,
+  isPageHidden,
+  resolveDockOpen,
+  toolApplies,
+  updateDockLayout,
+  type DockLayout,
+  type DockWorkspace,
+  type LegacyDockLayout
+} from './dock-layout'
+import { createDockLayoutStore } from './dock-layout-store'
+import { railOverflow } from './rail-overflow'
+
+const LEGACY: LegacyDockLayout = {
+  sidebarWidth: 280,
+  rightSidebarWidth: 340,
+  rightSidebarOpen: true,
+  rightSidebarTab: 'source-control',
+  hiddenPages: ['tasks']
+}
+
+function windowLayouts() {
+  let stored: string | null = null
+  const subscribers = new Set<() => void>()
+  const connect = () => {
+    let ownListener: (() => void) | null = null
+    return createDockLayoutStore({
+      read: () => stored,
+      write: (raw) => {
+        stored = raw
+        for (const listener of subscribers) {
+          if (listener !== ownListener) {
+            listener()
+          }
+        }
+      },
+      subscribe: (listener) => {
+        ownListener = listener
+        subscribers.add(listener)
+        return () => subscribers.delete(listener)
+      }
+    })
+  }
+  return { connect }
+}
+
+function openInWorkspace(layout: DockLayout, workspace: DockWorkspace) {
+  const groups = dockGroups(layout, [])
+  const available = new Set(
+    DOCK_SLOTS.flatMap((slot) => groups[slot]).filter(
+      (id) => !layout.hiddenTools.includes(id) && toolApplies(id, workspace)
+    )
+  )
+  return resolveDockOpen(layout, groups, available)
+}
+
+const GIT: DockWorkspace = { kind: 'git', ssh: false }
+const FOLDER: DockWorkspace = { kind: 'folder', ssh: false }
+
+describe('desktop dock', () => {
+  it('opens the legacy right tool, takes both widths and hides old navigation once', () => {
+    const { connect } = windowLayouts()
+    const first = connect()
+    first.initialize(LEGACY)
+    first.dispatch({ type: 'resize', dimension: 'leftWidth', value: 310 })
+    const restarted = connect()
+    restarted.initialize({ ...LEGACY, rightSidebarTab: 'explorer', hiddenPages: [] })
+    const layout = restarted.getSnapshot()
+    expect(layout.sizes).toMatchObject({ leftWidth: 310, rightWidth: 340 })
+    expect(openInWorkspace(layout, GIT)).toMatchObject({
+      'left-top': 'worktrees',
+      'right-top': 'avatar',
+      'right-bottom': 'source-control'
+    })
+    expect(isPageHidden(layout, 'tasks')).toBe(true)
+  })
+
+  it('replaces the open tool in a slot and collapses the right column when its last tool closes', () => {
+    const needsYou = updateDockLayout(DEFAULT_DOCK_LAYOUT, { type: 'open', id: 'needs-you' })
+    const issues = updateDockLayout(needsYou, { type: 'open', id: 'issues' })
+    expect(openInWorkspace(issues, GIT)['left-bottom']).toBe('issues')
+    const before = dockGeometry(issues.open, issues.sizes, 1200, 800)
+    const closed = updateDockLayout(issues, { type: 'close', slot: 'right-top' })
+    const after = dockGeometry(closed.open, closed.sizes, 1200, 800)
+    expect(after.slots['right-top']).toBeUndefined()
+    expect(after.center.width - before.center.width).toBe(284)
+  })
+
+  it('fills the bottom row under both side columns, then adds the other bottom tool beside it', () => {
+    const loops = updateDockLayout(DEFAULT_DOCK_LAYOUT, { type: 'open', id: 'loops' })
+    const sizes = { ...loops.sizes, bottomHeight: 200 }
+    const single = dockGeometry(loops.open, sizes, 1200, 800)
+    expect(single.slots['bottom-left']).toEqual({ left: 0, top: 600, width: 1200, height: 200 })
+    const both = updateDockLayout(loops, { type: 'open', id: 'session-info' })
+    const split = dockGeometry(both.open, sizes, 1200, 800)
+    expect(split.slots['bottom-left']).toMatchObject({ left: 0, width: 598 })
+    expect(split.slots['bottom-right']).toMatchObject({ left: 602, width: 598 })
+    expect(split.center.height).toBe(single.center.height)
+  })
+
+  it('keeps the bottom row usable at compact widths without losing the side panels', () => {
+    const layout = updateDockLayout(DEFAULT_DOCK_LAYOUT, { type: 'open', id: 'agent-sessions' })
+    const compact = dockGeometry(layout.open, layout.sizes, 440, 640)
+    expect(compact.slots['left-top']).toBeUndefined()
+    expect(compact.slots['right-top']).toBeUndefined()
+    expect(compact.slots['bottom-left']).toMatchObject({ left: 0, width: 440 })
+    const expanded = dockGeometry(layout.open, layout.sizes, 1200, 640)
+    expect(expanded.slots['left-top']).toBeDefined()
+    expect(expanded.slots['right-top']).toBeDefined()
+  })
+
+  it('restores Source control after a folder fallback and makes Ports available only on SSH', () => {
+    const source = updateDockLayout(DEFAULT_DOCK_LAYOUT, { type: 'open', id: 'source-control' })
+    const layout = updateDockLayout(source, { type: 'open', id: 'ports' })
+    expect(openInWorkspace(layout, FOLDER)).toMatchObject({
+      'right-bottom': 'files',
+      'bottom-right': 'session-info'
+    })
+    expect(openInWorkspace(layout, GIT)).toMatchObject({
+      'right-bottom': 'source-control',
+      'bottom-right': 'session-info'
+    })
+    expect(openInWorkspace(layout, { ...GIT, ssh: true })['bottom-right']).toBe('ports')
+  })
+
+  it('shares a moved tool and reset between windows without replaying either window’s stale layout', () => {
+    const { connect } = windowLayouts()
+    const a = connect()
+    const b = connect()
+    a.initialize(LEGACY)
+    let otherWindow = b.getSnapshot()
+    const unsubscribe = b.subscribe(() => {
+      otherWindow = b.getSnapshot()
+    })
+    a.dispatch({ type: 'open', id: 'issues' })
+    a.dispatch({ type: 'move', id: 'issues', slot: 'right-top' })
+    expect(dockGroups(otherWindow, [])['right-top']).toEqual(['avatar', 'issues'])
+    expect(otherWindow.open).toMatchObject({ 'right-top': 'issues', 'left-bottom': null })
+    b.dispatch({ type: 'tool-visibility', id: 'files', hidden: true })
+    a.dispatch({ type: 'page-visibility', id: 'mobile', hidden: true })
+    expect(otherWindow.hiddenTools).toContain('files')
+    expect(isPageHidden(otherWindow, 'mobile')).toBe(true)
+    a.dispatch({ type: 'reset' })
+    expect(otherWindow.open).toEqual(DEFAULT_DOCK_LAYOUT.open)
+    expect(isPageHidden(otherWindow, 'tasks')).toBe(false)
+    expect(dockGroups(otherWindow, [])['right-top']).toEqual(['avatar'])
+    unsubscribe()
+  })
+
+  it('folds pages from the end before it folds left tool icons', () => {
+    expect(railOverflow(422, 7, 5, 6)).toEqual({ leftTools: 7, rightTools: 5, pages: 2 })
+    expect(railOverflow(350, 7, 5, 6)).toEqual({ leftTools: 7, rightTools: 5, pages: 0 })
+    expect(railOverflow(314, 7, 5, 6)).toEqual({ leftTools: 6, rightTools: 5, pages: 0 })
+  })
+})

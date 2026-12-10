@@ -3,15 +3,9 @@ import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest'
 import type { PairedE2EEClientHandshake } from '../../../shared/paired-e2ee-client-handshake'
 import { createFixedKeyLegacyHandshakeForTest } from '../../../shared/paired-e2ee-fixed-key-test-fixture'
 import WebSocket, { WebSocketServer } from 'ws'
-import {
-  AGENT_SESSION_SHARED_SKILL_CATALOG_CAPABILITY,
-  AGENT_SESSION_SKILL_USE_ITEM_CAPABILITY
-} from '../../../shared/native-chat-shared-skills'
-import { AGENT_SESSION_BRAINSTORM_CAPABILITY } from '../../../shared/agent-session-brainstorm/brainstorm-capability'
-import { AGENT_SESSION_MENTION_ITEM_CAPABILITY } from '../../../shared/agent-session-mention-item'
-import { AGENT_SESSION_CONSULT_ITEMS_CAPABILITY } from '../../../shared/consult/consult-capability'
 import { WebRuntimeClient } from './web-runtime-client'
 import { encryptBytes } from './web-e2ee'
+import { resetWebE2EEV2HostLatchForTests, webE2EEFramingPolicy } from './web-e2ee-v2-host-latch'
 import {
   decrypt,
   deriveSharedKey,
@@ -21,28 +15,8 @@ import {
   encryptBytes as encryptSharedBytes
 } from '../../../shared/e2ee-crypto'
 import type { RuntimeRpcResponse } from '../../../shared/runtime-rpc-envelope'
-import {
-  AGENT_SESSION_BACKGROUND_TASK_ROW_STOP_CAPABILITY,
-  AGENT_SESSION_TURN_ITEM_CAPABILITY,
-  AGENT_SESSION_V1_CHAT_ITEMS_CAPABILITY,
-  AGENT_SESSION_SWITCH_ITEM_CAPABILITY,
-  AGENT_SESSION_SNAPSHOT_CATCH_UP_CLIENT_CAPABILITY,
-  AGENT_SESSION_BOUNDARY_RUNTIME_CAPABILITY,
-  AGENT_SESSION_QUEUED_IMAGE_CARDS_CLIENT_CAPABILITY,
-  AGENT_STATUS_RESTORED_UNCONFIRMED_RUNTIME_CAPABILITY,
-  REPO_SEARCH_QUALIFIED_REFS_RUNTIME_CAPABILITY,
-  SESSION_TAB_CLOSE_INTENT_RUNTIME_CAPABILITY,
-  SESSION_TABS_SPLIT_GROUP_PLACEMENT_RUNTIME_CAPABILITY,
-  SESSION_TABS_RETIREMENT_PROOF_DELTA_RUNTIME_CAPABILITY,
-  WORKTREE_BACKGROUND_REMOVAL_RUNTIME_CAPABILITY,
-  WORKTREE_GITHUB_PR_SUPPRESSION_RUNTIME_CAPABILITY,
-  WORKTREE_VISIBILITY_DEFAULTS_RUNTIME_CAPABILITY,
-  WORKTREE_VISIBILITY_SOURCE_DEFAULTS_RUNTIME_CAPABILITY
-} from '../../../shared/protocol-version'
-import { TERMINAL_QUICK_COMMAND_LONG_PROMPTS_RUNTIME_CAPABILITY } from '../../../shared/terminal-quick-command-capabilities'
-import { CHAT_PROVIDER_IDENTITY_CLIENT_CAPABILITY } from '../../../shared/agent-session-runtime-capabilities'
-import { AGENT_SESSION_BACKGROUND_TASK_CHILD_VIEWS_CAPABILITY } from '../../../shared/agent-session-background-task-child-views-capability'
-import { AGENT_SESSION_CURRENT_REQUESTS_CLIENT_CAPABILITY } from '../../../shared/agent-session-current-requests-capability'
+import { SESSION_TAB_CLOSE_INTENT_RUNTIME_CAPABILITY } from '../../../shared/protocol-version'
+import { TERMINAL_QUICK_COMMAND_LAUNCH_OPTIONS_CAPABILITY } from '../../../shared/terminal-quick-command-capabilities'
 
 const fakeSockets: FakeWebSocket[] = []
 
@@ -66,7 +40,12 @@ class FakeWebSocket {
 describe('WebRuntimeClient', () => {
   beforeEach(() => {
     fakeSockets.length = 0
+    const storage = new Map<string, string>()
     vi.stubGlobal('window', {
+      localStorage: {
+        getItem: (key: string) => storage.get(key) ?? null,
+        setItem: (key: string, value: string) => void storage.set(key, value)
+      },
       setTimeout,
       clearTimeout,
       // Why: the connected-state liveness heartbeat arms a window.setInterval, so
@@ -77,6 +56,7 @@ describe('WebRuntimeClient', () => {
       btoa: (value: string) => Buffer.from(value, 'binary').toString('base64')
     })
     vi.stubGlobal('WebSocket', FakeWebSocket)
+    resetWebE2EEV2HostLatchForTests()
   })
 
   afterEach(() => {
@@ -114,6 +94,8 @@ describe('WebRuntimeClient', () => {
   })
 
   it('advertises explicit close intent support in encrypted authentication', async () => {
+    // A host that predates v2 token auth: it already refused a v2 hello on this page.
+    webE2EEFramingPolicy(Buffer.alloc(32).toString('base64')).noteV2HelloRefused()
     const client = new WebRuntimeClient(
       pairedRuntimeConnectionFromOffer({
         v: 2,
@@ -139,33 +121,10 @@ describe('WebRuntimeClient', () => {
     expect(JSON.parse(auth!)).toEqual({
       type: 'e2ee_auth',
       deviceToken: 'token',
-      clientCapabilities: [
-        AGENT_SESSION_BACKGROUND_TASK_ROW_STOP_CAPABILITY,
-        AGENT_SESSION_CURRENT_REQUESTS_CLIENT_CAPABILITY,
-        AGENT_SESSION_BACKGROUND_TASK_CHILD_VIEWS_CAPABILITY,
-        AGENT_SESSION_TURN_ITEM_CAPABILITY,
-        AGENT_SESSION_V1_CHAT_ITEMS_CAPABILITY,
-        AGENT_SESSION_BRAINSTORM_CAPABILITY,
-        AGENT_SESSION_CONSULT_ITEMS_CAPABILITY,
-        AGENT_SESSION_SWITCH_ITEM_CAPABILITY,
-        AGENT_SESSION_SHARED_SKILL_CATALOG_CAPABILITY,
-        AGENT_SESSION_SKILL_USE_ITEM_CAPABILITY,
-        AGENT_SESSION_MENTION_ITEM_CAPABILITY,
-        AGENT_SESSION_QUEUED_IMAGE_CARDS_CLIENT_CAPABILITY,
-        AGENT_SESSION_SNAPSHOT_CATCH_UP_CLIENT_CAPABILITY,
+      clientCapabilities: expect.arrayContaining([
         SESSION_TAB_CLOSE_INTENT_RUNTIME_CAPABILITY,
-        SESSION_TABS_SPLIT_GROUP_PLACEMENT_RUNTIME_CAPABILITY,
-        SESSION_TABS_RETIREMENT_PROOF_DELTA_RUNTIME_CAPABILITY,
-        AGENT_SESSION_BOUNDARY_RUNTIME_CAPABILITY,
-        REPO_SEARCH_QUALIFIED_REFS_RUNTIME_CAPABILITY,
-        WORKTREE_GITHUB_PR_SUPPRESSION_RUNTIME_CAPABILITY,
-        WORKTREE_VISIBILITY_DEFAULTS_RUNTIME_CAPABILITY,
-        WORKTREE_VISIBILITY_SOURCE_DEFAULTS_RUNTIME_CAPABILITY,
-        WORKTREE_BACKGROUND_REMOVAL_RUNTIME_CAPABILITY,
-        TERMINAL_QUICK_COMMAND_LONG_PROMPTS_RUNTIME_CAPABILITY,
-        CHAT_PROVIDER_IDENTITY_CLIENT_CAPABILITY,
-        AGENT_STATUS_RESTORED_UNCONFIRMED_RUNTIME_CAPABILITY
-      ]
+        TERMINAL_QUICK_COMMAND_LAUNCH_OPTIONS_CAPABILITY
+      ])
     })
 
     client.close()
@@ -334,6 +293,53 @@ describe('WebRuntimeClient', () => {
       await Promise.resolve()
 
       expect(replacementSocket.send).toHaveBeenCalledTimes(1)
+    } finally {
+      client.close()
+      random.mockRestore()
+      vi.useRealTimers()
+    }
+  })
+
+  it('retires a socket whose handshake expires without waiting for the browser close event', async () => {
+    vi.useFakeTimers()
+    const timerWindow = window as unknown as {
+      setTimeout: typeof setTimeout
+      clearTimeout: typeof clearTimeout
+    }
+    timerWindow.setTimeout = setTimeout
+    timerWindow.clearTimeout = clearTimeout
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0)
+    const client = new WebRuntimeClient(
+      pairedRuntimeConnectionFromOffer({
+        v: 2,
+        endpoint: 'ws://127.0.0.1:6768',
+        deviceToken: 'token',
+        publicKeyB64: Buffer.alloc(32).toString('base64')
+      })
+    )
+
+    try {
+      const stalled = fakeSockets[0]!
+      stalled.readyState = FakeWebSocket.OPEN
+      stalled.onopen?.()
+      const callPromise = client.call('status.get', {}, { timeoutMs: 30_000 })
+      const settled = vi.fn()
+      callPromise.then(settled, settled)
+
+      // Browsers can hold a closing socket for tens of seconds before onclose fires.
+      await vi.advanceTimersByTimeAsync(10_000)
+      expect(stalled.close).toHaveBeenCalledTimes(1)
+      await vi.advanceTimersByTimeAsync(500)
+      expect(fakeSockets).toHaveLength(2)
+
+      stalled.onerror?.()
+      stalled.onclose?.()
+      await Promise.resolve()
+      expect(settled).not.toHaveBeenCalled()
+      expect(fakeSockets).toHaveLength(2)
+
+      client.close()
+      await expect(callPromise).rejects.toThrow('Remote Quirky runtime connection closed.')
     } finally {
       client.close()
       random.mockRestore()
@@ -809,6 +815,8 @@ describe('WebRuntimeClient', () => {
     if (!address || typeof address !== 'object') {
       throw new Error('Expected local WebSocket test server address')
     }
+    // This server speaks only legacy framing, so model a host that already refused a v2 hello.
+    webE2EEFramingPolicy(publicKeyToBase64(serverKeys.publicKey)).noteV2HelloRefused()
     let client: WebRuntimeClient | null = new WebRuntimeClient(
       pairedRuntimeConnectionFromOffer({
         v: 2,

@@ -6,6 +6,7 @@ import {
 import type { SshManagedServerStatus } from '../../../shared/ssh-types'
 import { translate } from '@/i18n/i18n'
 import { isPairedWebClientWindow } from '@/lib/desktop-window-chrome'
+import { NODE_DIST_MIRROR_SETTINGS_TARGET_ID } from '@/lib/settings-navigation-types'
 import { useAppStore } from '@/store'
 import {
   isSshConnectInFlight,
@@ -59,15 +60,14 @@ export function readNodeDistMirrorDialogTarget(data: Record<string, unknown>): s
   return typeof data.targetId === 'string' && data.targetId ? data.targetId : null
 }
 
-// Why a search, not a scroll target: it also opens the collapsed fields when only the environment
-// variable set the mirror.
 function openNodeDistMirrorSettings(): void {
-  const { openSettingsPage, openSettingsTarget, setSettingsSearchQuery } = useAppStore.getState()
+  const { openSettingsPage, openSettingsTarget } = useAppStore.getState()
   openSettingsPage()
-  openSettingsTarget({ pane: 'advanced', repoId: null })
-  setSettingsSearchQuery(
-    translate('auto.components.settings.general.search.nodeDistMirror', 'mirror')
-  )
+  openSettingsTarget({
+    pane: 'advanced',
+    repoId: null,
+    sectionId: NODE_DIST_MIRROR_SETTINGS_TARGET_ID
+  })
 }
 
 export type SaveNodeDistMirrorResult =

@@ -94,6 +94,9 @@ type VerificationDeps = TerminateDeps & {
   keepAlive?: boolean
   /** Revalidate identities before signaling; used by Claude's close proof. */
   requireIdentityBeforeSignal?: boolean
+  /** An interactive shell ignores SIGTERM, so once nothing else from the snapshot lives it gets the SIGHUP a closing
+   * terminal sends. Needs requireIdentityBeforeSignal, which records the fresh absences that wait relies on. */
+  shellPid?: number
 }
 
 /**
@@ -123,6 +126,7 @@ export async function terminateDescendantSnapshotWithVerdict(
   const deadline = Date.now() + verifyMs
   const forced = new Set<number>()
   const signalled = new Set<number>()
+  let shellHungUp = false
   const missingObservations = new Map(snapshot.descendants.map((row) => [row.pid, 0]))
   // The snapshot is itself a table read that saw each target alive. An absence is evidence only
   // from a read that started after the target was last seen: a shared or in-flight read begun
@@ -148,8 +152,10 @@ export async function terminateDescendantSnapshotWithVerdict(
       }
     }
   }
-  const provenAbsent = (): boolean =>
-    snapshot.descendants.every((row) => (missingObservations.get(row.pid) ?? 0) >= 2)
+  const absentExcept = (freshAbsences: number, exceptPid?: number): boolean =>
+    snapshot.descendants.every(
+      (row) => row.pid === exceptPid || (missingObservations.get(row.pid) ?? 0) >= freshAbsences
+    )
   if (!deps.requireIdentityBeforeSignal) {
     for (const row of snapshot.descendants) {
       sendSignal(row.pid, 'SIGTERM')
@@ -180,7 +186,7 @@ export async function terminateDescendantSnapshotWithVerdict(
         // snapshotted descendants already exited or were replaced. Signalling
         // those old numeric pids would be unsafe. Every identity needs two
         // absences from reads that started after it was last seen.
-        if (deps.requireIdentityBeforeSignal && !provenAbsent()) {
+        if (deps.requireIdentityBeforeSignal && !absentExcept(2)) {
           await waitForDelay(50, deps.keepAlive)
           continue
         }
@@ -191,6 +197,18 @@ export async function terminateDescendantSnapshotWithVerdict(
           sendSignal(row.pid, 'SIGTERM')
           signalled.add(row.pid)
         }
+      }
+      // The shell forwards SIGHUP to its jobs, so wait until a fresh read shows the rest gone; they keep their grace.
+      // One absence suffices: only macOS login(1) shells get a shellPid, and macOS ps reads one sysctl snapshot.
+      if (
+        deps.requireIdentityBeforeSignal &&
+        !shellHungUp &&
+        live.length === 1 &&
+        live[0].pid === deps.shellPid &&
+        absentExcept(1, deps.shellPid)
+      ) {
+        sendSignal(live[0].pid, 'SIGHUP')
+        shellHungUp = true
       }
       if (Date.now() >= deadline - verifyMs + graceMs) {
         const pending = live.filter((row) => !forced.has(row.pid))
@@ -245,7 +263,7 @@ export async function terminateDescendantSnapshotWithVerdict(
   }
   if (deps.requireIdentityBeforeSignal) {
     recordIdentityObservation(finalCapture, finalLive)
-    return provenAbsent() ? 'exited' : 'unverifiable'
+    return absentExcept(2) ? 'exited' : 'unverifiable'
   }
   return 'exited'
 }

@@ -21,7 +21,16 @@ import { AgentDetectionCatalog } from './AgentDetectionCatalog'
 import type { AgentCatalogRowProps } from './AgentCatalogRow'
 import { HostAgentEnvironmentEditor } from './HostAgentEnvironmentEditor'
 import { buildCodexSessionSourceHomeControl } from './codex-session-source-home-control'
+import { SearchableSetting } from './SearchableSetting'
+import { SettingsSwitchRow } from './SettingsFormControls'
 import { translate } from '@/i18n/i18n'
+import AgentLaunchPicker from '@/components/agent/AgentLaunchPicker'
+import {
+  normalizeAgentLaunchDefault,
+  AGENT_LAUNCH_PICKER_RUNTIME_CAPABILITY
+} from '../../../../shared/agent-launch-picker-defaults'
+import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/structured-agent-session-host-capability'
+import { getAgentSessionOptionLaunchCatalog } from '../../../../shared/agent-session-option-launch'
 
 export type AgentPermissionsRenderer = (props: AgentPermissionsSettingProps) => React.ReactNode
 
@@ -49,6 +58,12 @@ export function AgentLaunchSettingsCatalog({
     updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
   }
 }): React.JSX.Element {
+  const modelDefaultsSupported = useStructuredAgentSessionHostCapabilityState(
+    detectionTarget.kind === 'runtime'
+      ? { kind: 'environment', environmentId: detectionTarget.environmentId }
+      : null,
+    AGENT_LAUNCH_PICKER_RUNTIME_CAPABILITY
+  )
   const {
     detectedIds: detected,
     detectionFailed,
@@ -100,6 +115,26 @@ export function AgentLaunchSettingsCatalog({
     argsOverride: resolveTuiAgentLaunchArgs(agent.id, settings.agentDefaultArgs),
     envOverride: local ? resolveTuiAgentLaunchEnv(agent.id, local.settings.agentDefaultEnv) : {},
     permission: permissions.rows.get(agent.id),
+    modelDefault:
+      isDetected &&
+      getAgentSessionOptionLaunchCatalog(agent.id) &&
+      (local || modelDefaultsSupported === 'supported') ? (
+        <AgentLaunchPicker
+          fixedAgent
+          hideMode
+          target={detectionTarget}
+          value={{ agent: agent.id, overrides: settings.agentLaunchDefaults?.[agent.id] }}
+          ariaLabel={`${agent.label} default model and effort`}
+          triggerClassName="max-w-56"
+          onValueChange={({ overrides }) =>
+            save({
+              type: 'model-default',
+              agent: agent.id,
+              value: normalizeAgentLaunchDefault(overrides) ?? null
+            })
+          }
+        />
+      ) : undefined,
     onSetDefault: () =>
       setDefaultAgent(!chatDefault && settings.defaultTuiAgent === agent.id ? 'blank' : agent.id),
     onSetEnabled: (enabled) => save({ type: 'availability', agent: agent.id, enabled }),
@@ -136,6 +171,21 @@ export function AgentLaunchSettingsCatalog({
         ? buildCodexSessionSourceHomeControl(local.settings, local.updateSettings)
         : undefined
   })
+  const historySharing = settings.codexShareHistoryAcrossAccounts
+  const historyLabel = translate(
+    'settings.agents.codexHistorySharing.title',
+    'Share Codex history across accounts'
+  )
+  const historyDescription =
+    historySharing === undefined
+      ? translate(
+          'settings.agents.codexHistorySharing.updateHost',
+          'Update this host to change how it shares Codex history.'
+        )
+      : translate(
+          'settings.agents.codexHistorySharing.description',
+          'Makes conversations resumable from other Codex accounts on this host. Turning it off leaves existing history in place.'
+        )
   return (
     <>
       <AgentDefaultSetting
@@ -159,6 +209,22 @@ export function AgentLaunchSettingsCatalog({
         }
         onSetDefault={setDefaultAgent}
       />
+      <SearchableSetting
+        id="codex-history-sharing"
+        title={historyLabel}
+        description={historyDescription}
+        keywords={['Codex', 'history', 'share', 'accounts']}
+      >
+        <SettingsSwitchRow
+          label={historyLabel}
+          description={historyDescription}
+          checked={historySharing === true}
+          disabled={historySharing === undefined}
+          onChange={() =>
+            save({ type: 'codex-history-sharing', enabled: historySharing === false })
+          }
+        />
+      </SearchableSetting>
       {renderPermissions({
         mode: permissions.globalMode,
         nonAutoMode: settings.nonAutoPermissionMode,

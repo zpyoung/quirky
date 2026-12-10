@@ -3,6 +3,8 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { FileText, Package, Terminal, Users } from 'lucide-react-native'
 import type { NativeChatPickerItem } from '../../../src/shared/native-chat-picker-items'
 import { colors, peerColors, radii, spacing, typography } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import {
   mobileSkillRowMarkers,
   type MobileComposerMenuNotes,
@@ -46,6 +48,7 @@ export function MobileNativeChatComposerMenu({
   notes?: MobileComposerMenuNotes
   onPick: (row: ComposerMenuRow) => void
 }): React.JSX.Element {
+  useMobileColorScheme()
   return (
     <View style={styles.card}>
       <ScrollView keyboardShouldPersistTaps="always" style={styles.scroll}>
@@ -92,6 +95,7 @@ function PeerMenuRow({
   row: MobilePeerMenuRow
   onPick: (row: ComposerMenuRow) => void
 }): React.JSX.Element {
+  useMobileColorScheme()
   if (row.kind === 'peer-note') {
     return <Text style={styles.peerNote}>{row.text}</Text>
   }
@@ -144,6 +148,7 @@ function MenuRow({
   row: Exclude<ComposerMenuRow, MobilePeerMenuRow>
   onPick: (row: ComposerMenuRow) => void
 }): React.JSX.Element {
+  useMobileColorScheme()
   const [showClashPaths, setShowClashPaths] = useState(false)
   const Icon = row.kind === 'skill' ? Package : row.kind === 'command' ? Terminal : FileText
   const description = row.kind === 'file' ? null : row.description
@@ -207,7 +212,7 @@ function MenuRow({
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   card: {
     marginHorizontal: 10,
     marginBottom: spacing.sm,
@@ -341,4 +346,4 @@ const styles = StyleSheet.create({
     fontSize: typography.metaSize,
     lineHeight: 17
   }
-})
+}))

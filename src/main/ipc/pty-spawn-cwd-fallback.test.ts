@@ -155,7 +155,6 @@ describe('registerPtyHandlers', () => {
       cols: 80,
       rows: 24,
       cwd: missingCwd,
-      cwdFallback: 'worktree',
       worktreeId: `repo-1::${worktreePath}`
     })) as { startupCwdFallback?: { kind: string; cwd: string } }
 

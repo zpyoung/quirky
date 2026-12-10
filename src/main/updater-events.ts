@@ -8,9 +8,25 @@ import {
 import { compareVersions } from './updater-fallback'
 import type { UpdaterHandlerContext } from './updater-handler-context'
 import { recordUpdaterLifecycle } from './updater-lifecycle-diagnostics'
+import { PROTOCOL_VERSION } from './daemon/daemon-protocol-version'
 
 const AUTO_UPDATE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000
 const AUTO_UPDATE_RETRY_INTERVAL_MS = 60 * 60 * 1000
+
+function hasOlderDaemonProtocol(info: { version: string }, validatedLocalBuild: boolean): boolean {
+  const vendor = 'vendor' in info ? info.vendor : undefined
+  if (vendor && typeof vendor === 'object' && 'daemonProtocolVersion' in vendor) {
+    const protocol = vendor.daemonProtocolVersion
+    return (
+      typeof protocol !== 'number' || !Number.isSafeInteger(protocol) || protocol < PROTOCOL_VERSION
+    )
+  }
+  // Older published builds predate the stamp, so a pinned rollback cannot prove compatibility.
+  return !validatedLocalBuild && compareVersions(info.version, app.getVersion()) < 0
+}
+
+const OLDER_DAEMON_UPDATE_ERROR =
+  'This build may use an older terminal service and leave open terminals and chats behind. Choose a newer build.'
 
 function shouldIgnoreDownloadedUpdateEvent(
   status: UpdateStatus,
@@ -67,6 +83,26 @@ export function registerAutoUpdaterHandlers({
   setAvailableVersion,
   setUserInitiatedCheck
 }: UpdaterHandlerContext): void {
+  function holdDaemonDowngrade(info: { version: string }, userInitiated: boolean): boolean {
+    if (!hasOlderDaemonProtocol(info, isLocalBuildCheck())) {
+      return false
+    }
+    console.warn(`[updater] Held ${info.version}: older or unverified terminal daemon protocol`)
+    clearAvailableUpdateContext()
+    if (!isLocalBuildCheck() && !isPinnedBuildCheck()) {
+      scheduleAutomaticUpdateCheck(AUTO_UPDATE_RETRY_INTERVAL_MS)
+    }
+    if (userInitiated) {
+      sendErrorStatus(OLDER_DAEMON_UPDATE_ERROR, true)
+    } else {
+      sendStatus({ state: 'not-available' })
+    }
+    if (isLocalBuildCheck() || isPinnedBuildCheck()) {
+      restoreReleaseUpdateSource()
+    }
+    return true
+  }
+
   registerMacUpdaterEvents({
     getCurrentStatus,
     hasInstallableDownloadedVersion,
@@ -121,6 +157,9 @@ export function registerAutoUpdaterHandlers({
         }
       }
       sendStatus({ state: 'not-available', userInitiated: wasUserInitiated || undefined })
+      return
+    }
+    if (holdDaemonDowngrade(info, wasUserInitiated)) {
       return
     }
 
@@ -221,6 +260,9 @@ export function registerAutoUpdaterHandlers({
     ) {
       clearAvailableUpdateContext()
       sendStatus({ state: 'not-available' })
+      return
+    }
+    if (holdDaemonDowngrade(info, true)) {
       return
     }
     const macInstallerReady = process.platform === 'darwin' ? isMacInstallerReady() : true

@@ -166,12 +166,41 @@ describe('applyTerminalAppearance theme assignment', () => {
       settings,
       true,
       new Map(),
-      new Map(),
       'false',
       new Map(),
       new Map()
     )
   }
+
+  it('paints terminal opacity only at the split root while an image is active', () => {
+    const pane = makePane(1)
+    const manager = makeManager([pane])
+    const settings = {
+      ...getDefaultSettings('/tmp'),
+      terminalBackgroundOpacity: 0.5,
+      terminalColorOverrides: { background: '#123456' }
+    }
+    const applyBackdrop = (active: boolean): void => {
+      applyTerminalAppearance(
+        manager,
+        settings,
+        true,
+        new Map(),
+        'false',
+        new Map(),
+        new Map(),
+        active
+      )
+    }
+
+    applyBackdrop(true)
+    expect(pane.terminal.options.theme?.background).toBe('rgba(18, 52, 86, 0)')
+    expect(manager.setPaneStyleOptions).toHaveBeenLastCalledWith(
+      expect.objectContaining({ splitBackground: 'rgba(18, 52, 86, 0.5)' })
+    )
+    applyBackdrop(false)
+    expect(pane.terminal.options.theme?.background).toBe('rgba(18, 52, 86, 0.5)')
+  })
 
   it('keeps options.theme identity across attribute-neutral applies (font size tweak)', () => {
     const pane = makePane(1)
@@ -436,16 +465,7 @@ describe('publishTerminalViewAttributesAtAppStart', () => {
         setPaneInlineImagesEnabled: vi.fn(),
         setPaneStyleOptions: vi.fn()
       } as unknown as PaneManager
-      applyTerminalAppearance(
-        manager,
-        settings,
-        true,
-        new Map(),
-        new Map(),
-        'false',
-        new Map(),
-        new Map()
-      )
+      applyTerminalAppearance(manager, settings, true, new Map(), 'false', new Map(), new Map())
       expect(publishMock).toHaveBeenCalledTimes(1)
     } finally {
       delete (globalThis as { window?: unknown }).window

@@ -17,6 +17,8 @@ import {
   pickerExecutionHosts
 } from '../../../../shared/managed-quirkyd-execution-host'
 import { translate } from '@/i18n/i18n'
+import { extractIpcErrorMessage } from '@/lib/ipc-error'
+import { toastSshConnectFailure } from '@/ssh/ssh-connect-failure-toast'
 import { isWebClientLocation } from '@/lib/web-client-location'
 
 export function useAddRepoHostSelection({
@@ -31,6 +33,7 @@ export function useAddRepoHostSelection({
 }): {
   hostOptions: ReturnType<typeof useSidebarHostScopeOptions>['hostOptions']
   selectedHostId: ExecutionHostId | null
+  hostSelectionReady: boolean
   /** The host the picker shows: the chosen one, even while it is still coming up. */
   displayedHostId: ExecutionHostId | null
   selectedParsedHost: ReturnType<typeof parseExecutionHostId>
@@ -68,6 +71,7 @@ export function useAddRepoHostSelection({
   const [selectedAddProjectHostId, setSelectedAddProjectHostId] =
     useState<ExecutionHostId>(LOCAL_EXECUTION_HOST_ID)
   const [hostSelectorOpen, setHostSelectorOpen] = useState(false)
+  const [hostSelectionReady, setHostSelectionReady] = useState(false)
   const previousOpenRef = useRef(false)
   const pairedWebRuntimeHost = isWebClient
     ? selectableHostOptions.find((host) => host.kind === 'runtime' && canSelectAddRepoHost(host))
@@ -122,6 +126,7 @@ export function useAddRepoHostSelection({
       setHostSelectorOpen(false)
     }
     previousOpenRef.current = isOpen
+    setHostSelectionReady(isOpen)
   }, [
     hostOptions,
     isOpen,
@@ -199,29 +204,23 @@ export function useAddRepoHostSelection({
         setStep('add')
         setHostSelectorOpen(false)
       } catch (err) {
-        setSshConnectionState(
-          parsed.targetId,
-          previousState ?? {
+        const fallback = translate(
+          'auto.components.sidebar.useAddRepoHostSelection.connectionFailed',
+          'SSH connection failed.'
+        )
+        // main publishes the failure and its reason; only replace our own optimistic row
+        if (
+          useAppStore.getState().sshConnectionStates.get(parsed.targetId)?.status === 'connecting'
+        ) {
+          setSshConnectionState(parsed.targetId, {
             targetId: parsed.targetId,
-            status: 'disconnected',
-            error:
-              err instanceof Error
-                ? err.message
-                : translate(
-                    'auto.components.sidebar.useAddRepoHostSelection.connectionFailed',
-                    'SSH connection failed.'
-                  ),
-            reconnectAttempt: 0
-          }
-        )
-        toast.error(
-          err instanceof Error
-            ? err.message
-            : translate(
-                'auto.components.sidebar.useAddRepoHostSelection.connectionFailed',
-                'SSH connection failed.'
-              )
-        )
+            status: 'error',
+            error: extractIpcErrorMessage(err, fallback),
+            reconnectAttempt: previousState?.reconnectAttempt ?? 0,
+            remotePlatform: previousState?.remotePlatform
+          })
+        }
+        toastSshConnectFailure(parsed.targetId, err, fallback)
       }
     },
     [selectableHostOptions, setSshConnectionState, setStep, sshConnectionStates]
@@ -230,6 +229,7 @@ export function useAddRepoHostSelection({
   return {
     hostOptions: selectableHostOptions,
     selectedHostId,
+    hostSelectionReady: isOpen && hostSelectionReady,
     displayedHostId,
     selectedParsedHost,
     hostSelectorOpen,

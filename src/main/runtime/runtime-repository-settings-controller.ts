@@ -29,6 +29,7 @@ type RuntimeRepositorySettingsDependencies = {
   invalidateResolvedWorktrees: () => void
   invalidateWorktreeScan: (repoId: string) => void
   notifyReposChanged: () => void
+  notifyWorktreesChanged?: (repoId: string, options: { invalidateGitScans: false }) => void
   withCatalogRemoval?: LedgerCatalogRemoval
 }
 
@@ -45,6 +46,7 @@ type RepositoryUpdates = Partial<
     | 'worktreeBasePath'
     | 'kind'
     | 'symlinkPaths'
+    | 'dictationTerms'
     | 'issueSourcePreference'
     | 'defaultJiraProject'
     | 'externalWorktreeVisibility'
@@ -52,15 +54,28 @@ type RepositoryUpdates = Partial<
     | 'externalWorktreeInboxBaselinePaths'
     | 'importedExternalWorktreePaths'
     | 'agentWorktreeVisibility'
+    | 'customWorktreeVisibilitySources'
+    | 'worktreeVisibilitySourcePreferences'
     | 'projectGroupId'
     | 'projectGroupOrder'
   >
 > & {
   sourceControlAi?: Repo['sourceControlAi'] | null
+  workspaceCleanupPolicy?: Repo['workspaceCleanupPolicy'] | null
   externalWorktreeDiscoverySuppressedAt?: Repo['externalWorktreeDiscoverySuppressedAt'] | null
+  hiddenAt?: number | null
   /** Only `null` clears; `omitUndefined` drops a stripped (undefined) field so it never unbinds. */
   ghAccount?: GhAccountBinding | null
 }
+
+const WORKTREE_VISIBILITY_INPUTS = [
+  'externalWorktreeVisibility',
+  'importedExternalWorktreePaths',
+  'agentWorktreeVisibility',
+  'worktreeBasePath',
+  'customWorktreeVisibilitySources',
+  'worktreeVisibilitySourcePreferences'
+] as const satisfies readonly (keyof RepositoryUpdates)[]
 
 function omitUndefined<T extends Record<string, unknown>>(value: T): Partial<T> {
   return Object.fromEntries(
@@ -128,6 +143,9 @@ export class RuntimeRepositorySettingsController {
       this.deps.invalidateWorktreeScan(repo.id)
     }
     this.deps.notifyReposChanged()
+    if (WORKTREE_VISIBILITY_INPUTS.some((key) => key in updates)) {
+      this.deps.notifyWorktreesChanged?.(repo.id, { invalidateGitScans: false })
+    }
     return updated
   }
 

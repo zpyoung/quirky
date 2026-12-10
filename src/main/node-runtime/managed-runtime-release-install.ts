@@ -16,6 +16,7 @@ import {
   type ManagedRuntimeMember,
   type ManagedRuntimePin
 } from './managed-runtime-release'
+import { ManagedRuntimeVersionCheckError } from './managed-runtime-version-check'
 import { verifyFileSha256 } from './pinned-runtime-materializer'
 import { extractPinnedZipMembers } from './pinned-zip-members'
 import {
@@ -183,6 +184,9 @@ export function installFailureText(label: string, error: unknown, deadline: Abor
   const message = error instanceof Error ? error.message : String(error)
   if (deadline.aborted) {
     return `Installing ${label} took longer than 45 minutes. Try again.`
+  }
+  if (error instanceof Error && error.cause instanceof ManagedRuntimeVersionCheckError) {
+    return `${label} couldn't start on this host, so this release wasn't installed. ${error.cause.message}`
   }
   return isChecksumMismatch(error)
     ? `The ${label} download did not match the SHA-256 its publisher listed for this release, so nothing was installed.`

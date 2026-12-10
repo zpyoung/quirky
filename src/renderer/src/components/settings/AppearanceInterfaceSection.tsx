@@ -1,7 +1,7 @@
 import type React from 'react'
 
 import type { GlobalSettings } from '../../../../shared/global-settings-types'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select'
+import { SettingsLanguagePicker } from './SettingsLanguagePicker'
 import { UIZoomControl } from './UIZoomControl'
 import { SearchableSetting } from './SearchableSetting'
 import { AppearanceAdvancedDisclosure } from './AppearanceAdvancedDisclosure'
@@ -24,15 +24,12 @@ import {
   getTypographyEntries,
   getZoomEntries
 } from './appearance-search'
-import {
-  getUiLanguageChoiceLabel,
-  SHOW_UI_LANGUAGE_SETTING,
-  UI_LANGUAGE_CHOICES
-} from '@/i18n/supported-languages'
+import { AppThemeSetting } from './AppThemeSetting'
+import { AppThemeBackgroundSetting } from './AppThemeBackgroundSetting'
+import { getAppThemeEntries } from './app-theme-search'
+import { SHOW_UI_LANGUAGE_SETTING } from '@/i18n/supported-languages'
 import { translate } from '@/i18n/i18n'
-import type { UiLanguage } from '../../../../shared/ui-language'
 import { matchesSettingsSearch, normalizeSettingsSearchQuery } from './settings-search'
-import { usePluginLanguagePacks } from '@/store/plugin-language-packs'
 
 type AppearanceInterfaceSectionProps = {
   settings: GlobalSettings
@@ -56,7 +53,6 @@ export function AppearanceInterfaceSection({
   forceVisiblePrimary = false
 }: AppearanceInterfaceSectionProps): React.JSX.Element {
   const searchQuery = useAppStore((state) => state.settingsSearchQuery)
-  const pluginLanguagePacks = usePluginLanguagePacks()
   const isSearching = normalizeSettingsSearchQuery(searchQuery).length > 0
   const zoomInKeyCombos = useShortcutKeyComboDetails('zoom.in')
   const zoomOutKeyCombos = useShortcutKeyComboDetails('zoom.out')
@@ -113,6 +109,18 @@ export function AppearanceInterfaceSection({
         />
       </SearchableSetting>
 
+      {getAppThemeEntries().map((entry) => (
+        <AppThemeSetting
+          key={entry.mode}
+          entry={entry}
+          settings={settings}
+          updateSettings={updateSettings}
+          forceVisible={forceVisiblePrimary}
+        />
+      ))}
+
+      <AppThemeBackgroundSetting />
+
       {SHOW_UI_LANGUAGE_SETTING ? (
         <SearchableSetting
           title={languageTitle}
@@ -123,26 +131,11 @@ export function AppearanceInterfaceSection({
           <SettingsRow
             label={languageTitle}
             control={
-              <Select
+              <SettingsLanguagePicker
+                label={languageTitle}
                 value={settings.uiLanguage}
-                onValueChange={(value) => updateSettings({ uiLanguage: value as UiLanguage })}
-              >
-                <SelectTrigger size="sm" className="min-w-[220px]" aria-label={languageTitle}>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {UI_LANGUAGE_CHOICES.map((choice) => (
-                    <SelectItem key={choice.value} value={choice.value}>
-                      {getUiLanguageChoiceLabel(choice, translate)}
-                    </SelectItem>
-                  ))}
-                  {pluginLanguagePacks.map((pack) => (
-                    <SelectItem key={pack.id} value={pack.id}>
-                      {pack.locale} — {pack.pluginKey}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                onChange={(uiLanguage) => updateSettings({ uiLanguage })}
+              />
             }
           />
         </SearchableSetting>

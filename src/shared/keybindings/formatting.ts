@@ -9,9 +9,14 @@ import type {
 } from './types'
 import { KEYBINDING_DEFINITIONS, isDigitIndexActionId, isKeybindingActionId } from './definitions'
 import { parseKeybinding } from './parser'
-import { getEffectiveKeybindingsForAction, getEffectiveKeybindingsForDefinition } from './effective'
+import {
+  getEffectiveKeybindingsForAction,
+  getEffectiveKeybindingsForDefinition,
+  keybindingConflictGroups,
+  keybindingMainProcessConflictGroups
+} from './effective'
 import { isDoubleTapBinding } from './normalization'
-import { getKeybindingConflictIdentity, keybindingConflictIdentities } from './matching'
+import { getKeybindingConflictIdentity, keybindingConflictIdentities } from './matching-key'
 
 function formatModifierGlyph(modifier: ModifierToken, isMac: boolean): string {
   switch (modifier) {
@@ -154,16 +159,20 @@ export function findKeybindingConflictsForDefinitions(
       customizedActions.add(actionId)
     }
   }
+  const scopes = new Set(definitions.map((definition) => definition.scope))
   for (const definition of definitions) {
     if (ignoredActionIds.has(definition.id)) {
       continue
     }
-    for (const binding of getEffectiveKeybindingsForDefinition(definition, platform, overrides)) {
-      const groups = new Set([definition.conflictGroup ?? definition.scope])
-      if (definition.conflictGroup) {
-        // Why: native menu accelerators can consume global chords, so check custom bindings against both the menu bucket and scope.
-        groups.add(definition.scope)
-      }
+    for (const binding of getEffectiveKeybindingsForDefinition(
+      definition,
+      platform,
+      overrides,
+      definitions
+    )) {
+      const groups = options.includeMainProcessInterception
+        ? keybindingMainProcessConflictGroups(definition, scopes)
+        : new Set(keybindingConflictGroups(definition))
       for (const group of groups) {
         for (const identity of keybindingConflictIdentities(definition.id, binding, platform)) {
           const conflictKey = `${group}\u0000${identity}`
@@ -183,7 +192,16 @@ export function findKeybindingConflictsForDefinitions(
 
   const seenConflictKeys = new Set<string>()
   return Array.from(owners.values())
-    .filter(({ actionIds }) => actionIds.size > 1 && setIntersects(actionIds, customizedActions))
+    .filter(
+      ({ actionIds }) =>
+        actionIds.size > 1 &&
+        // Why: the two digit ranges may share a modifier on purpose (see tab.selectByIndex's definition).
+        !(
+          options.includeMainProcessInterception &&
+          Array.from(actionIds).every(isDigitIndexActionId)
+        ) &&
+        setIntersects(actionIds, customizedActions)
+    )
     .map(({ binding, actionIds }) => ({
       binding,
       actionIds: Array.from(actionIds)

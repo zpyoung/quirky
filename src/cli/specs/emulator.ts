@@ -4,7 +4,7 @@ import { GLOBAL_FLAGS } from '../args'
 export const EMULATOR_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['emulator', 'list'],
-    summary: 'List available/running emulators (Quirky-managed + raw serve-sim)',
+    summary: "List the worktree's attached emulator sessions (iOS and Android)",
     usage: 'quirky emulator list [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'worktree']
   },
@@ -30,7 +30,7 @@ export const EMULATOR_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['emulator', 'type'],
-    summary: 'Type text (US ASCII only)',
+    summary: 'Type text (iOS: any text; Android: US ASCII)',
     usage: 'quirky emulator type <text> [--device <id>] [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'text', 'device', 'emulator', 'worktree'],
     positionalArgs: ['text']

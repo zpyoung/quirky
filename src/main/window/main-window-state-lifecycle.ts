@@ -15,10 +15,17 @@ export type MainWindowStateLifecycle = {
 export function installMainWindowStateLifecycle(args: {
   mainWindow: BrowserWindow
   revealOnDidFinishLoad: boolean
+  revealInBackground?: boolean
   savedMaximized: boolean
   store: Store | null
 }): MainWindowStateLifecycle {
-  const { mainWindow, revealOnDidFinishLoad, savedMaximized, store } = args
+  const {
+    mainWindow,
+    revealOnDidFinishLoad,
+    revealInBackground = false,
+    savedMaximized,
+    store
+  } = args
   mainWindow.webContents.on('dom-ready', () => {
     const level = store?.getUI().uiZoomLevel ?? 0
     mainWindow.webContents.setZoomLevel(level)
@@ -60,6 +67,14 @@ export function installMainWindowStateLifecycle(args: {
 
     // Why: headless E2E keeps the window off screen entirely (Playwright drives via CDP).
     if (isWindowlessLaunch()) {
+      return
+    }
+    if (revealInBackground) {
+      // Maximizing a hidden window shows it active, so reveal it inactive first.
+      mainWindow.showInactive()
+      if (savedMaximized) {
+        mainWindow.maximize()
+      }
       return
     }
     if (savedMaximized) {

@@ -2,11 +2,11 @@
  * The AutomationService a runtime host executes schedules with. Shared by Electron startup and
  * quirkyd so both hosts dispatch through the same headless path.
  */
-import type { ClaudeUsageStore } from '../claude-usage/store'
-import type { CodexUsageStore } from '../codex-usage/store'
+import type { AutomationUsageClient } from '../usage/usage-service-protocol'
 import type { Store } from '../persistence'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { AutomationService } from './service'
+import { automationChatDispatcher, observeAutomationChatTurn } from './automation-chat-run'
 import { createHeadlessRunTerminalRetention } from './headless-run-terminal-retention'
 import {
   getTuiAgentDetectCommands,
@@ -27,8 +27,8 @@ const MAX_REMEMBERED_LAUNCHES = 256
 export function createRuntimeAutomationService(input: {
   store: Store
   runtime: QuirkyRuntimeService
-  claudeUsage?: ClaudeUsageStore
-  codexUsage?: CodexUsageStore
+  claudeUsage?: AutomationUsageClient
+  codexUsage?: AutomationUsageClient
   /** A server process: it executes remote_host_service-owned schedules and dispatches headlessly. */
   headless: boolean
   isHostQuitting?: () => boolean
@@ -50,9 +50,14 @@ export function createRuntimeAutomationService(input: {
       ...observer,
       // This host's own launch handle first: it names the run's terminal without a lookup.
       resolveRunTerminal: (run) =>
-        (run.terminalPaneKey ? launchedHandles.get(run.terminalPaneKey) : undefined) ??
-        observer.resolveRunTerminal(run),
+        run.sessionKind === 'chat'
+          ? run.chatSessionId
+          : ((run.terminalPaneKey ? launchedHandles.get(run.terminalPaneKey) : undefined) ??
+            observer.resolveRunTerminal(run)),
       observeCompletion: async (handle, options) => {
+        if (options.run?.sessionKind === 'chat') {
+          return observeAutomationChatTurn(handle, options.run.chatMessageId, options.signal)
+        }
         const observation = await observer.observeCompletion(handle, options)
         if (options.run && observation.error === AGENT_HOOKS_REVIEW_BLOCKED_ERROR) {
           const markDispatchResult = service.markDispatchResult.bind(service)
@@ -70,6 +75,7 @@ export function createRuntimeAutomationService(input: {
     isHostQuitting: input.isHostQuitting,
     wakeSettled: () => automationSystemSettled(),
     allowRemoteHostScheduling: input.headless,
+    chatDispatcher: automationChatDispatcher(runtime, () => store.getSettings()),
     headlessDispatcher: input.headless
       ? async (request) => {
           const { terminalHandle, ...launch } = await launchHeadlessAutomationAgent(runtime, {

@@ -10,6 +10,7 @@ import type { ProjectGroup } from '../project-group-types'
 import { getLogicalRepoOrderRankById } from '../project-section-order'
 import type { ProjectSectionModel } from '../project-section-grouping'
 import type { Repo } from '../repo-types'
+import { indexHiddenProjects, visibleProjects } from '../hidden-projects'
 import type { ProjectOrderBy } from '../ui-chrome-types'
 import {
   filterFolderWorkspacesFromOtherDevices,
@@ -155,13 +156,16 @@ export function planSidebarFeedRows(
     })
   )
 
+  const hiddenProjects = indexHiddenProjects(repos, defaultHostId)
+  const filterRepoIds = hiddenProjects.filterIds(view.filters.filterRepoIds)
   const visibleWorktrees = selectVisibleSidebarWorktrees({
     rows: allWorktrees,
     ancestorByIdentity,
     rankOf: (worktree) => rankByIdentity.get(getWorktreeHostIdentity(worktree)),
-    filters: view.filters,
+    filters: { ...view.filters, filterRepoIds },
     facts: {
       isArchived: (worktree) => worktree.isArchived,
+      isInHiddenProject: hiddenProjects.isHidden,
       isFolderWorkspace: () => false,
       repoId: (worktree) => worktree.repoId,
       hostId: (worktree) => {
@@ -185,7 +189,7 @@ export function planSidebarFeedRows(
       }
     },
     worktreeLineageById: lineageById,
-    filterRepoIds: view.filters.filterRepoIds,
+    filterRepoIds,
     preserveLineageParentOrder: view.sortBy === 'manual',
     forcedVisibleWorktreeIds: extras.forcedVisibleWorktreeIds
   })
@@ -194,7 +198,9 @@ export function planSidebarFeedRows(
     view.visibleWorkspaceHostIds,
     view.workspaceHostScope
   )
-  const visibleRepos = filterReposForVisibleHosts(repos, visibleHostIdSet, defaultHostId)
+  const visibleRepos = visibleProjects(
+    filterReposForVisibleHosts(repos, visibleHostIdSet, defaultHostId)
+  )
   const hostVisibleFolderWorkspaces = filterFolderWorkspacesForVisibleHosts(
     folderWorkspaces,
     projectGroups,
@@ -214,7 +220,8 @@ export function planSidebarFeedRows(
   )
   const listed = new Set(workspaces.map((entry) => entry.worktree.id))
   const pendingCreations = [...domains.creations].flatMap(([creationId, creation]) =>
-    creation.worktreeId !== undefined && listed.has(creation.worktreeId)
+    hiddenProjects.isHidden(creation) ||
+    (creation.worktreeId !== undefined && listed.has(creation.worktreeId))
       ? []
       : [{ creationId, repoId: creation.repoId }]
   )
@@ -224,7 +231,7 @@ export function planSidebarFeedRows(
     repos: visibleRepos,
     worktreesByRepo,
     visibleWorktrees,
-    filterRepoIds: view.filters.filterRepoIds
+    filterRepoIds
   })
   // The catalog's order, not the feed's repoOrder: only it places a paired server's projects.
   const repoOrder = getLogicalRepoOrderRankById(repos.map((repo) => repo.id))
@@ -249,7 +256,7 @@ export function planSidebarFeedRows(
     hostLabelById: new Map(hostOptions.map((host) => [host.id, host.label])),
     defaultHostId,
     pinnedDisplayPolicy: view.pinnedDisplayPolicy,
-    filterRepoIds: view.filters.filterRepoIds
+    filterRepoIds
   })
   return {
     visibleWorktrees,
@@ -276,8 +283,10 @@ export function renderSidebarFeedRows(
   forceCollapseHosts = false
 ): Pick<SidebarFeedRows, 'rows' | 'sectionRows'> {
   const collapsed = new Set(collapsedGroups)
+  const mayDrawHostSections =
+    planned.orderedHostOptions.length > 1 && (view.visibleWorkspaceHostIds?.length ?? 0) > 1
   const rows = planned.plan.render(
-    planned.hostScoped ? deferHostSectionCollapse(collapsed) : collapsed
+    planned.hostScoped ? deferHostSectionCollapse(collapsed, mayDrawHostSections) : collapsed
   )
   const sectioned = addHostSectionRows({
     rows,
@@ -291,7 +300,7 @@ export function renderSidebarFeedRows(
     preferProjectGrouping: true
   })
   const sectionRows = planned.hostScoped
-    ? scopeHostSectionCollapse({ rows: sectioned, collapsedGroups: collapsed })
+    ? scopeHostSectionCollapse({ rows: sectioned, plannedRows: rows, collapsedGroups: collapsed })
     : sectioned
   return { rows, sectionRows }
 }

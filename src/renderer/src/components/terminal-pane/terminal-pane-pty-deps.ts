@@ -37,6 +37,7 @@ export function createTerminalPanePtyDeps(args: {
     cwd: startupCwd,
     startup: deps.startup,
     mountFollowsTerminalPark,
+    forgetPaneScrollback: deps.forgetPaneScrollback,
     paneTransportsRef: deps.paneTransportsRef,
     paneMode2031Ref: deps.paneMode2031Ref,
     paneKittyKeyboardModesRef: deps.paneKittyKeyboardModesRef,
@@ -81,6 +82,7 @@ export function createTerminalPanePtyDeps(args: {
     clearExitedPanePtyLayoutBinding: deps.clearExitedPanePtyLayoutBinding,
     clearExitedPanePtyLayoutBindingForLeaf: deps.clearExitedPanePtyLayoutBindingForLeaf,
     onStartupBound: deps.onStartupBound,
+    refreshMobileOverlays: deps.refreshMobileOverlays,
     deferPtyInput: (paneId, data, forward) => {
       const suppression =
         refs.httpLinkClickFallbackDisposablesRef.current.get(paneId)?.ptyMouseSuppression

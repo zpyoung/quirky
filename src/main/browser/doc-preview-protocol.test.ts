@@ -1,18 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { EventEmitter } from 'node:events'
 
-const mocks = vi.hoisted(() => ({
-  readDocPreviewFile: vi.fn(),
-  installBrowserSessionPartitionPolicies: vi.fn()
-}))
+const mocks = vi.hoisted(() => ({ readDocPreviewFile: vi.fn() }))
 
-function createFakeSession(): {
-  protocol: { isProtocolHandled: () => boolean; handle: ReturnType<typeof vi.fn> }
-  webRequest: { onBeforeRequest: ReturnType<typeof vi.fn> }
-} {
-  return {
+function createFakeSession() {
+  return Object.assign(new EventEmitter(), {
     protocol: { isProtocolHandled: () => false, handle: vi.fn() },
-    webRequest: { onBeforeRequest: vi.fn() }
-  }
+    webRequest: { onBeforeRequest: vi.fn() },
+    setUserAgent: vi.fn(),
+    setPermissionRequestHandler: vi.fn(),
+    setPermissionCheckHandler: vi.fn(),
+    setDisplayMediaRequestHandler: vi.fn()
+  })
 }
 
 // Why one session per partition and a distinct default: installing the handler on the default
@@ -35,10 +34,25 @@ vi.mock('electron', () => ({
   }
 }))
 vi.mock('./doc-preview-file-reader', () => ({ readDocPreviewFile: mocks.readDocPreviewFile }))
-vi.mock('./browser-session-partition-policies', () => ({
-  installBrowserSessionPartitionPolicies: mocks.installBrowserSessionPartitionPolicies
+vi.mock('./browser-manager', () => ({
+  browserManager: {
+    installCertificateRequestGuard: (session: Electron.Session) =>
+      certificates.installSession(session),
+    removeCertificateRequestGuard: (session: Electron.Session) =>
+      certificates.removeSession(session)
+  }
+}))
+vi.mock('./browser-process-user-agent', () => ({
+  getBrowserProcessUserAgentIdentity: () => ({ mode: 'native', userAgent: 'Electron/45' })
+}))
+vi.mock('./browser-webauthn-access', () => ({
+  allowsBrowserWebAuthnPermission: () => false,
+  clearBrowserWebAuthnAccessHandlers: vi.fn(),
+  installBrowserWebAuthnAccessHandlers: vi.fn()
 }))
 
+import { BrowserCertificateRequestGuard } from './browser-certificate-request-guard'
+import { clearBrowserSessionPartitionPolicies } from './browser-session-partition-policies'
 import { protocol } from 'electron'
 import {
   getDocPreviewSession,
@@ -59,6 +73,8 @@ import {
 } from '../../shared/doc-preview-scheme'
 import { setDocPreviewFailureSink } from './doc-preview-failure-notice'
 
+const certificates = new BrowserCertificateRequestGuard({ onBlockedMainFrame: () => {} })
+
 function mintGrant(): ReturnType<typeof mintDocPreviewGrant> {
   return mintDocPreviewGrant({
     owner: { kind: 'ssh', connectionId: 'ssh-1' },
@@ -69,6 +85,7 @@ function mintGrant(): ReturnType<typeof mintDocPreviewGrant> {
 }
 
 beforeEach(() => {
+  clearBrowserSessionPartitionPolicies('quirky-doc-preview', getDocPreviewSession())
   vi.clearAllMocks()
   revokeAllDocPreviewGrants()
   setDocPreviewFailureSink(null)
@@ -260,27 +277,22 @@ describe('installDocPreviewProtocolHandler', () => {
     }
 
     expect(cancelled('https://cdn.example.com/tracker.js')).toBe(true)
+    expect(cancelled('wss://cdn.example.com/socket')).toBe(true)
     expect(cancelled(`quirky-preview://${'a'.repeat(32)}/index.html`)).toBe(false)
-  })
-
-  // Why: preview guests still use the shared installer for certificate, UA, permission and
-  // download hooks, with a stricter decision than ordinary browsing partitions.
-  it('applies the shared browser partition policies to the preview session', () => {
-    installDocPreviewProtocolHandler()
-
-    expect(mocks.installBrowserSessionPartitionPolicies).toHaveBeenCalledWith(
-      expect.objectContaining({ partition: 'quirky-doc-preview' }),
-      expect.anything()
-    )
   })
 
   it('denies downloads and ambient browser permissions on the preview partition', () => {
     installDocPreviewProtocolHandler()
 
-    expect(mocks.installBrowserSessionPartitionPolicies).toHaveBeenCalledWith(expect.anything(), {
-      downloads: 'deny',
-      permissions: 'deny'
-    })
+    const event = { preventDefault: vi.fn() }
+    previewSession.emit('will-download', event, { id: 1 }, { id: 42 })
+    expect(event.preventDefault).toHaveBeenCalled()
+    const check = previewSession.setPermissionCheckHandler.mock.calls.at(-1)?.[0]
+    expect(check(null, 'media', 'https://example.com/', {})).toBe(false)
+    const permission = previewSession.setPermissionRequestHandler.mock.calls.at(-1)?.[0]
+    const reply = vi.fn()
+    permission(null, 'media', reply, {})
+    expect(reply).toHaveBeenCalledWith(false)
   })
 })
 

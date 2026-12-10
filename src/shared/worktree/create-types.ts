@@ -1,7 +1,7 @@
 import type { WorktreeCatalogVersion } from './catalog-version'
 import type { PORT_RANGE_EXHAUSTED_WARNING } from './port-block-types'
 import type { ExecutionHostId } from '../execution-host'
-import type { ArchiveHookOverride } from './archive-hook-removal-gate'
+import type { ArchiveHookOverride, ArchiveHookSkipped } from './archive-hook-removal-gate'
 import type { TaskSourceContext } from '../task-source-context'
 import type { WorkspaceKey } from '../folder-workspace-types'
 import type { TuiAgent } from '../tui-agent'
@@ -40,6 +40,18 @@ export type {
 }
 
 export type SetupDecision = 'inherit' | 'run' | 'skip'
+
+/** The created worktree's shared setup commands, when they differ from what the client approved. */
+export type SetupTrustMismatch = { contentHash: string; scriptContent: string }
+
+/** Run a created worktree's setup and default-tab commands the user approved after its create skipped them. */
+export type RunApprovedWorktreeSetupArgs = { worktreeId: string; approvedSetupHash: string }
+
+export type RunApprovedWorktreeSetupResult =
+  // `unsupported`: the client's host predates the operation.
+  | { status: 'started' | 'not_configured' | 'unsupported' }
+  // The content changed again since the prompt; nothing ran.
+  | { status: 'mismatch'; setupTrustMismatch: SetupTrustMismatch }
 
 export type WorktreeCreateTimingPhase = {
   phase: string
@@ -110,7 +122,10 @@ export type CreateWorktreeArgs = {
    *  name. Used when creating from an existing branch whose local branch name
    *  legitimately contains `/` while the worktree directory must not. */
   branchNameOverride?: string
+  branchIntent?: 'reuse' | 'create-new'
   setupDecision?: SetupDecision
+  /** SHA-256 of the setup trust content the user approved; hosts run shared setup only if the created worktree's matches. Older clients omit it. */
+  approvedSetupHash?: string
   /** Per-create choice; omitted callers use the execution host's saved default. */
   setupOnly?: boolean
   sparseCheckout?: CreateSparseCheckoutRequest
@@ -158,6 +173,7 @@ export type CreateWorktreeProgressEvent = {
   creationId?: string
   phase: 'fetching' | 'creating'
   checkout?: WorktreeCheckoutProgress | null
+  worktreeId?: string
 }
 
 export type AdoptProvisionedRootArgs = CreateWorktreeArgs & {
@@ -189,6 +205,8 @@ export type CreateWorktreeResult = {
     terminalHandle?: string
   }
   defaultTabs?: WorktreeDefaultTabsLaunch
+  /** Setup and default-tab commands were skipped because the created branch's differ from the approved ones. */
+  setupTrustMismatch?: SetupTrustMismatch
   warning?: string
   /** The worktree was created without a port block because the host's range is full. */
   portBlockWarning?: typeof PORT_RANGE_EXHAUSTED_WARNING
@@ -215,19 +233,48 @@ export type WorktreeCreateBaseFallback = {
 export type PreservedWorktreeBranch = {
   branchName: string
   head?: string
+  /** Set when the branch was created to hold a detached checkout's unpushed commits. */
+  reason?: 'detached-commits'
 }
+
+export type WorktreeBranchDeleteOutcome =
+  | 'deleted'
+  | 'skipped'
+  | 'preserved'
+  | 'checked-out'
+  | 'not-found'
+  | 'detached'
 
 export type RemoveWorktreeResult = {
   /** The catalog this removal produced; additive, older hosts omit it. */
   catalogVersion?: WorktreeCatalogVersion
+  /** Whether the worktree's local branch was deleted. Additive, older hosts omit it. */
+  branchDeleted?: boolean
+  /** Why the local branch was deleted or kept. Additive, older hosts omit it. */
+  branchDeleteOutcome?: WorktreeBranchDeleteOutcome
+  /** Non-fatal host warning returned on removal. Additive, older hosts omit it. */
+  warning?: string
+  /** The detached HEAD whose unpushed commits could not be saved on a branch; `warning` holds the
+   *  recovery command. Additive, older hosts omit it. */
+  unsavedDetachedHead?: string
   preservedBranch?: PreservedWorktreeBranch
   nestedPreservedBranches?: (PreservedWorktreeBranch & { worktreeId: string })[]
   /** Present only when a FAILED archive hook was explicitly waived for this removal (#19334). */
   archiveHookOverride?: ArchiveHookOverride
+  /** Present when a configured archive script ran and succeeded before deletion. */
+  archiveHookRan?: true
+  /** Present when the repo has an archive hook that was not attempted before deletion finished. */
+  archiveHookSkipped?: ArchiveHookSkipped
   /** The host accepted the removal and is still deleting the checkout. Sent only to clients that
    *  cannot show a removal in progress; the others get the reply when the delete has finished. */
   removing?: true
 }
+
+/** What a removal reports about the repo's archive hook. */
+export type ArchiveHookRemovalFields = Pick<
+  RemoveWorktreeResult,
+  'archiveHookOverride' | 'archiveHookRan' | 'archiveHookSkipped'
+>
 
 export type ForceDeleteWorktreeBranchResult = {
   deleted: true

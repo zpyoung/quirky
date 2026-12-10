@@ -231,7 +231,11 @@ describe('a structured chat coordinates through the same verbs as a terminal', (
     expect(await as(SESSION_X, 'orchestration.runCurrent', {})).toMatchObject({
       run: { id: xSecond }
     })
-    expect(h.db.getRunRaw(xFirst)?.coordinator_quirky_session_id).toBeNull()
+    expect(h.db.getRunRaw(xFirst)?.coordinator_quirky_session_id).toBe(SESSION_X)
+    await expect(as(SESSION_X, 'orchestration.check', { run: xFirst })).resolves.toMatchObject({
+      runId: xFirst,
+      count: 0
+    })
   })
 
   it('takes over a bound Run like a terminal does, and fences the previous coordinator', async () => {
@@ -277,7 +281,7 @@ describe('a structured chat coordinates through the same verbs as a terminal', (
       )
     )
     await vi.waitFor(() => expect(waiter).toHaveBeenCalledWith(`run:${runId}`, expect.anything()))
-    const deliver = vi.spyOn(h.db, 'getOrCreateRunDelivery')
+    const deliver = vi.spyOn(h.db, 'takeRunDelivery')
     const acknowledge = vi.spyOn(h.db, 'acknowledgeRunDelivery')
 
     await as(SESSION_Y, 'orchestration.runUse', { id: runId })
@@ -315,11 +319,10 @@ describe('a structured chat coordinates through the same verbs as a terminal', (
       )
     ).toMatchObject({ ok: false, error: { code: 'consumer_fenced' } })
     expect(acknowledge).not.toHaveBeenCalled()
-    expect(h.db.getDeliveryRaw(ack)?.acknowledged_at).toBeNull()
+    expect(h.db.getDeliveryRaw(ack)?.status).toBe('acknowledged')
     expect(await as(SESSION_Y, 'orchestration.check', {})).toMatchObject({
-      deliveryId: ack,
-      replayed: true,
-      messages: [{ id: idOf(message) }]
+      deliveryId: null,
+      messages: []
     })
     expect(await as(SESSION_Y, 'orchestration.check', { ack })).toMatchObject({
       acknowledged: ack,

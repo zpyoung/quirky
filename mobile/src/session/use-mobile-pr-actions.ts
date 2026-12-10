@@ -89,9 +89,9 @@ export function useMobilePrActions(input: PrActionsInput) {
       [engine, ready]
     ),
     setAutoMerge: useCallback(
-      (enabled: boolean, method?: Parameters<PrActionsEngine['setAutoMerge']>[1]) => {
+      (...args: Parameters<PrActionsEngine['setAutoMerge']>) => {
         if (ready) {
-          void engine.setAutoMerge(enabled, method)
+          void engine.setAutoMerge(...args)
         }
       },
       [engine, ready]

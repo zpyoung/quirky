@@ -2,6 +2,11 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import type { AiVaultSession } from '../../../../shared/ai-vault-types'
+import {
+  parseRoutableExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../shared/execution-host'
 import { agentLabel } from '../../../../shared/ai-vault-session-filters'
 import {
   CLI_CONVERSATION_ADOPTING_AGENTS,
@@ -25,6 +30,10 @@ import { resolveWebSessionVisibleTabId } from '@/runtime/web-session-focus-inten
 import type { TuiAgent } from '../../../../shared/tui-agent'
 import type { StructuredAgentLaunchSettlement } from '@/lib/structured-agent-launch-settlement'
 import type { NativeChatComposerFocusIntent } from '@/components/native-chat/use-native-chat-composer-reveal-focus'
+import {
+  captureHistoryResumeDraft,
+  transferCliChatResumeDraft
+} from '../tab-bar/cli-chat-resume-draft'
 
 /** A chat the resumed one takes the place of: it opens right after that tab. */
 export type AiVaultChatReplacement = {
@@ -36,8 +45,15 @@ export type AiVaultChatReplacement = {
   onSettled: (settlement: StructuredAgentLaunchSettlement | null) => boolean
 }
 
-export function activateAiVaultResumeWorkspace(workspaceId: string): boolean {
-  return activateAndRevealWorkspace(workspaceId) !== false
+export function activateAiVaultResumeWorkspace(
+  workspaceId: string,
+  executionHostId?: ExecutionHostId
+): boolean {
+  return (
+    (executionHostId && executionHostId !== LOCAL_EXECUTION_HOST_ID
+      ? activateAndRevealWorkspace(workspaceId, { executionHostId })
+      : activateAndRevealWorkspace(workspaceId)) !== false
+  )
 }
 
 /** Adopt a vault conversation into a new structured chat. The route was decided by the
@@ -52,32 +68,49 @@ export async function resumeAiVaultSessionInNewChat(
   replacing?: AiVaultChatReplacement
 ): Promise<void> {
   try {
+    const host = parseRoutableExecutionHostId(session.executionHostId)
+    const currentOwner = () =>
+      structuredLaunchOwner({ route: 'structured-native-chat' }, worktreeId)
+    if (!host || host.kind === 'ssh' || currentOwner()?.executionHostId !== host.id) {
+      throw new Error('The workspace is no longer on the conversation’s recording host.')
+    }
+    const executionHostId = host.id
+    const draft = captureHistoryResumeDraft({
+      agent: rowAgent,
+      executionHostId,
+      workspaceId: worktreeId,
+      providerSessionId: session.sessionId
+    })
     // Codex rows can live under a shared legacy home; the same preparation the terminal resume
     // runs re-pins them, and its result is what names the conversation the host will look for.
     const [preparedSession, agent] = await Promise.all([
       prepareAiVaultSessionForResume(session),
-      adoptingAgentOnHost(rowAgent, worktreeId)
+      adoptingAgentOnHost(rowAgent, worktreeId, executionHostId)
     ])
     const plan = adoptAgentSessionLaunchVerdict({
       route: 'structured-native-chat',
       requestId,
       agent,
       worktreeId,
+      executionHostId,
       resumeFrom: { providerSessionId: preparedSession.sessionId }
     })
     const selection = useAppStore.getState()
     const waitForCreate = workspaceHasSleepingAgentSessions(selection, worktreeId)
     const launch = beginStructuredAgentSessionProvisionalLaunch({
       plan,
-      hooks: {},
+      hooks: { beforeCreate: () => currentOwner()?.executionHostId === executionHostId },
       ...(replacing
         ? { afterTabId: replacing.afterTabId, focusIntent: replacing.focusIntent }
         : {}),
       beforeOpen: waitForCreate
         ? undefined
         : () => {
+            if (currentOwner()?.executionHostId !== executionHostId) {
+              return false
+            }
             if (useAppStore.getState().activeWorktreeId !== worktreeId) {
-              return activateAiVaultResumeWorkspace(worktreeId)
+              return activateAiVaultResumeWorkspace(worktreeId, executionHostId)
             }
             return true
           }
@@ -87,6 +120,9 @@ export async function resumeAiVaultSessionInNewChat(
       return
     }
     void launch.settlement.then((settlement) => {
+      if (settlement.kind === 'structured' && draft) {
+        void transferCliChatResumeDraft(draft, settlement.sessionId)
+      }
       const state = useAppStore.getState()
       if (
         waitForCreate &&
@@ -100,7 +136,7 @@ export async function resumeAiVaultSessionInNewChat(
         resolveWebSessionVisibleTabId(state, selection.activeWorktreeId ?? '') ===
           resolveWebSessionVisibleTabId(selection, selection.activeWorktreeId ?? '')
       ) {
-        activateAiVaultResumeWorkspace(worktreeId)
+        activateAiVaultResumeWorkspace(worktreeId, executionHostId)
       }
       const handled = replacing?.onSettled(settlement) === true
       if (settlement.kind === 'failed' && !settlement.notified && !handled) {
@@ -117,10 +153,14 @@ export async function resumeAiVaultSessionInNewChat(
  *  A host that cannot answer yet keeps the chat it was asked about, whose own launch reports it. */
 export async function adoptingAgentOnHost(
   rowAgent: CliConversationRowAgent,
-  worktreeId: string
+  worktreeId: string,
+  executionHostId: ExecutionHostId
 ): Promise<TuiAgent> {
   const [first, ...rest] = CLI_CONVERSATION_ADOPTING_AGENTS[rowAgent]
-  const owner = structuredLaunchOwner({ route: 'structured-native-chat' }, worktreeId)
+  const owner = structuredLaunchOwner(
+    { route: 'structured-native-chat', executionHostId },
+    worktreeId
+  )
   const selector = toRuntimeWorktreeSelector(worktreeId)
   let agent: TuiAgent = first
   for (const next of rest) {

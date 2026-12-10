@@ -1,7 +1,12 @@
 import { ipcRenderer } from 'electron'
 import type {
+  ForwardedUrlOpenRequest,
+  ForwardedUrlOpenResult
+} from '../../shared/forwarded-url-open'
+import type {
   ShellOpenExternalEditorRequest,
   ShellOpenExternalEditorResult,
+  ShellOpenFileResult,
   ShellOpenLocalPathResult
 } from '../../shared/shell-open-types'
 import type { RuntimeFileOpenPosition } from '../../shared/runtime-file-contracts'
@@ -25,13 +30,16 @@ export const shellApi = {
 
   openUrl: (url: string): Promise<void> => ipcRenderer.invoke('shell:openUrl', url),
 
+  openForwardedUrl: (request: ForwardedUrlOpenRequest): Promise<ForwardedUrlOpenResult> =>
+    ipcRenderer.invoke('shell:openForwardedUrl', request),
+
   openFilePath: (
     path: string,
     ownerHostId: ExecutionHostId,
     location?: RuntimeFileOpenPosition
   ): Promise<boolean> => ipcRenderer.invoke('shell:openFilePath', path, ownerHostId, location),
 
-  openFileUri: (uri: string, ownerHostId: ExecutionHostId): Promise<void> =>
+  openFileUri: (uri: string, ownerHostId: ExecutionHostId): Promise<ShellOpenFileResult> =>
     ipcRenderer.invoke('shell:openFileUri', uri, ownerHostId),
 
   pathsExist: (paths: string[]): Promise<boolean[]> =>

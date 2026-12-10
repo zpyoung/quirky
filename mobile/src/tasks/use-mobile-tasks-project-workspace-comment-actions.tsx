@@ -221,7 +221,7 @@ export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCre
         if (!result.ok) {
           throw new Error(result.error?.message ?? 'Failed to add comment')
         }
-        setProjectCommentDraft('')
+        setProjectCommentDraft((current) => (current === projectCommentDraft ? '' : current))
         if (result.comment) {
           setProjectRowDetail((current) =>
             current?.provider === 'github'
@@ -236,7 +236,7 @@ export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCre
         setProjectMutating(false)
       }
     },
-    [activeGitHubProjectHost, client, projectCommentDraft, projectMutating]
+    [activeGitHubProjectHost, client, projectCommentDraft, projectMutating, setProjectCommentDraft]
   )
 
   const updateProjectRowComment = useCallback(

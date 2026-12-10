@@ -15,6 +15,7 @@ import { TerminalTabSplitMenuSection } from './TerminalTabSplitMenuSection'
 import { TabSessionSurfaceSwitchMenuItems } from './TabSessionSurfaceSwitchMenuItems'
 import type { NativeChatTabSession } from './tab-session-history-switch'
 import { TAB_CONTEXT_MENU_CONTENT_CLASS } from './tab-context-menu-sizing'
+import { preventSecondaryTabMenuSelection } from './prevent-secondary-tab-menu-selection'
 import { CopyTabIdMenuItem } from './CopyTabIdMenuItem'
 import { CloseSplitPaneMenuItem } from './CloseSplitPaneMenuItem'
 
@@ -152,7 +153,12 @@ export function SortableTabContextMenu({
           style={{ left: point.x, top: point.y }}
         />
       </DropdownMenuTrigger>
-      <DropdownMenuContent className={TAB_CONTEXT_MENU_CONTENT_CLASS} sideOffset={0} align="start">
+      <DropdownMenuContent
+        className={TAB_CONTEXT_MENU_CONTENT_CLASS}
+        sideOffset={0}
+        align="start"
+        onPointerUpCapture={preventSecondaryTabMenuSelection}
+      >
         <TerminalTabSplitMenuSection
           unifiedTabId={unifiedTabId}
           groupId={groupId}
@@ -181,7 +187,14 @@ export function SortableTabContextMenu({
             ? translate('auto.components.tab.bar.SortableTabContextMenu.417722e9c2', 'Unpin Tab')
             : translate('auto.components.tab.bar.SortableTabContextMenu.60f958ec75', 'Pin Tab')}
         </DropdownMenuItem>
-        <CopyTabIdMenuItem unifiedTabId={unifiedTabId} />
+        <CopyTabIdMenuItem
+          unifiedTabId={unifiedTabId}
+          target={
+            nativeChat
+              ? { kind: 'chat', quirkySessionId: nativeChat.sessionId }
+              : { kind: 'terminal', terminalTabId: tab.id }
+          }
+        />
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={() => !isPinned && onClose(tab.id)} disabled={isPinned}>
           <X className="size-3.5" />

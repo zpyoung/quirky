@@ -24,9 +24,13 @@ import {
 } from '../../../shared/native-chat-shared-skills'
 import { AGENT_SESSION_BRAINSTORM_CAPABILITY } from '../../../shared/agent-session-brainstorm/brainstorm-capability'
 import { AGENT_SESSION_MENTION_ITEM_CAPABILITY } from '../../../shared/agent-session-mention-item'
+import { AGENT_SESSION_REVIEW_CARDS_CAPABILITY } from '../../../shared/native-chat-review'
 import { AGENT_SESSION_CONSULT_ITEMS_CAPABILITY } from '../../../shared/consult/consult-capability'
 import { AGENT_SESSION_BACKGROUND_TASK_CHILD_VIEWS_CAPABILITY } from '../../../shared/agent-session-background-task-child-views-capability'
-import { TERMINAL_QUICK_COMMAND_LONG_PROMPTS_RUNTIME_CAPABILITY } from '../../../shared/terminal-quick-command-capabilities'
+import {
+  TERMINAL_QUICK_COMMAND_LAUNCH_OPTIONS_CAPABILITY,
+  TERMINAL_QUICK_COMMAND_LONG_PROMPTS_RUNTIME_CAPABILITY
+} from '../../../shared/terminal-quick-command-capabilities'
 
 /** What the browser client advertises in its handshake with the host it is paired to. */
 export const WEB_RUNTIME_CLIENT_CAPABILITIES = [
@@ -35,6 +39,7 @@ export const WEB_RUNTIME_CLIENT_CAPABILITIES = [
   AGENT_SESSION_BACKGROUND_TASK_CHILD_VIEWS_CAPABILITY,
   AGENT_SESSION_TURN_ITEM_CAPABILITY,
   AGENT_SESSION_V1_CHAT_ITEMS_CAPABILITY,
+  AGENT_SESSION_REVIEW_CARDS_CAPABILITY,
   AGENT_SESSION_BRAINSTORM_CAPABILITY,
   AGENT_SESSION_CONSULT_ITEMS_CAPABILITY,
   AGENT_SESSION_SWITCH_ITEM_CAPABILITY,
@@ -54,6 +59,7 @@ export const WEB_RUNTIME_CLIENT_CAPABILITIES = [
   WORKTREE_VISIBILITY_SOURCE_DEFAULTS_RUNTIME_CAPABILITY,
   WORKTREE_BACKGROUND_REMOVAL_RUNTIME_CAPABILITY,
   TERMINAL_QUICK_COMMAND_LONG_PROMPTS_RUNTIME_CAPABILITY,
+  TERMINAL_QUICK_COMMAND_LAUNCH_OPTIONS_CAPABILITY,
   // Same renderer as the desktop: a chat row shows as Chat with its engine as detail.
   CHAT_PROVIDER_IDENTITY_CLIENT_CAPABILITY,
   // Same renderer as the desktop: a restored, unconfirmed agent row shows as identity only.

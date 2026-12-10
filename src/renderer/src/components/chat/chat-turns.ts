@@ -3,18 +3,17 @@ import type {
   AgentJournalRenderItem,
   AgentJournalTurnLifecycle
 } from '../../../../shared/agent-session-journal-types'
+import { isChatReviewPresentation } from '../../../../shared/native-chat-review'
 import { isRootAgentJournalItem } from '../../../../shared/agent-session-journal-producer'
 import { readAgentJournalTurn } from '../../../../shared/agent-session-turn-record'
 import { agentTurnVerdict } from '../../../../shared/agent-turn-outcome'
-import { namedSubagents } from '../../../../shared/native-chat-subagent-items'
+import { namedSubagents, subagentItemBlock } from '../../../../shared/native-chat-subagent-items'
+import { withoutSubagentGroupTwins } from '../../../../shared/native-chat-subagent-summary'
 import type { ActivityEntry } from '../../../../shared/fork-workstreams/workstream-types'
 import type { NativeChatBlock } from '../../../../shared/native-chat-types'
 import type { AvatarLogEntry, AvatarRule, InboxItem } from '../../../../shared/avatar/avatar-types'
-import type { NativeChatTurnRowKind } from '../../../../shared/native-chat-turn-layout'
 import { markPausedOwnerConsults, stackPeerCardsInFinishOrder } from './peer-card-stacking'
-
-/** How many agents a turn's Agents card lists before it folds them into one counts line. */
-export const FOLD_AT = 4
+import { OwnerConsultTurns } from './owner-consult-turns'
 
 export type RenderItemOf<K extends AgentJournalItemBody['kind']> = AgentJournalRenderItem & {
   body: Extract<AgentJournalItemBody, { kind: K }>
@@ -198,7 +197,12 @@ export function projectChatTurns(
   const drafts: Draft[] = []
   const hiddenApprovals = planApprovalIds(items)
   const draftByUserItem = new Map<string, Draft>()
-  const turnRecords: { record: AgentJournalTurnLifecycle; fallback: Draft | undefined }[] = []
+  const turnRecords: {
+    itemId: string
+    record: AgentJournalTurnLifecycle
+    fallback: Draft | undefined
+  }[] = []
+  const reviewBlocks: { draft: Draft; item: RenderItemOf<'status'> }[] = []
   const calls = new Map<
     string,
     { item: RenderItemOf<'tool-call'>; list: RenderItemOf<'tool-call'>[] }
@@ -209,6 +213,7 @@ export function projectChatTurns(
   >()
 
   const peerCards: Extract<ChatBlock, { type: 'peer-card' }>[] = []
+  const ownerConsults = new OwnerConsultTurns<Draft>()
   const latestRounds = new Map<string, Extract<ChatBlock, { type: 'debate-round' }>>()
   let lastLeadSequence = -1
 
@@ -280,7 +285,13 @@ export function projectChatTurns(
 
     if (isKind(item, 'message') && item.body.role === 'user') {
       if (root) {
-        open(item, item)
+        const awaiting = ownerConsults.claim(drafts.at(-1), textOf(item.body.blocks))
+        if (awaiting) {
+          awaiting.turn.user = item
+          draftByUserItem.set(item.itemId, awaiting)
+        } else {
+          open(item, item)
+        }
         lastLeadSequence = item.sequence
       }
       continue
@@ -288,7 +299,7 @@ export function projectChatTurns(
     const record = readAgentJournalTurn(body)
     if (record) {
       if (root) {
-        turnRecords.push({ record, fallback: drafts.at(-1) })
+        turnRecords.push({ itemId: item.itemId, record, fallback: drafts.at(-1) })
         lastLeadSequence = Math.max(lastLeadSequence, item.sequence)
       }
       continue
@@ -296,8 +307,11 @@ export function projectChatTurns(
 
     if (isKind(item, 'message')) {
       const draft = current(item)
+      const singleSubagent = subagentItemBlock(item.body)
+      let hasGroup = false
       for (const block of item.body.blocks) {
         if (block.type === 'subagent' || block.type === 'subagent-group') {
+          hasGroup ||= block.type === 'subagent-group' && block.agents.length > 0
           draft.agents ??= pushAgents(draft)
           for (const entry of namedSubagents(block)) {
             if (!draft.agents.agentIds.includes(entry.id)) {
@@ -309,14 +323,30 @@ export function projectChatTurns(
       if (!root) {
         continue
       }
+      const sourceBlocks = item.body.blocks
+      const blocks = singleSubagent
+        ? sourceBlocks.filter((block) => {
+            if (block.type !== 'text') {
+              return true
+            }
+            const { label } = singleSubagent
+            return (
+              block.text !== `Kicked off subagent ${label}` &&
+              block.text.replace(/ \((?:failed|stopped|unverifiable)\)$/, '') !==
+                `Ran subagent ${label}`
+            )
+          })
+        : hasGroup
+          ? withoutSubagentGroupTwins(sourceBlocks)
+          : sourceBlocks
       if (item.body.role === 'assistant') {
-        const text = textOf(item.body.blocks)
+        const text = textOf(blocks)
         const streaming = item.body.state === 'running'
         if (text.trim() !== '' || streaming) {
           draft.turn.blocks.push({ type: 'prose', itemId: item.itemId, text, streaming })
         }
       } else if (item.body.role === 'reasoning') {
-        const text = textOf(item.body.blocks)
+        const text = textOf(blocks)
         const streaming = item.body.state === 'running'
         if (text.trim() !== '' || streaming) {
           const { completedAt } = item.body
@@ -330,8 +360,11 @@ export function projectChatTurns(
               : { durationMs: Math.max(0, completedAt - item.observedAt) })
           })
         }
-      } else if (item.body.role === 'system' && textOf(item.body.blocks).trim() !== '') {
-        draft.turn.blocks.push({ type: 'status', item })
+      } else if (item.body.role === 'system' && textOf(blocks).trim() !== '') {
+        draft.turn.blocks.push({
+          type: 'status',
+          item: blocks === sourceBlocks ? item : { ...item, body: { ...item.body, blocks } }
+        })
       }
       continue
     }
@@ -423,7 +456,10 @@ export function projectChatTurns(
       const identity = `peer-card:${item.itemId}`
       if (!revise(identity, noCounter, item)) {
         const block = { type: 'peer-card' as const, item, continueToLead: false }
-        current(item).turn.blocks.push(block)
+        const draft = OwnerConsultTurns.owns(item.body)
+          ? ownerConsults.turnFor(item.body, () => open(item, null))
+          : current(item)
+        draft.turn.blocks.push(block)
         track('peer-card', identity, item, block)
         peerCards.push(block)
       }
@@ -456,6 +492,10 @@ export function projectChatTurns(
         track('mention', identity, item, block)
       }
     } else if (isKind(item, 'status')) {
+      if (isChatReviewPresentation(item.body.presentation)) {
+        reviewBlocks.push({ draft: current(item), item })
+        continue
+      }
       current(item).turn.blocks.push(
         item.body.failure ? { type: 'error', item } : { type: 'status', item }
       )
@@ -466,15 +506,22 @@ export function projectChatTurns(
     stackPeerCardsInFinishOrder(draft.turn.blocks)
   }
   markPausedOwnerConsults(peerCards, lastLeadSequence)
-  for (const { record, fallback } of turnRecords) {
+  const draftByTurnItem = new Map<string, Draft>()
+  for (const { itemId, record, fallback } of turnRecords) {
     const draft =
       (record.userItemId ? draftByUserItem.get(record.userItemId) : undefined) ?? fallback
     if (draft) {
+      draftByTurnItem.set(itemId, draft)
       draft.turn.end = endOf(record)
       draft.turn.recordRunning = record.state === 'running'
       draft.turn.turnId = record.turnId
       draft.turn.startedAt = record.startedAt ?? record.requestedAt ?? draft.turn.at
     }
+  }
+  for (const { draft, item } of reviewBlocks) {
+    const scope = item.turnScope
+    const owner = scope?.kind === 'turn' ? (draftByTurnItem.get(scope.turnItemId) ?? draft) : draft
+    owner.turn.blocks.push({ type: 'status', item })
   }
   return drafts.map(({ turn, switchesBefore }, index) => ({
     ...turn,
@@ -493,56 +540,6 @@ function firstSwitchSource(items: readonly AgentJournalRenderItem[]): string | u
     }
   }
   return undefined
-}
-
-/** How the turn layout places a block: an open ask or Open marker waits on the owner. */
-export function chatBlockRowKind(block: ChatBlock): {
-  kind: NativeChatTurnRowKind
-  durationMs?: number
-} {
-  switch (block.type) {
-    case 'prose':
-      return { kind: 'prose' }
-    case 'reasoning':
-      return block.durationMs === undefined
-        ? { kind: 'reasoning' }
-        : { kind: 'reasoning', durationMs: block.durationMs }
-    case 'activity':
-      return { kind: 'work' }
-    case 'ask':
-      return { kind: block.item.body.resolution.state === 'pending' ? 'pending-ask' : 'card' }
-    case 'plan':
-      return { kind: block.item.body.status === 'waiting' ? 'pending-ask' : 'card' }
-    case 'brainstorm-step':
-      return { kind: block.item.body.state === 'open' ? 'pending-ask' : 'card' }
-    case 'open-point':
-      return { kind: block.item.body.state === 'open' ? 'pending-ask' : 'card' }
-    case 'peer-card':
-    case 'debate-round':
-    case 'mention':
-    case 'changes':
-    case 'error':
-    case 'file-change':
-    case 'fork':
-    case 'mode':
-    case 'skill-use':
-    case 'status':
-    case 'switch':
-    case 'test-result':
-    case 'visual':
-    case 'agents':
-    case 'workstream-activity':
-    case 'workstream-decision-batch':
-    case 'workstream-settled-for-you':
-    case 'avatar-day':
-    case 'avatar-action':
-    case 'avatar-settled':
-    case 'avatar-refreshed':
-    case 'avatar-rule-confirm':
-    case 'avatar-batch':
-    case 'avatar-rule-suggestion':
-      return { kind: 'card' }
-  }
 }
 
 /** Adjacent activity blocks (a hidden row between two runs of calls) read as one folded run. */

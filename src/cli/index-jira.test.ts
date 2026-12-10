@@ -166,9 +166,23 @@ describe('Jira CLI', () => {
 
   it.each([
     'https://example.atlassian.net.evil.example/browse/ENG-123',
-    'https://example.atlassian.net/jira/browse/ENG-123'
+    'https://example.atlassian.net/other/browse/ENG-123'
   ])('rejects a different origin or context path: %s', async (input) => {
     await run(['issue', input])
+    expect(errorOutput()).toMatchObject({ error: { code: 'invalid_argument' } })
+    expect(mocks.callMock).not.toHaveBeenCalledWith('jira.getIssue', expect.anything())
+  })
+
+  it('rejects a different /jira context path on a self-hosted site', async () => {
+    const serverSite = { ...site, siteUrl: 'https://jira.example.com' }
+    await run(['issue', 'https://jira.example.com/jira/browse/ENG-123'], {
+      'jira.status': {
+        connected: true,
+        viewer: null,
+        sites: [serverSite],
+        selectedSiteId: serverSite.id
+      }
+    })
     expect(errorOutput()).toMatchObject({ error: { code: 'invalid_argument' } })
     expect(mocks.callMock).not.toHaveBeenCalledWith('jira.getIssue', expect.anything())
   })

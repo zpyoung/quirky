@@ -18,6 +18,9 @@ export function resolveAppearanceAccordionDeepLink(
   if (sectionId === USAGE_PERCENTAGE_DISPLAY_SETTING_ID) {
     return 'window'
   }
+  if (sectionId === 'app-theme-background') {
+    return 'interface'
+  }
   return null
 }
 

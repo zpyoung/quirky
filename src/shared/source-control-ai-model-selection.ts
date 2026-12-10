@@ -4,6 +4,7 @@ import type {
 } from './commit-message-ai-types'
 import { LOCAL_COMMIT_MESSAGE_HOST_KEY } from './commit-message-host-key'
 import type { TuiAgent } from './tui-agent'
+import { isGlobalAiTextAction } from './source-control-ai-actions'
 import type {
   RepoSourceControlAiOverrides,
   SourceControlAiModelChoice,
@@ -110,6 +111,12 @@ export function getDiscoveredModels(
   )
 }
 
+// Dictated text waits on cleanup before it lands, so cleanup starts on each agent's quickest model.
+const DICTATION_CLEANUP_MODEL_BY_AGENT: Partial<Record<TuiAgent, string>> = {
+  claude: 'haiku',
+  codex: 'gpt-5.4-mini'
+}
+
 export function selectPersistedModelId(args: {
   source: SourceControlAiSettings
   legacy: CommitMessageAiSettings | null | undefined
@@ -121,7 +128,7 @@ export function selectPersistedModelId(args: {
 }): string {
   const { source, legacy, repoOverrides, operation, hostKey, agentId, defaultModelId } = args
   return (
-    (operation === 'conversationName'
+    (isGlobalAiTextAction(operation)
       ? undefined
       : readSourceControlAiModelChoiceForHost(
           repoOverrides?.modelOverridesByOperation?.[operation],
@@ -133,6 +140,7 @@ export function selectPersistedModelId(args: {
       hostKey,
       agentId
     ) ??
+    (operation === 'dictationCleanup' ? DICTATION_CLEANUP_MODEL_BY_AGENT[agentId] : undefined) ??
     readSourceControlAiModelChoiceForHost(
       {
         selectedModelByAgent: source.selectedModelByAgent,
@@ -155,12 +163,13 @@ export function resolveThinkingLevel(args: {
   legacy: CommitMessageAiSettings | null | undefined
   repoOverrides: RepoSourceControlAiOverrides | null | undefined
   operation: AiTextOperation
+  fallbackThinkingLevel?: string
 }): string | undefined {
   if (!args.model.thinkingLevels?.length) {
     return undefined
   }
   const persisted =
-    (args.operation === 'conversationName'
+    (isGlobalAiTextAction(args.operation)
       ? undefined
       : args.repoOverrides?.modelOverridesByOperation?.[args.operation]?.selectedThinkingByModel?.[
           args.model.id
@@ -172,5 +181,7 @@ export function resolveThinkingLevel(args: {
     args.legacy?.selectedThinkingByModel?.[args.model.id]
   return args.model.thinkingLevels.some((level) => level.id === persisted)
     ? persisted
-    : args.model.defaultThinkingLevel
+    : args.model.thinkingLevels.some((level) => level.id === args.fallbackThinkingLevel)
+      ? args.fallbackThinkingLevel
+      : args.model.defaultThinkingLevel
 }

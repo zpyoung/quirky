@@ -8,8 +8,16 @@ import { structuredAgentSessionTargetForHost } from '@/runtime/structured-agent-
 import { waitForPromiseWithSignal } from '../../../../shared/abort-signal-reason'
 import { CLI_CONVERSATION_ADOPTING_AGENTS } from '../../../../shared/structured-agent-cli-conversation-adoption'
 import { resolveCliChatResumeSource, type CliChatResumeSource } from './cli-chat-resume-source'
-import { reportCliChatResumeFailure } from './cli-chat-resume-feedback'
+import {
+  reportCliChatResumeHostUpdate,
+  reportCliChatResumeFailure
+} from './cli-chat-resume-feedback'
 import { adoptingAgentOnHost } from '../right-sidebar/ai-vault-session-resume-in-chat-launch'
+import {
+  captureCliChatResumeDraft,
+  transferCliChatResumeDraft,
+  type CliChatResumeDraft
+} from './cli-chat-resume-draft'
 
 const pending = new Map<string, AbortController>()
 const listeners = new Set<() => void>()
@@ -38,11 +46,11 @@ export async function runCliChatResume(
   openOwner = false
 ): Promise<void> {
   const key = keyFor(source)
-  if (pending.has(key)) {
+  if (pending.has(key) || source.hostUpdateRequired) {
     return
   }
   const target = structuredAgentSessionTargetForHost(source.executionHostId)
-  if (!target || target.kind !== 'local') {
+  if (!target) {
     return
   }
   const controller = new AbortController()
@@ -56,6 +64,9 @@ export async function runCliChatResume(
     })
     return (
       !!current &&
+      !current.hostUpdateRequired &&
+      current.ptyId === source.ptyId &&
+      current.hostPaneKey === source.hostPaneKey &&
       current.executionHostId === source.executionHostId &&
       current.providerSessionId === source.providerSessionId &&
       CLI_CONVERSATION_ADOPTING_AGENTS[current.agent] ===
@@ -104,8 +115,12 @@ export async function runCliChatResume(
     if (!isCurrent()) {
       return
     }
+    if (!cliSourceSupported) {
+      reportCliChatResumeHostUpdate()
+      return
+    }
     const agent = await waitForPromiseWithSignal(
-      adoptingAgentOnHost(source.agent, source.workspaceId),
+      adoptingAgentOnHost(source.agent, source.workspaceId, source.executionHostId),
       controller.signal
     )
     if (!isCurrent()) {
@@ -119,20 +134,33 @@ export async function runCliChatResume(
       executionHostId: source.executionHostId,
       resumeFrom: {
         providerSessionId: source.providerSessionId,
-        ...(cliSourceSupported
-          ? { cliSource: { workspaceId: source.workspaceId, paneKey: source.paneKey } }
-          : {})
+        cliSource: {
+          workspaceId: source.workspaceId,
+          paneKey: source.hostPaneKey ?? source.paneKey
+        }
       }
     })
+    let draft: CliChatResumeDraft | undefined
     const launch = beginStructuredAgentSessionProvisionalLaunch({
       plan,
-      hooks: { beforeCreate: handoff },
+      hooks: {
+        beforeCreate: () => {
+          if (!handoff()) {
+            return false
+          }
+          draft = captureCliChatResumeDraft(source)
+          return true
+        }
+      },
       deferPublication: true
     })
     if (!launch) {
       return
     }
     const result = await waitForPromiseWithSignal(launch.settlement, controller.signal)
+    if (result.kind === 'structured' && draft) {
+      await transferCliChatResumeDraft(draft, result.sessionId)
+    }
     if (result.kind === 'failed' && !result.notified && pending.get(key) === controller) {
       await reportCliChatResumeFailure(source, result.error, openOwner, target)
     }

@@ -276,6 +276,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           QUIRKY_REQUIRE_QUIRKYD_TEMPLATE: '1'
+          QUIRKY_VERIFY_PACKAGED_SPEECH: '1'
           QUIRKY_MAC_PUBLISH: ${{ inputs.qualification_only && 'never' || 'always' }}
           CSC_LINK: ${{ secrets.MAC_CERTS }}
           CSC_KEY_PASSWORD: ${{ secrets.MAC_CERTS_PASSWORD }}
@@ -292,6 +293,23 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ inputs.tag }}
         run: node config/scripts/assert-github-release-is-draft.mjs "${{ inputs.tag }}"
+
+      - name: Stamp the terminal daemon protocol on the draft update manifest
+        if: ${{ !inputs.qualification_only }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          contract=src/shared/local-build-compatibility-contract.json
+          if [[ -f "$contract" ]]; then
+            protocol="$(jq -er '.daemonProtocolVersion | select(type == "number" and . > 0 and floor == .)' "$contract")"
+            manifest_dir="$(mktemp -d)"
+            gh release download "$TAG" --pattern latest-mac.yml --dir "$manifest_dir"
+            manifest="$manifest_dir/latest-mac.yml"
+            printf '\nvendor:\n  daemonProtocolVersion: %s\n' "$protocol" >> "$manifest"
+            gh release upload "$TAG" "$manifest" --clobber
+          fi
 
       - name: Upload qualification artifacts
         if: inputs.qualification_only

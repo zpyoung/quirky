@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { AgentLaunchOptionSelectionParam } from './agent-launch-option-selection'
 import { isTuiAgent } from '../tui-agent-config'
 import {
   OptionalBoolean,
@@ -171,17 +172,10 @@ export const WorkspaceRunContext = z
   .optional()
   .nullable()
 
-const LaunchOverrideValue = z.union([z.string().min(1).max(128), z.boolean()])
-const LaunchOverrideOptionValues = z
-  .record(z.string().min(1).max(64), LaunchOverrideValue)
-  .refine((values) => Object.keys(values).length <= 16, 'Too many launch option values')
-export const LaunchOverrides = z
-  .object({
-    model: z.string().min(1).max(128).optional(),
-    optionValues: LaunchOverrideOptionValues.optional(),
-    // Retired: older clients still send it; the store folds it into extraAgentArgs.
-    agentArgs: z.string().max(4096).optional()
-  })
+export const LaunchOverrides = AgentLaunchOptionSelectionParam.extend({
+  // Retired: older clients still send it; the store folds it into extraAgentArgs.
+  agentArgs: z.string().max(4096).optional()
+})
   .optional()
   .nullable()
 
@@ -250,6 +244,7 @@ export const AutomationCreate = z.object({
   prompt: requiredString('Missing automation prompt'),
   precheck: AutomationPrecheck,
   agentId: TuiAgent,
+  launchSurface: z.enum(['terminal', 'chat']).optional(),
   extraAgentArgs: ExtraAgentArgs,
   launchOverrides: LaunchOverrides,
   runContext: WorkspaceRunContext,
@@ -273,6 +268,7 @@ export const AutomationUpdateFields = z.object({
   prompt: OptionalString,
   precheck: AutomationPrecheck,
   agentId: TuiAgent.optional(),
+  launchSurface: z.enum(['terminal', 'chat']).optional(),
   extraAgentArgs: ExtraAgentArgs,
   launchOverrides: LaunchOverrides,
   runContext: WorkspaceRunContext,

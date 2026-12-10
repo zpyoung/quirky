@@ -38,9 +38,13 @@ export function createAgentBrowserProcessEnvironment(options: {
   userDataPath: string
 }): AgentBrowserProcessEnvironment {
   const env = { ...options.inheritedEnv }
+  // Commands name Quirky's tokened proxy themselves; an inherited target must not reach `close`.
+  delete env.AGENT_BROWSER_CDP
   if (!env.AGENT_BROWSER_IDLE_TIMEOUT_MS?.trim()) {
     env.AGENT_BROWSER_IDLE_TIMEOUT_MS = String(AGENT_BROWSER_IDLE_TIMEOUT_MS)
   }
+  // Its auto-accept dropped alert text; Quirky keeps every dialog open until someone answers it.
+  env.AGENT_BROWSER_NO_AUTO_DIALOG = '1'
   if (options.platform === 'win32' || env.AGENT_BROWSER_SOCKET_DIR?.trim()) {
     return { env, ownsSocketDirectory: false }
   }

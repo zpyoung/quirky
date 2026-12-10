@@ -22,7 +22,7 @@ export type LegacyRelayBridgeApi = {
   detach: (args: { ptyId: string; acquisitionId: number }) => void
   /** Stops the shell its closed tab ran. */
   close: (args: { ptyId: string }) => Promise<LegacyRelayBridgeCloseResult>
-  setOutputPaused: (args: { ptyId: string; paused: boolean }) => void
+  setOutputPaused: (args: { ptyId: string; paused: boolean; replayNeeded?: boolean }) => void
   onPanes: (callback: (panes: LegacyRelayBridgedPane[]) => void) => () => void
   onData: (callback: (event: { ptyId: string; data: string }) => void) => () => void
   onReplay: (callback: (event: { ptyId: string; replay: string }) => void) => () => void

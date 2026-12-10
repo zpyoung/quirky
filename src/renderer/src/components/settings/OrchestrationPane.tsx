@@ -20,7 +20,10 @@ import { buildSkillCommandForRuntime } from './CliSkillRuntimeSetup'
 import { OrchestrationSkillAgentCoverage } from './OrchestrationSkillAgentCoverage'
 import { SkillUsageExamplesSection } from './SkillUsageExamplesSection'
 import { OrchestrationSkillPromptDialog } from './OrchestrationSkillPromptDialog'
-import { OrchestrationHeartbeatSetting } from './OrchestrationHeartbeatSetting'
+import {
+  getWorkerAutoReleaseDescription,
+  getWorkerAutoReleaseTitle
+} from './worker-auto-release-copy'
 import { translate } from '@/i18n/i18n'
 import type { GlobalSettings } from '../../../../shared/global-settings-types'
 import { resolveNestedWorkerMaxDepth } from '../../../../shared/nested-worker-depth'
@@ -35,6 +38,7 @@ import {
   getOrchestrationRunRetentionTitle
 } from './orchestration-run-retention-copy'
 import { isOrchestrationRunRetentionEnabled } from '../../../../shared/orchestration-run-retention'
+import type { SettingsHostScope } from './settings-host-scope'
 
 const EXAMPLE_ICONS = {
   handoff: ArrowRightLeft,
@@ -50,11 +54,13 @@ function resolveOrchestrationExampleIcon(example: SkillUsageExample): LucideIcon
 
 type OrchestrationPaneProps = {
   settings: GlobalSettings
+  hostScope: SettingsHostScope
   updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
 }
 
 export function OrchestrationPane({
   settings,
+  hostScope,
   updateSettings
 }: OrchestrationPaneProps): React.JSX.Element {
   const searchQuery = useAppStore((s) => s.settingsSearchQuery)
@@ -165,7 +171,14 @@ export function OrchestrationPane({
       {showLocalRuntimeSettings ? (
         <NumberField
           label={getNestedWorkerDepthTitle()}
-          description={getNestedWorkerDepthDescription()}
+          description={
+            hostScope.target.kind === 'environment'
+              ? `${getNestedWorkerDepthDescription()} ${translate(
+                  'auto.components.settings.OrchestrationPane.nestedWorkerDepthLocalOnly',
+                  'This setting applies to this computer.'
+                )}`
+              : getNestedWorkerDepthDescription()
+          }
           value={resolveNestedWorkerMaxDepth(settings)}
           min={1}
           integer
@@ -176,7 +189,38 @@ export function OrchestrationPane({
       ) : null}
 
       {showLocalRuntimeSettings ? (
-        <OrchestrationHeartbeatSetting settings={settings} updateSettings={updateSettings} />
+        <SettingsSwitchRow
+          label={getWorkerAutoReleaseTitle()}
+          description={getWorkerAutoReleaseDescription()}
+          checked={settings.orchestrationWorkerAutoReleaseEnabled !== false}
+          ariaLabel={getWorkerAutoReleaseTitle()}
+          onChange={() => {
+            void updateSettings({
+              orchestrationWorkerAutoReleaseEnabled:
+                settings.orchestrationWorkerAutoReleaseEnabled === false
+            })
+          }}
+        />
+      ) : null}
+
+      {showLocalRuntimeSettings ? (
+        <SettingsSwitchRow
+          label={translate(
+            'auto.components.settings.OrchestrationPane.coordinatorApprovalsTitle',
+            'Let coordinators answer worker approvals'
+          )}
+          description={translate(
+            'auto.components.settings.OrchestrationPane.coordinatorApprovalsDescription',
+            'A coordinator can allow or deny one permission request at a time in its chat workers. Allowed requests can run commands or change files without asking you again.'
+          )}
+          checked={settings.orchestrationCoordinatorWorkerApprovals === true}
+          onChange={() => {
+            void updateSettings({
+              orchestrationCoordinatorWorkerApprovals:
+                settings.orchestrationCoordinatorWorkerApprovals !== true
+            })
+          }}
+        />
       ) : null}
 
       {showLocalRuntimeSettings ? (

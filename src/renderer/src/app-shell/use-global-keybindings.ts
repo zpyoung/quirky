@@ -7,8 +7,10 @@ import { getSelectedTextForFileSearch } from '../lib/file-search-selection'
 import { registerAppCommandDispatcher } from '@/lib/app-command-dispatch'
 import { executePluginCommand } from '@/lib/plugin-command-execution'
 import { findPluginCommandForKeybinding } from '@/lib/plugin-command-keybindings'
+import { isEditableTarget } from '@/lib/editable-target'
 import {
   isFloatingWorkspacePanelFocused,
+  isFloatingWorkspaceKeyTarget,
   isFloatingWorkspaceTerminalInputTarget,
   matchFloatingWorkspacePanelChord,
   shouldMinimizeFloatingWorkspacePanelOnCloseShortcut
@@ -59,9 +61,8 @@ export function useGlobalKeybindings(args: {
   const terminalShortcutPolicy = useAppStore((s) => s.settings?.terminalShortcutPolicy)
   const pluginCommands = usePluginCommands()
 
-  const shortcutState: AppShortcutState = {
+  const shortcutState: Omit<AppShortcutState, 'activeWorktreeId'> = {
     activeView: layout.activeView,
-    activeWorktreeId: layout.activeWorktreeId,
     actions,
     creationLayoutActive: layout.creationLayoutActive,
     floatingTerminalEnabled: floatingWorkspace.enabled,
@@ -85,13 +86,18 @@ export function useGlobalKeybindings(args: {
   useEffect(() => {
     const doubleTapDetector = new ModifierDoubleTapDetector()
 
+    // The active worktree is read at dispatch: App deliberately does not re-render on workspace switches.
+    const readShortcutState = (): AppShortcutState => ({
+      ...shortcutStateRef.current,
+      activeWorktreeId: useAppStore.getState().activeWorktreeId
+    })
     const unregisterAppCommandDispatcher = registerAppCommandDispatcher(
       (actionId, source, options) =>
-        runAppCommand(shortcutStateRef.current, actionId, { ...options, source })
+        runAppCommand(readShortcutState(), actionId, { ...options, source })
     )
 
     const dispatchShortcutInput = (input: ShortcutDispatchInput): void => {
-      const state = shortcutStateRef.current
+      const state = readShortcutState()
       const {
         activeView,
         activeWorktreeId,
@@ -246,6 +252,25 @@ export function useGlobalKeybindings(args: {
       if (
         matchShortcut('sidebar.childWorkspaces.toggle') &&
         handlers.get('sidebar.childWorkspaces.toggle')?.()
+      ) {
+        return
+      }
+      // Rich Markdown uses the same chord for strikethrough.
+      if (
+        matchShortcut('view.plugins') &&
+        !isEditableTarget(input.target) &&
+        handlers.get('view.plugins')?.()
+      ) {
+        return
+      }
+      // The workspace keydown handler owns regular creation chords; only this listener sees double-taps.
+      if (
+        input.doubleTapModifier &&
+        activeView === 'terminal' &&
+        !creationLayoutActive &&
+        !isFloatingWorkspaceKeyTarget(input.target) &&
+        matchShortcut('tab.newBrowserSplitRight') &&
+        handlers.get('tab.newBrowserSplitRight')?.()
       ) {
         return
       }

@@ -84,6 +84,8 @@ export type Worktree = {
   linkedItems?: RuntimeWorktreePsSummary['linkedItems']
   comment?: string
   status?: 'working' | 'active' | 'permission' | 'done' | 'inactive'
+  /** Unchecked wire data: a newer host may send a state this build does not know. */
+  sidebarStatus?: string
   workingMode?: AgentWorkingMode
   agents?: RuntimeWorktreeAgentRow[]
   loop?: LoopWorktreeSummary
@@ -99,6 +101,7 @@ export type SectionRepo = ProjectSectionRepo & {
   repoIcon?: unknown
   projectGroupId?: string | null
   projectGroupOrder?: number
+  hiddenAt?: number
 }
 
 /** A workspace the host is still creating; the feed names only its project, null under its own header. */

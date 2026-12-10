@@ -3,7 +3,11 @@ import {
   clearClientHostedBrowserCloseIntents,
   recordClientHostedBrowserCloseIntents
 } from '@/runtime/client-hosted-browser-close-intents'
-import { getBrowserSettingsHostId } from './browser-host-state'
+import {
+  getBrowserProfileHostId,
+  getBrowserSettingsHostId,
+  updateDefaultBrowserProfileForHost
+} from './browser-host-state'
 import { parseExecutionHostId } from '../../../../../shared/execution-host'
 
 export function createBrowserHostActions(
@@ -40,15 +44,13 @@ export function createBrowserHostActions(
 
     setBrowserSessionHostId: async (hostId) => {
       const parsed = parseExecutionHostId(hostId)
-      if (parsed?.kind !== 'local' && parsed?.kind !== 'runtime') {
+      if (!parsed) {
         return
       }
       const nextHostId = parsed.id
       set((s) => ({
         browserSessionHostIdOverride: nextHostId,
         browserSessionProfiles: s.browserSessionProfilesByHostId[nextHostId] ?? [],
-        defaultBrowserSessionProfileId:
-          s.defaultBrowserSessionProfileIdByHostId[nextHostId] ?? null,
         browserSessionImportState: null,
         detectedBrowsers: [],
         detectedBrowsersLoaded: false,
@@ -57,14 +59,12 @@ export function createBrowserHostActions(
       await Promise.all([get().fetchBrowserSessionProfiles(), get().fetchDetectedBrowsers()])
     },
 
-    setDefaultBrowserSessionProfileId: (profileId) => {
-      set((s) => ({
-        defaultBrowserSessionProfileId: profileId,
-        defaultBrowserSessionProfileIdByHostId: {
-          ...s.defaultBrowserSessionProfileIdByHostId,
-          [getBrowserSettingsHostId(s)]: profileId
-        }
-      }))
-    }
+    // An SSH host's pages use this computer's default pick, so picking one there sets that.
+    setDefaultBrowserSessionProfileId: (profileId) =>
+      updateDefaultBrowserProfileForHost(
+        get,
+        getBrowserProfileHostId(getBrowserSettingsHostId(get())),
+        () => profileId
+      )
   }
 }

@@ -2,7 +2,7 @@
 
 import { randomUUID } from 'node:crypto'
 import { AgentLaunch } from '../../../../shared/rpc-contract/agent-launch-params'
-import { toAgentLaunchPreferences } from '../../../../shared/agent-launch-preferences'
+import { toAgentLaunchPreferencesWithOptionValues } from '../../../../shared/fork-automation-launch-settings/agent-launch-preferences-with-option-values'
 import { hasClosedTerminalTabRecord } from '../../../../shared/closed-terminal-tab-tombstones'
 import { parsePaneKey } from '../../../../shared/stable-pane-id'
 import { AgentLaunchTabClosedError } from '../../../../shared/agent-launch-tab-closed'
@@ -39,8 +39,6 @@ function withPlannedLaunch(
     launchAgent: _agent,
     startupCommandDelivery: _delivery,
     telemetry: _telemetry,
-    // TEMPORARY parity (follow-up 2): a missing folder fails as the host's launch did, never the root.
-    cwdFallback: _fallback,
     ...pane
   } = args
   const launchToken = agentLaunchTokenFor(
@@ -115,7 +113,17 @@ export async function planPaneAgentLaunch(ctx: PtyIpcSpawnState): Promise<void> 
   if (intent.target.kind !== 'existing') {
     throw new Error('agent_launch_request_invalid')
   }
-  const launchPreferences = toAgentLaunchPreferences(intent.sessionOptions)
+  const wire = params.data.sessionOptions
+  const { fastMode, ...sessionOptions } = wire ?? {}
+  const launchPreferences = wire
+    ? toAgentLaunchPreferencesWithOptionValues(
+        {
+          ...sessionOptions,
+          ...(fastMode === 'true' || fastMode === 'false' ? { fastMode: fastMode === 'true' } : {})
+        },
+        { includeOptionValues: true }
+      )
+    : undefined
   const planned = await runtime.planAgentPaneLaunch(intent.target.worktree, {
     startupAgent: intent.agent,
     ...(intent.agentArgs !== undefined ? { agentArgs: intent.agentArgs } : {}),

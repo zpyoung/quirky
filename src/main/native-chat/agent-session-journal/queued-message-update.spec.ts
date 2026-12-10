@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import Database from '../../sqlite/sync-database'
-import { ensureQueuedMessagesTable } from './queued-message-schema'
+import { createJournalTablesSql } from './journal-database-schema'
+import { migrateJournalQueue } from './queued-message-schema'
+import { deleteTestQueueCards, patchTestQueueCard } from './journal-host-database-test-support'
 import { getQueuedMessage, insertQueuedMessage } from './queued-message-table'
 import { updateQueuedMessage } from './queued-message-update'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session-journal-types'
@@ -17,7 +19,8 @@ export function registerQueuedMessageUpdateTests(): void {
   }
   beforeEach(() => {
     db = new Database(':memory:')
-    ensureQueuedMessagesTable(db)
+    db.exec(createJournalTablesSql())
+    migrateJournalQueue(db)
   })
   afterEach(() => db.close())
   function insert(body = initial, messageId = 'card') {
@@ -81,9 +84,11 @@ export function registerQueuedMessageUpdateTests(): void {
     })
     it('retains returned-card refusal and failure hold rather than requeueing', () => {
       insert()
-      db.prepare(
-        "UPDATE queued_messages SET state = 'returned', returned_reason = 'refused', consumed_as = 'submission' WHERE message_id = 'card'"
-      ).run()
+      patchTestQueueCard(db, sessionId, 'card', {
+        state: 'returned',
+        returned_reason: 'refused',
+        consumed_as: 'submission'
+      })
       const before = getQueuedMessage(db, sessionId, 'card')!
       expect(update('edit').status).toBe('updated')
       expect(getQueuedMessage(db, sessionId, 'card')).toMatchObject({
@@ -112,9 +117,7 @@ export function registerQueuedMessageUpdateTests(): void {
         orchestration: null
       }
       const latestBody = { ...initial, from }
-      db.prepare("UPDATE queued_messages SET body_json = ? WHERE message_id = 'card'").run(
-        JSON.stringify(latestBody)
-      )
+      patchTestQueueCard(db, sessionId, 'card', { body_json: JSON.stringify(latestBody) })
       expect(agentSessionSendBodyFingerprint(sessionId, latestBody)).toBe(base)
       expect(update('C', base).status).toBe('updated')
       expect(getQueuedMessage(db, sessionId, 'card')?.body.from).toEqual(from)
@@ -123,11 +126,11 @@ export function registerQueuedMessageUpdateTests(): void {
       insert()
       expect(update('  ').status).toBe('not-editable')
       expect(update('é'.repeat(MAX_PROMPT_BYTES)).status).toBe('not-editable')
-      db.prepare('DELETE FROM queued_messages').run()
+      deleteTestQueueCards(db, sessionId)
       const command = insert({ ...initial, command: { name: 'compact' } })
       expect(update('edit', command.fingerprint).status).toBe('not-editable')
       expect(getQueuedMessage(db, sessionId, 'card')).toEqual(command)
-      db.prepare('DELETE FROM queued_messages').run()
+      deleteTestQueueCards(db, sessionId)
       const unsupported = insert({
         ...initial,
         blocks: [{ type: 'tool-result', callId: 'tool', output: 'retained' }]
@@ -174,11 +177,11 @@ export function registerQueuedMessageUpdateTests(): void {
     })
     it('dispatch, withdrawal and a pruned tombstone all answer gone', () => {
       insert()
-      db.prepare("UPDATE queued_messages SET state = 'dispatched' WHERE message_id = 'card'").run()
+      patchTestQueueCard(db, sessionId, 'card', { state: 'dispatched' })
       expect(update('edit')).toMatchObject({ status: 'gone', disposition: 'dispatched' })
-      db.prepare("UPDATE queued_messages SET state = 'withdrawn' WHERE message_id = 'card'").run()
+      patchTestQueueCard(db, sessionId, 'card', { state: 'withdrawn' })
       expect(update('edit')).toMatchObject({ status: 'gone', disposition: 'withdrawn' })
-      db.prepare('DELETE FROM queued_messages').run()
+      deleteTestQueueCards(db, sessionId)
       expect(update('edit')).toMatchObject({ status: 'gone', disposition: 'missing' })
     })
   })

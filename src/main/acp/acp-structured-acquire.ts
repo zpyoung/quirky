@@ -6,6 +6,8 @@
 // its own: the host's startup limit, or a close, Stop or quit, stops it at any point.
 
 import { initializeAcpStructuredSession } from './acp-structured-handshake'
+import type { AcpAgentConnectionOptions } from './acp-agent-connection'
+import { AcpRelayConnection } from './acp-relay-connection'
 import {
   AgentSessionPreSpawnError,
   type AgentSessionAcquisition,
@@ -21,7 +23,7 @@ import {
 } from './acp-structured-child'
 import type { AcpSessionEvent } from './acp-session-runtime'
 import type { AcpStructuredConnection } from './acp-structured-connection'
-import { acpAgentName } from './acp-structured-agent-definitions'
+import { ACP_HANDLE_TRANSPORT, acpAgentName } from './acp-structured-agent-definitions'
 import { AcpStructuredLane, acpLaneChildWorkDelivery } from './acp-structured-lane'
 import { NO_ACP_CHILD_STOPS } from './acp-structured-child-stop'
 import { prepareAcpStructuredLaunch } from './acp-structured-launch-preparation'
@@ -118,104 +120,118 @@ export async function acquireAcpStructuredSession(input: {
   const connect = spec.privateTempDirectory
     ? await acpPrivateTempConnect(deps, closedBeforeSpawn)
     : deps.connect
-  const connection = connect(
-    {
-      command: launch.command,
-      args: launch.args,
-      cwd: launch.cwd,
-      env: launch.env,
-      envToDelete: launch.envToDelete
-    },
-    {
-      clientInfo: { name: 'quirky', version: '1' },
-      ...(spec.signIn ? { signIn: spec.signIn } : {}),
-      onPermission: (request, context) => {
-        if (!isAcpReadySession(session) || !session.turns?.acceptsRequests) {
-          // No prompt of Quirky's runs (a turn the agent began itself included), or a Stop or steer
-          // is cutting it short: nobody is there to ask.
-          return { outcome: { outcome: 'cancelled' } }
+  const processLaunch = {
+    command: launch.command,
+    args: launch.args,
+    cwd: launch.cwd,
+    env: launch.env,
+    envToDelete: launch.envToDelete
+  }
+  const handlers: AcpAgentConnectionOptions = {
+    clientInfo: { name: 'quirky', version: '1' },
+    clientCapabilities: spec.dialect.clientCapabilities,
+    ...(spec.signIn ? { signIn: spec.signIn } : {}),
+    onPermission: (request, context) => {
+      if (!isAcpReadySession(session) || !session.turns?.acceptsRequests) {
+        // No prompt of Quirky's runs (a turn the agent began itself included), or a Stop or steer
+        // is cutting it short: nobody is there to ask.
+        return { outcome: { outcome: 'cancelled' } }
+      }
+      const providerEnforcesPermission = Boolean(session.spec.permissionModeConfig)
+      // A peer is never asked about: its gate answers before brainstorm, full access or a prompt.
+      if (isConsultPeerSession(sessionId)) {
+        const answered = acpPeerPermissionResponse(request, launch.spec.dialect)
+        if (answered.verdict === 'deny') {
+          deps.logger?.warn('a consulted peer was refused a tool call', {
+            scope: 'consult-peer-gate',
+            sessionId,
+            tool: request.toolCall.kind ?? 'unknown'
+          })
         }
-        // A peer is never asked about: its gate answers before brainstorm, full access or a prompt.
-        if (isConsultPeerSession(sessionId)) {
-          const answered = acpPeerPermissionResponse(request, launch.spec.dialect)
-          if (answered.verdict === 'deny') {
-            deps.logger?.warn('a consulted peer was refused a tool call', {
-              scope: 'consult-peer-gate',
-              sessionId,
-              tool: request.toolCall.kind ?? 'unknown'
-            })
+        return answered.response
+      }
+      // A read-only brainstorm answers before full access can, which would allow every edit.
+      const gate = brainstormReadOnlyGateInstalled() ? brainstormReadOnlyGate(sessionId) : null
+      const ask = (
+        readOnly: boolean
+      ): RequestPermissionResponse | Promise<RequestPermissionResponse> => {
+        // Full access never answers a dialect's question, nor an agent that enforces the mode itself.
+        const claimed = spec.dialect.request?.('session/request_permission', request)
+        // A read-only brainstorm leaves what its gate cannot prove harmless to the owner.
+        if (launch.fullAccess && !providerEnforcesPermission && !claimed && !readOnly) {
+          // Full access: Quirky answers yes for the person, as the agent's own bypass flag would.
+          const allow = request.options.find((option) => option.kind === 'allow_once')
+          if (allow) {
+            return { outcome: { outcome: 'selected', optionId: allow.optionId } }
           }
-          return answered.response
         }
-        // A read-only brainstorm answers before full access can, which would allow every edit.
-        const gate = brainstormReadOnlyGateInstalled() ? brainstormReadOnlyGate(sessionId) : null
-        const ask = (
-          readOnly: boolean
-        ): RequestPermissionResponse | Promise<RequestPermissionResponse> => {
-          // Full access never answers a dialect's question, nor an agent that enforces the mode itself.
-          const claimed = spec.dialect.request?.('session/request_permission', request)
-          // A read-only brainstorm leaves what its gate cannot prove harmless to the owner.
-          if (launch.fullAccess && !launch.spec.permissionModeConfig && !claimed && !readOnly) {
-            // Full access: Quirky answers yes for the person, as the agent's own bypass flag would.
-            const allow = request.options.find((option) => option.kind === 'allow_once')
-            if (allow) {
-              return { outcome: { outcome: 'selected', optionId: allow.optionId } }
+        const leadConsult = acpLeadConsultResponse(request)
+        if (leadConsult && !isConsultPeerSession(sessionId)) {
+          return leadConsult
+        }
+        return prompts
+          .handle('session/request_permission', request, context)
+          .then((reply) => RequestPermissionResponseSchema.parse(reply))
+      }
+      return gate
+        ? gate.then((readOnly) => {
+            const answered = readOnly ? brainstormAcpResponse(readOnly, request) : null
+            if (answered?.verdict === 'deny') {
+              deps.logger?.warn('a read-only brainstorm refused a tool call', {
+                scope: 'brainstorm-gate',
+                sessionId,
+                tool: request.toolCall.kind ?? 'unknown'
+              })
             }
-          }
-          const leadConsult = acpLeadConsultResponse(request)
-          if (leadConsult && !isConsultPeerSession(sessionId)) {
-            return leadConsult
-          }
-          return prompts
-            .handle('session/request_permission', request, context)
-            .then((reply) => RequestPermissionResponseSchema.parse(reply))
-        }
-        return gate
-          ? gate.then((readOnly) => {
-              const answered = readOnly ? brainstormAcpResponse(readOnly, request) : null
-              if (answered?.verdict === 'deny') {
-                deps.logger?.warn('a read-only brainstorm refused a tool call', {
-                  scope: 'brainstorm-gate',
-                  sessionId,
-                  tool: request.toolCall.kind ?? 'unknown'
-                })
-              }
-              return answered?.response ?? ask(readOnly !== null)
-            })
-          : ask(false)
-      },
-      onRequest: (method, params, context) => {
-        const peerReply = isConsultPeerSession(sessionId)
-          ? acpPeerRequestReply(spec.dialect, method, params)
-          : undefined
-        return peerReply === undefined
-          ? prompts.handle(method, params, context)
-          : Promise.resolve(peerReply)
-      },
-      onExtensionNotification: (method, params) =>
-        whenLane(() =>
-          slot.lane?.apply(
-            slot.lane.translator.notification(
-              method,
-              slot.reattaching ? asReattachHistory(params) : params,
-              now()
-            )
+            return answered?.response ?? ask(readOnly !== null)
+          })
+        : ask(false)
+    },
+    onRequest: (method, params, context) => {
+      const peerReply = isConsultPeerSession(sessionId)
+        ? acpPeerRequestReply(spec.dialect, method, params)
+        : undefined
+      return peerReply === undefined
+        ? prompts.handle(method, params, context)
+        : Promise.resolve(peerReply)
+    },
+    onExtensionNotification: (method, params) =>
+      whenLane(() =>
+        slot.lane?.apply(
+          slot.lane.translator.notification(
+            method,
+            slot.reattaching ? asReattachHistory(params) : params,
+            now()
           )
-        ),
-      onDiagnostic: (message) =>
-        deps.logger?.warn('ACP agent protocol diagnostic', {
-          scope: 'acp-diagnostic',
-          sessionId,
-          message
-        }),
-      // The protocol broke while the process may still run; the connection is already ending it.
-      // Its stdout ending alone is not this: the agent may still answer Stop's cancel or exit.
-      onClose: (error) => input.onConnectionLost(session, error),
-      // A crash usually ends stdout first; the session's end still reads the agent's last words at
-      // this proven exit.
-      onExit: () => input.onExit(session)
-    }
-  )
+        )
+      ),
+    onDiagnostic: (message) =>
+      deps.logger?.warn('ACP agent protocol diagnostic', {
+        scope: 'acp-diagnostic',
+        sessionId,
+        message
+      }),
+    // The protocol broke while the process may still run; the connection is already ending it.
+    // Its stdout ending alone is not this: the agent may still answer Stop's cancel or exit.
+    onClose: (error) => input.onConnectionLost(session, error),
+    // A crash usually ends stdout first; the session's end still reads the agent's last words at
+    // this proven exit.
+    onExit: () => input.onExit(session)
+  }
+  const placement = deps.openRelay ? await deps.openRelay(acquire, processLaunch) : null
+  const handle = acquire.identity.providerHandle
+  if (!placement) {
+    closedBeforeSpawn()
+  }
+  const connection = placement
+    ? new AcpRelayConnection(
+        placement,
+        handlers,
+        handle?.transport === ACP_HANDLE_TRANSPORT && handle.agent === spec.agent
+          ? handle.nativeId
+          : undefined
+      )
+    : connect(processLaunch, handlers)
   // From here an abort closes this connection (the start's one canceller): whatever the agent left
   // unanswered fails at once and the process ends, whether or not its exit is proven yet.
   input.track(connection)
@@ -252,7 +268,7 @@ export async function acquireAcpStructuredSession(input: {
       sessionId,
       agent: spec.agent,
       agentName,
-      generation,
+      generation: placement ? acquire.spawnToken : generation,
       providerSessionId,
       dialect: spec.dialect,
       now,
@@ -283,14 +299,27 @@ export async function acquireAcpStructuredSession(input: {
       new Error(connection.stderrTail() || `${launch.command} could not be started`)
     )
   }
-  await identity.onSpawned(pid)
-  const process = await identity.read(pid)
+  let process
+  if (placement) {
+    process = placement.process ?? {
+      ...(await identity.read(pid)),
+      relay: {
+        protocolVersion: placement.channel.protocolVersion,
+        daemonInstance: placement.channel.daemonInstance,
+        relayId: placement.relayId
+      }
+    }
+    await acquire.onSpawned?.(process)
+  } else {
+    await identity.onSpawned(pid)
+    process = await identity.read(pid)
+  }
   const child: AcpStructuredChild = {
     events,
     sessionId,
     fence: acquire.fence,
     acquisitionGeneration: generation,
-    spec,
+    spec: launch.spec,
     connection,
     lane: null,
     turns: null,

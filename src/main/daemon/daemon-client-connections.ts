@@ -29,6 +29,9 @@ type DaemonClientConnectionOptions = {
     entryPath: string | null
     appVersion: string | null
     spawnerExecPath: string | null
+    providerRelay?: true
+    providerRelayKeep?: true
+    providerRelayAcp?: true
   }
   log: DaemonFileLog
   streamDataBatcher: DaemonStreamDataBatcher
@@ -159,12 +162,16 @@ export class DaemonClientConnections {
         ok: true,
         // Why: this hello line is the socket's last NDJSON; the client switches readers on this field.
         ...(streamFraming === BINARY_STREAM_FRAMING ? { streamFraming } : {}),
+        ...(hello.role === 'control' ? { visibleProjectionSnapshots: true } : {}),
         ...(identity.launchNonce && identity.startedAtMs
           ? {
               daemonIdentity: {
                 pid: process.pid,
                 startedAtMs: identity.startedAtMs,
                 launchNonce: identity.launchNonce,
+                ...(identity.providerRelay ? { providerRelay: true } : {}),
+                ...(identity.providerRelayKeep ? { providerRelayKeep: true } : {}),
+                ...(identity.providerRelayAcp ? { providerRelayAcp: true } : {}),
                 ...(identity.entryPath ? { entryPath: identity.entryPath } : {}),
                 ...(identity.appVersion ? { appVersion: identity.appVersion } : {}),
                 ...(identity.spawnerExecPath ? { spawnerExecPath: identity.spawnerExecPath } : {})

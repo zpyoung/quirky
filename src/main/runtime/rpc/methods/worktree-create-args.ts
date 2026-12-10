@@ -4,6 +4,8 @@ import { resolveRuntimeNavigationTarget } from '../../../../shared/runtime-navig
 import type { QuirkyRuntimeService } from '../../quirky-runtime'
 import { hostQualifiedRepoSelector, type RuntimeRepoSelector } from '../../runtime-repo-selector'
 import type { WorktreeCreate } from '../../../../shared/rpc-contract/worktree-create-params'
+import { assertRpcLaunchPermissionMode } from '../agent-launch-permission-admission'
+import type { RpcContext } from '../core'
 
 type WorktreeCreateParams = z.infer<typeof WorktreeCreate>
 type ManagedWorktreeCreateArgs = Parameters<QuirkyRuntimeService['createManagedWorktree']>[0]
@@ -24,8 +26,15 @@ export function worktreeCreateRepoSelector(
 export function buildManagedWorktreeCreateArgs(
   params: WorktreeCreateParams,
   provenance: CreateProvenance,
-  origin?: Parameters<typeof terminalImageViewerSupported>[0]
+  origin?: Parameters<typeof terminalImageViewerSupported>[0] &
+    Pick<RpcContext, 'caller' | 'pairedDeviceId' | 'clientKind'>
 ): ManagedWorktreeCreateArgs {
+  if (origin) {
+    assertRpcLaunchPermissionMode(
+      origin,
+      params.startupLaunchOverrides?.optionValues?.permissionMode
+    )
+  }
   const viewerSupported = origin && terminalImageViewerSupported(origin)
   return {
     repoSelector: worktreeCreateRepoSelector(params),
@@ -38,6 +47,7 @@ export function buildManagedWorktreeCreateArgs(
     baseBranch: params.baseBranch,
     compareBaseRef: params.compareBaseRef,
     branchNameOverride: params.branchNameOverride,
+    ...(params.branchIntent ? { branchIntent: params.branchIntent } : {}),
     linkedIssue: params.linkedIssue,
     linkedPR: params.linkedPR,
     linkedLinearIssue: params.linkedLinearIssue,
@@ -81,6 +91,7 @@ export function buildManagedWorktreeCreateArgs(
       defaultTarget: 'host'
     }),
     setupDecision: params.setupDecision,
+    approvedSetupHash: params.approvedSetupHash,
     ...(params.setupOnly !== undefined ? { setupOnly: params.setupOnly } : {}),
     createdWithAgent: params.createdWithAgent ?? params.startupAgent,
     ...provenance,
@@ -101,6 +112,9 @@ export function buildManagedWorktreeCreateArgs(
     ...(params.startupPrompt !== undefined ? { startupPrompt: params.startupPrompt } : {}),
     ...(params.launchSource ? { startupLaunchSource: params.launchSource } : {}),
     startupDraft: params.startupDraft,
+    ...(params.startupLaunchOverrides
+      ? { startupLaunchOverrides: params.startupLaunchOverrides }
+      : {}),
     lineage: {
       parentWorkspace: params.parentWorkspace,
       ...(params.parentWorkspaceOrigin ? { parentWorkspaceOrigin: 'manual' as const } : {}),

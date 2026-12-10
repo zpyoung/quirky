@@ -237,7 +237,7 @@ describe('hidden Chromium native popup request compatibility', () => {
   )
 
   it.each(['local', 'route'])(
-    'keeps named, sized and openerless script children adopted: %s',
+    'keeps named, sized and openerless script children in the opener partition: %s',
     async (name) => {
       const page = guest(name)
       for (const [frameName, features] of [
@@ -261,8 +261,12 @@ describe('hidden Chromium native popup request compatibility', () => {
         )
         await page.locator('#feature-probe').click()
         await expect
-          .poll(() => receipts.slice(before).some((receipt) => receipt.path === '/scripted'))
-          .toBe(true)
+          .poll(() => receipts.slice(before).find((receipt) => receipt.path === '/scripted'))
+          .toMatchObject({
+            cookie: `synthetic_session=${name}`,
+            proxied: name === 'route',
+            ...(features.includes('noreferrer') ? { referrer: '' } : {})
+          })
         await expect
           .poll(
             () =>

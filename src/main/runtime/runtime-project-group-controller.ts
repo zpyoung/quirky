@@ -1,6 +1,6 @@
 import type { WorkspaceAttachmentMutation } from '../../shared/workspace-attachment-mutation'
 import type { FolderWorkspace } from '../../shared/folder-workspace-types'
-import type { ProjectGroup } from '../../shared/project-group-types'
+import type { ProjectGroup, ProjectGroupUpdate } from '../../shared/project-group-types'
 import type { Repo } from '../../shared/repo-types'
 import type { WorktreeArchiveWarningCode } from '../../shared/runtime-worktree-contracts'
 import type {
@@ -34,6 +34,13 @@ import {
   type ExpectedLedgerRevision,
   type LedgerCatalogRemoval
 } from './runtime-ledger-catalog-removal'
+import {
+  archiveProjectGroupFolderWorkspace,
+  startProjectGroupFolderSetup,
+  type FolderSetupProvision
+} from '../project-groups/project-group-folder-hooks'
+import { removeFolderWorkspaceSetupRunner } from '../folder-workspace-hooks'
+import type { RemoveWorktreeResult } from '../../shared/worktree/create-types'
 
 type RuntimeProjectGroupDependencies = {
   getStore: () => RuntimeStore | null
@@ -48,6 +55,7 @@ type RuntimeProjectGroupDependencies = {
   teardownFolderWorkspacePtys: (worktreeId: string, connectionId: string | null) => Promise<void>
   cleanupRemovedFolderWorkspaceState: (worktreeId: string) => void
   sleepFolderWorkspace: (worktreeId: string) => Promise<unknown>
+  provisionFolderSetup?: FolderSetupProvision
 }
 
 type FolderWorkspaceUpdates = Partial<
@@ -81,6 +89,8 @@ type FolderWorkspaceUpdates = Partial<
   }
 
 export class RuntimeProjectGroupController {
+  private readonly deletingFolders = new Set<string>()
+
   constructor(private readonly deps: RuntimeProjectGroupDependencies) {}
 
   listGroups(): ProjectGroup[] {
@@ -122,10 +132,7 @@ export class RuntimeProjectGroupController {
     return group
   }
 
-  async updateGroup(
-    groupId: string,
-    updates: Partial<Pick<ProjectGroup, 'name' | 'isCollapsed' | 'tabOrder' | 'color'>>
-  ): Promise<ProjectGroup | null> {
+  async updateGroup(groupId: string, updates: ProjectGroupUpdate): Promise<ProjectGroup | null> {
     const store = this.deps.getStore()
     if (!store?.updateProjectGroup) {
       throw new Error('runtime_unavailable')
@@ -261,6 +268,14 @@ export class RuntimeProjectGroupController {
     ensureFolderWorkspacePortBlock(store, created.id)
     const workspace = store.getFolderWorkspace?.(created.id) ?? created
     this.deps.notifyReposChanged()
+    if (group.folderScripts?.setup.trim() && this.deps.provisionFolderSetup) {
+      await startProjectGroupFolderSetup(
+        group,
+        workspace,
+        this.deps.resolveFolderConnectionId(workspace),
+        this.deps.provisionFolderSetup
+      )
+    }
     return workspace
   }
 
@@ -336,7 +351,25 @@ export class RuntimeProjectGroupController {
     return updated
   }
 
-  async deleteFolderWorkspace(folderWorkspaceId: string): Promise<{ deleted: boolean }> {
+  async deleteFolderWorkspace(
+    folderWorkspaceId: string,
+    options: Parameters<typeof archiveProjectGroupFolderWorkspace>[3] = {}
+  ): Promise<{ deleted: boolean } & RemoveWorktreeResult> {
+    if (this.deletingFolders.has(folderWorkspaceId)) {
+      throw new Error('folder_workspace_delete_in_progress')
+    }
+    this.deletingFolders.add(folderWorkspaceId)
+    try {
+      return await this.removeFolderRegistration(folderWorkspaceId, options)
+    } finally {
+      this.deletingFolders.delete(folderWorkspaceId)
+    }
+  }
+
+  private async removeFolderRegistration(
+    folderWorkspaceId: string,
+    options: Parameters<typeof archiveProjectGroupFolderWorkspace>[3]
+  ): Promise<{ deleted: boolean } & RemoveWorktreeResult> {
     const store = this.deps.getStore()
     if (!store?.removeFolderWorkspace) {
       throw new Error('runtime_unavailable')
@@ -345,6 +378,7 @@ export class RuntimeProjectGroupController {
     if (workspace && isLocalWslMoveRow(workspace)) {
       assertWslMoveProjectWritable(store, { folderWorkspaceId })
     }
+    let archive: RemoveWorktreeResult = {}
     if (workspace) {
       const worktreeId = folderWorkspaceKey(folderWorkspaceId)
       // Why: a mixed-host group has no single PTY target; forgetting the
@@ -355,15 +389,20 @@ export class RuntimeProjectGroupController {
       } catch (error) {
         console.warn(`[folder-workspace] skipping PTY teardown for ${worktreeId}:`, error)
       }
+      const group = store
+        .getProjectGroups?.()
+        .find((entry) => entry.id === workspace.projectGroupId)
+      archive = await archiveProjectGroupFolderWorkspace(group, workspace, connectionId, options)
       if (connectionId !== undefined) {
         await this.deps.teardownFolderWorkspacePtys(worktreeId, connectionId)
       }
       this.deps.cleanupRemovedFolderWorkspaceState(worktreeId)
+      await removeFolderWorkspaceSetupRunner(worktreeId)
     }
     const deleted = store.removeFolderWorkspace(folderWorkspaceId)
     if (deleted) {
       this.deps.notifyReposChanged()
     }
-    return { deleted }
+    return { deleted, ...archive }
   }
 }

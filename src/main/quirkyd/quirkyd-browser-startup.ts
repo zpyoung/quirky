@@ -11,6 +11,7 @@ import {
   type QuirkydBrowserProviderOptions
 } from './quirkyd-browser-provider'
 import { quirkydClientPageCommand } from './quirkyd-client-page-commands'
+import { explainMissingEngineTab } from './quirkyd-hidden-engine-refusal'
 
 /** Browser discovery must not hold core RPC readiness hostage to a desktop authorization UI. */
 export function startQuirkydBrowserProvider(options: QuirkydBrowserProviderOptions): {
@@ -36,8 +37,8 @@ export function startQuirkydBrowserProvider(options: QuirkydBrowserProviderOptio
             if (!engineAvailable() || !provider) {
               throw browserUnavailableError()
             }
-            commands ??= provider.factory(host)
-            return callBrowserCommand(commands, name, args)
+            const engine = (commands ??= provider.factory(host))
+            return explainMissingEngineTab(host, () => callBrowserCommand(engine, name, args))
           }
           return (
             quirkydClientPageCommand(host, property, forward, engineAvailable) ??
@@ -47,6 +48,9 @@ export function startQuirkydBrowserProvider(options: QuirkydBrowserProviderOptio
       })
     },
     {
+      identity: () => (engineAvailable() ? (provider?.identity?.() ?? null) : null),
+      supportsEngineCapability: (capability) =>
+        provider?.supportsEngineCapability?.(capability) === true,
       headless: true,
       clientHostingWithoutEngine: true,
       isAvailable: engineAvailable

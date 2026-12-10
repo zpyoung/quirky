@@ -21,10 +21,24 @@ import type {
   RegisterDeviceKeyParams,
   RegisterDeviceKeyResult
 } from '../../../shared/device-key-registration-contract'
+import type {
+  PairingCreateOfferParams,
+  PairingCreateOfferResult
+} from '../../../shared/pairing-create-offer-contract'
+import type {
+  ExchangePairingTicketParams,
+  ExchangePairingTicketResult
+} from '../../../shared/pairing-ticket-exchange-contract'
+
+// Why: mints new pairing credentials, so only the host owner's local transport provides it.
+export type PairingOffersRpcContext = {
+  create(params: PairingCreateOfferParams): Promise<PairingCreateOfferResult>
+}
 
 // Why: bound to the authenticated socket by the transport, so a caller can only re-key itself.
 export type DeviceSelfRpcContext = {
   registerDeviceKey(params: RegisterDeviceKeyParams): RegisterDeviceKeyResult
+  exchangePairingTicket(params: ExchangePairingTicketParams): ExchangePairingTicketResult
 }
 
 export type RpcEnvelopeMeta = {
@@ -123,6 +137,10 @@ export type RpcContext = {
   }
   // Why: a prompt retry with --wait-submit observes its durable receipt instead of writing again.
   replayedMutationReceipt?: unknown
+  // Workspace authorized by the workstream gate before an agent.send was admitted.
+  approvedAgentSendWorktree?: string
+  checkpointAgentSend?: (checkpoint: unknown) => void
+  pendingAgentSend?: string
   // Why: Run-scoped handlers must compare declared handles with request attestation.
   orchestrationCompatibilityEvidence?: OrchestrationCompatibilityEvidence
   // Why: resolved once at the dispatch entry from the caller's Quirky session id; the session wins.
@@ -136,6 +154,7 @@ export type RpcContext = {
   authenticatedCallerFingerprint?: string
   /** Authenticated paired device credential; never sourced from request params. */
   authenticatedCredential?: string
+  pairingOffers?: PairingOffersRpcContext
   deviceSelf?: DeviceSelfRpcContext
   // Why: set only for an authenticated runtime-scope device and bound to it, so it manages only its own phones.
   delegatedMobileDevices?: {

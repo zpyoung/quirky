@@ -33,7 +33,7 @@ export function useSettingsPageEffects(
     refreshModelStates,
     repoIdToHostSelection,
     repoIdToRepresentative,
-    setHighlightedSettingsTargetId,
+    setHighlightedSettingsTarget,
     setMountedSectionIds,
     setQuickCommandAddIntentSignal,
     setRemoteServerAddIntentSignal,
@@ -184,9 +184,7 @@ export function useSettingsPageEffects(
         setSettingsProjectHostSelection(
           hostSelection.selectionKey,
           hostSelection.hostId,
-          'setupId' in hostSelection && typeof hostSelection.setupId === 'string'
-            ? hostSelection.setupId
-            : undefined
+          hostSelection.setupId
         )
       }
     }
@@ -195,10 +193,8 @@ export function useSettingsPageEffects(
     }
     pendingNavSectionRef.current = paneSectionId
     pendingScrollTargetRef.current = settingsNavigationTarget.sectionId ?? paneSectionId
-    setHighlightedSettingsTargetId(
-      settingsNavigationTarget.pane === 'developer-permissions'
-        ? (settingsNavigationTarget.sectionId ?? null)
-        : null
+    setHighlightedSettingsTarget(
+      settingsNavigationTarget.sectionId ? { id: settingsNavigationTarget.sectionId } : null
     )
     // Why: ensure Appearance's nested status-bar section is open before scrolling so the row is visible.
     if (settingsNavigationTarget.pane === 'appearance') {
@@ -229,7 +225,7 @@ export function useSettingsPageEffects(
     pendingScrollTargetRef,
     repoIdToHostSelection,
     repoIdToRepresentative,
-    setHighlightedSettingsTargetId,
+    setHighlightedSettingsTarget,
     setMountedSectionIds,
     setPendingNavRequestTick,
     setQuickCommandAddIntentSignal,

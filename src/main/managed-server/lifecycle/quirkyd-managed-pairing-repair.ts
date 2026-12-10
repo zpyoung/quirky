@@ -26,6 +26,7 @@ import { readActiveManagedQuirkydReadiness } from './quirkyd-managed-bound-port'
 import { QuirkydManagedIdentityError } from './quirkyd-managed-tunnel-identity'
 import { QuirkydManagedPairingRepairFailedError } from './quirkyd-managed-pairing-repair-failure'
 import { notifyManagedQuirkydPairingRepaired } from './quirkyd-managed-pairing-repaired-listener'
+import { ManagedQuirkydEventWindow } from './quirkyd-managed-event-window'
 
 // Why a cap on attempts: a server that refuses every fresh offer would otherwise re-pair forever.
 export const MAX_PAIRING_REPAIRS_PER_WINDOW = 3
@@ -97,12 +98,14 @@ type StandingFailure = { error: Error; revision: number; until: number }
  */
 export class ManagedQuirkydPairingRepairs {
   private readonly inFlight = new Map<string, Promise<KnownRuntimeEnvironment>>()
-  private readonly attemptedAt = new Map<string, number[]>()
+  private readonly attempts: ManagedQuirkydEventWindow
   private readonly standing = new Map<string, StandingFailure>()
   // Why: a repair that was already running when the user asked again must not undo that reset.
   private readonly resets = new Map<string, number>()
 
-  constructor(private readonly deps: ManagedQuirkydPairingRepairDeps) {}
+  constructor(private readonly deps: ManagedQuirkydPairingRepairDeps) {
+    this.attempts = new ManagedQuirkydEventWindow(PAIRING_REPAIR_WINDOW_MS, () => deps.now())
+  }
 
   /**
    * The failure that stands for this pairing now, or null. A build under it would cost SSH execs,
@@ -140,10 +143,20 @@ export class ManagedQuirkydPairingRepairs {
     )
   }
 
+  /** Hold a refusal no repair can clear (another server key) so callers stop instead of rebuilding. */
+  recordStandingRefusal(
+    environmentId: string,
+    revision: number,
+    epoch: number,
+    error: Error
+  ): Error {
+    return this.stand(environmentId, revision, epoch, error)
+  }
+
   /** An explicit connect is the user asking again: neither a standing failure nor the cap answers it. */
   forgetFailures(environmentId: string): void {
     this.standing.delete(environmentId)
-    this.attemptedAt.delete(environmentId)
+    this.attempts.forget(environmentId)
     this.resets.set(environmentId, this.resetsOf(environmentId) + 1)
   }
 
@@ -161,7 +174,7 @@ export class ManagedQuirkydPairingRepairs {
     if (standing) {
       throw standing
     }
-    const recent = this.recentAttempts(environmentId)
+    const recent = this.attempts.recent(environmentId)
     if (recent.length >= MAX_PAIRING_REPAIRS_PER_WINDOW) {
       throw fail(capSpentError(recent.length))
     }
@@ -179,15 +192,16 @@ export class ManagedQuirkydPairingRepairs {
       return current
     }
     if (this.resetsOf(environmentId) === epoch) {
-      this.attemptedAt.set(environmentId, [...this.recentAttempts(environmentId), this.deps.now()])
+      this.attempts.record(environmentId)
     }
     const pairingCode = publishedPairingCode(readiness, deployment.localPort, fail)
     const offer = parsePairingCode(pairingCode)
     const pinned = getPreferredPairingOffer(environment)
     // Why refuse: a server with another key is not the one this desktop paired, whatever SSH says.
+    // Never "replaced": the refusal that led here was sealed by the pinned key, so that server answered.
     if (!offer || offer.publicKeyB64 !== pinned.publicKeyB64) {
       throw fail(
-        new QuirkydManagedIdentityError(
+        QuirkydManagedIdentityError.foreignPort(
           deployment.remotePort,
           "the host's server now publishes a different host key than the one this desktop pinned"
         )
@@ -211,13 +225,6 @@ export class ManagedQuirkydPairingRepairs {
     return repaired
   }
 
-  private recentAttempts(environmentId: string): number[] {
-    const now = this.deps.now()
-    return (this.attemptedAt.get(environmentId) ?? []).filter(
-      (at) => now - at < PAIRING_REPAIR_WINDOW_MS
-    )
-  }
-
   /** Taken when a build starts; a failure from before the user's latest Connect must not stand. */
   resetEpoch(environmentId: string): number {
     return this.resetsOf(environmentId)
@@ -232,7 +239,7 @@ export class ManagedQuirkydPairingRepairs {
     if (this.resetsOf(environmentId) !== epoch) {
       return error
     }
-    const recent = this.recentAttempts(environmentId)
+    const recent = this.attempts.recent(environmentId)
     const capSpent = recent.length >= MAX_PAIRING_REPAIRS_PER_WINDOW
     this.standing.set(environmentId, {
       // Why the cap's reason for later callers: no repair can run again until the window ends.

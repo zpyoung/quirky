@@ -4,6 +4,7 @@ import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-nativ
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { ChevronLeft, RefreshCw } from 'lucide-react-native'
 import { colors } from '../theme/mobile-theme'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { useWorkspaceClient } from '../transport/use-workspace-client'
 import { useWorkspaceRouteHandoff } from '../navigation/workspace-route-handoff'
 import { worktreeCatalogRead } from '../worktree/worktree-catalog-operations'
@@ -17,6 +18,13 @@ import {
   resumeAiVaultSessionInTerminal
 } from '../session/ai-vault-resume-launch'
 import { prepareMobileAiVaultSessionResume } from '../session/ai-vault-resume-preparation'
+import { createMobileStructuredAgentSession } from '../session/mobile-structured-agent-session-launch'
+import {
+  structuredAgentSessionPaneKey,
+  structuredAgentSessionTabId
+} from '../../../src/shared/structured-agent-session-projection'
+import { isAgentSessionHandleProvider } from '../../../src/shared/agent-session-provider-handle'
+import { STRUCTURED_AGENT_SESSION_RESUME_SUBFOLDER_CWD_RUNTIME_CAPABILITY } from '../../../src/shared/structured-agent-session-surface-capabilities'
 import { triggerError, triggerSuccess } from '../platform/haptics'
 import type { AiVaultScope, AiVaultSession } from '../../../src/shared/ai-vault-types'
 import type { Worktree } from '../worktree/workspace-list-types'
@@ -47,6 +55,7 @@ export function MobileAgentSessionHistoryPanel({
   worktreeId,
   name = ''
 }: MobileAgentSessionHistoryPanelProps) {
+  useMobileColorScheme()
   // Not `useRouter`: inside the shell's page this screen is one document standing in for one
   // screen, and the session it resumes into is a native route the shell has to push.
   const router = useWorkspaceRouteHandoff()
@@ -139,6 +148,10 @@ export function MobileAgentSessionHistoryPanel({
     () => readMobileAiVaultResumeHost(hostStatusResult),
     [hostStatusResult]
   )
+  const canResumeInChat =
+    resumeHost.capabilities?.includes(
+      STRUCTURED_AGENT_SESSION_RESUME_SUBFOLDER_CWD_RUNTIME_CAPABILITY
+    ) === true
   const hostTerminalWindowsShell = useMemo(
     () => readMobileRuntimeTerminalWindowsShell(hostStatusResult),
     [hostStatusResult]
@@ -150,7 +163,7 @@ export function MobileAgentSessionHistoryPanel({
   )
 
   const onResumeSession = useCallback(
-    async (session: AiVaultSession): Promise<void> => {
+    async (session: AiVaultSession, surface: 'terminal' | 'chat' = 'terminal'): Promise<void> => {
       if (resumeLaunchInFlightRef.current) {
         return
       }
@@ -192,6 +205,47 @@ export function MobileAgentSessionHistoryPanel({
         if (target.status !== 'ready') {
           setResumeMessage(target.message)
           triggerError()
+          return
+        }
+        if (surface === 'chat') {
+          if (
+            !canResumeInChat ||
+            session.executionHostId !== 'local' ||
+            target.targetStatus !== 'local' ||
+            !isAgentSessionHandleProvider(session.agent)
+          ) {
+            throw new Error(
+              'Open a workspace on the conversation’s recording host to continue in Chat.'
+            )
+          }
+          const prepared = await prepareMobileAiVaultSessionResume(client, session)
+          assertCurrentOwner()
+          const result = await createMobileStructuredAgentSession(
+            client,
+            target.worktreeId,
+            session.agent,
+            {
+              source: { providerSessionId: prepared.sessionId },
+              assertCurrent: assertCurrentOwner
+            }
+          )
+          if (result.kind === 'unsupported') {
+            throw new Error('This workspace cannot continue this conversation in Chat.')
+          }
+          if (result.kind !== 'created') {
+            throw new Error(result.message)
+          }
+          assertCurrentOwner()
+          const paneKey = structuredAgentSessionPaneKey(
+            structuredAgentSessionTabId(result.sessionId),
+            result.sessionId
+          )
+          triggerSuccess()
+          router.push(
+            `/h/${encodeURIComponent(hostId)}/session/${encodeURIComponent(target.worktreeId)}?paneKey=${encodeURIComponent(paneKey)}` as Parameters<
+              typeof router.push
+            >[0]
+          )
           return
         }
 
@@ -250,6 +304,7 @@ export function MobileAgentSessionHistoryPanel({
     [
       client,
       connState,
+      canResumeInChat,
       hostId,
       resumeHost,
       hostTerminalWindowsShell,
@@ -369,6 +424,7 @@ export function MobileAgentSessionHistoryPanel({
               showCurrentWorktreeBadges={shouldShowMobileCurrentWorktreeBadge(scope)}
               resumeActionStateBySessionId={resumeActionStateBySessionId}
               onResume={onResumeSession}
+              onResumeInChat={canResumeInChat ? onResumeSession : undefined}
               onRefresh={() => void onRefresh()}
             />
           )}

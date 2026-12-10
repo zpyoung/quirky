@@ -9,21 +9,47 @@ import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/constants'
 import type { RuntimeNavigationTarget } from '../../../../shared/runtime-navigation'
 import type { TabActivationIntent } from '../../../../shared/tab-activation-intent'
 import type { RuntimeMobileSessionTabsResult } from '../../../../shared/runtime-types'
+import type { RuntimeMobileSessionTabActivationResult } from '../../../../shared/runtime-session-contracts'
 import type { ResolvedWorktree } from '../../runtime-worktree-path-identity'
 import { includeTargetResolvedWorktree } from '../../runtime-worktree-path-identity'
 import { parseExecutionHostId } from '../../../../shared/execution-host'
 import { parseWorkspaceKey } from '../../../../shared/workspace-scope'
 import { navigationTargetsHost } from '../../../../shared/runtime-navigation'
 import { isAutomaticTabActivation } from '../../../../shared/tab-activation-intent'
-import { isWorktreeTerminalsSleepingError } from '../../worktree-terminals-sleeping-error'
+import { isWorktreeTerminalsSleepingError } from '../../../../shared/worktree-terminals-sleeping-error'
+import { BoundedMap } from '../../../../shared/bounded-map'
+import { makePaneKey } from '../../../../shared/stable-pane-id'
+import { worktreeIdentityKey, worktreeIdsEqual } from '../../../../shared/worktree/id'
+import { readTerminalSpawnDeferral } from '../../../../shared/host-spawn-admission'
+import {
+  agentProviderSessionsEqual,
+  type SleepingAgentSessionRecord
+} from '../../../../shared/agent-session-resume'
+
+function sameSleepingCapture(
+  before: SleepingAgentSessionRecord,
+  after: SleepingAgentSessionRecord | null
+): boolean {
+  return (
+    after !== null &&
+    before.origin === after.origin &&
+    before.capturedAt === after.capturedAt &&
+    before.updatedAt === after.updatedAt &&
+    before.agent === after.agent &&
+    before.connectionId === after.connectionId &&
+    agentProviderSessionsEqual(before.agent, before.providerSession, after.providerSession)
+  )
+}
 
 export abstract class QuirkyRuntimeWithPerformMobileSessionPtyRecordsRefresh extends QuirkyRuntimeWithRestoredPaneStart {
+  private readonly capacityDeferredPanes = new BoundedMap<
+    string,
+    { sleepEpoch: number; record: SleepingAgentSessionRecord }
+  >({ maxEntries: 4096 })
+
   protected abstract buildResolvedWorktreeFromId(
     ...args: Parameters<WorkspaceSelectors['buildResolvedWorktreeFromId']>
   ): ReturnType<WorkspaceSelectors['buildResolvedWorktreeFromId']>
-  protected abstract isDeliberatelyParkedPane(
-    ...args: Parameters<MobileSessionNavigation['isDeliberatelyParkedPane']>
-  ): ReturnType<MobileSessionNavigation['isDeliberatelyParkedPane']>
   protected abstract isWorktreeTerminalSleepHeld(
     ...args: Parameters<WorktreeTerminalStop['isWorktreeTerminalSleepHeld']>
   ): ReturnType<WorktreeTerminalStop['isWorktreeTerminalSleepHeld']>
@@ -39,6 +65,17 @@ export abstract class QuirkyRuntimeWithPerformMobileSessionPtyRecordsRefresh ext
   protected abstract activateHeadlessMobileSessionTerminalTab(
     ...args: Parameters<MobileSessionNavigation['activateHeadlessMobileSessionTerminalTab']>
   ): ReturnType<MobileSessionNavigation['activateHeadlessMobileSessionTerminalTab']>
+
+  protected getPaneSleepingAgentRecord(
+    worktreeId: string,
+    tab: { parentTabId: string; leafId: string }
+  ): SleepingAgentSessionRecord | null {
+    const record =
+      this.getWorkspaceSessionForWorktree(worktreeId)?.sleepingAgentSessionsByPaneKey?.[
+        makePaneKey(tab.parentTabId, tab.leafId)
+      ]
+    return record && worktreeIdsEqual(record.worktreeId, worktreeId) ? record : null
+  }
 
   protected async performMobileSessionPtyRecordsRefresh(
     targetWorktreeId: string | null
@@ -126,11 +163,12 @@ export abstract class QuirkyRuntimeWithPerformMobileSessionPtyRecordsRefresh ext
       navigation?: RuntimeNavigationTarget
       intent?: TabActivationIntent
     } = {}
-  ): Promise<RuntimeMobileSessionTabsResult> {
+  ): Promise<RuntimeMobileSessionTabActivationResult> {
     const navigation = opts.navigation ?? (opts.notifyClients === false ? 'caller' : 'all')
     const targetsHost = navigationTargetsHost(navigation)
     const explicitWorktreeId = this.getExplicitSessionWorktreeIdSelector(worktreeSelector)
-    let worktreeId = explicitWorktreeId ?? (await this.resolveWorktreeSelector(worktreeSelector)).id
+    let worktreeId =
+      explicitWorktreeId ?? (await this.resolveWorkspaceSelector(worktreeSelector)).id
     this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(worktreeId)
     await this.refreshMobileSessionPtyRecords(worktreeId)
     // Why: the renderer can publish the host's spelling while inventory refresh is pending.
@@ -165,14 +203,25 @@ export abstract class QuirkyRuntimeWithPerformMobileSessionPtyRecordsRefresh ext
       // Phone-local activation also needs this path for inactive restored tabs:
       // desktop focus is intentionally suppressed, but the PTY still must exist.
       const automatic = isAutomaticTabActivation(opts.intent)
+      const sleeping = this.getPaneSleepingAgentRecord(worktreeId, tab)
+      const parked = sleeping?.origin === 'worktree-sleep'
+      const workspaceKey = worktreeIdentityKey(worktreeId)
+      const paneKey = parked ? JSON.stringify([workspaceKey, tab.parentTabId, tab.leafId]) : null
+      const sleepEpoch =
+        this.terminalSleepEpochByWorkspace.peek(workspaceKey) ?? this.terminalSleepGeneration
+      const deferred = paneKey && automatic ? this.capacityDeferredPanes.get(paneKey) : undefined
+      const mayRetryParkedPane = Boolean(
+        sleeping &&
+        deferred &&
+        deferred.sleepEpoch === sleepEpoch &&
+        sameSleepingCapture(sleeping, deferred.record)
+      )
       const shouldMaterializePendingTerminal =
         publicTab?.type === 'terminal' &&
         publicTab.status !== 'ready' &&
-        // Why: opening a tab is the documented wake gesture for a slept pane
-        // (#11598), so only a background probe may be refused for one.
+        // A user who already asked to wake this exact conversation can retry at automatic pace.
         (!automatic ||
-          (!this.isDeliberatelyParkedPane(worktreeId, tab) &&
-            !this.isWorktreeTerminalSleepHeld(worktreeId))) &&
+          ((!parked || mayRetryParkedPane) && !this.isWorktreeTerminalSleepHeld(worktreeId))) &&
         // Why: a launch's early tab is listed before its agent spawns; that launch's spawn fills it.
         !isAgentLaunchRunningIn(worktreeId, {
           kind: 'pane',
@@ -187,6 +236,7 @@ export abstract class QuirkyRuntimeWithPerformMobileSessionPtyRecordsRefresh ext
           group.tabOrder.includes(tab.parentTabId)
         )?.id
         const trigger = { automatic, targetsHost, targetGroupId }
+        let startupCwdFallback: RuntimeMobileSessionTabActivationResult['startupCwdFallback']
         try {
           // Switch point: a pane main holds starts through main's one starter.
           if (QUIRKY_LAYOUT_OWNER_IS_MAIN) {
@@ -198,11 +248,15 @@ export abstract class QuirkyRuntimeWithPerformMobileSessionPtyRecordsRefresh ext
             if (started === null) {
               throw new Error('tab_not_found')
             }
+            startupCwdFallback = started.startupCwdFallback
           } else {
             await this.materializePendingMobileSessionTerminal(worktreeId, tab, {
               ...trigger,
               sessionId: tab.ptyId ?? tab.parentLayout?.ptyIdsByLeafId?.[tab.leafId] ?? undefined
-            })
+            }).then((created) => (startupCwdFallback = created.startupCwdFallback))
+          }
+          if (paneKey) {
+            this.capacityDeferredPanes.delete(paneKey)
           }
         } catch (err) {
           if (automatic && isWorktreeTerminalsSleepingError(err)) {
@@ -214,14 +268,27 @@ export abstract class QuirkyRuntimeWithPerformMobileSessionPtyRecordsRefresh ext
               opts.clientNavigationId
             )
           }
+          if (
+            !automatic &&
+            paneKey &&
+            sleeping &&
+            readTerminalSpawnDeferral(err, true) === 'live_cap' &&
+            sameSleepingCapture(sleeping, this.getPaneSleepingAgentRecord(worktreeId, tab)) &&
+            (this.terminalSleepEpochByWorkspace.peek(workspaceKey) ??
+              this.terminalSleepGeneration) === sleepEpoch
+          ) {
+            this.terminalSleepEpochByWorkspace.set(workspaceKey, sleepEpoch)
+            this.capacityDeferredPanes.set(paneKey, { sleepEpoch, record: sleeping })
+          }
           throw err
         }
-        return this.applyMobileSessionTabNavigation(
+        const activated = this.applyMobileSessionTabNavigation(
           this.getMobileSessionTabsForWorktree(worktreeId),
           tab.id,
           navigation,
           opts.clientNavigationId
         )
+        return startupCwdFallback ? { ...activated, startupCwdFallback } : activated
       }
       const callerSnapshot = this.getMobileSessionTabsForWorktree(
         worktreeId,

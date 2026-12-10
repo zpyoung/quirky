@@ -14,6 +14,7 @@ import {
   type LocalCommandName
 } from './composer-commands'
 import type { ComposerHarnessRow, ComposerHarnessSwitch } from './composer-types'
+import type { Trigger } from './editor/types'
 import { harnessRowSummary } from './harness-row-summary'
 import type { SkillMenuNotes } from './skill-menu-notes'
 import { SkillClashNote, SkillPendingNote, SkillPickToUseNote } from './SkillMenuNotes'
@@ -113,7 +114,11 @@ export type Suggestion =
 
 /** Whether a click, Enter or Tab on the row does anything; notes and disabled peers are inert. */
 export function isPickable(item: Suggestion): boolean {
-  return item.source !== 'note' && !(item.source === 'peer' && item.disabledReason !== undefined)
+  return (
+    item.source !== 'note' &&
+    !(item.source === 'peer' && item.disabledReason !== undefined) &&
+    !(item.source === 'host' && item.command.disabledReason !== undefined)
+  )
 }
 
 /** The row Enter would pick: `active` when pickable, else the next pickable one, else `active`. */
@@ -158,9 +163,16 @@ export function slashSuggestions(
       source: 'local',
       command: command.name
     }))
-  const localNames = new Set<string>(localCommands().map((command) => command.name))
+  const localNames = new Set<string>(
+    localCommands()
+      .filter(({ name }) => (name !== 'plan' && name !== 'default') || available.has(name))
+      .map(({ name }) => name)
+  )
   const offered = commands.filter(
-    (command) => matches(command.name) && !localNames.has(command.name)
+    (command) =>
+      matches(command.name) &&
+      (!localNames.has(command.name) ||
+        ((command.name === 'plan' || command.name === 'default') && isCatalogSkill(command)))
   )
   const host = offered
     .filter((command) => command.kind === 'host')
@@ -286,6 +298,18 @@ export function fileSuggestions(paths: readonly string[]): Suggestion[] {
  * highlighted row. `notes` are the skill notes shown with the skill rows, and `engine` names the
  * engine the pick-to-use note speaks about.
  */
+/** The suggestion list's heading for what the open trigger offers. */
+export function suggestionListLabel(kind: Trigger['kind'] | undefined, agents: boolean): string {
+  if (kind === '@@') {
+    return agents
+      ? translate('components.chat.composer.suggestionsAgents', 'Agents')
+      : translate('components.chat.composer.suggestionsPeers', 'Peers')
+  }
+  return kind === '@'
+    ? translate('components.chat.composer.suggestionsFiles', 'Files')
+    : translate('components.chat.composer.suggestionsCommands', 'Commands')
+}
+
 export function SuggestionList({
   items,
   active,

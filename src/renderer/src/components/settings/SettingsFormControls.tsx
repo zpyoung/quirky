@@ -39,6 +39,7 @@ export function SettingsSwitch({
 }
 
 type SettingsRowProps = {
+  id?: string
   label: React.ReactNode
   description?: React.ReactNode
   control: React.ReactNode
@@ -51,6 +52,7 @@ type SettingsRowProps = {
 
 /** Two-column row grammar: left min-w-0 label+description, right shrink-0 control. */
 export function SettingsRow({
+  id,
   label,
   description,
   control,
@@ -60,6 +62,8 @@ export function SettingsRow({
 }: SettingsRowProps): React.JSX.Element {
   return (
     <div
+      id={id}
+      data-settings-row=""
       className={cn(
         'flex gap-4',
         description ? 'py-3' : 'py-2',
@@ -81,6 +85,7 @@ export function SettingsRow({
 }
 
 type SettingsSwitchRowProps = {
+  id?: string
   label: React.ReactNode
   description?: React.ReactNode
   checked: boolean
@@ -91,6 +96,7 @@ type SettingsSwitchRowProps = {
 }
 
 export function SettingsSwitchRow({
+  id,
   label,
   description,
   checked,
@@ -101,6 +107,7 @@ export function SettingsSwitchRow({
 }: SettingsSwitchRowProps): React.JSX.Element {
   return (
     <SettingsRow
+      id={id}
       label={label}
       description={description}
       className={className}
@@ -130,9 +137,12 @@ type SettingsSegmentedControlProps<T extends string | number> = {
   onChange: (value: T) => void
   options: readonly SegmentedOption<T>[]
   ariaLabel?: string
-  size?: 'sm' | 'md'
+  ariaLabelledBy?: string
+  ariaDescribedBy?: string
+  size?: 'icon' | 'sm' | 'md'
   equalWidth?: boolean
   wrap?: boolean
+  overlayTooltip?: boolean
 }
 
 /** Canonical segmented control for theme/ligatures/cursor/shell/etc. */
@@ -141,16 +151,22 @@ export function SettingsSegmentedControl<T extends string | number>({
   onChange,
   options,
   ariaLabel,
+  ariaLabelledBy,
+  ariaDescribedBy,
   size = 'md',
   equalWidth = false,
-  wrap = false
+  wrap = false,
+  overlayTooltip = false
 }: SettingsSegmentedControlProps<T>): React.JSX.Element {
   return (
     <div
       role="radiogroup"
       aria-label={ariaLabel}
+      aria-labelledby={ariaLabelledBy}
+      aria-describedby={ariaDescribedBy}
       className={cn(
         'inline-flex items-center rounded-md border border-border bg-background/50 p-0.5',
+        size === 'icon' && 'gap-0.5',
         equalWidth && 'w-full',
         wrap && 'flex-wrap'
       )}
@@ -175,7 +191,11 @@ export function SettingsSegmentedControl<T extends string | number>({
             }}
             className={cn(
               'rounded-sm text-center outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50',
-              size === 'sm' ? 'px-2.5 py-0.5 text-xs' : 'px-3 py-1 text-sm',
+              size === 'icon'
+                ? 'grid h-[26px] w-7 place-items-center'
+                : size === 'sm'
+                  ? 'px-2.5 py-0.5 text-xs'
+                  : 'px-3 py-1 text-sm',
               equalWidth && 'flex-1',
               active
                 ? 'bg-accent font-medium text-accent-foreground'
@@ -193,7 +213,13 @@ export function SettingsSegmentedControl<T extends string | number>({
         return (
           <Tooltip key={String(opt.value)}>
             <TooltipTrigger asChild>{button}</TooltipTrigger>
-            <TooltipContent>{opt.tooltip}</TooltipContent>
+            <TooltipContent
+              side="top"
+              sideOffset={4}
+              style={overlayTooltip ? { zIndex: 110 } : undefined}
+            >
+              {opt.tooltip}
+            </TooltipContent>
           </Tooltip>
         )
       })}
@@ -234,6 +260,7 @@ type SettingsSubsectionHeaderProps = {
   title: React.ReactNode
   description?: React.ReactNode
   action?: React.ReactNode
+  wrapAction?: boolean
   className?: string
 }
 
@@ -242,12 +269,17 @@ export function SettingsSubsectionHeader({
   title,
   description,
   action,
+  wrapAction = false,
   className
 }: SettingsSubsectionHeaderProps): React.JSX.Element {
   return (
-    <div className={cn('flex items-start justify-between gap-3', className)}>
-      <div className="space-y-1">
-        <h3 className="text-sm font-semibold">{title}</h3>
+    <div
+      className={cn('flex items-start justify-between gap-3', wrapAction && 'flex-wrap', className)}
+    >
+      <div className="min-w-0 flex-1 space-y-1">
+        <h3 data-settings-group-heading="" className="text-sm font-semibold">
+          {title}
+        </h3>
         {description ? <p className="text-xs text-muted-foreground">{description}</p> : null}
       </div>
       {action ? <div className="shrink-0">{action}</div> : null}
@@ -265,7 +297,7 @@ type ColorFieldProps = {
 
 type NumberFieldProps = {
   label: string
-  description: string
+  description?: string
   /** undefined renders the field empty — pair it with `placeholder` and `onClear` for an unset state. */
   value: number | undefined
   defaultValue?: number
@@ -276,6 +308,7 @@ type NumberFieldProps = {
   onChange: (value: number) => void
   /** When set, emptying the field clears the setting instead of snapping back to the current value. */
   onClear?: () => void
+  clearOnZero?: boolean
   placeholder?: string
   suffix?: string
   className?: string
@@ -328,6 +361,7 @@ export function NumberField({
   integer = false,
   onChange,
   onClear,
+  clearOnZero = false,
   placeholder,
   suffix,
   className,
@@ -347,25 +381,28 @@ export function NumberField({
     if (disabled) {
       return
     }
+    const revert = (): void => setDraft(Number.isFinite(value) ? String(value) : '')
     const trimmed = draft.trim()
-    if (trimmed === '') {
-      if (onClear) {
-        // Clearable fields treat empty as "unset" so the caller can fall back to its automatic value.
-        onClear()
+    const next = Number(trimmed)
+    if (trimmed === '' || (clearOnZero && next === 0)) {
+      if (!onClear) {
+        revert()
         return
       }
-      // Empty input — reset to current value rather than committing 0
-      setDraft(Number.isFinite(value) ? String(value) : '')
+      setDraft('')
+      if (value !== undefined) {
+        onClear()
+      }
       return
     }
-    const next = Number(trimmed)
     if (Number.isFinite(next) && (!integer || Number.isSafeInteger(next))) {
       const clamped = max === undefined ? Math.max(min, next) : Math.min(max, Math.max(min, next))
-      onChange(clamped)
+      if (clamped !== value) {
+        onChange(clamped)
+      }
       setDraft(String(clamped))
     } else {
-      // Reset to current value if input is invalid
-      setDraft(Number.isFinite(value) ? String(value) : '')
+      revert()
     }
   }
 
@@ -374,15 +411,20 @@ export function NumberField({
       className={className}
       label={label}
       description={
-        <>
-          {description}
-          {defaultValue !== undefined ? (
-            <span className="ml-1 text-muted-foreground/70">
-              {translate('auto.components.settings.SettingsFormControls.b661b034ec', '· Default:')}{' '}
-              {defaultValue}
-            </span>
-          ) : null}
-        </>
+        description || defaultValue !== undefined ? (
+          <>
+            {description}
+            {defaultValue !== undefined ? (
+              <span className="ml-1 text-muted-foreground/70">
+                {translate(
+                  'auto.components.settings.SettingsFormControls.b661b034ec',
+                  '· Default:'
+                )}{' '}
+                {defaultValue}
+              </span>
+            ) : null}
+          </>
+        ) : undefined
       }
       control={
         <div className="flex items-center gap-2">

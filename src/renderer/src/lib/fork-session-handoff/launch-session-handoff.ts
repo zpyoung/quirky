@@ -27,9 +27,11 @@ import {
 import { enrichSessionLineage, recordSessionLineage } from './session-lineage-actions'
 import { createBrowserUuid } from '@/lib/browser-uuid'
 import { newAgentLaunchRequestId } from '@/lib/agent-launch-request-id'
+import type { AgentLaunchOverrides } from '../../../../shared/fork-automation-launch-settings/agent-launch-overrides'
 
 export type LaunchForkSessionHandoffArgs = {
   agent: TuiAgent
+  launchOverrides?: AgentLaunchOverrides
   briefText: string
   target: HandoffTargetResolution
   groupId: string | null
@@ -203,6 +205,7 @@ export async function launchForkSessionHandoff(
     launchResult = dependencies.launchAgent({
       requestId: newAgentLaunchRequestId(),
       agent: args.agent,
+      ...(args.launchOverrides ? { launchOverrides: args.launchOverrides } : {}),
       worktreeId: args.target.worktreeId,
       ...(args.groupId ? { groupId: args.groupId } : {}),
       prompt: args.briefText,

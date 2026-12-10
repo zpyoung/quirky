@@ -2,29 +2,37 @@ import { execFile } from 'node:child_process'
 import type { WebContents } from 'electron'
 import { BrowserError } from './cdp-bridge'
 import {
-  focusedRichTextEditExpression,
-  isExplicitContentEditableResult
-} from './agent-browser-bridge-input'
-import {
+  isCdpProxyRejectedError,
   isTabClosedTransportError,
   pageUnavailableMessageForSession
 } from './agent-browser-bridge-process'
 import { translateResult } from './agent-browser-bridge-result'
+import {
+  AGENT_BROWSER_BATCH_ARGS,
+  agentBrowserBatchInput,
+  agentBrowserResultMintsRefs
+} from './agent-browser-batch-command'
 import { AgentBrowserBridgeTabs } from './agent-browser-bridge-tabs'
 import { assertRemoteCliBrowserAccess } from '../runtime/desktop-browser-bridge/remote-cli-browser-scope'
+import { assertExpectedPageUrlForStep } from './browser-expected-page-url'
 import { QUIRKY_TAB_SESSION_PREFIX } from './agent-browser-orphan-sweep'
 import { canSkipAgentBrowserSessionReset } from './agent-browser-session-reset'
 import {
+  AGENT_BROWSER_CLEANUP_TIMEOUT_MS,
   STALE_SESSION_CLOSE_TIMEOUT_MS,
+  type AgentBrowserCleanupOptions,
   type AgentBrowserExecOptions,
   type SessionState,
   type ResolvedBrowserCommandTarget
 } from './agent-browser-bridge-types'
 
+// These act on an element with no pointer input, so the agent cursor is shown on it first.
+const ELEMENT_COMMANDS_WITHOUT_POINTER = new Set(['check', 'uncheck', 'select', 'focus'])
+
 export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs {
   protected abstract destroySession(
     sessionName: string,
-    options?: { closeTimeoutMs?: number }
+    options?: AgentBrowserCleanupOptions
   ): Promise<void>
 
   protected abstract runAgentBrowserRaw(
@@ -41,6 +49,13 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
     return wc
   }
 
+  /** The committed URL, then the target of a main-frame navigation that will replace its document. */
+  protected livePageUrls(target: ResolvedBrowserCommandTarget): string[] {
+    const wc = this.requireTargetWebContents(target)
+    const inFlightUrl = this.browserManager.getInFlightNavigationUrl(wc)
+    return inFlightUrl === null ? [wc.getURL()] : [wc.getURL(), inFlightUrl]
+  }
+
   /**
    * Notice that the daemon retired itself between two commands.
    *
@@ -49,13 +64,11 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
    * interception the caller configured is silently gone (#16367).
    */
   protected reinitializeIfDaemonIdledOut(sessionName: string, session: SessionState): void {
-    if (
-      this.agentBrowserIdleTimeoutMs === null ||
-      Date.now() - session.lastCommandAt < this.agentBrowserIdleTimeoutMs
-    ) {
+    if (!this.isDaemonIdledOut(session)) {
       return
     }
     session.initialized = false
+    session.hasDeltaBaseline = false
     if (session.activeInterceptPatterns.length > 0) {
       this.pendingInterceptRestore.set(sessionName, [...session.activeInterceptPatterns])
     }
@@ -86,25 +99,28 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
 
     // Why: a command can spawn several helpers in turn; none may start after a host's revocation.
     assertRemoteCliBrowserAccess(session.webContentsId)
+    assertExpectedPageUrlForStep()
     this.reinitializeIfDaemonIdledOut(sessionName, session)
     session.lastCommandAt = Date.now()
 
-    const args = ['--session', sessionName]
     const managesInterceptRoutes =
       commandArgs[0] === 'network' && (commandArgs[1] === 'route' || commandArgs[1] === 'unroute')
 
     const needsInit = !session.initialized
-    // Why: a restarted named daemon auto-launches Chrome unless every invocation reasserts Quirky's CDP owner.
-    args.push('--cdp', String(session.proxy.getPort()))
 
-    // Why: exec passthrough can produce a large argv; spreading into push risks V8 argument limits.
-    for (const commandArg of commandArgs) {
-      args.push(commandArg)
+    const pointAtTarget = ELEMENT_COMMANDS_WITHOUT_POINTER.has(commandArgs[0] ?? '')
+    if (pointAtTarget) {
+      session.proxy.pointAtNextNode(true)
     }
-    args.push('--json')
-
-    const stdout = await this.runAgentBrowserRaw(sessionName, args, execOptions)
-    const translated = translateResult(stdout)
+    let stdout: string
+    try {
+      stdout = await this.runAgentBrowserCommand(sessionName, session, commandArgs, execOptions)
+    } finally {
+      if (pointAtTarget) {
+        session.proxy.pointAtNextNode(false)
+      }
+    }
+    const translated = translateResult(stdout, execOptions)
 
     if (!translated.ok) {
       throw this.createCommandError(
@@ -113,6 +129,13 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
         translated.error.code,
         session.webContentsId
       )
+    }
+
+    if (agentBrowserResultMintsRefs(translated.result)) {
+      const browserPageId = this.resolveTabIdSafe(session.webContentsId)
+      if (browserPageId) {
+        this.recordRefPage(browserPageId)
+      }
     }
 
     // Why: mark initialized only after success, so a failed first --cdp connection retries with --cdp.
@@ -127,16 +150,7 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
         this.pendingInterceptRestore.delete(sessionName)
         try {
           const urlPattern = pendingPatterns[0] ?? '**/*'
-          await this.runAgentBrowserRaw(sessionName, [
-            '--session',
-            sessionName,
-            '--cdp',
-            String(session.proxy.getPort()),
-            'network',
-            'route',
-            urlPattern,
-            '--json'
-          ])
+          await this.runAgentBrowserCommand(sessionName, session, ['network', 'route', urlPattern])
           session.activeInterceptPatterns = pendingPatterns
         } catch {
           // Why: intercept restore is best-effort — don't fail the user's command if the new page can't support it.
@@ -147,29 +161,27 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
     return translated.result
   }
 
-  protected async isExplicitContentEditableTarget(
+  private runAgentBrowserCommand(
     sessionName: string,
-    element: string
-  ): Promise<boolean> {
-    const result = await this.execAgentBrowser(sessionName, [
-      'get',
-      'attr',
-      element,
-      'contenteditable'
-    ])
-    return isExplicitContentEditableResult(result)
-  }
-
-  protected async fillExplicitContentEditable(
-    sessionName: string,
-    element: string,
-    value: string
-  ): Promise<void> {
-    await this.execAgentBrowser(sessionName, ['focus', element])
-    // Why: stdin avoids argv limits and keeps replacement atomic; chunked edits can move focus and split a fill across controls.
-    await this.execAgentBrowser(sessionName, ['eval', '--stdin'], {
-      stdinText: focusedRichTextEditExpression(JSON.stringify(value), { selectAll: true })
-    })
+    session: SessionState,
+    commandArgs: string[],
+    execOptions?: AgentBrowserExecOptions
+  ): Promise<string> {
+    // Why: a restarted named daemon auto-launches Chrome unless every invocation reasserts Quirky's CDP owner.
+    const args = ['--session', sessionName, '--cdp', session.cdpEndpoint]
+    // Why: a caller's own stdin (eval --stdin) cannot share the pipe with batch input.
+    if (!execOptions?.cliArgv && execOptions?.stdinText === undefined) {
+      return this.runAgentBrowserRaw(sessionName, [...args, ...AGENT_BROWSER_BATCH_ARGS], {
+        ...execOptions,
+        stdinText: agentBrowserBatchInput(commandArgs)
+      })
+    }
+    // Why: exec passthrough can produce a large argv; spreading into push risks V8 argument limits.
+    for (const commandArg of commandArgs) {
+      args.push(commandArg)
+    }
+    args.push('--json')
+    return this.runAgentBrowserRaw(sessionName, args, execOptions)
   }
 
   protected createPageUnavailableError(sessionName: string): BrowserError {
@@ -261,6 +273,17 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
       this.isSessionTargetClosed(sessionName, webContentsId)
     ) {
       return this.createPageUnavailableError(sessionName)
+    }
+    if (isCdpProxyRejectedError(message)) {
+      // The helper named a proxy endpoint this session no longer serves; start the next command fresh.
+      void this.destroySession(sessionName, {
+        closeTimeoutMs: AGENT_BROWSER_CLEANUP_TIMEOUT_MS,
+        keepQueuedCommands: true
+      })
+      return new BrowserError(
+        'browser_error',
+        `The agent-browser helper was refused by Quirky's browser proxy (${message}). The helper session was reset; retry the command.`
+      )
     }
     return new BrowserError(fallbackCode, message)
   }

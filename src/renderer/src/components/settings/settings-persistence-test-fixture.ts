@@ -6,6 +6,7 @@ import { useAppStore } from '../../store'
 import type { SettingsStoreModel } from './use-settings-store-model'
 import type { SettingsInteractionModel } from './use-settings-interaction-controller'
 import { normalizeSourceControlAiSettings } from '../../../../shared/source-control-ai'
+import { LOCAL_SETTINGS_HOST_SCOPE } from './settings-host-scope'
 
 const originalState = useAppStore.getState()
 const originalApi = window.api
@@ -48,13 +49,17 @@ afterEach(() => {
 export type SettingsPersistenceModel = SettingsInteractionModel &
   Pick<
     SettingsStoreModel,
-    'showDesktopOnlySettings' | 'sourceControlAiPromptDiscardSignal' | 'updateSettings'
+    | 'showDesktopOnlySettings'
+    | 'sourceControlAiPromptDiscardSignal'
+    | 'settingsHostScope'
+    | 'updateSettings'
   >
 
 export function settingsModel(): SettingsPersistenceModel {
   const state = useAppStore.getState()
   const model = {
     settings: state.settings,
+    settingsHostScope: LOCAL_SETTINGS_HOST_SCOPE,
     updateSettings: state.updateSettings,
     updateSettingsOrThrow: state.updateSettingsOrThrow,
     showDesktopOnlySettings: true,
@@ -64,12 +69,12 @@ export function settingsModel(): SettingsPersistenceModel {
     hasUnsavedBranchPromptChanges: false,
     hasUnsavedChatPromptChanges: false,
     hasUnsavedCommitPromptChanges: false,
-    highlightedSettingsTargetId: null,
+    highlightedSettingsTarget: null,
     setFontSuggestions: vi.fn(),
     setHasUnsavedBranchPromptChanges: vi.fn(),
     setHasUnsavedChatPromptChanges: vi.fn(),
     setHasUnsavedCommitPromptChanges: vi.fn(),
-    setHighlightedSettingsTargetId: vi.fn(),
+    setHighlightedSettingsTarget: vi.fn(),
     setSettingsSearchQuery: vi.fn(),
     setSourceControlAiPromptDiscardSignal: vi.fn()
   } satisfies SettingsPersistenceModel

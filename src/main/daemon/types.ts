@@ -5,6 +5,7 @@ import type {
   PtySpawnHealthRequest,
   SystemResolverHealthRequest
 } from './daemon-health-requests'
+import type { ProviderRelayRequest } from './daemon-provider-relay-protocol'
 import type { SpawnIntent } from '../../shared/host-spawn-admission'
 import type {
   ConfirmForegroundProcessRequest,
@@ -32,8 +33,12 @@ import type {
 import type * as HistorySeedProtocol from './terminal-history-seed-transfer-protocol'
 import type * as PtyOwnerQueryProtocol from './daemon-pty-owner-query-protocol'
 export type { TerminalModes } from './terminal-modes'
-import type { TerminalSnapshot } from './terminal-snapshot'
-export type { TerminalSnapshot } from './terminal-snapshot'
+import type { TerminalSnapshot, TerminalSnapshotReadOptions } from './terminal-snapshot'
+export type {
+  TerminalSnapshot,
+  TerminalSnapshotReadOptions,
+  TerminalVisibleProjectionSnapshot
+} from './terminal-snapshot'
 export {
   AGENT_SESSION_CLAIM_DAEMON_PROTOCOL_VERSION,
   AGENT_SESSION_CREATE_OPERATION_DAEMON_PROTOCOL_VERSION,
@@ -173,6 +178,9 @@ export type KillRequest = {
   payload: {
     sessionId: string
     immediate?: boolean
+    expectedIncarnationId?: string
+    requireNoAgentOwner?: boolean
+    requireUnattached?: boolean
   }
 }
 
@@ -225,16 +233,15 @@ export type ShutdownRequest = {
   type: 'shutdown'
   payload: {
     killSessions: boolean
+    /** Only an explicit restart may discard chat agents or retained output. */
+    killChatRelays?: true
   }
 }
 
 export type GetSnapshotRequest = {
   id: string
   type: 'getSnapshot'
-  payload: {
-    sessionId: string
-    scrollbackRows?: number
-  }
+  payload: { sessionId: string } & TerminalSnapshotReadOptions
 }
 
 // Why: read-only readback of the size the PTY actually applied (vs the size the
@@ -294,6 +301,7 @@ export type TakePendingOutputResult = {
 }
 
 export type DaemonRequest =
+  | ProviderRelayRequest
   | CreateOrAttachRequest
   | HistorySeedProtocol.TerminalHistorySeedTransferRequest
   | CancelCreateOrAttachRequest
@@ -342,12 +350,26 @@ export type RpcResponseError = {
 export type RpcResponse<T = unknown> = RpcResponseOk<T> | RpcResponseError
 
 export type { DaemonCreateOrAttachResult as CreateOrAttachResult } from './daemon-create-or-attach-result'
-export type GetSnapshotResult = {
-  snapshot: TerminalSnapshot | null
+export type GetSnapshotResult<Snapshot = TerminalSnapshot> = {
+  snapshot: Snapshot | null
 }
 
 export type ListSessionsResult = {
   sessions: SessionInfo[]
+  /** Running relays and ended relays still holding output. Absent before v52. */
+  liveRelays?: number
+  runningRelays?: number
+}
+
+/** Work that must keep a daemon alive, including relay output not yet collected. */
+export function countLiveDaemonSessions({ sessions, liveRelays = 0 }: ListSessionsResult): number {
+  let count = Number.isSafeInteger(liveRelays) && liveRelays > 0 ? liveRelays : 0
+  for (const session of sessions) {
+    if (session.isAlive) {
+      count++
+    }
+  }
+  return count
 }
 
 export type ShutdownIfIdleResult = {
@@ -361,6 +383,7 @@ export type SystemResolverHealthResult = {
 }
 
 export type SessionInfo = {
+  foregroundProcess?: string
   sessionId: string
   incarnationId?: string
   state: SessionState

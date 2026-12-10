@@ -1,3 +1,6 @@
+import { writeTerminalOutput } from '@/lib/pane-manager/pane-terminal-output-scheduler'
+import { STARTUP_CWD_FALLBACK_NOTICE } from './startup-cwd-fallback-notice'
+import { shouldWritePtyOutputForeground } from './foreground-output-scan'
 import { armPaneOwnerRetry } from './pane-owner-recovery'
 import { isRemoteRuntimePtyId } from '../../../../../shared/remote-runtime-pty-id'
 import { warnTerminalLifecycleAnomaly } from '../terminal-lifecycle-diagnostics'
@@ -9,6 +12,13 @@ import { holdForNewerDaemon } from './newer-daemon-hold-pane'
 import { NEWER_DAEMON_HOLD_ERROR } from '../../../../../shared/newer-daemon-hold'
 import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/layout-owner-switch'
 import { holdInPlaceResumeUntilSettled } from './in-place-resume-hold'
+import {
+  readTerminalSpawnDeferral,
+  type RestoreSpawnIntent,
+  type SpawnDeferralReason
+} from '../../../../../shared/host-spawn-admission'
+import { hasWorktreeSleepIntent } from '@/lib/worktree-sleep-intent'
+import type { ColdRestoreAgentResumeStartup } from './fresh-spawn-types'
 
 import {
   awaitAgentStatusStartupSnapshot,
@@ -61,7 +71,8 @@ const NOT_REOPENED: HeldPaneReopenOutcome = { reopened: false, agentResumed: fal
 /** Resolves to what the reattach did, which a held pane's release reports. */
 function connectDeferredSessionReattach(
   session: ConnectPanePtySession,
-  deferredReattachSessionId: string
+  deferredReattachSessionId: string,
+  retry?: { intent: RestoreSpawnIntent; startup: ColdRestoreAgentResumeStartup | null }
 ): Promise<HeldPaneReopenOutcome> {
   session.allowInitialIdleCacheSeed = true
   recordPtyConnectDiagnostic(`pane=${session.pane.id} -> REATTACH ${deferredReattachSessionId}`)
@@ -77,7 +88,12 @@ function connectDeferredSessionReattach(
   let paneOwnerUnverified = false
   let paneOwnerChanged = false
   let heldByNewerDaemon = false
-  const coldRestoreStartup = session.buildColdRestoreAgentResumeStartup()
+  const coldRestoreStartup: ColdRestoreAgentResumeStartup | null = retry
+    ? retry.startup
+    : session.buildColdRestoreAgentResumeStartup()
+  const visibleAtSpawn = session.deps.isVisibleRef.current === true
+  const intent = retry?.intent ?? (visibleAtSpawn ? 'user-resume' : 'automatic-restore')
+  session.pendingSpawnDeferral = null
   const outputCallbacks = session.captureTransportOutputCallbacks(
     (message) => {
       if (isSshSessionGoneError(message)) {
@@ -99,6 +115,10 @@ function connectDeferredSessionReattach(
     },
     toProcessExitStartup(coldRestoreStartup ?? session.paneStartup)
   )
+  const isCurrentReattach = (): boolean =>
+    !session.disposed &&
+    session.deps.paneTransportsRef.current.get(session.pane.id) === session.transport &&
+    outputCallbacks.generation === session.transportStreamGeneration
   session.beginReattachLiveDataDeferral(outputCallbacks.generation)
   session.transportConnectInFlightSince = Date.now()
   const reattachPromise = session.transport.connect({
@@ -117,15 +137,16 @@ function connectDeferredSessionReattach(
     ...(coldRestoreStartup?.launchToken ? { launchToken: coldRestoreStartup.launchToken } : {}),
     ...(coldRestoreStartup?.agent ? { launchAgent: coldRestoreStartup.agent } : {}),
     ...(session.shouldDeclareHiddenAtSpawn() ? { initiallyHidden: true } : {}),
+    ...(coldRestoreStartup || retry ? { resumeSpawnIntent: intent } : {}),
+    shouldContinue: () => isCurrentReattach() && !hasWorktreeSleepIntent(session.deps.worktreeId),
     callbacks: outputCallbacks.callbacks
   })
-  const isCurrentReattach = (): boolean =>
-    !session.disposed &&
-    session.deps.paneTransportsRef.current.get(session.pane.id) === session.transport &&
-    outputCallbacks.generation === session.transportStreamGeneration
   const startFreshInstead = (): Promise<HeldPaneReopenOutcome> =>
     session
-      .startFreshColdRestoreAgentResume(coldRestoreStartup, { forceBlankRestoredViewport: true })
+      .startFreshColdRestoreAgentResume(coldRestoreStartup, {
+        forceBlankRestoredViewport: true,
+        ...(retry ? { resumeSpawnIntent: intent } : {})
+      })
       .then(
         (ptyId: string | null) => ({
           reopened: ptyId !== null,
@@ -133,6 +154,23 @@ function connectDeferredSessionReattach(
         }),
         () => NOT_REOPENED
       )
+  const park = (deferral: SpawnDeferralReason): void => {
+    session.transport.abandonPreconnectInput?.()
+    session.enterSpawnDeferredSleep(
+      deferral,
+      coldRestoreStartup,
+      { forceBlankRestoredViewport: true },
+      visibleAtSpawn,
+      async (retryIntent: RestoreSpawnIntent) => {
+        const outcome = await connectDeferredSessionReattach(session, deferredReattachSessionId, {
+          intent: retryIntent,
+          startup: coldRestoreStartup
+        })
+        return outcome.reopened ? (session.transport.getPtyId() ?? deferredReattachSessionId) : null
+      }
+    )
+    session.settlePaneAttachAttempt?.('failed')
+  }
 
   void Promise.resolve(reattachPromise)
     .catch(() => null)
@@ -142,6 +180,26 @@ function connectDeferredSessionReattach(
   const outcome = Promise.resolve(reattachPromise)
     .then(async (result): Promise<HeldPaneReopenOutcome> => {
       if (!isCurrentReattach()) {
+        session.finishReattachLiveDataDeferral(false, outputCallbacks.generation)
+        const gen = await preSignalPromise
+        if (typeof gen === 'number') {
+          void window.api.pty.clearPendingPaneSerializer(session.cacheKey, gen).catch(() => {})
+        }
+        return NOT_REOPENED
+      }
+      const deferral = session.pendingSpawnDeferral
+      session.pendingSpawnDeferral = null
+      if (!result && deferral) {
+        session.finishReattachLiveDataDeferral(false, outputCallbacks.generation)
+        park(deferral)
+        const gen = await preSignalPromise
+        if (typeof gen === 'number') {
+          void window.api.pty.clearPendingPaneSerializer(session.cacheKey, gen).catch(() => {})
+        }
+        return NOT_REOPENED
+      }
+      if (!result && retry && !expiredReattachError && !heldByNewerDaemon) {
+        // An ambiguous retry failure must not turn into a replacement shell.
         session.finishReattachLiveDataDeferral(false, outputCallbacks.generation)
         const gen = await preSignalPromise
         if (typeof gen === 'number') {
@@ -205,6 +263,17 @@ function connectDeferredSessionReattach(
         coldRestoreStartup,
         outputCallbacks.generation
       )
+      if (
+        accepted &&
+        isCurrentReattach() &&
+        result &&
+        typeof result === 'object' &&
+        result.startupCwdFallback
+      ) {
+        writeTerminalOutput(session.pane.terminal, STARTUP_CWD_FALLBACK_NOTICE, {
+          foreground: shouldWritePtyOutputForeground(session.deps.isVisibleRef.current)
+        })
+      }
       session.finishReattachLiveDataDeferral(accepted, outputCallbacks.generation)
       const gen = await preSignalPromise
       if (typeof gen === 'number') {
@@ -240,6 +309,14 @@ function connectDeferredSessionReattach(
       }
       const message = err instanceof Error ? err.message : String(err)
       if (!isCurrentReattach()) {
+        return NOT_REOPENED
+      }
+      const deferral = readTerminalSpawnDeferral(err, coldRestoreStartup !== null)
+      if (deferral) {
+        park(deferral)
+        return NOT_REOPENED
+      }
+      if (retry) {
         return NOT_REOPENED
       }
       if (

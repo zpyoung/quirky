@@ -57,10 +57,15 @@ describe('SSH workspace browser route eligibility', () => {
     expect(resolveSshWorkspaceBrowserRouteEligibility('runtime:env-a', {}, wsl)).toBeNull()
   })
 
-  it('keeps a paired runtime-owned deployment on its owning runtime', () => {
+  it('uses the registered recipe target for its owning deployment', () => {
     const nested = [
       { id: 'env-a', quirkydDeployment: { ...deployment, sshTargetId: 'runtime-ssh-a' } }
     ]
-    expect(resolveSshWorkspaceBrowserRouteEligibility('runtime:env-a', {}, nested)).toBeNull()
+    expect(resolveSshWorkspaceBrowserRouteEligibility('runtime:env-a', {}, nested)).toEqual({
+      targetId: 'runtime-ssh-a',
+      eligible: true,
+      expectedSshTargetGeneration: 1
+    })
+    expect(resolveSshWorkspaceBrowserRouteEligibility('ssh:runtime-ssh-a', {}, nested)).toBeNull()
   })
 })

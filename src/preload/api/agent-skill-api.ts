@@ -2,6 +2,7 @@ import type { SkillDiscoveryResult, SkillDiscoveryTarget } from '../../shared/sk
 import type {
   SkillFreshnessInventory,
   SkillUpdateRun,
+  SkillUpdateStartOptions,
   SkillUpdateStartResult
 } from '../../shared/skill-freshness'
 
@@ -14,7 +15,10 @@ import type {
 export type SkillsApi = {
   discover: (target?: SkillDiscoveryTarget) => Promise<SkillDiscoveryResult>
   freshnessInventory: () => Promise<SkillFreshnessInventory>
-  startUpdateRun: (names: string[]) => Promise<SkillUpdateStartResult>
+  startUpdateRun: (
+    names: string[],
+    options?: SkillUpdateStartOptions
+  ) => Promise<SkillUpdateStartResult>
   cancelUpdateRun: () => Promise<void>
   acknowledgeUpdateRun: () => Promise<void>
   getUpdateRun: () => Promise<SkillUpdateRun>

@@ -1,32 +1,27 @@
 import { X } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
+import { keepFocusPressProps } from '@/lib/focus-keeping-press'
 
-export function EditorFileTabCloseButton({
-  fileIsDirty,
-  showsSelectionChrome,
+function EditorFileTabCloseButton({
+  isDirty,
   onClose
 }: {
-  fileIsDirty: boolean
-  showsSelectionChrome: boolean
+  isDirty: boolean
   onClose: () => void
 }): React.JSX.Element {
   return (
     <button
-      className={`flex items-center justify-center w-4 h-4 rounded-sm ${
-        fileIsDirty
-          ? 'hidden group-hover:flex group-focus-within:flex text-muted-foreground hover:text-foreground hover:bg-muted'
-          : showsSelectionChrome
-            ? 'text-muted-foreground hover:text-foreground hover:bg-muted'
-            : 'text-transparent group-hover:text-muted-foreground hover:!text-foreground hover:!bg-muted'
-      }`}
+      className="flex size-4 items-center justify-center rounded-sm text-muted-foreground hover:bg-accent hover:text-accent-foreground focus-visible:ring-1 focus-visible:ring-ring"
       type="button"
       // Why: simulator unified tabs reuse this tab chrome, so E2E needs
       // the same stable close affordance on the real button users click.
       data-tab-close-button="true"
+      data-tab-dirty={isDirty || undefined}
       aria-label={translate(
         'auto.components.tab.bar.EditorFileTabCloseButton.4655cf570e',
         'Close tab'
       )}
+      {...keepFocusPressProps}
       onPointerDown={(e) => e.stopPropagation()}
       onClick={(e) => {
         e.stopPropagation()
@@ -42,16 +37,14 @@ export function EditorFileTabCloseButton({
 export function EditorFileTabStatusSlot({
   isDirty,
   isPinned,
-  showsSelectionChrome,
   onClose
 }: {
   isDirty: boolean
   isPinned: boolean
-  showsSelectionChrome: boolean
   onClose: () => void
 }): React.JSX.Element {
   return (
-    <div className="relative flex items-center justify-center w-4 h-4 shrink-0">
+    <div className="relative flex items-center justify-center size-4 shrink-0">
       {isDirty && (
         // Gives way to the close button on hover/focus; pinned tabs have none, so their dot stays.
         <span
@@ -60,13 +53,7 @@ export function EditorFileTabStatusSlot({
           }`}
         />
       )}
-      {!isPinned && (
-        <EditorFileTabCloseButton
-          fileIsDirty={isDirty}
-          showsSelectionChrome={showsSelectionChrome}
-          onClose={onClose}
-        />
-      )}
+      {!isPinned && <EditorFileTabCloseButton isDirty={isDirty} onClose={onClose} />}
     </div>
   )
 }

@@ -51,6 +51,7 @@ import type {
   ResolveDispatchInput
 } from './journal-store-contracts'
 import type { JournalQueuedMessages } from './journal-queued-messages'
+import type { QueuedMessageRow } from './queued-message-table'
 import {
   journalQueueResumeRowBuilder,
   journalQueueReopenRowBuilder,
@@ -73,6 +74,16 @@ import type { JournalStepWriter } from './journal-step-writer'
 import type { JournalStopMarks } from './journal-stop-marks'
 import type { JournalContextController } from './journal-context-controller'
 import type { JournalStopAcceptor } from './journal-stop-acceptance'
+import type { AgentSessionRecord } from '../../../shared/agent-session-record'
+import { assertJournalWritable } from './journal-write-guards'
+import {
+  confirmJournalRewindUndo,
+  forgetJournalRewindUndo,
+  readJournalRewindUndo,
+  restoreJournalRewindUndo,
+  stageJournalRewindUndo,
+  type JournalRewindUndoArchive
+} from './journal-rewind-undo'
 
 export { AgentSessionJournalError } from './journal-write-guards'
 
@@ -348,6 +359,31 @@ export class AgentSessionJournal {
     return this.submissionWriter.append(input, consume, receipt)
   }
 
+  armQueueGroups(
+    input: {
+      groups: readonly (readonly QueuedMessageRow[])[]
+      operationId: string
+      fence: number
+      front?: true
+    },
+    receipt?: JournalOperationReceipt
+  ): Promise<AgentJournalCursor> {
+    return this.rowWriter.append(
+      journalQueueResumeRowBuilder(() => this.state, input.fence),
+      (db) =>
+        this.queuedMessages.armInTransaction(
+          db,
+          input.groups,
+          input.operationId,
+          input.front === true
+        ),
+      receipt
+    )
+  }
+
+  appendQueueBatch: JournalSubmissionWriter['appendBatch'] = (...args) =>
+    this.submissionWriter.appendBatch(...args)
+
   /** A dispatch transition (`JournalSubmissionWriter.resolveDispatch`). */
   resolveDispatch(
     input: ResolveDispatchInput,
@@ -389,6 +425,50 @@ export class AgentSessionJournal {
     ...args: Parameters<JournalEpochController['replace']>
   ): Promise<AgentJournalCursor> {
     return this.epochController.replace(...args)
+  }
+
+  stageRewindUndo(
+    record: AgentSessionRecord,
+    operationId: string,
+    checkpointItemIds: readonly string[]
+  ): Promise<void> {
+    return this.queue.serialize(() => {
+      assertJournalWritable(this.database.readOnly, this.identity.sessionId)
+      this.database.transaction((db) =>
+        stageJournalRewindUndo(db, record, this.cursor(), operationId, checkpointItemIds)
+      )
+    })
+  }
+
+  confirmRewindUndo(
+    operationId: string,
+    cursor: AgentJournalCursor,
+    filesRestored: boolean,
+    receipt?: JournalOperationReceipt
+  ): JournalOperationReceipt {
+    return {
+      write: (db, row) => {
+        receipt?.write(db, row)
+        confirmJournalRewindUndo(db, this.identity.sessionId, operationId, cursor, filesRestored)
+      },
+      committed: () => receipt?.committed()
+    }
+  }
+
+  rewindUndo = () => readJournalRewindUndo(this.database.db, this.identity.sessionId, this.cursor())
+
+  readRewindUndoHistory(undo: JournalRewindUndoArchive) {
+    return restoreJournalRewindUndo(this.database.db, this.identity.sessionId, undo)
+  }
+
+  consumeRewindUndo(receipt: JournalOperationReceipt): JournalOperationReceipt {
+    return {
+      write: (db, row) => {
+        receipt.write(db, row)
+        forgetJournalRewindUndo(db, this.identity.sessionId)
+      },
+      committed: () => receipt.committed()
+    }
   }
 
   private adoptLoadedJournal(loaded: JournalLoad): void {

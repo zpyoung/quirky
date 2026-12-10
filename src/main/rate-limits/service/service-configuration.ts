@@ -43,6 +43,27 @@ export abstract class RateLimitServiceConfiguration extends RateLimitServiceAcco
     this.claudeFetchTarget = normalizeClaudeAccountSelectionTarget(target)
   }
 
+  async setClaudeOAuthUsageEnabled(enabled: boolean): Promise<void> {
+    if (enabled === this.claudeOAuthUsageEnabled) {
+      return
+    }
+    this.claudeOAuthUsageEnabled = enabled
+    if (!enabled) {
+      this.claudeOAuthAbort.abort()
+      this.claudeOAuthAbort = new AbortController()
+      this.claudeFetchGeneration += 1
+      this.inactiveClaudeAccountsGeneration += 1
+      this.inactiveClaudeCache.clear()
+      this.inactiveClaudeFetching.clear()
+      this.lastInactiveClaudeFetchAt = 0
+      this.activeFailureStreakByProvider.claude = 0
+      this.updateState({ ...this.state, claude: this.claudeUsageWithoutOAuth() })
+    }
+    if (enabled || !this.lastClaudeAuthSnapshot) {
+      await this.fetchClaudeOnly({ force: true })
+    }
+  }
+
   setOpenCodeGoConfigResolver(
     resolver: () => OpenCodeGoRateLimitConfig,
     apiKeyResolver?: () => string | null
@@ -85,7 +106,7 @@ export abstract class RateLimitServiceConfiguration extends RateLimitServiceAcco
     this.detachWindowListeners?.()
     this.mainWindow = mainWindow
     const refreshOnResume = (): void => {
-      void this.refreshIfWindowActive()
+      void this.refreshIfWatched()
     }
     // Why: attach() can replace windows; remove the previous closed listener too, not only the focus listeners.
     const detachWindowListeners = (): void => {
@@ -108,10 +129,25 @@ export abstract class RateLimitServiceConfiguration extends RateLimitServiceAcco
     mainWindow.on('restore', refreshOnResume)
     mainWindow.on('closed', onClosed)
     this.detachWindowListeners = detachWindowListeners
+    // Why: quota probes spawn CLIs/use network; defer past first paint, then show/focus refresh.
+    this.scheduleDeferredStartupRefresh()
+  }
+
+  /** Counts a paired client's usage stream so polls run without a focused window; returns its release. */
+  addUsageViewer(): () => void {
+    this.usageViewers += 1
+    let released = false
+    return () => {
+      if (!released) {
+        released = true
+        this.usageViewers -= 1
+      }
+    }
   }
 
   start(options: { fetchImmediately?: boolean } = {}): void {
     if (options.fetchImmediately !== false) {
+      this.clearDeferredStartupRefresh()
       void this.fetchAll()
     } else {
       this.scheduleDeferredStartupRefresh()

@@ -5,10 +5,16 @@ import { makeRepo, makeTerminalTab, makeWorktree } from '../worktree-jump-palett
 import { makeAgentStatusEntry } from '@/runtime/sync-runtime-graph-test-harness'
 import { collectAiVaultTitleRequests } from '@/lib/ai-vault-tab-title-requests'
 import { resolveCliChatResumeSource } from './cli-chat-resume-source'
+import { toRemoteRuntimePtyId } from '../../../../shared/remote-runtime-pty-id'
+import { toWebTerminalSurfaceTabId } from '../../../../shared/terminal-surface-id'
+import { makePaneKey } from '../../../../shared/stable-pane-id'
 import type { AiVaultListArgs, AiVaultSession } from '../../../../shared/ai-vault-types'
 import { getDefaultSettings } from '../../../../shared/constants'
 import {
   STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY,
+  STRUCTURED_AGENT_SESSION_CLI_SOURCE_RUNTIME_CAPABILITY,
+  STRUCTURED_AGENT_SESSION_CLIENT_LAUNCH_MODE_CAPABILITY,
+  STRUCTURED_AGENT_SESSION_RESUME_HISTORY_RUNTIME_CAPABILITY,
   STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY
 } from '../../../../shared/protocol-version'
 import {
@@ -20,7 +26,6 @@ import {
   readCachedAiVaultSessionList
 } from '../right-sidebar/ai-vault-session-list-request'
 import {
-  canPaneOfferResumeInNewChat,
   findTabSessionHistoryRow,
   lookupTabSessionHistoryRow,
   resolveTabSessionHistorySubject,
@@ -347,7 +352,7 @@ describe('resolveTabSessionHistorySubject', () => {
     ).toBeNull()
   })
 
-  it('looks a chat up on a remote Quirky server, which owns its chats, but never a CLI there', () => {
+  it('looks up terminal and chat conversations only on their paired recording host', () => {
     const state = makeState(liveClaudeEntry, {
       executionHostId: 'runtime:server-1'
     })
@@ -364,7 +369,74 @@ describe('resolveTabSessionHistorySubject', () => {
       resolveTabSessionHistorySubject(state, {
         tab: { id: 'term-1', worktreeId: WORKTREE_ID }
       })
-    ).toBeNull()
+    ).toMatchObject({
+      kind: 'cli',
+      request: { executionHostScope: 'runtime:server-1' }
+    })
+  })
+
+  it('uses the paired pane’s host key and does not enable it without CLI-source support', () => {
+    const environmentId = 'server-1'
+    const hostId = 'runtime:server-1'
+    const leafId = '00000000-0000-4000-8000-000000000001'
+    const tabId = toWebTerminalSurfaceTabId(`host-tab::${leafId}`)
+    const paneKey = makePaneKey(tabId, leafId)
+    const tab = makeTerminalTab(tabId, WORKTREE_ID, 'claude')
+    makeState(
+      {
+        [paneKey]: makeAgentStatusEntry({
+          agentType: 'claude',
+          paneKey,
+          tabId,
+          worktreeId: WORKTREE_ID,
+          providerSession: { key: 'session_id', id: 'paired-conversation' }
+        })
+      },
+      { executionHostId: hostId }
+    )
+    useAppStore.setState({
+      tabsByWorktree: { [WORKTREE_ID]: [tab] },
+      terminalLayoutsByTabId: {
+        [tabId]: {
+          root: null,
+          activeLeafId: leafId,
+          expandedLeafId: null,
+          ptyIdsByLeafId: { [leafId]: toRemoteRuntimePtyId('handle', environmentId) }
+        }
+      }
+    })
+    const capabilities = [
+      STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY,
+      STRUCTURED_AGENT_SESSION_CLIENT_LAUNCH_MODE_CAPABILITY,
+      STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY,
+      STRUCTURED_AGENT_SESSION_RESUME_HISTORY_RUNTIME_CAPABILITY
+    ]
+    const select = () => resolveCliChatResumeSource(useAppStore.getState(), { tab, paneKey })
+    const setCapabilities = (caps: readonly string[]) =>
+      useAppStore.setState({
+        runtimeStatusByEnvironmentId: new Map([
+          [
+            environmentId,
+            {
+              checkedAt: 1,
+              status: {
+                runtimeId: environmentId,
+                capabilities: [...caps],
+                rendererGraphEpoch: 0,
+                graphStatus: 'ready',
+                authoritativeWindowId: null,
+                liveTabCount: 1,
+                liveLeafCount: 1
+              }
+            }
+          ]
+        ])
+      })
+    setCapabilities(capabilities)
+    expect(select()).toMatchObject({ hostUpdateRequired: true })
+    setCapabilities([...capabilities, STRUCTURED_AGENT_SESSION_CLI_SOURCE_RUNTIME_CAPABILITY])
+    expect(select()).toMatchObject({ executionHostId: hostId, hostPaneKey: `host-tab:${leafId}` })
+    expect(select()?.hostUpdateRequired).toBeUndefined()
   })
 
   it('skips a plain shell tab', () => {
@@ -401,7 +473,10 @@ describe('one pane of a terminal tab', () => {
       paneKey
     })
   const paneGate = (state: AppState, paneKey: string) =>
-    canPaneOfferResumeInNewChat(state, { worktreeId: WORKTREE_ID, paneKey })
+    resolveCliChatResumeSource(state, {
+      tab: { id: 'term-1', worktreeId: WORKTREE_ID },
+      paneKey
+    }) !== null
 
   it("never stands in a sibling pane's conversation for a pane with no move", () => {
     const state = splitTab('leaf-2')

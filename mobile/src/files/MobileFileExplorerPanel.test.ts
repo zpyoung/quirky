@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MobileFileExplorerPanel } from './MobileFileExplorerPanel'
 import type { MobileDirEntry } from './file-tree'
 import type { RpcResponse } from '../transport/types'
+import { MOBILE_FILE_SEARCH_RUNTIME_CAPABILITY } from '../../../src/shared/files-runtime-capabilities'
 
 type MockClient = {
   sendRequest: ReturnType<typeof vi.fn>
@@ -14,10 +15,14 @@ const mockTransport = vi.hoisted(
     client: MockClient | null
     connectionState: string
     forceReconnect: ReturnType<typeof vi.fn> | null
+    capabilities: string[]
+    push: ReturnType<typeof vi.fn>
   } => ({
     client: null,
     connectionState: 'connected',
-    forceReconnect: vi.fn()
+    forceReconnect: vi.fn(),
+    capabilities: [],
+    push: vi.fn()
   })
 )
 
@@ -51,6 +56,7 @@ vi.mock('react-native', async () => {
       hairlineWidth: 1
     },
     Text: 'Text',
+    TextInput: 'TextInput',
     View: 'View'
   }
 })
@@ -62,7 +68,7 @@ vi.mock('react-native-safe-area-context', () => ({
 vi.mock('expo-router', () => ({
   useRouter: () => ({
     back: vi.fn(),
-    push: vi.fn()
+    push: mockTransport.push
   })
 }))
 
@@ -70,6 +76,7 @@ vi.mock('lucide-react-native', () => ({
   ChevronDown: 'ChevronDown',
   ChevronLeft: 'ChevronLeft',
   ChevronRight: 'ChevronRight',
+  Ellipsis: 'Ellipsis',
   File: 'File',
   FileText: 'FileText',
   Folder: 'Folder',
@@ -77,6 +84,13 @@ vi.mock('lucide-react-native', () => ({
   X: 'X'
 }))
 
+vi.mock('./MobileFileExplorerActions', () => ({ MobileFileExplorerActions: () => null }))
+vi.mock('../components/host-protocol-gates-context', () => ({
+  useOptionalHostProtocolGates: () => ({
+    hostCapabilities: mockTransport.capabilities,
+    statusPending: false
+  })
+}))
 vi.mock('../platform/haptics', () => ({
   triggerSelection: vi.fn()
 }))
@@ -93,7 +107,7 @@ function entry(name: string, isDirectory = false): MobileDirEntry {
   return { name, isDirectory }
 }
 
-function ok(result: MobileDirEntry[]): RpcResponse {
+function ok(result: unknown): RpcResponse {
   return { id: 'response-id', ok: true, result, _meta: { runtimeId: 'runtime-id' } }
 }
 
@@ -162,9 +176,79 @@ describe('MobileFileExplorerPanel', () => {
   afterEach(() => {
     vi.restoreAllMocks()
     mockTransport.client = null
+    mockTransport.capabilities = []
+    mockTransport.push.mockClear()
+    vi.useRealTimers()
     mockTransport.connectionState = 'connected'
     mockTransport.forceReconnect = vi.fn()
   })
+
+  it.each([true, false])(
+    'searches unopened folders (content search supported: %s)',
+    async (supportsContentSearch) => {
+      vi.useFakeTimers()
+      mockTransport.capabilities = supportsContentSearch
+        ? [MOBILE_FILE_SEARCH_RUNTIME_CAPABILITY]
+        : []
+      const client = {
+        sendRequest: vi.fn(async (method: string): Promise<RpcResponse> => {
+          if (method === 'files.search') {
+            return ok({
+              files: [
+                {
+                  relativePath: 'deep/notes.md',
+                  matches: [{ line: 12, column: 4, lineContent: 'The needle' }]
+                }
+              ],
+              truncated: false
+            })
+          }
+          if (method === 'files.searchPaths' && supportsContentSearch) {
+            return ok({ files: [{ relativePath: 'deep/needle.md' }], truncated: false })
+          }
+          if (method === 'files.searchPaths') {
+            return {
+              id: 'reply',
+              ok: false,
+              error: { code: 'method_not_found', message: 'Unknown method' },
+              _meta: { runtimeId: 'runtime-id' }
+            }
+          }
+          if (method === 'files.list') {
+            return ok({ files: [{ relativePath: 'deep/needle.md' }], truncated: false })
+          }
+          return ok([entry('deep', true)])
+        })
+      }
+      mockTransport.client = client
+      const renderer = await renderExplorer()
+      await act(async () => {
+        renderer.root.findByType('TextInput').props.onChangeText('needle')
+      })
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(200)
+      })
+      expect(renderedText(renderer)).toContain('deep/needle.md')
+      if (supportsContentSearch) {
+        await pressByLabel(renderer, 'Open deep/notes.md at line 12')
+        expect(mockTransport.push).toHaveBeenCalledWith(
+          expect.objectContaining({
+            params: expect.objectContaining({
+              worktreeId: 'worktree-a',
+              relativePath: 'deep/notes.md',
+              line: '12',
+              column: '4'
+            })
+          })
+        )
+      } else {
+        expect(client.sendRequest.mock.calls.some(([method]) => method === 'files.search')).toBe(
+          false
+        )
+      }
+      await act(async () => renderer.unmount())
+    }
+  )
 
   it('loads directories lazily and reuses cached children when reopened', async () => {
     const client = createMockClient({
@@ -178,14 +262,16 @@ describe('MobileFileExplorerPanel', () => {
     expect(client.sendRequest).toHaveBeenCalledTimes(1)
     expect(client.sendRequest).toHaveBeenLastCalledWith('files.readDir', {
       worktree: 'id:worktree-a',
-      relativePath: ''
+      relativePath: '',
+      limit: 500
     })
 
     await pressByLabel(renderer, 'Open folder src')
     await vi.waitFor(() => expect(client.sendRequest).toHaveBeenCalledTimes(2))
     expect(client.sendRequest).toHaveBeenLastCalledWith('files.readDir', {
       worktree: 'id:worktree-a',
-      relativePath: 'src'
+      relativePath: 'src',
+      limit: 500
     })
     expect(renderedText(renderer)).toContain('app.ts')
 
@@ -453,7 +539,8 @@ describe('MobileFileExplorerPanel', () => {
       await vi.waitFor(() =>
         expect(client.sendRequest).toHaveBeenLastCalledWith('files.readDir', {
           worktree: 'id:worktree-a',
-          relativePath: 'src'
+          relativePath: 'src',
+          limit: 500
         })
       )
     })

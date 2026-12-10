@@ -7,6 +7,36 @@ import type { StructuredLaunchState } from '@/lib/structured-agent-session-launc
 import type { StructuredLaunchAttempt } from '@/lib/structured-agent-session-launch-request'
 import type { NewTabAgentMenuRow } from '@/lib/new-tab-agent-menu-rows'
 import type { UseDetectedAgentsResult } from '@/hooks/useDetectedAgents'
+import type { NewTabAgentMenuModel } from './use-new-tab-agent-menu-rows'
+
+vi.mock('./NewAgentLaunchMenu', () => ({
+  NewAgentLaunchMenu: ({
+    model,
+    runLaunch,
+    disabled
+  }: {
+    model: NewTabAgentMenuModel
+    runLaunch: (row: NewTabAgentMenuRow) => void
+    disabled?: boolean
+  }) =>
+    model.state === 'settled'
+      ? model.rows.map((row) =>
+          row.kind === 'chat-unavailable' ? null : (
+            <button
+              key={row.kind === 'chat' ? 'chat' : row.agent}
+              type="button"
+              title={
+                row.kind === 'chat'
+                  ? 'Start a new chat'
+                  : `Launch ${row.agent === 'claude' ? 'Claude' : 'Codex'} in a new terminal`
+              }
+              aria-disabled={disabled ? 'true' : 'false'}
+              onClick={() => runLaunch(row)}
+            />
+          )
+        )
+      : null
+}))
 
 vi.mock('@/hooks/useDetectedAgents', () => ({
   useDetectedAgents: () => ({ detectedIds: ['claude', 'codex'] })
@@ -144,9 +174,10 @@ it('gives static/search no agent actions while loading, retaining settings and g
   model.mockRestore()
 })
 
-it('shows the existing inventory failure alongside truthful disabled chat rows', () => {
+it('keeps the inventory failure visible when the launch host cannot be reached', () => {
   render(
     <ProjectedAgentMenuItems
+      worktreeId={WORKTREE_ID}
       runLaunch={vi.fn()}
       model={{
         state: 'settled',
@@ -163,8 +194,6 @@ it('shows the existing inventory failure alongside truthful disabled chat rows',
     />
   )
   expect(document.body.textContent).toContain('reach this workspace')
-  expect(document.body.textContent).toContain('Couldn’t check chat availability')
-  expect(document.querySelector('[data-chat-icon="plain"]')).not.toBeNull()
   expect(document.querySelector('[title]')).toBeNull()
 })
 
@@ -363,19 +392,6 @@ describe('QuickLaunchAgentMenuItems launches', () => {
     expect(args).toMatchObject({ worktreeId: WORKTREE_ID, engine: 'claude' })
     expect(args).not.toHaveProperty('prompt')
     expect(launchMock).not.toHaveBeenCalled()
-  })
-
-  it('draws the Chat row icon with the row engine as its badge', () => {
-    render(
-      <QuickLaunchAgentMenuItems
-        worktreeId={WORKTREE_ID}
-        groupId="group-1"
-        onFocusTerminal={vi.fn()}
-      />
-    )
-
-    const chatRow = document.querySelector('[title="Start a new chat"]')
-    expect(chatRow?.querySelector('[data-chat-icon="claude"]')).not.toBeNull()
   })
 
   it('says why a chat that cannot start here did not', async () => {

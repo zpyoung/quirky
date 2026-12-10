@@ -3,14 +3,18 @@ import type { ExecutionHostId } from '../../../shared/execution-host'
 import type { BrowserNetworkExecutionHost } from '../../../shared/browser-network-execution-host'
 import type { BrowserHostLeaseRegistry } from '../browser-host/browser-host-lease-registry'
 import type { RuntimeBrowserPageRegistry } from '../runtime-browser-page-registry'
+import type { BrowserHostRequestRegistry } from '../browser-host/browser-host-request-registry'
 import type { BrowserWindow } from 'electron'
 import type { BrowserBackend } from '../../browser/browser-backend'
 import type { BrowserSessionTabSelectionOptions } from '../browser-tab-create-publication'
 import type { ServeBrowserTabs } from '../serve-browser-tabs'
+import type { BrowserTabBarEntry } from './browser-tab-listing'
+import type { BrowserPageAnnotation } from '../../../shared/browser-grab-types'
 
 export type BrowserCommandTargetParams = {
   worktree?: string
   page?: string
+  expectUrl?: string
 }
 
 export type ResolvedBrowserCommandTarget = {
@@ -24,6 +28,7 @@ export type ResolvedBrowserPageWebContents = {
 }
 
 export type RuntimeBrowserCommandHost = {
+  getRuntimeId(): string
   getAgentBrowserBridge(): AgentBrowserBridge | null
   resolveWorktreeSelector(selector: string): Promise<{
     id: string
@@ -41,6 +46,7 @@ export type RuntimeBrowserCommandHost = {
     hostId?: ExecutionHostId
   }): BrowserNetworkExecutionHost | Promise<BrowserNetworkExecutionHost>
   getBrowserHostLeaseRegistry(): BrowserHostLeaseRegistry
+  getBrowserHostRequestRegistry?(): BrowserHostRequestRegistry
   getRuntimeBrowserPageRegistry(): RuntimeBrowserPageRegistry
   getAuthoritativeWindow(): BrowserWindow
   getAvailableAuthoritativeWindow(): BrowserWindow | null
@@ -53,8 +59,13 @@ export type RuntimeBrowserCommandHost = {
     options?: BrowserSessionTabSelectionOptions
   ): void
   notifyHeadlessBrowserSessionTabsChanged?(worktreeId: string): void
+  /** The tab bar's browser tabs, loaded or not, from the published session snapshot. */
+  readBrowserTabBar?(worktreeId: string | undefined): BrowserTabBarEntry[]
+  /** A page's unsent notes; see readSavedBrowserPageAnnotations. */
+  readBrowserPageAnnotations?(browserPageId: string): BrowserPageAnnotation[]
   /** True when a runtime-owned session row for that page existed and was retired. */
   retireRuntimeOwnedBrowserSessionTab?(worktreeId: string, browserPageId: string): boolean | void
-  /** Saved browser tabs on a host with no window; their writes and starts do nothing with one. */
-  serveBrowserTabs?: Pick<ServeBrowserTabs, 'opened' | 'start'>
+  /** Saved tabs on a host with no window; opened and start do nothing with one, hasStartable reads them either way. */
+  serveBrowserTabs?: Pick<ServeBrowserTabs, 'opened' | 'start' | 'hasStartable'> &
+    Partial<Pick<ServeBrowserTabs, 'savedWorktreeOf'>>
 }

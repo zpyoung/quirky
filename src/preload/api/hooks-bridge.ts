@@ -4,7 +4,7 @@ import type { ExecutionHostId } from '../../shared/execution-host'
 import type { PreloadApi } from '../api-types'
 
 export const hooksApi = {
-  check: (args: { repoId: string; hostId?: ExecutionHostId }) =>
+  check: (args: { repoId: string; hostId?: ExecutionHostId; setupBaseRef?: string }) =>
     ipcRenderer.invoke('hooks:check', args),
 
   inspectSetupScriptImports: (args: { repoId: string; hostId?: ExecutionHostId }) =>
@@ -26,6 +26,7 @@ export const hooksApi = {
     effectiveContent: string | null
     localFilePath: string
     source: 'local' | 'shared' | 'none'
+    localUntracked?: true
   }> => ipcRenderer.invoke('hooks:readIssueCommand', args),
 
   writeIssueCommand: (args: {

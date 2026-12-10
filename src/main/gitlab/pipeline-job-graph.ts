@@ -1,4 +1,5 @@
 import type { GitLabPipelineJob } from '../../shared/gitlab-types'
+import { isSameGitLabProjectRef } from '../../shared/gitlab-project-ref'
 import { gitLabRunTimes } from './gitlab-run-times'
 import { encodedProject } from './project-path-encoding'
 import { fetchAllGitLabPages, GitLabIncompletePaginationError } from './gitlab-paginated-list'
@@ -45,10 +46,15 @@ type GitLabRawBridge = {
   } | null
 }
 
-function mapPipelineJob(raw: GitLabRawJob, pipelineId: number): GitLabPipelineJob {
+function mapPipelineJob(
+  raw: GitLabRawJob,
+  pipelineId: number,
+  projectRef: ProjectRef | undefined
+): GitLabPipelineJob {
   return {
     id: raw.id ?? 0,
     pipelineId,
+    ...(projectRef ? { projectRef } : {}),
     name: raw.name ?? '',
     stage: raw.stage ?? '',
     status: raw.status ?? '',
@@ -83,7 +89,8 @@ async function fetchPipelineJobList(
   pipelineId: number,
   connectionId: string | null | undefined,
   localGitOptions: LocalGitExecOptions,
-  signal: AbortSignal
+  signal: AbortSignal,
+  jobProjectRef?: ProjectRef
 ): Promise<GitLabPipelineJob[]> {
   const jobs = await fetchAllGitLabPages<GitLabRawJob>(
     repoPath,
@@ -93,7 +100,7 @@ async function fetchPipelineJobList(
     localGitOptions,
     signal
   )
-  return jobs.map((job) => mapPipelineJob(job, pipelineId))
+  return jobs.map((job) => mapPipelineJob(job, pipelineId, jobProjectRef))
 }
 
 async function fetchPipelineBridges(
@@ -205,7 +212,6 @@ export async function fetchPipelineJobs(
     ).catch(tolerateUnreadable<GitLabRawBridge[]>([]))
   ])
 
-  const bridgeRows = bridges.map((bridge) => mapBridgeAsJob(bridge, pipelineId))
   const childTargets: { projectRef: ProjectRef; pipelineId: number }[] = []
   const seenChildIds = new Set<number>()
   for (const bridge of bridges) {
@@ -230,14 +236,20 @@ export async function fetchPipelineJobs(
         target.pipelineId,
         connectionId,
         localGitOptions,
-        graphFailed.signal
+        graphFailed.signal,
+        isSameGitLabProjectRef(target.projectRef, projectRef) ? undefined : target.projectRef
       ).catch(tolerateUnreadable<GitLabPipelineJob[]>([]))
   )
 
-  // Parent jobs first, then each child's jobs. Bridge rollup rows last and only
-  // when no expanded child job already carries the same name (avoid duplicates).
+  // Parent jobs first, then each child's jobs. A bridge rollup row follows and collapses only
+  // into a same-named job of its own child pipeline.
+  const expandedNamesByPipeline = new Map(
+    childTargets.map((target, index) => [
+      target.pipelineId,
+      new Set(childJobBatches[index].map((job) => job.name))
+    ])
+  )
   const seenJobIds = new Set<number>()
-  const seenNames = new Set<string>()
   const out: GitLabPipelineJob[] = []
   for (const job of [...parentJobs, ...childJobBatches.flat()]) {
     if (job.id) {
@@ -247,18 +259,17 @@ export async function fetchPipelineJobs(
       seenJobIds.add(job.id)
     }
     out.push(job)
-    if (job.name) {
-      seenNames.add(job.name)
-    }
   }
-  for (const bridge of bridgeRows) {
-    if (bridge.name && seenNames.has(bridge.name)) {
+  for (const bridge of bridges) {
+    const childId = bridge.downstream_pipeline?.id
+    if (
+      bridge.name &&
+      childId !== undefined &&
+      expandedNamesByPipeline.get(childId)?.has(bridge.name)
+    ) {
       continue
     }
-    out.push(bridge)
-    if (bridge.name) {
-      seenNames.add(bridge.name)
-    }
+    out.push(mapBridgeAsJob(bridge, pipelineId))
   }
   return out
 }

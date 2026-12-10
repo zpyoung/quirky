@@ -2,6 +2,7 @@ import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ActionSheetAction } from '../components/ActionSheetModal'
+import { colors } from '../theme/mobile-theme'
 import { MobileNativeChatQueuedMessages } from './MobileNativeChatQueuedMessages'
 import type { MobileQueuedMessageCard } from './mobile-structured-queued-message-cards'
 
@@ -177,6 +178,21 @@ describe('MobileNativeChatQueuedMessages', () => {
     expect(nodeTypes(rows[0]!)).not.toContain('AlertCircle')
   })
 
+  it('shows the picked agent and sends instead of steering the running one', async () => {
+    const onSend = vi.fn()
+    const mounted = await mount({
+      cards: [
+        card({ messageId: 'picked', attribution: 'Codex · gpt-6 · high', switchesAgent: true })
+      ],
+      onSend
+    })
+    expect(texts(mounted)).toEqual(['Queued', 1, 'Codex · gpt-6 · high', 'text of picked', 'Send'])
+    await act(async () =>
+      mounted.root.findByProps({ accessibilityLabel: 'Send this message' }).props.onPress()
+    )
+    expect(onSend).toHaveBeenCalledWith('picked')
+  })
+
   // The hidden copy lays the whole text out at the card's width; its line count says if it clips.
   async function layOut(mounted: ReactTestRenderer, text: string, lines: number): Promise<void> {
     const measure = mounted.root.find(
@@ -263,7 +279,7 @@ describe('MobileNativeChatQueuedMessages', () => {
         node.props.children === 'Waiting — a message ahead needs attention'
     )
     expect(caption.props.numberOfLines).toBe(1)
-    expect(flatStyle(caption.props.style).color).not.toBe('#ef6b73')
+    expect(flatStyle(caption.props.style).color).not.toBe(colors.statusRed)
   })
 
   it("lets a returned card's reason wrap whole, in the destructive color, beside an alert", async () => {
@@ -280,7 +296,7 @@ describe('MobileNativeChatQueuedMessages', () => {
       (node) => String(node.type) === 'Text' && node.props.children === reason
     )
     expect(caption.props.numberOfLines).toBeUndefined()
-    expect(flatStyle(caption.props.style).color).toBe('#ef6b73')
+    expect(flatStyle(caption.props.style).color).toBe(colors.statusRed)
     const [returnedRow, waitingRow] = mounted.root.findAllByProps({ testID: 'queued-card-row' })
     expect(nodeTypes(returnedRow!)).toContain('AlertCircle')
     expect(caption.parent?.parent).toBe(returnedRow)
@@ -293,7 +309,7 @@ describe('MobileNativeChatQueuedMessages', () => {
     const headerCaption = mounted.root
       .findByProps({ testID: 'queued-header' })
       .find((node) => String(node.type) === 'Text' && node.props.children === `· ${reason}`)
-    expect(flatStyle(headerCaption.props.style).color).toBe('#ef6b73')
+    expect(flatStyle(headerCaption.props.style).color).toBe(colors.statusRed)
     await act(async () => toggle().props.onPress())
     expect(texts(mounted).filter((text) => text === reason)).toHaveLength(1)
   })

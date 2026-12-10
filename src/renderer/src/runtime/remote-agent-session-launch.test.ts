@@ -190,6 +190,38 @@ describe('remote agent-session launch routing', () => {
     expect(legacy).toHaveBeenCalledOnce()
   })
 
+  it.each(['unsupported', 'unreachable', 'legacy-required'])(
+    'refuses a picked permission mode instead of downgrading a %s host',
+    async (failure) => {
+      const legacy = vi.fn()
+      const hostAuthority = vi.fn().mockRejectedValue(
+        new RuntimeRpcCallError({
+          id: 'request-1',
+          ok: false,
+          error: { code: 'agent_session_legacy_required', message: 'legacy required' }
+        })
+      )
+      if (failure === 'unreachable') {
+        mocks.supportsCapability.mockRejectedValue(new Error('status temporarily unavailable'))
+      } else {
+        mocks.supportsCapability.mockResolvedValue(failure === 'legacy-required')
+      }
+      await expect(
+        runRemoteAgentSessionLaunch({
+          environmentId: 'env-1',
+          hostAuthority,
+          hostAuthorityCapability: 'agent-launch-picker.v1',
+          requireHostAuthority: true,
+          legacy
+        })
+      ).rejects.toThrow('This host cannot honor the selected launch options.')
+      expect(legacy).not.toHaveBeenCalled()
+      if (failure !== 'legacy-required') {
+        expect(hostAuthority).not.toHaveBeenCalled()
+      }
+    }
+  )
+
   it('uses legacy directly when no structured form exists', async () => {
     const legacy = vi.fn().mockResolvedValue('legacy')
 

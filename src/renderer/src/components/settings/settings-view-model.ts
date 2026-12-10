@@ -4,22 +4,30 @@ import { translate } from '@/i18n/i18n'
 import type { SettingsStoreModel } from './use-settings-store-model'
 import type { SettingsInteractionController } from './use-settings-interaction-controller'
 import type { SettingsNavigationModel } from './use-settings-navigation-model'
-import { getSettingsNavGroupDefinitionsForSearch } from './settings-navigation-foundations'
+import {
+  cancelPendingSettingsDeepLinkTargetWatch,
+  getSettingsNavGroupDefinitionsForSearch
+} from './settings-navigation-foundations'
+import type { SettingsSearchResult } from './settings-search-results'
 
 export function useSettingsNavigationActions(
   model: Pick<
     SettingsStoreModel,
     | 'activeSectionId'
     | 'setActiveSectionId'
+    | 'setHighlightedSettingsTarget'
     | 'setPendingNavRequestTick'
     | 'setSettingsSearchQuery'
     | 'settingsSearchQuery'
-  >,
+  > &
+    Partial<Pick<SettingsStoreModel, 'setGeneralSubPage'>>,
   interactions: SettingsInteractionController
 ) {
   const {
     activeSectionId,
     setActiveSectionId,
+    setGeneralSubPage,
+    setHighlightedSettingsTarget,
     setPendingNavRequestTick,
     setSettingsSearchQuery,
     settingsSearchQuery
@@ -28,7 +36,8 @@ export function useSettingsNavigationActions(
     confirmDiscardSourceControlAiPromptChanges,
     contentScrollRef,
     pendingNavSectionRef,
-    pendingScrollTargetRef
+    pendingScrollTargetRef,
+    pendingScrollTargetWatchRef
   } = interactions
   const scrollToSection = useCallback(
     async (sectionId: string): Promise<void> => {
@@ -40,18 +49,48 @@ export function useSettingsNavigationActions(
         container.scrollTo({ top: 0 })
       }
       if (settingsSearchQuery.trim() !== '') {
-        // Why: clear the search filter so selecting a result shows that pane, not the stale query's.
         setSettingsSearchQuery('')
       }
+      pendingNavSectionRef.current = null
+      pendingScrollTargetRef.current = null
+      cancelPendingSettingsDeepLinkTargetWatch(pendingScrollTargetWatchRef)
+      setHighlightedSettingsTarget(null)
+      setGeneralSubPage?.(null)
       setActiveSectionId(sectionId)
     },
     [
       activeSectionId,
       confirmDiscardSourceControlAiPromptChanges,
       contentScrollRef,
+      pendingNavSectionRef,
+      pendingScrollTargetRef,
+      pendingScrollTargetWatchRef,
       setActiveSectionId,
+      setGeneralSubPage,
+      setHighlightedSettingsTarget,
       setSettingsSearchQuery,
       settingsSearchQuery
+    ]
+  )
+
+  const openSettingsSearchResult = useCallback(
+    async (result: SettingsSearchResult): Promise<void> => {
+      const sectionId = result.section.id
+      if (sectionId !== activeSectionId && !(await confirmDiscardSourceControlAiPromptChanges())) {
+        return
+      }
+      setHighlightedSettingsTarget(null)
+      pendingNavSectionRef.current = sectionId
+      pendingScrollTargetRef.current = result.targetId
+      setPendingNavRequestTick((tick) => tick + 1)
+    },
+    [
+      activeSectionId,
+      confirmDiscardSourceControlAiPromptChanges,
+      pendingNavSectionRef,
+      pendingScrollTargetRef,
+      setHighlightedSettingsTarget,
+      setPendingNavRequestTick
     ]
   )
 
@@ -76,7 +115,7 @@ export function useSettingsNavigationActions(
     settingsSearchQuery
   ])
 
-  return { scrollToSection, openComputerUseFromBrowser }
+  return { scrollToSection, openSettingsSearchResult, openComputerUseFromBrowser }
 }
 
 export type SettingsNavigationActions = ReturnType<typeof useSettingsNavigationActions>

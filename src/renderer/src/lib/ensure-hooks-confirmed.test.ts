@@ -3,6 +3,7 @@ import type { AppState } from '@/store/types'
 import type { PersistedTrustedQuirkyHooks } from '../../../shared/quirky-yaml-hook-types'
 import {
   __resetTrustPromptChainForTests,
+  ensureHooksApproved,
   ensureHooksConfirmed,
   readAndConfirmRuntimeIssueCommand
 } from './ensure-hooks-confirmed'
@@ -90,6 +91,25 @@ describe('ensureHooksConfirmed', () => {
 
     expect(decision).toBe('run')
     expect(pending).toHaveLength(0)
+  })
+
+  it('returns the hash of the approved setup content, empty content included', async () => {
+    const { state } = createTestState()
+    hooksCheckMock.mockResolvedValue({ hasHooks: false, hooks: null, mayNeedUpdate: false })
+
+    const approval = await ensureHooksApproved(state, 'repo-1', 'setup')
+
+    expect(approval).toEqual({
+      decision: 'run',
+      approvedContentHash: await hashQuirkyHookScript('')
+    })
+  })
+
+  it('sends no hash when the whole repo is trusted', async () => {
+    const { state } = createTestState()
+    state.trustedQuirkyHooks['repo-1'] = { all: { approvedAt: 1 } }
+
+    expect(await ensureHooksApproved(state, 'repo-1', 'setup')).toEqual({ decision: 'run' })
   })
 
   it('re-prompts when the script content differs from the persisted hash', async () => {
@@ -366,6 +386,7 @@ describe('ensureHooksConfirmed', () => {
     const { state, pending } = createTestState()
     readIssueCommandMock.mockResolvedValue({
       source: 'local',
+      localUntracked: true,
       sharedContent: null,
       localContent: 'user content',
       effectiveContent: 'user content',
@@ -378,11 +399,30 @@ describe('ensureHooksConfirmed', () => {
     expect(pending).toHaveLength(0)
   })
 
+  it('prompts for a committed local issueCommand because it came from the repo', async () => {
+    const { state, pending } = createTestState()
+    readIssueCommandMock.mockResolvedValue({
+      source: 'local',
+      sharedContent: null,
+      localContent: 'committed content',
+      effectiveContent: 'committed content',
+      localFilePath: ''
+    })
+
+    const decision = ensureHooksConfirmed(state, 'repo-1', 'issueCommand')
+    await vi.waitFor(() => expect(pending).toHaveLength(1))
+
+    expect(pending[0].data.scriptContent).toBe('committed content')
+    pending[0].resolve('skip')
+    expect(await decision).toBe('skip')
+  })
+
   it('still honors local issueCommand overrides when shared inspection reports an error', async () => {
     const { state, pending } = createTestState()
     readIssueCommandMock.mockResolvedValue({
       status: 'error',
       source: 'local',
+      localUntracked: true,
       sharedContent: null,
       localContent: 'user content',
       effectiveContent: 'user content',
@@ -404,6 +444,7 @@ describe('ensureHooksConfirmed', () => {
     } as unknown as Partial<AppState>)
     readIssueCommandMock.mockResolvedValue({
       source: 'local',
+      localUntracked: true,
       sharedContent: null,
       localContent: 'user content',
       effectiveContent: 'user content',

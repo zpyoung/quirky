@@ -39,6 +39,7 @@ export type StructuredAgentTranscriptImport = {
     store: string
     launchEnv: NodeJS.ProcessEnv
     workspaceCwd: string
+    allowSubfolder?: true
     strictErrors?: boolean
   }) => Promise<string | null>
   /** The adopted chat's handle names the transcript's path, not the conversation id (Pi). */
@@ -62,13 +63,7 @@ export function directoryTranscriptImport(directories: {
     selectedAccountHomePath: string
   }) => string[]
   /** Searches only `store`; it never derives a root of its own. */
-  findTranscript: (input: {
-    providerSessionId: string
-    store: string
-    launchEnv: NodeJS.ProcessEnv
-    workspaceCwd: string
-    strictErrors?: boolean
-  }) => Promise<string | null>
+  findTranscript: StructuredAgentTranscriptImport['findTranscript']
   handleNamesTranscript?: true
 }): StructuredAgentTranscriptImport {
   return {

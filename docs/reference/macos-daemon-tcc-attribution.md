@@ -14,45 +14,53 @@ protected files keeps working after its old executable is deleted.
 
 So a packaged macOS GUI app starts its daemon from a private copy that the updater never touches:
 
-- Each packaged macOS app ships a signed helper, `Contents/Helpers/Quirky Terminal Host.app` (about
-  124 MiB): the pinned Node from `src/shared/node-runtime-pin.ts` as its main executable, the
-  daemon's `out/main` JS and that slice's node-pty. `config/scripts/macos-terminal-host-bundle.cjs`
-  builds and signs it in `afterPack`, boots it through one PTY round trip, and fails the build on any
-  layout, Info.plist, OS floor, architecture or signature drift.
+- Each packaged macOS app ships `Contents/Helpers/Quirky Agents.app` (about 124 MiB). It contains
+  the pinned Node from `src/shared/node-runtime-pin.ts`, the daemon JS, node-pty and the native
+  Rust terminal host. Both executables retain the `quirky-terminal-host` name in their existing
+  locations. `config/scripts/macos-terminal-host-bundle.cjs` builds and signs it in `afterPack`
+  and boots it through one PTY round trip. Release signing preserves the nested signature and
+  includes the helper in the enclosing app's notarization.
 - `macos-daemon-bundle.ts` keeps one copy per helper build, named by the helper's CDHash, at
-  `userData/daemon-host/macos/terminal-host-<cdhash>/app.noindex/Quirky Terminal Host.app`. The helper
-  is read from the bundle the running main process executes from, never the whole app. A present
-  copy is reused as is. Otherwise the helper is cloned (APFS clone, regular copy otherwise) into a
-  `.staging-<pid>-*` sibling, verified once with
-  `codesign --verify --strict -R "=<app designated requirement>"`, and published with one `rename`;
-  losing that rename to another publisher is fine. An app without the helper falls back to the
-  fork.
+  `userData/daemon-host/macos/terminal-host-<cdhash>/app.noindex/Quirky Agents.app`. It reads the
+  helper from the bundle the running main process executes from, never the updater's replacement.
+  A present copy is reused as is. Otherwise the helper is cloned into a `.staging-<pid>-*` sibling,
+  checked against the running app's signing requirement with the Agents identifier substituted,
+  and published with one `rename`. A legacy `Quirky Terminal Host.app` copy stays at its original
+  path and retains the desktop's signing identity. An app without a usable signed helper falls
+  back to the fork.
 - `macos-daemon-launchd.ts` runs the copy's Node on the copy's `daemon-entry.js` as a
-  non-persistent launchd job, so the daemon has Quirky's own identity rather than the UI process's
-  replaceable path. The label is fixed per profile and protocol
-  (`com.zpyoung.quirky.terminal.<profile hash>.v<protocol>`). Before bootstrap a stopped job with
-  that label is booted out. A running job gets a bounded wait for shutdown and launchd retirement;
+  non-persistent launchd job, independent of the UI process's replaceable path. The label is
+  fixed per profile and protocol (`com.zpyoung.quirky.terminal.<profile hash>.v<protocol>`).
+  Before bootstrap a stopped job with that label is booted out.
+  A running job gets a bounded wait for shutdown and launchd retirement;
   a job still running afterward gets the retired-service recovery below for this protocol's label
   only, and stays fatal unless that recovery releases it; an unreadable job is fatal. `--entry-path` stays the installed
   app's entry, which the replacement preflight compares. The job file is 0600 and deleted right
   after bootstrap, because the environment may hold credentials. It sets
-  `AssociatedBundleIdentifiers` to `com.zpyoung.quirky`, which is how a launchd job not installed
-  through SMAppService names the app it belongs to for Local Network access. Readiness is the
-  normal authenticated handshake, fenced by the launch nonce.
+  `AssociatedBundleIdentifiers` to the running desktop's bundle ID, which is how a launchd job
+  not installed through SMAppService names the app it belongs to for Local Network access.
+  Readiness is the normal authenticated handshake, fenced by the launch nonce.
 
 Node servers, SSH hosts, unpackaged builds, Linux and Windows keep the fork launcher. Adopting an
 existing daemon never copies.
 
-Only Developer ID builds exercise the helper path in practice. A local ad hoc build's designated
-requirement is a cdhash, which the helper (a different binary) cannot match, so it falls back to the
-fork.
+Only Developer ID builds exercise the helper path in practice. An ad hoc app requirement is tied
+to the desktop's code hash rather than a signed app ID, so local ad hoc builds fall back to the fork.
 
-## Why the helper is `com.zpyoung.quirky`
+## Quirky Agents privacy grants
 
-TCC records grants against the designated requirement, which for Quirky is the identifier plus team.
-Signing the helper with the app's own identifier lets it inherit every existing grant, including Full
-Disk Access, which a user can only add by hand. A distinct identifier would be a new client: new
-folder prompts naming it, and a new Full Disk Access row for every user.
+Agents uses `<desktop bundle ID>.agents`. Builds with distinct desktop IDs get distinct helper
+IDs; updates to the same install keep its ID. The desktop's grants don't transfer to the new
+helper identity. macOS may ask for protected folder access again, and users who need Full Disk
+Access for newly started terminals must add `Contents/Helpers/Quirky Agents.app` from the
+installed Quirky bundle to Full Disk Access. Running daemons from before the rename keep their
+original identity and grants.
+
+This follows the Electrobun fork's [signing order](https://github.com/zpyoung/electrobun/blob/v2.0.5-quirky.2/docs/src/content/docs/electrobun/guides/code-signing.mdx)
+without changing the [desktop update identity](https://github.com/zpyoung/electrobun/blob/v2.0.5-quirky.2/docs/src/content/docs/electrobun/guides/updates.mdx).
+The current desktop still uses electron-builder. If packaging moves to Hutch, derive the ID
+from the effective wrapper's `CFBundleIdentifier` before it is signed, not from an artifact name
+or an added channel suffix.
 
 ## macOS floor
 
@@ -102,16 +110,21 @@ may still be copying.
 
 ## LaunchServices and Spotlight
 
-The helper declares no links, documents or types, has a lower `CFBundleVersion` than the app and
-`LSUIElement`, and was not registered in the signed spike, nested or copied. Copies sit in a
+The helper declares no links, documents or types, and sets `LSUIElement`. Copies sit in a
 `.noindex` folder, which Spotlight skips, and Quirky never registers them. Starting the daemon through
 launchd leaves no record, but another process running the copy's executable directly can make
 macOS register it, so retirement runs `lsregister -u` on the bundle before deleting it.
 
-The helper's main-executable UUID is Node's, shared by every official Node 24.21.0 binary of that
-architecture, so it is not unique to Quirky. Local Network access still passed in the signed spike:
-macOS matched the client by its code signature, and the job's `AssociatedBundleIdentifiers` ties it
-to Quirky. Do not register copies explicitly (`lsregister -f` or `LSRegisterURL`).
+Terminal processes' responsible process is the helper, and macOS Local Network privacy maps a
+responsible process to an app by its main executable's `LC_UUID` (TN3179). Stock Node's UUID is
+shared by every install of that Node build, so with it Quirky's terminals and any other program on
+that Node shared Local Network decisions in both directions, and LAN access was blocked while System
+Settings showed Quirky allowed.
+
+The old helper shared Quirky's ID and therefore had to share the desktop's UUID to avoid replacing
+the cached UUID for that ID. Agents has its own ID and UUID, derived from that ID, its executable
+name and CPU type. It stays stable across releases without colliding with the desktop or another
+install's helper. Do not register copies explicitly (`lsregister -f` or `LSRegisterURL`).
 
 ## Rollback
 

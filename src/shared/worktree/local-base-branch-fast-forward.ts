@@ -2,7 +2,7 @@ import { readGitCommandFailureText } from '../git-command-failure-text'
 import { retryOnGitLockContention } from '../git-lock-contention'
 import { parseGitRevListAheadBehindCounts } from '../git-rev-list-output'
 import { isShowRefNoMatchError } from '../git-show-ref-no-match'
-import type { LocalBaseRefRefreshResult } from './base-ref-drift-types'
+import type { LocalBaseOnlyCommits, LocalBaseRefRefreshResult } from './base-ref-drift-types'
 
 /**
  * The execution host's git, injected so the main process (local and WSL repos) and the SSH relay
@@ -23,6 +23,11 @@ export type LocalBaseBranchRefs = {
 }
 
 type LocalBaseRefRefreshStatus = LocalBaseRefRefreshResult['status']
+type LocalBaseBranchRefusalDetails = {
+  ownerWorktreePath?: string
+  shallowHistory?: true
+  localOnly?: LocalBaseOnlyCommits
+}
 
 export type LocalBaseBranchInspection =
   /** Nothing stale: local already matches, or does not exist yet (#15331). */
@@ -34,11 +39,11 @@ export type LocalBaseBranchInspection =
       remoteOid: string
       ownerWorktreePath?: string
     }
-  | { status: Exclude<LocalBaseRefRefreshStatus, 'updated'>; ownerWorktreePath?: string }
+  | ({ status: Exclude<LocalBaseRefRefreshStatus, 'updated'> } & LocalBaseBranchRefusalDetails)
 
 export type LocalBaseBranchFastForwardOutcome =
   | { status: 'nothing_to_do' }
-  | { status: LocalBaseRefRefreshStatus; ownerWorktreePath?: string }
+  | ({ status: LocalBaseRefRefreshStatus } & LocalBaseBranchRefusalDetails)
 
 // Why: an update Quirky makes on the user's behalf must be a plain fast-forward whatever the user's
 // merge settings say: no post-merge hooks (the create waits on it), auto-gc or autostash, no
@@ -91,6 +96,27 @@ export async function inspectLocalBaseBranch(
     )
     const counts = parseGitRevListAheadBehindCounts(stdout)
     if (counts.status !== 'ok' || counts.ahead !== 0 || counts.behind === 0) {
+      if (counts.status === 'ok' && counts.ahead > 0) {
+        const { stdout: shallow } = await git.exec(
+          ['rev-parse', '--is-shallow-repository'],
+          repoPath
+        )
+        if (shallow.trim() === 'false' && remoteTrackingRef.startsWith('refs/remotes/')) {
+          return {
+            status: 'skipped_not_fast_forward',
+            localOnly: { ahead: counts.ahead, localOid, remoteOid, remoteTrackingRef }
+          }
+        }
+        if (shallow.trim() === 'true') {
+          try {
+            await git.exec(['merge-base', localOid, remoteOid], repoPath)
+          } catch (error) {
+            if (isShowRefNoMatchError(error)) {
+              return { status: 'skipped_not_fast_forward', shallowHistory: true }
+            }
+          }
+        }
+      }
       return { status: 'skipped_not_fast_forward' }
     }
     behind = counts.behind
@@ -186,7 +212,9 @@ export function toLocalBaseRefRefreshResult(
     baseRef: names.baseRef,
     localBranch: names.localBranch,
     status: outcome.status,
-    ...(outcome.ownerWorktreePath ? { ownerWorktreePath: outcome.ownerWorktreePath } : {})
+    ...(outcome.ownerWorktreePath ? { ownerWorktreePath: outcome.ownerWorktreePath } : {}),
+    ...(outcome.shallowHistory ? { shallowHistory: true } : {}),
+    ...(outcome.localOnly ? { localOnly: outcome.localOnly } : {})
   }
 }
 
@@ -272,9 +300,11 @@ export function parseLocalBaseBranchFastForwardOutcome(
     return { status: 'skipped_error' }
   }
   const ownerWorktreePath = 'ownerWorktreePath' in value ? value.ownerWorktreePath : undefined
-  return typeof ownerWorktreePath === 'string' && ownerWorktreePath
-    ? { status, ownerWorktreePath }
-    : { status }
+  return {
+    status,
+    ...(typeof ownerWorktreePath === 'string' && ownerWorktreePath ? { ownerWorktreePath } : {}),
+    ...('shallowHistory' in value && value.shallowHistory === true ? { shallowHistory: true } : {})
+  }
 }
 
 /** How many commits a relay's inspection says local is behind, when it may be fast-forwarded. */

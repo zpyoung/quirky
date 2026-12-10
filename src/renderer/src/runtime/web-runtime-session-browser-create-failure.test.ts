@@ -422,7 +422,9 @@ describe('createWebRuntimeSessionBrowserTab', () => {
       })
     ).rejects.toThrow('did not confirm whether the browser tab was created')
 
-    expect(consoleWarn).toHaveBeenCalledWith('[web-runtime-session] failed to create browser tab')
+    expect(consoleWarn).toHaveBeenCalledWith(
+      '[web-runtime-session] failed to open browser tab at create (unknown)'
+    )
     expect(JSON.stringify(consoleWarn.mock.calls)).not.toContain('private')
   })
 })

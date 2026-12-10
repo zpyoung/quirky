@@ -19,7 +19,9 @@ import {
 import type { CreateMainWindowOptions, MainWindowLoadObserver } from './main-window-contracts'
 import { mainWindowLoadErrorCode } from './main-window-load-error-code'
 import { installMainWindowFocusLifecycle } from './main-window-focus-lifecycle'
+import { watchBrowserMainWindowReadiness } from '../browser/browser-main-window-readiness'
 import { installMainWindowShortcutRouting } from './main-window-shortcut-routing'
+import { installMainWindowSwipeNavigation } from './main-window-swipe-navigation'
 import { installMainWindowStateLifecycle } from './main-window-state-lifecycle'
 import {
   forceRepaint,
@@ -89,8 +91,9 @@ export function createMainWindow(
 
   const settings = store?.getSettings()
   browserManager.setDictationShortcutForwardingPredicate(() => {
-    // Why: webview guests expose no safe transcript insertion target; let Cmd/Ctrl+E reach the page instead of dropping dictation text.
-    return false
+    const voice = store?.getSettings().voice
+    // Guests forward only keydown, so Hold's release can't reach the renderer; the page keeps the key then.
+    return voice?.enabled === true && voice.dictationMode !== 'hold'
   })
   const blur = settings?.windowBackgroundBlur ?? false
   // Why: only Windows acrylic is ever visible; macOS vibrancy+transparent sat behind our opaque background yet
@@ -110,10 +113,7 @@ export function createMainWindow(
     acceptFirstMouse: true,
     // Why: auto-hide the Windows/Linux menu bar to save a row (Alt reveals it); macOS uses the system menu bar anyway.
     autoHideMenuBar: true,
-    backgroundColor: resolveWindowBackground(
-      settings?.theme ?? 'system',
-      nativeTheme.shouldUseDarkColors
-    ),
+    backgroundColor: resolveWindowBackground(settings, nativeTheme.shouldUseDarkColors),
     // Why: macOS 'hiddenInset' keeps native traffic lights in our custom titlebar; Windows 'hidden' removes the OS title bar so it doesn't double up.
     titleBarStyle:
       process.platform === 'darwin'
@@ -144,6 +144,7 @@ export function createMainWindow(
       additionalArguments: [formatBrowserClientHostIdArgument(getBrowserClientHostId())]
     }
   })
+  watchBrowserMainWindowReadiness(mainWindow)
   const rendererWebContentsId = mainWindow.webContents.id
   // Why: native paste fallback is privileged IPC; only the top-level renderer may request it.
   setTrustedUIRendererWebContentsId(rendererWebContentsId)
@@ -169,6 +170,7 @@ export function createMainWindow(
     // make wake recovery independent of the throttled viewport.
     mainWindow.webContents.setBackgroundThrottling(true)
     installMacosVisibilityRepaint(mainWindow)
+    installMainWindowSwipeNavigation(mainWindow)
   }
 
   // Why: a focus-preserving wake fires no focus/visibility events; relay resume so terminal wake recovery runs and force a repaint so stale compositor surfaces recover.
@@ -185,6 +187,7 @@ export function createMainWindow(
   const state = installMainWindowStateLifecycle({
     mainWindow,
     revealOnDidFinishLoad: opts?.revealOnDidFinishLoad === true,
+    revealInBackground: opts?.revealInBackground,
     savedMaximized,
     store
   })

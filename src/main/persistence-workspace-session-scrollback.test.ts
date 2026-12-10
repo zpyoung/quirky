@@ -155,6 +155,47 @@ describe('Store', () => {
     ).toBeUndefined()
   })
 
+  it('does not delete a saved history file when a local tab becomes live and persists its layout', async () => {
+    const store = await createStore()
+    store.addRepo(makeRepo({ id: 'local-repo', connectionId: null }))
+    const worktreeId = 'local-repo::/worktree'
+    const tabId = 'tab-local'
+    const dormant = makeTerminalTab({ id: tabId, ptyId: null, worktreeId })
+    store.setWorkspaceSession({
+      activeRepoId: 'local-repo',
+      activeWorktreeId: worktreeId,
+      activeTabId: tabId,
+      tabsByWorktree: { [worktreeId]: [dormant] },
+      terminalLayoutsByTabId: {
+        [tabId]: {
+          root: { type: 'leaf', leafId: TEST_LEAF_1 },
+          activeLeafId: TEST_LEAF_1,
+          expandedLeafId: null,
+          buffersByLeafId: { [TEST_LEAF_1]: 'saved dormant history' }
+        }
+      }
+    })
+    const layout = store.getWorkspaceSession().terminalLayoutsByTabId[tabId]
+    const ref = layout.scrollbackRefsByLeafId?.[TEST_LEAF_1]
+    if (!ref) {
+      throw new Error('dormant history was not saved')
+    }
+
+    store.patchWorkspaceSession({
+      tabsByWorktree: { [worktreeId]: [{ ...dormant, ptyId: 'pty-live' }] },
+      terminalLayoutsByTabId: {
+        [tabId]: { ...layout, ptyIdsByLeafId: { [TEST_LEAF_1]: 'pty-live' } }
+      }
+    })
+
+    expect(
+      store.getWorkspaceSession().terminalLayoutsByTabId[tabId].scrollbackRefsByLeafId
+    ).toEqual({ [TEST_LEAF_1]: ref })
+    await expect(store.readTerminalScrollbackSnapshotAsync(ref)).resolves.toBe(
+      'saved dormant history'
+    )
+  })
+
   it('stores remote terminal scrollback out of workspace session JSON', async () => {
     const store = await createStore()
     store.addRepo(makeRepo({ id: 'local-repo', connectionId: null }))
@@ -172,7 +213,9 @@ describe('Store', () => {
       [TEST_LEAF_2]: expect.stringMatching(/^v1-[0-9a-f]{32}$/)
     })
     const ref = session.terminalLayoutsByTabId['remote-tab'].scrollbackRefsByLeafId?.[TEST_LEAF_2]
-    expect(ref ? store.readTerminalScrollbackSnapshot(ref) : null).toBe('remote-scrollback')
+    expect(ref ? await store.readTerminalScrollbackSnapshotAsync(ref) : null).toBe(
+      'remote-scrollback'
+    )
   })
 
   it('stores terminal scrollback snapshots beside explicit profile data files', async () => {
@@ -202,7 +245,7 @@ describe('Store', () => {
     expect(existsSync(join(testState.dir, 'terminal-scrollback', `${ref}.bin`))).toBe(false)
   })
 
-  it('reads legacy terminal scrollback snapshots for explicit profile data files', async () => {
+  it('falls back to legacy terminal scrollback and returns null when neither copy exists', async () => {
     const profileDataDirectory = join(testState.dir, 'profiles', 'local-default')
     const profileDataFile = join(profileDataDirectory, 'quirky-data.json')
     const ref = 'v1-11111111111111111111111111111111'
@@ -217,12 +260,15 @@ describe('Store', () => {
     initDataPath()
     const store = createSqliteTestStore(Store, { dataFile: profileDataFile })
 
-    expect(store.readTerminalScrollbackSnapshot(ref)).toBe('legacy-scrollback')
+    await expect(store.readTerminalScrollbackSnapshotAsync(ref)).resolves.toBe('legacy-scrollback')
+    await expect(
+      store.readTerminalScrollbackSnapshotAsync('v1-22222222222222222222222222222222')
+    ).resolves.toBeNull()
   })
 
   it('caps oversized browser history when setting workspace session', async () => {
     const store = await createStore()
-    const oversizedSession = makeSessionWithBrowserHistory(500)
+    const oversizedSession = makeSessionWithBrowserHistory(MAX_BROWSER_HISTORY_ENTRIES * 3)
     const oversizedBytes = Buffer.byteLength(JSON.stringify(oversizedSession))
 
     store.setWorkspaceSession(oversizedSession)
@@ -230,7 +276,9 @@ describe('Store', () => {
     const session = store.getWorkspaceSession()
     const prunedBytes = Buffer.byteLength(JSON.stringify(session))
     expect(session.browserUrlHistory).toHaveLength(MAX_BROWSER_HISTORY_ENTRIES)
-    expect(session.browserUrlHistory?.at(-1)?.url).toBe('https://example.com/199')
+    expect(session.browserUrlHistory?.at(-1)?.url).toBe(
+      `https://example.com/${MAX_BROWSER_HISTORY_ENTRIES - 1}`
+    )
     expect(prunedBytes).toBeLessThan(oversizedBytes / 2)
   })
 
@@ -272,7 +320,9 @@ describe('Store', () => {
       store.getWorkspaceSession().terminalLayoutsByTabId['remote-tab'].scrollbackRefsByLeafId?.[
         TEST_LEAF_2
       ]
-    expect(ref ? store.readTerminalScrollbackSnapshot(ref) : null).toBe('maybe-remote-scrollback')
+    expect(ref ? await store.readTerminalScrollbackSnapshotAsync(ref) : null).toBe(
+      'maybe-remote-scrollback'
+    )
   })
 
   it('deletes terminal scrollback snapshot files when refs leave the workspace session', async () => {
@@ -379,22 +429,15 @@ describe('Store', () => {
     ).toBe(ref)
   })
 
-  it('reads only the replay tail from oversized terminal scrollback snapshots', async () => {
+  it('reads only the replay tail and skips a UTF-8 character cut by the byte limit', async () => {
     const store = await createStore()
     const ref = 'v1-00000000000000000000000000000000'
     const snapshotDir = join(testState.dir, 'terminal-scrollback')
     mkdirSync(snapshotDir, { recursive: true })
-    writeFileSync(
-      join(snapshotDir, `${ref}.bin`),
-      `stale-prefix-${'x'.repeat(TERMINAL_SCROLLBACK_REPLAY_BYTE_LIMIT)}tail`,
-      'utf-8'
-    )
+    const tail = `${'x'.repeat(TERMINAL_SCROLLBACK_REPLAY_BYTE_LIMIT - 5)}tail`
+    writeFileSync(join(snapshotDir, `${ref}.bin`), `stale-prefix-🦀${tail}`, 'utf-8')
 
-    const buffer = store.readTerminalScrollbackSnapshot(ref)
-
-    expect(buffer).toHaveLength(TERMINAL_SCROLLBACK_REPLAY_BYTE_LIMIT)
-    expect(buffer?.startsWith('stale-prefix')).toBe(false)
-    expect(buffer?.endsWith('tail')).toBe(true)
+    await expect(store.readTerminalScrollbackSnapshotAsync(ref)).resolves.toBe(tail)
   })
 
   it('strips legacy local terminal scrollback buffers when loading workspace session', async () => {
@@ -419,7 +462,9 @@ describe('Store', () => {
       [TEST_LEAF_2]: expect.stringMatching(/^v1-[0-9a-f]{32}$/)
     })
     const ref = session.terminalLayoutsByTabId['remote-tab'].scrollbackRefsByLeafId?.[TEST_LEAF_2]
-    expect(ref ? store.readTerminalScrollbackSnapshot(ref) : null).toBe('remote-scrollback')
+    expect(ref ? await store.readTerminalScrollbackSnapshotAsync(ref) : null).toBe(
+      'remote-scrollback'
+    )
   })
 
   it('caps oversized legacy browser history when loading workspace session', async () => {
@@ -430,13 +475,15 @@ describe('Store', () => {
       settings: {},
       ui: {},
       githubCache: { pr: {}, issue: {} },
-      workspaceSession: makeSessionWithBrowserHistory(500)
+      workspaceSession: makeSessionWithBrowserHistory(MAX_BROWSER_HISTORY_ENTRIES + 1)
     })
 
     const store = await createStore()
     const session = store.getWorkspaceSession()
     expect(session.browserUrlHistory).toHaveLength(MAX_BROWSER_HISTORY_ENTRIES)
-    expect(session.browserUrlHistory?.at(-1)?.url).toBe('https://example.com/199')
+    expect(session.browserUrlHistory?.at(-1)?.url).toBe(
+      `https://example.com/${MAX_BROWSER_HISTORY_ENTRIES - 1}`
+    )
   })
 
   it('remaps legacy SSH lease leaf ids when loading legacy workspace layouts', async () => {

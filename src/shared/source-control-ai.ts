@@ -38,7 +38,7 @@ import {
   sourceControlAiSettingsFromLegacy as settingsFromLegacy
 } from './source-control-ai-settings'
 import { hasActionAgentRecipe } from './source-control-ai-command-template'
-import type { SourceControlActionRecipe } from './source-control-ai-actions'
+import { isGlobalAiTextAction, type SourceControlActionRecipe } from './source-control-ai-actions'
 import type { AiTextOperation, SourceControlAiPrCreationDefaults } from './source-control-ai-types'
 
 export const DEFAULT_SOURCE_CONTROL_AI_PR_CREATION_DEFAULTS = DEFAULT_PR_CREATION_DEFAULTS
@@ -74,6 +74,7 @@ export type SourceControlAiSettingsInput = Partial<
     | 'commitMessageAi'
     | 'sourceControlAi'
     | 'disabledTuiAgents'
+    | 'agentLaunchDefaults'
   >
 >
 
@@ -110,7 +111,8 @@ const OPERATION_LABEL: Record<AiTextOperation, string> = {
   commitMessage: 'commit messages',
   pullRequest: 'pull request details',
   branchName: 'branch names',
-  conversationName: 'chat names'
+  conversationName: 'chat names',
+  dictationCleanup: 'dictation cleanup'
 }
 
 function supportedAgentSummary(): string {
@@ -124,15 +126,21 @@ export function resolveSourceControlAiForOperation(
 ): ResolveSourceControlAiResult {
   const legacy = input.settings.commitMessageAi
   const source = normalizeSettings(input.settings.sourceControlAi, legacy)
-  const repoOverrides =
-    input.operation === 'conversationName'
-      ? null
-      : normalizeRepoOverrides(input.repo?.sourceControlAi)
+  const repoOverrides = isGlobalAiTextAction(input.operation)
+    ? null
+    : normalizeRepoOverrides(input.repo?.sourceControlAi)
   const settingsPath =
     input.operation === 'conversationName'
       ? 'Settings -> Chat -> Chat names'
-      : 'Settings -> Git -> Source Control AI'
-  const agentPurpose = input.operation === 'conversationName' ? 'chat name' : 'Source Control AI'
+      : input.operation === 'dictationCleanup'
+        ? 'Settings -> Voice -> Cleanup'
+        : 'Settings -> Git -> Source Control AI'
+  const agentPurpose =
+    input.operation === 'conversationName'
+      ? 'chat name'
+      : input.operation === 'dictationCleanup'
+        ? 'AI cleanup'
+        : 'Source Control AI'
   const prCreationDefaults = resolvePrCreationDefaults(
     source,
     repoOverrides,
@@ -212,10 +220,11 @@ export function resolveSourceControlAiForOperation(
   if (!spec) {
     return {
       ok: false,
-      error: `Agent "${resolvedAgent}" does not support ${input.operation === 'conversationName' ? '' : 'Source Control AI '}${OPERATION_LABEL[input.operation]}. ${supportedAgentSummary()}`
+      error: `Agent "${resolvedAgent}" does not support ${isGlobalAiTextAction(input.operation) ? '' : 'Source Control AI '}${OPERATION_LABEL[input.operation]}. ${supportedAgentSummary()}`
     }
   }
   const hostKey = input.discoveryHostKey ?? LOCAL_COMMIT_MESSAGE_HOST_KEY
+  const defaults = input.settings.agentLaunchDefaults?.[resolvedAgent]
   const persistedModelId = selectPersistedModelId({
     source,
     legacy,
@@ -223,12 +232,15 @@ export function resolveSourceControlAiForOperation(
     operation: input.operation,
     hostKey,
     agentId: resolvedAgent,
-    defaultModelId: spec.defaultModelId
+    defaultModelId: defaults?.model ?? spec.defaultModelId
   })
   const discoveredModels = getDiscoveredModels(source, legacy, hostKey, resolvedAgent)
   const model =
     spec.models.find((candidate) => candidate.id === persistedModelId) ??
     discoveredModels.find((candidate) => candidate.id === persistedModelId) ??
+    (persistedModelId === defaults?.model
+      ? getCommitMessageModel(resolvedAgent, persistedModelId)
+      : undefined) ??
     getCommitMessageModel(resolvedAgent, spec.defaultModelId)
   if (!model) {
     return { ok: false, error: `No model is available for ${spec.label}.` }
@@ -238,7 +250,12 @@ export function resolveSourceControlAiForOperation(
     source,
     legacy,
     repoOverrides,
-    operation: input.operation
+    operation: input.operation,
+    fallbackThinkingLevel:
+      (!defaults?.model || defaults.model === model.id) &&
+      typeof defaults?.optionValues?.effort === 'string'
+        ? defaults.optionValues.effort
+        : undefined
   })
   const agentCommandOverride = input.settings.agentCmdOverrides?.[resolvedAgent]?.trim()
   return {

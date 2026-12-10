@@ -6,6 +6,7 @@ import type {
   PaneStyleOptions
 } from './pane-manager-types'
 import type { DragReorderCallbacks } from './pane-drag-reorder'
+import { getSplitDirection } from './pane-tree-equalization'
 import { updateMultiPaneState } from './pane-drag-reorder'
 import {
   captureScrollState,
@@ -47,6 +48,7 @@ type SplitManagedPaneArgs = {
     spawnHints?: Parameters<NonNullable<PaneManagerOptions['onPaneCreated']>>[1]
   ) => void
   getDragCallbacks: () => DragReorderCallbacks
+  activePaneId: number | null
   setActivePaneId: (paneId: number | null) => void
   isDestroyed: () => boolean
 }
@@ -66,13 +68,24 @@ export function splitManagedPane(args: SplitManagedPaneArgs): ManagedPane | null
   const divider = args.createDivider(isVertical)
 
   const movedPaneStates = prepareMovedPanesForSplit(existingContainer, existing, args.panes)
+  const activate = args.opts?.activate !== false
+  const focusedBefore = activate ? null : document.activeElement
 
   wrapInSplit(existingContainer, newPane.container, isVertical, divider, {
     ratio: args.opts?.ratio,
     newPaneFirst: args.newPaneFirst
   })
-  args.setActivePaneId(newPane.id)
-  openSplitPane(args, newPane, existing.leafId, args.opts?.cwd)
+  if (activate) {
+    args.setActivePaneId(newPane.id)
+  } else if (
+    focusedBefore instanceof HTMLElement &&
+    focusedBefore.isConnected &&
+    document.activeElement !== focusedBefore
+  ) {
+    // reparenting the source pane drops its focus; give the user's keyboard back
+    focusedBefore.focus({ preventScroll: true })
+  }
+  openSplitPane(args, newPane, existing.leafId, activate)
 
   for (const movedPaneState of movedPaneStates) {
     scheduleSplitScrollRestore(
@@ -145,15 +158,22 @@ function openSplitPane(
   args: SplitManagedPaneArgs,
   newPane: ManagedPaneInternal,
   parentLeafId: string,
-  cwd?: string
+  activate: boolean
 ): void {
+  const cwd = args.opts?.cwd
   openTerminal(newPane, {
     ligatures: args.managerOptions.terminalLigaturesEnabled?.(),
     inlineImages: args.managerOptions.terminalInlineImagesEnabled?.()
   })
-  applyPaneOpacity(args.panes.values(), newPane.id, args.styleOptions)
+  applyPaneOpacity(
+    args.panes.values(),
+    activate ? newPane.id : args.activePaneId,
+    args.styleOptions
+  )
   applyDividerStyles(args.root, args.styleOptions)
-  newPane.terminal.focus()
+  if (activate) {
+    newPane.terminal.focus()
+  }
   updateMultiPaneState(args.getDragCallbacks())
   // Why: forward one-shot spawn/adoption hints so the new pane inherits the
   // source cwd for local splits or attaches a runtime-spawned PTY for web splits.
@@ -192,6 +212,8 @@ function teardownManagedPane(
     return
   }
   const closedLeafId = pane.leafId
+  const successorId =
+    args.activePaneId === pane.id ? findClosedPaneSuccessorId(pane.container) : null
   args.releasePaneIdentity(args.paneId)
   removePaneContainer(args, pane)
   if (reason === 'close') {
@@ -200,7 +222,7 @@ function teardownManagedPane(
     // must still be able to restore it.
     releaseTerminalScrollIntentKey(closedLeafId)
   }
-  const nextActivePaneId = activateReplacementPane(args)
+  const nextActivePaneId = activateReplacementPane(args, successorId)
   applyPaneOpacity(args.panes.values(), nextActivePaneId, args.styleOptions)
   for (const p of args.panes.values()) {
     safeFit(p)
@@ -256,11 +278,31 @@ function removePaneContainer(args: CloseManagedPaneArgs, pane: ManagedPaneIntern
   }
 }
 
-function activateReplacementPane(args: CloseManagedPaneArgs): number | null {
+function findClosedPaneSuccessorId(closed: HTMLElement): number | null {
+  const parent = closed.parentElement
+  if (!parent?.classList.contains('pane-split')) {
+    return null
+  }
+  const [first, second] = findPaneChildren(parent)
+  const closedFirst = first === closed
+  const axis = getSplitDirection(parent)
+  let node: HTMLElement | undefined = closedFirst ? second : first
+  while (node?.classList.contains('pane-split')) {
+    const children = findPaneChildren(node)
+    node = !closedFirst && getSplitDirection(node) === axis ? children.at(-1) : children[0]
+  }
+  return node?.dataset.paneId === undefined ? null : Number(node.dataset.paneId)
+}
+
+function activateReplacementPane(
+  args: CloseManagedPaneArgs,
+  successorId: number | null
+): number | null {
   if (args.activePaneId !== args.paneId) {
     return args.activePaneId
   }
-  const next = args.panes.values().next().value as ManagedPaneInternal | undefined
+  const successor = successorId === null ? undefined : args.panes.get(successorId)
+  const next = successor ?? args.panes.values().next().value
   const nextActivePaneId = next?.id ?? null
   args.setActivePaneId(nextActivePaneId)
   next?.terminal.focus()

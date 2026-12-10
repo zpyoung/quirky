@@ -2,11 +2,16 @@ import { z } from 'zod'
 import { defineMethod } from '../core'
 import { PROJECT_RUNTIME_METHODS } from './project-runtime-rpc-methods'
 import { FOLDER_WORKSPACE_METHODS } from './folder-workspace'
+import { REPO_CLONE_CANCELLATION_METHODS } from './repo-clone-cancellation'
 import {
   includesQualifiedSearchRefs,
   projectRepoSearchRefsForClient
 } from './repo-search-ref-projection'
-import { RepoSelector, RepoShow } from '../../../../shared/rpc-contract/github-repo-target-params'
+import {
+  RepoHooksCheck,
+  RepoSelector,
+  RepoShow
+} from '../../../../shared/rpc-contract/github-repo-target-params'
 import { hostQualifiedRepoSelector } from '../../runtime-repo-selector'
 import {
   projectRepoResultVisibilityForClient,
@@ -26,6 +31,7 @@ import {
   RepoReorder,
   RepoSearchRefs,
   RepoSetBaseRef,
+  RepoSparsePresetRemove,
   RepoSparsePresetSave,
   RepoUpdate
 } from '../../../../shared/rpc-contract/repo-params'
@@ -144,6 +150,15 @@ export const REPO_METHODS = [
     })
   }),
   defineMethod({
+    name: 'repo.removeSparsePreset',
+    permission: 'workspace',
+    params: RepoSparsePresetRemove,
+    handler: async (params, { runtime }) => {
+      await runtime.removeSparsePreset(params.repo, params.presetId)
+      return { removed: true }
+    }
+  }),
+  defineMethod({
     name: 'repo.add',
     permission: 'workspace',
     params: RepoPath,
@@ -174,6 +189,13 @@ export const REPO_METHODS = [
         context
       )
   }),
+  // Older hosts answer method_not_found; clients then fall back to <host home>/quirky/projects.
+  defineMethod({
+    name: 'repo.defaultCreateParent',
+    permission: 'workspace',
+    params: null,
+    handler: (_params, { runtime }) => ({ parentPath: runtime.getDefaultCreateProjectParent() })
+  }),
   defineMethod({
     name: 'repo.gitAvailable',
     permission: 'workspace',
@@ -191,6 +213,7 @@ export const REPO_METHODS = [
       )
     })
   }),
+  ...REPO_CLONE_CANCELLATION_METHODS,
   defineMethod({
     name: 'repo.show',
     permission: 'workspace',
@@ -270,8 +293,8 @@ export const REPO_METHODS = [
   defineMethod({
     name: 'repo.hooksCheck',
     permission: 'workspace',
-    params: RepoSelector,
-    handler: async (params, { runtime }) => runtime.checkRepoHooks(params.repo)
+    params: RepoHooksCheck,
+    handler: async (params, { runtime }) => runtime.checkRepoHooks(params.repo, params.setupBaseRef)
   }),
   defineMethod({
     name: 'repo.setupScriptImports',

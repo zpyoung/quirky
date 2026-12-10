@@ -2,10 +2,12 @@ import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { getRuntimeMetadataPath, type RuntimeMetadata } from '../../shared/runtime-bootstrap'
 import { writeSecureJsonFile } from '../../shared/secure-file'
+import { clearRuntimeRestartMarker } from './runtime-restart-marker-file'
 
 export function writeRuntimeMetadata(userDataPath: string, metadata: RuntimeMetadata): void {
   const metadataPath = getRuntimeMetadataPath(userDataPath)
   writeMetadataFile(metadataPath, metadata)
+  void clearRuntimeRestartMarker(userDataPath)
 }
 
 export function readRuntimeMetadata(userDataPath: string): RuntimeMetadata | null {

@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events'
-import { vi } from 'vitest'
+import { vi, type Mock } from 'vitest'
 
 export type MockScreencastDebugger = EventEmitter & {
   isAttached: ReturnType<typeof vi.fn>
@@ -11,6 +11,7 @@ export type MockScreencastDebugger = EventEmitter & {
 export type MockScreencastWebContents = {
   isDestroyed: ReturnType<typeof vi.fn>
   isCrashed: ReturnType<typeof vi.fn>
+  getZoomFactor: Mock<() => number>
   debugger: MockScreencastDebugger
 }
 
@@ -31,6 +32,7 @@ export function createMockScreencastWebContents(): MockScreencastWebContents {
   return {
     isDestroyed: vi.fn(() => false),
     isCrashed: vi.fn(() => false),
+    getZoomFactor: vi.fn(() => 1),
     debugger: dbg
   }
 }

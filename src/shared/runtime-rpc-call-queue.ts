@@ -92,9 +92,11 @@ export class RuntimeRpcCallQueuePool {
     const bulkRead = isBulkReadRuntimeMethod(method)
     const queueKey = isLongWaitRuntimeMethod(method)
       ? `${selector}\u0000long-wait`
-      : bulkRead
-        ? `${selector}\u0000bulk-read`
-        : selector
+      : method === 'browser.screencast.ack'
+        ? `${selector}\u0000stream-control`
+        : bulkRead
+          ? `${selector}\u0000bulk-read`
+          : selector
     if (this.queuedCallCount >= this.maxQueuedTotal) {
       return Promise.reject(new RuntimeRpcCallQueueOverloadError('global'))
     }

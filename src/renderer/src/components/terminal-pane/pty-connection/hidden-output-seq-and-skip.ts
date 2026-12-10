@@ -21,6 +21,7 @@ import { bindWritePtyOutputToXterm } from './write-pty-output-to-xterm'
 import { bindAbandonHiddenOutputRestore } from './hidden-output-restore-abandon'
 import { bindHiddenOutputRestoreChunk } from './hidden-output-restore-chunk'
 import { bindHiddenStartupRendererQueryWrite } from './hidden-startup-renderer-query-write'
+import { hasHiddenGraphicsOutputGap, retainsHiddenGraphics } from './hidden-graphics-delivery'
 
 import { bindHiddenOutputRestoreDrain } from './hidden-output-restore-drain'
 
@@ -91,10 +92,33 @@ export function bindHiddenOutputSeqAndSkip(session: ConnectPanePtySession): void
     }
   }
 
+  session.markHiddenOutputRestoreAfterGap = (
+    ptyId = session.transport.getPtyId(),
+    generation = session.transportStreamGeneration
+  ): boolean => {
+    if (
+      session.disposed ||
+      ptyId !== session.transport.getPtyId() ||
+      generation !== session.transportStreamGeneration ||
+      session.deps.paneTransportsRef.current.get(session.pane.id) !== session.transport
+    ) {
+      return false
+    }
+    if (ptyId !== null) {
+      session.revokeHiddenGraphicsAfterGap(ptyId)
+    }
+    const graphicsGap = hasHiddenGraphicsOutputGap(session.transport, ptyId)
+    if (!graphicsGap || ptyId !== session.legacyRelayBridgePtyId) {
+      session.markHiddenOutputRestoreNeeded()
+    }
+    return graphicsGap
+  }
+
   session.shouldSkipHiddenRendererOutput = function (foreground: boolean, data: string): boolean {
     const ptyId = session.transport.getPtyId()
     if (
       foreground ||
+      retainsHiddenGraphics(session.transport, ptyId) ||
       (!session.shouldSnapshotHiddenCodexOutput && session.remoteOutputGatedPtyId !== ptyId) ||
       !session.canUseHiddenOutputSnapshot(ptyId)
     ) {
@@ -145,21 +169,10 @@ export function bindHiddenOutputSeqAndSkip(session: ConnectPanePtySession): void
       snapshot.snapshotSeq === undefined
         ? undefined
         : parseTerminalKittyKeyboardFlags(snapshot.kittyKeyboardFlags)
+    session.kittyKeyboardModes.adoptSnapshot(snapshotData, proven)
     if (proven === undefined) {
-      // Why the demotion: a mirror grounded in this PTY's stream keeps its
-      // state, but a constructor-fresh tracker (window reload) holds a
-      // known-zero that was never proven for the reattached PTY — demote it
-      // so the serializer cannot republish it downstream as host-proven
-      // inactive.
-      if (!session.kittyKeyboardModes.hasProvenBaseline) {
-        session.kittyKeyboardModes.resetForSnapshot()
-      }
-      session.kittyKeyboardModes.scanReplay(snapshotData)
       return
     }
-    session.kittyKeyboardModes.resetForSnapshot()
-    session.kittyKeyboardModes.scanReplay(snapshotData)
-    session.kittyKeyboardModes.restoreSnapshotFlags(proven)
     // Why in the same critical section: without the baseline a quiet pane
     // could not publish a coherent snapshot until unrelated output arrived.
     session.recordRendererOrderedSeq({ seq: snapshot.snapshotSeq })
@@ -194,6 +207,8 @@ export function bindHiddenOutputSeqAndSkip(session: ConnectPanePtySession): void
       session.rendererChannelSeqPtyId = null
       session.rendererChannelSeq = null
     }
+    session.streamPosition.reset(exitedPtyId)
+    session.skippedQueryCarry = null
   }
 
   session.observeRendererOrderedSeqRegression = function (meta: PtyDataMeta | undefined): void {

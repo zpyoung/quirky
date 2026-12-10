@@ -18,6 +18,10 @@ export function signalWatcherChild(child: ChildProcess): void {
   child.kill()
 }
 
+export function wasWatcherChildSignalled(child: ChildProcess): boolean {
+  return signalledChildren.has(child)
+}
+
 export function registerWatcherChildPhysicalExit(child: ChildProcess): () => void {
   let resolveExit: () => void = () => undefined
   const promise = new Promise<void>((resolve) => {

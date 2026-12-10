@@ -1,11 +1,12 @@
-import { Platform } from 'react-native'
+import { Platform, Pressable, Text, View } from 'react-native'
 import { useClipboardWriter } from '../platform/clipboard'
 import { Copy, FileText, Globe, RefreshCw, SquareTerminal } from 'lucide-react-native'
 import { MobileSessionHeaderMoreActionsSheet } from './MobileSessionHeaderMoreActionsSheet'
 import { MobileNewChatComposer } from './MobileNewChatComposer'
+import { MobileTerminalLaunchPicker } from './MobileTerminalLaunchPicker'
 import { QuickCommandsSheet } from './QuickCommandsSheet'
 import { triggerSuccess, triggerError } from '../platform/haptics'
-import { ActionSheetModal } from '../components/ActionSheetModal'
+import { ActionSheetModal, type ActionSheetAction } from '../components/ActionSheetModal'
 import { TextInputModal } from '../components/TextInputModal'
 import { ConfirmModal } from '../components/ConfirmModal'
 import { CustomKeyModal } from '../components/CustomKeyModal'
@@ -19,8 +20,12 @@ import {
   isTerminalPhoneDisplayMode
 } from './mobile-session-route-helpers'
 import type { MobileSessionController } from './use-mobile-session-controller'
+import { colors, radii, spacing, typography } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
+import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 
 export function MobileSessionSheets({ controller }: { controller: MobileSessionController }) {
+  useMobileColorScheme()
   const {
     worktreeId,
     isFolderWorkspaceRoute,
@@ -34,6 +39,8 @@ export function MobileSessionSheets({ controller }: { controller: MobileSessionC
     setShowCreateTabDrawer,
     newChatComposerStart,
     setNewChatComposerStart,
+    terminalLaunchDraft,
+    setTerminalLaunchDraft,
     showQuickCommands,
     setShowQuickCommands,
     setShowCreateBrowserModal,
@@ -63,8 +70,9 @@ export function MobileSessionSheets({ controller }: { controller: MobileSessionC
     setDeleteKeyTarget,
     terminalModes,
     showDictationSetup,
-    setShowDictationSetup,
+    closeDictationSetup,
     browserScreencastSupported,
+    browserLoadControlsSupported,
     quickCommandsSupported,
     quickCommandAgentPromptMaxLength,
     showToast,
@@ -85,19 +93,50 @@ export function MobileSessionSheets({ controller }: { controller: MobileSessionC
     handleCreateBrowser,
     handleBrowserNavigationCommand,
     handleRenameTerminal,
+    renameDraft,
+    editRenameDraft,
     handleCloseTerminal,
     handleCloseSessionTab,
     bulkCloseActions,
+    bulkCloseConfirm,
     closeWithBulkActions,
     createTabAgentActions,
+    launchSurface,
+    selectLaunchSurface,
     sendDiffNotesAgentActions,
     handlePanelTap,
     openAgentSessionHistory,
     showAgentSessionHistoryAction,
-    showChecksAction
+    showChecksAction,
+    showFolderSourceControlAction
   } = controller
   const clipboard = useClipboardWriter()
   const onPairedHost = useWorkspaceOnPairedHost()
+  function copyTabPathAction(
+    tab: { filePath: string; relativePath: string } | null,
+    dismiss: () => void
+  ): ActionSheetAction[] {
+    const path = tab?.relativePath || tab?.filePath
+    if (!path) {
+      return []
+    }
+    return [
+      {
+        label: 'Copy Path',
+        icon: FileText,
+        onPress: () => {
+          dismiss()
+          void clipboard.writeText(path).then(
+            () => showToast('Path copied'),
+            () => {
+              triggerError()
+              showToast("Couldn't copy path", 1500)
+            }
+          )
+        }
+      }
+    ]
+  }
   return (
     <>
       <MobileSessionHeaderMoreActionsSheet
@@ -106,6 +145,9 @@ export function MobileSessionSheets({ controller }: { controller: MobileSessionC
         showChecks={showChecksAction}
         onOpenAgentSessionHistory={openAgentSessionHistory}
         onOpenChecks={() => handlePanelTap('pr')}
+        onOpenFolderSourceControl={
+          showFolderSourceControlAction ? () => handlePanelTap('sourceControl') : undefined
+        }
         onClose={() => setShowHeaderMoreActions(false)}
       />
       <QuickCommandsSheet
@@ -167,7 +209,25 @@ export function MobileSessionSheets({ controller }: { controller: MobileSessionC
               ])
         ]}
         onClose={() => setShowCreateTabDrawer(false)}
-      />
+      >
+        <View
+          style={launchStyles.row}
+          accessibilityRole="radiogroup"
+          accessibilityLabel="Launch agents as"
+        >
+          {(['chat', 'terminal'] as const).map((surface) => (
+            <Pressable
+              key={surface}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: launchSurface === surface }}
+              style={[launchStyles.option, launchSurface === surface && launchStyles.selected]}
+              onPress={() => selectLaunchSurface(surface)}
+            >
+              <Text style={launchStyles.text}>{surface === 'chat' ? 'Chat' : 'CLI'}</Text>
+            </Pressable>
+          ))}
+        </View>
+      </ActionSheetModal>
       <MobileNewChatComposer
         start={newChatComposerStart}
         client={client}
@@ -175,6 +235,17 @@ export function MobileSessionSheets({ controller }: { controller: MobileSessionC
         onClose={() => setNewChatComposerStart(null)}
         onSend={(engine, chat) => handleCreateTerminal(engine, { chat })}
       />
+      {terminalLaunchDraft &&
+      terminalLaunchDraft.client === client &&
+      terminalLaunchDraft.worktreeId === worktreeId ? (
+        <MobileTerminalLaunchPicker
+          draft={terminalLaunchDraft}
+          onClose={() => setTerminalLaunchDraft(null)}
+          onStart={(terminalSessionOptions) =>
+            handleCreateTerminal(terminalLaunchDraft.option.agent, { terminalSessionOptions })
+          }
+        />
+      ) : null}
       <ActionSheetModal
         visible={pendingDiffNotesDelivery !== null}
         title="Send Review Notes"
@@ -242,23 +313,7 @@ export function MobileSessionSheets({ controller }: { controller: MobileSessionC
               }
             }
           },
-          {
-            label: 'Copy Path',
-            icon: FileText,
-            onPress: () => {
-              const target = markdownActionTarget
-              setMarkdownActionTarget(null)
-              if (target) {
-                void clipboard
-                  .writeText(target.relativePath || target.filePath)
-                  .then(() => showToast('Path copied'))
-                  .catch(() => {
-                    triggerError()
-                    showToast("Couldn't copy path", 1500)
-                  })
-              }
-            }
-          },
+          ...copyTabPathAction(markdownActionTarget, () => setMarkdownActionTarget(null)),
           ...closeWithBulkActions(markdownActionTarget, () => setMarkdownActionTarget(null))
         ]}
         onClose={() => setMarkdownActionTarget(null)}
@@ -278,12 +333,15 @@ export function MobileSessionSheets({ controller }: { controller: MobileSessionC
               }
             }
           },
+          ...copyTabPathAction(fileActionTarget, () => setFileActionTarget(null)),
           ...closeWithBulkActions(fileActionTarget, () => setFileActionTarget(null))
         ]}
         onClose={() => setFileActionTarget(null)}
       />
       <MobileBrowserTabActionSheet
         target={browserActionTarget}
+        loadControlsSupported={browserLoadControlsSupported}
+        onToast={showToast}
         onClose={() => setBrowserActionTarget(null)}
         onNavigate={handleBrowserNavigationCommand}
         onCloseTab={handleCloseSessionTab}
@@ -348,10 +406,13 @@ export function MobileSessionSheets({ controller }: { controller: MobileSessionC
         onConfirm={confirmDiscardMarkdown}
         onCancel={() => setDiscardMarkdownTarget(null)}
       />
+      <ConfirmModal {...bulkCloseConfirm} />
       <TextInputModal
         visible={renameTarget != null}
         title="Rename Terminal"
         defaultValue={renameTarget?.title || 'Terminal'}
+        inputValue={renameDraft ?? renameTarget?.title ?? 'Terminal'}
+        onChangeInput={editRenameDraft}
         placeholder="Terminal name"
         onSubmit={(value) => void handleRenameTerminal(value)}
         onCancel={() => setRenameTarget(null)}
@@ -384,8 +445,8 @@ export function MobileSessionSheets({ controller }: { controller: MobileSessionC
       <MobileDictationSetupSheet
         visible={showDictationSetup}
         client={client}
-        onClose={() => setShowDictationSetup(false)}
-        onReady={() => setShowDictationSetup(false)}
+        onClose={closeDictationSetup}
+        onReady={closeDictationSetup}
       />
       <ActionSheetModal
         visible={deleteKeyTarget != null}
@@ -408,3 +469,21 @@ export function MobileSessionSheets({ controller }: { controller: MobileSessionC
     </>
   )
 }
+
+const launchStyles = themedStyleSheet(() => ({
+  row: {
+    flexDirection: 'row',
+    gap: spacing.xs,
+    paddingHorizontal: spacing.md,
+    paddingBottom: spacing.sm
+  },
+  option: {
+    flex: 1,
+    alignItems: 'center',
+    padding: spacing.sm,
+    borderRadius: radii.button,
+    backgroundColor: colors.bgPanel
+  },
+  selected: { backgroundColor: colors.bgRaised, borderWidth: 1, borderColor: colors.borderSubtle },
+  text: { color: colors.textPrimary, fontSize: typography.bodySize, fontWeight: '600' }
+}))

@@ -139,6 +139,21 @@ describe('Store', () => {
     expect(ui.dismissedUpdateVersion).toBeNull()
   })
 
+  it('persists UI changes even if a subscriber throws during publication', async () => {
+    const store = await createStore()
+    const observed: number[] = []
+    store.onUIChanged(() => {
+      throw new Error('renderer closed')
+    })
+    store.onUIChanged((ui) => observed.push(ui.sidebarWidth))
+    store.updateUI({ sidebarWidth: 405 })
+    store.flush()
+
+    expect(observed).toEqual([405])
+    const reloaded = await createStore()
+    expect(reloaded.getUI().sidebarWidth).toBe(405)
+  })
+
   it.each([false, true])(
     'restores sidebarOpen=%s from disk without changing the right sidebar',
     async (sidebarOpen) => {
@@ -592,9 +607,10 @@ describe('Store', () => {
   it('normalizes default browser zoom UI writes', async () => {
     const store = await createStore()
 
+    // 1.26 is about 130%, which snaps to Chrome's 125% preset.
     store.updateUI({ browserDefaultZoomLevel: 1.26 })
 
-    expect(store.getUI().browserDefaultZoomLevel).toBe(1.5)
+    expect(1.2 ** (store.getUI().browserDefaultZoomLevel ?? 0)).toBeCloseTo(1.25)
   })
 
   it('encrypts the Kagi session link on disk and decrypts it on load', async () => {

@@ -4,6 +4,7 @@ import { QUIRKY_TAB_SESSION_PREFIX } from './agent-browser-orphan-sweep'
 import { AgentBrowserBridgeRawProcess } from './agent-browser-bridge-raw-process'
 import type { AgentBrowserCleanupOptions } from './agent-browser-bridge-types'
 import { AGENT_BROWSER_CLEANUP_TIMEOUT_MS } from './agent-browser-bridge-types'
+import { waitForAgentBrowserSessionExit } from './agent-browser-session-reset'
 import { runOutsideRemoteCliBrowserScope } from '../runtime/desktop-browser-bridge/remote-cli-browser-scope'
 
 export abstract class AgentBrowserBridgeLifecycle extends AgentBrowserBridgeRawProcess {
@@ -29,6 +30,17 @@ export abstract class AgentBrowserBridgeLifecycle extends AgentBrowserBridgeRawP
       await this.onPageClosed(browserPageId)
     }
     this.options.onTabsChanged?.(owningWorktreeId)
+  }
+
+  /** The agent routed requests or is capturing HAR on this page; freeing the page would drop both. */
+  holdsPageNetworkState(browserPageId: string): boolean {
+    const sessionName = `${QUIRKY_TAB_SESSION_PREFIX}${browserPageId}`
+    const session = this.sessions.get(sessionName)
+    return (
+      session?.activeCapture === true ||
+      (session?.activeInterceptPatterns.length ?? 0) > 0 ||
+      this.pendingInterceptRestore.has(sessionName)
+    )
   }
 
   /**
@@ -59,18 +71,47 @@ export abstract class AgentBrowserBridgeLifecycle extends AgentBrowserBridgeRawP
       this.pendingInterceptRestore.set(sessionName, [...session.activeInterceptPatterns])
     }
     await this.destroySession(sessionName)
-    if (oldWebContentsId != null && this.activeWebContentsId === oldWebContentsId) {
-      this.activeWebContentsId = newWebContentsId
-    }
-    if (
-      owningWorktreeId &&
-      oldWebContentsId != null &&
-      this.activeWebContentsPerWorktree.get(owningWorktreeId) === oldWebContentsId
-    ) {
-      this.activeWebContentsPerWorktree.set(owningWorktreeId, newWebContentsId)
+    if (oldWebContentsId != null) {
+      this.retargetRouting(oldWebContentsId, newWebContentsId)
     }
     this.options.onTabsChanged?.(owningWorktreeId ?? undefined)
   }
+  // A closed popup ends its session and hands the agent back to its opener, not the first listed tab.
+  protected watchPopupClose(webContentsId: number): void {
+    if (this.watchedPopupWebContentsIds.has(webContentsId)) {
+      return
+    }
+    const popup = this.findPopupPage(webContentsId)
+    const contents = popup ? this.getWebContents(webContentsId) : null
+    if (!popup || !contents) {
+      return
+    }
+    this.watchedPopupWebContentsIds.add(webContentsId)
+    contents.once('destroyed', () => {
+      this.watchedPopupWebContentsIds.delete(webContentsId)
+      const openerWebContentsId = this.browserManager.getGuestWebContentsId(
+        popup.openerBrowserPageId
+      )
+      // A person's tab pick held while the agent drove the popup must keep waiting on the opener.
+      if (
+        openerWebContentsId !== null &&
+        this.retargetRouting(webContentsId, openerWebContentsId)
+      ) {
+        this.browserManager.handOverAgentActivity(popup.browserPageId, popup.openerBrowserPageId)
+      }
+      const closeSession = (): void => void this.onPageClosed(popup.browserPageId)
+      // The click that makes a popup close itself reports its own result, not a kill.
+      const running = this.sessions.get(
+        `${QUIRKY_TAB_SESSION_PREFIX}${popup.browserPageId}`
+      )?.activeProcess
+      if (running) {
+        running.once('close', closeSession)
+      } else {
+        closeSession()
+      }
+    })
+  }
+
   protected async ensureSession(
     sessionName: string,
     browserPageId: string,
@@ -82,8 +123,17 @@ export abstract class AgentBrowserBridgeLifecycle extends AgentBrowserBridgeRawP
     }
     this.assertCommandAdmission()
 
-    if (this.sessions.has(sessionName)) {
+    const existing = this.sessions.get(sessionName)
+    if (existing?.webContentsId === webContentsId) {
       return
+    }
+    if (existing) {
+      // A renderer reload gives the page a new guest without a process-swap notice.
+      await this.destroySession(sessionName, {
+        closeTimeoutMs: AGENT_BROWSER_CLEANUP_TIMEOUT_MS,
+        keepQueuedCommands: true
+      })
+      this.assertCommandAdmission()
     }
 
     // Why: without this lock, two concurrent calls both create proxies and the second leaks the first's server/debugger.
@@ -110,7 +160,8 @@ export abstract class AgentBrowserBridgeLifecycle extends AgentBrowserBridgeRawP
       const proxy = new CdpWsProxy(
         wc,
         () => this.browserManager.holdPaintForCapture(webContentsId),
-        () => this.browserManager.guardUserFocusForAgentInput(webContentsId)
+        () => this.browserManager.guardUserFocusForAgentInput(webContentsId),
+        (input) => this.browserManager.showAgentPointer(wc, input)
       )
       const cdpEndpoint = await proxy.start()
 
@@ -125,6 +176,7 @@ export abstract class AgentBrowserBridgeLifecycle extends AgentBrowserBridgeRawP
         webContentsId,
         activeProcess: null
       })
+      this.watchPopupClose(webContentsId)
     }
 
     // Why: the proxy's sockets keep the async scope they were created in; a host's would refuse
@@ -167,6 +219,7 @@ export abstract class AgentBrowserBridgeLifecycle extends AgentBrowserBridgeRawP
     }
 
     this.sessions.delete(sessionName)
+    session.clearChildFrameNavListener?.()
     this.pendingSessionCreation.delete(sessionName)
     // Why: a retired session's page stays open, so the fresh one must keep its interception.
     if (options.keepQueuedCommands && session.activeInterceptPatterns.length > 0) {
@@ -198,8 +251,13 @@ export abstract class AgentBrowserBridgeLifecycle extends AgentBrowserBridgeRawP
           ['--session', sessionName, 'close'],
           options.closeTimeoutMs === undefined ? undefined : { timeoutMs: options.closeTimeoutMs }
         )
+        await waitForAgentBrowserSessionExit({
+          ownsSocketDirectory: this.ownsAgentBrowserSocketDirectory,
+          socketDirectory: this.agentBrowserEnv.AGENT_BROWSER_SOCKET_DIR,
+          sessionName
+        })
       } catch {
-        // Session may already be dead
+        // Why: the session may already be dead.
       }
 
       await session.proxy.stop()

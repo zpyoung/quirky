@@ -16,6 +16,7 @@ import { readRetiredNameRegistryForRepo } from '../../../../shared/worktree/reti
 import { EMPTY_RETIRED_NAME_REGISTRY } from '../../../../shared/worktree/retired-name-registry'
 import { worktreeRemovalReplyTimeoutMs } from '../../../../shared/worktree/archive-hook-removal-gate'
 import { toRuntimeWorktreeSelector } from '../../runtime/runtime-worktree-selector'
+import { writeRuntimeWorktreeNoteChanges } from '../../runtime/runtime-worktree-note-write'
 import {
   getRemoteRuntimeStatus,
   callRuntimeResult,
@@ -33,6 +34,7 @@ import {
   listAllRuntimeWorktrees
 } from './web-runtime-worktree-catalog'
 import { noopUnsubscribe } from './web-storage'
+import { runApprovedSetupOnWebHost } from './web-approved-setup'
 import { translate } from '@/i18n/i18n'
 
 export function createWorktreesApi(): NonNullable<Partial<PreloadApi>['worktrees']> {
@@ -74,6 +76,7 @@ export function createWorktreesApi(): NonNullable<Partial<PreloadApi>['worktrees
         baseBranch: args.baseBranch,
         compareBaseRef: args.compareBaseRef,
         branchNameOverride: args.branchNameOverride,
+        ...(args.branchIntent ? { branchIntent: args.branchIntent } : {}),
         linkedIssue: args.linkedIssue,
         linkedPR: args.linkedPR,
         ...(args.linkedItems !== undefined ? { linkedItems: args.linkedItems } : {}),
@@ -86,6 +89,7 @@ export function createWorktreesApi(): NonNullable<Partial<PreloadApi>['worktrees
         sparseCheckout: args.sparseCheckout,
         pushTarget: args.pushTarget,
         setupDecision: args.setupDecision,
+        ...(args.approvedSetupHash ? { approvedSetupHash: args.approvedSetupHash } : {}),
         createdWithAgent: args.createdWithAgent,
         pendingFirstAgentMessageRename: args.pendingFirstAgentMessageRename,
         ...(args.startup
@@ -115,6 +119,7 @@ export function createWorktreesApi(): NonNullable<Partial<PreloadApi>['worktrees
         worktree: withRuntimeWorktreeOwner(owned.result.worktree, owned.hostId)
       }
     },
+    runApprovedSetup: runApprovedSetupOnWebHost,
     // Why: adoption verifies a desktop-owned hidden SSH target and is intentionally not a remote-server operation.
     adoptProvisionedRoot: () =>
       Promise.reject(
@@ -144,7 +149,16 @@ export function createWorktreesApi(): NonNullable<Partial<PreloadApi>['worktrees
         targetBranch,
         isCrossRepository
       }),
-    remove: async ({ worktreeId, hostId, force, allowUnverifiedPtyStop, skipArchive }) => {
+    remove: async ({
+      worktreeId,
+      hostId,
+      force,
+      allowUnverifiedPtyStop,
+      allowFailedArchiveHook,
+      skipArchive,
+      approvedArchiveHash,
+      approvedFolderArchiveHash
+    }) => {
       invalidateRuntimeWorktreeCaches()
       return callRuntimeResult<RemoveWorktreeResult>(
         'worktree.rm',
@@ -155,6 +169,9 @@ export function createWorktreesApi(): NonNullable<Partial<PreloadApi>['worktrees
           // Why (#11960): the web client renders the same Force Delete affordances, so
           // dropping this field here would leave paired clients permanently wedged.
           allowUnverifiedPtyStop,
+          ...(allowFailedArchiveHook === true ? { allowFailedArchiveHook: true } : {}),
+          ...(approvedArchiveHash !== undefined ? { approvedArchiveHash } : {}),
+          ...(approvedFolderArchiveHash ? { approvedFolderArchiveHash } : {}),
           runHooks: skipArchive !== true
         },
         // Why: the host replies once Git has deleted the checkout, past the default 30 s budget.
@@ -172,7 +189,21 @@ export function createWorktreesApi(): NonNullable<Partial<PreloadApi>['worktrees
         expectedHead,
         ...(hostId ? { hostId } : {})
       }),
-    updateMeta: async ({ worktreeId, updates }) => {
+    updateMeta: async ({ worktreeId, updates, diffCommentChanges }) => {
+      if (diffCommentChanges) {
+        const environmentId = requireActiveEnvironment().id
+        return writeRuntimeWorktreeNoteChanges(worktreeId, diffCommentChanges, async (params) => {
+          assertActiveEnvironment(environmentId)
+          const owned = await callRuntimeResultWithOwner<{
+            worktree: Worktree
+            diffCommentChangesApplied?: true
+          }>('worktree.set', params)
+          return {
+            ...owned.result,
+            worktree: withRuntimeWorktreeOwner(owned.result.worktree, owned.hostId)
+          }
+        })
+      }
       if (updates.linkedItems !== undefined) {
         await assertAttachmentWriteSupported(updates)
       }

@@ -8,6 +8,7 @@ import { useAppStore } from '@/store'
 import { useRepoById } from '@/store/selectors'
 import type { AgentLaunchOverrides } from '../../../../shared/fork-automation-launch-settings/agent-launch-overrides'
 import { ensureDetectedAgentsForWorktree } from '@/lib/agent-detection-target-inventory'
+import { useSourceControlPickerTarget } from '../source-control/source-control-picker-target'
 import { renderSourceControlActionCommandTemplate } from '../../../../shared/source-control-ai-actions'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host'
 import { isTuiAgentEnabled } from '../../../../shared/tui-agent-selection'
@@ -56,6 +57,9 @@ export function useSourceControlAgentActionDialog({
 }: SourceControlAgentActionDialogProps): UseSourceControlAgentActionDialogResult {
   const settings = useAppStore((state) => state.settings)
   const repo = useRepoById(repoId ?? null)
+  const target = useSourceControlPickerTarget(worktreeId, repo, connectionId)
+  const runtimeEnvironmentId = target?.kind === 'runtime' ? target.environmentId : undefined
+  const sshConnectionId = target?.kind === 'ssh' ? target.connectionId : undefined
   const launchAgentScope = useMemo(
     () => resolveSourceControlLaunchAgentScope({ settings, repo, actionId }),
     [actionId, repo, settings]
@@ -71,9 +75,9 @@ export function useSourceControlAgentActionDialog({
   const stableSavedLaunchOptions = useStableAgentLaunchOptionSelection(savedLaunchOptions)
   const [launchOverrides, setLaunchOverrides] = useState<AgentLaunchOverrides>({
     ...savedLaunchOptions,
-    ...(savedAgentArgs ? { agentArgs: savedAgentArgs } : {})
+    ...(savedAgentArgs != null ? { agentArgs: savedAgentArgs } : {})
   })
-  const agentArgs = launchOverrides.agentArgs ?? ''
+  const agentArgs = launchOverrides.agentArgs
   const launchOptions = useAgentLaunchOptionSelection(launchOverrides)
   const [selectedAgent, setSelectedAgent] = useState<TuiAgent | null>(savedAgentId ?? null)
   const [detectedAgents, setDetectedAgents] = useState<TuiAgent[]>([])
@@ -101,15 +105,17 @@ export function useSourceControlAgentActionDialog({
       // Why: the workspace's own host answers, including a paired server's SSH workspace.
       const nextAgents = await (worktreeId
         ? ensureDetectedAgentsForWorktree(state, worktreeId)
-        : typeof connectionId === 'string'
-          ? state.ensureRemoteDetectedAgents(connectionId)
-          : state.ensureDetectedAgents())
+        : runtimeEnvironmentId
+          ? state.ensureRuntimeDetectedAgents(runtimeEnvironmentId)
+          : sshConnectionId
+            ? state.ensureRemoteDetectedAgents(sshConnectionId)
+            : state.ensureDetectedAgents())
       setDetectedAgents(nextAgents)
       return nextAgents
     } finally {
       setDetecting(false)
     }
-  }, [connectionId, connectionUnavailable, worktreeId])
+  }, [connectionUnavailable, runtimeEnvironmentId, sshConnectionId, worktreeId])
 
   useEffect(() => {
     if (!open) {
@@ -126,7 +132,7 @@ export function useSourceControlAgentActionDialog({
     setCommandTemplate(savedCommandInputTemplate ?? '{basePrompt}')
     setLaunchOverrides({
       ...stableSavedLaunchOptions,
-      ...(savedAgentArgs ? { agentArgs: savedAgentArgs } : {})
+      ...(savedAgentArgs != null ? { agentArgs: savedAgentArgs } : {})
     })
     setSelectedAgent(savedAgentId ?? null)
     setSaveLaunchRecipe(true)
@@ -178,9 +184,9 @@ export function useSourceControlAgentActionDialog({
   const agentOptions = useMemo(
     () =>
       getAgentCatalog().filter(
-        (entry) => enabledDetectedAgents.includes(entry.id) || entry.id === selectedAgent
+        (entry) => entry.id === selectedAgent || isTuiAgentEnabled(entry.id, disabledAgents)
       ),
-    [enabledDetectedAgents, selectedAgent]
+    [disabledAgents, selectedAgent]
   )
   const selectedAgentUnavailable = Boolean(
     selectedAgent &&
@@ -326,8 +332,7 @@ export function useSourceControlAgentActionDialog({
     agentScopeNote,
     agentOptions,
     selectedAgent,
-    hasEnabledAgents,
-    detecting,
+    target,
     statusCopy,
     agentArgs,
     agentArgsApply,

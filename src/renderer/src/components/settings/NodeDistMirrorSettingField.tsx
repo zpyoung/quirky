@@ -4,6 +4,7 @@ import { normalizeNodeDistMirrorUrl } from '../../../../shared/node-dist-mirror'
 import { Input } from '../ui/input'
 import { Label } from '../ui/label'
 import { translate } from '@/i18n/i18n'
+import { NODE_DIST_MIRROR_SETTINGS_TARGET_ID } from '@/lib/settings-navigation-types'
 import { nodeDistMirrorRefusalText } from '@/ssh/ssh-host-node-download-copy'
 
 type MirrorDraft = { source: string; text: string; error: string | null }
@@ -40,7 +41,7 @@ export function NodeDistMirrorSettingField({
   }
 
   return (
-    <div className="space-y-2">
+    <div id={NODE_DIST_MIRROR_SETTINGS_TARGET_ID} data-settings-row="" className="space-y-2">
       <Label htmlFor="settings-node-dist-mirror-url">
         {translate(
           'auto.components.settings.AdvancedNetworkSettingsSection.nodeDistMirrorLabel',

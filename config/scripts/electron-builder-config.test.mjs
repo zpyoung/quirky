@@ -1,8 +1,10 @@
+import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { lstat, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
+import { chmod, lstat, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { promisify } from 'node:util'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { writeMobileWebBundleFixtureTree } from './mobile-web-bundle-fixture-tree.mjs'
 
@@ -212,6 +214,43 @@ describe('electron-builder config', () => {
     }
   })
 
+  // Bundled agent-browser answered "No skills found" because only its binary shipped (#17705).
+  const hostBuilderPlatform = process.platform === 'darwin' ? 'mac' : null
+  it.runIf(hostBuilderPlatform)(
+    'ships the agent-browser skill catalog the packaged binary resolves',
+    async () => {
+      const resourcesDir = await mkdtemp(join(tmpdir(), 'quirky-packaged-agent-browser-'))
+      try {
+        const resources = electronBuilderConfig[hostBuilderPlatform].extraResources.filter(
+          (entry) => entry.from.startsWith('node_modules/agent-browser/') || entry.to === 'skills'
+        )
+        const expand = (value) => value.replace('${arch}', process.arch)
+        await copyFiles(
+          resources.map(
+            (entry) =>
+              new FileMatcher(
+                join(REPO_ROOT, expand(entry.from)),
+                join(resourcesDir, expand(entry.to)),
+                (value) => value
+              )
+          )
+        )
+        const binary = resources.find((entry) => entry.to.startsWith('agent-browser-'))
+        expect(binary).toBeDefined()
+        const binaryPath = join(resourcesDir, expand(binary.to))
+        // afterPack restores the executable bit; upstream tarball modes vary.
+        await chmod(binaryPath, 0o755)
+        const { AGENT_BROWSER_SKILLS_DIR: _override, ...env } = process.env
+        const { stdout } = await promisify(execFile)(binaryPath, ['skills', 'get', 'core'], {
+          env
+        })
+        expect(stdout).toContain('name: core')
+      } finally {
+        await rm(resourcesDir, { recursive: true, force: true })
+      }
+    }
+  )
+
   it('keeps runtime resources available through extraResources', () => {
     const bundledPluginResources = expect.objectContaining({
       from: 'resources/plugins/launch',
@@ -301,6 +340,20 @@ describe('electron-builder config', () => {
     )
     expect(electronBuilderConfig.mac.extraResources).not.toEqual(
       expect.arrayContaining([expect.objectContaining({ to: 'quirky-keyboard-layout' })])
+    )
+  })
+
+  it('ships the mac socket-owner helper in Contents/MacOS, not Resources', () => {
+    expect(electronBuilderConfig.mac.extraFiles).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          from: 'native/socket-owner-macos/.build/release/quirky-socket-owner',
+          to: 'MacOS/quirky-socket-owner'
+        })
+      ])
+    )
+    expect(electronBuilderConfig.mac.extraResources).not.toEqual(
+      expect.arrayContaining([expect.objectContaining({ to: 'quirky-socket-owner' })])
     )
   })
 
@@ -430,8 +483,10 @@ describe('arch-aware packaging guard', () => {
   const HOST_ARCH = process.arch === 'arm64' ? 3 : 1
   const OTHER_ARCH = process.arch === 'arm64' ? 1 : 3
   const OTHER_ARCH_NAME = process.arch === 'arm64' ? 'x64' : 'arm64'
-  const SHERPA_PLATFORM = process.platform === 'win32' ? 'win' : process.platform
-  const otherSherpa = `sherpa-onnx-${SHERPA_PLATFORM}-${OTHER_ARCH_NAME}`
+  const otherSpeechEngine =
+    require('../../src/shared/speech/native-recognizer/transcribe-cpp-packages.json')[
+      `${process.platform}-${OTHER_ARCH_NAME}`
+    ]
 
   // beforePack also hash-verifies the mobile web bundle, which the unit-test job never builds.
   // Point it at a real bundle built into a temp dir: these tests are about the native-variant
@@ -486,15 +541,15 @@ describe('arch-aware packaging guard', () => {
   })
 
   it('requires the other architecture natives to be installed', () => {
-    const otherSherpaInstalled = existsSync(
-      join(REPO_ROOT, 'node_modules', otherSherpa, 'package.json')
+    const otherSpeechEngineInstalled = existsSync(
+      join(REPO_ROOT, 'node_modules', ...String(otherSpeechEngine).split('/'), 'package.json')
     )
-    const otherSherpaExpected = Object.hasOwn(
+    const otherSpeechEngineExpected = Object.hasOwn(
       require('../../package.json').optionalDependencies,
-      otherSherpa
+      otherSpeechEngine
     )
-    if (otherSherpaExpected && !otherSherpaInstalled) {
-      expect(() => packHost(OTHER_ARCH)).toThrow(otherSherpa)
+    if (otherSpeechEngineExpected && !otherSpeechEngineInstalled) {
+      expect(() => packHost(OTHER_ARCH)).toThrow(otherSpeechEngine)
       expect(() => packHost(OTHER_ARCH)).toThrow('pnpm install:release')
     } else if (process.platform === 'darwin') {
       expect(() => packHost(OTHER_ARCH)).not.toThrow()

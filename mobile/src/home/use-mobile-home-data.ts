@@ -2,8 +2,16 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useRouter, useFocusEffect } from 'expo-router'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { AccountsSnapshot } from '../components/AccountUsage'
-import { hasRenderableUsage } from '../components/AccountUsage'
-import { loadHomeSnapshot, saveHomeSnapshot } from '../cache/home-snapshot-cache'
+import { hasHomeUsage } from './home-usage-providers'
+import { loadHomeSnapshot } from '../cache/home-snapshot-cache'
+import {
+  HOME_STATS_KEY,
+  HOME_WORKTREE_INFO_KEY,
+  homeWorktreeInfoSchema
+} from '../cache/home-screen-snapshot'
+import { readScreenSnapshot } from '../cache/screen-snapshot'
+import { storedWorkspaceRows, WORKSPACE_SNAPSHOT_KEY } from '../cache/workspace-snapshot'
+import { homeHostStatsSchema } from './home-host-reply-schema'
 import { getCachedWorktrees, setCachedWorktrees } from '../cache/worktree-cache'
 import {
   loadMobileOnboardingSteps,
@@ -43,8 +51,8 @@ export function useMobileHomeData() {
     null
   )
   const onboardingCheckedRef = useRef(false)
-  const hydratedRef = useRef(false)
   const hosts = useMemo(() => selectConnectableHostProfiles(hostCatalog), [hostCatalog])
+  const hostIds = useMemo(() => hosts.map((host) => host.id), [hosts])
   const connections = useMobileHomeHostConnections(hosts, hostCatalog, {
     setStats: setStatsByHost,
     setWorktreeInfo,
@@ -54,37 +62,48 @@ export function useMobileHomeData() {
   const allClientsRef = useRef(connections.allClients)
 
   useEffect(() => {
-    if (hydratedRef.current) {
+    if (hostIds.length === 0) {
       return
     }
-    hydratedRef.current = true
-    let cancelled = false
-    void loadHomeSnapshot().then((snapshot) => {
-      if (cancelled || !snapshot) {
-        return
-      }
-      setWorktreeInfo((previous) =>
-        Object.keys(previous).length > 0 ? previous : snapshot.worktreeInfo
-      )
-      setAccountsByHost((previous) =>
-        Object.keys(previous).length > 0 ? previous : snapshot.accountsByHost
-      )
-      for (const [hostId, info] of Object.entries(snapshot.worktreeInfo)) {
-        if (info.lastActiveWorktree) {
-          setCachedWorktrees(hostId, [info.lastActiveWorktree])
+    let stale = false
+    const legacy = loadHomeSnapshot()
+    for (const hostId of hostIds) {
+      void Promise.all([
+        readScreenSnapshot(hostId, HOME_WORKTREE_INFO_KEY),
+        readScreenSnapshot(hostId, HOME_STATS_KEY),
+        readScreenSnapshot(hostId, WORKSPACE_SNAPSHOT_KEY),
+        legacy
+      ]).then(([infoSnapshot, statsSnapshot, catalogSnapshot, previous]) => {
+        if (stale) {
+          return
         }
-      }
-    })
+        const info = homeWorktreeInfoSchema.safeParse(
+          infoSnapshot?.data ?? previous?.worktreeInfo?.[hostId]
+        )
+        if (info.success && info.data.hostId === hostId) {
+          setWorktreeInfo((rows) => {
+            const current = rows[hostId]
+            return current?.countsProvenAt !== undefined
+              ? rows
+              : { ...rows, [hostId]: { ...info.data, staleCounts: true } }
+          })
+        }
+        const stats = homeHostStatsSchema.parse(statsSnapshot?.data)
+        if (stats) {
+          setStatsByHost((rows) =>
+            rows[hostId] != null ? rows : { ...rows, [hostId]: { ...stats, fromCache: true } }
+          )
+        }
+        const catalog = storedWorkspaceRows.safeParse(catalogSnapshot?.data)
+        if (catalog.success && !getCachedWorktrees(hostId, { allowStale: true })) {
+          setCachedWorktrees(hostId, catalog.data)
+        }
+      })
+    }
     return () => {
-      cancelled = true
+      stale = true
     }
-  }, [])
-
-  useEffect(() => {
-    if (Object.keys(worktreeInfo).length > 0 || Object.keys(accountsByHost).length > 0) {
-      saveHomeSnapshot({ worktreeInfo, accountsByHost, savedAt: Date.now() })
-    }
-  }, [worktreeInfo, accountsByHost])
+  }, [hostIds])
 
   useEffect(() => {
     allClientsRef.current = connections.allClients
@@ -133,8 +152,12 @@ export function useMobileHomeData() {
 
   const sortedHosts = useMemo(() => sortHostsByLastConnected(hosts), [hosts])
   const sortedHostCatalog = useMemo(() => sortHostsByLastConnected(hostCatalog), [hostCatalog])
-  const hostIds = useMemo(() => hosts.map((host) => host.id), [hosts])
   const stats = useMemo(() => totalHomeStats(statsByHost, hostIds), [statsByHost, hostIds])
+  const statsLastKnown = hostIds.some(
+    (hostId) =>
+      statsByHost[hostId] != null &&
+      (statsByHost[hostId]?.fromCache || connections.hostStates[hostId] !== 'connected')
+  )
   const resumeCard = useMemo(
     () =>
       selectHomeResumeCard({
@@ -150,11 +173,7 @@ export function useMobileHomeData() {
     const items: { host: HostProfile; snapshot: AccountsSnapshot }[] = []
     for (const host of sortedHosts) {
       const snapshot = accountsByHost[host.id]
-      if (
-        connections.hostStates[host.id] === 'connected' &&
-        snapshot &&
-        (hasRenderableUsage(snapshot, 'claude') || hasRenderableUsage(snapshot, 'codex'))
-      ) {
+      if (connections.hostStates[host.id] === 'connected' && snapshot && hasHomeUsage(snapshot)) {
         items.push({ host, snapshot })
       }
     }
@@ -180,6 +199,7 @@ export function useMobileHomeData() {
     setHostCatalog,
     sortedHostCatalog,
     stats,
+    statsLastKnown,
     taskProvidersByHost,
     worktreeInfo
   }

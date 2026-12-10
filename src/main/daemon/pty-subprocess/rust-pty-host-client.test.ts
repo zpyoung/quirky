@@ -5,6 +5,8 @@ import type * as ProcessHost from '@quirky/process-host'
 import { UNVERIFIED_PROCESS_EXIT_CODE } from '../../../shared/terminal-exit-cause'
 import { TerminalHost } from '../terminal-host'
 import { createDaemonPtySubprocessHandle } from './subprocess-handle'
+import { withDaemonPtyOwner } from './pty-owner-backend'
+import { consumeDaemonTerminalHostEnvironment } from './standalone-terminal-host-path'
 import { spawnRustDaemonPty } from './rust-pty-host-client'
 
 const { spawnProcess } = vi.hoisted(() => ({ spawnProcess: vi.fn() }))
@@ -12,6 +14,8 @@ vi.mock('@quirky/process-host', async (importOriginal) => ({
   ...(await importOriginal<typeof ProcessHost>()),
   spawnProcess
 }))
+const { nodeSpawn } = vi.hoisted(() => ({ nodeSpawn: vi.fn() }))
+vi.mock('node-pty', () => ({ spawn: nodeSpawn }))
 
 const hostPath = '/slot/bin/quirky-terminal-host'
 const options = { cwd: '/slot', cols: 80, rows: 24, name: 'xterm-256color', env: {} }
@@ -35,11 +39,19 @@ afterEach(() => {
   spawnProcess.mockReset()
 })
 
-function bridge(): TestBridge {
+function bridge(pingReply: object | null = { pong: true, protocol: 'pty-bridge-v1' }): TestBridge {
   const stdin = new PassThrough()
   const stdout = new PassThrough()
   const requests: Buffer[] = []
-  stdin.on('data', (frame: Buffer) => requests.push(frame))
+  stdin.on('data', (frame: Buffer) => {
+    if (frame[4] === 1 && JSON.parse(frame.toString('utf8', 5)).op === 'ping') {
+      if (pingReply) {
+        stdout.write(hostJson({ id: 0, ok: true, payload: pingReply }))
+      }
+    } else {
+      requests.push(frame)
+    }
+  })
   const emitter = new EventEmitter()
   const transport = Object.assign(emitter, {
     stdin,
@@ -76,6 +88,7 @@ function hostData(ptyId: number, payload: Buffer): Buffer {
 it('delivers split UTF-8 output before an exit received alongside the spawn reply', async () => {
   const host = bridge()
   const pending = spawnRustDaemonPty(hostPath, '/bin/sh', [], options)
+  await Promise.resolve()
   const emoji = Buffer.from('🐙')
   const events = Buffer.concat([
     hostJson({ id: 1, ok: true, payload: { pid: 1234, ptsName: '/dev/ttys001' } }),
@@ -110,6 +123,7 @@ it('disposes a cancelled pending PTY without disturbing its neighbor on the brid
     ...options,
     env: { HOME: '/profile', BUN_BE_BUN: '1', QUIRKY_TERMINAL_HOST_BIN: hostPath }
   })
+  await Promise.resolve()
   controller.abort(new Error('cancelled'))
   await expect(cancelled).rejects.toThrow('cancelled')
   const hostEnv = spawnProcess.mock.calls[0]?.[0].env
@@ -169,14 +183,18 @@ it('recovers from a killed shared host without overwriting a buffered verified e
   try {
     const openLost = terminal.createOrAttach(lost)
     const openVerified = terminal.createOrAttach(verified)
+    await Promise.resolve()
     original.stdout.write(hostJson({ id: 1, ok: true, payload: { pid: 1234 } }))
     original.stdout.write(hostJson({ id: 2, ok: true, payload: { pid: 1235 } }))
     const [lostSession, verifiedSession] = await Promise.all([openLost, openVerified])
     const pending = expect(terminal.createOrAttach(fresh)).rejects.toThrow('broken pipe')
+    // Break the pipe after the request was submitted, not while the caller awaits readiness.
+    await Promise.resolve()
 
     original.kill('SIGKILL')
     const replacement = bridge()
     const openFresh = terminal.createOrAttach({ ...fresh, sessionId: 'fresh-during-drain' })
+    await Promise.resolve()
     expect(replacement.requests[0]).toBeDefined()
     replacement.stdout.write(hostJson({ id: 1, ok: true, payload: { pid: 2234 } }))
 
@@ -207,6 +225,7 @@ it('recovers from a killed shared host without overwriting a buffered verified e
     )
 
     const reopen = terminal.createOrAttach(lost)
+    await Promise.resolve()
     replacement.stdout.write(hostJson({ id: 2, ok: true, payload: { pid: 2235 } }))
     const reopened = await reopen
     expect(reopened).toMatchObject({ isNew: true, pid: 2235 })
@@ -222,5 +241,47 @@ it('recovers from a killed shared host without overwriting a buffered verified e
       host.emit('close', 0, null)
     }
     await terminal.dispose()
+  }
+})
+
+it('uses Node only if Rust fails before receiving the shell spawn', async () => {
+  const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
+  const bun = Object.getOwnPropertyDescriptor(process.versions, 'bun')
+  Object.defineProperty(process, 'platform', { configurable: true, value: 'darwin' })
+  Object.defineProperty(process.versions, 'bun', { configurable: true, value: undefined })
+  vi.stubEnv('QUIRKY_TERMINAL_HOST_BIN', hostPath)
+  const log = vi.fn()
+  consumeDaemonTerminalHostEnvironment(log)
+  nodeSpawn.mockReturnValue({ pid: 827 })
+  try {
+    const unavailable = bridge({ pong: true, protocol: 'incompatible-bridge' })
+    await expect(
+      withDaemonPtyOwner('/bin/sh', ['-i'], options, (owner) => owner)
+    ).resolves.toMatchObject({
+      backend: 'node',
+      pty: { pid: 827 }
+    })
+    expect(unavailable.requests).toEqual([])
+    expect(log).toHaveBeenCalledWith('rust-pty-host-fallback', {
+      reason: expect.stringContaining('incompatible')
+    })
+
+    nodeSpawn.mockClear()
+    const compatible = bridge()
+    const spawn = withDaemonPtyOwner('/bin/sh', ['-i'], options, (owner) => owner)
+    await Promise.resolve()
+    const rejected = expect(spawn).rejects.toThrow('shell did not start')
+    compatible.stdout.write(hostJson({ id: 1, ok: false, error: 'shell did not start' }))
+    await rejected
+    expect(nodeSpawn).not.toHaveBeenCalled()
+  } finally {
+    consumeDaemonTerminalHostEnvironment()
+    Object.defineProperty(process, 'platform', platform)
+    if (bun) {
+      Object.defineProperty(process.versions, 'bun', bun)
+    } else {
+      Reflect.deleteProperty(process.versions, 'bun')
+    }
+    nodeSpawn.mockReset()
   }
 })

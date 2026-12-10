@@ -1,4 +1,6 @@
 import { z } from 'zod'
+import { AgentLaunchOptionSelectionParam } from './agent-launch-option-selection'
+
 import {
   MAX_QUICK_COMMAND_ID_LENGTH,
   MAX_QUICK_COMMAND_LABEL_LENGTH,
@@ -40,7 +42,8 @@ export const TerminalQuickCommandUpdateItem = z.union([
       }),
       // Bounded where every save lands (main's settings update), with the reason in its refusal.
       prompt: z.string(),
-      scope: TerminalQuickCommandScopeUpdate.optional()
+      scope: TerminalQuickCommandScopeUpdate.optional(),
+      launchOverrides: AgentLaunchOptionSelectionParam.strict().optional()
     })
     .strict()
 ])

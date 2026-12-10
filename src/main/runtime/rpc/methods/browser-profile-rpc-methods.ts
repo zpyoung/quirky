@@ -1,12 +1,30 @@
-import { defineMethod } from '../core'
+import { defineMethod, InvalidArgumentError, type RpcContext } from '../core'
+import { isAgentRpcCaller } from '../rpc-caller-identity'
+import { isBrowserEngineSidecarLaunch } from '../browser-engine-sidecar-launch'
 import { ProfileCreate } from '../../../../shared/rpc-contract/browser-identity-params'
 import {
+  ExtensionList,
+  ExtensionReload
+} from '../../../../shared/rpc-contract/browser-extension-params'
+import {
   ProfileDelete,
+  ProfileClearCookies,
+  ProfileClearGoogleCookies,
   ProfileImportFromBrowser,
   TabProfileClone,
   TabSetProfile,
   TabShow
 } from '../../../../shared/rpc-contract/browser-params'
+
+/** Clearing a profile's cookies signs the person out everywhere; only their own click in Settings may. */
+export function refuseAgentCookieClear(context: Pick<RpcContext, 'caller'>): void {
+  // A quirkyd's browser engine hears only from that quirkyd, which refused agents before forwarding.
+  if (isAgentRpcCaller(context.caller) && !isBrowserEngineSidecarLaunch()) {
+    throw new InvalidArgumentError(
+      "Agents can't clear a browser profile's cookies. Clear them from Settings › Browser in Quirky."
+    )
+  }
+}
 
 export const BROWSER_PROFILE_METHODS = [
   defineMethod({
@@ -34,6 +52,18 @@ export const BROWSER_PROFILE_METHODS = [
     handler: async (_params, { runtime }) => runtime.browserProfileList()
   }),
   defineMethod({
+    name: 'browser.extensionList',
+    permission: 'workspace',
+    params: ExtensionList,
+    handler: async (params, { runtime }) => runtime.browserExtensionList(params)
+  }),
+  defineMethod({
+    name: 'browser.extensionReload',
+    permission: 'workspace',
+    params: ExtensionReload,
+    handler: async (params, { runtime }) => runtime.browserExtensionReload(params)
+  }),
+  defineMethod({
     name: 'browser.profileCreate',
     permission: 'workspace',
     params: ProfileCreate,
@@ -58,9 +88,27 @@ export const BROWSER_PROFILE_METHODS = [
     handler: async (params, { runtime }) => runtime.browserProfileImportFromBrowser(params)
   }),
   defineMethod({
+    name: 'browser.profileClearGoogleCookies',
+    permission: 'workspace',
+    params: ProfileClearGoogleCookies,
+    handler: async (params, { runtime }) => runtime.browserProfileClearGoogleCookies(params)
+  }),
+  defineMethod({
     name: 'browser.profileClearDefaultCookies',
     permission: 'workspace',
     params: null,
-    handler: async (_params, { runtime }) => runtime.browserProfileClearDefaultCookies()
+    handler: async (_params, context) => {
+      refuseAgentCookieClear(context)
+      return context.runtime.browserProfileClearDefaultCookies()
+    }
+  }),
+  defineMethod({
+    name: 'browser.profileClearCookies',
+    permission: 'workspace',
+    params: ProfileClearCookies,
+    handler: async (params, context) => {
+      refuseAgentCookieClear(context)
+      return context.runtime.browserProfileClearCookies(params)
+    }
   })
 ]
