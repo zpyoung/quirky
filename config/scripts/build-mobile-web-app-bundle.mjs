@@ -189,17 +189,16 @@ const MOBILE_ZOD_PACKAGE = join(mobileDir, 'node_modules', 'zod')
  * report first, and it does so on every page load. Zod's own source gates the probe on `jitless`
  * for this case, so nothing here is a workaround.
  *
- * In the banner rather than a module that calls `z.config`, because a module cannot win the race.
- * `$ZodObject` reads `allowsEval` when a schema is *constructed*, not parsed, so the first
- * module-scope `z.object(...)` in the bundle fires the probe — and esbuild evaluates the chunk
- * holding zod and its callers before the chunk holding any module of ours that imports zod. An
- * entry import placed first was measured losing that race; the banner runs before every module.
+ * A static ESM import cannot win the race: `$ZodObject` checks when a schema is constructed, and
+ * esbuild can evaluate a schema chunk before the entry's first import. The packaged document
+ * loads a classic script before the app module. Standalone consumers that don't use that
+ * document still get the same shim in the emitted script banner.
  *
  * `globalConfig` is `globalThis.__zod_globalConfig`, which zod adopts with `??=` rather than
  * replacing, so setting the flag on it here is what zod itself reads.
  */
-const ZOD_JITLESS_BANNER =
-  'globalThis.__zod_globalConfig ??= {}; globalThis.__zod_globalConfig.jitless = true;'
+const MOBILE_WEB_RUNTIME_BOOTSTRAP =
+  "globalThis.process ??= { env: { NODE_ENV: 'production', EXPO_OS: 'web' }, platform: 'web', version: '', nextTick: (fn) => setTimeout(fn, 0) };globalThis.__zod_globalConfig ??= {}; globalThis.__zod_globalConfig.jitless = true;"
 
 const ROUTE_MANIFEST_PLUGIN_NAME = 'quirky-route-manifest'
 const LUCIDE_PLUGIN_NAME = 'quirky-lucide-barrel-provider'
@@ -406,9 +405,7 @@ export function mobileWebAppBuildOptions(routes) {
     // Absolute, because the document is served at every route depth and a path relative to the
     // script would resolve against the route instead.
     publicPath: '/assets',
-    banner: {
-      js: `globalThis.process ??= { env: { NODE_ENV: 'production', EXPO_OS: 'web' }, platform: 'web', version: '', nextTick: (fn) => setTimeout(fn, 0) };${ZOD_JITLESS_BANNER}`
-    },
+    banner: { js: MOBILE_WEB_RUNTIME_BOOTSTRAP },
     define: {
       global: 'globalThis',
       __DEV__: 'false',
@@ -594,14 +591,20 @@ export async function mobileWebAppModuleClosure(entryModules, { absWorkingDir } 
   }
 }
 
-export async function bundleMobileWebApp({ appDir = defaultAppDir } = {}) {
+export async function bundleMobileWebApp({
+  appDir = defaultAppDir,
+  externalBootstrap = false
+} = {}) {
   const routes = await collectMobileWebAppRoutes(appDir)
   await assertRoutesCarryNoSynchronousExports(routes)
   const options = mobileWebAppBuildOptions(routes)
+  if (externalBootstrap) {
+    delete options.banner
+  }
   let result = await esbuild.build(options)
   const ungroupedChunkCount = Object.keys(result.metafile.outputs).reduce(
     (count, path) => count + Number(isScriptOutput(path)),
-    0
+    Number(externalBootstrap)
   )
   const needsGrouping = ungroupedChunkCount > mobileWebAppBundleMaxChunks(routes.length)
   if (needsGrouping) {
@@ -701,7 +704,7 @@ export async function buildMobileWebAppBundle({
   ] = await Promise.all([
     readDesktopVersion(),
     readProtocolWindow(),
-    bundleMobileWebApp({ appDir }),
+    bundleMobileWebApp({ appDir, externalBootstrap: true }),
     readFile(join(projectDir, 'src/shared/styles/scrollbar-sleek.css'), 'utf8').then((style) =>
       // The shared desktop stylesheet can be checked out as CRLF on Windows.
       style.replace(/\r\n/g, '\n')
@@ -710,7 +713,9 @@ export async function buildMobileWebAppBundle({
   // Every output is already named by its own bytes, and a name is written inside whatever imports
   // it, so hashedAsset here reproduces the name rather than choosing one.
   const scriptAsset = hashedAsset(script, 'js')
+  const bootstrapAsset = hashedAsset(Buffer.from(MOBILE_WEB_RUNTIME_BOOTSTRAP), 'js')
   const written = [
+    bootstrapAsset,
     scriptAsset,
     ...[...chunks, ...images].map(({ name, bytes }) => hashedAsset(bytes, extname(name).slice(1)))
   ]
@@ -731,6 +736,7 @@ export async function buildMobileWebAppBundle({
     // has no tab for an icon, and the bundle's images are route assets named by their own bytes.
     '<link rel="icon" href="data:," />\n' +
     `<title>Quirky</title>\n${MOBILE_WEB_APP_ROOT_RESET}\n${MOBILE_WEB_APP_NATIVE_PARITY_STYLE}\n<style id="quirky-scrollbars">${scrollbarStyle}</style>\n</head>\n<body>\n<div id="root"></div>\n` +
+    `<script src="/${bootstrapAsset.path}"></script>\n` +
     `<script type="module" src="/${scriptAsset.path}"></script>\n</body>\n</html>\n`
   const indexBytes = Buffer.from(html, 'utf8')
   const indexAsset = {
@@ -753,9 +759,9 @@ export async function buildMobileWebAppBundle({
     outDir,
     routeChunks,
     routeKeys,
-    entryStaticBytes,
-    // The entry counts: it is a chunk the browser fetches, and the budget is about how many.
-    chunkCount: chunks.length + 1,
+    entryStaticBytes: entryStaticBytes + bootstrapAsset.byteLength,
+    // Both entry scripts occupy slots in the chunk and asset budgets.
+    chunkCount: chunks.length + 2,
     ungroupedChunkCount,
     // Everything the routes import that is not a script, which is the rest of the asset budget.
     imageCount: images.length
