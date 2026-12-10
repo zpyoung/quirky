@@ -1,5 +1,6 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { Pressable, Text, View } from 'react-native'
 import { colors, spacing, typography } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { MobileChatFork } from './use-mobile-chat-fork'
 
@@ -33,7 +34,7 @@ export function MobileChatForkActions({
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   row: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -47,4 +48,4 @@ const styles = StyleSheet.create({
     fontSize: typography.bodySize,
     paddingVertical: spacing.sm
   }
-})
+}))
