@@ -17,6 +17,14 @@ it.each(['README.md', '.github/ISSUE_TEMPLATE/bug.yml', '.github/workflows/mobil
   }
 )
 
+it('runs static analysis on mobile paths covered by the wrapped audits, even outside formatting', () => {
+  expect(classifyPrJobs(['mobile/assets/icon.png'])).toMatchObject({
+    should_run: false,
+    static_analysis: true,
+    mobile_dependencies: true
+  })
+})
+
 it('leaves paths the formatter ignores out of static analysis', () => {
   expect(classifyPrJobs(['docs/assets/logo.png']).static_analysis).toBe(false)
 })

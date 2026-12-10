@@ -146,7 +146,7 @@ describe('agentSession.fork', () => {
     await expect(
       forkStructuredAgentSession(value, { sessionId: SOURCE.sessionId })
     ).resolves.toEqual({ ok: false, reason: 'failed' })
-    expect(value.discardCopy).toHaveBeenCalledWith(SOURCE, copy)
+    expect(value.discardCopy).toHaveBeenCalledWith(SOURCE, copy, 'omp_fork')
   })
 
   it('still answers failed, and logs, when deleting the copy throws', async () => {

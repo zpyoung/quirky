@@ -454,7 +454,7 @@ export function selectLiaisonState(
   return workstream.liaison?.state ?? 'starting'
 }
 
-function hostHasCapability(
+export function hostHasCapability(
   state: Partial<Pick<AppState, 'runtimeStatusByEnvironmentId'>>,
   hostId: string,
   capability: string

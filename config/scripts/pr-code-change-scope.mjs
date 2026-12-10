@@ -409,15 +409,23 @@ const STATIC_ANALYSIS_AUDIT_SCRIPTS = [
 function oxlintScanRoots(command) {
   const roots = []
   for (const segment of command.split('&&')) {
-    const tokens = segment.trim().split(/\s+/).filter(Boolean)
-    if (tokens[0] !== 'oxlint') {
+    const tokens = segment.trim().replace(/\s*'$/, '').split(/\s+/)
+    const [program, script] = tokens
+    const argsStart =
+      program === 'oxlint'
+        ? 1
+        : program === 'node' && script === 'config/scripts/run-oxlint.mjs'
+          ? 2
+          : 0
+    if (!argsStart) {
       continue
     }
-    for (let index = 1; index < tokens.length; index += 1) {
-      if (tokens[index] === '--config') {
+    for (let index = argsStart; index < tokens.length; index += 1) {
+      const token = tokens[index]
+      if (token === '--config') {
         index += 1
-      } else if (!tokens[index].startsWith('-')) {
-        roots.push(tokens[index])
+      } else if (!token.startsWith('-')) {
+        roots.push(token)
       }
     }
   }

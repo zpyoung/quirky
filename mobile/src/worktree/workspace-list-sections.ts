@@ -365,7 +365,7 @@ export function buildSections(...args: Parameters<typeof buildMobileWorkspacePla
   return buildMobileWorkspacePlan(...args).render(args[8] ?? new Set())
 }
 
-export type WorkstreamClaims = Pick<Workstream, 'id' | 'archivedAt' | 'members' | 'home'>
+export type WorkstreamClaims = Pick<Workstream, 'id' | 'archivedAt' | 'members' | 'home' | 'oneOff'>
 
 /** The workspace key a row stands for; a folder workspace row already carries its key as its id. */
 export function workspaceKeyOfRow(worktreeId: string): WorkspaceKey {

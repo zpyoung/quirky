@@ -5,7 +5,10 @@ import {
   STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY,
   STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY
 } from '../../../../shared/protocol-version'
-import { KIMI_COPILOT_CHAT_CAPABILITY } from '../../../../shared/structured-agent-session-surface-capabilities'
+import {
+  CURSOR_HERMES_CHAT_CAPABILITY,
+  KIMI_COPILOT_CHAT_CAPABILITY
+} from '../../../../shared/structured-agent-session-surface-capabilities'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/runtime-types'
 import {
   STRUCTURED_CHAT_UPDATE_REQUIRED_TAB_TITLE,
@@ -99,7 +102,12 @@ describe('a tab of an agent beyond Claude and Codex', () => {
     ])
   })
 
-  it.each(['kimi', 'copilot'])('gives an older phone an update row for %s', (agent) => {
+  it.each([
+    ['kimi', KIMI_COPILOT_CHAT_CAPABILITY],
+    ['copilot', KIMI_COPILOT_CHAT_CAPABILITY],
+    ['cursor', CURSOR_HERMES_CHAT_CAPABILITY],
+    ['hermes', CURSOR_HERMES_CHAT_CAPABILITY]
+  ] as const)('gives an older phone an update row for %s', (agent, capability) => {
     const tab = chatTab(agent, false)
     const base = snapshot()
     const payload = { ...base, tabs: [...base.tabs, tab] }
@@ -109,7 +117,7 @@ describe('a tab of an agent beyond Claude and Codex', () => {
     expect(
       projectSessionTabAgentStatus(payload, 'mobile', [
         ...REGISTERED_AGENTS_CLIENT,
-        KIMI_COPILOT_CHAT_CAPABILITY
+        capability
       ]).tabs.at(-1)
     ).toEqual(tab)
   })

@@ -1,0 +1,57 @@
+name: Local check contracts
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+    paths:
+      - .github/workflows/local-checks.yml
+      - config/scripts/check-explicit-files*
+      - config/scripts/local-check-lock*
+      - config/scripts/oxlint-cli-invocation.mjs
+      - config/scripts/run-oxlint.mjs
+      - config/scripts/run-typecheck-projects-in-parallel*
+      - config/scripts/tsrs-typecheck-compiler.mjs
+      - config/scripts/run-e2e-typecheck*
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: local-checks-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  lock:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    runs-on: macos-15
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - run: node --test config/scripts/local-check-lock.node-test.mjs
+  explicit-files:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+      - run: node --test config/scripts/check-explicit-files.node-test.mjs
+      - run: pnpm run build:packages
+      - name: Check compiler and lint entrypoints
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node
+          config/scripts/run-typecheck-projects-in-parallel.test.mjs
+          config/scripts/run-e2e-typecheck.test.mjs
+          config/scripts/check-e2e-typecheck-ratchet.test.mjs
+          config/scripts/mobile-typecheck-cache.test.mjs
+          config/scripts/check-changed-code-quality.test.mjs
+          config/scripts/oxc-cli-invocation.test.mjs
+          config/scripts/pr-code-change-scope.test.mjs
+          config/scripts/build-cli.test.mjs
+          config/scripts/ci-draft-pr-admission.test.mjs
+          config/scripts/ci-pr-concurrency-keys.test.mjs
+          config/scripts/ci-closed-pr-cancellation.test.mjs

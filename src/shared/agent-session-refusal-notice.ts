@@ -29,6 +29,7 @@ import {
   type AgentSessionWriteRefusal
 } from './agent-session-write-failure'
 import { agentSessionRefusalReasonWords } from './agent-session-refusal-reason-words'
+import { formatUsageLimitResetClock, usageLimitResetsAt } from './agent-session-usage-limit'
 import { TUI_AGENT_DISPLAY_NAMES } from './tui-agent-display-names'
 
 export {
@@ -109,6 +110,21 @@ function reasonParts(
     return [
       NOT_DONE[write],
       { failure: { kind: 'startFailed', refusal: failure }, surface: 'rejection', context }
+    ]
+  }
+  if (
+    failure.code === 'agent_session_operation_invalid' &&
+    failure.details?.reason === 'usageLimitWaiting' &&
+    (write === 'send' || write === 'composer-send')
+  ) {
+    const resetsAt = usageLimitResetsAt(failure.details.resetsAt, Date.now())
+    return [
+      NOT_DONE[write],
+      {
+        failure: { kind: 'usageLimitReached', ...(resetsAt ? { usageLimit: { resetsAt } } : {}) },
+        surface: 'rejection',
+        context: { ...context, usageLimitReset: formatUsageLimitResetClock, retryControl: true }
+      }
     ]
   }
   if (

@@ -44,6 +44,9 @@ export class AcpTimelineTranslator {
   private readonly messages = new AcpTurnMessages()
   private readonly started = new BoundedMap<string, true>({ maxEntries: 128 })
   private readonly failures: AcpTurnFailures
+  private readonly replyFailures = new BoundedMap<string, { detail: string; notSignedIn?: true }>({
+    maxEntries: 128
+  })
   private loading = false
   private readonly context = new AcpContextTimeline()
   private activeTurn?: string
@@ -265,6 +268,10 @@ export class AcpTimelineTranslator {
     if (this.prompts.absorbCompaction(owner.turn, extension, update)) {
       return events
     }
+    if (extension?.replyFailure && turn) {
+      this.replyFailures.set(turn, extension.replyFailure)
+      return events
+    }
     if (extension?.failureDetail && turn) {
       events.push(...this.failures.row(turn, extension.failureDetail))
     }
@@ -323,6 +330,13 @@ export class AcpTimelineTranslator {
     failureDetail: string | undefined,
     notSignedIn = false
   ): ProviderTimelineEvent[] {
+    const notice = this.replyFailures.get(turn)
+    this.replyFailures.delete(turn)
+    if (notice && stopReason !== 'cancelled') {
+      stopReason = 'error'
+      failureDetail = notice.detail
+      notSignedIn ||= notice.notSignedIn === true
+    }
     const ending = { stopReason, at, failureDetail, notSignedIn }
     const events = this.prompts.endCompaction(turn, ending) ?? [
       ...this.failures.ended(turn, stopReason, failureDetail, notSignedIn),

@@ -72,6 +72,7 @@ export type AcpAdapterRig = {
     waitForStart?: boolean
     options?: Readonly<Record<string, string>>
     permissionMode?: AgentChatPermissionMode
+    antigravityAccountForResume?: string
   }): ReturnType<AcpStructuredSessionAdapter['acquire']>
   /** Frames Quirky wrote to the agent with this method. */
   sent(method: string): FakeFrame[]
@@ -213,6 +214,9 @@ export async function openAcpAdapterRig(
         ...(acquireOptions.options ? { options: acquireOptions.options } : {}),
         ...(acquireOptions.signal ? { signal: acquireOptions.signal } : {}),
         ...(acquireOptions.permissionMode ? { permissionMode: acquireOptions.permissionMode } : {}),
+        ...(acquireOptions.antigravityAccountForResume
+          ? { antigravityAccountForResume: acquireOptions.antigravityAccountForResume }
+          : {}),
         onSpawned: async () => {
           spawned.push('onSpawned')
           await acquireOptions.onSpawned?.()

@@ -72,7 +72,7 @@ export const AGENT_SESSION_FAILURE_COPY = {
   launchFolderMissing:
     'The folder this chat ran in no longer exists. Restore it to continue this chat.',
   historyInOtherAccount:
-    "This chat's history is in another Claude account. Switch back to that account to continue it.",
+    "The selected account couldn't reopen this chat's history. Switch back to the previous account to continue.",
   claudeAccountFolderMissing: CLAUDE_PROFILE_MISSING_MESSAGE,
   claudeAccountSetupFailed: CLAUDE_PROFILE_SETUP_FAILED_MESSAGE,
   agentCommandNotRunnable:

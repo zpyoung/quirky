@@ -36,6 +36,11 @@ import { acceptedNoLaterThan } from './structured-agent-session-start-failure-ro
 import type { StructuredAgentSessionAcquireAborts } from './structured-agent-session-acquire-aborts'
 import { createStructuredAgentSessionRanRecorder } from './structured-agent-session-ran-options'
 import { getProfileUserDataPath } from '../../quirky-profiles/profile-storage-paths'
+import { agentSessionAccountHomesEqual } from '../../../shared/agent-session-account-home'
+import {
+  agentSessionLaunchedAccount,
+  selectedChatAccountHome
+} from '../../../shared/agent-session-launched-account'
 
 export type StructuredAgentSessionConversationDelivery = {
   loop: StructuredAgentSessionDeliveryLoop
@@ -98,11 +103,12 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     serialize: input.serialize,
     trackStart: input.trackStart,
     startProviderChild: input.startProviderChild,
-    retireOutgrownChild: async (sessionId) => {
+    retireOutgrownChild: async (sessionId, checkAccount) => {
       // A send waiting on a person's Stop is not handed over yet; the step after the Stop decides.
       const session = input.clientDelivery.readStopping(sessionId)
         ? undefined
         : sessions.get(sessionId)
+      let movingAntigravity = false
       await retireOutgrownStructuredAgentSessionChild(sessionId, session, {
         work: {
           currentWork: () =>
@@ -119,7 +125,48 @@ export function createStructuredAgentSessionConversationDelivery(input: {
           const record = deps.store.getRecord(sessionId)
           return record ? structuredAgentSessionLaunchPermission(deps, record) : null
         },
-        stopAgent: input.stopOutgrownAgent,
+        ...(checkAccount && deps.chatAccounts
+          ? {
+              accountChanged: async () => {
+                const record = deps.store.getRecord(sessionId)
+                const child = session?.child
+                if (!record || !child || record.lease.runtimeFence !== child.fence) {
+                  return false
+                }
+                if (record.provider === 'antigravity' && !record.peerOf) {
+                  const accounts = deps.chatAccounts?.antigravity
+                  const launched = accounts?.readLaunched(sessionId, child.fence)
+                  if (!launched?.accountKey || launched.generation !== child.generation) {
+                    return false
+                  }
+                  const selected = await accounts?.readSelected()
+                  movingAntigravity = Boolean(
+                    selected &&
+                    selected !== launched.accountKey &&
+                    accounts?.readLaunched(sessionId, child.fence) === launched
+                  )
+                  return movingAntigravity
+                }
+                const previous = agentSessionLaunchedAccount(record)
+                if (previous && previous.fence !== child.fence) {
+                  return false
+                }
+                const current = selectedChatAccountHome(record)
+                const selected = deps.chatAccounts?.resolve(record)
+                if (!current || !selected || agentSessionAccountHomesEqual(selected, current)) {
+                  return false
+                }
+                await deps.chatAccounts?.validate(record, selected)
+                return true
+              }
+            }
+          : {}),
+        stopAgent: (id) => {
+          if (movingAntigravity && session) {
+            session.pendingAntigravityAccountMove = true
+          }
+          return input.stopOutgrownAgent(id)
+        },
         logger: deps.logger
       })
     },

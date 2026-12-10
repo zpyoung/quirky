@@ -33,6 +33,7 @@ export type AcpStructuredConnection = Pick<
   | 'processTreeUnproven'
 > & {
   readonly relay?: ProviderRelayTransport
+  listSessions?: AcpAgentConnection['listSessions']
   readonly keptPrompt?: Promise<PromptResponse> | undefined
   readonly keptOptions?: AcpKeptOptions | undefined
 }

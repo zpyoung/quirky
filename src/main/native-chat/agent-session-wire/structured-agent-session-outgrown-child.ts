@@ -13,6 +13,7 @@ import {
 } from './structured-agent-session-idle-sweep'
 import type { StructuredAgentSessionLogger } from './structured-agent-session-logger'
 import type { AgentChatPermissionMode } from '../../../shared/agent-chat-permission-mode'
+import { AgentSessionPreSpawnError } from './structured-agent-session-adapter'
 
 /** What the check reads of a conversation; every read skips building a snapshot. */
 type OutgrownChildReading = Pick<StructuredAgentSessionHostSession, 'child'> & {
@@ -21,8 +22,11 @@ type OutgrownChildReading = Pick<StructuredAgentSessionHostSession, 'child'> & {
   }
 }
 
-const signedOut = (failure: unknown): boolean =>
-  readWholeAgentSessionFailureFact(failure)?.kind === 'notSignedIn'
+function signedOut(failure: unknown): boolean {
+  const fact = readWholeAgentSessionFailureFact(failure)
+  // A refused replacement login is not evidence against the child we kept.
+  return fact?.kind === 'notSignedIn' && fact.refusal?.details?.reason !== 'notSignedIn'
+}
 
 /** The running child itself said it is not signed in through a rejected send or a row it wrote.
  *  Its fence scopes both to this child, so a new one has nothing. */
@@ -95,16 +99,33 @@ export async function retireOutgrownStructuredAgentSessionChild(
     }
     /** The mode a start of the chat would launch with now. */
     launchPermission?: () => Promise<AgentChatPermissionMode | null>
+    /** A selected account differs from what this child launched with. Can refuse an unsafe move. */
+    accountChanged?: () => Promise<boolean>
     stopAgent: (sessionId: string) => Promise<void>
     logger: StructuredAgentSessionLogger
   }
 ): Promise<void> {
+  const child = session?.child
   if (
     !session ||
-    !(
-      structuredAgentSessionChildReportedSignedOut(session) ||
-      (await launchedWithOtherPermissionMode(session.child, deps.launchPermission))
-    ) ||
+    !child ||
+    child.phase === 'starting' ||
+    child.close ||
+    structuredAgentSessionChildHasOpenWork(deps.work) ||
+    owesWakeUp(session.journal, deps.work.childWork())
+  ) {
+    return
+  }
+  const outgrown =
+    structuredAgentSessionChildReportedSignedOut(session) ||
+    (await launchedWithOtherPermissionMode(child, deps.launchPermission))
+  const accountChanged = !outgrown && (await deps.accountChanged?.())
+  if (!outgrown && !accountChanged) {
+    return
+  }
+  if (
+    session.child !== child ||
+    child.close ||
     structuredAgentSessionChildHasOpenWork(deps.work) ||
     owesWakeUp(session.journal, deps.work.childWork())
   ) {
@@ -117,4 +138,9 @@ export async function retireOutgrownStructuredAgentSessionChild(
       error
     })
   )
+  if (accountChanged && session.child === child && !child.close) {
+    throw new AgentSessionPreSpawnError(new Error('The old chat process could not be retired.'), {
+      reason: 'accountSwitchInProgress'
+    })
+  }
 }

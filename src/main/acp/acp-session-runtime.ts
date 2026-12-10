@@ -37,6 +37,10 @@ import {
 } from './generated/acp-protocol.generated'
 
 const ForkSessionResponseSchema = z.looseObject({ sessionId: SessionIdSchema })
+const ListSessionsResponseSchema = z.object({
+  sessions: z.array(z.object({ sessionId: SessionIdSchema, cwd: z.string() })),
+  nextCursor: z.string().nullish()
+})
 
 type Meta = PromptRequest['_meta']
 const withMeta = (meta: Meta): { _meta?: Meta } => (meta ? { _meta: meta } : {})
@@ -49,7 +53,7 @@ function unsupportedProtocolVersion(version: number): AcpRpcError | undefined {
 
 export type AcpSessionRuntimeOptions = {
   clientInfo?: InitializeRequest['clientInfo']
-  clientCapabilities?: Pick<NonNullable<InitializeRequest['clientCapabilities']>, 'elicitation'>
+  clientCapabilities?: InitializeRequest['clientCapabilities']
   peer?: AcpPeerOptions
   onPermission?: AcpPermissionHandler
   /** Agent requests other than permissions. The handler owns its request: once `context.signal`
@@ -113,9 +117,9 @@ export class AcpSessionRuntime {
       {
         protocolVersion: ACP_PROTOCOL_VERSION,
         clientCapabilities: {
+          ...this.options.clientCapabilities,
           fs: { readTextFile: false, writeTextFile: false },
-          terminal: false,
-          ...this.options.clientCapabilities
+          terminal: false
         },
         ...(this.options.clientInfo === undefined ? {} : { clientInfo: this.options.clientInfo })
       } satisfies InitializeRequest,
@@ -191,6 +195,10 @@ export class AcpSessionRuntime {
     }
     await this.initialize()
     return this.peer.request(method, params, { timeoutMs: null })
+  }
+
+  async listSessions(cursor?: string) {
+    return this.call('session/list', cursor ? { cursor } : {}, ListSessionsResponseSchema)
   }
 
   /** Copies saved session `sessionId` into a new one the agent saves (`session/fork`) and answers

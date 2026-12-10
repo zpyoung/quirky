@@ -105,7 +105,8 @@ export async function searchWithStructuredOwners(
 function ownedRow(rowAgent: string, ownership: StructuredProviderSessionOwnership) {
   const structuredSession = {
     sessionId: ownership.sessionId,
-    workspaceId: ownership.workspaceId
+    workspaceId: ownership.workspaceId,
+    ...(ownership.provider === 'antigravity' ? { antigravityTerminalCopy: true as const } : {})
   }
   return historyRowShowsChatName(rowAgent)
     ? {

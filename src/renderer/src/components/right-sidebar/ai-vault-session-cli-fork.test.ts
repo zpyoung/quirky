@@ -40,6 +40,19 @@ describe('Switch to Terminal eligibility', () => {
     }
   )
 
+  it('offers an Antigravity copy only when the host marks the conversation copyable', () => {
+    const row = { agent: 'antigravity' as const, ...ROW }
+    expect(
+      aiVaultSessionCliForkWorktreeId({ ...row, structuredSession: OWNED }, RESUMABLE)
+    ).toBeNull()
+    expect(
+      aiVaultSessionCliForkWorktreeId(
+        { ...row, structuredSession: { ...OWNED, antigravityTerminalCopy: true } },
+        RESUMABLE
+      )
+    ).toBe(RESUMABLE.worktreeId)
+  })
+
   it('withholds it from a Pi row whose session file is unknown, as on a remote search hit', () => {
     expect(
       aiVaultSessionCliForkWorktreeId(

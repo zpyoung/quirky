@@ -23,6 +23,8 @@ import type { AntigravityChatSignInStatus } from '../../shared/antigravity-accou
 import { ANTIGRAVITY_BROWSER_MARKER } from './antigravity-browser-helper'
 import * as browserHelper from './antigravity-browser-helper'
 import { ANTIGRAVITY_SIGN_IN_PROMPT, antigravitySignInUrl } from './antigravity-sign-in-url'
+import { credential } from './native-account-test-fixtures'
+import * as isolatedLogin from './antigravity-isolated-login'
 import {
   cancelAntigravityChatSignIn,
   completeAntigravityChatSignIn,
@@ -87,6 +89,8 @@ async function signInAgainst(
     stream?: 'stdout' | 'stderr'
     metaCwd?: string
     sessionResult?: Record<string, unknown>
+    native?: boolean
+    allowNativeSignIn?: boolean
   } = {}
 ) {
   vi.spyOn(ANTIGRAVITY_LAUNCH_SPEC.managedRuntime, 'pin').mockReturnValue(PIN)
@@ -104,6 +108,14 @@ async function signInAgainst(
   agent.on('session/new', (frame) => {
     void sessionOpen.promise.then(async () => {
       const { cwd } = z.object({ cwd: z.string() }).parse(frame.params)
+      if (options.native) {
+        isolatedLogin.writeAntigravityProcessLogin(
+          join(cwd, 'antigravity-acp'),
+          credential('native')
+        )
+        agent.reply(frame, { sessionId: SESSION })
+        return
+      }
       await mkdir(join(folder, 'antigravity-acp', 'brain', SESSION), { recursive: true })
       await mkdir(join(folder, 'antigravity-acp', 'conversations'), { recursive: true })
       await writeFile(sessionFile(folder, '.db'), '')
@@ -116,6 +128,9 @@ async function signInAgainst(
   const bin = join(stateDirectory, 'bin')
   await mkdir(bin)
   await writeFile(join(bin, ANTIGRAVITY_LAUNCH_SPEC.command), '', { mode: 0o755 })
+  if (options.native) {
+    await writeFile(join(bin, 'agy'), "#!/bin/sh\nprintf '1.5.25\\n'\n", { mode: 0o755 })
+  }
   const host = {
     launchSources: async () => ({
       accountHome: { variable: 'GEMINI_HOME', path: folder },
@@ -123,7 +138,8 @@ async function signInAgainst(
       commandSettings: {},
       dataDirectory: stateDirectory
     }),
-    stopLiveChats: async () => {},
+    stopLiveChats: vi.fn(async () => {}),
+    allowNativeSignIn: options.allowNativeSignIn,
     connect: vi.fn<ConnectAcpAgent<AcpAgentConnection>>((launch, connectionOptions) => {
       const connection = createAcpAgentConnection(launch, connectionOptions, () => child)
       options.configure?.(connection)
@@ -550,4 +566,36 @@ it('expires a waiting sign-in quietly and releases its launch gate', async () =>
   } finally {
     vi.useRealTimers()
   }
+})
+it('persists native sign-in only after proving the private server session', async () => {
+  const save = vi.spyOn(isolatedLogin, 'saveAntigravityChatLogin').mockImplementation(() => {})
+  const run = await signInAgainst(() => helperOutput(GOOGLE_LINK), { native: true })
+  expect(await stateAfter(run.flowId, 'starting')).toMatchObject({ phase: 'waiting' })
+  await expect(completeAntigravityChatSignIn(DESKTOP, run.flowId, 'unused')).rejects.toThrow(
+    'execution host’s browser'
+  )
+  run.finishBrowser()
+  await stateAfter(run.flowId, 'waiting')
+  expect(save).not.toHaveBeenCalled()
+  run.openSession()
+  expect(await stateAfter(run.flowId, 'verifying')).toMatchObject({ phase: 'signedIn' })
+  const [launch] = run.host.connect.mock.calls[0]!
+  expect(launch.env?.GEMINI_HOME).not.toBe(run.folder)
+  expect(save).toHaveBeenCalledWith(expect.any(String), credential('native'))
+  expect(readAntigravityChatSignInStatus(DESKTOP)).not.toHaveProperty('flow.url')
+  await expect(stat(launch.env!.GEMINI_HOME!)).rejects.toMatchObject({ code: 'ENOENT' })
+  await expect(stat(sessionFile(run.folder, '.db'))).rejects.toMatchObject({ code: 'ENOENT' })
+})
+
+it('never starts a native OAuth child for a paired caller', async () => {
+  const run = await signInAgainst(() => helperOutput(GOOGLE_LINK), {
+    native: true,
+    allowNativeSignIn: false
+  })
+  expect(await stateAfter(run.flowId, 'starting')).toMatchObject({
+    phase: 'failed',
+    error: 'Sign in to Antigravity on the execution host, then reopen this chat.'
+  })
+  expect(run.host.connect).not.toHaveBeenCalled()
+  expect(run.host.stopLiveChats).not.toHaveBeenCalled()
 })

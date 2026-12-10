@@ -91,6 +91,7 @@ const REASON_WORDS = {
     // The chat's agent process is being replaced, which a start or restart does.
     handoffInFlight: AGENT_STARTING,
     continuationSuperseded: causeWords('continuationSuperseded', 'nothingLeft'),
+    usageLimitWaiting: { fact: 'usageLimitReached', action: 'wait' },
     turnActive: causeWords('turnActive', 'wait', 'waitForTurn'),
     promptPending: causeWords('promptPending', 'actFirst', 'answerFirst'),
     backgroundTasksRunning: causeWords('backgroundTasksRunning', 'wait', 'waitForBackgroundTasks'),

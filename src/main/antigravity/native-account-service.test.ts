@@ -23,6 +23,25 @@ const limits: ProviderRateLimits = {
 }
 
 describe('Antigravity native account identity and selection', () => {
+  it('saves an unsnapshotted native login and fences late refreshes from two isolated chats', async () => {
+    const h = harness()
+    const first = await h.service.resolveNativeChatLogin(credential('a'))
+    expect(first.accountId).toBeTruthy()
+    const a = first.accountId!
+    const parallel = await h.service.readSelectedChatLogin()
+    expect(parallel).toEqual(first)
+    h.setNative(credential('b'))
+    const second = await h.service.resolveNativeChatLogin(credential('b'))
+    expect(second.accountId).not.toBe(a)
+    await h.service.saveChatLoginRefresh(a, first.contents, credential('a', 2))
+    await h.service.saveChatLoginRefresh(a, first.contents, credential('a', 3))
+    await h.service.saveChatLoginRefresh(a, credential('a', 2), credential('b', 4))
+    expect(h.getVault().accounts.find(({ id }) => id === a)?.credentials).toBe(credential('a', 2))
+    expect(await h.service.readSelectedChatLogin()).toEqual(second)
+    expect(h.getNative()).toBe(credential('b'))
+    expect(h.backend.write).not.toHaveBeenCalled()
+  })
+
   it('keeps one stable account through access, refresh, expiry, ID-token and email rotation', async () => {
     const h = harness()
     const first = await h.service.addCurrentAccount()

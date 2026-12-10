@@ -5928,7 +5928,14 @@
           "deleteWorktree": "Eliminar worktree",
           "sleepWithDescendants": "Dormir con Descendientes ({{value0}})",
           "sleepWithDescendantsDescription": "Cierre los paneles activos en este espacio de trabajo y en todos los descendientes anidados para liberar memoria y CPU.",
-          "deleteWithDescendants": "Eliminar con Descendientes…"
+          "deleteWithDescendants": "Eliminar con Descendientes…",
+          "runPipeline": "Ejecutar pipeline…",
+          "pipelineRuns": "Ejecuciones de pipeline…",
+          "openCurrentRun": "Abrir la ejecución actual",
+          "runPipelineActive": "El pipeline {{pipeline}} se está ejecutando aquí ({{stage}}, {{index}} de {{count}})",
+          "runPipelineActiveNoStage": "El pipeline {{pipeline}} se está ejecutando aquí",
+          "runPipelineInWorkstream": "En el flujo de trabajo {{name}}. Usa su pipeline en su lugar.",
+          "runPipelineHostTooOld": "Actualiza Quirky en {{host}} para ejecutar pipelines allí"
         },
         "WorktreeList": {
           "hideProject": "Ocultar proyecto",
@@ -9406,7 +9413,6 @@
         },
         "appearance": {
           "search": {
-            "468448bba4": "acuarela",
             "f586abfa35": "azul",
             "651f35b2c6": "conmutador",
             "e5bc35d59e": "ventana",
@@ -17987,7 +17993,7 @@
         "accountSwitchInProgress": "La configuración de {{agent}} está cambiando en este host. Vuelva a intentarlo cuando termine.",
         "managedAccountUnsupported": "Mientras haya una cuenta de Claude agregada en WSL, los chats de Claude necesitan una cuenta de Claude de Windows.",
         "launchFolderMissing": "La carpeta en la que se ejecutaba este chat ya no existe. Restáurela para continuar este chat.",
-        "historyInOtherAccount": "El historial de este chat está en otra cuenta de Claude. Vuelva a esa cuenta para continuarlo.",
+        "historyInOtherAccount": "La cuenta seleccionada no pudo volver a abrir el historial de este chat. Vuelva a la cuenta anterior para continuar.",
         "claudeAccountFolderMissing": "Falta la carpeta de la cuenta de Claude seleccionada. Vuelva a iniciar sesión en ella o elija otra cuenta.",
         "claudeAccountSetupFailed": "No se pudo configurar la cuenta de Claude seleccionada. Vuelva a intentarlo o elija otra cuenta.",
         "agentCommandNotRunnable": "{{agent}}: el Comando en Ajustes → Agentes debe ser la ruta o el nombre de un programa que Quirky pueda encontrar, sin argumentos ni variables. Cámbielo o restablézcalo con Reiniciar.",

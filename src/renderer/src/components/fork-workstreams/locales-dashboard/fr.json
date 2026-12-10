@@ -148,7 +148,17 @@
         "turnOnLiaison": "Activer la liaison",
         "turnOnFailed": "Impossible d’activer la liaison",
         "chatDown": "La liaison ne tourne pas.",
-        "chatStartingOrchestrator": "L’orchestrateur démarre…"
+        "chatStartingOrchestrator": "L’orchestrateur démarre…",
+        "oneOffHeader": "Exécution ponctuelle · {{workspace}} · {{pipeline}} · lancée par {{starter}} {{time}}",
+        "oneOffStarterYou": "vous",
+        "oneOffStarterAgent": "un agent",
+        "oneOffStopTitle": "Arrêter cette exécution ?",
+        "oneOffStopBodyStage": "L’orchestrateur et la session {{stage}} s’arrêtent, et sa décision ouverte est retirée. Toutes les modifications dans {{workspace}} restent en l’état.",
+        "oneOffStopBody": "L’orchestrateur et ses sessions d’étape s’arrêtent, et toute décision ouverte est retirée. Toutes les modifications dans {{workspace}} restent en l’état.",
+        "oneOffStopFailed": "Impossible d’arrêter l’exécution : {{message}}",
+        "oneOffKeepRunning": "Continuer",
+        "oneOffStopping": "Arrêt…",
+        "oneOffStopRun": "Arrêter l’exécution"
       }
     }
   }

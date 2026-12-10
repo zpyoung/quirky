@@ -82,6 +82,7 @@ type DurableRefusalFacts = {
     argumentProblem?: AgentSessionArgumentProblem
     agent?: TuiAgent
     codexInstallation?: CodexInstallationProblem
+    resetsAt?: number
   }
   agent_session_operation_unknown: { rewindReason?: AgentSessionRewindReason }
   /** A snapshot from when it was refused; see `agentSessionOwnerVerdictAllowsFreshOperationId`. */
@@ -94,7 +95,8 @@ const DURABLE_FACT_KEYS: Partial<Record<AgentSessionWireRefusalCode, readonly st
     'account',
     'argumentProblem',
     'agent',
-    'codexInstallation'
+    'codexInstallation',
+    'resetsAt'
   ],
   agent_session_operation_unknown: ['rewindReason'],
   agent_session_ownership_unknown: ['ownerVerdict']

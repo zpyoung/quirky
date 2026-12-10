@@ -23,7 +23,9 @@ export type StructuredAgentTranscriptImport = {
   accountHomeCandidates: (input: {
     settings: StructuredAgentTranscriptImportSettings
     selectedAccountHome: AgentSessionAccountHome
-  }) => AgentSessionAccountHome[]
+  }) => AgentSessionAccountHome[] | Promise<AgentSessionAccountHome[]>
+  /** IDs in distinct profiles may collide; without exact source evidence, refuse ambiguity. */
+  requireUniqueMatch?: true
   /** Where this account keeps its conversations (a directory, or OpenCode's database); null when
    *  it has none. Admission and lookup both take this one answer, so they cannot disagree. */
   conversationStore: (input: {

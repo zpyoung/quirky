@@ -1,12 +1,11 @@
 // How a durable session record becomes a Codex process launch.
 //
-// Every input is read back from the record the store already made durable, not
-// from the call that triggered spawn. A client that attaches twice must
-// land in the same working directory under the same account home, and a resume
-// must name the thread this session actually proved — never one a caller asks
-// for, which is how a resume becomes a fork wearing a resume's name.
+// The durable record supplies the working directory and resume thread. A start can
+// carry the host-selected account; reads and pinned chats keep their last launch home.
 
 import { requireLegacyAgentSessionAccountHome } from '../../shared/agent-session-account-home'
+import { selectedChatAccountHome } from '../../shared/agent-session-launched-account'
+import { linkCodexChatAccountHistory } from './codex-chat-account-history'
 import { agentSessionProviderHandleChainHead } from '../../shared/agent-session-provider-handle'
 import { resolveCodexCommand } from '../codex-cli/command'
 import { resolveAgainAfterRefreshOnMissingProgram } from '../native-chat/structured-agent-command-resolution'
@@ -27,6 +26,7 @@ import {
   NATIVE_CHAT_SCRATCH_DIR_ENV,
   withNativeChatVisualsEnv
 } from '../native-chat/native-chat-visuals-delivery'
+import { codexMcpConfigArgs, readDeliveredMcpServers } from '../mcp-servers/mcp-launch-servers'
 
 export type CodexStructuredLaunchPartDeps = {
   resolveLaunchArgs: () => Promise<string[]> | string[]
@@ -88,7 +88,9 @@ export function codexStructuredLaunchPart(
   return async (launchBasis) => {
     const basis = consultPeerLaunchBasis(launchBasis)
     const { record } = basis
-    const accountHome = requireLegacyAgentSessionAccountHome(record.accountHome)
+    const previous =
+      selectedChatAccountHome(record) ?? requireLegacyAgentSessionAccountHome(record.accountHome)
+    const accountHome = basis.selectedAccountHome ?? previous
     const { command } = await resolveCodexStructuredInvocation({
       ...(deps.resolveCommand ? { resolveCommand: deps.resolveCommand } : {}),
       refreshEnvironmentAfterMiss: basis.refreshAfterMissingProgram,
@@ -97,6 +99,15 @@ export function codexStructuredLaunchPart(
     })
     const environment = await basis.environment()
     const args = codexStructuredLaunchArgs(await deps.resolveLaunchArgs())
+    const peer = isConsultPeerRecord(record.peerOf)
+    if (!peer) {
+      const servers = await readDeliveredMcpServers({
+        agent: 'codex',
+        worktreeId: record.location.workspaceId,
+        env: { ...environment, CODEX_HOME: accountHome.path }
+      })
+      args.unshift(...codexMcpConfigArgs(servers))
+    }
     const head = agentSessionProviderHandleChainHead(record.providerHandleChain)
     // A Codex record's chain holds only Codex handles; the launch admission refuses anything else.
     const resumeThreadId = head?.handle.nativeId ?? null
@@ -104,6 +115,10 @@ export function codexStructuredLaunchPart(
     const model = record.options?.model
     const shippedVisuals = await basis.visuals()
     await basis.launchDirectory()
+    const moving = accountHome.path !== previous.path
+    if (moving && resumeThreadId) {
+      await linkCodexChatAccountHistory(resumeThreadId, previous.path, accountHome.path)
+    }
     const shared = await basis.sharedSkills('codex-roots')
     // Codex's launch names one skill root for Quirky's own skills, so a chat that cannot be given
     // the owner's filtered set runs without visuals instead.
@@ -120,9 +135,11 @@ export function codexStructuredLaunchPart(
         resumeThreadId,
         // Only a thread this session created may still be one Codex never saved: a resumed,
         // forked or adopted head names a conversation Codex held.
-        ...(resumeThreadId && head?.origin === 'created' ? { supersedeIfUnsaved: true } : {}),
+        ...(resumeThreadId && !moving && head?.origin === 'created'
+          ? { supersedeIfUnsaved: true }
+          : {}),
         // States every posture outright: a resume inherits the last one for any field left absent.
-        permissionPolicy: isConsultPeerRecord(record.peerOf)
+        permissionPolicy: peer
           ? CODEX_PEER_READ_ONLY_POLICY
           : codexStructuredPermissionPolicy(basis.permissionMode ?? 'ask'),
         ...(model ? { model } : {}),

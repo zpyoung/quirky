@@ -8,20 +8,16 @@ import { app, BrowserWindow, nativeImage } from 'electron'
 import { is } from '@electron-toolkit/utils'
 import classicIcon from '../../resources/icon.png?asset'
 import classicDevIcon from '../../resources/icon-dev.png?asset'
-import watercolorIcon from '../../resources/app-icons/quirky-watercolor.png?asset'
-import watercolorMacDockIcon from '../../resources/app-icons/quirky-watercolor.png?asset&asarUnpack'
 import blueIcon from '../../resources/app-icons/quirky-blue.png?asset'
 import blueMacDockIcon from '../../resources/app-icons/quirky-blue.png?asset&asarUnpack'
 import { normalizeAppIconId, type AppIconId } from '../shared/app-icon'
 
 const APP_ICON_PATHS = {
   classic: is.dev ? classicDevIcon : classicIcon,
-  watercolor: watercolorIcon,
   blue: blueIcon
 } satisfies Record<AppIconId, string>
 
 const MAC_DOCK_ICON_PATHS = {
-  watercolor: watercolorMacDockIcon,
   blue: blueMacDockIcon
 } satisfies Record<Exclude<AppIconId, 'classic'>, string>
 

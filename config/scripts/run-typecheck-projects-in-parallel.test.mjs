@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events'
 import {
   existsSync,
   readFileSync,
@@ -23,7 +24,6 @@ import {
   resolveTypecheckCommand,
   parseTypecheckOptions,
   selectTypecheckCompiler,
-  typecheckBatches,
   runTypecheckProjects
 } from './run-typecheck-projects-in-parallel.mjs'
 
@@ -41,6 +41,16 @@ function planFor({ totalBytes, parallelism }, projects = TYPECHECK_PROJECTS) {
 
 function batchOf(batches, config) {
   return batches.findIndex((batch) => batch.some((project) => project.config === config))
+}
+
+function writeTsrsFixture(root, version) {
+  const compilerDir = join(root, 'node_modules', 'tsrs')
+  mkdirSync(compilerDir, { recursive: true })
+  writeFileSync(
+    join(compilerDir, 'package.json'),
+    JSON.stringify({ name: 'tsrs', version, bin: { tsrs: 'compiler.cjs' } })
+  )
+  return join(compilerDir, 'compiler.cjs')
 }
 
 describe('typecheck project admission', () => {
@@ -137,44 +147,57 @@ describe('workspace package test typecheck', () => {
 })
 
 describe('local and CI compiler selection', () => {
-  it('selects the local compiler by default while CI explicitly selects Bun', () => {
-    expect(parseTypecheckOptions([]).compiler).toBe('auto')
-    const manifest = JSON.parse(readFileSync(join(repoRoot, 'package.json'), 'utf8'))
-    expect(manifest.scripts['typecheck:ci']).toContain('--compiler=bun')
-  })
-
   it.each([
-    ['arm64', 'tsrs'],
-    ['x64', 'bun']
-  ])('selects darwin/%s without probing an unsupported binary', (arch, compiler) => {
-    const selection = selectTypecheckCompiler('auto', {
-      root: repoRoot,
-      platform: 'darwin',
-      arch,
-      resolveBunExecutable: () => {
-        if (compiler !== 'bun') {
+    ['darwin', 'arm64'],
+    ['darwin', 'x64'],
+    ['linux', 'arm64'],
+    ['linux', 'x64']
+  ])('defaults to the published tsrs binary for %s/%s without probing Bun', (platform, arch) => {
+    expect(
+      selectTypecheckCompiler(parseTypecheckOptions([]).compiler, {
+        root: repoRoot,
+        platform,
+        arch,
+        resolveBunExecutable: () => {
           throw new Error('unexpected Bun probe')
         }
-        return 'pinned-bun'
-      }
-    })
-    expect(selection.compiler).toBe(compiler)
-    expect(() => selectTypecheckCompiler('tsrs', { platform: 'darwin', arch: 'x64' })).toThrow(
-      'use --compiler=bun'
+      })
+    ).toEqual({ compiler: 'tsrs' })
+  })
+
+  it('rejects unsupported tsrs architectures instead of falling back to Bun', () => {
+    expect(() => selectTypecheckCompiler('tsrs', { platform: 'linux', arch: 'riscv64' })).toThrow(
+      'tsrs is unavailable on linux/riscv64'
     )
   })
 
-  it('bounds local tsrs concurrency and respects memory admission', () => {
-    for (const memoryBytes of [4, 16, 128].map((gib) => gib * 1024 ** 3)) {
-      const batches = typecheckBatches(TYPECHECK_PROJECTS, {
-        compiler: 'tsrs',
-        memoryBytes,
-        parallelism: 16
+  it.each([
+    [16, 1],
+    [64, 2]
+  ])('limits the tsrs queue on a %d GiB host to %d active check(s)', async (memoryGib, slots) => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'quirky-tsrs-queue-')))
+    try {
+      writeTsrsFixture(root, '7.1.0-rc.1')
+      const children = []
+      const result = runTypecheckProjects({
+        root,
+        parallelism: 16,
+        memoryBytes: memoryGib * 1024 ** 3,
+        checkers: 2,
+        spawnCompiler: () => {
+          const child = new EventEmitter()
+          children.push(child)
+          return child
+        }
       })
-      expect(Math.max(...batches.map((batch) => batch.length))).toBeLessThanOrEqual(2)
-      if (memoryBytes === 4 * 1024 ** 3) {
-        expect(batches.every((batch) => batch.length === 1)).toBe(true)
+      for (let index = 0; index < TYPECHECK_PROJECTS.length; index++) {
+        expect(children).toHaveLength(Math.min(index + slots, TYPECHECK_PROJECTS.length))
+        children[index].emit('close', 0, null)
+        await Promise.resolve()
       }
+      expect(await result).toEqual([])
+    } finally {
+      rmSync(root, { recursive: true, force: true })
     }
   })
 
@@ -205,16 +228,23 @@ describe('local and CI compiler selection', () => {
     expect(parseTypecheckOptions(['--checkers=3']).checkers).toBe(3)
   })
 
-  it('passes the checker count to tsrs and keeps its incremental cache per project', () => {
-    const { args } = resolveTypecheckCommand('config/tsconfig.node.json', {
-      compiler: 'tsrs',
-      checkers: 3,
-      root: repoRoot
-    })
-    expect(args.slice(-2)).toEqual(['--checkers', '3'])
-    expect(args[args.indexOf('--tsBuildInfoFile') + 1]).toContain(
-      join('.cache', 'typecheck', 'tsrs')
-    )
+  it('passes the checker count and isolates incremental cache files by project and version', () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'quirky-tsrs-cache-')))
+    try {
+      const command = (config) =>
+        resolveTypecheckCommand(config, { compiler: 'tsrs', checkers: 3, root })
+      const buildInfo = (args) => args[args.indexOf('--tsBuildInfoFile') + 1]
+      writeTsrsFixture(root, '7.1.0-rc.1')
+      const { args } = command('config/tsconfig.json')
+      const firstCache = buildInfo(args)
+      expect(args.slice(-2)).toEqual(['--checkers', '3'])
+      expect(firstCache).toContain(join(root, '.cache', 'typecheck', 'tsrs', '7.1.0-rc.1'))
+      expect(buildInfo(command('other/tsconfig.json').args)).not.toBe(firstCache)
+      writeTsrsFixture(root, '7.1.0-rc.2')
+      expect(buildInfo(command('config/tsconfig.json').args)).not.toBe(firstCache)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
   })
 
   it('reports a timed-out Bun probe instead of calling Bun missing', () => {
@@ -231,10 +261,11 @@ describe('local and CI compiler selection', () => {
       expect(() =>
         selectTypecheckCompiler('bun', {
           root,
+          fallbackHint: 'set QUIRKY_CLI_BUILD_COMPILER=tsrs',
           resolveBunExecutable: (directory, hint) =>
             resolveTypecheckBunExecutable(directory, hint, execute)
         })
-      ).toThrow(/Bun version probe timed out after 2000 ms: .*or pass --compiler=native\./)
+      ).toThrow(/Bun version probe timed out after 2000 ms: .*set QUIRKY_CLI_BUILD_COMPILER=tsrs\./)
       expect(
         resolveTypecheckBunExecutable(root, null, () => ({ code: 0, stdout: '1.4.4\n' }))
       ).toBe(join(manifest, 'bin/bun'))
@@ -270,50 +301,31 @@ describe('local and CI compiler selection', () => {
     ).toThrow('run pnpm install')
   })
 
-  it('never probes Bun when tsc is requested', () => {
-    expect(
-      selectTypecheckCompiler('native', {
-        root: repoRoot,
-        resolveBunExecutable: () => {
-          throw new Error('probed')
-        }
-      })
-    ).toEqual({ compiler: 'native' })
-  })
-
   it.each([
     '--compiler=typo',
+    '--compiler=native',
+    '--compiler=auto',
     '--checkers=0',
     '--bun-concurrency=0',
     '--bun-threads=NaN',
     '--bun-concurrency=5',
     '--project'
   ])('rejects unsafe or unknown options: %s', (argument) => {
-    expect(() => parseTypecheckOptions([argument])).toThrow()
+    const args = argument.startsWith('--bun-') ? ['--compiler=bun', argument] : [argument]
+    expect(() => parseTypecheckOptions(args)).toThrow()
   })
 
-  it('bounds Bun project concurrency and reserves memory for overlapping checks', () => {
+  it('only accepts tuning flags for the selected compiler', () => {
     const options = parseTypecheckOptions([
       '--compiler=bun',
       '--bun-concurrency=2',
       '--bun-threads=2'
     ])
-    const batches = typecheckBatches(TYPECHECK_PROJECTS, {
-      ...options,
-      memoryBytes: CI_RUNNER.totalBytes,
-      parallelism: 4
-    })
-    expect(batches.map((batch) => batch.length)).toEqual([2, 2])
-    expect(batches.flat().map((project) => project.config)).toEqual(
-      TYPECHECK_PROJECTS.map((project) => project.config)
+    expect(options).toMatchObject({ compiler: 'bun', bunConcurrency: 2, bunThreads: 2 })
+    expect(() => parseTypecheckOptions(['--bun-threads=2'])).toThrow('require --compiler=bun')
+    expect(() => parseTypecheckOptions(['--compiler=bun', '--checkers=2'])).toThrow(
+      'Checkers require --compiler=tsrs'
     )
-    expect(
-      typecheckBatches(TYPECHECK_PROJECTS, {
-        ...options,
-        memoryBytes: 4 * 1024 ** 3,
-        parallelism: 4
-      }).every((batch) => batch.length === 1)
-    ).toBe(true)
   })
 
   it('rejects a mismatched package compiler before invoking Bun', async () => {
@@ -339,16 +351,11 @@ describe('local and CI compiler selection', () => {
   it('continues to later projects after a compiler exits with an error', async () => {
     const root = realpathSync(mkdtempSync(join(tmpdir(), 'quirky-typecheck-failure-')))
     try {
-      const compilerDir = join(root, 'node_modules', 'typescript')
-      mkdirSync(compilerDir, { recursive: true })
+      const compiler = writeTsrsFixture(root, '7.1.0-rc.1')
       mkdirSync(join(root, 'config'))
       writeFileSync(
-        join(compilerDir, 'package.json'),
-        JSON.stringify({ name: 'typescript', bin: { tsc: 'compiler.cjs' } })
-      )
-      writeFileSync(
-        join(compilerDir, 'compiler.cjs'),
-        "const fs = require('node:fs'); const config = process.argv.at(-1); fs.appendFileSync('checked.txt', config + '\\n'); process.exit(config.includes('broken') ? 1 : 0)"
+        compiler,
+        "const fs = require('node:fs'); const config = process.argv[process.argv.indexOf('-p') + 1]; fs.appendFileSync('checked.txt', config + '\\n'); process.exit(config.includes('broken') ? 1 : 0)"
       )
       const failures = await runTypecheckProjects({
         root,
@@ -357,6 +364,7 @@ describe('local and CI compiler selection', () => {
           { config: 'config/healthy.json', heapGib: 1 }
         ],
         memoryBytes: 2 * 1024 ** 3,
+        checkers: 2,
         parallelism: 1
       })
       expect(failures).toHaveLength(1)

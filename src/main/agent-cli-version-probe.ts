@@ -15,10 +15,14 @@ function warnRefused(program: string, why: string, output = ''): void {
 /** What one `--version` run showed; `inconclusive` is no verdict on the installed release. */
 export type AgentCliVersionObservation = 'supported' | 'unsupported' | 'inconclusive'
 
+type VersionInvocation = Pick<ProcessSpec, 'program' | 'cwd' | 'env'> & {
+  versionArgs?: readonly string[]
+}
+
 /** Runs `<program> --version` on this host and asks `supports` about the version it prints.
  *  Inconclusive when it cannot tell: a failed spawn, a non-zero exit, a timeout, or no version. */
 export async function observeAgentCliVersion(
-  input: Pick<ProcessSpec, 'program' | 'cwd' | 'env'>,
+  input: VersionInvocation,
   supports: (version: string) => boolean,
   onVersion?: (version: string) => void
 ): Promise<AgentCliVersionObservation> {
@@ -37,21 +41,22 @@ export async function observeAgentCliVersion(
 
 /** A launch's projection: only an observed supported release runs; an inconclusive run refuses. */
 export async function probeAgentCliVersion(
-  input: Pick<ProcessSpec, 'program' | 'cwd' | 'env'>,
+  input: VersionInvocation,
   supports: (version: string) => boolean
 ): Promise<boolean> {
   return (await observeAgentCliVersion(input, supports)) === 'supported'
 }
 
 export async function readAgentCliVersion(
-  input: Pick<ProcessSpec, 'program' | 'cwd' | 'env'>,
+  input: VersionInvocation,
   parseVersion: typeof parseCliVersion = parseCliVersion
 ): Promise<{ version: string | null }> {
   let result
+  const { versionArgs, ...launch } = input
   try {
     result = await runProcess({
-      ...input,
-      args: ['--version'],
+      ...launch,
+      args: [...(versionArgs ?? []), '--version'],
       timeoutMs: 5_000,
       maxOutputBytes: 4_096,
       killOnOutputLimit: true

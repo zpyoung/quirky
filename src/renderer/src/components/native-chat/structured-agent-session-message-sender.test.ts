@@ -155,6 +155,57 @@ describe('structured agent session message sender', () => {
     expect(mocks.call.mock.calls[1][2]).not.toHaveProperty('usageLimitContinuationOfTurnItemId')
   })
 
+  it('replays only an ambiguous Continue, shows a definite quota refusal, and leaves the draft alone', async () => {
+    const calls = deferredCalls()
+    const continuation = {
+      callerKeepsText: true,
+      usageLimitContinuationOfTurnItemId: 'limited-turn',
+      continuationScope: 'owning-host:epoch:limited-turn'
+    } as const
+    const first = send('Continue where you left off.', continuation)
+    await flush()
+    calls[0].reject(new Error('Connection lost after dispatch'))
+    expect(await first.outcome).toBe('unconfirmed')
+    expect(calls).toHaveLength(1)
+    const replay = send('Continue where you left off.', continuation)
+    await flush()
+    expect(mocks.call.mock.calls[1][2]).toEqual(mocks.call.mock.calls[0][2])
+    const resetsAt = Date.now() + 60_000
+    calls[1].resolve({
+      ok: false,
+      refusal: {
+        code: 'agent_session_operation_invalid',
+        message: 'internal log',
+        details: { reason: 'usageLimitWaiting', resetsAt }
+      }
+    })
+    expect(await replay.outcome).toBe('returned')
+    expect(getStructuredAgentSessionSendNotice(SESSION)).toContain('It resets at')
+    expect(getStructuredAgentSessionSendNotice(SESSION)).not.toContain('internal log')
+    expect(mocks.handBack).not.toHaveBeenCalled()
+    const retry = send('Continue where you left off.', continuation)
+    await flush()
+    expect(retry.clientMessageId).not.toBe(first.clientMessageId)
+    calls[2].resolve({
+      ok: false,
+      refusal: {
+        code: 'agent_session_operation_invalid',
+        message: 'stale',
+        details: { reason: 'continuationSuperseded' }
+      }
+    })
+    expect(await retry.outcome).toBe('superseded')
+    expect(
+      sendStructuredAgentSessionMessage({
+        sessionId: SESSION,
+        target,
+        text: 'Continue where you left off.',
+        ...continuation
+      })
+    ).toBeNull()
+    expect(calls).toHaveLength(3)
+  })
+
   it.each([
     ['recorded', (calls: Deferred[], id: string) => calls[0].resolve(okSubmission(id, 'accepted'))],
     ['refused', (calls: Deferred[]) => calls[0].resolve(refusedSend)],

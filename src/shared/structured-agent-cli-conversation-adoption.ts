@@ -7,6 +7,7 @@ export const CLI_CONVERSATION_ADOPTING_AGENTS = {
   claude: ['claude'],
   codex: ['codex'],
   grok: ['grok'],
+  hermes: ['hermes'],
   omp: ['omp'],
   opencode: ['opencode'],
   // An OpenCode 2.x conversation: the OpenCode 2 chat runs only 2.x, an OpenCode chat runs 2.x

@@ -75,7 +75,12 @@ export function translateAcpRequest(
   settled?: { reply: unknown }
 } {
   const session = requestSessionSchema.safeParse(params)
-  if (!session.success || session.data.sessionId !== options.sessionId) {
+  const sessionless =
+    typeof params === 'object' &&
+    params !== null &&
+    !('sessionId' in params) &&
+    options.dialect.sessionlessRequests?.includes(method)
+  if (!sessionless && (!session.success || session.data.sessionId !== options.sessionId)) {
     throw new AcpRpcError(-32602, 'ACP request belongs to an unknown session')
   }
   const tool = requestToolSchema.safeParse(params)

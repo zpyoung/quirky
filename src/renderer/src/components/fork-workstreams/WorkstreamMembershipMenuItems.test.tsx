@@ -17,6 +17,11 @@ vi.mock('@/store', () => ({
   useAppStore: (selector: (state: unknown) => unknown) => selector(mocks.state)
 }))
 
+vi.mock('@/fork-workstreams/one-off-run-selectors', () => ({
+  selectListedWorkstreams: (state: TestState) => state.workstreams,
+  selectActiveOneOffByWorkspace: () => undefined
+}))
+
 vi.mock('@/fork-workstreams/workstream-selectors', () => ({
   selectActiveWorkstreams: (state: TestState) => state.workstreams,
   selectWorkstreamIdForWorkspace: (state: TestState, hostId: string, workspaceKey: string) =>

@@ -6085,7 +6085,14 @@
           "deleteWorktree": "Supprimer le worktree",
           "sleepWithDescendants": "Mettre en veille avec les descendants ({{value0}})",
           "sleepWithDescendantsDescription": "Fermez les panneaux actifs de cet espace de travail et de chaque descendant imbriqué pour libérer de la mémoire et du CPU.",
-          "deleteWithDescendants": "Supprimer avec les descendants…"
+          "deleteWithDescendants": "Supprimer avec les descendants…",
+          "runPipeline": "Lancer le pipeline…",
+          "pipelineRuns": "Exécutions de pipeline…",
+          "openCurrentRun": "Ouvrir l’exécution en cours",
+          "runPipelineActive": "Le pipeline {{pipeline}} s’exécute ici ({{stage}}, {{index}} sur {{count}})",
+          "runPipelineActiveNoStage": "Le pipeline {{pipeline}} s’exécute ici",
+          "runPipelineInWorkstream": "Dans le flux de travail {{name}}. Utilisez plutôt son pipeline.",
+          "runPipelineHostTooOld": "Mettez à jour Quirky sur {{host}} pour y lancer des pipelines"
         },
         "WorktreeList": {
           "hideProject": "Masquer le projet",
@@ -9580,7 +9587,6 @@
           "search": {
             "9a115966d3": "Réduire dans la zone de notification à la fermeture",
             "4d5b9427b5": "Quand activé, fermer la fenêtre laisse Quirky tourner dans la zone de notification au lieu de quitter.",
-            "468448bba4": "aquarelle",
             "f586abfa35": "bleu",
             "651f35b2c6": "sélecteur",
             "e5bc35d59e": "fenêtre",
@@ -18113,7 +18119,7 @@
         "accountSwitchInProgress": "La configuration de {{agent}} est en cours de modification sur cet hôte. Réessayez une fois l'opération terminée.",
         "managedAccountUnsupported": "Tant qu'un compte Claude est ajouté dans WSL, les chats Claude nécessitent un compte Claude Windows.",
         "launchFolderMissing": "Le dossier dans lequel ce chat s'exécutait n'existe plus. Restaurez-le pour poursuivre ce chat.",
-        "historyInOtherAccount": "L'historique de ce chat se trouve dans un autre compte Claude. Revenez à ce compte pour le poursuivre.",
+        "historyInOtherAccount": "Le compte sélectionné n'a pas pu rouvrir l'historique de ce chat. Revenez au compte précédent pour continuer.",
         "claudeAccountFolderMissing": "Le dossier du compte Claude sélectionné est introuvable. Reconnectez-vous à ce compte ou choisissez-en un autre.",
         "claudeAccountSetupFailed": "Le compte Claude sélectionné n'a pas pu être configuré. Réessayez ou choisissez un autre compte.",
         "agentCommandNotRunnable": "{{agent}} : la Commande dans Paramètres → Agents doit être le chemin ou le nom d'un programme qu'Quirky peut trouver, sans arguments ni variables. Modifiez-la ou réinitialisez-la.",

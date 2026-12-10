@@ -17,10 +17,15 @@ import {
   selectWorkstreamPipelinesCapable
 } from '@/fork-workstreams/workstream-selectors'
 import { translate } from '@/i18n/i18n'
+import { formatUiRelativeTimeFromDate } from '@/i18n/relative-time-format'
 import { useAppStore } from '@/store'
+import { isOneOffWorkstream } from '../../../../../shared/fork-workstreams/one-off-run'
 import type { Workstream } from '../../../../../shared/fork-workstreams/workstream-types'
+import { StopOneOffRunDialog } from '../StopOneOffRunDialog'
 import { SkipStageDialog } from '../StageDetailSheet'
 import { focusWorkstreamHome } from '../workstream-home-navigation'
+
+const K = 'components.fork-workstreams.dashboard'
 
 /** Name, tracker and branch chips, the liaison switch, and the standing rules, home folder and close entry points. */
 export function DashboardHeader({
@@ -36,6 +41,8 @@ export function DashboardHeader({
   const homeHostId = useAppStore((state) => selectWorkstreamHomeHostId(state, workstream))
   const runWorkstreamMutation = useAppStore((state) => state.runWorkstreamMutation)
   const [skipOpen, setSkipOpen] = useState(false)
+  const [stopOpen, setStopOpen] = useState(false)
+  const oneOff = isOneOffWorkstream(workstream) ? workstream.oneOff : null
   const pipelinesCapable = useAppStore((state) =>
     selectWorkstreamPipelinesCapable(state, homeHostId)
   )
@@ -48,6 +55,7 @@ export function DashboardHeader({
     currentStage.state.status !== 'skipped'
   )
   const liaisonOn = workstream.settings.liaisonEnabled === true
+  const showPipelineMenu = pipelinesCapable && (!oneOff || (canSkipStage && currentStage !== null))
 
   const toggleLiaison = (enabled: boolean): void => {
     setPending(true)
@@ -67,28 +75,53 @@ export function DashboardHeader({
   return (
     <header className="flex flex-wrap items-center gap-2" data-testid="dashboard-header">
       <h1 className="min-w-0 truncate text-lg font-semibold">{workstream.name}</h1>
-      {workstream.tracker ? (
-        <Badge variant="secondary" title={workstream.tracker.title}>
-          {workstream.tracker.key}
-        </Badge>
-      ) : null}
-      <Badge variant="outline">{workstream.branchBase}</Badge>
-      <span className="flex-1" />
-      <label className="flex items-center gap-2 text-sm">
-        <Switch
-          checked={liaisonOn}
-          disabled={pending}
-          onCheckedChange={toggleLiaison}
-          aria-label={translate(
-            'components.fork-workstreams.dashboard.liaisonSwitchLabel',
-            'Liaison'
+      {oneOff ? (
+        <span
+          className="min-w-0 truncate text-sm text-muted-foreground"
+          data-testid="one-off-header"
+        >
+          {translate(
+            `${K}.oneOffHeader`,
+            'One-off run · {{workspace}} · {{pipeline}} · started by {{starter}} {{time}}',
+            {
+              workspace: oneOff.workspaceLabel,
+              pipeline: workstream.pipelineRun?.definition.name ?? workstream.name,
+              starter:
+                oneOff.startedBy.kind === 'user'
+                  ? translate(`${K}.oneOffStarterYou`, 'you')
+                  : (oneOff.startedBy.label ?? translate(`${K}.oneOffStarterAgent`, 'an agent')),
+              time: formatUiRelativeTimeFromDate(oneOff.startedAt)
+            }
           )}
-        />
-        {liaisonOn
-          ? translate('components.fork-workstreams.dashboard.liaisonOn', 'Liaison on')
-          : translate('components.fork-workstreams.dashboard.liaisonOff', 'Liaison off')}
-      </label>
-      {pipelinesCapable ? (
+        </span>
+      ) : (
+        <>
+          {workstream.tracker ? (
+            <Badge variant="secondary" title={workstream.tracker.title}>
+              {workstream.tracker.key}
+            </Badge>
+          ) : null}
+          <Badge variant="outline">{workstream.branchBase}</Badge>
+        </>
+      )}
+      <span className="flex-1" />
+      {oneOff ? null : (
+        <label className="flex items-center gap-2 text-sm">
+          <Switch
+            checked={liaisonOn}
+            disabled={pending}
+            onCheckedChange={toggleLiaison}
+            aria-label={translate(
+              'components.fork-workstreams.dashboard.liaisonSwitchLabel',
+              'Liaison'
+            )}
+          />
+          {liaisonOn
+            ? translate('components.fork-workstreams.dashboard.liaisonOn', 'Liaison on')
+            : translate('components.fork-workstreams.dashboard.liaisonOff', 'Liaison off')}
+        </label>
+      )}
+      {showPipelineMenu ? (
         <>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -98,14 +131,16 @@ export function DashboardHeader({
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuItem
-                onSelect={() => openModal('change-pipeline', { workstreamId: workstream.id })}
-              >
-                {translate(
-                  'components.fork-workstreams.pipelines.dashboard.changePipeline',
-                  'Change pipeline…'
-                )}
-              </DropdownMenuItem>
+              {oneOff ? null : (
+                <DropdownMenuItem
+                  onSelect={() => openModal('change-pipeline', { workstreamId: workstream.id })}
+                >
+                  {translate(
+                    'components.fork-workstreams.pipelines.dashboard.changePipeline',
+                    'Change pipeline…'
+                  )}
+                </DropdownMenuItem>
+              )}
               {canSkipStage && currentStage ? (
                 <DropdownMenuItem onSelect={() => setSkipOpen(true)}>
                   {translate(
@@ -145,17 +180,32 @@ export function DashboardHeader({
       >
         {translate('components.fork-workstreams.panel.openFolder', 'Open folder')}
       </Button>
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        onClick={() => {
-          const data: CloseWorkstreamModalData = { workstreamId: workstream.id }
-          openModal('close-workstream', data)
-        }}
-      >
-        {translate('components.fork-workstreams.panel.close', 'Close workstream…')}
-      </Button>
+      {oneOff ? (
+        <>
+          <Button
+            type="button"
+            variant="destructive"
+            size="sm"
+            data-testid="stop-one-off-run"
+            onClick={() => setStopOpen(true)}
+          >
+            {translate(`${K}.oneOffStopRun`, 'Stop run')}
+          </Button>
+          <StopOneOffRunDialog workstream={workstream} open={stopOpen} onOpenChange={setStopOpen} />
+        </>
+      ) : (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => {
+            const data: CloseWorkstreamModalData = { workstreamId: workstream.id }
+            openModal('close-workstream', data)
+          }}
+        >
+          {translate('components.fork-workstreams.panel.close', 'Close workstream…')}
+        </Button>
+      )}
     </header>
   )
 }

@@ -57,6 +57,7 @@ function createReadOwner(
     current: false
   }
   let stopActiveRun: (() => void) | null = null
+  let refreshActiveRun: (() => void) | undefined
   const retiredHistoryRead = (): boolean => true
   let captureActiveHistoryReadGuard = (): (() => boolean) => retiredHistoryRead
   const activations = new Set<symbol>()
@@ -213,8 +214,10 @@ function createReadOwner(
       target
     })
     captureActiveHistoryReadGuard = transport.captureHistoryReadGuard
+    refreshActiveRun = transport.refresh
     stopActiveRun = () => {
       captureActiveHistoryReadGuard = () => retiredHistoryRead
+      refreshActiveRun = undefined
       transport.dispose()
       stopActiveRun = null
       markStale()
@@ -255,6 +258,7 @@ function createReadOwner(
       stopActiveRun?.()
     },
     getSnapshot: () => snapshot,
+    refresh: () => refreshActiveRun?.(),
     loadOlder: () => {
       // Concurrent callers (scroll-to-top, the button, a rail jump) share one page
       // and its result rather than reading a refusal as "no progress".

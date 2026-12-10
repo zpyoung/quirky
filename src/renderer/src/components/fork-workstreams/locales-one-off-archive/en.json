@@ -1,0 +1,18 @@
+{
+  "components": {
+    "fork-workstreams": {
+      "oneOffArchive": {
+        "outcomeFinished": "Finished",
+        "outcomeStopped": "Stopped",
+        "outcomeWorktreeRemoved": "Worktree removed",
+        "outcomeUnknown": "Closed",
+        "rowDetail": "One-off run · {{outcome}}",
+        "filterLabel": "Filter archived runs",
+        "filterAll": "All",
+        "filterWorkstreams": "Workstreams",
+        "filterOneOff": "One-off runs",
+        "noFilterMatches": "Nothing archived under this filter."
+      }
+    }
+  }
+}

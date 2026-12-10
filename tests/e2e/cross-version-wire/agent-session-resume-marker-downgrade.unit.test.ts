@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, test } from 'vitest'
+import { beforeAll, expect, test } from 'vitest'
 import { structuredAgentSessionWorkingAtStop } from '../../../src/main/native-chat/agent-session-wire/structured-agent-session-working-at-teardown'
 import {
   journal,
@@ -16,6 +16,19 @@ import { importReleaseCheckoutModule, materializeReleaseCheckout } from './relea
 
 // A release whose marker parser still requires the chat's newest message id.
 const BASELINE_REF = 'v1.4.216-rc.0.zy03'
+let OldCapsule: new (directory: string) => {
+  list: (now: number) => Promise<{ sessionId: string }[]>
+}
+
+beforeAll(async () => {
+  const checkout = await materializeReleaseCheckout(BASELINE_REF)
+  const baseline = await importReleaseCheckoutModule(
+    checkout,
+    'src/main/runtime/agent-session-recovery-capsule.ts'
+  )
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the pinned release exports this class with the constructor and `list` called below; a missing one fails the test.
+  OldCapsule = baseline.AgentSessionRecoveryCapsule as typeof OldCapsule
+}, 120_000)
 
 test('an older build reads the restart offer this build records at quit', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'quirky-resume-marker-downgrade-'))
@@ -36,15 +49,6 @@ test('an older build reads the restart offer this build records at quit', async 
     await new AgentSessionRecoveryCapsule(directory).record([marker], NOW)
 
     // The older build, after a downgrade, still lists it.
-    const checkout = await materializeReleaseCheckout(BASELINE_REF)
-    const baseline = await importReleaseCheckoutModule(
-      checkout,
-      'src/main/runtime/agent-session-recovery-capsule.ts'
-    )
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the pinned release exports this class with the constructor and `list` called below; a missing one fails the test.
-    const OldCapsule = baseline.AgentSessionRecoveryCapsule as new (directory: string) => {
-      list: (now: number) => Promise<{ sessionId: string }[]>
-    }
     expect(await new OldCapsule(directory).list(NOW)).toMatchObject([{ sessionId: SESSION }])
   } finally {
     rmSync(directory, { recursive: true, force: true })

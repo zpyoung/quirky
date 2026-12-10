@@ -66,6 +66,7 @@ export function startStructuredAgentSessionLiveRead(args: {
   subscribeRetryNow: (retryNow: () => void) => () => void
 }): {
   captureHistoryReadGuard: () => () => boolean
+  refresh: () => void
   dispose: () => void
 } {
   let stopped = false
@@ -289,6 +290,12 @@ export function startStructuredAgentSessionLiveRead(args: {
   }
   return {
     captureHistoryReadGuard,
+    refresh: () => {
+      if (!stopped && !failedFinally) {
+        loseContact()
+        reconnectScheduler.retryNow()
+      }
+    },
     dispose: () => {
       stopped = true
       requestReader.invalidate()

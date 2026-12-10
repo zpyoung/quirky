@@ -40,6 +40,7 @@ export function acpStructuredAgentDefinition(spec: AcpLaunchSpec): StructuredAge
     restingOptions: {
       acceptsKey: (key) =>
         isAcpStructuredOptionKey(key) ||
+        (key === 'fastMode' && spec.dialect.fastConfigId !== undefined) ||
         (key === AGENT_SESSION_INTERACTION_MODE_OPTION_ID &&
           spec.dialect.interactionModes !== undefined),
       // The agent lists its models over the protocol once it runs; Quirky keeps no list of its own.

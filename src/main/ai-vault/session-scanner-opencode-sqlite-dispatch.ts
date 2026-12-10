@@ -17,11 +17,24 @@ import type {
 } from './session-scanner-opencode-sqlite-worker-protocol'
 
 import { withFullFirstUserPromptCapture } from './session-scanner-first-user-prompt-capture'
+import { hasHermesSession, readHermesChatTranscript } from '../hermes/hermes-chat-transcript'
+import {
+  captureHermesSqliteSession,
+  listHermesSqliteSessions,
+  parseHermesSqliteSession
+} from '../hermes/hermes-history-scanner'
 
 export async function handleOpenCodeSqliteRequest(
   request: OpenCodeSqliteWorkerRequest
 ): Promise<OpenCodeSqliteWorkerResponse> {
   try {
+    if (request.kind === 'hermes-exists' || request.kind === 'hermes-transcript') {
+      const value =
+        request.kind === 'hermes-exists'
+          ? hasHermesSession(request)
+          : readHermesChatTranscript(request)
+      return { id: request.id, ok: true, value }
+    }
     if (request.kind === 'native-page' || request.kind === 'native-signal') {
       const value =
         request.kind === 'native-signal'
@@ -31,6 +44,14 @@ export async function handleOpenCodeSqliteRequest(
     }
     if (request.kind === 'list') {
       const issues: AiVaultScanIssue[] = []
+      if (request.agent === 'hermes') {
+        const candidates = listHermesSqliteSessions({
+          ...request,
+          limit: request.limit ?? Infinity,
+          issues
+        })
+        return { id: request.id, ok: true, value: { candidates, issues } }
+      }
       const candidates =
         request.agent === 'opencode2'
           ? await listOpenCode2SqliteSessions({
@@ -49,6 +70,9 @@ export async function handleOpenCodeSqliteRequest(
       return { id: request.id, ok: true, value: { candidates, issues } }
     }
     if (request.kind === 'capture') {
+      if (request.agent === 'hermes') {
+        return { id: request.id, ok: true, value: captureHermesSqliteSession(request) }
+      }
       const capture =
         request.agent === 'opencode2'
           ? await captureOpenCode2SqliteSession(request)
@@ -61,8 +85,11 @@ export async function handleOpenCodeSqliteRequest(
     if (request.kind !== 'parse') {
       throw new Error('Unsupported OpenCode SQLite request')
     }
-    const parse = async () =>
-      request.agent === 'opencode2'
+    const parse = async () => {
+      if (request.agent === 'hermes') {
+        return parseHermesSqliteSession(request)
+      }
+      return request.agent === 'opencode2'
         ? await parseOpenCode2SqliteSession({
             dbPath: request.dbPath,
             sessionId: request.sessionId,
@@ -74,6 +101,7 @@ export async function handleOpenCodeSqliteRequest(
             platform: request.platform,
             agent: request.agent === 'zcode' ? 'zcode' : 'opencode'
           })
+    }
     const session = request.fullFirstUserPrompt
       ? await withFullFirstUserPromptCapture(parse)
       : await parse()

@@ -2,6 +2,7 @@ import type {
   OpenCodeTranscriptPage,
   OpenCodeTranscriptSignal
 } from '../native-chat/transcript-opencode-sqlite-query'
+import type { NativeChatMessage } from '../../shared/native-chat-types'
 import type { AiVaultScanIssue, AiVaultSession } from '../../shared/ai-vault-types'
 import type { SessionFileCandidate } from './session-scanner-types'
 import type { TranscriptMessage } from './session-transcript-consumers'
@@ -16,7 +17,7 @@ export type OpenCodeSqliteListRequest = {
   dbPaths: readonly string[]
   limit: number | null
   /** When 'opencode2', lists from the v2 channel-scoped DB schema (session_v2). */
-  agent?: 'opencode2' | 'zcode'
+  agent?: SqliteSessionAgent
   /** Lists only sessions whose directory is in scope; an older reader ignores it and lists unfiltered. */
   scopePaths?: readonly string[]
 }
@@ -29,7 +30,7 @@ export type OpenCodeSqliteParseRequest = {
   sessionId: string
   platform: NodeJS.Platform
   /** When 'opencode2', parses from the v2 channel-scoped DB schema (session_v2). */
-  agent?: 'opencode2' | 'zcode'
+  agent?: SqliteSessionAgent
 }
 
 // Same arguments as `parse`, different answer: the session plus every message
@@ -42,7 +43,7 @@ export type OpenCodeSqliteCaptureRequest = {
   sessionId: string
   platform: NodeJS.Platform
   /** When 'opencode2', captures from the v2 channel-scoped schema. */
-  agent?: 'opencode2' | 'zcode'
+  agent?: SqliteSessionAgent
 }
 
 export type OpenCodeNativeChatReadRequest = {
@@ -58,11 +59,23 @@ export type OpenCodeNativeChatReadRequest = {
 
 export type OpenCodeNativeChatReadValue = OpenCodeTranscriptPage | OpenCodeTranscriptSignal | null
 
+export type SqliteSessionAgent = 'opencode2' | 'zcode' | 'hermes'
+
+export type HermesHistoryRequest = {
+  id: number
+  kind: 'hermes-exists' | 'hermes-transcript'
+  dbPath: string
+  sessionId: string
+}
+
+export type HermesHistoryTranscript = { cwd: string | null; messages: NativeChatMessage[] }
+
 export type OpenCodeSqliteWorkerRequest = (
   | OpenCodeSqliteListRequest
   | OpenCodeSqliteParseRequest
   | OpenCodeSqliteCaptureRequest
   | OpenCodeNativeChatReadRequest
+  | HermesHistoryRequest
 ) & { timeoutMs?: number }
 
 // The list leg returns candidates plus the issues it accumulated; the worker
