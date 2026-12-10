@@ -28,6 +28,7 @@ import type { RpcMethod, RpcRequest } from './core'
 import { gatePublicContract } from './public-contract-gate'
 import {
   assertOneOffWorkerStartAllowed,
+  assertOneOffWorkerStartAllowedResolving,
   oneOffWorkerStartRefusal
 } from './workstream-boundary-gate'
 import type { OneOffRunInfo, Workstream } from '../../../shared/fork-workstreams/workstream-types'
@@ -980,6 +981,35 @@ describe('one-off worker starts', () => {
         worktreeId: MEMBER_WORKTREE
       })
     ).not.toThrow()
+  })
+
+  it('allows an identity: or path: selector whose resolved worktree is the member', async () => {
+    workstreamRecord(oneOff)
+    await expect(
+      assertOneOffWorkerStartAllowedResolving(runtime, WORKSTREAM_ID, async () => ({
+        kind: 'existing',
+        hostId: oneOff.hostId,
+        worktreeId: MEMBER_WORKTREE
+      }))
+    ).resolves.toBeUndefined()
+  })
+
+  it('refuses a selector the host resolves to another workspace', async () => {
+    workstreamRecord(oneOff)
+    await expect(
+      assertOneOffWorkerStartAllowedResolving(runtime, WORKSTREAM_ID, async () => ({
+        kind: 'existing',
+        hostId: oneOff.hostId,
+        worktreeId: OUTSIDE_WORKTREE
+      }))
+    ).rejects.toThrow(/feature\/one-off/)
+  })
+
+  it('skips the lookup for an ordinary workstream', async () => {
+    workstreamRecord(null)
+    const resolveTarget = vi.fn()
+    await assertOneOffWorkerStartAllowedResolving(runtime, WORKSTREAM_ID, resolveTarget)
+    expect(resolveTarget).not.toHaveBeenCalled()
   })
 
   it('leaves an ordinary workstream unrestricted', () => {
