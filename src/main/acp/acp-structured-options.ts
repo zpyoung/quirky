@@ -42,6 +42,10 @@ function isSelect(option: SessionConfigOption): option is SelectOption {
   return option.type === 'select'
 }
 
+export function acpWithholdsSlashCommand(name: string, withheld: readonly string[]): boolean {
+  return withheld.includes(name.replace(/^\/+/u, '').toLowerCase())
+}
+
 export class AcpStructuredOptions {
   constructor(
     private readonly dialect: Pick<
@@ -123,7 +127,7 @@ export class AcpStructuredOptions {
   adoptCommands(commands: readonly AvailableCommand[]): void {
     const withheld = this.dialect.withheldCommands ?? []
     this.commands = commands
-      .filter((command) => !withheld.includes(command.name))
+      .filter((command) => !withheld.length || !acpWithholdsSlashCommand(command.name, withheld))
       .map((command) => {
         const skill = this.dialect.skillDescription?.(command)
         return {

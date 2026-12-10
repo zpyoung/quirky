@@ -6,11 +6,19 @@ import { CURSOR_ACP_DIALECT } from '../acp/acp-dialects/cursor-dialect'
 import { readCursorModelCatalog } from '../acp/acp-dialects/cursor-model-catalog'
 import type { AcpLaunchSpec } from '../acp/acp-launch-specs'
 
+const CURSOR_AMBIENT_CREDENTIALS = ['CURSOR_API_KEY', 'CURSOR_AUTH_TOKEN'] as const
+
 export const CURSOR_LAUNCH_SPEC: AcpLaunchSpec = {
   agent: 'cursor',
   command: 'cursor-agent',
   args: () => ['--disable-auto-update', 'acp'],
   env: {},
+  scrubEnvironment: (env) => {
+    for (const key of CURSOR_AMBIENT_CREDENTIALS) {
+      delete env[key]
+    }
+    return [...CURSOR_AMBIENT_CREDENTIALS]
+  },
   dialect: CURSOR_ACP_DIALECT,
   loginCommand: agentSessionSignInFor('cursor')?.loginCommand ?? [],
   account: directoryAccountBinding('CURSOR_CONFIG_DIR', (home, env) =>

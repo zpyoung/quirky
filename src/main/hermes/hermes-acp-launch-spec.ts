@@ -13,6 +13,7 @@ import {
   hermesProfileRoot,
   liveHermesProfile
 } from './hermes-chat-profile'
+import { scrubHermesAcpEnvironment } from './hermes-acp-environment'
 import { HERMES_TRANSCRIPT_IMPORT } from './hermes-transcript-import'
 
 const root = directoryAccountBinding('HERMES_HOME', (home) => join(home, '.hermes'))
@@ -51,6 +52,7 @@ export const HERMES_LAUNCH_SPEC: AcpLaunchSpec = {
   args: () => ['acp'],
   versionArgs: ['acp'],
   env: {},
+  scrubEnvironment: scrubHermesAcpEnvironment,
   dialect: HERMES_ACP_DIALECT,
   loginCommand: agentSessionSignInFor('hermes')?.loginCommand ?? [],
   account,

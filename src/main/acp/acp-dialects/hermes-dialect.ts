@@ -103,8 +103,8 @@ export const HERMES_ACP_DIALECT: AcpDialect = {
   notification: (method, params) =>
     acpReplyNoticeFailure(method, params, NO_PROVIDER, { notSignedIn: true }),
   compactCommand: '/compress',
-  // Quirky's /compact runs /compress, and /reset would empty the session under the chat's transcript.
-  withheldCommands: ['compress', 'reset'],
+  // Quirky owns compaction, reset and approval; these would change Hermes state outside it.
+  withheldCommands: ['compress', 'reset', 'yolo', 'approvals', 'approve', 'deny'],
   compactionReply,
   request: decisionRequest,
   modelConfirmation: (method, params) =>
