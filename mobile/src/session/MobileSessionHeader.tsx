@@ -7,8 +7,7 @@ import { StatusDot } from '../components/StatusDot'
 import { styles } from './mobile-session-styles'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { useHostSidebarReveal } from '../layout/host-sidebar-reveal'
-import { useNow } from '../hooks/use-now'
-import { buildMobileSessionTabSummary } from './mobile-session-tab-rows'
+import { getMobileSessionTabTitle } from './mobile-terminal-tab-agent'
 import type { MobileSessionController } from './use-mobile-session-controller'
 
 export function MobileSessionHeader({
@@ -40,8 +39,7 @@ export function MobileSessionHeader({
   } = controller
   const revealSidebar = useHostSidebarReveal()
   const active = visibleTabs.find((tab) => tab.id === activeSessionTabId)
-  const now = useNow(60_000)
-  const title = active ? buildMobileSessionTabSummary(active, now).title : 'Workspace'
+  const title = active ? getMobileSessionTabTitle(active) : 'Workspace'
   const openTabs = Gesture.Pan()
     .runOnJS(true)
     .activeOffsetX(-18)

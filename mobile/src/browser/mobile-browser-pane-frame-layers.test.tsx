@@ -23,6 +23,7 @@ const appState = vi.hoisted(() => {
 })
 
 vi.mock('./MobileBrowserLoadProgress', () => ({ MobileBrowserLoadProgress: () => null }))
+vi.mock('./MobileBrowserOptionsMenu', () => ({ MobileBrowserOptionsMenu: () => null }))
 
 vi.mock('react-native', () => ({
   ActivityIndicator: 'ActivityIndicator',
@@ -51,6 +52,8 @@ vi.mock('lucide-react-native', () => ({
   ArrowUp: 'ArrowUp',
   ChevronLeft: 'ChevronLeft',
   ChevronRight: 'ChevronRight',
+  Ellipsis: 'Ellipsis',
+  Keyboard: 'Keyboard',
   Monitor: 'Monitor',
   RefreshCw: 'RefreshCw',
   Smartphone: 'Smartphone'

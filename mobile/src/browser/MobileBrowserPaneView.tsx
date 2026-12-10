@@ -11,20 +11,7 @@ import {
   type StyleProp,
   type ViewStyle
 } from 'react-native'
-import {
-  ArrowUp,
-  ChevronLeft,
-  ChevronRight,
-  Copy,
-  Ellipsis,
-  ExternalLink,
-  Keyboard,
-  Monitor,
-  RefreshCw
-} from 'lucide-react-native'
-import { ActionSheetModal } from '../components/ActionSheetModal'
-import { useClipboardWriter } from '../platform/clipboard'
-import { openExternalLink } from '../platform/external-link'
+import { ArrowUp, ChevronLeft, Ellipsis, Keyboard, RefreshCw } from 'lucide-react-native'
 import type { BrowserPageInputQueue, BrowserTypingStep } from './browser-page-input-queue'
 import { useMobileBrowserLiveTyping } from './use-mobile-browser-live-typing'
 import { colors } from '../theme/mobile-theme'
@@ -32,10 +19,8 @@ import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { MobileBrowserAddressField } from './MobileBrowserAddressField'
 import { MobileBrowserKeyRow } from './MobileBrowserKeyRow'
 import { MobileBrowserLoadFailure } from './MobileBrowserLoadFailure'
-import {
-  MobileBrowserPointerModifiers,
-  type BrowserPointerModifier
-} from './MobileBrowserPointerModifiers'
+import type { BrowserPointerModifier } from './MobileBrowserPointerModifiers'
+import { MobileBrowserOptionsMenu } from './MobileBrowserOptionsMenu'
 import { MobileBrowserToolbarIconButton } from './MobileBrowserToolbarIconButton'
 import { buttonColor } from './mobile-browser-frame-state'
 import { mobileBrowserPaneStyles as styles } from './mobile-browser-pane-styles'
@@ -152,9 +137,7 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
   )
   const [showMenu, setShowMenu] = useState(false)
   const [showTextBox, setShowTextBox] = useState(false)
-  const clipboard = useClipboardWriter()
   const typing = useMobileBrowserLiveTyping(inputQueue, sendLiveInput)
-  const webUrl = /^https?:\/\//i.test(tab.url) ? tab.url : null
   function changePage(send: () => void | Promise<void>) {
     typing.blur()
     void inputQueue.enqueue(async () => {
@@ -426,63 +409,25 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
           </MobileBrowserToolbarIconButton>
         </View>
       </View>
-      <ActionSheetModal
-        visible={showMenu}
-        title="Browser"
-        actions={[
-          {
-            label: 'Forward',
-            icon: ChevronRight,
-            disabled: controlsDisabled || !tab.canGoForward,
-            onPress: () => changePage(goForward)
-          },
-          {
-            label: browserViewMode === 'mobile' ? 'Desktop site' : 'Mobile site',
-            icon: Monitor,
-            disabled: controlsDisabled,
-            onPress: () =>
-              changePage(() =>
-                selectBrowserViewMode(browserViewMode === 'mobile' ? 'web' : 'mobile')
-              )
-          },
-          {
-            label: 'Copy address',
-            icon: Copy,
-            disabled: !tab.url,
-            onPress: () => {
-              void clipboard.writeText(tab.url).then(
-                () => onToast('Address copied'),
-                () => onToast('Could not copy the address')
-              )
-            }
-          },
-          ...(webUrl
-            ? [
-                {
-                  label: 'Open in system browser',
-                  icon: ExternalLink,
-                  onPress: () => openExternalLink(webUrl)
-                }
-              ]
-            : []),
-          {
-            label: showTextBox ? 'Hide text box' : 'Send a block of text',
-            icon: Keyboard,
-            disabled: controlsDisabled,
-            onPress: () => {
-              typing.blur()
-              setShowTextBox(!showTextBox)
-            }
-          }
-        ]}
-        onClose={() => setShowMenu(false)}
-      >
-        <MobileBrowserPointerModifiers
+      {showMenu ? (
+        <MobileBrowserOptionsMenu
+          url={tab.url}
+          mode={browserViewMode}
+          canGoForward={tab.canGoForward}
           disabled={controlsDisabled}
-          selectedModifiers={pointerModifiers}
-          onToggle={togglePointerModifier}
+          showTextBox={showTextBox}
+          pointerModifiers={pointerModifiers}
+          onClose={() => setShowMenu(false)}
+          onForward={() => changePage(goForward)}
+          onSelectMode={(mode) => changePage(() => selectBrowserViewMode(mode))}
+          onToggleTextBox={() => {
+            typing.blur()
+            setShowTextBox(!showTextBox)
+          }}
+          onTogglePointerModifier={togglePointerModifier}
+          onToast={onToast}
         />
-      </ActionSheetModal>
+      ) : null}
     </View>
   )
 }
