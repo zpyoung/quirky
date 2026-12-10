@@ -111,27 +111,32 @@ export function composerSuggestionActions({
       editor.current?.focus()
       return
     }
-    if (item.source === 'local' && (item.command === 'plan' || item.command === 'default')) {
-      const typed = readNativeChatComposerDraft(draftScopeKey)
-      void pickInteractionMode(item.command).then((accepted) => {
-        if (accepted && readNativeChatComposerDraft(draftScopeKey).text === typed.text) {
-          dropTrigger()
+    if (item.source === 'local') {
+      const { command } = item
+      if (command === 'plan' || command === 'default') {
+        const typed = readNativeChatComposerDraft(draftScopeKey)
+        void pickInteractionMode(command).then((accepted) => {
+          if (accepted && readNativeChatComposerDraft(draftScopeKey).text === typed.text) {
+            dropTrigger()
+          }
+        })
+      } else {
+        dropTrigger()
+        if (command === 'switch') {
+          openPicker('harness')
+        } else if (command === 'stop') {
+          stop()
+        } else {
+          runPickerCommand(command, null)
         }
-      })
-      editor.current?.focus()
-      return
-    }
-    dropTrigger()
-    if (item.source === 'switch') {
-      harness?.switchTo(item.agent)
-    } else if (item.source === 'host') {
-      onRunCommand?.(item.command)
-    } else if (item.command === 'switch') {
-      openPicker('harness')
-    } else if (item.command === 'stop') {
-      stop()
+      }
     } else {
-      runPickerCommand(item.command, null)
+      dropTrigger()
+      if (item.source === 'switch') {
+        harness?.switchTo(item.agent)
+      } else {
+        onRunCommand?.(item.command)
+      }
     }
     editor.current?.focus()
   }

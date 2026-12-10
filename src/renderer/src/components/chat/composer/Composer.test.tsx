@@ -199,6 +199,18 @@ function press(target: HTMLElement, init: KeyboardEventInit & { keyCode?: number
 
 const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 80)))
 
+function deferSelectionChange() {
+  const dispatch = document.dispatchEvent.bind(document)
+  vi.spyOn(document, 'dispatchEvent').mockImplementation((event) => {
+    if (event.type === 'selectionchange') {
+      // Browsers deliver this after the CodeMirror update; Happy DOM fires it synchronously.
+      queueMicrotask(() => dispatch(event))
+      return true
+    }
+    return dispatch(event)
+  })
+}
+
 beforeEach(() => {
   setNativeChatComposerDraftStorageForTests(createMemoryNativeChatComposerDraftStorage())
 })
@@ -206,6 +218,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   clearNativeChatComposerDraftsForTests()
+  vi.restoreAllMocks()
 })
 
 describe('Fork commands', () => {
@@ -250,6 +263,7 @@ describe('Fork commands', () => {
   })
 
   it('forks from the keyboard picker while a source send is still settling', async () => {
+    deferSelectionChange()
     const sent = Promise.withResolvers<boolean>()
     const run = vi.fn(async () => true)
     const { onSubmit, content } = setup({ fork: { ...offered, run }, working: true, queue })
@@ -350,6 +364,7 @@ describe('Composer picker commands', () => {
         entry === 'typed' ? '/plan' : ''
       )
       if (entry === 'picker') {
+        deferSelectionChange()
         replaceAsTyped(editorView(content), '/pla')
       }
       await act(async () =>
