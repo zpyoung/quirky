@@ -62,7 +62,7 @@ export type StructuredAgentSessionLaunchIntent = {
   params: StructuredAgentSessionCreateParams
   createMessageSupport?: boolean
   createPrepared?: true
-  prepareCreate?: () => Promise<void>
+  prepareCreate?: () => void | Promise<void>
   beforeCreate?: () => boolean
   /** Present only while a draft chat waits for its first send. */
   createGate?: StructuredLaunchCreateGate

@@ -140,7 +140,11 @@ export async function launchStructuredAgentSession(
     }
     if (!intent.createPrepared) {
       intent.createMessageSupport = supported
-      await intent.prepareCreate?.()
+      // Synchronous preparation must reach the source check before yielding to launch joiners.
+      const preparation = intent.prepareCreate?.()
+      if (preparation) {
+        await preparation
+      }
       intent.createPrepared = true
     }
   }
