@@ -190,6 +190,26 @@ export function initializeMainProcessRuntime(): QuirkyRuntimeService {
   browserManager.setBrowserGuestStateChangedListener((worktreeId) => {
     runtime.notifyMobileSessionTabsChanged(worktreeId)
   })
+  browserManager.setOffscreenTabActions({
+    open: ({ worktreeId, profileId, url, pairedDeviceId }) => {
+      void runtime
+        .browserTabCreate(
+          {
+            worktree: `id:${worktreeId}`,
+            url,
+            ...(profileId ? { profileId } : {}),
+            activate: pairedDeviceId !== undefined,
+            navigation: 'caller'
+          },
+          { opensPageLink: true, pairedDeviceId }
+        )
+        .catch((error: unknown) =>
+          console.warn('[browser] failed to open a server page link', error)
+        )
+    },
+    showPopup: (worktreeId, browserPageId, pairedDeviceId) =>
+      runtime.showServerPagePopupToClient(worktreeId, browserPageId, pairedDeviceId)
+  })
   browserSessionRegistry.onProfilesChanged = () => runtime.notifyBrowserProfilesChanged()
   return runtime
 }

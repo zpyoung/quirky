@@ -5,7 +5,7 @@ import type {
 import type { AgentSessionSendResult } from '../../../shared/agent-session-wire'
 import { isQueuedAgentJournalSubmission } from '../../../shared/agent-session-queued-submission'
 import type { AgentSessionJournal } from '../agent-session-journal/journal-store'
-import { isStructuredAgentSessionCommandTurnId } from './structured-agent-session-command-turn'
+import { isStructuredAgentSessionCommandTurnId } from '../../../shared/structured-agent-session-command-turn-identity'
 
 /** What a settlement read needs: the journal's sends and position, and the live generation's
  *  running turn as the host's projection reads it (`structuredAgentSessionCurrentWork`), so a send

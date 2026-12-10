@@ -1,9 +1,16 @@
-import type { Dispatch, MutableRefObject, RefObject, SetStateAction } from 'react'
+import {
+  useCallback,
+  type Dispatch,
+  type MutableRefObject,
+  type RefObject,
+  type SetStateAction
+} from 'react'
 import {
   BrowserPageFeedbackBadge,
   type BrowserPageFeedbackBadgeHandle
 } from './browser-page-feedback-badge'
 import { BrowserLinkStatusBubble } from './browser-link-status-bubble'
+import { useBrowserAgentCursor } from '../agent-cursor/use-browser-agent-cursor'
 import type {
   BrowserCertificateFailure,
   BrowserLoadError,
@@ -17,15 +24,17 @@ import BrowserFind from './BrowserFind'
 import { BrowserNewTabPage } from '../new-tab/BrowserNewTabPage'
 import { BrowserGuestAnnotateOverlays } from '../annotate/browser-guest-annotate-overlays'
 import type { MarkupModeController } from '../annotate/useMarkupMode'
+import type { BrowserAnnotatePaletteController } from '../annotate/use-browser-annotate-palette'
 import type { GrabModeHook } from '../annotate/useGrabMode'
 import type { BrowserOverlayViewport } from '../describe-page/browser-annotation-geometry'
 import { retryBrowserTabLoad } from '../describe-page/browser-page-url-display'
 import type { BrowserTabPageState } from '../describe-page/browser-page-types'
-import type { useBrowserPageAnnotationSend } from '../annotate/use-browser-page-annotation-send'
-import type { useBrowserPageGrabAnnotations } from '../annotate/use-browser-page-grab-annotations'
+import type { BrowserPageAnnotationSend } from '../annotate/use-browser-page-annotation-send'
+import type { BrowserPageGrabAnnotations } from '../annotate/use-browser-page-grab-annotations'
 
 export function BrowserPageViewportOverlays({
   markup,
+  palette,
   feedbackBadgeRef,
   findOpen,
   setFindOpen,
@@ -42,13 +51,16 @@ export function BrowserPageViewportOverlays({
   navigateToUrl,
   containerRef,
   markupPortalContainer,
+  markupControlsContainer,
   browserOverlayViewport,
   worktreeId,
+  importProfileId,
   grab,
   annotationSend,
   grabAnnotations
 }: {
   markup: MarkupModeController
+  palette?: BrowserAnnotatePaletteController
   feedbackBadgeRef: RefObject<BrowserPageFeedbackBadgeHandle | null>
   findOpen: boolean
   setFindOpen: Dispatch<SetStateAction<boolean>>
@@ -65,22 +77,30 @@ export function BrowserPageViewportOverlays({
   navigateToUrl: (url: string) => void
   containerRef: RefObject<HTMLDivElement | null>
   markupPortalContainer: HTMLDivElement | null
+  markupControlsContainer: HTMLDivElement | null
   browserOverlayViewport: BrowserOverlayViewport
   worktreeId: string
+  importProfileId: string | null
   grab: GrabModeHook
-  annotationSend: ReturnType<typeof useBrowserPageAnnotationSend>
-  grabAnnotations: ReturnType<typeof useBrowserPageGrabAnnotations>
+  annotationSend: BrowserPageAnnotationSend
+  grabAnnotations: BrowserPageGrabAnnotations
 }): React.JSX.Element {
+  const getAgentCursorHost = useCallback(() => containerRef.current, [containerRef])
+  useBrowserAgentCursor(browserTab.id, webviewRef, getAgentCursorHost)
   return (
     <>
       <BrowserGuestAnnotateOverlays
         markup={markup}
+        palette={palette}
+        findOpen={findOpen}
+        toolTargetId={browserTab.id}
         grab={grab}
         annotationSend={annotationSend}
         grabAnnotations={grabAnnotations}
         markupPortalContainer={markupPortalContainer}
+        markupControlsContainer={markupControlsContainer}
         containerRef={containerRef}
-        webviewRef={webviewRef}
+        guestSurfaceRef={webviewRef}
         browserOverlayViewport={browserOverlayViewport}
         worktreeId={worktreeId}
         currentUrl={browserTab.url}
@@ -116,7 +136,13 @@ export function BrowserPageViewportOverlays({
           }}
         />
       ) : null}
-      {isBlankTab ? <BrowserNewTabPage worktreeId={worktreeId} onOpenUrl={navigateToUrl} /> : null}
+      {isBlankTab ? (
+        <BrowserNewTabPage
+          worktreeId={worktreeId}
+          onOpenUrl={navigateToUrl}
+          importProfileId={importProfileId}
+        />
+      ) : null}
     </>
   )
 }

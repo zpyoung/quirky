@@ -233,18 +233,20 @@ vi.mock('./middle-button-default-guard', () => ({
   preventMiddleButtonDefault: vi.fn()
 }))
 
-const useAppStoreExport = (selector: (state: typeof storeState) => unknown) => selector(storeState)
-useAppStoreExport.getState = () => ({
-  unifiedTabsByWorktree: {
-    'wt-1': [{ id: 'terminal-tab-1', groupId: 'group-1' }]
-  },
-  groupsByWorktree: {
-    'wt-1': [{ id: 'group-1', tabOrder: ['terminal-tab-1', 'tab-2'] }]
-  }
-})
-
 vi.mock('@/store', () => ({
-  useAppStore: useAppStoreExport
+  useAppStore: Object.assign(
+    (selector: (state: typeof storeState) => unknown) => selector(storeState),
+    {
+      getState: () => ({
+        unifiedTabsByWorktree: {
+          'wt-1': [{ id: 'terminal-tab-1', groupId: 'group-1' }]
+        },
+        groupsByWorktree: {
+          'wt-1': [{ id: 'group-1', tabOrder: ['terminal-tab-1', 'tab-2'] }]
+        }
+      })
+    }
+  )
 }))
 
 type ReactElementLike = {

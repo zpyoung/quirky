@@ -25,6 +25,7 @@ import {
 import { isDocPreviewSession } from '../browser/doc-preview-protocol'
 import { registerHostFrameNavigationGuard } from './host-frame-navigation-guard'
 import { installPrivilegedWindowNavigationPolicy } from './privileged-window-navigation'
+import { installBrowserJavaScriptDialogs } from '../browser/browser-javascript-dialogs'
 
 /**
  * Why a separate admission rule: `normalizeBrowserNavigationUrl` answers only for
@@ -103,7 +104,8 @@ export function installMainWindowWebviewSecurity(mainWindow: BrowserWindow): voi
       webPreferences.additionalArguments = [BROWSER_TAB_SCROLLBARS_ARGUMENT]
     }
     webPreferences.nodeIntegration = false
-    webPreferences.nodeIntegrationInSubFrames = false
+    // Iframes need the passkey watch; sandboxed and without Node, it only runs the preloads per frame.
+    webPreferences.nodeIntegrationInSubFrames = !isDocPreviewAttach
     webPreferences.enableBlinkFeatures = ''
     webPreferences.disableBlinkFeatures = ''
     webPreferences.webSecurity = true
@@ -131,6 +133,7 @@ export function installMainWindowWebviewSecurity(mainWindow: BrowserWindow): voi
     // Why: attach guest popup/nav policy at creation; waiting for renderer registration races target=_blank/early redirects past it.
     browserManager.attachGuestPolicies(guest)
     trackBrowserGuestNativeTheme(guest)
+    installBrowserJavaScriptDialogs(guest, () => browserManager.resolvePagePromptTarget(guest))
     // Why: route guests override the generic popup fallback and stay blank until exact main-owned registration.
     browserRouteWebContentsRegistry.attachGuest(guest)
     // Why: the session proxy cannot stop WebRTC UDP; only the per-contents policy does.

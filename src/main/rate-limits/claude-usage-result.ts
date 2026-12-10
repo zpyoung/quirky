@@ -34,3 +34,7 @@ export function claudeUsageUnavailable(): ProviderRateLimits {
     attemptedSources: []
   })
 }
+
+export function claudeOAuthUsageDisabledResult(): ProviderRateLimits {
+  return makeClaudeUsageResult('unavailable', 'Claude usage polling is off.', {})
+}

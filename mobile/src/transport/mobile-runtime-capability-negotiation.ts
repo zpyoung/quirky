@@ -14,13 +14,14 @@ type CapabilityRequest = (method: string, params: unknown) => Promise<RpcRespons
  * unavailable, proceed. Rejects for the unsent case alone.
  */
 export async function settleMobileRuntimeCapabilities(
-  sendRequest: CapabilityRequest
+  sendRequest: CapabilityRequest,
+  clientHostedRows = false
 ): Promise<void> {
   let response: RpcResponse
   try {
     response = await sendRequest(
       MOBILE_RUNTIME_CLIENT_CAPABILITY_UPDATE_METHOD,
-      mobileRuntimeClientCapabilityUpdateParams()
+      mobileRuntimeClientCapabilityUpdateParams(clientHostedRows)
     )
   } catch (error) {
     if (!isRpcDeliveryUnknown(error)) {
@@ -36,11 +37,19 @@ export async function settleMobileRuntimeCapabilities(
 
 export function negotiateMobileRuntimeCapabilities(args: {
   sendRequest: CapabilityRequest
+  readClientHostedRows?: () => boolean
   current: () => boolean
   onReady: () => void
   onFailure: () => void
 }): void {
-  void settleMobileRuntimeCapabilities(args.sendRequest)
+  const settleLatest = async (): Promise<void> => {
+    let clientHostedRows: boolean
+    do {
+      clientHostedRows = args.readClientHostedRows?.() ?? false
+      await settleMobileRuntimeCapabilities(args.sendRequest, clientHostedRows)
+    } while (args.current() && (args.readClientHostedRows?.() ?? false) !== clientHostedRows)
+  }
+  void settleLatest()
     .then(() => {
       if (args.current()) {
         args.onReady()

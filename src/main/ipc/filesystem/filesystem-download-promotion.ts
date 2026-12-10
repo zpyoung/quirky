@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { link, open, rename, rm, stat } from 'node:fs/promises'
+import { link, open, rename, rm, stat, type FileHandle } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { isENOENT } from '../filesystem-path-containment'
 
@@ -36,30 +36,80 @@ export async function inspectDownloadDestination(
   }
 }
 
-const HARD_LINK_UNSUPPORTED = ['EPERM', 'ENOTSUP', 'EOPNOTSUPP', 'ENOSYS', 'EXDEV']
-const COPY_CHUNK_BYTES = 256 * 1024
+export async function promoteDownloadedFile(
+  tempPath: string,
+  destinationPath: string,
+  destinationExisted: boolean
+): Promise<void> {
+  if (destinationExisted) {
+    // The save dialog approved replacement. A single same-volume rename needs no rollback.
+    await rename(tempPath, destinationPath)
+    return
+  }
+  await promoteDownloadedFileWithoutOverwrite(tempPath, destinationPath)
+}
 
-async function copyIntoNewDestination(tempPath: string, destinationPath: string): Promise<void> {
+const HARD_LINK_UNAVAILABLE = ['EPERM', 'ENOTSUP', 'EOPNOTSUPP', 'ENOSYS', 'EXDEV', 'EMLINK']
+const PROMOTION_COPY_CHUNK_BYTES = 1024 * 1024
+
+export async function promoteDownloadedFileWithoutOverwrite(
+  tempPath: string,
+  destinationPath: string,
+  nextFreePath?: () => Promise<string>,
+  signal?: AbortSignal
+): Promise<string> {
+  let target = destinationPath
+  let hardLinks = true
+  let collisions = 0
+  while (collisions < 8) {
+    signal?.throwIfAborted()
+    try {
+      await (hardLinks ? link(tempPath, target) : copyIntoNewFile(tempPath, target))
+    } catch (error) {
+      const code = error instanceof Error && 'code' in error ? error.code : undefined
+      if (hardLinks && typeof code === 'string' && HARD_LINK_UNAVAILABLE.includes(code)) {
+        hardLinks = false
+        continue
+      }
+      if (code !== 'EEXIST') {
+        throw error
+      }
+      if (!nextFreePath) {
+        throw new Error('Destination file appeared before download completed', { cause: error })
+      }
+      collisions += 1
+      if (collisions < 8) {
+        target = await nextFreePath()
+      }
+      continue
+    }
+    await cleanupLocalTransferPath(tempPath)
+    return target
+  }
+  throw new Error('Could not choose a unique file name in Downloads.')
+}
+
+async function copyIntoNewFile(tempPath: string, destinationPath: string): Promise<void> {
   const source = await open(tempPath, 'r')
   try {
-    const destination = await open(destinationPath, 'wx')
+    const target = await open(destinationPath, 'wx')
     try {
       try {
-        const buffer = Buffer.allocUnsafe(COPY_CHUNK_BYTES)
+        const buffer = Buffer.allocUnsafe(PROMOTION_COPY_CHUNK_BYTES)
         for (;;) {
-          const { bytesRead } = await source.read(buffer)
+          const { bytesRead } = await source.read(buffer, 0, buffer.length, null)
           if (bytesRead === 0) {
             break
           }
-          await destination.writeFile(buffer.subarray(0, bytesRead))
+          await writeDownloadBytes(target, buffer.subarray(0, bytesRead))
         }
       } catch (error) {
-        await destination.close().catch(() => {})
+        await target.close().catch(() => {})
         throw error
       }
-      await destination.close()
+      await syncAndCloseDownloadFile(target)
     } catch (error) {
-      // Never unlink or rename this path on failure: another app can replace it during the copy.
+      // The path may now name another app's file; never undo a claim by path.
       const reason = error instanceof Error ? error.message : String(error)
       throw new Error(
         `Saving to ${destinationPath} stopped partway (${reason}). An incomplete file may be left there.`,
@@ -71,40 +121,29 @@ async function copyIntoNewDestination(tempPath: string, destinationPath: string)
   }
 }
 
-export async function promoteDownloadedFile(
-  tempPath: string,
-  destinationPath: string,
-  destinationExisted: boolean
+export async function writeDownloadBytes(
+  file: FileHandle,
+  bytes: Uint8Array,
+  signal?: AbortSignal
 ): Promise<void> {
-  if (destinationExisted) {
-    // The save dialog approved replacement. A single same-volume rename needs no rollback.
-    await rename(tempPath, destinationPath)
-    return
+  for (let offset = 0; offset < bytes.length;) {
+    signal?.throwIfAborted()
+    const { bytesWritten } = await file.write(bytes, offset, bytes.length - offset)
+    if (bytesWritten === 0) {
+      throw new Error('Writing the downloaded file made no progress.')
+    }
+    offset += bytesWritten
   }
+}
 
+export async function syncAndCloseDownloadFile(file: FileHandle): Promise<void> {
   try {
-    try {
-      await link(tempPath, destinationPath)
-    } catch (error) {
-      // Exclusive create is the only fallback that cannot clobber a new destination.
-      if (
-        error instanceof Error &&
-        'code' in error &&
-        typeof error.code === 'string' &&
-        HARD_LINK_UNSUPPORTED.includes(error.code)
-      ) {
-        await copyIntoNewDestination(tempPath, destinationPath)
-      } else {
-        throw error
-      }
-    }
+    await file.sync()
   } catch (error) {
-    if (error instanceof Error && 'code' in error && error.code === 'EEXIST') {
-      throw new Error('Destination file appeared before download completed', { cause: error })
-    }
+    await file.close().catch(() => {})
     throw error
   }
-  await cleanupLocalTransferPath(tempPath)
+  await file.close()
 }
 
 export type DownloadFileResult = { canceled: true } | { canceled: false; destinationPath: string }

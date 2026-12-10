@@ -7,6 +7,7 @@ import {
   boundRemoteCliBrowserWork,
   captureRemoteCliBrowserRevocation,
   resolveRemoteCliBrowserScopeSelector,
+  remoteCliBrowserScopeController,
   runInRemoteCliBrowserScope
 } from '../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
 import {
@@ -59,9 +60,15 @@ function request(overrides: Partial<DesktopBrowserBridgeRequest>): DesktopBrowse
 function deps(overrides: Partial<DesktopBrowserBridgeExecutorDeps> = {}) {
   const audit: DesktopBrowserBridgeAuditEntry[] = []
   const driven: string[] = []
-  const dispatched: { method: string; params: Record<string, unknown>; scopeProbe: unknown }[] = []
+  const dispatched: {
+    method: string
+    params: Record<string, unknown>
+    scopeProbe: unknown
+    controller: unknown
+  }[] = []
   const value: DesktopBrowserBridgeExecutorDeps = {
     environmentId: 'env-host',
+    targetId: 'ssh-host',
     hostLabel: 'sandbox',
     resolveWorkspace: rendererScope,
     worktreeIdForPage: (page) => MOUNTED_PAGE_OWNERS[page] ?? null,
@@ -73,7 +80,7 @@ function deps(overrides: Partial<DesktopBrowserBridgeExecutorDeps> = {}) {
       const scopeProbe = await resolveRemoteCliBrowserScopeSelector(`id:${LOCAL_WORKSPACE}`)?.catch(
         (error: Error) => error.message
       )
-      dispatched.push({ method, params, scopeProbe })
+      dispatched.push({ method, params, scopeProbe, controller: remoteCliBrowserScopeController() })
       return { id: 'x', ok: true, result: { done: true }, _meta: { runtimeId: 'desktop' } }
     },
     audit: (entry) => audit.push(entry),
@@ -100,7 +107,8 @@ describe('executeDesktopBrowserBridgeRequest', () => {
       {
         method: 'browser.goto',
         params: { url: 'https://example.com/path?token=secret', worktree: `id:${HOST_WORKSPACE}` },
-        scopeProbe: 'An SSH host can only reach browser tabs in its own workspaces.'
+        scopeProbe: 'An SSH host can only reach browser tabs in its own workspaces.',
+        controller: { targetId: 'ssh-host', hostLabel: 'sandbox' }
       }
     ])
     // The audit names the origin only: query strings can carry credentials.
@@ -196,16 +204,12 @@ describe('executeDesktopBrowserBridgeRequest', () => {
   it.each([
     'browser.cookie.get',
     'browser.cookie.set',
-    'browser.upload',
-    'browser.download',
-    'browser.pdf',
     'browser.exec',
     'browser.clipboardRead',
     'browser.clipboardWrite',
     'browser.profileImportFromBrowser',
     'browser.tabSetProfile',
     'browser.certificate.proceed',
-    'browser.storage.local.get',
     'browser.setCredentials',
     'browser.clientHost.attach',
     'terminal.send',
@@ -230,7 +234,7 @@ describe('executeDesktopBrowserBridgeRequest', () => {
     expect(dispatched).toEqual([])
   })
 
-  it('creates a tab only with the host’s url and workspace, never its profile, group, page id or focus', async () => {
+  it('keeps explicit tab focus without taking the host’s chosen group or page id', async () => {
     const { value, dispatched } = deps()
 
     await executeDesktopBrowserBridgeRequest(
@@ -241,7 +245,6 @@ describe('executeDesktopBrowserBridgeRequest', () => {
           url: 'https://example.com',
           worktree: `id:${HOST_WORKSPACE}`,
           page: 'local-page',
-          profileId: 'work-profile',
           targetGroupId: 'local-group',
           activate: true,
           navigation: 'caller',
@@ -253,9 +256,29 @@ describe('executeDesktopBrowserBridgeRequest', () => {
 
     expect(dispatched[0]?.params).toEqual({
       url: 'https://example.com',
-      worktree: `id:${HOST_WORKSPACE}`
+      worktree: `id:${HOST_WORKSPACE}`,
+      activate: true
     })
   })
+
+  it.each([{ split: 'right' }, { profileId: 'work-profile' }])(
+    'refuses a tab placement request the host cannot control: %j',
+    async (placement) => {
+      const { value, dispatched } = deps()
+
+      const outcome = await executeDesktopBrowserBridgeRequest(
+        request({
+          method: 'browser.tabCreate',
+          workspaceId: HOST_WORKSPACE,
+          params: { url: 'https://example.com', worktree: `id:${HOST_WORKSPACE}`, ...placement }
+        }),
+        value
+      )
+
+      expect(outcome).toMatchObject({ ok: false, error: { code: 'invalid_argument' } })
+      expect(dispatched).toEqual([])
+    }
+  )
 
   it('returns the desktop’s own error unchanged and audits the failure', async () => {
     const { value, audit } = deps({
@@ -385,6 +408,8 @@ describe('executeDesktopBrowserBridgeRequest', () => {
     'Super+v',
     'Shift+Insert',
     'Shift+Ins',
+    'Ins+Shift',
+    'v+Meta',
     'Control+Shift+V',
     'Alt+Meta+v'
   ])('refuses the paste chord %s', async (key) => {
@@ -445,39 +470,13 @@ describe('executeDesktopBrowserBridgeRequest', () => {
     expect(dispatched).toEqual([])
   })
 
-  it.each([
-    ['browser.find', { locator: 'text', value: 'Continue', action: '--cdp', text: '9222' }],
-    ['browser.click', { element: '--cdp=9222' }],
-    ['browser.select', { element: 'e1', value: ' --session=other' }],
-    ['browser.wait', { selector: '-e' }],
-    ['browser.type', { input: '--cdp=9222' }],
-    ['browser.keyboardInsertText', { text: `${'a'.repeat(8 * 1024)}--cdp=9222` }]
-  ])(
-    'refuses %s with an option-like value an SSH host could use to repoint agent-browser',
-    async (method, extra) => {
-      const { value, dispatched } = deps()
-
-      const outcome = await executeDesktopBrowserBridgeRequest(
-        request({
-          method,
-          workspaceId: HOST_WORKSPACE,
-          params: { ...extra, worktree: `id:${HOST_WORKSPACE}` }
-        }),
-        value
-      )
-
-      expect(outcome).toMatchObject({ ok: false, error: { code: 'invalid_argument' } })
-      expect(dispatched).toEqual([])
-    }
-  )
-
-  it('lets dashes through where they never reach agent-browser argv, or sit mid-text', async () => {
+  it('passes option-like text from a host through to the browser', async () => {
     const { value, dispatched } = deps()
 
     for (const [method, extra] of [
       ['browser.eval', { expression: '-1 + 2' }],
       ['browser.fill', { element: 'e1', value: '-5' }],
-      ['browser.type', { input: 'a - b --c' }]
+      ['browser.type', { input: '--help' }]
     ] as const) {
       await executeDesktopBrowserBridgeRequest(
         request({

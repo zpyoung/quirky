@@ -19,16 +19,50 @@ afterEach(async () => {
   await Promise.all(guestAborts.splice(0).map((abort) => abort()))
 })
 
-async function createGuest(targetIsRoot = false) {
+async function createGuest(
+  placement: 'body' | 'root' | 'shadow' | 'slotted' | 'shadowFrame' = 'body'
+) {
   const { Window } = await import('happy-dom')
   const window = new Window({ width: 1000, height: 800 })
   guestAborts.push(() => window.happyDOM.abort())
   const document = window.document
-  const scroller = document.createElement('div')
-  const target = targetIsRoot ? document.documentElement : document.createElement('section')
-  if (!targetIsRoot) {
+  const frame = placement === 'shadowFrame' ? document.createElement('iframe') : null
+  const shadowHost = document.createElement('div')
+  document.body.appendChild(shadowHost)
+  let targetDocument = document
+  if (frame) {
+    frame.srcdoc = '<!doctype html><body></body>'
+    frame.style.cssText = 'width:200px;height:400px;border:4px solid;padding:6px;'
+    frame.getBoundingClientRect = () => new window.DOMRect(100, 50, 440, 840)
+    shadowHost.attachShadow({ mode: 'open' }).appendChild(frame)
+    const childDocument = frame.contentDocument
+    const child = childDocument?.defaultView
+    if (!child || !childDocument) {
+      throw new Error('Missing srcdoc document')
+    }
+    // Happy DOM does not expose the owning iframe on its child window.
+    Object.defineProperty(child, 'frameElement', { value: frame })
+    child.innerWidth = 200
+    child.innerHeight = 400
+    targetDocument = childDocument
+  }
+  const scroller = targetDocument.createElement('div')
+  const target =
+    placement === 'root' ? document.documentElement : targetDocument.createElement('section')
+  if (placement === 'body' || placement === 'shadow') {
     scroller.appendChild(target)
-    document.body.appendChild(scroller)
+    const container =
+      placement === 'shadow' ? shadowHost.attachShadow({ mode: 'open' }) : document.body
+    container.appendChild(scroller)
+  } else if (placement === 'slotted') {
+    // A light-DOM element slotted into a component's own scroll container.
+    const slot = scroller.appendChild(document.createElement('slot'))
+    shadowHost.attachShadow({ mode: 'open' }).appendChild(scroller)
+    shadowHost.appendChild(target)
+    // happy-dom has no slot assignment.
+    Object.defineProperty(target, 'assignedSlot', { value: slot })
+  } else if (frame) {
+    targetDocument.body.appendChild(scroller).appendChild(target)
   }
   let targetRect: Rect = { x: 40, y: 300, width: 120, height: 30 }
   const contentSize = { width: 120, height: 30 }
@@ -55,6 +89,11 @@ async function createGuest(targetIsRoot = false) {
   const context = {
     window,
     document,
+    Node: window.Node,
+    Element: window.Element,
+    NodeFilter: window.NodeFilter,
+    HTMLIFrameElement: window.HTMLIFrameElement,
+    AbortController: window.AbortController,
     requestAnimationFrame: (callback: () => void) => frames.push(callback),
     cancelAnimationFrame: () => {},
     ResizeObserver: class {
@@ -163,7 +202,7 @@ describe('annotation viewport bridge live target', () => {
   })
 
   it('keeps a selected document root on outer-box observation', async () => {
-    const guest = await createGuest(true)
+    const guest = await createGuest('root')
     guest.target.setAttribute(BROWSER_GRAB_SELECTED_ATTRIBUTE, 'selection-1')
     guest.install(true)
     guest.flushFrames()
@@ -206,6 +245,47 @@ describe('annotation viewport bridge live target', () => {
     guest.scroller.dispatchEvent(new guest.window.Event('scroll'))
     guest.flushFrames()
     expect(guest.lastReport()?.target).toEqual({ x: 40, y: 120, width: 120, height: 30 })
+  })
+
+  it.each(['shadow', 'slotted'] as const)(
+    'tracks a %s target through scroll inside the shadow root',
+    async (placement) => {
+      const guest = await createGuest(placement)
+      guest.target.setAttribute(BROWSER_GRAB_SELECTED_ATTRIBUTE, 'selection-1')
+      guest.install(true)
+      guest.flushFrames()
+      expect(guest.lastReport()?.target).toEqual({ x: 40, y: 300, width: 120, height: 30 })
+
+      guest.moveTarget({ x: 40, y: 120, width: 120, height: 30 })
+      guest.scroller.dispatchEvent(new guest.window.Event('scroll'))
+      guest.flushFrames()
+      expect(guest.lastReport()?.target).toEqual({ x: 40, y: 120, width: 120, height: 30 })
+    }
+  )
+
+  it('follows a framed target inside an open shadow root and anchors it to the frame edge when clipped', async () => {
+    const guest = await createGuest('shadowFrame')
+    guest.target.setAttribute(BROWSER_GRAB_SELECTED_ATTRIBUTE, 'selection-1')
+    guest.install(true)
+    guest.flushFrames()
+    expect(guest.lastReport()?.target).toEqual({ x: 200, y: 670, width: 240, height: 60 })
+
+    guest.moveTarget({ x: 40, y: -10, width: 120, height: 30 })
+    guest.scroller.dispatchEvent(new guest.window.Event('scroll'))
+    guest.flushFrames()
+    expect(guest.lastReport()?.target).toEqual({ x: 200, y: 70, width: 240, height: 40 })
+
+    guest.moveTarget({ x: 40, y: -50, width: 120, height: 30 })
+    guest.scroller.dispatchEvent(new guest.window.Event('scroll'))
+    guest.flushFrames()
+    expect(guest.lastReport()?.target).toEqual({ x: 200, y: 70, width: 240, height: 0 })
+
+    // The still-connected node cannot carry the live target into a different document.
+    const document = guest.window.document
+    document.body.appendChild(document.adoptNode(guest.target))
+    guest.window.dispatchEvent(new guest.window.Event('scroll'))
+    guest.flushFrames()
+    expect(guest.lastReport()?.target).toBeUndefined()
   })
 
   it('ignores an earlier page-owned selection marker', async () => {

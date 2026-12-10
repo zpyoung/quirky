@@ -8,6 +8,7 @@ import type { TuiAgent } from '../../../shared/tui-agent'
 import { isTuiAgent } from '../../../shared/tui-agent-config'
 import { isAgentStatusHooksEnabled } from '../../agent-hooks/managed-agent-hook-controls'
 import { ensureCodexStateDbBackfillRecoveryStarted } from '../../codex/codex-state-db-backfill-recovery'
+import { resolveCodexTerminalAutoRoute } from '../../codex-accounts/codex-terminal-auto-route'
 import type { CodexSessionResumePreparation } from '../../codex/codex-session-resume-home'
 import type { CodexAccountSelectionTarget } from '../../codex-accounts/runtime-selection'
 import { isSafePtySessionId } from '../../daemon/pty-session-id'
@@ -57,6 +58,7 @@ export type PtySpawnHostEnv = {
   baseEnv: Record<string, string> | undefined
   env: Record<string, string> | undefined
   selectedCodexHomePath: string | null
+  codexAutoFromAccountId?: string
   codexResumeHomeSelected: boolean
   skipCodexHomeEnv: boolean
   stripInheritedQuirkyCodexHome: boolean
@@ -82,6 +84,8 @@ type PtySpawnHostEnvArgs = {
   mintedSessionId: boolean
   /** An account-switch restart resumes onto the selected account; only the window has one. */
   resumeOnSelectedAccount: boolean
+  hostOwnedFreshLaunch?: boolean
+  signal?: AbortSignal
   /** TEMPORARY (row 7 removes it): the host builds no host env for an empty id; the window refuses it. */
   emptySessionIdSkipsHostEnv: boolean
   requestedAgentTeamsPath: string | undefined
@@ -154,6 +158,40 @@ export async function resolvePtySpawnHostEnv(args: PtySpawnHostEnvArgs): Promise
   if (launchesCodex && selectedCodexHomePath) {
     await ensureCodexStateDbBackfillRecoveryStarted(selectedCodexHomePath)
   }
+  const getSettings = deps.getSettings
+  const settingsBeforeAutoRoute = getSettings?.()
+  const autoRoute =
+    args.hostOwnedFreshLaunch &&
+    !args.preAdopted &&
+    !args.callerNamedSession &&
+    !args.resumeProviderSession &&
+    !args.resumeOnSelectedAccount &&
+    target.runtime === 'host' &&
+    launchesCodex &&
+    selectedCodexHomePath &&
+    getSettings
+      ? await resolveCodexTerminalAutoRoute({
+          command: launchCommand,
+          launchEnv: baseEnv,
+          cwd: args.cwd,
+          selectedHome: selectedCodexHomePath,
+          getSettings,
+          signal: args.signal
+        })
+      : null
+  if (autoRoute) {
+    selectedCodexHomePath = autoRoute.homePath
+  } else if (
+    args.hostOwnedFreshLaunch &&
+    launchesCodex &&
+    getSettings?.() !== settingsBeforeAutoRoute
+  ) {
+    // Honor a manual choice made while the quota reads were pending.
+    selectedCodexHomePath = getCompatibleSelectedCodexHomePath(
+      target,
+      await selectLaunchCodexHome()
+    )
+  }
   args.mark?.('codex_home')
   const isWsl = shouldSkipCodexHomeEnvForWindowsShell(args.shellOverride, args.cwd)
   const skipCodexHomeEnv = args.isDaemonHostSpawn && isWsl && !selectedCodexHomePath
@@ -164,6 +202,7 @@ export async function resolvePtySpawnHostEnv(args: PtySpawnHostEnvArgs): Promise
     baseEnv,
     env: baseEnv,
     selectedCodexHomePath,
+    ...(autoRoute ? { codexAutoFromAccountId: autoRoute.fromAccountId } : {}),
     codexResumeHomeSelected: Boolean(
       codexResumeHome && codexHomePathsEqual(selectedCodexHomePath, codexResumeHome.codexHomePath)
     ),

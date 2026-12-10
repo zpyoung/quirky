@@ -1,5 +1,7 @@
+import type { RpcContext } from './rpc/core'
 import type { BrowserScreencastResult, RuntimeBrowserDriverState } from '../../shared/runtime-types'
 import { BrowserError } from '../browser/browser-error'
+import { revokeBrowserViewerFilesForPage } from '../browser/browser-viewer-files'
 import {
   resolveBrowserDriverAfterMobileRelease,
   screencastSubscriberDrivesAsMobile,
@@ -39,6 +41,28 @@ export class RuntimeBrowserScreencastController {
     }
   }
 
+  publishDriver(browserPageId: string, driver: RuntimeBrowserDriverState): void {
+    if (driver.kind === 'mobile') {
+      revokeBrowserViewerFilesForPage(browserPageId)
+    }
+    for (const subscription of this.activeByPage.get(browserPageId) ?? []) {
+      subscription.viewer?.emitDriver(driver)
+    }
+  }
+
+  reclaimForViewer(browserPageId: string, subscriptionId: string, pairedDeviceId: string): boolean {
+    for (const { viewer } of this.activeByPage.get(browserPageId) ?? []) {
+      if (viewer?.subscriptionId === subscriptionId && viewer.pairedDeviceId === pairedDeviceId) {
+        if (this.deps.getDriver(browserPageId).kind === 'mobile') {
+          this.deps.setDriver(browserPageId, { kind: 'desktop' })
+          this.cancelMobilePage(browserPageId, true)
+        }
+        return true
+      }
+    }
+    return false
+  }
+
   getRemoteViewerPages(): string[] {
     return Array.from(this.remoteViewerPages)
   }
@@ -62,7 +86,9 @@ export class RuntimeBrowserScreencastController {
       connectionId?: string
       pairedDeviceId?: string
       clientKind?: 'mobile' | 'runtime'
+      clientCapabilities?: readonly string[]
       sendBinary?: RpcBinarySender
+      registerBinaryMessageHandler?: RpcContext['registerBinaryMessageHandler']
       signal?: AbortSignal
       emit: (result: BrowserScreencastResult) => void
     }
@@ -126,11 +152,24 @@ export class RuntimeBrowserScreencastController {
     this.activeByConnection.set(connectionKey, { cancel, done: activeDone, connectionKey })
     options.signal?.addEventListener('abort', abortScreencast, { once: true })
     try {
-      screencast = await this.deps.getCommands().browserScreencast(params, {
-        sendBinary: sendBinaryAfterReady,
-        emit: options.emit,
-        pairedDeviceId: options.pairedDeviceId
-      })
+      screencast = await this.deps.getCommands().browserScreencast(
+        options.clientKind === 'runtime'
+          ? params
+          : {
+              ...params,
+              pagePrompts: options.clientKind === 'mobile' ? params.pagePrompts : undefined,
+              fileTransfers: undefined
+            },
+        {
+          sendBinary: sendBinaryAfterReady,
+          emit: options.emit,
+          pairedDeviceId: options.pairedDeviceId,
+          clientKind: options.clientKind,
+          clientCapabilities: options.clientCapabilities,
+          registerBinaryMessageHandler: options.registerBinaryMessageHandler,
+          canTransferFiles: (browserPageId) => this.deps.getDriver(browserPageId).kind !== 'mobile'
+        }
+      )
       if (cancelledBeforeStart || options.signal?.aborted) {
         end(false)
         await screencast.session.done
@@ -138,6 +177,18 @@ export class RuntimeBrowserScreencastController {
       }
       activeBrowserPageId = screencast.ready.browserPageId
       activePageStream = { cancel, done: activeDone, connectionKey, drivesAsMobile }
+      if (params.driverEvents === 1 && options.clientKind === 'runtime' && options.pairedDeviceId) {
+        const { subscriptionId } = screencast
+        activePageStream.viewer = {
+          pairedDeviceId: options.pairedDeviceId,
+          subscriptionId,
+          emitDriver: (driver) => {
+            if (readyEmitted && !ended) {
+              options.emit({ type: 'driver', subscriptionId, driver })
+            }
+          }
+        }
+      }
       const pageStreams =
         this.activeByPage.get(activeBrowserPageId) ?? new Set<BrowserScreencastSubscriber>()
       pageStreams.add(activePageStream)
@@ -152,9 +203,14 @@ export class RuntimeBrowserScreencastController {
         options.connectionId
       )
       registeredSubscriptionId = screencast.subscriptionId
-      options.emit(screencast.ready)
+      options.emit(
+        activePageStream.viewer
+          ? { ...screencast.ready, driver: this.deps.getDriver(activeBrowserPageId) }
+          : screencast.ready
+      )
       readyEmitted = true
       screencast.flushPendingFrame()
+      screencast.startViewerEvents?.()
       await screencast.session.done
       end(true)
       this.deps.cleanupSubscription(screencast.subscriptionId)

@@ -12,7 +12,7 @@ import { formatBrowserRemoteDownloadMessage } from './browser-download-destinati
 import { formatByteCount } from './navigate/browser-notices'
 
 /** One toast per download, so progress, completion and failure replace each other in place. */
-function downloadToastId(downloadId: string): string {
+export function browserDownloadToastId(downloadId: string): string {
   return `browser-download:${downloadId}`
 }
 
@@ -39,7 +39,7 @@ export function useBrowserClientHostedDownloadNotices(): void {
           translate('browser.clientHosted.download.started', 'Downloading {{filename}}…', {
             filename: event.filename
           }),
-          { id: downloadToastId(event.downloadId) }
+          { id: browserDownloadToastId(event.downloadId) }
         )
       }
     )
@@ -50,7 +50,7 @@ export function useBrowserClientHostedDownloadNotices(): void {
           return
         }
         toast.loading(formatBrowserClientHostedDownloadProgress(event, filename), {
-          id: downloadToastId(event.downloadId)
+          id: browserDownloadToastId(event.downloadId)
         })
       }
     )
@@ -92,7 +92,7 @@ export function emitBrowserClientHostedDownloadNotice(
   event: BrowserDownloadFinishedEvent,
   filename: string
 ): void {
-  const id = downloadToastId(event.downloadId)
+  const id = browserDownloadToastId(event.downloadId)
   if (event.status === 'completed') {
     toast.success(
       event.remoteDestination

@@ -22,21 +22,20 @@ import type {
   StagedExternalImportSource
 } from '../../shared/filesystem-import-result-types'
 import { importOneSource } from './filesystem-import-local'
-import {
-  stagedRuntimeUploadByteLength,
-  stageOneSourceForRuntimeUpload
-} from './filesystem-runtime-upload-staging'
+import { stageOneSourceForRuntimeUpload } from './filesystem-runtime-upload-staging'
 import { streamExternalFileToRuntime } from './runtime-upload-file-stream'
 import { abortWhenRendererGone } from './renderer-lifetime-abort'
 import { sweepAbandonedRuntimeUploadTempPath } from './runtime-upload-temp-sweep'
 import type { RuntimeUploadFileStreamRequest } from '../../shared/runtime-upload-staging-contract'
 import { resolveEnvironment } from '../../shared/runtime-environment-store'
+import { registerBrowserViewerFileUpload } from './browser-viewer-file-upload-ipc'
 
 /**
  * IPC handlers for file/folder creation and renaming.
  * Deletion is handled separately via `fs:deletePath` (shell.trashItem).
  */
 export function registerFilesystemMutationHandlers(store: Store): void {
+  registerBrowserViewerFileUpload()
   ipcMain.handle(
     'fs:createFile',
     async (
@@ -201,7 +200,7 @@ export function registerFilesystemMutationHandlers(store: Store): void {
     'fs:stageExternalPathsForRuntimeUpload',
     async (
       _event,
-      args: { sourcePaths: string[]; nameExtensionlessImages?: boolean }
+      args: { sourcePaths: string[]; nameExtensionlessImages?: boolean; filesOnly?: boolean }
     ): Promise<{ sources: StagedExternalImportSource[] }> => {
       const sources: StagedExternalImportSource[] = []
       // Why: one budget for the whole drop — per-source counters would let five
@@ -209,9 +208,9 @@ export function registerFilesystemMutationHandlers(store: Store): void {
       let totalBytes = 0
       for (const sourcePath of args.sourcePaths) {
         const source = await stageOneSourceForRuntimeUpload(sourcePath, totalBytes, {
-          nameExtensionlessImages: args.nameExtensionlessImages
+          nameExtensionlessImages: args.nameExtensionlessImages,
+          filesOnly: args.filesOnly
         })
-        totalBytes += stagedRuntimeUploadByteLength(source)
         sources.push(source)
       }
       return { sources }

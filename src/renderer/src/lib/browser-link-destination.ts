@@ -14,6 +14,7 @@ import { findVisibleBrowserLinkTarget } from './visible-browser-link-target'
 import type { TabSplitTarget } from '@/store/slices/tabs/tabs-slice-contract'
 import { isLiveLinkOpenGroup, liveLinkOpenGroupIds, type LinkOpenIntent } from './link-open-intent'
 import { runtimeEnvironmentIdWithLegacyFallbackUnlessTwin } from './worktree-runtime-owner'
+import type { BrowserOpenFailureDetails } from './workspace-browser-tab-presentation'
 
 export type BrowserLinkDestination = {
   worktreeId: string
@@ -39,7 +40,8 @@ export type BrowserOpenResult = {
 
 export type BrowserOpenOutcome =
   | { status: 'opened'; result: BrowserOpenResult }
-  | { status: 'refused' | 'unsupported' | 'superseded' | 'failed' }
+  | { status: 'refused' | 'unsupported' | 'superseded' }
+  | { status: 'failed'; failure?: BrowserOpenFailureDetails }
 
 export type BrowserLinkOpenContext = {
   linkIntent: LinkOpenIntent | null

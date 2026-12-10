@@ -118,6 +118,14 @@ describe('Claude OAuth usage extra usage', () => {
       }
     })
   })
+
+  it('shows a monthly seat cap when only legacy spend reports it, using amounts over fractional utilization', async () => {
+    const result = await fetchUsageResponse(
+      '{"spend":{"balance":12,"enabled":true},"extra_usage":{"monthly_limit":200000,"used_credits":50000,"utilization":0.25}}'
+    )
+    expect(result.monthly).toMatchObject({ usedPercent: 25, windowMinutes: 43_200 })
+    expect(result.extraUsage?.balance).toBe(12)
+  })
   it('keeps a missing balance unknown while preserving a known cap', async () => {
     const result = await fetchUsageResponse(
       '{"five_hour":{"utilization":10},"spend":{"limit":{"amount_minor":200000,"currency":"EUR"},"enabled":true}}'

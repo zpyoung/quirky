@@ -1,8 +1,9 @@
 import { Animated, View, Text, Pressable, ActivityIndicator } from 'react-native'
 import { saveTerminalTextScale } from '../storage/preferences'
 import { MobileBrowserPane } from '../browser/MobileBrowserPane'
+import { MobileBrowserClientHostNotice } from '../browser/MobileBrowserClientHostNotice'
 import { TerminalPaneView } from './TerminalPaneView'
-import { useCallback } from 'react'
+import { useCallback, useEffect } from 'react'
 import { MobileNativeChatOverlay } from './MobileNativeChatOverlay'
 import { openMobilePeerSessionTab } from './mobile-native-chat-peer-session-tab'
 import { resolveMobileNativeChatSessionId } from './mobile-native-chat-eligibility'
@@ -15,6 +16,7 @@ import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-hos
 import { FileReader } from './MobileSessionFileReader'
 import { MarkdownReader } from './MobileSessionMarkdownReader'
 import { useTerminalFontStyle } from '../terminal/use-terminal-font-style'
+import { useMobileChatFork } from './use-mobile-chat-fork'
 import { useMountedTerminalHandles } from './use-mounted-terminal-handles'
 
 export function MobileSessionActiveContent({
@@ -46,6 +48,7 @@ export function MobileSessionActiveContent({
     toastMessage,
     handleTerminalTap,
     browserScreencastSupported,
+    browserLoadControlsSupported,
     showToast,
     nativeChatSendError,
     nativeChatOverlayInputLockReason,
@@ -97,6 +100,20 @@ export function MobileSessionActiveContent({
   } = controller
   const { sessionTabsRef, fetchSessionTabs, switchSessionTab } = controller
   const activeTab = controller.activeSessionTab
+  const chatSessionId = resolveMobileNativeChatSessionId(activeTab)
+  const chatFork = useMobileChatFork({
+    client,
+    sessionId: chatSessionId,
+    hostCapabilities: controller.hostCapabilities,
+    connected: connState === 'connected',
+    working: nativeChatController.nativeChatAgentWorking,
+    items: nativeChatController.nativeChatTurnJournal?.items,
+    getGeneration: controller.getSendCompletionGeneration,
+    fetchTabs: fetchSessionTabs,
+    getTabs: () => sessionTabsRef.current,
+    switchTab: switchSessionTab,
+    reportError: nativeChatSendError.show
+  })
   const { terminalHostSettings } = controller
   const { style: terminalFontStyle } = useTerminalFontStyle()
   const terminalFrameShown =
@@ -112,6 +129,9 @@ export function MobileSessionActiveContent({
     sessionId: activeTab?.type === 'agent-session' ? (activeTab.sessionId ?? null) : null,
     connected: connState === 'connected'
   })
+  useEffect(() => {
+    void client?.setClientHostedBrowserRows?.(true)
+  }, [client])
   const openPeerSession = useCallback(
     (peerSessionId: string, peerName: string) => {
       if (!client) {
@@ -208,16 +228,24 @@ export function MobileSessionActiveContent({
   ) : activeBrowserTab ? (
     <View style={styles.browserFrame}>
       {/* Why: pane owns imperative frame refs; don't render a stale frame while the old stream effect cleans up. */}
-      <MobileBrowserPane
-        key={activeBrowserTab.browserPageId ?? activeBrowserTab.id}
-        client={client}
-        worktreeId={worktreeId}
-        tab={activeBrowserTab}
-        screencastSupported={browserScreencastSupported}
-        keyboardLift={keyboardLift}
-        bottomInset={insets.bottom}
-        onToast={showToast}
-      />
+      {activeBrowserTab.clientHost ? (
+        <MobileBrowserClientHostNotice
+          clientHost={activeBrowserTab.clientHost}
+          url={activeBrowserTab.url}
+        />
+      ) : (
+        <MobileBrowserPane
+          key={activeBrowserTab.browserPageId ?? activeBrowserTab.id}
+          client={client}
+          worktreeId={worktreeId}
+          tab={activeBrowserTab}
+          screencastSupported={browserScreencastSupported}
+          loadControlsSupported={browserLoadControlsSupported}
+          keyboardLift={keyboardLift}
+          bottomInset={insets.bottom}
+          onToast={showToast}
+        />
+      )}
       {toastMessage && (
         <Animated.View pointerEvents="none" style={[styles.toast, toastAnimatedStyle]}>
           <Text style={styles.toastText}>{toastMessage}</Text>
@@ -297,7 +325,8 @@ export function MobileSessionActiveContent({
         sendErrorMessage={nativeChatSendError.message}
         onClearSendError={nativeChatSendError.clear}
         sendSurfaceId={controller.nativeChatScopeKey ?? ''}
-        sessionId={resolveMobileNativeChatSessionId(controller.activeSessionTab)}
+        sessionId={chatSessionId}
+        {...(activeTab?.type === 'agent-session' && chatSessionId ? { fork: chatFork } : {})}
         getSendCompletionGeneration={controller.getSendCompletionGeneration}
         keyboardInset={keyboardLift}
         onConsultError={nativeChatSendError.show}

@@ -113,6 +113,15 @@ export const mobileBrowserPaneStyles = themedStyleSheet(() => ({
     lineHeight: 18,
     marginTop: spacing.sm
   },
+  promptInput: {
+    minHeight: 34,
+    marginTop: spacing.sm,
+    backgroundColor: colors.bgRaised,
+    color: colors.textPrimary,
+    borderRadius: radii.input,
+    paddingHorizontal: spacing.md,
+    fontSize: TEXT_INPUT_FONT_SIZE
+  },
   dialogActions: {
     flexDirection: 'row',
     justifyContent: 'flex-end',

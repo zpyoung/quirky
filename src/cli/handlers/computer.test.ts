@@ -158,7 +158,10 @@ describe('quirky computer observation CLI handlers', () => {
     await main(['computer', 'permissions', '--id', 'screenshots'], '/tmp/repo/src')
 
     expect(callMock).toHaveBeenCalledTimes(1)
-    expect(callMock).toHaveBeenCalledWith('computer.permissions', { id: 'screenshots' })
+    expect(callMock).toHaveBeenCalledWith('computer.permissions', {
+      id: 'screenshots',
+      skipGranted: true
+    })
   })
 
   it('rejects invalid computer permission setup id before calling the runtime', async () => {

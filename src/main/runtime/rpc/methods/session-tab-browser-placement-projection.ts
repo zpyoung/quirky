@@ -1,5 +1,8 @@
 import type { RuntimeCapability } from '../../../../shared/protocol-version'
-import { BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY } from '../../../../shared/protocol-version'
+import {
+  BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY,
+  BROWSER_CLIENT_HOST_ROWS_CLIENT_CAPABILITY
+} from '../../../../shared/protocol-version'
 import type { TabGroupLayoutNode } from '../../../../shared/tab-types'
 import type {
   RuntimeMobileSessionClientTab,
@@ -15,17 +18,49 @@ export function clientCanObserveClientHostedBrowserPages(
 }
 
 export function projectSessionTabBrowserPlacements(
-  payload: RuntimeMobileSessionTabsResult,
-  clientCapabilities: readonly RuntimeCapability[] | undefined
+  snapshot: RuntimeMobileSessionTabsResult,
+  clientCapabilities: readonly RuntimeCapability[] | undefined,
+  clientKind?: 'mobile' | 'runtime'
 ): RuntimeMobileSessionTabsResult {
-  if (clientCanObserveClientHostedBrowserPages(clientCapabilities)) {
-    return payload
+  const canObserveClientPages = clientCanObserveClientHostedBrowserPages(clientCapabilities)
+  const wantsClientHostRows =
+    clientKind === 'mobile' &&
+    clientCapabilities?.includes(BROWSER_CLIENT_HOST_ROWS_CLIENT_CAPABILITY) === true
+  const removedIds = new Set<string>()
+  let rewritesTabs = false
+  for (const tab of snapshot.tabs) {
+    if (tab.type !== 'browser') {
+      continue
+    }
+    const mirrored = tab.hostRuntimeEnvironmentId !== undefined
+    const hosted = tab.placement?.kind === 'client'
+    rewritesTabs ||=
+      mirrored || (wantsClientHostRows ? hosted && !tab.clientHost : Boolean(tab.clientHost))
+    if (
+      (mirrored && clientKind === 'runtime') ||
+      (!canObserveClientPages && !wantsClientHostRows && hosted)
+    ) {
+      removedIds.add(tab.id)
+    }
   }
-  const removedIds = new Set(
-    payload.tabs
-      .filter((tab) => tab.type === 'browser' && tab.placement?.kind === 'client')
-      .map((tab) => tab.id)
-  )
+  const payload = rewritesTabs
+    ? {
+        ...snapshot,
+        tabs: snapshot.tabs.map((tab) => {
+          if (tab.type !== 'browser') {
+            return tab
+          }
+          const { hostRuntimeEnvironmentId: _owner, clientHost, ...served } = tab
+          if (wantsClientHostRows && tab.placement?.kind === 'client') {
+            return { ...served, clientHost: clientHost ?? { deviceName: null } }
+          }
+          if (tab.hostRuntimeEnvironmentId === undefined && clientHost === undefined) {
+            return tab
+          }
+          return served
+        })
+      }
+    : snapshot
   if (removedIds.size === 0) {
     return payload
   }

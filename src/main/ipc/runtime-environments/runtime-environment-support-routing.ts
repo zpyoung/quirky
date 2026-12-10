@@ -90,6 +90,19 @@ export function executeSupportRoutedCall(args: {
   envelope?: RuntimeOrchestrationEnvelope
   signal?: AbortSignal
 }): Promise<RuntimeRpcResponse<unknown>> {
+  const sendOneShot = (route: SupportRoute): Promise<RuntimeRpcResponse<unknown>> =>
+    args.expectedRuntimeId !== undefined
+      ? sendSupportRoutedCallOnRuntime(route, args, args.expectedRuntimeId, 'one-shot')
+      : sendRemoteRuntimeRequestAbortable(
+          route.connection,
+          args.method,
+          args.params,
+          args.timeoutMs,
+          args.envelope,
+          args.signal,
+          ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES
+        )
+
   return routeRuntimeEnvironmentCallBySupport({
     userDataPath: args.userDataPath,
     initialEnvironment: args.environment,
@@ -98,30 +111,23 @@ export function executeSupportRoutedCall(args: {
     expectedPairingRevision: args.expectedPairingRevision,
     expectedRuntimeId: args.expectedRuntimeId,
     signal: args.signal,
-    supported: (route) =>
-      args.expectedRuntimeId !== undefined
-        ? sendSupportRoutedCallOnRuntime(route, args, args.expectedRuntimeId, 'shared')
-        : sendRemoteRuntimeSharedControlRequestAbortable(
-            route.environment.id,
-            route.connection,
-            args.method,
-            args.params,
-            args.timeoutMs,
-            args.envelope,
-            args.signal
-          ),
-    unsupported: (route) =>
-      args.expectedRuntimeId !== undefined
-        ? sendSupportRoutedCallOnRuntime(route, args, args.expectedRuntimeId, 'one-shot')
-        : sendRemoteRuntimeRequestAbortable(
-            route.connection,
-            args.method,
-            args.params,
-            args.timeoutMs,
-            args.envelope,
-            args.signal,
-            ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES
-          ),
+    // Aborting a shared request only drops its local reply; Grab must release the host picker.
+    supported:
+      args.method === 'browser.grab.await'
+        ? sendOneShot
+        : (route) =>
+            args.expectedRuntimeId !== undefined
+              ? sendSupportRoutedCallOnRuntime(route, args, args.expectedRuntimeId, 'shared')
+              : sendRemoteRuntimeSharedControlRequestAbortable(
+                  route.environment.id,
+                  route.connection,
+                  args.method,
+                  args.params,
+                  args.timeoutMs,
+                  args.envelope,
+                  args.signal
+                ),
+    unsupported: sendOneShot,
     markUsed: (environmentId, response) => {
       if (response.ok) {
         markEnvironmentUsed(args.userDataPath, environmentId, {

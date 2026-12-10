@@ -23,6 +23,7 @@ type RelayOptions = {
   chatKey: string
   managed: RelayProcess
   spoolPath: string
+  keepAcpPrompt?: boolean
   /** Test seam; defaults to the reader's own spill size. */
   lineSpillBytes?: number
   log?: (event: string, details?: Record<string, unknown>) => void
@@ -37,7 +38,7 @@ export class ProviderRelay {
   readonly relayId: string
   readonly chatKey: string
   readonly spawnedAtMs = Date.now()
-  readonly pending = new ProviderRelayPendingRequests()
+  readonly pending: ProviderRelayPendingRequests
   private readonly spool: ProviderRelaySpool
   private attachment: ProviderRelayAttachment | null = null
   private readonly lines: ProviderRelayLineReader
@@ -58,6 +59,7 @@ export class ProviderRelay {
   constructor(private readonly options: RelayOptions) {
     this.relayId = options.relayId
     this.chatKey = options.chatKey
+    this.pending = new ProviderRelayPendingRequests(options.keepAcpPrompt)
     const stdout = options.managed.child.stdout
     this.input = new ProviderRelayInput(options.managed.child.stdin)
     this.spool = new ProviderRelaySpool({
@@ -195,6 +197,8 @@ export class ProviderRelay {
       replayThroughSeq,
       pending: pending.map((record) => record.seq),
       maxClientRequestId: this.pending.maxClientRequestId,
+      ...(this.pending.acpPrompt ? { acpPrompt: this.pending.acpPrompt } : {}),
+      ...(this.pending.acpOptions ? { acpOptions: this.pending.acpOptions } : {}),
       initializeResultSent: initializeResult !== null,
       stderrTail: this.options.managed.stderrTail(),
       exit: this.exitStatus,
@@ -301,8 +305,9 @@ export class ProviderRelay {
   private appendLine(line: string, bytes: number): void {
     // Observe before append so a reattaching client sees the request in the pending table.
     const seq = this.spool.nextSeq
-    if (this.live) {
-      this.pending.observeAgentLine({ seq, line })
+    const live = this.live
+    if (live || this.pending.awaitingAcpPromptId !== undefined) {
+      this.pending.observeAgentLine({ seq, line }, live)
     }
     this.updateReading()
     this.spool.append(line, bytes)

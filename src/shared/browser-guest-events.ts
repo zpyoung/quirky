@@ -57,23 +57,25 @@ export type BrowserDownloadProgressEvent = {
   state: 'progressing' | 'interrupted' | null
 }
 
+export type BrowserRemoteDownloadDestination = { hostLabel: string } & (
+  | { workspaceRelativePath: string }
+  | { hostFilename: string }
+)
+
 export type BrowserDownloadFinishedEvent = {
   browserPageId?: string
   downloadId: string
   status: 'completed' | 'canceled' | 'failed'
   savePath: string | null
-  /** Present only when a client-hosted page's download was written to the remote workspace instead. */
-  remoteDestination?: { workspaceRelativePath: string; hostLabel: string }
+  /** Present when another host saved the download instead of this desktop. */
+  remoteDestination?: BrowserRemoteDownloadDestination
   /** Human-readable UI copy only; must never contain secrets. */
   error: string | null
 }
 
-export type BrowserContextMenuRequestedEvent = {
-  browserPageId: string
+export type BrowserContextMenuTarget = {
   x: number
   y: number
-  screenX: number
-  screenY: number
   pageUrl: string
   linkUrl: string | null
   selectionText: string
@@ -91,6 +93,19 @@ export type BrowserContextMenuRequestedEvent = {
   } | null
   /** Null unless the click landed on an image. `url` is the raw src, which may be data: or blob:. */
   image: { url: string; canCopy: boolean } | null
+}
+
+export type BrowserContextMenuRequestedEvent = BrowserContextMenuTarget & {
+  browserPageId: string
+  screenX: number
+  screenY: number
+}
+
+export type BrowserContextMenuPress = {
+  subscriptionId: string
+  requestId: string
+  x: number
+  y: number
 }
 
 export type ContextMenuSpelling = {

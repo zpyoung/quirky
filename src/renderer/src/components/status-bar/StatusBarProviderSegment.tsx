@@ -51,24 +51,51 @@ function MiniBar({
   )
 }
 
+function CompactPercentage({
+  window,
+  display,
+  graphite
+}: {
+  window: RateLimitWindow
+  display: UsagePercentageDisplay
+  graphite: boolean
+}): React.JSX.Element {
+  const text = formatBareUsagePercentage(window.usedPercent, display)
+  const value = String(getDisplayedUsagePercentage(window.usedPercent, display))
+  const at = graphite ? text.indexOf(value) : -1
+  return (
+    <span className={graphite ? 'font-normal tabular-nums text-foreground' : 'tabular-nums'}>
+      {at < 0 ? (
+        text
+      ) : (
+        <>
+          {at > 0 ? (
+            <span className="text-3xs text-muted-foreground">{text.slice(0, at)}</span>
+          ) : null}
+          {value}
+          <span className="text-3xs text-muted-foreground">{text.slice(at + value.length)}</span>
+        </>
+      )}
+    </span>
+  )
+}
+
 function WindowLabel({
   w,
   label,
   display,
-  showLabel = true,
   labelFirst = false
 }: {
   w: RateLimitWindow
   label: string
   display: UsagePercentageDisplay
-  showLabel?: boolean
   labelFirst?: boolean
 }): React.JSX.Element {
   return (
     <span className="tabular-nums">
-      {showLabel && labelFirst ? `${label} ` : ''}
+      {labelFirst ? `${label} ` : ''}
       {formatBareUsagePercentage(w.usedPercent, display)}
-      {showLabel && !labelFirst ? ` ${label}` : ''}
+      {labelFirst ? '' : ` ${label}`}
     </span>
   )
 }
@@ -121,10 +148,6 @@ export function getUsageTone(p: ProviderRateLimits): UsageTone {
       : 'normal'
 }
 
-/**
- * Stands in for usage chips a narrow bar can't fit. Always rendered at the collapsing
- * density so its width is known before anything collapses; out of the row while empty.
- */
 export function UsageOverflowChip({
   hidden,
   providerCount,
@@ -243,12 +266,14 @@ export function ProviderSegment({
   p,
   compact,
   display,
-  mode = 'verbose'
+  mode = 'verbose',
+  barMode = mode
 }: {
   p: ProviderRateLimits | null
   compact: boolean
   display: UsagePercentageDisplay
   mode?: StatusBarUsageMode
+  barMode?: StatusBarUsageMode
 }): React.JSX.Element {
   const provider = p?.provider ?? 'claude'
   const statusLabel = p ? getProviderUsageStatusLabel(p) : ''
@@ -261,7 +286,7 @@ export function ProviderSegment({
     : null
   const sections = getStatusBarUsageSections(p, mode)
   const groupedBuckets = sections.map((section) => section.window).filter(isGroupedUsagePool)
-  const showLabels = mode === 'verbose' || !compact
+  const showLabels = mode === 'verbose'
   const now = useResetCountdownClock(
     showLabels
       ? groupedBuckets
@@ -326,13 +351,20 @@ export function ProviderSegment({
 
   // Has data (ok, fetching with stale data, or error with stale data)
   const isStale = p.status === 'error' && !calm
-  const showBalance = isExtraUsageActive(p)
+  const showBalance = mode === 'verbose' && isExtraUsageActive(p)
   const showGroupedPools =
     mode === 'verbose' && groupedBuckets.length > 0 && groupedBuckets.length === sections.length
 
   return (
     <span className="inline-flex items-center gap-1.5">
-      <ProviderIcon provider={provider} />
+      <span
+        aria-hidden="true"
+        className={
+          barMode === 'compact' ? 'inline-flex text-muted-foreground opacity-70' : 'inline-flex'
+        }
+      >
+        <ProviderIcon provider={provider} />
+      </span>
       {mode === 'verbose' && tightest && !compact ? (
         <MiniBar usedPct={clampUsedPercent(tightest.window.usedPercent)} display={display} />
       ) : null}
@@ -347,13 +379,20 @@ export function ProviderSegment({
         sections.map((section, index) => (
           <React.Fragment key={section.key}>
             {index > 0 ? <span className="text-muted-foreground">·</span> : null}
-            <WindowLabel
-              w={section.window}
-              label={formatStatusBarSectionLabel(p, section, now)}
-              display={display}
-              showLabel={showLabels}
-              labelFirst={section.labelFirst}
-            />
+            {showLabels ? (
+              <WindowLabel
+                w={section.window}
+                label={formatStatusBarSectionLabel(p, section, now)}
+                display={display}
+                labelFirst={section.labelFirst}
+              />
+            ) : (
+              <CompactPercentage
+                window={section.window}
+                display={display}
+                graphite={barMode === 'compact'}
+              />
+            )}
           </React.Fragment>
         ))
       )}

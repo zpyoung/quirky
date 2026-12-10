@@ -12,6 +12,7 @@ import type {
   BrowserTabSwitchResult
 } from '../../shared/runtime-types'
 import { browserUnavailableError } from '../runtime/runtime-browser-commands-factory'
+import { normalizeBrowserNavigationUrl } from '../../shared/browser-url'
 import { browserTabCreateClientPageStartsActive } from '../runtime/browser-tab-create-publication'
 import {
   closeBrowserPageWithoutEngine,
@@ -19,17 +20,23 @@ import {
   retireRuntimeBrowserClientPage
 } from '../runtime/browser/browser-client-page-close'
 import {
+  BROWSER_HOST_UNAVAILABLE_MESSAGE,
   createBrowserClientPage,
   createBrowserPageOnPairedHost,
   DEFAULT_BROWSER_PROFILE_ID,
   hasPairedPageHost,
   openBrowserUrlOnClient
 } from '../runtime/browser/browser-client-page-opening'
+import { hiddenEngineTabRefusal, unplacedAgentTabError } from './quirkyd-hidden-engine-refusal'
 import {
   BrowserClientPageQueries,
   yieldClientPageSelection,
   type BrowserEngineTabs
 } from '../runtime/browser/browser-client-page-queries'
+import {
+  findListedBrowserTab,
+  readBrowserTabAnnotations
+} from '../runtime/browser/browser-tab-annotations'
 
 /** Sends a call to the engine; `name` defaults to the member the proxy was asked for. */
 type Forward = (args: unknown[], name?: string) => unknown
@@ -55,8 +62,37 @@ export function quirkydClientPageCommand(
       engineAvailable() ? engineTabs(forward) : null
     )
   if (name === 'browserOpenUrlOnClient') {
-    return (...args: Parameters<RuntimeBrowserCommands['browserOpenUrlOnClient']>) =>
-      openBrowserUrlOnClient(host, args[0])
+    return (...[params, options]: Parameters<RuntimeBrowserCommands['browserOpenUrlOnClient']>) =>
+      openBrowserUrlOnClient(host, params, {
+        signal: options?.signal,
+        fallback: engineAvailable()
+          ? async () => {
+              const result = await forward(
+                [
+                  {
+                    url: params.url,
+                    worktree: params.worktree,
+                    placement: { kind: 'server' },
+                    activate: false
+                  }
+                ],
+                'browserTabCreate'
+              )
+              if (
+                !result ||
+                typeof result !== 'object' ||
+                !('browserPageId' in result) ||
+                typeof result.browserPageId !== 'string'
+              ) {
+                throw new BrowserError(
+                  'browser_error',
+                  'The browser engine returned an unreadable tab result.'
+                )
+              }
+              return { browserPageId: result.browserPageId }
+            }
+          : undefined
+      })
   }
   if (name === 'browserTabCreate') {
     return (...args: Parameters<RuntimeBrowserCommands['browserTabCreate']>) =>
@@ -73,6 +109,89 @@ export function quirkydClientPageCommand(
       return engineAvailable()
         ? forward(args)
         : closeBrowserPageWithoutEngine(host, params, browserUnavailableError)
+    }
+  }
+  if (
+    name === 'browserTabSetProfile' ||
+    name === 'browserTabProfileShow' ||
+    name === 'browserTabProfileClone'
+  ) {
+    return async (params: { page?: string; worktree?: string; profileId?: string }) => {
+      const { page, worktree, profileId } = params
+      const pages = host.getRuntimeBrowserPageRegistry()
+      const workspaceId = worktree ? (await host.resolveBrowserWorkspace(worktree)).id : undefined
+      const target = page
+        ? pages.getPage(page)
+        : workspaceId
+          ? pages.listPages(workspaceId).find((candidate) => candidate.active)
+          : undefined
+      if (!target) {
+        return forward([params])
+      }
+      if (workspaceId && target.workspaceId !== workspaceId) {
+        throw new BrowserError(
+          'browser_tab_not_found',
+          `Browser page ${target.browserPageId} was not found in this worktree.`
+        )
+      }
+      if (name === 'browserTabProfileShow') {
+        const profile = quirkydProfileLabel(target.browserProfileId)
+        return {
+          browserPageId: target.browserPageId,
+          worktreeId: target.workspaceId,
+          profileId: profile.id,
+          profileLabel: profile.label
+        }
+      }
+      const profile = quirkydProfileLabel(quirkydBrowserProfileId(profileId))
+      if (name === 'browserTabProfileClone') {
+        const url = normalizeBrowserNavigationUrl(target.url)
+        if (url?.startsWith('file:')) {
+          throw new BrowserError(
+            'invalid_argument',
+            'A paired desktop cannot clone a local file tab.'
+          )
+        }
+        const pairedDeviceId =
+          target.pairedDeviceId ??
+          host.getBrowserHostLeaseRegistry().select(target.placement.browserHostClientId)
+            .pairedDeviceId
+        const workspace = await host.resolveBrowserWorkspace(`id:${target.workspaceId}`)
+        const created = await createBrowserClientPage(
+          host,
+          {
+            url: target.url,
+            activate: false,
+            placement: { kind: 'client', browserHostClientId: target.placement.browserHostClientId }
+          },
+          {
+            worktree: workspace,
+            browserProfileId: profile.id,
+            caller: { pairedDeviceId, clientKind: 'runtime' }
+          }
+        )
+        return {
+          ...created,
+          sourceBrowserPageId: target.browserPageId,
+          profileId: profile.id,
+          profileLabel: profile.label
+        }
+      }
+      return {
+        browserPageId: target.browserPageId,
+        profileId: profile.id,
+        profileLabel: profile.label
+      }
+    }
+  }
+  if (name === 'browserTabAnnotations') {
+    return async (...args: Parameters<RuntimeBrowserCommands['browserTabAnnotations']>) => {
+      const { page, worktree } = args[0] ?? {}
+      // The engine's active flags are global, so a worktree's current tab needs its own query.
+      const tab = page
+        ? findListedBrowserTab((await logicalTabs().browserTabList({ worktree })).tabs, page)
+        : (await logicalTabs().browserTabCurrent({ worktree })).tab
+      return readBrowserTabAnnotations(host, tab)
     }
   }
   const query = LOGICAL_TAB_QUERIES.find((candidate) => candidate === name)
@@ -108,21 +227,37 @@ function createTab(
       )
     })()
   }
-  // Why only for this host's own CLI: a paired client that left placement out asked for the server.
-  if (
-    !params?.placement &&
-    !caller?.pairedDeviceId &&
-    !engineAvailable() &&
-    hasPairedPageHost(host)
-  ) {
+  const hasEngine = engineAvailable()
+  if (!params?.placement && !caller?.pairedDeviceId) {
+    const invalid = unplacedAgentTabError(params ?? {}, hasEngine)
+    if (invalid) {
+      return Promise.reject(invalid)
+    }
+    if (hasEngine && params?.profileId && params.profileId !== DEFAULT_BROWSER_PROFILE_ID) {
+      return Promise.reject(
+        new BrowserError(
+          'invalid_argument',
+          `Browser profile ${params.profileId} is only available in this host’s own browser. Rerun tab create with --headless.`
+        )
+      )
+    }
     return createBrowserPageOnPairedHost(
       host,
       params ?? {},
       quirkydBrowserProfileId(params?.profileId)
-    )
+    ).catch((error: unknown) => {
+      if (
+        error instanceof BrowserError &&
+        error.code === 'browser_host_unavailable' &&
+        error.message === BROWSER_HOST_UNAVAILABLE_MESSAGE
+      ) {
+        throw hiddenEngineTabRefusal(hasEngine)
+      }
+      throw error
+    })
   }
   if (
-    !engineAvailable() ||
+    !hasEngine ||
     !browserTabCreateClientPageStartsActive(params?.activate) ||
     host.getRuntimeBrowserPageRegistry().listPages().length === 0
   ) {
@@ -204,7 +339,10 @@ function callTabQuery(
 // Why only the default: quirkyd has no profile registry to describe any other to a desktop.
 function quirkydBrowserProfileId(profileId: string | undefined): string {
   if (profileId !== undefined && profileId !== DEFAULT_BROWSER_PROFILE_ID) {
-    throw new BrowserError('invalid_argument', `Browser profile ${profileId} was not found`)
+    throw new BrowserError(
+      'invalid_argument',
+      `Browser profile ${profileId} was not found. Pages this server shows on a paired desktop use the Default profile.`
+    )
   }
   return DEFAULT_BROWSER_PROFILE_ID
 }

@@ -13,15 +13,18 @@ import {
   useMobileNativeChatConversationState,
   type MobileNativeChatConversation
 } from './use-mobile-native-chat-conversation-state'
+import type { MobileChatFork } from './use-mobile-chat-fork'
 
 /** The chat surface, from which any row can open a picture full size or its actions sheet. */
 export function MobileNativeChatRowOverlaysHost({
   conversation,
+  fork,
   children,
   onReply,
   replyAgent
 }: {
   conversation: MobileNativeChatConversation
+  fork?: MobileChatFork
   children?: React.ReactNode
   onReply?: (reply: NativeChatReply) => void
   replyAgent?: string
@@ -65,11 +68,12 @@ export function MobileNativeChatRowOverlaysHost({
       <MobileNativeChatMessageActionsSheet
         message={shown.actionsFor}
         {...(shown.details ? { details: shown.details } : {})}
+        {...(fork?.responses.has(shown.actionsFor.id) ? { fork } : {})}
         {...(reply && onReply ? { onReply: () => onReply(reply) } : {})}
         onClose={close}
       />
     ) : null
-  }, [shown, setShown, onReply, replyAgent])
+  }, [fork, shown, setShown, onReply, replyAgent])
   return (
     <MobileNativeChatRowOverlaysContext.Provider value={overlays}>
       {children}

@@ -10,6 +10,7 @@ import type { RuntimeNativeChatLaunchDraftResolution } from './runtime-types'
 import type { RuntimeNavigationTarget } from './runtime-navigation'
 import type { WorktreeSortOrderUpdate } from './worktree/sort-order-update'
 import type { SidebarInputsChangedEvent } from './sidebar-list/sidebar-inputs-feed-contract'
+import type { BrowserClientHostRequestEvent } from './browser-client-host-request-protocol'
 import type { WorkspaceCleanupRun } from './workspace-cleanup-run'
 
 export type RuntimeClientEvent =
@@ -79,6 +80,8 @@ export type RuntimeClientEventStreamMessage =
       }
     })
   | RuntimeClientEvent
+  // Addressed to this subscriber only, never broadcast.
+  | BrowserClientHostRequestEvent
   | { type: 'end' }
 
 export type RuntimeActivateWorktreeEvent = Extract<RuntimeClientEvent, { type: 'activateWorktree' }>

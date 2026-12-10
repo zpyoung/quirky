@@ -6,7 +6,7 @@ import type { Platform, StepIndex } from './MobileHero'
 import type { IosChannel } from './mobile-platform-copy'
 import type { MobileNetworkInterface } from '../settings/mobile-network-interface-selection'
 import { translate } from '@/i18n/i18n'
-import { useMobilePageEscape } from './use-mobile-page-escape'
+import { useRailPageEscape } from '@/components/rail-page/use-rail-page-escape'
 import { MobilePageContent } from './MobilePageContent'
 import { useMobileInstallQr } from './use-mobile-install-qr'
 import { useMobilePairingGeneration } from './use-mobile-pairing-generation'
@@ -66,6 +66,9 @@ export default function MobilePage(): React.JSX.Element {
   const updateSettings = useAppStore((s) => s.updateSettings)
   const {
     devices,
+    deviceLoadError,
+    devicesLoading,
+    retryDeviceLoad,
     enterFlow: showFirstPairingFlow,
     handleBack,
     pairAnotherDevice: showPairAnotherDeviceFlow,
@@ -249,7 +252,7 @@ export default function MobilePage(): React.JSX.Element {
     }
   }, [showMobileButton, updateSettings])
 
-  useMobilePageEscape(closeMobilePage)
+  useRailPageEscape(closeMobilePage)
 
   // Why: while the deferred first mint waits on the address, Step 2 would
   // otherwise read "Generate a pairing code to continue" — a prompt for work it
@@ -261,6 +264,9 @@ export default function MobilePage(): React.JSX.Element {
       closeMobilePage={closeMobilePage}
       copyInstallUrl={() => void copyInstallUrl()}
       copyPairingCode={() => void copyPairingCode()}
+      deviceLoadError={deviceLoadError}
+      devicesLoading={devicesLoading}
+      retryDeviceLoad={retryDeviceLoad}
       devices={devices}
       enterFlow={enterFlow}
       generatePairing={(rotate) => void generatePairing(rotate)}

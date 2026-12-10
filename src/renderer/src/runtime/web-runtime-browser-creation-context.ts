@@ -30,11 +30,13 @@ import {
   matchesWebSessionIntentOwner
 } from './web-runtime-session-environment'
 import { selectWebRuntimeSessionBrowserWorktree } from './web-runtime-session-workspace-selection'
+import type { RuntimeBrowserOpenFailure } from './web-runtime-browser-create-failure-code'
 
 export type CreateWebRuntimeSessionBrowserTabArgs = {
   worktreeId: string
   isCurrentRequest?: () => boolean
   onMaterialized?: (remotePageId: string) => void
+  onFailure?: (failure: RuntimeBrowserOpenFailure) => void
   environmentId?: string | null
   url?: string
   profileId?: string | null

@@ -2,52 +2,58 @@ import type { BrowserGrabCancelReason, BrowserGrabResult } from '../../shared/br
 import { buildGuestOverlayScript } from './grab-guest-script'
 import { clampGrabPayload } from './browser-grab-payload'
 
-/** Tracks the lifecycle of a single grab operation on one browser tab. */
 type ActiveGrabOp = {
   opId: string
-  browserTabId: string
-  guestWebContentsId: number
-  resolve: (result: BrowserGrabResult) => void
-  /** Cleanup listeners and optionally inject teardown.
-   *  @param preserveOverlay When true, skip teardown injection so the guest
-   *  overlay stays visible (used when a selection succeeds and the copy menu
-   *  is shown). */
-  cleanup: (preserveOverlay?: boolean) => void
-  /** When true, cleanup skips the teardown injection. Set by awaitGrabSelection
-   *  when replacing an existing op so the freshly-armed overlay is preserved. */
-  skipTeardown?: boolean
+  settle: (result: BrowserGrabResult) => void
 }
 
-/** Hard timeout for an armed grab operation to prevent indefinite hangs. */
 const GRAB_OP_TIMEOUT_MS = 120_000
 
-function isGuestCancellationPayload(rawPayload: unknown): boolean {
-  if (!rawPayload || typeof rawPayload !== 'object') {
-    return false
-  }
-  const payload = rawPayload as Record<string, unknown>
-  if (payload.__quirkyCancelled === true) {
-    return true
-  }
-  // Why: old guest/Electron paths can serialize cancellation as a plain error
-  // object, but valid grab payloads may also carry page-authored fields.
-  if (payload.message !== 'cancelled') {
-    return false
-  }
-  return !('page' in payload) && !('target' in payload) && !('payload' in payload)
-}
-
-function getGuestErrorMessage(err: unknown): string {
-  if (err instanceof Error) {
-    return err.message
-  }
-  if (err && typeof err === 'object') {
-    const message = (err as Record<string, unknown>).message
-    if (typeof message === 'string') {
-      return message
+export function subscribeToGrabDocumentEnd(
+  guest: Electron.WebContents,
+  finish: (reason: 'navigation' | 'evicted') => void
+): () => void {
+  const onNavigation = ({
+    isMainFrame,
+    isSameDocument
+  }: Electron.WebContentsDidStartNavigationEventParams): void => {
+    if (isMainFrame && !isSameDocument) {
+      finish('navigation')
     }
   }
-  return 'Selection failed'
+  const onDestroyed = (): void => finish('evicted')
+  guest.on('did-start-navigation', onNavigation)
+  guest.on('destroyed', onDestroyed)
+  return () => {
+    guest.off('did-start-navigation', onNavigation)
+    guest.off('destroyed', onDestroyed)
+  }
+}
+
+function readGrabResult(raw: unknown, opId: string): BrowserGrabResult {
+  if (!raw || typeof raw !== 'object') {
+    return { opId, kind: 'cancelled', reason: 'user' }
+  }
+  if (
+    ('__quirkyCancelled' in raw && raw.__quirkyCancelled === true) ||
+    ('message' in raw &&
+      raw.message === 'cancelled' &&
+      !('page' in raw || 'target' in raw || 'payload' in raw))
+  ) {
+    return { opId, kind: 'cancelled', reason: 'user' }
+  }
+  const context = '__quirkyContextMenu' in raw && raw.__quirkyContextMenu === true
+  const additive = '__quirkyAdditive' in raw && raw.__quirkyAdditive === true
+  const payload = clampGrabPayload((context || additive) && 'payload' in raw ? raw.payload : raw)
+  if (!payload) {
+    return { opId, kind: 'error', reason: 'Guest returned invalid payload structure' }
+  }
+  if (context) {
+    return { opId, kind: 'context-selected', payload }
+  }
+  return additive
+    ? { opId, kind: 'selected', payload, additive }
+    : { opId, kind: 'selected', payload }
 }
 
 export class BrowserGrabSessionController {
@@ -57,14 +63,11 @@ export class BrowserGrabSessionController {
     return this.activeGrabOps.has(browserTabId)
   }
 
-  cancelGrabOp(browserTabId: string, reason: BrowserGrabCancelReason): void {
+  cancelGrabOp(browserTabId: string, reason: BrowserGrabCancelReason, opId?: string): void {
     const op = this.activeGrabOps.get(browserTabId)
-    if (!op) {
-      return
+    if (op && (opId === undefined || op.opId === opId)) {
+      op.settle({ opId: op.opId, kind: 'cancelled', reason })
     }
-    // Why: settleOnce (op.resolve) already calls op.cleanup() and deletes the
-    // map entry. Calling them again here would double-inject the teardown script.
-    op.resolve({ opId: op.opId, kind: 'cancelled', reason })
   }
 
   cancelAll(reason: BrowserGrabCancelReason): void {
@@ -73,162 +76,58 @@ export class BrowserGrabSessionController {
     }
   }
 
-  /**
-   * Await a single grab selection on the given tab. Returns a Promise that
-   * resolves exactly once when the user clicks, cancels, or an error occurs.
-   *
-   * Why the click is handled in-guest rather than via main-side interception:
-   * Electron's `before-input-event` only fires for keyboard events, not mouse
-   * events on guest webContents. The design doc anticipated a main-owned
-   * interceptor, but the spike showed this API gap. The fallback (documented
-   * in the design doc) is to let the guest overlay's full-viewport hit-catcher
-   * consume the click. The overlay calls `stopPropagation()` and
-   * `preventDefault()` so the page underneath does not receive the event.
-   * This is not a perfect guarantee (capture-phase listeners on window may
-   * still fire), but it covers the vast majority of sites.
-   */
   awaitGrabSelection(
     browserTabId: string,
     opId: string,
-    guest: Electron.WebContents
+    guest: Electron.WebContents,
+    signal?: AbortSignal,
+    pickerId?: string
   ): Promise<BrowserGrabResult> {
-    // Why: only one active grab operation per tab prevents race conditions
-    // where a late click from a previous operation resolves the wrong Promise.
-    const existing = this.activeGrabOps.get(browserTabId)
-    if (existing) {
-      // Why: skip teardown injection when replacing an op. The new op will
-      // reuse the already-armed overlay. If we injected teardown here, it
-      // would race with the new awaitClick script in the guest's JS queue
-      // and destroy the overlay before the click handler is installed.
-      existing.skipTeardown = true
-      existing.resolve({ opId: existing.opId, kind: 'cancelled', reason: 'user' })
+    if (signal?.aborted) {
+      return Promise.resolve({ opId, kind: 'cancelled', reason: 'user' })
     }
-
-    return new Promise<BrowserGrabResult>((resolve) => {
-      const guestWebContentsId = guest.id
-      let settled = false
-
-      const settleOnce = (result: BrowserGrabResult): void => {
-        if (settled) {
+    this.cancelGrabOp(browserTabId, 'user')
+    const { promise, resolve } = Promise.withResolvers<BrowserGrabResult>()
+    const op: ActiveGrabOp = {
+      opId,
+      settle: (result) => {
+        if (this.activeGrabOps.get(browserTabId) !== op) {
           return
         }
-        settled = true
-        clearTimeout(timeoutId)
-        // Why: when the user successfully selects an element, keep the guest
-        // overlay visible so the highlight box persists while the renderer
-        // shows the copy menu. Teardown happens later when the renderer calls
-        // setGrabMode(false) or re-arms with a fresh armAndAwait cycle.
-        op.cleanup(result.kind === 'selected' || result.kind === 'context-selected')
         this.activeGrabOps.delete(browserTabId)
+        clearTimeout(timer)
+        unsubscribe()
+        signal?.removeEventListener('abort', abort)
         resolve(result)
       }
+    }
+    const cancel = (reason: BrowserGrabCancelReason): void =>
+      op.settle({ opId, kind: 'cancelled', reason })
+    const abort = (): void => cancel('user')
+    const timer = setTimeout(() => cancel('timeout'), GRAB_OP_TIMEOUT_MS)
+    timer.unref?.()
+    const unsubscribe = subscribeToGrabDocumentEnd(guest, cancel)
+    this.activeGrabOps.set(browserTabId, op)
+    signal?.addEventListener('abort', abort, { once: true })
 
-      // Why: the guest overlay runtime handles the click in-page and calls
-      // __quirkyGrabResolve() which is wired by the 'awaitClick' script to
-      // resolve the executeJavaScript Promise with the extracted payload.
-      // Main just needs to run that script and await its result.
-      const awaitGuestClick = async (): Promise<void> => {
-        try {
-          const rawPayload = await guest.executeJavaScript(buildGuestOverlayScript('awaitClick'))
-          if (!rawPayload || typeof rawPayload !== 'object') {
-            settleOnce({ opId, kind: 'cancelled', reason: 'user' })
-            return
-          }
-          // Why: teardown cancellation is an expected user path. Classify it
-          // before payload validation so it cannot surface as an invalid grab.
-          if (isGuestCancellationPayload(rawPayload)) {
-            settleOnce({ opId, kind: 'cancelled', reason: 'user' })
-            return
-          }
-          // Why: the guest wraps right-click results in { __quirkyContextMenu, payload }
-          // so the renderer can show the full action dropdown instead of auto-copying.
-          const isContextMenu =
-            '__quirkyContextMenu' in (rawPayload as Record<string, unknown>) &&
-            (rawPayload as Record<string, unknown>).__quirkyContextMenu === true
-          const payloadSource = isContextMenu
-            ? (rawPayload as Record<string, unknown>).payload
-            : rawPayload
-          const payload = clampGrabPayload(payloadSource)
-          if (!payload) {
-            settleOnce({ opId, kind: 'error', reason: 'Guest returned invalid payload structure' })
-            return
-          }
-          settleOnce({
-            opId,
-            kind: isContextMenu ? 'context-selected' : 'selected',
-            payload
-          })
-        } catch (err) {
-          const message = getGuestErrorMessage(err)
-          if (message.includes('cancelled')) {
-            settleOnce({ opId, kind: 'cancelled', reason: 'user' })
-          } else {
-            settleOnce({ opId, kind: 'error', reason: message })
-          }
+    void (async () => {
+      try {
+        const raw: unknown = await guest.executeJavaScript(
+          buildGuestOverlayScript('awaitClick', { pickerId })
+        )
+        op.settle(readGrabResult(raw, opId))
+      } catch (err) {
+        const message =
+          err && typeof err === 'object' && 'message' in err && typeof err.message === 'string'
+            ? err.message
+            : 'Selection failed'
+        if (message.includes('cancelled')) {
+          cancel('user')
+        } else {
+          op.settle({ opId, kind: 'error', reason: message })
         }
       }
-
-      // Why: only cancel on main-frame navigations. Subframe navigations
-      // (e.g., iframe ads loading) should not spuriously cancel the grab.
-      const handleNavigation = (
-        _event: unknown,
-        _url: unknown,
-        _isInPlace: unknown,
-        isMainFrame: boolean
-      ): void => {
-        if (isMainFrame) {
-          settleOnce({ opId, kind: 'cancelled', reason: 'navigation' })
-        }
-      }
-
-      const handleDestroyed = (): void => {
-        settleOnce({ opId, kind: 'cancelled', reason: 'evicted' })
-      }
-
-      const timeoutId = setTimeout(() => {
-        settleOnce({ opId, kind: 'cancelled', reason: 'timeout' })
-      }, GRAB_OP_TIMEOUT_MS)
-      // Why: the timeout prevents stale grab state, but an armed grab should
-      // not keep Electron main alive after its owning tab/window is gone.
-      if (typeof timeoutId.unref === 'function') {
-        timeoutId.unref()
-      }
-
-      guest.on('did-start-navigation', handleNavigation)
-      guest.on('destroyed', handleDestroyed)
-
-      const cleanup = (preserveOverlay?: boolean): void => {
-        try {
-          guest.off('did-start-navigation', handleNavigation)
-          guest.off('destroyed', handleDestroyed)
-        } catch {
-          // Why: the guest may already be destroyed during teardown.
-          // Cleanup is best-effort.
-        }
-        // Why: skip teardown injection when (a) the op is being replaced by a
-        // new op (skipTeardown), or (b) the selection succeeded and the overlay
-        // should stay visible while the copy menu is shown (preserveOverlay).
-        if (op.skipTeardown || preserveOverlay) {
-          return
-        }
-        try {
-          if (!guest.isDestroyed()) {
-            void guest.executeJavaScript(buildGuestOverlayScript('teardown'))
-          }
-        } catch {
-          // Best-effort overlay removal
-        }
-      }
-
-      const op: ActiveGrabOp = {
-        opId,
-        browserTabId,
-        guestWebContentsId,
-        resolve: settleOnce,
-        cleanup
-      }
-      this.activeGrabOps.set(browserTabId, op)
-      void awaitGuestClick()
-    })
+    })()
+    return promise
   }
 }

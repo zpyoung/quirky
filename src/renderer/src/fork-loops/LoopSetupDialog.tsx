@@ -9,6 +9,8 @@ import { useDetectedAgents, type AgentDetectionTarget } from '@/hooks/useDetecte
 import { translate } from '@/i18n/i18n'
 import { getAgentCatalog, type AgentCatalogEntry } from '@/lib/agent-catalog'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/resolved-worktree-execution-host'
+import { runtimeEnvironmentIdForWorkspaceOwner } from '@/lib/resolve-owner'
+import { callRuntimeRpc, runtimeEnvironmentSupportsCapability } from '@/runtime/runtime-rpc-client'
 import { useAppStore } from '@/store'
 import {
   defaultSessionPolicyForPreset,
@@ -16,6 +18,8 @@ import {
   type LoopConfig,
   type LoopCreateInput
 } from '../../../shared/fork-loops/loop-types'
+import { LOOPS_CHANNELS } from '../../../shared/fork-loops/api'
+import { LOOPS_RUNTIME_CAPABILITY } from '../../../shared/fork-loops/capability'
 import { parseExecutionHostId } from '../../../shared/execution-host'
 import type { TuiAgent } from '../../../shared/tui-agent'
 import {
@@ -224,7 +228,33 @@ function LoopSetupForm({
     }
     setSubmitting(true)
     try {
-      applyLoopSnapshot(await window.api.loops.create(built.input))
+      const owner = runtimeEnvironmentIdForWorkspaceOwner(useAppStore.getState(), {
+        workspaceId: worktreeId
+      })
+      if (owner.kind === 'ambiguous') {
+        throw new Error(
+          translate('appRail.loops.unsupportedHost', 'This host does not report loops.')
+        )
+      }
+      if (owner.environmentId) {
+        if (
+          !(await runtimeEnvironmentSupportsCapability(
+            owner.environmentId,
+            LOOPS_RUNTIME_CAPABILITY
+          ))
+        ) {
+          throw new Error(
+            translate('appRail.loops.unsupportedHost', 'This host does not report loops.')
+          )
+        }
+        await callRuntimeRpc(
+          { kind: 'environment', environmentId: owner.environmentId },
+          LOOPS_CHANNELS.create,
+          built.input
+        )
+      } else {
+        applyLoopSnapshot(await window.api.loops.create(built.input))
+      }
       onOpenChange(false)
     } catch (error) {
       toast.error(translate('fork.loops.setup.createFailed', 'Could not start the loop.'), {

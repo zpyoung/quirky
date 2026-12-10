@@ -14,10 +14,9 @@ import type { BrowserLinkOpenContext } from './browser-link-destination'
 import type { LinkOpenIntent, LinkSourceState } from './link-open-intent'
 import { captureLinkOpenIntent, canOpenLinkInSourceGroup } from './link-open-intent'
 import type { AppState } from '@/store/types'
-import { translate } from '@/i18n/i18n'
+import { showBrowserOpenFailure } from './workspace-browser-tab-presentation'
 import { isFloatingWorkspaceId } from '../../../shared/floating-workspace-worktree'
 import type { GlobalSettings } from '../../../shared/global-settings-types'
-import { toast } from 'sonner'
 import type { ExecutionHostId } from '../../../shared/execution-host'
 import { reselectWorkspaceKeepingHost } from './active-workspace-host'
 import {
@@ -175,14 +174,6 @@ function resolveModifierRouting(
   return { wantsQuirky: !openLinksInApp, wantsSystemBrowser: openLinksInApp }
 }
 
-function reportHttpLinkBrowserOpenFailure(error: unknown): void {
-  toast.error(
-    error instanceof Error
-      ? error.message
-      : translate('auto.lib.workspace.browser.tab.open.urlFailed', 'Unable to open URL.')
-  )
-}
-
 /** Opens an address already resolved for the system browser. */
 export async function openSystemHttpLink(url: string): Promise<void> {
   await window.api.shell.openUrl(url)
@@ -192,7 +183,7 @@ async function openSystemHttpLinkWithFeedback(url: string): Promise<void> {
   try {
     await openSystemHttpLink(url)
   } catch {
-    reportHttpLinkBrowserOpenFailure(null)
+    showBrowserOpenFailure(null)
   }
 }
 
@@ -273,7 +264,11 @@ function executeHttpLink(
             ? { expectedSshConnectionId: effectiveSourceOwner.connectionId }
             : {})
       })
-        .catch(reportHttpLinkBrowserOpenFailure)
+        .catch((error: unknown) => {
+          if (opts.linkContext?.isCurrentRequest?.() !== false) {
+            showBrowserOpenFailure(error)
+          }
+        })
         .finally(reveal.dispose)
     }
     return
@@ -297,7 +292,11 @@ function executeHttpLink(
             ? { focusOnCreate: false, selectWorktree: false }
             : {})
         })
-          .catch(reportHttpLinkBrowserOpenFailure)
+          .catch((error: unknown) => {
+            if (opts.linkContext?.isCurrentRequest?.() !== false) {
+              showBrowserOpenFailure(error)
+            }
+          })
           .finally(reveal.dispose)
         return
       }

@@ -1,9 +1,13 @@
 import { Activity, GitCommitHorizontal, Plug, Server } from 'lucide-react'
-import React from 'react'
+import React, { useState } from 'react'
+import { toast } from 'sonner'
+import { useAppStore } from '../../store'
+import { isPairedWebClientWindow } from '@/lib/desktop-window-chrome'
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
+  DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { AgentIcon } from '@/lib/agent-catalog'
@@ -22,10 +26,31 @@ export function StatusBarVisibilityMenu({
     menuOpen,
     menuPoint,
     recordFeatureInteraction,
+    remoteOwner,
     setMenuOpen,
     statusBarItems,
     toggleStatusBarItem
   } = controller
+  const pollingEnabled = useAppStore((state) => state.settings?.claudeOAuthUsageEnabled !== false)
+  const settingsReady = useAppStore((state) => state.settings !== null)
+  const updateSettings = useAppStore((state) => state.updateSettingsOrThrow)
+  const [savingPolling, setSavingPolling] = useState(false)
+  const showClaudePolling = !remoteOwner && !isPairedWebClientWindow()
+  const setClaudePolling = async (enabled: boolean): Promise<void> => {
+    setSavingPolling(true)
+    try {
+      await updateSettings({ claudeOAuthUsageEnabled: enabled })
+    } catch {
+      toast.error(
+        translate(
+          'auto.components.status.bar.StatusBar.saveClaudePollingFailed',
+          'Could not save the Claude polling setting.'
+        )
+      )
+    } finally {
+      setSavingPolling(false)
+    }
+  }
 
   return (
     <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen} modal={false}>
@@ -192,6 +217,22 @@ export function StatusBarVisibilityMenu({
           <GitCommitHorizontal className="size-3.5" />
           {translate('editor.gitBlame.statusTitle', 'Git blame')}
         </DropdownMenuCheckboxItem>
+        {showClaudePolling ? (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuCheckboxItem
+              checked={pollingEnabled}
+              disabled={!settingsReady || savingPolling}
+              onSelect={(event) => event.preventDefault()}
+              onCheckedChange={(checked) => void setClaudePolling(checked)}
+            >
+              {translate(
+                'auto.components.status.bar.StatusBar.pollClaudeUsage',
+                'Poll Claude usage on this device'
+              )}
+            </DropdownMenuCheckboxItem>
+          </>
+        ) : null}
       </DropdownMenuContent>
     </DropdownMenu>
   )

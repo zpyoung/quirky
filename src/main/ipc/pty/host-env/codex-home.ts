@@ -212,6 +212,7 @@ export function recordCodexPaneAccountForSpawn(args: {
   isReattach: boolean
   pinnedByResume: boolean
   launchCodexHomePath: string | null
+  codexAutoFromAccountId?: string
   target: CodexAccountSelectionTarget
   settings: GlobalSettings | undefined
 }): void {
@@ -222,6 +223,7 @@ export function recordCodexPaneAccountForSpawn(args: {
     ? resolveCodexPaneLaunchAccount({
         pinnedByResume: args.pinnedByResume,
         launchCodexHomePath: args.launchCodexHomePath,
+        codexAutoFromAccountId: args.codexAutoFromAccountId,
         systemCodexHomePath: getSystemCodexHomePath(),
         settings: args.settings,
         target: args.target

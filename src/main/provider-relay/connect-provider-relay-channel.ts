@@ -39,7 +39,8 @@ export async function connectProviderRelayChannel(
         client,
         protocolVersion,
         identity.launchNonce,
-        identity.providerRelayKeep === true
+        identity.providerRelayKeep === true,
+        identity.providerRelayAcp === true
       )
     }
   } catch (error) {

@@ -2,12 +2,18 @@ import { defineMethod, defineStreamingMethod, type RpcContext } from '../core'
 import { rpcCallerOperationKey } from '../rpc-caller-identity'
 import type { QuirkyRuntimeService } from '../../quirky-runtime'
 import {
+  AntigravityAccountEditParams,
   AntigravityAccountMutationParams,
   AntigravityAccountTargetParams,
   AntigravityChatSignInCompleteParams,
-  AntigravityChatSignInFlowParams
+  AntigravityChatSignInFlowParams,
+  AntigravityTerminalAutoSwitchParams
 } from '../../../../shared/rpc-contract/antigravity-accounts-params'
 import { getAntigravityAccountService } from '../../../antigravity/native-account-host'
+import { usesAntigravityHostCredentialAuthority } from '../../../antigravity/native-credential-backend'
+import { fetchAntigravityRateLimits } from '../../../rate-limits/antigravity-usage-fetcher'
+import { resolveLoginShellEnvironment } from '../../../startup/login-shell-environment'
+import { getAppEnvironment } from '../../../../shared/app-environment'
 import {
   cancelAntigravityChatSignIn,
   completeAntigravityChatSignIn,
@@ -53,11 +59,46 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
       getAntigravityAccountService(target).selectAccount(accountId)
   }),
   defineMethod({
+    name: 'accounts.antigravityEdit',
+    permission: 'accounts-admin',
+    params: AntigravityAccountEditParams,
+    handler: async ({ target, accountId, edit }) =>
+      getAntigravityAccountService(target).editAccount(accountId, edit)
+  }),
+  defineMethod({
+    name: 'accounts.antigravityRefreshUsage',
+    permission: 'accounts-admin',
+    params: AntigravityAccountTargetParams,
+    handler: async (target, { runtime }) => {
+      const service = getAntigravityAccountService(target)
+      const settings = runtime.requireStore().getSettings()
+      const env = await resolveLoginShellEnvironment()
+      if (!usesAntigravityHostCredentialAuthority(env, getAppEnvironment().getPath('home'))) {
+        throw new Error('The agy usage probe uses a different credential authority from Accounts.')
+      }
+      return service.refreshUsage(() =>
+        fetchAntigravityRateLimits({
+          force: true,
+          captureSwitchQuota: true,
+          resolveEnvironment: async () => env,
+          networkProxySettings: settings
+        })
+      )
+    }
+  }),
+  defineMethod({
     name: 'accounts.antigravityRemove',
     permission: 'accounts-admin',
     params: AntigravityAccountMutationParams,
     handler: async ({ target, accountId }) =>
       getAntigravityAccountService(target).removeAccount(accountId)
+  }),
+  defineMethod({
+    name: 'accounts.antigravitySetTerminalAutoSwitch',
+    permission: 'accounts-admin',
+    params: AntigravityTerminalAutoSwitchParams,
+    handler: async ({ target, enabled }) =>
+      getAntigravityAccountService(target).setTerminalAutoSwitch(enabled)
   }),
   // The sign-in runs on this execution host, whichever client asks, as its chats do.
   defineMethod({

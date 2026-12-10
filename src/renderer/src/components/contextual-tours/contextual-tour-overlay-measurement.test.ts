@@ -99,17 +99,17 @@ describe('contextual tour overlay measurement', () => {
     expect(result.renderState.title).toBe('자동화란 무엇인가요?')
   })
 
-  it('shows all defined browser steps in progress even when step 3 is hidden', () => {
+  it('counts the browser cookie step in display progress while its target is hidden', () => {
     const tour = getContextualTour('browser')
 
     expect(
       getContextualTourDisplayProgress({
         tour,
-        visibleStepIndexes: [0, 1],
-        stepIndex: 1,
-        activeStep: tour.steps[1]
+        visibleStepIndexes: [0],
+        stepIndex: 0,
+        activeStep: tour.steps[0]
       })
-    ).toEqual({ current: 2, total: 3 })
+    ).toEqual({ current: 1, total: 2 })
   })
 
   it('waits for the browser cookie step target instead of cancelling', () => {
@@ -118,20 +118,20 @@ describe('contextual tour overlay measurement', () => {
     expect(
       getContextualTourMeasurementAction({
         tour,
-        visibleStepIndexes: [0, 1],
-        activeStepIndex: 2
+        visibleStepIndexes: [0],
+        activeStepIndex: 1
       })
     ).toEqual({ kind: 'wait' })
   })
 
-  it('treats browser step 3 as the last display step', () => {
+  it('treats the cookie step as the last browser display step', () => {
     const tour = getContextualTour('browser')
 
     expect(
       isContextualTourLastDisplayStep({
         tour,
-        activeStepIndex: 2,
-        progress: { current: 3, total: 3 }
+        activeStepIndex: 1,
+        progress: { current: 2, total: 2 }
       })
     ).toBe(true)
   })

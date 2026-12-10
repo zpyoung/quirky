@@ -1,5 +1,6 @@
 import { getSshConnectionStore } from './ipc/ssh/ssh'
 import { connectRegisteredSshTarget } from './ssh/targets/ssh-target-registry'
+import { getRuntimeOwnedSshTargetId } from './ssh/connection/ssh-connection-store'
 import {
   disconnectRegisteredSshTarget,
   removeRegisteredSshTarget
@@ -23,6 +24,8 @@ export async function connectRuntimeOwnedSshTarget(args: {
   if (!store) {
     throw new Error('SSH handlers are not registered.')
   }
+  const alreadyRegistered =
+    store.getTarget(getRuntimeOwnedSshTargetId(args.runtimeId)) !== undefined
   const target = store.upsertRuntimeOwnedTarget(args.runtimeId, args.connection.target)
   let environmentId: string
   try {
@@ -36,9 +39,9 @@ export async function connectRuntimeOwnedSshTarget(args: {
     }
     environmentId = state.managedServer.environmentId
   } catch (error) {
-    // The target is persisted at upsert, so a failed connect would orphan it;
-    // remove it (idempotent) before rethrowing so cleanup is complete.
-    await removeRuntimeOwnedSshTarget(target.id).catch(() => undefined)
+    // A failed resume must retain the VM’s registration, including any browser-control stop.
+    const cleanup = alreadyRegistered ? disconnectRegisteredSshTarget : removeRegisteredSshTarget
+    await cleanup(target.id).catch(() => undefined)
     throw error
   }
   return { targetId: target.id, target, environmentId }

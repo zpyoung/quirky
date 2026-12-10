@@ -6,7 +6,10 @@ import type { BrowserScreencastFrameMetadata } from '../transport/browser-screen
 import type { MobileBrowserViewMode } from './browser-screencast-request'
 import type { BrowserPointerModifier } from './MobileBrowserPointerModifiers'
 import { useOptionalHostProtocolGates } from '../components/host-protocol-gates-context'
-import { BROWSER_CERTIFICATE_TRUST_RUNTIME_CAPABILITY } from '../../../src/shared/browser-runtime-capabilities'
+import {
+  BROWSER_CERTIFICATE_TRUST_RUNTIME_CAPABILITY,
+  BROWSER_STREAMED_PAGE_PROMPTS_RUNTIME_CAPABILITY
+} from '../../../src/shared/browser-runtime-capabilities'
 import type {
   BrowserCertificateFailure,
   BrowserLoadError
@@ -29,13 +32,16 @@ import {
   browserGoBack,
   browserGoForward,
   browserNavigate,
-  browserReload
+  browserReload,
+  browserStop
 } from './mobile-browser-command-operations'
 import { resolveMobileBrowserAddressSync } from './mobile-browser-address-sync'
 import { MobileBrowserPaneView } from './MobileBrowserPaneView'
 import { useMobileBrowserInteractions } from './use-mobile-browser-interactions'
 import { useMobileBrowserStream } from './use-mobile-browser-stream'
 import { useBrowserBinaryScreencastGrant } from './use-browser-binary-screencast-grant'
+import { useMobileBrowserPagePrompts } from './use-mobile-browser-page-prompts'
+import type { RuntimeMobileSessionBrowserClientHost } from '../../../src/shared/runtime-mobile-session-tab-contracts'
 
 export type MobileBrowserTab = {
   type: 'browser'
@@ -43,6 +49,7 @@ export type MobileBrowserTab = {
   title: string
   browserWorkspaceId: string
   browserPageId: string | null
+  clientHost?: RuntimeMobileSessionBrowserClientHost
   url: string
   loading: boolean
   loadError?: BrowserLoadError | null
@@ -57,6 +64,7 @@ type MobileBrowserPaneProps = {
   worktreeId: string
   tab: MobileBrowserTab
   screencastSupported: boolean | null
+  loadControlsSupported?: boolean
   keyboardLift: number
   bottomInset: number
   onToast: (message: string, durationMs?: number) => void
@@ -76,6 +84,7 @@ export function MobileBrowserPane({
   worktreeId,
   tab,
   screencastSupported,
+  loadControlsSupported = false,
   keyboardLift,
   bottomInset,
   onToast
@@ -83,6 +92,8 @@ export function MobileBrowserPane({
   const hostGates = useOptionalHostProtocolGates()
   const certificateTrustSupported =
     hostGates?.hostCapabilities.includes(BROWSER_CERTIFICATE_TRUST_RUNTIME_CAPABILITY) === true
+  const pagePromptsSupported =
+    hostGates?.hostCapabilities.includes(BROWSER_STREAMED_PAGE_PROMPTS_RUNTIME_CAPABILITY) === true
   const [browserViewMode, setBrowserViewMode] = useState<MobileBrowserViewMode>(() =>
     getInitialMobileBrowserViewMode(worktreeId, tab.browserPageId, tab.url)
   )
@@ -124,6 +135,14 @@ export function MobileBrowserPane({
   const pinchRef = useRef<PinchGesture | null>(null)
   const panRef = useRef<PanGesture | null>(null)
   const lastZoomResetUrlRef = useRef(tab.url || 'about:blank')
+  const {
+    prompt,
+    handlePromptEvent: handlePagePromptEvent,
+    clearPrompts,
+    answerPrompt,
+    promptQueueRef
+  } = useMobileBrowserPagePrompts(client, onToast)
+  const inputBlocked = dialog !== null || prompt !== null
 
   const clearLongPressTimer = useCallback(() => {
     if (longPressTimerRef.current) {
@@ -201,33 +220,48 @@ export function MobileBrowserPane({
 
   const binaryScreencastGranted = useBrowserBinaryScreencastGrant()
 
-  const { frameGeometry, frameLayers, pageParams, renderedFrameSource, sendBrowserRequest } =
-    useMobileBrowserStream({
-      binaryScreencastGranted,
-      browserViewMode,
-      busyRef,
-      cacheKey,
-      client,
-      frameMetadata,
-      frameMetadataRef,
-      foregroundVisit,
-      initialFrameUri: cachedInitialFrame?.uri ?? null,
-      lastStreamCacheKeyRef,
-      lastZoomResetUrlRef,
-      layout,
-      resetBrowserZoomState,
-      screencastSupported,
-      setAddressValue,
-      setBusy,
-      setDialog,
-      setError,
-      setFrameMetadata,
-      setZoom,
-      streamGenerationRef,
-      tab,
-      worktreeId,
-      zoomRef
-    })
+  const {
+    frameGeometry,
+    frameLayers,
+    pageParams,
+    reconnectStream,
+    renderedFrameSource,
+    sendBrowserRequest,
+    streamStopped
+  } = useMobileBrowserStream({
+    binaryScreencastGranted,
+    browserViewMode,
+    busyRef,
+    cacheKey,
+    client,
+    clearPagePrompts: clearPrompts,
+    frameMetadata,
+    frameMetadataRef,
+    foregroundVisit,
+    handlePagePromptEvent,
+    initialFrameUri: cachedInitialFrame?.uri ?? null,
+    lastStreamCacheKeyRef,
+    lastZoomResetUrlRef,
+    layout,
+    resetBrowserZoomState,
+    pagePromptsSupported,
+    screencastSupported,
+    setAddressValue,
+    setBusy,
+    setDialog,
+    setError,
+    setFrameMetadata,
+    setZoom,
+    streamGenerationRef,
+    tab,
+    worktreeId,
+    zoomRef
+  })
+
+  const isInputBlocked = useCallback(
+    () => streamStopped || dialogRef.current !== null || promptQueueRef.current.length > 0,
+    [promptQueueRef, streamStopped]
+  )
 
   const navigateToAddress = useCallback(async () => {
     const url = normalizeBrowserUrl(addressValue)
@@ -251,7 +285,8 @@ export function MobileBrowserPane({
     useMobileBrowserInteractions({
       clearLongPressTimer,
       client,
-      dialogRef,
+      inputBlocked: inputBlocked || streamStopped,
+      isInputBlocked,
       frameGeometry,
       frameMetadataRef,
       keyboardValue,
@@ -273,7 +308,13 @@ export function MobileBrowserPane({
       zoomRef
     })
 
-  const controlsDisabled = !client || !tab.browserPageId || screencastSupported !== true
+  const controlsDisabled =
+    inputBlocked || !client || !tab.browserPageId || screencastSupported !== true
+  const stopPage = useCallback(() => {
+    void sendBrowserRequest(async (rpc, page, options) =>
+      browserStop.interpret(await browserStop.request(rpc, page, options))
+    )
+  }, [sendBrowserRequest])
   const goBack = useCallback(() => {
     if (controlsDisabled || !tab.canGoBack) {
       return
@@ -353,13 +394,17 @@ export function MobileBrowserPane({
       busy={busy}
       controlsDisabled={controlsDisabled}
       dialog={dialog}
+      pagePrompt={prompt}
+      answerPagePrompt={answerPrompt}
       error={
         error ??
-        (proceedCertificate && typeof challenge?.displayHost === 'string'
-          ? `Certificate not trusted for ${challenge.displayHost}.`
-          : typeof tab.loadError?.description === 'string'
-            ? tab.loadError.description
-            : null)
+        (streamStopped
+          ? null
+          : proceedCertificate && typeof challenge?.displayHost === 'string'
+            ? `Certificate not trusted for ${challenge.displayHost}.`
+            : typeof tab.loadError?.description === 'string'
+              ? tab.loadError.description
+              : null)
       }
       frameGeometry={frameGeometry}
       frameLayers={frameLayers}
@@ -372,6 +417,9 @@ export function MobileBrowserPane({
       panResponder={panResponder}
       pointerModifiers={pointerModifiers}
       proceedCertificate={proceedCertificate}
+      reconnectStream={controlsDisabled ? undefined : reconnectStream}
+      stopPage={loadControlsSupported && tab.loading ? stopPage : undefined}
+      streamStopped={streamStopped}
       reloadPage={reloadPage}
       renderedFrameSource={renderedFrameSource}
       selectBrowserViewMode={selectBrowserViewMode}

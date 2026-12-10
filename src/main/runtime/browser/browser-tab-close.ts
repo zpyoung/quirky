@@ -6,6 +6,7 @@ import {
 import { BrowserError } from '../../browser/browser-error'
 import { randomUUID } from 'node:crypto'
 import { ipcMain } from 'electron'
+import { browserManager } from '../../browser/browser-manager'
 import type { RuntimeBrowserCommandHost } from './browser-command-contracts'
 import type { RuntimeBrowserCommandTargets } from './browser-command-targets'
 
@@ -43,41 +44,41 @@ export class RuntimeBrowserTabClose {
     if (clientPage) {
       return retireRuntimeBrowserClientPage(this.host, clientPage)
     }
-    const namedPageId =
-      typeof params.page === 'string' && params.page.length > 0 ? params.page : null
-    const explicitPage = namedPageId !== null
+    const pageParam = typeof params.page === 'string' && params.page.length > 0 ? params.page : null
     const bridge = this.host.getAgentBrowserBridge()
     if (!bridge) {
       // Why before the refusal: a runtime with no browser session cannot be holding this page
       // either, but it can still be carrying the session row that names it.
       if (
-        namedPageId &&
+        pageParam &&
         params.worktree &&
         this.targets.retireGhostBrowserSessionRow(
-          (await this.host.resolveWorktreeSelector(params.worktree)).id,
-          namedPageId
+          (await this.host.resolveBrowserWorkspace(params.worktree)).id,
+          pageParam
         )
       ) {
         return { closed: true }
       }
       throw new BrowserError('browser_no_tab', 'No browser session is active')
     }
-    const worktreeId = explicitPage
-      ? params.worktree
-        ? (await this.host.resolveWorktreeSelector(params.worktree)).id
-        : undefined
-      : await this.targets.resolveBrowserWorktreeId(params.worktree)
+    // An index names a listed row, which then closes exactly like `--page`.
+    const indexed =
+      pageParam === null && params.index !== undefined
+        ? await this.listedTabAt(params.index, params.worktree)
+        : null
+    const namedPageId = pageParam ?? indexed?.browserPageId ?? null
+    const explicitPage = namedPageId !== null
+    const worktreeId = indexed
+      ? (indexed.worktreeId ?? undefined)
+      : explicitPage
+        ? params.worktree
+          ? (await this.host.resolveBrowserWorkspace(params.worktree)).id
+          : undefined
+        : await this.targets.resolveBrowserWorktreeId(params.worktree)
 
     let tabId: string | null = null
     if (namedPageId !== null) {
       tabId = namedPageId
-    } else if (params.index !== undefined) {
-      const tabs = bridge.getRegisteredTabs(worktreeId)
-      const entries = [...tabs.entries()]
-      if (params.index < 0 || params.index >= entries.length) {
-        throw new Error(`Tab index ${params.index} out of range (0-${entries.length - 1})`)
-      }
-      tabId = entries[params.index][0]
     } else {
       // Why: try the bridge first; fall back to the renderer for tabs whose webview hasn't mounted yet (e.g. just created).
       const tabs = bridge.getRegisteredTabs(worktreeId)
@@ -86,6 +87,16 @@ export class RuntimeBrowserTabClose {
       if (activeEntry) {
         tabId = activeEntry[0]
       }
+    }
+
+    // Popups are windows, not renderer tabs; close them as the page's own window.close() would.
+    const popupPageId = tabId ?? bridge.getActivePageId(worktreeId)
+    if (
+      popupPageId &&
+      bridge.getRegisteredTabs(worktreeId).has(popupPageId) &&
+      (await browserManager.closePopupPage(popupPageId))
+    ) {
+      return { closed: true }
     }
 
     // Why: headless serve has no renderer to ask, so destroy the offscreen page directly.
@@ -163,5 +174,17 @@ export class RuntimeBrowserTabClose {
     })
 
     return { closed: true }
+  }
+
+  // Why the listing: indexes must match `tab list`, which includes restored tabs not yet loaded.
+  private async listedTabAt(index: number, worktree: string | undefined) {
+    const tabs = (await this.queries.browserTabList({ worktree })).tabs
+    if (!Number.isInteger(index) || index < 0 || index >= tabs.length) {
+      throw new BrowserError(
+        'browser_tab_not_found',
+        `Tab index ${index} out of range (0-${tabs.length - 1})`
+      )
+    }
+    return tabs[index]
   }
 }

@@ -13,7 +13,10 @@ export type MainWindowLoadObserver = {
   onError?: (error: Error) => void
 }
 
-export type MainWindowOpenOptions = Pick<CreateMainWindowOptions, 'revealOnDidFinishLoad'> & {
+export type MainWindowOpenOptions = Pick<
+  CreateMainWindowOptions,
+  'revealOnDidFinishLoad' | 'revealInBackground'
+> & {
   loadObserver?: MainWindowLoadObserver
 }
 
@@ -47,6 +50,8 @@ export type CreateMainWindowOptions = {
   deferLoad?: boolean
   /** Reveal after load instead of first paint when startup must show the shell before slower renderer work. */
   revealOnDidFinishLoad?: boolean
+  /** Show without taking the foreground: `quirky open` asked, not the user. */
+  revealInBackground?: boolean
   title?: string
   getKeybindings?: () => KeybindingOverrides | undefined
   onBeforeReload?: (options: { ignoreCache: boolean; webContentsId: number }) => void

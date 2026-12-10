@@ -33,6 +33,7 @@ export const HOST_OPERATION_OWNERSHIP = {
   browser: 'host',
   clipboard: 'host',
   computer: 'host',
+  desktop: 'host',
   desktopBrowserBridge: 'host',
   diagnostics: 'host',
   emulator: 'host',

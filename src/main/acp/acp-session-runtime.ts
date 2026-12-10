@@ -1,7 +1,7 @@
 import type { Readable, Writable } from 'node:stream'
 import { z } from 'zod'
 import { AcpRpcError } from './acp-errors'
-import { callAcpSession } from './acp-response-settlement'
+import { callAcpSession, readAcpResult, settleAcpSessionCall } from './acp-response-settlement'
 import { AcpJsonRpcPeer, type AcpPeerOptions, type AcpRequestContext } from './acp-json-rpc-peer'
 import {
   answerAcpPermission,
@@ -40,6 +40,12 @@ const ForkSessionResponseSchema = z.looseObject({ sessionId: SessionIdSchema })
 
 type Meta = PromptRequest['_meta']
 const withMeta = (meta: Meta): { _meta?: Meta } => (meta ? { _meta: meta } : {})
+
+function unsupportedProtocolVersion(version: number): AcpRpcError | undefined {
+  return version === ACP_PROTOCOL_VERSION
+    ? undefined
+    : new AcpRpcError(-32602, `Unsupported ACP protocol version: ${version}`)
+}
 
 export type AcpSessionRuntimeOptions = {
   clientInfo?: InitializeRequest['clientInfo']
@@ -111,11 +117,8 @@ export class AcpSessionRuntime {
       InitializeResponseSchema
     )
       .then((response) => {
-        if (response.protocolVersion !== ACP_PROTOCOL_VERSION) {
-          const error = new AcpRpcError(
-            -32602,
-            `Unsupported ACP protocol version: ${response.protocolVersion}`
-          )
+        const error = unsupportedProtocolVersion(response.protocolVersion)
+        if (error) {
           this.peer.close(error)
           throw error
         }
@@ -126,6 +129,48 @@ export class AcpSessionRuntime {
         throw error
       })
     return this.initialized
+  }
+
+  /** Bind a fresh runtime before feeding output from the kept child. */
+  adoptKeptSession({
+    initialized,
+    sessionId,
+    lastRequestId,
+    promptRequestId
+  }: {
+    initialized: unknown
+    sessionId: string
+    lastRequestId: number
+    promptRequestId?: number
+  }): Promise<PromptResponse> | undefined {
+    if (this.initialized || this.starting || this.started) {
+      throw new Error('ACP runtime has already started initialization')
+    }
+    if (typeof sessionId !== 'string' || sessionId.length === 0) {
+      throw new Error('Invalid kept ACP session ID')
+    }
+    const cached = readAcpResult('initialize', initialized, InitializeResponseSchema)
+    const error = unsupportedProtocolVersion(cached.protocolVersion)
+    if (error) {
+      throw error
+    }
+    const prompt = this.peer.adoptRequests(
+      lastRequestId,
+      promptRequestId === undefined
+        ? undefined
+        : {
+            id: promptRequestId,
+            method: 'session/prompt',
+            settle: settleAcpSessionCall(
+              'session/prompt',
+              PromptResponseSchema,
+              this.options.onAuthAnswered
+            )
+          }
+    )
+    this.initialized = Promise.resolve(cached)
+    this.started = { kind: 'resume', sessionId, response: {} }
+    return prompt && this.trackPrompt(prompt)
   }
 
   async authenticate(methodId: string): Promise<AuthenticateResponse> {
@@ -179,15 +224,7 @@ export class AcpSessionRuntime {
       throw new Error('ACP prompt already in progress')
     }
     const params: PromptRequest = { sessionId: this.sessionId(), prompt, ...withMeta(meta) }
-    const response = this.call('session/prompt', params, PromptResponseSchema)
-    this.activePrompt = response
-    try {
-      return await response
-    } finally {
-      if (this.activePrompt === response) {
-        this.activePrompt = undefined
-      }
-    }
+    return this.trackPrompt(this.call('session/prompt', params, PromptResponseSchema))
   }
 
   /** Stop and steering share this notification; the adapter owns their completion policy. */
@@ -261,6 +298,16 @@ export class AcpSessionRuntime {
       throw new Error('ACP session has not started')
     }
     return this.started.sessionId
+  }
+
+  private trackPrompt(response: Promise<PromptResponse>): Promise<PromptResponse> {
+    this.activePrompt = response
+    const clear = (): void => {
+      this.activePrompt = undefined
+    }
+    // A replayed error can arrive before the adapter awaits it; return the original promise.
+    void response.then(clear, clear)
+    return response
   }
 
   private call<T>(method: string, params: unknown, schema: z.ZodType<T>): Promise<T> {

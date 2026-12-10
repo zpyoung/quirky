@@ -27,6 +27,7 @@ import { useMobileWebShellBridge } from './use-mobile-web-shell-bridge'
 import type { MobileWebShellRuntime } from './mobile-web-shell-runtime'
 import { useKeyboardOcclusion } from '../platform/keyboard-occlusion'
 import { useNativeDeviceVerbs } from '../platform/use-native-device-verbs'
+import { tryOpenExternalLink } from '../platform/external-link'
 import { useNativePdfViewer } from '../platform/native-pdf-view'
 import { useShellPageBack } from './use-shell-page-back'
 import { useShellStackPop } from './use-shell-stack-pop'
@@ -37,7 +38,11 @@ import { isHostRouteOf } from './page-route-policy'
 import { nativeStackReturn } from './native-stack-return'
 import { usePageLocationOnFold } from './page-location-on-fold'
 import { useResponsiveLayout } from '../layout/responsive-layout'
-import { storageReadParamsSchema, type BridgeNativeVerb } from './bridge/bridge-native-verbs'
+import {
+  linkOpenParamsSchema,
+  storageReadParamsSchema,
+  type BridgeNativeVerb
+} from './bridge/bridge-native-verbs'
 import { BRIDGE_DEVICE_ROW_VERB, deviceRowParamsSchema } from './bridge/bridge-device-row'
 import { processDeviceStore } from '../device-store/device-store'
 import { useAppLeavesForeground } from './use-app-leaves-foreground'
@@ -181,13 +186,22 @@ export function MobileWebShellScreen({
         ? store.read(hostId, row.table, [row.key])
         : store.write(hostId, row.table, [{ key: row.key, value: row.value }])
     }
-    return verb === 'native.storage.read'
-      ? readWorkspaceKey(storageReadParamsSchema.parse(params).key).then((value) => ({ value }))
-      : verb === 'native.pdf.view'
-        ? servePdfView(params)
-        : verb === 'native.file.handoff'
-          ? serveFileHandoff(params)
-          : serveDeviceVerb(verb, params)
+    if (verb === 'native.storage.read') {
+      return readWorkspaceKey(storageReadParamsSchema.parse(params).key).then((value) => ({
+        value
+      }))
+    }
+    if (verb === 'native.link.open') {
+      const { url } = linkOpenParamsSchema.parse(params)
+      return tryOpenExternalLink(url).then((opened) => ({ opened }))
+    }
+    if (verb === 'native.pdf.view') {
+      return servePdfView(params)
+    }
+    if (verb === 'native.file.handoff') {
+      return serveFileHandoff(params)
+    }
+    return serveDeviceVerb(verb, params)
   }
   // Straight to the system handler, and the one opener the shell has: the page's `externalLink`
   // notify and a cancelled top-frame navigation both arrive here already filtered. The only failure

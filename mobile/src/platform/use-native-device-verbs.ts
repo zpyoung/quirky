@@ -12,10 +12,14 @@ import { serveNativeClipboardVerb } from './native-clipboard'
 import { createNativeMediaVerbServer } from './native-media'
 import { discardStagedMedia, nativeMediaDeviceDeps } from './native-media-device'
 
-/** The storage read and the PDF viewer are served by the shell itself, before this dispatcher. */
+/** Storage, document handoff and external links are served by the shell before this dispatcher. */
 export type NativeDeviceVerb = Exclude<
   BridgeNativeVerb,
-  'native.storage.read' | 'native.pdf.view' | 'native.file.handoff' | 'native.store.row'
+  | 'native.storage.read'
+  | 'native.link.open'
+  | 'native.pdf.view'
+  | 'native.file.handoff'
+  | 'native.store.row'
 >
 
 /**

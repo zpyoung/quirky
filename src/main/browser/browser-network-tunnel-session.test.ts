@@ -98,7 +98,7 @@ describe('BrowserNetworkTunnelSession', () => {
     )
   })
 
-  it('replenishes client credit only after the destination write settles', () => {
+  it('replenishes client credit only after destination writes settle, once per turn', async () => {
     const socket = new FakeSocket()
     const sent: Uint8Array<ArrayBufferLike>[] = []
     const session = new BrowserNetworkTunnelSession({
@@ -119,14 +119,19 @@ describe('BrowserNetworkTunnelSession', () => {
     sent.length = 0
 
     session.handleBinary(frame(BrowserNetworkTunnelOpcode.Data, new Uint8Array([1, 2, 3])))
+    session.handleBinary(frame(BrowserNetworkTunnelOpcode.Data, new Uint8Array([4, 5])))
 
-    expect(socket.writes).toEqual([new Uint8Array([1, 2, 3])])
+    expect(socket.writes).toEqual([new Uint8Array([1, 2, 3]), new Uint8Array([4, 5])])
     expect(sent).toEqual([])
 
     socket.writeCallbacks[0]?.()
+    socket.writeCallbacks[1]?.()
+    expect(sent).toEqual([])
+    await Promise.resolve()
+    expect(sent).toHaveLength(1)
     const update = decodeBrowserNetworkTunnelFrame(sent[0]!)
     expect(update?.opcode).toBe(BrowserNetworkTunnelOpcode.WindowUpdate)
-    expect(update && decodeBrowserNetworkTunnelWindowUpdate(update.payload)).toBe(3)
+    expect(update && decodeBrowserNetworkTunnelWindowUpdate(update.payload)).toBe(5)
   })
 
   it('does not read destination bytes before the client grants credit', () => {
