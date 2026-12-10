@@ -16,13 +16,13 @@ You're porting a slice of upstream Orca (stablyai/orca, {{FROM}} to {{TO}}) into
 - Rename as you go: `orca` to `quirky` in CLI, binary, bundle, env var (`ORCA_*` to `QUIRKY_*`) and user-facing names. Match an existing Quirky counterpart when there is one.
 - Follow `AGENTS.md` and `docs/STYLEGUIDE.md`. Reuse Quirky code before adding new code.
 
-## Checks: never on this Mac
+## Checks
 
-No tests, typechecks, lint, builds, `pnpm dev`, app launches or TypeScript language servers on this Mac.
+Follow the "Checks Run on GitHub Actions" section of `AGENTS.md` for what may run on this Mac: scoped file checks only, and never tests, builds, `pnpm dev` or app launches. With several lanes running, those scoped checks contend for one shared lock. If it's busy, use the check host instead of waiting.
 
 - Install with `pnpm install --frozen-lockfile --prefer-offline --ignore-scripts`.
-- Format changed files with `node_modules/.bin/oxfmt <files>` (mobile: `cd mobile && node_modules/.bin/oxfmt <files>`), then `git commit --no-verify`.
-- Commit, then run fast checks on the check host from your worktree: `{{SCRIPTS}}/remote-check.sh typecheck node web cli`, `remote-check.sh test <files>`, `remote-check.sh lint <files>`, `remote-check.sh l10n`. Do this before every push.
+- Format changed files as `AGENTS.md` says, then `git commit --no-verify`.
+- Commit, then run broader checks on the check host from your worktree: `{{SCRIPTS}}/remote-check.sh typecheck node web cli`, `remote-check.sh test <files>`, `remote-check.sh lint <files>`, `remote-check.sh l10n`. Do this before every push.
 - CI is the real gate. Open PRs as ready, not draft (drafts skip CI). Read results with `gh pr checks <n> -R {{REPO}}` and `gh run view --job <id> -R {{REPO}} --log-failed`. A cancelled macOS job isn't a failure. If you need a macOS result, dispatch the workflow on your branch with `gh workflow run <file> --ref <branch>`. For UI, dispatch `e2e.yml` with `ref` and `test_files`.
 - Batch pushes; every push queues several workflows.
 - Port an upstream test only when it guards behavior Quirky keeps.

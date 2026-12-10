@@ -77,5 +77,5 @@ When every lane is closed:
 - **Merging on a stale review.** A PR can gain a whole feature after review. Always list commits since the reviewed head.
 - **Merging one PR in a stack.** It conflicts the rest, and each conflict costs a CI cycle. Check containment first and prefer the PR that contains the others.
 - **Removing a worktree on commit-ID evidence.** Squash merges change IDs. Compare files, then ask the lane.
-- **Heavy work on this Mac.** No tests, typechecks, lint, builds or app launches here, for lanes or for you. Use `scripts/remote-check.sh` and CI.
+- **Heavy work on this Mac.** Many lanes share one machine. Only the scoped file checks `AGENTS.md` allows run here; tests, builds and app launches go to `scripts/remote-check.sh` and CI.
 - **Starting extra Claude sessions.** Lanes and their workers are omp only. Reviewers are your in-process Sonnet subagents.

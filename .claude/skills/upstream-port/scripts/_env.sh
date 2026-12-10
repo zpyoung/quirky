@@ -14,6 +14,9 @@ RUN=${UPSTREAM_PORT_RUN:-}
 [ -z "$RUN" ] && [ -L "$ROOT/current" ] && RUN=$(readlink "$ROOT/current")
 SCRIPTS=${0:A:h}
 unset GITHUB_TOKEN
+# a version-manager shim can make plain python3 fail, so use the first interpreter that runs
+for PY in "$(whence -p python3)" /opt/homebrew/bin/python3 /usr/bin/python3; do [ -x "$PY" ] && "$PY" -c '' 2>/dev/null && break; done
+python3() { "$PY" "$@"; }
 
 need_run() { [ -n "$RUN" ] && [ -d "$RUN" ] || { echo "no current run; start one with start-run.sh" >&2; exit 2; } }
 need() { for v in "$@"; do [ -n "${(P)v}" ] || { echo "set $v in $ROOT/config.env" >&2; exit 2; }; done }
