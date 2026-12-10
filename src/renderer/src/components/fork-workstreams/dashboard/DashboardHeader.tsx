@@ -105,20 +105,22 @@ export function DashboardHeader({
         </>
       )}
       <span className="flex-1" />
-      <label className="flex items-center gap-2 text-sm">
-        <Switch
-          checked={liaisonOn}
-          disabled={pending}
-          onCheckedChange={toggleLiaison}
-          aria-label={translate(
-            'components.fork-workstreams.dashboard.liaisonSwitchLabel',
-            'Liaison'
-          )}
-        />
-        {liaisonOn
-          ? translate('components.fork-workstreams.dashboard.liaisonOn', 'Liaison on')
-          : translate('components.fork-workstreams.dashboard.liaisonOff', 'Liaison off')}
-      </label>
+      {oneOff ? null : (
+        <label className="flex items-center gap-2 text-sm">
+          <Switch
+            checked={liaisonOn}
+            disabled={pending}
+            onCheckedChange={toggleLiaison}
+            aria-label={translate(
+              'components.fork-workstreams.dashboard.liaisonSwitchLabel',
+              'Liaison'
+            )}
+          />
+          {liaisonOn
+            ? translate('components.fork-workstreams.dashboard.liaisonOn', 'Liaison on')
+            : translate('components.fork-workstreams.dashboard.liaisonOff', 'Liaison off')}
+        </label>
+      )}
       {showPipelineMenu ? (
         <>
           <DropdownMenu>
