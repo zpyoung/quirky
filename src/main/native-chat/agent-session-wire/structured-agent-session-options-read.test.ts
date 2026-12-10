@@ -372,6 +372,14 @@ describe('a chat at rest, read by the host', () => {
     }
   }
 
+  it('keeps the Codex interaction choice through a model pick and rejects unknown modes', async () => {
+    const chat = picking({ model: 'a' })
+    expect(await chat.pick('interactionMode', 'plan')).toMatchObject({ ok: true })
+    expect(await chat.pick('model', 'b')).toMatchObject({ ok: true })
+    expect(await chat.pick('interactionMode', 'unknown')).toMatchObject({ ok: false })
+    expect(chat.record().options).toEqual({ model: 'b', interactionMode: 'plan' })
+  })
+
   it('admits options only under the model the chat runs, whichever write lands first', async () => {
     const chat = picking({ model: 'a', effort: 'high' })
     // A model pick drops an inherited effort its row does not offer; an offered one is refused.

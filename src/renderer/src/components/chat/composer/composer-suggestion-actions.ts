@@ -1,5 +1,7 @@
 import type { RefObject } from 'react'
 import { isSideChatCommand } from '../../../../../shared/agent-session-fork-command'
+import type { AgentSessionInteractionMode } from '../../../../../shared/agent-session-interaction-mode'
+import { readNativeChatComposerDraft } from '@/components/native-chat/native-chat-composer-draft-store'
 import type { ComposerCommand, PickerCommandName } from './composer-commands'
 import type { ComposerHarnessSwitch } from './composer-types'
 import type { ComposerEditorHandle, NavKey, Trigger } from './editor/types'
@@ -17,6 +19,8 @@ export function composerSuggestionActions({
   openPicker,
   stop,
   runPickerCommand,
+  draftScopeKey,
+  pickInteractionMode,
   items,
   activeRow,
   listKey,
@@ -35,6 +39,8 @@ export function composerSuggestionActions({
   openPicker: (picker: 'harness') => void
   stop: () => void
   runPickerCommand: (command: PickerCommandName, argument: null) => void
+  draftScopeKey: string
+  pickInteractionMode: (mode: AgentSessionInteractionMode) => Promise<boolean>
   items: readonly Suggestion[]
   activeRow: number
   listKey: string | null
@@ -105,17 +111,32 @@ export function composerSuggestionActions({
       editor.current?.focus()
       return
     }
-    dropTrigger()
-    if (item.source === 'switch') {
-      harness?.switchTo(item.agent)
-    } else if (item.source === 'host') {
-      onRunCommand?.(item.command)
-    } else if (item.command === 'switch') {
-      openPicker('harness')
-    } else if (item.command === 'stop') {
-      stop()
+    if (item.source === 'local') {
+      const { command } = item
+      if (command === 'plan' || command === 'default') {
+        const typed = readNativeChatComposerDraft(draftScopeKey)
+        void pickInteractionMode(command).then((accepted) => {
+          if (accepted && readNativeChatComposerDraft(draftScopeKey).text === typed.text) {
+            dropTrigger()
+          }
+        })
+      } else {
+        dropTrigger()
+        if (command === 'switch') {
+          openPicker('harness')
+        } else if (command === 'stop') {
+          stop()
+        } else {
+          runPickerCommand(command, null)
+        }
+      }
     } else {
-      runPickerCommand(item.command, null)
+      dropTrigger()
+      if (item.source === 'switch') {
+        harness?.switchTo(item.agent)
+      } else {
+        onRunCommand?.(item.command)
+      }
     }
     editor.current?.focus()
   }

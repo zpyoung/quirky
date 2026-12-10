@@ -1,3 +1,6 @@
+import { AGENT_SESSION_INTERACTION_MODE_OPTION_ID } from '../../../shared/agent-session-interaction-mode'
+import { supportsStructuredAgentSessionInteractionMode } from '@/runtime/structured-agent-session-client'
+import { translate } from '@/i18n/i18n'
 import { structuredAgentSessionCreateFingerprint } from '../../../shared/structured-agent-session-mutation'
 import type { StructuredLaunchState } from './structured-agent-session-launch-registry'
 import { notifyStructuredLaunchListeners } from './structured-agent-session-launch-registry'
@@ -20,11 +23,35 @@ import { structuredAgentSessionDrawnValues } from '../../../shared/structured-ag
 import { encodeStructuredAgentSessionOptionValue } from '../../../shared/structured-agent-session-option-codec'
 
 /** Freeze what create carries once; an ambiguous reply always replays the same payload. */
-export function prepareStructuredLaunchCreateMessage(state: StructuredLaunchState): void {
+export function prepareStructuredLaunchCreateMessage(
+  state: StructuredLaunchState
+): void | Promise<void> {
   const { intent } = state
   if (intent.createPrepared) {
     return
   }
+  if (state.selection.held[AGENT_SESSION_INTERACTION_MODE_OPTION_ID] === undefined) {
+    freezeStructuredLaunchCreateMessage(state, intent)
+    return
+  }
+  // A draft may hold a pick from before its paired host was replaced or rolled back.
+  return supportsStructuredAgentSessionInteractionMode(intent.target).then((supported) => {
+    if (!supported) {
+      throw new Error(
+        translate(
+          'components.chat.composer.interactionModeUpdateHost',
+          'Update the host to change Build or Plan mode.'
+        )
+      )
+    }
+    freezeStructuredLaunchCreateMessage(state, intent)
+  })
+}
+
+function freezeStructuredLaunchCreateMessage(
+  state: StructuredLaunchState,
+  intent: StructuredLaunchState['intent']
+) {
   if (intent.createMessageSupport !== true) {
     prepareLegacyStructuredLaunchPrompts(intent.sessionId)
     intent.createPrepared = true

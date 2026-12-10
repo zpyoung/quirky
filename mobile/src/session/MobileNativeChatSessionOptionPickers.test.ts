@@ -2,6 +2,8 @@ import { createElement, useState } from 'react'
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { colors } from '../theme/mobile-theme'
+import { createStructuredAgentSessionOptionState } from '../../../src/shared/structured-agent-session-options'
+import { structuredAgentSessionShownSnapshot } from '../../../src/shared/structured-agent-session-option-view'
 import type { SessionOptionDescriptor } from '../../../src/shared/native-chat-session-options'
 import {
   MobileNativeChatSessionOptionPickers,
@@ -476,6 +478,33 @@ describe('MobileNativeChatSessionOptionPickers', () => {
       expect(renderer!.root.findAllByType('BottomDrawer')).toEqual([])
     }
   )
+
+  it('opens and exits Plan from the phone on a capable host', async () => {
+    const state = {
+      ...createStructuredAgentSessionOptionState('opencode2'),
+      interactionModeHost: true
+    }
+    mount(structuredAgentSessionShownSnapshot(state))
+    await act(async () => pill('Build mode').props.onPress())
+    act(() =>
+      pushSnapshot(structuredAgentSessionShownSnapshot({ ...state, interactionMode: 'plan' }))
+    )
+    await act(async () => pill('Plan mode').props.onPress())
+    expect(setOption.mock.calls).toEqual([
+      ['interactionMode', 'plan'],
+      ['interactionMode', 'default']
+    ])
+  })
+
+  it('shows a disabled mode action on an older paired host', () => {
+    mount(
+      structuredAgentSessionShownSnapshot({
+        ...createStructuredAgentSessionOptionState('opencode2'),
+        interactionModeHost: false
+      })
+    )
+    expect(pill('Update the host').props.disabled).toBe(true)
+  })
 
   it('lists Plan first when the host offers it and picks it as a mode', async () => {
     mount([

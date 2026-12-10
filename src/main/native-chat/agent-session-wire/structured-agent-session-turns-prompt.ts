@@ -1,4 +1,5 @@
 import { agentSessionFailureFact } from '../../../shared/agent-session-failure'
+import { isPlanApprovalSubject } from '../../../shared/agent-session-approval-subject'
 import { agentSessionFailureWords } from '../../../shared/agent-session-failure-words'
 import { parseAgentJournalItemKey } from '../../../shared/agent-session-journal-item-key'
 import {
@@ -184,6 +185,33 @@ export async function performPrompt(
   const appended = committed.item
   if (!appended) {
     throw new Error(`Provider adapter did not commit prompt ${input.itemId}.`)
+  }
+  if (
+    ctx.agent === 'claude' &&
+    prompt.kind === 'approval' &&
+    isPlanApprovalSubject(prompt.subject)
+  ) {
+    const current = ctx.persistedOptions?.interactionMode
+    const mode =
+      choice.selectedOptionId === 'deny'
+        ? 'plan'
+        : current === 'plan' &&
+            (choice.selectedOptionId === 'allow' || choice.selectedOptionId === 'allowForSession')
+          ? 'default'
+          : undefined
+    if (mode && mode !== current) {
+      try {
+        await ctx.persistOptions({ ...ctx.persistedOptions, interactionMode: mode })
+        ctx.publish()
+      } catch (error) {
+        // The approval is already committed and must not be answered twice.
+        ctx.logger.warn('saving the mode after a Claude plan decision failed', {
+          scope: 'plan-items',
+          sessionId: ctx.sessionId,
+          error
+        })
+      }
+    }
   }
   return {
     ok: true,

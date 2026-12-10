@@ -1,4 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import { z } from 'zod'
+import { acpLaunchSpecFor } from './acp-launch-specs'
+import { AgentSessionOptionRejectedError } from '../native-chat/agent-session-wire/structured-agent-session-option-error'
 import { readAgentJournalTurn } from '../../shared/agent-session-turn-record'
 import {
   closeProviderTimelineRigs,
@@ -41,6 +44,97 @@ function chunk(promptId: string, text: string) {
     _meta: { promptId }
   }
 }
+
+function openCodeMode(currentValue: string) {
+  return {
+    id: 'primary-agent',
+    name: 'Primary agent',
+    category: 'mode',
+    type: 'select',
+    currentValue,
+    options: ['build', 'plan'].map((value) => ({ value, name: value }))
+  }
+}
+
+describe('OpenCode native interaction mode', () => {
+  it.each(['opencode', 'opencode2'])(
+    'switches %s before prompting and reuses a confirmed mode',
+    async (agentName) => {
+      const steps: string[] = []
+      const rig = await openAcpAdapterRig({
+        spec: acpLaunchSpecFor(agentName)!,
+        script: (agent) => {
+          agent.on('session/new', (frame) =>
+            agent.reply(frame, {
+              sessionId: PROVIDER_SESSION,
+              configOptions: [openCodeMode('build')]
+            })
+          )
+          agent.on('session/set_config_option', (frame) => {
+            const { configId, value } = z
+              .object({ configId: z.string(), value: z.string() })
+              .parse(frame.params)
+            steps.push(`${configId}=${value}`)
+            agent.reply(frame, { configOptions: [openCodeMode(value)] })
+          })
+          agent.on('session/prompt', (frame) => {
+            steps.push('prompt')
+            agent.reply(frame, { stopReason: 'end_turn' })
+          })
+        }
+      })
+      await rig.acquire()
+      for (const [clientMessageId, interactionMode] of [
+        ['p1', 'plan'],
+        ['p2', 'plan'],
+        ['b1', 'default']
+      ] as const) {
+        await rig.adapter.dispatch({
+          sessionId: SESSION,
+          clientMessageId,
+          fence: 1,
+          body: hello,
+          executionOptions: { interactionMode }
+        })
+        await rig.settle()
+      }
+      expect(steps).toEqual([
+        'primary-agent=plan',
+        'prompt',
+        'prompt',
+        'primary-agent=build',
+        'prompt'
+      ])
+    }
+  )
+
+  it.each(['missing mode', 'unconfirmed write'])(
+    'never prompts in Build after a Plan request with %s',
+    async (failure) => {
+      const rig = await openAcpAdapterRig({
+        spec: acpLaunchSpecFor('opencode')!,
+        script: (agent) => {
+          const configOptions = failure === 'missing mode' ? [] : [openCodeMode('build')]
+          agent.on('session/new', (frame) =>
+            agent.reply(frame, { sessionId: PROVIDER_SESSION, configOptions })
+          )
+          agent.on('session/set_config_option', (frame) => agent.reply(frame, { configOptions }))
+        }
+      })
+      await rig.acquire()
+      await expect(
+        rig.adapter.dispatch({
+          sessionId: SESSION,
+          clientMessageId: 'plan',
+          fence: 1,
+          body: hello,
+          executionOptions: { interactionMode: 'plan' }
+        })
+      ).rejects.toBeInstanceOf(AgentSessionOptionRejectedError)
+      expect(rig.sent('session/prompt')).toEqual([])
+    }
+  )
+})
 
 describe('ACP structured session adapter: acquire', () => {
   it('records the child before the handshake and starts a new session with client fs and terminals off', async () => {

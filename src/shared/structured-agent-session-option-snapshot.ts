@@ -11,6 +11,10 @@ import {
   type NativeChatShownModel
 } from './native-chat-session-option-snapshot'
 import type { SessionOptionDescriptor, SessionOptionValue } from './native-chat-session-options'
+import {
+  AGENT_SESSION_INTERACTION_MODE_OPTION_ID,
+  agentOffersInteractionMode
+} from './agent-session-interaction-mode'
 import type { TrackedNativeChatSessionOption } from './native-chat-session-option-state'
 import { effectiveServiceTier } from './structured-agent-session-effective-tier'
 import { serviceTierOption } from './structured-agent-session-discovered-model'
@@ -190,12 +194,51 @@ function modelOptionSnapshot(state: StructuredAgentSessionOptionState): SessionO
     : [PROVIDER_DEFAULT_MODEL_PLACEHOLDER]
 }
 
+function interactionModeDescriptor(
+  state: StructuredAgentSessionOptionState
+): SessionOptionDescriptor | null {
+  const { interactionModeHost, interactionMode, offersInteractionMode } = state
+  if (
+    interactionModeHost === undefined ||
+    !agentOffersInteractionMode(state.record.agent) ||
+    (offersInteractionMode === false && interactionMode !== 'plan')
+  ) {
+    return null
+  }
+  return {
+    id: AGENT_SESSION_INTERACTION_MODE_OPTION_ID,
+    label: 'Interaction mode',
+    ...(interactionModeHost
+      ? {}
+      : { description: 'Update the host to change Build or Plan mode.' }),
+    category: 'mode',
+    kind: {
+      type: 'select',
+      currentValue: interactionMode ?? 'default',
+      choices: [
+        { value: 'default', label: 'Build' },
+        ...(offersInteractionMode === false ? [] : [{ value: 'plan', label: 'Plan' }])
+      ]
+    },
+    valueSource: interactionMode ? 'dispatched' : 'default',
+    transport: 'agent-session',
+    settable: interactionModeHost && state.pendingId !== AGENT_SESSION_INTERACTION_MODE_OPTION_ID
+  }
+}
+
 export function structuredAgentSessionOptionSnapshot(
   state: StructuredAgentSessionOptionState
 ): SessionOptionDescriptor[] {
   const permission = structuredAgentSessionPermissionDescriptor(state)
   const options = modelOptionSnapshot(state)
-  return permission ? [...options, permission] : options
+  const interaction = interactionModeDescriptor(state)
+  if (permission) {
+    options.push(permission)
+  }
+  if (interaction) {
+    options.push(interaction)
+  }
+  return options
 }
 
 /** No launch holds a pick and no fence can carry one yet, so the picker only shows. */
@@ -218,6 +261,7 @@ export function canSetStructuredAgentSessionOption(
   return Boolean(
     state.catalog &&
     state.pendingId !== id &&
+    (id !== AGENT_SESSION_INTERACTION_MODE_OPTION_ID || descriptor?.settable === true) &&
     ((typeof value === 'string' &&
       descriptor?.kind.type === 'select' &&
       descriptor.kind.choices.some((choice) => choice.value === value)) ||
