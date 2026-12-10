@@ -4,7 +4,7 @@ import { session, type Session, type WebContents } from 'electron'
 import type { BrowserSessionProfile } from '../../../shared/browser-workspace-types'
 import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
 import { browserSessionRegistry } from '../browser-session-registry'
-import { isBrowserRoutePartition } from '../browser-route-identity'
+import { browserExtensionRouteBinding } from './browser-extension-route-admission'
 import { BrowserExtensionProfile } from './browser-extension-profile'
 import { snapshotExtensionTabs } from './api-runtime/browser-tabs'
 import {
@@ -25,7 +25,6 @@ type BrowserExtensionSessionOwner = {
   preparing: boolean
 }
 const sessionOwners = new WeakMap<Session, BrowserExtensionSessionOwner>()
-const routes = new Map<string, { profileId: string; admitted: () => boolean }>()
 
 function extensionRoot(partition: string): string {
   const key = createHash('sha256').update(partition).digest('hex')
@@ -63,32 +62,8 @@ export function browserExtensionOwnerForSession(
   return owner?.isCurrent() ? owner : null
 }
 
-export function bindBrowserExtensionRoutePartition(
-  partition: string,
-  profileId: string,
-  admitted: () => boolean
-): void {
-  if (isBrowserRoutePartition(partition)) {
-    routes.set(partition, { profileId, admitted })
-  }
-}
-
-export function unbindBrowserExtensionRoutePartition(partition: string): void {
-  if (!routes.delete(partition)) {
-    return
-  }
-  const runtime = session.fromPartition(partition)
-  void sessionOwners
-    .get(runtime)
-    ?.profile.detach(runtime)
-    .catch(() => {
-      console.warn('[browser-extensions] Could not release routed extension runtime')
-    })
-  sessionOwners.delete(runtime)
-}
-
 export async function prepareBrowserExtensionPartition(partition: string): Promise<void> {
-  const route = routes.get(partition)
+  const route = browserExtensionRouteBinding(partition)
   const profile = route
     ? browserSessionRegistry.getProfile(route.profileId)
     : browserSessionRegistry.listProfiles().find((entry) => entry.partition === partition)
@@ -96,7 +71,7 @@ export async function prepareBrowserExtensionPartition(partition: string): Promi
     Boolean(
       profile &&
       isCurrentProfile(profile) &&
-      (!route || (routes.get(partition) === route && route.admitted()))
+      (!route || (browserExtensionRouteBinding(partition) === route && route.admitted()))
     )
   if (!profile || !partition.startsWith('persist:') || !isCurrent()) {
     return
@@ -130,6 +105,16 @@ export async function prepareBrowserExtensionPartition(partition: string): Promi
     preparing: true
   }
   sessionOwners.set(browserSession, binding)
+  if (route) {
+    route.release = () => {
+      if (sessionOwners.get(browserSession) === binding) {
+        sessionOwners.delete(browserSession)
+        void owner.detach(browserSession).catch(() => {
+          console.warn('[browser-extensions] Could not release routed extension runtime')
+        })
+      }
+    }
+  }
   const finish = (): void => {
     clearTimeout(timer)
     binding.preparing = false
