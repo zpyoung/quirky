@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback } from 'react'
+import { useState, useRef, useCallback, useEffect } from 'react'
 import {
   View,
   Text,
@@ -63,6 +63,14 @@ export default function PairScanScreen() {
   const processingRef = useRef(false)
   const mountedRef = useRef(true)
   const activePairingAttemptRef = useRef<PreProfilePairingAttempt | null>(null)
+  const requestedCameraRef = useRef(false)
+
+  useEffect(() => {
+    if (permission?.status === 'undetermined' && !requestedCameraRef.current) {
+      requestedCameraRef.current = true
+      void requestPermission().catch(() => {})
+    }
+  }, [permission, requestPermission])
 
   const setPairScanRootRef = useCallback((node: View | null): void => {
     if (node !== null) {

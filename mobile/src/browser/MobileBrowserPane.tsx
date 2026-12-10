@@ -281,32 +281,39 @@ export function MobileBrowserPane({
     }
   }, [addressValue, resetBrowserZoomState, sendBrowserRequest])
 
-  const { panResponder, sendDialogCommand, sendKeyboardText, sendKeypress, togglePointerModifier } =
-    useMobileBrowserInteractions({
-      clearLongPressTimer,
-      client,
-      inputBlocked: inputBlocked || streamStopped,
-      isInputBlocked,
-      frameGeometry,
-      frameMetadataRef,
-      keyboardValue,
-      layoutRef,
-      longPressTimerRef,
-      onToast,
-      pageParams,
-      panRef,
-      pinchRef,
-      pointerModifiers,
-      sendBrowserRequest,
-      scrollingRef,
-      startPointRef,
-      setDialog,
-      setError,
-      setKeyboardValue,
-      setPointerModifiers,
-      setZoom,
-      zoomRef
-    })
+  const {
+    inputQueue,
+    panResponder,
+    sendDialogCommand,
+    sendKeyboardText,
+    sendKeypress,
+    sendLiveInput,
+    togglePointerModifier
+  } = useMobileBrowserInteractions({
+    clearLongPressTimer,
+    client,
+    inputBlocked: inputBlocked || streamStopped,
+    isInputBlocked,
+    frameGeometry,
+    frameMetadataRef,
+    keyboardValue,
+    layoutRef,
+    longPressTimerRef,
+    onToast,
+    pageParams,
+    panRef,
+    pinchRef,
+    pointerModifiers,
+    sendBrowserRequest,
+    scrollingRef,
+    startPointRef,
+    setDialog,
+    setError,
+    setKeyboardValue,
+    setPointerModifiers,
+    setZoom,
+    zoomRef
+  })
 
   const controlsDisabled =
     inputBlocked || !client || !tab.browserPageId || screencastSupported !== true
@@ -315,31 +322,31 @@ export function MobileBrowserPane({
       browserStop.interpret(await browserStop.request(rpc, page, options))
     )
   }, [sendBrowserRequest])
-  const goBack = useCallback(() => {
+  const goBack = useCallback(async () => {
     if (controlsDisabled || !tab.canGoBack) {
       return
     }
-    void sendBrowserRequest(
+    await sendBrowserRequest(
       async (rpc, page, options) =>
         browserGoBack.interpret(await browserGoBack.request(rpc, page, options)),
       { suppressError: true }
     )
   }, [controlsDisabled, sendBrowserRequest, tab.canGoBack])
-  const goForward = useCallback(() => {
+  const goForward = useCallback(async () => {
     if (controlsDisabled || !tab.canGoForward) {
       return
     }
-    void sendBrowserRequest(
+    await sendBrowserRequest(
       async (rpc, page, options) =>
         browserGoForward.interpret(await browserGoForward.request(rpc, page, options)),
       { suppressError: true }
     )
   }, [controlsDisabled, sendBrowserRequest, tab.canGoForward])
-  const reloadPage = useCallback(() => {
+  const reloadPage = useCallback(async () => {
     if (controlsDisabled) {
       return
     }
-    void sendBrowserRequest(
+    await sendBrowserRequest(
       async (rpc, page, options) =>
         browserReload.interpret(await browserReload.request(rpc, page, options)),
       { suppressError: true }
@@ -410,10 +417,12 @@ export function MobileBrowserPane({
       frameLayers={frameLayers}
       goBack={goBack}
       goForward={goForward}
+      inputQueue={inputQueue}
       keyboardLift={keyboardLift}
       keyboardValue={keyboardValue}
       layoutRef={layoutRef}
       navigateToAddress={navigateToAddress}
+      onToast={onToast}
       panResponder={panResponder}
       pointerModifiers={pointerModifiers}
       proceedCertificate={proceedCertificate}
@@ -426,6 +435,7 @@ export function MobileBrowserPane({
       sendDialogCommand={sendDialogCommand}
       sendKeyboardText={sendKeyboardText}
       sendKeypress={sendKeypress}
+      sendLiveInput={sendLiveInput}
       setAddressFocused={setAddressFocused}
       setAddressValue={setAddressValue}
       setKeyboardValue={setKeyboardValue}

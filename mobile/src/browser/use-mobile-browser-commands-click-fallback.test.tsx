@@ -55,6 +55,7 @@ function mountCommands(
       pointerModifiers: [],
       sendBrowserRequest,
       supportsFileChooserNotice: options.supportsFileChooserNotice,
+      isInputBlocked: () => false,
       setDialog: () => {},
       setError: () => {},
       setKeyboardValue: () => {},

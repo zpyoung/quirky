@@ -67,6 +67,7 @@ function mount(client: RpcClient) {
       layoutRef: { current: null },
       onToast: () => {},
       pointerModifiers: [],
+      isInputBlocked: () => false,
       setDialog: () => {},
       setError: (value) => {
         if (typeof value !== 'function') {
