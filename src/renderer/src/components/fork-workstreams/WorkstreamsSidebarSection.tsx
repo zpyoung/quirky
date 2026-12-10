@@ -3,8 +3,8 @@ import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
 import { activateWorktreeFromSidebar } from '@/lib/sidebar-worktree-activation'
 import { activateStructuredAgentSessionById } from '@/lib/structured-agent-session-tab-activation'
+import { selectListedWorkstreams } from '@/fork-workstreams/one-off-run-selectors'
 import {
-  selectListedWorkstreams,
   selectWorkstreamHasDashboard,
   selectWorkstreamHomeHostId,
   selectWorkstreamMemberSessions,

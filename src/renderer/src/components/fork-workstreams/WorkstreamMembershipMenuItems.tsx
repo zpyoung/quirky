@@ -27,9 +27,9 @@ import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
 import {
   selectActiveOneOffByWorkspace,
-  selectListedWorkstreams,
-  selectWorkstreamIdForWorkspace
-} from '@/fork-workstreams/workstream-selectors'
+  selectListedWorkstreams
+} from '@/fork-workstreams/one-off-run-selectors'
+import { selectWorkstreamIdForWorkspace } from '@/fork-workstreams/workstream-selectors'
 import { getWorkstreamsBridge } from '@/fork-workstreams/workstreams-bridge-access'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host'
 import type { WorkspaceKey } from '../../../../shared/folder-workspace-types'

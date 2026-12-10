@@ -48,7 +48,7 @@ import type {
   Workstream,
   WorkstreamCreateParams
 } from '../../../../shared/fork-workstreams/workstream-types'
-import { selectListedWorkstreams } from '../../fork-workstreams/workstream-selectors'
+import { selectListedWorkstreams } from '../../fork-workstreams/one-off-run-selectors'
 import { getWorkstreamsBridge } from '../../fork-workstreams/workstreams-bridge-access'
 import type { NewWorkstreamModalData } from '../../fork-workstreams/workstreams-slice'
 import { issueStatusLabel } from '../issues/issue-display'

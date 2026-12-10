@@ -67,9 +67,11 @@ import { folderWorkspaceKey, worktreeWorkspaceKey } from '../../../../shared/wor
 import { useAppStore } from '@/store'
 import {
   selectActiveOneOffByWorkspace,
-  selectCurrentPipelineStage,
-  selectWorkstreamIdForWorkspace,
   selectWorkstreamOneOffCapable
+} from '@/fork-workstreams/one-off-run-selectors'
+import {
+  selectCurrentPipelineStage,
+  selectWorkstreamIdForWorkspace
 } from '@/fork-workstreams/workstream-selectors'
 
 function WorktreeOneOffRunMenuItems({

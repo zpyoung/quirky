@@ -17,18 +17,14 @@ import type { TerminalTab } from '../../../shared/terminal-tab-types'
 import {
   isWorkstreamHomeProjectGroup,
   selectActiveRules,
-  selectActiveOneOffByWorkspace,
   selectActiveWorkstreams,
   selectDivertedWorkspaceKeys,
   selectLiaisonState,
-  selectListedWorkstreams,
-  selectOneOffWaitingDecisionCount,
   selectWaitingDecisionCount,
   selectWorkstreamDecisions,
   selectWorkstreamHasDashboard,
   selectWorkstreamHomeHostId,
   selectWorkstreamLiaisonCapable,
-  selectWorkstreamOneOffCapable,
   selectWorkstreamHomeGroupIds,
   selectWorkstreamIdForWorkspace,
   selectWorkstreamMemberSessions,
@@ -212,88 +208,6 @@ describe('workstream selectors', () => {
 
       expect(active.map((workstream) => workstream.id)).toEqual(['ws_old', 'ws_new'])
       expect(selectActiveWorkstreams(state)).toBe(active)
-    })
-  })
-
-  describe('one-off runs', () => {
-    function oneOff(
-      workspaceKey: `worktree:${string}`,
-      hostId = 'local'
-    ): NonNullable<Workstream['oneOff']> {
-      return {
-        workspaceKey,
-        hostId,
-        workspaceLabel: 'branch',
-        goal: 'fix it',
-        startedBy: 'user',
-        startedAt: '2026-01-01T00:00:00.000Z',
-        outcome: null,
-        prUrl: null
-      }
-    }
-
-    it('lists active workstreams without one-off runs and keeps the array identity', () => {
-      const state = makeState([
-        makeWorkstream('ws_plain'),
-        makeWorkstream('ws_run', { oneOff: oneOff('worktree:wt-a') }),
-        makeWorkstream('ws_gone', { archivedAt: '2026-02-01T00:00:00.000Z' })
-      ])
-
-      const listed = selectListedWorkstreams(state)
-
-      expect(listed.map((workstream) => workstream.id)).toEqual(['ws_plain'])
-      expect(selectListedWorkstreams(state)).toBe(listed)
-      expect(selectActiveWorkstreams(state).map((workstream) => workstream.id)).toEqual([
-        'ws_plain',
-        'ws_run'
-      ])
-    })
-
-    it('finds the active one-off by workspace key and host', () => {
-      const run = makeWorkstream('ws_run', { oneOff: oneOff('worktree:wt-a') })
-      const archived = makeWorkstream('ws_old', {
-        oneOff: oneOff('worktree:wt-b'),
-        archivedAt: '2026-02-01T00:00:00.000Z'
-      })
-      const state = makeState([makeWorkstream('ws_plain'), run, archived])
-
-      expect(selectActiveOneOffByWorkspace(state, 'local', 'worktree:wt-a')).toBe(run)
-      expect(selectActiveOneOffByWorkspace(state, 'ssh:other', 'worktree:wt-a')).toBeUndefined()
-      expect(selectActiveOneOffByWorkspace(state, 'local', 'worktree:wt-b')).toBeUndefined()
-      expect(selectActiveOneOffByWorkspace(state, 'local', 'worktree:wt-c')).toBeUndefined()
-    })
-
-    it('counts only decisions waiting on you in the run', () => {
-      const state = makeState([
-        makeWorkstream('ws_run', {
-          oneOff: oneOff('worktree:wt-a'),
-          decisions: [
-            decision(1),
-            decision(2, { state: 'waiting-on-you', settlement: null }),
-            decision(3, { state: 'waiting-on-you', settlement: null })
-          ]
-        })
-      ])
-
-      expect(selectOneOffWaitingDecisionCount(state, 'ws_run')).toBe(2)
-      expect(selectOneOffWaitingDecisionCount(state, 'missing')).toBe(0)
-    })
-
-    it('reports one-off capability from the runtime host, and always for this machine', () => {
-      const status = (capabilities: string[]) =>
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the selector reads only `status.capabilities` from a host status.
-        ({ status: { capabilities }, checkedAt: 1 }) as unknown as RuntimeEnvironmentStatus
-      const state = {
-        runtimeStatusByEnvironmentId: new Map([
-          ['env-new', status(['workstream-one-off-runs.v1'])],
-          ['env-old', status(['workstream-pipelines.v1'])]
-        ])
-      }
-
-      expect(selectWorkstreamOneOffCapable(state, 'local')).toBe(true)
-      expect(selectWorkstreamOneOffCapable(state, 'runtime:env-new')).toBe(true)
-      expect(selectWorkstreamOneOffCapable(state, 'runtime:env-old')).toBe(false)
-      expect(selectWorkstreamOneOffCapable(state, 'ssh:box')).toBe(false)
     })
   })
 

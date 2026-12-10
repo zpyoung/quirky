@@ -4,11 +4,6 @@ import { isTerminalAskStatus } from '../../../shared/fork-ask-question-tool/ask-
 import { formatAgentTypeLabel } from '../../../shared/agent-type-label'
 import { parseExecutionHostId, toRuntimeExecutionHostId } from '../../../shared/execution-host'
 import { WORKSTREAM_LIAISON_RUNTIME_CAPABILITY } from '../../../shared/fork-workstreams/liaison-capability'
-import {
-  isOneOffWorkstream,
-  oneOffWaitingDecisionCount,
-  WORKSTREAM_ONE_OFF_RUNS_RUNTIME_CAPABILITY
-} from '../../../shared/fork-workstreams/one-off-run'
 import { WORKSTREAM_PIPELINES_RUNTIME_CAPABILITY } from '../../../shared/fork-workstreams/pipeline-capability'
 import type {
   PipelineRun,
@@ -100,46 +95,6 @@ export function selectActiveWorkstreams(state: WorkstreamsSelectorState): Workst
     )
   activeWorkstreamsCache.set(workstreamsById, active)
   return active
-}
-
-const listedWorkstreamsCache = new WeakMap<
-  WorkstreamsSelectorState['workstreamsById'],
-  Workstream[]
->()
-
-/** Active workstreams the lists and counts show: `selectActiveWorkstreams` minus one-off runs. */
-export function selectListedWorkstreams(state: WorkstreamsSelectorState): Workstream[] {
-  const workstreamsById = workstreamsByIdOf(state)
-  const cached = listedWorkstreamsCache.get(workstreamsById)
-  if (cached) {
-    return cached
-  }
-  const listed = selectActiveWorkstreams(state).filter(
-    (workstream) => !isOneOffWorkstream(workstream)
-  )
-  listedWorkstreamsCache.set(workstreamsById, listed)
-  return listed
-}
-
-/** The active one-off run on this workspace, if any. */
-export function selectActiveOneOffByWorkspace(
-  state: WorkstreamsSelectorState,
-  hostId: string,
-  workspaceKey: WorkspaceKey
-): Workstream | undefined {
-  return selectActiveWorkstreams(state).find(
-    (workstream) =>
-      workstream.oneOff?.workspaceKey === workspaceKey && workstream.oneOff.hostId === hostId
-  )
-}
-
-/** Decisions waiting on you in the run; 0 for an unknown id. */
-export function selectOneOffWaitingDecisionCount(
-  state: WorkstreamsSelectorState,
-  workstreamId: string
-): number {
-  const workstream = workstreamsByIdOf(state)[workstreamId]
-  return workstream ? oneOffWaitingDecisionCount(workstream) : 0
 }
 
 type DiversionEntry = { byKey: ReadonlyMap<WorkspaceKey, string>; keys: ReadonlySet<WorkspaceKey> }
@@ -499,7 +454,7 @@ export function selectLiaisonState(
   return workstream.liaison?.state ?? 'starting'
 }
 
-function hostHasCapability(
+export function hostHasCapability(
   state: Partial<Pick<AppState, 'runtimeStatusByEnvironmentId'>>,
   hostId: string,
   capability: string
@@ -532,14 +487,6 @@ export function selectWorkstreamPipelinesCapable(
   hostId: string
 ): boolean {
   return hostHasCapability(state, hostId, WORKSTREAM_PIPELINES_RUNTIME_CAPABILITY)
-}
-
-/** Whether the host that would run the one-off advertises one-off runs; this machine always does. */
-export function selectWorkstreamOneOffCapable(
-  state: Partial<Pick<AppState, 'runtimeStatusByEnvironmentId'>>,
-  hostId: string
-): boolean {
-  return hostHasCapability(state, hostId, WORKSTREAM_ONE_OFF_RUNS_RUNTIME_CAPABILITY)
 }
 
 export type WorkstreamStageSummary = {
