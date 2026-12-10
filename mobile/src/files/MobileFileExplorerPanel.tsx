@@ -465,19 +465,17 @@ export function MobileFileExplorerPanel(props: {
           </Pressable>
         ) : null}
       </View>
-      <View style={styles.searchBar}>
-        <TextInput
-          style={styles.searchInput}
-          value={query}
-          onChangeText={setQuery}
-          maxLength={QUICK_OPEN_REMOTE_QUERY_MAX_CODE_UNITS}
-          placeholder="Search workspace files"
-          placeholderTextColor={colors.textMuted}
-          accessibilityLabel="Find files"
-          autoCapitalize="none"
-          autoCorrect={false}
-        />
-      </View>
+      <TextInput
+        style={styles.searchInput}
+        value={query}
+        onChangeText={setQuery}
+        maxLength={QUICK_OPEN_REMOTE_QUERY_MAX_CODE_UNITS}
+        placeholder="Search workspace files"
+        placeholderTextColor={colors.textMuted}
+        accessibilityLabel="Find files"
+        autoCapitalize="none"
+        autoCorrect={false}
+      />
     </>
   )
 

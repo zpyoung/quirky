@@ -20,18 +20,13 @@ export const fileExplorerStyles = themedStyleSheet(() => ({
     paddingHorizontal: spacing.md
   },
   searchInput: {
-    flex: 1,
-    minWidth: 96,
+    marginHorizontal: spacing.md,
+    marginBottom: spacing.sm,
     minHeight: 36,
     paddingHorizontal: spacing.sm,
     borderRadius: radii.input,
     color: colors.textPrimary,
     backgroundColor: colors.bgRaised
-  },
-  searchBar: {
-    flexDirection: 'row',
-    paddingHorizontal: spacing.md,
-    paddingBottom: spacing.sm
   },
   searchStatus: {
     flexDirection: 'row',

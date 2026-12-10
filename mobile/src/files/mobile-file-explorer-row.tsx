@@ -49,6 +49,7 @@ export function MobileFileExplorerRow(props: Props) {
       <Pressable
         style={({ pressed }) => [styles.contentMatch, pressed && styles.rowPressed]}
         accessibilityRole="button"
+        accessibilityLabel={`Open ${item.relativePath} at line ${item.line}`}
         onPress={() =>
           onPreviewFile(item.relativePath, getRuntimePathBasename(item.relativePath), item)
         }
