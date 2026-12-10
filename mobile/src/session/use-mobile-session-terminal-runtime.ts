@@ -128,8 +128,10 @@ export function useMobileSessionTerminalRuntime(scope: MobileSessionScreenStateM
     getLiveInputInteractionGeneration,
     handleLiveInputAccessoryBytes,
     handleLiveInputChange,
+    handleLiveInputCompositionEnd,
     handleLiveInputKeyPress,
-    handleLiveInputSubmit
+    handleLiveInputSubmit,
+    sendLiveInputClick
   } = useTerminalLiveInputCommit({
     activeHandle,
     activeHandleRef,
@@ -216,8 +218,10 @@ export function useMobileSessionTerminalRuntime(scope: MobileSessionScreenStateM
     flushPendingLiveInputBeforeExternalSend,
     handleLiveInputAccessoryBytes,
     handleLiveInputChange,
+    handleLiveInputCompositionEnd,
     handleLiveInputKeyPress,
     handleLiveInputSubmit,
+    sendLiveInputClick,
     canCompose,
     canSend,
     liveInputEnabled,

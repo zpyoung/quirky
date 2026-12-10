@@ -100,8 +100,8 @@ export const BRIDGE_MAX_ROUTE_HREF_CHARS = 2048
  */
 export const BRIDGE_EXTERNAL_LINK_SCHEMES: readonly string[] = ['https:', 'http:', 'mailto:']
 
-/** The same bound a route href gets: one cap for every URL that crosses, in either direction. */
-export const BRIDGE_MAX_EXTERNAL_LINK_CHARS = BRIDGE_MAX_ROUTE_HREF_CHARS
+export const BRIDGE_LEGACY_EXTERNAL_LINK_CHARS = BRIDGE_MAX_ROUTE_HREF_CHARS
+export const BRIDGE_MAX_EXTERNAL_LINK_CHARS = 16_384
 
 /**
  * The URL the shell will open, as the parser reads it, or null when it is not one the grant covers.
@@ -117,10 +117,13 @@ export const BRIDGE_MAX_EXTERNAL_LINK_CHARS = BRIDGE_MAX_ROUTE_HREF_CHARS
  * should be given. Normalizing is the fix and comparing is not: `https://example.com` differs from
  * its own href by a path slash, so refusing what differs would refuse an ordinary URL.
  */
-export function readBridgeExternalLinkUrl(url: string): string | null {
+export function readBridgeExternalLinkUrl(
+  url: string,
+  maxChars = BRIDGE_MAX_EXTERNAL_LINK_CHARS
+): string | null {
   // The raw string first, so a hostile one is refused without being parsed. The normalized form is
   // bounded too, below: percent-encoding expands, so a string inside the cap can leave it.
-  if (url.length > BRIDGE_MAX_EXTERNAL_LINK_CHARS) {
+  if (url.length > maxChars) {
     return null
   }
   let parsed: URL
@@ -132,7 +135,7 @@ export function readBridgeExternalLinkUrl(url: string): string | null {
   if (!BRIDGE_EXTERNAL_LINK_SCHEMES.includes(parsed.protocol)) {
     return null
   }
-  return parsed.href.length > BRIDGE_MAX_EXTERNAL_LINK_CHARS ? null : parsed.href
+  return parsed.href.length > maxChars ? null : parsed.href
 }
 
 /** Whether the shell will open this URL at all. The envelope's refine; the value is read above. */

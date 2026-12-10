@@ -48,6 +48,13 @@
         "handle": "terminal-1"
       }
     },
+    "26d1891758e0": {
+      "name": "toast",
+      "ordinal": 3,
+      "value": {
+        "message": "Couldn't close the tab. Try again."
+      }
+    },
     "30cee8b4ade6": {
       "name": "session.tabs.close#1",
       "ordinal": 1,
@@ -83,13 +90,6 @@
             "ok": false
           }
         }
-      }
-    },
-    "32947a33faab": {
-      "name": "clear-live-input",
-      "ordinal": 4,
-      "value": {
-        "handle": "terminal-1"
       }
     },
     "3e15def58214": {
@@ -472,7 +472,7 @@
             "close-tab": "eb79a9b3682a"
           },
           "state": "567d11711027",
-          "effects": ["1195cdf08e57", "32947a33faab"]
+          "effects": ["1195cdf08e57"]
         }
       },
       {
@@ -484,7 +484,7 @@
             "close-tab": "eb79a9b3682a"
           },
           "state": "567d11711027",
-          "effects": ["1195cdf08e57", "32947a33faab"]
+          "effects": ["1195cdf08e57"]
         }
       },
       {
@@ -496,7 +496,7 @@
             "close-tab": "eb79a9b3682a"
           },
           "state": "567d11711027",
-          "effects": ["1195cdf08e57", "32947a33faab"]
+          "effects": ["1195cdf08e57"]
         }
       },
       {
@@ -508,7 +508,7 @@
             "close-tab": "eb79a9b3682a"
           },
           "state": "567d11711027",
-          "effects": ["1195cdf08e57", "32947a33faab"]
+          "effects": ["1195cdf08e57"]
         }
       },
       {
@@ -520,7 +520,7 @@
             "close-tab": "eb79a9b3682a"
           },
           "state": "567d11711027",
-          "effects": ["1195cdf08e57", "32947a33faab"]
+          "effects": ["1195cdf08e57"]
         }
       },
       {
@@ -532,7 +532,7 @@
             "close-tab": "eb79a9b3682a"
           },
           "state": "567d11711027",
-          "effects": ["1195cdf08e57", "32947a33faab"]
+          "effects": ["1195cdf08e57"]
         }
       },
       {
@@ -544,7 +544,7 @@
             "close-tab": "eb79a9b3682a"
           },
           "state": "3e15def58214",
-          "effects": []
+          "effects": ["26d1891758e0"]
         }
       },
       {
@@ -556,7 +556,7 @@
             "close-tab": "eb79a9b3682a"
           },
           "state": "3e15def58214",
-          "effects": []
+          "effects": ["26d1891758e0"]
         }
       },
       {
@@ -568,7 +568,7 @@
             "close-tab": "eb79a9b3682a"
           },
           "state": "3e15def58214",
-          "effects": []
+          "effects": ["26d1891758e0"]
         }
       },
       {
@@ -580,7 +580,7 @@
             "close-tab": "eb79a9b3682a"
           },
           "state": "3e15def58214",
-          "effects": []
+          "effects": ["26d1891758e0"]
         }
       },
       {
@@ -592,7 +592,7 @@
             "close-tab": "eb79a9b3682a"
           },
           "state": "3e15def58214",
-          "effects": []
+          "effects": ["26d1891758e0"]
         }
       }
     ]

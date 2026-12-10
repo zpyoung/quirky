@@ -124,6 +124,7 @@ export function taskListMountAdapters(
             'use-mobile-tasks-task-list-loading.tsx'
           ).useMobileTasksTaskListLoading(model),
         fixture: {
+          hostId: 'host-1',
           appliedQuery: '',
           clientRef: { current: context.client },
           connState: 'connected',
