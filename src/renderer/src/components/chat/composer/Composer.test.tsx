@@ -28,6 +28,7 @@ const mocks = vi.hoisted(() => {
       images,
       removeImage: () => {},
       pickAttachments: () => {},
+      resolveAttachmentOwner: () => ({ kind: 'local' as const }),
       takePaste: () => false,
       flushPendingAttachments: () => {}
     }

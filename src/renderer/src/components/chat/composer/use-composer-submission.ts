@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import {
   CHAT_MESSAGE_TOO_LARGE,
   structuredChatPromptFits
@@ -19,7 +19,7 @@ type HeldSend = {
   kind: SubmitKind
   imageIds: string[]
   allIds: string[]
-  owner?: NativeChatAttachmentOwner
+  owner: NativeChatAttachmentOwner
 }
 
 export function useComposerSubmission({
@@ -53,89 +53,102 @@ export function useComposerSubmission({
 }) {
   const submitting = useRef(false)
   const [held, setHeld] = useState<HeldSend | null>(null)
-  const submit = async (kind: SubmitKind, afterUpload = false) => {
-    if (disabled || submitting.current || (held && !afterUpload)) {
-      return
-    }
-    const value = editor.current?.getValue() ?? ''
-    if (runLocal(value)) {
-      return
-    }
-    if (kind === 'steer' && value.trim() === '' && images.length === 0 && steerFirst?.()) {
-      return
-    }
-    if (lostChatPaste(value)) {
-      setNotice('A paste was not saved. Remove its pill and paste the text again.')
-      return
-    }
-    if (images.some((image) => image.uploadFailure)) {
-      setNotice('Retry or remove the failed attachment before sending.')
-      return
-    }
-    if (images.some((image) => image.pending)) {
-      if (chat && !/^\s*\/\w/.test(value)) {
-        setNotice(null)
-        setHeld({
-          kind,
-          owner: resolveOwner?.(),
-          imageIds: images
-            .filter(
-              (image) =>
-                !image.pending ||
-                !image.pendingName ||
-                isNativeChatImageAttachmentPath(image.pendingName)
-            )
-            .map(({ id }) => id),
-          allIds: images.map(({ id }) => id)
-        })
-      } else {
-        setNotice('Wait for the attachment to finish uploading.')
+  const submit = useCallback(
+    async (kind: SubmitKind, afterUpload = false) => {
+      if (disabled || submitting.current || (held && !afterUpload)) {
+        return
       }
-      return
-    }
-    const unavailable = images.find((image) => image.unavailableName !== undefined)
-    if (unavailable) {
-      setNotice(`Attach ${unavailable.unavailableName} again before sending.`)
-      return
-    }
-    const attached = images.map(({ path, connectionId }) => ({
-      path,
-      previewUri: path,
-      ...(connectionId ? { connectionId } : {})
-    }))
-    if (value.trim() === '' && attached.length === 0) {
-      return
-    }
-    if (
-      chat &&
-      !structuredChatPromptFits([
-        ...(value.trim() ? [{ type: 'text', text: value.trimEnd() }] : []),
-        ...attached.map(({ path }) => ({ type: 'image-ref', path }))
-      ])
-    ) {
-      setNotice(CHAT_MESSAGE_TOO_LARGE)
-      return
-    }
-    const submitted = readNativeChatComposerDraft(scope)
-    submitting.current = true
-    try {
-      const sent = await (kind === 'steer' && chat
-        ? onSubmit(value, attached, { intent: 'steer' })
-        : onSubmit(value, attached))
-      if (sent !== false) {
-        setNotice(null)
-        clearTrigger()
-        clearNativeChatComposerDraftIfUnchanged(scope, submitted)
+      const value = editor.current?.getValue() ?? ''
+      if (runLocal(value)) {
+        return
       }
-    } catch (error) {
-      setNotice(`Could not send: ${error instanceof Error ? error.message : String(error)}`)
-    } finally {
-      submitting.current = false
-    }
-  }
-  const submitAfterUpload = useEffectEvent((kind: SubmitKind) => {
-    void submit(kind, true)
-  })
+      if (kind === 'steer' && value.trim() === '' && images.length === 0 && steerFirst?.()) {
+        return
+      }
+      if (lostChatPaste(value)) {
+        setNotice('A paste was not saved. Remove its pill and paste the text again.')
+        return
+      }
+      if (images.some((image) => image.uploadFailure)) {
+        setNotice('Retry or remove the failed attachment before sending.')
+        return
+      }
+      if (images.some((image) => image.pending)) {
+        if (!afterUpload && chat && !/^\s*\/\w/.test(value)) {
+          setNotice(null)
+          setHeld({
+            kind,
+            owner: resolveOwner(),
+            imageIds: images
+              .filter(
+                (image) =>
+                  !image.pending ||
+                  !image.pendingName ||
+                  isNativeChatImageAttachmentPath(image.pendingName)
+              )
+              .map(({ id }) => id),
+            allIds: images.map(({ id }) => id)
+          })
+        } else {
+          setNotice('Wait for the attachment to finish uploading.')
+        }
+        return
+      }
+      const unavailable = images.find((image) => image.unavailableName !== undefined)
+      if (unavailable) {
+        setNotice(`Attach ${unavailable.unavailableName} again before sending.`)
+        return
+      }
+      const attached = images.map(({ path, connectionId }) => ({
+        path,
+        previewUri: path,
+        ...(connectionId ? { connectionId } : {})
+      }))
+      if (value.trim() === '' && attached.length === 0) {
+        return
+      }
+      if (
+        chat &&
+        !structuredChatPromptFits([
+          ...(value.trim() ? [{ type: 'text', text: value.trimEnd() }] : []),
+          ...attached.map(({ path }) => ({ type: 'image-ref', path }))
+        ])
+      ) {
+        setNotice(CHAT_MESSAGE_TOO_LARGE)
+        return
+      }
+      const submitted = readNativeChatComposerDraft(scope)
+      submitting.current = true
+      try {
+        const sent = await (kind === 'steer' && chat
+          ? onSubmit(value, attached, { intent: 'steer' })
+          : onSubmit(value, attached))
+        if (sent !== false) {
+          setNotice(null)
+          clearTrigger()
+          clearNativeChatComposerDraftIfUnchanged(scope, submitted)
+        }
+      } catch (error) {
+        setNotice(`Could not send: ${error instanceof Error ? error.message : String(error)}`)
+      } finally {
+        submitting.current = false
+      }
+    },
+    [
+      chat,
+      clearTrigger,
+      disabled,
+      editor,
+      held,
+      images,
+      onSubmit,
+      resolveOwner,
+      runLocal,
+      scope,
+      setNotice,
+      steerFirst
+    ]
+  )
   useEffect(() => {
     if (!held) {
       return
@@ -144,7 +157,7 @@ export function useComposerSubmission({
       disabled ||
       notice ||
       isComposing() ||
-      (held.owner && !nativeChatAttachmentOwnerUnchanged(held.owner, resolveOwner())) ||
+      !nativeChatAttachmentOwnerUnchanged(held.owner, resolveOwner()) ||
       images.some((image) => image.uploadFailure || !held.allIds.includes(image.id))
     ) {
       setHeld(null)
@@ -155,8 +168,8 @@ export function useComposerSubmission({
     }
     setHeld(null)
     if (held.imageIds.every((id) => images.some((image) => image.id === id))) {
-      submitAfterUpload(held.kind)
+      void submit(held.kind, true)
     }
-  }, [disabled, held, images, isComposing, notice, resolveOwner])
+  }, [disabled, held, images, isComposing, notice, resolveOwner, submit])
   return { submit, waiting: held !== null, cancelWaiting: () => setHeld(null) }
 }
