@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it, vi, type Mock } from 'vitest'
 import path from 'node:path'
 import { scanWorkspacePorts } from './local-workspace-port-scanner'
 import { attributePortToWorkspace, isContainerProcess } from './local-workspace-port-attribution'
-import { parseLsofListeningOutput, parseProcNetTcp } from './local-workspace-platform-port-scanner'
+import { parseLsofListeningOutput } from './local-workspace-platform-port-scanner'
+import { parseProcNetTcp } from './linux-proc-net-listeners'
 import { resetWorkspacePortScanTimeoutBackoffForTests } from './local-workspace-port-scan-state'
 import { PortScanCommandTimeoutError } from './port-scan-command-protocol'
 
@@ -101,7 +102,8 @@ describe('local workspace port scanner parsing', () => {
       [
         '  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode',
         '   0: 0100007F:0BB8 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1000 0 12345 1 0000000000000000 100 0 0 10 0'
-      ].join('\n')
+      ].join('\n'),
+      1000
     )
 
     expect(ports).toEqual([{ host: '127.0.0.1', port: 3000, inode: 12345 }])
@@ -113,7 +115,8 @@ describe('local workspace port scanner parsing', () => {
       [
         '  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode',
         '   0: 0100007F:0BB8 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1000 0 12345'
-      ].join('\n')
+      ].join('\n'),
+      1000
     )
     const usedWhitespaceFieldSplit = splitSpy.mock.calls.some(
       ([separator]) => separator instanceof RegExp && separator.source.includes('\\s+')

@@ -1,4 +1,6 @@
 import { getAppEnvironment } from '../../../shared/app-environment'
+import { getManagedQuirkydFenceEnvironmentId } from '../../../shared/managed-quirkyd-ssh-owner'
+import type { SshTarget } from '../../../shared/ssh-types'
 import { listEnvironments } from '../../../shared/runtime-environment-store'
 import {
   getQuirkydSshDeployment,
@@ -11,7 +13,10 @@ import {
   isSshUserDisconnected,
   recordSshUserDisconnected
 } from '../../ssh/ssh-user-disconnect'
-import { connectRegisteredSshTarget } from '../../ssh/targets/ssh-target-registry'
+import {
+  connectRegisteredSshTarget,
+  getSshTargetRegistryStore
+} from '../../ssh/targets/ssh-target-registry'
 import {
   clearRuntimeEnvironmentManualDisconnect,
   isRuntimeEnvironmentManuallyDisconnected,
@@ -19,6 +24,8 @@ import {
 } from '../runtime-environments/runtime-environment-manual-disconnect'
 import { getRuntimeEnvironmentStatusOwner } from '../runtime-environments/runtime-environment-request-connections'
 import { disconnectRegisteredSshTarget } from './ssh-session-teardown'
+import { noteRuntimeEnvironmentConnectRequested } from '../runtime-environments/runtime-environment-pairing-refusal-registry'
+import { clearSshCredentialDeclinedForEnvironment } from '../../ssh/ssh-credential-decline'
 
 /**
  * A server reached through an SSH host cannot work without it, and its status checks redial it.
@@ -104,12 +111,57 @@ export async function liftSshUserDisconnectForEnvironment(
   clearSshUserDisconnectedForEnvironment(environment)
 }
 
+/** Stop and remove persists across reloads and restarts: automatic dials must not deploy a new server. */
+export function isManagedServerRemovalHeld(
+  target: Pick<SshTarget, 'managedServerRemoved' | 'quirkydFence'> | undefined
+): boolean {
+  if (!target?.managedServerRemoved) {
+    return false
+  }
+  // an older desktop ignores the hold and may redeploy; its registered server stays reachable
+  const environmentId = getManagedQuirkydFenceEnvironmentId(target)
+  return (
+    !environmentId ||
+    !listEnvironments(appUserDataPath()).some((environment) => environment.id === environmentId)
+  )
+}
+
+let launchReconnectOptOutsHeld = false
+
+/** Opted-out hosts start each launch as if the user had disconnected them: nothing dials them, servers included, until Connect. Once per process, before server status probes start. */
+export function holdLaunchReconnectOptOuts(
+  targets: readonly Pick<SshTarget, 'id' | 'reconnectOnLaunch'>[],
+  userDataPath: string = appUserDataPath()
+): void {
+  if (launchReconnectOptOutsHeld) {
+    return
+  }
+  launchReconnectOptOutsHeld = true
+  for (const target of targets) {
+    if (target.reconnectOnLaunch !== false) {
+      continue
+    }
+    recordSshUserDisconnected(target.id)
+    for (const environment of environmentsReachedThrough(userDataPath, target.id)) {
+      markRuntimeEnvironmentManuallyDisconnected(environment.id)
+    }
+  }
+}
+
+export function resetLaunchReconnectOptOutsForTests(): void {
+  launchReconnectOptOutsHeld = false
+}
+
 /**
  * An explicit Connect of an SSH host lifts its Disconnect and that of the servers reached through it.
  * Returns the servers lifted, whose status checks resume once the connect settles.
  */
 export function liftSshHostUserDisconnect(targetId: string): string[] {
   clearSshUserDisconnected(targetId)
+  const registry = getSshTargetRegistryStore()
+  if (registry?.getTarget(targetId)?.managedServerRemoved) {
+    registry.updateTarget(targetId, { managedServerRemoved: undefined })
+  }
   const lifted: string[] = []
   for (const environment of environmentsReachedThrough(appUserDataPath(), targetId)) {
     if (isRuntimeEnvironmentManuallyDisconnected(environment.id)) {
@@ -118,6 +170,18 @@ export function liftSshHostUserDisconnect(targetId: string): string[] {
     }
   }
   return lifted
+}
+
+/** Update, Recover and like actions lift what Connect lifts but dial the host themselves, skipping Connect's server-update check. Returns the servers to resume afterwards. */
+export function liftUserHoldsForServerAction(
+  environment: Pick<KnownRuntimeEnvironment, 'id' | 'quirkydDeployment' | 'sshAccess'>
+): string[] {
+  const lifted = isRuntimeEnvironmentManuallyDisconnected(environment.id) ? [environment.id] : []
+  clearRuntimeEnvironmentManualDisconnect(environment.id)
+  noteRuntimeEnvironmentConnectRequested(environment.id)
+  clearSshCredentialDeclinedForEnvironment(environment)
+  const targetId = getRuntimeSshAccess(environment)?.sshTargetId
+  return targetId ? [...new Set([...lifted, ...liftSshHostUserDisconnect(targetId)])] : lifted
 }
 
 /** Why after the connect: an earlier status check would race the connect for the same host. */

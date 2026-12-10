@@ -8,6 +8,7 @@ import {
 } from './stale-workspace-list-toast'
 import { getWorkspaceDeleteLineage } from './workspace-delete-lineage'
 import { resolveSshWorkspaceForget } from './ssh-workspace-forget-resolution'
+import { resolveWorktreeOperationRouteForHost } from '@/lib/worktree-operation-route'
 import { isPairedWebClientWindow } from '@/lib/desktop-window-chrome'
 import { parseWorkspaceKey } from '../../../../shared/workspace-scope'
 import { getWorktreeExecutionHostId } from '../../../../shared/execution-host'
@@ -76,7 +77,7 @@ export function runWorktreeDelete(
     state.clearWorktreeDeleteState(worktreeId)
   }
 
-  // Why: a disconnected SSH host has no provider, so worktrees:remove throws; route to reconnect-and-delete or local-only forget.
+  // This app's own SSH rows can only be forgotten (its main serves no ssh: host).
   // Skip on paired web/mobile clients: SSH state is desktop-only, so empty sshTargetLabels misclassifies SSH repos as ghosts; their worktree.rm RPC still handles the delete.
   const matchingRepos = state.repos.filter((entry) => entry.id === target.repoId)
   const repo = target.hostId
@@ -87,14 +88,19 @@ export function runWorktreeDelete(
   const sshResolution = isPairedWebClientWindow()
     ? { kind: 'not-ssh' as const }
     : resolveSshWorkspaceForget({
-        repo,
-        sshConnectionStates: state.sshConnectionStates,
+        route: resolveWorktreeOperationRouteForHost(
+          state,
+          worktreeId,
+          getWorktreeExecutionHostId(target, repo ?? undefined)
+        ),
         sshTargetLabels: state.sshTargetLabels
       })
-  if (sshResolution.kind === 'ghost' || sshResolution.kind === 'disconnected') {
+  if (sshResolution.kind !== 'not-ssh') {
     // Why no lineage-children warning: forget-local is metadata-only per-worktree, so it can't fail on a still-registered child.
     state.openModal('forget-ssh-workspace', {
       worktreeId,
+      // a same-id replacement must not inherit this confirmation
+      worktreeDeleteIdentities: toWorktreeDeleteIdentities([target]),
       displayName: target.displayName,
       resolution: sshResolution
     })

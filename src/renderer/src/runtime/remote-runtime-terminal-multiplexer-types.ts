@@ -1,3 +1,4 @@
+import type { TerminalOutputCadence } from '../../../shared/terminal-multiplex-flow-control'
 import type { TerminalSnapshotUnavailableReason } from '../../../shared/terminal-snapshot-unavailability'
 import type { TerminalStreamEndVerdict } from '../../../shared/terminal-stream-end-verdict'
 import type { TerminalInputAckKind } from '../../../shared/terminal-stream-protocol'
@@ -19,6 +20,7 @@ export type TerminalMultiplexEvent =
         outputPause?: 1
         outputPauseDropNotice?: 1
         inputAck?: 1
+        outputCadence?: 1
       }
       inputLedgerId?: string
     }
@@ -160,6 +162,7 @@ export type RemoteRuntimeMultiplexedTerminal = {
   resize: (cols: number, rows: number) => boolean
   claimViewport: (cols: number, rows: number) => boolean
   setOutputPaused: (paused: boolean) => boolean
+  setOutputCadence: (cadence: TerminalOutputCadence) => void
   // Why: only then does a pause with no drop notice prove nothing was lost.
   reportsPausedOutputDrops?: () => boolean
   serializeBuffer: (
@@ -186,6 +189,10 @@ export type RemoteRuntimeMultiplexedTerminalState = {
   supportsInputAck: boolean
   inputLedgerId: string | null
   outputPaused: boolean
+  supportsOutputCadence: boolean
+  /** Desired cadence; `hostOutputCadence` is what the host last accepted, so changes before the capability echo still land. */
+  outputCadence: TerminalOutputCadence
+  hostOutputCadence: TerminalOutputCadence
   streamGeneration: string | null
   sourceAckedEndByte: number
   heldAckBytes: number

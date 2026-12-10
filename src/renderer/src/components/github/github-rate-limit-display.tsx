@@ -8,7 +8,7 @@ import type {
   GetRateLimitResult,
   GitHubRateLimitSnapshot
 } from '../../../../shared/github/rate-limit-types'
-import { getProviderRateLimitScope } from '@/components/settings/provider-account-scope'
+import { useProviderRateLimitScope } from '@/components/settings/use-provider-host-scope'
 import { ProviderHostScopeControl } from '@/components/settings/ProviderHostScopeControl'
 import { translate } from '@/i18n/i18n'
 
@@ -182,7 +182,7 @@ export function GitHubRateLimitPanel({
   target: RuntimeClientTarget
 }): React.JSX.Element {
   const { snapshot, hasError, isFetching, refresh } = useGitHubRateLimitSnapshot(target)
-  const budgetScope = getProviderRateLimitScope(target, 'GitHub')
+  const budgetScope = useProviderRateLimitScope(target, 'GitHub')
 
   return (
     <div className={cn('space-y-3 rounded-md border border-border/60 p-3', className)}>

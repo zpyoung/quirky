@@ -55,7 +55,7 @@ export function getRuntimeServerProblemLine({
   environment: Pick<PublicKnownRuntimeEnvironment, 'lastUsedAt'>
   row: Pick<
     RuntimeServerRowState,
-    'accessRevoked' | 'problem' | 'probeFailed' | 'compatibilityBlocked'
+    'accessRevoked' | 'serverReplaced' | 'problem' | 'probeFailed' | 'compatibilityBlocked'
   >
   remoteUpdate: RemoteServerUpdateEntry | undefined
   managedStatusError: string | null
@@ -65,7 +65,8 @@ export function getRuntimeServerProblemLine({
   duplicateOfNames?: readonly string[]
   now?: number
 }): RuntimeServerProblemLine | null {
-  if (row.accessRevoked) {
+  // a refused pairing needs the user's action, which the generic failed-probe line would hide
+  if (row.accessRevoked || row.serverReplaced) {
     return { text: row.problem ?? '', destructive: true }
   }
   // Why before other problems: the twin makes this server's projects uneditable until one goes.
