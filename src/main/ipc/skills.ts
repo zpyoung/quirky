@@ -9,8 +9,10 @@ import {
 import type {
   SkillFreshnessInventory,
   SkillUpdateRun,
+  SkillUpdateStartOptions,
   SkillUpdateStartResult
 } from '../../shared/skill-freshness'
+import { planSilentSkillUpdates } from '../../shared/skill-silent-update-plan'
 import { inventorySkillFreshness } from '../skills/skill-freshness-inventory'
 import { SkillUpdateRunner } from '../skills/skill-update-run'
 import { skillUpdateFailedNames } from '../skills/skill-update-outcome'
@@ -68,8 +70,26 @@ export function registerSkillsHandlers(store: Store, runtime?: QuirkyRuntimeServ
 
   handleMainWindowSkillIpc(
     'skills:startUpdateRun',
-    async (_event, names: string[]): Promise<SkillUpdateStartResult> => {
-      return runner.start(Array.isArray(names) ? names : [])
+    async (
+      _event,
+      names: string[],
+      options?: SkillUpdateStartOptions
+    ): Promise<SkillUpdateStartResult> => {
+      const requested = Array.isArray(names) ? names : []
+      const expected = options?.expectedStates
+      if (!expected) {
+        return runner.start(requested)
+      }
+      // Why: a silent update overwrites without asking, so it re-plans from the disk as it is
+      // now; a copy edited since the renderer planned keeps its edit and goes to the prompt.
+      clearSkillDiscoveryCaches()
+      const fresh = planSilentSkillUpdates(await scanInventory())
+      const stillPlanned = requested.filter(
+        (name) => expected[name] !== undefined && fresh.get(name) === expected[name]
+      )
+      return stillPlanned.length > 0
+        ? runner.start(stillPlanned)
+        : { started: false, reason: 'state-changed' }
     }
   )
 

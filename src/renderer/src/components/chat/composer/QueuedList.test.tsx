@@ -48,7 +48,7 @@ function queueOf(overrides: Partial<ComposerQueue> = {}): ComposerQueue {
     editCapable: true,
     editor: undefined,
     edit: vi.fn(),
-    steerNewest: () => false,
+    steerFirst: () => false,
     ...overrides
   }
 }

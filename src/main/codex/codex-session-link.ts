@@ -36,7 +36,8 @@ export function linkCodexSessionFile(sourcePath: string, targetPath: string): bo
 /** Async form for background passes; `existing` means another writer created the target first. */
 export async function linkCodexSessionFileAsync(
   sourcePath: string,
-  targetPath: string
+  targetPath: string,
+  hardlinkOnly = false
 ): Promise<'linked' | 'existing' | 'failed'> {
   try {
     await link(sourcePath, targetPath)
@@ -45,6 +46,9 @@ export async function linkCodexSessionFileAsync(
     if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'EEXIST') {
       return 'existing'
     }
+  }
+  if (hardlinkOnly) {
+    return 'failed'
   }
   try {
     await symlink(sourcePath, targetPath)

@@ -256,6 +256,7 @@ export function createStructuredAgentSessionConversationLifetime(host: {
     closeForWorkspaceSleep,
     idleSweep,
     stopAgent,
+    closeConversation,
     /** A host stop of the child the expired attempt published, if it is still that one and still
      *  starting: its end fails what is queued, as the idle sweep's stop of a start does. */
     expireStartup: ({ sessionId, child }: StructuredAgentSessionExpiredStartup): void =>
