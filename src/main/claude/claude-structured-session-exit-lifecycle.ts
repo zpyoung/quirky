@@ -4,7 +4,7 @@ import { settledClaudeTurnEndLeaf } from './claude-structured-resume-point'
 import { claudeHeldSends } from './claude-command-lifecycle'
 import {
   claudeRootExitObserved,
-  settleClaudeExitedSession
+  releaseClaudeLocalSession
 } from './claude-structured-session-close'
 import type {
   ClaudeAcquisitionAttempt,
@@ -70,7 +70,7 @@ export function settleClaudeUnexpectedExit(
   exit.settlementPromise ??= (async () => {
     exit.session.unbindReadingControl?.()
     if (exits.get(sessionId) !== exit) {
-      settleClaudeExitedSession(exit.session)
+      releaseClaudeLocalSession(exit.session)
       return
     }
     // Persist the last completed turn before publishing the lifecycle
@@ -80,7 +80,7 @@ export function settleClaudeUnexpectedExit(
       console.warn('[claude-resume-point] exit cursor was not persisted:', { sessionId, error })
     })
     if (exits.get(sessionId) !== exit) {
-      settleClaudeExitedSession(exit.session)
+      releaseClaudeLocalSession(exit.session)
       return
     }
     exits.delete(sessionId)
@@ -102,7 +102,7 @@ export function settleClaudeUnexpectedExit(
     try {
       lifecycle.emit(exit.session, ended)
     } finally {
-      settleClaudeExitedSession(exit.session)
+      releaseClaudeLocalSession(exit.session)
     }
   })()
   return exit.settlementPromise

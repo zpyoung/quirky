@@ -64,6 +64,8 @@ function computePublishedQueuedMessages(journal: AgentSessionJournal): AgentSess
       position: row.position,
       body: row.body,
       state: row.state,
+      ...(row.agent ? { agent: row.agent } : {}),
+      ...(row.agent && row.options ? { options: row.options } : {}),
       ...(held ? { paused: true as const } : {}),
       // The stored reason is a typed marker; an unknown one reads as a plain hold.
       ...(held && isPublishedPausedReason(row.holdReason) ? { pausedReason: row.holdReason } : {}),
@@ -138,12 +140,16 @@ export function readQueuePublication(
           stop.epoch !== pause.since.epoch ||
           stop.sequence < pause.since.sequence))
   )
-  const resumable = silent ? null : resumableQueuePause(pauses, journal.queuedMessages.list())
+  const resumable = resumableQueuePause(
+    silent ? pauses.filter((pause) => pause.reason === 'failed') : pauses,
+    journal.queuedMessages.list()
+  )
   // The submissions are read only while a pause would show, never while the queue runs freely.
   const pause =
     resumable && !queuePauseLiftOnItsWay(resumable, journal.submissions()) ? resumable : null
   // The test narrows the type.
-  const queuePause = pause?.reason === 'stopped' ? { reason: pause.reason } : null
+  const queuePause =
+    pause?.reason === 'stopped' || pause?.reason === 'failed' ? { reason: pause.reason } : null
   const nextQueuedMessageId =
     nextStructuredQueuedMessage({ journal, ...gate(journal) })?.messageId ?? null
   const previous = publications.get(journal)

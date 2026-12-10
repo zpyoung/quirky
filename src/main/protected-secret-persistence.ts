@@ -18,6 +18,7 @@ export type ProtectedSecretDecryption = {
 export type ProtectedSecretRetentionUpdate = {
   slot: string
   blob: string | null
+  plaintext: string
   epoch: symbol
 }
 
@@ -33,6 +34,7 @@ type ProtectedSecretEncryption = {
 // Preserve prior ciphertext or omit a new secret so unrelated state can still save safely.
 export class ProtectedSecretPersistence {
   private readonly retainedBlobs = new Map<string, string>()
+  private readonly retainedPlaintexts = new Map<string, string>()
   private readonly sealedSlots = new Set<string>()
   private readonly pendingEncryption = new Set<string>()
   private readonly retentionEpochs = new Map<string, symbol>()
@@ -44,6 +46,7 @@ export class ProtectedSecretPersistence {
   removeRetainedBlob(slot: string): void {
     this.retentionEpochs.delete(slot)
     this.retainedBlobs.delete(slot)
+    this.retainedPlaintexts.delete(slot)
     this.sealedSlots.delete(slot)
     this.pendingEncryption.delete(slot)
   }
@@ -75,12 +78,13 @@ export class ProtectedSecretPersistence {
         this.removeRetainedBlob(update.slot)
       } else {
         this.retainedBlobs.set(update.slot, update.blob)
+        this.retainedPlaintexts.set(update.slot, update.plaintext)
         this.sealedSlots.delete(update.slot)
       }
     }
   }
 
-  encrypt(slot: string, plaintext: string): ProtectedSecretEncryption {
+  encrypt(slot: string, plaintext: string, reuseCommitted = false): ProtectedSecretEncryption {
     this.retentionEpochs.delete(slot)
     const retained = this.retainedBlobs.get(slot) ?? ''
     if (!plaintext && !retained) {
@@ -88,7 +92,7 @@ export class ProtectedSecretPersistence {
         blob: '',
         degraded: false,
         ...(this.pendingEncryption.has(slot)
-          ? { retentionUpdate: this.prepareRetentionUpdate(slot, null) }
+          ? { retentionUpdate: this.prepareRetentionUpdate(slot, null, '') }
           : {})
       }
     }
@@ -109,15 +113,19 @@ export class ProtectedSecretPersistence {
       return {
         blob: '',
         degraded: false,
-        retentionUpdate: this.prepareRetentionUpdate(slot, null)
+        retentionUpdate: this.prepareRetentionUpdate(slot, null, '')
       }
+    }
+    // Selective writes compare stored bytes, not the complete save's plaintext-normalized hash.
+    if (reuseCommitted && this.retainedPlaintexts.get(slot) === plaintext) {
+      return { blob: retained, degraded: false }
     }
     try {
       const blob = getSecretStore().encryptString(plaintext).toString('base64')
       return {
         blob,
         degraded: false,
-        retentionUpdate: this.prepareRetentionUpdate(slot, blob)
+        retentionUpdate: this.prepareRetentionUpdate(slot, blob, plaintext)
       }
     } catch (err) {
       this.pendingEncryption.add(slot)
@@ -136,6 +144,7 @@ export class ProtectedSecretPersistence {
     isLegacyPlaintext?: LegacyPlaintextValidator
   ): ProtectedSecretDecryption {
     this.retentionEpochs.delete(slot)
+    this.retainedPlaintexts.delete(slot)
     if (!ciphertext) {
       this.removeRetainedBlob(slot)
       return { plaintext: '', status: 'decrypted' }
@@ -168,11 +177,12 @@ export class ProtectedSecretPersistence {
 
   private prepareRetentionUpdate(
     slot: string,
-    blob: string | null
+    blob: string | null,
+    plaintext: string
   ): ProtectedSecretRetentionUpdate {
     const epoch = Symbol()
     this.retentionEpochs.set(slot, epoch)
-    return { slot, blob, epoch }
+    return { slot, blob, plaintext, epoch }
   }
 
   private encryptionAvailable(): boolean {

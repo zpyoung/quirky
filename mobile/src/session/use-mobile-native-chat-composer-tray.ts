@@ -36,8 +36,19 @@ export function useMobileNativeChatComposerTray({
   backgroundTasks: MobileStructuredBackgroundTasks | null
 }): MobileNativeChatComposerTray {
   const { composerInputRef, editQueuedMessage } = useMobileNativeChatQueuedEditFocus(queued.onEdit)
-  const { cards, onSend, onDelete, onClearAll, editor, pause, onResume, sessionKey, steerHeld } =
-    queued
+  const {
+    cards,
+    onSend,
+    onSendAll,
+    sendAllSupported,
+    onDelete,
+    onClearAll,
+    editor,
+    pause,
+    onResume,
+    sessionKey,
+    steerHeld
+  } = queued
   return useMemo(
     () => ({
       content: createElement(
@@ -56,6 +67,8 @@ export function useMobileNativeChatComposerTray({
           key: sessionKey,
           cards,
           onSend,
+          onSendAll,
+          sendAllSupported,
           onDelete,
           onClearAll,
           onEdit: editQueuedMessage,
@@ -77,6 +90,8 @@ export function useMobileNativeChatComposerTray({
       onClearAll,
       onResume,
       onSend,
+      onSendAll,
+      sendAllSupported,
       pause,
       sessionKey,
       steerHeld

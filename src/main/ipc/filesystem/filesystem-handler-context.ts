@@ -49,7 +49,15 @@ export function createFilesystemHandlerContext(
     downloadSessions.delete(transferId)
     session.disposeRendererLifetime()
     clearTimeout(session.cleanupTimer)
-    await session.handle.close().catch(() => {})
+    try {
+      await session.handle.close()
+    } catch (error) {
+      await cleanupLocalTransferPath(session.tempPath)
+      if (!cleanupTemp) {
+        throw error
+      }
+      return session
+    }
     if (cleanupTemp) {
       await cleanupLocalTransferPath(session.tempPath)
     }

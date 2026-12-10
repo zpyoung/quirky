@@ -1,12 +1,15 @@
-// Stand-in for Claude Code's stream-json control protocol: answers `initialize`, reports init and
-// runs each prompt as a short turn, so a structured chat works without the real CLI. Launched only
-// through a generated wrapper whose first argument is the launch log the spec reads back.
+// Stand-in for Claude Code's stream-json control protocol. The wrapper supplies the launch log
+// and can opt into a gated turn instead of the default timed reply.
 const { randomUUID } = require('node:crypto')
 const fs = require('node:fs')
 const { homedir } = require('node:os')
-const path = require('node:path')
+const { dirname, join } = require('node:path')
 
 const [launchLog, ...args] = process.argv.slice(2)
+const pausedTurnDir = args[0] === '--stub-paused-turn' ? dirname(launchLog) : null
+if (pausedTurnDir) {
+  args.shift()
+}
 fs.appendFileSync(launchLog, `${JSON.stringify({ pid: process.pid, args })}\n`)
 
 if (args.includes('--version') || args.includes('-v')) {
@@ -23,8 +26,28 @@ function argValue(name) {
   return index !== -1 ? args[index + 1] : undefined
 }
 
-const sessionId = argValue('--session-id') ?? argValue('--resume') ?? randomUUID()
-const write = (frame) => process.stdout.write(`${JSON.stringify(frame)}\n`)
+const conversationId = argValue('--session-id') ?? argValue('--resume')
+const sessionId = conversationId ?? randomUUID()
+
+function recordPausedEvent(event) {
+  if (pausedTurnDir && conversationId) {
+    fs.appendFileSync(join(pausedTurnDir, 'provider-events.log'), `${event} ${process.pid}\n`)
+  }
+}
+
+function write(frame, recordedEvent) {
+  const line = `${JSON.stringify(frame)}\n`
+  if (!recordedEvent) {
+    process.stdout.write(line)
+    return
+  }
+  process.stdout.write(line, (error) => {
+    if (error) {
+      throw error
+    }
+    recordPausedEvent(recordedEvent)
+  })
+}
 const initializeResponse = {
   commands: [],
   models: [{ value: 'default', displayName: 'Default', description: '' }],
@@ -37,38 +60,66 @@ const initializeResponse = {
 const TURN_MS = 500
 const SLOW_TURN_MS = 60_000
 let turnTimer = null
-const transcriptDir = path.join(
-  process.env.CLAUDE_CONFIG_DIR || path.join(homedir(), '.claude'),
+const transcriptDir = join(
+  process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'),
   'projects',
   'quirky-e2e-stub'
 )
 let questionRequestId = null
 
 function finishTurn(reply) {
-  write({
-    type: 'assistant',
-    uuid: randomUUID(),
-    session_id: sessionId,
-    parent_tool_use_id: null,
-    message: {
-      id: randomUUID(),
-      role: 'assistant',
-      model: 'claude-fake',
-      content: [{ type: 'text', text: reply }]
+  writeAssistant(reply)
+  writeResult(reply)
+}
+
+function writeAssistant(text, recordedEvent) {
+  write(
+    {
+      type: 'assistant',
+      uuid: randomUUID(),
+      session_id: sessionId,
+      parent_tool_use_id: null,
+      message: {
+        id: randomUUID(),
+        role: 'assistant',
+        model: 'claude-fake',
+        content: [{ type: 'text', text }]
+      }
+    },
+    recordedEvent
+  )
+}
+
+function writeResult(text, recordedEvent) {
+  write(
+    {
+      type: 'result',
+      subtype: 'success',
+      uuid: randomUUID(),
+      session_id: sessionId,
+      is_error: false,
+      terminal_reason: 'completed',
+      result: text
+    },
+    recordedEvent
+  )
+}
+
+function waitForGate(name, proceed) {
+  const path = join(pausedTurnDir, name)
+  const check = () => {
+    if (fs.existsSync(path)) {
+      turnTimer = null
+      proceed()
+    } else {
+      turnTimer = setTimeout(check, 25)
     }
-  })
-  write({
-    type: 'result',
-    subtype: 'success',
-    uuid: randomUUID(),
-    session_id: sessionId,
-    is_error: false,
-    terminal_reason: 'completed',
-    result: reply
-  })
+  }
+  check()
 }
 
 function startTurn(frame) {
+  recordPausedEvent('turn-start')
   // The CLI's --replay-user-messages echo, which opens the turn.
   const replay = {
     ...frame,
@@ -78,12 +129,19 @@ function startTurn(frame) {
   }
   fs.mkdirSync(transcriptDir, { recursive: true })
   fs.appendFileSync(
-    path.join(transcriptDir, `${sessionId}.jsonl`),
+    join(transcriptDir, `${sessionId}.jsonl`),
     `${JSON.stringify({ ...replay, sessionId, parentUuid: null })}\n`
   )
   write(replay)
+  if (pausedTurnDir) {
+    const reply = 'Claude wrote this while Quirky was closed.'
+    waitForGate('continue', () => {
+      writeAssistant(reply, 'offline-output')
+      waitForGate('finish', () => writeResult(reply, 'result'))
+    })
+    return
+  }
   const prompt = JSON.stringify(frame.message ?? '')
-  const slow = prompt.includes('slow')
   turnTimer = setTimeout(
     () => {
       turnTimer = null
@@ -157,7 +215,7 @@ function startTurn(frame) {
       }
       finishTurn('Stub reply.')
     },
-    slow ? SLOW_TURN_MS : TURN_MS
+    prompt.includes('slow') ? SLOW_TURN_MS : TURN_MS
   )
 }
 
@@ -279,6 +337,9 @@ process.stdin.on('data', (chunk) => {
       continue
     }
     const subtype = frame.request?.subtype
+    if (subtype === 'initialize') {
+      recordPausedEvent('initialize')
+    }
     if (subtype === 'interrupt') {
       interruptTurn()
     }

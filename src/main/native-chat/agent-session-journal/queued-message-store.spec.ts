@@ -22,7 +22,9 @@ import type { AgentSessionJournal } from './journal-store'
 import type { AgentMessageSource } from '../../../shared/agent-session-message-source'
 import {
   closeTestJournalHostDatabases,
-  createTrackedJournalOpener
+  createTrackedJournalOpener,
+  liveTestJournalRows,
+  patchTestQueueCard
 } from './journal-host-database-test-support'
 import { claudeProviderHandle } from '../../../shared/agent-session-provider-handle-encoding'
 
@@ -123,26 +125,70 @@ export function registerQueuedMessageStoreTests(): void {
   })
 
   describe('draft rows', () => {
-    it('creates the table at open without bumping user_version, so an old build stays writable', async () => {
-      const journal = await open()
-      await queueDraft(journal, 'draft-1')
-      await journal.close()
-      const db = new Database(journalDatabasePath(root), { readonly: true })
+    it('adopts legacy cards in order and rejects writable downgrade for their chat', async () => {
+      const first = await open()
+      await first.close()
+      closeTestJournalHostDatabases()
+      const path = journalDatabasePath(root)
+      const seed = new Database(path)
       try {
-        const version = Number(db.pragma('user_version', { simple: true }))
-        // An old build compares stored == supported and keeps writing; a bump
-        // would cost it every chat after a downgrade.
-        expect(version).toBe(JOURNAL_DB_SCHEMA_VERSION)
-        const table = db
-          .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?")
-          .get('queued_messages')
-        expect(table).toBeDefined()
+        seed.exec(`CREATE TABLE queued_messages (
+          session_id TEXT NOT NULL, message_id TEXT NOT NULL, position INTEGER NOT NULL,
+          body_json TEXT NOT NULL, fingerprint TEXT NOT NULL, created_at INTEGER NOT NULL,
+          host_instance TEXT NOT NULL, state TEXT NOT NULL,
+          PRIMARY KEY (session_id, message_id)
+        )`)
+        const insert = seed.prepare(
+          `INSERT INTO queued_messages VALUES (?, ?, ?, ?, ?, 1000, 'previous-host', 'waiting')`
+        )
+        insert.run(
+          IDENTITY.sessionId,
+          'second',
+          2,
+          JSON.stringify(message('Open a PR')),
+          'fp-second'
+        )
+        insert.run(
+          IDENTITY.sessionId,
+          'first',
+          1,
+          JSON.stringify(message('Run the tests')),
+          'fp-first'
+        )
+      } finally {
+        seed.close()
+      }
+      const upgraded = await open()
+      expect(
+        upgraded.queuedMessages.list().map(({ messageId, body }) => [messageId, body.blocks])
+      ).toEqual([
+        ['first', message('Run the tests').blocks],
+        ['second', message('Open a PR').blocks]
+      ])
+      await upgraded.replaceEpochItems('handle_forked', 0, [])
+      await upgraded.close()
+      const db = new Database(path, { readonly: true })
+      try {
+        expect(Number(db.pragma('user_version', { simple: true }))).toBe(JOURNAL_DB_SCHEMA_VERSION)
+        const [header] = liveTestJournalRows(db, IDENTITY.sessionId)
+        expect(header && JSON.parse(header.rowJson).v).toBe(4)
+        expect(
+          db
+            .prepare(
+              "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'queued_messages'"
+            )
+            .get()
+        ).toBeUndefined()
       } finally {
         db.close()
       }
+      expect((await open()).queuedMessages.list().map((row) => row.messageId)).toEqual([
+        'first',
+        'second'
+      ])
     })
 
-    it('opens a database an older build shaped (no drafts table) and creates the table', async () => {
+    it('opens a database that had no legacy queue and writes its first draft', async () => {
       const first = await open()
       await first.appendItem(
         { provider: 'quirky', clientMessageId: 'seed' },
@@ -150,11 +196,6 @@ export function registerQueuedMessageStoreTests(): void {
         { fence: 0, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
       )
       await first.close()
-      // The table is created when the host opens its database, so the host restarts around the edit.
-      closeTestJournalHostDatabases()
-      const db = new Database(journalDatabasePath(root))
-      db.exec('DROP TABLE queued_messages')
-      db.close()
       const journal = await open()
       const row = await queueDraft(journal, 'draft-1')
       expect(row.position).toBe(1)
@@ -217,16 +258,15 @@ export function registerQueuedMessageStoreTests(): void {
       closeTestJournalHostDatabases()
       const db = new Database(journalDatabasePath(root))
       // A newer build's message kind, and a value no build writes: carried as written, for clients to read.
-      const setFrom = db.prepare(
-        "UPDATE queued_messages SET body_json = json_set(body_json, '$.from', json(?)) WHERE message_id = ?"
-      )
-      setFrom.run(
-        JSON.stringify({ ...from, orchestration: { message: 'task', taskId: 't1' } }),
-        'newer-kind'
-      )
-      setFrom.run(JSON.stringify('nobody'), 'malformed')
-      // A table from a build that also kept the sender in a column of its own.
-      db.exec('ALTER TABLE queued_messages ADD COLUMN source_json TEXT')
+      patchTestQueueCard(db, IDENTITY.sessionId, 'newer-kind', {
+        body_json: JSON.stringify({
+          ...message('a task'),
+          from: { ...from, orchestration: { message: 'task', taskId: 't1' } }
+        })
+      })
+      patchTestQueueCard(db, IDENTITY.sessionId, 'malformed', {
+        body_json: JSON.stringify({ ...message('typed'), from: 'nobody' })
+      })
       db.close()
       const reopened = await open()
       expect(reopened.queuedMessages.list().map((row) => [row.messageId, row.body.from])).toEqual([
@@ -234,7 +274,6 @@ export function registerQueuedMessageStoreTests(): void {
         ['newer-kind', { ...from, orchestration: { message: 'task', taskId: 't1' } }],
         ['malformed', 'nobody']
       ])
-      // That older table still takes new cards.
       await queueDraft(reopened, 'after')
       expect(reopened.queuedMessages.list()).toHaveLength(4)
     })
@@ -635,9 +674,11 @@ export function registerQueuedMessageStoreTests(): void {
         await journal.close()
         // The hook "was skipped": the draft is back to dispatched behind the stored rejection.
         const db = new Database(journalDatabasePath(root))
-        db.prepare(
-          "UPDATE queued_messages SET state = 'dispatched', hold_reason = NULL, consumed_as = 'sub-draft-1' WHERE message_id = ?"
-        ).run('draft-1')
+        patchTestQueueCard(db, IDENTITY.sessionId, 'draft-1', {
+          state: 'dispatched',
+          hold_reason: null,
+          consumed_as: 'sub-draft-1'
+        })
         db.close()
         journal = await open()
         expect(journal.queuedMessages.get('draft-1')).toMatchObject({
@@ -648,7 +689,7 @@ export function registerQueuedMessageStoreTests(): void {
       }
     )
 
-    it('returns a dispatched row whose loaded submission is effectively rejected (downgrade wrote no hook)', async () => {
+    it('returns a dispatched row whose loaded submission is effectively rejected', async () => {
       let journal = await open()
       await queueDraft(journal, 'draft-1')
       await consumeDraft(journal, 'draft-1')
@@ -660,12 +701,13 @@ export function registerQueuedMessageStoreTests(): void {
         fence: 0
       })
       await journal.close()
-      // Simulate the old build having written the rejection with no hook: put the
-      // draft back to dispatched behind the stored fact.
+      // Put the draft back to dispatched as if the rejection's hook had failed.
       const db = new Database(journalDatabasePath(root))
-      db.prepare(
-        "UPDATE queued_messages SET state = 'dispatched', returned_reason = NULL, returned_rejection = NULL WHERE message_id = ?"
-      ).run('draft-1')
+      patchTestQueueCard(db, IDENTITY.sessionId, 'draft-1', {
+        state: 'dispatched',
+        returned_reason: null,
+        returned_rejection: null
+      })
       db.close()
       journal = await open()
       const row = journal.queuedMessages.get('draft-1')
@@ -681,9 +723,11 @@ export function registerQueuedMessageStoreTests(): void {
       await journal.rejectQueuedSubmissions(0, STOP_WITHDRAWAL)
       await journal.close()
       const db = new Database(journalDatabasePath(root))
-      db.prepare(
-        "UPDATE queued_messages SET state = 'dispatched', hold_reason = NULL, consumed_as = 'sub-draft-1' WHERE message_id = ?"
-      ).run('draft-1')
+      patchTestQueueCard(db, IDENTITY.sessionId, 'draft-1', {
+        state: 'dispatched',
+        hold_reason: null,
+        consumed_as: 'sub-draft-1'
+      })
       db.close()
       clock += QUEUED_MESSAGE_REPLAY_WINDOW_MS + 1_000
       journal = await open()

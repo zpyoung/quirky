@@ -120,6 +120,8 @@ export class ClaudeAccountRegistration {
       claudeManagedAccounts: [
         ...accounts.filter((entry) => entry.id !== signIn.accountId),
         {
+          ...(saved?.displayName ? { displayName: saved.displayName } : {}),
+          ...(saved?.displayOrder !== undefined ? { displayOrder: saved.displayOrder } : {}),
           id: signIn.accountId,
           email: login.email,
           organizationUuid: login.organizationUuid,

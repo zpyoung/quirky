@@ -74,7 +74,7 @@ const queue: ComposerQueue = {
   editCapable: true,
   editor: undefined,
   edit: vi.fn(),
-  steerNewest: () => false
+  steerFirst: () => false
 }
 const select = (
   id: string,
@@ -408,6 +408,15 @@ describe('Composer sending', () => {
     press(content, { key: 'Enter', keyCode: 13, metaKey: true })
     await settle()
     expect(onSubmit).toHaveBeenCalledWith('hello', [], { intent: 'steer' })
+  })
+
+  it('steers the queue on the steer chord with an empty draft', async () => {
+    const steerFirst = vi.fn(() => true)
+    const { onSubmit, content } = setup({ queue: { ...queue, steerFirst }, working: true }, '')
+    press(content, { key: 'Enter', keyCode: 13, metaKey: true })
+    await settle()
+    expect(steerFirst).toHaveBeenCalledOnce()
+    expect(onSubmit).not.toHaveBeenCalled()
   })
 
   it('treats the steer chord as a plain send in terminal mode', async () => {

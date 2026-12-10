@@ -15,13 +15,8 @@ import { createTrackedJournalOpener } from '../../../src/main/native-chat/agent-
 import { holdUnsentSends } from '../../../src/main/native-chat/agent-session-journal/journal-unsent-send-hold'
 import { importReleaseCheckoutModule, materializeReleaseCheckout } from './release-checkout'
 
-// A kept send is an ordinary waiting card placed ahead of the queue, and the reopen's mark is a
-// tombstone carrier key: no new state, column or row kind. A build with the queue but without
-// either holds a card another host process wrote under its own restart pause, so it must list the
-// kept card first, never send it by itself, send it first once a turn there ends that pause, and
-// still settle a send this build's quit left queued. The main commit the kept send branched from,
-// which has the queue; move it to the newest release that has the queue and predates it. A
-// baseline holding this change tests no downgrade.
+// This build separated transcript submissions from queue storage. The pinned build can still settle
+// a pending transcript submission, but it must not write a chat with a v4 queue it cannot drain.
 const BASELINE_REF = '5a56636f6679071d6ec68b851ef7932cd3222560'
 const JOURNAL = 'src/main/native-chat/agent-session-journal'
 const HOST_RESTARTED = agentSessionFailureWords(agentSessionFailureFact('hostRestarted'), {
@@ -50,20 +45,8 @@ function message(text: string): AgentJournalMessageItem {
   return { kind: 'message', role: 'user', blocks: [{ type: 'text', text }] }
 }
 
-type OlderCard = {
-  messageId: string
-  state: string
-  position: number
-  hostInstance: string
-  holdReason: string | null
-}
-
 type OlderJournal = {
-  queuedMessages: {
-    list: () => readonly OlderCard[]
-    pauses: (hostInstance: string) => { reason: string }[]
-    adopt: (hostInstance: string) => Promise<boolean>
-  }
+  readonly isReadOnly: boolean
   submission: (id: string) => { dispatchState: string; reason: string | null } | undefined
   wroteBeforeOpen: (sequence: number | undefined) => boolean
   rejectQueuedSubmissions: (
@@ -80,23 +63,6 @@ type OlderOpener = {
     stateDirectory: string
   }) => Promise<OlderJournal>
   closeAll: () => Promise<void>
-}
-
-type OlderNextSendable = (
-  pauses: readonly { reason: string }[],
-  cards: readonly OlderCard[]
-) => OlderCard | null
-
-/** The pinned build's drain pick (`nextSendableQueuedCard`): the card it would send next. */
-async function olderNextSendable(): Promise<OlderNextSendable> {
-  const checkout = await materializeReleaseCheckout(BASELINE_REF)
-  const pause = await importReleaseCheckoutModule(checkout, `${JOURNAL}/queued-message-pause.ts`)
-  const next = pause.nextSendableQueuedCard
-  if (typeof next !== 'function') {
-    throw new Error('the pinned build exports no nextSendableQueuedCard')
-  }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the pinned build's own drain pick, called with that build's own pauses and cards.
-  return next as OlderNextSendable
 }
 
 async function olderOpener(): Promise<OlderOpener> {
@@ -128,7 +94,7 @@ async function acceptPersonSend(
   })
 }
 
-test('an older build lists a kept card first, holds it, and sends it first once a turn there lifts its pause', async () => {
+test('an older build opens a chat with a v4 queue read-only and keeps its cards', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'quirky-kept-card-downgrade-'))
   const journals = createTrackedJournalOpener()
   try {
@@ -155,34 +121,17 @@ test('an older build lists a kept card first, holds it, and sends it first once 
     await journals.closeAll()
 
     const older = await olderOpener()
-    const nextSendable = await olderNextSendable()
     try {
       const downgraded = await older.open({ identity: OLDER_IDENTITY, stateDirectory: directory })
-      const cards = () =>
-        downgraded.queuedMessages.list().map(({ messageId, state, holdReason }) => ({
-          messageId,
-          state,
-          holdReason
-        }))
-      expect(downgraded.repair).toEqual({ malformedRows: 0 })
-      expect(cards()).toEqual([
-        { messageId: 'kept', state: 'waiting', holdReason: null },
-        { messageId: 'queued-card', state: 'waiting', holdReason: null }
-      ])
-      expect(downgraded.queuedMessages.list()[0]!.position).toBeLessThan(1)
-      expect(downgraded.submission('kept')).toMatchObject({ dispatchState: 'rejected' })
-      // Written by another process, so that build's restart pause holds both: nothing sends.
-      const pauses = () => downgraded.queuedMessages.pauses('host-c')
-      expect(pauses().map((pause) => pause.reason)).toEqual(['restarted'])
-      expect(nextSendable(pauses(), downgraded.queuedMessages.list())).toBeNull()
-      // A person's turn there adopts every card into its process, which ends that pause; the
-      // kept card, first in the queue, is the one it sends first.
-      expect(await downgraded.queuedMessages.adopt('host-c')).toBe(true)
-      expect(pauses()).toEqual([])
-      expect(nextSendable(pauses(), downgraded.queuedMessages.list())?.messageId).toBe('kept')
+      expect(downgraded.isReadOnly).toBe(true)
     } finally {
       await older.closeAll()
     }
+    const upgraded = await journals.open({ identity: IDENTITY, stateDirectory: directory })
+    expect(upgraded.queuedMessages.list().map(({ messageId }) => messageId)).toEqual([
+      'kept',
+      'queued-card'
+    ])
   } finally {
     await journals.closeAll()
     rmSync(directory, { recursive: true, force: true })

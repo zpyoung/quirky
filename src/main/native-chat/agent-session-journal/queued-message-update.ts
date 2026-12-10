@@ -8,6 +8,7 @@ import {
   isUnsettledQueuedMessage,
   type QueuedMessageRow
 } from './queued-message-table'
+import { queueColumn, QUEUE_ROWS_FOR_SESSION, updateQueueFields } from './journal-queue-storage'
 
 export type QueuedMessageUpdate = QueuedMessageEdit & {
   messageId: string
@@ -69,7 +70,8 @@ export function updateQueuedMessage(
   }
   claim(decision.body, decision.previous)
   db.prepare(
-    'UPDATE queued_messages SET body_json = ?, fingerprint = ? WHERE session_id = ? AND message_id = ?'
+    `${updateQueueFields(['body_json', 'fingerprint'])}
+     WHERE ${QUEUE_ROWS_FOR_SESSION} AND ${queueColumn('message_id')} = ?`
   ).run(JSON.stringify(decision.body), decision.fingerprint, sessionId, input.messageId)
   return { status: 'updated', messageId: input.messageId, fingerprint: decision.fingerprint }
 }

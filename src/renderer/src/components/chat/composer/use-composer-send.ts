@@ -137,7 +137,7 @@ export function useComposerSend({
       return
     }
     const empty = value.trim() === '' && images.length === 0
-    if (kind === 'steer' && empty && queue?.steerNewest()) {
+    if (kind === 'steer' && empty && queue?.steerFirst()) {
       return
     }
     if (images.some((image) => image.pending)) {
