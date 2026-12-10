@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import type { DiffComment } from '../../shared/diff-comment-types'
 import type { WorktreeMeta } from '../../shared/worktree/meta-types'
 import { hostWorktreeTarget } from '../../shared/worktree/host-qualified-identity'
 import type { Worktree } from '../../shared/worktree/types'
@@ -7,7 +8,7 @@ import type { ResolvedWorktree } from './runtime-worktree-path-identity'
 import type { RuntimeStore } from './runtime-store-contract'
 
 describe('updateRuntimeManagedWorktreeMetadata', () => {
-  it('writes metadata through the resolved worktree execution host', async () => {
+  it('merges review changes into the resolved host’s notes, not its twin’s notes', async () => {
     const worktree = {
       id: 'repo-1::/workspace/app',
       repoId: 'repo-1',
@@ -15,10 +16,25 @@ describe('updateRuntimeManagedWorktreeMetadata', () => {
       path: '/workspace/app',
       instanceId: 'instance-1'
     } as unknown as ResolvedWorktree
+    const note = (id: string, body: string): DiffComment => ({
+      id,
+      body,
+      worktreeId: worktree.id,
+      filePath: 'app.ts',
+      lineNumber: 1,
+      createdAt: 1,
+      side: 'modified'
+    })
+    const otherDevice = note('phone', 'their note')
+    const edited = note('edit', 'new')
     const setWorktreeMeta = vi.fn()
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the update only reads these store members.
     const store = {
       getRepos: () => [],
+      getWorktreeMetaForHost: (_id: string, hostId: string) =>
+        hostId === 'ssh:build-box'
+          ? { diffComments: [note('edit', 'old'), otherDevice, note('removed', 'remove me')] }
+          : { diffComments: [note('twin', 'wrong host')] },
       setWorktreeMeta
     } as unknown as RuntimeStore
     const ports = {
@@ -33,14 +49,14 @@ describe('updateRuntimeManagedWorktreeMetadata', () => {
 
     await updateRuntimeManagedWorktreeMetadata({
       selector: `id:${worktree.id}`,
-      updates: { comment: 'remote row only' },
+      updates: { diffCommentChanges: { upsert: [edited], remove: ['removed'] } },
       store,
       ports
     })
 
     expect(setWorktreeMeta).toHaveBeenCalledExactlyOnceWith(
       hostWorktreeTarget({ id: worktree.id, hostId: 'ssh:build-box' }),
-      { comment: 'remote row only' }
+      { diffComments: [edited, otherDevice] }
     )
   })
 

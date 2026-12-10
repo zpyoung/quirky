@@ -69,16 +69,16 @@ export function registerFilesystemDownloadHandlers(context: FilesystemHandlerCon
       const destinationPath = dialogResult.filePath
       const { existed } = await inspectDownloadDestination(destinationPath)
       const tempPath = createSiblingTransferPath(destinationPath, 'download')
-      let promoted = false
       try {
-        await writeFile(tempPath, decodeDownloadedFileContent(content, encoding))
+        await writeFile(tempPath, decodeDownloadedFileContent(content, encoding), { flag: 'wx' })
         await promoteDownloadedFile(tempPath, destinationPath, existed)
-        promoted = true
         return { canceled: false, destinationPath }
-      } finally {
-        if (!promoted) {
+      } catch (error) {
+        // EEXIST from the exclusive staging create means we never owned that path.
+        if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) {
           await cleanupLocalTransferPath(tempPath)
         }
+        throw error
       }
     }
   )
@@ -150,7 +150,9 @@ export function registerFilesystemDownloadHandlers(context: FilesystemHandlerCon
         if (!admitted) {
           disposeRendererLifetime()
           await handle?.close().catch(() => {})
-          await cleanupLocalTransferPath(tempPath)
+          if (handle) {
+            await cleanupLocalTransferPath(tempPath)
+          }
         }
       }
     }

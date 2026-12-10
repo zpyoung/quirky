@@ -9,6 +9,7 @@ import {
   fromWebContentsMock,
   statMock,
   openMock,
+  linkMock,
   renameMock,
   rmMock,
   writeFileMock,
@@ -146,8 +147,8 @@ describe('registerFilesystemHandlers', () => {
 
     const tempPath = writeFileMock.mock.calls[0][0]
     expect(path.dirname(tempPath)).toBe(path.normalize('/downloads'))
-    expect(renameMock).toHaveBeenCalledWith(tempPath, '/downloads/report.pdf')
-    expect(rmMock).not.toHaveBeenCalledWith(tempPath, expect.anything())
+    expect(linkMock).toHaveBeenCalledWith(tempPath, '/downloads/report.pdf')
+    expect(rmMock).toHaveBeenCalledWith(tempPath, { force: true })
   })
 
   it('streams runtime download chunks to a temp sibling then promotes on finish', async () => {
@@ -186,7 +187,7 @@ describe('registerFilesystemHandlers', () => {
     expect(openMock).toHaveBeenCalledWith(tempPath, 'wx')
     expect(writeFile).toHaveBeenCalledWith(Buffer.from('hello'))
     expect(close).toHaveBeenCalled()
-    expect(renameMock).toHaveBeenCalledWith(tempPath, '/downloads/report.pdf')
+    expect(linkMock).toHaveBeenCalledWith(tempPath, '/downloads/report.pdf')
   })
 
   it('cleans up a runtime download temp file on cancel', async () => {
@@ -233,9 +234,8 @@ describe('registerFilesystemHandlers', () => {
 
   it('fails rather than overwriting a destination that appears after the dialog', async () => {
     showSaveDialogMock.mockResolvedValue({ canceled: false, filePath: '/downloads/report.pdf' })
-    statMock
-      .mockRejectedValueOnce(Object.assign(new Error('missing'), { code: 'ENOENT' }))
-      .mockResolvedValueOnce({ isDirectory: () => false })
+    statMock.mockRejectedValue(Object.assign(new Error('missing'), { code: 'ENOENT' }))
+    linkMock.mockRejectedValueOnce(Object.assign(new Error('exists'), { code: 'EEXIST' }))
     writeFileMock.mockResolvedValue(undefined)
     registerFilesystemHandlers(store as never)
 
@@ -251,7 +251,7 @@ describe('registerFilesystemHandlers', () => {
     expect(rmMock).toHaveBeenCalledWith(tempPath, { force: true })
   })
 
-  it('uses a backup swap when overwriting an existing destination', async () => {
+  it('atomically replaces the destination approved in the save dialog', async () => {
     showSaveDialogMock.mockResolvedValue({ canceled: false, filePath: '/downloads/report.pdf' })
     statMock.mockResolvedValue({ isDirectory: () => false })
     writeFileMock.mockResolvedValue(undefined)
@@ -265,10 +265,108 @@ describe('registerFilesystemHandlers', () => {
     ).resolves.toEqual({ canceled: false, destinationPath: '/downloads/report.pdf' })
 
     const tempPath = writeFileMock.mock.calls[0][0]
-    const backupPath = renameMock.mock.calls[0][1]
-    expect(renameMock.mock.calls[0]).toEqual(['/downloads/report.pdf', backupPath])
-    expect(renameMock.mock.calls[1]).toEqual([tempPath, '/downloads/report.pdf'])
-    expect(rmMock).toHaveBeenCalledWith(backupPath, { force: true })
+    expect(renameMock.mock.calls).toEqual([[tempPath, '/downloads/report.pdf']])
+    expect(rmMock).not.toHaveBeenCalled()
+  })
+
+  it('leaves the approved destination alone when atomic replacement fails', async () => {
+    showSaveDialogMock.mockResolvedValue({ canceled: false, filePath: '/downloads/report.pdf' })
+    writeFileMock.mockResolvedValue(undefined)
+    renameMock.mockRejectedValueOnce(new Error('rename failed'))
+    registerFilesystemHandlers(store as never)
+
+    await expect(
+      handlers.get('fs:saveDownloadedFile')!(
+        { sender: {} },
+        { suggestedName: 'report.pdf', content: 'hello' }
+      )
+    ).rejects.toThrow('rename failed')
+
+    const tempPath = writeFileMock.mock.calls[0][0]
+    expect(renameMock.mock.calls).toEqual([[tempPath, '/downloads/report.pdf']])
+    expect(rmMock.mock.calls).toEqual([[tempPath, { force: true }]])
+  })
+
+  it.each([
+    ['write failed', 'close also failed', 'write failed'],
+    [undefined, 'close failed', 'close failed'],
+    [undefined, undefined, undefined]
+  ])(
+    'settles an exclusive fallback copy (write=%s, close=%s)',
+    async (writeError, closeError, expectedError) => {
+      const destinationPath = '/downloads/report.pdf'
+      showSaveDialogMock.mockResolvedValue({ canceled: false, filePath: destinationPath })
+      statMock.mockRejectedValue(Object.assign(new Error('missing'), { code: 'ENOENT' }))
+      writeFileMock.mockResolvedValue(undefined)
+      linkMock.mockRejectedValueOnce(Object.assign(new Error('no links'), { code: 'ENOTSUP' }))
+      const sourceClose = vi.fn().mockRejectedValue(new Error('read close failed'))
+      const destinationClose = vi.fn(async () => {
+        if (closeError) {
+          throw new Error(closeError)
+        }
+      })
+      const destinationWrite = vi.fn(async (bytes: Buffer) => {
+        expect(bytes.toString()).toBe('hello')
+        if (writeError) {
+          throw new Error(writeError)
+        }
+      })
+      openMock
+        .mockResolvedValueOnce({
+          read: vi
+            .fn()
+            .mockImplementationOnce(async (buffer: Buffer) => {
+              buffer.write('hello')
+              return { bytesRead: 5 }
+            })
+            .mockResolvedValue({ bytesRead: 0 }),
+          close: sourceClose
+        })
+        .mockResolvedValueOnce({ writeFile: destinationWrite, close: destinationClose })
+      registerFilesystemHandlers(store as never)
+
+      const save = handlers.get('fs:saveDownloadedFile')!(
+        { sender: {} },
+        { suggestedName: 'report.pdf', content: 'hello' }
+      )
+      await (expectedError
+        ? expect(save).rejects.toThrow(
+            `Saving to ${destinationPath} stopped partway (${expectedError}). An incomplete file may be left there.`
+          )
+        : expect(save).resolves.toEqual({ canceled: false, destinationPath }))
+      const tempPath = writeFileMock.mock.calls[0][0]
+      expect(openMock.mock.calls).toEqual([
+        [tempPath, 'r'],
+        [destinationPath, 'wx']
+      ])
+      expect(destinationWrite).toHaveBeenCalledOnce()
+      expect(sourceClose).toHaveBeenCalledOnce()
+      expect(destinationClose).toHaveBeenCalledOnce()
+      expect(renameMock).not.toHaveBeenCalled()
+      expect(rmMock.mock.calls).toEqual([[tempPath, { force: true }]])
+    }
+  )
+
+  it('discards a streamed download rather than promoting it when staging close fails', async () => {
+    openMock.mockResolvedValue({ close: vi.fn().mockRejectedValue(new Error('lost write')) })
+    showSaveDialogMock.mockResolvedValue({ canceled: false, filePath: '/downloads/report.pdf' })
+    statMock.mockRejectedValue(Object.assign(new Error('missing'), { code: 'ENOENT' }))
+    registerFilesystemHandlers(store as never)
+
+    const started = await handlers.get('fs:startDownloadedFile')!(folderDownloadEvent, {
+      suggestedName: 'report.pdf'
+    })
+    if (!started || typeof started !== 'object' || !('transferId' in started)) {
+      throw new Error('download did not start')
+    }
+    const args = { transferId: started.transferId }
+    await expect(handlers.get('fs:finishDownloadedFile')!(null, args)).rejects.toThrow('lost write')
+    await handlers.get('fs:cancelDownloadedFile')!(null, args)
+
+    const tempPath = openMock.mock.calls[0][0]
+    expect(rmMock.mock.calls).toEqual([[tempPath, { force: true }]])
+    expect(linkMock).not.toHaveBeenCalled()
+    expect(renameMock).not.toHaveBeenCalled()
   })
 
   it('refuses remote folder downloads before opening a picker', async () => {

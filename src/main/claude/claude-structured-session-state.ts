@@ -12,6 +12,7 @@ import type {
 } from './claude-stream-json-connection'
 import type { ClaudeStructuredLaunch } from './claude-structured-launch-resolution'
 import type { StructuredLaunchRequest } from '../runtime/structured-agent-launch-composition'
+import type { OpenStructuredProviderRelay } from '../runtime/structured-provider-relay'
 import type { ClaudeJournalTranslator } from './claude-journal-translator-contract'
 import type { ClaudePendingPrompt, ClaudePromptRegistry } from './claude-structured-prompt-replies'
 import { cancelProcessAcquisition } from '@quirky/process-host/cancel-process-acquisition'
@@ -104,6 +105,7 @@ export type ClaudeStructuredSessionAdapterDeps = {
     producer?: StructuredAgentSessionChildWorkProducer
   ) => void
   openConnection?: typeof openClaudeStreamJsonConnection
+  openRelay?: OpenStructuredProviderRelay
   readProcessStartTime?: (pid: number) => Promise<number | null>
   mintLinkId?: () => string
   mintAcquisitionGeneration?: () => string
@@ -216,8 +218,8 @@ export type ClaudeSession = {
   translator: ClaudeJournalTranslator | null
   events: StructuredAgentSessionEventSink | undefined
   unbindReadingControl?: () => void
-  /** Provider identity and initialize proof retained for the host-awaited open. */
-  link: AgentSessionProviderHandleLink
+  /** Only a new process needs to prove a provider handle. */
+  link?: AgentSessionProviderHandleLink
   initialization: {
     proof: ClaudeInitProof
     account: ClaudeStructuredLaunch['account']

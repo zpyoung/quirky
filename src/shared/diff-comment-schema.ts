@@ -36,3 +36,8 @@ export const DiffCommentSchema = z.object({
   diffIdentity: z.string().optional(),
   side: z.literal('modified')
 })
+
+export const DiffCommentChangesSchema = z.object({
+  upsert: z.array(DiffCommentSchema),
+  remove: z.array(z.string())
+})
