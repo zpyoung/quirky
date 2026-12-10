@@ -103,7 +103,8 @@ export function MobileSessionSheets({ controller }: { controller: MobileSessionC
     handlePanelTap,
     openAgentSessionHistory,
     showAgentSessionHistoryAction,
-    showChecksAction
+    showChecksAction,
+    showFolderSourceControlAction
   } = controller
   const clipboard = useClipboardWriter()
   const onPairedHost = useWorkspaceOnPairedHost()
@@ -140,6 +141,9 @@ export function MobileSessionSheets({ controller }: { controller: MobileSessionC
         showChecks={showChecksAction}
         onOpenAgentSessionHistory={openAgentSessionHistory}
         onOpenChecks={() => handlePanelTap('pr')}
+        onOpenFolderSourceControl={
+          showFolderSourceControlAction ? () => handlePanelTap('sourceControl') : undefined
+        }
         onClose={() => setShowHeaderMoreActions(false)}
       />
       <QuickCommandsSheet
