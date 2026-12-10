@@ -33,7 +33,7 @@ function createHandlers() {
     } as unknown as Electron.WebviewTag,
     browserTabId: 'page-1',
     browserTabUrl: guest.url,
-    invalidateBrowserAnnotationDocumentRef: ref(vi.fn()),
+    invalidateBrowserAnnotationDocument: vi.fn(),
     recoveryNavigationValidationRef: ref(null),
     activeLoadFailureRef: ref(null),
     lastKnownWebviewUrlRef: ref<string | null>(null),
@@ -42,9 +42,7 @@ function createHandlers() {
     onUpdatePageStateRef: ref(vi.fn()),
     addBrowserHistoryEntryRef: ref(useAppStore.getState().addBrowserHistoryEntry),
     faviconUrlRef: ref(null),
-    setAddressBarValue: vi.fn(),
-    annotationViewportBridgeTokenRef: ref(''),
-    setBrowserOverlayViewport: vi.fn()
+    setAddressBarValue: vi.fn()
   })
 }
 

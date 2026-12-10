@@ -6,11 +6,27 @@ import { mergeFontSuggestions } from './SettingsConstants'
 import type { SettingsStoreModel } from './use-settings-store-model'
 import type { SettingsDeepLinkTargetWatch } from './settings-deep-link-target-watcher'
 import {
+  applySettingsTargetHighlightBleed,
+  clearSettingsTargetHighlightBleed,
+  resolveSettingsHighlightElement,
+  SETTINGS_TARGET_HIGHLIGHT_CLASS_NAME
+} from './settings-target-highlight'
+import {
   cancelPendingSettingsDeepLinkTargetWatch,
   cancelPendingSettingsSubsectionScrollFrame,
+  getSettingsScrollTarget,
   readSourceControlAiSettings,
+  scrollSubsectionIntoView,
   SETTINGS_TARGET_HIGHLIGHT_MS
 } from './settings-navigation-foundations'
+
+const SETTINGS_REVEAL_SETTLE_MS = 250
+
+function isFullyVisibleIn(target: HTMLElement, container: HTMLElement): boolean {
+  const targetRect = target.getBoundingClientRect()
+  const containerRect = container.getBoundingClientRect()
+  return targetRect.top >= containerRect.top && targetRect.bottom <= containerRect.bottom
+}
 
 export type SettingsInteractionModel = Pick<
   SettingsStoreModel,
@@ -19,12 +35,12 @@ export type SettingsInteractionModel = Pick<
   | 'hasUnsavedBranchPromptChanges'
   | 'hasUnsavedChatPromptChanges'
   | 'hasUnsavedCommitPromptChanges'
-  | 'highlightedSettingsTargetId'
+  | 'highlightedSettingsTarget'
   | 'setFontSuggestions'
   | 'setHasUnsavedBranchPromptChanges'
   | 'setHasUnsavedChatPromptChanges'
   | 'setHasUnsavedCommitPromptChanges'
-  | 'setHighlightedSettingsTargetId'
+  | 'setHighlightedSettingsTarget'
   | 'setSettingsSearchQuery'
   | 'setSourceControlAiPromptDiscardSignal'
   | 'settings'
@@ -38,12 +54,12 @@ export function useSettingsInteractionController(model: SettingsInteractionModel
     hasUnsavedBranchPromptChanges,
     hasUnsavedChatPromptChanges,
     hasUnsavedCommitPromptChanges,
-    highlightedSettingsTargetId,
+    highlightedSettingsTarget,
     setFontSuggestions,
     setHasUnsavedBranchPromptChanges,
     setHasUnsavedChatPromptChanges,
     setHasUnsavedCommitPromptChanges,
-    setHighlightedSettingsTargetId,
+    setHighlightedSettingsTarget,
     setSettingsSearchQuery,
     setSourceControlAiPromptDiscardSignal,
     settings,
@@ -130,15 +146,41 @@ export function useSettingsInteractionController(model: SettingsInteractionModel
   }, [])
 
   useEffect(() => {
-    if (!highlightedSettingsTargetId) {
+    if (!highlightedSettingsTarget) {
       return
     }
     const timeout = window.setTimeout(
-      () => setHighlightedSettingsTargetId(null),
+      () => setHighlightedSettingsTarget(null),
       SETTINGS_TARGET_HIGHLIGHT_MS
     )
     return () => window.clearTimeout(timeout)
-  }, [highlightedSettingsTargetId, setHighlightedSettingsTargetId])
+  }, [highlightedSettingsTarget, setHighlightedSettingsTarget])
+
+  useEffect(() => {
+    const targetId = highlightedSettingsTarget?.id
+    if (!targetId) {
+      return
+    }
+    const target = getSettingsScrollTarget(targetId, contentScrollRef.current)
+    if (!target) {
+      return
+    }
+    const highlighted = resolveSettingsHighlightElement(target)
+    highlighted.classList.add(SETTINGS_TARGET_HIGHLIGHT_CLASS_NAME)
+    applySettingsTargetHighlightBleed(highlighted)
+    const settle = window.setTimeout(() => {
+      const container = contentScrollRef.current
+      if (container && !isFullyVisibleIn(target, container)) {
+        scrollSubsectionIntoView(targetId, container)
+      }
+      applySettingsTargetHighlightBleed(highlighted)
+    }, SETTINGS_REVEAL_SETTLE_MS)
+    return () => {
+      window.clearTimeout(settle)
+      clearSettingsTargetHighlightBleed(highlighted)
+      highlighted.classList.remove(SETTINGS_TARGET_HIGHLIGHT_CLASS_NAME)
+    }
+  }, [highlightedSettingsTarget])
 
   const requestFontSuggestions = useCallback((): void => {
     if (installedFontsLoadedRef.current || installedFontsLoadPromiseRef.current) {

@@ -10,6 +10,7 @@ export type SettingsNavigationBuildOptions = {
   hostQueuesMessages: boolean
   managedBrowserCreationEnabled: boolean
   mobileEmulatorCreationEnabled: boolean
+  showWorkspaceCardLayout: boolean
   isDev: boolean
   isLinearConnected: boolean
   repos: readonly Repo[]

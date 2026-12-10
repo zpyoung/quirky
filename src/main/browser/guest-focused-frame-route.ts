@@ -1,6 +1,6 @@
 import type { WebContents } from 'electron'
 import {
-  crossSiteFrameTargets,
+  isCrossSiteFrameTarget,
   forgetFrameSession,
   frameSessionFor,
   readRecord,
@@ -134,12 +134,7 @@ export async function resolveFocusedFrameRoute(
     if (!probe.frameId) {
       return routeFor(at)
     }
-    let crossSite = await crossSiteFrameTargets(webContents, send, { refresh: false })
-    if (!crossSite.has(probe.frameId)) {
-      // Why: a frame that just navigated cross-site is missing from a cached list.
-      crossSite = await crossSiteFrameTargets(webContents, send, { refresh: true })
-    }
-    if (crossSite.has(probe.frameId)) {
+    if (await isCrossSiteFrameTarget(webContents, send, probe.frameId)) {
       const sessionId = await frameSessionFor(webContents, send, probe.frameId)
       if (!sessionId) {
         return { kind: 'unknown' }

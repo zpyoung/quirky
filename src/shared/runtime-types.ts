@@ -6,6 +6,7 @@ export {
   type ComputerAppInfo,
   type ComputerAppQuery,
   type ComputerErrorCode,
+  type ComputerLaunchAppResult,
   type ComputerListAppsResult,
   type ComputerListWindowsResult,
   type ComputerProviderCapabilities,
@@ -18,6 +19,7 @@ export {
   type ComputerWindowListWindow
 } from './computer-use-runtime-types'
 export type {
+  BrowserActionEffects,
   BrowserBackResult,
   BrowserCaptureStartResult,
   BrowserCaptureStopResult,
@@ -60,12 +62,15 @@ export type {
   BrowserScreencastErrorResult,
   BrowserScreencastReadyResult,
   BrowserScreencastResult,
+  BrowserScreenshotAnnotation,
   BrowserScreenshotResult,
   BrowserScrollResult,
   BrowserSelectAllResult,
   BrowserSelectResult,
   BrowserSnapshotRef,
+  BrowserPasskeyRequest,
   BrowserSnapshotResult,
+  BrowserTabAnnotationsResult,
   BrowserTabCreateResult,
   BrowserTabCurrentResult,
   BrowserTabInfo,

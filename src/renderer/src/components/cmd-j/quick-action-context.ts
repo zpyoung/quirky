@@ -10,7 +10,6 @@ import {
 } from '@/components/native-chat/native-chat-layout-actions'
 import { resolveActiveEditorReloadFileId } from './editor-reload-quick-action'
 import type { NativeChatSplitDirection } from '@/components/native-chat/native-chat-split-shortcut'
-import type { TabSplitDirection } from '@/store/slices/tabs/tabs-slice-contract'
 
 export type CmdJUnavailableReason =
   | 'loading'
@@ -38,7 +37,7 @@ export type CmdJQuickActionContext = {
   runtimeMode: 'local-desktop' | 'paired-web'
   managedBrowserCreationEnabled?: boolean
   activeGroupId: string | null
-  openNewBrowserTab: (groupId: string, splitDirection?: TabSplitDirection) => Promise<void>
+  openNewBrowserTab: AppState['openNewBrowserTabInActiveWorkspace']
   openBrowserUrl: (groupId: string, url: string) => Promise<void>
   openNewMarkdownFile: (groupId: string) => Promise<void>
   openNewTerminalTab: (groupId: string) => Promise<void>
@@ -154,7 +153,7 @@ export function getCurrentWorkspaceActionAvailability(
 export function buildCmdJQuickActionContext(args: {
   state: AppState
   activeGroupSnapshot: CmdJActiveGroupSnapshot | null
-  openNewBrowserTab: (groupId: string, splitDirection?: TabSplitDirection) => Promise<void>
+  openNewBrowserTab: CmdJQuickActionContext['openNewBrowserTab']
   openBrowserUrl: (groupId: string, url: string) => Promise<void>
   openNewMarkdownFile: (groupId: string) => Promise<void>
   openNewTerminalTab: (groupId: string) => Promise<void>

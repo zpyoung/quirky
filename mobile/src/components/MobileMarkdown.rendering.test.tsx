@@ -211,13 +211,14 @@ describe('MobileMarkdown tone', () => {
       '| Cell |\n| --- |\n| x |'
     ].join('\n\n')
     act(() => {
-      renderer = create(createElement(MobileMarkdown, { content, textScale: 2 }))
+      renderer = create(createElement(MobileMarkdown, { content }))
     })
-    expect(styleOf(renderer!.root, 'Title').fontSize).toBe(30)
-    expect(styleOf(renderer!.root, 'quoted').fontSize).toBe(26)
-    expect(styleOf(renderer!.root, 'const a = 1').fontSize).toBe(24)
-    expect(styleOf(renderer!.root, 'code').fontSize).toBe(24)
-    expect(styleOf(renderer!.root, 'Cell').fontSize).toBe(24)
+    const labels = ['Title', 'quoted', 'const a = 1', 'code', 'Cell']
+    const original = labels.map((label) => styleOf(renderer!.root, label).fontSize)
+    act(() => renderer!.update(createElement(MobileMarkdown, { content, textScale: 2 })))
+    expect(labels.map((label) => styleOf(renderer!.root, label).fontSize)).toEqual(
+      original.map((fontSize) => Number(fontSize) * 2)
+    )
   })
 })
 

@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { ipcListeners } = vi.hoisted(() => ({
@@ -21,6 +22,7 @@ vi.mock('electron', () => ({
 import {
   AGENT_INPUT_FOCUS_GUARD_CHANNEL,
   AGENT_INPUT_FOCUS_GUARD_READY_CHANNEL,
+  enablePageFocusEmulation,
   guardPaneFocusForAgentInput,
   isFocusTakingCdpInput
 } from './agent-input-focus-guard'
@@ -123,4 +125,26 @@ describe('isFocusTakingCdpInput', () => {
     expect(isFocusTakingCdpInput('Input.synthesizeTapGesture', {})).toBe(true)
     expect(isFocusTakingCdpInput('Input.dispatchKeyEvent', { type: 'keyDown' })).toBe(false)
   })
+})
+
+it('cannot cache a focus reply from a debugger lease that detached before it answered', async () => {
+  const debuggerEvents = new EventEmitter()
+  const nativeDebugger = Object.assign(debuggerEvents, { isAttached: () => true })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: focus emulation only checks attachment and subscribes to detach.
+  const guest = {
+    isDestroyed: () => false,
+    debugger: nativeDebugger
+  } as unknown as Electron.WebContents
+  const first = Promise.withResolvers<void>()
+  const send = vi.fn(async () => {}).mockImplementationOnce(() => first.promise)
+
+  const pending = enablePageFocusEmulation(send, guest)
+  debuggerEvents.emit('detach')
+  first.resolve()
+  await pending
+  await enablePageFocusEmulation(send, guest)
+  await enablePageFocusEmulation(send, guest)
+
+  expect(send).toHaveBeenCalledTimes(2)
+  expect(debuggerEvents.listenerCount('detach')).toBe(1)
 })

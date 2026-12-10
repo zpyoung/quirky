@@ -326,8 +326,10 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
       'computer capabilities',
       'computer list-apps',
       'computer permissions',
+      'computer launch-app',
       'computer list-windows',
       'computer get-app-state',
+      'computer wait',
       'computer click',
       'computer perform-secondary-action',
       'computer scroll',
@@ -349,6 +351,16 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
     name: 'agent-launch',
     keys: ['agent launch'],
     load: async () => (await import('./handlers/agent-launch.js')).AGENT_LAUNCH_HANDLERS
+  },
+  {
+    name: 'agent-sessions',
+    keys: ['agent list', 'agent show', 'agent read'],
+    load: async () => (await import('./handlers/agent-session-commands.js')).AGENT_SESSION_HANDLERS
+  },
+  {
+    name: 'agent-installed',
+    keys: ['agent installed'],
+    load: async () => (await import('./handlers/agent-installed.js')).AGENT_INSTALLED_HANDLERS
   },
   {
     name: 'agent-models',
@@ -420,6 +432,11 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
     name: 'search',
     keys: ['search'],
     load: async () => (await import('./handlers/search.js')).SEARCH_HANDLERS
+  },
+  {
+    name: 'ports',
+    keys: ['ports'],
+    load: async () => (await import('./handlers/ports.js')).PORTS_HANDLERS
   },
   {
     name: 'schema',

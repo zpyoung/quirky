@@ -14,6 +14,10 @@ export type BrowserClientStagedUpload = {
   localFilePaths: readonly string[]
 }
 
+export type ReservedBrowserUpload = BrowserClientStagedUpload & {
+  retain: () => Promise<void>
+}
+
 // Why: staged copies outlive the command (Chromium opens them lazily), so a long-lived page needs a
 // ceiling. Both bounds admit at least one maximum-sized command so a legal upload is never evicted
 // before the guest reads it.
@@ -27,6 +31,7 @@ type StagedDirectory = {
   pageHostGeneration: number
   directory: string
   totalBytes: number
+  retained: boolean
 }
 
 type StagingFilesystem = {
@@ -89,13 +94,36 @@ export class BrowserClientUploadStaging {
     pageHostGeneration: number
     files: readonly { remotePath: string; contents: Buffer }[]
   }): Promise<BrowserClientStagedUpload> {
+    const reservation = await this.reserve(
+      input,
+      (file) => file.remotePath,
+      (file) => file.contents.byteLength
+    )
+    const { stagingId, localFilePaths } = reservation
+    try {
+      for (const [index, file] of input.files.entries()) {
+        await this.filesystem.writeFile(localFilePaths[index], file.contents)
+      }
+      await reservation.retain()
+      return { stagingId, localFilePaths }
+    } catch (error) {
+      await this.release(stagingId).catch(() => undefined)
+      throw error
+    }
+  }
+
+  async reserve<File>(
+    input: { browserPageId: string; pageHostGeneration: number; files: readonly File[] },
+    filename: (file: File) => string,
+    byteLength: (file: File) => number
+  ): Promise<ReservedBrowserUpload> {
     if (input.files.length === 0) {
       throw new Error('browser_client_upload_files_required')
     }
     if (input.files.length > BROWSER_CLIENT_FILE_CHANNEL_MAX_FILES_PER_COMMAND) {
       throw new Error('browser_client_upload_file_count_exceeded')
     }
-    const totalBytes = input.files.reduce((sum, file) => sum + file.contents.byteLength, 0)
+    const totalBytes = input.files.reduce((sum, file) => sum + byteLength(file), 0)
     if (totalBytes > BROWSER_CLIENT_FILE_CHANNEL_TRANSFER_MAX_BYTES) {
       throw new Error('browser_client_upload_too_large')
     }
@@ -106,7 +134,8 @@ export class BrowserClientUploadStaging {
       browserPageId: input.browserPageId,
       pageHostGeneration: input.pageHostGeneration,
       directory,
-      totalBytes
+      totalBytes,
+      retained: false
     }
     this.staged.set(stagingId, record)
     try {
@@ -116,12 +145,16 @@ export class BrowserClientUploadStaging {
         // Why: one subdirectory per file keeps the exact basename the site receives, with no collisions.
         const fileDirectory = path.join(directory, String(index))
         await this.filesystem.mkdir(fileDirectory)
-        const localFilePath = path.join(fileDirectory, stagedFilename(file.remotePath))
-        await this.filesystem.writeFile(localFilePath, file.contents)
-        localFilePaths.push(localFilePath)
+        localFilePaths.push(path.join(fileDirectory, stagedFilename(filename(file))))
       }
-      await this.evictPageOverflow(record)
-      return { stagingId, localFilePaths }
+      return {
+        stagingId,
+        localFilePaths,
+        retain: async () => {
+          record.retained = true
+          await this.evictPageOverflow(record)
+        }
+      }
     } catch (error) {
       // Why: the staging failure is the one worth reporting; a removal that fails here keeps its
       // record so a later release retries the directory.
@@ -134,7 +167,7 @@ export class BrowserClientUploadStaging {
   private async evictPageOverflow(current: StagedDirectory): Promise<void> {
     // Why: Map preserves insertion order, so the page's entries are already oldest-first.
     const owned = [...this.staged.values()].filter(
-      (record) => record.browserPageId === current.browserPageId
+      (record) => record.retained && record.browserPageId === current.browserPageId
     )
     let commands = owned.length
     let bytes = owned.reduce((sum, record) => sum + record.totalBytes, 0)
@@ -164,11 +197,16 @@ export class BrowserClientUploadStaging {
     return true
   }
 
-  async releasePage(browserPageId: string, pageHostGeneration?: number): Promise<number> {
+  async releasePage(
+    browserPageId: string,
+    pageHostGeneration?: number,
+    stages: 'all' | 'retained' = 'all'
+  ): Promise<number> {
     const owned = [...this.staged.values()].filter(
       (record) =>
         record.browserPageId === browserPageId &&
-        (pageHostGeneration === undefined || record.pageHostGeneration === pageHostGeneration)
+        (pageHostGeneration === undefined || record.pageHostGeneration === pageHostGeneration) &&
+        (stages === 'all' || record.retained)
     )
     await this.releaseEach(owned.map((record) => record.stagingId))
     return owned.length

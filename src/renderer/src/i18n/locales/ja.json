@@ -184,6 +184,10 @@
     "refreshingDetails": "チェックの詳細を更新中…"
   },
   "settings": {
+    "mobile": {
+      "allowPairedPhoneUpdates": "ペアリング済みのスマートフォンからの更新を許可",
+      "allowPairedPhoneUpdatesDescription": "このコンピュータと直接ペアリングしたスマートフォンから、Quirky、対応する Agent CLI、管理対象サーバーを更新できます。Quirky の更新時にアプリが再起動する場合があります。"
+    },
     "chat": {
       "permissionsTitle": "新しいチャットの権限",
       "permissionsDescription": "新しいチャットにのみ適用されます。ターミナルで開くAgentには、設定 → Agent → Agentの権限が適用されます。",
@@ -403,6 +407,49 @@
     "followSymlinkedDirectoriesDescription": "クイックオープンでリンクされたフォルダーを検索し、ファイルエクスプローラーでローカルのリンクされたフォルダーを展開します。",
     "accounts": {
       "claudeRemoveFolder": "Quirky はこのアカウントの Claude フォルダーとサインイン情報をこのコンピュータから削除します。システムのデフォルトと共有しているチャット履歴は残ります。このアカウントが選択されている場合、次に起動する Claude はシステムのデフォルトを使用します。"
+    },
+    "breadcrumb": {
+      "label": "設定のパンくずリスト",
+      "settings": "設定",
+      "close": "設定を閉じる"
+    },
+    "search": {
+      "clear": "検索をクリア",
+      "results": "設定の検索結果",
+      "moreResults": "ほか {{value0}} 件 · 入力を続けて絞り込めます",
+      "noResults": "「{{value0}}」に一致する設定はありません"
+    },
+    "general": {
+      "pages": {
+        "folder": "ワークスペースフォルダー",
+        "worktrees": "他のツールのワークツリー",
+        "openIn": "アプリで開く",
+        "editor": "エディターと差分"
+      },
+      "confirmations": {
+        "title": "確認"
+      },
+      "workspaces": {
+        "title": "ワークスペース"
+      },
+      "folder": {
+        "perProject": "プロジェクトごとのフォルダー",
+        "oneFolder": "1 つのフォルダー"
+      },
+      "worktrees": {
+        "description": "Claude Code、GSD などの場所"
+      },
+      "openIn": {
+        "description": "ワークスペースの「アプリで開く」メニューに表示するアプリ",
+        "none": "追加されたアプリはありません"
+      },
+      "editor": {
+        "description": "保存、エディター、差分、Markdown のオプション",
+        "sideBySide": "左右に並べた差分",
+        "inline": "インライン差分",
+        "diffsTitle": "Diffs",
+        "markdownTitle": "Markdown"
+      }
     }
   },
   "menu": {
@@ -1441,9 +1488,11 @@
         "pasteTooLarge": "貼り付け内容が大きすぎます。"
       },
       "useMacosTccPromptNotice": {
-        "title": "「Quirky がアクセスしようとしています…」という確認が表示されますか？",
-        "description": "Quirky で実行中の Agent やターミナルツールが保護されたファイルにアクセスしようとすると、macOS の権限メッセージが表示されることがあります。これらの確認を減らすには、設定でフルディスクアクセスを許可してください。",
-        "openSettings": "設定を開く",
+        "titleOne": "macOS がファイルへのアクセス確認を表示しました",
+        "titleMany": "macOS がファイルへのアクセス確認を {{count}} 件表示しました",
+        "subtitle": "フルディスクアクセスを許可すると、Quirky やそのツールが保護されたファイルを開くときの確認が減ります。",
+        "enable": "フルディスクアクセスを許可",
+        "close": "閉じる",
         "dismiss": "今後表示しない"
       },
       "useInstalledAgentSkills": {
@@ -4501,7 +4550,6 @@
           "61c58f8976": "キャッシュ読み取り",
           "7d2efeff5e": "出力",
           "d7fb787e6b": "入力",
-          "a7902d3c1d": "トークン",
           "059945f71d": "日別の入力、出力、キャッシュ読み取り、およびキャッシュ書き込みの合計。",
           "c9f7cd30e9": "毎日の使用量"
         },
@@ -12635,6 +12683,21 @@
           "lan": "ローカルネットワーク · {{address}}",
           "loopback": "このコンピューター · {{address}}"
         },
+        "RepositoryRemoveProjectSection": {
+          "unknownHost": "Unknown host",
+          "filesNoteVmRecipe": "VM recipes decide whether their environments and files are deleted.",
+          "filesNote": "Files stay on disk, so you can add it again later.",
+          "hostCount_one": "{{count}} host",
+          "hostCount_other": "{{count}} hosts",
+          "checkoutCount_one": "{{count}} checkout",
+          "checkoutCount_other": "{{count}} checkouts",
+          "removeButton": "Remove…",
+          "dialogTitle": "Remove {{name}}?",
+          "terminalWarning_one": "{{count}} open terminal in this project will be closed.",
+          "terminalWarning_other": "{{count}} open terminals in this project will be closed.",
+          "cancel": "Cancel",
+          "confirm": "Remove"
+        },
         "SettingsSearchableSelect": {
           "noMatches": "一致する項目がありません。",
           "searchLanguages": "言語を検索…"
@@ -16331,8 +16394,6 @@
             "27d863542c": "ブラウザの注釈",
             "e48569ac6d": "このサイトにアクセスできませんでした。",
             "bbe8f15e83": "このペインは、アクティブなランタイムサーバーからレンダリングされます。",
-            "8b7e6d1f5a": "ブラウザの注釈は、ローカルブラウザのタブでのみ使用できます。",
-            "deb5293610": "ブラウザの注釈はリモートランタイムでは使用できません",
             "90d021f2ad": "追加",
             "0cb3bd6221": "注釈の意図",
             "532bac48c5": "Agent がここで何を変更する必要があるかを説明してください…",
@@ -16463,7 +16524,8 @@
                     "annotations": {
                       "0c7b9b2b7a": "コピーしました",
                       "c937229f19": "スクリーンショット",
-                      "1f5cb19034": "注釈を追加しました"
+                      "1f5cb19034": "注釈を追加しました",
+                      "limitReached": "注釈は {{limit}} 件までです。追加するには、いくつか送信、削除、またはクリアしてください。"
                     }
                   }
                 }
@@ -16478,7 +16540,10 @@
                     "024467ceac": "キャンセル",
                     "449d2c2629": "注釈の意図",
                     "38d320108c": "注釈を折りたたむ",
-                    "9f209891a7": "注釈を展開"
+                    "9f209891a7": "注釈を展開",
+                    "includePageDetails": "ページの詳細を含める",
+                    "copyFeedback": "フィードバックをコピー",
+                    "copyFeedbackWithPageDetails": "ページの詳細付きでフィードバックをコピー"
                   }
                 }
               }
@@ -17640,6 +17705,13 @@
           "externalLinkTitle": "{{host}} へのリンクを開きますか?",
           "externalLinkConfirm": "リンクを開く",
           "externalLinkCancel": "キャンセル"
+        },
+        "javaScriptDialog": {
+          "title": "{{origin}} の内容",
+          "anonymousTitle": "このページの内容",
+          "confirm": "OK",
+          "cancel": "キャンセル",
+          "answer": "回答"
         }
       },
       "HostedReviewUnlinkMenuItem": {
@@ -18271,6 +18343,8 @@
         "runFileChangeMany": "編集された{{value0}}ファイル",
         "runWebSearchOne": "ウェブを 1 回検索しました",
         "runWebSearchMany": "ウェブを{{value0}}回検索しました",
+        "runBrowserOne": "ブラウザを使用しました",
+        "runBrowserMany": "ブラウザを{{value0}}回使用しました",
         "runIntegrationOne": "使用済み 1 連携",
         "runIntegrationMany": "{{value0}} 連携を使用しました",
         "runAgentOne": "Agent を 1 人実行しました",
@@ -18293,6 +18367,8 @@
         "runLiveFileChangeMany": "{{value0}} ファイルの編集",
         "runLiveWebSearchOne": "ウェブ検索 1 回",
         "runLiveWebSearchMany": "ウェブを{{value0}}回検索しています",
+        "runLiveBrowserOne": "ブラウザを使用しています",
+        "runLiveBrowserMany": "ブラウザを{{value0}}回使用しています",
         "runLiveIntegrationOne": "1 つの連携を使用する",
         "runLiveIntegrationMany": "{{value0}} 連携の使用",
         "runLiveAgentOne": "1 つの Agent を実行中",
@@ -18300,7 +18376,9 @@
         "runLivePlanOne": "計画を更新する",
         "runLivePlanMany": "計画を{{value0}}回更新しています",
         "runLiveToolOne": "1つのツールを使用する",
-        "runLiveToolMany": "{{value0}} ツールの使用"
+        "runLiveToolMany": "{{value0}} ツールの使用",
+        "showBrowserPage": "表示",
+        "showBrowserPageLabel": "{{value0}} を表示"
       },
       "status": {
         "responding": "Agent が応答中です",
@@ -19850,7 +19928,7 @@
       "checkingTitle": "ダウンロードを確認中",
       "progressOf": "{{total}} MB 中 {{done}} MB",
       "unpackingDetail": "ランタイムを展開しています",
-      "checkingDetail": "ダウンロードしたランタイムを確認しています",
+      "checkingDetail": "{{agent}} を検証中…",
       "stepDownload": "ダウンロード",
       "stepUnpack": "展開",
       "stepCheck": "確認"
@@ -20181,7 +20259,8 @@
       "streamedDetail": "ページはリモートホスト上で実行され、このデバイスにストリーミングされます。"
     },
     "remote": {
-      "findUnavailable": "このページがリモートホストからストリーミングされている間は、ページ内検索は利用できません。"
+      "findUnavailable": "このページがリモートホストからストリーミングされている間は、ページ内検索は利用できません。",
+      "selectionTooLargeToCopy": "選択範囲が大きすぎるため、リモートホストからストリーミングされているページからコピーできません。"
     },
     "userAgentMigration": {
       "degradedDescription": "古いブラウザ ID の選択を検査できませんでした。ブラウザ設定でクリーンまたはネイティブを選択します。変更は再起動後に有効になります。",
@@ -21149,6 +21228,9 @@
   },
   "chatProvider": {
     "tabTitle": "チャット"
+  },
+  "browserTab": {
+    "agentDriving": "Agent がこのページを使用中です"
   },
   "resourceManager": {
     "pty": {

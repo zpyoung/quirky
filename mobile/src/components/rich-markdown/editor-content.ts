@@ -35,7 +35,12 @@ export function emitChange(scope: RichMarkdownEditorScope) {
   }
   scope.clearTimer(scope.inputTimer)
   const pendingGeneration = scope.documentGeneration
-  scope.lastMarkdown = currentMarkdown(scope)
+  const finalNewline = scope.lastMarkdown.endsWith('\r\n')
+    ? '\r\n'
+    : scope.lastMarkdown.endsWith('\n')
+      ? '\n'
+      : ''
+  scope.lastMarkdown = currentMarkdown(scope) + finalNewline
   post(scope, { type: 'change', markdown: scope.lastMarkdown, generation: pendingGeneration })
 }
 

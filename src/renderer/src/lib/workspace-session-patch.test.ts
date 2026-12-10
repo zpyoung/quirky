@@ -54,6 +54,7 @@ function createSnapshot(
     activeTabTypeByWorktree: { 'wt-1': 'editor', 'wt-2': 'terminal' },
     browserTabsByWorktree: {},
     browserPagesByWorkspace: {},
+    browserAnnotationsByPageId: {},
     remoteBrowserPageHandlesByPageId: {},
     activeBrowserTabIdByWorktree: {},
     browserUrlHistory: [],

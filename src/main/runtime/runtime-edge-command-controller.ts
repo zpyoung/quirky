@@ -1,4 +1,6 @@
-import type { BrowserScreencastResult } from '../../shared/runtime-types'
+import type { BrowserScreencastResult, RuntimeBrowserDriverState } from '../../shared/runtime-types'
+import type { RuntimeCapability } from '../../shared/protocol-version'
+import { runWithRequestedPageUrl } from '../browser/browser-expected-page-url'
 import type { RuntimeBrowserCommandHost } from './browser/browser-command-contracts'
 import type { RuntimeBrowserCommands } from './browser/browser-commands'
 import { RuntimeEmulatorCommands } from './quirky-runtime-emulator'
@@ -6,6 +8,7 @@ import { RuntimeBrowserScreencastController } from './runtime-browser-screencast
 import { createRuntimeBrowserCommands } from './runtime-browser-commands-factory'
 import { RuntimeJiraCommands } from './runtime-jira-commands'
 import type { RpcBinarySender } from './rpc/rpc-binary-sender'
+import type { RpcContext } from './rpc/core'
 
 type PublicMethods<T> = Pick<T, keyof T>
 type BrowserSurface = Omit<PublicMethods<RuntimeBrowserCommands>, 'browserScreencast'> & {
@@ -15,11 +18,18 @@ type BrowserSurface = Omit<PublicMethods<RuntimeBrowserCommands>, 'browserScreen
       connectionId?: string
       pairedDeviceId?: string
       clientKind?: 'mobile' | 'runtime'
+      clientCapabilities?: readonly RuntimeCapability[]
       sendBinary?: RpcBinarySender
+      registerBinaryMessageHandler?: RpcContext['registerBinaryMessageHandler']
       signal?: AbortSignal
       emit: (result: BrowserScreencastResult) => void
     }
   ): Promise<void>
+  browserReclaimScreencast(
+    browserPageId: string,
+    subscriptionId: string,
+    pairedDeviceId: string
+  ): boolean
 }
 
 export type RuntimeEdgeCommandSurface = BrowserSurface &
@@ -39,6 +49,15 @@ const BROWSER_COMMAND_NAMES = [
   'browserScroll',
   'browserBack',
   'browserReload',
+  'browserStop',
+  'browserZoom',
+  'browserSiteDisplay',
+  'browserSetSiteColorScheme',
+  'browserFindInPage',
+  'browserStopFindInPage',
+  'browserPageMenuAction',
+  'browserPageMenuReadImage',
+  'browserSetAudioMuted',
   'browserScreenshot',
   'browserScreencast',
   'browserEval',
@@ -46,6 +65,7 @@ const BROWSER_COMMAND_NAMES = [
   'browserProceedCertificate',
   'browserTabShow',
   'browserTabCurrent',
+  'browserTabAnnotations',
   'browserTabSwitch',
   'browserHover',
   'browserDrag',
@@ -91,6 +111,17 @@ const BROWSER_COMMAND_NAMES = [
   'browserClipboardWrite',
   'browserDialogAccept',
   'browserDialogDismiss',
+  'browserGrabSetMode',
+  'browserGrabAwait',
+  'browserGrabCancel',
+  'browserGrabCaptureSelection',
+  'browserGrabExtractHover',
+  'browserGrabNavigate',
+  'browserGrabPickedPresent',
+  'browserGrabCaptureClean',
+  'browserGrabLabelAvoidArea',
+  'browserGrabViewportBridge',
+  'browserGrabWatch',
   'browserStorageLocalGet',
   'browserStorageLocalSet',
   'browserStorageLocalClear',
@@ -129,12 +160,17 @@ function bindPrefixedMethods<T extends object>(
   return bound as Partial<PublicMethods<T>>
 }
 
-function bindNamedMethods<T extends object>(
+function bindBrowserMethods<T extends object>(
   instance: T,
   names: readonly (keyof T)[]
 ): Partial<PublicMethods<T>> {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fromEntries loses the key type of the names it was built from.
   return Object.fromEntries(
-    names.map((name) => [name, (instance[name] as (...args: unknown[]) => unknown).bind(instance)])
+    names.map((name) => {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: every name in BROWSER_COMMAND_NAMES is checked against RuntimeBrowserCommands, whose members are all methods.
+      const method = (instance[name] as (...args: unknown[]) => unknown).bind(instance)
+      return [name, (...args: unknown[]) => runWithRequestedPageUrl(args[0], () => method(...args))]
+    })
   ) as Partial<PublicMethods<T>>
 }
 
@@ -159,16 +195,22 @@ export class RuntimeEdgeCommandController {
       getCommands: () => args.getBrowserCommands?.() ?? this.browser
     })
     this.emulator = new RuntimeEmulatorCommands(args.emulatorHost)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the bound name lists are checked against the classes above; spreading loses their key types.
     this.surface = {
       ...bindPrefixedMethods(this.jira, 'jira'),
-      ...bindNamedMethods(this.browser, BROWSER_COMMAND_NAMES),
+      ...bindBrowserMethods(this.browser, BROWSER_COMMAND_NAMES),
       ...bindPrefixedMethods(this.emulator, 'emulator'),
-      browserScreencast: (params, options) => this.screencasts.start(params, options)
+      browserScreencast: (params, options) => this.screencasts.start(params, options),
+      browserReclaimScreencast: this.screencasts.reclaimForViewer.bind(this.screencasts)
     } as RuntimeEdgeCommandSurface
   }
 
   cancelScreencast(browserPageId: string): void {
     this.screencasts.cancelMobilePage(browserPageId, true)
+  }
+
+  publishBrowserDriver(browserPageId: string, driver: RuntimeBrowserDriverState): void {
+    this.screencasts.publishDriver(browserPageId, driver)
   }
 
   getBrowserRemoteViewerPages(): string[] {

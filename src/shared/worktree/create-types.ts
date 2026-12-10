@@ -41,6 +41,18 @@ export type {
 
 export type SetupDecision = 'inherit' | 'run' | 'skip'
 
+/** The created worktree's shared setup commands, when they differ from what the client approved. */
+export type SetupTrustMismatch = { contentHash: string; scriptContent: string }
+
+/** Run a created worktree's setup and default-tab commands the user approved after its create skipped them. */
+export type RunApprovedWorktreeSetupArgs = { worktreeId: string; approvedSetupHash: string }
+
+export type RunApprovedWorktreeSetupResult =
+  // `unsupported`: the client's host predates the operation.
+  | { status: 'started' | 'not_configured' | 'unsupported' }
+  // The content changed again since the prompt; nothing ran.
+  | { status: 'mismatch'; setupTrustMismatch: SetupTrustMismatch }
+
 export type WorktreeCreateTimingPhase = {
   phase: string
   startedAtMs: number
@@ -112,6 +124,7 @@ export type CreateWorktreeArgs = {
   branchNameOverride?: string
   branchIntent?: 'reuse' | 'create-new'
   setupDecision?: SetupDecision
+  /** SHA-256 of the setup trust content the user approved; hosts run shared setup only if the created worktree's matches. Older clients omit it. */
   approvedSetupHash?: string
   /** Per-create choice; omitted callers use the execution host's saved default. */
   setupOnly?: boolean
@@ -192,6 +205,8 @@ export type CreateWorktreeResult = {
     terminalHandle?: string
   }
   defaultTabs?: WorktreeDefaultTabsLaunch
+  /** Setup and default-tab commands were skipped because the created branch's differ from the approved ones. */
+  setupTrustMismatch?: SetupTrustMismatch
   warning?: string
   /** The worktree was created without a port block because the host's range is full. */
   portBlockWarning?: typeof PORT_RANGE_EXHAUSTED_WARNING

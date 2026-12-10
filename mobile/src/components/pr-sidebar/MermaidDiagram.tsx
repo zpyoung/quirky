@@ -1,5 +1,8 @@
 import { memo, useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Maximize2 } from 'lucide-react-native'
+import { svgMarkupDataUri } from '../../../../src/shared/svg-document'
+import { MobileNativeChatImageViewer } from '../../session/MobileNativeChatImageViewer'
 import { colors, radii, spacing, typography } from '../../theme/mobile-theme'
 import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
 import { themedStyleSheet } from '../../theme/themed-styles'
@@ -34,6 +37,8 @@ export const MermaidDiagram = memo(function MermaidDiagram({ source, base }: Mer
   // renders the next one, and a render the component has already failed is the only thing the
   // fallback is about.
   const [failedSource, setFailedSource] = useState<string | null>(null)
+  const [rendered, setRendered] = useState<{ source: string; svg: string } | null>(null)
+  const [zoom, setZoom] = useState<{ source: string; uri: string } | null>(null)
   // mermaid writes `#<id>` into the stylesheet it puts inside the SVG, so this has to be a CSS
   // identifier. React spells its own `_R_0_`; the strip is for a React that changes that.
   const suffix = useId().replace(/[^\w-]/g, '')
@@ -58,6 +63,7 @@ export const MermaidDiagram = memo(function MermaidDiagram({ source, base }: Mer
         // Already sanitized: `securityLevel: 'strict'` is what makes this string safe to parse,
         // and mermaid is the only thing that can sanitize its own serialization.
         host.innerHTML = svg
+        setRendered({ source, svg })
       } catch {
         if (!disposed) {
           setFailedSource(source)
@@ -90,6 +96,26 @@ export const MermaidDiagram = memo(function MermaidDiagram({ source, base }: Mer
   return (
     <MermaidFrame>
       <View ref={hostRef} style={styles.host} />
+      {rendered?.source === source ? (
+        <Pressable
+          style={styles.expand}
+          accessibilityRole="button"
+          accessibilityLabel="Expand diagram"
+          onPress={() => {
+            setZoom({ source, uri: svgMarkupDataUri(rendered.svg) })
+          }}
+        >
+          <Maximize2 size={16} color={colors.textSecondary} />
+        </Pressable>
+      ) : null}
+      {zoom?.source === source ? (
+        <MobileNativeChatImageViewer
+          uri={zoom.uri}
+          label="Mermaid diagram"
+          closeLabel="Close diagram"
+          onClose={() => setZoom(null)}
+        />
+      ) : null}
     </MermaidFrame>
   )
 })
@@ -130,6 +156,13 @@ const styles = themedStyleSheet(() => ({
     fontFamily: typography.monoFamily
   },
   host: { padding: spacing.sm },
+  expand: {
+    alignSelf: 'flex-end',
+    minWidth: 36,
+    minHeight: 36,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
   fallbackScroll: { padding: spacing.sm },
   fallbackText: { color: colors.textPrimary, fontFamily: typography.monoFamily }
 }))

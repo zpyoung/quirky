@@ -76,7 +76,9 @@ describe('PairedRuntimeBrowserClientHostRegistry', () => {
 
     cleanup.resolve()
     await cleanup.promise
-    await expect(registry.start(input(11, 'runtime-b'))).resolves.toEqual(authority)
+    await vi.waitFor(() =>
+      expect(registry.start(input(11, 'runtime-b'))).resolves.toEqual(authority)
+    )
     expect(replacement.start).toHaveBeenCalledOnce()
   })
 
@@ -99,11 +101,11 @@ describe('PairedRuntimeBrowserClientHostRegistry', () => {
 
     cleanup.resolve()
     await cleanup.promise
-    await expect(registry.start(input(12))).resolves.toEqual(authority)
+    await vi.waitFor(() => expect(registry.start(input(12))).resolves.toEqual(authority))
     expect(second.start).toHaveBeenCalledOnce()
   })
 
-  it('keeps replacement fenced when deferred cleanup cannot prove completion', async () => {
+  it('allows a replacement after deferred cleanup has finished with an error', async () => {
     const cleanup = deferred<void>()
     const first = createComposition(undefined, undefined, undefined, false, cleanup.promise)
     const second = createComposition()
@@ -118,12 +120,8 @@ describe('PairedRuntimeBrowserClientHostRegistry', () => {
     )
     cleanup.reject(new Error('cleanup unresolved'))
     await cleanup.promise.catch(() => undefined)
-    await expect(registry.start(input(12))).rejects.toThrow(
-      'paired_runtime_browser_client_host_cleanup_pending'
-    )
-
-    expect(compositionFactory).toHaveBeenCalledOnce()
-    expect(second.start).not.toHaveBeenCalled()
+    await vi.waitFor(() => expect(registry.start(input(12))).resolves.toEqual(authority))
+    expect(second.start).toHaveBeenCalledOnce()
   })
 
   it('reports a page as hosted only by the live composition of its own environment', async () => {

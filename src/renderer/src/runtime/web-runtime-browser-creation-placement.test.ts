@@ -143,56 +143,81 @@ describe('paired browser creation placement', () => {
     expect(groupOrder(G1)).toEqual([SOURCE.unifiedTabId, AFTER.unifiedTabId, created])
   })
 
-  it('stages the store Group New Browser Tab command before its first await', async () => {
-    useAppStore.setState({
-      browserDefaultUrl: 'about:blank',
-      repos: [
-        {
-          id: 'repo',
-          path: '/repo',
-          displayName: 'Repo',
-          badgeColor: '#000000',
-          addedAt: 1,
-          connectionId: null,
-          executionHostId: HOST
-        }
-      ],
-      worktreesByRepo: {
-        repo: [
+  it.each([undefined, 'right'] as const)(
+    'stages the store browser creation before its first await (split: %s)',
+    async (splitDirection) => {
+      useAppStore.setState({
+        browserDefaultUrl: 'about:blank',
+        repos: [
           {
-            id: WT,
-            repoId: 'repo',
-            path: '/worktree',
-            head: 'abc',
-            branch: 'main',
-            isBare: false,
-            isMainWorktree: false,
-            displayName: 'Worktree',
-            comment: '',
-            linkedIssue: null,
-            linkedPR: null,
-            linkedLinearIssue: null,
-            isArchived: false,
-            isUnread: false,
-            isPinned: false,
-            sortOrder: 0,
-            lastActivityAt: 1
+            id: 'repo',
+            path: '/repo',
+            displayName: 'Repo',
+            badgeColor: '#000000',
+            addedAt: 1,
+            connectionId: null,
+            executionHostId: HOST
           }
-        ]
+        ],
+        worktreesByRepo: {
+          repo: [
+            {
+              id: WT,
+              repoId: 'repo',
+              path: '/worktree',
+              head: 'abc',
+              branch: 'main',
+              isBare: false,
+              isMainWorktree: false,
+              displayName: 'Worktree',
+              comment: '',
+              linkedIssue: null,
+              linkedPR: null,
+              linkedLinearIssue: null,
+              isArchived: false,
+              isUnread: false,
+              isPinned: false,
+              sortOrder: 0,
+              lastActivityAt: 1
+            }
+          ]
+        }
+      })
+      const open = useAppStore.getState().openNewBrowserTabInActiveWorkspace(G1, splitDirection)
+      const targetGroupId = useAppStore.getState().activeGroupIdByWorktree[WT]
+      const sourceOrder = [SOURCE.unifiedTabId, AFTER.unifiedTabId]
+      const order = groupOrder(targetGroupId)
+      const created = order.at(-1)
+      if (splitDirection) {
+        expect(groupOrder(G1)).toEqual(sourceOrder)
+        expect(groupOrder(G2)).toEqual([OTHER.unifiedTabId])
+        expect(order).toHaveLength(1)
+        expect(useAppStore.getState().layoutByWorktree[WT]).toMatchObject({
+          first: {
+            type: 'split',
+            direction: 'horizontal',
+            first: { type: 'leaf', groupId: G1 },
+            second: { type: 'leaf', groupId: targetGroupId }
+          },
+          second: { type: 'leaf', groupId: G2 }
+        })
+      } else {
+        expect(targetGroupId).toBe(G1)
+        expect(order).toHaveLength(3)
+        expect(order.slice(0, 2)).toEqual(sourceOrder)
       }
-    })
-    const open = useAppStore.getState().openNewBrowserTabInActiveWorkspace(G1)
-    const order = groupOrder(G1)
-    expect(order.slice(0, 2)).toEqual([SOURCE.unifiedTabId, AFTER.unifiedTabId])
-    expect(order).toHaveLength(3)
-    const created = order[2]
-    await flushMicrotasks()
-    expect(pendingCreates[0].params).toMatchObject({ targetGroupId: G1 })
-    expect(wrapperForRemotePage(pendingCreates[0].params.page!)?.id).toBe(created)
-    pendingCreates[0].resolve()
-    await open
-    expect(groupOrder(G1)).toEqual([SOURCE.unifiedTabId, AFTER.unifiedTabId, created])
-  })
+      await flushMicrotasks()
+      if (splitDirection) {
+        expect(pendingCreates[0].params).not.toHaveProperty('targetGroupId')
+      } else {
+        expect(pendingCreates[0].params).toMatchObject({ targetGroupId: G1 })
+      }
+      expect(wrapperForRemotePage(pendingCreates[0].params.page!)?.id).toBe(created)
+      pendingCreates[0].resolve()
+      await open
+      expect(groupOrder(targetGroupId)).toEqual(order)
+    }
+  )
 
   it('fills an empty group structurally without adoption recording a visit', async () => {
     const state = useAppStore.getState()

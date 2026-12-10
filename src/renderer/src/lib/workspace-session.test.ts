@@ -88,6 +88,7 @@ function createSnapshot(overrides: Partial<AppState> = {}): AppState {
       ]
     },
     browserUrlHistory: [],
+    browserAnnotationsByPageId: {},
     remoteBrowserPageHandlesByPageId: {},
     ...overrides
   } as AppState

@@ -69,6 +69,7 @@ export function MobileSessionSheets({ controller }: { controller: MobileSessionC
     showDictationSetup,
     closeDictationSetup,
     browserScreencastSupported,
+    browserLoadControlsSupported,
     quickCommandsSupported,
     quickCommandAgentPromptMaxLength,
     showToast,
@@ -103,7 +104,8 @@ export function MobileSessionSheets({ controller }: { controller: MobileSessionC
     handlePanelTap,
     openAgentSessionHistory,
     showAgentSessionHistoryAction,
-    showChecksAction
+    showChecksAction,
+    showFolderSourceControlAction
   } = controller
   const clipboard = useClipboardWriter()
   const onPairedHost = useWorkspaceOnPairedHost()
@@ -140,6 +142,9 @@ export function MobileSessionSheets({ controller }: { controller: MobileSessionC
         showChecks={showChecksAction}
         onOpenAgentSessionHistory={openAgentSessionHistory}
         onOpenChecks={() => handlePanelTap('pr')}
+        onOpenFolderSourceControl={
+          showFolderSourceControlAction ? () => handlePanelTap('sourceControl') : undefined
+        }
         onClose={() => setShowHeaderMoreActions(false)}
       />
       <QuickCommandsSheet
@@ -321,6 +326,8 @@ export function MobileSessionSheets({ controller }: { controller: MobileSessionC
       />
       <MobileBrowserTabActionSheet
         target={browserActionTarget}
+        loadControlsSupported={browserLoadControlsSupported}
+        onToast={showToast}
         onClose={() => setBrowserActionTarget(null)}
         onNavigate={handleBrowserNavigationCommand}
         onCloseTab={handleCloseSessionTab}

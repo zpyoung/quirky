@@ -14,6 +14,7 @@ import {
   uniquePathEntries
 } from './cli-install-path-format'
 import { runMacPrivilegedCommand } from './cli-privileged-processes'
+import { isSameDirectoryEntry } from './cli-command-filesystem-transaction'
 
 export abstract class CliInstallLocation {
   protected abstract inspectSymlink(
@@ -110,6 +111,9 @@ export abstract class CliInstallLocation {
       reachedDefaultCommandPath ||= isDefaultCommandPath
 
       if (!(await isExecutableFile(commandPath))) {
+        continue
+      }
+      if (await isSameDirectoryEntry(commandPath, launcherPath)) {
         continue
       }
 

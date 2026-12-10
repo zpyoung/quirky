@@ -1,5 +1,7 @@
 import { DOC_PREVIEW_PARTITION } from '../../../../../shared/doc-preview-scheme'
 import { QUIRKY_BROWSER_PAGE_GUEST_WEB_PREFERENCES_ATTRIBUTE } from '../../../../../shared/browser-guest-web-preferences'
+import type { BrowserGuestDocumentEvent } from '../../../../../shared/browser-guest-document-event'
+import { bindGuestAnnotationDocument } from '../annotate/bind-guest-annotation-document'
 import {
   moveFocusToRendererBeforeWebviewDetach,
   registerPersistentWebview,
@@ -17,7 +19,7 @@ export function attachDocPreviewWebview({
   onLoadFailed,
   onNavigated,
   onTitleUpdated,
-  onViewportMessage
+  onGuestDocumentEvent
 }: {
   previewId: string
   container: HTMLDivElement
@@ -28,7 +30,7 @@ export function attachDocPreviewWebview({
   onLoadFailed: (event: Electron.DidFailLoadEvent) => void
   onNavigated: () => void
   onTitleUpdated: (event: Electron.PageTitleUpdatedEvent) => void
-  onViewportMessage: (event: { message?: string }) => void
+  onGuestDocumentEvent: (event: BrowserGuestDocumentEvent) => void
 }): { webview: Electron.WebviewTag; detach: () => void; reload: () => void } {
   const webview = document.createElement('webview') as Electron.WebviewTag
   // Why no allowpopups: the guest's preload intercepts a trusted click on a link before Chromium
@@ -57,7 +59,7 @@ export function attachDocPreviewWebview({
   // Why the document names its own tab: a preview is a browser tab, and this is how every other
   // one is named. What the document cannot do is name it the grant it is served over.
   webview.addEventListener('page-title-updated', onTitleUpdated)
-  webview.addEventListener('console-message', onViewportMessage)
+  const unbindAnnotationDocument = bindGuestAnnotationDocument(webview, onGuestDocumentEvent)
   // Register before append so a guest attached mid-drag cannot swallow the pointer stream.
   registerPersistentWebview(previewId, webview)
   container.appendChild(webview)
@@ -72,7 +74,7 @@ export function attachDocPreviewWebview({
       webview.removeEventListener('did-navigate', onNavigated)
       webview.removeEventListener('did-navigate-in-page', onNavigated)
       webview.removeEventListener('page-title-updated', onTitleUpdated)
-      webview.removeEventListener('console-message', onViewportMessage)
+      unbindAnnotationDocument()
       moveFocusToRendererBeforeWebviewDetach(webview)
       webview.remove()
       if (webviewRegistry.get(previewId) === webview) {

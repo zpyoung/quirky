@@ -50,17 +50,14 @@ export async function finalizeChromiumCookieImport(
       writable.push({ ...cookie, url })
     }
     // Rejections leave other coordinates available for the remaining live writes.
-    const phase = await writeImportedCookies(cookieClearStore, writable, {
-      log: diag
-    })
+    const phase = await writeImportedCookies(cookieClearStore, writable)
     context.memoryLoaded = phase.importedCount
     context.domainSet = phase.domains
     context.memoryFailed += phase.writeRejected
-    context.skipped += phase.expired
+    context.skipped += phase.expired + phase.limited
   } finally {
     cookieClearStore.dispose()
   }
-
   browserSessionRegistry.clearPendingCookieImport(targetPartition)
 
   diag(
@@ -75,6 +72,7 @@ export async function finalizeChromiumCookieImport(
       context.integritySkipped +
       context.nonTransplantableSkipped +
       context.memoryFailed,
+    ...(context.memoryFailed > 0 ? { writeRejectedCookies: context.memoryFailed } : {}),
     ...(context.googleCookiesSkipped > 0
       ? { googleCookiesSkipped: context.googleCookiesSkipped }
       : {}),

@@ -1,5 +1,5 @@
 import { access, constants as fsConstants, stat } from 'node:fs/promises'
-import { statSync, type Stats } from 'node:fs'
+import type { Stats } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
 
@@ -118,31 +118,34 @@ export function beginLocalCommandSelection(
 }
 
 /** Native execution reuses preflight's selection without probing or replaying the operation. */
-export function resolveSelectedLocalCommand(
+export async function resolveSelectedLocalCommand(
   command: string,
   options: ResolveCommandOptions = {}
-): string {
-  const selection = localCommandSelections.get(command)
-  if (!selection?.selected || selection.scope !== selectionScope(options)) {
-    return command
-  }
-  if (
-    selection.selected.cwd &&
-    path.win32.resolve(options.cwd ?? process.cwd()).toLowerCase() !==
-      path.win32.resolve(selection.selected.cwd).toLowerCase()
-  ) {
-    return command
-  }
-  try {
-    const stats = statSync(selection.selected.binary)
-    if (commandFileStamp(stats) === selection.selected.stamp) {
-      return selection.selected.binary
+): Promise<string> {
+  for (;;) {
+    const selection = localCommandSelections.get(command)
+    if (!selection?.selected || selection.scope !== selectionScope(options)) {
+      return command
     }
-  } catch {
-    // Missing or replaced binaries require a fresh version probe.
+    const { selected } = selection
+    if (
+      selected.cwd &&
+      path.win32.resolve(options.cwd ?? process.cwd()).toLowerCase() !==
+        path.win32.resolve(selected.cwd).toLowerCase()
+    ) {
+      return command
+    }
+    const stats = await stat(selected.binary).catch(() => null)
+    const current = localCommandSelections.get(command)
+    if (current?.selected !== selected) {
+      continue
+    }
+    if (stats && commandFileStamp(stats) === selected.stamp) {
+      return selected.binary
+    }
+    delete current.selected
+    return command
   }
-  delete selection.selected
-  return command
 }
 
 async function isExecutableFile(candidate: string, isWin: boolean): Promise<boolean> {

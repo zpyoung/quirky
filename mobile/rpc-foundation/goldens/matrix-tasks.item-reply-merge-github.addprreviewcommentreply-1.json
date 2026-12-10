@@ -69,46 +69,15 @@
         "$rpc": "null"
       }
     },
-    "0f42548df8fd": {
-      "error": "",
-      "item": {
-        "provider": "github",
-        "source": {
-          "id": "github:pr:12",
-          "labels": ["bug"],
-          "latestReviews": [],
-          "number": 12,
-          "repoId": "repo-1",
-          "reviewDecision": {
-            "$rpc": "null"
-          },
-          "reviewRequests": [],
-          "state": "open",
-          "type": "pr"
-        },
-        "title": "A pull request"
-      },
-      "items": [
-        {
-          "provider": "github",
-          "source": {
-            "id": "github:pr:12",
-            "labels": ["bug"],
-            "latestReviews": [],
-            "number": 12,
-            "repoId": "repo-1",
-            "reviewDecision": {
-              "$rpc": "null"
-            },
-            "reviewRequests": [],
-            "state": "open",
-            "type": "pr"
-          },
-          "title": "A pull request"
-        }
-      ],
-      "mutating": false,
-      "payload": {
+    "104bf14d3af8": {
+      "name": "error",
+      "ordinal": 8,
+      "value": ""
+    },
+    "1241284b95c6": {
+      "name": "detailPayload",
+      "ordinal": 12,
+      "value": {
         "assignees": ["octocat"],
         "baseSha": "base-sha",
         "body": "body",
@@ -132,12 +101,9 @@
           },
           {
             "author": "You",
-            "body": "a reply",
-            "createdAt": "2026-01-01T00:00:00.000Z",
-            "id": "local-1767225600000",
-            "line": 12,
-            "path": "src/index.ts",
-            "threadId": "thread-1"
+            "body": "a comment",
+            "createdAt": "2020-01-01T00:00:00.000Z",
+            "id": 902
           }
         ],
         "files": [
@@ -152,7 +118,7 @@
             "viewerViewedState": "UNVIEWED"
           }
         ],
-        "headSha": "head-sha",
+        "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "labels": ["bug"],
         "latestReviews": [],
         "provider": "github",
@@ -162,11 +128,6 @@
         },
         "reviewRequests": []
       }
-    },
-    "104bf14d3af8": {
-      "name": "error",
-      "ordinal": 8,
-      "value": ""
     },
     "12a0390b4057": {
       "name": "github.addIssueComment#1",
@@ -211,155 +172,6 @@
         }
       }
     },
-    "12d8c0993d32": {
-      "error": "transport failure",
-      "item": {
-        "provider": "github",
-        "source": {
-          "id": "github:pr:12",
-          "labels": ["bug"],
-          "latestReviews": [],
-          "number": 12,
-          "repoId": "repo-1",
-          "reviewDecision": {
-            "$rpc": "null"
-          },
-          "reviewRequests": [],
-          "state": "open",
-          "type": "pr"
-        },
-        "title": "A pull request"
-      },
-      "items": [
-        {
-          "provider": "github",
-          "source": {
-            "id": "github:pr:12",
-            "labels": ["bug"],
-            "latestReviews": [],
-            "number": 12,
-            "repoId": "repo-1",
-            "reviewDecision": {
-              "$rpc": "null"
-            },
-            "reviewRequests": [],
-            "state": "open",
-            "type": "pr"
-          },
-          "title": "A pull request"
-        }
-      ],
-      "mutating": false,
-      "payload": {
-        "assignees": ["octocat"],
-        "baseSha": "base-sha",
-        "body": "body",
-        "checks": [],
-        "comments": [
-          {
-            "author": "octocat",
-            "body": "please fix",
-            "createdAt": "2020-01-01T00:00:00.000Z",
-            "id": 501,
-            "isResolved": false,
-            "line": 12,
-            "path": "src/index.ts",
-            "threadId": "thread-1"
-          },
-          {
-            "author": "octocat",
-            "body": "a thought",
-            "createdAt": "2020-01-01T00:00:00.000Z",
-            "id": "comment-2"
-          }
-        ],
-        "files": [
-          {
-            "additions": 2,
-            "deletions": 1,
-            "oldPath": {
-              "$rpc": "undefined"
-            },
-            "path": "src/index.ts",
-            "status": "modified",
-            "viewerViewedState": "UNVIEWED"
-          }
-        ],
-        "headSha": "head-sha",
-        "labels": ["bug"],
-        "latestReviews": [],
-        "provider": "github",
-        "pullRequestId": "PR_kwDO",
-        "reviewDecision": {
-          "$rpc": "null"
-        },
-        "reviewRequests": []
-      }
-    },
-    "137a2a8721df": {
-      "name": "detailPayload",
-      "ordinal": 13,
-      "value": {
-        "assignees": ["octocat"],
-        "baseSha": "base-sha",
-        "body": "body",
-        "checks": [],
-        "comments": [
-          {
-            "author": "octocat",
-            "body": "please fix",
-            "createdAt": "2020-01-01T00:00:00.000Z",
-            "id": 501,
-            "isResolved": false,
-            "line": 12,
-            "path": "src/index.ts",
-            "threadId": "thread-1"
-          },
-          {
-            "author": "octocat",
-            "body": "a thought",
-            "createdAt": "2020-01-01T00:00:00.000Z",
-            "id": "comment-2"
-          },
-          {
-            "author": "You",
-            "body": "a reply",
-            "createdAt": "2026-01-01T00:00:00.000Z",
-            "id": "local-1767225600000",
-            "line": 12,
-            "path": "src/index.ts",
-            "threadId": "thread-1"
-          },
-          {
-            "author": "You",
-            "body": "a comment",
-            "createdAt": "2020-01-01T00:00:00.000Z",
-            "id": 902
-          }
-        ],
-        "files": [
-          {
-            "additions": 2,
-            "deletions": 1,
-            "oldPath": {
-              "$rpc": "undefined"
-            },
-            "path": "src/index.ts",
-            "status": "modified",
-            "viewerViewedState": "UNVIEWED"
-          }
-        ],
-        "headSha": "head-sha",
-        "labels": ["bug"],
-        "latestReviews": [],
-        "provider": "github",
-        "pullRequestId": "PR_kwDO",
-        "reviewDecision": {
-          "$rpc": "null"
-        },
-        "reviewRequests": []
-      }
-    },
     "14949c71727e": {
       "name": "mutatingStatus",
       "ordinal": 7,
@@ -369,309 +181,6 @@
       "name": "linear.updateIssue#1",
       "ordinal": 24,
       "json": "{\"id\":\"frame-4\",\"deviceToken\":\"recording-device\",\"method\":\"linear.updateIssue\",\"params\":{\"id\":\"issue-1\",\"workspaceId\":\"linear-workspace\",\"updates\":{\"stateId\":\"state-2\"}}}"
-    },
-    "19e3a37362dc": {
-      "error": "",
-      "item": {
-        "provider": "github",
-        "source": {
-          "id": "github:pr:12",
-          "labels": ["bug"],
-          "latestReviews": [],
-          "number": 12,
-          "repoId": "repo-1",
-          "reviewDecision": {
-            "$rpc": "null"
-          },
-          "reviewRequests": [],
-          "state": "open",
-          "type": "pr"
-        },
-        "title": "A pull request"
-      },
-      "items": [
-        {
-          "provider": "github",
-          "source": {
-            "id": "github:pr:12",
-            "labels": ["bug"],
-            "latestReviews": [],
-            "number": 12,
-            "repoId": "repo-1",
-            "reviewDecision": {
-              "$rpc": "null"
-            },
-            "reviewRequests": [],
-            "state": "open",
-            "type": "pr"
-          },
-          "title": "A pull request"
-        }
-      ],
-      "mutating": false,
-      "payload": {
-        "assignees": ["octocat"],
-        "baseSha": "base-sha",
-        "body": "body",
-        "checks": [],
-        "comments": [
-          {
-            "author": "octocat",
-            "body": "please fix",
-            "createdAt": "2020-01-01T00:00:00.000Z",
-            "id": 501,
-            "isResolved": false,
-            "line": 12,
-            "path": "src/index.ts",
-            "threadId": "thread-1"
-          },
-          {
-            "author": "octocat",
-            "body": "a thought",
-            "createdAt": "2020-01-01T00:00:00.000Z",
-            "id": "comment-2"
-          },
-          {
-            "author": "You",
-            "body": "a reply",
-            "createdAt": "2020-01-01T00:00:00.000Z",
-            "id": 903,
-            "line": 12,
-            "path": "src/index.ts",
-            "threadId": "thread-1"
-          },
-          {
-            "author": "You",
-            "body": "a comment",
-            "createdAt": "2020-01-01T00:00:00.000Z",
-            "id": 902
-          }
-        ],
-        "files": [
-          {
-            "additions": 2,
-            "deletions": 1,
-            "oldPath": {
-              "$rpc": "undefined"
-            },
-            "path": "src/index.ts",
-            "status": "modified",
-            "viewerViewedState": "UNVIEWED"
-          }
-        ],
-        "headSha": "head-sha",
-        "labels": ["bug"],
-        "latestReviews": [],
-        "provider": "github",
-        "pullRequestId": "PR_kwDO",
-        "reviewDecision": {
-          "$rpc": "null"
-        },
-        "reviewRequests": []
-      }
-    },
-    "1ae55350ae9f": {
-      "name": "github.mergePR#1",
-      "ordinal": 17,
-      "json": "{\"id\":\"frame-3\",\"deviceToken\":\"recording-device\",\"method\":\"github.mergePR\",\"params\":{\"repo\":\"id:repo-1\",\"prNumber\":12,\"method\":\"squash\"}}"
-    },
-    "1b981c5e1396": {
-      "name": "detailPayload",
-      "ordinal": 6,
-      "value": {
-        "assignees": ["octocat"],
-        "baseSha": "base-sha",
-        "body": "body",
-        "checks": [],
-        "comments": [
-          {
-            "author": "octocat",
-            "body": "please fix",
-            "createdAt": "2020-01-01T00:00:00.000Z",
-            "id": 501,
-            "isResolved": false,
-            "line": 12,
-            "path": "src/index.ts",
-            "threadId": "thread-1"
-          },
-          {
-            "author": "octocat",
-            "body": "a thought",
-            "createdAt": "2020-01-01T00:00:00.000Z",
-            "id": "comment-2"
-          },
-          {
-            "author": "You",
-            "body": "a reply",
-            "createdAt": "2020-01-01T00:00:00.000Z",
-            "id": 903,
-            "line": 12,
-            "path": "src/index.ts",
-            "threadId": "thread-1"
-          }
-        ],
-        "files": [
-          {
-            "additions": 2,
-            "deletions": 1,
-            "oldPath": {
-              "$rpc": "undefined"
-            },
-            "path": "src/index.ts",
-            "status": "modified",
-            "viewerViewedState": "UNVIEWED"
-          }
-        ],
-        "headSha": "head-sha",
-        "labels": ["bug"],
-        "latestReviews": [],
-        "provider": "github",
-        "pullRequestId": "PR_kwDO",
-        "reviewDecision": {
-          "$rpc": "null"
-        },
-        "reviewRequests": []
-      }
-    },
-    "1dd914c9108c": {
-      "error": "Unknown method",
-      "item": {
-        "provider": "github",
-        "source": {
-          "id": "github:pr:12",
-          "labels": ["bug"],
-          "latestReviews": [],
-          "number": 12,
-          "repoId": "repo-1",
-          "reviewDecision": {
-            "$rpc": "null"
-          },
-          "reviewRequests": [],
-          "state": "open",
-          "type": "pr"
-        },
-        "title": "A pull request"
-      },
-      "items": [
-        {
-          "provider": "github",
-          "source": {
-            "id": "github:pr:12",
-            "labels": ["bug"],
-            "latestReviews": [],
-            "number": 12,
-            "repoId": "repo-1",
-            "reviewDecision": {
-              "$rpc": "null"
-            },
-            "reviewRequests": [],
-            "state": "open",
-            "type": "pr"
-          },
-          "title": "A pull request"
-        }
-      ],
-      "mutating": false,
-      "payload": {
-        "assignees": ["octocat"],
-        "baseSha": "base-sha",
-        "body": "body",
-        "checks": [],
-        "comments": [
-          {
-            "author": "octocat",
-            "body": "please fix",
-            "createdAt": "2020-01-01T00:00:00.000Z",
-            "id": 501,
-            "isResolved": false,
-            "line": 12,
-            "path": "src/index.ts",
-            "threadId": "thread-1"
-          },
-          {
-            "author": "octocat",
-            "body": "a thought",
-            "createdAt": "2020-01-01T00:00:00.000Z",
-            "id": "comment-2"
-          }
-        ],
-        "files": [
-          {
-            "additions": 2,
-            "deletions": 1,
-            "oldPath": {
-              "$rpc": "undefined"
-            },
-            "path": "src/index.ts",
-            "status": "modified",
-            "viewerViewedState": "UNVIEWED"
-          }
-        ],
-        "headSha": "head-sha",
-        "labels": ["bug"],
-        "latestReviews": [],
-        "provider": "github",
-        "pullRequestId": "PR_kwDO",
-        "reviewDecision": {
-          "$rpc": "null"
-        },
-        "reviewRequests": []
-      }
-    },
-    "1ee08a67f6fe": {
-      "name": "detailPayload",
-      "ordinal": 13,
-      "value": {
-        "assignees": ["octocat"],
-        "baseSha": "base-sha",
-        "body": "body",
-        "checks": [],
-        "comments": [
-          {
-            "author": "octocat",
-            "body": "please fix",
-            "createdAt": "2020-01-01T00:00:00.000Z",
-            "id": 501,
-            "isResolved": false,
-            "line": 12,
-            "path": "src/index.ts",
-            "threadId": "thread-1"
-          },
-          {
-            "author": "octocat",
-            "body": "a thought",
-            "createdAt": "2020-01-01T00:00:00.000Z",
-            "id": "comment-2"
-          },
-          {
-            "author": "You",
-            "body": "a comment",
-            "createdAt": "2020-01-01T00:00:00.000Z",
-            "id": 902
-          }
-        ],
-        "files": [
-          {
-            "additions": 2,
-            "deletions": 1,
-            "oldPath": {
-              "$rpc": "undefined"
-            },
-            "path": "src/index.ts",
-            "status": "modified",
-            "viewerViewedState": "UNVIEWED"
-          }
-        ],
-        "headSha": "head-sha",
-        "labels": ["bug"],
-        "latestReviews": [],
-        "provider": "github",
-        "pullRequestId": "PR_kwDO",
-        "reviewDecision": {
-          "$rpc": "null"
-        },
-        "reviewRequests": []
-      }
     },
     "216895950785": {
       "name": "github.addIssueComment#1",
@@ -730,6 +239,11 @@
         }
       }
     },
+    "2516db49f85f": {
+      "name": "github.mergePR#1",
+      "ordinal": 17,
+      "json": "{\"id\":\"frame-3\",\"deviceToken\":\"recording-device\",\"method\":\"github.mergePR\",\"params\":{\"repo\":\"id:repo-1\",\"prNumber\":12,\"expectedHeadSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"method\":\"squash\"}}"
+    },
     "29cadc65bcbb": {
       "name": "error",
       "ordinal": 15,
@@ -782,42 +296,6 @@
       "name": "mutatingStatus",
       "ordinal": 21,
       "value": true
-    },
-    "30a2b6fac48a": {
-      "name": "github.mergePR#1",
-      "ordinal": 17,
-      "args": [
-        {
-          "name": "method",
-          "value": "github.mergePR"
-        },
-        {
-          "name": "params",
-          "value": {
-            "method": "squash",
-            "prNumber": 12,
-            "repo": "id:repo-1"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "timeoutMs": 60000
-          }
-        }
-      ],
-      "settlement": {
-        "status": "fulfilled",
-        "startedAt": 0,
-        "settledAt": 0,
-        "value": {
-          "id": "frame-3",
-          "ok": true,
-          "result": {
-            "ok": true
-          }
-        }
-      }
     },
     "388a71a22be4": {
       "name": "error",
@@ -910,12 +388,44 @@
         }
       }
     },
-    "3cdb3584cf0a": {
+    "3d33ab9de41d": {
       "name": "github.mergePR#1",
-      "ordinal": 18,
-      "json": "{\"id\":\"frame-3\",\"deviceToken\":\"recording-device\",\"method\":\"github.mergePR\",\"params\":{\"repo\":\"id:repo-1\",\"prNumber\":12,\"method\":\"squash\"}}"
+      "ordinal": 16,
+      "args": [
+        {
+          "name": "method",
+          "value": "github.mergePR"
+        },
+        {
+          "name": "params",
+          "value": {
+            "expectedHeadSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "method": "squash",
+            "prNumber": 12,
+            "repo": "id:repo-1"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "timeoutMs": 60000
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "id": "frame-3",
+          "ok": true,
+          "result": {
+            "ok": true
+          }
+        }
+      }
     },
-    "48bbd02c6416": {
+    "47ea5c144344": {
       "error": "",
       "item": {
         "provider": "github",
@@ -975,12 +485,6 @@
             "body": "a thought",
             "createdAt": "2020-01-01T00:00:00.000Z",
             "id": "comment-2"
-          },
-          {
-            "author": "You",
-            "body": "a comment",
-            "createdAt": "2020-01-01T00:00:00.000Z",
-            "id": 902
           }
         ],
         "files": [
@@ -995,7 +499,7 @@
             "viewerViewedState": "UNVIEWED"
           }
         ],
-        "headSha": "head-sha",
+        "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "labels": ["bug"],
         "latestReviews": [],
         "provider": "github",
@@ -1011,10 +515,51 @@
       "ordinal": 12,
       "value": {}
     },
-    "539c5ea6057c": {
-      "name": "detailPayload",
-      "ordinal": 13,
-      "value": {
+    "57ec6bb9d200": {
+      "name": "github.addPRReviewCommentReply#1",
+      "ordinal": 4,
+      "json": "{\"id\":\"frame-1\",\"deviceToken\":\"recording-device\",\"method\":\"github.addPRReviewCommentReply\",\"params\":{\"repo\":\"id:repo-1\",\"prNumber\":12,\"commentId\":501,\"body\":\"a reply\",\"threadId\":\"thread-1\",\"path\":\"src/index.ts\",\"line\":12}}"
+    },
+    "597480e03160": {
+      "error": "",
+      "item": {
+        "provider": "github",
+        "source": {
+          "id": "github:pr:12",
+          "labels": ["bug"],
+          "latestReviews": [],
+          "number": 12,
+          "repoId": "repo-1",
+          "reviewDecision": {
+            "$rpc": "null"
+          },
+          "reviewRequests": [],
+          "state": "open",
+          "type": "pr"
+        },
+        "title": "A pull request"
+      },
+      "items": [
+        {
+          "provider": "github",
+          "source": {
+            "id": "github:pr:12",
+            "labels": ["bug"],
+            "latestReviews": [],
+            "number": 12,
+            "repoId": "repo-1",
+            "reviewDecision": {
+              "$rpc": "null"
+            },
+            "reviewRequests": [],
+            "state": "open",
+            "type": "pr"
+          },
+          "title": "A pull request"
+        }
+      ],
+      "mutating": false,
+      "payload": {
         "assignees": ["octocat"],
         "baseSha": "base-sha",
         "body": "body",
@@ -1064,7 +609,7 @@
             "viewerViewedState": "UNVIEWED"
           }
         ],
-        "headSha": "head-sha",
+        "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "labels": ["bug"],
         "latestReviews": [],
         "provider": "github",
@@ -1075,13 +620,8 @@
         "reviewRequests": []
       }
     },
-    "57ec6bb9d200": {
-      "name": "github.addPRReviewCommentReply#1",
-      "ordinal": 4,
-      "json": "{\"id\":\"frame-1\",\"deviceToken\":\"recording-device\",\"method\":\"github.addPRReviewCommentReply\",\"params\":{\"repo\":\"id:repo-1\",\"prNumber\":12,\"commentId\":501,\"body\":\"a reply\",\"threadId\":\"thread-1\",\"path\":\"src/index.ts\",\"line\":12}}"
-    },
-    "67576d01860e": {
-      "error": "",
+    "5c7e4f0e953d": {
+      "error": "transport failure",
       "item": {
         "provider": "github",
         "source": {
@@ -1154,7 +694,84 @@
             "viewerViewedState": "UNVIEWED"
           }
         ],
-        "headSha": "head-sha",
+        "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "labels": ["bug"],
+        "latestReviews": [],
+        "provider": "github",
+        "pullRequestId": "PR_kwDO",
+        "reviewDecision": {
+          "$rpc": "null"
+        },
+        "reviewRequests": []
+      }
+    },
+    "650a2174c460": {
+      "error": "",
+      "item": {
+        "$rpc": "null"
+      },
+      "items": [
+        {
+          "provider": "github",
+          "source": {
+            "id": "github:pr:12",
+            "labels": ["bug"],
+            "latestReviews": [],
+            "number": 12,
+            "repoId": "repo-1",
+            "reviewDecision": {
+              "$rpc": "null"
+            },
+            "reviewRequests": [],
+            "state": "open",
+            "type": "pr"
+          },
+          "title": "A pull request"
+        }
+      ],
+      "mutating": false,
+      "payload": {
+        "assignees": ["octocat"],
+        "baseSha": "base-sha",
+        "body": "body",
+        "checks": [],
+        "comments": [
+          {
+            "author": "octocat",
+            "body": "please fix",
+            "createdAt": "2020-01-01T00:00:00.000Z",
+            "id": 501,
+            "isResolved": false,
+            "line": 12,
+            "path": "src/index.ts",
+            "threadId": "thread-1"
+          },
+          {
+            "author": "octocat",
+            "body": "a thought",
+            "createdAt": "2020-01-01T00:00:00.000Z",
+            "id": "comment-2"
+          },
+          {
+            "author": "You",
+            "body": "a comment",
+            "createdAt": "2020-01-01T00:00:00.000Z",
+            "id": 902
+          }
+        ],
+        "files": [
+          {
+            "additions": 2,
+            "deletions": 1,
+            "oldPath": {
+              "$rpc": "undefined"
+            },
+            "path": "src/index.ts",
+            "status": "modified",
+            "viewerViewedState": "UNVIEWED"
+          }
+        ],
+        "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "labels": ["bug"],
         "latestReviews": [],
         "provider": "github",
@@ -1174,6 +791,64 @@
       "name": "error",
       "ordinal": 5,
       "value": "transport failure"
+    },
+    "6f7c085c76f0": {
+      "name": "detailPayload",
+      "ordinal": 6,
+      "value": {
+        "assignees": ["octocat"],
+        "baseSha": "base-sha",
+        "body": "body",
+        "checks": [],
+        "comments": [
+          {
+            "author": "octocat",
+            "body": "please fix",
+            "createdAt": "2020-01-01T00:00:00.000Z",
+            "id": 501,
+            "isResolved": false,
+            "line": 12,
+            "path": "src/index.ts",
+            "threadId": "thread-1"
+          },
+          {
+            "author": "octocat",
+            "body": "a thought",
+            "createdAt": "2020-01-01T00:00:00.000Z",
+            "id": "comment-2"
+          },
+          {
+            "author": "You",
+            "body": "a reply",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "id": "local-1767225600000",
+            "line": 12,
+            "path": "src/index.ts",
+            "threadId": "thread-1"
+          }
+        ],
+        "files": [
+          {
+            "additions": 2,
+            "deletions": 1,
+            "oldPath": {
+              "$rpc": "undefined"
+            },
+            "path": "src/index.ts",
+            "status": "modified",
+            "viewerViewedState": "UNVIEWED"
+          }
+        ],
+        "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "labels": ["bug"],
+        "latestReviews": [],
+        "provider": "github",
+        "pullRequestId": "PR_kwDO",
+        "reviewDecision": {
+          "$rpc": "null"
+        },
+        "reviewRequests": []
+      }
     },
     "776607d47471": {
       "name": "error",
@@ -1224,10 +899,51 @@
         "501": "a reply"
       }
     },
-    "7f9b410ca3a1": {
-      "name": "detailPayload",
-      "ordinal": 12,
-      "value": {
+    "8427fd4151f1": {
+      "name": "mutatingStatus",
+      "ordinal": 14,
+      "value": false
+    },
+    "8883784c9344": {
+      "error": "Unknown method",
+      "item": {
+        "provider": "github",
+        "source": {
+          "id": "github:pr:12",
+          "labels": ["bug"],
+          "latestReviews": [],
+          "number": 12,
+          "repoId": "repo-1",
+          "reviewDecision": {
+            "$rpc": "null"
+          },
+          "reviewRequests": [],
+          "state": "open",
+          "type": "pr"
+        },
+        "title": "A pull request"
+      },
+      "items": [
+        {
+          "provider": "github",
+          "source": {
+            "id": "github:pr:12",
+            "labels": ["bug"],
+            "latestReviews": [],
+            "number": 12,
+            "repoId": "repo-1",
+            "reviewDecision": {
+              "$rpc": "null"
+            },
+            "reviewRequests": [],
+            "state": "open",
+            "type": "pr"
+          },
+          "title": "A pull request"
+        }
+      ],
+      "mutating": false,
+      "payload": {
         "assignees": ["octocat"],
         "baseSha": "base-sha",
         "body": "body",
@@ -1248,12 +964,6 @@
             "body": "a thought",
             "createdAt": "2020-01-01T00:00:00.000Z",
             "id": "comment-2"
-          },
-          {
-            "author": "You",
-            "body": "a comment",
-            "createdAt": "2020-01-01T00:00:00.000Z",
-            "id": 902
           }
         ],
         "files": [
@@ -1268,7 +978,7 @@
             "viewerViewedState": "UNVIEWED"
           }
         ],
-        "headSha": "head-sha",
+        "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "labels": ["bug"],
         "latestReviews": [],
         "provider": "github",
@@ -1278,11 +988,6 @@
         },
         "reviewRequests": []
       }
-    },
-    "8427fd4151f1": {
-      "name": "mutatingStatus",
-      "ordinal": 14,
-      "value": false
     },
     "8c978aac9fcb": {
       "name": "github.addPRReviewCommentReply#1",
@@ -1324,53 +1029,7 @@
         }
       }
     },
-    "8d83e501295b": {
-      "name": "github.addPRReviewCommentReply#1",
-      "ordinal": 3,
-      "args": [
-        {
-          "name": "method",
-          "value": "github.addPRReviewCommentReply"
-        },
-        {
-          "name": "params",
-          "value": {
-            "body": "a reply",
-            "commentId": 501,
-            "line": 12,
-            "path": "src/index.ts",
-            "prNumber": 12,
-            "repo": "id:repo-1",
-            "threadId": "thread-1"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "timeoutMs": 30000
-          }
-        }
-      ],
-      "settlement": {
-        "status": "fulfilled",
-        "startedAt": 0,
-        "settledAt": 0,
-        "value": {
-          "id": "frame-1",
-          "ok": true,
-          "result": {
-            "error": "inner refused",
-            "ok": false
-          }
-        }
-      }
-    },
-    "91259ae589b2": {
-      "name": "error",
-      "ordinal": 5,
-      "value": "outer refused"
-    },
-    "9215b65201cf": {
+    "8d3a0e5f9771": {
       "error": "",
       "item": {
         "provider": "github",
@@ -1439,12 +1098,6 @@
             "line": 12,
             "path": "src/index.ts",
             "threadId": "thread-1"
-          },
-          {
-            "author": "You",
-            "body": "a comment",
-            "createdAt": "2020-01-01T00:00:00.000Z",
-            "id": 902
           }
         ],
         "files": [
@@ -1459,7 +1112,7 @@
             "viewerViewedState": "UNVIEWED"
           }
         ],
-        "headSha": "head-sha",
+        "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "labels": ["bug"],
         "latestReviews": [],
         "provider": "github",
@@ -1470,7 +1123,7 @@
         "reviewRequests": []
       }
     },
-    "94f45c8cc5d3": {
+    "8d83e501295b": {
       "name": "github.addPRReviewCommentReply#1",
       "ordinal": 3,
       "args": [
@@ -1502,16 +1155,16 @@
         "startedAt": 0,
         "settledAt": 0,
         "value": {
-          "error": {
-            "code": "refused",
-            "message": ""
-          },
           "id": "frame-1",
-          "ok": false
+          "ok": true,
+          "result": {
+            "error": "inner refused",
+            "ok": false
+          }
         }
       }
     },
-    "98c47c47bf1c": {
+    "8f059017eb90": {
       "error": "outer refused",
       "item": {
         "provider": "github",
@@ -1585,7 +1238,7 @@
             "viewerViewedState": "UNVIEWED"
           }
         ],
-        "headSha": "head-sha",
+        "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "labels": ["bug"],
         "latestReviews": [],
         "provider": "github",
@@ -1596,10 +1249,220 @@
         "reviewRequests": []
       }
     },
+    "8f3aa8b44aea": {
+      "error": "",
+      "item": {
+        "provider": "github",
+        "source": {
+          "id": "github:pr:12",
+          "labels": ["bug"],
+          "latestReviews": [],
+          "number": 12,
+          "repoId": "repo-1",
+          "reviewDecision": {
+            "$rpc": "null"
+          },
+          "reviewRequests": [],
+          "state": "open",
+          "type": "pr"
+        },
+        "title": "A pull request"
+      },
+      "items": [
+        {
+          "provider": "github",
+          "source": {
+            "id": "github:pr:12",
+            "labels": ["bug"],
+            "latestReviews": [],
+            "number": 12,
+            "repoId": "repo-1",
+            "reviewDecision": {
+              "$rpc": "null"
+            },
+            "reviewRequests": [],
+            "state": "open",
+            "type": "pr"
+          },
+          "title": "A pull request"
+        }
+      ],
+      "mutating": false,
+      "payload": {
+        "assignees": ["octocat"],
+        "baseSha": "base-sha",
+        "body": "body",
+        "checks": [],
+        "comments": [
+          {
+            "author": "octocat",
+            "body": "please fix",
+            "createdAt": "2020-01-01T00:00:00.000Z",
+            "id": 501,
+            "isResolved": false,
+            "line": 12,
+            "path": "src/index.ts",
+            "threadId": "thread-1"
+          },
+          {
+            "author": "octocat",
+            "body": "a thought",
+            "createdAt": "2020-01-01T00:00:00.000Z",
+            "id": "comment-2"
+          },
+          {
+            "author": "You",
+            "body": "a reply",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "id": "local-1767225600000",
+            "line": 12,
+            "path": "src/index.ts",
+            "threadId": "thread-1"
+          },
+          {
+            "author": "You",
+            "body": "a comment",
+            "createdAt": "2020-01-01T00:00:00.000Z",
+            "id": 902
+          }
+        ],
+        "files": [
+          {
+            "additions": 2,
+            "deletions": 1,
+            "oldPath": {
+              "$rpc": "undefined"
+            },
+            "path": "src/index.ts",
+            "status": "modified",
+            "viewerViewedState": "UNVIEWED"
+          }
+        ],
+        "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "labels": ["bug"],
+        "latestReviews": [],
+        "provider": "github",
+        "pullRequestId": "PR_kwDO",
+        "reviewDecision": {
+          "$rpc": "null"
+        },
+        "reviewRequests": []
+      }
+    },
+    "91259ae589b2": {
+      "name": "error",
+      "ordinal": 5,
+      "value": "outer refused"
+    },
+    "94f45c8cc5d3": {
+      "name": "github.addPRReviewCommentReply#1",
+      "ordinal": 3,
+      "args": [
+        {
+          "name": "method",
+          "value": "github.addPRReviewCommentReply"
+        },
+        {
+          "name": "params",
+          "value": {
+            "body": "a reply",
+            "commentId": 501,
+            "line": 12,
+            "path": "src/index.ts",
+            "prNumber": 12,
+            "repo": "id:repo-1",
+            "threadId": "thread-1"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "timeoutMs": 30000
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "error": {
+            "code": "refused",
+            "message": ""
+          },
+          "id": "frame-1",
+          "ok": false
+        }
+      }
+    },
     "9d1f08a6e600": {
       "name": "error",
       "ordinal": 16,
       "value": ""
+    },
+    "a0d1a5aa795f": {
+      "name": "detailPayload",
+      "ordinal": 13,
+      "value": {
+        "assignees": ["octocat"],
+        "baseSha": "base-sha",
+        "body": "body",
+        "checks": [],
+        "comments": [
+          {
+            "author": "octocat",
+            "body": "please fix",
+            "createdAt": "2020-01-01T00:00:00.000Z",
+            "id": 501,
+            "isResolved": false,
+            "line": 12,
+            "path": "src/index.ts",
+            "threadId": "thread-1"
+          },
+          {
+            "author": "octocat",
+            "body": "a thought",
+            "createdAt": "2020-01-01T00:00:00.000Z",
+            "id": "comment-2"
+          },
+          {
+            "author": "You",
+            "body": "a reply",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "id": "local-1767225600000",
+            "line": 12,
+            "path": "src/index.ts",
+            "threadId": "thread-1"
+          },
+          {
+            "author": "You",
+            "body": "a comment",
+            "createdAt": "2020-01-01T00:00:00.000Z",
+            "id": 902
+          }
+        ],
+        "files": [
+          {
+            "additions": 2,
+            "deletions": 1,
+            "oldPath": {
+              "$rpc": "undefined"
+            },
+            "path": "src/index.ts",
+            "status": "modified",
+            "viewerViewedState": "UNVIEWED"
+          }
+        ],
+        "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "labels": ["bug"],
+        "latestReviews": [],
+        "provider": "github",
+        "pullRequestId": "PR_kwDO",
+        "reviewDecision": {
+          "$rpc": "null"
+        },
+        "reviewRequests": []
+      }
     },
     "a73cf86f4ac3": {
       "name": "github.addPRReviewCommentReply#1",
@@ -1642,6 +1505,92 @@
             "ok": false
           }
         }
+      }
+    },
+    "a95e8b2725ff": {
+      "error": "",
+      "item": {
+        "$rpc": "null"
+      },
+      "items": [
+        {
+          "provider": "github",
+          "source": {
+            "id": "github:pr:12",
+            "labels": ["bug"],
+            "latestReviews": [],
+            "number": 12,
+            "repoId": "repo-1",
+            "reviewDecision": {
+              "$rpc": "null"
+            },
+            "reviewRequests": [],
+            "state": "open",
+            "type": "pr"
+          },
+          "title": "A pull request"
+        }
+      ],
+      "mutating": false,
+      "payload": {
+        "assignees": ["octocat"],
+        "baseSha": "base-sha",
+        "body": "body",
+        "checks": [],
+        "comments": [
+          {
+            "author": "octocat",
+            "body": "please fix",
+            "createdAt": "2020-01-01T00:00:00.000Z",
+            "id": 501,
+            "isResolved": false,
+            "line": 12,
+            "path": "src/index.ts",
+            "threadId": "thread-1"
+          },
+          {
+            "author": "octocat",
+            "body": "a thought",
+            "createdAt": "2020-01-01T00:00:00.000Z",
+            "id": "comment-2"
+          },
+          {
+            "author": "You",
+            "body": "a reply",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "id": "local-1767225600000",
+            "line": 12,
+            "path": "src/index.ts",
+            "threadId": "thread-1"
+          },
+          {
+            "author": "You",
+            "body": "a comment",
+            "createdAt": "2020-01-01T00:00:00.000Z",
+            "id": 902
+          }
+        ],
+        "files": [
+          {
+            "additions": 2,
+            "deletions": 1,
+            "oldPath": {
+              "$rpc": "undefined"
+            },
+            "path": "src/index.ts",
+            "status": "modified",
+            "viewerViewedState": "UNVIEWED"
+          }
+        ],
+        "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "labels": ["bug"],
+        "latestReviews": [],
+        "provider": "github",
+        "pullRequestId": "PR_kwDO",
+        "reviewDecision": {
+          "$rpc": "null"
+        },
+        "reviewRequests": []
       }
     },
     "ac3d523931a9": {
@@ -1694,87 +1643,15 @@
       "ordinal": 26,
       "value": false
     },
+    "adc696c47610": {
+      "name": "github.mergePR#1",
+      "ordinal": 18,
+      "json": "{\"id\":\"frame-3\",\"deviceToken\":\"recording-device\",\"method\":\"github.mergePR\",\"params\":{\"repo\":\"id:repo-1\",\"prNumber\":12,\"expectedHeadSha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"method\":\"squash\"}}"
+    },
     "ae49938863a8": {
       "name": "linear.updateIssue#1",
       "ordinal": 23,
       "json": "{\"id\":\"frame-4\",\"deviceToken\":\"recording-device\",\"method\":\"linear.updateIssue\",\"params\":{\"id\":\"issue-1\",\"workspaceId\":\"linear-workspace\",\"updates\":{\"stateId\":\"state-2\"}}}"
-    },
-    "af729f9f623e": {
-      "error": "",
-      "item": {
-        "$rpc": "null"
-      },
-      "items": [
-        {
-          "provider": "github",
-          "source": {
-            "id": "github:pr:12",
-            "labels": ["bug"],
-            "latestReviews": [],
-            "number": 12,
-            "repoId": "repo-1",
-            "reviewDecision": {
-              "$rpc": "null"
-            },
-            "reviewRequests": [],
-            "state": "open",
-            "type": "pr"
-          },
-          "title": "A pull request"
-        }
-      ],
-      "mutating": false,
-      "payload": {
-        "assignees": ["octocat"],
-        "baseSha": "base-sha",
-        "body": "body",
-        "checks": [],
-        "comments": [
-          {
-            "author": "octocat",
-            "body": "please fix",
-            "createdAt": "2020-01-01T00:00:00.000Z",
-            "id": 501,
-            "isResolved": false,
-            "line": 12,
-            "path": "src/index.ts",
-            "threadId": "thread-1"
-          },
-          {
-            "author": "octocat",
-            "body": "a thought",
-            "createdAt": "2020-01-01T00:00:00.000Z",
-            "id": "comment-2"
-          },
-          {
-            "author": "You",
-            "body": "a comment",
-            "createdAt": "2020-01-01T00:00:00.000Z",
-            "id": 902
-          }
-        ],
-        "files": [
-          {
-            "additions": 2,
-            "deletions": 1,
-            "oldPath": {
-              "$rpc": "undefined"
-            },
-            "path": "src/index.ts",
-            "status": "modified",
-            "viewerViewedState": "UNVIEWED"
-          }
-        ],
-        "headSha": "head-sha",
-        "labels": ["bug"],
-        "latestReviews": [],
-        "provider": "github",
-        "pullRequestId": "PR_kwDO",
-        "reviewDecision": {
-          "$rpc": "null"
-        },
-        "reviewRequests": []
-      }
     },
     "b297d79004b0": {
       "name": "github.addIssueComment#1",
@@ -1792,91 +1669,6 @@
       "name": "mutatingStatus",
       "ordinal": 19,
       "value": false
-    },
-    "bd9fb0345a74": {
-      "error": "Failed to reply",
-      "item": {
-        "provider": "github",
-        "source": {
-          "id": "github:pr:12",
-          "labels": ["bug"],
-          "latestReviews": [],
-          "number": 12,
-          "repoId": "repo-1",
-          "reviewDecision": {
-            "$rpc": "null"
-          },
-          "reviewRequests": [],
-          "state": "open",
-          "type": "pr"
-        },
-        "title": "A pull request"
-      },
-      "items": [
-        {
-          "provider": "github",
-          "source": {
-            "id": "github:pr:12",
-            "labels": ["bug"],
-            "latestReviews": [],
-            "number": 12,
-            "repoId": "repo-1",
-            "reviewDecision": {
-              "$rpc": "null"
-            },
-            "reviewRequests": [],
-            "state": "open",
-            "type": "pr"
-          },
-          "title": "A pull request"
-        }
-      ],
-      "mutating": false,
-      "payload": {
-        "assignees": ["octocat"],
-        "baseSha": "base-sha",
-        "body": "body",
-        "checks": [],
-        "comments": [
-          {
-            "author": "octocat",
-            "body": "please fix",
-            "createdAt": "2020-01-01T00:00:00.000Z",
-            "id": 501,
-            "isResolved": false,
-            "line": 12,
-            "path": "src/index.ts",
-            "threadId": "thread-1"
-          },
-          {
-            "author": "octocat",
-            "body": "a thought",
-            "createdAt": "2020-01-01T00:00:00.000Z",
-            "id": "comment-2"
-          }
-        ],
-        "files": [
-          {
-            "additions": 2,
-            "deletions": 1,
-            "oldPath": {
-              "$rpc": "undefined"
-            },
-            "path": "src/index.ts",
-            "status": "modified",
-            "viewerViewedState": "UNVIEWED"
-          }
-        ],
-        "headSha": "head-sha",
-        "labels": ["bug"],
-        "latestReviews": [],
-        "provider": "github",
-        "pullRequestId": "PR_kwDO",
-        "reviewDecision": {
-          "$rpc": "null"
-        },
-        "reviewRequests": []
-      }
     },
     "be65fe1d9b32": {
       "name": "items",
@@ -1901,561 +1693,9 @@
         }
       ]
     },
-    "c839fdc5a783": {
-      "name": "items",
-      "ordinal": 24,
-      "value": [
-        {
-          "provider": "github",
-          "source": {
-            "id": "github:pr:12",
-            "labels": ["bug"],
-            "latestReviews": [],
-            "number": 12,
-            "repoId": "repo-1",
-            "reviewDecision": {
-              "$rpc": "null"
-            },
-            "reviewRequests": [],
-            "state": "open",
-            "type": "pr"
-          },
-          "title": "A pull request"
-        }
-      ]
-    },
-    "cc26835ea96d": {
-      "name": "mutatingStatus",
-      "ordinal": 14,
-      "value": true
-    },
-    "ccee50e979cc": {
-      "name": "github.addPRReviewCommentReply#1",
-      "ordinal": 3,
-      "args": [
-        {
-          "name": "method",
-          "value": "github.addPRReviewCommentReply"
-        },
-        {
-          "name": "params",
-          "value": {
-            "body": "a reply",
-            "commentId": 501,
-            "line": 12,
-            "path": "src/index.ts",
-            "prNumber": 12,
-            "repo": "id:repo-1",
-            "threadId": "thread-1"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "timeoutMs": 30000
-          }
-        }
-      ],
-      "settlement": {
-        "status": "fulfilled",
-        "startedAt": 0,
-        "settledAt": 0,
-        "value": {
-          "error": {
-            "code": "refused",
-            "message": "outer refused"
-          },
-          "id": "frame-1",
-          "ok": false
-        }
-      }
-    },
-    "d398e0446c7c": {
-      "error": "",
-      "item": {
-        "$rpc": "null"
-      },
-      "items": [
-        {
-          "provider": "github",
-          "source": {
-            "id": "github:pr:12",
-            "labels": ["bug"],
-            "latestReviews": [],
-            "number": 12,
-            "repoId": "repo-1",
-            "reviewDecision": {
-              "$rpc": "null"
-            },
-            "reviewRequests": [],
-            "state": "open",
-            "type": "pr"
-          },
-          "title": "A pull request"
-        }
-      ],
-      "mutating": false,
-      "payload": {
-        "assignees": ["octocat"],
-        "baseSha": "base-sha",
-        "body": "body",
-        "checks": [],
-        "comments": [
-          {
-            "author": "octocat",
-            "body": "please fix",
-            "createdAt": "2020-01-01T00:00:00.000Z",
-            "id": 501,
-            "isResolved": false,
-            "line": 12,
-            "path": "src/index.ts",
-            "threadId": "thread-1"
-          },
-          {
-            "author": "octocat",
-            "body": "a thought",
-            "createdAt": "2020-01-01T00:00:00.000Z",
-            "id": "comment-2"
-          },
-          {
-            "author": "You",
-            "body": "a reply",
-            "createdAt": "2026-01-01T00:00:00.000Z",
-            "id": "local-1767225600000",
-            "line": 12,
-            "path": "src/index.ts",
-            "threadId": "thread-1"
-          },
-          {
-            "author": "You",
-            "body": "a comment",
-            "createdAt": "2020-01-01T00:00:00.000Z",
-            "id": 902
-          }
-        ],
-        "files": [
-          {
-            "additions": 2,
-            "deletions": 1,
-            "oldPath": {
-              "$rpc": "undefined"
-            },
-            "path": "src/index.ts",
-            "status": "modified",
-            "viewerViewedState": "UNVIEWED"
-          }
-        ],
-        "headSha": "head-sha",
-        "labels": ["bug"],
-        "latestReviews": [],
-        "provider": "github",
-        "pullRequestId": "PR_kwDO",
-        "reviewDecision": {
-          "$rpc": "null"
-        },
-        "reviewRequests": []
-      }
-    },
-    "d61c30994138": {
-      "error": "inner refused",
-      "item": {
-        "provider": "github",
-        "source": {
-          "id": "github:pr:12",
-          "labels": ["bug"],
-          "latestReviews": [],
-          "number": 12,
-          "repoId": "repo-1",
-          "reviewDecision": {
-            "$rpc": "null"
-          },
-          "reviewRequests": [],
-          "state": "open",
-          "type": "pr"
-        },
-        "title": "A pull request"
-      },
-      "items": [
-        {
-          "provider": "github",
-          "source": {
-            "id": "github:pr:12",
-            "labels": ["bug"],
-            "latestReviews": [],
-            "number": 12,
-            "repoId": "repo-1",
-            "reviewDecision": {
-              "$rpc": "null"
-            },
-            "reviewRequests": [],
-            "state": "open",
-            "type": "pr"
-          },
-          "title": "A pull request"
-        }
-      ],
-      "mutating": false,
-      "payload": {
-        "assignees": ["octocat"],
-        "baseSha": "base-sha",
-        "body": "body",
-        "checks": [],
-        "comments": [
-          {
-            "author": "octocat",
-            "body": "please fix",
-            "createdAt": "2020-01-01T00:00:00.000Z",
-            "id": 501,
-            "isResolved": false,
-            "line": 12,
-            "path": "src/index.ts",
-            "threadId": "thread-1"
-          },
-          {
-            "author": "octocat",
-            "body": "a thought",
-            "createdAt": "2020-01-01T00:00:00.000Z",
-            "id": "comment-2"
-          }
-        ],
-        "files": [
-          {
-            "additions": 2,
-            "deletions": 1,
-            "oldPath": {
-              "$rpc": "undefined"
-            },
-            "path": "src/index.ts",
-            "status": "modified",
-            "viewerViewedState": "UNVIEWED"
-          }
-        ],
-        "headSha": "head-sha",
-        "labels": ["bug"],
-        "latestReviews": [],
-        "provider": "github",
-        "pullRequestId": "PR_kwDO",
-        "reviewDecision": {
-          "$rpc": "null"
-        },
-        "reviewRequests": []
-      }
-    },
-    "d640b8e687fa": {
-      "error": "",
-      "item": {
-        "$rpc": "null"
-      },
-      "items": [
-        {
-          "provider": "github",
-          "source": {
-            "id": "github:pr:12",
-            "labels": ["bug"],
-            "latestReviews": [],
-            "number": 12,
-            "repoId": "repo-1",
-            "reviewDecision": {
-              "$rpc": "null"
-            },
-            "reviewRequests": [],
-            "state": "open",
-            "type": "pr"
-          },
-          "title": "A pull request"
-        }
-      ],
-      "mutating": false,
-      "payload": {
-        "assignees": ["octocat"],
-        "baseSha": "base-sha",
-        "body": "body",
-        "checks": [],
-        "comments": [
-          {
-            "author": "octocat",
-            "body": "please fix",
-            "createdAt": "2020-01-01T00:00:00.000Z",
-            "id": 501,
-            "isResolved": false,
-            "line": 12,
-            "path": "src/index.ts",
-            "threadId": "thread-1"
-          },
-          {
-            "author": "octocat",
-            "body": "a thought",
-            "createdAt": "2020-01-01T00:00:00.000Z",
-            "id": "comment-2"
-          },
-          {
-            "author": "You",
-            "body": "a reply",
-            "createdAt": "2020-01-01T00:00:00.000Z",
-            "id": 903,
-            "line": 12,
-            "path": "src/index.ts",
-            "threadId": "thread-1"
-          },
-          {
-            "author": "You",
-            "body": "a comment",
-            "createdAt": "2020-01-01T00:00:00.000Z",
-            "id": 902
-          }
-        ],
-        "files": [
-          {
-            "additions": 2,
-            "deletions": 1,
-            "oldPath": {
-              "$rpc": "undefined"
-            },
-            "path": "src/index.ts",
-            "status": "modified",
-            "viewerViewedState": "UNVIEWED"
-          }
-        ],
-        "headSha": "head-sha",
-        "labels": ["bug"],
-        "latestReviews": [],
-        "provider": "github",
-        "pullRequestId": "PR_kwDO",
-        "reviewDecision": {
-          "$rpc": "null"
-        },
-        "reviewRequests": []
-      }
-    },
-    "e079a4228dc8": {
-      "error": "",
-      "item": {
-        "provider": "github",
-        "source": {
-          "id": "github:pr:12",
-          "labels": ["bug"],
-          "latestReviews": [],
-          "number": 12,
-          "repoId": "repo-1",
-          "reviewDecision": {
-            "$rpc": "null"
-          },
-          "reviewRequests": [],
-          "state": "open",
-          "type": "pr"
-        },
-        "title": "A pull request"
-      },
-      "items": [
-        {
-          "provider": "github",
-          "source": {
-            "id": "github:pr:12",
-            "labels": ["bug"],
-            "latestReviews": [],
-            "number": 12,
-            "repoId": "repo-1",
-            "reviewDecision": {
-              "$rpc": "null"
-            },
-            "reviewRequests": [],
-            "state": "open",
-            "type": "pr"
-          },
-          "title": "A pull request"
-        }
-      ],
-      "mutating": false,
-      "payload": {
-        "assignees": ["octocat"],
-        "baseSha": "base-sha",
-        "body": "body",
-        "checks": [],
-        "comments": [
-          {
-            "author": "octocat",
-            "body": "please fix",
-            "createdAt": "2020-01-01T00:00:00.000Z",
-            "id": 501,
-            "isResolved": false,
-            "line": 12,
-            "path": "src/index.ts",
-            "threadId": "thread-1"
-          },
-          {
-            "author": "octocat",
-            "body": "a thought",
-            "createdAt": "2020-01-01T00:00:00.000Z",
-            "id": "comment-2"
-          },
-          {
-            "author": "You",
-            "body": "a reply",
-            "createdAt": "2020-01-01T00:00:00.000Z",
-            "id": 903,
-            "line": 12,
-            "path": "src/index.ts",
-            "threadId": "thread-1"
-          }
-        ],
-        "files": [
-          {
-            "additions": 2,
-            "deletions": 1,
-            "oldPath": {
-              "$rpc": "undefined"
-            },
-            "path": "src/index.ts",
-            "status": "modified",
-            "viewerViewedState": "UNVIEWED"
-          }
-        ],
-        "headSha": "head-sha",
-        "labels": ["bug"],
-        "latestReviews": [],
-        "provider": "github",
-        "pullRequestId": "PR_kwDO",
-        "reviewDecision": {
-          "$rpc": "null"
-        },
-        "reviewRequests": []
-      }
-    },
-    "e0a9defd9b13": {
-      "name": "mutatingStatus",
-      "ordinal": 13,
-      "value": false
-    },
-    "e21b5331e4c2": {
-      "name": "mutatingStatus",
-      "ordinal": 15,
-      "value": true
-    },
-    "e492cb3deb38": {
-      "name": "error",
-      "ordinal": 9,
-      "value": ""
-    },
-    "e66062a7229b": {
-      "name": "actionItem",
-      "ordinal": 26,
-      "value": {
-        "$rpc": "null"
-      }
-    },
-    "e70ad205fab9": {
-      "name": "github.mergePR#1",
-      "ordinal": 16,
-      "args": [
-        {
-          "name": "method",
-          "value": "github.mergePR"
-        },
-        {
-          "name": "params",
-          "value": {
-            "method": "squash",
-            "prNumber": 12,
-            "repo": "id:repo-1"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "timeoutMs": 60000
-          }
-        }
-      ],
-      "settlement": {
-        "status": "fulfilled",
-        "startedAt": 0,
-        "settledAt": 0,
-        "value": {
-          "id": "frame-3",
-          "ok": true,
-          "result": {
-            "ok": true
-          }
-        }
-      }
-    },
-    "e8d8d81eb8a2": {
-      "name": "actionItem",
-      "ordinal": 18,
-      "value": {
-        "$rpc": "null"
-      }
-    },
-    "eb79a9b3682a": {
-      "status": "fulfilled",
-      "startedAt": 0,
-      "settledAt": 0,
-      "value": {
-        "$rpc": "undefined"
-      }
-    },
-    "eb89fc00646d": {
-      "name": "github.addPRReviewCommentReply#1",
-      "ordinal": 3,
-      "args": [
-        {
-          "name": "method",
-          "value": "github.addPRReviewCommentReply"
-        },
-        {
-          "name": "params",
-          "value": {
-            "body": "a reply",
-            "commentId": 501,
-            "line": 12,
-            "path": "src/index.ts",
-            "prNumber": 12,
-            "repo": "id:repo-1",
-            "threadId": "thread-1"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "timeoutMs": 30000
-          }
-        }
-      ],
-      "settlement": {
-        "status": "fulfilled",
-        "startedAt": 0,
-        "settledAt": 0,
-        "value": {
-          "id": "frame-1",
-          "ok": true,
-          "result": {
-            "comment": {
-              "author": "You",
-              "body": "a reply",
-              "createdAt": "2020-01-01T00:00:00.000Z",
-              "id": 903,
-              "line": 12,
-              "path": "src/index.ts",
-              "threadId": "thread-1"
-            },
-            "ok": true
-          }
-        }
-      }
-    },
-    "ecf9003e4ef1": {
-      "name": "mutatingStatus",
-      "ordinal": 6,
-      "value": false
-    },
-    "ed3a7d6bc894": {
-      "name": "error",
-      "ordinal": 2,
-      "value": ""
-    },
-    "ed852930ff8c": {
+    "bf5a0b9636f0": {
       "name": "detailPayload",
-      "ordinal": 6,
+      "ordinal": 13,
       "value": {
         "assignees": ["octocat"],
         "baseSha": "base-sha",
@@ -2480,9 +1720,100 @@
           },
           {
             "author": "You",
+            "body": "a comment",
+            "createdAt": "2020-01-01T00:00:00.000Z",
+            "id": 902
+          }
+        ],
+        "files": [
+          {
+            "additions": 2,
+            "deletions": 1,
+            "oldPath": {
+              "$rpc": "undefined"
+            },
+            "path": "src/index.ts",
+            "status": "modified",
+            "viewerViewedState": "UNVIEWED"
+          }
+        ],
+        "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "labels": ["bug"],
+        "latestReviews": [],
+        "provider": "github",
+        "pullRequestId": "PR_kwDO",
+        "reviewDecision": {
+          "$rpc": "null"
+        },
+        "reviewRequests": []
+      }
+    },
+    "c0a63557a581": {
+      "error": "",
+      "item": {
+        "provider": "github",
+        "source": {
+          "id": "github:pr:12",
+          "labels": ["bug"],
+          "latestReviews": [],
+          "number": 12,
+          "repoId": "repo-1",
+          "reviewDecision": {
+            "$rpc": "null"
+          },
+          "reviewRequests": [],
+          "state": "open",
+          "type": "pr"
+        },
+        "title": "A pull request"
+      },
+      "items": [
+        {
+          "provider": "github",
+          "source": {
+            "id": "github:pr:12",
+            "labels": ["bug"],
+            "latestReviews": [],
+            "number": 12,
+            "repoId": "repo-1",
+            "reviewDecision": {
+              "$rpc": "null"
+            },
+            "reviewRequests": [],
+            "state": "open",
+            "type": "pr"
+          },
+          "title": "A pull request"
+        }
+      ],
+      "mutating": false,
+      "payload": {
+        "assignees": ["octocat"],
+        "baseSha": "base-sha",
+        "body": "body",
+        "checks": [],
+        "comments": [
+          {
+            "author": "octocat",
+            "body": "please fix",
+            "createdAt": "2020-01-01T00:00:00.000Z",
+            "id": 501,
+            "isResolved": false,
+            "line": 12,
+            "path": "src/index.ts",
+            "threadId": "thread-1"
+          },
+          {
+            "author": "octocat",
+            "body": "a thought",
+            "createdAt": "2020-01-01T00:00:00.000Z",
+            "id": "comment-2"
+          },
+          {
+            "author": "You",
             "body": "a reply",
-            "createdAt": "2026-01-01T00:00:00.000Z",
-            "id": "local-1767225600000",
+            "createdAt": "2020-01-01T00:00:00.000Z",
+            "id": 903,
             "line": 12,
             "path": "src/index.ts",
             "threadId": "thread-1"
@@ -2500,7 +1831,7 @@
             "viewerViewedState": "UNVIEWED"
           }
         ],
-        "headSha": "head-sha",
+        "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "labels": ["bug"],
         "latestReviews": [],
         "provider": "github",
@@ -2511,52 +1842,7 @@
         "reviewRequests": []
       }
     },
-    "ef3a4daa4f38": {
-      "name": "linear.updateIssue#1",
-      "ordinal": 22,
-      "args": [
-        {
-          "name": "method",
-          "value": "linear.updateIssue"
-        },
-        {
-          "name": "params",
-          "value": {
-            "id": "issue-1",
-            "updates": {
-              "stateId": "state-2"
-            },
-            "workspaceId": "linear-workspace"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "$rpc": "absent"
-          }
-        }
-      ],
-      "settlement": {
-        "status": "fulfilled",
-        "startedAt": 0,
-        "settledAt": 0,
-        "value": {
-          "id": "frame-4",
-          "ok": true,
-          "result": {
-            "ok": true
-          }
-        }
-      }
-    },
-    "f3dafd073b87": {
-      "name": "actionItem",
-      "ordinal": 25,
-      "value": {
-        "$rpc": "null"
-      }
-    },
-    "f8b97e298d03": {
+    "c3e4b9dead1f": {
       "error": "The host sent a reply this app could not read (github.addPRReviewCommentReply)",
       "item": {
         "provider": "github",
@@ -2630,7 +1916,7 @@
             "viewerViewedState": "UNVIEWED"
           }
         ],
-        "headSha": "head-sha",
+        "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "labels": ["bug"],
         "latestReviews": [],
         "provider": "github",
@@ -2641,15 +1927,731 @@
         "reviewRequests": []
       }
     },
+    "c445011c8b9c": {
+      "error": "",
+      "item": {
+        "provider": "github",
+        "source": {
+          "id": "github:pr:12",
+          "labels": ["bug"],
+          "latestReviews": [],
+          "number": 12,
+          "repoId": "repo-1",
+          "reviewDecision": {
+            "$rpc": "null"
+          },
+          "reviewRequests": [],
+          "state": "open",
+          "type": "pr"
+        },
+        "title": "A pull request"
+      },
+      "items": [
+        {
+          "provider": "github",
+          "source": {
+            "id": "github:pr:12",
+            "labels": ["bug"],
+            "latestReviews": [],
+            "number": 12,
+            "repoId": "repo-1",
+            "reviewDecision": {
+              "$rpc": "null"
+            },
+            "reviewRequests": [],
+            "state": "open",
+            "type": "pr"
+          },
+          "title": "A pull request"
+        }
+      ],
+      "mutating": false,
+      "payload": {
+        "assignees": ["octocat"],
+        "baseSha": "base-sha",
+        "body": "body",
+        "checks": [],
+        "comments": [
+          {
+            "author": "octocat",
+            "body": "please fix",
+            "createdAt": "2020-01-01T00:00:00.000Z",
+            "id": 501,
+            "isResolved": false,
+            "line": 12,
+            "path": "src/index.ts",
+            "threadId": "thread-1"
+          },
+          {
+            "author": "octocat",
+            "body": "a thought",
+            "createdAt": "2020-01-01T00:00:00.000Z",
+            "id": "comment-2"
+          },
+          {
+            "author": "You",
+            "body": "a comment",
+            "createdAt": "2020-01-01T00:00:00.000Z",
+            "id": 902
+          }
+        ],
+        "files": [
+          {
+            "additions": 2,
+            "deletions": 1,
+            "oldPath": {
+              "$rpc": "undefined"
+            },
+            "path": "src/index.ts",
+            "status": "modified",
+            "viewerViewedState": "UNVIEWED"
+          }
+        ],
+        "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "labels": ["bug"],
+        "latestReviews": [],
+        "provider": "github",
+        "pullRequestId": "PR_kwDO",
+        "reviewDecision": {
+          "$rpc": "null"
+        },
+        "reviewRequests": []
+      }
+    },
+    "c839fdc5a783": {
+      "name": "items",
+      "ordinal": 24,
+      "value": [
+        {
+          "provider": "github",
+          "source": {
+            "id": "github:pr:12",
+            "labels": ["bug"],
+            "latestReviews": [],
+            "number": 12,
+            "repoId": "repo-1",
+            "reviewDecision": {
+              "$rpc": "null"
+            },
+            "reviewRequests": [],
+            "state": "open",
+            "type": "pr"
+          },
+          "title": "A pull request"
+        }
+      ]
+    },
+    "cc26835ea96d": {
+      "name": "mutatingStatus",
+      "ordinal": 14,
+      "value": true
+    },
+    "ccee50e979cc": {
+      "name": "github.addPRReviewCommentReply#1",
+      "ordinal": 3,
+      "args": [
+        {
+          "name": "method",
+          "value": "github.addPRReviewCommentReply"
+        },
+        {
+          "name": "params",
+          "value": {
+            "body": "a reply",
+            "commentId": 501,
+            "line": 12,
+            "path": "src/index.ts",
+            "prNumber": 12,
+            "repo": "id:repo-1",
+            "threadId": "thread-1"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "timeoutMs": 30000
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "error": {
+            "code": "refused",
+            "message": "outer refused"
+          },
+          "id": "frame-1",
+          "ok": false
+        }
+      }
+    },
+    "d2dfa06bfcbc": {
+      "error": "Failed to reply",
+      "item": {
+        "provider": "github",
+        "source": {
+          "id": "github:pr:12",
+          "labels": ["bug"],
+          "latestReviews": [],
+          "number": 12,
+          "repoId": "repo-1",
+          "reviewDecision": {
+            "$rpc": "null"
+          },
+          "reviewRequests": [],
+          "state": "open",
+          "type": "pr"
+        },
+        "title": "A pull request"
+      },
+      "items": [
+        {
+          "provider": "github",
+          "source": {
+            "id": "github:pr:12",
+            "labels": ["bug"],
+            "latestReviews": [],
+            "number": 12,
+            "repoId": "repo-1",
+            "reviewDecision": {
+              "$rpc": "null"
+            },
+            "reviewRequests": [],
+            "state": "open",
+            "type": "pr"
+          },
+          "title": "A pull request"
+        }
+      ],
+      "mutating": false,
+      "payload": {
+        "assignees": ["octocat"],
+        "baseSha": "base-sha",
+        "body": "body",
+        "checks": [],
+        "comments": [
+          {
+            "author": "octocat",
+            "body": "please fix",
+            "createdAt": "2020-01-01T00:00:00.000Z",
+            "id": 501,
+            "isResolved": false,
+            "line": 12,
+            "path": "src/index.ts",
+            "threadId": "thread-1"
+          },
+          {
+            "author": "octocat",
+            "body": "a thought",
+            "createdAt": "2020-01-01T00:00:00.000Z",
+            "id": "comment-2"
+          }
+        ],
+        "files": [
+          {
+            "additions": 2,
+            "deletions": 1,
+            "oldPath": {
+              "$rpc": "undefined"
+            },
+            "path": "src/index.ts",
+            "status": "modified",
+            "viewerViewedState": "UNVIEWED"
+          }
+        ],
+        "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "labels": ["bug"],
+        "latestReviews": [],
+        "provider": "github",
+        "pullRequestId": "PR_kwDO",
+        "reviewDecision": {
+          "$rpc": "null"
+        },
+        "reviewRequests": []
+      }
+    },
+    "d3c48a7ed9d2": {
+      "error": "inner refused",
+      "item": {
+        "provider": "github",
+        "source": {
+          "id": "github:pr:12",
+          "labels": ["bug"],
+          "latestReviews": [],
+          "number": 12,
+          "repoId": "repo-1",
+          "reviewDecision": {
+            "$rpc": "null"
+          },
+          "reviewRequests": [],
+          "state": "open",
+          "type": "pr"
+        },
+        "title": "A pull request"
+      },
+      "items": [
+        {
+          "provider": "github",
+          "source": {
+            "id": "github:pr:12",
+            "labels": ["bug"],
+            "latestReviews": [],
+            "number": 12,
+            "repoId": "repo-1",
+            "reviewDecision": {
+              "$rpc": "null"
+            },
+            "reviewRequests": [],
+            "state": "open",
+            "type": "pr"
+          },
+          "title": "A pull request"
+        }
+      ],
+      "mutating": false,
+      "payload": {
+        "assignees": ["octocat"],
+        "baseSha": "base-sha",
+        "body": "body",
+        "checks": [],
+        "comments": [
+          {
+            "author": "octocat",
+            "body": "please fix",
+            "createdAt": "2020-01-01T00:00:00.000Z",
+            "id": 501,
+            "isResolved": false,
+            "line": 12,
+            "path": "src/index.ts",
+            "threadId": "thread-1"
+          },
+          {
+            "author": "octocat",
+            "body": "a thought",
+            "createdAt": "2020-01-01T00:00:00.000Z",
+            "id": "comment-2"
+          }
+        ],
+        "files": [
+          {
+            "additions": 2,
+            "deletions": 1,
+            "oldPath": {
+              "$rpc": "undefined"
+            },
+            "path": "src/index.ts",
+            "status": "modified",
+            "viewerViewedState": "UNVIEWED"
+          }
+        ],
+        "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "labels": ["bug"],
+        "latestReviews": [],
+        "provider": "github",
+        "pullRequestId": "PR_kwDO",
+        "reviewDecision": {
+          "$rpc": "null"
+        },
+        "reviewRequests": []
+      }
+    },
+    "e0a9defd9b13": {
+      "name": "mutatingStatus",
+      "ordinal": 13,
+      "value": false
+    },
+    "e21b5331e4c2": {
+      "name": "mutatingStatus",
+      "ordinal": 15,
+      "value": true
+    },
+    "e492cb3deb38": {
+      "name": "error",
+      "ordinal": 9,
+      "value": ""
+    },
+    "e66062a7229b": {
+      "name": "actionItem",
+      "ordinal": 26,
+      "value": {
+        "$rpc": "null"
+      }
+    },
+    "e8d8d81eb8a2": {
+      "name": "actionItem",
+      "ordinal": 18,
+      "value": {
+        "$rpc": "null"
+      }
+    },
+    "eb08c28687d2": {
+      "name": "detailPayload",
+      "ordinal": 13,
+      "value": {
+        "assignees": ["octocat"],
+        "baseSha": "base-sha",
+        "body": "body",
+        "checks": [],
+        "comments": [
+          {
+            "author": "octocat",
+            "body": "please fix",
+            "createdAt": "2020-01-01T00:00:00.000Z",
+            "id": 501,
+            "isResolved": false,
+            "line": 12,
+            "path": "src/index.ts",
+            "threadId": "thread-1"
+          },
+          {
+            "author": "octocat",
+            "body": "a thought",
+            "createdAt": "2020-01-01T00:00:00.000Z",
+            "id": "comment-2"
+          },
+          {
+            "author": "You",
+            "body": "a reply",
+            "createdAt": "2020-01-01T00:00:00.000Z",
+            "id": 903,
+            "line": 12,
+            "path": "src/index.ts",
+            "threadId": "thread-1"
+          },
+          {
+            "author": "You",
+            "body": "a comment",
+            "createdAt": "2020-01-01T00:00:00.000Z",
+            "id": 902
+          }
+        ],
+        "files": [
+          {
+            "additions": 2,
+            "deletions": 1,
+            "oldPath": {
+              "$rpc": "undefined"
+            },
+            "path": "src/index.ts",
+            "status": "modified",
+            "viewerViewedState": "UNVIEWED"
+          }
+        ],
+        "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "labels": ["bug"],
+        "latestReviews": [],
+        "provider": "github",
+        "pullRequestId": "PR_kwDO",
+        "reviewDecision": {
+          "$rpc": "null"
+        },
+        "reviewRequests": []
+      }
+    },
+    "eb79a9b3682a": {
+      "status": "fulfilled",
+      "startedAt": 0,
+      "settledAt": 0,
+      "value": {
+        "$rpc": "undefined"
+      }
+    },
+    "eb89fc00646d": {
+      "name": "github.addPRReviewCommentReply#1",
+      "ordinal": 3,
+      "args": [
+        {
+          "name": "method",
+          "value": "github.addPRReviewCommentReply"
+        },
+        {
+          "name": "params",
+          "value": {
+            "body": "a reply",
+            "commentId": 501,
+            "line": 12,
+            "path": "src/index.ts",
+            "prNumber": 12,
+            "repo": "id:repo-1",
+            "threadId": "thread-1"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "timeoutMs": 30000
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "id": "frame-1",
+          "ok": true,
+          "result": {
+            "comment": {
+              "author": "You",
+              "body": "a reply",
+              "createdAt": "2020-01-01T00:00:00.000Z",
+              "id": 903,
+              "line": 12,
+              "path": "src/index.ts",
+              "threadId": "thread-1"
+            },
+            "ok": true
+          }
+        }
+      }
+    },
+    "ecf9003e4ef1": {
+      "name": "mutatingStatus",
+      "ordinal": 6,
+      "value": false
+    },
+    "ed3a7d6bc894": {
+      "name": "error",
+      "ordinal": 2,
+      "value": ""
+    },
+    "ef3a4daa4f38": {
+      "name": "linear.updateIssue#1",
+      "ordinal": 22,
+      "args": [
+        {
+          "name": "method",
+          "value": "linear.updateIssue"
+        },
+        {
+          "name": "params",
+          "value": {
+            "id": "issue-1",
+            "updates": {
+              "stateId": "state-2"
+            },
+            "workspaceId": "linear-workspace"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "$rpc": "absent"
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "id": "frame-4",
+          "ok": true,
+          "result": {
+            "ok": true
+          }
+        }
+      }
+    },
+    "f0eee94beddb": {
+      "error": "",
+      "item": {
+        "$rpc": "null"
+      },
+      "items": [
+        {
+          "provider": "github",
+          "source": {
+            "id": "github:pr:12",
+            "labels": ["bug"],
+            "latestReviews": [],
+            "number": 12,
+            "repoId": "repo-1",
+            "reviewDecision": {
+              "$rpc": "null"
+            },
+            "reviewRequests": [],
+            "state": "open",
+            "type": "pr"
+          },
+          "title": "A pull request"
+        }
+      ],
+      "mutating": false,
+      "payload": {
+        "assignees": ["octocat"],
+        "baseSha": "base-sha",
+        "body": "body",
+        "checks": [],
+        "comments": [
+          {
+            "author": "octocat",
+            "body": "please fix",
+            "createdAt": "2020-01-01T00:00:00.000Z",
+            "id": 501,
+            "isResolved": false,
+            "line": 12,
+            "path": "src/index.ts",
+            "threadId": "thread-1"
+          },
+          {
+            "author": "octocat",
+            "body": "a thought",
+            "createdAt": "2020-01-01T00:00:00.000Z",
+            "id": "comment-2"
+          },
+          {
+            "author": "You",
+            "body": "a reply",
+            "createdAt": "2020-01-01T00:00:00.000Z",
+            "id": 903,
+            "line": 12,
+            "path": "src/index.ts",
+            "threadId": "thread-1"
+          },
+          {
+            "author": "You",
+            "body": "a comment",
+            "createdAt": "2020-01-01T00:00:00.000Z",
+            "id": 902
+          }
+        ],
+        "files": [
+          {
+            "additions": 2,
+            "deletions": 1,
+            "oldPath": {
+              "$rpc": "undefined"
+            },
+            "path": "src/index.ts",
+            "status": "modified",
+            "viewerViewedState": "UNVIEWED"
+          }
+        ],
+        "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "labels": ["bug"],
+        "latestReviews": [],
+        "provider": "github",
+        "pullRequestId": "PR_kwDO",
+        "reviewDecision": {
+          "$rpc": "null"
+        },
+        "reviewRequests": []
+      }
+    },
+    "f3dafd073b87": {
+      "name": "actionItem",
+      "ordinal": 25,
+      "value": {
+        "$rpc": "null"
+      }
+    },
     "f8df20507017": {
       "name": "error",
       "ordinal": 5,
       "value": ""
     },
+    "f923d48ba7df": {
+      "name": "github.mergePR#1",
+      "ordinal": 17,
+      "args": [
+        {
+          "name": "method",
+          "value": "github.mergePR"
+        },
+        {
+          "name": "params",
+          "value": {
+            "expectedHeadSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "method": "squash",
+            "prNumber": 12,
+            "repo": "id:repo-1"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "timeoutMs": 60000
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "id": "frame-3",
+          "ok": true,
+          "result": {
+            "ok": true
+          }
+        }
+      }
+    },
     "fa2f2de4dfe7": {
       "name": "mutatingStatus",
       "ordinal": 27,
       "value": false
+    },
+    "faeb5a8420ff": {
+      "name": "detailPayload",
+      "ordinal": 6,
+      "value": {
+        "assignees": ["octocat"],
+        "baseSha": "base-sha",
+        "body": "body",
+        "checks": [],
+        "comments": [
+          {
+            "author": "octocat",
+            "body": "please fix",
+            "createdAt": "2020-01-01T00:00:00.000Z",
+            "id": 501,
+            "isResolved": false,
+            "line": 12,
+            "path": "src/index.ts",
+            "threadId": "thread-1"
+          },
+          {
+            "author": "octocat",
+            "body": "a thought",
+            "createdAt": "2020-01-01T00:00:00.000Z",
+            "id": "comment-2"
+          },
+          {
+            "author": "You",
+            "body": "a reply",
+            "createdAt": "2020-01-01T00:00:00.000Z",
+            "id": 903,
+            "line": 12,
+            "path": "src/index.ts",
+            "threadId": "thread-1"
+          }
+        ],
+        "files": [
+          {
+            "additions": 2,
+            "deletions": 1,
+            "oldPath": {
+              "$rpc": "undefined"
+            },
+            "path": "src/index.ts",
+            "status": "modified",
+            "viewerViewedState": "UNVIEWED"
+          }
+        ],
+        "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "labels": ["bug"],
+        "latestReviews": [],
+        "provider": "github",
+        "pullRequestId": "PR_kwDO",
+        "reviewDecision": {
+          "$rpc": "null"
+        },
+        "reviewRequests": []
+      }
     },
     "fd2fad47bec2": {
       "name": "mutatingStatus",
@@ -2676,12 +2678,12 @@
             "mount": "eb79a9b3682a",
             "review-reply-0": "eb79a9b3682a"
           },
-          "state": "e079a4228dc8",
+          "state": "c0a63557a581",
           "effects": [
             "fd2fad47bec2",
             "ed3a7d6bc894",
             "fd5ad60d83e3",
-            "1b981c5e1396",
+            "faeb5a8420ff",
             "14949c71727e"
           ]
         }
@@ -2696,17 +2698,17 @@
             "review-reply-0": "eb79a9b3682a",
             "issue-reply-1": "eb79a9b3682a"
           },
-          "state": "19e3a37362dc",
+          "state": "597480e03160",
           "effects": [
             "fd2fad47bec2",
             "ed3a7d6bc894",
             "fd5ad60d83e3",
-            "1b981c5e1396",
+            "faeb5a8420ff",
             "14949c71727e",
             "04f53bdc9dca",
             "e492cb3deb38",
             "4b830d961da2",
-            "539c5ea6057c",
+            "eb08c28687d2",
             "8427fd4151f1"
           ]
         }
@@ -2714,25 +2716,25 @@
       {
         "id": "tk-item-reply-merge.normal:merge-settled",
         "observation": {
-          "sender": ["eb89fc00646d", "12a0390b4057", "30a2b6fac48a"],
-          "payloads": ["57ec6bb9d200", "216895950785", "3cdb3584cf0a"],
+          "sender": ["eb89fc00646d", "12a0390b4057", "f923d48ba7df"],
+          "payloads": ["57ec6bb9d200", "216895950785", "adc696c47610"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "review-reply-0": "eb79a9b3682a",
             "issue-reply-1": "eb79a9b3682a",
             "merge-2": "eb79a9b3682a"
           },
-          "state": "d640b8e687fa",
+          "state": "f0eee94beddb",
           "effects": [
             "fd2fad47bec2",
             "ed3a7d6bc894",
             "fd5ad60d83e3",
-            "1b981c5e1396",
+            "faeb5a8420ff",
             "14949c71727e",
             "04f53bdc9dca",
             "e492cb3deb38",
             "4b830d961da2",
-            "539c5ea6057c",
+            "eb08c28687d2",
             "8427fd4151f1",
             "e21b5331e4c2",
             "9d1f08a6e600",
@@ -2744,8 +2746,8 @@
       {
         "id": "tk-item-reply-merge.normal:linear-status-settled",
         "observation": {
-          "sender": ["eb89fc00646d", "12a0390b4057", "30a2b6fac48a", "085ef45b102a"],
-          "payloads": ["57ec6bb9d200", "216895950785", "3cdb3584cf0a", "1573e61eaff6"],
+          "sender": ["eb89fc00646d", "12a0390b4057", "f923d48ba7df", "085ef45b102a"],
+          "payloads": ["57ec6bb9d200", "216895950785", "adc696c47610", "1573e61eaff6"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "review-reply-0": "eb79a9b3682a",
@@ -2753,17 +2755,17 @@
             "merge-2": "eb79a9b3682a",
             "linear-status-3": "eb79a9b3682a"
           },
-          "state": "d640b8e687fa",
+          "state": "f0eee94beddb",
           "effects": [
             "fd2fad47bec2",
             "ed3a7d6bc894",
             "fd5ad60d83e3",
-            "1b981c5e1396",
+            "faeb5a8420ff",
             "14949c71727e",
             "04f53bdc9dca",
             "e492cb3deb38",
             "4b830d961da2",
-            "539c5ea6057c",
+            "eb08c28687d2",
             "8427fd4151f1",
             "e21b5331e4c2",
             "9d1f08a6e600",
@@ -2786,7 +2788,7 @@
             "mount": "eb79a9b3682a",
             "review-reply-0": "eb79a9b3682a"
           },
-          "state": "f8b97e298d03",
+          "state": "c3e4b9dead1f",
           "effects": ["fd2fad47bec2", "ed3a7d6bc894", "082939985899", "ecf9003e4ef1"]
         }
       },
@@ -2800,7 +2802,7 @@
             "review-reply-0": "eb79a9b3682a",
             "issue-reply-1": "eb79a9b3682a"
           },
-          "state": "48bbd02c6416",
+          "state": "c445011c8b9c",
           "effects": [
             "fd2fad47bec2",
             "ed3a7d6bc894",
@@ -2809,7 +2811,7 @@
             "04df4241c3b7",
             "104bf14d3af8",
             "b2a22ac42e31",
-            "7f9b410ca3a1",
+            "1241284b95c6",
             "e0a9defd9b13"
           ]
         }
@@ -2817,15 +2819,15 @@
       {
         "id": "tk-item-reply-merge.result-absent:merge-settled",
         "observation": {
-          "sender": ["7a28d9d7e848", "3ba73f32c4c0", "e70ad205fab9"],
-          "payloads": ["57ec6bb9d200", "b297d79004b0", "1ae55350ae9f"],
+          "sender": ["7a28d9d7e848", "3ba73f32c4c0", "3d33ab9de41d"],
+          "payloads": ["57ec6bb9d200", "b297d79004b0", "2516db49f85f"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "review-reply-0": "eb79a9b3682a",
             "issue-reply-1": "eb79a9b3682a",
             "merge-2": "eb79a9b3682a"
           },
-          "state": "af729f9f623e",
+          "state": "650a2174c460",
           "effects": [
             "fd2fad47bec2",
             "ed3a7d6bc894",
@@ -2834,7 +2836,7 @@
             "04df4241c3b7",
             "104bf14d3af8",
             "b2a22ac42e31",
-            "7f9b410ca3a1",
+            "1241284b95c6",
             "e0a9defd9b13",
             "cc26835ea96d",
             "29cadc65bcbb",
@@ -2846,8 +2848,8 @@
       {
         "id": "tk-item-reply-merge.result-absent:linear-status-settled",
         "observation": {
-          "sender": ["7a28d9d7e848", "3ba73f32c4c0", "e70ad205fab9", "ef3a4daa4f38"],
-          "payloads": ["57ec6bb9d200", "b297d79004b0", "1ae55350ae9f", "ae49938863a8"],
+          "sender": ["7a28d9d7e848", "3ba73f32c4c0", "3d33ab9de41d", "ef3a4daa4f38"],
+          "payloads": ["57ec6bb9d200", "b297d79004b0", "2516db49f85f", "ae49938863a8"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "review-reply-0": "eb79a9b3682a",
@@ -2855,7 +2857,7 @@
             "merge-2": "eb79a9b3682a",
             "linear-status-3": "eb79a9b3682a"
           },
-          "state": "af729f9f623e",
+          "state": "650a2174c460",
           "effects": [
             "fd2fad47bec2",
             "ed3a7d6bc894",
@@ -2864,7 +2866,7 @@
             "04df4241c3b7",
             "104bf14d3af8",
             "b2a22ac42e31",
-            "7f9b410ca3a1",
+            "1241284b95c6",
             "e0a9defd9b13",
             "cc26835ea96d",
             "29cadc65bcbb",
@@ -2887,7 +2889,7 @@
             "mount": "eb79a9b3682a",
             "review-reply-0": "eb79a9b3682a"
           },
-          "state": "f8b97e298d03",
+          "state": "c3e4b9dead1f",
           "effects": ["fd2fad47bec2", "ed3a7d6bc894", "082939985899", "ecf9003e4ef1"]
         }
       },
@@ -2901,7 +2903,7 @@
             "review-reply-0": "eb79a9b3682a",
             "issue-reply-1": "eb79a9b3682a"
           },
-          "state": "48bbd02c6416",
+          "state": "c445011c8b9c",
           "effects": [
             "fd2fad47bec2",
             "ed3a7d6bc894",
@@ -2910,7 +2912,7 @@
             "04df4241c3b7",
             "104bf14d3af8",
             "b2a22ac42e31",
-            "7f9b410ca3a1",
+            "1241284b95c6",
             "e0a9defd9b13"
           ]
         }
@@ -2918,15 +2920,15 @@
       {
         "id": "tk-item-reply-merge.result-null:merge-settled",
         "observation": {
-          "sender": ["ac3d523931a9", "3ba73f32c4c0", "e70ad205fab9"],
-          "payloads": ["57ec6bb9d200", "b297d79004b0", "1ae55350ae9f"],
+          "sender": ["ac3d523931a9", "3ba73f32c4c0", "3d33ab9de41d"],
+          "payloads": ["57ec6bb9d200", "b297d79004b0", "2516db49f85f"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "review-reply-0": "eb79a9b3682a",
             "issue-reply-1": "eb79a9b3682a",
             "merge-2": "eb79a9b3682a"
           },
-          "state": "af729f9f623e",
+          "state": "650a2174c460",
           "effects": [
             "fd2fad47bec2",
             "ed3a7d6bc894",
@@ -2935,7 +2937,7 @@
             "04df4241c3b7",
             "104bf14d3af8",
             "b2a22ac42e31",
-            "7f9b410ca3a1",
+            "1241284b95c6",
             "e0a9defd9b13",
             "cc26835ea96d",
             "29cadc65bcbb",
@@ -2947,8 +2949,8 @@
       {
         "id": "tk-item-reply-merge.result-null:linear-status-settled",
         "observation": {
-          "sender": ["ac3d523931a9", "3ba73f32c4c0", "e70ad205fab9", "ef3a4daa4f38"],
-          "payloads": ["57ec6bb9d200", "b297d79004b0", "1ae55350ae9f", "ae49938863a8"],
+          "sender": ["ac3d523931a9", "3ba73f32c4c0", "3d33ab9de41d", "ef3a4daa4f38"],
+          "payloads": ["57ec6bb9d200", "b297d79004b0", "2516db49f85f", "ae49938863a8"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "review-reply-0": "eb79a9b3682a",
@@ -2956,7 +2958,7 @@
             "merge-2": "eb79a9b3682a",
             "linear-status-3": "eb79a9b3682a"
           },
-          "state": "af729f9f623e",
+          "state": "650a2174c460",
           "effects": [
             "fd2fad47bec2",
             "ed3a7d6bc894",
@@ -2965,7 +2967,7 @@
             "04df4241c3b7",
             "104bf14d3af8",
             "b2a22ac42e31",
-            "7f9b410ca3a1",
+            "1241284b95c6",
             "e0a9defd9b13",
             "cc26835ea96d",
             "29cadc65bcbb",
@@ -2988,12 +2990,12 @@
             "mount": "eb79a9b3682a",
             "review-reply-0": "eb79a9b3682a"
           },
-          "state": "0f42548df8fd",
+          "state": "8d3a0e5f9771",
           "effects": [
             "fd2fad47bec2",
             "ed3a7d6bc894",
             "fd5ad60d83e3",
-            "ed852930ff8c",
+            "6f7c085c76f0",
             "14949c71727e"
           ]
         }
@@ -3008,17 +3010,17 @@
             "review-reply-0": "eb79a9b3682a",
             "issue-reply-1": "eb79a9b3682a"
           },
-          "state": "9215b65201cf",
+          "state": "8f3aa8b44aea",
           "effects": [
             "fd2fad47bec2",
             "ed3a7d6bc894",
             "fd5ad60d83e3",
-            "ed852930ff8c",
+            "6f7c085c76f0",
             "14949c71727e",
             "04f53bdc9dca",
             "e492cb3deb38",
             "4b830d961da2",
-            "137a2a8721df",
+            "a0d1a5aa795f",
             "8427fd4151f1"
           ]
         }
@@ -3026,25 +3028,25 @@
       {
         "id": "tk-item-reply-merge.inner-ok-missing:merge-settled",
         "observation": {
-          "sender": ["8c978aac9fcb", "12a0390b4057", "30a2b6fac48a"],
-          "payloads": ["57ec6bb9d200", "216895950785", "3cdb3584cf0a"],
+          "sender": ["8c978aac9fcb", "12a0390b4057", "f923d48ba7df"],
+          "payloads": ["57ec6bb9d200", "216895950785", "adc696c47610"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "review-reply-0": "eb79a9b3682a",
             "issue-reply-1": "eb79a9b3682a",
             "merge-2": "eb79a9b3682a"
           },
-          "state": "d398e0446c7c",
+          "state": "a95e8b2725ff",
           "effects": [
             "fd2fad47bec2",
             "ed3a7d6bc894",
             "fd5ad60d83e3",
-            "ed852930ff8c",
+            "6f7c085c76f0",
             "14949c71727e",
             "04f53bdc9dca",
             "e492cb3deb38",
             "4b830d961da2",
-            "137a2a8721df",
+            "a0d1a5aa795f",
             "8427fd4151f1",
             "e21b5331e4c2",
             "9d1f08a6e600",
@@ -3056,8 +3058,8 @@
       {
         "id": "tk-item-reply-merge.inner-ok-missing:linear-status-settled",
         "observation": {
-          "sender": ["8c978aac9fcb", "12a0390b4057", "30a2b6fac48a", "085ef45b102a"],
-          "payloads": ["57ec6bb9d200", "216895950785", "3cdb3584cf0a", "1573e61eaff6"],
+          "sender": ["8c978aac9fcb", "12a0390b4057", "f923d48ba7df", "085ef45b102a"],
+          "payloads": ["57ec6bb9d200", "216895950785", "adc696c47610", "1573e61eaff6"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "review-reply-0": "eb79a9b3682a",
@@ -3065,17 +3067,17 @@
             "merge-2": "eb79a9b3682a",
             "linear-status-3": "eb79a9b3682a"
           },
-          "state": "d398e0446c7c",
+          "state": "a95e8b2725ff",
           "effects": [
             "fd2fad47bec2",
             "ed3a7d6bc894",
             "fd5ad60d83e3",
-            "ed852930ff8c",
+            "6f7c085c76f0",
             "14949c71727e",
             "04f53bdc9dca",
             "e492cb3deb38",
             "4b830d961da2",
-            "137a2a8721df",
+            "a0d1a5aa795f",
             "8427fd4151f1",
             "e21b5331e4c2",
             "9d1f08a6e600",
@@ -3098,7 +3100,7 @@
             "mount": "eb79a9b3682a",
             "review-reply-0": "eb79a9b3682a"
           },
-          "state": "d61c30994138",
+          "state": "d3c48a7ed9d2",
           "effects": ["fd2fad47bec2", "ed3a7d6bc894", "776607d47471", "ecf9003e4ef1"]
         }
       },
@@ -3112,7 +3114,7 @@
             "review-reply-0": "eb79a9b3682a",
             "issue-reply-1": "eb79a9b3682a"
           },
-          "state": "48bbd02c6416",
+          "state": "c445011c8b9c",
           "effects": [
             "fd2fad47bec2",
             "ed3a7d6bc894",
@@ -3121,7 +3123,7 @@
             "04df4241c3b7",
             "104bf14d3af8",
             "b2a22ac42e31",
-            "7f9b410ca3a1",
+            "1241284b95c6",
             "e0a9defd9b13"
           ]
         }
@@ -3129,15 +3131,15 @@
       {
         "id": "tk-item-reply-merge.inner-false-string-error:merge-settled",
         "observation": {
-          "sender": ["8d83e501295b", "3ba73f32c4c0", "e70ad205fab9"],
-          "payloads": ["57ec6bb9d200", "b297d79004b0", "1ae55350ae9f"],
+          "sender": ["8d83e501295b", "3ba73f32c4c0", "3d33ab9de41d"],
+          "payloads": ["57ec6bb9d200", "b297d79004b0", "2516db49f85f"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "review-reply-0": "eb79a9b3682a",
             "issue-reply-1": "eb79a9b3682a",
             "merge-2": "eb79a9b3682a"
           },
-          "state": "af729f9f623e",
+          "state": "650a2174c460",
           "effects": [
             "fd2fad47bec2",
             "ed3a7d6bc894",
@@ -3146,7 +3148,7 @@
             "04df4241c3b7",
             "104bf14d3af8",
             "b2a22ac42e31",
-            "7f9b410ca3a1",
+            "1241284b95c6",
             "e0a9defd9b13",
             "cc26835ea96d",
             "29cadc65bcbb",
@@ -3158,8 +3160,8 @@
       {
         "id": "tk-item-reply-merge.inner-false-string-error:linear-status-settled",
         "observation": {
-          "sender": ["8d83e501295b", "3ba73f32c4c0", "e70ad205fab9", "ef3a4daa4f38"],
-          "payloads": ["57ec6bb9d200", "b297d79004b0", "1ae55350ae9f", "ae49938863a8"],
+          "sender": ["8d83e501295b", "3ba73f32c4c0", "3d33ab9de41d", "ef3a4daa4f38"],
+          "payloads": ["57ec6bb9d200", "b297d79004b0", "2516db49f85f", "ae49938863a8"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "review-reply-0": "eb79a9b3682a",
@@ -3167,7 +3169,7 @@
             "merge-2": "eb79a9b3682a",
             "linear-status-3": "eb79a9b3682a"
           },
-          "state": "af729f9f623e",
+          "state": "650a2174c460",
           "effects": [
             "fd2fad47bec2",
             "ed3a7d6bc894",
@@ -3176,7 +3178,7 @@
             "04df4241c3b7",
             "104bf14d3af8",
             "b2a22ac42e31",
-            "7f9b410ca3a1",
+            "1241284b95c6",
             "e0a9defd9b13",
             "cc26835ea96d",
             "29cadc65bcbb",
@@ -3199,7 +3201,7 @@
             "mount": "eb79a9b3682a",
             "review-reply-0": "eb79a9b3682a"
           },
-          "state": "bd9fb0345a74",
+          "state": "d2dfa06bfcbc",
           "effects": [
             "fd2fad47bec2",
             "ed3a7d6bc894",
@@ -3219,7 +3221,7 @@
             "review-reply-0": "eb79a9b3682a",
             "issue-reply-1": "eb79a9b3682a"
           },
-          "state": "48bbd02c6416",
+          "state": "c445011c8b9c",
           "effects": [
             "fd2fad47bec2",
             "ed3a7d6bc894",
@@ -3229,7 +3231,7 @@
             "04f53bdc9dca",
             "e492cb3deb38",
             "7b1b348d19fc",
-            "1ee08a67f6fe",
+            "bf5a0b9636f0",
             "8427fd4151f1"
           ]
         }
@@ -3237,15 +3239,15 @@
       {
         "id": "tk-item-reply-merge.inner-false-object-error:merge-settled",
         "observation": {
-          "sender": ["a73cf86f4ac3", "12a0390b4057", "30a2b6fac48a"],
-          "payloads": ["57ec6bb9d200", "216895950785", "3cdb3584cf0a"],
+          "sender": ["a73cf86f4ac3", "12a0390b4057", "f923d48ba7df"],
+          "payloads": ["57ec6bb9d200", "216895950785", "adc696c47610"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "review-reply-0": "eb79a9b3682a",
             "issue-reply-1": "eb79a9b3682a",
             "merge-2": "eb79a9b3682a"
           },
-          "state": "af729f9f623e",
+          "state": "650a2174c460",
           "effects": [
             "fd2fad47bec2",
             "ed3a7d6bc894",
@@ -3255,7 +3257,7 @@
             "04f53bdc9dca",
             "e492cb3deb38",
             "7b1b348d19fc",
-            "1ee08a67f6fe",
+            "bf5a0b9636f0",
             "8427fd4151f1",
             "e21b5331e4c2",
             "9d1f08a6e600",
@@ -3267,8 +3269,8 @@
       {
         "id": "tk-item-reply-merge.inner-false-object-error:linear-status-settled",
         "observation": {
-          "sender": ["a73cf86f4ac3", "12a0390b4057", "30a2b6fac48a", "085ef45b102a"],
-          "payloads": ["57ec6bb9d200", "216895950785", "3cdb3584cf0a", "1573e61eaff6"],
+          "sender": ["a73cf86f4ac3", "12a0390b4057", "f923d48ba7df", "085ef45b102a"],
+          "payloads": ["57ec6bb9d200", "216895950785", "adc696c47610", "1573e61eaff6"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "review-reply-0": "eb79a9b3682a",
@@ -3276,7 +3278,7 @@
             "merge-2": "eb79a9b3682a",
             "linear-status-3": "eb79a9b3682a"
           },
-          "state": "af729f9f623e",
+          "state": "650a2174c460",
           "effects": [
             "fd2fad47bec2",
             "ed3a7d6bc894",
@@ -3286,7 +3288,7 @@
             "04f53bdc9dca",
             "e492cb3deb38",
             "7b1b348d19fc",
-            "1ee08a67f6fe",
+            "bf5a0b9636f0",
             "8427fd4151f1",
             "e21b5331e4c2",
             "9d1f08a6e600",
@@ -3309,7 +3311,7 @@
             "mount": "eb79a9b3682a",
             "review-reply-0": "eb79a9b3682a"
           },
-          "state": "98c47c47bf1c",
+          "state": "8f059017eb90",
           "effects": ["fd2fad47bec2", "ed3a7d6bc894", "91259ae589b2", "ecf9003e4ef1"]
         }
       },
@@ -3323,7 +3325,7 @@
             "review-reply-0": "eb79a9b3682a",
             "issue-reply-1": "eb79a9b3682a"
           },
-          "state": "48bbd02c6416",
+          "state": "c445011c8b9c",
           "effects": [
             "fd2fad47bec2",
             "ed3a7d6bc894",
@@ -3332,7 +3334,7 @@
             "04df4241c3b7",
             "104bf14d3af8",
             "b2a22ac42e31",
-            "7f9b410ca3a1",
+            "1241284b95c6",
             "e0a9defd9b13"
           ]
         }
@@ -3340,15 +3342,15 @@
       {
         "id": "tk-item-reply-merge.outer-refused:merge-settled",
         "observation": {
-          "sender": ["ccee50e979cc", "3ba73f32c4c0", "e70ad205fab9"],
-          "payloads": ["57ec6bb9d200", "b297d79004b0", "1ae55350ae9f"],
+          "sender": ["ccee50e979cc", "3ba73f32c4c0", "3d33ab9de41d"],
+          "payloads": ["57ec6bb9d200", "b297d79004b0", "2516db49f85f"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "review-reply-0": "eb79a9b3682a",
             "issue-reply-1": "eb79a9b3682a",
             "merge-2": "eb79a9b3682a"
           },
-          "state": "af729f9f623e",
+          "state": "650a2174c460",
           "effects": [
             "fd2fad47bec2",
             "ed3a7d6bc894",
@@ -3357,7 +3359,7 @@
             "04df4241c3b7",
             "104bf14d3af8",
             "b2a22ac42e31",
-            "7f9b410ca3a1",
+            "1241284b95c6",
             "e0a9defd9b13",
             "cc26835ea96d",
             "29cadc65bcbb",
@@ -3369,8 +3371,8 @@
       {
         "id": "tk-item-reply-merge.outer-refused:linear-status-settled",
         "observation": {
-          "sender": ["ccee50e979cc", "3ba73f32c4c0", "e70ad205fab9", "ef3a4daa4f38"],
-          "payloads": ["57ec6bb9d200", "b297d79004b0", "1ae55350ae9f", "ae49938863a8"],
+          "sender": ["ccee50e979cc", "3ba73f32c4c0", "3d33ab9de41d", "ef3a4daa4f38"],
+          "payloads": ["57ec6bb9d200", "b297d79004b0", "2516db49f85f", "ae49938863a8"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "review-reply-0": "eb79a9b3682a",
@@ -3378,7 +3380,7 @@
             "merge-2": "eb79a9b3682a",
             "linear-status-3": "eb79a9b3682a"
           },
-          "state": "af729f9f623e",
+          "state": "650a2174c460",
           "effects": [
             "fd2fad47bec2",
             "ed3a7d6bc894",
@@ -3387,7 +3389,7 @@
             "04df4241c3b7",
             "104bf14d3af8",
             "b2a22ac42e31",
-            "7f9b410ca3a1",
+            "1241284b95c6",
             "e0a9defd9b13",
             "cc26835ea96d",
             "29cadc65bcbb",
@@ -3410,7 +3412,7 @@
             "mount": "eb79a9b3682a",
             "review-reply-0": "eb79a9b3682a"
           },
-          "state": "67576d01860e",
+          "state": "47ea5c144344",
           "effects": ["fd2fad47bec2", "ed3a7d6bc894", "f8df20507017", "ecf9003e4ef1"]
         }
       },
@@ -3424,7 +3426,7 @@
             "review-reply-0": "eb79a9b3682a",
             "issue-reply-1": "eb79a9b3682a"
           },
-          "state": "48bbd02c6416",
+          "state": "c445011c8b9c",
           "effects": [
             "fd2fad47bec2",
             "ed3a7d6bc894",
@@ -3433,7 +3435,7 @@
             "04df4241c3b7",
             "104bf14d3af8",
             "b2a22ac42e31",
-            "7f9b410ca3a1",
+            "1241284b95c6",
             "e0a9defd9b13"
           ]
         }
@@ -3441,15 +3443,15 @@
       {
         "id": "tk-item-reply-merge.outer-refused-no-message:merge-settled",
         "observation": {
-          "sender": ["94f45c8cc5d3", "3ba73f32c4c0", "e70ad205fab9"],
-          "payloads": ["57ec6bb9d200", "b297d79004b0", "1ae55350ae9f"],
+          "sender": ["94f45c8cc5d3", "3ba73f32c4c0", "3d33ab9de41d"],
+          "payloads": ["57ec6bb9d200", "b297d79004b0", "2516db49f85f"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "review-reply-0": "eb79a9b3682a",
             "issue-reply-1": "eb79a9b3682a",
             "merge-2": "eb79a9b3682a"
           },
-          "state": "af729f9f623e",
+          "state": "650a2174c460",
           "effects": [
             "fd2fad47bec2",
             "ed3a7d6bc894",
@@ -3458,7 +3460,7 @@
             "04df4241c3b7",
             "104bf14d3af8",
             "b2a22ac42e31",
-            "7f9b410ca3a1",
+            "1241284b95c6",
             "e0a9defd9b13",
             "cc26835ea96d",
             "29cadc65bcbb",
@@ -3470,8 +3472,8 @@
       {
         "id": "tk-item-reply-merge.outer-refused-no-message:linear-status-settled",
         "observation": {
-          "sender": ["94f45c8cc5d3", "3ba73f32c4c0", "e70ad205fab9", "ef3a4daa4f38"],
-          "payloads": ["57ec6bb9d200", "b297d79004b0", "1ae55350ae9f", "ae49938863a8"],
+          "sender": ["94f45c8cc5d3", "3ba73f32c4c0", "3d33ab9de41d", "ef3a4daa4f38"],
+          "payloads": ["57ec6bb9d200", "b297d79004b0", "2516db49f85f", "ae49938863a8"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "review-reply-0": "eb79a9b3682a",
@@ -3479,7 +3481,7 @@
             "merge-2": "eb79a9b3682a",
             "linear-status-3": "eb79a9b3682a"
           },
-          "state": "af729f9f623e",
+          "state": "650a2174c460",
           "effects": [
             "fd2fad47bec2",
             "ed3a7d6bc894",
@@ -3488,7 +3490,7 @@
             "04df4241c3b7",
             "104bf14d3af8",
             "b2a22ac42e31",
-            "7f9b410ca3a1",
+            "1241284b95c6",
             "e0a9defd9b13",
             "cc26835ea96d",
             "29cadc65bcbb",
@@ -3511,7 +3513,7 @@
             "mount": "eb79a9b3682a",
             "review-reply-0": "eb79a9b3682a"
           },
-          "state": "1dd914c9108c",
+          "state": "8883784c9344",
           "effects": ["fd2fad47bec2", "ed3a7d6bc894", "ac46e56e89fe", "ecf9003e4ef1"]
         }
       },
@@ -3525,7 +3527,7 @@
             "review-reply-0": "eb79a9b3682a",
             "issue-reply-1": "eb79a9b3682a"
           },
-          "state": "48bbd02c6416",
+          "state": "c445011c8b9c",
           "effects": [
             "fd2fad47bec2",
             "ed3a7d6bc894",
@@ -3534,7 +3536,7 @@
             "04df4241c3b7",
             "104bf14d3af8",
             "b2a22ac42e31",
-            "7f9b410ca3a1",
+            "1241284b95c6",
             "e0a9defd9b13"
           ]
         }
@@ -3542,15 +3544,15 @@
       {
         "id": "tk-item-reply-merge.method-not-found:merge-settled",
         "observation": {
-          "sender": ["21f39bf355d6", "3ba73f32c4c0", "e70ad205fab9"],
-          "payloads": ["57ec6bb9d200", "b297d79004b0", "1ae55350ae9f"],
+          "sender": ["21f39bf355d6", "3ba73f32c4c0", "3d33ab9de41d"],
+          "payloads": ["57ec6bb9d200", "b297d79004b0", "2516db49f85f"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "review-reply-0": "eb79a9b3682a",
             "issue-reply-1": "eb79a9b3682a",
             "merge-2": "eb79a9b3682a"
           },
-          "state": "af729f9f623e",
+          "state": "650a2174c460",
           "effects": [
             "fd2fad47bec2",
             "ed3a7d6bc894",
@@ -3559,7 +3561,7 @@
             "04df4241c3b7",
             "104bf14d3af8",
             "b2a22ac42e31",
-            "7f9b410ca3a1",
+            "1241284b95c6",
             "e0a9defd9b13",
             "cc26835ea96d",
             "29cadc65bcbb",
@@ -3571,8 +3573,8 @@
       {
         "id": "tk-item-reply-merge.method-not-found:linear-status-settled",
         "observation": {
-          "sender": ["21f39bf355d6", "3ba73f32c4c0", "e70ad205fab9", "ef3a4daa4f38"],
-          "payloads": ["57ec6bb9d200", "b297d79004b0", "1ae55350ae9f", "ae49938863a8"],
+          "sender": ["21f39bf355d6", "3ba73f32c4c0", "3d33ab9de41d", "ef3a4daa4f38"],
+          "payloads": ["57ec6bb9d200", "b297d79004b0", "2516db49f85f", "ae49938863a8"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "review-reply-0": "eb79a9b3682a",
@@ -3580,7 +3582,7 @@
             "merge-2": "eb79a9b3682a",
             "linear-status-3": "eb79a9b3682a"
           },
-          "state": "af729f9f623e",
+          "state": "650a2174c460",
           "effects": [
             "fd2fad47bec2",
             "ed3a7d6bc894",
@@ -3589,7 +3591,7 @@
             "04df4241c3b7",
             "104bf14d3af8",
             "b2a22ac42e31",
-            "7f9b410ca3a1",
+            "1241284b95c6",
             "e0a9defd9b13",
             "cc26835ea96d",
             "29cadc65bcbb",
@@ -3612,7 +3614,7 @@
             "mount": "eb79a9b3682a",
             "review-reply-0": "eb79a9b3682a"
           },
-          "state": "12d8c0993d32",
+          "state": "5c7e4f0e953d",
           "effects": ["fd2fad47bec2", "ed3a7d6bc894", "6bb96c7332db", "ecf9003e4ef1"]
         }
       },
@@ -3626,7 +3628,7 @@
             "review-reply-0": "eb79a9b3682a",
             "issue-reply-1": "eb79a9b3682a"
           },
-          "state": "48bbd02c6416",
+          "state": "c445011c8b9c",
           "effects": [
             "fd2fad47bec2",
             "ed3a7d6bc894",
@@ -3635,7 +3637,7 @@
             "04df4241c3b7",
             "104bf14d3af8",
             "b2a22ac42e31",
-            "7f9b410ca3a1",
+            "1241284b95c6",
             "e0a9defd9b13"
           ]
         }
@@ -3643,15 +3645,15 @@
       {
         "id": "tk-item-reply-merge.transport-rejection:merge-settled",
         "observation": {
-          "sender": ["3a650790c237", "3ba73f32c4c0", "e70ad205fab9"],
-          "payloads": ["57ec6bb9d200", "b297d79004b0", "1ae55350ae9f"],
+          "sender": ["3a650790c237", "3ba73f32c4c0", "3d33ab9de41d"],
+          "payloads": ["57ec6bb9d200", "b297d79004b0", "2516db49f85f"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "review-reply-0": "eb79a9b3682a",
             "issue-reply-1": "eb79a9b3682a",
             "merge-2": "eb79a9b3682a"
           },
-          "state": "af729f9f623e",
+          "state": "650a2174c460",
           "effects": [
             "fd2fad47bec2",
             "ed3a7d6bc894",
@@ -3660,7 +3662,7 @@
             "04df4241c3b7",
             "104bf14d3af8",
             "b2a22ac42e31",
-            "7f9b410ca3a1",
+            "1241284b95c6",
             "e0a9defd9b13",
             "cc26835ea96d",
             "29cadc65bcbb",
@@ -3672,8 +3674,8 @@
       {
         "id": "tk-item-reply-merge.transport-rejection:linear-status-settled",
         "observation": {
-          "sender": ["3a650790c237", "3ba73f32c4c0", "e70ad205fab9", "ef3a4daa4f38"],
-          "payloads": ["57ec6bb9d200", "b297d79004b0", "1ae55350ae9f", "ae49938863a8"],
+          "sender": ["3a650790c237", "3ba73f32c4c0", "3d33ab9de41d", "ef3a4daa4f38"],
+          "payloads": ["57ec6bb9d200", "b297d79004b0", "2516db49f85f", "ae49938863a8"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "review-reply-0": "eb79a9b3682a",
@@ -3681,7 +3683,7 @@
             "merge-2": "eb79a9b3682a",
             "linear-status-3": "eb79a9b3682a"
           },
-          "state": "af729f9f623e",
+          "state": "650a2174c460",
           "effects": [
             "fd2fad47bec2",
             "ed3a7d6bc894",
@@ -3690,7 +3692,7 @@
             "04df4241c3b7",
             "104bf14d3af8",
             "b2a22ac42e31",
-            "7f9b410ca3a1",
+            "1241284b95c6",
             "e0a9defd9b13",
             "cc26835ea96d",
             "29cadc65bcbb",
@@ -3713,7 +3715,7 @@
             "mount": "eb79a9b3682a",
             "review-reply-0": "eb79a9b3682a"
           },
-          "state": "67576d01860e",
+          "state": "47ea5c144344",
           "effects": ["fd2fad47bec2", "ed3a7d6bc894", "f8df20507017", "ecf9003e4ef1"]
         }
       },
@@ -3727,7 +3729,7 @@
             "review-reply-0": "eb79a9b3682a",
             "issue-reply-1": "eb79a9b3682a"
           },
-          "state": "48bbd02c6416",
+          "state": "c445011c8b9c",
           "effects": [
             "fd2fad47bec2",
             "ed3a7d6bc894",
@@ -3736,7 +3738,7 @@
             "04df4241c3b7",
             "104bf14d3af8",
             "b2a22ac42e31",
-            "7f9b410ca3a1",
+            "1241284b95c6",
             "e0a9defd9b13"
           ]
         }
@@ -3744,15 +3746,15 @@
       {
         "id": "tk-item-reply-merge.transport-rejection-no-message:merge-settled",
         "observation": {
-          "sender": ["2c24b04e4469", "3ba73f32c4c0", "e70ad205fab9"],
-          "payloads": ["57ec6bb9d200", "b297d79004b0", "1ae55350ae9f"],
+          "sender": ["2c24b04e4469", "3ba73f32c4c0", "3d33ab9de41d"],
+          "payloads": ["57ec6bb9d200", "b297d79004b0", "2516db49f85f"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "review-reply-0": "eb79a9b3682a",
             "issue-reply-1": "eb79a9b3682a",
             "merge-2": "eb79a9b3682a"
           },
-          "state": "af729f9f623e",
+          "state": "650a2174c460",
           "effects": [
             "fd2fad47bec2",
             "ed3a7d6bc894",
@@ -3761,7 +3763,7 @@
             "04df4241c3b7",
             "104bf14d3af8",
             "b2a22ac42e31",
-            "7f9b410ca3a1",
+            "1241284b95c6",
             "e0a9defd9b13",
             "cc26835ea96d",
             "29cadc65bcbb",
@@ -3773,8 +3775,8 @@
       {
         "id": "tk-item-reply-merge.transport-rejection-no-message:linear-status-settled",
         "observation": {
-          "sender": ["2c24b04e4469", "3ba73f32c4c0", "e70ad205fab9", "ef3a4daa4f38"],
-          "payloads": ["57ec6bb9d200", "b297d79004b0", "1ae55350ae9f", "ae49938863a8"],
+          "sender": ["2c24b04e4469", "3ba73f32c4c0", "3d33ab9de41d", "ef3a4daa4f38"],
+          "payloads": ["57ec6bb9d200", "b297d79004b0", "2516db49f85f", "ae49938863a8"],
           "settlements": {
             "mount": "eb79a9b3682a",
             "review-reply-0": "eb79a9b3682a",
@@ -3782,7 +3784,7 @@
             "merge-2": "eb79a9b3682a",
             "linear-status-3": "eb79a9b3682a"
           },
-          "state": "af729f9f623e",
+          "state": "650a2174c460",
           "effects": [
             "fd2fad47bec2",
             "ed3a7d6bc894",
@@ -3791,7 +3793,7 @@
             "04df4241c3b7",
             "104bf14d3af8",
             "b2a22ac42e31",
-            "7f9b410ca3a1",
+            "1241284b95c6",
             "e0a9defd9b13",
             "cc26835ea96d",
             "29cadc65bcbb",

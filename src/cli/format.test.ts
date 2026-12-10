@@ -585,9 +585,7 @@ describe('formatComputerAction', () => {
         targetWindowId: 42,
         verification: {
           state: 'verified',
-          property: 'focusedText',
-          expected: 'draft body',
-          actualPreview: 'draft body'
+          property: 'focusedText'
         }
       }
     }

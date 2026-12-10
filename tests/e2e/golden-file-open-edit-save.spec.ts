@@ -27,7 +27,7 @@ test('@golden opens, edits, saves, and reopens a tracked file', async ({
     state?.setRightSidebarTab('source-control')
     state?.setRightSidebarOpen(true)
   })
-  await quirkyPage.getByRole('button', { name: 'Explorer' }).click()
+  await quirkyPage.locator('[data-rail-tool="files"]').click()
 
   const explorer = quirkyPage.locator('[data-quirky-explorer-shell]')
   // Why: after save the row's full text is "README.md M" from the git badge.

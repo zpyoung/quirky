@@ -1,6 +1,7 @@
 import ExpoModulesCore
 import Foundation
 import QuickLook
+import UIKit
 
 public class QuirkyMobileWebShellModule: Module {
   private var pdfPreview: MobileWebShellPdfPreview?
@@ -40,6 +41,26 @@ public class QuirkyMobileWebShellModule: Module {
       controller.dataSource = preview
       self.pdfPreview = preview
       presenter.present(controller, animated: true)
+    }.runOnQueue(.main)
+
+    AsyncFunction("handOffFile") { (url: URL, _: String, share: Bool) in
+      guard let presenter = self.appContext?.utilities?.currentViewController() else {
+        throw PdfPresenterUnavailableException()
+      }
+      if share {
+        let controller = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        controller.popoverPresentationController?.sourceView = presenter.view
+        controller.popoverPresentationController?.sourceRect = CGRect(
+          x: presenter.view.bounds.midX, y: presenter.view.bounds.midY, width: 0, height: 0
+        )
+        presenter.present(controller, animated: true)
+      } else {
+        let preview = MobileWebShellPdfPreview(url: url)
+        let controller = QLPreviewController()
+        controller.dataSource = preview
+        self.pdfPreview = preview
+        presenter.present(controller, animated: true)
+      }
     }.runOnQueue(.main)
 
     View(QuirkyMobileWebShellView.self) {

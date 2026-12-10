@@ -78,6 +78,8 @@ export const METHOD_CLASSIFICATION: Readonly<Record<string, MethodClass>> = {
   'files.commitUpload': legacyDestructive('file', 'file-overwrite-delete'),
   'files.rename': legacyDestructive('file', 'file-overwrite-delete'),
   'files.copy': legacyDestructive('file', 'file-overwrite-delete'),
+  'files.uploadBegin': internal('private staging for mobile file uploads'),
+  'files.uploadCommit': internal('private staging for mobile file uploads'),
 
   'workspaceCleanup.runNow': legacyDestructive('workspace', 'workspace-delete'),
   'worktree.rm': legacyDestructive('worktree', 'workspace-delete'),
@@ -130,6 +132,7 @@ export const METHOD_CLASSIFICATION: Readonly<Record<string, MethodClass>> = {
   'plugins.list': UNSTABLE,
   'plugins.setEnabled': UNSTABLE,
 
+  'desktop.openWindowInBackground': internal('background desktop open requested by quirky open'),
   'network.browserTunnel': internal('browser network tunnel between the host and a client'),
   'network.portForward': internal("paired desktop forwards of this host's loopback ports"),
 

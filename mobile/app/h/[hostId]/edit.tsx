@@ -22,6 +22,8 @@ import { usePrimeHosts, useRefreshHostClient } from '../../../src/transport/host
 import type { HostProfile } from '../../../src/transport/types'
 import { hostOs } from '../../../src/platform/host-os'
 import { SideSafeArea } from '../../../src/layout/side-safe-area'
+import { useOptionalHostProtocolGates } from '../../../src/components/host-protocol-gates-context'
+import { MobileComputerManagement } from '../../../src/host-screen/MobileComputerManagement'
 
 // The host group leaves the Duo's status-bar rail to its pages; this native screen pads it.
 export default function EditHostRoute() {
@@ -39,6 +41,7 @@ function EditHostScreen() {
   const { hostId } = useLocalSearchParams<{ hostId: string }>()
   const primeHosts = usePrimeHosts()
   const refreshHostClient = useRefreshHostClient()
+  const gates = useOptionalHostProtocolGates()
 
   const [host, setHost] = useState<HostProfile | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -257,6 +260,14 @@ function EditHostScreen() {
             ) : null}
 
             {saveError ? <Text style={styles.errorText}>{saveError}</Text> : null}
+            {hostId && gates?.statusReadable && !gates.statusPending ? (
+              <MobileComputerManagement
+                hostId={hostId}
+                name={host.name}
+                version={gates.desktopAppVersion}
+                capabilities={gates.hostCapabilities}
+              />
+            ) : null}
           </ScrollView>
         </KeyboardAvoidingView>
       )}

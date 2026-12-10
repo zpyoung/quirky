@@ -1,5 +1,9 @@
-import type { BrowserExternalAppPrompt } from './browser-external-app'
+import type { BrowserExternalAppAnswer, BrowserExternalAppPrompt } from './browser-external-app'
 import type { BrowserHttpAuthCredentials, BrowserHttpAuthPrompt } from './browser-http-auth'
+import type {
+  BrowserJavaScriptDialogAnswer,
+  BrowserJavaScriptDialogPrompt
+} from './browser-javascript-dialog'
 import type {
   BrowserSitePermissionDecision,
   BrowserSitePermissionPrompt
@@ -7,12 +11,19 @@ import type {
 
 /** Every prompt a page in the built-in browser can raise: what it shows, and an answer. */
 export type BrowserPagePromptKinds = {
-  'external-app': { details: BrowserExternalAppPrompt; answer: true }
+  'external-app': { details: BrowserExternalAppPrompt; answer: BrowserExternalAppAnswer }
   'http-auth': { details: BrowserHttpAuthPrompt; answer: BrowserHttpAuthCredentials }
+  'javascript-dialog': {
+    details: BrowserJavaScriptDialogPrompt
+    answer: BrowserJavaScriptDialogAnswer
+  }
   'site-permission': { details: BrowserSitePermissionPrompt; answer: BrowserSitePermissionDecision }
 }
 
 export type BrowserPagePromptKind = keyof BrowserPagePromptKinds
+
+/** Prompts a server page asks its screencast viewers; streams carry JavaScript dialogs as `dialog`. */
+export type BrowserStreamedPagePromptKind = Exclude<BrowserPagePromptKind, 'javascript-dialog'>
 
 export type BrowserPagePromptDetails<K extends BrowserPagePromptKind> =
   BrowserPagePromptKinds[K]['details']
@@ -23,6 +34,10 @@ export type BrowserPagePromptAnswer<K extends BrowserPagePromptKind> =
 export type BrowserPagePromptRequest<K extends BrowserPagePromptKind = BrowserPagePromptKind> = {
   [P in K]: { requestId: string; kind: P; details: BrowserPagePromptDetails<P> }
 }[K]
+
+/** Local requests identify their page; older senders can still ask without a page id. */
+export type BrowserLocalPagePrompt<K extends BrowserPagePromptKind = BrowserPagePromptKind> =
+  BrowserPagePromptRequest<K> & { browserPageId?: string }
 
 export type BrowserPagePromptResponse = {
   requestId: string

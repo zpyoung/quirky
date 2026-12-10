@@ -1,12 +1,32 @@
 // Frozen relay RPC set: newer apps must be able to drive a daemon of this version unchanged.
 export const PROVIDER_RELAY_PROTOCOL_VERSION = 52
 
+export type ProviderRelayCapabilities = {
+  providerRelay?: true
+  providerRelayKeep?: true
+  providerRelayAcp?: true
+}
+
+// Older v52 builds varied. An existing daemon's authenticated hello supplies its actual flags.
+const RELAY_CAPABILITIES: Readonly<Partial<Record<number, Readonly<ProviderRelayCapabilities>>>> = {
+  52: { providerRelay: true },
+  53: { providerRelay: true, providerRelayKeep: true, providerRelayAcp: true }
+}
+
+export function providerRelayCapabilities(
+  protocolVersion: number
+): Readonly<ProviderRelayCapabilities> {
+  return RELAY_CAPABILITIES[protocolVersion] ?? {}
+}
+
 /** An agent launch the daemon owns; env is complete because the daemon's own env is not the app's. */
 export type ProviderRelaySpawnSpec = {
   command: string
   args: string[]
   cwd: string
   env: Record<string, string>
+  /** One running provider per durable session. The separate chat key identifies a launch attempt. */
+  exclusiveSessionId?: string
   /** The launching app's bundle; a daemon from another bundle refuses so stale code never starts chats. */
   appVersion?: string
   entryPath?: string
@@ -110,6 +130,8 @@ export type ProviderRelayInfo = {
   nextSeq: number
   ackedSeq: number
   pendingCount: number
+  /** Extra app-side capabilities a newer relay needs before it can be adopted. */
+  requires?: readonly string[]
 }
 
 /** `daemonInstance`: as in `ProviderRelaySpawnResult`, the instance this listing speaks for. */

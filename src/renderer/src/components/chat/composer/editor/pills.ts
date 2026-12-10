@@ -2,11 +2,13 @@ import { EditorView, Decoration, WidgetType, type DecorationSet } from '@codemir
 import { invertedEffects } from '@codemirror/commands'
 import {
   StateEffect,
+  Facet,
   StateField,
   type ChangeDesc,
   type EditorState,
   type Extension
 } from '@codemirror/state'
+import { translate } from '@/i18n/i18n'
 import { normalizeAgentMentionHandle } from '../../../../../../shared/agent-mention-handle'
 import {
   PEER_TOKEN,
@@ -45,7 +47,7 @@ export const pillText = (pill: Pill): string =>
     ? needsQuotes(pill.path)
       ? `@"${pill.path.replace(/[\\"]/g, '\\$&')}" `
       : `@${pill.path} `
-    : pill.kind === 'command' || pill.kind === 'skill'
+    : pill.kind === 'command' || pill.kind === 'skill' || pill.kind === 'side-chat'
       ? `/${pill.name} `
       : pill.kind === 'peer'
         ? `@@${pill.token} `
@@ -60,7 +62,7 @@ class PillWidget extends WidgetType {
     super()
   }
   eq(other: PillWidget) {
-    return pillText(other.pill) === pillText(this.pill)
+    return other.pill.kind === this.pill.kind && pillText(other.pill) === pillText(this.pill)
   }
   toDOM() {
     const el = document.createElement('span')
@@ -85,6 +87,9 @@ class PillWidget extends WidgetType {
       el.textContent = `@@${this.pill.handle}`
     } else if (this.pill.kind === 'command') {
       el.textContent = `/${this.pill.name}`
+    } else if (this.pill.kind === 'side-chat') {
+      el.textContent = translate('components.chat.fork.sideChat', 'Side chat')
+      el.title = `/${this.pill.name}`
     } else if (this.pill.kind === 'skill') {
       el.title = this.pill.path
       el.textContent = `/${this.pill.name}`
@@ -184,6 +189,52 @@ const addPill = StateEffect.define<PillRange>({ map: mapRange })
 // the undo/redo pair: history stores the inverse of each, so redo re-adds the pill the undo dropped
 const dropPill = StateEffect.define<PillRange>({ map: mapRange })
 
+export const sideChatPill = Facet.define<boolean, boolean>({
+  combine: (values) => values.some(Boolean)
+})
+
+function decorateSideChat(decorations: DecorationSet, state: EditorState): DecorationSet {
+  const match = /^([ \t]*)\/(btw|side) /i.exec(state.doc.line(1).text)
+  if (!match?.[2]) {
+    return decorations
+  }
+  const from = match[1]?.length ?? 0
+  const to = match[0].length
+  let covered = false
+  decorations.between(from, to, (start, end, value) => {
+    const widget = value.spec.widget
+    if (
+      start === from &&
+      end === to &&
+      widget instanceof PillWidget &&
+      (widget.pill.kind === 'side-chat' || widget.pill.kind === 'skill')
+    ) {
+      covered = true
+    }
+  })
+  return covered
+    ? decorations
+    : decorations.update({
+        filter: (start, end) => start !== from || end !== to,
+        add: [decorate({ kind: 'side-chat', name: match[2] }, from, to)]
+      })
+}
+
+export function leadingSkillPicked(state: EditorState): boolean {
+  const from = state.doc.line(1).text.search(/\S/)
+  if (from < 0) {
+    return false
+  }
+  let picked = false
+  state.field(pillField).between(from, from + 1, (start, _end, value) => {
+    const widget = value.spec.widget
+    if (start === from && widget instanceof PillWidget && widget.pill.kind === 'skill') {
+      picked = true
+    }
+  })
+  return picked
+}
+
 const fromText = (text: string) =>
   Decoration.set(
     parsePills(text).map((p) => decorate(p.pill, p.from, p.to)),
@@ -191,7 +242,10 @@ const fromText = (text: string) =>
   )
 
 const pillField = StateField.define<DecorationSet>({
-  create: (state) => fromText(state.doc.toString()),
+  create(state) {
+    const decorations = fromText(state.doc.toString())
+    return state.facet(sideChatPill) ? decorateSideChat(decorations, state) : decorations
+  },
   update(value, tr) {
     let next = value.map(tr.changes)
     for (const effect of tr.effects) {
@@ -209,7 +263,11 @@ const pillField = StateField.define<DecorationSet>({
         next = next.update({ filter: (f, t) => f !== from || t !== to })
       }
     }
-    return next
+    const sideOn = tr.state.facet(sideChatPill)
+    if (!sideOn && tr.startState.facet(sideChatPill)) {
+      next = fromText(tr.newDoc.toString())
+    }
+    return sideOn && (tr.docChanged || tr.reconfigured) ? decorateSideChat(next, tr.state) : next
   },
   provide: (field) => [
     invertedEffects.of((tr) => {

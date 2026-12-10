@@ -77,7 +77,14 @@ export const MOBILE_WEB_PAGE_ROUTES = [
     pathname: '/h/[hostId]/files/[worktreeId]',
     grants: ['navigate', 'storage', 'externalLink', 'haptics', 'native.clipboard.write'],
     // Older shells cannot open PDFs; the preview asks for an app update instead.
-    optionalGrants: ['native.pdf.view']
+    optionalGrants: [
+      'native.pdf.view',
+      'native.file.handoff',
+      'native.media.pick',
+      'native.media.read',
+      'native.media.release',
+      'native.media.name'
+    ]
   },
   // The file preview. Same five. `externalLink` has a consumer inside the domain as well as the
   // shared wall every `/h` route carries: a Markdown preview renders links and `MobileMarkdown`
@@ -87,7 +94,7 @@ export const MOBILE_WEB_PAGE_ROUTES = [
   {
     pathname: '/h/[hostId]/files/preview/[worktreeId]',
     grants: ['navigate', 'storage', 'externalLink', 'haptics', 'native.clipboard.write'],
-    optionalGrants: ['native.pdf.view']
+    optionalGrants: ['native.pdf.view', 'native.file.handoff', 'externalNavigation']
   },
   // The source-control hub. `navigate` because its Back pops the native stack and its changed-file
   // rows push review; `storage` for the shared components the host layout renders above it;

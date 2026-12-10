@@ -4,8 +4,7 @@ let generationSequence = 0
 let evictedGeneration = 0
 const retirementListeners = new Set<(environmentId: string) => void>()
 
-/** Streams opened under an earlier generation can no longer deliver (their frames are discarded),
- *  so whoever owns them must close them when the generation moves on. */
+/** Transport owners retire resources tied to the previous generation of this environment. */
 export function onRuntimeEnvironmentTransportGenerationRetired(
   listener: (environmentId: string) => void
 ): () => void {

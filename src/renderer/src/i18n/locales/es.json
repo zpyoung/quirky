@@ -184,6 +184,10 @@
     "refreshingDetails": "Actualizando los detalles de la comprobación…"
   },
   "settings": {
+    "mobile": {
+      "allowPairedPhoneUpdates": "Permitir actualizaciones desde teléfonos emparejados",
+      "allowPairedPhoneUpdatesDescription": "Los teléfonos emparejados directamente con este ordenador pueden actualizar Quirky, las CLI de agentes compatibles y los servidores gestionados. Actualizar Quirky puede reiniciar la aplicación."
+    },
     "chat": {
       "permissionsTitle": "Permisos para chats nuevos",
       "permissionsDescription": "Se aplica solo a chats nuevos. Los agentes que abres en una terminal usan Configuración → Agentes → Permisos de agentes.",
@@ -403,6 +407,49 @@
     "followSymlinkedDirectoriesDescription": "Busca carpetas enlazadas en Apertura rápida y expande las carpetas enlazadas locales en el Explorador de archivos.",
     "accounts": {
       "claudeRemoveFolder": "Quirky elimina la carpeta de Claude de esta cuenta y su inicio de sesión de este equipo. El historial de chat compartido con Predeterminado del sistema se conserva. Si está seleccionada, el próximo Claude que inicies usará Predeterminado del sistema."
+    },
+    "breadcrumb": {
+      "label": "Settings breadcrumb",
+      "settings": "Settings",
+      "close": "Close settings"
+    },
+    "search": {
+      "clear": "Clear search",
+      "results": "Settings search results",
+      "moreResults": "{{value0}} more · keep typing to narrow",
+      "noResults": "No settings match “{{value0}}”"
+    },
+    "general": {
+      "pages": {
+        "folder": "Workspace folder",
+        "worktrees": "Worktrees from other tools",
+        "openIn": "Open in",
+        "editor": "Editor and diffs"
+      },
+      "confirmations": {
+        "title": "Confirmations"
+      },
+      "workspaces": {
+        "title": "Workspaces"
+      },
+      "folder": {
+        "perProject": "Folder per project",
+        "oneFolder": "One folder"
+      },
+      "worktrees": {
+        "description": "Claude Code, GSD and other locations"
+      },
+      "openIn": {
+        "description": "Apps in a workspace’s Open in menu",
+        "none": "No apps added"
+      },
+      "editor": {
+        "description": "Saving, editor, diff and Markdown options",
+        "sideBySide": "Side-by-side diffs",
+        "inline": "Inline diffs",
+        "diffsTitle": "Diffs",
+        "markdownTitle": "Markdown"
+      }
     }
   },
   "menu": {
@@ -1440,9 +1487,11 @@
         "pasteTooLarge": "El contenido pegado es demasiado grande."
       },
       "useMacosTccPromptNotice": {
-        "title": "¿Ves avisos de “Quirky quiere acceder…”?",
-        "description": "Los mensajes de permisos de macOS pueden aparecer cuando un agente o una herramienta de terminal que se ejecuta en Quirky intenta acceder a archivos protegidos. Concede acceso total al disco en Ajustes para reducir estos avisos.",
-        "openSettings": "Abrir ajustes",
+        "titleOne": "macOS mostró un aviso de acceso a archivos",
+        "titleMany": "macOS mostró {{count}} avisos de acceso a archivos",
+        "subtitle": "El acceso total al disco reduce los avisos cuando Quirky o sus herramientas abren archivos protegidos.",
+        "enable": "Activar el acceso total al disco",
+        "close": "Cerrar",
         "dismiss": "No volver a mostrar"
       },
       "useInstalledAgentSkills": {
@@ -4496,7 +4545,6 @@
           "61c58f8976": "Lectura de caché",
           "7d2efeff5e": "Salida",
           "d7fb787e6b": "Entrada",
-          "a7902d3c1d": "tokens",
           "059945f71d": "Totales de entrada, salida, lectura de caché y escritura de caché por día.",
           "c9f7cd30e9": "Uso diario"
         },
@@ -12630,6 +12678,21 @@
           "lan": "Red local · {{address}}",
           "loopback": "Este equipo · {{address}}"
         },
+        "RepositoryRemoveProjectSection": {
+          "unknownHost": "Unknown host",
+          "filesNoteVmRecipe": "VM recipes decide whether their environments and files are deleted.",
+          "filesNote": "Files stay on disk, so you can add it again later.",
+          "hostCount_one": "{{count}} host",
+          "hostCount_other": "{{count}} hosts",
+          "checkoutCount_one": "{{count}} checkout",
+          "checkoutCount_other": "{{count}} checkouts",
+          "removeButton": "Remove…",
+          "dialogTitle": "Remove {{name}}?",
+          "terminalWarning_one": "{{count}} open terminal in this project will be closed.",
+          "terminalWarning_other": "{{count}} open terminals in this project will be closed.",
+          "cancel": "Cancel",
+          "confirm": "Remove"
+        },
         "SettingsSearchableSelect": {
           "noMatches": "Sin resultados.",
           "searchLanguages": "Buscar idiomas…"
@@ -16345,8 +16408,6 @@
             "27d863542c": "Anotaciones del navegador",
             "e48569ac6d": "No se pudo acceder a este sitio.",
             "bbe8f15e83": "Este panel se representa desde el servidor de ejecución activo.",
-            "8b7e6d1f5a": "Las anotaciones del navegador solo están disponibles en las pestañas del navegador local.",
-            "deb5293610": "Anotaciones del navegador no disponibles en runtime remoto",
             "90d021f2ad": "Agregar",
             "0cb3bd6221": "Intención de anotación",
             "532bac48c5": "Describe aquí lo que el agente debería cambiar...",
@@ -16455,7 +16516,8 @@
                     "annotations": {
                       "0c7b9b2b7a": "Copiado",
                       "c937229f19": "Captura tomada",
-                      "1f5cb19034": "Anotación añadida"
+                      "1f5cb19034": "Anotación añadida",
+                      "limitReached": "Se alcanzó el límite de {{limit}} anotaciones. Envíe, elimine o borre algunas para añadir más."
                     }
                   }
                 }
@@ -16470,7 +16532,10 @@
                     "09a7c1df70": "Editar anotación {{value0}}",
                     "449d2c2629": "Intención de la anotación",
                     "38d320108c": "Contraer anotaciones",
-                    "9f209891a7": "Expandir anotaciones"
+                    "9f209891a7": "Expandir anotaciones",
+                    "includePageDetails": "Incluir detalles de la página",
+                    "copyFeedback": "Copiar comentarios",
+                    "copyFeedbackWithPageDetails": "Copiar comentarios con detalles de la página"
                   }
                 }
               }
@@ -17642,6 +17707,13 @@
           "externalLinkConfirm": "Abrir enlace",
           "externalLinkCancel": "Cancelar",
           "externalLinkTitle": "¿Abrir el enlace a {{host}}?"
+        },
+        "javaScriptDialog": {
+          "title": "{{origin}} dice",
+          "anonymousTitle": "Esta página dice",
+          "confirm": "Aceptar",
+          "cancel": "Cancelar",
+          "answer": "Respuesta"
         }
       },
       "linear-issue-attribute-filter-coverage-notice": {
@@ -18232,6 +18304,8 @@
         "runFileChangeMany": "Se editaron {{value0}} archivos",
         "runWebSearchOne": "Se buscó en la web 1 vez",
         "runWebSearchMany": "Se buscó en la web {{value0}} veces",
+        "runBrowserOne": "Se usó el navegador",
+        "runBrowserMany": "Se usó el navegador {{value0}} veces",
         "runIntegrationOne": "Se usó 1 integración",
         "runIntegrationMany": "Se usaron {{value0}} integraciones",
         "runAgentOne": "Se ejecutó 1 agente",
@@ -18253,6 +18327,8 @@
         "runLiveFileChangeMany": "Editando {{value0}} archivos",
         "runLiveWebSearchOne": "Buscando en la web 1 vez",
         "runLiveWebSearchMany": "Buscando en la web {{value0}} veces",
+        "runLiveBrowserOne": "Usando el navegador",
+        "runLiveBrowserMany": "Usando el navegador {{value0}} veces",
         "runLiveIntegrationOne": "Usando 1 integración",
         "runLiveIntegrationMany": "Usando {{value0}} integraciones",
         "runLiveAgentOne": "Ejecutando 1 agente",
@@ -18260,7 +18336,9 @@
         "runLivePlanOne": "Actualizando el plan",
         "runLivePlanMany": "Actualizando el plan {{value0}} veces",
         "runLiveToolOne": "Usando 1 herramienta",
-        "runLiveToolMany": "Usando {{value0}} herramientas"
+        "runLiveToolMany": "Usando {{value0}} herramientas",
+        "showBrowserPage": "Mostrar",
+        "showBrowserPageLabel": "Mostrar {{value0}}"
       },
       "status": {
         "responding": "El agente está respondiendo",
@@ -19851,7 +19929,7 @@
       "checkingTitle": "Comprobando la descarga",
       "progressOf": "{{done}} de {{total}} MB",
       "unpackingDetail": "Descomprimiendo el entorno de ejecución",
-      "checkingDetail": "Comprobando el entorno de ejecución descargado",
+      "checkingDetail": "Verificando {{agent}}…",
       "stepDownload": "Descargar",
       "stepUnpack": "Descomprimir",
       "stepCheck": "Comprobar"
@@ -20182,7 +20260,8 @@
       "streamedDetail": "La página se ejecuta en el host remoto y se transmite a este dispositivo."
     },
     "remote": {
-      "findUnavailable": "Buscar en la página no está disponible mientras esta página se transmite desde el host remoto."
+      "findUnavailable": "Buscar en la página no está disponible mientras esta página se transmite desde el host remoto.",
+      "selectionTooLargeToCopy": "La selección es demasiado grande para copiarla desde una página transmitida desde el host remoto."
     },
     "userAgentMigration": {
       "degradedDescription": "No se pudo inspeccionar una elección antigua de identidad del navegador. Elige Limpiada o Nativa en los ajustes del navegador; los cambios surten efecto tras reiniciar.",
@@ -21155,6 +21234,9 @@
   },
   "chatProvider": {
     "tabTitle": "Chat"
+  },
+  "browserTab": {
+    "agentDriving": "Un agente está usando esta página"
   },
   "resourceManager": {
     "pty": {

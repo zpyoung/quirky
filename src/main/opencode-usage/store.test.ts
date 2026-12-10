@@ -8,22 +8,14 @@ import type {
   OpenCodeUsageSession
 } from './types'
 
-const { getPathMock } = vi.hoisted(() => ({
-  getPathMock: vi.fn(() => '/tmp/quirky-test-userdata')
-}))
-
-vi.mock('electron', () => ({
-  app: {
-    getPath: getPathMock
-  }
-}))
+let tempUserData: string
 
 vi.mock('../usage/usage-scan-worker-spawn', () => ({
   scanOpenCodeUsageDatabasesViaWorker: vi.fn(),
   splitUsageCacheFileViaWorker: vi.fn()
 }))
 
-import { OpenCodeUsageStore, initOpenCodeUsagePath } from './store'
+import { OpenCodeUsageStore } from './store'
 import { OPENCODE_USAGE_SCHEMA_VERSION } from './opencode-usage-provider'
 import { normalizePersistedState } from './persisted-state-normalization'
 import { scanOpenCodeUsageDatabasesViaWorker } from '../usage/usage-scan-worker-spawn'
@@ -52,10 +44,10 @@ function getDefaultState(): OpenCodeUsagePersistedState {
 }
 
 function createStoreWithState(state: Partial<OpenCodeUsagePersistedState>): OpenCodeUsageStore {
-  const store = new OpenCodeUsageStore({
-    getRepos: () => [],
-    getAllWorktreeMeta: () => ({})
-  })
+  const store = new OpenCodeUsageStore(
+    { getRepos: () => [], getAllWorktreeMeta: () => ({}) },
+    tempUserData
+  )
 
   ;(store as unknown as { state: OpenCodeUsagePersistedState }).state = {
     ...getDefaultState(),
@@ -158,12 +150,8 @@ function makeDaily(
 }
 
 describe('OpenCodeUsageStore', () => {
-  let tempUserData: string
-
   beforeEach(() => {
     tempUserData = mkdtempSync(join(tmpdir(), 'quirky-opencode-usage-store-'))
-    getPathMock.mockReturnValue(tempUserData)
-    initOpenCodeUsagePath()
     vi.mocked(scanOpenCodeUsageDatabasesViaWorker).mockReset()
     vi.mocked(scanOpenCodeUsageDatabasesViaWorker).mockResolvedValue(createEmptyScanResult())
     vi.useFakeTimers()

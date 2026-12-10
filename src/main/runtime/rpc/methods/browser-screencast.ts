@@ -1,9 +1,16 @@
 import { defineMethod, defineStreamingMethod } from '../core'
 import { Screencast } from '../../../../shared/rpc-contract/browser-params'
 import { BrowserError } from '../../../browser/browser-error'
+import { respondToStreamedBrowserPagePrompt } from '../../../browser/browser-page-prompts'
 import { BROWSER_UNAVAILABLE_ERROR_CODE } from '../../../../shared/runtime-types'
 import { runtimeBrowserCommandsFactoryIsAvailable } from '../../runtime-browser-commands-factory'
-import { ScreencastUnsubscribe } from '../../../../shared/rpc-contract/browser-screencast-params'
+import { acknowledgeBrowserScreencastFrame } from '../../browser/browser-screencast-frame-credit'
+import {
+  PagePromptAnswer,
+  ScreencastAck,
+  ScreencastReclaimForDesktop,
+  ScreencastUnsubscribe
+} from '../../../../shared/rpc-contract/browser-screencast-params'
 
 export const BROWSER_SCREENCAST_METHODS = [
   defineStreamingMethod({
@@ -12,7 +19,16 @@ export const BROWSER_SCREENCAST_METHODS = [
     params: Screencast,
     handler: async (
       params,
-      { runtime, connectionId, pairedDeviceId, clientKind, sendBinary, signal },
+      {
+        runtime,
+        connectionId,
+        pairedDeviceId,
+        clientKind,
+        clientCapabilities,
+        sendBinary,
+        signal,
+        registerBinaryMessageHandler
+      },
       emit
     ) =>
       runtime.browserScreencast(params, {
@@ -20,10 +36,46 @@ export const BROWSER_SCREENCAST_METHODS = [
         pairedDeviceId,
         // Why: the pairing scope is what tells a phone driver apart from a desktop/web viewer of the same stream.
         clientKind,
+        clientCapabilities,
         sendBinary,
+        registerBinaryMessageHandler,
         signal,
         emit
       })
+  }),
+  defineMethod({
+    name: 'browser.screencast.ack',
+    permission: 'workspace',
+    params: ScreencastAck,
+    handler: (params, { pairedDeviceId }) => ({
+      credited: acknowledgeBrowserScreencastFrame(params.subscriptionId, pairedDeviceId, params.seq)
+    })
+  }),
+  defineMethod({
+    name: 'browser.pagePromptAnswer',
+    permission: 'workspace',
+    params: PagePromptAnswer,
+    handler: async (params, { pairedDeviceId, clientKind }) => ({
+      result: await respondToStreamedBrowserPagePrompt(
+        clientKind === 'runtime' || clientKind === 'mobile' ? pairedDeviceId : undefined,
+        params
+      )
+    })
+  }),
+  defineMethod({
+    name: 'browser.screencast.reclaimForDesktop',
+    permission: 'workspace',
+    params: ScreencastReclaimForDesktop,
+    handler: (params, { runtime, clientKind, pairedDeviceId }) => ({
+      reclaimed:
+        clientKind === 'runtime' &&
+        pairedDeviceId !== undefined &&
+        runtime.browserReclaimScreencast(
+          params.browserPageId,
+          params.subscriptionId,
+          pairedDeviceId
+        )
+    })
   }),
   defineMethod({
     name: 'browser.screencast.unsubscribe',

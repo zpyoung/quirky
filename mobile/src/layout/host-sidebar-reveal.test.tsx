@@ -33,6 +33,7 @@ vi.mock('lucide-react-native', () => ({
   Globe: 'Globe',
   MoreHorizontal: 'MoreHorizontal',
   PanelLeftOpen: 'PanelLeftOpen',
+  PanelRight: 'PanelRight',
   Plus: 'Plus',
   Terminal: 'Terminal'
 }))
@@ -61,7 +62,12 @@ vi.mock('../host-screen/HostScreen', () => ({
 }))
 vi.mock('../navigation/host-stack', () => ({
   HostStack: () =>
-    createElement(MobileSessionHeader, { controller: headerController(), backInRail: false })
+    createElement(MobileSessionHeader, {
+      controller: headerController(),
+      backInRail: false,
+      tabsOpen: false,
+      setTabsOpen: vi.fn()
+    })
 }))
 vi.mock('../components/MobileAgentIcon', () => ({ MobileAgentIcon: () => null }))
 vi.mock('../platform/haptics', () => ({

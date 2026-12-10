@@ -2,6 +2,7 @@ import { z } from 'zod'
 
 export const BROWSER_CLIENT_FILE_CHANNEL_PROTOCOL_VERSION = 1 as const
 export const BROWSER_CLIENT_FILE_CHANNEL_HOST_CAPABILITY = 'file-channel-v1' as const
+export const BROWSER_CLIENT_AGENT_DOWNLOAD_HOST_CAPABILITY = 'agent-download-v1'
 
 // Why: base64 inflates 4/3, so a raw chunk this size stays well inside the runtime RPC envelope.
 export const BROWSER_CLIENT_FILE_CHANNEL_CHUNK_MAX_BYTES = 128 * 1024
@@ -12,7 +13,7 @@ export const BROWSER_CLIENT_FILE_CHANNEL_MAX_ACTIVE_DOWNLOADS = 8
 const Identity = z.string().min(1).max(256)
 const Generation = z.number().int().min(1).max(0xffff_ffff)
 const FileChannelProtocolVersion = z.literal(BROWSER_CLIENT_FILE_CHANNEL_PROTOCOL_VERSION)
-const Base64Chunk = z
+export const BrowserFileTransferBase64Chunk = z
   .string()
   .max(Math.ceil(BROWSER_CLIENT_FILE_CHANNEL_CHUNK_MAX_BYTES / 3) * 4)
   .refine(
@@ -40,7 +41,7 @@ const FileChannelPageAuthority = z.object({
 })
 
 export const BrowserClientFileChannelReadParams = FileChannelPageAuthority.extend({
-  // Why: remote upload sources are workspace-relative so containment is enforced by the runtime file target resolver.
+  // Absolute workstation paths also require a live upload grant from this runtime.
   workspaceRelativePath: z.string().min(1).max(4096),
   offset: z.number().int().nonnegative().max(BROWSER_CLIENT_FILE_CHANNEL_TRANSFER_MAX_BYTES),
   length: z.number().int().positive().max(BROWSER_CLIENT_FILE_CHANNEL_CHUNK_MAX_BYTES)
@@ -49,7 +50,7 @@ export const BrowserClientFileChannelReadParams = FileChannelPageAuthority.exten
 export type BrowserClientFileChannelReadParams = z.infer<typeof BrowserClientFileChannelReadParams>
 
 export const BrowserClientFileChannelReadResult = z.object({
-  contentBase64: Base64Chunk,
+  contentBase64: BrowserFileTransferBase64Chunk,
   bytesRead: z.number().int().nonnegative(),
   totalBytes: z.number().int().nonnegative(),
   eof: z.boolean()
@@ -60,9 +61,10 @@ export type BrowserClientFileChannelReadResult = z.infer<typeof BrowserClientFil
 export const BrowserClientFileChannelWriteParams = FileChannelPageAuthority.extend({
   transferId: Identity,
   filename: z.string().min(1).max(255),
-  contentBase64: Base64Chunk,
+  contentBase64: BrowserFileTransferBase64Chunk,
   offset: z.number().int().nonnegative().max(BROWSER_CLIENT_FILE_CHANNEL_TRANSFER_MAX_BYTES),
-  final: z.boolean()
+  final: z.boolean(),
+  agentDownload: z.literal(true).optional()
 })
 
 export type BrowserClientFileChannelWriteParams = z.infer<
@@ -72,7 +74,8 @@ export type BrowserClientFileChannelWriteParams = z.infer<
 export const BrowserClientFileChannelWriteResult = z.object({
   accepted: z.literal(true),
   // Why: only the final chunk knows the committed destination, so earlier acks carry no path.
-  workspaceRelativePath: z.string().max(4096).optional()
+  workspaceRelativePath: z.string().max(4096).optional(),
+  hostFilename: z.string().max(4096).optional()
 })
 
 export type BrowserClientFileChannelWriteResult = z.infer<
@@ -80,5 +83,6 @@ export type BrowserClientFileChannelWriteResult = z.infer<
 >
 
 export const BrowserClientFileChannelAbortParams = FileChannelPageAuthority.extend({
-  transferId: Identity
+  transferId: Identity,
+  agentDownload: z.literal(true).optional()
 })

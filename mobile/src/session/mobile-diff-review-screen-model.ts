@@ -1,5 +1,8 @@
 import type { DiffComment, MobileDiffReviewState } from '../../../src/shared/diff-comment-types'
-import type { MobileGitBranchCompareResult } from '../source-control/mobile-branch-compare'
+import type {
+  MobileGitBranchChangeEntry,
+  MobileGitBranchCompareResult
+} from '../source-control/mobile-branch-compare'
 import type { MobileGitStatusResult } from '../source-control/mobile-git-status'
 import type { MobileDiffLine } from './mobile-diff-lines'
 import type { MobileDiffHunk } from './mobile-diff-hunks'
@@ -17,6 +20,7 @@ export type ReviewScreenState =
       kind: 'ready'
       status: MobileGitStatusResult
       branchCompare: MobileGitBranchCompareResult | null
+      commit?: { oid: string; parentOid?: string | null; entries: MobileGitBranchChangeEntry[] }
       branchError?: string
       comments: DiffComment[]
       reviewState: MobileDiffReviewState
@@ -37,6 +41,7 @@ export type ReviewDiffState =
       truncated: boolean
     }
   | { kind: 'binary'; itemKey: string }
+  | { kind: 'image'; itemKey: string; dataUri: string }
   | { kind: 'too-large'; itemKey: string; byteLength?: number }
   | { kind: 'deleted'; itemKey: string }
   | { kind: 'error'; itemKey: string; message: string }

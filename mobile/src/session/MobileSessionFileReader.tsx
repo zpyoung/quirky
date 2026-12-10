@@ -21,6 +21,8 @@ import {
   resolveMobileSyntaxLanguage
 } from './mobile-file-syntax'
 import { MobileHtmlPreview } from '../components/MobileHtmlPreview'
+import { MobilePanZoomImage } from '../components/MobilePanZoomImage'
+import { isSvgFilePath, svgMarkupDataUri } from '../../../src/shared/svg-document'
 import { colors } from '../theme/mobile-theme'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { styles } from './mobile-session-styles'
@@ -272,6 +274,9 @@ function FileReaderDocument({
     return <MobileFileMediaPreview media={doc.media} client={client} title={title} />
   }
   if (doc.kind === 'image') {
+    if (Platform.OS === 'web') {
+      return <MobilePanZoomImage key={doc.dataUri} uri={doc.dataUri} label={`${title} image`} />
+    }
     return (
       <View style={styles.imagePreviewContainer}>
         <ScrollView
@@ -311,6 +316,23 @@ function FileReaderDocument({
     </View>
   )
 
+  if (
+    Platform.OS === 'web' &&
+    doc.kind === 'file' &&
+    !doc.truncated &&
+    isSvgFilePath(relativePath)
+  ) {
+    return (
+      <MobileHtmlPreview
+        html={doc.content}
+        format="SVG"
+        renderSource={() => renderSourceText(doc.content)}
+        renderPreview={() => (
+          <MobilePanZoomImage uri={svgMarkupDataUri(doc.content)} label={`${title} drawing`} />
+        )}
+      />
+    )
+  }
   if (doc.kind === 'html') {
     return (
       <View style={styles.markdownEditor}>

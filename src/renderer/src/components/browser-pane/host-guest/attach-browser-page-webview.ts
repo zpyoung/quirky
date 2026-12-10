@@ -11,7 +11,7 @@ import type {
 import { ensureBrowserPageWebview } from './browser-page-webview'
 import { applyBrowserPageViewportLayout, ensureBrowserPageViewport } from './browser-page-viewport'
 import { seedLiveBrowserUrl } from '../describe-page/live-browser-url-registry'
-import type { BrowserOverlayViewport } from '../describe-page/browser-annotation-geometry'
+import type { BrowserGuestAnnotationViewportBridge } from '../annotate/use-browser-guest-annotation-viewport'
 import { bindBrowserPageWebviewListeners } from './bind-browser-page-webview-listeners'
 import type {
   BrowserPageRecoveryNavigationValidation,
@@ -45,16 +45,13 @@ export type AttachBrowserPageWebviewArgs = {
   setGuestRecoveryGeneration: Dispatch<SetStateAction<number>>
   focusAddressBarNow: () => boolean
   syncNavigationState: (webview: Electron.WebviewTag) => void
-  syncBrowserAnnotationViewportBridge: () => void
+  annotationViewportBridge: BrowserGuestAnnotationViewportBridge
   faviconUrlRef: MutableRefObject<string | null>
   addressBarInputRef: RefObject<HTMLInputElement | null>
   lastKnownWebviewUrlRef: MutableRefObject<string | null>
-  invalidateBrowserAnnotationDocumentRef: MutableRefObject<() => void>
   onSetUrlRef: MutableRefObject<BrowserPageUrlSetter>
-  setBrowserOverlayViewport: Dispatch<SetStateAction<BrowserOverlayViewport>>
   setAddressBarValue: Dispatch<SetStateAction<string>>
   addBrowserHistoryEntryRef: MutableRefObject<BrowserSlice['addBrowserHistoryEntry']>
-  annotationViewportBridgeTokenRef: MutableRefObject<string>
   initialBrowserUrlRef: MutableRefObject<string>
   validateVisibleGuestRegistrationRef: MutableRefObject<() => void>
   retryGuestRecoveryRef: MutableRefObject<() => void>
@@ -102,7 +99,7 @@ export function attachBrowserPageWebview(
   if (!container || !webviewContainer) {
     return
   }
-  args.invalidateBrowserAnnotationDocumentRef.current()
+  args.annotationViewportBridge.invalidateDocument()
   const webview = ensuredWebview.webview
   const needsInitialNavigation = ensuredWebview.created
   seedLiveBrowserUrl(browserTabId, redactKagiSessionToken(browserTabUrlRef.current))

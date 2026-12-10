@@ -172,5 +172,5 @@ export function materializedBrowserLinkOutcome(
       }
     }
   }
-  return { status: 'failed' }
+  return { status: 'failed', failure: { kind: 'stage', stage: 'materialize', code: 'unknown' } }
 }

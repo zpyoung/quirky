@@ -35,18 +35,12 @@ export function createBrowserApi(): NonNullable<Partial<PreloadApi>['browser']> 
     onPaneFocus: () => noopUnsubscribe,
     onOpenLinkInQuirkyTab: () => noopUnsubscribe,
     cancelDownload: () => Promise.resolve(false),
-    setGrabMode: () =>
+    setGrabMode: () => Promise.resolve({ ok: false, reason: 'not-ready' }),
+    awaitGrabSelection: ({ opId }: { opId: string }) =>
       Promise.resolve({
-        ok: false,
-        error: translate(
-          'auto.web.web.preload.api.31bea294d5',
-          'Grab mode is unavailable in the web client.'
-        )
-      }),
-    awaitGrabSelection: () =>
-      Promise.resolve({
-        ok: false,
-        error: translate(
+        opId,
+        kind: 'error',
+        reason: translate(
           'auto.web.web.preload.api.31bea294d5',
           'Grab mode is unavailable in the web client.'
         )
@@ -55,7 +49,7 @@ export function createBrowserApi(): NonNullable<Partial<PreloadApi>['browser']> 
     captureSelectionScreenshot: () =>
       Promise.resolve({
         ok: false,
-        error: translate(
+        reason: translate(
           'auto.web.web.preload.api.8dfcb7a351',
           'Selection screenshots are unavailable in the web client.'
         )
@@ -63,11 +57,22 @@ export function createBrowserApi(): NonNullable<Partial<PreloadApi>['browser']> 
     extractHoverPayload: () =>
       Promise.resolve({
         ok: false,
-        error: translate(
+        reason: translate(
           'auto.web.web.preload.api.275a776357',
           'Hover extraction is unavailable in the web client.'
         )
       }),
+    navigateGrabSelection: () =>
+      Promise.resolve({
+        ok: false,
+        reason: translate(
+          'auto.web.web.preload.api.31bea294d5',
+          'Grab mode is unavailable in the web client.'
+        )
+      }),
+    captureCleanPage: () => Promise.resolve(null),
+    grabPickedElementPresent: () => Promise.resolve(null),
+    setGrabLabelAvoidArea: () => Promise.resolve(false),
     onGrabModeToggle: () => noopUnsubscribe,
     onGrabActionShortcut: () => noopUnsubscribe,
     onGuestEscape: () => noopUnsubscribe,
@@ -90,6 +95,8 @@ export function createBrowserApi(): NonNullable<Partial<PreloadApi>['browser']> 
     sessionImportCookiesForClientHost: () => Promise.resolve(null),
     sessionResolvePartition: () => Promise.resolve(null),
     sessionDetectBrowsers: () => Promise.resolve([]),
+    sessionDetectBrowserDataSources: () => Promise.resolve([]),
+    sessionImportBrowserData: () => Promise.resolve({ ok: false, reason: 'unavailable' }),
     sessionDetectBrowsersForClientHost: () => Promise.resolve(null),
     sessionImportFromBrowserForClientHost: () => Promise.resolve(null),
     sessionClientRouteImportSources: () => Promise.resolve({}),

@@ -1,8 +1,9 @@
+import { existsSync } from 'node:fs'
 import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { runProcess } from '@quirky/process-host'
 import { rm } from '../asar-transparent-fs'
-import { macDaemonCopyBundlePath } from './macos-daemon-bundle'
+import { MAC_DAEMON_BUNDLE_NAMES, macDaemonCopyBundlePath } from './macos-daemon-bundle'
 
 const LSREGISTER =
   '/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister'
@@ -29,12 +30,17 @@ export async function retireUnusedMacDaemonCopy(directory: string): Promise<void
       return
     }
     // Something that ran the executable directly may have registered the copy with LaunchServices.
-    await runProcess({
-      program: LSREGISTER,
-      args: ['-u', macDaemonCopyBundlePath(directory)],
-      timeoutMs: 5_000,
-      maxOutputBytes: 8192
-    }).catch(() => {})
+    for (const name of MAC_DAEMON_BUNDLE_NAMES) {
+      const bundle = macDaemonCopyBundlePath(directory, name)
+      if (existsSync(bundle)) {
+        await runProcess({
+          program: LSREGISTER,
+          args: ['-u', bundle],
+          timeoutMs: 5_000,
+          maxOutputBytes: 8192
+        }).catch(() => {})
+      }
+    }
     await rm(directory, { recursive: true, force: true })
   } catch {
     // Unverifiable use retains code.

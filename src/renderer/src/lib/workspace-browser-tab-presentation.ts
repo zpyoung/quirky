@@ -1,6 +1,9 @@
 import { translate } from '@/i18n/i18n'
 import { SEARCH_ENGINE_LABELS } from '../../../shared/browser-url'
 import type { WorkspaceBrowserTabIntent } from './workspace-browser-tab-open'
+import { toast } from 'sonner'
+import type { RuntimeBrowserOpenFailure } from '../runtime/web-runtime-browser-create-failure-code'
+import { recordRendererCrashBreadcrumb } from './crash-breadcrumb-recorder'
 
 // Why: concurrent URL tabs are indistinguishable under a shared "Open URL"
 // label until the page title loads; the query string stays out so a typed URL
@@ -45,16 +48,68 @@ export function intentPresentation(
   }
 }
 
-// Why: the UI string stays friendly and query-free, but the diagnosable reason
-// rides along as `cause` so a failed open is not indistinguishable in logs.
-export function openFailure(message: string, reason: string, cause?: unknown): Error {
-  // Why: callers only surface `message`, so log the reason here or a failed open
-  // leaves no trace at all. The reason alone — never `cause` — keeps the typed
-  // URL and search query out of the console.
-  console.warn(`[workspace-browser-tab-open] ${reason}`)
-  return new Error(message, {
-    cause: new Error(reason, cause === undefined ? undefined : { cause })
-  })
+export type BrowserOpenFailureDetails =
+  | { kind: 'not-web-link' | 'computer-not-found' | 'blocked' | 'unknown' }
+  | ({
+      kind: 'stage'
+    } & (
+      | RuntimeBrowserOpenFailure
+      | { stage: 'route'; code: 'browser_unavailable' }
+      | { stage: 'create'; code: 'client_create_rejected' }
+    ))
+
+export class BrowserOpenFailure extends Error {
+  constructor(
+    message: string,
+    readonly details: BrowserOpenFailureDetails
+  ) {
+    super(message)
+  }
+}
+
+export function openFailure(
+  message: string,
+  details: BrowserOpenFailureDetails
+): BrowserOpenFailure {
+  console.warn('[workspace-browser-tab-open] Unable to open link:', details)
+  recordRendererCrashBreadcrumb('workspace_browser_open_failed', details)
+  return new BrowserOpenFailure(message, details)
+}
+
+function browserOpenFailureDescription(details: BrowserOpenFailureDetails): string | undefined {
+  switch (details.kind) {
+    case 'not-web-link':
+      return translate('browser.openFailure.notWebLink', 'Not a web link.')
+    case 'computer-not-found':
+      return translate('browser.openFailure.computerNotFound', 'Workspace’s computer wasn’t found.')
+    case 'blocked':
+      return translate('browser.openFailure.blocked', 'Link open was blocked.')
+    case 'stage':
+      return translate('browser.openFailure.stageCode', 'Error · {{stage}} · {{code}}', {
+        stage: details.stage,
+        code: details.code
+      })
+    case 'unknown':
+      return undefined
+  }
+}
+
+export function showBrowserOpenFailure(error: unknown): void {
+  const message =
+    error instanceof BrowserOpenFailure
+      ? error.message
+      : translate('auto.lib.workspace.browser.tab.open.urlFailed', 'Unable to open URL.')
+  const description =
+    error instanceof BrowserOpenFailure ? browserOpenFailureDescription(error.details) : undefined
+  if (description) {
+    toast.error(message, { description })
+  } else {
+    toast.error(message)
+  }
+}
+
+export function showBrowserOpenInGroupRefusedToast(): void {
+  toast.error(translate('browser.openFailure.groupRefused', "Couldn't open the link in this group"))
 }
 
 export function validateTarget(url: string): boolean {

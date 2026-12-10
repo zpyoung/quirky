@@ -8,6 +8,7 @@
 import { useState } from 'react'
 import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { useDocPreviewGuestTools } from './use-doc-preview-guest-tools'
 
 const browserUuidCalls = vi.hoisted(() => ({ count: 0 }))
 
@@ -18,6 +19,9 @@ vi.mock('@/lib/browser-uuid', () => ({
   }
 }))
 
+const cancelMarkup = vi.hoisted(() => vi.fn())
+const cancelGrab = vi.hoisted(() => vi.fn())
+
 vi.mock('@/hooks/useShortcutLabel', () => ({ useShortcutLabel: () => 'Cmd+G' }))
 vi.mock('@/components/browser-pane/annotate/guest-annotation-viewport-bridge', () => ({
   syncGuestAnnotationViewportBridge: vi.fn()
@@ -26,16 +30,17 @@ vi.mock('@/components/browser-pane/annotate/use-browser-page-annotation-send', (
   useBrowserPageAnnotationSend: () => ({ browserAnnotations: [] })
 }))
 vi.mock('@/components/browser-pane/annotate/use-browser-page-grab-annotations', () => ({
-  useBrowserPageGrabAnnotations: () => ({})
+  useBrowserPageGrabAnnotations: () => ({
+    pendingAnnotationPayload: null,
+    cancelPendingBrowserCapture: cancelGrab
+  })
 }))
 vi.mock('@/components/browser-pane/annotate/use-browser-page-markup-capture', () => ({
-  useBrowserPageMarkupCapture: () => ({})
+  useBrowserPageMarkupCapture: () => ({ isActive: false, cancel: cancelMarkup })
 }))
 vi.mock('@/components/browser-pane/annotate/useGrabMode', () => ({
-  useGrabMode: () => ({ active: false })
+  useGrabMode: () => ({ state: 'idle', selectedPayloads: [] })
 }))
-
-const { useDocPreviewGuestTools } = await import('./use-doc-preview-guest-tools')
 
 let bumpRender: (() => void) | null = null
 
@@ -48,8 +53,9 @@ function Host(): null {
     grantId: 'grant-1',
     webviewRef: { current: null },
     containerRef: { current: null },
-    toolsReady: true
-  } as unknown as Parameters<typeof useDocPreviewGuestTools>[0])
+    toolsReady: true,
+    isActive: true
+  })
   return null
 }
 
@@ -61,13 +67,14 @@ afterEach(() => {
 
 describe('useDocPreviewGuestTools annotation bridge token', () => {
   it('mints the bridge token once per mount, not once per render', () => {
+    const beforeMount = browserUuidCalls.count
     render(<Host />)
-    expect(browserUuidCalls.count).toBe(1)
+    expect(browserUuidCalls.count - beforeMount).toBe(1)
 
     for (let i = 0; i < 20; i += 1) {
       act(() => bumpRender?.())
     }
 
-    expect(browserUuidCalls.count).toBe(1)
+    expect(browserUuidCalls.count - beforeMount).toBe(1)
   })
 })

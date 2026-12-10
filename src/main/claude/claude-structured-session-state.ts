@@ -187,7 +187,7 @@ export type ClaudeSession = {
   appliedInputOptions: Map<string, string>
   /** The model the child was launched with, as `--model`; null when it runs the CLI's own. */
   launchedModel: string | null
-  /** The approval mode the child's first init reported; what an approved plan returns it to. */
+  /** The approval mode the child started with; what Build and approved plans return to. */
   launchPermissionMode?: PermissionMode
   /** A launched model the CLI answered `model_not_found` for; reported until a new pick. */
   retiredModel?: string

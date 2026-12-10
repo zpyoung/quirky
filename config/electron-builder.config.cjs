@@ -13,6 +13,7 @@ const {
   verifyPackagedMacTerminalHostBoots
 } = require('./scripts/verify-packaged-daemon-entry.cjs')
 const {
+  assertMacTerminalHostSignature,
   buildMacTerminalHost,
   macTerminalHostSignIgnore,
   verifyMacTerminalHost
@@ -69,6 +70,11 @@ const skillFreshnessResources = {
   from: 'resources/skills',
   to: 'skills'
 }
+// The bundled agent-browser binary finds its version-matched catalog via the nearest skills/ above it (Resources/).
+const agentBrowserSkillResources = [
+  { from: 'node_modules/agent-browser/skills/agent-browser', to: 'skills/agent-browser' },
+  { from: 'node_modules/agent-browser/skill-data', to: 'skill-data' }
+]
 // Why a real directory: native-chat agents load this skill plugin by path (Claude --plugin-dir,
 // Codex skill roots), and neither can read inside app.asar.
 const nativeChatVisualsResource = {
@@ -106,6 +112,7 @@ const commonExtraResources = [
   ...bundledRipgrepExtraResources,
   bundledPluginResources,
   skillFreshnessResources,
+  ...agentBrowserSkillResources,
   nativeChatVisualsResource,
   emojiShortcodeDatasetResource
 ]
@@ -288,6 +295,7 @@ module.exports = {
     'out/main/daemon-entry.js',
     'out/main/session-scanner-service-entry.js',
     'out/main/foreign-sqlite-reader-entry.js',
+    'out/main/usage-service-entry.js',
     'out/main/plugin-host-entry.js',
     'out/main/computer-sidecar.js',
     'out/main/parcel-watcher-process-entry.js',
@@ -464,6 +472,14 @@ module.exports = {
     }
   },
   afterSign: (context) => {
+    if (context.electronPlatformName === 'darwin' && isMacRelease) {
+      // The outer app's notary submission includes the nested helper with this signature intact.
+      assertMacTerminalHostSignature(
+        join(context.appOutDir, `${context.packager.appInfo.productFilename}.app`),
+        context.packager.appInfo.id,
+        readReleaseMacTeamId()
+      )
+    }
     if (
       context.electronPlatformName === 'darwin' &&
       process.env.QUIRKY_VERIFY_PACKAGED_SPEECH === '1'

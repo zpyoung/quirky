@@ -59,7 +59,8 @@ async function pickedFileName(
 async function* readPicked(
   verbs: NativeVerbs,
   items: readonly BridgeMediaItem[],
-  source: MobileImageSource
+  source: MobileImageSource,
+  includeNames = false
 ): AsyncGenerator<PickedMobileImage> {
   const unread = [...items]
   try {
@@ -68,7 +69,7 @@ async function* readPicked(
       const item = unread[0]!
       index += 1
       const fileName =
-        source === 'files' && !isPickedImageMime(item.mime)
+        includeNames || (source === 'files' && !isPickedImageMime(item.mime))
           ? await pickedFileName(verbs, item, index)
           : undefined
       const base64 = await readStagedMediaItem(verbs, item)
@@ -127,9 +128,9 @@ export function useMediaPicker(): MediaPicker {
         }
         return null
       },
-      pickImages: (source) => ({
+      pickImages: (source, includeNames) => ({
         [Symbol.asyncIterator]: async function* () {
-          yield* readPicked(verbs, await verbs.pickMedia(source, true), source)
+          yield* readPicked(verbs, await verbs.pickMedia(source, true), source, includeNames)
         }
       }),
       pickFiles: () => ({

@@ -480,8 +480,16 @@ it.each([
             .linkContext.linkIntent
         ).not.toBeNull()
         if (failed) {
+          const description =
+            mode === 'client-fail'
+              ? 'Error · create · client_create_rejected'
+              : mode === 'remote-reject'
+                ? 'Error · prepare · unknown'
+                : 'Error · prepare · runtime_unavailable'
           await vi.waitFor(() =>
-            expect(routeMocks.error).toHaveBeenCalledExactlyOnceWith('Unable to open URL.')
+            expect(routeMocks.error).toHaveBeenCalledExactlyOnceWith('Unable to open URL.', {
+              description
+            })
           )
         } else {
           expect(routeMocks.error).not.toHaveBeenCalled()

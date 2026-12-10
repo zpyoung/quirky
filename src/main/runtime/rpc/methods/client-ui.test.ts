@@ -10,6 +10,8 @@ import {
 } from '../../../../shared/terminal-quick-commands'
 import { DEFAULT_WORKTREE_CARD_PROPERTIES } from '../../../../shared/worktree/card-properties'
 import type { PersistedUIState } from '../../../../shared/persisted-ui-state-types'
+import { createGlobalSettingsFixture } from '../../../../shared/global-settings-test-fixture'
+import { RuntimeClientSettingsController } from '../../runtime-client-settings'
 import type { QuirkyRuntimeService } from '../../quirky-runtime'
 import type { RpcRequest } from '../core'
 import { RpcDispatcher } from '../dispatcher'
@@ -90,22 +92,65 @@ describe('client UI RPC methods', () => {
     expect(response).toMatchObject({ ok: true, result: { settings } })
   })
 
-  it('rejects paired attempts to mutate the host-owned structured chat setting', async () => {
+  it.each([{ experimentalNativeChat: true }, { nestedWorkerMaxDepth: 5 }])(
+    'rejects renderer-only or retired settings from paired callers: %j',
+    async (patch) => {
+      // SAFETY: rejected settings edits never invoke other runtime methods.
+      const runtime = {
+        getRuntimeId: () => 'test-runtime',
+        updateClientSettings: vi.fn()
+      } as unknown as QuirkyRuntimeService
+      const dispatcher = new RpcDispatcher({ runtime, methods: CLIENT_UI_METHODS })
+
+      const response = await dispatcher.dispatch(makeRequest('settings.update', patch), {
+        callerScope: { kind: 'runtime-paired', grants: [] },
+        pairedDeviceId: 'remote-mac'
+      })
+
+      expect(response).toMatchObject({
+        ok: false,
+        error: { code: 'invalid_argument' }
+      })
+      expect(runtime.updateClientSettings).not.toHaveBeenCalled()
+    }
+  )
+
+  it('publishes the host’s naming default and persists false from a paired client', async () => {
+    const settings = createGlobalSettingsFixture({ nativeChatAutoName: undefined })
+    const controller = new RuntimeClientSettingsController({
+      getSettings: () => settings,
+      updateSettings: (updates) => Object.assign(settings, updates)
+    })
+    // SAFETY: these settings RPC methods only call the projected runtime methods below.
     const runtime = {
       getRuntimeId: () => 'test-runtime',
-      updateClientSettings: vi.fn()
+      getClientSettings: () => controller.get(),
+      updateClientSettings: (updates: Parameters<typeof controller.update>[0]) =>
+        controller.update(updates)
     } as unknown as QuirkyRuntimeService
     const dispatcher = new RpcDispatcher({ runtime, methods: CLIENT_UI_METHODS })
+    const call = (method: string, params?: unknown) =>
+      dispatcher.dispatch(makeRequest(method, params), {
+        callerScope: { kind: 'runtime-paired', grants: [] },
+        pairedDeviceId: 'remote-mac'
+      })
 
-    const response = await dispatcher.dispatch(
-      makeRequest('settings.update', { experimentalNativeChat: true })
-    )
-
-    expect(response).toMatchObject({
+    await expect(call('settings.get')).resolves.toMatchObject({
+      ok: true,
+      result: { settings: { nativeChatAutoName: true } }
+    })
+    await expect(call('settings.update', { nativeChatAutoName: 'false' })).resolves.toMatchObject({
       ok: false,
       error: { code: 'invalid_argument' }
     })
-    expect(runtime.updateClientSettings).not.toHaveBeenCalled()
+    await expect(call('settings.update', { nativeChatAutoName: false })).resolves.toMatchObject({
+      ok: true,
+      result: { settings: { nativeChatAutoName: false } }
+    })
+    await expect(call('settings.get')).resolves.toMatchObject({
+      ok: true,
+      result: { settings: { nativeChatAutoName: false } }
+    })
   })
 
   it('persists the runtime host task source settings for mobile Tasks', async () => {

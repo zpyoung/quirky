@@ -313,7 +313,8 @@ describe('QuirkyRuntimeService', () => {
             worktree: `id:${TEST_WORKTREE_ID}`,
             hostId: 'local',
             runHooks: true,
-            approvedArchiveHash: ''
+            approvedArchiveHash: '',
+            waitForBackgroundRemoval: true
           }
         },
         { clientKind: 'mobile', pairedDeviceId: 'phone-1' }

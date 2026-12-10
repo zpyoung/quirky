@@ -1,3 +1,5 @@
+import { useRailPageMode } from '@/components/rail-page/rail-page-mode'
+import { cn } from '@/lib/utils'
 import type { TaskPageComposerActionsModel } from '../../use-task-page-composer-actions'
 import { TaskPageLinearIssueToolbar } from './IssueToolbar'
 import { translate } from '@/i18n/i18n'
@@ -9,6 +11,7 @@ export function TaskPageLinearIssueList({
 }: {
   model: TaskPageComposerActionsModel
 }): React.JSX.Element | null {
+  const railPage = useRailPageMode()
   const {
     linearIssues,
     linearViewMode,
@@ -30,7 +33,14 @@ export function TaskPageLinearIssueList({
     linearIssueGridStyle
   } = model
   return (
-    <div className="flex min-h-0 max-h-full flex-col overflow-hidden rounded-md rounded-t-none border border-t-0 border-border/50 bg-background shadow-sm">
+    <div
+      className={cn(
+        'flex min-h-0 max-h-full flex-col overflow-hidden bg-background',
+        railPage
+          ? 'flex-1'
+          : 'rounded-md rounded-t-none border border-t-0 border-border/50 shadow-sm'
+      )}
+    >
       <TaskPageLinearIssueToolbar model={model} />
 
       {linearViewMode === 'list' && linearGroupBy === 'none' ? (

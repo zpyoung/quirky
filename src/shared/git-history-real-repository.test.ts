@@ -106,6 +106,23 @@ describe('real unrelated Git histories', () => {
     }
   )
 
+  it('pages only commits unique to the branch and identifies commits already on its upstream', async () => {
+    const { repo, git } = await createRepository()
+    await git(['checkout', '-b', 'topic', 'first'])
+    await git(['commit', '--allow-empty', '-m', 'pushed'])
+    await git(['branch', 'published'])
+    await git(['branch', '--set-upstream-to=published', 'topic'])
+    await git(['commit', '--allow-empty', '-m', 'local'])
+    const options = { limit: 1, baseRef: 'first', branchOnly: true }
+    const page = await loadGitHistoryFromExecutor(git, repo, options)
+    const last = await loadGitHistoryFromExecutor(git, repo, { ...options, skip: 1 })
+    expect(page.items).toMatchObject([{ subject: 'local', pushed: false }])
+    expect(page.hasMore).toBe(true)
+    expect(last.items).toMatchObject([{ subject: 'pushed', pushed: true }])
+    expect(last.branch).toMatchObject({ skip: 1, baseRef: { name: 'first' } })
+    expect(last.hasMore).toBe(false)
+  })
+
   it.each([false, true])(
     'keeps the other history when first parent is a root: %s',
     async (firstParentIsRoot) => {

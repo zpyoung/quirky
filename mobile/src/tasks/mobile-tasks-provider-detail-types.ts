@@ -83,7 +83,7 @@ export type TaskRuntimeStatus = {
 
 export type TasksSupportState =
   | { kind: 'unknown'; client: RpcClient | null }
-  | { kind: 'supported'; client: RpcClient; jiraConnect?: boolean }
+  | { kind: 'supported'; client: RpcClient; jiraConnect?: boolean; githubMergeHeadFencing?: true }
   | { kind: 'unsupported'; client: RpcClient }
 
 export type GitLabWorkItem = {

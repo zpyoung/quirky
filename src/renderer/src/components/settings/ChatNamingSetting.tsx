@@ -10,17 +10,19 @@ import {
 import { CUSTOM_AGENT_ID } from '../../../../shared/commit-message-agent-spec'
 import { isTuiAgent } from '../../../../shared/tui-agent-config'
 import { translate } from '@/i18n/i18n'
-import { Switch } from '../ui/switch'
+import { ChatAutoNameSwitch } from './ChatAutoNameSwitch'
 import { Card, CardContent } from '../ui/card'
 import { SourceControlActionRecipeRow } from './SourceControlActionRecipeRow'
 import { CustomAgentCommandField } from './CustomAgentCommandField'
 import { SettingsSubsectionHeader } from './SettingsFormControls'
 import { SearchableSetting } from './SearchableSetting'
 import { getChatNamingSearchEntry } from './chat-naming-search'
+import type { SettingsHostScope } from './settings-host-scope'
 import type { ActionRecipeDraftValue } from './source-control-ai-action-recipe-draft'
 
 type ChatNamingSettingProps = {
   settings: GlobalSettings
+  hostScope: SettingsHostScope
   updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
   writeSourceControlAiSettings: (patch: SourceControlAiSettingsPatch) => Promise<void>
   onDirtyChange?: (dirty: boolean) => void
@@ -29,11 +31,13 @@ type ChatNamingSettingProps = {
 
 export function ChatNamingSetting({
   settings,
+  hostScope,
   updateSettings,
   writeSourceControlAiSettings,
   onDirtyChange,
   forceVisible = false
 }: ChatNamingSettingProps): React.JSX.Element {
+  const localAutoNameEnabled = settings.nativeChatAutoName !== false
   const config = normalizeSourceControlAiSettings(
     settings.sourceControlAi,
     settings.commitMessageAi
@@ -139,18 +143,22 @@ export function ChatNamingSetting({
       <Card>
         <CardContent>
           <div className="space-y-3">
-            <div className="flex items-start justify-between gap-4">
-              <div className="space-y-1">
-                <p className="text-xs text-muted-foreground">{searchEntry.description}</p>
-              </div>
-              <Switch
-                aria-label={translate('settings.chat.names.enable', 'Name chats automatically')}
-                checked={settings.nativeChatAutoName !== false}
-                onCheckedChange={(checked) => updateSettings({ nativeChatAutoName: checked })}
-              />
-            </div>
-            {settings.nativeChatAutoName !== false || dirty ? (
+            <ChatAutoNameSwitch
+              hostScope={hostScope}
+              description={searchEntry.description}
+              localEnabled={localAutoNameEnabled}
+              updateSettings={updateSettings}
+            />
+            {localAutoNameEnabled || dirty ? (
               <>
+                {hostScope.target.kind === 'environment' ? (
+                  <p className="text-xs text-muted-foreground">
+                    {translate(
+                      'settings.chat.names.localRecipe',
+                      'Naming recipe for this computer'
+                    )}
+                  </p>
+                ) : null}
                 {recipe?.agentId === CUSTOM_AGENT_ID || customCommandDirty ? (
                   <CustomAgentCommandField
                     id="chat-name-custom-command"

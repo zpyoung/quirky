@@ -41,3 +41,23 @@ it('keeps unrelated composer errors beside the hand-back notice', () => {
   expect(screen.getByText('Attachment could not be added.')).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy()
 })
+
+it('names the host where Codex needs updating', () => {
+  const notices = structuredSessionNotices({
+    launch: {
+      lifecycle: 'failed',
+      failure: {
+        kind: 'refused',
+        code: 'agent_session_operation_invalid',
+        details: { codexInstallation: { installedVersion: '0.135.0', minimumVersion: '0.136.0' } }
+      },
+      retry: vi.fn()
+    },
+    agentLabel: 'Codex',
+    hostLabel: 'Build Mac',
+    sessionError: null,
+    composerError: null
+  })
+  render(<NativeChatComposerNotices notices={notices} />)
+  expect(screen.getByText(/Codex on Build Mac is 0\.135\.0\. Chats need 0\.136\.0/)).toBeTruthy()
+})

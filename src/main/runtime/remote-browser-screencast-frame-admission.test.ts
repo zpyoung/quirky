@@ -25,7 +25,7 @@ function createMockWebContents() {
     attached = false
   })
   dbg.sendCommand = vi.fn(async () => ({}))
-  return { isDestroyed: vi.fn(() => false), debugger: dbg }
+  return { isDestroyed: vi.fn(() => false), getZoomFactor: () => 1, debugger: dbg }
 }
 
 // Why: exercises the real E2EE channel so the oracle fails if an over-limit frame ever reaches
@@ -153,7 +153,7 @@ describe('sendRemoteBrowserScreencastFrame', () => {
       expect(webContents.debugger.sendCommand).toHaveBeenCalledWith('Page.screencastFrameAck', {
         sessionId: 43
       })
-      expect(transport.ws.send.mock.calls.length).toBeGreaterThan(sendsAfterDrop)
+      expect(transport.ws.send).toHaveBeenCalledTimes(sendsAfterDrop + 1)
     } finally {
       session.stop()
       await session.done

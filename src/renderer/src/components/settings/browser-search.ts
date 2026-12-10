@@ -238,6 +238,7 @@ export function getBrowserPaneSearchEntries(
         ...translateSearchKeyword('auto.components.settings.browser.search.29193a51d5', 'cookies'),
         ...translateSearchKeyword('auto.components.settings.browser.search.66dd641a47', 'session'),
         ...translateSearchKeyword('auto.components.settings.browser.search.2e7f951773', 'import'),
+        ...translateSearchKeyword('browser.dataImport.searchHistory', 'history'),
         ...translateSearchKeyword('auto.components.settings.browser.search.3910a41f32', 'auth'),
         ...translateSearchKeyword('auto.components.settings.browser.search.854ef6ce83', 'login'),
         ...translateSearchKeyword('auto.components.settings.browser.search.75a0d435b7', 'chrome'),
@@ -279,6 +280,10 @@ export function getBrowserPaneSearchEntries(
       title: getBrowserSshWorkspaceRoutingTitle(),
       description: getBrowserSshWorkspaceRoutingDescription(),
       keywords: [
+        translate(
+          'remoteHostBrowserControl.stoppedHosts',
+          'SSH hosts with browser control stopped'
+        ),
         ...translateSearchKeyword('auto.components.settings.browser.search.2d2d995c58', 'browser'),
         ...translateSearchKeyword(
           'auto.components.settings.browser.search.sshWorkspaceRouting.ssh',

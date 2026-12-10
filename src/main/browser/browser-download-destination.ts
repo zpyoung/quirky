@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs'
+import { lstat } from 'node:fs/promises'
 import path from 'node:path'
 
 import { app } from 'electron'
@@ -8,6 +9,8 @@ import {
   MAX_BROWSER_DOWNLOAD_COLLISION_ATTEMPTS,
   normalizeBrowserDownloadFilename
 } from '../../shared/browser-download-filename'
+import { clampUtf8TextPrefix } from '../../shared/utf8-byte-limits'
+import { isENOENT } from '../ipc/filesystem-path-containment'
 
 export type BrowserDownloadDestination = {
   filename: string
@@ -60,6 +63,36 @@ export class BrowserDownloadDestinationReservations {
       }
     }
 
+    throw new Error('Could not choose a unique file name in Downloads.')
+  }
+
+  async reserveIncoming(filename: string): Promise<BrowserDownloadDestination> {
+    const visibleName = normalizeBrowserDownloadFilename(filename, this.platform).replace(
+      /^[.\s]+/u,
+      ''
+    )
+    const safeFilename = clampUtf8TextPrefix(visibleName || 'download', 255)
+    const downloadsPath = this.downloadsPath()
+    for (let attempt = 0; attempt < MAX_BROWSER_DOWNLOAD_COLLISION_ATTEMPTS; attempt += 1) {
+      const candidate = buildBrowserDownloadCollisionCandidate(safeFilename, attempt)
+      const savePath = path.join(downloadsPath, candidate)
+      const reservationKey = normalizeReservationKey(savePath, this.platform)
+      if (this.reservedPathKeys.has(reservationKey)) {
+        continue
+      }
+      try {
+        await lstat(savePath)
+        continue
+      } catch (error) {
+        if (!isENOENT(error)) {
+          throw error
+        }
+      }
+      if (!this.reservedPathKeys.has(reservationKey)) {
+        this.reservedPathKeys.add(reservationKey)
+        return { filename: candidate, savePath, reservationKey }
+      }
+    }
     throw new Error('Could not choose a unique file name in Downloads.')
   }
 

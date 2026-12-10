@@ -425,10 +425,13 @@ describe('AgentBrowserBridge coordinate pointer input', () => {
     expect(wc.debugger.detach).not.toHaveBeenCalled()
   })
 
-  it('focuses an offscreen page on press, as mouseClick does', async () => {
+  it('emulates focus on an offscreen page without focusing its native window', async () => {
     await bridge.mouseDown('left')
 
-    expect(wc.focus).toHaveBeenCalled()
+    expect(wc.focus).not.toHaveBeenCalled()
+    expect(wc.debugger.sendCommand).toHaveBeenCalledWith('Emulation.setFocusEmulationEnabled', {
+      enabled: true
+    })
   })
 
   it('guards the user’s focus instead of focusing an embedded guest on press', async () => {

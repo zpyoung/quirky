@@ -26,6 +26,12 @@ import { recordBrowserTabOpen } from './browser-layout-owner-commands'
 import { browserTabOpenView } from './browser-tab-open-view'
 import { resolveWebRuntimeBrowserClientTargetGroup } from '@/runtime/web-runtime-browser-client-target-group'
 
+function closedSourcePaneError(): Error {
+  return new Error(
+    translate('auto.store.slices.browser.splitSourceClosed', 'The source pane is no longer open.')
+  )
+}
+
 export function createBrowserTabActions(
   set: BrowserSliceSet,
   get: BrowserSliceGet
@@ -132,6 +138,7 @@ export function createBrowserTabActions(
               targetGroupId: options?.targetGroupId,
               ...(options?.split ? { split: options.split } : {}),
               ...(options?.afterTabId ? { afterTabId: options.afterTabId } : {}),
+              ...(options?.showInGroup ? { showInGroup: true } : {}),
               // Why no routing-host default: a substituted host would disown the wrapper from its worktree.
               ...(options?.executionHostId ? { executionHostId: options.executionHostId } : {}),
               activate: shouldActivate
@@ -161,8 +168,11 @@ export function createBrowserTabActions(
     openNewBrowserTabInActiveWorkspace: async (groupId, splitDirection) => {
       const state = get()
       // Why: the invoking group owns its workspace; global selection may already point elsewhere.
-      const worktreeId =
-        findGroupAndWorktree(state.groupsByWorktree, groupId)?.worktreeId ?? state.activeWorktreeId
+      const groupWorktreeId = findGroupAndWorktree(state.groupsByWorktree, groupId)?.worktreeId
+      if (splitDirection && !groupWorktreeId) {
+        throw closedSourcePaneError()
+      }
+      const worktreeId = groupWorktreeId ?? state.activeWorktreeId
       if (!worktreeId) {
         return
       }
@@ -185,16 +195,25 @@ export function createBrowserTabActions(
         // The registered path stages on the click; a cold runtime loads before staging.
         const createPairedBrowserTab =
           getRegisteredPairedBrowserTabCreator() ?? (await loadPairedBrowserTabCreator())
+        const latest = get()
+        if (split && !latest.groupsByWorktree[worktreeId]?.some((group) => group.id === groupId)) {
+          throw closedSourcePaneError()
+        }
+        const placement = resolveWebRuntimeBrowserClientTargetGroup(
+          latest,
+          { workspaceId: worktreeId, targetGroupId: groupId, split },
+          runtimeEnvironmentId
+        )
+        if (split && !placement.clientTargetGroupCreated) {
+          throw closedSourcePaneError()
+        }
         try {
           const created = await createPairedBrowserTab({
             worktreeId,
             environmentId: runtimeEnvironmentId,
             url: defaultUrl,
-            ...resolveWebRuntimeBrowserClientTargetGroup(
-              get(),
-              { workspaceId: worktreeId, targetGroupId: groupId, split },
-              runtimeEnvironmentId
-            )
+            ...placement,
+            ...(split ? { selectWorktree: false, stagedFocusAddressBar: true } : {})
           })
           if (created) {
             get().recordFeatureInteraction('browser-tab-created')

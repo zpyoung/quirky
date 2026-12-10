@@ -27,12 +27,12 @@ const store = {
 vi.mock('@/store', () => ({ useAppStore: { getState: () => store } }))
 vi.mock('@/lib/browser-uuid', () => ({ createBrowserUuid: () => 'creation-1' }))
 vi.mock('@/lib/ensure-hooks-confirmed', () => ({
-  ensureHooksConfirmed: vi.fn(),
+  ensureHooksApproved: vi.fn(),
   readAndConfirmRuntimeIssueCommand: vi.fn()
 }))
 vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
 
-import { ensureHooksConfirmed } from './ensure-hooks-confirmed'
+import { ensureHooksApproved } from './ensure-hooks-confirmed'
 import {
   runBackgroundWorktreeCreation,
   retryBackgroundWorktreeCreation
@@ -66,8 +66,11 @@ async function flushAsyncWorktreeCreation(): Promise<void> {
 
 describe('background script preparation', () => {
   it('shows preparation immediately and waits for trust before creating', async () => {
-    const trust = Promise.withResolvers<'run' | 'skip'>()
-    vi.mocked(ensureHooksConfirmed).mockReturnValueOnce(trust.promise)
+    const trust = Promise.withResolvers<{
+      decision: 'run' | 'skip'
+      approvedContentHash?: string
+    }>()
+    vi.mocked(ensureHooksApproved).mockReturnValueOnce(trust.promise)
     const approvedSetupHash = 'a'.repeat(64)
     const request = makeRequest({
       baseBranch: 'origin/main',
@@ -83,18 +86,17 @@ describe('background script preparation', () => {
       request
     })
     expect(store.createWorktree).not.toHaveBeenCalled()
-    expect(ensureHooksConfirmed).toHaveBeenCalledWith(
+    expect(ensureHooksApproved).toHaveBeenCalledWith(
       expect.any(Function),
       'repo-1',
       'setup',
       'ssh:remote-1',
       undefined,
       expect.any(Function),
-      { baseRef: 'origin/main', onApprovedHash: expect.any(Function) }
+      { baseRef: 'origin/main' }
     )
 
-    vi.mocked(ensureHooksConfirmed).mock.lastCall?.[6]?.onApprovedHash?.(approvedSetupHash)
-    trust.resolve('run')
+    trust.resolve({ decision: 'run', approvedContentHash: approvedSetupHash })
     await vi.waitFor(() => expect(store.createWorktree).toHaveBeenCalledOnce())
     expect(store.pendingWorktreeCreations['creation-1'].phase).toBe('fetching')
     expect(store.createWorktree.mock.calls[0]).toContainEqual(
@@ -103,18 +105,18 @@ describe('background script preparation', () => {
   })
 
   it('does not create after cancellation during slow script inspection', async () => {
-    const trust = Promise.withResolvers<'run' | 'skip'>()
-    vi.mocked(ensureHooksConfirmed).mockReturnValueOnce(trust.promise)
+    const trust = Promise.withResolvers<{ decision: 'run' | 'skip' }>()
+    vi.mocked(ensureHooksApproved).mockReturnValueOnce(trust.promise)
     runBackgroundWorktreeCreation(makeRequest({ hookPreparation: { executionHostId: 'local' } }))
 
     store.removePendingWorktreeCreation('creation-1')
-    trust.resolve('run')
+    trust.resolve({ decision: 'run' })
     await flushAsyncWorktreeCreation()
     expect(store.createWorktree).not.toHaveBeenCalled()
   })
 
   it('keeps refused scripts disabled when creating the worktree', async () => {
-    vi.mocked(ensureHooksConfirmed).mockResolvedValueOnce('skip')
+    vi.mocked(ensureHooksApproved).mockResolvedValueOnce({ decision: 'skip' })
     runBackgroundWorktreeCreation(
       makeRequest({
         setupDecision: 'run',
@@ -126,7 +128,7 @@ describe('background script preparation', () => {
   })
 
   it('retries failed preparation on the captured host', async () => {
-    vi.mocked(ensureHooksConfirmed).mockRejectedValueOnce(new Error('inspection failed'))
+    vi.mocked(ensureHooksApproved).mockRejectedValueOnce(new Error('inspection failed'))
     runBackgroundWorktreeCreation(
       makeRequest({ hookPreparation: { executionHostId: 'runtime:host-1' } })
     )
@@ -135,11 +137,11 @@ describe('background script preparation', () => {
     )
     expect(store.createWorktree).not.toHaveBeenCalled()
 
-    const trust = Promise.withResolvers<'run' | 'skip'>()
-    vi.mocked(ensureHooksConfirmed).mockReturnValueOnce(trust.promise)
+    const trust = Promise.withResolvers<{ decision: 'run' | 'skip' }>()
+    vi.mocked(ensureHooksApproved).mockReturnValueOnce(trust.promise)
     retryBackgroundWorktreeCreation('creation-1')
     expect(store.pendingWorktreeCreations['creation-1'].phase).toBe('preparing')
-    trust.resolve('run')
+    trust.resolve({ decision: 'run' })
     await vi.waitFor(() => expect(store.createWorktree).toHaveBeenCalledOnce())
   })
 })

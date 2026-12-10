@@ -1,5 +1,5 @@
 import type { CommandHandler } from '../dispatch'
-import { getOptionalStringFlag } from '../flags'
+import { getOptionalStringFlag, getPresentStringFlag } from '../flags'
 import { printResult } from '../format'
 import { RuntimeClientError } from '../runtime/types'
 import {
@@ -51,7 +51,9 @@ export function formatPairingOffer(offer: PairingCreateOfferResult): string {
       lines.push('', 'Or open it in a browser:', offer.webClientUrl)
     }
   }
-  lines.push('', `The client will connect to ${offer.endpoint}.`)
+  if (offer.endpoint) {
+    lines.push('', `The client will connect to ${offer.endpoint}.`)
+  }
   lines.push(
     'Treat the link like a password: it grants access to this Quirky. It expires if unused.'
   )
@@ -73,7 +75,7 @@ export const PAIR_HANDLERS: Record<string, CommandHandler> = {
       grantDesktopControl: flags.get('grant-desktop-control') === true,
       rotate: flags.get('rotate') === true
     }
-    const ttlSeconds = parsePairingTtlSeconds(getOptionalStringFlag(flags, 'ttl'))
+    const ttlSeconds = parsePairingTtlSeconds(getPresentStringFlag(flags, 'ttl'))
     if (ttlSeconds !== undefined) {
       params.ttlSeconds = ttlSeconds
     }

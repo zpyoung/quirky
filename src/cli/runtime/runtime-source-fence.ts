@@ -82,19 +82,32 @@ export class RuntimeSourceFence {
   }
 }
 
+function resolveEnvRuntimeSource(
+  env: Readonly<Record<string, string | undefined>>,
+  userDataPath: string
+): RuntimeSourceStamp | null {
+  let platformDefaultPath: string | null = null
+  try {
+    platformDefaultPath = getPlatformUserDataPath()
+  } catch {
+    // Why: no resolvable default means nothing can fall back to it.
+  }
+  return resolveFencedRuntimeSource(readRuntimeSourceStamp(env), userDataPath, platformDefaultPath)
+}
+
+export function isLaunchedByAnotherRuntime(
+  env: Readonly<Record<string, string | undefined>>,
+  userDataPath: string
+): boolean {
+  return readRuntimeSourceStamp(env) !== null && resolveEnvRuntimeSource(env, userDataPath) === null
+}
+
 export function createRuntimeSourceFence(
   env: Readonly<Record<string, string | undefined>>,
   userDataPath: string,
   probeTimeoutMs: number
 ): RuntimeSourceFence {
-  let platformDefaultPath: string | null = null
-  try {
-    platformDefaultPath = getPlatformUserDataPath()
-  } catch {
-    // Why: no resolvable default (Windows without APPDATA) means nothing can fall back to it.
-  }
-  return new RuntimeSourceFence(
-    resolveFencedRuntimeSource(readRuntimeSourceStamp(env), userDataPath, platformDefaultPath),
-    (metadata) => sendRequest<RuntimeStatus>(metadata, 'status.get', undefined, probeTimeoutMs)
+  return new RuntimeSourceFence(resolveEnvRuntimeSource(env, userDataPath), (metadata) =>
+    sendRequest<RuntimeStatus>(metadata, 'status.get', undefined, probeTimeoutMs)
   )
 }

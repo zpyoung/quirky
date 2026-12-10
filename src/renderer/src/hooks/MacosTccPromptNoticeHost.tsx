@@ -1,12 +1,23 @@
-import React from 'react'
-import { MacFolderAccessFixDialog } from '@/components/shared/MacFolderAccessFixDialog'
+import { Suspense } from 'react'
+import { lazyWithRetry } from '@/lib/lazy-with-retry'
+import { useMacFolderAccessFixStore } from '@/store/mac-folder-access-fix'
 import { useMacosTccPromptNotice } from './useMacosTccPromptNotice'
 import { useMacTccAttributionSeveredNotice } from './useMacTccAttributionSeveredNotice'
 
-export function MacosTccPromptNoticeHost(): React.JSX.Element {
+const MacFolderAccessFixDialog = lazyWithRetry(() =>
+  import('@/components/shared/MacFolderAccessFixDialog').then((module) => ({
+    default: module.MacFolderAccessFixDialog
+  }))
+)
+
+export function MacosTccPromptNoticeHost(): React.JSX.Element | null {
   useMacosTccPromptNotice()
   // Why: severed daemon attribution only showed in Settings (#13594); toast the remedy at launch/focus.
   useMacTccAttributionSeveredNotice()
-  // Why here: the folder-access toast raises this dialog, and both must outlive any one screen.
-  return <MacFolderAccessFixDialog />
+  const openScope = useMacFolderAccessFixStore((state) => state.openScope)
+  return openScope ? (
+    <Suspense fallback={null}>
+      <MacFolderAccessFixDialog />
+    </Suspense>
+  ) : null
 }

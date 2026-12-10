@@ -1,4 +1,6 @@
 import { releaseBrowserClientDownloadTransfersForPage } from '../browser-client-download-transfer-store'
+import { releaseBrowserClientPathDownloads } from '../browser-client-agent-file-transfers'
+import { getRuntimeBrowserPageRegistry } from '../runtime-browser-page-registry'
 import { BrowserHostLeaseRegistry } from './browser-host-lease-registry'
 import {
   retainRuntimeBrowserClientPageRecord,
@@ -15,6 +17,11 @@ export function getBrowserHostLeaseRegistry(
     registry = new BrowserHostLeaseRegistry({
       authorityRuntimeId: runtime.getRuntimeId(),
       onClientPageReleased: (browserPageId, pageHostGeneration) => {
+        releaseBrowserClientPathDownloads(
+          getRuntimeBrowserPageRegistry(runtime),
+          browserPageId,
+          pageHostGeneration
+        )
         void releaseBrowserClientDownloadTransfersForPage(
           runtime,
           browserPageId,

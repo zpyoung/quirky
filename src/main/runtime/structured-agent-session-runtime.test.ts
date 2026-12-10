@@ -13,6 +13,8 @@ import {
   JournalHostDatabase,
   journalDatabasePath
 } from '../native-chat/agent-session-journal/journal-host-database'
+import * as daemonProcessInspection from '../daemon/daemon-process-inspection'
+import * as relayConnection from '../provider-relay/connect-provider-relay-channel'
 import {
   createStructuredAgentSessionOwnerProbe,
   createStructuredAgentSessionOwnerProbes
@@ -119,6 +121,31 @@ describe('structured agent-session owner probe', () => {
       deps: { readEchoedSpawnToken: expect.any(Function) }
     })
     expect(result).toEqual({ outcome: 'pid-absent' })
+  })
+
+  it('preserves the lease of a missing relay while the provider’s process group survives', async () => {
+    vi.stubGlobal('process', Object.create(process, { type: { value: 'browser' } }))
+    const connect = vi.spyOn(relayConnection, 'connectProviderRelayChannel').mockResolvedValue(null)
+    const signal = vi.spyOn(daemonProcessInspection, 'inspectProcessSignal')
+    const probe = deadProbe()
+    const persisted = record({
+      ...OWNER,
+      relay: { relayId: 'r-1', daemonInstance: 'old-daemon', protocolVersion: 52 }
+    })
+    try {
+      const recover = createStructuredAgentSessionOwnerProbe(HOST_ID, probe)
+      signal.mockReturnValue('occupied')
+      expect(await recover(persisted)).toMatchObject({ outcome: 'indeterminate' })
+      expect(signal).toHaveBeenCalledWith(-OWNER.pid)
+      expect(probe).not.toHaveBeenCalled()
+
+      signal.mockReturnValue('missing')
+      expect(await recover(persisted)).toEqual({ outcome: 'pid-absent' })
+    } finally {
+      connect.mockRestore()
+      signal.mockRestore()
+      vi.unstubAllGlobals()
+    }
   })
 
   it('reads the process table once for many local owners', async () => {

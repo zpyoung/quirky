@@ -49,6 +49,10 @@ export function isRemoteBrowserPageMissingError(error: unknown): boolean {
   return isRemoteBrowserPageMissingCode(readErrorCode(error))
 }
 
+export function isRemoteBrowserInputOpenedDialogError(error: unknown): boolean {
+  return readErrorCode(error) === 'browser_dialog_opened'
+}
+
 // Why: restart retries must stop for failures the host cannot recover from on its own; anything
 // else is unproven and must keep retrying rather than strand the pane with a dead subscription.
 export function isPermanentRemoteBrowserStreamFailure(error: unknown): boolean {

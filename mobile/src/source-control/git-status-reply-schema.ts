@@ -84,6 +84,7 @@ export const gitStatusHostPayloadSchema = z.looseObject({
   conflictOperation: salvagedOptional('conflictOperation', gitConflictOperationSchema),
   branch: salvagedOptional('branch', z.string()),
   head: salvagedOptional('head', z.string()),
+  sourceControlAiEnabled: salvagedOptional('sourceControlAiEnabled', z.boolean()).optional(),
   upstreamStatus: salvagedOptional('upstreamStatus', gitUpstreamStatusSchema)
 })
 

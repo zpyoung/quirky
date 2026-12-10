@@ -222,12 +222,11 @@ describe('mobile RPC allowlist', () => {
     expect(missing).toEqual([])
   })
 
-  it('does not grant mobile credentials control over host updates', () => {
+  it('does not expose host rollback, recovery or lifecycle removal to phones', () => {
     const allowed = mobileRpcAllowlist()
     expect(
-      ['updater.getStatus', 'updater.check', 'updater.download', 'updater.install'].filter(
-        (method) => allowed.has(method)
-      )
+      ['managedServer.rollback', 'managedServer.recover', 'managedServer.stop', 'managedServer.forget']
+        .filter((method) => allowed.has(method))
     ).toEqual([])
   })
 
@@ -259,6 +258,7 @@ describe('mobile RPC allowlist', () => {
       'agentSession.commands',
       'agentSession.readSkillFile',
       'agentSession.history',
+      'agentSession.fork',
       'agentSession.currentRequests',
       'agentSession.subscribe',
       'agentSession.unsubscribe',

@@ -1,5 +1,6 @@
 import type { BrowserClientAutomationMethod } from '../../shared/browser-client-automation-protocol'
 import type { BrowserClientFileChannelTransport } from './browser-client-file-channel-transport'
+import type { BrowserDownloadClaim } from './browser-manager-download-creation'
 import type { BrowserClientPageGuestBinding } from './browser-client-page-guest-binding'
 import type { BrowserClientUploadStaging } from './browser-client-upload-staging'
 import type {
@@ -70,5 +71,9 @@ export type BrowserClientPageCommandExecutorDependencies = BrowserClientPageAuth
   // Why: remote-path uploads need the negotiated file channel; without both the command fails closed.
   fileChannel?: BrowserClientFileChannelTransport
   uploadStaging?: BrowserClientUploadStaging
+  claimRelayedDownload?(
+    guestWebContentsId: number,
+    transferId: string
+  ): Pick<BrowserDownloadClaim, 'started' | 'release'>
   maxPages?: number
 }

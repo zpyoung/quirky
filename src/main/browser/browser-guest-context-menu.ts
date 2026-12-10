@@ -1,12 +1,9 @@
 import { screen } from 'electron'
 import {
-  normalizeBrowserNavigationUrl,
-  normalizeExternalBrowserUrl,
-  redactKagiSessionToken
-} from '../../shared/browser-url'
+  isInjectedGuestContextMenu,
+  readGuestContextMenuTarget
+} from './browser-guest-context-menu-target'
 import type { BrowserContextMenuRequestedEvent } from '../../shared/browser-guest-events'
-import { readContextMenuSpelling } from '../window/editable-context-menu'
-import { readGuestNavigationState } from './browser-guest-navigation-state'
 import type { ResolveRenderer } from './browser-guest-renderer-target'
 
 export function setupGuestContextMenu(args: {
@@ -20,43 +17,14 @@ export function setupGuestContextMenu(args: {
     if (!renderer) {
       return
     }
-    // Why: redact the Kagi session token before pageUrl leaves main — the renderer pipes it into clipboard and shell.openExternal.
-    const pageUrl = redactKagiSessionToken(guest.getURL())
-    // Why: empty linkURL normalized would yield the truthy blank-page constant, showing "Open Link…" on every non-link right-click.
-    const rawLinkUrl = params.linkURL || ''
-    const linkUrl =
-      rawLinkUrl.length > 0
-        ? (normalizeExternalBrowserUrl(rawLinkUrl) ?? normalizeBrowserNavigationUrl(rawLinkUrl))
-        : null
+    const target = readGuestContextMenuTarget(guest, params)
     // Why: send both viewport and screen-cursor coords; screen cursor avoids coordinate-space mismatch, guest coords are the fallback.
     const cursor = screen.getCursorScreenPoint()
-    const navigationState = readGuestNavigationState(guest)
     renderer.send('browser:context-menu-requested', {
+      ...target,
       browserPageId: browserTabId,
-      x: params.x,
-      y: params.y,
       screenX: cursor.x,
-      screenY: cursor.y,
-      pageUrl,
-      linkUrl,
-      // Why: forward the native selection so the renderer can Copy it directly, bypassing pages that suppress copy via oncopy handlers.
-      selectionText: params.selectionText ?? '',
-      ...navigationState,
-      editable: params.isEditable
-        ? {
-            canUndo: params.editFlags.canUndo,
-            canRedo: params.editFlags.canRedo,
-            canCut: params.editFlags.canCut,
-            canCopy: params.editFlags.canCopy,
-            canPaste: params.editFlags.canPaste,
-            canSelectAll: params.editFlags.canSelectAll,
-            spelling: readContextMenuSpelling(params)
-          }
-        : null,
-      image:
-        params.mediaType === 'image' && params.srcURL
-          ? { url: params.srcURL, canCopy: params.hasImageContents }
-          : null
+      screenY: cursor.y
     } satisfies BrowserContextMenuRequestedEvent)
   }
 
@@ -76,6 +44,9 @@ export function setupGuestContextMenu(args: {
   }
 
   const contextMenuHandler = (_event: Electron.Event, params: Electron.ContextMenuParams): void => {
+    if (isInjectedGuestContextMenu(guest, params)) {
+      return
+    }
     handler(_event, params)
 
     removeDismissListener()

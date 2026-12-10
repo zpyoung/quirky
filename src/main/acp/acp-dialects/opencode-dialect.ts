@@ -41,5 +41,6 @@ function normalizeToolUpdate(update: ToolCallUpdate): ToolCallUpdate {
 }
 
 export const OPENCODE_ACP_DIALECT: AcpDialect = {
+  interactionModes: { default: 'build', plan: 'plan' },
   normalizeToolUpdate
 }

@@ -55,6 +55,22 @@
     "hideFromStripe": "バーから非表示",
     "shortcut": "ショートカット…",
     "leftStripe": "左のバー",
-    "rightStripe": "右のバー"
+    "rightStripe": "右のバー",
+    "account": "アカウント",
+    "reloadPanel": "再読み込み",
+    "noMatches": "一致する項目がありません",
+    "chooseProject": "プロジェクトを切り替え",
+    "chooseWorktree": "ワークツリーを切り替え",
+    "shortcutTitle": "{{tool}}のショートカット",
+    "shortcutDescription": "このツールを開閉するショートカットを割り当てます。",
+    "shortcutModifier": "Command、Control、Option のいずれかとキーを押してください。",
+    "shortcutConflict": "そのショートカットはすでに使われています。",
+    "removeShortcut": "ショートカットを削除",
+    "loops": {
+      "start": "ループを開始",
+      "unsupportedHost": "このホストはループの情報を提供していません。",
+      "empty": "実行中のループはありません",
+      "revealFailed": "ループのターミナルを開けませんでした。ループを選択して再試行してください。"
+    }
   }
 }

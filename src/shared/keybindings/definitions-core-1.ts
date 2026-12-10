@@ -185,6 +185,14 @@ export const KEYBINDING_DEFINITION_CORE_1: readonly KeybindingDefinition[] = [
     defaultBindings: platformBindings([])
   },
   {
+    id: 'view.plugins',
+    title: 'Open Plugins',
+    group: 'Global',
+    scope: 'global',
+    searchKeywords: ['shortcut', 'plugins', 'extensions', 'marketplace'],
+    defaultBindings: platformBindings(['Mod+Shift+X'])
+  },
+  {
     id: 'view.ledger',
     title: 'Open Issues',
     group: 'Global',

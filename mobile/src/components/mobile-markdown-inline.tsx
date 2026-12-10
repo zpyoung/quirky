@@ -1,6 +1,8 @@
 import type { PhrasingContent } from 'mdast'
 import { Fragment, type ReactNode } from 'react'
 import type { TextProps } from 'react-native'
+import { colors } from '../theme/mobile-theme'
+import { MobileMarkdownMath } from './MobileMarkdownMath'
 import { openExternalLink } from '../platform/external-link'
 import {
   detectFilePathSegments,
@@ -153,6 +155,26 @@ function renderPhrasing(
       return <Fragment key={key}>{renderClaimedTextRun(node.value, key, ctx, outer)}</Fragment>
     case 'break':
       return <Fragment key={key}>{'\n'}</Fragment>
+    case 'inlineMath':
+      return <MobileMarkdownMath key={key} source={node.value} />
+    case 'inlineTag': {
+      const tagStyle =
+        node.tag === 'kbd'
+          ? styles.inlineCode
+          : node.tag === 'mark'
+            ? { backgroundColor: colors.bgRaised }
+            : {
+                position: 'relative' as const,
+                top: node.tag === 'sup' ? -4 : 3,
+                fontSize: 10 * ctx.textScale
+              }
+      const style = [outer, tagStyle]
+      return (
+        <MarkdownText key={key} style={style}>
+          {renderInline(node.children, ctx, style, `${key}.`)}
+        </MarkdownText>
+      )
+    }
     case 'emphasis':
     case 'strong':
     case 'delete': {

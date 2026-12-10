@@ -1,8 +1,7 @@
 import type { Automation, AutomationRun, AutomationRunUsage } from '../../shared/automations-types'
 import type { Store } from '../persistence'
 import type { AutomationRunWriter } from './automation-run-writer'
-import type { ClaudeUsageStore } from '../claude-usage/store'
-import type { CodexUsageStore } from '../codex-usage/store'
+import type { AutomationUsageClient } from '../usage/usage-service-protocol'
 
 function createUnavailableAutomationUsage(
   collectedAt: number,
@@ -50,8 +49,8 @@ export async function collectAutomationRunUsage({
 }: {
   automation: Automation | undefined
   run: AutomationRun
-  claudeUsage: ClaudeUsageStore | null
-  codexUsage: CodexUsageStore | null
+  claudeUsage: AutomationUsageClient | null
+  codexUsage: AutomationUsageClient | null
 }): Promise<AutomationRunUsage> {
   const collectedAt = Date.now()
   const unavailable = (
@@ -109,8 +108,8 @@ export async function writeAutomationRunUsage(input: {
   store: Store
   runs: AutomationRunWriter
   run: AutomationRun
-  claudeUsage: ClaudeUsageStore | null
-  codexUsage: CodexUsageStore | null
+  claudeUsage: AutomationUsageClient | null
+  codexUsage: AutomationUsageClient | null
 }): Promise<AutomationRun> {
   const { store, run } = input
   const usage = await collectAutomationRunUsage({

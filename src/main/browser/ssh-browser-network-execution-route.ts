@@ -28,6 +28,9 @@ import {
 } from './browser-network-tunnel-proxy-selection'
 import type { BrowserNetworkTunnelSocket } from './browser-network-tunnel-stream-state'
 import { openExecutionRouteSocketAsDuplex } from './execution-route-socket-duplex'
+import { probeSsh2BrowserEgress, probeSystemSshBrowserEgress } from './ssh-browser-egress-probe'
+import { launchSshBrowserNetworkRelay } from './ssh-browser-network-relay-launch'
+import { attachSshBrowserNetworkRelay } from './ssh-browser-network-relay-tunnel'
 import { SystemSshSocksClientSocket } from './system-ssh-socks-client-socket'
 
 export type SshBrowserNetworkExecutionRouteDependencies = {
@@ -38,10 +41,17 @@ export type SshBrowserNetworkExecutionRouteDependencies = {
     connection: SshConnection,
     signal: AbortSignal
   ) => Promise<SystemSshDynamicForwardProcess>
+  launchHostRelay?: (connection: SshConnection, signal: AbortSignal) => Promise<ClientChannel>
   readHostProxyEnvironment?: (
     connection: SshConnection,
     signal: AbortSignal
   ) => Promise<Record<string, string>>
+}
+
+type EgressTransport = {
+  dialer: BrowserNetworkTunnelDialer
+  isValid: () => boolean
+  close?: () => void | Promise<void>
 }
 
 export async function resolveSshBrowserNetworkExecutionRoute(
@@ -54,6 +64,7 @@ export async function resolveSshBrowserNetworkExecutionRoute(
   }
   const authority: DirectSshAuthority = {
     targetId: host.targetId,
+    // SAFETY: provider epochs are validated by the captured SSH authority below.
     providerEpoch: host.providerEpoch as SshProviderEpoch,
     connectionGeneration: host.connectionGeneration
   }
@@ -65,102 +76,149 @@ export async function resolveSshBrowserNetworkExecutionRoute(
     throw new Error('browser_tunnel_execution_host_unavailable')
   }
   const invalidation = new AbortController()
+  const { signal } = invalidation
   const removeAuthorityAbort = dependencies.registerAuthorityAbort(authority, invalidation)
-  const abortFromContext = (): void => invalidation.abort()
-  context.signal?.addEventListener('abort', abortFromContext, { once: true })
-  const releaseInvalidation = (): void => {
-    context.signal?.removeEventListener('abort', abortFromContext)
-    removeAuthorityAbort()
-  }
+  const abort = (): void => invalidation.abort()
+  context.signal?.addEventListener('abort', abort, { once: true })
   if (context.signal?.aborted) {
-    releaseInvalidation()
-    throw new Error('browser_tunnel_execution_host_stale')
+    abort()
   }
-  if (!dependencies.isCurrentAuthority(authority)) {
-    releaseInvalidation()
-    throw new Error('browser_tunnel_execution_host_stale')
-  }
-  const hostProxyEnvironment = await loadHostProxyEnvironment(
-    (signal) =>
-      (dependencies.readHostProxyEnvironment ?? readSshHostProxyEnvironment)(connection, signal),
-    invalidation.signal
-  )
-  if (invalidation.signal.aborted) {
-    releaseInvalidation()
-    throw new Error('browser_tunnel_execution_host_stale')
-  }
-  if (!dependencies.isCurrentAuthority(authority)) {
-    releaseInvalidation()
-    throw new Error('browser_tunnel_execution_host_stale')
-  }
-  const base = {
-    key: browserNetworkExecutionHostKey(host),
-    authority,
-    connection,
-    invalidation,
-    releaseInvalidation,
-    dependencies,
-    // Destinations leave from the host, so the host's proxy applies, never this machine's Quirky setting.
-    selectProxy: (target: BrowserNetworkTunnelOpen) =>
-      selectBrowserNetworkTunnelProxy(target, null, hostProxyEnvironment())
+  const release = (): void => {
+    context.signal?.removeEventListener('abort', abort)
+    removeAuthorityAbort()
+    abort()
   }
   const client = connection.getClient()
-  if (client) {
-    return createSsh2ExecutionRoute(base, client)
+  const isCurrent = (): boolean =>
+    !signal.aborted &&
+    connection.getClient() === client &&
+    connection.getState().status === 'connected' &&
+    dependencies.connectionManager.getConnection(host.targetId) === connection &&
+    dependencies.isCurrentAuthority(authority)
+  let transport: EgressTransport | undefined
+  let forwardingBlocked = false
+  try {
+    if (!isCurrent()) {
+      throw new Error('browser_tunnel_execution_host_stale')
+    }
+    const hostProxyEnvironment = await loadHostProxyEnvironment(
+      (probeSignal) =>
+        (dependencies.readHostProxyEnvironment ?? readSshHostProxyEnvironment)(
+          connection,
+          probeSignal
+        ),
+      signal
+    )
+    if (!isCurrent()) {
+      throw new Error('browser_tunnel_execution_host_stale')
+    }
+    if (client) {
+      transport = { dialer: ssh2Dialer(client, isCurrent), isValid: isCurrent }
+      forwardingBlocked = (await probeSsh2BrowserEgress(client, signal)) === 'refused'
+    } else if (connection.usesSystemSshTransport()) {
+      const forward = await (dependencies.startDynamicForward ?? defaultStartDynamicForward)(
+        connection,
+        signal
+      )
+      transport = systemSshTransport(forward, abort)
+      forwardingBlocked = (await probeSystemSshBrowserEgress(forward, signal)) === 'refused'
+    } else {
+      throw new Error('browser_tunnel_execution_host_unavailable')
+    }
+    if (!isCurrent() || !transport.isValid()) {
+      throw new Error('browser_tunnel_execution_host_stale')
+    }
+    if (forwardingBlocked) {
+      const channel = await (dependencies.launchHostRelay ?? launchSshBrowserNetworkRelay)(
+        connection,
+        signal
+      ).catch(() => null)
+      if (channel) {
+        const forward = transport
+        transport = attachSshBrowserNetworkRelay(channel, abort)
+        await forward.close?.()
+        forwardingBlocked = false
+      }
+    }
+    if (!isCurrent() || !transport.isValid()) {
+      throw new Error('browser_tunnel_execution_host_stale')
+    }
+    return createRoute(browserNetworkExecutionHostKey(host), transport, {
+      signal,
+      isCurrent,
+      release,
+      forwardingBlocked,
+      selectProxy: (target) => selectBrowserNetworkTunnelProxy(target, null, hostProxyEnvironment())
+    })
+  } catch (error) {
+    release()
+    await transport?.close?.()
+    throw error
   }
-  if (!connection.usesSystemSshTransport()) {
-    releaseInvalidation()
-    throw new Error('browser_tunnel_execution_host_unavailable')
-  }
-  return createSystemSshExecutionRoute(base, dependencies.startDynamicForward)
 }
 
-type RouteBase = {
-  key: string
-  authority: DirectSshAuthority
-  connection: SshConnection
-  invalidation: AbortController
-  releaseInvalidation: () => void
-  dependencies: SshBrowserNetworkExecutionRouteDependencies
-  selectProxy: (target: BrowserNetworkTunnelOpen) => BrowserNetworkTunnelProxy
-}
-
-function createSsh2ExecutionRoute(
-  base: RouteBase,
-  client: SshClient
+function createRoute(
+  key: string,
+  transport: EgressTransport,
+  options: {
+    signal: AbortSignal
+    isCurrent: () => boolean
+    release: () => void
+    forwardingBlocked: boolean
+    selectProxy: (target: BrowserNetworkTunnelOpen) => BrowserNetworkTunnelProxy
+  }
 ): BrowserNetworkExecutionRoute {
   const sockets = new Set<BrowserNetworkTunnelSocket>()
+  const { promise: whenInvalidated, resolve } = Promise.withResolvers<void>()
+  options.signal.addEventListener('abort', () => resolve(), { once: true })
   let closed = false
-  const isValid = (): boolean =>
-    !closed &&
-    !base.invalidation.signal.aborted &&
-    base.connection.getClient() === client &&
-    base.connection.getState().status === 'connected' &&
-    base.dependencies.connectionManager.getConnection(base.authority.targetId) ===
-      base.connection &&
-    base.dependencies.isCurrentAuthority(base.authority)
-  const close = (): void => {
-    if (closed) {
-      return
+  const isValid = (): boolean => !closed && options.isCurrent() && transport.isValid()
+  return {
+    key,
+    forwardingBlocked: options.forwardingBlocked,
+    isValid,
+    whenInvalidated,
+    connect: (target) => {
+      if (!isValid()) {
+        const socket = new BrowserNetworkDeferredSocket()
+        queueMicrotask(() => socket.fail(new Error('browser_tunnel_execution_host_stale')))
+        return socket
+      }
+      const socket = connectThroughBrowserNetworkTunnelProxy(
+        target,
+        options.selectProxy(target),
+        transport.dialer
+      )
+      sockets.add(socket)
+      socket.on('close', () => sockets.delete(socket))
+      return socket
+    },
+    close: () => {
+      if (closed) {
+        return
+      }
+      closed = true
+      options.release()
+      for (const socket of sockets) {
+        socket.destroy()
+      }
+      sockets.clear()
+      return transport.close?.()
     }
-    closed = true
-    base.releaseInvalidation()
-    base.invalidation.abort()
-    for (const socket of sockets) {
-      socket.destroy()
-    }
-    sockets.clear()
   }
+}
+
+function ssh2Dialer(client: SshClient, isCurrent: () => boolean): BrowserNetworkTunnelDialer {
   const forwardOut = (target: BrowserNetworkTunnelOpen): Promise<ClientChannel> =>
     new Promise((resolve, reject) => {
-      if (!isValid()) {
+      if (!isCurrent()) {
         reject(new Error('browser_tunnel_execution_host_stale'))
         return
       }
       client.forwardOut('127.0.0.1', 0, target.host, target.port, (error, channel) => {
         if (error) {
           reject(error)
-        } else if (!isValid()) {
+        } else if (!isCurrent()) {
           channel.close()
           reject(new Error('browser_tunnel_execution_host_stale'))
         } else {
@@ -168,122 +226,54 @@ function createSsh2ExecutionRoute(
         }
       })
     })
-  const dialer: BrowserNetworkTunnelDialer = {
+  return {
     connect: (target) => {
       const socket = new BrowserNetworkDeferredSocket()
-      forwardOut(target).then(
+      void forwardOut(target).then(
         (channel) => socket.attach(channel),
-        (error: unknown) => socket.fail(asError(error))
+        (error: unknown) => socket.fail(error instanceof Error ? error : new Error(String(error)))
       )
       return socket
     },
     openTransport: forwardOut
   }
-  return {
-    key: base.key,
-    isValid,
-    whenInvalidated: abortPromise(base.invalidation.signal),
-    connect: (target) => track(sockets, connectFromHost(base, dialer, target)),
-    close
-  }
 }
 
-async function createSystemSshExecutionRoute(
-  base: RouteBase,
-  startDynamicForward: SshBrowserNetworkExecutionRouteDependencies['startDynamicForward'] = defaultStartDynamicForward
-): Promise<BrowserNetworkExecutionRoute> {
-  let forward: SystemSshDynamicForwardProcess
-  try {
-    forward = await startDynamicForward(base.connection, base.invalidation.signal)
-  } catch (error) {
-    base.releaseInvalidation()
-    base.invalidation.abort()
-    throw error
-  }
-  const sockets = new Set<BrowserNetworkTunnelSocket>()
-  let closed = false
-  const isValid = (): boolean =>
-    !closed &&
-    !base.invalidation.signal.aborted &&
-    forward.process.exitCode === null &&
-    forward.process.signalCode === null &&
-    base.connection.getState().status === 'connected' &&
-    base.dependencies.connectionManager.getConnection(base.authority.targetId) ===
-      base.connection &&
-    base.dependencies.isCurrentAuthority(base.authority)
+function systemSshTransport(
+  forward: SystemSshDynamicForwardProcess,
+  onExit: () => void
+): EgressTransport {
   const forwardTo = (target: BrowserNetworkTunnelOpen): SystemSshSocksClientSocket =>
     new SystemSshSocksClientSocket(target, (signal) =>
       openConnectedSocket({ host: '127.0.0.1', port: forward.localPort }, signal)
     )
-  const dialer: BrowserNetworkTunnelDialer = {
-    connect: forwardTo,
-    openTransport: (endpoint, signal) => {
-      const socket = forwardTo(endpoint)
-      signal.addEventListener('abort', () => socket.destroy(), { once: true })
-      return openExecutionRouteSocketAsDuplex(socket)
-    }
-  }
-  const onExit = (): void => base.invalidation.abort()
-  const onError = (): void => base.invalidation.abort()
   forward.process.once('exit', onExit)
-  forward.process.once('error', onError)
-  if (!isValid()) {
-    forward.process.off('exit', onExit)
-    forward.process.off('error', onError)
-    forward.dispose()
-    await forward.close()
-    base.releaseInvalidation()
-    throw new Error('browser_tunnel_execution_host_stale')
-  }
-  const close = async (): Promise<void> => {
-    if (closed) {
-      return
-    }
-    closed = true
-    base.releaseInvalidation()
-    base.invalidation.abort()
-    forward.process.off('exit', onExit)
-    forward.process.off('error', onError)
-    for (const socket of sockets) {
-      socket.destroy()
-    }
-    sockets.clear()
-    forward.dispose()
-    await forward.close()
-  }
+  forward.process.once('error', onExit)
   return {
-    key: base.key,
-    isValid,
-    whenInvalidated: abortPromise(base.invalidation.signal),
-    connect: (target) => {
-      if (!isValid()) {
-        // A bare destroy reaches the session as a pre-connect close; its siblings all fail loudly.
-        const socket = new BrowserNetworkDeferredSocket()
-        queueMicrotask(() => socket.fail(new Error('browser_tunnel_execution_host_stale')))
-        return socket
+    isValid: () => forward.process.exitCode === null && forward.process.signalCode === null,
+    dialer: {
+      connect: forwardTo,
+      openTransport: async (endpoint, signal) => {
+        signal.throwIfAborted()
+        const socket = forwardTo(endpoint)
+        const abandon = (): void => {
+          socket.destroy()
+        }
+        signal.addEventListener('abort', abandon, { once: true })
+        try {
+          return await openExecutionRouteSocketAsDuplex(socket)
+        } finally {
+          signal.removeEventListener('abort', abandon)
+        }
       }
-      return track(sockets, connectFromHost(base, dialer, target))
     },
-    close
+    close: async () => {
+      forward.process.off('exit', onExit)
+      forward.process.off('error', onExit)
+      forward.dispose()
+      await forward.close()
+    }
   }
-}
-
-/** Dials from the host through its proxy, so a host that only reaches the internet that way still browses. */
-function connectFromHost(
-  base: RouteBase,
-  dialer: BrowserNetworkTunnelDialer,
-  target: BrowserNetworkTunnelOpen
-): BrowserNetworkTunnelSocket {
-  return connectThroughBrowserNetworkTunnelProxy(target, base.selectProxy(target), dialer)
-}
-
-function track(
-  sockets: Set<BrowserNetworkTunnelSocket>,
-  socket: BrowserNetworkTunnelSocket
-): BrowserNetworkTunnelSocket {
-  sockets.add(socket)
-  socket.on('close', () => sockets.delete(socket))
-  return socket
 }
 
 function defaultStartDynamicForward(
@@ -292,18 +282,7 @@ function defaultStartDynamicForward(
 ): Promise<SystemSshDynamicForwardProcess> {
   return startSystemSshDynamicForwardProcess(
     connection.getTarget(),
-    connection.getSystemSshBuildArgsOptions(),
+    { ...connection.getSystemSshBuildArgsOptions(), logChannelFailures: true },
     signal
   )
-}
-
-function abortPromise(signal: AbortSignal): Promise<void> {
-  if (signal.aborted) {
-    return Promise.resolve()
-  }
-  return new Promise((resolve) => signal.addEventListener('abort', () => resolve(), { once: true }))
-}
-
-function asError(error: unknown): Error {
-  return error instanceof Error ? error : new Error(String(error))
 }

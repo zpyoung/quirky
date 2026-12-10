@@ -1,5 +1,6 @@
 import React, { useRef } from 'react'
 import { Search, X } from 'lucide-react'
+import { useRailPageMode } from '@/components/rail-page/rail-page-mode'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { translate } from '@/i18n/i18n'
@@ -31,6 +32,7 @@ export function AutomationListSearchField({
   className
 }: AutomationListSearchFieldProps): React.JSX.Element {
   const inputRef = useRef<HTMLInputElement>(null)
+  const railPage = useRailPageMode()
   const hasText = query !== ''
   const tooLargeMessage = isTooLarge
     ? translate(
@@ -45,7 +47,7 @@ export function AutomationListSearchField({
       <Input
         ref={inputRef}
         type="text"
-        autoFocus
+        autoFocus={!railPage}
         value={query}
         aria-label={translate(
           'auto.components.automations.AutomationListSearchField.label',

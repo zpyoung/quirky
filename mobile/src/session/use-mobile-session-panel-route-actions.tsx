@@ -266,7 +266,9 @@ export function useMobileSessionPanelRouteActions(scope: MobileSessionPresentati
     repoContextLoaded: prRepoContextLoaded,
     hostedChecksSupported: prIsGithubRepo
   })
-  const showHeaderMoreButton = showAgentSessionHistoryAction || showChecksAction
+  const showFolderSourceControlAction = isFolderWorkspaceRoute && !isFloatingWorkspaceRoute
+  const showHeaderMoreButton =
+    showAgentSessionHistoryAction || showChecksAction || showFolderSourceControlAction
   const createTabBusy = creating || creatingBrowser || creatingMarkdown
   return {
     createTabAgentActions,
@@ -278,6 +280,7 @@ export function useMobileSessionPanelRouteActions(scope: MobileSessionPresentati
     openAgentSessionHistory,
     showAgentSessionHistoryAction,
     showChecksAction,
+    showFolderSourceControlAction,
     showHeaderMoreButton,
     createTabBusy
   }

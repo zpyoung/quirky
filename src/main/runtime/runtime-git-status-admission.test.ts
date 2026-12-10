@@ -31,6 +31,7 @@ describe('runtime git status admission', () => {
       return { entries: [], conflictOperation: 'none' }
     })
     const commands = new RuntimeGitStatusCommands({
+      getRuntimeSettings: () => ({}),
       resolveRuntimeGitTarget: async () => ({
         worktree: { path: '/workspace/feature' },
         executionHostId: 'local'

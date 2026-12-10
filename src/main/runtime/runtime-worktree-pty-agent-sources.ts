@@ -62,6 +62,7 @@ export function collectRuntimeWorktreePtyAgentSources(args: {
       ptyId: entry.terminalHandle
         ? args.connectedPtyEvidence.ptyIdByTerminalHandle.get(entry.terminalHandle)
         : undefined,
+      terminalHandle: entry.terminalHandle,
       tabId: entry.tabId,
       worktreeId: entry.worktreeId,
       connectionId: entry.connectionId,
@@ -110,7 +111,12 @@ export function collectRuntimeWorktreePtyAgentSources(args: {
       continue
     }
     const worktreeId = mirroredWorktreeId ?? source.worktreeId
-    sources.push({ ...source, tabId, worktreeId, ...(hasLivePty ? { hasLivePty: true } : {}) })
+    sources.push({
+      ...source,
+      tabId,
+      worktreeId,
+      ...(source.structuredHost === undefined && hasLivePty ? { hasLivePty: true } : {})
+    })
   }
   return sources
 }

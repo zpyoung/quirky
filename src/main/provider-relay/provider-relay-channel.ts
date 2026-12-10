@@ -49,7 +49,8 @@ export class ProviderRelayChannel {
     readonly protocolVersion: number,
     readonly daemonInstance: string,
     readonly supportsKeptSpawns = false,
-    readonly supportsAcpPrompt = false
+    readonly supportsAcpPrompt = false,
+    private readonly releaseNewer?: () => void
   ) {
     this.stopEvents = client.onEvent((event) => {
       if (isProviderRelayEvent(event)) {
@@ -76,6 +77,9 @@ export class ProviderRelayChannel {
     chatKey: string,
     signal?: AbortSignal
   ): Promise<ProviderRelaySpawnResult> {
+    if (this.releaseNewer) {
+      throw new DaemonProtocolError('A newer daemon only reconnects existing chats')
+    }
     const launch = { spec, chatKey }
     try {
       return await this.request<ProviderRelaySpawnResult>(
@@ -244,7 +248,11 @@ export class ProviderRelayChannel {
   }
 
   private invalidate(): void {
+    if (this.disconnected) {
+      return
+    }
     this.disconnected = true
+    this.releaseNewer?.()
     const bindings = this.bindings
     this.bindings = new Map()
     this.attachedIds.clear()

@@ -30,6 +30,7 @@ vi.mock('./popup-origin-bar-window', () => ({
   openPopupWithOriginBar: mocks.openPopupWithOriginBarMock
 }))
 vi.mock('./browser-process-user-agent', () => ({
+  isBrowserProcessUserAgentInitialized: () => true,
   getBrowserProcessUserAgentIdentity: () => ({ mode: 'clean', userAgent: mocks.processUserAgent })
 }))
 

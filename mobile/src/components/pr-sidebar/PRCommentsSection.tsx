@@ -236,7 +236,7 @@ export function PRCommentsSection({
   )
 }
 
-function CommentGroupView({
+export function CommentGroupView({
   group,
   actions,
   now

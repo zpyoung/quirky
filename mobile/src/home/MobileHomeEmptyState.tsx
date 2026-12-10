@@ -3,6 +3,7 @@ import { Pressable, ScrollView, Text, View } from 'react-native'
 import { colors, radii, spacing } from '../theme/mobile-theme'
 import { themedStyleSheet } from '../theme/themed-styles'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { useMobileTranslation } from '../i18n/use-mobile-translation'
 
 const ONBOARDING_STEPS = [
   {
@@ -26,6 +27,7 @@ export function MobileHomeEmptyState(props: {
   onPairDesktop: () => void
 }) {
   useMobileColorScheme()
+  const t = useMobileTranslation()
   // Scrolls because a phone in landscape is shorter than the hero and the steps together.
   return (
     <ScrollView
@@ -40,14 +42,18 @@ export function MobileHomeEmptyState(props: {
       ]}
     >
       <View style={styles.emptyHero}>
-        <Text style={styles.emptyTitle}>Connect your desktop</Text>
+        <Text style={styles.emptyTitle}>
+          {t('home.emptyState.connectComputer', 'Connect your desktop')}
+        </Text>
         <Text style={styles.emptyBody}>
           Pair with Quirky on your computer to check on your agents, jump into any terminal, and
           drive work from your phone.
         </Text>
         <Pressable style={styles.primaryButton} onPress={props.onPairDesktop}>
           <QrCode size={17} color={colors.bgBase} />
-          <Text style={styles.primaryButtonText}>Pair Desktop</Text>
+          <Text style={styles.primaryButtonText}>
+            {t('home.computers.pairComputer', 'Connect computer')}
+          </Text>
         </Pressable>
       </View>
       <View style={styles.stepsSection}>

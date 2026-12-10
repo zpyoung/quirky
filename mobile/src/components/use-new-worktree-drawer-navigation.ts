@@ -9,6 +9,7 @@ export type NewWorktreeDrawerView =
   | 'project'
   | 'runTarget'
   | 'agent'
+  | 'addProject'
   | 'trust'
   | 'groupWorkspace'
 

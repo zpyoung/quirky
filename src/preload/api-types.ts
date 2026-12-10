@@ -33,6 +33,7 @@ import type { CliApi } from './api/cli-install-api'
 import type { CrashReportsApi } from './api/crash-report-api'
 import type { DashboardApi, TerminalPreviewApi } from './api/dashboard-api'
 import type { DocPreviewApi } from './api/doc-preview-api'
+import type { LocalArtifactsApi } from '../shared/local-artifacts'
 import type { EmulatorApi } from './api/emulator-api'
 import type { EphemeralVmApi } from './api/ephemeral-vm-api'
 import type { ExportApi, FilesystemApi } from './api/filesystem-api'
@@ -72,6 +73,7 @@ type ImportFromOrcaApi = {
   detect: () => Promise<ImportDetectResult>
   run: (args: { mode: ImportFromOrcaMode }) => Promise<ImportReport>
 }
+import type { QuirkyUninstallApi } from './api/quirky-uninstall/quirky-uninstall-api'
 import type { ShellApi } from './api/shell-api'
 import type { SpeechApi } from './api/speech/speech-api'
 import type { SshApi } from './api/ssh-api'
@@ -132,6 +134,7 @@ export type PreloadApi = {
   localhostWorktreeLabels: LocalhostWorktreeLabelsApi
   keybindings: KeybindingsApi
   importFromOrca: ImportFromOrcaApi
+  quirkyUninstall: QuirkyUninstallApi
   codexAccounts: CodexAccountsApi
   claudeAccounts: ClaudeAccountsApi
   cli: CliApi
@@ -156,6 +159,7 @@ export type PreloadApi = {
   updater: UpdaterApi
   notebook: FilesystemApi['notebook']
   docPreview: DocPreviewApi['docPreview']
+  localArtifacts: LocalArtifactsApi
   stats: StatsApi
   memory: MemoryApi
   claudeUsage: ClaudeUsageApi

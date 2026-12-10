@@ -11957,6 +11957,7 @@
         {
           "complete": "github.mergePR#1",
           "params": {
+            "expectedHeadSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
             "method": "squash",
             "prNumber": 12,
             "repo": "id:repo-1"

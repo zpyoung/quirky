@@ -52,10 +52,7 @@ vi.mock('../stats/collector', () => ({ StatsCollector: class {} }))
 vi.mock('../stats/agent-session-transition-recorder', () => ({
   AgentSessionTransitionRecorder: class {}
 }))
-vi.mock('../claude-usage/store', () => ({ ClaudeUsageStore: class {} }))
-vi.mock('../codex-usage/store', () => ({ CodexUsageStore: class {} }))
-vi.mock('../opencode-usage/store', () => ({ OpenCodeUsageStore: class {} }))
-vi.mock('../muse-usage/store', () => ({ MuseUsageStore: class {} }))
+vi.mock('../usage/usage-process-supervisor', () => ({ superviseUsageProcess: vi.fn() }))
 vi.mock('../repo-maintenance-idle-gate', () => ({
   installRepoMaintenanceIdleGate: () => () => {}
 }))
@@ -64,7 +61,7 @@ const { mainProcessState } = await import('./main-process-state')
 const { initializeMainProcessObservers } = await import('./main-process-observers')
 
 describe('main thread hang breadcrumb', () => {
-  it('is recorded after the trace sink exists, so the trace keeps it', () => {
+  it('is recorded after the trace sink exists, so the trace keeps it', async () => {
     profilePath = mkdtempSync(join(tmpdir(), 'observer-hang-'))
     const markerPath = hangDetectionMarkerPath(profilePath)
     writeHangDetectionMarker(`${markerPath}.previous`, {
@@ -75,6 +72,13 @@ describe('main thread hang breadcrumb', () => {
     })
     Object.assign(mainProcessState, {
       store: { getSettings: () => ({}) },
+      usageBootstrap: {
+        protocol: 1,
+        userDataPath: profilePath,
+        appPath: profilePath,
+        version: 'test',
+        isPackaged: false
+      },
       hangDetection: {
         detectedAt: 1,
         parentPid: 9536,
@@ -84,7 +88,7 @@ describe('main thread hang breadcrumb', () => {
     })
 
     try {
-      initializeMainProcessObservers()
+      await initializeMainProcessObservers()
 
       expect(events).toEqual([
         'observability',

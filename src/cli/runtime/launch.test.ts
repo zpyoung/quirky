@@ -829,7 +829,7 @@ describe('launchQuirkyApp', () => {
       )
       expect(spawnMock).toHaveBeenCalledWith(
         executable,
-        ['--no-sandbox', PIN_PROFILE],
+        ['--no-sandbox', '--quirky-background-open', PIN_PROFILE],
         expect.objectContaining({
           detached: true,
           stdio: 'ignore',

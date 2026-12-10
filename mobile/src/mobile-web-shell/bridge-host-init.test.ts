@@ -54,6 +54,7 @@ describe('init and state', () => {
           'externalNavigation',
           'native.clipboard.write',
           'native.clipboard.read',
+          'native.link.open',
           'native.media.pick',
           'native.media.read',
           'native.media.release',
@@ -64,7 +65,8 @@ describe('init and state', () => {
           'native.speech.act',
           'native.storage.read',
           'native.store.row',
-          'native.pdf.view'
+          'native.pdf.view',
+          'native.file.handoff'
         ]
       },
       route: ROUTE,

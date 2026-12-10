@@ -29,6 +29,7 @@ vi.mock('react-native-safe-area-context', () => ({
 vi.mock('./layout/side-safe-area', () => ({
   SideSafeArea: ({ children }: { children: unknown }) => children
 }))
+vi.mock('./host-screen/MobileComputerManagement', () => ({ MobileComputerManagement: () => null }))
 
 vi.mock('expo-router', () => ({
   useLocalSearchParams: () => ({ hostId: 'host-1' }),

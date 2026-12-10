@@ -5,7 +5,6 @@ import type { BrowserError } from './cdp-bridge'
 // Why: must exceed agent-browser's internal timeouts (goto 30s, wait 60s) so the bridge never kills a command before its own timeout fires.
 export const EXEC_TIMEOUT_MS = 90_000
 export const CONSECUTIVE_TIMEOUT_LIMIT = 3
-export const WAIT_PROCESS_TIMEOUT_GRACE_MS = 1_000
 export const STALE_SESSION_CLOSE_TIMEOUT_MS = 3_000
 export const AGENT_BROWSER_EXIT_DRAIN_MS = 500
 // Why separate from EXEC_TIMEOUT_MS: a close is a member of the 20s will-quit barrier and must finish well inside it.
@@ -28,6 +27,9 @@ export type SessionState = {
   // Why: verify the tab is alive at execution time, not just enqueue time — queue delay can destroy it in between.
   webContentsId: number
   activeProcess: ChildProcess | null
+  // agent-browser keeps the `snapshot --delta` baseline in this session's daemon.
+  hasDeltaBaseline?: boolean
+  clearChildFrameNavListener?: () => void
 }
 
 export type QueuedCommand = {
@@ -53,13 +55,24 @@ export type AgentBrowserExecOptions = {
   envOverrides?: NodeJS.ProcessEnv
   timeoutMs?: number
   timeoutError?: BrowserError
+  /** The caller owns stdin, so the command goes as argv; only for Quirky-authored tokens. */
   stdinText?: string
+  /** Send tokens as argv so global options apply; only for Quirky-authored or raw CLI tokens. */
+  cliArgv?: boolean
 }
 
 export type EnqueueTargetedCommandOptions = {
   ensureSession?: boolean
+  /** Page actions report what they caused when an agent runs them. */
+  reportEffects?: boolean
+  // Agent or remote input must not raise the OS file picker. Upload catches the picker itself, and
+  // actions without user activation cannot open one.
+  blockFileChooser?: boolean
   // Why: text-mutating commands must never fall back to the global tab (may be a worktree the user is viewing).
   requireScopedTarget?: boolean
+  // Element arguments that may be snapshot refs.
+  elements?: readonly (string | undefined)[]
+  rawPassthrough?: boolean
 }
 
 export type AgentBrowserBridgeOptions = {

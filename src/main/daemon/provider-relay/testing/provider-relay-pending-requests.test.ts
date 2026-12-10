@@ -39,6 +39,59 @@ describe('provider relay pending requests', () => {
     rmSync(dir, { recursive: true, force: true })
   })
 
+  it('keeps the relay and its tail until the exited supervisor’s provider group is gone', async () => {
+    const { managed, stdout, exit } = fakeManaged()
+    const sweep = Promise.withResolvers<void>()
+    let groupGone = false
+    const relay = new ProviderRelay({
+      relayId: 'r-group',
+      chatKey: 'chat',
+      exclusiveSessionId: 'session-1',
+      managed,
+      exitProof: { groupSwept: sweep.promise, groupGone: () => groupGone },
+      spoolPath: join(dir, 'r-group.ndjson'),
+      onSettled: () => {},
+      onDetached: () => {}
+    })
+    const socket = new PassThrough()
+    const frames: unknown[] = []
+    const parser = createNdjsonParser((frame) => frames.push(frame))
+    socket.setEncoding('utf8').on('data', (chunk: string) => parser.feed(chunk))
+    try {
+      relay.markSpawned(123)
+      await relay.attach('app', { socket }, 0)
+      exit()
+      stdout.end('final output\n')
+      await tick()
+      await relay.close()
+      expect(relay.info()).toMatchObject({ pid: 123, exit: null, nextSeq: 2 })
+      expect(relay.blocksNewProvider('session-1')).toBe(true)
+      expect(frames).toEqual([
+        {
+          type: 'event',
+          event: 'relayData',
+          sessionId: 'r-group',
+          payload: { seq: 1, line: 'final output' }
+        }
+      ])
+      groupGone = true
+      sweep.resolve()
+      await tick()
+      expect(relay.info().exit).toEqual({ code: 0, signal: null })
+      expect(relay.blocksNewProvider('session-1')).toBe(false)
+      expect(frames[1]).toEqual({
+        type: 'event',
+        event: 'relayExit',
+        sessionId: 'r-group',
+        payload: { code: 0, signal: null }
+      })
+      await relay.close()
+      expect(frames).toHaveLength(2)
+    } finally {
+      await relay.dispose()
+    }
+  })
+
   it('keeps an unanswered agent request through a spool ack and reattach, until the client answers it', async () => {
     const { managed, stdout } = fakeManaged()
     const relay = new ProviderRelay({

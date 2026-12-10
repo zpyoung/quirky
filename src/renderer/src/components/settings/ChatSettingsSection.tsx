@@ -7,19 +7,20 @@ import { ChatNamingSetting } from './ChatNamingSetting'
 import { NativeChatInlineVisualsSetting } from './NativeChatInlineVisualsSetting'
 import { NativeChatProvidersSetting } from './NativeChatProvidersSetting'
 import { NewChatEngineSetting } from './NewChatEngineSetting'
+import { SettingsGroup } from './SettingsGroup'
 import { SettingsSection } from './SettingsSection'
-import { SettingsSubsectionHeader } from './SettingsFormControls'
 import { matchesSettingsSearch } from './settings-search'
 import type { GlobalSettings } from '../../../../shared/global-settings-types'
 import type { SourceControlAiSettingsPatch } from '../../../../shared/source-control-ai-types'
 import type { SettingsSearchEntry } from './settings-search'
 import { useAppStore } from '../../store'
-import { Card, CardContent } from '../ui/card'
 import { getChatAppearanceSearchEntries } from './chat-appearance-search'
 import { getChatBehaviorTitle } from './chat-behavior-search'
+import type { SettingsHostScope } from './settings-host-scope'
 
 export function ChatSettingsSection({
   settings,
+  hostScope,
   updateSettings,
   writeSourceControlAiSettings,
   onChatPromptDirtyChange,
@@ -30,6 +31,7 @@ export function ChatSettingsSection({
   isMounted
 }: {
   settings: GlobalSettings
+  hostScope: SettingsHostScope
   updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
   writeSourceControlAiSettings: (patch: SourceControlAiSettingsPatch) => Promise<void>
   onChatPromptDirtyChange?: (dirty: boolean) => void
@@ -61,26 +63,20 @@ export function ChatSettingsSection({
       description={translate('settings.chat.description', 'Choose how chats look and behave.')}
       searchEntries={searchEntries}
       forceVisible={hasUnsavedChatPromptChanges}
-      bodyClassName="rounded-none border-0 bg-transparent p-0 shadow-none"
     >
       {isMounted ? (
         <div className="space-y-5">
           {matchesSettingsSearch(query, [{ title }, ...getChatAppearanceSearchEntries()]) ? (
-            <section id="chat-appearance" className="space-y-3">
-              <SettingsSubsectionHeader title={appearanceTitle} />
-              <Card>
-                <CardContent>
-                  <AppearanceChatSection
-                    settings={settings}
-                    updateSettings={updateSettings}
-                    forceVisiblePrimary={matchesSettingsSearch(query, [
-                      { title },
-                      { title: appearanceTitle }
-                    ])}
-                  />
-                </CardContent>
-              </Card>
-            </section>
+            <SettingsGroup id="chat-appearance" title={appearanceTitle} bodyClassName="py-4">
+              <AppearanceChatSection
+                settings={settings}
+                updateSettings={updateSettings}
+                forceVisiblePrimary={matchesSettingsSearch(query, [
+                  { title },
+                  { title: appearanceTitle }
+                ])}
+              />
+            </SettingsGroup>
           ) : null}
           {showDesktopOnlySettings ? (
             <NewChatEngineSetting
@@ -112,6 +108,7 @@ export function ChatSettingsSection({
             <ChatNamingSetting
               key={chatPromptDiscardSignal}
               settings={settings}
+              hostScope={hostScope}
               updateSettings={updateSettings}
               writeSourceControlAiSettings={writeSourceControlAiSettings}
               onDirtyChange={(dirty) => reportUnsaved('names', dirty)}

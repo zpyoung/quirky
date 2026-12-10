@@ -19,7 +19,13 @@ import {
   mediaNameResultSchema
 } from './bridge-media-verbs'
 import { PAGE_STORAGE_MAX_KEY_CHARS } from '../page-storage-keys'
-import { mobileFileMediaMime, PDF_MIME_TYPE } from '../../files/mobile-file-media'
+import { BRIDGE_EXTERNAL_LINK_GRANT } from './bridge-frame-fields'
+import { BRIDGE_MAX_EXTERNAL_LINK_CHARS } from './bridge-caps'
+import {
+  mobileFileMediaMime,
+  mobileOfficeDocumentMime,
+  PDF_MIME_TYPE
+} from '../../files/mobile-file-media'
 import {
   BRIDGE_DEVICE_ROW_VERB,
   deviceRowParamsSchema,
@@ -48,6 +54,7 @@ export const BRIDGE_NATIVE_METHOD_PREFIX = 'native.'
 export const BRIDGE_NATIVE_VERB_NAMES = [
   'native.clipboard.write',
   'native.clipboard.read',
+  'native.link.open',
   'native.media.pick',
   'native.media.read',
   'native.media.release',
@@ -58,7 +65,8 @@ export const BRIDGE_NATIVE_VERB_NAMES = [
   BRIDGE_SPEECH_VERB,
   'native.storage.read',
   BRIDGE_DEVICE_ROW_VERB,
-  'native.pdf.view'
+  'native.pdf.view',
+  'native.file.handoff'
 ] as const
 
 export type BridgeNativeVerb = (typeof BRIDGE_NATIVE_VERB_NAMES)[number]
@@ -110,6 +118,11 @@ export const storageReadParamsSchema = z.strictObject({
 })
 export const storageReadResultSchema = z.strictObject({ value: z.string().nullable() })
 
+export const linkOpenParamsSchema = z.strictObject({
+  url: z.string().min(1).max(BRIDGE_MAX_EXTERNAL_LINK_CHARS)
+})
+export const linkOpenResultSchema = z.strictObject({ opened: z.boolean() })
+
 // The shell downloads the file itself; page bytes would need staging verbs and exceed the frame cap.
 // Bridge requests cannot be cancelled, so a preview the user left sends cancel; one verb keeps routes within the grant ceiling.
 export const pdfViewParamsSchema = z.discriminatedUnion('action', [
@@ -128,6 +141,34 @@ export type BridgePdfOpenParams = Omit<
   'action'
 >
 
+export const fileHandoffParamsSchema = z
+  .discriminatedUnion('action', [
+    z.strictObject({
+      action: z.enum(['open', 'share']),
+      worktreeId: z.string().min(1),
+      relativePath: z
+        .string()
+        .min(1)
+        .refine(
+          (path) =>
+            !path.includes('\\') &&
+            !path.includes('\0') &&
+            path.split('/').every((part) => part && part !== '.' && part !== '..')
+        ),
+      executionHost: z.templateLiteral(['runtime:', z.string().min(1)]).optional()
+    }),
+    z.strictObject({ action: z.literal('cancel') })
+  ])
+  .refine(
+    (request) =>
+      request.action !== 'open' || mobileOfficeDocumentMime(request.relativePath) !== null
+  )
+
+export type BridgeFileHandoffParams = Exclude<
+  z.infer<typeof fileHandoffParamsSchema>,
+  { action: 'cancel' }
+>
+
 export const BRIDGE_NATIVE_VERBS: Readonly<Record<BridgeNativeVerb, BridgeNativeVerbSpec>> = {
   'native.clipboard.write': {
     params: clipboardWriteParamsSchema,
@@ -137,6 +178,7 @@ export const BRIDGE_NATIVE_VERBS: Readonly<Record<BridgeNativeVerb, BridgeNative
     params: clipboardReadParamsSchema,
     result: clipboardReadResultSchema
   },
+  'native.link.open': { params: linkOpenParamsSchema, result: linkOpenResultSchema },
   // The staged-handle trio. Their shapes live beside each other in `bridge-media-verbs.ts`: the
   // three are one contract, and a handle is meaningless without the verb that minted it.
   'native.media.pick': {
@@ -185,7 +227,8 @@ export const BRIDGE_NATIVE_VERBS: Readonly<Record<BridgeNativeVerb, BridgeNative
   'native.pdf.view': {
     params: pdfViewParamsSchema,
     result: pdfViewResultSchema
-  }
+  },
+  'native.file.handoff': { params: fileHandoffParamsSchema, result: pdfViewResultSchema }
 }
 
 /** Whether a method the page named is one this seam answers rather than one the desktop serves. */
@@ -232,7 +275,7 @@ export function readBridgeNativeVerbCall(args: {
       detail: `this build serves no verb named ${args.method}`
     }
   }
-  if (!args.granted.includes(verb)) {
+  if (!args.granted.includes(verb === 'native.link.open' ? BRIDGE_EXTERNAL_LINK_GRANT : verb)) {
     return { ok: false, refusal: 'ungranted', detail: `the page was not granted ${verb}` }
   }
   const read = BRIDGE_NATIVE_VERBS[verb].params.safeParse(args.params)

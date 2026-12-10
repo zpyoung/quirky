@@ -5,6 +5,7 @@ import { cn } from '@/lib/utils'
 import { translate } from '@/i18n/i18n'
 import type { RenderItemOf } from '../chat-turns'
 import { callLifecycle, summarizeActivity } from './activity-summary'
+import { ChatBrowserRunPageButton } from './ChatBrowserPageButton'
 
 function stateWord(state: 'running' | 'completed' | 'failed' | 'interrupted'): string {
   switch (state) {
@@ -92,6 +93,7 @@ export function Activity({
           aria-hidden="true"
         />
         {summarizeActivity(calls, turnEnded)}
+        <ChatBrowserRunPageButton calls={calls} />
       </summary>
       <ul className={cn('ml-2 flex flex-col gap-0.5 pl-3', !inRail && 'border-l border-border')}>
         {calls.map((call) => (

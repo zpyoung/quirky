@@ -10,19 +10,13 @@ import {
   type RefObject,
   type SetStateAction
 } from 'react'
-import { createBrowserUuid } from '@/lib/browser-uuid'
 import { useAppStore } from '@/store'
-import type { BrowserGrabPayload } from '../../../../../shared/browser-grab-types'
 import type {
   BrowserLoadError,
   BrowserViewportPresetId
 } from '../../../../../shared/browser-workspace-types'
 import { getBrowserDisplayTitle } from '../describe-page/browser-page-url-display'
-import {
-  EMPTY_BROWSER_ANNOTATIONS,
-  type BrowserOverlayViewport
-} from '../describe-page/browser-annotation-geometry'
-import { syncGuestAnnotationViewportBridge } from '../annotate/guest-annotation-viewport-bridge'
+import type { BrowserGuestAnnotationViewportBridge } from '../annotate/use-browser-guest-annotation-viewport'
 import { attachBrowserPageWebview } from './attach-browser-page-webview'
 import { setBrowserPageWebviewInputLock } from './browser-page-webview'
 import { setBrowserGuestVisible } from './browser-guest-activity'
@@ -55,12 +49,10 @@ export function useBrowserPageWebviewLifecycle({
   onUpdatePageState,
   onSetUrl,
   setAddressBarValue,
-  cancelPendingBrowserCapture,
-  setBrowserOverlayViewport,
+  annotationViewportBridge,
   setFindOpen,
   focusAddressBarNow,
   focusWebviewNow,
-  pendingAnnotationPayload,
   inputLocked,
   faviconUrl,
   webviewRef,
@@ -93,12 +85,10 @@ export function useBrowserPageWebviewLifecycle({
   onUpdatePageState: (tabId: string, updates: BrowserTabPageState) => void
   onSetUrl: BrowserPageUrlSetter
   setAddressBarValue: Dispatch<SetStateAction<string>>
-  cancelPendingBrowserCapture: () => void
-  setBrowserOverlayViewport: Dispatch<SetStateAction<BrowserOverlayViewport>>
+  annotationViewportBridge: BrowserGuestAnnotationViewportBridge
   setFindOpen: Dispatch<SetStateAction<boolean>>
   focusAddressBarNow: () => boolean
   focusWebviewNow: () => boolean
-  pendingAnnotationPayload: BrowserGrabPayload | null
   inputLocked: boolean
   faviconUrl: string | null
   webviewRef: MutableRefObject<Electron.WebviewTag | null>
@@ -108,9 +98,7 @@ export function useBrowserPageWebviewLifecycle({
   retryGuestRecoveryRef: MutableRefObject<() => void>
   onUpdatePageStateRef: MutableRefObject<(tabId: string, updates: BrowserTabPageState) => void>
   onSetUrlRef: MutableRefObject<BrowserPageUrlSetter>
-}): {
-  syncBrowserAnnotationViewportBridge: () => void
-} {
+}): void {
   const [guestRecoveryGeneration, setGuestRecoveryGeneration] = useState(0)
   const guestRecoveryPendingRef = useRef(false)
   const validateVisibleGuestRegistrationRef = useRef<() => void>(() => {})
@@ -125,35 +113,12 @@ export function useBrowserPageWebviewLifecycle({
   const addBrowserHistoryEntryRef = useRef(addBrowserHistoryEntry)
   const createBrowserTab = useAppStore((s) => s.createBrowserTab)
   const isPaintableRef = useRef(isPaintable)
-  const annotationViewportBridgeTokenRef = useRef<string>(undefined!)
-  annotationViewportBridgeTokenRef.current ??= createBrowserUuid().replaceAll('-', '')
-  const isActiveRef = useRef(isActive)
-  const pendingAnnotationPayloadRef = useRef(pendingAnnotationPayload)
-  const browserAnnotations = useAppStore(
-    (s) => s.browserAnnotationsByPageId[browserTabId] ?? EMPTY_BROWSER_ANNOTATIONS
-  )
-  const browserAnnotationMarkerIds = useAppStore(
-    (s) => s.browserAnnotationMarkerIdsByPageId[browserTabId]
-  )
-  const invalidatePendingCaptureRef = useRef(cancelPendingBrowserCapture)
-
   useLayoutEffect(() => {
     browserTabLoadingRef.current = browserTabLoading
     inputLockedRef.current = inputLocked
     viewportPresetIdRef.current = viewportPresetId
-    isActiveRef.current = isActive
-    pendingAnnotationPayloadRef.current = pendingAnnotationPayload
-    invalidatePendingCaptureRef.current = cancelPendingBrowserCapture
     isPaintableRef.current = isPaintable
-  }, [
-    browserTabLoading,
-    cancelPendingBrowserCapture,
-    inputLocked,
-    isActive,
-    isPaintable,
-    pendingAnnotationPayload,
-    viewportPresetId
-  ])
+  }, [browserTabLoading, inputLocked, isPaintable, viewportPresetId])
 
   useLayoutEffect(() => {
     const webview = webviewRef.current
@@ -201,33 +166,6 @@ export function useBrowserPageWebviewLifecycle({
     },
     [browserTabId, browserTabUrlRef, onUpdatePageStateRef]
   )
-
-  const syncBrowserAnnotationViewportBridge = useCallback((): void => {
-    const state = useAppStore.getState()
-    syncGuestAnnotationViewportBridge({
-      toolTargetId: browserTabId,
-      annotations: state.browserAnnotationsByPageId[browserTabId] ?? EMPTY_BROWSER_ANNOTATIONS,
-      currentDocument: {
-        markerIds: state.browserAnnotationMarkerIdsByPageId[browserTabId] ?? [],
-        url: browserTabUrlRef.current
-      },
-      pendingPayload: pendingAnnotationPayloadRef.current,
-      surfaceActive: isActiveRef.current,
-      token: annotationViewportBridgeTokenRef.current
-    })
-  }, [browserTabId, browserTabUrlRef])
-
-  const invalidateBrowserAnnotationDocument = useCallback((): void => {
-    useAppStore.getState().invalidateBrowserPageAnnotationGeometry(browserTabId)
-    invalidatePendingCaptureRef.current()
-    pendingAnnotationPayloadRef.current = null
-    syncBrowserAnnotationViewportBridge()
-  }, [browserTabId, syncBrowserAnnotationViewportBridge])
-  const invalidateBrowserAnnotationDocumentRef = useRef(invalidateBrowserAnnotationDocument)
-  useLayoutEffect(() => {
-    invalidateBrowserAnnotationDocumentRef.current = invalidateBrowserAnnotationDocument
-  }, [invalidateBrowserAnnotationDocument])
-
   // Why: browserTab.url excluded from deps (changes every navigation → would destroy/recreate the webview); URL logic reads browserTabUrlRef.
   useEffect(() => {
     const attach = (): (() => void) | undefined =>
@@ -257,16 +195,13 @@ export function useBrowserPageWebviewLifecycle({
         setGuestRecoveryGeneration,
         focusAddressBarNow,
         syncNavigationState,
-        syncBrowserAnnotationViewportBridge,
+        annotationViewportBridge,
         faviconUrlRef,
         addressBarInputRef,
         lastKnownWebviewUrlRef,
-        invalidateBrowserAnnotationDocumentRef,
         onSetUrlRef,
-        setBrowserOverlayViewport,
         setAddressBarValue,
         addBrowserHistoryEntryRef,
-        annotationViewportBridgeTokenRef,
         initialBrowserUrlRef,
         validateVisibleGuestRegistrationRef,
         retryGuestRecoveryRef,
@@ -303,7 +238,7 @@ export function useBrowserPageWebviewLifecycle({
     focusAddressBarNow,
     focusWebviewNow,
     syncNavigationState,
-    syncBrowserAnnotationViewportBridge
+    annotationViewportBridge
   ])
 
   // Main frees guests that stay hidden; a pane that leaves the tree reads as hidden.
@@ -319,20 +254,4 @@ export function useBrowserPageWebviewLifecycle({
       validateVisibleGuestRegistrationRef.current()
     }
   }, [isPaintable])
-
-  useEffect(() => {
-    syncBrowserAnnotationViewportBridge()
-  }, [
-    browserAnnotations,
-    browserAnnotationMarkerIds,
-    browserTabId,
-    browserTabUrl,
-    isActive,
-    pendingAnnotationPayload,
-    syncBrowserAnnotationViewportBridge
-  ])
-
-  return {
-    syncBrowserAnnotationViewportBridge
-  }
 }

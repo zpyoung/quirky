@@ -135,6 +135,10 @@ export function richMarkdownEditorStyle(): string {
       background: color-mix(in srgb, var(--foreground) 2%, transparent);
     }
     table {
+      display: block;
+      max-width: 100%;
+      overflow-x: auto;
+      overflow-wrap: normal;
       width: 100%;
       margin: 1em 0;
       border-collapse: collapse;

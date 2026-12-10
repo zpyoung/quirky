@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo } from 'react'
 import { useAppStore } from '@/store'
 import { runtimeEnvironmentIdWithLegacyFallbackUnlessTwin } from '@/lib/worktree-runtime-owner'
 import { isClientHostedBrowserPageHandle } from '@/store/slices/browser'
 import type { BrowserWorkspace as BrowserWorkspaceState } from '../../../../../shared/browser-workspace-types'
 import { destroyPersistentWebview } from '../host-guest/webview-registry'
+import { setBrowserGuestShown } from '../host-guest/browser-guest-activity'
 import { useBrowserAutomationVisiblePageIds } from '../host-guest/browser-automation-visibility'
 import { getBrowserPagesForWorkspace } from './browser-pane-page-selection'
 import { BrowserMobileDriverOverlay } from './BrowserMobileDriverOverlay'
@@ -86,6 +87,27 @@ export default function BrowserPane({
   // Why: a runtime-backed page is streamed, never locally driven, so its driver must read idle.
   const activeBrowserDriver = runtimeEnvironmentActive ? IDLE_BROWSER_DRIVER : pageDriver
 
+  const environmentHandle =
+    activeRemotePageHandle?.environmentId === activeBrowserRuntimeEnvironmentId
+      ? activeRemotePageHandle
+      : null
+  const clientHosted = environmentHandle
+    ? isClientHostedBrowserPageHandle(environmentHandle)
+    : false
+  const shownPageId =
+    isActive &&
+    !activeBrowserPage?.docLocation &&
+    (runtimeEnvironmentActive ? clientHosted : !managedProfileStatus)
+      ? activeBrowserPageId
+      : null
+  useLayoutEffect(() => {
+    if (!shownPageId) {
+      return undefined
+    }
+    setBrowserGuestShown(shownPageId, true)
+    return () => setBrowserGuestShown(shownPageId, false)
+  }, [shownPageId])
+
   useEffect(() => {
     if (!runtimeEnvironmentActive) {
       return
@@ -114,10 +136,6 @@ export default function BrowserPane({
   }, [activeBrowserPageId])
 
   if (activeBrowserRuntimeEnvironmentId) {
-    const environmentHandle =
-      activeRemotePageHandle?.environmentId === activeBrowserRuntimeEnvironmentId
-        ? activeRemotePageHandle
-        : null
     const clientPlacement =
       environmentHandle?.placement?.kind === 'client' ? environmentHandle.placement : null
     // Why: a staged page this client expects to host itself mounts the client-hosted pane from the
@@ -127,9 +145,6 @@ export default function BrowserPane({
     // A row restored from a previous run has no placement until the relaunched host recovers
     // the page, and the streamed pane would meanwhile open a server screencast the host refuses
     // for a client-placed page. It mounts quiet on the client pane until adoption fills it in.
-    const clientHosted = environmentHandle
-      ? isClientHostedBrowserPageHandle(environmentHandle)
-      : false
     return activeBrowserPage ? (
       clientHosted ? (
         <ClientHostedBrowserPagePane

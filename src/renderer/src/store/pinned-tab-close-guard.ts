@@ -30,24 +30,18 @@ export function shouldConfirmPinnedTabClose(state: AppState): boolean {
   return state.settings?.confirmClosePinnedTab ?? true
 }
 
-/** Routes a pinned-tab close attempt through the confirmation dialog when the
- *  setting is on. Non-pinned tabs (and pinned tabs when the setting is off)
- *  close immediately. Keeping every close path behind this single helper is why
- *  the keyboard/native-menu paths can no longer silently drop a pinned tab. */
+/** Centralize close confirmation across keyboard/native/menu/CLI paths: unsent browser notes always ask; pins ask unless turned off. */
 export function guardPinnedTabClose(params: {
   isPinned: boolean
   tabLabel: string
   onClose: () => void
   onCancel?: () => void
+  /** The tab holds browser notes the user has not sent; closing discards them. */
+  unsentNotes?: boolean
 }): (() => void) | undefined {
-  const { isPinned, tabLabel, onClose, onCancel } = params
-  if (!isPinned) {
-    onClose()
-    return undefined
-  }
-
+  const { isPinned, tabLabel, onClose, onCancel, unsentNotes } = params
   const state = useAppStore.getState()
-  if (!shouldConfirmPinnedTabClose(state)) {
+  if (!unsentNotes && (!isPinned || !shouldConfirmPinnedTabClose(state))) {
     onClose()
     return undefined
   }
@@ -55,7 +49,8 @@ export function guardPinnedTabClose(params: {
   const request = {
     tabLabel,
     onConfirm: onClose,
-    ...(onCancel ? { onCancel } : {})
+    ...(onCancel ? { onCancel } : {}),
+    ...(unsentNotes ? { unsentNotes: true as const } : {})
   }
   state.requestPinnedTabCloseConfirm(request)
   return () => state.cancelPinnedTabCloseRequest(request)
