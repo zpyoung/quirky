@@ -50,7 +50,8 @@ export type MobileClipboardImage = {
 export async function prepareMobileClipboardImageBase64(
   image: MobileClipboardImage,
   resize: MobileClipboardImageResizer,
-  maxBase64Length: number = MOBILE_CLIPBOARD_IMAGE_MAX_BASE64_CHARS
+  maxBase64Length: number = MOBILE_CLIPBOARD_IMAGE_MAX_BASE64_CHARS,
+  maxLongEdge?: number
 ): Promise<string> {
   let data = image.data
   let width = image.size.width
@@ -61,7 +62,8 @@ export async function prepareMobileClipboardImageBase64(
       contentLength,
       width,
       height,
-      maxBase64Length
+      maxBase64Length,
+      maxLongEdge
     )
     if (!target) {
       return data
@@ -77,13 +79,18 @@ export async function prepareMobileClipboardImageBase64(
 export async function saveMobileClipboardImageAsTempFile(
   client: MobileClipboardImageRpcSender,
   imageData: string,
-  args?: { connectionId?: string | null }
+  args?: { connectionId?: string | null; fileName?: string }
 ): Promise<string> {
   const contentBase64 = normalizeMobileClipboardImageBase64(imageData)
   const connectionId = args?.connectionId ?? null
   for (let retry = 0; ; retry += 1) {
     try {
-      return await uploadMobileClipboardImageTransaction(client, contentBase64, connectionId)
+      return await uploadMobileClipboardImageTransaction(
+        client,
+        contentBase64,
+        connectionId,
+        args?.fileName
+      )
     } catch (error) {
       if (
         !isLogicalClientCutoverError(error) ||
@@ -99,11 +106,14 @@ export async function saveMobileClipboardImageAsTempFile(
 async function uploadMobileClipboardImageTransaction(
   client: MobileClipboardImageRpcSender,
   contentBase64: string,
-  connectionId: string | null
+  connectionId: string | null,
+  fileName?: string
 ): Promise<string> {
   const startResponse = await clipboardImageUploadStart.request(client, {
     expectedBase64Length: contentBase64.length,
-    connectionId
+    connectionId,
+    // Image uploads keep the exact request shape older hosts and recordings expect.
+    ...(fileName ? { fileName } : {})
   })
 
   // Why the raw refusal: a host too old to offer a slot answers with a code, and a small enough

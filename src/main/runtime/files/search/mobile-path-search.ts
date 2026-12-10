@@ -1,4 +1,5 @@
 import { MAX_TIMER_DELAY_MS } from '../../../../shared/timer-delay'
+import { getPreparedQuickOpenFiles } from '../../../../shared/quick-open-path-search'
 
 export type RuntimeMobileFilePathInventory = {
   paths: string[]
@@ -132,9 +133,10 @@ export function rankRuntimeMobileFilePaths(
   const prefix: string[] = []
   const substring: string[] = []
   let totalCount = 0
-  for (const path of paths) {
-    const lower = path.toLowerCase()
-    const basename = lower.slice(lower.lastIndexOf('/') + 1)
+  for (const { path, lowerPath, lowerFilename } of getPreparedQuickOpenFiles(paths)) {
+    // Quick Open treats backslashes as separators; composer matching keeps them literal.
+    const lower = path.includes('\\') ? path.toLowerCase() : lowerPath
+    const basename = lower === lowerPath ? lowerFilename : lower.slice(lower.lastIndexOf('/') + 1)
     if (lower.startsWith(normalizedQuery) || basename.startsWith(normalizedQuery)) {
       totalCount++
       if (prefix.length < limit) {

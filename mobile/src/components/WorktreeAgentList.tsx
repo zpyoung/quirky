@@ -19,10 +19,10 @@ import { WorktreeAgentChildToggle, WorktreeAgentIdleGroupRow } from './WorktreeA
 import { WorktreeAgentRow } from './WorktreeAgentRow'
 import { WorktreeAgentSummary } from './WorktreeAgentSummary'
 import { worktreeAgentChildRows } from '../worktree/worktree-agent-child-rows'
+import { useSharedNow } from '../hooks/use-now'
 
 type Props = {
   agents: RuntimeWorktreeAgentRow[]
-  now: number
   unvisited: boolean
   statusLive?: boolean
   isReadOnly?: boolean
@@ -43,13 +43,13 @@ const idleDisclosureKey = (paneKey: string) => `idle:${paneKey}`
 // Nest spawn lineage under its parent, matching desktop WorktreeCardAgents: children start collapsed.
 export function WorktreeAgentList({
   agents,
-  now,
   unvisited,
   statusLive = false,
   isReadOnly = false,
   onAgentPress,
   fullList = false
 }: Props) {
+  const now = useSharedNow()
   const roots = useMemo(
     () => flattenAgentRowLineage(agents).filter((node) => node.depth === 0),
     [agents]

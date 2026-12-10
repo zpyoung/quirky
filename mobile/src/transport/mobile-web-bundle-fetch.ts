@@ -69,6 +69,7 @@ export async function fetchMobileWebBundle(args: {
   const stopped = new AbortController()
   throwIfCallerAborted(args.signal)
   const opened = await runRpcOperation(args.client, mobileWebBundleManifestRead, null)
+  throwIfCallerAborted(args.signal)
   const manifest = opened.manifest
   const reader = mobileWebBundleWindowReader(args.client, opened)
   const queue = planWindowReads(manifest.assets, reader.windowBytes)
@@ -104,6 +105,7 @@ export async function fetchMobileWebBundle(args: {
       { buildId: manifest.buildId, path: asset.entry.path, offset },
       { timeoutMs: WINDOW_READ_BACKSTOP_MS }
     )
+    throwIfCallerAborted(args.signal)
     armStallClock()
     // A sibling already failed the fetch; this reply is not worth checking, decoding or reporting.
     if (stopped.signal.aborted) {
@@ -122,6 +124,7 @@ export async function fetchMobileWebBundle(args: {
     asset.outstandingWindows -= 1
     if (asset.outstandingWindows === 0) {
       const verified = await verifyReassembledAsset(asset)
+      throwIfCallerAborted(args.signal)
       // A sibling failed while this hashed; the fetch already rejected with that failure.
       if (stopped.signal.aborted) {
         return

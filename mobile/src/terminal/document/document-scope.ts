@@ -1,5 +1,12 @@
+import { TerminalKittyKeyboardModeTracker } from '../../../../src/shared/terminal-kitty-keyboard-mode-tracker'
 import type { TerminalLaidOutCellBox } from '../terminal-cell-box'
 import { DEFAULT_TERMINAL_THEME } from '../terminal-webview-html/theme'
+import {
+  DEFAULT_MOBILE_TERMINAL_HOST_SETTINGS,
+  DEFAULT_TERMINAL_FONT_STYLE,
+  type MobileTerminalHostSettings,
+  type TerminalFontStyle
+} from '../terminal-display-options'
 import {
   createEngineTerminal,
   createEngineUnicode11Addon,
@@ -88,6 +95,8 @@ export type TerminalDocumentState = {
   sgrMouseMode: boolean
   /** `mouse-mode-decset-scan`: whether the TUI asked for SGR pixel (1016) mouse reports. */
   sgrMousePixelsMode: boolean
+  /** `terminal-init`, `mode-mirroring`: the host's keyboard modes, tracked as desktop's panes track them. */
+  keyboardModes: TerminalKittyKeyboardModeTracker
   /** `text-scaling`: the scroll indicator's hide timer. */
   scrollIndicatorHideTimer: ReturnType<typeof setTimeout> | null
   /** `viewport-transform`: host message ids already handled, to drop repeats. */
@@ -96,6 +105,8 @@ export type TerminalDocumentState = {
   currentTextScale: number
   /** `text-scaling`: the font stack xterm renders with. */
   terminalFontFamily: string
+  terminalHostSettings: MobileTerminalHostSettings
+  terminalFontStyle: TerminalFontStyle
   /** `terminal-init`: whether the first live chunk since init is still pending. */
   firstDataPending: boolean
   /** `laid-out-cell-box`: the box last reported or at ready, with the grid it was laid out at. */
@@ -154,12 +165,18 @@ export type TerminalDocumentState = {
   longPressTimer: ReturnType<typeof setTimeout> | null
   /** `selection-overlay`: where the pending long press started. */
   longPressOrigin: TerminalDocumentTouchOrigin | null
+  /** `surface-interaction-lifecycle`: false while the pane is hidden, backgrounded or off its route. */
+  interactionActive: boolean
   /** `selection-overlay`: the touch that may still resolve as a tap. */
   tapCandidate: TerminalDocumentTapCandidate | null
+  /** `bottom-row-backdrop`: the fill last painted under the grid, so an unchanged one is not rewritten. */
+  bottomRowBackdrop: string
   /** `surface-swap`: the element xterm is currently mounted on. */
   surface: HTMLElement | null
   /** `surface-swap`: the terminal of a hidden replacement surface that has not committed. */
   pendingTerm: TerminalDocumentTerminal | null
+  /** `terminal-init`: the anchor the pending replay will restore; null after a clear or an alternate-screen snapshot. */
+  pendingReplayScrollAnchorRows: number | null
   /** `surface-swap`: the terminal the committed surface is showing. */
   committedTerm: TerminalDocumentTerminal | null
   /** `terminal-init`: the terminal built before ready, until the first init reuses it. */
@@ -181,6 +198,8 @@ export type TerminalDocumentState = {
   uninstallErrorReporter: (() => void) | null
   /** `message-bridge`: undoes the host transport's install, or null before one. */
   uninstallHostTransport: (() => void) | null
+  /** `message-bridge`: cancels the bounded font wait and late repaint after disposal. */
+  cancelFontReadiness: (() => void) | null
   /** `fit-scale`: takes the viewport refit's listener off again, or null before one. */
   removeViewportRefit: (() => void) | null
   /** `tap-dispatch`: takes its four document listeners off again, or null before them. */
@@ -228,6 +247,9 @@ export type TerminalDocumentModes = {
   mouseTrackingMode: string
   sgrMouseMode: boolean
   sgrMousePixelsMode: boolean
+  applicationCursorKeysMode: boolean
+  kittyKeyboardFlags: number
+  modifyOtherKeys: number
 }
 
 /** One entry of the write queue: a chunk, a boundary callback, or a consumed slot. */
@@ -261,7 +283,10 @@ function createTerminalDocumentState(): TerminalDocumentState {
       altScreen: false,
       mouseTrackingMode: 'none',
       sgrMouseMode: false,
-      sgrMousePixelsMode: false
+      sgrMousePixelsMode: false,
+      applicationCursorKeysMode: false,
+      kittyKeyboardFlags: 0,
+      modifyOtherKeys: 0
     },
     everReady: false,
     mouseEncodingKnown: false,
@@ -269,10 +294,13 @@ function createTerminalDocumentState(): TerminalDocumentState {
     trackedMouseTrackingMode: 'none',
     sgrMouseMode: false,
     sgrMousePixelsMode: false,
+    keyboardModes: new TerminalKittyKeyboardModeTracker(),
     scrollIndicatorHideTimer: null,
     handledMessageIds: [],
     currentTextScale: 1,
     terminalFontFamily: '',
+    terminalHostSettings: DEFAULT_MOBILE_TERMINAL_HOST_SETTINGS,
+    terminalFontStyle: DEFAULT_TERMINAL_FONT_STYLE,
     firstDataPending: false,
     reportedCellBox: null,
     activeAltScreenSnapshot: false,
@@ -302,10 +330,13 @@ function createTerminalDocumentState(): TerminalDocumentState {
     sel: null,
     longPressTimer: null,
     longPressOrigin: null,
+    interactionActive: true,
     tapCandidate: null,
     wheelAccumDeltaY: 0,
+    bottomRowBackdrop: '',
     surface: null,
     pendingTerm: null,
+    pendingReplayScrollAnchorRows: null,
     committedTerm: null,
     provisionalTerm: null,
     committedSurface: null,
@@ -317,6 +348,7 @@ function createTerminalDocumentState(): TerminalDocumentState {
     nonFatalErrorNotifies: 0,
     uninstallErrorReporter: null,
     uninstallHostTransport: null,
+    cancelFontReadiness: null,
     removeViewportRefit: null,
     removeTapDispatch: null,
     removeWebglRecovery: null,
@@ -333,6 +365,7 @@ function createTerminalDocumentState(): TerminalDocumentState {
     scheduledFrames: [],
     framesStopped: false,
     touchGesture: {
+      active: false,
       lastX: 0,
       lastY: 0,
       lastTime: 0,

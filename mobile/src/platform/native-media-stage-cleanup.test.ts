@@ -27,6 +27,7 @@ const storage = vi.hoisted<StorageState>(() => ({
   partialBytes: 0
 }))
 
+vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }))
 vi.mock('expo-clipboard', () => ({
   getImageAsync: () => Promise.resolve({ data: 'data:image/png;base64,AQID' })
 }))

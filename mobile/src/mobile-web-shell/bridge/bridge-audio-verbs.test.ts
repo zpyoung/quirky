@@ -416,23 +416,28 @@ describe('the shell capture', () => {
   })
 
   it('does not open a capture for a start that lands after the session ended', async () => {
-    const prompt: { release: () => void } = { release: () => {} }
-    const gate = new Promise<void>((resolve) => {
-      prompt.release = resolve
-    })
+    const prompt = Promise.withResolvers<void>()
+    const requesting = Promise.withResolvers<void>()
+    let opened = false
     const { engine, liveListeners, log } = createTestEngine({
       permission: async () => {
-        await gate
+        requesting.resolve()
+        await prompt.promise
         return 'granted'
+      },
+      open: async (sampleRate) => {
+        opened = true
+        return { opened: true, sampleRate }
       }
     })
     const capture = createNativeAudioCapture(engine)
     const pending = capture.serve('native.audio.start', { sampleRate: 16_000 })
+    await requesting.promise
     capture.dispose()
-    prompt.release()
+    prompt.resolve()
     await expect(pending).resolves.toMatchObject({ started: false })
     expect(liveListeners()).toEqual({ microphone: 0, interruptions: 0 })
-    // starts queue behind the shared device, so a start that runs after dispose never opens it
+    expect(opened).toBe(false)
     expect(log).not.toContain('end')
   })
 
@@ -450,6 +455,31 @@ describe('the shell capture', () => {
     await expect(pending).resolves.toMatchObject({ started: false, sampleRate: 16_000 })
     expect(opens).toBe(0)
     expect(log).not.toContain('end')
+    expect(liveListeners()).toEqual({ microphone: 0, interruptions: 0 })
+  })
+
+  it('tears the device down for a start that lost the race after opening', async () => {
+    const prompt = Promise.withResolvers<void>()
+    const opening = Promise.withResolvers<void>()
+    const { engine, log, liveListeners } = createTestEngine({
+      open: async (sampleRate) => {
+        opening.resolve()
+        await prompt.promise
+        return { opened: true, sampleRate }
+      }
+    })
+    const capture = createNativeAudioCapture(engine)
+    const pending = capture.serve('native.audio.start', { sampleRate: 16_000 })
+    // starts queue behind the shared device, so dispose only once the open is under way
+    await opening.promise
+    capture.dispose()
+    prompt.resolve()
+    await expect(pending).resolves.toEqual({
+      started: false,
+      sampleRate: 16_000,
+      permission: 'granted'
+    })
+    expect(log.filter((entry) => entry === 'end')).toHaveLength(1)
     expect(liveListeners()).toEqual({ microphone: 0, interruptions: 0 })
   })
 
