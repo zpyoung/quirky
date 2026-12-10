@@ -12,12 +12,161 @@ releases that build followed.
 This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). It is maintained by the
 `release` skill — see `.claude/skills/release/SKILL.md`.
 
-## Unreleased
+## [2026.1210.0] - 2026-12-10
 
 ### Changed
 
-- Finished orchestration workers now close automatically unless kept open. The workstream dashboard shows the countdown and lets you choose **Keep open**.
-- Send all combines compatible queued messages into one turn. Chats that have used the new queue format cannot be reopened for writing by an older Quirky host. Rolling back past this release is not supported.
+- Quirky now requires macOS 13.4 or later.
+- Going back to an earlier release isn't supported. The updater refuses builds with an older
+  terminal service, an older Quirky can't write to chats that have used the new message queue, and
+  profile data is stored in a new way.
+- Terminals now run under a helper called Quirky Agents, which has its own macOS permissions, so
+  macOS may ask for folder access again. If your terminals need Full Disk Access, add
+  `Quirky.app/Contents/Helpers/Quirky Agents.app` to it. Terminals that are already open keep
+  running.
+- The window has a new layout that replaces the old sidebars, with no setting to switch back. Icon
+  stripes on both sides open tools in six resizable slots, and Tasks, Automations, Artifacts,
+  Skills, Plugins and Mobile open as full pages. Sidebar widths, the open right-hand panel and
+  hidden items carry over. Right-click an icon to move or hide it.
+- On-device dictation uses a new speech engine, so download your speech models again in Voice
+  settings.
+- Claude, Codex, Grok, OpenCode and OMP chats that are working on desktop now keep going when
+  Quirky restarts or updates.
+- Send all combines compatible queued messages into one turn. Each queued message keeps the agent
+  and options you picked for it, and follow-ups are held if a turn fails.
+- Finished orchestration workers now close automatically unless kept open. The workstream dashboard
+  shows the countdown and lets you choose **Keep open**.
+- Finished orchestration history is now deleted a day after its last activity (the first cleanup
+  keeps a week). Runs owned by a workstream or still used by an open terminal are kept. To keep
+  everything, turn off "Clear finished orchestration history" in Settings > Agent Orchestration.
+- Orchestration workers that get a new worktree now skip the repository's setup script unless you
+  pass `--setup run`. Coordinators are woken when there's mail, and stalled workers are detected
+  from their activity.
+- Check your scripts, because some CLI input is now refused: values on on/off flags (except
+  `--json=false` and `--help=false`), `orchestration ask` timeouts over 30 minutes, unknown
+  automation time zones and unsupported schedules, and `current` or `active` in
+  `quirky worktree rm`. Linear list commands now return everything when you omit `--limit`.
+- The headless `quirky serve` server now listens only on its own machine unless you pass `--bind`
+  or `--mobile-pairing`, and refuses new setups from public internet addresses unless you allow
+  them.
+- Unused pairing codes now expire, after 10 minutes for phones and 1 hour for computers. Once a
+  device has signed in with the newer encryption, an older version of Quirky on it may be refused.
+- Merging is refused if the pull request or merge request has new commits since the version you
+  were shown. Push and Force Push no longer write a branch that tracks `upstream/main` into `main`.
+- Imported setup scripts are shown for review before they're saved, and a new workspace skips setup
+  if its branch's commands differ from the ones you approved.
+- Disabled agents can no longer be launched, bundled skills you haven't edited update without
+  asking, and notification sounds stay quiet during a macOS Focus.
+- File name and text search are now one search box in the Files panel, and Source Control lists
+  untracked files under Changes.
+- Settings is reorganized with better search, and Remove project moved to the bottom of Project
+  Settings.
+- Memory Saver is on by default and frees hidden browser pages you haven't viewed for 4 hours. If
+  you never chose a browser identity, Quirky now uses Native, which can change how some sites
+  behave. Both are in Settings > Browser.
+- Website links open in a new browser tab next to where you clicked, Shift+Cmd+click opens them in
+  your system browser, and Cmd+B toggles the left sidebar even when a web page has focus.
+- Page annotation is now a single Annotate button with a movable palette. You can paste images into
+  comments, and unsent notes survive restarts.
+- The phone's Home is split into Feed, Usage, Automations and Settings, session tabs moved to a
+  side drawer, and a new toolbar replaces the terminal key row. The phone also keeps drafts and
+  queues chat messages while offline.
+- Workspace tabs size to their titles, and the floating workspace has the same tabs and splits as
+  the main one.
+- Quirky does less work at startup and while idle.
+
+### Added
+
+- Kimi Code and GitHub Copilot work as native chats on desktop and phone.
+- One picker for agent, model, effort and permissions now covers new workspaces and tabs, the
+  dashboard, Source Control actions, automations, loops and Quick Commands. The phone can pick a
+  terminal agent's model and effort before launch.
+- Chat gained Build and Plan modes, replies to a specific message, forks from any finished reply,
+  and side chats with `/btw` or `/side`. Rewinding can restore your workspace files too, can be
+  undone, and now works for agents without a rewind of their own.
+- Chats show opened reviews and CI results, subagent activity in a side sheet, previews and notes on
+  attachments, and a marker where the context was compacted. A terminal conversation can be
+  continued as a chat.
+- Bots: standing workers you create from the sidebar or confirm from an avatar draft. Each keeps its
+  own items, memory and schedule, and anything that needs your approval shows up in Needs you.
+- A bot can be connected to Slack channels or a Gmail mailbox with credentials you supply. You
+  choose who may ask it for things, and Slack replies to other people wait for your approval.
+- Settings > MCP Servers keeps one list of MCP servers per computer and hands them to Claude and
+  Codex terminals, with switches per agent and per repository.
+- Chrome Web Store extensions in the built-in browser, with your approval of each one's permissions.
+  You can also import history, cookies and extensions from another browser on your Mac.
+- The built-in browser has a new tab page, better address suggestions, history, docked DevTools, a
+  fuller right-click menu, tab muting, per-site zoom and a browser profile per project or workspace.
+- Agents can work in background tabs, handle sign-in and payment popups, upload and download files,
+  and read your unsent page notes.
+- Pages on a paired or SSH host support annotations, find, zoom, dialogs, downloads and PDF export,
+  and your phone can show the desktop's browser tabs.
+- New app themes from the GitHub and VS Code palettes, and a background image behind terminals and
+  chats, in Settings > Appearance.
+- An Artifacts page for your local documents and artifact bundles, and a Loops panel for running
+  loops across worktrees.
+- Workspace Cleanup in Settings removes workspaces you're done with, using per-project rules that
+  are all off by default.
+- Source Control has a Git Graph, branch switching and creation, continue and abort for paused Git
+  operations, a card per repository in folder workspaces, and Git blame.
+- The editor can format on save and add a final newline (both off by default). SVG, image, Mermaid,
+  PDF and remote media previews are better, and more languages are highlighted.
+- Terminal panes show shell or agent icons and attention badges and preview pasted images. There's
+  a PTYs tab in Resource Manager and a setting to limit running terminals per host.
+- Name and reorder Claude and Codex accounts, save Antigravity accounts, sign in to providers on a
+  paired computer, and optionally route new Codex and Antigravity terminals by remaining quota.
+- Quirky can check for and update your agent CLIs on each computer.
+- New CLI commands, including `quirky pair`, `quirky ports`, `quirky host rm`,
+  `quirky linear connect`, and `quirky agent send`, `wait`, `models` and `installed`.
+- Dictation has a floating pill with live words, custom vocabulary, a mic test, AI cleanup and an
+  OpenAI-compatible cloud option. The phone can transcribe on the device.
+- On the phone: search, edit and share workspace files, resolve conflicts, browse history, and
+  review and merge GitHub pull requests.
+- Also on the phone: add or clone projects on a computer, light and dark themes, account switching
+  and Jira Cloud. It can update Quirky and agent CLIs on a computer once you turn on "Allow updates
+  from paired phones" there.
+- Paired servers can forward their localhost ports to your Mac, and you can open a plain SSH
+  terminal when Quirky can't set up on a host.
+- More Tasks filters for GitHub and GitLab, reorderable Jira columns, and Linear workspace search
+  when creating a worktree.
+- A Silent notification sound, per-workspace muting, and an off-by-default setting that lets an
+  orchestration coordinator answer its workers' permission requests.
+- An Uninstall section in Settings > Advanced, and a standalone Apple Silicon server that doesn't
+  need Node (attached to the release as `quirkyd-darwin-arm64.tar.gz` when its build succeeds).
+
+### Fixed
+
+- Terminals restore more reliably after restarts, sleep, reconnects and updates, and many cases of
+  lost keystrokes, garbled text and dead links are fixed.
+- Agent status is more accurate, so subagents and side chats no longer mark the main task done or
+  leave it stuck as working. Resuming agents and finding past sessions are more reliable.
+- Claude leaves plan mode once you approve a plan, rewinding to a chat's first message works, and
+  `@@` peer replies appear in the right turn.
+- Orchestration messages are no longer typed over your unsent draft or into a permission dialog.
+- Scheduled automations behave correctly across daylight saving changes and don't start while the
+  Mac is only briefly awake.
+- Unsaved edits stay in sync across tabs, and the rich Markdown editor no longer rewrites or loses
+  content in many cases.
+- Source Control no longer shows a clean workspace when reading Git status fails, and pull request
+  checks and linking are more accurate.
+- Fixes for GitLab, Linear and Jira. GitHub and GitLab requests now use your proxy setting.
+- Deleting a workspace keeps unmerged branches and saves unpushed commits on a detached checkout to
+  a new branch.
+- Sites stay signed in across restarts, and pages that fail to load now say why.
+- SSH and paired servers connect, reconnect and update more reliably.
+- Fixed ways to lose data when a save was interrupted or something was edited from two places.
+- Phone terminal scrolling, selection, copy and paste and Korean input work better, and iOS and
+  Android emulators connect more reliably.
+- Plugin skills now appear in the stage skill list in Settings > Pipelines.
+
+### Security
+
+- The built-in browser asks before a site uses your camera, microphone, location or local network.
+- Newly paired devices get their own sign-in token over stronger encryption. You're told when a
+  device pairs, and you can revoke it.
+- Paired devices can't launch agents with Full access.
+- Forwarded ports only accept connections from your own Mac account, and the browser debugging
+  proxy now requires a per-session token.
 
 ## [2026.1208.0] - 2026-12-08
 
