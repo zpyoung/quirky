@@ -1,17 +1,10 @@
 import { useEffect, useState } from 'react'
-import {
-  ActivityIndicator,
-  Modal,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View
-} from 'react-native'
+import { ActivityIndicator, Modal, Pressable, ScrollView, Text, View } from 'react-native'
 import { z } from 'zod'
 import { AGENT_SESSION_ATTACHMENT_CHUNK_BASE64_CHARS } from '../../../src/shared/agent-session-attachments'
 import { isChatAttachmentPlainText } from '../../../src/shared/native-chat-file-attachments'
 import { colors, spacing } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { useWindowSafeAreaInsets } from '../layout/side-safe-area'
 import { useClipboardWriter } from '../platform/clipboard'
@@ -213,7 +206,7 @@ export function MobileChatAttachmentSheet({
   )
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyleSheet(() => ({
   screen: {
     flex: 1,
     backgroundColor: colors.bgBase,
@@ -224,4 +217,4 @@ const styles = StyleSheet.create({
   title: { color: colors.textPrimary, flex: 1, fontWeight: '600', fontSize: 17 },
   action: { color: colors.textPrimary, paddingVertical: spacing.sm, fontWeight: '600' },
   words: { color: colors.textPrimary }
-})
+}))
