@@ -4,8 +4,18 @@ import { TextInputModal } from '../components/TextInputModal'
 import type { Worktree } from '../worktree/workspace-list-sections'
 import { worktreeRenameWrite } from './host-screen-operations'
 import { openExternalLink } from '../platform/external-link'
-import { Pressable, Text, View } from 'react-native'
-import { Archive, ArchiveRestore, Moon, Pencil, Pin, PinOff } from 'lucide-react-native'
+import {
+  Archive,
+  ArchiveRestore,
+  Bell,
+  BellOff,
+  Moon,
+  Pencil,
+  Pin,
+  PinOff
+} from 'lucide-react-native'
+import { workspaceRouteHref } from '../navigation/workspace-execution-host'
+import { MOBILE_WORKSPACE_LIFECYCLE_RUNTIME_CAPABILITY } from '../../../src/shared/worktree-runtime-capabilities'
 import { buildWorktreeNavigationActions } from '../agent-history/worktree-navigation-actions'
 import { ActionSheetContent } from '../components/ActionSheetModal'
 import { BottomDrawer } from '../components/BottomDrawer'
@@ -14,9 +24,10 @@ import { NewWorktreeModalController } from '../components/NewWorktreeModalContro
 import { hostNewWorktreeSessionRoute } from '../host-route-action-state'
 import { isWorktreePinned } from '../worktree/workspace-list-sections'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
-import { hostScreenStyles as styles } from './host-screen-styles'
+import { WorkspaceArchiveDelete } from './WorkspaceArchiveDelete'
 import { WorkspaceOptionsSheet } from './workspace-options-sheet'
 import { WorkspaceDetailsSheet } from './workspace-details-sheet'
+import { useWorkspaceNotificationMute } from './use-workspace-notification-mute'
 import type { HostScreenController } from './use-host-screen-controller'
 
 export function HostScreenOverlays({ controller }: { controller: HostScreenController }) {
@@ -32,6 +43,13 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
     state
   } = controller
   const actionTarget = state.actionTarget
+  const targetOwner = actionTarget ? actions.ownerForRow(actionTarget) : null
+  const isFolder = actionTarget?.workspaceKind === 'folder-workspace'
+  const canWriteFolder = hostCapabilities.includes(MOBILE_WORKSPACE_LIFECYCLE_RUNTIME_CAPABILITY)
+  const mute = useWorkspaceNotificationMute(
+    canWriteFolder && controller.connState === 'connected' ? client : null,
+    actionTarget?.worktreeId
+  )
   const [rename, setRename] = useState<{ hostId: string; row: Worktree } | null>(null)
   const [renameError, setRenameError] = useState('')
   const [savingRename, setSavingRename] = useState(false)
@@ -47,7 +65,8 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
     if (!target || writingRename.current) {
       return
     }
-    if (!client || controller.connState !== 'connected') {
+    const renameClient = actions.ownerForRow(target.row).client
+    if (!renameClient || controller.connState !== 'connected') {
       setRenameError('Reconnect to rename the workspace. Your name is kept as a draft.')
       return
     }
@@ -56,13 +75,25 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
     setSavingRename(true)
     try {
       if (displayName !== oldName) {
-        const reply = await worktreeRenameWrite.request(client, {
-          worktree: `id:${target.row.worktreeId}`,
-          displayName
-        })
-        if (!worktreeRenameWrite.interpret(reply).accepted) {
-          setRenameError('Could not rename the workspace. Try again.')
-          return
+        if (target.row.workspaceKind === 'folder-workspace') {
+          if (!displayName.trim()) {
+            setRenameError('Enter a name for the folder workspace.')
+            return
+          }
+          await actions.updateFolder(target.row, { name: displayName.trim() })
+        } else {
+          const reply = await worktreeRenameWrite.request(
+            renameClient,
+            {
+              worktree: `id:${target.row.worktreeId}`,
+              displayName
+            },
+            { failWhenDisconnected: true }
+          )
+          if (!worktreeRenameWrite.interpret(reply).accepted) {
+            setRenameError('Could not rename the workspace. Try again.')
+            return
+          }
         }
       }
       setDraftName((current) => (current === draftName ? oldName : current))
@@ -89,57 +120,42 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
         }}
       >
         {state.confirmDelete ? (
-          <View>
-            <View style={styles.confirmContent}>
-              <Text style={styles.confirmTitle}>Delete Worktree</Text>
-              <Text style={styles.confirmMessage}>
-                Delete "{state.confirmDelete.displayName || state.confirmDelete.repo}" (
-                {state.confirmDelete.branch})?
-              </Text>
-            </View>
-            <View style={styles.confirmButtons}>
-              <Pressable
-                style={({ pressed }) => [
-                  styles.confirmBtn,
-                  styles.confirmBtnCancel,
-                  pressed && styles.confirmBtnPressed
-                ]}
-                onPress={() => state.setConfirmDelete(null)}
-              >
-                <Text style={styles.confirmBtnCancelText}>Cancel</Text>
-              </Pressable>
-              <Pressable
-                style={({ pressed }) => [
-                  styles.confirmBtn,
-                  styles.confirmBtnDestructive,
-                  pressed && styles.confirmBtnPressed
-                ]}
-                onPress={() => {
-                  if (state.confirmDelete) {
-                    void actions.handleDeleteWorktree(state.confirmDelete)
-                  }
-                  state.setConfirmDelete(null)
-                  state.setActionTarget(null)
-                }}
-              >
-                <Text style={styles.confirmBtnDestructiveText}>Delete</Text>
-              </Pressable>
-            </View>
-          </View>
+          <WorkspaceArchiveDelete
+            key={state.confirmDelete.worktreeId}
+            row={state.confirmDelete}
+            client={
+              controller.connState === 'connected'
+                ? actions.ownerForRow(state.confirmDelete).client
+                : null
+            }
+            onRemove={(review) => {
+              if (state.confirmDelete) {
+                void actions.handleDeleteWorktree(state.confirmDelete, review)
+              }
+              state.setConfirmDelete(null)
+              state.setActionTarget(null)
+            }}
+            onCancel={() => state.setConfirmDelete(null)}
+          />
         ) : (
           <ActionSheetContent
             actions={
               actionTarget
                 ? [
-                    ...buildWorktreeNavigationActions({
-                      hostId,
-                      worktreeId: actionTarget.worktreeId,
-                      worktreeName: actionTarget.displayName || actionTarget.repo,
-                      hostCapabilities,
-                      navigate: actions.navigateFromHostList,
-                      onDone: () => state.setActionTarget(null)
-                    }),
-                    ...(hostId
+                    ...(!isFolder && targetOwner?.executionHost !== null
+                      ? buildWorktreeNavigationActions({
+                          hostId,
+                          worktreeId: actionTarget.worktreeId,
+                          worktreeName: actionTarget.displayName || actionTarget.repo,
+                          hostCapabilities,
+                          navigate: (href) =>
+                            actions.navigateFromHostList(
+                              workspaceRouteHref(href, targetOwner?.executionHost ?? undefined)
+                            ),
+                          onDone: () => state.setActionTarget(null)
+                        })
+                      : []),
+                    ...(hostId && (!isFolder || canWriteFolder)
                       ? [
                           {
                             label: 'Rename',
@@ -160,6 +176,36 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
                         state.setActionTarget(null)
                       }
                     },
+                    ...(!isFolder || canWriteFolder
+                      ? [
+                          {
+                            label: actionTarget.unread ? 'Mark read' : 'Mark unread',
+                            icon: actionTarget.unread ? BellOff : Bell,
+                            onPress: () => {
+                              void actions.toggleUnread(actionTarget)
+                              state.setActionTarget(null)
+                            }
+                          }
+                        ]
+                      : []),
+                    ...(mute.muted !== undefined
+                      ? [
+                          {
+                            label: mute.muted ? 'Unmute notifications' : 'Mute notifications',
+                            icon: mute.muted ? Bell : BellOff,
+                            onPress: () => {
+                              state.setActionTarget(null)
+                              void mute.toggle().catch((error: unknown) => {
+                                state.setActionError(
+                                  error instanceof Error
+                                    ? error.message
+                                    : 'Could not update notifications.'
+                                )
+                              })
+                            }
+                          }
+                        ]
+                      : []),
                     {
                       label: isWorktreePinned(actionTarget, state.pinnedIds) ? 'Unpin' : 'Pin',
                       icon: isWorktreePinned(actionTarget, state.pinnedIds) ? PinOff : Pin,
@@ -177,7 +223,7 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
                       }
                     },
                     {
-                      label: 'Delete',
+                      label: isFolder ? 'Remove workspace' : 'Delete',
                       destructive: true,
                       onPress: () => state.setConfirmDelete(actionTarget),
                       // Like desktop, git can't remove a primary checkout; older hosts omit the flag.
@@ -216,7 +262,7 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
           onSubmit={(value) => void handleRename(value)}
           onCancel={() => setRename(null)}
           submitDisabled={savingRename}
-          allowEmpty
+          allowEmpty={target.row.workspaceKind !== 'folder-workspace'}
         />
       ) : null}
 
@@ -245,10 +291,13 @@ export function HostScreenOverlays({ controller }: { controller: HostScreenContr
         onVisibleChange={(visible) => {
           state.newWorktreeModalVisibleRef.current = visible
         }}
-        onCreated={(worktreeId, worktreeName, warning) => {
+        onCreated={(worktreeId, worktreeName, warning, executionHost) => {
           void catalog.fetchWorktrees({ allowDuringModal: true })
           actions.navigateFromHostList(
-            hostNewWorktreeSessionRoute(hostId, worktreeId, worktreeName, warning)
+            workspaceRouteHref(
+              hostNewWorktreeSessionRoute(hostId, worktreeId, worktreeName, warning),
+              executionHost
+            )
           )
         }}
         onRouteVisibleChange={actions.setShowNewWorktreeVisible}

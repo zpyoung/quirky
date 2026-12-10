@@ -114,6 +114,7 @@ export abstract class QuirkyRuntimeWithRemoveManagedWorktree extends QuirkyRunti
       force,
       runHooks,
       approvedArchiveHash: options.approvedArchiveHash,
+      requireArchiveApproval: options.requireArchiveApproval,
       approvedFolderArchiveHash,
       allowUnverifiedPtyStop,
       allowFailedArchiveHook
@@ -271,6 +272,7 @@ export abstract class QuirkyRuntimeWithRemoveManagedWorktree extends QuirkyRunti
           force,
           runHooks,
           approvedArchiveHash: options.approvedArchiveHash,
+          requireArchiveApproval: options.requireArchiveApproval,
           allowFailedArchiveHook,
           allowUnverifiedPtyStop,
           deleteBranch,

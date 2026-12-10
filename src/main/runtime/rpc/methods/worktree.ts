@@ -313,6 +313,11 @@ export const WORKTREE_METHODS = [
         force: params.force === true,
         runHooks: params.runHooks === true,
         approvedArchiveHash: params.approvedArchiveHash,
+        ...(context.clientKind === 'mobile' &&
+        params.runHooks &&
+        params.approvedArchiveHash !== undefined
+          ? { requireArchiveApproval: true }
+          : {}),
         approvedFolderArchiveHash: params.approvedFolderArchiveHash,
         allowUnverifiedPtyStop: params.allowUnverifiedPtyStop === true,
         allowFailedArchiveHook: params.allowFailedArchiveHook === true,

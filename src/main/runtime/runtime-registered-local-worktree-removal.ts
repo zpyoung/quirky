@@ -13,7 +13,7 @@ import { isCheckoutMissingGitLink } from '../git/prunable-worktree-registration-
 import { assertWorktreeCleanForRemoval, listWorktreesStrict, removeWorktree } from '../git/worktree'
 import { getWorktreeSharedLinkPaths } from '../git/worktree-shared-directories'
 import { runHook, getEffectiveHooks, runResolvedHook } from '../hooks'
-import { captureApprovedArchive } from '../archive-hook-approval'
+import { archiveCommandReview, captureApprovedArchive } from '../archive-hook-approval'
 import {
   findExistingWorktreeSymlinkPaths,
   removeWorktreeLinkedPaths
@@ -67,6 +67,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
   force: boolean
   runHooks: boolean
   approvedArchiveHash?: string
+  requireArchiveApproval?: boolean
   /** Explicit waiver for a FAILED archive hook. Never implied by `force` — see #19334. */
   allowFailedArchiveHook: boolean
   allowUnverifiedPtyStop: boolean
@@ -90,8 +91,15 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
 }): Promise<RemoveWorktreeResult & { warning?: string }> {
   const { repo, registeredWorktree, localOptions } = args
   const canonicalPath = registeredWorktree.path
-  const captured =
-    args.approvedArchiveHash !== undefined
+  const reviewed = args.requireArchiveApproval
+    ? archiveCommandReview(getEffectiveHooks(repo)?.scripts.archive)
+    : null
+  if (reviewed && reviewed.hash !== args.approvedArchiveHash) {
+    throw new Error('The archive hook changed. Review it before deleting the workspace.')
+  }
+  const captured = reviewed
+    ? { command: reviewed.script, approved: true }
+    : args.approvedArchiveHash !== undefined
       ? captureApprovedArchive(repo, args.approvedArchiveHash)
       : undefined
   const archiveScript = captured ? captured.command : getEffectiveHooks(repo)?.scripts.archive

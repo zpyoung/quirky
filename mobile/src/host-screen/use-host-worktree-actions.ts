@@ -2,6 +2,8 @@ import { useCallback } from 'react'
 import { QUIRKY_SIDEBAR_INPUTS_IS_MAIN } from '../../../src/shared/sidebar-inputs-switch'
 import type { useRouter } from 'expo-router'
 import { floatingWorkspaceSessionPath } from '../session/floating-workspace'
+import { parseWorkspaceKey } from '../../../src/shared/workspace-scope'
+import { workspaceRouteHref } from '../navigation/workspace-execution-host'
 import { savePinnedIds } from '../storage/preferences'
 import type { useForgetHostClient } from '../transport/host-client-hooks'
 import { removeHostAndCloseClient } from '../transport/host-removal-lifecycle'
@@ -20,6 +22,14 @@ import {
   worktreeSleep
 } from './host-screen-operations'
 import type { HostScreenState } from './use-host-screen-state'
+import {
+  archiveDeleteOptions,
+  type ArchiveDeleteReview,
+  folderWorkspaceDelete,
+  folderWorkspaceUpdate,
+  worktreeUnreadWrite,
+  workspaceRowOwner
+} from './workspace-row-operations'
 
 export function useHostWorktreeActions(args: {
   client: RpcClient | null
@@ -28,6 +38,7 @@ export function useHostWorktreeActions(args: {
   fetchWorktrees: (options?: { allowDuringModal?: boolean }) => Promise<void>
   forgetHostClient: ReturnType<typeof useForgetHostClient>
   hostId: string | undefined
+  hostCapabilities?: readonly string[]
   pathname: string
   router: ReturnType<typeof useRouter>
   state: HostScreenState
@@ -39,6 +50,7 @@ export function useHostWorktreeActions(args: {
     fetchWorktrees,
     forgetHostClient,
     hostId,
+    hostCapabilities,
     pathname,
     router,
     state
@@ -57,6 +69,75 @@ export function useHostWorktreeActions(args: {
     setWorktrees,
     worktrees
   } = state
+
+  const ownerForRow = useCallback(
+    (item: Worktree) =>
+      workspaceRowOwner(client, hostCapabilities ?? [], item, state.repoHostIdByRepoId),
+    [client, hostCapabilities, state.repoHostIdByRepoId]
+  )
+
+  const updateFolder = useCallback(
+    async (
+      item: Worktree,
+      updates: {
+        name?: string
+        isPinned?: boolean
+        isArchived?: boolean
+        isUnread?: boolean
+        unreadSource?: 'user'
+      }
+    ): Promise<void> => {
+      const scope = parseWorkspaceKey(item.worktreeId)
+      const owner = ownerForRow(item)
+      if (scope?.type !== 'folder' || !owner.client || connState !== 'connected') {
+        throw new Error('Reconnect to this workspace’s host before changing it.')
+      }
+      folderWorkspaceUpdate.interpret(
+        await folderWorkspaceUpdate.request(
+          owner.client,
+          {
+            folderWorkspaceId: scope.folderWorkspaceId,
+            updates
+          },
+          { failWhenDisconnected: true }
+        )
+      )
+      void fetchWorktrees()
+    },
+    [connState, fetchWorktrees, ownerForRow]
+  )
+
+  const toggleUnread = useCallback(
+    async (item: Worktree) => {
+      const owner = ownerForRow(item)
+      if (!owner.client || connState !== 'connected') {
+        setActionError('Reconnect to this workspace’s host before changing its read state.')
+        return
+      }
+      const isUnread = !item.unread
+      const updates = { isUnread, ...(isUnread ? { unreadSource: 'user' as const } : {}) }
+      try {
+        if (item.workspaceKind === 'folder-workspace') {
+          await updateFolder(item, updates)
+        } else {
+          worktreeUnreadWrite.interpret(
+            await worktreeUnreadWrite.request(
+              owner.client,
+              {
+                worktree: `id:${item.worktreeId}`,
+                ...updates
+              },
+              { failWhenDisconnected: true }
+            )
+          )
+          void fetchWorktrees()
+        }
+      } catch (error) {
+        setActionError(error instanceof Error ? error.message : 'Could not change the read state.')
+      }
+    },
+    [connState, fetchWorktrees, ownerForRow, setActionError, updateFolder]
+  )
 
   const leaveHost = useCallback(() => {
     leaveHostRoute(router)
@@ -100,88 +181,163 @@ export function useHostWorktreeActions(args: {
   const togglePin = useCallback(
     (item: Worktree) => {
       const { worktreeId } = item
-      const worktree = worktrees.find((w) => w.worktreeId === worktreeId)
+      const owner = ownerForRow(item)
+      if (!owner.client || connState !== 'connected') {
+        return
+      }
+      const identity = getWorktreeRowIdentity(item)
+      const worktree = worktrees.find((row) => getWorktreeRowIdentity(row) === identity)
       const currentlyPinned = worktree
         ? isWorktreePinned(worktree, pinnedIds)
         : pinnedIds.has(worktreeId)
       const newPinned = !currentlyPinned
+      if (item.workspaceKind === 'folder-workspace') {
+        void updateFolder(item, { isPinned: newPinned }).catch((error: unknown) => {
+          setActionError(error instanceof Error ? error.message : 'Could not change this pin.')
+        })
+        return
+      }
 
       setWorktrees((prev) =>
-        prev.map((w) => (w.worktreeId === worktreeId ? { ...w, isPinned: newPinned } : w))
+        prev.map((w) =>
+          getWorktreeRowIdentity(w) === identity ? { ...w, isPinned: newPinned } : w
+        )
       )
       setLastKnownWorktrees((prev) =>
-        prev.map((w) => (w.worktreeId === worktreeId ? { ...w, isPinned: newPinned } : w))
+        prev.map((w) =>
+          getWorktreeRowIdentity(w) === identity ? { ...w, isPinned: newPinned } : w
+        )
       )
 
       updateLocalPins(worktreeId, newPinned)
 
-      if (client) {
-        worktreePinWrite
-          .request(client, {
+      void worktreePinWrite
+        .request(
+          owner.client,
+          {
             worktree: `id:${worktreeId}`,
             isPinned: newPinned
-          })
-          .catch(() => {})
-      }
+          },
+          { failWhenDisconnected: true }
+        )
+        .catch(() => {})
     },
-    [client, worktrees, pinnedIds, updateLocalPins]
+    [connState, ownerForRow, worktrees, pinnedIds, updateLocalPins, setActionError, updateFolder]
   )
 
   const toggleArchive = useCallback(
     (item: Worktree) => {
       const { worktreeId } = item
       const newArchived = item.isArchived !== true
+      const owner = ownerForRow(item)
+      if (!owner.client || connState !== 'connected') {
+        return
+      }
+      if (item.workspaceKind === 'folder-workspace') {
+        void updateFolder(item, { isArchived: newArchived }).catch((error: unknown) => {
+          setActionError(
+            error instanceof Error ? error.message : 'Could not change this archive state.'
+          )
+        })
+        return
+      }
+      const identity = getWorktreeRowIdentity(item)
       const setArchived = (list: Worktree[]) =>
-        list.map((w) => (w.worktreeId === worktreeId ? { ...w, isArchived: newArchived } : w))
+        list.map((w) =>
+          getWorktreeRowIdentity(w) === identity ? { ...w, isArchived: newArchived } : w
+        )
       setWorktrees(setArchived)
       setLastKnownWorktrees(setArchived)
 
-      if (client) {
-        worktreeArchiveWrite
-          .request(client, { worktree: `id:${worktreeId}`, isArchived: newArchived })
-          .catch(() => {})
-      }
+      void worktreeArchiveWrite
+        .request(
+          owner.client,
+          {
+            worktree: `id:${worktreeId}`,
+            isArchived: newArchived
+          },
+          { failWhenDisconnected: true }
+        )
+        .catch(() => {})
     },
-    [client]
+    [connState, ownerForRow, setActionError, updateFolder]
   )
 
   const putWorktreeToSleep = useCallback(
     (item: Worktree) => {
-      if (!client) {
+      const owner = ownerForRow(item)
+      if (!owner.client || connState !== 'connected') {
         return
       }
       setSleptIds((prev) => new Set(prev).add(getWorktreeRowIdentity(item)))
-      void worktreeSleep.request(client, { worktree: `id:${item.worktreeId}` }).catch(() => null)
+      void worktreeSleep
+        .request(
+          owner.client,
+          { worktree: `id:${item.worktreeId}` },
+          { failWhenDisconnected: true }
+        )
+        .catch(() => null)
     },
-    [client, setSleptIds]
+    [connState, ownerForRow, setSleptIds]
   )
 
   const handleDeleteWorktree = useCallback(
-    async (item: Worktree) => {
-      if (!client) {
+    async (item: Worktree, review?: ArchiveDeleteReview | null) => {
+      const owner = ownerForRow(item)
+      if (!owner.client || connState !== 'connected') {
+        setActionError('Reconnect to this workspace’s host to remove it.')
         return
       }
-
-      const removeFromList = (list: Worktree[]) => removeWorktreeRow(list, item)
-      setWorktrees(removeFromList)
-      setLastKnownWorktrees(removeFromList)
-
+      const scope = parseWorkspaceKey(item.worktreeId)
+      const { options, timeoutMs } = archiveDeleteOptions(review)
       try {
-        const reply = await worktreeRemove.request(client, {
-          worktree: `id:${item.worktreeId}`,
-          force: true
-        })
-        if (!worktreeRemove.interpret(reply).accepted) {
-          setWorktrees((prev) => [...prev, item])
-          setLastKnownWorktrees((prev) => [...prev, item])
+        if (scope?.type === 'folder') {
+          folderWorkspaceDelete.interpret(
+            await folderWorkspaceDelete.request(
+              owner.client,
+              {
+                folderWorkspaceId: scope.folderWorkspaceId,
+                ...(review?.kind === 'group-folder' && review.hash
+                  ? { approvedArchiveHash: review.hash }
+                  : {})
+              },
+              { timeoutMs, failWhenDisconnected: true }
+            )
+          )
+        } else {
+          const reply = await worktreeRemove.request(
+            owner.client,
+            {
+              worktree: `id:${item.worktreeId}`,
+              force: true,
+              ...(item.hostId ? { hostId: owner.hostId } : {}),
+              ...options
+            },
+            { timeoutMs, failWhenDisconnected: true }
+          )
+          if (!reply.ok) {
+            setActionError(reply.error.message)
+            return
+          }
+          if (!worktreeRemove.interpret(reply).accepted) {
+            setActionError(
+              'Could not confirm workspace removal. Refresh the workspace list before retrying.'
+            )
+            return
+          }
         }
+        const removeFromList = (list: Worktree[]) => removeWorktreeRow(list, item)
+        setWorktrees(removeFromList)
+        setLastKnownWorktrees(removeFromList)
+      } catch (error) {
+        setActionError(
+          error instanceof Error ? error.message : 'Could not confirm workspace removal.'
+        )
+      } finally {
         void fetchWorktrees()
-      } catch {
-        setWorktrees((prev) => [...prev, item])
-        setLastKnownWorktrees((prev) => [...prev, item])
       }
     },
-    [client, fetchWorktrees]
+    [connState, fetchWorktrees, ownerForRow, setActionError, setLastKnownWorktrees, setWorktrees]
   )
 
   const handleRemoveHost = useCallback(async () => {
@@ -228,13 +384,20 @@ export function useHostWorktreeActions(args: {
 
   const openWorktreeSession = useCallback(
     (item: Worktree, paneKey?: string) => {
+      const owner = ownerForRow(item)
+      if (owner.executionHost === null) {
+        setActionError(
+          'This phone cannot reach the workspace’s server through the paired computer.'
+        )
+        return
+      }
       // Switch point: a feed-built list highlights only what the desktop has open.
       if (!QUIRKY_SIDEBAR_INPUTS_IS_MAIN) {
         setOptimisticActiveWorktreeIdentity(getWorktreeRowIdentity(item))
       }
-      if (client && connState === 'connected') {
+      if (owner.client && connState === 'connected') {
         void worktreeActivate
-          .request(client, {
+          .request(owner.client, {
             worktree: `id:${item.worktreeId}`,
             notifyClients: false,
             navigation: 'caller'
@@ -246,9 +409,16 @@ export function useHostWorktreeActions(args: {
       // rather than the string "undefined", which it would accept as a host named undefined.
       const pane = paneKey ? `&paneKey=${encodeURIComponent(paneKey)}` : ''
       const target = `/h/${encodeURIComponent(hostId ?? '')}/session/${encodeURIComponent(item.worktreeId)}?name=${encodeURIComponent(item.displayName || item.repo)}${pane}`
-      navigateFromHostList(target, Boolean(paneKey))
+      navigateFromHostList(workspaceRouteHref(target, owner.executionHost), Boolean(paneKey))
     },
-    [client, connState, hostId, navigateFromHostList]
+    [
+      connState,
+      hostId,
+      navigateFromHostList,
+      ownerForRow,
+      setActionError,
+      setOptimisticActiveWorktreeIdentity
+    ]
   )
 
   const openFloatingWorkspace = useCallback(() => {
@@ -266,6 +436,9 @@ export function useHostWorktreeActions(args: {
     openNewWorktreeModal,
     openWorktreeSession,
     setShowNewWorktreeVisible,
+    ownerForRow,
+    toggleUnread,
+    updateFolder,
     putWorktreeToSleep,
     toggleArchive,
     togglePin

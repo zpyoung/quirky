@@ -15,6 +15,8 @@ vi.mock('expo-secure-store', () => ({ WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'when-unlo
 vi.mock('lucide-react-native', () => ({
   Archive: 'Archive',
   ArchiveRestore: 'ArchiveRestore',
+  Bell: 'Bell',
+  BellOff: 'BellOff',
   Moon: 'Moon',
   Pencil: 'Pencil',
   Pin: 'Pin',
@@ -53,7 +55,7 @@ async function renderSheet(
   actions: Partial<HostScreenController['actions']> = {}
 ) {
   const controller = {
-    actions,
+    actions: { ownerForRow: () => ({ executionHost: undefined }), ...actions },
     catalog: {},
     client: new FakeSession('connected'),
     connState: 'connected',

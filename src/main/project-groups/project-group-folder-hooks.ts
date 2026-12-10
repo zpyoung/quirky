@@ -65,9 +65,27 @@ export async function archiveProjectGroupFolderWorkspace(
   group: ProjectGroup | undefined,
   workspace: FolderWorkspace,
   connectionId: string | null | undefined,
-  options: { approvedArchiveHash?: string; runHooks?: boolean; allowFailedArchiveHook?: boolean }
+  options: {
+    approvedArchiveHash?: string
+    runHooks?: boolean
+    allowFailedArchiveHook?: boolean
+    requireArchiveApproval?: boolean
+  }
 ): Promise<RemoveWorktreeResult> {
   const command = group?.folderScripts?.archive.trim()
+  if (
+    options.requireArchiveApproval &&
+    (!command ||
+      options.approvedArchiveHash !== createHash('sha256').update(command).digest('hex') ||
+      connectionId !== null ||
+      !group ||
+      !isRepoOnCatalogHost(group) ||
+      !isRepoOnCatalogHost(workspace))
+  ) {
+    throw new Error(
+      'The folder archive hook or its host changed. Review it before removing the workspace.'
+    )
+  }
   if (!command || !group) {
     return {}
   }

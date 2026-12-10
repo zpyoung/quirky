@@ -46,6 +46,7 @@ export function NewWorktreeFormSheet(props: {
   onClose: () => void
   onOpenExternalUrl: (url: string) => void
   onOpenProject: () => void
+  onOpenFolderWorkspace?: () => void
   onOpenRunTarget: () => void
   onOpenSource: () => void
   onClearError: () => void
@@ -61,8 +62,17 @@ export function NewWorktreeFormSheet(props: {
   return (
     <BottomDrawer visible={props.visible} interactive={props.interactive} onClose={props.onClose}>
       <View style={styles.header}>
-        <Text style={styles.title}>Create worktree</Text>
+        <Text style={styles.title}>New workspace</Text>
       </View>
+      {props.onOpenFolderWorkspace ? (
+        <Pressable
+          accessibilityRole="button"
+          style={styles.fieldButton}
+          onPress={props.onOpenFolderWorkspace}
+        >
+          <Text style={styles.fieldButtonText}>New folder workspace</Text>
+        </Pressable>
+      ) : null}
 
       {props.loading ? (
         <View style={styles.loadingContainer}>

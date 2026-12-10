@@ -45,8 +45,13 @@ export const FOLDER_WORKSPACE_METHODS = [
     name: 'folderWorkspace.delete',
     permission: 'workspace',
     params: FolderWorkspaceDelete,
-    handler: async (params, { runtime }) =>
-      runtime.deleteFolderWorkspace(params.folderWorkspaceId, params)
+    handler: async (params, { runtime, clientKind }) =>
+      runtime.deleteFolderWorkspace(params.folderWorkspaceId, {
+        ...params,
+        ...(clientKind === 'mobile' && params.approvedArchiveHash
+          ? { requireArchiveApproval: true }
+          : {})
+      })
   }),
   defineMethod({
     name: 'folderWorkspace.getPathStatus',

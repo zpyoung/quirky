@@ -301,7 +301,12 @@ export const UiUpdateFields = z
   .strict()
 
 export const UiUpdate = z
-  .object(tolerateUnknownValues(UiUpdateFields.shape))
+  .object({
+    ...tolerateUnknownValues(UiUpdateFields.shape),
+    workspaceNotificationMute: z
+      .object({ workspaceId: z.string().min(1), muted: z.boolean() })
+      .optional()
+  })
   .strict()
   .default({})
   .transform(omitUndefinedValues)

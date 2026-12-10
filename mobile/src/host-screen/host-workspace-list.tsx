@@ -43,6 +43,9 @@ import { hostScreenStyles as styles } from './host-screen-styles'
 import { useRepoLookById } from './host-repo-looks'
 import { HostPendingCreationRow } from './host-pending-creation-row'
 import type { HostScreenController } from './use-host-screen-controller'
+import { WorkspaceSwipeActions } from './WorkspaceSwipeActions'
+import { MOBILE_WORKSPACE_LIFECYCLE_RUNTIME_CAPABILITY } from '../../../src/shared/worktree-runtime-capabilities'
+import { isWorktreePinned } from '../worktree/workspace-list-sections'
 
 export function HostWorkspaceList({ controller }: { controller: HostScreenController }) {
   const colorScheme = useMobileColorScheme()
@@ -199,21 +202,6 @@ export function HostWorkspaceList({ controller }: { controller: HostScreenContro
         />
       )}
 
-      {/* Search bar */}
-      {state.showSearch && (
-        <View style={styles.searchBar}>
-          <MobileSearchField
-            value={state.search}
-            onChangeText={state.setSearch}
-            placeholder="Search workspaces…"
-            autoFocus
-            // Why: new key per open remounts the focus effect across rapid toggles so the keyboard reappears.
-            focusKey={state.showSearch}
-            accessibilityLabel="Search workspaces"
-          />
-        </View>
-      )}
-
       {/* A feed this page cannot read: the host is older or newer than the page. */}
       {controller.feed?.kind === 'reopen' ? (
         <HostWorkspaceListReopen />
@@ -329,30 +317,64 @@ export function HostWorkspaceList({ controller }: { controller: HostScreenContro
               colors={[colors.textSecondary]}
             />
           }
-          renderItem={({ item }) => (
-            <WorktreeListRow
-              item={item}
-              isReadOnly={isReadOnly}
-              status={getWorktreeDotStatus(item)}
-              repoColor={repoLookById.get(item.repoId)?.color ?? DEFAULT_REPO_BADGE_COLOR}
-              repoIcon={repoLookById.get(item.repoId)?.icon ?? null}
-              hideRepo={state.view.groupBy === 'repo' && !item.showProjectName}
-              cardDetails={cardDetails}
-              agentActivityDisplayMode={state.view.agentActivityDisplayMode}
-              onPress={actions.openWorktreeSession}
-              onAgentPress={actions.openWorktreeSession}
-              statusLive={connState === 'connected' && !item.hostContextHealthLabel}
-              onLongPress={
-                item.workspaceKind === 'folder-workspace' ? undefined : state.setActionTarget
-              }
-              onToggleLineage={settings.toggleWorktreeLineage}
-            />
-          )}
+          renderItem={({ item }) => {
+            const folder = item.workspaceKind === 'folder-workspace'
+            const canWrite =
+              !folder || hostCapabilities.includes(MOBILE_WORKSPACE_LIFECYCLE_RUNTIME_CAPABILITY)
+            const row = (
+              <WorktreeListRow
+                item={item}
+                isReadOnly={isReadOnly}
+                status={getWorktreeDotStatus(item)}
+                repoColor={repoLookById.get(item.repoId)?.color ?? DEFAULT_REPO_BADGE_COLOR}
+                repoIcon={repoLookById.get(item.repoId)?.icon ?? null}
+                hideRepo={state.view.groupBy === 'repo' && !item.showProjectName}
+                cardDetails={cardDetails}
+                agentActivityDisplayMode={state.view.agentActivityDisplayMode}
+                onPress={actions.openWorktreeSession}
+                onAgentPress={actions.openWorktreeSession}
+                statusLive={connState === 'connected' && !item.hostContextHealthLabel}
+                onLongPress={canWrite ? state.setActionTarget : undefined}
+                onToggleLineage={settings.toggleWorktreeLineage}
+              />
+            )
+            return !embedded &&
+              canWrite &&
+              connState === 'connected' &&
+              hostCapabilities.includes(MOBILE_WORKSPACE_LIFECYCLE_RUNTIME_CAPABILITY) ? (
+              <WorkspaceSwipeActions
+                unread={item.unread}
+                pinned={isWorktreePinned(item, state.pinnedIds)}
+                onToggleUnread={() => void actions.toggleUnread(item)}
+                onTogglePin={() => actions.togglePin(item)}
+              >
+                {row}
+              </WorkspaceSwipeActions>
+            ) : (
+              row
+            )
+          }}
         />
+      )}
+      {/* Search bar */}
+      {state.showSearch && (
+        <View
+          style={[styles.searchBar, !embedded && { paddingBottom: insets.bottom + spacing.sm }]}
+        >
+          <MobileSearchField
+            value={state.search}
+            onChangeText={state.setSearch}
+            placeholder="Search workspaces…"
+            autoFocus
+            // Why: new key per open remounts the focus effect across rapid toggles so the keyboard reappears.
+            focusKey={state.showSearch}
+            accessibilityLabel="Search workspaces"
+          />
+        </View>
       )}
 
       {/* Floating "new workspace" button — phone only; embedded sidebars keep the toolbar +. */}
-      {!embedded && (
+      {!embedded && !state.showSearch && (
         <NewWorkspaceFab
           onPress={actions.openNewWorktreeModal}
           disabled={connState !== 'connected'}
