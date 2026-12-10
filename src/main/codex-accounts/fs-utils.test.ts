@@ -1,10 +1,19 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync
+} from 'node:fs'
 import type * as NodeFs from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
   copyFileWithWindowsRetry,
+  recoverInterruptedGuardedFileOperation,
   removeFileAtomicallyIfUnchanged,
   renameFileWithWindowsRetry,
   writeFileAtomically,
@@ -151,6 +160,8 @@ describe('writeFileAtomically', () => {
 
       expect(writeFileAtomicallyIfUnchanged(target, 'baseline', 'stale-write')).toBe(false)
       expect(readFileSync(target, 'utf-8')).toBe('concurrent')
+      const kept = readdirSync(dir).find((name) => name.startsWith('guarded.toml.quirky-kept-'))
+      expect(kept && readFileSync(join(dir, kept), 'utf8')).toBe('baseline')
     } finally {
       cleanup()
     }
@@ -166,6 +177,75 @@ describe('writeFileAtomically', () => {
       expect(writeFileAtomicallyIfUnchanged(target, 'baseline', 'next')).toBe(true)
       expect(readFileSync(target, 'utf-8')).toBe('next')
       expect(existsSync(held)).toBe(false)
+    } finally {
+      cleanup()
+    }
+  })
+
+  it('preserves the held configuration with its mode and deduplicates repeated conflicts', () => {
+    setup()
+    try {
+      const target = join(dir, 'config.toml')
+      const held = `${target}.quirky-guarded`
+      writeFileSync(target, 'new settings\n')
+      const recover = (): void => {
+        writeFileSync(held, 'original settings\n', { mode: 0o600 })
+        recoverInterruptedGuardedFileOperation(target)
+      }
+      const keptFiles = (): string[] =>
+        readdirSync(dir).filter((name) => name.startsWith('config.toml.quirky-kept-'))
+
+      recover()
+      recover()
+      const [kept] = keptFiles()
+      expect(keptFiles()).toHaveLength(1)
+      expect(statSync(join(dir, kept)).mode & 0o777).toBe(0o600)
+      writeFileSync(join(dir, kept), 'edited backup\n')
+      recover()
+      recover()
+
+      expect(
+        keptFiles()
+          .map((name) => readFileSync(join(dir, name), 'utf8'))
+          .sort()
+      ).toEqual(['edited backup\n', 'original settings\n'])
+      expect(readFileSync(target, 'utf8')).toBe('new settings\n')
+      expect(existsSync(held)).toBe(false)
+    } finally {
+      cleanup()
+    }
+  })
+
+  it('leaves held configuration recoverable when keeping it fails', () => {
+    setup()
+    try {
+      const target = join(dir, 'config.toml')
+      const held = `${target}.quirky-guarded`
+      writeFileSync(target, 'new settings\n')
+      writeFileSync(held, 'original settings\n')
+      const link = fsMock.linkSync.getMockImplementation()!
+      fsMock.linkSync.mockImplementationOnce(link).mockImplementationOnce(() => {
+        throw Object.assign(new Error('disk full'), { code: 'ENOSPC' })
+      })
+
+      expect(() => recoverInterruptedGuardedFileOperation(target)).toThrow('disk full')
+      expect(readFileSync(held, 'utf8')).toBe('original settings\n')
+      recoverInterruptedGuardedFileOperation(target)
+      expect(existsSync(held)).toBe(false)
+    } finally {
+      cleanup()
+    }
+  })
+
+  it('does not leave an earlier credential beside a recreated credential', () => {
+    setup()
+    try {
+      const target = join(dir, 'auth.json')
+      writeFileSync(`${target}.quirky-guarded`, 'old token')
+      writeFileSync(target, 'new token')
+
+      expect(removeFileAtomicallyIfUnchanged(target, 'new token', { credential: true })).toBe(true)
+      expect(readdirSync(dir)).toEqual([])
     } finally {
       cleanup()
     }

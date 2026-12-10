@@ -15,12 +15,15 @@ import { queuedMessageStyles as styles } from './mobile-native-chat-queued-messa
 /** The header's in-flight keys beside the cards' message ids, which never contain NUL. */
 const RESUME_KEY = '\u0000resume'
 const CLEAR_KEY = '\u0000clear'
+const SEND_ALL_KEY = '\u0000send-all'
 
 export type MobileNativeChatQueuedMessagesProps = {
   cards?: MobileQueuedMessageCard[]
   /** Steer for a waiting card, the paused queue's included; plain Send for a card held on its own
    *  (its send failed), or a returned one. */
   onSend?: (messageId: string) => Promise<boolean>
+  onSendAll?: (() => Promise<boolean>) | undefined
+  sendAllSupported?: boolean | undefined
   onDelete?: (messageId: string) => Promise<boolean>
   onClearAll?: (messageIds: string[]) => Promise<boolean>
   /** Opens an editor in the card; older hosts copy its text to the composer. */
@@ -38,6 +41,8 @@ export type MobileNativeChatQueuedMessagesProps = {
 export function MobileNativeChatQueuedMessages({
   cards,
   onSend,
+  onSendAll,
+  sendAllSupported,
   onDelete,
   onClearAll,
   onEdit,
@@ -61,7 +66,12 @@ export function MobileNativeChatQueuedMessages({
     return null
   }
   const run = async (messageId: string, action?: (id: string) => Promise<boolean>) => {
-    if (inFlightRef.current.has(messageId) || !action) {
+    if (
+      inFlightRef.current.has(messageId) ||
+      !action ||
+      inFlightRef.current.has(SEND_ALL_KEY) ||
+      (messageId === SEND_ALL_KEY && inFlightRef.current.size > 0)
+    ) {
       return
     }
     inFlightRef.current.add(messageId)
@@ -75,48 +85,73 @@ export function MobileNativeChatQueuedMessages({
   }
   const resuming = busyIds.has(RESUME_KEY)
   const clearing = busyIds.has(CLEAR_KEY)
+  const sendAllDisabled = !onSendAll || busyIds.size > 0 || steerHeld
+  const showSendAll = sendAllSupported !== undefined && cards.length > 1
   // A card that drained or was removed while its menu was open closes the menu, for good: a
   // Stop-requeued draft comes back under the same id and must not reopen it.
   const menuCard = cards.find((card) => card.messageId === menuFor)
   if (menuFor !== null && !menuCard) {
     setMenuFor(null)
   }
-  const headerActions = pause ? (
-    <>
-      {onClearAll ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{ disabled: clearing }}
-          accessibilityLabel="Delete every queued message"
-          style={({ pressed }) => [
-            styles.headerAction,
-            pressed && styles.pressed,
-            clearing && styles.disabled
-          ]}
-          disabled={clearing}
-          onPress={() => void run(CLEAR_KEY, () => onClearAll(cards.map((card) => card.messageId)))}
-        >
-          <Trash2 size={12} color={colors.textPrimary} strokeWidth={2} />
-          <Text style={styles.actionLabel}>Clear all</Text>
-        </Pressable>
-      ) : null}
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ disabled: resuming }}
-        accessibilityLabel="Resume sending the queued messages"
-        style={({ pressed }) => [
-          styles.headerAction,
-          pressed && styles.pressed,
-          resuming && styles.disabled
-        ]}
-        disabled={resuming}
-        onPress={() => void run(RESUME_KEY, onResume && (() => onResume()))}
-      >
-        <Play size={12} color={colors.textPrimary} strokeWidth={2} />
-        <Text style={styles.actionLabel}>Resume</Text>
-      </Pressable>
-    </>
-  ) : null
+  const headerActions =
+    showSendAll || pause ? (
+      <>
+        {showSendAll ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ disabled: sendAllDisabled }}
+            accessibilityHint={sendAllSupported ? undefined : 'Update the host to use Send all.'}
+            style={({ pressed }) => [
+              styles.headerAction,
+              pressed && styles.pressed,
+              sendAllDisabled && styles.disabled
+            ]}
+            disabled={sendAllDisabled}
+            onPress={() => void run(SEND_ALL_KEY, onSendAll)}
+          >
+            <Text style={styles.actionLabel}>Send all</Text>
+          </Pressable>
+        ) : null}
+        {pause ? (
+          <>
+            {onClearAll ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ disabled: clearing }}
+                accessibilityLabel="Delete every queued message"
+                style={({ pressed }) => [
+                  styles.headerAction,
+                  pressed && styles.pressed,
+                  clearing && styles.disabled
+                ]}
+                disabled={clearing}
+                onPress={() =>
+                  void run(CLEAR_KEY, () => onClearAll(cards.map((card) => card.messageId)))
+                }
+              >
+                <Trash2 size={12} color={colors.textPrimary} strokeWidth={2} />
+                <Text style={styles.actionLabel}>Clear all</Text>
+              </Pressable>
+            ) : null}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ disabled: resuming }}
+              accessibilityLabel="Resume sending the queued messages"
+              style={({ pressed }) => [
+                styles.headerAction,
+                pressed && styles.pressed,
+                resuming && styles.disabled
+              ]}
+              disabled={resuming}
+              onPress={() => void run(RESUME_KEY, onResume && (() => onResume()))}
+            >
+              <Play size={12} color={colors.textPrimary} strokeWidth={2} />
+              <Text style={styles.actionLabel}>Resume</Text>
+            </Pressable>
+          </>
+        ) : null}
+      </>
+    ) : null
   const attentionCaption = !expanded ? cards.find((card) => card.needsAttention)?.caption : null
   const headerCountStyle = [styles.headerCount, attentionCaption && styles.captionReturned]
   return (
@@ -140,7 +175,11 @@ export function MobileNativeChatQueuedMessages({
           />
           <View style={styles.headerLabels} pointerEvents="none">
             <Text style={[styles.headerLabel, pause && styles.headerLabelPaused]}>
-              {pause ? 'Paused' : 'Queued'}
+              {pause?.reason === 'failed'
+                ? 'Paused after the turn failed'
+                : pause
+                  ? 'Paused'
+                  : 'Queued'}
             </Text>
             <Text
               style={styles.headerLabel}

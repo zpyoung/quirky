@@ -2,6 +2,8 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { getDefaultSettings } from '../../../../shared/constants'
+import { RUNTIME_PROTOCOL_VERSION } from '../../../../shared/protocol-version'
+import { clearRuntimeCompatibilityCache } from '@/runtime/runtime-rpc-client'
 import type {
   ClaudeManagedAccountSummary,
   ClaudeRateLimitAccountsState
@@ -47,22 +49,30 @@ vi.mock('@/i18n/i18n', () => ({
       fallback
     )
 }))
-vi.mock('@/store', () => ({
-  useAppStore: (selector: (state: Record<string, unknown>) => unknown) =>
-    selector({
-      settingsSearchQuery: 'claude',
-      rateLimits: {
-        codex: null,
-        codexTarget: { runtime: 'host', wslDistro: null },
-        minimax: null,
-        cursor: { updatedAt: 0 },
-        grok: { updatedAt: 0 }
-      },
-      runtimeEnvironments: [],
-      recordFeatureInteraction: fake.write,
-      fetchSettings: fake.write
+vi.mock('@/store', () => {
+  const state = {
+    settingsSearchQuery: 'claude',
+    rateLimits: {
+      codex: null,
+      codexTarget: { runtime: 'host', wslDistro: null },
+      minimax: null,
+      cursor: { updatedAt: 0 },
+      grok: { updatedAt: 0 }
+    },
+    runtimeEnvironments: [],
+    runtimeStatusByEnvironmentId: new Map(),
+    fetchInactiveClaudeAccountUsage: fake.write,
+    fetchInactiveCodexAccountUsage: fake.write,
+    recordFeatureInteraction: fake.write,
+    fetchSettings: fake.write
+  }
+  return {
+    useAppStore: Object.assign((selector: (snapshot: typeof state) => unknown) => selector(state), {
+      getState: () => state,
+      subscribe: () => () => {}
     })
-}))
+  }
+})
 vi.mock('@/runtime/runtime-provider-accounts-client', () => {
   const empty = () => ({
     accounts: [],
@@ -116,6 +126,7 @@ function claudeRoster(id: string, email: string, active: boolean): ClaudeRateLim
 }
 
 beforeEach(() => {
+  clearRuntimeCompatibilityCache()
   fake.pendingSelect = null
   fake.watchedTargets = []
   fake.selects = []
@@ -124,6 +135,15 @@ beforeEach(() => {
   fake.rosters.set('server-b', claudeRoster('acct-b', 'beta@server-b.test', false))
   Object.assign(window, {
     api: {
+      runtimeEnvironments: {
+        call: vi.fn(async ({ method }: { method: string }) => ({
+          ok: true,
+          result:
+            method === 'status.get'
+              ? { protocolVersion: RUNTIME_PROTOCOL_VERSION, capabilities: [] }
+              : { settings: {} }
+        }))
+      },
       minimaxCredentials: {
         getStatus: vi.fn(async () => ({ cookieConfigured: false, apiKeyConfigured: false }))
       },
@@ -148,6 +168,9 @@ it('lists the accounts of the host chosen in the page, not the focused server', 
 it("drops a server's late account result after the page moves to another server", async () => {
   const view = render(renderPane(scopeFor('server-a')))
   await act(async () => {})
+  expect(
+    screen.getByText('Run quirky account add --agent claude on the host to add an account.')
+  ).toBeTruthy()
   fireEvent.click(screen.getByText('alpha@server-a.test'))
   expect(fake.pendingSelect).not.toBeNull()
 

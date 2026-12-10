@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session-account-home'
-import { switchAccountHomeResolves } from './structured-agent-session-switch'
+import { switchAccountHomeResolves } from '../../structured-agent-switch-account'
 
 const PROFILE = '00000000-0000-4000-8000-000000000001'
 const managedHome: AgentSessionAccountHome = {
