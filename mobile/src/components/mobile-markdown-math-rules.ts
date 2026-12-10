@@ -20,10 +20,11 @@ export function mobileMarkdownMathRules(markdown: MarkdownIt): void {
       return false
     }
     const closer = opener === '\\(' ? '\\)' : opener
+    const mightBePrice = opener === '$' && /\d/.test(src.charAt(from))
     const limit = Math.min(posMax, from + MAX_MATH_LENGTH + closer.length)
     for (let index = from; index + closer.length <= limit; index++) {
       const char = src[index]
-      if (char === '\n') {
+      if (char === '\n' || (mightBePrice && /\s/.test(src.charAt(index)))) {
         return false
       }
       if (src.startsWith(closer, index)) {
