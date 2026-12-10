@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { KeyboardAvoidingView, Pressable, Text, TextInput, View } from 'react-native'
 import { Check, Copy, FileText, Plus, Send, Trash2, X } from 'lucide-react-native'
 import type { DiffComment } from '../../../src/shared/diff-comment-types'
@@ -215,6 +215,10 @@ function sendSheetMessage(
 
 function NoteComposerContent({ controller, composer }: Props & { composer: ComposerState }) {
   useMobileColorScheme()
+  const item = controller.currentItem
+  const source = item ? `${item.key}\0${item.diffIdentity}` : null
+  const [openedSource] = useState(source)
+  const sameSource = source !== null && source === openedSource
   return (
     <KeyboardAvoidingView behavior={hostOs() === 'ios' ? 'padding' : undefined}>
       <View style={styles.composerHeader}>
@@ -249,7 +253,9 @@ function NoteComposerContent({ controller, composer }: Props & { composer: Compo
       />
       <View style={styles.drawerButtonRow}>
         {composer.mode === 'edit' ? <DeleteNoteButton onPress={controller.deleteComment} /> : null}
-        {composer.mode === 'create' && controller.githubReview.canPost(composer.lineNumber) ? (
+        {sameSource &&
+        composer.mode === 'create' &&
+        controller.githubReview.canPost(composer.lineNumber) ? (
           <Pressable
             style={styles.secondaryButton}
             accessibilityRole="button"

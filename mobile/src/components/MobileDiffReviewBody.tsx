@@ -97,7 +97,10 @@ export function MobileDiffReviewBody({
   if (filteredCount === 0) {
     return <CenteredState title="No Reviewable Changes" text="Try a different review filter." />
   }
-  if (diffState.kind === 'loading') {
+  if (
+    diffState.kind === 'loading' ||
+    ('itemKey' in diffState && currentItem?.key !== diffState.itemKey)
+  ) {
     return <CenteredState text="Loading diff..." busy muted />
   }
   if (diffState.kind === 'image') {

@@ -101,7 +101,9 @@ export function useMobileDiffReviewController(input: ControllerInput) {
     }
     setScreenState(keepReady({ kind: 'loading' }))
     try {
-      const nextState = await loadMobileDiffReviewSnapshot(client, worktreeId, commitOid)
+      const nextState = commitOid
+        ? await loadMobileDiffReviewSnapshot(client, worktreeId, commitOid)
+        : await loadMobileDiffReviewSnapshot(client, worktreeId)
       if (!isCurrent()) {
         return
       }
@@ -331,7 +333,7 @@ export function useMobileDiffReviewController(input: ControllerInput) {
     currentItem,
     diffState,
     githubReview,
-    initialLine,
+    initialLine: currentItem?.filePath === initialTarget?.filePath ? initialLine : undefined,
     selectFile: setCurrentIndex,
     fileNotes: commentsByLine.get(0) ?? [],
     filter,
