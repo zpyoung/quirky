@@ -7,6 +7,7 @@ import type {
 } from '../../shared/fork-workstreams/workstream-types'
 import { isWorkspaceAbsenceCandidate } from '../fork-heimdall/orchestration/placement-absence'
 import { describeDiscardedChanges } from './workstream-close'
+import { PublicRpcError } from '../runtime/rpc/public-rpc-error'
 import { workstreamError } from './workstream-escalation-port'
 import { readWorkstreamDoc, type TrackerBriefDetails } from './workstream-folder'
 import {
@@ -211,6 +212,15 @@ export class WorkstreamLifecycle {
   ): Promise<Workstream> {
     return this.book.serialize(id, async () => {
       const { oneOffOutcome } = options
+      if (oneOffOutcome === undefined && this.book.requireOwned(id).oneOff) {
+        throw new PublicRpcError(
+          'conflict',
+          'one_off_use_stop',
+          [],
+          undefined,
+          'This is a one-off run. Stop it with Stop run or quirky pipeline stop.'
+        )
+      }
       if (oneOffOutcome !== undefined) {
         const existing = this.book.requireOwned(id)
         if (existing.archivedAt !== null) {
@@ -348,6 +358,15 @@ export class WorkstreamLifecycle {
   reopen(id: string): Promise<Workstream> {
     return this.book.serialize(id, async () => {
       const record = this.book.requireOwned(id)
+      if (record.oneOff) {
+        throw new PublicRpcError(
+          'conflict',
+          'one_off_not_reopenable',
+          [],
+          undefined,
+          'A one-off run cannot be reopened. Start a new run instead.'
+        )
+      }
       if (record.archivedAt === null) {
         throw workstreamError('workstream_not_archived', 'This workstream is not archived.')
       }
