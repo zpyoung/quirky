@@ -3,6 +3,10 @@ import { extractIpcErrorMessage } from '@/lib/ipc-error'
 import { describeDropSkipReason } from '@/lib/drop-skip-reason-copy'
 import { isNativeChatImageAttachmentPath } from './native-chat-image-paste'
 import type { NativeChatAttachmentFocusOptions } from './native-chat-resolved-path-ownership'
+import type { NativeChatComposerImageAttachment } from './native-chat-composer-image-attachment'
+import { createUuidV4 } from '../../../../shared/uuid-v4'
+import { toast } from 'sonner'
+import { CHAT_PHOTO_CONVERSION_EXTENSION } from '../../../../shared/native-chat-file-attachments'
 import {
   nativeChatAttachFailedNotice,
   nativeChatAttachmentOwnerChangedNotice,
@@ -26,6 +30,10 @@ export type NativeChatPendingAttachmentChips = {
   ) => boolean
   /** Removes the chip; false when the user already removed it, so its file must not attach. */
   drop: (id: string) => boolean
+  updateUpload?: (
+    id: string,
+    update: Pick<NativeChatComposerImageAttachment, 'uploadPercent' | 'uploadFailure'>
+  ) => boolean
   /** Adds stored files as `@path` references to the scope's draft, which keeps them through an
    *  input-method composition or a remount. */
   attachReferences: (
@@ -75,6 +83,21 @@ export async function attachNativeChatSessionAttachmentPaths(args: {
   }
   let stored: Map<string, string>
   let reasons: Map<string, string>
+  const update = args.chips.updateUpload
+  const transferId =
+    update && window.api.fs.onAgentSessionAttachmentProgress ? createUuidV4() : undefined
+  const stopProgress = transferId
+    ? window.api.fs.onAgentSessionAttachmentProgress?.((event) => {
+        if (event.transferId !== transferId || !args.ownerStillCurrent() || args.isAbandoned()) {
+          return
+        }
+        for (const { path, chipId } of pending) {
+          if (path === event.sourcePath && event.total > 0) {
+            update?.(chipId, { uploadPercent: Math.floor((event.sent * 100) / event.total) })
+          }
+        }
+      })
+    : undefined
   try {
     const prepared = await prepareNativeChatSessionAttachmentUpload(args.owner)
     if (!prepared.ok) {
@@ -82,9 +105,17 @@ export async function attachNativeChatSessionAttachmentPaths(args: {
       args.setNotice(prepared.notice)
       return
     }
+    if (args.isAbandoned() || !args.ownerStillCurrent()) {
+      dropAll()
+      if (!args.isAbandoned()) {
+        args.setNotice(nativeChatAttachmentOwnerChangedNotice())
+      }
+      return
+    }
     const result = await uploadNativeChatSessionAttachmentPaths(
       pending.map(({ path }) => path),
-      prepared.target
+      prepared.target,
+      transferId
     )
     stored = new Map(result.uploaded.map(({ sourcePath, path }) => [sourcePath, path]))
     reasons = new Map([
@@ -99,6 +130,8 @@ export async function attachNativeChatSessionAttachmentPaths(args: {
     stored = new Map()
     const cause = extractIpcErrorMessage(error, '')
     reasons = new Map(pending.map(({ path }) => [path, cause]))
+  } finally {
+    stopProgress?.()
   }
   if (args.isAbandoned()) {
     dropAll()
@@ -114,21 +147,55 @@ export async function attachNativeChatSessionAttachmentPaths(args: {
   for (const { path, chipId } of pending) {
     const storedPath = stored.get(path)
     if (!storedPath) {
+      const reason = reasons.get(path) ?? ''
+      let retried = false
+      if (
+        update?.(chipId, {
+          uploadPercent: undefined,
+          uploadFailure: {
+            message: nativeChatAttachFailedNotice([basename(path)], reason),
+            retry: () => {
+              if (retried) {
+                return
+              }
+              retried = true
+              if (args.isAbandoned() || !args.ownerStillCurrent()) {
+                args.chips.drop(chipId)
+                args.setNotice(nativeChatAttachmentOwnerChangedNotice())
+              } else if (update?.(chipId, { uploadFailure: undefined, uploadPercent: undefined })) {
+                void attachNativeChatSessionAttachmentPaths({
+                  ...args,
+                  pending: [{ path, chipId }]
+                })
+              }
+            }
+          }
+        })
+      ) {
+        continue
+      }
       if (args.chips.drop(chipId)) {
         notAttached.push({ name: basename(path), reason: reasons.get(path) ?? '' })
       }
       continue
     }
     if (isNativeChatImageAttachmentPath(storedPath)) {
-      args.chips.resolve(chipId, storedPath, null, args.options)
+      if (
+        args.chips.resolve(chipId, storedPath, null, args.options) &&
+        CHAT_PHOTO_CONVERSION_EXTENSION.test(path)
+      ) {
+        toast.info(`Converted ${basename(path)} to JPEG.`)
+      }
       continue
     }
     // Other files become `@path` references, as every attach does, unless their chip was removed.
     references.push({ id: chipId, path: storedPath })
   }
   // Inserting at the caret clears the notice, so what failed is said after.
-  if (references.length > 0) {
-    args.chips.attachReferences(references, args.options)
+  if (references.length > 0 && args.chips.attachReferences(references, args.options)) {
+    if (references.some(({ path }) => CHAT_PHOTO_CONVERSION_EXTENSION.test(path))) {
+      toast.info('Images that could not be converted to JPEG are attached as files.')
+    }
   }
   if (notAttached.length > 0) {
     // A cause every file shares is said once, after their names.

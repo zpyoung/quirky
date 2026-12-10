@@ -47,6 +47,7 @@ export type MobileNativeChatController = {
   nativeChatStructured: boolean
   /** Structured lane with a live client: where the transcript's visuals are read from. */
   nativeChatVisualSource: MobileNativeChatVisualSource | null
+  nativeChatAttachmentSource?: MobileNativeChatVisualSource | null
   /** The same chat, where its host serves whole items; null before that host. */
   nativeChatItemSource: MobileNativeChatVisualSource | null
   nativeChatRewindUndoSource?: MobileNativeChatVisualSource & { epoch: string }

@@ -16,6 +16,7 @@ import type {
 import type { RuntimeUploadFileStreamRequest } from '../../shared/runtime-upload-staging-contract'
 import type {
   AgentSessionAttachmentPathUploadResult,
+  AgentSessionAttachmentProgress,
   AgentSessionAttachmentUploadTarget
 } from '../../shared/agent-session-attachments'
 import type { SearchResult } from '../../shared/code-search-types'
@@ -245,9 +246,19 @@ export const fsApi = {
   ): Promise<ResolveDroppedPathsResult> =>
     ipcRenderer.invoke('fs:resolveDroppedPathsForAgent', args),
   uploadPathsToAgentSessionAttachments: (
-    args: AgentSessionAttachmentUploadTarget & { paths: string[] }
+    args: AgentSessionAttachmentUploadTarget & { paths: string[]; transferId?: string }
   ): Promise<AgentSessionAttachmentPathUploadResult> =>
     ipcRenderer.invoke('fs:uploadPathsToAgentSessionAttachments', args),
+  onAgentSessionAttachmentProgress: (
+    callback: (progress: AgentSessionAttachmentProgress) => void
+  ): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      progress: AgentSessionAttachmentProgress
+    ) => callback(progress)
+    ipcRenderer.on('fs:agentSessionAttachmentProgress', listener)
+    return () => ipcRenderer.removeListener('fs:agentSessionAttachmentProgress', listener)
+  },
   watchWorktree: (args: {
     worktreePath: string
     connectionId?: string

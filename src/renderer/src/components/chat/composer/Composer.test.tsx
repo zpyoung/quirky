@@ -188,6 +188,59 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   clearNativeChatComposerDraftsForTests()
+  mocks.attachments.images.length = 0
+})
+
+it('sends once after every attachment settles, in attachment order rather than completion order', async () => {
+  const onSubmit = vi.fn()
+  const view = () => (
+    <TooltipProvider>
+      <Composer mode="chat" draftScopeKey={SCOPE} onSubmit={onSubmit} />
+    </TooltipProvider>
+  )
+  mocks.attachments.images.push(
+    { id: 'first', path: '', pending: true },
+    { id: 'second', path: '', pending: true }
+  )
+  const { rerender } = setup({ onSubmit }, 'caption')
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+  expect(screen.getByRole('status')).toHaveTextContent('Waiting for attachments')
+  mocks.attachments.images.splice(1, 1, { id: 'second', path: '/tmp/second.png' })
+  rerender(view())
+  expect(onSubmit).not.toHaveBeenCalled()
+  mocks.attachments.images.splice(0, 1, { id: 'first', path: '/tmp/first.png' })
+  await act(async () => rerender(view()))
+  expect(onSubmit).toHaveBeenCalledExactlyOnceWith('caption', [
+    { path: '/tmp/first.png', previewUri: '/tmp/first.png' },
+    { path: '/tmp/second.png', previewUri: '/tmp/second.png' }
+  ])
+})
+
+it('does not submit a held draft after a failed upload and retry', async () => {
+  const onSubmit = vi.fn()
+  const retry = vi.fn()
+  const view = () => (
+    <TooltipProvider>
+      <Composer mode="chat" draftScopeKey={SCOPE} onSubmit={onSubmit} />
+    </TooltipProvider>
+  )
+  mocks.attachments.images.push({ id: 'file', path: '', pending: true, pendingName: 'shot.png' })
+  const { rerender } = setup({ onSubmit }, 'caption')
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+  mocks.attachments.images.splice(0, 1, {
+    id: 'file',
+    path: '',
+    pending: true,
+    pendingName: 'shot.png',
+    uploadFailure: { message: 'The host is offline.', retry }
+  })
+  rerender(view())
+  fireEvent.click(screen.getByRole('button', { name: 'Retry shot.png' }))
+  expect(retry).toHaveBeenCalledOnce()
+  mocks.attachments.images.splice(0, 1, { id: 'file', path: '/tmp/shot.png' })
+  await act(async () => rerender(view()))
+  expect(onSubmit).not.toHaveBeenCalled()
+  expect(readNativeChatComposerDraft(SCOPE).text).toBe('caption')
 })
 
 describe('Composer modes', () => {

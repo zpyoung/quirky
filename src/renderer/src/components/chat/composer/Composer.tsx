@@ -16,7 +16,6 @@ import {
 import { useImeEnterGestureOwnership } from '@/lib/ime-composition-keyboard-event'
 import { cn } from '@/lib/utils'
 import {
-  clearNativeChatComposerDraftIfUnchanged,
   readNativeChatComposerDraft,
   updateNativeChatComposerDraft
 } from '@/components/native-chat/native-chat-composer-draft-store'
@@ -53,12 +52,14 @@ import {
   type Suggestion
 } from './SuggestionList'
 import { useComposerAttachments } from './use-composer-attachments'
+import { ComposerAttachmentTray } from './ComposerAttachmentTray'
+import { useChatAnnotationDestination } from './use-chat-annotation-destination'
+import { useComposerSubmission } from './use-composer-submission'
 import { usePeerSuggestions } from './use-peer-suggestions'
 import './composer.css'
 
 const NO_COMMANDS: readonly ComposerCommand[] = []
 const NO_WORKSPACE = { terminalTabId: '' } as const
-const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 /**
  * The CodeMirror message composer, in two modes. `chat` is the structured chat's: the queue above the
@@ -120,7 +121,6 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
   const [focusControl, setFocusControl] = useState<PickerCommandName | 'harness' | null>(null)
   const [focused, setFocused] = useState(false)
   const lastQuery = useRef('')
-  const submitting = useRef(false)
   const setNotice = useCallback((next: string | null) => setNoticeText(next), [])
   const picks = usePickerNotices(chat ? settings : undefined)
 
@@ -143,6 +143,19 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
     setNotice
   })
   const { images } = attachments
+  useChatAnnotationDestination({
+    scope: draftScopeKey,
+    enabled:
+      chat &&
+      imagesOn &&
+      !disabled &&
+      !quarantined &&
+      workspace?.structuredSession !== undefined &&
+      workspace.structuredSession.sessionPending !== true,
+    resolveOwner: attachments.resolveAttachmentOwner,
+    reserve: attachments.reserveAttachment,
+    drop: attachments.dropAttachment
+  })
 
   // a queued-message edit or a reload changes the draft from outside the editor
   const syncFromStore = useCallback(() => {
@@ -248,60 +261,34 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
     }
   }
 
-  const submit = async (kind: 'send' | 'steer') => {
-    if (disabled || quarantined || submitting.current) {
-      return
-    }
-    const value = editor.current?.getValue() ?? ''
-    const pickerCommand = chat && settings ? parsePickerCommand(value) : null
-    if (pickerCommand) {
+  const { submit, waiting, cancelWaiting } = useComposerSubmission({
+    chat,
+    disabled: disabled || quarantined,
+    scope: draftScopeKey,
+    editor,
+    images,
+    resolveOwner: attachments.resolveAttachmentOwner,
+    notice,
+    setNotice,
+    isComposing: ime.isComposing,
+    onSubmit,
+    steerFirst: queue?.steerFirst,
+    clearTrigger: () => setTrigger(null),
+    runLocal(value) {
+      const command = chat && settings ? parsePickerCommand(value) : null
+      if (!command) {
+        return false
+      }
       const typed = readNativeChatComposerDraft(draftScopeKey)
-      runPickerCommand(pickerCommand.command, pickerCommand.argument)
+      runPickerCommand(command.command, command.argument)
       setNotice(null)
       setTrigger(null)
       if (readNativeChatComposerDraft(draftScopeKey).text === typed.text) {
         updateNativeChatComposerDraft(draftScopeKey, { text: '' }, 'immediate')
       }
-      return
+      return true
     }
-    const empty = value.trim() === '' && images.length === 0
-    if (kind === 'steer' && empty && queue?.steerFirst()) {
-      return
-    }
-    if (images.some((image) => image.pending)) {
-      setNotice('Wait for the attachment to finish uploading.')
-      return
-    }
-    const unavailable = images.find((image) => image.unavailableName !== undefined)
-    if (unavailable) {
-      setNotice(`Attach ${unavailable.unavailableName} again before sending.`)
-      return
-    }
-    const attached = images.map(({ path, connectionId }) => ({
-      path,
-      previewUri: path,
-      ...(connectionId ? { connectionId } : {})
-    }))
-    if (value.trim() === '' && attached.length === 0) {
-      return
-    }
-    const submitted = readNativeChatComposerDraft(draftScopeKey)
-    submitting.current = true
-    try {
-      const result = await (kind === 'steer' && chat
-        ? onSubmit(value, attached, { intent: 'steer' })
-        : onSubmit(value, attached))
-      if (result !== false) {
-        setNotice(null)
-        setTrigger(null)
-        clearNativeChatComposerDraftIfUnchanged(draftScopeKey, submitted)
-      }
-    } catch (error) {
-      setNotice(`Could not send: ${messageOf(error)}`)
-    } finally {
-      submitting.current = false
-    }
-  }
+  })
 
   const dictation = useComposerDictation({ editor, draftScopeKey, disabled, submit })
 
@@ -522,7 +509,16 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
           onFocusCapture={() => setFocused(true)}
           onBlurCapture={() => setFocused(false)}
         >
-          {imagesOn && images.length > 0 ? (
+          {chat ? (
+            <ComposerAttachmentTray
+              images={images}
+              text={text}
+              remove={(id) => {
+                cancelWaiting()
+                attachments.removeImage(id)
+              }}
+            />
+          ) : imagesOn && images.length > 0 ? (
             <div
               className="flex flex-wrap gap-1.5"
               aria-label={translate('components.chat.composer.attachments', 'Attachments')}
@@ -542,11 +538,24 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
               ))}
             </div>
           ) : null}
+          {waiting ? (
+            <div className="flex items-center gap-2 px-1 text-xs text-muted-foreground">
+              <span role="status">Waiting for attachments before sending…</span>
+              <button
+                type="button"
+                className="underline focus-visible:ring-2 focus-visible:ring-ring"
+                onClick={cancelWaiting}
+              >
+                Cancel send
+              </button>
+            </div>
+          ) : null}
           <div className="min-w-0 px-1">
             <ComposerEditor
               ref={editor}
               initialValue={initialText.current}
               onChange={(value) => {
+                cancelWaiting()
                 setText(value)
                 setNotice(null)
               }}
@@ -618,7 +627,7 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
             {dictation.button}
             {chat && working && canStop ? <StopButton onStop={stop} /> : null}
             <SendButton
-              disabled={sendHeld || (!canSend && !dictation.isDictating)}
+              disabled={sendHeld || waiting || (!canSend && !dictation.isDictating)}
               title={
                 quarantined
                   ? quarantineReason

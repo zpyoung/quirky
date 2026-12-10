@@ -223,6 +223,7 @@ export function MobileNativeChatOverlay({
   return (
     <MobileNativeChatRowOverlaysHost
       conversation={{ surfaceId: sendSurfaceId, sessionId }}
+      attachmentSource={controller.nativeChatAttachmentSource}
       {...(controller.nativeChatStructured &&
       !controller.nativeChatConsult?.peerSession &&
       !controller.nativeChatAsk &&

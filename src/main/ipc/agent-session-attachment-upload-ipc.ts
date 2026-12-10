@@ -12,11 +12,12 @@ export function registerAgentSessionAttachmentUploadHandlers(): void {
     'fs:uploadPathsToAgentSessionAttachments',
     async (
       event,
-      args: AgentSessionAttachmentUploadTarget & { paths: string[] }
+      args: AgentSessionAttachmentUploadTarget & { paths: string[]; transferId?: string }
     ): Promise<AgentSessionAttachmentPathUploadResult> => {
       const userDataPath = app.getPath('userData')
       // Why: a reload or close must stop the transfer; the server sweeps the part file it leaves.
       const lifetime = abortWhenRendererGone(event.sender)
+      const transferId = args.transferId
       try {
         return await uploadExternalPathsToAgentSessionAttachments(
           {
@@ -26,7 +27,19 @@ export function registerAgentSessionAttachmentUploadHandlers(): void {
             userDataPath,
             signal: lifetime.signal
           },
-          args.paths
+          args.paths,
+          transferId
+            ? (sourcePath, sent, total) => {
+                if (!lifetime.signal.aborted && !event.sender.isDestroyed()) {
+                  event.sender.send('fs:agentSessionAttachmentProgress', {
+                    transferId,
+                    sourcePath,
+                    sent,
+                    total
+                  })
+                }
+              }
+            : undefined
         )
       } finally {
         lifetime.dispose()

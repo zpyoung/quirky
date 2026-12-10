@@ -90,6 +90,23 @@ export function addNativeChatPendingAttachment(
   writePending(scopeKey, [...nativeChatPendingAttachmentSnapshot(scopeKey), pending])
 }
 
+export function updateNativeChatPendingUpload(
+  scopeKey: string,
+  id: string,
+  update: Pick<NativeChatComposerImageAttachment, 'uploadPercent' | 'uploadFailure'>
+): boolean {
+  const current = nativeChatPendingAttachmentSnapshot(scopeKey)
+  const chip = current.find((item) => item.id === id && item.pending)
+  if (!chip) {
+    return false
+  }
+  writePending(
+    scopeKey,
+    current.map((item) => (item === chip ? { ...item, ...update } : item))
+  )
+  return true
+}
+
 /** Removes a chip still on its way and returns it; undefined when the user already removed it. */
 export function takeNativeChatPendingAttachment(
   scopeKey: string,
