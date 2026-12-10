@@ -87,6 +87,11 @@ export const STRUCTURED_CALLS: {
     result: { ok: true, replayed: false, value: { itemId: 'item-1', epoch: 'rewound-epoch' } }
   },
   {
+    method: 'agentSession.undoRewind',
+    hostMethod: 'undoRewind',
+    result: { ok: false, reason: 'undo-unavailable' }
+  },
+  {
     method: 'agentSession.rewindCheckpoint',
     hostMethod: 'checkRewindCheckpoint',
     result: { canRestoreFiles: false, reason: 'no-checkpoint' }
