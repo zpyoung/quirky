@@ -14,6 +14,7 @@ import { MobileNativeChatSubagentDetailsContext } from './mobile-native-chat-sub
 import { MobileNativeChatView, type MobileNativeChatInputLockReason } from './MobileNativeChatView'
 import { foldMobileNativeChatMessages } from './mobile-native-chat-render-data'
 import { useMobileNativeChatFoldReuse } from './mobile-native-chat-fold-reuse'
+import { MobileNativeChatSuggestion } from './MobileNativeChatSuggestion'
 import type { MobileNativeChatImageAttachments } from './use-mobile-native-chat-image-attachments'
 import type { MobileNativeChatController } from './use-mobile-native-chat-controller'
 import type { MobileNativeChatStructuredComposer } from './MobileNativeChatComposer'
@@ -44,7 +45,6 @@ import {
 import { parseChatForkCommand } from '../../../src/shared/agent-session-fork-command'
 import { MobileChatForkActions } from './MobileChatForkActions'
 import type { MobileChatFork } from './use-mobile-chat-fork'
-import { MobileNativeChatSuggestion } from './MobileNativeChatSuggestion'
 
 const renderSkillFileSheet: MobileNativeChatSkillFileSheetRender = (props) => (
   <MobileNativeChatSkillFileSheet {...props} />

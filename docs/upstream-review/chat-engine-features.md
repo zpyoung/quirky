@@ -49,16 +49,6 @@ Quirky is macOS only, so later upstream diffs to `checkpoints/` touch code that 
 | Compaction markers                          | Ported                       | [Orca #48929](https://github.com/stablyai/orca/pull/48929), [#52108](https://github.com/stablyai/orca/pull/52108), [#57104](https://github.com/stablyai/orca/pull/57104), [#57940](https://github.com/stablyai/orca/pull/57940)                                                                                                               | Claude automatic boundaries remain visible in live and imported chats. Desktop and phone show the reported sizes on a quiet divider. Older clients still read the plain marker; older hosts do not supply the additional facts.                                                                                                                                         |
 | Continue terminal conversations in Chat     | Quirky, with upstream deltas | [Orca #33954](https://github.com/stablyai/orca/pull/33954), [#36493](https://github.com/stablyai/orca/pull/36493), [#46760](https://github.com/stablyai/orca/pull/46760), [#46831](https://github.com/stablyai/orca/pull/46831)                                                                                                               | Resume from the pane or History on the recording host. Verified subfolder conversations keep their launch directory, and Quirky dock drafts move without being sent. The phone can resume saved chats from History. Older hosts without exact pane support disable that action; evidence of another writer or an unproven exit still blocks continuation.               |
 
-### Suggested next messages on the phone
-
-When a phone is reading a Claude chat as the provider starts, supported Claude versions can
-suggest the next message after a completed turn. Tap the suggestion or swipe right to put it
-in an empty draft. It never sends on its own. Suggestions are live only and don't enter chat
-history. Older phones and hosts continue reading the same transcript without suggestion controls.
-
-Rebuilt from [Orca #42907](https://github.com/stablyai/orca/pull/42907) and
-[#59611](https://github.com/stablyai/orca/pull/59611).
-
 ## Chat engines and accounts
 
 | Feature               | Origin | Source                                                                                                                                                                                                                                                                                 | Notes                                                                                                                                                                                                 |
@@ -79,6 +69,16 @@ Cursor and Hermes also use the desktop relay when available, or normal resume. A
 Antigravity uses native `agy` 1.5.5 or later when available. Sign in on the host, not from a paired phone. An older host keeps its existing Antigravity chat and does not offer the new History action that copies a conversation to a terminal. Native conversations need native `agy` to reopen; the legacy runtime can still reopen managed conversations. Older clients can read the ordinary chat history. New turns in isolated storage are not visible to a downgraded app.
 
 Host MCP uses the existing engine and workspace access controls. Older hosts do not show the new list. Credentials stay with the MCP registry and process on the launch host; chat does not add MCP access for consult peers.
+
+## Suggested next messages on the phone
+
+When a phone is reading a Claude chat as the provider starts, supported Claude versions can
+suggest the next message after a completed turn. Tap the suggestion or swipe right to put it
+in an empty draft. It never sends on its own. Suggestions are live only and don't enter chat
+history. Older phones and hosts continue reading the same transcript without suggestion controls.
+
+Rebuilt from [Orca #42907](https://github.com/stablyai/orca/pull/42907) and
+[#59611](https://github.com/stablyai/orca/pull/59611).
 
 ## Host accounts
 
