@@ -2,7 +2,7 @@ import { expect } from './helpers/quirky-app'
 import { parseHoldKey } from '../../src/shared/avatar/avatar-hold-keys'
 import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
 import { buildFakeAgentCommandOverride } from './helpers/fake-agent-command-override'
-import { chatComposer, chatSendButton, chatView } from './helpers/native-chat-view'
+import { chatComposer, chatView } from './helpers/native-chat-view'
 import { createDesktopMobilePairingOffer } from './helpers/paired-electron-client'
 import { pairMobileClient } from './helpers/paired-mobile-client'
 import { SUPPORTED, createChatOnHost, test } from './helpers/structured-claude-stub'
@@ -60,7 +60,7 @@ test('the paired phone alert and desktop inbox point to the same single-use chat
     const send = async (text: string): Promise<void> => {
       await chatComposer(chat).click()
       await page.keyboard.type(text)
-      await chatSendButton(chat).click()
+      await chatComposer(chat).press('Enter')
     }
     const waitForPrompt = async (kind: string): Promise<NeedsYouItem> => {
       let current: NeedsYouItem | undefined
