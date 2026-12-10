@@ -17,16 +17,14 @@ export function useAppThemeBackground(): void {
   const enabled = api !== undefined && !reducedTransparency && opacity >= 0 && opacity < 1
 
   useEffect(() => {
-    if (!api) {
-      return
+    const media = api ? window.matchMedia?.(REDUCE_TRANSPARENCY) : undefined
+    if (!media) {
+      return undefined
     }
-    const media = window.matchMedia?.(REDUCE_TRANSPARENCY)
-    if (media) {
-      const update = (): void => setReducedTransparency(media.matches)
-      media.addEventListener('change', update)
-      update()
-      return () => media.removeEventListener('change', update)
-    }
+    const update = (): void => setReducedTransparency(media.matches)
+    media.addEventListener('change', update)
+    update()
+    return () => media.removeEventListener('change', update)
   }, [api])
 
   useEffect(() => {
@@ -79,6 +77,8 @@ export function useAppThemeBackground(): void {
     }
     const root = document.documentElement
     root.style.setProperty(OPACITY_PROPERTY, String(opacity))
-    return () => root.style.removeProperty(OPACITY_PROPERTY)
+    return () => {
+      root.style.removeProperty(OPACITY_PROPERTY)
+    }
   }, [enabled, opacity])
 }

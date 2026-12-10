@@ -8,10 +8,8 @@ import {
 import { paintAppTheme } from '../lib/app-theme-paint'
 import { scheduleRuntimeGraphSync } from '../runtime/sync-runtime-graph'
 import { useAppStore } from '../store'
-import { useAppThemeBackground } from './use-app-theme-background'
 
 export function useDocumentAppearance(syncMobile = true): void {
-  useAppThemeBackground()
   const systemDark = useSystemPrefersDark()
   const theme = useAppStore((state) => state.settings?.theme)
   const palette = useAppStore((state) => resolveAppThemePalette(state.settings, systemDark))
@@ -28,6 +26,7 @@ export function useDocumentAppearance(syncMobile = true): void {
       // A system change does not mutate settings, but paired terminal colors may have changed.
       return subscribeToSystemPrefersDarkChange(scheduleRuntimeGraphSync)
     }
+    return undefined
   }, [theme, syncMobile])
 
   useEffect(() => {

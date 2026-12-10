@@ -562,6 +562,7 @@
   :is(
     [data-slot='popover-content'],
     [data-slot='dropdown-menu-content'],
+    [data-slot='command-dialog-content'],
     [data-slot='dropdown-menu-sub-content'],
     [data-slot='context-menu-content'],
     [data-slot='context-menu-sub-content'],
