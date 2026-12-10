@@ -81,7 +81,7 @@ export async function resolveAntigravityIsolatedLogin(input: {
   }
   const protectionAvailable = hasAppEnvironment()
   const service =
-    protectionAvailable && (native || existsSync(getAntigravityAccountVaultPath()))
+    protectionAvailable && existsSync(getAntigravityAccountVaultPath())
       ? getAntigravityAccountService({ runtime: 'host' })
       : null
   const selected = await service?.readSelectedChatLogin()
@@ -106,7 +106,9 @@ export async function resolveAntigravityIsolatedLogin(input: {
   if (native && protectionAvailable) {
     const contents = await readAntigravityTerminalLogin(home)
     if (contents) {
-      return (await service?.resolveNativeChatLogin(contents)) ?? { contents }
+      return (service ?? getAntigravityAccountService({ runtime: 'host' })).resolveNativeChatLogin(
+        contents
+      )
     }
   }
   return null
