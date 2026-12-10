@@ -18,6 +18,7 @@ import type { ClaudeCommandCatalogProbe } from '../claude/claude-command-catalog
 import { openClaudeStreamJsonConnection } from '../claude/claude-stream-json-connection'
 import type { ClaudeCliFlagSupport } from '../claude/claude-cli-flag-support'
 import { prewarmClaudeCliFlags } from '../claude/claude-cli-flag-prewarm'
+import { desktopOwnsChatRelays, openStructuredProviderRelay } from './structured-provider-relay'
 
 export type StructuredClaudeRuntimeAdapterDeps = {
   store: AgentSessionRecordStore
@@ -130,6 +131,9 @@ export function createStructuredClaudeRuntimeAdapter(
     ...(deps.onChildWorkEvidence ? { onChildWorkEvidence: deps.onChildWorkEvidence } : {}),
     ...(deps.logger ? { logger: deps.logger } : {}),
     ...openClaudeConnectionOf(deps),
+    ...(!deps.openClaudeConnection && desktopOwnsChatRelays()
+      ? { openRelay: openStructuredProviderRelay(store) }
+      : {}),
     ...(deps.readProcessStartTime ? { readProcessStartTime: deps.readProcessStartTime } : {})
   })
 }

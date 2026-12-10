@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { expect, test } from 'vitest'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
-  AGENT_SESSION_JOURNAL_SCHEMA_VERSION,
+  AGENT_SESSION_JOURNAL_TURN_ITEM_SCHEMA_VERSION,
   type AgentJournalItemIdentity,
   type AgentSessionJournalIdentity,
   type AgentSessionJournalProviderHandle
@@ -325,7 +325,7 @@ test("this build keeps a newer build's row kind and refuses the load; a build be
     await journal.appendItem(item(0), { kind: 'status', text: 'before' }, scope)
     const at = journal.cursor().sequence + 1
     const newer = JSON.stringify({
-      v: AGENT_SESSION_JOURNAL_SCHEMA_VERSION,
+      v: AGENT_SESSION_JOURNAL_TURN_ITEM_SCHEMA_VERSION,
       kind: 'future-mark',
       epoch: journal.epoch,
       seq: at,

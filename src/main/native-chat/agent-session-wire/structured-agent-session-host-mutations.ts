@@ -56,6 +56,8 @@ import {
 } from './structured-agent-session-mutation-plans'
 import { agentSessionMutationAdmitsNow } from './structured-agent-session-mutation-admits-now'
 import { runQueueableStructuredAgentSessionSend } from './structured-agent-session-queued-send'
+import type { StructuredAgentSessionSendControl } from '../../../shared/structured-agent-session-send-mutation'
+import { queueBatchBodyEligible } from '../../../shared/agent-session-queue-batch'
 import { cancelStructuredAgentSessionPrompt } from './structured-agent-session-prompt-cancel'
 import { mutateWithChatStop } from './structured-agent-session-chat-stop'
 import { runAfterRewindStart } from './structured-agent-session-ready-operation'
@@ -77,6 +79,7 @@ export function sendStructuredAgentSessionTurn(
     body: AgentJournalMessageItem
     retryUnknown?: true
     delivery?: 'queue-if-active'
+    queuedAgent?: StructuredAgentSessionSendControl['queuedAgent']
     /** Host-local: whether the sending client can manage an image card. */
     queuedImageCards?: boolean
     options?: Readonly<Record<string, string>>
@@ -113,6 +116,22 @@ export function sendStructuredAgentSessionTurn(
           if (blocked) {
             return blocked
           }
+          if (
+            params.queuedAgent &&
+            (params.retryUnknown ||
+              params.usageLimitContinuationOfTurnItemId ||
+              !queueBatchBodyEligible(params.body) ||
+              !context.deps.queuedHarnessSwitch ||
+              !context.deps.agents.definition(params.queuedAgent))
+          ) {
+            return {
+              ok: false,
+              refusal: {
+                code: 'agent_session_operation_invalid',
+                message: 'This agent cannot be picked for this message.'
+              }
+            }
+          }
           if (params.usageLimitContinuationOfTurnItemId !== undefined) {
             const snapshot = ctx.journal.snapshot()
             const cut = latestNativeChatUsageLimitCut(snapshot.items, snapshot.submissions)
@@ -135,6 +154,7 @@ export function sendStructuredAgentSessionTurn(
             }
           }
           interjecting =
+            params.queuedAgent === undefined &&
             params.userSend === true &&
             params.body.from === undefined &&
             params.debateInterjection?.() === true

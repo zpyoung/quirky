@@ -50,6 +50,7 @@ export type StructuredAgentSessionConversationOpenDeps = {
  *  what the gone generation left running itself, from what it read before. */
 export type StructuredAgentSessionConversationOpenOptions = {
   acquisition?: boolean
+  harnessRebind?: true
 }
 
 export type StructuredAgentSessionConversationOpenContext = {
@@ -138,9 +139,10 @@ export async function openStructuredAgentSessionConversationJournal(
       error
     })
   }
-  // After the leftovers became cards, so the mark follows every card this open found. Every open
-  // comes after the chat stopped running: the idle sweep never closes one with cards waiting.
-  await markStructuredQueueReopen(sessionId, journal, fence, deps.logger)
+  // A queue-driven harness rebind must not pause the remaining groups as a reopened chat.
+  if (!options.harnessRebind) {
+    await markStructuredQueueReopen(sessionId, journal, fence, deps.logger)
+  }
   if (!options.acquisition && !kept) {
     await settleGoneGeneration(deps, record, journal)
   }

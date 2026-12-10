@@ -114,7 +114,6 @@ function baseController(overrides: Record<string, unknown> = {}) {
     acceptsImages: true,
     canStop: false,
     send: vi.fn((): boolean | 'queued' => true),
-    queuedMessages: { steerNewest: vi.fn(() => true) },
     runConversationCommand: vi.fn(async () => ({ accepted: true, error: null })),
     ...overrides
   }
@@ -363,14 +362,13 @@ describe('ChatSessionComposer', () => {
     expect(result).toBe('queued')
   })
 
-  it('steers the newest queued card into the running turn after queueing a steer', async () => {
-    const controller = baseController({ send: vi.fn(() => 'queued') })
-    renderComposer(controller)
+  it('steers the typed message without sending a different queued card', async () => {
+    const controller = baseController()
+    renderComposer(controller, { working: true })
 
     await mocks.composer.current?.onSubmit('actually, use bun', [], { intent: 'steer' })
 
-    expect(controller.send).toHaveBeenCalledWith('actually, use bun', [])
-    expect(controller.queuedMessages.steerNewest).toHaveBeenCalledTimes(1)
+    expect(controller.send).toHaveBeenCalledWith('actually, use bun', [], { steer: true })
   })
 
   it('treats a steer on an idle chat as an ordinary send', async () => {
@@ -380,7 +378,6 @@ describe('ChatSessionComposer', () => {
     await mocks.composer.current?.onSubmit('hello', [], { intent: 'steer' })
 
     expect(controller.send).toHaveBeenCalledWith('hello', [])
-    expect(controller.queuedMessages.steerNewest).not.toHaveBeenCalled()
   })
 
   it('does not steer a plain send that queued', async () => {
@@ -390,7 +387,8 @@ describe('ChatSessionComposer', () => {
     await mocks.composer.current?.onSubmit('later', [], { intent: 'send' })
     await mocks.composer.current?.onSubmit('later', [])
 
-    expect(controller.queuedMessages.steerNewest).not.toHaveBeenCalled()
+    expect(controller.send).toHaveBeenNthCalledWith(1, 'later', [])
+    expect(controller.send).toHaveBeenNthCalledWith(2, 'later', [])
   })
 
   it('refuses a send while the host may take no turn, keeping the draft', async () => {
@@ -607,7 +605,6 @@ describe('ChatSessionComposer engine choice', () => {
 
       expect(result).toBe('queued')
       expect(controller.send).toHaveBeenCalledWith('also pause billing', [])
-      expect(controller.queuedMessages.steerNewest).not.toHaveBeenCalled()
     })
 
     it('Stop interrupts the running turn through the chat stop', () => {
