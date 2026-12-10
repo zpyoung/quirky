@@ -75,7 +75,9 @@ export function createEmptyStageState(stageId: string): StageRunState {
     skippedBy: null,
     skipReason: null,
     openedAt: null,
-    finishedAt: null
+    finishedAt: null,
+    taskGraph: null,
+    review: null
   }
 }
 
@@ -418,5 +420,9 @@ export function buildStageDecisionQuestion(args: {
       return `Session ${args.sessionId ?? ''} in ${stage.name} reached the ${stage.limits.hardMinutes}m hard limit: continue, relaunch fresh, skip, or stop?`
     case 'unanswered-question':
       return `${args.sessionId ?? 'Worker'} asks: ${args.question ?? 'waiting for an answer'}`
+    case 'graph-approval':
+      return `Approve the task graph for ${stage.name}?${args.reason ? ` ${args.reason}` : ''}`
+    case 'stage-stalled':
+      return `${stage.name} is stalled${args.reason ? `: ${args.reason}` : ''}. Retry with a revised plan, drop the blocking task, or stop?`
   }
 }

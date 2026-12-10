@@ -51,7 +51,9 @@ const DECISION_KIND_LABEL: Record<StageDecisionKind, string> = {
   'cast-fallback': 'Cast fallback',
   'missing-skill': 'Missing skill',
   'stuck-hard-limit': 'Stuck session',
-  'unanswered-question': 'Unanswered question'
+  'unanswered-question': 'Unanswered question',
+  'graph-approval': 'Graph approval',
+  'stage-stalled': 'Stage stalled'
 }
 
 function CapDecisionSection({

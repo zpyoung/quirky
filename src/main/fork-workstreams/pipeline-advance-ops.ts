@@ -68,7 +68,7 @@ async function fileApprovalAndWait(
   return decision
 }
 
-async function finishStageGatePassed(
+export async function finishStageGatePassed(
   ctx: PipelineRuntimeContext,
   workstreamId: string,
   stage: PipelineStage,

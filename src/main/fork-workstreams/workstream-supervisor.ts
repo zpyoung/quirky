@@ -48,7 +48,22 @@ const DEDUPED_PIPELINE_SIGNAL_KINDS: Record<Exclude<PipelineSignalKind, 'stage-r
   'stage-session-over-budget': true,
   'stage-session-ended-early': true,
   'stage-question-unanswered': true,
-  'stage-orchestrator-unresponsive': true
+  'stage-orchestrator-unresponsive': true,
+  'stage-graph-accepted': true,
+  'stage-graph-rejected': true,
+  'stage-task-returned': true,
+  'stage-task-stopped': true,
+  'stage-task-superseded': true,
+  'stage-merge-gate': true,
+  'stage-checkpoint-opened': true,
+  'stage-checkpoint-closed': true,
+  'stage-lens-reported': true,
+  'stage-lens-blocked': true,
+  'stage-round-ready-for-rulings': true,
+  'stage-finding-recurring': true,
+  'stage-fix-packet-merged': true,
+  'stage-slot-wait': true,
+  'stage-main-tree-paused': true
 }
 
 const DEDUPED_SIGNAL_KINDS: Partial<Record<WorkstreamSignalKind, true>> = {

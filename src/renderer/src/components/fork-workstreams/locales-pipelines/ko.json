@@ -11,6 +11,10 @@
         "activityStageVerdictRefused": "판정 거부됨",
         "activityStageStuck": "단계 세션 멈춤",
         "activityPipelineCompleted": "파이프라인 완료",
+        "activityTaskMerged": "작업 병합됨",
+        "activityTaskStopped": "작업 중지됨",
+        "activityCheckpointClosed": "체크포인트 종료됨",
+        "activityReviewRoundClosed": "리뷰 라운드 종료됨",
         "newWorkstream": {
           "label": "파이프라인",
           "none": "없음",

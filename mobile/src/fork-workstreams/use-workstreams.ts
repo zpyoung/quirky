@@ -381,7 +381,9 @@ const STAGE_DECISION_LABELS: Record<StageDecisionKind, string> = {
   'cast-fallback': 'Cast fallback',
   'missing-skill': 'Missing skill',
   'stuck-hard-limit': 'Session limit',
-  'unanswered-question': 'Unanswered question'
+  'unanswered-question': 'Unanswered question',
+  'graph-approval': 'Graph approval',
+  'stage-stalled': 'Stage stalled'
 }
 
 function gateLabel(gate: StageGate): string {

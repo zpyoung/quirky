@@ -107,6 +107,17 @@ export function optionsForStageDecision(
       ]
     case 'unanswered-question':
       return extra?.flatOptions ? [...extra.flatOptions] : []
+    case 'graph-approval':
+      return [
+        { id: 'approve', label: 'Approve graph' },
+        { id: 'stop', label: 'Stop pipeline' }
+      ]
+    case 'stage-stalled':
+      return [
+        { id: 'retry', label: 'Retry with revised plan' },
+        { id: 'drop', label: 'Drop blocking task' },
+        { id: 'stop', label: 'Stop pipeline' }
+      ]
   }
 }
 
@@ -408,6 +419,23 @@ export function applyStageDecisionOutcome(
     case 'unanswered-question': {
       return emptyTransition({
         forwardAnswerToWorkerSessionId: meta.sessionId ?? decision.refs.workerSessionIds[0] ?? null,
+        signals: ['stage-decision-settled']
+      })
+    }
+
+    case 'graph-approval': {
+      if (optionId === 'approve' && stageState.taskGraph) {
+        stageState.taskGraph.approval = 'approved'
+      }
+      return emptyTransition({
+        notifyOrchestratorText: answer.text,
+        signals: ['stage-decision-settled']
+      })
+    }
+
+    case 'stage-stalled': {
+      return emptyTransition({
+        notifyOrchestratorText: answer.text,
         signals: ['stage-decision-settled']
       })
     }

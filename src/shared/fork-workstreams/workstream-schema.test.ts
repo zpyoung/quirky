@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { projectActivityForWire } from './workstream-activity-wire'
 import { precedentAllows } from './workstream-decision-rules'
+import {
+  pipelineDefinitionInputSchema,
+  pipelineDefinitionSchema
+} from './workstream-pipeline-schema'
 import { PIPELINE_ACTIVITY_KIND_VALUES, workstreamSchema } from './workstream-schema'
 
 function validRecord() {
@@ -328,4 +332,364 @@ describe('workstreamSchema', () => {
       })
     }
   )
+})
+
+const AT = '2026-12-10T00:00:00.000Z'
+
+function lensSpec() {
+  return {
+    id: 'correctness',
+    name: 'Correctness',
+    skill: null,
+    prompt: null,
+    cast: null,
+    idPrefix: 'C'
+  }
+}
+
+function gateCommand() {
+  return { command: 'pnpm test', ci: null, timeoutSeconds: 600 }
+}
+
+function taskGraphConfig() {
+  return {
+    width: 4,
+    requireGraphApproval: false,
+    implementerCast: null,
+    gate: {
+      build: null,
+      targetedTest: null,
+      testGlob: null,
+      fullSuite: gateCommand(),
+      mergeGateCi: null,
+      timeoutSeconds: 600
+    },
+    checkpoints: { enabled: true, maxOpen: 2, lenses: [lensSpec()] }
+  }
+}
+
+function reviewConfig() {
+  return {
+    lenses: [lensSpec()],
+    threshold: 'LOW',
+    roundCap: 5,
+    closureRounds: true,
+    entryGate: gateCommand(),
+    fixers: { cast: null, width: 4 }
+  }
+}
+
+function stageInput(id: string, extra: Record<string, unknown>) {
+  return {
+    id,
+    name: id,
+    skill: null,
+    prompt: null,
+    cast: null,
+    gate: { kind: 'orchestrator' },
+    rounds: null,
+    ...extra
+  }
+}
+
+function definitionInput(stages: unknown[]) {
+  return { id: 'sdd', name: 'SDD', description: '', defaultFor: [], stages }
+}
+
+function taskRunRecord() {
+  return {
+    status: 'merged',
+    attempt: 1,
+    base: 'abc',
+    headAtDispatch: 'abc',
+    worktreePath: '/tmp/wt',
+    branch: 'quirky/t1',
+    sessionId: 'sess_1',
+    treeHash: 'tree1',
+    commit: 'c1',
+    mergeCommit: 'm1',
+    heldBy: [],
+    stopReason: null,
+    reworkRulings: [{ checkpointId: 'cp1', ruling: 'merge-as-is', reason: 'fine', by: 'quirky' }],
+    waitingForSlotSince: null,
+    degraded: null
+  }
+}
+
+function finding() {
+  return {
+    id: 'C1',
+    lensId: 'correctness',
+    title: 'Off by one',
+    detail: 'loop bound',
+    severity: 'HIGH',
+    confidence: 'MEDIUM',
+    category: 'logic',
+    location: 'a.ts:3',
+    evidence: ['a.ts:3']
+  }
+}
+
+function gateRecord() {
+  return {
+    id: 'g1',
+    kind: 'merge',
+    memberKey: 'worktree:w1',
+    base: 'abc',
+    head: 'def',
+    commands: ['pnpm test'],
+    result: 'passed',
+    via: 'local',
+    ciRunUrl: null,
+    failedCommand: null,
+    outputTail: null,
+    at: AT
+  }
+}
+
+function lensRound() {
+  return {
+    round: 1,
+    mode: 'full',
+    rangeBase: 'abc',
+    rangeHead: 'def',
+    lenses: {
+      correctness: {
+        sessionId: 'sess_2',
+        status: 'reported',
+        relaunches: 0,
+        report: {
+          lensId: 'correctness',
+          sessionId: 'sess_2',
+          status: 'reported',
+          findings: [finding()],
+          suppressedCount: 0,
+          contestedCount: 0,
+          advisoryCount: 1
+        }
+      }
+    },
+    rulingsComplete: false,
+    fixPackets: [
+      {
+        id: 'fp1',
+        findingIds: ['C1'],
+        scopeFiles: ['a.ts'],
+        acceptance: ['pnpm test'],
+        brief: 'fix it',
+        memberKey: 'worktree:w1',
+        record: taskRunRecord()
+      }
+    ]
+  }
+}
+
+function taskGraphRunState() {
+  return {
+    tasks: [
+      {
+        id: 'T1',
+        title: 'Seam',
+        contract: 'add types',
+        acceptance: ['pnpm test'],
+        scopeFiles: ['a.ts'],
+        memberKey: 'worktree:w1',
+        dependsOn: [],
+        orderAfter: []
+      }
+    ],
+    revision: 1,
+    amendments: [{ at: AT, by: 'orchestrator', summary: 'added T1' }],
+    records: { T1: taskRunRecord() },
+    greenByMember: { 'worktree:w1': 'def' },
+    integrationHeadByMember: { 'worktree:w1': 'def' },
+    gates: [gateRecord()],
+    checkpoints: [
+      {
+        id: 'cp1',
+        base: 'abc',
+        head: 'def',
+        covers: ['T1'],
+        holds: [],
+        status: 'reviewing',
+        round: lensRound()
+      }
+    ],
+    approval: 'approved',
+    mainTreePaused: false
+  }
+}
+
+function reviewRunState() {
+  return {
+    entryGate: gateRecord(),
+    rounds: [lensRound()],
+    gates: [gateRecord()],
+    greenByMember: { 'worktree:w1': 'def' },
+    integrationHeadByMember: { 'worktree:w1': 'def' },
+    stageStartByMember: { 'worktree:w1': 'abc' }
+  }
+}
+
+function ledgerEntry() {
+  return {
+    finding: finding(),
+    ruling: {
+      findingId: 'C1',
+      decision: 'accept',
+      effectiveSeverity: 'HIGH',
+      reason: 'real',
+      by: 'orchestrator',
+      at: AT
+    },
+    stageId: 'review',
+    origin: 'review',
+    firstRound: 1,
+    lastSeenRound: 1,
+    seenInRounds: [1],
+    vetoedAt: null
+  }
+}
+
+describe('task-graph and review stage definitions', () => {
+  const stages = () => [
+    stageInput('graph', { kind: 'task-graph', taskGraph: taskGraphConfig() }),
+    stageInput('review', { kind: 'review', review: reviewConfig() })
+  ]
+
+  it('accepts both stage kinds in the strict definition schema', () => {
+    expect(pipelineDefinitionInputSchema.safeParse(definitionInput(stages())).success).toBe(true)
+  })
+
+  it('rejects an unknown key inside taskGraph in the strict definition schema', () => {
+    const [graph, review] = stages()
+    const withUnknown = {
+      ...graph,
+      taskGraph: { ...taskGraphConfig(), surprise: true }
+    }
+    expect(
+      pipelineDefinitionInputSchema.safeParse(definitionInput([withUnknown, review])).success
+    ).toBe(false)
+  })
+
+  it('rejects an unknown key inside review in the strict definition schema', () => {
+    const [graph, review] = stages()
+    const withUnknown = { ...review, review: { ...reviewConfig(), surprise: true } }
+    expect(
+      pipelineDefinitionInputSchema.safeParse(definitionInput([graph, withUnknown])).success
+    ).toBe(false)
+  })
+
+  it('fills the documented defaults when optional config fields are absent', () => {
+    const parsed = pipelineDefinitionInputSchema.parse(
+      definitionInput([
+        stageInput('graph', {
+          kind: 'task-graph',
+          taskGraph: {
+            gate: {
+              fullSuite: { command: 'pnpm test' },
+              timeoutSeconds: 600
+            }
+          }
+        }),
+        stageInput('review', {
+          kind: 'review',
+          review: { lenses: [lensSpec()], entryGate: { command: 'pnpm test' } }
+        })
+      ])
+    )
+    expect(parsed.stages[0]?.taskGraph).toMatchObject({
+      width: 4,
+      requireGraphApproval: false,
+      checkpoints: { enabled: true, maxOpen: 2, lenses: [] }
+    })
+    expect(parsed.stages[1]?.review).toMatchObject({
+      threshold: 'LOW',
+      roundCap: 5,
+      closureRounds: true,
+      fixers: { cast: null, width: 4 }
+    })
+  })
+
+  it('leaves a standard stage without kind or configs untouched', () => {
+    const parsed = pipelineDefinitionSchema.parse(definitionInput([stageInput('plain', {})]))
+    expect(parsed.stages[0]).not.toHaveProperty('kind')
+    expect(parsed.stages[0]).not.toHaveProperty('taskGraph')
+    expect(parsed.stages[0]).not.toHaveProperty('review')
+  })
+
+  it('reads an unknown stage kind as standard in the loose schema', () => {
+    const parsed = pipelineDefinitionSchema.parse(
+      definitionInput([stageInput('future', { kind: 'future-kind' })])
+    )
+    expect(parsed.stages[0]?.kind).toBe('standard')
+  })
+})
+
+describe('workstreamSchema with task-graph and review state', () => {
+  it('round-trips a pipeline run carrying both configs, run states and a gate cache', () => {
+    const definition = definitionInput([
+      stageInput('graph', { kind: 'task-graph', taskGraph: taskGraphConfig() }),
+      stageInput('review', { kind: 'review', review: reviewConfig() })
+    ])
+    const gateCacheEntry = {
+      status: 'passed',
+      exitCode: 0,
+      ranAt: AT,
+      via: 'local',
+      ciRunUrl: null,
+      outputTail: null
+    }
+    const pipelineRun = {
+      id: 'prun_1',
+      pipelineId: 'sdd',
+      definition,
+      status: 'running',
+      currentStageId: 'graph',
+      stages: {
+        graph: { stageId: 'graph', status: 'open', taskGraph: taskGraphRunState() },
+        review: { stageId: 'review', status: 'waiting', review: reviewRunState() }
+      },
+      appliedAt: AT,
+      updatedAt: AT,
+      gateCache: { 'tree1\u0000pnpm test': gateCacheEntry }
+    }
+    const parsed = workstreamSchema.parse({
+      ...validRecord(),
+      pipelineRun,
+      rulingsLedger: [ledgerEntry()]
+    })
+    const run = parsed.pipelineRun
+    expect(run?.definition.stages[0]?.kind).toBe('task-graph')
+    expect(run?.definition.stages[0]?.taskGraph).toEqual(taskGraphConfig())
+    expect(run?.definition.stages[1]?.review).toEqual(reviewConfig())
+    expect(run?.stages.graph?.taskGraph).toEqual(taskGraphRunState())
+    expect(run?.stages.review?.review).toEqual(reviewRunState())
+    expect(run?.gateCache).toEqual({ 'tree1\u0000pnpm test': gateCacheEntry })
+    expect(parsed.rulingsLedger).toEqual([ledgerEntry()])
+  })
+
+  it('loads a record without the new fields and leaves them absent', () => {
+    const parsed = workstreamSchema.parse(validRecord())
+    expect(parsed).not.toHaveProperty('rulingsLedger')
+  })
+
+  it('reads a pipeline run without taskGraph, review or gateCache', () => {
+    const parsed = workstreamSchema.parse({
+      ...validRecord(),
+      pipelineRun: {
+        id: 'prun_1',
+        pipelineId: 'sdd',
+        definition: definitionInput([stageInput('plain', {})]),
+        status: 'running',
+        currentStageId: 'plain',
+        stages: { plain: { stageId: 'plain', status: 'open' } },
+        appliedAt: AT,
+        updatedAt: AT
+      }
+    })
+    expect(parsed.pipelineRun?.stages.plain?.taskGraph).toBeUndefined()
+    expect(parsed.pipelineRun?.stages.plain?.review).toBeUndefined()
+    expect(parsed.pipelineRun?.gateCache).toBeUndefined()
+  })
 })
