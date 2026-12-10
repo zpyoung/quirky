@@ -113,7 +113,7 @@ export function undoStructuredAgentSessionRewind(
     const fence = store.getRecord(sessionId)!.lease.runtimeFence
     await journal.replaceEpochItems('handle_forked', fence, items, () =>
       journal.consumeRewindUndo(
-        store.restoreRewindUndoReceipt(sessionId, record, {
+        store.conversationReceipts.undoRewind(sessionId, record, {
           outgoingSegmentId: segmentId,
           endedAfterItemId: null,
           discardOutgoing: true,

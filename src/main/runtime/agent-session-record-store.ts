@@ -107,7 +107,10 @@ export class AgentSessionRecordStore {
     readonly hostId: string
   ) {
     this.founding = createAgentSessionFoundingStore(transactions, this.firstRecordListeners)
-    this.conversationReceipts = createAgentSessionConversationReceipts(transactions)
+    this.conversationReceipts = createAgentSessionConversationReceipts(
+      transactions,
+      switchAgentSessionLiveSegment
+    )
   }
 
   /** Reads every structurally valid row, independently of which agents this host can start. */
@@ -289,40 +292,6 @@ export class AgentSessionRecordStore {
     plan: AgentSessionSegmentSwitchPlan
   ): Promise<AgentSessionRecord> =>
     this.mutate(sessionId, (record) => switchAgentSessionLiveSegment(record, plan))
-
-  /** Publish a fresh same-harness segment only if the retained transcript commits with it. */
-  portableRewindReceipt(
-    sessionId: string,
-    plan: AgentSessionSegmentSwitchPlan,
-    operation: Parameters<typeof settleAgentSessionOperationInto>[1]
-  ): JournalOperationReceipt {
-    return this.transactions.receipt((draft) => {
-      const record = draft.records.get(sessionId)!
-      const next = switchAgentSessionLiveSegment(record, plan)
-      draft.records.set(sessionId, {
-        ...next,
-        ...(record.launchArgs ? { launchArgs: record.launchArgs } : {})
-      })
-      settleAgentSessionOperationInto(draft, operation)
-    })
-  }
-
-  /** The archived provider past cannot safely be resumed, but its segment ownership is restored. */
-  restoreRewindUndoReceipt(
-    sessionId: string,
-    original: AgentSessionRecord,
-    plan: AgentSessionSegmentSwitchPlan
-  ): JournalOperationReceipt {
-    return this.transactions.receipt((draft) => {
-      const { rewind: _rewind, ...current } = draft.records.get(sessionId)!
-      const next = switchAgentSessionLiveSegment(current, plan)
-      draft.records.set(sessionId, {
-        ...next,
-        dormantSegments: original.dormantSegments ?? [],
-        ...(original.launchArgs ? { launchArgs: original.launchArgs } : {})
-      })
-    })
-  }
 
   /** Clears the handoff a send delivered, in the transaction of the journal row that says so. */
   handoffSentReceipt = (sessionId: string, switchItemId: string): JournalOperationReceipt =>

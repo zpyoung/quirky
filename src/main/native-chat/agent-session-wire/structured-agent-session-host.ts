@@ -443,11 +443,7 @@ export class StructuredAgentSessionHost {
 
   waitForSendSettlement = this.clientDelivery.waitForSendSettlement
 
-  private mutations = createMutations(
-    this.mutationContext,
-    this.attachContext,
-    () => this.consultLifecycle
-  )
+  private mutations = createMutations(this.mutationContext, this.attachContext, this)
   cancel = this.mutations.cancel
   respondToPrompt = this.mutations.respondToPrompt
   setOption: typeof this.mutations.setOption = async (caller, params) => {

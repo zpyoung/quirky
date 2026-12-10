@@ -101,7 +101,7 @@ export async function rewindPortableStructuredAgentSession(input: {
         clientOperationId,
         next,
         writeReceipt(
-          store.portableRewindReceipt(
+          store.conversationReceipts.portableRewind(
             sessionId,
             {
               outgoingSegmentId: segmentId,

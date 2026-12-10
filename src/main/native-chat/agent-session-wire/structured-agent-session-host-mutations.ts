@@ -273,7 +273,7 @@ export async function setStructuredAgentSessionOption(
 export function structuredAgentSessionMutationDelegates(
   context: () => StructuredAgentSessionMutationContext,
   attachContext: () => StructuredAgentSessionAttachContext,
-  consultLifecycle: () => ConsultSessionLifecycle | null
+  host: { consultLifecycle: ConsultSessionLifecycle | null }
 ) {
   return {
     cancel: (
@@ -294,7 +294,7 @@ export function structuredAgentSessionMutationDelegates(
       reader: StructuredAgentSessionOptionsReader = IN_PROCESS_OPTIONS_READER
     ) => readStructuredAgentSessionOptions(context(), sessionId, reader),
     rewind: (caller: StructuredAgentSessionCaller, params: AgentSessionRewindParams) =>
-      rewindWithConsults(consultLifecycle(), params, () =>
+      rewindWithConsults(host.consultLifecycle, params, () =>
         rewindStructuredAgentSession(context(), attachContext(), caller, params)
       ),
     undoRewind: (params: AgentSessionRewindUndoParams) =>
