@@ -86,6 +86,28 @@ Host MCP uses the existing engine and workspace access controls. Older hosts do 
 | ------------------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Account switching in chat | Ported | [#30955](https://github.com/stablyai/orca/pull/30955), [#40148](https://github.com/stablyai/orca/pull/40148), [#50216](https://github.com/stablyai/orca/pull/50216), [#41665](https://github.com/stablyai/orca/pull/41665), [#51498](https://github.com/stablyai/orca/pull/51498), [#60165](https://github.com/stablyai/orca/pull/60165) | Select an account on the host running the chat. Eligible Claude, Codex and Antigravity chats move on the next message after their current work ends. If the selected account cannot reopen the conversation, switch back and retry. Continuing after a usage limit stays manual. Host capability: `agent-session.host-account-switch.v1`. |
 
+## Phone questions and approvals
+
+Native chat questions and tool approvals appear in the same Needs you list on desktop and phone,
+with the asking agent and workspace. A phone alert opens that item on the paired host that sent
+it. Answer a simple choice or decide a tool request from the row. Open the chat for a plan,
+typed answer, or multi-part question. The chat card settles the same item.
+
+The phone can allow or deny the current request only. It cannot grant ongoing permission or
+switch the chat to Full access. If the request changes or another device answers first, the old
+choice is refused. Existing floor and orphan rows keep their own controls.
+
+Host capability: `needs-you.chat-prompts.v1`. On an older host, the phone uses the existing
+chat-card actions, and any native prompt already shown in Needs you links back to its chat.
+Older phones keep reading the existing item kinds and still use the older chat calls; the new
+host refuses approvals that would grant ongoing permission.
+
+Rebuilt from [Orca #45953](https://github.com/stablyai/orca/pull/45953),
+[#47281](https://github.com/stablyai/orca/pull/47281),
+[#48031](https://github.com/stablyai/orca/pull/48031), and
+[#48718](https://github.com/stablyai/orca/pull/48718). No Bot, Google, Composio, or hosted access
+requests are imported.
+
 ## Restart survival
 
 | Feature                      | Origin | Source                                                                                                                                                                                                                          | Notes                                                                                                                                                                                                       |

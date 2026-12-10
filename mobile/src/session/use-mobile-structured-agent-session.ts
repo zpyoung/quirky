@@ -149,6 +149,9 @@ export function useMobileStructuredAgentSession(
     stateRef,
     sessionKey,
     mutate,
+    ...(hostSupport?.needsYouChatPrompts && enabled && client && sessionId
+      ? { needsYou: { client, sessionId, epoch: state.epoch } }
+      : {}),
     questionAnswersSupported: hostSupport?.questionAnswers ?? null,
     onSendError
   })

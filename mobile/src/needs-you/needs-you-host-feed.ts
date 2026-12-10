@@ -1,4 +1,7 @@
-import { NEEDS_YOU_CAPABILITY } from '../../../src/shared/avatar/avatar-capability'
+import {
+  NEEDS_YOU_CAPABILITY,
+  NEEDS_YOU_CHAT_PROMPTS_CAPABILITY
+} from '../../../src/shared/avatar/avatar-capability'
 import { ASK_REGISTRY_RUNTIME_CAPABILITY } from '../../../src/shared/fork-ask-question-tool/ask-question-capability'
 import type { NeedsYouItem } from '../../../src/shared/needs-you/needs-you-types'
 import { normalizeHostAppVersion } from '../transport/host-app-version'
@@ -18,6 +21,7 @@ export type NeedsYouHostSupport = 'probing' | 'ledger' | 'older'
 export type NeedsYouHostFeedState = {
   connection: ConnectionState
   support: NeedsYouHostSupport
+  chatPrompts?: boolean
   /** The host's own Quirky version, for the older-host banner. */
   appVersion: string | null
   hasAskRegistry: boolean
@@ -263,6 +267,7 @@ function createNeedsYouHostFeed(client: RpcClient): NeedsYouHostFeed {
       const ledger = capabilities.includes(NEEDS_YOU_CAPABILITY)
       publish({
         support: ledger ? 'ledger' : 'older',
+        chatPrompts: capabilities.includes(NEEDS_YOU_CHAT_PROMPTS_CAPABILITY),
         appVersion: normalizeHostAppVersion(status?.appVersion),
         hasAskRegistry: capabilities.includes(ASK_REGISTRY_RUNTIME_CAPABILITY)
       })

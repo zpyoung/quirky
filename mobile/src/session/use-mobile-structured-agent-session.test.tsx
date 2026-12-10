@@ -8,11 +8,14 @@ import type {
 } from '../../../src/shared/agent-session-journal-types'
 import type { AgentSessionSubscribeEvent } from '../../../src/shared/agent-session-wire'
 import type { SessionOptionDescriptor } from '../../../src/shared/native-chat-session-options'
+import { needsYouItemView } from '../../../src/shared/needs-you/needs-you-types'
+import { NEEDS_YOU_CHAT_PROMPTS_CAPABILITY } from '../../../src/shared/avatar/avatar-capability'
 import type { RpcClient } from '../transport/rpc-client'
 import { markRpcDeliveryUnknown } from '../transport/rpc-delivery-ambiguity'
 import { formatQuestionFreeTextAnswer } from './mobile-native-chat-question'
 import type { MobileNativeChatSendOutcome } from './mobile-native-chat-send'
 import { structuredSendResultFixture } from './structured-agent-send-result.test-fixture'
+import { structuredAgentSessionHostSupport } from './mobile-structured-agent-session-host-support'
 import { useMobileStructuredAgentSession } from './use-mobile-structured-agent-session'
 
 const asyncStorage = vi.hoisted(() => ({
@@ -106,8 +109,8 @@ function approvalItem(): AgentJournalRenderItem {
       title: 'Allow Bash?',
       detail: 'rm -rf build',
       options: [
-        { id: 'allow-once', label: 'Allow once' },
-        { id: 'deny', label: 'Deny' }
+        { id: 'allow-once', label: 'Allow once', intent: 'allow_once' },
+        { id: 'deny', label: 'Deny', intent: 'reject_once' }
       ],
       resolution: pendingResolution()
     }
@@ -254,12 +257,14 @@ describe('useMobileStructuredAgentSession', () => {
     sessionId = 'session-1',
     agent = 'codex',
     connected = true,
-    sourceIdentity = 'host-a\0workspace-a'
+    sourceIdentity = 'host-a\0workspace-a',
+    boundPromptAnswers = false
   }: {
     sessionId?: string | null
     agent?: string | null
     connected?: boolean
     sourceIdentity?: string
+    boundPromptAnswers?: boolean
   }): null {
     hook = useMobileStructuredAgentSession({
       client,
@@ -268,8 +273,11 @@ describe('useMobileStructuredAgentSession', () => {
       enabled: true,
       connected,
       agent,
+      hostSupport: boundPromptAnswers
+        ? structuredAgentSessionHostSupport([NEEDS_YOU_CHAT_PROMPTS_CAPABILITY])
+        : null,
       onSendError
-    } as never)
+    })
     return null
   }
 
@@ -294,6 +302,56 @@ describe('useMobileStructuredAgentSession', () => {
     act(() => renderer?.unmount())
     renderer = null
     hook = null
+  })
+
+  it('uses the selected host and displayed prompt revision for a capable host', async () => {
+    act(() => {
+      renderer = create(createElement(Harness, { boundPromptAnswers: true }))
+    })
+    await vi.waitFor(() => expect(listener).toEqual(expect.any(Function)))
+    act(() =>
+      listener?.({
+        ...snapshotEvent(),
+        page: { ...snapshotEvent().page, items: [approvalItem()] }
+      })
+    )
+    sendRequest.mockImplementation(async (method, params) =>
+      method === 'needsYou.answer'
+        ? ok({
+            item: needsYouItemView({
+              id: 'settled',
+              kind: 'chat-prompt',
+              source: { kind: 'chat-approval', id: 'session-1' },
+              originalText: 'Allow Bash?',
+              floor: null,
+              blocked: true,
+              informational: false,
+              holdKey: 'chat:session-1:approval-1',
+              directNotice: null,
+              hostId: 'local',
+              remoteItemId: null,
+              summary: null,
+              deadlineAt: 0,
+              state: 'resolved',
+              batchId: null,
+              settledBy: null,
+              createdAt: 0,
+              updatedAt: 1
+            })
+          })
+        : defaultSendRequest(method, params)
+    )
+    await act(async () => {
+      expect(await hook!.respondPermission(hook!.permission!.options[0]!.send)).toBe(true)
+    })
+    expect(sendRequest).toHaveBeenCalledWith('needsYou.answer', {
+      chatPrompt: { sessionId: 'session-1', promptId: 'approval-1', epoch: 'epoch-1', revision: 2 },
+      optionId: 'allow-once',
+      surface: 'phone'
+    })
+    expect(
+      sendRequest.mock.calls.some(([method]) => method === 'agentSession.respondToApproval')
+    ).toBe(false)
   })
 
   it('shows a live suggestion only for its completed turn in the current journal', async () => {

@@ -1,4 +1,5 @@
 import { AVATAR_UNSETTLEABLE_KINDS } from '../../../../shared/avatar/avatar-types'
+import { holdKeyOf } from '../../../../shared/avatar/avatar-hold-keys'
 import type { NeedsYouItem, NeedsYouResolution } from '../../../../shared/needs-you/needs-you-types'
 import {
   NeedsYouAnswerParams,
@@ -33,6 +34,7 @@ import {
   hasRuntimePairedProvenance,
   hasUserTransportProvenance
 } from '../user-transport-provenance'
+import { answerNeedsYouChatPrompt } from './needs-you-chat-prompt'
 
 const feeds = new WeakMap<RuntimeConstructionServices, NeedsYouFeed>()
 
@@ -45,7 +47,7 @@ type NeedsYouAnswerBinding = {
   settlement: AvatarSettlement
   /** Runs an answer's action with the caller's own identity, so user-only methods see you. */
   userRunner(
-    context: Pick<RpcContext, 'caller' | 'clientKind' | 'pairedDeviceId'>
+    context: Pick<RpcContext, 'caller' | 'clientKind' | 'pairedDeviceId' | 'clientCapabilities'>
   ): AvatarItemActionRunner
 }
 
@@ -219,14 +221,29 @@ export const NEEDS_YOU_METHODS = [
     handler: async (params, context): Promise<NeedsYouAnswerResult> => {
       assertActor(context)
       const ledger = requireLedger()
-      const item = ledger.get(params.itemId)
-      if (item === null) {
-        throw needsYouError('item_not_found', `No item ${params.itemId}.`)
+      let item: NeedsYouItem | null
+      if ('chatPrompt' in params) {
+        const { sessionId, promptId, epoch, revision } = params.chatPrompt
+        const holdKey = holdKeyOf({ kind: 'chat-prompt', sessionId, promptId })
+        item = ledger.openItemForHoldKey(holdKey)
+        if (
+          item?.kind !== 'chat-prompt' ||
+          item.source.chatPrompt?.epoch !== epoch ||
+          item.source.chatPrompt.revision !== revision
+        ) {
+          throw needsYouError('item_already_resolved', 'That chat request is no longer waiting.')
+        }
+      } else {
+        item = ledger.get(params.itemId)
+        if (item === null) {
+          throw needsYouError('item_not_found', `No item ${params.itemId}.`)
+        }
       }
       if (hasEnded(item)) {
         throw needsYouError('item_already_resolved', 'That item already ended.', { item })
       }
-      if (item.answerShape === 'none') {
+      const isChatPrompt = item.kind === 'chat-prompt'
+      if (item.answerShape === 'none' && !isChatPrompt) {
         throw needsYouError('item_not_answerable', 'This item is answered at its source.')
       }
       if (
@@ -237,7 +254,17 @@ export const NEEDS_YOU_METHODS = [
           hostId: item.hostId
         })
       }
-      if (params.optionId === undefined && params.text === undefined) {
+      if (params.answers !== undefined && !isChatPrompt) {
+        throw needsYouError(
+          'item_not_answerable',
+          'Structured answers are only for chat questions.'
+        )
+      }
+      if (
+        params.optionId === undefined &&
+        params.text === undefined &&
+        params.answers === undefined
+      ) {
         throw new PublicRpcError(
           'invalid_argument',
           'answer_required',
@@ -262,14 +289,14 @@ export const NEEDS_YOU_METHODS = [
       const answerLabel = answerLabelFor(item, answer)
       const resolution: NeedsYouResolution = {
         by: 'you',
-        surface: params.surface,
+        surface: isChatPrompt && context.clientKind === 'mobile' ? 'phone' : params.surface,
         ...(answerLabel === undefined ? {} : { answerLabel }),
         reason: 'answered',
         at: Date.now()
       }
       const claim = ledger.claim(item.id, resolution)
       if (claim.status === 'not-found') {
-        throw needsYouError('item_not_found', `No item ${params.itemId}.`)
+        throw needsYouError('item_not_found', `No item ${item.id}.`)
       }
       if (claim.status === 'resolved') {
         throw needsYouError('item_already_resolved', 'Someone already answered this.', {
@@ -277,19 +304,26 @@ export const NEEDS_YOU_METHODS = [
         })
       }
       try {
-        const binding = requireAnswers(context.runtime)
-        const run = binding.userRunner(context)
-        if (binding.settlement.itemForSettle(item.id) === null) {
-          await runItemAction(run, claim.item, answer, 'user')
-          ledger.resolve(item.holdKey)
+        if (isChatPrompt) {
+          await answerNeedsYouChatPrompt(context, claim.item, params)
+          ledger.resolveItem(item.id)
         } else {
-          await binding.settlement.answer({ itemId: item.id, ...answer }, run)
+          const binding = requireAnswers(context.runtime)
+          const run = binding.userRunner(context)
+          if (binding.settlement.itemForSettle(item.id) === null) {
+            await runItemAction(run, claim.item, answer, 'user')
+            ledger.resolve(item.holdKey)
+          } else {
+            await binding.settlement.answer({ itemId: item.id, ...answer }, run)
+          }
         }
       } catch (error) {
         ledger.unclaim(item.id, resolution)
         throw toPublicError(error)
       }
-      ledger.publish(item.id)
+      if (!isChatPrompt) {
+        ledger.publish(item.id)
+      }
       return { item: ledger.get(item.id) ?? claim.item }
     }
   }),
@@ -316,6 +350,11 @@ export const NEEDS_YOU_METHODS = [
       }
       if (hasEnded(item)) {
         throw needsYouError('item_already_resolved', 'That item already ended.', { item })
+      }
+      if (item.kind === 'chat-prompt' && !isLocalAvatarHost(item.hostId)) {
+        throw needsYouError('item_answer_on_source', 'Stop this on the host it came from.', {
+          hostId: item.hostId
+        })
       }
       if (!isCancellable(item)) {
         throw needsYouError(
@@ -344,7 +383,11 @@ export const NEEDS_YOU_METHODS = [
         ledger.unclaim(item.id, resolution)
         throw toPublicError(error)
       }
-      ledger.resolve(item.holdKey)
+      if (item.kind === 'chat-prompt') {
+        ledger.resolveItem(item.id)
+      } else {
+        ledger.resolve(item.holdKey)
+      }
       return { item: ledger.get(item.id) ?? claim.item }
     }
   })

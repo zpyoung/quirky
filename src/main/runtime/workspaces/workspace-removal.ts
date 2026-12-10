@@ -112,8 +112,10 @@ export abstract class QuirkyRuntimeWithRemoveManagedWorktree extends QuirkyRunti
     })
     const optionsKey = getRuntimeWorktreeRemovalOptionsKey({
       force,
+      mobileRemovalReview: options.mobileRemovalReview,
       runHooks,
       approvedArchiveHash: options.approvedArchiveHash,
+      requireArchiveApproval: options.requireArchiveApproval,
       approvedFolderArchiveHash,
       allowUnverifiedPtyStop,
       allowFailedArchiveHook
@@ -269,8 +271,10 @@ export abstract class QuirkyRuntimeWithRemoveManagedWorktree extends QuirkyRunti
           localOptions: localWorktreeGitOptions,
           hasLocalOptions: Object.keys(localWorktreeGitOptions).length > 0,
           force,
+          mobileRemovalReview: options.mobileRemovalReview,
           runHooks,
           approvedArchiveHash: options.approvedArchiveHash,
+          requireArchiveApproval: options.requireArchiveApproval,
           allowFailedArchiveHook,
           allowUnverifiedPtyStop,
           deleteBranch,

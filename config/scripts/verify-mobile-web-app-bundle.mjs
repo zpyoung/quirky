@@ -39,11 +39,10 @@ export function mobileWebAppBundleMaxAssets(routeCount, imageCount) {
  * refused asset on a phone. Splitting barely moves it — the same code is emitted in more files —
  * so shrinking this still means cutting code.
  *
- * The combined OVH build on main through #833 with Notes at 26e2ad4ab1 measured 9,637,282
- * budgeted bytes. Round up to the next 32 KiB boundary (29,278 bytes of headroom).
- * The first-route, chunk-count and asset-count limits are unchanged.
+ * The workspace lifecycle port measures 9,678,456 budgeted bytes. Round up to the next 32 KiB
+ * boundary (20,872 bytes of headroom); the first-route, chunk-count and asset-count limits stay put.
  */
-export const MOBILE_WEB_APP_BUNDLE_MAX_TOTAL_BYTES = 9 * 1024 * 1024 + 224 * 1024
+export const MOBILE_WEB_APP_BUNDLE_MAX_TOTAL_BYTES = 9 * 1024 * 1024 + 256 * 1024
 
 // Only these licensed terminal fonts have their own allowance; other fonts and code count.
 export const MOBILE_WEB_APP_TERMINAL_FONT_MAX_BYTES = 1300 * 1024

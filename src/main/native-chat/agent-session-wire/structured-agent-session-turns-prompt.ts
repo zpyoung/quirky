@@ -1,5 +1,9 @@
 import { agentSessionFailureFact } from '../../../shared/agent-session-failure'
-import { isPlanApprovalSubject } from '../../../shared/agent-session-approval-subject'
+import {
+  isNewerApprovalSubject,
+  isPlanApprovalSubject
+} from '../../../shared/agent-session-approval-subject'
+import { isSingleUseApprovalOption } from '../../../shared/agent-session-approval-scope'
 import { agentSessionFailureWords } from '../../../shared/agent-session-failure-words'
 import { parseAgentJournalItemKey } from '../../../shared/agent-session-journal-item-key'
 import {
@@ -40,6 +44,10 @@ export type AgentSessionPromptRequest = {
   /** A decision id; or, from a client that predates `answers`, a question answer packed into one id. */
   optionId?: string
   answers?: AgentSessionQuestionAnswer[]
+  /** Host-local: a Needs you row is bound to the journal in which it was shown. */
+  expectedEpoch?: string
+  /** Host-local: a phone may allow or refuse the current tool request only. */
+  singleUseApproval?: true
   canCommit?: () => boolean
 }
 
@@ -98,13 +106,30 @@ export async function performPrompt(
   ctx: AgentSessionTurnContext,
   input: AgentSessionPromptRequest
 ): Promise<TurnOutcome<AgentSessionPromptResult>> {
+  if (input.expectedEpoch !== undefined && ctx.journal.cursor().epoch !== input.expectedEpoch) {
+    return invalid('promptGone', 'That prompt is no longer waiting.')
+  }
   const validated = validatePendingPrompt(ctx, input)
   if (!validated.ok) {
+    if (input.expectedEpoch !== undefined || input.singleUseApproval) {
+      return validated
+    }
     // A re-click after a lost reply is a new operation; the prompt's state answers it.
     const held = resolvedWithSameChoice(ctx, input)
     return held ? { ok: true, value: held } : validated
   }
   const { prompt } = validated
+  // A phone cannot approve a scope change or subject its UI cannot show.
+  if (
+    input.singleUseApproval &&
+    prompt.kind === 'approval' &&
+    (isNewerApprovalSubject(prompt.subject) ||
+      !prompt.options.some(
+        (option) => option.id === input.optionId && isSingleUseApprovalOption(option)
+      ))
+  ) {
+    return invalid('optionRejected', 'On your phone, you can only decide this request once.')
+  }
   if (isHostOwnedQuestion(ctx.sessionId, input.itemId)) {
     return answerHostOwnedPrompt(ctx, input, prompt)
   }

@@ -295,6 +295,8 @@ export type InboxItemSource = {
   worktreeId?: string
   botItemId?: string
   originalHoldKey?: string
+  /** The immutable journal version shown to the user by a native chat prompt row. */
+  chatPrompt?: { epoch: string; revision: number }
 }
 
 /** Where an item came from, for the row's origin path. Every field is null when the source doesn't know it. */

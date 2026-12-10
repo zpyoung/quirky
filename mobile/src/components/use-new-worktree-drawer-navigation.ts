@@ -11,6 +11,7 @@ export type NewWorktreeDrawerView =
   | 'agent'
   | 'addProject'
   | 'trust'
+  | 'groupWorkspace'
 
 // Why: iOS cannot reliably present a second native modal until the first drawer's
 // exit commits; one extra frame keeps transitions sequential on slower devices.

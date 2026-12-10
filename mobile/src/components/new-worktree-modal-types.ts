@@ -27,7 +27,12 @@ export type NewWorktreeModalProps = {
   existingWorktreePaths?: readonly string[]
   existingWorktrees?: readonly { repoId: string; branch: string }[]
   openExternalUrl: (url: string) => void
-  onCreated: (worktreeId: string, name: string, warning?: string) => void
+  onCreated: (
+    worktreeId: string,
+    name: string,
+    warning?: string,
+    executionHost?: ExecutionHostId
+  ) => void
   onClose: () => void
 }
 

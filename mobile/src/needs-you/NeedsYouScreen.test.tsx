@@ -420,4 +420,18 @@ describe('NeedsYouScreen', () => {
     expect(button('Force-push to PR #418')).toBeDefined()
     expect(button('Approve')).toBeUndefined()
   })
+
+  it('shows Open chat rather than unsafe inline buttons against a host without bound answers', async () => {
+    const older = fakeHost('host-a', { capabilities: ['needs-you.v1'] })
+    render()
+    await settle()
+    publish(older, [
+      inboxItem('old-approval', 'chat-prompt', 'Run a command?', {
+        source: { kind: 'chat-approval', id: 'chat', worktreeId: 'repo::/work' },
+        answerOptions: [{ id: 'allow', label: 'Allow' }]
+      })
+    ])
+    expect(button('Allow')).toBeUndefined()
+    expect(button('Open chat')).toBeDefined()
+  })
 })
