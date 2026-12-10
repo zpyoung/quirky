@@ -205,7 +205,23 @@ export async function createOneOffRun(
     throw error
   }
   const brief = await readWorkstreamDoc(folder.folderPath, 'brief')
-  await book.serialize(id, () => deps.launchOrchestrator(id, 'fresh', brief.trim()))
+  let launchFailure: string | null = null
+  await book.serialize(id, async () => {
+    const current = book.require(id)
+    // an immediately completed pipeline queues its archive ahead of this launch
+    if (current.archivedAt !== null || current.pipelineRun?.status === 'completed') {
+      return
+    }
+    await deps.launchOrchestrator(id, 'fresh', brief.trim())
+    const launched = book.require(id)
+    if (launched.orchestrator.state === 'stopped') {
+      launchFailure = launched.activity.at(-1)?.summary ?? 'The orchestrator did not start.'
+    }
+  })
+  if (launchFailure !== null) {
+    await rollbackCreatedWorkstream(deps, id, folder.folderPath, homeWorkspaceId, hooks)
+    throw oneOffError('one_off_orchestrator_unavailable', launchFailure)
+  }
   return structuredClone(book.require(id))
 }
 

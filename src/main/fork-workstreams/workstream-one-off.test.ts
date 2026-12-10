@@ -142,6 +142,65 @@ describe('one-off runs on the workstream service', () => {
     expect(launches).toBe(1)
   })
 
+  it('rolls the run back and reports unavailable when the orchestrator fails to launch', async () => {
+    const failingPorts = testPorts(root, {
+      launchOrchestrator: () => Promise.reject(new Error('no agent binary'))
+    })
+    const failing = new WorkstreamService({
+      store: new WorkstreamStore(join(root, 'failing-profile', 'workstreams')),
+      ports: failingPorts
+    })
+    registerWorkstreamLifecyclePipelineHooks(failingPorts, {
+      onPipelineApplyOnCreate: () => Promise.resolve()
+    })
+
+    await expect(failing.oneOff.create(oneOffInput())).rejects.toMatchObject({
+      reason: 'one_off_orchestrator_unavailable',
+      message: expect.stringContaining('no agent binary')
+    })
+    expect(await failing.list({})).toHaveLength(0)
+    expect(failing.oneOff.activeFor({ hostId: 'local', workspaceKey: WEB })).toBeNull()
+  })
+
+  it('does not launch an orchestrator for a run whose pipeline completed during create', async () => {
+    const completingPorts = testPorts(root, {
+      launchOrchestrator: () => {
+        launches += 1
+        return Promise.resolve()
+      }
+    })
+    const completing = new WorkstreamService({
+      store: new WorkstreamStore(join(root, 'completing-profile', 'workstreams')),
+      ports: completingPorts
+    })
+    registerWorkstreamLifecyclePipelineHooks(completingPorts, {
+      onPipelineApplyOnCreate: async (workstreamId) => {
+        await completing.mutate(workstreamId, (draft) => {
+          draft.pipelineRun = {
+            id: 'run_p1',
+            pipelineId: 'bug',
+            definition: { id: 'bug', name: 'Bug', description: '', defaultFor: [], stages: [] },
+            status: 'completed',
+            currentStageId: null,
+            stages: {},
+            orchestratorUnresponsiveSince: null,
+            rewakeSentAt: null,
+            appliedAt: '2026-12-10T00:00:00.000Z',
+            updatedAt: '2026-12-10T00:00:00.000Z'
+          }
+        })
+        completing.oneOff.archiveWhenFinished(workstreamId)
+      }
+    })
+    launches = 0
+
+    const run = await completing.oneOff.create(oneOffInput())
+
+    expect(launches).toBe(0)
+    expect(completing.get(run.id).workstream.archivedAt).not.toBeNull()
+    expect(completing.get(run.id).workstream.oneOff?.outcome).toBe('finished')
+  })
+
   it('refuses a second run on a worktree that already has an active one', async () => {
     const first = await service.oneOff.create(oneOffInput())
 
