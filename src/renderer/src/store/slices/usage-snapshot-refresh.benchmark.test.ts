@@ -88,6 +88,46 @@ describe('Codex usage cached snapshot benchmark', () => {
     vi.clearAllMocks()
   })
 
+  it('keeps the cached report and allows refresh after the usage process disconnects', async () => {
+    const refresh = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('Usage disconnected'))
+      .mockResolvedValueOnce(createScanState())
+    const getSnapshot = vi
+      .fn()
+      .mockResolvedValueOnce(createSnapshot(100))
+      .mockResolvedValueOnce(createSnapshot(100))
+      .mockResolvedValueOnce(createSnapshot(200))
+    vi.stubGlobal('window', {
+      api: {
+        codexUsage: {
+          getScanState: vi.fn().mockResolvedValue(createScanState()),
+          getSnapshot,
+          refresh
+        }
+      }
+    })
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const usage = createCodexOnlyStore()
+      await usage.getState().refreshCodexUsage()
+      expect(usage.getState().codexUsageSummary?.totalTokens).toBe(100)
+      expect(usage.getState().codexUsageScanState).toMatchObject({
+        isScanning: false,
+        lastScanError: 'Usage disconnected'
+      })
+      await usage.getState().refreshCodexUsage()
+      expect(usage.getState().codexUsageSummary?.totalTokens).toBe(200)
+      expect(usage.getState().codexUsageScanState).toMatchObject({
+        isScanning: false,
+        lastScanError: null
+      })
+    } finally {
+      log.mockRestore()
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('renders cached usage before a slow refresh completes', async () => {
     const slowRefresh = createDeferred<CodexUsageScanState>()
     const getSnapshot = vi

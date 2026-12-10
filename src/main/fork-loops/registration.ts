@@ -14,6 +14,7 @@ import { bindLoopService } from '../runtime/rpc/methods/fork-loops/service-bindi
 import { parseWslPath } from '../wsl'
 import { resolveWorktreeHostRouting } from '../runtime/worktree-launch-host-repo'
 import { mainProcessState } from '../startup/main-process-state'
+import { automationUsageClient } from '../usage/usage-service-protocol'
 import { createInputAttribution } from './input-attribution'
 import { createIterationObserver } from './iteration-observer'
 import { runLoopCheck } from './loop-check'
@@ -90,11 +91,13 @@ function createEvidenceTools(store: Store): LoopEvidenceTools {
       return repo ? getRepoRoutingConnectionId(repo) !== null : false
     },
     getProviderSessionIdentities: () => agentHookServer.getProviderSessionIdentities(),
-    readSessionTotals: (args) =>
-      createLoopSessionTotalsReader({
-        claudeUsage: mainProcessState.claudeUsage,
-        codexUsage: mainProcessState.codexUsage
+    readSessionTotals: (args) => {
+      const endpoint = mainProcessState.usage
+      return createLoopSessionTotalsReader({
+        claudeUsage: endpoint && automationUsageClient(endpoint, 'claudeUsage'),
+        codexUsage: endpoint && automationUsageClient(endpoint, 'codexUsage')
       })(args)
+    }
   }
   return {
     snapshotTree: snapshotWorkingTree,
