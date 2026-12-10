@@ -160,9 +160,8 @@ function createMacMenuBarImage(): NativeImage | null {
 
 // Why: dev builds reuse the production template glyph, so without a marker a
 // dev status item is indistinguishable from the installed app's. Stamping the
-// badge into the template (instead of tray.setTitle) keeps the status item at
-// the exact production width, and the attention tint path inherits it since it
-// reads these same pixels.
+// badge into the template (instead of tray.setTitle) lets the attention tint
+// path inherit it, since it reads these same pixels.
 function stampMacDevBadge(base: NativeImage): NativeImage {
   try {
     const stamped = stampTrayDevBadge(base)

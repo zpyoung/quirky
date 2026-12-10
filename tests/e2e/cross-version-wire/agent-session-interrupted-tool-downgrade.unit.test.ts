@@ -51,7 +51,7 @@ beforeAll(async () => {
     importReleaseCheckoutModule(checkout, 'src/shared/structured-agent-session-projection.ts'),
     importReleaseCheckoutModule(checkout, 'src/shared/native-chat-tool-run-outcome.ts')
   ])
-})
+}, 120_000)
 
 test('an older host and client read a call a stop cut short as the failure they always showed', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'quirky-interrupted-tool-downgrade-'))

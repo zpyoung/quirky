@@ -10412,7 +10412,6 @@
           "search": {
             "9a115966d3": "Minimize to Tray on Close",
             "4d5b9427b5": "When enabled, closing the window keeps Quirky running in the system tray instead of quitting.",
-            "468448bba4": "watercolor",
             "f586abfa35": "blue",
             "651f35b2c6": "switcher",
             "e5bc35d59e": "window",
@@ -21895,7 +21894,8 @@
         "stageDesign": "Design",
         "stageSpec": "Spec",
         "stageHandOff": "Hand-off",
-        "newBrainstormTitle": "New brainstorm"
+        "newBrainstormTitle": "New brainstorm",
+        "notStarted": "This chat is still starting. Try again once it has opened."
       },
       "consult": {
         "peerSessionNotice": "Read-only peer session. To ask {{peer}} something, use @@{{peer}} in the main chat. Closing this tab hides it and keeps the session.",

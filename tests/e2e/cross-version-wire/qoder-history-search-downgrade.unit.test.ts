@@ -22,6 +22,9 @@ const QODER_HOST = 'f97ca2a49d9c711dab54a656a7f8a47ae6c6749c'
 const LEGACY_AGENTS = AI_VAULT_AGENTS.filter(
   (agent) => !['codebuddy', 'zcode', 'qoder', 'jcode', 'kiro'].includes(agent)
 )
+// Slow release materialization needs a separate setup budget, not a longer wire deadline.
+const RELEASE_CHECKOUT_TIMEOUT_MS = 120_000
+
 afterEach(() => setSessionSearchService(null))
 
 const releaseSchemas = new Map<string, Record<string, unknown>>()
@@ -32,7 +35,7 @@ for (const ref of [...PRE_QODER_HOSTS, QODER_HOST]) {
       ref,
       await importReleaseCheckoutModule(checkout, 'src/shared/ai-vault-search-contract.ts')
     )
-  })
+  }, RELEASE_CHECKOUT_TIMEOUT_MS)
 }
 
 function releaseSearchSchemas(ref: string) {

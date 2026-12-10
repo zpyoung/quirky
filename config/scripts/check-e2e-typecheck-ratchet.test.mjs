@@ -56,4 +56,18 @@ describe('main', () => {
     expect(main(root, '--prune', fixed)).toBe(0)
     expect(main(root, undefined, fixed)).toBe(0)
   })
+
+  it('leaves the baseline intact when tsrs cannot load the project', () => {
+    const baseline = '2 tests/e2e/a.spec.ts\n'
+    withBaseline(baseline)
+    fs.symlinkSync(path.resolve('node_modules'), path.join(root, 'node_modules'), 'junction')
+    fs.writeFileSync(
+      path.join(root, 'config/tsconfig.e2e.json'),
+      JSON.stringify({ extends: './missing-tsconfig.json' })
+    )
+    expect(() => main(root, '--prune')).toThrow('failed to run')
+    expect(fs.readFileSync(path.join(root, 'config/e2e-typecheck-baseline.txt'), 'utf8')).toBe(
+      baseline
+    )
+  })
 })

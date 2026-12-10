@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -103,21 +104,29 @@ describe('BrainstormSessionStore session folders', () => {
     expect(slugs).toEqual(['csv-export', 'csv-export-2', 'csv-export-3'])
   })
 
-  it('keeps .quirky out of a git workspace and leaves a folder workspace alone', async () => {
+  it('keeps the brainstorms out of a git checkout without touching its tracked files', async () => {
     const store = new BrainstormSessionStore()
+    execFileSync('git', ['init', '-q'], { cwd: root })
     await writeFile(join(root, '.gitignore'), 'node_modules')
     await store.createSession(root, 'git', session('one'))
     await store.createSession(root, 'git', session('two'))
 
-    expect(await readFile(join(root, '.gitignore'), 'utf8')).toBe('node_modules\n.quirky\n')
+    expect(await readFile(join(root, '.gitignore'), 'utf8')).toBe('node_modules')
+    const exclude = await readFile(join(root, '.git', 'info', 'exclude'), 'utf8')
+    expect(exclude.split('\n').filter((line) => line === '**/.quirky/brainstorms/')).toHaveLength(1)
+    const status = execFileSync('git', ['status', '--porcelain', '--untracked-files=all'], {
+      cwd: root,
+      encoding: 'utf8'
+    })
+    expect(status).not.toContain('.quirky')
+  })
 
-    const folder = await mkdtemp(join(tmpdir(), 'brainstorm-folder-'))
-    try {
-      await store.createSession(folder, 'folder', session('one'))
-      await expect(readFile(join(folder, '.gitignore'), 'utf8')).rejects.toThrow()
-    } finally {
-      await rm(folder, { recursive: true, force: true })
-    }
+  it('leaves a folder workspace without git files', async () => {
+    const store = new BrainstormSessionStore()
+    await store.createSession(root, 'folder', session('one'))
+
+    await expect(readFile(join(root, '.gitignore'), 'utf8')).rejects.toThrow()
+    await expect(readFile(join(root, '.git', 'info', 'exclude'), 'utf8')).rejects.toThrow()
   })
 
   it('lists the sessions of a workspace and skips a folder with no readable record', async () => {

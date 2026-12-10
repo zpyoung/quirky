@@ -2,7 +2,8 @@ import { runProcessSync } from '@quirky/process-host'
 import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
-import { pathToFileURL } from 'node:url'
+import { withLocalCheckLock } from '../../config/scripts/local-check-lock.mjs'
+import { isDirectInvocation } from '../../config/scripts/script-entry-detection.mjs'
 import { resolveMobileTypecheckCompiler } from './mobile-typecheck-compiler.mjs'
 
 // Ratchet gate for the mobile test typecheck.
@@ -36,8 +37,7 @@ export const TESTS_OUTSIDE_PROGRAM = new Map([
   ]
 ])
 
-// tsc prints the host's own separator; the baseline stores POSIX, so a Windows run would otherwise
-// read every entry as both stale and added.
+// The baseline stores POSIX paths regardless of the compiler host's separator.
 const toPosix = (filePath) => filePath.replaceAll('\\', '/')
 
 export function parseFailingFiles(tscOutput) {
@@ -87,7 +87,7 @@ export function parseProgramTestFiles(tscOutput, realRoot) {
 }
 
 // A baselined test could otherwise be "fixed" with one `@ts-nocheck`, pruned, and never checked
-// again: tsc exits 0 on such a file and nothing else here would notice.
+// again: the compiler exits 0 on such a file and nothing else here would notice.
 export function hasTsNocheckDirective(source) {
   for (const line of source.split('\n')) {
     const text = line.trim()
@@ -140,40 +140,47 @@ export function diffBaseline(current, baseline) {
   }
 }
 
-function runTsc(root, args, compiler) {
-  return runProcessSync({
-    program: compiler.program,
-    args: [...compiler.args, ...args],
-    cwd: root,
-    timeoutMs: null,
-    maxOutputBytes: 64 * 1024 * 1024
-  })
-}
-
-// tsc exits non-zero on type errors, which is the expected state here, so only a crash is fatal.
 // One pass answers both questions: --listFiles names the program, the diagnostics name the failures.
 function runTypecheckPass(root) {
   const compiler = resolveMobileTypecheckCompiler()
   const cache = process.env.QUIRKY_MOBILE_TYPECHECK_CACHE_DIR
-  const result = runTsc(
-    root,
-    [
-      '--noEmit',
+  const cwd = fs.realpathSync(root)
+  const result = runProcessSync({
+    program: compiler.program,
+    args: [
+      ...compiler.args,
+      '--pretty',
+      'false',
       '--listFiles',
       '-p',
       PROJECT,
-      ...(cache && !compiler.native
-        ? ['--incremental', '--tsBuildInfoFile', path.join(cache, 'tests.tsbuildinfo')]
-        : [])
+      ...(cache
+        ? ['--incremental', 'true', '--tsBuildInfoFile', path.join(cache, 'tests.tsbuildinfo')]
+        : ['--incremental', 'false'])
     ],
-    compiler
-  )
-  const output = `${result.stdout ?? ''}${result.stderr ?? ''}`
-  return {
-    output,
-    failing: parseFailingFiles(output),
-    programTestFiles: parseProgramTestFiles(output, fs.realpathSync(root))
+    cwd,
+    timeoutMs: null,
+    maxOutputBytes: 64 * 1024 * 1024
+  })
+  const output = `${result.stdout ?? ''}\n${result.stderr ?? ''}`
+  const failing = parseFailingFiles(output)
+  const programTestFiles = parseProgramTestFiles(output, cwd)
+  // Diagnostics with a complete file list are expected; a failed setup must not prune the baseline.
+  if (
+    result.signal ||
+    result.timedOut ||
+    result.outputTruncated ||
+    (result.code !== 0 &&
+      ((result.code !== 1 && result.code !== 2) ||
+        failing.length === 0 ||
+        programTestFiles.length === 0 ||
+        /^error TS\d+:/m.test(output)))
+  ) {
+    throw new Error(
+      `tsrs could not check ${PROJECT} (${result.signal ?? `exit ${result.code}`}):\n${output.trimEnd()}`
+    )
   }
+  return { output, failing, programTestFiles }
 }
 
 export function collectTypecheckPass(root = process.cwd()) {
@@ -202,7 +209,7 @@ function printAddedFailure(added, tscOutput = '') {
   console.error('│  ❌  mobile tests typecheck ratchet failed — a test file stopped checking.    │')
   console.error('╰────────────────────────────────────────────────────────────────────────────╯')
   console.error('')
-  console.error(`  ${added.length} test file(s) newly fail \`tsc -p ${PROJECT}\`:`)
+  console.error(`  ${added.length} test file(s) newly fail \`tsrs -p ${PROJECT}\`:`)
   console.error('')
   for (const entry of added) {
     console.error(`    • ${entry}`)
@@ -255,7 +262,7 @@ function printCensusFailure(missing, staleAllowance, nocheck = []) {
   console.error('╰────────────────────────────────────────────────────────────────────────────╯')
   console.error('')
   if (missing.length > 0) {
-    console.error(`  ${missing.length} test file(s) on disk are outside \`tsc -p ${PROJECT}\`:`)
+    console.error(`  ${missing.length} test file(s) on disk are outside \`tsrs -p ${PROJECT}\`:`)
     console.error('')
     for (const entry of missing) {
       console.error(`    • ${entry}`)
@@ -277,8 +284,10 @@ function printCensusFailure(missing, staleAllowance, nocheck = []) {
     console.error('')
   }
   if (nocheck.length > 0) {
-    console.error(`  ${nocheck.length} test file(s) carry @ts-nocheck, which makes tsc exit 0 on`)
-    console.error('  them. That would let a baselined file be pruned and never checked again:')
+    console.error(
+      `  ${nocheck.length} test file(s) carry @ts-nocheck and are skipped by the compiler.`
+    )
+    console.error('  That would let a baselined file be pruned and never checked again:')
     console.error('')
     for (const entry of nocheck) {
       console.error(`    • ${entry}`)
@@ -335,17 +344,15 @@ function writeBaseline(root, entries) {
   fs.writeFileSync(path.join(root, BASELINE_PATH), `${header}${entries.join('\n')}\n`)
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const root = process.cwd()
-  const arg = process.argv[2]
+function runCli(root, arg) {
   if (arg === '--init') {
-    const entries = collectCurrentFailingFiles(root)
+    const entries = collectTypecheckPass(root).failing
     writeBaseline(root, entries)
     console.log(`Wrote mobile/${BASELINE_PATH} with ${entries.length} entries.`)
-    process.exit(0)
+    return 0
   }
   if (arg === '--prune') {
-    const current = new Set(collectCurrentFailingFiles(root))
+    const current = new Set(collectTypecheckPass(root).failing)
     const baseline = parseBaseline(fs.readFileSync(path.join(root, BASELINE_PATH), 'utf8'))
     const kept = [...baseline].filter((entry) => current.has(entry)).sort()
     const newlyAdded = [...current].filter((entry) => !baseline.has(entry))
@@ -357,9 +364,13 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       console.error(
         `::error::--prune does not add entries; ${newlyAdded.length} test file(s) newly fail — fix those.`
       )
-      process.exit(1)
+      return 1
     }
-    process.exit(0)
+    return 0
   }
-  process.exit(main(root))
+  return main(root)
+}
+
+if (isDirectInvocation(import.meta.url, process.argv[1])) {
+  await withLocalCheckLock(() => runCli(process.cwd(), process.argv[2]), { entrypoint: true })
 }

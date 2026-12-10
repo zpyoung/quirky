@@ -28,7 +28,7 @@ beforeAll(async () => {
   )
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the pinned release exports this class with the constructor and `list` called below; a missing one fails the test.
   OldCapsule = baseline.AgentSessionRecoveryCapsule as typeof OldCapsule
-})
+}, 120_000)
 
 test('an older build reads the restart offer this build records at quit', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'quirky-resume-marker-downgrade-'))

@@ -300,11 +300,12 @@ describe('unloaded plugin directive unused warning', () => {
     if (!scan) {
       throw new Error(`Missing ${label} scan`)
     }
-    const { command, prefixArgs } = resolveOxlintInvocation(root)
+    const { command, prefixArgs, env } = resolveOxlintInvocation(root)
     const result = runProcessSync({
       program: command,
       args: [...prefixArgs, ...scan.args, '--format', 'json', file],
       cwd: root,
+      env,
       timeoutMs: 30_000,
       maxOutputBytes: 4 * 1024 * 1024
     })

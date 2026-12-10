@@ -5,16 +5,13 @@ import { expect, it, vi } from 'vitest'
 import { removeTreeSync } from '../../src/shared/windows-transient-lock-removal'
 import { collectTypecheckPass, findTsNocheckFiles } from './check-tests-typecheck-ratchet.mjs'
 
-it.each([
-  { compiler: 'javascript', incremental: true },
-  { compiler: 'native', incremental: false }
-])(
-  'rechecks changed types, diagnostics and test membership with $compiler',
-  ({ compiler, incremental }) => {
+it.each([true, false])(
+  'rechecks changed types and membership with a tsrs cache: %s',
+  (incremental) => {
     const root = realpathSync(mkdtempSync(join(tmpdir(), 'quirky-mobile-typecheck-')))
     const cache = join(root, '.cache')
-    vi.stubEnv('QUIRKY_MOBILE_TYPECHECK_CACHE_DIR', cache)
-    vi.stubEnv('QUIRKY_MOBILE_TYPECHECK_COMPILER', compiler)
+    vi.stubEnv('QUIRKY_MOBILE_TYPECHECK_CACHE_DIR', incremental ? cache : undefined)
+    vi.stubEnv('FORCE_COLOR', '1')
     try {
       writeFileSync(
         join(root, 'tsconfig.test.json'),
@@ -60,3 +57,12 @@ it.each([
   },
   15_000
 )
+
+it('reports compiler setup errors instead of interpreting missing diagnostics as a clean run', () => {
+  const root = mkdtempSync(join(tmpdir(), 'quirky-mobile-typecheck-'))
+  try {
+    expect(() => collectTypecheckPass(root)).toThrow(/error TS5058:.*tsconfig\.test\.json/)
+  } finally {
+    removeTreeSync(root)
+  }
+})
