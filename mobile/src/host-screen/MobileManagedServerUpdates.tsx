@@ -18,11 +18,14 @@ export function MobileManagedServerUpdates({ client }: { client: RpcClient }) {
     void desktopManagedServersList
       .request(client)
       .then((reply) => {
-        if (active) setServers(desktopManagedServersList.interpret(reply).servers)
+        if (active) {
+          setServers(desktopManagedServersList.interpret(reply).servers)
+        }
       })
       .catch((failure: unknown) => {
-        if (active)
+        if (active) {
           setError(failure instanceof Error ? failure.message : 'Could not list managed servers.')
+        }
       })
     return () => {
       active = false
@@ -161,7 +164,9 @@ function ManagedServerUpdate({
         message={`Install ${confirmVersion ?? ''}. Quirky will defer if it cannot restart the server safely.`}
         confirmLabel="Update server"
         onConfirm={() => {
-          if (confirmVersion) void act(confirmVersion)
+          if (confirmVersion) {
+            void act(confirmVersion)
+          }
           setConfirmVersion(null)
         }}
         onCancel={() => setConfirmVersion(null)}

@@ -33,7 +33,9 @@ describe('paired repository clone cancellation', () => {
     const cleaned = Promise.withResolvers<void>()
     const runtimeClone: QuirkyRuntimeService['cloneRepo'] = vi.fn(
       async (_url, _path, _host, operation) => {
-        if (!operation) throw new Error('Missing clone cancellation')
+        if (!operation) {
+          throw new Error('Missing clone cancellation')
+        }
         started.resolve(operation.signal)
         await cleaned.promise
         operation.signal.throwIfAborted()
@@ -61,7 +63,9 @@ describe('paired repository clone cancellation', () => {
     const started = Promise.withResolvers<AbortSignal>()
     const finish = Promise.withResolvers<void>()
     const dispatcher = setup(async (_url, _path, _host, operation) => {
-      if (!operation) throw new Error('Missing clone cancellation')
+      if (!operation) {
+        throw new Error('Missing clone cancellation')
+      }
       operation.seal()
       started.resolve(operation.signal)
       await finish.promise

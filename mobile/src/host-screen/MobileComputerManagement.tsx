@@ -84,7 +84,9 @@ export function MobileComputerManagement({
         <BottomDrawer
           visible
           onClose={() => {
-            if (!projectBusy) setAddProject(false)
+            if (!projectBusy) {
+              setAddProject(false)
+            }
           }}
         >
           <MobileProjectAdmission

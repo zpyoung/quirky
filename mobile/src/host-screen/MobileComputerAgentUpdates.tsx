@@ -134,7 +134,9 @@ export function MobileComputerAgentUpdates({ client }: { client: RpcClient }) {
         message="Quirky will run the configured updater on this computer."
         confirmLabel="Update"
         onConfirm={() => {
-          if (target) void run(target)
+          if (target) {
+            void run(target)
+          }
           setTarget(null)
         }}
         onCancel={() => setTarget(null)}

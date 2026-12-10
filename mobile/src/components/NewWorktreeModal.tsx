@@ -306,7 +306,9 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
         <BottomDrawer
           visible
           onClose={() => {
-            if (!projectBusy) navigation.transitionDrawer('form')
+            if (!projectBusy) {
+              navigation.transitionDrawer('form')
+            }
           }}
         >
           <MobileProjectAdmission
