@@ -269,7 +269,8 @@ function prepareMacDevElectronApp() {
   )
   const requiredResourcePaths = [
     chromiumResourcePath,
-    path.join(appPath, 'Contents', 'MacOS', 'quirky-keyboard-layout')
+    path.join(appPath, 'Contents', 'MacOS', 'quirky-keyboard-layout'),
+    path.join(appPath, 'Contents', 'MacOS', 'quirky-socket-owner')
   ]
 
   function copiedAppIsUsable() {
@@ -389,6 +390,23 @@ function prepareMacDevElectronApp() {
   } catch (error) {
     console.warn(
       `[quirky-dev] keyboard-layout helper build failed (shifted Option composition stays conservative): ${error?.message ?? error}`
+    )
+  }
+
+  try {
+    execFileSync(
+      process.execPath,
+      [
+        path.join(repoRoot, 'config', 'scripts', 'build-socket-owner-macos.mjs'),
+        '--single-arch',
+        '--output',
+        path.join(appPath, 'Contents', 'MacOS', 'quirky-socket-owner')
+      ],
+      { stdio: 'inherit' }
+    )
+  } catch (error) {
+    console.warn(
+      `[quirky-dev] socket-owner helper build failed (paired port forwards refuse to start): ${error?.message ?? error}`
     )
   }
 

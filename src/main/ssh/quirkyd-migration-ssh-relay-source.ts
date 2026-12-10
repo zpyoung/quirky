@@ -20,6 +20,7 @@ import {
   retireProvenExitedLeases,
   type CensusHostRelayTerminals
 } from './quirkyd-migration-terminal-gate'
+import type { QuirkydMigrationPaneLeasePredicate } from './quirkyd-migration-bridged-panes'
 import type { SshTargetQuirkydClaims } from './targets/ssh-target-quirkyd-claims'
 import type { QuirkydMigrationPreflightStore } from './targets/ssh-target-quirkyd-preflight'
 
@@ -53,6 +54,7 @@ export function createSshRelayMigrationSource(
     target: SshTarget
     /** Every relay endpoint on the host's account; without it exit can never be proven. */
     censusHost?: CensusHostRelayTerminals | null
+    isBridgedPaneLease?: QuirkydMigrationPaneLeasePredicate
   }
 ): QuirkydMigrationSource {
   const { userDataPath, store, target } = deps
@@ -75,6 +77,7 @@ export function createSshRelayMigrationSource(
         store,
         claims: deps.claims,
         targetId: target.id,
+        isBridgedPaneLease: deps.isBridgedPaneLease,
         ...args
       })
   }

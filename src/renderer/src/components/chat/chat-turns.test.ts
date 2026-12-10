@@ -4,7 +4,7 @@ import type {
   AgentJournalRenderItem
 } from '../../../../shared/agent-session-journal-types'
 import { chatBlockRowKind } from './chat-block-row-kind'
-import { FOLD_AT, projectChatTurns } from './chat-turns'
+import { projectChatTurns } from './chat-turns'
 
 let sequence = 0
 
@@ -40,6 +40,32 @@ const options = { sessionAgent: 'claude' }
 describe('projectChatTurns', () => {
   beforeEach(() => {
     sequence = 0
+  })
+
+  it('keeps a late CI result in the turn that pushed the commit', () => {
+    const review = row(
+      'ci-1',
+      {
+        kind: 'status',
+        presentation: 'review-checks-passed',
+        text: `https://github.com/owner/repo/pull/42\n${'a'.repeat(40)}`
+      },
+      { turnScope: { kind: 'turn', turnItemId: 'turn-1' } }
+    )
+    const turns = projectChatTurns(
+      [
+        user('u1'),
+        reply('a1', 'Pushed the fix.'),
+        row('turn-1', { kind: 'turn', turnId: 'turn-1', state: 'completed', userItemId: 'u1' }),
+        user('u2'),
+        reply('a2', 'A different reply.'),
+        review
+      ],
+      options
+    )
+
+    expect(turns[0]?.blocks.at(-1)).toEqual({ type: 'status', item: review })
+    expect(turns[1]?.blocks.map((block) => block.type)).toEqual(['prose'])
   })
 
   it('shapes a turn as message, folded activity, prose, changes and test result in order', () => {
@@ -323,7 +349,10 @@ describe('projectChatTurns', () => {
       row(itemId, {
         kind: 'message',
         role: 'assistant',
-        blocks: [{ type: 'subagent', id, label: id, state: 'working', groupId: 'g1' }]
+        blocks: [
+          { type: 'text', text: `Kicked off subagent ${id}` },
+          { type: 'subagent', id, label: id, state: 'working', groupId: 'g1' }
+        ]
       })
     const task = row('bg', {
       kind: 'message',
@@ -390,10 +419,6 @@ describe('projectChatTurns', () => {
     expect(turns[0]?.blocks.map((block) => block.type)).toEqual(['brainstorm-step', 'prose'])
     const first = turns[0]?.blocks[0]
     expect(first?.type === 'brainstorm-step' ? first.item.body.state : null).toBe('answered')
-  })
-
-  it('exports the fold threshold the agents card shares with the projection', () => {
-    expect(FOLD_AT).toBe(4)
   })
 })
 

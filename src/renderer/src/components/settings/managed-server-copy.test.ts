@@ -56,4 +56,31 @@ describe('managed server action refusals', () => {
       'couldn’t confirm what is running'
     )
   })
+
+  it('names an interrupted activation before the held host reads as unverifiable', () => {
+    expect(
+      managedServerOutcomeLabel({
+        outcome: 'refused',
+        code: 'quirkyd_activation_recovery_required',
+        verdict: 'unverifiable'
+      })
+    ).toContain('interrupted update or stop holds this host')
+  })
+
+  it.each([
+    ['quirkyd_snapshot_space_insufficient', 'no room for the copy'],
+    ['quirkyd_activation_policy_refused', 'won’t activate this build'],
+    ['quirkyd_candidate_preflight_failed', 'failed its startup check']
+  ])('names the blocker for %s', (code, text) => {
+    expect(managedServerOutcomeLabel({ outcome: 'refused', code })).toContain(text)
+  })
+
+  it.each(['quirkyd_incumbent_identity_unverifiable', 'quirkyd_candidate_preflight_unanswered'])(
+    'treats %s as unverifiable',
+    (code) => {
+      expect(managedServerOutcomeLabel({ outcome: 'refused', code })).toContain(
+        'couldn’t confirm what is running'
+      )
+    }
+  )
 })

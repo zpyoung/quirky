@@ -3,6 +3,7 @@
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import { NativeChatQuestionCard } from './NativeChatQuestionCard'
 import type { AskAnswerSelection, AskPrompt } from './native-chat-interactive-prompt'
 import { NATIVE_CHAT_QUESTION_AUTO_ADVANCE_MS } from '../../../../shared/native-chat-question-auto-advance'
@@ -35,13 +36,15 @@ function render(
 ): void {
   act(() => {
     root.render(
-      <NativeChatQuestionCard
-        prompt={prompt}
-        onAnswer={onAnswer}
-        onCancel={() => {}}
-        allowOther={allowOther}
-        shouldFocus={shouldFocus}
-      />
+      <TooltipProvider>
+        <NativeChatQuestionCard
+          prompt={prompt}
+          onAnswer={onAnswer}
+          onCancel={() => {}}
+          allowOther={allowOther}
+          shouldFocus={shouldFocus}
+        />
+      </TooltipProvider>
     )
   })
 }
@@ -353,7 +356,7 @@ describe('NativeChatQuestionCard', () => {
     expect(onAnswer).toHaveBeenCalledWith([{ indices: [0], other: '' }])
   })
 
-  it('leaves nothing chosen when a picked option is unpicked over kept text', () => {
+  it('keeps the pick on a second click without restoring kept text', () => {
     const onAnswer = vi.fn()
     render(tabsOrSpaces, onAnswer)
 
@@ -361,11 +364,9 @@ describe('NativeChatQuestionCard', () => {
     clickOption('Tabs')
     clickOption('Tabs')
 
-    expect(optionPressed('Tabs')).toBe('false')
-    expect(
-      [...container.querySelectorAll('button')].some((b) => b.textContent?.trim() === 'Skip')
-    ).toBe(true)
-    expect(onAnswer).not.toHaveBeenCalled()
+    expect(optionPressed('Tabs')).toBe('true')
+    clickAction('Submit')
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith([{ indices: [0], other: '' }])
   })
 
   it('sends picked options and typed text together on a multi-select question', () => {
@@ -412,13 +413,51 @@ describe('NativeChatQuestionCard', () => {
     ])
   })
 
+  it('submits an earlier choice when the final optional question is left blank', () => {
+    vi.useFakeTimers()
+    const onAnswer = vi.fn()
+    render(indentThenFruits, onAnswer)
+
+    clickOption('Spaces')
+    passAutoAdvanceBeat()
+    clickAction('Submit')
+
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith([
+      { indices: [1], other: '' },
+      { indices: [], other: '' }
+    ])
+  })
+
+  it('reopens an answered step with the previous arrow and lets typed text replace its pick', () => {
+    vi.useFakeTimers()
+    const onAnswer = vi.fn()
+    render(indentThenFruits, onAnswer)
+
+    clickOption('Tabs')
+    passAutoAdvanceBeat()
+    click(
+      container.querySelector('button[aria-label="Previous question"]') ?? undefined,
+      'Previous question'
+    )
+    expect(optionPressed('Tabs')).toBe('true')
+    typeAnswer('four spaces')
+    clickAction('Next')
+    clickOption('Apple')
+    passAutoAdvanceBeat()
+
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith([
+      { indices: [], other: 'four spaces' },
+      { indices: [0], other: '' }
+    ])
+  })
+
   it('sends nothing when the question is cancelled before the pick moves on', () => {
     vi.useFakeTimers()
     const onAnswer = vi.fn()
     render(tabsOrSpaces, onAnswer)
 
     clickOption('Spaces')
-    click(container.querySelector('button[aria-label="Cancel"]') ?? undefined, 'Cancel')
+    clickAction('Cancel')
     passAutoAdvanceBeat()
 
     expect(onAnswer).not.toHaveBeenCalled()

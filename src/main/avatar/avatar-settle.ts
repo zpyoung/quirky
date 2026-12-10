@@ -231,6 +231,9 @@ export class AvatarSettlement implements AvatarInHostPort {
     }))
     await this.deps.hold.release([item.id], 'settled')
     getNeedsYouLedger()?.publish(item.id)
+    if (stores.inbox.get(item.id) === null) {
+      throw cannotSettle('item-not-found', { itemId: item.id })
+    }
     stores.log.append({
       kind: 'settled-for-you',
       target: null,
@@ -379,6 +382,11 @@ export class AvatarSettlement implements AvatarInHostPort {
       await this.deps.hold.release([item.id], 'resolved-elsewhere')
     }
     getNeedsYouLedger()?.publish(item.id)
+    if (stores.inbox.get(item.id) === null) {
+      throw new AvatarSettlementError('item_not_found', 'The inbox item no longer exists.', {
+        itemId: item.id
+      })
+    }
     stores.log.append({
       kind: 'user-acted',
       target: null,
@@ -412,7 +420,12 @@ export class AvatarSettlement implements AvatarInHostPort {
       hostId: AVATAR_LOCAL_HOST_ID,
       remoteItemId: null,
       kind: 'reopened',
-      source: { kind: 'reopened', id: original.id },
+      source: {
+        kind: 'reopened',
+        id: original.id,
+        originalHoldKey: original.holdKey,
+        ...(original.source.botItemId === undefined ? {} : { botItemId: original.source.botItemId })
+      },
       originalText: original.originalText,
       summary: `Settled under rule ${original.settledBy?.ruleId ?? 'unknown'}: ${(original.settledBy?.actions ?? []).join(', ') || 'no action'}`,
       floor: null,
@@ -423,6 +436,7 @@ export class AvatarSettlement implements AvatarInHostPort {
       deadlineAt: now,
       state: answered ? 'resolved' : 'direct',
       batchId: null,
+      ...(original.origin === undefined ? {} : { origin: original.origin }),
       settledBy: original.settledBy,
       createdAt: now,
       updatedAt: now,

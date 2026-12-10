@@ -1,5 +1,4 @@
 /** What a change in an SSH host's server means for the rest of the app. */
-import { toast } from 'sonner'
 import type {
   SshConnectionState,
   SshManagedServerLinkedProject
@@ -14,7 +13,7 @@ import {
   toRuntimeExecutionHostId,
   toSshExecutionHostId
 } from '../../../../shared/execution-host'
-import { translate } from '@/i18n/i18n'
+import { toastSshHostMoveRefused } from './ssh-managed-server-refusal-toast'
 import { useAppStore } from '../../store'
 import { withoutConvertedSshHostRows } from '../../store/repos/converted-ssh-host-rows'
 import { rekeyWorktreeVisitHost } from '@/lib/worktree-visit-recency'
@@ -51,13 +50,7 @@ export function applySshManagedServerTransition(
       previous.detail === next.detail
     )
   ) {
-    // `detail` is main's English refusal; the SSH Hosts status line shows it under "Details".
-    toast.error(
-      translate(
-        'auto.hooks.ipcEvents.sshManagedServer.refusedBlocked',
-        'Quirky couldn’t set itself up on this SSH host. SSH Hosts in Settings shows why.'
-      )
-    )
+    toastSshHostMoveRefused(targetId, next)
   }
 }
 

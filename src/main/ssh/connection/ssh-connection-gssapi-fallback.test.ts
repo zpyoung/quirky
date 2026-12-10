@@ -15,8 +15,8 @@ import {
 import { SshConnection } from './ssh-connection'
 import { resolveWithSshG } from '../config/ssh-g-config-resolution'
 
-vi.mock('ssh2', async () =>
-  (await import('../__tests__/ssh-connection-test-client')).createSsh2Module()
+vi.mock('../ssh2-module-load', async () =>
+  (await import('../__tests__/ssh-connection-test-client')).createSsh2LoaderModule()
 )
 vi.mock('../system-transport/system-ssh-binary', async () =>
   (await import('./ssh-connection-test-harness')).createSystemSshBinaryModule()
@@ -68,6 +68,7 @@ describe('SshConnection', () => {
       expect.objectContaining({ gssapiAuthentication: true }),
       'echo QUIRKY-SYSTEM-SSH-OK',
       {
+        closeStdin: true,
         gssapiOnly: true,
         wrapCommand: false
       }
@@ -121,6 +122,7 @@ describe('SshConnection', () => {
       expect.objectContaining({ gssapiAuthentication: true }),
       'echo QUIRKY-SYSTEM-SSH-OK',
       {
+        closeStdin: true,
         gssapiOnly: true,
         wrapCommand: false
       }

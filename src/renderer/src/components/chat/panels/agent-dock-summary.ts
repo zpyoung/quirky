@@ -1,65 +1,85 @@
+import type { WorkstreamMemberSession } from '@/fork-workstreams/workstream-selectors'
 import type { NativeChatSubagentEntry } from '../../../../../shared/native-chat-types'
 import type { StructuredAgentSubagentRoster } from '../../../../../shared/structured-agent-session-subagent-roster'
 
-export type DockAgent = {
-  id: string
-  name: string
-  statusLine: string
-  /** Null when the roster has no start time for the agent. */
-  elapsed: string | null
+export type DockRow =
+  | { kind: 'worker'; key: string; worker: WorkstreamMemberSession }
+  | { kind: 'subagent'; key: string; entry: NativeChatSubagentEntry }
+
+function priority(row: DockRow): number {
+  if (row.kind === 'worker') {
+    return row.worker.phase === 'needs-you' ? 0 : row.worker.phase === 'working' ? 3 : 4
+  }
+  switch (row.entry.state) {
+    case 'failed':
+      return 1
+    case 'unverifiable':
+      return 2
+    default:
+      return 3
+  }
 }
 
-export type DockSummary = {
-  running: DockAgent[]
-  failed: number
-  /** Agents the host stopped hearing from; nothing proves they exited. */
-  unverifiable: number
-}
-
-/** "12s" below a minute, then "1m 05s". */
-export function formatElapsed(ms: number): string {
-  const seconds = Math.max(0, Math.floor(ms / 1000))
-  return seconds < 60
-    ? `${seconds}s`
-    : `${Math.floor(seconds / 60)}m ${String(seconds % 60).padStart(2, '0')}s`
-}
-
-export function formatTokens(tokens: number): string {
-  return tokens < 1000 ? String(tokens) : `${(tokens / 1000).toFixed(1)}k`
-}
-
-function statusLineOf(entry: NativeChatSubagentEntry): string {
-  return entry.tokens === undefined
-    ? entry.state
-    : `${entry.state} · ${formatTokens(entry.tokens)} tokens`
-}
-
-/**
- * What the dock shows, or null when no subagent is running or every running one is already on an
- * Agents card the person can see (`onScreen`). The roster carries no per-agent activity, so the
- * status line is its state and token count, and nothing reads as quiet.
- */
 export function dockSummary(
   roster: StructuredAgentSubagentRoster,
-  now = Date.now(),
-  onScreen: ReadonlySet<string> = new Set()
-): DockSummary | null {
-  const entries = [...roster.values()].map((held) => held.entry)
-  const running = entries
-    .filter((entry) => entry.state === 'working')
-    .sort((a, b) => (a.startedAt ?? Infinity) - (b.startedAt ?? Infinity))
-    .map((entry): DockAgent => ({
-      id: entry.id,
-      name: entry.label,
-      statusLine: statusLineOf(entry),
-      elapsed: entry.startedAt === undefined ? null : formatElapsed(now - entry.startedAt)
-    }))
-  if (running.every((agent) => onScreen.has(agent.id))) {
+  workers: readonly WorkstreamMemberSession[],
+  onScreen: ReadonlySet<string>,
+  dismissed: ReadonlySet<string>
+) {
+  const rows: DockRow[] = []
+  const failures: string[] = []
+  let attention = 0
+  let unavailable = 0
+  let visible = false
+  for (const worker of workers) {
+    rows.push({
+      kind: 'worker',
+      key: JSON.stringify(['worker', worker.hostId, worker.paneKey]),
+      worker
+    })
+    if (worker.phase === 'needs-you') {
+      attention++
+    }
+    visible ||= worker.phase === 'needs-you' || worker.phase === 'working'
+  }
+  for (const { entry, rosterItemId, rosterRevision } of roster.values()) {
+    switch (entry.state) {
+      case 'failed': {
+        const failure = JSON.stringify([
+          rosterItemId,
+          entry.id,
+          entry.settledAt ?? entry.startedAt ?? rosterRevision
+        ])
+        if (dismissed.has(failure)) {
+          continue
+        }
+        failures.push(failure)
+        visible = true
+        break
+      }
+      case 'unverifiable':
+        unavailable++
+        visible = true
+        break
+      case 'working':
+        visible ||= !onScreen.has(entry.id)
+        break
+      default:
+        continue
+    }
+    rows.push({ kind: 'subagent', key: `subagent:${entry.id}`, entry })
+  }
+  if (!rows.length) {
     return null
   }
+  rows.sort((a, b) => priority(a) - priority(b))
   return {
-    running,
-    failed: entries.filter((entry) => entry.state === 'failed').length,
-    unverifiable: entries.filter((entry) => entry.state === 'unverifiable').length
+    rows,
+    workerCount: workers.length,
+    subagentCount: rows.length - workers.length,
+    attention,
+    unavailable,
+    failures,
+    visible
   }
 }

@@ -4,6 +4,7 @@ import type { QuirkydMigrationBlocker } from './quirkyd-migration/quirkyd-migrat
 import type { QuirkydMigrationSourceCutoverPhase } from './quirkyd-migration/quirkyd-migration-source-cutover'
 import type { QuirkydDaemonRetirementVerdict } from './quirkyd-stop-request'
 import type { SshManagedServerLinkedProject } from './ssh-types'
+import type { QuirkydStaleLockEvidence } from './quirkyd-stale-lock-reclaim'
 
 export const QUIRKYD_MANAGED_REMOTE_PORT = 6_768
 
@@ -25,6 +26,15 @@ export type QuirkydManagedDeferral = {
   /** False when force cannot make the rejected lifecycle transition safe. */
   forceable?: boolean
 }
+
+/** The one deferral Update anyway may pass: counted terminals the daemon carries across. */
+export const QUIRKYD_UPDATE_TERMINALS_RUNNING_CODE = 'quirkyd_update_terminals_running'
+
+/**
+ * Update anyway: passes only a counted live-terminal deferral, and refuses if the host no longer
+ * runs the build the operator confirmed over.
+ */
+export type QuirkydManagedPastLiveTerminals = { incumbentVersion: string | null }
 
 export type QuirkydManagedDeployResult =
   | {
@@ -77,6 +87,40 @@ export type QuirkydManagedRestartResult =
   | { outcome: 'restarted'; environmentId: string }
   | { outcome: 'terminals-running'; liveSessions: number | null }
   | { outcome: 'not-restarted'; reason: string }
+
+/** A dry run, or a confirmation pinned to the lock record that dry run showed. */
+export type QuirkydManagedStaleLockReclaimRequest =
+  | { yes: false }
+  | { yes: true; expectNonce: string }
+
+/** `quirkyd --reclaim-stale-lock` run on a managed host's active slot (#32177). */
+export type QuirkydManagedStaleLockReclaimResult =
+  | {
+      status: 'none' | 'eligible' | 'refused'
+      message: string
+      lockPath: string
+      evidence?: QuirkydStaleLockEvidence
+    }
+  /** `notRestarted` says why the server did not start again once its lock was cleared. */
+  | {
+      status: 'reclaimed'
+      environmentId: string
+      message: string
+      lockPath: string
+      /** The record the reclaim acted on. */
+      evidence?: QuirkydStaleLockEvidence
+      notRestarted?: string
+    }
+  /**
+   * The host can't run the command from here; nothing changed. `reclaimWithoutPin`: its quirkyd has
+   * the reclaim, but not the pin a confirmation from here needs, so the user runs the reclaim
+   * themselves. Otherwise `lockPath` names the lock to delete by hand.
+   */
+  | { status: 'unsupported'; message: string; lockPath?: string; reclaimWithoutPin?: true }
+  /** The slot runs the command but gave no answer this client understands; nothing is known. */
+  | { status: 'no-answer'; message: string }
+  /** Another lifecycle step holds the host; nothing changed. */
+  | { status: 'busy'; message: string }
 
 /**
  * Unlinks the server from this desktop without reaching its host, for a host that is gone or
@@ -142,6 +186,10 @@ export type QuirkydManagedRuntimeStatus = {
   } | null
   /** The last update this client deferred for this server, cleared once one goes through. */
   deferredUpdate: (QuirkydManagedDeferral & { deferredAt: string }) | null
+  /** The Quirky release that activated `activeVersion`; absent when unknown or from older desktops. */
+  activeAppVersion?: string | null
+  /** This desktop's bundled build when Update would move the host to it; absent from older desktops. */
+  availableUpdate?: string | null
 }
 
 export type QuirkydManagedConversionResult =

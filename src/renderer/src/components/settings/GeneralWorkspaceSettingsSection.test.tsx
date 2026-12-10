@@ -6,8 +6,35 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getDefaultSettings } from '../../../../shared/constants'
 import { GeneralWorkspaceSettingsSection } from './GeneralWorkspaceSettingsSection'
 import type { ReactNode } from 'react'
-import type { GlobalSettings } from '../../../../shared/global-settings-types'
+import type {
+  GlobalSettings,
+  WorktreeVisibilityDefaults
+} from '../../../../shared/global-settings-types'
 
+type VisibilityFixture = {
+  loading: boolean
+  unavailable: boolean
+  defaults: WorktreeVisibilityDefaults | undefined
+  sourceDefaultsSupported: boolean
+}
+
+const mocks = vi.hoisted(() => {
+  const visibility: VisibilityFixture = {
+    loading: false,
+    unavailable: false,
+    defaults: undefined,
+    sourceDefaultsSupported: true
+  }
+  return { visibility, save: vi.fn() }
+})
+
+vi.mock('./use-worktree-visibility-defaults', () => ({
+  useWorktreeVisibilityDefaults: () => mocks.visibility
+}))
+vi.mock('@/store', () => ({
+  useAppStore: (selector: (state: Record<string, unknown>) => unknown) =>
+    selector({ saveWorktreeVisibilityDefaults: mocks.save, settingsSearchQuery: '' })
+}))
 vi.mock('./WorkspaceDirectorySetting', () => ({ WorkspaceDirectorySetting: () => null }))
 vi.mock('./OpenInMenuSetting', () => ({ OpenInMenuSetting: () => null }))
 vi.mock('@/components/ui/tooltip', () => ({
@@ -20,6 +47,7 @@ let container: HTMLDivElement
 let root: Root
 
 beforeEach(() => {
+  mocks.save.mockReset()
   container = document.createElement('div')
   document.body.appendChild(container)
   root = createRoot(container)
@@ -39,15 +67,18 @@ function renderSection(
   } = {}
 ): void {
   const settings = getDefaultSettings('/home/user')
-  settings.worktreeVisibilityDefaults = options.worktreeVisibilityDefaults
+  mocks.visibility = {
+    loading: false,
+    unavailable: false,
+    defaults:
+      options.defaultsSupported === false
+        ? undefined
+        : (options.worktreeVisibilityDefaults ?? { external: 'hide' }),
+    sourceDefaultsSupported: options.sourceDefaultsSupported ?? true
+  }
   act(() => {
     root.render(
-      <GeneralWorkspaceSettingsSection
-        settings={settings}
-        updateSettings={updateSettings}
-        defaultsSupported={options.defaultsSupported}
-        sourceDefaultsSupported={options.sourceDefaultsSupported}
-      />
+      <GeneralWorkspaceSettingsSection settings={settings} updateSettings={updateSettings} />
     )
   })
 }
@@ -72,16 +103,13 @@ describe('GeneralWorkspaceSettingsSection external visibility', () => {
   })
 
   it('writes the global Other locations default without touching repositories', async () => {
-    const updateSettings = vi.fn()
-    renderSection(updateSettings)
+    renderSection(vi.fn())
 
     await act(async () => {
       getSegment('Other locations').click()
     })
 
-    expect(updateSettings).toHaveBeenCalledWith({
-      worktreeVisibilityDefaults: { external: 'show' }
-    })
+    expect(mocks.save).toHaveBeenCalledWith({ kind: 'local' }, { external: 'show' })
   })
 
   it('keeps Other locations available while source defaults require a newer host', () => {
@@ -105,8 +133,7 @@ describe('GeneralWorkspaceSettingsSection external visibility', () => {
   })
 
   it('writes only Other locations when a downgraded host retains source fields', async () => {
-    const updateSettings = vi.fn()
-    renderSection(updateSettings, {
+    renderSection(vi.fn(), {
       sourceDefaultsSupported: false,
       worktreeVisibilityDefaults: {
         external: 'hide',
@@ -119,14 +146,11 @@ describe('GeneralWorkspaceSettingsSection external visibility', () => {
       getSegment('Other locations').click()
     })
 
-    expect(updateSettings).toHaveBeenCalledWith({
-      worktreeVisibilityDefaults: { external: 'show' }
-    })
+    expect(mocks.save).toHaveBeenCalledWith({ kind: 'local' }, { external: 'show' })
   })
 
   it('adds a global location disabled by default', async () => {
-    const updateSettings = vi.fn()
-    renderSection(updateSettings)
+    renderSection(vi.fn())
     const input = container.querySelector<HTMLInputElement>('#custom-worktree-root')!
     const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set
     act(() => {
@@ -138,7 +162,7 @@ describe('GeneralWorkspaceSettingsSection external visibility', () => {
       container.querySelector<HTMLButtonElement>('button[type="submit"]')?.click()
     })
 
-    const defaults = updateSettings.mock.calls[0]?.[0].worktreeVisibilityDefaults
+    const defaults = mocks.save.mock.calls[0]?.[1]
     expect(defaults).toMatchObject({
       external: 'hide',
       customSources: [{ rootPath: '/srv/team-worktrees' }],

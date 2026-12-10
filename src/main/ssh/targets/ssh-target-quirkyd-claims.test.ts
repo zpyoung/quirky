@@ -170,6 +170,19 @@ describe('managed quirkyd SSH target claims', () => {
     expect(current().quirkydFence).toBeUndefined()
   })
 
+  it('lifts a Stop and remove hold once the user sets a server up again', () => {
+    const { claims, current } = setup()
+    claims.claim('ssh-1', 'environment-1', { deployName: 'Managed', ownerRecorded: false })
+    claims.releaseForUserRemoval('ssh-1', 'environment-1')
+    expect(current().managedServerRemoved).toBeDefined()
+
+    claims.claim('ssh-1', 'environment-2', { deployName: 'Managed', ownerRecorded: false })
+    expect(current().managedServerRemoved).toBeUndefined()
+    // a later release that is not a user removal must not bring the overridden hold back
+    claims.release('ssh-1', 'environment-2')
+    expect(current().managedServerRemoved).toBeUndefined()
+  })
+
   it('flushes without draining to a stable generation', async () => {
     const { claims, flush } = setup()
     await claims.flush()

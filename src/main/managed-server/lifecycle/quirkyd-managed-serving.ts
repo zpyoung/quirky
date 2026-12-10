@@ -11,7 +11,10 @@ import type { KnownRuntimeEnvironment } from '../../../shared/runtime-environmen
 import type { SshTarget } from '../../../shared/ssh-types'
 import { quirkydBoundPort } from './quirkyd-managed-bound-port'
 import { managedQuirkydSlot } from './quirkyd-managed-runtime-context'
-import { wakeStoppedManagedQuirkyd } from './quirkyd-managed-wake'
+import {
+  getManagedQuirkydCrashLoopBrake,
+  wakeManagedQuirkydUnlessCrashLooping
+} from './quirkyd-managed-crash-loop'
 import { resolveQuirkydRemoteContext } from '../install/quirkyd-remote-context'
 import type { QuirkydHostTransport } from '../../ssh/quirkyd-host-transport'
 
@@ -93,7 +96,13 @@ export function ensureManagedQuirkydServing(
   const answeredAt = input.answeredAt?.(id) ?? null
   const answerAge = answeredAt === null ? null : now() - answeredAt
   // Why the lower bound: a wall clock set backwards must not stretch the proof.
-  if (answerAge !== null && answerAge >= 0 && answerAge < LIVE_ANSWER_PROOF_MS) {
+  if (
+    answeredAt !== null &&
+    answerAge !== null &&
+    answerAge >= 0 &&
+    answerAge < LIVE_ANSWER_PROOF_MS
+  ) {
+    getManagedQuirkydCrashLoopBrake().noteServing(id, answeredAt)
     return Promise.resolve({ state: 'serving' })
   }
   const next: ServingCheck = { ...transport, check: checkAndStart(input) }
@@ -110,6 +119,11 @@ export function ensureManagedQuirkydServing(
   return next.check
 }
 
+/** An explicit Connect must not reuse a cached verdict from before it. */
+export function forgetManagedQuirkydServingVerdict(environmentId: string): void {
+  checks.delete(environmentId)
+}
+
 /** Test-only: forget cached verdicts. */
 export function resetManagedQuirkydServingForTests(): void {
   checks.clear()
@@ -117,14 +131,17 @@ export function resetManagedQuirkydServingForTests(): void {
 
 async function checkAndStart(input: QuirkydManagedServingInput): Promise<QuirkydManagedServing> {
   if (await input.probe(input.environment, PROBE_TIMEOUT_MS)) {
+    getManagedQuirkydCrashLoopBrake().noteServing(input.environment.id)
     return { state: 'serving' }
   }
   let starting = false
+  // Braked hosts publish why they were not started.
+  const braked = getManagedQuirkydCrashLoopBrake().engaged(input.environment.id)
   const serving = await wakeIfStopped(input, () => {
     starting = true
     startListener?.starting(input.target)
   })
-  if (starting) {
+  if (starting || braked) {
     startListener?.settled(input.target, input.environment.id, serving)
   }
   return serving
@@ -137,10 +154,15 @@ async function wakeIfStopped(
   const label = input.target.label
   try {
     const context = await resolveQuirkydRemoteContext(input.target, input.connection)
-    const wake = await wakeStoppedManagedQuirkyd(
+    const wake = await wakeManagedQuirkydUnlessCrashLooping(
+      input.environment.id,
+      label,
       managedQuirkydSlot(context, input.remotePort),
       onStarting
     )
+    if (wake.outcome === 'crash-loop') {
+      return { state: 'unverifiable', detail: wake.detail }
+    }
     if (wake.outcome === 'started') {
       const idle = wake.readiness.health?.previousIdleStop
       const cause = idle
@@ -153,6 +175,7 @@ async function wakeIfStopped(
     if (wake.outcome === 'serving') {
       // Why: a live PID proves the process exists, not that it answers.
       if (await input.probe(input.environment, PROBE_TIMEOUT_MS)) {
+        getManagedQuirkydCrashLoopBrake().noteServing(input.environment.id)
         return { state: 'serving' }
       }
       const detail = 'This host’s Quirky server process is live but is not answering.'

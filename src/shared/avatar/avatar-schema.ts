@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { BotGmailMailboxSchema } from '../bots/bot-gmail-config'
 import { needsYouResolutionSchema } from '../needs-you/needs-you-schema'
 import { openEnum, salvagingArray } from '../zod-salvage'
 import type { NotificationDispatchRequest } from '../notification-settings-types'
@@ -107,21 +108,28 @@ export const actionRuleSpecSchema: z.ZodType<ActionRuleSpec, unknown> = z
     verb: z.string(),
     effect: openEnum(ACTION_RULE_EFFECT_VALUES, 'addIrreversible'),
     pattern: z.unknown().optional(),
-    condition: z.unknown().optional()
+    condition: z.unknown().optional(),
+    recipient: z.unknown().optional()
   })
-  .transform(({ pattern, condition, effect, ...rest }): ActionRuleSpec => {
+  .transform(({ pattern, condition, effect, recipient, ...rest }): ActionRuleSpec => {
     const parsedPattern =
       pattern === undefined || pattern === null ? null : actionRulePatternSchema.safeParse(pattern)
     const parsedCondition =
       condition === undefined || condition === null
         ? null
         : actionRuleConditionSchema.safeParse(condition)
-    const unreadable = parsedPattern?.success === false || parsedCondition?.success === false
+    const parsedRecipient =
+      recipient === undefined ? null : BotGmailMailboxSchema.safeParse(recipient)
+    const unreadable =
+      parsedPattern?.success === false ||
+      parsedCondition?.success === false ||
+      parsedRecipient?.success === false
     return {
       ...rest,
       effect: unreadable && effect !== 'refuse' ? 'addIrreversible' : effect,
       ...(parsedPattern?.success ? { pattern: parsedPattern.data } : {}),
-      ...(parsedCondition?.success ? { condition: parsedCondition.data } : {})
+      ...(parsedCondition?.success ? { condition: parsedCondition.data } : {}),
+      ...(parsedRecipient?.success ? { recipient: parsedRecipient.data } : {})
     }
   })
 
@@ -177,7 +185,9 @@ const inboxItemSourceSchema: z.ZodType<InboxItemSource, unknown> = z.looseObject
   id: z.string(),
   workstreamId: z.string().optional(),
   repoId: z.string().optional(),
-  worktreeId: z.string().optional()
+  worktreeId: z.string().optional(),
+  botItemId: z.string().optional(),
+  originalHoldKey: z.string().optional()
 })
 
 const inboxItemOriginSchema: z.ZodType<InboxItemOrigin, unknown> = z.looseObject({

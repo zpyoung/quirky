@@ -34,6 +34,8 @@ import { AgentsCard } from '../cards/AgentsCard'
 import { ChangesCard } from '../cards/ChangesCard'
 import { FileChange } from '../cards/FileChange'
 import { TestResults } from '../cards/TestResults'
+import { ChatReviewCard } from '../cards/ChatReviewCard'
+import { readChatReviewNotice } from '../../../../../shared/native-chat-review'
 import type { ChatBlock, ChatTurn, ChatTurnEnd } from '../chat-turns'
 import { chatBlockRowKind } from '../chat-block-row-kind'
 import { Activity } from './Activity'
@@ -298,7 +300,11 @@ function BlockView({
     case 'avatar-rule-suggestion':
     case 'avatar-rule-confirm':
       return <AvatarBlockView block={block} />
-    case 'status':
+    case 'status': {
+      const review = block.item.body.kind === 'status' && readChatReviewNotice(block.item.body)
+      if (review) {
+        return <ChatReviewCard notice={review} />
+      }
       return (
         <div className="text-xs text-chat-foreground-faint">
           {block.item.body.kind === 'status'
@@ -308,6 +314,7 @@ function BlockView({
               : null}
         </div>
       )
+    }
   }
 }
 

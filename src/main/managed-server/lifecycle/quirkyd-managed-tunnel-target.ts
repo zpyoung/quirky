@@ -1,20 +1,26 @@
 /** Opens a managed tunnel at the port quirkyd bound and keeps it only if quirkyd is what answers. */
 import {
+  getPreferredPairingOffer,
   getRuntimeSshAccess,
   type KnownRuntimeEnvironment
 } from '../../../shared/runtime-environments'
 import {
+  readManagedQuirkydPublishedKey,
   readManagedQuirkydPublishedPort,
   resolveManagedQuirkydTunnelPort,
   type QuirkydTunnelPortInput
 } from './quirkyd-managed-bound-port'
 import {
+  QuirkydManagedIdentityError,
   quirkydIdentityRefusal,
   verifyManagedQuirkydTunnelIdentity,
   type QuirkydTunnelIdentity
 } from './quirkyd-managed-tunnel-identity'
 import { managedQuirkydSlot } from './quirkyd-managed-runtime-context'
-import { wakeStoppedManagedQuirkyd } from './quirkyd-managed-wake'
+import {
+  QuirkydCrashLoopError,
+  wakeManagedQuirkydUnlessCrashLooping
+} from './quirkyd-managed-crash-loop'
 import { resolveQuirkydRemoteContext } from '../install/quirkyd-remote-context'
 import type { SshConnection } from '../../ssh/connection/ssh-connection'
 import type {
@@ -30,13 +36,21 @@ export type QuirkydManagedTunnelTargeting = {
   wakeStoppedServer?: (input: QuirkydTunnelPortInput) => Promise<void>
   /** The port the host's readiness names now, or null; a tunnel that stopped answering follows it. */
   readPublishedPort?: (input: QuirkydTunnelPortInput) => Promise<number | null>
+  /** The server key this host's own slot publishes; null when unreadable. */
+  readPublishedKey?: (input: QuirkydTunnelPortInput) => Promise<string | null>
 }
+
+/** `replaced`: the host's own slot answers SSH with a server key other than the pinned one. */
+export type QuirkydForwardIdentity =
+  | QuirkydTunnelIdentity
+  | { verdict: 'replaced'; detail: string; environment: { id: string; name: string } }
 
 export const MANAGED_QUIRKYD_TUNNEL_TARGETING: QuirkydManagedTunnelTargeting = {
   resolveRemotePort: resolveManagedQuirkydTunnelPort,
   verifyIdentity: verifyManagedQuirkydTunnelIdentity,
   wakeStoppedServer: wakeStoppedManagedQuirkydForTunnel,
-  readPublishedPort: readManagedQuirkydPublishedPort
+  readPublishedPort: readManagedQuirkydPublishedPort,
+  readPublishedKey: readManagedQuirkydPublishedKey
 }
 
 /**
@@ -48,12 +62,22 @@ async function wakeStoppedManagedQuirkydForTunnel(input: QuirkydTunnelPortInput)
   if (!access) {
     return
   }
+  let wake: Awaited<ReturnType<typeof wakeManagedQuirkydUnlessCrashLooping>>
   try {
     const context = await resolveQuirkydRemoteContext(input.target, input.connection)
-    await wakeStoppedManagedQuirkyd(managedQuirkydSlot(context, access.remotePort))
+    wake = await wakeManagedQuirkydUnlessCrashLooping(
+      input.environment.id,
+      input.target.label,
+      managedQuirkydSlot(context, access.remotePort)
+    )
   } catch (error) {
     // The re-read and its identity check still decide; a failed wake only leaves the port as is.
     console.warn('[ssh] Could not start the managed Quirky server behind a foreign answer:', error)
+    return
+  }
+  // The crash-loop reason beats the foreign-port mismatch the reread would report.
+  if (wake.outcome === 'crash-loop') {
+    throw new QuirkydCrashLoopError(wake.detail)
   }
 }
 
@@ -74,7 +98,7 @@ export type VerifiedQuirkydForwardArgs = {
   /** Defaults to the same port, so a foreign answer fails at once. */
   rereadRemotePort?: () => Promise<number>
   /** Defaults to trusting the forward, for callers that verify on their own. */
-  verify?: (localPort: number) => Promise<QuirkydTunnelIdentity>
+  verify?: (localPort: number) => Promise<QuirkydForwardIdentity>
   stillCurrent: () => boolean
 }
 
@@ -99,7 +123,18 @@ export async function environmentForwardChecks(
       await targeting.wakeStoppedServer?.(input)
       return targeting.resolveRemotePort(input)
     },
-    verify: () => targeting.verifyIdentity(input.environment)
+    verify: async () => {
+      const identity = await targeting.verifyIdentity(input.environment)
+      if (identity.verdict !== 'foreign' || !targeting.readPublishedKey) {
+        return identity
+      }
+      // a refusal from the slot's own new server is a replaced pairing, not a port another Quirky took
+      const publishedKey = await targeting.readPublishedKey(input)
+      return publishedKey &&
+        publishedKey !== getPreferredPairingOffer(input.environment).publicKeyB64
+        ? { verdict: 'replaced', detail: identity.detail, environment: input.environment }
+        : identity
+    }
   }
 }
 
@@ -138,6 +173,10 @@ export async function forwardToVerifiedQuirkyd(
     // Why no re-read: our own server refusing our token is not a moved port, and waking it is moot.
     if (identity.verdict === 'unpaired') {
       throw quirkydIdentityRefusal(remotePort, identity)
+    }
+    // rereading the port cannot reach the pinned server once the slot itself serves another key
+    if (identity.verdict === 'replaced') {
+      throw QuirkydManagedIdentityError.replacedServer(identity.environment, identity.detail)
     }
     const reread =
       attempt === 0 && args.rereadRemotePort ? await args.rereadRemotePort() : remotePort

@@ -5,6 +5,7 @@
 // recording it would make the durable handle chain lie about what this session
 // actually proved.
 
+import { isProviderRecord } from '../provider-process/provider-json-record'
 import { throwIfSignalAborted } from '../../shared/abort-signal-reason'
 import {
   isCodexAppServerRequestError,
@@ -119,18 +120,51 @@ export async function openCodexThread(
       opened = await startThread()
     }
   }
+  return readOpenedCodexThread(opened, resumeThreadId, supersededThreadId)
+}
+
+/** A kept app-server already owns this thread. Reading it never reloads or replaces its live turn. */
+export async function readKeptCodexThread(
+  connection: Pick<CodexAppServerConnection, 'request'>,
+  threadId: string,
+  timeoutMs: number | undefined
+): Promise<CodexOpenedThread> {
+  const opened = readOpenedCodexThread(
+    await connection.request('thread/read', { threadId, includeTurns: false }, { timeoutMs }),
+    threadId
+  )
+  if (opened.historyMode !== 'paginated') {
+    return readOpenedCodexThread(
+      await connection.request('thread/read', { threadId, includeTurns: true }, { timeoutMs }),
+      threadId
+    )
+  }
+  // Only recent turns can contribute an in-progress turn or a retained replay span.
+  const page = await connection.request(
+    'thread/turns/list',
+    { threadId, sortDirection: 'desc', limit: 32, itemsView: 'full' },
+    { timeoutMs }
+  )
+  if (!isProviderRecord(page) || !Array.isArray(page.data)) {
+    throw new Error('codex app-server did not return the kept thread turns')
+  }
+  return { ...opened, thread: { ...opened.thread, turns: page.data.toReversed() } }
+}
+
+function readOpenedCodexThread(
+  opened: unknown,
+  expectedThreadId: string | null,
+  supersededThreadId?: string
+): CodexOpenedThread {
   const threadId = readCodexThreadId(opened)
-  if (!threadId) {
+  if (!threadId || !isProviderRecord(opened)) {
     throw new Error('codex app-server did not name the thread it opened')
   }
-  if (supersededThreadId === undefined && resumeThreadId && threadId !== resumeThreadId) {
-    throw new Error(`codex app-server resumed ${threadId} instead of ${resumeThreadId}`)
+  if (supersededThreadId === undefined && expectedThreadId && threadId !== expectedThreadId) {
+    throw new Error(`codex app-server resumed ${threadId} instead of ${expectedThreadId}`)
   }
-  const result = opened as Record<string, unknown>
-  const thread =
-    typeof result.thread === 'object' && result.thread !== null
-      ? (result.thread as Record<string, unknown>)
-      : {}
+  const result = opened
+  const thread = isProviderRecord(result.thread) ? result.thread : {}
   const model = nonEmptyString(result.model)
   const effort = nonEmptyString(result.reasoningEffort)
   const serviceTierKnown = Object.hasOwn(result, 'serviceTier')

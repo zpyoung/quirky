@@ -18,7 +18,9 @@ export function createWebMobileApi(): Partial<PreloadApi> {
       isWebSocketReady: () =>
         Promise.resolve({ ready: Boolean(webRuntimeState.activeEnvironment), endpoint: null }),
       consumePendingUnpairedDeviceAuthFailure: () => Promise.resolve(false),
-      onUnpairedDeviceAuthFailure: () => noopUnsubscribe
+      onUnpairedDeviceAuthFailure: () => noopUnsubscribe,
+      consumePendingPairingNotifications: () => Promise.resolve([]),
+      onPairingNotification: () => noopUnsubscribe
     }
   }
 }

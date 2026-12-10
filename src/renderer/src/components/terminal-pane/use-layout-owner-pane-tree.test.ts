@@ -7,7 +7,7 @@ import {
   holdTabPaneTree,
   onTabPaneTreeRedraw
 } from '@/runtime/layout-owner-pane-intents'
-import type { TerminalPaneCloseController } from './use-terminal-pane-close-actions'
+import type { TerminalPaneMountedController } from './use-terminal-pane-lifecycle-stage'
 
 const reconcile = vi.hoisted(() => vi.fn(() => false))
 vi.mock('./terminal-pane-frame-reconciliation', () => ({
@@ -28,7 +28,7 @@ const layout = (expandedLeafId: string | null): TerminalLayoutSnapshot => ({
   expandedLeafId
 })
 
-function controllerWith(restoredLayout: TerminalLayoutSnapshot): TerminalPaneCloseController {
+function controllerWith(restoredLayout: TerminalLayoutSnapshot): TerminalPaneMountedController {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the hook reads only these fields.
   return {
     tabId: 'tab-1',
@@ -36,11 +36,11 @@ function controllerWith(restoredLayout: TerminalLayoutSnapshot): TerminalPaneClo
     restoredLayout,
     isolatedPaneKey: null,
     expandedPaneIdRef: { current: null },
-    managerRef: { current: {} },
+    terminalManager: {},
     closePaneLocally: vi.fn(),
     onCloseTab: vi.fn(),
     persistLayoutSnapshot: vi.fn()
-  } as unknown as TerminalPaneCloseController
+  } as unknown as TerminalPaneMountedController
 }
 
 describe('useLayoutOwnerPaneTree', () => {

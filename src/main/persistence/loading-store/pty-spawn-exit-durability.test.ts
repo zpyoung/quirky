@@ -334,12 +334,8 @@ it.each(['success', 'new-exit', 'old-exit'] as const)(
           ]
         )
         .toBeUndefined()
-      expect
-        .soft(
-          runtime.resolveTerminalPane(`${binding.tabId}:${binding.leafId}`, binding.worktreeId)
-            .connected
-        )
-        .toBe(false)
+      // A retired tab no longer resolves at all; either way nothing stays connected.
+      expect.soft(paneConnected(runtime, binding)).toBe(false)
     } else {
       expect(result.error).toBeNull()
       expect(result.value?.result).toMatchObject({
@@ -447,3 +443,20 @@ it.each(['joined', 'fresh'] as const)(
     ).toBe(true)
   }
 )
+
+function paneConnected(
+  runtime: QuirkyRuntimeService,
+  binding: { tabId: string; leafId: string; worktreeId: string }
+): boolean {
+  try {
+    return (
+      runtime.resolveTerminalPane(`${binding.tabId}:${binding.leafId}`, binding.worktreeId)
+        .connected === true
+    )
+  } catch (error) {
+    if (error instanceof Error && error.message === 'terminal_not_found') {
+      return false
+    }
+    throw error
+  }
+}
