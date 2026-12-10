@@ -151,7 +151,7 @@
         "chatStartingOrchestrator": "オーケストレーターを起動しています…",
         "oneOffHeader": "単発実行 · {{workspace}} · {{pipeline}} · {{starter}}が{{time}}に開始",
         "oneOffStarterYou": "あなた",
-        "oneOffStarterAgent": "エージェント",
+        "oneOffStarterAgent": "Agent",
         "oneOffStopTitle": "この実行を停止しますか?",
         "oneOffStopBodyStage": "オーケストレーターと{{stage}}セッションが停止し、未回答の判断は取り下げられます。{{workspace}}のすべての変更はそのまま残ります。",
         "oneOffStopBody": "オーケストレーターとステージセッションが停止し、未回答の判断は取り下げられます。{{workspace}}のすべての変更はそのまま残ります。",
