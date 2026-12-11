@@ -323,7 +323,7 @@ describe('resolveAutoAckTabTargets', () => {
   })
 
   it('scans the floating tab outside the terminal view because the panel overlays every view', () => {
-    expect(resolveAutoAckTabTargets({ ...baseState, activeView: 'activity' })).toEqual([
+    expect(resolveAutoAckTabTargets({ ...baseState, activeView: 'tasks' })).toEqual([
       { tabId: FLOATING_TAB_ID, worktreeId: FLOATING_TERMINAL_WORKTREE_ID, surfaceKind: 'terminal' }
     ])
   })
@@ -361,9 +361,9 @@ describe('resolveAutoAckTabTargets', () => {
   })
 
   it('scans nothing outside the terminal view with the panel closed', () => {
-    expect(
-      resolveAutoAckTabTargets({ ...baseState, ...panelClosed, activeView: 'activity' })
-    ).toEqual([])
+    expect(resolveAutoAckTabTargets({ ...baseState, ...panelClosed, activeView: 'tasks' })).toEqual(
+      []
+    )
   })
 
   it('prefers the visible floating worktree when both worktrees claim one tab id', () => {

@@ -81,8 +81,7 @@ function parkingArgs(isForceParked = false): ParkingArgs {
     activeTerminalTabId: null,
     coldParkTerminalPanes: false,
     isForceParked,
-    shouldMeasureHiddenWorktree: false,
-    activityTerminalPortals: []
+    shouldMeasureHiddenWorktree: false
   }
 }
 

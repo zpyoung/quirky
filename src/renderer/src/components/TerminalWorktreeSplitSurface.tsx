@@ -1,6 +1,5 @@
 import React from 'react'
 import type { TabGroupLayoutNode } from '../../../shared/tab-types'
-import type { ActivityTerminalPortalTarget } from './activity/activity-terminal-portal'
 import {
   useBrowserGuestPaintRetention,
   useWorktreeBrowserPageIds
@@ -23,7 +22,6 @@ export const WorktreeSplitSurface = React.memo(function WorktreeSplitSurface({
   prewarmStage,
   shouldColdParkTerminalPanes,
   isForceParked,
-  activityTerminalPortals,
   backgroundMountTabIds,
   activationDeferredMountTabIds
 }: {
@@ -37,7 +35,6 @@ export const WorktreeSplitSurface = React.memo(function WorktreeSplitSurface({
   prewarmStage: TerminalPrewarmStage | null
   shouldColdParkTerminalPanes: boolean
   isForceParked: boolean
-  activityTerminalPortals: ActivityTerminalPortalTarget[]
   backgroundMountTabIds: ReadonlySet<string> | null
   activationDeferredMountTabIds: ReadonlySet<string> | null
 }): React.JSX.Element {
@@ -76,7 +73,6 @@ export const WorktreeSplitSurface = React.memo(function WorktreeSplitSurface({
         hiddenTerminalPrewarm={prewarmStage === 'mount' ? null : prewarmStage}
         shouldColdParkTerminalPanes={shouldColdParkTerminalPanes}
         isForceParked={isForceParked}
-        activityTerminalPortals={activityTerminalPortals}
         backgroundMountTabIds={backgroundMountTabIds}
         activationDeferredMountTabIds={activationDeferredMountTabIds}
         mountRetainedBrowserOverlay={shouldMountRetainedBrowserOverlay({

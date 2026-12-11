@@ -89,7 +89,6 @@ function Watcher({ restored = true, hydrated = false, worktreeId = 'wt-1' } = {}
     activeTabId: null,
     activeTabIdByWorktree: {},
     activeView: 'terminal',
-    activityTerminalPortals: [],
     anyMountedWorktreeHasLayout: false,
     backgroundMountRevision: 0,
     effectiveParkedTerminalWorktreeIds: new Set(),

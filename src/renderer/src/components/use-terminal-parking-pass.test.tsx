@@ -32,7 +32,6 @@ function useParkingPassHost() {
   const [exempt, setExempt] = useState<ReadonlySet<string>>(() => new Set())
   const controller = {
     activeView: 'terminal',
-    activityTerminalPortals: [],
     backgroundMountRevision: 0,
     parkedCaptureDoneRef: { current: new Set<string>() },
     pairedRuntimeParkingEnvironmentIds: [],

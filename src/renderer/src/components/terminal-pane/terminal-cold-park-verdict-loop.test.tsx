@@ -68,7 +68,6 @@ const RENDER_HARD_STOP = 500
  *  verdict settles one flip after damping engages. */
 const SETTLED_FLIP_BUDGET = TERMINAL_TAB_PARK_FLIP_BURST_LIMIT + 1
 const EMPTY_ASSIGNMENTS = new Map<string, { groupId: string; isActiveInGroup: boolean }>()
-const EMPTY_PORTALS: never[] = []
 
 type ParkingStoreState = { tabsByWorktree: Record<string, TerminalTab[]> }
 
@@ -157,7 +156,6 @@ function OverlayHost(): React.JSX.Element | null {
     activeTerminalTabId: null,
     coldParkTerminalPanes: false,
     shouldMeasureHiddenWorktree: false,
-    activityTerminalPortals: EMPTY_PORTALS,
     activationDeferredMountTabIds: null
   })
   const parked = parkedTerminalTabIds.has(PARKABLE_TAB_ID)

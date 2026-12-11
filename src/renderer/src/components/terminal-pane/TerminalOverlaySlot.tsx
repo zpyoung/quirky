@@ -1,9 +1,7 @@
 import { memo, useLayoutEffect, useState } from 'react'
-import { createPortal } from 'react-dom'
 import { useAppStore } from '../../store'
 import { isProvenProcessExit } from '../../../../shared/terminal-exit-cause'
 import { RetainedPaneHost } from '../tab-group/RetainedPaneHost'
-import type { ActivityTerminalPortalTarget } from '../activity/activity-terminal-portal'
 import TerminalPane from './TerminalPane'
 import type { HiddenTerminalPrewarm } from './terminal-pane-types'
 import { closeTerminalTab } from '../terminal/terminal-tab-actions'
@@ -21,7 +19,6 @@ type TerminalOverlaySlotProps = {
   isActive: boolean
   /** Hover prewarm of a hidden reveal target. */
   hiddenPrewarm?: HiddenTerminalPrewarm | null
-  activityTerminalPortal: ActivityTerminalPortalTarget | null
   onFocusOwningGroup: ((groupId: string) => void) | undefined
   consumeSuppressedPtyExit: (ptyId: string) => boolean
   /** Read when a close is requested; the returned reaction runs once it lands. */
@@ -39,7 +36,6 @@ export const TerminalOverlaySlot = memo(function TerminalOverlaySlot({
   isVisible,
   isActive,
   hiddenPrewarm = null,
-  activityTerminalPortal,
   onFocusOwningGroup,
   consumeSuppressedPtyExit,
   captureEmptiedReaction
@@ -54,20 +50,19 @@ export const TerminalOverlaySlot = memo(function TerminalOverlaySlot({
   }, [isVisible, shouldMeasureHiddenStartup])
 
   // Drop with the reveal in one render, or a later lease release re-runs resume and steals focus.
-  const prewarm = isVisible || activityTerminalPortal !== null ? null : hiddenPrewarm
+  const prewarm = isVisible ? null : hiddenPrewarm
   const terminalPane = (
     <TerminalPane
       key={`${terminalTabId}-${terminalGeneration ?? 0}`}
       tabId={terminalTabId}
       worktreeId={worktreeId}
       cwd={startupCwd ?? worktreePath}
-      isActive={isActive || activityTerminalPortal?.active === true}
+      isActive={isActive}
       // Why: split-group changes reparent TabGroupPanel subtrees. Keeping the
       // TerminalPane mounted here preserves alt-screen TUI state while this
       // flag still lets hidden tabs throttle rendering.
-      isVisible={isVisible || activityTerminalPortal !== null}
-      isWorktreeActive={isWorktreeActive || activityTerminalPortal !== null}
-      isolatedPaneKey={activityTerminalPortal?.paneKey ?? null}
+      isVisible={isVisible}
+      isWorktreeActive={isWorktreeActive}
       measureWhileHidden={prewarm !== null}
       warmRendererWhileHidden={prewarm === 'warm'}
       onPtyExit={(ptyId, exitCode) => {
@@ -99,14 +94,6 @@ export const TerminalOverlaySlot = memo(function TerminalOverlaySlot({
       }}
     />
   )
-
-  if (activityTerminalPortal) {
-    return createPortal(
-      terminalPane,
-      activityTerminalPortal.target,
-      `activity-terminal-${terminalTabId}`
-    )
-  }
 
   return (
     <RetainedPaneHost

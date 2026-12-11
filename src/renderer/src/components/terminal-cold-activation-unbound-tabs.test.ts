@@ -37,7 +37,6 @@ function controllerFor(
     activeTabId: tabs[0]?.id ?? null,
     activeTabIdByWorktree: {},
     activeWorktreeDeferralHostId: 'local',
-    activityTerminalPortals: [],
     backgroundMountTabIdsByWorktreeRef: { current: new Map() },
     groupsByWorktree: {},
     hydrationSucceeded: true,

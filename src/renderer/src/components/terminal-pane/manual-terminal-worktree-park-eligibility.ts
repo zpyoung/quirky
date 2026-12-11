@@ -47,7 +47,6 @@ export function canManuallyParkTerminalWorktreeRenderers(args: {
       // hysteresis the automatic path uses — but keep every safety gate below it.
       isVisible: false,
       shouldMeasureHiddenWorktree: false,
-      hasActivityTerminalPortal: false,
       hiddenSinceMs: 0,
       nowMs: 0,
       coldParkDelayMs: 0

@@ -10,10 +10,6 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'reac
 import { useShallow } from 'zustand/react/shallow'
 import type { TerminalTab } from '../../../../shared/terminal-tab-types'
 import { useAppStore } from '../../store'
-import {
-  findActivityTerminalPortal,
-  type ActivityTerminalPortalTarget
-} from '../activity/activity-terminal-portal'
 import { getTerminalTabColdParkRecheckDelayMs } from './terminal-cold-park-recheck-deadlines'
 import {
   clearTerminalTabColdParkRecheckTimers,
@@ -66,12 +62,11 @@ export function useTerminalTabColdParking(args: {
   coldParkTerminalPanes: boolean
   /** Retention-budget force-park (C1 slice B): unlike ordinary parks, the
    *  worktree may hold eviction-exempt tabs, whose panes must stay mounted —
-   *  a remount would orphan their live pty (same carve-out as portals). */
+   *  a remount would orphan their live pty. */
   isForceParked?: boolean
   /** Hidden-measuring startup probe from Terminal.tsx — the panes must stay
    *  mounted for their first xterm fit, mirroring the worktree-level guard. */
   shouldMeasureHiddenWorktree: boolean
-  activityTerminalPortals: ActivityTerminalPortalTarget[]
   /** Tabs cold activation keeps unmounted — parked-equivalent for watcher
    *  purposes. Targeted background restrictions intentionally stay bounded. */
   activationDeferredMountTabIds?: ReadonlySet<string> | null
@@ -85,7 +80,6 @@ export function useTerminalTabColdParking(args: {
     coldParkTerminalPanes,
     isForceParked = false,
     shouldMeasureHiddenWorktree,
-    activityTerminalPortals,
     activationDeferredMountTabIds
   } = args
   const terminalParkingInputsKey = useMemo(
@@ -157,11 +151,6 @@ export function useTerminalTabColdParking(args: {
     const nowMs = Date.now()
     const overrides = getTerminalParkingPolicyOverrides()
     const currentTerminalTabIds = new Set(terminalTabs.map((tab) => tab.id))
-    const portalTabIds = new Set(
-      activityTerminalPortals
-        .filter((portal) => portal.worktreeId === worktreeId)
-        .map((portal) => portal.tabId)
-    )
     for (const tabId of Array.from(terminalTabHiddenSinceRef.current.keys())) {
       if (!currentTerminalTabIds.has(tabId)) {
         terminalTabHiddenSinceRef.current.delete(tabId)
@@ -192,7 +181,6 @@ export function useTerminalTabColdParking(args: {
       assignments,
       isWorktreeActive,
       activeTerminalTabId,
-      portalTabIds,
       shouldMeasureHiddenWorktree,
       hiddenSinceByTabId: terminalTabHiddenSinceRef.current,
       activationOrder: terminalTabActivationOrderRef.current,
@@ -234,11 +222,7 @@ export function useTerminalTabColdParking(args: {
 
     const recheckDeadlineMsByTabId = new Map<string, number>()
     for (const candidate of candidates) {
-      if (
-        candidate.isVisible ||
-        candidate.hasActivityTerminalPortal ||
-        parkedTabIds.has(candidate.id)
-      ) {
+      if (candidate.isVisible || parkedTabIds.has(candidate.id)) {
         continue
       }
       const delayMs = getTerminalTabColdParkRecheckDelayMs({
@@ -263,7 +247,6 @@ export function useTerminalTabColdParking(args: {
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- semantic keys own the tab and assignment dependencies.
   }, [
-    activityTerminalPortals,
     activeTerminalTabId,
     isWorktreeActive,
     pendingStartupByTabId,
@@ -295,7 +278,7 @@ export function useTerminalTabColdParking(args: {
   )
 
   // Why: the park verdict before damping — worktree-level park (prop from
-  // Terminal.tsx) or per-tab cold park, never portal-hosted tabs. Render and
+  // Terminal.tsx) or per-tab cold park. Render and
   // the watcher-sync effect must share the pinned result below so watcher
   // lifecycle tracks the committed unmounts.
   const candidateParkedTerminalTabIds = useMemo(() => {
@@ -303,11 +286,6 @@ export function useTerminalTabColdParking(args: {
     for (const terminalTab of terminalTabs) {
       const assignment = assignments.get(terminalTab.id)
       const isVisible = Boolean(isWorktreeActive && assignment && assignment.isActiveInGroup)
-      const hasActivityTerminalPortal =
-        findActivityTerminalPortal(activityTerminalPortals, {
-          worktreeId,
-          tabId: terminalTab.id
-        }) !== null
       if (
         (coldParkTerminalPanes ||
           (!isVisible &&
@@ -317,7 +295,6 @@ export function useTerminalTabColdParking(args: {
             // agent's resume strands until the user reveals the tab. Scoped to
             // per-tab parks: the worktree-level park clears on activation.
             !sleepingRecordOwnedTabIds.has(terminalTab.id))) &&
-        !hasActivityTerminalPortal &&
         // Why: a force-parked worktree's eviction-exempt tabs keep their
         // mounted panes — a remount would orphan their live pty. Scoped to
         // force-parks: ordinary parks never contain exempt tabs (eligibility
@@ -336,7 +313,6 @@ export function useTerminalTabColdParking(args: {
       // restrictions do not enter this set or add a new eager watcher burst.
       if (
         activationDeferredMountTabIds?.has(terminalTab.id) &&
-        !hasActivityTerminalPortal &&
         canWatcherCoverParkedTerminalTab(worktreeId, terminalTab)
       ) {
         parked.add(terminalTab.id)
@@ -344,7 +320,6 @@ export function useTerminalTabColdParking(args: {
     }
     return parked
   }, [
-    activityTerminalPortals,
     assignments,
     coldParkTerminalPanes,
     coldParkedTerminalTabIds,

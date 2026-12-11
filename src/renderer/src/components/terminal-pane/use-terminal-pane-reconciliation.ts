@@ -1,11 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
-import {
-  applyExpandedLayoutTo,
-  cancelPendingPaneSizeRefreshFrames,
-  restoreExpandedLayoutFrom
-} from './expand-collapse'
+import { cancelPendingPaneSizeRefreshFrames } from './expand-collapse'
 import { safeFit } from '@/lib/pane-manager/pane-tree-ops'
-import { resolvePaneKeyForManager } from '@/lib/pane-manager/pane-key-resolution'
 import {
   isHostAuthoritativeLayout,
   planTerminalLiveLayoutInsertions,
@@ -19,14 +14,10 @@ import type { TerminalPaneMountedController } from './use-terminal-pane-lifecycl
 
 export function useTerminalPaneReconciliation(controller: TerminalPaneMountedController) {
   const {
-    activityIsolationSnapshotRef,
     closeTerminalLinkActions,
-    containerRef,
     executeClosePane,
     isActive,
     isRendererVisible,
-    isolatedPaneKey,
-    managerRef,
     paneCount,
     paneLayoutRevision,
     paneTransportsRef,
@@ -150,51 +141,19 @@ export function useTerminalPaneReconciliation(controller: TerminalPaneMountedCon
 
   useLayoutEffect(() => {
     if (!terminalManager) {
-      restoreExpandedLayoutFrom(activityIsolationSnapshotRef.current)
       return
     }
-    const snapshots = activityIsolationSnapshotRef.current
-    const scheduleRefit = (): number =>
-      requestAnimationFrame(() => {
-        for (const pane of terminalManager.getPanes()) {
-          safeFit(pane)
-        }
-      })
-    if (isolatedPaneKey === null) {
-      restoreExpandedLayoutFrom(snapshots)
-      const frame = scheduleRefit()
-      return () => cancelAnimationFrame(frame)
-    }
-    const manager = terminalManager
-    const resolution = resolvePaneKeyForManager(tabId, isolatedPaneKey, manager)
-    const resolvedPaneId = resolution.status === 'resolved' ? resolution.numericPaneId : null
-    const applied =
-      resolvedPaneId !== null &&
-      ((manager?.getPanes().length ?? 0) <= 1 ||
-        applyExpandedLayoutTo(resolvedPaneId, {
-          managerRef,
-          containerRef,
-          expandedStyleSnapshotRef: activityIsolationSnapshotRef
-        }))
-    if (!applied) {
-      restoreExpandedLayoutFrom(snapshots)
-      const root = containerRef.current?.firstElementChild
-      if (root instanceof HTMLElement) {
-        snapshots.set(root, { display: root.style.display, flex: root.style.flex })
-        root.style.display = 'none'
+    const frame = requestAnimationFrame(() => {
+      for (const pane of terminalManager.getPanes()) {
+        safeFit(pane)
       }
-      const frame = scheduleRefit()
-      return () => cancelAnimationFrame(frame)
-    }
-    const frame = scheduleRefit()
+    })
     return () => cancelAnimationFrame(frame)
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- Preserve the pre-split dependency contract.
-  }, [isolatedPaneKey, paneCount, tabId, terminalManager])
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- Refit after split membership changes.
+  }, [paneCount, tabId, terminalManager])
 
   useEffect(() => {
-    const snapshots = activityIsolationSnapshotRef.current
     return () => {
-      restoreExpandedLayoutFrom(snapshots)
       cancelPendingPaneSizeRefreshFrames({ pendingPaneSizeRefreshFrameIdsRef })
     }
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- Preserve the pre-split dependency contract.

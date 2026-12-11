@@ -78,6 +78,11 @@ describe('ActiveViewPreference', () => {
     expect(preference.get()).toBe('terminal')
   })
 
+  it('restores Terminal for an Activity sidecar instead of using stale profile state', () => {
+    writeFileSync(getActiveViewPreferenceFile(dataFile), '{"activeView":"activity"}', 'utf-8')
+    expect(new ActiveViewPreference(dataFile, 'tasks').get()).toBe('terminal')
+  })
+
   it('rejects inherited object keys from a corrupt sidecar', () => {
     // Why: `constructor`/`__proto__` are truthy under `in`; the sidecar must not
     // treat them as a valid view and leave the main surface blank.

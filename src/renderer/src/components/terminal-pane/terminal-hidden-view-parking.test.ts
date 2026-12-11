@@ -162,7 +162,6 @@ describe('canParkTerminalWorktreeRenderers', () => {
     parkingEnabled: true,
     isVisible: false,
     shouldMeasureHiddenWorktree: false,
-    hasActivityTerminalPortal: false,
     hiddenSinceMs,
     nowMs
   }
@@ -210,12 +209,9 @@ describe('canParkTerminalWorktreeRenderers', () => {
     ).toBe(false)
   })
 
-  it('keeps renderers mounted while visible, measuring, portaled, or before the delay', () => {
+  it('keeps renderers mounted while visible, measuring, or before the delay', () => {
     expect(canParkTerminalWorktreeRenderers({ ...base, isVisible: true })).toBe(false)
     expect(canParkTerminalWorktreeRenderers({ ...base, shouldMeasureHiddenWorktree: true })).toBe(
-      false
-    )
-    expect(canParkTerminalWorktreeRenderers({ ...base, hasActivityTerminalPortal: true })).toBe(
       false
     )
     expect(
@@ -309,7 +305,6 @@ describe('canParkTerminalTabRenderer', () => {
       id: 'tab-1',
       ptyId: 'wt-1@@session-1',
       isVisible: false,
-      hasActivityTerminalPortal: false,
       hiddenSinceMs
     },
     pendingStartupByTabId: {},
@@ -360,7 +355,6 @@ describe('selectColdParkedTerminalWorktrees', () => {
       terminalTabs: [{ id: `tab-${worktreeId}`, ptyId: `${worktreeId}@@session-1` }],
       isVisible: false,
       shouldMeasureHiddenWorktree: false,
-      hasActivityTerminalPortal: false,
       hiddenSinceMs
     }
   }
@@ -466,7 +460,7 @@ describe('selectColdParkedTerminalWorktrees', () => {
     expect(selected).toEqual(new Set(['wt-local']))
   })
 
-  it('keeps visible, measuring, portaled, and pending terminals mounted', () => {
+  it('keeps visible, measuring, and pending terminals mounted', () => {
     const selected = selectColdParkedTerminalWorktrees({
       worktrees: [
         {
@@ -476,10 +470,6 @@ describe('selectColdParkedTerminalWorktrees', () => {
         {
           ...localCandidate('wt-measuring', nowMs - TERMINAL_WORKTREE_HOT_RETAIN_MS),
           shouldMeasureHiddenWorktree: true
-        },
-        {
-          ...localCandidate('wt-portal', nowMs - TERMINAL_WORKTREE_HOT_RETAIN_MS),
-          hasActivityTerminalPortal: true
         },
         {
           ...localCandidate('wt-activation', nowMs - TERMINAL_WORKTREE_HOT_RETAIN_MS),
@@ -512,7 +502,6 @@ describe('selectColdParkedTerminalTabs', () => {
       ptyId: `wt-1@@session-${id}`,
       pendingActivationSpawn: false,
       isVisible: false,
-      hasActivityTerminalPortal: false,
       hiddenSinceMs
     }
   }
@@ -684,14 +673,10 @@ describe('selectColdParkedTerminalTabs', () => {
     expect(selected).toEqual(new Set(['tab-local']))
   })
 
-  it('keeps portaled, pending-startup, and pending-activation terminal tabs mounted', () => {
+  it('keeps pending-startup and pending-activation terminal tabs mounted', () => {
     const selected = selectColdParkedTerminalTabs({
       worktreeId: 'wt-1',
       terminalTabs: [
-        {
-          ...localTab('tab-portal', nowMs - TERMINAL_TAB_HOT_RETAIN_MS),
-          hasActivityTerminalPortal: true
-        },
         localTab('tab-startup', nowMs - TERMINAL_TAB_HOT_RETAIN_MS),
         {
           ...localTab('tab-activation', nowMs - TERMINAL_TAB_HOT_RETAIN_MS),

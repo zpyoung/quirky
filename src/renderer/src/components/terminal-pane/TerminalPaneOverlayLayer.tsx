@@ -3,10 +3,6 @@ import { useShallow } from 'zustand/react/shallow'
 import type { Tab, TabGroup } from '../../../../shared/tab-types'
 import type { TerminalTab } from '../../../../shared/terminal-tab-types'
 import { useAppStore } from '../../store'
-import {
-  findActivityTerminalPortal,
-  type ActivityTerminalPortalTarget
-} from '../activity/activity-terminal-portal'
 import { shouldMountBackgroundWorktreeTab } from '../terminal/background-terminal-worktree-mount'
 import { RetainedPaneHost } from '../tab-group/RetainedPaneHost'
 import type { HiddenTerminalPrewarm } from './terminal-pane-types'
@@ -24,7 +20,6 @@ type TerminalOverlayAssignment = {
 const EMPTY_TERMINAL_TABS: readonly TerminalTab[] = []
 const EMPTY_UNIFIED_TABS: readonly Tab[] = []
 const EMPTY_GROUPS: readonly TabGroup[] = []
-const EMPTY_ACTIVITY_PORTALS: ActivityTerminalPortalTarget[] = []
 
 const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
   worktreeId,
@@ -34,7 +29,6 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
   isForceParked = false,
   shouldMeasureHiddenWorktree = false,
   hiddenTerminalPrewarm = null,
-  activityTerminalPortals = EMPTY_ACTIVITY_PORTALS,
   backgroundMountTabIds = null,
   activationDeferredMountTabIds = null
 }: {
@@ -47,7 +41,6 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
   shouldMeasureHiddenWorktree?: boolean
   /** Hover intent: lay out (and later render) group-visible terminals while hidden. */
   hiddenTerminalPrewarm?: HiddenTerminalPrewarm | null
-  activityTerminalPortals?: ActivityTerminalPortalTarget[]
   /** Targeted mounts connect only these terminal tabs. */
   backgroundMountTabIds?: ReadonlySet<string> | null
   /** Cold-activation deferred tabs receive immediate parked watcher coverage. */
@@ -118,7 +111,6 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
     coldParkTerminalPanes,
     isForceParked,
     shouldMeasureHiddenWorktree,
-    activityTerminalPortals,
     activationDeferredMountTabIds
   })
 
@@ -146,10 +138,6 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
           ) : null
         }
         const isActive = Boolean(isVisible && assignment?.groupId === activeGroupId)
-        const activityTerminalPortal = findActivityTerminalPortal(activityTerminalPortals, {
-          worktreeId,
-          tabId: terminalTab.id
-        })
         if (parkedTerminalTabIds.has(terminalTab.id)) {
           return null
         }
@@ -166,7 +154,6 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
             isVisible={isVisible}
             isActive={isActive}
             hiddenPrewarm={assignment?.isActiveInGroup === true ? hiddenTerminalPrewarm : null}
-            activityTerminalPortal={activityTerminalPortal}
             onFocusOwningGroup={focusOwningGroup}
             consumeSuppressedPtyExit={consumeSuppressedPtyExit}
             captureEmptiedReaction={captureEmptiedReaction}

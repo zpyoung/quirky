@@ -39,7 +39,7 @@ type LinkTestSettings = {
   localhostWorktreeLabelsEnabled?: boolean
 }
 const noSettings = (): LinkTestSettings | undefined => undefined
-const terminalView = (): 'terminal' | 'activity' => 'terminal'
+const terminalView = (): 'terminal' | 'tasks' => 'terminal'
 
 const storeState = {
   settings: noSettings(),
@@ -156,11 +156,10 @@ describe('openHttpLink', () => {
     })
   })
 
-  // Why: #7813 — a link clicked in Agents View landed in a tab layout that was not on screen.
-  it('brings the workspace tabs on screen for a link clicked in Agents View', () => {
+  it('brings the workspace tabs on screen when opening a link from Tasks', () => {
     registerWorkspaceHttpLinkBrowserOpener(null)
     storeState.settings = { openLinksInApp: true }
-    storeState.activeView = 'activity'
+    storeState.activeView = 'tasks'
 
     openHttpLink('https://example.com/', { worktreeId: 'wt-1' })
 

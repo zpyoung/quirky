@@ -37,7 +37,6 @@ export type TerminalWorktreeColdParkCandidate = {
   terminalTabs: readonly ColdParkableTerminalTab[]
   isVisible: boolean
   shouldMeasureHiddenWorktree: boolean
-  hasActivityTerminalPortal: boolean
   hiddenSinceMs: number | null
   /** Post-measure cool-down: hiddenSince survives a measure window (TTL/rank
    *  clock stays honest), but re-park waits for this deadline — else every ~3s
@@ -47,7 +46,6 @@ export type TerminalWorktreeColdParkCandidate = {
 
 export type TerminalTabColdParkCandidate = ColdParkableTerminalTab & {
   isVisible: boolean
-  hasActivityTerminalPortal: boolean
   hiddenSinceMs: number | null
   /** Higher means activated more recently; breaks same-pass hidden-time ties. */
   lastActivatedSeq?: number
@@ -127,7 +125,6 @@ export function canParkTerminalWorktreeRenderers(args: {
   parkingEnabled: boolean
   isVisible: boolean
   shouldMeasureHiddenWorktree: boolean
-  hasActivityTerminalPortal: boolean
   hiddenSinceMs: number | null
   parkCooldownUntilMs?: number | null
   nowMs: number
@@ -138,7 +135,6 @@ export function canParkTerminalWorktreeRenderers(args: {
     !args.parkingEnabled ||
     args.isVisible ||
     args.shouldMeasureHiddenWorktree ||
-    args.hasActivityTerminalPortal ||
     args.hiddenSinceMs === null ||
     (args.parkCooldownUntilMs != null && args.nowMs < args.parkCooldownUntilMs)
   ) {
@@ -176,7 +172,6 @@ export function canParkTerminalTabRenderer(args: {
   if (
     !args.parkingEnabled ||
     tab.isVisible ||
-    tab.hasActivityTerminalPortal ||
     tab.hiddenSinceMs === null ||
     (args.parkCooldownUntilMs != null && args.nowMs < args.parkCooldownUntilMs)
   ) {

@@ -82,7 +82,6 @@ function Watcher(): null {
     activeTabId: null,
     activeTabIdByWorktree: {},
     activeView: 'terminal',
-    activityTerminalPortals: [],
     anyMountedWorktreeHasLayout: false,
     backgroundMountRevision: 0,
     effectiveParkedTerminalWorktreeIds: new Set(),

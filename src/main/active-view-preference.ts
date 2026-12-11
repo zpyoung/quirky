@@ -17,7 +17,13 @@ export function getActiveViewPreferenceFile(dataFile: string): string {
 
 function readActiveView(file: string): TopLevelView | null {
   try {
-    const parsed = JSON.parse(readFileSync(file, 'utf-8')) as Partial<ActiveViewFile>
+    const parsed: unknown = JSON.parse(readFileSync(file, 'utf-8'))
+    if (!parsed || typeof parsed !== 'object' || !('activeView' in parsed)) {
+      return null
+    }
+    if (parsed.activeView === 'activity') {
+      return 'terminal'
+    }
     return isTopLevelView(parsed.activeView) ? parsed.activeView : null
   } catch {
     return null

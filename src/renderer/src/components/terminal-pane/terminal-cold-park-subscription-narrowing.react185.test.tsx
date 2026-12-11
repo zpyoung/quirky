@@ -51,7 +51,6 @@ function sleepingRecord(
 ): SleepingAgentSessionRecord {
   return { paneKey, worktreeId, ...extra } as unknown as SleepingAgentSessionRecord
 }
-const activityTerminalPortals: never[] = []
 
 function ColdParkingHarness(): null {
   harness.renders += 1
@@ -63,7 +62,6 @@ function ColdParkingHarness(): null {
     activeTerminalTabId: null,
     coldParkTerminalPanes: false,
     shouldMeasureHiddenWorktree: false,
-    activityTerminalPortals,
     activationDeferredMountTabIds: null
   })
   return null

@@ -20,7 +20,6 @@ export function useLayoutOwnerPaneTree(controller: TerminalPaneMountedController
   const {
     closePaneLocally,
     expandedPaneIdRef,
-    isolatedPaneKey,
     persistLayoutSnapshot,
     restoredLayout,
     tabId,
@@ -37,7 +36,7 @@ export function useLayoutOwnerPaneTree(controller: TerminalPaneMountedController
       }),
     [tabId]
   )
-  const zoomed = restoredLayout.expandedLeafId != null || isolatedPaneKey !== null
+  const zoomed = restoredLayout.expandedLeafId != null
   const wasZoomed = useRef(zoomed)
   useEffect(() => {
     // Collapsing writes the window's pre-zoom tree to the store; main's comes back from frames.

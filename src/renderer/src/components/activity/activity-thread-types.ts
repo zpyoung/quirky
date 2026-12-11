@@ -7,7 +7,6 @@ import type {
 import type { Repo } from '../../../../shared/repo-types'
 import type { TerminalTab } from '../../../../shared/terminal-tab-types'
 import type { Worktree } from '../../../../shared/worktree/types'
-import type { ActivityPortalReadinessStatus } from './activity-portal-readiness-oscillation'
 
 export type { ActivityGroupBy, ThreadReadFilter } from '../../../../shared/ui-chrome-types'
 
@@ -71,16 +70,3 @@ export type ActivityThreadGroup = {
   state?: AgentDotState
   threads: AgentPaneThread[]
 }
-
-export type ActivityTerminalPortalReadiness = {
-  target: HTMLElement | null
-  paneKey: string | null
-  status: ActivityPortalReadinessStatus
-}
-
-export type ActivityTerminalPortalDomStatus = {
-  ready: boolean
-  unavailable: boolean
-}
-
-export type ActivityTerminalPortalSlotId = 'primary' | 'secondary'

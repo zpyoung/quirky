@@ -22,7 +22,7 @@ function floatingStore() {
   store.setState({
     settings: { ...getDefaultSettings('/home/test'), floatingTerminalEnabled: true },
     floatingWorkspacePanelOpen: true,
-    activeView: 'activity',
+    activeView: 'tasks',
     activeTabIdByWorktree: { [FLOATING]: TERMINAL },
     activeGroupIdByWorktree: { [FLOATING]: GROUP },
     tabsByWorktree: { [FLOATING]: [makeTab({ id: TERMINAL, worktreeId: FLOATING })] },

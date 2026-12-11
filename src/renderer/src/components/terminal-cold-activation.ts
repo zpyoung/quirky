@@ -27,7 +27,6 @@ export function applyTerminalColdActivation(controller: TerminalParkingFoundatio
     activeTabId,
     activeTabIdByWorktree,
     activeWorktreeDeferralHostId,
-    activityTerminalPortals,
     backgroundMountTabIdsByWorktreeRef,
     groupsByWorktree,
     hydrationSucceeded,
@@ -90,11 +89,6 @@ export function applyTerminalColdActivation(controller: TerminalParkingFoundatio
       const activeUnifiedTab = unifiedTabById.get(group.activeTabId)
       if (activeUnifiedTab?.contentType === 'terminal') {
         immediateTabIds.add(activeUnifiedTab.entityId)
-      }
-    }
-    for (const portal of activityTerminalPortals) {
-      if (portal.worktreeId === renderedActiveWorktreeId) {
-        immediateTabIds.add(portal.tabId)
       }
     }
     for (const tab of worktreeTabs) {

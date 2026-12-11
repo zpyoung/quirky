@@ -34,7 +34,7 @@ beforeEach(() => {
   createStoreCascadesMockApi()
   seedBrowserLinkTestStore(useAppStore)
   useAppStore.setState({
-    activeView: 'activity',
+    activeView: 'tasks',
     settings: { ...getDefaultSettings('/home/test'), openLinksInApp: true }
   })
   useAppStore.setState((state) => ({
@@ -147,7 +147,7 @@ it.each([
     } else if (navigation.startsWith('view')) {
       useAppStore.getState().setActiveView('skills')
       if (navigation === 'view-return') {
-        useAppStore.getState().setActiveView('activity')
+        useAppStore.getState().setActiveView('tasks')
       }
     } else if (navigation === 'host-return') {
       useAppStore.setState({ activeWorkspaceExecutionHostId: 'ssh:other' })
@@ -291,7 +291,7 @@ it.each([false, true])(
   }
 )
 
-it('keeps the Activity view and current pane selected for background source-aware HTTP links', async () => {
+it('keeps Tasks and the current pane selected for background source-aware HTTP links', async () => {
   useAppStore.setState({
     settings: {
       ...getDefaultSettings('/home/test'),
@@ -307,7 +307,7 @@ it('keeps the Activity view and current pane selected for background source-awar
   })
   await vi.waitFor(() => expect(opening).toHaveBeenCalledOnce())
   expect(await opening.mock.results[0]!.value).toMatchObject({ status: 'opened' })
-  expect(useAppStore.getState().activeView).toBe('activity')
+  expect(useAppStore.getState().activeView).toBe('tasks')
   expect(useAppStore.getState().activeWorktreeId).toBe(WORKSPACE)
   expect(useAppStore.getState().activeGroupIdByWorktree[WORKSPACE]).toBe('c')
   expect(requestBrowserFocus).not.toHaveBeenCalled()
@@ -350,7 +350,7 @@ it('keeps the main view and workspace selected when revealing a floating HTTP li
     status: 'opened',
     result: { groupId: 'b' }
   })
-  expect(useAppStore.getState().activeView).toBe('activity')
+  expect(useAppStore.getState().activeView).toBe('tasks')
   expect(useAppStore.getState().activeWorktreeId).toBe(WORKSPACE)
   expect(useAppStore.getState().activeGroupIdByWorktree[floating]).toBe('b')
   expect(useAppStore.getState().layoutByWorktree[floating]).toEqual(

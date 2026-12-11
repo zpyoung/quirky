@@ -10,8 +10,6 @@ import { FloatingTerminalResizeHandles } from './FloatingTerminalResizeHandles'
 import { FloatingTerminalWindowControls } from './FloatingTerminalWindowControls'
 import type { useFloatingTerminalPanelController } from './use-floating-terminal-panel-controller'
 
-const NO_ACTIVITY_TERMINAL_PORTALS: [] = []
-
 const WINDOW_CONTROLS_WIDTH = 164
 
 export function renderFloatingTerminalPanelSurface({
@@ -165,7 +163,6 @@ export function renderFloatingTerminalPanelSurface({
                     shouldMeasureHiddenWorktree={false}
                     shouldColdParkTerminalPanes={false}
                     isForceParked={false}
-                    activityTerminalPortals={NO_ACTIVITY_TERMINAL_PORTALS}
                     backgroundMountTabIds={null}
                     activationDeferredMountTabIds={null}
                     mountRetainedBrowserOverlay={true}

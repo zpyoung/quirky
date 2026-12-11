@@ -275,7 +275,7 @@ describe('quit-path durable writes never park the main thread', () => {
     const staleSeconds = (Date.now() - 25 * 60 * 60 * 1000) / 1000
     utimesSync(staleCacheTemp, staleSeconds, staleSeconds)
     const store = await createStore(dir)
-    store.updateUI({ activeView: 'activity' })
+    store.updateUI({ activeView: 'tasks' })
     store.setGitHubCache({ pr: { test: { data: null, fetchedAt: 1 } }, issue: {} })
 
     fsCalls.dirPrefix = dir
@@ -284,7 +284,7 @@ describe('quit-path durable writes never park the main thread', () => {
     fsCalls.recording = false
 
     expect(fsCalls.syncCalls).toEqual([])
-    expect(JSON.parse(readFileSync(activeViewFile(dir), 'utf-8')).activeView).toBe('activity')
+    expect(JSON.parse(readFileSync(activeViewFile(dir), 'utf-8')).activeView).toBe('tasks')
     expect(
       readKeyedJsonRows({ path: join(dir, 'quirky-github-cache.db'), version: 1 })?.rows
     ).toEqual([{ key: 'pr:test', value: { data: null, fetchedAt: 1 } }])

@@ -1,4 +1,3 @@
-import type { ActivityTerminalPortalTarget } from './activity/activity-terminal-portal'
 import TerminalPaneOverlayLayer from './terminal-pane/TerminalPaneOverlayLayer'
 import { RetainedBrowserPaneOverlayLayer } from './browser-pane/assemble-chrome/BrowserPaneOverlayLayer'
 import EmulatorPaneOverlayLayer from './emulator-pane/EmulatorPaneOverlayLayer'
@@ -19,7 +18,6 @@ export function WorkspacePaneOverlayLayers({
   hiddenTerminalPrewarm = null,
   shouldColdParkTerminalPanes,
   isForceParked,
-  activityTerminalPortals,
   backgroundMountTabIds,
   activationDeferredMountTabIds,
   mountRetainedBrowserOverlay,
@@ -32,7 +30,6 @@ export function WorkspacePaneOverlayLayers({
   hiddenTerminalPrewarm?: HiddenTerminalPrewarm | null
   shouldColdParkTerminalPanes: boolean
   isForceParked: boolean
-  activityTerminalPortals: ActivityTerminalPortalTarget[]
   backgroundMountTabIds: ReadonlySet<string> | null
   activationDeferredMountTabIds: ReadonlySet<string> | null
   mountRetainedBrowserOverlay: boolean
@@ -50,7 +47,6 @@ export function WorkspacePaneOverlayLayers({
         isForceParked={isForceParked}
         shouldMeasureHiddenWorktree={shouldMeasureHiddenWorktree}
         hiddenTerminalPrewarm={hiddenTerminalPrewarm}
-        activityTerminalPortals={activityTerminalPortals}
         backgroundMountTabIds={backgroundMountTabIds}
         activationDeferredMountTabIds={activationDeferredMountTabIds}
       />

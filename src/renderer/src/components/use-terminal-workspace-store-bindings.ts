@@ -1,8 +1,5 @@
 import { useAppStore } from '../store'
-import type { ActivityTerminalPortalTarget } from './activity/activity-terminal-portal'
 import type { TerminalWorkspaceFoundation } from './use-terminal-workspace-foundation'
-
-const NO_ACTIVITY_TERMINAL_PORTALS: ActivityTerminalPortalTarget[] = []
 
 export function useTerminalWorkspaceStoreBindings(controller: TerminalWorkspaceFoundation) {
   const { renderedActiveWorktreeId } = controller
@@ -103,8 +100,7 @@ export function useTerminalWorkspaceStoreBindings(controller: TerminalWorkspaceF
     ensureWorktreeRootGroup,
     reconcileWorktreeTabModel,
     tabBarOrderByWorktree,
-    tabBarOrder,
-    activityTerminalPortals: NO_ACTIVITY_TERMINAL_PORTALS
+    tabBarOrder
   }
 }
 

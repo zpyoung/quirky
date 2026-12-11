@@ -103,7 +103,6 @@ function hookArgs(shouldMeasureHiddenWorktree: boolean) {
     activeTerminalTabId: null as string | null,
     coldParkTerminalPanes: false,
     shouldMeasureHiddenWorktree,
-    activityTerminalPortals: [],
     activationDeferredMountTabIds: null
   }
 }

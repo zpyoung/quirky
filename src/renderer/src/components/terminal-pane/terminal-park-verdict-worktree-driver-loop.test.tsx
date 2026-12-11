@@ -61,7 +61,6 @@ const RENDER_HARD_STOP = 400
 /** +1: the pin lands in the passive effect observing the burst flip. */
 const SETTLED_FLIP_BUDGET = TERMINAL_TAB_PARK_FLIP_BURST_LIMIT + 1
 const EMPTY_ASSIGNMENTS = new Map<string, { groupId: string; isActiveInGroup: boolean }>()
-const EMPTY_PORTALS: never[] = []
 
 type ParkingStoreState = { tabsByWorktree: Record<string, TerminalTab[]> }
 
@@ -114,7 +113,6 @@ function OverlayHost(): React.JSX.Element | null {
     activeTerminalTabId: null,
     coldParkTerminalPanes,
     shouldMeasureHiddenWorktree: false,
-    activityTerminalPortals: EMPTY_PORTALS,
     activationDeferredMountTabIds: null
   })
   const parked = parkedTerminalTabIds.has(TAB_ID)

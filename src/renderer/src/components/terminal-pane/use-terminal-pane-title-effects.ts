@@ -30,7 +30,6 @@ export function useTerminalPaneTitleEffects(controller: TerminalPaneMountedContr
     containerRef,
     expandedPaneId,
     failedScrollbackRefs,
-    isolatedPaneKey,
     initialLayoutRef,
     isVisible,
     managerRef,
@@ -152,7 +151,6 @@ export function useTerminalPaneTitleEffects(controller: TerminalPaneMountedContr
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- Preserve the pre-split dependency contract.
   }, [
     expandedPaneId,
-    isolatedPaneKey,
     isVisible,
     paneCount,
     paneLayoutRevision,

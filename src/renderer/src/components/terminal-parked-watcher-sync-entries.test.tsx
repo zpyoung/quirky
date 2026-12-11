@@ -62,7 +62,6 @@ function renderWatcherEffects(overrides: Partial<WatcherController> = {}): Promi
     activeTabIdByWorktree: {},
     activeView: 'terminal',
     activeWorktreeId: null,
-    activityTerminalPortals: [],
     anyMountedWorktreeHasLayout: false,
     backgroundMountRevision: 0,
     createTab: vi.fn(),
@@ -234,23 +233,4 @@ describe('parked terminal watcher sync entries', () => {
       expect(lastSyncEntries().get(surfaceIds[1])!.parkedTabIds.size).toBe(0)
     }
   )
-
-  it('leaves activity-portal terminals with their existing consumer', async () => {
-    await renderWatcherEffects({
-      tabsByWorktree: { [surfaceIds[1]]: [terminalTab('portal-agent', surfaceIds[1], 'live-pty')] },
-      activityTerminalPortals: [
-        {
-          worktreeId: surfaceIds[1],
-          tabId: 'portal-agent',
-          slotId: 'slot',
-          requestToken: 'request',
-          target: document.createElement('div'),
-          paneKey: 'pane',
-          active: true
-        }
-      ]
-    })
-
-    expect(lastSyncEntries().get(surfaceIds[1])!.parkedTabIds.size).toBe(0)
-  })
 })

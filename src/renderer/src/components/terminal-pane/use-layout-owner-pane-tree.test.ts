@@ -34,7 +34,6 @@ function controllerWith(restoredLayout: TerminalLayoutSnapshot): TerminalPaneMou
     tabId: 'tab-1',
     worktreeId: 'wt-1',
     restoredLayout,
-    isolatedPaneKey: null,
     expandedPaneIdRef: { current: null },
     terminalManager: {},
     closePaneLocally: vi.fn(),

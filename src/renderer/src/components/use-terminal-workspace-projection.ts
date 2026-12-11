@@ -16,7 +16,6 @@ export function useTerminalWorkspaceProjection(controller: TerminalWorkspaceStor
     activeTabType,
     activeView,
     activeWorktreeId,
-    activityTerminalPortals,
     browserTabsByWorktree,
     ensureWorktreeRootGroup,
     groupsByWorktree,
@@ -28,15 +27,10 @@ export function useTerminalWorkspaceProjection(controller: TerminalWorkspaceStor
     workspaceSessionReady
   } = controller
   const foregroundTerminalTabIds = useMemo(() => {
-    const ids = new Set<string>()
-    if (activeView === 'terminal' && activeTabType === 'terminal' && activeTabId) {
-      ids.add(activeTabId)
-    }
-    for (const portal of activityTerminalPortals) {
-      ids.add(portal.tabId)
-    }
-    return Array.from(ids)
-  }, [activeTabId, activeTabType, activeView, activityTerminalPortals])
+    return activeView === 'terminal' && activeTabType === 'terminal' && activeTabId
+      ? [activeTabId]
+      : []
+  }, [activeTabId, activeTabType, activeView])
 
   useEffect(() => {
     setForegroundTerminalTabIds(foregroundTerminalTabIds)

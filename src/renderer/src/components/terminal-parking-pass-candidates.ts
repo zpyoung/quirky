@@ -15,7 +15,6 @@ export type TerminalParkingPassCandidates = ReturnType<typeof collectTerminalPar
 export function collectTerminalParkingPassCandidates(controller: TerminalParkingFoundation) {
   const {
     activeView,
-    activityTerminalPortals,
     measurableBackgroundWorktreeIdsRef,
     measuringTerminalWorktreeIdsRef,
     mountedWorktreeIdsRef,
@@ -39,7 +38,6 @@ export function collectTerminalParkingPassCandidates(controller: TerminalParking
 
   const nowMs = Date.now()
   const overrides = getTerminalParkingPolicyOverrides()
-  const portalWorktreeIds = new Set(activityTerminalPortals.map((portal) => portal.worktreeId))
   for (const worktreeId of Array.from(terminalWorktreeHiddenSinceRef.current.keys())) {
     if (!workspaceSurfaceIdSet.has(worktreeId) || !mountedWorktreeIdsRef.current.has(worktreeId)) {
       terminalWorktreeHiddenSinceRef.current.delete(worktreeId)
@@ -59,7 +57,6 @@ export function collectTerminalParkingPassCandidates(controller: TerminalParking
     const isVisible = activeView === 'terminal' && renderedActiveWorktreeId === worktreeId
     const shouldMeasureHiddenWorktree =
       !isVisible && measurableBackgroundWorktreeIdsRef.current.has(worktreeId)
-    const hasActivityTerminalPortal = portalWorktreeIds.has(worktreeId)
     if (shouldMeasureHiddenWorktree) {
       measuringTerminalWorktreeIdsRef.current.add(worktreeId)
     } else {
@@ -71,7 +68,7 @@ export function collectTerminalParkingPassCandidates(controller: TerminalParking
       }
       measuringTerminalWorktreeIdsRef.current.delete(worktreeId)
     }
-    if (isVisible || hasActivityTerminalPortal) {
+    if (isVisible) {
       terminalWorktreeHiddenSinceRef.current.delete(worktreeId)
       terminalWorktreeParkCooldownUntilRef.current.delete(worktreeId)
     } else if (!shouldMeasureHiddenWorktree) {
@@ -85,7 +82,6 @@ export function collectTerminalParkingPassCandidates(controller: TerminalParking
       terminalTabs: tabsByWorktree[worktreeId] ?? [],
       isVisible,
       shouldMeasureHiddenWorktree,
-      hasActivityTerminalPortal,
       hiddenSinceMs: terminalWorktreeHiddenSinceRef.current.get(worktreeId) ?? null,
       parkCooldownUntilMs: terminalWorktreeParkCooldownUntilRef.current.get(worktreeId) ?? null
     })

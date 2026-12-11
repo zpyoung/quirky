@@ -79,7 +79,6 @@ function renderSlot(): void {
         isWorktreeActive
         isVisible
         isActive
-        activityTerminalPortal={null}
         onFocusOwningGroup={vi.fn()}
         consumeSuppressedPtyExit={() => false}
         captureEmptiedReaction={() => vi.fn()}

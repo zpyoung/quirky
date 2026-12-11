@@ -44,7 +44,6 @@ async function renderSurfaces(
     activationDeferredMountTabIdsByWorktreeRef: { current: deferred },
     activeGroupIdByWorktree: {},
     activeView: 'terminal',
-    activityTerminalPortals: [],
     anyMountedWorktreeHasLayout: true,
     backgroundMountTabIdsByWorktreeRef: { current: new Map() },
     effectiveActiveLayout: { type: 'leaf', groupId: 'group-1' },

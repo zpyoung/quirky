@@ -677,6 +677,24 @@ describe('client UI RPC methods', () => {
     expect(runtime.updateUIState).toHaveBeenCalledWith(payload)
   })
 
+  it('accepts a mixed-version UI update containing the retired Activity view', async () => {
+    const runtime = {
+      getRuntimeId: () => 'test-runtime',
+      updateUIState: vi.fn(() => getDefaultUIState())
+    } as unknown as QuirkyRuntimeService
+    const dispatcher = new RpcDispatcher({ runtime, methods: CLIENT_UI_METHODS })
+
+    const response = await dispatcher.dispatch(
+      makeRequest('ui.set', { activeView: 'activity', sidebarOpen: false })
+    )
+
+    expect(response).toMatchObject({ ok: true })
+    expect(runtime.updateUIState).toHaveBeenCalledWith({
+      activeView: 'terminal',
+      sidebarOpen: false
+    })
+  })
+
   it('accepts the whole debounced App writer payload', async () => {
     const runtime = {
       getRuntimeId: () => 'test-runtime',

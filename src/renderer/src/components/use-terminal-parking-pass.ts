@@ -25,7 +25,6 @@ import type { TerminalParkingFoundation } from './use-terminal-parking-foundatio
 export function useTerminalParkingPass(controller: TerminalParkingFoundation): void {
   const {
     activeView,
-    activityTerminalPortals,
     backgroundMountRevision,
     parkedCaptureDoneRef,
     pairedRuntimeParkingEnvironmentIds,
@@ -60,7 +59,6 @@ export function useTerminalParkingPass(controller: TerminalParkingFoundation): v
           hiddenSinceMs: candidate.hiddenSinceMs,
           isVisible: candidate.isVisible,
           shouldMeasureHiddenWorktree: candidate.shouldMeasureHiddenWorktree,
-          hasActivityTerminalPortal: candidate.hasActivityTerminalPortal,
           parkCooldownUntilMs: candidate.parkCooldownUntilMs ?? null,
           ordinaryParkingCovers: canOrdinarilyParkRetentionCandidate(controller, pass, candidate),
           hasPendingSpawnWork: tabs.some((tab) =>
@@ -179,7 +177,6 @@ export function useTerminalParkingPass(controller: TerminalParkingFoundation): v
       if (
         candidate.isVisible ||
         candidate.shouldMeasureHiddenWorktree ||
-        candidate.hasActivityTerminalPortal ||
         pass.nextParkedTerminalWorktreeIds.has(candidate.worktreeId)
       ) {
         continue
@@ -209,7 +206,6 @@ export function useTerminalParkingPass(controller: TerminalParkingFoundation): v
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- controller refs and setters preserve their original stable identities.
   }, [
     activeView,
-    activityTerminalPortals,
     backgroundMountRevision,
     pendingStartupByTabId,
     pairedRuntimeParkingEnvironmentIds,

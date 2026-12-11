@@ -182,14 +182,6 @@ describe('createUISlice hydratePersistedUI', () => {
     expect(store.getState().activeView).toBe('skills')
   })
 
-  it('opens on terminal when the persisted view is the retired activity page', () => {
-    const store = createUIStore()
-
-    store.getState().hydratePersistedUI(makePersistedUI({ activeView: 'activity' }), 'startup')
-
-    expect(store.getState().activeView).toBe('terminal')
-  })
-
   it('restores a default-on view (mobile) even when its nav button is hidden', () => {
     const store = createUIStore()
     store.setState({

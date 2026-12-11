@@ -72,7 +72,7 @@ describe('ActiveViewPreference sync flush vs. parked async rename', () => {
     const pref = new ActiveViewPreference(join(dir, 'quirky-data.json'), 'terminal')
 
     gate.blockRename = true
-    pref.set('activity')
+    pref.set('settings')
     await vi.waitFor(() => expect(gate.renameCalls).toBeGreaterThan(0))
     // Why grab it now: flushOrThrow drops pendingWrite, so waitForPendingWrite would
     // return before the released rename has actually landed.
@@ -96,7 +96,7 @@ describe('ActiveViewPreference sync flush vs. parked async rename', () => {
     const pref = new ActiveViewPreference(join(dir, 'quirky-data.json'), 'terminal')
 
     gate.blockRename = true
-    pref.set('activity')
+    pref.set('settings')
     await vi.waitFor(() => expect(gate.renameCalls).toBeGreaterThan(0))
 
     pref.set('tasks')
@@ -118,7 +118,7 @@ describe('ActiveViewPreference sync flush vs. parked async rename', () => {
     const renameCompleted = new Promise<void>((resolve) => gate.renameCompleted.push(resolve))
 
     gate.blockAfterRename = true
-    pref.set('activity')
+    pref.set('settings')
     await renameCompleted
 
     pref.set('tasks')
@@ -127,9 +127,9 @@ describe('ActiveViewPreference sync flush vs. parked async rename', () => {
     gate.afterRenameWaiters.splice(0).forEach((resolve) => resolve())
     await pref.waitForPendingWrite()
 
-    pref.set('activity')
+    pref.set('settings')
     await vi.waitFor(() => {
-      expect(JSON.parse(readFileSync(viewFile(), 'utf-8')).activeView).toBe('activity')
+      expect(JSON.parse(readFileSync(viewFile(), 'utf-8')).activeView).toBe('settings')
     })
     await pref.waitForPendingWrite()
   })
@@ -139,7 +139,7 @@ describe('ActiveViewPreference sync flush vs. parked async rename', () => {
     const pref = new ActiveViewPreference(join(dir, 'quirky-data.json'), 'terminal')
 
     gate.blockRename = true
-    pref.set('activity')
+    pref.set('settings')
     const flush = pref.flushPendingAsync()
     await vi.waitFor(() => expect(gate.renameCalls).toBeGreaterThan(0))
 
@@ -157,7 +157,7 @@ describe('ActiveViewPreference sync flush vs. parked async rename', () => {
     const pref = new ActiveViewPreference(join(dir, 'quirky-data.json'), 'terminal')
 
     gate.blockRename = true
-    pref.set('activity')
+    pref.set('settings')
     const firstFlush = pref.flushPendingAsync()
     await vi.waitFor(() => expect(gate.renameCalls).toBeGreaterThan(0))
 
@@ -178,7 +178,7 @@ describe('ActiveViewPreference sync flush vs. parked async rename', () => {
     const controller = new AbortController()
 
     gate.blockRename = true
-    pref.set('activity')
+    pref.set('settings')
     const flush = pref.flushPendingAsync()
     await vi.waitFor(() => expect(gate.renameCalls).toBeGreaterThan(0))
     expect(pref.flushPendingAsync(controller.signal)).toBe(flush)
@@ -198,7 +198,7 @@ describe('ActiveViewPreference sync flush vs. parked async rename', () => {
     const controller = new AbortController()
 
     gate.blockRename = true
-    pref.set('activity')
+    pref.set('settings')
     const flush = pref.flushPendingAsync(controller.signal)
     await vi.waitFor(() => expect(gate.renameCalls).toBeGreaterThan(0))
 

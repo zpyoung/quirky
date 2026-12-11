@@ -140,7 +140,6 @@ export type TerminalWorktreeRetentionCandidate = {
   hiddenSinceMs: number | null
   isVisible: boolean
   shouldMeasureHiddenWorktree: boolean
-  hasActivityTerminalPortal: boolean
   /** Post-measure cool-down (see TerminalWorktreeColdParkCandidate): force-park
    *  must not re-engage right after a measure window ends, but hiddenSince —
    *  and with it the TTL/ranking clock — stays untouched. */
@@ -157,7 +156,7 @@ export type TerminalWorktreeRetentionCandidate = {
  * panes unmount, watchers cover the tabs whose transport exists, and reveal
  * restores per pty class (the app-restart experience). Eviction-exempt tabs
  * do NOT veto the worktree: they keep their mounted panes via the per-tab
- * exclusion (Activity-portal pattern) while sibling tabs unmount, so one
+ * exclusion while sibling tabs unmount, so one
  * exempt tab can no longer pin co-located remote-runtime tabs forever.
  * Ranking reuses the hot-retain machinery, so deterministic ties hold here too,
  * and the verdict changes only at deadlines or on real state transitions (no
@@ -183,7 +182,6 @@ export function selectRetentionForceParkedTerminalWorktrees(
       worktree.hiddenSinceMs === null ||
       worktree.isVisible ||
       worktree.shouldMeasureHiddenWorktree ||
-      worktree.hasActivityTerminalPortal ||
       worktree.ordinaryParkingCovers ||
       worktree.hasPendingSpawnWork ||
       (worktree.parkCooldownUntilMs != null && args.nowMs < worktree.parkCooldownUntilMs) ||

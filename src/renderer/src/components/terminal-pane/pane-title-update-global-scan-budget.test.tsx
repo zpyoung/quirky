@@ -272,7 +272,6 @@ function MountedWorkspaceProbe({ worktreeId }: { worktreeId: string }): null {
     activeTerminalTabId: null,
     coldParkTerminalPanes: false,
     shouldMeasureHiddenWorktree: false,
-    activityTerminalPortals: [],
     activationDeferredMountTabIds: null
   })
   useWorktreeActivityStatus(worktreeId)

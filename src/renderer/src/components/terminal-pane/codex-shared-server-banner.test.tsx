@@ -327,7 +327,7 @@ describe('CodexSharedServerBanner', () => {
       setState({})
       useAppStore.setState({
         activeWorktreeId: 'wt-1',
-        activeView: 'activity',
+        activeView: 'tasks',
         unifiedTabsByWorktree: { [worktreeId]: [terminalTab(worktreeId, 'group-2')] },
         openNewTerminalTabInActiveWorkspace
       })

@@ -95,7 +95,6 @@ function useStrandingHarness(props: HarnessProps) {
     activeTabId: null,
     activeTabIdByWorktree: {},
     activeWorktreeDeferralHostId: 'local',
-    activityTerminalPortals: [],
     backgroundMountRevision,
     backgroundMountTabIdsByWorktreeRef,
     groupsByWorktree: {},

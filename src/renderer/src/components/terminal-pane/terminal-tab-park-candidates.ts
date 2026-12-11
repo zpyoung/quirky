@@ -8,7 +8,6 @@ export function buildTerminalTabColdParkCandidates(args: {
   assignments: ReadonlyMap<string, { isActiveInGroup: boolean }>
   isWorktreeActive: boolean
   activeTerminalTabId: string | null
-  portalTabIds: ReadonlySet<string>
   shouldMeasureHiddenWorktree: boolean
   hiddenSinceByTabId: Map<string, number>
   activationOrder: TerminalTabActivationOrder
@@ -23,9 +22,8 @@ export function buildTerminalTabColdParkCandidates(args: {
   }
   return args.terminalTabs.map((terminalTab) => {
     const isVisible = visibleTabIds.has(terminalTab.id)
-    const hasActivityTerminalPortal = args.portalTabIds.has(terminalTab.id)
     // Why: measure probes need mounted panes without restarting the park clock.
-    if (isVisible || hasActivityTerminalPortal) {
+    if (isVisible) {
       args.hiddenSinceByTabId.delete(terminalTab.id)
     } else if (!args.shouldMeasureHiddenWorktree && !args.hiddenSinceByTabId.has(terminalTab.id)) {
       args.hiddenSinceByTabId.set(terminalTab.id, args.nowMs)
@@ -35,7 +33,6 @@ export function buildTerminalTabColdParkCandidates(args: {
       ptyId: terminalTab.ptyId,
       pendingActivationSpawn: terminalTab.pendingActivationSpawn,
       isVisible,
-      hasActivityTerminalPortal,
       hiddenSinceMs: args.hiddenSinceByTabId.get(terminalTab.id) ?? null,
       lastActivatedSeq: args.activationOrder.getActivationSeq(terminalTab.id)
     }

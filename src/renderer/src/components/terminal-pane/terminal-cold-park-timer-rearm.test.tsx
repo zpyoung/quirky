@@ -58,7 +58,6 @@ import { useTerminalTabColdParking } from './use-terminal-tab-cold-parking'
 
 const TAB_IDS = ['tab-a', 'tab-b', 'tab-c', 'tab-d', 'tab-e'] as const
 const EMPTY_ASSIGNMENTS = new Map<string, { groupId: string; isActiveInGroup: boolean }>()
-const EMPTY_PORTALS: never[] = []
 const TITLE_FLOOD_WRITES = 40
 const TICK_MS = 10_000
 
@@ -99,7 +98,6 @@ function ParkingHost({ writes }: { writes: number }): null {
     activeTerminalTabId: null,
     coldParkTerminalPanes: false,
     shouldMeasureHiddenWorktree: false,
-    activityTerminalPortals: EMPTY_PORTALS,
     activationDeferredMountTabIds: null
   })
   const [written, setWritten] = useState(0)

@@ -169,7 +169,6 @@ describe('selectRetentionForceParkedTerminalWorktrees', () => {
       hiddenSinceMs,
       isVisible: false,
       shouldMeasureHiddenWorktree: false,
-      hasActivityTerminalPortal: false,
       ordinaryParkingCovers: false,
       hasPendingSpawnWork: false,
       ...partial
@@ -237,12 +236,11 @@ describe('selectRetentionForceParkedTerminalWorktrees', () => {
     )
   })
 
-  it('never force-parks visible, measuring, portaled, covered, pending, or fresh candidates', () => {
+  it('never force-parks visible, measuring, covered, pending, or fresh candidates', () => {
     const aged = nowMs - TERMINAL_HIDDEN_WORKTREE_RETENTION_TTL_MS
     const worktrees = [
       retentionCandidate('wt-visible', aged, { isVisible: true }),
       retentionCandidate('wt-measure', aged, { shouldMeasureHiddenWorktree: true }),
-      retentionCandidate('wt-portal', aged, { hasActivityTerminalPortal: true }),
       retentionCandidate('wt-covered', aged, { ordinaryParkingCovers: true }),
       retentionCandidate('wt-pending', aged, { hasPendingSpawnWork: true }),
       retentionCandidate('wt-fresh', nowMs - TERMINAL_WORKTREE_PARK_DELAY_MS + 1),

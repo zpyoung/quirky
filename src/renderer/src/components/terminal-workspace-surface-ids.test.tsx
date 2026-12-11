@@ -85,7 +85,6 @@ describe('workspace surface ids', () => {
       activeTabId: null,
       activeTabIdByWorktree: {},
       activeWorktreeDeferralHostId: null,
-      activityTerminalPortals: [],
       backgroundMountTabIdsByWorktreeRef: { current: new Map() },
       groupsByWorktree: {},
       hydrationSucceeded: false,
@@ -124,7 +123,6 @@ describe('workspace surface ids', () => {
     ])
     const controller = {
       activeView: 'terminal',
-      activityTerminalPortals: [],
       measurableBackgroundWorktreeIdsRef: { current: new Set() },
       measuringTerminalWorktreeIdsRef: { current: new Set() },
       mountedWorktreeIdsRef: { current: new Set(['repo::/worktree-0']) },

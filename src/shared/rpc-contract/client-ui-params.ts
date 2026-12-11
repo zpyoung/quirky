@@ -134,7 +134,6 @@ export const TopLevelViewSchema = z.enum([
   'terminal',
   'settings',
   'tasks',
-  'activity',
   'automations',
   'space',
   'skills',
@@ -156,7 +155,10 @@ export const UiUpdateFields = z
     lastOneOffPipelineId: NullableString.optional(),
     lastActiveWorktreeId: NullableString.optional(),
     // Why: sync hydration ignores this persisted startup view, so paired windows stay put.
-    activeView: TopLevelViewSchema.optional(),
+    activeView: z.preprocess(
+      (value) => (value === 'activity' ? 'terminal' : value),
+      TopLevelViewSchema.optional()
+    ),
     sidebarWidth: z.number().finite().optional(),
     sidebarOpen: z.boolean().optional(),
     rightSidebarOpen: z.boolean().optional(),

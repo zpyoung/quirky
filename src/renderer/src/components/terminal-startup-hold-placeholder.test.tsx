@@ -179,7 +179,6 @@ describe('legacy terminal panes under the startup terminal hold', () => {
       activeTabId,
       activeTabType: 'terminal',
       activeView: 'terminal',
-      activityTerminalPortals: [],
       backgroundMountTabIdsByWorktreeRef: {
         current: new Map(restriction ? [[WORKTREE_ID, restriction]] : [])
       },

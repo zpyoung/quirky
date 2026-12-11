@@ -98,7 +98,6 @@ describe('hidden-worktree retention with recovered capability', () => {
         hiddenSinceMs,
         isVisible: false,
         shouldMeasureHiddenWorktree: false,
-        hasActivityTerminalPortal: false,
         ordinaryParkingCovers: false,
         hasPendingSpawnWork: false
       })),

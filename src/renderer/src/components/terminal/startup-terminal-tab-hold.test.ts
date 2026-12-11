@@ -85,7 +85,6 @@ function useStartupHoldHarness(props: HarnessProps) {
     activeTabId: TAB_1,
     activeTabIdByWorktree: props.worktreeId ? { [props.worktreeId]: TAB_1 } : {},
     activeWorktreeDeferralHostId: 'local',
-    activityTerminalPortals: [],
     backgroundMountRevision,
     backgroundMountTabIdsByWorktreeRef,
     groupsByWorktree: props.worktreeId ? { [props.worktreeId]: restored.groups } : {},

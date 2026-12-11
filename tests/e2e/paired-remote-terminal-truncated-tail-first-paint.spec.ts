@@ -11,6 +11,7 @@ import {
   launchPairedWebClient
 } from './helpers/paired-electron-client'
 import { getTerminalContent, waitForActivePanePtyId } from './helpers/terminal'
+import type {} from '../../src/renderer/src/env'
 import { quotePosixShell } from '../../src/shared/shell-argument-quoting'
 
 const RETENTION_PARK_DELAY_MS = 100
@@ -389,7 +390,6 @@ test('legacy paired hosts retain the lossy hidden-manager budget fallback @headf
                   return verdict
                     ? {
                         forceParked: verdict.forceParked,
-                        hasActivityTerminalPortal: verdict.hasActivityTerminalPortal,
                         hasPendingSpawnWork: verdict.hasPendingSpawnWork,
                         hidden: verdict.hiddenSinceMs !== null,
                         hiddenPastDelay:
@@ -423,7 +423,6 @@ test('legacy paired hosts retain the lossy hidden-manager budget fallback @headf
         verdicts: [
           {
             forceParked: true,
-            hasActivityTerminalPortal: false,
             hasPendingSpawnWork: false,
             hidden: true,
             hiddenPastDelay: true,
@@ -434,7 +433,6 @@ test('legacy paired hosts retain the lossy hidden-manager budget fallback @headf
           },
           {
             forceParked: false,
-            hasActivityTerminalPortal: false,
             hasPendingSpawnWork: false,
             hidden: true,
             hiddenPastDelay: true,
