@@ -21,7 +21,9 @@ export const mobileLanguageCatalog = {
     'settings.appearance.theme.system': 'Sistema',
     'settings.appearance.title': 'Apariencia',
     'settings.appearance.usage.remaining': 'Restante',
-    'settings.appearance.usage.used': 'Usado'
+    'settings.appearance.usage.used': 'Usado',
+    'tasks.projectFields.empty': 'Vacío',
+    'tasks.projectFields.more': '+{{count}} más'
   },
   fr: {
     'common.back': 'Retour',
@@ -46,7 +48,9 @@ export const mobileLanguageCatalog = {
     'settings.appearance.theme.system': 'Système',
     'settings.appearance.title': 'Apparence',
     'settings.appearance.usage.remaining': 'Restant',
-    'settings.appearance.usage.used': 'Utilisé'
+    'settings.appearance.usage.used': 'Utilisé',
+    'tasks.projectFields.empty': 'Vide',
+    'tasks.projectFields.more': '+{{count}} de plus'
   },
   ja: {
     'common.back': '戻る',
@@ -70,7 +74,9 @@ export const mobileLanguageCatalog = {
     'settings.appearance.theme.system': 'システム',
     'settings.appearance.title': '外観',
     'settings.appearance.usage.remaining': '残り',
-    'settings.appearance.usage.used': '使用済み'
+    'settings.appearance.usage.used': '使用済み',
+    'tasks.projectFields.empty': '未設定',
+    'tasks.projectFields.more': 'ほか{{count}}件'
   },
   ko: {
     'common.back': '뒤로',
@@ -93,7 +99,9 @@ export const mobileLanguageCatalog = {
     'settings.appearance.theme.system': '시스템',
     'settings.appearance.title': '모양',
     'settings.appearance.usage.remaining': '남은 양',
-    'settings.appearance.usage.used': '사용한 양'
+    'settings.appearance.usage.used': '사용한 양',
+    'tasks.projectFields.empty': '비어 있음',
+    'tasks.projectFields.more': '외 {{count}}개'
   },
   zh: {
     'common.back': '返回',
@@ -115,6 +123,8 @@ export const mobileLanguageCatalog = {
     'settings.appearance.theme.system': '系统',
     'settings.appearance.title': '外观',
     'settings.appearance.usage.remaining': '剩余',
-    'settings.appearance.usage.used': '已用'
+    'settings.appearance.usage.used': '已用',
+    'tasks.projectFields.empty': '空',
+    'tasks.projectFields.more': '另有 {{count}} 项'
   }
 }

@@ -33,8 +33,11 @@ export function useScopeServerName(target: RuntimeClientTarget): string | null {
   return useAppStore(selectServerName)
 }
 
-export function useProviderAccountScope(target: RuntimeClientTarget): ProviderHostScope {
-  return getProviderAccountScope(target, useScopeServerName(target))
+export function useProviderAccountScope(
+  target: RuntimeClientTarget,
+  followsSettingsHost = false
+): ProviderHostScope {
+  return getProviderAccountScope(target, useScopeServerName(target), followsSettingsHost)
 }
 
 export function useProviderRateLimitScope(
