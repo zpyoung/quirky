@@ -36,6 +36,23 @@ function buildMobileTerminalClipboardTextPayload(
     : normalizeTerminalPasteLineEndings(text)
 }
 
+function* mobilePasteChunks(payload: string, bracketed: boolean): Generator<string> {
+  if (!bracketed) {
+    yield* iterateTerminalInputChunks(payload, PASTE_SEND_CHUNK_BYTES)
+    return
+  }
+  // Keep the end marker in one request so a lost receipt never leaves half a marker.
+  const chunks = iterateTerminalInputChunks(
+    payload.slice(0, -BRACKETED_PASTE_END.length),
+    PASTE_SEND_CHUNK_BYTES - BRACKETED_PASTE_END.length
+  )
+  for (let chunk = chunks.next(); !chunk.done;) {
+    const next = chunks.next()
+    yield next.done ? chunk.value + BRACKETED_PASTE_END : chunk.value
+    chunk = next
+  }
+}
+
 type UseMobileTerminalPasteOptions = {
   readonly agent?: string | null
   readonly activeHandle: string | null
@@ -172,22 +189,41 @@ export function useMobileTerminalPaste({
               TERMINAL_INPUT_SEND_OPTIONS
             )
             .then(
-              (response) => terminalInputSend.interpret(response) === true,
-              () => false
+              (response) =>
+                terminalInputSend.interpret(response) === true ? 'accepted' : 'refused',
+              () => 'unconfirmed'
             )
-        let started = false
-        for (const chunk of iterateTerminalInputChunks(payload, PASTE_SEND_CHUNK_BYTES)) {
-          if (!sameConnection() || !sameTerminal() || !(await sendChunk(chunk))) {
-            if (started && bracketed && sameConnection()) {
+        let sent = false
+        for (const chunk of mobilePasteChunks(payload, bracketed)) {
+          const connected = sameConnection() && deviceTokenRef.current === deviceToken
+          const result = connected && sameTerminal() ? await sendChunk(chunk) : 'refused'
+          if (result !== 'accepted') {
+            const mayHaveSent = sent || result === 'unconfirmed'
+            const mayHaveClosedPaste =
+              result === 'unconfirmed' && chunk.endsWith(BRACKETED_PASTE_END)
+            if (
+              bracketed &&
+              mayHaveSent &&
+              !mayHaveClosedPaste &&
+              sameConnection() &&
+              deviceTokenRef.current === deviceToken
+            ) {
               await sendChunk(BRACKETED_PASTE_END)
             }
             onError()
-            showToast('Paste failed', 1500)
+            showToast(
+              mayHaveSent
+                ? 'Paste interrupted. Some text may have reached the terminal.'
+                : sameConnection()
+                  ? 'Paste failed'
+                  : 'Paste failed (disconnected)',
+              1500
+            )
             return
           }
-          started = true
+          sent = true
         }
-        if (started) {
+        if (sent) {
           reportWorkerTerminalUserInput(client, targetHandle)
         }
         onSuccess()

@@ -2,6 +2,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RpcClient } from '../transport/rpc-client'
 import type { ConnectionState } from '../transport/types'
 import type * as MobileClipboardImage from './mobile-clipboard-image'
+import {
+  BRACKETED_PASTE_START,
+  BRACKETED_PASTE_END
+} from '../../../src/shared/terminal-bracketed-paste-text'
 import { useMobileTerminalPaste } from './use-mobile-terminal-paste'
 
 const pasteboard = vi.hoisted(() => {
@@ -28,7 +32,7 @@ vi.mock('./mobile-clipboard-image', async (importOriginal) => ({
   saveMobileClipboardImageAsTempFile: async () => '/tmp/shot.png'
 }))
 
-function setup() {
+function setup(bracketedPasteMode = false) {
   const sendRequest = vi.fn()
   const client: RpcClient = {
     sendRequest,
@@ -65,6 +69,16 @@ function setup() {
     refreshCanPaste: vi.fn(),
     showToast
   }
+  options.ptyModesRef.current.set('term-1', {
+    bracketedPasteMode,
+    altScreen: false,
+    mouseTrackingMode: 'none',
+    sgrMouseMode: false,
+    sgrMousePixelsMode: false,
+    applicationCursorKeysMode: false,
+    kittyKeyboardFlags: 0,
+    modifyOtherKeys: 0
+  })
   return {
     options,
     sendRequest,
@@ -123,5 +137,85 @@ describe('mobile terminal paste that sends nothing', () => {
     expect(sendRequest).not.toHaveBeenCalled()
     expect(onError).toHaveBeenCalled()
     expect(showToast).toHaveBeenCalledWith('Paste failed', 1500)
+  })
+})
+
+describe('mobile terminal text paste', () => {
+  const accepted = { ok: true, result: { send: { accepted: true } } }
+
+  it.each([false, true])('normalizes pasted newlines with bracketed mode %s', async (bracketed) => {
+    const { options, sendRequest } = setup(bracketed)
+    sendRequest.mockResolvedValue(accepted)
+
+    await useMobileTerminalPaste(options)('first\r\nsecond\nthird')
+
+    const expected = 'first\rsecond\rthird'
+    expect(sendRequest).toHaveBeenCalledExactlyOnceWith(
+      'terminal.send',
+      {
+        terminal: 'term-1',
+        text: bracketed ? BRACKETED_PASTE_START + expected + BRACKETED_PASTE_END : expected,
+        enter: false
+      },
+      { failWhenDisconnected: true }
+    )
+  })
+
+  it('reports partial delivery and does not send the closing marker across a disconnect', async () => {
+    const { options, sendRequest, showToast, connStateRef } = setup(true)
+    sendRequest.mockImplementationOnce(async () => {
+      connStateRef.current = 'reconnecting'
+      return accepted
+    })
+
+    await useMobileTerminalPaste(options)('x'.repeat(64 * 1024 + 100))
+
+    expect(sendRequest).toHaveBeenCalledTimes(1)
+    expect(showToast).toHaveBeenCalledWith(
+      'Paste interrupted. Some text may have reached the terminal.',
+      1500
+    )
+    expect(options.onSuccess).not.toHaveBeenCalled()
+  })
+
+  it('closes the original paste after a refused chunk while the connection still owns it', async () => {
+    const { options, sendRequest, showToast } = setup(true)
+    sendRequest
+      .mockResolvedValueOnce(accepted)
+      .mockResolvedValueOnce({ ok: true, result: { send: { accepted: false } } })
+      .mockResolvedValueOnce(accepted)
+
+    await useMobileTerminalPaste(options)('x'.repeat(64 * 1024 + 100))
+
+    expect(sendRequest).toHaveBeenCalledTimes(3)
+    expect(sendRequest).toHaveBeenLastCalledWith(
+      'terminal.send',
+      { terminal: 'term-1', text: BRACKETED_PASTE_END, enter: false },
+      { failWhenDisconnected: true }
+    )
+    expect(showToast).toHaveBeenCalledWith(
+      'Paste interrupted. Some text may have reached the terminal.',
+      1500
+    )
+  })
+
+  it('does not repeat an end marker when the final receipt is lost', async () => {
+    const { options, sendRequest, showToast } = setup(true)
+    sendRequest
+      .mockResolvedValueOnce(accepted)
+      .mockRejectedValueOnce(new Error('receipt unavailable'))
+
+    await useMobileTerminalPaste(options)('x'.repeat(64 * 1024 + 100))
+
+    expect(sendRequest).toHaveBeenCalledTimes(2)
+    expect(sendRequest).toHaveBeenLastCalledWith(
+      'terminal.send',
+      expect.objectContaining({ text: expect.stringContaining(BRACKETED_PASTE_END) }),
+      { failWhenDisconnected: true }
+    )
+    expect(showToast).toHaveBeenCalledWith(
+      'Paste interrupted. Some text may have reached the terminal.',
+      1500
+    )
   })
 })
