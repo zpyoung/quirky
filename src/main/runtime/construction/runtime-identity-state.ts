@@ -361,21 +361,47 @@ export abstract class QuirkyRuntimeWithRuntimeId extends RuntimeConstructionServ
     getOutputClockAt: (ptyId) => this.readOutputClockAt(ptyId)
   }
 
+  private captureTuiIdleEvidence(ptyId: string): (() => boolean) | null {
+    const pty = this.ptysById.get(ptyId)
+    if (!pty?.connected) {
+      return null
+    }
+    const generation = this.getPtyLifecycleGeneration(ptyId)
+    const sequence = this.getPtyOutputSequence(ptyId)
+    const inputRevision = this.terminalRunFacts.readInputRevision(ptyId)
+    return () =>
+      pty.connected &&
+      this.ptysById.get(ptyId) === pty &&
+      this.getPtyLifecycleGeneration(ptyId) === generation &&
+      this.getPtyOutputSequence(ptyId) === sequence &&
+      this.terminalRunFacts.readInputRevision(ptyId) === inputRevision
+  }
+
   protected readonly terminalIdlePolls = new RuntimeTerminalIdlePolls({
     ...this.tuiIdleEvidenceSource,
     intervalMs: TUI_IDLE_POLL_INTERVAL_MS,
-    getForegroundProcess: (ptyId) => this.ptyController?.getForegroundProcess(ptyId) ?? null,
+    getForegroundProcess: (ptyId) => {
+      const controller = this.ptyController
+      const current = controller && this.captureTuiIdleEvidence(ptyId)
+      return controller && current
+        ? controller
+            .getForegroundProcess(ptyId)
+            .then((process) => (this.ptyController === controller && current() ? process : null))
+        : null
+    },
     hasCommandPainted: (ptyId) => {
       const pty = this.ptysById.get(ptyId)
       return pty === undefined || hasTerminalCommandPainted(pty)
     },
     // Why the runtime's own emulator: a provider snapshot would be a host round trip per tick.
-    readVisibleScreen: (ptyId) =>
-      this.headlessTerminals.has(ptyId)
-        ? this.readHeadlessVisibleTerminalState(ptyId).then(
-            (screen) => screen?.lines.join('\n') ?? null
+    readVisibleScreen: (ptyId) => {
+      const current = this.headlessTerminals.has(ptyId) && this.captureTuiIdleEvidence(ptyId)
+      return current
+        ? this.readHeadlessVisibleTerminalState(ptyId).then((screen) =>
+            current() ? (screen?.lines.join('\n') ?? null) : undefined
           )
-        : null,
+        : null
+    },
     resolve: (waiter, result) => this.terminalWaiters.resolve(waiter, result)
   })
 

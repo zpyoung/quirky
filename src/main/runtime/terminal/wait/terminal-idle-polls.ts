@@ -54,8 +54,8 @@ type RuntimeTerminalIdlePollDependencies = TuiIdleEvidenceSource & {
   getForegroundProcess(ptyId: string): Promise<string | null> | null
   /** Whether the pane's running command has painted anything of its own. */
   hasCommandPainted(ptyId: string): boolean
-  /** The pane's rendered viewport, or null when the runtime holds no screen model for it. */
-  readVisibleScreen(ptyId: string): Promise<string | null> | null
+  /** Null without a screen; undefined when the asynchronous proof went stale. */
+  readVisibleScreen(ptyId: string): Promise<string | null | undefined> | null
   resolve(waiter: TerminalWaiter, result: RuntimeTerminalWait): void
 }
 
@@ -162,36 +162,37 @@ export class RuntimeTerminalIdlePolls {
     }
     let startedForegroundPoll = false
     try {
-      const sample = this.sample(entry)
-      const { verdict, ptyId } = sample
-      if (verdict.kind === 'blocked') {
-        this.settle(entry, sample.blocked(verdict.reason))
+      let sample = this.sample(entry)
+      const { ptyId } = sample
+      if (this.settleConclusive(entry, sample)) {
         return
       }
-      // Why strong ready outranks the screen: the detector is not scoped to a region, so dialog
-      // wording anywhere on a finished agent's screen would otherwise read as blocked.
-      if (verdict.kind === 'ready-strong') {
-        this.settle(entry, sample.ready())
-        return
-      }
-      this.armRecheck(entry, verdict)
-      // Why no screen read while working: its output can quote dialog wording (a diff of this
-      // detector), and the dialogs only the screen shows are start-up ones, painted before any title.
-      if (verdict.kind === 'working' || entry.screenReadInFlight) {
+      this.armRecheck(entry, sample.verdict)
+      if (sample.verdict.kind === 'working' || entry.screenReadInFlight) {
         return
       }
       const screenRead = this.readScreenBlockedReason(entry, ptyId)
       // Why await only a real read: a pane with no screen model keeps its tick synchronous.
       const screenBlockedReason = screenRead ? await screenRead : null
-      if (!this.entries.has(entry)) {
+      if (!this.entries.has(entry) || screenBlockedReason === undefined) {
         return
+      }
+      if (screenRead) {
+        sample = this.sample(entry)
+        if (this.settleConclusive(entry, sample) || sample.verdict.kind === 'working') {
+          return
+        }
       }
       if (screenBlockedReason) {
         this.settle(entry, sample.blocked(screenBlockedReason))
         return
       }
+      const { verdict } = sample
       if (verdict.kind === 'ready-weak') {
         this.settle(entry, sample.ready())
+        return
+      }
+      if (verdict.kind !== 'pending') {
         return
       }
       const lane = verdict.quietForeground
@@ -205,8 +206,17 @@ export class RuntimeTerminalIdlePolls {
         entry.foregroundPollInFlight = true
         startedForegroundPoll = true
         const foreground = await foregroundRead
-        if (foreground && !isShellProcess(foreground) && sample.isQuiet(lane)) {
-          this.settle(entry, sample.ready())
+        if (!foreground || !this.entries.has(entry) || isShellProcess(foreground)) {
+          return
+        }
+        const latest = this.sample(entry)
+        if (
+          !this.settleConclusive(entry, latest) &&
+          latest.verdict.kind === 'pending' &&
+          latest.verdict.quietForeground === lane &&
+          latest.isQuiet(lane)
+        ) {
+          this.settle(entry, latest.ready())
         }
       }
     } catch {
@@ -218,19 +228,33 @@ export class RuntimeTerminalIdlePolls {
     }
   }
 
+  private settleConclusive(entry: IdlePollEntry, sample: IdlePollSample): boolean {
+    if (sample.verdict.kind === 'blocked') {
+      this.settle(entry, sample.blocked(sample.verdict.reason))
+      return true
+    }
+    if (sample.verdict.kind === 'ready-strong') {
+      this.settle(entry, sample.ready())
+      return true
+    }
+    return false
+  }
+
   /** Why the screen too: a dialog that parks the cursor above its own options (Claude's
    *  workspace trust) loses those rows from the line tail; the rendered screen still has them. */
   private readScreenBlockedReason(
     entry: IdlePollEntry,
     ptyId: string
-  ): Promise<RuntimeTerminalWaitBlockedReason | null> | null {
+  ): Promise<RuntimeTerminalWaitBlockedReason | null | undefined> | null {
     const screenRead = this.deps.readVisibleScreen(ptyId)
     if (!screenRead) {
       return null
     }
     entry.screenReadInFlight = true
     return screenRead
-      .then((screen) => (screen ? detectTerminalWaitBlockedReason(screen) : null))
+      .then((screen) =>
+        screen === undefined ? undefined : screen ? detectTerminalWaitBlockedReason(screen) : null
+      )
       .finally(() => {
         entry.screenReadInFlight = false
       })

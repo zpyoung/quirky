@@ -85,6 +85,47 @@ describe('RuntimeTerminalIdlePolls timer budget', () => {
     expect(ready).toHaveLength(1)
   })
 
+  it.each(['foreground', 'screen'] as const)(
+    'does not use an in-flight %s read to settle a newer working turn',
+    async (proof) => {
+      let finishRead!: (value: string) => void
+      const heldRead = new Promise<string>((resolve) => {
+        finishRead = resolve
+      })
+      const readPendingProof = vi.fn(() => heldRead)
+      const resolved = vi.fn()
+      let turnStartedAt: number | null = null
+      const polls = new RuntimeTerminalIdlePolls({
+        intervalMs: INTERVAL_MS,
+        quiescenceMs: 1500,
+        getForegroundProcess: proof === 'foreground' ? readPendingProof : () => null,
+        hasCommandPainted: () => true,
+        getAdoptedPtyIdleStatus: () => null,
+        getPaneAgent: () => null,
+        getFirstPartyAgentStatus: () =>
+          turnStartedAt !== null ? { state: 'working', updatedAt: turnStartedAt } : null,
+        readScreenLines: () => null,
+        readVisibleScreen: proof === 'screen' ? readPendingProof : () => null,
+        resolve: resolved
+      })
+      const waiter = makeWaiter('next-turn')
+      polls.start(
+        waiter,
+        makePty(waiter.ptyId, {
+          lastAgentStatus: proof === 'screen' ? 'idle' : null,
+          lastOutputAt: Date.now() - 10_000
+        })
+      )
+      await vi.advanceTimersByTimeAsync(INTERVAL_MS)
+      expect(readPendingProof).toHaveBeenCalledOnce()
+      turnStartedAt = Date.now()
+      finishRead(proof === 'foreground' ? 'vim' : '')
+      await vi.advanceTimersByTimeAsync(0)
+      expect(resolved).not.toHaveBeenCalled()
+      waiter.cancelIdlePoll?.()
+    }
+  )
+
   it('allocates one interval for 20 concurrent waiters and still resolves them on the first tick', () => {
     const resolved: { handle: string; result: RuntimeTerminalWait }[] = []
     const polls = new RuntimeTerminalIdlePolls({

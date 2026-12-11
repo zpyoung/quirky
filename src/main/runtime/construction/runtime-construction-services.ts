@@ -52,6 +52,8 @@ export abstract class RuntimeConstructionServices {
   abstract notifyWorktreesChanged(repoId: string, options?: { invalidateGitScans?: boolean }): void
   protected abstract notifyReposChanged(): void
   protected abstract isPtyKnownExited(ptyId: string): boolean
+  protected abstract getPtyLifecycleGeneration(ptyId: string): number
+  abstract getPtyOutputSequence(ptyId: string): number
 
   abstract getPtyLivenessVerdict(
     ...args: Calls.GetPtyLivenessVerdictArgs
