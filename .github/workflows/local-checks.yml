@@ -23,6 +23,7 @@ on:
             contracts,
             regressions,
             macos-contracts,
+            workspace-setup-grants,
             e2e-types,
             lint-ratchets,
             oxlint-upgrade,
@@ -131,6 +132,32 @@ jobs:
           src/renderer/src/runtime/web-runtime-session-browser-create-staged-focus.test.ts
           src/renderer/src/runtime/web-runtime-session-browser-create-staged-hosting-intent.test.ts
           src/renderer/src/runtime/web-runtime-session-browser-placement-staleness.test.ts
+
+  workspace-setup-grants:
+    if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'workspace-setup-grants'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+          cache-pnpm-store: 'false'
+          persist-native-cache: 'false'
+      - name: Check workspace setup grants and worker authority
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose
+          src/cli/runtime/runtime-source-fence.test.ts
+          src/main/created-worktree-setup-trust.test.ts
+          src/main/runtime/runtime-local-worktree-setup.test.ts
+          src/main/runtime/rpc/methods/client-ui-pairing-local-fields.test.ts
+          src/main/runtime/rpc/methods/orchestration/federation/federated-worker-agent-launch.test.ts
+          src/main/runtime/rpc/methods/orchestration/federation/federation.test.ts
+          src/main/runtime/rpc/methods/orchestration/worker/composed-workers.test.ts
+          src/main/runtime/rpc/methods/orchestration/worker/worker-worktree-creation.test.ts
+          src/main/runtime/structured-chat-worker-helpers.test.ts
 
   macos-contracts:
     if: inputs.diagnostics == 'macos-contracts'

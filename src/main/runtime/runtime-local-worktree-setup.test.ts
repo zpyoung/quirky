@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { QuirkyHooks } from '../../shared/quirky-yaml-hook-types'
 import type { Repo } from '../../shared/repo-types'
 import { getDefaultRepoHookSettings } from '../../shared/constants'
 import type { RuntimeManagedWorktreeCreateArgs } from './runtime-managed-worktree-create-types'
@@ -7,10 +8,13 @@ import type { RuntimeManagedWorktreeCreateArgs } from './runtime-managed-worktre
 const setupCommand = 'pnpm install'
 const approvedSetupHash = createHash('sha256').update(setupCommand).digest('hex')
 
-const runResolvedHook = vi.hoisted(() => vi.fn())
+const { loadHooks, runResolvedHook } = vi.hoisted(() => ({
+  loadHooks: vi.fn<() => QuirkyHooks>(),
+  runResolvedHook: vi.fn()
+}))
 
 vi.mock('../hooks', () => ({
-  loadHooks: () => ({ scripts: { setup: setupCommand } }),
+  loadHooks,
   runResolvedHook
 }))
 
@@ -26,11 +30,12 @@ const askRepo: Repo = {
 }
 
 function prepare(
-  request: Pick<RuntimeManagedWorktreeCreateArgs, 'setupDecision' | 'approvedSetupHash'> = {}
+  request: Pick<RuntimeManagedWorktreeCreateArgs, 'setupDecision' | 'approvedSetupHash'> = {},
+  repo = askRepo
 ) {
   return prepareRuntimeLocalWorktreeSetup({
     request: { repoSelector: 'repo-1', name: 'app', ...request },
-    repo: askRepo,
+    repo,
     worktreePath: '/worktrees/app',
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: settings are read only by the setup runner, which this in-process path never builds.
     settings: {} as never,
@@ -42,6 +47,7 @@ function prepare(
 describe('runtime create setup for a hook the new branch added', () => {
   beforeEach(() => {
     vi.resetAllMocks()
+    loadHooks.mockReturnValue({ scripts: { setup: setupCommand } })
     runResolvedHook.mockResolvedValue({ success: true, output: '' })
   })
 
@@ -70,6 +76,32 @@ describe('runtime create setup for a hook the new branch added', () => {
       scriptContent: setupCommand
     })
     expect(result.shouldRunSetup).toBe(false)
+    expect(runResolvedHook).not.toHaveBeenCalled()
+  })
+
+  it('does not run the hook or default-tab commands on explicit skip even with an exact approval', async () => {
+    const hooks = {
+      scripts: { setup: setupCommand },
+      defaultTabs: [{ title: 'Shell' }, { title: 'Dev', command: 'pnpm dev' }]
+    }
+    loadHooks.mockReturnValue(hooks)
+    const hash = createHash('sha256')
+      .update(`${setupCommand}\n\n# defaultTabs[2] Dev\npnpm dev`)
+      .digest('hex')
+    const result = await prepare(
+      { setupDecision: 'skip', approvedSetupHash: hash },
+      {
+        ...askRepo,
+        hookSettings: { ...getDefaultRepoHookSettings(), setupRunPolicy: 'run-by-default' }
+      }
+    )
+
+    expect(result).toMatchObject({
+      effectiveDecision: 'skip',
+      hookFound: true,
+      shouldRunSetup: false,
+      defaultTabs: { runCommands: false, tabs: hooks.defaultTabs }
+    })
     expect(runResolvedHook).not.toHaveBeenCalled()
   })
 

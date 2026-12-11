@@ -244,28 +244,46 @@ describe('orchestration federation', () => {
     expect(workerRuntime.sendTerminalAgentPrompt).toHaveBeenCalledOnce()
   })
 
-  it('refuses to provision setup on a v1 worker host but still allows explicit skip', async () => {
-    workerCapabilities = [
-      ...workerCapabilities.filter(
+  it.each([
+    { peer: 'a pre-approval host', olderCapability: undefined },
+    { peer: 'a v1 approval host', olderCapability: 'orchestration.worker-setup-approval.v1' }
+  ])(
+    'refuses setup on $peer but carries explicit skip without a grant',
+    async ({ olderCapability }) => {
+      workerCapabilities = workerCapabilities.filter(
         (capability) => capability !== ORCHESTRATION_WORKER_SETUP_APPROVAL_RUNTIME_CAPABILITY
-      ),
-      'orchestration.worker-setup-approval.v1'
-    ]
-    const task = createHomeTask()
-    await expect(
-      homeDispatcher.dispatch(startRequest(task.id, { setup: 'run' }))
-    ).resolves.toMatchObject({
-      ok: false,
-      error: { code: 'capability_unsupported' }
-    })
-    expect(workerRuntime.createManagedWorktree).not.toHaveBeenCalled()
-    await expect(
-      homeDispatcher.dispatch({
-        ...startRequest(task.id, { setup: 'skip' }),
-        orchestrationRequestId: 'request_windows_worker_without_setup'
+      )
+      if (olderCapability) {
+        workerCapabilities.push(olderCapability)
+      }
+      const call = vi.spyOn(homeRuntime, 'callOrchestrationWorkerServer')
+      const task = createHomeTask()
+      await expect(
+        homeDispatcher.dispatch(startRequest(task.id, { setup: 'run' }))
+      ).resolves.toMatchObject({
+        ok: false,
+        error: { code: 'capability_unsupported' }
       })
-    ).resolves.toMatchObject({ ok: true, result: { setup: { effective: 'skip' } } })
-  })
+      expect(workerRuntime.createManagedWorktree).not.toHaveBeenCalled()
+      await expect(
+        homeDispatcher.dispatch({
+          ...startRequest(task.id, { setup: 'skip' }),
+          orchestrationRequestId: 'request_windows_worker_without_setup'
+        })
+      ).resolves.toMatchObject({
+        ok: true,
+        result: { state: 'ready', setup: { effective: 'skip', source: 'explicit_request' } }
+      })
+      const attach = call.mock.calls.find(
+        ([, method]) => method === 'orchestration.federationAttachStart'
+      )
+      expect(attach?.[2]).toMatchObject({ setup: 'skip', setupSource: 'explicit_request' })
+      expect(attach?.[2]).not.toHaveProperty('approvedSetupHash')
+      expect(workerRuntime.createManagedWorktree).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ setupDecision: 'skip', runHooks: false })
+      )
+    }
+  )
 
   it('does not send setup to a different runtime incarnation after capability discovery', async () => {
     const task = createHomeTask()
