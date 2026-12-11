@@ -38,6 +38,7 @@ vi.mock('./host-credential-cleanup', () => ({
 }))
 
 import {
+  cacheAuthenticatedDirectEndpoint,
   loadHostCatalog,
   loadHosts,
   removeHost,
@@ -98,6 +99,31 @@ describe('host-store list mutations', () => {
     secureStoreMock.getItemAsync.mockImplementation(async (key: string) =>
       key.endsWith(HOST_ONE.id) || key.endsWith(HOST_TWO.id) ? `token-${key.at(-1)}` : null
     )
+  })
+
+  it('remembers a host-authenticated fallback without changing the configured address', async () => {
+    const host = {
+      ...HOST_ONE,
+      endpoint: 'ws://192.168.0.1:6768',
+      deviceToken: 'token-1',
+      followDirectAddress: true as const
+    }
+    await savePairedHost(host)
+    const fallback = 'ws://192.168.0.2:6768'
+    await cacheAuthenticatedDirectEndpoint(host, fallback)
+    expect((await loadHosts()).find(({ id }) => id === host.id)).toMatchObject({
+      endpoint: host.endpoint,
+      publicKeyB64: host.publicKeyB64,
+      cachedDirectEndpoint: fallback
+    })
+
+    const manual = 'wss://my-host.example/pair'
+    await updateHostNameAndEndpoint(host.id, { endpoint: manual })
+    await cacheAuthenticatedDirectEndpoint(host, fallback)
+    const edited = (await loadHosts()).find(({ id }) => id === host.id)
+    expect(edited?.endpoint).toBe(manual)
+    expect(edited?.followDirectAddress).toBeUndefined()
+    expect(edited?.cachedDirectEndpoint).toBeUndefined()
   })
 
   it('resolves an existing host by pinned key with one durable read', async () => {

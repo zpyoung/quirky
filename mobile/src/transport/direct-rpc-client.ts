@@ -1,4 +1,5 @@
 import { isTailscaleEndpoint } from '../../../src/shared/remote-runtime-tailscale-hint'
+import { compatibleMobileDirectEndpoint } from '../../../src/shared/mobile-direct-address'
 import type { ConnectOptions, RpcClient, SendRequestOptions } from './rpc-client'
 import { DirectConnectionLog } from './direct-connection-log'
 import { AUTH_REJECTED, RpcClientAuthenticationRetry } from './rpc-client-authentication-retry'
@@ -46,6 +47,9 @@ export class DirectRpcClient implements RpcClient {
   private livenessSession: RpcClientSocketSession | null = null
   private clientHostedBrowserRows = false
   private lastNetworkChangeRedialAt: number | null = null
+  private cachedDirectEndpoint: string | undefined
+  private lastDialEndpoint: string | undefined
+  private addressProbeId: string | undefined
 
   constructor(
     private readonly endpoint: string,
@@ -54,6 +58,10 @@ export class DirectRpcClient implements RpcClient {
     private readonly options: ConnectOptions
   ) {
     this.connectionLog = new DirectConnectionLog(endpoint, options.onLog)
+    const cachedEndpoint = options.directAddress?.cachedEndpoint
+    if (cachedEndpoint && compatibleMobileDirectEndpoint(endpoint, cachedEndpoint)) {
+      this.cachedDirectEndpoint = cachedEndpoint
+    }
     this.reconnect = new RpcClientReconnectSchedule({
       openConnection: () => this.openConnection(),
       rejectConnectWaiters: (reason) => this.connectionState.rejectWaiters(reason),
@@ -88,7 +96,6 @@ export class DirectRpcClient implements RpcClient {
       onTimeout: this.connectionLog.livenessTimeout
     })
     this.socketFactory = new RpcClientSocketFactory({
-      endpoint,
       deviceToken,
       serverPublicKeyB64,
       getCurrentSocket: () => this.socketSession?.socket ?? null,
@@ -269,7 +276,13 @@ export class DirectRpcClient implements RpcClient {
       return
     }
     this.connectionState.publish('connecting')
-    this.socketSession = this.socketFactory.open()
+    this.addressProbeId = undefined
+    const next =
+      this.lastDialEndpoint === this.endpoint
+        ? (this.cachedDirectEndpoint ?? this.endpoint)
+        : this.endpoint
+    this.lastDialEndpoint = next
+    this.socketSession = this.socketFactory.open(next)
   }
 
   private handleAuthenticated(session: RpcClientSocketSession): void {
@@ -288,6 +301,9 @@ export class DirectRpcClient implements RpcClient {
         this.connectionState.publish('connected')
         this.connectionLog.connected()
         this.streams.replayAfterAuthentication()
+        if (this.options.directAddress) {
+          this.liveness.probeNow(session)
+        }
       },
       onFailure: () => this.socketClose.forceClose(session)
     })
@@ -295,6 +311,10 @@ export class DirectRpcClient implements RpcClient {
 
   private handleRpcResponse(response: RpcResponse): void {
     if (response.id.startsWith(LIVENESS_REQUEST_ID_PREFIX)) {
+      if (this.addressProbeId === response.id) {
+        this.addressProbeId = undefined
+        this.recordAdvertisedAddress(response)
+      }
       return
     }
     if (!response.ok && response.error.code === 'unauthorized') {
@@ -350,10 +370,41 @@ export class DirectRpcClient implements RpcClient {
     if (this.getState() !== 'connected') {
       return false
     }
-    return this.sendFrame({
-      id: `${LIVENESS_REQUEST_ID_PREFIX}${this.nextId()}`,
-      method: 'status.get'
-    })
+    const id = `${LIVENESS_REQUEST_ID_PREFIX}${this.nextId()}`
+    const sent = this.sendFrame({ id, method: 'status.get' })
+    if (sent && this.options.directAddress) {
+      this.addressProbeId = id
+    }
+    return sent
+  }
+
+  private recordAdvertisedAddress(response: RpcResponse): void {
+    const options = this.options.directAddress
+    if (
+      !options ||
+      !this.socketSession?.isAuthenticatedV2() ||
+      this.getState() !== 'connected' ||
+      !response.ok ||
+      typeof response.result !== 'object' ||
+      response.result === null ||
+      !('directAddresses' in response.result)
+    ) {
+      return
+    }
+    const addresses: unknown = response.result.directAddresses
+    if (!Array.isArray(addresses) || addresses.length > 8) {
+      return
+    }
+    const candidate = addresses.find(
+      (value): value is string =>
+        typeof value === 'string' &&
+        value !== this.endpoint &&
+        compatibleMobileDirectEndpoint(this.endpoint, value)
+    )
+    if (this.cachedDirectEndpoint !== candidate) {
+      this.cachedDirectEndpoint = candidate
+      options.record(candidate)
+    }
   }
 
   private waitForConnected(timeoutMs?: number): Promise<void> {

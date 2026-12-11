@@ -42,6 +42,7 @@ import {
   CURSOR_HERMES_CHAT_CAPABILITY,
   KIMI_COPILOT_CHAT_CAPABILITY
 } from '../../../src/shared/structured-agent-session-surface-capabilities'
+import { MOBILE_DIRECT_ADDRESS_CAPABILITY } from '../../../src/shared/mobile-direct-address'
 
 export const MOBILE_RUNTIME_CLIENT_CAPABILITIES = remoteRuntimeClientCapabilities([
   STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY,
@@ -89,7 +90,8 @@ export const MOBILE_RUNTIME_CLIENT_CAPABILITIES = remoteRuntimeClientCapabilitie
   // It also docks a chat's pane-less ask in its workspace, so the host may register one with no desktop open.
   ASK_WORKTREE_SURFACE_CLIENT_CAPABILITY,
   // The avatar's verified hold card shows the exact request, so the host accepts this phone's Approve.
-  AVATAR_VERIFIED_HOLD_CAPABILITY
+  AVATAR_VERIFIED_HOLD_CAPABILITY,
+  MOBILE_DIRECT_ADDRESS_CAPABILITY
 ])
 
 export const MOBILE_RUNTIME_CLIENT_CAPABILITY_UPDATE_METHOD =

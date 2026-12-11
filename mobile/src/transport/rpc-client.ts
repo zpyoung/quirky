@@ -65,6 +65,10 @@ export type RpcClient = UnvalidatedRpcRequestPort & {
 export type ConnectOptions = {
   onStateChange?: (state: ConnectionState) => void
   onLog?: ConnectionLogSink
+  directAddress?: {
+    cachedEndpoint?: string
+    record: (endpoint: string | undefined) => void
+  }
 }
 
 export function connect(

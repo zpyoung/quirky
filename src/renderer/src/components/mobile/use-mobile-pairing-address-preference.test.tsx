@@ -71,6 +71,7 @@ describe('useMobilePairingAddressPreference', () => {
     expect(result.current.selectedAddress).toBe(OTHER.address)
     expect(onSelectionInvalidated).toHaveBeenCalledExactlyOnceWith({
       address: OTHER.address,
+      useDefaultAddress: true,
       source: 'refresh'
     })
   })
@@ -84,6 +85,7 @@ describe('useMobilePairingAddressPreference', () => {
     expect(result.current.selectedAddress).toBeUndefined()
     expect(onSelectionInvalidated).toHaveBeenCalledExactlyOnceWith({
       address: undefined,
+      useDefaultAddress: true,
       source: 'refresh'
     })
   })
@@ -99,6 +101,7 @@ describe('useMobilePairingAddressPreference', () => {
     expect(result.current.selectedAddress).toBeUndefined()
     expect(onSelectionInvalidated).toHaveBeenCalledExactlyOnceWith({
       address: undefined,
+      useDefaultAddress: true,
       source: 'refresh'
     })
   })
@@ -115,6 +118,18 @@ describe('useMobilePairingAddressPreference', () => {
     expect(result.current.selectedAddressIsCustom).toBe(false)
     expect(onSelectionInvalidated).toHaveBeenCalledExactlyOnceWith({
       address: BRIDGE.address,
+      useDefaultAddress: false,
+      source: 'user'
+    })
+  })
+
+  it('stops automatic following when the user chooses the current default explicitly', () => {
+    const { result, onSelectionInvalidated } = renderPreference([LAN])
+    act(() => result.current.selectAddressAfterRefresh([LAN]))
+    act(() => result.current.selectAddress(LAN.address))
+    expect(onSelectionInvalidated).toHaveBeenCalledExactlyOnceWith({
+      address: LAN.address,
+      useDefaultAddress: false,
       source: 'user'
     })
   })

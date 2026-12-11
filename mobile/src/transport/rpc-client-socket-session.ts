@@ -86,6 +86,10 @@ export class RpcClientSocketSession {
     return false
   }
 
+  isAuthenticatedV2(): boolean {
+    return this.authenticated && this.framingKind === 'v2'
+  }
+
   close(): void {
     this.socket.close()
   }

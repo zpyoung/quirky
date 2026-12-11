@@ -1,4 +1,5 @@
 import { HostProfileSchema } from './types'
+import { compatibleMobileDirectEndpoint } from '../../../src/shared/mobile-direct-address'
 import type { HostCatalogEntry, HostProfile, StoredHostProfile } from './types'
 import { getNextHostNameFromHosts } from './host-names'
 import { mergeHostNameIdentity, withPersonalName } from './host-name-identity'
@@ -237,13 +238,44 @@ export async function updateHostNameAndEndpoint(
     }
     let updated: StoredHostProfile = {
       ...hosts[index]!,
-      ...(updates.endpoint !== undefined ? { endpoint: updates.endpoint } : {})
+      ...(updates.endpoint !== undefined
+        ? {
+            endpoint: updates.endpoint,
+            followDirectAddress: undefined,
+            cachedDirectEndpoint: undefined
+          }
+        : {})
     }
     if (updates.personalName !== undefined) {
       updated = withPersonalName(updated, updates.personalName, hosts)
     }
     const next = hosts.slice()
     next[index] = updated
+    return next
+  })
+}
+
+export async function cacheAuthenticatedDirectEndpoint(
+  host: HostProfile,
+  candidate: string | undefined
+): Promise<void> {
+  if (candidate !== undefined && !compatibleMobileDirectEndpoint(host.endpoint, candidate)) {
+    return
+  }
+  await mutateStoredHosts((hosts) => {
+    const index = hosts.findIndex(({ id }) => id === host.id)
+    const saved = hosts[index]
+    if (
+      !saved?.followDirectAddress ||
+      saved.endpoint !== host.endpoint ||
+      saved.publicKeyB64 !== host.publicKeyB64 ||
+      tokenCache.get(host.id) !== host.deviceToken ||
+      saved.cachedDirectEndpoint === candidate
+    ) {
+      return hosts
+    }
+    const next = hosts.slice()
+    next[index] = { ...saved, cachedDirectEndpoint: candidate }
     return next
   })
 }

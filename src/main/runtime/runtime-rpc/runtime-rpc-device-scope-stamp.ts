@@ -1,15 +1,25 @@
 import type { RpcResponse } from '../rpc/core'
 import type { DeviceScope } from '../device-registry'
 
-// Why: status.get has no per-connection context in the dispatcher, so stamp the scope here at the transport boundary.
-export function injectDeviceScope(response: string, scope: DeviceScope): string {
+// Why: the dispatcher does not know the authenticated WebSocket or its listener.
+export function injectDeviceScope(
+  response: string,
+  scope: DeviceScope,
+  directAddresses?: string[]
+): string {
   try {
     const parsed = JSON.parse(response) as RpcResponse
     if (parsed.ok !== true || typeof parsed.result !== 'object' || parsed.result === null) {
       return response
     }
-    ;(parsed.result as Record<string, unknown>).deviceScope = scope
-    return JSON.stringify(parsed)
+    return JSON.stringify({
+      ...parsed,
+      result: {
+        ...parsed.result,
+        deviceScope: scope,
+        ...(directAddresses ? { directAddresses } : {})
+      }
+    })
   } catch {
     return response
   }

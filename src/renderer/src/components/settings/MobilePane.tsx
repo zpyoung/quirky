@@ -84,6 +84,7 @@ export function MobilePane(): React.JSX.Element {
   const {
     selectedAddress,
     selectedAddressIsCustom,
+    useDefaultAddress,
     customAddresses,
     selectAddress: handleSelectedAddressChange,
     selectCustomAddress: handleCustomAddressSelect,
@@ -144,6 +145,7 @@ export function MobilePane(): React.JSX.Element {
       try {
         const result = await window.api.mobile.getPairingQR({
           ...(selectedAddress ? { address: selectedAddress } : {}),
+          ...(selectedAddress && useDefaultAddress ? { useDefaultAddress: true } : {}),
           ...(opts.rotate || rotateNextQr ? { rotate: true } : {})
         })
         // Why: an address change bumps the epoch. A response for a superseded
@@ -197,7 +199,14 @@ export function MobilePane(): React.JSX.Element {
         }
       }
     },
-    [clearCodeCopiedResetTimer, loadDevices, mountedRef, rotateNextQr, selectedAddress]
+    [
+      clearCodeCopiedResetTimer,
+      loadDevices,
+      mountedRef,
+      rotateNextQr,
+      selectedAddress,
+      useDefaultAddress
+    ]
   )
 
   useEffect(() => {

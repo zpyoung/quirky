@@ -6,7 +6,11 @@ export type MobileApi = {
   listNetworkInterfaces: () => Promise<{
     interfaces: { name: string; address: string; hasDefaultRoute?: boolean }[]
   }>
-  getPairingQR: (args?: { address?: string; rotate?: boolean }) => Promise<
+  getPairingQR: (args?: {
+    address?: string
+    rotate?: boolean
+    useDefaultAddress?: boolean
+  }) => Promise<
     | {
         available: false
         reason?: string

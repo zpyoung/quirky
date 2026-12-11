@@ -104,6 +104,8 @@ export type HostProfile = {
   lastKnownMachineName?: string
   lastKnownHostPlatform?: NodeJS.Platform
   endpoint: string
+  followDirectAddress?: true
+  cachedDirectEndpoint?: string
   deviceToken: string
   publicKeyB64: string
   lastConnected: number
@@ -128,11 +130,17 @@ const hostNameIdentityFields = {
   ).optional()
 }
 
+const directAddressFields = {
+  followDirectAddress: z.literal(true).optional().catch(undefined),
+  cachedDirectEndpoint: z.string().max(28).optional().catch(undefined)
+}
+
 export const HostProfileSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
   ...hostNameIdentityFields,
   endpoint: z.string().min(1),
+  ...directAddressFields,
   deviceToken: z.string().min(1),
   publicKeyB64: z.string().min(1),
   lastConnected: z.number().finite()
@@ -146,6 +154,7 @@ export const StoredHostProfileSchema = z.object({
   name: z.string().min(1),
   ...hostNameIdentityFields,
   endpoint: z.string().min(1),
+  ...directAddressFields,
   publicKeyB64: z.string().min(1),
   lastConnected: z.number().finite()
 })

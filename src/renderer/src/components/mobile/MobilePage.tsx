@@ -41,6 +41,7 @@ export default function MobilePage(): React.JSX.Element {
   const {
     selectedAddress,
     selectedAddressIsCustom,
+    useDefaultAddress,
     customAddresses,
     selectAddress: handleAddressChange,
     selectCustomAddress: handleCustomAddressSelect,
@@ -85,6 +86,7 @@ export default function MobilePage(): React.JSX.Element {
 
   const { generatePairing } = useMobilePairingGeneration({
     selectedAddress,
+    useDefaultAddress,
     mountedRef,
     hasGeneratedRef,
     pairingRequestIdRef,
@@ -96,14 +98,14 @@ export default function MobilePage(): React.JSX.Element {
     setPairLoading
   })
   useLayoutEffect(() => {
-    pairingAddressChangeRef.current = ({ address, source }) => {
+    pairingAddressChangeRef.current = ({ address, source, useDefaultAddress }) => {
       if (source === 'user') {
-        void generatePairing(true, address ?? '')
+        void generatePairing(true, { address, useDefaultAddress })
         return
       }
       if (source === 'refresh') {
         if (hasGeneratedRef.current) {
-          void generatePairing(true, address)
+          void generatePairing(true, { address, useDefaultAddress })
         }
         return
       }
@@ -116,7 +118,7 @@ export default function MobilePage(): React.JSX.Element {
       setPairingQrError(false)
       setPairLoading(false)
       if (shouldRegenerate) {
-        void generatePairing(true, address ?? '')
+        void generatePairing(true, { address, useDefaultAddress })
       }
     }
   }, [generatePairing, pairLoading])

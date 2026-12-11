@@ -2,11 +2,13 @@ import { useCallback } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 
+type PairingAddress = { address: string | undefined; useDefaultAddress: boolean }
 type MutableRef<T> = { current: T }
 
 /** Mints (or rotates) the LAN pairing QR. */
 export function useMobilePairingGeneration(params: {
   selectedAddress: string | undefined
+  useDefaultAddress: boolean
   mountedRef: MutableRef<boolean>
   hasGeneratedRef: MutableRef<boolean>
   pairingRequestIdRef: MutableRef<number>
@@ -17,10 +19,11 @@ export function useMobilePairingGeneration(params: {
   setPairingQrError: (value: boolean) => void
   setPairLoading: (value: boolean) => void
 }): {
-  generatePairing: (rotate: boolean, addressOverride?: string) => Promise<void>
+  generatePairing: (rotate: boolean, addressOverride?: PairingAddress) => Promise<void>
 } {
   const {
     selectedAddress,
+    useDefaultAddress,
     mountedRef,
     hasGeneratedRef,
     pairingRequestIdRef,
@@ -33,16 +36,20 @@ export function useMobilePairingGeneration(params: {
   } = params
 
   const generatePairing = useCallback(
-    async (rotate: boolean, addressOverride?: string) => {
+    async (rotate: boolean, addressOverride?: PairingAddress) => {
       const requestId = ++pairingRequestIdRef.current
       hasGeneratedRef.current = true
       if (mountedRef.current) {
         setPairLoading(true)
       }
       try {
-        const address = addressOverride ?? selectedAddress
+        const { address, useDefaultAddress: automatic } = addressOverride ?? {
+          address: selectedAddress,
+          useDefaultAddress
+        }
         const result = await window.api.mobile.getPairingQR({
           ...(address ? { address } : {}),
+          ...(address && automatic ? { useDefaultAddress: true } : {}),
           ...(rotate ? { rotate: true } : {})
         })
         if (requestId !== pairingRequestIdRef.current) {
@@ -99,6 +106,7 @@ export function useMobilePairingGeneration(params: {
       mountedRef,
       pairingRequestIdRef,
       selectedAddress,
+      useDefaultAddress,
       setPairLoading,
       setPairQrDataUrl,
       setPairQrSize,

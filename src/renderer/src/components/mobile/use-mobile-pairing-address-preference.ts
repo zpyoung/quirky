@@ -19,6 +19,7 @@ function haveSameAddresses(left: readonly string[], right: readonly string[]): b
 
 export type MobilePairingAddressChange = {
   address: string | undefined
+  useDefaultAddress: boolean
   source: 'external' | 'refresh' | 'user'
 }
 
@@ -28,6 +29,7 @@ export function useMobilePairingAddressPreference(args: {
 }): {
   selectedAddress: string | undefined
   selectedAddressIsCustom: boolean
+  useDefaultAddress: boolean
   customAddresses: readonly string[]
   selectAddress: (address: string) => void
   selectCustomAddress: (address: string) => void
@@ -42,6 +44,7 @@ export function useMobilePairingAddressPreference(args: {
   const [selectedAddressIsCustom, setSelectedAddressIsCustom] = useState(
     savedCustomAddress !== undefined
   )
+  const [useDefaultAddress, setUseDefaultAddress] = useState(savedCustomAddress === undefined)
   const [customAddresses, setCustomAddresses] = useState(savedCustomAddresses)
   const selectedAddressRef = useRef(selectedAddress)
   const selectedAddressIsManualRef = useRef(savedCustomAddress !== undefined)
@@ -69,8 +72,9 @@ export function useMobilePairingAddressPreference(args: {
       selectedAddressWasExplicitlySelectedRef.current = false
       setSelectedAddress(nextAddress)
       setSelectedAddressIsCustom(false)
+      setUseDefaultAddress(true)
       if (hadSelection) {
-        onSelectionInvalidated({ address: nextAddress, source: 'refresh' })
+        onSelectionInvalidated({ address: nextAddress, source: 'refresh', useDefaultAddress: true })
       }
     },
     [onSelectionInvalidated]
@@ -91,6 +95,7 @@ export function useMobilePairingAddressPreference(args: {
       selectedAddressWasExplicitlySelectedRef.current = true
       setSelectedAddress(address)
       setSelectedAddressIsCustom(isManual)
+      setUseDefaultAddress(false)
       const customAddress = isManual ? address : undefined
       const pendingWrites = pendingCustomAddressWritesRef.current
       const effectiveCustomAddress =
@@ -112,9 +117,7 @@ export function useMobilePairingAddressPreference(args: {
           void updateSettings({ mobilePairingCustomAddress: null })
         }
       }
-      if (addressChanged) {
-        onSelectionInvalidated({ address, source: 'user' })
-      }
+      onSelectionInvalidated({ address, source: 'user', useDefaultAddress: false })
     },
     [onSelectionInvalidated, updateSettings]
   )
@@ -149,20 +152,18 @@ export function useMobilePairingAddressPreference(args: {
         return
       }
       const nextAddress = selectRefreshedNetworkAddress(undefined, networkInterfaces)
-      const addressChanged = selectedAddressRef.current !== nextAddress
       selectedAddressRef.current = nextAddress
       selectedAddressIsManualRef.current = false
       selectedAddressWasExplicitlySelectedRef.current = false
       setSelectedAddress(nextAddress)
       setSelectedAddressIsCustom(false)
+      setUseDefaultAddress(true)
       pendingCustomAddressWritesRef.current.push(undefined)
       void updateSettings({
         mobilePairingCustomAddress: null,
         mobilePairingCustomAddresses: nextCustomAddresses
       })
-      if (addressChanged) {
-        onSelectionInvalidated({ address: nextAddress, source: 'user' })
-      }
+      onSelectionInvalidated({ address: nextAddress, source: 'user', useDefaultAddress: true })
     },
     [networkInterfaces, onSelectionInvalidated, updateSettings]
   )
@@ -181,14 +182,21 @@ export function useMobilePairingAddressPreference(args: {
     pendingWrites.length = 0
     const nextAddress =
       savedCustomAddress ?? selectRefreshedNetworkAddress(undefined, networkInterfaces)
-    const addressChanged = selectedAddressRef.current !== nextAddress
+    const changed =
+      selectedAddressRef.current !== nextAddress ||
+      selectedAddressWasExplicitlySelectedRef.current !== (savedCustomAddress !== undefined)
     selectedAddressRef.current = nextAddress
     selectedAddressIsManualRef.current = savedCustomAddress !== undefined
     selectedAddressWasExplicitlySelectedRef.current = savedCustomAddress !== undefined
     setSelectedAddress(nextAddress)
     setSelectedAddressIsCustom(savedCustomAddress !== undefined)
-    if (addressChanged) {
-      onSelectionInvalidated({ address: nextAddress, source: 'external' })
+    setUseDefaultAddress(savedCustomAddress === undefined)
+    if (changed) {
+      onSelectionInvalidated({
+        address: nextAddress,
+        source: 'external',
+        useDefaultAddress: savedCustomAddress === undefined
+      })
     }
   }, [networkInterfaces, onSelectionInvalidated, savedCustomAddress])
 
@@ -206,6 +214,7 @@ export function useMobilePairingAddressPreference(args: {
   return {
     selectedAddress,
     selectedAddressIsCustom,
+    useDefaultAddress,
     customAddresses,
     selectAddress,
     selectCustomAddress,

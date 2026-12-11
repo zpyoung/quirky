@@ -25,6 +25,7 @@ export class RuntimeRpcMobilePairing extends RuntimeRpcPairing {
 
   async createMobilePairingOffer(args: {
     address?: string | null
+    followDirectAddress?: boolean
     name?: string
     rotate?: boolean
     offerTtlMs?: number

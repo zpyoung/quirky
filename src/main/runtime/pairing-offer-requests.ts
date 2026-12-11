@@ -27,6 +27,7 @@ export type PairingOfferServer = Pick<
 > & {
   createMobilePairingOffer(args: {
     address?: string | null
+    followDirectAddress?: boolean
     name?: string
     rotate?: boolean
     offerTtlMs?: number
@@ -59,6 +60,7 @@ export async function requestMobilePairingOffer(
   server: PairingOfferServer,
   args: {
     address?: string
+    useDefaultAddress?: boolean
     rotate?: boolean
     // Unset leaves the offer without an expiry, as headless serve/quirkyd mint.
     offerTtlMs?: number
@@ -66,13 +68,15 @@ export async function requestMobilePairingOffer(
   },
   lookup: DefaultRouteInterfaceLookup = getWindowsDefaultRouteInterfaceNames
 ): Promise<MobilePairingOffer> {
-  const ip = await pairingAddress(server, args.address, lookup)
+  const address = args.useDefaultAddress ? undefined : args.address
+  const ip = await pairingAddress(server, address, lookup)
   if (!ip) {
     return pairingUnavailable('invalid_advertised_endpoint', NO_PAIRING_ADDRESS_GUIDANCE)
   }
   // Why: reuse never-scanned tokens until explicit rotation; authenticated entries remain independent.
   return await server.createMobilePairingOffer({
     address: ip,
+    followDirectAddress: address === undefined,
     rotate: args.rotate,
     name: `Mobile ${new Date().toLocaleDateString()}`,
     offerTtlMs: args.offerTtlMs,

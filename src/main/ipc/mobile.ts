@@ -83,6 +83,7 @@ export function registerMobileHandlers(
       _event,
       args?: {
         address?: string
+        useDefaultAddress?: boolean
         rotate?: boolean
       }
     ) => {
@@ -93,6 +94,7 @@ export function registerMobileHandlers(
         rpcServer,
         {
           address: args?.address,
+          useDefaultAddress: args?.useDefaultAddress === true,
           rotate: args?.rotate,
           offerTtlMs: MOBILE_PAIRING_OFFER_TTL_MS
         },

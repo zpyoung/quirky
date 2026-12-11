@@ -32,7 +32,7 @@ vi.mock('../runtime/windows-default-route-interfaces', () => ({
   getWindowsDefaultRouteInterfaceNames: defaultRouteInterfaceNamesMock
 }))
 
-import { mkdtempSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { registerMobileHandlers } from './mobile'
@@ -40,6 +40,11 @@ import { NETWORK_EXPOSURE_FAILED_GUIDANCE } from '../runtime/network-exposure-gu
 import { createMobileRpcSurfaceRuntime } from '../runtime/runtime-rpc-mobile-method-allowlist-fixtures'
 import { QuirkyRuntimeRpcServer } from '../runtime/runtime-rpc'
 import { WebSocketTransport } from '../runtime/rpc/ws-transport'
+import { MOBILE_DIRECT_ADDRESS_CAPABILITY } from '../../shared/mobile-direct-address'
+import { pairedRuntimeConnectionFromOffer } from '../../shared/paired-runtime-connection'
+import { decodePairingOffer } from '../../shared/pairing'
+import { sendRemoteRuntimeRequest } from '../../shared/remote-runtime-client'
+import { STATUS_METHODS } from '../runtime/rpc/methods/status'
 
 // Why: production widens to 0.0.0.0, an IPv4-only listener, so address-listing stubs report that bind.
 function registerWithListener(
@@ -339,6 +344,7 @@ describe('registerMobileHandlers', () => {
 
     expect(createMobilePairingOffer).toHaveBeenCalledWith({
       address: '100.102.47.57',
+      followDirectAddress: true,
       rotate: undefined,
       name: expect.stringMatching(/^Mobile /),
       offerTtlMs: 10 * 60_000
@@ -814,6 +820,60 @@ describe('runtime pairing bind host', () => {
       await server.stop()
     }
   })
+
+  it.runIf(process.platform === 'darwin')(
+    'shares current local addresses only with capable, authenticated mobile sessions',
+    async () => {
+      const userDataPath = mkdtempSync(join(tmpdir(), 'quirky-mobile-address-'))
+      const server = new QuirkyRuntimeRpcServer({
+        methods: STATUS_METHODS,
+        runtime: createMobileRpcSurfaceRuntime().runtime,
+        userDataPath,
+        enableWebSocket: true,
+        exposeNetworkByDefault: true,
+        requireE2EEV2: true,
+        wsPort: 0
+      })
+      networkInterfacesMock.mockReturnValue({
+        en0: [{ family: 'IPv4', internal: false, address: '192.168.100.5' }],
+        bridge0: [{ family: 'IPv4', internal: false, address: '192.168.100.6' }]
+      })
+      try {
+        await server.start()
+        const status = async (scope: 'runtime' | 'mobile', capabilities: string[]) => {
+          const offer = server.createPairingOffer({ address: '127.0.0.1', scope, rotate: true })
+          if (!offer.available) {
+            throw new Error(offer.guidance)
+          }
+          const result = await sendRemoteRuntimeRequest(
+            pairedRuntimeConnectionFromOffer(decodePairingOffer(offer.pairingUrl)),
+            'status.get',
+            undefined,
+            5_000,
+            undefined,
+            undefined,
+            capabilities
+          )
+          if (!result.ok) {
+            throw new Error(result.error.code)
+          }
+          return result.result
+        }
+        const port = wsTransportOf(server)?.resolvedPort
+        await expect(status('mobile', [MOBILE_DIRECT_ADDRESS_CAPABILITY])).resolves.toMatchObject({
+          deviceScope: 'mobile',
+          directAddresses: [`ws://192.168.100.5:${port}`]
+        })
+        expect(await status('mobile', [])).not.toHaveProperty('directAddresses')
+        expect(await status('runtime', [MOBILE_DIRECT_ADDRESS_CAPABILITY])).not.toHaveProperty(
+          'directAddresses'
+        )
+      } finally {
+        await server.stop()
+        rmSync(userDataPath, { recursive: true, force: true })
+      }
+    }
+  )
 
   // Why: the whole guarantee is worthless if it lasts one process — the local web client authenticating
   // marks its grant lastSeenAt > 0, which used to make the NEXT launch bind every interface.

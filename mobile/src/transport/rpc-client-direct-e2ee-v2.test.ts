@@ -152,6 +152,49 @@ describe('direct connections use E2EE v2 framing', () => {
     client.close()
   })
 
+  it('redials at a new address only after its pinned host advertises it in a sealed status reply', async () => {
+    const original = 'ws://192.168.0.1:6768'
+    const candidate = 'ws://192.168.0.2:6768'
+    const record = vi.fn()
+    const client = connect(original, 'device-token', desktopPublicKeyB64, {
+      directAddress: { record }
+    })
+    try {
+      const first = sockets[0]!
+      first.open()
+      const host = await completeHostV2Handshake(first)
+      const id = requestIdOf(host.openText(String(first.sent.at(-1))))
+      expect(id).toMatch(/^mobile-liveness-/)
+      const reply = (id: string, directAddresses: string[]) =>
+        host.sealText(JSON.stringify({ id, ok: true, result: { directAddresses } }))
+      first.receive(reply('uncorrelated', ['ws://192.168.0.99:6768']))
+      await flush()
+      expect(record).not.toHaveBeenCalled()
+      first.receive(
+        reply(id, [
+          'ws://127.0.0.1:6768',
+          'ws://100.64.0.2:6768',
+          'ws://192.168.0.3:1234',
+          'ws://192.168.0.4:6768/other',
+          candidate
+        ])
+      )
+      await flush()
+      expect(record).toHaveBeenCalledExactlyOnceWith(candidate)
+      expect(client.getState()).toBe('connected')
+      expect(sockets.map(({ endpoint }) => endpoint)).toEqual([original])
+
+      first.serverClose(1006)
+      const second = await nextSocket()
+      expect(second.endpoint).toBe(candidate)
+      second.open()
+      await completeHostV2Handshake(second)
+      expect(client.getState()).toBe('connected')
+    } finally {
+      client.close()
+    }
+  })
+
   it('falls back to legacy framing only for a never-latched host that refuses the v2 hello', async () => {
     await hydrateE2EEV2HostLatch()
     const client = connect('ws://desktop.invalid', 'device-token', desktopPublicKeyB64)

@@ -201,6 +201,7 @@ function baseHost(
     id: hostId,
     name,
     endpoint: offer.endpoint,
+    ...(offer.followDirectAddress && !offer.relay ? { followDirectAddress: true as const } : {}),
     deviceToken: offer.deviceToken,
     publicKeyB64: offer.publicKeyB64,
     lastConnected

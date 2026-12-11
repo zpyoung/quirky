@@ -10,6 +10,7 @@ export const mobileApi = {
 
   getPairingQR: (args?: {
     address?: string
+    useDefaultAddress?: boolean
     rotate?: boolean
   }): Promise<
     | {

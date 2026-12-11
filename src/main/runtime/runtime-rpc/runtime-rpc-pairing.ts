@@ -6,6 +6,7 @@ import type { MobileSocketWiring } from '../rpc/mobile-socket-wiring'
 import { encodePairingOffer, PAIRING_OFFER_VERSION } from '../../../shared/pairing'
 import type { RuntimePairingReach } from '../../../shared/runtime-pairing-reach'
 import { resolveAdvertisedPairingEndpoint } from '../pairing-endpoint'
+import { canFollowMobileDirectAddress } from '../../../shared/mobile-direct-address'
 import { RuntimeRpcNetworkExposure } from './runtime-rpc-network-exposure'
 import {
   createWebClientUrl,
@@ -51,6 +52,7 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
 
   createPairingOffer(args: {
     address?: string | null
+    followDirectAddress?: boolean
     name?: string
     rotate?: boolean
     scope?: DeviceScope
@@ -125,6 +127,12 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
       publicKeyB64,
       pairedDeviceId: device.deviceId,
       scope,
+      ...(process.platform === 'darwin' &&
+      scope === 'mobile' &&
+      args.followDirectAddress === true &&
+      canFollowMobileDirectAddress(endpoint)
+        ? { followDirectAddress: true as const }
+        : {}),
       // Why runtime scope only: mobile never pins it, and every byte densifies the phone's QR.
       ...(hostDescriptor && scope === 'runtime' ? { hostDescriptor } : {})
     })

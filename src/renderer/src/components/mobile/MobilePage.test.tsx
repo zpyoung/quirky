@@ -281,6 +281,7 @@ describe('MobilePage pairing', () => {
     await waitFor(() =>
       expect(getPairingQR).toHaveBeenLastCalledWith({
         address: '10.0.0.2',
+        useDefaultAddress: true,
         rotate: true
       })
     )
@@ -297,7 +298,8 @@ describe('MobilePage pairing', () => {
     await user.click(screen.getByRole('button', { name: 'Continue' }))
     await waitFor(() =>
       expect(getPairingQR).toHaveBeenCalledWith({
-        address: '10.0.0.5'
+        address: '10.0.0.5',
+        useDefaultAddress: true
       })
     )
 
@@ -332,7 +334,8 @@ describe('MobilePage pairing', () => {
     // rotate deletes the pending credential the first mint already returned.
     await waitFor(() => expect(getPairingQR).toHaveBeenCalledTimes(1))
     expect(getPairingQR).toHaveBeenCalledWith({
-      address: '10.0.0.9'
+      address: '10.0.0.9',
+      useDefaultAddress: true
     })
   })
 

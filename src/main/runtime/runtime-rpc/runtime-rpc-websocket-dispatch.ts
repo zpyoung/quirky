@@ -11,6 +11,8 @@ import { mayAwaitApproval } from '../rpc/public-contract-gate'
 import type { RpcBinarySender } from '../rpc/rpc-binary-sender'
 import { limitRuntimeRpcReplySize } from './runtime-rpc-reply-size-limit'
 import { injectDeviceScope } from './runtime-rpc-device-scope-stamp'
+import { readMobileDirectAddresses } from './runtime-rpc-direct-addresses'
+import { MOBILE_DIRECT_ADDRESS_CAPABILITY } from '../../../shared/mobile-direct-address'
 import { RuntimeRpcStagedReplies } from './runtime-rpc-staged-replies'
 import { MOBILE_RPC_METHOD_ALLOWLIST } from './runtime-rpc-mobile-method-allowlist'
 import { MOBILE_RPC_METHOD_ROUTES } from './runtime-rpc-mobile-method-routing'
@@ -182,9 +184,18 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcMobileDevices {
           }
         : undefined
     )
+    const directAddresses =
+      request.method === 'status.get' &&
+      device.scope === 'mobile' &&
+      authenticatedSocket?.transport.transport === 'direct' &&
+      authenticatedSocket.transcriptHashB64 &&
+      authenticatedSocket.clientCapabilities.includes(MOBILE_DIRECT_ADDRESS_CAPABILITY)
+        ? await readMobileDirectAddresses(this.getWebSocketEndpoint()).catch(() => undefined)
+        : undefined
     const replyForRequest =
       request.method === 'status.get'
-        ? (response: string): void => boundedReply(injectDeviceScope(response, device.scope))
+        ? (response: string): void =>
+            boundedReply(injectDeviceScope(response, device.scope, directAddresses))
         : boundedReply
 
     const connectionId = ws ? this.mobileSocketWiring?.getConnectionId(ws) : undefined
