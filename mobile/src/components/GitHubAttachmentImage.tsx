@@ -26,6 +26,7 @@ export function GitHubAttachmentImage({
       ) : (
         <Image
           source={{ uri, cache: 'reload' }}
+          referrerPolicy="no-referrer"
           style={{ width: '100%', aspectRatio: 16 / 9 }}
           resizeMode="contain"
           accessibilityLabel={alt || 'GitHub attachment'}
