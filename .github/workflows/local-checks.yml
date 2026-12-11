@@ -30,6 +30,7 @@ on:
             terminal-clipboard-per-gesture,
             terminal-hidden-restore-dedupe,
             terminal-input-backpressure,
+            terminal-mobile-atlas-clear,
             terminal-partial-paste,
             terminal-quick-command-policy,
             terminal-rpc-record,
@@ -468,6 +469,61 @@ jobs:
             src/renderer/src/components/terminal-pane/terminal-clipboard-paste.test.ts \
             src/renderer/src/components/terminal-pane/terminal-clipboard-event-paste.test.ts \
             src/renderer/src/lib/app-menu-paste.test.ts
+
+  terminal-mobile-atlas-clear:
+    if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'terminal-mobile-atlas-clear'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          cache-dependency-path: |
+            pnpm-lock.yaml
+            mobile/pnpm-lock.yaml
+      - uses: ./.github/actions/install-mobile-dependencies
+      - name: Report both installed addon pins
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict'
+          import { createRequire } from 'node:module'
+          for (const manifest of ['package.json', 'mobile/package.json']) {
+            const require = createRequire(new URL(manifest, import.meta.url))
+            const addon = require('@xterm/addon-webgl/package.json').version
+            const xterm = require('@xterm/xterm/package.json').version
+            assert.equal(addon, '0.20.0-beta.333')
+            assert.equal(xterm, '6.1.0-beta.340')
+            console.log(`${manifest}: @xterm/addon-webgl@${addon} @xterm/xterm@${xterm}`)
+          }
+          JS
+      - name: Verify the production mobile page bundle
+        run: pnpm run build:mobile-web
+      - name: Install the pinned headless Chromium
+        run: pnpm exec playwright-core install --with-deps chromium
+      - name: Verify the rendered atlas and recovery callers
+        shell: bash
+        run: |
+          set -euo pipefail
+          files=(
+            config/scripts/mobile-web-app-terminal-atlas-clear.test.mjs
+            config/scripts/mobile-web-app-terminal-render-fixture.mjs
+          )
+          ./node_modules/.bin/oxfmt --check .github/workflows/local-checks.yml "${files[@]}"
+          node config/scripts/run-oxlint.mjs --no-ignore -- "${files[@]}"
+          export QUIRKY_ATLAS_CLEAR_SCREENSHOT="$RUNNER_TEMP/terminal-atlas-clear.png"
+          pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose \
+            config/scripts/mobile-web-app-terminal-atlas-clear.test.mjs \
+            config/scripts/build-mobile-web-app-bundle.test.mjs
+          pnpm --dir mobile exec vitest run --reporter=verbose \
+            src/terminal/terminal-webview-engine.test.ts \
+            src/terminal/document/message-bridge-fonts.test.ts
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: terminal-atlas-clear
+          path: ${{ runner.temp }}/terminal-atlas-clear.png
 
   terminal-partial-paste:
     if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'terminal-partial-paste'

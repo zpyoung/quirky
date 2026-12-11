@@ -90,7 +90,7 @@ async function closeTerminalRenderFixture({ browser, scratch, server }) {
  * handle back has nothing to close, so this closes them itself and rethrows what actually went
  * wrong rather than whatever the cleanup might say.
  */
-export async function startTerminalRenderFixture() {
+export async function startTerminalRenderFixture({ browserArgs = [] } = {}) {
   const cspHeader = await readShellCsp()
   const bridgeVersion = await readBridgeProtocolVersion()
   const faultGrant = await readBridgeFaultGrant()
@@ -121,6 +121,7 @@ export async function startTerminalRenderFixture() {
     const executablePath = process.env.QUIRKY_MOBILE_WEB_RENDER_BROWSER
     browser = await chromium.launch({
       headless: true,
+      args: browserArgs,
       ...(executablePath ? { executablePath } : {})
     })
   } catch (error) {
