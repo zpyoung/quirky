@@ -4,7 +4,6 @@ import path from 'node:path'
 import type { ElectronApplication, Page } from '@stablyai/playwright-test'
 import { test, expect } from './helpers/quirky-app'
 import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
-import { worktreeRow, worktreeRowSurface } from './worktree-row-locators'
 
 const INSPECTION_ERROR_TEXT = "Couldn't verify this repo's setup script right now."
 const SETUP_SCRIPT_COMMAND = 'echo quirky-e2e-setup'
@@ -189,9 +188,12 @@ test.describe('Setup script prompt', () => {
     await quirkyPage.waitForTimeout(RECORDING_DWELL_MS)
 
     // Activating another worktree in the same repo must re-inspect.
-    const featureRow = worktreeRow(quirkyPage, featureWorktreeId)
+    // The tab group body carries the same data-worktree-id and never gets aria-current.
+    const featureRow = quirkyPage
+      .locator(`[role="option"][data-worktree-id=${JSON.stringify(featureWorktreeId)}]`)
+      .first()
     await expect(featureRow).toBeVisible()
-    await worktreeRowSurface(quirkyPage, featureWorktreeId).click()
+    await featureRow.locator('[data-worktree-card-surface]').first().click()
     await expect(featureRow).toHaveAttribute('aria-current', 'page')
 
     // The repo has a valid quirky.yaml scripts.setup, so no prompt may remain.
