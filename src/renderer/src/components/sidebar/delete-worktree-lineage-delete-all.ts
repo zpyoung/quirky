@@ -2,6 +2,7 @@ import type { Worktree } from '../../../../shared/worktree/types'
 import type { WorktreeRemovalTarget } from '../../../../shared/worktree/removal'
 import type { WorktreeDeleteIdentity } from './worktree-delete-request'
 import { runWorktreeDeletesInParallel } from './delete-worktree-flow'
+import type { SidebarRemovalApproval } from '@/lib/sidebar-removal-review'
 
 /**
  * "Delete all" for a lineage: the modal already confirmed every affected
@@ -16,6 +17,7 @@ export function runLineageDeleteAll(args: {
     expectedCount: number
   ) => Worktree[] | null
   forceOnConfirm: boolean
+  sidebarApprovals: ReadonlyMap<string, SidebarRemovalApproval>
   onForceDeleted: (target: WorktreeRemovalTarget) => void
   closeModal: () => void
   onDeleted: ((deleted: WorktreeRemovalTarget[]) => void) | null | undefined
@@ -32,6 +34,7 @@ export function runLineageDeleteAll(args: {
   }
   const deletePromise = runWorktreeDeletesInParallel(currentTargets, {
     force: args.forceOnConfirm,
+    sidebarApprovals: args.sidebarApprovals,
     onForceDeleted: args.onForceDeleted
   })
   args.closeModal()

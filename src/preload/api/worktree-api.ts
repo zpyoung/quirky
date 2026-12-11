@@ -105,6 +105,8 @@ export type WorktreeApi = {
     force?: boolean
     approvedNestedWorktrees?: NestedWorktreeRemovalApproval[]
     workspaceCleanupReceipt?: string
+    sidebarRemovalReceipt?: string
+    sidebarNestedRemovalReceipts?: Record<string, string>
     // Why (#11960): distinct from `force`, which the plain Delete confirmation
     // already sets to skip the dirty-file prompt. Only an explicit Force Delete
     // may waive the proof that every PTY stopped.
@@ -204,6 +206,7 @@ export type FolderWorkspacesApi = {
     approvedArchiveHash?: string
     folderArchiveTarget?: FolderArchiveTarget
     includeArchiveResult?: boolean
+    sidebarRemovalReceipt?: string
   }) => Promise<boolean | ({ deleted: boolean } & RemoveWorktreeResult)>
 }
 

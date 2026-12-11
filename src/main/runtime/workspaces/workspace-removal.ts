@@ -50,6 +50,9 @@ import {
   isWslMoveSourceHost
 } from '../../persistence/moving-wsl-projects/wsl-move-scope-guard'
 import { workspaceCleanupReviewCurrent } from '../../workspace-cleanup-removal-review'
+import { previewSidebarRemoval, sidebarRemovalCurrent } from '../../sidebar-removal-review'
+import { parseWorkspaceKey } from '../../../shared/workspace-scope'
+import type { SidebarRemovalReview } from '../../../shared/rpc-contract/sidebar-removal-review'
 
 export abstract class QuirkyRuntimeWithRemoveManagedWorktree extends QuirkyRuntimeWithCreateManagedRemoteWorktree {
   abstract removeWorktreeMetadataAndHistory(
@@ -78,6 +81,19 @@ export abstract class QuirkyRuntimeWithRemoveManagedWorktree extends QuirkyRunti
     options: RemoveManagedWorktreeOptions
   ): Promise<boolean>
 
+  async reviewSidebarRemoval(workspaceId: string): Promise<SidebarRemovalReview> {
+    if (!this.store) {
+      return { status: 'unavailable' }
+    }
+    if (parseWorkspaceKey(workspaceId)?.type !== 'folder') {
+      const row = await this.showManagedWorktree(`id:${workspaceId}`).catch(() => null)
+      if (row?.id !== workspaceId || row.hostId !== LOCAL_EXECUTION_HOST_ID || row.isMainWorktree) {
+        return { status: 'unavailable' }
+      }
+    }
+    return previewSidebarRemoval(this.store, workspaceId)
+  }
+
   async removeManagedWorktree(
     worktreeSelector: string,
     options: RemoveManagedWorktreeOptions = {}
@@ -96,6 +112,9 @@ export abstract class QuirkyRuntimeWithRemoveManagedWorktree extends QuirkyRunti
     const store = this.store
     const cleanupHostId = parseExecutionHostId(hostId)?.id
     const removalTarget = await this.resolveWorktreeRemovalTarget(worktreeSelector, cleanupHostId)
+    const assertSidebarCurrent = options.sidebarRemovalReceipt
+      ? sidebarRemovalCurrent(store, removalTarget.id, options.sidebarRemovalReceipt)
+      : undefined
     const assertReviewCurrent =
       options.workspaceCleanupReceipt !== undefined
         ? workspaceCleanupReviewCurrent(
@@ -110,7 +129,7 @@ export abstract class QuirkyRuntimeWithRemoveManagedWorktree extends QuirkyRunti
             removalTarget.path,
             options.workspaceCleanupReceipt
           )
-        : undefined
+        : assertSidebarCurrent
     const approvedCheckout = options.mobileRemovalReview?.approvedCheckout
     // The repo row names the host; a caller may omit hostId for a worktree on another host.
     const fenceOwner = resolveWorktreeRemovalRepoOwner(store, removalTarget.repoId, cleanupHostId)
@@ -153,6 +172,7 @@ export abstract class QuirkyRuntimeWithRemoveManagedWorktree extends QuirkyRunti
       force,
       mobileRemovalReview: options.mobileRemovalReview,
       workspaceCleanupReceipt: options.workspaceCleanupReceipt,
+      sidebarRemovalReceipt: options.sidebarRemovalReceipt,
       runHooks,
       approvedArchiveHash: options.approvedArchiveHash,
       requireArchiveApproval: options.requireArchiveApproval,
@@ -208,7 +228,8 @@ export abstract class QuirkyRuntimeWithRemoveManagedWorktree extends QuirkyRunti
           repo,
           approvedFolderArchiveHash: runHooks ? approvedFolderArchiveHash : undefined,
           folderArchiveTarget: options.folderArchiveTarget,
-          allowFailedArchiveHook
+          allowFailedArchiveHook,
+          assertSidebarCurrent
         })
         if (orphanOrFolderResult) {
           return orphanOrFolderResult

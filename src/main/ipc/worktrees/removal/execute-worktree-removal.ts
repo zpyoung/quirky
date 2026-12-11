@@ -50,6 +50,8 @@ import { removesInBackground } from '../../../worktree-background-removal'
 import { workspaceCleanupReviewCurrent } from '../../../workspace-cleanup-removal-review'
 import { resolveRepoForExecutionHost } from '../repo-host-ownership'
 import { FOLDER_ARCHIVE_REVIEW_CHANGED } from '../../../../shared/rpc-contract/folder-archive-review'
+import { sidebarRemovalCurrent } from '../../../sidebar-removal-review'
+import { assertWorkspaceNotHeldForRemoval } from '../../../workspace-cleanup-holds'
 
 export async function executeWorktreeRemoval(
   context: WorktreeIpcContext,
@@ -60,6 +62,9 @@ export async function executeWorktreeRemoval(
   removalHostId: ExecutionHostId
 ): Promise<RemoveWorktreeResult> {
   const { mainWindow, store, runtime } = context
+  const assertSidebarCurrent = args.sidebarRemovalReceipt
+    ? sidebarRemovalCurrent(store, args.worktreeId, args.sidebarRemovalReceipt)
+    : undefined
   const assertReviewCurrent =
     args.workspaceCleanupReceipt !== undefined
       ? workspaceCleanupReviewCurrent(
@@ -67,7 +72,7 @@ export async function executeWorktreeRemoval(
           worktreePath,
           args.workspaceCleanupReceipt
         )
-      : undefined
+      : assertSidebarCurrent
   if (
     args.folderArchiveTarget &&
     (!isFolderRepo(repo) || !args.approvedFolderArchiveHash || args.skipArchive)
@@ -75,12 +80,13 @@ export async function executeWorktreeRemoval(
     throw new Error(FOLDER_ARCHIVE_REVIEW_CHANGED)
   }
   if (isFolderRepo(repo)) {
-    if (assertReviewCurrent) {
+    if (args.workspaceCleanupReceipt) {
       throw new WorktreeCheckoutChangedError(worktreePath)
     }
-    return removeFolderWorkspace(context, args, repo, repoId, removalHostId)
+    return removeFolderWorkspace(context, args, repo, repoId, removalHostId, assertSidebarCurrent)
   }
   assertRemovalHostMatchesRepoRow(repo, repoId, removalHostId)
+  await assertSidebarCurrent?.()
   if (repo.connectionId) {
     throw new SshHostNotServedError(repo.connectionId, SSH_WORKTREE_REMOVAL_NOT_SERVED_MESSAGE)
   }
@@ -214,6 +220,8 @@ export async function executeWorktreeRemoval(
       archiveHookSkipped = { reason: 'checkout-missing' }
     } else {
       await withWorktreeRemoveStageSpan('archive_hook', 'local', async () => {
+        await assertReviewCurrent?.()
+        assertWorkspaceNotHeldForRemoval(args.worktreeId)
         const result = captured
           ? await runResolvedHook('archive', canonicalWorktreePath, repo, archiveScript)
           : await runHook(

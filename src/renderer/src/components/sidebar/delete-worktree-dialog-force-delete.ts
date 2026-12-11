@@ -8,6 +8,7 @@ import {
 import type { RemoveWorktreeOptions } from '@/store/slices/worktree-removal-options'
 import type { RendererRemoveWorktreeResult } from '@/store/slices/renderer-remove-worktree-result'
 import { showWorkspaceListChangedToast } from './stale-workspace-list-toast'
+import type { SidebarRemovalApproval } from '@/lib/sidebar-removal-review'
 
 /**
  * The dialog's explicit "Force Delete" retry.
@@ -19,6 +20,7 @@ import { showWorkspaceListChangedToast } from './stale-workspace-list-toast'
 export function runDialogForceDelete(args: {
   worktreeId: string
   currentWorktrees: readonly Worktree[]
+  approval: SidebarRemovalApproval
   removeWorktree: (
     target: WorktreeRemovalTarget,
     force?: boolean,
@@ -46,7 +48,9 @@ export function runDialogForceDelete(args: {
   // Why (#11960): this IS the explicit Force Delete, so it may also waive
   // the PTY-stop proof — unlike the confirmed delete in the branch below.
   const deletePromise = removeWorktree(toWorktreeRemovalTarget(forceTarget), true, {
-    allowUnverifiedPtyStop: true
+    allowUnverifiedPtyStop: true,
+    sidebarRemovalReceipt: args.approval.receipt,
+    assertBeforeDispatch: args.approval.assertCurrent
   })
   closeModal()
   deletePromise

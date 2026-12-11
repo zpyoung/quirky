@@ -198,7 +198,11 @@ export const FolderWorkspaceSelectorArgs = z.object({
     .regex(/^[a-f0-9]{64}$/)
     .optional(),
   folderArchiveTarget: FolderArchiveTarget.optional(),
-  includeArchiveResult: z.boolean().optional()
+  includeArchiveResult: z.boolean().optional(),
+  sidebarRemovalReceipt: z
+    .string()
+    .regex(/^[a-f0-9]{64}$/)
+    .optional()
 })
 
 export const FolderWorkspacePathStatusArgs = z.discriminatedUnion('scope', [

@@ -807,6 +807,7 @@ import {
   UpdatePaneLayout,
   WorktreeTabSelector
 } from './session-tabs-schemas-params'
+import { SidebarRemovalCommitParams, SidebarRemovalReviewParams } from './sidebar-removal-review'
 import { SidebarSessionBeginParams } from './sidebar-session-params'
 import { SkillsDiscoverParams } from './skills-params'
 import {
@@ -1953,11 +1954,13 @@ export const RPC_PARAMS_BY_METHOD = {
   'updater.download': null,
   'updater.getStatus': null,
   'updater.install': null,
+  'workspaceCleanup.commitSidebarRemoval': SidebarRemovalCommitParams,
   'workspaceCleanup.getCachedScan': null,
   'workspaceCleanup.preview': WorkspaceCleanupPreviewParams,
   'workspaceCleanup.removeReviewed': WorkspaceCleanupRemoveReviewedParams,
   'workspaceCleanup.report': null,
   'workspaceCleanup.reportUnsavedEditors': WorkspaceCleanupReportUnsavedEditorsParams,
+  'workspaceCleanup.reviewSidebarRemoval': SidebarRemovalReviewParams,
   'workspaceCleanup.runNow': WorkspaceCleanupRunNowParams,
   'workspaceCleanup.scan': WorkspaceCleanupScanParams,
   'workspacePorts.kill': WorkspacePortKillParams,

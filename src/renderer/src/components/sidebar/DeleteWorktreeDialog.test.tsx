@@ -9,6 +9,8 @@ import type { Repo } from '../../../../shared/repo-types'
 import type { WorktreeLineage } from '../../../../shared/worktree/lineage-types'
 import type { WorktreeRemovalTarget } from '../../../../shared/worktree/removal'
 import type { Worktree } from '../../../../shared/worktree/types'
+import { composeWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
+import type { WorktreeDeleteIdentity } from './worktree-delete-request'
 
 const mocks = vi.hoisted(() => {
   const state = {
@@ -103,6 +105,18 @@ vi.mock('sonner', () => ({
     error: vi.fn(),
     success: vi.fn()
   }
+}))
+
+vi.mock('./use-sidebar-removal-review', () => ({
+  useSidebarRemovalReview: (_open: boolean, identities: readonly WorktreeDeleteIdentity[]) => ({
+    status: 'clear',
+    approvals: new Map(
+      identities.map(({ id, hostId }) => [
+        composeWorktreeHostIdentity(hostId, id),
+        { receipt: `reviewed:${id}`, assertCurrent: vi.fn() }
+      ])
+    )
+  })
 }))
 
 vi.mock('./delete-worktree-flow', () => ({
@@ -227,7 +241,8 @@ describe('DeleteWorktreeDialog lineage copy', () => {
 
     expect(runWorktreeDeletesInParallel).toHaveBeenCalledWith([workspace], {
       force: false,
-      onForceDeleted: expect.any(Function)
+      onForceDeleted: expect.any(Function),
+      sidebarApprovals: expect.any(Map)
     })
   })
 
@@ -269,7 +284,8 @@ describe('DeleteWorktreeDialog lineage copy', () => {
 
     expect(runWorktreeDeletesInParallel).toHaveBeenCalledWith([child, parent], {
       force: true,
-      onForceDeleted: expect.any(Function)
+      onForceDeleted: expect.any(Function),
+      sidebarApprovals: expect.any(Map)
     })
   })
 
@@ -493,7 +509,8 @@ describe('DeleteWorktreeDialog lineage copy', () => {
 
     expect(runWorktreeDeletesInParallel).toHaveBeenCalledWith([workspace], {
       force: true,
-      onForceDeleted: expect.any(Function)
+      onForceDeleted: expect.any(Function),
+      sidebarApprovals: expect.any(Map)
     })
     const options = vi.mocked(runWorktreeDeletesInParallel).mock.calls[0]?.[1] as
       | { onForceDeleted?: (target: WorktreeRemovalTarget) => void }

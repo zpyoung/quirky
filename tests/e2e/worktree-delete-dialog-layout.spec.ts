@@ -89,11 +89,29 @@ for (const scenario of ['single', 'children', 'batch', 'known-dirty'] as const) 
               }
             : {})
         })
+        const identities = (ids: string[]) =>
+          ids.map((id) => {
+            const row = state.getKnownWorktreeById(id)
+            if (!row) {
+              throw new Error('Missing workspace for delete review')
+            }
+            return { id, instanceId: row.instanceId, hostId: row.hostId }
+          })
         state.openModal(
           'delete-worktree',
           mode === 'batch'
-            ? { worktreeIds: childIds, allowSkipConfirm: false }
-            : { worktreeId: parentId, allowSkipConfirm: false }
+            ? {
+                worktreeIds: childIds,
+                worktreeDeleteIdentities: identities(childIds),
+                allowSkipConfirm: false
+              }
+            : {
+                worktreeId: parentId,
+                worktreeDeleteIdentities: identities([parentId]),
+                lineageDeleteIdentities:
+                  mode === 'children' ? identities([...childIds, parentId]) : [],
+                allowSkipConfirm: false
+              }
         )
       },
       { mode: scenario, parentId, childIds }

@@ -42,6 +42,8 @@ import { worktreeRemovalReplyTimeoutMs } from '../../../../shared/worktree/archi
 import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host'
 import { toast } from 'sonner'
+import { reviewSidebarWorkspaceRemoval, sidebarRemovalBlocker } from '@/lib/sidebar-removal-review'
+import { isPairedWebClientWindow } from '@/lib/desktop-window-chrome'
 import {
   pinFolderArchiveOwner,
   removeWithPairedFolderArchive
@@ -293,6 +295,13 @@ export function createFolderWorkspaceMutationActions(
       pendingFolderRemovals.add(removalKey)
       let requestedArchive = false
       try {
+        const sidebarReview = options?.reviewSidebarRemoval
+          ? await reviewSidebarWorkspaceRemoval({ id: workspaceKey, executionHostId: ownerHostId })
+          : undefined
+        if (sidebarReview && sidebarReview.status !== 'clear') {
+          toast.error(sidebarRemovalBlocker(sidebarReview.status))
+          return false
+        }
         const group = state.projectGroups.find(
           (row) =>
             row.id === workspace.projectGroupId && getRepoExecutionHostId(row) === ownerHostId
@@ -316,6 +325,7 @@ export function createFolderWorkspaceMutationActions(
           : undefined
         requestedArchive = Boolean(approvedArchiveHash)
         const assertCurrent = () => {
+          sidebarReview?.assertCurrent()
           const current = findFolderWorkspaceOwner(get(), folderWorkspaceId, executionHostId)
           const currentTarget = folderWorkspaceOwnerTarget(
             get(),
@@ -339,13 +349,40 @@ export function createFolderWorkspaceMutationActions(
         }
         assertCurrent()
         let result: boolean | ({ deleted: boolean } & RemoveWorktreeResult)
-        if (target.kind === 'local') {
+        if (sidebarReview && (target.kind === 'environment' || isPairedWebClientWindow())) {
+          if (
+            approvedArchiveHash &&
+            capability?.folderArchiveReviewVersion !== FOLDER_ARCHIVE_REVIEW_VERSION
+          ) {
+            throw new Error(FOLDER_ARCHIVE_UNSUPPORTED)
+          }
+          result = await callRuntimeRpc<{ deleted: boolean } & RemoveWorktreeResult>(
+            target,
+            'workspaceCleanup.commitSidebarRemoval',
+            {
+              workspaceId: workspaceKey,
+              receipt: sidebarReview.receipt,
+              ...(approvedArchiveHash
+                ? {
+                    approvedFolderArchiveHash: approvedArchiveHash,
+                    folderArchiveTarget: reviewedFolder
+                  }
+                : {})
+            },
+            {
+              ...pin,
+              beforeSend: assertCurrent,
+              timeoutMs: worktreeRemovalReplyTimeoutMs(requestedArchive)
+            }
+          )
+        } else if (target.kind === 'local') {
           result = await window.api.folderWorkspaces.delete({
             folderWorkspaceId,
             ...(approvedArchiveHash
               ? { approvedArchiveHash, folderArchiveTarget: reviewedFolder }
               : {}),
-            ...(script ? { includeArchiveResult: true } : {})
+            ...(script ? { includeArchiveResult: true } : {}),
+            ...(sidebarReview ? { sidebarRemovalReceipt: sidebarReview.receipt } : {})
           })
         } else if (approvedArchiveHash) {
           if (
@@ -405,7 +442,7 @@ export function createFolderWorkspaceMutationActions(
         return true
       } catch (err) {
         console.error('Failed to delete folder workspace:', err)
-        if (requestedArchive) {
+        if (requestedArchive || options?.reviewSidebarRemoval) {
           toast.warning(
             isWorktreeRemovalReplyLost(err)
               ? FOLDER_ARCHIVE_UNCONFIRMED

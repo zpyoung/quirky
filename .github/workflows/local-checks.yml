@@ -29,6 +29,7 @@ on:
             workspace-volume-identity,
             workspace-folder-archive-receipt,
             workspace-phone-folder-archive,
+            workspace-sidebar-removal-holds,
             e2e-types,
             lint-ratchets,
             oxlint-upgrade,
@@ -225,6 +226,49 @@ jobs:
           pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose
           src/main/runtime/quirky-runtime.test.ts
           -t 'fresh, single-use confirmation|clean phone worktree'
+
+  workspace-sidebar-removal-holds:
+    if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'workspace-sidebar-removal-holds'
+    runs-on: macos-15
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+          cache-pnpm-store: 'false'
+          persist-native-cache: 'false'
+      - name: Verify reviewed sidebar removals
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose
+          src/main/ipc/worktrees-remove-preflight.test.ts
+          src/main/runtime/runtime-interrupted-local-worktree-removal.test.ts
+          src/main/runtime/runtime-folder-archive-receipt.test.ts
+          src/main/runtime/rpc/public-method-coverage.test.ts
+          src/renderer/src/components/sidebar/DeleteWorktreeDialog.test.tsx
+          src/renderer/src/components/sidebar/DeleteWorktreeDialogFooter.test.tsx
+          src/renderer/src/components/sidebar/delete-worktree-flow.test.ts
+          src/renderer/src/components/sidebar/delete-worktree-flow-confirmed.test.ts
+          src/renderer/src/components/sidebar/hovered-workspace-delete.test.ts
+      - name: Typecheck sidebar removal boundaries
+        env:
+          RAYON_NUM_THREADS: '2'
+          TSRS_FAST: '0'
+        run: >-
+          node config/scripts/run-oxlint.mjs --threads=2 --no-ignore --type-check-only --
+          src/main/sidebar-removal-review.ts
+          src/main/runtime/workspaces/workspace-removal.ts
+          src/main/runtime/rpc/methods/workspace-cleanup.ts
+          src/main/runtime/runtime-project-group-controller.ts
+          src/main/ipc/worktrees/removal/execute-worktree-removal.ts
+          src/renderer/src/lib/sidebar-removal-review.ts
+          src/renderer/src/store/folder-workspaces/folder-workspace-mutations.ts
+          src/renderer/src/store/slices/worktrees/teardown/dispatch-worktree-removal.ts
+          src/renderer/src/components/sidebar/DeleteWorktreeDialog.tsx
+          src/renderer/src/components/sidebar/DeleteNestedWorktreesDialog.tsx
+          src/renderer/src/components/sidebar/run-worktree-delete-with-toast.ts
 
   workspace-volume-identity:
     if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'workspace-volume-identity'

@@ -3,6 +3,7 @@ import { Button } from '../ui/button'
 import { getDeleteWorktreeToastCopy } from './delete-worktree-toast'
 import { translate } from '@/i18n/i18n'
 import { DeleteNestedWorktreesDialog } from './DeleteNestedWorktreesDialog'
+import type { SidebarRemovalApproval } from '@/lib/sidebar-removal-review'
 import { WorktreeForceDeleteButton } from './WorktreeForceDeleteButton'
 import { isNestedWorktreeRemovalError } from '../../../../shared/worktree/nested-removal'
 import { composeWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
@@ -30,6 +31,7 @@ type DeleteWorktreeFailureToastOptions = {
   executionHostId?: ExecutionHostId | null
   worktreeName: string
   nestedRemovalTarget?: WorktreeRemovalTarget
+  sidebarApproval?: SidebarRemovalApproval
   onNestedDeleted?: () => void
 }
 
@@ -54,6 +56,7 @@ function DeleteWorktreeFailureToastBody({
   onDeleteAnyway,
   toastId,
   nestedRemovalTarget,
+  sidebarApproval,
   worktreeName,
   onNestedDeleted
 }: {
@@ -67,6 +70,7 @@ function DeleteWorktreeFailureToastBody({
   onDeleteAnyway: () => void
   toastId: string
   nestedRemovalTarget?: WorktreeRemovalTarget
+  sidebarApproval?: SidebarRemovalApproval
   worktreeName: string
   onNestedDeleted?: () => void
 }): React.JSX.Element {
@@ -93,6 +97,7 @@ function DeleteWorktreeFailureToastBody({
         {nestedRemovalTarget ? (
           <DeleteNestedWorktreesDialog
             target={nestedRemovalTarget}
+            sidebarApproval={sidebarApproval}
             worktreeName={worktreeName}
             onDeleted={onNestedDeleted}
             dismissToast={() => toast.dismiss(toastId)}
@@ -133,6 +138,7 @@ export function showDeleteWorktreeFailureToast({
   executionHostId,
   worktreeName,
   nestedRemovalTarget,
+  sidebarApproval,
   onNestedDeleted
 }: DeleteWorktreeFailureToastOptions): void {
   const toastCopy = getDeleteWorktreeToastCopy(
@@ -172,6 +178,7 @@ export function showDeleteWorktreeFailureToast({
         onDeleteAnyway={onDeleteAnyway}
         toastId={id}
         nestedRemovalTarget={nestedTarget}
+        sidebarApproval={sidebarApproval}
         worktreeName={worktreeName}
         onNestedDeleted={onNestedDeleted}
       />

@@ -138,11 +138,19 @@ export async function runWorktreeDeletesInParallel(
               clearWorktreeDeleteTargetState(target)
               return
             }
+            const sidebarApproval = options.sidebarApprovals?.get(getWorktreeHostIdentity(target))
+            if (options.sidebarApprovals && !sidebarApproval) {
+              blockers.add(target)
+              clearWorktreeDeleteTargetState(target)
+              listChanged = true
+              return
+            }
             const deleted = await runWorktreeDeleteWithToast(
               toWorktreeRemovalTarget(target),
               target.displayName,
               {
                 ...options,
+                sidebarApproval,
                 suppressPreservedBranchToast: aggregatePreservedBranches,
                 ...(snapshotPruneBatch ? { snapshotPruneBatchId: snapshotPruneBatch.batchId } : {}),
                 onPreservedBranch

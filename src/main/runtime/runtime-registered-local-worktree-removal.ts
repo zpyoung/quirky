@@ -156,6 +156,8 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
       if (args.mobileRemovalReview) {
         await preflightRegisteredWorktreeRemoval(preflight, registeredWorktree)
       }
+      await args.assertReviewCurrent?.()
+      assertWorkspaceNotHeldForRemoval(args.target.id)
       const result = captured
         ? await runResolvedHook('archive', canonicalPath, repo, archiveScript)
         : await runHook(

@@ -8,6 +8,7 @@ import { WorktreeForceDeleteButton } from './WorktreeForceDeleteButton'
 export function DeleteWorktreeDialogFooter({
   isMainWorktree,
   isDeleting,
+  isDeletionBlocked,
   canForceDelete,
   isBatchDelete,
   worktreeCount,
@@ -21,6 +22,7 @@ export function DeleteWorktreeDialogFooter({
 }: {
   isMainWorktree: boolean
   isDeleting: boolean
+  isDeletionBlocked: boolean
   canForceDelete: boolean
   isBatchDelete: boolean
   worktreeCount: number
@@ -55,7 +57,7 @@ export function DeleteWorktreeDialogFooter({
         <WorktreeForceDeleteButton
           buttonRef={confirmButtonRef}
           size="default"
-          disabled={isDeleting}
+          disabled={isDeleting || isDeletionBlocked}
           onForceDelete={onForceDelete}
           onSavingChange={onSavingChange}
           onAlwaysForceDelete={() =>
@@ -70,7 +72,7 @@ export function DeleteWorktreeDialogFooter({
           ref={confirmButtonRef}
           variant="destructive"
           onClick={onDelete}
-          disabled={isDeleting}
+          disabled={isDeleting || isDeletionBlocked}
         >
           {isDeleting ? <LoaderCircle className="size-4 animate-spin" /> : <Trash2 />}
           {label}

@@ -25,6 +25,7 @@ export type RemoveManagedWorktreeOptions = {
   force?: boolean
   mobileRemovalReview?: MobileWorktreeRemovalReview
   workspaceCleanupReceipt?: string
+  sidebarRemovalReceipt?: string
   runHooks?: boolean
   approvedArchiveHash?: string
   requireArchiveApproval?: boolean
@@ -47,6 +48,7 @@ export function getRuntimeWorktreeRemovalOptionsKey(
     | 'force'
     | 'mobileRemovalReview'
     | 'workspaceCleanupReceipt'
+    | 'sidebarRemovalReceipt'
     | 'runHooks'
     | 'approvedArchiveHash'
     | 'requireArchiveApproval'
@@ -71,7 +73,7 @@ export function getRuntimeWorktreeRemovalOptionsKey(
         options.mobileRemovalReview.archiveHookRan === true
       ])
     : 'not-mobile'
-  return `${options.force ? 'force' : 'normal'}:${hooksKey}:${ptyKey}:${archiveKey}:${options.requireArchiveApproval ? 'reviewed' : 'legacy-review'}:${options.approvedArchiveHash ?? 'legacy'}:${options.approvedFolderArchiveHash ?? ''}:${mobileReview}:${options.prunableRegistrationHead ?? ''}:${options.workspaceCleanupReceipt ?? ''}:${JSON.stringify(options.folderArchiveTarget ?? null)}`
+  return `${options.force ? 'force' : 'normal'}:${hooksKey}:${ptyKey}:${archiveKey}:${options.requireArchiveApproval ? 'reviewed' : 'legacy-review'}:${options.approvedArchiveHash ?? 'legacy'}:${options.approvedFolderArchiveHash ?? ''}:${mobileReview}:${options.prunableRegistrationHead ?? ''}:${options.workspaceCleanupReceipt ?? ''}:${options.sidebarRemovalReceipt ?? ''}:${JSON.stringify(options.folderArchiveTarget ?? null)}`
 }
 
 // Null executionHostId means host-unaware: path-only callers match any repo, and the first runtime

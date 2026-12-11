@@ -5,11 +5,13 @@ import { translate } from '@/i18n/i18n'
 export function DeleteWorktreeWarningPanels({
   isMainWorktree,
   mainWorktreeBlocker,
-  deleteError
+  deleteError,
+  removalBlocker
 }: {
   isMainWorktree: boolean
   mainWorktreeBlocker: string
   deleteError: string | null
+  removalBlocker: string | null
 }): JSX.Element {
   return (
     <>
@@ -38,7 +40,17 @@ export function DeleteWorktreeWarningPanels({
         </div>
       )}
 
-      {deleteError && !isMainWorktree && (
+      {removalBlocker && !isMainWorktree && (
+        <div
+          role="status"
+          className="flex items-start gap-2 rounded-md border border-status-warning-border bg-status-warning-background px-3 py-2 text-xs text-status-warning-foreground"
+        >
+          <AlertTriangle aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+          <span>{removalBlocker}</span>
+        </div>
+      )}
+
+      {deleteError && !isMainWorktree && !removalBlocker && (
         <div className="rounded-md border border-destructive/40 bg-destructive/8 px-3 py-2 text-xs text-destructive">
           <div className="flex items-start gap-2">
             <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />

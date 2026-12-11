@@ -391,7 +391,7 @@ describe('finishing an interrupted worktree removal after a restart', () => {
 
     expect(outcome).toMatchObject({
       status: 'failed',
-      error: expect.stringContaining('open workstream')
+      error: expect.stringContaining('workspace is on hold')
     })
     expect(await readFile(join(worktreePath, 'seed.txt'), 'utf8')).toBe('seed\n')
     expect(await isRegistered(worktreePath)).toBe(true)

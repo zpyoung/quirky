@@ -13,9 +13,54 @@ import { splitWorktreeId } from '../../../../shared/worktree/id'
 import { getLocalWorktreeCatalogVersion } from '../../../local-worktree-scan-generation'
 import { getExplicitWorktreeIdSelector } from '../../runtime-worktree-selection'
 import { resolvePairedCallerHostId } from './paired-caller-host-id'
+import { parseWorkspaceKey } from '../../../../shared/workspace-scope'
+import {
+  SidebarRemovalReviewParams,
+  SidebarRemovalCommitParams
+} from '../../../../shared/rpc-contract/sidebar-removal-review'
 
 /** The cleanup runner of the host that owns the repos; clients merge hosts themselves. */
 export const WORKSPACE_CLEANUP_METHODS = [
+  defineMethod({
+    name: 'workspaceCleanup.reviewSidebarRemoval',
+    permission: 'workspace',
+    params: SidebarRemovalReviewParams,
+    handler: (params, { runtime, clientKind }) => {
+      if (clientKind === 'mobile') {
+        throw new InvalidArgumentError('Review this workspace from the desktop sidebar.')
+      }
+      return runtime.reviewSidebarRemoval(params.workspaceId)
+    }
+  }),
+  defineMethod({
+    name: 'workspaceCleanup.commitSidebarRemoval',
+    permission: 'workspace',
+    params: SidebarRemovalCommitParams,
+    handler: async ({ workspaceId, receipt, ...options }, { runtime, clientKind }) => {
+      if (clientKind === 'mobile') {
+        throw new InvalidArgumentError('Review this workspace from the desktop sidebar.')
+      }
+      const scope = parseWorkspaceKey(workspaceId)
+      if (scope?.type === 'folder') {
+        return runtime.deleteFolderWorkspace(scope.folderWorkspaceId, {
+          sidebarRemovalReceipt: receipt,
+          approvedArchiveHash: options.approvedFolderArchiveHash,
+          folderArchiveTarget: options.folderArchiveTarget
+        })
+      }
+      const repoId = splitWorktreeId(workspaceId)?.repoId
+      if (!repoId) {
+        throw new InvalidArgumentError('Invalid workspace identity')
+      }
+      const result = await runtime.removeManagedWorktree(`id:${workspaceId}`, {
+        ...options,
+        hostId: LOCAL_EXECUTION_HOST_ID,
+        sidebarRemovalReceipt: receipt,
+        waitForBackgroundRemoval: true
+      })
+      return { ...result, catalogVersion: getLocalWorktreeCatalogVersion(repoId) }
+    }
+  }),
   defineMethod({
     name: 'workspaceCleanup.scan',
     permission: 'workspace',

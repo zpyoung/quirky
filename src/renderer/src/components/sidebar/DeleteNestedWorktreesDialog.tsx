@@ -14,23 +14,31 @@ import {
 import { getWorktreeOnHostFromState } from '@/store/selectors'
 import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
-import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
+import { composeWorktreeId, getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
+import {
+  reviewSidebarWorkspaceRemoval,
+  sidebarRemovalBlocker,
+  type SidebarRemovalApproval
+} from '@/lib/sidebar-removal-review'
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
 import type { WorktreeRemovalTarget } from '../../../../shared/worktree/removal'
 
 export function DeleteNestedWorktreesDialog({
   target,
+  sidebarApproval,
   worktreeName,
   onDeleted,
   dismissToast
 }: {
   target: WorktreeRemovalTarget
+  sidebarApproval?: SidebarRemovalApproval
   worktreeName: string
   onDeleted?: () => void
   dismissToast: () => void
 }): React.JSX.Element {
   const [open, setOpen] = useState(false)
   const [plan, setPlan] = useState<GitWorktreeInfo[] | null>(null)
+  const [childReceipts, setChildReceipts] = useState<Record<string, string>>({})
   const [error, setError] = useState<string | null>(null)
   const [deleting, setDeleting] = useState(false)
   const request = useRef(0)
@@ -49,7 +57,26 @@ export function DeleteNestedWorktreesDialog({
         worktreeId: target.id,
         hostId: target.executionHostId ?? undefined
       })
+      const receipts: Record<string, string> = {}
+      if (sidebarApproval) {
+        sidebarApproval.assertCurrent()
+        const repoId = getRepoIdFromWorktreeId(target.id)
+        const children = await Promise.all(
+          result.slice(0, -1).map(async (row) => {
+            const id = composeWorktreeId(repoId, row.path)
+            const verdict = await reviewSidebarWorkspaceRemoval({ ...target, id })
+            if (verdict.status !== 'clear') {
+              throw new Error(sidebarRemovalBlocker(verdict.status))
+            }
+            return [id, verdict.receipt] as const
+          })
+        )
+        for (const [id, receipt] of children) {
+          receipts[id] = receipt
+        }
+      }
       if (generation === request.current) {
+        setChildReceipts(receipts)
         setPlan(result)
       }
     } catch (failure) {
@@ -78,7 +105,16 @@ export function DeleteNestedWorktreesDialog({
     })
     state.markWorktreesDeleting(nestedRows)
     try {
-      const result = await state.removeWorktree(target, true, { approvedNestedWorktrees: plan })
+      const result = await state.removeWorktree(target, true, {
+        approvedNestedWorktrees: plan,
+        ...(sidebarApproval
+          ? {
+              assertBeforeDispatch: sidebarApproval.assertCurrent,
+              sidebarRemovalReceipt: sidebarApproval.receipt,
+              sidebarNestedRemovalReceipts: childReceipts
+            }
+          : {})
+      })
       if (!result.ok) {
         setPlan(null)
         toast.error(

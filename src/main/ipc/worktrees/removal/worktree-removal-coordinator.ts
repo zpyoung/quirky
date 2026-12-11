@@ -20,6 +20,8 @@ export function getWorktreeRemovalOptionsKey(
     | 'approvedNestedWorktrees'
     | 'expectedCheckout'
     | 'workspaceCleanupReceipt'
+    | 'sidebarRemovalReceipt'
+    | 'sidebarNestedRemovalReceipts'
   >
 ): string {
   const forceKey = args.force === true ? 'force' : 'normal'
@@ -33,9 +35,9 @@ export function getWorktreeRemovalOptionsKey(
     args.allowFailedArchiveHook === true ? 'allow-failed-archive' : 'require-archive'
   const checkoutKey =
     args.approvedNestedWorktrees || args.expectedCheckout
-      ? `:${JSON.stringify([args.approvedNestedWorktrees, args.expectedCheckout])}`
+      ? `:${JSON.stringify([args.approvedNestedWorktrees, args.expectedCheckout, args.sidebarNestedRemovalReceipts])}`
       : ''
-  return `${forceKey}:${archiveKey}:${ptyKey}:${archiveFailureKey}:${args.approvedArchiveHash ?? 'legacy'}:${args.approvedFolderArchiveHash ?? ''}:${args.workspaceCleanupReceipt ?? ''}${checkoutKey}:${JSON.stringify(args.folderArchiveTarget ?? null)}`
+  return `${forceKey}:${archiveKey}:${ptyKey}:${archiveFailureKey}:${args.approvedArchiveHash ?? 'legacy'}:${args.approvedFolderArchiveHash ?? ''}:${args.workspaceCleanupReceipt ?? ''}:${args.sidebarRemovalReceipt ?? ''}${checkoutKey}:${JSON.stringify(args.folderArchiveTarget ?? null)}`
 }
 
 export function getWorktreeRemovalInFlightKey(

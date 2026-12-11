@@ -7,6 +7,8 @@ export type RemoveWorktreeOptions = {
   assertBeforeDispatch?: () => void
   approvedNestedWorktrees?: NestedWorktreeRemovalApproval[]
   workspaceCleanupReceipt?: string
+  sidebarRemovalReceipt?: string
+  sidebarNestedRemovalReceipts?: Record<string, string>
   // 'forget-local' drops the workspace from Quirky only (no remote Git/FS work)
   // for workspaces pinned to a removed/disconnected SSH host. Reuses the same
   // renderer-side teardown/purge as a normal remove.

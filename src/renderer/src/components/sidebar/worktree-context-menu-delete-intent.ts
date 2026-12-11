@@ -51,10 +51,10 @@ export function runWorktreeContextMenuDeleteIntent(intent: WorktreeContextMenuDe
   }
   const state = useAppStore.getState()
   void state
-    .deleteFolderWorkspace(
-      intent.folderWorkspaceId,
-      intent.executionHostId ? { executionHostId: intent.executionHostId } : undefined
-    )
+    .deleteFolderWorkspace(intent.folderWorkspaceId, {
+      executionHostId: intent.executionHostId,
+      reviewSidebarRemoval: true
+    })
     .then((deleted) => {
       const current = useAppStore.getState()
       if (

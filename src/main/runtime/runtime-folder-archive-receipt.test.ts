@@ -1,5 +1,6 @@
 import './rpc/unused-default-rpc-methods.test-fixture'
 import { createHash, randomUUID } from 'node:crypto'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -11,6 +12,12 @@ import { FOLDER_WORKSPACE_METHODS } from './rpc/methods/folder-workspace'
 import type { QuirkyRuntimeService } from './quirky-runtime'
 import type { RuntimeStore } from './runtime-store-contract'
 import { RuntimeProjectGroupController } from './runtime-project-group-controller'
+import { WORKSPACE_CLEANUP_METHODS } from './rpc/methods/workspace-cleanup'
+import { previewSidebarRemoval } from '../sidebar-removal-review'
+import { AvatarHold, setAvatarHold } from '../avatar/avatar-hold'
+import { AvatarDatabase } from '../avatar/avatar-database'
+import { createAvatarStores } from '../avatar/avatar-stores'
+import { createInboxStoreHoldPersistence } from '../avatar/avatar-hold-persistence'
 
 const execute = vi.hoisted(() =>
   vi.fn(async (_kind: string, _path: string) => ({ success: true, output: '' }))
@@ -59,6 +66,7 @@ function fixture(folderPath = tmpdir()) {
   }
   const store = {
     getRepos: () => [],
+    getWorktreeMeta: () => undefined,
     getFolderWorkspaces: () => (row ? [row] : []),
     getProjectGroups: () => [group],
     removeFolderWorkspace: () => {
@@ -82,12 +90,13 @@ function fixture(folderPath = tmpdir()) {
   const runtime = {
     getRuntimeId: () => runtimeId,
     getFolderWorkspacePathStatus: controller.getFolderPathStatus.bind(controller),
-    deleteFolderWorkspace: controller.deleteFolderWorkspace.bind(controller)
+    deleteFolderWorkspace: controller.deleteFolderWorkspace.bind(controller),
+    reviewSidebarRemoval: (id: string) => previewSidebarRemoval(store, id)
   }
   const rpc = new RpcDispatcher({
     // SAFETY: only the folder delete and reviewed remove handlers are invoked.
     runtime: runtime as unknown as QuirkyRuntimeService,
-    methods: FOLDER_WORKSPACE_METHODS
+    methods: [...FOLDER_WORKSPACE_METHODS, ...WORKSPACE_CLEANUP_METHODS]
   })
   const proof = { folderPath, registeredAt: 2, projectGroupId: group.id }
   const request = (patch = {}, options?: RpcDispatchStreamingOptions) =>
@@ -132,6 +141,88 @@ beforeEach(() => {
 })
 
 describe('reviewed folder archive receipt', () => {
+  it('keeps a folder registered and never runs its archive while Avatar holds the exact row', async () => {
+    const path = await mkdtemp(join(tmpdir(), 'quirky-sidebar-folder-'))
+    const db = new AvatarDatabase(':memory:')
+    const hold = new AvatarHold({
+      hostId: 'local',
+      persistence: createInboxStoreHoldPersistence(createAvatarStores(db).inbox),
+      deliver: async () => false,
+      hasReceipt: () => false
+    })
+    setAvatarHold(hold)
+    try {
+      const f = fixture(path)
+      const workspaceId = 'folder:folder-1'
+      const dispatch = (
+        method: string,
+        params: unknown,
+        scope: RpcDispatchStreamingOptions = pairedRuntime
+      ) => f.rpc.dispatch({ id: 'sidebar-hold', authToken: 'fixture', method, params }, scope)
+      const review = (scope?: RpcDispatchStreamingOptions) =>
+        dispatch('workspaceCleanup.reviewSidebarRemoval', { workspaceId }, scope)
+      await writeFile(join(path, 'scratch.txt'), 'kept')
+      const clear = await review()
+      if (
+        !clear.ok ||
+        typeof clear.result !== 'object' ||
+        !clear.result ||
+        !('receipt' in clear.result)
+      ) {
+        throw new Error('scratch folder did not qualify')
+      }
+      const receipt = clear.result.receipt
+      const commit = () =>
+        dispatch('workspaceCleanup.commitSidebarRemoval', {
+          workspaceId,
+          receipt,
+          approvedFolderArchiveHash: approvedHash,
+          folderArchiveTarget: { folderPath: path, registeredAt: 2, projectGroupId: f.group.id }
+        })
+      hold.offer({
+        kind: 'ask',
+        source: { kind: 'ask', id: 'ask_sidebar', worktreeId: workspaceId },
+        originalText: 'private fixture goal',
+        floor: null,
+        blocked: false,
+        informational: false,
+        holdKey: 'ask:local:ask_sidebar'
+      })
+      expect(await review()).toMatchObject({ ok: true, result: { status: 'held' } })
+      for (const delegated of [false, true]) {
+        const mobile = await review({
+          callerScope: { kind: 'mobile', delegated },
+          clientKind: 'mobile'
+        })
+        expect(mobile.ok).toBe(false)
+        expect(JSON.stringify(mobile)).not.toContain('private fixture goal')
+      }
+      const refused = await commit()
+      expect(refused).toMatchObject({
+        ok: false,
+        error: { message: 'This workspace is on hold and can’t be deleted.' }
+      })
+      expect(JSON.stringify(refused)).not.toContain('private fixture goal')
+      expect(execute).not.toHaveBeenCalled()
+      expect(f.current()).toMatchObject({ folderPath: path, createdAt: 2 })
+      expect(await readFile(join(path, 'scratch.txt'), 'utf8')).toBe('kept')
+
+      hold.resolveHoldKey('ask:local:ask_sidebar')
+      f.replace({ createdAt: 3 })
+      expect(await commit()).toMatchObject({
+        ok: false,
+        error: { message: expect.stringContaining('workspace or its owner changed') }
+      })
+      expect(execute).not.toHaveBeenCalled()
+      expect(f.current()).toMatchObject({ folderPath: path, createdAt: 3 })
+      expect(await readFile(join(path, 'scratch.txt'), 'utf8')).toBe('kept')
+    } finally {
+      setAvatarHold(null)
+      db.close()
+      await rm(path, { recursive: true, force: true })
+    }
+  })
+
   it('exposes the selected archive only to an existing runtime device on explicit preview', async () => {
     const path = tmpdir()
     const f = fixture(path)

@@ -24,6 +24,8 @@ export type RemoveWorktreeArgs = {
   approvedNestedWorktrees?: NestedWorktreeRemovalApproval[]
   expectedCheckout?: NestedWorktreeRemovalApproval
   workspaceCleanupReceipt?: string
+  sidebarRemovalReceipt?: string
+  sidebarNestedRemovalReceipts?: Record<string, string>
   /** Explicit Force Delete only — `force` alone is set by the ordinary confirmation (#11960). */
   allowUnverifiedPtyStop?: boolean
   skipArchive?: boolean

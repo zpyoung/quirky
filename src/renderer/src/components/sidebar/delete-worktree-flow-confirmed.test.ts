@@ -30,6 +30,14 @@ vi.mock('@/lib/worktree-activation', () => ({ activateAndRevealWorktree: vi.fn()
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), info: vi.fn() } }))
 vi.mock('./delete-worktree-failure-toast', () => ({ showDeleteWorktreeFailureToast: vi.fn() }))
 
+vi.mock('@/lib/sidebar-removal-review', () => ({
+  reviewSidebarWorkspaceRemoval: vi.fn(async () => ({
+    status: 'clear',
+    receipt: 'reviewed',
+    assertCurrent: vi.fn()
+  }))
+}))
+
 import { runWorktreeDelete } from './delete-worktree-flow'
 
 describe('confirmed worktree delete', () => {
@@ -46,10 +54,10 @@ describe('confirmed worktree delete', () => {
     expect(mocks.state.removeWorktree).not.toHaveBeenCalled()
   })
 
-  it('deletes without the modal when the caller already confirmed, whatever the preference says', () => {
+  it('deletes without the modal when the caller already confirmed, whatever the preference says', async () => {
     runWorktreeDelete(mocks.worktree.id, { confirmed: true })
 
     expect(mocks.state.openModal).not.toHaveBeenCalled()
-    expect(mocks.state.removeWorktree).toHaveBeenCalledTimes(1)
+    await vi.waitFor(() => expect(mocks.state.removeWorktree).toHaveBeenCalledTimes(1))
   })
 })

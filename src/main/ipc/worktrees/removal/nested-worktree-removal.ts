@@ -16,6 +16,8 @@ import type { RemoveWorktreeArgs } from '../ipc-context-schemas'
 import type { WorktreeIpcContext } from '../worktree-ipc-context'
 import { assertRemovalHostMatchesRepoRow } from '../repo-host-ownership'
 import { assertWorkspaceNotHeldForRemoval } from '../../../workspace-cleanup-holds'
+import { sidebarRemovalCurrent } from '../../../sidebar-removal-review'
+import { SIDEBAR_REMOVAL_CHANGED } from '../../../../shared/rpc-contract/sidebar-removal-review'
 
 export async function previewNestedWorktreeRemoval(
   context: WorktreeIpcContext,
@@ -57,7 +59,18 @@ export async function removeApprovedNestedWorktrees(args: {
   const plan = await previewNestedWorktreeRemoval(context, repo, worktreePath, hostId)
   assertNestedWorktreeRemovalApproval(plan, removalArgs.approvedNestedWorktrees)
   for (const worktree of plan) {
-    assertWorkspaceNotHeldForRemoval(composeWorktreeId(repo.id, worktree.path))
+    const id = composeWorktreeId(repo.id, worktree.path)
+    assertWorkspaceNotHeldForRemoval(id)
+    if (removalArgs.sidebarRemovalReceipt) {
+      const receipt =
+        id === removalArgs.worktreeId
+          ? removalArgs.sidebarRemovalReceipt
+          : removalArgs.sidebarNestedRemovalReceipts?.[id]
+      if (!receipt) {
+        throw new Error(SIDEBAR_REMOVAL_CHANGED)
+      }
+      await sidebarRemovalCurrent(context.store, id, receipt)()
+    }
   }
   const preserved: NonNullable<RemoveWorktreeResult['nestedPreservedBranches']> = []
   for (const child of plan.slice(0, -1)) {
@@ -68,6 +81,8 @@ export async function removeApprovedNestedWorktrees(args: {
         hostId,
         worktreeId,
         approvedNestedWorktrees: undefined,
+        sidebarRemovalReceipt: removalArgs.sidebarNestedRemovalReceipts?.[worktreeId],
+        sidebarNestedRemovalReceipts: undefined,
         expectedCheckout: child
       })
       if (result.preservedBranch) {

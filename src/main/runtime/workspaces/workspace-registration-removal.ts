@@ -47,7 +47,8 @@ export async function removeOrphanOrFolderWorktree({
   repo,
   approvedFolderArchiveHash,
   folderArchiveTarget,
-  allowFailedArchiveHook
+  allowFailedArchiveHook,
+  assertSidebarCurrent
 }: {
   runtime: WorkspaceRegistrationRemovalRuntime
   store: RuntimeStore
@@ -58,6 +59,7 @@ export async function removeOrphanOrFolderWorktree({
   approvedFolderArchiveHash?: string
   folderArchiveTarget?: FolderArchiveTarget
   allowFailedArchiveHook: boolean
+  assertSidebarCurrent?: () => Promise<void>
 }): Promise<(RemoveWorktreeResult & { warning?: string }) | undefined> {
   if (
     folderArchiveTarget &&
@@ -146,6 +148,7 @@ export async function removeOrphanOrFolderWorktree({
     const meta = removalHostId
       ? resolveWorktreeRemovalMetadata(store, repo.id, removalTarget.id, removalHostId)
       : undefined
+    await assertSidebarCurrent?.()
     const archive = await runApprovedFolderArchiveHook({
       repo: assertCurrent?.() ?? repo,
       workspace: {
@@ -156,7 +159,8 @@ export async function removeOrphanOrFolderWorktree({
       },
       approvedHash: approvedFolderArchiveHash,
       allowFailure: allowFailedArchiveHook,
-      assertCurrent
+      assertCurrent,
+      assertBeforeArchive: assertSidebarCurrent
     })
     assertCurrent?.()
     await teardownFolderWorkspacePtys(
@@ -168,8 +172,12 @@ export async function removeOrphanOrFolderWorktree({
       removalTarget.id,
       folderConnectionId
     )
+    await assertSidebarCurrent?.()
+    assertWorkspaceNotHeldForRemoval(removalTarget.id)
     await removeFolderWorkspaceSetupRunner(removalTarget.id)
+    await assertSidebarCurrent?.()
     assertCurrent?.()
+    assertWorkspaceNotHeldForRemoval(removalTarget.id)
     runtime.removeWorktreeMetadataAndHistory(store, removalTarget.id, removalHostId)
     runtime.preservedBranchCleanup.delete(removalTarget.id, cleanupHostId)
     runtime.invalidateResolvedWorktreeCache()

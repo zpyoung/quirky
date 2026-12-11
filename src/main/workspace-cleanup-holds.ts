@@ -1,4 +1,5 @@
 import { getAvatarHold } from './avatar/avatar-hold'
+import { SIDEBAR_REMOVAL_HELD } from '../shared/rpc-contract/sidebar-removal-review'
 
 type WorkspaceCleanupHold = 'workstream-member' | 'avatar-held'
 
@@ -20,16 +21,7 @@ export function readWorkspaceCleanupHold(worktreeId: string): WorkspaceCleanupHo
 }
 
 export function assertWorkspaceNotHeldForRemoval(worktreeId: string): void {
-  switch (readWorkspaceCleanupHold(worktreeId)) {
-    case 'workstream-member':
-      throw new Error(
-        'An open workstream still uses this workspace. Remove it from the workstream before deleting it.'
-      )
-    case 'avatar-held':
-      throw new Error(
-        'The avatar is holding an item for this workspace. Resolve the item before deleting it.'
-      )
-    case null:
-      break
+  if (readWorkspaceCleanupHold(worktreeId)) {
+    throw new Error(SIDEBAR_REMOVAL_HELD)
   }
 }

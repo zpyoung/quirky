@@ -188,6 +188,7 @@ describe('hovered workspace delete', () => {
     ).toBe(true)
     await vi.waitFor(() => expect(current.setActiveWorktree).toHaveBeenCalledWith(null))
     expect(current.deleteFolderWorkspace).toHaveBeenCalledWith('folder-1', {
+      reviewSidebarRemoval: true,
       executionHostId: 'runtime:remote-1'
     })
   })

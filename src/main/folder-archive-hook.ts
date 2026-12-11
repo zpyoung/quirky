@@ -14,6 +14,7 @@ import {
   resolveWorktreeRemovalRepoOwner
 } from './worktree-removal-repo-owner'
 import type { WorktreeMeta } from '../shared/worktree/meta-types'
+import { assertWorkspaceNotHeldForRemoval } from './workspace-cleanup-holds'
 
 export function folderRepoArchiveGuard(
   store: Parameters<typeof resolveWorktreeRemovalRepoOwner>[0] & {
@@ -44,13 +45,15 @@ export async function runApprovedFolderArchiveHook({
   workspace,
   approvedHash,
   allowFailure,
-  assertCurrent
+  assertCurrent,
+  assertBeforeArchive
 }: {
   repo: Repo
   workspace: FolderHookWorkspace
   approvedHash?: string
   allowFailure?: boolean
   assertCurrent?: () => Repo
+  assertBeforeArchive?: () => Promise<void>
 }): Promise<RemoveWorktreeResult> {
   if (getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID) {
     if (approvedHash) {
@@ -77,9 +80,12 @@ export async function runApprovedFolderArchiveHook({
     workspace,
     assertApproved(repo),
     allowFailure,
-    assertCurrent &&
-      (() => {
+    async () => {
+      await assertBeforeArchive?.()
+      assertWorkspaceNotHeldForRemoval(workspace.id)
+      if (assertCurrent) {
         assertApproved(assertCurrent())
-      })
+      }
+    }
   )
 }

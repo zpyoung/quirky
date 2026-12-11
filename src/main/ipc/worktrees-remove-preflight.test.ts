@@ -1,4 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { RuntimeStore } from '../runtime/runtime-store-contract'
+import { previewSidebarRemoval } from '../sidebar-removal-review'
 import * as scopedRootsInvalidation from './registered-worktree-roots-scoped-invalidation'
 import * as authorizedRootsCache from './registered-worktree-roots-cache'
 import * as worktreeRemoval from '../git/worktree-removal'
@@ -115,12 +120,84 @@ describe('registerWorktreeHandlers', () => {
     setWorkspaceCleanupWorkstreamMembership((id) => id === worktreeId)
 
     await expect(handlers['worktrees:remove'](null, { worktreeId, force: true })).rejects.toThrow(
-      'An open workstream still uses this workspace.'
+      'This workspace is on hold'
     )
 
     expect(killAllProcessesForWorktreeMock).not.toHaveBeenCalled()
     expect(removeWorktreeMock).not.toHaveBeenCalled()
   })
+
+  it.each(['late hold', 'owner replacement', 'checkout replacement', 'settled'] as const)(
+    'keeps the owner review bound through a force request: %s',
+    async (scenario) => {
+      const root = await mkdtemp(join(tmpdir(), 'quirky-sidebar-removal-'))
+      try {
+        const repo = {
+          id: 'repo-1',
+          path: join(root, 'repo'),
+          addedAt: 1,
+          displayName: 'Scratch',
+          badgeColor: ''
+        }
+        const checkout = join(root, 'checkout')
+        const admin = join(root, 'admin')
+        const worktreeId = `${repo.id}::${checkout}`
+        await Promise.all([mkdir(repo.path), mkdir(checkout), mkdir(admin)])
+        const marker = `gitdir: ${admin}\n`
+        await writeFile(join(checkout, '.git'), marker)
+        await writeFile(join(checkout, 'scratch.txt'), 'original bytes')
+        store.getRepo.mockReturnValue(repo)
+        store.getRepos.mockReturnValue([repo])
+        mockKnownFeatureWorktree(checkout, repo.path)
+        // SAFETY: this read uses only the catalog and metadata spies.
+        const catalog = store as unknown as RuntimeStore
+        setWorkspaceCleanupWorkstreamMembership((id) => id === worktreeId)
+        await expect(previewSidebarRemoval(catalog, worktreeId)).resolves.toEqual({
+          status: 'held'
+        })
+        setWorkspaceCleanupWorkstreamMembership(null)
+        const verdict = await previewSidebarRemoval(catalog, worktreeId)
+        if (verdict.status !== 'clear') {
+          throw new Error('scratch checkout did not qualify')
+        }
+        if (scenario === 'late hold') {
+          setWorkspaceCleanupWorkstreamMembership((id) => id === worktreeId)
+        } else if (scenario === 'owner replacement') {
+          store.getRepo.mockReturnValue({ ...repo, addedAt: 2 })
+          store.getRepos.mockReturnValue([{ ...repo, addedAt: 2 }])
+        } else if (scenario === 'checkout replacement') {
+          await rename(checkout, join(root, 'old'))
+          await mkdir(checkout)
+          await rename(join(root, 'old', '.git'), join(checkout, '.git'))
+          await writeFile(join(checkout, 'scratch.txt'), 'replacement bytes')
+        }
+        const remove = handlers['worktrees:remove'](null, {
+          worktreeId,
+          force: true,
+          skipArchive: true,
+          sidebarRemovalReceipt: verdict.receipt
+        })
+        if (scenario === 'settled') {
+          await remove
+          expect(removeWorktreeMock).toHaveBeenCalledOnce()
+        } else {
+          await expect(remove).rejects.toThrow(
+            scenario === 'late hold' ? 'workspace is on hold' : 'workspace or its owner changed'
+          )
+          expect(killAllProcessesForWorktreeMock).not.toHaveBeenCalled()
+          expect(removeWorktreeLinkedPathsMock).not.toHaveBeenCalled()
+          expect(removeWorktreeMock).not.toHaveBeenCalled()
+          expect(runHookMock).not.toHaveBeenCalled()
+        }
+        expect(await readFile(join(checkout, 'scratch.txt'), 'utf8')).toBe(
+          scenario === 'checkout replacement' ? 'replacement bytes' : 'original bytes'
+        )
+        expect(await readFile(join(checkout, '.git'), 'utf8')).toBe(marker)
+      } finally {
+        await rm(root, { recursive: true, force: true })
+      }
+    }
+  )
 
   it('fails dirty non-force deletes before PTY teardown', async () => {
     mockKnownFeatureWorktree()

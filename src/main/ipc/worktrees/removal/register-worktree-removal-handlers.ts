@@ -24,6 +24,9 @@ import {
 import { runSerializedWorktreeRemovalAcceptance } from '../../../worktree-removal-acceptance-queue'
 import { assertWslMoveRepoWritable } from '../../../persistence/moving-wsl-projects/wsl-move-scope-guard'
 import { assertWorkspaceNotHeldForRemoval } from '../../../workspace-cleanup-holds'
+import { sidebarRemovalCurrent } from '../../../sidebar-removal-review'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host'
+import { SIDEBAR_REMOVAL_CHANGED } from '../../../../shared/rpc-contract/sidebar-removal-review'
 
 export function registerWorktreeRemovalHandlers(context: WorktreeIpcContext): void {
   const { store, options, worktreeRemovalsInFlight } = context
@@ -52,10 +55,17 @@ export function registerWorktreeRemovalHandlers(context: WorktreeIpcContext): vo
     assertWslMoveRepoWritable(store, repo)
     // The resolved repo supplies host ownership when legacy callers omit args.hostId.
     const removalHostId = getRepoExecutionHostId(repo)
+    if (args.sidebarRemovalReceipt && removalHostId !== LOCAL_EXECUTION_HOST_ID) {
+      throw new Error(SIDEBAR_REMOVAL_CHANGED)
+    }
     // Why: a retry or a second window asking while Git still deletes joins that removal.
     const pending = waitForPendingWorktreeRemoval(args.worktreeId, removalHostId)
     if (pending) {
-      if (args.workspaceCleanupReceipt !== undefined || args.folderArchiveTarget) {
+      if (
+        args.workspaceCleanupReceipt !== undefined ||
+        args.folderArchiveTarget ||
+        args.sidebarRemovalReceipt
+      ) {
         throw new Error(`Worktree deletion already in progress: ${args.worktreeId}`)
       }
       return { ...(await pending), catalogVersion: getLocalWorktreeCatalogVersion(repoId) }
@@ -73,6 +83,9 @@ export function registerWorktreeRemovalHandlers(context: WorktreeIpcContext): vo
     // Why: concurrent stale-toast/double-click/sidebar races can hit the same worktree; share the op so only one path touches Git and disk.
     const removal = withWorktreeSpan({ stage: 'remove', path: worktreePath }, async () => {
       assertWorkspaceNotHeldForRemoval(args.worktreeId)
+      if (args.sidebarRemovalReceipt && args.approvedNestedWorktrees) {
+        await sidebarRemovalCurrent(store, args.worktreeId, args.sidebarRemovalReceipt)()
+      }
       const nestedPreservedBranches = args.approvedNestedWorktrees
         ? await removeApprovedNestedWorktrees({
             context,
@@ -89,7 +102,11 @@ export function registerWorktreeRemovalHandlers(context: WorktreeIpcContext): vo
       const executionArgs = expectedCheckout ? { ...args, expectedCheckout } : args
       const accept = async (): Promise<RemoveWorktreeResult> => {
         if (waitForPendingWorktreeRemoval(args.worktreeId, removalHostId)) {
-          if (args.workspaceCleanupReceipt !== undefined || args.folderArchiveTarget) {
+          if (
+            args.workspaceCleanupReceipt !== undefined ||
+            args.folderArchiveTarget ||
+            args.sidebarRemovalReceipt
+          ) {
             throw new Error(`Worktree deletion already in progress: ${args.worktreeId}`)
           }
           return { removing: true }

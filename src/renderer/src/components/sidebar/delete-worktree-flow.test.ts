@@ -74,6 +74,14 @@ vi.mock('@/store/selectors', () => ({
   }
 }))
 
+vi.mock('@/lib/sidebar-removal-review', () => ({
+  reviewSidebarWorkspaceRemoval: vi.fn(async () => ({
+    status: 'clear',
+    receipt: 'reviewed',
+    assertCurrent: vi.fn()
+  }))
+}))
+
 vi.mock('@/lib/worktree-activation', () => ({
   activateAndRevealWorktree: vi.fn()
 }))
@@ -281,9 +289,10 @@ describe('delete worktree flow', () => {
       expect(mocks.state.removeWorktree).toHaveBeenCalledWith(
         { id: 'wt-1', executionHostId: 'ssh:builder' },
         false,
-        {
-          suppressPreservedBranchToast: true
-        }
+        expect.objectContaining({
+          suppressPreservedBranchToast: true,
+          sidebarRemovalReceipt: 'reviewed'
+        })
       )
     )
     setWorktrees([
@@ -306,9 +315,7 @@ describe('delete worktree flow', () => {
     expect(mocks.state.removeWorktree).not.toHaveBeenCalledWith(
       { id: 'wt-2', executionHostId: 'ssh:builder' },
       false,
-      {
-        suppressPreservedBranchToast: true
-      }
+      expect.objectContaining({ suppressPreservedBranchToast: true })
     )
     expect(toast.info).toHaveBeenCalledWith(
       'Workspace list changed',
@@ -350,9 +357,12 @@ describe('delete worktree flow', () => {
 
     expect(started).toBe(true)
     expect(mocks.state.openModal).not.toHaveBeenCalled()
-    expect(mocks.state.removeWorktree).toHaveBeenCalledWith(
-      { id: 'wt-1', executionHostId: null },
-      false
+    await vi.waitFor(() =>
+      expect(mocks.state.removeWorktree).toHaveBeenCalledWith(
+        { id: 'wt-1', executionHostId: null },
+        false,
+        expect.objectContaining({ sidebarRemovalReceipt: 'reviewed' })
+      )
     )
     await vi.waitFor(() => {
       expect(onDeleted).toHaveBeenCalledWith([{ id: 'wt-1', executionHostId: null }])
@@ -389,9 +399,7 @@ describe('delete worktree flow', () => {
         2,
         { id: 'wt-1', executionHostId: null },
         true,
-        {
-          allowUnverifiedPtyStop: true
-        }
+        expect.objectContaining({ allowUnverifiedPtyStop: true, sidebarRemovalReceipt: 'reviewed' })
       )
       expect(onDeleted).toHaveBeenCalledWith([{ id: 'wt-1', executionHostId: null }])
     })
@@ -565,16 +573,19 @@ describe('delete worktree flow', () => {
     )
   })
 
-  it('runs a delayed delete when the captured instance is still current', () => {
+  it('runs a delayed delete when the captured instance is still current', async () => {
     mocks.state.settings = { skipDeleteWorktreeConfirm: true }
     setWorktrees([{ id: 'wt-1', instanceId: 'instance-1', displayName: 'one' }])
 
     runWorktreeDelete('wt-1', { expectedInstanceId: 'instance-1' })
 
     expect(toast.info).not.toHaveBeenCalled()
-    expect(mocks.state.removeWorktree).toHaveBeenCalledWith(
-      { id: 'wt-1', executionHostId: null },
-      false
+    await vi.waitFor(() =>
+      expect(mocks.state.removeWorktree).toHaveBeenCalledWith(
+        { id: 'wt-1', executionHostId: null },
+        false,
+        expect.objectContaining({ sidebarRemovalReceipt: 'reviewed' })
+      )
     )
   })
 
@@ -590,16 +601,19 @@ describe('delete worktree flow', () => {
     expect(toast.info).not.toHaveBeenCalled()
   })
 
-  it('does not report a stale list when the workspace is still present', () => {
+  it('does not report a stale list when the workspace is still present', async () => {
     mocks.state.settings = { skipDeleteWorktreeConfirm: true }
     setWorktrees([{ id: 'wt-1', displayName: 'one' }])
 
     runWorktreeDelete('wt-1')
 
     expect(toast.info).not.toHaveBeenCalled()
-    expect(mocks.state.removeWorktree).toHaveBeenCalledWith(
-      { id: 'wt-1', executionHostId: null },
-      false
+    await vi.waitFor(() =>
+      expect(mocks.state.removeWorktree).toHaveBeenCalledWith(
+        { id: 'wt-1', executionHostId: null },
+        false,
+        expect.objectContaining({ sidebarRemovalReceipt: 'reviewed' })
+      )
     )
   })
 
@@ -730,7 +744,7 @@ describe('delete worktree flow', () => {
         2,
         { id: 'wt-1', executionHostId: null },
         false,
-        { allowFailedArchiveHook: true }
+        expect.objectContaining({ allowFailedArchiveHook: true, sidebarRemovalReceipt: 'reviewed' })
       )
       expect(onDeleted).toHaveBeenCalledWith([{ id: 'wt-1', executionHostId: null }])
     })

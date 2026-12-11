@@ -16,13 +16,15 @@ import { teardownStops } from '../../../runtime/owned-session-teardown-policy'
 import { removeFolderWorkspaceSetupRunner } from '../../../folder-workspace-hooks'
 import { resolveWorktreeRemovalMetadata } from '../../../worktree-removal-repo-owner'
 import { folderRepoArchiveGuard, runApprovedFolderArchiveHook } from '../../../folder-archive-hook'
+import { assertWorkspaceNotHeldForRemoval } from '../../../workspace-cleanup-holds'
 
 export async function removeFolderWorkspace(
   context: WorktreeIpcContext,
   args: RemoveWorktreeArgs,
   repo: Repo,
   repoId: string,
-  removalHostId: ExecutionHostId
+  removalHostId: ExecutionHostId,
+  assertSidebarCurrent?: () => Promise<void>
 ): Promise<RemoveWorktreeResult> {
   const { mainWindow, store, runtime } = context
   if (args.worktreeId === getFolderWorkspaceRootId(repo)) {
@@ -33,6 +35,7 @@ export async function removeFolderWorkspace(
   const assertCurrent = args.folderArchiveTarget
     ? folderRepoArchiveGuard(store, args.worktreeId, repoId, args.folderArchiveTarget)
     : undefined
+  await assertSidebarCurrent?.()
   const archive = await runApprovedFolderArchiveHook({
     repo: assertCurrent?.() ?? repo,
     workspace: {
@@ -43,7 +46,8 @@ export async function removeFolderWorkspace(
     },
     approvedHash: args.skipArchive ? undefined : args.approvedFolderArchiveHash,
     allowFailure: args.allowFailedArchiveHook,
-    assertCurrent
+    assertCurrent,
+    assertBeforeArchive: assertSidebarCurrent
   })
   assertCurrent?.()
   // Why: folder workspaces share one root, so there's no Git remove step to close shells; sweep PTYs before dropping metadata.
@@ -70,8 +74,12 @@ export async function removeFolderWorkspace(
       console.warn(`[worktree-teardown] failed for ${args.worktreeId}:`, err)
     })
   })
+  await assertSidebarCurrent?.()
+  assertWorkspaceNotHeldForRemoval(args.worktreeId)
   await removeFolderWorkspaceSetupRunner(args.worktreeId)
+  await assertSidebarCurrent?.()
   assertCurrent?.()
+  assertWorkspaceNotHeldForRemoval(args.worktreeId)
   await withWorktreeRemoveStageSpan('metadata_purge', 'folder', async () => {
     removeWorktreeMetadataAndTransientState(
       { store, runtime, entryPoint: 'folder-removal' },

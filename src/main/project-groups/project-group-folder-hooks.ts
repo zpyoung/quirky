@@ -73,7 +73,7 @@ export async function archiveProjectGroupFolderWorkspace(
     requireArchiveApproval?: boolean
     folderArchiveTarget?: FolderArchiveTarget
   },
-  assertCurrent?: () => void
+  assertCurrent?: () => void | Promise<void>
 ): Promise<RemoveWorktreeResult> {
   const command = group?.folderScripts?.archive.trim()
   if (

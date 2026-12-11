@@ -254,6 +254,7 @@ export function createRemoveWorktree(
         if (
           !policy.forgetLocalOnly &&
           !options?.workspaceCleanupReceipt &&
+          !options?.sidebarRemovalReceipt &&
           !approvedFolderArchiveHash &&
           target.kind !== 'local' &&
           (isRuntimeRepoNotFoundError(error) || isRuntimeSelectorNotFoundError(error))

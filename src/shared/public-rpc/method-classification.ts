@@ -87,6 +87,8 @@ export const METHOD_CLASSIFICATION: Readonly<Record<string, MethodClass>> = {
   'files.uploadCommit': internal('private staging for mobile file uploads'),
 
   'workspaceCleanup.removeReviewed': legacyDestructive('workspace', 'workspace-delete'),
+  'workspaceCleanup.reviewSidebarRemoval': legacy('workspace'),
+  'workspaceCleanup.commitSidebarRemoval': legacyDestructive('workspace', 'workspace-delete'),
   'workspaceCleanup.runNow': legacyDestructive('workspace', 'workspace-delete'),
   'worktree.rm': legacyDestructive('worktree', 'workspace-delete'),
   'workstream.closeCommit': legacyDestructive('workstream', 'workspace-delete'),

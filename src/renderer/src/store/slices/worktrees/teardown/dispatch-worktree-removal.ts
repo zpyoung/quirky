@@ -4,6 +4,7 @@ import type { RemoveWorktreeResult } from '../../../../../../shared/worktree/cre
 import { callRuntimeRpc } from '../../../../runtime/runtime-rpc-client'
 import type { RuntimeClientTarget } from '../../../../../../shared/runtime-client-target'
 import { toRuntimeWorktreeSelector } from '../../../../runtime/runtime-worktree-selector'
+import { isPairedWebClientWindow } from '@/lib/desktop-window-chrome'
 import type { RemoveWorktreeOptions } from '../../worktree-removal-options'
 import { warnIfDetachedCommitsNotSaved } from './unsaved-detached-commits-toast'
 import type { WorktreeSliceGet } from '../listing/worktree-slice-types'
@@ -85,17 +86,25 @@ async function requestWorktreeRemoval(
     args.assertCurrent()
     options?.assertBeforeDispatch?.()
   }
-  if (target.kind === 'local') {
+  if (target.kind === 'local' && !(options?.sidebarRemovalReceipt && isPairedWebClientWindow())) {
     beforeSend()
     return window.api.worktrees.remove({
       worktreeId,
       hostId,
       force,
       ...(options?.approvedNestedWorktrees
-        ? { approvedNestedWorktrees: options.approvedNestedWorktrees }
+        ? {
+            approvedNestedWorktrees: options.approvedNestedWorktrees,
+            ...(options.sidebarNestedRemovalReceipts
+              ? { sidebarNestedRemovalReceipts: options.sidebarNestedRemovalReceipts }
+              : {})
+          }
         : {}),
       ...(options?.workspaceCleanupReceipt
         ? { workspaceCleanupReceipt: options.workspaceCleanupReceipt }
+        : {}),
+      ...(options?.sidebarRemovalReceipt
+        ? { sidebarRemovalReceipt: options.sidebarRemovalReceipt }
         : {}),
       allowUnverifiedPtyStop: options?.allowUnverifiedPtyStop === true,
       allowFailedArchiveHook: options?.allowFailedArchiveHook === true,
@@ -117,7 +126,29 @@ async function requestWorktreeRemoval(
       'Nested worktree deletion is not supported by this runtime. Delete its children individually first.'
     )
   }
-  if (args.approvedFolderArchiveHash) {
+  if (options?.sidebarRemovalReceipt) {
+    return callRuntimeRpc<RemoveWorktreeResult>(
+      target,
+      'workspaceCleanup.commitSidebarRemoval',
+      {
+        workspaceId: worktreeId,
+        receipt: options.sidebarRemovalReceipt,
+        force,
+        runHooks: !skipArchive,
+        allowUnverifiedPtyStop: options.allowUnverifiedPtyStop === true,
+        allowFailedArchiveHook: options.allowFailedArchiveHook === true,
+        approvedArchiveHash: args.approvedArchiveHash,
+        approvedFolderArchiveHash: args.approvedFolderArchiveHash,
+        folderArchiveTarget: args.folderArchiveTarget
+      },
+      {
+        timeoutMs: worktreeRemovalReplyTimeoutMs(!skipArchive),
+        beforeSend,
+        ...args.folderArchiveOwnerPin
+      }
+    )
+  }
+  if (args.approvedFolderArchiveHash && target.kind === 'environment') {
     if (
       !args.folderArchiveOwnerPin ||
       !args.folderArchiveTarget ||

@@ -129,7 +129,8 @@ function deleteWorkspaceTarget(
     pendingFolderDeletes.add(pendingIdentity)
     void state
       .deleteFolderWorkspace(target.folderWorkspaceId, {
-        executionHostId: target.executionHostId
+        executionHostId: target.executionHostId,
+        reviewSidebarRemoval: true
       })
       .then((deleted) => {
         const current = dependencies.getCurrentState()

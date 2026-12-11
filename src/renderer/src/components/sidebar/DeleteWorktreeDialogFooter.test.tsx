@@ -27,6 +27,7 @@ function renderFooter(disabled = false) {
         <DeleteWorktreeDialogFooter
           isMainWorktree={false}
           isDeleting={disabled}
+          isDeletionBlocked={false}
           canForceDelete
           isBatchDelete={false}
           worktreeCount={1}

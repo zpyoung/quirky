@@ -43,6 +43,8 @@ import { runLineageDeleteAll } from './delete-worktree-lineage-delete-all'
 import { runDialogForceDelete } from './delete-worktree-dialog-force-delete'
 import { getDeleteStateForWorktreeHost } from './worktree-delete-state-host-match'
 import { useSidebarHostScopeOptions } from './use-sidebar-host-scope-options'
+import { useSidebarRemovalReview } from './use-sidebar-removal-review'
+import { sidebarRemovalBlocker } from '@/lib/sidebar-removal-review'
 
 const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
   const activeModal = useAppStore((s) => s.activeModal)
@@ -160,6 +162,24 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
     () => (canDeleteAllLineage ? lineageDelete.deleteAllTargets : worktrees),
     [canDeleteAllLineage, lineageDelete.deleteAllTargets, worktrees]
   )
+  const sidebarReview = useSidebarRemovalReview(
+    isOpen && !isMainWorktree,
+    canDeleteAllLineage ? lineageDeleteIdentities : worktreeDeleteIdentities
+  )
+  const removalBlocker =
+    sidebarReview.status === 'held' || sidebarReview.status === 'unavailable'
+      ? sidebarRemovalBlocker(sidebarReview.status)
+      : null
+  useEffect(() => {
+    const focused = document.activeElement
+    if (
+      isOpen &&
+      sidebarReview.status === 'clear' &&
+      (focused === document.body || focused?.getAttribute('data-slot') === 'dialog-content')
+    ) {
+      confirmButtonRef.current?.focus()
+    }
+  }, [isOpen, sidebarReview.status])
   const deleteStates = useMemo(
     () =>
       deleteTargets
@@ -265,7 +285,7 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
 
   const handleDelete = useCallback(
     (force = false) => {
-      if (worktreeIds.length === 0) {
+      if (worktreeIds.length === 0 || sidebarReview.status !== 'clear') {
         return
       }
       const currentWorktrees = resolveConfirmedTargets(worktreeDeleteIdentities, worktreeIds.length)
@@ -280,9 +300,15 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
         persistDontAskAgainPreference()
       }
       if (force) {
+        const target = currentWorktrees[0]
+        const approval = target && sidebarReview.approvals.get(getWorktreeHostIdentity(target))
+        if (!approval) {
+          return
+        }
         runDialogForceDelete({
           worktreeId,
           currentWorktrees,
+          approval,
           removeWorktree,
           closeModal,
           onDeleted
@@ -293,6 +319,7 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
         // a redundant Force Delete toast after the user already confirmed.
         const deletePromise = runWorktreeDeletesInParallel(currentWorktrees, {
           force: forceOnConfirm,
+          sidebarApprovals: sidebarReview.approvals,
           onForceDeleted: handleForceDeletedFromToast
         })
         // Why: the workspace card owns the in-progress feedback, so the
@@ -317,12 +344,17 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
       worktreeIds.length,
       worktreeDeleteIdentities,
       worktreeId,
-      resolveConfirmedTargets
+      resolveConfirmedTargets,
+      sidebarReview
     ]
   )
 
   const handleDeleteAll = (): void => {
+    if (sidebarReview.status !== 'clear') {
+      return
+    }
     runLineageDeleteAll({
+      sidebarApprovals: sidebarReview.approvals,
       deleteAllTargetCount: lineageDelete.deleteAllTargets.length,
       lineageDeleteIdentities,
       resolveConfirmedTargets,
@@ -352,7 +384,11 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
           // Radix otherwise picks the first tabbable control, which can be the
           // cancel/close affordance and breaks the expected "Delete, Enter"
           // flow for quick keyboard confirmation.
-          confirmButtonRef.current?.focus()
+          if (confirmButtonRef.current?.disabled && event.target instanceof HTMLElement) {
+            event.target.focus()
+          } else {
+            confirmButtonRef.current?.focus()
+          }
         }}
       >
         <DialogHeader>
@@ -414,11 +450,14 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
             isMainWorktree={isMainWorktree}
             mainWorktreeBlocker={deleteCopy.mainWorktreeBlocker}
             deleteError={deleteError}
+            removalBlocker={removalBlocker}
           />
         </div>
 
         <DeleteWorktreeSkipConfirmOption
-          showDontAskAgain={!isMainWorktree && allowSkipConfirm && !canForceDelete}
+          showDontAskAgain={
+            !isMainWorktree && allowSkipConfirm && !canForceDelete && !removalBlocker
+          }
           dontAskAgain={dontAskAgain}
           onToggleDontAskAgain={() => setDontAskAgain((prev) => !prev)}
         />
@@ -427,6 +466,7 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
           <DeleteWorktreeDialogFooter
             isMainWorktree={isMainWorktree}
             isDeleting={isDeleting || isSavingForcePreference}
+            isDeletionBlocked={sidebarReview.status !== 'clear'}
             canForceDelete={canForceDelete}
             isBatchDelete={isBatchDelete}
             worktreeCount={worktrees.length}

@@ -50,6 +50,12 @@ import { archiveCommandReview } from '../archive-hook-approval'
 import { isQuirkyYamlFieldWithinLimit } from '../../shared/quirky-yaml-file-limit'
 import { removeFolderWorkspaceSetupRunner } from '../folder-workspace-hooks'
 import type { RemoveWorktreeResult } from '../../shared/worktree/create-types'
+import { sidebarRemovalCurrent } from '../sidebar-removal-review'
+import { assertWorkspaceNotHeldForRemoval } from '../workspace-cleanup-holds'
+
+type FolderRemovalOptions = Parameters<typeof archiveProjectGroupFolderWorkspace>[3] & {
+  sidebarRemovalReceipt?: string
+}
 
 type RuntimeProjectGroupDependencies = {
   getStore: () => RuntimeStore | null
@@ -407,7 +413,7 @@ export class RuntimeProjectGroupController {
 
   async deleteFolderWorkspace(
     folderWorkspaceId: string,
-    options: Parameters<typeof archiveProjectGroupFolderWorkspace>[3] = {}
+    options: FolderRemovalOptions = {}
   ): Promise<{ deleted: boolean } & RemoveWorktreeResult> {
     if (this.deletingFolders.has(folderWorkspaceId)) {
       throw new Error('folder_workspace_delete_in_progress')
@@ -428,6 +434,11 @@ export class RuntimeProjectGroupController {
     if (!store?.removeFolderWorkspace) {
       throw new Error('runtime_unavailable')
     }
+    const worktreeId = folderWorkspaceKey(folderWorkspaceId)
+    const assertSidebarCurrent = options.sidebarRemovalReceipt
+      ? sidebarRemovalCurrent(store, worktreeId, options.sidebarRemovalReceipt)
+      : undefined
+    await assertSidebarCurrent?.()
     const workspace = store.getFolderWorkspaces?.().find((entry) => entry.id === folderWorkspaceId)
     const target = options.folderArchiveTarget
     if (target && !workspace) {
@@ -438,7 +449,7 @@ export class RuntimeProjectGroupController {
     }
     let archive: RemoveWorktreeResult = {}
     if (workspace) {
-      const worktreeId = folderWorkspaceKey(folderWorkspaceId)
+      assertWorkspaceNotHeldForRemoval(worktreeId)
       // Why: a mixed-host group has no single PTY target; forgetting the
       // workspace must still succeed, so skip the sweep instead of failing.
       let connectionId: string | null | undefined
@@ -482,16 +493,24 @@ export class RuntimeProjectGroupController {
         workspace,
         connectionId,
         target ? { ...options, requireArchiveApproval: true } : options,
-        assertCurrent
+        async () => {
+          await assertSidebarCurrent?.()
+          assertCurrent?.()
+          assertWorkspaceNotHeldForRemoval(worktreeId)
+        }
       )
       assertCurrent?.()
       if (connectionId !== undefined) {
         await this.deps.teardownFolderWorkspacePtys(worktreeId, connectionId)
       }
+      await assertSidebarCurrent?.()
       assertCurrent?.()
-      this.deps.cleanupRemovedFolderWorkspaceState(worktreeId)
+      assertWorkspaceNotHeldForRemoval(worktreeId)
       await removeFolderWorkspaceSetupRunner(worktreeId)
+      await assertSidebarCurrent?.()
       assertCurrent?.()
+      assertWorkspaceNotHeldForRemoval(worktreeId)
+      this.deps.cleanupRemovedFolderWorkspaceState(worktreeId)
     }
     const deleted = store.removeFolderWorkspace(folderWorkspaceId)
     if (deleted) {

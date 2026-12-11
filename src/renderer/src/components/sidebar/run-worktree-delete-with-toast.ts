@@ -10,6 +10,7 @@ import type { WorktreeRemovalTarget } from '../../../../shared/worktree/removal'
 import { showDeleteWorktreeFailureToast } from './delete-worktree-failure-toast'
 import type { WorktreeDeleteWithToastOptions } from './worktree-delete-request'
 import { getDeleteStateForWorktreeHost } from './worktree-delete-state-host-match'
+import { reviewSidebarWorkspaceRemoval, sidebarRemovalBlocker } from '@/lib/sidebar-removal-review'
 
 // A failed delete usually means unresolved changes, so land on the diff panel.
 function viewWorktreeDiff(
@@ -27,18 +28,28 @@ function viewWorktreeDiff(
   state.setRightSidebarOpen(true)
 }
 
-export function runWorktreeDeleteWithToast(
+export async function runWorktreeDeleteWithToast(
   target: WorktreeRemovalTarget,
   worktreeName: string,
   options: WorktreeDeleteWithToastOptions = {}
 ): Promise<boolean> {
   const worktreeId = target.id
+  const approval = options.sidebarApproval ?? (await reviewSidebarWorkspaceRemoval(target))
+  if ('status' in approval && approval.status !== 'clear') {
+    useAppStore.getState().clearWorktreeDeleteState(worktreeId, target.executionHostId ?? undefined)
+    toast.error(sidebarRemovalBlocker(approval.status))
+    return false
+  }
   const removeWorktree = useAppStore.getState().removeWorktree
-
+  const assertBeforeDispatch = () => {
+    approval.assertCurrent()
+    options.assertBeforeDispatch?.()
+  }
   const removeOptions = {
+    sidebarRemovalReceipt: approval.receipt,
+    assertBeforeDispatch,
     ...(options.suppressPreservedBranchToast ? { suppressPreservedBranchToast: true } : {}),
-    ...(options.snapshotPruneBatchId ? { snapshotPruneBatchId: options.snapshotPruneBatchId } : {}),
-    ...(options.assertBeforeDispatch ? { assertBeforeDispatch: options.assertBeforeDispatch } : {})
+    ...(options.snapshotPruneBatchId ? { snapshotPruneBatchId: options.snapshotPruneBatchId } : {})
   }
   const showFailureToast = (
     error: string,
@@ -79,6 +90,7 @@ export function runWorktreeDeleteWithToast(
       executionHostId: target.executionHostId,
       worktreeName,
       nestedRemovalTarget: route && !route.runtimeEnvironmentId ? target : undefined,
+      sidebarApproval: approval,
       onNestedDeleted: () => options.onForceDeleted?.(target)
     })
   }
@@ -129,9 +141,8 @@ export function runWorktreeDeleteWithToast(
       .removeWorktree(target, retry.force, {
         ...(retry.allowUnverifiedPtyStop ? { allowUnverifiedPtyStop: true } : {}),
         ...(retry.allowFailedArchiveHook ? { allowFailedArchiveHook: true } : {}),
-        ...(options.assertBeforeDispatch
-          ? { assertBeforeDispatch: options.assertBeforeDispatch }
-          : {})
+        sidebarRemovalReceipt: approval.receipt,
+        assertBeforeDispatch
       })
       .then((result) => {
         if (!result.ok) {
@@ -145,10 +156,7 @@ export function runWorktreeDeleteWithToast(
       .catch((err: unknown) => failed(err instanceof Error ? err.message : String(err)))
   }
 
-  const removal =
-    Object.keys(removeOptions).length > 0
-      ? removeWorktree(target, options.force === true, removeOptions)
-      : removeWorktree(target, options.force === true)
+  const removal = removeWorktree(target, options.force === true, removeOptions)
   return removal
     .then((result) => {
       if (result.ok) {

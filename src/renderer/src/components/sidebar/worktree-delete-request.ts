@@ -3,6 +3,7 @@ import type { PreservedBranchCleanup } from '@/lib/preserved-branch-cleanup'
 import { normalizeExecutionHostId } from '../../../../shared/execution-host'
 import type { ExecutionHostId } from '../../../../shared/execution-host'
 import type { WorktreeRemovalTarget } from '../../../../shared/worktree/removal'
+import type { SidebarRemovalApproval } from '@/lib/sidebar-removal-review'
 
 export type WorktreeBatchDeleteOptions = {
   forceConfirm?: boolean
@@ -26,6 +27,8 @@ export type WorktreeDeleteWithToastOptions = {
   onPreservedBranch?: (branch: PreservedBranchCleanup) => void
   suppressPreservedBranchToast?: boolean
   snapshotPruneBatchId?: string
+  sidebarApproval?: SidebarRemovalApproval
+  sidebarApprovals?: ReadonlyMap<string, SidebarRemovalApproval>
   /** Throws when the confirmed workspace is gone; runs before every destructive send. */
   assertBeforeDispatch?: () => void
 }
