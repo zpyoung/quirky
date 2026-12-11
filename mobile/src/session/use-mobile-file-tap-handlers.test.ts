@@ -2,6 +2,8 @@ import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useMobileFileTapHandlers } from './use-mobile-file-tap-handlers'
+import type { RpcOperationSender } from '../transport/rpc-operation-sender'
+import type { RpcSuccess } from '../transport/types'
 
 const push = vi.fn()
 
@@ -10,8 +12,8 @@ vi.mock('../platform/haptics', () => ({ triggerSelection: vi.fn() }))
 
 type Handlers = ReturnType<typeof useMobileFileTapHandlers>
 
-function ok(result: unknown) {
-  return { ok: true, result, _meta: { runtimeId: 'runtime-1' } }
+function ok(result: unknown): RpcSuccess {
+  return { id: 'request-1', ok: true, result, _meta: { runtimeId: 'runtime-1' } }
 }
 
 describe('useMobileFileTapHandlers', () => {
@@ -28,7 +30,7 @@ describe('useMobileFileTapHandlers', () => {
     handlers = null
   })
 
-  function createOptions(sendRequest: ReturnType<typeof vi.fn>) {
+  function createOptions(sendRequest: RpcOperationSender['sendRequest']) {
     return {
       client: { sendRequest },
       hostId: 'host-1',
@@ -115,7 +117,7 @@ describe('useMobileFileTapHandlers', () => {
       .mockResolvedValueOnce(ok({ exists: false, isDirectory: false }))
       .mockResolvedValueOnce(
         ok({
-          worktree: 'wt-1',
+          worktree: 'wt-2',
           exists: true,
           isDirectory: false,
           relativePath: 'result.txt'
@@ -133,7 +135,12 @@ describe('useMobileFileTapHandlers', () => {
     expect(sendRequest).toHaveBeenCalledTimes(2)
     expect(push).toHaveBeenCalledWith(
       expect.objectContaining({
-        params: expect.objectContaining({ relativePath: 'result.txt', line: '12', column: '3' })
+        params: expect.objectContaining({
+          worktreeId: 'wt-2',
+          relativePath: 'result.txt',
+          line: '12',
+          column: '3'
+        })
       })
     )
   })
