@@ -1,4 +1,5 @@
 import { dirname } from 'node:path'
+import { mkdir } from 'node:fs/promises'
 import { AvatarDatabase } from '../../src/main/avatar/avatar-database'
 import { AvatarRuleStore } from '../../src/main/avatar/avatar-rule-store'
 import { getActiveProfileStateLocation } from '../../src/main/persistence/profile-state/profile-state-active-location'
@@ -38,6 +39,24 @@ test('Rules confirms exactly the displayed coverage, and leaving Rules discards 
       notifications: { ...settings.notifications, enabled: false }
     })
   })
+  const folderPath = testInfo.outputPath('Scope Label Fixture')
+  await mkdir(folderPath, { recursive: true })
+  const project = await page.evaluate(async (path) => {
+    const added = await window.api.repos.add({ path, kind: 'folder' })
+    if ('error' in added) {
+      throw new Error(added.error)
+    }
+    const setups = await window.api.projects.listHostSetups()
+    const setup = setups.find(
+      ({ repoId, hostId }) => repoId === added.repo.id && hostId === 'local'
+    )
+    const projects = await window.api.projects.list()
+    const project = projects.find(({ id }) => id === setup?.projectId)
+    if (!project) {
+      throw new Error('Fixture has no registered folder project')
+    }
+    return { id: project.id, name: project.displayName }
+  }, folderPath)
   const userData = await electronApp.evaluate(({ app }) => app.getPath('userData'))
   const profile = getActiveProfileStateLocation(userData)
   if (!profile) {
@@ -45,13 +64,17 @@ test('Rules confirms exactly the displayed coverage, and leaving Rules discards 
   }
   const db = new AvatarDatabase(dirname(profile.dataFile))
   const rules = new AvatarRuleStore(db)
-  const propose = (text: string, kinds: 'both' | 'none' = 'both') =>
+  const propose = (
+    text: string,
+    kinds: 'both' | 'none' = 'both',
+    scope: AvatarRulesResult['rules'][number]['scope'] = SCOPE
+  ) =>
     rules.add(
       {
         text,
         kind: 'judgment',
         action: null,
-        scope: SCOPE,
+        scope,
         coversKinds: kinds === 'both' ? [...COVERAGE] : []
       },
       'avatar'
@@ -62,6 +85,10 @@ test('Rules confirms exactly the displayed coverage, and leaving Rules discards 
     const empty = propose('Record the preference without handling items')
     const unbound = propose('Keep the tone concise', 'none')
     const phoneRule = propose('Try the phone confirmation')
+    const projectScope = { kind: 'project', id: project.id } as const
+    const noOwnerScope = { kind: 'project', id: 'project:retired-fixture' } as const
+    const named = propose('Keep this folder checklist', 'none', projectScope)
+    const unresolved = propose('Use the old project checklist', 'none', noOwnerScope)
     const phone = pairMobileClient(await createDesktopMobilePairingOffer(page))
     try {
       const read = async (id: string) =>
@@ -100,6 +127,19 @@ test('Rules confirms exactly the displayed coverage, and leaving Rules discards 
       })
       await openRules()
       await expect(kind(full.text, 'Question')).toHaveAttribute('aria-pressed', 'true')
+      await expect(row(named.text).getByTestId('avatar-rule-scope')).toHaveText(
+        `project: ${project.name}`
+      )
+      await expect(row(unresolved.text).getByTestId('avatar-rule-scope')).toHaveText(
+        'project unavailable'
+      )
+      const ownerSnapshot = await phone.call<AvatarRulesResult>('avatar.rules')
+      expect(ownerSnapshot.projectScopeNames).toEqual({ [project.id]: project.name })
+      expect(await read(named.id)).toEqual(named)
+      expect(await read(unresolved.id)).toEqual(unresolved)
+      await row(unresolved.text).scrollIntoViewIfNeeded()
+      await snapshot('avatar-project-scope-labels.png')
+      await row(full.text).scrollIntoViewIfNeeded()
       await expect(kind(full.text, 'Failed')).toHaveAttribute('aria-pressed', 'true')
       await expect(row(unbound.text)).toContainText('Ask the avatar to suggest it again')
       await expect(row(unbound.text).getByTestId('avatar-rule-coverage-picker')).toHaveCount(0)

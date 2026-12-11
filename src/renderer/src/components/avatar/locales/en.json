@@ -225,6 +225,7 @@
         "remove": "Remove",
         "scopeGlobal": "all projects",
         "scopeProject": "project: {{name}}",
+        "scopeProjectUnavailable": "project unavailable",
         "scopeRepo": "repo: {{name}}",
         "scopeWorkstream": "workstream: {{name}}",
         "shown": "Shown to the avatar",

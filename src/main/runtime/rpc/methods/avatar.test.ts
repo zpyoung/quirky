@@ -3,6 +3,8 @@ import { bindAvatarUserMethods } from '../../../avatar/avatar-authority'
 import { inboxItem } from '../../../avatar/avatar-gate.test-fixture'
 import { running, type AvatarRig } from '../../../avatar/avatar-runtime.test-fixture'
 import { setAvatarSessionIdProvider } from '../../../avatar/avatar-session-identity'
+import { projectHostSetupProjectionFromRepos } from '../../../../shared/project-host-setup-projection'
+import type { Repo } from '../../../../shared/repo-types'
 import type { QuirkyRuntimeService } from '../../quirky-runtime'
 import type { RpcRequest } from '../core'
 import { RpcDispatcher } from '../dispatcher'
@@ -33,12 +35,16 @@ const PAIRED_PHONE: Caller = {
 }
 
 /** A desktop host with the avatar running, its stores and your answer methods bound. */
-async function avatarHost(): Promise<{
+async function avatarHost(
+  catalog: Partial<
+    Pick<QuirkyRuntimeService, 'listVisibleRepos' | 'listProjects' | 'listVisibleProjectHostSetups'>
+  > = {}
+): Promise<{
   rig: AvatarRig
   call: (method: string, params: object, caller: Caller) => Promise<unknown>
 }> {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: admission and the avatar handlers read only getRuntimeId; the bindings below are keyed by this object.
-  const runtime = { getRuntimeId: () => 'runtime-test' } as QuirkyRuntimeService
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the dispatcher reads getRuntimeId, and the Rules view reads the supplied catalog methods.
+  const runtime = { getRuntimeId: () => 'runtime-test', ...catalog } as QuirkyRuntimeService
   const rig = await running()
   bindAvatarStores(runtime, rig.stores)
   bindAvatarRuntime(runtime, rig.runtime)
@@ -208,6 +214,71 @@ describe('the avatar.* surface through admission', () => {
       expect(response).toMatchObject({ ok: true })
       expect(applied(response)).toBe(true)
     })
+  })
+
+  it('labels a project from the serving owner only and stops naming it after retirement', async () => {
+    const repo = (displayName: string): Repo => ({
+      id: 'shared-folder',
+      path: '/fixture/shared-folder',
+      displayName,
+      kind: 'folder',
+      badgeColor: 'blue',
+      addedAt: 1
+    })
+    const fixtureOwner = async (name: string) => {
+      const local = repo(name)
+      const foreign = {
+        ...repo('Other runtime match'),
+        executionHostId: 'runtime:unrelated' as const
+      }
+      const { projects, setups } = projectHostSetupProjectionFromRepos([local])
+      const projectId = projects[0].id
+      const foreignSetups = projectHostSetupProjectionFromRepos([foreign]).setups
+      let registered = true
+      const host = await avatarHost({
+        listProjects: () => projects,
+        listVisibleRepos: () => (registered ? [foreign, local] : [foreign]),
+        listVisibleProjectHostSetups: () =>
+          registered ? [...foreignSetups, ...setups] : foreignSetups
+      })
+      const rule = host.rig.stores.rules.add(
+        {
+          text: 'Keep this checklist',
+          kind: 'judgment',
+          action: null,
+          scope: { kind: 'project', id: projectId },
+          coversKinds: ['ask']
+        },
+        'avatar'
+      )
+      return {
+        ...host,
+        projectId,
+        rule,
+        retire() {
+          registered = false
+        }
+      }
+    }
+    const north = await fixtureOwner('North folder')
+    const south = await fixtureOwner('South folder')
+    expect(north.projectId).toBe(south.projectId)
+    expect(await north.call('avatar.rules', {}, DESKTOP_UI)).toMatchObject({
+      ok: true,
+      result: { rules: [north.rule], projectScopeNames: { [north.projectId]: 'North folder' } }
+    })
+    expect(await south.call('avatar.rules', {}, PAIRED_PHONE)).toMatchObject({
+      ok: true,
+      result: { rules: [south.rule], projectScopeNames: { [north.projectId]: 'South folder' } }
+    })
+    const cli = await north.call('avatar.rules', {}, LOCAL_CLI)
+    expect(cli).toMatchObject({ ok: true, result: { rules: [north.rule] } })
+    expect(cli).not.toHaveProperty('result.projectScopeNames')
+
+    north.retire()
+    const retired = await north.call('avatar.rules', {}, DESKTOP_UI)
+    expect(retired).toMatchObject({ ok: true, result: { rules: [north.rule] } })
+    expect(retired).not.toHaveProperty(['result', 'projectScopeNames', north.projectId])
   })
 
   it.each(['avatar.state', 'avatar.log', 'avatar.rules'])(

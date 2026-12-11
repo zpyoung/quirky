@@ -35,7 +35,10 @@ const threadResultSchema = z.looseObject({
   worktreeId: z.string()
 })
 
-const rulesResultSchema = z.looseObject({ rules: z.array(avatarRuleSchema) })
+const rulesResultSchema = z.looseObject({
+  rules: z.array(avatarRuleSchema),
+  projectScopeNames: z.record(z.string(), z.string()).optional().catch(undefined)
+})
 
 // A host without the avatar answers method_not_found, or forbidden from an older mobile allowlist;
 // either means "no avatar", never an error.
@@ -257,7 +260,11 @@ export async function answerAvatarItem(
 }
 
 export type AvatarRulesRead =
-  | { kind: 'answered'; rules: readonly AvatarRule[] }
+  | {
+      kind: 'answered'
+      rules: readonly AvatarRule[]
+      projectScopeNames?: Readonly<Record<string, string>>
+    }
   | { kind: 'unavailable' }
   | { kind: 'failed' }
 
@@ -268,7 +275,13 @@ export async function readAvatarRules(client: RpcClient): Promise<AvatarRulesRea
       await avatarRulesRead.request(client, {}),
       avatarRulesRead.interpret
     )
-    return read.kind === 'answered' ? { kind: 'answered', rules: read.value.rules } : read
+    return read.kind === 'answered'
+      ? {
+          kind: 'answered',
+          rules: read.value.rules,
+          projectScopeNames: read.value.projectScopeNames
+        }
+      : read
   } catch {
     return { kind: 'failed' }
   }

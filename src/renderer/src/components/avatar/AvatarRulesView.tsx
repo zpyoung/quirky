@@ -5,11 +5,13 @@ import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import { selectedRuleCoverage } from '../../../../shared/avatar/avatar-rules'
+import { avatarRuleProjectName } from '../../../../shared/avatar/avatar-rule-project-label'
 import type {
   AvatarCoverableKind,
   AvatarRule,
   RuleScope
 } from '../../../../shared/avatar/avatar-types'
+import type { AvatarRulesResult } from '../../../../shared/rpc-contract/avatar-params'
 import { useWorkstreamMutationAction } from '../fork-workstreams/WorkstreamDecisionBatchRow'
 import { avatarRuleRows, type AvatarRuleRow } from './avatar-rule-rows'
 import { AvatarRuleFieldList } from './blocks/AvatarRuleConfirm'
@@ -21,13 +23,10 @@ function formatDay(at: number): string {
   return new Date(at).toLocaleDateString([], { month: 'short', day: 'numeric' })
 }
 
-function useScopeLabel(scope: RuleScope): string {
+function useScopeLabel(scope: RuleScope, projectName: string | null = null): string {
   const name = useAppStore((s) => {
     if (scope.id === null) {
       return null
-    }
-    if (scope.kind === 'project') {
-      return s.projects.find((project) => project.id === scope.id)?.displayName ?? null
     }
     if (scope.kind === 'repo') {
       return s.repos.find((repo) => repo.id === scope.id)?.displayName ?? null
@@ -37,15 +36,18 @@ function useScopeLabel(scope: RuleScope): string {
     }
     return null
   })
+  if (scope.kind === 'project') {
+    return projectName === null
+      ? translate('components.avatar.rules.scopeProjectUnavailable', 'project unavailable')
+      : translate('components.avatar.rules.scopeProject', 'project: {{name}}', {
+          name: projectName
+        })
+  }
   if (scope.kind === 'global' || scope.id === null) {
     return translate('components.avatar.rules.scopeGlobal', 'all projects')
   }
   const target = name ?? scope.id
   switch (scope.kind) {
-    case 'project':
-      return translate('components.avatar.rules.scopeProject', 'project: {{name}}', {
-        name: target
-      })
     case 'repo':
       return translate('components.avatar.rules.scopeRepo', 'repo: {{name}}', { name: target })
     case 'workstream':
@@ -93,7 +95,11 @@ function RuleRowFrame({
         <span className="text-sm text-foreground">{text}</span>
         <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
           <span>{meta}</span>
-          <Badge variant="outline" data-testid="avatar-rule-scope">
+          <Badge
+            variant="outline"
+            className="max-w-full whitespace-normal wrap-anywhere"
+            data-testid="avatar-rule-scope"
+          >
             {scope}
           </Badge>
           <Badge variant="secondary" data-testid="avatar-rule-tag">
@@ -107,8 +113,14 @@ function RuleRowFrame({
   )
 }
 
-function AvatarRuleItem({ rule }: { rule: AvatarRule }): React.JSX.Element {
-  const scope = useScopeLabel(rule.scope)
+function AvatarRuleItem({
+  rule,
+  projectScopeNames
+}: {
+  rule: AvatarRule
+  projectScopeNames: AvatarRulesResult['projectScopeNames']
+}): React.JSX.Element {
+  const scope = useScopeLabel(rule.scope, avatarRuleProjectName(rule.scope, projectScopeNames))
   const [pending, setPending] = useState(false)
   const proposedKinds = rule.coversKinds ?? []
   const [chosenKinds, setChosenKinds] = useState<AvatarCoverableKind[]>(proposedKinds)
@@ -263,7 +275,11 @@ export default function AvatarRulesView(): React.JSX.Element {
           <ul className="flex flex-col">
             {rows.map((row) =>
               row.source === 'avatar' ? (
-                <AvatarRuleItem key={row.rule.id} rule={row.rule} />
+                <AvatarRuleItem
+                  key={row.rule.id}
+                  rule={row.rule}
+                  projectScopeNames={rules?.projectScopeNames}
+                />
               ) : (
                 <WorkstreamRuleItem key={`${row.workstreamId}:${row.rule.id}`} row={row} />
               )

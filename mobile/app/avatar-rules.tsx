@@ -7,6 +7,13 @@ import { useHostClient } from '../src/transport/host-client-hooks'
 export default function AvatarRulesRoute() {
   const router = useRouter()
   const { hostId } = usePairedAvatarHostId()
-  const { client, state } = useHostClient(hostId ?? undefined)
-  return <AvatarRulesScreen client={client} connState={state} onBack={() => router.back()} />
+  const { client, clientId, state } = useHostClient(hostId ?? undefined)
+  return (
+    <AvatarRulesScreen
+      key={`${hostId}:${clientId}:${state === 'connected'}`}
+      client={client}
+      connState={state}
+      onBack={() => router.back()}
+    />
+  )
 }

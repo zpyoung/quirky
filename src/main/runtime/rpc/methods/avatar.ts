@@ -25,7 +25,10 @@ import type { RuntimeConstructionServices } from '../../construction/runtime-con
 import type { AvatarStores } from '../../../avatar/avatar-stores'
 import { readAvatarState } from '../../../avatar/avatar-inbox'
 import { AvatarPassThrough } from '../../../avatar/avatar-pass-through'
-import { readRuntimeAvatarRules } from '../../../avatar/avatar-rule-read'
+import {
+  readAvatarProjectScopeNames,
+  readRuntimeAvatarRules
+} from '../../../avatar/avatar-rule-read'
 import type { AvatarItemActionRunner } from '../../../avatar/avatar-item-actions'
 import { AvatarRpcCallError } from '../../../avatar/avatar-rpc-port'
 import { AvatarSettlementError, type AvatarSettlement } from '../../../avatar/avatar-settle'
@@ -217,9 +220,16 @@ export const AVATAR_METHODS = [
     name: 'avatar.rules',
     permission: 'workspace',
     params: AvatarRulesParams,
-    handler: (_params, context): Promise<AvatarRulesResult> => {
+    handler: async (_params, context): Promise<AvatarRulesResult> => {
       assertAvatarReader(context)
-      return readRuntimeAvatarRules(context.runtime, requireAvatarStores(context.runtime).rules)
+      const rules = await readRuntimeAvatarRules(
+        context.runtime,
+        requireAvatarStores(context.runtime).rules
+      )
+      const projectScopeNames = hasUserTransportProvenance(context.caller, context.clientKind)
+        ? readAvatarProjectScopeNames(context.runtime, rules.rules)
+        : undefined
+      return projectScopeNames === undefined ? rules : { ...rules, projectScopeNames }
     }
   }),
   defineMethod({

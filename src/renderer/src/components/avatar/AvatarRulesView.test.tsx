@@ -22,7 +22,7 @@ const mocks = vi.hoisted((): MockState => ({
 
 vi.mock('@/store', () => {
   const state = {
-    projects: [{ id: 'project-payments', displayName: 'Payments infrastructure' }],
+    projects: [{ id: 'project-payments', displayName: 'Same ID from another host' }],
     repos: [{ id: 'repo-payments', displayName: 'acme/payments' }],
     workstreamsById: { ws1: { name: 'ACME-412' } },
     runWorkstreamMutation: mocks.runWorkstreamMutation,
@@ -81,6 +81,7 @@ beforeEach(() => {
     log: [],
     thread: null,
     rules: {
+      projectScopeNames: { 'project-payments': 'Payments infrastructure' },
       rules: [
         avatarRule(),
         avatarRule({
@@ -174,6 +175,19 @@ describe('AvatarRulesView', () => {
     expect(container.querySelector('[data-testid="avatar-rules-floor"]')?.textContent).toContain(
       'Always comes to you (fixed)'
     )
+  })
+
+  it('labels an older owner’s project scope as unavailable despite a sidebar ID match', () => {
+    const rules = mocks.data.rules
+    if (rules === null) {
+      throw new Error('Expected rules')
+    }
+    delete rules.projectScopeNames
+    render()
+    const scope = rowWith('Answer test-flake questions').querySelector(
+      '[data-testid="avatar-rule-scope"]'
+    )
+    expect(scope?.textContent).toBe('project unavailable')
   })
 
   it('shows the kinds a judgment rule settles, and says when it covers none', () => {

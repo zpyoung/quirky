@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ChevronLeft } from 'lucide-react-native'
 import { selectedRuleCoverage } from '../../../src/shared/avatar/avatar-rules'
+import { avatarRuleProjectName } from '../../../src/shared/avatar/avatar-rule-project-label'
 import type {
   ActionRuleSpec,
   AvatarCoverableKind,
@@ -20,24 +21,24 @@ import {
   confirmAvatarRule,
   readAvatarRules,
   removeAvatarRule,
+  type AvatarRulesRead,
   type AvatarRuleWrite
 } from './use-avatar'
 
-type RulesLoad =
-  | { kind: 'loading' }
-  | { kind: 'answered'; rules: readonly AvatarRule[] }
-  | { kind: 'unavailable' }
-  | { kind: 'failed' }
+type RulesSnapshot = { client: RpcClient; read: AvatarRulesRead }
+const LOADING = { kind: 'loading' } as const
 
-const SCOPE_LABELS: Readonly<Record<RuleScope['kind'], string>> = {
+const SCOPE_LABELS: Readonly<Record<Exclude<RuleScope['kind'], 'project'>, string>> = {
   global: 'Everywhere',
-  project: 'Project',
   repo: 'Repo',
   workstream: 'Workstream',
   bot: 'Bot'
 }
 
-function scopeLabel(scope: RuleScope): string {
+function scopeLabel(scope: RuleScope, projectName: string | null): string {
+  if (scope.kind === 'project') {
+    return projectName === null ? 'Project unavailable' : `Project · ${projectName}`
+  }
   return scope.id ? `${SCOPE_LABELS[scope.kind]} · ${scope.id}` : SCOPE_LABELS[scope.kind]
 }
 
@@ -91,11 +92,13 @@ function actionDetails(rule: AvatarRule): string[] {
 
 function RuleRow({
   rule,
+  projectName,
   busy,
   onConfirm,
   onRemove
 }: {
   rule: AvatarRule
+  projectName: string | null
   busy: boolean
   onConfirm: (coversKinds?: AvatarCoverableKind[]) => void
   onRemove: () => void
@@ -111,7 +114,9 @@ function RuleRow({
     <View style={styles.row} testID="avatar-rule-row">
       <Text style={styles.ruleText}>{rule.text}</Text>
       <View style={styles.tags}>
-        <Text style={styles.tag}>{scopeLabel(rule.scope)}</Text>
+        <Text style={styles.tag} testID="avatar-rule-scope">
+          {scopeLabel(rule.scope, projectName)}
+        </Text>
         <Text style={styles.tag}>{enforcementLabel(rule)}</Text>
         {proposed ? <Text style={[styles.tag, styles.proposed]}>Proposed</Text> : null}
       </View>
@@ -203,23 +208,35 @@ export function AvatarRulesScreen({
 }) {
   useMobileColorScheme()
   const insets = useSafeAreaInsets()
-  const [load, setLoad] = useState<RulesLoad>({ kind: 'loading' })
+  const [snapshot, setSnapshot] = useState<RulesSnapshot | null>(null)
+  const [refresh, setRefresh] = useState(0)
+  const load =
+    snapshot && snapshot.client === client && connState === 'connected' ? snapshot.read : LOADING
   const [busyRuleId, setBusyRuleId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
-  const reload = useCallback(async () => {
+  useEffect(() => {
     if (!client || connState !== 'connected') {
       return
     }
-    const read = await readAvatarRules(client)
-    setLoad((previous) =>
-      read.kind === 'failed' && previous.kind === 'answered' ? previous : read
-    )
-  }, [client, connState])
-
-  useEffect(() => {
-    void reload()
-  }, [reload])
+    let current = true
+    void readAvatarRules(client).then((read) => {
+      if (current) {
+        setSnapshot((previous) => ({
+          client,
+          read:
+            read.kind === 'failed' &&
+            previous?.client === client &&
+            previous.read.kind === 'answered'
+              ? { kind: 'answered', rules: previous.read.rules }
+              : read
+        }))
+      }
+    })
+    return () => {
+      current = false
+    }
+  }, [client, connState, refresh])
 
   const write = async (ruleId: string, run: () => Promise<AvatarRuleWrite>): Promise<void> => {
     setBusyRuleId(ruleId)
@@ -228,7 +245,7 @@ export function AvatarRulesScreen({
     setBusyRuleId(null)
     if (result.kind === 'done') {
       triggerSelection()
-      await reload()
+      setRefresh((value) => value + 1)
       return
     }
     triggerError()
@@ -245,6 +262,7 @@ export function AvatarRulesScreen({
           .filter((rule) => rule.state !== 'removed')
           .sort((a, b) => a.createdAt - b.createdAt)
       : []
+  const projectScopeNames = load.kind === 'answered' ? load.projectScopeNames : undefined
 
   return (
     <View style={[styles.container, { paddingTop: insets.top + spacing.sm }]}>
@@ -288,6 +306,7 @@ export function AvatarRulesScreen({
             <RuleRow
               key={rule.id}
               rule={rule}
+              projectName={avatarRuleProjectName(rule.scope, projectScopeNames)}
               busy={busyRuleId !== null || client === null}
               onConfirm={(coversKinds) =>
                 client && void write(rule.id, () => confirmAvatarRule(client, rule.id, coversKinds))
@@ -338,6 +357,7 @@ const styles = themedStyleSheet(() => ({
   ruleText: { fontSize: typography.bodySize, color: colors.textPrimary },
   tags: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
   tag: {
+    maxWidth: '100%',
     fontSize: typography.metaSize,
     color: colors.textSecondary,
     paddingHorizontal: spacing.sm,

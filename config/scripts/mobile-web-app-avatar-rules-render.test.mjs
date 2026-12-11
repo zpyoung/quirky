@@ -92,7 +92,7 @@ afterAll(async () => {
   }
 })
 
-async function openPage(coversKinds) {
+async function openPage(coversKinds, owner = HOST, rulesReply) {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
   const errors = []
   page.on('pageerror', (error) => errors.push(error.message))
@@ -107,12 +107,12 @@ async function openPage(coversKinds) {
     sessionId: 'avatar-rules-render-session',
     buildId: 'avatar-rules-render-fixture',
     route: { pathname: ROUTE, params: {} },
-    host: HOST,
+    host: owner,
     storage: {},
     faultGrant,
     pageRoutes: [ROUTE],
     replies: {
-      'avatar.rules': {
+      'avatar.rules': rulesReply ?? {
         rules: [
           RULE,
           { ...RULE, id: 'arule_unbound', text: 'Keep the tone concise', coversKinds: null }
@@ -177,6 +177,39 @@ describeRender('mobile Avatar Rules in a real browser', () => {
           .toEqual([
             { method: 'avatar.ruleConfirm', params: { ruleId: RULE.id, coversKinds: expected } }
           ])
+        expect(await page.evaluate(() => globalThis.__quirkyRenderCheckFaults)).toEqual([])
+        expect(errors).toEqual([])
+      } finally {
+        await page.close()
+      }
+    },
+    60_000
+  )
+
+  it.each([
+    ['north', { 'project:shared': 'North checkout' }, 'Project · North checkout'],
+    ['south', { 'project:shared': 'South checkout' }, 'Project · South checkout'],
+    ['older', undefined, 'Project unavailable'],
+    ['retired', { 'project:replacement': 'North checkout' }, 'Project unavailable']
+  ])(
+    'shows the project scope from the %s owner reply only',
+    async (name, names, expected) => {
+      const rule = { ...RULE, scope: { kind: 'project', id: 'project:shared' }, state: 'active' }
+      const { page, errors } = await openPage(
+        rule.coversKinds,
+        { ...HOST, name },
+        { rules: [rule], ...(names === undefined ? {} : { projectScopeNames: names }) }
+      )
+      try {
+        const chip = page.getByTestId('avatar-rule-scope')
+        await chip.waitFor({ state: 'visible' })
+        expect(await chip.textContent()).toBe(expected)
+        if (screenshotDir) {
+          await page.screenshot({
+            path: join(screenshotDir, `avatar-project-scope-mobile-${name}.png`)
+          })
+        }
+        expect(await writes(page)).toEqual([])
         expect(await page.evaluate(() => globalThis.__quirkyRenderCheckFaults)).toEqual([])
         expect(errors).toEqual([])
       } finally {

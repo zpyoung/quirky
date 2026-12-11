@@ -52,6 +52,8 @@ export type AvatarRulesResult = {
   workstreamRules: { workstreamId: string; rules: StandingRule[] }[]
   /** Both lists merged as the avatar sees them; absent from older hosts. */
   visible?: AvatarVisibleRule[]
+  /** Display only, from the runtime that served these rules. Older hosts omit it. */
+  projectScopeNames?: Readonly<Record<string, string>>
 }
 
 export const AvatarLogParams = z
