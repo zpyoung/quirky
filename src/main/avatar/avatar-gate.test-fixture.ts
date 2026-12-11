@@ -1,4 +1,3 @@
-import { vi } from 'vitest'
 import type { InboxItem } from '../../shared/avatar/avatar-types'
 import { AvatarDatabase } from './avatar-database'
 import type { AvatarFloorHoldInput, AvatarFloorOutcome } from './avatar-floor-hold'
@@ -130,7 +129,9 @@ export function createFakeRpc(): FakeRpc {
       return handler === undefined ? { ok: true } : handler(params)
     },
     isPairedHost: (hostId) => hostId === REMOTE_HOST,
-    pairedHostIds: () => [REMOTE_HOST]
+    pairedHostIds: () => [REMOTE_HOST],
+    pairedWorkspaceHost: (hostId) =>
+      hostId === REMOTE_HOST ? { revision: 1, replaced: false } : null
   }
 }
 
@@ -147,6 +148,7 @@ export type GateHarness = {
   }
   releases: { itemIds: string[]; outcome: string }[]
   destructive: Set<string>
+  close(): void
   agent: {
     presence: { lastPersonInputAt: number | null; focused: boolean }
     sent: { sessionId: string; text: string; speaker?: AgentSpeaker }[]
@@ -203,17 +205,18 @@ export function createGateHarness(
     sendChat?: AvatarAgentPort['sendChat']
   } = {}
 ): GateHarness {
-  const stores = createAvatarStores(new AvatarDatabase(':memory:'))
+  const database = new AvatarDatabase(':memory:')
+  const stores = createAvatarStores(database)
   const rpc = createFakeRpc()
   const session: GateHarness['session'] = { sessionId: SESSION_ID, turn }
   const floor: GateHarness['floor'] = { outcome: 'approved', holds: [] }
   const releases: GateHarness['releases'] = []
   const destructive = new Set<string>()
   const hold = {
-    release: vi.fn(async (itemIds: string[], outcome: string) => {
+    release: async (itemIds: string[], outcome: string) => {
       releases.push({ itemIds, outcome })
       return { items: itemIds.map((itemId) => ({ itemId, state: null })) }
-    })
+    }
   }
   const { isDestructive, bots, ...settlementOptions } = options
   const settlement = new AvatarSettlement({ stores, rpc, hold, ...settlementOptions })
@@ -254,7 +257,17 @@ export function createGateHarness(
     hostIds: () => [AVATAR_LOCAL_HOST_ID],
     ...(bots === undefined ? {} : { bots })
   })
-  return { gate, stores, rpc, session, floor, releases, destructive, agent }
+  return {
+    gate,
+    stores,
+    rpc,
+    session,
+    floor,
+    releases,
+    destructive,
+    agent,
+    close: () => database.close()
+  }
 }
 
 let itemCounter = 0

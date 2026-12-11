@@ -36,6 +36,9 @@ export async function recheckAfterApproval(
   if (after.approval?.inputDigest !== before.approval?.inputDigest) {
     changed.push('approved request')
   }
+  if (after.resolved?.pairingRevision !== before.resolved?.pairingRevision) {
+    changed.push('workspace host pairing')
+  }
   if (
     after.wire.kind === 'chat' &&
     before.wire.kind === 'chat' &&
@@ -70,7 +73,11 @@ export async function dispatchPlan(
 ): Promise<unknown> {
   try {
     const { wire } = plan
-    const result = await svc.deps.rpc.call(frame.hostId, wire.method, wire.params)
+    const revision = plan.resolved?.pairingRevision
+    const result =
+      revision === undefined
+        ? await svc.deps.rpc.call(frame.hostId, wire.method, wire.params)
+        : await svc.deps.rpc.call(frame.hostId, wire.method, wire.params, revision)
     return wire.kind === 'chat'
       ? readChatMutationResult(result, wire.params.envelope.sessionId)
       : result

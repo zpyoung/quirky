@@ -8,7 +8,7 @@ import {
 import type { AvatarTargetState } from '../../shared/avatar/avatar-verb-definition'
 import type { AvatarRule, AvatarTarget, InboxItem } from '../../shared/avatar/avatar-types'
 import { localWatcherTarget } from '../../shared/avatar/avatar-verb-arg-schemas'
-import { parseWorkspaceKey } from '../../shared/workspace-scope'
+import { isWorkspaceKey, worktreeWorkspaceKey } from '../../shared/workspace-scope'
 import { AVATAR_LOCAL_HOST_ID, isLocalAvatarHost, type AvatarRpcPort } from './avatar-rpc-port'
 
 /** A mutation's target as its owner host reported it: canonical id, repo and rule scope. */
@@ -16,12 +16,14 @@ export type ResolvedAvatarTarget = {
   target: AvatarTarget
   context: AvatarRuleContext
   worktreeId: string | null
+  pairingRevision?: number
 }
 
 const WORKTREE_SHOW = z.looseObject({
   worktree: z.looseObject({
     id: z.string(),
     repoId: z.string(),
+    hostId: z.string().optional(),
     projectId: z.string().nullish()
   })
 })
@@ -29,7 +31,8 @@ const WORKSTREAM_GET = z.looseObject({
   workstream: z.looseObject({
     id: z.string(),
     ownerHostId: z.string().optional(),
-    home: z.looseObject({ workspaceKey: z.string() }).optional(),
+    archivedAt: z.string().nullish(),
+    home: z.looseObject({ workspaceKey: z.string(), hostId: z.string().optional() }).optional(),
     members: z
       .array(z.looseObject({ workspaceKey: z.string(), hostId: z.string().optional() }))
       .optional()
@@ -115,6 +118,7 @@ function resolved(
   repoId: string | null,
   extra: {
     workstreamId?: string | null
+    refusingWorkstreamId?: string
     projectId?: string | null
     worktreeId?: string | null
   } = {}
@@ -123,6 +127,9 @@ function resolved(
     target: { ...target, id, repoId },
     context: {
       workstreamId: extra.workstreamId ?? null,
+      ...(extra.refusingWorkstreamId === undefined
+        ? {}
+        : { refusingWorkstreamId: extra.refusingWorkstreamId }),
       repoId,
       projectId: extra.projectId ?? null
     },
@@ -130,17 +137,20 @@ function resolved(
   }
 }
 
-async function worktreeRepo(
-  rpc: AvatarRpcPort,
-  target: AvatarTarget,
-  worktreeId: string
-): Promise<{ repoId: string; projectId: string | null }> {
+async function readWorkspace(rpc: AvatarRpcPort, target: AvatarTarget, worktreeId: string) {
   const { worktree } = parsed(
     WORKTREE_SHOW,
     await read(rpc, target, 'worktree.show', { worktree: worktreeId }),
     target
   )
-  return { repoId: worktree.repoId, projectId: worktree.projectId ?? null }
+  if (
+    !isLocalAvatarHost(target.hostId) &&
+    worktree.hostId !== undefined &&
+    !isLocalAvatarHost(worktree.hostId)
+  ) {
+    throw new AvatarTargetUnresolvedError(target, new Error('Workspace belongs to another host'))
+  }
+  return worktree
 }
 
 function projectHolding(projectList: unknown, repoId: string): string | null {
@@ -202,32 +212,15 @@ export async function inboxItemRuleContextFor(
 
 type WorkstreamRecord = z.infer<typeof WORKSTREAM_GET>['workstream']
 
-function workspaceIdOf(key: string): string | undefined {
-  const scope = parseWorkspaceKey(key)
-  return scope?.type === 'worktree' ? scope.worktreeId : scope?.folderWorkspaceId
-}
-
-function holdsWorkspace(
-  workstream: WorkstreamRecord,
-  readHostId: string,
-  targetHostId: string,
-  workspaceId: string
-): boolean {
-  if (
-    readHostId === targetHostId &&
-    workstream.home !== undefined &&
-    workspaceIdOf(workstream.home.workspaceKey) === workspaceId
-  ) {
-    return true
-  }
-  return (workstream.members ?? []).some((member) => {
-    const hostId = member.hostId
-    const executionHostId =
-      hostId === undefined || hostId === AVATAR_LOCAL_HOST_ID || hostId === workstream.ownerHostId
-        ? readHostId
-        : hostId
-    return executionHostId === targetHostId && workspaceIdOf(member.workspaceKey) === workspaceId
-  })
+function holdsLocalWorkspace(workstream: WorkstreamRecord, key: string): boolean {
+  return (
+    (workstream.home?.workspaceKey === key &&
+      isLocalAvatarHost(workstream.home.hostId ?? AVATAR_LOCAL_HOST_ID)) ||
+    (workstream.members ?? []).some(
+      (member) =>
+        member.workspaceKey === key && isLocalAvatarHost(member.hostId ?? AVATAR_LOCAL_HOST_ID)
+    )
+  )
 }
 
 async function readWorkstream(
@@ -235,43 +228,83 @@ async function readWorkstream(
   target: AvatarTarget,
   workstreamId: string
 ): Promise<WorkstreamRecord> {
-  return parsed(
+  const { workstream } = parsed(
     WORKSTREAM_GET,
     await read(rpc, target, 'workstream.get', { id: workstreamId }),
     target
-  ).workstream
+  )
+  if (workstream.id !== workstreamId) {
+    throw new AvatarTargetUnresolvedError(target, new Error('Workstream identity changed'))
+  }
+  return workstream
 }
 
-/** Resolve owner-host and cross-host membership without confusing identical workspace ids on different hosts. */
+type WorkspaceRuleScope = { workstreamId?: string; refusingWorkstreamId?: string }
+
 async function workspaceWorkstream(
   rpc: AvatarRpcPort,
   target: AvatarTarget,
-  workspaceId: string | null
-): Promise<string | null> {
+  workspaceId: string | null,
+  replacedPairing: boolean
+): Promise<WorkspaceRuleScope> {
   if (workspaceId === null) {
-    return null
+    return {}
   }
-  const hosts = isLocalAvatarHost(target.hostId)
-    ? [target]
-    : [target, { ...target, hostId: AVATAR_LOCAL_HOST_ID }]
-  const scopes = await Promise.all(
-    hosts.map(async (owner) => {
-      const { workstreams } = parsed(
-        WORKSTREAM_LIST,
-        await read(rpc, owner, 'workstream.list', {}),
-        owner
-      )
-      const records = await Promise.all(workstreams.map(({ id }) => readWorkstream(rpc, owner, id)))
-      return records.filter((record) =>
-        holdsWorkspace(record, owner.hostId, target.hostId, workspaceId)
-      )
-    })
-  )
-  const memberships = scopes.flat()
-  if (memberships.length > 1) {
+  const key = isWorkspaceKey(workspaceId) ? workspaceId : worktreeWorkspaceKey(workspaceId)
+  const memberships = async (
+    owner: AvatarTarget,
+    crossHost: boolean
+  ): Promise<string | undefined> => {
+    const { workstreams } = parsed(
+      WORKSTREAM_LIST,
+      await read(rpc, owner, 'workstream.list', {}),
+      owner
+    )
+    const records = await Promise.all(workstreams.map(({ id }) => readWorkstream(rpc, owner, id)))
+    let scope: string | undefined
+    for (const record of records) {
+      if (
+        record.archivedAt ||
+        (record.ownerHostId !== undefined && !isLocalAvatarHost(record.ownerHostId))
+      ) {
+        continue
+      }
+      const matches = crossHost
+        ? record.members?.some(
+            (member) => member.hostId === target.hostId && member.workspaceKey === key
+          )
+        : holdsLocalWorkspace(record, key)
+      if (!matches) {
+        continue
+      }
+      // Workstream members do not carry a pairing revision. A reused environment ID isn't proof.
+      if (
+        crossHost &&
+        (replacedPairing || record.ownerHostId === undefined || record.archivedAt === undefined)
+      ) {
+        throw new AvatarTargetUnresolvedError(target, new Error('Unverified paired membership'))
+      }
+      if (scope !== undefined) {
+        throw new AvatarTargetUnresolvedError(
+          target,
+          new Error('Conflicting workstream membership')
+        )
+      }
+      scope = record.id
+    }
+    return scope
+  }
+  if (isLocalAvatarHost(target.hostId)) {
+    return { workstreamId: await memberships(target, false) }
+  }
+  const [workstreamId, refusingWorkstreamId] = await Promise.all([
+    memberships(target, false),
+    memberships({ ...target, hostId: AVATAR_LOCAL_HOST_ID }, true)
+  ])
+  if (workstreamId !== undefined && refusingWorkstreamId !== undefined) {
     throw new AvatarTargetUnresolvedError(target, new Error('Conflicting workstream membership'))
   }
-  return memberships[0]?.id ?? null
+  return { workstreamId, refusingWorkstreamId }
 }
 
 /**
@@ -283,16 +316,44 @@ export async function resolveAvatarTarget(
   rpc: AvatarRpcPort,
   target: AvatarTarget
 ): Promise<ResolvedAvatarTarget> {
+  if (
+    isLocalAvatarHost(target.hostId) ||
+    (target.kind !== 'worktree' && target.kind !== 'loop' && target.kind !== 'watcher')
+  ) {
+    return resolveTargetOnHost(rpc, target, false)
+  }
+  const pairing = rpc.pairedWorkspaceHost?.(target.hostId)
+  if (!pairing) {
+    throw new AvatarTargetUnresolvedError(target, new Error('No active pairing'))
+  }
+  const found = await resolveTargetOnHost(
+    {
+      ...rpc,
+      call: (hostId, method, params) =>
+        hostId === target.hostId
+          ? rpc.call(hostId, method, params, pairing.revision)
+          : rpc.call(hostId, method, params)
+    },
+    target,
+    pairing.replaced
+  )
+  if (rpc.pairedWorkspaceHost?.(target.hostId)?.revision !== pairing.revision) {
+    throw new AvatarTargetUnresolvedError(target, new Error('Pairing changed while reading scope'))
+  }
+  return { ...found, pairingRevision: pairing.revision }
+}
+
+async function resolveTargetOnHost(
+  rpc: AvatarRpcPort,
+  target: AvatarTarget,
+  replacedPairing: boolean
+): Promise<ResolvedAvatarTarget> {
   switch (target.kind) {
     case 'worktree': {
-      const { worktree } = parsed(
-        WORKTREE_SHOW,
-        await read(rpc, target, 'worktree.show', { worktree: target.id }),
-        target
-      )
+      const worktree = await readWorkspace(rpc, target, target.id)
       return resolved(target, worktree.id, worktree.repoId, {
         projectId: worktree.projectId ?? null,
-        workstreamId: await workspaceWorkstream(rpc, target, worktree.id),
+        ...(await workspaceWorkstream(rpc, target, worktree.id, replacedPairing)),
         worktreeId: worktree.id
       })
     }
@@ -310,13 +371,16 @@ export async function resolveAvatarTarget(
         await read(rpc, target, 'loops:get', { loopId: target.id }),
         target
       )
-      const [{ repoId, projectId }, workstreamId] = await Promise.all([
-        worktreeRepo(rpc, target, loop.worktreeId),
-        workspaceWorkstream(rpc, target, loop.worktreeId)
-      ])
-      return resolved(target, loop.id, repoId, {
-        projectId,
-        workstreamId,
+      const worktree = await readWorkspace(rpc, target, loop.worktreeId)
+      if (
+        !isLocalAvatarHost(target.hostId) &&
+        (loop.id !== target.id || worktree.id !== loop.worktreeId)
+      ) {
+        throw new AvatarTargetUnresolvedError(target, new Error('Loop workspace identity changed'))
+      }
+      return resolved(target, loop.id, worktree.repoId, {
+        projectId: worktree.projectId ?? null,
+        ...(await workspaceWorkstream(rpc, target, loop.worktreeId, replacedPairing)),
         worktreeId: loop.worktreeId
       })
     }
@@ -326,8 +390,11 @@ export async function resolveAvatarTarget(
         await read(rpc, target, 'heimdall:detail', localWatcherTarget(target.id)),
         target
       ).watcher.entry
+      if (!isLocalAvatarHost(target.hostId) && enrollment.watcherId !== target.id) {
+        throw new AvatarTargetUnresolvedError(target, new Error('Watcher identity changed'))
+      }
       return resolved(target, enrollment.watcherId, enrollment.repoId, {
-        workstreamId: await workspaceWorkstream(rpc, target, enrollment.worktreeId),
+        ...(await workspaceWorkstream(rpc, target, enrollment.worktreeId, replacedPairing)),
         worktreeId: enrollment.worktreeId
       })
     }

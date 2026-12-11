@@ -176,6 +176,7 @@ describe('AvatarGate rule scope', () => {
         workstream: {
           id: 'ws-billing',
           ownerHostId: AVATAR_LOCAL_HOST_ID,
+          archivedAt: null,
           members: [{ workspaceKey: `worktree:${BILLING_WORKTREE}`, hostId: memberHost }]
         }
       }))

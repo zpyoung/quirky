@@ -309,8 +309,11 @@ export async function planRpcCall(
     repoId: null,
     projectId: null
   }
+  // A paired catalog's bare workstream ID is not a key into the Avatar owner's rules.
+  const workspaceContext =
+    resolved?.pairingRevision === undefined ? baseContext : { ...baseContext, workstreamId: null }
   const context: AvatarRuleContext =
-    frame.bot === undefined ? baseContext : { ...baseContext, botId: frame.bot.botId }
+    frame.bot === undefined ? workspaceContext : { ...workspaceContext, botId: frame.bot.botId }
   const actionRuleId = svc.applyActionRules(frame, context)
   const scope = await svc.turnScope(frame.turn)
   const releaseItem =

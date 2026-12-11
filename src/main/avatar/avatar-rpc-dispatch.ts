@@ -1,6 +1,10 @@
 import { randomUUID } from 'node:crypto'
-import { listEnvironments } from '../../shared/runtime-environment-store'
+import { listEnvironments, resolveEnvironment } from '../../shared/runtime-environment-store'
 import { toRuntimeExecutionHostId } from '../../shared/execution-host'
+import {
+  isRuntimeEnvironmentManuallyDisconnected,
+  RUNTIME_MANUALLY_DISCONNECTED_MESSAGE
+} from '../ipc/runtime-environments/runtime-environment-manual-disconnect'
 import { callRuntimeEnvironment } from '../ipc/runtime-environments/runtime-environment-transport-routing'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import type { RpcContext, RpcResponse } from '../runtime/rpc/core'
@@ -46,15 +50,28 @@ async function callRemote(
   routing: AvatarRpcRouting,
   hostId: string,
   method: string,
-  params: unknown
+  params: unknown,
+  pairingRevision?: number
 ): Promise<unknown> {
   const environmentId = environmentIdFor(hostId)
   if (environmentId === null) {
     throw new AvatarRpcCallError('host_not_paired', `${hostId} is not a paired runtime.`)
   }
+  if (pairingRevision !== undefined && isRuntimeEnvironmentManuallyDisconnected(environmentId)) {
+    throw new AvatarRpcCallError('host_unreachable', RUNTIME_MANUALLY_DISCONNECTED_MESSAGE, {
+      unreachable: true
+    })
+  }
   let response: Awaited<ReturnType<typeof callRuntimeEnvironment>>
   try {
-    response = await callRuntimeEnvironment(routing.userDataPath, environmentId, method, params)
+    response = await callRuntimeEnvironment(
+      routing.userDataPath,
+      environmentId,
+      method,
+      params,
+      undefined,
+      pairingRevision
+    )
   } catch (error) {
     throw new AvatarRpcCallError(
       'host_unreachable',
@@ -101,9 +118,9 @@ export function createAvatarRpcPort(
 ): AvatarRpcPort {
   const dispatcher = dispatcherFor(routing.runtime)
   return {
-    call: (hostId, method, params) => {
+    call: (hostId, method, params, pairingRevision) => {
       if (!isLocalAvatarHost(hostId)) {
-        return callRemote(routing, hostId, method, params)
+        return callRemote(routing, hostId, method, params, pairingRevision)
       }
       const sessionId = routing.sessionId()
       if (sessionId === null) {
@@ -114,7 +131,23 @@ export function createAvatarRpcPort(
       return localCaller(dispatcher, method, params, { caller: { kind: 'avatar', sessionId } })
     },
     isPairedHost: (hostId) => pairedHostIds(routing.userDataPath).includes(hostId),
-    pairedHostIds: () => pairedHostIds(routing.userDataPath)
+    pairedHostIds: () => pairedHostIds(routing.userDataPath),
+    pairedWorkspaceHost: (hostId) => {
+      const id = environmentIdFor(hostId)
+      if (id === null || isRuntimeEnvironmentManuallyDisconnected(id)) {
+        return null
+      }
+      try {
+        const environment = resolveEnvironment(routing.userDataPath, id)
+        if (toRuntimeExecutionHostId(environment.id) !== hostId) {
+          return null
+        }
+        const revision = environment.pairingRevision ?? environment.createdAt
+        return { revision, replaced: revision !== environment.createdAt }
+      } catch {
+        return null
+      }
+    }
   }
 }
 

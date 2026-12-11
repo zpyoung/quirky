@@ -22,6 +22,8 @@ import { getRepoIdFromWorktreeId } from '../worktree/id'
 /** Where a call or item sits, for matching rule scopes. Unknown parts are null. */
 export type AvatarRuleContext = {
   workstreamId: string | null
+  /** An Avatar-owner registration covering a paired workspace, for refusals only. */
+  refusingWorkstreamId?: string
   recipient?: string
   repoId: string | null
   projectId: string | null
@@ -145,12 +147,16 @@ export function effectiveActionRule(
   context: AvatarRuleContext
 ): AvatarRule | null {
   let best: AvatarRule | null = null
+  const refusalContext =
+    context.refusingWorkstreamId === undefined
+      ? context
+      : { ...context, workstreamId: context.refusingWorkstreamId }
   for (const rule of rules) {
     const action = rule.kind === 'action' ? rule.action : null
     if (
       action === null ||
       action.verb !== verb ||
-      !ruleApplies(rule, context) ||
+      !ruleApplies(rule, action.effect === 'refuse' ? refusalContext : context) ||
       (action.recipient !== undefined && action.recipient !== context.recipient)
     ) {
       continue

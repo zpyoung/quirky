@@ -27,11 +27,13 @@ export class AvatarRpcCallError extends Error {
  * saved paired host. `call` throws `AvatarRpcCallError` on a failed result.
  */
 export type AvatarRpcPort = {
-  call(hostId: string, method: string, params: unknown): Promise<unknown>
+  call(hostId: string, method: string, params: unknown, pairingRevision?: number): Promise<unknown>
   /** True for a saved paired runtime environment's host id. */
   isPairedHost(hostId: string): boolean
   /** Host ids of every saved paired runtime environment. */
   pairedHostIds(): string[]
+  /** Current routing identity, or null if this port cannot establish an active pairing. */
+  pairedWorkspaceHost?(hostId: string): { revision: number; replaced: boolean } | null
 }
 
 const NOT_FOUND_CODES: ReadonlySet<string> = new Set([
