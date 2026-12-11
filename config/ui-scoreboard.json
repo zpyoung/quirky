@@ -38,6 +38,13 @@
       "runId": 48881423978,
       "specs": ["tests/e2e/native-chat-terminal-mention-evidence.spec.ts"],
       "artifacts": ["between-turn-mention-evidence"]
+    },
+    {
+      "id": "terminal-mention-first-message",
+      "sourceSha": "8c44932fa5412d83b11e62bfa0f571b4d765c404",
+      "runId": 48889364857,
+      "specs": ["tests/e2e/native-chat-terminal-mention-evidence.spec.ts"],
+      "artifacts": ["first-message-ping-evidence"]
     }
   ]
 }
