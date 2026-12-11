@@ -2,11 +2,11 @@ import { pollCodexTranscriptStatus } from '../../../shared/agent-hook-listener/p
 import { normalizeHookPayload } from '../../../shared/agent-hook-listener'
 import {
   hasPendingAgentResultText,
+  parseHookBodyPayloadRecord,
   preparePendingGrokResultDiscovery
 } from '../../../shared/agent-hook-listener/grok-result-discovery'
 import { AGENT_DONE_QUIET_MS } from '../../../shared/agent-transitions'
 import { readNewCopilotReply } from '../../../shared/agent-hook-listener/transcript-reader'
-import { parseHookBodyPayloadRecord } from '../../../shared/agent-hook-listener/request-body'
 import { normalizeCopilotEventName } from '../../../shared/agent-hook-listener/providers/copilot-tool-fields'
 import type { AgentHookSource } from '../../../shared/agent-hook-relay'
 import { pickHostTurnEnd } from '../../../shared/agent-status-types'
