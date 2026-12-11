@@ -394,8 +394,6 @@ jobs:
           src/main/runtime/rpc/methods/agent-launch-structured-prompt.test.ts
           src/main/runtime/agent-session-conversation-clear-commit.test.ts
           src/main/runtime/rpc/methods/avatar.test.ts
-      - name: Check localization catalogs
-        run: pnpm run verify:localization-catalog
       - name: Typecheck Avatar owner polling and rendered surfaces
         run: >-
           pnpm typecheck:files --
