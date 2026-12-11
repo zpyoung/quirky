@@ -1132,7 +1132,12 @@
     "agents": {
       "codexTerminalAutoSwitch": {
         "title": "Automatically switch accounts for new Codex terminals",
-        "description": "If the selected login is out of quota, a new Codex terminal can start on another saved login. Running sessions and your selected default stay unchanged."
+        "description": "If the selected login is out of quota, a new Codex terminal can start on another saved login. Running sessions and your selected default stay unchanged.",
+        "keywords": {
+          "account": "account",
+          "quota": "quota",
+          "switch": "switch"
+        }
       },
       "codexHistorySharing": {
         "title": "Share Codex history across accounts",
@@ -18552,63 +18557,8 @@
           "50cdb57c03": "Manage AI agents, set a default, and customize commands.",
           "fc0268e4ed": "Agents"
         },
-        "AgentLaunchModelList": {
-          "eddc2e1b7a": "More models ({{value0}})",
-          "bc2d49c9cf": "Fewer models",
-          "6a55176f84": "Default",
-          "8d422137a5": "Agent decides",
-          "90df4e8d66": "Model",
-          "6e77eb4d46": "Refreshing…",
-          "70b2c93bc3": "Models"
-        },
-        "AgentLaunchPicker": {
-          "2b6b86c673": "Setup only",
-          "1a54135cdb": "Agent launch setup",
-          "ca6c2acddb": "Could not save the default model.",
-          "dbc302fb02": "Could not set the default agent."
-        },
         "AgentLaunchPickerPane": {
-          "f6ba9084b0": "Done",
-          "ab87561e79": "’s default",
-          "c85ee13809": "Save as ",
-          "1c8dbd085d": "Open a terminal without starting an agent.",
-          "acdbc9ce76": "Use your own text generation command.",
-          "0fa95a49f3": "Some options are set by CLI arguments.",
-          "e3b987a618": "No matching models or agents.",
-          "d931597671": "Choose ",
-          "d86f7e51c8": "Accounts settings",
-          "82097ade86": "The agent needs a sign-in on ",
-          "9056917252": "Check again",
-          "710cda1e2f": "Agents settings",
-          "648b73b527": "Install ",
-          "09830f1855": "Enable ",
-          "22d82363ce": "Could not enable the agent.",
-          "b2cc94e7c6": "{{value0}} isn’t installed on {{value1}}.",
-          "ee83440764": "{{value0}} is disabled on {{value1}}.",
-          "e4ef4b1015": "Search queries must be 2 KB or less.",
-          "0d009efee1": "Chat engine",
-          "ea4ddef24c": "Opens in a terminal",
-          "3d2958e91e": "Engine is fixed after the first message",
-          "78c988a00a": "Search",
-          "bdbc6ac215": "Blank Terminal",
-          "85e9390a8e": "Custom command",
-          "afd161b57f": "Chat",
-          "25810cc495": "Agents"
-        },
-        "AgentLaunchPickerParts": {
-          "bef0876115": "Permission mode",
-          "d85da395b6": "Mode",
-          "f31399bf6f": "Permission mode: {{value0}}",
-          "54d5af0cd5": "Reset to default",
-          "bc79b00a3f": "Agent decides",
-          "375a34db85": "Default: {{value0}}",
-          "69e298a9df": "Effort",
-          "06e131d7bf": "Fast",
-          "0064ab0da9": "Refresh models",
-          "600da1ca13": "Search models and agents",
-          "34249aac54": "Set as default agent",
-          "242b973884": "Current default",
-          "80a4964f0c": "Default agent"
+          "0fa95a49f3": "Some options are set by CLI arguments."
         }
       },
       "activity": {

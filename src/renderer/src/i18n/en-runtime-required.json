@@ -1,5 +1,8 @@
 {
   "accounts": {
+    "antigravity": {
+      "refresh": "Refresh accounts"
+    },
     "wslAccountNotApplied": {
       "description": "Agents there use the distro's default Claude and Codex accounts until Quirky in WSL is updated.",
       "title": "Account selection not applied in {{distro}}"

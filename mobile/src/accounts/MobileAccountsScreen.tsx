@@ -15,6 +15,7 @@ import { ClaudeIcon, OpenAIIcon } from '../components/AgentIcons'
 import {
   type AccountsSnapshot,
   type ProviderKey,
+  type ProviderRateLimits,
   decodeAccountsSnapshot,
   getActiveProviderRateLimits,
   getInactiveProviderUsage,
@@ -44,6 +45,30 @@ const managedProviders = [
   { id: 'opencode', title: 'OpenCode' },
   { id: 'devin', title: 'Devin' }
 ] as const
+
+const usageWindows = [
+  ['5h', 'session'],
+  ['7d', 'weekly']
+] as const
+
+function renderAccountUsageMeters(
+  usage: ProviderRateLimits | null,
+  now: number,
+  isFetching?: boolean
+) {
+  return (
+    <View style={styles.usageRow}>
+      {usageWindows.map(([label, window]) => (
+        <UsageBar
+          key={window}
+          label={label}
+          {...getUsageBarState(usage, window, isFetching)}
+          resetText={getWindowResetLabel(usage, window, now)}
+        />
+      ))}
+    </View>
+  )
+}
 
 /**
  * The host's agent accounts. Drawn by the page, so prompts are `ConfirmModal`s rather than
@@ -340,8 +365,6 @@ export function MobileAccountsScreen() {
     const systemUsage = live
       ? getSystemDefaultProviderRateLimits(snapshot, provider, activeAccountId)
       : null
-    const systemSessionBar = getUsageBarState(systemUsage, 'session')
-    const systemWeeklyBar = getUsageBarState(systemUsage, 'weekly')
     const resetCredit = provider === 'codex' ? getCodexResetCreditSummary(activeUsage, now) : null
     const Icon = provider === 'claude' ? ClaudeIcon : OpenAIIcon
     return (
@@ -360,24 +383,9 @@ export function MobileAccountsScreen() {
             <View style={styles.rowMain}>
               <Text style={styles.rowTitle}>System default</Text>
               <Text style={styles.rowSubtitle}>Use the agent&apos;s own login</Text>
-              {hasActiveProviderUsage(systemUsage) ? (
-                <View style={styles.usageRow}>
-                  <UsageBar
-                    label="5h"
-                    usedPercent={systemSessionBar.usedPercent}
-                    unavailable={systemSessionBar.unavailable}
-                    loading={systemSessionBar.loading}
-                    resetText={getWindowResetLabel(systemUsage, 'session', now)}
-                  />
-                  <UsageBar
-                    label="7d"
-                    usedPercent={systemWeeklyBar.usedPercent}
-                    unavailable={systemWeeklyBar.unavailable}
-                    loading={systemWeeklyBar.loading}
-                    resetText={getWindowResetLabel(systemUsage, 'weekly', now)}
-                  />
-                </View>
-              ) : null}
+              {hasActiveProviderUsage(systemUsage)
+                ? renderAccountUsageMeters(systemUsage, now)
+                : null}
             </View>
             <View style={styles.rowTrailing}>
               {activeAccountId === null ? (
@@ -396,8 +404,6 @@ export function MobileAccountsScreen() {
             const isFetching =
               (isActive && usage?.status === 'fetching') ||
               (!isActive && inactiveEntry?.isFetching === true)
-            const sessionBar = getUsageBarState(usage, 'session', isFetching)
-            const weeklyBar = getUsageBarState(usage, 'weekly', isFetching)
             return (
               <View key={account.id}>
                 <View style={styles.separator} />
@@ -414,22 +420,7 @@ export function MobileAccountsScreen() {
                     ) : (
                       <AccountEmail text={account.email} style={styles.rowTitle} />
                     )}
-                    <View style={styles.usageRow}>
-                      <UsageBar
-                        label="5h"
-                        usedPercent={sessionBar.usedPercent}
-                        unavailable={sessionBar.unavailable}
-                        loading={sessionBar.loading}
-                        resetText={getWindowResetLabel(usage, 'session', now)}
-                      />
-                      <UsageBar
-                        label="7d"
-                        usedPercent={weeklyBar.usedPercent}
-                        unavailable={weeklyBar.unavailable}
-                        loading={weeklyBar.loading}
-                        resetText={getWindowResetLabel(usage, 'weekly', now)}
-                      />
-                    </View>
+                    {renderAccountUsageMeters(usage, now, isFetching)}
                     {usage?.error ? (
                       <Text style={styles.errorText} numberOfLines={1}>
                         {usage.error}

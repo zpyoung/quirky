@@ -164,7 +164,15 @@ const getAllAgentsPaneSearchEntries = createLocalizedCatalog(() => [
       'settings.agents.codexTerminalAutoSwitch.description',
       'If the selected login is out of quota, a new Codex terminal can start on another saved login. Running sessions and your selected default stay unchanged.'
     ),
-    keywords: ['Codex', 'account', 'quota', 'switch']
+    keywords: [
+      ...translateSearchKeyword('auto.components.settings.agents.search.34e611f758', 'Codex'),
+      ...translateSearchKeyword(
+        'settings.agents.codexTerminalAutoSwitch.keywords.account',
+        'account'
+      ),
+      ...translateSearchKeyword('settings.agents.codexTerminalAutoSwitch.keywords.quota', 'quota'),
+      ...translateSearchKeyword('settings.agents.codexTerminalAutoSwitch.keywords.switch', 'switch')
+    ]
   },
   {
     title: getAgentGeneratedTabTitlesTitle(),
