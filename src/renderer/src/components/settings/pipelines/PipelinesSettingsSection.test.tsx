@@ -437,6 +437,7 @@ describe('PipelinesSettingsSection', () => {
 
     // Add a stage via canvas toolbar
     await user.click(screen.getByRole('button', { name: 'Stage' }))
+    await user.click(await screen.findByRole('menuitem', { name: /Standard stage/ }))
     const newPopover = screen.getByRole('dialog', { name: 'Stage settings' })
     expect(within(newPopover).getByLabelText('Stage name')).toHaveValue('Stage 6')
 
@@ -453,5 +454,73 @@ describe('PipelinesSettingsSection', () => {
     await user.click(within(newPopover).getByRole('button', { name: 'Move stage earlier' }))
     await user.click(within(newPopover).getByRole('button', { name: 'Delete stage' }))
     expect(screen.queryByRole('dialog', { name: 'Stage settings' })).not.toBeInTheDocument()
+  })
+
+  it('offers four add-stage entries and the SDD preset inserts a task graph then a review stage', async () => {
+    const user = userEvent.setup()
+    setupBridge([makeEntry('bug-fix', BUG_FIX_STARTER_YAML)])
+
+    const { container } = render(<PipelinesSettingsSection />)
+    await screen.findByRole('tab', { name: /Bug fix/ })
+
+    await user.click(screen.getByRole('button', { name: 'Stage' }))
+    const entries = await screen.findAllByRole('menuitem')
+    expect(entries.map((entry) => entry.textContent)).toEqual([
+      expect.stringContaining('Standard stage'),
+      expect.stringContaining('Task graph'),
+      expect.stringContaining('Review'),
+      expect.stringContaining('SDD preset')
+    ])
+
+    await user.click(screen.getByRole('menuitem', { name: /SDD preset/ }))
+
+    const taskGraphNode = container.querySelector('[data-node-kind="task-graph"]')!
+    const reviewNode = container.querySelector('[data-node-kind="review"]')!
+    expect(taskGraphNode).not.toBeNull()
+    expect(reviewNode).not.toBeNull()
+    expect(taskGraphNode.compareDocumentPosition(reviewNode)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(taskGraphNode).toHaveAccessibleName(/Task graph · width 4 · checkpoints on/)
+    expect(reviewNode).toHaveAccessibleName(/Review · 3 lenses · ≤ LOW · cap 5/)
+
+    const popover = screen.getByRole('dialog', { name: 'Stage settings' })
+    expect(within(popover).getByRole('tab', { name: 'Tasks' })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    )
+
+    await user.click(screen.getByRole('radio', { name: 'YAML' }))
+    expect(screen.getByDisplayValue(/taskContracts/)).toBeInTheDocument()
+    expect(screen.getByDisplayValue(/task-contracts\.json/)).toBeInTheDocument()
+  })
+
+  it('shows kind-specific tabs for review and task graph stages instead of Rounds and Gate', async () => {
+    const user = userEvent.setup()
+    setupBridge([makeEntry('bug-fix', BUG_FIX_STARTER_YAML)])
+
+    const { container } = render(<PipelinesSettingsSection />)
+    await screen.findByRole('tab', { name: /Bug fix/ })
+
+    await user.click(screen.getByRole('button', { name: 'Stage' }))
+    await user.click(await screen.findByRole('menuitem', { name: /^Review/ }))
+
+    const popover = screen.getByRole('dialog', { name: 'Stage settings' })
+    expect(within(popover).getByRole('tab', { name: 'Lenses' })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    )
+    expect(within(popover).getByRole('tab', { name: 'Exit' })).toBeInTheDocument()
+    expect(within(popover).queryByRole('tab', { name: 'Rounds' })).not.toBeInTheDocument()
+    expect(within(popover).queryByRole('tab', { name: 'Gate' })).not.toBeInTheDocument()
+
+    await user.click(within(popover).getByRole('tab', { name: 'Exit' }))
+    expect(within(popover).getByLabelText('Highest severity allowed open')).toBeInTheDocument()
+    expect(
+      within(popover).getByRole('switch', { name: 'Later rounds review the fix delta' })
+    ).toHaveAttribute('aria-checked', 'true')
+
+    await user.click(container.querySelector('[data-stage-id="reproduce"]')!)
+    const standardPopover = screen.getByRole('dialog', { name: 'Stage settings' })
+    expect(within(standardPopover).getByRole('tab', { name: 'Rounds' })).toBeInTheDocument()
+    expect(within(standardPopover).queryByRole('tab', { name: 'Lenses' })).not.toBeInTheDocument()
   })
 })

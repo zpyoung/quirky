@@ -17,6 +17,7 @@ import {
   truncateLabel,
   type PipelineStageLayout
 } from './pipeline-canvas-layout'
+import { stageKindNodeLabels } from './pipeline-canvas-kind-labels'
 import type { StagePopoverTab } from './StageEditorPopover'
 
 export function CanvasPill({
@@ -68,7 +69,7 @@ function CanvasNodeBox({
   onSelect
 }: {
   x: number
-  kind: 'work' | 'check' | 'fix' | 'single-agent'
+  kind: 'work' | 'check' | 'fix' | 'single-agent' | 'task-graph' | 'review'
   accentColor: string
   topLabel: string
   bottomLabel: string
@@ -134,6 +135,7 @@ export function PipelineCanvasStageNode({
   onSelectStage: (stageId: string, tab: StagePopoverTab) => void
 }): React.JSX.Element {
   const { stage, index, stageX, panelW, prevOutX, prevExitLabel, entryX, exitX, diamondX } = item
+  const kindNode = stageKindNodeLabels(stage)
   const isInvalid = stageIssues.length > 0
   const panelStroke = isInvalid
     ? 'var(--destructive)'
@@ -327,6 +329,16 @@ export function PipelineCanvasStageNode({
             onSelect={() => onSelectStage(stage.id, 'rounds')}
           />
         </g>
+      ) : kindNode ? (
+        <CanvasNodeBox
+          x={entryX}
+          kind={kindNode.kind}
+          accentColor={kindNode.accentColor}
+          topLabel={kindNode.top}
+          bottomLabel={kindNode.bottom}
+          ariaLabel={`${stage.name} ${kindNode.full}`}
+          onSelect={() => onSelectStage(stage.id, kindNode.tab)}
+        />
       ) : (
         <CanvasNodeBox
           x={entryX}
