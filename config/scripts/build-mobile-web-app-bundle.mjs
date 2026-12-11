@@ -24,6 +24,7 @@ import {
 } from './mobile-web-app-route-manifest.mjs'
 import { MOBILE_WEB_PAGE_ROUTES } from './mobile-web-page-routes.mjs'
 import { mobileWebAppBundleMaxChunks } from './mobile-web-app-chunk-budget.mjs'
+import { MOBILE_WEB_TARGET } from '../../mobile/scripts/mobile-web-target.mjs'
 
 const projectDir = fileURLToPath(new URL('../..', import.meta.url))
 const mobileDir = join(projectDir, 'mobile')
@@ -350,7 +351,7 @@ export function mobileWebAppBuildOptions(routes) {
     chunkNames: '[hash]',
     // Pinned rather than defaulted, so the entry is found by name and not by elimination.
     entryNames: ENTRY_CHUNK_NAME,
-    target: ['es2022'],
+    target: [MOBILE_WEB_TARGET],
     charset: 'utf8',
     legalComments: 'none',
     // No sourcemap: it is an emitted file and would carry this checkout's absolute paths into the

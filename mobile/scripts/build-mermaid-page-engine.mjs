@@ -2,6 +2,7 @@ import { writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import * as esbuild from 'esbuild'
+import { MOBILE_WEB_TARGET } from './mobile-web-target.mjs'
 
 const require = createRequire(import.meta.url)
 const mobileRoot = path.resolve(import.meta.dirname, '..')
@@ -40,8 +41,8 @@ async function main() {
     minifyWhitespace: true,
     minifyIdentifiers: true,
     minifySyntax: false,
-    // The floor the shell's WebViews hold, the same pair the terminal engine is built for.
-    target: ['chrome74', 'safari15'],
+    // Only the mobile web page evaluates this engine; match its existing syntax floor.
+    target: [MOBILE_WEB_TARGET],
     write: false,
     charset: 'utf8',
     legalComments: 'none',
