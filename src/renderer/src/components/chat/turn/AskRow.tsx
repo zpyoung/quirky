@@ -1,5 +1,13 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react'
-import { Check, ListChecks, ShieldCheck, ShieldOff, ShieldQuestion, ShieldX } from 'lucide-react'
+import {
+  Check,
+  ListChecks,
+  ShieldCheck,
+  ShieldOff,
+  ShieldQuestion,
+  ShieldX,
+  type LucideIcon
+} from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { SecuritySurface } from '@/components/ui/security-surface'
@@ -257,7 +265,7 @@ function ApprovalReceipt({ item }: { item: RenderItemOf<'approval'> }): React.JS
   const { body } = item
   const decision = nativeChatApprovalDecision(body)
   const chosen = body.options.find((option) => option.id === body.resolution.selectedOptionId)
-  const [Icon, tone, word] =
+  const [Icon, tone, word]: [LucideIcon, string, string] =
     decision === 'allowed'
       ? [ShieldCheck, 'text-agent-done', translate('components.chat.turn.askAllowed', 'Allowed')]
       : decision === 'denied'

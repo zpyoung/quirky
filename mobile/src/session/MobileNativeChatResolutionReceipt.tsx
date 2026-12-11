@@ -1,5 +1,12 @@
 import { Platform, Text, View } from 'react-native'
-import { Check, ShieldCheck, ShieldOff, ShieldQuestion, ShieldX } from 'lucide-react-native'
+import {
+  Check,
+  ShieldCheck,
+  ShieldOff,
+  ShieldQuestion,
+  ShieldX,
+  type LucideIcon
+} from 'lucide-react-native'
 import type {
   AgentJournalApprovalItem,
   AgentJournalQuestionItem,
@@ -40,7 +47,7 @@ function ApprovalReceipt({
 }): React.JSX.Element {
   const decision = nativeChatApprovalDecision(body)
   const chosen = body.options.find((option) => option.id === body.resolution.selectedOptionId)
-  const [Icon, color, word] =
+  const [Icon, color, word]: [LucideIcon, string, string] =
     decision === 'allowed'
       ? [ShieldCheck, colors.statusGreen, 'Allowed']
       : decision === 'denied'
