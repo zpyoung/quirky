@@ -38,6 +38,13 @@
       "runId": 48895537846,
       "specs": ["tests/e2e/native-chat-undo-rewind.spec.ts"],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "native-chat-composer-focus",
+      "sourceSha": "81dfb7df0709533e409e4914cd77c1f764a0994d",
+      "runId": 48900918373,
+      "specs": ["tests/e2e/native-chat-send-focus.spec.ts"],
+      "artifacts": ["e2e-build-out"]
     }
   ]
 }
