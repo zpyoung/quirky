@@ -10,6 +10,8 @@ import type {
   AgentLaunchPromptReceipt
 } from '../../../src/shared/agent-launch-intent'
 import { parsePaneKey } from '../../../src/shared/stable-pane-id'
+import { TERMINAL_QUICK_COMMAND_LAUNCH_OPTIONS_CAPABILITY } from '../../../src/shared/terminal-quick-command-capabilities'
+import { buildMobileQuickCommandLaunch } from '../terminal/quick-commands'
 import type { RpcClient } from '../transport/rpc-client'
 import { markRpcDeliveryUnknown } from '../transport/rpc-delivery-ambiguity'
 import type { RpcResponse } from '../transport/types'
@@ -406,6 +408,63 @@ describe('the + menu', () => {
     await create_(scope(client), 'aider')
 
     expect(methods(sendRequest)).toEqual(['agent.launchReplay', 'session.tabs.createTerminal'])
+  })
+
+  describe('saved quick-command permission picks', () => {
+    const quickCommand = buildMobileQuickCommandLaunch({
+      id: 'permission-fixture',
+      label: 'Permission fixture',
+      action: 'agent-prompt',
+      agent: 'claude',
+      prompt: 'Inert fixture text',
+      launchOverrides: { optionValues: { permissionMode: 'ask' } }
+    })
+    if (!quickCommand) {
+      throw new Error('Expected a usable fixture quick command')
+    }
+    const capableHost = [...LAUNCH_CAPABILITIES, TERMINAL_QUICK_COMMAND_LAUNCH_OPTIONS_CAPABILITY]
+
+    it.each(['no replay capability', 'first replay refused'] as const)(
+      'does not carry a permission pick through the legacy create path (%s)',
+      async (host) => {
+        const staleAdvertisement = host === 'first replay refused'
+        const stopped = refusal('fixture_stops_at_validation')
+        const { client, sendRequest } = staleAdvertisement
+          ? scriptedClient(refusal('agent_launch_replay_unsupported'), stopped)
+          : scriptedClient(stopped)
+        const state = scope(client, staleAdvertisement ? capableHost : [])
+
+        await create_(state, quickCommand.agent, quickCommand.options)
+
+        expect(methods(sendRequest)).toEqual(
+          staleAdvertisement
+            ? ['agent.launchReplay', 'session.tabs.createTerminal']
+            : ['session.tabs.createTerminal']
+        )
+        if (staleAdvertisement) {
+          expect(launchParams(sendRequest)).toHaveProperty('sessionOptions', {
+            permissionMode: 'ask'
+          })
+        }
+        const legacyParams = sendRequest.mock.lastCall?.[1]
+        expect(legacyParams).toMatchObject({ agent: 'claude', agentPrompt: 'Inert fixture text' })
+        expect(legacyParams).not.toHaveProperty('sessionOptions')
+        expect(legacyParams).not.toHaveProperty('quickCommandSessionOptions')
+      }
+    )
+
+    it.each(['runtime_source_mismatch', 'invalid_argument'])(
+      'does not retry a definitive %s refusal without its launch picks',
+      async (code) => {
+        const { client, sendRequest } = scriptedClient(refusal(code))
+        const state = scope(client, capableHost)
+
+        await create_(state, quickCommand.agent, quickCommand.options)
+
+        expect(methods(sendRequest)).toEqual(['agent.launchReplay'])
+        expect(state.setCreateError).toHaveBeenLastCalledWith(code)
+      }
+    )
   })
 
   it('says nothing when a user closed the tab the launch opened: the tab going is the answer', async () => {

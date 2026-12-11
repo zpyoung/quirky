@@ -195,18 +195,4 @@ describe('launching a saved quick command from the phone', () => {
       }
     }
   )
-
-  it('treats a wrong-host refusal as final instead of asking for a legacy fallback', async () => {
-    const message = 'This request was meant for another Quirky.'
-    const send = vi.fn<RpcClient['sendRequest']>().mockResolvedValue({
-      id: '1',
-      ok: false,
-      error: { code: 'runtime_source_mismatch', message },
-      _meta: { runtimeId: 'fixture-runtime' }
-    })
-    const { launchWith, reportCreateFailure } = chatLaunchHarness(send)
-    await expect(launchWith(quickCommand.options)).resolves.toBe(true)
-    expect(reportCreateFailure).toHaveBeenCalledWith(message)
-    expect(send).toHaveBeenCalledOnce()
-  })
 })

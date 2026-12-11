@@ -235,6 +235,7 @@ jobs:
           files=(
             src/main/runtime/rpc/methods/terminal-quick-command-permission-policy.test.ts
             mobile/src/session/new-tab-agent-host-launch.test.ts
+            mobile/src/session/use-mobile-session-terminal-create-agent-launch.test.ts
           )
           ./node_modules/.bin/oxfmt --check .github/workflows/local-checks.yml "${files[@]}"
           node config/scripts/run-oxlint.mjs --no-ignore -- "${files[@]}"
@@ -256,6 +257,7 @@ jobs:
             src/shared/terminal-quick-commands.test.ts
           pnpm --dir mobile exec vitest run --reporter=verbose \
             src/session/new-tab-agent-host-launch.test.ts \
+            src/session/use-mobile-session-terminal-create-agent-launch.test.ts \
             src/session/use-quick-commands.test.ts \
             src/session/quick-command-draft.test.ts \
             src/terminal/quick-commands.test.ts
