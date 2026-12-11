@@ -305,22 +305,6 @@ test('answers a JavaScript prompt from a headless browser stream', async ({
       window.promptOutcome = 'scheduled'
       setTimeout(() => {
         window.promptOutcome = 'entered'
-        const classify = (fn) => {
-          if (typeof fn !== 'function') return 'missing'
-          const text = Function.prototype.toString.call(fn)
-          if (text.includes('createElementNS') && text.includes('contentWindow')) return 'quirky-shim'
-          if (text.includes('prompt() is not supported')) return 'electron-stub'
-          if (text.includes('[native code]')) return 'native'
-          return 'other'
-        }
-        const probe = document.createElementNS('http://www.w3.org/1999/xhtml', 'iframe')
-        probe.style.display = 'none'
-        document.documentElement.append(probe)
-        try {
-          window.promptSources = { top: classify(window.prompt), child: classify(probe.contentWindow?.prompt) }
-        } finally {
-          probe.remove()
-        }
         try {
           window.promptAnswer = prompt(${JSON.stringify(message)})
           window.promptOutcome = JSON.stringify({ returned: window.promptAnswer })
@@ -332,9 +316,7 @@ test('answers a JavaScript prompt from a headless browser stream', async ({
     try {
       await expect(dialog).toBeVisible({ timeout: 30_000 })
     } catch (error) {
-      const outcome = await evaluate(
-        'JSON.stringify({ outcome: window.promptOutcome, sources: window.promptSources })'
-      ).then(
+      const outcome = await evaluate('window.promptOutcome').then(
         (reply) => reply.result,
         (failure: unknown) => String(failure)
       )
