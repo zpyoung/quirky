@@ -16,6 +16,7 @@ export const MANAGED_SSH_E2E_SPEC_PREFIX = 'tests/e2e/ssh-quirkyd-'
 // These journeys require the native socket-owner guard for the paired SOCKS listener.
 const MACOS_PAIRED_BROWSER_E2E_SPECS = [
   'tests/e2e/paired-client-hosted-browser.spec.ts',
+  'tests/e2e/paired-browser-tab-menu.spec.ts',
   'tests/e2e/paired-offscreen-browser-dialog-identity.spec.ts',
   'tests/e2e/paired-preview-address-bar-convergence.spec.ts'
 ]

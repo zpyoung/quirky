@@ -26,7 +26,10 @@ import { redactKagiSessionToken } from '../../../../shared/browser-url'
 import type { BrowserTab as BrowserTabState } from '../../../../shared/browser-workspace-types'
 import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/close-all-context-menus'
 import { keepFocusPressProps } from '@/lib/focus-keeping-press'
-import { getLiveBrowserUrl } from '../browser-pane/describe-page/live-browser-url-registry'
+import {
+  getBrowserTabExternalPage,
+  openBrowserTabPageExternally
+} from './browser-tab-external-open'
 import type { TabDragItemData } from '../tab-group/useTabDragSplit'
 import {
   getDropIndicatorClasses,
@@ -35,7 +38,6 @@ import {
 } from './drop-indicator'
 import { preventMiddleButtonDefault } from './middle-button-default-guard'
 import { translate } from '@/i18n/i18n'
-import { openPageInSystemBrowser } from '../browser-pane/describe-page/open-page-in-system-browser'
 import { TAB_LABEL_WIDTH_CLASSES } from './tab-width-rules'
 import { useTabStripSlotProps } from './use-tab-strip-slot-props'
 import { TabWorkspaceLayoutMenuSection } from './TabWorkspaceLayoutMenuSection'
@@ -131,19 +133,7 @@ export default function BrowserTab({
   const [menuOpen, setMenuOpen] = useState(false)
   const [menuPoint, setMenuPoint] = useState({ x: 0, y: 0 })
 
-  // Why: about:blank and other non-http URLs should not be sent to the
-  // system browser. Disable the context menu item instead of silently
-  // calling shell.openUrl with an unsupported URL.
-  const openInBrowserUrl = redactKagiSessionToken(
-    getLiveBrowserUrl(tab.activePageId ?? tab.id) ?? tab.url
-  )
-  let isHttpUrl = false
-  try {
-    const parsed = new URL(openInBrowserUrl)
-    isHttpUrl = parsed.protocol === 'http:' || parsed.protocol === 'https:'
-  } catch {
-    // invalid URL — leave disabled
-  }
+  const externalPage = menuOpen ? getBrowserTabExternalPage(useAppStore.getState(), tab) : null
   const tabLabel = getBrowserTabLabel(tab)
   const audible = useAppStore((s) =>
     (s.browserPagesByWorkspace[tab.id] ?? []).some((page) => s.browserAudiblePageIds[page.id])
@@ -421,15 +411,8 @@ export default function BrowserTab({
           </DropdownMenuItem>
           <CloseSplitPaneMenuItem onCloseSplitPane={onCloseSplitPane} />
           <DropdownMenuItem
-            onSelect={() => {
-              const pages = useAppStore.getState().browserPagesByWorkspace[tab.id]
-              const page = pages?.find(({ id }) => id === tab.activePageId) ?? pages?.[0]
-              openPageInSystemBrowser(openInBrowserUrl, {
-                worktreeId: tab.worktreeId,
-                runtimeEnvironmentId: page?.browserRuntimeEnvironmentId
-              })
-            }}
-            disabled={!isHttpUrl}
+            onSelect={() => openBrowserTabPageExternally(tab)}
+            disabled={!externalPage}
           >
             <ExternalLink className="size-3.5" />
             {translate('auto.components.tab.bar.BrowserTab.6e0bc8f3a8', 'Open In Browser')}

@@ -1,19 +1,7 @@
-import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { isValidElement } from 'react'
 import type { BrowserTab as BrowserTabState } from '../../../../shared/browser-workspace-types'
 import type * as StoreModule from '@/store'
-import { useAppStore } from '@/store'
-import { buildBrowserPage } from '@/store/slices/browser-page-records'
-
-const openers = vi.hoisted(() => ({
-  server: vi.fn(),
-  ssh: vi.fn()
-}))
-
-vi.mock('@/lib/server-port-forward-open', () => ({
-  openServerLoopbackInSystemBrowser: openers.server,
-  openSshLoopbackInSystemBrowser: openers.ssh
-}))
 
 const reactHookRuntime = vi.hoisted(() => ({
   states: [] as unknown[],
@@ -290,41 +278,6 @@ describe('BrowserTab favicon', { timeout: 30_000 }, () => {
     reactHookRuntime.states = []
     reactHookRuntime.index = 0
     vi.clearAllMocks()
-  })
-
-  it('opens a paired page’s localhost through its own server rather than this device', async () => {
-    const tab = baseBrowserTab({
-      url: 'http://localhost:4321/preview',
-      pageIds: ['page-2', 'page-1']
-    })
-    const originalPages = useAppStore.getState().browserPagesByWorkspace
-    onTestFinished(() => useAppStore.setState({ browserPagesByWorkspace: originalPages }))
-    useAppStore.setState({
-      browserPagesByWorkspace: {
-        ...originalPages,
-        [tab.id]: [
-          buildBrowserPage(
-            tab.id,
-            tab.worktreeId,
-            'https://example.test/',
-            undefined,
-            null,
-            'page-2'
-          ),
-          buildBrowserPage(tab.id, tab.worktreeId, tab.url, undefined, 'paired-server', 'page-1')
-        ]
-      }
-    })
-
-    const element = await renderExpandedBrowserTab(tab)
-    const openItem = findElementsByType(element, 'DropdownMenuItem').find(
-      ({ props }) => Array.isArray(props.children) && props.children.includes('Open In Browser')
-    )
-    if (typeof openItem?.props.onSelect !== 'function') {
-      throw new Error('Missing Open In Browser menu action')
-    }
-    openItem.props.onSelect()
-    expect(openers.server.mock.calls).toEqual([[tab.url, 'paired-server', tab.worktreeId]])
   })
 
   it('passes the workspace ID to Copy Tab ID instead of the browser content ID', async () => {

@@ -13,12 +13,71 @@ import type { RestoredPortForwardMove } from '../../../shared/runtime-environmen
 import { forwardedTargetForRemoteUrl } from './workspace-port-urls'
 import { openForwardedUrlInSystemBrowser } from './forwarded-url-system-browser-open'
 import { openSystemHttpLink } from '@/lib/http-link-routing'
+import { getRuntimeEnvironmentRevision } from '@/runtime/runtime-environment-revision'
 import {
   serverForwardsPorts,
   serverSshForwardTargetId,
   sshForwardsPorts,
   workspaceRunsOnServer
 } from './server-port-forward-support'
+
+export type ExistingLoopbackRoute =
+  | { kind: 'paired'; environmentId: string; revision: number }
+  | { kind: 'ssh'; targetId: string }
+
+/** Open only through an already admitted forward. Recheck the source after reading the inventory. */
+export async function openExistingLoopbackInSystemBrowser(
+  url: string,
+  route: ExistingLoopbackRoute,
+  isCurrent: () => boolean
+): Promise<void> {
+  const environmentId = route.kind === 'paired' ? route.environmentId : null
+  const sshTargetId =
+    route.kind === 'ssh' ? route.targetId : serverSshForwardTargetId(route.environmentId)
+  const connectionId = sshTargetId ?? environmentId
+  const port = remoteUrlPort(url)
+  if (!connectionId || port === null) {
+    return
+  }
+  const host = selectExecutionHostDisplayLabel(
+    useAppStore.getState(),
+    route.kind === 'paired'
+      ? toRuntimeExecutionHostId(route.environmentId)
+      : toSshExecutionHostId(route.targetId)
+  )
+  const paired = window.api.runtimeEnvironments?.portForwards
+  const ssh = window.api.ssh
+  try {
+    const forwards = sshTargetId
+      ? await ssh?.listPortForwards?.({ targetId: sshTargetId })
+      : await paired?.list()
+    if (
+      !isCurrent() ||
+      (route.kind === 'paired' &&
+        (getRuntimeEnvironmentRevision(route.environmentId) !== route.revision ||
+          serverSshForwardTargetId(route.environmentId) !== sshTargetId))
+    ) {
+      return
+    }
+    const target = forwardedTargetForRemoteUrl(
+      url,
+      forwards?.filter((entry) => entry.connectionId === connectionId) ?? []
+    )
+    if (!target || !window.api.shell.openForwardedUrl) {
+      showPortForwardFailure(port, host)
+      return
+    }
+    await openForwardedUrlInSystemBrowser(
+      target.url,
+      target.forward,
+      sshTargetId ? 'ssh' : 'paired'
+    )
+  } catch (error) {
+    if (isCurrent()) {
+      showPortForwardFailure(port, host, readIpcErrorMessage(error))
+    }
+  }
+}
 
 /** How a port's URL opens in the system browser; null when only Quirky's browser on its host reaches it.
  *  `worktreeId` names the workspace a workspace port belongs to; the server's own listeners have none. */
@@ -153,7 +212,7 @@ async function openSshTargetLoopback(
 function remoteUrlPort(rawUrl: string): number | null {
   try {
     const url = new URL(rawUrl)
-    return Number(url.port) || (url.protocol === 'https:' ? 443 : 80)
+    return url.port === '' ? (url.protocol === 'https:' ? 443 : 80) : Number(url.port) || null
   } catch {
     return null
   }
