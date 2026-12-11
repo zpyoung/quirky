@@ -1,6 +1,6 @@
 import type { Processor } from 'unified'
 import type { VFile } from 'vfile'
-import { splitAtProseUrlTerminators } from '../../../shared/prose-url-boundary'
+import { splitAtProseUrlTerminators } from './prose-url-boundary'
 
 type MarkdownNode = {
   type: string

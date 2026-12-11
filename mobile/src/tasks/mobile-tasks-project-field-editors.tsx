@@ -6,8 +6,10 @@ import {
 } from './mobile-tasks-legacy-foundation'
 import { View, Text, Pressable, Check, colors, TextInput } from './mobile-tasks-dependencies'
 import { styles } from './mobile-tasks-legacy-styles'
+import { useMobileTranslation } from '../i18n/use-mobile-translation'
 
-export function renderMobileTasksProjectFieldEditors(model: ConnectionPresentationModel) {
+export function MobileTasksProjectFieldEditors({ model }: { model: ConnectionPresentationModel }) {
+  const t = useMobileTranslation()
   const {
     githubProjectTable,
     mutateProjectRowField,
@@ -59,7 +61,7 @@ export function renderMobileTasksProjectFieldEditors(model: ConnectionPresentati
             <View style={styles.detailSectionHeader}>
               <Text style={styles.projectFieldName}>{field.name}</Text>
               <Text style={styles.projectFieldValue} numberOfLines={1}>
-                {currentLabel}
+                {currentLabel ?? t('tasks.projectFields.empty', 'Empty')}
               </Text>
             </View>
             {field.dataType === 'SINGLE_SELECT' && field.kind === 'single-select' ? (

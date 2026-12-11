@@ -173,6 +173,8 @@ export type JiraCreateIssueArgs = {
   // Keys in customFields holding user ids; the host shapes them into the
   // {accountId} / {name} object Jira requires. Omitted by older clients.
   userFieldKeys?: string[]
+  // Keys whose string values use the site's description format.
+  textareaFieldKeys?: string[]
 }
 
 export type JiraCreateIssueResult =
