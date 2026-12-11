@@ -24,16 +24,6 @@ function workRow(id: string): NativeChatMessage {
   }
 }
 
-function answerRow(id: string): NativeChatMessage {
-  return {
-    id,
-    role: 'assistant',
-    blocks: [{ type: 'text', text: id }],
-    timestamp: null,
-    source: 'transcript'
-  }
-}
-
 describe('useMobileNativeChatTurnDisclosure', () => {
   let renderer: ReactTestRenderer | null = null
 
