@@ -248,7 +248,10 @@ describe('extension notifications over the Session protocol', () => {
     ).toEqual({ ok: true, value: true })
     const replacement = NativeNotification.shown.at(-1)!
     expect(old.visible).toBe(false)
-    expect(replacement.options).toMatchObject({ title: 'Example', body: 'Updated' })
+    expect(replacement.options).toMatchObject({
+      title: 'Extension: Notification fixture — Example',
+      body: 'Updated'
+    })
     expect(replacement.options.actions?.map(({ text }) => text)).toEqual(['One', 'Two'])
     old.emit('close', {})
     old.emit('click')
@@ -283,6 +286,33 @@ describe('extension notifications over the Session protocol', () => {
     await reload.call('create', 'shared', options)
     NativeNotification.shown.at(-1)!.emit('close', { reason: 'timedOut' })
     expect(await fromReload()).toEqual({ event: 'notifications.onClosed', args: ['shared', false] })
+  })
+
+  it('limits repeat displays without removing existing notifications or affecting a sibling', async ({
+    onTestFinished
+  }) => {
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
+    onTestFinished(() => clock.mockRestore())
+    const session = fixture()
+    const a = session.load()
+    const neighbor = session.load({ extensionId: otherId })
+    for (let display = 0; display < 8; display++) {
+      expect(await a.call('create', `item-${display}`, options)).toMatchObject({ ok: true })
+    }
+
+    expect(await a.call('update', 'item-0', { title: 'Too early' })).toEqual({
+      ok: true,
+      value: false
+    })
+    expect(await a.call('create', 'too-early', options)).toMatchObject({ ok: false })
+    expect(NativeNotification.shown[0].visible).toBe(true)
+    expect(await neighbor.call('create', 'neighbor', options)).toMatchObject({ ok: true })
+
+    clock.mockReturnValue(60_000)
+    expect(await a.call('create', 'next-window', options)).toEqual({
+      ok: true,
+      value: 'next-window'
+    })
   })
 
   it('requires the manifest grant and native proof, and fails closed without authorized desktop delivery', async () => {

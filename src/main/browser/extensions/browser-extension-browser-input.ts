@@ -86,7 +86,7 @@ export function buildExtensionGuestMenu(
   }
   const id = randomUUID()
   const actions: (() => void)[] = []
-  const rows = groups.flatMap((group): BrowserExtensionGuestMenuRow[] => {
+  const rows = groups.map((group): BrowserExtensionGuestMenuRow => {
     const project = (row: (typeof group.rows)[number]): BrowserExtensionGuestMenuRow => {
       const children = row.children.map(project)
       const command =
@@ -102,10 +102,13 @@ export function buildExtensionGuestMenu(
         command
       }
     }
-    const items = group.rows.map(project)
-    return items.length === 1 && items[0].type === 'normal'
-      ? items
-      : [{ title: group.name, type: 'normal', checked: false, enabled: true, children: items }]
+    return {
+      title: `Extension: ${group.name}`,
+      type: 'normal',
+      checked: false,
+      enabled: true,
+      children: group.rows.map(project)
+    }
   })
   menus.set(host, {
     guest,

@@ -390,7 +390,7 @@ export class ExtensionWorkerApiHost {
           { headers }
         )
       } else if (method.startsWith('notifications.')) {
-        const reply = await (this.notifications.get(id)?.invoke(call) ?? {
+        const reply = await (this.notifications.get(id)?.invoke(call, extension.name) ?? {
           ok: false,
           error: 'The notifications permission is required'
         })

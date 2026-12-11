@@ -5,7 +5,7 @@ import { CHROME_EXTENSION_ID_PATTERN } from '../../../shared/browser-extensions'
 import { AtomicSnapshotWriter } from '../../persistence/atomic-snapshot-writer'
 import { isBrowserRoutePartition } from '../browser-route-identity'
 
-const storedExtensionSchema = z.object({
+const extensionVersionSchema = z.object({
   id: z.string().regex(CHROME_EXTENSION_ID_PATTERN),
   directory: z.uuid(),
   name: z.string().min(1),
@@ -23,6 +23,10 @@ const storedExtensionSchema = z.object({
     .optional(),
   enabled: z.boolean(),
   removed: z.literal(true).optional()
+})
+
+const storedExtensionSchema = extensionVersionSchema.extend({
+  rollback: extensionVersionSchema.optional()
 })
 
 const catalogSchema = z.object({
@@ -59,6 +63,16 @@ export class BrowserExtensionCatalog {
     this.usedRoutes = new Set(usedRoutes)
     if (new Set(entries.map(({ id }) => id)).size !== entries.length) {
       throw new Error('Duplicate browser extension IDs')
+    }
+    for (const entry of entries) {
+      if (
+        entry.rollback &&
+        (entry.rollback.id !== entry.id ||
+          entry.rollback.directory === entry.directory ||
+          entry.rollback.removed)
+      ) {
+        throw new Error('Invalid browser extension rollback package')
+      }
     }
     this.entries = entries
     return entries

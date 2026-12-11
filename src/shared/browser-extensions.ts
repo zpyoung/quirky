@@ -33,6 +33,7 @@ export type BrowserExtensionApproval = BrowserExtensionPackage & {
   token: string
   profileLabel?: string
   previousVersion?: string
+  addedAccess?: BrowserExtensionPermissions
 }
 
 export type BrowserExtensionRequest =

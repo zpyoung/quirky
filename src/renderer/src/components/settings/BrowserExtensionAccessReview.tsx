@@ -1,13 +1,16 @@
 import { AlertTriangle } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import type { BrowserExtensionPermissions } from '../../../../shared/browser-extensions'
+import { Badge } from '../ui/badge'
 
 function RequestedAccess({
   title,
-  values
+  values,
+  added
 }: {
   title: string
   values?: readonly string[]
+  added?: readonly string[]
 }): React.JSX.Element | null {
   if (!values?.length) {
     return null
@@ -17,7 +20,14 @@ function RequestedAccess({
       <h3 className="text-sm font-medium">{title}</h3>
       <ul className="list-disc space-y-1 break-all pl-4 font-mono text-xs text-muted-foreground">
         {values.map((value) => (
-          <li key={value}>{value}</li>
+          <li key={value}>
+            {value}
+            {added?.includes(value) ? (
+              <Badge variant="outline" className="ml-2 font-sans">
+                {translate('settings.browser.extensions.newAccess', 'New')}
+              </Badge>
+            ) : null}
+          </li>
         ))}
       </ul>
     </section>
@@ -29,9 +39,11 @@ function requestsWideHostAccess(pattern: string): boolean {
 }
 
 export function BrowserExtensionAccessReview({
-  access
+  access,
+  addedAccess
 }: {
   access: BrowserExtensionPermissions
+  addedAccess?: BrowserExtensionPermissions
 }): React.JSX.Element {
   const {
     permissions,
@@ -43,10 +55,15 @@ export function BrowserExtensionAccessReview({
   const wideHostAccess =
     hostPermissions.some(requestsWideHostAccess) ||
     optionalHostPermissions?.some(requestsWideHostAccess)
-  const cookieAccess = permissions.includes('cookies') || optionalPermissions?.includes('cookies')
+  const hasPermission = (permission: string): boolean =>
+    permissions.includes(permission) || optionalPermissions?.includes(permission) === true
+  const cookieAccess = hasPermission('cookies')
+  const debuggerAccess = hasPermission('debugger')
+  const proxyAccess = hasPermission('proxy')
+  const requestAccess = hasPermission('webRequest')
   return (
     <div className="space-y-3">
-      {wideHostAccess || cookieAccess ? (
+      {wideHostAccess || cookieAccess || debuggerAccess || proxyAccess || requestAccess ? (
         <section className="flex gap-2 rounded-md border border-status-warning-border bg-status-warning-background p-2 text-xs text-status-warning-foreground">
           <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
           <div className="space-y-1">
@@ -69,16 +86,42 @@ export function BrowserExtensionAccessReview({
                 )}
               </p>
             ) : null}
+            {debuggerAccess ? (
+              <p>
+                {translate(
+                  'settings.browser.extensions.debuggerAccess',
+                  'Debugger access can let this extension inspect and control browser pages.'
+                )}
+              </p>
+            ) : null}
+            {proxyAccess ? (
+              <p>
+                {translate(
+                  'settings.browser.extensions.proxyAccess',
+                  'Proxy access can let this extension change how browser traffic is routed.'
+                )}
+              </p>
+            ) : null}
+            {requestAccess ? (
+              <p>
+                {translate(
+                  'settings.browser.extensions.webRequestAccess',
+                  'Web request access can let this extension observe browser traffic.'
+                )}
+              </p>
+            ) : null}
           </div>
         </section>
       ) : null}
       <RequestedAccess
         title={translate('settings.browser.extensions.siteAccess', 'Requested site access')}
         values={hostPermissions}
+        added={addedAccess?.hostPermissions}
       />
       <RequestedAccess
         title={translate('settings.browser.extensions.apiAccess', 'Requested browser permissions')}
         values={permissions}
+        added={addedAccess?.permissions}
       />
       {optionalPermissions?.length || optionalHostPermissions?.length ? (
         <p className="text-xs text-muted-foreground">
@@ -91,6 +134,7 @@ export function BrowserExtensionAccessReview({
       <RequestedAccess
         title={translate('settings.browser.extensions.optionalSites', 'Optional site access')}
         values={optionalHostPermissions}
+        added={addedAccess?.optionalHostPermissions}
       />
       <RequestedAccess
         title={translate(
@@ -98,6 +142,7 @@ export function BrowserExtensionAccessReview({
           'Optional browser permissions'
         )}
         values={optionalPermissions}
+        added={addedAccess?.optionalPermissions}
       />
       {externallyConnectable ? (
         <>
@@ -107,6 +152,7 @@ export function BrowserExtensionAccessReview({
               'Websites that can send messages to this extension'
             )}
             values={externallyConnectable.sites}
+            added={addedAccess?.externallyConnectable?.sites}
           />
           <RequestedAccess
             title={translate(
@@ -114,6 +160,7 @@ export function BrowserExtensionAccessReview({
               'Extensions that can send messages to this extension'
             )}
             values={externallyConnectable.extensionIds}
+            added={addedAccess?.externallyConnectable?.extensionIds}
           />
         </>
       ) : null}

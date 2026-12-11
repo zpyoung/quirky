@@ -32,9 +32,12 @@ type Options = z.infer<typeof options>
 type Entry = { options: Options; close?: () => void }
 type Reply = { ok: true; value: unknown } | { ok: false; error: string }
 const MAX_ACTIVE = 100
+const MAX_DISPLAY_PER_MINUTE = 8
+const DISPLAY_WINDOW_MS = 60_000
 
 export class ExtensionNotifications {
   private readonly shown = new Map<string, Entry>()
+  private readonly displayTimes: number[] = []
   private unwatch?: () => void
 
   constructor(
@@ -43,7 +46,7 @@ export class ExtensionNotifications {
     private readonly emit: (event: WorkerEvent, args: unknown[]) => void
   ) {}
 
-  async invoke(raw: unknown): Promise<Reply> {
+  async invoke(raw: unknown, extensionName: string): Promise<Reply> {
     const call = invocation.safeParse(raw)
     if (!call.success) {
       return { ok: false, error: 'Unsupported notifications method or invalid arguments' }
@@ -79,7 +82,7 @@ export class ExtensionNotifications {
         if (this.shown.size >= MAX_ACTIVE && !this.shown.has(notificationId)) {
           return { ok: false, error: 'Too many active notifications' }
         }
-        return (await this.replace(notificationId, details))
+        return (await this.replace(notificationId, details, extensionName))
           ? { ok: true, value: notificationId }
           : { ok: false, error: 'Could not show notification' }
       }
@@ -95,7 +98,10 @@ export class ExtensionNotifications {
         if (this.shown.get(key) !== entry) {
           return { ok: true, value: false }
         }
-        return { ok: true, value: await this.replace(key, { ...entry.options, ...details }) }
+        return {
+          ok: true,
+          value: await this.replace(key, { ...entry.options, ...details }, extensionName)
+        }
       }
     }
   }
@@ -132,7 +138,15 @@ export class ExtensionNotifications {
     return true
   }
 
-  private async replace(key: string, options: Options): Promise<boolean> {
+  private async replace(key: string, options: Options, extensionName: string): Promise<boolean> {
+    const now = performance.now()
+    while (this.displayTimes.length && this.displayTimes[0] <= now - DISPLAY_WINDOW_MS) {
+      this.displayTimes.shift()
+    }
+    if (this.displayTimes.length >= MAX_DISPLAY_PER_MINUTE) {
+      return false
+    }
+    this.displayTimes.push(now)
     this.retire(key)
     const entry: Entry = { options }
     this.shown.set(key, entry)
@@ -140,7 +154,7 @@ export class ExtensionNotifications {
     const current = () => owns() && this.current()
     try {
       const close = await extensionNotificationDesktop.show(
-        this.owner,
+        { ...this.owner, name: extensionName },
         options,
         current,
         (event) => {

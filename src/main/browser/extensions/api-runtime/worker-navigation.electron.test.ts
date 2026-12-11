@@ -63,10 +63,11 @@ it('projects exact-session tabs, frames and management into classic and module w
               description: 'Managed target description'
             },
             all: [
-              { id: targetId, name: 'Managed target', enabled: false, mayEnable: true },
+              { id: targetId, name: 'Managed target', enabled: true, mayDisable: false },
               { id: result.id, enabled: true }
             ],
-            enableRefused: 'This function must be called during a user gesture',
+            disableRefused: 'Change other extensions in Settings → Browser → Extensions',
+            alreadyEnabled: true,
             selfDisableRefused: 'An extension cannot enable or disable itself',
             uninstallRefused: 'Unsupported extension API method or invalid arguments'
           }

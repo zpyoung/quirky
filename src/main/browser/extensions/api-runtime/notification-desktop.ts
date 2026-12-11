@@ -7,7 +7,7 @@ import { waitForNotificationDisplay } from '../../../ipc/native-notification-lif
 import { readNotificationAuthorizationStatus } from '../../../ipc/notification-authorization-status'
 import { isBackgroundLaunch } from '../../../window/foreground-activation-policy'
 
-type Owner = { id: string; path: string }
+type Owner = { id: string; path: string; name: string }
 type Options = {
   title?: string
   message?: string
@@ -132,9 +132,10 @@ export const extensionNotificationDesktop = {
     const actions = options.buttons
       ?.slice(0, 2)
       .map(({ title }) => ({ type: 'button' as const, text: title }))
+    const name = owner.name.replace(/\s+/g, ' ').trim().slice(0, 64) || owner.id
     // Electron generates a fresh native ID, independent of the extension's ID and every replacement.
     const notification = new Notification({
-      title: options.title,
+      title: `Extension: ${name} — ${options.title ?? ''}`,
       body: [options.message, options.contextMessage].filter(Boolean).join('\n'),
       silent: options.silent === true,
       icon,

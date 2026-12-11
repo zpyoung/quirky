@@ -18,7 +18,6 @@ export const managementCalls = [
 export type ManagementCall = z.infer<(typeof managementCalls)[number]>
 export type ManagementOwner = {
   list: () => Promise<BrowserExtensionEntry[]>
-  disable: (id: string, authorized: () => boolean) => Promise<void>
 }
 
 function describe(entry: BrowserExtensionEntry, loaded: Electron.Extension | null) {
@@ -63,8 +62,8 @@ function describe(entry: BrowserExtensionEntry, loaded: Electron.Extension | nul
     optionsUrl: options ? packageUrl(options) : '',
     ...(icons.length ? { icons } : {}),
     enabled,
-    mayDisable: true,
-    ...(!enabled ? { mayEnable: !entry.enabled, disabledReason: 'unknown' } : {}),
+    mayDisable: false,
+    ...(!enabled ? { mayEnable: false, disabledReason: 'unknown' } : {}),
     isApp: false,
     offlineEnabled: manifest?.offline_enabled === true,
     type: 'extension',
@@ -103,10 +102,5 @@ export async function dispatchManagement(
   if (call.args[1] === entry.enabled) {
     return { ok: true, value: undefined }
   }
-  // A worker fetch does not prove a Chrome user gesture. The browser UI still owns enabling.
-  if (call.args[1]) {
-    return { ok: false, error: 'This function must be called during a user gesture' }
-  }
-  await owner.disable(id, authorized)
-  return { ok: true, value: undefined }
+  return { ok: false, error: 'Change other extensions in Settings → Browser → Extensions' }
 }

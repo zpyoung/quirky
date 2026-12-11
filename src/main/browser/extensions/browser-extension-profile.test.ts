@@ -210,4 +210,53 @@ describe('browser extension profile lifecycle', () => {
     expect(await owner.list()).toMatchObject([{ version: '2.0' }])
     await owner.retire()
   })
+
+  it.each([false, true])(
+    'keeps a working package when a signed update cannot load (deferred=%s)',
+    async (deferred) => {
+      const primary = fakeSession(storage)
+      const routed = fakeSession(join(root, 'routed-session'))
+      const catalog = join(root, 'catalog')
+      const owner = new BrowserExtensionProfile(
+        catalog,
+        () => true,
+        () => primary,
+        () => routed
+      )
+      await owner.install(id, source, metadata)
+      await owner.prepare(primary, readTabs)
+      const original = primary.extensions.getExtension(id)
+      if (!original) {
+        throw new Error('The fixture extension did not load')
+      }
+      await mkdir(source)
+      await writeFile(join(source, 'manifest.json'), JSON.stringify({ manifest_version: 3 }))
+      const next = { ...metadata, version: '2.0' }
+      if (deferred) {
+        await owner.detach(primary)
+        await owner.install(id, source, next, metadata.version)
+        const restarted = new BrowserExtensionProfile(
+          catalog,
+          () => true,
+          () => primary
+        )
+        primary.extensions.loadExtension.mockRejectedValueOnce(new Error('Could not load update'))
+        await restarted.prepare(primary, readTabs)
+        expect(await restarted.list()).toMatchObject([{ version: '1.0', loadFailed: false }])
+        expect(primary.extensions.getExtension(id)?.path).toBe(original.path)
+        await restarted.retire()
+      } else {
+        const partition = `persist:quirky-browser-v1-${'d'.repeat(64)}`
+        await owner.prepare(routed, readTabs, { partition, admitted: () => true })
+        routed.extensions.loadExtension.mockRejectedValueOnce(new Error('Could not load update'))
+        await expect(owner.install(id, source, next, metadata.version)).rejects.toThrow(
+          'The previous version is still installed'
+        )
+        expect(await owner.list()).toMatchObject([{ version: '1.0', loadFailed: false }])
+        expect(routed.extensions.getExtension(id)?.path).toBe(original.path)
+        expect(primary.extensions.getExtension(id)?.path).toBe(original.path)
+        await owner.retire()
+      }
+    }
+  )
 })

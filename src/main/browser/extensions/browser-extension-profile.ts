@@ -21,6 +21,7 @@ import type { DnrExtensionRules } from './declarative-net-request/extension-rule
 import { forgetExtensionNetworkRules } from './declarative-net-request/network-hooks'
 
 const IDLE_TIMEOUT_MS = 60_000
+const UPDATE_FAILED = 'The update could not load. The previous version is still installed.'
 
 type Runtime = Pick<Electron.Session, 'clearStorageData' | 'getStoragePath'> &
   ExtensionProtocolSession & {
@@ -68,6 +69,7 @@ export class BrowserExtensionProfile {
             directory: _directory,
             removed: _removed,
             previousVersion: _previousVersion,
+            rollback: _rollback,
             ...entry
           }) => ({
             ...entry,
@@ -112,10 +114,7 @@ export class BrowserExtensionProfile {
           () => this.isCurrentRuntime(runtime, state),
           readTabs,
           cookieStore?.(runtime),
-          {
-            list: () => this.list(),
-            disable: (id, authorized) => this.changeEnabled(id, false, authorized)
-          },
+          { list: () => this.list() },
           lifecycle
         )
       }
@@ -125,7 +124,7 @@ export class BrowserExtensionProfile {
         if (entry.removed) {
           await this.clearRemovedEntry(entry).catch(() => {})
         } else if (entry.enabled) {
-          await this.load(runtime, entry)
+          await (entry.rollback ? this.loadAcrossRuntimes(entry) : this.load(runtime, entry))
         }
       }
     })
@@ -182,16 +181,19 @@ export class BrowserExtensionProfile {
         ) {
           throw new Error('The installed browser extension changed or the update is not newer')
         }
+        if (previous.rollback) {
+          throw new Error('Open the updated extension before installing another update')
+        }
       } else if (existing && (!existing.removed || !(await this.clearRemovedEntry(existing)))) {
         throw new Error('Browser extension is installed or removal requires a restart')
       }
       const entries = await this.catalog.read()
       this.initializeExtensionOrder(entries)
-      const entry = {
+      const entry: StoredBrowserExtension = {
         ...metadata,
         id,
         directory: randomUUID(),
-        ...(previous ? { previousVersion: previous.version } : {}),
+        ...(previous ? { previousVersion: previous.version, rollback: previous } : {}),
         enabled: previous?.enabled ?? true
       }
       const destination = join(this.root, entry.directory)
@@ -200,37 +202,26 @@ export class BrowserExtensionProfile {
       try {
         this.assertCurrent()
         await this.catalog.write(
-          previous ? [...entries.filter((item) => item !== previous), entry] : [...entries, entry]
+          previous ? entries.map((item) => (item === previous ? entry : item)) : [...entries, entry]
         )
       } catch (error) {
         await rm(destination, { recursive: true, force: true })
         throw error
       }
-      this.extensionOrder.set(id, this.nextExtensionOrder++)
       if (previous) {
         await this.unload(id)
+      } else {
+        this.extensionOrder.set(id, this.nextExtensionOrder++)
       }
-      if (entry.enabled) {
-        for (const runtime of this.runtimes.keys()) {
-          await this.load(runtime, entry)
-        }
-      }
-      if (previous) {
-        await this.removePackageFiles(previous)
+      if (entry.enabled && (await this.loadAcrossRuntimes(entry)).failed && entry.rollback) {
+        throw new Error(UPDATE_FAILED)
       }
     })
   }
 
   setEnabled(id: string, enabled: boolean): Promise<void> {
-    return this.changeEnabled(id, enabled)
-  }
-
-  private changeEnabled(id: string, enabled: boolean, authorized?: () => boolean): Promise<void> {
     return this.enqueue(async () => {
       const entries = await this.catalog.read()
-      if (authorized && !authorized()) {
-        throw new Error('Browser extension grant is no longer available')
-      }
       const entry = entries.find((item) => item.id === id && !item.removed)
       if (!entry) {
         throw new Error('Unknown browser extension')
@@ -240,8 +231,9 @@ export class BrowserExtensionProfile {
         await this.catalog.write(entries.map((item) => (item === entry ? updated : item)))
       }
       if (enabled) {
-        for (const runtime of this.runtimes.keys()) {
-          await this.load(runtime, updated)
+        const { failed } = await this.loadAcrossRuntimes(updated)
+        if (updated.rollback && failed) {
+          throw new Error(UPDATE_FAILED)
         }
       } else {
         this.failures.delete(id)
@@ -253,23 +245,11 @@ export class BrowserExtensionProfile {
   reload(id: string): Promise<{ installed: boolean; reloaded: number; failed: number }> {
     return this.enqueue(async () => {
       const entry = (await this.catalog.read()).find((item) => item.id === id && !item.removed)
-      let reloaded = 0
-      let failed = 0
-      if (entry?.enabled) {
-        await this.unload(id)
-        for (const [runtime, state] of this.runtimes) {
-          if (state.route?.admitted() === false) {
-            continue
-          }
-          await this.load(runtime, entry)
-          if (runtime.extensions.getExtension(id)) {
-            reloaded++
-          } else {
-            failed++
-          }
-        }
+      if (!entry?.enabled) {
+        return { installed: Boolean(entry), reloaded: 0, failed: 0 }
       }
-      return { installed: Boolean(entry), reloaded, failed }
+      await this.unload(id)
+      return { installed: true, ...(await this.loadAcrossRuntimes(entry)) }
     })
   }
 
@@ -333,15 +313,50 @@ export class BrowserExtensionProfile {
     }
   }
 
-  private async load(runtime: Runtime, entry: StoredBrowserExtension): Promise<void> {
+  private async loadAcrossRuntimes(
+    entry: StoredBrowserExtension
+  ): Promise<{ reloaded: number; failed: number }> {
+    let reloaded = 0
+    let failed = 0
+    for (const runtime of this.runtimes.keys()) {
+      const result = await this.load(runtime, entry)
+      if (result === 'loaded') {
+        reloaded++
+      } else if (result === 'failed') {
+        failed++
+      }
+    }
+    const { rollback, ...candidate } = entry
+    if (!rollback || (!reloaded && !failed)) {
+      return { reloaded, failed }
+    }
+    this.assertCurrent()
+    const entries = await this.catalog.read()
+    if (failed) {
+      const restored = { ...rollback, enabled: entry.enabled }
+      await this.unload(entry.id)
+      await this.catalog.write(entries.map((item) => (item.id === entry.id ? restored : item)))
+      await this.loadAcrossRuntimes(restored)
+      await this.removePackageFiles(candidate.directory)
+      return { reloaded: 0, failed }
+    }
+    await this.catalog.write(entries.map((item) => (item.id === entry.id ? candidate : item)))
+    await this.removePackageFiles(rollback.directory)
+    return { reloaded, failed: 0 }
+  }
+
+  private async load(
+    runtime: Runtime,
+    entry: StoredBrowserExtension
+  ): Promise<'loaded' | 'skipped' | 'failed'> {
     this.assertCurrent()
     const state = this.runtimes.get(runtime)
-    if (
-      !state ||
-      !this.isCurrentRuntime(runtime, state) ||
-      runtime.extensions.getExtension(entry.id)
-    ) {
-      return
+    if (!state || !this.isCurrentRuntime(runtime, state)) {
+      return 'skipped'
+    }
+    const existing = runtime.extensions.getExtension(entry.id)
+    if (existing) {
+      return state.loads.get(entry.id)?.path === existing.path ? 'loaded' : 'failed'
     }
     let prepared: PreparedExtensionLoad | undefined
     const hasNetworkRules =
@@ -354,7 +369,7 @@ export class BrowserExtensionProfile {
       if (state.route) {
         await this.catalog.recordRoute(state.route.partition)
         if (!this.isCurrentRuntime(runtime, state)) {
-          return
+          return 'skipped'
         }
       }
       const root = join(this.root, '.runtime', String(process.pid))
@@ -410,6 +425,7 @@ export class BrowserExtensionProfile {
         networkReady?.resolve(rules)
       }
       this.failures.delete(entry.id)
+      return 'loaded'
     } catch {
       state.api.revoke(entry.id)
       state.network?.unload(entry.id)
@@ -424,6 +440,7 @@ export class BrowserExtensionProfile {
         ])
         await rm(prepared.path, { recursive: true, force: true })
       }
+      return 'failed'
     } finally {
       networkReady?.resolve(undefined)
     }
@@ -479,7 +496,10 @@ export class BrowserExtensionProfile {
         }
       }
     }
-    await this.removePackageFiles(entry)
+    await this.removePackageFiles(entry.directory)
+    if (entry.rollback) {
+      await this.removePackageFiles(entry.rollback.directory)
+    }
     if (storageStillOpen) {
       return false
     }
@@ -487,10 +507,10 @@ export class BrowserExtensionProfile {
     return true
   }
 
-  private async removePackageFiles(entry: StoredBrowserExtension): Promise<void> {
+  private async removePackageFiles(directory: string): Promise<void> {
     await Promise.all([
-      rm(join(this.root, entry.directory), { recursive: true, force: true }),
-      rm(join(this.root, '.menus', entry.directory), { recursive: true, force: true })
+      rm(join(this.root, directory), { recursive: true, force: true }),
+      rm(join(this.root, '.menus', directory), { recursive: true, force: true })
     ])
   }
 

@@ -220,9 +220,9 @@ async function exercise(
 
     const self = await chrome.management.getSelf();
     const managed = await chrome.management.get(targetId);
-    await chrome.management.setEnabled(targetId, false);
+    const disableRefused = await failure(chrome.management.setEnabled(targetId, false));
     const all = await chrome.management.getAll();
-    const enableRefused = await failure(chrome.management.setEnabled(targetId, true));
+    const alreadyEnabled = (await chrome.management.get(targetId)).enabled;
     const selfDisableRefused = await failure(chrome.management.setEnabled(self.id, false));
     const uninstallRefused = await failure(chrome.management.uninstallSelf({showConfirmDialog: false}));
     console.log(${JSON.stringify(reportPrefix)} + JSON.stringify({
@@ -243,7 +243,7 @@ async function exercise(
         webRequest: await observedRequest.promise
       },
       operations: { muted, language, fileLanguage, invalidUpdate, foreignUpdate, wrongHistory },
-      management: { self, managed, all, enableRefused, selfDisableRefused, uninstallRefused }
+      management: { self, managed, all, disableRefused, alreadyEnabled, selfDisableRefused, uninstallRefused }
     }));
   })().catch((error) => console.log(${JSON.stringify(reportPrefix)} + JSON.stringify({ error: String(error.stack || error) })));`
   )

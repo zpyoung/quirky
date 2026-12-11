@@ -88,7 +88,7 @@ export function BrowserExtensionApprovalContent({
           : `(${approval.version})`}
       </p>
       <p className="break-all font-mono text-xs text-muted-foreground">{approval.id}</p>
-      <BrowserExtensionAccessReview access={approval} />
+      <BrowserExtensionAccessReview access={approval} addedAccess={approval.addedAccess} />
       <DialogFooter>
         {onStop ? (
           <Button variant="ghost" onClick={onStop}>

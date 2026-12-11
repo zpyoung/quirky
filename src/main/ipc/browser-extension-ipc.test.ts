@@ -45,10 +45,11 @@ vi.mock('../browser/extensions/package/web-store-package', () => ({
 }))
 
 const id = 'abcdefghijklmnopabcdefghijklmnop'
-const original = { name: 'Fixture', version: '1.0', permissions: [], hostPermissions: [] }
+const original = { name: 'Fixture', version: '1.0', permissions: ['storage'], hostPermissions: [] }
 const update = {
   ...original,
   version: '1.1',
+  permissions: ['storage', 'webRequest'],
   optionalPermissions: ['cookies'],
   optionalHostPermissions: ['<all_urls>']
 }
@@ -92,7 +93,15 @@ it('shows access from the staged update and requires the requesting renderer to 
   if (!reply.ok || !('approval' in reply)) {
     throw new Error('No update approval')
   }
-  expect(reply.approval).toMatchObject({ ...update, previousVersion: '1.0' })
+  expect(reply.approval).toMatchObject({
+    ...update,
+    previousVersion: '1.0',
+    addedAccess: {
+      permissions: ['webRequest'],
+      optionalPermissions: ['cookies'],
+      optionalHostPermissions: ['<all_urls>']
+    }
+  })
   expect(await invoke(renderer(), { kind: 'approveInstall', token: reply.approval.token })).toEqual(
     { ok: false }
   )

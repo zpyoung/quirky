@@ -9,6 +9,7 @@ import {
   parseChromeWebStoreExtensionId,
   type BrowserExtensionApproval,
   type BrowserExtensionImportBatchResult,
+  type BrowserExtensionPermissions,
   type BrowserExtensionReply
 } from '../../shared/browser-extensions'
 import { selectedChromiumExtensionCandidates } from '../browser/browser-extension-import-sources'
@@ -24,6 +25,27 @@ import {
 } from '../browser/extensions/browser-extension-staging'
 import { prepareWebStoreExtension } from '../browser/extensions/package/web-store-package'
 import { isTrustedBrowserMainFrame } from './browser-renderer-trust'
+
+function addedExtensionAccess(
+  next: BrowserExtensionPermissions,
+  previous: BrowserExtensionPermissions
+): BrowserExtensionPermissions {
+  const added = (values: readonly string[] = [], prior: readonly string[] = []): string[] =>
+    values.filter((value) => !prior.includes(value))
+  return {
+    permissions: added(next.permissions, previous.permissions),
+    hostPermissions: added(next.hostPermissions, previous.hostPermissions),
+    optionalPermissions: added(next.optionalPermissions, previous.optionalPermissions),
+    optionalHostPermissions: added(next.optionalHostPermissions, previous.optionalHostPermissions),
+    externallyConnectable: {
+      sites: added(next.externallyConnectable?.sites, previous.externallyConnectable?.sites),
+      extensionIds: added(
+        next.externallyConnectable?.extensionIds,
+        previous.externallyConnectable?.extensionIds
+      )
+    }
+  }
+}
 
 const profileId = z.string().min(1).max(100)
 const id = z.string().regex(CHROME_EXTENSION_ID_PATTERN)
@@ -188,7 +210,12 @@ async function prepareInstall(
       ...metadata,
       id: extensionId,
       token: randomUUID(),
-      ...(existing ? { previousVersion: existing.version } : {}),
+      ...(existing
+        ? {
+            previousVersion: existing.version,
+            addedAccess: addedExtensionAccess(metadata, existing)
+          }
+        : {}),
       ...(options.profileLabel ? { profileLabel: options.profileLabel } : {})
     }
     pending.install = { approval, directory, profile, stillValid: options.stillValid, settle }
@@ -266,6 +293,7 @@ async function handleRequest(sender: WebContents, raw: unknown): Promise<Browser
           id: extensionId,
           profileLabel: _profileLabel,
           previousVersion,
+          addedAccess: _addedAccess,
           ...metadata
         } = install.approval
         await install.profile.install(extensionId, install.directory, metadata, previousVersion)
