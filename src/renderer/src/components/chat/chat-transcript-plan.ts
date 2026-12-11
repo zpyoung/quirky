@@ -152,6 +152,7 @@ export function planChatTranscript(
       sources.set(key, source)
       entries.push({ key, turnKey: turn.key, producerKey, kind, ...extra })
     }
+    const drawnKeys = new Map<string, number>()
     const lead = turn.blocks.findIndex((block) => block.type !== 'avatar-day')
     const leading = lead === -1 ? turn.blocks : turn.blocks.slice(0, lead)
     const rest = lead === -1 ? [] : turn.blocks.slice(lead)
@@ -173,7 +174,12 @@ export function planChatTranscript(
       }
       const kind = blockKind(block)
       const identity = chatBlockIdentity(block, turn.key)
-      const key = keyOf(producerKey, identity, block.type === 'prose' ? block.part : undefined)
+      const part = block.type === 'prose' ? block.part : undefined
+      const first = keyOf(producerKey, identity, part)
+      // two blocks with one identity, such as workstream entries at the same moment, keep both rows
+      const repeat = drawnKeys.get(first) ?? 0
+      drawnKeys.set(first, repeat + 1)
+      const key = repeat === 0 ? first : keyOf(producerKey, `${identity}~${repeat}`, part)
       const answered =
         block.type === 'ask' ? { answered: block.item.body.resolution.state !== 'pending' } : {}
       const observedAt = blockObservedAt(block)

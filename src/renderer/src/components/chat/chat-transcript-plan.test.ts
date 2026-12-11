@@ -80,6 +80,31 @@ describe('planChatTranscript', () => {
     ])
   })
 
+  it('keeps both of two workstream entries logged at the same moment', () => {
+    sequence = 0
+    const entry = (subject: string) => ({
+      type: 'workstream-activity' as const,
+      entry: {
+        at: '2026-12-11T10:00:00.000Z',
+        kind: 'worker-done' as const,
+        summary: `${subject} finished`,
+        subject
+      }
+    })
+    const turns = projectChatTurns([user('u1'), reply('a1', 'Done.')], {
+      sessionAgent: 'claude'
+    }).map((turn) => ({ ...turn, blocks: [...turn.blocks, entry('wt-a'), entry('wt-b')] }))
+    const plan = planChatTranscript(turns, { sessionId: 's1', epoch: 1 })
+    const rows = (plan.rowsByTurn.get('turn-u1') ?? []).flatMap((planned) => {
+      const source = planned.kind === 'stamp' ? undefined : plan.sources.get(planned.key)
+      return source?.kind === 'block' && source.block.type === 'workstream-activity'
+        ? [{ key: planned.key, subject: source.block.entry.subject }]
+        : []
+    })
+    expect(rows.map((drawnRow) => drawnRow.subject)).toEqual(['wt-a', 'wt-b'])
+    expect(new Set(rows.map((drawnRow) => drawnRow.key)).size).toBe(2)
+  })
+
   it('keeps a bubble key when the reply grows a second block', () => {
     sequence = 0
     const scope = { sessionId: 's1', epoch: 1 }
