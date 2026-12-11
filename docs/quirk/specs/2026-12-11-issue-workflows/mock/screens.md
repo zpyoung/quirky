@@ -1,4 +1,4 @@
-# Screens (mock v3)
+# Screens (mock v4)
 
 ## Automation view (`automation`)
 
@@ -84,6 +84,7 @@ Explicit backfill: choose which of today's matching issues to start, seeing how 
 | element | Matching issues with checkboxes (`issue-checklist`) | Checkbox |
 | element | Now vs queued summary (`cap-summary`) | gap |
 | element | Start runs (`confirm`) | Button |
+| element | Exactly what is approved (`approval-scope`) | gap |
 
 ## Workflow run (`run-detail`)
 
@@ -101,6 +102,7 @@ Follow one workflow run for one issue step by step: what happened, what it waits
 | element | Canvas / Timeline (`run-view-tabs`) | Tabs |
 | element | Run on its pinned canvas (`run-canvas`) | PipelineCanvas |
 | element | Node inputs, outputs, attempts (`run-node-detail`) | gap |
+| element | Continue without waiting (manual override) (`skip-wait`) | Button |
 
 ## Issue automation banner (`issue-banner`)
 
@@ -122,6 +124,7 @@ On the issue itself, show what a rule is doing with it and offer the one action 
 | element | Retry (`retry`) | Button |
 | element | Open run / workstream / bot item (`run-link`) | Button |
 | element | Activity entry naming the rule (`activity`) | IssueActivityFeed |
+| element | Collapsible list of also-runs runs (`also-running`) | Collapsible |
 
 ## Mobile: Needs you (`mobile-approvals`)
 
@@ -152,6 +155,7 @@ Approve or dismiss pending rule matches from the paired phone.
 - Workflow editor / Dry-run explanation panel (`test-panel`)
 - Workflow editor / Also-runs workflows can't start work (`also-runs-error`)
 - Run on existing matches / Now vs queued summary (`cap-summary`)
+- Run on existing matches / Exactly what is approved (`approval-scope`)
 - Workflow run / Step timeline (`run-timeline`)
 - Workflow run / Current wait with timeout and Skip wait (`wait-step`)
 - Workflow run / Node inputs, outputs, attempts (`run-node-detail`)
