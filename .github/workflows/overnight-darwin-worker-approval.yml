@@ -1,0 +1,76 @@
+name: Overnight Darwin worker approval evidence
+
+on:
+  push:
+    branches: [zpyoung/overnight-agent-collaboration]
+    paths:
+      - .github/workflows/overnight-darwin-worker-approval.yml
+      - tests/e2e/native-chat-darwin-terminal-approval.spec.ts
+      - tests/e2e/fixtures/darwin-claude-permission-pty.cjs
+
+permissions:
+  contents: read
+
+jobs:
+  darwin-claude-approval:
+    if: github.repository == 'zpyoung/quirky' && github.ref == 'refs/heads/zpyoung/overnight-agent-collaboration'
+    runs-on: macos-15
+    timeout-minutes: 25
+    env:
+      QUIRKY_BACKGROUND_LAUNCH: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Record source and require an inert provider route
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git rev-parse HEAD
+          sw_vers
+          uname -sm
+          if command -v claude >/dev/null; then
+            echo 'Refusing to run alongside an installed Claude CLI.' >&2
+            exit 1
+          fi
+      - uses: ./.github/actions/install-node-dependencies
+        id: deps
+        with:
+          native-runtime: node
+          persist-native-cache: 'false'
+      - name: Build headless Electron and CLI
+        env:
+          VITE_EXPOSE_STORE: 'true'
+          QUIRKY_CI_MAIN_SOURCEMAPS: '0'
+        run: |
+          pnpm run build:electron-vite:parallel --mode e2e
+          pnpm run build:cli
+      - uses: ./.github/actions/prepare-native-runtime
+        with:
+          native-runtime: electron
+          node-version: ${{ steps.deps.outputs.node-version }}
+          persist-native-cache: 'false'
+      - name: Build the local socket owner helper beside Electron
+        run: |
+          electron_bin="$(node -p "require('electron')")"
+          helper="$(dirname "$electron_bin")/quirky-socket-owner"
+          pnpm run build:socket-owner-macos --single-arch --output "$helper"
+          test -x "$helper"
+          file "$helper"
+      - name: Run the allowlisted real PTY spec without showing the app
+        env:
+          SKIP_BUILD: '1'
+          QUIRKY_E2E_FORWARD_APP_LOGS: '1'
+          PLAYWRIGHT_JSON_OUTPUT_NAME: darwin-worker-approval-results.json
+        run: |
+          pnpm run test:e2e 'native-chat-darwin-terminal-approval\.spec\.ts$' --workers=1 --reporter=list,json
+          node -e 'const { stats } = require("./darwin-worker-approval-results.json"); if (stats.expected !== 1 || stats.skipped !== 0 || stats.unexpected !== 0) process.exit(1)'
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: darwin-worker-approval-evidence
+          path: |
+            darwin-worker-approval-results.json
+            test-results/
+          retention-days: 7
+          if-no-files-found: ignore
