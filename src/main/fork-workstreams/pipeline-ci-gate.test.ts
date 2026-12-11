@@ -8,6 +8,7 @@ const START_MS = Date.parse('2026-12-10T12:00:00.000Z')
 
 type GhRun = {
   databaseId: number
+  event: string
   headSha: string
   createdAt: string
   status: string
@@ -18,6 +19,7 @@ type GhRun = {
 function ghRun(overrides: Partial<GhRun> = {}): GhRun {
   return {
     databaseId: 1,
+    event: 'workflow_dispatch',
     headSha: HEAD,
     createdAt: new Date(START_MS + 1000).toISOString(),
     status: 'completed',
@@ -29,10 +31,24 @@ function ghRun(overrides: Partial<GhRun> = {}): GhRun {
 
 function fakeClock() {
   let nowMs = START_MS
+  const timers = new Set<() => void>()
   return {
     now: () => nowMs,
     sleep: async (ms: number) => {
       nowMs += ms
+    },
+    startTimer: (ms: number, onFire: () => void) => {
+      const fire = () => {
+        nowMs += ms
+        onFire()
+      }
+      timers.add(fire)
+      return () => timers.delete(fire)
+    },
+    fireDeadline: () => {
+      for (const fire of [...timers]) {
+        fire()
+      }
     }
   }
 }
@@ -40,23 +56,61 @@ function fakeClock() {
 function setup(options: {
   ci?: CiGateSpec
   timeoutSeconds?: number
+  ghBefore?: GhRun[]
   ghList?: (poll: number) => GhRun[]
+  glabBefore?: unknown
   glabGet?: (poll: number) => unknown
+  hangPush?: boolean
+  hangPoll?: boolean
+  failBefore?: boolean
 }) {
-  const clock = fakeClock()
+  const { fireDeadline, ...clock } = fakeClock()
+  const hang = () => {
+    queueMicrotask(fireDeadline)
+    return new Promise<never>(() => {})
+  }
+  let dispatched = false
   let ghPolls = 0
   let glabPolls = 0
   const deps = {
-    pushBranch: vi.fn().mockResolvedValue(undefined),
+    pushBranch: vi.fn(async () => {
+      if (options.hangPush) {
+        return hang()
+      }
+    }),
     ghExec: vi.fn(async (args: string[]) => {
+      if (args[0] === 'workflow') {
+        dispatched = true
+      }
       if (args[0] === 'run' && args[1] === 'list') {
+        if (!dispatched) {
+          if (options.failBefore) {
+            throw new Error('gh listing unavailable')
+          }
+          return { stdout: JSON.stringify(options.ghBefore ?? []), stderr: '' }
+        }
+        if (options.hangPoll) {
+          return hang()
+        }
         ghPolls += 1
         return { stdout: JSON.stringify(options.ghList?.(ghPolls) ?? []), stderr: '' }
       }
       return { stdout: '', stderr: '' }
     }),
     glabExec: vi.fn(async (args: string[]) => {
+      if (args[1] === 'run') {
+        dispatched = true
+      }
       if (args[1] === 'get') {
+        if (!dispatched) {
+          if (options.failBefore) {
+            throw new Error('glab listing unavailable')
+          }
+          return { stdout: JSON.stringify(options.glabBefore ?? { id: 6 }), stderr: '' }
+        }
+        if (options.hangPoll) {
+          return hang()
+        }
         glabPolls += 1
         return { stdout: JSON.stringify(options.glabGet?.(glabPolls) ?? {}), stderr: '' }
       }
@@ -88,7 +142,7 @@ describe('dispatchCiRun on GitHub', () => {
     expect(deps.pushBranch).toHaveBeenCalledWith('/repo', 'origin', 'feature')
     expect(deps.ghExec).toHaveBeenCalledWith(
       ['workflow', 'run', 'gate.yml', '--ref', 'feature', '-f', 'suite=full'],
-      { cwd: '/repo' }
+      { cwd: '/repo', timeout: expect.any(Number) }
     )
     expect(deps.ghExec).toHaveBeenCalledWith(
       [
@@ -101,11 +155,11 @@ describe('dispatchCiRun on GitHub', () => {
         '--event',
         'workflow_dispatch',
         '--json',
-        'databaseId,headSha,createdAt,status,conclusion,url',
+        'databaseId,headSha,createdAt,status,conclusion,url,event',
         '--limit',
         '20'
       ],
-      { cwd: '/repo' }
+      { cwd: '/repo', timeout: expect.any(Number) }
     )
   })
 
@@ -185,9 +239,80 @@ describe('dispatchCiRun on GitHub', () => {
     expect(deps.ghExec).not.toHaveBeenCalled()
   })
 
+  it('ignores a completed same-sha run that existed before the dispatch and waits for the new one', async () => {
+    const before = ghRun({ databaseId: 1, conclusion: 'success' })
+    const { deps, input } = setup({
+      ghBefore: [before],
+      ghList: (poll) =>
+        poll < 3
+          ? [before]
+          : [
+              before,
+              ghRun({
+                databaseId: 2,
+                conclusion: 'failure',
+                url: 'https://github.com/o/r/actions/runs/2'
+              })
+            ]
+    })
+    const outcome = await dispatchCiRun(input, deps)
+    expect(outcome.result).toBe('failed')
+    expect(outcome.runUrl).toBe('https://github.com/o/r/actions/runs/2')
+  })
+
+  it('times out instead of passing on a pre-existing same-sha run', async () => {
+    const before = ghRun()
+    const { deps, input } = setup({
+      timeoutSeconds: 5,
+      ghBefore: [before],
+      ghList: () => [before]
+    })
+    expect((await dispatchCiRun(input, deps)).result).toBe('check-error')
+  })
+
+  it('ignores a new run whose event is not workflow_dispatch', async () => {
+    const { deps, input } = setup({
+      timeoutSeconds: 5,
+      ghList: () => [ghRun({ databaseId: 2, event: 'push' })]
+    })
+    expect((await dispatchCiRun(input, deps)).result).toBe('check-error')
+  })
+
+  it('returns check-error without dispatching when the pre-dispatch listing fails', async () => {
+    const { deps, input } = setup({ failBefore: true })
+    const outcome = await dispatchCiRun(input, deps)
+    expect(outcome.result).toBe('check-error')
+    expect(outcome.outputTail).toContain('gh listing unavailable')
+    expect(deps.ghExec).not.toHaveBeenCalledWith(
+      expect.arrayContaining(['workflow']),
+      expect.anything()
+    )
+  })
+
+  it('returns check-error at the deadline when the push never resolves', async () => {
+    const { deps, input } = setup({ hangPush: true, timeoutSeconds: 30 })
+    const outcome = await dispatchCiRun(input, deps)
+    expect(outcome.result).toBe('check-error')
+    expect(outcome.outputTail).toContain('30s deadline')
+    expect(deps.ghExec).not.toHaveBeenCalled()
+  })
+
+  it('returns check-error at the deadline when a poll never resolves', async () => {
+    const { deps, input } = setup({ hangPoll: true, timeoutSeconds: 30 })
+    const outcome = await dispatchCiRun(input, deps)
+    expect(outcome.result).toBe('check-error')
+    expect(outcome.outputTail).toContain('Timed out after 30s')
+    expect(outcome.outputTail).toContain('30s deadline')
+  })
+
   it('returns check-error when the dispatch command fails', async () => {
     const { deps, input } = setup({})
-    deps.ghExec.mockRejectedValueOnce(new Error('workflow not found'))
+    deps.ghExec.mockImplementation(async (args: string[]) => {
+      if (args[0] === 'workflow') {
+        throw new Error('workflow not found')
+      }
+      return { stdout: '[]', stderr: '' }
+    })
     const outcome = await dispatchCiRun(input, deps)
     expect(outcome.result).toBe('check-error')
     expect(outcome.outputTail).toContain('workflow not found')
@@ -218,10 +343,11 @@ describe('dispatchCiRun on GitLab', () => {
     })
     expect(deps.glabExec).toHaveBeenCalledWith(
       ['ci', 'run', '--branch', 'feature', '--variables', 'SUITE:full'],
-      { cwd: '/repo' }
+      { cwd: '/repo', timeout: expect.any(Number) }
     )
     expect(deps.glabExec).toHaveBeenCalledWith(['ci', 'get', '--branch', 'feature', '-F', 'json'], {
-      cwd: '/repo'
+      cwd: '/repo',
+      timeout: expect.any(Number)
     })
   })
 
@@ -246,6 +372,42 @@ describe('dispatchCiRun on GitLab', () => {
       glabGet: () => pipeline({ sha: OTHER_HEAD })
     })
     expect((await dispatchCiRun(input, deps)).result).toBe('check-error')
+  })
+
+  it('ignores a pre-existing same-sha pipeline and waits for the new one', async () => {
+    const { deps, input } = setup({
+      ci,
+      glabBefore: pipeline({ id: 7 }),
+      glabGet: (poll) =>
+        poll < 3
+          ? pipeline({ id: 7, status: 'success' })
+          : pipeline({
+              id: 8,
+              status: 'failed',
+              web_url: 'https://gitlab.example.com/o/r/-/pipelines/8'
+            })
+    })
+    const outcome = await dispatchCiRun(input, deps)
+    expect(outcome.result).toBe('failed')
+    expect(outcome.runUrl).toBe('https://gitlab.example.com/o/r/-/pipelines/8')
+  })
+
+  it('returns check-error without dispatching when the pre-dispatch lookup fails', async () => {
+    const { deps, input } = setup({ ci, failBefore: true })
+    const outcome = await dispatchCiRun(input, deps)
+    expect(outcome.result).toBe('check-error')
+    expect(outcome.outputTail).toContain('glab listing unavailable')
+    expect(deps.glabExec).not.toHaveBeenCalledWith(
+      expect.arrayContaining(['run']),
+      expect.anything()
+    )
+  })
+
+  it('returns check-error at the deadline when a poll never resolves', async () => {
+    const { deps, input } = setup({ ci, hangPoll: true, timeoutSeconds: 30 })
+    const outcome = await dispatchCiRun(input, deps)
+    expect(outcome.result).toBe('check-error')
+    expect(outcome.outputTail).toContain('30s deadline')
   })
 
   it('maps canceled to check-error', async () => {
