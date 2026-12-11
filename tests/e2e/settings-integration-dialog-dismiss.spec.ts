@@ -125,6 +125,10 @@ test('the Settings Host menu reads provider accounts on the chosen host and hide
       }
       ipcMain.removeHandler('runtimeEnvironments:list')
       ipcMain.handle('runtimeEnvironments:list', () => hosts)
+      ipcMain.removeHandler('runtimeEnvironments:getStatus')
+      ipcMain.handle('runtimeEnvironments:getStatus', (_event, { selector }) =>
+        selector === 'chosen' ? statuses.chosen : statuses.unavailable
+      )
       ipcMain.removeHandler('runtimeEnvironments:call')
       ipcMain.handle('runtimeEnvironments:call', (_event, { selector, method }) => {
         if (method === 'status.get') {
@@ -161,7 +165,8 @@ test('the Settings Host menu reads provider accounts on the chosen host and hide
                 {
                   id: 'site',
                   displayName: 'Remote Jira site',
-                  siteUrl: 'https://jira.example.test'
+                  siteUrl: 'https://jira.example.test',
+                  accountId: 'fixture-account'
                 }
               ]
             }

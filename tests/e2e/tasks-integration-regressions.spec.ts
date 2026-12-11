@@ -124,6 +124,8 @@ test('GitHub Tasks identifies the repository that supplied the active tab', asyn
     ipcMain.handle('gh:viewer', () => null)
     ipcMain.removeHandler('gh:countWorkItems')
     ipcMain.handle('gh:countWorkItems', () => 1)
+    ipcMain.removeHandler('gh:prChecks')
+    ipcMain.handle('gh:prChecks', () => [])
     const fork = { owner: 'fixture-fork', repo: 'widget' }
     const upstream = { owner: 'saved-upstream', repo: 'widget' }
     ipcMain.removeHandler('gh:listWorkItems')
