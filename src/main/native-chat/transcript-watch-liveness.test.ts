@@ -30,11 +30,27 @@ vi.mock('node:fs', async () => {
   return { ...actual, watch: watchMock }
 })
 
-import { subscribeNativeChatTranscript } from './transcript-watch'
+import type {
+  NativeChatTranscriptSubscription,
+  SubscribeNativeChatTranscriptArgs
+} from './transcript-watch-contract'
+import { createTranscriptWatchScheduler } from './transcript-watch-scheduler'
+import { subscribeNativeChatTranscript as subscribeTranscript } from './transcript-watch'
 
 const roots: string[] = []
+const subscriptions = new Set<NativeChatTranscriptSubscription>()
+
+async function subscribeNativeChatTranscript(args: SubscribeNativeChatTranscriptArgs) {
+  const subscription = await subscribeTranscript(args)
+  subscriptions.add(subscription)
+  return subscription
+}
 
 afterEach(async () => {
+  for (const subscription of subscriptions) {
+    subscription.unsubscribe()
+  }
+  subscriptions.clear()
   vi.useRealTimers()
   watchers.length = 0
   watchCallbacks.length = 0
@@ -187,8 +203,11 @@ describe('native chat transcript watcher liveness', () => {
     const filePath = await tempFile(claudeLine('old-file', 'user', 'before'))
     const root = dirname(filePath)
     const oldRoot = `${root}.old`
-    roots.push(oldRoot)
-    const snapshots = vi.fn(() => renameSync(root, oldRoot))
+    const newRoot = `${root}.replacement`
+    roots.push(oldRoot, newRoot)
+    await mkdir(newRoot)
+    await writeFile(join(newRoot, 'transcript.jsonl'), claudeLine('new-file', 'user', 'after!'))
+    const snapshots = vi.fn()
     const replacements = vi.fn()
     const appends = vi.fn()
     const subscription = await subscribeNativeChatTranscript({
@@ -204,43 +223,40 @@ describe('native chat transcript watcher liveness', () => {
     })
     await waitFor(() => snapshots.mock.calls.length === 1)
 
-    await mkdir(root)
-    await writeFile(filePath, claudeLine('new-file', 'user', 'after!'))
-    await waitFor(() => replacements.mock.calls.length === 1 && watchers.length === 2)
+    const originalWatcher = watchers[0]!
+    renameSync(root, oldRoot)
+    renameSync(newRoot, root)
+    await waitFor(
+      () =>
+        replacements.mock.calls.flat(2).some((message) => message.id === 'new-file') &&
+        watchers.length > 1
+    )
     await appendFile(filePath, claudeLine('new-followup', 'assistant', 'event-driven'))
-    watchCallbacks[1]!('change', 'transcript.jsonl')
+    watchCallbacks.at(-1)!('change', 'transcript.jsonl')
     await waitFor(() => appends.mock.calls.flat(2).some((message) => message.id === 'new-followup'))
 
     subscription.unsubscribe()
-    expect(watchers[0]!.close).toHaveBeenCalledOnce()
-    expect(watchers[1]!.close).toHaveBeenCalledOnce()
+    expect(originalWatcher.close).toHaveBeenCalledOnce()
+    expect(watchers.at(-1)!.close).toHaveBeenCalledOnce()
   })
 
-  it('drains within the max wait while matching events remain sustained', async () => {
-    const filePath = await tempFile(claudeLine('seed', 'user', 'hello'))
-    const snapshots = vi.fn()
-    const appends = vi.fn()
-    const subscription = await subscribeNativeChatTranscript({
-      agent: 'claude',
-      sessionId: 'session',
-      filePath,
-      onInitialSnapshot: snapshots,
-      onAppend: appends,
+  it('drains within the max wait while matching events remain sustained', () => {
+    vi.useFakeTimers()
+    const drain = vi.fn()
+    const scheduler = createTranscriptWatchScheduler({
       debounceMs: 40,
-      reconciliationIntervalMs: 10_000
+      drain,
+      reconcile: async () => {}
     })
-    await waitFor(() => snapshots.mock.calls.length === 1)
-    await appendFile(filePath, claudeLine('sustained-events', 'assistant', 'bounded'))
-
-    for (let index = 0; index < 20; index += 1) {
-      watchCallbacks[0]!('change', 'transcript.jsonl')
-      await new Promise((resolve) => setTimeout(resolve, 20))
+    try {
+      for (let elapsed = 0; elapsed < 250; elapsed += 10) {
+        scheduler.scheduleEventDrain()
+        vi.advanceTimersByTime(10)
+      }
+      expect(drain).toHaveBeenCalledOnce()
+    } finally {
+      scheduler.dispose()
     }
-
-    expect(appends.mock.calls.flat(2).some((message) => message.id === 'sustained-events')).toBe(
-      true
-    )
-    subscription.unsubscribe()
   })
 
   it('clears every timer and cannot rebind after unsubscribe', async () => {

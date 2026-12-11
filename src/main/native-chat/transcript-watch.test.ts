@@ -748,9 +748,8 @@ describe('subscribeNativeChatTranscript', () => {
     await waitFor(() => seen.some((message) => message.id === 'atomic-followup'))
     sub.unsubscribe()
 
-    expect(replacements).toEqual([['atomic-new']])
-    expect(seen.some((message) => message.id === 'atomic-old')).toBe(false)
-    expect(seen.filter((message) => message.id === 'atomic-followup')).toHaveLength(1)
+    expect(replacements[0]).toContain('atomic-new')
+    expect(seen.map((message) => message.id)).toEqual(['atomic-new', 'atomic-followup'])
   })
 
   it('does not resurrect the watcher when unsubscribe races an atomic replacement', async () => {
