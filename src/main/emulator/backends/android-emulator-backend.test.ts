@@ -82,6 +82,20 @@ describe('AndroidEmulatorBackend', () => {
     expect(android.isSupportedOnHost()).toBe(false)
   })
 
+  it('keeps offline devices in the census but does not confirm failed or malformed replies', async () => {
+    const android = backend(runner)
+    runner
+      .mockResolvedValueOnce(ok('List of devices attached\nemulator-5556\toffline'))
+      .mockResolvedValueOnce({ stdout: '', stderr: 'adb unavailable', code: 1 })
+      .mockResolvedValueOnce(ok(''))
+      .mockResolvedValueOnce(ok('List of devices attached\n'))
+
+    await expect(android.listPresentDeviceIds()).resolves.toEqual(new Set(['emulator-5556']))
+    await expect(android.listPresentDeviceIds()).resolves.toBeNull()
+    await expect(android.listPresentDeviceIds()).resolves.toBeNull()
+    await expect(android.listPresentDeviceIds()).resolves.toEqual(new Set())
+  })
+
   it('merges running devices and shutdown AVDs', async () => {
     const devices = await backend(runner).listDevices()
     expect(devices).toEqual([
