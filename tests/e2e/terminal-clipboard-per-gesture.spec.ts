@@ -15,8 +15,10 @@ type ClipboardFixture = {
 }
 
 const test = base.extend({
-  electronApp: async ({ electronApp }, use) => {
+  electronApp: async ({ electronApp }, provideFixture) => {
     // Install before the seeded worktree opens a terminal. Neither seam starts a real PTY.
+    const page = await electronApp.firstWindow({ timeout: 120_000 })
+    await page.waitForFunction(() => Boolean(window.__store))
     await electronApp.evaluate(({ clipboard, ClipboardItem, ipcMain, nativeImage }) => {
       type Handler = (event: unknown, args: PtyWriteLogEntry) => unknown
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Electron stores the existing invoke handlers in this map.
@@ -63,7 +65,7 @@ const test = base.extend({
         return 'unexpected legacy clipboard read'
       }
     })
-    await use(electronApp)
+    await provideFixture(electronApp)
   }
 })
 
