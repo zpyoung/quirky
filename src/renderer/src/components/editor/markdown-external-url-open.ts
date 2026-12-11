@@ -1,4 +1,4 @@
-import { openHttpLink, type HttpLinkSourceOwner } from '@/lib/http-link-routing'
+import { openOwnedHttpLink, type HttpLinkSourceOwner } from '@/lib/http-link-routing'
 import { getLocalClientCreationActionPolicy } from '@/lib/client-creation-action-policy'
 import {
   canOpenWorkspaceBrowserTabOnRuntime,
@@ -30,7 +30,7 @@ export function openMarkdownExternalUrl(
     return
   }
   if (destination === 'system' || !worktreeId) {
-    openHttpLink(url, { worktreeId, sourceOwner, forceSystemBrowser: true })
+    openOwnedHttpLink(url, { worktreeId, sourceOwner, forceSystemBrowser: true })
     return
   }
   const canOpenOwnedBrowser =
@@ -40,10 +40,10 @@ export function openMarkdownExternalUrl(
         ? canOpenWorkspaceBrowserTabOnSsh(state, worktreeId, sourceOwner.connectionId)
         : getLocalClientCreationActionPolicy(worktreeId)['managed-browser'].state === 'enabled'
   if (!canOpenOwnedBrowser) {
-    openHttpLink(url, { worktreeId, sourceOwner, forceSystemBrowser: true })
+    openOwnedHttpLink(url, { worktreeId, sourceOwner, forceSystemBrowser: true })
     return
   }
-  openHttpLink(url, {
+  openOwnedHttpLink(url, {
     allowRemoteInApp: true,
     worktreeId,
     sourceOwner,

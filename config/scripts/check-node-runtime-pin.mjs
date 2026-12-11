@@ -159,6 +159,16 @@ export function main(root = resolve(import.meta.dirname, '../..')) {
     packageJson: JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')),
     rootImporter: lockfileRootImporter(readFileSync(join(root, 'pnpm-lock.yaml'), 'utf8'))
   })
+  if (
+    process.argv.includes('--electron') &&
+    (process.versions.electron !== NODE_RUNTIME_PIN.electron ||
+      process.versions.node !== NODE_RUNTIME_PIN.version)
+  ) {
+    problems.push(
+      `Electron ${process.versions.electron ?? '(missing)'} embeds Node ${process.versions.node}, ` +
+        `expected Electron ${NODE_RUNTIME_PIN.electron} with Node ${NODE_RUNTIME_PIN.version}`
+    )
+  }
   if (problems.length > 0) {
     console.error('Node runtime pin check failed:')
     for (const problem of problems) {

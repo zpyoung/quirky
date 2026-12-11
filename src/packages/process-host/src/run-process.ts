@@ -10,6 +10,12 @@ import { inFlightWindowsTreeKill } from './windows-tree-kill'
 import { hasSpawnObserver, notifySpawnObserver } from './spawn-observer'
 import { createOutputSink } from './bounded-output-sink'
 import { createChildTerminationReporter } from './child-termination-reporter'
+import {
+  spawnMacosCaptureGuardian,
+  forceMacosCaptureTree,
+  verifyMacosCaptureTree,
+  macosCaptureTerminationError
+} from './macos-capture-custody'
 
 export { WindowsCmdLineBreakError } from './windows-command-line'
 
@@ -77,12 +83,14 @@ export function runProcess(
     return Promise.resolve({ code: null, signal: null, stdout: '', stderr: '', timedOut: false })
   }
   const maxOutputBytes = spec.maxOutputBytes ?? DEFAULT_MAX_OUTPUT_BYTES
+  const macosCustody =
+    process.platform === 'darwin' && spec.macosCaptureCustody && spec.terminationBarrier === true
 
   return new Promise<ProcessResult>((resolve, reject) => {
     const terminationReporter = createChildTerminationReporter(spec.onChildTerminated)
     let child: ChildProcess
     try {
-      child = spawnProcess(spec)
+      child = macosCustody ? spawnMacosCaptureGuardian(spec, spawnProcess) : spawnProcess(spec)
     } catch (error) {
       terminationReporter.report()
       reject(error)
@@ -142,15 +150,23 @@ export function runProcess(
 
     let graceTimer: ReturnType<typeof setTimeout> | undefined
     let barrierDeadlineTimer: ReturnType<typeof setTimeout> | undefined
-    const signalBarrierTree = (signal?: NodeJS.Signals): Promise<boolean> =>
-      (typeof spec.terminationBarrier === 'object'
-        ? spec.terminationBarrier.signal(child, signal)
-        : signalProcessTree(child, signal)
+    const signalBarrierTree = (signal?: NodeJS.Signals): Promise<boolean> => {
+      if (macosCustody) {
+        child.kill(signal)
+        return Promise.resolve(false)
+      }
+      return (
+        typeof spec.terminationBarrier === 'object'
+          ? spec.terminationBarrier.signal(child, signal)
+          : signalProcessTree(child, signal)
       ).catch(() => false)
+    }
     const forceBarrierTree = (): Promise<boolean> =>
-      (typeof spec.terminationBarrier === 'object'
-        ? spec.terminationBarrier.force(child)
-        : forceTerminateProcessTree(child)
+      (macosCustody
+        ? forceMacosCaptureTree(child)
+        : typeof spec.terminationBarrier === 'object'
+          ? spec.terminationBarrier.force(child)
+          : forceTerminateProcessTree(child)
       ).catch(() => false)
 
     const resolveFromClose = (code: number | null, signal: NodeJS.Signals | null): void =>
@@ -168,6 +184,10 @@ export function runProcess(
 
     const settleBarrierOutcome = (): void => {
       const rootExit = deferredClose ?? deferredExit
+      if (macosCustody && !barrierTerminationVerified) {
+        settle(() => reject(macosCaptureTerminationError()))
+        return
+      }
       if (deferredError) {
         settle(() => reject(deferredError))
         return
@@ -191,7 +211,7 @@ export function runProcess(
 
     const resolveBarrierIfSafe = (): void => {
       const rootExit = deferredClose ?? deferredExit
-      if (barrierTerminationVerified || (rootExitedBeforeBarrier && rootExit)) {
+      if (barrierTerminationVerified || (!macosCustody && rootExitedBeforeBarrier && rootExit)) {
         settleBarrierOutcome()
         return
       }
@@ -264,7 +284,7 @@ export function runProcess(
               barrierAttemptComplete = true
               barrierTerminationVerified = forceTerminated
               terminationReporter.reportIf(barrierTerminationVerified)
-              if (!barrierTerminationVerified) {
+              if (!barrierTerminationVerified && !macosCustody) {
                 terminate(child, 'SIGKILL')
               }
               resolveBarrierIfSafe()
@@ -316,17 +336,34 @@ export function runProcess(
         resolveBarrierIfSafe()
       }
     })
-    child.once('close', (code, signal) => {
+    const settleClose = (code: number | null, signal: NodeJS.Signals | null): void => {
       terminationReporter.report()
       if (!barrierStopping) {
         rootExitedBeforeBarrier = true
       }
       if (barrierStopping) {
         deferredClose = { code, signal }
-        resolveBarrierIfSafe()
+        if (macosCustody) {
+          markBarrierTerminationVerified()
+        } else {
+          resolveBarrierIfSafe()
+        }
         return
       }
       resolveFromClose(code, signal)
+    }
+    child.once('close', (code, signal) => {
+      if (macosCustody) {
+        void verifyMacosCaptureTree(child).then((quiet) => {
+          if (quiet) {
+            settleClose(code, signal)
+          } else if (!barrierStopping) {
+            settle(() => reject(macosCaptureTerminationError()))
+          }
+        })
+      } else {
+        settleClose(code, signal)
+      }
     })
 
     // Why close rather than leave open: a child that reads stdin (a hook

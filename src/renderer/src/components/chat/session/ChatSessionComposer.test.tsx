@@ -386,7 +386,7 @@ describe('ChatSessionComposer', () => {
 
     const result = await mocks.composer.current?.onSubmit('look', attachments)
 
-    expect(sendThroughLaunch).toHaveBeenCalledWith('look', true, expect.any(Function))
+    expect(sendThroughLaunch.mock.calls[0]?.slice(0, 2)).toEqual(['look', true])
     expect(controller.send).toHaveBeenCalledWith('look', attachments)
     expect(result).toBe('queued')
   })
@@ -658,7 +658,7 @@ describe('ChatSessionComposer engine choice', () => {
 
       const outgoing = '<screen-context>{}</screen-context>\nstart the rounding fix'
       expect(screen.takeMessagePrefix).toHaveBeenCalledTimes(1)
-      expect(sendThroughLaunch).toHaveBeenCalledWith(outgoing, false, expect.any(Function))
+      expect(sendThroughLaunch.mock.calls[0]?.slice(0, 2)).toEqual([outgoing, false])
       expect(controller.send).toHaveBeenCalledWith(outgoing, [])
     })
 

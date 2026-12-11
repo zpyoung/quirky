@@ -5,6 +5,7 @@ import { JiraIcon } from '@/components/icons/JiraIcon'
 import { getWorkspaceAttachmentKey } from '../../../../shared/workspace-attachment-normalization'
 import type { WorkspaceAttachment } from '../../../../shared/worktree/types'
 import { ReviewIcon } from './worktree-review-helpers'
+import { getCardReviewChecksStatus } from './worktree-card-pr-display'
 import { workspaceAttachmentLabel } from './worktree-attachment-editing'
 import {
   workspaceReferenceReview,
@@ -64,10 +65,11 @@ function priority(item: WorkspaceAttachment, details: WorkspaceReferenceDetailsM
   const detail = details[key]
   if (item.type !== 'issue') {
     const review = detail?.review
+    const checksStatus = review ? getCardReviewChecksStatus(review) : undefined
     return review?.state === 'open'
-      ? review.status === 'failure'
+      ? checksStatus === 'failure'
         ? 0
-        : review.status === 'pending'
+        : checksStatus === 'pending'
           ? 1
           : 2
       : review?.state === 'draft'

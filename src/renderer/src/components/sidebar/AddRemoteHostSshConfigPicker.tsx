@@ -195,7 +195,7 @@ export function AddRemoteHostSshConfigPicker({
                   ) : host.alreadyInQuirky ? (
                     <Badge
                       variant="outline"
-                      className="mt-0.5 shrink-0 border-emerald-500/40 text-[10.5px] text-emerald-400"
+                      className="mt-0.5 shrink-0 border-status-success-border text-[10.5px] text-status-success-foreground"
                     >
                       {translate(
                         'auto.components.sidebar.AddRemoteHostDialog.sshConfigPickerInQuirky',

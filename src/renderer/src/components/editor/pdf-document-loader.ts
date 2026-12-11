@@ -5,7 +5,10 @@ import { createQuirkyMediaRangeTransport } from './pdf-quirky-media-range-transp
 type PdfLoadingTask = ReturnType<typeof pdfjsLib.getDocument>
 
 /** Bytes as base64, or an quirky-media URL (with its size) pdf.js reads by range. */
-export type PdfDocumentSource = { base64: string } | { url: string; length?: number }
+export type PdfDocumentSource =
+  | { base64: string }
+  | { bytes: Uint8Array }
+  | { url: string; length?: number }
 
 export type PdfDocumentLoader = {
   load: (source: PdfDocumentSource) => void
@@ -14,10 +17,12 @@ export type PdfDocumentLoader = {
 
 export function createPdfDocumentLoader({
   display,
-  onError
+  onError,
+  prepare
 }: {
   display: (doc: pdfjsLib.PDFDocumentProxy) => () => void
   onError: (message: string | null) => void
+  prepare?: (doc: pdfjsLib.PDFDocumentProxy, source: PdfDocumentSource) => Promise<void>
 }): PdfDocumentLoader {
   const tasks = new Set<PdfLoadingTask>()
   let pending: PdfLoadingTask | null = null
@@ -69,7 +74,9 @@ export function createPdfDocumentLoader({
               }
             : // quirky-media refuses fetch, so a URL is only readable through its sized range transport.
               'Failed to load PDF preview'
-          : decodePdfBase64(source.base64)
+          : 'bytes' in source
+            ? { data: source.bytes.slice() }
+            : decodePdfBase64(source.base64)
       if (typeof documentSource === 'string') {
         onError(documentSource)
         return
@@ -102,9 +109,24 @@ export function createPdfDocumentLoader({
         }
       }
       void task.promise.then(
-        (doc) => {
+        async (doc) => {
           if (disposed || pending !== task) {
             return
+          }
+          if (prepare) {
+            try {
+              await prepare(doc, source)
+            } catch (error) {
+              if (!disposed && pending === task) {
+                pending = null
+                destroy(task)
+                fail(error)
+              }
+              return
+            }
+            if (disposed || pending !== task) {
+              return
+            }
           }
           pending = null
           try {

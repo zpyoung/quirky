@@ -15,10 +15,15 @@ const selectorSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('current-sqlite') }).strict(),
   z.object({ kind: z.literal('latest-json') }).strict(),
   z.object({ kind: z.literal('sqlite'), backupId: z.string().min(1) }).strict(),
-  // Sections: the plan the user approved; omitted, the CLI repairs whatever it finds.
+  // Desktop recovery carries the sections the user approved in the startup dialog.
   z
     .object({ kind: z.literal('repair'), sections: z.array(repairSectionSchema).optional() })
     .strict()
+])
+const offlineSelectorSchema = z.union([
+  selectorSchema,
+  z.object({ kind: z.literal('repair-preview') }).strict(),
+  z.object({ kind: z.literal('divergence-export') }).strict()
 ])
 
 export const profileStateRecoveryRequestSchema = z
@@ -31,6 +36,10 @@ export const profileStateRecoveryRequestSchema = z
       .optional()
   })
   .strict()
+
+export const profileStateOfflineRequestSchema = profileStateRecoveryRequestSchema.extend({
+  selector: offlineSelectorSchema
+})
 
 const exportsSchema = z.object({
   profileId: z.string(),
@@ -55,8 +64,26 @@ const rollbackSchema = exportsSchema.extend({
     .optional()
 })
 
+const offlineResultSchema = z.union([
+  rollbackSchema,
+  z.object({
+    kind: z.literal('repair-preview'),
+    profileId: z.string(),
+    revision: positiveInteger,
+    sections: z
+      .array(repairSectionSchema.extend({ backupCreatedAtMs: positiveInteger.optional() }))
+      .readonly()
+  }),
+  z.object({
+    kind: z.literal('divergence-export'),
+    profileId: z.string(),
+    path: z.string(),
+    quarantineDirectory: z.string()
+  })
+])
+
 export const profileStateRecoveryResponseSchema = z.discriminatedUnion('ok', [
-  z.object({ ok: z.literal(true), result: rollbackSchema }),
+  z.object({ ok: z.literal(true), result: offlineResultSchema }),
   z.object({
     ok: z.literal(false),
     code: z.enum(['invalid_argument', 'runtime_error']),
@@ -65,8 +92,11 @@ export const profileStateRecoveryResponseSchema = z.discriminatedUnion('ok', [
 ])
 
 export type ProfileStateRecoverySelector = z.infer<typeof selectorSchema>
+export type ProfileStateOfflineSelector = z.infer<typeof offlineSelectorSchema>
+export type ProfileStateOfflineResult = z.infer<typeof offlineResultSchema>
 export type ProfileStateRecoveryRepairSection = z.infer<typeof repairSectionSchema>
 export type ProfileStateRecoveryRequest = z.infer<typeof profileStateRecoveryRequestSchema>
+export type ProfileStateOfflineRequest = z.infer<typeof profileStateOfflineRequestSchema>
 export type ProfileStateRecoveryResponse = z.infer<typeof profileStateRecoveryResponseSchema>
 export type ProfileStateExportsResult = z.infer<typeof exportsSchema>
 export type ProfileStateRollbackResult = z.infer<typeof rollbackSchema>

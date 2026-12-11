@@ -14,6 +14,7 @@ import {
   uploadNativeChatSessionAttachmentPaths,
   type NativeChatRuntimeSessionAttachmentOwner
 } from './native-chat-attachment-upload'
+import { translate } from '@/i18n/i18n'
 
 export type NativeChatPendingAttachmentOptions = NativeChatAttachmentFocusOptions & {
   insertReferences?: ((paths: string[]) => void) | null
@@ -184,7 +185,13 @@ export async function attachNativeChatSessionAttachmentPaths(args: {
         args.chips.resolve(chipId, storedPath, null, args.options) &&
         CHAT_PHOTO_CONVERSION_EXTENSION.test(path)
       ) {
-        toast.info(`Converted ${basename(path)} to JPEG.`)
+        toast.info(
+          translate(
+            'auto.components.native.chat.native.chat.session.attachment.drop.d7631a27bc',
+            'Converted {{value0}} to JPEG.',
+            { value0: basename(path) }
+          )
+        )
       }
       continue
     }
@@ -194,7 +201,12 @@ export async function attachNativeChatSessionAttachmentPaths(args: {
   // Inserting at the caret clears the notice, so what failed is said after.
   if (references.length > 0 && args.chips.attachReferences(references, args.options)) {
     if (references.some(({ path }) => CHAT_PHOTO_CONVERSION_EXTENSION.test(path))) {
-      toast.info('Images that could not be converted to JPEG are attached as files.')
+      toast.info(
+        translate(
+          'auto.components.native.chat.native.chat.session.attachment.drop.d15898b794',
+          'Images that could not be converted to JPEG are attached as files.'
+        )
+      )
     }
   }
   if (notAttached.length > 0) {

@@ -24,17 +24,31 @@ const STARTERS: readonly {
 }[] = [
   {
     kind: 'feature',
-    title: 'Feature',
-    description: 'Brainstorm, tech spec, implement, simplify, review, draft PR',
+    title: translate('auto.components.settings.pipelines.NewPipelineDialog.5b7f36d9c9', 'Feature'),
+    description: translate(
+      'auto.components.settings.pipelines.NewPipelineDialog.cb58088945',
+      'Brainstorm, tech spec, implement, simplify, review, draft PR'
+    ),
     defaultName: 'Feature copy'
   },
   {
     kind: 'bug-fix',
-    title: 'Bug fix',
-    description: 'Reproduce, fix, simplify, review, draft PR',
+    title: translate('auto.components.settings.pipelines.NewPipelineDialog.118130d411', 'Bug fix'),
+    description: translate(
+      'auto.components.settings.pipelines.NewPipelineDialog.242ebff155',
+      'Reproduce, fix, simplify, review, draft PR'
+    ),
     defaultName: 'Bug fix copy'
   },
-  { kind: 'blank', title: 'Blank', description: 'One empty stage', defaultName: 'Custom' }
+  {
+    kind: 'blank',
+    title: translate('auto.components.settings.pipelines.NewPipelineDialog.6e764e0360', 'Blank'),
+    description: translate(
+      'auto.components.settings.pipelines.NewPipelineDialog.ab1d78cc22',
+      'One empty stage'
+    ),
+    defaultName: 'Custom'
+  }
 ]
 
 function slugifyPipelineId(name: string): string {
@@ -186,7 +200,16 @@ export function NewPipelineDialog({
                 }}
               />
               <p className="font-mono text-2xs text-muted-foreground">
-                {newId.trim() ? `${newId.trim()}.yaml` : 'untitled.yaml'}
+                {newId.trim()
+                  ? translate(
+                      'auto.components.settings.pipelines.NewPipelineDialog.4252bd149c',
+                      '{{value0}}.yaml',
+                      { value0: newId.trim() }
+                    )
+                  : translate(
+                      'auto.components.settings.pipelines.NewPipelineDialog.0b92ee4578',
+                      'untitled.yaml'
+                    )}
               </p>
             </div>
           </div>

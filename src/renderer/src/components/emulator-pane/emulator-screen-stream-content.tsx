@@ -1,7 +1,7 @@
 import { Loader2 } from 'lucide-react'
-import { useEffect, type CSSProperties } from 'react'
+import { useEffect, type CSSProperties, type RefObject } from 'react'
 import { useEmulatorFrameStream } from './use-emulator-frame-stream'
-import { useEmulatorVideoStream } from './use-emulator-video-stream'
+import { useEmulatorVideoStream, type ScrcpyVideoKeyboardTarget } from './use-emulator-video-stream'
 import { scrcpyDeviceIdFromStreamUrl } from './emulator-scrcpy-stream-url'
 import { translate } from '@/i18n/i18n'
 import type { VisualStreamGeometry } from './emulator-device-frame-layout'
@@ -12,6 +12,7 @@ type StreamSize = {
 }
 
 type EmulatorScreenStreamContentProps = {
+  androidKeyboardTarget?: RefObject<ScrcpyVideoKeyboardTarget | null>
   loading: boolean
   onStreamError: () => void
   onStreamSize: (size: StreamSize) => void
@@ -24,6 +25,7 @@ type EmulatorScreenStreamContentProps = {
 }
 
 export function EmulatorScreenStreamContent({
+  androidKeyboardTarget,
   loading,
   onStreamError,
   onStreamSize,
@@ -40,7 +42,8 @@ export function EmulatorScreenStreamContent({
     androidDeviceId ?? undefined,
     streamKey,
     showStream && Boolean(androidDeviceId),
-    onStreamSize
+    onStreamSize,
+    androidKeyboardTarget
   )
   const frameStream = useEmulatorFrameStream(
     androidDeviceId ? undefined : previewUrl,

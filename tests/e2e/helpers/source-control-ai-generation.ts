@@ -3,61 +3,45 @@ import { expect } from '@stablyai/playwright-test'
 import { execFileSync } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
 import path from 'node:path'
-export async function openSourceControl(page: Page, worktreeId: string): Promise<void> {
+
+type SourceControlTool = 'Source control' | 'Checks'
+
+async function openSourceControlTool(
+  page: Page,
+  worktreeId: string,
+  tool: SourceControlTool
+): Promise<void> {
   await page.evaluate((targetWorktreeId) => {
     const state = window.__store?.getState()
-    state?.setActiveWorktree(targetWorktreeId)
-    state?.setRightSidebarOpen(true)
-    state?.setRightSidebarTab('source-control')
+    if (state && state.activeWorktreeId !== targetWorktreeId) {
+      state.setActiveWorktree(targetWorktreeId)
+    }
   }, worktreeId)
   await expect
-    .poll(
-      () =>
-        page.evaluate((targetWorktreeId) => {
-          const state = window.__store?.getState()
-          return (
-            state?.activeWorktreeId === targetWorktreeId &&
-            state.rightSidebarOpen &&
-            state.rightSidebarTab === 'source-control'
-          )
-        }, worktreeId),
-      { timeout: 5_000 }
-    )
-    .toBe(true)
+    .poll(() => page.evaluate(() => window.__store?.getState().activeWorktreeId))
+    .toBe(worktreeId)
+  const panel = page.getByRole('region', { name: tool, exact: true })
+  if (!(await panel.isVisible())) {
+    await page
+      .getByRole('navigation', { name: 'Right stripe' })
+      .getByRole('button', { name: tool, exact: true })
+      .click()
+  }
+  await expect(panel).toBeVisible()
 }
 
-export async function openChecks(page: Page, worktreeId: string): Promise<void> {
-  await page.evaluate((targetWorktreeId) => {
-    const state = window.__store?.getState()
-    state?.setActiveWorktree(targetWorktreeId)
-    state?.setRightSidebarOpen(true)
-  }, worktreeId)
-  await expect
-    .poll(
-      () =>
-        page.evaluate((targetWorktreeId) => {
-          const state = window.__store?.getState()
-          return state?.activeWorktreeId === targetWorktreeId && state.rightSidebarOpen
-        }, worktreeId),
-      { timeout: 5_000 }
-    )
-    .toBe(true)
-  // Why: the activity-bar label carries an optional shortcut and a failure suffix ("Checks — Error"),
-  // so an exact 'Checks' name silently stops matching once the active branch has failing checks.
-  const checksButton = page.getByRole('button', { name: /^Checks(\s|$)/ })
-  await expect
-    .poll(
-      async () => {
-        if ((await page.evaluate(() => window.__store?.getState().rightSidebarTab)) !== 'checks') {
-          // Why: the label flips as the checks status arrives; bound the click so the poll retries
-          // instead of hanging on a locator that stopped matching mid-action.
-          await checksButton.click({ timeout: 2_000 }).catch(() => undefined)
-        }
-        return page.evaluate(() => window.__store?.getState().rightSidebarTab)
-      },
-      { timeout: 10_000 }
-    )
-    .toBe('checks')
+export function openSourceControl(page: Page, worktreeId: string): Promise<void> {
+  return openSourceControlTool(page, worktreeId, 'Source control')
+}
+
+export function openChecks(page: Page, worktreeId: string): Promise<void> {
+  return openSourceControlTool(page, worktreeId, 'Checks')
+}
+
+export async function closeSourceControl(page: Page): Promise<void> {
+  const panel = page.getByRole('region', { name: 'Source control', exact: true })
+  await panel.getByRole('button', { name: 'Close slot', exact: true }).click()
+  await expect(panel).toBeHidden()
 }
 
 export async function seedCreatePrComposer(page: Page): Promise<{

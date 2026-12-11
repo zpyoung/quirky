@@ -132,6 +132,47 @@ describe('Store', () => {
     }
   }
 
+  it('persists another client’s note when a concurrent folder note is deleted', async () => {
+    const store = await createStore()
+    const group = store.createProjectGroup({
+      name: 'Platform',
+      parentPath: '/workspace/platform',
+      createdFrom: 'folder-scan'
+    })
+    const workspace = store.createFolderWorkspace({ projectGroupId: group.id })
+    const original = makeFolderNote('note-1', 'Original', workspace.id)
+    const other = makeFolderNote('note-2', 'Another client’s note', workspace.id)
+    store.updateFolderWorkspace(workspace.id, { diffComments: [original, other] })
+    store.updateFolderWorkspace(workspace.id, {
+      diffCommentChanges: { upsert: [], remove: [original.id] }
+    })
+    store.flush()
+    expect((readDataFile() as PersistedState).folderWorkspaceDiffComments?.[workspace.id]).toEqual([
+      other
+    ])
+  })
+
+  it('removes only delivered snapshots that still match the notes on disk', async () => {
+    const store = await createStore()
+    const group = store.createProjectGroup({
+      name: 'Platform',
+      parentPath: '/workspace/platform',
+      createdFrom: 'folder-scan'
+    })
+    const workspace = store.createFolderWorkspace({ projectGroupId: group.id })
+    const delivered = makeFolderNote('same', 'Delivered text', workspace.id)
+    const stale = makeFolderNote('edited', 'Original text', workspace.id)
+    const edited = { ...stale, body: 'Changed while the notes were sending' }
+    store.updateFolderWorkspace(workspace.id, { diffComments: [delivered, edited] })
+    store.updateFolderWorkspace(workspace.id, {
+      diffCommentChanges: { upsert: [], remove: [], removeDelivered: [delivered, stale] }
+    })
+    store.flush()
+    expect((readDataFile() as PersistedState).folderWorkspaceDiffComments?.[workspace.id]).toEqual([
+      edited
+    ])
+  })
+
   it('keeps folder-workspace review notes across a previous-build rollback and re-upgrade', async () => {
     const store = await createStore()
     const group = store.createProjectGroup({

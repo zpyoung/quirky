@@ -22,7 +22,8 @@ import {
   PressKey,
   Scroll,
   SetValue,
-  TypeText
+  TypeText,
+  TypeTextElement
 } from '../../../../shared/rpc-contract/computer-schemas-params'
 import {
   ComputerCapabilitiesParams,
@@ -132,6 +133,14 @@ export const COMPUTER_METHODS = [
     params: TypeText,
     handler: async (params) => {
       return await callComputerSidecarAction('typeText', params)
+    }
+  }),
+  defineMethod({
+    name: 'computer.typeTextElement',
+    permission: 'desktop-control',
+    params: TypeTextElement,
+    handler: async (params) => {
+      return await callComputerSidecarAction('typeTextElement', params)
     }
   }),
   defineMethod({

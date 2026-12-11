@@ -1,15 +1,8 @@
 import { build } from 'esbuild'
-import {
-  existsSync,
-  mkdtempSync,
-  readFileSync,
-  readdirSync,
-  rmSync,
-  watch,
-  writeFileSync
-} from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { BroadcastChannel } from 'node:worker_threads'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { ProfileStateBackupRotation } from './profile-state-backup-rotation'
 import { profileStateDatabaseBackups } from './profile-state-backup-path'
@@ -75,32 +68,6 @@ function script(directory: string, source: string): string {
   const path = join(directory, 'worker.cjs')
   writeFileSync(path, source)
   return path
-}
-
-function waitForBackupWorkerReady(directory: string, ready: string): Promise<void> {
-  const deadline = AbortSignal.timeout(5_000)
-  return new Promise((resolve, reject) => {
-    const watcher = watch(directory, () => {
-      if (existsSync(ready)) {
-        finish()
-      }
-    })
-    const abort = () => finish(new Error('Backup worker did not become ready'))
-    const finish = (error?: Error) => {
-      watcher.close()
-      deadline.removeEventListener('abort', abort)
-      if (error) {
-        reject(error)
-      } else {
-        resolve()
-      }
-    }
-    watcher.once('error', finish)
-    deadline.addEventListener('abort', abort, { once: true })
-    if (existsSync(ready)) {
-      finish()
-    }
-  })
 }
 
 describe('profile state backup worker', () => {
@@ -204,33 +171,36 @@ describe('profile state backup worker', () => {
     'cleans a terminated %s worker only after exit',
     async (mode) => {
       const { directory, job } = fixture()
-      const ready = join(directory, 'ready')
       const worker = script(
         directory,
         `
-      const { workerData } = require('node:worker_threads')
+      const { BroadcastChannel, workerData } = require('node:worker_threads')
       const fs = require('node:fs')
       for (const suffix of ['', '-wal', '-shm', '-journal']) fs.writeFileSync(workerData.temporaryPath + suffix, 'incomplete')
-      fs.writeFileSync(${JSON.stringify(ready)}, 'ready')
+      const readiness = new BroadcastChannel(${JSON.stringify(directory)})
+      readiness.postMessage('ready')
+      readiness.close()
       setInterval(() => {}, 1000)
     `
       )
       const cancellation = new AbortController()
-      const workerReady = waitForBackupWorkerReady(directory, ready)
+      const readiness = new BroadcastChannel(directory)
+      const { promise: workerReady, resolve: markReady } = Promise.withResolvers<void>()
+      readiness.onmessage = () => markReady()
       // Native startup must finish before the parent deadline advances.
-      if (mode === 'timeout') {
-        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-      }
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
       const pending = runProfileStateBackupWorker(job, {
         workerPath: worker,
-        timeoutMs: mode === 'cancel' ? 10_000 : 500,
+        timeoutMs: 500,
         signal: cancellation.signal
       })
-      const failed = expect(pending).rejects.toThrow(mode === 'cancel' ? 'cancelled' : 'timed out')
       try {
-        await workerReady
+        await Promise.race([workerReady, pending])
         expect(readdirSync(directory).filter((name) => name.startsWith('backup.db.'))).toHaveLength(
           4
+        )
+        const failed = expect(pending).rejects.toThrow(
+          mode === 'cancel' ? 'cancelled' : 'timed out'
         )
         if (mode === 'cancel') {
           cancellation.abort()
@@ -241,6 +211,7 @@ describe('profile state backup worker', () => {
         expect(readdirSync(directory).filter((name) => name.startsWith('backup.db.'))).toEqual([])
         expect(existsSync(job.databasePath)).toBe(true)
       } finally {
+        readiness.close()
         cancellation.abort()
         await pending.catch(() => undefined)
         vi.useRealTimers()

@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { isPluginPanelAction } from './plugin-host-api'
+import { panelSessionTokenSchema } from './plugin-panel-session-wire'
 
 /**
  * postMessage protocol between a sandboxed plugin panel iframe and the host
@@ -85,8 +86,6 @@ export type PluginPanelActionResultMessage = {
 export type PluginPanelActionOutcome =
   | { ok: true; value: unknown }
   | { ok: false; code: PluginPanelActionErrorCode; error: string; retryAfterMs?: number }
-
-export const panelSessionTokenSchema = z.string().min(32).max(128)
 
 /** Call shape relayed by a trusted panel host. The opaque session is issued
  *  while loading one approved panel, so the caller never supplies identity. */

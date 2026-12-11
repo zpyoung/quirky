@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import type { TaskPageComposerActionsModel } from '../../use-task-page-composer-actions'
 import {
   Dialog,
@@ -33,10 +34,11 @@ export function TaskPageGitHubIssueDialog({
   model: TaskPageComposerActionsModel
 }): React.JSX.Element | null {
   const {
-    setIssueSourcePreference,
+    saveGitHubIssueSourcePreference,
+    githubSourcePreferenceSaving,
     submitShortcutLabel,
     selectedRepos,
-    perRepoSourceState,
+    displayedGitHubSourceState,
     newIssueOpen,
     setNewIssueOpen,
     newIssueTitle,
@@ -47,14 +49,21 @@ export function TaskPageGitHubIssueDialog({
     setNewIssueLabels,
     newIssueAssignees,
     setNewIssueAssignees,
-    newIssueSubmitting,
+    newIssueSubmitting: issueSubmitting,
     newIssueRepoId,
     setNewIssueRepoId,
     newIssueTargetRepo,
     newIssueRepoLabels,
     newIssueRepoAssignees,
-    handleCreateNewIssue
+    handleCreateNewIssue: publishIssue
   } = model
+  const [draftImagePending, setDraftImagePending] = useState(false)
+  const newIssueSubmitting = issueSubmitting || draftImagePending
+  const handleCreateNewIssue = (): void => {
+    if (!draftImagePending) {
+      void publishIssue()
+    }
+  }
   return (
     <Dialog
       open={newIssueOpen}
@@ -80,7 +89,7 @@ export function TaskPageGitHubIssueDialog({
           {(() => {
             // Why: inline the resolved {owner}/{repo} slug as the source indicator; fall back to displayName when unresolved.
             const entry = newIssueTargetRepo
-              ? perRepoSourceState.find((s) =>
+              ? displayedGitHubSourceState.find((s) =>
                   repoMatchesHostIdentity(newIssueTargetRepo, s.repoId, s.hostId)
                 )
               : undefined
@@ -101,7 +110,9 @@ export function TaskPageGitHubIssueDialog({
             if (!newIssueTargetRepo) {
               return null
             }
-            const entry = perRepoSourceState.find((s) => s.repoId === newIssueTargetRepo.id)
+            const entry = displayedGitHubSourceState.find((source) =>
+              repoMatchesHostIdentity(newIssueTargetRepo, source.repoId, source.hostId)
+            )
             if (!entry || !entry.sources?.upstreamCandidate || !entry.sources?.originCandidate) {
               return null
             }
@@ -116,11 +127,11 @@ export function TaskPageGitHubIssueDialog({
                   preference={newIssueTargetRepo.issueSourcePreference}
                   origin={entry.sources.originCandidate}
                   upstream={entry.sources.upstreamCandidate}
-                  disabled={newIssueSubmitting}
+                  disabled={newIssueSubmitting || githubSourcePreferenceSaving}
                   // Why: composer only files issues, so the source tooltip is redundant here (kept on the Tasks header, which also lists PRs).
                   suppressTooltip
                   onChange={(next) => {
-                    void setIssueSourcePreference(
+                    void saveGitHubIssueSourcePreference(
                       newIssueTargetRepo.id,
                       newIssueTargetRepo.path,
                       next,
@@ -185,10 +196,21 @@ export function TaskPageGitHubIssueDialog({
               {translate('auto.components.TaskPage.7f3f7b4c18', 'Description (optional, markdown)')}
             </label>
             <GitHubMarkdownComposer
+              key={
+                newIssueTargetRepo
+                  ? JSON.stringify([
+                      getRepoExecutionHostId(newIssueTargetRepo),
+                      newIssueTargetRepo.id,
+                      newIssueTargetRepo.issueSourcePreference
+                    ])
+                  : 'no-repository'
+              }
+              allowDraftImages
+              onDraftImagePendingChange={setDraftImagePending}
               value={newIssueBody}
               onChange={setNewIssueBody}
               placeholder={translate('auto.components.TaskPage.34d97ca682', "What's going on?")}
-              disabled={newIssueSubmitting}
+              disabled={issueSubmitting}
               minHeightClassName="min-h-40"
               onSubmitShortcut={() => void handleCreateNewIssue()}
             />
@@ -225,12 +247,19 @@ export function TaskPageGitHubIssueDialog({
           </Button>
           <Button
             onClick={() => void handleCreateNewIssue()}
-            disabled={!newIssueTargetRepo || !newIssueTitle.trim() || newIssueSubmitting}
+            disabled={
+              !newIssueTargetRepo ||
+              !newIssueTitle.trim() ||
+              newIssueSubmitting ||
+              githubSourcePreferenceSaving
+            }
           >
             {newIssueSubmitting ? (
               <>
                 <LoaderCircle className="size-4 animate-spin" />
-                {translate('auto.components.TaskPage.8ff6fdc368', 'Creating…')}
+                {draftImagePending
+                  ? translate('auto.githubDraftImages.reading', 'Reading image…')
+                  : translate('auto.components.TaskPage.8ff6fdc368', 'Creating…')}
               </>
             ) : (
               translate('auto.components.TaskPage.e15ba2d2eb', 'Create issue')

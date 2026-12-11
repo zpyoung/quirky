@@ -10,6 +10,36 @@ import {
 import { createNonSecureContextUuid } from '../../../../../shared/non-secure-context-uuid'
 import { Button } from '../../ui/button'
 
+function cleanupFailureMessage(
+  result: Extract<DictationCleanupResult, { status: 'failed' }>
+): string {
+  if (result.errorCode === 'agent_failed') {
+    return translate(
+      'components.settings.voice.micTest.cleanupAgentFailed',
+      '{{agent}} could not run cleanup.',
+      {
+        agent: result.errorParams?.agent
+      }
+    )
+  }
+  if (result.errorCode === 'empty_output') {
+    return translate(
+      'components.settings.voice.micTest.cleanupEmptyOutput',
+      '{{agent}} did not return cleaned text.',
+      {
+        agent: result.errorParams?.agent
+      }
+    )
+  }
+  if (result.errorCode === 'invalid_config') {
+    return translate(
+      'components.settings.voice.micTest.cleanupInvalidConfig',
+      'Check the selected agent in Voice settings.'
+    )
+  }
+  return result.reason
+}
+
 /** The microphone test's one way to try cleanup on what the model heard, with the real wait. */
 export function VoiceCleanupTry({ text }: { text: string }): React.JSX.Element | null {
   const settings = useAppStore((state) => state.settings)
@@ -52,7 +82,7 @@ export function VoiceCleanupTry({ text }: { text: string }): React.JSX.Element |
               'components.settings.voice.micTest.cleanupFailed',
               'Cleanup failed: {{reason}}',
               {
-                reason: result.reason
+                reason: cleanupFailureMessage(result)
               }
             )
           : result.status === 'timed-out'

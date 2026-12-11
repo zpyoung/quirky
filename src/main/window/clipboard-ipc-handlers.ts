@@ -7,7 +7,7 @@ import {
   type WebContents
 } from 'electron'
 import { randomUUID } from 'node:crypto'
-import { open, stat } from 'node:fs/promises'
+import { stat } from 'node:fs/promises'
 import { basename } from 'node:path'
 import { runProcess } from '@quirky/process-host'
 import type { Store } from '../persistence'
@@ -47,9 +47,12 @@ import {
   uploadBufferToAgentSessionAttachments,
   uploadPastedImageToAgentSessionAttachments
 } from '../ipc/agent-session-attachment-upload'
-import { readWindowsClipboardImageFileAsPng } from './clipboard-windows-image-file'
-import { clipboardFormatReader, writeClipboardBuffer, writeClipboardPng } from './clipboard-formats'
-import { readClipboardImageSource } from './clipboard-image-source'
+import {
+  createClipboardFormatSnapshot,
+  writeClipboardBuffer,
+  writeClipboardPng
+} from './clipboard-formats'
+import { hasClipboardImage } from './clipboard-image-source'
 import { readClipboardCopiedFilePaths } from './clipboard-copied-file-paths'
 import { buildClipboardImageThumbnail } from './clipboard-image-thumbnail'
 import { readClipboardNativeImage } from './clipboard-native-image'
@@ -258,12 +261,12 @@ export function registerClipboardHandlers(
   )
   ipcMain.handle('clipboard:hasImage', async (event): Promise<boolean> => {
     assertTrustedClipboardSender(event)
-    return (await readClipboardImageSource(clipboardFormatReader)) !== null
+    return hasClipboardImage(createClipboardFormatSnapshot())
   })
   // Why: a file-manager copy also carries the files' names as text, which a paste must not type.
   ipcMain.handle('clipboard:readFilePaths', async (event): Promise<string[]> => {
     assertTrustedClipboardSender(event)
-    return readClipboardCopiedFilePaths(clipboardFormatReader)
+    return readClipboardCopiedFilePaths(createClipboardFormatSnapshot())
   })
   // Why: terminals need to detect clipboard images to support tools like Claude
   // Code that accept image input via paste. Writes the clipboard image to a
@@ -272,29 +275,19 @@ export function registerClipboardHandlers(
     'clipboard:saveImageAsTempFile',
     async (event, args?: SaveClipboardImageAsTempFileArgs) => {
       assertTrustedClipboardSender(event)
-      const source = await readClipboardImageSource(clipboardFormatReader)
-      if (!source) {
+      const snapshot = createClipboardFormatSnapshot()
+      if (!(await hasClipboardImage(snapshot))) {
         return null
       }
-      const image = await readClipboardNativeImage()
+      const image = await readClipboardNativeImage(snapshot)
       if (image.isEmpty()) {
-        if (!source.windowsFileFormats) {
-          return null
-        }
-        const copiedFilePng = await readWindowsClipboardImageFileAsPng(source.windowsFileFormats, {
-          createImageFromBuffer: (buffer) => nativeImage.createFromBuffer(buffer),
-          openFile: (filePath) => open(filePath, 'r')
-        })
-        return copiedFilePng
-          ? saveClipboardImageBufferForTarget(copiedFilePng, args, handlerOptions)
-          : null
+        return null
       }
       assertClipboardImageDimensionsWithinLimit(image.getSize())
       return saveClipboardImageBufferForTarget(image.toPNG(), args, handlerOptions)
     }
   )
-  // Why: copy the actual file to the OS clipboard so pasting in Finder/Explorer
-  // drops the file itself, not its path as text.
+  // Why: Finder should get the file itself, not its path as text.
   ipcMain.handle(
     'clipboard:writeFile',
     (event, args: unknown): ClipboardFileResult | Promise<ClipboardFileResult> => {

@@ -1,4 +1,4 @@
-import { app, ipcMain } from 'electron'
+import { app } from 'electron'
 import type {
   AgentSessionAttachmentPathUploadResult,
   AgentSessionAttachmentUploadTarget
@@ -6,8 +6,9 @@ import type {
 import { resolveEnvironment } from '../../shared/runtime-environment-store'
 import { uploadExternalPathsToAgentSessionAttachments } from './agent-session-attachment-upload'
 import { abortWhenRendererGone } from './renderer-lifetime-abort'
+import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
 
-export function registerAgentSessionAttachmentUploadHandlers(): void {
+export function registerAgentSessionAttachmentUploadHandlers(ipcMain: IpcHandleRegistrar): void {
   ipcMain.handle(
     'fs:uploadPathsToAgentSessionAttachments',
     async (

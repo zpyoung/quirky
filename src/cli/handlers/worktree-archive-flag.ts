@@ -6,14 +6,6 @@ export function getOptionalWorktreeArchiveFlag(
 ): boolean | undefined {
   const archive = flags.get('archive')
   const unarchive = flags.get('unarchive')
-  for (const [name, value] of [
-    ['archive', archive],
-    ['unarchive', unarchive]
-  ] as const) {
-    if (typeof value === 'string') {
-      throw new RuntimeClientError('invalid_argument', `--${name} takes no value.`)
-    }
-  }
   if (archive === true && unarchive === true) {
     throw new RuntimeClientError(
       'invalid_argument',

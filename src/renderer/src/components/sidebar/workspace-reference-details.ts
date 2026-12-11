@@ -14,7 +14,7 @@ import { getWorkspaceAttachments } from '../../../../shared/workspace-attachment
 import { getWorkspaceAttachmentSourceContext } from './workspace-attachment-source-result'
 import type { WorktreeCardPrDisplay } from './worktree-card-pr-display'
 import type { HostedReviewProvider } from '../../../../shared/hosted-review'
-import { getProviderRuntimeContextKey } from '@/lib/provider-runtime-context'
+import { getEnvironmentRuntimeContextKey } from '@/lib/provider-runtime-context'
 import { getRuntimeEnvironmentRevision } from '@/runtime/runtime-environment-revision'
 
 export type WorkspaceReferenceDetails = {
@@ -96,7 +96,7 @@ export function getWorkspaceReferenceRuntimeVersion(workspace: Worktree, repo?: 
     .map((hostId) => parseExecutionHostId(hostId))
     .flatMap((host) => (host?.kind === 'runtime' ? [host.environmentId] : []))
   return JSON.stringify([
-    getProviderRuntimeContextKey(null),
+    getEnvironmentRuntimeContextKey(null),
     ...[...new Set(environments)].sort().map((id) => [id, getRuntimeEnvironmentRevision(id)])
   ])
 }

@@ -75,7 +75,8 @@ export function TaskPageGitHubFilters({
   const Toolbar = railPage ? RailPageToolbar : 'div'
   const {
     setTaskResumeState,
-    setIssueSourcePreference,
+    saveGitHubIssueSourcePreference,
+    githubSourcePreferenceSaving,
     selectedRepos,
     taskSearchInput,
     setTaskSearchInput,
@@ -84,7 +85,7 @@ export function TaskPageGitHubFilters({
     taskSearchInputRef,
     setActiveTaskPreset,
     setTaskRefreshNonce,
-    perRepoSourceState,
+    displayedGitHubSourceState,
     handleRefreshGithubTasks,
     setNewIssueOpen,
     setNewIssueTitle,
@@ -108,8 +109,8 @@ export function TaskPageGitHubFilters({
   const prStateChip = deriveGitHubPRStateChip(appliedTaskQuery)
   const prWhoChip = deriveGitHubPRWhoChip(appliedTaskQuery)
   // Why: filter metadata for the primary slug is read from the host that owns the repo it came from.
-  const primaryGithubFilterSource = perRepoSourceState.find((state) =>
-    activeGithubTaskKind === 'prs' ? state.sources?.prs : state.sources?.issues
+  const primaryGithubFilterSource = displayedGitHubSourceState.find(
+    (state) => state.sources?.[activeGithubTaskKind]
   )
   const primaryGithubFilterRepoId = primaryGithubFilterSource?.repoId ?? null
   // Why the host: a twin's two rows share the id, so only the source's row host names one.
@@ -293,7 +294,7 @@ export function TaskPageGitHubFilters({
 
       {(() => {
         // Why: show the source-slug chip only when the selector can't render (no upstream to toggle); otherwise it duplicates the selector.
-        const rows = perRepoSourceState.filter(
+        const rows = displayedGitHubSourceState.filter(
           (s) => hasUpstreamCandidateDivergence(s) || hasDivergentSources(s)
         )
         if (rows.length === 0) {
@@ -342,8 +343,9 @@ export function TaskPageGitHubFilters({
                     preference={repo.issueSourcePreference}
                     origin={s.sources.originCandidate}
                     upstream={s.sources.upstreamCandidate}
+                    disabled={githubSourcePreferenceSaving}
                     onChange={(next) => {
-                      void setIssueSourcePreference(repo.id, repo.path, next, s.hostId)
+                      void saveGitHubIssueSourcePreference(repo.id, repo.path, next, s.hostId)
                     }}
                   />
                 </div>

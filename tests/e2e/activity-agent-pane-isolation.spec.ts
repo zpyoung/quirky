@@ -118,6 +118,7 @@ async function enableInlineAgentCards(page: Page): Promise<void> {
     if (!state.worktreeCardProperties.includes('inline-agents')) {
       state.setWorktreeCardProperties([...state.worktreeCardProperties, 'inline-agents'])
     }
+    state.setSidebarBody('workspaces')
   })
 }
 

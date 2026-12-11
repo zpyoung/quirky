@@ -25,7 +25,7 @@ import {
   type StructuredAgentId
 } from './agent-session-provider-handle'
 import { isStructuredAgentId } from './agent-session-provider-handle-encoding'
-import { isAgentSessionOptions } from './agent-session-record'
+import { isAgentSessionOptions } from './agent-session-persisted-options'
 
 /** `seg_` plus a uuid, minted by the host when a segment is created. */
 export type AgentSessionSegmentId = string

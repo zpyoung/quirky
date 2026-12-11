@@ -16,6 +16,7 @@ import {
   type UsageCredentialHost
 } from './usage-credential-host'
 import type { UsageHostSettingsModel } from './use-usage-host-settings'
+import { AgentSettingChangeDot } from './AgentSettingChangeDot'
 
 export function MiniMaxAccountsSection({
   host,
@@ -112,6 +113,7 @@ export function MiniMaxAccountsSection({
       >
         <Label htmlFor="minimax-endpoint">
           {translate('auto.components.settings.AccountsPane.f8a4b9d210', 'MiniMax endpoint')}
+          {host.owner.kind === 'local' && <AgentSettingChangeDot setting="minimaxEndpoint" />}
         </Label>
         <Select
           value={settings?.minimaxEndpoint ?? ''}
@@ -179,6 +181,7 @@ export function MiniMaxAccountsSection({
         >
           <Label>
             {translate('auto.components.settings.AccountsPane.bf160bb6c0', 'Group ID override')}
+            {host.owner.kind === 'local' && <AgentSettingChangeDot setting="minimaxGroupId" />}
           </Label>
           <DebouncedSettingsTextInput
             type="text"
@@ -205,6 +208,7 @@ export function MiniMaxAccountsSection({
         >
           <Label>
             {translate('auto.components.settings.AccountsPane.4ff2af7524', 'Usage model names')}
+            {host.owner.kind === 'local' && <AgentSettingChangeDot setting="minimaxUsageModels" />}
           </Label>
           <DebouncedSettingsTextInput
             type="text"

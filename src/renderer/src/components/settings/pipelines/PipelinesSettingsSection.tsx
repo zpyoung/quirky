@@ -424,8 +424,22 @@ export function PipelinesSettingsSection(): React.JSX.Element {
               <div className="space-y-1">
                 <p className="font-medium">
                   <span className="font-semibold text-destructive">
-                    {fileNameForEntry(activeEntry)} has {liveIssues.length}{' '}
-                    {liveIssues.length === 1 ? 'error' : 'errors'}.
+                    {fileNameForEntry(activeEntry)}
+                    {translate(
+                      'auto.components.settings.pipelines.PipelinesSettingsSection.12c601decb',
+                      ' has '
+                    )}
+                    {liveIssues.length}{' '}
+                    {liveIssues.length === 1
+                      ? translate(
+                          'auto.components.settings.pipelines.PipelinesSettingsSection.3d98117bc8',
+                          'error'
+                        )
+                      : translate(
+                          'auto.components.settings.pipelines.PipelinesSettingsSection.e3797760a5',
+                          'errors'
+                        )}
+                    .
                   </span>{' '}
                   {liveIssues
                     .map((issue) => formatIssueLine(issue, draftDef?.stages ?? []))

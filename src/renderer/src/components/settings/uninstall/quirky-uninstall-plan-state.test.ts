@@ -19,6 +19,7 @@ const plan: QuirkyUninstallPlan = {
   backgroundService: { location: 'launchd', state: 'present', detail: null },
   hookScripts: { location: '~/.quirky/agent-hooks', state: 'present', detail: null },
   hosts: [],
+  terminalDaemon: { location: '', state: 'present', detail: null },
   otherQuirkyBuildName: null,
   appPath: null
 }
@@ -33,7 +34,16 @@ describe('runQuirkyUninstallSteps', () => {
       return {
         ...plan,
         agents: [{ ...plan.agents[0], state: 'removed' as const }],
-        hookScripts: null
+        hookScripts: null,
+        ...(step === 'terminal-daemon'
+          ? {
+              terminalDaemon: {
+                location: '',
+                state: 'needs-user' as const,
+                detail: 'Close running terminals.'
+              }
+            }
+          : {})
       }
     })
 
@@ -42,7 +52,8 @@ describe('runQuirkyUninstallSteps', () => {
     expect(runStep.mock.calls.map(([args]) => args.step)).toEqual([
       'agent-hooks',
       'background-service',
-      'hook-scripts'
+      'hook-scripts',
+      'terminal-daemon'
     ])
     expect(result.agents[0].state).toBe('removed')
     expect(result.backgroundService).toEqual({
@@ -51,5 +62,9 @@ describe('runQuirkyUninstallSteps', () => {
       detail: 'failed'
     })
     expect(result.hookScripts?.state).toBe('removed')
+    expect(result.terminalDaemon).toMatchObject({
+      state: 'needs-user',
+      detail: 'Close running terminals.'
+    })
   })
 })

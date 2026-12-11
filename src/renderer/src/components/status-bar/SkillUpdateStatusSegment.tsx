@@ -64,7 +64,7 @@ export function SkillUpdateStatusSegment({
     }
     if (run.state === 'success') {
       return {
-        icon: <CheckCircle2 className="size-3 text-emerald-500" />,
+        icon: <CheckCircle2 className="size-3 text-status-success-foreground" />,
         label: translate(
           'auto.components.status.bar.SkillUpdateStatusSegment.successLabel',
           'Skills updated'
@@ -88,7 +88,7 @@ export function SkillUpdateStatusSegment({
       }
     }
     return {
-      icon: <AlertCircle className="size-3 text-yellow-500" />,
+      icon: <AlertCircle className="size-3 text-status-warning-foreground" />,
       label: translate(
         'auto.components.status.bar.SkillUpdateStatusSegment.errorLabel',
         'Update failed'

@@ -8,6 +8,7 @@ import {
   canLaunchProfileStateRecovery,
   launchProfileStateRecovery
 } from './profile-state-recovery-launch'
+import { PACKAGED_MAC_APP_EXECUTABLE_ENV } from './mac-packaged-cli'
 
 const mocks = vi.hoisted(() => ({ run: vi.fn() }))
 vi.mock('@quirky/process-host', () => ({ runProcess: mocks.run }))
@@ -51,11 +52,15 @@ describe('profile-state recovery launch', () => {
   it('preserves direct participation only for plain Node without an explicit Electron executable', () => {
     vi.stubEnv('ELECTRON_RUN_AS_NODE', undefined)
     vi.stubEnv('QUIRKY_APP_EXECUTABLE', undefined)
+    vi.stubEnv(PACKAGED_MAC_APP_EXECUTABLE_ENV, undefined)
     expect(canLaunchProfileStateRecovery()).toBe(false)
     vi.stubEnv('ELECTRON_RUN_AS_NODE', '1')
     expect(canLaunchProfileStateRecovery()).toBe(true)
     vi.stubEnv('ELECTRON_RUN_AS_NODE', undefined)
     vi.stubEnv('QUIRKY_APP_EXECUTABLE', '/explicit/Quirky')
+    expect(canLaunchProfileStateRecovery()).toBe(true)
+    vi.stubEnv('QUIRKY_APP_EXECUTABLE', undefined)
+    vi.stubEnv(PACKAGED_MAC_APP_EXECUTABLE_ENV, '/installed/Quirky')
     expect(canLaunchProfileStateRecovery()).toBe(true)
   })
 

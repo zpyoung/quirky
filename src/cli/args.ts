@@ -25,16 +25,15 @@ const GLOBAL_SWITCHES = new Set(LOCAL_COMMAND_FLAGS)
 export const BOOLEAN_FLAGS = CLI_BOOLEAN_FLAGS
 
 export const REPEATED_FLAG_SEPARATOR = '\u0000'
-const REPEATABLE_STRING_FLAGS = new Set(['label', 'skill'])
 
 function setFlagValue(
   flags: Map<string, string | boolean>,
   name: string,
   value: string,
-  repeatable: ReadonlySet<string>
+  repeatable: readonly string[] | undefined
 ): void {
   const existing = flags.get(name)
-  if (typeof existing === 'string' && repeatable.has(name)) {
+  if (typeof existing === 'string' && repeatable?.includes(name)) {
     flags.set(name, `${existing}${REPEATED_FLAG_SEPARATOR}${value}`)
     return
   }
@@ -117,10 +116,7 @@ export function parseArgs(
     i += 1
   }
 
-  const declared = specForPathPrefix(specs, commandPath)?.repeatableFlags
-  const repeatable = declared
-    ? new Set([...REPEATABLE_STRING_FLAGS, ...declared])
-    : REPEATABLE_STRING_FLAGS
+  const repeatable = specForPathPrefix(specs, commandPath)?.repeatableFlags
   const flags = new Map<string, string | boolean>()
   for (const [name, value] of flagEntries) {
     if (typeof value === 'string') {
@@ -213,7 +209,7 @@ export function normalizeCommandPositionals(specs: CommandSpec[], parsed: Parsed
       values.forEach((value, index) => {
         const name = providedPositionals[index]
         if (!parsed.flags.has(name)) {
-          setFlagValue(flags, name, value, new Set(spec.repeatableFlags ?? []))
+          setFlagValue(flags, name, value, spec.repeatableFlags)
         }
       })
       return { commandPath: spec.path, flags, positionalFlagConflicts }

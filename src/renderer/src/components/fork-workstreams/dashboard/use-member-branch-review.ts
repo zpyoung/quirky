@@ -6,9 +6,9 @@ import { isWindowVisible } from '@/lib/window-visibility-interval'
 import { resolveWorkspaceReview } from '@/components/sidebar/fork-workspace-review-filters/workspace-review-resolution'
 import { isWebClient } from '@/components/sidebar/worktree-card-model'
 import type { WorktreeCardPrDisplay } from '@/components/sidebar/worktree-card-pr-display'
-import { getHostedReviewCacheKey } from '@/store/slices/hosted-review-cache-identity'
+import { composeRepoCacheKey } from '../../../../../shared/github/github-cache-key'
 import { findIndexedWorktreeOwnerForHost } from '@/lib/worktree-runtime-owner-index'
-import { findRepoForHost } from '@/store/slices/repo-host-identity'
+import { repoMatchesHostIdentity } from '@/store/slices/repo-host-identity'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
@@ -105,7 +105,7 @@ export function resolveMemberCheckout(args: {
   }
   return {
     worktree,
-    repo: findRepoForHost(repos, worktree.repoId, { hostId }) ?? undefined
+    repo: repos.find((candidate) => repoMatchesHostIdentity(candidate, worktree.repoId, hostId))
   }
 }
 
@@ -124,15 +124,7 @@ function branchLookupFor({ worktree, repo }: MemberBranchTarget): BranchLookup |
   if (identity?.kind !== 'branch') {
     return null
   }
-  const cacheKey = getHostedReviewCacheKey(
-    repo.path,
-    identity.branchName,
-    null,
-    repo.id,
-    repo.connectionId,
-    repo.executionHostId,
-    true
-  )
+  const cacheKey = composeRepoCacheKey(getRepoExecutionHostId(repo), repo.id, identity.branchName)
   return { worktree, repo, branch: identity.branchName, cacheKey }
 }
 

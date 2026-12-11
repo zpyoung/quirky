@@ -57,6 +57,10 @@ export function prText(name: string) {
   return salvagedOptional(name, z.string())
 }
 
+export function prAttachmentImageUrls(name: string) {
+  return salvagedOptional(name, z.record(z.string().length(36), z.string().max(4096)))
+}
+
 /** A number member; non-finite reads as absent, the way `Number.isFinite` gated main's. */
 export function prCount(name: string) {
   return salvagedOptional(name, z.number().finite())
@@ -225,6 +229,7 @@ const prCommentSchema = z
     author: prText('author'),
     authorAvatarUrl: prText('authorAvatarUrl'),
     body: prText('body'),
+    attachmentImageUrls: prAttachmentImageUrls('attachmentImageUrls'),
     createdAt: prText('createdAt'),
     url: prText('url'),
     reactions: salvagedOptional('reactions', salvagingArray(reactionSchema)),
@@ -235,13 +240,33 @@ const prCommentSchema = z
     side: salvagedOptional('side', z.enum(['LEFT', 'RIGHT'])),
     line: prCount('line'),
     startLine: prCount('startLine'),
-    isBot: prFlag('isBot')
+    isBot: prFlag('isBot'),
+    anchor: salvagedOptional(
+      'anchor',
+      z.object({
+        commit: z.string().regex(/^[a-f0-9]{40}(?:[a-f0-9]{24})?$/i),
+        side: z.enum(['LEFT', 'RIGHT']),
+        startLine: z.number().int().positive(),
+        line: z.number().int().positive(),
+        rows: z
+          .array(
+            z.object({
+              before: z.number().int().nonnegative().nullable(),
+              after: z.number().int().nonnegative().nullable(),
+              text: z.string().max(512),
+              kind: z.enum(['removed', 'added', 'context'])
+            })
+          )
+          .max(160)
+      })
+    )
   })
   .transform((comment): PRComment => ({
     id: comment.id,
     author: comment.author ?? '',
     authorAvatarUrl: comment.authorAvatarUrl ?? '',
     body: comment.body ?? '',
+    ...(comment.attachmentImageUrls ? { attachmentImageUrls: comment.attachmentImageUrls } : {}),
     createdAt: comment.createdAt ?? '',
     url: comment.url ?? '',
     // An empty reaction list reads as absent, so the timeline renders no reaction row at all.
@@ -253,6 +278,7 @@ const prCommentSchema = z
     line: comment.line,
     startLine: comment.startLine,
     ...(comment.side ? { side: comment.side } : {}),
+    ...(comment.anchor ? { anchor: comment.anchor } : {}),
     isBot: comment.isBot
   }))
 

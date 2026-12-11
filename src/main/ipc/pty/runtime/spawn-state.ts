@@ -1,4 +1,5 @@
 import type { PtyRegistrationClaim } from '../../../runtime/runtime-terminal-state-records'
+import type { McpTerminalDelivery } from '../../../mcp-servers/mcp-terminal-delivery-record'
 import type { PaneSpawnOperation } from '../pane/pane-spawn-operation'
 import type { AgentLaunchRuntime } from '../../../../shared/agent-launch-runtime'
 import type { SpawnIntent } from '../../../../shared/host-spawn-admission'
@@ -52,6 +53,7 @@ export type RuntimePtySpawnState = {
   expectedWslDistro: string | null
   codexSelectionTarget: CodexAccountSelectionTarget
   launchCommand: string | undefined
+  mcpDelivery?: McpTerminalDelivery
   claudeAuth: ClaudeRuntimeAuthPreparation | null
   shouldPersistHostSessionBinding: boolean
   hostSessionBinding:

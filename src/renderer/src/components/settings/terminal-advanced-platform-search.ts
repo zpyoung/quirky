@@ -10,7 +10,7 @@ export const getTerminalLimitSearchEntry = createLocalizedCatalog(() => ({
   ),
   keywords: [
     ...translateSearchKeyword('settings.terminal.limit.keywordCapacity', 'capacity'),
-    'PTY'
+    translate('auto.components.settings.terminal.advanced.platform.search.56cb24541e', 'PTY')
   ]
 }))
 
