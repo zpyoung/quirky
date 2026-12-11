@@ -62,11 +62,13 @@ type Pending = {
   args: unknown[]
   expires: number
   gesture?: ExtensionActionGesture
+  webRequestRegistration?: string
 }
 const encoder = new TextEncoder()
 const PROOF_TTL = 3_000
 const EVENT_TTL = 10_000
 const MAX_PENDING = 16
+const WEB_REQUEST_WAKE_INTERVAL_MS = 30_000
 
 export class ExtensionWorkerEvents {
   private readonly scope: string
@@ -77,6 +79,7 @@ export class ExtensionWorkerEvents {
   private queue: Pending[] = []
   private starting = false
   private requests = new Map<ExtensionWebRequestEvent, CompiledWebRequestSubscription[]>()
+  private nextWebRequestWake = 0
 
   constructor(
     id: string,
@@ -178,6 +181,7 @@ export class ExtensionWorkerEvents {
       return new Response(null, { status: 403, headers })
     }
     const filters = new Map<ExtensionWebRequestEvent, CompiledWebRequestSubscription[]>()
+    const registrations = new Set<string>()
     const ids = new Set<number>()
     for (const request of webRequests ?? []) {
       if (
@@ -192,6 +196,7 @@ export class ExtensionWorkerEvents {
         return new Response(null, { status: 400, headers })
       }
       ids.add(request.id)
+      registrations.add(compiled.registrationKey)
       const group = filters.get(compiled.event)
       if (group) {
         group.push(compiled)
@@ -224,7 +229,11 @@ export class ExtensionWorkerEvents {
     this.closeChannel(this.channel?.version === proof.version)
     this.listeners = new Set(events)
     this.requests = filters
-    this.queue = this.queue.filter(({ event: pending }) => !pending.startsWith('webRequest.'))
+    this.queue = this.queue.filter(({ event: pending, webRequestRegistration }) =>
+      webRequestRegistration === undefined
+        ? !pending.startsWith('webRequest.')
+        : registrations.has(webRequestRegistration)
+    )
     if (!this.listeners.size) {
       this.queue = []
       return new Response(null, { status: 204, headers })
@@ -282,7 +291,10 @@ export class ExtensionWorkerEvents {
   }
 
   observes(event: ExtensionWebRequestEvent): boolean {
-    return this.channel !== undefined && this.requests.has(event)
+    return (
+      this.requests.has(event) &&
+      (this.channel !== undefined || this.starting || performance.now() >= this.nextWebRequestWake)
+    )
   }
 
   observe(
@@ -291,7 +303,7 @@ export class ExtensionWorkerEvents {
     tab: { id: number; windowId: number }
   ): void {
     const filters = this.requests.get(event)
-    if (!this.channel || !filters || !this.current() || details.webContentsId !== tab.id) {
+    if (!filters || !this.current() || details.webContentsId !== tab.id) {
       return
     }
     const url = extensionObservableNetworkUrl(details.url)
@@ -316,23 +328,39 @@ export class ExtensionWorkerEvents {
     for (const filter of filters) {
       const payload = webRequestDelivery(projected, url, tab.id, tab.windowId, filter)
       if (payload) {
-        this.emit(event, [payload, filter.id])
+        this.emit(event, [payload, filter.id], undefined, filter.registrationKey)
       }
     }
   }
 
-  emit(event: WorkerEvent, args: unknown[], gesture?: ExtensionActionGesture): boolean {
+  emit(
+    event: WorkerEvent,
+    args: unknown[],
+    gesture?: ExtensionActionGesture,
+    webRequestRegistration?: string
+  ): boolean {
     if (!this.current() || !this.listeners.has(event)) {
       return false
     }
+    if (webRequestRegistration !== undefined && !this.channel && !this.starting) {
+      const now = performance.now()
+      if (now < this.nextWebRequestWake) {
+        return false
+      }
+      this.nextWebRequestWake = now + WEB_REQUEST_WAKE_INTERVAL_MS
+    }
     if (this.queue.length >= MAX_PENDING) {
+      if (webRequestRegistration !== undefined) {
+        return false
+      }
       this.queue.shift()
     }
     this.queue.push({
       event,
       args,
       expires: Date.now() + EVENT_TTL,
-      gesture: event === 'action.onClicked' ? gesture : undefined
+      gesture: event === 'action.onClicked' ? gesture : undefined,
+      webRequestRegistration
     })
     this.flush()
     if (!this.channel && !this.starting) {

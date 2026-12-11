@@ -126,6 +126,7 @@ export function compileWebRequestSubscription(subscription: Subscription) {
   }
   return {
     id: subscription.id,
+    registrationKey: JSON.stringify(subscription),
     event: subscription.event,
     type: subscription.filter.types && new Set(subscription.filter.types),
     tabId: subscription.filter.tabId ?? -1,
