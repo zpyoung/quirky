@@ -469,6 +469,9 @@ The mock's neutral styling is only for review. The build uses STYLEGUIDE.md toke
   - **Run workflow… on an issue (SC-3).** The menu entry and its picker aren't mocked.
   - **"Change waiting for your review" (SC-42).** The review screen, with its diff, accept and reject, isn't mocked.
   - **The Cancel run dialog (SC-36).** The dialog that lists continuing work isn't mocked.
+  - **Archive and the Archived list (SC-48).** Not mocked.
+  - **"Needs attention" for a stuck step (SC-29).** The banner, Active-tab and Needs you states aren't mocked.
+  - **The stale-card rejection (SC-49).** Not mocked.
 
 ## Scope and non-goals
 
