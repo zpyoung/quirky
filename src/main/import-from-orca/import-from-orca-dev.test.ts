@@ -194,6 +194,24 @@ function buildSource(
   setSecretStore(quirkyStore)
 }
 
+function writeOrcaPartsMetadata(fixture: Fixture, revisionAhead: number): void {
+  const source = new Database(
+    join(fixture.sourceRoot, 'profiles', 'local-default', 'profile-state.db')
+  )
+  try {
+    source.exec(`CREATE TABLE profile_state_document_parts (domain TEXT, part_key TEXT, payload TEXT);
+      CREATE TABLE profile_state_document_parts_meta
+        (domain TEXT, revision INTEGER, legacy_revision INTEGER, content_hash TEXT);`)
+    source
+      .prepare(`INSERT INTO profile_state_document_parts_meta
+      SELECT domain, revision + ?, revision, content_hash FROM profile_state_documents
+      WHERE domain IN ('worktreeMeta', 'worktreeMetaByIdentity')`)
+      .run(revisionAhead)
+  } finally {
+    source.close()
+  }
+}
+
 function walk(directory: string): string[] {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
     const path = join(directory, entry.name)
@@ -270,15 +288,7 @@ describe('importFromOrcaDev', () => {
   it('SC-6: imports a full source with Orca parts tables and keeps automations paused', async () => {
     const fixture = makeFixture()
     buildSource(fixture, { withSecrets: true })
-    const source = new Database(
-      join(fixture.sourceRoot, 'profiles', 'local-default', 'profile-state.db')
-    )
-    try {
-      source.exec(`CREATE TABLE profile_state_document_parts (domain TEXT, part_key TEXT, payload TEXT);
-        CREATE TABLE profile_state_document_parts_meta (domain TEXT, legacy_revision INTEGER);`)
-    } finally {
-      source.close()
-    }
+    writeOrcaPartsMetadata(fixture, 0)
     const store = openStore(join(fixture.quirkyDir, 'profile'), 'local-default')
     expect(
       detectImportFromOrca({
@@ -329,6 +339,26 @@ describe('importFromOrcaDev', () => {
     expect(JSON.stringify(receipt)).not.toContain(COOKIE)
     expect(JSON.stringify(report)).not.toContain(COOKIE)
     store.freezeWrites()
+  })
+
+  it('refuses to import compatibility rows behind Orca’s committed parts', async () => {
+    const fixture = makeFixture()
+    buildSource(fixture)
+    writeOrcaPartsMetadata(fixture, 1)
+    const store = openStore(join(fixture.quirkyDir, 'profile'), 'local-default')
+    try {
+      const report = await runImport(fixture, store, 'first-run')
+      expect(report.ok).toBe(false)
+      expect(report.errors).toEqual([
+        expect.objectContaining({
+          code: 'SOURCE_INCOMPATIBLE',
+          message: expect.stringContaining('Quit Orca Dev cleanly')
+        })
+      ])
+      expect(store.getRepos()).toEqual([])
+    } finally {
+      store.freezeWrites()
+    }
   })
 
   it('secrets: round-trips a v10 value into Quirky sealing without writing plaintext', async () => {
