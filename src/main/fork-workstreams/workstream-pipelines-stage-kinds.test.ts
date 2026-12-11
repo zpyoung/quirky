@@ -34,7 +34,7 @@ const AT = '2026-12-11T00:00:00.000Z'
 let h: Harness
 
 beforeEach(() => {
-  h = createHarness()
+  h = createHarness({ liaisonEnabled: false })
 })
 
 afterEach(() => h.cleanup())
@@ -108,7 +108,7 @@ function memberOn(workspaceKey: Member['workspaceKey'], hostId: string): Member 
 }
 
 /** Review-stage ports that pass the entry gate and record the rounds the stage starts. */
-function reviewSeams(gateResult: GateRecord['result'] = 'passed') {
+function reviewSeams(gateResult: GateRecord['result'] = 'passed', dirty?: boolean) {
   const started: Parameters<ReviewStageDeps['startLensRound']>[1][] = []
   const gateRuns: string[] = []
   const seams: ReviewStageDeps = {
@@ -119,7 +119,7 @@ function reviewSeams(gateResult: GateRecord['result'] = 'passed') {
         cacheUpdates: {}
       }
     },
-    cleanTreeHash: async () => null,
+    cleanTreeHash: async () => (dirty ? null : 'tree_clean'),
     readMergeBase: async () => 'merge_base_sha',
     startLensRound: async (_ctx, input) => {
       started.push(input)
@@ -266,6 +266,19 @@ describe('task-graph passes', () => {
 
     expect(rig.worker.dispatchedIds()).toEqual(['A#1'])
     expect(statusOf(h, 'A')).toBe('running')
+  })
+
+  it('holds a review stage with no gate or round while a changed member is dirty', async () => {
+    h.library.sdd = entryOf([reviewStage()])
+    const review = reviewSeams('passed', true)
+    h.setStageKindSeams({ review: review.seams })
+
+    await h.pipelines.apply(WS_ID, { pipelineId: 'sdd' }, USER_CALLER)
+
+    expect(review.gateRuns).toEqual([])
+    expect(review.started).toEqual([])
+    expect(h.getWorkstream().pipelineRun?.stages['review']?.review?.entryGate ?? null).toBeNull()
+    expect(orchestratorSignals().map((signal) => signal.kind)).toContain('stage-gate-failed')
   })
 
   it('audits and merges a worker whose session went idle while still alive', async () => {
