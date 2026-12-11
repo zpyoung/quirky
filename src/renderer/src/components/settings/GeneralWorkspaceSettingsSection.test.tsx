@@ -6,8 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { within } from '@testing-library/react'
 import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
 import { invalidateRuntimeHostSettings } from '@/runtime/runtime-client-events'
-import { RuntimeClientSettingsController } from '../../../../main/runtime/runtime-client-settings'
-import { publishWorkspaceViewChanges } from '../../../../main/runtime/runtime-workspace-view-change-events'
+import { projectHostOwnedSettings } from '../../../../shared/host-owned-settings'
 import type { PublicKnownRuntimeEnvironment } from '../../../../shared/runtime-environments'
 import { getDefaultSettings } from '../../../../shared/constants'
 import { GeneralWorkspaceSettingsSection } from './GeneralWorkspaceSettingsSection'
@@ -199,32 +198,7 @@ describe('GeneralWorkspaceSettingsSection external visibility', () => {
 
 it('refreshes Nest Workspaces in the open pane only when its disposable owner changes it', async () => {
   function createOwner(id: string, nestWorkspaces: boolean) {
-    const settings = { ...getDefaultSettings('/scratch'), nestWorkspaces }
-    const listeners = new Set<(patch: Partial<GlobalSettings>, settings: GlobalSettings) => void>()
-    const store = {
-      getSettings: () => settings,
-      updateSettings: (patch: Partial<GlobalSettings>) => {
-        Object.assign(settings, patch)
-        for (const listener of listeners) {
-          listener(patch, settings)
-        }
-        return settings
-      },
-      onSettingsChanged: (
-        listener: (patch: Partial<GlobalSettings>, settings: GlobalSettings) => void
-      ) => {
-        listeners.add(listener)
-        return () => {
-          listeners.delete(listener)
-        }
-      }
-    }
-    const controller = new RuntimeClientSettingsController(store)
-    publishWorkspaceViewChanges(store, (event) => {
-      if (event.type === 'hostOwnedSettingsChanged') {
-        invalidateRuntimeHostSettings(id)
-      }
-    })
+    const settings = projectHostOwnedSettings({ nestWorkspaces })
     mocks.state.runtimeEnvironments.push({
       id,
       name: id,
@@ -237,7 +211,14 @@ it('refreshes Nest Workspaces in the open pane only when its disposable owner ch
       ],
       preferredEndpointId: 'scratch'
     })
-    return { id, controller }
+    return {
+      id,
+      read: () => ({ ...settings }),
+      setNesting: (next: boolean) => {
+        settings.nestWorkspaces = next
+        invalidateRuntimeHostSettings(id)
+      }
+    }
   }
   const build = createOwner('scratch-build', false)
   const review = createOwner('scratch-review', true)
@@ -251,7 +232,7 @@ it('refreshes Nest Workspaces in the open pane only when its disposable owner ch
       throw new Error('Unknown scratch owner')
     }
     reads.push(owner.id)
-    return { settings: owner.controller.get() }
+    return { settings: owner.read() }
   })
   const localSettings = { ...getDefaultSettings('/scratch/viewer'), nestWorkspaces: true }
   const updateLocal = vi.fn()
@@ -275,13 +256,13 @@ it('refreshes Nest Workspaces in the open pane only when its disposable owner ch
   expect(openSwitch.getAttribute('aria-checked')).toBe('false')
 
   await act(async () => {
-    await review.controller.update({ nestWorkspaces: false })
+    review.setNesting(false)
   })
   expect(toggle().getAttribute('aria-checked')).toBe('false')
   expect(reads).toEqual([build.id])
 
   await act(async () => {
-    await build.controller.update({ nestWorkspaces: true })
+    build.setNesting(true)
   })
   expect(toggle()).toBe(openSwitch)
   expect(openSwitch.getAttribute('aria-checked')).toBe('true')

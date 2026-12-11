@@ -12,11 +12,7 @@ if (!subscribeMethod || !isStreamingMethod(subscribeMethod)) {
   throw new Error('runtime.clientEvents.subscribe must be registered as a streaming method')
 }
 
-function makeRuntime(): {
-  runtime: QuirkyRuntimeService
-  onClientEvent: ReturnType<typeof vi.fn>
-  cleanups: (() => void)[]
-} {
+function makeRuntime() {
   const cleanups: (() => void)[] = []
   const onClientEvent = vi.fn(
     (
@@ -66,4 +62,28 @@ describe('runtime.clientEvents.subscribe', () => {
     cleanups.forEach((cleanup) => cleanup())
     await done
   })
+
+  it.each(['runtime', 'mobile'] as const)(
+    'sends the scoped preference invalidation only to the existing desktop stream (%s)',
+    async (clientKind) => {
+      const { runtime, onClientEvent, cleanups } = makeRuntime()
+      const emit = vi.fn()
+      const done = subscribeMethod.handler(
+        subscribeMethod.params?.parse(undefined),
+        { runtime, connectionId: 'scratch', clientKind } as RpcContext,
+        emit
+      )
+      try {
+        onClientEvent.mock.calls[0]?.[0]({ type: 'hostOwnedSettingsChanged' })
+        onClientEvent.mock.calls[0]?.[0]({ type: 'workspaceViewChanged' })
+        expect(emit.mock.calls.slice(1)).toEqual([
+          ...(clientKind === 'runtime' ? [[{ type: 'hostOwnedSettingsChanged' }]] : []),
+          [{ type: 'workspaceViewChanged' }]
+        ])
+      } finally {
+        cleanups.forEach((cleanup) => cleanup())
+        await done
+      }
+    }
+  )
 })

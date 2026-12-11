@@ -277,6 +277,7 @@ jobs:
         run: >-
           pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose
           src/main/runtime/runtime-workspace-view-change-events.test.ts
+          src/main/runtime/rpc/methods/client-events.test.ts
           src/main/runtime/rpc/methods/client-ui.test.ts
           src/renderer/src/runtime/runtime-client-events.test.ts
           src/renderer/src/hooks/ipc-events/runtime-client-ipc-bridge-ownership.test.ts
@@ -293,6 +294,7 @@ jobs:
             src/main/runtime/runtime-workspace-view-change-events.ts
             src/main/runtime/runtime-workspace-view-change-events.test.ts
             src/main/runtime/rpc/methods/client-events.ts
+            src/main/runtime/rpc/methods/client-events.test.ts
             src/main/runtime/rpc/methods/client-ui.test.ts
             src/renderer/src/runtime/runtime-client-events.ts
             src/renderer/src/runtime/runtime-client-events.test.ts
