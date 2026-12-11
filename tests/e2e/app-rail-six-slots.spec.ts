@@ -4,6 +4,7 @@ import type { ElectronApplication, Page, TestInfo } from '@stablyai/playwright-t
 import { getQuirkyProfileDirectory } from '../../src/main/quirky-profiles/profile-storage-paths'
 import type { LoopSnapshot } from '../../src/shared/fork-loops/loop-types'
 import { LOCAL_ARTIFACT_CHANNELS } from '../../src/shared/local-artifacts'
+import { parseCssRgbColor, type RgbaColor } from '../../src/shared/terminal-title-contrast'
 import { expect, test } from './helpers/quirky-app'
 import {
   getActiveWorktreeId,
@@ -33,9 +34,43 @@ async function reset(page: Page): Promise<void> {
   await expect(page.getByRole('menuitem', { name: 'Reset layout', exact: true })).not.toBeVisible()
 }
 
-async function capture(page: Page, testInfo: TestInfo, name: string): Promise<void> {
+async function capture(
+  page: Page,
+  testInfo: TestInfo,
+  name: string,
+  pixel?: { x: number; y: number; color: RgbaColor }
+): Promise<void> {
   const cdp = await page.context().newCDPSession(page)
   try {
+    if (pixel) {
+      await expect
+        .poll(
+          async () => {
+            const { data } = await cdp.send('Page.captureScreenshot', {
+              format: 'png',
+              clip: { x: pixel.x, y: pixel.y, width: 1, height: 1, scale: 1 }
+            })
+            const [r, g, b] = await page.evaluate(async (png) => {
+              const bytes = Uint8Array.from(atob(png), (character) => character.charCodeAt(0))
+              const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }))
+              const context = new OffscreenCanvas(1, 1).getContext('2d')
+              if (!context) {
+                throw new Error('Unable to sample the captured frame')
+              }
+              context.drawImage(bitmap, 0, 0)
+              bitmap.close()
+              return Array.from(context.getImageData(0, 0, 1, 1).data)
+            }, data)
+            return Math.max(
+              Math.abs(r - pixel.color.r),
+              Math.abs(g - pixel.color.g),
+              Math.abs(b - pixel.color.b)
+            )
+          },
+          { message: 'The recovered plugin must paint in the host screenshot' }
+        )
+        .toBeLessThanOrEqual(2)
+    }
     const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' })
     const screenshot = testInfo.outputPath('rail-screenshots', `${name}.png`)
     await mkdir(path.dirname(screenshot), { recursive: true })
@@ -473,7 +508,10 @@ test('captures plugin panel loading, failure and recovery', async ({
 
   const source = testInfo.outputPath('rail-panel-fixture')
   await mkdir(source, { recursive: true })
-  await writeFile(path.join(source, 'panel.html'), '<h1>Rail fixture ready</h1>')
+  await writeFile(
+    path.join(source, 'panel.html'),
+    '<h1 style="margin:0;padding:12px;background:var(--primary);color:var(--primary-foreground)">Rail fixture ready</h1>'
+  )
   await writeFile(
     path.join(source, 'quirky-plugin.json'),
     JSON.stringify({
@@ -516,12 +554,22 @@ test('captures plugin panel loading, failure and recovery', async ({
   await expect(dock.getByRole('alert')).toHaveText('The plugin panel could not be loaded.')
   await capture(page, testInfo, 'plugin-panel-error')
   await dock.getByRole('button', { name: 'Reload', exact: true }).click()
-  await expect(
-    dock.frameLocator(`iframe[title="${panel.title}"]`).getByRole('heading', {
-      name: 'Rail fixture ready'
-    })
-  ).toBeVisible()
-  await capture(page, testInfo, 'plugin-panel-reloaded')
+  const heading = dock.frameLocator(`iframe[title="${panel.title}"]`).getByRole('heading', {
+    name: 'Rail fixture ready'
+  })
+  await expect(heading).toBeVisible()
+  const bounds = await heading.boundingBox()
+  const color = parseCssRgbColor(
+    await heading.evaluate((node) => getComputedStyle(node).backgroundColor)
+  )
+  if (!bounds || !color || color.a !== 1) {
+    throw new Error('The recovered plugin heading did not expose its opaque fixture color')
+  }
+  await capture(page, testInfo, 'plugin-panel-reloaded', {
+    x: bounds.x + 4,
+    y: bounds.y + 4,
+    color
+  })
 })
 
 test.describe('new profile', () => {
