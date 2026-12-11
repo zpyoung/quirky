@@ -205,8 +205,14 @@ test('a first-message ping stays outside the turns and a historical reply keeps 
     existsSync(claudeStub.launchLog)
       ? readFileSync(claudeStub.launchLog, 'utf8')
           .split('\n')
-          .filter((line) => line.includes(`"${originProviderId}"`))
+          .filter(Boolean)
           .map((line) => z.object({ args: z.array(z.string()) }).parse(JSON.parse(line)).args)
+          .filter(
+            (args) =>
+              args.includes(originProviderId) ||
+              args.includes(`--session-id=${originProviderId}`) ||
+              args.includes(`--resume=${originProviderId}`)
+          )
       : []
   const describeOrigin = async () =>
     (await handles()).find((row) => row.kind === 'structured' && row.sessionId === originalChat)
@@ -249,6 +255,7 @@ test('a first-message ping stays outside the turns and a historical reply keeps 
   await expect(rewind).toHaveCount(0)
   expect(originLaunches()).toEqual([])
   expect(unrelated.agent.readStdin()).toBe(unrelatedBefore)
+  await expect.poll(() => primary.agent.readStdin().slice(initialBytes.length)).toContain(PASTE_END)
   const primaryBefore = primary.agent.readStdin()
   const firstFrame = primaryBefore.slice(initialBytes.length)
   expect(firstFrame.startsWith(PASTE_BEGIN)).toBe(true)
