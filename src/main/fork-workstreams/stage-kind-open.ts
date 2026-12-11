@@ -22,7 +22,9 @@ export function stageOpenedNote(stage: PipelineStage): string {
   if (stage.kind !== 'task-graph') {
     return ''
   }
-  return ` (instructions: ${oneLine(stage.prompt, INSTRUCTIONS_MAX)}) - submit the task graph with "quirky workstream stage tasks submit"`
+  const instructions =
+    stage.prompt === null ? '' : ` (instructions: ${oneLine(stage.prompt, INSTRUCTIONS_MAX)})`
+  return `${instructions} - submit the task graph with "quirky workstream stage tasks submit"`
 }
 
 /** Opens a Review stage, or re-runs its entry gate while no round exists; one run at a time. */
