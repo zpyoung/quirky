@@ -30,7 +30,8 @@ on:
             mobile-ask-render,
             mobile-badge-accounting,
             needs-you-claude-elicitation,
-            native-chat-ask-dock
+            native-chat-ask-dock,
+            coordinator-ask-routing
           ]
         default: contracts
 permissions:
@@ -49,6 +50,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+          fetch-depth: 0
       - run: git rev-parse HEAD
       - uses: ./.github/actions/install-node-dependencies
         with:
@@ -64,6 +66,18 @@ jobs:
         run: >-
           pnpm exec vitest run --config config/vitest.config.ts --project node
           src/main/runtime/rpc/methods/fork-ask-question-tool/ask.test.ts
+      - name: Verify the mobile ask stream and older host projection
+        if: inputs.diagnostics == 'mobile-ask-render'
+        working-directory: mobile
+        run: >-
+          pnpm exec vitest run
+          src/ask/ask-registry-state.test.ts
+          src/needs-you/older-host-asks.test.ts
+      - name: Lint and typecheck the named mobile projection fixture
+        if: inputs.diagnostics == 'mobile-ask-render'
+        run: |
+          pnpm lint:files -- mobile/src/ask/ask-registry-state.test.ts
+          pnpm typecheck:files -- mobile/src/ask/ask-registry-state.test.ts
       - name: Render and answer the mobile session ask in Chrome
         if: inputs.diagnostics == 'mobile-ask-render'
         run: |
@@ -148,6 +162,37 @@ jobs:
             src/main/runtime/rpc/methods/fork-ask-question-tool/ask.ts
             src/main/runtime/rpc/methods/fork-ask-question-tool/ask.test.ts
             tests/e2e/native-chat-ask-dock.spec.ts
+          )
+          pnpm lint:files -- "${files[@]}"
+          pnpm typecheck:files -- "${files[@]}"
+
+  coordinator-ask-routing:
+    if: inputs.diagnostics == 'coordinator-ask-routing'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: git rev-parse HEAD
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+      - run: pnpm run build:packages
+      - name: Check scoped registration, handoff, and desktop projection
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts
+          src/main/runtime/rpc/methods/fork-ask-question-tool/ask.test.ts
+          src/main/runtime/rpc/methods/fork-ask-question-tool/ask-handoff.test.ts
+          src/main/runtime/rpc/methods/fork-ask-question-tool/ask-forced-handoff.test.ts
+          src/main/runtime/rpc/methods/fork-ask-question-tool/ask-subscribe.test.ts
+          src/renderer/src/store/slices/fork-ask-question-tool/asks.test.ts
+      - name: Lint and typecheck the named coordinator routing files
+        run: |
+          files=(
+            src/renderer/src/store/slices/fork-ask-question-tool/asks.test.ts
+            tests/e2e/coordinator-ask-routing.spec.ts
           )
           pnpm lint:files -- "${files[@]}"
           pnpm typecheck:files -- "${files[@]}"

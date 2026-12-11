@@ -104,13 +104,14 @@ describe('asks slice', () => {
     expect(store.getState().askWatermark).toEqual({ seq: 5, epoch: 'epoch-a' })
   })
 
-  it('shows desktop asks but hides asks routed to the coordinator', async () => {
+  it('keeps direct and older local asks, without rendering coordinator handoffs or losing the cursor', async () => {
     stubSnapshotResult({
       asks: [
         makeEvent({ paneKey: null, origin: 'handoff', askId: 'snapshot-handoff' }),
-        makeEvent({ paneKey: null, origin: 'cli', askId: 'desktop', seq: 2 })
+        makeEvent({ paneKey: null, origin: 'cli', askId: 'desktop', seq: 2 }),
+        makeEvent({ paneKey: null, askId: 'older-local', seq: 3 })
       ],
-      seq: 2,
+      seq: 3,
       epoch: 'epoch-a'
     })
     const store = createSliceStore()
@@ -119,7 +120,7 @@ describe('asks slice', () => {
     store
       .getState()
       .applyAskRegistryEvent(
-        makeEvent({ paneKey: null, origin: 'handoff', askId: 'live-handoff', seq: 3 })
+        makeEvent({ paneKey: null, origin: 'handoff', askId: 'live-handoff', seq: 4 })
       )
     store.getState().applyAskRegistryEvent(
       makeEvent({
@@ -127,12 +128,15 @@ describe('asks slice', () => {
         origin: 'handoff',
         askId: 'live-handoff',
         status: 'answered',
-        seq: 4
+        seq: 5
       })
     )
 
-    expect(store.getState().globalAsks.map(({ askId }) => askId)).toEqual(['desktop'])
-    expect(store.getState().askWatermark).toEqual({ seq: 4, epoch: 'epoch-a' })
+    expect(store.getState().globalAsks.map(({ askId }) => askId)).toEqual([
+      'desktop',
+      'older-local'
+    ])
+    expect(store.getState().askWatermark).toEqual({ seq: 5, epoch: 'epoch-a' })
   })
 
   it('buffers events that arrive before hydration resolves, then applies them in order', async () => {

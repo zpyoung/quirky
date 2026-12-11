@@ -103,13 +103,41 @@ describe('ask registry state', () => {
     ])
   })
 
-  it('drops no-pane handoff asks, and no-pane asks from a host that sends no origin', () => {
+  it('projects pane-less asks only with explicit user origin and a proven workspace', () => {
     const state = apply(
       EMPTY_ASK_REGISTRY_STATE,
-      { type: 'event', event: event({ askId: 'h1', paneKey: null, origin: 'handoff' }) },
-      { type: 'event', event: event({ askId: 'u1', seq: 2, paneKey: null }) }
+      { type: 'snapshot', event: event({ askId: 'legacy-pane' }) },
+      { type: 'snapshot', event: event({ askId: 'legacy-global', seq: 2, paneKey: null }) },
+      {
+        type: 'snapshot',
+        event: event({ askId: 'handoff', seq: 3, paneKey: null, origin: 'handoff' })
+      },
+      { type: 'snapshot', event: event({ askId: 'direct', seq: 4, paneKey: null, origin: 'cli' }) },
+      { type: 'watermark', seq: 4, epoch: 'e1' },
+      {
+        type: 'event',
+        event: event({ askId: 'live-handoff', seq: 5, paneKey: null, origin: 'handoff' })
+      },
+      {
+        type: 'event',
+        event: event({
+          askId: 'other-worktree',
+          seq: 6,
+          worktreeId: 'wt-2',
+          paneKey: null,
+          origin: 'cli'
+        })
+      }
     )
-    expect(state.asks.size).toBe(0)
+    expect([...state.asks.keys()]).toEqual(['legacy-pane', 'direct', 'other-worktree'])
+    expect(currentLiveAsksForWorktree(state, 'wt-1').map(({ askId }) => askId)).toEqual([
+      'legacy-pane',
+      'direct'
+    ])
+    expect(currentLiveAsksForWorktree(state, 'wt-2').map(({ askId }) => askId)).toEqual([
+      'other-worktree'
+    ])
+    expect(state.cursor).toEqual({ seq: 6, epoch: 'e1' })
   })
 
   it('drops an ask whose spec the shared validator rejects', () => {
