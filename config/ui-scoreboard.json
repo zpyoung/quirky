@@ -31,6 +31,13 @@
       "runId": 48871813128,
       "specs": ["tests/e2e/paired-client-hosted-browser.spec.ts"],
       "artifacts": ["blank-browser-address-focus"]
+    },
+    {
+      "id": "paired-browser-tab-menu",
+      "sourceSha": "181897f3adce281b9b0fd5493bcd57233d064256",
+      "runId": 48888997016,
+      "specs": ["tests/e2e/paired-browser-tab-menu.spec.ts"],
+      "artifacts": ["paired-browser-tab-menu"]
     }
   ]
 }
