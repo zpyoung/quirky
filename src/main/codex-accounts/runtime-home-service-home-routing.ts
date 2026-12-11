@@ -19,6 +19,10 @@ import { syncLegacySharedCodexConfigForRetainedPanes } from './legacy-shared-con
 import type { CodexManagedAccount } from '../../shared/managed-account-types'
 import type { CodexRateLimitHomeResolution } from './runtime-home-service-types'
 import { CodexRuntimeHomeManagedHome } from './runtime-home-service-managed-home'
+import {
+  assertCodexFileCredentialStore,
+  canUseCodexFileCredentialStore
+} from './managed-codex-credential-store'
 
 export abstract class CodexRuntimeHomeRouting extends CodexRuntimeHomeManagedHome {
   getHostCodexHomePathsForSessionDiscovery(): string[] {
@@ -72,6 +76,7 @@ export abstract class CodexRuntimeHomeRouting extends CodexRuntimeHomeManagedHom
       this.clearSelfContainedManagedSelection(selfContainedAccount)
       return null
     }
+    assertCodexFileCredentialStore(resolved.homePath)
     return resolved.homePath
   }
 
@@ -80,7 +85,7 @@ export abstract class CodexRuntimeHomeRouting extends CodexRuntimeHomeManagedHom
     account: CodexManagedAccount
   ): { kind: 'ready'; homePath: string } | { kind: 'skip' } {
     const resolved = this.resolveSelfContainedManagedHome(account)
-    return resolved.kind === 'owned'
+    return resolved.kind === 'owned' && canUseCodexFileCredentialStore(resolved.homePath)
       ? { kind: 'ready', homePath: resolved.homePath }
       : { kind: 'skip' }
   }
@@ -172,7 +177,9 @@ export abstract class CodexRuntimeHomeRouting extends CodexRuntimeHomeManagedHom
       if (resolved.kind === 'owned') {
         // Why: the quota fetch reads the account's own auth.json in place; no
         // shared-home hot-swap or per-poll resource relink (that is launch prep).
-        return { kind: 'ready', codexHomePath: resolved.homePath }
+        return canUseCodexFileCredentialStore(resolved.homePath)
+          ? { kind: 'ready', codexHomePath: resolved.homePath }
+          : { kind: 'skip' }
       }
       if (resolved.kind === 'indeterminate') {
         // Why: returning null here would NOT skip — the fetcher maps null to

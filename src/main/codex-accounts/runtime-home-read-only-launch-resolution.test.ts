@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../config/scripts/vitest-host-ports-setup'
-import { realpathSync, writeFileSync } from 'node:fs'
+import { readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import type * as NodeFs from 'node:fs'
 import { join } from 'node:path'
 import { createSettings } from './runtime-home-settings-test-fixtures'
@@ -193,6 +193,32 @@ describe('resolveHostCodexHomePathForLaunchReadOnly', () => {
     expect(service.prepareForCodexLaunch()).toBe(readOnlyHome)
     expect(sideEffects.syncResources).toHaveBeenCalled()
     expect(sideEffects.accountBridge).toHaveBeenCalled()
+  })
+
+  it('keeps existing non-file sign-in settings intact and refuses file-account operations', async () => {
+    const homePath = createManagedAuth(
+      testState.userDataDir,
+      'account-1',
+      createCodexAuthJson('user@example.com', 'acct-1', 'refresh-1')
+    )
+    const { service, store, sideEffects } = await createServiceWithSpies(
+      managedAccountSettings(homePath)
+    )
+    const configPath = join(homePath, 'config.toml')
+    const config = 'cli_auth_credentials_store = "keyring"\n'
+    writeFileSync(configPath, config)
+
+    expect(() => service.resolveHostCodexHomePathForLaunchReadOnly()).toThrow(
+      'require file-backed sign-in'
+    )
+    expect(() => service.prepareForCodexLaunch()).toThrow('require file-backed sign-in')
+    expect(() => service.resolveSelectedHostAccountCodexHomePathForResume()).toThrow(
+      'require file-backed sign-in'
+    )
+    expect(service.prepareForRateLimitFetch()).toEqual({ kind: 'skip' })
+    expect(store.getSettings().activeCodexManagedAccountId).toBe('account-1')
+    expect(readFileSync(configPath, 'utf-8')).toBe(config)
+    expectNoSideEffects(sideEffects, store)
   })
 
   it('system-default real home: answers null (real ~/.codex) with zero side effects, matching launch prep', async () => {

@@ -171,29 +171,41 @@ describe('CodexAccountService.addAccountFromHome', () => {
     }
   })
 
-  it('rejects when the source home has no auth.json', async () => {
-    vi.doMock('../codex-cli/command', () => ({ resolveCodexCommand: () => 'codex' }))
-    const sourceHome = mkdtempSync(join(tmpdir(), 'quirky-codex-source-empty-'))
+  it.each(['missing auth.json', 'stale file beside the keyring setting'])(
+    'refuses import with %s',
+    async (source) => {
+      vi.doMock('../codex-cli/command', () => ({ resolveCodexCommand: () => 'codex' }))
+      const sourceHome = mkdtempSync(join(tmpdir(), 'quirky-codex-source-empty-'))
 
-    try {
-      const settings = createSettings()
-      const store = createStore(settings)
-      const rateLimits = createRateLimits()
-      const runtimeHome = createRuntimeHome()
-      const { CodexAccountService } = await import('./service')
-      const service = new CodexAccountService(
-        store as never,
-        rateLimits as never,
-        runtimeHome as never
-      )
+      try {
+        if (source === 'stale file beside the keyring setting') {
+          writeFileSync(join(sourceHome, 'config.toml'), 'cli_auth_credentials_store = "keyring"\n')
+          writeFileSync(
+            join(sourceHome, 'auth.json'),
+            createCodexAuthJson('saved@example.test', 'old-account', 'unused')
+          )
+        }
+        const settings = createSettings()
+        const store = createStore(settings)
+        const rateLimits = createRateLimits()
+        const runtimeHome = createRuntimeHome()
+        const { CodexAccountService } = await import('./service')
+        const service = new CodexAccountService(
+          store as never,
+          rateLimits as never,
+          runtimeHome as never
+        )
 
-      await expect(service.addAccountFromHome(sourceHome)).rejects.toThrow(
-        /No Codex credentials found/
-      )
-      expect(store.getSettings().codexManagedAccounts).toHaveLength(0)
-    } finally {
-      rmSync(sourceHome, { recursive: true, force: true })
-      vi.doUnmock('../codex-cli/command')
+        await expect(service.addAccountFromHome(sourceHome)).rejects.toThrow(
+          source === 'missing auth.json'
+            ? /No Codex credentials found/
+            : /require file-backed sign-in/
+        )
+        expect(store.getSettings().codexManagedAccounts).toHaveLength(0)
+      } finally {
+        rmSync(sourceHome, { recursive: true, force: true })
+        vi.doUnmock('../codex-cli/command')
+      }
     }
-  })
+  )
 })

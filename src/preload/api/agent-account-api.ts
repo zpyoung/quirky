@@ -22,7 +22,7 @@ export type CodexAccountsApi = {
     /** Local-only: activate the re-authed account when its runtime lane had no selection. */
     activateIfSelectionWasEmpty?: boolean
   }) => Promise<CodexRateLimitAccountsState>
-  remove: (args: { accountId: string }) => Promise<CodexRateLimitAccountsState>
+  detach: (args: { accountId: string }) => Promise<CodexRateLimitAccountsState>
   select: (args: {
     accountId: string | null
     runtime?: 'host' | 'wsl'

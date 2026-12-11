@@ -175,7 +175,7 @@ export const ACCOUNT_METHODS = [
     handler: async (params, { runtime }) => runtime.removeClaudeAccount(params.accountId)
   }),
   defineMethod({
-    name: 'accounts.removeCodex',
+    name: 'accounts.detachCodex',
     permission: 'accounts-admin',
     params: RemoveAccountParams,
     handler: async (params, { runtime }) => runtime.removeCodexAccount(params.accountId)

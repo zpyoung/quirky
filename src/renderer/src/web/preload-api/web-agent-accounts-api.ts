@@ -155,9 +155,9 @@ export function createCodexAccountsApi(): PreloadApi['codexAccounts'] {
     getPendingLoginUrl: () => Promise.resolve(null),
     onPendingLoginUrlChanged: () => () => {},
     reauthenticate: rejectHostOnlySignIn,
-    remove: ({ accountId }) =>
+    detach: ({ accountId }) =>
       callRuntimeResult<CodexRateLimitAccountsState>(
-        'accounts.removeCodex',
+        'accounts.detachCodex',
         { accountId },
         ACCOUNT_MUTATION_TIMEOUT_MS
       ),

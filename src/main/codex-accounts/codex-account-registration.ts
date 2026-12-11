@@ -17,6 +17,10 @@ import type { CodexConfigMirror } from './codex-config-mirror'
 import type { CodexManagedHomeLifecycle } from './codex-managed-home-lifecycle'
 import type { CodexManagedHomePath } from './codex-managed-home-path'
 import {
+  assertCodexFileCredentialStore,
+  assertCodexFileCredentialStoreConfig
+} from './managed-codex-credential-store'
+import {
   getCodexSelectionTargetForAccount,
   getSelectedCodexAccountIdForTarget,
   normalizeCodexRuntimeSelection,
@@ -94,7 +98,7 @@ export class CodexAccountRegistration {
     const activateAfterLogin =
       options?.activateIfSelectionWasEmpty === true && selectedAccountId === null
 
-    this.dependencies.configMirror.safeSyncIntoManagedHome(managedHomePath, undefined, account.id)
+    this.prepareManagedHomeForLogin(managedHomePath, account.id)
     await this.dependencies.login(managedHomePath)
     const identity = this.dependencies.readIdentityFromHome(managedHomePath, account.id)
     if (!identity.email) {
@@ -139,11 +143,15 @@ export class CodexAccountRegistration {
   private prepareManagedHomeForLogin(managedHomePath: string, accountId: string): void {
     const canonicalConfig = this.dependencies.configMirror.readForManagedHome(managedHomePath)
     this.dependencies.configMirror.assertOAuthAccountAddAllowed(canonicalConfig)
+    if (canonicalConfig) {
+      assertCodexFileCredentialStoreConfig(canonicalConfig.contents)
+    }
     this.dependencies.configMirror.safeSyncIntoManagedHome(
       managedHomePath,
       canonicalConfig,
       accountId
     )
+    assertCodexFileCredentialStore(managedHomePath)
   }
 
   private async persistCapturedAccount(

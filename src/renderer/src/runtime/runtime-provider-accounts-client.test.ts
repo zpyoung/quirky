@@ -105,7 +105,7 @@ beforeEach(() => {
       codexAccounts: {
         list: codexListLocal,
         select: codexSelectLocal,
-        remove: codexRemoveLocal
+        detach: codexRemoveLocal
       }
     }
   })
@@ -450,7 +450,7 @@ describe('provider account mutations', () => {
     expect(methods).toEqual([
       'accounts.selectCodex',
       'accounts.selectClaude',
-      'accounts.removeCodex',
+      'accounts.detachCodex',
       'accounts.removeClaude'
     ])
     expect(runtimeEnvironmentCall.mock.calls[0]?.[0]).toMatchObject({
@@ -463,5 +463,20 @@ describe('provider account mutations', () => {
     expect(claudeSelectLocal).not.toHaveBeenCalled()
     expect(codexRemoveLocal).not.toHaveBeenCalled()
     expect(claudeRemoveLocal).not.toHaveBeenCalled()
+  })
+
+  it('does not fall back to destructive removal when the owning host predates detachment', async () => {
+    runtimeEnvironmentCall.mockReturnValue({
+      id: 'call',
+      ok: false,
+      error: { code: 'method_not_found', message: 'Unknown method' }
+    })
+    await expect(removeCodexProviderAccount(REMOTE, 'server-codex-1')).rejects.toThrow(
+      'Unknown method'
+    )
+    expect(runtimeEnvironmentCall.mock.calls.map(([call]) => call.method)).toEqual([
+      'accounts.detachCodex'
+    ])
+    expect(codexRemoveLocal).not.toHaveBeenCalled()
   })
 })

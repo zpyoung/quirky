@@ -50,7 +50,7 @@ export function registerCodexAccountHandlers(
         activateIfSelectionWasEmpty: args.activateIfSelectionWasEmpty === true
       })
   )
-  ipcMain.handle('codexAccounts:remove', (_event, args: { accountId: string }) =>
+  ipcMain.handle('codexAccounts:detach', (_event, args: { accountId: string }) =>
     codexAccounts.removeAccount(args.accountId)
   )
   ipcMain.handle(

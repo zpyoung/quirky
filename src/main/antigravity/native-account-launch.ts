@@ -1,4 +1,3 @@
-import { existsSync } from 'node:fs'
 import { getAppEnvironment } from '../../shared/app-environment'
 import { recognizeAgentProcessFromCommandLine } from '../../shared/agent-process-recognition'
 import { usesAntigravityHostCredentialAuthority } from './native-credential-backend'
@@ -24,9 +23,6 @@ export async function prepareAntigravityAccountForLaunch(args: {
     return
   }
   const path = getAntigravityAccountVaultPath()
-  if (!existsSync(path)) {
-    return
-  }
   if (!createEncryptedAntigravityAccountStore(path).read().selectedAccountId) {
     return
   }

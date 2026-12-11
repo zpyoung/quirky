@@ -1,11 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { existsSync } from 'node:fs'
 import { prepareAntigravityAccountForLaunch } from './native-account-launch'
 import { createEncryptedAntigravityAccountStore } from './native-account-store'
 import { getAntigravityAccountService } from './native-account-host'
 
 const { prepareForLaunch } = vi.hoisted(() => ({ prepareForLaunch: vi.fn() }))
-vi.mock('node:fs', () => ({ existsSync: vi.fn() }))
 vi.mock('../../shared/app-environment', () => ({
   getAppEnvironment: () => ({ getPath: () => '/task/home' })
 }))
@@ -16,12 +14,13 @@ vi.mock('./native-account-host', () => ({
 }))
 
 beforeEach(() => {
-  vi.mocked(existsSync).mockReset().mockReturnValue(true)
   vi.mocked(getAntigravityAccountService).mockClear()
-  vi.mocked(createEncryptedAntigravityAccountStore).mockReturnValue({
-    read: () => ({ accounts: [], selectedAccountId: 'selected' }),
-    write: vi.fn()
-  })
+  vi.mocked(createEncryptedAntigravityAccountStore)
+    .mockReset()
+    .mockReturnValue({
+      read: () => ({ accounts: [], selectedAccountId: 'selected' }),
+      write: vi.fn()
+    })
   prepareForLaunch.mockReset().mockResolvedValue(undefined)
 })
 
@@ -75,14 +74,30 @@ describe('native account verification before agy launch', () => {
     })
     await prepareAntigravityAccountForLaunch({ launchAgent: 'antigravity', isWsl: true })
     await prepareAntigravityAccountForLaunch({ launchAgent: 'codex' })
-    expect(existsSync).not.toHaveBeenCalled()
+    expect(createEncryptedAntigravityAccountStore).not.toHaveBeenCalled()
     expect(getAntigravityAccountService).not.toHaveBeenCalled()
   })
 
   it('does not read native credentials when no account selection exists', async () => {
-    vi.mocked(existsSync).mockReturnValue(false)
+    vi.mocked(createEncryptedAntigravityAccountStore).mockReturnValueOnce({
+      read: () => ({ accounts: [], selectedAccountId: null }),
+      write: vi.fn()
+    })
     await prepareAntigravityAccountForLaunch({ launchAgent: 'antigravity' })
     expect(getAntigravityAccountService).not.toHaveBeenCalled()
+  })
+
+  it('refuses to launch when the saved account cannot be checked', async () => {
+    vi.mocked(createEncryptedAntigravityAccountStore).mockReturnValueOnce({
+      read: () => {
+        throw new Error('vault could not be read')
+      },
+      write: vi.fn()
+    })
+    await expect(
+      prepareAntigravityAccountForLaunch({ launchAgent: 'antigravity' })
+    ).rejects.toThrow('vault could not be read')
+    expect(prepareForLaunch).not.toHaveBeenCalled()
   })
 
   it('blocks a launch using an overridden credential home without silently replacing its account', async () => {

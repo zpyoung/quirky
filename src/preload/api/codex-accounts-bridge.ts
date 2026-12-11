@@ -17,7 +17,7 @@ export const codexAccountsApi = {
   },
   reauthenticate: (args: { accountId: string; activateIfSelectionWasEmpty?: boolean }) =>
     ipcRenderer.invoke('codexAccounts:reauthenticate', args),
-  remove: (args: { accountId: string }) => ipcRenderer.invoke('codexAccounts:remove', args),
+  detach: (args: { accountId: string }) => ipcRenderer.invoke('codexAccounts:detach', args),
   select: (args: {
     accountId: string | null
     runtime?: 'host' | 'wsl'

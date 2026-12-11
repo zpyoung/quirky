@@ -89,15 +89,15 @@ describe('prepareCodexAiVaultSessionResume', () => {
     expect(preparePinnedLaunchHome).not.toHaveBeenCalled()
   })
 
-  it('readies no home for a fork from a home this host does not list', async () => {
-    await expect(prepareFork({ discoveryHomes: [selectedHome] })).resolves.toEqual({
-      useRealCodexHome: false
-    })
+  it.each([false, true])('rejects a cached row for a detached account (fork=%s)', async (fork) => {
+    await expect(prepareFork({ discoveryHomes: [selectedHome], fork })).rejects.toThrow(
+      'no longer has a verified account'
+    )
     expect(preparePinnedLaunchHome).not.toHaveBeenCalled()
   })
 
   it.each([
-    ['no runtime home service', { runtimeHome: null }],
+    ['no runtime home service', { runtimeHome: null, codexHome: '/custom/.codex' }],
     ['a rollout on another host', { executionHostId: 'runtime:paired' }],
     ['a WSL home', { codexHome: String.raw`\\wsl.localhost\Ubuntu\home\u\.codex` }]
   ] as const)('never looks for a fork home with %s', async (_name, overrides) => {
@@ -144,6 +144,7 @@ describe('prepareCodexAiVaultSessionResume', () => {
       runtimeHome?: null
       executionHostId?: string
       codexHome?: string
+      fork?: boolean
       filePath?: string
     } = {}
   ) {
@@ -165,7 +166,7 @@ describe('prepareCodexAiVaultSessionResume', () => {
         codexHome: overrides.codexHome ?? peerHome,
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the test feeds host ids the RPC may receive; the function only compares them.
         executionHostId: (overrides.executionHostId ?? 'local') as 'local',
-        fork: true
+        fork: overrides.fork ?? true
       },
       {
         runtimeHome,

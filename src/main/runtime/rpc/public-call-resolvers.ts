@@ -294,7 +294,14 @@ function registerAccountRemovalPreviewer(method: string, label: string): void {
 }
 
 registerAccountRemovalPreviewer('accounts.removeClaude', 'Claude')
-registerAccountRemovalPreviewer('accounts.removeCodex', 'Codex')
+registerParamsPreviewer('accounts.detachCodex', (params) => {
+  const parsed = RemoveAccountParams.safeParse(params)
+  return parsed.success
+    ? [
+        `removes the Codex account ${parsed.data.accountId} from Quirky; history and sign-in stay on the host`
+      ]
+    : genericEffect('accounts.detachCodex')
+})
 
 registerParamsPreviewer('accounts.removeData', (params) => {
   const parsed = RemoveDataAccountParams.safeParse(params)

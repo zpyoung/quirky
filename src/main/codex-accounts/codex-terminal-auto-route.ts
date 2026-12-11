@@ -13,6 +13,7 @@ import { codexBackendAuthHeadersFromContents } from '../rate-limits/codex-backen
 import { readCodexTerminalQuota } from '../rate-limits/codex-terminal-quota'
 import { codexAuthMatchesManagedAccount } from './codex-auth-identity'
 import { CodexManagedHomePath } from './codex-managed-home-path'
+import { usesCodexFileCredentialStore } from './managed-codex-credential-store'
 import { normalizeCodexRuntimeSelection } from './runtime-selection'
 
 const LAUNCH_READ_BUDGET_MS = 2_000
@@ -67,8 +68,7 @@ function readStoredLogin(account: CodexManagedAccount) {
     const settings = parseToml(config)
     if (
       (settings.model_provider !== undefined && settings.model_provider !== 'openai') ||
-      (settings.cli_auth_credentials_store !== undefined &&
-        settings.cli_auth_credentials_store !== 'file') ||
+      !usesCodexFileCredentialStore(settings) ||
       settings.model_providers !== undefined ||
       settings.profile !== undefined ||
       settings.openai_base_url !== undefined ||

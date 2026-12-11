@@ -288,12 +288,12 @@ export async function removeCodexProviderAccount(
   if (target.kind === 'environment') {
     return callRuntimeRpc<CodexRateLimitAccountsState>(
       target,
-      'accounts.removeCodex',
+      'accounts.detachCodex',
       { accountId },
       { timeoutMs: REMOTE_ACCOUNT_MUTATION_TIMEOUT_MS }
     )
   }
-  return window.api.codexAccounts.remove({ accountId })
+  return window.api.codexAccounts.detach({ accountId })
 }
 
 export async function updateProviderAccountPresentation<P extends 'claude' | 'codex'>(

@@ -7,6 +7,12 @@ import {
   syncSystemConfigIntoManagedCodexHome
 } from '../codex/codex-config-mirror'
 import { readCodexTopLevelModelProvider } from '../codex/codex-model-provider-config'
+import { observeAgentStateFile } from '../codex/codex-path-observation'
+import {
+  assertCodexFileCredentialStore,
+  assertCodexFileCredentialStoreConfig
+} from './managed-codex-credential-store'
+import { ManagedCodexHomeTemporarilyUnavailableError } from './host-codex-managed-home-ownership'
 import type { Store } from '../persistence'
 import { toWindowsWslPath } from '../wsl'
 
@@ -112,11 +118,15 @@ export class CodexConfigMirror {
       // Why: with no ~/.codex/config.toml there is nothing to mirror, but Codex still cannot start in a long home without the daemon guard.
       // WSL homes are skipped: their ownership check is a blocking wsl.exe call (startup, account switch), and WSL launch prep guards the home it launches.
       if (!parseWslUncPath(managedHomePath)) {
-        ensureCodexDaemonSocketGuard(this.assertManagedHomePath(managedHomePath, expectedAccountId))
+        const home = this.assertManagedHomePath(managedHomePath, expectedAccountId)
+        assertCodexFileCredentialStore(home)
+        ensureCodexDaemonSocketGuard(home)
       }
       return
     }
     const trustedManagedHomePath = this.assertManagedHomePath(managedHomePath, expectedAccountId)
+    assertCodexFileCredentialStore(trustedManagedHomePath)
+    assertCodexFileCredentialStoreConfig(canonicalConfig.contents)
     // Why: every account home is Codex's own CODEX_HOME. Preserve trust Codex
     // granted there while refreshing ordinary settings from the lane's source.
     syncSystemConfigIntoManagedCodexHome({
@@ -129,14 +139,10 @@ export class CodexConfigMirror {
   private readHostConfig(): CanonicalCodexConfig | null {
     const sourceHomePath = join(homedir(), '.codex')
     const primaryConfigPath = join(sourceHomePath, 'config.toml')
-    if (!existsSync(primaryConfigPath)) {
-      return null
+    const config = observeAgentStateFile(primaryConfigPath)
+    if (config.kind === 'indeterminate') {
+      throw new ManagedCodexHomeTemporarilyUnavailableError(undefined, { cause: config.error })
     }
-    try {
-      return { contents: readFileSync(primaryConfigPath, 'utf-8'), sourceHomePath }
-    } catch (error) {
-      console.warn('[codex-accounts] Failed to read canonical config:', error)
-      return null
-    }
+    return config.kind === 'absent' ? null : { contents: config.value, sourceHomePath }
   }
 }

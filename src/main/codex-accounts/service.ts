@@ -123,7 +123,6 @@ export class CodexAccountService {
       lifecycle,
       resolveSystemDefault: () => this.resolveSystemDefaultIdentity(),
       assertHostOwnership: (path, id) => this.managedHomePaths.assertHostOwnership(path, id),
-      removeManagedHome: (path, accountId) => this.safeRemoveManagedHome(path, accountId),
       discardResetAttempts: (accountId) => this.resetCredits.discardForRemovedAccount(accountId)
     })
     this.registration = new CodexAccountRegistration({
@@ -280,10 +279,6 @@ export class CodexAccountService {
 
   private toSummary(account: CodexManagedAccount): CodexManagedAccountSummary {
     return toCodexManagedAccountSummary(account)
-  }
-
-  private safeRemoveManagedHome(candidatePath: string, expectedAccountId: string): void {
-    this.managedHomes.safeRemove(candidatePath, expectedAccountId)
   }
 
   private async runCodexLogin(

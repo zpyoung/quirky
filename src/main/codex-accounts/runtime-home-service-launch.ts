@@ -18,6 +18,7 @@ import { getCodexSessionBackfillDate } from '../codex/codex-session-backfill-sca
 import { resolveCodexSessionBackfillPaths } from '../codex/codex-session-backfill'
 import type { CodexSessionBackfillDate } from '../codex/codex-session-backfill-types'
 import { ManagedCodexHomeTemporarilyUnavailableError } from './host-codex-managed-home-ownership'
+import { assertCodexFileCredentialStore } from './managed-codex-credential-store'
 import { CodexRuntimeHomeRouting } from './runtime-home-service-home-routing'
 
 export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
@@ -102,6 +103,7 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
     if (selfContainedAccount) {
       const resolved = this.resolveSelfContainedManagedHome(selfContainedAccount)
       if (resolved.kind === 'owned') {
+        assertCodexFileCredentialStore(resolved.homePath)
         return resolved.homePath
       }
       if (resolved.kind === 'indeterminate') {

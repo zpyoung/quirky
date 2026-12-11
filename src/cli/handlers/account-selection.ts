@@ -86,7 +86,7 @@ function codexAccounts({ client, json }: HandlerContext): ProviderAccounts {
       ),
     remove: async (accountId) =>
       printResult(
-        await client.call<CodexRateLimitAccountsState>('accounts.removeCodex', { accountId }),
+        await client.call<CodexRateLimitAccountsState>('accounts.detachCodex', { accountId }),
         json,
         format
       )

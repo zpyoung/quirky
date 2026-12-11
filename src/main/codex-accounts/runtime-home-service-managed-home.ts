@@ -20,6 +20,7 @@ import { resolveCodexSessionBackfillPaths } from '../codex/codex-session-backfil
 import { hasCompletedCodexSessionBackfillMarker } from '../codex/codex-session-backfill-marker'
 import type { CodexManagedAccount } from '../../shared/managed-account-types'
 import { CodexRuntimeHomeSync } from './runtime-home-service-sync'
+import { assertCodexFileCredentialStore } from './managed-codex-credential-store'
 
 export abstract class CodexRuntimeHomeManagedHome extends CodexRuntimeHomeSync {
   // Why: a managed HOST account runs against its own self-contained CODEX_HOME
@@ -92,6 +93,9 @@ export abstract class CodexRuntimeHomeManagedHome extends CodexRuntimeHomeSync {
       return null
     }
     const perAccountHome = resolved.homePath
+    const systemHome = getSystemCodexHomePath()
+    assertCodexFileCredentialStore(systemHome)
+    assertCodexFileCredentialStore(perAccountHome)
     if (
       unavailableManagedHomePath &&
       normalizeRuntimePathForComparison(unavailableManagedHomePath) ===
@@ -105,18 +109,17 @@ export abstract class CodexRuntimeHomeManagedHome extends CodexRuntimeHomeSync {
       // Why: a transient missing/unreadable auth.json is usually codex rotating
       // it; keep the selection and launch — the CLI re-reads the settled file.
     }
-    // Why: link the user's real ~/.codex resources and mirror config into THIS
-    // home (never symlinking into or mutating ~/.codex), so the per-account home
-    // is a complete CODEX_HOME. Hooks/trust are installed by the launch caller.
+    // Why: finish config validation before committing selection-derived auth state.
+    syncSystemCodexResourcesIntoManagedHome(perAccountHome)
+    syncSystemConfigIntoManagedCodexHome({
+      runtimeHomePath: perAccountHome,
+      systemHomePath: systemHome
+    })
+    assertCodexFileCredentialStore(perAccountHome)
     this.lastSyncedAccountId = account.id
     this.lastHostAccountUsedSelfContainedHome = true
     this.sharedAuthRefreshBlockedByManagedTransition = true
     this.markSharedRuntimeAuthManaged(account.id)
-    syncSystemCodexResourcesIntoManagedHome(perAccountHome)
-    syncSystemConfigIntoManagedCodexHome({
-      runtimeHomePath: perAccountHome,
-      systemHomePath: getSystemCodexHomePath()
-    })
     this.startSelfContainedSessionBridgeForLaunch(perAccountHome)
     return perAccountHome
   }

@@ -1,6 +1,14 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { installFakeAppEnvironment } from '../../../config/scripts/vitest-host-ports-setup'
-import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
+import {
+  closeSync,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  unlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { join } from 'node:path'
 import {
   createCodexAuthJson,
@@ -226,7 +234,7 @@ describe('CodexAccountService config sync', () => {
   })
 
   it.each(['healthy', 'unreadable'])(
-    'removes an account with a %s credit ledger',
+    'detaches an account without disturbing its history or a writer with a %s credit ledger',
     async (ledger) => {
       const managedHomePath = createManagedHome(
         testState.userDataDir,
@@ -234,15 +242,22 @@ describe('CodexAccountService config sync', () => {
         '',
         '{"account":"managed"}\n'
       )
+      const sessionDir = join(managedHomePath, 'sessions', '2026', '12', '11')
+      const archiveDir = join(managedHomePath, 'archived_sessions')
+      mkdirSync(sessionDir, { recursive: true })
+      mkdirSync(archiveDir)
+      const activeRollout = join(sessionDir, 'rollout-same.jsonl')
+      const archivedRollout = join(archiveDir, 'rollout-same.jsonl')
+      writeFileSync(archivedRollout, 'archived variant\n')
       const settings = createSettings({
         codexManagedAccounts: [
           {
             id: 'account-1',
             email: 'user@example.com',
             managedHomePath,
-            providerAccountId: null,
+            providerAccountId: 'provider-1',
             workspaceLabel: null,
-            workspaceAccountId: null,
+            workspaceAccountId: 'workspace-1',
             createdAt: 1,
             updatedAt: 1,
             lastAuthenticatedAt: 1
@@ -269,11 +284,31 @@ describe('CodexAccountService config sync', () => {
         runtimeHome as never
       )
 
-      const result = await service.removeAccount('account-1')
+      const writer = openSync(activeRollout, 'a')
+      try {
+        writeFileSync(writer, 'before detach\n')
+        const result = await service.removeAccount('account-1')
+        writeFileSync(writer, 'after detach\n')
+        expect(result.accounts).toHaveLength(0)
+        expect(result.activeAccountId).toBeNull()
+      } finally {
+        closeSync(writer)
+      }
 
-      expect(result.accounts).toHaveLength(0)
-      expect(result.activeAccountId).toBe(null)
-      expect(existsSync(managedHomePath)).toBe(false)
+      expect(readFileSync(activeRollout, 'utf-8')).toBe('before detach\nafter detach\n')
+      expect(readFileSync(archivedRollout, 'utf-8')).toBe('archived variant\n')
+      expect(readFileSync(join(managedHomePath, 'auth.json'), 'utf-8')).toBe(
+        '{"account":"managed"}\n'
+      )
+      expect(store.getSettings().codexDetachedHomes).toEqual([
+        {
+          id: 'account-1',
+          managedHomePath,
+          providerAccountId: 'provider-1',
+          workspaceAccountId: 'workspace-1'
+        }
+      ])
+      await expect(service.selectAccount('account-1')).rejects.toThrow('no longer exists')
       expect(runtimeHome.syncForCurrentSelection).toHaveBeenCalled()
       expect(rateLimits.evictInactiveCodexCache).toHaveBeenCalledWith('account-1')
       if (ledger === 'unreadable') {
@@ -286,6 +321,45 @@ describe('CodexAccountService config sync', () => {
       warn.mockRestore()
     }
   )
+
+  it('keeps the account selected and its store intact when detachment cannot be persisted', async () => {
+    const managedHomePath = createManagedHome(
+      testState.userDataDir,
+      'account-1',
+      '',
+      'account sign-in'
+    )
+    const store = createStore(
+      createSettings({
+        codexManagedAccounts: [
+          {
+            id: 'account-1',
+            email: 'user@example.test',
+            managedHomePath,
+            createdAt: 1,
+            updatedAt: 1,
+            lastAuthenticatedAt: 1
+          }
+        ],
+        activeCodexManagedAccountId: 'account-1'
+      })
+    )
+    const persistenceError = new Error('settings could not be saved')
+    store.updateSettingsAndFlush.mockRejectedValueOnce(persistenceError)
+    const runtimeHome = createRuntimeHome()
+    const { CodexAccountService } = await import('./service')
+    const service = new CodexAccountService(
+      store as never,
+      createRateLimits() as never,
+      runtimeHome as never
+    )
+
+    await expect(service.removeAccount('account-1')).rejects.toBe(persistenceError)
+    expect(service.listAccounts().activeAccountId).toBe('account-1')
+    expect(store.getSettings().codexDetachedHomes).toBeUndefined()
+    expect(readFileSync(join(managedHomePath, 'auth.json'), 'utf-8')).toBe('account sign-in')
+    expect(runtimeHome.syncForCurrentSelection).not.toHaveBeenCalled()
+  })
 
   it('refuses to remove a managed home owned by a different account', async () => {
     const otherAccountHome = createManagedHome(
@@ -309,22 +383,19 @@ describe('CodexAccountService config sync', () => {
         }
       ]
     })
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const store = createStore(settings)
     const { CodexAccountService } = await import('./service')
     const service = new CodexAccountService(
-      createStore(settings) as never,
+      store as never,
       createRateLimits() as never,
       createRuntimeHome() as never
     )
 
-    await service.removeAccount('account-1')
+    await expect(service.removeAccount('account-1')).rejects.toThrow('persisted account ID')
 
     expect(readFileSync(join(otherAccountHome, 'auth.json'), 'utf-8')).toBe('{"account":"other"}\n')
-    expect(warnSpy).toHaveBeenCalledWith(
-      '[codex-accounts] Refusing to remove untrusted managed home:',
-      expect.any(Error)
-    )
-    warnSpy.mockRestore()
+    expect(store.getSettings().codexManagedAccounts).toEqual(settings.codexManagedAccounts)
+    expect(store.getSettings().codexDetachedHomes).toBeUndefined()
   })
 
   it('lists accounts with normalizeActiveSelection', async () => {

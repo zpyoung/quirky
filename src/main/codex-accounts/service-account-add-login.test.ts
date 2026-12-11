@@ -226,6 +226,33 @@ describe('CodexAccountService config sync', () => {
     }
   })
 
+  it.each(['keyring', 'auto'])(
+    'does not start managed login with the %s credential backend',
+    async (backend) => {
+      const configPath = join(testState.fakeHomeDir, '.codex', 'config.toml')
+      const config = `cli_auth_credentials_store = "${backend}"\n`
+      writeFileSync(configPath, config)
+      const spawn = vi.fn()
+      vi.doMock('node:child_process', () => ({ execFile: vi.fn(), execFileSync: vi.fn(), spawn }))
+      try {
+        const { CodexAccountService } = await import('./service')
+        const store = createStore(createSettings())
+        const service = new CodexAccountService(
+          store as never,
+          createRateLimits() as never,
+          createRuntimeHome() as never
+        )
+
+        await expect(service.addAccount()).rejects.toThrow('require file-backed sign-in')
+        expect(spawn).not.toHaveBeenCalled()
+        expect(store.getSettings().codexManagedAccounts).toEqual([])
+        expect(readFileSync(configPath, 'utf-8')).toBe(config)
+      } finally {
+        vi.doUnmock('node:child_process')
+      }
+    }
+  )
+
   it('recreates the expected missing managed home before reauthenticating', async () => {
     vi.resetModules()
 

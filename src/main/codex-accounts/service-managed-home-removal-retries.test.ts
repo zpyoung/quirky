@@ -3,10 +3,6 @@ import { installFakeAppEnvironment } from '../../../config/scripts/vitest-host-p
 import { existsSync } from 'node:fs'
 import {
   createManagedHome,
-  createRateLimits,
-  createRuntimeHome,
-  createSettings,
-  createStore,
   registerCodexAccountsTestHomes,
   testState
 } from './service-test-harness'
@@ -29,7 +25,7 @@ vi.mock('node:os', async () => {
 describe('CodexAccountService config sync', () => {
   registerCodexAccountsTestHomes()
 
-  it('removes managed homes with bounded rm retries for transient Windows locks', async () => {
+  it('rolls back an unpublished home despite transient locked files', async () => {
     vi.resetModules()
     const actualFs = await vi.importActual<typeof import('node:fs')>('node:fs') // eslint-disable-line @typescript-eslint/consistent-type-imports -- vi.importActual requires inline import()
     const rmSyncSpy = vi.fn(actualFs.rmSync)
@@ -41,21 +37,11 @@ describe('CodexAccountService config sync', () => {
       const managedHomePath = actualFs.realpathSync(
         createManagedHome(testState.userDataDir, 'account-1')
       )
-      const store = createStore(createSettings())
-      const rateLimits = createRateLimits()
-      const runtimeHome = createRuntimeHome()
-      const { CodexAccountService } = await import('./service')
-      const service = new CodexAccountService(
-        store as never,
-        rateLimits as never,
-        runtimeHome as never
-      )
-
-      ;(
-        service as unknown as {
-          safeRemoveManagedHome(candidatePath: string, expectedAccountId: string): void
-        }
-      ).safeRemoveManagedHome(managedHomePath, 'account-1')
+      // Fresh imports capture the filesystem collaborator installed above.
+      const { CodexManagedHomeLifecycle } = await import('./codex-managed-home-lifecycle')
+      const { CodexManagedHomePath } = await import('./codex-managed-home-path')
+      const homes = new CodexManagedHomeLifecycle(new CodexManagedHomePath())
+      homes.removeUnlessUnproven(new Error('login did not complete'), managedHomePath, 'account-1')
 
       expect(existsSync(managedHomePath)).toBe(false)
       const homeRemoval = rmSyncSpy.mock.calls.find(([target]) => target === managedHomePath)
@@ -88,23 +74,12 @@ describe('CodexAccountService config sync', () => {
 
     try {
       managedHomePath = actualFs.realpathSync(createManagedHome(testState.userDataDir, 'account-1'))
-      const store = createStore(createSettings())
-      const rateLimits = createRateLimits()
-      const runtimeHome = createRuntimeHome()
-      const { CodexAccountService } = await import('./service')
-      const service = new CodexAccountService(
-        store as never,
-        rateLimits as never,
-        runtimeHome as never
-      )
-
-      expect(() =>
-        (
-          service as unknown as {
-            safeRemoveManagedHome(candidatePath: string, expectedAccountId: string): void
-          }
-        ).safeRemoveManagedHome(managedHomePath, 'account-1')
-      ).not.toThrow()
+      // Fresh imports capture the filesystem collaborator installed above.
+      const { CodexManagedHomeLifecycle } = await import('./codex-managed-home-lifecycle')
+      const { CodexManagedHomePath } = await import('./codex-managed-home-path')
+      const homes = new CodexManagedHomeLifecycle(new CodexManagedHomePath())
+      homes.removeUnlessUnproven(new Error('login did not complete'), managedHomePath, 'account-1')
+      expect(existsSync(managedHomePath)).toBe(true)
       expect(warnSpy).toHaveBeenCalledWith(
         '[codex-accounts] Failed to remove managed home:',
         lockedError

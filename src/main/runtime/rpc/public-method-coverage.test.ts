@@ -72,7 +72,7 @@ describe('public method coverage', () => {
     ['orchestration.reset', 'workspace-delete'],
     ['skills.delete', 'file-overwrite-delete'],
     ['accounts.removeClaude', 'workspace-delete'],
-    ['accounts.removeCodex', 'workspace-delete'],
+    ['accounts.detachCodex', 'workspace-delete'],
     ['accounts.removeData', 'workspace-delete'],
     ['accounts.antigravityRemove', 'workspace-delete'],
     ['browser.profileDelete', 'workspace-delete'],

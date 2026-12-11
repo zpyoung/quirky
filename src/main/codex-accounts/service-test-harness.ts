@@ -42,19 +42,23 @@ export function createSettings(overrides: Partial<GlobalSettings> = {}): GlobalS
 
 export function createStore(settings: GlobalSettings) {
   let resetLedger: CodexResetCreditAttemptLedger = { version: 1, attempts: [] }
+  const updateSettings = vi.fn((updates: Partial<GlobalSettings>) => {
+    settings = {
+      ...settings,
+      ...updates,
+      notifications: {
+        ...settings.notifications,
+        ...updates.notifications
+      }
+    }
+    return settings
+  })
   return {
     getSettings: vi.fn(() => settings),
-    updateSettings: vi.fn((updates: Partial<GlobalSettings>) => {
-      settings = {
-        ...settings,
-        ...updates,
-        notifications: {
-          ...settings.notifications,
-          ...updates.notifications
-        }
-      }
-      return settings
-    }),
+    updateSettings,
+    updateSettingsAndFlush: vi.fn(async (updates: Partial<GlobalSettings>) =>
+      updateSettings(updates)
+    ),
     getCodexResetCreditAttemptLedger: vi.fn(() => structuredClone(resetLedger)),
     replaceCodexResetCreditAttemptLedgerAndFlush: vi.fn(
       async (next: CodexResetCreditAttemptLedger) => {

@@ -9,6 +9,7 @@ import type { ManagedCodexHomeLocation } from './codex-account-service-types'
 import { writeFileAtomically } from './fs-utils'
 import { ManagedCodexHomeTemporarilyUnavailableError } from './host-codex-managed-home-ownership'
 import type { CodexManagedHomePath } from './codex-managed-home-path'
+import { assertCodexFileCredentialStore } from './managed-codex-credential-store'
 
 function removeManagedHomeTreeSync(targetPath: string): void {
   // Why: codex login descendants can briefly keep Windows handles on files in
@@ -47,6 +48,7 @@ export class CodexManagedHomeLifecycle {
       throw new Error('A Codex home directory path is required.')
     }
     const resolvedSourceHome = resolve(trimmed)
+    assertCodexFileCredentialStore(resolvedSourceHome)
     let sourceAuthContents: string
     try {
       sourceAuthContents = readFileSync(join(resolvedSourceHome, 'auth.json'), 'utf-8')
@@ -77,7 +79,7 @@ export class CodexManagedHomeLifecycle {
     this.safeRemove(managedHomePath, accountId)
   }
 
-  safeRemove(candidatePath: string, expectedAccountId: string): void {
+  private safeRemove(candidatePath: string, expectedAccountId: string): void {
     let managedHomePath: string
     try {
       managedHomePath = this.paths.assert(candidatePath, expectedAccountId)

@@ -1,11 +1,13 @@
-import type {
-  AiVaultPrepareSessionResumeArgs,
-  AiVaultPrepareSessionResumeResult
+import {
+  isPerAccountManagedCodexHome,
+  type AiVaultPrepareSessionResumeArgs,
+  type AiVaultPrepareSessionResumeResult
 } from '../../shared/ai-vault-resume-preparation'
 import { normalizeRuntimePathForComparison } from '../../shared/cross-platform-path'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host'
 import { parseWslUncPath } from '../../shared/wsl-paths'
 import type { CodexRuntimeHomeService } from '../codex-accounts/runtime-home-service'
+import { assertCodexFileCredentialStore } from '../codex-accounts/managed-codex-credential-store'
 import { getSystemCodexHomePath } from './codex-home-paths'
 import { prepareLegacySharedCodexSessionResume } from './codex-legacy-session-resume'
 import {
@@ -50,6 +52,25 @@ export async function prepareCodexAiVaultSessionResume(
   args: AiVaultPrepareSessionResumeArgs,
   options: CodexAiVaultResumeOptions
 ): Promise<AiVaultPrepareSessionResumeResult> {
+  if (
+    args.agent === 'codex' &&
+    args.executionHostId === LOCAL_EXECUTION_HOST_ID &&
+    args.codexHome &&
+    parseWslUncPath(args.codexHome) === null &&
+    isPerAccountManagedCodexHome(args.codexHome)
+  ) {
+    const requestedHome = normalizeRuntimePathForComparison(args.codexHome)
+    // A cached History row cannot restore a home as an eligible account.
+    const ownedHome = options.runtimeHome
+      ?.getHostCodexHomePathsForSessionDiscovery()
+      .find((home) => normalizeRuntimePathForComparison(home) === requestedHome)
+    if (!ownedHome) {
+      throw new Error(
+        'Quirky no longer has a verified account for this Codex session. To resume it, use the original Codex home on the host.'
+      )
+    }
+    assertCodexFileCredentialStore(ownedHome)
+  }
   const result = await prepareLegacySharedCodexSessionResume(args, {
     isHostSystemDefaultRealHomeSelected: () =>
       options.runtimeHome?.isHostSystemDefaultRealHomeSelected() === true,

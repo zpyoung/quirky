@@ -16,6 +16,7 @@ import type { CodexConfigMirror } from './codex-config-mirror'
 import type { CodexAccountServiceLifecycle } from './codex-account-service-types'
 import { toCodexManagedAccountSummary } from './codex-account-service-types'
 import { readStoredCodexCredentialState } from './managed-codex-auth-readiness'
+import { assertCodexFileCredentialStore } from './managed-codex-credential-store'
 import {
   getCodexSelectionTargetForAccount,
   getSelectedCodexAccountIdForTarget,
@@ -35,7 +36,6 @@ type CodexAccountSelectionDependencies = {
   lifecycle: CodexAccountServiceLifecycle
   resolveSystemDefault: () => CodexSystemDefaultIdentity
   assertHostOwnership: (home: string, id: string) => string
-  removeManagedHome: (candidatePath: string, expectedAccountId: string) => void
   discardResetAttempts: (accountId: string) => Promise<void>
 }
 
@@ -80,6 +80,10 @@ export class CodexAccountSelection {
 
   async remove(accountId: string): Promise<CodexRateLimitAccountsState> {
     const account = this.requireAccount(accountId)
+    if (account.managedHomeRuntime === 'wsl') {
+      throw new Error('Detach this Codex account on the host that owns its home.')
+    }
+    this.dependencies.assertHostOwnership(account.managedHomePath, accountId)
     const settings = this.dependencies.store.getSettings()
     const nextAccounts = settings.codexManagedAccounts.filter((entry) => entry.id !== accountId)
     const nextSelection = removeCodexAccountIdFromSelection(
@@ -89,17 +93,29 @@ export class CodexAccountSelection {
     const nextActiveId =
       settings.activeCodexManagedAccountId === accountId ? null : nextSelection.host
 
-    this.dependencies.store.updateSettings({
+    // Keep the provider store in place: an open writer may outlive any Quirky pane.
+    await this.dependencies.store.updateSettingsAndFlush({
       codexManagedAccounts: nextAccounts,
       activeCodexManagedAccountId: nextActiveId,
-      activeCodexManagedAccountIdsByRuntime: nextSelection
+      activeCodexManagedAccountIdsByRuntime: nextSelection,
+      codexDetachedHomes: [
+        ...(settings.codexDetachedHomes ?? []),
+        {
+          id: accountId,
+          managedHomePath: account.managedHomePath,
+          providerAccountId: account.providerAccountId,
+          workspaceAccountId: account.workspaceAccountId
+        }
+      ]
     })
-    this.dependencies.runtimeHome.syncForCurrentSelection()
-    if (account.managedHomeRuntime === 'host' && nextSelection.host === null) {
-      this.dependencies.lifecycle.onHostSystemDefaultSelected?.()
+    try {
+      this.dependencies.runtimeHome.syncForCurrentSelection()
+      if (settings.activeCodexManagedAccountId === accountId && nextSelection.host === null) {
+        this.dependencies.lifecycle.onHostSystemDefaultSelected?.()
+      }
+    } catch (error) {
+      console.warn('[codex-accounts] Detached account, but selection sync failed:', error)
     }
-
-    this.dependencies.removeManagedHome(account.managedHomePath, account.id)
     this.dependencies.rateLimits.evictInactiveCodexCache(accountId)
     try {
       await this.dependencies.discardResetAttempts(accountId)
@@ -136,6 +152,7 @@ export class CodexAccountSelection {
       }
       if (normalizedAccountTarget.runtime === 'host') {
         const home = this.dependencies.assertHostOwnership(account.managedHomePath, account.id)
+        assertCodexFileCredentialStore(home)
         const credentials = readStoredCodexCredentialState(join(home, 'auth.json'))
         if (credentials === 'missing' || credentials === 'no-credential') {
           throw new Error('Sign in to this Codex account again before selecting it.')

@@ -1,6 +1,7 @@
-import { existsSync, lstatSync, mkdirSync, readFileSync, statSync } from 'node:fs'
+import { lstatSync, mkdirSync, readFileSync, statSync, type Stats } from 'node:fs'
 import { dirname } from 'node:path'
 import { z } from 'zod'
+import { isDefinitiveAbsence } from '../../shared/definitive-filesystem-absence'
 import { getSecretStore } from '../../shared/secret-store'
 import { writeCredentialFileAtomic } from '../integration-credential-file'
 import type { AntigravityAccountSummary } from '../../shared/antigravity-account-types'
@@ -64,12 +65,20 @@ function requireProtection(): void {
 export function createEncryptedAntigravityAccountStore(path: string): AntigravityAccountStore {
   return {
     read() {
-      if (!existsSync(path)) {
-        return { accounts: [], selectedAccountId: null }
+      let stat: Stats
+      try {
+        stat = lstatSync(path)
+      } catch (error) {
+        if (isDefinitiveAbsence(error)) {
+          return { accounts: [], selectedAccountId: null }
+        }
+        throw new Error(
+          'Antigravity account snapshots could not be read; the existing vault was preserved.',
+          { cause: error }
+        )
       }
       requireProtection()
       try {
-        const stat = lstatSync(path)
         if (
           !stat.isFile() ||
           stat.size > MAX_VAULT_BYTES ||

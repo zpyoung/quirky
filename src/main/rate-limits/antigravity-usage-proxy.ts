@@ -1,5 +1,6 @@
 import {
   buildConfiguredProxyEnv,
+  normalizeProxyUrl,
   PROXY_ENVIRONMENT_KEYS,
   type NetworkProxySettings
 } from '../../shared/network-proxy'
@@ -36,6 +37,9 @@ export async function resolveAntigravityUsageEnv(
   settings?: NetworkProxySettings,
   proxySession: () => Pick<ProxySession, 'resolveProxy'> | null = defaultProxySession
 ): Promise<NodeJS.ProcessEnv | null> {
+  if (!normalizeProxyUrl(settings?.httpProxyUrl).ok) {
+    return null
+  }
   const configured = buildConfiguredProxyEnv(settings)
   if (configured.HTTPS_PROXY) {
     return { ...env, ...configured }

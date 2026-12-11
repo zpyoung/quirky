@@ -197,7 +197,7 @@ export function renderCodexAccountRow(
             ) : (
               <Trash2 className="size-3" />
             )}
-            {translate('auto.components.settings.AccountsPane.db209ee572', 'Remove')}
+            {translate('auto.components.settings.AccountsPane.codexDetachAction', 'Detach account')}
           </Button>
           {canEditPresentation ? (
             <AccountPresentationMenu

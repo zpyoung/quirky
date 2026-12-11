@@ -36,14 +36,14 @@ export function renderAccountsRemovalDialogs(
           <DialogHeader>
             <DialogTitle>
               {translate(
-                'auto.components.settings.AccountsPane.0d47394635',
-                'Remove Codex Account?'
+                'auto.components.settings.AccountsPane.codexDetachTitle',
+                'Detach Codex account?'
               )}
             </DialogTitle>
             <DialogDescription>
               {translate(
-                'auto.components.settings.AccountsPane.380a7736cc',
-                'Removing this account permanently deletes its managed Codex home, including all Codex session history and MCP logins stored inside. This cannot be undone. If the account is currently active, Quirky falls back to the system default Codex login.'
+                'auto.components.settings.AccountsPane.codexDetachDescription',
+                'This removes the account from Quirky without signing it out. Its Codex folder, sign-in, and session history stay on the host. Running sessions are not stopped.'
               )}
             </DialogDescription>
           </DialogHeader>
@@ -66,7 +66,10 @@ export function renderAccountsRemovalDialogs(
                 )
               }}
             >
-              {translate('auto.components.settings.AccountsPane.c2d2751587', 'Remove Account')}
+              {translate(
+                'auto.components.settings.AccountsPane.codexDetachAction',
+                'Detach account'
+              )}
             </Button>
           </DialogFooter>
         </DialogContent>

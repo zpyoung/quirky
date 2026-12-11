@@ -162,9 +162,9 @@ describe('destructive previewers for legacy data deleters', () => {
       'removes the Claude account acct-1 and its stored sign-in'
     ],
     [
-      'accounts.removeCodex',
+      'accounts.detachCodex',
       { accountId: 'acct-2' },
-      'removes the Codex account acct-2 and its stored sign-in'
+      'removes the Codex account acct-2 from Quirky; history and sign-in stay on the host'
     ],
     [
       'browser.profileDelete',

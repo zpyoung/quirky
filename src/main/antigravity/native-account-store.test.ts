@@ -1,5 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { chmodSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  lstatSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -138,6 +147,18 @@ describe('protected Antigravity account snapshots', () => {
     expect(() => createEncryptedAntigravityAccountStore(path).read()).toThrow('preserved')
     expect(readFileSync(path, 'utf8')).toBe('broken ciphertext')
   })
+
+  it.skipIf(process.platform === 'win32')(
+    'rejects a dangling vault link as untrusted, not absent',
+    () => {
+      const path = join(dir, 'vault')
+      const store = createEncryptedAntigravityAccountStore(path)
+      expect(store.read()).toEqual({ accounts: [], selectedAccountId: null })
+      symlinkSync(join(dir, 'missing-snapshots'), path)
+      expect(() => store.read()).toThrow('preserved')
+      expect(lstatSync(path).isSymbolicLink()).toBe(true)
+    }
+  )
 
   it.skipIf(process.platform === 'win32')(
     'refuses a broadly readable persisted snapshot',

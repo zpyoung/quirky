@@ -95,7 +95,7 @@ export const METHOD_CLASSIFICATION: Readonly<Record<string, MethodClass>> = {
   'projectHostSetup.delete': legacyDestructive('project', 'workspace-delete'),
 
   'accounts.removeClaude': legacyDestructive('account', 'workspace-delete'),
-  'accounts.removeCodex': legacyDestructive('account', 'workspace-delete'),
+  'accounts.detachCodex': legacyDestructive('account', 'workspace-delete'),
   'accounts.removeData': legacyDestructive('account', 'workspace-delete'),
   'accounts.antigravityRemove': legacyDestructive('account', 'workspace-delete'),
   'accounts.minimaxClearApiKey': legacyDestructive('account', 'workspace-delete'),
