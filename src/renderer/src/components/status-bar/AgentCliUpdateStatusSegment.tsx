@@ -73,6 +73,8 @@ async function runUpdate(
       description: failureLabel(result.reason),
       ...(result.reason !== 'not_available'
         ? {
+            duration: Infinity,
+            closeButton: true,
             action: {
               label: translate('agentCliUpdate.retry', 'Retry'),
               onClick: () => void runUpdate(group, row, onUpdated)
