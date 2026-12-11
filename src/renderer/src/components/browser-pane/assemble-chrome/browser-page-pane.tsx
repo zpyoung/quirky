@@ -46,6 +46,7 @@ export function BrowserPagePane({
   worktreeId,
   sessionProfileId,
   sessionPartition,
+  routedPartition,
   isActive,
   chromeShortcutScope,
   isAutomationVisible,
@@ -60,6 +61,7 @@ export function BrowserPagePane({
   worktreeId: string
   sessionProfileId: string | null
   sessionPartition: string | null
+  routedPartition: string | null
   isActive: boolean
   chromeShortcutScope: BrowserChromeShortcutScope
   isAutomationVisible: boolean
@@ -134,8 +136,10 @@ export function BrowserPagePane({
     (s) => s.browserCertificateFailuresByPageId[browserTab.id] ?? null
   )
   const webviewPartition = useBrowserPageWebviewPartition({
+    browserPageId: browserTab.id,
     sessionProfileId,
-    sessionPartition
+    sessionPartition,
+    routedPartition
   })
   const slotViewport = useBrowserPageSlotViewport(workspaceId)
 

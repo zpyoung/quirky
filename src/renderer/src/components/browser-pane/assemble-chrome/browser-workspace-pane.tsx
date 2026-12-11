@@ -216,7 +216,8 @@ export default function BrowserPane({
                       workspaceId={browserTab.id}
                       worktreeId={browserTab.worktreeId}
                       sessionProfileId={browserTab.sessionProfileId ?? null}
-                      sessionPartition={routedPartition ?? browserTab.sessionPartition ?? null}
+                      routedPartition={routedPartition}
+                      sessionPartition={browserTab.sessionPartition ?? null}
                       isActive={isActive && page.id === activeBrowserPage?.id}
                       chromeShortcutScope={
                         page.id === activeBrowserPage?.id ? resolvedChromeShortcutScope : 'inactive'

@@ -15,6 +15,7 @@ import { ensureTerminalVisible, waitForActiveWorktree, waitForSessionReady } fro
 import { assertOnlyLoopbackListeners } from './helpers/paired-browser-dialog-viewer'
 import { forwardRendererConsole } from './helpers/renderer-console-forwarding'
 import type { ElectronTestDriver } from './helpers/electron-without-focus-emulation'
+import { qualifyAdmittedBrowserProfileRefresh } from './helpers/admitted-browser-profile-refresh'
 
 const loopbackRuntimeEnv = { QUIRKY_E2E_RUNTIME_LOOPBACK_ONLY: '1' }
 test.use({ quirkyAppExtraEnv: loopbackRuntimeEnv })
@@ -689,6 +690,12 @@ async function runClientHostedBrowserJourney(args: {
     )
     if (args.topology === 'headless') {
       await qualifyPairedGuestMemorySaver(client, worktreeId, serverHostedPage, fixture.clientUrl)
+      await qualifyAdmittedBrowserProfileRefresh(
+        client,
+        args.repoPath,
+        fixture.clientUrl,
+        args.testInfo
+      )
     }
   } finally {
     await client?.dispose()

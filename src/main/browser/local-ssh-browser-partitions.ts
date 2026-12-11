@@ -266,8 +266,17 @@ async function releasePreparedPartitions(
 
 registerBrowserRoutePartitionRetentionProbe((partition) => preparedByPartition.has(partition))
 
-// Registry stays routing-agnostic; this module installs its own profile-deletion hook.
-browserSessionRegistry.onProfileDeleted = async (profileId) => {
+browserSessionRegistry.onProfileDeleted = async ({ id: profileId, partition }) => {
+  const localSession = session.fromPartition(partition)
+  for (const contents of webContents.getAllWebContents()) {
+    if (
+      !contents.isDestroyed() &&
+      contents.getType() === 'webview' &&
+      contents.session === localSession
+    ) {
+      closeRouteGuest(contents)
+    }
+  }
   const partitions = new Set<string>()
   try {
     await releasePreparedPartitions((pending) => pending.browserProfileId === profileId, partitions)

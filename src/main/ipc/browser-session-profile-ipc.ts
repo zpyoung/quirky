@@ -156,7 +156,7 @@ export function registerBrowserSessionProfileHandlers(): void {
       if (!isTrustedBrowserRenderer(event.sender)) {
         return null
       }
-      return browserSessionRegistry.resolvePartition(args.profileId)
+      return browserSessionRegistry.resolveKnownPartition(args.profileId)
     }
   )
 

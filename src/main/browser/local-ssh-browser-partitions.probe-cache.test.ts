@@ -4,6 +4,7 @@ type TestContents = {
   id: number
   session: object
   destroyed: boolean
+  getType: () => 'webview'
   isDestroyed: () => boolean
 }
 
@@ -157,6 +158,7 @@ function createContents(partition: string): TestContents {
     id: mocks.contents.length + 1,
     session: mocks.sessionForPartition(partition),
     destroyed: false,
+    getType: (): 'webview' => 'webview',
     isDestroyed: () => contents.destroyed
   }
   mocks.contents.push(contents)
@@ -215,8 +217,10 @@ describe('prepareLocalSshBrowserPartition probe caching', () => {
   })
 })
 
-it('deleting a browser profile closes and retires only its SSH partitions', async () => {
+it('deleting a browser profile closes its local guest and retires only its own SSH partitions', async () => {
   const profile = 'retired-browser-profile'
+  const localPartition = 'persist:local-retired-browser-profile'
+  const localGuest = createContents(localPartition)
   const firstHost = 'profile-retirement-host'
   const otherHost = 'profile-retirement-other-host'
   mocks.listTargets.mockReturnValue([{ id: firstHost }, { id: otherHost }])
@@ -240,9 +244,16 @@ it('deleting a browser profile closes and retires only its SSH partitions', asyn
   if (!deleteProfile) {
     throw new Error('SSH profile retirement is not registered')
   }
-  await deleteProfile(profile)
+  await deleteProfile({
+    id: profile,
+    partition: localPartition,
+    scope: 'isolated',
+    label: profile,
+    source: null
+  })
 
   expect(mocks.evictStorage).toHaveBeenCalledOnce()
+  expect(localGuest.destroyed).toBe(true)
   expect(isLocalSshBrowserPartition(partition)).toBe(false)
   expect(isLocalSshBrowserPartition(sibling.partition)).toBe(true)
   expect(siblingGuest.destroyed).toBe(false)

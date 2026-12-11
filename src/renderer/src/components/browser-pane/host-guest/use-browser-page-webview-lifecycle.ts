@@ -20,6 +20,7 @@ import type { BrowserGuestAnnotationViewportBridge } from '../annotate/use-brows
 import { attachBrowserPageWebview } from './attach-browser-page-webview'
 import { setBrowserPageWebviewInputLock } from './browser-page-webview'
 import { setBrowserGuestVisible } from './browser-guest-activity'
+import { replacePersistentWebview, webviewRegistry } from './webview-registry'
 import type {
   BrowserPageRecoveryNavigationValidation,
   BrowserPageUrlSetter,
@@ -70,7 +71,7 @@ export function useBrowserPageWebviewLifecycle({
   workspaceId: string
   worktreeId: string
   sessionProfileId: string | null
-  webviewPartition: string
+  webviewPartition: string | null
   isActive: boolean
   isPaintable: boolean
   slotViewport: HTMLDivElement | null
@@ -168,6 +169,13 @@ export function useBrowserPageWebviewLifecycle({
   )
   // Why: browserTab.url excluded from deps (changes every navigation → would destroy/recreate the webview); URL logic reads browserTabUrlRef.
   useEffect(() => {
+    const priorGuest = webviewRegistry.get(browserTabId)
+    if (priorGuest && priorGuest.getAttribute('partition') !== webviewPartition) {
+      void replacePersistentWebview(browserTabId, { preserveViewport: true })
+    }
+    if (!webviewPartition) {
+      return
+    }
     const attach = (): (() => void) | undefined =>
       attachBrowserPageWebview({
         browserTabId,
@@ -233,6 +241,7 @@ export function useBrowserPageWebviewLifecycle({
     workspaceId,
     slotViewport,
     webviewPartition,
+    sessionProfileId,
     worktreeId,
     createBrowserTab,
     focusAddressBarNow,

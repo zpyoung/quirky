@@ -44,17 +44,30 @@ export function createBrowserProfileListActions(
   // Why: a real listing always has Default, so an empty one (a web client's local host) proves nothing.
   const landListing = async (
     hostId: ExecutionHostId,
-    profiles: BrowserSessionProfile[]
+    profiles: BrowserSessionProfile[],
+    isLatest: () => boolean
   ): Promise<void> => {
     if (hostId === LOCAL_EXECUTION_HOST_ID && !profiles.some(({ id }) => id === 'default')) {
       return
     }
     set((s) => profileListByHostUpdate(s, profiles, hostId))
-    if (profiles.length > 0) {
-      await forgetDefaultProfileUnless(hostId, (id) =>
-        profiles.some((profile) => profile.id === id)
-      )
+    if (profiles.length === 0) {
+      return
     }
+    if (parseExecutionHostId(hostId)?.kind !== 'runtime') {
+      const saved = get().settings?.browserDefaultProfileIdByHostId?.[hostId]
+      if (!saved || profiles.some((profile) => profile.id === saved)) {
+        return
+      }
+      // An incomplete local catalog must not change where the user's next tab opens.
+      const partition = await window.api.browser.sessionResolvePartition?.({ profileId: saved })
+      if (partition !== null || !isLatest()) {
+        return
+      }
+      await forgetDefaultProfileUnless(hostId, (id) => id !== saved)
+      return
+    }
+    await forgetDefaultProfileUnless(hostId, (id) => profiles.some((profile) => profile.id === id))
   }
   const dropDeletedProfile = async (hostId: ExecutionHostId, profileId: string): Promise<void> => {
     latestListingByHost.set(hostId, ++listingCount)
@@ -97,7 +110,7 @@ export function createBrowserProfileListActions(
               : profile
           )
           if (isLatest()) {
-            await landListing(hostId, profiles)
+            await landListing(hostId, profiles, isLatest)
           }
           return {
             hostId,
@@ -127,7 +140,7 @@ export function createBrowserProfileListActions(
           ? localProfiles.map((profile) => ({ ...profile, source: sshSources[profile.id] ?? null }))
           : localProfiles
         if (isLatest()) {
-          await landListing(hostId, profiles)
+          await landListing(hostId, profiles, isLatest)
         }
       } catch {
         /* best-effort — stale profile list is preferable to a crash */

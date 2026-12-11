@@ -573,6 +573,46 @@ jobs:
             src/main/browser/browser-session-registry.persistence.test.ts \
             src/main/browser/browser-session-registry.test.ts
 
+      - name: Check admitted browser profile refresh
+        if: inputs.browser_read_only && inputs.test_files == '["tests/e2e/paired-client-hosted-browser.spec.ts"]'
+        run: |
+          files=(
+            src/main/browser/browser-session-registry.ts
+            src/main/browser/local-ssh-browser-partitions.ts
+            src/main/browser/local-ssh-browser-partitions.probe-cache.test.ts
+            src/main/ipc/browser-session-profile-ipc.ts
+            src/renderer/src/components/browser-pane/assemble-chrome/browser-page-pane.tsx
+            src/renderer/src/components/browser-pane/assemble-chrome/browser-workspace-pane.tsx
+            src/renderer/src/components/browser-pane/host-guest/use-browser-page-webview-lifecycle.ts
+            src/renderer/src/components/browser-pane/host-guest/use-browser-page-webview-partition.ts
+            src/renderer/src/components/browser-pane/host-guest/use-browser-page-webview-partition.test.ts
+            src/renderer/src/components/browser-pane/use-ssh-workspace-browser-route.ts
+            src/renderer/src/components/browser-pane/use-ssh-workspace-browser-route.host-connection.test.tsx
+            src/renderer/src/store/slices/browser/browser-profile-list-actions.ts
+            src/renderer/src/store/slices/browser-session-profiles.test.ts
+            src/renderer/src/store/slices/browser-slice-test-harness.ts
+            tests/e2e/helpers/admitted-browser-profile-refresh.ts
+          )
+          node config/scripts/run-oxlint.mjs --threads=2 --no-ignore -- "${files[@]}"
+          RAYON_NUM_THREADS=2 TSRS_FAST=0 node config/scripts/run-oxlint.mjs \
+            --threads=2 --no-ignore --type-check-only -- "${files[@]}"
+          pnpm exec vitest run --config config/vitest.config.ts \
+            src/main/browser/local-ssh-browser-partitions.probe-cache.test.ts \
+            src/main/ipc/browser-preview-tool-authorization.test.ts \
+            src/renderer/src/components/browser-pane/host-guest/use-browser-page-webview-partition.test.ts \
+            src/renderer/src/components/browser-pane/use-ssh-workspace-browser-route.host-connection.test.tsx \
+            src/renderer/src/components/browser-pane/assemble-chrome/ssh-routed-browser-page-gate.test.tsx \
+            src/renderer/src/store/slices/browser-session-profiles.test.ts
+
+      - name: Upload admitted browser profile refresh witness
+        if: inputs.browser_read_only && inputs.test_files == '["tests/e2e/paired-client-hosted-browser.spec.ts"]'
+        uses: actions/upload-artifact@v7
+        with:
+          name: admitted-browser-profile-refresh
+          path: test-results/**/admitted-browser-profile-refresh.png
+          retention-days: 7
+          if-no-files-found: error
+
       - name: Upload paired browser traces
         if: failure() || cancelled()
         uses: actions/upload-artifact@v7

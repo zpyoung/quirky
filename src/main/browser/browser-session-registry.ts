@@ -65,7 +65,7 @@ class BrowserSessionRegistry {
   private defaultPartition = QUIRKY_BROWSER_PARTITION
   // Why: profiles change from IPC, the CLI and managed-profile owners; open windows and paired clients only learn of it here.
   onProfilesChanged: (() => void) | null = null
-  onProfileDeleted: ((profileId: string) => Promise<void>) | null = null
+  onProfileDeleted: ((profile: BrowserSessionProfile) => Promise<void>) | null = null
 
   constructor() {
     this.resetDefaultProfile()
@@ -308,10 +308,10 @@ class BrowserSessionRegistry {
       })
 
     try {
-      await this.onProfileDeleted?.(profileId)
+      await this.onProfileDeleted?.(profile)
     } catch (error) {
-      // Why: the profile is already deleted and persisted, so route cleanup stays best-effort.
-      console.warn('[browser-session] Failed to retire route partitions for deleted profile', error)
+      // Why: the profile is already deleted and persisted, so guest cleanup stays best-effort.
+      console.warn('[browser-session] Failed to retire guests for deleted profile', error)
     }
 
     // Why: clear the partition's storage so deleting a profile doesn't leave orphaned cookies/cache behind.

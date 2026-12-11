@@ -80,7 +80,8 @@ describe('useSshWorkspaceBrowserRoute under a reconnecting SSH host', () => {
     expect(result.current.state).toEqual({
       kind: 'ready',
       partition: READY_PARTITION,
-      targetId: 'target-a'
+      targetId: 'target-a',
+      browserProfileId: 'default'
     })
   })
 
@@ -141,6 +142,37 @@ describe('useSshWorkspaceBrowserRoute under a reconnecting SSH host', () => {
     await settle()
     expect(mocks.prepare).toHaveBeenCalledOnce()
     expect(result.current.state.kind).toBe('ready')
+  })
+
+  it('does not reuse a ready partition when the profile changes on the same target', async () => {
+    setHost('connected', 1)
+    const next = Promise.withResolvers<{ partition: string }>()
+    mocks.prepare
+      .mockResolvedValueOnce({ partition: READY_PARTITION })
+      .mockReturnValueOnce(next.promise)
+    const pendingRenders: string[] = []
+    const { result, rerender } = renderHook(
+      ({ profile }) => {
+        const route = useSshWorkspaceBrowserRoute('wt-1', profile)
+        if (profile === 'second') {
+          pendingRenders.push(route.state.kind)
+        }
+        return route
+      },
+      { initialProps: { profile: 'first' } }
+    )
+    await settle()
+    expect(result.current.state).toMatchObject({ kind: 'ready', partition: READY_PARTITION })
+
+    rerender({ profile: 'second' })
+    expect(result.current.state).toEqual({ kind: 'preparing' })
+    expect(pendingRenders).not.toContain('ready')
+    await act(async () => next.resolve({ partition: 'persist:second-ssh-profile' }))
+    expect(result.current.state).toMatchObject({
+      kind: 'ready',
+      browserProfileId: 'second',
+      partition: 'persist:second-ssh-profile'
+    })
   })
 
   it('keeps a failed route on its card while another pane redials the host, then recovers on connect', async () => {

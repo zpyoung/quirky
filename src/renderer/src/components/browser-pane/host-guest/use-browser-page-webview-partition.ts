@@ -1,41 +1,95 @@
+import { useEffect, useState } from 'react'
 import { useAppStore } from '@/store'
-import { QUIRKY_BROWSER_PARTITION } from '../../../../../shared/constants'
-import { getQuirkyProfileBrowserDefaultPartition } from '../../../../../shared/quirky-profiles'
+import {
+  DEFAULT_LOCAL_QUIRKY_PROFILE_ID,
+  getQuirkyProfileBrowserDefaultPartition,
+  getQuirkyProfileBrowserSessionPartition
+} from '../../../../../shared/quirky-profiles'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host'
-import { unadmittedBrowserPartition } from '../../../../../shared/browser-profile-scope'
+import type { BrowserSessionProfile } from '../../../../../shared/browser-workspace-types'
+import { registeredWebContentsIds, webviewRegistry } from './webview-registry'
+
+function isAdmittedGuest(pageId: string, partition: string): boolean {
+  const guest = webviewRegistry.get(pageId)
+  const registeredId = registeredWebContentsIds.get(pageId)
+  if (
+    !guest?.isConnected ||
+    registeredId === undefined ||
+    guest.getAttribute('partition') !== partition
+  ) {
+    return false
+  }
+  try {
+    return guest.getWebContentsId() === registeredId
+  } catch {
+    return false
+  }
+}
 
 export function useBrowserPageWebviewPartition({
+  browserPageId,
   sessionProfileId,
-  sessionPartition
+  sessionPartition,
+  routedPartition
 }: {
+  browserPageId: string
   sessionProfileId: string | null
   sessionPartition: string | null
-}): string {
-  // Why the local list first: this webview renders here, while Settings may be showing a paired host's profiles.
+  routedPartition: string | null
+}): string | null {
   const localProfiles = useAppStore(
     (s) => s.browserSessionProfilesByHostId[LOCAL_EXECUTION_HOST_ID]
   )
-  const mirroredProfiles = useAppStore((s) => s.browserSessionProfiles)
-  const browserSessionProfiles = localProfiles ?? mirroredProfiles
-  const activeQuirkyProfileId = useAppStore((s) => s.activeQuirkyProfileId)
-  const fallbackBrowserPartition = activeQuirkyProfileId
-    ? getQuirkyProfileBrowserDefaultPartition(activeQuirkyProfileId)
-    : null
-  const defaultSessionProfile = browserSessionProfiles.find((p) => p.id === 'default') ?? null
-  const sessionProfile = sessionProfileId
-    ? (browserSessionProfiles.find((p) => p.id === sessionProfileId) ?? null)
-    : defaultSessionProfile
-  if (sessionPartition) {
-    return sessionPartition
+  const ownerId = useAppStore((s) => s.activeQuirkyProfileId) ?? DEFAULT_LOCAL_QUIRKY_PROFILE_ID
+  const profileId = sessionProfileId ?? 'default'
+  const expectedPartition =
+    profileId === 'default'
+      ? getQuirkyProfileBrowserDefaultPartition(ownerId)
+      : getQuirkyProfileBrowserSessionPartition(ownerId, profileId)
+  const eligible = !routedPartition && (!sessionPartition || sessionPartition === expectedPartition)
+  const listed =
+    profileId === 'default' ||
+    localProfiles?.some((p) => p.id === profileId && p.partition === expectedPartition)
+  const needsLookup = eligible && !listed
+  const resolve = window.api?.browser?.sessionResolvePartition
+  const [lookup, setLookup] = useState<{
+    catalog: BrowserSessionProfile[] | undefined
+    expectedPartition: string
+    confirmed: boolean
+  } | null>(null)
+
+  useEffect(() => {
+    if (!needsLookup || !resolve) {
+      return
+    }
+    let current = true
+    const settle = (confirmed: boolean): void => {
+      if (current) {
+        setLookup({ catalog: localProfiles, expectedPartition, confirmed })
+      }
+    }
+    // Old hosts can return Default for a missing id; only the exact non-default partition proves membership.
+    void resolve({ profileId }).then(
+      (partition) => settle(partition === expectedPartition),
+      () => settle(false)
+    )
+    return () => {
+      current = false
+    }
+  }, [expectedPartition, localProfiles, needsLookup, profileId, resolve])
+
+  if (routedPartition) {
+    return routedPartition
   }
-  // Why: a profile missing from main's loaded list was deleted; its tab must load nowhere, not in Default's jar.
-  if (sessionProfileId && !sessionProfile && localProfiles) {
-    return unadmittedBrowserPartition(sessionProfileId)
+  if (!eligible || (needsLookup && !resolve)) {
+    return null
   }
-  return (
-    sessionProfile?.partition ??
-    defaultSessionProfile?.partition ??
-    fallbackBrowserPartition ??
-    QUIRKY_BROWSER_PARTITION
-  )
+  if (listed) {
+    return expectedPartition
+  }
+  if (lookup?.catalog === localProfiles && lookup?.expectedPartition === expectedPartition) {
+    return lookup.confirmed ? expectedPartition : null
+  }
+  // An incomplete catalog alone cannot revoke an existing guest or authorize a new one.
+  return isAdmittedGuest(browserPageId, expectedPartition) ? expectedPartition : null
 }

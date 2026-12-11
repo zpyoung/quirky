@@ -10,7 +10,13 @@ export type SshWorkspaceBrowserRouteErrorKind = 'forwarding-blocked' | 'ssh-unav
 export type SshWorkspaceBrowserRouteState =
   | { kind: 'unrouted' }
   | { kind: 'preparing' }
-  | { kind: 'ready'; partition: string; targetId: string; expectedSshTargetGeneration?: number }
+  | {
+      kind: 'ready'
+      partition: string
+      targetId: string
+      browserProfileId: string
+      expectedSshTargetGeneration?: number
+    }
   | { kind: 'error'; errorKind: SshWorkspaceBrowserRouteErrorKind; message: string }
 
 export function classifySshWorkspaceBrowserRouteError(
@@ -78,6 +84,7 @@ export function useSshWorkspaceBrowserRoute(
   const routeReady =
     state.kind === 'ready' &&
     state.targetId === targetId &&
+    state.browserProfileId === browserProfileId &&
     state.expectedSshTargetGeneration === expectedSshTargetGeneration
   const awaitingHost = routeHost?.phase === 'connecting' && state.kind !== 'error' && !routeReady
   const connectedHostEpoch = routeHost?.connectedEpoch ?? null
@@ -120,6 +127,7 @@ export function useSshWorkspaceBrowserRoute(
             kind: 'ready',
             partition: result.partition,
             targetId,
+            browserProfileId,
             ...(expectedSshTargetGeneration !== undefined ? { expectedSshTargetGeneration } : {})
           })
         }

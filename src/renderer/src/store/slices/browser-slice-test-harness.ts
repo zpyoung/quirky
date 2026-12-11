@@ -12,6 +12,7 @@ import { clearRuntimeCompatibilityCacheForTests } from '../../runtime/runtime-rp
 export type BrowserMockApi = {
   browser: {
     sessionListProfiles: Mock
+    sessionResolvePartition: Mock
     sessionCreateProfile: Mock
     sessionDeleteProfile: Mock
     sessionImportCookies: Mock
@@ -32,6 +33,7 @@ export function createBrowserMockApi(runtimeEnvironmentTransportCall: Mock): Bro
   return {
     browser: {
       sessionListProfiles: vi.fn().mockResolvedValue([]),
+      sessionResolvePartition: vi.fn(),
       sessionCreateProfile: vi.fn().mockResolvedValue(null),
       sessionDeleteProfile: vi.fn().mockResolvedValue(false),
       sessionImportCookies: vi.fn().mockResolvedValue({ ok: false, reason: 'canceled' }),
