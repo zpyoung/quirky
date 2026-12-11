@@ -13,7 +13,10 @@ vi.mock('@/runtime/runtime-rpc-client', () => ({
   callRuntimeRpc: (...args: unknown[]) => mocks.callRuntimeRpc(...args)
 }))
 vi.mock('@/store', () => ({
-  useAppStore: (selector: (state: Record<string, unknown>) => unknown) => selector(mocks.state)
+  useAppStore: Object.assign(
+    (selector: (state: Record<string, unknown>) => unknown) => selector(mocks.state),
+    { getState: () => mocks.state }
+  )
 }))
 
 import { AvatarFloorItemSheet } from './AvatarFloorItemSheet'
@@ -45,6 +48,7 @@ beforeEach(() => {
     },
     pendingAsksByPaneKey: {},
     globalAsks: [],
+    loadPairedWorkstream: vi.fn(async () => ({ id: 'ws_1', decisions: [{ id: 'dec_8' }] })),
     openWorkstreamDashboard: vi.fn(),
     openDecisionDetail: vi.fn(),
     openHeimdallPage: vi.fn()
@@ -125,7 +129,7 @@ describe('AvatarFloorItemSheet', () => {
     )
   })
 
-  it('offers only "Open on <host>" for a remote decision its host must answer', () => {
+  it('offers only "Open on <host>" for a remote decision its host must answer', async () => {
     render(
       <InAvatarChat refresh={vi.fn()}>
         <AvatarFloorItemSheet
