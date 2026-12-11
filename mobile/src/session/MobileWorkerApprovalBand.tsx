@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ScrollView, Text, View } from 'react-native'
+import { ScrollView, StyleSheet } from 'react-native'
 import {
   workerApprovalList,
   workerApprovalRespondResult,
@@ -8,10 +8,7 @@ import {
 import type { RpcClient } from '../transport/rpc-client'
 import { defineRpcOperation, runRpcOperation } from '../transport/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc-operation-result-reader'
-import { colors, radii, spacing, typography } from '../theme/mobile-theme'
-import { themedStyleSheet } from '../theme/themed-styles'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
-import { ConsultRowButton } from './MobileNativeChatConsultRowButton'
+import { MobileNativeChatPermission } from './MobileNativeChatPermission'
 
 const list = defineRpcOperation({
   name: 'orchestration.worker-approval-preview',
@@ -54,7 +51,7 @@ export function MobileWorkerApprovalBand({
           client,
           list,
           { sessionId },
-          { failWhenDisconnected: true }
+          { failWhenDisconnected: true, timeoutMs: 1500 }
         )
         if (disposed) {
           return
@@ -80,7 +77,7 @@ export function MobileWorkerApprovalBand({
   return approvals?.length ? (
     <ScrollView style={styles.band} keyboardShouldPersistTaps="handled">
       {approvals.map((approval) => (
-        <MobileWorkerApprovalCard
+        <MobileNativeChatPermission
           key={JSON.stringify([
             sessionId,
             approval.dispatchId,
@@ -88,97 +85,47 @@ export function MobileWorkerApprovalBand({
             approval.promptId,
             approval.revision
           ])}
-          approval={approval}
-          client={client}
-          sessionId={sessionId}
-          onError={onError}
+          permission={{
+            title: approval.title,
+            description: 'Worker permission request',
+            detail: approval.detail,
+            options: [
+              ...(approval.canAllow ? [{ label: 'Allow once', send: 'allow' }] : []),
+              ...(approval.canDeny ? [{ label: 'Deny', send: 'deny' }] : [])
+            ]
+          }}
+          onRespond={async (decision) => {
+            if (decision !== 'allow' && decision !== 'deny') {
+              return false
+            }
+            try {
+              const result = await runRpcOperation(
+                client,
+                respond,
+                {
+                  sessionId,
+                  dispatch: approval.dispatchId,
+                  consumerGeneration: approval.consumerGeneration,
+                  prompt: approval.promptId,
+                  revision: approval.revision,
+                  decision
+                },
+                { failWhenDisconnected: true }
+              )
+              return (
+                result.dispatchId === approval.dispatchId &&
+                result.approvalId === approval.promptId &&
+                result.decision === decision
+              )
+            } catch (error) {
+              onError(error instanceof Error ? error.message : 'Could not answer the worker.')
+              return false
+            }
+          }}
         />
       ))}
     </ScrollView>
   ) : null
 }
 
-function MobileWorkerApprovalCard({
-  approval,
-  client,
-  sessionId,
-  onError
-}: {
-  approval: WorkerApprovalPreview
-  client: RpcClient
-  sessionId: string
-  onError: (message: string) => void
-}): React.JSX.Element | null {
-  useMobileColorScheme()
-  const [state, setState] = useState<'idle' | 'sending' | 'answered'>('idle')
-  if (state === 'answered') {
-    return null
-  }
-  const answer = async (decision: 'allow' | 'deny') => {
-    setState('sending')
-    try {
-      await runRpcOperation(
-        client,
-        respond,
-        {
-          sessionId,
-          dispatch: approval.dispatchId,
-          consumerGeneration: approval.consumerGeneration,
-          prompt: approval.promptId,
-          revision: approval.revision,
-          decision
-        },
-        { failWhenDisconnected: true }
-      )
-      setState('answered')
-    } catch (error) {
-      setState('idle')
-      onError(error instanceof Error ? error.message : 'Could not answer the worker.')
-    }
-  }
-  return (
-    <View style={styles.card}>
-      <Text style={styles.heading}>Worker permission request</Text>
-      <Text style={styles.title}>{approval.title}</Text>
-      {approval.detail ? (
-        <Text selectable style={styles.detail}>
-          {approval.detail}
-        </Text>
-      ) : null}
-      <View style={styles.actions}>
-        {approval.canAllow && (
-          <ConsultRowButton
-            label="Allow once"
-            disabled={state === 'sending'}
-            onPress={() => void answer('allow')}
-          />
-        )}
-        {approval.canDeny && (
-          <ConsultRowButton
-            label="Deny"
-            disabled={state === 'sending'}
-            onPress={() => void answer('deny')}
-          />
-        )}
-      </View>
-    </View>
-  )
-}
-
-const styles = themedStyleSheet(() => ({
-  band: { maxHeight: 200 },
-  card: {
-    gap: spacing.xs,
-    padding: spacing.sm,
-    marginHorizontal: spacing.md,
-    marginVertical: spacing.xs,
-    backgroundColor: colors.bgPanel,
-    borderWidth: 1,
-    borderColor: colors.accent,
-    borderRadius: radii.button
-  },
-  heading: { color: colors.textSecondary, fontSize: typography.metaSize },
-  title: { color: colors.textPrimary, fontSize: typography.bodySize, fontWeight: '600' },
-  detail: { color: colors.textPrimary, fontSize: typography.metaSize },
-  actions: { flexDirection: 'row', gap: spacing.sm }
-}))
+const styles = StyleSheet.create({ band: { maxHeight: 200 } })
