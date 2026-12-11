@@ -20436,6 +20436,11 @@
         "goToWorkspace": "Go to workspace"
       },
       "delete": {
+        "unsavedEdits": {
+          "closedToast": "A removed workspace had unsaved edits",
+          "reopen": "Reopen in current workspace",
+          "reopenFailed": "Could not reopen all edits. Choose an available workspace and try again."
+        },
         "changes": {
           "permanentLoss": "Any uncommitted or untracked changes in Git workspaces will be permanently deleted.",
           "clean": "No uncommitted or untracked changes",
@@ -22014,6 +22019,12 @@
       "stoppedAfterSilenceSeconds": "Stopped after {{seconds}} seconds of silence"
     },
     "editor": {
+      "pdf": {
+        "retryWithFormDraft": "Retry with unsaved edits",
+        "saveConflict": "The PDF changed on disk. Your form edits are still open and can be saved to a copy.",
+        "saveCopy": "Save a Copy",
+        "saveForm": "Save PDF"
+      },
       "formatOnSave": {
         "failed": "Could not format {{file}}. Saving without formatting: {{reason}}"
       }
