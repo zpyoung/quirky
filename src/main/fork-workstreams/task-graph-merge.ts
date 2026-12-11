@@ -237,7 +237,7 @@ export async function runGateRecord(
     await env.ctx.deps.workstreams.mutate(env.wsId, (draft) => {
       const graph = requireDraftGraph(draft, env.runId, env.stageId)
       const index = graph.gates.findIndex((gate) => gate.id === id)
-      if (index >= 0) {
+      if (index !== -1) {
         graph.gates[index] = finished
       }
       mergeGateCache(draft, cacheUpdates)
