@@ -129,14 +129,14 @@ type DroidConfigUpdate = {
 
 function nextDroidConfigFiles(
   files: DroidConfigFiles,
-  scriptFileName: string,
-  command: string | null
+  managedCommand: string,
+  install: boolean
 ): DroidConfigUpdate {
   const { hooksFile, settings } = files
   const hooks = hooksFile.editable
-    ? nextDroidHookEvents(hooksFile.events, scriptFileName, command, 'hooks')
+    ? nextDroidHookEvents(hooksFile.events, managedCommand, install, 'hooks')
     : null
-  const settingsHooks = nextDroidHookEvents(settings.hooks, scriptFileName, command, 'settings')
+  const settingsHooks = nextDroidHookEvents(settings.hooks, managedCommand, install, 'settings')
   return {
     hooks,
     settingsHooks,
@@ -148,12 +148,12 @@ function nextDroidConfigFiles(
   }
 }
 
-function writeDroidConfigFiles(files: DroidConfigFiles, command: string | null): DroidConfigFiles {
-  const { hooks, settingsHooks, next } = nextDroidConfigFiles(
-    files,
-    getManagedScriptFileName(),
-    command
-  )
+function writeDroidConfigFiles(
+  files: DroidConfigFiles,
+  managedCommand: string,
+  install: boolean
+): DroidConfigFiles {
+  const { hooks, settingsHooks, next } = nextDroidConfigFiles(files, managedCommand, install)
   if (hooks) {
     writeHooksJson(files.hooksFile.path, hooks)
   }
@@ -173,8 +173,7 @@ function describeUneditableHooksFile(hooksFile: DroidHooksFile, missing: string[
 
 function buildStatus(
   { hooksFile, settingsPath, settings }: DroidConfigFiles,
-  command: string,
-  scriptFileName: string
+  command: string
 ): AgentHookInstallStatus {
   // Droid's merge: each hooks-file key replaces the same settings.json key.
   const effective: DroidHookEvents = {
@@ -189,8 +188,8 @@ function buildStatus(
   )
   const missing = eventNames.filter((eventName) => !present.has(eventName))
   const presentCount = DROID_EVENTS.length - missing.length
-  const hooksFileHasManagedHooks = hasManagedDroidHooks(hooksFile.events, scriptFileName)
-  const settingsHasManagedHooks = hasManagedDroidHooks(settings.hooks, scriptFileName)
+  const hooksFileHasManagedHooks = hasManagedDroidHooks(hooksFile.events, command)
+  const settingsHasManagedHooks = hasManagedDroidHooks(settings.hooks, command)
   // Droid reads hooks.hooksDisabled; the top-level key is a fallback for older Factory settings.
   const hooksDisabled = (effective.hooksDisabled ?? settings.hooksDisabled) === true
   let state: AgentHookInstallState
@@ -220,7 +219,7 @@ function buildStatus(
 }
 
 function buildLocalStatus(files: DroidConfigFiles): AgentHookInstallStatus {
-  return buildStatus(files, getManagedCommand(getManagedScriptPath()), getManagedScriptFileName())
+  return buildStatus(files, getManagedCommand(getManagedScriptPath()))
 }
 
 export class DroidHookService {
@@ -240,7 +239,7 @@ export class DroidHookService {
     }
     const scriptPath = getManagedScriptPath()
     writeManagedScript(scriptPath, getManagedScript())
-    return buildLocalStatus(writeDroidConfigFiles(files, getManagedCommand(scriptPath)))
+    return buildLocalStatus(writeDroidConfigFiles(files, getManagedCommand(scriptPath), true))
   }
 
   // Remote installs always use POSIX scripts and paths, including from Windows clients.
@@ -263,8 +262,8 @@ export class DroidHookService {
 
         const { hooks, settingsHooks, next } = nextDroidConfigFiles(
           { hooksFile, settingsPath: remoteSettingsPath, settings: settingsSnapshot.config },
-          'droid-hook.sh',
-          command
+          command,
+          true
         )
         // A save after the read is kept; re-read and redo the merge on the user's revision.
         if (hooks) {
@@ -301,7 +300,7 @@ export class DroidHookService {
           }
         }
 
-        return buildStatus(next, command, 'droid-hook.sh')
+        return buildStatus(next, command)
       }
     } catch (err) {
       return droidHookError(remoteSettingsPath, err instanceof Error ? err.message : String(err))
@@ -313,7 +312,9 @@ export class DroidHookService {
     if ('agent' in files) {
       return files
     }
-    return buildLocalStatus(writeDroidConfigFiles(files, null))
+    return buildLocalStatus(
+      writeDroidConfigFiles(files, getManagedCommand(getManagedScriptPath()), false)
+    )
   }
 }
 

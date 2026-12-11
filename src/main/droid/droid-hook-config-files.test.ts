@@ -106,6 +106,29 @@ describe('Droid managed hooks', () => {
     }
   )
 
+  it('keeps user commands that compose the managed script when reinstalling or removing hooks', () => {
+    const script = '/old/.quirky/agent-hooks/droid-hook.sh'
+    const composite = {
+      hooks: [
+        { type: 'command', command: `/bin/sh '${script}'; say done` },
+        {
+          type: 'command',
+          command: `if [ -x "${script}" ]; then /bin/sh "${script}"; say done; fi`
+        }
+      ]
+    }
+    const standalone = {
+      hooks: [{ type: 'command', command: `if [ -x "${script}" ]; then /bin/sh "${script}"; fi` }]
+    }
+    writeFileSync(settingsPath, JSON.stringify({ hooks: { Stop: [composite, standalone] } }))
+    writeFileSync(hooksPath, JSON.stringify({ Stop: [composite, standalone] }))
+
+    expect(droidHookService.install().state).toBe('installed')
+    expect(droidHookService.remove().managedHooksPresent).toBe(false)
+    expect(readJson(settingsPath)).toEqual({ hooks: { Stop: [composite] } })
+    expect(readJson(hooksPath)).toEqual({ Stop: [composite] })
+  })
+
   it('keeps every hook in settings.json when hooks.json is absent', () => {
     writeFileSync(settingsPath, JSON.stringify({ hooks: { PreToolUse: USER_GUARD } }))
 

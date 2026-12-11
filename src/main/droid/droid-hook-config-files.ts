@@ -1,9 +1,10 @@
 import { join } from 'node:path'
 import { parse as parseJsonc, type ParseError } from 'jsonc-parser'
 import type { SFTPWrapper } from 'ssh2'
+import { quotePosixShell } from '../../shared/shell-argument-quoting'
 import {
   buildManagedCommandHook,
-  createManagedCommandMatcher,
+  wrapPosixHookCommand,
   hookDefinitionHasManagedCommand,
   removeManagedCommands
 } from '../agent-hooks/installer-utils'
@@ -41,9 +42,46 @@ export type DroidHooksFile = {
   raw: string | null
 }
 
+function readStandaloneHookPath(token: string): string | null {
+  if (token.startsWith("'") && token.endsWith("'")) {
+    const path = token.slice(1, -1).replaceAll("'\\''", "'")
+    return quotePosixShell(path) === token ? path : null
+  }
+  if (/^"[^"$`\\\r\n]+"$/.test(token)) {
+    return token.slice(1, -1)
+  }
+  return /^[A-Za-z0-9_./:@\\-]+$/.test(token) ? token : null
+}
+
+function matchesDroidManagedHook(command: string | undefined, managedCommand: string): boolean {
+  const text = command?.trim()
+  if (!text) {
+    return false
+  }
+  if (text === managedCommand) {
+    return true
+  }
+  const wrapperPath = /; then \/bin\/sh (.+?); (?:else |fi$)/.exec(text)?.[1]
+  const token = wrapperPath ?? text.replace(/^\/bin\/sh +/, '')
+  const path = readStandaloneHookPath(token)
+  if (
+    !path ||
+    !/^(?:\/|[A-Za-z]:\/).*\/agent-hooks\/droid-hook\.(?:sh|cmd|ps1)$/.test(
+      path.replaceAll('\\', '/')
+    )
+  ) {
+    return false
+  }
+  // A user command can mention the script; only complete launchers are managed.
+  return (
+    wrapperPath === undefined ||
+    text === wrapPosixHookCommand(path) ||
+    text === `if [ -x ${token} ]; then /bin/sh ${token}; fi`
+  )
+}
+
 /**
- * Strips Quirky's entries from every event, then adds them back when a command is given. Null means
- * nothing changed, so the file must not be rewritten.
+ * Strips Quirky's entries from every event, then adds them back on install. Null means no change.
  *
  * A hooks-file event replaces the same settings.json event in Droid, so Quirky joins the hooks file
  * only for events it already defines (a new key would hide the user's settings.json hooks), and an
@@ -51,15 +89,16 @@ export type DroidHooksFile = {
  */
 export function nextDroidHookEvents(
   events: unknown,
-  scriptFileName: string,
-  command: string | null,
+  managedCommand: string,
+  install: boolean,
   file: 'settings' | 'hooks'
 ): DroidHookEvents | null {
-  if (!isPlainObject(events) && command === null) {
+  if (!isPlainObject(events) && !install) {
     return null
   }
   const current: DroidHookEvents = isPlainObject(events) ? events : {}
-  const isManagedCommand = createManagedCommandMatcher(scriptFileName)
+  const isManagedCommand = (command: string | undefined): boolean =>
+    matchesDroidManagedHook(command, managedCommand)
   const next: DroidHookEvents = { ...current }
   for (const [eventName, definitions] of Object.entries(current)) {
     if (!Array.isArray(definitions)) {
@@ -72,24 +111,25 @@ export function nextDroidHookEvents(
       next[eventName] = cleaned
     }
   }
-  if (command !== null) {
+  if (install) {
     for (const event of DROID_EVENTS) {
       if (file === 'hooks' && !Array.isArray(current[event.eventName])) {
         continue
       }
       const kept = next[event.eventName]
-      const definition = { ...event.definition, hooks: [buildManagedCommandHook(command)] }
+      const definition = { ...event.definition, hooks: [buildManagedCommandHook(managedCommand)] }
       next[event.eventName] = [...(Array.isArray(kept) ? kept : []), definition]
     }
   }
   return JSON.stringify(next) === JSON.stringify(events) ? null : next
 }
 
-export function hasManagedDroidHooks(events: unknown, scriptFileName: string): boolean {
+export function hasManagedDroidHooks(events: unknown, managedCommand: string): boolean {
   if (!isPlainObject(events)) {
     return false
   }
-  const isManagedCommand = createManagedCommandMatcher(scriptFileName)
+  const isManagedCommand = (command: string | undefined): boolean =>
+    matchesDroidManagedHook(command, managedCommand)
   return Object.values(events).some(
     (definitions) =>
       Array.isArray(definitions) &&
