@@ -35,11 +35,21 @@ export const getAppThemeEntries = createLocalizedCatalog((): AppThemeSearchEntry
           ? translate('settings.appearance.appTheme.light', 'Light theme')
           : translate('settings.appearance.appTheme.dark', 'Dark theme'),
       description,
-      keywords: [graphite, match, 'VS Code', 'GitHub', ...options.map(({ label }) => label)],
+      keywords: [
+        graphite,
+        match,
+        translate('auto.components.settings.app.theme.search.8ffc7f1711', 'VS Code'),
+        translate('auto.components.settings.app.theme.search.ca4987fce9', 'GitHub'),
+        ...options.map(({ label }) => label)
+      ],
       search,
       options: [
         { value: GRAPHITE_APP_THEME, label: graphite },
-        { value: MATCH_TERMINAL_APP_THEME, label: match, keywords: ['terminal'] },
+        {
+          value: MATCH_TERMINAL_APP_THEME,
+          label: match,
+          keywords: [translate('auto.components.settings.app.theme.search.d35cff513f', 'terminal')]
+        },
         ...options.map(({ id, label }) => ({ value: id, label }))
       ]
     }
@@ -53,5 +63,10 @@ export const getAppThemeBackgroundEntry = createLocalizedCatalog((): SettingsSea
     'settings.appThemeBackground.description',
     'Choose an image for terminals and chats. Lower Background Opacity to show it.'
   ),
-  keywords: ['background', 'wallpaper', 'image', 'opacity']
+  keywords: [
+    translate('auto.components.settings.app.theme.search.7ac7383507', 'background'),
+    translate('auto.components.settings.app.theme.search.1e1344e8ec', 'wallpaper'),
+    translate('auto.components.settings.app.theme.search.f19e630be9', 'image'),
+    translate('auto.components.settings.app.theme.search.e93ae38f3b', 'opacity')
+  ]
 }))

@@ -1,5 +1,6 @@
 // Hash-verified downloads of the pinned Node's build inputs (headers, node.lib) and executable.
-import { chmodSync, copyFileSync, existsSync, mkdirSync, rmSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import { chmodSync, copyFileSync, existsSync, mkdirSync, renameSync, rmSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import {
   NODE_RUNTIME_PIN,
@@ -44,17 +45,24 @@ export async function fetchPinnedFile({ url, destination, sha256 }) {
     return destination
   }
   mkdirSync(join(destination, '..'), { recursive: true })
-  const partial = `${destination}.partial-${process.pid}`
-  await download(url, partial)
-  const actual = await sha256File(partial)
-  if (actual !== sha256) {
+  const partial = `${destination}.partial-${randomUUID()}`
+  try {
+    await download(url, partial).catch((error) => {
+      if (error?.cause?.code !== 'UND_ERR_CONNECT_TIMEOUT') {
+        throw error
+      }
+      console.warn(`[node-runtime] Connection timed out while fetching ${url}; retrying once.`)
+      return download(url, partial)
+    })
+    const actual = await sha256File(partial)
+    if (actual !== sha256) {
+      throw new Error(`${url} hashed ${actual}, but the Node runtime pin expects ${sha256}`)
+    }
+    renameSync(partial, destination)
+    return destination
+  } finally {
     rmSync(partial, { force: true })
-    throw new Error(`${url} hashed ${actual}, but the Node runtime pin expects ${sha256}`)
   }
-  rmSync(destination, { force: true })
-  copyFileSync(partial, destination)
-  rmSync(partial, { force: true })
-  return destination
 }
 
 /**

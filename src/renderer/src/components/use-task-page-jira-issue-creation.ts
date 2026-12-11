@@ -1,5 +1,5 @@
 import type { TaskPageLinearIssueCreationModel } from './use-task-page-linear-issue-creation'
-import { useCallback } from 'react'
+import { useCallback, useMemo } from 'react'
 import {
   buildJiraCreateSubmission,
   hasJiraAssigneeCreateField
@@ -36,6 +36,10 @@ export function useTaskPageJiraIssueCreation(model: TaskPageLinearIssueCreationM
     visibleJiraCreateFields,
     hasMissingJiraCreateField
   } = model
+  const jiraIssueCreationSource = useMemo(
+    () => jiraTaskSourceContext ?? defaultScopeSource(settings),
+    [jiraTaskSourceContext, settings]
+  )
   const handleCreateNewJiraIssue = useCallback(async (): Promise<void> => {
     if (!newJiraIssueTargetProject || !newJiraIssueTargetType) {
       return
@@ -54,7 +58,7 @@ export function useTaskPageJiraIssueCreation(model: TaskPageLinearIssueCreationM
     setNewJiraIssueSubmitting(true)
     const submitProviderRuntimeContextKey = providerRuntimeContextKey
     try {
-      const result = await jiraCreateIssue(jiraTaskSourceContext ?? defaultScopeSource(settings), {
+      const result = await jiraCreateIssue(jiraIssueCreationSource, {
         siteId: newJiraIssueTargetProject.siteId,
         projectId: newJiraIssueTargetProject.id,
         issueTypeId: newJiraIssueTargetType.id,
@@ -92,11 +96,7 @@ export function useTaskPageJiraIssueCreation(model: TaskPageLinearIssueCreationM
       setNewJiraIssueCustomFieldValues({})
       setNewJiraIssueAssignee(null)
       setJiraRefreshNonce((n) => n + 1)
-      void jiraGetIssue(
-        jiraTaskSourceContext ?? defaultScopeSource(settings),
-        result.key,
-        newJiraIssueTargetProject.siteId
-      )
+      void jiraGetIssue(jiraIssueCreationSource, result.key, newJiraIssueTargetProject.siteId)
         .then((full) => {
           if (submitProviderRuntimeContextKey !== providerRuntimeContextKeyRef.current) {
             return
@@ -133,8 +133,7 @@ export function useTaskPageJiraIssueCreation(model: TaskPageLinearIssueCreationM
     newJiraIssueTargetType,
     newJiraIssueTitle,
     providerRuntimeContextKey,
-    jiraTaskSourceContext,
-    settings,
+    jiraIssueCreationSource,
     setSelectedJiraIssue,
     visibleJiraCreateFields,
     discardNewJiraIssueDraft,
@@ -150,8 +149,10 @@ export function useTaskPageJiraIssueCreation(model: TaskPageLinearIssueCreationM
   ])
   const nextModel = model as typeof model & {
     handleCreateNewJiraIssue: typeof handleCreateNewJiraIssue
+    jiraIssueCreationSource: typeof jiraIssueCreationSource
   }
   nextModel.handleCreateNewJiraIssue = handleCreateNewJiraIssue
+  nextModel.jiraIssueCreationSource = jiraIssueCreationSource
   return nextModel
 }
 export type TaskPageJiraIssueCreationModel = ReturnType<typeof useTaskPageJiraIssueCreation>

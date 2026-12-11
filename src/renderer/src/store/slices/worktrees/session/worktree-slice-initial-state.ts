@@ -18,6 +18,7 @@ export const worktreeSliceInitialState: Pick<
   | 'remoteBranchConflictByWorktreeId'
   | 'sortEpoch'
   | 'settledSortEpoch'
+  | 'settledSortAtMs'
   | 'sortOrderEpoch'
   | 'everActivatedWorktreeIds'
   | 'lastVisitedAtByWorktreeId'
@@ -40,6 +41,7 @@ export const worktreeSliceInitialState: Pick<
   remoteBranchConflictByWorktreeId: {},
   sortEpoch: 0,
   settledSortEpoch: 0,
+  settledSortAtMs: Date.now(),
   sortOrderEpoch: 0,
   everActivatedWorktreeIds: new Set<string>(),
   lastVisitedAtByWorktreeId: {},

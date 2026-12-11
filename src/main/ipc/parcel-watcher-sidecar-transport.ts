@@ -1,4 +1,4 @@
-import type { ChildProcess } from 'node:child_process'
+import type { ChildProcessHandle } from '@quirky/process-host/process-spec'
 import { registerRustWatcherSend } from './parcel-watcher-child-messaging'
 import { wasWatcherChildSignalled } from './parcel-watcher-child-termination'
 import type { HostToWatcherMessage, WatcherToHostMessage } from './parcel-watcher-process-protocol'
@@ -19,9 +19,9 @@ const MAX_STDIN_BYTES = 256 * 1024
 // Allow a full 5,000-event batch with escaped macOS paths, but cap an unterminated frame.
 const MAX_FRAME_CHARS = 32 * 1024 * 1024
 
-export type WatcherChildMessage = (child: ChildProcess, message: WatcherToHostMessage) => void
+export type WatcherChildMessage = (child: ChildProcessHandle, message: WatcherToHostMessage) => void
 export type WatcherChildGone = (
-  child: ChildProcess,
+  child: ChildProcessHandle,
   code?: number | null,
   signal?: NodeJS.Signals | null,
   useParcel?: boolean
@@ -40,7 +40,7 @@ export class WatcherSidecarTransport {
   private drainTimer: NodeJS.Timeout | undefined
 
   constructor(
-    private readonly child: ChildProcess,
+    private readonly child: ChildProcessHandle,
     private readonly onMessage: WatcherChildMessage,
     private readonly onGone: WatcherChildGone,
     private readonly finalizePhysicalExit: () => void

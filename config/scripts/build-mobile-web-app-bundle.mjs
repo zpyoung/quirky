@@ -593,6 +593,20 @@ export async function mobileWebAppModuleClosure(entryModules, { absWorkingDir } 
   }
 }
 
+function reportLargestScriptInputs(metafile) {
+  const contributions = new Map()
+  for (const [path, output] of Object.entries(metafile.outputs)) {
+    if (!isScriptOutput(path)) {
+      continue
+    }
+    for (const [input, { bytesInOutput }] of Object.entries(output.inputs)) {
+      contributions.set(input, (contributions.get(input) ?? 0) + bytesInOutput)
+    }
+  }
+  const largest = [...contributions].sort(([, left], [, right]) => right - left).slice(0, 30)
+  console.log(`[mobile-web-script-inputs] ${JSON.stringify(largest)}`)
+}
+
 export async function bundleMobileWebApp({
   appDir = defaultAppDir,
   externalBootstrap = false
@@ -614,6 +628,12 @@ export async function bundleMobileWebApp({
       ...options,
       plugins: [routeFoundationPlugin(routes), ...options.plugins]
     })
+  }
+  if (
+    process.env.QUIRKY_MOBILE_WEB_BUNDLE_PROFILE === '1' &&
+    isDirectInvocation(import.meta.url, process.argv[1])
+  ) {
+    reportLargestScriptInputs(result.metafile)
   }
   const entryOutputPath = Object.keys(result.metafile.outputs).find(
     (path) => basename(path) === `${ENTRY_CHUNK_NAME}.js`

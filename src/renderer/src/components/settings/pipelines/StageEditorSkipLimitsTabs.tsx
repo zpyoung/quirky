@@ -22,10 +22,34 @@ import { NumberField, SettingsSwitchRow } from '../SettingsFormControls'
 import { getStableRowKey, replaceWithStableRowKey } from './stage-editor-row-keys'
 
 const SKIP_CONDITION_KINDS: readonly { value: StageSkipCondition['kind']; label: string }[] = [
-  { value: 'diff-lines-lt', label: 'Diff lines under' },
-  { value: 'changed-files-match', label: 'Changed files match glob' },
-  { value: 'workspace-kind', label: 'Workspace kind is folder' },
-  { value: 'shell', label: 'Shell command exits 0' }
+  {
+    value: 'diff-lines-lt',
+    label: translate(
+      'auto.components.settings.pipelines.StageEditorSkipLimitsTabs.985c2e44fd',
+      'Diff lines under'
+    )
+  },
+  {
+    value: 'changed-files-match',
+    label: translate(
+      'auto.components.settings.pipelines.StageEditorSkipLimitsTabs.c59c388c96',
+      'Changed files match glob'
+    )
+  },
+  {
+    value: 'workspace-kind',
+    label: translate(
+      'auto.components.settings.pipelines.StageEditorSkipLimitsTabs.0d939ac52a',
+      'Workspace kind is folder'
+    )
+  },
+  {
+    value: 'shell',
+    label: translate(
+      'auto.components.settings.pipelines.StageEditorSkipLimitsTabs.3a7c0ebdcf',
+      'Shell command exits 0'
+    )
+  }
 ]
 
 const LIMIT_FIELD_SPECS: readonly {
@@ -38,36 +62,66 @@ const LIMIT_FIELD_SPECS: readonly {
 }[] = [
   {
     key: 'softMinutes',
-    label: 'Soft limit (minutes)',
-    description: 'When Quirky tells the orchestrator a session is running long.',
+    label: translate(
+      'auto.components.settings.pipelines.StageEditorSkipLimitsTabs.c4b12d34eb',
+      'Soft limit (minutes)'
+    ),
+    description: translate(
+      'auto.components.settings.pipelines.StageEditorSkipLimitsTabs.8890f0b621',
+      'When Quirky tells the orchestrator a session is running long.'
+    ),
     defaultValue: DEFAULT_STAGE_LIMITS.softMinutes,
     suffix: 'min'
   },
   {
     key: 'hardMinutes',
-    label: 'Hard limit (minutes)',
-    description: 'When Quirky interrupts the turn and asks you (must exceed soft limit).',
+    label: translate(
+      'auto.components.settings.pipelines.StageEditorSkipLimitsTabs.7ab019b252',
+      'Hard limit (minutes)'
+    ),
+    description: translate(
+      'auto.components.settings.pipelines.StageEditorSkipLimitsTabs.f75b5da307',
+      'When Quirky interrupts the turn and asks you (must exceed soft limit).'
+    ),
     defaultValue: DEFAULT_STAGE_LIMITS.hardMinutes,
     suffix: 'min'
   },
   {
     key: 'idleMinutes',
-    label: 'Idle limit (minutes)',
-    description: 'Minutes of inactivity while working before notifying the orchestrator.',
+    label: translate(
+      'auto.components.settings.pipelines.StageEditorSkipLimitsTabs.9a9e406a34',
+      'Idle limit (minutes)'
+    ),
+    description: translate(
+      'auto.components.settings.pipelines.StageEditorSkipLimitsTabs.82af164723',
+      'Minutes of inactivity while working before notifying the orchestrator.'
+    ),
     defaultValue: DEFAULT_STAGE_LIMITS.idleMinutes,
     suffix: 'min'
   },
   {
     key: 'noProgressMinutes',
-    label: 'No-progress window (minutes)',
-    description: 'Minutes without a file change on editing roles.',
+    label: translate(
+      'auto.components.settings.pipelines.StageEditorSkipLimitsTabs.f7c322b430',
+      'No-progress window (minutes)'
+    ),
+    description: translate(
+      'auto.components.settings.pipelines.StageEditorSkipLimitsTabs.7db6f49c79',
+      'Minutes without a file change on editing roles.'
+    ),
     defaultValue: DEFAULT_STAGE_LIMITS.noProgressMinutes,
     suffix: 'min'
   },
   {
     key: 'relaunches',
-    label: 'Relaunches',
-    description: 'Automatic session relaunches after crash or stall (0–10).',
+    label: translate(
+      'auto.components.settings.pipelines.StageEditorSkipLimitsTabs.941d41ffa7',
+      'Relaunches'
+    ),
+    description: translate(
+      'auto.components.settings.pipelines.StageEditorSkipLimitsTabs.da720ba7be',
+      'Automatic session relaunches after crash or stall (0–10).'
+    ),
     defaultValue: DEFAULT_STAGE_LIMITS.relaunches,
     max: 99
   }
@@ -188,7 +242,10 @@ export function StageEditorSkipTab({
                     )}
                     className="h-8 flex-1"
                     value={condition.glob}
-                    placeholder="**/*.md"
+                    placeholder={translate(
+                      'auto.components.settings.pipelines.StageEditorSkipLimitsTabs.f63c6c1899',
+                      '**/*.md'
+                    )}
                     onChange={(event) => {
                       const updated = [...stage.skipConditions]
                       updated[idx] = replaceWithStableRowKey(condition, {
@@ -199,7 +256,12 @@ export function StageEditorSkipTab({
                     }}
                   />
                 ) : condition.kind === 'workspace-kind' ? (
-                  <span className="flex-1 font-mono text-xs text-muted-foreground">folder</span>
+                  <span className="flex-1 font-mono text-xs text-muted-foreground">
+                    {translate(
+                      'auto.components.settings.pipelines.StageEditorSkipLimitsTabs.2633959adf',
+                      'folder'
+                    )}
+                  </span>
                 ) : (
                   <Input
                     aria-label={translate(
@@ -209,7 +271,10 @@ export function StageEditorSkipTab({
                     )}
                     className="h-8 flex-1"
                     value={condition.command}
-                    placeholder="git diff --quiet"
+                    placeholder={translate(
+                      'auto.components.settings.pipelines.StageEditorSkipLimitsTabs.f339030c51',
+                      'git diff --quiet'
+                    )}
                     onChange={(event) => {
                       const updated = [...stage.skipConditions]
                       updated[idx] = replaceWithStableRowKey(condition, {

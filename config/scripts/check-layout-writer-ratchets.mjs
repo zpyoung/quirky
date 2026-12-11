@@ -389,6 +389,7 @@ export function countLayoutWrites(sourceText, ratchet, fileName = 'file.tsx') {
       !(ts.isPropertyAssignment(node.parent) && node.parent.name === node) &&
       !ts.isComputedPropertyName(node.parent) &&
       !(ts.isElementAccessExpression(node.parent) && node.parent.argumentExpression === node) &&
+      !(ts.isCaseClause(node.parent) && node.parent.expression === node) &&
       !ts.isLiteralTypeNode(node.parent)
     ) {
       count += 1

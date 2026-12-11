@@ -11,8 +11,7 @@ afterEach(cleanup)
 it('drops old provider candidates before another host with identical project IDs can select them', async () => {
   const onSelect = vi.fn()
   const model: ComponentProps<typeof TaskPageJiraIssueAssigneeField>['model'] = {
-    settings: null,
-    jiraTaskSourceContext: null,
+    jiraIssueCreationSource: { kind: 'default-scope', settings: null },
     jiraStatusCurrent: true,
     jiraStatus: {
       connected: true,

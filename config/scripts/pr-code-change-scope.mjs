@@ -30,6 +30,7 @@ export const PR_CHECK_JOBS = [
   'quirkyd_browser',
   'mobile_web_app',
   'cross-version-wire',
+  'rust_native',
   'managed_hook_node18',
   'package',
   'package_windows',
@@ -65,6 +66,16 @@ const GIT_COMPAT_PREFIXES = [
   'src/shared/worktree/local-base-branch-fast-forward',
   'src/main/git/',
   'config/scripts/git-binary-compatibility'
+]
+
+const RUST_NATIVE_PREFIXES = [
+  'native/',
+  '.github/workflows/rust-native.yml',
+  'config/scripts/rust-clippy.mjs',
+  'config/scripts/rust-binary-build.mjs',
+  'config/scripts/build-rust-helpers-macos.mjs',
+  'config/scripts/build-quirky-sidecar.mjs',
+  'config/scripts/build-quirky-terminal-host.mjs'
 ]
 
 // Why narrow: the contract pins Codex's read-repair, so it runs when the heal that
@@ -165,9 +176,7 @@ const DEPENDENCY_ISOLATION_PREFIXES = [
   'config/scripts/undeclared-dependency-resolution',
   'config/build-plugins/markdown-parser-exports',
   'config/tsconfig',
-  'src/packages/',
-  'native/windows-registry/package.json',
-  'native/windows-security/package.json'
+  'src/packages/'
 ]
 
 const MOBILE_WEB_APP_PREFIXES = [
@@ -328,10 +337,7 @@ const NATIVE_CACHE_FILES = new Set([
 
 const NATIVE_CACHE_PREFIXES = [
   'config/patches/node-pty@',
-  'config/patches/@vscode__windows-process-tree',
-  // The vendored addons' sources: build/ and bin/ beside them are ignored, so nothing else lands here.
-  'native/windows-registry/',
-  'native/windows-security/'
+  'config/patches/@vscode__windows-process-tree'
 ]
 
 const SHARED_PACKAGE_PREFIXES = [
@@ -583,6 +589,8 @@ function jobDetector(job) {
       return changesMobileWebApp
     case 'cross-version-wire':
       return (files) => files.some((file) => matchesPrefix(file, CROSS_VERSION_WIRE_PREFIXES))
+    case 'rust_native':
+      return (files) => files.some((file) => matchesPrefix(file, RUST_NATIVE_PREFIXES))
     case 'managed_hook_node18':
       return (files) => files.some((file) => matchesPrefix(file, MANAGED_HOOK_PREFIXES))
     case 'package':
