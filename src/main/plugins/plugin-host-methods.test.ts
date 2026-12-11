@@ -165,7 +165,7 @@ function createTerminalHarness(terminalHandles: string[]): {
 
 it('only a consented worker can hide and show a project on its host', async () => {
   const { delegate } = createTerminalHarness([])
-  const project = { hiddenAt: null as number | null }
+  const project: { hiddenAt?: number } = {}
   delegate.updateRepo = async (selector, { hiddenAt }) => {
     if (
       typeof selector === 'string' ||
@@ -174,7 +174,11 @@ it('only a consented worker can hide and show a project on its host', async () =
     ) {
       throw new Error('Project not found on this host')
     }
-    project.hiddenAt = hiddenAt
+    if (hiddenAt === null) {
+      delete project.hiddenAt
+    } else {
+      project.hiddenAt = hiddenAt
+    }
     return project
   }
   const services = {
@@ -198,11 +202,11 @@ it('only a consented worker can hide and show a project on its host', async () =
 
   await expect(call(true, false)).resolves.toMatchObject({ ok: false })
   await expect(call(true, true, true)).resolves.toMatchObject({ ok: false })
-  expect(project.hiddenAt).toBeNull()
+  expect(project.hiddenAt).toBeUndefined()
   await expect(call(true, true)).resolves.toEqual({ ok: true, value: { hidden: true } })
   expect(project.hiddenAt).toEqual(expect.any(Number))
   await expect(call(false, true)).resolves.toEqual({ ok: true, value: { hidden: false } })
-  expect(project.hiddenAt).toBeNull()
+  expect(project.hiddenAt).toBeUndefined()
 })
 
 async function sendTerminalText(

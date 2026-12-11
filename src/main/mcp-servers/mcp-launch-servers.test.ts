@@ -12,13 +12,15 @@ vi.mock(import('node:fs/promises'), async (importOriginal) => {
   const fs = await importOriginal()
   return {
     ...fs,
-    stat: vi.fn((path: Parameters<typeof fs.stat>[0]) =>
-      fs.stat(
-        path === '/Library/Application Support/ClaudeCode/managed-mcp.json' && root
-          ? join(root, 'managed-mcp.json')
-          : path
-      )
-    )
+    stat: new Proxy(fs.stat, {
+      apply(target, receiver, [path, ...options]) {
+        const fixture =
+          path === '/Library/Application Support/ClaudeCode/managed-mcp.json' && root
+            ? join(root, 'managed-mcp.json')
+            : path
+        return Reflect.apply(target, receiver, [fixture, ...options])
+      }
+    })
   }
 })
 
