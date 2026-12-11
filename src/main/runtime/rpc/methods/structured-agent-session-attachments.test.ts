@@ -1,5 +1,5 @@
 import '../unused-default-rpc-methods.test-fixture'
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -173,25 +173,35 @@ describe('agentSessionAttachment.*', () => {
     expect(
       Buffer.concat([first, last].map((chunk) => Buffer.from(chunk.contentBase64, 'base64')))
     ).toEqual(contents)
-    const outside = await call(
-      'agentSessionAttachment.read',
-      { path: join(root, 'file.txt'), offset: 0 },
-      CLIENT_A
-    )
-    expect(outside).toMatchObject({ ok: false })
+    const outsidePath = join(root, 'outside.txt')
+    await writeFile(outsidePath, 'Synthetic file outside the attachment store')
+    for (const sessionId of ['session-alpha', undefined]) {
+      expect(
+        await call(
+          'agentSessionAttachment.read',
+          { path: outsidePath, sessionId, offset: 0 },
+          CLIENT_A
+        )
+      ).toMatchObject({
+        ok: false,
+        error: { message: 'Attachment was not found in this chat' }
+      })
+    }
   })
 
   it('lets only the uploader preview its draft, then shares it within the attaching chat', async () => {
-    const path = await uploadBytes('notes.txt', Buffer.from('Shared notes'))
+    const bytes = Buffer.from('Shared notes')
+    const path = await uploadBytes('notes.txt', bytes)
+    const accepted = { ok: true, result: { contentBase64: bytes.toString('base64') } }
+    const refused = { ok: false, error: { message: 'Attachment was not found in this chat' } }
     const read = (client: typeof CLIENT_A, sessionId?: string) =>
       call('agentSessionAttachment.read', { path, offset: 0, sessionId }, client)
 
-    expect(await read(CLIENT_A, 'session-alpha')).toMatchObject({
-      ok: true,
-      result: { contentBase64: Buffer.from('Shared notes').toString('base64') }
-    })
-    expect(await read(CLIENT_A, 'session-beta')).toMatchObject({ ok: false })
-    expect(await read(CLIENT_B, 'session-alpha')).toMatchObject({ ok: false })
+    expect(await read(CLIENT_A, 'session-alpha')).toMatchObject(accepted)
+    expect(await read(CLIENT_A)).toMatchObject(accepted)
+    expect(await read(CLIENT_A, 'session-beta')).toMatchObject(refused)
+    expect(await read(CLIENT_B, 'session-alpha')).toMatchObject(refused)
+    expect(await read(CLIENT_B)).toMatchObject(refused)
 
     openTestJournalHostDatabase(root).transaction((db) =>
       claimAgentSessionAttachmentsInTransaction(db, {
@@ -203,23 +213,27 @@ describe('agentSessionAttachment.*', () => {
         now: 0
       })
     )
-    expect(await read(CLIENT_B, 'session-alpha')).toMatchObject({
-      ok: true,
-      result: { contentBase64: Buffer.from('Shared notes').toString('base64') }
-    })
-    expect(await read(CLIENT_B, 'session-beta')).toMatchObject({ ok: false })
-    expect(await read(CLIENT_B)).toMatchObject({ ok: true })
+    expect(await read(CLIENT_B, 'session-alpha')).toMatchObject(accepted)
+    expect(await read(CLIENT_B, 'session-beta')).toMatchObject(refused)
+    expect(await read(CLIENT_B)).toMatchObject(accepted)
+
+    hostCalls.sessionAgent.mockReturnValue(null)
+    expect(await read(CLIENT_A, 'session-alpha')).toMatchObject(refused)
+    expect(await read(CLIENT_A)).toMatchObject(refused)
+    expect(await read(CLIENT_B, 'session-alpha')).toMatchObject(refused)
+    expect(await read(CLIENT_B)).toMatchObject(refused)
   })
 
   it('does not offer a desktop-only draft to a paired chat reader', async () => {
     const path = await store.storeFile('notes.txt', Buffer.from('Unsent notes'))
-    expect(
-      await call(
-        'agentSessionAttachment.read',
-        { path, offset: 0, sessionId: 'session-alpha' },
-        CLIENT_A
-      )
-    ).toMatchObject({ ok: false })
+    for (const sessionId of ['session-alpha', undefined]) {
+      expect(
+        await call('agentSessionAttachment.read', { path, offset: 0, sessionId }, CLIENT_A)
+      ).toMatchObject({
+        ok: false,
+        error: { message: 'Attachment was not found in this chat' }
+      })
+    }
   })
 
   it('refuses a client that cannot read structured sessions', async () => {

@@ -93,8 +93,11 @@ test('attaches a long paste and publishes a numbered marked copy in the chat gal
   await expect(chat.getByText('Stub reply.')).toHaveCount(2, { timeout: 30_000 })
   await chat.getByRole('button', { name: /Preview .*notes\.png/ }).click()
   await expect(page.getByRole('status').filter({ hasText: '1 / 2' })).toBeVisible()
+  const gallery = page.getByRole('dialog')
+  await expect(gallery.getByRole('img', { name: /notes\.png/ })).toBeVisible()
   await page.keyboard.press('ArrowRight')
   await expect(page.getByRole('status').filter({ hasText: '2 / 2' })).toBeVisible()
+  await expect(gallery.getByRole('img', { name: /quirky-paste(?!.*-notes\.png)/ })).toBeVisible()
 })
 
 test('reads a scoped draft upload only for its own chat', async ({
