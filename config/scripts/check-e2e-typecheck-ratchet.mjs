@@ -61,6 +61,13 @@ export function main(
     console.error(`${file}: ${now} type error(s), baseline allows ${allowed}.`)
   }
   if (growth.length > 0) {
+    const grownFiles = new Set(growth.map(({ file }) => file))
+    for (const line of compilerOutput.split(/\r?\n/)) {
+      const match = TEST_ERROR_ROW.exec(line)
+      if (match && grownFiles.has(match[1])) {
+        console.error(line)
+      }
+    }
     console.error(`See the errors with: pnpm typecheck:e2e`)
   }
   for (const { file, now, allowed } of shrinkage) {
