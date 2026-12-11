@@ -29,9 +29,15 @@ const EARLIER_MESSAGE = 'Keep this visible through an Avatar refresh.'
 const ORDINARY_MESSAGE = 'Ordinary chat keeps its turn controls.'
 const LONG_TARGET = `invoice-rounding-${'regression-without-spaces'.repeat(3)}`
 const PRIVATE_RECAP_MARKER = 'Fixture text that does not belong in a recap'
-const HistoryFence = z.object({
+const History = z.object({
   ok: z.literal(true),
-  result: z.object({ ok: z.literal(true), page: z.object({ fence: z.number() }) })
+  result: z.object({
+    ok: z.literal(true),
+    page: z.object({
+      fence: z.number(),
+      latestTurn: z.object({ turn: z.object({ state: z.string() }) }).nullish()
+    })
+  })
 })
 const Thread = z.object({ ok: z.literal(true), result: z.object({ sessionId: z.string() }) })
 const ContextReport = z.object({
@@ -47,17 +53,16 @@ function call(page: Page, method: string, params: object) {
   return page.evaluate((request) => window.api.runtime.call(request), { method, params })
 }
 
-async function readFence(page: Page, sessionId: string): Promise<number> {
-  return HistoryFence.parse(
-    await call(page, 'agentSession.history', { sessionId, direction: 'tail' })
-  ).result.page.fence
+async function history(page: Page, sessionId: string) {
+  return History.parse(await call(page, 'agentSession.history', { sessionId, direction: 'tail' }))
+    .result.page
 }
 
 async function send(page: Page, sessionId: string, text: string): Promise<void> {
   const params = structuredAgentSessionMessageSendMutation({
     sessionId,
     clientOperationId: createStructuredAgentSessionOperationId(randomUUID),
-    expectedRuntimeFence: await readFence(page, sessionId),
+    expectedRuntimeFence: (await history(page, sessionId)).fence,
     body: structuredAgentSessionSendBody(text, []),
     delivery: 'queue-if-active'
   })
@@ -91,7 +96,7 @@ async function refreshAtBoundary(page: Page, sessionId: string, marker: Locator)
   await expect(marker).toHaveCount(1, { timeout: 30_000 })
 }
 
-async function watchCompletedLogReads(app: ElectronApplication): Promise<() => Promise<number>> {
+async function observeLogReads(app: ElectronApplication) {
   await app.evaluate(({ ipcMain }) => {
     if (!('_invokeHandlers' in ipcMain) || !(ipcMain._invokeHandlers instanceof Map)) {
       throw new Error('Missing Electron invoke registry')
@@ -101,11 +106,17 @@ async function watchCompletedLogReads(app: ElectronApplication): Promise<() => P
       throw new Error('Missing runtime:call handler')
     }
     let reads = 0
+    let staleNextRead = false
+    ipcMain.on('test:avatar-stale-log-read', () => (staleNextRead = true))
     ipcMain.removeHandler('runtime:call')
     ipcMain.handle('runtime:call', async (event, request: { method: string }) => {
       const result = await original(event, request)
       if (request.method === 'avatar.log') {
         reads += 1
+        if (staleNextRead && result?.ok) {
+          staleNextRead = false
+          return { ...result, _meta: { runtimeId: 'retired-fixture-owner' } }
+        }
       }
       return result
     })
@@ -113,12 +124,15 @@ async function watchCompletedLogReads(app: ElectronApplication): Promise<() => P
       receive(reads)
     )
   })
-  return () =>
-    app.evaluate(({ ipcMain }) => {
-      let count = 0
-      ipcMain.emit('test:avatar-log-read-count', undefined, (reads: number) => (count = reads))
-      return count
-    })
+  return {
+    completed: () =>
+      app.evaluate(({ ipcMain }) => {
+        let count = 0
+        ipcMain.emit('test:avatar-log-read-count', undefined, (reads: number) => (count = reads))
+        return count
+      }),
+    staleNext: () => app.evaluate(({ ipcMain }) => ipcMain.emit('test:avatar-stale-log-read'))
+  }
 }
 
 async function resizeAvatar(page: Page, pane: Locator, width: number): Promise<void> {
@@ -191,6 +205,13 @@ async function expectActionTime(pane: Locator, action: Locator, at: number): Pro
   expect(fits).toBe(true)
 }
 
+test.afterEach(({}, info) => {
+  if (process.env.GITHUB_ACTIONS && info.error?.message) {
+    const message = info.error.message.replaceAll('%', '%25').replaceAll('\n', '%0A')
+    console.error(`::error file=tests/e2e/avatar-pane-polish.spec.ts::${message}`)
+  }
+})
+
 test('renders Avatar refresh and clear with the right history, recap, and narrow action time', async ({
   quirkyPage: page,
   electronApp,
@@ -200,7 +221,7 @@ test('renders Avatar refresh and clear with the right history, recap, and narrow
   await waitForSessionReady(page)
   await page.setViewportSize({ width: 1440, height: 1100 })
   const worktreeId = await waitForActiveWorktree(page)
-  const readCount = await watchCompletedLogReads(electronApp)
+  const reads = await observeLogReads(electronApp)
   const userData = await electronApp.evaluate(({ app }) => app.getPath('userData'))
   const location = getActiveProfileStateLocation(userData)
   if (!location) {
@@ -240,8 +261,8 @@ test('renders Avatar refresh and clear with the right history, recap, and narrow
     await send(page, sessionId, EARLIER_MESSAGE)
     await expect(pane.getByText(EARLIER_MESSAGE, { exact: true })).toBeVisible()
     const action = pane.locator('[data-chat-row="avatar-action"]').filter({ hasText: LONG_TARGET })
-    const earlierLogPolls = await readCount()
-    await expect.poll(readCount).toBeGreaterThan(earlierLogPolls)
+    const earlierLogPolls = await reads.completed()
+    await expect.poll(reads.completed).toBeGreaterThan(earlierLogPolls)
     await expect(action).toHaveCount(0)
     await expect(recap).toHaveText('The log records 1 action and 1 action refused by Quirky.')
 
@@ -273,6 +294,9 @@ test('renders Avatar refresh and clear with the right history, recap, and narrow
     await snapshot(page, pane, info, 'avatar-pane-ordinary-after-refresh')
 
     await expect(pane.getByText('Stub reply.', { exact: true }).nth(2)).toBeVisible()
+    await expect
+      .poll(async () => (await history(page, sessionId)).latestTurn?.turn.state)
+      .toBe('completed')
     const clearMethod = 'agentSession.conversationCommand'
     expect(
       await call(page, clearMethod, {
@@ -280,7 +304,7 @@ test('renders Avatar refresh and clear with the right history, recap, and narrow
         envelope: {
           sessionId,
           clientOperationId: createStructuredAgentSessionOperationId(randomUUID),
-          expectedRuntimeFence: await readFence(page, sessionId),
+          expectedRuntimeFence: (await history(page, sessionId)).fence,
           payloadFingerprint: structuredAgentSessionPayloadFingerprint({
             method: clearMethod,
             sessionId,
@@ -302,6 +326,15 @@ test('renders Avatar refresh and clear with the right history, recap, and narrow
     await expect(pane.getByText('Context cleared', { exact: true })).toBeVisible()
     await expect(recap).toHaveText('Nothing new in the log')
     await snapshot(page, pane, info, 'avatar-pane-refresh-after-explicit-clear')
+
+    await reads.staleNext()
+    await expect(pane.getByText('The avatar is starting…', { exact: true })).toBeVisible()
+    await expect(refreshed).toHaveCount(0)
+    await expect(action).toHaveCount(0)
+    await snapshot(page, pane, info, 'avatar-pane-rejects-stale-owner')
+    await expect(refreshed).toHaveCount(1)
+    await expect(pane.getByText(EARLIER_MESSAGE, { exact: true })).toHaveCount(0)
+    await expect(action).toHaveCount(0)
 
     const regularId = await createChatOnHost(page, worktreeId)
     const realTabId = await page.waitForFunction(

@@ -16,6 +16,8 @@ on:
       - src/renderer/src/components/chat/turn/Turn.tsx
       - src/renderer/src/components/native-chat/use-structured-agent-session*.ts*
       - src/main/runtime/agent-session-conversation-command-record.ts
+      - tests/e2e/avatar-pane-polish.spec.ts
+      - tests/e2e/fixtures/structured-claude-stub.cjs
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths:
@@ -48,7 +50,8 @@ on:
             avatar-target-settlement,
             avatar-resolved-dismissals,
             avatar-transcript-screen-context,
-            avatar-unchanged-poll-stability
+            avatar-unchanged-poll-stability,
+            avatar-pane-polish
           ]
         default: contracts
 permissions:
@@ -414,6 +417,13 @@ jobs:
           src/shared/agent-session-journal-schemas.ts
           src/shared/agent-session-provider-context.ts
           tests/e2e/avatar-pane-polish.spec.ts
+
+  avatar-pane-polish:
+    if: inputs.diagnostics == 'avatar-pane-polish' || (github.event_name == 'push' && github.ref == 'refs/heads/zpyoung/overnight-avatar')
+    uses: ./.github/workflows/e2e.yml
+    with:
+      test_files: '["tests/e2e/avatar-pane-polish.spec.ts"]'
+      managed_ssh_shards: '["1/1"]'
 
   macos-contracts:
     if: inputs.diagnostics == 'macos-contracts'
