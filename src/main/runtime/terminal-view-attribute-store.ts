@@ -16,7 +16,11 @@ import {
   type TerminalViewAttributes
 } from '../../shared/terminal-view-attributes'
 import type { TerminalOscColorQueryReplyColors } from '../../shared/terminal-osc-color-reply'
-import { colorQueryReplyColorsEqual } from '../../shared/pty-owner-color-query-colors'
+import {
+  colorQueryReplyColorsEqual,
+  normalizeColorQueryReplyColors
+} from '../../shared/pty-owner-color-query-colors'
+import { matchingLauncherViewAttributes } from '../../shared/pty-startup-ingress-intent'
 
 // Why module state (pattern of pty-hidden-delivery-gate.ts): pty.ts receives
 // the push, the runtime emulators consult it at reply time via the getter.
@@ -25,6 +29,7 @@ let currentAttributes: TerminalViewAttributes | null = null
 // Why one value for every pane: the host shows the same panes to every viewer. This host's own
 // window answers when it has one; a paired client's push answers only on a headless host.
 let pairedViewerColors: TerminalOscColorQueryReplyColors | null = null
+let pairedViewAttributes: TerminalViewAttributes | null = null
 let seedColors: TerminalOscColorQueryReplyColors | null = null
 let viewerColorsListener: ((colors: TerminalOscColorQueryReplyColors) => void) | null = null
 
@@ -59,7 +64,7 @@ export function setTerminalViewAttributes(attributes: TerminalViewAttributes): v
 }
 
 export function getTerminalViewAttributes(): TerminalViewAttributes | null {
-  return currentAttributes
+  return currentAttributes ?? pairedViewAttributes
 }
 
 export function getTerminalViewColorQueryReplyColors(): TerminalOscColorQueryReplyColors | null {
@@ -73,10 +78,54 @@ export function getTerminalViewerColors(): TerminalOscColorQueryReplyColors | nu
 }
 
 /** A paired client's theme, from terminal.setViewerColors or the colours on terminal.create. */
-export function setPairedViewerColors(colors: TerminalOscColorQueryReplyColors): void {
+export function setPairedViewerColors(
+  colors: TerminalOscColorQueryReplyColors,
+  attributesValue?: unknown
+): void {
+  const attributes = matchingLauncherViewAttributes(colors, attributesValue)
+  applyPairedViewerColors(colors, attributes)
+}
+
+function applyPairedViewerColors(
+  colors: TerminalOscColorQueryReplyColors,
+  attributes: TerminalViewAttributes | null
+): void {
   const before = getTerminalViewerColors()
   pairedViewerColors = colors
+  const oldAttributes = pairedViewAttributes
+  pairedViewAttributes = attributes
+  if (
+    !currentAttributes &&
+    attributes &&
+    (!oldAttributes || !terminalViewAttributesEqual(oldAttributes, attributes))
+  ) {
+    for (const applier of pushAppliers) {
+      applier(attributes)
+    }
+  }
   notifyIfViewerColorsChanged(before)
+}
+
+export function admitPairedCreateColors(
+  value: unknown,
+  attributesValue: unknown
+): {
+  launcherColorQueryReplies?: TerminalOscColorQueryReplyColors
+  launcherViewAttributes?: TerminalViewAttributes
+} {
+  const colors = normalizeColorQueryReplyColors(value)
+  if (!colors) {
+    return {}
+  }
+  const attributes = matchingLauncherViewAttributes(colors, attributesValue)
+  applyPairedViewerColors(colors, attributes)
+  // Headless hosts take the paired viewer's theme as their existing host-wide default.
+  return currentAttributes
+    ? {
+        launcherColorQueryReplies: colors,
+        ...(attributes ? { launcherViewAttributes: attributes } : {})
+      }
+    : {}
 }
 
 /** The saved theme, answering until a viewer reports its colours. */
@@ -105,6 +154,7 @@ export function _resetTerminalViewAttributesForTest(): void {
   currentAttributes = null
   pushAppliers.clear()
   pairedViewerColors = null
+  pairedViewAttributes = null
   seedColors = null
   viewerColorsListener = null
 }

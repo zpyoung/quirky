@@ -1,5 +1,10 @@
-import { nextQueryCandidate, parsePtyStartupQuery } from './pty-startup-query'
+import {
+  nextQueryCandidate,
+  parsePtyStartupQuery,
+  TERMINAL_COLOR_SCHEME_QUERY
+} from './pty-startup-query'
 import { PtyOwnerColorQueryReplies } from './pty-owner-color-query-replies'
+import { MAX_TERMINAL_APPEARANCE_OSC_CHARS } from './terminal-osc-appearance-query'
 import { TerminalKittyKeyboardModeTracker } from './terminal-kitty-keyboard-mode-tracker'
 import type { TerminalOscColorQuerySlot } from './terminal-osc-color-reply'
 import type { PtyOwnerBackend } from './pty-owner-backend'
@@ -142,7 +147,7 @@ export class PtyStartupIngress {
         // Why only Kitty: colour authority never hands off, and the echo hold survives
         // too, because a reply already on the wire is still Quirky's to swallow.
         this.kittyQueryOpen = false
-        if (this.queryPending?.data.startsWith('\x1b[')) {
+        if (this.shouldReleaseTornCsi()) {
           this.releaseQueryPending()
         }
         return
@@ -213,7 +218,14 @@ export class PtyStartupIngress {
           // query and so keeps re-parsing as `partial` — a hang is the worse of the two.
           if (this.queryPending) {
             const resolved = combinePtyIngressSourceSpans(this.queryPending, tail)
-            if (parsePtyStartupQuery(resolved.data, 0, this.kittyQueryOpen).kind !== 'none') {
+            if (
+              parsePtyStartupQuery(
+                resolved.data,
+                0,
+                this.kittyQueryOpen,
+                this.colorQueries.ownsAppearance
+              ).kind !== 'none'
+            ) {
               this.processQuerySpan(tail)
               return
             }
@@ -252,16 +264,27 @@ export class PtyStartupIngress {
     this.queryPending = null
     this.clearQueryHold()
     const suppressConptyQuery = this.ownerBackend === 'windows-conpty'
+    const ownsAppearance = this.colorQueries.ownsAppearance
 
     let scanOffset = 0
     let emittedOffset = 0
     while (scanOffset < input.data.length) {
-      const candidateIndex = nextQueryCandidate(input.data, scanOffset, this.kittyQueryOpen)
+      const candidateIndex = nextQueryCandidate(
+        input.data,
+        scanOffset,
+        this.kittyQueryOpen,
+        ownsAppearance
+      )
       if (candidateIndex === -1) {
         this.emit(slicePtyIngressSourceSpan(input, emittedOffset), false)
         return
       }
-      const query = parsePtyStartupQuery(input.data, candidateIndex, this.kittyQueryOpen)
+      const query = parsePtyStartupQuery(
+        input.data,
+        candidateIndex,
+        this.kittyQueryOpen,
+        ownsAppearance
+      )
       if (query.kind === 'none') {
         scanOffset = candidateIndex + 1
         continue
@@ -271,7 +294,10 @@ export class PtyStartupIngress {
           this.emit(slicePtyIngressSourceSpan(input, emittedOffset, candidateIndex), false)
         }
         const candidate = slicePtyIngressSourceSpan(input, candidateIndex)
-        if (candidate.data.length <= MAX_QUERY_CANDIDATE_CHARS) {
+        if (
+          candidate.data.length <=
+          (ownsAppearance ? MAX_TERMINAL_APPEARANCE_OSC_CHARS : MAX_QUERY_CANDIDATE_CHARS)
+        ) {
           this.queryPending = candidate
           this.armQueryHold()
         } else {
@@ -284,19 +310,36 @@ export class PtyStartupIngress {
         this.emit(slicePtyIngressSourceSpan(input, emittedOffset, candidateIndex), false)
       }
       const querySpan = slicePtyIngressSourceSpan(input, candidateIndex, query.endIndex)
-      const answered =
-        query.kind === 'kitty'
-          ? this.delivery.answer(`\x1b[?${this.kittyModes.flags}u`, 'owner')
-          : this.answerColorQuery(query.slots)
-      if (query.kind === 'kitty' && answered) {
-        this.kittyQueryOpen = false
-      }
-      // A failed write passes the query on, except under ConPTY, whose ESC-stripped
-      // echo of a downstream reply would leak into a cooked shell (#9651).
-      if (answered || (suppressConptyQuery && query.kind !== 'kitty')) {
-        this.emit(querySpan, true, '')
-      } else {
-        this.emit(querySpan, false)
+      switch (query.kind) {
+        case 'kitty': {
+          const answered = this.delivery.answer(`\x1b[?${this.kittyModes.flags}u`, 'owner')
+          if (answered) {
+            this.kittyQueryOpen = false
+          }
+          this.emit(querySpan, answered, answered ? '' : querySpan.data)
+          break
+        }
+        case 'appearance': {
+          const sets = this.colorQueries.answerAppearance(query.entries, (reply) =>
+            this.delivery.answer(reply, 'owner')
+          )
+          this.emit(querySpan, true, sets, true)
+          break
+        }
+        case 'color-scheme': {
+          const reply = this.colorQueries.colorSchemeReply()
+          if (reply) {
+            this.delivery.answer(reply, 'owner')
+          }
+          this.emit(querySpan, true, '')
+          break
+        }
+        case 'match': {
+          // ConPTY's ESC-stripped reply would leak into a cooked shell even if sent by a viewer.
+          const answered = this.answerColorQuery(query.slots) || suppressConptyQuery
+          this.emit(querySpan, answered, answered ? '' : querySpan.data)
+          break
+        }
       }
       scanOffset = query.endIndex
       emittedOffset = query.endIndex
@@ -331,13 +374,21 @@ export class PtyStartupIngress {
    * view that has no authority to answer it. Only its own hold timer or teardown ends it.
    */
   private releasePendingInSourceOrder(includeColorQuery: boolean): void {
-    if (includeColorQuery || this.queryPending?.data.startsWith('\x1b[')) {
+    if (includeColorQuery || this.shouldReleaseTornCsi()) {
       this.releaseQueryPending()
     }
     const pending = this.takeEchoPending()
     if (pending) {
       this.emit(pending, false)
     }
+  }
+
+  private shouldReleaseTornCsi(): boolean {
+    const pending = this.queryPending?.data
+    return (
+      !!pending?.startsWith('\x1b[') &&
+      !(this.colorQueries.ownsAppearance && TERMINAL_COLOR_SCHEME_QUERY.startsWith(pending))
+    )
   }
 
   private takeEchoPending(): PtyIngressSourceSpan | null {
@@ -375,11 +426,18 @@ export class PtyStartupIngress {
     this.queryHoldTimer = null
   }
 
-  private emit(span: PtyIngressSourceSpan, transformed: boolean, data = span.data): void {
+  private emit(
+    span: PtyIngressSourceSpan,
+    transformed: boolean,
+    data = span.data,
+    appearanceObserved = false
+  ): void {
     if (this.kittyQueryOpen) {
       this.kittyModes.scan(data)
     }
-    this.colorQueries.observe(data)
+    if (!appearanceObserved) {
+      this.colorQueries.observe(data)
+    }
     this.onEmission({ data, rawStartSeq: span.rawStartSeq, rawEndSeq: span.rawEndSeq, transformed })
   }
 

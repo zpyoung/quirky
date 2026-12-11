@@ -1,8 +1,9 @@
 import { useEffect } from 'react'
 import { getSystemPrefersDark } from '@/lib/terminal-theme'
 import { publishTerminalViewAttributesAtAppStart } from '../components/terminal-pane/terminal-appearance'
-import { subscribeToPublishedTerminalViewColors } from '../components/terminal-pane/terminal-view-attributes-publisher'
+import { subscribeToPublishedTerminalViewAttributes } from '../components/terminal-pane/terminal-view-attributes-publisher'
 import { remoteRuntimeTerminalColorPush } from '../runtime/remote-runtime-terminal-color-push'
+import { terminalViewColorQueryReplyColors } from '../../../shared/terminal-view-attributes'
 import { useAppStore } from '../store'
 
 /** Reports this window's terminal theme to its own host and to every paired host. */
@@ -25,8 +26,11 @@ export function useTerminalViewerColorPublication(): void {
   }, [settings])
 
   useEffect(() => {
-    const unsubscribe = subscribeToPublishedTerminalViewColors(
-      remoteRuntimeTerminalColorPush.setColors
+    const unsubscribe = subscribeToPublishedTerminalViewAttributes((attributes) =>
+      remoteRuntimeTerminalColorPush.setColors(
+        terminalViewColorQueryReplyColors(attributes),
+        attributes
+      )
     )
     window.addEventListener('focus', remoteRuntimeTerminalColorPush.pushToAllHosts)
     return () => {

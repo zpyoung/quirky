@@ -12,6 +12,7 @@ import type { Terminal } from '@xterm/headless'
 import {
   formatXColorRgbSpec,
   parseXColorSpec,
+  terminalColorSchemeReport,
   TERMINAL_VIEW_ANSI_COLOR_COUNT,
   type TerminalColorState,
   type TerminalOscSpecialColorSlot,
@@ -55,16 +56,6 @@ const SPECIAL_COLOR_IDENTS: Record<SpecialColorSlot, string> = {
 
 function isValidColorIndex(value: number): boolean {
   return value >= 0 && value < TERMINAL_VIEW_ANSI_COLOR_COUNT
-}
-
-// Mirror of xterm's rgb.relativeLuminance2 (common/Color.ts, WCAG formula) —
-// the math CoreBrowserTerminal._reportColorScheme answers ?996n with.
-function relativeLuminance([r, g, b]: TerminalViewRgb): number {
-  const linear = (channel: number): number => {
-    const c = channel / 255
-    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
-  }
-  return linear(r) * 0.2126 + linear(g) * 0.7152 + linear(b) * 0.0722
 }
 
 export function installTerminalViewAttributeResponder(
@@ -188,8 +179,7 @@ export function installTerminalViewAttributeResponder(
       // colorSchemeMode is the app mode and feeds the 2031/997 path only.
       const background = specialOverrides.get('background') ?? base.background
       const foreground = specialOverrides.get('foreground') ?? base.foreground
-      const dark = relativeLuminance(background) < relativeLuminance(foreground)
-      deps.emitReply(`\x1b[?997;${dark ? 1 : 2}n`)
+      deps.emitReply(terminalColorSchemeReport(foreground, background))
     }
     return true
   })

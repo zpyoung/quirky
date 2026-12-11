@@ -39,10 +39,13 @@ describe('useTerminalViewerColorPublication', () => {
 
   it('publishes a theme change with no terminal pane open, to main and to paired hosts', () => {
     const { unmount } = renderHook(() => useTerminalViewerColorPublication())
-    expect(mocks.setColors).toHaveBeenLastCalledWith({
-      foreground: '#eceef2',
-      background: '#16171b'
-    })
+    expect(mocks.setColors).toHaveBeenLastCalledWith(
+      {
+        foreground: '#eceef2',
+        background: '#16171b'
+      },
+      expect.objectContaining({ background: [22, 23, 27], ansi: expect.any(Array) })
+    )
 
     act(() => {
       const settings = useAppStore.getState().settings!
@@ -50,10 +53,13 @@ describe('useTerminalViewerColorPublication', () => {
     })
 
     expect(mocks.publishTerminalViewAttributes).toHaveBeenCalledTimes(2)
-    expect(mocks.setColors).toHaveBeenLastCalledWith({
-      foreground: '#1b1d22',
-      background: '#ffffff'
-    })
+    expect(mocks.setColors).toHaveBeenLastCalledWith(
+      {
+        foreground: '#1b1d22',
+        background: '#ffffff'
+      },
+      expect.objectContaining({ background: [255, 255, 255], ansi: expect.any(Array) })
+    )
     unmount()
   })
 

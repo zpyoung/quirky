@@ -24,11 +24,10 @@ export abstract class QuirkyRuntimeWithCreateTerminal extends QuirkyRuntimeWithT
     if (opts.startupAgent && worktreeSelector === undefined) {
       throw new Error(`startupAgent ${opts.startupAgent} requires a workspace selector.`)
     }
-    const callerColors = dependencies.normalizeColorQueryReplyColors(opts.terminalColorQueryReplies)
-    // Older paired clients report their theme only at creation.
-    if (callerColors) {
-      dependencies.setPairedViewerColors(callerColors)
-    }
+    const launcherAppearance = dependencies.admitPairedCreateColors(
+      opts.terminalColorQueryReplies,
+      opts.terminalViewAttributes
+    )
     const presentation = dependencies.resolveTerminalPresentation(opts)
     // Why: this process starts every terminal it can place, so a slow window only delays showing
     // it; a window-made create that timed out here still ran later, and a retry duplicated it.
@@ -142,6 +141,7 @@ export abstract class QuirkyRuntimeWithCreateTerminal extends QuirkyRuntimeWithT
             leafId,
             ...dependencies.spawnShellInputs(launchOpts),
             ...(terminalColorQueryReplies ? { terminalColorQueryReplies } : {}),
+            ...launcherAppearance,
             terminalKittyKeyboardProtocol: launchOpts.terminalKittyKeyboardProtocol,
             ...(launchOpts.agentSessionClaim
               ? {

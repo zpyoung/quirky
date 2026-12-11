@@ -19,6 +19,7 @@ import type { PtyRuntimeControllerDeps } from './controller-deps'
 import type { TuiAgent } from '../../../../shared/tui-agent'
 import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session-resume'
 import type { StartupCommandDelivery } from '../../../../shared/codex-startup-delivery'
+import type { TerminalViewAttributes } from '../../../../shared/terminal-view-attributes'
 import type {
   AgentSessionExecutionClaim,
   AgentSessionSurfaceBinding
@@ -132,6 +133,8 @@ export type RuntimePtySpawnArgs = {
   placement?: TerminalPanePlacement
   terminalKittyKeyboardProtocol?: boolean
   terminalColorQueryReplies?: { foreground?: string; background?: string }
+  launcherColorQueryReplies?: { foreground?: string; background?: string }
+  launcherViewAttributes?: TerminalViewAttributes
   agentSessionEnsure?: {
     claim: AgentSessionExecutionClaim
     surface: AgentSessionSurfaceBinding

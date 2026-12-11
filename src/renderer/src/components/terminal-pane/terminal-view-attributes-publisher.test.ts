@@ -13,7 +13,7 @@ import {
   _resetTerminalViewAttributesPublisherForTest,
   composeTerminalViewAttributes,
   publishTerminalViewAttributes,
-  subscribeToPublishedTerminalViewColors
+  subscribeToPublishedTerminalViewAttributes
 } from './terminal-view-attributes-publisher'
 
 const cursorSettings = {
@@ -136,19 +136,29 @@ describe('publishTerminalViewAttributes dedupe', () => {
     expect(publishTerminalViewAttributes(null, 'dark', cursorSettings)).toBe(false)
   })
 
-  it('hands each published fg/bg to subscribers, starting with the current one', () => {
+  it('hands published appearance to subscribers, starting with the current one', () => {
     const send = vi.fn(() => true)
     publishTerminalViewAttributes({ foreground: '#111111' }, 'dark', cursorSettings, send)
     const heard: unknown[] = []
 
-    const unsubscribe = subscribeToPublishedTerminalViewColors((colors) => heard.push(colors))
+    const unsubscribe = subscribeToPublishedTerminalViewAttributes((attributes) =>
+      heard.push(attributes)
+    )
     publishTerminalViewAttributes({ foreground: '#222222' }, 'dark', cursorSettings, send)
     unsubscribe()
     publishTerminalViewAttributes({ foreground: '#333333' }, 'dark', cursorSettings, send)
 
     expect(heard).toEqual([
-      { foreground: '#111111', background: '#000000' },
-      { foreground: '#222222', background: '#000000' }
+      expect.objectContaining({
+        foreground: [17, 17, 17],
+        background: [0, 0, 0],
+        ansi: expect.any(Array)
+      }),
+      expect.objectContaining({
+        foreground: [34, 34, 34],
+        background: [0, 0, 0],
+        ansi: expect.any(Array)
+      })
     ])
   })
 })

@@ -105,6 +105,22 @@ export function terminalViewRgbToCssHex(rgb: readonly [number, number, number]):
   return `#${rgb.map((channel) => channel.toString(16).padStart(2, '0')).join('')}`
 }
 
+function relativeLuminance([r, g, b]: TerminalViewRgb): number {
+  const linear = (channel: number): number => {
+    const c = channel / 255
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+  }
+  return linear(r) * 0.2126 + linear(g) * 0.7152 + linear(b) * 0.0722
+}
+
+/** xterm answers ?996n from the visible colours, not the app's light/dark mode. */
+export function terminalColorSchemeReport(
+  foreground: TerminalViewRgb,
+  background: TerminalViewRgb
+): string {
+  return `\x1b[?997;${relativeLuminance(background) < relativeLuminance(foreground) ? 1 : 2}n`
+}
+
 /** The colours a PTY owner answers OSC 10/11 with for a viewer painting these attributes. */
 export function terminalViewColorQueryReplyColors(
   attributes: Pick<TerminalViewAttributes, 'foreground' | 'background'>

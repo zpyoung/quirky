@@ -73,7 +73,10 @@ export const TERMINAL_LIFECYCLE_METHODS = [
               ? { terminalKittyKeyboardProtocol: true }
               : {}),
             ...(params.terminalColorQueryReplies
-              ? { terminalColorQueryReplies: params.terminalColorQueryReplies }
+              ? {
+                  terminalColorQueryReplies: params.terminalColorQueryReplies,
+                  terminalViewAttributes: params.terminalViewAttributes
+                }
               : {}),
             // as terminal rename: the name is stored trimmed, a blank one means the automatic title
             title: params.title?.trim() || undefined,

@@ -51,16 +51,25 @@ export function getStartupTerminalIngressIntent(args: {
   command?: string
   launchConfig?: SleepingAgentLaunchConfig
   terminalColorQueryReplies?: unknown
+  launcherColorQueryReplies?: unknown
+  launcherViewAttributes?: unknown
   terminalKittyKeyboardProtocol?: boolean
 }) {
   // Why colours for every PTY: an agent typed into a plain shell later queries too, and these
   // seed an owner that has not been pushed the host's viewer colours yet.
-  const colors = agentSkipsStartupOscColorQueryReplies(args)
+  const skipColors = agentSkipsStartupOscColorQueryReplies(args)
+  const colors = skipColors
     ? {}
     : (normalizeColorQueryReplyColors(args.terminalColorQueryReplies) ?? {})
   return parsePtyStartupIngressIntent({
     kittyKeyboardProtocol: args.terminalKittyKeyboardProtocol === true && isAgentLaunch(args),
     colors,
+    ...(!skipColors
+      ? {
+          launcherColors: args.launcherColorQueryReplies,
+          launcherAttributes: args.launcherViewAttributes
+        }
+      : {}),
     deadlineMs: 5_000
   })
 }

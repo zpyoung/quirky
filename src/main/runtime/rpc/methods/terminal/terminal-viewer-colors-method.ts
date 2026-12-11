@@ -13,7 +13,7 @@ export const TERMINAL_VIEWER_COLORS_METHODS = [
     handler: async (params) => {
       const colors = normalizeColorQueryReplyColors(params.colors)
       if (colors) {
-        setPairedViewerColors(colors)
+        setPairedViewerColors(colors, params.attributes)
       }
       return { applied: colors !== null }
     }

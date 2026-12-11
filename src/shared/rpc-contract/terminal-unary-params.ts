@@ -192,7 +192,8 @@ const TerminalColorQueryReplyColorsParam = z.object({
 })
 
 export const TerminalSetViewerColors = z.object({
-  colors: TerminalColorQueryReplyColorsParam
+  colors: TerminalColorQueryReplyColorsParam,
+  attributes: z.unknown().optional()
 })
 
 /** The provider session a terminal's launch resumes. */
@@ -227,6 +228,7 @@ export const TerminalCreateParams = z.object({
   launchAgent: z.string().refine(isTuiAgent).optional(),
   terminalKittyKeyboardProtocol: z.boolean().optional(),
   terminalColorQueryReplies: TerminalColorQueryReplyColorsParam.optional(),
+  terminalViewAttributes: z.unknown().optional(),
   title: OptionalString,
   focus: z.unknown().optional(),
   // Ignored here; the CLI still sends it for hosts before v1.4.211, which route on it.

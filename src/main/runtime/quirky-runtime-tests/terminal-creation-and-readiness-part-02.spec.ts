@@ -212,7 +212,7 @@ describe('QuirkyRuntimeService', () => {
     )
   })
 
-  it("keeps a desktop host's own colours when a paired client creates a terminal", async () => {
+  it("pins a paired creator's appearance to its PTY without changing the desktop default", async () => {
     setTerminalViewAttributes(viewAttributes([0xff, 0xff, 0xff], [0x28, 0x2c, 0x34]))
     const spawn = vi.fn().mockResolvedValue({ id: 'pty-remote-colors' })
     const runtime = new QuirkyRuntimeService(store)
@@ -222,16 +222,22 @@ describe('QuirkyRuntimeService', () => {
       kill: () => true,
       getForegroundProcess: async () => null
     })
+    const launcher = viewAttributes([0x2e, 0x34, 0x34], [0xff, 0xff, 0xff])
 
     await runtime.createTerminal(`path:${TEST_WORKTREE_PATH}`, {
       command: 'codex',
-      terminalColorQueryReplies: { foreground: '#2e3434', background: '#ffffff' }
+      terminalColorQueryReplies: { foreground: '#2e3434', background: '#ffffff' },
+      terminalViewAttributes: launcher
     })
 
     const hostColors = { foreground: '#ffffff', background: '#282c34' }
     expect(getTerminalViewerColors()).toEqual(hostColors)
     expect(spawn).toHaveBeenCalledWith(
-      expect.objectContaining({ terminalColorQueryReplies: hostColors })
+      expect.objectContaining({
+        terminalColorQueryReplies: hostColors,
+        launcherColorQueryReplies: { foreground: '#2e3434', background: '#ffffff' },
+        launcherViewAttributes: launcher
+      })
     )
   })
 

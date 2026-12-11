@@ -15,6 +15,7 @@ import type { AgentProviderSessionMetadata } from '../../shared/agent-session-re
 import type { TuiAgent } from '../../shared/tui-agent'
 import type { WorktreeStartupLaunch } from '../../shared/worktree/launch-types'
 import type { PtyIncarnationId } from '../../shared/pty-incarnation'
+import type { TerminalViewAttributes } from '../../shared/terminal-view-attributes'
 import type { PtyBindingSourceExpectation } from '../persistence'
 import type { TerminalPanePlacement } from '../../shared/terminal-pane-placement'
 import type { ExecutionHostId } from '../../shared/execution-host'
@@ -93,6 +94,8 @@ export type RuntimePtyController = {
     placement?: TerminalPanePlacement
     terminalKittyKeyboardProtocol?: boolean
     terminalColorQueryReplies?: { foreground?: string; background?: string }
+    launcherColorQueryReplies?: { foreground?: string; background?: string }
+    launcherViewAttributes?: TerminalViewAttributes
     agentSessionEnsure?: {
       claim: AgentSessionExecutionClaim
       surface: AgentSessionSurfaceBinding

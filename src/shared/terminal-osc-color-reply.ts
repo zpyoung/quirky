@@ -8,6 +8,14 @@ export type TerminalOscColorQuerySlot = 10 | 11
 const OSC = '\u001b]'
 const BEL = '\u0007'
 const STRING_TERMINATOR = '\u001b\\'
+// A single scan avoids quadratic work on a stream of ST-terminated OSCs.
+// oxlint-disable-next-line no-control-regex -- BEL and ESC delimit OSC.
+const OSC_TERMINATOR = /[\x07\x1b]/g
+
+export function findOscTerminatorStart(data: string, offset: number): number {
+  OSC_TERMINATOR.lastIndex = offset
+  return OSC_TERMINATOR.exec(data)?.index ?? -1
+}
 const TERMINAL_OSC_COLOR_QUERY_PREFIXES = [
   { slot: 10, prefix: `${OSC}10;` },
   { slot: 11, prefix: `${OSC}11;` }
@@ -131,7 +139,7 @@ export function terminalOscColorQuerySlotsForBody(
   return TERMINAL_OSC_COLOR_QUERY_BODIES[slot].find((entry) => entry.body === body)?.slots ?? null
 }
 
-function parseTerminalOscTerminator(
+export function parseTerminalOscTerminator(
   data: string,
   offset: number
 ): TerminalOscTerminatorParseResult {

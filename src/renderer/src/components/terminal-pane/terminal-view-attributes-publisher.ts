@@ -11,10 +11,9 @@
 import type { ITheme } from '@xterm/xterm'
 import type { GlobalSettings } from '../../../../shared/global-settings-types'
 import type { TerminalColorSchemeMode } from '../../../../shared/terminal-color-scheme-protocol'
-import {
-  terminalViewColorQueryReplyColors,
-  type TerminalViewAttributes,
-  type TerminalViewRgb
+import type {
+  TerminalViewAttributes,
+  TerminalViewRgb
 } from '../../../../shared/terminal-view-attributes'
 import type { TerminalOscColorQueryReplyColors } from '../../../../shared/terminal-osc-color-reply'
 
@@ -214,21 +213,31 @@ export function composeTerminalViewAttributes(
 }
 
 let lastPublishedSnapshot: string | null = null
-let lastPublishedColors: TerminalOscColorQueryReplyColors | null = null
-type PublishedColorsListener = (colors: TerminalOscColorQueryReplyColors) => void
-const publishedColorsListeners = new Set<PublishedColorsListener>()
+let lastPublishedAttributes: TerminalViewAttributes | null = null
+const publishedAttributesListeners = new Set<(attributes: TerminalViewAttributes) => void>()
 
-/** Hears the fg/bg of every published change, starting with the current one if any. */
-export function subscribeToPublishedTerminalViewColors(
-  listener: PublishedColorsListener
+export function subscribeToPublishedTerminalViewAttributes(
+  listener: (attributes: TerminalViewAttributes) => void
 ): () => void {
-  publishedColorsListeners.add(listener)
-  if (lastPublishedColors) {
-    listener(lastPublishedColors)
+  publishedAttributesListeners.add(listener)
+  if (lastPublishedAttributes) {
+    listener(lastPublishedAttributes)
   }
   return () => {
-    publishedColorsListeners.delete(listener)
+    publishedAttributesListeners.delete(listener)
   }
+}
+
+export function terminalCreateThemeParams(colors: TerminalOscColorQueryReplyColors | undefined): {
+  terminalColorQueryReplies?: TerminalOscColorQueryReplyColors
+  terminalViewAttributes?: TerminalViewAttributes
+} {
+  return colors
+    ? {
+        terminalColorQueryReplies: colors,
+        ...(lastPublishedAttributes ? { terminalViewAttributes: lastPublishedAttributes } : {})
+      }
+    : {}
 }
 
 function sendViaPreload(attributes: TerminalViewAttributes): boolean {
@@ -260,10 +269,9 @@ export function publishTerminalViewAttributes(
     return false
   }
   lastPublishedSnapshot = serialized
-  const colors = terminalViewColorQueryReplyColors(attributes)
-  lastPublishedColors = colors
-  for (const listener of publishedColorsListeners) {
-    listener(colors)
+  lastPublishedAttributes = attributes
+  for (const listener of publishedAttributesListeners) {
+    listener(attributes)
   }
   return true
 }
@@ -271,6 +279,6 @@ export function publishTerminalViewAttributes(
 /** Test seam: reset the dedupe state between tests. */
 export function _resetTerminalViewAttributesPublisherForTest(): void {
   lastPublishedSnapshot = null
-  lastPublishedColors = null
-  publishedColorsListeners.clear()
+  lastPublishedAttributes = null
+  publishedAttributesListeners.clear()
 }

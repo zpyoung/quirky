@@ -1,10 +1,19 @@
 import {
+  cssColorToOscRgb,
   terminalOscColorQueryReplies,
   type TerminalOscColorQueryReplyColors
 } from './terminal-osc-color-reply'
+import { normalizeColorQueryReplyColors } from './pty-owner-color-query-colors'
+import {
+  terminalViewColorQueryReplyColors,
+  validateTerminalViewAttributes,
+  type TerminalViewAttributes
+} from './terminal-view-attributes'
 
 export type PtyStartupIngressIntent = {
   colors: TerminalOscColorQueryReplyColors
+  launcherColors?: TerminalOscColorQueryReplyColors
+  launcherAttributes?: TerminalViewAttributes
   kittyKeyboardProtocol?: boolean
   deadlineMs: number
 }
@@ -32,9 +41,20 @@ export function parsePtyStartupIngressIntent(value: unknown): PtyStartupIngressI
       ? { background: colors.background }
       : {})
   }
+  const launcherColors = normalizeColorQueryReplyColors(
+    'launcherColors' in value ? value.launcherColors : undefined
+  )
+  const launcherAttributes = launcherColors
+    ? matchingLauncherViewAttributes(
+        launcherColors,
+        'launcherAttributes' in value ? value.launcherAttributes : undefined
+      )
+    : null
   const deadlineMs = 'deadlineMs' in value ? value.deadlineMs : undefined
   if (
-    (!kittyKeyboardProtocol && !terminalOscColorQueryReplies(normalizedColors, [10, 11])) ||
+    (!kittyKeyboardProtocol &&
+      !launcherColors &&
+      !terminalOscColorQueryReplies(normalizedColors, [10, 11])) ||
     typeof deadlineMs !== 'number' ||
     !Number.isFinite(deadlineMs) ||
     deadlineMs < 0 ||
@@ -44,7 +64,24 @@ export function parsePtyStartupIngressIntent(value: unknown): PtyStartupIngressI
   }
   return {
     colors: normalizedColors,
+    ...(launcherColors ? { launcherColors } : {}),
+    ...(launcherAttributes ? { launcherAttributes } : {}),
     ...(kittyKeyboardProtocol ? { kittyKeyboardProtocol: true } : {}),
     deadlineMs
   }
+}
+
+export function matchingLauncherViewAttributes(
+  colors: TerminalOscColorQueryReplyColors,
+  value: unknown
+): TerminalViewAttributes | null {
+  const attributes = validateTerminalViewAttributes(value)
+  if (!attributes) {
+    return null
+  }
+  const expected = terminalViewColorQueryReplyColors(attributes)
+  return cssColorToOscRgb(colors.foreground) === cssColorToOscRgb(expected.foreground) &&
+    cssColorToOscRgb(colors.background) === cssColorToOscRgb(expected.background)
+    ? attributes
+    : null
 }

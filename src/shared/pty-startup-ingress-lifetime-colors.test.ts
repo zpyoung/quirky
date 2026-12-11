@@ -1,10 +1,27 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { PtyStartupIngress, type PtyIngressEmission } from './pty-startup-ingress'
 import type { PtyStartupIngressIntent } from './pty-startup-ingress-intent'
+import type { TerminalViewAttributes } from './terminal-view-attributes'
 
 const HOST = { foreground: '#ffffff', background: '#000000' }
 const QUERY = '\x1b]11;?\x07'
 const HOST_BACKGROUND_REPLY = '\x1b]11;rgb:0000/0000/0000\x1b\\'
+
+const LAUNCHER_ATTRIBUTES: TerminalViewAttributes = {
+  foreground: [0x22, 0x33, 0x44],
+  background: [0xee, 0xee, 0xee],
+  cursor: [0x12, 0x34, 0x56],
+  ansi: Array.from({ length: 256 }, () => [0xa0, 0xb0, 0xc0]),
+  colorSchemeMode: 'dark',
+  cursorStyle: 'block',
+  cursorBlink: false
+}
+const PINNED: PtyStartupIngressIntent = {
+  colors: HOST,
+  launcherColors: { foreground: '#223344', background: '#eeeeee' },
+  launcherAttributes: LAUNCHER_ATTRIBUTES,
+  deadlineMs: 5_000
+}
 
 function createHarness(intent?: PtyStartupIngressIntent) {
   const writes: string[] = []
@@ -45,6 +62,41 @@ describe('PTY owner colour replies for the terminal life', () => {
     ingress.accept(QUERY)
 
     expect(writes).toEqual([HOST_BACKGROUND_REPLY])
+  })
+
+  it('answers the launch theme at every split boundary without forwarding any query', () => {
+    const data = 'start\x1b]10;?;?;?\x07\x1b]4;27;?\x1b\\\x1b[?996nend'
+    for (let split = 1; split < data.length; split++) {
+      const { ingress, writes, visible } = createHarness(PINNED)
+      ingress.closeQueryAuthority()
+      ingress.accept(data.slice(0, split))
+      ingress.snapshotBarrier()
+      ingress.accept(data.slice(split))
+      ingress.drainAndClose()
+      expect(writes).toEqual([
+        '\x1b]10;rgb:2222/3333/4444\x1b\\',
+        '\x1b]11;rgb:eeee/eeee/eeee\x1b\\',
+        '\x1b]12;rgb:1212/3434/5656\x1b\\',
+        '\x1b]4;27;rgb:a0a0/b0b0/c0c0\x1b\\',
+        '\x1b[?997;2n'
+      ])
+      expect(visible()).toBe('startend')
+    }
+  })
+
+  it('keeps mixed SETs in the rendered stream and restores the launcher palette on reset', () => {
+    const { ingress, writes, visible } = createHarness(PINNED)
+    const set = '\x1b]4;27;#123456\x1b\\'
+    const reset = '\x1b]104;27\x07'
+    ingress.accept('\x1b]4;27;#123456;27;?\x07')
+    ingress.accept(reset)
+    ingress.accept('\x1b]4;27;?\x07')
+    ingress.drainAndClose()
+    expect(writes).toEqual([
+      '\x1b]4;27;rgb:1212/3434/5656\x1b\\',
+      '\x1b]4;27;rgb:a0a0/b0b0/c0c0\x1b\\'
+    ])
+    expect(visible()).toBe(`${set}${reset}`)
   })
 
   it('answers a query torn right after its ESC once the Kitty window has closed', () => {

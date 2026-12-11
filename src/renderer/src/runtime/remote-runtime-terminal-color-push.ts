@@ -1,19 +1,24 @@
 import type { RuntimeHostStatusSnapshot } from '../../../shared/runtime-host-status'
 import type { TerminalOscColorQueryReplyColors } from '../../../shared/terminal-osc-color-reply'
 import { colorQueryReplyColorsEqual } from '../../../shared/pty-owner-color-query-colors'
+import {
+  terminalViewAttributesEqual,
+  type TerminalViewAttributes
+} from '../../../shared/terminal-view-attributes'
 import { callRuntimeRpc } from './runtime-rpc-client'
 import { RuntimeRpcCallError } from './runtime-rpc-result'
 
 type PushCall = (
   environmentId: string,
-  colors: TerminalOscColorQueryReplyColors
+  colors: TerminalOscColorQueryReplyColors,
+  attributes?: TerminalViewAttributes
 ) => Promise<unknown>
 
 type ConnectedHost = { runtimeId: string; unsupported: boolean }
 
 export type RemoteRuntimeTerminalColorPush = {
   observeStatusSnapshot: (snapshot: RuntimeHostStatusSnapshot) => void
-  setColors: (colors: TerminalOscColorQueryReplyColors) => void
+  setColors: (colors: TerminalOscColorQueryReplyColors, attributes?: TerminalViewAttributes) => void
   /** This window gained focus: a headless host with several clients answers with its theme again. */
   pushToAllHosts: () => void
 }
@@ -43,6 +48,7 @@ export function createRemoteRuntimeTerminalColorPush(
 ): RemoteRuntimeTerminalColorPush {
   const hosts = new Map<string, ConnectedHost>()
   let colors: TerminalOscColorQueryReplyColors | null = null
+  let attributes: TerminalViewAttributes | undefined
 
   const push = (environmentId: string): void => {
     const host = hosts.get(environmentId)
@@ -50,7 +56,7 @@ export function createRemoteRuntimeTerminalColorPush(
       return
     }
     // Best-effort: a failed push leaves the host answering with the colours it already had.
-    call(environmentId, colors).catch((error: unknown) => {
+    call(environmentId, colors, attributes).catch((error: unknown) => {
       if (isPermanentRefusal(error) && hosts.get(environmentId) === host) {
         host.unsupported = true
       }
@@ -76,11 +82,16 @@ export function createRemoteRuntimeTerminalColorPush(
       hosts.set(snapshot.environmentId, { runtimeId, unsupported: false })
       push(snapshot.environmentId)
     },
-    setColors: (next) => {
-      if (colorQueryReplyColorsEqual(colors, next)) {
+    setColors: (next, nextAttributes) => {
+      if (
+        colorQueryReplyColorsEqual(colors, next) &&
+        (attributes === nextAttributes ||
+          (attributes && nextAttributes && terminalViewAttributesEqual(attributes, nextAttributes)))
+      ) {
         return
       }
       colors = next
+      attributes = nextAttributes
       pushToAllHosts()
     },
     pushToAllHosts
@@ -90,6 +101,9 @@ export function createRemoteRuntimeTerminalColorPush(
 // Why one instance: status snapshots arrive through the app-lifetime IPC bridge, while the
 // colours and window focus come from the app shell.
 export const remoteRuntimeTerminalColorPush = createRemoteRuntimeTerminalColorPush(
-  (environmentId, colors) =>
-    callRuntimeRpc({ kind: 'environment', environmentId }, 'terminal.setViewerColors', { colors })
+  (environmentId, colors, attributes) =>
+    callRuntimeRpc({ kind: 'environment', environmentId }, 'terminal.setViewerColors', {
+      colors,
+      attributes
+    })
 )
