@@ -1,5 +1,6 @@
 import type { ChildProcess } from 'node:child_process'
 import { waitForPromiseWithSignal } from '../../shared/abort-signal-reason'
+import { isBunCompiledExecutable } from '../../shared/bun-compiled-executable'
 import { restartCancelledWatcherChild } from './parcel-watcher-cancellation-restart'
 import { WatcherCancellationTracker } from './parcel-watcher-cancellation-tracker'
 import { getWatcherProcessEntryPath, watcherProcessEntryExists } from './parcel-watcher-entry-path'
@@ -62,6 +63,12 @@ export class WatcherProcessSupervisor {
 
   constructor(private readonly options: WatcherProcessSupervisorOptions = {}) {}
 
+  private parcelEntryPath(): string | null {
+    return isBunCompiledExecutable()
+      ? null
+      : (this.options.entryPath ?? getWatcherProcessEntryPath())
+  }
+
   subscribe(
     dir: string,
     callback: WatcherProcessCallback,
@@ -98,7 +105,7 @@ export class WatcherProcessSupervisor {
         opts,
         hooks,
         shutdownRequested: this.shutdown.requested,
-        entryPath: this.options.entryPath ?? getWatcherProcessEntryPath(),
+        entryPath: this.parcelEntryPath(),
         useInProcessVitestFallback,
         hasRustSidecar: resolveRustSidecarPath() !== null,
         allocateId: () => this.nextSubscriptionId++,
@@ -148,7 +155,7 @@ export class WatcherProcessSupervisor {
   disposeAndWait = (): Promise<void> => this.ownedChildren.disposeAndWait(() => this.dispose())
 
   private ensureWatcherProcess(
-    entryPath = this.options.entryPath ?? getWatcherProcessEntryPath(),
+    entryPath = this.parcelEntryPath(),
     useParcel = false
   ): ChildProcess | null {
     if (this.shutdown.requested || this.slot.terminating) {
@@ -161,8 +168,8 @@ export class WatcherProcessSupervisor {
     if (this.crashFuse.isOpen()) {
       return null
     }
-    const sidecarPath = useParcel ? null : resolveRustSidecarPath()
-    if (!sidecarPath && !watcherProcessEntryExists(entryPath)) {
+    const sidecarPath = useParcel && entryPath ? null : resolveRustSidecarPath()
+    if (!sidecarPath && (!entryPath || !watcherProcessEntryExists(entryPath))) {
       return null
     }
     const launched = launchWatcherChild(
@@ -217,8 +224,11 @@ export class WatcherProcessSupervisor {
       killWatcherChildIfIdle: () =>
         termination.ignoreWatcherTermination(this.killWatcherChildIfIdle())
     })
-    if (message.op === 'subscribed' && this.slot.child === child && this.records.has(message.id)) {
-      this.deliveryHealth.subscriptionReady()
+    if (message.op === 'subscribed' && this.slot.child === child) {
+      const record = this.records.get(message.id)
+      if (record && !record.pendingSubscribe && !record.interrupted) {
+        this.deliveryHealth.subscriptionReady(record)
+      }
     }
   }
 

@@ -28,6 +28,7 @@ export function ChatPermissionSetting({
       className="max-w-none"
     >
       <SettingsRow
+        settingKey="nativeChatPermissionMode"
         label={entry.title}
         description={entry.description}
         control={

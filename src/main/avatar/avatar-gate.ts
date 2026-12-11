@@ -431,6 +431,13 @@ export class AvatarGate implements AvatarGateServices {
         ...(frame.bot === undefined ? {} : { bot: frame.bot.botId })
       }
     })
+    if (
+      frame.bot !== undefined &&
+      frame.hostId !== AVATAR_LOCAL_HOST_ID &&
+      verb.name === 'agent.launch'
+    ) {
+      this.deps.bots?.recordWorker?.(frame.sessionId, frame.hostId, call.params, result)
+    }
     const touched =
       (call.startsWork ? startedTarget(verb.name, result, frame.hostId) : null) ?? frame.target
     if (touched === null || touched.kind === 'repo') {

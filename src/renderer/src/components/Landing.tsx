@@ -75,7 +75,7 @@ function PreflightBanner({
           key={issue.id}
           className="flex items-start gap-3 rounded-md px-1 py-1.5 first:pt-0 last:pb-0"
         >
-          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-500/70" />
+          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-status-warning-foreground/70" />
           <div className="min-w-0 flex-1 space-y-0.5">
             <p className="text-[13px] font-medium leading-snug text-foreground">{issue.title}</p>
             <p className="text-xs leading-snug text-muted-foreground">{issue.description}</p>

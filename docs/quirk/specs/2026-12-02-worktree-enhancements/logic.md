@@ -345,7 +345,7 @@ These mocked elements have no matching component in the repo. My proposed answer
 
 - CLI covers tags, archive and the port block; there are no view commands.
 - Older hosts degrade quietly: no tags, the filter skips them with a note, Archive hides everywhere but doesn't sleep.
-- Done means every scenario is replayed in the real app on the headless fixture with a screenshot, CI passes, and the UI scoreboard is updated.
+- Done means every scenario is replayed in the real app on the headless fixture with a screenshot, CI passes, and the [UI scoreboard](../../../../config/ui-scoreboard.json) links the evidence.
 - GitHub issues are filed for deferred items.
 
 ## Industry insights
@@ -408,6 +408,7 @@ Each product idea has a GitHub issue. The [tech-spec] items go to the tech spec.
 **Status:** Approved 2026-12-02 on the companion.
 
 **Amendments:**
+
 - 2026-12-02, tech-spec survey: a terminal bell does set the unread flag today. Owner chose to keep bell unread as is and exclude it from Needs you (SC-10, Interaction).
 - 2026-12-02, tech-spec survey: All's saved state was ambiguous. Owner chose: Display changes on All persist as today, only filters are unsaved changes (The model, SC-2, Interaction).
 - 2026-12-02, tech-spec survey: older hosts already accept the archived flag. Owner chose: Archive on an older host hides the row everywhere without sleeping it (SC-24, Reach).

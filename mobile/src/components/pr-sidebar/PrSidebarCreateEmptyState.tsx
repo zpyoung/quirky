@@ -22,6 +22,10 @@ import { fetchWorktreeLinkedPR } from '../../source-control/mobile-pr-link'
 import { openMobilePrUrl } from '../mobile-pr-url'
 import { MobileLinkPrForm } from './MobileLinkPrForm'
 import { prCreateEmptyStateStyles as styles } from './pr-create-empty-state-styles'
+import {
+  GitHubDraftClipboardImages,
+  useGitHubDraftClipboardImages
+} from '../GitHubDraftClipboardImages'
 
 type Props = {
   client: RpcClient | null
@@ -52,6 +56,10 @@ export function PrSidebarCreateEmptyState({
   useMobileColorScheme()
   const [mode, setMode] = useState<Mode>('choose')
   const [loading, setLoading] = useState(false)
+  const draftImages = useGitHubDraftClipboardImages(
+    client,
+    gitBranch ? `${worktreeId}\0${gitBranch}` : null
+  )
   const [createWarning, setCreateWarning] = useState<string | null>(null)
   const [commitFailureRecovery, setCommitFailureRecovery] =
     useState<MobileCommitFailureRecovery | null>(null)
@@ -95,7 +103,7 @@ export function PrSidebarCreateEmptyState({
   }, [client, worktreeId])
 
   const openComposer = async (): Promise<void> => {
-    if (!client || loading) {
+    if (!client || loading || draftImages.pending) {
       return
     }
     setCreateWarning(null)
@@ -113,6 +121,7 @@ export function PrSidebarCreateEmptyState({
         branch: gitBranch,
         title: gitBranch,
         status: gitStatus,
+        draftImageUrls: draftImages.urls,
         onProgress: (nextProgress) => {
           progress = nextProgress
           setCreateWarning(mobileHostedReviewCreateIntentProgressMessage(nextProgress))
@@ -133,6 +142,7 @@ export function PrSidebarCreateEmptyState({
         setCreateWarning(outcome.error)
         return
       }
+      draftImages.clear()
       setCreateWarning(outcome.warning ?? null)
       openMobilePrUrl(outcome.url)
       onCreated()
@@ -179,9 +189,12 @@ export function PrSidebarCreateEmptyState({
             <RefreshCw size={16} color={colors.textSecondary} strokeWidth={2.2} />
           </Pressable>
           <Pressable
-            style={[styles.createButton, (!canCreate || loading) && styles.createButtonDisabled]}
+            style={[
+              styles.createButton,
+              (!canCreate || loading || draftImages.pending) && styles.createButtonDisabled
+            ]}
             onPress={() => void openComposer()}
-            disabled={!canCreate || loading}
+            disabled={!canCreate || loading || draftImages.pending}
             accessibilityRole="button"
             accessibilityLabel="Create pull request"
           >
@@ -205,6 +218,7 @@ export function PrSidebarCreateEmptyState({
               ? `${gitBranch} is not linked to an open PR.`
               : 'The current branch is not linked to an open PR.'}
         </Text>
+        {canCreate ? <GitHubDraftClipboardImages draft={draftImages} disabled={loading} /> : null}
         {commitFailureRecovery ? (
           <MobileCommitFailurePanel
             failure={commitFailureRecovery}

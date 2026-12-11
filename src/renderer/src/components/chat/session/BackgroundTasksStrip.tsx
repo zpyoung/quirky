@@ -67,13 +67,12 @@ export const KIND_ICONS = {
   unknown: CircleHelp
 } as const
 
-/** Monitoring is a STATE the app colours the same on every surface — the agent
- *  sidebar and `AgentStateDot` both draw an amber heartbeat — so the strip must
- *  match it or the two stop reading as the same thing. The other four are plain
- *  kind markers and stay neutral. `dimmed` is the running-turn treatment. */
+/** Keep the monitor icon aligned with the sidebar and AgentStateDot. */
 function kindIconTone(kind: AgentSessionBackgroundTask['kind'], dimmed: boolean): string {
-  const tone = kind === 'monitor' ? 'text-yellow-500' : 'text-muted-foreground'
-  return dimmed ? `${tone}/40` : tone
+  if (kind === 'monitor') {
+    return dimmed ? 'text-agent-working/40' : 'text-agent-working'
+  }
+  return dimmed ? 'text-muted-foreground/40' : 'text-muted-foreground'
 }
 
 function BackgroundTaskRow(props: {

@@ -27,6 +27,7 @@ import { getWorkspaceAttachments } from '../../../../shared/workspace-attachment
 import type { WorkspaceAttachment } from '../../../../shared/worktree/types'
 import { WorktreeDisplayNameField } from './WorktreeDisplayNameField'
 import { WorktreeLinkedItemsField } from './WorktreeLinkedItemsField'
+import { WorkspaceMcpServersSection } from '../settings/mcp-servers/RepositoryMcpServersSection'
 import { buildWorkspaceAttachmentEdits } from './worktree-attachment-editing'
 import { resizeCommentTextarea } from './worktree-comment-textarea-sizing'
 import {
@@ -332,6 +333,13 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
               </>
             ) : null}
           </div>
+          {isFolderWorkspace && worktree ? (
+            <WorkspaceMcpServersSection
+              workspaceKey={worktreeId}
+              hostId={executionHostId ?? getWorktreeExecutionHostId(worktree, undefined)}
+              scope="folder"
+            />
+          ) : null}
         </div>
         <div className="space-y-2">
           {saveError ? (

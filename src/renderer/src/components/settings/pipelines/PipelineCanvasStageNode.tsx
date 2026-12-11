@@ -19,6 +19,7 @@ import {
 } from './pipeline-canvas-layout'
 import { stageKindNodeLabels } from './pipeline-canvas-kind-labels'
 import type { StagePopoverTab } from './StageEditorPopover'
+import { translate } from '@/i18n/i18n'
 
 export function CanvasPill({
   x,
@@ -208,7 +209,15 @@ export function PipelineCanvasStageNode({
           fontSize="10"
           fill="var(--muted-foreground)"
         >
-          {stage.required ? 'required' : 'optional'}
+          {stage.required
+            ? translate(
+                'auto.components.settings.pipelines.PipelineCanvasStageNode.62a267d1fa',
+                'required'
+              )
+            : translate(
+                'auto.components.settings.pipelines.PipelineCanvasStageNode.112c9b0ece',
+                'optional'
+              )}
         </text>
         {isInvalid ? (
           <g>
@@ -257,7 +266,11 @@ export function PipelineCanvasStageNode({
             data-canvas-interactive="true"
             role="button"
             tabIndex={0}
-            aria-label={`${stage.name} rounds ×${stage.rounds.max}`}
+            aria-label={translate(
+              'auto.components.settings.pipelines.PipelineCanvasStageNode.2461a8d6b1',
+              '{{value0}} rounds ×{{value1}}',
+              { value0: stage.name, value1: stage.rounds.max }
+            )}
             className="cursor-pointer outline-none"
             onClick={(event) => {
               event.stopPropagation()
@@ -281,7 +294,11 @@ export function PipelineCanvasStageNode({
             bottomLabel={
               stage.rounds.check?.skill ? `Check · ${stage.rounds.check.skill}` : 'Check'
             }
-            ariaLabel={`${stage.name} check node`}
+            ariaLabel={translate(
+              'auto.components.settings.pipelines.PipelineCanvasStageNode.b61074f565',
+              '{{value0}} check node',
+              { value0: stage.name }
+            )}
             onSelect={() => onSelectStage(stage.id, 'rounds')}
           />
           <CanvasNodeBox
@@ -290,7 +307,11 @@ export function PipelineCanvasStageNode({
             accentColor="var(--agent-question)"
             topLabel={castShortLabel(stage.rounds.fix?.cast ?? null)}
             bottomLabel={stage.rounds.fix?.continueSession ? 'Fix · continues' : 'Fix'}
-            ariaLabel={`${stage.name} fix node`}
+            ariaLabel={translate(
+              'auto.components.settings.pipelines.PipelineCanvasStageNode.dbe1187ffa',
+              '{{value0}} fix node',
+              { value0: stage.name }
+            )}
             onSelect={() => onSelectStage(stage.id, 'rounds')}
           />
         </g>
@@ -307,7 +328,11 @@ export function PipelineCanvasStageNode({
             data-canvas-interactive="true"
             role="button"
             tabIndex={0}
-            aria-label={`${stage.name} rounds ×${stage.rounds.max}`}
+            aria-label={translate(
+              'auto.components.settings.pipelines.PipelineCanvasStageNode.2461a8d6b1',
+              '{{value0}} rounds ×{{value1}}',
+              { value0: stage.name, value1: stage.rounds.max }
+            )}
             className="cursor-pointer outline-none"
             onClick={(event) => {
               event.stopPropagation()
@@ -325,7 +350,11 @@ export function PipelineCanvasStageNode({
             accentColor="var(--primary)"
             topLabel={castShortLabel(stage.rounds.agent?.cast ?? null)}
             bottomLabel={stage.rounds.agent?.skill || stage.name}
-            ariaLabel={`${stage.name} single-agent rounds node`}
+            ariaLabel={translate(
+              'auto.components.settings.pipelines.PipelineCanvasStageNode.ab1b9954fa',
+              '{{value0}} single-agent rounds node',
+              { value0: stage.name }
+            )}
             onSelect={() => onSelectStage(stage.id, 'rounds')}
           />
         </g>
@@ -346,7 +375,11 @@ export function PipelineCanvasStageNode({
           accentColor="var(--primary)"
           topLabel={stage.interactive ? 'INTERACTIVE' : castShortLabel(stage.cast)}
           bottomLabel={stage.skill || stage.name}
-          ariaLabel={`${stage.name} work node`}
+          ariaLabel={translate(
+            'auto.components.settings.pipelines.PipelineCanvasStageNode.72319c3e70',
+            '{{value0}} work node',
+            { value0: stage.name }
+          )}
           onSelect={() => onSelectStage(stage.id, 'instructions')}
         />
       )}
@@ -363,7 +396,11 @@ export function PipelineCanvasStageNode({
         data-gate-stage-id={stage.id}
         role="button"
         tabIndex={0}
-        aria-label={`${stage.name} gate: ${gateShortLabel(stage.gate)}`}
+        aria-label={translate(
+          'auto.components.settings.pipelines.PipelineCanvasStageNode.5f5f1d649c',
+          '{{value0}} gate: {{value1}}',
+          { value0: stage.name, value1: gateShortLabel(stage.gate) }
+        )}
         className="cursor-pointer outline-none"
         onClick={(event) => {
           event.stopPropagation()
@@ -411,7 +448,11 @@ export function PipelineCanvasStageNode({
           data-skip-stage-id={stage.id}
           role="button"
           tabIndex={0}
-          aria-label={`${stage.name} skip condition: ${skipText}`}
+          aria-label={translate(
+            'auto.components.settings.pipelines.PipelineCanvasStageNode.f600c6f992',
+            '{{value0}} skip condition: {{value1}}',
+            { value0: stage.name, value1: skipText }
+          )}
           className="cursor-pointer outline-none"
           onClick={(event) => {
             event.stopPropagation()

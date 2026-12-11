@@ -303,9 +303,14 @@ async function readTerminalRenderDiagnostics(page: Page): Promise<TerminalRender
         _core?: { coreService?: { isCursorHidden?: boolean } }
       }
     )._core
+    const activeDiagnostics = manager
+      ?.getRenderingDiagnostics()
+      .find((item) => item.paneId === pane.id)
     const allPaneStates = Array.from(window.__paneManagers?.entries?.() ?? []).flatMap(
-      ([managerTabId, paneManager]) =>
-        (paneManager.getPanes?.() ?? []).map((managedPane) => {
+      ([managerTabId, paneManager]) => {
+        const diagnostics = paneManager.getRenderingDiagnostics()
+        return paneManager.getPanes().map((managedPane) => {
+          const rendering = diagnostics.find((item) => item.paneId === managedPane.id)
           const visibleText = Array.from({ length: managedPane.terminal.rows }, (_, row) => {
             const line = managedPane.terminal.buffer.active.getLine(
               managedPane.terminal.buffer.active.viewportY + row
@@ -316,19 +321,20 @@ async function readTerminalRenderDiagnostics(page: Page): Promise<TerminalRender
           return {
             tabId: managerTabId,
             paneId: managedPane.id,
-            hasComplexScriptOutput: managedPane.hasComplexScriptOutput === true,
+            hasComplexScriptOutput: rendering?.hasComplexScriptOutput === true,
             hasMarker: serializedText.includes('LONG_TABLE_SCROLL_RESTORE_'),
-            hasWebgl: Boolean(managedPane.webglAddon)
+            hasWebgl: rendering?.hasWebgl === true
           }
         })
+      }
     )
     return {
       cols: pane.terminal.cols,
       rows: pane.terminal.rows,
       viewportY: buffer.viewportY,
       baseY: buffer.baseY,
-      hasComplexScriptOutput: pane.hasComplexScriptOutput === true,
-      hasWebgl: Boolean(pane.webglAddon),
+      hasComplexScriptOutput: activeDiagnostics?.hasComplexScriptOutput === true,
+      hasWebgl: activeDiagnostics?.hasWebgl === true,
       canvasCount: pane.container.querySelectorAll('canvas').length,
       cursorHidden: terminalCore?.coreService?.isCursorHidden ?? null,
       visibleLineTails,

@@ -6,6 +6,7 @@ import { PublicRpcError } from '../rpc/public-rpc-error'
 import { UiStateSnapshotSchema, type UiStateSnapshot } from '../../../shared/public-rpc/ui-state'
 
 export const UI_RENDERER_REQUEST_TIMEOUT_MS = 10_000
+const UI_TAB_CREATE_TIMEOUT_MS = 50_000
 
 export type RendererActionRequest = {
   actionId: string
@@ -15,12 +16,13 @@ export type RendererActionRequest = {
   probeOnly?: boolean
 }
 
-export type RendererActionReply = { claimed: boolean; reason?: string }
+export type RendererActionReply = { claimed: boolean; reason?: string; tabId?: string }
 
 function requestFromRenderer<TReply extends { requestId: string }>(
   win: BrowserWindow,
   channels: { request: string; reply: string },
-  payload: Record<string, unknown>
+  payload: Record<string, unknown>,
+  timeoutMs = UI_RENDERER_REQUEST_TIMEOUT_MS
 ): Promise<TReply> {
   const sender = win.webContents
   const requestId = randomUUID()
@@ -36,7 +38,7 @@ function requestFromRenderer<TReply extends { requestId: string }>(
           'the app window did not answer in time'
         )
       )
-    }, UI_RENDERER_REQUEST_TIMEOUT_MS)
+    }, timeoutMs)
 
     const handler = (event: IpcMainEvent, reply: TReply): void => {
       if (event.sender !== sender || reply.requestId !== requestId) {
@@ -59,11 +61,16 @@ export async function requestRendererAction(
   const reply = await requestFromRenderer<{ requestId: string } & RendererActionReply>(
     win,
     { request: 'ui:requestAction', reply: 'ui:actionReply' },
-    { ...request }
+    { ...request },
+    !request.probeOnly && request.actionId.startsWith('tab.new')
+      ? UI_TAB_CREATE_TIMEOUT_MS
+      : UI_RENDERER_REQUEST_TIMEOUT_MS
   )
-  return reply.reason === undefined
-    ? { claimed: reply.claimed }
-    : { claimed: reply.claimed, reason: reply.reason }
+  return {
+    claimed: reply.claimed,
+    ...(reply.reason === undefined ? {} : { reason: reply.reason }),
+    ...(typeof reply.tabId === 'string' && reply.tabId.length > 0 ? { tabId: reply.tabId } : {})
+  }
 }
 
 /** Asks the renderer what the user is looking at. */

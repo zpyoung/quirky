@@ -13,6 +13,7 @@ import type {
   QuirkydMigrationCatalogState,
   QuirkydMigrationManifest
 } from '../../shared/quirkyd-migration/quirkyd-migration-manifest'
+import { migrationCarriesEnabledSchedules } from '../../shared/quirkyd-migration/quirkyd-migration-manifest'
 import type {
   QuirkydMigrationSnapshotChunkRequest,
   QuirkydMigrationSnapshotChunkResult
@@ -22,7 +23,10 @@ import type {
   QuirkydMigrationSourceCutoverPhase
 } from '../../shared/quirkyd-migration/quirkyd-migration-source-cutover'
 import { resolveDurableQuirkydCatalogMutation } from './quirkyd-catalog-durable-mutation'
-import { QUIRKYD_MIGRATION_DESTINATION_UNSUPPORTED } from './quirkyd-migration-catalog-client'
+import {
+  QUIRKYD_MIGRATION_DESTINATION_UNSUPPORTED,
+  QUIRKYD_MIGRATION_ENABLED_SCHEDULES_UNSUPPORTED
+} from './quirkyd-migration-catalog-client'
 import { quirkydMigrationRequestFits } from './quirkyd-migration-manifest-export'
 import {
   listQuirkydMigrationSourceCutovers,
@@ -76,9 +80,19 @@ export async function stageQuirkydMigrationDestination(
   if (cutover.phase === 'destination-committed' || cutover.phase === 'source-retired') {
     return cutover
   }
+  const enabled = migrationCarriesEnabledSchedules(cutover.manifest)
+  if (enabled) {
+    // A resumed fence may have survived an unacknowledged profile write.
+    context.claims.setMigrationSchedulesEnabled(cutover, false)
+    await context.claims.flush()
+  }
   assertSourceUnchanged(context, cutover)
   const { destination } = context
   const read = await destination.readState(cutover.manifest)
+  if (enabled && !cutover.scheduleStageAttempted) {
+    cutover = { ...cutover, scheduleStageAttempted: true }
+    writeQuirkydMigrationSourceCutover(context.userDataPath, cutover)
+  }
   const state =
     read.state === 'committed'
       ? await confirmDurableCommit(destination, cutover.manifest)
@@ -140,8 +154,13 @@ export async function abortQuirkydMigrationCutover(
     return committedRefusal()
   }
   const { destination } = context
+  const enabled = migrationCarriesEnabledSchedules(cutover.manifest)
   // A journal from before #30836 may hold a manifest no request can carry; only abort could not.
   if (!quirkydMigrationRequestFits({ manifest: cutover.manifest })) {
+    if (enabled) {
+      // The legacy reference RPC cannot seal an absent schedule manifest against late staging.
+      throw new Error('quirkyd_migration_enabled_schedule_abort_requires_manifest')
+    }
     const aborted = await destination.abortByReference(cutover.manifest)
     if (aborted.state === 'committed') {
       return committedRefusal()
@@ -149,12 +168,16 @@ export async function abortQuirkydMigrationCutover(
     await release(cutover)
     return { outcome: 'released', evidence: 'catalog-absent' }
   }
-  let state: QuirkydMigrationCatalogState
+  let state: QuirkydMigrationCatalogState | QuirkydMigrationCatalogAbortResult
   try {
     state = await destination.readState(cutover.manifest)
   } catch (error) {
     // Unsupported means nothing could have been staged, but only if nothing ever was.
-    if (isDestinationUnsupported(error) && cutover.phase === 'source-fenced') {
+    if (
+      isDestinationUnsupported(error) &&
+      cutover.phase === 'source-fenced' &&
+      !cutover.scheduleStageAttempted
+    ) {
       await release(cutover)
       return { outcome: 'released', evidence: 'destination-unsupported' }
     }
@@ -170,7 +193,21 @@ export async function abortQuirkydMigrationCutover(
   if (state.state !== 'absent') {
     throw new Error(`quirkyd_migration_abort_not_absent:${state.state}`)
   }
-  await release(cutover)
+  if (enabled) {
+    if (!('durableAbsent' in state) || state.durableAbsent !== true) {
+      throw new Error('quirkyd_migration_enabled_schedule_abort_not_durable')
+    }
+    const canceled = {
+      ...cutover,
+      phase: 'source-fenced' as const,
+      scheduleStageAttempted: undefined
+    }
+    // The abort may unregister the destination; retain its proof if restoring the source fails.
+    writeQuirkydMigrationSourceCutover(context.userDataPath, canceled)
+    await release(canceled)
+  } else {
+    await release(cutover)
+  }
   return { outcome: 'released', evidence: 'catalog-absent' }
 }
 
@@ -239,7 +276,7 @@ function recordObservedState(
 async function abortWithRecovery(
   destination: QuirkydMigrationDestinationCatalog,
   manifest: QuirkydMigrationManifest
-): Promise<QuirkydMigrationCatalogState> {
+): Promise<QuirkydMigrationCatalogState | QuirkydMigrationCatalogAbortResult> {
   try {
     return await destination.abort(manifest)
   } catch (abortError) {
@@ -278,5 +315,9 @@ function committedRefusal(): QuirkydMigrationAbortResult {
 }
 
 function isDestinationUnsupported(error: unknown): boolean {
-  return error instanceof Error && error.message === QUIRKYD_MIGRATION_DESTINATION_UNSUPPORTED
+  return (
+    error instanceof Error &&
+    (error.message === QUIRKYD_MIGRATION_DESTINATION_UNSUPPORTED ||
+      error.message === QUIRKYD_MIGRATION_ENABLED_SCHEDULES_UNSUPPORTED)
+  )
 }

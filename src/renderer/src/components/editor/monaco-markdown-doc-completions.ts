@@ -12,6 +12,7 @@ type MonacoApi = Parameters<OnMount>[1]
 let provider: IDisposable | null = null
 let providerMonaco: MonacoApi = null
 let documentsByModel = new WeakMap<editor.ITextModel, MarkdownDocument[]>()
+const filterTextByDocument = new WeakMap<MarkdownDocument, string>()
 
 export function ensureMarkdownDocCompletionProvider(monaco: MonacoApi): void {
   // Why: if Monaco was torn down and re-created (e.g. window reload), the old
@@ -36,7 +37,7 @@ export function ensureMarkdownDocCompletionProvider(monaco: MonacoApi): void {
       }
 
       const documents = documentsByModel.get(model) ?? []
-      const suffix = line.slice(position.column - 1)
+      const hasClosingBrackets = line.startsWith(']]', position.column - 1)
       const range = {
         startLineNumber: position.lineNumber,
         startColumn: position.column - context.partial.length,
@@ -47,17 +48,20 @@ export function ensureMarkdownDocCompletionProvider(monaco: MonacoApi): void {
       return {
         suggestions: getMarkdownDocCompletionDocuments(documents, context.partial).map(
           (document) => {
-            const composedName = composeQuickOpenText(document.name)
+            let filterText = filterTextByDocument.get(document)
+            if (filterText === undefined) {
+              const composedName = composeQuickOpenText(document.name)
+              // Monaco also matches the stored spelling; NFC text is an additional key.
+              filterText =
+                composedName === document.name ? document.name : `${document.name} ${composedName}`
+              filterTextByDocument.set(document, filterText)
+            }
             return {
               label: document.name,
-              // Why: Monaco filters the typed text as is against filterText, cut at 128 characters.
-              // The stored name goes first so every match the label alone had stays; the composed
-              // name after it lets text typed composed (NFC) match a name stored decomposed (NFD).
-              filterText:
-                composedName === document.name ? document.name : `${document.name} ${composedName}`,
+              filterText,
               kind: monaco.languages.CompletionItemKind.File,
               detail: document.relativePath,
-              insertText: suffix.startsWith(']]') ? document.name : `${document.name}]]`,
+              insertText: hasClosingBrackets ? document.name : `${document.name}]]`,
               range
             }
           }

@@ -1,6 +1,6 @@
 import type { AESEncryptionKey } from 'expo-crypto'
 import { Directory, Paths } from 'expo-file-system'
-import { AppState } from 'react-native'
+import { Alert, AppState } from 'react-native'
 import {
   createExpoGenerationFileSystem,
   type DeviceStoreFileSystem
@@ -15,7 +15,6 @@ import {
   forgetIndexedFile,
   keepOnlyIndexedFiles,
   recordIndexedFile,
-  resetRootIndex,
   seedRootIndex,
   wouldExceedCap,
   type RootIndex
@@ -47,6 +46,8 @@ export type DeviceStoreReadResult =
   | { readonly status: 'ok'; readonly values: readonly (string | null)[] }
   | { readonly status: 'unavailable' }
 
+type DeviceStoreOpenStatus = 'ready' | 'unavailable' | 'recovery-required'
+
 export type DeviceStore = {
   // Values come back in key order; null is a miss.
   read(
@@ -62,7 +63,7 @@ export type DeviceStore = {
   ): Promise<DeviceStoreWriteResult>
   wipeHost(hostId: string): Promise<void>
   // Loads the key unless it is already loaded; an unavailable store retries here.
-  open(): Promise<'ready' | 'unavailable'>
+  open(): Promise<DeviceStoreOpenStatus>
   runLaunchMaintenance(): Promise<void>
 }
 
@@ -103,7 +104,7 @@ export function createDeviceStore(options: DeviceStoreOptions): DeviceStore {
   }
 
   let key: AESEncryptionKey | null = null
-  let opening: Promise<'ready' | 'unavailable'> | null = null
+  let opening: Promise<DeviceStoreOpenStatus> | null = null
 
   const hasStoredValues = async (): Promise<boolean> => {
     for (const table of DEVICE_STORE_TABLES) {
@@ -113,20 +114,17 @@ export function createDeviceStore(options: DeviceStoreOptions): DeviceStore {
     }
     return false
   }
-  const wipeAllValues = async (): Promise<void> => {
-    for (const table of DEVICE_STORE_TABLES) {
-      await fs.delete(roots[table])
-      resetRootIndex(indexes[table])
-    }
-  }
 
-  const open = (): Promise<'ready' | 'unavailable'> => {
+  const open = (): Promise<DeviceStoreOpenStatus> => {
     if (key) {
       return Promise.resolve('ready')
     }
     opening ??= enqueue(async () => {
-      key = await loadDeviceStoreKey({ keychain: options.keychain, hasStoredValues, wipeAllValues })
-      return key ? 'ready' : 'unavailable'
+      const result = await loadDeviceStoreKey({ keychain: options.keychain, hasStoredValues })
+      if (result.status === 'ready') {
+        key = result.key
+      }
+      return result.status
     }).finally(() => {
       opening = null
     })
@@ -275,6 +273,9 @@ export function createDeviceStore(options: DeviceStoreOptions): DeviceStore {
       })
     },
     async runLaunchMaintenance() {
+      if ((await open()) !== 'ready') {
+        return
+      }
       for (const table of DEVICE_STORE_TABLES) {
         await seedRoot(table, table === 'draft')
       }
@@ -312,12 +313,49 @@ export function startDeviceStore(): void {
   }
   started = true
   const store = processDeviceStore()
+  let recoveryAlertOpen = false
+  let maintenanceStarted = false
+  const recover = async (requested = false): Promise<void> => {
+    const status = await store.open()
+    if (status === 'ready' && !maintenanceStarted) {
+      maintenanceStarted = true
+      void store.runLaunchMaintenance().catch(() => undefined)
+    }
+    if (requested && status === 'ready' && AppState.currentState === 'active') {
+      Alert.alert('Local storage unlocked', 'Reopen the chat or document to load its saved draft.')
+    }
+    if (status !== 'recovery-required' || recoveryAlertOpen || AppState.currentState !== 'active') {
+      return
+    }
+    recoveryAlertOpen = true
+    Alert.alert(
+      'Saved drafts unavailable',
+      'Quirky could not unlock local storage. Retry now or try again after unlocking your device.',
+      [
+        {
+          text: 'Not now',
+          style: 'cancel',
+          onPress: () => {
+            recoveryAlertOpen = false
+          }
+        },
+        {
+          text: 'Retry',
+          onPress: () => {
+            recoveryAlertOpen = false
+            void recover(true)
+          }
+        }
+      ],
+      { cancelable: false }
+    )
+  }
   AppState.addEventListener('change', (state) => {
     if (state === 'active') {
-      void store.open()
+      void recover()
     }
   })
-  void store.runLaunchMaintenance().catch(() => undefined)
+  void recover()
 }
 
 // Removal doesn't wait on this; the launch orphan sweep catches a crash in between.

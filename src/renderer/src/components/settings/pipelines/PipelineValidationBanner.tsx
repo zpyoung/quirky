@@ -29,7 +29,22 @@ export function PipelineValidationBanner({
       <div className="space-y-1">
         <p className="font-medium">
           <span className="font-semibold text-destructive">
-            {fileName} has {issues.length} {issues.length === 1 ? 'error' : 'errors'}.
+            {fileName}
+            {translate(
+              'auto.components.settings.pipelines.PipelinesSettingsSection.12c601decb',
+              ' has '
+            )}
+            {issues.length}{' '}
+            {issues.length === 1
+              ? translate(
+                  'auto.components.settings.pipelines.PipelinesSettingsSection.3d98117bc8',
+                  'error'
+                )
+              : translate(
+                  'auto.components.settings.pipelines.PipelinesSettingsSection.e3797760a5',
+                  'errors'
+                )}
+            .
           </span>{' '}
           {issues.map((issue) => formatIssueLine(issue, stages)).join(' ')}
         </p>

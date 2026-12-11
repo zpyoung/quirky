@@ -163,6 +163,7 @@ async function loadDiff(
   let modifiedDeleted = false
   let readFailed = false
   let tooLarge = false
+  let legacyEncoding: GitBlobReadResult['legacyEncoding']
   const conversion = blobConversion(
     worktreePath,
     filePath,
@@ -196,6 +197,7 @@ async function loadDiff(
       modifiedDeleted = !rightBlob.exists && !rightBlob.failed
       readFailed = leftBlob.failed === true || rightBlob.failed === true
       tooLarge = leftBlob.tooLarge === true || rightBlob.tooLarge === true
+      legacyEncoding = leftBlob.legacyEncoding ?? rightBlob.legacyEncoding
     } else {
       // The left chain (index→HEAD) is sequential within itself, but the working
       // tree read is a plain fs read that does not depend on it.
@@ -206,7 +208,7 @@ async function loadDiff(
           ? readGitBlobAtOidPath(worktreePath, 'HEAD', filePath, options, conversion)
           : readUnstagedLeftBlob(worktreePath, filePath, options, conversion),
         hostWorktreePath
-          ? readWorkingTreeFile(path.join(hostWorktreePath, filePath))
+          ? readWorkingTreeFile(path.join(hostWorktreePath, filePath), options.legacyDiffEncoding)
           : Promise.resolve(UNSPELLABLE_WORKING_TREE_READ)
       ])
       originalContent = leftBlob.content
@@ -216,6 +218,7 @@ async function loadDiff(
       modifiedDeleted = !workingTreeBlob.exists
       readFailed = leftBlob.failed === true || workingTreeBlob.failed === true
       tooLarge = leftBlob.tooLarge === true || workingTreeBlob.tooLarge === true
+      legacyEncoding = leftBlob.legacyEncoding ?? workingTreeBlob.legacyEncoding
     }
   } catch {
     // Fallback
@@ -229,7 +232,8 @@ async function loadDiff(
     originalIsBinary,
     modifiedIsBinary,
     filePath,
-    tooLarge
+    tooLarge,
+    legacyEncoding
   )
   // Converted output depends on config, keys and tools the stamp doesn't cover.
   const reusable = !readFailed && !(await conversion.hasDriver) && !(await leftConversion.hasDriver)

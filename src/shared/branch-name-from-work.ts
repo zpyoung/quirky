@@ -95,7 +95,11 @@ export type BranchNameWorkContext = {
   /** The agent's first response, when it has already arrived. Optional because
    *  the rename fires as soon as work begins, before a reply may exist. */
   assistantMessage?: string
+  previousBranchName?: string
 }
+
+export type FirstWorkBranchNameAction = 'available' | 'retry' | 'regenerate'
+export type FirstWorkBranchNameResult = { available: boolean; renamed: boolean; retry?: boolean }
 
 /**
  * Build the text-generation prompt that asks the configured agent to name the
@@ -121,6 +125,9 @@ export function buildBranchNamePrompt(context: BranchNameWorkContext, customProm
     'Output ONLY the branch name on a single line, nothing else.',
     ''
   )
+  if (context.previousBranchName) {
+    sections.push(`Choose a different name from ${context.previousBranchName}.`, '')
+  }
   sections.push('User request:', context.firstPrompt.trim())
   const assistant = context.assistantMessage?.trim()
   if (assistant) {

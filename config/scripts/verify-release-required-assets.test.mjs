@@ -35,7 +35,7 @@ afterEach(() => {
 
 describe('getRequiredReleaseAssetNames', () => {
   it('requires the mac manifest and the arm64 dmg installer', () => {
-    expect(getRequiredReleaseAssetNames('v1.4.27')).toEqual(
+    expect(getRequiredReleaseAssetNames(false)).toEqual(
       expect.arrayContaining([
         'latest-mac.yml',
         'quirky-macos-arm64.dmg',
@@ -47,15 +47,13 @@ describe('getRequiredReleaseAssetNames', () => {
   // Fork: arm64-only, so an x64 asset must not be required — each arch costs a
   // separate ~40min notarization and no fork machine runs Intel.
   it('does not require x64 assets', () => {
-    expect(getRequiredReleaseAssetNames('v1.4.27').filter((name) => name.includes('x64'))).toEqual(
-      []
-    )
+    expect(getRequiredReleaseAssetNames(true).filter((name) => name.includes('x64'))).toEqual([])
   })
 
   // Fork: mac-only. The .zip assets are validated dynamically from latest-mac.yml,
   // and no Windows/Linux assets are required.
   it('does not hardcode Windows or Linux assets', () => {
-    const nonMac = getRequiredReleaseAssetNames('v1.4.27').filter(
+    const nonMac = getRequiredReleaseAssetNames(true).filter(
       (name) =>
         name.includes('linux') ||
         name.endsWith('.exe') ||
@@ -86,7 +84,7 @@ describe('verifyRequiredReleaseAssets', () => {
     const tag = 'v1.4.27'
     // The mac .zip is referenced by latest-mac.yml but never uploaded, so
     // verification must add it from the manifest and then report it missing.
-    const release = releaseWithAssets(tag, getRequiredReleaseAssetNames(tag))
+    const release = releaseWithAssets(tag, getRequiredReleaseAssetNames(false))
     const latestMacAsset = release.assets.find((asset) => asset.name === 'latest-mac.yml')
     const macManifest = `version: 1.4.27
 files:
@@ -101,8 +99,32 @@ path: Quirky-1.4.27-arm64-mac.zip`
     vi.stubGlobal('fetch', fetchMock)
 
     await expect(
-      verifyRequiredReleaseAssets({ repo: 'zpyoung/quirky', tag, token: 'token' })
+      verifyRequiredReleaseAssets({
+        repo: 'zpyoung/quirky',
+        tag,
+        token: 'token',
+        requireStandalone: false
+      })
     ).rejects.toThrow('Missing: Quirky-1.4.27-arm64-mac.zip')
     expect(latestMacAsset).toBeTruthy()
+  })
+
+  it('requires the standalone archive only for release sources that support it', async () => {
+    const tag = 'v1.4.27'
+    const release = releaseWithAssets(tag, getRequiredReleaseAssetNames(false))
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url) =>
+        url.includes('/releases?') ? jsonResponse([release]) : jsonResponse('version: 1.4.27')
+      )
+    )
+
+    const options = { repo: 'zpyoung/quirky', tag, token: 'token' }
+    await expect(
+      verifyRequiredReleaseAssets({ ...options, requireStandalone: true })
+    ).rejects.toThrow('Missing: quirkyd-darwin-arm64.tar.gz')
+    await expect(
+      verifyRequiredReleaseAssets({ ...options, requireStandalone: false })
+    ).resolves.toMatchObject({ tag, draft: true })
   })
 })

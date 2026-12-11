@@ -9,6 +9,7 @@ import type {
   QuirkydMigrationCatalogState,
   QuirkydMigrationManifest
 } from '../../shared/quirkyd-migration/quirkyd-migration-manifest'
+import { migrationCarriesEnabledSchedules } from '../../shared/quirkyd-migration/quirkyd-migration-manifest'
 import {
   parseQuirkydMigrationSnapshotChunkResult,
   type QuirkydMigrationSnapshotChunkRequest,
@@ -24,7 +25,11 @@ import {
 } from '../../shared/quirkyd-migration/quirkyd-migration-blob-transfer'
 import { parsePairingCode } from '../../shared/pairing'
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../shared/electron-remote-runtime-client-capabilities'
-import { QUIRKYD_MIGRATION_CATALOG_RUNTIME_CAPABILITY } from '../../shared/quirkyd-runtime-capabilities'
+import {
+  QUIRKYD_MIGRATION_CATALOG_RUNTIME_CAPABILITY,
+  QUIRKYD_MIGRATION_ENABLED_SCHEDULES_RUNTIME_CAPABILITY,
+  QUIRKYD_MIGRATION_SETUP_REVIEW_RUNTIME_CAPABILITY
+} from '../../shared/quirkyd-runtime-capabilities'
 import { sendRemoteRuntimeRequestWithStatusPreflight } from '../../shared/remote-runtime-client'
 import { assertQuirkydMigrationRequestFits } from './quirkyd-migration-manifest-export'
 import type { RuntimeRpcResponse } from '../../shared/runtime-rpc-envelope'
@@ -41,6 +46,8 @@ type QuirkydCatalogMigrationOperation = 'abort' | 'commit' | 'stage' | 'state'
  * the caller re-reads the catalog state before deciding anything.
  */
 export const QUIRKYD_MIGRATION_DESTINATION_UNSUPPORTED = 'quirkyd_migration_destination_unsupported'
+export const QUIRKYD_MIGRATION_ENABLED_SCHEDULES_UNSUPPORTED =
+  'quirkyd_migration_enabled_schedules_unsupported:Update Quirky on this host to move enabled automation schedules.'
 /** An older destination would strip automations' extra agent arguments, so the move is refused. */
 export const QUIRKYD_MIGRATION_DESTINATION_EXTRA_AGENT_ARGS_UNSUPPORTED =
   'quirkyd_migration_destination_extra_agent_args_unsupported:Update Quirky on this host to use extra arguments.'
@@ -228,11 +235,16 @@ async function request(
   // A manifest under the validation cap can still overflow the host's sealed frame (more so with
   // expectedBlobs); the host would answer by closing the socket, so refuse before sending.
   assertQuirkydMigrationRequestFits(params)
-  const carriesExtraAgentArgs =
-    (operation === 'stage' || operation === 'commit') &&
-    (manifest.payload.dormantState?.automations ?? []).some((automation) =>
-      hasExtraAgentArgs(automation.extraAgentArgs)
-    )
+  const automations =
+    operation === 'stage' || operation === 'commit'
+      ? (manifest.payload.dormantState?.automations ?? [])
+      : []
+  const carriesExtraAgentArgs = automations.some((automation) =>
+    hasExtraAgentArgs(automation.extraAgentArgs)
+  )
+  const requiresSetupQuarantine = automations.some(
+    (automation) => automation.setupDecision === 'run'
+  )
   const response = await sendSupportedMigrationRequest(
     pairing,
     METHOD_BY_OPERATION[operation],
@@ -243,6 +255,20 @@ async function request(
     requiredQuirkydMigrationSourceCapability(manifest.source),
     // A destination without the blob channel would strip the field and commit unchecked.
     (capabilities) => {
+      if (
+        migrationCarriesEnabledSchedules(manifest) &&
+        !capabilities.includes(QUIRKYD_MIGRATION_ENABLED_SCHEDULES_RUNTIME_CAPABILITY)
+      ) {
+        throw new Error(QUIRKYD_MIGRATION_ENABLED_SCHEDULES_UNSUPPORTED)
+      }
+      if (
+        requiresSetupQuarantine &&
+        !capabilities.includes(QUIRKYD_MIGRATION_SETUP_REVIEW_RUNTIME_CAPABILITY)
+      ) {
+        throw new Error(
+          'quirkyd_migration_destination_setup_approval_unsupported:Update Quirky on this host so imported setup commands stay off until reviewed.'
+        )
+      }
       const unsupported = findUnsupportedMigrationBlobKind(expectedBlobs, capabilities)
       if (unsupported) {
         throw new Error(quirkydMigrationBlobKindUnsupportedBlocker(unsupported))

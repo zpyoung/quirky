@@ -20,6 +20,7 @@ import {
   getMentionParticipants,
   getWorkItemParticipants
 } from './work-item-participants'
+import { withGhProjectAccount } from '../git/command-runner/gh-project-account-scope'
 
 function localGitOptionArgs(options: LocalGitExecOptions = {}): [] | [LocalGitExecOptions] {
   return Object.keys(options).length > 0 ? [options] : []
@@ -40,7 +41,8 @@ async function getPRChecksForDetails(
   headSha: string | undefined,
   repository: GitHubApiRepository | null,
   connectionId?: string | null,
-  localGitOptions: LocalGitExecOptions = {}
+  localGitOptions: LocalGitExecOptions = {},
+  userRefresh = false
 ): Promise<PRCheckDetail[]> {
   if (!repository) {
     return []
@@ -51,7 +53,7 @@ async function getPRChecksForDetails(
       prNumber,
       headSha,
       repository,
-      undefined,
+      userRefresh ? { noCache: true } : undefined,
       connectionId,
       ...localGitOptionArgs(localGitOptions)
     )
@@ -68,173 +70,210 @@ export async function getWorkItemDetails(
   connectionId?: string | null,
   localGitOptions: LocalGitExecOptions = {},
   preference?: IssueSourcePreference,
-  repositoryOverride?: unknown
+  repositoryOverride?: unknown,
+  userRefresh = false
 ): Promise<GitHubWorkItemDetails | null> {
-  let issueRepositoryOverride: GitHubApiRepository | null = null
-  if (type === 'issue' && repositoryOverride != null) {
-    if (!isValidGitHubApiRepository(repositoryOverride)) {
+  return withGhProjectAccount(repoPath, localGitOptions.ghAccount, async () => {
+    let issueRepositoryOverride: GitHubApiRepository | null = null
+    if (type === 'issue' && repositoryOverride != null) {
+      if (!isValidGitHubApiRepository(repositoryOverride)) {
+        return null
+      }
+      issueRepositoryOverride = (
+        await resolveGitHubRepoExecution(
+          repoPath,
+          repositoryOverride,
+          connectionId,
+          localGitOptions
+        )
+      ).ownerRepo
+      if (!issueRepositoryOverride) {
+        return null
+      }
+    }
+    const {
+      item,
+      repository: selectedRepository,
+      issueDetails
+    } = issueRepositoryOverride
+      ? await getWorkItemWithExactRepository(
+          repoPath,
+          issueRepositoryOverride,
+          number,
+          'issue',
+          connectionId,
+          localGitOptions,
+          { includeIssueDetails: true }
+        )
+      : await getWorkItemWithRepository(
+          repoPath,
+          number,
+          type,
+          connectionId,
+          localGitOptions,
+          preference,
+          type === 'issue'
+        )
+    if (!item) {
       return null
     }
-    issueRepositoryOverride = (
-      await resolveGitHubRepoExecution(repoPath, repositoryOverride, connectionId, localGitOptions)
-    ).ownerRepo
-    if (!issueRepositoryOverride) {
-      return null
-    }
-  }
-  const {
-    item,
-    repository: selectedRepository,
-    issueDetails
-  } = issueRepositoryOverride
-    ? await getWorkItemWithExactRepository(
-        repoPath,
-        issueRepositoryOverride,
-        number,
-        'issue',
-        connectionId,
-        localGitOptions,
-        { includeIssueDetails: true }
-      )
-    : await getWorkItemWithRepository(
-        repoPath,
-        number,
-        type,
-        connectionId,
-        localGitOptions,
-        preference,
-        type === 'issue'
-      )
-  if (!item) {
-    return null
-  }
 
-  // Keep the conversation in the same repository as the selected issue.
-  const resolvedRepository =
-    item.type === 'issue'
-      ? selectedRepository
-      : (await resolveGitHubRepoExecution(repoPath, item.prRepo, connectionId, localGitOptions))
-          .ownerRepo
+    // Keep the conversation in the same repository as the selected issue.
+    const resolvedRepository =
+      item.type === 'issue'
+        ? selectedRepository
+        : (await resolveGitHubRepoExecution(repoPath, item.prRepo, connectionId, localGitOptions))
+            .ownerRepo
 
-  if (item.type === 'issue') {
-    return withWorkItemDetailsPermit(async () => {
-      const collapsed =
-        issueDetails === undefined
-          ? await getIssueDetailsViaGraphQL(
+    if (item.type === 'issue') {
+      return withWorkItemDetailsPermit(async () => {
+        const collapsed =
+          issueDetails === undefined
+            ? await getIssueDetailsViaGraphQL(
+                repoPath,
+                item.number,
+                resolvedRepository,
+                connectionId,
+                localGitOptions
+              )
+            : issueDetails
+        if (collapsed) {
+          return {
+            item: enrichItemDisplayAvatars(item, [
+              ...collapsed.participants,
+              ...collapsed.assigneeUsers
+            ]),
+            body: collapsed.body,
+            ...(collapsed.attachmentImageUrls
+              ? { attachmentImageUrls: collapsed.attachmentImageUrls }
+              : {}),
+            comments: collapsed.comments,
+            assignees: collapsed.assignees,
+            participants: collapsed.participants,
+            timelineItems: collapsed.timelineItems
+          }
+        }
+        const [{ body, attachmentImageUrls, comments, assignees, timelineItems }, participants] =
+          await Promise.all([
+            getIssueBodyAndComments(
               repoPath,
               item.number,
               resolvedRepository,
               connectionId,
               localGitOptions
+            ),
+            getWorkItemParticipants(
+              repoPath,
+              item,
+              resolvedRepository,
+              connectionId,
+              localGitOptions
             )
-          : issueDetails
-      if (collapsed) {
+          ])
+        const mentionParticipants = await getMentionParticipants(
+          repoPath,
+          item,
+          comments,
+          participants,
+          resolvedRepository,
+          connectionId,
+          localGitOptions
+        )
         return {
-          item: enrichItemDisplayAvatars(item, [
-            ...collapsed.participants,
-            ...collapsed.assigneeUsers
-          ]),
-          body: collapsed.body,
-          comments: collapsed.comments,
-          assignees: collapsed.assignees,
-          participants: collapsed.participants,
-          timelineItems: collapsed.timelineItems
+          item: enrichItemDisplayAvatars(item, mentionParticipants),
+          body,
+          ...(attachmentImageUrls ? { attachmentImageUrls } : {}),
+          comments,
+          assignees,
+          participants: mentionParticipants,
+          timelineItems
         }
-      }
-      const [{ body, comments, assignees, timelineItems }, participants] = await Promise.all([
-        getIssueBodyAndComments(
+      })
+    }
+
+    // Nested client reads own their semaphore permits, so they stay outside these permits.
+    const detailContext = withWorkItemDetailsPermit(() =>
+      getPRDetailContext(repoPath, item.number, resolvedRepository, connectionId, localGitOptions)
+    )
+    const [{ viewedStates, participants }, metadata, files, comments] = await Promise.all([
+      detailContext,
+      detailContext.then(
+        ({ metadata }) =>
+          metadata ??
+          withWorkItemDetailsPermit(() =>
+            getPRMetadata(
+              repoPath,
+              item.number,
+              resolvedRepository,
+              connectionId,
+              localGitOptions,
+              userRefresh
+            )
+          )
+      ),
+      withWorkItemDetailsPermit(() =>
+        getPRFiles(
           repoPath,
           item.number,
           resolvedRepository,
           connectionId,
-          localGitOptions
-        ),
-        getWorkItemParticipants(repoPath, item, resolvedRepository, connectionId, localGitOptions)
-      ])
-      const mentionParticipants = await getMentionParticipants(
-        repoPath,
-        item,
-        comments,
-        participants,
-        resolvedRepository,
-        connectionId,
-        localGitOptions
-      )
-      return {
-        item: enrichItemDisplayAvatars(item, mentionParticipants),
-        body,
-        comments,
-        assignees,
-        participants: mentionParticipants,
-        timelineItems
-      }
-    })
-  }
-
-  // Nested client reads own their semaphore permits, so they stay outside these permits.
-  const detailContext = withWorkItemDetailsPermit(() =>
-    getPRDetailContext(repoPath, item.number, resolvedRepository, connectionId, localGitOptions)
-  )
-  const [{ viewedStates, participants }, metadata, files, comments] = await Promise.all([
-    detailContext,
-    detailContext.then(
-      ({ metadata }) =>
-        metadata ??
-        withWorkItemDetailsPermit(() =>
-          getPRMetadata(repoPath, item.number, resolvedRepository, connectionId, localGitOptions)
+          localGitOptions,
+          userRefresh
         )
-    ),
-    withWorkItemDetailsPermit(() =>
-      getPRFiles(repoPath, item.number, resolvedRepository, connectionId, localGitOptions)
-    ),
-    resolvedRepository
-      ? getPRComments(
+      ),
+      resolvedRepository
+        ? getPRComments(
+            repoPath,
+            item.number,
+            { prRepo: resolvedRepository, ...(userRefresh ? { noCache: true } : {}) },
+            connectionId,
+            ...localGitOptionArgs(localGitOptions)
+          )
+        : Promise.resolve([])
+    ])
+
+    const [mentionParticipants, checks] = await Promise.all([
+      withWorkItemDetailsPermit(() =>
+        getMentionParticipants(
           repoPath,
-          item.number,
-          { prRepo: resolvedRepository },
+          item,
+          comments,
+          participants,
+          resolvedRepository,
           connectionId,
-          ...localGitOptionArgs(localGitOptions)
+          localGitOptions
         )
-      : Promise.resolve([])
-  ])
-
-  const [mentionParticipants, checks] = await Promise.all([
-    withWorkItemDetailsPermit(() =>
-      getMentionParticipants(
+      ),
+      getPRChecksForDetails(
         repoPath,
-        item,
-        comments,
-        participants,
+        item.number,
+        metadata.headSha,
         resolvedRepository,
         connectionId,
-        localGitOptions
+        localGitOptions,
+        userRefresh
       )
-    ),
-    getPRChecksForDetails(
-      repoPath,
-      item.number,
-      metadata.headSha,
-      resolvedRepository,
-      connectionId,
-      localGitOptions
-    )
-  ])
+    ])
 
-  return {
-    item: enrichItemDisplayAvatars(
-      resolvedRepository ? { ...item, prRepo: resolvedRepository } : item,
-      mentionParticipants
-    ),
-    body: metadata.body,
-    comments,
-    headSha: metadata.headSha,
-    baseSha: metadata.baseSha,
-    pullRequestId: viewedStates?.pullRequestId,
-    checks,
-    files: files === null ? undefined : mergePRFileViewedStates(files, viewedStates),
-    filesUnavailable: files === null,
-    participants: mentionParticipants
-  }
+    return {
+      item: enrichItemDisplayAvatars(
+        resolvedRepository ? { ...item, prRepo: resolvedRepository } : item,
+        mentionParticipants
+      ),
+      body: metadata.body,
+      ...(metadata.attachmentImageUrls
+        ? { attachmentImageUrls: metadata.attachmentImageUrls }
+        : {}),
+      comments,
+      headSha: metadata.headSha,
+      baseSha: metadata.baseSha,
+      pullRequestId: viewedStates?.pullRequestId,
+      checks,
+      files: files === null ? undefined : mergePRFileViewedStates(files, viewedStates),
+      filesUnavailable: files === null,
+      participants: mentionParticipants
+    }
+  })
 }
 
 export async function getPRFileContents(args: {

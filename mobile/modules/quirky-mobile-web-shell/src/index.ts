@@ -16,7 +16,7 @@ export type QuirkyMobileWebShellViewProps = ViewProps & {
    * the view only reads, and never from a path the page can influence.
    */
   generationDirectory: string
-  /** `[A-Za-z0-9_-]{1,128}`. Scopes the private origin, so every mount must mint a fresh one. */
+  /** `[A-Za-z0-9_-]{1,128}`. Each mount has a fresh bridge session and a private document origin. */
   sessionId: string
   /**
    * Off unless asked for: with it false nothing is registered on either platform, so the view
@@ -69,12 +69,12 @@ export type QuirkyMobileWebShellViewHandle = {
    * hear that from the page.
    */
   postBridgeMessage: (json: string) => Promise<void>
+  prewarmNextPage?: () => Promise<void>
 }
 
 /**
- * Renders one generation directory in a WebView served from a private origin. There is no reload:
- * a retry is a remount under a new React key, which rebuilds the WebView and reinstalls every
- * fence. The only imperative call is `postBridgeMessage`, and it can say nothing about the load.
+ * Renders one verified generation in a WebView served from a private origin. A retry remounts with
+ * a new key and takes an unused document, or starts a cold one with every isolation fence installed.
  */
 export const QuirkyMobileWebShellView: ComponentType<
   QuirkyMobileWebShellViewProps & RefAttributes<QuirkyMobileWebShellViewHandle>

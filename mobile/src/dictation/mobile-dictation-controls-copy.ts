@@ -5,7 +5,7 @@ import type {
 } from '../hooks/mobile-dictation-session-state'
 import { MOBILE_DICTATION_CONNECTION_SLOW_ERROR_MESSAGE } from '../hooks/mobile-dictation-pending-audio-budget'
 import { phoneDictationFailedMessage } from '../hooks/mobile-dictation-device-engine'
-import { dictationFailureMessage, dictationSessionLostMessage } from './mobile-dictation-setup'
+import { dictationFailureMessage, dictationSessionLostMessage } from './mobile-dictation-errors'
 
 // Active: starting or recording, so the mic is a Stop.
 export type MobileDictationMicState = { starting: boolean; active: boolean; processing: boolean }

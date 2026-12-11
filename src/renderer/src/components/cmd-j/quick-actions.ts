@@ -53,7 +53,7 @@ function currentWorkspaceActionAvailability(
 
 async function runWorkspaceAction(
   ctx: CmdJQuickActionContext,
-  run: (groupId: string) => Promise<void>
+  run: (groupId: string) => Promise<unknown>
 ): Promise<CmdJQuickActionRunResult> {
   const availability = workspaceActionAvailability(ctx)
   if (!availability.available) {
@@ -68,7 +68,7 @@ async function runWorkspaceAction(
 
 export async function runBrowserWorkspaceAction(
   ctx: CmdJQuickActionContext,
-  run: (groupId: string) => Promise<void>
+  run: (groupId: string) => Promise<unknown>
 ): Promise<CmdJQuickActionRunResult> {
   const availability = getBrowserWorkspaceActionAvailability(ctx)
   if (!availability.available) {

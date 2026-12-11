@@ -141,12 +141,14 @@ const reviewTextDiffSchema = z
   .looseObject({
     kind: z.literal('text'),
     originalContent: z.string(),
-    modifiedContent: z.string()
+    modifiedContent: z.string(),
+    legacyEncoding: salvagedOptional('legacyEncoding', z.enum(['gbk', 'big5', 'shift_jis']))
   })
   .transform((diff) => ({
     kind: 'text' as const,
     originalContent: diff.originalContent,
-    modifiedContent: diff.modifiedContent
+    modifiedContent: diff.modifiedContent,
+    ...(diff.legacyEncoding ? { legacyEncoding: diff.legacyEncoding } : {})
   }))
 
 const reviewBinaryDiffSchema = z

@@ -80,7 +80,10 @@ describe('workspace details exact host selection', () => {
     useAppStore.setState(initialState, true)
     update.mockClear()
   })
-  afterEach(cleanup)
+  afterEach(() => {
+    cleanup()
+    vi.unstubAllGlobals()
+  })
 
   it.each([
     ['local', '/local', 'Local task', 'Remote task'],
@@ -116,7 +119,26 @@ describe('workspace details exact host selection', () => {
     expect(screen.getByText('Remote task')).toBeTruthy()
   })
 
-  it('selects the host-qualified folder when folder IDs are duplicated', () => {
+  it('selects the host-qualified folder when folder IDs are duplicated', async () => {
+    vi.stubGlobal('api', {
+      runtime: {
+        call: vi.fn(async () => ({
+          ok: true,
+          result: {
+            servers: [
+              {
+                id: 'host-server',
+                name: 'fixture',
+                transport: 'http',
+                detail: 'https://example.test/mcp',
+                agentsOff: [],
+                workspaces: { later: true, on: [], off: [] }
+              }
+            ]
+          }
+        }))
+      }
+    })
     const folder: FolderWorkspace = {
       id: 'folder',
       projectGroupId: 'group',
@@ -151,5 +173,13 @@ describe('workspace details exact host selection', () => {
     render(<WorktreeMetaDialog />)
     expect(screen.getByText('Remote folder task')).toBeTruthy()
     expect(screen.queryByText('Local folder task')).toBeNull()
+    expect(
+      await screen.findByText(
+        'Agents in this folder run over SSH, so they don’t get the host’s MCP servers.'
+      )
+    ).toBeTruthy()
+    expect(
+      screen.queryByRole('switch', { name: 'Give fixture to agents in this folder' })
+    ).toBeNull()
   })
 })

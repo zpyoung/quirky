@@ -42,6 +42,12 @@ const workspaceReadContextResult = z
   .strict()
   .nullable()
 
+export const projectSetHiddenParams = z.strictObject({
+  projectId: z.string().min(1).max(512),
+  hidden: z.boolean()
+})
+const projectSetHiddenResult = z.strictObject({ hidden: z.boolean() })
+
 const terminalSendTextParams = z.object({
   /** Explicit target. Never "the active terminal": a focus change must not
    *  redirect a delayed plugin write into another pane (design-doc rule). */
@@ -147,6 +153,7 @@ export type PluginHostMethodSpec = {
   /** Machine-readable resource boundary enforced by the host binding. */
   scope:
     | 'active-worktree'
+    | 'host-project'
     | 'explicit-terminal'
     | 'plugin-private'
     | 'desktop'
@@ -185,6 +192,16 @@ export const PLUGIN_HOST_API_V0: readonly PluginHostMethodSpec[] = [
     panel: true,
     params: workspaceReadContextParams,
     result: workspaceReadContextResult
+  }),
+  spec({
+    name: 'project.setHidden',
+    since: '1.0',
+    scope: 'host-project',
+    capability: 'project:visibility',
+    mutation: true,
+    panel: false,
+    params: projectSetHiddenParams,
+    result: projectSetHiddenResult
   }),
   spec({
     name: 'terminal.sendText',

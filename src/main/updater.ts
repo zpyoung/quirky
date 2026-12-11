@@ -42,8 +42,11 @@ export function downloadRemoteServerUpdate(runtimeId: string): RemoteServerUpdat
   return updater.downloadRemoteServerUpdate(runtimeId)
 }
 
-export function installRemoteServerUpdate(runtimeId: string): RemoteServerUpdateInstallResult {
-  return updater.installRemoteServerUpdate(runtimeId)
+export function installRemoteServerUpdate(
+  runtimeId: string,
+  window: BrowserWindow | null
+): Promise<RemoteServerUpdateInstallResult> {
+  return updater.installRemoteServerUpdate(runtimeId, window)
 }
 
 export function checkForUpdates(): void {

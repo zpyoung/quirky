@@ -185,7 +185,7 @@ export function useChecksPanelComposerState(model: ChecksPanelComposerStateInput
     ) {
       return
     }
-    applyGeneratedPullRequestFields(
+    const draftSnapshot = applyGeneratedPullRequestFields(
       activePullRequestGenerationRecord.result,
       activePullRequestGenerationRecord.seedFieldRevisions
     )
@@ -198,7 +198,8 @@ export function useChecksPanelComposerState(model: ChecksPanelComposerStateInput
       }
       return {
         ...record,
-        hydrated: true
+        hydrated: true,
+        draftSnapshot
       }
     })
   }, [

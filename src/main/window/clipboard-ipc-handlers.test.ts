@@ -18,7 +18,6 @@ const {
   fsOpendirMock,
   fsRmMock,
   fsWriteFileMock,
-  fsOpenMock,
   fsStatMock,
   clipboardReadTextMock,
   clipboardReadBufferMock,
@@ -41,7 +40,6 @@ const {
   fsOpendirMock: vi.fn(),
   fsRmMock: vi.fn(),
   fsWriteFileMock: vi.fn(),
-  fsOpenMock: vi.fn(),
   fsStatMock: vi.fn(),
   clipboardReadTextMock: vi.fn(),
   clipboardReadBufferMock: vi.fn(),
@@ -66,7 +64,6 @@ vi.mock('node:fs/promises', () => ({
   mkdir: fsMkdirMock,
   opendir: fsOpendirMock,
   rm: fsRmMock,
-  open: fsOpenMock,
   stat: fsStatMock,
   realpath: vi.fn(), // unused here; only satisfies filesystem-path-containment's named import
   writeFile: fsWriteFileMock,
@@ -108,11 +105,11 @@ vi.mock('electron', () => ({
 
 // Electron 45's clipboard is MIME/ClipboardItem based; these seams keep the format-level fakes.
 vi.mock('./clipboard-formats', () => ({
-  clipboardFormatReader: {
+  createClipboardFormatSnapshot: () => ({
     readBuffer: async (format: string) => clipboardReadBufferMock(format),
     availableFormats: async () => clipboardAvailableFormatsMock(),
     has: async () => false
-  },
+  }),
   writeClipboardBuffer: clipboardWriteBufferMock,
   writeClipboardPng: clipboardWriteImageMock
 }))
@@ -168,12 +165,6 @@ function trackPromiseSettled(promise: Promise<unknown>): () => boolean {
   return () => settled
 }
 
-function shellIdListArray(childCount: number): Buffer {
-  const value = Buffer.alloc(4 + 4 * (childCount + 1))
-  value.writeUInt32LE(childCount)
-  return value
-}
-
 describe('registerClipboardHandlers', () => {
   beforeEach(() => {
     installFakeAppEnvironment({ getPath: () => '/tmp' })
@@ -208,7 +199,6 @@ describe('registerClipboardHandlers', () => {
     fsRmMock.mockReset()
     fsRmMock.mockResolvedValue(undefined)
     fsWriteFileMock.mockReset()
-    fsOpenMock.mockReset()
     fsStatMock.mockReset()
     fsStatMock.mockResolvedValue({})
     clipboardReadTextMock.mockReset()
@@ -284,9 +274,8 @@ describe('registerClipboardHandlers', () => {
     expect(clipboardWriteBufferMock).not.toHaveBeenCalled()
   })
 
-  it('writes local files through the trusted handler into process-host', async () => {
-    // Pinned so the process-host wiring runs on every CI host, macOS included.
-    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+  it('writes the authorized local file URL to the Finder pasteboard', async () => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
     registerClipboardHandlers({} as never)
 
     const handlers = getRegisteredHandlers()
@@ -296,7 +285,10 @@ describe('registerClipboardHandlers', () => {
 
     expect(fsStatMock).toHaveBeenCalledWith('/tmp/copied-file.txt')
     expect(resolveAuthorizedPathMock.mock.calls[0]?.[0]).toBe('/tmp/copied-file.txt')
-    expect(runProcessMock).toHaveBeenCalledTimes(1)
+    expect(clipboardWriteBufferMock).toHaveBeenCalledWith(
+      'public.file-url',
+      Buffer.from('file:///tmp/copied-file.txt')
+    )
   })
 
   it('rejects unauthorized local files before touching the OS clipboard', async () => {
@@ -434,85 +426,6 @@ describe('registerClipboardHandlers', () => {
     expect(removeHandlerMock).toHaveBeenCalledWith('clipboard:hasImage')
     expect(removeHandlerMock).toHaveBeenCalledWith('clipboard:readFilePaths')
   })
-
-  it('does not inspect FileNameW when an empty image clipboard is read outside Windows', async () => {
-    const platformSpy = vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')
-    clipboardReadImageMock.mockReturnValue({ isEmpty: () => true })
-
-    try {
-      registerClipboardHandlers({} as never)
-
-      const handler = getRegisteredHandlers().get('clipboard:saveImageAsTempFile')
-      await expect(handler?.(makeClipboardEvent(), undefined)).resolves.toBeNull()
-      expect(clipboardReadBufferMock).not.toHaveBeenCalled()
-      expect(fsOpenMock).not.toHaveBeenCalled()
-      expect(nativeImageCreateFromBufferMock).not.toHaveBeenCalled()
-    } finally {
-      platformSpy.mockRestore()
-    }
-  })
-
-  it.each([false, true])(
-    'routes a Windows Explorer image with native format advertised: %s',
-    async (advertisesImage) => {
-      setTrustedClipboardRendererWebContentsId(17)
-      const platformSpy = vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
-      clipboardAvailableFormatsMock.mockReturnValue(
-        advertisesImage ? ['image/png', 'FileNameW'] : ['FileNameW']
-      )
-      const sourcePath = 'C:\\Users\\alice\\图片\\copied-image.png'
-      const png = Buffer.from([4, 3, 2, 1])
-      clipboardReadImageMock.mockReturnValue({ isEmpty: () => true })
-      clipboardReadBufferMock.mockImplementation((format: string) =>
-        format === 'FileNameW' ? Buffer.from(`${sourcePath}\0`, 'utf16le') : shellIdListArray(1)
-      )
-      const source = Buffer.alloc(24)
-      Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]).copy(source)
-      source.writeUInt32BE(13, 8)
-      source.write('IHDR', 12, 'ascii')
-      source.writeUInt32BE(1, 16)
-      source.writeUInt32BE(1, 20)
-      const close = vi.fn().mockResolvedValue(undefined)
-      fsOpenMock.mockResolvedValue({
-        close,
-        stat: vi.fn().mockResolvedValue({ isFile: () => true, size: source.byteLength }),
-        read: vi.fn(async (buffer: Buffer, offset: number, length: number, position: number) => {
-          const bytesRead = Math.min(Math.max(source.byteLength - position, 0), length)
-          source.copy(buffer, offset, position, position + bytesRead)
-          return { buffer, bytesRead }
-        })
-      })
-      nativeImageCreateFromBufferMock.mockReturnValue({
-        getSize: () => ({ height: 1, width: 1 }),
-        isEmpty: () => false,
-        toPNG: () => png
-      })
-      try {
-        registerClipboardHandlers({} as never)
-
-        const probe = getRegisteredHandlers().get('clipboard:hasImage')
-        await expect(probe?.(makeClipboardEvent())).resolves.toBe(true)
-        await expect(probe?.(makeClipboardEvent({ id: 42 }))).rejects.toThrow()
-        const handler = getRegisteredHandlers().get('clipboard:saveImageAsTempFile')
-        await expect(handler?.(makeClipboardEvent())).resolves.toMatch(
-          /quirky-paste-1760000000000-00000000-0000-4000-8000-000000000000\.png$/
-        )
-        expect(clipboardReadBufferMock).toHaveBeenCalledWith('FileNameW')
-        expect(clipboardReadBufferMock).toHaveBeenCalledWith('Shell IDList Array')
-        expect(fsOpenMock).toHaveBeenCalledWith(sourcePath, 'r')
-        expect(nativeImageCreateFromBufferMock).toHaveBeenCalledWith(source)
-        expect(close).toHaveBeenCalled()
-        expect(fsWriteFileMock).toHaveBeenCalledWith(
-          expect.stringMatching(
-            /quirky-paste-1760000000000-00000000-0000-4000-8000-000000000000\.png$/
-          ),
-          png
-        )
-      } finally {
-        platformSpy.mockRestore()
-      }
-    }
-  )
 
   it('saves clipboard images through the selected remote runtime host', async () => {
     const png = Buffer.alloc(512 * 1024)

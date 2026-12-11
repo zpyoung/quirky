@@ -14,7 +14,7 @@ import type { WatchedRoot } from './filesystem-watcher-lifecycle-state'
 import { subscribeViaWatcherProcess } from './parcel-watcher-process'
 import { normalizeWatcherEventPath } from './filesystem-watcher-paths'
 import { watcherLifecycleState } from './filesystem-watcher-lifecycle-state'
-import { noteLocalWatchErrored } from './filesystem-watcher-pause-state'
+import { noteLocalWatchErrored, publishLocalWatchPause } from './filesystem-watcher-pause-state'
 import { isWatcherCrashFuseFailure } from './parcel-watcher-process-failure'
 import {
   retainLocalWatcherPhysicalFailure,
@@ -340,6 +340,12 @@ export async function createLocalWatcher(
         // A child restart or bounded-queue overflow loses path precision; both need the same conservative renderer refresh.
         onInterruption: markWatcherInterrupted,
         onOverflow: markWatcherInterrupted,
+        onDeliveryPaused: (paused) => {
+          root.deliveryPaused = paused
+          if (watcherLifecycleState.watchedRoots.get(rootKey) === root) {
+            publishLocalWatchPause(rootKey, root.rootPath)
+          }
+        },
         signal
       }
     )

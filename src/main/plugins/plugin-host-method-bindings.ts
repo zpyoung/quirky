@@ -5,6 +5,7 @@ import {
   getPluginHostMethodSpec,
   panelsOpenParams,
   panelsPublishParams,
+  projectSetHiddenParams,
   serviceFetchParams,
   shellOpenExternalParams,
   PLUGIN_HOST_API_V0,
@@ -33,6 +34,7 @@ export type PluginHostRuntimeServices = Omit<
 export type PluginHostServices = {
   resolveActiveWorktreeContext(): Promise<PluginWorktreeContext | null>
   listWorktreeTerminals(worktreeId: string): Promise<{ id: string }[]>
+  setProjectHidden?(projectId: string, hidden: boolean): Promise<{ hidden: boolean }>
   sendTerminalText(
     terminalId: string,
     action: { text: string; enter: boolean }
@@ -143,6 +145,13 @@ const HANDLERS = new Map<string, BoundPluginHostMethod>([
         .slice(0, PLUGIN_WORKSPACE_TERMINAL_LIMIT)
         .map((terminal) => ({ id: terminal.id }))
     }
+  }),
+  definePluginMethod('project.setHidden', async (params, { services }) => {
+    const { projectId, hidden } = projectSetHiddenParams.parse(params)
+    if (!services.setProjectHidden) {
+      throw new PluginHostServiceError('unavailable', 'project visibility is not available')
+    }
+    return services.setProjectHidden(projectId, hidden)
   }),
   definePluginMethod('terminal.sendText', async (params, { services }) => {
     const { terminalId, text, enter } = params as {

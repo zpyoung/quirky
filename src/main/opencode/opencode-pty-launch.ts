@@ -24,6 +24,7 @@ import { deleteRequestedEnvKeys } from '../ipc/pty/host-env/path'
 import { probeOpenCodeLaunchCapabilities } from './opencode-launch-capabilities'
 import { reserveOpenCodeStartupPrompt } from './opencode-startup-prompt-owner'
 import { installOpenCodeStartupPromptForLaunch } from './opencode-startup-prompt-installer'
+import { planOpenCodeTerminalMcp } from '../mcp-servers/opencode-terminal-mcp'
 
 export async function prepareOpenCodePtyLaunch(options: {
   command: string | undefined
@@ -32,6 +33,7 @@ export async function prepareOpenCodePtyLaunch(options: {
   envToDelete: string[]
   cwd?: string
   connectionId?: string | null
+  worktreeId?: string
   isFreshLaunch: boolean
   wsl?: { distro?: string }
 }): Promise<{ env: Record<string, string> | undefined; command: string | undefined }> {
@@ -134,6 +136,18 @@ export async function prepareOpenCodePtyLaunch(options: {
   }
   if (options.wsl) {
     addWslEnvKeys(launchEnv, ['QUIRKY_OPENCODE_PLUGIN_API'])
+  } else if (command) {
+    const mcp = await planOpenCodeTerminalMcp({
+      command,
+      worktreeId: options.worktreeId ?? null,
+      cwd: options.cwd,
+      env: probeEnv,
+      capabilities
+    })
+    if (mcp) {
+      command = mcp.command
+      launchEnv.OPENCODE_CONFIG_CONTENT = mcp.configContent
+    }
   }
   return { env: launchEnv, command }
 }

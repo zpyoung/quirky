@@ -76,7 +76,7 @@ describe('GitHub GraphQL rate-limit guard', () => {
             repository: {
               autoMergeAllowed: true,
               mergeQueue: null,
-              ref: { rules: { nodes: [] } }
+              ref: { rules: { nodes: [{ type: 'MERGE_QUEUE' }] } }
             }
           }
         })
@@ -124,16 +124,6 @@ describe('GitHub GraphQL rate-limit guard', () => {
           }
         })
       })
-      .mockResolvedValueOnce({
-        stdout: JSON.stringify({
-          data: {
-            repository: {
-              mergeQueue: null,
-              ref: { rules: { nodes: [{ type: 'MERGE_QUEUE' }] } }
-            }
-          }
-        })
-      })
 
     const pr = await getPRForBranch('/repo-root', 'stack/api', 202)
 
@@ -148,13 +138,9 @@ describe('GitHub GraphQL rate-limit guard', () => {
       ]
     })
     expect(pr?.mergeQueueRequired).toBe(true)
-    expect(ghExecFileAsyncMock).toHaveBeenCalledTimes(4)
+    expect(ghExecFileAsyncMock).toHaveBeenCalledTimes(3)
     expect(ghExecFileAsyncMock.mock.calls[0][0]).toContain('number=202')
-    expect(ghExecFileAsyncMock.mock.calls[1][0]).toContain('branch=stack/models')
-    const mergeQueueMetadataCall = ghExecFileAsyncMock.mock.calls.find(
-      ([args]) => args.includes('graphql') && args.includes('branch=main')
-    )
-    expect(mergeQueueMetadataCall?.[0]).toEqual(expect.arrayContaining(['-f', 'branch=main']))
+    expect(ghExecFileAsyncMock.mock.calls[1][0]).toContain('branch=main')
   })
 
   const validStackHeadSha = 'a'.repeat(40)

@@ -27,17 +27,59 @@ import { StageEditorLimitsTab, StageEditorSkipTab } from './StageEditorSkipLimit
 export type StagePopoverTab = Exclude<PipelineValidationTab, 'meta'>
 
 const POPOVER_TABS: readonly { id: StagePopoverTab; label: string }[] = [
-  { id: 'instructions', label: 'Instructions' },
-  { id: 'gate', label: 'Gate' },
-  { id: 'rounds', label: 'Rounds' },
-  { id: 'tasks', label: 'Tasks' },
-  { id: 'checkpoints', label: 'Checkpoints' },
-  { id: 'lenses', label: 'Lenses' },
-  { id: 'exit', label: 'Exit' },
-  { id: 'io', label: 'Inputs & outputs' },
-  { id: 'handoff', label: 'Handoff' },
-  { id: 'skip', label: 'Skip' },
-  { id: 'limits', label: 'Limits' }
+  {
+    id: 'instructions',
+    label: translate(
+      'auto.components.settings.pipelines.StageEditorPopover.1b818c70d4',
+      'Instructions'
+    )
+  },
+  {
+    id: 'gate',
+    label: translate('auto.components.settings.pipelines.StageEditorPopover.21582f3524', 'Gate')
+  },
+  {
+    id: 'rounds',
+    label: translate('auto.components.settings.pipelines.StageEditorPopover.4c88111f0c', 'Rounds')
+  },
+  {
+    id: 'tasks',
+    label: translate('auto.components.settings.pipelines.StageEditorPopover.4a0c9f6cb5', 'Tasks')
+  },
+  {
+    id: 'checkpoints',
+    label: translate(
+      'auto.components.settings.pipelines.StageEditorPopover.05fdfb1a80',
+      'Checkpoints'
+    )
+  },
+  {
+    id: 'lenses',
+    label: translate('auto.components.settings.pipelines.StageEditorPopover.7d7b84418f', 'Lenses')
+  },
+  {
+    id: 'exit',
+    label: translate('auto.components.settings.pipelines.StageEditorPopover.3340f069c3', 'Exit')
+  },
+  {
+    id: 'io',
+    label: translate(
+      'auto.components.settings.pipelines.StageEditorPopover.675c41b0f0',
+      'Inputs & outputs'
+    )
+  },
+  {
+    id: 'handoff',
+    label: translate('auto.components.settings.pipelines.StageEditorPopover.873a814468', 'Handoff')
+  },
+  {
+    id: 'skip',
+    label: translate('auto.components.settings.pipelines.StageEditorPopover.97d39eeb3e', 'Skip')
+  },
+  {
+    id: 'limits',
+    label: translate('auto.components.settings.pipelines.StageEditorPopover.5ca435f513', 'Limits')
+  }
 ]
 
 const TABS_BY_KIND: Record<StageKind, readonly StagePopoverTab[]> = {

@@ -52,9 +52,10 @@ export class PluginPanelController {
   async open(
     ownerKey: string,
     pluginKey: string,
-    panelId: string
+    panelId: string,
+    location?: 'main'
   ): Promise<PluginPanelEntry | null> {
-    const loaded = await this.load(pluginKey, panelId)
+    const loaded = await this.load(pluginKey, panelId, location)
     if (!loaded) {
       return null
     }
@@ -82,19 +83,25 @@ export class PluginPanelController {
     if (!parsed.success) {
       return { ok: false, code: 'invalid_request', error: 'malformed panel action call' }
     }
-    const plugin = this.options.resolveApprovedPlugin(binding.pluginKey)
-    const panelExists = plugin?.manifest.contributes.panels.some(
-      (panel) => panel.id === binding.panelId
-    )
-    if (
-      !plugin ||
-      plugin.rootDir !== binding.rootDir ||
-      JSON.stringify(plugin.manifest) !== binding.manifestRevision ||
-      !panelExists
-    ) {
+    if (!this.bindingIsCurrent(binding)) {
       return { ok: false, code: 'unavailable', error: 'panel session is no longer available' }
     }
     return this.options.executeHostCall(binding.pluginKey, parsed.data.action, parsed.data.params)
+  }
+
+  isCurrent(ownerKey: string, sessionToken: string): boolean {
+    const binding = this.sessions.resolve(ownerKey, sessionToken)
+    return binding !== null && this.bindingIsCurrent(binding)
+  }
+
+  private bindingIsCurrent(binding: PluginPanelSessionBinding): boolean {
+    const plugin = this.options.resolveApprovedPlugin(binding.pluginKey)
+    return (
+      !!plugin &&
+      plugin.rootDir === binding.rootDir &&
+      JSON.stringify(plugin.manifest) === binding.manifestRevision &&
+      plugin.manifest.contributes.panels.some((panel) => panel.id === binding.panelId)
+    )
   }
 
   revokeOwner(ownerKey: string): void {
@@ -134,9 +141,15 @@ export class PluginPanelController {
     }
   }
 
-  private async load(pluginKey: string, panelId: string): Promise<LoadedPluginPanel | null> {
+  private async load(
+    pluginKey: string,
+    panelId: string,
+    location?: 'main'
+  ): Promise<LoadedPluginPanel | null> {
     const plugin = this.options.resolveApprovedPlugin(pluginKey)
-    const panel = plugin?.manifest.contributes.panels.find((entry) => entry.id === panelId)
+    const panel = plugin?.manifest.contributes.panels.find(
+      (entry) => entry.id === panelId && (location === undefined || location === entry.location)
+    )
     if (!plugin || !panel) {
       return null
     }

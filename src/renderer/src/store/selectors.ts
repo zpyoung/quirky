@@ -18,6 +18,7 @@ import {
   getIndexedWorktreesById as getCachedWorktreesById
 } from './worktree-repo-index'
 import { findKnownWorktreeById } from './slices/worktrees/listing/detected-worktree-meta'
+import { parseWorkspaceKey } from '../../../shared/workspace-scope'
 
 export { getProjectHostSetupProjectionFromState } from './project-host-setup-selector'
 export {
@@ -261,9 +262,16 @@ export function selectKnownWorktreeById(
 }
 export const useWorktreeById = (worktreeId: string | null, executionHostId?: ExecutionHostId) =>
   useAppStore((s) => selectKnownWorktreeById(s, worktreeId, executionHostId))
-// File-list callers resolve operation ownership separately from the UI's active host.
+// Git file lists resolve operation ownership separately; folder twins need their selected host.
 export const useKnownWorktreeById = (worktreeId: string | null) =>
-  useAppStore((s) => (worktreeId ? (findKnownWorktreeById(s, worktreeId) ?? null) : null))
+  useAppStore((state) => {
+    if (!worktreeId) {
+      return null
+    }
+    return parseWorkspaceKey(worktreeId)?.type === 'folder'
+      ? selectKnownWorktreeById(state, worktreeId)
+      : (findKnownWorktreeById(state, worktreeId) ?? null)
+  })
 export const useActiveWorktree = () => {
   const activeWorktreeId = useActiveWorktreeId()
   return useAppStore((s) =>

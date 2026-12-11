@@ -35,6 +35,14 @@ export function repoMatchesHostIdentity(
   return repo.id === repoId && getRepoExecutionHostId(repo) === hostId
 }
 
+export function findRepoOnHost<T extends RepoIdentityParts>(
+  repos: readonly T[],
+  repoId: string,
+  hostId: string
+): T | null {
+  return repos.find((repo) => repoMatchesHostIdentity(repo, repoId, hostId)) ?? null
+}
+
 export function findRepoForHost<T extends RepoIdentityParts>(
   repos: readonly T[],
   repoId: string,
@@ -43,13 +51,13 @@ export function findRepoForHost<T extends RepoIdentityParts>(
     settings?: Pick<GlobalSettings, 'activeRuntimeEnvironmentId'> | null
   } = {}
 ): T | null {
+  if (options.hostId) {
+    return findRepoOnHost(repos, repoId, options.hostId)
+  }
+
   const matchingRepos = repos.filter((repo) => repo.id === repoId)
   if (matchingRepos.length === 0) {
     return null
-  }
-
-  if (options.hostId) {
-    return matchingRepos.find((repo) => getRepoExecutionHostId(repo) === options.hostId) ?? null
   }
 
   if (matchingRepos.length === 1) {

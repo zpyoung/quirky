@@ -12,7 +12,6 @@ type RichMarkdownReviewRailActionsProps = {
   unsentScope: NotesSendMenuScope<MarkdownReviewNote>[]
   onToggleRail: () => void
   onCopyNotes: () => void
-  onDelivered: (notes: readonly MarkdownReviewNote[]) => void
 }
 
 export function RichMarkdownReviewRailActions({
@@ -23,8 +22,7 @@ export function RichMarkdownReviewRailActions({
   notesCopied,
   unsentScope,
   onToggleRail,
-  onCopyNotes,
-  onDelivered
+  onCopyNotes
 }: RichMarkdownReviewRailActionsProps): React.JSX.Element {
   return (
     <div className="rich-markdown-review-rail-actions">
@@ -94,7 +92,6 @@ export function RichMarkdownReviewRailActions({
         modeIdParts={['markdown-notes', worktreeId, filePath, 'rail']}
         scopes={unsentScope}
         triggerClassName="rich-markdown-review-rail-action"
-        onDelivered={onDelivered}
       />
     </div>
   )

@@ -201,7 +201,7 @@ export function TerminalSshReconnectOverlay({
           {/* Why not truncated: a host key failure ends in `ssh-keygen -R <host>`, and a removed
               target already explains itself above. */}
           {!targetRemoved && error ? (
-            <div className="mt-1 text-xs leading-5 text-red-400 [overflow-wrap:anywhere]">
+            <div className="mt-1 text-xs leading-5 text-destructive [overflow-wrap:anywhere]">
               {error}
             </div>
           ) : null}

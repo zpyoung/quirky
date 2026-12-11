@@ -9,7 +9,8 @@ import { TOGGLE_FLOATING_TERMINAL_EVENT } from '@/lib/floating-terminal'
 import type {
   AppCommandDispatchOptions,
   AppCommandDispatchResult,
-  AppCommandSource
+  AppCommandSource,
+  AppCommandTabResult
 } from '@/lib/app-command-dispatch'
 import { openNewWorkspaceFromShortcut } from '../hooks/ipc-events/new-workspace-command'
 import { toggleAgentDashboardFromShortcut } from '../hooks/ipc-events/agent-dashboard-command'
@@ -41,7 +42,8 @@ import {
 import { shortcutPlatform } from './app-window-chrome'
 import {
   TAB_COMMAND_FACTORIES,
-  resolveExplicitWorkspaceDeleteTarget
+  resolveExplicitWorkspaceDeleteTarget,
+  type TabCommandContext
 } from './app-command-tab-handlers'
 import { ZOOM_COMMAND_FACTORIES } from './app-command-zoom'
 import { SETTINGS_COMMAND_FACTORIES } from './app-command-settings'
@@ -88,6 +90,7 @@ export type AppCommandHandlerOptions = AppCommandDispatchOptions & {
   source?: AppCommandSource
   /** Receives why a handler declined, keyed by action id. */
   declines?: Map<KeybindingActionId, string>
+  reportTab?: (tab: AppCommandTabResult | undefined) => void
 }
 
 export function useAppShortcutActions() {
@@ -111,25 +114,14 @@ export function getKeybindingContext(target: EventTarget | null): KeybindingCont
     : 'app'
 }
 
-/** A command that only sometimes applies: `check` reads state, `run` acts and reports whether it did. */
-type ConditionalAction = { check: () => boolean; run: () => boolean }
-
-type HandlerContext = {
+type HandlerContext = TabCommandContext & {
   state: AppShortcutState
   options: AppCommandHandlerOptions
-  floatingWorkspaceFocused: boolean
   canRevealRightSidebar: boolean
-  /** Records why the handler declined and returns false so callers can `return decline(...)`. */
-  decline: (actionId: KeybindingActionId, reason: string) => false
-  /** Claims the command and runs it; a key event is consumed and may show the capture notice. */
-  claim: (actionId: KeybindingActionId, run: () => void) => boolean
-  claimWhen: (actionId: KeybindingActionId, action: ConditionalAction, reason: string) => boolean
   revealRightSidebarTab: (
     actionId: KeybindingActionId,
     tab: Parameters<AppShortcutActions['setRightSidebarTab']>[0]
   ) => boolean
-  /** The workspace an active-workspace action acts on, or null after recording why it cannot. */
-  requireActiveWorkspace: (actionId: KeybindingActionId) => string | null
 }
 
 type HandlerFactory = (context: HandlerContext) => () => boolean
@@ -461,11 +453,7 @@ export function createAppCommandHandlers(
     run()
     return true
   }
-  const claimWhen = (
-    actionId: KeybindingActionId,
-    action: ConditionalAction,
-    reason: string
-  ): boolean => {
+  const claimWhen: TabCommandContext['claimWhen'] = (actionId, action, reason) => {
     if (!action.check()) {
       return decline(actionId, reason)
     }
@@ -488,6 +476,7 @@ export function createAppCommandHandlers(
     floatingWorkspaceFocused: isFloatingWorkspacePanelFocused(),
     canRevealRightSidebar,
     decline,
+    reportTab: options.reportTab,
     claim,
     claimWhen,
     revealRightSidebarTab: (actionId, tab) =>
@@ -529,14 +518,22 @@ export function runAppCommand(
   options: AppCommandHandlerOptions = {}
 ): AppCommandDispatchResult {
   const declines = new Map<KeybindingActionId, string>()
-  const handler = createAppCommandHandlers(state, undefined, 'app', { ...options, declines }).get(
-    actionId
-  )
+  let tab: AppCommandTabResult | undefined
+  const handler = createAppCommandHandlers(state, undefined, 'app', {
+    ...options,
+    declines,
+    reportTab:
+      options.source === 'rpc' && !options.probeOnly
+        ? (result) => {
+            tab = result
+          }
+        : undefined
+  }).get(actionId)
   if (!handler) {
     return { claimed: false, reason: `${actionId} has no handler in the app window` }
   }
   if (handler()) {
-    return { claimed: true }
+    return { claimed: true, ...(tab === undefined ? {} : { tab }) }
   }
   return {
     claimed: false,

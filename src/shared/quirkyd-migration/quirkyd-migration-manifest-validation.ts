@@ -22,6 +22,7 @@ import {
   requiredFiniteNumber,
   requiredString
 } from './quirkyd-migration-manifest-fields'
+import { migrationCarriesEnabledSchedules } from './quirkyd-migration-manifest'
 import {
   assertQuirkydMigrationDormantStateReferences,
   parseQuirkydMigrationDormantState
@@ -70,6 +71,9 @@ export function parseQuirkydMigrationManifest(value: unknown): QuirkydMigrationM
     throw new Error('quirkyd_migration_manifest_too_large')
   }
   assertLocalWslScopeMatchesPayload(manifest)
+  if ('kind' in source && migrationCarriesEnabledSchedules(manifest)) {
+    throw new Error('quirkyd_migration_enabled_schedule_source_unsupported')
+  }
   return manifest
 }
 

@@ -38,9 +38,7 @@ const forceRebuild = process.argv.includes('--force')
 
 const NATIVE_MODULES = [
   'node-pty',
-  ...(process.platform === 'win32'
-    ? ['@quirky/windows-registry', '@quirky/windows-security', '@vscode/windows-process-tree']
-    : [])
+  ...(process.platform === 'win32' ? ['@vscode/windows-process-tree'] : [])
 ]
 const NODE_PTY_CONPTY_RUNTIME_FILES = ['conpty.dll', 'OpenConsole.exe']
 const CHILD_CHECK_FLAG = '--check-only'
@@ -319,17 +317,6 @@ function loadNativeModule(moduleName) {
           'source. Rebuild it (pnpm run rebuild:electron) rather than using the published prebuild.'
       )
     }
-    return
-  }
-  if (moduleName === '@quirky/windows-registry') {
-    const registry = require(moduleName)
-    // Why: the package defers loading its .node addon until the first registry call.
-    registry.getRegistryKey(registry.HK.CU, 'Environment')
-    return
-  }
-  if (moduleName === '@quirky/windows-security') {
-    // Why: the package defers loading its .node addon until the first call.
-    require(moduleName).currentUserSid()
     return
   }
   if (moduleName === 'node-pty') {

@@ -1,5 +1,9 @@
 import { useEffect, useRef, type RefObject } from 'react'
-import { REVIEW_REFRESH_COOLDOWN_MS } from '../../../../../shared/review-refresh-policy'
+import {
+  REVIEW_REFRESH_COOLDOWN_MS,
+  reviewRefreshFloorMs
+} from '../../../../../shared/review-refresh-policy'
+import { useAppStore } from '@/store'
 import { installWindowVisibilityTimeoutPoller } from '@/lib/window-visibility-timeout-poller'
 import type { ChecksDetailPollingPolicy } from './checks-detail-polling-policy'
 import type { ChecksPanelPollingInput, ChecksPanelPollingState } from './use-checks-panel-polling'
@@ -29,6 +33,9 @@ export function useChecksDetailTimer({
     pollIntervalRef,
     prevChecksRef
   } = model
+  const refreshFloor = useAppStore((state) =>
+    reviewRefreshFloorMs(state.settings?.reviewRefreshFloorMinutes)
+  )
   const refreshRef = useRef<(() => void) | null>(null)
   const forceNextFetchRef = useRef(false)
   const isGitLabReview = activeGitLabReview !== null
@@ -53,11 +60,12 @@ export function useChecksDetailTimer({
     }
     const policyDelay = (): number | null => {
       const current = modelRef.current
-      return policyRef.current.delayMs(
+      const delay = policyRef.current.delayMs(
         current.activeGitLabReview?.state ?? current.pr?.state,
         current.activeGitLabReview?.status ?? current.pr?.checksStatus,
         current.pollIntervalRef.current
       )
+      return delay === null ? null : Math.max(delay, refreshFloor)
     }
     const cleanup = installWindowVisibilityTimeoutPoller({
       run: async (context) => {
@@ -70,7 +78,7 @@ export function useChecksDetailTimer({
         const returnRead =
           context?.returned === true && !isGitLabReview && policyRef.current.checksRunning()
         if (
-          now - lastAttemptAtRef.current < REVIEW_REFRESH_COOLDOWN_MS ||
+          now - lastAttemptAtRef.current < Math.max(REVIEW_REFRESH_COOLDOWN_MS, refreshFloor) ||
           (!returnRead &&
             (Number.isFinite(nextAttemptAt)
               ? now < nextAttemptAt
@@ -106,11 +114,20 @@ export function useChecksDetailTimer({
         }
         if (delay === null) {
           return forceNextFetchRef.current
-            ? Math.max(0, lastAttemptAtRef.current + REVIEW_REFRESH_COOLDOWN_MS - Date.now())
+            ? Math.max(
+                0,
+                lastAttemptAtRef.current +
+                  Math.max(REVIEW_REFRESH_COOLDOWN_MS, refreshFloor) -
+                  Date.now()
+              )
             : null
         }
         return Number.isFinite(nextAttemptAtRef.current)
-          ? Math.max(0, nextAttemptAtRef.current - Date.now())
+          ? Math.max(
+              0,
+              Math.max(nextAttemptAtRef.current, lastAttemptAtRef.current + refreshFloor) -
+                Date.now()
+            )
           : delay
       }
     })
@@ -127,6 +144,7 @@ export function useChecksDetailTimer({
     fetchGitLabDetails,
     isPanelVisible,
     isGitLabReview,
+    refreshFloor,
     prNumber,
     pollIntervalRef,
     prevChecksRef,

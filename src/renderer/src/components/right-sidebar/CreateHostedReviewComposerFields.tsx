@@ -14,6 +14,7 @@ import {
   COMPOSER_TEXTAREA_CLASS
 } from './create-hosted-review-composer-field-class'
 import type { HostedReviewStackParent } from './useHostedReviewStackParent'
+import { GitHubMarkdownComposer } from '@/components/github/GitHubMarkdownComposer'
 
 type CreateHostedReviewComposerFieldsProps = {
   copy: LocalizedHostedReviewCopy
@@ -42,6 +43,9 @@ type CreateHostedReviewComposerFieldsProps = {
   normalizedBase: string
   strippedBranch: string
   baseSameAsBranch: boolean
+  githubDraftImages?: {
+    onPendingChange: (pending: boolean) => void
+  }
 }
 
 export function CreateHostedReviewComposerFields({
@@ -70,13 +74,23 @@ export function CreateHostedReviewComposerFields({
   generating,
   normalizedBase,
   strippedBranch,
-  baseSameAsBranch
+  baseSameAsBranch,
+  githubDraftImages
 }: CreateHostedReviewComposerFieldsProps): React.JSX.Element {
   // Why: owned here, not in the picker — the stack option steps aside while the
   // base list is open so results never overlap an option about that same base.
   const [baseEditing, setBaseEditing] = useState(false)
   const draftFieldId = useId()
   const stackFieldId = useId()
+  const descriptionLabel = translate(
+    'auto.components.right.sidebar.SourceControl.a8873e1d62',
+    '{{value0}} description',
+    { value0: copy.titleLabel }
+  )
+  const descriptionPlaceholder = translate(
+    'auto.components.right.sidebar.SourceControl.a0dc20fc93',
+    'Description (optional)'
+  )
 
   return (
     <>
@@ -94,22 +108,28 @@ export function CreateHostedReviewComposerFields({
           className={cn(COMPOSER_FIELD_CLASS, 'px-2 font-medium')}
         />
 
-        <textarea
-          aria-label={translate(
-            'auto.components.right.sidebar.SourceControl.a8873e1d62',
-            '{{value0}} description',
-            { value0: copy.titleLabel }
-          )}
-          rows={6}
-          value={body}
-          disabled={fieldsLocked}
-          onChange={(event) => setBody(event.target.value)}
-          placeholder={translate(
-            'auto.components.right.sidebar.SourceControl.a0dc20fc93',
-            'Description (optional)'
-          )}
-          className={cn(COMPOSER_TEXTAREA_CLASS, 'min-h-[7rem] resize-y scrollbar-sleek')}
-        />
+        {githubDraftImages ? (
+          <GitHubMarkdownComposer
+            value={body}
+            onChange={setBody}
+            placeholder={descriptionPlaceholder}
+            editorAriaLabel={descriptionLabel}
+            disabled={fieldsLocked}
+            minHeightClassName="min-h-28"
+            allowDraftImages
+            onDraftImagePendingChange={githubDraftImages.onPendingChange}
+          />
+        ) : (
+          <textarea
+            aria-label={descriptionLabel}
+            rows={6}
+            value={body}
+            disabled={fieldsLocked}
+            onChange={(event) => setBody(event.target.value)}
+            placeholder={descriptionPlaceholder}
+            className={cn(COMPOSER_TEXTAREA_CLASS, 'min-h-[7rem] resize-y scrollbar-sleek')}
+          />
+        )}
 
         {generating ? (
           // Why: visible scrim + status row so the user understands the title

@@ -142,6 +142,23 @@ describe('ui and action handlers', () => {
   })
 
   describe('action run', () => {
+    it.each([true, false])(
+      'prints the receipt without asking for UI state (json=%s)',
+      async (json) => {
+        const client = fakeClient({
+          call: vi.fn(async () => envelope({ claimed: true, tabId: 'new-tab' }))
+        })
+        await UI_ACTION_HANDLERS['action run'](contextFor(client, { id: 'tab.newTerminal' }, json))
+
+        expect(client.call).toHaveBeenCalledTimes(1)
+        if (json) {
+          expect(JSON.parse(printed()).result.tabId).toBe('new-tab')
+        } else {
+          expect(printed()).toBe('Ran tab.newTerminal; tab new-tab')
+        }
+      }
+    )
+
     it('sends publicContract, confirm from --yes and the caller hint', async () => {
       vi.stubEnv('QUIRKY_AGENT_SESSION_ID', 'session-9')
       const client = fakeClient()

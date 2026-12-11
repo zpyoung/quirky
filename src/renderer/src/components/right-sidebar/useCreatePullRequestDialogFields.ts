@@ -8,6 +8,7 @@ import {
   resolveSourceControlAiForOperation
 } from '../../../../shared/source-control-ai'
 import type {
+  PullRequestDraftSnapshot,
   PullRequestFieldName,
   PullRequestFieldRevisions
 } from '@/store/slices/pull-request-generation'
@@ -88,6 +89,7 @@ export function useCreatePullRequestDialogFields({
   const [generating, setGenerating] = useState(false)
   const [generateError, setGenerateError] = useState<string | null>(null)
   const hasExternalGeneration = Boolean(generation)
+  const onFieldEdit = generation?.onFieldEdit
   const currentEligibilityKey =
     open && eligibility ? `${repoId}:${worktreeId ?? worktreePath}:${branch}` : null
   const jiraIssueKey =
@@ -112,36 +114,40 @@ export function useCreatePullRequestDialogFields({
       baseEditedByUserRef.current = true
       markFieldDirty('base')
       setBase(value)
+      onFieldEdit?.('base', value, fieldRevisionsRef.current.base)
     },
-    [markFieldDirty]
+    [markFieldDirty, onFieldEdit]
   )
   const setUserTitle = useCallback(
     (value: string): void => {
       markFieldDirty('title')
       setTitle(value)
+      onFieldEdit?.('title', value, fieldRevisionsRef.current.title)
     },
-    [markFieldDirty]
+    [markFieldDirty, onFieldEdit]
   )
   const setUserBody = useCallback(
     (value: string): void => {
       markFieldDirty('body')
       setBody(value)
+      onFieldEdit?.('body', value, fieldRevisionsRef.current.body)
     },
-    [markFieldDirty]
+    [markFieldDirty, onFieldEdit]
   )
   const setUserDraft = useCallback(
     (value: boolean): void => {
       markFieldDirty('draft')
       setDraft(value)
+      onFieldEdit?.('draft', value, fieldRevisionsRef.current.draft)
     },
-    [markFieldDirty]
+    [markFieldDirty, onFieldEdit]
   )
 
   const applyGeneratedFields = useCallback(
     (
       fields: PullRequestDraftFields,
       seedRevisions: PullRequestFieldRevisions
-    ): PullRequestDraftFields => {
+    ): PullRequestDraftSnapshot => {
       const currentRevisions = fieldRevisionsRef.current
       const nextFields = { base, title, body, draft }
       // Why: AI generation runs asynchronously; only fields untouched since
@@ -167,7 +173,7 @@ export function useCreatePullRequestDialogFields({
         nextFields.draft = fields.draft
         setDraft(fields.draft)
       }
-      return nextFields
+      return { fields: nextFields, revisions: currentRevisions }
     },
     [base, body, draft, jiraIssueKey, title]
   )

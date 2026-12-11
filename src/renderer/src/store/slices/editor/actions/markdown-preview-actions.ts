@@ -99,14 +99,18 @@ export function createMarkdownPreviewActions(
         if (!fileInfo) {
           return
         }
-        get().openFile(fileInfo, {
+        const fileId = get().openFile(fileInfo, {
           preview: false,
           targetGroupId: groupId,
           ...(floating ? { suppressActiveRuntimeFallback: true } : { focusEditor: true })
         })
         get().recordFeatureInteraction('markdown-file-created')
+        return get().unifiedTabsByWorktree?.[worktreeId]?.find(
+          (tab) => tab.contentType === 'editor' && tab.entityId === fileId
+        )?.id
       } catch (err) {
         toast.error(extractIpcErrorMessage(err, 'Failed to create untitled markdown file.'))
+        return undefined
       }
     },
 

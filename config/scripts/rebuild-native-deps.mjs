@@ -90,9 +90,7 @@ if (ignoreModules.length > 0) {
 const NATIVE_MODULES = [
   'node-pty',
   'cpu-features',
-  ...(rebuildPlatform === 'win32'
-    ? ['@quirky/windows-registry', '@quirky/windows-security', '@vscode/windows-process-tree']
-    : [])
+  ...(rebuildPlatform === 'win32' ? ['@vscode/windows-process-tree'] : [])
 ]
 const onlyModules = NATIVE_MODULES.filter((m) => !ignoreModules.includes(m))
 // Why: these package dirs are shared with other worktrees (pnpm's global virtual store), so they
@@ -634,17 +632,6 @@ if (failures.length > 0) {
 }
 
 function loadNativeModule(moduleName) {
-  if (moduleName === '@quirky/windows-registry') {
-    const registry = projectRequire(moduleName)
-    // Why: the package defers loading its .node addon until the first registry call.
-    registry.getRegistryKey(registry.HK.CU, 'Environment')
-    return
-  }
-  if (moduleName === '@quirky/windows-security') {
-    // Why: the package defers loading its .node addon until the first call.
-    projectRequire(moduleName).currentUserSid()
-    return
-  }
   if (moduleName === 'node-pty') {
     projectRequire('node-pty')
     const { assertNodePtyJobOwnership, nodePtyAddonPath } = projectRequire(

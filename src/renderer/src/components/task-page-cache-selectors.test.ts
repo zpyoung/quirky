@@ -8,6 +8,8 @@ import type { LinearIssue } from '../../../shared/linear/issue-types'
 import type { LinearCollectionResult } from '../../../shared/linear/workspace-types'
 import {
   buildTaskPageRepoSourceState,
+  carryTaskPageGitHubSources,
+  projectGitHubTaskSourceContexts,
   selectTaskPageUnresolvedSourceRepos,
   deriveTaskPageGitHubWorkItemsFetchOptions,
   findTaskPageDialogWorkItem,
@@ -20,6 +22,7 @@ import {
   shouldResetTaskPagePaginationAfterLandingRefresh,
   shouldReplaceTaskPageItemsAfterRefresh
 } from './task-page-cache-selectors'
+import { projectTaskPageLinearReadRows } from './task-page-linear-cache-selectors'
 
 function entry<T>(data: T): CacheEntry<T> {
   return { data, fetchedAt: 1 }
@@ -46,6 +49,62 @@ describe('task page cache selectors', () => {
     expect(deriveTaskPageGitHubWorkItemsFetchOptions(false, false)).toEqual({
       force: false,
       noCache: false
+    })
+  })
+
+  it('names the current tab’s resolved repo rather than a saved project identity or a host twin', () => {
+    const owner = {
+      kind: 'task-source',
+      provider: 'github',
+      projectId: 'project',
+      repoId: 'twin',
+      hostId: 'runtime:box',
+      providerIdentity: { provider: 'github', owner: 'saved-upstream', repo: 'project' }
+    } as const
+    const origin = { owner: 'fork', repo: 'project' }
+    const upstream = { owner: 'upstream', repo: 'project' }
+    const rows = buildTaskPageRepoSourceState(
+      [
+        { id: 'twin', path: '/app' },
+        { id: 'twin', path: '/app', executionHostId: 'runtime:box' }
+      ],
+      [
+        {
+          ...entry([]),
+          sources: {
+            issues: upstream,
+            prs: upstream,
+            originCandidate: null,
+            upstreamCandidate: null
+          }
+        },
+        {
+          ...entry([]),
+          sources: {
+            issues: origin,
+            prs: upstream,
+            originCandidate: origin,
+            upstreamCandidate: upstream
+          }
+        }
+      ]
+    )
+    expect(projectGitHubTaskSourceContexts([owner], rows, 'issues')[0].providerIdentity).toEqual({
+      provider: 'github',
+      ...origin
+    })
+    expect(projectGitHubTaskSourceContexts([owner], rows, 'prs')[0].providerIdentity).toEqual({
+      provider: 'github',
+      ...upstream
+    })
+    expect(projectGitHubTaskSourceContexts([owner], [], 'issues')[0].providerIdentity).toBeNull()
+    const missing = [{ ...rows[1], sources: null }]
+    expect(carryTaskPageGitHubSources(missing, rows, true)[0].sources).toEqual(rows[1].sources)
+    expect(carryTaskPageGitHubSources(missing, rows, false)[0].sources).toEqual({
+      originCandidate: origin,
+      upstreamCandidate: upstream,
+      issues: null,
+      prs: null
     })
   })
 
@@ -514,5 +573,36 @@ describe('task page cache selectors', () => {
     expect(findTaskPageLinearDrawerIssue(issueCache, searchCache, listCache, 'LIN-1')).toBe(issue)
     expect(findTaskPageLinearDrawerIssue({}, searchCache, listCache, 'LIN-2')).toBe(searchIssue)
     expect(findTaskPageLinearDrawerIssue({}, {}, listCache, 'LIN-3')).toBe(listIssue)
+  })
+
+  it('adopts local row patches without giving stale caches control of membership or order', () => {
+    const first = { ...linearIssue('LIN-1'), workspaceId: 'first', updatedAt: '2026-12-04' }
+    const second = { ...linearIssue('LIN-2'), workspaceId: 'second', updatedAt: '2026-12-02' }
+    const patched = { ...second, title: 'Edited title' }
+    expect(
+      projectTaskPageLinearReadRows(
+        [first, second],
+        [
+          patched,
+          { ...first, title: 'Stale title', updatedAt: '2026-12-01' },
+          { ...second, workspaceId: 'wrong-workspace', title: 'Wrong account' },
+          linearIssue('LIN-not-in-active-set')
+        ]
+      )
+    ).toEqual([first, patched])
+  })
+
+  it('does not use an open Linear drawer’s matching id from another source scope', () => {
+    const fresh = { ...linearIssue('LIN-1'), title: 'Scoped issue' }
+    const stale = { ...fresh, title: 'Unrelated issue' }
+    expect(
+      findTaskPageLinearDrawerIssue(
+        { 'elsewhere::LIN-1': entry(stale) },
+        {},
+        { 'chosen::workspace::list': entry({ items: [fresh] }) },
+        'LIN-1',
+        'chosen'
+      )
+    ).toBe(fresh)
   })
 })

@@ -57,7 +57,7 @@ function SetupStatusIcon({
   }
   if (done) {
     return (
-      <span className="flex size-5 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+      <span className="flex size-5 items-center justify-center rounded-full bg-status-success-background text-status-success-foreground">
         <Check className="size-3" />
       </span>
     )

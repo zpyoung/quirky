@@ -98,7 +98,7 @@ describe('SkillUpdateStatusSegment', () => {
     await emitRun({ state: 'success', names: ['quirky-cli'], finishedAt: 2, output: '' })
 
     expect(container?.textContent).toContain('Skills updated')
-    expect(container?.querySelector('.text-emerald-500')).not.toBeNull()
+    expect(container?.querySelector('.text-status-success-foreground')).not.toBeNull()
     expect(skillsApi.acknowledgeUpdateRun).not.toHaveBeenCalled()
 
     await act(async () => {

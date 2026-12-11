@@ -166,7 +166,7 @@ function joinView(
     const kept = write.kept[want]
     const join = kept ? decideEditorBufferJoin(kept, joining) : 'rekey'
     if (kept && source !== undefined && isMovedEditorBufferId(source)) {
-      // Why: the moved file replaced the kept text's file on disk; the notice still offers the text.
+      // Why: the moved file replaced the kept text's file on disk; the removal notice holds its own snapshot.
       write.setKept(want, undefined)
     } else if (kept && (join === 'attach' || join === 'merge')) {
       write.setKept(want, undefined)

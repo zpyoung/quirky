@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { GitBranch } from 'lucide-react-native'
 import { colors } from '../theme/mobile-theme'
@@ -18,7 +19,8 @@ type Props = {
   conflictBusy: boolean
   // True only while abort-merge / abort-rebase itself is running (label accuracy).
   conflictAborting: boolean
-  onAbortConflict: (operation: string) => void
+  onAbortConflict?: (operation: string) => void
+  conflictAction?: ReactNode
   // The PR chip is shown only on repos with a hosted-review remote; null hides it.
   prChip: MobilePrChipSummary | null
   onOpenPr: () => void
@@ -37,6 +39,7 @@ export function MobileSourceControlBranchCard({
   conflictBusy,
   conflictAborting,
   onAbortConflict,
+  conflictAction,
   prChip,
   onOpenPr
 }: Props) {
@@ -62,7 +65,8 @@ export function MobileSourceControlBranchCard({
       {showConflict ? (
         <View style={styles.conflictRow}>
           <Text style={styles.conflictText}>{conflictOperation}</Text>
-          {conflictOperation === 'merge' || conflictOperation === 'rebase' ? (
+          {onAbortConflict &&
+          ['merge', 'rebase', 'cherry-pick', 'revert'].includes(conflictOperation) ? (
             <Pressable
               style={({ pressed }) => [
                 styles.abortButton,
@@ -79,6 +83,7 @@ export function MobileSourceControlBranchCard({
           ) : null}
         </View>
       ) : null}
+      {conflictAction}
       {prChip ? <MobileSourceControlPrChip summary={prChip} onPress={onOpenPr} /> : null}
     </View>
   )

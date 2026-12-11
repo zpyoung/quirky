@@ -7,12 +7,13 @@ import {
   PROFILE_STATE_RECOVERY_RESULT_PREFIX,
   ProfileStateRecoveryCommandError,
   isProfileStateRecoveryCommandError,
-  profileStateRecoveryRequestSchema,
+  profileStateOfflineRequestSchema,
   type ProfileStateRecoveryRequest,
+  profileStateRecoveryRequestSchema,
   type ProfileStateRecoveryResponse
 } from '../../shared/profile-state-recovery-command'
 import { acquireProfileStateMaintenance } from '../persistence/profile-state/profile-state-access'
-import { rollbackProfileState } from '../persistence/profile-state/profile-state-recovery-command'
+import { runOfflineProfileStateRecovery } from '../persistence/profile-state/profile-state-recovery-command'
 import { applyBackgroundActivationPolicy } from '../window/foreground-activation-policy'
 import { acquireSingleInstanceLock } from './single-instance-lock'
 
@@ -62,7 +63,7 @@ function runDesktopRecovery(argv: readonly string[]): void {
     argv.includes(PROFILE_STATE_RECOVERY_FLAG) ||
     argv.includes('--serve')
       ? invalidLaunch()
-      : runRecoveryRequest(argv[index + 1])
+      : runRecoveryRequest(argv[index + 1], true)
   if (response.ok) {
     // Why relaunch: ordinary startup must run in a process that never held maintenance.
     app.relaunch({ args: stripRecoveryArgs(argv.slice(1)) })
@@ -85,7 +86,10 @@ function runDesktopRecovery(argv: readonly string[]): void {
     .finally(() => app.exit(1))
 }
 
-function runRecoveryRequest(payload: string | undefined): ProfileStateRecoveryResponse {
+function runRecoveryRequest(
+  payload: string | undefined,
+  desktop = false
+): ProfileStateRecoveryResponse {
   try {
     let raw: unknown
     try {
@@ -93,7 +97,8 @@ function runRecoveryRequest(payload: string | undefined): ProfileStateRecoveryRe
     } catch {
       raw = undefined
     }
-    const parsed = profileStateRecoveryRequestSchema.safeParse(raw)
+    const schema = desktop ? profileStateRecoveryRequestSchema : profileStateOfflineRequestSchema
+    const parsed = schema.safeParse(raw)
     if (!parsed.success || !isAbsolute(parsed.data.userDataPath)) {
       throw new ProfileStateRecoveryCommandError(
         'invalid_argument',
@@ -114,7 +119,7 @@ function runRecoveryRequest(payload: string | undefined): ProfileStateRecoveryRe
       }
       return {
         ok: true,
-        result: rollbackProfileState(
+        result: runOfflineProfileStateRecovery(
           userDataPath,
           parsed.data.selector,
           maintenance,

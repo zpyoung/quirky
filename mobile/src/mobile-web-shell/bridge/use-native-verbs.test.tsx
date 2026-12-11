@@ -267,6 +267,7 @@ describe('what the surface offers a screen', () => {
     expect(Object.keys(verbs).sort()).toEqual([
       'canHandOffFile',
       'canNameMedia',
+      'canOpenHostTool',
       'canOpenPdf',
       'canPickMedia',
       'canReadClipboardText',
@@ -277,6 +278,7 @@ describe('what the surface offers a screen', () => {
       'granted',
       'handOffFile',
       'nameMedia',
+      'openHostTool',
       'openPdf',
       'pickMedia',
       'readAudio',

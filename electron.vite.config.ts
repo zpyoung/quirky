@@ -231,7 +231,8 @@ export const electronViteConfig: UserConfig = {
         output: {
           format: 'cjs',
           entryFileNames: '[name].js',
-          chunkFileNames: 'chunks/[name]-[hash].js'
+          chunkFileNames: 'chunks/[name]-[hash].js',
+          ...(process.env.QUIRKY_MAIN_KEEP_NAMES === '1' ? { keepNames: true } : {})
         },
         plugins: [
           createMainBootstrapPlugin(),

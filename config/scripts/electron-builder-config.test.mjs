@@ -262,6 +262,11 @@ describe('electron-builder config', () => {
         from: 'resources/skills',
         to: 'skills'
       })
+      expect(electronBuilderConfig[platform].extraResources).toContainEqual({
+        from: 'skills',
+        to: 'bundled-skill-updates',
+        filter: ['*/SKILL.md']
+      })
       expect(electronBuilderConfig[platform].extraResources).toEqual(
         expect.arrayContaining([bundledPluginResources])
       )

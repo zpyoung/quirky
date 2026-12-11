@@ -23,6 +23,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import * as esbuild from 'esbuild'
 import { chromium, webkit } from 'playwright-core'
 import { mobileWebAppDependenciesPresent } from './mobile-web-app-bundle-dependencies.mjs'
+import { packagedMermaidPageEnginePlugin } from '../../mobile/scripts/build-mermaid-page-engine.mjs'
+import { MOBILE_WEB_TARGET } from '../../mobile/scripts/mobile-web-target.mjs'
 import {
   createBundleServer,
   installCspViolationRecorder,
@@ -128,11 +130,12 @@ beforeAll(async () => {
     outdir: outDir,
     entryNames: 'mermaid-check',
     chunkNames: 'chunk-[hash]',
-    target: ['es2022'],
+    target: [MOBILE_WEB_TARGET],
     jsx: 'automatic',
     logLevel: 'silent',
     nodePaths: [join(mobileDir, 'node_modules')],
     alias: { 'react-native': 'react-native-web' },
+    plugins: [packagedMermaidPageEnginePlugin()],
     // The web sibling is what the page runs; the native file reaches a WebView that a browser
     // renders as a line of text.
     resolveExtensions: ['.web.tsx', '.web.ts', '.web.js', '.tsx', '.ts', '.js'],

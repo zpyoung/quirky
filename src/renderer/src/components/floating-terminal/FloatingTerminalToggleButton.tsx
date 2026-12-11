@@ -248,7 +248,7 @@ export function FloatingTerminalToggleButton({
               <span
                 aria-hidden
                 data-floating-terminal-attention
-                className="pointer-events-none absolute right-1 top-1 size-2 rounded-full bg-amber-500 ring-2 ring-card dark:ring-accent"
+                className="pointer-events-none absolute right-1 top-1 size-2 rounded-full bg-status-warning ring-2 ring-card dark:ring-accent"
               />
             ) : null}
           </Button>

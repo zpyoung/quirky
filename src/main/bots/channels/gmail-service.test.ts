@@ -62,6 +62,7 @@ beforeEach(() => {
       },
       send: async () => false,
       close: async () => {},
+      retireIdle: async () => {},
       lastReply: async () => null
     },
     avatar: {
