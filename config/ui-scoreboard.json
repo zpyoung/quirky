@@ -24,6 +24,13 @@
       "runId": 48868806190,
       "specs": ["tests/e2e/workstream-close-preview.spec.ts"],
       "artifacts": ["workstream-close-preview-screenshots"]
+    },
+    {
+      "id": "workstream-desktop-after-phone-close-withdrawal",
+      "sourceSha": "18e9b1c6d5bd37eecc85f7f973bb0e76db4ea6f3",
+      "runId": 48871532816,
+      "specs": ["tests/e2e/workstream-close-preview.spec.ts"],
+      "artifacts": ["workstream-close-preview-screenshots"]
     }
   ]
 }
