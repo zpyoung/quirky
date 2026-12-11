@@ -42,16 +42,16 @@ jobs:
       - name: Check compiler parity and optionally compare timings
         run: >-
           node config/scripts/benchmark-preflight-compilers.mjs
-          ${{ inputs.compiler_parity_only && '--parity-only' || '' }}
+          ${{ (github.event_name == 'pull_request' || inputs.compiler_parity_only) && '--parity-only' || '' }}
           ${{ inputs.compiler_timing_smoke && '--timing-smoke' || '' }}
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: ${{ inputs.compiler_timing_smoke && 'preflight-compiler-timing-smoke' || inputs.compiler_parity_only && 'preflight-compiler-parity' || 'preflight-compilers' }}
+          name: ${{ inputs.compiler_timing_smoke && 'preflight-compiler-timing-smoke' || (github.event_name == 'pull_request' || inputs.compiler_parity_only) && 'preflight-compiler-parity' || 'preflight-compilers' }}
           path: .build/preflight-benchmark/
           retention-days: 30
   static-analysis:
-    if: "!inputs.compiler_parity_only && !inputs.compiler_timing_smoke && (github.event_name != 'pull_request' || github.event.pull_request.draft != true)"
+    if: github.event_name == 'workflow_dispatch' && !inputs.compiler_parity_only && !inputs.compiler_timing_smoke
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 25
     steps:
@@ -74,7 +74,7 @@ jobs:
           path: .build/preflight-benchmark/
           retention-days: 30
   compatibility-imports:
-    if: "!inputs.compiler_parity_only && !inputs.compiler_timing_smoke && (github.event_name != 'pull_request' || github.event.pull_request.draft != true)"
+    if: github.event_name == 'workflow_dispatch' && !inputs.compiler_parity_only && !inputs.compiler_timing_smoke
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
     steps:
@@ -98,7 +98,7 @@ jobs:
           path: .build/preflight-benchmark/
           retention-days: 30
   localization-extraction:
-    if: "!inputs.compiler_parity_only && !inputs.compiler_timing_smoke && (github.event_name != 'pull_request' || github.event.pull_request.draft != true)"
+    if: github.event_name == 'workflow_dispatch' && !inputs.compiler_parity_only && !inputs.compiler_timing_smoke
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 12
     steps:

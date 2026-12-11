@@ -38,12 +38,12 @@ jobs:
       reused_run_id: ${{ steps.readiness.outputs.run_id }}
       # A proven success masks required work only; advisory routing still uses the full diff.
       mobile_dependencies: ${{ steps.filter.outputs.mobile_dependencies }}
+      rust_native: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.rust_native }}
       static_analysis: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.static_analysis }}
       typecheck: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.typecheck }}
       mobile_ci_tools: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.mobile_ci_tools }}
       test: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.test }}
       cross-version-wire: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.cross-version-wire }}
-      rust_native: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.rust_native }}
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -135,6 +135,11 @@ jobs:
           fi
           node config/scripts/pr-code-change-scope.mjs "${MOBILE_CI_ARGS[@]}" \
             < "$RUNNER_TEMP/changed-paths.txt" | tee -a "$GITHUB_OUTPUT"
+
+  rust_native:
+    needs: [code_paths]
+    if: needs.code_paths.outputs.rust_native == 'true'
+    uses: ./.github/workflows/rust-native.yml
 
   preflight:
     name: static analysis and typecheck
@@ -372,21 +377,16 @@ jobs:
         if: steps.release.outputs.exists == 'true'
         run: pnpm exec vitest run --config config/vitest.config.ts tests/e2e/cross-version-wire/
 
-  rust_native:
-    needs: [code_paths]
-    if: needs.code_paths.outputs.rust_native == 'true'
-    uses: ./.github/workflows/rust-native.yml
-
   verify:
     name: PR checks passed
     # Publish an explicit result after every required dependency settles.
     if: ${{ !cancelled() && github.event.pull_request.draft != true }}
     needs:
+      - rust_native
       - code_paths
       - preflight
       - test
       - cross-version-wire
-      - rust_native
     # Evaluating job results only needs the lightweight container runner.
     runs-on: ubuntu-slim
     timeout-minutes: 5
@@ -396,6 +396,8 @@ jobs:
         env:
           CODE_PATHS: ${{ needs.code_paths.result }}
           SHOULD_RUN: ${{ needs.code_paths.outputs.should_run }}
+          RUST_NATIVE: ${{ needs.rust_native.result }}
+          RUST_NATIVE_SHOULD_RUN: ${{ needs.code_paths.outputs.rust_native }}
           PREFLIGHT: ${{ needs.preflight.result }}
           STATIC_ANALYSIS_SHOULD_RUN: ${{ needs.code_paths.outputs.static_analysis }}
           TYPECHECK_SHOULD_RUN: ${{ needs.code_paths.outputs.typecheck }}
@@ -404,8 +406,6 @@ jobs:
           TEST_SHOULD_RUN: ${{ needs.code_paths.outputs.test }}
           CROSS_VERSION_WIRE: ${{ needs.cross-version-wire.result }}
           CROSS_VERSION_WIRE_SHOULD_RUN: ${{ needs.code_paths.outputs.cross-version-wire }}
-          RUST_NATIVE: ${{ needs.rust_native.result }}
-          RUST_NATIVE_SHOULD_RUN: ${{ needs.code_paths.outputs.rust_native }}
         run: |
           if [ "$CODE_PATHS" != "success" ]; then
             exit 1
@@ -436,8 +436,8 @@ jobs:
             fi
           }
           # Require success when the PR has code-relevant changes
+          check_job rust_native "$RUST_NATIVE" "$RUST_NATIVE_SHOULD_RUN"
           check_job preflight "$PREFLIGHT" "$PREFLIGHT_SHOULD_RUN"
           check_job test "$TEST" "$TEST_SHOULD_RUN"
           check_job cross-version-wire "$CROSS_VERSION_WIRE" "$CROSS_VERSION_WIRE_SHOULD_RUN"
-          check_job rust_native "$RUST_NATIVE" "$RUST_NATIVE_SHOULD_RUN"
           exit "$failed"
