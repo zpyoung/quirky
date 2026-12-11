@@ -1,4 +1,5 @@
 import { dirname, join } from 'node:path'
+import type { Page } from '@stablyai/playwright-test'
 import { AvatarDatabase } from '../../src/main/avatar/avatar-database'
 import { createAvatarStores } from '../../src/main/avatar/avatar-stores'
 import { HeimdallDatabase } from '../../src/main/fork-heimdall/database'
@@ -10,6 +11,7 @@ import { HeimdallFleetSnapshotSchema } from '../../src/shared/fork-heimdall/flee
 import type { Decision } from '../../src/shared/fork-workstreams/workstream-decision-types'
 import { buildFakeAgentCommandOverride } from './helpers/fake-agent-command-override'
 import { launchHeadlessPairedRuntimeHost } from './helpers/headless-paired-runtime-host'
+import type { RuntimeDesktopPairingOffer } from './helpers/paired-electron-client'
 import { expect } from './helpers/quirky-app'
 import { waitForSessionReady } from './helpers/store'
 import { SUPPORTED, test } from './helpers/structured-claude-stub'
@@ -120,12 +122,21 @@ async function prepareOwnerProfile(
   }
 }
 
-function prepareAvatarBatch(profile: string, environmentId: string): void {
+function ownerHostId(environmentId: string): string {
+  return `runtime:${encodeURIComponent(environmentId)}`
+}
+
+function passedItem(
+  fields: Pick<InboxItem, 'id' | 'kind' | 'source' | 'title' | 'holdKey' | 'floor'> & {
+    hostId: string
+  }
+): InboxItem {
   const at = Date.now()
-  const stores = createAvatarStores(new AvatarDatabase(profile))
-  const common = {
-    hostId: `runtime:${encodeURIComponent(environmentId)}`,
+  return {
+    ...fields,
+    remoteItemId: `${fields.id}_owner`,
     summary: null,
+    originalText: fields.title,
     deadlineAt: at + 300_000,
     state: 'batched',
     batchId: BATCH,
@@ -135,31 +146,11 @@ function prepareAvatarBatch(profile: string, environmentId: string): void {
     settledBy: null,
     informational: false,
     blocked: true
-  } as const
-  const items: InboxItem[] = [
-    {
-      ...common,
-      id: 'itm_avatar_navigation_decision',
-      remoteItemId: 'itm_owner_navigation_decision',
-      kind: 'workstream-decision',
-      source: { kind: 'workstream-decision', id: DECISION_ID, workstreamId: WORKSTREAM_ID },
-      title: QUESTION,
-      originalText: QUESTION,
-      floor: null,
-      holdKey: `wsdec:${WORKSTREAM_ID}:${DECISION_ID}`
-    },
-    {
-      ...common,
-      id: 'itm_avatar_navigation_watcher',
-      remoteItemId: 'itm_owner_navigation_watcher',
-      kind: 'heimdall-approval',
-      source: { kind: 'watcher', id: WATCHER_ID },
-      title: WATCHER_TITLE,
-      originalText: WATCHER_TITLE,
-      floor: 'approval',
-      holdKey: `heimdall:${WATCHER_ID}:review`
-    }
-  ]
+  }
+}
+
+function passAvatarBatch(profile: string, items: InboxItem[]): void {
+  const stores = createAvatarStores(new AvatarDatabase(profile))
   try {
     stores.database.write(() => {
       for (const item of items) {
@@ -174,6 +165,70 @@ function prepareAvatarBatch(profile: string, environmentId: string): void {
   } finally {
     stores.database.close()
   }
+}
+
+function prepareAvatarBatch(profile: string, environmentId: string): void {
+  const hostId = ownerHostId(environmentId)
+  passAvatarBatch(profile, [
+    passedItem({
+      hostId,
+      id: 'itm_avatar_navigation_decision',
+      kind: 'workstream-decision',
+      source: { kind: 'workstream-decision', id: DECISION_ID, workstreamId: WORKSTREAM_ID },
+      title: QUESTION,
+      floor: null,
+      holdKey: `wsdec:${WORKSTREAM_ID}:${DECISION_ID}`
+    }),
+    passedItem({
+      hostId,
+      id: 'itm_avatar_navigation_watcher',
+      kind: 'heimdall-approval',
+      source: { kind: 'watcher', id: WATCHER_ID },
+      title: WATCHER_TITLE,
+      floor: 'approval',
+      holdKey: `heimdall:${WATCHER_ID}:review`
+    })
+  ])
+}
+
+async function pairOwner(
+  page: Page,
+  offer: RuntimeDesktopPairingOffer,
+  name: string
+): Promise<{ id: string; pairingRevision: number }> {
+  return page.evaluate(
+    async ({ pairingCode, hostName }) => {
+      const store = window.__store
+      if (!store) {
+        throw new Error('Desktop store unavailable')
+      }
+      const { environment } = await window.api.runtimeEnvironments.addFromPairingCode({
+        pairingCode,
+        name: hostName
+      })
+      store.getState().setRuntimeEnvironments(await window.api.runtimeEnvironments.list())
+      return {
+        id: environment.id,
+        pairingRevision: environment.pairingRevision ?? environment.createdAt
+      }
+    },
+    { pairingCode: offer.pairingUrl, hostName: name }
+  )
+}
+
+async function showAvatarPane(page: Page, claudeCommand: string): Promise<void> {
+  await page.evaluate(async (command) => {
+    const store = window.__store?.getState()
+    if (!store) {
+      throw new Error('Desktop store unavailable')
+    }
+    await store.updateSettings({
+      agentCmdOverrides: { claude: command },
+      avatar: { enabled: true, engine: { agent: 'claude', model: null }, fallback: null }
+    })
+    store.setRightSidebarTab('avatar')
+    store.setRightSidebarOpen(true)
+  }, claudeCommand)
 }
 
 test('opens a passed decision and watcher on their real paired owner', async ({
@@ -211,24 +266,7 @@ test('opens a passed decision and watcher on their real paired owner', async ({
       target: { connectionId: null, pairingRevision: null },
       entry: { enrollment: { enabled: false, schedulerOwner: 'remote_host_service' } }
     })
-    const { id: environmentId, pairingRevision } = await page.evaluate(
-      async ({ pairingCode, name }) => {
-        const store = window.__store
-        if (!store) {
-          throw new Error('Desktop store unavailable')
-        }
-        const { environment } = await window.api.runtimeEnvironments.addFromPairingCode({
-          pairingCode,
-          name
-        })
-        store.getState().setRuntimeEnvironments(await window.api.runtimeEnvironments.list())
-        return {
-          id: environment.id,
-          pairingRevision: environment.pairingRevision ?? environment.createdAt
-        }
-      },
-      { pairingCode: remote.offer.pairingUrl, name: HOST }
-    )
+    const { id: environmentId, pairingRevision } = await pairOwner(page, remote.offer, HOST)
     const pairedFleet = await page.evaluate(
       ({ selector, expectedEnvironmentPairingRevision }) =>
         window.api.runtimeEnvironments.call({
@@ -245,18 +283,7 @@ test('opens a passed decision and watcher on their real paired owner', async ({
         expect.arrayContaining([expect.objectContaining({ target: ownerWatcher?.target })])
       )
     }
-    await page.evaluate(async (command) => {
-      const store = window.__store?.getState()
-      if (!store) {
-        throw new Error('Desktop store unavailable')
-      }
-      await store.updateSettings({
-        agentCmdOverrides: { claude: command },
-        avatar: { enabled: true, engine: { agent: 'claude', model: null }, fallback: null }
-      })
-      store.setRightSidebarTab('avatar')
-      store.setRightSidebarOpen(true)
-    }, buildFakeAgentCommandOverride(claudeStub.command))
+    await showAvatarPane(page, buildFakeAgentCommandOverride(claudeStub.command))
     const avatar = page.getByTestId('avatar-pane')
     // The transcript renders pass entries made after its first turn, not historical ones.
     await expect(avatar.getByText('Stub reply.', { exact: true })).toBeVisible({ timeout: 45_000 })
@@ -312,5 +339,139 @@ test('opens a passed decision and watcher on their real paired owner', async ({
     expect(detail.watcher).toMatchObject({ target: watcherTarget, contact: 'live' })
   } finally {
     await remote.dispose()
+  }
+})
+
+test('refuses wrong-owner, missing and unpaired sources without opening anything locally', async ({
+  quirkyPage: page,
+  electronApp,
+  seededRepoPath,
+  claudeStub
+}) => {
+  test.skip(!SUPPORTED, 'the local provider stub requires a POSIX shell')
+  test.setTimeout(180_000)
+  await waitForSessionReady(page)
+  const owner = await launchHeadlessPairedRuntimeHost({ pinnedServePort: true })
+  const bystander = await launchHeadlessPairedRuntimeHost()
+  try {
+    const registered = await owner.client.call<{ repo: { id: string } }>('repo.add', {
+      path: seededRepoPath,
+      kind: 'git'
+    })
+    await owner.restartServeProcess({
+      betweenProcesses: () =>
+        prepareOwnerProfile(
+          activeProfileDirectory(owner.userDataDir),
+          seededRepoPath,
+          registered.result.repo.id
+        )
+    })
+    const ownerEnvironment = await pairOwner(page, owner.offer, HOST)
+    // The bystander shares the owner's label but holds none of its items.
+    const bystanderEnvironment = await pairOwner(page, bystander.offer, HOST)
+    expect(bystanderEnvironment.id).not.toBe(ownerEnvironment.id)
+    await showAvatarPane(page, buildFakeAgentCommandOverride(claudeStub.command))
+    const avatar = page.getByTestId('avatar-pane')
+    await expect(avatar.getByText('Stub reply.', { exact: true })).toBeVisible({ timeout: 45_000 })
+
+    const bystanderHost = ownerHostId(bystanderEnvironment.id)
+    const ownerHost = ownerHostId(ownerEnvironment.id)
+    const retiredHost = ownerHostId('env_retired_pairing')
+    const cases = [
+      {
+        title: 'Same label, wrong owner (decision)',
+        host: HOST,
+        item: passedItem({
+          hostId: bystanderHost,
+          id: 'itm_wrong_owner_decision',
+          kind: 'workstream-decision',
+          source: { kind: 'workstream-decision', id: DECISION_ID, workstreamId: WORKSTREAM_ID },
+          title: 'Same label, wrong owner (decision)',
+          floor: null,
+          holdKey: `wsdec:${WORKSTREAM_ID}:${DECISION_ID}`
+        })
+      },
+      {
+        title: 'Missing decision on the right owner',
+        host: HOST,
+        item: passedItem({
+          hostId: ownerHost,
+          id: 'itm_missing_decision',
+          kind: 'workstream-decision',
+          source: { kind: 'workstream-decision', id: 'dec_missing', workstreamId: WORKSTREAM_ID },
+          title: 'Missing decision on the right owner',
+          floor: null,
+          holdKey: `wsdec:${WORKSTREAM_ID}:dec_missing`
+        })
+      },
+      {
+        title: 'Missing workstream on the right owner',
+        host: HOST,
+        item: passedItem({
+          hostId: ownerHost,
+          id: 'itm_missing_workstream',
+          kind: 'workstream-decision',
+          source: { kind: 'workstream-decision', id: DECISION_ID, workstreamId: 'ws_missing' },
+          title: 'Missing workstream on the right owner',
+          floor: null,
+          holdKey: `wsdec:ws_missing:${DECISION_ID}`
+        })
+      },
+      {
+        title: 'Pairing no longer present (watcher)',
+        host: 'paired host',
+        item: passedItem({
+          hostId: retiredHost,
+          id: 'itm_retired_pairing_watcher',
+          kind: 'heimdall-approval',
+          source: { kind: 'watcher', id: WATCHER_ID },
+          title: 'Pairing no longer present (watcher)',
+          floor: 'approval',
+          holdKey: `heimdall:${WATCHER_ID}:retired`
+        })
+      },
+      {
+        title: 'Same label, wrong owner (watcher)',
+        host: HOST,
+        item: passedItem({
+          hostId: bystanderHost,
+          id: 'itm_wrong_owner_watcher',
+          kind: 'heimdall-approval',
+          source: { kind: 'watcher', id: WATCHER_ID },
+          title: 'Same label, wrong owner (watcher)',
+          floor: 'approval',
+          holdKey: `heimdall:${WATCHER_ID}:review`
+        })
+      }
+    ]
+    passAvatarBatch(
+      activeProfileDirectory(await electronApp.evaluate(({ app }) => app.getPath('userData'))),
+      cases.map(({ item }) => item)
+    )
+    await page.evaluate(() => window.__store?.getState().setActiveView('terminal'))
+
+    const navigation = () =>
+      page.evaluate((workstreamId) => {
+        const state = window.__store?.getState()
+        return {
+          view: state?.activeView,
+          watcher: state?.heimdallSelectedTarget?.watcherId ?? null,
+          workstreamOwner: state?.workstreamOwnerEnvironmentById[workstreamId] ?? null
+        }
+      }, WORKSTREAM_ID)
+    for (const { title, host } of cases) {
+      const row = avatar.getByTestId('avatar-batch-item').filter({ hasText: title })
+      await expect(row).toBeVisible({ timeout: 45_000 })
+      await row.getByRole('button', { name: /^Open on / }).click()
+      await expect(row.getByText(`Could not open this item on ${host}.`)).toBeVisible({
+        timeout: 30_000
+      })
+      await expect(page.getByTestId('workstream-dashboard')).toBeHidden()
+      await expect(page.getByTestId('decision-detail-sheet')).toBeHidden()
+      expect(await navigation()).toEqual({ view: 'terminal', watcher: null, workstreamOwner: null })
+    }
+  } finally {
+    await bystander.dispose()
+    await owner.dispose()
   }
 })
