@@ -15,7 +15,11 @@ import {
   type RuntimeTerminalPathResolution
 } from '../../../../shared/runtime-file-contracts'
 import { HostFileRefusal, hostAbsentRefusal } from './host-file-refusal'
-import { hostSavesGrantedFiles } from '@/runtime/runtime-terminal-artifact-grant'
+import {
+  hostSavesGrantedFiles,
+  tryGrantInPlaceTerminalFile
+} from '@/runtime/runtime-terminal-artifact-grant'
+import { captureRuntimeEnvironmentRequestRevision } from '@/runtime/runtime-environment-revision'
 
 export type HostWorkspaceFile = {
   kind: 'host'
@@ -114,7 +118,8 @@ export function revealHostWorkspaceRoot(file: HostWorkspaceFile): void {
 export async function resolveHostWorkspaceFile(
   context: RuntimeFileOperationArgs,
   absolutePath: string,
-  terminalHandle?: string | null
+  terminalHandle?: string | null,
+  preferInPlaceText = false
 ): Promise<HostWorkspaceFile | HostGrantedFile | ClientLocalFile | null> {
   const environmentId = runtimeTargetEnvironmentId(context.target)
   if (
@@ -124,6 +129,9 @@ export async function resolveHostWorkspaceFile(
   ) {
     return null
   }
+  const expectedEnvironmentPairingRevision = preferInPlaceText
+    ? captureRuntimeEnvironmentRequestRevision(environmentId)
+    : undefined
   const resolved = await callHostRoute<RuntimeTerminalPathResolution>(
     hostRouteForAuthority({ endpoint: { kind: 'environment', environmentId }, at: 'local' }),
     'files.resolveTerminalPath',
@@ -163,6 +171,26 @@ export async function resolveHostWorkspaceFile(
   }
   if (!resolved.exists) {
     throw new HostFileRefusal(`File not found on its host: ${absolutePath}`)
+  }
+  if (
+    preferInPlaceText &&
+    !resolved.isDirectory &&
+    resolved.worktree !== context.worktreeId &&
+    resolved.openTarget?.kind === 'worktree-file' &&
+    resolved.openTarget.provider === 'local'
+  ) {
+    const grant = await tryGrantInPlaceTerminalFile(
+      {
+        target: { kind: 'environment', environmentId },
+        worktreeId: context.worktreeId,
+        absolutePath: resolved.absolutePath,
+        expectedEnvironmentPairingRevision
+      },
+      resolved
+    )
+    if (grant) {
+      return { kind: 'grant', isDirectory: false, ...grant }
+    }
   }
   const worktreePath = workspaceRootOf(resolved.absolutePath, relativePath)
   if (worktreePath === null) {

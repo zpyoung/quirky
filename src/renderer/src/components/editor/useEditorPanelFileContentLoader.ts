@@ -29,6 +29,7 @@ import type { RuntimeWorkspaceFileRoute } from '@/lib/runtime-workspace-file-rou
 import { editorTabFileAccess, isClientLocalReadOnlyTab } from '@/lib/local-file-access'
 import { grantRestoredHostFile } from './restored-host-file-grant'
 import { captureRuntimeEnvironmentRequestRevision } from '@/runtime/runtime-environment-revision'
+import { tryGrantInPlaceTerminalFile } from '@/runtime/runtime-terminal-artifact-grant'
 import { chatScratchFileAddress } from '@/runtime/runtime-chat-scratch-file-address'
 import { stampCleanTabDiskBaseline } from './editor-clean-tab-disk-baseline'
 import { applyEditorFileLoadFailure } from './editor-deleted-file-reload'
@@ -172,9 +173,26 @@ export function useEditorPanelFileContentLoader({
               restoredOpenFile,
               executionHostId
             )
-            if (route && route.worktreeId !== worktreeId) {
-              await reownRestoredFile(route, runtimeEnvironmentId ?? null)
-              return
+            if (route && route.worktreeId !== worktreeId && !readGrantId) {
+              if (readTarget.kind === 'environment' && worktreeId && !externalSshOwnerId) {
+                readGrantPairing = captureRuntimeEnvironmentRequestRevision(
+                  readTarget.environmentId
+                )
+                const grant = await tryGrantInPlaceTerminalFile({
+                  target: readTarget,
+                  worktreeId,
+                  absolutePath: filePath,
+                  expectedEnvironmentPairingRevision: readGrantPairing
+                })
+                if (grant?.absolutePath === filePath) {
+                  readGrantId = grant.grantId
+                  useAppStore.getState().setTerminalArtifactGrant(id, readGrantId)
+                }
+              }
+              if (!readGrantId) {
+                await reownRestoredFile(route, runtimeEnvironmentId ?? null)
+                return
+              }
             }
             if (
               runtimeEnvironmentId &&

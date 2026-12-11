@@ -84,6 +84,61 @@ describe('a paired-server link outside its own workspace', () => {
     )
   })
 
+  it.each([
+    { byteLength: 128, binary: false, inPlace: true },
+    { byteLength: 128, binary: true, inPlace: false },
+    { byteLength: 256 * 1024 + 1, binary: false, inPlace: false }
+  ])(
+    'routes a sibling terminal file by readable grant metadata: %j',
+    async ({ byteLength, binary, inPlace }) => {
+      const path = '/repo/src/index.ts'
+      hostAnswers({
+        worktree: 'wt-main',
+        relativePath: 'src/index.ts',
+        absolutePath: path,
+        exists: true,
+        isDirectory: false,
+        openTarget: {
+          kind: 'worktree-file',
+          provider: 'local',
+          relativePath: 'src/index.ts',
+          absolutePath: path
+        }
+      })
+      hostAnswers({
+        worktree: 'wt-feat',
+        relativePath: null,
+        absolutePath: path,
+        exists: true,
+        isDirectory: false,
+        openTarget: {
+          kind: 'absolute-file',
+          provider: 'local',
+          absolutePath: path,
+          grantId: 'grant-1',
+          byteLength,
+          binary
+        }
+      })
+
+      openDetectedFilePath(path, 3, null, featureWorktree)
+      await flushDoubleRaf()
+
+      expect(activateAndRevealWorkspace).toHaveBeenCalledExactlyOnceWith(
+        inPlace ? 'wt-feat' : 'wt-main',
+        { providesInitialSurface: true, executionHostId: 'runtime:env-1' }
+      )
+      expect(openFileMock).toHaveBeenCalledWith(
+        expect.objectContaining(
+          inPlace
+            ? { worktreeId: 'wt-feat', relativePath: path, terminalArtifactGrantId: 'grant-1' }
+            : { worktreeId: 'wt-main', relativePath: 'src/index.ts' }
+        ),
+        { forceContentReload: true }
+      )
+    }
+  )
+
   it('retains the host-resolved HTML owner when opening in another workspace', async () => {
     storeState.unifiedTabsByWorktree = {
       'wt-feat': [

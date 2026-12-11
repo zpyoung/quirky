@@ -6,6 +6,7 @@ import {
   STAGED_FILE_SAVE_RUNTIME_CAPABILITY,
   STAGED_FILE_UPLOAD_RUNTIME_CAPABILITY
 } from './staged-file-save'
+import { TERMINAL_PATH_IN_PLACE_FILES_RUNTIME_CAPABILITY } from './runtime-file-contracts'
 
 // Why: older runtimes strip mutation owner fields, so clients must fence writes before RPC.
 export const FILE_MUTATION_OWNERSHIP_RUNTIME_CAPABILITY = 'files.mutation-ownership.v1' as const
@@ -26,6 +27,7 @@ export const FILES_RUNTIME_CAPABILITIES = [
   'files.pathsExist',
   'files.resolve-terminal-path.cross-workspace.v1',
   'files.resolve-terminal-path.absolute-files.v1',
+  TERMINAL_PATH_IN_PLACE_FILES_RUNTIME_CAPABILITY,
   FILE_READ_DIR_PAGED_RUNTIME_CAPABILITY,
   FILE_WRITE_DISK_PRECONDITION_RUNTIME_CAPABILITY,
   FILE_WRITE_IDENTICAL_RUNTIME_CAPABILITY,

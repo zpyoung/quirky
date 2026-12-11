@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { realpath } from 'node:fs/promises'
 import type { FileHandle } from 'node:fs/promises'
 import type { RuntimeFileStatLike, TerminalFileGrant } from './file-grants'
+import { isBinaryBuffer } from '../../../../shared/binary-buffer'
 import {
   LOCAL_PREVIEWABLE_BINARY_MAX_BYTES,
   MOBILE_FILE_READ_MAX_BYTES
@@ -25,19 +26,23 @@ export async function readFileHandleBufferBounded(
 }
 
 /** Pin all returnable bytes; size-rejected files need no digest. */
-export async function localTerminalArtifactContentDigest(
+export async function localTerminalArtifactFingerprint(
   handle: FileHandle,
   size: number
-): Promise<string | null> {
+): Promise<{ contentDigest: string | null; byteLength: number; binary?: boolean }> {
   if (size > LOCAL_PREVIEWABLE_BINARY_MAX_BYTES) {
-    return null
+    return { contentDigest: null, byteLength: size }
   }
   // Why: hover probes mint grants for any path, so read only the file; procfs reports size 0 for real content.
   const buffer = await readFileHandleBufferBounded(
     handle,
     size === 0 ? LOCAL_PREVIEWABLE_BINARY_MAX_BYTES + 1 : size + 1
   )
-  return terminalArtifactContentDigest(buffer)
+  return {
+    contentDigest: terminalArtifactContentDigest(buffer),
+    byteLength: buffer.byteLength,
+    binary: isBinaryBuffer(buffer)
+  }
 }
 
 export function terminalArtifactContentDigest(buffer: Buffer): string {

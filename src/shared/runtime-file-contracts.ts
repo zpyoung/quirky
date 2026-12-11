@@ -62,6 +62,8 @@ export type RuntimeTerminalPathOpenTarget =
       absolutePath: string
       grantId: string
       readOnly?: true
+      byteLength?: number
+      binary?: boolean
     }
   | { kind: 'unsupported'; reason: string }
 
@@ -77,6 +79,11 @@ export const TERMINAL_PATH_CROSS_WORKSPACE_RUNTIME_CAPABILITY =
 // Why: older hosts grant a path outside their workspaces only to the terminal that printed it.
 export const TERMINAL_PATH_ABSOLUTE_FILES_RUNTIME_CAPABILITY =
   'files.resolve-terminal-path.absolute-files.v1' as const
+
+export const TERMINAL_PATH_IN_PLACE_FILES_RUNTIME_CAPABILITY =
+  'files.resolve-terminal-path.in-place-files.v1' as const
+export const SSH_OUTSIDE_WORKSPACE_UNSUPPORTED_MESSAGE =
+  "Files outside an SSH workspace can't be opened from another device yet."
 
 export type RuntimeTerminalPathResolution = {
   worktree: string

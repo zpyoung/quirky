@@ -56,7 +56,9 @@ describe('RuntimeFileCommands', () => {
         openTarget: {
           kind: 'absolute-file',
           provider: 'local',
-          absolutePath: canonicalPath
+          absolutePath: canonicalPath,
+          byteLength: 2,
+          binary: false
         }
       })
       expect(result.openTarget?.kind === 'absolute-file' ? result.openTarget.grantId : '').toMatch(
@@ -64,6 +66,15 @@ describe('RuntimeFileCommands', () => {
       )
       expect(resolveAuthorizedPathMock).not.toHaveBeenCalledWith(canonicalPath, expect.anything())
       expect(statMock).not.toHaveBeenCalled()
+    })
+
+    it('reports binary content even when the extension is a text type', async () => {
+      const artifactPath = await tempFile('report.txt', 'first\0second')
+      const { commands } = createRuntimeFileCommands({ path: '/repo' })
+
+      await expect(resolveTerminalArtifactPath(commands, artifactPath)).resolves.toMatchObject({
+        openTarget: { kind: 'absolute-file', byteLength: 12, binary: true }
+      })
     })
 
     // Why: a chat link or typed path carries no terminal; the caller's terminal access is the authority.

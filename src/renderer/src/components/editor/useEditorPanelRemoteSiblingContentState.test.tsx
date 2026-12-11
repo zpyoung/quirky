@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 
 import type * as migrateRestoredEditorFileOwnerModule from './migrate-restored-editor-file-owner'
+import type * as TerminalArtifactGrantModule from '@/runtime/runtime-terminal-artifact-grant'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -11,6 +12,8 @@ const mocks = vi.hoisted(() => ({
   readRuntimeFileContent: vi.fn(),
   findWorkspaceFileRoute: vi.fn(),
   migrateRestoredEditorFileOwner: vi.fn(),
+  tryGrantInPlaceTerminalFile: vi.fn(),
+  setTerminalArtifactGrant: vi.fn(),
   getState: vi.fn()
 }))
 
@@ -24,6 +27,10 @@ vi.mock('@/runtime/runtime-file-routing', () => ({
 }))
 vi.mock('@/runtime/runtime-file-read-client', () => ({
   readRuntimeFileContent: mocks.readRuntimeFileContent
+}))
+vi.mock('@/runtime/runtime-terminal-artifact-grant', async (importOriginal) => ({
+  ...(await importOriginal<typeof TerminalArtifactGrantModule>()),
+  tryGrantInPlaceTerminalFile: mocks.tryGrantInPlaceTerminalFile
 }))
 vi.mock('@/runtime/runtime-file-watch-client', () => ({ subscribeRuntimeFileChanges: vi.fn() }))
 
@@ -131,10 +138,14 @@ describe('remote sibling editor content routing', () => {
     mocks.findWorkspaceFileRoute.mockReturnValue(null)
     mocks.migrateRestoredEditorFileOwner.mockReset()
     mocks.migrateRestoredEditorFileOwner.mockResolvedValue({ ok: true, fileId: 'owned-file' })
+    mocks.tryGrantInPlaceTerminalFile.mockReset()
+    mocks.tryGrantInPlaceTerminalFile.mockResolvedValue(null)
+    mocks.setTerminalArtifactGrant.mockClear()
     mocks.getState.mockReset()
     mocks.getState.mockReturnValue({
       settings: { activeRuntimeEnvironmentId: 'runtime-1' },
       openFiles: [],
+      setTerminalArtifactGrant: mocks.setTerminalArtifactGrant,
       setLastKnownDiskSignature: vi.fn()
     })
     container = document.body.appendChild(document.createElement('div'))
@@ -195,6 +206,36 @@ describe('remote sibling editor content routing', () => {
       )
     )
     expect(mocks.readRuntimeFileContent).not.toHaveBeenCalled()
+  })
+
+  it('renews a small sibling text file in the tab that restored it', async () => {
+    const path = '/work/repo-b/docs/readme.md'
+    const activeFile = createOpenFile({
+      id: path,
+      filePath: path,
+      relativePath: path,
+      worktreeId: 'repo-a::/work/repo-a',
+      runtimeEnvironmentId: 'runtime-1'
+    })
+    mocks.findWorkspaceFileRoute.mockReturnValue({
+      worktreeId: 'repo-b::/work/repo-b',
+      relativePath: 'docs/readme.md',
+      executionHostId: 'runtime:runtime-1'
+    })
+    mocks.tryGrantInPlaceTerminalFile.mockResolvedValue({ absolutePath: path, grantId: 'grant-1' })
+    mocks.readRuntimeFileContent.mockResolvedValue({ content: '# readme', isBinary: false })
+
+    await act(async () => root?.render(<HookProbe activeFile={activeFile} />))
+
+    await vi.waitFor(() => expect(latestFileContents[activeFile.id]?.content).toBe('# readme'))
+    expect(mocks.migrateRestoredEditorFileOwner).not.toHaveBeenCalled()
+    expect(mocks.setTerminalArtifactGrant).toHaveBeenCalledWith(path, 'grant-1')
+    expect(mocks.readRuntimeFileContent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        worktreeId: activeFile.worktreeId,
+        terminalArtifactGrantId: 'grant-1'
+      })
+    )
   })
 
   it('reads a local file another workspace contains in place instead of moving its tab', async () => {

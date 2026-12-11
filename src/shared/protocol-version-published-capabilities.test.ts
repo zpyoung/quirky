@@ -95,6 +95,7 @@ const PUBLISHED_RUNTIME_CAPABILITIES = [
   'files.pathsExist',
   'files.resolve-terminal-path.absolute-files.v1',
   'files.resolve-terminal-path.cross-workspace.v1',
+  'files.resolve-terminal-path.in-place-files.v1',
   'folder-workspace.path-status.v1',
   'git.antigravity-configured-model.v1',
   'github.markPRReadyForReview',

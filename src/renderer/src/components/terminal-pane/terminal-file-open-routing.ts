@@ -164,7 +164,8 @@ export function openDetectedFilePath(
       const linkOwner = await resolveHostWorkspaceFile(
         fileContext,
         mappedFilePath,
-        deps.terminalHandle
+        deps.terminalHandle,
+        !openWithSystemDefault && !isHtmlFilePath(mappedFilePath)
       )
       if (linkOwner?.kind === 'grant') {
         hostGrant = hostGrantedEditorFields(linkOwner)

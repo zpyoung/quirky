@@ -4,13 +4,15 @@ import {
   LOCAL_READ_OPEN_FLAGS,
   NOT_A_REGULAR_FILE_MESSAGE
 } from '../../../ipc/filesystem/local-regular-file-read'
-import { localTerminalArtifactContentDigest } from './artifact-integrity'
+import { localTerminalArtifactFingerprint } from './artifact-integrity'
 import type { RuntimeFileStatLike } from './file-grants'
 
 /** Stat and content digest come from one handle to retain the existing swap protection. */
 export async function statLocalTerminalArtifact(absolutePath: string): Promise<{
   stats: RuntimeFileStatLike & { isDirectory: () => boolean }
   contentDigest: string | null
+  byteLength: number
+  binary?: boolean
 }> {
   await assertLocalTerminalArtifactPathStillCanonical(absolutePath)
   const handle = await open(absolutePath, LOCAL_READ_OPEN_FLAGS)
@@ -19,10 +21,9 @@ export async function statLocalTerminalArtifact(absolutePath: string): Promise<{
     if (!stats.isDirectory() && !stats.isFile()) {
       throw new Error(NOT_A_REGULAR_FILE_MESSAGE)
     }
-    const contentDigest = stats.isDirectory()
-      ? null
-      : await localTerminalArtifactContentDigest(handle, stats.size)
-    return { stats, contentDigest }
+    return stats.isDirectory()
+      ? { stats, contentDigest: null, byteLength: stats.size }
+      : { stats, ...(await localTerminalArtifactFingerprint(handle, stats.size)) }
   } finally {
     await handle.close()
   }
