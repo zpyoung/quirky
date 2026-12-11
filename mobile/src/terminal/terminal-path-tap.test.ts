@@ -40,7 +40,7 @@ describe('mobile printed terminal links', () => {
       { x: 3, y: 2 },
       12
     )
-    expect(link).toEqual({ kind: 'url', url: 'https://example.com' })
+    expect(link).toEqual({ kind: 'url', url: new URL('https://example.com').href })
   })
 
   it('does not treat the surrounding prose as a URL', () => {
