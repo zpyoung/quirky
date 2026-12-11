@@ -13,7 +13,10 @@ vi.mock('@/runtime/runtime-rpc-client', () => ({
   callRuntimeRpc: (...args: unknown[]) => mocks.callRuntimeRpc(...args)
 }))
 vi.mock('@/store', () => ({
-  useAppStore: (selector: (state: Record<string, unknown>) => unknown) => selector(mocks.state)
+  useAppStore: Object.assign(
+    (selector: (state: Record<string, unknown>) => unknown) => selector(mocks.state),
+    { getState: () => mocks.state }
+  )
 }))
 
 import { InAvatarChat, inboxItem } from '../avatar-test-fixtures'
@@ -34,7 +37,7 @@ const REMOTE_APPROVAL = inboxItem({
   id: 'itm_appr',
   kind: 'heimdall-approval',
   hostId: 'runtime:env-1',
-  source: { kind: 'watcher', id: 'pr-418' },
+  source: { kind: 'watcher', id: 'w_1' },
   holdKey: 'heimdall:w_1:e_1',
   floor: 'approval',
   originalText: 'Approve review fixes on PR #418?'
@@ -49,7 +52,16 @@ beforeEach(() => {
   mocks.callRuntimeRpc.mockReset()
   mocks.callRuntimeRpc.mockResolvedValue({ item: {} })
   Object.assign(mocks.state, {
-    runtimeEnvironments: [{ id: 'env-1', name: 'build-box' }],
+    runtimeEnvironments: [{ id: 'env-1', name: 'build-box', createdAt: 200 }],
+    heimdallFleet: {
+      entries: [
+        { target: { watcherId: 'w_1', connectionId: null, pairingRevision: null } },
+        { target: { watcherId: 'w_1', connectionId: 'env-1', pairingRevision: 100 } },
+        { target: { watcherId: 'w_1', connectionId: 'env-1', pairingRevision: 200 } }
+      ]
+    },
+    hydrateHeimdallFleet: vi.fn(async () => {}),
+    selectHeimdallWatcher: vi.fn(),
     repos: [],
     workstreamsById: {
       ws_1: {
@@ -79,7 +91,7 @@ afterEach(() => {
 })
 
 describe('AvatarBatchCard', () => {
-  it('chooses each item’s controls by kind and source host', () => {
+  it('chooses each item’s controls by kind and source host', async () => {
     render(
       <InAvatarChat refresh={vi.fn()}>
         <AvatarBatchCard
@@ -104,7 +116,13 @@ describe('AvatarBatchCard', () => {
     )
     expect(within(approval).queryByRole('button', { name: 'Approve' })).toBeNull()
     fireEvent.click(within(approval).getByRole('button', { name: 'Open on build-box' }))
-    expect(mocks.state.openHeimdallPage).toHaveBeenCalled()
+    await vi.waitFor(() => {
+      expect(mocks.state.selectHeimdallWatcher).toHaveBeenCalledWith({
+        watcherId: 'w_1',
+        connectionId: 'env-1',
+        pairingRevision: 200
+      })
+    })
 
     expect(
       within(loop)

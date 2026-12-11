@@ -8,6 +8,7 @@ import { readIpcErrorDetail } from '@/lib/ipc-error'
 import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
 import { useAppStore } from '@/store'
 import type { InboxItem } from '../../../../../shared/avatar/avatar-types'
+import { parseRoutableExecutionHostId } from '../../../../../shared/execution-host'
 import type { AskAnswers } from '../../../../../shared/fork-ask-question-tool/ask-answer-envelope'
 import {
   DecisionActionError,
@@ -98,33 +99,77 @@ function LocalAskCard({
 /** Opens a remote item's own screen, where its host takes your answer. */
 function OpenOnSourceButton({ item }: { item: InboxItem }): React.JSX.Element {
   const host = useAvatarHostName(item.hostId)
-  const openWorkstreamDashboard = useAppStore((state) => state.openWorkstreamDashboard)
-  const openDecisionDetail = useAppStore((state) => state.openDecisionDetail)
-  const openHeimdallPage = useAppStore((state) => state.openHeimdallPage)
-  const open = (): void => {
-    const workstreamId = item.source.workstreamId
-    if (item.kind === 'heimdall-approval' || workstreamId === undefined) {
-      openHeimdallPage()
-      return
+  const [opening, setOpening] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const open = async (): Promise<void> => {
+    const owner = parseRoutableExecutionHostId(item.hostId)
+    setOpening(true)
+    setError(null)
+    const opened =
+      owner?.kind === 'runtime' &&
+      (await openPairedItemSource(item, owner.environmentId).catch(() => false))
+    if (!opened) {
+      setError(
+        translate(
+          'components.avatar.blocks.sourceUnavailable',
+          'Could not open this item on {{host}}.',
+          { host }
+        )
+      )
     }
-    openWorkstreamDashboard(workstreamId)
-    if (item.kind === 'workstream-decision') {
-      openDecisionDetail(workstreamId, item.source.id)
-    }
+    setOpening(false)
   }
   return (
-    <Button
-      type="button"
-      variant="outline"
-      size="xs"
-      className="self-start"
-      data-testid="avatar-open-on-source"
-      onClick={open}
-    >
-      <ExternalLink aria-hidden="true" />
-      {translate('components.avatar.blocks.openOnHost', 'Open on {{host}}', { host })}
-    </Button>
+    <div className="flex flex-col items-start gap-1">
+      <Button
+        type="button"
+        variant="outline"
+        size="xs"
+        data-testid="avatar-open-on-source"
+        disabled={opening}
+        onClick={() => void open()}
+      >
+        <ExternalLink aria-hidden="true" />
+        {translate('components.avatar.blocks.openOnHost', 'Open on {{host}}', { host })}
+      </Button>
+      <DecisionActionError error={error} />
+    </div>
   )
+}
+
+async function openPairedItemSource(item: InboxItem, environmentId: string): Promise<boolean> {
+  const store = useAppStore.getState()
+  if (item.kind === 'heimdall-approval') {
+    await store.hydrateHeimdallFleet()
+    const fresh = useAppStore.getState()
+    const owner = fresh.runtimeEnvironments.find((candidate) => candidate.id === environmentId)
+    const target = fresh.heimdallFleet?.entries.find(
+      ({ target }) =>
+        target.connectionId === environmentId &&
+        target.watcherId === item.source.id &&
+        target.pairingRevision === (owner?.pairingRevision ?? owner?.createdAt)
+    )?.target
+    if (!target) {
+      return false
+    }
+    fresh.openHeimdallPage()
+    fresh.selectHeimdallWatcher(target)
+    return true
+  }
+  const id = item.source.workstreamId
+  const workstream = id === undefined ? null : await store.loadPairedWorkstream(environmentId, id)
+  if (
+    !workstream ||
+    (item.kind === 'workstream-decision' &&
+      !workstream.decisions?.some(({ id }) => id === item.source.id))
+  ) {
+    return false
+  }
+  store.openWorkstreamDashboard(workstream.id)
+  if (item.kind === 'workstream-decision') {
+    store.openDecisionDetail(workstream.id, item.source.id)
+  }
+  return true
 }
 
 function DecisionControls({

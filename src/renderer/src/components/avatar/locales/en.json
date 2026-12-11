@@ -91,6 +91,7 @@
           "stop": "Stop"
         },
         "openOnHost": "Open on {{host}}",
+        "sourceUnavailable": "Could not open this item on {{host}}.",
         "pairedHost": "paired host",
         "refreshed": "Avatar refreshed · {{time}}",
         "rule": {

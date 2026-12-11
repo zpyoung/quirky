@@ -84,6 +84,8 @@ export type WorkstreamsSlice = {
   hydratePipelines: () => Promise<void>
   /** Refetches one workstream from its owning host; archived ones leave the store. */
   applyWorkstream: (id: string) => Promise<void>
+  /** Loads a workstream from one known paired owner, never from another host with the same ID. */
+  loadPairedWorkstream: (environmentId: string, id: string) => Promise<Workstream | null>
   /**
    * Sends a mutation to the host that owns the workstream (a paired host or this one), then
    * refetches the record from that host. Rejects with the host's error.
@@ -478,6 +480,36 @@ export const createWorkstreamsSlice: StateCreator<AppState, [], [], WorkstreamsS
       } catch {
         // an id this host does not own (or cannot reach) leaves the store as it was
       }
+    },
+    loadPairedWorkstream: async (environmentId, id) => {
+      const environment = get().runtimeEnvironments.find(
+        (candidate) => candidate.id === environmentId
+      )
+      const conflicts = (): boolean =>
+        get().workstreamsById[id] !== undefined && ownerEnvironmentById.get(id) !== environmentId
+      if (!environment || conflicts()) {
+        return null
+      }
+      const fetched = await readRuntimeWorkstream(environmentId, id)
+      const current = get().runtimeEnvironments.find((candidate) => candidate.id === environmentId)
+      if (
+        !current ||
+        (current.pairingRevision ?? current.createdAt) !==
+          (environment.pairingRevision ?? environment.createdAt) ||
+        conflicts() ||
+        fetched.workstream.id !== id ||
+        fetched.workstream.archivedAt !== null
+      ) {
+        return null
+      }
+      markPushed(id)
+      ownerEnvironmentById.set(id, environmentId)
+      const before = get().workstreamsById
+      putWorkstream(set, fetched)
+      publishOwners()
+      rememberReplacedSessions(before, get().workstreamsById)
+      sweepOrchestratorTabs()
+      return fetched.workstream
     },
     runWorkstreamMutation: async (id, method, params) => {
       const result = await dispatchWorkstreamMutation(

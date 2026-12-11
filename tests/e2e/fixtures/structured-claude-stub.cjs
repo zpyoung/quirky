@@ -6,6 +6,10 @@ const { homedir } = require('node:os')
 const { dirname, join } = require('node:path')
 
 const [launchLog, ...args] = process.argv.slice(2)
+const avatarTools = args[0] === '--stub-avatar' ? ['mcp__quirky__quirky'] : []
+if (avatarTools.length > 0) {
+  args.shift()
+}
 const pausedTurnDir = args[0] === '--stub-paused-turn' ? dirname(launchLog) : null
 if (pausedTurnDir) {
   args.shift()
@@ -441,7 +445,7 @@ process.stdin.on('data', (chunk) => {
         uuid: randomUUID(),
         model: 'claude-fake',
         cwd: process.cwd(),
-        tools: [],
+        tools: avatarTools,
         mcp_servers: [],
         permissionMode: 'default',
         slash_commands: [],
