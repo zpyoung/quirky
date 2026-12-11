@@ -501,7 +501,7 @@ jobs:
       - name: Verify the production mobile page bundle
         run: pnpm run build:mobile-web
       - name: Install the pinned headless Chromium
-        run: pnpm exec playwright-core install --with-deps chromium
+        run: pnpm exec playwright-core install chromium
       - name: Verify the rendered atlas and recovery callers
         shell: bash
         run: |
