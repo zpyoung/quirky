@@ -26,7 +26,8 @@ on:
             e2e-types,
             lint-ratchets,
             oxlint-upgrade,
-            renderer-compiler
+            renderer-compiler,
+            mobile-ask-render
           ]
         default: contracts
 permissions:
@@ -35,6 +36,45 @@ concurrency:
   group: local-checks-${{ github.event.pull_request.number || github.ref }}${{ inputs.diagnostics && format('-{0}', inputs.diagnostics) || '' }}
   cancel-in-progress: true
 jobs:
+  mobile-ask-render:
+    if: inputs.diagnostics == 'mobile-ask-render'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      QUIRKY_MOBILE_WEB_APP_DEPS_REQUIRED: '1'
+      QUIRKY_MOBILE_ASK_SCREENSHOTS: ${{ runner.temp }}/mobile-ask-render
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: git rev-parse HEAD
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+          cache-dependency-path: |
+            pnpm-lock.yaml
+            mobile/pnpm-lock.yaml
+      - uses: ./.github/actions/install-mobile-dependencies
+      - run: pnpm run build:packages
+      - name: Verify the ask RPC owner and native-chat dock
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node
+          src/main/runtime/rpc/methods/fork-ask-question-tool/ask.test.ts
+      - name: Render and answer the mobile session ask in Chrome
+        run: |
+          export QUIRKY_MOBILE_WEB_RENDER_BROWSER="$(command -v google-chrome || command -v google-chrome-stable)"
+          "$QUIRKY_MOBILE_WEB_RENDER_BROWSER" --version
+          mkdir -p "$QUIRKY_MOBILE_ASK_SCREENSHOTS"
+          pnpm exec vitest run --config config/vitest.config.ts --project node \
+            config/scripts/mobile-web-app-session-render.test.mjs \
+            --testNamePattern '^the session route in a real browser reviews and submits all four mobile ask answers or one deliberate skip$'
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mobile-ask-render
+          path: ${{ runner.temp }}/mobile-ask-render/
+          if-no-files-found: error
+          retention-days: 7
+
   lock:
     if: (github.event_name == 'pull_request' && github.event.pull_request.draft != true) || inputs.diagnostics == 'contracts'
     runs-on: macos-15

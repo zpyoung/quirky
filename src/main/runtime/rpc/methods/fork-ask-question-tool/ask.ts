@@ -164,7 +164,8 @@ export const ASK_METHODS = [
           validation.spec,
           {
             paneKey: chatSessionId === null ? null : nativeChatAskPaneKey(chatSessionId),
-            worktreeId: orchestrationCaller.workspaceId
+            worktreeId: orchestrationCaller.workspaceId,
+            sourceSessionId
           },
           { requestId: params.requestId, timeoutMs: params.timeoutMs }
         )

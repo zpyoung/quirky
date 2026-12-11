@@ -14,6 +14,8 @@ import {
   readShellCsp,
   waitForRecordedRequests
 } from './mobile-web-app-render-harness.mjs'
+import { ASK_REGISTRY_RUNTIME_CAPABILITY } from '../../src/shared/fork-ask-question-tool/ask-question-capability'
+import { nativeChatAskPaneKey } from '../../src/shared/fork-ask-question-tool/native-chat-ask-pane'
 
 /**
  * The session route in a real browser, on the bundle the shell would serve, under its own header.
@@ -122,7 +124,7 @@ afterAll(async () => {
 })
 
 /** A page carrying every signal these cases read: uncaught errors, console errors, request paths. */
-async function openPage(route, replies = {}, { domStorageOff = false } = {}) {
+async function openPage(route, replies = {}, { domStorageOff = false, streams } = {}) {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
   if (domStorageOff) {
     // What the Android shell serves: DOM storage is off on its WebView, and a WebView with it off
@@ -144,6 +146,7 @@ async function openPage(route, replies = {}, { domStorageOff = false } = {}) {
     faultGrant,
     grants: [faultGrant, ...sessionGrants()],
     pageRoutes: PAGE_ROUTE_PATTERNS,
+    streams,
     replies
   })
   const errors = []
@@ -218,6 +221,65 @@ const BACK_LABEL = 'Back to worktrees'
 
 /** The header's live title, the tab snapshot and the terminal inventory. */
 const SESSION_MOUNT_READS = ['worktree.show', 'session.tabs.list', 'terminal.list']
+
+const NOTES = 'What should the synthetic release notes say?'
+const COUNT = 'How many jobs should the fixture run?'
+const PREVIEW = 'Include a preview?'
+const CHANNEL = 'Which synthetic channel?'
+const RELEASE_NOTE = 'Keep the synthetic release small.'
+const ASK_QUESTIONS = [
+  { id: 'notes', type: 'text', question: NOTES },
+  { id: 'jobs', type: 'number', question: COUNT, integer: true, min: 1, max: 9 },
+  { id: 'preview', type: 'confirm', question: PREVIEW },
+  { id: 'channel', type: 'select', question: CHANNEL, options: [{ value: 'team', label: 'Team' }] }
+]
+
+async function showAsk(page, askId, partial) {
+  const method = 'ask.subscribe'
+  const subscription = await page.waitForFunction(
+    (method) => globalThis.__quirkyRenderCheckSubscribes.find((one) => one.method === method),
+    method,
+    { timeout: 15_000 }
+  )
+  const { id } = await subscription.jsonValue()
+  const epoch = 'mobile-ask-render'
+  const event = {
+    askId,
+    seq: 1,
+    epoch,
+    worktreeId: WORKTREE,
+    paneKey: nativeChatAskPaneKey('claude_b1be51e6_793a_4ef0_b4e7_194df4aa7efa'),
+    origin: 'cli',
+    status: 'registered',
+    spec: { questions: ASK_QUESTIONS },
+    partial
+  }
+  await page.evaluate(
+    ([id, event]) => {
+      globalThis.__quirkyRenderCheckEmitEvent(id, { type: 'snapshot', event })
+      globalThis.__quirkyRenderCheckEmitEvent(id, {
+        type: 'watermark',
+        seq: event.seq,
+        epoch: event.epoch
+      })
+    },
+    [id, event]
+  )
+}
+
+const answerRequests = (page) =>
+  page.evaluate(() =>
+    globalThis.__quirkyRenderCheckRequests
+      .filter(({ method }) => method === 'ask.answer')
+      .map(({ params }) => params)
+  )
+
+async function captureAsk(page, filename) {
+  const directory = process.env.QUIRKY_MOBILE_ASK_SCREENSHOTS
+  if (directory) {
+    await page.screenshot({ path: join(directory, filename) })
+  }
+}
 
 describeRender(
   'the session route in a real browser',
@@ -353,6 +415,135 @@ describeRender(
       expect(JSON.stringify(requests)).toContain(WORKTREE)
       await opened.page.close()
     }, 120_000)
+
+    it('reviews and submits all four mobile ask answers or one deliberate skip', async () => {
+      for (const deliberateSkip of [false, true]) {
+        const { page, errors, requestedHosts } = await openRoute(
+          SESSION_ROUTE,
+          'Terminal',
+          {
+            'status.get': {
+              protocolVersion: 9,
+              minCompatibleMobileVersion: 1,
+              appVersion: '2026.1211.0',
+              capabilities: [ASK_REGISTRY_RUNTIME_CAPABILITY]
+            },
+            'ask.updatePartial': { ok: true },
+            'ask.answer': { committed: true }
+          },
+          { streams: ['ask.subscribe'] }
+        )
+        try {
+          const askId = deliberateSkip ? 'ask_mobile_skip' : 'ask_mobile_complete'
+          await showAsk(page, askId, {})
+          const notes = page.getByPlaceholder('Type your answer', { exact: true })
+          const jobs = page.getByPlaceholder('Whole number', { exact: true })
+          const submit = page.getByRole('button', { name: 'Submit', exact: true })
+          const preview = page.getByRole('radio', { name: 'No', exact: true })
+          const channel = page.getByRole('radio', { name: 'Team', exact: true })
+          const review = page
+            .getByRole('dialog')
+            .filter({ hasText: 'Submit with unanswered questions?' })
+          await notes.click()
+          await page.keyboard.insertText(RELEASE_NOTE)
+          if (!deliberateSkip) {
+            await submit.press('Enter')
+            await review.waitFor({ state: 'visible' })
+            expect(await review.innerText()).toContain(`• ${COUNT}\n• ${PREVIEW}\n• ${CHANNEL}`)
+            await page.waitForFunction(() =>
+              Boolean(document.activeElement?.closest('[role="dialog"]'))
+            )
+            const requests = await waitForRecordedRequests(page, ['ask.updatePartial'])
+            expect(requests.find(({ method }) => method === 'ask.updatePartial')?.params).toEqual({
+              askId,
+              partial: { notes: { draft: RELEASE_NOTE } }
+            })
+            expect(await answerRequests(page)).toEqual([])
+            await page.keyboard.press('Escape')
+            await review.waitFor({ state: 'hidden' })
+            await submit.and(page.locator(':focus')).waitFor()
+            expect(await notes.inputValue()).toBe(RELEASE_NOTE)
+
+            await notes.focus()
+            await page.keyboard.press('Tab')
+            await jobs.and(page.locator(':focus')).waitFor()
+            await page.keyboard.insertText('10')
+            await submit.press('Enter')
+            await page.getByText('Enter a number of at most 9.', { exact: true }).waitFor()
+            expect(await review.count()).toBe(0)
+            expect(await answerRequests(page)).toEqual([])
+            await jobs.fill('3')
+          }
+          await preview.click()
+          await channel.press('Space')
+
+          const expectedPartial = {
+            notes: { draft: RELEASE_NOTE },
+            ...(deliberateSkip ? {} : { jobs: { draft: '3' } }),
+            preview: { confirm: false },
+            channel: { selected: ['team'] }
+          }
+          const latestDraft = () =>
+            page.evaluate(
+              () =>
+                globalThis.__quirkyRenderCheckRequests.findLast(
+                  ({ method }) => method === 'ask.updatePartial'
+                )?.params
+            )
+          await expect
+            .poll(latestDraft, { timeout: 10_000 })
+            .toEqual({ askId, partial: expectedPartial })
+          const draftSentToOwner = await latestDraft()
+          await page.reload()
+          await showAsk(page, askId, draftSentToOwner.partial)
+          expect(await notes.inputValue()).toBe(RELEASE_NOTE)
+          expect(await jobs.inputValue()).toBe(deliberateSkip ? '' : '3')
+          expect(await preview.getAttribute('aria-checked')).toBe('true')
+          expect(await channel.getAttribute('aria-checked')).toBe('true')
+
+          if (deliberateSkip) {
+            await submit.click()
+            await review.waitFor({ state: 'visible' })
+            expect(await review.innerText()).toContain(
+              `These questions will be skipped:\n\n• ${COUNT}`
+            )
+            expect(await review.innerText()).not.toContain(PREVIEW)
+            expect(await review.innerText()).not.toContain(CHANNEL)
+            await review.getByText('Keep editing', { exact: true }).click()
+            await review.waitFor({ state: 'hidden' })
+            expect(await answerRequests(page)).toEqual([])
+            await submit.click()
+            const confirm = review.getByText('Submit and skip', { exact: true })
+            await confirm.click({ trial: true })
+            await captureAsk(page, 'mobile-ask-skip-review.png')
+            await confirm.click()
+          } else {
+            await captureAsk(page, 'mobile-ask-four-answers.png')
+            await submit.press('Enter')
+          }
+
+          await waitForRecordedRequests(page, ['ask.answer'])
+          const answers = await answerRequests(page)
+          expect(answers).toEqual([
+            {
+              askId,
+              answers: {
+                notes: { value: RELEASE_NOTE, source: 'input' },
+                ...(deliberateSkip ? {} : { jobs: { value: 3, source: 'input' } }),
+                preview: { value: false, source: 'input' },
+                channel: { value: 'team', label: 'Team', source: 'option' }
+              },
+              skipped: deliberateSkip ? ['jobs'] : []
+            }
+          ])
+          expect(errors).toEqual([])
+          expect(requestedHosts.filter((host) => host !== new URL(origin).host)).toEqual([])
+          console.log(`Mobile ask bridge: ${JSON.stringify(answers[0])}`)
+        } finally {
+          await page.close()
+        }
+      }
+    }, 180_000)
   },
   600_000
 )
