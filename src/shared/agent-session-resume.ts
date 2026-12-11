@@ -39,6 +39,17 @@ export type AgentProviderSessionKey = 'session_id' | 'conversation_id'
 
 export type SavedTerminalResumeRefusal = 'conflict' | 'unknown'
 
+export const SAVED_TERMINAL_RESUME_REFUSED = 'terminal_saved_resume_refused:'
+
+export function readSavedTerminalResumeRefusal(
+  message: string
+): SavedTerminalResumeRefusal | undefined {
+  if (message === `${SAVED_TERMINAL_RESUME_REFUSED}conflict`) {
+    return 'conflict'
+  }
+  return message === `${SAVED_TERMINAL_RESUME_REFUSED}unknown` ? 'unknown' : undefined
+}
+
 export const SHELL_WITHOUT_SAVED_RESUME = {
   command: undefined,
   launchAgent: undefined,

@@ -1,7 +1,8 @@
 import { isNativeWindowsLocalPtySpawn } from '../../../runtime/terminal-model-query-authority'
 import { isRestoreSpawnIntent } from '../../../../shared/host-spawn-admission'
 import { SHELL_WITHOUT_SAVED_RESUME } from '../../../../shared/agent-session-resume'
-import { resolvePtySpawnHostEnv, SAVED_RESUME_STARTUP_ENV_KEYS } from '../spawn-host-env'
+import { SAVED_RESUME_STARTUP_ENV_KEYS } from '../../../../shared/setup-agent-sequencing'
+import { resolvePtySpawnHostEnv } from '../spawn-host-env'
 import type { PtyIpcSpawnState } from './spawn-state'
 
 export async function assemblePtyIpcSpawnCodexEnv(ctx: PtyIpcSpawnState): Promise<void> {

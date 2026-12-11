@@ -9,7 +9,7 @@ import { isAiVaultAgent } from '../../../shared/ai-vault-types'
 import { getAppEnvironment } from '../../../shared/app-environment'
 import type { GlobalSettings } from '../../../shared/global-settings-types'
 import { stampRuntimeSourceEnv } from '../../../shared/runtime-source-env'
-import { SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV } from '../../../shared/setup-agent-sequencing'
+import { SAVED_RESUME_STARTUP_ENV_KEYS } from '../../../shared/setup-agent-sequencing'
 import type { TuiAgent } from '../../../shared/tui-agent'
 import { isTuiAgent } from '../../../shared/tui-agent-config'
 import { getSavedTerminalResumeRefusal } from '../../ai-vault/structured-session-ownership'
@@ -57,11 +57,6 @@ export type PtySpawnCodexResumeDeps = {
     launch: CodexResumeLaunch
   ) => T
 }
-
-export const SAVED_RESUME_STARTUP_ENV_KEYS = [
-  SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV,
-  'QUIRKY_AGENT_LAUNCH_TOKEN'
-] as const
 
 export type PtySpawnHostEnv = {
   codexResumeLaunch: CodexResumeLaunch

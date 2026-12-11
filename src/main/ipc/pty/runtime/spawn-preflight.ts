@@ -18,7 +18,8 @@ import { resolvePathEnvKey } from '../../../pty/windows-path-segment-merge'
 import type { RuntimePtySpawnState } from './spawn-state'
 import { resolvePtySpawnStartupTarget } from '../spawn-startup-target'
 import { SHELL_WITHOUT_SAVED_RESUME } from '../../../../shared/agent-session-resume'
-import { resolvePtySpawnHostEnv, SAVED_RESUME_STARTUP_ENV_KEYS } from '../spawn-host-env'
+import { SAVED_RESUME_STARTUP_ENV_KEYS } from '../../../../shared/setup-agent-sequencing'
+import { resolvePtySpawnHostEnv } from '../spawn-host-env'
 import { ptySpawnPaneFromIds, stampPtySpawnPaneEnv } from '../spawn-pane-env'
 import { getConnectionExecutionHostId } from '../../../../shared/execution-host'
 import {
@@ -145,7 +146,9 @@ export async function prepareRuntimePtySpawn(
     mintedSessionId: ctx.requestedSessionId === undefined,
     resumeOnSelectedAccount: false,
     checkSavedResume:
-      !args.connectionId && !args.agentSessionEnsure && isRestoreSpawnIntent(args.spawnIntent),
+      !args.connectionId &&
+      args.commandDelivery !== 'renderer' &&
+      isRestoreSpawnIntent(args.spawnIntent),
     hostOwnedFreshLaunch:
       Boolean(args.launchRuntime) &&
       !args.connectionId &&
@@ -158,7 +161,7 @@ export async function prepareRuntimePtySpawn(
     deps: ctx.deps
   })
   ctx.savedResumeRefusal = hostEnv.savedResumeRefusal
-  if (ctx.savedResumeRefusal) {
+  if (ctx.savedResumeRefusal && !args.agentSessionEnsure) {
     ctx.args = {
       ...args,
       ...SHELL_WITHOUT_SAVED_RESUME,

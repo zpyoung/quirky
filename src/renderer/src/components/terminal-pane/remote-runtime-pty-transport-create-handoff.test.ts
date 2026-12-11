@@ -3,6 +3,7 @@ import {
   createRemoteRuntimeTransportMocks,
   type MultiplexSubscriptionCallbacks
 } from './remote-runtime-pty-transport-test-harness'
+import { SAVED_TERMINAL_RESUME_REFUSED } from '../../../../shared/agent-session-resume'
 
 let subscriptionCallbacks: MultiplexSubscriptionCallbacks = null
 let resolvedPaneHandle = 'terminal-1'
@@ -318,6 +319,58 @@ describe('createRemoteRuntimePtyTransport', () => {
         })
       })
     )
+  })
+
+  it('creates a plain remote shell only after the host definitively refuses the saved resume', async () => {
+    runtimeCall.mockImplementation(async (args: { method?: string }) => {
+      if (args.method === 'status.get') {
+        return {
+          ok: true,
+          result: {
+            runtimeProtocolVersion: 3,
+            minCompatibleRuntimeClientVersion: 2,
+            capabilities: ['agent-session.host-authority.v1', 'terminal.spawn-intent.v1']
+          }
+        }
+      }
+      if (args.method === 'terminal.ensureAgentSession') {
+        return {
+          ok: false,
+          error: { code: 'runtime_error', message: `${SAVED_TERMINAL_RESUME_REFUSED}conflict` }
+        }
+      }
+      return { ok: true, result: { terminal: { handle: 'terminal-shell' } } }
+    })
+    // Load after the harness installs its runtime transport mocks.
+    const { createRemoteRuntimePtyTransport } = await import('./remote-runtime-pty-transport')
+    const transport = createRemoteRuntimePtyTransport('env-1', {
+      worktreeId: 'wt-1',
+      tabId: 'tab-1',
+      leafId: 'pane:1',
+      command: 'fixture resume',
+      launchAgent: 'codex',
+      resumeProviderSession: { key: 'session_id', id: 'session-1' }
+    })
+    try {
+      await expect(
+        transport.connect({ url: '', callbacks: {}, resumeSpawnIntent: 'automatic-restore' })
+      ).resolves.toMatchObject({ savedResumeRefusal: 'conflict', agentResumeUnavailable: true })
+      const creates = runtimeCall.mock.calls
+        .map(([args]) => args)
+        .filter(
+          ({ method }) => method === 'terminal.ensureAgentSession' || method === 'terminal.create'
+        )
+      expect(creates.map(({ method }) => method)).toEqual([
+        'terminal.ensureAgentSession',
+        'terminal.create'
+      ])
+      expect(creates[1].params).toMatchObject({
+        command: undefined,
+        resumeProviderSession: undefined
+      })
+    } finally {
+      transport.destroy?.()
+    }
   })
 
   it('uses connect-time agent identity while the remote host builds the launch', async () => {

@@ -1,4 +1,5 @@
 import type { PtySpawnResult } from '../../../providers/pty-provider-contract'
+import { SAVED_TERMINAL_RESUME_REFUSED } from '../../../../shared/agent-session-resume'
 import { spawnWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
 import { ptyIncarnationById } from '../provider/ownership-state'
 import { tryGetProviderForPty } from '../provider/registry'
@@ -115,6 +116,10 @@ export async function executeRuntimePtySpawn(ctx: RuntimePtySpawnState): Promise
         surface: args.agentSessionEnsure.surface,
         spawn: async () => {
           assertClientStillConnected()
+          // Existing owners may still be adopted; only a new writer is refused.
+          if (ctx.savedResumeRefusal) {
+            throw new Error(`${SAVED_TERMINAL_RESUME_REFUSED}${ctx.savedResumeRefusal}`)
+          }
           providerResult = await ctx.provider.spawn(ctx.spawnOptions)
           ctx.rejectedRegistrationCandidate = providerResult
           // Why: a successful lower-owner return proves physical work committed even if admission sees an early exit.

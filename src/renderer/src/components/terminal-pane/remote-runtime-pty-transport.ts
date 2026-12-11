@@ -3,6 +3,11 @@ import {
   readTerminalSpawnDeferral,
   type RestoreSpawnIntent
 } from '../../../../shared/host-spawn-admission'
+import {
+  readSavedTerminalResumeRefusal,
+  SHELL_WITHOUT_SAVED_RESUME
+} from '../../../../shared/agent-session-resume'
+import { SAVED_RESUME_STARTUP_ENV_KEYS } from '../../../../shared/setup-agent-sequencing'
 import { remoteRestoreSpawnIntentParams } from '../../runtime/remote-restore-spawn-intent'
 import { createAgentSessionKeyboardOptions } from '@/runtime/agent-session-keyboard-capability'
 import { agentProviderSessionForHostEnsure } from '@/runtime/agent-session-ensure-provider-session'
@@ -3487,7 +3492,7 @@ export function createRemoteRuntimePtyTransport(
         presentation: 'background' as const,
         ...(activate === true ? { activate: true } : {})
       }
-      const legacyCreate = () =>
+      const createLegacyTerminal = (params: typeof legacyCreateParams) =>
         createWithUnknownOutcomeRecovery(
           'terminal',
           (timeoutMs, reconcileExisting) =>
@@ -3495,7 +3500,7 @@ export function createRemoteRuntimePtyTransport(
               createEnvironmentId,
               'terminal.create',
               {
-                ...legacyCreateParams,
+                ...params,
                 ...(reconcileExisting ? { reconcileExisting: true } : {})
               },
               timeoutMs
@@ -3503,6 +3508,7 @@ export function createRemoteRuntimePtyTransport(
           createEnvironmentId,
           connectLifecycleEpoch
         )
+      const legacyCreate = () => createLegacyTerminal(legacyCreateParams)
       const hostAuthorityCreate = async () => {
         const keyboardOptions = await agentKeyboardOptions(createEnvironmentId)
         const ensureProviderSession = resumeProviderSessionToSend
@@ -3565,18 +3571,46 @@ export function createRemoteRuntimePtyTransport(
       const resumeHostAuthorityCapability = resumeProviderSessionToSend
         ? agentResumeHostAuthorityCapability(launchAgentToSend)
         : undefined
-      const created = launchAgentToSend
-        ? agentSessionRequiresHostAuthorityReplay
-          ? await hostAuthorityCreate()
-          : await runRemoteAgentSessionLaunch<RemoteAgentSessionLaunchResult | null>({
-              environmentId: createEnvironmentId,
-              hostAuthority: hostAuthorityCreate,
-              ...(resumeHostAuthorityCapability
-                ? { hostAuthorityCapability: resumeHostAuthorityCapability }
-                : {}),
-              legacy: legacyCreate
-            })
-        : await legacyCreate()
+      let created: RemoteAgentSessionLaunchResult | null
+      try {
+        created = launchAgentToSend
+          ? agentSessionRequiresHostAuthorityReplay
+            ? await hostAuthorityCreate()
+            : await runRemoteAgentSessionLaunch<RemoteAgentSessionLaunchResult | null>({
+                environmentId: createEnvironmentId,
+                hostAuthority: hostAuthorityCreate,
+                ...(resumeHostAuthorityCapability
+                  ? { hostAuthorityCapability: resumeHostAuthorityCapability }
+                  : {}),
+                legacy: legacyCreate
+              })
+          : await legacyCreate()
+      } catch (error) {
+        const savedResumeRefusal =
+          restoreSpawnIntent &&
+          error instanceof RuntimeRpcCallError &&
+          error.code === 'runtime_error'
+            ? readSavedTerminalResumeRefusal(error.message)
+            : undefined
+        if (!savedResumeRefusal) {
+          throw error
+        }
+        if (
+          destroyed ||
+          lifecycleEpoch !== connectLifecycleEpoch ||
+          options.shouldContinue?.() === false
+        ) {
+          return
+        }
+        // The ensure refusal proves it never forked. A plain shell cannot replay its resume.
+        const shell = await createLegacyTerminal({
+          ...legacyCreateParams,
+          ...SHELL_WITHOUT_SAVED_RESUME,
+          env: undefined,
+          envToDelete: [...(envToDeleteToSend ?? []), ...SAVED_RESUME_STARTUP_ENV_KEYS]
+        })
+        created = shell ? { ...shell, terminal: { ...shell.terminal, savedResumeRefusal } } : null
+      }
       if (!created) {
         if (!destroyed && lifecycleEpoch === connectLifecycleEpoch) {
           connecting = false
