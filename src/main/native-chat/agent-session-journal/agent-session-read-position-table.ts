@@ -47,6 +47,15 @@ function decode(row: unknown): AgentSessionReadPosition | null {
   }
 }
 
+function isMissingReadPositionTable(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    'code' in error &&
+    error.code === 'ERR_SQLITE_ERROR' &&
+    error.message.startsWith(`no such table: ${AGENT_SESSION_READ_POSITION_TABLE}`)
+  )
+}
+
 type ReadPositionDatabase = Pick<JournalHostDatabase, 'readOnly' | 'db' | 'transaction'>
 
 export class AgentSessionReadPositionTable implements AgentSessionReadPositionStore {
@@ -60,9 +69,12 @@ export class AgentSessionReadPositionTable implements AgentSessionReadPositionSt
   read(owner: string, sessionId: string): AgentSessionReadPosition | null {
     try {
       return this.select(this.database.db, owner, sessionId)
-    } catch {
-      // A database a newer Quirky wrote opens read-only and may predate nothing; it has no table.
-      return null
+    } catch (error) {
+      // a database a newer Quirky wrote opens read-only, unmigrated, and may lack the table
+      if (isMissingReadPositionTable(error)) {
+        return null
+      }
+      throw error
     }
   }
 

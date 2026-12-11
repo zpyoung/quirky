@@ -6,6 +6,7 @@ import type { AgentSessionReadPosition } from '../../../shared/agent-session-rea
 import { openTestAgentSessionRecordStore } from '../../runtime/agent-session-record-store-test-harness'
 import {
   AGENT_SESSION_READ_POSITION_OWNER as OWNER,
+  AGENT_SESSION_READ_POSITION_TABLE,
   AgentSessionReadPositionTable
 } from './agent-session-read-position-table'
 import {
@@ -58,5 +59,19 @@ describe('AgentSessionReadPositionTable', () => {
     await (await openTestAgentSessionRecordStore(directory)).purgeConversation('s1')
     expect(table.read(OWNER, 's1')).toBeNull()
     expect(table.read(OWNER, 's2')).toEqual(at('r5', 5))
+  })
+
+  it('reads a database without the table as nothing stored', () => {
+    const database = openTestJournalHostDatabase(stateDirectory())
+    database.db.exec(`DROP TABLE ${AGENT_SESSION_READ_POSITION_TABLE}`)
+    expect(new AgentSessionReadPositionTable(() => database).read(OWNER, 's1')).toBeNull()
+  })
+
+  it('surfaces a failed read instead of reporting nothing stored', () => {
+    const database = openTestJournalHostDatabase(stateDirectory())
+    const table = new AgentSessionReadPositionTable(() => database)
+    table.advance(OWNER, 's1', at('r2', 2))
+    database.close()
+    expect(() => table.read(OWNER, 's1')).toThrow(/closed/)
   })
 })
