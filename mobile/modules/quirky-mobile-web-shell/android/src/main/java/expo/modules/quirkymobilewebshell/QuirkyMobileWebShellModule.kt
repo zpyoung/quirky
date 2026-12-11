@@ -12,8 +12,14 @@ import expo.modules.kotlin.modules.ModuleDefinition
 import java.io.File
 
 class QuirkyMobileWebShellModule : Module() {
+  private val spare = MobileWebShellSpare()
+
   override fun definition() = ModuleDefinition {
     Name("QuirkyMobileWebShell")
+
+    OnActivityEntersBackground { spare.clearOnMain() }
+    OnActivityDestroys { spare.clearOnMain() }
+    OnDestroy { spare.clearOnMain() }
 
     Function("generationStoreDirectory") {
       val context = appContext.reactContext ?: throw Exceptions.ReactContextLost()
@@ -91,8 +97,13 @@ class QuirkyMobileWebShellModule : Module() {
         view.postBridgeMessage(json)
       }
 
+      AsyncFunction("prewarmNextPage") { view: QuirkyMobileWebShellView ->
+        appContext.currentActivity?.let { view.prewarmNextPage(spare, it) }
+        Unit
+      }
+
       OnViewDidUpdateProps { view: QuirkyMobileWebShellView ->
-        view.propsDidUpdate()
+        view.propsDidUpdate(spare, appContext.currentActivity)
       }
 
       OnViewDestroys { view: QuirkyMobileWebShellView ->

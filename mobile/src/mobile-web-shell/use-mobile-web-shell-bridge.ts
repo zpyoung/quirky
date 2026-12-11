@@ -71,6 +71,7 @@ export type MobileWebShellBridgeView = {
    */
   readonly sendBack: () => boolean
   readonly sendAppInactive: () => void
+  readonly prewarmNextPage: () => void
 }
 
 /** Everything one render of the screen hands the bridge. Named rather than inline because the host
@@ -142,8 +143,8 @@ export type MobileWebShellBridgeArgs = {
  * Wires B4's session to one bridge host: the session the reducer put on screen owns the channel,
  * and nothing here mints, retries or decides anything.
  *
- * The session id is B4's — a remount is a new one, which is what makes a dead page's frames fail
- * the native origin check rather than reach a live client.
+ * A remount gets a new bridge session id and its own document. The document keeps its private
+ * origin for its lifetime, whether it was started by the mount or adopted from a detached spare.
  */
 export function useMobileWebShellBridge(args: MobileWebShellBridgeArgs): MobileWebShellBridgeView {
   const { client, clientId } = useHostClient(args.hostId)
@@ -289,6 +290,13 @@ export function useMobileWebShellBridge(args: MobileWebShellBridgeArgs): MobileW
       },
       [sessionId]
     ),
+    prewarmNextPage: useCallback(() => {
+      const mounted = viewRef.current
+      if (mounted !== null && mounted.sessionId === sessionId) {
+        // Older native binaries omit this method; prewarming is never needed to open a page.
+        void mounted.handle.prewarmNextPage?.().catch(() => undefined)
+      }
+    }, [sessionId]),
     onBridgeMessage: useCallback(
       (event: MobileWebShellBridgeMessageEvent) => {
         const mounted = hostRef.current

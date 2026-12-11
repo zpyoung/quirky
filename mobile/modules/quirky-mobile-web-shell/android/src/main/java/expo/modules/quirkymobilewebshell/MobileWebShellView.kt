@@ -5,8 +5,11 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.os.Message
 import android.view.View
+import android.view.ViewGroup
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
@@ -28,6 +31,7 @@ import expo.modules.kotlin.exception.CodedException
 import expo.modules.kotlin.viewevent.EventDispatcher
 import expo.modules.kotlin.views.ExpoView
 import java.io.ByteArrayInputStream
+import org.json.JSONObject
 
 /**
  * What the interceptor is currently allowed to answer. One immutable value, because the map and the
@@ -52,25 +56,8 @@ internal class QuirkyMobileWebShellView(
   private var generationDirectory = ""
   private var sessionId = ""
   private var bridgeEnabled = false
-  private var bridgeInstalled = false
-  private val bridgeGate = MobileWebShellBridgeGate()
-  // Chromium hands a reply proxy to the listener, so native cannot speak first. The envelope has
-  // the page send `ready` before anything is delivered, so there is nothing to speak first about.
-  // Volatile for the same reason as `documentFailed`: `reportDocumentFailure` drops the proxy from
-  // whichever thread `shouldInterceptRequest` ran on, and the listener reads it on the UI thread.
-  @Volatile private var replyProxy: JavaScriptReplyProxy? = null
   private var applied: MobileWebShellAppliedProps? = null
-  private val loadState = MobileWebShellLoadStateMachine()
-  // Written on the main thread, read from onPageStarted/onPageFinished, which Chromium runs after
-  // the failure that hid the view; `shouldInterceptRequest` also runs off the main thread.
-  @Volatile private var documentFailed = false
-  @Volatile private var served: MobileWebShellServed? = null
-  private var blocker: ScriptHandler? = null
-  private var webView: WebView? = createWebView()
-
-  init {
-    addView(webView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
-  }
+  private var document: MobileWebShellDocument? = null
 
   fun setGenerationDirectory(value: String) {
     generationDirectory = value
@@ -84,28 +71,95 @@ internal class QuirkyMobileWebShellView(
     bridgeEnabled = value
   }
 
-  /**
-   * Props arrive in no defined order, so neither setter starts anything; this does, once both are
-   * in. A repeat of the same triple is not a retry: a retry is a remount under a new React key.
-   */
-  fun propsDidUpdate() {
+  fun propsDidUpdate(spare: MobileWebShellSpare, activity: Context?) {
     val next = MobileWebShellAppliedProps(generationDirectory, sessionId, bridgeEnabled)
     if (applied?.matches(next) == true) return
     applied = next
-    documentFailed = false
-    loadState.reset()
-    val view = webView
-    if (view == null) {
-      // onRenderProcessGone destroyed it. Recovery is a remount, so a new prop pair on the corpse
-      // is still a failure, and one that says so beats one that goes quiet forever.
-      emit(loadState.failed(MobileWebShellFailureReason.RENDER_PROCESS_GONE))
-      return
+    destroyWebView()
+    val adopted = if (bridgeEnabled && mobileWebShellOrigin(sessionId) != null) {
+      spare.take(generationDirectory, activity)
+    } else {
+      null
     }
-    view.stopLoading()
+    val current = adopted ?: MobileWebShellDocument(context, sessionId, bridgeEnabled)
+    document = current
+    current.attach(this, { onLoadState(it.toPayload()) }, { onBridgeMessage(mapOf("json" to it)) }) {
+      onExternalNavigation(mapOf("url" to it))
+    }
+    if (adopted == null) current.load(generationDirectory)
+  }
+
+  fun prewarmNextPage(spare: MobileWebShellSpare, activity: Context) {
+    if (isAttachedToWindow && document?.canAdopt == true && bridgeEnabled) {
+      spare.prewarm(generationDirectory, activity)
+    }
+  }
+
+  fun postBridgeMessage(json: String) {
+    val current = document ?: throw MobileWebShellBridgeUnavailableException()
+    current.postBridgeMessage(json)
+  }
+
+  fun destroyWebView() {
+    val current = document
+    document = null
+    current?.destroy()
+  }
+}
+
+@SuppressLint("SetJavaScriptEnabled")
+internal class MobileWebShellDocument(
+  private val context: Context,
+  private val originId: String,
+  private val bridgeEnabled: Boolean
+) {
+  private var bridgeInstalled = false
+  private val bridgeGate = MobileWebShellBridgeGate()
+  @Volatile private var replyProxy: JavaScriptReplyProxy? = null
+  private val loadState = MobileWebShellLoadStateMachine()
+  @Volatile private var documentFailed = false
+  @Volatile private var served: MobileWebShellServed? = null
+  private var blocker: ScriptHandler? = null
+  private var webView: WebView? = createWebView()
+  private val main = Handler(Looper.getMainLooper())
+  private var onLoadState: ((MobileWebShellLoadEmission) -> Unit)? = null
+  private var onBridgeMessage: ((String) -> Unit)? = null
+  private var onExternalNavigation: ((String) -> Unit)? = null
+  private var latestLoadState: MobileWebShellLoadEmission? = null
+  private var pendingReady: String? = null
+  private var onPrepared: ((Boolean) -> Unit)? = null
+
+  val canAdopt: Boolean get() = webView != null && !documentFailed &&
+    latestLoadState?.state != "failed"
+
+  fun attach(
+    parent: ViewGroup,
+    load: (MobileWebShellLoadEmission) -> Unit,
+    bridge: (String) -> Unit,
+    navigate: (String) -> Unit
+  ) {
+    parent.addView(checkNotNull(webView), ViewGroup.LayoutParams(
+      ViewGroup.LayoutParams.MATCH_PARENT,
+      ViewGroup.LayoutParams.MATCH_PARENT
+    ))
+    onLoadState = load
+    onBridgeMessage = bridge
+    onExternalNavigation = navigate
+    onPrepared = null
+    latestLoadState?.let(load)
+    val ready = pendingReady
+    pendingReady = null
+    if (ready != null && loadState.hasCommittedDocument && !documentFailed) bridge(ready)
+  }
+
+  fun load(generationDirectory: String, prepared: ((Boolean) -> Unit)? = null) {
+    onPrepared = prepared
+    val view = checkNotNull(webView)
+    loadState.reset()
     emit(loadState.started())
 
-    val origin = mobileWebShellOrigin(sessionId)
-    val host = mobileWebShellOriginHost(sessionId)
+    val origin = mobileWebShellOrigin(originId)
+    val host = mobileWebShellOriginHost(originId)
     if (origin == null || host == null) {
       // The private origin is the isolation primitive; a malformed session id leaves us without one.
       failPropUpdate(MobileWebShellFailureReason.ISOLATION_UNAVAILABLE)
@@ -116,7 +170,6 @@ internal class QuirkyMobileWebShellView(
       failPropUpdate(MobileWebShellFailureReason.GENERATION_UNREADABLE)
       return
     }
-    blocker?.remove()
     blocker = installMobileWebShellNetworkApiBlocker(view, origin)
     if (blocker == null) {
       failPropUpdate(MobileWebShellFailureReason.ISOLATION_UNAVAILABLE)
@@ -187,23 +240,33 @@ internal class QuirkyMobileWebShellView(
     val isStringMessage = message.type == WebMessageCompat.TYPE_STRING
     val json = if (isStringMessage) message.data else null
     if (
-      acceptsMobileWebShellBridgeFrame(
+      !documentFailed && acceptsMobileWebShellBridgeFrame(
         isMainFrame,
         isStringMessage,
         loadState.hasCommittedDocument
       ) && json != null &&
       bridgeGate.accepts(json.toByteArray(Charsets.UTF_8).size)
     ) {
-      replyProxy = proxy
-      onBridgeMessage(mapOf("json" to json))
+      val deliver = onBridgeMessage
+      if (deliver == null) {
+        if (json.length <= 1024 && runCatching { JSONObject(json).optString("type") == "ready" }
+            .getOrDefault(false)) {
+          replyProxy = proxy
+          pendingReady = json
+          reportPreparation()
+        }
+      } else {
+        replyProxy = proxy
+        deliver(json)
+      }
     }
   }
 
   /**
    * Thrown rather than dropped: the only caller is the React Native host, and a silent drop would
    * turn a chunking bug there into a request that never settles.
-   */
   fun postBridgeMessage(json: String) {
+    if (onBridgeMessage == null || documentFailed) throw MobileWebShellBridgeUnavailableException()
     val proxy = replyProxy ?: throw MobileWebShellBridgeUnavailableException()
     val byteCount = json.toByteArray(Charsets.UTF_8).size
     if (!acceptsMobileWebShellBridgeByteCount(byteCount)) {
@@ -212,8 +275,12 @@ internal class QuirkyMobileWebShellView(
     proxy.postMessage(json)
   }
 
-  /** Expo calls this once React Native is done with the view, and onRenderProcessGone calls it. */
-  fun destroyWebView() {
+  fun destroy() {
+    onLoadState = null
+    onBridgeMessage = null
+    onExternalNavigation = null
+    pendingReady = null
+    onPrepared = null
     val view = webView ?: return
     removeBridgeListener()
     loadState.documentEnded()
@@ -223,7 +290,7 @@ internal class QuirkyMobileWebShellView(
     served = null
     documentFailed = false
     view.stopLoading()
-    removeView(view)
+    (view.parent as? ViewGroup)?.removeView(view)
     view.destroy()
   }
 
@@ -277,7 +344,18 @@ internal class QuirkyMobileWebShellView(
   }
 
   private fun emit(emission: MobileWebShellLoadEmission?) {
-    if (emission != null) onLoadState(emission.toPayload())
+    if (emission == null) return
+    latestLoadState = emission
+    onLoadState?.invoke(emission)
+    reportPreparation()
+  }
+
+  private fun reportPreparation() {
+    val complete = onPrepared ?: return
+    val failed = latestLoadState?.state == "failed"
+    if (!failed && (latestLoadState?.state != "ready" || pendingReady == null)) return
+    onPrepared = null
+    complete(!failed)
   }
 
   /**
@@ -294,12 +372,13 @@ internal class QuirkyMobileWebShellView(
     // report `ready` over the failure and make the error page visible again.
     documentFailed = true
     val epoch = loadState.epoch
-    post {
-      if (!documentFailed) return@post
+    main.post {
+      if (!documentFailed || webView == null) return@post
       val emission = loadState.failedDuring(
         epoch,
         MobileWebShellFailureReason.DOCUMENT_LOAD_FAILED
       ) ?: return@post
+      pendingReady = null
       webView?.visibility = View.INVISIBLE
       emit(emission)
     }
@@ -387,7 +466,7 @@ internal class QuirkyMobileWebShellView(
         isDownload = false
       )
       if (verdict is MobileWebShellNavigationVerdict.CancelAndOffer) {
-        onExternalNavigation(mapOf("url" to verdict.url))
+        onExternalNavigation?.invoke(verdict.url)
       }
       return verdict !is MobileWebShellNavigationVerdict.Allow
     }
@@ -396,6 +475,7 @@ internal class QuirkyMobileWebShellView(
       // The document that spoke is being replaced, so its proxy stops being somewhere to post: the
       // next one has to say `ready` first, which is what the envelope has it do.
       replyProxy = null
+      pendingReady = null
       loadState.documentEnded()
       if (documentFailed || !isDocumentUrl(Uri.parse(url))) return
       // The load the caller was told about is the one now on screen, so this is where the page
@@ -438,8 +518,9 @@ internal class QuirkyMobileWebShellView(
      * policy is the caller's and lives in one place.
      */
     override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
-      destroyWebView()
+      // A mounted owner still needs the failure report. A detached one will be refused on take.
       emit(loadState.failed(MobileWebShellFailureReason.RENDER_PROCESS_GONE))
+      destroy()
       return true
     }
   }
