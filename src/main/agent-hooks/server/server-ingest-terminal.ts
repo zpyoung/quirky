@@ -253,11 +253,14 @@ export abstract class AgentHookServerIngestTerminal extends AgentHookServerInges
       }
       return
     }
+    const previousProcess = previous?.agentPresence?.process
+    const previousProof = previousProcess && this.localClaudeProcessProofs.get(previousProcess)
     // Why: preserve the hook-completed turn stamp while OSC repaints the current state.
     const preserveActiveTurnStamp =
       previous?.payload.turnCompletedAt !== undefined &&
       previous.payload.turnCompletedAt === this.activeHookTurnCompletedAtByPaneKey.get(paneKey)
     if (
+      previousProof?.isCurrent() !== false &&
       !previous?.restoredUnconfirmed &&
       previous?.connectionId === connectionId &&
       previous.tabId === tabId &&

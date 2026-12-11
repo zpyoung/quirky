@@ -15,7 +15,8 @@ const child = { platform: 'darwin' as const, pid: 420, startTime: 'child-start' 
 function hooks(process = root): AgentHookEventPayload {
   return {
     ...owner,
-    agentPresence: { agent: 'claude', process, session: 'conversation' }
+    agentPresence: { agent: 'claude', process },
+    providerSession: { key: 'session_id', id: 'conversation' }
   }
 }
 
@@ -27,7 +28,8 @@ describe('processless Claude status owner', () => {
     expect(attributed?.agentPresence).toEqual({
       agent: 'claude',
       process: root,
-      session: 'conversation'
+      session: 'conversation',
+      sessionOwner: true
     })
     const childExit = {
       ...hooks(child),

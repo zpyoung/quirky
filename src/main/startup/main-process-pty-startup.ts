@@ -117,10 +117,7 @@ async function sweepRestoredStatusesAgainstLocalPtys(): Promise<void> {
 
 export function startTerminalRuntimeStartupServices(): TerminalRuntimeStartupServices {
   agentHookServer.setClaudeHookProcessConfirmer(
-    createLocalClaudeHookProcessConfirmer({
-      getPtyId: getPtyIdForPaneKey,
-      getProvider: getDaemonProvider
-    })
+    createLocalClaudeHookProcessConfirmer(getDaemonProvider)
   )
   agentHookServer.setTmuxManagedPtyResolver(
     createLocalTmuxManagedPtyResolver({

@@ -52,10 +52,16 @@ import type {
 } from './server-types'
 import { RevisionedMap } from './revisioned-map'
 import { forgetAgentExit, type AgentExitEvidence } from './agent-exit-evidence'
+import type { AgentProcessIdentity } from '../../../shared/agent-process-presence'
+import type { LocalClaudeHookProcessProof } from '../local-claude-hook-process'
 
 /** Shared mutable state for the layered hook-server implementation. */
 export abstract class AgentHookServerState {
   protected readonly provenClaudeHookSenders = new WeakSet<AgentHookEventPayload>()
+  protected readonly localClaudeProcessProofs = new WeakMap<
+    AgentProcessIdentity,
+    LocalClaudeHookProcessProof
+  >()
 
   protected canWriteLegacyStatusRow(entry: AgentHookEventPayload): boolean {
     return canAdmitLegacyAgentStatusEntry(

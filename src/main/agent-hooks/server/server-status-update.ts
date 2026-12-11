@@ -60,10 +60,25 @@ export abstract class AgentHookServerStatusUpdate extends AgentHookServerStatusA
       origin === 'hook' && incoming.payload.agentType === 'copilot' && incoming.toolAgentId
         ? { ...incoming, providerSession: undefined }
         : incoming
-    const transitioned = transitionHookPresence(
-      rootIdentityIncoming,
-      this.state.lastStatusByPaneKey.get(incoming.paneKey),
+    const confirmedLocalClaudeSender =
       origin === 'hook' && this.provenClaudeHookSenders.delete(incoming)
+    if (confirmedLocalClaudeSender) {
+      const sender = incoming.agentPresence?.process
+      if (!sender || !this.localClaudeProcessProofs.get(sender)?.isCurrent()) {
+        return undefined
+      }
+    }
+    const previousBinding = this.state.lastStatusByPaneKey.get(incoming.paneKey)
+    const previousProcess = previousBinding?.agentPresence?.process
+    const previousProof = previousProcess && this.localClaudeProcessProofs.get(previousProcess)
+    const staleTerminalObservation =
+      (origin === 'osc' || origin === 'process') && previousProof?.isCurrent() === false
+    const transitioned = transitionHookPresence(
+      staleTerminalObservation
+        ? { ...rootIdentityIncoming, providerSession: undefined }
+        : rootIdentityIncoming,
+      staleTerminalObservation ? undefined : previousBinding,
+      confirmedLocalClaudeSender
     )
     if (!transitioned) {
       return undefined

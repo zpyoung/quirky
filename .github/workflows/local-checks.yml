@@ -27,6 +27,7 @@ on:
             droid-hook-ownership,
             pi-interrupted-event,
             copilot-finish-quiet-window,
+            claude-first-hook-identity,
             held-prompt,
             phone-cli-updates,
             mobile-system-default-usage,
@@ -265,6 +266,27 @@ jobs:
           pnpm exec vitest run --config config/vitest.config.ts --project node
           src/main/agent-hooks/server-copilot-normalization.test.ts
           -t 'Stop reads the final assistant message|captures the Copilot provider session from SessionStart and Stop|does not take a Copilot helper'
+  claude-first-hook-identity:
+    if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'claude-first-hook-identity'
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+      - name: Check Claude first-hook ownership with inert process-table rows
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node
+          src/main/agent-hooks/server-claude-first-hook-identity.test.ts
+          src/main/providers/agent-foreground-process-remote-evidence.test.ts
+          src/shared/agent-hook-presence-transition.test.ts
+      - name: Check established owner and Claude status compatibility
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node
+          src/main/agent-hooks/server-agent-presence.test.ts
+          -t 'keeps writer observations exact|clears the status on SessionEnd|keeps the running process present|does not resurrect an ended process|keeps the pane owned by its agent|never ends a pane|lets an unidentified agent keep reporting|does not let a Claude started inside'
+
   held-prompt:
     if: inputs.diagnostics == 'held-prompt'
     runs-on: macos-15

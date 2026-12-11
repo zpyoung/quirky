@@ -143,10 +143,7 @@ async function startQuirkydRuntime(
     await import('../agent-hooks/local-tmux-managed-pty')
   const { getPtyIdForPaneKey } = await import('../ipc/pty/pane/key-state')
   agentHookServer.setClaudeHookProcessConfirmer(
-    createLocalClaudeHookProcessConfirmer({
-      getPtyId: getPtyIdForPaneKey,
-      getProvider: getDaemonProvider
-    })
+    createLocalClaudeHookProcessConfirmer(getDaemonProvider)
   )
   agentHookServer.setTmuxManagedPtyResolver(
     createLocalTmuxManagedPtyResolver({

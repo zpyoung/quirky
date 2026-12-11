@@ -58,7 +58,11 @@ export abstract class AgentHookServerAgentPresence extends AgentHookServerLifecy
     const presence = this.state.lastStatusByPaneKey.get(
       this.resolvePaneKeyAlias(paneKey)
     )?.agentPresence
-    return presence?.process !== undefined && !presence.ended
+    return (
+      presence?.process !== undefined &&
+      !presence.ended &&
+      this.localClaudeProcessProofs.get(presence.process)?.isCurrent() !== false
+    )
   }
 
   /** A local inspection keeps the exact hook row, rather than probing the pane's next owner. */
@@ -79,15 +83,24 @@ export abstract class AgentHookServerAgentPresence extends AgentHookServerLifecy
     const token = this.token
     const generation = this.statusHookGeneration
     const presence = row.agentPresence
+    const process = presence?.process
+    const proof = process && this.localClaudeProcessProofs.get(process)
     return {
       current: () =>
         this.statusHooksEnabled &&
         this.token === token &&
         this.statusHookGeneration === generation &&
         this.state.lastStatusByPaneKey.get(resolved) === row &&
-        row.agentPresence === presence,
-      presence: () =>
-        presence?.process ? probeAgentProcessPresence(presence.process) : Promise.resolve(null),
+        row.agentPresence === presence &&
+        proof?.isCurrent() !== false,
+      presence: () => {
+        if (!process) {
+          return Promise.resolve(null)
+        }
+        return proof?.isCurrent() === false
+          ? Promise.resolve('unverifiable')
+          : probeAgentProcessPresence(process)
+      },
       topology: cliWriterTopology(row)
     }
   }
@@ -119,6 +132,10 @@ export abstract class AgentHookServerAgentPresence extends AgentHookServerLifecy
     if (row.connectionId !== null) {
       return Promise.resolve('unverifiable')
     }
+    const proof = this.localClaudeProcessProofs.get(row.agentPresence.process)
+    if (proof?.isCurrent() === false) {
+      return Promise.resolve('unverifiable')
+    }
     const token = this.token
     const statusHookGeneration = this.statusHookGeneration
     const pending = this.presenceChecks.get(row)
@@ -136,7 +153,8 @@ export abstract class AgentHookServerAgentPresence extends AgentHookServerLifecy
           this.token !== token ||
           this.statusHookGeneration !== statusHookGeneration ||
           this.state.lastStatusByPaneKey.get(resolved) !== row ||
-          row.agentPresence !== presence
+          row.agentPresence !== presence ||
+          proof?.isCurrent() === false
         ) {
           return 'unverifiable' as const
         }

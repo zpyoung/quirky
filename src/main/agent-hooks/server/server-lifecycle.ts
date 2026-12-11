@@ -1,6 +1,7 @@
 import { AgentHookStartup, listenForAgentHooks } from '../../../shared/agent-hook-startup'
 import { checkHookOwnerPresence } from '../../../shared/agent-hook-owner-presence'
 import { sameAgentStatusTerminalOwner } from '../../../shared/agent-status-terminal-owner'
+import { isSameAgentProcess } from '../../../shared/agent-process-presence'
 import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
 import type { ConfirmClaudeHookProcess } from '../local-claude-hook-process'
 import { parsePaneKey } from '../../../shared/stable-pane-id'
@@ -47,7 +48,9 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerStatusHook
     this.confirmClaudeHookProcess = confirm
   }
 
-  private async verifyProcesslessClaudeOwner(event: AgentHookEventPayload): Promise<void> {
+  private async admitClaudeHookIdentity(
+    event: AgentHookEventPayload
+  ): Promise<AgentHookEventPayload | undefined> {
     const previous = this.state.lastStatusByPaneKey.get(event.paneKey)
     const owner = previous?.agentPresence
     if (
@@ -55,24 +58,50 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerStatusHook
       !previous ||
       previous.providerSessionOnly ||
       owner?.agent !== 'claude' ||
-      owner.process ||
       owner.ended ||
       event.connectionId !== null ||
       event.payload.agentType !== 'claude' ||
-      !event.agentPresence?.process ||
-      event.agentPresence.ended ||
       event.providerSessionOnly ||
-      event.isReplay ||
-      !sameAgentStatusTerminalOwner(previous, event)
+      event.isReplay
     ) {
-      return
+      return event
     }
-    if (
-      (await this.confirmClaudeHookProcess(event)) &&
-      this.state.lastStatusByPaneKey.get(event.paneKey) === previous
-    ) {
-      this.provenClaudeHookSenders.add(event)
+    if (previous.connectionId !== null || !sameAgentStatusTerminalOwner(previous, event)) {
+      return undefined
     }
+    const sender = event.agentPresence?.process
+    const bound = owner.process && this.localClaudeProcessProofs.get(owner.process)
+    if (owner.process && !bound) {
+      return event
+    }
+    if (owner.process && bound?.isCurrent()) {
+      if (sender && !isSameAgentProcess(sender, owner.process)) {
+        return undefined
+      }
+      return sender && !event.toolAgentId && event.providerSession
+        ? event
+        : { ...event, providerSession: previous.providerSession }
+    }
+    if (sender && !event.toolAgentId && !event.agentPresence?.ended) {
+      const proof = await this.confirmClaudeHookProcess(event)
+      const current = this.state.lastStatusByPaneKey.get(event.paneKey)
+      if (
+        proof === 'different-owner' ||
+        !current ||
+        current.agentPresence !== owner ||
+        !sameAgentStatusTerminalOwner(current, event) ||
+        current.terminalHandle !== previous.terminalHandle
+      ) {
+        return undefined
+      }
+      if (proof !== 'unverifiable' && proof.isCurrent()) {
+        this.localClaudeProcessProofs.set(sender, proof)
+        this.provenClaudeHookSenders.add(event)
+        return event
+      }
+    }
+    // An old host can still report status; it cannot attest which process or conversation owns it.
+    return bound ? undefined : { ...event, agentPresence: undefined, providerSession: undefined }
   }
 
   setClaudePermissionHolds(holds: ClaudePermissionHolds | null): void {
@@ -233,7 +262,7 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerStatusHook
         }
         const normalized = this.normalizeLocalHookPayload(source, aliasedBody)
         if (source === 'claude' && normalized.event) {
-          await this.verifyProcesslessClaudeOwner(normalized.event)
+          normalized.event = (await this.admitClaudeHookIdentity(normalized.event)) ?? null
           if (!isStatusCurrent()) {
             res.writeHead(204)
             res.end()
@@ -271,6 +300,9 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerStatusHook
                 }
               : normalized.event
           if (statusDisposition === 'restart') {
+            if (this.provenClaudeHookSenders.delete(normalized.event)) {
+              this.provenClaudeHookSenders.add(event)
+            }
             // Why: a retired pane accepting a new turn is a different agent session behind the
             // same key — later observations must not be ordered against the retired one.
             this.observations.rebind(event.paneKey)

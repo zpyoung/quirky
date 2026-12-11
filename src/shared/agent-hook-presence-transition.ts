@@ -17,6 +17,18 @@ export function transitionHookPresence(
   // Why: only an admitted exit is marked ended (Claude's process-ending SessionEnd, or a host-proved
   // exit); other agents' SessionEnd hooks are ordinary status updates.
   const exit = incoming.agentPresence?.ended === true
+  if (confirmedLocalClaudeSender && !exit && owner?.agent === 'claude' && sender) {
+    const session = incoming.providerSession?.id
+    return {
+      ...incoming,
+      agentPresence: {
+        agent: 'claude',
+        process: sender,
+        sessionOwner: true,
+        ...(session ? { session } : {})
+      }
+    }
+  }
   if (owner && (exit || !owner.suspended)) {
     if (exit) {
       const fromOwner = owner.process && sender && isSameAgentProcess(owner.process, sender)
@@ -28,22 +40,17 @@ export function transitionHookPresence(
           }
         : undefined
     }
-    if (confirmedLocalClaudeSender && !owner.process && owner.agent === 'claude' && sender) {
-      const session =
-        incoming.agentPresence?.session ??
-        incoming.statusAdmissionSession ??
-        incoming.providerSession?.id ??
-        owner.session
+    if (sender && owner.process && isSameAgentProcess(sender, owner.process)) {
+      const session = owner.session ?? incoming.providerSession?.id
       return {
         ...incoming,
-        agentPresence: { agent: 'claude', process: sender, ...(session ? { session } : {}) }
+        agentPresence: {
+          ...owner,
+          ...incoming.agentPresence,
+          process: owner.process,
+          ...(session ? { session } : {})
+        }
       }
-    }
-    if (sender && owner.process && isSameAgentProcess(sender, owner.process)) {
-      const session = owner.session
-      return session
-        ? { ...incoming, agentPresence: { ...owner, ...incoming.agentPresence, session } }
-        : incoming
     }
     // Why: nested agents inherit QUIRKY_PANE_KEY; their hooks update status, never ownership.
     return incoming.agentPresence === owner ? incoming : { ...incoming, agentPresence: owner }
