@@ -117,30 +117,21 @@ function assistantReplyProse(blocks: readonly NativeChatBlock[]): string {
 /** What the agent answered each turn with, by turn key: the prose of the turn's
  *  last assistant row that has any. Turns are the transcript's own (`turnKeys` from
  *  `nativeChatTurnMembership`), so a steer or a queued prompt cannot cut a reply
- *  short. `only` limits the read to one turn. */
-export function nativeChatTurnReplyPreviews(
+ *  short. */
+function nativeChatTurnReplyPreviews(
   messages: readonly Pick<NativeChatMessage, 'role' | 'blocks'>[],
-  turnKeys: readonly (string | undefined)[],
-  only?: string
+  turnKeys: readonly (string | undefined)[]
 ): Map<string, string> {
   const replies = new Map<string, string>()
   // Newest first, so a long agentic turn reads one message, not every aside before it.
   for (let index = messages.length - 1; index >= 0; index -= 1) {
     const turnKey = turnKeys[index]
-    if (
-      turnKey === undefined ||
-      (only !== undefined && turnKey !== only) ||
-      messages[index].role !== 'assistant' ||
-      replies.has(turnKey)
-    ) {
+    if (turnKey === undefined || messages[index].role !== 'assistant' || replies.has(turnKey)) {
       continue
     }
     const prose = assistantReplyProse(messages[index].blocks)
     if (prose.length > 0) {
       replies.set(turnKey, prose)
-      if (only !== undefined) {
-        break
-      }
     }
   }
   return replies
