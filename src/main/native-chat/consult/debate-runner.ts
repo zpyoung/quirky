@@ -19,6 +19,7 @@ import {
   type DebateRoundState
 } from '../../../shared/consult/consult-journal-items'
 import type { ResolvedPeer } from '../../../shared/consult/consult-saved-peer'
+import { markdownPromptSection } from '../../../shared/text-generation/markdown-prompt-section'
 import { mintAgentSessionOperationId } from '../../runtime/orchestration/structured-pointer-operation-id'
 import { leadMessageSource } from './consult-context-builder'
 import {
@@ -400,10 +401,20 @@ export class DebateRunner {
       }
     }
     return [
-      `You are debating ${leadLabel} on: ${debate.topic}`,
-      `Round ${debate.round} of ${debate.rounds}. ${leadLabel}'s latest turn:\n${debate.leadTurn ?? ''}`,
+      markdownPromptSection(
+        'context',
+        [
+          `You are debating ${leadLabel} on: ${debate.topic}`,
+          `Round ${debate.round} of ${debate.rounds}. ${leadLabel}'s latest turn:\n${debate.leadTurn ?? ''}`
+        ].join('\n\n')
+      ),
       ...(thirdPeers.length > 0
-        ? [`Other peers ${leadLabel} consulted since your last turn:\n${thirdPeers.join('\n\n')}`]
+        ? [
+            markdownPromptSection(
+              'context',
+              `Other peers ${leadLabel} consulted since your last turn:\n${thirdPeers.join('\n\n')}`
+            )
+          ]
         : []),
       ...ownerSection(owner),
       'Reply with your position and cite evidence. Make no file edits.'

@@ -1,4 +1,5 @@
 import { quoteAsData } from './orchestrator-preamble'
+import { markdownPromptSection } from '../text-generation/markdown-prompt-section'
 import type { PipelineStage, StageSessionRole } from './workstream-pipeline-types'
 
 const WORKSTREAM_NAME_MAX_LENGTH = 200
@@ -75,21 +76,26 @@ export function buildStageBrief(input: StageBriefInput): string {
     }
   }
 
-  lines.push(
+  const commands = [
     'Stage commands:',
     '- Inspect stage state: `quirky workstream stage show`',
     '- Record handoff/outputs/declared test: `quirky workstream stage handoff --note <text> [--output <key>=<path>]... [--test-command <cmd>] [--test-file <path>]`',
     '- Request stage advance: `quirky workstream stage advance`',
     '- Request stage skip: `quirky workstream stage skip --reason <text>`'
-  )
+  ]
 
   if (input.role === 'check') {
-    lines.push(
+    commands.push(
       '- Record review verdict (stay read-only; do not edit repo files): `quirky workstream stage verdict --pass|--fail --summary <text> [--finding-key <k>]...`'
     )
   } else {
-    lines.push('- Record review verdict (check sessions only): `quirky workstream stage verdict`')
+    commands.push(
+      '- Record review verdict (check sessions only): `quirky workstream stage verdict`'
+    )
   }
 
-  return lines.join('\n')
+  return [
+    markdownPromptSection('context', lines.join('\n')),
+    markdownPromptSection('instructions', commands.join('\n'))
+  ].join('\n\n')
 }

@@ -176,7 +176,9 @@ describe('generateBranchNameFromContext', () => {
       }
     )
 
-    expect(prompt.startsWith('Prefer auth terminology.')).toBe(true)
+    expect(prompt.indexOf('Prefer auth terminology.')).toBeLessThan(
+      prompt.indexOf('Generate a git branch name')
+    )
     expect(prompt).toContain('Prefer auth terminology.')
     expect(prompt).not.toContain('Additional user prompt:')
     expect(prompt).toContain('Generate a short git branch name')

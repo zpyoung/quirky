@@ -124,7 +124,9 @@ describe('buildBranchNamePrompt', () => {
       { firstPrompt: 'Add a logout button' },
       'Prefer product nouns.'
     )
-    expect(prompt.startsWith('Prefer product nouns.')).toBe(true)
+    expect(prompt.indexOf('Prefer product nouns.')).toBeLessThan(
+      prompt.indexOf('Generate a git branch name')
+    )
     expect(prompt).not.toContain('Additional user prompt:')
     expect(prompt).not.toContain('Rules:')
     expect(prompt).toContain('Generate a git branch name')

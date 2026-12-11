@@ -14,6 +14,7 @@ import {
   isQuirkySessionId
 } from '../../../shared/quirky-session-address'
 import { switchItemAgentLabel } from '../../../shared/agent-session-switch-item'
+import { markdownPromptSection } from '../../../shared/text-generation/markdown-prompt-section'
 import { buildHarnessHandoff } from '../harness-switch/handoff-builder'
 import { harnessHandoffBudgetTokens } from '../harness-switch/harness-switch-handoff-delivery'
 
@@ -75,9 +76,11 @@ export function buildOwnerConsultContext(input: {
     ? 'What happened in the chat since you were last asked:'
     : 'The chat so far:'
   const sections = [
-    PEER_PREAMBLE,
-    ...(handoff.text.length > 0 ? [`${heading}\n\n${handoff.text}`] : []),
-    `The owner asks you:\n\n${input.ownerText}`
+    markdownPromptSection('instructions', PEER_PREAMBLE),
+    ...(handoff.text.length > 0
+      ? [markdownPromptSection('context', `${heading}\n\n${handoff.text}`)]
+      : []),
+    markdownPromptSection('user_guidance', `The owner asks you:\n\n${input.ownerText}`)
   ]
   return {
     text: sections.join('\n\n'),

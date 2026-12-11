@@ -2,6 +2,7 @@
 // the peer's closing check.
 
 import type { ResolvedPeer } from '../../../shared/consult/consult-saved-peer'
+import { markdownPromptSection } from '../../../shared/text-generation/markdown-prompt-section'
 
 /** The debate as the instructions read it. */
 export type DebateTurns = {
@@ -16,17 +17,18 @@ export type DebateTurns = {
 const LEAD_TURN_DETAIL = 'no file edits while the debate runs'
 
 export function ownerSection(owner: readonly string[]): string[] {
-  return owner.length > 0 ? [`The owner added:\n${owner.join('\n\n')}`] : []
+  return owner.length > 0
+    ? [markdownPromptSection('user_guidance', `The owner added:\n${owner.join('\n\n')}`)]
+    : []
 }
 
 export function debateRoundInstruction(debate: DebateTurns, owner: string[]): string {
-  const opening =
+  return [
+    markdownPromptSection('context', `You are debating ${debate.peer.name} on: ${debate.topic}`),
+    `This is round ${debate.round} of ${debate.rounds}.`,
     debate.peerTurn === null
       ? 'Open the debate with your position.'
-      : `${debate.peer.name}'s latest turn:\n${debate.peerTurn}`
-  return [
-    `You are debating ${debate.peer.name} on: ${debate.topic}`,
-    `This is round ${debate.round} of ${debate.rounds}. ${opening}`,
+      : markdownPromptSection('context', `${debate.peer.name}'s latest turn:\n${debate.peerTurn}`),
     ...ownerSection(owner),
     `Answer ${debate.peer.name} directly and cite evidence over agreement. Make ${LEAD_TURN_DETAIL}.`
   ].join('\n\n')
@@ -34,9 +36,12 @@ export function debateRoundInstruction(debate: DebateTurns, owner: string[]): st
 
 export function debateSummaryInstruction(debate: DebateTurns, owner: string[]): string {
   return [
-    `The debate with ${debate.peer.name} on "${debate.topic}" is over.`,
+    markdownPromptSection(
+      'context',
+      `The debate with ${debate.peer.name} on "${debate.topic}" is over.`
+    ),
     ...(debate.peerTurn !== null && debate.leadTurn !== null
-      ? [`${debate.peer.name}'s last turn:\n${debate.peerTurn}`]
+      ? [markdownPromptSection('context', `${debate.peer.name}'s last turn:\n${debate.peerTurn}`)]
       : []),
     ...ownerSection(owner),
     'Write a closing summary of what you agreed on and what is still open.',
@@ -47,8 +52,10 @@ export function debateSummaryInstruction(debate: DebateTurns, owner: string[]): 
 /** The peer's closing check, in the fixed form `parseDebateCheckReply` reads. */
 export function debateCheckBrief(topic: string, summary: string): string {
   return [
-    `The debate on "${topic}" is over. This is the closing summary:`,
-    summary,
+    markdownPromptSection(
+      'context',
+      `The debate on "${topic}" is over. This is the closing summary:\n\n${summary}`
+    ),
     'Check that it represents your positions fairly. Answer in exactly one of two forms and nothing else:',
     'CONFIRM',
     'or one line for each point the summary misrepresents:',

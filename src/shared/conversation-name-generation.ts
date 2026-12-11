@@ -2,6 +2,7 @@ import { normalizeAgentSessionConversationName } from './agent-session-conversat
 import { cleanGeneratedCommitMessage } from './commit-message-agent-output'
 import { sliceAtCodeUnitLimit } from './surrogate-safe-text-slice'
 import { CONVERSATION_NAME_PROMPT_OPENING } from './text-generation/text-task-prompt-openings'
+import { markdownPromptSection } from './text-generation/markdown-prompt-section'
 
 export type ConversationNameContext = { firstPrompt: string }
 
@@ -16,15 +17,19 @@ export function buildConversationNamePrompt(
   context: ConversationNameContext,
   customPrompt = ''
 ): string {
-  const firstPrompt = clampConversationNameFirstPrompt(context.firstPrompt)
-  const basePrompt = `${CONVERSATION_NAME_PROMPT_OPENING}
-Write a short, specific title of at most ${MAX_GENERATED_NAME_LENGTH} characters.
-Output only the title, with no heading, quotes, or explanation.
-
-First request:
-${firstPrompt}`
   const extra = customPrompt.trim()
-  return extra ? `${basePrompt}\n\nAdditional instructions:\n${extra}` : basePrompt
+  return [
+    CONVERSATION_NAME_PROMPT_OPENING,
+    markdownPromptSection(
+      'instructions',
+      `Write a short, specific title of at most ${MAX_GENERATED_NAME_LENGTH} characters.\nOutput only the title, with no heading, quotes, or explanation.`
+    ),
+    markdownPromptSection(
+      'context',
+      `First request:\n${clampConversationNameFirstPrompt(context.firstPrompt)}`
+    ),
+    ...(extra ? [markdownPromptSection('user_guidance', `Additional instructions:\n${extra}`)] : [])
+  ].join('\n\n')
 }
 
 export function sanitizeGeneratedConversationName(raw: string): string | null {

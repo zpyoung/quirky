@@ -1,4 +1,5 @@
 import type { LiaisonAvatarRule } from '../avatar/avatar-rules'
+import { markdownPromptSection } from '../text-generation/markdown-prompt-section'
 
 export type LiaisonPreambleMode = 'fresh' | 'restart' | 'reopen'
 
@@ -58,5 +59,5 @@ export function buildLiaisonPreamble(input: {
       )
     }
   }
-  return lines.join('\n')
+  return markdownPromptSection('instructions', lines.join('\n'))
 }

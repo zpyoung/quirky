@@ -1,4 +1,5 @@
 import type { CheckOutcome, LoopConfig } from './loop-types'
+import { markdownPromptSection } from '../text-generation/markdown-prompt-section'
 
 const PREVIOUS_CHECK_TAIL_LINES = 40
 
@@ -36,30 +37,39 @@ function lastLines(text: string, count: number): string {
 export function composeIterationPrompt(args: ComposeIterationPromptArgs): string {
   const sections: string[] = []
   if (args.includePreamble) {
-    sections.push(`${LOOP_PREAMBLE}\nNotes file: ${args.notesPath}`)
+    sections.push(
+      markdownPromptSection('instructions', `${LOOP_PREAMBLE}\nNotes file: ${args.notesPath}`)
+    )
   }
 
   const header =
     args.maxIterations === null
       ? `This is iteration ${args.iteration}.`
       : `This is iteration ${args.iteration} of ${args.maxIterations}.`
-  const headerLines = [header]
+  sections.push(header)
   const check = args.previousCheck
   if (check && check.ran && !check.pass) {
     const output = lastLines(
       [check.stdoutTail, check.stderrTail].filter(Boolean).join('\n'),
       PREVIOUS_CHECK_TAIL_LINES
     )
-    headerLines.push('The previous check failed. Its last output:', output)
+    sections.push(
+      markdownPromptSection(
+        'failure_output',
+        `The previous check failed. Its last output:\n${output}`
+      )
+    )
   }
-  sections.push(headerLines.join('\n'))
 
   if (args.steerNotes.length > 0) {
     sections.push(
-      [
-        'Notes from the user for this iteration:',
-        ...args.steerNotes.map((note) => `- ${note}`)
-      ].join('\n')
+      markdownPromptSection(
+        'user_guidance',
+        [
+          'Notes from the user for this iteration:',
+          ...args.steerNotes.map((note) => `- ${note}`)
+        ].join('\n')
+      )
     )
   }
 

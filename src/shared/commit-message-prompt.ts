@@ -1,4 +1,5 @@
 import { extractLeadingEnvAssignments } from './command-environment'
+import { markdownPromptSection } from './text-generation/markdown-prompt-section'
 // Why: keeping the base prompt and assembly here (in shared) lets both the
 // renderer (preview/tests) and main (actual generation) reach the exact same
 // string without duplicating the wording.
@@ -11,11 +12,6 @@ Rules:
 - Optional body: blank line, then wrapped at 72 chars explaining WHY.
 - Output ONLY the commit message - no preamble, no code fences, no quotes.
 - Do not include "Co-authored-by" or other git trailers.
-
-Staged diff:
-\`\`\`diff
-{{DIFF}}
-\`\`\`
 `
 
 export {
@@ -26,15 +22,15 @@ export {
   stripPrefilledReasoningPreamble
 } from './commit-message-agent-output'
 
-/** Builds the final prompt sent to the agent. The custom suffix is appended verbatim
- *  when non-empty so the user can override style (Conventional Commits, gitmoji, …). */
+/** Builds the prompt sent to the agent, with optional user guidance kept separate. */
 export function buildCommitPrompt(diff: string, customSuffix: string): string {
-  const base = COMMIT_MESSAGE_BASE_PROMPT.replace('{{DIFF}}', diff)
-  const trimmedSuffix = customSuffix.trim()
-  if (!trimmedSuffix) {
-    return base
-  }
-  return `${base}\n\nAdditional user prompt:\n${trimmedSuffix}`
+  return [
+    markdownPromptSection('instructions', COMMIT_MESSAGE_BASE_PROMPT.trimEnd()),
+    markdownPromptSection('context', `Staged diff:\n\`\`\`diff\n${diff}\n\`\`\``),
+    ...(customSuffix.trim()
+      ? [markdownPromptSection('user_guidance', `Additional user prompt:\n${customSuffix.trim()}`)]
+      : [])
+  ].join('\n\n')
 }
 
 export const STAGED_DIFF_BYTE_BUDGET = 200_000

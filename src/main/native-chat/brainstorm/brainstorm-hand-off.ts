@@ -1,3 +1,4 @@
+import { markdownPromptSection } from '../../../shared/text-generation/markdown-prompt-section'
 import { discoverSkills } from '../../skills/discovery'
 
 export type BrainstormHandOffProcess = 'sdd' | 'executing-plans' | 'from-spec'
@@ -14,7 +15,10 @@ export function brainstormHandOffPrompt(
   process: BrainstormHandOffProcess,
   specPath: string
 ): string {
-  return `${PROCESS_INSTRUCTIONS[process]}. The spec is at ${specPath}.`
+  return [
+    markdownPromptSection('instructions', `${PROCESS_INSTRUCTIONS[process]}.`),
+    markdownPromptSection('context', `The spec is at ${specPath}.`)
+  ].join('\n\n')
 }
 
 /** SDD and executing-plans need the quirk plugin; implementing from the spec needs nothing. */

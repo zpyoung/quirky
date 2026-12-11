@@ -1,3 +1,5 @@
+import { markdownPromptSection } from '../text-generation/markdown-prompt-section'
+
 export type OrchestratorPreambleMode = 'fresh' | 'restart' | 'reopen'
 
 const WORKSTREAM_NAME_MAX_LENGTH = 200
@@ -74,5 +76,5 @@ export function buildOrchestratorPreamble(input: {
       '- Stage commands: `quirky workstream stage show`, `quirky workstream stage launch`, `quirky workstream stage handoff`, `quirky workstream stage advance`, `quirky workstream stage skip`, and `quirky workstream stage verdict`.'
     )
   }
-  return lines.join('\n')
+  return markdownPromptSection('instructions', lines.join('\n'))
 }

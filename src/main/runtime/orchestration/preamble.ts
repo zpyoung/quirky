@@ -1,3 +1,4 @@
+import { markdownPromptSection } from '../../../shared/text-generation/markdown-prompt-section'
 import type { OrchestrationCliCommand } from './cli-command'
 import type { RuntimeAgentPromptWriteOptions } from '../runtime-terminal-contracts'
 import { QUIRKY_DISPATCH_PROMPT_LEAD_LINE } from '../../../shared/quirky-dispatch-status-prompt'
@@ -82,6 +83,9 @@ Do only this task, yourself: no subagents or helper workers unless the task asks
 
 === CLI COMMANDS ===
 
+${markdownPromptSection(
+  'instructions',
+  `
 \`\`\`sh
   # Ask the coordinator, then end your turn; Quirky wakes you with the answer.
   # Never use a local question prompt such as AskUserQuestion; the
@@ -98,6 +102,8 @@ Do only this task, yourself: no subagents or helper workers unless the task asks
   # recovery it prints.
   ${cli} orchestration send --from ${params.workerHandle} --type worker_done --subject "<short status>" --body "<3-sentence summary: what you did, what you found, what's left>" --task-id ${params.taskId} --dispatch-id ${params.dispatchId} --outcome succeeded
 \`\`\`
+`.trim()
+)}
 
 ${postDoneInstructions}`
 

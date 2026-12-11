@@ -1,3 +1,4 @@
+import { markdownPromptSection } from './text-generation/markdown-prompt-section'
 import { cleanGeneratedCommitMessage, truncateDiffForPrompt } from './commit-message-prompt'
 import type { TuiAgent } from './tui-agent'
 
@@ -34,33 +35,48 @@ export function buildCommitMessagePrompt(
   const patch = context.stagedPatch.trim()
     ? truncateDiffForPrompt(context.stagedPatch)
     : '(diff omitted — too large to read; infer the change from the staged file list above)'
-  const base = [
-    'You are generating a single git commit message.',
-    'Return only the commit message text. Do not include a preamble, quotes, or code fences.',
-    '',
-    'Rules:',
-    '- First line: imperative mood, <= 72 chars, no trailing period.',
-    '- Optional body: blank line, then short wrapped bullet points or prose explaining WHY.',
-    '- Capture the primary user-visible or developer-visible change.',
-    '- Use only the staged changes below as context.',
-    '- Do not include "Co-authored-by" or other git trailers.',
-    '',
-    `Branch: ${context.branch ?? '(detached)'}`,
-    '',
-    'Staged files:',
-    limitSection(context.stagedSummary, 6_000),
-    '',
-    'Staged patch:',
-    '```diff',
-    patch,
-    '```'
-  ].join('\n')
+  const instructions = markdownPromptSection(
+    'instructions',
+    [
+      'You are generating a single git commit message.',
+      'Return only the commit message text. Do not include a preamble, quotes, or code fences.',
+      '',
+      'Rules:',
+      '- First line: imperative mood, <= 72 chars, no trailing period.',
+      '- Optional body: blank line, then short wrapped bullet points or prose explaining WHY.',
+      '- Capture the primary user-visible or developer-visible change.',
+      '- Use only the staged changes below as context.',
+      '- Do not include "Co-authored-by" or other git trailers.'
+    ].join('\n')
+  )
+  const evidence = markdownPromptSection(
+    'context',
+    [
+      `Branch: ${context.branch ?? '(detached)'}`,
+      '',
+      'Staged files:',
+      limitSection(context.stagedSummary, 6_000),
+      '',
+      'Staged patch:',
+      '```diff',
+      patch,
+      '```'
+    ].join('\n')
+  )
 
   const trimmedPrompt = customPrompt.trim()
-  if (!trimmedPrompt) {
-    return base
-  }
-  return [base, '', 'Additional user prompt:', limitSection(trimmedPrompt, 4_000)].join('\n')
+  return [
+    instructions,
+    evidence,
+    ...(trimmedPrompt
+      ? [
+          markdownPromptSection(
+            'user_guidance',
+            `Additional user prompt:\n${limitSection(trimmedPrompt, 4_000)}`
+          )
+        ]
+      : [])
+  ].join('\n\n')
 }
 
 export function splitGeneratedCommitMessage(message: string): GeneratedCommitMessage {

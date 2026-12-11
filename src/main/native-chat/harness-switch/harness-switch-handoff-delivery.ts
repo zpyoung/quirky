@@ -4,6 +4,7 @@
 
 import { isPlanApprovalSubject } from '../../../shared/agent-session-approval-subject'
 import { agentSessionTranscriptRows } from '../../../shared/agent-session-context-clear'
+import { markdownPromptSection } from '../../../shared/text-generation/markdown-prompt-section'
 import { isRootAgentJournalItem } from '../../../shared/agent-session-journal-producer'
 import {
   agentJournalSubmissionKey,
@@ -213,10 +214,11 @@ export function isConversationalHandoffSend(
 /** The body with `handoff` ahead of its words, one blank line between; other blocks stay. */
 function withHandoffText(body: AgentJournalMessageItem, handoff: string): AgentJournalMessageItem {
   const words = wordsOf(body)
+  const context = markdownPromptSection('context', handoff)
   return {
     ...body,
     blocks: [
-      { type: 'text', text: words ? `${handoff}\n\n${words}` : handoff },
+      { type: 'text', text: words ? `${context}\n\n${words}` : context },
       ...body.blocks.filter((block) => block.type !== 'text')
     ]
   }
