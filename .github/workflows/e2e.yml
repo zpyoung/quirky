@@ -51,7 +51,7 @@ on:
         required: false
         type: string
       test_files:
-        description: JSON array of specs to run; empty runs the full suite
+        description: JSON array of specs, paired-retained-tail-legacy preset, or empty for the full suite
         required: false
         type: string
       managed_ssh_shards:
@@ -79,6 +79,7 @@ jobs:
         uses: actions/checkout@v6
         with:
           ref: ${{ inputs.ref || github.ref }}
+          persist-credentials: false
 
       - name: Install native build tools
         env:
@@ -328,12 +329,15 @@ jobs:
     if: inputs.test_files != '' && (github.event_name != 'pull_request' || inputs.run_changed_e2e)
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    env:
+      PAIRED_RETAINED_TAIL_LEGACY: ${{ github.event_name == 'workflow_dispatch' && inputs.test_files == 'paired-retained-tail-legacy' }}
 
     steps:
       - name: Checkout
         uses: actions/checkout@v6
         with:
           ref: ${{ inputs.ref || github.ref }}
+          persist-credentials: false
 
       - name: Install native build and headless UI tools
         # Why ripgrep: Quick Open's bounded host-side search requires rg instead of an
@@ -351,12 +355,18 @@ jobs:
           name: e2e-build-out${{ inputs.artifact_suffix }}
           path: out/
 
+      - name: Check paired web RPC authorization
+        if: env.PAIRED_RETAINED_TAIL_LEGACY == 'true'
+        run: pnpm exec vitest run --config config/vitest.config.ts --project node src/renderer/src/web/web-runtime-client.test.ts
+
       - name: Run changed E2E specs
         env:
           TEST_FILES_JSON: ${{ inputs.test_files }}
           LAYOUT_OWNER: ${{ inputs.layout_owner }}
         run: |
-          if [ -f config/scripts/ci-e2e-job-selection.mjs ]; then
+          if [ "$PAIRED_RETAINED_TAIL_LEGACY" = true ]; then
+            printf '%s\n' 'tests/e2e/paired-remote-terminal-truncated-tail-first-paint.spec.ts' > "$RUNNER_TEMP/general-e2e-specs"
+          elif [ -f config/scripts/ci-e2e-job-selection.mjs ]; then
             printf '%s\n' "$TEST_FILES_JSON" | node config/scripts/ci-e2e-job-selection.mjs > "$RUNNER_TEMP/general-e2e-specs"
           else
             # Dispatching an older ref retains its existing dedicated-owner exclusions.
@@ -374,6 +384,9 @@ jobs:
             exit 0
           fi
           E2E_ENV=(SKIP_BUILD=1 QUIRKY_E2E_FORWARD_APP_LOGS=1 QUIRKY_E2E_WEB_CLIENT=1)
+          if [ "$PAIRED_RETAINED_TAIL_LEGACY" = true ]; then
+            E2E_ENV+=(QUIRKY_BACKGROUND_LAUNCH=1 QUIRKY_E2E_DISABLE_PAIRED_TERMINAL_PARKING=1)
+          fi
           E2E_PROJECT_ARGS=()
           if [ -n "$LAYOUT_OWNER" ]; then
             test -f out/main/QUIRKY_LAYOUT_OWNER_MAIN
