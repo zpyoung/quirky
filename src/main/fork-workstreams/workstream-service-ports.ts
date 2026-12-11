@@ -199,8 +199,13 @@ export type WorkstreamSupervisorDeps = {
   sessionWorkspace(
     sessionId: string
   ): Promise<{ hostId: string; workspaceKey: WorkspaceKey } | null>
-  /** True when a member worker's exit was already reported to the Run, so no signal is owed. */
-  workerExitReported(args: { runId: string; sessionId: string; exitedAt: number }): boolean
+  /** Captures the attempt at the exit edge; reads its settlement after the report grace period. */
+  watchWorkerExitReport(args: {
+    runId: string
+    sessionId: string
+    hostId: string
+    workspaceKey: WorkspaceKey
+  }): () => boolean
   /** Terminal workers of a Run and whether each waits on a person; absent when none can be observed. */
   terminalWorkersWaiting?(runId: string): Promise<TerminalWorkerWait[]>
   /** Workers whose active turn has stalled, based on provider activity. */

@@ -221,7 +221,7 @@ export function build() {
       workerEnded: (sessionId) => state.escalationEdges.push(`ended:${sessionId}`)
     },
     sessionWorkspace: (sessionId) => Promise.resolve(state.workspaceOf.get(sessionId) ?? null),
-    workerExitReported: () => state.exitReported,
+    watchWorkerExitReport: () => () => state.exitReported,
     sessionRecordExists: (sessionId) => state.sessionRecords.get(sessionId) ?? null,
     launchMissingLiaison: (id) => {
       state.launchedLiaison.push(id)

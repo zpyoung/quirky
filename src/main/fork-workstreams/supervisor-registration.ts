@@ -30,7 +30,7 @@ import { createMilestoneRecorder } from './workstream-milestone'
 import { createWorkstreamRollupPort } from './workstream-rollup-port'
 import { readAgentRows } from './workstream-agent-rows'
 import type { WorkstreamService, WorkstreamPorts } from './workstream-service'
-import { workstreamWorkerExitReported } from './workstream-worker-exit-report'
+import { watchWorkstreamWorkerExitReport } from './workstream-worker-exit-report'
 import {
   WorkstreamSupervisor,
   type OrchestratorRuntime,
@@ -349,8 +349,8 @@ export function createWorkstreamSupervision(runtime: QuirkyRuntimeService): Work
         terminalWorkersWaiting: ports.terminalWorkersWaiting,
         quietWorkers: ports.quietWorkers,
         memberExists: ports.memberExists,
-        workerExitReported: (args) =>
-          workstreamWorkerExitReported(runtime.getOrchestrationDb(), args),
+        watchWorkerExitReport: (args) =>
+          watchWorkstreamWorkerExitReport(runtime.getOrchestrationDb(), args),
         sessionRecordExists: (sessionId) => {
           const store = readAgentSessionRecordStore()
           return store ? store.getRecord(sessionId) !== null : null

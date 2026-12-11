@@ -369,7 +369,6 @@ export class WorkstreamSupervisor {
         }
       )
     }
-    const exitedAt = this.deps.now()
     const actives = await this.activeRecords()
     const orchestrated = actives.find((record) => record.orchestrator.agentSessionId === sessionId)
     const liaised = actives.find((record) => record.liaison?.agentSessionId === sessionId)
@@ -390,9 +389,15 @@ export class WorkstreamSupervisor {
     if (!found) {
       return
     }
+    const reported = this.deps.watchWorkerExitReport({
+      runId: found.runId,
+      sessionId,
+      hostId: found.hostId,
+      workspaceKey: found.workspaceKey
+    })
     const timer = this.deps.setTimer(() => {
       this.pendingExitTimers.delete(timer)
-      this.signalUnreportedExit(found.id, sessionId, exitedAt)
+      this.signalUnreportedExit(found, sessionId, reported)
     }, WORKER_EXIT_GRACE_MS)
     this.pendingExitTimers.add(timer)
   }
@@ -414,12 +419,24 @@ export class WorkstreamSupervisor {
     }
   }
 
-  private signalUnreportedExit(workstreamId: string, sessionId: string, exitedAt: number): void {
-    const record = this.recordOrNull(workstreamId)
-    if (!record || this.deps.workerExitReported({ runId: record.runId, sessionId, exitedAt })) {
+  private signalUnreportedExit(
+    found: { id: string; runId: string; hostId: string; workspaceKey: WorkspaceKey },
+    sessionId: string,
+    reported: () => boolean
+  ): void {
+    const record = this.recordOrNull(found.id)
+    if (
+      !record ||
+      record.archivedAt !== null ||
+      record.runId !== found.runId ||
+      !record.members.some(
+        (member) => member.hostId === found.hostId && member.workspaceKey === found.workspaceKey
+      ) ||
+      reported()
+    ) {
       return
     }
-    this.signal(workstreamId, {
+    this.signal(found.id, {
       kind: 'worker-stopped',
       subject: sessionId,
       summary: `Worker ${sessionId} stopped without reporting done`
@@ -516,7 +533,7 @@ export class WorkstreamSupervisor {
 
   private async findMemberWorker(
     sessionId: string
-  ): Promise<{ id: string; workspaceKey: WorkspaceKey } | null> {
+  ): Promise<{ id: string; runId: string; hostId: string; workspaceKey: WorkspaceKey } | null> {
     const actives = await this.activeRecords()
     if (
       actives.some(
@@ -537,7 +554,7 @@ export class WorkstreamSupervisor {
           member.hostId === workspace.hostId && member.workspaceKey === workspace.workspaceKey
       )
     )
-    return owner ? { id: owner.id, workspaceKey: workspace.workspaceKey } : null
+    return owner ? { id: owner.id, runId: owner.runId, ...workspace } : null
   }
 
   private recordOrNull(id: string): Workstream | null {

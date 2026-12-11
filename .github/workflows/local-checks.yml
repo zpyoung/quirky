@@ -290,6 +290,8 @@ jobs:
             src/main/fork-workstreams/pipeline-monitor.test.ts \
             src/main/fork-workstreams/workstream-rollup-port.test.ts \
             src/main/fork-workstreams/workstream-agent-restart.test.ts \
+            src/main/fork-workstreams/workstream-supervisor.test.ts \
+            src/main/fork-workstreams/workstream-worker-exit-report.test.ts \
             src/main/native-chat/agent-session-wire/structured-agent-session-current-requests.test.ts \
             src/main/fork-workstreams/workstream-close.test.ts \
             src/main/runtime/rpc/methods/pipeline-brainstorm-host.test.ts \
