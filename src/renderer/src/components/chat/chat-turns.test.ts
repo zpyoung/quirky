@@ -466,6 +466,52 @@ describe('projectChatTurns', () => {
     ])
   })
 
+  it('draws an asked question once, as its receipt, never also as its AskUserQuestion call', () => {
+    const ask = (itemId: string, callId: string) =>
+      row(itemId, {
+        kind: 'tool-call',
+        name: 'AskUserQuestion',
+        input: {
+          questions: [
+            {
+              question: 'Tea or coffee?',
+              header: 'Drink',
+              multiSelect: false,
+              options: [{ label: 'Tea' }, { label: 'Coffee' }]
+            }
+          ]
+        },
+        callId,
+        state: 'completed'
+      })
+    const asked = row('q1', {
+      kind: 'question',
+      question: 'Tea or coffee?',
+      options: [
+        { id: 'tea', label: 'Tea' },
+        { id: 'coffee', label: 'Coffee' }
+      ],
+      resolution: { state: 'resolved', selectedOptionId: 'coffee', resolvedBy: null, resolvedAt: 9 }
+    })
+    const [turn] = projectChatTurns(
+      [
+        user('u1'),
+        call('c1', 'read-1', 'completed'),
+        ask('c2', 'ask-1'),
+        asked,
+        ask('c3', 'ask-2')
+      ],
+      options
+    )
+    expect(
+      turn?.blocks.map((block) =>
+        block.type === 'activity'
+          ? `activity:${block.calls.map((one) => one.itemId).join(',')}`
+          : block.type
+      )
+    ).toEqual(['activity:c1', 'ask', 'activity:c3'])
+  })
+
   it('ignores rows a subagent produced apart from the roster', () => {
     const items = [
       user('u1'),
