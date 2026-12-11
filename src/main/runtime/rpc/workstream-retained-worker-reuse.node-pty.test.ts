@@ -45,6 +45,7 @@ type OwnedPty = {
   tracker: PtyForegroundProcessTracker
   closed: Promise<void>
   output: string
+  promptWrites: number
 }
 
 function ownPtys(runtime: QuirkyRuntimeService, directory: string) {
@@ -103,7 +104,8 @@ function ownPtys(runtime: QuirkyRuntimeService, directory: string) {
         },
         tracker,
         closed: exit.promise,
-        output: ''
+        output: '',
+        promptWrites: 0
       }
       ptys.set(id, owner)
       proc.onData((data) => {
@@ -120,7 +122,10 @@ function ownPtys(runtime: QuirkyRuntimeService, directory: string) {
     },
     write: (id, data) => {
       const owner = ptys.get(id)
-      if (!owner || id === unavailable) return false
+      if (!owner) return false
+      if (data.startsWith('\x1b[200~')) {
+        owner.promptWrites += 1
+      }
       owner.proc.write(data)
       return true
     },
@@ -215,6 +220,7 @@ async function exerciseReuse(scenario: 'retained' | 'auto-release' | 'exited') {
   }
   try {
     const coordinator = await runtime.createTerminal(current, { surfaceOwner: false })
+    if (!coordinator.paneKey) throw new Error('No stable coordinator pane')
     const run = db.createRun({
       objective: 'Retained terminal reuse',
       coordinatorHandle: coordinator.handle,
@@ -239,6 +245,8 @@ async function exerciseReuse(scenario: 'retained' | 'auto-release' | 'exited') {
     const owner = ptys.get(handle)
     const incarnation = runtime.getTerminalProcessIncarnation(handle)
     expect(incarnation).toBe(`${owner.inventory.id}:${owner.inventory.incarnationId}`)
+    if (!incarnation) throw new Error('No worker process incarnation')
+    expect(firstDispatch.host_scope).toBe(JSON.stringify({ kind: 'local', hostId: 'local' }))
     await vi.waitFor(() => expect(owner.output).toContain('Received fixture brief first'))
     const complete = (taskId: string, dispatchId: string) =>
       call('send', {
@@ -308,13 +316,24 @@ async function exerciseReuse(scenario: 'retained' | 'auto-release' | 'exited') {
       ok: false,
       error: { code: 'consumer_fenced' }
     })
+    const firstResource = db.getWorkerTerminalResourceByOwner(firstDispatch.id)
+    const promptWrites = owner.promptWrites
     ptys.denyEvidence(owner.inventory.id)
     try {
-      expect(await followUp()).toMatchObject({ ok: false })
+      await expect(
+        runtime.inspectTerminalProcessIncarnationLiveness(incarnation, firstDispatch.host_scope)
+      ).resolves.toBe('unverifiable')
+      const refused = await followUp()
+      expect(refused.ok).toBe(false)
+      if (!refused.ok) {
+        expect(['agent_unconfigured', 'dispatch_inactive']).toContain(refused.error.code)
+      }
     } finally {
       ptys.denyEvidence(undefined)
     }
-    expect(owner.output).not.toContain('Received A follow-up from your coordinator')
+    expect(owner.promptWrites).toBe(promptWrites)
+    expect(db.getWorkerTerminalResourceByOwner(firstDispatch.id)).toEqual(firstResource)
+    await expect(runtime.isTerminalRunningAgent(handle)).resolves.toBe(false)
 
     const receipt = await followUp()
     expect(receipt).toMatchObject({ ok: true })
@@ -337,12 +356,21 @@ async function exerciseReuse(scenario: 'retained' | 'auto-release' | 'exited') {
     if (!second) throw new Error('No supervised second attachment')
     expect(second.id).not.toBe(firstDispatch.id)
     expect(db.getWorkerDispatch(second.id)?.state).toBe('ready')
+    expect(db.getWorkerTerminalResourceByOwner(second.id)).toMatchObject({
+      id: firstResource?.id,
+      owner_dispatch_id: second.id,
+      retained_reason: 'user_kept'
+    })
     await vi.waitFor(() =>
       expect(owner.output).toContain('Received A follow-up from your coordinator')
     )
-    expect(await call('check', { from: handle })).toMatchObject({
+    const inbox = await call('check', { terminal: handle })
+    expect(inbox, JSON.stringify(inbox)).toMatchObject({
       ok: true,
-      result: { messages: [expect.objectContaining({ subject: 'Second brief' })] }
+      result: {
+        dispatchId: second.id,
+        messages: [expect.objectContaining({ subject: 'Second brief' })]
+      }
     })
     const third = task('third')
     expect(await start(third.id, { terminal: handle })).toMatchObject({
@@ -366,7 +394,7 @@ async function exerciseReuse(scenario: 'retained' | 'auto-release' | 'exited') {
   }
 }
 
-it.each(['retained', 'auto-release', 'exited'] as const)(
+it.skipIf(process.platform === 'win32').each(['retained', 'auto-release', 'exited'] as const)(
   'reuses only a proven, idle supervised PTY owner: %s',
   exerciseReuse
 )
