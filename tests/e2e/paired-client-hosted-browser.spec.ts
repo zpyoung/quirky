@@ -12,6 +12,8 @@ import {
 import { ensureTerminalVisible, waitForActiveWorktree, waitForSessionReady } from './helpers/store'
 import { forwardRendererConsole } from './helpers/renderer-console-forwarding'
 
+test.use({ trace: { mode: 'retain-on-failure', screenshots: false } })
+
 type BrowserFixture = {
   close(): Promise<void>
   clientUrl: string
@@ -288,6 +290,25 @@ async function qualifyPairedGuestMemorySaver(
 ): Promise<void> {
   const firstUrl = new URL('/memory-first', fixtureUrl).href
   const secondUrl = new URL('/next', fixtureUrl).href
+  await app.evaluate(({ app }) => {
+    let reported = 0
+    app.on('web-contents-created', (_event, guest) => {
+      if (guest.getType() !== 'webview') {
+        return
+      }
+      const capturePage = guest.capturePage.bind(guest)
+      guest.capturePage = (...args) => {
+        if (reported++ < 16) {
+          console.warn(
+            '[paired-memory-saver] capturePage',
+            guest.id,
+            new Error('Guest capture caller').stack?.split('\n').slice(2, 5)
+          )
+        }
+        return capturePage(...args)
+      }
+    })
+  })
   await page.evaluate(async () => {
     await window.__store?.getState().updateSettings({ browserClientHostedRemoteEnabled: true })
   })
@@ -500,29 +521,25 @@ test('hosts a paired browser on the viewing desktop and keeps the kill switch ne
   })
 })
 
-test.describe(() => {
-  test.use({ trace: { mode: 'retain-on-failure', screenshots: false } })
-
-  test('hosts a paired browser from a headless server and preserves server fallback', async ({
-    testRepoPath
-  }, testInfo) => {
-    test.setTimeout(300_000)
-    const host = await launchHeadlessPairedRuntimeHost()
-    try {
-      await host.client.call('repo.add', { path: testRepoPath, kind: 'git' })
-      await host.client.call('terminal.create', {
-        worktree: `path:${testRepoPath}`,
-        title: 'Client-hosted browser canary'
-      })
-      await runClientHostedBrowserJourney({
-        hostApp: host.app,
-        offer: host.offer,
-        repoPath: testRepoPath,
-        testInfo,
-        topology: 'headless'
-      })
-    } finally {
-      await host.dispose()
-    }
-  })
+test('hosts a paired browser from a headless server and preserves server fallback', async ({
+  testRepoPath
+}, testInfo) => {
+  test.setTimeout(300_000)
+  const host = await launchHeadlessPairedRuntimeHost()
+  try {
+    await host.client.call('repo.add', { path: testRepoPath, kind: 'git' })
+    await host.client.call('terminal.create', {
+      worktree: `path:${testRepoPath}`,
+      title: 'Client-hosted browser canary'
+    })
+    await runClientHostedBrowserJourney({
+      hostApp: host.app,
+      offer: host.offer,
+      repoPath: testRepoPath,
+      testInfo,
+      topology: 'headless'
+    })
+  } finally {
+    await host.dispose()
+  }
 })
