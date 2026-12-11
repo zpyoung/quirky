@@ -4,6 +4,7 @@ import { OpenInMenuSetting } from './OpenInMenuSetting'
 import { SearchableSetting } from './SearchableSetting'
 import { SettingsSwitchRow } from './SettingsFormControls'
 import { SettingsGroup } from './SettingsGroup'
+import { AgentSettingChangeDot } from './AgentSettingChangeDot'
 import { WorkspaceDirectorySetting } from './WorkspaceDirectorySetting'
 import { translate } from '@/i18n/i18n'
 import { GlobalWorktreeVisibilitySourcesSetting } from './GlobalWorktreeVisibilitySourcesSetting'
@@ -66,6 +67,7 @@ export function GeneralWorkspaceSettingsSection({
           >
             {hostValues !== null ? (
               <SettingsSwitchRow
+                settingKey={scope.target.kind === 'local' ? 'nestWorkspaces' : undefined}
                 label={translate(
                   'auto.components.settings.GeneralWorkspaceSettingsSection.ba3480642f',
                   'Nest Workspaces'
@@ -86,7 +88,14 @@ export function GeneralWorkspaceSettingsSection({
 
       {showWorktrees ? (
         <SettingsGroup
-          title={translate('settings.general.pages.worktrees', 'Worktrees from other tools')}
+          title={
+            <span className="inline-flex items-center gap-2">
+              {translate('settings.general.pages.worktrees', 'Worktrees from other tools')}
+              {scope.target.kind === 'local' && (
+                <AgentSettingChangeDot setting="worktreeVisibilityDefaults" />
+              )}
+            </span>
+          }
           description={translate(
             'auto.components.settings.GeneralWorkspaceSettingsSection.externalWorktreesDescription',
             'Choose which worktrees created outside Quirky appear by default on this host.'

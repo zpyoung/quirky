@@ -9,16 +9,19 @@ test('macOS JPEG clipboard bytes produce a PNG and a matching preview', async ({
   test.skip(process.platform !== 'darwin', 'macOS native clipboard contract')
   await waitForSessionReady(quirkyPage)
   // Reproduce the measured CleanShot API results without changing the user's clipboard.
-  await electronApp.evaluate(({ clipboard, nativeImage }) => {
+  await electronApp.evaluate(({ clipboard, ClipboardItem, nativeImage }) => {
     const image = nativeImage.createFromBitmap(Buffer.alloc(16 * 12 * 4, 200), {
       width: 16,
       height: 12
     })
-    const jpeg = image.toJPEG(80)
-    clipboard.availableFormats = () => ['text/uri-list']
-    clipboard.has = (format) => format === 'public.png'
-    clipboard.readImage = () => nativeImage.createEmpty()
-    clipboard.readBuffer = (format) => (format === 'public.png' ? jpeg : Buffer.alloc(0))
+    const format = 'electron application/osclipboard;format="public.png"'
+    clipboard.has = async (type) => type === format
+    clipboard.read = async () => [
+      new ClipboardItem({
+        'text/uri-list': new Blob(['file:///fixture.jpg']),
+        [format]: new Blob([new Uint8Array(image.toJPEG(80))])
+      })
+    ]
   })
 
   let savedPath: string | null = null
@@ -37,17 +40,22 @@ test('macOS JPEG clipboard bytes produce a PNG and a matching preview', async ({
     expect(thumbnail).toMatchObject({ width: 16, height: 12 })
     expect(thumbnail?.dataUrl).toBe(`data:image/png;base64,${png.toString('base64')}`)
 
-    await electronApp.evaluate(({ clipboard }) => {
-      clipboard.readBuffer = () => Buffer.from('malformed image')
+    await electronApp.evaluate(({ clipboard, ClipboardItem }) => {
+      clipboard.read = async () => [
+        new ClipboardItem({
+          'electron application/osclipboard;format="public.png"': new Blob(['malformed image'])
+        })
+      ]
     })
     expect(await quirkyPage.evaluate(() => window.api.ui.saveClipboardImageAsTempFile())).toBeNull()
     expect(await quirkyPage.evaluate(() => window.api.ui.readClipboardImageThumbnail())).toBeNull()
 
     // A copied image file alone remains outside the clipboard-image save path.
-    await electronApp.evaluate(({ clipboard, nativeImage }) => {
-      clipboard.has = () => false
-      clipboard.readImage = () =>
-        nativeImage.createFromBitmap(Buffer.alloc(7 * 5 * 4, 200), { width: 7, height: 5 })
+    await electronApp.evaluate(({ clipboard, ClipboardItem }) => {
+      clipboard.has = async () => false
+      clipboard.read = async () => [
+        new ClipboardItem({ 'text/uri-list': new Blob(['file:///fixture.jpg']) })
+      ]
     })
     expect(await quirkyPage.evaluate(() => window.api.ui.clipboardHasImage())).toBe(false)
     expect(await quirkyPage.evaluate(() => window.api.ui.saveClipboardImageAsTempFile())).toBeNull()

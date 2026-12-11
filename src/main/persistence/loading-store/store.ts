@@ -29,6 +29,8 @@ import {
   sweepPersistedUnattachedTerminalRows
 } from '../restoring-sessions/tab-terminal-pane-binding-repair'
 import { scheduleSave } from './write-scheduling'
+import type { QuirkydMigrationSourceCutover } from '../../../shared/quirkyd-migration/quirkyd-migration-source-cutover'
+import { setQuirkydMigrationSourceSchedulesEnabled } from '../migrating-quirkyd-catalog/quirkyd-source-automation-state'
 import {
   migrateLegacyOpenCodeGoApiKey,
   type OpenCodeGoApiKeyTarget
@@ -191,6 +193,15 @@ export class Store {
       ) {
         scheduleSave(this.domains.scheduling)
       }
+    }
+  }
+
+  setQuirkydMigrationSourceSchedulesEnabled(
+    cutover: QuirkydMigrationSourceCutover,
+    enabled: boolean
+  ): void {
+    if (setQuirkydMigrationSourceSchedulesEnabled(this.state, cutover, enabled)) {
+      scheduleSave(this.domains.scheduling, ['automations'])
     }
   }
 

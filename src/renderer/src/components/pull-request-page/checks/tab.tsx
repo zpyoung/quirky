@@ -47,6 +47,8 @@ export function ChecksTab({
   checks,
   loading,
   variant = 'compact',
+  refreshingDetails,
+  onRefreshDetails,
   onChecksUpdated
 }: {
   item: GitHubWorkItem
@@ -57,6 +59,8 @@ export function ChecksTab({
   checks: GitHubWorkItemDetails['checks']
   loading: boolean
   variant?: 'compact' | 'page'
+  refreshingDetails?: boolean
+  onRefreshDetails?: () => void
   onChecksUpdated: (checks: PRCheckDetail[]) => void
 }): React.JSX.Element {
   const targetRepoId = repoId ?? item.repoId
@@ -275,13 +279,17 @@ export function ChecksTab({
   const { refreshAction, rerunAction, secondaryActions, actions } = buildChecksToolbar({
     variant,
     canUseChecksRepoContext,
-    refreshing,
+    refreshing: refreshing || refreshingDetails === true,
     rerunning,
     fixingChecks,
     canFixBrokenChecks,
     failedChecksCount: failedChecks.length,
     listLength: list.length,
     onRefresh: () => {
+      if (onRefreshDetails) {
+        onRefreshDetails()
+        return
+      }
       void handleRefresh()
     },
     onFix: () => {

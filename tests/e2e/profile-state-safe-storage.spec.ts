@@ -9,7 +9,7 @@ import { resolveElectronProbeLaunch } from '../../src/main/browser/electron-prob
 import { createElectronHomeIsolation } from './helpers/electron-home-isolation'
 import { getElectronIsolatedKeychainArgs } from './helpers/electron-launch-args'
 
-test('retains protected history through acknowledged writes and recovers it on compatible startup', async () => {
+test('retains ciphertext across acknowledged writes and restores exact history from encrypted backups', async () => {
   const root = mkdtempSync(join(tmpdir(), 'quirky-profile-safe-storage-'))
   try {
     const fixtureDirectory = resolve('tests/e2e/fixtures')
@@ -47,12 +47,15 @@ test('retains protected history through acknowledged writes and recovers it on c
       display: process.env.DISPLAY
     })
     const { env } = createElectronHomeIsolation({
-      inheritedEnv: process.env,
+      inheritedEnv: {
+        PATH: process.env.PATH,
+        DISPLAY: process.env.DISPLAY,
+        XAUTHORITY: process.env.XAUTHORITY
+      },
       launchEnv: { QUIRKY_BACKGROUND_LAUNCH: '1', NODE_PATH: resolve('node_modules') },
       extraEnv: {},
       userDataDir: root
     })
-    delete env.ELECTRON_RUN_AS_NODE
     const result = await runProcess({
       program: launch.executable,
       args: launch.args,

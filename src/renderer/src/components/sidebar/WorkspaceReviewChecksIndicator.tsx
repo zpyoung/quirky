@@ -13,9 +13,11 @@ export function workspaceReviewChecksLabel(summary: WorkspaceReviewChecksSummary
         ? translate('workspace.links.checksPending', 'Pending')
         : summary.state === 'success'
           ? translate('workspace.links.checksPassing', 'Passing')
-          : summary.state === 'unknown'
-            ? translate('workspace.links.checksUnknown', 'Unknown')
-            : translate('workspace.links.checksNeutral', 'Neutral')
+          : summary.state === 'cancelled'
+            ? translate('auto.components.editor.CheckRunDetailsPanel.91a4c7e2b0', 'Cancelled')
+            : summary.state === 'unknown'
+              ? translate('workspace.links.checksUnknown', 'Unknown')
+              : translate('workspace.links.checksNeutral', 'Neutral')
   return translate('workspace.links.allReviewChecks', 'Reviews: {{count}} · Checks: {{status}}', {
     count: summary.total,
     status

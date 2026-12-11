@@ -1,5 +1,6 @@
 import { getRuntimeEnvironmentStatus } from '@/runtime/runtime-rpc-client'
 import type { AutomationAuthorityRef } from '../../../../shared/automation-owner-ref'
+import { AUTOMATION_SETUP_APPROVAL_RUNTIME_CAPABILITY } from '../../../../shared/automation-runtime-capabilities'
 import {
   AUTOMATION_LIST_HOST_SCOPE_RUNTIME_CAPABILITY,
   AUTOMATION_LIST_HOST_SCOPE_UPDATE_REQUIRED_MESSAGE,
@@ -157,6 +158,29 @@ export async function assertExtraAgentArgsSupported(
     authority,
     AUTOMATION_EXTRA_AGENT_ARGS_RUNTIME_CAPABILITY,
     EXTRA_AGENT_ARGS_HOST_UPDATE_REQUIRED
+  )
+}
+
+export async function assertAutomationSetupApprovalSupported(
+  authority: AutomationAuthorityRef | string,
+  approvedSetupHash: string | null | undefined
+): Promise<void> {
+  if (approvedSetupHash === undefined) {
+    return
+  }
+  const message = 'Update Quirky on this host to save an automation setup approval.'
+  if (typeof authority === 'string') {
+    const status = await getRuntimeEnvironmentStatus(authority, REQUEST_TIMEOUT_MS)
+    if (!status.capabilities?.includes(AUTOMATION_SETUP_APPROVAL_RUNTIME_CAPABILITY)) {
+      throw new AutomationHostScopeUnsupportedError(message)
+    }
+    return
+  }
+  await assertAuthorityCapability(
+    authority,
+    AUTOMATION_SETUP_APPROVAL_RUNTIME_CAPABILITY,
+    message,
+    { cacheConfirmation: false }
   )
 }
 

@@ -200,8 +200,10 @@ async function fetchMRDetails(
         )
       : undefined,
     includeReviewDetails
-      ? fetchMRFiles(repoPath, projectRef, iid, connectionId, localGitOptions).catch(() => [])
-      : []
+      ? fetchMRFiles(repoPath, projectRef, iid, connectionId, localGitOptions).catch(
+          () => undefined
+        )
+      : undefined
   ])
   return {
     item,
@@ -210,7 +212,7 @@ async function fetchMRDetails(
     headSha: mrRaw.sha,
     baseSha: mrRaw.diff_refs?.base_sha,
     startSha: mrRaw.diff_refs?.start_sha,
-    files,
+    ...(includeReviewDetails ? (files ? { files } : { filesUnavailable: true }) : { files: [] }),
     ...(typeof pipelineId === 'number'
       ? {
           pipeline: {

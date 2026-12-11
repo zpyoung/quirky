@@ -26,23 +26,21 @@ describe('task-page-github-work-item-status', () => {
   it('uses GitHub-like neutral draft tones and muted draft icons', () => {
     const draftTone = getTaskPageGitHubWorkItemStateTone({ type: 'pr', state: 'draft' })
     expect(draftTone).toContain('muted')
-    expect(draftTone).not.toContain('amber')
+    expect(draftTone).not.toContain('status-warning')
     expect(getTaskPageGitHubPRIconTone({ type: 'pr', state: 'draft' })).toContain('muted')
-    expect(getTaskPageGitHubPRIconTone({ type: 'pr', state: 'open' })).toContain('emerald')
+    expect(getTaskPageGitHubPRIconTone({ type: 'pr', state: 'open' })).toContain(
+      'status-success-foreground'
+    )
     expect(isTaskPageGitHubDraftPR({ type: 'pr', state: 'draft' })).toBe(true)
     expect(isTaskPageGitHubDraftPR({ type: 'pr', state: 'open' })).toBe(false)
   })
 
   it('uses distinct muted tones for merged and open PRs', () => {
     const mergedTone = getTaskPageGitHubWorkItemStateTone({ type: 'pr', state: 'merged' })
-    expect(mergedTone).toContain('purple')
-    expect(mergedTone).toContain('text-purple-700')
-    expect(mergedTone).not.toContain('bg-purple-600')
+    expect(mergedTone).toContain('text-status-completed')
 
     const openTone = getTaskPageGitHubWorkItemStateTone({ type: 'pr', state: 'open' })
-    expect(openTone).toContain('emerald')
-    expect(openTone).toContain('text-emerald-700')
-    expect(openTone).not.toContain('bg-emerald-600')
+    expect(openTone).toContain('text-status-success-foreground')
   })
 
   it('handles edge cases gracefully', () => {

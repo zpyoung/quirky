@@ -5,6 +5,7 @@ import type { AgentSendPopoverTargetMode } from '@/store/slices/ui'
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSub,
   DropdownMenuSubContent,
@@ -14,8 +15,11 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 import { ReviewNotesSendMenuContent } from './ReviewNotesSendMenuContent'
-import type { DiffCommentDeliverySnapshot } from '@/store/slices/diffComments'
+import type { DiffCommentDeliverySnapshot } from '../../../../shared/diff-comment-changes'
+import { namedHostForOwnerRef } from '@/lib/resolve-owner'
 import {
+  deliveredDiffCommentState,
+  recordDeliveredDiffComments,
   diffCommentSendKey,
   holdNotesForSend,
   isNoteInFlight,
@@ -60,7 +64,6 @@ export type NotesSendMenuProps<TNote> = {
   // so it reads exact time rather than a render clock that can lag or freeze.
   openRequestExpiresAt?: number | null
   onOpenRequestHandled?: () => void
-  onDelivered: (notes: readonly TNote[]) => void
 }
 
 export function buildNotesSendTargetModeId(modeIdParts: readonly string[]): string {
@@ -86,22 +89,34 @@ export function NotesSendMenu<TNote extends DiffCommentDeliverySnapshot>({
   align = 'end',
   openRequestNonce = null,
   openRequestExpiresAt = null,
-  onOpenRequestHandled,
-  onDelivered
+  onOpenRequestHandled
 }: NotesSendMenuProps<TNote>): React.JSX.Element {
   const openAgentSendPopoverTargetMode = useAppStore((s) => s.openAgentSendPopoverTargetMode)
   const closeAgentSendPopoverTargetMode = useAppStore((s) => s.closeAgentSendPopoverTargetMode)
   const activeTargetModeId = useAppStore((s) => s.agentSendPopoverTargetMode?.id ?? null)
+  const clearDeliveredDiffComments = useAppStore((s) => s.clearDeliveredDiffComments)
+  const hostId =
+    useAppStore((s) => namedHostForOwnerRef(s, { workspaceId: worktreeId })) ?? undefined
+  const deliveryScope = JSON.stringify([hostId ?? null, worktreeId])
   const [sendMenuOpen, setSendMenuOpen] = useState(false)
   const targetModeId = useMemo(() => buildNotesSendTargetModeId(modeIdParts), [modeIdParts])
   const inFlightVersion = useNotesInFlightVersion()
-  const sendableScopes = useMemo<SendableNotesScope<TNote>[]>(() => {
+  const { sendableScopes, failedCleanup } = useMemo(() => {
     void inFlightVersion
-    return scopes.map(({ formatPrompt, ...scope }) => {
-      const notes = scope.notes.filter((note) => !isNoteInFlight(diffCommentSendKey(note)))
+    const failed = new Map<string, TNote>()
+    const sendableScopes: SendableNotesScope<TNote>[] = scopes.map(({ formatPrompt, ...scope }) => {
+      const notes = scope.notes.filter((note) => {
+        const key = diffCommentSendKey(note, deliveryScope)
+        const delivered = deliveredDiffCommentState(key)
+        if (delivered === 'failed') {
+          failed.set(key, note)
+        }
+        return delivered === undefined && !isNoteInFlight(key)
+      })
       return { ...scope, notes, prompt: notes.length > 0 ? formatPrompt(notes) : '' }
     })
-  }, [inFlightVersion, scopes])
+    return { sendableScopes, failedCleanup: [...failed.values()] }
+  }, [inFlightVersion, scopes, deliveryScope])
   const enabledScopes = useMemo(
     () => sendableScopes.filter((scope) => scope.notes.length > 0),
     [sendableScopes]
@@ -111,6 +126,11 @@ export function NotesSendMenu<TNote extends DiffCommentDeliverySnapshot>({
     return requested ?? enabledScopes[0] ?? null
   }, [defaultScopeId, enabledScopes])
   const hasDeliverableNotes = enabledScopes.length > 0
+  const canRetryCleanup = failedCleanup.length > 0
+  const clearNotes = useCallback(
+    (notes: readonly TNote[]) => clearDeliveredDiffComments(worktreeId, notes, hostId),
+    [clearDeliveredDiffComments, hostId, worktreeId]
+  )
   // Notes only on their way to an agent are not sent yet.
   const disabledReason = scopes.some((scope) => scope.notes.length > 0)
     ? translate('components.native-chat.question.sending', 'Sending…')
@@ -118,14 +138,18 @@ export function NotesSendMenu<TNote extends DiffCommentDeliverySnapshot>({
 
   const markDelivered = useCallback(
     (notes: readonly TNote[]) => {
-      onDelivered(notes)
+      recordDeliveredDiffComments(deliveryScope, notes, clearNotes)
     },
-    [onDelivered]
+    [clearNotes, deliveryScope]
   )
   const holdInFlight = useCallback(
     (notes: readonly TNote[]) => (delivered: Promise<unknown>) =>
-      holdNotesForSend(notes.map(diffCommentSendKey), delivered, () => markDelivered(notes)),
-    [markDelivered]
+      holdNotesForSend(
+        notes.map((note) => diffCommentSendKey(note, deliveryScope)),
+        delivered,
+        () => markDelivered(notes)
+      ),
+    [deliveryScope, markDelivered]
   )
 
   const openTargetMode = useCallback(
@@ -169,8 +193,9 @@ export function NotesSendMenu<TNote extends DiffCommentDeliverySnapshot>({
     [closeAgentSendPopoverTargetMode, defaultScope, openTargetMode, targetModeId]
   )
 
-  const effectiveSendMenuOpen = sendMenuOpen && activeTargetModeId === targetModeId
-  if (sendMenuOpen && activeTargetModeId !== targetModeId) {
+  const effectiveSendMenuOpen =
+    sendMenuOpen && (activeTargetModeId === targetModeId || canRetryCleanup)
+  if (sendMenuOpen && activeTargetModeId !== targetModeId && !canRetryCleanup) {
     // Why: avoid rendering a stale menu for one paint after another send target
     // wins; the local open bit is only meaningful while this target is active.
     setSendMenuOpen(false)
@@ -214,7 +239,7 @@ export function NotesSendMenu<TNote extends DiffCommentDeliverySnapshot>({
                 'inline-flex items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-muted-foreground',
                 triggerClassName
               )}
-              disabled={!hasDeliverableNotes}
+              disabled={!hasDeliverableNotes && !canRetryCleanup}
               aria-label={
                 triggerLabel
                   ? translate(
@@ -225,7 +250,7 @@ export function NotesSendMenu<TNote extends DiffCommentDeliverySnapshot>({
                   : ENABLED_SEND_TOOLTIP
               }
               // A disabled button can't take focus, so its tooltip never reaches screen readers.
-              aria-description={hasDeliverableNotes ? undefined : disabledReason}
+              aria-description={hasDeliverableNotes || canRetryCleanup ? undefined : disabledReason}
               onMouseDown={(event) => event.stopPropagation()}
               onClick={(event) => event.stopPropagation()}
             >
@@ -248,7 +273,11 @@ export function NotesSendMenu<TNote extends DiffCommentDeliverySnapshot>({
         </TooltipTrigger>
         {hasDeliverableNotes || disabledReason ? (
           <TooltipContent side="bottom" sideOffset={6}>
-            {hasDeliverableNotes ? ENABLED_SEND_TOOLTIP : disabledReason}
+            {canRetryCleanup && !hasDeliverableNotes
+              ? translate('reviewNotes.retryCleanup', 'Retry clearing sent notes')
+              : hasDeliverableNotes
+                ? ENABLED_SEND_TOOLTIP
+                : disabledReason}
           </TooltipContent>
         ) : null}
       </Tooltip>
@@ -258,6 +287,15 @@ export function NotesSendMenu<TNote extends DiffCommentDeliverySnapshot>({
         onInteractOutside={preventAgentSendTargetOutsideDismiss}
         onPointerDownOutside={preventAgentSendTargetOutsideDismiss}
       >
+        {canRetryCleanup ? (
+          <DropdownMenuItem
+            onSelect={() =>
+              recordDeliveredDiffComments(deliveryScope, failedCleanup, clearNotes, true)
+            }
+          >
+            {translate('reviewNotes.retryCleanup', 'Retry clearing sent notes')}
+          </DropdownMenuItem>
+        ) : null}
         {scopes.length > 1 ? (
           <>
             <DropdownMenuLabel>
@@ -288,7 +326,7 @@ export function NotesSendMenu<TNote extends DiffCommentDeliverySnapshot>({
               </DropdownMenuSub>
             ))}
           </>
-        ) : (
+        ) : defaultScope ? (
           <ReviewNotesSendMenuContent
             worktreeId={worktreeId}
             groupId={groupId}
@@ -303,7 +341,7 @@ export function NotesSendMenu<TNote extends DiffCommentDeliverySnapshot>({
             onPromptHandedOff={holdInFlight(defaultScope?.notes ?? [])}
             onLaunchDone={() => handleOpenChange(false)}
           />
-        )}
+        ) : null}
       </DropdownMenuContent>
     </DropdownMenu>
   )

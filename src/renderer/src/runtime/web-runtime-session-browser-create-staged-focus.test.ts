@@ -173,7 +173,10 @@ describe('browser create focus intent across the client-host preparation await',
       call: runtimeCall
     })
 
-    const creation = createWebRuntimeSessionBrowserTab({ worktreeId: WORKTREE_ID })
+    const creation = createWebRuntimeSessionBrowserTab({
+      worktreeId: WORKTREE_ID,
+      environmentId: ENVIRONMENT_ID
+    })
     await vi.waitFor(() => expect(preparationStarted).toBe(true))
     if (options.switchTab) {
       // The user clicks another tab while the desktop host is still being prepared.

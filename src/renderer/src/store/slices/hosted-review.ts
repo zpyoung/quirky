@@ -6,7 +6,17 @@ import type {
   HostedReviewCreationEligibilityArgs,
   HostedReviewInfo
 } from '../../../../shared/hosted-review'
-import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
+import { callRuntimeRpc, assertRuntimeEnvironmentCapability } from '@/runtime/runtime-rpc-client'
+import { assertGitHubDraftImagePublishSupported } from '@/runtime/github-draft-images'
+import { mightContainGitHubDraftImages } from '../../../../shared/github/draft-images'
+import {
+  encodeHostedReviewBaseBranch,
+  requiresExactHostedReviewBaseCapability
+} from '../../../../shared/hosted-review-refs'
+import {
+  EXACT_HOSTED_REVIEW_BASE_RUNTIME_CAPABILITY,
+  EXACT_HOSTED_REVIEW_BASE_UPDATE_REQUIRED_MESSAGE
+} from '../../../../shared/source-control-runtime-capabilities'
 import type { AppState } from '../types'
 import { nextLookupGeneration } from '../lookup-generation-sequence'
 import {
@@ -96,8 +106,19 @@ export const createHostedReviewSlice: StateCreator<AppState, [], [], HostedRevie
   createHostedReview: async (repoPath, input) => {
     const repo = findHostedReviewRepoByPath(get().repos, repoPath, input.repoId)
     const target = hostedReviewRepoOwnerTarget(repo)
-    const { repoId: inputRepoId, ...hostedReviewInput } = input
+    const { repoId: inputRepoId, ...fields } = input
+    const hostedReviewInput = { ...fields, base: encodeHostedReviewBaseBranch(fields.base) }
     if (target.kind === 'environment') {
+      if (hostedReviewInput.provider === 'github') {
+        await assertGitHubDraftImagePublishSupported(target, hostedReviewInput.body)
+      }
+      if (requiresExactHostedReviewBaseCapability(hostedReviewInput.base)) {
+        await assertRuntimeEnvironmentCapability(
+          target.environmentId,
+          EXACT_HOSTED_REVIEW_BASE_RUNTIME_CAPABILITY,
+          EXACT_HOSTED_REVIEW_BASE_UPDATE_REQUIRED_MESSAGE
+        )
+      }
       const { worktreePath, ...runtimeInput } = hostedReviewInput
       return callRuntimeRpc<CreateHostedReviewResult>(
         target,
@@ -107,7 +128,7 @@ export const createHostedReviewSlice: StateCreator<AppState, [], [], HostedRevie
           ...(worktreePath ? { worktree: `path:${worktreePath}` } : {}),
           ...runtimeInput
         },
-        { timeoutMs: 60_000 }
+        { timeoutMs: mightContainGitHubDraftImages(hostedReviewInput.body) ? 120_000 : 60_000 }
       )
     }
     return window.api.hostedReview.create({
@@ -121,8 +142,17 @@ export const createHostedReviewSlice: StateCreator<AppState, [], [], HostedRevie
   createStackedHostedReview: async (repoPath, input) => {
     const repo = findHostedReviewRepoByPath(get().repos, repoPath, input.repoId)
     const target = hostedReviewRepoOwnerTarget(repo)
-    const { repoId: inputRepoId, ...hostedReviewInput } = input
+    const { repoId: inputRepoId, ...fields } = input
+    const hostedReviewInput = { ...fields, base: encodeHostedReviewBaseBranch(fields.base) }
     if (target.kind === 'environment') {
+      await assertGitHubDraftImagePublishSupported(target, hostedReviewInput.body)
+      if (requiresExactHostedReviewBaseCapability(hostedReviewInput.base)) {
+        await assertRuntimeEnvironmentCapability(
+          target.environmentId,
+          EXACT_HOSTED_REVIEW_BASE_RUNTIME_CAPABILITY,
+          EXACT_HOSTED_REVIEW_BASE_UPDATE_REQUIRED_MESSAGE
+        )
+      }
       const { worktreePath, ...runtimeInput } = hostedReviewInput
       return callRuntimeRpc<CreateStackedHostedReviewResult>(
         target,
@@ -132,7 +162,7 @@ export const createHostedReviewSlice: StateCreator<AppState, [], [], HostedRevie
           ...(worktreePath ? { worktree: `path:${worktreePath}` } : {}),
           ...runtimeInput
         },
-        { timeoutMs: 90_000 }
+        { timeoutMs: mightContainGitHubDraftImages(hostedReviewInput.body) ? 120_000 : 90_000 }
       )
     }
     return window.api.hostedReview.createStacked({

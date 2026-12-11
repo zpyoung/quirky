@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ElectronAppEnvironment } from '../../../src/main/host/electron-app-environment'
 import { ElectronSecretStore } from '../../../src/main/host/electron-secret-store'
+import { runProfileStateBackup } from '../../../src/main/persistence/profile-state/profile-state-backup-worker'
 import { openProfileStateDatabaseReadOnly } from '../../../src/main/persistence/profile-state/profile-state-database'
 import {
   readProfileStateSnapshot,
@@ -89,25 +90,42 @@ async function run(root: string, workerDirectory: string): Promise<void> {
     })
   )
 
-  provider.refuseUnseal = true
+  provider.mode = 'refused'
   setSecretStore(new ElectronSecretStore())
-  const unavailable = await createLiveProfileStateStore(paths, workerOptions)
+  const refused = await createLiveProfileStateStore(paths, workerOptions)
+  let lastRevision: number
   try {
-    assert.equal(unavailable.migrated, true)
+    assert.equal(refused.migrated, true)
     assert.ok(
-      !unavailable.store.getWorkspaceSession().browserUrlHistory?.some((row) => row.imported)
+      !refused.store.getWorkspaceSession().browserUrlHistory?.some((row) => row.imported)
     )
-    let lastRevision = readSnapshot(paths).revision
+    lastRevision = readSnapshot(paths).revision
     for (const row of [history('local-after-first-acknowledgement', 2), recent]) {
-      unavailable.store.patchWorkspaceSession({ browserUrlHistory: [row] })
-      await unavailable.store.flushPendingOrThrowAsync()
+      refused.store.patchWorkspaceSession({ browserUrlHistory: [row] })
+      await refused.store.flushPendingOrThrowAsync()
       const snapshot = readSnapshot(paths)
       assert.ok(snapshot.revision > lastRevision)
       assertProtectedHistory(snapshot.json, row, ciphertext)
       lastRevision = snapshot.revision
     }
+  } finally {
+    await refused.store.freezeWritesAsync()
+  }
+
+  provider.mode = 'unavailable'
+  setSecretStore(new ElectronSecretStore())
+  const unavailable = await createLiveProfileStateStore(paths, workerOptions)
+  try {
+    assert.equal(unavailable.migrated, false)
+    assert.deepEqual(unavailable.store.getWorkspaceSession().browserUrlHistory, [recent])
+    unavailable.store.updateSettings({ terminalFontSize: 18 })
+    await unavailable.store.flushPendingOrThrowAsync({ fullCheckpoint: true })
+    const snapshot = readSnapshot(paths)
+    assert.ok(snapshot.revision > lastRevision)
+    assert.equal(JSON.parse(snapshot.json).settings.terminalFontSize, 18)
+    assertProtectedHistory(snapshot.json, recent, ciphertext)
     const revision = await unavailable.store.writeLatestProfileStateJsonExportAsync()
-    assert.ok(revision !== undefined && revision >= lastRevision)
+    assert.ok(revision !== undefined && revision >= snapshot.revision)
     assertProtectedHistory(
       readFileSync(profileStateJsonExportPath(paths.dataFile, revision), 'utf8'),
       recent,
@@ -117,7 +135,8 @@ async function run(root: string, workerDirectory: string): Promise<void> {
     await unavailable.store.freezeWritesAsync()
   }
 
-  provider.refuseUnseal = false
+  provider.mode = 'available'
+  setSecretStore(new ElectronSecretStore())
   const reopened = await createLiveProfileStateStore(paths, workerOptions)
   let exported: string
   try {
@@ -127,7 +146,16 @@ async function run(root: string, workerDirectory: string): Promise<void> {
     const revision = await reopened.store.writeLatestProfileStateJsonExportAsync()
     assert.ok(revision !== undefined)
     exported = readFileSync(profileStateJsonExportPath(paths.dataFile, revision), 'utf8')
-    assertProtectedHistory(exported, recent)
+    const sealed = assertProtectedHistory(exported, recent)
+    const backupFile = join(root, 'protected-backup.db')
+    await runProfileStateBackup(
+      { databasePath: paths.databaseFile, profileId: paths.profileId, targetPath: backupFile },
+      undefined,
+      workerOptions.backupWorkerPath
+    )
+    const backup = readSnapshot({ ...paths, databaseFile: backupFile })
+    assert.equal(backup.revision, revision)
+    assertProtectedHistory(backup.json, recent, sealed)
   } finally {
     await reopened.store.freezeWritesAsync()
   }
@@ -142,9 +170,11 @@ async function run(root: string, workerDirectory: string): Promise<void> {
       newImport,
       oldImport
     ])
+    const beforeWrite = readSnapshot(compatibility).revision
     direct.store.updateSettings({ terminalFontSize: 19 })
     direct.store.flushOrThrow()
-    const { json } = readSnapshot(compatibility)
+    const { json, revision } = readSnapshot(compatibility)
+    assert.ok(revision > beforeWrite)
     assert.equal(JSON.parse(json).settings.terminalFontSize, 19)
     const stored = assertProtectedHistory(json, recent)
     assert.deepEqual(JSON.parse(syncFixtureStore.decryptString(Buffer.from(stored, 'base64'))), [

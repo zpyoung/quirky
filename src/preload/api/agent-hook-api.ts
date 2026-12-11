@@ -9,6 +9,7 @@ export type HooksApi = {
     hasHooks: boolean
     hooks: QuirkyHooks | null
     mayNeedUpdate: boolean
+    approvedAutomationSetupHash?: string
   }>
   inspectSetupScriptImports: (args: {
     repoId: string

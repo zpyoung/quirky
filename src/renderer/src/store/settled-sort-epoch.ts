@@ -45,7 +45,7 @@ export function installSettledSortEpoch(
     }
     settleState = step.state
     if (step.settle) {
-      api.setState((s) => ({ settledSortEpoch: s.sortEpoch }))
+      api.setState((s) => ({ settledSortEpoch: s.sortEpoch, settledSortAtMs: now }))
     }
   }
 

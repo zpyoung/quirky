@@ -103,6 +103,7 @@ export type BackgroundMountTerminalWorktreeDetail = {
 
 export type WakeHibernatedAgentsWorktreeDetail = {
   worktreeId: string
+  targetPaneKey?: string
   /** Mutable collector: mounted panes that consume (or latch) the in-place
    *  hibernation wake add their provider-session claim keys here so the
    *  dispatcher's follow-up generic resume skips those sessions instead of

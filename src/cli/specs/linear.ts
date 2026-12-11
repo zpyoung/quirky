@@ -184,6 +184,7 @@ export const LINEAR_COMMAND_SPECS: CommandSpec[] = [
     usage:
       'quirky linear label add [<id>] [--current] --label <labelId-or-exact-name>... [--workspace <id>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'current', 'label', 'workspace', 'id'],
+    repeatableFlags: ['label'],
     positionalArgs: ['id'],
     examples: ['quirky linear label add --current --label Bug --json']
   },
@@ -193,6 +194,7 @@ export const LINEAR_COMMAND_SPECS: CommandSpec[] = [
     usage:
       'quirky linear label remove [<id>] [--current] --label <labelId-or-exact-name>... [--workspace <id>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'current', 'label', 'workspace', 'id'],
+    repeatableFlags: ['label'],
     positionalArgs: ['id'],
     examples: ['quirky linear label remove --current --label Bug --json']
   },
@@ -202,6 +204,7 @@ export const LINEAR_COMMAND_SPECS: CommandSpec[] = [
     usage:
       'quirky linear label set [<id>] [--current] --label <labelId-or-exact-name>... [--workspace <id>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'current', 'label', 'workspace', 'id'],
+    repeatableFlags: ['label'],
     positionalArgs: ['id'],
     examples: ['quirky linear label set ENG-123 --label Bug --json']
   },
@@ -291,6 +294,7 @@ export const LINEAR_COMMAND_SPECS: CommandSpec[] = [
       'write-id',
       'workspace'
     ],
+    repeatableFlags: ['label'],
     examples: [
       'quirky linear create --title "Investigate flaky login" --team ENG --project "Launch"',
       'quirky linear create --title "Follow-up bug" --parent-current --body-file - --json'

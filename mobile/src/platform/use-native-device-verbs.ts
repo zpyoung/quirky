@@ -19,6 +19,7 @@ export type NativeDeviceVerb = Exclude<
   | 'native.link.open'
   | 'native.pdf.view'
   | 'native.file.handoff'
+  | 'native.host.tool'
   | 'native.store.row'
 >
 

@@ -1,0 +1,59 @@
+name: Mobile iOS speech compile
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+    paths:
+      - 'mobile/packages/expo-two-way-audio/ios/**'
+      - 'mobile/packages/expo-two-way-audio/expo-module.config.json'
+      - 'mobile/packages/expo-two-way-audio/package.json'
+      - 'mobile/pnpm-lock.yaml'
+      - 'mobile/Gemfile*'
+      - '.github/workflows/mobile-ios-speech.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-ios-speech-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  compile:
+    if: github.event.pull_request.draft != true
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      BUNDLE_FROZEN: 'true'
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: '26.5'
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - uses: pnpm/setup@v2
+        with:
+          install: false
+      - run: pnpm install --frozen-lockfile
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.3'
+          bundler-cache: true
+          working-directory: mobile
+      - name: Expo prebuild
+        run: pnpm exec expo prebuild --platform ios --no-install
+      - name: Install CocoaPods
+        working-directory: mobile/ios
+        run: bundle exec pod install
+      - name: Compile the audio module for the simulator
+        working-directory: mobile/ios
+        run: |
+          xcodebuild -project Pods/Pods.xcodeproj -target ExpoTwoWayAudio \
+            -configuration Release -sdk iphonesimulator CODE_SIGNING_ALLOWED=NO -quiet build

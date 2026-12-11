@@ -193,7 +193,10 @@ describe('CI native cache ownership', () => {
       'node-version': '${{ steps.deps.outputs.node-version }}'
     })
     for (const name of ['e2e', 'changed-e2e', 'quirkyd-serve-mode-switch', 'quirkyd-ssh-docker']) {
-      expect(e2e.jobs[name].needs, name).toEqual(['build'])
+      expect(e2e.jobs[name].needs, name).toContain('build')
+      if (name === 'quirkyd-serve-mode-switch' || name === 'quirkyd-ssh-docker') {
+        expect(e2e.jobs[name].needs, name).toContain('quirkyd-glibc-slot')
+      }
       expect(
         e2e.jobs[name].steps.find(
           (step) => step.uses === './.github/actions/install-node-dependencies'

@@ -37,7 +37,7 @@ export type CreateWebRuntimeSessionBrowserTabArgs = {
   isCurrentRequest?: () => boolean
   onMaterialized?: (remotePageId: string) => void
   onFailure?: (failure: RuntimeBrowserOpenFailure) => void
-  environmentId?: string | null
+  environmentId: string | null
   url?: string
   profileId?: string | null
   targetGroupId?: string

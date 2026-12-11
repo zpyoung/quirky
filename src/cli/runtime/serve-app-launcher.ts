@@ -2,6 +2,7 @@ import { accessSync, constants } from 'node:fs'
 import { delimiter, dirname, isAbsolute, join, relative } from 'node:path'
 import { RuntimeClientError } from './types'
 import { resolveLaunchUserDataPath } from './launch-user-data-path'
+import { PACKAGED_MAC_APP_EXECUTABLE_ENV } from './mac-packaged-cli'
 
 /**
  * Only a CLI run by an installed Quirky app's executable can start a server. The `quirky` that an
@@ -9,9 +10,10 @@ import { resolveLaunchUserDataPath } from './launch-user-data-path'
  * profile, and is rewritten with each server version.
  */
 export function canStartQuirkyServer(env: NodeJS.ProcessEnv): boolean {
-  const override = env.QUIRKY_APP_EXECUTABLE
-  return (
-    (typeof override === 'string' && override.trim().length > 0) || env.ELECTRON_RUN_AS_NODE === '1'
+  return Boolean(
+    env.QUIRKY_APP_EXECUTABLE?.trim() ||
+    env[PACKAGED_MAC_APP_EXECUTABLE_ENV] ||
+    env.ELECTRON_RUN_AS_NODE === '1'
   )
 }
 

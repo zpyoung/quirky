@@ -183,23 +183,6 @@ describe('buildJiraCreateFieldValue', () => {
     expect(buildJiraCreateFieldValue(numberField, 'Infinity')).toBe('Infinity')
   })
 
-  it('builds an ADF document for textarea fields', () => {
-    const custom = field({ schema: { custom: 'com.atlassian.jira:textarea' } })
-    expect(buildJiraCreateFieldValue(custom, 'line one\nline two')).toEqual({
-      type: 'doc',
-      version: 1,
-      content: [
-        { type: 'paragraph', content: [{ type: 'text', text: 'line one' }] },
-        { type: 'paragraph', content: [{ type: 'text', text: 'line two' }] }
-      ]
-    })
-    expect(buildJiraCreateFieldValue(field({ schema: { type: 'textarea' } }), 'x')).toEqual({
-      type: 'doc',
-      version: 1,
-      content: [{ type: 'paragraph', content: [{ type: 'text', text: 'x' }] }]
-    })
-  })
-
   it('prefers allowed values over the number branch', () => {
     // characterization: current behavior — the allowedValues branch runs before the
     // number branch, so the draft stays a string even on a number-typed field.
@@ -266,6 +249,22 @@ describe('buildJiraCreateSubmission', () => {
     ).toEqual({
       customFields: { customfield_9: 'acc-9', assignee: 'acc-1' },
       userFieldKeys: ['customfield_9', 'assignee']
+    })
+  })
+
+  it('labels only populated textarea fields for host-side Markdown conversion', () => {
+    const notes = field({ key: 'notes', schema: { custom: 'com.atlassian.jira:textarea' } })
+    const blank = field({ key: 'blank', schema: { type: 'textarea' } })
+    expect(
+      buildJiraCreateSubmission([notes, blank, field({ key: 'name' })], {
+        notes: ' **bold**\nnext line ',
+        blank: ' ',
+        name: '**plain**'
+      })
+    ).toEqual({
+      customFields: { notes: '**bold**\nnext line', name: '**plain**' },
+      textareaFieldKeys: ['notes'],
+      userFieldKeys: undefined
     })
   })
 

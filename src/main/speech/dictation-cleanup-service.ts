@@ -54,7 +54,7 @@ export async function cleanUpDictatedText(
   try {
     const resolved = resolveTextGenerationParams(settings, undefined, 'dictationCleanup')
     if (!resolved.ok) {
-      return { status: 'failed', reason: resolved.error }
+      return { status: 'failed', reason: resolved.error, errorCode: 'invalid_config' }
     }
     const { params } = resolved
     const prepared = await Promise.race([
@@ -65,7 +65,12 @@ export async function cleanUpDictatedText(
       return { status: prepared }
     }
     if (!prepared.ok) {
-      return { status: 'failed', reason: prepared.error }
+      return {
+        status: 'failed',
+        reason: prepared.error,
+        errorCode: 'agent_failed',
+        errorParams: { agent: params.agentId }
+      }
     }
     await mkdir(cwd, { recursive: true })
     const generation = generateDictationCleanup({
@@ -81,7 +86,14 @@ export async function cleanUpDictatedText(
       return { status: outcome }
     }
     if (!outcome.success) {
-      return outcome.canceled ? { status: 'canceled' } : { status: 'failed', reason: outcome.error }
+      return outcome.canceled
+        ? { status: 'canceled' }
+        : {
+            status: 'failed',
+            reason: outcome.error,
+            errorCode: outcome.errorCode,
+            errorParams: outcome.errorParams
+          }
     }
     return {
       status: 'cleaned',
@@ -93,8 +105,12 @@ export async function cleanUpDictatedText(
         params.model,
       elapsedMs: Date.now() - startedAt
     }
-  } catch (error) {
-    return { status: 'failed', reason: error instanceof Error ? error.message : String(error) }
+  } catch {
+    return {
+      status: 'failed',
+      reason: 'Could not start dictation cleanup.',
+      errorCode: 'invalid_config'
+    }
   } finally {
     clearTimeout(timer)
     if (input.requestId) {

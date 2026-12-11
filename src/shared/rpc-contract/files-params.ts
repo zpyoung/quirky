@@ -101,7 +101,10 @@ export const FileChunkRange = {
 
 export const FileReadChunk = FileOpen.extend(FileChunkRange)
 
-export const DocPreviewFileReadChunk = DocPreviewFileRead.extend(FileChunkRange)
+export const DocPreviewFileReadChunk = DocPreviewFileRead.extend({
+  ...FileChunkRange,
+  media: z.literal(true).optional()
+})
 
 export const FileSearch = WorktreeSelector.extend({
   query: z

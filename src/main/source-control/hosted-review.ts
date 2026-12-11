@@ -89,7 +89,7 @@ export async function getHostedReviewForBranch(
         executionHostId: input.executionHostId,
         branch: branchName,
         ...(input.localGitExecOptions ? { localGitExecOptions: input.localGitExecOptions } : {}),
-        githubCurrentHeadOid: headOid,
+        currentHeadOid: headOid,
         ...reviewLinkForProvider(input, provider.id)
       })
     }

@@ -83,7 +83,7 @@ describe('ensure-native-runtime', () => {
     { trackingEnv: { trackfileaccess: 'true' }, tracking: 'true' },
     { trackingEnv: { tRaCkFiLeAcCeSs: 'false' }, tracking: 'false' }
   ])(
-    'rebuilds other failed Windows addons with patched node-pty and tracking=$tracking',
+    'rebuilds patched node-pty with the requested tracking=$tracking',
     ({ trackingEnv, tracking }) => {
       const projectDir = mkTempProject()
 
@@ -91,7 +91,7 @@ describe('ensure-native-runtime', () => {
         const scriptPath = join(projectDir, 'config', 'scripts', 'ensure-native-runtime.mjs')
         const logPath = join(projectDir, 'native-runtime.log')
         const markerPath = join(projectDir, 'rebuilt.marker')
-        writeFakeNativeModules(projectDir, { windowsRegistryRequiresMarker: true })
+        writeFakeNativeModules(projectDir)
         writeNodePtyPatchFile(projectDir)
         writeFakeNodeGyp(projectDir)
 
@@ -109,12 +109,11 @@ describe('ensure-native-runtime', () => {
         const log = readFileSync(logPath, 'utf8')
         expect(
           log.split('\n').filter((line) => line === `node-gyp rebuild --arch=${process.arch}`)
-        ).toHaveLength(2)
+        ).toHaveLength(1)
         expect(
           log.split('\n').filter((line) => line === `trackFileAccess=${tracking}`)
-        ).toHaveLength(2)
+        ).toHaveLength(1)
         expect(log).toContain(join('node_modules', 'node-pty'))
-        expect(log).toContain(join('node_modules', '@quirky', 'windows-registry'))
       } finally {
         rmSync(projectDir, { recursive: true, force: true })
       }
@@ -315,7 +314,7 @@ function envForNativeFixture(projectDir, extraEnv) {
   }
 }
 
-function writeFakeNativeModules(projectDir, { windowsRegistryRequiresMarker = false } = {}) {
+function writeFakeNativeModules(projectDir) {
   const nodePtyDir = join(projectDir, 'node_modules', 'node-pty')
   mkdirSync(join(nodePtyDir, 'lib'), { recursive: true })
   writeFileSync(
@@ -351,7 +350,7 @@ exports.loadNativeModule = function loadNativeModule(nativeName) {
 }
 `
   )
-  writeFakeWindowsRegistry(projectDir, { requiresMarker: windowsRegistryRequiresMarker })
+  writeFakeWindowsProcessTree(projectDir)
   if (process.platform === 'win32') {
     const buildDir = join(nodePtyDir, 'build', 'Release')
     writePatchedNodePtyBuildArtifacts(projectDir)
@@ -391,35 +390,19 @@ exports.loadNativeModule = function loadNativeModule(nativeName) {
 }
 `
   )
-  writeFakeWindowsRegistry(projectDir)
+  writeFakeWindowsProcessTree(projectDir)
 }
 
-function writeFakeWindowsRegistry(projectDir, { requiresMarker = false } = {}) {
+function writeFakeWindowsProcessTree(projectDir) {
   if (process.platform !== 'win32') {
     return
   }
-  const registryDir = join(projectDir, 'node_modules', '@quirky', 'windows-registry')
-  mkdirSync(registryDir, { recursive: true })
-  writeFileSync(
-    join(registryDir, 'package.json'),
-    '{"name":"@quirky/windows-registry","version":"1.0.0","main":"index.js"}\n'
-  )
-  const markerGate = requiresMarker
-    ? `if (!require('node:fs').existsSync(process.env.QUIRKY_NATIVE_TEST_MARKER)) { throw new Error('registry ABI mismatch sentinel') }`
-    : ''
-  writeFileSync(
-    join(registryDir, 'index.js'),
-    `exports.HK = { CU: 0x80000001 }; exports.getRegistryKey = () => { ${markerGate}; return {} }\n`
-  )
   const processTreeDir = join(projectDir, 'node_modules', '@vscode', 'windows-process-tree')
   mkdirSync(processTreeDir, { recursive: true })
   writeFileSync(
     join(processTreeDir, 'index.js'),
     'exports.supportedProcessDataFlags = 4; exports.getProcessCreationTime = () => 1\n'
   )
-  const securityDir = join(projectDir, 'node_modules', '@quirky', 'windows-security')
-  mkdirSync(securityDir, { recursive: true })
-  writeFileSync(join(securityDir, 'index.js'), "exports.currentUserSid = () => 'S-1-5-18'\n")
 }
 
 function writeNodePtyPatchFile(projectDir) {

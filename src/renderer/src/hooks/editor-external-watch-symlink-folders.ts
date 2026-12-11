@@ -1,5 +1,4 @@
 import { normalizeRuntimePathForComparison } from '../../../shared/cross-platform-path'
-import { isWslUncPath } from '../../../shared/wsl-paths'
 import {
   getEditorExternalWatchTargetKey,
   type EditorExternalWatchTarget
@@ -87,8 +86,7 @@ export class SymlinkedTabFolderWatches {
         .findSymlinkBelowRoot({
           rootPath: target.worktreePath,
           path: folderPath,
-          // Why: a WSL folder is never shared, so whether a link exists is all it needs.
-          which: isWslUncPath(folderPath) ? 'first' : 'deepest'
+          which: 'deepest'
         })
         .catch(() => null)
         .then((link) => {

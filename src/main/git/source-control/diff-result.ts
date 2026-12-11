@@ -1,4 +1,4 @@
-import type { GitDiffResult } from '../../../shared/git-diff-compare-types'
+import type { GitDiffResult, GitDiffTextResult } from '../../../shared/git-diff-compare-types'
 import { getLargeDiffRenderLimit } from '../../../shared/large-diff-render-limit'
 import {
   IMAGE_AND_PDF_PREVIEW_MIME_TYPES,
@@ -12,7 +12,8 @@ export function buildDiffResult(
   modifiedIsBinary: boolean,
   filePath?: string,
   /** A side was over the read cap rather than proven binary. */
-  tooLarge = false
+  tooLarge = false,
+  legacyEncoding?: GitDiffTextResult['legacyEncoding']
 ): GitDiffResult {
   if (originalIsBinary || modifiedIsBinary) {
     const mimeType = filePath
@@ -41,6 +42,7 @@ export function buildDiffResult(
       modifiedContent: '',
       originalIsBinary: false,
       modifiedIsBinary: false,
+      ...(legacyEncoding ? { legacyEncoding } : {}),
       largeDiffRenderLimit
     }
   }
@@ -50,6 +52,7 @@ export function buildDiffResult(
     originalContent,
     modifiedContent,
     originalIsBinary: false,
-    modifiedIsBinary: false
+    modifiedIsBinary: false,
+    ...(legacyEncoding ? { legacyEncoding } : {})
   }
 }

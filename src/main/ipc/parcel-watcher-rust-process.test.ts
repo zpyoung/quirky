@@ -1,23 +1,34 @@
 import { EventEmitter } from 'node:events'
 import type * as NodeFs from 'node:fs'
+import type * as BunExecutable from '../../shared/bun-compiled-executable'
 import { PassThrough } from 'node:stream'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { acknowledgeWatcherSubscribe, FakeWatcherChild } from './parcel-watcher-process-test-child'
 import type { HostToWatcherMessage } from './parcel-watcher-process-protocol'
 import type { RustWatcherPing } from './rust-watcher-protocol'
 
-const { spawnMock, forkMock, accessMock, isPackaged } = vi.hoisted(() => ({
-  spawnMock: vi.fn(),
-  forkMock: vi.fn(),
-  accessMock: vi.fn(),
-  isPackaged: vi.fn(() => false)
-}))
+const { spawnMock, forkMock, accessMock, hasAppEnvironment, isPackaged, isBunCompiledExecutable } =
+  vi.hoisted(() => ({
+    spawnMock: vi.fn(),
+    forkMock: vi.fn(),
+    accessMock: vi.fn(),
+    hasAppEnvironment: vi.fn(() => true),
+    isPackaged: vi.fn(() => false),
+    isBunCompiledExecutable: vi.fn(() => false)
+  }))
 vi.mock('@quirky/process-host', () => ({ spawnProcess: spawnMock }))
 vi.mock('node:child_process', () => ({ fork: forkMock }))
 vi.mock('node:fs/promises', () => ({ access: accessMock }))
+vi.mock('../../shared/bun-compiled-executable', async (importOriginal) => ({
+  ...(await importOriginal<typeof BunExecutable>()),
+  isBunCompiledExecutable
+}))
 vi.mock('../../shared/app-environment', () => ({
-  hasAppEnvironment: () => true,
+  hasAppEnvironment,
   getAppEnvironment: () => ({ isPackaged, getAppPath: () => '/standalone' })
+}))
+vi.mock('../quirkyd/quirkyd-app-paths', () => ({
+  resolveQuirkydInstallRoot: () => '/standalone'
 }))
 vi.mock('node:fs', async (importOriginal) => {
   const fs = await importOriginal<typeof NodeFs>()
@@ -85,7 +96,9 @@ let supervisor: WatcherProcessSupervisor
 
 beforeEach(() => {
   vi.stubGlobal('process', Object.create(process, { platform: { value: 'darwin' } }))
+  hasAppEnvironment.mockReturnValue(true)
   isPackaged.mockReturnValue(false)
+  isBunCompiledExecutable.mockReturnValue(false)
   vi.stubEnv('QUIRKY_SIDECAR_BIN', '/bundle/quirky-sidecar')
   vi.stubEnv('QUIRKY_USE_RUST_WATCHER', undefined)
   supervisor = new WatcherProcessSupervisor({ useInProcessVitestFallback: false })
@@ -172,6 +185,40 @@ describe('native watcher supervision', () => {
     acknowledgeWatcherSubscribe(fallback)
     await pending
     expect(onInterruption).toHaveBeenCalledOnce()
+  })
+
+  it('keeps replaying onto bundled Rust after crashes in the standalone runtime', async () => {
+    isBunCompiledExecutable.mockReturnValue(true)
+    hasAppEnvironment.mockReturnValue(false)
+    vi.stubEnv('NODE_ENV', 'production')
+    vi.stubEnv('QUIRKY_USE_RUST_WATCHER', '0')
+    accessMock.mockResolvedValue(undefined)
+    const first = new Sidecar()
+    const second = new Sidecar()
+    const third = new Sidecar()
+    spawnMock.mockReturnValueOnce(first).mockReturnValueOnce(second).mockReturnValueOnce(third)
+    const onChange = vi.fn()
+    const pending = supervisor.subscribe('/root', onChange, {})
+    await vi.waitFor(() => expect(spawnMock).toHaveBeenCalledTimes(1))
+    for (const child of [first, second]) {
+      child.hello()
+      child.exit(1)
+      child.close()
+    }
+    third.hello()
+    const id = third.sent[0].id
+    third.sendFrame({ op: 'subscribed', id })
+    await pending
+    const events = [{ type: 'update', path: '/root/after.txt' }]
+    third.sendFrame({ op: 'events', id, events })
+    expect(onChange).toHaveBeenCalledWith(null, events)
+    expect(spawnMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        program: '/standalone/bin/quirky-sidecar',
+        args: ['watch']
+      })
+    )
+    expect(forkMock).not.toHaveBeenCalled()
   })
 
   it('does not latch Parcel after a transient spawn error', async () => {

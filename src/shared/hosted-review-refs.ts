@@ -6,8 +6,22 @@ export function normalizeHostedReviewHeadRef(ref: string): string {
 }
 
 export function normalizeHostedReviewBaseRef(ref: string): string {
-  const normalized = normalizeHostedReviewHeadRef(ref)
-  return normalized.replace(/^(origin|upstream)\//, '')
+  const value = ref.trim()
+  return value.startsWith('refs/')
+    ? normalizeHostedReviewHeadRef(value)
+    : value.replace(/^(origin|upstream)\//, '')
+}
+
+export function encodeHostedReviewBaseBranch(branch: string): string {
+  const name = normalizeHostedReviewHeadRef(branch)
+  return /^(origin|upstream)\//.test(name) ? `refs/heads/${name}` : name
+}
+
+export function requiresExactHostedReviewBaseCapability(ref: string): boolean {
+  return (
+    normalizeHostedReviewBaseRef(ref) !==
+    normalizeHostedReviewHeadRef(ref).replace(/^(origin|upstream)\//, '')
+  )
 }
 
 /** Exclude only a remote's direct symbolic HEAD, preserving branches like feature/HEAD. */

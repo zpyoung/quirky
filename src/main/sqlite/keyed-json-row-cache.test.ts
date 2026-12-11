@@ -1,3 +1,4 @@
+import { runProcess } from '@quirky/process-host'
 import { mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -72,6 +73,37 @@ describe('keyed cache snapshots', () => {
     }
     expect(readFileSync(legacyPath, 'utf8')).toBe('"legacy"')
     expect(readKeyedJsonRows(location)?.rows).toEqual([{ key: 'row', value: 'saved' }])
+  })
+
+  it('rolls back an interrupted cache write and reads the previous committed rows', async () => {
+    const rows = Array.from({ length: 8 }, (_, key) => ({
+      key: String(key),
+      value: 'saved'.repeat(2_048)
+    }))
+    writeKeyedJsonRows({ location, receipt: null, revision: null, rows })
+    const committed = readKeyedJsonRows(location)
+    const crash = await runProcess({
+      program: process.execPath,
+      args: [
+        '-e',
+        `const { DatabaseSync } = require('node:sqlite')
+        const db = new DatabaseSync(process.argv[1])
+        db.exec('PRAGMA cache_size = 1; PRAGMA synchronous = FULL; BEGIN IMMEDIATE')
+        db.prepare("UPDATE cache_rows SET payload = replace(payload, 'saved', 'wreck')").run()
+        process.kill(process.pid, 'SIGKILL')`,
+        location.path
+      ]
+    })
+    expect(crash.signal).toBe('SIGKILL')
+    const readOnly = new SyncDatabase(location.path, { readonly: true })
+    try {
+      expect(() => readOnly.prepare('SELECT payload FROM cache_rows').get()).toThrow(
+        expect.objectContaining({ errcode: 776 })
+      )
+    } finally {
+      readOnly.close()
+    }
+    expect(readKeyedJsonRows(location)).toEqual(committed)
   })
 
   it('ignores a consumed or malformed legacy file but imports an atomic downgrade rewrite', () => {

@@ -13,6 +13,7 @@ import { isStableMissingGitRemoteError } from '../git/stable-missing-git-remote-
 import type { GitAdmissionTier } from '../git/command-runner/git-exec-options'
 import { requireReachableGitRoute } from '../providers/execution-host-provider-dispatch'
 import { getConnectionExecutionHostId } from '../../shared/execution-host'
+import { resolveGhProjectAccount } from '../git/command-runner/gh-project-account-scope'
 
 export type OwnerRepo = GitHubOwnerRepo
 
@@ -59,7 +60,11 @@ export function ghRepoExecOptions(context: GitHubRepoContext): {
   admissionTier?: GitAdmissionTier
   ghAccount?: GhAccountBinding
 } {
-  const account = context.ghAccount ? { ghAccount: context.ghAccount } : {}
+  const { ghAccount } = resolveGhProjectAccount({
+    cwd: context.repoPath,
+    ghAccount: context.ghAccount
+  })
+  const account = ghAccount ? { ghAccount } : {}
   return context.connectionId
     ? { ...account }
     : {

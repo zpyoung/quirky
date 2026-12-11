@@ -34,7 +34,6 @@ function toUserFieldValue(site: JiraSite, value: unknown): unknown {
   return value
 }
 
-/** Creates an issue, shaping the customFields keys named by `userFieldKeys`. */
 export async function createIssue(args: JiraCreateIssueArgs): Promise<JiraCreateIssueResult> {
   const entry = (await getClients(args.siteId))[0]
   if (!entry) {
@@ -56,11 +55,18 @@ export async function createIssue(args: JiraCreateIssueArgs): Promise<JiraCreate
       fields.description = await toBodyText(entry.site, args.description.trim())
     }
     const userFieldKeys = new Set(args.userFieldKeys ?? [])
+    const textareaFieldKeys = new Set(args.textareaFieldKeys ?? [])
     for (const [fieldKey, value] of Object.entries(args.customFields ?? {})) {
       if (!fieldKey || value === undefined || value === null || value === '') {
         continue
       }
-      fields[fieldKey] = userFieldKeys.has(fieldKey) ? toUserFieldValue(entry.site, value) : value
+      if (userFieldKeys.has(fieldKey)) {
+        fields[fieldKey] = toUserFieldValue(entry.site, value)
+      } else if (textareaFieldKeys.has(fieldKey) && typeof value === 'string') {
+        fields[fieldKey] = await toBodyText(entry.site, value)
+      } else {
+        fields[fieldKey] = value
+      }
     }
     const created = await jiraRequest<{ id: string; key: string; self: string }>(
       entry,

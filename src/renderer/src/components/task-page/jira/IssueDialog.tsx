@@ -35,7 +35,6 @@ import {
   getJiraCreateAllowedValueLabel,
   isJiraScalarUserCreateField
 } from '@/components/task-page-jira-create-fields'
-import { defaultScopeSource } from '@/lib/default-creation-host'
 import { TaskPageJiraIssueAssigneeField } from './IssueAssigneeField'
 import { TaskPageJiraIssueUserField } from './IssueUserField'
 export function TaskPageJiraIssueDialog({
@@ -277,9 +276,7 @@ export function TaskPageJiraIssueDialog({
                           newJiraIssueTargetProjectSelectionKey,
                           newJiraIssueTargetType?.id
                         ])}
-                        providerSettings={
-                          model.jiraTaskSourceContext ?? defaultScopeSource(model.settings)
-                        }
+                        providerSettings={model.jiraIssueCreationSource}
                         siteId={newJiraIssueTargetProject?.siteId}
                         value={fieldValue}
                         onChange={(id) =>

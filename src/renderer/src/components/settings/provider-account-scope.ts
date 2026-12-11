@@ -44,12 +44,17 @@ export function getRemoteAccountsPaneScope(serverName: string | null): ProviderH
 
 export function getProviderAccountScope(
   target: RuntimeClientTarget,
-  serverName: string | null
+  serverName: string | null,
+  followsSettingsHost = false
 ): ProviderHostScope {
   return {
     label: providerHostScopeLabel(target, serverName),
-    description:
-      target.kind === 'environment'
+    description: followsSettingsHost
+      ? translate(
+          'auto.components.settings.providerAccountScope.credentialsSettingsHost',
+          'Credentials and account checks belong to the selected host. To use another host, choose it in the Host menu at the top of Settings.'
+        )
+      : target.kind === 'environment'
         ? translate(
             'auto.components.settings.providerAccountScope.remoteServerCredentialsNewProjects',
             'Credentials and account checks for this provider are owned by this remote server. To use another host, change Settings > Remote Quirky Servers > New projects open on.'

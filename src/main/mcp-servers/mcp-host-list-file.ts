@@ -33,6 +33,10 @@ const StoredEntrySchema = z.union([
     url: z.string(),
     secrets: Ciphertexts.optional(),
     sealedTarget: z.string().optional(),
+    sealedOAuth: z
+      .string()
+      .max(1024 * 1024)
+      .optional(),
     agentsOff: z.array(z.string()).optional(),
     workspaces: z.unknown().optional()
   }),
@@ -54,7 +58,7 @@ const StoredEntrySchema = z.union([
  * ciphertext, because it carried a key or token.
  */
 export type StoredMcpServer = (
-  | { id: string; name: string; url: string }
+  | { id: string; name: string; url: string; sealedOAuth?: string }
   | { id: string; name: string; command: string; args: string[] }
 ) & {
   secrets: Record<string, string>
@@ -101,7 +105,7 @@ function normalized(
         : (McpServerWorkspacesSchema.safeParse(raw.workspaces).data ?? NO_WORKSPACES)
   }
   return 'url' in raw
-    ? { ...shared, url: raw.url }
+    ? { ...shared, url: raw.url, ...(raw.sealedOAuth ? { sealedOAuth: raw.sealedOAuth } : {}) }
     : { ...shared, command: raw.command, args: raw.args }
 }
 
@@ -149,12 +153,12 @@ export async function readMcpHostListFile(folder = mcpHostListFolder()): Promise
 
 let queue: Promise<unknown> = Promise.resolve()
 
+type McpHostListChange<T> = { servers: StoredMcpServer[]; agentsOff?: string[]; result: T }
+
 /**
  * Applies `change` to the list under a cross-process lock and writes the result. A change that
  * returns the same arrays writes nothing. Changes within this process run one at a time.
  */
-type McpHostListChange<T> = { servers: StoredMcpServer[]; agentsOff?: string[]; result: T }
-
 export function changeMcpHostList<T = void>(
   change: (
     servers: StoredMcpServer[],

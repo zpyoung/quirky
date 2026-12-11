@@ -14,7 +14,7 @@ import {
   writeEditorBuffer
 } from '../buffers/editor-buffer-record'
 import { getDiskBaselineSignature } from '../../../../../../shared/disk-baseline-signature'
-import { editorBufferSiblingViewIds } from '../buffers/editor-buffer-views'
+import { editorBufferIdOfView, editorBufferSiblingViewIds } from '../buffers/editor-buffer-views'
 
 function withoutKeys<T>(record: Record<string, T>, keys: readonly string[]): Record<string, T> {
   const next = { ...record }
@@ -31,6 +31,7 @@ export function createOpenFileMutations(
   EditorSlice,
   | 'setActiveFile'
   | 'markFileDirty'
+  | 'setPdfFormDraft'
   | 'setExternalMutation'
   | 'setLastKnownDiskSignature'
   | 'setTerminalArtifactGrant'
@@ -105,11 +106,13 @@ export function createOpenFileMutations(
           draft !== undefined &&
           (buffer.lastKnownDiskSignature === undefined ||
             getDiskBaselineSignature(draft) === buffer.lastKnownDiskSignature)
+        const dropPdfForm = !dirty && opts?.written !== true && buffer.pdfForm?.fields != null
         if (
           buffer.isDirty === dirty &&
           file.isDirty === dirty &&
           !needsPreviewClear &&
-          !dropDraft
+          !dropDraft &&
+          !dropPdfForm
         ) {
           return s
         }
@@ -120,7 +123,7 @@ export function createOpenFileMutations(
           ...writeEditorBuffer(
             s,
             fileId,
-            { isDirty: dirty },
+            { isDirty: dirty, ...(dropPdfForm ? { pdfForm: undefined } : {}) },
             needsPreviewClear ? { isPreview: undefined } : undefined
           ),
           // Why every view: views of one record share one draft.
@@ -148,6 +151,16 @@ export function createOpenFileMutations(
         recordPromotedEditorTabsInLayoutOwner(get(), promoted)
       }
     },
+
+    setPdfFormDraft: (fileId, pdfForm) =>
+      set((s) => {
+        const recordId = editorBufferIdOfView(s, fileId)
+        const record = s.editorBuffers[recordId]
+        if (!record || record.pdfForm === pdfForm) {
+          return s
+        }
+        return { editorBuffers: { ...s.editorBuffers, [recordId]: { ...record, pdfForm } } }
+      }),
 
     setExternalMutation: (fileId, mutation) =>
       set((s) => updateEditorBuffer(s, fileId, { externalMutation: mutation ?? undefined })),

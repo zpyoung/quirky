@@ -1,6 +1,6 @@
 /* oxlint-disable react-doctor/no-adjust-state-on-prop-change -- Why: PDF loading drives pdf.js document/viewer instances and decode errors through an external worker lifecycle. */
 import { type JSX, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { Image as ImageIcon, RotateCcw, Search, ZoomIn, ZoomOut } from 'lucide-react'
+import { Image as ImageIcon, RotateCcw, Save, Search, ZoomIn, ZoomOut } from 'lucide-react'
 import * as pdfjsLib from 'pdfjs-dist'
 import type {
   EventBus,
@@ -26,6 +26,20 @@ import {
 import { readPdfScalePreference, writePdfScalePreference } from './pdf-scale-preference-storage'
 import { EditorCommandOwnerContext } from './editor-command-owner-context'
 import { listenForViewerZoomRequests } from './viewer-zoom-request'
+import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
+import { requestEditorFileSave } from './editor-autosave'
+import { installEditorSaveShortcut } from './editor-shortcuts'
+import {
+  attachPdfFormEditing,
+  currentPdfFormDraft,
+  preparePdfForm,
+  retainedPdfFormSource
+} from './pdf-form-editing'
+import type { PdfFormBaseline } from './pdf-form-state'
+import { STAGED_FILE_SAVE_LIMITS } from '../../../../shared/staged-file-save'
+import { editorBufferOf } from '@/store/slices/editor/buffers/editor-buffer-record'
+import { reopenAsRecoveredPdf } from './stranded-editor-draft-recovery'
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = workerUrl
 
@@ -84,6 +98,20 @@ function PdfDocumentViewer({
   const eventBusRef = useRef<InstanceType<typeof EventBus> | null>(null)
   const findControllerRef = useRef<InstanceType<typeof PDFFindController> | null>(null)
   const pdfViewerRef = useRef<InstanceType<typeof PdfJsViewer> | null>(null)
+  const editFileId = focusPane?.file.id ?? null
+  const [formWriter] = useState(() => Symbol('pdf-form-view'))
+  const [formEditable, setFormEditable] = useState(false)
+  const savingRef = useRef(false)
+  const [savingForm, setSavingForm] = useState(false)
+  const formStatus = useAppStore((state) => {
+    const file = editFileId ? state.openFiles.find((open) => open.id === editFileId) : undefined
+    if (!file) {
+      return 'clean'
+    }
+    const buffer = editorBufferOf(state, file)
+    return buffer.pdfForm?.fields ? (buffer.externalMutation ? 'conflict' : 'dirty') : 'clean'
+  })
+  const formDirty = formStatus !== 'clean'
   // Why: content reloads rebuild the pdf.js viewer; keep zoom across updates of
   // the same file and restore the durable preference after a remount or restart.
   const scalePreferenceRef = useRef<PdfScalePreference>('page-width')
@@ -103,6 +131,41 @@ function PdfDocumentViewer({
     [preferenceKey]
   )
 
+  const saveForm = useCallback(
+    async (copy = false) => {
+      const pdfForm = editFileId ? currentPdfFormDraft(editFileId) : undefined
+      if (!editFileId || !pdfForm?.fields || savingRef.current) {
+        return
+      }
+      savingRef.current = true
+      setSavingForm(true)
+      try {
+        await (copy
+          ? reopenAsRecoveredPdf({ filePath, pdfForm })
+          : requestEditorFileSave({ fileId: editFileId }))
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : String(error))
+      } finally {
+        savingRef.current = false
+        setSavingForm(false)
+      }
+    },
+    [editFileId, filePath]
+  )
+
+  useEffect(() => {
+    const root = rootRef.current
+    if (!root || !formEditable) {
+      return
+    }
+    return installEditorSaveShortcut(root, () => void saveForm())
+  }, [formEditable, saveForm])
+
+  const loadPdf = useCallback(() => {
+    const source = src ? { url: src, length: byteSize } : { base64: cleanedContent }
+    loaderRef.current?.load(retainedPdfFormSource(editFileId, source))
+  }, [byteSize, cleanedContent, editFileId, src])
+
   useEffect(() => {
     const container = containerRef.current
     const viewerDiv = viewerDivRef.current
@@ -114,29 +177,64 @@ function PdfDocumentViewer({
     scalePreferenceRef.current = preferenceKey
       ? (readPdfScalePreference(preferenceKey) ?? 'page-width')
       : 'page-width'
+    const preparedForms = new WeakMap<pdfjsLib.PDFDocumentProxy, PdfFormBaseline>()
     const loader = createPdfDocumentLoader({
       onError: setPdfError,
+      ...(editFileId
+        ? {
+            prepare: async (doc, source) => {
+              const size =
+                'url' in source
+                  ? source.length
+                  : 'bytes' in source
+                    ? source.bytes.length
+                    : source.base64.length * 0.75
+              const baseline =
+                size && size <= STAGED_FILE_SAVE_LIMITS.maxBytesPerSave
+                  ? await preparePdfForm(doc, editFileId)
+                  : null
+              if (baseline) {
+                preparedForms.set(doc, baseline)
+              }
+            }
+          }
+        : {}),
       display: (doc) => {
-        const session = createPdfViewerSession({
-          container,
-          viewerDiv,
-          doc,
-          scrollCacheKey,
-          getScalePreference: () => scalePreferenceRef.current,
-          scaleBounds: SCALE_BOUNDS,
-          onScaleChanging: setScale,
-          onWheelZoom: recordScalePreference
-        })
+        const preparedForm = preparedForms.get(doc)
+        const release =
+          preparedForm && editFileId
+            ? attachPdfFormEditing(doc, viewerDiv, editFileId, preparedForm, formWriter)
+            : null
+        let session: ReturnType<typeof createPdfViewerSession>
+        try {
+          session = createPdfViewerSession({
+            container,
+            viewerDiv,
+            doc,
+            scrollCacheKey,
+            editForms: release !== null,
+            getScalePreference: () => scalePreferenceRef.current,
+            scaleBounds: SCALE_BOUNDS,
+            onScaleChanging: setScale,
+            onWheelZoom: recordScalePreference
+          })
+        } catch (error) {
+          release?.()
+          throw error
+        }
+        setFormEditable(release !== null)
         eventBusRef.current = session.eventBus
         findControllerRef.current = session.findController
         pdfViewerRef.current = session.viewer
         return () => {
           try {
+            release?.()
             session.dispose()
           } finally {
             eventBusRef.current = null
             findControllerRef.current = null
             pdfViewerRef.current = null
+            setFormEditable(false)
             setFindOpen(false)
           }
         }
@@ -147,12 +245,15 @@ function PdfDocumentViewer({
       loaderRef.current = null
       loader.dispose()
     }
-  }, [filePath, preferenceKey, recordScalePreference, scrollCacheKey])
+  }, [editFileId, filePath, formWriter, preferenceKey, recordScalePreference, scrollCacheKey])
 
   useEffect(() => {
-    loaderRef.current?.load(src ? { url: src, length: byteSize } : { base64: cleanedContent })
-    // Why: owner changes must load again even when the bytes are identical.
-  }, [byteSize, cleanedContent, filePath, preferenceKey, scrollCacheKey, src])
+    if (pdfViewerRef.current && editFileId && currentPdfFormDraft(editFileId)?.fields) {
+      return
+    }
+    loadPdf()
+    // The view identity may replace the loader while the bytes stay the same.
+  }, [editFileId, filePath, loadPdf, preferenceKey, scrollCacheKey])
 
   const closeFindBar = useCallback(() => {
     const eventBus = eventBusRef.current
@@ -204,6 +305,28 @@ function PdfDocumentViewer({
 
   return (
     <div ref={rootRef} className="flex h-full min-h-0 flex-col">
+      {formStatus === 'conflict' && (
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-3 border-b px-4 py-2 text-xs"
+        >
+          <span>
+            {translate(
+              'components.editor.pdf.saveConflict',
+              'The PDF changed on disk. Your form edits are still open and can be saved to a copy.'
+            )}
+          </span>
+          <Button
+            type="button"
+            size="xs"
+            variant="outline"
+            disabled={savingForm}
+            onClick={() => void saveForm(true)}
+          >
+            {translate('components.editor.pdf.saveCopy', 'Save a Copy')}
+          </Button>
+        </div>
+      )}
       <div className="relative flex flex-1 flex-col overflow-hidden">
         <PdfFind isOpen={findOpen} onClose={closeFindBar} eventBusRef={eventBusRef} />
         {/* Why: PDFViewer requires its container to be position:absolute.
@@ -234,6 +357,11 @@ function PdfDocumentViewer({
             <ImageIcon size={40} />
             <div>{pdfError}</div>
             <div className="max-w-md break-all text-center text-xs">{filename}</div>
+            {formDirty && (
+              <Button type="button" variant="outline" size="sm" onClick={loadPdf}>
+                {translate('components.editor.pdf.retryWithFormDraft', 'Retry with unsaved edits')}
+              </Button>
+            )}
           </div>
         ) : null}
       </div>
@@ -279,6 +407,18 @@ function PdfDocumentViewer({
         >
           <Search size={14} />
         </button>
+        {(formEditable || formDirty) && (
+          <Button
+            type="button"
+            size="xs"
+            variant="ghost"
+            disabled={!formDirty || savingForm}
+            onClick={() => void saveForm()}
+          >
+            <Save className="size-3.5" />
+            {translate('components.editor.pdf.saveForm', 'Save PDF')}
+          </Button>
+        )}
         <span className="min-w-0 truncate" title={filename}>
           {filename}
         </span>

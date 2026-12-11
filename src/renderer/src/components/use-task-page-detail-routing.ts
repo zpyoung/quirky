@@ -5,6 +5,7 @@ import type { JiraIssue } from '../../../shared/jira-types'
 import { useAppStore } from '@/store'
 import { useShallow } from 'zustand/react/shallow'
 import { findTaskPageLinearIssue } from '@/components/task-page-cache-selectors'
+import { getTaskSourceCacheScope } from '../../../shared/task-source-context'
 import {
   findTaskPageJiraIssue,
   pickNewerJiraIssue
@@ -22,21 +23,23 @@ export function useTaskPageDetailRouting(model: TaskPageGitHubIssueDraftModel) {
     useState<LinearIssue | null>(null)
   const [selectedLinearIssueCanFloatState, setSelectedLinearIssueCanFloat] = useState(false)
 
-  // Why: subscribe to just the Linear caches so list and inline detail reflect optimistic cell edits without a second cache.
-  const linearCacheSnapshot = useAppStore(
-    useShallow((s) => ({
-      issueCache: s.linearIssueCache,
-      searchCache: s.linearSearchCache,
-      listCache: s.linearListCache
-    }))
-  )
-  const cachedSelectedLinearIssue = findTaskPageLinearIssue(
-    linearCacheSnapshot.issueCache,
-    linearCacheSnapshot.searchCache,
-    linearCacheSnapshot.listCache,
-    pageData.openLinearIssue?.id ?? selectedLinearIssueIdState
-  )
   const selectedLinearIssueId = pageData.openLinearIssue?.id ?? selectedLinearIssueIdState
+  const linearDetailSourceContext =
+    pageData.openLinearSourceContext?.provider === 'linear' && pageData.openLinearIssue
+      ? pageData.openLinearSourceContext
+      : linearTaskSourceContext
+  const linearDetailScope = linearDetailSourceContext
+    ? getTaskSourceCacheScope(linearDetailSourceContext)
+    : null
+  const cachedSelectedLinearIssue = useAppStore((state) =>
+    findTaskPageLinearIssue(
+      state.linearIssueCache,
+      state.linearSearchCache,
+      state.linearListCache,
+      selectedLinearIssueId,
+      linearDetailScope
+    )
+  )
   const selectedLinearIssueFallback = pageData.openLinearIssue ?? selectedLinearIssueFallbackState
   const selectedLinearIssueCanFloat = pageData.openLinearIssue
     ? true
@@ -44,21 +47,6 @@ export function useTaskPageDetailRouting(model: TaskPageGitHubIssueDraftModel) {
   const selectedLinearIssue = selectedLinearIssueId
     ? (cachedSelectedLinearIssue ?? selectedLinearIssueFallback)
     : null
-  const linearDetailSourceContext = useMemo(() => {
-    if (
-      selectedLinearIssue &&
-      pageData.openLinearSourceContext?.provider === 'linear' &&
-      pageData.openLinearIssue?.id === selectedLinearIssue.id
-    ) {
-      return pageData.openLinearSourceContext
-    }
-    return linearTaskSourceContext
-  }, [
-    linearTaskSourceContext,
-    pageData.openLinearIssue,
-    pageData.openLinearSourceContext,
-    selectedLinearIssue
-  ])
   const setSelectedLinearIssue = useCallback(
     (
       issue: LinearIssue | null,
@@ -206,7 +194,6 @@ export function useTaskPageDetailRouting(model: TaskPageGitHubIssueDraftModel) {
     setSelectedLinearIssueFallback: typeof setSelectedLinearIssueFallback
     selectedLinearIssueCanFloat: typeof selectedLinearIssueCanFloat
     setSelectedLinearIssueCanFloat: typeof setSelectedLinearIssueCanFloat
-    linearCacheSnapshot: typeof linearCacheSnapshot
     cachedSelectedLinearIssue: typeof cachedSelectedLinearIssue
     selectedLinearIssue: typeof selectedLinearIssue
     linearDetailSourceContext: typeof linearDetailSourceContext
@@ -232,7 +219,6 @@ export function useTaskPageDetailRouting(model: TaskPageGitHubIssueDraftModel) {
   nextModel.setSelectedLinearIssueFallback = setSelectedLinearIssueFallback
   nextModel.selectedLinearIssueCanFloat = selectedLinearIssueCanFloat
   nextModel.setSelectedLinearIssueCanFloat = setSelectedLinearIssueCanFloat
-  nextModel.linearCacheSnapshot = linearCacheSnapshot
   nextModel.cachedSelectedLinearIssue = cachedSelectedLinearIssue
   nextModel.selectedLinearIssue = selectedLinearIssue
   nextModel.linearDetailSourceContext = linearDetailSourceContext

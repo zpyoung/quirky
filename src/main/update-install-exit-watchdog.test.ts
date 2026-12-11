@@ -15,6 +15,10 @@ vi.mock('./updater-lifecycle-diagnostics', () => ({
 vi.mock('./runtime/agent-session-runtime-end-record', () => ({
   recordAgentSessionRuntimeEnd: recordAgentSessionRuntimeEndMock
 }))
+vi.mock('./runtime/runtime-restart-marker-file', () => ({
+  announceRuntimeRestart: vi.fn(),
+  withdrawRuntimeRestart: vi.fn()
+}))
 
 import {
   armUpdateInstallExitWatchdog,

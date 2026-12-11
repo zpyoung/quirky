@@ -24,14 +24,14 @@ export const syncFixtureStore: SecretStore = {
   describeProtectionGap: () => null
 }
 
-export const provider = { refuseUnseal: false }
+export const provider: { mode: 'available' | 'refused' | 'unavailable' } = { mode: 'available' }
 
 // Only the native provider boundary is substituted; no account or machine keychain is consulted.
 export const safeStorage = {
-  isAsyncEncryptionAvailable: async () => true,
+  isAsyncEncryptionAvailable: async () => provider.mode !== 'unavailable',
   encryptStringAsync: async (plaintext: string) => syncFixtureStore.encryptString(plaintext),
   async decryptStringAsync(sealed: Buffer) {
-    if (provider.refuseUnseal) {
+    if (provider.mode === 'refused') {
       throw new Error('fixture native-provider detail must not enter logs')
     }
     return { result: syncFixtureStore.decryptString(sealed), shouldReEncrypt: false }

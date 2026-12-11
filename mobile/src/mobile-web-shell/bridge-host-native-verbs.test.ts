@@ -196,6 +196,25 @@ describe('a native method the page asks for', () => {
     expect(reachedTheDesktop(bridge)).toEqual([])
   })
 
+  it('hands only a named host tool to the native shell, never to a remote RPC', async () => {
+    const opened: unknown[] = []
+    const bridge = harness({
+      ready: true,
+      routeGrants: ['native.host.tool'],
+      serveNativeVerb: async (_verb, params) => {
+        opened.push(params)
+        return { opened: true }
+      }
+    })
+    bridge.host.receive(request('native.host.tool', { tool: 'mcp', hostId: 'other' }))
+    await flushBridge()
+    expect(refusal(bridge)?.code).toBe('native_verb_params')
+    bridge.host.receive(request('native.host.tool', { tool: 'mcp' }))
+    await flushBridge()
+    expect(opened).toEqual([{ tool: 'mcp' }])
+    expect(reachedTheDesktop(bridge)).toEqual([])
+  })
+
   it('refuses a result the verb does not declare, rather than passing it to the page', async () => {
     // The table says what a verb answers; without this the claim was decoration and a handler
     // could hand the page any shape at all.

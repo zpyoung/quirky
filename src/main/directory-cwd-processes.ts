@@ -1,9 +1,7 @@
-import { execFile } from 'node:child_process'
+import { runProcess } from '@quirky/process-host'
 import { realpath } from 'node:fs/promises'
-import { promisify } from 'node:util'
 import { LSOF_NONBLOCKING_ARGS } from '../shared/lsof-nonblocking-args'
 
-const execFileAsync = promisify(execFile)
 const LSOF_TIMEOUT_MS = 3_000
 
 /**
@@ -12,14 +10,16 @@ const LSOF_TIMEOUT_MS = 3_000
  */
 export async function describeProcessesWorkingIn(directory: string): Promise<string[]> {
   const root = await realpath(directory).catch(() => directory)
-  const stdout = await execFileAsync('lsof', [...LSOF_NONBLOCKING_ARGS, '-d', 'cwd', '-Fpcn'], {
-    encoding: 'utf8',
-    timeout: LSOF_TIMEOUT_MS,
-    maxBuffer: 8 * 1024 * 1024
+  // lsof may report a nonzero exit while still listing readable processes.
+  const stdout = await runProcess({
+    program: 'lsof',
+    args: [...LSOF_NONBLOCKING_ARGS, '-d', 'cwd', '-Fpcn'],
+    timeoutMs: LSOF_TIMEOUT_MS,
+    maxOutputBytes: 8 * 1024 * 1024,
+    killOnOutputLimit: true
   }).then(
     (result) => result.stdout,
-    // lsof exits 1 when it could not read some process; what it did print still counts.
-    (error: { stdout?: unknown }) => (typeof error.stdout === 'string' ? error.stdout : '')
+    () => ''
   )
   const holders: string[] = []
   let pid = ''
