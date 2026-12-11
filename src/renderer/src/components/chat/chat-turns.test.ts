@@ -53,7 +53,7 @@ describe('projectChatTurns', () => {
           providerFrame: {
             provider: 'claude',
             kind: 'message:system:session_title_changed',
-            payload: { head: '', byteLength: 0, digest: '' }
+            payload: { head: '', byteLength: 0, digest: '', truncated: false }
           }
         }),
         row('fork', { kind: 'fork', fromSessionId: 'source', fromTitle: 'Parser work' }),

@@ -51,14 +51,16 @@ import type { AgentSessionStoreState } from './agent-session-store-state'
 import { agentSessionRecordIdentityFields } from './agent-session-record-founding'
 import { agentSessionAccountHomesEqual } from '../../shared/agent-session-account-home'
 
-export type AgentSessionFoundingSeed = Pick<
-  AgentSessionRecord,
-  | 'accountHome'
-  | 'liveSegmentId'
-  | 'dormantSegments'
-  | 'pendingHandoff'
-  | 'peerOf'
-  | 'conversationName'
+export type AgentSessionFoundingSeed = Partial<
+  Pick<
+    AgentSessionRecord,
+    | 'accountHome'
+    | 'liveSegmentId'
+    | 'dormantSegments'
+    | 'pendingHandoff'
+    | 'peerOf'
+    | 'conversationName'
+  >
 >
 
 export type AgentSessionReserveRequest = {
