@@ -178,6 +178,18 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
       return
     }
     const acknowledged = Math.min(stream.ackInFlightBytes, bytes)
+    if (
+      acknowledged > 0 &&
+      stream.adaptiveAckWindow &&
+      runtime.isTerminalAlternateScreen(stream.ptyId)
+    ) {
+      stream.adaptiveAckWindow.recordAck(
+        performance.now(),
+        acknowledged,
+        stream.ackInFlightBytes,
+        stream.ackPendingOutputBytes > 0
+      )
+    }
     stream.ackWindowBytes = Math.min(
       TERMINAL_MULTIPLEX_ACK_STREAM_MAX_WINDOW_BYTES,
       stream.ackWindowBytes + acknowledged

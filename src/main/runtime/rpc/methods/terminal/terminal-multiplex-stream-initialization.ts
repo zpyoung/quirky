@@ -18,6 +18,7 @@ import {
 import type { TerminalMultiplexStream } from './terminal-stream-types'
 import { subscribeToPtyEndpointLoss } from '../../../terminal/pty-endpoint-loss-signal'
 import { trackAskSurfacePaneSubscription } from '../../../../fork-ask-question-tool/ask-attached-surface-roster'
+import { AdaptiveTerminalAckWindow } from './terminal-adaptive-ack-window'
 
 export async function initializeMultiplexStream(
   state: TerminalMultiplexConnection,
@@ -42,6 +43,10 @@ export async function initializeMultiplexStream(
     ackInFlightBytes: 0,
     ackRecoveryAwaitedBytes: 0,
     ackWindowBytes: TERMINAL_MULTIPLEX_ACK_STREAM_INITIAL_WINDOW_BYTES,
+    ...(request.capabilities?.ackOutput === 1 &&
+    process.env.QUIRKY_TERMINAL_ADAPTIVE_ACK_WINDOW === '1'
+      ? { adaptiveAckWindow: new AdaptiveTerminalAckWindow() }
+      : {}),
     supportsOutputPause: request.capabilities?.outputPause === 1,
     supportsOutputPauseDropNotice:
       request.capabilities?.outputPause === 1 && request.capabilities.outputPauseDropNotice === 1,

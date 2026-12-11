@@ -102,8 +102,17 @@ export function installMultiplexFrameDelivery(state: TerminalMultiplexConnection
     if (!stream.ackOutput) {
       return true
     }
+    let windowBytes = stream.ackWindowBytes
+    const pacing = stream.adaptiveAckWindow
+    if (pacing) {
+      if (state.runtime.isTerminalAlternateScreen(stream.ptyId)) {
+        windowBytes = pacing.windowBytes(performance.now(), windowBytes)
+      } else {
+        pacing.reset()
+      }
+    }
     return (
-      stream.ackInFlightBytes + bytes <= stream.ackWindowBytes &&
+      stream.ackInFlightBytes + bytes <= windowBytes &&
       state.ackTotalInFlightBytes + bytes <= state.ackTotalWindowBytes
     )
   }
@@ -126,6 +135,9 @@ export function installMultiplexFrameDelivery(state: TerminalMultiplexConnection
       settleDeliveredYieldedQueries(stream, chunk.seq)
     }
     if (stream.ackOutput) {
+      if (stream.adaptiveAckWindow && state.runtime.isTerminalAlternateScreen(stream.ptyId)) {
+        stream.adaptiveAckWindow.recordSend(performance.now(), stream.ackInFlightBytes)
+      }
       stream.ackInFlightBytes += chunk.bytes.byteLength
       state.ackTotalInFlightBytes += chunk.bytes.byteLength
     }

@@ -7,6 +7,7 @@ import type {
 import type { TerminalOutputBatcher } from './terminal-output-batcher'
 import type { TerminalReplyQueryScanState } from '../../../../../shared/terminal-reply-query-scan'
 import type { YieldedTerminalQuery } from './terminal-multiplex-yielded-queries'
+import type { AdaptiveTerminalAckWindow } from './terminal-adaptive-ack-window'
 
 export type SnapshotFrameOptions = {
   kind: 'scrollback' | 'resized'
@@ -69,6 +70,7 @@ export type TerminalMultiplexStream = {
   // Output sent before the last recovery image and not yet acknowledged; the next image waits for it so images cannot stack up on a slow link.
   ackRecoveryAwaitedBytes: number
   ackWindowBytes: number
+  adaptiveAckWindow?: AdaptiveTerminalAckWindow
   supportsOutputPause: boolean
   // Why: lets the client skip the reveal snapshot when a pause discarded nothing.
   supportsOutputPauseDropNotice: boolean
