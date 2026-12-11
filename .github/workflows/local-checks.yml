@@ -305,7 +305,7 @@ jobs:
             src/main/daemon/daemon-health.test.ts
           echo "::endgroup::"
           echo "::group::Bun"
-          bun --bun node_modules/vitest/vitest.mjs run --config config/vitest.config.ts --project node --reporter=verbose \
+          bun --bun node_modules/vitest/vitest.mjs run --config config/vitest.config.ts --project bun --reporter=verbose \
             src/main/daemon/daemon-health.test.ts
           echo "::endgroup::"
 
