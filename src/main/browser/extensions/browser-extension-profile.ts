@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { mkdir, rename, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
@@ -6,39 +6,38 @@ import {
   type BrowserExtensionEntry,
   type BrowserExtensionPackage
 } from '../../../shared/browser-extensions'
-import { BrowserExtensionCatalog, type StoredBrowserExtension } from './browser-extension-catalog'
+import {
+  BrowserExtensionCatalog,
+  listedBrowserExtension,
+  type StoredBrowserExtension
+} from './browser-extension-catalog'
 import type { BrowserTabLifecycle } from './api-runtime/tab-operations'
 import type { NavigationEvent } from './api-runtime/web-navigation'
 import type { ExtensionTabSnapshot } from './api-runtime/tabs-api'
-import {
-  ExtensionWorkerApiHost,
-  type ExtensionProtocolSession
-} from './api-runtime/worker-api-host'
+import { ExtensionWorkerApiHost } from './api-runtime/worker-api-host'
 import type { WorkerCookieStore } from './api-runtime/worker-cookie-store'
 import { prepareExtensionLoad, type PreparedExtensionLoad } from './api-runtime/worker-load'
-import type { ExtensionNetworkSession } from './declarative-net-request/network-session'
 import type { DnrExtensionRules } from './declarative-net-request/extension-rules'
-import { forgetExtensionNetworkRules } from './declarative-net-request/network-hooks'
+import {
+  clearRemovedExtension,
+  discardUnreferencedPackageFiles,
+  type BrowserExtensionRemovalContext
+} from './browser-extension-removal'
+import {
+  admitPreparedWorker,
+  declaresNetworkRules,
+  isRequestedLoad,
+  loadNetworkRules,
+  menuStatePartition,
+  releasePreparedLoad,
+  unloadExtensionFrom,
+  type RouteAdmission,
+  type Runtime,
+  type RuntimeState
+} from './browser-extension-runtime-state'
 
 const IDLE_TIMEOUT_MS = 60_000
 const UPDATE_FAILED = 'The update could not load. The previous version is still installed.'
-
-type Runtime = Pick<Electron.Session, 'clearStorageData' | 'getStoragePath'> &
-  ExtensionProtocolSession & {
-    extensions: Pick<Electron.Extensions, 'getExtension' | 'loadExtension' | 'removeExtension'>
-  }
-
-type RuntimeState = {
-  guests: number
-  idle?: NodeJS.Timeout
-  api: ExtensionWorkerApiHost
-  loads: Map<string, PreparedExtensionLoad>
-  network?: ExtensionNetworkSession
-  openNetwork?: (admitted: () => boolean) => Promise<ExtensionNetworkSession | undefined>
-  route?: RouteAdmission
-}
-
-type RouteAdmission = { partition: string; admitted: () => boolean }
 
 export class BrowserExtensionProfile {
   private readonly catalog: BrowserExtensionCatalog
@@ -50,32 +49,29 @@ export class BrowserExtensionProfile {
   private tail: Promise<unknown> = Promise.resolve()
   private retired = false
   private runtimeRootReady = false
+  private readonly removal: BrowserExtensionRemovalContext
 
   constructor(
     readonly root: string,
     private readonly stillOwnsProfile: () => boolean,
-    private readonly primaryRuntime: () => Runtime,
-    private readonly routeRuntime?: (partition: string) => Runtime
+    primaryRuntime: () => Runtime,
+    routeRuntime?: (partition: string) => Runtime
   ) {
     this.catalog = new BrowserExtensionCatalog(root)
+    this.removal = {
+      root,
+      catalog: this.catalog,
+      loaded: this.loaded,
+      primaryRuntime,
+      routeRuntime
+    }
   }
 
   list(): Promise<BrowserExtensionEntry[]> {
     return this.enqueue(async () =>
       (await this.catalog.read())
         .filter(({ removed }) => !removed)
-        .map(
-          ({
-            directory: _directory,
-            removed: _removed,
-            previousVersion: _previousVersion,
-            rollback: _rollback,
-            ...entry
-          }) => ({
-            ...entry,
-            loadFailed: this.failures.has(entry.id)
-          })
-        )
+        .map((entry) => listedBrowserExtension(entry, this.failures.has(entry.id)))
     )
   }
 
@@ -122,13 +118,11 @@ export class BrowserExtensionProfile {
       this.scheduleIdle(runtime)
       for (const entry of entries) {
         if (entry.removed) {
-          await this.clearRemovedEntry(entry).catch(() => {})
+          await clearRemovedExtension(this.removal, entry).catch(() => {})
         } else if (entry.enabled) {
-          if (entry.rollback) {
-            await this.qualifyStagedUpdate(entry, entry.rollback)
-          } else {
-            await this.load(runtime, entry)
-          }
+          await (entry.rollback
+            ? this.qualifyStagedUpdate(entry, entry.rollback)
+            : this.load(runtime, entry))
         }
       }
     })
@@ -152,7 +146,9 @@ export class BrowserExtensionProfile {
     this.runtimes.delete(runtime)
     state.api.close()
     state.network?.close()
-    await Promise.all(Array.from(state.loads.keys(), (id) => this.unloadFrom(runtime, state, id)))
+    await Promise.all(
+      Array.from(state.loads.keys(), (id) => unloadExtensionFrom(runtime, state, id))
+    )
   }
 
   retain(runtime: Runtime): (() => void) | null {
@@ -190,7 +186,7 @@ export class BrowserExtensionProfile {
           throw new Error('Open the updated extension before installing another update')
         }
       } else if (existing) {
-        if (!existing.removed || !(await this.clearRemovedEntry(existing))) {
+        if (!existing.removed || !(await clearRemovedExtension(this.removal, existing))) {
           throw new Error('Browser extension is installed or removal requires a restart')
         }
         entries = await this.catalog.read()
@@ -220,7 +216,7 @@ export class BrowserExtensionProfile {
             : [...entries, entry]
         )
       } catch (error) {
-        await this.discardUpdateFiles(entry.directory)
+        await discardUnreferencedPackageFiles(this.root, entry.directory)
         throw error
       }
       if (!previous) {
@@ -289,7 +285,7 @@ export class BrowserExtensionProfile {
       this.failures.delete(id)
       this.extensionOrder.delete(id)
       await this.unload(id)
-      await this.clearRemovedEntry(removed)
+      await clearRemovedExtension(this.removal, removed)
     })
   }
 
@@ -390,17 +386,11 @@ export class BrowserExtensionProfile {
       if (previous.enabled && this.hasAdmittedRuntime()) {
         await this.loadAcrossRuntimes(previous)
       }
-      await this.discardUpdateFiles(candidate.directory)
+      await discardUnreferencedPackageFiles(this.root, candidate.directory)
       return { reloaded: 0, failed: failures }
     }
-    await this.discardUpdateFiles(previous.directory)
+    await discardUnreferencedPackageFiles(this.root, previous.directory)
     return result
-  }
-
-  private async discardUpdateFiles(directory: string): Promise<void> {
-    await this.removePackageFiles(directory).catch((error) => {
-      console.warn('[browser extensions] Could not remove unreferenced package files:', error)
-    })
   }
 
   private async loadAcrossRuntimes(
@@ -437,9 +427,7 @@ export class BrowserExtensionProfile {
       return state.loads.get(entry.id)?.path === existing.path ? 'loaded' : 'failed'
     }
     let prepared: PreparedExtensionLoad | undefined
-    const hasNetworkRules =
-      entry.permissions.includes('declarativeNetRequest') ||
-      entry.permissions.includes('declarativeNetRequestWithHostAccess')
+    const hasNetworkRules = declaresNetworkRules(entry.permissions)
     const networkReady = hasNetworkRules
       ? Promise.withResolvers<DnrExtensionRules | undefined>()
       : undefined
@@ -457,24 +445,15 @@ export class BrowserExtensionProfile {
         await mkdir(root, { recursive: true, mode: 0o700 })
         this.runtimeRootReady = true
       }
-      const statePartition = state.route
-        ? createHash('sha256').update(state.route.partition).digest('hex')
-        : 'primary'
       prepared = await prepareExtensionLoad(
         join(this.root, entry.directory),
         root,
-        join(this.root, '.menus', entry.directory, `${statePartition}.json`)
+        join(this.root, '.menus', entry.directory, `${menuStatePartition(state.route)}.json`)
       )
       if (!this.isCurrentRuntime(runtime, state)) {
         throw new Error('Browser extension profile was retired during preparation')
       }
-      if (prepared.worker) {
-        prepared.worker.dnrRules = networkReady?.promise
-        if (prepared.worker.installation) {
-          prepared.worker.installation.previousVersion = entry.previousVersion
-        }
-        state.api.admit(entry.id, prepared.worker)
-      }
+      admitPreparedWorker(state, entry, prepared, networkReady?.promise)
       const result = await runtime.extensions.loadExtension(prepared.path, {
         allowFileAccess: false
       })
@@ -482,9 +461,7 @@ export class BrowserExtensionProfile {
       loaded.add(result.id)
       this.loaded.set(runtime, loaded)
       if (
-        result.id !== entry.id ||
-        result.path !== prepared.path ||
-        compareBrowserExtensionVersions(result.version, entry.version) !== 0 ||
+        !isRequestedLoad(result, prepared.path, entry) ||
         !this.isCurrentRuntime(runtime, state)
       ) {
         if (result.path === prepared.path) {
@@ -495,15 +472,17 @@ export class BrowserExtensionProfile {
       state.loads.set(entry.id, prepared)
       if (hasNetworkRules) {
         const admitted = () => this.isCurrentRuntime(runtime, state)
-        state.network ??= await state.openNetwork?.(admitted)
-        const rules = await state.network?.load(
-          result,
-          join(this.root, entry.directory),
-          entry.permissions,
-          entry.hostPermissions,
-          this.extensionOrder.get(entry.id) ?? 0
+        networkReady?.resolve(
+          await loadNetworkRules(
+            state,
+            admitted,
+            result,
+            join(this.root, entry.directory),
+            entry.permissions,
+            entry.hostPermissions,
+            this.extensionOrder.get(entry.id) ?? 0
+          )
         )
-        networkReady?.resolve(rules)
       }
       this.failures.delete(entry.id)
       return 'loaded'
@@ -512,14 +491,9 @@ export class BrowserExtensionProfile {
       state.network?.unload(entry.id)
       this.failures.add(entry.id)
       if (state.loads.has(entry.id)) {
-        await this.unloadFrom(runtime, state, entry.id)
+        await unloadExtensionFrom(runtime, state, entry.id)
       } else if (prepared?.temporary) {
-        await Promise.allSettled([
-          prepared.worker?.installation?.pending,
-          prepared.worker?.menus?.flush(),
-          prepared.worker?.sidePanel?.flush()
-        ])
-        await rm(prepared.path, { recursive: true, force: true })
+        await releasePreparedLoad(prepared)
       }
       return 'failed'
     } finally {
@@ -529,70 +503,8 @@ export class BrowserExtensionProfile {
 
   private async unload(id: string): Promise<void> {
     for (const [runtime, state] of this.runtimes) {
-      await this.unloadFrom(runtime, state, id)
+      await unloadExtensionFrom(runtime, state, id)
     }
-  }
-
-  private async unloadFrom(runtime: Runtime, state: RuntimeState, id: string): Promise<void> {
-    state.api.revoke(id)
-    state.network?.unload(id)
-    const load = state.loads.get(id)
-    if (!load) {
-      return
-    }
-    if (runtime.extensions.getExtension(id)?.path === load.path) {
-      runtime.extensions.removeExtension(id)
-    }
-    state.loads.delete(id)
-    await Promise.allSettled([
-      load.worker?.installation?.pending,
-      load.worker?.menus?.flush(),
-      load.worker?.sidePanel?.flush()
-    ])
-    if (load.temporary) {
-      await rm(load.path, { recursive: true, force: true })
-    }
-  }
-
-  private async clearRemovedEntry(entry: StoredBrowserExtension): Promise<boolean> {
-    const targets = [this.primaryRuntime()]
-    if (this.routeRuntime) {
-      for (const partition of await this.catalog.routePartitions()) {
-        targets.push(this.routeRuntime(partition))
-      }
-    }
-    let storageStillOpen = false
-    for (const runtime of targets) {
-      await runtime.clearStorageData({ origin: `chrome-extension://${entry.id}` })
-      await forgetExtensionNetworkRules(runtime, entry.id, runtime.getStoragePath())
-      // Chromium holds open a loaded extension's settings database until restart.
-      if (this.loaded.get(runtime)?.has(entry.id)) {
-        storageStillOpen = true
-        continue
-      }
-      const storage = runtime.getStoragePath()
-      if (storage) {
-        for (const directory of ['Local Extension Settings', 'Sync Extension Settings']) {
-          await rm(join(storage, directory, entry.id), { recursive: true, force: true })
-        }
-      }
-    }
-    await this.removePackageFiles(entry.directory)
-    if (entry.rollback) {
-      await this.removePackageFiles(entry.rollback.directory)
-    }
-    if (storageStillOpen) {
-      return false
-    }
-    await this.catalog.write((await this.catalog.read()).filter(({ id }) => id !== entry.id))
-    return true
-  }
-
-  private async removePackageFiles(directory: string): Promise<void> {
-    await Promise.all([
-      rm(join(this.root, directory), { recursive: true, force: true }),
-      rm(join(this.root, '.menus', directory), { recursive: true, force: true })
-    ])
   }
 
   private scheduleIdle(runtime: Runtime): void {

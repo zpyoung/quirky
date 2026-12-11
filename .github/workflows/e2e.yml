@@ -604,7 +604,10 @@ jobs:
         if: inputs.test_files == '["src/main/browser/extensions/browser-extension-profile.test.ts"]'
         run: |
           files=(
+            src/main/browser/extensions/browser-extension-catalog.ts
             src/main/browser/extensions/browser-extension-profile.ts
+            src/main/browser/extensions/browser-extension-removal.ts
+            src/main/browser/extensions/browser-extension-runtime-state.ts
             src/main/browser/extensions/browser-extension-profile.test.ts
             src/main/ipc/browser-extension-ipc.ts
             src/main/ipc/browser-extension-ipc.test.ts

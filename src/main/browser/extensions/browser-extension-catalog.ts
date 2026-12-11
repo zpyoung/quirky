@@ -1,7 +1,10 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
-import { CHROME_EXTENSION_ID_PATTERN } from '../../../shared/browser-extensions'
+import {
+  CHROME_EXTENSION_ID_PATTERN,
+  type BrowserExtensionEntry
+} from '../../../shared/browser-extensions'
 import { AtomicSnapshotWriter } from '../../persistence/atomic-snapshot-writer'
 import { isBrowserRoutePartition } from '../browser-route-identity'
 
@@ -35,6 +38,21 @@ const catalogSchema = z.object({
   usedRoutes: z.array(z.string().refine(isBrowserRoutePartition)).optional()
 })
 export type StoredBrowserExtension = z.infer<typeof storedExtensionSchema>
+
+/** The renderer-facing view of a stored extension, without package directories or staged rollback data. */
+export function listedBrowserExtension(
+  stored: StoredBrowserExtension,
+  loadFailed: boolean
+): BrowserExtensionEntry {
+  const {
+    directory: _directory,
+    removed: _removed,
+    previousVersion: _previousVersion,
+    rollback: _rollback,
+    ...entry
+  } = stored
+  return { ...entry, loadFailed }
+}
 
 export class BrowserExtensionCatalog {
   private readonly file: string
