@@ -16,7 +16,8 @@ on:
       diagnostics:
         description: Run contract tests, scoped regressions, or one diagnostic check.
         type: choice
-        options: [contracts, regressions, e2e-types, lint-ratchets, oxlint-upgrade]
+        options:
+          [contracts, regressions, e2e-types, lint-ratchets, oxlint-upgrade, renderer-compiler]
         default: contracts
 permissions:
   contents: read
@@ -88,6 +89,55 @@ jobs:
           src/main/persistence/loading-store/state-write-round-trip.test.ts
           src/shared/speech/dictation/dictation-term-spelling.test.ts
           src/shared/speech/dictation/dictation-word-filter.test.ts
+          src/renderer/src/lib/http-link-routing.test.ts
+          src/renderer/src/lib/http-link-routing-store.test.ts
+          src/renderer/src/components/editor/rich-markdown-editor-click-routing.test.ts
+          src/renderer/src/store/slices/worktrees/listing/worktree-host-ownership-repo-host.test.ts
+          src/renderer/src/hooks/editor-external-watch-selected-host.test.ts
+          src/renderer/src/components/task-page/jira/IssueAssigneeField.test.tsx
+          src/renderer/src/components/dashboard-popout/DashboardHostBadge.test.tsx
+
+  renderer-compiler:
+    if: inputs.diagnostics == 'renderer-compiler'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        compiler: ['1', '0']
+    env:
+      QUIRKY_REACT_COMPILER: ${{ matrix.compiler }}
+      QUIRKY_ELECTRON_VITE_TARGET: renderer
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+      - run: pnpm run build:packages
+      - name: Build the production renderer
+        run: >-
+          node config/scripts/run-electron-vite-build.mjs
+          --config config/electron-vite-target.config.cts --ignoreConfigWarning
+      - name: Report emitted renderer scripts
+        run: |
+          node --input-type=module <<'JS'
+          import { readdir, stat } from 'node:fs/promises'
+          import { join } from 'node:path'
+
+          const directory = 'out/renderer'
+          const scripts = (await readdir(directory, { recursive: true }))
+            .filter(file => file.endsWith('.js'))
+            .sort()
+          if (scripts.length === 0) throw new Error('Renderer emitted no JavaScript')
+          const bytes = await Promise.all(scripts.map(async file => (await stat(join(directory, file))).size))
+          const dashboard = scripts.flatMap((file, index) =>
+            /dashboard/i.test(file) ? [{ file, bytes: bytes[index] }] : [])
+          const result = {
+            compiler: process.env.QUIRKY_REACT_COMPILER, scripts: scripts.length,
+            bytes: bytes.reduce((total, size) => total + size, 0), dashboard
+          }
+          console.log(JSON.stringify(result))
+          JS
 
   e2e-types:
     if: inputs.diagnostics == 'e2e-types'
@@ -101,6 +151,15 @@ jobs:
       - name: Collect E2E project diagnostics
         shell: bash
         run: node config/scripts/run-e2e-typecheck.mjs 2>&1 | tee "$RUNNER_TEMP/e2e-typecheck.txt"
+      - name: Verify E2E file counts against the ratchet
+        if: always()
+        shell: bash
+        run: |
+          node --input-type=module - "$RUNNER_TEMP/e2e-typecheck.txt" <<'JS'
+          import { readFileSync } from 'node:fs'
+          import { main } from './config/scripts/check-e2e-typecheck-ratchet.mjs'
+          process.exitCode = main(process.cwd(), undefined, readFileSync(process.argv[2], 'utf8'))
+          JS
       - uses: actions/upload-artifact@v7
         if: always()
         with:

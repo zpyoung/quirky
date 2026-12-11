@@ -1,6 +1,6 @@
 import type { EditorView } from '@tiptap/pm/view'
 import { useAppStore } from '@/store'
-import { openHttpLink } from '@/lib/http-link-routing'
+import { openSystemHttpLinkWithFeedback } from '@/lib/http-link-routing'
 import { openMarkdownExternalUrl } from '@/components/editor/markdown-external-url-open'
 import {
   createMarkdownLinkDomEventHandlers,
@@ -20,7 +20,7 @@ function openComposerHttpLink(
   const state = useAppStore.getState()
   const worktreeId = state.activeWorktreeId
   if (!worktreeId) {
-    openHttpLink(href, { forceSystemBrowser: true })
+    void openSystemHttpLinkWithFeedback(href)
     return
   }
   openMarkdownExternalUrl(href, {
