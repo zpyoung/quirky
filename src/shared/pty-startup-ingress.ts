@@ -6,6 +6,7 @@ import type { PtyOwnerBackend } from './pty-owner-backend'
 import { PtyStartupReplyDelivery } from './pty-startup-reply-delivery'
 import { deliverTerminalQueryReplyPayload } from './terminal-query-reply-delivery'
 import { PtyCommandColorReplies } from './pty-command-color-replies'
+import { PtyIngressHeldSpan } from './pty-ingress-held-span'
 import {
   combinePtyIngressSourceSpans,
   slicePtyIngressSourceSpan,
@@ -33,6 +34,10 @@ const ECHO_CONTINUATION_HOLD_MS = 500
 // Why a default: every PTY has a startup window, because it bounds the long echo watch.
 const DEFAULT_STARTUP_WINDOW_MS = 5_000
 
+function releasesTornCsi(span: PtyIngressSourceSpan | null): boolean {
+  return span?.data.startsWith('\x1b[') === true
+}
+
 /**
  * Serialized source-side classifier. Its raw sequence begins after shell-ready
  * preprocessing and every accepted range is emitted exactly once.
@@ -55,10 +60,12 @@ export class PtyStartupIngress {
   )
   private readonly kittyModes = new TerminalKittyKeyboardModeTracker()
   private rawHighWater = 0
-  private queryPending: PtyIngressSourceSpan | null = null
-  private echoPending: PtyIngressSourceSpan | null = null
-  private echoHoldTimer: ReturnType<typeof setTimeout> | null = null
-  private queryHoldTimer: ReturnType<typeof setTimeout> | null = null
+  private readonly queryHold = new PtyIngressHeldSpan(ECHO_CONTINUATION_HOLD_MS, () =>
+    this.enqueue({ kind: 'release-query' })
+  )
+  private readonly echoHold = new PtyIngressHeldSpan(ECHO_CONTINUATION_HOLD_MS, () =>
+    this.enqueue({ kind: 'release-echo' })
+  )
   private deadlineTimer: ReturnType<typeof setTimeout> | null = null
 
   constructor(options: PtyStartupIngressOptions) {
@@ -168,7 +175,7 @@ export class PtyStartupIngress {
         // Why only Kitty: colour authority never hands off, and the echo hold survives
         // too, because a reply already on the wire is still Quirky's to swallow.
         this.kittyQueryOpen = false
-        if (this.queryPending?.data.startsWith('\x1b[')) {
+        if (releasesTornCsi(this.queryHold.span)) {
           this.releaseQueryPending()
         }
         return
@@ -197,7 +204,6 @@ export class PtyStartupIngress {
         this.releasePendingInSourceOrder(true)
         this.delivery.close()
         this.clearDeadline()
-        this.clearQueryHold()
         this.closed = true
     }
   }
@@ -219,7 +225,7 @@ export class PtyStartupIngress {
   }
 
   private classifyRead(span: PtyIngressSourceSpan): void {
-    let input = combinePtyIngressSourceSpans(this.takeEchoPending(), span)
+    let input = combinePtyIngressSourceSpans(this.echoHold.take(), span)
 
     while (this.delivery.hasExpectedEcho && input.data.length > 0) {
       const match = this.delivery.matchEcho(input.data)
@@ -249,8 +255,9 @@ export class PtyStartupIngress {
           // unanswered until the program's own timeout. On ConPTY that costs an echo,
           // because the ESC-stripped projection shares the `]10;` prefix with a real
           // query and so keeps re-parsing as `partial` — a hang is the worse of the two.
-          if (this.queryPending) {
-            const resolved = combinePtyIngressSourceSpans(this.queryPending, tail)
+          const queryPending = this.queryHold.span
+          if (queryPending) {
+            const resolved = combinePtyIngressSourceSpans(queryPending, tail)
             if (parsePtyStartupQuery(resolved.data, 0, this.kittyQueryOpen).kind !== 'none') {
               this.processQuerySpan(tail)
               return
@@ -263,8 +270,7 @@ export class PtyStartupIngress {
             // is what makes it safe to stop holding the echo hostage to it.
             this.releaseQueryPending()
           }
-          this.echoPending = tail
-          this.armEchoHold()
+          this.echoHold.hold(tail)
           return
         }
         break
@@ -298,9 +304,7 @@ export class PtyStartupIngress {
   }
 
   private processQuerySpan(span: PtyIngressSourceSpan): void {
-    const input = combinePtyIngressSourceSpans(this.queryPending, span)
-    this.queryPending = null
-    this.clearQueryHold()
+    const input = combinePtyIngressSourceSpans(this.queryHold.take(), span)
     const suppressConptyQuery = this.ownerBackend === 'windows-conpty'
 
     let scanOffset = 0
@@ -322,8 +326,7 @@ export class PtyStartupIngress {
         }
         const candidate = slicePtyIngressSourceSpan(input, candidateIndex)
         if (candidate.data.length <= MAX_QUERY_CANDIDATE_CHARS) {
-          this.queryPending = candidate
-          this.armQueryHold()
+          this.queryHold.hold(candidate)
         } else {
           this.emit(candidate, false)
         }
@@ -386,9 +389,7 @@ export class PtyStartupIngress {
   }
 
   private releaseQueryPending(): void {
-    const pending = this.queryPending
-    this.queryPending = null
-    this.clearQueryHold()
+    const pending = this.queryHold.take()
     if (pending) {
       this.emit(pending, false)
     }
@@ -407,48 +408,13 @@ export class PtyStartupIngress {
     if (this.commandColorReplies.waiting) {
       return
     }
-    if (includeColorQuery || this.queryPending?.data.startsWith('\x1b[')) {
+    if (includeColorQuery || releasesTornCsi(this.queryHold.span)) {
       this.releaseQueryPending()
     }
-    const pending = this.takeEchoPending()
+    const pending = this.echoHold.take()
     if (pending) {
       this.emit(pending, false)
     }
-  }
-
-  private takeEchoPending(): PtyIngressSourceSpan | null {
-    const pending = this.echoPending
-    this.echoPending = null
-    if (this.echoHoldTimer) {
-      clearTimeout(this.echoHoldTimer)
-      this.echoHoldTimer = null
-    }
-    return pending
-  }
-
-  private armEchoHold(): void {
-    if (this.echoHoldTimer) {
-      return
-    }
-    this.echoHoldTimer = setTimeout(
-      () => this.enqueue({ kind: 'release-echo' }),
-      ECHO_CONTINUATION_HOLD_MS
-    )
-    this.echoHoldTimer.unref?.()
-  }
-
-  /** Why: a torn candidate that never completes must not withhold output indefinitely. */
-  private armQueryHold(): void {
-    this.queryHoldTimer ??= setTimeout(
-      () => this.enqueue({ kind: 'release-query' }),
-      ECHO_CONTINUATION_HOLD_MS
-    )
-    this.queryHoldTimer.unref?.()
-  }
-
-  private clearQueryHold(): void {
-    clearTimeout(this.queryHoldTimer ?? undefined)
-    this.queryHoldTimer = null
   }
 
   private emit(span: PtyIngressSourceSpan, transformed: boolean, data = span.data): void {
