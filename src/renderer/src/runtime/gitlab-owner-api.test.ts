@@ -120,21 +120,20 @@ describe('gitLabApiFor', () => {
     )
   })
 
-  it('refuses conflicting task and registered repository owners without calling either host', () => {
-    expect(() =>
-      gitLabApiFor({
-        repoPath: '/work/app',
-        repoId: 'repo',
-        repoOwnerExecutionHostId: 'local',
-        sourceContext: {
-          kind: 'task-source',
-          provider: 'gitlab',
-          projectId: 'p',
-          hostId: 'runtime:owner-server',
-          repoId: 'repo'
-        }
-      })
-    ).toThrow('different machines')
+  it('refuses conflicting task and registered repository owners without calling either host', async () => {
+    const selector = {
+      repoPath: '/work/app',
+      repoId: 'repo',
+      repoOwnerExecutionHostId: 'local',
+      sourceContext: {
+        kind: 'task-source',
+        provider: 'gitlab',
+        projectId: 'p',
+        hostId: 'runtime:owner-server',
+        repoId: 'repo'
+      }
+    } satisfies Parameters<typeof gitLabApiFor>[0]
+    await expect(gitLabApiFor(selector).listIssues(selector)).rejects.toThrow('different machines')
     expect(rpc.call).not.toHaveBeenCalled()
     expect(glListIssues).not.toHaveBeenCalled()
   })
