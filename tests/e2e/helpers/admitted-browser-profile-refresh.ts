@@ -166,6 +166,12 @@ export async function qualifyAdmittedBrowserProfileRefresh(
       cookie: '',
       storage: null
     })
+  expect(
+    await page.evaluate(
+      (profileId) => window.api.browser.sitePermissionsList({ profileId }),
+      second.id
+    )
+  ).toEqual([])
   expect(await app.evaluate(({ webContents }, id) => !webContents.fromId(id), original.id)).toBe(
     true
   )

@@ -595,7 +595,8 @@ jobs:
           )
           node config/scripts/run-oxlint.mjs --threads=2 --no-ignore -- "${files[@]}"
           RAYON_NUM_THREADS=2 TSRS_FAST=0 node config/scripts/run-oxlint.mjs \
-            --threads=2 --no-ignore --type-check-only -- "${files[@]}"
+            --threads=2 --no-ignore --type-check-only -- "${files[@]}" \
+            src/preload/api-types.ts tests/e2e/helpers/runtime-types.ts
           pnpm exec vitest run --config config/vitest.config.ts \
             src/main/browser/local-ssh-browser-partitions.probe-cache.test.ts \
             src/main/ipc/browser-preview-tool-authorization.test.ts \
