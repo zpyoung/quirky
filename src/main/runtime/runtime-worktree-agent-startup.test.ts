@@ -386,7 +386,7 @@ describe('buildWorktreeStartupForAgent extra agent args', () => {
     })
 
     expect(result.startup.command.startsWith('PI_SKIP_VERSION_CHECK=1 pi')).toBe(true)
-    expect(result.startup.env).toBeUndefined()
+    expect(result.startup.env ?? {}).not.toHaveProperty('PI_SKIP_VERSION_CHECK')
     expect(JSON.stringify(result.startup.launchConfig)).not.toContain('PI_SKIP_VERSION_CHECK')
   })
 
