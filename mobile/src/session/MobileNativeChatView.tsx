@@ -49,6 +49,7 @@ import { useMobileNativeChatRowKeys } from './mobile-native-chat-row-keys'
 import { useMobileNativeChatPinchGesture } from './use-mobile-native-chat-pinch-gesture'
 import { useMobileNativeChatTailFollow } from './use-mobile-native-chat-tail-follow'
 import { useMobileNativeChatTurnDisclosure } from './use-mobile-native-chat-turn-disclosure'
+import { mobileNativeChatRowStateWithUnread } from './mobile-native-chat-page-heights'
 import {
   mobileNativeChatComposerPlaceholder,
   useSettledMobileNativeChatInputLock
@@ -433,6 +434,10 @@ export function MobileNativeChatView({
     consultRows,
     unreadItemId: read.unreadItemId
   })
+  const rowState = useMemo(
+    () => mobileNativeChatRowStateWithUnread(turns.resolveRow, read.unreadItemId),
+    [turns.resolveRow, read.unreadItemId]
+  )
 
   const liveStatus =
     turns.liveLine || turns.liveFooter ? (
@@ -513,7 +518,7 @@ export function MobileNativeChatView({
                     onViewableItemsChanged={read.onViewableItemsChanged}
                     rows={turns.listMessages}
                     roots={disclosures.roots}
-                    rowState={turns.resolveRow}
+                    rowState={rowState}
                     contentContainerStyle={styles.listContent}
                     header={pageHeader}
                     nativeHeader={header}

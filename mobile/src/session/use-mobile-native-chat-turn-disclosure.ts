@@ -82,6 +82,9 @@ export type MobileNativeChatTurnRow = {
   /** A long message of yours the reader opened; held here so scrolling it away keeps it open. */
   userMessageOpen: boolean
   onToggleUserMessage: (messageId: string) => void
+  /** The unread line draws above this row. The view sets it, so a row's cached height counts
+   *  the line. */
+  unreadAbove?: boolean
 }
 
 /** The live activity line, when it draws, and whether the reader opened the block it discloses. */
