@@ -24,6 +24,13 @@
       "runId": 48872863195,
       "specs": ["tests/e2e/native-chat-history.spec.ts"],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "native-chat-fork-history",
+      "sourceSha": "e7b30fec28d91eed27db61625c09c8aa48ece877",
+      "runId": 48884397198,
+      "specs": ["tests/e2e/native-chat-fork-history.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }
