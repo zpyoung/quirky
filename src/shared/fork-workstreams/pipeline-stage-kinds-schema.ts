@@ -255,7 +255,15 @@ export const lensRoundRecordSchema: z.ZodType<LensRoundRecord, unknown> = z.loos
     )
     .default({}),
   rulingsComplete: z.boolean().default(false),
-  fixPackets: z.array(fixPacketRecordSchema).default([])
+  fixPackets: z.array(fixPacketRecordSchema).default([]),
+  launch: z
+    .looseObject({
+      criteria: z.string(),
+      depth: openEnum(['standard', 'deep'] as const, 'standard'),
+      memberKey: z.string(),
+      memberPath: z.string()
+    })
+    .nullish()
 })
 
 export const checkpointRecordSchema: z.ZodType<CheckpointRecord, unknown> = z.looseObject({

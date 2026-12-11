@@ -179,6 +179,35 @@ describe('startLensRound', () => {
     expect(safety).not.toContain('C1: Open C1')
   })
 
+  it('keeps a closure lens briefed on an accepted finding last seen several rounds ago', async () => {
+    await h.mutateWorkstream((draft) => {
+      draft.rulingsLedger = [
+        {
+          finding: makeFinding('C1', 'correctness', { title: 'Old open C1' }),
+          ruling: {
+            findingId: 'C1',
+            decision: 'accept',
+            effectiveSeverity: null,
+            reason: 'real',
+            by: 'orchestrator',
+            at: 'T'
+          },
+          stageId: 'review',
+          origin: 'review',
+          firstRound: 1,
+          lastSeenRound: 1,
+          seenInRounds: [1],
+          vetoedAt: null
+        }
+      ]
+    })
+
+    await startRound(h, { round: 3, mode: 'closure' })
+
+    const correctness = h.launchedWorkers.find((w) => w.brief.includes('"Correctness"'))!.brief
+    expect(correctness).toContain('C1: Old open C1')
+  })
+
   it('launches nothing and files a decision when no agent fits the different-family rule', async () => {
     h.setEnabledAgents([
       { agent: 'claude', defaultModel: 'claude-sonnet-4-5', isStructuredNativeChat: true }
@@ -472,15 +501,35 @@ describe('relaunchLens', () => {
     expect(currentRoundOf(h).lenses['correctness']!.status).toBe('blocked')
   })
 
-  it('needs the launch inputs when the round was not started by this process', async () => {
+  async function restartedHarness(dropLaunch: boolean) {
     await blockCorrectness()
-    const ws = h.getWorkstream()
     const fresh = createHarness()
     await seedRun(fresh)
     await fresh.mutateWorkstream((draft) => {
-      draft.pipelineRun!.stages['review']!.review!.rounds.push(currentRoundOf(h))
+      const round = structuredClone(currentRoundOf(h))
+      if (dropLaunch) {
+        round.launch = null
+      }
+      draft.pipelineRun!.stages['review']!.review!.rounds.push(round)
       draft.pipelineRun!.stages['review']!.sessions.push(...reviewState().sessions)
     })
+    return fresh
+  }
+
+  it('relaunches after a restart from the launch inputs stored on the round', async () => {
+    const fresh = await restartedHarness(false)
+
+    await relaunchLens(runtimeCtx(fresh), undefined, { lensId: 'correctness' }, ORCH_CALLER)
+
+    expect(fresh.launchedWorkers).toHaveLength(1)
+    expect(fresh.launchedWorkers[0]!.brief).toContain('CRITERIA: every endpoint validates input.')
+    expect(fresh.launchedWorkers[0]!.brief).toContain('depth: deep')
+    fresh.cleanup()
+  })
+
+  it('needs `launch` for a round stored without launch inputs, and honors it as an override', async () => {
+    const ws = h.getWorkstream()
+    const fresh = await restartedHarness(true)
 
     await expect(
       relaunchLens(runtimeCtx(fresh), undefined, { lensId: 'correctness' }, ORCH_CALLER)
@@ -506,6 +555,7 @@ describe('relaunchLens', () => {
     )
 
     expect(fresh.launchedWorkers).toHaveLength(1)
+    expect(fresh.launchedWorkers[0]!.brief).toContain('CRITERIA: C')
     fresh.cleanup()
   })
 })

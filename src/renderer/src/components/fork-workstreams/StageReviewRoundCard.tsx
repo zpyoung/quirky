@@ -5,7 +5,6 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import type { WorkstreamStageSummary } from '@/fork-workstreams/workstream-selectors'
 import { translate } from '@/i18n/i18n'
 import {
-  SEVERITY_VALUES,
   type FixPacketRecord,
   type LedgerEntry,
   type LensRoundLensStatus,
@@ -14,6 +13,12 @@ import {
   type Severity,
   type TaskStatus
 } from '../../../../shared/fork-workstreams/pipeline-stage-kinds-types'
+import {
+  effectiveSeverity,
+  fixedFindingRounds,
+  openAccepted,
+  severityRank
+} from '../../../../shared/fork-workstreams/rulings-ledger-state'
 
 const K = 'components.fork-workstreams.pipelines.stageSheet'
 
@@ -82,20 +87,28 @@ function resolveStageVeto(): ((params: { id: string; findingId: string }) => unk
   return typeof veto === 'function' ? (params) => Reflect.apply(veto, bridge, [params]) : null
 }
 
-function effectiveSeverity(entry: LedgerEntry): Severity {
-  const { ruling } = entry
-  return ruling?.decision === 'accept' && ruling.effectiveSeverity
-    ? ruling.effectiveSeverity
-    : entry.finding.severity
+type VetoOutcome = { kind: 'sent' | 'unavailable' | 'failed'; findingId: string }
+
+function vetoMessage({ kind, findingId }: VetoOutcome): string {
+  switch (kind) {
+    case 'sent':
+      return translate(`${K}.rvVetoSent`, 'Veto sent for {{id}}.', { id: findingId })
+    case 'unavailable':
+      return translate(`${K}.rvVetoUnavailable`, "Veto isn't available in this build.")
+    case 'failed':
+      return translate(`${K}.rvVetoFailed`, 'Veto failed for {{id}}.', { id: findingId })
+  }
 }
 
-function countOpenAtThreshold(entries: LedgerEntry[], threshold: Severity): number {
-  const limit = SEVERITY_VALUES.indexOf(threshold)
-  return entries.filter(
-    (entry) =>
-      entry.ruling?.decision !== 'reject' &&
-      entry.vetoedAt === null &&
-      SEVERITY_VALUES.indexOf(effectiveSeverity(entry)) <= limit
+function countOpenAtThreshold(
+  entries: LedgerEntry[],
+  stageId: string,
+  rounds: LensRoundRecord[],
+  threshold: Severity
+): number {
+  const limit = severityRank(threshold)
+  return openAccepted(entries, stageId, fixedFindingRounds(rounds)).filter(
+    (entry) => severityRank(effectiveSeverity(entry)) <= limit
   ).length
 }
 
@@ -241,7 +254,7 @@ export function StageReviewRoundCard({
   workstreamId?: string
   ledger?: LedgerEntry[]
 }): React.JSX.Element | null {
-  const [vetoed, setVetoed] = useState<string | null>(null)
+  const [vetoOutcome, setVetoOutcome] = useState<VetoOutcome | null>(null)
   const review = summary.state.review
   if (!review) {
     return null
@@ -253,17 +266,26 @@ export function StageReviewRoundCard({
   const round = review.rounds.at(-1) ?? null
   const lensStates = round ? Object.entries(round.lenses) : []
   const anyBlocked = lensStates.some(([, lens]) => lens.status === 'blocked')
-  const open = countOpenAtThreshold(ledger, threshold)
+  const open = countOpenAtThreshold(ledger, summary.stage.id, review.rounds, threshold)
   const passed = summary.state.status === 'passed'
   const dismissedCarried = ledger.filter(
     (entry) =>
       entry.ruling?.decision === 'reject' && round !== null && entry.firstRound < round.round
   ).length
   const veto = (findingId: string): void => {
-    if (workstreamId) {
-      void resolveStageVeto()?.({ id: workstreamId, findingId })
+    const call = resolveStageVeto()
+    if (!call || !workstreamId) {
+      setVetoOutcome({ kind: 'unavailable', findingId })
+      return
     }
-    setVetoed(findingId)
+    void (async () => {
+      try {
+        await call({ id: workstreamId, findingId })
+        setVetoOutcome({ kind: 'sent', findingId })
+      } catch {
+        setVetoOutcome({ kind: 'failed', findingId })
+      }
+    })()
   }
   return (
     <Card data-testid="stage-review-round">
@@ -356,9 +378,9 @@ export function StageReviewRoundCard({
               </tbody>
             </table>
           ) : null}
-          {vetoed ? (
-            <p data-testid="review-veto-confirmation" className="text-muted-foreground">
-              {translate(`${K}.rvVetoSent`, 'Veto sent for {{id}}.', { id: vetoed })}
+          {vetoOutcome ? (
+            <p data-testid={`review-veto-${vetoOutcome.kind}`} className="text-muted-foreground">
+              {vetoMessage(vetoOutcome)}
             </p>
           ) : null}
           {round && round.fixPackets.length > 0 ? (

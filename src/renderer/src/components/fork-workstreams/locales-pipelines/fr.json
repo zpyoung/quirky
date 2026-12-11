@@ -166,6 +166,7 @@
           "tgHolds": "retient {{ids}}",
           "tgShape": "Tâches {{tasks}} · dépendances {{deps}} · ordre {{orders}} · chemin critique {{path}} · largeur max {{peak}} sur {{cap}}",
           "tgGreenHead": "Dernier état au vert · {{member}}",
+          "tgNoGreen": "pas encore au vert",
           "tgDegraded": "Dégradé : cet espace de dossier n’a pas de worktrees, donc les tâches s’exécutent une à une sur place au lieu de tourner en parallèle.",
           "tgStalled": "Rien ne peut s’exécuter : toutes les tâches restantes sont retenues ou arrêtées. L’étape attend votre décision.",
           "tgEmpty": "En attente du graphe de tâches",
@@ -191,6 +192,8 @@
           "rvColRuling": "Avis",
           "rvColReason": "Motif",
           "rvVetoSent": "Veto envoyé pour {{id}}.",
+          "rvVetoUnavailable": "Le veto n’est pas disponible dans cette version.",
+          "rvVetoFailed": "Échec de l’envoi du veto pour {{id}}.",
           "rvClean": "Propre : aucun constat ouvert au niveau {{threshold}} ou plus."
         },
         "changeDialog": {

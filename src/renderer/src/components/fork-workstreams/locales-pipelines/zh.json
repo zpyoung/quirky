@@ -166,6 +166,7 @@
           "tgHolds": "搁置 {{ids}}",
           "tgShape": "任务 {{tasks}} · 依赖 {{deps}} · 顺序 {{orders}} · 关键路径 {{path}} · 峰值宽度 {{peak}} / {{cap}}",
           "tgGreenHead": "最近一次绿色状态 · {{member}}",
+          "tgNoGreen": "尚无绿色状态",
           "tgDegraded": "已降级：此文件夹工作区没有 worktree，因此任务会就地逐个运行，而不是并行运行。",
           "tgStalled": "没有可运行的任务：剩余任务都已搁置或停止。该阶段正在等待你的决定。",
           "tgEmpty": "正在等待任务图",
@@ -191,6 +192,8 @@
           "rvColRuling": "裁定",
           "rvColReason": "原因",
           "rvVetoSent": "已为 {{id}} 发送否决。",
+          "rvVetoUnavailable": "此版本不支持否决。",
+          "rvVetoFailed": "未能为 {{id}} 发送否决。",
           "rvClean": "干净：没有 {{threshold}} 及以上的未解决发现。"
         },
         "changeDialog": {

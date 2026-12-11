@@ -5,6 +5,7 @@ import type {
   Ruling,
   TaskRunRecord
 } from '../../shared/fork-workstreams/pipeline-stage-kinds-types'
+import type { StageRunState } from '../../shared/fork-workstreams/workstream-pipeline-types'
 import type { Member, Workstream } from '../../shared/fork-workstreams/workstream-types'
 import {
   lensRoundError,
@@ -151,6 +152,80 @@ function overlappingPaths(groups: readonly (readonly string[])[]): string[] {
   return [...clashes]
 }
 
+type PacketAcceptanceInput = {
+  workstream: Pick<Workstream, 'rulingsLedger'>
+  stageId: string
+  state: StageRunState
+  round: LensRoundRecord
+  packets: readonly FixPacketSpec[]
+  heldLockPaths: ReadonlySet<string> | undefined
+}
+
+/**
+ * Refuses packets that leave an accepted finding uncovered or doubly covered, reuse a packet id, or
+ * touch files that active packets or held locks already own. Run against the current round state
+ * both before and inside the store, so a concurrent submission cannot slip past the first check.
+ */
+function assertPacketsAcceptable(input: PacketAcceptanceInput): void {
+  const { workstream, stageId, state, round, packets } = input
+  const roundIds = new Set(reportedFindingIds(round))
+  const packetedHere = new Set(round.fixPackets.flatMap((packet) => packet.findingIds))
+  const packetedAnywhere = new Set(
+    listRounds(state).flatMap((owner) => owner.round.fixPackets.flatMap((p) => p.findingIds))
+  )
+  const needed = (workstream.rulingsLedger ?? [])
+    .filter((entry) => {
+      const findingId = entry.finding.id
+      return (
+        entry.stageId === stageId &&
+        needsFixPacket(entry) &&
+        ((roundIds.has(findingId) && !packetedHere.has(findingId)) ||
+          (entry.vetoedAt !== null && !packetedAnywhere.has(findingId)))
+      )
+    })
+    .map((entry) => entry.finding.id)
+  const assigned = packets.flatMap((packet) => packet.findingIds)
+  const neededSet = new Set(needed)
+  const uncovered = needed.filter((findingId) => !assigned.includes(findingId))
+  const unexpected = assigned.filter(
+    (findingId, index) => !neededSet.has(findingId) || assigned.indexOf(findingId) !== index
+  )
+  if (uncovered.length > 0 || unexpected.length > 0) {
+    throw lensRoundError(
+      'fix_packets_incomplete',
+      'Every accepted finding must be in exactly one packet.',
+      'conflict',
+      { uncovered, unexpected }
+    )
+  }
+
+  const existing = round.fixPackets
+  const packetIds = [...existing, ...packets].map((packet) => packet.id)
+  if (new Set(packetIds).size !== packetIds.length) {
+    throw lensRoundError(
+      'fix_packet_id_duplicate',
+      'Fix packet ids must be unique in a round.',
+      'invalid_argument'
+    )
+  }
+  const activeScopes = existing
+    .filter((packet) => ACTIVE_PACKET_STATUSES.has(packet.record.status))
+    .map((packet) => packet.scopeFiles)
+  const clashes = overlappingPaths([
+    ...packets.map((packet) => packet.scopeFiles),
+    ...activeScopes,
+    [...(input.heldLockPaths ?? [])]
+  ])
+  if (clashes.length > 0) {
+    throw lensRoundError(
+      'fix_packets_overlap',
+      `Fix packets share files: ${clashes.join(', ')}.`,
+      'conflict',
+      { paths: clashes }
+    )
+  }
+}
+
 /**
  * Checks that packets cover each accepted finding exactly once and touch disjoint files, stores
  * them, then dispatches up to `width` as 'fix' scoped workers. Packets beyond the width stay
@@ -173,62 +248,14 @@ export async function submitFixPackets(
     throw lensRoundError('rulings_incomplete', 'Submit rulings before fix packets.')
   }
 
-  const roundIds = new Set(reportedFindingIds(located.round))
-  const packetedHere = new Set(located.round.fixPackets.flatMap((packet) => packet.findingIds))
-  const packetedAnywhere = new Set(
-    listRounds(state).flatMap((owner) => owner.round.fixPackets.flatMap((p) => p.findingIds))
-  )
-  const needed = (workstream.rulingsLedger ?? [])
-    .filter((entry) => {
-      const findingId = entry.finding.id
-      return (
-        entry.stageId === stage.id &&
-        needsFixPacket(entry) &&
-        ((roundIds.has(findingId) && !packetedHere.has(findingId)) ||
-          (entry.vetoedAt !== null && !packetedAnywhere.has(findingId)))
-      )
-    })
-    .map((entry) => entry.finding.id)
-  const assigned = packets.flatMap((packet) => packet.findingIds)
-  const neededSet = new Set(needed)
-  const uncovered = needed.filter((findingId) => !assigned.includes(findingId))
-  const unexpected = assigned.filter(
-    (findingId, index) => !neededSet.has(findingId) || assigned.indexOf(findingId) !== index
-  )
-  if (uncovered.length > 0 || unexpected.length > 0) {
-    throw lensRoundError(
-      'fix_packets_incomplete',
-      'Every accepted finding must be in exactly one packet.',
-      'conflict',
-      { uncovered, unexpected }
-    )
-  }
-
-  const existing = located.round.fixPackets
-  const packetIds = [...existing, ...packets].map((packet) => packet.id)
-  if (new Set(packetIds).size !== packetIds.length) {
-    throw lensRoundError(
-      'fix_packet_id_duplicate',
-      'Fix packet ids must be unique in a round.',
-      'invalid_argument'
-    )
-  }
-  const activeScopes = existing
-    .filter((packet) => ACTIVE_PACKET_STATUSES.has(packet.record.status))
-    .map((packet) => packet.scopeFiles)
-  const clashes = overlappingPaths([
-    ...packets.map((packet) => packet.scopeFiles),
-    ...activeScopes,
-    [...(params.heldLockPaths ?? [])]
-  ])
-  if (clashes.length > 0) {
-    throw lensRoundError(
-      'fix_packets_overlap',
-      `Fix packets share files: ${clashes.join(', ')}.`,
-      'conflict',
-      { paths: clashes }
-    )
-  }
+  assertPacketsAcceptable({
+    workstream,
+    stageId: stage.id,
+    state,
+    round: located.round,
+    packets,
+    heldLockPaths: params.heldLockPaths
+  })
   const untargeted = packets.find((packet) => !params.targets[packet.memberKey])
   if (untargeted) {
     throw lensRoundError(
@@ -245,17 +272,26 @@ export async function submitFixPackets(
   const stored = await ctx.deps.workstreams.mutate(workstreamId, (draft) => {
     const draftState = requireDraftStage(draft, run.id, stage.id)
     const owner = requireDraftRound(draftState, located)
-    const taken = new Set(owner.round.fixPackets.map((packet) => packet.id))
-    if (!owner.round.rulingsComplete || packets.some((packet) => taken.has(packet.id))) {
+    if (!owner.round.rulingsComplete) {
       throw lensRoundError('lens_round_changed', 'The lens round changed during this operation.')
     }
+    assertPacketsAcceptable({
+      workstream: draft,
+      stageId: stage.id,
+      state: draftState,
+      round: owner.round,
+      packets,
+      heldLockPaths: params.heldLockPaths
+    })
     for (const packet of packets) {
       owner.round.fixPackets.push({ ...structuredClone(packet), record: pendingRecord() })
     }
     draft.pipelineRun!.updatedAt = at
   })
 
-  const running = existing.filter((packet) => packet.record.status === 'running').length
+  const running = located.round.fixPackets.filter(
+    (packet) => packet.record.status === 'running'
+  ).length
   const toDispatch = packets.slice(0, Math.max(0, params.width - running))
   const entries = new Map((stored.rulingsLedger ?? []).map((entry) => [entry.finding.id, entry]))
   const dispatched = new Map<string, TaskRunRecord>()

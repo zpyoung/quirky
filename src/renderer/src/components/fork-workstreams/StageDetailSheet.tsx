@@ -309,7 +309,7 @@ export function StageDetailSheet({
 
             <StageRoundsCard summary={summary} />
 
-            <StageTaskGraphCard summary={summary} />
+            <StageTaskGraphCard summary={summary} decisions={stageDecisions} />
 
             <StageReviewRoundCard
               summary={summary}

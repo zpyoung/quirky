@@ -367,6 +367,29 @@ describe('submitFixPackets', () => {
     expect(dispatched).toEqual([])
   })
 
+  it('re-checks coverage against the stored round, so a stale snapshot cannot cover a finding twice', async () => {
+    await ruledRound()
+    const ctx = runtimeCtx(h)
+    const snapshot = ctx.deps.workstreams.get('ws_1')
+    const staleCtx = {
+      ...ctx,
+      deps: { ...ctx.deps, workstreams: { ...ctx.deps.workstreams, get: () => snapshot } }
+    }
+    const { worker } = fakeWorker()
+    const submitStale = (packets: FixPacketSpec[]) =>
+      submitFixPackets(staleCtx, undefined, { packets, ...dispatchPlan() }, ORCH_CALLER, worker)
+
+    await submitStale([packet('p1', ['C1'], ['src/a.ts']), packet('p2', ['S1'], ['src/b.ts'])])
+    await expect(
+      submitStale([packet('p3', ['C1'], ['src/c.ts']), packet('p4', ['S1'], ['src/d.ts'])])
+    ).rejects.toMatchObject({
+      reason: 'fix_packets_incomplete',
+      data: { uncovered: [], unexpected: ['C1', 'S1'] }
+    })
+
+    expect(currentRoundOf(h).fixPackets.map((p) => p.id)).toEqual(['p1', 'p2'])
+  })
+
   it('discards dispatched work when the records cannot be committed', async () => {
     await ruledRound()
     const { worker, discarded } = fakeWorker(async (input) => {

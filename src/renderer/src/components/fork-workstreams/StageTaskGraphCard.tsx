@@ -12,6 +12,7 @@ import type {
   TaskSpec,
   TaskStatus
 } from '../../../../shared/fork-workstreams/pipeline-stage-kinds-types'
+import type { Decision } from '../../../../shared/fork-workstreams/workstream-decision-types'
 
 const K = 'components.fork-workstreams.pipelines.stageSheet'
 
@@ -164,6 +165,10 @@ function latestGateFor(gates: GateRecord[], memberKey: string): GateRecord | nul
   return gates.toReversed().find((gate) => gate.memberKey === memberKey) ?? null
 }
 
+function gateMemberKeys(graph: TaskGraphRunState): string[] {
+  return [...new Set([...Object.keys(graph.greenByMember), ...graph.gates.map((g) => g.memberKey)])]
+}
+
 function scopeSummary(files: string[]): string {
   if (files.length === 0) {
     return ''
@@ -292,7 +297,8 @@ function GraphBody({
           }
         )}
       </p>
-      {Object.entries(graph.greenByMember).map(([memberKey, sha]) => {
+      {gateMemberKeys(graph).map((memberKey) => {
+        const sha = graph.greenByMember[memberKey]
         const gate = latestGateFor(graph.gates, memberKey)
         return (
           <div
@@ -302,7 +308,11 @@ function GraphBody({
           >
             <span className="text-muted-foreground">
               {translate(`${K}.tgGreenHead`, 'Last green · {{member}}', { member: memberKey })}{' '}
-              <span className="font-mono text-foreground">{shortSha(sha)}</span>
+              {sha ? (
+                <span className="font-mono text-foreground">{shortSha(sha)}</span>
+              ) : (
+                <span>{translate(`${K}.tgNoGreen`, 'no green yet')}</span>
+              )}
             </span>
             {gate ? (
               <StatusBadge tone={gateTone(gate.result)} label={gateResultLabel(gate.result)} />
@@ -358,14 +368,22 @@ function GraphBody({
 
 /** Task graph progress for a stage detail sheet: shape, tasks, checkpoints, and degraded or stalled state. */
 export function StageTaskGraphCard({
-  summary
+  summary,
+  decisions
 }: {
   summary: WorkstreamStageSummary
+  decisions?: readonly Decision[]
 }): React.JSX.Element | null {
   const graph = summary.state.taskGraph
   if (!graph) {
     return null
   }
+  const stalled = (decisions ?? []).some(
+    (decision) =>
+      decision.state !== 'settled' &&
+      decision.stage?.kind === 'stage-stalled' &&
+      decision.stage.stageId === summary.stage.id
+  )
   return (
     <Card data-testid="stage-task-graph">
       <CardHeader>
@@ -376,7 +394,7 @@ export function StageTaskGraphCard({
           <GraphBody
             graph={graph}
             width={summary.stage.taskGraph?.width ?? null}
-            stalled={summary.state.status === 'waiting-on-you'}
+            stalled={stalled}
           />
         </div>
       </CardContent>

@@ -12,12 +12,12 @@ import type {
 } from '../../shared/fork-workstreams/workstream-pipeline-types'
 import type { Member, Workstream } from '../../shared/fork-workstreams/workstream-types'
 import { buildLensBrief } from './lens-round-brief'
-import { lensRoundError } from './lens-round-locate'
+import { lensRoundError, listRounds } from './lens-round-locate'
 import type { PipelineRuntimeContext } from './pipeline-context'
 import { fileCastOrSkillFailureDecision, resolveStageCast } from './pipeline-member-selection'
 import { isLocalHostId } from './pipeline-stage-helpers'
 import { authorFamilies } from './workstream-authorship'
-import { dismissedFor, needsFixPacket } from './rulings-ledger'
+import { dismissedFor, fixedFindingRounds, openAccepted } from './rulings-ledger'
 
 /** Everything a lens brief and cast need that the persisted round record does not hold. */
 export type LensRoundSource = {
@@ -40,34 +40,6 @@ export type PreparedLens = {
 const DEFAULT_LENS_CAST: StageCast = {
   primary: { kind: 'rule', rule: 'different-family' },
   fallbacks: []
-}
-
-const sourcesByContext = new WeakMap<PipelineRuntimeContext, Map<string, LensRoundSource>>()
-
-function sourceKey(runId: string, stageId: string, checkpointId: string | null, round: number) {
-  return `${runId}:${stageId}:${checkpointId ?? ''}:${round}`
-}
-
-/** Remembers a round's launch inputs in memory so a relaunch can rebuild the brief. */
-export function rememberSource(
-  ctx: PipelineRuntimeContext,
-  ref: { runId: string; stageId: string; checkpointId: string | null },
-  source: LensRoundSource
-): void {
-  const sources = sourcesByContext.get(ctx) ?? new Map<string, LensRoundSource>()
-  sources.set(sourceKey(ref.runId, ref.stageId, ref.checkpointId, source.round), source)
-  sourcesByContext.set(ctx, sources)
-}
-
-export function recallSource(
-  ctx: PipelineRuntimeContext,
-  ref: { runId: string; stageId: string; checkpointId: string | null; round: number }
-): LensRoundSource | null {
-  return (
-    sourcesByContext
-      .get(ctx)
-      ?.get(sourceKey(ref.runId, ref.stageId, ref.checkpointId, ref.round)) ?? null
-  )
 }
 
 /**
@@ -114,16 +86,13 @@ export async function prepareLensLaunch(
     })
     throw lensRoundError('lens_launch_failed', `No agent can run lens ${lens.id} (${cast.kind}).`)
   }
-  const ledger = workstream.rulingsLedger ?? []
   const closureOpen =
     source.mode === 'closure'
-      ? ledger.filter(
-          (entry) =>
-            entry.stageId === stage.id &&
-            entry.finding.lensId === lens.id &&
-            needsFixPacket(entry) &&
-            entry.lastSeenRound === source.round - 1
-        )
+      ? openAccepted(
+          workstream.rulingsLedger ?? [],
+          stage.id,
+          fixedFindingRounds(listRounds(state).map((owner) => owner.round))
+        ).filter((entry) => entry.finding.id.startsWith(lens.idPrefix))
       : []
   const brief = buildLensBrief({
     lens,

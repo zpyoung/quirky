@@ -166,6 +166,7 @@
           "tgHolds": "保留中 {{ids}}",
           "tgShape": "タスク {{tasks}} · 依存 {{deps}} · 順序 {{orders}} · クリティカルパス {{path}} · 最大幅 {{peak}} / {{cap}}",
           "tgGreenHead": "最後に成功した状態 · {{member}}",
+          "tgNoGreen": "まだ成功した状態はありません",
           "tgDegraded": "縮退: このフォルダワークスペースにはワークツリーがないため、タスクは並列ではなくその場で1つずつ実行されます。",
           "tgStalled": "実行できるものがありません。残りのタスクはすべて待機中か停止中です。ステージはあなたの判断を待っています。",
           "tgEmpty": "タスクグラフを待機中",
@@ -191,6 +192,8 @@
           "rvColRuling": "判定",
           "rvColReason": "理由",
           "rvVetoSent": "{{id}} の拒否権を送信しました。",
+          "rvVetoUnavailable": "このビルドでは拒否権を使えません。",
+          "rvVetoFailed": "{{id}} の拒否権を送信できませんでした。",
           "rvClean": "問題なし: {{threshold}} 以上の未解決の指摘はありません。"
         },
         "changeDialog": {

@@ -168,6 +168,7 @@
           "tgHolds": "holds {{ids}}",
           "tgShape": "Tasks {{tasks}} · dependencies {{deps}} · ordering {{orders}} · critical path {{path}} · peak width {{peak}} of {{cap}}",
           "tgGreenHead": "Last green · {{member}}",
+          "tgNoGreen": "no green yet",
           "tgDegraded": "Degraded: this folder workspace has no worktrees, so tasks run one at a time in place instead of in parallel.",
           "tgStalled": "Nothing can run: every remaining task is held or stopped. The stage is waiting for your decision.",
           "tgEmpty": "Waiting for the task graph",
@@ -193,6 +194,8 @@
           "rvColRuling": "Ruling",
           "rvColReason": "Reason",
           "rvVetoSent": "Veto sent for {{id}}.",
+          "rvVetoUnavailable": "Veto isn't available in this build.",
+          "rvVetoFailed": "Veto failed for {{id}}.",
           "rvClean": "Clean: no open findings at or above {{threshold}}."
         },
         "changeDialog": {

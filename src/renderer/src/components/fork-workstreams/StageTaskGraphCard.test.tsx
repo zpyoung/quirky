@@ -2,6 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { TaskGraphRunState } from '../../../../shared/fork-workstreams/pipeline-stage-kinds-types'
+import type { Decision } from '../../../../shared/fork-workstreams/workstream-decision-types'
 import type { StageRunState } from '../../../../shared/fork-workstreams/workstream-pipeline-types'
 import { i18n } from '../../i18n/i18n'
 import { StageTaskGraphCard, taskGraphShape } from './StageTaskGraphCard'
@@ -9,6 +10,7 @@ import {
   makeRecord,
   makeStage,
   makeState,
+  makeStageDecision,
   makeSummary,
   makeTask,
   makeTaskGraphConfig,
@@ -69,11 +71,15 @@ function makeGraph(overrides: Partial<TaskGraphRunState> = {}): TaskGraphRunStat
 
 function render(
   taskGraph: TaskGraphRunState | null,
-  state: Partial<StageRunState> = {}
+  state: Partial<StageRunState> = {},
+  decisions?: Decision[]
 ): HTMLElement {
   const stage = makeStage('build', { kind: 'task-graph', taskGraph: makeTaskGraphConfig(3) })
   return mountNode(
-    <StageTaskGraphCard summary={makeSummary(stage, makeState('build', { taskGraph, ...state }))} />
+    <StageTaskGraphCard
+      summary={makeSummary(stage, makeState('build', { taskGraph, ...state }))}
+      decisions={decisions}
+    />
   )
 }
 
@@ -137,7 +143,9 @@ describe('StageTaskGraphCard', () => {
     const graph = makeGraph({
       records: { t1: makeRecord({ status: 'stopped', stopReason: 'gate failed twice' }) }
     })
-    const container = render(graph, { status: 'waiting-on-you' })
+    const container = render(graph, { status: 'waiting-on-you' }, [
+      makeStageDecision('build', 'stage-stalled')
+    ])
     const banner = container.querySelector('[data-testid="task-graph-stalled-banner"]')
     expect(banner?.textContent).toContain('Nothing can run')
     expect(container.querySelector('[data-testid="task-detail-stopped"]')?.textContent).toBe(
@@ -145,6 +153,39 @@ describe('StageTaskGraphCard', () => {
     )
     const list = container.querySelector('[data-testid="task-graph-tasks"]')!
     expect(banner!.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('keeps the stalled banner hidden when the stage waits on something else', () => {
+    const graph = makeGraph()
+    const bannerFor = (decisions?: Decision[]) =>
+      render(graph, { status: 'waiting-on-you' }, decisions).querySelector(
+        '[data-testid="task-graph-stalled-banner"]'
+      )
+
+    expect(bannerFor()).toBeNull()
+    expect(bannerFor([makeStageDecision('build', 'round-cap')])).toBeNull()
+    expect(bannerFor([makeStageDecision('build', 'stage-stalled', 'settled')])).toBeNull()
+    expect(bannerFor([makeStageDecision('other', 'stage-stalled')])).toBeNull()
+  })
+
+  it('lists a member whose gate failed before any green with a no-green marker', () => {
+    const [gate] = makeGraph().gates
+    const container = render(
+      makeGraph({
+        greenByMember: { quirky: 'abcdef1234567' },
+        gates: [
+          gate!,
+          { ...gate!, id: 'g2', memberKey: 'docs', result: 'failed', failedCommand: 'pnpm test' }
+        ]
+      })
+    )
+
+    const docs = container.querySelector('[data-testid="task-graph-green-docs"]')?.textContent
+    expect(docs).toContain('no green yet')
+    expect(docs).toContain('failed')
+    expect(
+      container.querySelector('[data-testid="task-graph-green-quirky"]')?.textContent
+    ).toContain('abcdef1')
   })
 
   it('shows the degraded banner for folder members', () => {
