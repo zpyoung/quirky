@@ -135,7 +135,7 @@ function findLocalVitestRun(command) {
 const HERE_DOC = /<<(-)?[ \t]*(?:'([^'\n]+)'|"([^"\n]+)"|([A-Za-z0-9_]+))(?=[\s;&|()<>]|$)/y
 
 function skipHereDocBodies(command, offset, hereDocs, segments) {
-  for (const [op, stripTabs, singleQuoted, doubleQuoted, unquoted] of hereDocs) {
+  for (const [, stripTabs, singleQuoted, doubleQuoted, unquoted] of hereDocs) {
     const delimiter = singleQuoted ?? doubleQuoted ?? unquoted
     for (;;) {
       const newline = command.indexOf('\n', offset)

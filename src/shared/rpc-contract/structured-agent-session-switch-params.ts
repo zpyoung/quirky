@@ -2,7 +2,7 @@
 // existing `agentSession.*` schema is strict, so an older host would refuse these fields on one.
 
 import { z } from 'zod'
-import { isAgentSessionOptions } from '../agent-session-record'
+import { isAgentSessionOptions } from '../agent-session-persisted-options'
 import { MAX_AGENT_SESSION_HANDOFF_TEXT_CHARS } from '../agent-session-segment'
 import { Identifier, MutationEnvelope, StructuredAgent } from './structured-agent-session-params'
 

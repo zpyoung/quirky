@@ -85,7 +85,8 @@ export function harnessUnavailableWords(
         "couldn't check on {{host}}",
         { host }
       )
-    default:
+    case 'not-installed':
+    case null:
       return translate(
         'components.chat.composer.harnessNotInstalled',
         'not installed on {{host}}',
