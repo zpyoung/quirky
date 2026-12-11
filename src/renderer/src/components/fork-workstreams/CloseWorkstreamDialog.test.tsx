@@ -228,12 +228,27 @@ describe('CloseWorkstreamDialog', () => {
     expect(mocks.setActiveView).toHaveBeenCalledWith('workstreams-archive')
   })
 
-  it('closes a paired-host workstream on its owner and stays off the local archive', async () => {
-    mocks.state = { ...mocks.state, workstreamOwnerEnvironmentById: { 'ws-1': 'env-1' } }
+  it('uses the paired host’s member labels and closes on its owner, off the local archive', async () => {
+    mocks.state = {
+      ...mocks.state,
+      folderWorkspaces: [{ id: 'docs', name: 'Local docs' }],
+      workstreamOwnerEnvironmentById: { 'ws-1': 'env-1' }
+    }
+    const remoteFolder = previewMember('worktree:b', {
+      ownership: 'attached',
+      displayName: 'Remote docs'
+    })
+    remoteFolder.member.workspaceKey = 'folder:docs'
+    remoteFolder.member.branch = null
     mocks.callRuntimeRpc.mockImplementation((_target: unknown, method: string) =>
       Promise.resolve(
         method === 'workstream.closePreview'
-          ? { members: [previewMember('worktree:a')] }
+          ? {
+              members: [
+                previewMember('worktree:a', { repoLabel: 'Remote checkout repo' }),
+                remoteFolder
+              ]
+            }
           : { workstream: {} }
       )
     )
@@ -249,6 +264,9 @@ describe('CloseWorkstreamDialog', () => {
       )
     })
     await waitFor(() => expect(checkboxes().length).toBeGreaterThan(0))
+    expect(document.body.textContent).toContain('Remote docs')
+    expect(document.body.textContent).toContain('Remote checkout repo')
+    expect(document.body.textContent).not.toContain('Local docs')
 
     await act(async () => {
       fireEvent.click(buttonByText('Remove 1 and close'))

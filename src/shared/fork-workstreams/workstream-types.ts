@@ -190,6 +190,9 @@ export type ClosePreviewReview = 'none' | 'open' | 'draft' | 'merged' | 'closed'
 
 export type ClosePreviewMember = {
   member: Member
+  /** Labels from the runtime that read the member, not the requesting client's catalog. */
+  displayName?: string
+  repoLabel?: string
   exists: boolean
   dirtyFileCount: number | 'unknown'
   unpushedCommitCount: number | 'unknown'

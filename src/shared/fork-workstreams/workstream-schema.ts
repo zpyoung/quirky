@@ -243,6 +243,8 @@ export const closePreviewSchema: z.ZodType<ClosePreview, unknown> = z.object({
   members: z.array(
     z.object({
       member: memberSchema,
+      displayName: z.string().optional(),
+      repoLabel: z.string().optional(),
       exists: z.boolean(),
       dirtyFileCount: evidenceCountSchema,
       unpushedCommitCount: evidenceCountSchema,

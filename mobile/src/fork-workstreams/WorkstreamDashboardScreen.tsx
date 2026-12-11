@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { ChevronLeft } from 'lucide-react-native'
+import { ChevronLeft, Settings } from 'lucide-react-native'
 import { isStructuredAgentId } from '../../../src/shared/agent-session-provider-handle'
+import { WORKSTREAM_MOBILE_MANAGEMENT_CAPABILITY } from '../../../src/shared/fork-workstreams/capability'
 import type { Decision } from '../../../src/shared/fork-workstreams/workstream-decision-types'
 import type { PipelineRun } from '../../../src/shared/fork-workstreams/workstream-pipeline-types'
 import {
@@ -19,9 +20,11 @@ import { themedStyleSheet } from '../theme/themed-styles'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../transport/rpc-client'
 import type { ConnectionState } from '../transport/types'
+import { CloseWorkstreamSheet } from './CloseWorkstreamSheet'
 import { LiaisonSummaryCard } from './LiaisonSummaryCard'
 import { StageDecisionBadge, StageHandoffSheet } from './StageHandoffSheet'
 import { WorkstreamStatusSummary } from './WorkstreamStatusSummary'
+import { WorkstreamSettingsScreen } from './WorkstreamSettingsScreen'
 import { OrchestratorSegment, WorkstreamSessionChat } from './WorkstreamSessionChat'
 import { phaseOfRollup, WorkstreamStatusGlyph } from './WorkstreamListSection'
 import {
@@ -296,9 +299,13 @@ export function WorkstreamDashboardScreen({
   const [answerFocused, setAnswerFocused] = useState(false)
   const [segment, setSegment] = useState<DashboardSegment>('dashboard')
   const [handoffOpen, setHandoffOpen] = useState(false)
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [closeOpen, setCloseOpen] = useState(false)
   const entries = useWorkstreams({ client, connState, hostCapabilities })
   const entry = entries.find(({ summary }) => summary.id === workstreamId) ?? null
   const capable = hostSupportsWorkstreamLiaison(hostCapabilities)
+  const canManage = hostCapabilities.includes(WORKSTREAM_MOBILE_MANAGEMENT_CAPABILITY)
+  const connected = connState === 'connected'
   const needsYou = entry === null ? 0 : needsYouCount(entry)
   const notice = entry === null ? null : chatNotice(entry)
   const pipelineRun =
@@ -318,21 +325,41 @@ export function WorkstreamDashboardScreen({
           style={styles.backButton}
           accessibilityRole="button"
           accessibilityLabel="Back"
-          onPress={onBack}
+          onPress={settingsOpen ? () => setSettingsOpen(false) : onBack}
         >
           <ChevronLeft size={22} color={colors.textSecondary} />
         </Pressable>
-        {entry ? <WorkstreamStatusGlyph phase={phaseOfRollup(entry.summary.rollup)} /> : null}
+        {!settingsOpen && entry ? (
+          <WorkstreamStatusGlyph phase={phaseOfRollup(entry.summary.rollup)} />
+        ) : null}
         <Text style={styles.heading} numberOfLines={1}>
-          {entry?.summary.name ?? title}
+          {settingsOpen ? 'Workstream settings' : (entry?.summary.name ?? title)}
         </Text>
-        {needsYou > 0 ? (
+        {!settingsOpen && needsYou > 0 ? (
           <View style={styles.chip}>
             <Text style={styles.chipLabel}>{`${needsYou} need you`}</Text>
           </View>
         ) : null}
+        {!settingsOpen && canManage && entry && client ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Workstream settings"
+            style={styles.backButton}
+            onPress={() => setSettingsOpen(true)}
+          >
+            <Settings size={20} color={colors.textSecondary} />
+          </Pressable>
+        ) : null}
       </View>
-      {!capable ? (
+      {settingsOpen && client && canManage ? (
+        <WorkstreamSettingsScreen
+          key={`${hostId}:${workstreamId}`}
+          client={client}
+          id={workstreamId}
+          connected={connected}
+          onOpenClose={() => setCloseOpen(true)}
+        />
+      ) : !capable ? (
         <View style={styles.centered}>
           <Text style={styles.notice}>This desktop does not support the workstream dashboard.</Text>
         </View>
@@ -427,6 +454,17 @@ export function WorkstreamDashboardScreen({
           ) : null}
         </>
       )}
+      {closeOpen && client && canManage ? (
+        <CloseWorkstreamSheet
+          key={`${hostId}:${workstreamId}`}
+          client={client}
+          id={workstreamId}
+          title={entry?.summary.name ?? title}
+          connected={connected}
+          onDismiss={() => setCloseOpen(false)}
+          onClosed={onBack}
+        />
+      ) : null}
     </View>
   )
 }

@@ -112,10 +112,16 @@ export const WORKSTREAM_LIAISON_MOBILE_RPC_METHODS = [
 
 /** The subset a paired phone may call. */
 export const WORKSTREAM_MOBILE_RPC_METHODS = [
+  'workstream.closeCommit',
+  'workstream.closePreview',
   'workstream.list',
   'workstream.get',
   'workstream.readDoc',
   'workstream.escalationAnswer',
+  'workstream.ruleAdd',
+  'workstream.ruleRemove',
+  'workstream.setLiaisonEnabled',
+  'workstream.updateSettings',
   ...WORKSTREAM_LIAISON_MOBILE_RPC_METHODS
 ] as const
 

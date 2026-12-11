@@ -1,11 +1,17 @@
 import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { WORKSTREAM_MOBILE_MANAGEMENT_CAPABILITY } from '../../../src/shared/fork-workstreams/capability'
+import type {
+  ClosePreviewMember,
+  Workstream
+} from '../../../src/shared/fork-workstreams/workstream-types'
 import { WORKSTREAM_LIAISON_RUNTIME_CAPABILITY } from '../../../src/shared/fork-workstreams/liaison-capability'
 import { WORKSTREAM_LIAISON_SUMMARY_RUNTIME_CAPABILITY } from '../../../src/shared/fork-workstreams/liaison-summary-capability'
 import type { LiaisonSummaryVersion } from '../../../src/shared/fork-workstreams/liaison-summary-types'
 import type {
   Decision,
+  StandingRule,
   WorkstreamLiaison
 } from '../../../src/shared/fork-workstreams/workstream-decision-types'
 import { colors } from '../theme/mobile-theme'
@@ -18,6 +24,7 @@ const mocks = vi.hoisted(() => {
   const entries: WorkstreamEntry[] = []
   return {
     entries,
+    onBack: vi.fn(),
     keyboard: { height: 0, visible: false },
     answerWorkstreamDecision: vi.fn(),
     markWorkstreamSummarySeen: vi.fn(),
@@ -28,9 +35,11 @@ const mocks = vi.hoisted(() => {
 vi.mock('react-native', () => ({
   ActivityIndicator: 'ActivityIndicator',
   AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) },
+  Modal: 'Modal',
   Pressable: 'Pressable',
   ScrollView: 'ScrollView',
   StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
+  Switch: 'Switch',
   Text: 'Text',
   TextInput: 'TextInput',
   View: 'View'
@@ -39,7 +48,8 @@ vi.mock('lucide-react-native', () => ({
   ChevronLeft: 'ChevronLeft',
   ChevronRight: 'ChevronRight',
   CircleCheck: 'CircleCheck',
-  CircleHelp: 'CircleHelp'
+  CircleHelp: 'CircleHelp',
+  Settings: 'Settings'
 }))
 vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 })
@@ -211,7 +221,7 @@ function screenElement(hostCapabilities: readonly string[]) {
     hostCapabilities,
     workstreamId: 'ws_1',
     title: 'Workstream',
-    onBack: () => {}
+    onBack: mocks.onBack
   })
 }
 
@@ -286,6 +296,8 @@ beforeEach(() => {
   mocks.markWorkstreamSummarySeen.mockReset()
   mocks.markWorkstreamSummarySeen.mockResolvedValue({ kind: 'answered' })
   mocks.summaryStamp.mockClear()
+  mocks.onBack.mockClear()
+  vi.mocked(client.sendRequest).mockReset()
 })
 
 afterEach(() => {
@@ -294,6 +306,146 @@ afterEach(() => {
 })
 
 describe('WorkstreamDashboardScreen', () => {
+  function workstreamRecord(): Workstream {
+    const { summary } = entry()
+    return {
+      id: summary.id,
+      schemaVersion: 1,
+      name: summary.name,
+      slug: 'checkout-tax',
+      ownerHostId: 'local',
+      createdAt: AT,
+      updatedAt: AT,
+      archivedAt: null,
+      tracker: null,
+      branchBase: 'checkout-tax',
+      settings: { workerCap: 4, defaultWorkerAgent: null, liaisonEnabled: true },
+      home: summary.home,
+      orchestrator: {
+        ...summary.orchestrator,
+        agent: 'claude',
+        model: null,
+        providerSessionId: null,
+        restarts: []
+      },
+      runId: 'run-1',
+      members: [],
+      todos: [],
+      activity: []
+    }
+  }
+
+  const managementCapabilities = [...CAPABLE, WORKSTREAM_MOBILE_MANAGEMENT_CAPABILITY]
+  const rpcSuccess = (result: unknown) => ({ ok: true as const, id: 'rpc-1', result })
+
+  it('saves workstream permissions and adds and removes a standing rule from the phone', async () => {
+    mocks.entries = [entry()]
+    const workstream = workstreamRecord()
+    const rule: StandingRule = {
+      id: 'rule-1',
+      text: 'Keep patches small',
+      createdBy: 'user',
+      fromDecisionId: null,
+      createdAt: AT,
+      removedAt: null
+    }
+    const requests = vi.mocked(client.sendRequest)
+    requests
+      .mockResolvedValueOnce(rpcSuccess({ workstream, liveWorkerCount: 0 }))
+      .mockResolvedValueOnce(
+        rpcSuccess({
+          workstream: {
+            ...workstream,
+            settings: { ...workstream.settings, autoApproveWorkerStarts: true }
+          }
+        })
+      )
+      .mockResolvedValueOnce(rpcSuccess({ rule }))
+      .mockResolvedValueOnce(rpcSuccess(null))
+    renderScreen(managementCapabilities)
+    await act(async () => pressByLabel('Workstream settings'))
+
+    const workerApproval = () =>
+      tree.root.find(
+        (node) =>
+          isHost(node, 'Switch') && node.props.accessibilityLabel === 'Start workers without asking'
+      )
+    expect(workerApproval().props.value).toBe(false)
+    await act(async () => workerApproval().props.onValueChange(true))
+    expect(workerApproval().props.value).toBe(true)
+    expect(requests.mock.calls[1]?.slice(0, 2)).toEqual([
+      'workstream.updateSettings',
+      { id: 'ws_1', autoApproveWorkerStarts: true }
+    ])
+
+    act(() => typeAnswer(rule.text))
+    await act(async () => pressByLabel('Add rule'))
+    expect(shows(rule.text)).toBe(true)
+    await act(async () => pressByLabel(`Remove rule: ${rule.text}`))
+    expect(shows(rule.text)).toBe(false)
+  })
+
+  it('uses the host preview and removes only a selected owned worktree', async () => {
+    mocks.entries = [entry()]
+    const workstream = workstreamRecord()
+    const owned = {
+      hostId: 'local',
+      workspaceKey: 'worktree:repo::/clean',
+      ownership: 'owned',
+      repoIdentity: 'github.com/acme/api',
+      branch: 'clean',
+      addedAt: AT,
+      addedBy: 'orchestrator'
+    } as const
+    const clean: ClosePreviewMember = {
+      member: owned,
+      exists: true,
+      dirtyFileCount: 0,
+      unpushedCommitCount: 0,
+      review: 'merged',
+      preselectRemove: true
+    }
+    const members: ClosePreviewMember[] = [
+      clean,
+      {
+        ...clean,
+        member: { ...owned, workspaceKey: 'worktree:repo::/dirty', branch: 'dirty' },
+        dirtyFileCount: 2,
+        unpushedCommitCount: 'unknown',
+        preselectRemove: false
+      },
+      {
+        ...clean,
+        member: { ...owned, workspaceKey: 'folder:docs', branch: null, ownership: 'attached' },
+        displayName: 'Documentation'
+      }
+    ]
+    const requests = vi.mocked(client.sendRequest)
+    requests
+      .mockResolvedValueOnce(rpcSuccess({ workstream, liveWorkerCount: 0 }))
+      .mockResolvedValueOnce(rpcSuccess({ members }))
+      .mockResolvedValueOnce(rpcSuccess({ workstream: { ...workstream, archivedAt: AT } }))
+
+    renderScreen(managementCapabilities)
+    await act(async () => pressByLabel('Workstream settings'))
+    await act(async () => pressByLabel('Close workstream'))
+
+    expect(shows('Documentation')).toBe(true)
+    expect(shows('Detach only')).toBe(true)
+    expect(shows('Work may exist only here. Keep this worktree to leave it on disk.')).toBe(true)
+    const attached = tree.root.find(
+      (node) =>
+        isHost(node, 'Pressable') && node.props.accessibilityLabel === 'Remove Documentation'
+    )
+    expect(attached.props.accessibilityState).toEqual({ checked: false, disabled: true })
+    await act(async () => pressByLabel('Remove 1 and close'))
+    expect(requests.mock.calls[2]?.slice(0, 2)).toEqual([
+      'workstream.closeCommit',
+      { id: 'ws_1', removeWorkspaceKeys: [owned.workspaceKey] }
+    ])
+    expect(mocks.onBack).toHaveBeenCalledOnce()
+  })
+
   it('shows the status summary and the Ask composer on the Dashboard segment when nothing needs you', () => {
     mocks.entries = [
       entry({

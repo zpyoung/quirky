@@ -1,3 +1,4 @@
+import { WORKSTREAM_MOBILE_RPC_METHODS } from '../../../shared/fork-workstreams/workstream-rpc-contract'
 import { MOBILE_AGENT_SESSION_RPC_METHODS } from './runtime-rpc-mobile-agent-session-methods'
 import { PAIRED_DESKTOP_METHODS } from './runtime-rpc-mobile-paired-desktop-methods'
 
@@ -240,14 +241,7 @@ export const EXECUTION_HOST_METHODS = [
   'terminal.unsubscribe',
   'terminal.updateViewport',
   'terminal.wait',
-  // The workstream record lives on the paired desktop that owns it; the phone reads it, answers escalations and marks the summary seen.
-  'workstream.decisionAnswer',
-  'workstream.decisionReopen',
-  'workstream.escalationAnswer',
-  'workstream.get',
-  'workstream.list',
-  'workstream.readDoc',
-  'workstream.summaryMarkSeen',
+  ...WORKSTREAM_MOBILE_RPC_METHODS,
   'worktree.activate',
   'worktree.create',
   'worktree.forceDeleteBranch',

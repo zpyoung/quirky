@@ -28,7 +28,10 @@ import type {
   WorkstreamRpcMethod
 } from '../../../shared/fork-workstreams/workstream-rpc-contract'
 import type { WorkstreamsBridge } from '../../../shared/fork-workstreams/workstreams-bridge-contract'
-import { worktreeRemovalReplyTimeoutMs } from '../../../shared/worktree/archive-hook-removal-gate'
+import {
+  WORKSTREAM_CLOSE_PREVIEW_TIMEOUT_MS,
+  workstreamCloseTimeoutMs
+} from '../../../shared/fork-workstreams/close-workstream-selection'
 import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
 
 /** Params and result of each owner-routed call, identical on the bridge and on the wire. */
@@ -85,16 +88,12 @@ const RPC_METHOD_BY_MUTATION = {
   WorkstreamRpcMethod | WorkstreamPipelineRpcMethod
 >
 
-const CLOSE_PREVIEW_REPLY_TIMEOUT_MS = 60_000
-
 /** Paired-host reply budgets for calls that outlast the remote default, keyed by method. */
 const REMOTE_REPLY_TIMEOUT_MS: {
   [M in WorkstreamMutationMethod]?: (params: WorkstreamMutationParams<M>) => number
 } = {
-  closePreview: () => CLOSE_PREVIEW_REPLY_TIMEOUT_MS,
-  // the host removes checked worktrees one after another, each with its own archive hook
-  closeCommit: (params) =>
-    worktreeRemovalReplyTimeoutMs(true) * Math.max(1, params.removeWorkspaceKeys.length)
+  closePreview: () => WORKSTREAM_CLOSE_PREVIEW_TIMEOUT_MS,
+  closeCommit: (params) => workstreamCloseTimeoutMs(params.removeWorkspaceKeys.length)
 }
 
 const LOCAL_MUTATION_CALLERS: {

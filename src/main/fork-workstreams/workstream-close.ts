@@ -12,6 +12,8 @@ import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 
 /** What a member's workspace looks like right now; `unknown` means the host could not say. */
 export type MemberEvidence = {
+  displayName?: string
+  repoLabel?: string
   exists: boolean
   dirtyFileCount: number | 'unknown'
   unpushedCommitCount: number | 'unknown'
@@ -60,7 +62,7 @@ export async function buildClosePreview(
 
 type EvidenceRuntime = Pick<
   QuirkyRuntimeService,
-  'showManagedWorktree' | 'getHostedReviewForBranch' | 'listFolderWorkspaces'
+  'showManagedWorktree' | 'getHostedReviewForBranch' | 'listFolderWorkspaces' | 'listRepos'
 >
 
 const LOCAL_BRANCH_PREFIX = 'refs/heads/'
@@ -111,17 +113,20 @@ async function readReview(
 export function createLocalMemberEvidenceReader(runtime: EvidenceRuntime): MemberEvidenceReader {
   return async (member) => {
     const scope = parseWorkspaceKey(member.workspaceKey)
-    if (!scope) {
+    if (!scope || member.hostId !== LOCAL_EXECUTION_HOST_ID) {
       return UNKNOWN_MEMBER_EVIDENCE
     }
     if (scope.type === 'folder') {
-      const exists = runtime
+      const folder = runtime
         .listFolderWorkspaces()
-        .some((folder) => folder.id === scope.folderWorkspaceId)
-      return { exists, dirtyFileCount: 0, unpushedCommitCount: 0, review: 'none' }
-    }
-    if (member.hostId !== LOCAL_EXECUTION_HOST_ID) {
-      return UNKNOWN_MEMBER_EVIDENCE
+        .find((entry) => entry.id === scope.folderWorkspaceId)
+      return {
+        ...(folder ? { displayName: folder.name } : {}),
+        exists: folder !== undefined,
+        dirtyFileCount: 0,
+        unpushedCommitCount: 0,
+        review: 'none'
+      }
     }
     let worktree: Awaited<ReturnType<EvidenceRuntime['showManagedWorktree']>>
     try {
@@ -132,15 +137,21 @@ export function createLocalMemberEvidenceReader(runtime: EvidenceRuntime): Membe
       }
       return UNKNOWN_MEMBER_EVIDENCE
     }
+    const repo = runtime.listRepos().find((entry) => entry.id === worktree.repoId)
+    const labels = {
+      ...(worktree.displayName ? { displayName: worktree.displayName } : {}),
+      ...(repo?.displayName ? { repoLabel: repo.displayName } : {})
+    }
     const [status, review] = await Promise.all([
       getStatus(worktree.path, { includeLineStats: false }).catch(() => null),
       readReview(runtime, worktree.repoId, worktree.branch || null)
     ])
     if (!status?.upstreamStatus) {
-      return { ...UNKNOWN_MEMBER_EVIDENCE, review }
+      return { ...UNKNOWN_MEMBER_EVIDENCE, ...labels, review }
     }
     const { hasUpstream, ahead } = status.upstreamStatus
     return {
+      ...labels,
       exists: true,
       dirtyFileCount: status.entries.length,
       unpushedCommitCount: hasUpstream ? ahead : await countUnpushedCommits(worktree.path),

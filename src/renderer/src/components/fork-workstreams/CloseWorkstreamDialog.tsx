@@ -18,6 +18,13 @@ import type {
   ClosePreviewMember,
   ClosePreviewReview
 } from '../../../../shared/fork-workstreams/workstream-types'
+import {
+  closePreviewMemberLabel,
+  closeRemovalKeys,
+  initialCloseRemoval,
+  isRemovableCloseMember,
+  isUnsafeCloseMember
+} from '../../../../shared/fork-workstreams/close-workstream-selection'
 import type { Worktree } from '../../../../shared/worktree/types'
 import { getWorkstreamsBridge } from '../../fork-workstreams/workstreams-bridge-access'
 import { dispatchWorkstreamMutation } from '../../fork-workstreams/workstream-mutation-routing'
@@ -28,15 +35,6 @@ type PreviewState =
   | { status: 'loading' }
   | { status: 'failed' }
   | { status: 'ready'; members: ClosePreviewMember[] }
-
-function isRemovable(entry: ClosePreviewMember): boolean {
-  return entry.member.ownership === 'owned'
-}
-
-// an unknown count could hide work that exists only in the worktree
-function isUnsafe(entry: ClosePreviewMember): boolean {
-  return isRemovable(entry) && (entry.dirtyFileCount !== 0 || entry.unpushedCommitCount !== 0)
-}
 
 function reviewText(review: ClosePreviewReview): string {
   switch (review) {
@@ -108,7 +106,7 @@ function unpushedText(count: number | 'unknown'): string {
 }
 
 function evidenceText(entry: ClosePreviewMember): string {
-  if (!isRemovable(entry)) {
+  if (!isRemovableCloseMember(entry)) {
     return translate(
       'components.fork-workstreams.dialogs.closeWorkstream.attachedNote',
       'Attached, not created by this workstream'
@@ -134,7 +132,7 @@ function CloseMemberRow({
   checked: boolean
   onCheckedChange: (checked: boolean) => void
 }): React.JSX.Element {
-  const removable = isRemovable(entry)
+  const removable = isRemovableCloseMember(entry)
   const action = !removable
     ? translate('components.fork-workstreams.dialogs.closeWorkstream.detachOnly', 'Detach only')
     : checked
@@ -159,7 +157,7 @@ function CloseMemberRow({
           <span className="truncate">{name}</span>
         </div>
         <div className="text-xs text-muted-foreground">{evidenceText(entry)}</div>
-        {isUnsafe(entry) ? (
+        {isUnsafeCloseMember(entry) ? (
           <div
             role="note"
             className="flex items-start gap-2 rounded-md border border-status-warning-border bg-status-warning-background px-2.5 py-2 text-xs text-status-warning-foreground"
@@ -211,13 +209,7 @@ export default function CloseWorkstreamDialog(): React.JSX.Element {
         if (cancelled) {
           return
         }
-        setChecked(
-          new Set(
-            result.members
-              .filter((entry) => isRemovable(entry) && entry.preselectRemove)
-              .map((entry) => entry.member.workspaceKey)
-          )
-        )
+        setChecked(initialCloseRemoval(result.members))
         setPreview({ status: 'ready', members: result.members })
       })
       .catch(() => {
@@ -241,7 +233,7 @@ export default function CloseWorkstreamDialog(): React.JSX.Element {
   }, [worktreesByRepo])
 
   const members = useMemo(() => (preview.status === 'ready' ? preview.members : []), [preview])
-  const removeCount = members.filter((entry) => checked.has(entry.member.workspaceKey)).length
+  const removeWorkspaceKeys = closeRemovalKeys(members, checked)
 
   const setMemberChecked = (key: string, next: boolean): void => {
     setChecked((current) => {
@@ -282,9 +274,7 @@ export default function CloseWorkstreamDialog(): React.JSX.Element {
     try {
       await dispatchWorkstreamMutation(ownerEnvironmentId, getWorkstreamsBridge(), 'closeCommit', {
         id: workstreamId,
-        removeWorkspaceKeys: members
-          .filter((entry) => isRemovable(entry) && checked.has(entry.member.workspaceKey))
-          .map((entry) => entry.member.workspaceKey)
+        removeWorkspaceKeys
       })
     } catch {
       // a lost or timed-out reply can hide a close the host finished
@@ -303,11 +293,11 @@ export default function CloseWorkstreamDialog(): React.JSX.Element {
 
   const confirmLabel = submitting
     ? translate('components.fork-workstreams.dialogs.closeWorkstream.closing', 'Closing…')
-    : removeCount > 0
+    : removeWorkspaceKeys.length > 0
       ? translate(
           'components.fork-workstreams.dialogs.closeWorkstream.removeAndClose',
           'Remove {{count}} and close',
-          { count: removeCount }
+          { count: removeWorkspaceKeys.length }
         )
       : translate('components.fork-workstreams.dialogs.closeWorkstream.close', 'Close workstream')
 
@@ -361,12 +351,19 @@ export default function CloseWorkstreamDialog(): React.JSX.Element {
               <CloseMemberRow
                 key={entry.member.workspaceKey}
                 entry={entry}
-                repoLabel={workstreamRepoLabel(entry.member.repoIdentity, repos)}
-                name={workstreamMemberLabel({
-                  member: entry.member,
-                  worktreeById,
-                  folderWorkspaces
-                })}
+                repoLabel={
+                  entry.repoLabel ??
+                  workstreamRepoLabel(entry.member.repoIdentity, ownerEnvironmentId ? [] : repos)
+                }
+                name={
+                  ownerEnvironmentId || entry.displayName
+                    ? closePreviewMemberLabel(entry)
+                    : workstreamMemberLabel({
+                        member: entry.member,
+                        worktreeById,
+                        folderWorkspaces
+                      })
+                }
                 checked={checked.has(entry.member.workspaceKey)}
                 onCheckedChange={(next) => setMemberChecked(entry.member.workspaceKey, next)}
               />
@@ -387,7 +384,7 @@ export default function CloseWorkstreamDialog(): React.JSX.Element {
           </Button>
           <Button
             type="button"
-            variant={removeCount > 0 ? 'destructive' : 'default'}
+            variant={removeWorkspaceKeys.length > 0 ? 'destructive' : 'default'}
             disabled={preview.status !== 'ready' || submitting}
             onClick={() => void commit()}
           >
