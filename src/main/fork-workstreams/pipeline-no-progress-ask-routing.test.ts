@@ -11,10 +11,7 @@ import {
   createQueuedMessageTestRig,
   type QueuedMessageTestRig
 } from '../native-chat/agent-session-wire/structured-agent-session-queued-message-rig.test-fixture'
-import {
-  HOST_TEST_NOW,
-  HOST_TEST_SESSION
-} from '../native-chat/agent-session-wire/structured-agent-session-host-test-data'
+import { HOST_TEST_SESSION } from '../native-chat/agent-session-wire/structured-agent-session-host-test-data'
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-registry'
 import {
   createNotificationDeliveryService,
@@ -73,9 +70,13 @@ async function setup() {
   setStructuredAgentSessionHost(host)
   await rig.workingSend()
   expect(await host.isWorking(SESSION)).toBe(true)
+  const activityAt = host.readJournalActivityAt(SESSION)
+  if (!activityAt) {
+    throw new Error('The held owner turn did not write journal activity')
+  }
 
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-  let now = HOST_TEST_NOW - ORCHESTRATOR_REWAKE_MS - MINUTE
+  let now = activityAt - ORCHESTRATOR_REWAKE_MS - MINUTE
   const { orchestrationDb: db, registry, roster, runtime } = asks.setup()
   roster.recordConnectionCapabilities('inert-owner', ['ask.surface.v1', 'ask.worktree-surface.v1'])
   host.deps.resolveWorkspacePath = async () => root
@@ -182,7 +183,7 @@ async function setup() {
     now: () => now
   })
   const dismiss = vi.spyOn(runtime, 'dismissMobileNotification').mockImplementation(() => {})
-  const fence = vi.spyOn(db, 'fenceUnacknowledgedMailboxDeliveries')
+  const fence = vi.fn(supervision.fenceOrchestratorMailbox)
   const monitor = new PipelineMonitor({
     workstreams: {
       get: (id) => service.get(id),
@@ -204,7 +205,7 @@ async function setup() {
     readStageAgenda: supervision.readStageAgenda,
     isOrchestratorWorking: () => host.isWorking(SESSION),
     ...pipelineOrchestratorNoticePorts(runtime),
-    fenceOrchestratorMailbox: supervision.fenceOrchestratorMailbox,
+    fenceOrchestratorMailbox: fence,
     dismissOrchestratorUnresponsiveNotice: (id) =>
       supervision.dismissNotification(`workstream-unresponsive-${id}`),
     now: () => now
