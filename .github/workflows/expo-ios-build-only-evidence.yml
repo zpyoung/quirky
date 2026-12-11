@@ -131,13 +131,10 @@ jobs:
           const assert = require('node:assert/strict')
           const fs = require('node:fs')
           const { sources } = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'))
-          for (const [name, pattern] of [
-            ['mobile/index.js', /^(?:.*\/mobile\/|\.\/)?index\.js$/],
-            ['mobile/app/_layout.tsx', /(?:^|\/)app\/_layout\.tsx$/],
-            ['mobile/app/settings.tsx', /(?:^|\/)app\/settings\.tsx$/],
-          ]) {
-            assert(sources.some((source) => pattern.test(source)), `Missing bundled source: ${name}`)
-            console.log(`Embedded bundle source: ${name}`)
+          // Expo's serializer roots source paths at the mobile Metro server.
+          for (const source of ['/index.js', '/app/_layout.tsx', '/app/settings.tsx']) {
+            assert(sources.includes(source), `Missing bundled source: mobile${source}`)
+            console.log(`Embedded bundle source: mobile${source}`)
           }
           NODE
           printf 'App: %s %s (%s), arm64 iPhoneSimulator, unsigned\n' "$id" "$version" "$build"
