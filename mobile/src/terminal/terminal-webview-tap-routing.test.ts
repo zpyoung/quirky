@@ -37,6 +37,8 @@ function makeTerminal(
             return null
           }
           return {
+            length: text.length,
+            isWrapped: false,
             // Honor (trimRight, startCol, endCol) like real xterm so the
             // cell→string-index conversion (cellColToStringIndex) resolves correctly.
             translateToString: (_trim?: boolean, start?: number, end?: number) =>

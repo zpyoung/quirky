@@ -11,6 +11,7 @@ import type {
   TerminalKeyboardAvoidanceMetrics,
   TerminalModes,
   TerminalPointerInput,
+  TerminalSelectionEvents,
   TerminalWebViewHandle
 } from '../terminal/terminal-webview-contract'
 
@@ -34,7 +35,10 @@ type TerminalPaneViewProps = {
   onTerminalInput: (handle: string, bytes: string, input?: TerminalPointerInput) => void
   onTerminalQueryReply: (handle: string, bytes: string) => void
   onTerminalTap: (handle: string) => void
-  onFileTap: (handle: string, pathText: string, line: number | null, column: number | null) => void
+  onFileTap: (
+    handle: string,
+    ...tap: Parameters<NonNullable<TerminalSelectionEvents['onFileTap']>>
+  ) => void
   onOpenUrl: (handle: string, url: string) => void
   onTextScaleChange: (scale: number) => void
   onCellBoxChange: (handle: string) => void
@@ -122,7 +126,7 @@ export function TerminalPaneView({
         onTerminalInput={(bytes, input) => onTerminalInput(handle, bytes, input)}
         onTerminalQueryReply={(bytes) => onTerminalQueryReply(handle, bytes)}
         onTerminalTap={() => onTerminalTap(handle)}
-        onFileTap={(pathText, line, column) => onFileTap(handle, pathText, line, column)}
+        onFileTap={(...tap) => onFileTap(handle, ...tap)}
         onOpenUrl={(url) => onOpenUrl(handle, url)}
         onTextScaleChange={onTextScaleChange}
         onCellBoxChange={() => {

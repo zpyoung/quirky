@@ -40,6 +40,3 @@ export function cellColToStringIndex(scope: TerminalDocumentScope, absRow: numbe
   }
   return line.translateToString(false, 0, col).length
 }
-
-// File-path-under-tap detection (matchFilePathAtColumn). See path-tap.ts;
-// mirrors the unit-tested terminal-path-tap.ts.

@@ -1,5 +1,7 @@
 import { parseTerminalKittyKeyboardFlags } from '../../../src/shared/terminal-kitty-keyboard-flags'
+import type { ParsedFileLinkLocation } from '../../../src/shared/file-link-location'
 import {
+  MAX_TERMINAL_FILE_TAP_CANDIDATES,
   parseTerminalKeyboardAvoidanceMetrics,
   type TerminalSelectionEvents
 } from './terminal-webview-contract'
@@ -70,7 +72,31 @@ export function dispatchTerminalWebViewNotification(
     if (pathText.length > 0) {
       const line = typeof msg.line === 'number' ? msg.line : null
       const column = typeof msg.column === 'number' ? msg.column : null
-      handlers.onFileTap?.(pathText, line, column)
+      const fallbacks: ParsedFileLinkLocation[] = []
+      if (Array.isArray(msg.fallbacks)) {
+        const received: unknown[] = msg.fallbacks
+        for (const fallback of received.slice(0, MAX_TERMINAL_FILE_TAP_CANDIDATES - 1)) {
+          if (
+            fallback &&
+            typeof fallback === 'object' &&
+            'pathText' in fallback &&
+            typeof fallback.pathText === 'string' &&
+            fallback.pathText.length > 0
+          ) {
+            fallbacks.push({
+              pathText: fallback.pathText,
+              line: 'line' in fallback && typeof fallback.line === 'number' ? fallback.line : null,
+              column:
+                'column' in fallback && typeof fallback.column === 'number' ? fallback.column : null
+            })
+          }
+        }
+      }
+      if (fallbacks.length > 0) {
+        handlers.onFileTap?.(pathText, line, column, fallbacks)
+      } else {
+        handlers.onFileTap?.(pathText, line, column)
+      }
     }
   } else if (msg.type === 'open-url') {
     const url = typeof msg.url === 'string' ? msg.url : ''

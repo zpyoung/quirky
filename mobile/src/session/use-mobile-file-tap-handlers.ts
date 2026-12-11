@@ -4,6 +4,7 @@ import { triggerSelection } from '../platform/haptics'
 import { openMobileFileTap, type FileTapSessionTab } from './mobile-file-tap-open'
 import { openMobileNativeChatFileTap } from './mobile-native-chat-open-file'
 import type { RpcOperationSender } from '../transport/rpc-operation-sender'
+import type { ParsedFileLinkLocation } from '../../../src/shared/file-link-location'
 
 type MobileFileTapHandlerOptions<T extends FileTapSessionTab> = {
   client: RpcOperationSender | null
@@ -37,7 +38,8 @@ export function useMobileFileTapHandlers<T extends FileTapSessionTab>(
     handle: string,
     pathText: string,
     line: number | null,
-    column: number | null
+    column: number | null,
+    fallbacks?: readonly ParsedFileLinkLocation[]
   ) => void
   handleNativeChatFileTap: (pathText: string) => void
 } {
@@ -102,7 +104,13 @@ export function useMobileFileTapHandlers<T extends FileTapSessionTab>(
   ])
 
   const handleFileTap = useCallback(
-    (handle: string, pathText: string, line: number | null, column: number | null) => {
+    (
+      handle: string,
+      pathText: string,
+      line: number | null,
+      column: number | null,
+      fallbacks?: readonly ParsedFileLinkLocation[]
+    ) => {
       const current = optionsRef.current
       if (handle !== current.activeHandleRef.current || !current.client) {
         return
@@ -118,6 +126,7 @@ export function useMobileFileTapHandlers<T extends FileTapSessionTab>(
         cwd: current.terminalCwdRef.current.get(handle) ?? null,
         line,
         column,
+        fallbacks,
         pushPreviewRoute: (href) => routerRef.current.push(href),
         openBrowser: current.openBrowser,
         triggerOpenFeedback: triggerSelection,
@@ -127,7 +136,11 @@ export function useMobileFileTapHandlers<T extends FileTapSessionTab>(
         getActivationState: (activated) => ({
           activated,
           activationSeq,
-          latestActivationSeq: activationSeqRef.current,
+          latestActivationSeq:
+            optionsRef.current.client === current.client &&
+            optionsRef.current.worktreeId === current.worktreeId
+              ? activationSeqRef.current
+              : -1,
           sourceTerminalHandle: handle,
           activeTerminalHandle: current.activeHandleRef.current,
           activeTabType: current.getActiveSessionTabType()

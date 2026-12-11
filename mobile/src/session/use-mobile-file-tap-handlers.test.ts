@@ -109,6 +109,35 @@ describe('useMobileFileTapHandlers', () => {
     )
   })
 
+  it('opens the next desktop detector reading after a verified miss', async () => {
+    const sendRequest = vi
+      .fn()
+      .mockResolvedValueOnce(ok({ exists: false, isDirectory: false }))
+      .mockResolvedValueOnce(
+        ok({
+          worktree: 'wt-1',
+          exists: true,
+          isDirectory: false,
+          relativePath: 'result.txt'
+        })
+      )
+    act(() => {
+      renderer = create(createElement(Harness, { options: createOptions(sendRequest) }))
+    })
+
+    handlers!.handleFileTap('terminal-1', 'result.txt extra text', null, null, [
+      { pathText: 'result.txt', line: 12, column: 3 }
+    ])
+    await act(async () => {})
+
+    expect(sendRequest).toHaveBeenCalledTimes(2)
+    expect(push).toHaveBeenCalledWith(
+      expect.objectContaining({
+        params: expect.objectContaining({ relativePath: 'result.txt', line: '12', column: '3' })
+      })
+    )
+  })
+
   it('ignores terminal taps from a non-active handle', () => {
     const sendRequest = vi.fn()
     act(() => {

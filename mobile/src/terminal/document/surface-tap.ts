@@ -5,9 +5,9 @@ import {
   getMouseTrackingMode,
   isClickMouseTrackingMode
 } from './mouse-input-encoding'
-import { oscLinkAtViewportPoint, resolveTerminalFileUrlTap } from './osc-link-tap'
-import { filePathAtViewportPoint } from './path-tap'
-import { fileUrlAtViewportPoint, urlAtViewportPoint } from './url-tap'
+import { oscLinkAtViewportPoint } from './osc-link-tap'
+import { findPrintedTerminalLink } from './printed-terminal-links'
+import { viewportToCell } from './viewport-cell'
 
 export function notifyTerminalSurfaceTap(
   scope: TerminalDocumentScope,
@@ -25,34 +25,32 @@ export function notifyTerminalSurfaceTap(
     })
     return
   }
-  const tappedFileUrl = fileUrlAtViewportPoint(scope, originX, originY)
-  const tappedFileUrlPath = tappedFileUrl ? resolveTerminalFileUrlTap(tappedFileUrl) : null
-  if (tappedFileUrlPath) {
-    notify(scope, {
-      type: 'terminal-file-tap',
-      pathText: tappedFileUrlPath.pathText,
-      line: tappedFileUrlPath.line,
-      column: tappedFileUrlPath.column
-    })
+  if (tappedOscLink?.kind === 'url') {
+    notify(scope, { type: 'open-url', url: tappedOscLink.url })
     return
   }
-  const tappedUrl =
-    tappedOscLink && tappedOscLink.kind === 'url'
-      ? tappedOscLink.url
-      : urlAtViewportPoint(scope, originX, originY)
-  if (tappedUrl) {
-    notify(scope, { type: 'open-url', url: tappedUrl })
-    return
-  }
-  const tappedPath = filePathAtViewportPoint(scope, originX, originY)
-  if (tappedPath) {
-    notify(scope, {
-      type: 'terminal-file-tap',
-      pathText: tappedPath.pathText,
-      line: tappedPath.line,
-      column: tappedPath.column
-    })
-    return
+  const cell = viewportToCell(scope, originX, originY)
+  if (scope.term && cell) {
+    const printed = findPrintedTerminalLink(
+      scope.term.buffer.active,
+      { x: cell.col + 1, y: cell.row + 1 },
+      scope.term.cols
+    )
+    if (printed?.kind === 'url') {
+      notify(scope, { type: 'open-url', url: printed.url })
+      return
+    }
+    if (printed?.kind === 'files') {
+      const [first, ...fallbacks] = printed.candidates
+      if (first) {
+        notify(scope, {
+          type: 'terminal-file-tap',
+          ...first,
+          ...(fallbacks.length > 0 ? { fallbacks } : {})
+        })
+        return
+      }
+    }
   }
   const clickInput = buildMouseClickInput(scope, originX, originY)
   if (clickInput) {

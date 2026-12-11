@@ -3,6 +3,7 @@ import type {
   RuntimeTerminalPathResolution
 } from '../../../src/shared/runtime-types'
 import { filesystemPathToFileUri } from '../../../src/shared/file-uri-path'
+import type { ParsedFileLinkLocation } from '../../../src/shared/file-link-location'
 import { createMobileFilePreviewHref } from '../files/mobile-file-preview-route'
 import { classifyMobileArtifact } from './mobile-artifact-kind'
 import { fileTapOpenRun, fileTapPathResolve } from './mobile-session-launch-operations'
@@ -26,6 +27,7 @@ export type OpenMobileFileTapOptions<T extends FileTapSessionTab> = {
   nativeChatContext?: RuntimeNativeChatFileContext | null
   line: number | null
   column: number | null
+  fallbacks?: readonly ParsedFileLinkLocation[]
   pushPreviewRoute: (href: ReturnType<typeof createMobileFilePreviewHref>) => void
   openBrowser: (url: string) => void
   triggerOpenFeedback: () => void
@@ -70,15 +72,16 @@ function reportOpenFailure<T extends FileTapSessionTab>(
   }
 }
 
-async function openMobileFileTapAsync<T extends FileTapSessionTab>(
-  options: OpenMobileFileTapOptions<T>
-): Promise<void> {
-  const worktree = `id:${options.worktreeId}`
+async function resolveMobileTapFile<T extends FileTapSessionTab>(
+  options: OpenMobileFileTapOptions<T>,
+  candidate: ParsedFileLinkLocation,
+  timeoutMs: number
+) {
   const response = await fileTapPathResolve.request(
     options.client,
     {
-      worktree,
-      pathText: options.pathText,
+      worktree: `id:${options.worktreeId}`,
+      pathText: candidate.pathText,
       // Why: opts into sibling-workspace resolutions; this caller honors resolved.worktree.
       crossWorkspace: true,
       ...(options.terminalHandle && options.terminalHandle.trim().length > 0
@@ -87,20 +90,42 @@ async function openMobileFileTapAsync<T extends FileTapSessionTab>(
       ...(options.cwd && options.cwd.trim().length > 0 ? { cwd: options.cwd } : {}),
       ...(options.nativeChatContext ? { nativeChatContext: options.nativeChatContext } : {})
     },
-    { timeoutMs: 10_000 }
+    { timeoutMs }
   )
   const accepted = fileTapPathResolve.interpret(response)
   if (!accepted.accepted) {
+    return null
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the RPC schema validates the response shape.
+  return accepted.value as RuntimeTerminalPathResolution
+}
+
+async function openMobileFileTapAsync<T extends FileTapSessionTab>(
+  options: OpenMobileFileTapOptions<T>
+): Promise<void> {
+  const budgetMs = 10_000
+  const deadline = performance.now() + budgetMs
+  let candidate: ParsedFileLinkLocation = options
+  let resolved = await resolveMobileTapFile(options, candidate, budgetMs)
+  for (const fallback of options.fallbacks ?? []) {
+    if (
+      !resolved ||
+      (resolved.exists && !resolved.isDirectory) ||
+      !shouldActivateOpenedMobileSessionTab(options.getActivationState(false))
+    ) {
+      break
+    }
+    const timeoutMs = Math.floor(deadline - performance.now())
+    if (timeoutMs < 1) {
+      break
+    }
+    candidate = fallback
+    resolved = await resolveMobileTapFile(options, candidate, timeoutMs)
+  }
+  if (!resolved || !resolved.exists || resolved.isDirectory) {
     reportOpenFailure(options)
     return
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Preserve the established response shape at this boundary.
-  const resolved = accepted.value as RuntimeTerminalPathResolution
-  if (!resolved.exists || resolved.isDirectory) {
-    reportOpenFailure(options)
-    return
-  }
-  // Not a failure: the user moved off the source tab mid-resolve.
   if (!shouldActivateOpenedMobileSessionTab(options.getActivationState(false))) {
     return
   }
@@ -118,7 +143,7 @@ async function openMobileFileTapAsync<T extends FileTapSessionTab>(
         source: 'terminalArtifact',
         absolutePath: resolved.openTarget.absolutePath,
         grantId: resolved.openTarget.grantId,
-        pathText: options.pathText,
+        pathText: candidate.pathText,
         ...(options.cwd && options.cwd.trim().length > 0 ? { cwd: options.cwd } : {}),
         ...(options.terminalHandle && options.terminalHandle.trim().length > 0
           ? { terminal: options.terminalHandle }
@@ -130,8 +155,8 @@ async function openMobileFileTapAsync<T extends FileTapSessionTab>(
             }
           : {}),
         name: displayNameFromPath(resolved.openTarget.absolutePath),
-        ...(options.line !== null ? { line: String(options.line) } : {}),
-        ...(options.column !== null ? { column: String(options.column) } : {}),
+        ...(candidate.line !== null ? { line: String(candidate.line) } : {}),
+        ...(candidate.column !== null ? { column: String(candidate.column) } : {}),
         ...(resolvedWorktreeName ? { worktreeName: resolvedWorktreeName } : {})
       })
     )
@@ -155,15 +180,15 @@ async function openMobileFileTapAsync<T extends FileTapSessionTab>(
         source: 'worktree',
         relativePath: openedPath,
         name: displayNameFromPath(openedPath),
-        ...(options.line !== null ? { line: String(options.line) } : {}),
-        ...(options.column !== null ? { column: String(options.column) } : {}),
+        ...(candidate.line !== null ? { line: String(candidate.line) } : {}),
+        ...(candidate.column !== null ? { column: String(candidate.column) } : {}),
         ...(resolvedWorktreeName ? { worktreeName: resolvedWorktreeName } : {})
       })
     )
   if (
     resolvedWorktreeId !== options.worktreeId ||
-    options.line !== null ||
-    options.column !== null
+    candidate.line !== null ||
+    candidate.column !== null
   ) {
     pushWorktreePreview()
     return

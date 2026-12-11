@@ -2,7 +2,7 @@
 export type TerminalLinkBufferCell = { getWidth?(): number; getChars?(): string }
 
 export type TerminalLinkBufferLine = {
-  readonly isWrapped: boolean
+  readonly isWrapped?: boolean
   readonly length: number
   getCell?(x: number): TerminalLinkBufferCell | undefined
   translateToString(

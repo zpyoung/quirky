@@ -50,6 +50,7 @@ export type TerminalDocumentCell = {
 
 /** One buffer line, as the document inspects it. */
 export type TerminalDocumentLine = {
+  readonly isWrapped?: boolean
   readonly length: number
   translateToString: (trimRight: boolean, startColumn?: number, endColumn?: number) => string
   getCell?: (x: number, cell?: TerminalDocumentCell) => TerminalDocumentCell | undefined

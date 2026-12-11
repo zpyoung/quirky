@@ -4,6 +4,9 @@ import type { TerminalOscLinkRange } from '../../../src/shared/terminal-osc-link
 import type { StyleProp, ViewStyle } from 'react-native'
 import type { TerminalFitDimensions } from './terminal-grid-fit'
 import type { TerminalFrame } from './terminal-webview-messages'
+import type { ParsedFileLinkLocation } from '../../../src/shared/file-link-location'
+
+export const MAX_TERMINAL_FILE_TAP_CANDIDATES = 6
 
 type TerminalMouseTrackingMode = 'none' | 'x10' | 'vt200' | 'drag' | 'any'
 
@@ -86,7 +89,12 @@ export type TerminalSelectionEvents = {
   onTerminalQueryReply?: (bytes: string) => void
   onTerminalTap?: () => void
   // Tap landed on a detected file path; RN resolves + opens it.
-  onFileTap?: (pathText: string, line: number | null, column: number | null) => void
+  onFileTap?: (
+    pathText: string,
+    line: number | null,
+    column: number | null,
+    fallbacks?: readonly ParsedFileLinkLocation[]
+  ) => void
   // WebView-detected URL tap; RN chooses the mobile routing destination.
   onOpenUrl?: (url: string) => void
   // Why: pinch-to-zoom in the terminal snaps to a text-size preset and reports it

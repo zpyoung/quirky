@@ -100,7 +100,7 @@ function trimHardWrappedPathRow(line: TerminalLinkBufferLine): HardWrappedPathFr
     text: translated.text.slice(startIndex, endIndex),
     sourceText: translated.text,
     columns: translated.columns.slice(startIndex, endIndex + 1),
-    isWrapped: line.isWrapped,
+    isWrapped: line.isWrapped === true,
     lineLength: line.length
   }
 }
@@ -180,7 +180,7 @@ export function buildWrappedLogicalLine(
       sourceText: translated.text,
       columns: translated.columns,
       startIndex: text.length,
-      isWrapped: line.isWrapped,
+      isWrapped: line.isWrapped === true,
       lineLength: line.length
     })
     text += translated.text
