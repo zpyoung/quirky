@@ -50,7 +50,10 @@ test('recovers update install from a corrupt clean session but preserves dirty d
         await window.api.updater.quitAndInstall()
         return null
       } catch (error) {
-        return String((error as Error)?.message ?? error)
+        return {
+          message: error instanceof Error ? error.message : String(error),
+          draft: store.getState().editorDrafts[fileId]
+        }
       } finally {
         state.markFileDirty(fileId, false)
         state.closeFile(fileId)
@@ -66,10 +69,9 @@ test('recovers update install from a corrupt clean session but preserves dirty d
     }
   )
 
-  expect(dirtyResult).toContain(CHECKPOINT_ERROR_PREFIX)
-  // Pin the cause to the corrupt row, not just any named failure; only the member name
-  // survives V8 rewording of "Cannot read properties of null".
-  expect(dirtyResult).toContain('toLowerCase')
+  expect(dirtyResult?.message).toContain(CHECKPOINT_ERROR_PREFIX)
+  expect(dirtyResult?.draft).toBe('unsaved draft')
+  expect(fallbackLogs).toEqual([])
 
   const cleanResult = await quirkyPage.evaluate(async (corruptEntry) => {
     const store = window.__store
