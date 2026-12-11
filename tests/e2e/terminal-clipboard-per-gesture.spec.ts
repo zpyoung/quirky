@@ -110,7 +110,13 @@ test('terminal paste delivers only the generation sampled by its gesture', async
   expect(await readFixture()).toEqual({ reads: 0, legacyReads: 0, writes: [] })
 
   const first = { id, data: 'first\rsecond\rthird\rfourth' }
-  await paste()
+  await electronApp.evaluate(({ BrowserWindow }) => {
+    const [host] = BrowserWindow.getAllWindows()
+    if (!host) {
+      throw new Error('Missing hidden app window')
+    }
+    host.webContents.send('ui:appMenuPaste')
+  })
   await expect.poll(readFixture).toEqual({ reads: 1, legacyReads: 0, writes: [first] })
 
   await paste()
@@ -129,18 +135,6 @@ test('terminal paste delivers only the generation sampled by its gesture', async
     const png = await readFile(path)
     expect(png.subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a')
     expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([8, 6])
-    const cdp = await quirkyPage.context().newCDPSession(quirkyPage)
-    try {
-      const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' })
-      const screenshotPath = testInfo.outputPath('terminal-clipboard-per-gesture.png')
-      await writeFile(screenshotPath, Buffer.from(data, 'base64'))
-      await testInfo.attach('terminal-clipboard-per-gesture.png', {
-        path: screenshotPath,
-        contentType: 'image/png'
-      })
-    } finally {
-      await cdp.detach()
-    }
   } finally {
     await rm(path, { force: true })
   }
@@ -149,16 +143,23 @@ test('terminal paste delivers only the generation sampled by its gesture', async
     await paste()
     await expect.poll(readFixture).toEqual({ reads, legacyReads: 0, writes: [first, image] })
   }
-  await electronApp.evaluate(({ BrowserWindow }) => {
-    const [host] = BrowserWindow.getAllWindows()
-    if (!host) {
-      throw new Error('Missing hidden app window')
-    }
-    host.webContents.send('ui:appMenuPaste')
-  })
+  await focusActiveTerminalInput(quirkyPage)
+  await paste()
   await expect.poll(readFixture).toEqual({
     reads: 6,
     legacyReads: 0,
     writes: [first, image, { id, data: 'new gesture' }]
   })
+  const cdp = await quirkyPage.context().newCDPSession(quirkyPage)
+  try {
+    const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' })
+    const screenshotPath = testInfo.outputPath('terminal-clipboard-per-gesture.png')
+    await writeFile(screenshotPath, Buffer.from(data, 'base64'))
+    await testInfo.attach('terminal-clipboard-per-gesture.png', {
+      path: screenshotPath,
+      contentType: 'image/png'
+    })
+  } finally {
+    await cdp.detach()
+  }
 })
