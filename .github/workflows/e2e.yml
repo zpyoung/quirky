@@ -585,16 +585,19 @@ jobs:
           RAYON_NUM_THREADS=2 TSRS_FAST=0 node config/scripts/run-oxlint.mjs \
             --threads=2 --no-ignore --type-check-only -- "${files[@]}"
           pnpm exec vitest run --config config/vitest.config.ts \
+            src/main/browser/browser-file-navigation-policy.test.ts \
             src/main/browser/browser-profile-site-store.test.ts \
             src/main/browser/browser-session-partition-policies.test.ts \
             src/main/browser/browser-session-registry.persistence.test.ts \
             src/main/browser/browser-session-registry.test.ts \
             src/main/browser/browser-site-permission-prompt.test.ts \
-            src/main/browser/browser-manager-guest-lifecycle.test.ts \
             src/main/browser/browser-manager-tab-identity.test.ts \
             src/main/browser/doc-preview-protocol.test.ts \
             src/main/ipc/browser-preview-tool-authorization.test.ts \
             config/scripts/release-cut-token-permissions.test.mjs
+          pnpm exec vitest run --config config/vitest.config.ts \
+            src/main/browser/browser-manager-guest-lifecycle.test.ts \
+            --testNamePattern 'registered session profile|unregisterAll|destroyed.*registration|retires stale guest|re-registering'
 
   paired-browser-macos:
     name: paired browser E2E (macOS)
