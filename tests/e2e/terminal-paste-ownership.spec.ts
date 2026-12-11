@@ -120,21 +120,23 @@ async function installClipboardReadTerminalBlurRepro(app: ElectronApplication): 
   await app.evaluate(({ BrowserWindow, ipcMain }) => {
     type ClipboardReadHandler = (event: unknown, ...args: unknown[]) => unknown
     const global = globalThis as unknown as {
-      __quirkyOriginalClipboardReadTextHandler?: ClipboardReadHandler
+      __quirkyTerminalClipboardReadHook?: { handler: ClipboardReadHandler; blurred: boolean }
     }
     const invokeHandlers = (
       ipcMain as unknown as {
         _invokeHandlers?: Map<string, ClipboardReadHandler>
       }
     )._invokeHandlers
-    const handler = invokeHandlers?.get('clipboard:readText')
-    if (!invokeHandlers || !handler || global.__quirkyOriginalClipboardReadTextHandler) {
-      return
+    const channel = 'clipboard:readTerminalPaste'
+    const handler = invokeHandlers?.get(channel)
+    if (!invokeHandlers || !handler || global.__quirkyTerminalClipboardReadHook) {
+      throw new Error('Expected one unwrapped terminal clipboard capture handler')
     }
-    global.__quirkyOriginalClipboardReadTextHandler = handler
-    invokeHandlers.set('clipboard:readText', async (event, ...args) => {
+    const hook = { handler, blurred: false }
+    global.__quirkyTerminalClipboardReadHook = hook
+    invokeHandlers.set(channel, async (event, ...args) => {
       const windows = BrowserWindow.getAllWindows().filter((window) => !window.isDestroyed())
-      await Promise.all(
+      const blurred = await Promise.all(
         windows.map((window) =>
           window.webContents
             .executeJavaScript(
@@ -142,14 +144,16 @@ async function installClipboardReadTerminalBlurRepro(app: ElectronApplication): 
               (document.activeElement && document.activeElement.blur && document.activeElement.blur());
               document.body.tabIndex = -1;
               document.body.focus();
+              document.activeElement === document.body
             `
             )
-            .catch(() => undefined)
+            .catch(() => false)
         )
       )
+      hook.blurred ||= blurred.includes(true)
       // Why: reproduce the focus churn window before the async clipboard read resolves.
       await new Promise((resolve) => setTimeout(resolve, 0))
-      return global.__quirkyOriginalClipboardReadTextHandler!(event, ...args)
+      return handler(event, ...args)
     })
   })
 }
@@ -158,16 +162,17 @@ async function restoreClipboardReadTerminalBlurRepro(app: ElectronApplication): 
   await app.evaluate(({ ipcMain }) => {
     type ClipboardReadHandler = (event: unknown, ...args: unknown[]) => unknown
     const global = globalThis as unknown as {
-      __quirkyOriginalClipboardReadTextHandler?: ClipboardReadHandler
+      __quirkyTerminalClipboardReadHook?: { handler: ClipboardReadHandler; blurred: boolean }
     }
     const invokeHandlers = (
       ipcMain as unknown as {
         _invokeHandlers?: Map<string, ClipboardReadHandler>
       }
     )._invokeHandlers
-    if (invokeHandlers && global.__quirkyOriginalClipboardReadTextHandler) {
-      invokeHandlers.set('clipboard:readText', global.__quirkyOriginalClipboardReadTextHandler)
-      delete global.__quirkyOriginalClipboardReadTextHandler
+    const hook = global.__quirkyTerminalClipboardReadHook
+    if (invokeHandlers && hook) {
+      invokeHandlers.set('clipboard:readTerminalPaste', hook.handler)
+      delete global.__quirkyTerminalClipboardReadHook
     }
   })
 }
@@ -262,6 +267,14 @@ test.describe('terminal paste ownership', () => {
 
       await quirkyPage.keyboard.press(keyboardPasteChords()[0])
       await waitForTerminalOutput(quirkyPage, encodedPayload, 10_000, 12_000)
+      expect(
+        await electronApp.evaluate(() => {
+          const hook: unknown = Reflect.get(globalThis, '__quirkyTerminalClipboardReadHook')
+          return (
+            typeof hook === 'object' && hook !== null && 'blurred' in hook && hook.blurred === true
+          )
+        })
+      ).toBe(true)
 
       const writes = (await readTerminalPtyWrites(electronApp)).join('')
       expect(countOccurrences(writes, payload), 'transient blur PTY write count').toBe(1)
