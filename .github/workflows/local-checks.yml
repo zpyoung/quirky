@@ -30,7 +30,8 @@ on:
             remote-host-latch-older-writers,
             remote-host-macos-crash-loop-brake,
             remote-host-install-lock-single-winner,
-            remote-host-v2-required-feedback
+            remote-host-v2-required-feedback,
+            remote-host-ipc-ssh-hydration-fixtures
           ]
         default: contracts
 permissions:
@@ -324,6 +325,47 @@ jobs:
             src/shared/remote-runtime-request-frames.test.ts
             src/shared/remote-runtime-transport-error-agreement.test.ts
             src/main/runtime/remote-runtime-client-framing.integration.test.ts
+          )
+          pnpm lint:files -- "${files[@]}"
+          pnpm typecheck:files -- "${files[@]}"
+
+  remote-host-ipc-ssh-hydration-fixtures:
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/zpyoung/overnight-remote-hosts' &&
+      inputs.diagnostics == 'remote-host-ipc-ssh-hydration-fixtures'
+    runs-on: macos-15
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+      - run: pnpm run build:packages
+      - name: Verify mocked browser IPC tests hydrate SSH targets without logged errors
+        shell: bash
+        run: |
+          set -o pipefail
+          pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose \
+            src/renderer/src/hooks/useIpcEvents-browser-tab-create.test.ts \
+            src/renderer/src/hooks/useIpcEvents-close-routing-browser-pages.test.ts \
+            src/renderer/src/hooks/useIpcEvents-close-routing-session-tabs.test.ts 2>&1 | tee hydration.log
+          if grep -E "setSshTargetsMetadata|failed to hydrate SSH targets" hydration.log; then
+            echo "::error::SSH hydration logged an error in a mocked IPC fixture"
+            exit 1
+          fi
+      - name: Lint and typecheck the changed files
+        shell: bash
+        run: |
+          files=(
+            src/renderer/src/hooks/ipc-events-ssh-target-metadata-state.ts
+            src/renderer/src/hooks/ipc-events-close-routing-test-harness.ts
+            src/renderer/src/hooks/useIpcEvents-browser-tab-create.test.ts
+            src/renderer/src/hooks/useIpcEvents-close-routing-browser-pages.test.ts
           )
           pnpm lint:files -- "${files[@]}"
           pnpm typecheck:files -- "${files[@]}"

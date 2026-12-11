@@ -1,5 +1,10 @@
 import type * as ReactModule from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { SshTargetSummary } from '../../../shared/ssh-types'
+import {
+  applySshTargetsMetadata,
+  createSshTargetMetadataState
+} from './ipc-events-ssh-target-metadata-state'
 
 describe('useIpcEvents browser tab create routing', () => {
   beforeEach(() => {
@@ -51,7 +56,9 @@ describe('useIpcEvents browser tab create routing', () => {
       setRateLimitsFromPush: vi.fn(),
       setSshConnectionState: vi.fn(),
       setSshTargetLabels: vi.fn(),
-      setSshTargetsMetadata: vi.fn(),
+      ...createSshTargetMetadataState(),
+      setSshTargetsMetadata: (targets: SshTargetSummary[]): void =>
+        applySshTargetsMetadata(state, targets),
       setPortForwards: vi.fn(),
       clearPortForwards: vi.fn(),
       setDetectedPorts: vi.fn(),
@@ -255,6 +262,7 @@ describe('useIpcEvents browser tab create routing', () => {
 
     const { useIpcEvents } = await import('./useIpcEvents')
     useIpcEvents()
+    await vi.waitFor(() => expect(state.sshTargetsHydrated).toBe(true))
 
     requestTabCreateListenerRef.current?.({
       requestId: 'req-create',

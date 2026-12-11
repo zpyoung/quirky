@@ -3,7 +3,12 @@
    calls back out would duplicate them into all 4 specs. */
 import type * as ReactModule from 'react'
 import { vi } from 'vitest'
+import type { SshTargetSummary } from '../../../shared/ssh-types'
 import type { TerminalSurfaceCloseTarget } from '../../../shared/terminal-surface-close-target'
+import {
+  applySshTargetsMetadata,
+  createSshTargetMetadataState
+} from './ipc-events-ssh-target-metadata-state'
 
 export type RequestTabCloseListener = (data: {
   requestId: string
@@ -70,6 +75,7 @@ export async function useIpcEventsForCloseRouting({
     }
   })
 
+  const sshTargetMetadata = createSshTargetMetadataState()
   const appStoreModule = {
     useAppStore: {
       subscribe: vi.fn(() => () => {}),
@@ -97,7 +103,9 @@ export async function useIpcEventsForCloseRouting({
         setRateLimitsFromPush: vi.fn(),
         setSshConnectionState: vi.fn(),
         setSshTargetLabels: vi.fn(),
-        setSshTargetsMetadata: vi.fn(),
+        ...sshTargetMetadata,
+        setSshTargetsMetadata: (targets: SshTargetSummary[]) =>
+          applySshTargetsMetadata(sshTargetMetadata, targets),
         setPortForwards: vi.fn(),
         clearPortForwards: vi.fn(),
         setDetectedPorts: vi.fn(),
