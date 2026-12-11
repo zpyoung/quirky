@@ -27,7 +27,8 @@ on:
             lint-ratchets,
             oxlint-upgrade,
             renderer-compiler,
-            avatar-rule-coverage
+            avatar-rule-coverage,
+            avatar-inbox-toggle
           ]
         default: contracts
 permissions:
@@ -170,6 +171,23 @@ jobs:
           path: ${{ runner.temp }}/avatar-rule-coverage/*.png
           retention-days: 14
           if-no-files-found: ignore
+
+  avatar-inbox-toggle:
+    if: inputs.diagnostics == 'avatar-inbox-toggle'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+      - run: pnpm run build:packages
+      - name: Verify live Avatar inbox registration
+        run: |
+          pnpm exec vitest run --config config/vitest.config.ts --project node \
+            src/main/avatar/avatar-registration.test.ts
 
   macos-contracts:
     if: inputs.diagnostics == 'macos-contracts'
