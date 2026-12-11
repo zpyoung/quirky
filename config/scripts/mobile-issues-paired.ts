@@ -1,6 +1,7 @@
 import { spawnProcess } from '@quirky/process-host'
 import { execFileSync, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
+import { once } from 'node:events'
 import { mkdir, mkdtemp, readFile, readlink, writeFile } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -33,6 +34,7 @@ import {
   QUIRKYD_MOBILE_WEB_MANIFEST,
   QUIRKYD_SERVER_ENTRY_FILENAME
 } from '../../src/shared/quirkyd-artifacts'
+import type { RuntimeRpcResponse } from '../../src/shared/runtime-rpc-envelope'
 import {
   HeadlessPairedRuntimeStartupDiagnosticBuffer,
   isHeadlessPairedRuntimeServeReadyLine
@@ -70,35 +72,28 @@ const readySchema = z.object({
 async function readStartupOffer(child: ChildProcessWithoutNullStreams) {
   const diagnostics = new HeadlessPairedRuntimeStartupDiagnosticBuffer()
   child.stderr.on('data', (chunk: Buffer) => diagnostics.append(chunk))
+  await once(child, 'spawn')
   const lines = createInterface({ input: child.stdout })
   const timer = setTimeout(() => lines.close(), 45_000)
-  const { promise: spawnFailure, reject } = Promise.withResolvers<never>()
-  child.once('error', reject)
   try {
-    return await Promise.race([
-      spawnFailure,
-      (async () => {
-        for await (const line of lines) {
-          if (isHeadlessPairedRuntimeServeReadyLine(line)) {
-            const ready = readySchema.safeParse(JSON.parse(line))
-            if (!ready.success) {
-              throw new Error(
-                `Startup readiness did not carry a mobile offer: ${ready.error.issues.map(({ path }) => path.join('.')).join(', ')}`
-              )
-            }
-            return ready.data
-          }
+    for await (const line of lines) {
+      if (isHeadlessPairedRuntimeServeReadyLine(line)) {
+        const ready = readySchema.safeParse(JSON.parse(line))
+        if (!ready.success) {
+          throw new Error(
+            `Startup readiness did not carry a mobile offer: ${ready.error.issues.map(({ path }) => path.join('.')).join(', ')}`
+          )
         }
-        throw new Error(
-          `No quirkyd readiness (exit=${child.exitCode}, signal=${child.signalCode}): ${diagnostics.read()}`
-        )
-      })()
-    ])
+        return ready.data
+      }
+    }
+    throw new Error(
+      `No quirkyd readiness (exit=${child.exitCode}, signal=${child.signalCode}): ${diagnostics.read()}`
+    )
   } finally {
     lines.close()
     clearTimeout(timer)
     child.stdout.resume()
-    child.off('error', reject)
   }
 }
 
@@ -167,7 +162,7 @@ async function seedCatalog(profile: string, scratch: string) {
   await writeFile(join(profile, 'quirky-data.json'), JSON.stringify(state), { mode: 0o600 })
 }
 
-function requirePairedStatus(reply: RpcResponse, runtimeId: string) {
+function requirePairedStatus(reply: RpcResponse | RuntimeRpcResponse<unknown>, runtimeId: string) {
   if (!reply.ok) {
     throw new Error(`Paired status.get failed: ${reply.error.code}: ${reply.error.message}`)
   }
@@ -214,6 +209,7 @@ it('reads and changes only the selected folder in packaged Tasks over the owned 
     ],
     cwd: scratch,
     env: {
+      NODE_ENV: 'production',
       PATH: process.env.PATH,
       LANG: process.env.LANG,
       HOME: process.env.HOME,
