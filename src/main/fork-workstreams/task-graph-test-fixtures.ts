@@ -8,6 +8,7 @@ import type {
   TaskSpec
 } from '../../shared/fork-workstreams/pipeline-stage-kinds-types'
 import type { Member } from '../../shared/fork-workstreams/workstream-types'
+import type { WorkspaceKey } from '../../shared/folder-workspace-types'
 import { recordLensReport } from './lens-round'
 import { makeReport } from './lens-round-test-fixtures'
 import type { PipelineRuntimeContext } from './pipeline-context'
@@ -76,7 +77,7 @@ export function graphConfig(overrides: Partial<TaskGraphStageConfig> = {}): Task
   }
 }
 
-export function memberOf(workspaceKey: string): Member {
+export function memberOf(workspaceKey: WorkspaceKey): Member {
   return {
     hostId: 'local',
     workspaceKey,
