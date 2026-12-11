@@ -92,59 +92,13 @@ test('an explicit historical terminal reply returns only to its originating chat
       .locator(`[data-testid="sortable-tab"][data-tab-id="${await tab.jsonValue()}"]`)
       .click()
   }
-  const launch = async (paneKey?: string) => {
-    const agent = createMailPaneAgent({
-      explicitReply: {
-        cliPath: join(process.cwd(), 'out', 'cli', 'index.js'),
-        profile,
-        text: REPLY
-      }
-    })
-    agent.setTitle(CODEX_IDLE_TITLE)
-    await page.evaluate(
-      ({ codex, claude }) =>
-        window.__store?.getState().updateSettings({ agentCmdOverrides: { codex, claude } }),
-      { codex: agent.launchCommand, claude: buildFakeAgentCommandOverride(claudeStub.command) }
-    )
-
-    const outcome = paneKey
-      ? (
-          await client.call<AgentLaunchResult>('agent.launch', {
-            agent: 'codex',
-            target: { kind: 'existing', worktree: `id:${worktreeId}` },
-            surface: 'terminal',
-            presentation: 'background',
-            paneKey
-          })
-        ).result.outcome
-      : (
-          await quirkyCliResult<AgentLaunchResult>(
-            profile,
-            [
-              'agent',
-              'launch',
-              '--agent',
-              'codex',
-              '--surface',
-              'terminal',
-              '--worktree',
-              `id:${worktreeId}`
-            ],
-            20_000
-          )
-        ).outcome
-    if (outcome.kind !== 'terminal' || !outcome.paneKey) {
-      throw new Error('Expected the compiled host to launch an exact terminal pane')
-    }
+  const readyPane = async (
+    agent: MailPaneAgent,
+    address: { tabId: string; leafId: string },
+    matches: (row: RuntimeTerminalListResult['terminals'][number]) => boolean
+  ) => {
     await expect.poll(() => agent.hasStarted()).toBe(true)
-    const address = parsePaneKey(outcome.paneKey)
-    if (!address) {
-      throw new Error('The launch receipt did not identify a pane')
-    }
-    if (paneKey) {
-      await activate(address.tabId)
-    }
-    const lookup = async () => (await terminals()).find((row) => row.handle === outcome.handle)
+    const lookup = async () => (await terminals()).find(matches)
     await expect.poll(lookup, { timeout: 20_000 }).toMatchObject({
       tabId: address.tabId,
       leafId: address.leafId,
@@ -159,14 +113,50 @@ test('an explicit historical terminal reply returns only to its originating chat
     if (!pane?.ptyId || !pane.incarnationId) {
       throw new Error('Expected a live PTY and incarnation')
     }
-    if (paneKey) {
-      receipt('replacementMounted', ownerProof(pane))
-      agent.setTitle(CODEX_IDLE_TITLE)
-    }
     await expect
       .poll(async () => (await handles()).find((row) => row.terminalHandle === pane.handle))
       .toMatchObject({ kind: 'terminal', agent: 'codex', workspaceId: worktreeId })
-    return { agent, pane, paneKey: outcome.paneKey }
+    return { ...pane, ptyId: pane.ptyId, incarnationId: pane.incarnationId }
+  }
+  const prepareAgent = async () => {
+    const agent = createMailPaneAgent({
+      explicitReply: {
+        cliPath: join(process.cwd(), 'out', 'cli', 'index.js'),
+        profile,
+        text: REPLY
+      }
+    })
+    agent.setTitle(CODEX_IDLE_TITLE)
+    await page.evaluate(
+      ({ codex, claude }) =>
+        window.__store?.getState().updateSettings({ agentCmdOverrides: { codex, claude } }),
+      { codex: agent.launchCommand, claude: buildFakeAgentCommandOverride(claudeStub.command) }
+    )
+    return agent
+  }
+  const launch = async () => {
+    const agent = await prepareAgent()
+    const { outcome } = await quirkyCliResult<AgentLaunchResult>(
+      profile,
+      [
+        'agent',
+        'launch',
+        '--agent',
+        'codex',
+        '--surface',
+        'terminal',
+        '--worktree',
+        `id:${worktreeId}`
+      ],
+      20_000
+    )
+    const address =
+      outcome.kind === 'terminal' && outcome.paneKey ? parsePaneKey(outcome.paneKey) : null
+    if (!address) {
+      throw new Error('Expected the compiled host to launch an exact terminal pane')
+    }
+    const pane = await readyPane(agent, address, (row) => row.handle === outcome.handle)
+    return { agent, pane }
   }
   const primary = await launch()
   const unrelated = await launch()
@@ -277,11 +267,54 @@ test('an explicit historical terminal reply returns only to its originating chat
   expect(await isHidden()).toBe(true)
   await page.screenshot({ path: testInfo.outputPath('terminal-mention-reply.png') })
 
-  await client.call('terminal.close', { terminal: primary.pane.handle })
-  await expect
-    .poll(async () => (await handles()).some((row) => row.terminalHandle === primary.pane.handle))
-    .toBe(false)
-  const replacement = await launch(primary.paneKey)
+  // Replace the PTY in place. Closing the tab would retire its layout identity too.
+  const replacementAgent = await prepareAgent()
+  const { tabId, leafId, ptyId, worktreePath } = primary.pane
+  const spawned = await page.evaluate(
+    ({ tabId, leafId, ptyId, worktreeId, worktreePath }) =>
+      window.api.pty.spawn({
+        cols: 80,
+        rows: 24,
+        cwd: worktreePath,
+        worktreeId,
+        tabId,
+        leafId,
+        replacesPtyId: ptyId,
+        agentLaunch: {
+          launch: {
+            agent: 'codex',
+            surface: 'terminal',
+            target: { kind: 'existing', worktree: `id:${worktreeId}` }
+          }
+        }
+      }),
+    { tabId, leafId, ptyId, worktreeId, worktreePath }
+  )
+  expect(spawned.incarnationId).toEqual(expect.any(String))
+  expect(spawned.incarnationId).not.toBe(primary.pane.incarnationId)
+  receipt('replacementSpawn', {
+    tabId,
+    leafId,
+    ptyId: spawned.id,
+    incarnationId: spawned.incarnationId
+  })
+  await page.reload()
+  await waitForSessionReady(page)
+  await activate(tabId)
+  replacementAgent.setTitle(CODEX_IDLE_TITLE)
+  const replacement = {
+    agent: replacementAgent,
+    pane: await readyPane(
+      replacementAgent,
+      { tabId, leafId },
+      (row) => row.ptyId === spawned.id && row.incarnationId === spawned.incarnationId
+    )
+  }
+  expect(
+    (await handles()).some(
+      (row) => row.terminalHandle === primary.pane.handle || row.handle === OWNER
+    )
+  ).toBe(false)
   expect(replacement.pane.tabId).toBe(primary.pane.tabId)
   expect(replacement.pane.leafId).toBe(primary.pane.leafId)
   expect(replacement.pane.incarnationId).not.toBe(primary.pane.incarnationId)
