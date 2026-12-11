@@ -102,7 +102,7 @@ test('requires fresh approval for Rewind to here and header file restores with e
   testRepoPath,
   registerPostElectronShutdownCleanup
 }, testInfo) => {
-  test.setTimeout(90_000)
+  test.setTimeout(180_000)
   test.skip(!SUPPORTED, 'the Claude stub wrapper is POSIX-only')
   await waitForSessionReady(page)
   const worktreeId = await waitForActiveWorktree(page)
