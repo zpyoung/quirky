@@ -304,16 +304,17 @@ export class BotChats {
     if (item?.askedBy === 'outsider' && channel === undefined && existing?.channel === undefined) {
       return null
     }
-    if (item !== null && trigger.rewake === true) {
-      const counted: BotItem = { ...item, rewakes: item.rewakes + 1, updatedAt: this.now() }
-      this.deps.store.saveItem(counted)
-      if (counted.rewakes > BOT_ITEM_REWAKE_CAP) {
-        await this.cap(bot, counted, 'rewakes')
+    if (item !== null) {
+      if (item.cappedAt !== null) {
         return null
       }
-    }
-    if (item !== null && item.cappedAt !== null) {
-      return null
+      if (trigger.rewake === true) {
+        if (item.rewakes >= BOT_ITEM_REWAKE_CAP) {
+          await this.cap(bot, item, 'rewakes')
+          return null
+        }
+        this.store.saveItem({ ...item, rewakes: item.rewakes + 1, updatedAt: this.now() })
+      }
     }
     this.deps.store.addUsage(bot.id, { wakes: 1 })
     if (channel?.outsider != null && existing?.channel?.outsider === null) {

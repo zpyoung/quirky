@@ -1,0 +1,227 @@
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { BOT_ITEM_REWAKE_CAP, BOT_ITEM_TURN_CAP } from '../../shared/bots/bot-limits'
+import type { BotDefinition } from '../../shared/bots/bot-types'
+import { BotDatabase } from './bot-database'
+import { BotRuntime, type BotAvatarPort } from './bot-runtime'
+import { BotScheduler } from './bot-scheduler'
+import { BotStore } from './bot-store'
+
+const definition: BotDefinition = {
+  id: 'bot-0',
+  name: 'Shepherd',
+  instructions: 'Track release chores.',
+  channels: ['home'],
+  schedule: null,
+  template: null,
+  model: null,
+  paused: false,
+  createdAt: 1,
+  updatedAt: 1,
+  deletedAt: null
+}
+
+let now: number
+let home: string
+let database: BotDatabase
+let store: BotStore
+let runtime: BotRuntime
+let scheduler: BotScheduler
+let launches: string[]
+let sends: string[]
+let raises: Parameters<BotAvatarPort['raise']>[0][]
+
+beforeEach(async () => {
+  now = Date.parse('2026-03-07T10:00:00-05:00')
+  home = await mkdtemp(join(tmpdir(), 'quirky-bot-scheduler-'))
+  database = new BotDatabase(':memory:')
+  store = new BotStore(database, () => now)
+  launches = []
+  sends = []
+  raises = []
+  let minted = 0
+  runtime = new BotRuntime({
+    store,
+    now: () => now,
+    launcher: {
+      ensureHome: async () => ({
+        folderWorkspaceId: 'bot-home',
+        workspaceKey: 'folder:bot-home',
+        folderPath: home
+      }),
+      mintSessionId: () => `session-${++minted}`,
+      launch: async ({ title }) => {
+        launches.push(title)
+        return { tabId: null }
+      },
+      send: async (_sessionId, text) => {
+        sends.push(text)
+        return true
+      },
+      close: async () => {},
+      lastReply: async () => null
+    },
+    avatar: {
+      logUpdate: () => {},
+      raise: async (ask) => {
+        raises.push(ask)
+      },
+      orphaned: () => {},
+      isLive: async () => false,
+      cancelAsks: () => {}
+    },
+    toolProfile: () => {
+      throw new Error('Unexpected tool profile request')
+    },
+    toolFreeProfile: () => {
+      throw new Error('Unexpected tool-free profile request')
+    },
+    isBotHomeLocation: () => false
+  })
+  scheduler = new BotScheduler({ runtime, now: () => now })
+})
+
+afterEach(async () => {
+  vi.unstubAllEnvs()
+  database.close()
+  await rm(home, { recursive: true, force: true })
+})
+
+function addBot(bot = definition): void {
+  store.saveBot(bot)
+  store.setSetting(`tidy:${bot.id}`, {
+    lastSlot: Date.parse('2027-01-01Z'),
+    lastResult: 'unchanged'
+  })
+}
+
+function openItem() {
+  addBot()
+  return store.openItem({
+    botId: definition.id,
+    title: 'Check release',
+    askedBy: 'owner',
+    status: 'working',
+    chatId: null
+  })
+}
+
+describe('bot scheduling', () => {
+  it('catches up one local-time run per bot after sleep across DST, five per tick', async () => {
+    vi.stubEnv('TZ', 'America/New_York')
+    const ids = Array.from({ length: 6 }, (_, i) => `bot-${i}`)
+    for (const id of ids) {
+      addBot({
+        ...definition,
+        id,
+        name: id,
+        schedule: {
+          rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0',
+          timezone: 'America/New_York',
+          summary: 'Morning check',
+          confirmedAt: now,
+          nextRunAt: null
+        }
+      })
+    }
+    await scheduler.tick()
+    const runs = () => ids.map((id) => store.getBot(id)?.schedule?.nextRunAt)
+    const missed = Date.parse('2026-03-08T09:00:00-04:00')
+    expect(runs()).toEqual(ids.map(() => missed))
+    expect(launches).toEqual([])
+
+    now = Date.parse('2026-03-10T10:00:00-04:00')
+    const next = Date.parse('2026-03-11T09:00:00-04:00')
+    await Promise.all([scheduler.tick(), scheduler.tick()])
+    expect(launches).toEqual(ids.slice(0, 5).map((id) => `${id} · Morning check`))
+    expect(runs()).toEqual([next, next, next, next, next, missed])
+
+    await scheduler.tick()
+    await new BotScheduler({ runtime, now: () => now }).tick()
+    expect(launches).toEqual(ids.map((id) => `${id} · Morning check`))
+    expect(runs()).toEqual(ids.map(() => next))
+  })
+
+  it('does not deliver a one-shot wait again on a later scheduler instance', async () => {
+    addBot()
+    const dueAt = now + 60_000
+    store.saveWait({
+      id: 'one-shot',
+      botId: definition.id,
+      itemId: null,
+      chatId: null,
+      kind: 'reminder',
+      note: 'Check release',
+      dueAt,
+      expiryOnly: false,
+      state: 'pending',
+      createdAt: now,
+      firedAt: null
+    })
+    await scheduler.tick()
+    expect(launches).toEqual([])
+    now += 8 * 60 * 60_000
+    await scheduler.tick()
+    await new BotScheduler({ runtime, now: () => now }).tick()
+    expect(launches).toEqual(['Shepherd · Check release'])
+    expect(store.getWait('one-shot')).toMatchObject({ state: 'fired', firedAt: now })
+  })
+})
+
+describe('bot item limits', () => {
+  it('escalates at the turn limit and does not raise again for another completion', async () => {
+    const item = openItem()
+    const chat = await runtime.deliver({
+      botId: definition.id,
+      kind: 'avatar',
+      title: item.title,
+      askedBy: 'avatar',
+      itemId: item.id,
+      text: 'Track the release'
+    })
+    if (!chat?.sessionId) {
+      throw new Error('Expected a running bot chat')
+    }
+    for (let turn = 0; turn < BOT_ITEM_TURN_CAP + 1; turn++) {
+      runtime.onTurnCompleted(chat.sessionId)
+    }
+    await runtime.flushSome(definition.id, 1)
+    expect(raises).toEqual([
+      expect.objectContaining({ reason: 'cap', item: expect.objectContaining({ id: item.id }) })
+    ])
+    expect(store.getItem(item.id)).toMatchObject({
+      turns: BOT_ITEM_TURN_CAP,
+      status: 'needs-you',
+      cappedAt: now
+    })
+  })
+
+  it('stops timer delivery after the re-wake limit and escalates once', async () => {
+    const item = openItem()
+    const trigger = {
+      botId: definition.id,
+      kind: 'timer',
+      title: item.title,
+      askedBy: 'timer',
+      itemId: item.id,
+      rewake: true,
+      text: 'Check the release'
+    } as const
+    const chat = await runtime.deliver(trigger)
+    if (!chat) {
+      throw new Error('Expected a running bot chat')
+    }
+    for (let wake = 1; wake < BOT_ITEM_REWAKE_CAP; wake++) {
+      await runtime.deliver({ ...trigger, chatId: chat.id })
+    }
+    await expect(runtime.deliver({ ...trigger, chatId: chat.id })).resolves.toBeNull()
+    await expect(runtime.deliver({ ...trigger, chatId: chat.id })).resolves.toBeNull()
+    expect(sends).toEqual(Array.from({ length: BOT_ITEM_REWAKE_CAP - 1 }, () => trigger.text))
+    expect(raises).toEqual([
+      expect.objectContaining({ reason: 'cap', item: expect.objectContaining({ id: item.id }) })
+    ])
+    expect(store.getItem(item.id)).toMatchObject({ status: 'needs-you', cappedAt: now })
+  })
+})
