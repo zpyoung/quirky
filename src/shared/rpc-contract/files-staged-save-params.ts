@@ -26,4 +26,9 @@ export const FileSaveCommit = z.object({
   diskPrecondition: FileWriteDiskPreconditionParam.optional()
 })
 
+export const FileSaveBytesCommit = z.object({
+  saveId: SaveId,
+  expectedSha256: z.string().regex(/^[a-f0-9]{64}$/)
+})
+
 export const FileSaveAbort = z.object({ saveId: SaveId })

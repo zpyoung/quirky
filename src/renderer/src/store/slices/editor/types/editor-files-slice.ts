@@ -1,3 +1,4 @@
+import type { PdfFormDraft } from '@/components/editor/pdf-form-state'
 import type { TabCreationTarget } from '../../tab-group-state'
 import type { HttpLinkSourceOwner } from '@/lib/http-link-routing'
 import type { CheckRunDetailsTabPatch } from '@/components/editor/check-run-details-tab'
@@ -133,6 +134,7 @@ export type EditorFilesSlice = {
   setActiveFile: (fileId: string, targetWorktreeId?: string) => void
   /** `written`: a save made disk match, so even a read-only view may mark its record clean. */
   markFileDirty: (fileId: string, dirty: boolean, opts?: { written?: boolean }) => void
+  setPdfFormDraft: (fileId: string, value: PdfFormDraft | undefined) => void
   setExternalMutation: (fileId: string, mutation: 'deleted' | 'renamed' | 'changed' | null) => void
   /** `undefined` un-records a baseline a failed operation stamped provisionally. */
   setLastKnownDiskSignature: (fileId: string, signature: string | undefined) => void

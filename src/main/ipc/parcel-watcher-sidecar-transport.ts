@@ -3,6 +3,7 @@ import { registerRustWatcherSend } from './parcel-watcher-child-messaging'
 import { wasWatcherChildSignalled } from './parcel-watcher-child-termination'
 import type { HostToWatcherMessage, WatcherToHostMessage } from './parcel-watcher-process-protocol'
 import { recordRustSidecarFailure, recordRustSidecarSpawnFailure } from './rust-sidecar-discovery'
+import { isBunCompiledExecutable } from '../../shared/bun-compiled-executable'
 import {
   parseRustWatcherFrame,
   RUST_WATCHER_PROTOCOL_VERSION,
@@ -102,11 +103,13 @@ export class WatcherSidecarTransport {
       return
     }
     this.stopWriting()
+    const useParcel = !isBunCompiledExecutable()
     if (!recordRustSidecarFailure(reason, permanent)) {
-      console.warn(`[parcel-watcher-process] restarting with Parcel: ${reason}`)
+      const recovery = useParcel ? 'restarting with Parcel' : 'restarting the Rust watcher'
+      console.warn(`[parcel-watcher-process] ${recovery}: ${reason}`)
     }
-    // Termination must release native handles before Parcel can take over the same roots.
-    this.onGone(this.child, undefined, undefined, true)
+    // Termination must release native handles before replaying the roots.
+    this.onGone(this.child, undefined, undefined, useParcel)
   }
 
   private armWatchdog(delay: number, next: () => void): void {

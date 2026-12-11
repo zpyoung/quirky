@@ -2,6 +2,7 @@ import { extname } from 'node:path'
 import type { RuntimeFilePreviewResult } from '../../shared/runtime-file-contracts'
 import type { DocPreviewFileFailureReason } from '../../shared/doc-preview-scheme'
 import { FONT_FILE_MIME_TYPES } from '../../shared/font-file-extensions'
+import { MEDIA_FILE_MIME_TYPES } from '../../shared/media-file-extensions'
 import { callRuntimeEnvironment } from '../ipc/runtime-environments/runtime-environment-transport-routing'
 import { SSH_HOST_NOT_SERVED_MESSAGE } from '../providers/ssh-host-not-served-error'
 import {
@@ -20,6 +21,11 @@ import {
 } from '../../shared/doc-preview-file-access'
 import { getRuntimeEnvironmentRegistryRoot } from '../ipc/runtime-environments/runtime-environment-registry-root'
 import { readDocPreviewTerminalFile } from './doc-preview-terminal-file-reader'
+import {
+  openGrantedDocPreviewMedia,
+  openWorkspaceDocPreviewMedia,
+  type DocPreviewMedia
+} from './doc-preview-ranged-media'
 
 // Why: under files.readDocPreviewChunk's 512 KiB cap, and a multiple of 3 so its base64 has no padding.
 const DOC_PREVIEW_CHUNK_BYTES = 384 * 1024
@@ -60,6 +66,7 @@ function isTooLargeReadError(error: unknown): boolean {
 
 export type DocPreviewReadOutcome =
   | { ok: true; bytes: Buffer; contentType: string }
+  | { ok: true; media: DocPreviewMedia; contentType: string }
   | { ok: false; status: number; reason: DocPreviewFileFailureReason; message: string }
 
 const DOC_PREVIEW_CONTENT_TYPES: Record<string, string> = {
@@ -254,7 +261,8 @@ function runtimeWorkspaceReadParams(
 /** Reads one in-grant path over the same channel the editor uses for that owner. */
 export async function readDocPreviewFile(
   grant: DocPreviewGrant,
-  relativePath: string
+  relativePath: string,
+  request?: Request
 ): Promise<DocPreviewReadOutcome> {
   const candidatePath = resolveDocPreviewCandidatePath(grant, relativePath)
   if (!candidatePath) {
@@ -275,17 +283,39 @@ export async function readDocPreviewFile(
       return notFoundOutcome(SSH_HOST_NOT_SERVED_MESSAGE)
     }
     const runtimeOwner = grant.owner
+    const mediaRequest = MEDIA_FILE_MIME_TYPES[extname(relativePath).toLowerCase()]
+      ? request
+      : undefined
     const terminalRead =
       runtimeOwner.fileAccess === 'terminal-artifact'
-        ? await readDocPreviewTerminalFile(grant, absolutePath)
+        ? await readDocPreviewTerminalFile(grant, absolutePath, mediaRequest)
         : null
     if (terminalRead && 'preview' in terminalRead) {
       return toOutcome(terminalRead.preview, contentType)
     }
-    const params = terminalRead?.workspaceParams ?? runtimeWorkspaceReadParams(grant, absolutePath)
+    if (mediaRequest && terminalRead && 'mediaAddress' in terminalRead) {
+      return {
+        ok: true,
+        contentType: terminalRead.mimeType,
+        media: await openGrantedDocPreviewMedia(grant, terminalRead.mediaAddress, mediaRequest)
+      }
+    }
+    const params =
+      terminalRead && 'workspaceParams' in terminalRead
+        ? terminalRead.workspaceParams
+        : runtimeWorkspaceReadParams(grant, absolutePath)
     if (!params) {
       // Why: files.read is worktree-scoped, so a doc outside the worktree has no client-side channel.
       return notFoundOutcome()
+    }
+    if (mediaRequest) {
+      const ranged = await openWorkspaceDocPreviewMedia(
+        grant,
+        runtimeOwner.environmentId,
+        params,
+        mediaRequest
+      )
+      return ranged ? { ok: true, ...ranged } : UNSUPPORTED_ASSET_OUTCOME
     }
     try {
       return toOutcome(

@@ -77,5 +77,11 @@ export async function resolveFilePath(
   if (relativePath === '') {
     throw worktreeRootTargetError()
   }
-  return relativePath ?? path
+  if (relativePath === null) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      'The file is outside the selected worktree. Pass --worktree <selector> for the workspace that contains it.'
+    )
+  }
+  return relativePath
 }

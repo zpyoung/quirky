@@ -10,6 +10,7 @@ export type WatcherProcessHooks = {
   delivery?: WatcherProcessDeliveryOptions
   onInterruption?: () => void
   onOverflow?: () => void
+  onDeliveryPaused?: (paused: boolean) => void
   onTerminalError?: (error: Error) => void
   signal?: AbortSignal
   subscribeTimeoutMs?: number
@@ -29,6 +30,7 @@ export type WatcherProcessSubscriptionRecord = {
   callback: WatcherProcessCallback
   hooks: WatcherProcessHooks
   interrupted: boolean
+  deliveryPaused?: boolean
   crawlStarted: boolean
   resubscribeTimer?: ReturnType<typeof setTimeout>
   pendingSubscribe?: PendingWatcherProcessSubscribe

@@ -394,6 +394,7 @@ import {
   FileFormatText,
   FileMutationOpen,
   FileRename,
+  FileUndoCreate,
   FileWrite,
   FileWriteBase64,
   FileWriteBase64Chunk,
@@ -418,6 +419,7 @@ import {
 import {
   FileSaveAbort,
   FileSaveBegin,
+  FileSaveBytesCommit,
   FileSaveChunk,
   FileSaveCommit
 } from './files-staged-save-params'
@@ -1374,12 +1376,15 @@ export const RPC_PARAMS_BY_METHOD = {
   'files.resolveTerminalPath': ResolveTerminalPath,
   'files.saveAbort': FileSaveAbort,
   'files.saveBegin': FileSaveBegin,
+  'files.saveBytesBegin': FileSaveBegin,
+  'files.saveBytesCommit': FileSaveBytesCommit,
   'files.saveChunk': FileSaveChunk,
   'files.saveCommit': FileSaveCommit,
   'files.search': FileSearch,
   'files.searchPaths': FilePathSearch,
   'files.stat': FileTreePath,
   'files.statTerminalArtifact': TerminalArtifactFile,
+  'files.undoCreate': FileUndoCreate,
   'files.unwatch': FileUnwatch,
   'files.uploadBegin': FileSaveBegin,
   'files.uploadCommit': FileSaveAbort,
