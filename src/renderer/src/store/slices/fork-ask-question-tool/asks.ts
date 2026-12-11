@@ -19,6 +19,7 @@ export type AskCardModel = {
   askId: string
   paneKey: string | null
   worktreeId?: string | null
+  callerSessionId?: string
   createdAt?: string
   status: AskStatus
   spec: AskSpec | null
@@ -81,10 +82,12 @@ type AsksGet = Parameters<StateCreator<AppState, [], [], AsksSlice>>[1]
  * prior value rather than being cleared — events do not repeat fields that have not changed.
  */
 function mergeAskCard(previous: AskCardModel | undefined, event: AskRegistryEvent): AskCardModel {
+  const callerSessionId = event.callerSessionId ?? previous?.callerSessionId
   return {
     askId: event.askId,
     paneKey: event.paneKey,
     worktreeId: event.worktreeId ?? previous?.worktreeId ?? null,
+    ...(callerSessionId ? { callerSessionId } : {}),
     createdAt: event.createdAt ?? previous?.createdAt,
     status: event.status,
     spec: event.spec ?? previous?.spec ?? null,

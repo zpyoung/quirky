@@ -94,6 +94,8 @@ export type AskRegistryEvent = {
   partial?: AskPartial
   result?: AskRegistryResult
   worktreeId?: string | null
+  /** A verified native-chat caller; the question still docks in the global stack. */
+  callerSessionId?: string
   /** When the ask registered; orders a pane's queue independently of event arrival. */
   createdAt?: string
   /** `handoff` asks are the orchestration coordinator's to answer; hosts before this field omit it. */

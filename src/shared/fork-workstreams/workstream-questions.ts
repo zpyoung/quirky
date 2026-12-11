@@ -7,7 +7,12 @@ import type { Workstream, WorkstreamQuestionCounts } from './workstream-types'
 
 export type { WorkstreamQuestionCounts } from './workstream-types'
 
-export type WorkstreamOpenAsk = { askId: string; paneKey: string | null; escalation: boolean }
+export type WorkstreamOpenAsk = {
+  askId: string
+  paneKey: string | null
+  callerSessionId?: string
+  escalation: boolean
+}
 
 /** Whether a decision is in front of the user: waiting, live, and (if batched) already sent. */
 export function isDecisionWaitingOnYou(decision: Decision): boolean {
@@ -52,12 +57,20 @@ export function countWorkstreamQuestions(
     escalations: 0
   }
   for (const ask of openAsks) {
-    if (decisionAskIds.has(ask.askId) || ask.paneKey === null) {
+    if (decisionAskIds.has(ask.askId)) {
       continue
     }
-    if (ask.paneKey === liaisonPane) {
+    if (
+      ask.callerSessionId
+        ? ask.callerSessionId === workstream.liaison?.agentSessionId
+        : ask.paneKey !== null && ask.paneKey === liaisonPane
+    ) {
       counts.liaison += 1
-    } else if (ask.paneKey === orchestratorPane) {
+    } else if (
+      ask.callerSessionId
+        ? ask.callerSessionId === workstream.orchestrator.agentSessionId
+        : ask.paneKey !== null && ask.paneKey === orchestratorPane
+    ) {
       counts[ask.escalation ? 'escalations' : 'orchestrator'] += 1
     }
   }

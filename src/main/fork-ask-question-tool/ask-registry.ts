@@ -31,6 +31,7 @@ export type AskHandoffOrigin = { runId: string; dispatchId: string; askerHandle:
 export type AskOrigin = {
   paneKey: string | null
   worktreeId: string | null
+  callerSessionId?: string
   handoff?: AskHandoffOrigin
 }
 
@@ -43,6 +44,7 @@ type LiveAsk = {
   askId: string
   requestId: string
   paneKey: string | null
+  callerSessionId: string | null
   spec: AskSpec
   surfaced: boolean
   /** Re-adopted from a previous run and not touched by any waiter since; its asker may be dead. */
@@ -82,11 +84,17 @@ export class AskRegistry {
   }
 
   /** Asks still waiting on an answer, from memory; cheap enough to read on every workstream list. */
-  listOpen(): { askId: string; paneKey: string | null; requestId: string }[] {
-    return [...this.live.values()].map(({ askId, paneKey, requestId }) => ({
+  listOpen(): {
+    askId: string
+    paneKey: string | null
+    requestId: string
+    callerSessionId?: string
+  }[] {
+    return [...this.live.values()].map(({ askId, paneKey, requestId, callerSessionId }) => ({
       askId,
       paneKey,
-      requestId
+      requestId,
+      ...(callerSessionId ? { callerSessionId } : {})
     }))
   }
 
@@ -103,6 +111,7 @@ export class AskRegistry {
       requestId: options.requestId,
       paneKey: origin.paneKey,
       worktreeId: origin.worktreeId,
+      callerSessionId: origin.callerSessionId,
       origin: origin.handoff ? 'handoff' : 'cli',
       specJson,
       timeoutMs: options.timeoutMs ?? null,
@@ -126,6 +135,7 @@ export class AskRegistry {
       askId: row.ask_id,
       requestId: row.request_id,
       paneKey: row.pane_key,
+      callerSessionId: row.caller_session_id,
       spec,
       surfaced: row.pane_key === null,
       restored: false,
@@ -148,6 +158,7 @@ export class AskRegistry {
         status: 'registered',
         spec,
         worktreeId: row.worktree_id,
+        ...(row.caller_session_id ? { callerSessionId: row.caller_session_id } : {}),
         createdAt: row.created_at,
         origin: row.origin
       })
@@ -226,6 +237,7 @@ export class AskRegistry {
       spec: live.spec,
       partial: filtered,
       worktreeId: row.worktree_id,
+      ...(row.caller_session_id ? { callerSessionId: row.caller_session_id } : {}),
       createdAt: row.created_at,
       origin: row.origin
     })
@@ -385,6 +397,7 @@ export class AskRegistry {
       askId: row.ask_id,
       requestId: row.request_id,
       paneKey: row.pane_key,
+      callerSessionId: row.caller_session_id,
       spec: JSON.parse(row.spec_json) as AskSpec,
       surfaced: true,
       restored: false,
@@ -478,6 +491,7 @@ export class AskRegistry {
       status,
       result,
       worktreeId: row.worktree_id,
+      ...(row.caller_session_id ? { callerSessionId: row.caller_session_id } : {}),
       createdAt: row.created_at,
       origin: row.origin
     })

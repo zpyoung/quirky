@@ -72,6 +72,16 @@ export function selectWorkstreamQuestions(
     return NO_QUESTIONS
   }
   const openAsks: WorkstreamOpenAsk[] = []
+  for (const ask of state.globalAsks) {
+    if (ask.callerSessionId && !isTerminalAskStatus(ask.status)) {
+      openAsks.push({
+        askId: ask.askId,
+        paneKey: null,
+        callerSessionId: ask.callerSessionId,
+        escalation: false
+      })
+    }
+  }
   for (const sessionId of [
     workstream.orchestrator.agentSessionId,
     workstream.liaison?.agentSessionId

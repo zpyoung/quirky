@@ -208,15 +208,26 @@ describe('ask.* RPC methods', () => {
       )
     }
 
-    it("registers a pane-less ask in the chat's workspace for the desktop to show", async () => {
+    it('attributes a native-chat ask without moving it out of the global stack', async () => {
       h.hasLocalRendererWindow.value = true
 
       const result = await registerFromChat('req_chat_1')
 
       expect(result).toEqual({ askId: expect.any(String) })
       const askId = typeof result === 'object' && result && 'askId' in result ? result.askId : null
-      const row = typeof askId === 'string' ? h.askDb.getAsk(askId) : undefined
-      expect(row).toMatchObject({ origin: 'cli', pane_key: null, worktree_id: 'wt_chat' })
+      expect(await h.call('ask.snapshot', {})).toMatchObject({
+        asks: [
+          {
+            askId,
+            paneKey: null,
+            worktreeId: 'wt_chat',
+            callerSessionId: chatSessionCaller().sessionId
+          }
+        ]
+      })
+      expect(h.simulateRestart().registry.listOpen()).toMatchObject([
+        { askId, paneKey: null, callerSessionId: chatSessionCaller().sessionId }
+      ])
     })
 
     it('stays unavailable when no desktop window can render the ask', async () => {

@@ -181,6 +181,7 @@ function makeState(
     runtimePaneTitlesByTabId: { 'tab-a': { 0: 'shell' }, 'tab-b': { 0: 'shell' } },
     acknowledgedAgentsByPaneKey: {},
     pendingAsksByPaneKey: {},
+    globalAsks: [],
     agentStatusEpoch: 1,
     ...overrides
   }
@@ -613,6 +614,25 @@ describe('workstream selectors', () => {
       expect(selectWorkstreamQuestions(state, 'ws_a')).toMatchObject({
         decisions: 1,
         liaison: 0
+      })
+    })
+
+    it('attributes global asks to the current chat without counting settled or unrelated asks', () => {
+      const state = makeState([workstream()], {
+        globalAsks: [
+          { ...ask('orch', ''), paneKey: null, callerSessionId: ORCH },
+          { ...ask('liaison', ''), paneKey: null, callerSessionId: LIAISON },
+          { ...ask('settled', '', 'answered'), paneKey: null, callerSessionId: LIAISON },
+          { ...ask('previous', ''), paneKey: null, callerSessionId: 'earlier-orchestrator' },
+          { ...ask('anonymous', ''), paneKey: null }
+        ]
+      })
+
+      expect(selectWorkstreamQuestions(state, 'ws_a')).toEqual({
+        decisions: 0,
+        liaison: 1,
+        orchestrator: 1,
+        escalations: 0
       })
     })
 

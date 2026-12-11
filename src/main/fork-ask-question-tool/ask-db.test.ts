@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import Database from '../sqlite/sync-database'
 import { AskDb, type RegisterAskParams } from './ask-db'
 
 function baseParams(overrides: Partial<RegisterAskParams> = {}): RegisterAskParams {
@@ -72,6 +73,33 @@ describe('AskDb', () => {
     const row = reopened.getAsk('ask_1')
     expect(row?.request_id).toBe('req_1')
     expect(row?.spec_json).toBe('{"questions":[]}')
+  })
+
+  it('preserves older asks while enabling attribution for new native-chat asks', () => {
+    dir = mkdtempSync(join(tmpdir(), 'quirky-ask-db-'))
+    const dbPath = join(dir, 'asks.db')
+    const first = new AskDb(dbPath)
+    first.registerAsk(baseParams())
+    first.close()
+    const previousSchema = new Database(dbPath)
+    previousSchema.exec('ALTER TABLE asks DROP COLUMN caller_session_id')
+    previousSchema.close()
+
+    db = new AskDb(dbPath)
+    db.registerAsk(
+      baseParams({
+        askId: 'ask_2',
+        requestId: 'req_2',
+        paneKey: null,
+        callerSessionId: 'claude_2'
+      })
+    )
+    expect(
+      db.listPending().map((row) => [row.ask_id, row.pane_key, row.caller_session_id])
+    ).toEqual([
+      ['ask_1', 'pane:1', null],
+      ['ask_2', null, 'claude_2']
+    ])
   })
 
   it('persists a partial and survives a reopen', () => {

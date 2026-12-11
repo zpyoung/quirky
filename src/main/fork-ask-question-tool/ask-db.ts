@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS asks (
   request_id TEXT NOT NULL UNIQUE,
   pane_key TEXT,
   worktree_id TEXT,
+  caller_session_id TEXT,
   origin TEXT NOT NULL,
   status TEXT NOT NULL,
   spec_json TEXT NOT NULL,
@@ -59,6 +60,7 @@ export type RegisterAskParams = {
   requestId: string
   paneKey: string | null
   worktreeId: string | null
+  callerSessionId?: string
   origin: AskOrigin
   specJson: string
   /** Opt-in automation deadline as requested; null means no timeout expiry. */
@@ -71,6 +73,7 @@ export type AskRow = {
   request_id: string
   pane_key: string | null
   worktree_id: string | null
+  caller_session_id: string | null
   origin: AskOrigin
   status: PersistedAskStatus
   spec_json: string
@@ -134,6 +137,15 @@ export class AskDb {
     this.db.pragma('synchronous = NORMAL')
     this.db.pragma('busy_timeout = 5000')
     this.db.exec(CREATE_ASKS_TABLE_SQL)
+    withReentrantImmediateTransaction(this.db, () => {
+      if (
+        !this.db
+          .prepare("SELECT 1 FROM pragma_table_info('asks') WHERE name = 'caller_session_id'")
+          .get()
+      ) {
+        this.db.exec('ALTER TABLE asks ADD COLUMN caller_session_id TEXT')
+      }
+    })
     this.db.exec(CREATE_SEQ_TABLE_SQL)
     this.db.exec('INSERT OR IGNORE INTO ask_seq (id, value) VALUES (1, 0)')
     hardenAskDatabaseFiles(dbPath)
@@ -205,10 +217,10 @@ export class AskDb {
     const result = this.db
       .prepare(
         `INSERT INTO asks (
-           ask_id, request_id, pane_key, worktree_id, origin, status, spec_json,
+           ask_id, request_id, pane_key, worktree_id, caller_session_id, origin, status, spec_json,
            timeout_ms, expires_at, created_at, seq,
            handoff_run_id, handoff_dispatch_id, handoff_asker, handoff_question_id
-         ) VALUES (?, ?, ?, ?, ?, 'registered', ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ) VALUES (?, ?, ?, ?, ?, ?, 'registered', ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(request_id) DO NOTHING`
       )
       .run(
@@ -216,6 +228,7 @@ export class AskDb {
         params.requestId,
         params.paneKey,
         params.worktreeId,
+        params.callerSessionId ?? null,
         params.origin,
         params.specJson,
         params.timeoutMs,

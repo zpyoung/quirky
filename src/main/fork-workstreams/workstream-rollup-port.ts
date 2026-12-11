@@ -26,7 +26,12 @@ export type WorkstreamRollupPortDeps = {
   /** Worker session ids whose escalation is still waiting on the user. */
   openEscalationWorkerSessionIds(workstreamId: string): readonly string[]
   /** Asks in the ask registry that are still waiting on an answer. */
-  readOpenAsks(): readonly { askId: string; paneKey: string | null; requestId: string }[]
+  readOpenAsks(): readonly {
+    askId: string
+    paneKey: string | null
+    requestId: string
+    callerSessionId?: string
+  }[]
 }
 
 /** How the roll-up reads a hook row: fresh non-done work is working or waiting on the user. */
@@ -123,6 +128,7 @@ export function createWorkstreamRollupPort(
       deps.readOpenAsks().map((ask) => ({
         askId: ask.askId,
         paneKey: ask.paneKey,
+        callerSessionId: ask.callerSessionId,
         escalation: parseEscalationRequestId(ask.requestId) !== null
       })),
       blockedSessions

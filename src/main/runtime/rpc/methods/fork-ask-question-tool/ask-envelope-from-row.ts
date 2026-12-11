@@ -54,6 +54,7 @@ export function registryEventFromRow(row: AskRow, epoch: string): AskRegistryEve
     paneKey: row.pane_key,
     status: row.status,
     worktreeId: row.worktree_id,
+    ...(row.caller_session_id ? { callerSessionId: row.caller_session_id } : {}),
     createdAt: row.created_at,
     origin: row.origin
   }

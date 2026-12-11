@@ -52,7 +52,12 @@ function workstream(): Workstream {
   }
 }
 
-type OpenAsk = { askId: string; paneKey: string | null; requestId: string }
+type OpenAsk = {
+  askId: string
+  paneKey: string | null
+  requestId: string
+  callerSessionId?: string
+}
 
 function rollupOf(
   rows: RollupAgentRow[],
@@ -117,6 +122,14 @@ describe('createWorkstreamRollupPort', () => {
 
     it('counts the orchestrator own ask under orchestrator', () => {
       const asks = [{ askId: 'a1', paneKey: orchestratorPane, requestId: 'req_1' }]
+      expect(rollupOf([], [], asks).questions).toEqual({ ...NO_QUESTIONS, orchestrator: 1 })
+    })
+
+    it('counts a global ask from the current orchestrator, not its predecessor', () => {
+      const asks = [
+        { askId: 'a1', paneKey: null, requestId: 'req_1', callerSessionId: ORCHESTRATOR },
+        { askId: 'a2', paneKey: null, requestId: 'req_2', callerSessionId: 'previous-orchestrator' }
+      ]
       expect(rollupOf([], [], asks).questions).toEqual({ ...NO_QUESTIONS, orchestrator: 1 })
     })
 

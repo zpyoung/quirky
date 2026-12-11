@@ -64,6 +64,7 @@ export type WorkstreamSessionState = WorkstreamsSelectorState &
     | 'ptyIdsByTabId'
     | 'runtimePaneTitlesByTabId'
     | 'pendingAsksByPaneKey'
+    | 'globalAsks'
     | 'agentStatusEpoch'
   > &
   Partial<Pick<AppState, 'unifiedTabsByWorktree' | 'paneForegroundAgentByPaneKey'>>
