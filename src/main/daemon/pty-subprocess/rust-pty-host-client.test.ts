@@ -6,6 +6,7 @@ import { PassThrough } from 'node:stream'
 import { afterEach, expect, it, vi } from 'vitest'
 import type * as ProcessHost from '@quirky/process-host'
 import { UNVERIFIED_PROCESS_EXIT_CODE } from '../../../shared/terminal-exit-cause'
+import { DaemonClient } from '../client'
 import { DaemonPtyAdapter } from '../daemon-pty-adapter'
 import { startDaemonAdapterHarness } from '../daemon-pty-adapter-test-harness'
 import { TerminalHost } from '../terminal-host'
@@ -342,6 +343,49 @@ it('legacy native readers get the same frames once, without claiming native admi
   }
 })
 
+it('refuses a negotiated frame one byte over remaining stdio capacity before handoff', async () => {
+  const host = bridge({ pong: true, protocol: 'pty-bridge-v1', stdioWriteReceiptV1: true })
+  const fixture = await startRustDaemonBridge(host)
+  const legacy = new DaemonClient({ socketPath: fixture.socketPath, tokenPath: fixture.tokenPath })
+  try {
+    const { id } = await fixture.adapter.spawn({ cols: 80, rows: 24 })
+    await legacy.ensureConnected()
+    host.stdin.cork()
+    const receivedBeforeStall = host.requests.length
+    const framePayload = 64 * 1024
+    const seed = 'A'.repeat(255 * framePayload)
+    await expect(legacy.request('write', { sessionId: id, data: seed })).resolves.toEqual({})
+    const queued = 255 * (framePayload + 9)
+    expect(host.stdin.writableLength).toBe(queued)
+    const overflow = 'X'.repeat(16 * 1024 * 1024 - queued - 17 + 1)
+    await expect(fixture.adapter.writeWithSettlement(id, overflow)).resolves.toEqual({
+      outcome: 'refused',
+      reason: 'transport_queue_full'
+    })
+    expect(host.stdin.writableLength).toBe(queued)
+    expect(host.requests).toHaveLength(receivedBeforeStall)
+
+    const drained = once(host.stdin, 'drain')
+    host.stdin.uncork()
+    await drained
+    const writes = host.requests.slice(receivedBeforeStall)
+    expect(writes).toHaveLength(255)
+    const received = createHash('sha256')
+    for (const frame of writes) {
+      expect(frame[4]).toBe(0x02)
+      received.update(frame.subarray(9))
+    }
+    expect(received.digest('hex')).toBe(createHash('sha256').update(seed).digest('hex'))
+  } finally {
+    host.stdin.uncork()
+    host.stdout.write(hostJson({ event: 'exit', ptyId: 1, exitCode: 0 }))
+    legacy.disconnect()
+    fixture.adapter.dispose()
+    await fixture.server.shutdown()
+    rmSync(fixture.dir, { recursive: true, force: true })
+  }
+})
+
 it.each(['timeout', 'lost'] as const)(
   'correlates native admission and never resends after a %s receipt',
   async (loss) => {
@@ -371,10 +415,6 @@ it.each(['timeout', 'lost'] as const)(
       const reply = (requestId: number, writeAdmission: string) => {
         host.stdout.write(hostJson({ id: requestId, ok: true, payload: { writeAdmission } }))
       }
-      await expect(adapter.writeWithSettlement(id, 'X'.repeat(16 * 1024 * 1024))).resolves.toEqual({
-        outcome: 'refused',
-        reason: 'transport_queue_full'
-      })
       const refused = await submit(`${'A'.repeat(65_535)}λB`)
       reply(refused.requestId, 'queueFull')
       await expect(refused.result).resolves.toEqual({
