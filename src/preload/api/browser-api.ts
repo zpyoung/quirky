@@ -4,6 +4,7 @@ import type {
   BrowserServerDownloadCopyResult
 } from '../../shared/browser-server-download-copy'
 import type {
+  BrowserClientGuestWakeRequest,
   BrowserGuestIdleDiscardRequest,
   BrowserGuestVisibilityReport
 } from '../../shared/browser-guest-discard-protection'
@@ -143,6 +144,12 @@ export type BrowserApi = {
   reportGuestVisibility: (report: BrowserGuestVisibilityReport) => void
   onGuestIdleDiscardDue: (callback: (request: BrowserGuestIdleDiscardRequest) => void) => () => void
   refuseGuestIdleDiscard: (request: BrowserGuestIdleDiscardRequest) => void
+  discardClientGuest?: (
+    environmentId: string,
+    request: BrowserGuestIdleDiscardRequest
+  ) => Promise<boolean>
+  wakeClientGuest?: (request: BrowserClientGuestWakeRequest) => Promise<boolean>
+  onClientGuestReady?: (callback: (browserPageId: string) => void) => () => void
   onWebAuthnAccountRequest: (
     callback: (request: BrowserWebAuthnAccountRequest) => void
   ) => () => void

@@ -16,7 +16,9 @@ type SupersedingRoute = Pick<BrowserClientPageNetworkRoute, 'key' | 'executionHo
  * and not a late command carrying a stale key.
  */
 export async function retireSupersededExecutionHostPages(
-  pages: Iterable<BrowserClientRetainedPage>,
+  pages: Iterable<
+    Pick<BrowserClientRetainedPage, 'generation' | 'inventory'> & { route: SupersedingRoute }
+  >,
   route: SupersedingRoute,
   retirePage: (browserPageId: string, pageHostGeneration: number) => Promise<boolean>
 ): Promise<void> {

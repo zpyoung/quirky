@@ -23,6 +23,7 @@ import type {
 } from './browser-route-page-authority'
 import type { BrowserRouteSessionRegistry } from './browser-route-session-registry'
 import type { BrowserRouteSessionHandle } from './browser-route-session-state'
+import type { BrowserClientPageSavedHistory } from './browser-client-page-saved-history'
 
 type BrowserClientPageCreationDependencies = BrowserClientPageAuthorityIdentity & {
   quirkyProfileId: string
@@ -41,7 +42,8 @@ export async function createReservedBrowserClientPage(
   signal: AbortSignal,
   assertAvailable: () => void,
   commit: (page: BrowserClientRetainedPage) => void,
-  rememberFailedCleanup?: (cleanup: () => Promise<void>) => void
+  rememberFailedCleanup?: (cleanup: () => Promise<void>) => void,
+  restore?: { history: BrowserClientPageSavedHistory; priorMetadataRevision: number }
 ): Promise<BrowserClientRetainedPage> {
   if (event.command.type !== 'createPage') {
     throw new BrowserClientPageCommandError('browser_client_page_command_invalid')
@@ -97,7 +99,12 @@ export async function createReservedBrowserClientPage(
     assertCurrentBrowserClientPageRenderer(renderer)
     const page = browserClientPageIdentity(event, routeSession.partition)
     mountAttempted = true
-    const mounted = await renderer.mountPage(page, signal)
+    const mounted = await renderer.mountPage(
+      restore?.priorMetadataRevision
+        ? { ...page, priorMetadataRevision: restore.priorMetadataRevision }
+        : page,
+      signal
+    )
     registration = {
       ...page,
       rendererWebContentsId: renderer.rendererWebContentsId,
@@ -122,10 +129,25 @@ export async function createReservedBrowserClientPage(
       browserProfileId: event.command.browserProfileId
     })
     guestBound = true
+    if (restore) {
+      if (
+        !(await dependencies.routeWebContents.restoreGuestHistory?.(
+          lifecycleClaim,
+          restore.history
+        ))
+      ) {
+        throw new BrowserClientPageCommandError('browser_client_page_history_restore_failed')
+      }
+      assertBrowserClientPageCommandNotAborted(signal)
+      assertAvailable()
+      assertCurrentBrowserClientPageRenderer(renderer)
+    }
     assertAvailable()
     const retainedPage = {
       generation: event.pageHostGeneration,
       inventory: createBrowserClientPageInventory(event, 'active'),
+      metadataRevision: restore?.priorMetadataRevision ?? 0,
+      createEvent: event,
       registration,
       lifecycleClaim,
       renderer,

@@ -112,6 +112,101 @@ describe('BrowserClientPageCommandExecutor', () => {
     ])
   })
 
+  it('restores the same authority and back/forward history before running a command on the new guest', async () => {
+    const { dependencies, executor, order, renderer } = createHarness()
+    const signal = new AbortController().signal
+    await executor.handle(createCommand('createPage'), signal)
+    const history = {
+      entries: [
+        { title: 'One', url: 'https://one.example/' },
+        { title: 'Two', url: 'https://two.example/' },
+        { title: 'Three', url: 'https://three.example/' }
+      ],
+      index: 1
+    }
+    executor.recordPublishedPageUrl({
+      browserHostClientId: 'client-a',
+      browserHostGeneration: 3,
+      browserPageId: 'page-a',
+      pageHostGeneration: 7,
+      revision: 21,
+      url: 'https://two.example/',
+      title: 'Two',
+      loading: false,
+      canGoBack: true,
+      canGoForward: true
+    })
+
+    expect(executor.discardIdlePage('page-a', 41, history)).toBe(true)
+    expect(executor.snapshotPageInventory()[0]).toMatchObject({
+      state: 'active',
+      discarded: true,
+      currentUrl: 'https://two.example/'
+    })
+    await expect(executor.wakeForRenderer('page-a', 6, 11)).resolves.toBe(false)
+    await expect(executor.wakeForRenderer('page-a', 7, 99)).resolves.toBe(false)
+    renderer.mountPage.mockResolvedValueOnce({ webContentsId: 84 })
+    const [attached, navigated] = await Promise.all([
+      executor.wakeForRenderer('page-a', 7, 11),
+      executor.handle(createCommand('navigate'), signal)
+    ])
+
+    expect(attached).toBe(true)
+    expect(navigated).toEqual({ status: 'completed' })
+    expect(renderer.mountPage).toHaveBeenCalledTimes(2)
+    expect(renderer.mountPage).toHaveBeenLastCalledWith(
+      { partition, browserPageId: 'page-a', pageHostGeneration: 7, priorMetadataRevision: 21 },
+      expect.any(AbortSignal)
+    )
+    const restoredClaim = dependencies.routeWebContents.claimGuestLifecycle.mock.results[1]?.value
+    expect(restoredClaim?.registration.webContentsId).toBe(84)
+    expect(dependencies.routeWebContents.restoreGuestHistory).toHaveBeenCalledWith(
+      restoredClaim,
+      history
+    )
+    expect(dependencies.routeWebContents.navigateGuest).toHaveBeenCalledWith(
+      restoredClaim,
+      'https://example.internal/path'
+    )
+    expect(order.slice(-2)).toEqual(['restore-guest', 'navigate-guest'])
+    expect(executor.snapshotPageInventory()[0]).not.toHaveProperty('discarded')
+  })
+
+  it('keeps recoverable history after a failed wake, and lets an explicit retry restore it', async () => {
+    const { dependencies, executor, renderer } = createHarness()
+    await executor.handle(createCommand('createPage'), new AbortController().signal)
+    const history = { entries: [{ title: 'Saved', url: 'https://saved.example/' }], index: 0 }
+    expect(executor.discardIdlePage('page-a', 41, history)).toBe(true)
+    dependencies.routeWebContents.restoreGuestHistory.mockResolvedValueOnce(false)
+    renderer.mountPage.mockResolvedValueOnce({ webContentsId: 42 })
+    await expect(executor.wakeForRenderer('page-a', 7, 11)).rejects.toThrow(
+      'browser_client_page_history_restore_failed'
+    )
+    expect(executor.snapshotPageInventory()[0]).toMatchObject({ discarded: true })
+    renderer.mountPage.mockResolvedValueOnce({ webContentsId: 43 })
+    await expect(executor.wakeForRenderer('page-a', 7, 11)).resolves.toBe(true)
+    expect(executor.snapshotPageInventory()[0]).toMatchObject({
+      currentUrl: 'https://saved.example/'
+    })
+    expect(executor.findPageByWebContentsId(42)).toBeUndefined()
+    expect(executor.findPageByWebContentsId(43)?.browserPageId).toBe('page-a')
+  })
+
+  it('does not recreate an idle guest when its parked page closes', async () => {
+    const { executor, renderer } = createHarness()
+    await executor.handle(createCommand('createPage'), new AbortController().signal)
+    expect(
+      executor.discardIdlePage('page-a', 41, {
+        entries: [{ title: 'Saved', url: 'https://saved.example/' }],
+        index: 0
+      })
+    ).toBe(true)
+    await expect(executor.retirePage('page-a', 7)).resolves.toBe(true)
+    await expect(executor.wakeForRenderer('page-a', 7, 11)).resolves.toBe(false)
+    expect(executor.snapshotPageInventory()).toEqual([])
+    expect(renderer.mountPage).toHaveBeenCalledTimes(1)
+  })
+
   it('executes one automation envelope against the exact retained page', async () => {
     const { dependencies, executor } = createHarness()
     await executor.handle(createCommand('createPage'), new AbortController().signal)

@@ -34,6 +34,15 @@ export function resolveBrowserRouteGuestPopupOpener(popupWebContentsId: number):
   return openerByPopupWebContentsId.get(popupWebContentsId) ?? null
 }
 
+export function hasBrowserRouteGuestPopups(openerId: number): boolean {
+  for (const id of openerByPopupWebContentsId.values()) {
+    if (id === openerId) {
+      return true
+    }
+  }
+  return false
+}
+
 export function listBrowserRouteGuestPopups(): number[] {
   return [...openerByPopupWebContentsId.keys()]
 }

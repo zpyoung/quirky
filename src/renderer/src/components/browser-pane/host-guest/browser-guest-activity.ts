@@ -37,8 +37,13 @@ export function registerBrowserGuestActivity(pageId: string, webview: Electron.W
   reportBrowserGuestVisibility(pageId)
 }
 
-export function unregisterBrowserGuestActivity(pageId: string): void {
-  webviews.delete(pageId)
+export function unregisterBrowserGuestActivity(
+  pageId: string,
+  expected?: Electron.WebviewTag
+): void {
+  if (!expected || webviews.get(pageId) === expected) {
+    webviews.delete(pageId)
+  }
 }
 
 /** The page is gone from the store, not just its guest. */
@@ -46,7 +51,14 @@ export function forgetBrowserGuestVisibility(pageId: string): void {
   visibility.delete(pageId)
 }
 
-export function setBrowserGuestVisible(pageId: string, visible: boolean): void {
+export function setBrowserGuestVisible(
+  pageId: string,
+  visible: boolean,
+  expected?: Electron.WebviewTag
+): void {
+  if (expected && webviews.get(pageId) !== expected) {
+    return
+  }
   if (visibility.get(pageId)?.visible === visible) {
     return
   }

@@ -60,7 +60,8 @@ export function snapshotBrowserClientPageInventoryList(
     retiring: Promise<void> | null
     reconciling: boolean
   }>,
-  failedPages: ReadonlyMap<string, BrowserClientHostedPageInventory>
+  failedPages: ReadonlyMap<string, BrowserClientHostedPageInventory>,
+  discarded: Iterable<{ inventory: BrowserClientHostedPageInventory; retiring: boolean }> = []
 ): readonly BrowserClientHostedPageInventory[] {
   const inventoryByPageId = new Map(creatingPages)
   for (const page of retainedPages) {
@@ -72,6 +73,12 @@ export function snapshotBrowserClientPageInventoryList(
         page.lifecycleClaim,
         page.retiring !== null || page.reconciling
       )
+    )
+  }
+  for (const page of discarded) {
+    inventoryByPageId.set(
+      page.inventory.browserPageId,
+      page.retiring ? { ...page.inventory, state: 'outcomeUnknown' } : page.inventory
     )
   }
   for (const page of failedPages.values()) {
@@ -148,7 +155,14 @@ export function prepareBrowserClientPageInventoryForAttach(
  * opened with rather than where they left it.
  */
 export function recordBrowserClientPagePublishedUrl(
-  pages: ReadonlyMap<string, { generation: number; inventory: BrowserClientHostedPageInventory }>,
+  pages: ReadonlyMap<
+    string,
+    {
+      generation: number
+      inventory: BrowserClientHostedPageInventory
+      metadataRevision: number
+    }
+  >,
   params: unknown
 ): void {
   const metadata = BrowserClientPageMetadataParams.safeParse(params)
@@ -156,9 +170,14 @@ export function recordBrowserClientPagePublishedUrl(
     return
   }
   const page = pages.get(metadata.data.browserPageId)
-  if (!page || page.generation !== metadata.data.pageHostGeneration) {
+  if (
+    !page ||
+    page.generation !== metadata.data.pageHostGeneration ||
+    page.metadataRevision >= metadata.data.revision
+  ) {
     return
   }
+  page.metadataRevision = metadata.data.revision
   page.inventory = updateBrowserClientPageInventoryCurrentUrl(page.inventory, metadata.data.url)
 }
 

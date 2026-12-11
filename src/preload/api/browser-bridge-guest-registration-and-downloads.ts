@@ -19,9 +19,11 @@ import type {
   BrowserPagePromptResponse,
   BrowserPagePromptResult
 } from '../../shared/browser-page-prompt'
-import type {
-  BrowserGuestIdleDiscardRequest,
-  BrowserGuestVisibilityReport
+import {
+  BROWSER_CLIENT_GUEST_READY_CHANNEL,
+  type BrowserClientGuestWakeRequest,
+  type BrowserGuestIdleDiscardRequest,
+  type BrowserGuestVisibilityReport
 } from '../../shared/browser-guest-discard-protection'
 import { readBrowserClientHostIdArgument } from '../../shared/browser-client-host-id-argument'
 import { browserClientPageRendererRequests } from '../preload-runtime-support'
@@ -62,6 +64,18 @@ export const browserGuestRegistrationAndDownloadsApi = {
   },
   refuseGuestIdleDiscard: (request: BrowserGuestIdleDiscardRequest): void =>
     ipcRenderer.send('browser:refuseGuestIdleDiscard', request),
+  discardClientGuest: (
+    environmentId: string,
+    request: BrowserGuestIdleDiscardRequest
+  ): Promise<boolean> => ipcRenderer.invoke('browser:discardClientGuest', environmentId, request),
+  wakeClientGuest: (request: BrowserClientGuestWakeRequest): Promise<boolean> =>
+    ipcRenderer.invoke('browser:wakeClientGuest', request),
+  onClientGuestReady: (callback: (browserPageId: string) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, browserPageId: string): void =>
+      callback(browserPageId)
+    ipcRenderer.on(BROWSER_CLIENT_GUEST_READY_CHANNEL, listener)
+    return () => ipcRenderer.removeListener(BROWSER_CLIENT_GUEST_READY_CHANNEL, listener)
+  },
   onWebAuthnAccountRequest: (
     callback: (request: BrowserWebAuthnAccountRequest) => void
   ): (() => void) => {

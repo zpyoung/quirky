@@ -18,6 +18,7 @@ export type BrowserClientPageRendererIdentity = Readonly<{
   partition: string
   browserPageId: string
   pageHostGeneration: number
+  priorMetadataRevision?: number
 }>
 
 export type BrowserClientPageRenderer = {

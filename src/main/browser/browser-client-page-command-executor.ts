@@ -14,6 +14,10 @@ import {
   type BrowserClientPageRendererIdentity
 } from './browser-client-page-cleanup'
 import { assertBrowserClientPageAdmission } from './browser-client-page-admission'
+import {
+  assertBrowserClientPageCommandNotAborted,
+  assertCurrentBrowserClientPageRenderer
+} from './browser-client-page-command-admission'
 import { createReservedBrowserClientPage } from './browser-client-page-creation'
 import { retireSupersededExecutionHostPages } from './browser-client-page-execution-host-supersession'
 import {
@@ -24,6 +28,13 @@ import {
 import { BrowserClientPageNavigationFence } from './browser-client-page-navigation-fence'
 import { executeBrowserClientPageReconciliationCommand } from './browser-client-page-reconciliation'
 import {
+  prepareDiscardedClientPageCommand,
+  saveDiscardedClientPage,
+  wakeDiscardedClientPage,
+  type DiscardedClientPage
+} from './browser-client-page-discarded'
+import type { BrowserClientPageSavedHistory } from './browser-client-page-saved-history'
+import {
   findBrowserClientPageByWebContentsId,
   retainedBrowserClientPageCookieJar,
   retireBrowserClientRetainedPage,
@@ -33,7 +44,8 @@ import {
 import {
   createBrowserClientPageInventory,
   recordBrowserClientPagePublishedUrl,
-  snapshotBrowserClientPageInventoryList
+  snapshotBrowserClientPageInventoryList,
+  updateBrowserClientPageInventoryCurrentUrl
 } from './browser-client-page-inventory'
 import {
   executeBrowserClientPageAutomationCommand,
@@ -51,6 +63,8 @@ export class BrowserClientPageCommandExecutor {
   private readonly pages = new Map<string, BrowserClientRetainedPage>()
   private readonly creatingPages = new Map<string, BrowserClientHostedPageInventory>()
   private readonly failedPages = new Map<string, BrowserClientHostedPageInventory>()
+  private readonly discardedPages = new Map<string, DiscardedClientPage>()
+  private readonly runningCommands = new Map<string, number>()
   private readonly failedCreateCleanups = new Map<
     string,
     { cleanup: () => Promise<void>; inFlight: Promise<void> | null }
@@ -84,18 +98,41 @@ export class BrowserClientPageCommandExecutor {
         errorCode: 'browser_client_page_executor_closed'
       }
     }
+    const { browserPageId } = event
+    this.runningCommands.set(browserPageId, (this.runningCommands.get(browserPageId) ?? 0) + 1)
     try {
       const value = await this.executeCommand(event, signal)
       return value === undefined ? { status: 'completed' } : { status: 'completed', value }
     } catch (error) {
       return browserClientPageCommandFailure(error, signal)
+    } finally {
+      const count = this.runningCommands.get(browserPageId)
+      if (count === 1) {
+        this.runningCommands.delete(browserPageId)
+      } else if (count !== undefined) {
+        this.runningCommands.set(browserPageId, count - 1)
+      }
     }
   }
 
-  private executeCommand(
+  private async executeCommand(
     event: BrowserClientHostCommandEvent,
     signal: AbortSignal
   ): Promise<unknown> {
+    assertBrowserClientPageCommandNotAborted(signal)
+    const discarded = this.discardedPages.get(event.browserPageId)
+    if (
+      discarded &&
+      (await prepareDiscardedClientPageCommand(
+        discarded,
+        event,
+        signal,
+        (page, next, reclaimSignal) => this.wakeDiscardedPage(page, next, reclaimSignal),
+        (id, generation) => this.retirePage(id, generation)
+      ))
+    ) {
+      return
+    }
     switch (event.command.type) {
       case 'switchProfile':
         return switchBrowserClientPageProfile({
@@ -109,7 +146,10 @@ export class BrowserClientPageCommandExecutor {
           },
           assertAvailable: () =>
             this.navigationFence.assertAvailable(this.closed || this.authorityTransitioning),
-          commit: (page) => publishBrowserClientRetainedPage(this.dependencies, this.pages, page),
+          commit: (page) => {
+            publishBrowserClientRetainedPage(this.dependencies, this.pages, page)
+            this.dependencies.onPageGuestReady?.(page.registration)
+          },
           cleanup: (page, releaseUploads) => this.cleanupPage(page, undefined, releaseUploads)
         })
       case 'createPage':
@@ -158,16 +198,123 @@ export class BrowserClientPageCommandExecutor {
     }
   }
 
+  discardIdlePage(
+    browserPageId: string,
+    webContentsId: number,
+    history: BrowserClientPageSavedHistory
+  ): boolean {
+    const page = this.pages.get(browserPageId)
+    if (
+      this.closed ||
+      this.authorityTransitioning ||
+      this.navigationFence.isFenced ||
+      this.runningCommands.has(browserPageId) ||
+      !this.dependencies.routeWebContents.restoreGuestHistory ||
+      !page ||
+      page.registration.webContentsId !== webContentsId ||
+      page.retiring ||
+      page.reconciling ||
+      page.inventory.state !== 'active' ||
+      !page.lifecycleClaim.isCurrent() ||
+      !page.renderer.isCurrent()
+    ) {
+      return false
+    }
+    const discarded = saveDiscardedClientPage(page, history, () =>
+      this.cleanupPage(page, undefined, false)
+    )
+    if (!discarded) {
+      return false
+    }
+    page.retiring = discarded.freeing
+    this.pages.delete(browserPageId)
+    this.discardedPages.set(browserPageId, discarded)
+    void discarded.freeing.catch(() => {
+      this.discardedPages.delete(browserPageId)
+      this.failedPages.set(browserPageId, { ...page.inventory, state: 'outcomeUnknown' })
+      this.dependencies.onPageUnavailable?.(browserPageId, page.generation)
+    })
+    return true
+  }
+
+  async wakeForRenderer(
+    browserPageId: string,
+    pageHostGeneration: number,
+    rendererId: number
+  ): Promise<boolean> {
+    if (this.closed || this.authorityTransitioning || this.navigationFence.isFenced) {
+      return false
+    }
+    const page = this.discardedPages.get(browserPageId)
+    if (
+      !page ||
+      page.generation !== pageHostGeneration ||
+      page.retiring ||
+      !page.rendererEpochCurrent
+    ) {
+      return false
+    }
+    const renderer = this.dependencies.selectRenderer()
+    assertCurrentBrowserClientPageRenderer(renderer)
+    if (renderer.rendererWebContentsId !== rendererId) {
+      return false
+    }
+    await this.wakeDiscardedPage(page)
+    return this.pages.get(browserPageId)?.renderer.rendererWebContentsId === rendererId
+  }
+
+  private wakeDiscardedPage(
+    discarded: DiscardedClientPage,
+    event = discarded.createEvent,
+    reclaimSignal?: AbortSignal
+  ): Promise<void> {
+    const { browserPageId } = event
+    return wakeDiscardedClientPage(
+      discarded,
+      event,
+      async (signal, priorMetadataRevision) => {
+        this.navigationFence.assertAvailable(this.closed || this.authorityTransitioning)
+        try {
+          await this.createReservedPage(
+            event,
+            signal,
+            { history: discarded.history, priorMetadataRevision },
+            (page) => {
+              const url = discarded.inventory.currentUrl
+              if (url) {
+                page.inventory = updateBrowserClientPageInventoryCurrentUrl(page.inventory, url)
+              }
+              this.discardedPages.delete(browserPageId)
+            }
+          )
+        } catch (error) {
+          if (isBrowserClientPageCleanupFailure(error)) {
+            this.discardedPages.delete(browserPageId)
+            this.failedPages.set(browserPageId, { ...discarded.inventory, state: 'outcomeUnknown' })
+          }
+          throw error
+        }
+      },
+      reclaimSignal
+    )
+  }
+
   hasPage(browserPageId: string, pageHostGeneration: number): boolean {
     return this.pages.get(browserPageId)?.generation === pageHostGeneration
   }
 
   hostsPage(browserPageId: string): boolean {
-    return !this.closed && this.pages.has(browserPageId)
+    return !this.closed && (this.pages.has(browserPageId) || this.discardedPages.has(browserPageId))
   }
 
   pageCookieJar(browserPageId: string): BrowserClientPageCookieJar | null {
-    return this.closed ? null : retainedBrowserClientPageCookieJar(this.pages.get(browserPageId))
+    if (this.closed || this.authorityTransitioning || this.navigationFence.isFenced) {
+      return null
+    }
+    const discarded = this.discardedPages.get(browserPageId)
+    return discarded && !discarded.retiring && discarded.rendererEpochCurrent
+      ? { partition: discarded.partition, browserProfileId: discarded.inventory.browserProfileId }
+      : retainedBrowserClientPageCookieJar(this.pages.get(browserPageId))
   }
 
   hasUnresolvedPage(browserPageId: string, pageHostGeneration: number): boolean {
@@ -181,7 +328,8 @@ export class BrowserClientPageCommandExecutor {
     return snapshotBrowserClientPageInventoryList(
       this.creatingPages,
       this.pages.values(),
-      this.failedPages
+      this.failedPages,
+      this.discardedPages.values()
     )
   }
 
@@ -205,6 +353,10 @@ export class BrowserClientPageCommandExecutor {
       throw new Error('browser_client_page_authority_transition_unavailable')
     }
     this.authorityTransitioning = true
+    for (const page of this.discardedPages.values()) {
+      page.rendererEpochCurrent = false
+      page.waking?.controller.abort()
+    }
     this.navigationFence.revoke(
       this.profileSwitches.withStagedPages(this.pages.values()),
       (claim) => this.dependencies.routeWebContents.revokeNavigation(claim)
@@ -219,7 +371,17 @@ export class BrowserClientPageCommandExecutor {
     this.authorityTransitioning = false
   }
 
-  retirePage(browserPageId: string, pageHostGeneration: number): Promise<boolean> {
+  async retirePage(browserPageId: string, pageHostGeneration: number): Promise<boolean> {
+    const discarded = this.discardedPages.get(browserPageId)
+    if (discarded?.generation === pageHostGeneration) {
+      discarded.retiring = true
+      discarded.waking?.controller.abort()
+      await discarded.waking?.promise.catch(() => undefined)
+      await discarded.freeing
+      this.discardedPages.delete(browserPageId)
+      await this.dependencies.uploadStaging?.releasePage(browserPageId)
+      return true
+    }
     return retireBrowserClientRetainedPage(
       this.pages,
       this.failedPages,
@@ -256,7 +418,7 @@ export class BrowserClientPageCommandExecutor {
       throw new BrowserClientPageCommandError('browser_client_page_command_invalid')
     }
     assertBrowserClientPageAdmission(
-      [this.pages, this.creatingPages, this.failedPages],
+      [this.pages, this.creatingPages, this.failedPages, this.discardedPages],
       this.maxPages,
       event.browserPageId
     )
@@ -276,26 +438,33 @@ export class BrowserClientPageCommandExecutor {
 
   private async createReservedPage(
     event: BrowserClientHostCommandEvent,
-    signal: AbortSignal
+    signal: AbortSignal,
+    restore?: { history: BrowserClientPageSavedHistory; priorMetadataRevision: number },
+    onPublish?: (page: BrowserClientRetainedPage) => void
   ): Promise<void> {
     await createReservedBrowserClientPage(
       {
         ...this.dependencies,
         ...this.authority,
         retireSupersededExecutionHostPages: (route) =>
-          retireSupersededExecutionHostPages(this.pages.values(), route, (id, generation) =>
-            this.retirePage(id, generation)
+          retireSupersededExecutionHostPages(
+            [...this.pages.values(), ...this.discardedPages.values()],
+            route,
+            (id, generation) => this.retirePage(id, generation)
           )
       },
       event,
       signal,
       () => this.navigationFence.assertAvailable(this.closed || this.authorityTransitioning),
       (page) => {
+        onPublish?.(page)
         publishBrowserClientRetainedPage(this.dependencies, this.pages, page)
+        this.dependencies.onPageGuestReady?.(page.registration)
       },
       (cleanup) => {
         this.failedCreateCleanups.set(event.browserPageId, { cleanup, inFlight: null })
-      }
+      },
+      restore
     )
   }
 
@@ -331,7 +500,13 @@ export class BrowserClientPageCommandExecutor {
     )
   }
 
-  private closePages(): Promise<void> {
+  private async closePages(): Promise<void> {
+    const suspended = [...this.discardedPages.values()]
+    for (const page of suspended) {
+      page.waking?.controller.abort()
+    }
+    await Promise.allSettled(suspended.map((page) => page.waking?.promise ?? page.freeing))
+    this.discardedPages.clear()
     return closeBrowserClientExecutorPages({
       profileSwitches: this.profileSwitches,
       creatingPages: this.creatingPages,

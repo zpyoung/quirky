@@ -48,6 +48,7 @@ export function useBrowserPageReloadActions({
     (ignoreCache: boolean) => {
       const webview = webviewRef.current
       if (!webview) {
+        retryGuestRecoveryRef.current()
         return
       }
       const result = reloadBrowserPageWebview(webview, { ignoreCache })
@@ -70,6 +71,9 @@ export function useBrowserPageReloadActions({
     (trigger: BrowserReloadTrigger) => {
       const webview = webviewRef.current
       if (!webview) {
+        if (resolveBrowserReloadIntent(trigger, reloadState) !== 'stop') {
+          retryGuestRecoveryRef.current()
+        }
         return
       }
       switch (resolveBrowserReloadIntent(trigger, reloadState)) {

@@ -40,6 +40,7 @@ import {
   reportBrowserRoutePageAvailabilityLoss
 } from './browser-route-page-availability'
 import type { BrowserRouteWebContentsRegistryDependencies } from './browser-route-webcontents-registry-dependencies'
+import type { BrowserClientPageSavedHistory } from './browser-client-page-saved-history'
 
 export class BrowserRouteWebContentsRegistry {
   private readonly maxGuests: number
@@ -190,6 +191,38 @@ export class BrowserRouteWebContentsRegistry {
       this.hasLivePageAuthority(state)
     )
     return navigateBrowserRouteGuest(registration, rawUrl, state, () => isCurrent)
+  }
+
+  async restoreGuestHistory(
+    claim: BrowserRouteGuestLifecycleClaim,
+    history: BrowserClientPageSavedHistory
+  ): Promise<boolean> {
+    const registration = claim.registration
+    const state = this.guests.get(registration.webContentsId)
+    if (
+      !state?.navigationGranted ||
+      state.guestAuthority !== claim.guestAuthority ||
+      !this.registrationMatchesGuest(state, registration) ||
+      !this.hasLivePageAuthority(state) ||
+      !isBlankRouteGuest(state.guest) ||
+      !history.entries.every((entry) => this.navigationAllowed(state, entry.url, false))
+    ) {
+      return false
+    }
+    try {
+      await state.guest.navigationHistory.restore(history)
+    } catch {
+      // Chromium can install the history before its first network load fails.
+      if (!claim.isCurrent() || state.guest.isDestroyed()) {
+        return false
+      }
+      const installed = state.guest.navigationHistory.getAllEntries()
+      return (
+        installed.length === history.entries.length &&
+        installed.every((entry, index) => entry.url === history.entries[index]?.url)
+      )
+    }
+    return claim.isCurrent()
   }
 
   beginGuestRetirement(claim: BrowserRouteGuestLifecycleClaim): Promise<void> | null {

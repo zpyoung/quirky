@@ -25,6 +25,11 @@ import {
   snapshotBrowserClientPageRendererMemoryProfile,
   type BrowserClientPageRendererMemoryProfile
 } from './browser-client-page-retained-memory-profile'
+import {
+  registerBrowserGuestActivity,
+  setBrowserGuestVisible,
+  unregisterBrowserGuestActivity
+} from './host-guest/browser-guest-activity'
 
 export type { BrowserClientPageVisibleAttachment } from './browser-client-page-visible-attachment'
 export type { BrowserClientPageRendererMemoryProfile } from './browser-client-page-retained-memory-profile'
@@ -195,7 +200,7 @@ export class BrowserClientPageRetainedRegistry {
       webview,
       status: 'attaching',
       webContentsId: null,
-      metadataRevision: 0,
+      metadataRevision: identity.priorMetadataRevision ?? 0,
       attachmentObserved: false,
       visibleAttachment: null,
       mount,
@@ -250,6 +255,9 @@ export class BrowserClientPageRetainedRegistry {
     page.releasePreparation()
     page.status = 'attached'
     page.webContentsId = webContentsId
+    const { browserPageId } = page.identity
+    setBrowserGuestVisible(browserPageId, false)
+    registerBrowserGuestActivity(browserPageId, page.webview)
     page.resolveMount({ webContentsId })
   }
 
@@ -303,6 +311,7 @@ export class BrowserClientPageRetainedRegistry {
     page.webview.removeEventListener('render-process-gone', page.onRendererGone)
     page.webview.removeEventListener('load-commit', page.onLoadCommit)
     page.visibleAttachment = null
+    unregisterBrowserGuestActivity(page.identity.browserPageId, page.webview)
     page.webview.remove()
     page.host.remove()
     this.pages.delete(page.key)

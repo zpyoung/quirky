@@ -13,10 +13,15 @@ import {
 } from '../../shared/browser-memory-saver'
 import type {
   BrowserGuestIdleDiscardRequest,
+  BrowserClientGuestWakeRequest,
   BrowserGuestVisibilityReport
 } from '../../shared/browser-guest-discard-protection'
 import type { GlobalSettings } from '../../shared/global-settings-types'
-import { isTrustedBrowserRenderer } from './browser-renderer-trust'
+import { isTrustedBrowserMainFrame, isTrustedBrowserRenderer } from './browser-renderer-trust'
+import {
+  discardPairedRuntimeBrowserClientGuest,
+  wakePairedRuntimeBrowserClientGuest
+} from '../browser/paired-runtime-browser-client-host-runtime'
 
 export type BrowserMemorySaverSettingsSource = {
   getSettings: () => BrowserMemorySaverGlobalSettings | undefined
@@ -88,6 +93,7 @@ export function syncBrowserMemorySaverPolicy(store: BrowserMemorySaverSettingsSo
 
 export function registerBrowserGuestDiscardHandlers(): void {
   const idleDiscard = getBrowserPageIdleDiscard()
+  const observedGuests = new WeakSet<Electron.WebContents>()
   ipcMain.removeAllListeners('browser:reportGuestVisibility')
   ipcMain.on('browser:reportGuestVisibility', (event, report: BrowserGuestVisibilityReport) => {
     if (
@@ -109,6 +115,11 @@ export function registerBrowserGuestDiscardHandlers(): void {
       return
     }
     setBrowserGuestSemanticVisibility(guest, report.visible)
+    if (!observedGuests.has(guest)) {
+      observedGuests.add(guest)
+      const { browserPageId, webContentsId } = report
+      guest.once('destroyed', () => idleDiscard.close(browserPageId, webContentsId))
+    }
     idleDiscard.report(report, event.sender.id, (request) => {
       if (!event.sender.isDestroyed()) {
         event.sender.send('browser:guestIdleDiscardDue', request)
@@ -126,4 +137,53 @@ export function registerBrowserGuestDiscardHandlers(): void {
       idleDiscard.refuse(request.browserPageId, request.webContentsId, request.policyToken)
     }
   })
+  ipcMain.removeHandler('browser:discardClientGuest')
+  ipcMain.handle(
+    'browser:discardClientGuest',
+    (event, environmentId: string, request: BrowserGuestIdleDiscardRequest) => {
+      if (
+        !isTrustedBrowserMainFrame(event) ||
+        typeof environmentId !== 'string' ||
+        typeof request?.browserPageId !== 'string' ||
+        request.visible !== false ||
+        !Number.isSafeInteger(request.webContentsId) ||
+        request.policyToken?.rendererId !== event.sender.id ||
+        request.policyToken.generation !== request.generation
+      ) {
+        return false
+      }
+      const guest = resolveRegisteredGuest(
+        request.browserPageId,
+        request.webContentsId,
+        event.sender.id
+      )
+      return (
+        guest !== null &&
+        idleDiscard.accept(request, () =>
+          discardPairedRuntimeBrowserClientGuest(environmentId, request.browserPageId, guest)
+        )
+      )
+    }
+  )
+  ipcMain.removeHandler('browser:wakeClientGuest')
+  ipcMain.handle(
+    'browser:wakeClientGuest',
+    async (event, request: BrowserClientGuestWakeRequest) => {
+      if (
+        !isTrustedBrowserMainFrame(event) ||
+        typeof request?.environmentId !== 'string' ||
+        typeof request.browserPageId !== 'string' ||
+        !Number.isSafeInteger(request.pageHostGeneration) ||
+        request.pageHostGeneration < 1
+      ) {
+        return false
+      }
+      return wakePairedRuntimeBrowserClientGuest(
+        request.environmentId,
+        request.browserPageId,
+        request.pageHostGeneration,
+        event.sender.id
+      )
+    }
+  )
 }

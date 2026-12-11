@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { useAppStore } from '../store'
+import { isClientHostedBrowserPageHandle } from '../store/slices/browser'
 import { onBrowserGuestPaintRetentionChange } from './browser-pane/host-guest/browser-guest-paint-retention'
 import {
   browserPageVetoesGuestEviction,
@@ -51,8 +52,17 @@ export function useTerminalBrowserRetention(controller: TerminalParkingFoundatio
         isBlocked: (pageId) =>
           browserPageVetoesGuestEviction(pageId) ||
           Boolean(useAppStore.getState().browserAudiblePageIds[pageId]),
-        discard: (pageId) => {
-          void destroyPersistentWebview(pageId)
+        discard: (request) => {
+          const handle =
+            useAppStore.getState().remoteBrowserPageHandlesByPageId[request.browserPageId]
+          if (handle) {
+            return (
+              isClientHostedBrowserPageHandle(handle) &&
+              (window.api.browser.discardClientGuest?.(handle.environmentId, request) ?? false)
+            )
+          }
+          void destroyPersistentWebview(request.browserPageId)
+          return true
         }
       }),
     []

@@ -138,6 +138,10 @@ async function reclaimPage(
       throw new BrowserClientPageCommandError('browser_client_page_reconciliation_authority_stale')
     }
     page.inventory = createReconciliationInventory(event, 'active', page.inventory.currentUrl)
+    page.metadataRevision = 0
+    if (page.createEvent.command.type === 'createPage') {
+      page.createEvent = reconciliationCreateEvent(event, page.createEvent.command.profile)
+    }
     page.reconciling = false
   } catch (error) {
     await failClosedRekeyedPage(context, page, error, previousRendererPage)
@@ -236,7 +240,8 @@ async function failClosedRekeyedPage(
 }
 
 function reconciliationCreateEvent(
-  event: BrowserClientHostCommandEvent
+  event: BrowserClientHostCommandEvent,
+  profile?: Extract<BrowserClientHostCommandEvent['command'], { type: 'createPage' }>['profile']
 ): BrowserClientHostCommandEvent {
   if (event.command.type !== 'reclaimPage' && event.command.type !== 'restorePage') {
     throw new BrowserClientPageCommandError('browser_client_page_command_invalid')
@@ -248,7 +253,9 @@ function reconciliationCreateEvent(
       browserProfileId: event.command.browserProfileId,
       ...(event.command.type === 'restorePage' && event.command.profile
         ? { profile: event.command.profile }
-        : {}),
+        : profile
+          ? { profile }
+          : {}),
       executionHostKey: event.command.executionHostKey,
       ...(event.command.workspaceId ? { workspaceId: event.command.workspaceId } : {})
     }

@@ -70,6 +70,21 @@ describe('useBrowserPageReloadActions', () => {
     expect(onUpdatePageStateRef.current).not.toHaveBeenCalled()
   })
 
+  it('retries waking an unavailable guest from its reload controls', () => {
+    const wake = vi.fn()
+    const view = renderHook(() =>
+      useBrowserPageReloadActions({
+        browserTab: createBrowserTab(),
+        webviewRef: { current: null },
+        retryGuestRecoveryRef: { current: wake },
+        onUpdatePageStateRef: { current: vi.fn() }
+      })
+    )
+    act(() => view.result.current.runReloadTrigger('button'))
+    act(() => view.result.current.reloadWebviewOrRecoverGuest(true))
+    expect(wake).toHaveBeenCalledTimes(2)
+  })
+
   it('navigates a restored page that never committed to its saved URL', () => {
     const webview = createWebview({
       getURL: vi.fn(() => ''),

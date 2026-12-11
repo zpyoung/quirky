@@ -67,6 +67,7 @@ export type BrowserClientPageCommandExecutorDependencies = BrowserClientPageAuth
     pageHostGeneration: number
     registration: BrowserClientRetainedPage['registration']
   }): Promise<void>
+  onPageGuestReady?(registration: BrowserClientRetainedPage['registration']): void
   onPageUnavailable?(browserPageId: string, pageHostGeneration: number): void
   // Why: remote-path uploads need the negotiated file channel; without both the command fails closed.
   fileChannel?: BrowserClientFileChannelTransport

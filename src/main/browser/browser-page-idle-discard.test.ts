@@ -142,4 +142,25 @@ describe('browser page idle discard', () => {
     expect(requests).toHaveLength(1)
     scheduler.dispose()
   })
+
+  it('does not free a guest whose visibility or native protection changed before the reply', () => {
+    let canFree = true
+    const { scheduler, requests, report } = setup({ canFree: () => canFree })
+    const free = vi.fn(() => true)
+    report(false, 1)
+    vi.advanceTimersByTime(4 * HOUR + 1_000)
+    report(true, 2)
+    expect(scheduler.accept(requests[0], free)).toBe(false)
+    report(false, 3)
+    vi.advanceTimersByTime(4 * HOUR + 1_000)
+    canFree = false
+    expect(scheduler.accept(requests[1], free)).toBe(false)
+    expect(free).not.toHaveBeenCalled()
+    canFree = true
+    vi.advanceTimersByTime(IDLE_DISCARD_RETRY_MS + 1_000)
+    expect(scheduler.accept(requests[2], free)).toBe(true)
+    expect(scheduler.accept(requests[2], free)).toBe(false)
+    expect(free).toHaveBeenCalledTimes(1)
+    scheduler.dispose()
+  })
 })

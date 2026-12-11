@@ -68,6 +68,8 @@ export const BrowserClientHostedPageInventory = z.object({
   browserProfileId: PageInventoryIdentity,
   executionHostKey: PageInventoryIdentity,
   state: z.enum(['active', 'outcomeUnknown']),
+  // A suspended client placement still owns its logical page; older hosts ignore this flag.
+  discarded: z.literal(true).optional(),
   currentUrl: z.string().max(BROWSER_CLIENT_HOST_PAGE_INVENTORY_URL_MAX_LENGTH).optional(),
   // Echoed back from the createPage command so a restarted runtime can rebuild the page record it
   // lost with its memory. Absent for pages placed by a runtime that predates the field.

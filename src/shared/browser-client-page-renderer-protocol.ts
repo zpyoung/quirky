@@ -12,7 +12,8 @@ export const BROWSER_CLIENT_PAGE_RENDERER_REPLY_CHANNEL = 'browser:clientPageRen
 export const BrowserClientPageRendererIdentity = z.object({
   partition: Partition,
   browserPageId: Identity,
-  pageHostGeneration: Generation
+  pageHostGeneration: Generation,
+  priorMetadataRevision: z.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional()
 })
 export type BrowserClientPageRendererIdentity = z.infer<typeof BrowserClientPageRendererIdentity>
 

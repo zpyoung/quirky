@@ -1,4 +1,11 @@
 export const BROWSER_GUEST_EDIT_REPORT_CHANNEL = 'browser:guestEditReport'
+export const BROWSER_CLIENT_GUEST_READY_CHANNEL = 'browser:clientGuestReady'
+
+export type BrowserClientGuestWakeRequest = {
+  environmentId: string
+  browserPageId: string
+  pageHostGeneration: number
+}
 
 export type BrowserGuestVisibilityReport = {
   browserPageId: string

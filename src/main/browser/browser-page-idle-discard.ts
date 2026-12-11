@@ -248,8 +248,27 @@ export function createBrowserPageIdleDiscard(sources: BrowserPageIdleDiscardSour
         schedule()
       }
     },
+    accept(request: BrowserGuestIdleDiscardRequest, commit: () => boolean): boolean {
+      const { browserPageId, webContentsId, policyToken } = request
+      const episode = matches(browserPageId, webContentsId, policyToken)
+      if (!episode || !policy.enabled || !sources.awake()) {
+        return false
+      }
+      if (!sources.canFree(browserPageId, webContentsId) || !commit()) {
+        settle(browserPageId, episode, true)
+        schedule()
+        return false
+      }
+      clearReplyTimer(browserPageId)
+      pages.delete(browserPageId)
+      schedule()
+      return true
+    },
     /** The page's guest is gone, whether it was freed or its tab closed. */
-    close(pageId: string): void {
+    close(pageId: string, guestId?: number): void {
+      if (guestId !== undefined && pages.get(pageId)?.guestId !== guestId) {
+        return
+      }
       clearReplyTimer(pageId)
       pages.delete(pageId)
       schedule()

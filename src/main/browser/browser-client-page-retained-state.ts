@@ -1,4 +1,7 @@
-import type { BrowserClientHostedPageInventory } from '../../shared/browser-client-host-protocol'
+import type {
+  BrowserClientHostedPageInventory,
+  BrowserClientHostCommandEvent
+} from '../../shared/browser-client-host-protocol'
 import type {
   BrowserClientPageNetworkRoute,
   BrowserClientPageRenderer
@@ -20,11 +23,15 @@ export type BrowserClientPageLifecycleRegistry = Pick<
   | 'beginGuestRetirement'
 > &
   Partial<Pick<BrowserRouteWebContentsRegistry, 'rekeyGuestLifecycle' | 'watchPageAvailability'>> &
-  Partial<Pick<BrowserRouteWebContentsRegistry, 'grantReconciledNavigation'>>
+  Partial<
+    Pick<BrowserRouteWebContentsRegistry, 'grantReconciledNavigation' | 'restoreGuestHistory'>
+  >
 
 export type BrowserClientRetainedPage = {
   generation: number
   inventory: BrowserClientHostedPageInventory
+  metadataRevision: number
+  createEvent: BrowserClientHostCommandEvent
   registration: BrowserRoutePageGuestIdentity
   lifecycleClaim: BrowserRouteGuestLifecycleClaim
   renderer: BrowserClientPageRenderer

@@ -1,7 +1,7 @@
 import { BROWSER_CLIENT_PROFILE_SWITCH_CAPABILITY } from '../../shared/browser-client-profile-switch-protocol'
 import { createHash } from 'node:crypto'
 import path from 'node:path'
-import { app } from 'electron'
+import { app, webContents } from 'electron'
 import {
   BROWSER_CLIENT_AUTOMATION_HOST_CAPABILITY,
   BROWSER_CLIENT_EXPECT_URL_HOST_CAPABILITY
@@ -53,6 +53,9 @@ import {
   browserRouteSessionRegistry,
   browserRouteWebContentsRegistry
 } from './browser-route-session-runtime'
+import { readBrowserClientPageSavedHistory } from './browser-client-page-saved-history'
+import { BROWSER_CLIENT_GUEST_READY_CHANNEL } from '../../shared/browser-guest-discard-protection'
+import { hasBrowserRouteGuestPopups } from './browser-route-guest-popup-ownership'
 
 export type ClientHostRouteIdentity = BrowserClientPageAuthorityIdentity & {
   quirkyProfileId: string
@@ -74,6 +77,7 @@ type ProductionBrowserClientHostStart = PairedRuntimeBrowserClientHostStart &
 let activeQuirkyProfileId: string | null = null
 /** Route identity of each live client host, for storage operations without a page. */
 const clientHostRouteIdentities = new Map<string, ClientHostRouteIdentity>()
+const pageExecutorsByEnvironment = new Map<string, BrowserClientPageCommandExecutor>()
 
 const browserClientHosts =
   new PairedRuntimeBrowserClientHostRegistry<ProductionBrowserClientHostStart>({
@@ -97,7 +101,12 @@ const browserClientHosts =
         (params) => executor?.recordPublishedPageUrl(params)
       )
       return new PairedRuntimeBrowserClientHostComposition({
-        onClosing: routes.release,
+        onClosing: () => {
+          if (pageExecutorsByEnvironment.get(input.environmentId) === executor) {
+            pageExecutorsByEnvironment.delete(input.environmentId)
+          }
+          routes.release()
+        },
         initialInput: input,
         createRoutes: (next, authority) =>
           createNetworkRoutes(next.connection, authority, next.storageScope, input.environmentId),
@@ -119,11 +128,18 @@ const browserClientHosts =
             uploadStaging,
             claimRelayedDownload: (webContentsId, pairedTransferId) =>
               browserManager.claimNextDownload(webContentsId, { pairedTransferId }),
+            onPageGuestReady: ({ browserPageId, rendererWebContentsId }) => {
+              const renderer = webContents.fromId(rendererWebContentsId)
+              if (renderer && !renderer.isDestroyed()) {
+                renderer.send(BROWSER_CLIENT_GUEST_READY_CHANNEL, browserPageId)
+              }
+            },
             onPageUnavailable: (browserPageId, generation) =>
               whenBrowserClientPageRendererAvailable(() =>
                 onPageUnavailable(browserPageId, generation)
               )
           })
+          pageExecutorsByEnvironment.set(input.environmentId, executor)
           return executor
         },
         createHost: (
@@ -236,6 +252,36 @@ export function pairedRuntimeBrowserClientHostsPage(
   browserPageId: string
 ): boolean {
   return browserClientHosts.hostsPage(environmentId, browserPageId)
+}
+
+export function discardPairedRuntimeBrowserClientGuest(
+  environmentId: string,
+  browserPageId: string,
+  guest: Electron.WebContents
+): boolean {
+  const executor = pageExecutorsByEnvironment.get(environmentId)
+  if (
+    executor?.findPageByWebContentsId(guest.id)?.browserPageId !== browserPageId ||
+    browserManager.hasPendingPageDownloads(browserPageId, guest.id) ||
+    hasBrowserRouteGuestPopups(guest.id)
+  ) {
+    return false
+  }
+  const history = readBrowserClientPageSavedHistory(guest)
+  return history !== null && executor.discardIdlePage(browserPageId, guest.id, history)
+}
+
+export async function wakePairedRuntimeBrowserClientGuest(
+  environmentId: string,
+  browserPageId: string,
+  pageHostGeneration: number,
+  rendererId: number
+): Promise<boolean> {
+  return (
+    (await pageExecutorsByEnvironment
+      .get(environmentId)
+      ?.wakeForRenderer(browserPageId, pageHostGeneration, rendererId)) ?? false
+  )
 }
 
 export function closePairedRuntimeBrowserClientHostEnvironment(

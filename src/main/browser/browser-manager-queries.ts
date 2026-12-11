@@ -27,6 +27,18 @@ export abstract class BrowserManagerQueries extends BrowserManagerRegistration {
     return this.tabIdByWebContentsId.get(webContentsId) ?? null
   }
 
+  hasPendingPageDownloads(browserPageId: string, guestWebContentsId: number): boolean {
+    if (this.pendingDownloadIdsByGuestId.get(guestWebContentsId)?.length) {
+      return true
+    }
+    for (const download of this.downloadsById.values()) {
+      if (download.browserTabId === browserPageId && !download.terminalEvent) {
+        return true
+      }
+    }
+    return false
+  }
+
   /** The page a guest belongs to, following popups back to the page that opened them. */
   getOwningTabIdForGuestWebContentsId(guestWebContentsId: number): string | null {
     return this.resolveBrowserTabIdForGuestWebContentsId(guestWebContentsId)

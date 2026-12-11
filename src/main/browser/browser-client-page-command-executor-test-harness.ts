@@ -127,6 +127,15 @@ export function createHarness(options: { maxPages?: number } = {}) {
         order.push('navigate-guest')
         return true
       }),
+      restoreGuestHistory: vi.fn(
+        async (
+          _claim: BrowserRouteGuestLifecycleClaim,
+          _history: { entries: Electron.NavigationEntry[]; index: number }
+        ) => {
+          order.push('restore-guest')
+          return true
+        }
+      ),
       beginGuestRetirement: vi.fn(() => {
         order.push('retire-guest')
         return Promise.resolve()

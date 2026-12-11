@@ -28,7 +28,7 @@ const inventory = (
 const tracked = (
   entry: BrowserClientHostedPageInventory = inventory(),
   generation = PAGE_HOST_GENERATION
-) => new Map([[entry.browserPageId, { generation, inventory: entry }]])
+) => new Map([[entry.browserPageId, { generation, inventory: entry, metadataRevision: 0 }]])
 
 const metadata = (overrides: Partial<BrowserClientPageMetadataParams> = {}) => ({
   browserHostClientId: HOST_CLIENT_ID,
@@ -50,6 +50,16 @@ describe('recordBrowserClientPagePublishedUrl', () => {
 
     recordBrowserClientPagePublishedUrl(pages, metadata())
 
+    expect(pages.get(PAGE_ID)?.inventory.currentUrl).toBe('https://remote.example/after-navigation')
+  })
+
+  it('does not replace the remembered destination with an older same-generation report', () => {
+    const pages = tracked()
+    recordBrowserClientPagePublishedUrl(pages, metadata({ revision: 4 }))
+    recordBrowserClientPagePublishedUrl(
+      pages,
+      metadata({ revision: 3, url: 'https://older.example' })
+    )
     expect(pages.get(PAGE_ID)?.inventory.currentUrl).toBe('https://remote.example/after-navigation')
   })
 

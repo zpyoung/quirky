@@ -63,6 +63,8 @@ import {
 } from '../../../../shared/browser-viewport-presets'
 import { BrowserDevToolsDock } from './devtools-dock/BrowserDevToolsDock'
 import { useBrowserDevToolsDockPageFlex } from './devtools-dock/browser-devtools-docked-pages'
+import { setBrowserGuestVisible } from './host-guest/browser-guest-activity'
+import { useClientHostedGuestRecovery } from './use-client-hosted-guest-recovery'
 
 export function ClientHostedBrowserPagePane({
   browserTab,
@@ -104,19 +106,19 @@ export function ClientHostedBrowserPagePane({
     environmentId: runtimeEnvironmentId,
     placementPending: placement === null
   })
-  // Why: a client-hosted guest is created by main's host runtime, so there is no local guest to
-  // recreate — a lost one is page unavailability, whose panel offers the reopen-on-server escape.
-  const retryGuestRecoveryRef = useRef<() => void>(() => {})
   useLayoutEffect(() => {
     browserTabUrlRef.current = browserTab.url
     onUpdatePageStateRef.current = onUpdatePageState
     isActiveRef.current = isActive
-    retryGuestRecoveryRef.current = () => {
-      onUpdatePageState(browserTab.id, { loading: false })
-      setAttachmentError('browser_client_page_guest_unavailable')
-    }
-  }, [browserTab.id, browserTab.url, isActive, onUpdatePageState])
-
+  }, [browserTab.url, isActive, onUpdatePageState])
+  const { retryGuestRecoveryRef, attachAttempt, wakingGuest } = useClientHostedGuestRecovery({
+    browserPageId: browserTab.id,
+    environmentId: runtimeEnvironmentId,
+    pageHostGeneration,
+    isActiveRef,
+    onUpdatePageStateRef,
+    setAttachmentError
+  })
   const guestFocus = useWebviewGuestFocus(webviewRef)
   const shortcutOwner = { browserTabId: browserTab.id, workspaceId, isActive, chromeShortcutScope }
   const { startAddressBarFocusGrab } = useBrowserPageChromeFocus({
@@ -257,6 +259,13 @@ export function ClientHostedBrowserPagePane({
         viewport
       )
     } catch (error) {
+      if (
+        error instanceof Error &&
+        error.message === 'browser_client_page_renderer_visible_page_unavailable'
+      ) {
+        retryGuestRecoveryRef.current()
+        return
+      }
       setAttachmentError(error instanceof Error ? error.message : 'browser_client_page_unavailable')
       return
     }
@@ -300,6 +309,7 @@ export function ClientHostedBrowserPagePane({
     let hasCommittedNavigation =
       !isBlankBrowserUrl(attachedMetadata.url) && !isChromiumErrorPage(attachedMetadata.url)
     webviewRef.current = webview
+    setBrowserGuestVisible(browserTab.id, isActiveRef.current, webview)
     applyGuestViewport(false)
     setAttachmentError(null)
     const unbindAnnotationDocument = bindAnnotationGuest(webview, attachedMetadata.url)
@@ -458,6 +468,7 @@ export function ClientHostedBrowserPagePane({
       unbindAnnotationDocument()
       guestLoss.dispose()
       publisher.dispose()
+      setBrowserGuestVisible(browserTab.id, false, webview)
       forgetBrowserClientPageMetadataReports(browserTab.id)
       attachment.detach()
     }
@@ -479,6 +490,9 @@ export function ClientHostedBrowserPagePane({
     }
     return cleanupGuest
   }, [
+    attachAttempt,
+    retryGuestRecoveryRef,
+    isActive,
     browserTab.id,
     browserHostClientId,
     browserHostGeneration,
@@ -490,7 +504,8 @@ export function ClientHostedBrowserPagePane({
 
   // Why the unrecovered case reads not-loading: nothing is coming, and a loading cue nobody
   // will ever stop is the one state this pane must not sit in.
-  const loading = !restoredPageUnrecovered && (placement === null || browserTab.loading)
+  const loading =
+    !restoredPageUnrecovered && (wakingGuest || placement === null || browserTab.loading)
 
   return (
     <div

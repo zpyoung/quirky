@@ -1,16 +1,17 @@
 import type { BrowserGuestIdleDiscardRequest } from '../../../../../shared/browser-guest-discard-protection'
 import {
   getBrowserGuestVisibility,
+  reportBrowserGuestVisibility,
   reportAllBrowserGuestVisibility
 } from './browser-guest-activity'
 
 /** Main owns the deadlines; the pane makes the last synchronous visibility and veto check before freeing. */
 export function installBrowserGuestPageRetention(args: {
   isBlocked: (pageId: string) => boolean
-  discard: (pageId: string) => void
+  discard: (request: BrowserGuestIdleDiscardRequest) => boolean | Promise<boolean>
 }): () => void {
   const remove = window.api?.browser?.onGuestIdleDiscardDue?.(
-    (request: BrowserGuestIdleDiscardRequest) => {
+    async (request: BrowserGuestIdleDiscardRequest) => {
       let discarded = false
       try {
         const entry = getBrowserGuestVisibility(request.browserPageId)
@@ -21,8 +22,7 @@ export function installBrowserGuestPageRetention(args: {
           entry.webview.getWebContentsId() === request.webContentsId &&
           !args.isBlocked(request.browserPageId)
         ) {
-          args.discard(request.browserPageId)
-          discarded = true
+          discarded = await args.discard(request)
         }
       } catch {
         // An unreadable or detached guest consumes this attempt.
@@ -33,7 +33,10 @@ export function installBrowserGuestPageRetention(args: {
       }
     }
   )
-  // Main may have restarted its books; replay what each pane decided.
+  const removeClientReady = window.api?.browser?.onClientGuestReady?.(reportBrowserGuestVisibility)
   reportAllBrowserGuestVisibility()
-  return remove ?? (() => {})
+  return () => {
+    remove?.()
+    removeClientReady?.()
+  }
 }
