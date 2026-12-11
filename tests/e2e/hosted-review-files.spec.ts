@@ -91,6 +91,7 @@ async function installHostedReviewFixture(app: ElectronApplication) {
                 modified: 'export const pipeline = 2\n'
               })
             case 'github.prChecks':
+            case 'github.listAssignableUsers':
               return ok([])
             case 'github.viewer':
               return ok({ login: 'e2e', avatarUrl: '' })
