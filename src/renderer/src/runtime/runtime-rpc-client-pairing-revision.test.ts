@@ -124,7 +124,12 @@ it('never returns a replacement paired host’s bytes for an in-flight folder at
         request.expectedEnvironmentPairingRevision !== active.pairingRevision ||
         request.expectedEnvironmentRuntimeId !== active.runtimeId
       ) {
-        callbacks.onError({ code: 'unavailable', message: 'Paired host changed' })
+        callbacks.onResponse({
+          id: method,
+          ok: false,
+          error: { code: 'unavailable', message: 'Paired host changed' },
+          _meta: { runtimeId: active.runtimeId }
+        })
         return
       }
       const meta = { runtimeId: active.runtimeId }
