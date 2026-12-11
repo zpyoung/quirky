@@ -27,6 +27,7 @@ describe('settledSortEpoch', () => {
   })
 
   it('settles a bump only after the settle window, with no component mounted', () => {
+    vi.setSystemTime(10_000)
     useAppStore.setState({ sortBy: 'smart' })
     bump()
     expect(settled()).toBe(false)
@@ -34,6 +35,7 @@ describe('settledSortEpoch', () => {
     expect(settled()).toBe(false)
     vi.advanceTimersByTime(1)
     expect(settled()).toBe(true)
+    expect(useAppStore.getState().settledSortAtMs).toBe(10_000 + SORT_SETTLE_MS)
     expect(vi.getTimerCount()).toBe(0)
   })
 

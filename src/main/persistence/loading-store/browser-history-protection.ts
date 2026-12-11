@@ -17,18 +17,18 @@ export function protectWorkspaceSessionHistory(
     const sealed = encrypt(SLOT, '', true)
     return sealed ? { ...session, importedBrowserHistory: sealed } : session
   }
-  const local: BrowserHistoryEntry[] = []
+  const browserUrlHistory: BrowserHistoryEntry[] = []
   const imported: BrowserHistoryEntry[] = []
   for (const entry of all) {
     if (entry.imported) {
       imported.push(entry)
     } else {
-      local.push(entry)
+      browserUrlHistory.push(entry)
     }
   }
   return {
     ...session,
-    browserUrlHistory: local,
+    browserUrlHistory,
     importedBrowserHistory: encrypt(SLOT, JSON.stringify(imported), true) || undefined
   }
 }
