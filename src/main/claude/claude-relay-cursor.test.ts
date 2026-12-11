@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { DaemonClient } from '../daemon/client'
 import { createDaemonFileLog } from '../daemon/daemon-file-log'
+import { getDaemonEntryPath } from '../daemon/daemon-launch-paths'
 import { DaemonServer } from '../daemon/daemon-server'
 import { PROTOCOL_VERSION } from '../daemon/types'
 import type { StructuredAgentSessionSinkBarrier } from '../native-chat/agent-session-wire/structured-agent-session-event-sink'
@@ -19,6 +20,7 @@ import {
 } from './claude-stream-json-connection'
 
 const SESSION_ID = '5348c19f-6a54-4c2e-9c68-9c2b1a3d4e5f'
+const FIXTURE_VERSION = '2026.1210.5'
 const CANARY_NAME = 'QUIRKY_TEST_RELAY_SPAWN_MARKER'
 const CANARY_VALUE = 'synthetic-marker-for-claude-relay-test'
 const dup = { type: 'system', subtype: 'fixture', text: 'same γ' }
@@ -37,7 +39,7 @@ vi.mock('../../shared/app-environment', () => ({
   getAppEnvironment: () => ({
     getPath: () => profile,
     getAppPath: () => profile,
-    getVersion: () => '2026.1210.5'
+    getVersion: () => FIXTURE_VERSION
   })
 }))
 afterEach(async () => {
@@ -61,6 +63,8 @@ async function fixture(frames: unknown[] | ((configDir: string) => unknown[])) {
   const log = createDaemonFileLog(logPath)
   const server = new DaemonServer({
     socketPath,
+    appVersion: FIXTURE_VERSION,
+    entryPath: getDaemonEntryPath(),
     tokenPath,
     log,
     spawnSubprocess: () => {
@@ -125,8 +129,14 @@ async function fixture(frames: unknown[] | ((configDir: string) => unknown[])) {
     }
     const channel = await connect()
     const spawned = await channel.spawn(providerRelaySpawnSpec(spec, env), 'claude-cursor-fixture')
-    if (!('relayId' in spawned) || spawned.daemonInstance !== channel.daemonInstance) {
-      throw new Error('The inert Claude child did not start in the expected daemon')
+    if ('refused' in spawned) {
+      throw new Error(`Inert relay launch refused: ${spawned.refused}`)
+    }
+    if ('spawnError' in spawned) {
+      throw new Error('Could not start the inert relay child')
+    }
+    if (spawned.daemonInstance !== channel.daemonInstance) {
+      throw new Error('Inert relay launch came from a different daemon')
     }
     const { relayId, pid } = spawned
     return { channel, relayId, pid, fromSeq: 0, reattaching: false }
@@ -269,7 +279,10 @@ it('replays a failed handler and repeated duplicates until a restarted reader du
 }, 20_000)
 
 it.each([
-  ['well-shaped', { type: 'transcript_mirror', filePath: '/inert.jsonl', entries: [] }],
+  [
+    'well-shaped',
+    { type: 'transcript_mirror', filePath: '/inert.jsonl', entries: [{ type: 'summary' }] }
+  ],
   ['malformed', { type: 'transcript_mirror' }]
 ])(
   'does not take a %s mirror or skip over it on restart',
