@@ -10,6 +10,13 @@
         "tests/e2e/floating-workspace-pane-height.spec.ts"
       ],
       "artifacts": ["app-rail-screenshots", "appearance-screenshots"]
+    },
+    {
+      "id": "avatar-rule-coverage",
+      "sourceSha": "e2ff9fb48019da45e67590dda9467e657db4ab0d",
+      "runId": 48849036328,
+      "specs": ["tests/e2e/avatar-rule-coverage.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }
