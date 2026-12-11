@@ -1,7 +1,8 @@
 import { EventEmitter } from 'node:events'
-import { mkdtempSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BrowserSessionProfile } from '../../shared/browser-workspace-types'
 
@@ -14,7 +15,11 @@ const mocks = vi.hoisted(() => ({
   isRemoteCliDrivenGuest: vi.fn((_webContentsId?: number) => false),
   requestExternalAppLaunch: vi.fn(),
   notifyPermissionDenied: vi.fn(),
-  resolvePagePromptTarget: vi.fn()
+  resolvePagePromptTarget: vi.fn(),
+  getRendererContextForGuest: vi.fn(),
+  getGuestWebContentsId: vi.fn(),
+  hasSystemMediaAccess: vi.fn(() => false),
+  requestSystemMediaAccess: vi.fn(async () => false)
 }))
 
 type WillDownloadListener = (
@@ -86,15 +91,17 @@ vi.mock('./browser-manager', () => ({
     removeCertificateRequestGuard: vi.fn(),
     notifyPermissionDenied: mocks.notifyPermissionDenied,
     requestExternalAppLaunch: mocks.requestExternalAppLaunch,
-    resolvePagePromptTarget: mocks.resolvePagePromptTarget
+    resolvePagePromptTarget: mocks.resolvePagePromptTarget,
+    getRendererContextForGuest: mocks.getRendererContextForGuest,
+    getGuestWebContentsId: mocks.getGuestWebContentsId
   }
 }))
 vi.mock('./doc-preview-download-block-notice', () => ({
   noticeDocPreviewDownloadBlocked: mocks.noticeDocPreviewDownloadBlocked
 }))
 vi.mock('./browser-media-access', () => ({
-  hasSystemMediaAccess: () => false,
-  requestSystemMediaAccess: async () => false
+  hasSystemMediaAccess: mocks.hasSystemMediaAccess,
+  requestSystemMediaAccess: mocks.requestSystemMediaAccess
 }))
 vi.mock('./browser-session-ua', () => ({
   installBrowserSessionUserAgentPolicy: vi.fn(() => vi.fn())
@@ -212,6 +219,213 @@ describe('partition download policy', () => {
 })
 
 describe('partition permission policy', () => {
+  it('keeps file permission answers in the exact admitted document, never the profile', async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'quirky-file-document-permissions-'))
+    try {
+      const path = join(directory, 'empty.html')
+      const siblingPath = join(directory, 'other.html')
+      writeFileSync(path, '')
+      writeFileSync(siblingPath, '')
+      const url = pathToFileURL(path).href
+      const siblingUrl = pathToFileURL(siblingPath).href
+      // Use the same singleton instances as the installer after this suite's vi.resetModules().
+      const store = await import('./browser-site-permission-store')
+      const { respondToBrowserPagePrompt } = await import('./browser-page-prompts')
+      const { sessionBrowserSitePermissions } = await import('./browser-site-permission-prompt')
+      const profile = profileFor('persist:file-desktop')
+      const paired = { ...profile, partition: 'persist:file-paired' }
+      const bytes = JSON.stringify({
+        version: 1,
+        profiles: { [profile.id]: { 'file://': { camera: 'allow' }, [url]: { camera: 'allow' } } }
+      })
+      const storePath = join(directory, store.BROWSER_SITE_PERMISSIONS_FILE_NAME)
+      writeFileSync(storePath, bytes)
+      store.configureBrowserSitePermissionStore(directory)
+      sessionBrowserSitePermissions(paired.partition).set('file://', ['camera'], 'allow')
+      const install = await loadInstaller()
+      install(profile)
+      install(paired, { sitePermissions: 'session' })
+      const desktopSession = sessionsByPartition.get(profile.partition)
+      const pairedSession = sessionsByPartition.get(paired.partition)
+      if (!desktopSession || !pairedSession) {
+        throw new Error('Expected both permission handler sessions')
+      }
+      const frame = (frameUrl: string, frameToken: string, origin = 'file://') => ({
+        url: frameUrl,
+        frameToken,
+        origin,
+        detached: false,
+        isDestroyed: () => false
+      })
+      const makeRenderer = (id: number) =>
+        Object.assign(new EventEmitter(), {
+          id,
+          isDestroyed: () => false,
+          mainFrame: frame('about:blank', `renderer-${id}`, 'null'),
+          send: vi.fn()
+        })
+      const renderer = makeRenderer(10)
+      const otherRenderer = makeRenderer(11)
+      const tab = (id: number, frameUrl: string, session = desktopSession) =>
+        Object.assign(new EventEmitter(), {
+          id,
+          isDestroyed: () => false,
+          mainFrame: frame(frameUrl, `guest-${id}`),
+          hostWebContents: renderer,
+          session,
+          getURL(): string {
+            return this.mainFrame.url
+          }
+        })
+      const guest = tab(31, url)
+      const sibling = tab(32, siblingUrl)
+      const replacement = tab(33, url)
+      const pairedGuest = tab(34, url, pairedSession)
+      const pages = new Map(
+        [guest, sibling, pairedGuest].map((contents) => [contents.id, contents.id])
+      )
+      mocks.getRendererContextForGuest.mockImplementation((id: number) => {
+        const page = id === replacement.id ? guest.id : id
+        return pages.has(page)
+          ? {
+              browserPageId: `page-${page}`,
+              renderer: id === guest.id ? guest.hostWebContents : renderer
+            }
+          : null
+      })
+      mocks.getGuestWebContentsId.mockImplementation((pageId: string) =>
+        pages.get(Number(pageId.slice(5)))
+      )
+      mocks.hasSystemMediaAccess.mockReturnValue(true)
+      mocks.requestSystemMediaAccess.mockResolvedValue(true)
+      const prompts = () =>
+        renderer.send.mock.calls.filter(([channel]) => channel === 'browser:page-prompt-requested')
+      const answer = (reply: 'allow' | 'block') =>
+        respondToBrowserPagePrompt(
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the prompt only uses the fixture's id, lifecycle, and send.
+          renderer as unknown as Electron.WebContents,
+          { requestId: prompts().at(-1)?.[1].requestId, answer: reply }
+        )
+      const check = (
+        contents: typeof guest | null,
+        extra: Partial<Electron.PermissionCheckHandlerHandlerDetails> = {},
+        session = desktopSession
+      ): boolean =>
+        session.setPermissionCheckHandler.mock.calls[0][0](contents, 'media', 'file:///', {
+          requestingUrl: contents?.getURL() ?? url,
+          embeddingOrigin: 'file:///',
+          isMainFrame: true,
+          mediaType: 'video',
+          ...extra
+        })
+      const request = (
+        contents: typeof guest,
+        extra: Record<string, unknown> = {},
+        session = desktopSession
+      ): Promise<boolean> => {
+        const { promise, resolve } = Promise.withResolvers<boolean>()
+        session.setPermissionRequestHandler.mock.calls[0][0](contents, 'media', resolve, {
+          requestingUrl: contents.getURL(),
+          isMainFrame: true,
+          securityOrigin: 'file:///',
+          mediaTypes: ['video'],
+          ...extra
+        })
+        return promise
+      }
+
+      expect(check(guest)).toBe(false)
+      expect(check(pairedGuest, {}, pairedSession)).toBe(false)
+      const first = request(guest)
+      expect(prompts()).toMatchObject([
+        [
+          'browser:page-prompt-requested',
+          {
+            browserPageId: 'page-31',
+            details: { origin: 'file://', permissions: ['camera'] }
+          }
+        ]
+      ])
+      expect(check(guest)).toBe(false)
+      await answer('allow')
+      await expect(first).resolves.toBe(true)
+      expect(check(guest)).toBe(true)
+      await expect(request(guest)).resolves.toBe(true)
+      expect(prompts()).toHaveLength(1)
+
+      expect(check(null)).toBe(false)
+      expect(check(guest, { isMainFrame: false })).toBe(false)
+      expect(check(guest, { isMainFrame: undefined })).toBe(false)
+      expect(check(guest, { requestingUrl: undefined })).toBe(false)
+      expect(check(guest, { mediaType: 'unknown' })).toBe(false)
+      expect(check(guest, { mediaType: undefined })).toBe(false)
+      expect(check(guest, { mediaType: 'audio' })).toBe(false)
+      expect(check(guest, { requestingUrl: siblingUrl })).toBe(false)
+      expect(check(guest, { embeddingOrigin: 'https://unrelated.test/' })).toBe(false)
+      await expect(request(guest, { mediaTypes: undefined })).resolves.toBe(false)
+      await expect(request(guest, { mediaTypes: ['video', 'unknown'] })).resolves.toBe(false)
+      await expect(request(guest, { isMainFrame: false })).resolves.toBe(false)
+      await expect(request(guest, { requestingUrl: siblingUrl })).resolves.toBe(false)
+      await expect(request(replacement)).resolves.toBe(false)
+      expect(prompts()).toHaveLength(1)
+
+      guest.mainFrame.url = `${url}#heading`
+      guest.emit('did-start-navigation', { isMainFrame: true, isSameDocument: true })
+      expect(check(guest)).toBe(true)
+
+      expect(check(sibling)).toBe(false)
+      const newFile = request(sibling)
+      expect(prompts().at(-1)?.[1].browserPageId).toBe('page-32')
+      await answer('block')
+      await expect(newFile).resolves.toBe(false)
+      await expect(request(sibling)).resolves.toBe(false)
+
+      expect(check(pairedGuest, {}, pairedSession)).toBe(false)
+      expect(check(guest, {}, pairedSession)).toBe(false)
+      const newProfile = request(pairedGuest, {}, pairedSession)
+      expect(prompts().at(-1)?.[1].browserPageId).toBe('page-34')
+      await answer('allow')
+      await expect(newProfile).resolves.toBe(true)
+      expect(check(pairedGuest, {}, pairedSession)).toBe(true)
+
+      guest.hostWebContents = otherRenderer
+      expect(check(guest)).toBe(false)
+      guest.hostWebContents = renderer
+      expect(check(guest)).toBe(false)
+      pages.set(guest.id, replacement.id)
+      expect(check(guest)).toBe(false)
+      expect(check(replacement)).toBe(false)
+
+      const system = Promise.withResolvers<boolean>()
+      mocks.requestSystemMediaAccess.mockReturnValueOnce(system.promise)
+      mocks.requestSystemMediaAccess.mockClear()
+      const inFlight = request(pairedGuest, {}, pairedSession)
+      await Promise.resolve()
+      expect(mocks.requestSystemMediaAccess).toHaveBeenCalledOnce()
+      pairedGuest.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false })
+      system.resolve(true)
+      await expect(inFlight).resolves.toBe(false)
+      pairedGuest.mainFrame.frameToken = 'reloaded'
+      pairedGuest.emit('did-navigate')
+      expect(check(pairedGuest, {}, pairedSession)).toBe(false)
+      const reloaded = request(pairedGuest, {}, pairedSession)
+      expect(prompts()).toHaveLength(4)
+      await answer('allow')
+      await expect(reloaded).resolves.toBe(true)
+
+      expect(readFileSync(storePath, 'utf8')).toBe(bytes)
+      for (const contents of [guest, sibling, replacement, pairedGuest]) {
+        contents.emit('destroyed')
+      }
+    } finally {
+      mocks.hasSystemMediaAccess.mockReset()
+      mocks.requestSystemMediaAccess.mockReset()
+      mocks.getRendererContextForGuest.mockReset()
+      mocks.getGuestWebContentsId.mockReset()
+      rmSync(directory, { recursive: true, force: true })
+    }
+  })
+
   it('denies clipboard reads only to pages an SSH host has driven (#29145)', async () => {
     mocks.isRemoteCliDrivenGuest.mockImplementation((id?: number) => id === 7)
     const install = await loadInstaller()

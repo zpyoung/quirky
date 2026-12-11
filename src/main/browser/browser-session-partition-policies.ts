@@ -11,6 +11,10 @@ import {
 import { hasSystemMediaAccess, requestSystemMediaAccess } from './browser-media-access'
 import { isAutoGrantedBrowserSessionPermission } from './browser-session-permission-policy'
 import {
+  captureBrowserFilePermissionDocument,
+  isBrowserFilePermissionUrl
+} from './browser-file-document-permissions'
+import {
   answerBrowserLocalNetworkCheck,
   browserSitePermissionRequestingOrigin,
   browserSitePermissionsFor,
@@ -150,6 +154,11 @@ const handleRestrictedFileSystemAccess: RestrictedFileSystemAccessListener = (
   }
 }
 
+// Electron supplies a GURL in native checks and a serialized origin in frame properties.
+function isLocalFileOrigin(origin: string): boolean {
+  return origin === 'file:///' || origin === 'file://'
+}
+
 function resolvePermissionNoticeUrl(
   webContents: Electron.WebContents,
   details: Electron.PermissionRequest | undefined
@@ -231,9 +240,25 @@ export async function installBrowserSessionPartitionPolicies(
       (options.clipboardRead === false || isRemoteCliDrivenGuest(webContentsId))
     const siteMemory =
       options.sitePermissions === 'session'
-        ? sessionBrowserSitePermissions(partition)
+        ? { ...sessionBrowserSitePermissions(partition) }
         : savedBrowserSitePermissions(profile.id)
     setBrowserPermissionMemory(sess, siteMemory)
+    const captureFileDocument = (
+      guest: Electron.WebContents | null,
+      details: { isMainFrame?: boolean; requestingUrl?: string } | undefined
+    ) =>
+      captureBrowserFilePermissionDocument({
+        guest,
+        session: sess,
+        siteMemory,
+        details,
+        resolveOwner: (requester) => {
+          const owner = browserManager.getRendererContextForGuest(requester.id)
+          return owner && browserManager.getGuestWebContentsId(owner.browserPageId) === requester.id
+            ? owner
+            : null
+        }
+      })
     sess.setPermissionRequestHandler((webContents, permission, callback, details) => {
       if (
         permission === 'openExternal' &&
@@ -275,15 +300,35 @@ export async function installBrowserSessionPartitionPolicies(
         callback(allowed)
         return
       }
+      const isFileRequest =
+        isBrowserFilePermissionUrl(webContents.getURL()) ||
+        isBrowserFilePermissionUrl(details.requestingUrl) ||
+        isBrowserFilePermissionUrl(mediaRequest?.securityOrigin)
+      const fileDocument = isFileRequest ? captureFileDocument(webContents, details) : undefined
+      if (
+        (isFileRequest && !fileDocument) ||
+        (fileDocument &&
+          permission === 'media' &&
+          (!mediaRequest?.mediaTypes?.every((type) => type === 'audio' || type === 'video') ||
+            (mediaRequest.securityOrigin !== undefined &&
+              !isLocalFileOrigin(mediaRequest.securityOrigin))))
+      ) {
+        callback(false)
+        return
+      }
       const decide = async (): Promise<boolean> => {
         const allowed = await decideBrowserSitePermissions({
           requester: webContents,
           frameOrigin: browserSitePermissionRequestingOrigin(webContents, details),
           memory: siteMemory,
-          permissions: sitePermissions
+          permissions: sitePermissions,
+          fileDocument: fileDocument ?? undefined
         })
-        if (!allowed || permission !== 'media') {
-          return allowed
+        if (!allowed || (fileDocument && !fileDocument.isCurrent())) {
+          return false
+        }
+        if (permission !== 'media') {
+          return true
         }
         // Why: macOS gates camera and mic per app too; the user allowed the site, so the notice names the OS refusal.
         const granted = await requestSystemMediaAccess(mediaRequest)
@@ -292,10 +337,13 @@ export async function installBrowserSessionPartitionPolicies(
         }
         return granted
       }
-      void decide().then(callback, (error: unknown) => {
-        console.error('[permissions] Browser site permission failed:', error)
-        callback(false)
-      })
+      void decide().then(
+        (allowed) => callback(allowed && (!fileDocument || fileDocument.isCurrent())),
+        (error: unknown) => {
+          console.error('[permissions] Browser site permission failed:', error)
+          callback(false)
+        }
+      )
     })
     sess.setPermissionCheckHandler((webContents, permission, requestingOrigin, details) => {
       if (deniesClipboardRead(permission, webContents?.id)) {
@@ -311,24 +359,36 @@ export async function installBrowserSessionPartitionPolicies(
       if (sitePermissions) {
         // Service-worker checks have no WebContents; use their requesting origin.
         const pageUrl = webContents?.getURL() ?? requestingOrigin
-        const source = {
-          pageUrl,
-          // File origins omit the document path even for a main-frame check.
-          frameOrigin:
-            details?.isMainFrame && pageUrl.startsWith('file:') ? pageUrl : requestingOrigin
+        const isFileCheck =
+          isBrowserFilePermissionUrl(pageUrl) ||
+          isBrowserFilePermissionUrl(requestingOrigin) ||
+          isBrowserFilePermissionUrl(details?.requestingUrl) ||
+          isBrowserFilePermissionUrl(details?.securityOrigin)
+        const fileDocument =
+          isFileCheck &&
+          isLocalFileOrigin(requestingOrigin) &&
+          (details?.embeddingOrigin === undefined || isLocalFileOrigin(details.embeddingOrigin)) &&
+          (details?.securityOrigin === undefined || isLocalFileOrigin(details.securityOrigin))
+            ? (captureFileDocument(webContents, details) ?? undefined)
+            : undefined
+        if (isFileCheck && !fileDocument) {
+          return false
         }
+        const source = { pageUrl, frameOrigin: requestingOrigin }
         if (sitePermissions.includes('local-network')) {
           return answerBrowserLocalNetworkCheck({
             requester: webContents,
             source,
-            memory: siteMemory
+            memory: siteMemory,
+            fileDocument
           })
         }
         return (
           isBrowserSitePermissionAllowed({
             source,
             memory: siteMemory,
-            permissions: sitePermissions
+            permissions: sitePermissions,
+            fileDocument
           }) &&
           (permission !== 'media' || hasSystemMediaAccess(details?.mediaType))
         )

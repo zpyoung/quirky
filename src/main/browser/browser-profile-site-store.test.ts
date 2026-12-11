@@ -81,6 +81,28 @@ it('initializes only an absent primary and keeps a different owner directory sep
   })
 })
 
+it('lists web and external-app answers without advertising archived file site answers', async () => {
+  const bytes = JSON.stringify({
+    version: 1,
+    profiles: {
+      default: {
+        'file://': { camera: 'allow', 'external-app:test': 'allow' },
+        'file:///scratch/empty.html': { microphone: 'allow' },
+        [origin]: { camera: 'allow' }
+      }
+    }
+  })
+  writeFileSync(path, bytes)
+  const { permissions } = await restart()
+
+  expect(permissions.listBrowserSitePermissions('default')).toEqual([
+    { origin: 'file://', decisions: { 'external-app:test': 'allow' } },
+    { origin, decisions: { camera: 'allow' } }
+  ])
+  expect(readFileSync(path, 'utf8')).toBe(bytes)
+  expect(existsSync(`${path}.bak`)).toBe(false)
+})
+
 it('does not replace a dangling link as though the primary were absent', async () => {
   const target = join(directory, 'missing.json')
   symlinkSync(target, path)

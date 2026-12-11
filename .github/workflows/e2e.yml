@@ -507,8 +507,11 @@ jobs:
           ' bash "$PATH" "$chrome"
 
   browser-extension-request-completion:
-    name: Browser extension request completion (synthetic callbacks)
-    if: inputs.browser_read_only && inputs.test_files == '["src/main/browser/extensions/declarative-net-request/network-session.test.ts"]'
+    name: Browser policy (synthetic callbacks)
+    if: >-
+      inputs.browser_read_only &&
+      (inputs.test_files == '["src/main/browser/extensions/declarative-net-request/network-session.test.ts"]' ||
+        inputs.test_files == '["src/main/browser/browser-session-partition-policies.test.ts"]')
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     permissions:
@@ -531,11 +534,14 @@ jobs:
         with:
           native-runtime: none
 
+      - name: Build workspace packages
+        run: pnpm run build:packages
+
       - name: Check request decision and ownership boundaries
+        if: inputs.test_files == '["src/main/browser/extensions/declarative-net-request/network-session.test.ts"]'
         env:
           QUIRKY_BACKGROUND_LAUNCH: '1'
         run: |
-          pnpm run build:packages
           tests=(
             src/main/browser/browser-certificate-trust-controller.test.ts
             src/main/browser/browser-manager-tab-identity.test.ts
@@ -559,12 +565,44 @@ jobs:
           pnpm exec vitest run --config config/vitest.config.ts "${tests[@]}" \
             config/scripts/release-cut-token-permissions.test.mjs
 
+      - name: Check file document permissions and existing owner boundaries
+        if: inputs.test_files == '["src/main/browser/browser-session-partition-policies.test.ts"]'
+        env:
+          QUIRKY_BACKGROUND_LAUNCH: '1'
+        run: |
+          files=(
+            src/main/browser/browser-file-document-permissions.ts
+            src/main/browser/browser-manager-guest-policy.ts
+            src/main/browser/browser-manager-registration.ts
+            src/main/browser/browser-profile-site-store.test.ts
+            src/main/browser/browser-session-partition-policies.ts
+            src/main/browser/browser-session-partition-policies.test.ts
+            src/main/browser/browser-site-permission-prompt.ts
+            src/main/browser/browser-site-permission-prompt.test.ts
+            src/main/browser/browser-site-permission-store.ts
+          )
+          node config/scripts/run-oxlint.mjs --threads=2 --no-ignore -- "${files[@]}"
+          RAYON_NUM_THREADS=2 TSRS_FAST=0 node config/scripts/run-oxlint.mjs \
+            --threads=2 --no-ignore --type-check-only -- "${files[@]}"
+          pnpm exec vitest run --config config/vitest.config.ts \
+            src/main/browser/browser-profile-site-store.test.ts \
+            src/main/browser/browser-session-partition-policies.test.ts \
+            src/main/browser/browser-session-registry.persistence.test.ts \
+            src/main/browser/browser-session-registry.test.ts \
+            src/main/browser/browser-site-permission-prompt.test.ts \
+            src/main/browser/browser-manager-guest-lifecycle.test.ts \
+            src/main/browser/browser-manager-tab-identity.test.ts \
+            src/main/browser/doc-preview-protocol.test.ts \
+            src/main/ipc/browser-preview-tool-authorization.test.ts \
+            config/scripts/release-cut-token-permissions.test.mjs
+
   paired-browser-macos:
     name: paired browser E2E (macOS)
     if: >-
       (inputs.browser_read_only &&
         inputs.test_files != '["tests/e2e/external-chromium-snapshot-diff.spec.ts"]' &&
-        inputs.test_files != '["src/main/browser/extensions/declarative-net-request/network-session.test.ts"]') ||
+        inputs.test_files != '["src/main/browser/extensions/declarative-net-request/network-session.test.ts"]' &&
+        inputs.test_files != '["src/main/browser/browser-session-partition-policies.test.ts"]') ||
       inputs.test_files == '' ||
       contains(fromJSON(inputs.test_files || '[]'), 'tests/e2e/paired-client-hosted-browser.spec.ts') ||
       contains(fromJSON(inputs.test_files || '[]'), 'tests/e2e/paired-browser-tab-menu.spec.ts') ||

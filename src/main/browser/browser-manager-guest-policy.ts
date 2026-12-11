@@ -12,6 +12,7 @@ import {
 import { setupGuestShortcutForwarding } from './browser-guest-shortcut-forwarding'
 import { forwardGuestMousePress } from './browser-guest-mouse-press'
 import { trackBrowserGuestEdits } from './browser-guest-edit-state'
+import { retireBrowserFileDocumentPermissions } from './browser-file-document-permissions'
 import { installGuestDevToolsCloseShortcut } from './browser-guest-devtools-close-shortcut'
 import { setupGuestEscapeForwarding } from './browser-guest-escape-forwarding'
 import { installBrowserNavigationStallWatchdog } from './browser-navigation-stall-watchdog'
@@ -91,6 +92,7 @@ export abstract class BrowserManagerGuestPolicy extends BrowserManagerGuestClean
       disposeDevToolsCloseShortcut()
       disposeEscapeForwarding()
       disposeEditTracking()
+      retireBrowserFileDocumentPermissions(guest)
       if (!guest.isDestroyed()) {
         guest.off('audio-state-changed', forwardAudioState)
       }

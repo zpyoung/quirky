@@ -9,6 +9,10 @@ import { isEligibleLocalCertificateHost } from '../../shared/browser-url'
 import { browserManager } from './browser-manager'
 import { browserPagePromptOrigin, openBrowserPagePrompt } from './browser-page-prompts'
 import {
+  isBrowserFilePermissionUrl,
+  type BrowserFilePermissionDocument
+} from './browser-file-document-permissions'
+import {
   getBrowserSitePermissionDecision,
   setBrowserSitePermissionDecisions,
   type BrowserSitePermissionMemory
@@ -83,17 +87,6 @@ export function sessionBrowserSitePermissions(partition: string): BrowserSitePer
   return memory
 }
 
-/** The site a page's permissions belong to; null for opaque pages, which are never granted. */
-export function browserSitePermissionOrigin(rawUrl: string | null): string | null {
-  const url = rawUrl ? URL.parse(rawUrl) : null
-  if (url?.protocol === 'file:' && url.hostname === '' && url.pathname !== '/') {
-    url.search = ''
-    url.hash = ''
-    return url.href
-  }
-  return browserPagePromptOrigin(rawUrl)
-}
-
 /**
  * The asking frame's real origin. Request details carry only its URL, and an about:blank or srcdoc
  * frame inherits its creator's origin, so read it off the frame. Null when frames at that URL differ.
@@ -130,11 +123,15 @@ function answeringSite(
   { pageUrl, frameOrigin }: SitePermissionSource,
   permissions: readonly BrowserSitePermission[]
 ): { origin: string | null; mayAsk: boolean } {
-  const pageOrigin = browserSitePermissionOrigin(pageUrl)
+  // A file document can only use the separately captured, non-persistent authority.
+  if (isBrowserFilePermissionUrl(pageUrl) || isBrowserFilePermissionUrl(frameOrigin)) {
+    return { origin: null, mayAsk: false }
+  }
+  const pageOrigin = browserPagePromptOrigin(pageUrl)
   if (!permissions.includes('notifications')) {
     return { origin: pageOrigin, mayAsk: true }
   }
-  const origin = browserSitePermissionOrigin(frameOrigin)
+  const origin = browserPagePromptOrigin(frameOrigin)
   return { origin, mayAsk: origin === pageOrigin }
 }
 
@@ -142,12 +139,18 @@ export function isBrowserSitePermissionAllowed(args: {
   source: SitePermissionSource
   memory: BrowserSitePermissionMemory
   permissions: readonly BrowserSitePermission[]
+  fileDocument?: BrowserFilePermissionDocument
 }): boolean {
-  const { origin } = answeringSite(args.source, args.permissions)
+  const { fileDocument, permissions } = args
+  const origin = fileDocument
+    ? BROWSER_SITE_PERMISSION_LOCAL_FILES_ORIGIN
+    : answeringSite(args.source, permissions).origin
+  const memory = fileDocument?.memory ?? args.memory
   return (
     origin !== null &&
-    args.permissions.length > 0 &&
-    args.permissions.every((permission) => args.memory.get(origin, permission) === 'allow')
+    (!fileDocument || fileDocument.isCurrent()) &&
+    permissions.length > 0 &&
+    permissions.every((permission) => memory.get(origin, permission) === 'allow')
   )
 }
 
@@ -160,13 +163,14 @@ export function decideBrowserSitePermissions(args: {
   frameOrigin: string | null
   memory: BrowserSitePermissionMemory
   permissions: readonly BrowserSitePermission[]
+  fileDocument?: BrowserFilePermissionDocument
 }): Promise<boolean> {
-  const { requester, memory, permissions } = args
-  const { origin, mayAsk } = answeringSite(
-    { pageUrl: requester.getURL(), frameOrigin: args.frameOrigin },
-    permissions
-  )
-  if (origin === null || permissions.length === 0) {
+  const { requester, permissions, fileDocument } = args
+  const memory = fileDocument?.memory ?? args.memory
+  const { origin, mayAsk } = fileDocument
+    ? { origin: BROWSER_SITE_PERMISSION_LOCAL_FILES_ORIGIN, mayAsk: fileDocument.isCurrent() }
+    : answeringSite({ pageUrl: requester.getURL(), frameOrigin: args.frameOrigin }, permissions)
+  if (origin === null || permissions.length === 0 || (fileDocument && !mayAsk)) {
     return Promise.resolve(false)
   }
   const decisions = permissions.map((permission) => memory.get(origin, permission))
@@ -180,30 +184,31 @@ export function decideBrowserSitePermissions(args: {
   if (!mayAsk) {
     return Promise.resolve(false)
   }
-  return new Promise((resolve) => {
-    const opening = openBrowserPagePrompt({
-      kind: 'site-permission',
-      requester,
-      target: browserManager.resolvePagePromptTarget(requester),
-      details: () => ({
-        origin: origin.startsWith('file:') ? BROWSER_SITE_PERMISSION_LOCAL_FILES_ORIGIN : origin,
-        permissions: unanswered
-      }),
-      // Why: a page asking again for the same thing before the user answers gets one question.
-      coalesceKey: `${origin} ${unanswered.join(' ')}`,
-      parseAnswer: (value) => (isBrowserSitePermissionDecision(value) ? value : undefined),
-      settle: (decision) => {
-        if (decision) {
-          memory.set(origin, unanswered, decision)
-        }
-        resolve(decision === 'allow')
+  const { promise, resolve } = Promise.withResolvers<boolean>()
+  const opening = openBrowserPagePrompt({
+    kind: 'site-permission',
+    requester,
+    target: fileDocument?.owner ?? browserManager.resolvePagePromptTarget(requester),
+    details: () => ({ origin, permissions: unanswered }),
+    // Why: a page asking again for the same thing before the user answers gets one question.
+    coalesceKey: `${fileDocument?.id ?? origin} ${unanswered.join(' ')}`,
+    parseAnswer: (value) => (isBrowserSitePermissionDecision(value) ? value : undefined),
+    settle: (decision) => {
+      if (fileDocument && !fileDocument.isCurrent()) {
+        resolve(false)
+        return
       }
-    })
-    // Why: no window to ask (a headless server), or the page is quiet or already asking.
-    if (opening !== 'prompting') {
-      resolve(false)
+      if (decision) {
+        memory.set(origin, unanswered, decision)
+      }
+      resolve(decision === 'allow')
     }
   })
+  // Why: no window to ask (a headless server), or the page is quiet or already asking.
+  if (opening !== 'prompting') {
+    resolve(false)
+  }
+  return promise
 }
 
 function isLoopbackPage(pageUrl: string | null): boolean {
@@ -222,12 +227,13 @@ export function answerBrowserLocalNetworkCheck(args: {
   requester: Electron.WebContents | null
   source: SitePermissionSource
   memory: BrowserSitePermissionMemory
+  fileDocument?: BrowserFilePermissionDocument
 }): boolean {
-  const { requester, source, memory } = args
+  const { requester, source, memory, fileDocument } = args
   // Chrome never gates pages served from loopback, such as localhost dev servers.
   if (
     isLoopbackPage(source.pageUrl) ||
-    isBrowserSitePermissionAllowed({ source, memory, permissions: LOCAL_NETWORK })
+    isBrowserSitePermissionAllowed({ source, memory, permissions: LOCAL_NETWORK, fileDocument })
   ) {
     return true
   }
@@ -236,7 +242,8 @@ export function answerBrowserLocalNetworkCheck(args: {
       requester,
       frameOrigin: source.frameOrigin,
       memory,
-      permissions: LOCAL_NETWORK
+      permissions: LOCAL_NETWORK,
+      fileDocument
     }).catch((error: unknown) => {
       console.error('[permissions] Local network prompt failed:', error)
     })

@@ -228,24 +228,20 @@ describe('browser site permission prompts', () => {
     expect(sentRequests(renderer)).toHaveLength(2)
   })
 
-  it('remembers camera permission for the same file, not other files or legacy grants', async () => {
+  it('does not consult site memory for a file without captured document authority', async () => {
     const memory = savedBrowserSitePermissions('default')
+    const pageUrl = 'file:///scratch/empty.html'
     memory.set('file://', ['camera'], 'allow')
-    const localUrl = 'file:///Users/me/lab/permission-lab.html'
-    const call = ask(['camera'], { memory, guest: mockGuest(localUrl) })
-    expect(sentRequests(renderer).at(-1)?.details.origin).toBe('file://')
-    await answerLatest('allow')
-    await expect(call).resolves.toBe(true)
-
-    await expect(ask(['camera'], { memory, guest: mockGuest(`${localUrl}#notes`) })).resolves.toBe(
-      true
-    )
-    expect(sentRequests(renderer)).toHaveLength(1)
-
-    const other = ask(['camera'], { memory, guest: mockGuest('file:///Users/me/other/page.html') })
-    expect(sentRequests(renderer)).toHaveLength(2)
-    await answerLatest('block')
-    await expect(other).resolves.toBe(false)
+    memory.set(pageUrl, ['camera'], 'allow')
+    await expect(ask(['camera'], { memory, guest: mockGuest(pageUrl) })).resolves.toBe(false)
+    expect(
+      isBrowserSitePermissionAllowed({
+        source: { pageUrl, frameOrigin: 'file://' },
+        memory,
+        permissions: ['camera']
+      })
+    ).toBe(false)
+    expect(sentRequests(renderer)).toEqual([])
   })
 
   it('refuses an opaque page without asking', async () => {

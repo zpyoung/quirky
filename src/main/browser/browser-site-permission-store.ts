@@ -1,7 +1,6 @@
 import type { Session } from 'electron'
 import {
   BROWSER_SITE_PERMISSIONS,
-  BROWSER_SITE_PERMISSION_LOCAL_FILES_ORIGIN,
   isBrowserSitePermissionKey,
   isValidBrowserSitePermissionDecision,
   type BrowserSitePermissionDecision,
@@ -94,7 +93,7 @@ export function setBrowserSitePermissionDecisions(
 
 export function listBrowserSitePermissions(profileId: string): BrowserSitePermissionEntry[] {
   return store.list(profileId).flatMap(([origin, decisions]) => {
-    if (origin !== BROWSER_SITE_PERMISSION_LOCAL_FILES_ORIGIN) {
+    if (!/^file:/i.test(origin)) {
       return [{ origin, decisions }]
     }
     const appDecisions = { ...decisions }

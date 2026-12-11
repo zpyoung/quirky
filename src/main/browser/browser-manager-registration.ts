@@ -1,5 +1,6 @@
 import { webContents } from 'electron'
 import { browserDownloadDestinationReservations } from './browser-download-destination'
+import { retireBrowserFileDocumentPermissions } from './browser-file-document-permissions'
 import { isWorkspaceDocPageId } from './doc-preview-guest-policy'
 import type { BrowserGuestRegistration } from './browser-manager-types'
 import { BrowserManagerGuestPolicy } from './browser-manager-guest-policy'
@@ -68,6 +69,16 @@ export abstract class BrowserManagerRegistration extends BrowserManagerGuestPoli
       }
       this.viewportPresetByTabId.delete(browserTabId)
       this.viewportScrollStateByTabId.delete(browserTabId)
+    }
+    if (
+      previousWebContentsId !== webContentsId ||
+      this.tabIdByWebContentsId.get(webContentsId) !== browserTabId ||
+      this.rendererWebContentsIdByTabId.get(browserTabId) !== rendererWebContentsId ||
+      this.sessionProfileIdByPageId.get(browserTabId) !== (sessionProfileId ?? null) ||
+      (workspaceId && this.workspaceIdByPageId.get(browserTabId) !== workspaceId) ||
+      (worktreeId && this.worktreeIdByTabId.get(browserTabId) !== worktreeId)
+    ) {
+      retireBrowserFileDocumentPermissions(guest)
     }
     this.webContentsIdByTabId.set(browserTabId, webContentsId)
     this.tabIdByWebContentsId.set(webContentsId, browserTabId)
