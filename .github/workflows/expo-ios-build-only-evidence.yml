@@ -1,0 +1,135 @@
+name: Expo iOS build-only evidence
+
+on:
+  push:
+    branches: [zpyoung/overnight-security-privacy]
+    paths:
+      - '.github/workflows/expo-ios-build-only-evidence.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build-only:
+    if: github.repository == 'zpyoung/quirky' && github.ref == 'refs/heads/zpyoung/overnight-security-privacy' && github.workflow_sha == github.sha
+    runs-on: macos-26
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+        working-directory: mobile
+    env:
+      SOURCE_SHA: '894d8d91c67754bc550354cd1c74ff9516b8b620'
+      BUNDLE_FROZEN: 'true'
+      EXPO_NO_TELEMETRY: '1'
+      COCOAPODS_DISABLE_STATS: 'true'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: zpyoung/quirky
+          ref: '894d8d91c67754bc550354cd1c74ff9516b8b620'
+          fetch-depth: 1
+          persist-credentials: false
+          submodules: false
+          lfs: false
+      - name: Confirm fixed source and workflow revisions
+        run: |
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          test "$(git rev-parse HEAD^{tree})" = b684d851af7c4365c704bb47d99e2b4377309155
+          printf 'Source: %s\nWorkflow: %s\n' "$SOURCE_SHA" "$GITHUB_WORKFLOW_SHA"
+      - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
+        with:
+          xcode-version: '26.5'
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24.23.0'
+          package-manager-cache: false
+      - uses: pnpm/setup@703c52620218391530e48b9e8870d5c0082e1b9b # v2
+        with:
+          working-directory: mobile
+          install: false
+          cache: false
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1
+        with:
+          ruby-version: '3.3.14'
+          working-directory: mobile
+          bundler-cache: false
+      - name: Install frozen mobile dependencies
+        run: |
+          xcodebuild -version
+          pnpm --version
+          bundle --version
+          pnpm install --frozen-lockfile
+          printf 'BUNDLE_PATH=%s\n' "$RUNNER_TEMP/quirky-gems" >> "$GITHUB_ENV"
+          BUNDLE_PATH="$RUNNER_TEMP/quirky-gems" bundle install
+      - name: Resolve the app entry and generate the iOS workspace
+        run: |
+          test "$(node -p 'require("./package.json").main')" = index.js
+          entry=$(node -e "require('expo/scripts/resolveAppEntry')" "$PWD" ios absolute)
+          test "$entry" = "$PWD/index.js"
+          grep -Fx "import 'expo-router/entry'" "$entry"
+          printf 'Expo iOS entry: mobile/index.js\n'
+          pnpm exec expo prebuild --platform ios --no-install
+          git diff --exit-code -- app.json app.config.js index.js pnpm-lock.yaml
+      - name: Install CocoaPods
+        working-directory: mobile/ios
+        run: bundle exec pod install
+      - name: Build the Release simulator app without signing
+        working-directory: mobile/ios
+        env:
+          EXPO_OFFLINE: '1'
+        run: |
+          xcodebuild -workspace Quirky.xcworkspace -scheme Quirky -configuration Release \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/quirky-derived" \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            AD_HOC_CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY= DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= \
+            "SOURCEMAP_FILE=$RUNNER_TEMP/quirky-ios.map" -quiet build
+      - name: Verify only the on-runner bundle and Mach-O metadata
+        run: |
+          app="$RUNNER_TEMP/quirky-derived/Build/Products/Release-iphonesimulator/Quirky.app"
+          binary="$app/Quirky"
+          bundle="$app/main.jsbundle"
+          plist_get() { /usr/libexec/PlistBuddy -c "Print :$1" "$app/Info.plist"; }
+          id=$(plist_get CFBundleIdentifier)
+          version=$(plist_get CFBundleShortVersionString)
+          build=$(plist_get CFBundleVersion)
+          test "$id" = "$(node -p 'require("./app.json").expo.ios.bundleIdentifier')"
+          test "$version" = "$(node -p 'require("./app.json").expo.version')"
+          test "$build" = "$(node -p 'require("./app.json").expo.ios.buildNumber')"
+          test "$(plist_get CFBundleExecutable)" = Quirky
+          test "$(plist_get CFBundlePackageType)" = APPL
+          test "$(plist_get CFBundleSupportedPlatforms:0)" = iPhoneSimulator
+          test -x "$binary"
+          test ! -e "$app/embedded.mobileprovision"
+          test ! -e "$app/_CodeSignature"
+          test "$(xcrun lipo -archs "$binary")" = arm64
+          header=$(xcrun otool -hv "$binary")
+          printf '%s\n' "$header"
+          grep -Eq '[[:space:]]EXECUTE[[:space:]]' <<< "$header"
+          load_commands=$(xcrun otool -l "$binary")
+          if grep -q 'cmd LC_CODE_SIGNATURE' <<< "$load_commands"; then
+            echo 'App Mach-O contains a code signature' >&2
+            exit 1
+          fi
+          platform=$(xcrun vtool -show-build "$binary")
+          printf '%s\n' "$platform"
+          grep -Eq '^[[:space:]]*platform IOSSIMULATOR$' <<< "$platform"
+          test -s "$bundle"
+          test "$(od -An -N8 -tx1 "$bundle" | tr -d '[:space:]')" = c61fbc03c103191f
+          node - "$RUNNER_TEMP/quirky-ios.map" <<'NODE'
+          const assert = require('node:assert/strict')
+          const fs = require('node:fs')
+          const { sources } = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'))
+          for (const [name, pattern] of [
+            ['mobile/index.js', /^(?:.*\/mobile\/|\.\/)?index\.js$/],
+            ['mobile/app/_layout.tsx', /(?:^|\/)app\/_layout\.tsx$/],
+            ['mobile/app/settings.tsx', /(?:^|\/)app\/settings\.tsx$/],
+          ]) {
+            assert(sources.some((source) => pattern.test(source)), `Missing bundled source: ${name}`)
+            console.log(`Embedded bundle source: ${name}`)
+          }
+          NODE
+          printf 'App: %s %s (%s), arm64 iPhoneSimulator, unsigned\n' "$id" "$version" "$build"
+          printf 'Hermes bundle bytes: %s\n' "$(stat -f %z "$bundle")"
+          shasum -a 256 "$binary" "$bundle"
