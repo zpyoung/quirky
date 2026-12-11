@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { AgentLaunchIntent } from '../../shared/agent-launch-intent'
 import type { WorkspaceKey } from '../../shared/folder-workspace-types'
+import { createStructuredAgentSessionOperationId } from '../../shared/structured-agent-session-mutation'
 import { isTuiAgent } from '../../shared/tui-agent-config'
 import { parseWorkspaceKey } from '../../shared/workspace-scope'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-registry'
@@ -104,7 +105,7 @@ export async function resumeHostChat(
   const options = args.model ? { model: args.model } : undefined
   const baseEnvelope = {
     sessionId: args.sessionId,
-    clientOperationId: randomUUID(),
+    clientOperationId: createStructuredAgentSessionOperationId(randomUUID),
     expectedRuntimeFence: null,
     payloadFingerprint: ''
   }

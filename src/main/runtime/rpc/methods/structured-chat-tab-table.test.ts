@@ -5,9 +5,11 @@ import {
 } from '../../../../shared/protocol-version'
 import {
   HOST_TEST_SESSION,
+  HOST_TEST_NOW,
   hostTestAttachParams,
   hostTestOperationId
 } from '../../../native-chat/agent-session-wire/structured-agent-session-host-test-data'
+import { resumeHostChat } from '../../../agent-launch/host-chat-launch'
 import { seedTestAgentSessionStoreFromNewerBuild } from '../../agent-session-record-store-test-harness'
 import { QuirkyRuntimeRpcServer } from '../../runtime-rpc'
 import { DeviceRegistry } from '../../device-registry'
@@ -36,6 +38,28 @@ import {
   snapshot,
   setAcquireFailure
 } from './structured-chat-tab-table.test-fixture'
+
+it('admits a host-driven conversation resume and publishes its replacement tab in the background', async () => {
+  vi.spyOn(Date, 'now').mockReturnValue(HOST_TEST_NOW)
+  vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
+  vi.spyOn(runtime, 'resolveStructuredAgentSessionCreateIntent').mockImplementation(
+    async ({ envelope }) => hostTestAttachParams(null, { envelope })
+  )
+  const before = await snapshot()
+
+  await resumeHostChat(runtime, {
+    agent: 'codex',
+    workspaceKey: 'worktree:workspace-1',
+    sessionId: HOST_TEST_SESSION,
+    providerSessionId: 'provider-conversation',
+    model: null
+  })
+
+  expect(store.getRecord(HOST_TEST_SESSION)).toBeDefined()
+  const after = await snapshot()
+  expect(after.tabs.map((tab) => tab.id)).toContain(SOURCE_TAB)
+  expect(after.activeTabId).toBe(before.activeTabId)
+})
 
 describe('a chat tab across /clear', () => {
   it('keeps one conversation and published tab through repeated clears and a new send', async () => {
