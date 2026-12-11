@@ -270,11 +270,13 @@ test('opens a passed decision and watcher on their real paired owner', async ({
 
     await button('heimdall-approval').click()
     await expect
-      .poll(() =>
-        page.evaluate(() => {
-          const state = window.__store?.getState()
-          return { view: state?.activeView, target: state?.heimdallSelectedTarget }
-        })
+      .poll(
+        () =>
+          page.evaluate(() => {
+            const state = window.__store?.getState()
+            return { view: state?.activeView, target: state?.heimdallSelectedTarget }
+          }),
+        { timeout: 20_000 }
       )
       .toMatchObject({
         view: 'heimdall',

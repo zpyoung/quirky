@@ -7,9 +7,11 @@ import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/lib/ipc-error'
 import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
 import { useAppStore } from '@/store'
+import type { AppState } from '@/store/types'
 import type { InboxItem } from '../../../../../shared/avatar/avatar-types'
 import { parseRoutableExecutionHostId } from '../../../../../shared/execution-host'
 import type { AskAnswers } from '../../../../../shared/fork-ask-question-tool/ask-answer-envelope'
+import type { WatcherTarget } from '../../../../../shared/fork-heimdall/fleet-types'
 import {
   DecisionActionError,
   DecisionAnswerControls,
@@ -21,6 +23,7 @@ import { useAvatarHostName } from './avatar-item-labels'
 import { useAvatarVerb } from './use-avatar-verb'
 
 const NO_OPTIONS: never[] = []
+const WATCHER_SOURCE_WAIT_MS = 15_000
 
 function loopOptionLabel(option: 'extend' | 'resume' | 'stop'): string {
   switch (option) {
@@ -137,25 +140,74 @@ function OpenOnSourceButton({ item }: { item: InboxItem }): React.JSX.Element {
   )
 }
 
-async function openPairedItemSource(item: InboxItem, environmentId: string): Promise<boolean> {
-  const store = useAppStore.getState()
-  if (item.kind === 'heimdall-approval') {
-    await store.hydrateHeimdallFleet()
-    const fresh = useAppStore.getState()
-    const owner = fresh.runtimeEnvironments.find((candidate) => candidate.id === environmentId)
-    const target = fresh.heimdallFleet?.entries.find(
+function pairingRevisionFor(
+  state: Pick<AppState, 'runtimeEnvironments'>,
+  environmentId: string
+): number | undefined {
+  const owner = state.runtimeEnvironments.find((candidate) => candidate.id === environmentId)
+  return owner?.pairingRevision ?? owner?.createdAt
+}
+
+async function readPairedWatcherTarget(
+  environmentId: string,
+  watcherId: string
+): Promise<WatcherTarget | null> {
+  const pairingRevision = pairingRevisionFor(useAppStore.getState(), environmentId)
+  if (pairingRevision === undefined) {
+    return null
+  }
+  const read = (state: AppState): WatcherTarget | null | undefined => {
+    if (state.heimdallFleetError || pairingRevisionFor(state, environmentId) !== pairingRevision) {
+      return null
+    }
+    return state.heimdallFleet?.entries.find(
       ({ target }) =>
         target.connectionId === environmentId &&
-        target.watcherId === item.source.id &&
-        target.pairingRevision === (owner?.pairingRevision ?? owner?.createdAt)
+        target.watcherId === watcherId &&
+        target.pairingRevision === pairingRevision
     )?.target
-    if (!target) {
+  }
+  await useAppStore.getState().hydrateHeimdallFleet()
+  const current = read(useAppStore.getState())
+  if (current !== undefined) {
+    return current
+  }
+  // Fleet hydration returns a snapshot before newly synced owners publish their entries.
+  const { promise, resolve } = Promise.withResolvers<WatcherTarget | null>()
+  const finish = (target: WatcherTarget | null): void => {
+    clearTimeout(timeout)
+    unsubscribe()
+    resolve(target)
+  }
+  const unsubscribe = useAppStore.subscribe((state, previous) => {
+    if (
+      state.heimdallFleet === previous.heimdallFleet &&
+      state.heimdallFleetError === previous.heimdallFleetError &&
+      state.runtimeEnvironments === previous.runtimeEnvironments
+    ) {
+      return
+    }
+    const target = read(state)
+    if (target !== undefined) {
+      finish(target)
+    }
+  })
+  const timeout = setTimeout(() => finish(null), WATCHER_SOURCE_WAIT_MS)
+  return promise
+}
+
+async function openPairedItemSource(item: InboxItem, environmentId: string): Promise<boolean> {
+  if (item.kind === 'heimdall-approval') {
+    const target = await readPairedWatcherTarget(environmentId, item.source.id)
+    const fresh = useAppStore.getState()
+    if (!target || pairingRevisionFor(fresh, environmentId) !== target.pairingRevision) {
       return false
     }
     fresh.openHeimdallPage()
     fresh.selectHeimdallWatcher(target)
     return true
   }
+  const store = useAppStore.getState()
   const id = item.source.workstreamId
   const workstream = id === undefined ? null : await store.loadPairedWorkstream(environmentId, id)
   if (
