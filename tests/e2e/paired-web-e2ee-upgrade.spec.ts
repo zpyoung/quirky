@@ -1,3 +1,5 @@
+/// <reference lib="es2024.promise" />
+
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { createServer } from 'node:http'
@@ -6,6 +8,7 @@ import { chromium, expect, test, type Browser } from '@stablyai/playwright-test'
 import { WebSocketServer } from 'ws'
 import { E2EEChannel } from '../../src/main/runtime/rpc/e2ee-channel'
 import { createStaticWebClientHandler } from '../../src/main/runtime/rpc/static-web-client-handler'
+import type {} from '../../src/preload/api-types'
 import { E2EE_V2_TOKEN_CAPABILITIES_RUNTIME_CAPABILITY } from '../../src/shared/device-key-capability'
 import { generateKeyPair, publicKeyToBase64 } from '../../src/shared/e2ee-crypto'
 import { encodePairingOffer } from '../../src/shared/pairing'
