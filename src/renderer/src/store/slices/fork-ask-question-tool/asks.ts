@@ -59,18 +59,9 @@ export type AsksSlice = {
   /** Removes a resolved ask from its pane (or from `globalAsks` when `paneKey` is null) so the
    * next queued one becomes the head. No-op for an unknown pane or askId. */
   dismissAsk: (paneKey: string | null, askId: string) => void
-  /** `rightSidebarOpen` as it stood when the ask panel forced the sidebar open, so the panel can
-   * put it back. Null while the panel is not holding a restore target. */
-  askFocusRestoreOpen: boolean | null
-  setAskFocusRestoreOpen: (value: boolean | null) => void
-  /** The ask whose card the Questions panel is rendering right now; escalation reads it to tell
-   * "on screen" from "in front of the user". */
+  /** The ask Needs you is rendering; escalation uses this to detect whether it is in view. */
   askPanelShownAskId: string | null
   setAskPanelShownAskId: (askId: string | null) => void
-  /** Bumped when the user asks to open a specific ask, so the panel re-opens even for an ask they
-   * dismissed earlier. */
-  askPanelRevealNonce: number
-  requestAskPanelReveal: () => void
 }
 
 type AsksSet = Parameters<StateCreator<AppState, [], [], AsksSlice>>[0]
@@ -144,13 +135,8 @@ export const createAsksSlice: StateCreator<AppState, [], [], AsksSlice> = (set, 
     askWatermark: null,
     _askEventBuffer: [],
     _dismissTimers: {},
-    askFocusRestoreOpen: null,
     askPanelShownAskId: null,
     setAskPanelShownAskId: (askId) => set({ askPanelShownAskId: askId }),
-    askPanelRevealNonce: 0,
-    requestAskPanelReveal: () => set({ askPanelRevealNonce: get().askPanelRevealNonce + 1 }),
-
-    setAskFocusRestoreOpen: (value) => set({ askFocusRestoreOpen: value }),
 
     hydrateAsks: async () => {
       if (hydrateRetryTimer !== null) {
@@ -178,6 +164,9 @@ export const createAsksSlice: StateCreator<AppState, [], [], AsksSlice> = (set, 
       const seeded: Record<string, AskCardModel[]> = {}
       let seededGlobal: AskCardModel[] = []
       for (const event of snapshot.asks) {
+        if (event.origin === 'handoff') {
+          continue
+        }
         if (event.paneKey === null) {
           seededGlobal = upsertCard(seededGlobal, event)
           continue
@@ -230,6 +219,10 @@ export const createAsksSlice: StateCreator<AppState, [], [], AsksSlice> = (set, 
         return
       }
       if (event.seq <= watermark.seq) {
+        return
+      }
+      if (event.origin === 'handoff') {
+        set({ askWatermark: { seq: event.seq, epoch: event.epoch } })
         return
       }
       set({

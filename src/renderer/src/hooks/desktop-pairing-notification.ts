@@ -159,6 +159,7 @@ export function showDesktopPairingNotificationToast(
         translate('auto.hooks.desktopPairingNotification.revokedTitle', 'Access revoked'),
         {
           id,
+          position: 'top-right',
           description:
             notification.kind === 'cli-offer-created'
               ? translate(
@@ -181,6 +182,7 @@ export function showDesktopPairingNotificationToast(
       ),
       {
         id,
+        position: 'top-right',
         description: translate(
           'auto.hooks.desktopPairingNotification.revokeErrorBody',
           'Open Settings to review connected devices.'
@@ -197,6 +199,7 @@ export function showDesktopPairingNotificationToast(
   const show = needsAttention(notification) ? toast.warning : toast.info
   show(noticeTitle(notification), {
     id,
+    position: 'top-right',
     description: noticeDescription(notification),
     // Why: a security notice stays until the owner acts on it or dismisses it.
     duration: Infinity,

@@ -40,10 +40,6 @@ test.describe('Notification settings', () => {
     const enableNotificationsSwitch = notificationsSection.getByRole('switch', {
       name: 'Enable Notifications'
     })
-    const agentTaskCompleteSwitch = notificationsSection.getByRole('switch', {
-      name: 'Agent Task Complete'
-    })
-    const terminalBellSwitch = notificationsSection.getByRole('switch', { name: 'Terminal Bell' })
     const suppressWhileFocusedSwitch = notificationsSection.getByRole('switch', {
       name: 'Suppress While Focused'
     })
@@ -52,24 +48,17 @@ test.describe('Notification settings', () => {
     })
 
     await expect(enableNotificationsSwitch).toHaveAttribute('aria-checked', 'true')
-    await expect(agentTaskCompleteSwitch).toBeEnabled()
-    await expect(terminalBellSwitch).toBeEnabled()
     await expect(suppressWhileFocusedSwitch).toBeEnabled()
     await expect(sendTestButton).toBeEnabled()
 
-    await agentTaskCompleteSwitch.click()
-    await expect(agentTaskCompleteSwitch).toHaveAttribute('aria-checked', 'false')
+    const wasSuppressed = (await getSettings(quirkyPage)).notifications.suppressWhenFocused
+    await suppressWhileFocusedSwitch.click()
     await expect
-      .poll(async () => (await getSettings(quirkyPage)).notifications.agentTaskComplete, {
-        timeout: 5_000,
-        message: 'agent task-complete notification setting did not persist after disabling'
-      })
-      .toBe(false)
+      .poll(() => getSettings(quirkyPage).then((s) => s.notifications.suppressWhenFocused))
+      .toBe(!wasSuppressed)
 
     await enableNotificationsSwitch.click()
     await expect(enableNotificationsSwitch).toHaveAttribute('aria-checked', 'false')
-    await expect(agentTaskCompleteSwitch).toBeDisabled()
-    await expect(terminalBellSwitch).toBeDisabled()
     await expect(suppressWhileFocusedSwitch).toBeDisabled()
     await expect(sendTestButton).toBeDisabled()
     await expect
@@ -80,15 +69,8 @@ test.describe('Notification settings', () => {
       .toBe(false)
 
     await enableNotificationsSwitch.click()
-    await agentTaskCompleteSwitch.click()
-    await expect
-      .poll(async () => {
-        const settings = await getSettings(quirkyPage)
-        return {
-          enabled: settings.notifications.enabled,
-          agentTaskComplete: settings.notifications.agentTaskComplete
-        }
-      })
-      .toEqual({ enabled: true, agentTaskComplete: true })
+    await expect(suppressWhileFocusedSwitch).toBeEnabled()
+    await expect(sendTestButton).toBeEnabled()
+    await expect.poll(() => getSettings(quirkyPage).then((s) => s.notifications.enabled)).toBe(true)
   })
 })

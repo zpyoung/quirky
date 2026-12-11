@@ -103,6 +103,37 @@ describe('asks slice', () => {
     expect(store.getState().askWatermark).toEqual({ seq: 5, epoch: 'epoch-a' })
   })
 
+  it('shows desktop asks but hides asks routed to the coordinator', async () => {
+    stubSnapshotResult({
+      asks: [
+        makeEvent({ paneKey: null, origin: 'handoff', askId: 'snapshot-handoff' }),
+        makeEvent({ paneKey: null, origin: 'cli', askId: 'desktop', seq: 2 })
+      ],
+      seq: 2,
+      epoch: 'epoch-a'
+    })
+    const store = createSliceStore()
+    await store.getState().hydrateAsks()
+
+    store
+      .getState()
+      .applyAskRegistryEvent(
+        makeEvent({ paneKey: null, origin: 'handoff', askId: 'live-handoff', seq: 3 })
+      )
+    store.getState().applyAskRegistryEvent(
+      makeEvent({
+        paneKey: null,
+        origin: 'handoff',
+        askId: 'live-handoff',
+        status: 'answered',
+        seq: 4
+      })
+    )
+
+    expect(store.getState().globalAsks.map(({ askId }) => askId)).toEqual(['desktop'])
+    expect(store.getState().askWatermark).toEqual({ seq: 4, epoch: 'epoch-a' })
+  })
+
   it('buffers events that arrive before hydration resolves, then applies them in order', async () => {
     const { resolve } = stubDeferredSnapshot()
     const store = createSliceStore()

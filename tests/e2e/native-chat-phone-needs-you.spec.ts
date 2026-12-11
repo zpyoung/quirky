@@ -2,7 +2,7 @@ import { expect } from './helpers/quirky-app'
 import { parseHoldKey } from '../../src/shared/avatar/avatar-hold-keys'
 import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
 import { buildFakeAgentCommandOverride } from './helpers/fake-agent-command-override'
-import { chatComposer, chatView } from './helpers/native-chat-view'
+import { chatComposer, chatSendButton, chatView } from './helpers/native-chat-view'
 import { createDesktopMobilePairingOffer } from './helpers/paired-electron-client'
 import { pairMobileClient } from './helpers/paired-mobile-client'
 import { SUPPORTED, createChatOnHost, test } from './helpers/structured-claude-stub'
@@ -57,10 +57,14 @@ test('the paired phone alert and desktop inbox point to the same single-use chat
       }
     )
     await expect.poll(() => streamReady).toBe(true)
-    const send = async (text: string): Promise<void> => {
-      await chatComposer(chat).click()
+    const send = async (text: string, checkPointer = false): Promise<void> => {
+      const composer = chatComposer(chat)
+      await composer.click()
       await page.keyboard.type(text)
-      await chatComposer(chat).press('Enter')
+      if (checkPointer) {
+        await chatSendButton(chat).click({ trial: true })
+      }
+      await composer.press('Enter')
     }
     const waitForPrompt = async (kind: string): Promise<NeedsYouItem> => {
       let current: NeedsYouItem | undefined
@@ -82,7 +86,8 @@ test('the paired phone alert and desktop inbox point to the same single-use chat
       return current
     }
 
-    await send(PREFLIGHT_PROMPT)
+    await expect(page.getByText('Phone paired', { exact: true })).toBeVisible()
+    await send(PREFLIGHT_PROMPT, true)
     const approval = await waitForPrompt('chat-approval')
     await expect.poll(() => alerts.has(approval.id)).toBe(true)
     await expect(page.locator('[data-rail-tool="needs-you"]')).toBeVisible()

@@ -46,8 +46,10 @@ export function normalizeNotificationSettings(value: unknown): NotificationSetti
       : defaults.customSoundVolume
   // Why field-by-field: a blanket spread let a type-flipped value on disk through, so `enabled: "false"`
   // stayed truthy and `customSoundPath: 42` reached the sound loader.
-  const booleanOr = (raw: unknown, fallback: boolean): boolean =>
-    typeof raw === 'boolean' ? raw : fallback
+  const booleanOr = <Fallback extends boolean | undefined>(
+    raw: unknown,
+    fallback: Fallback
+  ): boolean | Fallback => (typeof raw === 'boolean' ? raw : fallback)
   return {
     enabled: booleanOr(candidate.enabled, defaults.enabled),
     agentTaskComplete: booleanOr(candidate.agentTaskComplete, defaults.agentTaskComplete),

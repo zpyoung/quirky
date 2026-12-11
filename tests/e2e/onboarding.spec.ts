@@ -274,15 +274,11 @@ test.describe('Onboarding flow', () => {
 
     await continueFromPostNotificationsToRepo(quirkyPage)
 
-    // Verify the source defaults land without asking users to configure each
-    // source in the onboarding UI.
     await expect
       .poll(
         async () => {
           const s = await getSettings(quirkyPage)
           return {
-            agentTaskComplete: s.notifications.agentTaskComplete,
-            terminalBell: s.notifications.terminalBell,
             enabled: s.notifications.enabled,
             customSoundId: s.notifications.customSoundId
           }
@@ -290,8 +286,6 @@ test.describe('Onboarding flow', () => {
         { timeout: 5_000 }
       )
       .toEqual({
-        agentTaskComplete: true,
-        terminalBell: true,
         enabled: true,
         customSoundId: 'system'
       })
@@ -570,18 +564,10 @@ test.describe('Onboarding flow', () => {
 
     await continueFromPostNotificationsToRepo(quirkyPage)
     await expect
-      .poll(
-        async () => {
-          const s = await getSettings(quirkyPage)
-          return {
-            agentTaskComplete: s.notifications.agentTaskComplete,
-            terminalBell: s.notifications.terminalBell,
-            customSoundId: s.notifications.customSoundId
-          }
-        },
-        { timeout: 5_000 }
-      )
-      .toEqual({ agentTaskComplete: true, terminalBell: true, customSoundId: 'ding' })
+      .poll(async () => (await getSettings(quirkyPage)).notifications.customSoundId, {
+        timeout: 5_000
+      })
+      .toBe('ding')
   })
 
   test('typing in the clone-url input does not hijack Enter as a global shortcut', async ({
