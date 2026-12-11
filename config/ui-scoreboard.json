@@ -31,6 +31,13 @@
       "runId": 48849566098,
       "specs": ["tests/e2e/coordinator-ask-routing.spec.ts"],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "native-chat-pairing-toast",
+      "sourceSha": "7c1b6a730ed04b83643caf4b7b4677f3e2e8c1e7",
+      "runId": 48862708136,
+      "specs": ["tests/e2e/native-chat-pairing-toast.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }
