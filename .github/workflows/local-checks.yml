@@ -1,5 +1,8 @@
 name: Local check contracts
 on:
+  push:
+    branches: [zpyoung/overnight-asks-notifications]
+    paths: [.github/workflows/local-checks.yml]
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths:
@@ -199,7 +202,7 @@ jobs:
           pnpm typecheck:files -- "${files[@]}"
 
   asks-unread-turn:
-    if: inputs.diagnostics == 'asks-unread-turn'
+    if: inputs.diagnostics == 'asks-unread-turn' || github.event_name == 'push'
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
