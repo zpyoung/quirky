@@ -12,7 +12,6 @@ import type {
   SkillUpdateStartOptions,
   SkillUpdateStartResult
 } from '../../shared/skill-freshness'
-import { planSilentSkillUpdates } from '../../shared/skill-silent-update-plan'
 import { inventorySkillFreshness } from '../skills/skill-freshness-inventory'
 import { SkillUpdateRunner } from '../skills/skill-update-run'
 import { skillUpdateFailedNames } from '../skills/skill-update-outcome'
@@ -79,21 +78,11 @@ export function registerSkillsHandlers(
       names: string[],
       options?: SkillUpdateStartOptions
     ): Promise<SkillUpdateStartResult> => {
-      const requested = Array.isArray(names) ? names : []
-      const expected = options?.expectedStates
-      if (!expected) {
-        return runner.start(requested)
+      if (options?.expectedStates) {
+        // The installer cannot enforce a digest when it replaces the destination.
+        return { started: false, reason: 'state-changed' }
       }
-      // Why: a silent update overwrites without asking, so it re-plans from the disk as it is
-      // now; a copy edited since the renderer planned keeps its edit and goes to the prompt.
-      clearSkillDiscoveryCaches()
-      const fresh = planSilentSkillUpdates(await scanInventory())
-      const stillPlanned = requested.filter(
-        (name) => expected[name] !== undefined && fresh.get(name) === expected[name]
-      )
-      return stillPlanned.length > 0
-        ? runner.start(stillPlanned)
-        : { started: false, reason: 'state-changed' }
+      return runner.start(Array.isArray(names) ? names : [])
     }
   )
 

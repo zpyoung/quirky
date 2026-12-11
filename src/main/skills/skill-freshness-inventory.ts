@@ -6,7 +6,7 @@ import type {
   SkillFreshnessInventory
 } from '../../shared/skill-freshness'
 import { buildSkillDiscoverySources, type SkillScanRoot } from './skill-discovery-sources'
-import { loadReleasedSkillDigests, loadSkillBundleManifest } from './skill-bundle-artifacts'
+import { loadSkillBundleManifest } from './skill-bundle-artifacts'
 import { eligibleSkillUpdateNames } from './skill-freshness-eligibility'
 import { runSkillCandidateTasks } from './skill-candidate-concurrency'
 import {
@@ -39,9 +39,8 @@ export async function inventorySkillFreshness(args: {
   candidateLstat?: CandidateLstat
   stateHome?: string | null
 }): Promise<SkillFreshnessInventory> {
-  const [manifest, releasedDigests, lockSources] = await Promise.all([
+  const [manifest, lockSources] = await Promise.all([
     loadSkillBundleManifest(args.resourceRoot),
-    loadReleasedSkillDigests(args.resourceRoot),
     readSkillLockSources({ homeDir: args.homeDir, stateHome: args.stateHome })
   ])
   const currentByName = new Map(manifest.skills.map((skill) => [skill.name, skill]))
@@ -71,7 +70,6 @@ export async function inventorySkillFreshness(args: {
           root,
           current,
           lockSource: lockSourceOf(current.name),
-          releasedDigests: releasedDigests.get(current.name),
           canonicalRootPath,
           candidateLstat: args.candidateLstat ?? ((path) => lstat(path))
         })
