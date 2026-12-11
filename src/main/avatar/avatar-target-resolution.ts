@@ -10,6 +10,7 @@ import type { AvatarRule, AvatarTarget, InboxItem } from '../../shared/avatar/av
 import { localWatcherTarget } from '../../shared/avatar/avatar-verb-arg-schemas'
 import { isWorkspaceKey, worktreeWorkspaceKey } from '../../shared/workspace-scope'
 import { AVATAR_LOCAL_HOST_ID, isLocalAvatarHost, type AvatarRpcPort } from './avatar-rpc-port'
+import { avatarLifecycleState } from './avatar-target-lifecycle'
 
 /** A mutation's target as its owner host reported it: canonical id, repo and rule scope. */
 export type ResolvedAvatarTarget = {
@@ -17,6 +18,7 @@ export type ResolvedAvatarTarget = {
   context: AvatarRuleContext
   worktreeId: string | null
   pairingRevision?: number
+  lifecycleGeneration?: string
 }
 
 const WORKTREE_SHOW = z.looseObject({
@@ -32,6 +34,7 @@ const WORKSTREAM_GET = z.looseObject({
     id: z.string(),
     ownerHostId: z.string().optional(),
     archivedAt: z.string().nullish(),
+    runId: z.string().optional(),
     home: z.looseObject({ workspaceKey: z.string(), hostId: z.string().optional() }).optional(),
     members: z
       .array(z.looseObject({ workspaceKey: z.string(), hostId: z.string().optional() }))
@@ -121,6 +124,7 @@ function resolved(
     refusingWorkstreamId?: string
     projectId?: string | null
     worktreeId?: string | null
+    lifecycleGeneration?: string
   } = {}
 ): ResolvedAvatarTarget {
   return {
@@ -133,7 +137,8 @@ function resolved(
       repoId,
       projectId: extra.projectId ?? null
     },
-    worktreeId: extra.worktreeId ?? null
+    worktreeId: extra.worktreeId ?? null,
+    lifecycleGeneration: extra.lifecycleGeneration
   }
 }
 
@@ -318,7 +323,10 @@ export async function resolveAvatarTarget(
 ): Promise<ResolvedAvatarTarget> {
   if (
     isLocalAvatarHost(target.hostId) ||
-    (target.kind !== 'worktree' && target.kind !== 'loop' && target.kind !== 'watcher')
+    (target.kind !== 'worktree' &&
+      target.kind !== 'loop' &&
+      target.kind !== 'watcher' &&
+      target.kind !== 'workstream')
   ) {
     return resolveTargetOnHost(rpc, target, false)
   }
@@ -362,7 +370,10 @@ async function resolveTargetOnHost(
       const repoId = workstreamRepoId(workstream.members ?? [])
       return resolved(target, workstream.id, repoId, {
         workstreamId: workstream.id,
-        projectId: repoId === null ? null : await repoProject(rpc, target, repoId)
+        projectId: repoId === null ? null : await repoProject(rpc, target, repoId),
+        lifecycleGeneration: isLocalAvatarHost(workstream.ownerHostId ?? '')
+          ? workstream.runId
+          : undefined
       })
     }
     case 'loop': {
@@ -381,21 +392,20 @@ async function resolveTargetOnHost(
       return resolved(target, loop.id, worktree.repoId, {
         projectId: worktree.projectId ?? null,
         ...(await workspaceWorkstream(rpc, target, loop.worktreeId, replacedPairing)),
-        worktreeId: loop.worktreeId
+        worktreeId: loop.worktreeId,
+        lifecycleGeneration: loop.id
       })
     }
     case 'watcher': {
-      const { enrollment } = parsed(
-        HEIMDALL_DETAIL,
-        await read(rpc, target, 'heimdall:detail', localWatcherTarget(target.id)),
-        target
-      ).watcher.entry
+      const detail = await read(rpc, target, 'heimdall:detail', localWatcherTarget(target.id))
+      const { enrollment } = parsed(HEIMDALL_DETAIL, detail, target).watcher.entry
       if (!isLocalAvatarHost(target.hostId) && enrollment.watcherId !== target.id) {
         throw new AvatarTargetUnresolvedError(target, new Error('Watcher identity changed'))
       }
       return resolved(target, enrollment.watcherId, enrollment.repoId, {
         ...(await workspaceWorkstream(rpc, target, enrollment.worktreeId, replacedPairing)),
-        worktreeId: enrollment.worktreeId
+        worktreeId: enrollment.worktreeId,
+        lifecycleGeneration: avatarLifecycleState('watcher', detail)?.generation
       })
     }
     case 'automation': {

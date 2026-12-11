@@ -246,7 +246,7 @@ export function registerCoreHandlers(
   registerFilesystemWatcherHandlers()
   registerRuntimeHandlers(runtime)
   registerLedgerHandlers(runtime, { userDataPath: app.getPath('userData') })
-  registerRuntimeEnvironmentHandlers(store, (hostId, method, params) =>
+  registerRuntimeEnvironmentHandlers(store, (hostId, method, params, result, pairingRevision) =>
     noteAvatarUserMutation(
       runtime,
       method,
@@ -255,7 +255,9 @@ export function registerCoreHandlers(
         caller: DESKTOP_RPC_CALLER,
         clientKind: undefined
       },
-      hostId
+      hostId,
+      result,
+      pairingRevision
     )
   )
   registerEphemeralVmHandlers(store, pluginService)

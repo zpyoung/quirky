@@ -11,6 +11,7 @@ import {
   type QueueOp
 } from '../../shared/fork-loops/loop-types'
 import type { RuntimeTerminalFocus } from '../../shared/runtime-terminal-contracts'
+import { noteAvatarTargetCompleted } from '../avatar/avatar-user-actions'
 import { relaunchAgentInNewTab, requireLaunchedTabIdentity } from './agent-session-relaunch'
 import { validateLoopCheckHost, type LoopCheckTarget } from './loop-check'
 import { LoopStoreError, type LoopPatch, type StoredLoop } from './loop-database'
@@ -427,6 +428,9 @@ export class LoopService {
   private publish(loopId: string, warnings?: string[]): LoopSnapshot {
     const loop = this.getOrThrow(loopId)
     const snapshot = this.snapshot(loop, warnings)
+    if (snapshot.state === 'completed') {
+      noteAvatarTargetCompleted(this.deps.runtime, { kind: 'loop', id: loopId }, loopId)
+    }
     if (isEnded(loop)) {
       this.drivers.delete(loopId)
       if (!this.pruned.has(loopId)) {

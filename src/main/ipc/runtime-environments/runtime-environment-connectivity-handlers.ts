@@ -177,7 +177,9 @@ export function registerRuntimeEnvironmentConnectivityHandlers({
 export type PairedDesktopCallSucceeded = (
   hostId: ExecutionHostId,
   method: string,
-  params: unknown
+  params: unknown,
+  result: unknown,
+  pairingRevision: number
 ) => void
 
 export function registerRuntimeEnvironmentPassiveHandlers(
@@ -278,12 +280,19 @@ function registerPassiveCallHandler(
         }
         throw error
       }
-      if (response.ok && onCallSucceeded !== undefined) {
-        onCallSucceeded(toRuntimeExecutionHostId(environment.id), args.method, args.params)
+      if (isRuntimeEnvironmentManuallyDisconnected(environment.id)) {
+        return manuallyDisconnectedResponse(environment)
       }
-      return isRuntimeEnvironmentManuallyDisconnected(environment.id)
-        ? manuallyDisconnectedResponse(environment)
-        : response
+      if (response.ok && onCallSucceeded !== undefined) {
+        onCallSucceeded(
+          toRuntimeExecutionHostId(environment.id),
+          args.method,
+          args.params,
+          response.result,
+          environment.pairingRevision ?? environment.createdAt
+        )
+      }
+      return response
     }
   )
 }

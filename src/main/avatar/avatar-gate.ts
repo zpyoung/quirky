@@ -48,7 +48,17 @@ import {
 } from './avatar-gate-services'
 import { findAvatarVerbs } from './avatar-verb-search'
 import { AVATAR_LOCAL_HOST_ID, isAvatarNotFoundError } from './avatar-rpc-port'
-import { endsAvatarTarget } from './avatar-target-lifecycle'
+import {
+  appliedWatcherCommand,
+  avatarLifecycleState,
+  avatarReadTarget,
+  endsAvatarTarget,
+  hasAvatarLifecycle,
+  isCurrentAvatarTargetOwner,
+  readAvatarLifecycle,
+  settleAvatarOwnerRead,
+  settleAvatarTarget
+} from './avatar-target-lifecycle'
 import {
   AvatarTargetUnresolvedError,
   resolveAvatarTarget,
@@ -224,8 +234,16 @@ export class AvatarGate implements AvatarGateServices {
     if (frame.bot === undefined) {
       this.assertAvatarCaller(frame.sessionId, verb.name)
     }
-    const result = await dispatchPlan(this, frame, plan)
-    this.recordMutation(frame, verb, plan, result)
+    const pairingRevision =
+      plan.resolved?.pairingRevision ??
+      (frame.hostId !== AVATAR_LOCAL_HOST_ID &&
+      (verb.name === 'loops:create' ||
+        verb.name === 'heimdall:enroll' ||
+        verb.name === 'workstream.create')
+        ? this.deps.rpc.pairedWorkspaceHost?.(frame.hostId)?.revision
+        : undefined)
+    const result = await dispatchPlan(this, frame, plan, pairingRevision)
+    this.recordMutation(frame, verb, plan, result, pairingRevision)
     if (plan.releaseItem !== null) {
       await this.deps.hold.release([plan.releaseItem.id], 'resolved-elsewhere')
     }
@@ -325,14 +343,36 @@ export class AvatarGate implements AvatarGateServices {
     verb: AvatarRpcVerb,
     call: PreparedAvatarCall
   ): Promise<AvatarGateResult> {
+    const read = frame.bot === undefined ? avatarReadTarget(call.method, call.params) : null
+    const pairingRevision =
+      read !== null && frame.hostId !== AVATAR_LOCAL_HOST_ID
+        ? this.deps.rpc.pairedWorkspaceHost?.(frame.hostId)?.revision
+        : undefined
     let result: unknown
     try {
-      result = await this.deps.rpc.call(frame.hostId, call.method, call.params)
+      result =
+        pairingRevision === undefined
+          ? await this.deps.rpc.call(frame.hostId, call.method, call.params)
+          : await this.deps.rpc.call(frame.hostId, call.method, call.params, pairingRevision)
     } catch (error) {
-      if (verb.checkable === true && call.target !== null && isAvatarNotFoundError(error)) {
+      if (
+        verb.checkable === true &&
+        call.target !== null &&
+        !hasAvatarLifecycle(call.target.kind) &&
+        isAvatarNotFoundError(error)
+      ) {
         this.deps.stores.targets.deactivate(call.target)
       }
       throw error
+    }
+    if (read !== null) {
+      settleAvatarOwnerRead(
+        this.deps.stores.targets,
+        this.deps.rpc,
+        { ...read, hostId: frame.hostId },
+        result,
+        pairingRevision
+      )
     }
     const readLabel = agentReadLabel(call.method, call.params)
     if (readLabel !== null && frame.turn !== null) {
@@ -459,7 +499,8 @@ export class AvatarGate implements AvatarGateServices {
     frame: CallFrame,
     verb: AvatarRpcVerb,
     plan: RpcPlan,
-    result: unknown
+    result: unknown,
+    pairingRevision: number | undefined
   ): void {
     const { call } = plan
     this.deps.stores.log.append({
@@ -493,9 +534,66 @@ export class AvatarGate implements AvatarGateServices {
       }
       return
     }
-    this.deps.stores.targets.touch(touched)
-    if (endsAvatarTarget(call.method, call.params)) {
-      this.deps.stores.targets.deactivate(touched)
+    const { rpc, stores } = this.deps
+    if (!hasAvatarLifecycle(touched.kind)) {
+      stores.targets.touch(touched)
+      if (endsAvatarTarget(call.method, call.params)) {
+        stores.targets.deactivate(touched)
+      }
+      return
+    }
+    if (
+      (call.method === 'heimdall:command' && !appliedWatcherCommand(result)) ||
+      (pairingRevision !== undefined &&
+        !isCurrentAvatarTargetOwner(rpc, touched.hostId, pairingRevision))
+    ) {
+      return
+    }
+    const state = avatarLifecycleState(touched.kind, result, call.startsWork ? 'create' : 'read')
+    const generation = state?.generation ?? plan.resolved?.lifecycleGeneration
+    if (
+      state !== null &&
+      (state.id !== touched.id ||
+        (!call.startsWork &&
+          plan.resolved?.lifecycleGeneration !== undefined &&
+          state.generation !== plan.resolved.lifecycleGeneration))
+    ) {
+      return
+    }
+    const previous = stores.targets.get(avatarTargetKey(touched))
+    const trackedSameOwner =
+      previous !== null &&
+      generation !== undefined &&
+      previous.generation === generation &&
+      previous.pairingRevision === pairingRevision
+    if (trackedSameOwner && !previous.active) {
+      return
+    }
+    stores.targets.touch(touched, { generation, pairingRevision })
+    if (endsAvatarTarget(call.method, call.params) || state?.ended) {
+      if (isCurrentAvatarTargetOwner(rpc, touched.hostId, pairingRevision)) {
+        stores.targets.deactivate(touched)
+      }
+    } else if (
+      !trackedSameOwner &&
+      generation !== undefined &&
+      isCurrentAvatarTargetOwner(rpc, touched.hostId, pairingRevision)
+    ) {
+      // A first completion can commit while the call that created tracking is still returning.
+      void readAvatarLifecycle(rpc, touched, pairingRevision)
+        .then((current) => {
+          if (
+            current?.ended &&
+            current.id === touched.id &&
+            current.generation === generation &&
+            isCurrentAvatarTargetOwner(rpc, touched.hostId, pairingRevision)
+          ) {
+            settleAvatarTarget(stores.targets, touched, generation, pairingRevision)
+          }
+        })
+        .catch((error: unknown) =>
+          console.warn('[avatar] could not retire completed target tracking', error)
+        )
     }
   }
 

@@ -21,6 +21,7 @@ import {
   launchHostChat,
   resumeHostChat
 } from '../agent-launch/host-chat-launch'
+import { noteAvatarTargetCompleted } from '../avatar/avatar-user-actions'
 import { resolveLocalGitUsername } from '../git/git-username'
 import { getConfiguredBranchPrefix } from '../ipc/worktree-branch-name'
 import { sendToTrustedUIRenderer } from '../ipc/ui'
@@ -432,7 +433,13 @@ export function startWorkstreams(
   const ports = createWorkstreamPorts(runtime, store, supervision.rollup, workstreamNameFor)
   const service = new WorkstreamService({
     store: new WorkstreamStore(workstreamDirectoryForDataFile(store.getDataFile())),
-    ports
+    ports,
+    onOneOffArchived: (workstream) =>
+      noteAvatarTargetCompleted(
+        runtime,
+        { kind: 'workstream', id: workstream.id },
+        workstream.runId
+      )
   })
   startedService = service
   bindWorkstreamService(runtime, service)

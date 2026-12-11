@@ -9,7 +9,8 @@ type WorkspaceTarget = { hostId: string; workspaceKey: string }
 export class WorkstreamOneOffRuns {
   constructor(
     private readonly book: WorkstreamRecordBook,
-    private readonly lifecycle: WorkstreamLifecycle
+    private readonly lifecycle: WorkstreamLifecycle,
+    private readonly onArchived?: (workstream: Workstream) => void
   ) {}
 
   create(input: OneOffCreateInput): Promise<Workstream> {
@@ -24,7 +25,11 @@ export class WorkstreamOneOffRuns {
     if (!this.book.requireOwned(id).oneOff) {
       throw oneOffError('not_one_off', 'This workstream is not a one-off pipeline run.')
     }
-    return this.lifecycle.closeCommit(id, [], { oneOffOutcome: outcome })
+    const workstream = await this.lifecycle.closeCommit(id, [], { oneOffOutcome: outcome })
+    if (outcome !== 'stopped' && workstream.oneOff?.outcome === outcome) {
+      this.onArchived?.(workstream)
+    }
+    return workstream
   }
 
   /** Archives a run in the background, for ends nobody is waiting on. */

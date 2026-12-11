@@ -69,11 +69,11 @@ export async function recheckAfterApproval(
 export async function dispatchPlan(
   svc: AvatarGateServices,
   frame: CallFrame,
-  plan: RpcPlan
+  plan: RpcPlan,
+  revision = plan.resolved?.pairingRevision
 ): Promise<unknown> {
   try {
     const { wire } = plan
-    const revision = plan.resolved?.pairingRevision
     const result =
       revision === undefined
         ? await svc.deps.rpc.call(frame.hostId, wire.method, wire.params)

@@ -252,7 +252,7 @@ export class RpcDispatcher {
       context.orchestrationCaller?.quirkySessionId
     )
     recordRuntimeFeatureInteraction(runtime, request.method, result, undefined, request.params)
-    noteAvatarUserMutation(runtime, request.method, effectiveParams, context)
+    noteAvatarUserMutation(runtime, request.method, effectiveParams, context, undefined, result)
     return result
   }
 

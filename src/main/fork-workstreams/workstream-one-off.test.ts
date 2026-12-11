@@ -4,6 +4,8 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WorkspaceKey } from '../../shared/folder-workspace-types'
 import type { Decision } from '../../shared/fork-workstreams/workstream-decision-types'
+import { trackAvatarTargets } from '../avatar/avatar-targets.test-fixture'
+import { noteAvatarTargetCompleted } from '../avatar/avatar-user-actions'
 import { registerWorkstreamLifecyclePipelineHooks } from './workstream-lifecycle'
 import type { OneOffCreateInput } from './workstream-one-off-create'
 import { WorkstreamService, type WorkstreamPorts } from './workstream-service'
@@ -245,6 +247,41 @@ describe('one-off runs on the workstream service', () => {
 
     await vi.waitFor(() => expect(service.get(run.id).workstream.archivedAt).not.toBeNull())
     expect(service.get(run.id).workstream.oneOff?.outcome).toBe('finished')
+  })
+
+  it('settles only the matching tracked Run when independent pipeline completion archives it', async () => {
+    const runtime = {}
+    const tracked = trackAvatarTargets(runtime)
+    const ports = testPorts(root)
+    const owner = new WorkstreamService({
+      store: new WorkstreamStore(join(root, 'independent-owner')),
+      ports,
+      onOneOffArchived: (workstream) =>
+        noteAvatarTargetCompleted(
+          runtime,
+          { kind: 'workstream', id: workstream.id },
+          workstream.runId
+        )
+    })
+    try {
+      const run = await owner.oneOff.create(oneOffInput())
+      const target = { kind: 'workstream', id: run.id, hostId: 'local', repoId: null } as const
+      const paired = { ...target, hostId: 'runtime:paired' }
+      tracked.stores.targets.touch(target, { generation: run.runId })
+      tracked.stores.targets.touch(paired, { generation: run.runId, pairingRevision: 1 })
+      owner.oneOff.archiveWhenFinished(run.id)
+      await vi.waitFor(() => expect(tracked.stores.targets.findActive(target)).toBeNull())
+
+      expect(owner.get(run.id).workstream).toMatchObject({
+        runId: run.runId,
+        archivedAt: expect.any(String),
+        oneOff: { outcome: 'finished' }
+      })
+      expect(tracked.stores.targets.findActive(paired)).not.toBeNull()
+      expect(tracked.stores.log.list()).toEqual([])
+    } finally {
+      tracked.close()
+    }
   })
 
   it('leaves an ordinary workstream alone when a pipeline completes on it', async () => {

@@ -76,7 +76,7 @@ export class WorkstreamService {
     this.lifecycle = new WorkstreamLifecycle(this.book, options.ports, (id, target, actor) =>
       this.members.attach(id, target, actor)
     )
-    this.oneOff = new WorkstreamOneOffRuns(this.book, this.lifecycle)
+    this.oneOff = new WorkstreamOneOffRuns(this.book, this.lifecycle, options.onOneOffArchived)
     this.userTodoChange = options.onUserTodoChange
     this.milestoneListener = options.onMilestone
     this.signals = new WorkstreamLiaisonSignals(this.book, options.onSignal)

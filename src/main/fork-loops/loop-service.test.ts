@@ -7,6 +7,7 @@ import type {
 } from '../../shared/fork-loops/loop-types'
 import type { PtyLivenessVerdict } from '../../shared/pty-liveness-verdict'
 import type { RuntimeTerminalCreate } from '../../shared/runtime-terminal-contracts'
+import { trackAvatarTargets } from '../avatar/avatar-targets.test-fixture'
 import { LoopDatabase, type LoopInsert } from './loop-database'
 import type { IterationSettlement, ObserveIterationArgs } from './iteration-observer'
 import type { LoopCheckTarget } from './loop-check'
@@ -304,6 +305,27 @@ describe('LoopService.create', () => {
     expect(h.prompts).toHaveLength(2)
     expect(h.prompts[0]?.prompt).toContain('write the parser')
     expect(h.prompts[1]?.prompt).toContain('add tests')
+  })
+
+  it('retires only the tracked loop that completes, without closing its terminal', async () => {
+    const h = createHarness({ hold: true })
+    const tracked = trackAvatarTargets(h.runtime)
+    try {
+      const created = await h.service.create(INPUT)
+      const target = { kind: 'loop', id: created.id, hostId: 'local', repoId: null } as const
+      const paired = { ...target, hostId: 'runtime:paired' }
+      tracked.stores.targets.touch(target)
+      tracked.stores.targets.touch(paired, { generation: paired.id, pairingRevision: 1 })
+      h.gate.resolve({ kind: 'settled', settledAt: h.state.clock })
+      await vi.waitFor(() => expect(h.service.get(created.id)?.state).toBe('completed'))
+
+      expect(tracked.stores.targets.findActive(target)).toBeNull()
+      expect(tracked.stores.targets.findActive(paired)).not.toBeNull()
+      expect(tracked.stores.log.list()).toEqual([])
+      expect(h.runtime.closeTerminalTab).not.toHaveBeenCalled()
+    } finally {
+      tracked.close()
+    }
   })
 
   it('closes the launched terminal and persists nothing when the insert fails', async () => {

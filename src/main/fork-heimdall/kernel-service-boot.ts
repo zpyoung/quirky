@@ -4,6 +4,8 @@ import type { WatcherEnrollment, WatcherListEntry } from '../../shared/fork-heim
 import { parseHoldKey } from '../../shared/avatar/avatar-hold-keys'
 import { resolveAvatarItem, resolveAvatarItemsWhere } from '../avatar/avatar-offer'
 import { watcherHoldKey } from '../avatar/avatar-offer-inputs'
+import { watcherGeneration } from '../avatar/avatar-target-lifecycle'
+import { noteAvatarTargetCompleted } from '../avatar/avatar-user-actions'
 import { HeimdallBudgetClock } from './budget-clock'
 import { HeimdallDatabase } from './database'
 import { WatcherControlPlane } from './control-plane'
@@ -128,7 +130,16 @@ export function bootHeimdallKernelService(
       authorizeKindEnrollment(context.registry, input, context.storageAuthority()),
     mintCoordinatorIdentity,
     readLedger: (watcherId) => runnerLedger.read(watcherId),
-    onTerminal: offerWatcherTerminal
+    onTerminal: (enrollment, entry) => {
+      if (ownsEnrollment(context.storageAuthority(), enrollment)) {
+        noteAvatarTargetCompleted(
+          dependencies.runtime,
+          { kind: 'watcher', id: enrollment.watcherId },
+          watcherGeneration(enrollment)
+        )
+      }
+      offerWatcherTerminal(enrollment, entry)
+    }
   })
   const malformedEnrollments = new MalformedEnrollmentLifecycle({
     enrollments,

@@ -8,7 +8,8 @@ import {
   userTurn,
   type GateHarness
 } from './avatar-gate.test-fixture'
-import { AVATAR_LOCAL_HOST_ID } from './avatar-rpc-port'
+import { AVATAR_LOCAL_HOST_ID, AvatarRpcCallError } from './avatar-rpc-port'
+import { watcherGeneration } from './avatar-target-lifecycle'
 import { AvatarUserActions } from './avatar-user-actions'
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -78,7 +79,7 @@ describe('avatar_targets', () => {
     expect(queued).toEqual([])
   })
 
-  it('treats a not-found read of the target as terminal', async () => {
+  it('does not retire a tracked loop from a not-found read', async () => {
     const harness = billingTurn()
     const gone = { kind: 'loop' as const, id: 'loop-gone', hostId: AVATAR_LOCAL_HOST_ID }
     harness.stores.targets.touch({ ...gone, repoId: null })
@@ -86,45 +87,168 @@ describe('avatar_targets', () => {
     await expect(
       harness.gate.invoke(SESSION_ID, { verb: 'loops:get', args: { loopId: 'loop-gone' } })
     ).rejects.toMatchObject({ code: 'loop_not_found' })
-    const { actions, queued } = yourActions(harness)
-    await actions.observe('loops:stop', { loopId: 'loop-gone', mode: 'now' })
-
-    expect(harness.stores.targets.findActive(gone)).toBeNull()
-    expect(queued).toEqual([])
+    expect(harness.stores.targets.findActive(gone)).not.toBeNull()
+    expect(harness.stores.log.list()).toEqual([])
   })
 
-  it.each([
-    {
-      kind: 'loop',
-      method: 'loops:edit',
-      mutation: { loopId: 'target-1', patch: { name: 'New name' } },
-      read: 'loops:get',
-      reply: { id: 'target-1', state: 'completed' }
-    },
-    {
-      kind: 'watcher',
-      method: 'heimdall:command',
-      mutation: { target: { watcherId: 'target-1' }, command: { kind: 'pause' } },
-      read: 'heimdall:detail',
-      reply: { watcher: { entry: { enrollment: { watcherId: 'target-1', terminalAtMs: 500 } } } }
-    },
-    {
-      kind: 'workstream',
-      method: 'workstream.ruleRemove',
-      mutation: { id: 'target-1', ruleId: 'rule-1' },
-      read: 'workstream.get',
-      reply: { workstream: { id: 'target-1', archivedAt: '2026-12-01T12:00:00Z' } }
-    }
-  ] as const)('ends a $kind row when its owner says it is terminal', async (scenario) => {
+  it('passes only a successful exact paired read to settlement, even when no user acts', async () => {
     const harness = billingTurn()
-    const target = { kind: scenario.kind, id: 'target-1', hostId: REMOTE_HOST, repoId: null }
-    harness.stores.targets.touch(target)
-    harness.rpc.on(REMOTE_HOST, scenario.read, () => scenario.reply)
-    const { actions, queued } = yourActions(harness)
-
-    await actions.observe(scenario.method, scenario.mutation, REMOTE_HOST)
+    const target = { ...BILLING_LOOP, hostId: REMOTE_HOST, repoId: null }
+    const duplicate = { ...target, hostId: AVATAR_LOCAL_HOST_ID }
+    harness.stores.targets.touch(target, { generation: target.id, pairingRevision: 1 })
+    harness.stores.targets.touch(duplicate)
+    const read = () =>
+      harness.gate.invoke(SESSION_ID, {
+        verb: 'loops:get',
+        args: { loopId: target.id },
+        host: REMOTE_HOST
+      })
+    harness.rpc.on(REMOTE_HOST, 'loops:get', () => ({ id: 'other-loop', state: 'completed' }))
+    await read()
+    expect(harness.stores.targets.findActive(target)).not.toBeNull()
+    harness.rpc.on(REMOTE_HOST, 'loops:get', () => ({ id: target.id, state: 'completed' }))
+    await read()
 
     expect(harness.stores.targets.findActive(target)).toBeNull()
+    expect(harness.stores.targets.findActive(duplicate)).not.toBeNull()
+    expect(harness.stores.log.list()).toEqual([])
+    expect(harness.rpc.mutations()).toEqual([])
+  })
+
+  it('rejects watcher fixtures from an unverifiable owner or a different enrollment generation', async () => {
+    const harness = billingTurn()
+    const target = { kind: 'watcher' as const, id: 'watcher-1', hostId: REMOTE_HOST, repoId: null }
+    const locator = { watcherId: target.id, connectionId: null, pairingRevision: null }
+    const enrollment = {
+      watcherId: target.id,
+      createdAtMs: 200,
+      executionHostId: 'local',
+      schedulerOwner: 'remote_host_service' as const,
+      terminalAtMs: 510
+    }
+    harness.stores.targets.touch(target, {
+      generation: watcherGeneration(enrollment),
+      pairingRevision: 1
+    })
+    const { actions, queued } = yourActions(harness)
+    const observe = (overrides: object, createdAtMs = enrollment.createdAtMs) =>
+      actions.observe(
+        'heimdall:detail',
+        locator,
+        REMOTE_HOST,
+        {
+          watcher: {
+            target: locator,
+            contact: 'live',
+            readOnlyReason: null,
+            entry: { enrollment: { ...enrollment, createdAtMs } },
+            ...overrides
+          }
+        },
+        1
+      )
+    await observe({ contact: 'unverifiable' })
+    await observe({ readOnlyReason: 'owned by another runtime' })
+    await observe({}, 201)
+    expect(harness.stores.targets.findActive(target)).not.toBeNull()
+    await observe({})
+    expect(harness.stores.targets.findActive(target)).toBeNull()
+    expect(queued).toEqual([])
+    expect(harness.stores.log.list()).toEqual([])
+    actions.dispose()
+  })
+
+  it('keeps an active workstream on its own Run after wrong-Run and foreign-owner archive reads', async () => {
+    const harness = billingTurn()
+    const target = { kind: 'workstream' as const, id: 'ws-1', hostId: REMOTE_HOST, repoId: null }
+    harness.stores.targets.touch(target, { generation: 'run-current', pairingRevision: 1 })
+    const { actions, queued } = yourActions(harness)
+    const archived = {
+      id: target.id,
+      runId: 'run-current',
+      ownerHostId: 'local',
+      archivedAt: '2026-12-01T12:00:00Z'
+    }
+    const read = (workstream: object) =>
+      actions.observe('workstream.get', { id: target.id }, REMOTE_HOST, { workstream }, 1)
+    await read({ ...archived, runId: 'run-retired' })
+    await read({ ...archived, ownerHostId: 'runtime:transitive' })
+    expect(harness.stores.targets.findActive(target)).not.toBeNull()
+
+    await actions.observe(
+      'workstream.settings',
+      { id: target.id },
+      REMOTE_HOST,
+      {
+        workstream: { ...archived, archivedAt: null }
+      },
+      1
+    )
+    expect(harness.stores.targets.findActive(target)).not.toBeNull()
+    expect(queued).toEqual([expect.objectContaining({ kind: 'user-acted', target })])
+    await read(archived)
+    expect(harness.stores.targets.findActive(target)).toBeNull()
+    expect(queued).toHaveLength(1)
+    actions.dispose()
+  })
+
+  it('keeps tracking when an authenticated owner read fails, or an old read returns after re-pairing', async () => {
+    const harness = billingTurn()
+    const target = { ...BILLING_LOOP, hostId: REMOTE_HOST, repoId: null }
+    harness.stores.targets.touch(target, { generation: target.id, pairingRevision: 1 })
+    const { actions, queued } = yourActions(harness)
+    const edit = () =>
+      actions.observe('loops:edit', { loopId: target.id }, REMOTE_HOST, undefined, 1)
+    harness.rpc.on(REMOTE_HOST, 'loops:get', () => {
+      throw new AvatarRpcCallError('loop_not_found', 'transport contact lost', {
+        unreachable: true
+      })
+    })
+    await edit()
+    expect(harness.stores.targets.findActive(target)).not.toBeNull()
+    expect(queued).toEqual([expect.objectContaining({ kind: 'user-acted', target })])
+
+    const { promise, resolve } = Promise.withResolvers<unknown>()
+    harness.rpc.on(REMOTE_HOST, 'loops:get', () => promise)
+    const pending = edit()
+    vi.spyOn(harness.rpc, 'pairedWorkspaceHost').mockReturnValue({ revision: 2, replaced: true })
+    resolve({ id: target.id, state: 'completed' })
+    await pending
+    await actions.observe(
+      'loops:get',
+      { loopId: target.id },
+      REMOTE_HOST,
+      {
+        id: target.id,
+        state: 'completed'
+      },
+      2
+    )
+    expect(harness.stores.targets.findActive(target)).not.toBeNull()
+    expect(queued).toHaveLength(1)
+    actions.dispose()
+  })
+
+  it('does not record or retire a watcher when the owner refuses the delete', async () => {
+    const harness = billingTurn()
+    const target = {
+      kind: 'watcher' as const,
+      id: 'watcher-1',
+      hostId: AVATAR_LOCAL_HOST_ID,
+      repoId: null
+    }
+    harness.stores.targets.touch(target, { generation: 'watcher-generation' })
+    const { actions, queued } = yourActions(harness)
+    await actions.observe(
+      'heimdall:command',
+      {
+        target: { watcherId: target.id, connectionId: null, pairingRevision: null },
+        command: { kind: 'delete' }
+      },
+      AVATAR_LOCAL_HOST_ID,
+      { status: 'refused', reason: 'stale-revision', detail: 'changed' }
+    )
+    expect(harness.stores.targets.findActive(target)).not.toBeNull()
     expect(queued).toEqual([])
     expect(harness.stores.log.list()).toEqual([])
     actions.dispose()

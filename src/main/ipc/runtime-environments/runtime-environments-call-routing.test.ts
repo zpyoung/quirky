@@ -170,16 +170,22 @@ describe('registerRuntimeEnvironmentHandlers', () => {
   it('records a successful paired desktop mutation against only the owning host’s avatar target', async () => {
     const database = new AvatarDatabase(':memory:')
     const stores = createAvatarStores(database)
+    let revision: number
     const actions = new AvatarUserActions({
       stores,
-      rpc: createFakeRpc(),
+      rpc: {
+        ...createFakeRpc(),
+        pairedWorkspaceHost: () => ({ revision, replaced: false })
+      },
       currentTurnId: () => null,
       steer: async () => false,
       queue: () => undefined
     })
     try {
-      registerRuntimeEnvironmentHandlers(store as never, (hostId, method, params) =>
-        actions.observe(method, params, hostId)
+      registerRuntimeEnvironmentHandlers(
+        store as never,
+        (hostId, method, params, result, observedRevision) =>
+          actions.observe(method, params, hostId, result, observedRevision)
       )
       sendRemoteRuntimeRequestMock.mockResolvedValue({
         id: 'status',
@@ -191,6 +197,8 @@ describe('registerRuntimeEnvironmentHandlers', () => {
         'runtimeEnvironments:addFromPairingCode'
       )
       const { environment } = await add(null, { name: 'desk', pairingCode: pairingCode() })
+      const saved = environmentStore.resolveEnvironment(userDataPath, environment.id)
+      revision = saved.pairingRevision ?? saved.createdAt
       const remote = {
         kind: 'loop',
         id: 'loop-1',
@@ -199,7 +207,7 @@ describe('registerRuntimeEnvironmentHandlers', () => {
       } as const
       const local = { ...remote, hostId: 'local' }
       stores.targets.touch(local)
-      stores.targets.touch(remote)
+      stores.targets.touch(remote, { generation: remote.id, pairingRevision: revision })
       const call = handler<
         { selector: string; method: string; params?: unknown },
         RuntimeRpcResponse<unknown>
@@ -222,7 +230,7 @@ describe('registerRuntimeEnvironmentHandlers', () => {
       sendRemoteRuntimeRequestMock.mockResolvedValue({
         id: 'rpc-stop',
         ok: true,
-        result: {},
+        result: { id: remote.id, state: 'stopped' },
         _meta: { runtimeId: 'runtime-remote' }
       })
       expect((await stop()).ok).toBe(true)

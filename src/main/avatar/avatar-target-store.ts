@@ -1,3 +1,4 @@
+import { z } from 'zod'
 import {
   avatarTargetSchema,
   avatarTrackedWorkSchema,
@@ -9,13 +10,22 @@ import {
   type AvatarTarget,
   type AvatarTargetRecord
 } from '../../shared/avatar/avatar-types'
+import { isLocalAvatarHost } from './avatar-rpc-port'
 import { parseStoredJson, type AvatarDatabase } from './avatar-database'
 
-function toRecord(row: Record<string, unknown> | undefined): AvatarTargetRecord | null {
+type TrackingOwner = { generation?: string; pairingRevision?: number }
+type TrackedTargetRecord = AvatarTargetRecord & TrackingOwner
+const TRACKING_OWNER = z.object({
+  generation: z.string().min(1).optional(),
+  pairingRevision: z.number().finite().optional()
+})
+
+function toRecord(row: Record<string, unknown> | undefined): TrackedTargetRecord | null {
   if (row === undefined || typeof row.target_json !== 'string') {
     return null
   }
-  const target = avatarTargetSchema.safeParse(parseStoredJson(row.target_json))
+  const json = parseStoredJson(row.target_json)
+  const target = avatarTargetSchema.safeParse(json)
   if (
     !target.success ||
     typeof row.target_key !== 'string' ||
@@ -24,12 +34,17 @@ function toRecord(row: Record<string, unknown> | undefined): AvatarTargetRecord 
   ) {
     return null
   }
+  const { kind, id, hostId, repoId } = target.data
+  const owner = TRACKING_OWNER.safeParse(json).data
   return {
     targetKey: row.target_key,
-    target: target.data,
+    target: { kind, id, hostId, repoId },
     firstAt: row.first_ms,
     lastAt: row.last_ms,
-    active: row.active === 1
+    active: row.active === 1,
+    generation:
+      owner?.generation ?? (kind === 'loop' && isLocalAvatarHost(hostId) ? id : undefined),
+    pairingRevision: owner?.pairingRevision
   }
 }
 
@@ -46,7 +61,7 @@ export class AvatarTargetStore {
   ) {}
 
   /** Records that the avatar touched the target, reactivating it if it had ended. */
-  touch(target: AvatarTarget): AvatarTargetRecord {
+  touch(target: AvatarTarget, owner: TrackingOwner = {}): TrackedTargetRecord {
     const key = avatarTargetKey(target)
     const now = this.now()
     this.database.write((db) =>
@@ -55,14 +70,15 @@ export class AvatarTargetStore {
           `INSERT INTO avatar_targets (target_key, target_json, first_ms, last_ms, active) VALUES (?, ?, ?, ?, 1)
            ON CONFLICT(target_key) DO UPDATE SET target_json = excluded.target_json, last_ms = excluded.last_ms, active = 1`
         )
-        .run(key, JSON.stringify(target), now, now)
+        .run(key, JSON.stringify({ ...target, ...owner }), now, now)
     )
     const record = this.get(key) ?? {
       targetKey: key,
       target,
       firstAt: now,
       lastAt: now,
-      active: true
+      active: true,
+      ...owner
     }
     for (const listener of this.touchListeners) {
       listener(record)
@@ -76,7 +92,7 @@ export class AvatarTargetStore {
     return () => this.touchListeners.delete(listener)
   }
 
-  get(targetKey: string): AvatarTargetRecord | null {
+  get(targetKey: string): TrackedTargetRecord | null {
     return toRecord(
       this.database
         .connection()
@@ -86,7 +102,7 @@ export class AvatarTargetStore {
   }
 
   /** The active row for this target, or null when the avatar never touched it or it has ended. */
-  findActive(target: Pick<AvatarTarget, 'kind' | 'id' | 'hostId'>): AvatarTargetRecord | null {
+  findActive(target: Pick<AvatarTarget, 'kind' | 'id' | 'hostId'>): TrackedTargetRecord | null {
     const record = this.get(avatarTargetKey(target))
     return record?.active === true ? record : null
   }
@@ -118,7 +134,9 @@ export class AvatarTargetStore {
   deactivate(target: Pick<AvatarTarget, 'kind' | 'id' | 'hostId'>): void {
     this.database.write((db) =>
       db
-        .prepare('UPDATE avatar_targets SET active = 0, last_ms = ? WHERE target_key = ?')
+        .prepare(
+          'UPDATE avatar_targets SET active = 0, last_ms = ? WHERE target_key = ? AND active = 1'
+        )
         .run(this.now(), avatarTargetKey(target))
     )
   }

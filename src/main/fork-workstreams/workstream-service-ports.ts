@@ -100,6 +100,7 @@ export type WorkstreamServiceOptions = {
   /** A user edited a todo (`null` for a reorder); the supervisor turns it into a wake. */
   onUserTodoChange?: (workstreamId: string, todo: Todo | null) => void
   onMilestone?: (workstream: Workstream, text: string) => void
+  onOneOffArchived?: (workstream: Workstream) => void
   /** Wakes the orchestrator or the liaison of a workstream. */
   onSignal?: WorkstreamSignalSender
 }

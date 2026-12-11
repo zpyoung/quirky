@@ -174,9 +174,10 @@ export async function harness(
     getRepo: () => null,
     getWorktreeMetaForHost: () => null
   } as unknown as Store
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the harness uses the runtime only as an identity key.
+  const runtime = {} as QuirkyRuntimeService
   const service = new HeimdallKernelServiceImpl({
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: partial test double for QuirkyRuntimeService; this harness never calls runtime methods directly.
-    runtime: {} as QuirkyRuntimeService,
+    runtime,
     store,
     ...(options.storageAuthority ? { storageAuthority: options.storageAuthority } : {}),
     database,
@@ -198,6 +199,7 @@ export async function harness(
   })
   return {
     directory,
+    runtime,
     service,
     database,
     enrollmentStore,

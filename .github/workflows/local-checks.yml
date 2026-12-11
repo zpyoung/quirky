@@ -28,7 +28,8 @@ on:
             oxlint-upgrade,
             renderer-compiler,
             avatar-rule-coverage,
-            avatar-inbox-toggle
+            avatar-inbox-toggle,
+            avatar-target-settlement
           ]
         default: contracts
 permissions:
@@ -216,6 +217,41 @@ jobs:
             src/main/runtime/rpc/methods/fork-ask-question-tool/ask-handoff.test.ts \
             src/main/runtime/rpc/methods/fork-ask-question-tool/ask-forced-handoff.test.ts \
             src/main/runtime/rpc/methods/fork-ask-question-tool/ask-subscribe.test.ts
+
+  avatar-target-settlement:
+    if: inputs.diagnostics == 'avatar-target-settlement'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+      - run: pnpm run build:packages
+      - name: Check exact target settlement and owner lifecycle
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node
+          src/main/avatar/avatar-targets.test.ts
+          src/main/avatar/avatar-gate.test.ts
+          src/main/avatar/avatar-gate-bots.test.ts
+          src/main/avatar/avatar-started-work.test.ts
+          src/main/fork-loops/loop-service.test.ts
+          src/main/fork-heimdall/kernel-atomic-handoff.test.ts
+          src/main/fork-workstreams/workstream-one-off.test.ts
+          src/main/ipc/runtime-environments/runtime-environments-call-routing.test.ts
+          src/main/ipc/register-core-handlers/register-core-handlers.test.ts
+      - name: Check exact session, paired leases, project labels and liaison decisions
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node
+          src/main/avatar/avatar-registration.test.ts
+          src/main/avatar/avatar-gate-recheck.test.ts
+          src/main/avatar/avatar-inbox.test.ts
+          src/main/avatar/avatar-liaison-forward.test.ts
+          src/main/runtime/rpc/avatar-input-boundary.test.ts
+          src/main/runtime/rpc/methods/avatar.test.ts
+          src/main/runtime/rpc/methods/fork-workstreams/workstreams.test.ts
 
   macos-contracts:
     if: inputs.diagnostics == 'macos-contracts'

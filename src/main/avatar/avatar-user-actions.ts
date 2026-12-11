@@ -1,17 +1,24 @@
-import type { AvatarLogEntry } from '../../shared/avatar/avatar-types'
+import type { AvatarLogEntry, AvatarTarget } from '../../shared/avatar/avatar-types'
 import type { RpcContext } from '../runtime/rpc/core'
 import { hasUserTransportProvenance } from '../runtime/rpc/user-transport-provenance'
 import { AVATAR_LOCAL_HOST_ID, type AvatarRpcPort } from './avatar-rpc-port'
 import type { AvatarStores } from './avatar-stores'
 import {
+  appliedWatcherCommand,
+  avatarLifecycleState,
   avatarMutationTargets,
-  avatarTargetEnded,
-  endsAvatarTarget
+  avatarReadTarget,
+  endsAvatarTarget,
+  hasAvatarLifecycle,
+  isCurrentAvatarTargetOwner,
+  readAvatarLifecycle,
+  settleAvatarOwnerRead,
+  settleAvatarTarget
 } from './avatar-target-lifecycle'
 
 export type AvatarUserActionsDeps = {
   stores: Pick<AvatarStores, 'log' | 'targets'>
-  rpc: Pick<AvatarRpcPort, 'call'>
+  rpc: Pick<AvatarRpcPort, 'call' | 'pairedWorkspaceHost'>
   /** The avatar's running turn, or null between turns. */
   currentTurnId(): string | null
   /** Sends entries into the running turn at once; false when they must wait for the next wake. */
@@ -46,18 +53,60 @@ export class AvatarUserActions {
   async observe(
     method: string,
     params: unknown,
-    hostId: string = AVATAR_LOCAL_HOST_ID
+    hostId: string = AVATAR_LOCAL_HOST_ID,
+    result?: unknown,
+    pairingRevision?: number
   ): Promise<void> {
     const { stores, rpc } = this.deps
+    const read = avatarReadTarget(method, params)
+    if (read !== null) {
+      settleAvatarOwnerRead(stores.targets, rpc, { ...read, hostId }, result, pairingRevision)
+      return
+    }
+    if (method === 'heimdall:command' && !appliedWatcherCommand(result)) {
+      return
+    }
     const endsTarget = endsAvatarTarget(method, params)
     for (const target of avatarMutationTargets(method, params, hostId)) {
       const active = stores.targets.findActive(target)
       if (active === null) {
         continue
       }
-      if (!endsTarget && (await avatarTargetEnded(rpc, target))) {
-        stores.targets.deactivate(target)
-        continue
+      if (hasAvatarLifecycle(target.kind)) {
+        if (
+          active.pairingRevision !== pairingRevision ||
+          !isCurrentAvatarTargetOwner(rpc, hostId, pairingRevision)
+        ) {
+          continue
+        }
+        if (!endsTarget) {
+          const state =
+            avatarLifecycleState(target.kind, result) ??
+            (await readAvatarLifecycle(rpc, target, pairingRevision))
+          const current = stores.targets.findActive(target)
+          if (
+            current === null ||
+            current.generation !== active.generation ||
+            current.pairingRevision !== pairingRevision ||
+            !isCurrentAvatarTargetOwner(rpc, hostId, pairingRevision) ||
+            (state !== null &&
+              (state.id !== target.id ||
+                (active.generation !== undefined && state.generation !== active.generation)))
+          ) {
+            continue
+          }
+          if (state?.ended) {
+            settleAvatarTarget(stores.targets, target, state.generation, pairingRevision)
+            continue
+          }
+        } else if (target.kind === 'workstream') {
+          const state = avatarLifecycleState('workstream', result)
+          if (!state?.ended || state.id !== target.id || state.generation !== active.generation) {
+            continue
+          }
+        } else if (target.kind === 'watcher' && active.generation === undefined) {
+          continue
+        }
       }
       const entry = stores.log.append({
         kind: 'user-acted',
@@ -69,6 +118,14 @@ export class AvatarUserActions {
       }
       void this.deliver(entry, active.targetKey)
     }
+  }
+
+  completeLocalTarget(target: Pick<AvatarTarget, 'kind' | 'id'>, generation: string): void {
+    settleAvatarTarget(
+      this.deps.stores.targets,
+      { ...target, hostId: AVATAR_LOCAL_HOST_ID },
+      generation
+    )
   }
 
   dispose(): void {
@@ -110,6 +167,23 @@ export function bindAvatarUserActions(runtime: object, actions: AvatarUserAction
   }
 }
 
+/** A committed owner lifecycle edge, not a transport caller or a user action. */
+export function noteAvatarTargetCompleted(
+  runtime: object,
+  target: Pick<AvatarTarget, 'kind' | 'id'>,
+  generation: string
+): void {
+  const actions = observers.get(runtime)
+  if (actions === undefined) {
+    return
+  }
+  try {
+    actions.completeLocalTarget(target, generation)
+  } catch (error) {
+    console.warn('[avatar] could not retire completed target tracking', { ...target, error })
+  }
+}
+
 /**
  * The dispatcher's hook after a call succeeds. A no-op unless the avatar runs on this runtime
  * and the caller is you (the desktop UI or your paired phone).
@@ -119,13 +193,15 @@ export function noteAvatarUserMutation(
   method: string,
   params: unknown,
   context: Pick<RpcContext, 'caller' | 'clientKind'>,
-  hostId?: string
+  hostId?: string,
+  result?: unknown,
+  pairingRevision?: number
 ): void {
   const actions = observers.get(runtime)
   if (actions === undefined || !hasUserTransportProvenance(context.caller, context.clientKind)) {
     return
   }
-  void actions.observe(method, params, hostId).catch((error: unknown) => {
+  void actions.observe(method, params, hostId, result, pairingRevision).catch((error: unknown) => {
     console.warn('[avatar] your action could not be recorded for the avatar', {
       method,
       error: String(error)

@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import type { KernelAction, WatcherKind } from '../../shared/fork-heimdall/kind-contract'
 import type { EnrollInput } from '../../shared/fork-heimdall/watcher-types'
+import { watcherGeneration } from '../avatar/avatar-target-lifecycle'
+import { trackAvatarTargets } from '../avatar/avatar-targets.test-fixture'
 import {
   authorized,
   harness,
@@ -105,6 +107,42 @@ describe('Heimdall atomic terminal handoff', () => {
       world.enrollmentStore.list().filter((record) => record.kind === 'hosted-review')
     ).toHaveLength(1)
     await world.service.stopForShutdown()
+  })
+
+  it('retires the tracked objective only after its own terminal commit, retaining the sitter', async () => {
+    const world = await harness()
+    const tracked = trackAvatarTargets(world.runtime)
+    try {
+      world.service.registerKind(handoffSitter())
+      world.service.registerKind(handoffObjective())
+      const enrolled = await world.service.enroll(objectiveInput)
+      if (enrolled.status !== 'enrolled') {
+        throw new Error('Expected objective enrollment')
+      }
+      const enrollment = enrolled.entry.enrollment
+      const objective = {
+        kind: 'watcher',
+        id: enrollment.watcherId,
+        hostId: 'local',
+        repoId: null
+      } as const
+      const paired = { ...objective, hostId: 'runtime:paired' }
+      const generation = watcherGeneration(enrollment)
+      tracked.stores.targets.touch(objective, { generation })
+      tracked.stores.targets.touch(paired, { generation, pairingRevision: 1 })
+      await world.service.reconcileForTesting(objective.id)
+
+      expect(world.enrollmentStore.get(objective.id)?.terminalAtMs).toBe(100)
+      expect(world.enrollmentStore.list()).toContainEqual(
+        expect.objectContaining({ kind: 'hosted-review', enabled: true, terminalAtMs: null })
+      )
+      expect(tracked.stores.targets.findActive(objective)).toBeNull()
+      expect(tracked.stores.targets.findActive(paired)).not.toBeNull()
+      expect(tracked.stores.log.list()).toEqual([])
+    } finally {
+      tracked.close()
+      await world.service.stopForShutdown()
+    }
   })
 
   it('terminates without a sitter when sitter authorization is refused', async () => {
