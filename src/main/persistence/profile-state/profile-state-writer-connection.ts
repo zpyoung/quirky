@@ -93,9 +93,9 @@ export class ProfileStateWriterConnection {
     this.draining = true
   }
 
-  close(refreshLegacyDocuments = true): Promise<void> {
+  close(): Promise<void> {
     this.stopAdmission()
-    this.closePromise ??= this.finishClose(refreshLegacyDocuments)
+    this.closePromise ??= this.finishClose()
     return this.closePromise
   }
 
@@ -118,12 +118,12 @@ export class ProfileStateWriterConnection {
     return this.thread?.exited ?? true
   }
 
-  private async finishClose(refreshLegacyDocuments: boolean): Promise<void> {
+  private async finishClose(): Promise<void> {
     await this.active?.promise.catch(() => {})
     if (!this.failure && !this.didExit) {
       const closeRequestId = this.nextId
       try {
-        await this.dispatch({ command: 'close', refreshLegacyDocuments })
+        await this.dispatch({ command: 'close' })
       } finally {
         // Neither elapsed time nor a termination request proves exit; ownership waits for it.
         await this.awaitExit(closeRequestId)

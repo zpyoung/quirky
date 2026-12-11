@@ -58,6 +58,7 @@ export function runTaskPageGitHubLandingRefresh(model: TaskPageGitHubSearchPagin
     setCountedTotalPages,
     setProvenPageLimit,
     countedTotalPagesRef,
+    countedTotalsByReadRef,
     hardRefreshEpochRef,
     fetchWorkItemsNextPage,
     countWorkItemsAcrossRepos,
@@ -97,7 +98,7 @@ export function runTaskPageGitHubLandingRefresh(model: TaskPageGitHubSearchPagin
     : contextChanged
       ? 0
       : currentPageRef.current
-  const liveTargetItems = pagesRef.current[targetPage]
+  const liveTargetItems = contextChanged ? null : pagesRef.current[targetPage]
   const cachedTargetPage = liveTargetItems
     ? {
         items: liveTargetItems,
@@ -156,9 +157,12 @@ export function runTaskPageGitHubLandingRefresh(model: TaskPageGitHubSearchPagin
   currentPageRef.current = targetPage
   setPages(landingPages)
   setCurrentPage(targetPage)
-  setCountedTotalPages(null)
-  countedTotalPagesRef.current = null
-  setProvenPageLimit(null)
+  if (contextChanged) {
+    const knownTotal = countedTotalsByReadRef.current.get(githubResumeContextKey) ?? null
+    setCountedTotalPages(knownTotal)
+    countedTotalPagesRef.current = knownTotal
+    setProvenPageLimit(null)
+  }
   setTasksError(null)
   setFailedCount(0) // reset so a prior failure banner doesn't linger
   // reset so a prior failure banner doesn't linger
@@ -383,13 +387,22 @@ export function runTaskPageGitHubLandingRefresh(model: TaskPageGitHubSearchPagin
     q,
     githubPerRepoPageLimit
   ).then(({ totalPages: countedPages }) => {
-    if (!cancelled) {
-      // Why: the count overwrites unconditionally — proven window limits live
-      // in provenPageLimit, so a late count can't be pinned by a speculative
-      // end-of-data withdrawal, and can't resurrect proven-dead pages either.
-      countedTotalPagesRef.current = countedPages
-      setCountedTotalPages(countedPages)
+    if (cancelled || (countedPages === 0 && (countedTotalPagesRef.current ?? 0) > 0)) {
+      return
     }
+    if (countedPages > 0) {
+      const totals = countedTotalsByReadRef.current
+      totals.delete(githubResumeContextKey)
+      totals.set(githubResumeContextKey, countedPages)
+      if (totals.size > 24) {
+        const oldest = totals.keys().next().value
+        if (oldest !== undefined) {
+          totals.delete(oldest)
+        }
+      }
+    }
+    countedTotalPagesRef.current = countedPages
+    setCountedTotalPages(countedPages)
   })
   return () => {
     cancelled = true

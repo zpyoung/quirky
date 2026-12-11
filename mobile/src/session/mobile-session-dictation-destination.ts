@@ -4,10 +4,14 @@ import {
   structuredAgentSessionPaneKey,
   structuredAgentSessionTabId
 } from '../../../src/shared/structured-agent-session-projection'
-import type { MobileDictationAwayTarget } from '../dictation/mobile-dictation-away-insert'
+import {
+  insertMobileDictationAway,
+  type MobileDictationAwayTarget
+} from '../dictation/mobile-dictation-away-insert'
 import type { MobileDictationAnchor } from '../dictation/mobile-dictation-text-insertion'
 import { workspaceRouteHref } from '../navigation/workspace-execution-host'
 import type { MobileSessionTab } from './mobile-session-route-types'
+import type { RpcClient } from '../transport/rpc-client'
 
 export type MobileDictationCapturedTarget =
   | {
@@ -35,13 +39,15 @@ export function mobileSessionDictationDestination(
     worktreeId,
     worktreeName,
     executionHost,
-    activeSessionTab
+    activeSessionTab,
+    client
   }: {
     hostId: string
     worktreeId: string
     worktreeName: string | undefined
     executionHost: ExecutionHostId | undefined
     activeSessionTab: MobileSessionTab | null
+    client: RpcClient | null
   }
 ) {
   let target: MobileDictationAwayTarget = null
@@ -67,5 +73,11 @@ export function mobileSessionDictationDestination(
     `/h/${encodeURIComponent(hostId)}/session/${encodeURIComponent(worktreeId)}${qs ? `?${qs}` : ''}`,
     executionHost
   )
-  return { target, title, paneKey, href }
+  return {
+    insertAway: (text: string) => insertMobileDictationAway(target, client, text),
+    typesIntoTerminal: target?.field === 'live',
+    title,
+    paneKey,
+    href
+  }
 }

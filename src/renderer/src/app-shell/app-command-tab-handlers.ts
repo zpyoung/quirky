@@ -7,7 +7,7 @@ import {
 import { TOGGLE_QUICK_COMMANDS_MENU_EVENT } from '@/lib/quick-commands-menu-events'
 import { showClientCreationActionError } from '@/lib/client-creation-action-error'
 import { resolveBrowserSourceUnifiedTab } from '@/lib/browser-workspace-source-resolution'
-import type { AppCommandDispatchOptions } from '@/lib/app-command-dispatch'
+import type { AppCommandDispatchOptions, AppCommandTabResult } from '@/lib/app-command-dispatch'
 import type { TabSplitDirection } from '@/store/slices/tabs/tabs-slice-contract'
 import {
   findFolderWorkspaceOwner,
@@ -19,7 +19,7 @@ import { getDeleteStateForWorktreeHost } from '../components/sidebar/worktree-de
 import type { Worktree } from '../../../shared/worktree/types'
 import { getWorktreeExecutionHostId, type ExecutionHostId } from '../../../shared/execution-host'
 import { folderWorkspaceKey, parseWorkspaceKey } from '../../../shared/workspace-scope'
-import { launchAgentInNewTab } from '@/lib/launch-agent-in-new-tab'
+import { launchAgentInNewTab, type LaunchAgentInNewTabResult } from '@/lib/launch-agent-in-new-tab'
 import { chatLaunchRefusalText, launchChatInNewTab } from '@/lib/launch-chat-in-new-tab'
 import { isChatProviderAgent } from '../../../shared/chat-provider'
 import { canLaunchAgentInNewTab } from '@/lib/launch-agent-in-new-tab-check'
@@ -31,6 +31,7 @@ import { captureAgentTabLaunchContext } from '../components/agent-tab-launch-con
 import { useAppStore } from '../store'
 import { ALL_TUI_AGENTS } from '../../../shared/tui-agent-display-names'
 import { agentTabActionId, type KeybindingActionId } from '../../../shared/keybindings'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../shared/constants'
 
 type AppStoreState = ReturnType<typeof useAppStore.getState>
 
@@ -40,6 +41,8 @@ export type TabCommandContext = {
   /** Records why the handler declined and returns false so callers can `return decline(...)`. */
   decline: (actionId: KeybindingActionId, reason: string) => false
   claim: (actionId: KeybindingActionId, run: () => void) => boolean
+  reportTab?: (tab: AppCommandTabResult | undefined) => void
+  floatingWorkspaceFocused: boolean
   /** Claims only when `check` passes and then `run` reports it acted; a probe runs `check` alone. */
   claimWhen: (
     actionId: KeybindingActionId,
@@ -115,15 +118,56 @@ function activeGroupIdFor(store: AppStoreState, worktreeId: string): string | un
   return store.activeGroupIdByWorktree[worktreeId] ?? store.groupsByWorktree[worktreeId]?.[0]?.id
 }
 
-function openNewTerminalTab(worktreeId: string): void {
+function openNewTerminalTab(worktreeId: string): AppCommandTabResult | undefined {
   const store = useAppStore.getState()
   const targetGroupId = activeGroupIdFor(store, worktreeId)
   // the store action resolves the target from the active workspace, so only the active one may use it
   if (targetGroupId && store.activeWorktreeId === worktreeId) {
-    void store.openNewTerminalTabInActiveWorkspace(targetGroupId)
+    return store.openNewTerminalTabInActiveWorkspace(targetGroupId)
+  }
+  return createNewTerminalTab(worktreeId)
+}
+
+function reportCreatedTab(context: TabCommandContext, tab: AppCommandTabResult | undefined): void {
+  const result =
+    typeof tab === 'string'
+      ? tab
+      : tab?.catch((error: unknown) => {
+          showClientCreationActionError(error)
+          return undefined
+        })
+  context.reportTab?.(result)
+}
+
+function reportAgentTab(
+  context: TabCommandContext,
+  worktreeId: string,
+  launch: NonNullable<LaunchAgentInNewTabResult>
+): void {
+  if (!context.reportTab) {
     return
   }
-  createNewTerminalTab(worktreeId)
+  if (launch.surface.kind !== 'host-published') {
+    context.reportTab(launch.surface.tabId)
+  } else if (launch.terminalCompletion) {
+    reportCreatedTab(
+      context,
+      launch.terminalCompletion.then((completion) => completion.tabId)
+    )
+  } else if (launch.structuredSettlement) {
+    reportCreatedTab(
+      context,
+      launch.structuredSettlement.then((result) =>
+        result.kind === 'structured'
+          ? useAppStore
+              .getState()
+              .unifiedTabsByWorktree[worktreeId]?.find(
+                (tab) => tab.contentType === 'agent-session' && tab.entityId === result.sessionId
+              )?.id
+          : undefined
+      )
+    )
+  }
 }
 
 function openBrowserTab(
@@ -144,9 +188,7 @@ function openBrowserTab(
       return context.decline(actionId, `no source tab group in workspace ${worktreeId}`)
     }
     return context.claim(actionId, () => {
-      void store
-        .openNewBrowserTabInActiveWorkspace(groupId, splitDirection)
-        .catch(showClientCreationActionError)
+      reportCreatedTab(context, store.openNewBrowserTabInActiveWorkspace(groupId, splitDirection))
     })
   }
 }
@@ -166,14 +208,43 @@ function switchTab(
   direction: number,
   scope: 'same-type' | 'all-types' | 'terminal'
 ): TabCommandFactory {
-  return (context) => () =>
-    context.requireActiveWorkspace(actionId) === null
-      ? false
-      : context.claimWhen(
-          actionId,
-          tabCommandAction({ type: 'switch', direction, scope }),
-          'no other tab to switch to'
-        )
+  return (context) => () => {
+    const worktreeId = context.requireActiveWorkspace(actionId)
+    return (
+      worktreeId !== null &&
+      context.claimWhen(
+        actionId,
+        tabSwitchAction(context, worktreeId, { type: 'switch', direction, scope }),
+        'no other tab to switch to'
+      )
+    )
+  }
+}
+
+function tabSwitchAction(
+  context: TabCommandContext,
+  worktreeId: string,
+  command: Extract<WorkspaceTabCommand, { type: 'switch' | 'previous-recent' }>
+) {
+  const action = tabCommandAction(command)
+  return {
+    check: action.check,
+    run: () => {
+      if (!context.reportTab) {
+        return action.run()
+      }
+      const target = context.floatingWorkspaceFocused ? FLOATING_TERMINAL_WORKTREE_ID : worktreeId
+      const before = useAppStore.getState().getActiveTab(target)?.id
+      if (!action.run()) {
+        return false
+      }
+      const after = useAppStore.getState().getActiveTab(target)?.id
+      if (after !== before) {
+        context.reportTab(after)
+      }
+      return true
+    }
+  }
 }
 
 function launchAgentTab(actionId: KeybindingActionId, agent: string): TabCommandFactory {
@@ -202,7 +273,7 @@ function launchAgentTab(actionId: KeybindingActionId, agent: string): TabCommand
           check: () => true,
           run: () => {
             const { groupId, focusIntent } = captureAgentTabLaunchContext(worktreeId)
-            void launchChatInNewTab({
+            const launch = launchChatInNewTab({
               worktreeId,
               groupId,
               focusIntent,
@@ -210,8 +281,11 @@ function launchAgentTab(actionId: KeybindingActionId, agent: string): TabCommand
             }).then((outcome) => {
               if (outcome.kind === 'refused') {
                 toast.error(chatLaunchRefusalText(outcome.reason))
+                return undefined
               }
+              return outcome.tabId ?? undefined
             })
+            reportCreatedTab(context, launch)
             return true
           }
         },
@@ -225,17 +299,20 @@ function launchAgentTab(actionId: KeybindingActionId, agent: string): TabCommand
           canLaunchAgentInNewTab(useAppStore.getState(), { agent: resolvedAgent, worktreeId }),
         run: () => {
           const { groupId, focusIntent } = captureAgentTabLaunchContext(worktreeId)
-          return (
-            launchAgentInNewTab({
-              requestId: newAgentLaunchRequestId(),
-              focusIntent,
-              requestedSurface: 'terminal',
-              agent: resolvedAgent,
-              worktreeId,
-              groupId,
-              launchSource: 'shortcut'
-            }) !== null
-          )
+          const launch = launchAgentInNewTab({
+            requestId: newAgentLaunchRequestId(),
+            focusIntent,
+            requestedSurface: 'terminal',
+            agent: resolvedAgent,
+            worktreeId,
+            groupId,
+            launchSource: 'shortcut'
+          })
+          if (!launch) {
+            return false
+          }
+          reportAgentTab(context, worktreeId, launch)
+          return true
         }
       },
       `could not build a launch command for ${resolvedAgent}`
@@ -250,14 +327,17 @@ const TAB_FACTORIES: Partial<Record<KeybindingActionId, TabCommandFactory>> = {
   'tab.previousAllTypes': switchTab('tab.previousAllTypes', -1, 'all-types'),
   'tab.nextTerminal': switchTab('tab.nextTerminal', 1, 'terminal'),
   'tab.previousTerminal': switchTab('tab.previousTerminal', -1, 'terminal'),
-  'tab.previousRecent': (context) => () =>
-    context.requireActiveWorkspace('tab.previousRecent') === null
-      ? false
-      : context.claimWhen(
-          'tab.previousRecent',
-          tabCommandAction({ type: 'previous-recent' }),
-          'no previously used tab to switch to'
-        ),
+  'tab.previousRecent': (context) => () => {
+    const worktreeId = context.requireActiveWorkspace('tab.previousRecent')
+    return (
+      worktreeId !== null &&
+      context.claimWhen(
+        'tab.previousRecent',
+        tabSwitchAction(context, worktreeId, { type: 'previous-recent' }),
+        'no previously used tab to switch to'
+      )
+    )
+  },
   'tab.close': (context) => () => {
     const { worktreeId } = context.options
     if (worktreeId) {
@@ -297,7 +377,16 @@ const TAB_FACTORIES: Partial<Record<KeybindingActionId, TabCommandFactory>> = {
           (useAppStore.getState().recentlyClosedTabKindsByWorktree[worktreeId]?.length ?? 0) > 0,
         run: () => {
           try {
-            return useAppStore.getState().reopenClosedTab(worktreeId)
+            const store = useAppStore.getState()
+            const before = context.reportTab ? store.getActiveTab(worktreeId)?.id : undefined
+            const reopened = store.reopenClosedTab(worktreeId)
+            if (reopened && context.reportTab) {
+              const after = useAppStore.getState().getActiveTab(worktreeId)?.id
+              if (after !== before) {
+                context.reportTab(after)
+              }
+            }
+            return reopened
           } catch (error) {
             showClientCreationActionError(error)
             return true
@@ -315,7 +404,9 @@ const TAB_FACTORIES: Partial<Record<KeybindingActionId, TabCommandFactory>> = {
     const worktreeId = context.requireActiveWorkspace('tab.newTerminal')
     return worktreeId === null
       ? false
-      : context.claim('tab.newTerminal', () => openNewTerminalTab(worktreeId))
+      : context.claim('tab.newTerminal', () =>
+          reportCreatedTab(context, openNewTerminalTab(worktreeId))
+        )
   },
   'tab.newBrowser': openBrowserTab('tab.newBrowser'),
   'tab.newBrowserSplitRight': openBrowserTab('tab.newBrowserSplitRight', 'right'),
@@ -329,10 +420,7 @@ const TAB_FACTORIES: Partial<Record<KeybindingActionId, TabCommandFactory>> = {
       return context.decline('tab.newMarkdown', `no tab group in workspace ${worktreeId}`)
     }
     return context.claim('tab.newMarkdown', () => {
-      void useAppStore
-        .getState()
-        .openNewMarkdownInActiveWorkspace(groupId)
-        .catch(showClientCreationActionError)
+      reportCreatedTab(context, useAppStore.getState().openNewMarkdownInActiveWorkspace(groupId))
     })
   },
   'tab.newAgent': launchAgentTab('tab.newAgent', 'default')

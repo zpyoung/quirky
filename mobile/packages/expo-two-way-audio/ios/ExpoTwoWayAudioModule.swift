@@ -11,9 +11,20 @@ public class ExpoTwoWayAudioModule: Module {
     // OnDeviceSpeechController on iOS 26 and later; nil before, where every speech function answers unsupported.
     private var speech: AnyObject?
     public func definition() -> ModuleDefinition {
-        Name("ExpoTwoWayAudio")
+        let speechAvailability: AnyDefinition = AsyncFunction("speechAvailability") { (locale: String) async -> [String: Any] in
+            await self.speechAvailability(locale)
+        }
+        let speechDownload: AnyDefinition = AsyncFunction("speechDownload") { (locale: String) async -> Bool in
+            await self.downloadSpeech(locale)
+        }
+        let speechStart: AnyDefinition = AsyncFunction("speechStart") { (locale: String, sampleRate: Double) async -> [String: Any] in
+            await self.startSpeech(locale, sampleRate)
+        }
+        let speechFinish: AnyDefinition = AsyncFunction("speechFinish") { () async throws -> String in
+            try await self.finishSpeech()
+        }
 
-        OnCreate { [weak self] in
+        let onCreate: AnyDefinition = OnCreate { [weak self] in
             guard let self else { return }
             let permissionsManager = self.appContext?.permissions
             EXPermissionsMethodsDelegate.register(
@@ -27,15 +38,13 @@ public class ExpoTwoWayAudioModule: Module {
                     self?.sendEvent(name, body)
                 }
             }
-
         }
 
-        OnDestroy {
-            guard #available(iOS 26.0, *) else { return }
-            self.onDeviceSpeech()?.cancel()
+        let onDestroy: AnyDefinition = OnDestroy { [weak self] in
+            self?.cancelSpeech()
         }
 
-        AsyncFunction("initialize") { () -> Bool in
+        let initialize: AnyDefinition = AsyncFunction("initialize") { () -> Bool in
             do {
                 if self.audioEngine != nil {
                     return true
@@ -51,7 +60,7 @@ public class ExpoTwoWayAudioModule: Module {
             }
         }
 
-        Function("isRecording") { () -> Bool in
+        let isRecording: AnyDefinition = Function("isRecording") { () -> Bool in
             guard let audioEngine = self.audioEngine else {
                 print("AudioEngine not initialized")
                 return false
@@ -59,7 +68,7 @@ public class ExpoTwoWayAudioModule: Module {
             return audioEngine.isRecording
         }
 
-        Function("toggleRecording") { (val: Bool) -> Bool in
+        let toggleRecording: AnyDefinition = Function("toggleRecording") { (val: Bool) -> Bool in
             guard let audioEngine = self.audioEngine else {
                 print("AudioEngine not initialized")
                 return false
@@ -73,7 +82,7 @@ public class ExpoTwoWayAudioModule: Module {
             return isRecording
         }
 
-        Function("getMicrophoneModeIOS") { () -> String in
+        let getMicrophoneMode: AnyDefinition = Function("getMicrophoneModeIOS") { () -> String in
             if #available(iOS 15.0, *) {
                 let mode = AVCaptureDevice.preferredMicrophoneMode.rawValue
                 var micMode = ""
@@ -93,7 +102,7 @@ public class ExpoTwoWayAudioModule: Module {
             return ""
         }
 
-        Function("setMicrophoneModeIOS") {
+        let setMicrophoneMode: AnyDefinition = Function("setMicrophoneModeIOS") { () -> Void in
             if #available(iOS 15, *) {
                 if AVCaptureDevice.preferredMicrophoneMode != .voiceIsolation {
                     AVCaptureDevice.showSystemUserInterface(.microphoneModes)
@@ -103,51 +112,50 @@ public class ExpoTwoWayAudioModule: Module {
             }
         }
 
-        Function("tearDown") {
+        let tearDown: AnyDefinition = Function("tearDown") { () -> Void in
             self.audioEngine?.tearDown()
             self.audioEngine = nil
         }
 
-        Function("restart") {
+        let restart: AnyDefinition = Function("restart") { () -> Void in
             _ = self.audioEngine?.toggleRecording(true)
             self.sendEvent(
                 ON_RECORDING_CHANGE_EVENT_NAME,
                 [
-                    "data": audioEngine?.isRecording
+                    "data": self.audioEngine?.isRecording
                 ])
-
         }
 
-        Function("bypassVoiceProcessing") { (bypass: Bool) in
+        let bypassVoiceProcessing: AnyDefinition = Function("bypassVoiceProcessing") { (bypass: Bool) -> Void in
             self.audioEngine?.bypassVoiceProcessing(bypass)
         }
 
-        AsyncFunction("getMicrophonePermissionsAsync") { (promise: Promise) in
+        let getMicrophonePermissions: AnyDefinition = AsyncFunction("getMicrophonePermissionsAsync") { (promise: Promise) -> Void in
             EXPermissionsMethodsDelegate.getPermissionWithPermissionsManager(
                 self.appContext?.permissions,
                 withRequester: MicrophonePermissionRequester.self,
-                resolve: promise.legacyResolver,
+                resolve: promise.resolver,
                 reject: promise.legacyRejecter
             )
         }
 
-        AsyncFunction("requestMicrophonePermissionsAsync") { (promise: Promise) in
+        let requestMicrophonePermissions: AnyDefinition = AsyncFunction("requestMicrophonePermissionsAsync") { (promise: Promise) -> Void in
             EXPermissionsMethodsDelegate.askForPermission(
                 withPermissionsManager: self.appContext?.permissions,
                 withRequester: MicrophonePermissionRequester.self,
-                resolve: promise.legacyResolver,
+                resolve: promise.resolver,
                 reject: promise.legacyRejecter
             )
         }
 
-        AsyncFunction("speechAvailability", self.speechAvailability)
-        AsyncFunction("speechDownload", self.downloadSpeech)
-        AsyncFunction("speechStart", self.startSpeech)
-        Function("speechFeed", self.feedSpeech)
-        AsyncFunction("speechFinish", self.finishSpeech)
-        Function("speechCancel", self.cancelSpeech)
+        let speechFeed: AnyDefinition = Function("speechFeed") { (pcm: Data) -> Void in
+            self.feedSpeech(pcm)
+        }
+        let speechCancel: AnyDefinition = Function("speechCancel") { () -> Void in
+            self.cancelSpeech()
+        }
 
-        Events([
+        let events = Events([
             ON_MIC_DATA_EVENT_NAME,
             ON_INPUT_VOLUME_LEVEL_EVENT_NAME,
             ON_RECORDING_CHANGE_EVENT_NAME,
@@ -156,6 +164,30 @@ public class ExpoTwoWayAudioModule: Module {
             ON_SPEECH_ERROR_EVENT_NAME,
             ON_SPEECH_DOWNLOAD_PROGRESS_EVENT_NAME,
         ])
+
+        // Keep each binding out of the result builder's type inference on Expo SDK 55.
+        return ModuleDefinitionBuilder.buildBlock(
+            Name("ExpoTwoWayAudio"),
+            onCreate,
+            onDestroy,
+            initialize,
+            isRecording,
+            toggleRecording,
+            getMicrophoneMode,
+            setMicrophoneMode,
+            tearDown,
+            restart,
+            bypassVoiceProcessing,
+            getMicrophonePermissions,
+            requestMicrophonePermissions,
+            speechAvailability,
+            speechDownload,
+            speechStart,
+            speechFeed,
+            speechFinish,
+            speechCancel,
+            events
+        )
     }
 
     private func speechAvailability(_ locale: String) async -> [String: Any] {

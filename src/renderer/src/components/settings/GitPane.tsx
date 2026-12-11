@@ -6,6 +6,7 @@ import { normalizeSourceControlGroupOrder } from '../../../../shared/source-cont
 import { Input } from '../ui/input'
 import { Label } from '../ui/label'
 import { Switch } from '../ui/switch'
+import { AgentSettingChangeDot } from './AgentSettingChangeDot'
 import { useAppStore } from '../../store'
 import { getGitPaneSearchEntries } from './git-search'
 import { SearchableSetting } from './SearchableSetting'
@@ -205,7 +206,15 @@ export function GitPane({
         className="space-y-3"
       >
         <div className="space-y-0.5">
-          <Label>{translate('auto.components.settings.GitPane.330f584b50', 'Branch Prefix')}</Label>
+          <Label>
+            {translate('auto.components.settings.GitPane.330f584b50', 'Branch Prefix')}
+            {!scopedToServer && (
+              <>
+                <AgentSettingChangeDot setting="branchPrefix" />
+                <AgentSettingChangeDot setting="branchPrefixCustom" />
+              </>
+            )}
+          </Label>
           <p className="text-xs text-muted-foreground">
             {translate(
               'auto.components.settings.GitPane.1ec5c91e1d',
@@ -301,7 +310,12 @@ export function GitPane({
         className="flex items-center justify-between gap-4 py-2"
       >
         <div className="space-y-0.5">
-          <Label>{keepLocalMainUpToDateTitle}</Label>
+          <Label>
+            {keepLocalMainUpToDateTitle}
+            {!scopedToServer && (
+              <AgentSettingChangeDot setting="refreshLocalBaseRefOnWorktreeCreate" />
+            )}
+          </Label>
           <p className="text-xs text-muted-foreground">
             <Trans
               i18n={i18n}

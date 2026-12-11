@@ -179,13 +179,31 @@ export const COMPUTER_HANDLERS: Record<string, CommandHandler> = {
   'computer type-text': async ({ flags, client, cwd, json }) => {
     assertComputerAppFlag(flags)
     const observeFlags = getComputerActionObserveFlags(flags)
+    const elementIndex = getOptionalNonNegativeIntegerFlag(flags, 'element-index')
     const actionParams = await getComputerTextActionFlags(flags)
     const target = await getComputerCommandTarget(flags, cwd, client)
-    const result = await client.call<ComputerActionResult>('computer.typeText', {
-      ...target,
-      ...actionParams,
-      ...observeFlags
-    })
+    // A separate method prevents older runtimes from dropping the index and typing at focus.
+    const method = elementIndex === undefined ? 'computer.typeText' : 'computer.typeTextElement'
+    const result = await client
+      .call<ComputerActionResult>(method, {
+        ...target,
+        ...actionParams,
+        ...observeFlags,
+        ...(elementIndex === undefined ? {} : { elementIndex })
+      })
+      .catch((error: unknown) => {
+        if (
+          elementIndex !== undefined &&
+          error instanceof RuntimeClientError &&
+          error.code === 'method_not_found'
+        ) {
+          throw new RuntimeClientError(
+            'unsupported_capability',
+            'This Quirky runtime cannot type into a specific element. Update Quirky to use --element-index.'
+          )
+        }
+        throw error
+      })
     printResult(result, json, (value) =>
       formatComputerAction('type-text', value, { ...target, ...observeFlags })
     )

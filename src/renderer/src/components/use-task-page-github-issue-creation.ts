@@ -24,10 +24,11 @@ export function useTaskPageGitHubIssueCreation(model: TaskPageWorkspaceActionsMo
     clearNewIssueDraft,
     newIssueTargetRepo,
     newIssueSourceContext,
-    newIssueRuntimeTarget
+    newIssueRuntimeTarget,
+    githubSourceWrite
   } = model
   const handleCreateNewIssue = useCallback(async (): Promise<void> => {
-    if (!newIssueTargetRepo) {
+    if (!newIssueTargetRepo || githubSourceWrite.current) {
       return
     }
     const title = newIssueTitle.trim()
@@ -167,6 +168,7 @@ export function useTaskPageGitHubIssueCreation(model: TaskPageWorkspaceActionsMo
       setNewIssueSubmitting(false)
     }
   }, [
+    githubSourceWrite,
     newIssueBody,
     newIssueAssignees,
     newIssueLabels,

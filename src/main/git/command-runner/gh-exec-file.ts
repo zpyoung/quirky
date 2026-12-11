@@ -174,6 +174,7 @@ export async function ghExecFileWithScopeAsync(
           timeout: timeoutMs,
           env: nonInteractiveGhEnv(withConfiguredProxyEnv(boundEnv ?? options.env)),
           signal: options.signal,
+          macosCaptureCustody: true,
           stdin: options.stdin,
           onChildTerminated: lifetime?.capture(),
           onDeadlineKill: () => logHostedCliDeadlineKill('gh', resolved.binary, args, timeoutMs)
@@ -190,6 +191,9 @@ export async function ghExecFileWithScopeAsync(
         rateLimitScope: ghRateLimitScope(args, options)
       }
     } catch (err) {
+      if (err instanceof Error && 'code' in err && err.code === 'termination_unverified') {
+        throw err
+      }
       if (lifetime) {
         try {
           await lifetime.waitPending(options.signal)

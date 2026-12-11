@@ -33,6 +33,8 @@ import { useEmulatorControlStream } from './use-emulator-control-stream'
 import { useEmulatorPaneSize } from './use-emulator-pane-size'
 import { useEmulatorScreenKeyboard } from './use-emulator-screen-keyboard'
 import { useEmulatorStreamWindowVisible } from './use-emulator-stream-window-visibility'
+import type { ScrcpyVideoKeyboardTarget } from './use-emulator-video-stream'
+import type { ScrcpyKeyboardInput } from '../../../../shared/emulator-scrcpy-keyboard'
 
 type EmulatorDeviceFrameProps = {
   worktreeId: string
@@ -89,6 +91,26 @@ export function EmulatorDeviceFrame({
   const [streamSize, setStreamSize] = useState<StreamSize | null>(null)
   const canInteract = isLive && !loading && !streamError
   const scrcpyDeviceId = scrcpyDeviceIdFromStreamUrl(previewUrl)
+  const windowVisibleForStream = useEmulatorStreamWindowVisible()
+  const androidKeyboardTarget = useRef<ScrcpyVideoKeyboardTarget | null>(null)
+  const sendAndroidKeyboard = useCallback(
+    async (input: ScrcpyKeyboardInput | null): Promise<boolean> => {
+      const target = androidKeyboardTarget.current
+      if (!target || target.deviceId !== scrcpyDeviceId || target.streamKey !== streamKey) {
+        return false
+      }
+      return (
+        window.api.emulator
+          .sendScrcpyKeyboard?.(
+            input
+              ? { streamId: target.streamId, input }
+              : { streamId: target.streamId, cancel: true }
+          )
+          .catch(() => false) ?? false
+      )
+    },
+    [scrcpyDeviceId, streamKey]
+  )
   const { cancelKeyboardFrames, reportedOrientation, sendKeyboardFrames, sendTouch } =
     useEmulatorControlStream(wsUrl, canInteract)
   const visualStreamGeometry = useMemo(
@@ -108,7 +130,8 @@ export function EmulatorDeviceFrame({
     onKeyboardProxyInput
   } = useEmulatorScreenKeyboard({
     cancelKeyboardFrames,
-    canInteract,
+    canInteract: canInteract && (!scrcpyDeviceId || (isActive && windowVisibleForStream)),
+    sendAndroidKeyboard: scrcpyDeviceId ? sendAndroidKeyboard : undefined,
     sendKeyboardFrames,
     worktreeId
   })
@@ -367,7 +390,6 @@ export function EmulatorDeviceFrame({
   // churn while staying attached. isActive covers the background-tab case;
   // windowVisibleForStream additionally parks when the whole window is hidden
   // (minimize / occlusion / display sleep), which no tab gate catches.
-  const windowVisibleForStream = useEmulatorStreamWindowVisible()
   const showStream = isActive && isLive && windowVisibleForStream && Boolean(previewUrl)
   const streamAspectRatio = streamSize ? streamSize.width / streamSize.height : 9 / 19
   // Why: serve-sim may keep portrait-sized pixels for portrait-locked apps; the
@@ -408,6 +430,7 @@ export function EmulatorDeviceFrame({
           }}
         >
           <EmulatorScreenSurface
+            androidKeyboardTarget={androidKeyboardTarget}
             frameLayout={frameLayout}
             isLive={isLive}
             keyboardCaptureActive={keyboardCaptureActive}

@@ -156,6 +156,7 @@
   --color-ai-action-accent: var(--ai-action-accent);
   --color-status-success: var(--status-success);
   --color-status-success-background: var(--status-success-background);
+  --color-status-success-foreground: var(--status-success-foreground);
   --color-status-success-border: var(--status-success-border);
   --color-status-warning: var(--status-warning);
   --color-jira-priority-high: var(--jira-priority-high);
@@ -164,6 +165,12 @@
   --color-status-warning-background: var(--status-warning-background);
   --color-status-warning-foreground: var(--status-warning-foreground);
   --color-status-warning-border: var(--status-warning-border);
+  --color-status-info: var(--status-info);
+  --color-status-info-background: var(--status-info-background);
+  --color-status-info-border: var(--status-info-border);
+  --color-status-completed: var(--status-completed);
+  --color-status-completed-background: var(--status-completed-background);
+  --color-status-completed-border: var(--status-completed-border);
   --color-callout-note: var(--callout-note);
   --color-callout-important: var(--callout-important);
   --color-workspace-status-done: var(--workspace-status-done);
@@ -466,6 +473,7 @@
   --destructive-foreground: #ffffff;
   --status-success: #1f9d63;
   --status-success-background: color-mix(in srgb, var(--status-success) 10%, transparent);
+  --status-success-foreground: #167747;
   --status-success-border: color-mix(in srgb, var(--status-success) 25%, transparent);
   --status-warning: #a56e08;
   --jira-priority-high: var(--destructive);
@@ -474,6 +482,12 @@
   --status-warning-background: color-mix(in srgb, var(--status-warning) 10%, transparent);
   --status-warning-foreground: #855706;
   --status-warning-border: color-mix(in srgb, var(--status-warning) 25%, transparent);
+  --status-info: #235b98;
+  --status-info-background: color-mix(in srgb, var(--status-info) 10%, transparent);
+  --status-info-border: color-mix(in srgb, var(--status-info) 25%, transparent);
+  --status-completed: #6f3daa;
+  --status-completed-background: color-mix(in srgb, var(--status-completed) 10%, transparent);
+  --status-completed-border: color-mix(in srgb, var(--status-completed) 25%, transparent);
   /* GitHub's own hues for the two callout kinds no status token covers. */
   --callout-note: #0969da;
   --callout-important: #8250df;
@@ -499,6 +513,7 @@
   --destructive-foreground: #0c0d0f;
   --status-success: #4cc38a;
   --status-success-background: color-mix(in srgb, var(--status-success) 10%, transparent);
+  --status-success-foreground: var(--status-success);
   --status-success-border: color-mix(in srgb, var(--status-success) 25%, transparent);
   --status-warning: #e5b454;
   --jira-priority-high: var(--destructive);
@@ -507,6 +522,12 @@
   --status-warning-background: color-mix(in srgb, var(--status-warning) 10%, transparent);
   --status-warning-foreground: #e5b454;
   --status-warning-border: color-mix(in srgb, var(--status-warning) 25%, transparent);
+  --status-info: #8ab4d8;
+  --status-info-background: color-mix(in srgb, var(--status-info) 10%, transparent);
+  --status-info-border: color-mix(in srgb, var(--status-info) 25%, transparent);
+  --status-completed: #c6aaf6;
+  --status-completed-background: color-mix(in srgb, var(--status-completed) 10%, transparent);
+  --status-completed-border: color-mix(in srgb, var(--status-completed) 25%, transparent);
   --callout-note: #4493f8;
   --callout-important: #ab7df8;
   --git-decoration-added: #81b88b;

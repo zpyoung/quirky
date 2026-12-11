@@ -19,7 +19,6 @@ export type InflightLinearIssueRequest = {
 
 export type InflightLinearListRequest = {
   promise: Promise<LinearIssue[]>
-  force: boolean
   generation: number
   contextKey: string
   mutationGeneration: number
@@ -27,7 +26,6 @@ export type InflightLinearListRequest = {
 
 export type InflightLinearPlainListRequest = {
   promise: Promise<LinearCollectionResult<LinearIssue>>
-  force: boolean
   generation: number
   contextKey: string
   mutationGeneration: number

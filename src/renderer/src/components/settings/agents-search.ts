@@ -19,6 +19,7 @@ import {
   getAgentWorkspaceTrustSearchKeywords,
   getAgentWorkspaceTrustTitle
 } from './agent-workspace-trust-copy'
+import { getAgentApprovalsCopy } from './agent-approvals-copy'
 import { getAgentCacheTimerSearchEntries } from './agent-cache-timer-search'
 import {
   getCodexTerminalServerIsolationDescription,
@@ -181,6 +182,8 @@ const getAllAgentsPaneSearchEntries = createLocalizedCatalog(() => [
       ...translateSearchKeyword('auto.components.settings.agents.search.checks', 'checks')
     ]
   },
+  getAgentApprovalsCopy().section,
+  ...getAgentApprovalsCopy().rows,
   ...getAgentCacheTimerSearchEntries()
 ])
 

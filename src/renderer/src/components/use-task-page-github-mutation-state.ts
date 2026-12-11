@@ -13,6 +13,7 @@ import { useTaskPageGitHubWorkItemMutation } from '@/hooks/useTaskPageGitHubWork
 import { rebuildSoftHiddenKeysFromPendingAndSticky } from '@/components/task-page-github-work-item-mutations'
 import { buildGitHubRepoUrl } from '@/lib/github-links'
 import { getTaskPageRepoSourceContext } from './task-page-source-context'
+import { repoMatchesHostIdentity } from '@/store/slices/repo-host-identity'
 export function useTaskPageGitHubMutationState(model: TaskPageLinearCreationStateModel) {
   const {
     selectedRepos,
@@ -25,7 +26,7 @@ export function useTaskPageGitHubMutationState(model: TaskPageLinearCreationStat
     setGitHubViewerLogin,
     pages,
     patchTaskPageWorkItemRows,
-    perRepoSourceState
+    displayedGitHubSourceState
   } = model
   const activeGithubTaskKind = getGitHubTaskKind(activeTaskPreset, appliedTaskSearch)
   const appliedTaskQuery = useMemo(() => parseTaskQuery(appliedTaskSearch), [appliedTaskSearch])
@@ -134,12 +135,10 @@ export function useTaskPageGitHubMutationState(model: TaskPageLinearCreationStat
       return null
     }
     const [repo] = selectedRepos
-    const sourceState = perRepoSourceState.find((state) => state.repoId === repo.id)
-    const sources = sourceState?.sources
-    const slug =
-      activeGithubTaskKind === 'issues'
-        ? (sources?.issues ?? sources?.prs)
-        : (sources?.prs ?? sources?.issues)
+    const sourceState = displayedGitHubSourceState.find((state) =>
+      repoMatchesHostIdentity(repo, state.repoId, state.hostId)
+    )
+    const slug = sourceState?.sources?.[activeGithubTaskKind]
     const url = buildGitHubRepoUrl(slug)
     return url
       ? {
@@ -147,7 +146,7 @@ export function useTaskPageGitHubMutationState(model: TaskPageLinearCreationStat
           label: slug ? `${slug.owner}/${slug.repo}` : repo.displayName
         }
       : null
-  }, [activeGithubTaskKind, perRepoSourceState, selectedRepos])
+  }, [activeGithubTaskKind, displayedGitHubSourceState, selectedRepos])
   const nextModel = model as typeof model & {
     activeGithubTaskKind: typeof activeGithubTaskKind
     appliedTaskQuery: typeof appliedTaskQuery

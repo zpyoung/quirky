@@ -92,7 +92,7 @@ describe('Cmd+J lifted creation actions', () => {
       'The paired runtime could not create a managed browser tab.'
     )
 
-    expect(createWebRuntimeSessionBrowserTabMock).toHaveBeenCalledWith({
+    expect(createWebRuntimeSessionBrowserTabMock.mock.calls[0]?.[0]).toMatchObject({
       worktreeId: 'wt-1',
       environmentId: 'runtime-1',
       url: 'about:blank',
@@ -126,7 +126,7 @@ describe('Cmd+J lifted creation actions', () => {
       'The paired runtime could not create a managed browser tab.'
     )
 
-    expect(createWebRuntimeSessionBrowserTabMock).toHaveBeenCalledWith({
+    expect(createWebRuntimeSessionBrowserTabMock.mock.calls[0]?.[0]).toMatchObject({
       worktreeId: 'wt-1',
       environmentId: 'owner-runtime',
       url: 'about:blank',
@@ -193,9 +193,11 @@ describe('Cmd+J lifted creation actions', () => {
     const store = createTestStore()
     seedActiveWorkspace(store)
 
-    await store.getState().openNewTerminalTabInActiveWorkspace('group-1')
+    await expect(
+      store.getState().openNewTerminalTabInActiveWorkspace('group-1')
+    ).resolves.toBeUndefined()
 
-    expect(createWebRuntimeSessionTerminalMock).toHaveBeenCalledWith({
+    expect(createWebRuntimeSessionTerminalMock.mock.calls[0]?.[0]).toEqual({
       worktreeId: 'wt-1',
       environmentId: 'runtime-1',
       targetGroupId: 'group-1',
@@ -281,7 +283,7 @@ describe('Cmd+J lifted creation actions', () => {
 
     await store.getState().openNewTerminalTabInActiveWorkspace('group-1')
 
-    expect(createWebRuntimeSessionTerminalMock).toHaveBeenCalledWith({
+    expect(createWebRuntimeSessionTerminalMock.mock.calls[0]?.[0]).toEqual({
       worktreeId: 'wt-1',
       environmentId: 'owner-runtime',
       targetGroupId: 'group-1',

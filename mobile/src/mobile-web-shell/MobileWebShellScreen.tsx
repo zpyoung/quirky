@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
-import { Linking, Text, View } from 'react-native'
-import { useNavigation, useNavigationContainerRef, useRouter } from 'expo-router'
+import { useCallback, useEffect, useState } from 'react'
+import { AppState, Linking, Text, View } from 'react-native'
+import { useFocusEffect, useNavigation, useNavigationContainerRef, useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import {
   QuirkyMobileWebShellView,
@@ -108,8 +108,8 @@ export type MobileWebShellScreenProps = {
  * The hybrid shell route's screen: one generation, rendered by the native view, or the plain state
  * that says why it is not.
  *
- * The native view is keyed on the session id, so a remount the reducer asks for is a new key and a
- * rebuilt WebView with every fence reinstalled — the view has no reload of its own by design.
+ * A new session id remounts the native view and gives the screen a different document; a matching
+ * detached spare already has the isolation fences that a cold mount would install.
  */
 export function MobileWebShellScreen({
   hostId,
@@ -333,6 +333,14 @@ export function MobileWebShellScreen({
     onBinaryFramesDropped: reportDroppedBinaryFrames
   })
   useAppLeavesForeground(bridge.sendAppInactive)
+  const prewarmNextPage = bridge.prewarmNextPage
+  useFocusEffect(
+    useCallback(() => {
+      if (pageFrame === 'painted' && AppState.currentState === 'active') {
+        prewarmNextPage()
+      }
+    }, [pageFrame, prewarmNextPage])
+  )
 
   // A route that moved under a screen that stayed mounted: the session route keeps `paneKey` out
   // of its key so a notification tap for another pane is a tab switch rather than a page reload,

@@ -80,7 +80,7 @@ export function GhosttyImportModal({
             )}
             {applied ? (
               <div>
-                <p className="text-xs font-medium text-green-600 mb-1">
+                <p className="text-xs font-medium text-status-success-foreground mb-1">
                   {translate(
                     'auto.components.settings.GhosttyImportModal.4466f4cdaa',
                     'Import complete'
@@ -121,7 +121,7 @@ export function GhosttyImportModal({
               </p>
             )}
 
-            {!applied && applyError && <p className="text-xs text-red-500">{applyError}</p>}
+            {!applied && applyError && <p className="text-xs text-destructive">{applyError}</p>}
 
             {!applied && preview.unsupportedKeys.length > 0 && (
               <div>
@@ -142,7 +142,7 @@ export function GhosttyImportModal({
             )}
           </div>
         ) : preview.error ? (
-          <p className="text-xs text-red-500">{preview.error}</p>
+          <p className="text-xs text-destructive">{preview.error}</p>
         ) : (
           <p className="text-xs text-muted-foreground">
             {translate(

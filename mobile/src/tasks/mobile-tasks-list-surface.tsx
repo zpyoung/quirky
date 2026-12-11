@@ -10,7 +10,7 @@ import {
   type MobileColorScheme
 } from './mobile-tasks-dependencies'
 import { styles } from './mobile-tasks-legacy-styles'
-import { renderMobileTasksGitHubProjectList } from './mobile-tasks-github-project-list'
+import { MobileTasksGitHubProjectList } from './mobile-tasks-github-project-list'
 import { renderMobileTasksLinearList } from './mobile-tasks-linear-list'
 import { renderMobileTasksProviderItemList } from './mobile-tasks-provider-item-list'
 import { JiraConnectPrompt } from '../components/JiraConnectPrompt'
@@ -102,7 +102,7 @@ export function renderMobileTasksListSurface(
       </Pressable>
     </View>
   ) : provider === 'github' && githubMode === 'project' ? (
-    renderMobileTasksGitHubProjectList(model, colorScheme)
+    <MobileTasksGitHubProjectList model={model} colorScheme={colorScheme} />
   ) : (
     renderMobileTasksNonProjectLists(model, colorScheme)
   )

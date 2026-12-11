@@ -176,7 +176,7 @@ async function mount(provider: Provider, repoCount = 30, counted = false) {
     async render() {
       await act(async () => renderer.update(createElement(Harness)))
     },
-    async load(options?: { silent?: boolean }) {
+    async load(options?: { silent?: boolean; appendGitLab?: boolean }) {
       let request: Promise<void> | undefined
       await act(async () => {
         request = current!.loadTasks(options)
@@ -184,11 +184,11 @@ async function mount(provider: Provider, repoCount = 30, counted = false) {
       return { request: request! }
     },
     pending,
-    async answer(requests = pending()) {
+    async answer(requests = pending(), responseFor = reply) {
       await act(async () => {
         for (const request of requests) {
           answered.add(request)
-          request.resolve(reply(request))
+          request.resolve(responseFor(request))
         }
       })
     },
@@ -252,6 +252,43 @@ describe('task repository request ownership', () => {
     expect(starts(fixture.client.requests, 'github.countWorkItems')).toHaveLength(3)
     expect(fixture.model().items).toHaveLength(30)
     expect(fixture.model().items.every((item) => item.provider === 'gitlab')).toBe(true)
+  })
+
+  it('keeps paginating GitLab tasks when the runtime cannot count merge requests', async () => {
+    const fixture = await mount('gitlab', 1)
+    const first = await fixture.load()
+    const workItem = (number: number) => ({
+      id: `mr-${number}`,
+      type: 'mr',
+      number,
+      title: `Merge request ${number}`,
+      state: 'opened',
+      labels: [],
+      url: `https://gitlab.example.test/g/p/-/merge_requests/${number}`,
+      updatedAt: '2026-10-27T00:00:00Z',
+      author: null
+    })
+    const firstItems = Array.from({ length: 50 }, (_, index) => workItem(index + 1))
+    await fixture.answer(fixture.pending(), () => ({
+      ok: true,
+      id: 'first-page',
+      result: { items: firstItems, totalCount: 0, totalPages: 2, page: 1 }
+    }))
+    await first.request
+    expect(fixture.model().gitLabHasMore).toBe(true)
+
+    const second = await fixture.load({ appendGitLab: true })
+    expect(fixture.pending()[0].args[1]).toMatchObject({ page: 2 })
+    await fixture.answer(fixture.pending(), () => ({
+      ok: true,
+      id: 'second-page',
+      result: { items: [workItem(51)], totalCount: 0, totalPages: 2, page: 2 }
+    }))
+    await second.request
+    expect(fixture.model().items.map((item) => item.title)).toEqual(
+      [...firstItems, workItem(51)].map((item) => item.title)
+    )
+    expect(fixture.model().gitLabHasMore).toBe(false)
   })
 
   it('stops queued next-page requests when the list reloads', async () => {

@@ -14,6 +14,7 @@ import {
 import { sendStructuredDraftFirstMessage } from '@/lib/structured-agent-session-draft-launch'
 import { relaunchFailedStructuredAgentSessionWithMessage } from '@/lib/structured-agent-session-launch-message'
 import { toRuntimeWorktreeSelector } from '@/runtime/runtime-worktree-selector'
+import type { StructuredAgentSessionSendInput } from './structured-agent-session-send-slot'
 
 /** A chat this view launched: a new conversation, or one resumed from history. */
 export type StructuredAgentSessionLaunchView = {
@@ -107,10 +108,21 @@ export function useNativeChatProvisionalLaunch(
   // While the chat starts it takes no send, so Send stays off and the text stays in the box.
   const starting = lifecycle === 'pending' || lifecycle === 'visibility-unknown'
   const sendThroughLaunch = useCallback(
-    (text: string, withImages: boolean, send: () => boolean | 'queued'): boolean | 'queued' => {
+    (
+      text: string,
+      withImages: boolean,
+      send: () => boolean | 'queued',
+      onAdmitted?: StructuredAgentSessionSendInput['onAdmitted']
+    ): boolean | 'queued' => {
       // A draft has no chat to send into: the first message rides the create it releases.
       if (draft && worktreeId) {
-        return sendStructuredDraftFirstMessage({ worktreeId, sessionId, text, withImages })
+        return sendStructuredDraftFirstMessage({
+          worktreeId,
+          sessionId,
+          text,
+          withImages,
+          onAdmitted
+        })
       }
       if (starting) {
         return false
@@ -120,7 +132,11 @@ export function useNativeChatProvisionalLaunch(
       }
       // A failed start restarts, and a text message goes as the restart's first message.
       if (!withImages && text.trim()) {
-        return relaunchFailedStructuredAgentSessionWithMessage(worktreeId, sessionId, text) !== null
+        return (
+          relaunchFailedStructuredAgentSessionWithMessage(worktreeId, sessionId, text, {
+            onAdmitted
+          }) !== null
+        )
       }
       relaunchFailedStructuredAgentSessionForMessage(worktreeId, sessionId)
       return false
