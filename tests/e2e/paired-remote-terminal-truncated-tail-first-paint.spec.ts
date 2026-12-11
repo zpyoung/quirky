@@ -4,7 +4,9 @@ import path from 'node:path'
 import type { Page } from '@stablyai/playwright-test'
 import type { RuntimeStatus, RuntimeTerminalRead } from '../../src/shared/runtime-types'
 import { TERMINAL_PAIRED_PARKING_RUNTIME_CAPABILITY } from '../../src/shared/protocol-version'
+import { toRuntimeExecutionHostId } from '../../src/shared/execution-host'
 import { toWebTerminalSurfaceTabId } from '../../src/shared/terminal-surface-id'
+import { getRepoIdFromWorktreeId } from '../../src/shared/worktree/id'
 import { expect, test } from './helpers/quirky-app'
 import {
   createRuntimeDesktopPairingOffer,
@@ -67,21 +69,59 @@ async function callRuntime<TResult>(page: Page, method: string, params: unknown)
   ) as Promise<TResult>
 }
 
-async function waitForPairedWorktrees(page: Page, worktreeIds: string[]): Promise<void> {
+async function readyPairedWorktrees(
+  page: Page,
+  worktreeIds: string[],
+  parkingAdvertised: boolean
+): Promise<void> {
+  await expect
+    .poll(() => page.evaluate(() => window.__store?.getState().workspaceSessionReady), {
+      timeout: 30_000,
+      message: 'Paired renderer did not settle its startup session'
+    })
+    .toBe(true)
+  const status = await callRuntime<RuntimeStatus>(page, 'status.get', undefined)
+  expect(status.capabilities?.includes(TERMINAL_PAIRED_PARKING_RUNTIME_CAPABILITY) ?? false).toBe(
+    parkingAdvertised
+  )
+
+  const repoIds = Array.from(new Set(worktreeIds.map(getRepoIdFromWorktreeId)))
+  for (const repoId of repoIds) {
+    const inventory = await callRuntime<{ worktrees: { id: string }[] }>(page, 'worktree.list', {
+      repo: `id:${repoId}`
+    })
+    expect(inventory.worktrees.map(({ id }) => id)).toEqual(
+      expect.arrayContaining(worktreeIds.filter((id) => getRepoIdFromWorktreeId(id) === repoId))
+    )
+  }
+
+  const environments = await page.evaluate(() => window.api.runtimeEnvironments.list())
+  expect(environments).toHaveLength(1)
+  const environmentId = environments[0]!.id
+  // The host fixture seeds through its own window; refresh the paired owner's catalog after auth.
+  await page.evaluate(
+    async ({ environmentId, executionHostId, repoIds }) => {
+      const state = window.__store!.getState()
+      await state.fetchRepos({ runtimeEnvironmentId: environmentId, throwOnError: true })
+      await Promise.all(repoIds.map((id) => state.fetchWorktrees(id, { executionHostId })))
+    },
+    { environmentId, executionHostId: toRuntimeExecutionHostId(environmentId), repoIds }
+  )
   await expect
     .poll(
       () =>
         page.evaluate((ids) => {
-          const state = window.__store?.getState()
-          const known = new Set(state?.allWorktrees().map((worktree) => worktree.id))
-          return {
-            sessionReady: state?.workspaceSessionReady ?? false,
-            missingWorktrees: ids.filter((id) => !known.has(id))
-          }
+          const known = new Set(
+            window.__store
+              ?.getState()
+              .allWorktrees()
+              .map(({ id }) => id)
+          )
+          return ids.filter((id) => !known.has(id))
         }, worktreeIds),
-      { timeout: 30_000, message: 'Paired renderer did not hydrate the seeded host worktrees' }
+      { timeout: 30_000, message: 'Paired renderer did not publish the authenticated worktrees' }
     )
-    .toEqual({ sessionReady: true, missingWorktrees: [] })
+    .toEqual([])
 }
 
 async function waitForPairedTerminalTab(
@@ -104,13 +144,6 @@ async function waitForPairedTerminalTab(
     .toBe(true)
 }
 
-async function expectPairedParkingCapability(page: Page, advertised: boolean): Promise<void> {
-  const status = await callRuntime<RuntimeStatus>(page, 'status.get', undefined)
-  expect(status.capabilities?.includes(TERMINAL_PAIRED_PARKING_RUNTIME_CAPABILITY) ?? false).toBe(
-    advertised
-  )
-}
-
 test('paints a paired remote terminal when only its retained text tail overflowed @headful', async ({
   electronApp,
   quirkyPage
@@ -130,17 +163,14 @@ test('paints a paired remote terminal when only its retained text tail overflowe
     if (!activeWorktree) {
       throw new Error('Headed host active worktree was absent from inventory')
     }
-    return { id: activeWorktree.id, path: activeWorktree.path }
+    return { id: activeWorktree.id }
   })
   const offer = await createRuntimeDesktopPairingOffer(quirkyPage)
   const client = await launchPairedWebClient(electronApp, offer, { waitForWorkspace: false })
   let terminal: string | null = null
   try {
-    await waitForPairedWorktrees(client.page, [worktree.id])
-    await expectPairedParkingCapability(
-      client.page,
-      process.env.QUIRKY_E2E_DISABLE_PAIRED_TERMINAL_PARKING !== '1'
-    )
+    const parkingAdvertised = process.env.QUIRKY_E2E_DISABLE_PAIRED_TERMINAL_PARKING !== '1'
+    await readyPairedWorktrees(client.page, [worktree.id], parkingAdvertised)
     const created = await callRuntime<{
       tab: {
         parentTabId: string
@@ -209,7 +239,7 @@ test('paints a paired remote terminal when only its retained text tail overflowe
       .toEqual({ marker: true, truncated: true })
 
     await client.page.reload()
-    await waitForPairedWorktrees(client.page, [worktree.id])
+    await readyPairedWorktrees(client.page, [worktree.id], parkingAdvertised)
     await waitForPairedTerminalTab(client.page, worktree.id, webTabId)
     await client.page.evaluate(
       (worktreeId) => window.__store?.getState().setActiveWorktree(worktreeId),
@@ -269,13 +299,12 @@ test('legacy paired hosts retain the lossy hidden-manager budget fallback @headf
   })
   const createdTerminals: string[] = []
   try {
+    await readyPairedWorktrees(client.page, worktreeIds, false)
     expect(await client.page.evaluate(() => window.api.e2e.getConfig())).toMatchObject({
       exposeStore: true,
       terminalParkingDelayMs: RETENTION_PARK_DELAY_MS,
       terminalRetentionLimit: 1
     })
-    await waitForPairedWorktrees(client.page, worktreeIds)
-    await expectPairedParkingCapability(client.page, false)
     await client.page.evaluate(async () => {
       await window.__store
         ?.getState()
