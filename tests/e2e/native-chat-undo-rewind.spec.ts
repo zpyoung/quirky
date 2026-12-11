@@ -1,4 +1,4 @@
-import type { Page } from '@stablyai/playwright-test'
+import type { Locator, Page } from '@stablyai/playwright-test'
 import { readFile, rm, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import type {} from '../../src/renderer/src/env'
@@ -44,6 +44,32 @@ async function sendRewindTurn(page: Page, worktreeId: string, command: string) {
     await userRow.getByRole('button', { name: 'Rewind to here', exact: true }).click()
   }
   return { chat, tab, prompt, reply, openRewind }
+}
+
+async function focusEditorSplit(page: Page, worktreeId: string, tab: Locator): Promise<void> {
+  await page.evaluate(
+    ({ id, tabId }) => {
+      const state = window.__store?.getState()
+      const chatTab = state?.unifiedTabsByWorktree[id]?.find((candidate) => candidate.id === tabId)
+      const group = chatTab && state?.createEmptySplitGroup(id, chatTab.groupId, 'right')
+      if (!state || !group) {
+        throw new Error('Could not open an editor group beside the chat')
+      }
+      state.focusGroup(id, group)
+    },
+    { id: worktreeId, tabId: await tab.getAttribute('data-tab-id') }
+  )
+}
+
+async function openRewindEditor(page: Page, name: string): Promise<Locator> {
+  await openFileExplorer(page)
+  await page
+    .locator('[data-quirky-explorer-shell] [data-file-explorer-row]')
+    .filter({ has: page.getByText(name, { exact: true }) })
+    .dblclick()
+  const editor = page.locator('.monaco-editor:visible')
+  await expect(editor).toBeVisible({ timeout: 25_000 })
+  return editor
 }
 
 test('restores the transcript and workspace files after a rewind and window reload', async ({
@@ -161,14 +187,6 @@ test('requires fresh approval for Rewind to here and header file restores with e
       )
       .toEqual({ path: filePath, text: value })
   }
-  const openEditor = async () => {
-    await openFileExplorer(page)
-    await page
-      .locator('[data-quirky-explorer-shell] [data-file-explorer-row]')
-      .filter({ has: page.getByText(name, { exact: true }) })
-      .dblclick()
-    await expect(editor).toBeVisible({ timeout: 25_000 })
-  }
   const append = async (text: string) => {
     await editor.click()
     await page.keyboard.press('End')
@@ -189,7 +207,7 @@ test('requires fresh approval for Rewind to here and header file restores with e
   }
 
   await selectWorktree(secondary.id)
-  await openEditor()
+  await openRewindEditor(page, name)
   await expectBuffer(siblingFile, siblingDisk)
   await append(siblingEdit)
   await expectBuffer(siblingFile, siblingDisk + siblingEdit)
@@ -197,19 +215,8 @@ test('requires fresh approval for Rewind to here and header file restores with e
 
   await selectWorktree(worktreeId)
   await tab.click()
-  await page.evaluate(
-    ({ id, tabId }) => {
-      const state = window.__store?.getState()
-      const chatTab = state?.unifiedTabsByWorktree[id]?.find((candidate) => candidate.id === tabId)
-      const group = chatTab && state?.createEmptySplitGroup(id, chatTab.groupId, 'right')
-      if (!state || !group) {
-        throw new Error('Could not open an editor group beside the chat')
-      }
-      state.focusGroup(id, group)
-    },
-    { id: worktreeId, tabId: await tab.getAttribute('data-tab-id') }
-  )
-  await openEditor()
+  await focusEditorSplit(page, worktreeId, tab)
+  await openRewindEditor(page, name)
   await expectBuffer(file, after)
   await append(firstEdit)
   await expectBuffer(file, after + firstEdit)
@@ -349,26 +356,61 @@ test('requires fresh approval for Rewind to here and header file restores with e
   await expect.poll(() => readFile(file, 'utf8')).toBe(before)
   await expect(editor.locator('.view-lines')).toHaveText(before)
 
-  await undo.click()
-  await undoConfirm.click()
-  await expect(reply).toBeVisible()
-  const redoBytes = latest + lateEdit
-  await expect(editor.locator('.view-lines')).toHaveText(redoBytes)
-  await append(firstEdit)
-  await openRewind()
-  await expect(files).toBeDisabled()
-  await confirm.click()
-  await expect(prompt).toHaveCount(0)
-  await undo.click()
-  await expect(reply).toBeVisible()
-  await expect(undoDialog).toBeHidden()
-  await redo.click()
-  await expect(reply).toHaveCount(0)
-  await expect(redoDialog).toBeHidden()
-  expect(await readFile(file, 'utf8')).toBe(redoBytes)
-  await expectBuffer(file, redoBytes + firstEdit)
   expect(await readFile(siblingFile, 'utf8')).toBe(siblingDisk)
   await selectWorktree(secondary.id)
   await expect(page.locator('.editor-header-path:visible')).toContainText(secondary.path)
   await expect(editor.locator('.view-lines')).toHaveText(siblingDisk + siblingEdit)
+})
+
+test('chat-only header Undo and Redo leave an affected dirty editor alone', async ({
+  quirkyPage: page,
+  claudeStub,
+  testRepoPath,
+  registerPostElectronShutdownCleanup
+}) => {
+  test.setTimeout(90_000)
+  test.skip(!SUPPORTED, 'the Claude stub wrapper is POSIX-only')
+  await waitForSessionReady(page)
+  const worktreeId = await waitForActiveWorktree(page)
+  const name = 'rewind-chat-only.txt'
+  const file = join(testRepoPath, name)
+  const disk = 'scratch disk contents'
+  const draft = ' (unsaved chat-only control)'
+  registerPostElectronShutdownCleanup(() => rm(file, { force: true }))
+  await writeFile(file, disk)
+  const { chat, tab, prompt, reply, openRewind } = await sendRewindTurn(
+    page,
+    worktreeId,
+    claudeStub.command
+  )
+  await focusEditorSplit(page, worktreeId, tab)
+  const editor = await openRewindEditor(page, name)
+  await expect(editor.locator('.view-lines')).toHaveText(disk)
+  await editor.click()
+  await page.keyboard.press('End')
+  await page.keyboard.type(draft)
+  await expect(editor.locator('.view-lines')).toHaveText(disk + draft)
+
+  await openRewind()
+  const rewind = page.getByRole('dialog', { name: 'Rewind to here?' })
+  const files = rewind.getByRole('checkbox', { name: 'Also rewind workspace files' })
+  await expect(files).toBeDisabled()
+  await expect(files).not.toBeChecked()
+  await rewind.getByRole('button', { name: 'Rewind', exact: true }).click()
+  await expect(prompt).toHaveCount(0)
+  await expect(reply).toHaveCount(0)
+
+  await chat.getByRole('button', { name: 'Undo chat rewind', exact: true }).click()
+  await expect(prompt).toBeVisible()
+  await expect(reply).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'Undo chat rewind', exact: true })).toBeHidden()
+  expect(await readFile(file, 'utf8')).toBe(disk)
+  await expect(editor.locator('.view-lines')).toHaveText(disk + draft)
+
+  await chat.getByRole('button', { name: 'Redo chat rewind', exact: true }).click()
+  await expect(prompt).toHaveCount(0)
+  await expect(reply).toHaveCount(0)
+  await expect(page.getByRole('dialog', { name: 'Redo chat rewind', exact: true })).toBeHidden()
+  expect(await readFile(file, 'utf8')).toBe(disk)
+  await expect(editor.locator('.view-lines')).toHaveText(disk + draft)
 })
