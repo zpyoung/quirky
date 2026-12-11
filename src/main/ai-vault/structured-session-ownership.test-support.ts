@@ -7,6 +7,7 @@ import type { AgentSessionProviderHandle } from '../../shared/agent-session-prov
 import type { AiVaultListResult, AiVaultSession } from '../../shared/ai-vault-types'
 import type { StructuredAgentSessionAdapter } from '../native-chat/agent-session-wire/structured-agent-session-adapter'
 import type { StructuredProviderSessionOwnership } from '../native-chat/agent-session-wire/structured-provider-session-ownership'
+import { claudeAndCodexDeclared } from '../native-chat/agent-session-wire/structured-agent-session-adapter-router-test-support'
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-registry'
 import {
   claudeProviderHandle,
@@ -67,7 +68,7 @@ export function installCopyingChat(
   handle: AgentSessionProviderHandle,
   copy: StructuredAgentSessionAdapter['copyConversation'],
   otherRecords: AgentSessionRecord[] = []
-): void {
+): AgentSessionRecord {
   const lease = { ...agentSessionLeaseFixture(), sessionId: 'chat-1' }
   const fixture = agentSessionRecordFixture(lease)
   const record = {
@@ -78,16 +79,18 @@ export function installCopyingChat(
     providerHandleChain: [{ ...fixture.providerHandleChain[0]!, handle }],
     lease
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a copy reads only `deps.store` and `deps.adapter.copyConversation`; the rest of the host is never reached.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: copies touch only the store, agent registry and copy adapter.
   setStructuredAgentSessionHost({
     deps: {
       store: {
         listRecords: () => [record, ...otherRecords],
         getRecord: (sessionId: string) => (sessionId === record.sessionId ? record : null)
       },
+      agents: claudeAndCodexDeclared(),
       adapter: { copyConversation: copy }
     }
   } as never)
+  return record
 }
 
 export function listResult(): AiVaultListResult {

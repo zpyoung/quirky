@@ -75,10 +75,10 @@ function resolverFor(
 }
 
 describe('codex structured launch resolution', () => {
-  it('uses the source chat’s saved posture for a copy without making it a launch default', async () => {
+  it('does not use saved posture as authority for an unsealed launch read', async () => {
     const resolve = resolverFor(record({ permissionMode: 'full-access' }))
     await expect(resolve({ identity: IDENTITY })).resolves.toMatchObject({
-      permissionPolicy: { sandbox: 'danger-full-access', approvalPolicy: 'never' }
+      permissionPolicy: { sandbox: 'workspace-write', approvalPolicy: 'on-request' }
     })
     await expect(
       resolve({ identity: IDENTITY, spawnToken: TEST_SPAWN_TOKEN })

@@ -411,6 +411,8 @@ export type StructuredAgentSessionAdapter = StructuredAgentSessionAdapterStop & 
     identity: AgentSessionJournalIdentity
     providerSessionId: string
     accountHome: AgentSessionAccountHome
+    /** Host-approved ceiling for a Codex fork. Saved source settings never authorize a copy. */
+    codexForkPermissionMode?: 'ask' | 'auto'
   }): Promise<AiVaultConversationCopy>
   /** Deletes `copy`, a conversation `copyConversation` made that no chat adopted, so a fork that
    *  failed after copying leaves no stray conversation in the agent's history. Answers whether the

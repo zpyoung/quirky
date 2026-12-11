@@ -105,7 +105,11 @@ export type StructuredAgentSessionForkPorts = {
 }
 
 /** A provider copy a fork made: its conversation id, and the file it was saved to when known. */
-export type StructuredAgentSessionForkCopy = { providerSessionId: string; filePath?: string }
+export type StructuredAgentSessionForkCopy = {
+  providerSessionId: string
+  filePath?: string
+  codexForkPermissionMode?: 'ask' | 'auto'
+}
 
 /** Whole-chat and legacy clients keep their existing path; exact forks never copy a moving provider tip. */
 export async function forkStructuredAgentSession(
@@ -175,14 +179,22 @@ export async function forkStructuredAgentSession(
       ports.canCopy(record)
     ) {
       newSessionId = ports.newSessionId(record, record.provider)
-      copied = await ports.copy(record, newSessionId)
+      const copy = await ports.copy(record, newSessionId)
+      const { codexForkPermissionMode } = copy
+      if (record.provider === 'codex' && !codexForkPermissionMode) {
+        throw new Error('Codex did not confirm the saved fork permissions.')
+      }
+      copied = copy
       const nativeHistory = isolated
         ? seededFork(record, record.provider, items, undefined, null, newSessionId, true)
         : undefined
       await ports.create({
         sessionId: newSessionId,
-        record:
-          record.permissionMode === 'full-access' ? { ...record, permissionMode: 'ask' } : record,
+        record: codexForkPermissionMode
+          ? { ...record, permissionMode: codexForkPermissionMode }
+          : record.permissionMode === 'full-access'
+            ? { ...record, permissionMode: 'ask' }
+            : record,
         providerSessionId: copied.providerSessionId,
         openingItems:
           nativeHistory?.openingItems ?? forkedConsultItems(items, params.fromItemId, newSessionId),
@@ -227,12 +239,11 @@ export async function forkStructuredAgentSession(
           agent: source.provider,
           accountHome,
           ...(source.options ? { options: source.options } : {}),
-          ...(source.permissionMode
-            ? {
-                permissionMode:
-                  source.permissionMode === 'full-access' ? 'ask' : source.permissionMode
-              }
-            : {})
+          ...(source.provider === 'codex' || source.permissionMode === 'full-access'
+            ? { permissionMode: 'ask' }
+            : source.permissionMode
+              ? { permissionMode: source.permissionMode }
+              : {})
         },
         openingItems,
         seed: {
@@ -339,8 +350,8 @@ function hostPorts(
       if (!copied.forkedSession) {
         throw new Error('The agent made no copy of the conversation.')
       }
-      const { sessionId, filePath } = copied.forkedSession
-      return { providerSessionId: sessionId, ...(filePath ? { filePath } : {}) }
+      const { sessionId, filePath, codexForkPermissionMode } = copied.forkedSession
+      return { providerSessionId: sessionId, filePath, codexForkPermissionMode }
     },
     discardCopy: (record, copy, targetSessionId) =>
       deleteStructuredChatRecordConversationCopy(

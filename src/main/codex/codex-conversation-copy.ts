@@ -10,6 +10,7 @@ import {
 } from './codex-app-server-session'
 import type { CodexStructuredLaunch } from './codex-structured-session-state'
 import { codexStructuredPermissionPolicy } from './codex-structured-permission-policy'
+import { CodexForkPostureError, confirmCodexForkPosture } from './codex-fork-posture'
 
 export const CODEX_CONVERSATION_COPY_TIMEOUT_MS = 60_000
 
@@ -35,7 +36,7 @@ async function onCopyAppServer<T>(
   deps: CodexConversationCopyDeps,
   input: Pick<CopyInput, 'identity' | 'accountHome'>,
   options: { timeoutMs: number; signal: AbortSignal },
-  body: (rpc: CodexAppServerRpc, launch: CodexStructuredLaunch) => Promise<T>
+  body: (rpc: CodexAppServerRpc, launch: CodexStructuredLaunch, codexHome: string) => Promise<T>
 ): Promise<T> {
   const { signal } = options
   signal.throwIfAborted()
@@ -62,7 +63,7 @@ async function onCopyAppServer<T>(
       // Thread load can start plugin and MCP children that would outlive a root-only stop.
       treeKillOnFinish: true
     },
-    (rpc) => body(rpc, launch)
+    (rpc) => body(rpc, launch, home.path)
   )
 }
 
@@ -86,20 +87,43 @@ export async function copyCodexConversation(
   options: { timeoutMs?: number; signal?: AbortSignal } = {}
 ): Promise<AiVaultConversationCopy> {
   try {
-    const result = await onCopyAppServer(deps, input, copySignal(options), (rpc, launch) => {
-      const { sandbox, approvalPolicy } =
-        launch.permissionPolicy ?? codexStructuredPermissionPolicy('ask')
-      return rpc.request('thread/fork', {
-        threadId: input.providerSessionId,
-        ephemeral: false,
-        excludeTurns: true,
-        sandbox,
-        approvalPolicy
-      })
-    })
-    return forkedThread(result, input.providerSessionId)
+    const bounds = copySignal(options)
+    const ceiling = input.codexForkPermissionMode === 'auto' ? 'auto' : 'ask'
+    const { receipt, codexHome } = await onCopyAppServer(
+      deps,
+      input,
+      bounds,
+      async (rpc, launch, codexHome) => {
+        if (launch.permissionPolicy?.sandbox === 'read-only') {
+          throw new CodexForkPostureError(
+            'A read-only Codex peer cannot be copied into a writable chat.'
+          )
+        }
+        const receipt = await rpc.request('thread/fork', {
+          threadId: input.providerSessionId,
+          cwd: launch.cwd,
+          ephemeral: false,
+          excludeTurns: true,
+          ...codexStructuredPermissionPolicy(ceiling)
+        })
+        return { receipt, codexHome }
+      }
+    )
+    const copy = forkedThread(receipt, input.providerSessionId)
+    const codexForkPermissionMode = await waitForPromiseWithSignal(
+      confirmCodexForkPosture({
+        receipt,
+        ceiling,
+        threadId: copy.sessionId,
+        filePath: copy.filePath,
+        codexHome,
+        signal: bounds.signal
+      }),
+      bounds.signal
+    )
+    return { ...copy, codexForkPermissionMode }
   } catch (error) {
-    if (error instanceof CodexCopyAccountMismatchError) {
+    if (error instanceof CodexCopyAccountMismatchError || error instanceof CodexForkPostureError) {
       throw error
     }
     throw new Error(

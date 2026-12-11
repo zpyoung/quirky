@@ -3,6 +3,8 @@ import type { AiVaultAgent, AiVaultSession } from './ai-vault-types'
 export type AiVaultConversationCopy = {
   sessionId: string
   filePath?: string
+  /** Confirmed by Codex for this saved copy, not inherited from the source. */
+  codexForkPermissionMode?: 'ask' | 'auto'
 }
 
 export type AiVaultPrepareSessionResumeArgs = Pick<

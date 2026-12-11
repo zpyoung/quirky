@@ -120,6 +120,31 @@ describe('agentSession.fork', () => {
     expect(created[0]?.seed?.conversationName).toBe('Parser work (fork)')
   })
 
+  it('founds a Codex fork with the confirmed stricter mode, not the source mode', async () => {
+    const { value, created } = ports({
+      record: () => ({ ...SOURCE, provider: 'codex', permissionMode: 'auto' }),
+      copy: async () => ({ providerSessionId: 'copy-1', codexForkPermissionMode: 'ask' })
+    })
+    await expect(
+      forkStructuredAgentSession(value, { sessionId: SOURCE.sessionId })
+    ).resolves.toEqual({ ok: true, sessionId: 'omp_fork' })
+    expect(created[0]).toMatchObject({
+      providerSessionId: 'copy-1',
+      record: { provider: 'codex', permissionMode: 'ask' }
+    })
+  })
+
+  it('pins a seeded Codex fork to Ask instead of taking a permissive host default', async () => {
+    const { value, created } = ports({
+      record: () => ({ ...SOURCE, provider: 'codex' }),
+      canCopy: () => false
+    })
+    await expect(
+      forkStructuredAgentSession(value, { sessionId: SOURCE.sessionId })
+    ).resolves.toEqual({ ok: true, sessionId: 'omp_fork' })
+    expect(created[0]?.segment).toMatchObject({ agent: 'codex', permissionMode: 'ask' })
+  })
+
   it('answers failed, with no record, when the copy or the create throws', async () => {
     const { value } = ports({
       copy: async () => {
@@ -512,7 +537,8 @@ describe('agentSession.fork', () => {
       const { value, created } = ports({
         record: () => record,
         history: async () => items,
-        canCopy: () => true
+        canCopy: () => true,
+        copy: async () => ({ providerSessionId: 'copy-1', codexForkPermissionMode: 'ask' })
       })
       await forkStructuredAgentSession(value, {
         sessionId: record.sessionId,

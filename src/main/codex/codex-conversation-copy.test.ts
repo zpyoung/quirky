@@ -1,4 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
   CodexAppServerUnsupportedError,
   type CodexAppServerInvocation,
@@ -13,13 +16,71 @@ import {
 } from './codex-structured-session-adapter-fixture'
 import type { CodexStructuredSessionAdapterDeps } from './codex-structured-session-state'
 import { codexStructuredPermissionPolicy } from './codex-structured-permission-policy'
+import { openCodexThread } from './codex-structured-thread-open'
 
-const HOME = { variable: 'CODEX_HOME', path: '/homes/a' }
+const HOME = { variable: 'CODEX_HOME', path: '' }
 const input = {
   identity: identityFor('session-1'),
   providerSessionId: THREAD_ID,
   accountHome: HOME
 }
+const COPIED_THREAD = 'thread-copy'
+let sourcePath: string
+let copyPath: string
+const jsonl = (rows: readonly object[]) => rows.map((row) => `${JSON.stringify(row)}\n`).join('')
+const fullAccessRow = settings(THREAD_ID, {
+  permission_profile: { type: 'disabled' },
+  approval_policy: 'never',
+  approvals_reviewer: 'user'
+})
+const workspaceProfile = {
+  type: 'managed',
+  network: 'restricted',
+  file_system: {
+    type: 'restricted',
+    entries: [
+      { path: { type: 'special', value: { kind: 'root' } }, access: 'read' },
+      { path: { type: 'special', value: { kind: 'project_roots' } }, access: 'write' }
+    ]
+  }
+}
+const copyHead = {
+  type: 'session_meta',
+  payload: {
+    id: COPIED_THREAD,
+    history_mode: 'paginated',
+    history_base: { thread_id: THREAD_ID, end_ordinal_exclusive: 2 }
+  }
+}
+
+function settings(threadId: string, threadSettings: object) {
+  return {
+    type: 'event_msg',
+    payload: {
+      type: 'thread_settings_applied',
+      thread_id: threadId,
+      thread_settings: threadSettings
+    }
+  }
+}
+
+const writeCopy = (rows: readonly object[]) => writeFile(copyPath, jsonl([copyHead, ...rows]))
+
+beforeEach(async () => {
+  HOME.path = await mkdtemp(join(tmpdir(), 'codex-fork-posture-'))
+  const sessions = join(HOME.path, 'sessions')
+  await mkdir(sessions)
+  sourcePath = join(sessions, `rollout-${THREAD_ID}.jsonl`)
+  copyPath = join(sessions, `rollout-${COPIED_THREAD}.jsonl`)
+  await writeFile(
+    sourcePath,
+    jsonl([{ type: 'session_meta', payload: { id: THREAD_ID } }, fullAccessRow])
+  )
+})
+
+afterEach(async () => {
+  await rm(HOME.path, { recursive: true, force: true })
+})
 
 const readLaunch: NonNullable<CodexStructuredSessionAdapterDeps['readLaunch']> = async () => ({
   command: '/bin/codex',
@@ -50,24 +111,38 @@ function copyServer(reply: (params: Record<string, unknown> | undefined) => unkn
 
 const forked = () => ({
   thread: {
-    id: 'thread-copy',
+    id: COPIED_THREAD,
     forkedFromId: THREAD_ID,
     ephemeral: false,
-    path: '/homes/a/sessions/2026/12/03/rollout-thread-copy.jsonl'
-  }
+    path: copyPath
+  },
+  sandbox: { type: 'workspaceWrite' },
+  approvalPolicy: 'on-request',
+  approvalsReviewer: 'user'
 })
+
+const ASK_SETTINGS = {
+  permission_profile: workspaceProfile,
+  approval_policy: 'on-request',
+  approvals_reviewer: 'user'
+}
 
 describe('copying a Codex chat conversation', () => {
   it('forks through its own app-server under the chat home, whether or not the chat runs', async () => {
     const codex = fakeCodex()
-    const server = copyServer(forked)
+    const sourceBefore = await readFile(sourcePath, 'utf8')
+    const server = copyServer(async () => {
+      await writeCopy([settings(COPIED_THREAD, ASK_SETTINGS)])
+      return forked()
+    })
     const adapter = adapterFor(codex, { codexHome: HOME.path }, [], {
       readLaunch,
       runAppServerSession: server.runSession
     })
     const expected = {
-      sessionId: 'thread-copy',
-      filePath: '/homes/a/sessions/2026/12/03/rollout-thread-copy.jsonl'
+      sessionId: COPIED_THREAD,
+      filePath: copyPath,
+      codexForkPermissionMode: 'ask'
     }
 
     await expect(adapter.copyConversation?.(input)).resolves.toEqual(expected)
@@ -85,10 +160,12 @@ describe('copying a Codex chat conversation', () => {
         method: 'thread/fork',
         params: {
           threadId: THREAD_ID,
+          cwd: '/work/repo',
           ephemeral: false,
           excludeTurns: true,
-          sandbox: 'danger-full-access',
-          approvalPolicy: 'never'
+          sandbox: 'workspace-write',
+          approvalPolicy: 'on-request',
+          approvalsReviewer: 'user'
         }
       }
     ])
@@ -104,8 +181,116 @@ describe('copying a Codex chat conversation', () => {
     expect(chat.calls).toEqual(chatCalls)
     expect(chat.closeCount).toBe(0)
     expect(server.calls).toHaveLength(2)
+    expect(await readFile(sourcePath, 'utf8')).toBe(sourceBefore)
+    expect(await readFile(copyPath, 'utf8')).toBe(
+      jsonl([copyHead, settings(COPIED_THREAD, ASK_SETTINGS)])
+    )
     await adapter.closeAll()
   })
+
+  it.each(['user', 'auto_review'] as const)(
+    'uses the confirmed %s reviewer, including a ceiling lowered by Codex, on resume',
+    async (reviewer) => {
+      const server = copyServer(async () => {
+        await writeCopy([
+          settings(COPIED_THREAD, { ...ASK_SETTINGS, approvals_reviewer: reviewer })
+        ])
+        return { ...forked(), approvalsReviewer: reviewer }
+      })
+      const adapter = adapterFor(fakeCodex(), {}, [], {
+        readLaunch,
+        runAppServerSession: server.runSession
+      })
+      const copy = await adapter.copyConversation?.({ ...input, codexForkPermissionMode: 'auto' })
+      const mode = reviewer === 'user' ? 'ask' : 'auto'
+      if (!copy?.codexForkPermissionMode) {
+        throw new Error('No confirmed Codex fork')
+      }
+      const { sessionId, codexForkPermissionMode } = copy
+      expect(codexForkPermissionMode).toBe(mode)
+      expect(server.calls[0]?.params).toMatchObject({ approvalsReviewer: 'auto_review' })
+
+      const resume = copyServer(() => ({ ...forked(), approvalsReviewer: reviewer }))
+      await resume.runSession(server.calls[0]!.invocation, (rpc) =>
+        openCodexThread(
+          rpc,
+          {
+            cwd: '/work/repo',
+            resumeThreadId: sessionId,
+            permissionPolicy: codexStructuredPermissionPolicy(codexForkPermissionMode)
+          },
+          null
+        )
+      )
+      expect(resume.calls).toMatchObject([
+        {
+          method: 'thread/resume',
+          params: {
+            threadId: COPIED_THREAD,
+            sandbox: 'workspace-write',
+            approvalPolicy: 'on-request',
+            approvalsReviewer: reviewer
+          }
+        }
+      ])
+    }
+  )
+
+  it.each([
+    ['no sandbox receipt', { sandbox: undefined }, ASK_SETTINGS, 'did not report'],
+    [
+      'older read-only default',
+      { sandbox: { type: 'readOnly' }, approvalPolicy: 'never' },
+      ASK_SETTINGS,
+      'cannot preserve'
+    ],
+    [
+      'unconfined receipt',
+      { sandbox: { type: 'dangerFullAccess' } },
+      ASK_SETTINGS,
+      'cannot preserve'
+    ],
+    ['disabled approvals', { approvalPolicy: 'never' }, ASK_SETTINGS, 'cannot preserve'],
+    [
+      'unapproved auto reviewer',
+      { approvalsReviewer: 'auto_review' },
+      ASK_SETTINGS,
+      'unauthorized'
+    ],
+    ['missing reviewer', { approvalsReviewer: undefined }, ASK_SETTINGS, 'unconfirmed'],
+    [
+      'mismatched saved approval policy',
+      {},
+      { ...ASK_SETTINGS, approval_policy: 'never' },
+      'saved Codex fork'
+    ],
+    [
+      'mismatched saved sandbox',
+      {},
+      { ...ASK_SETTINGS, permission_profile: { type: 'disabled' } },
+      'saved Codex fork'
+    ],
+    ['only inherited settings', {}, undefined, 'saved Codex fork']
+  ] as const)(
+    'refuses %s without issuing a resume or deleting either rollout',
+    async (_label, receipt, saved, message) => {
+      const sourceBefore = await readFile(sourcePath, 'utf8')
+      const rows = [fullAccessRow, ...(saved ? [settings(COPIED_THREAD, saved)] : [])]
+      const server = copyServer(async () => {
+        await writeCopy(rows)
+        return { ...forked(), ...receipt }
+      })
+      const adapter = adapterFor(fakeCodex(), {}, [], {
+        readLaunch,
+        runAppServerSession: server.runSession
+      })
+
+      await expect(adapter.copyConversation?.(input)).rejects.toThrow(message)
+      expect(server.calls.map(({ method }) => method)).toEqual(['thread/fork'])
+      expect(await readFile(sourcePath, 'utf8')).toBe(sourceBefore)
+      expect(await readFile(copyPath, 'utf8')).toBe(jsonl([copyHead, ...rows]))
+    }
+  )
 
   it('refuses a copy under another account home without starting Codex', async () => {
     const server = copyServer(forked)
@@ -168,7 +353,7 @@ describe('copying a Codex chat conversation', () => {
 describe('deleting a Codex conversation copy a fork left behind', () => {
   const deletion = {
     identity: input.identity,
-    copy: { sessionId: 'thread-copy', filePath: '/homes/a/sessions/rollout-thread-copy.jsonl' },
+    copy: { sessionId: COPIED_THREAD },
     accountHome: HOME
   }
 

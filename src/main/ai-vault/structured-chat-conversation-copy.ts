@@ -10,6 +10,7 @@ import type {
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-registry'
 import { isAiVaultAgent } from './session-list-result-validation'
 import { findResumeOwnership } from './structured-session-ownership'
+import { structuredAgentSessionLaunchPermission } from '../native-chat/agent-session-wire/structured-agent-session-launch-permission'
 
 /**
  * A fork of a chat's conversation, for an agent whose chat makes the copy: the chat's host copies
@@ -42,11 +43,18 @@ export async function copyStructuredChatRecordConversation(
   if (!host || !copy || !isAiVaultAgent(record.provider)) {
     throw new Error('This chat cannot be copied to a new CLI.')
   }
+  const permissionMode =
+    record.provider === 'codex'
+      ? await structuredAgentSessionLaunchPermission(host.deps, record)
+      : null
   const forkedSession = await copy.call(host.deps.adapter, {
     identity: recordJournalIdentity(record),
     providerSessionId,
     targetSessionId,
-    accountHome: record.accountHome
+    accountHome: record.accountHome,
+    ...(record.provider === 'codex'
+      ? { codexForkPermissionMode: permissionMode === 'auto' ? 'auto' : 'ask' }
+      : {})
   })
   if (
     !forkedSession.sessionId.trim() ||

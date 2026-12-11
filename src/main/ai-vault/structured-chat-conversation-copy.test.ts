@@ -6,7 +6,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AgentSessionProviderHandle } from '../../shared/agent-session-provider-handle'
 import type { AiVaultPrepareSessionResumeArgs } from '../../shared/ai-vault-resume-preparation'
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-registry'
-import { copyStructuredChatConversation } from './structured-chat-conversation-copy'
+import {
+  copyStructuredChatConversation,
+  copyStructuredChatRecordConversation
+} from './structured-chat-conversation-copy'
+import { codexProviderHandle } from '../../shared/agent-session-provider-handle-encoding'
 import { installCopyingChat as installChat } from './structured-session-ownership.test-support'
 
 const OMP_ID = '019fd611-2b3c-7d4e-9f50-6b7c8d9e0f1a'
@@ -32,6 +36,29 @@ const fork = (
 })
 
 afterEach(() => setStructuredAgentSessionHost(null))
+
+describe('host authority for a Codex conversation copy', () => {
+  it.each([
+    ['full-access', 'ask'],
+    ['unknown-future-mode', 'ask'],
+    ['auto', 'auto']
+  ] as const)('caps the saved %s choice at %s for a new fork', async (permissionMode, ceiling) => {
+    const copy = vi.fn(async () => ({ sessionId: 'codex-copy' }))
+    const source = installChat(codexProviderHandle('codex-source'), copy)
+    await copyStructuredChatRecordConversation(
+      { ...source, permissionMode },
+      'codex-source',
+      'new-chat'
+    )
+    expect(copy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        providerSessionId: 'codex-source',
+        targetSessionId: 'new-chat',
+        codexForkPermissionMode: ceiling
+      })
+    )
+  })
+})
 
 describe('copying a chat conversation for Resume in New CLI', () => {
   it.each([

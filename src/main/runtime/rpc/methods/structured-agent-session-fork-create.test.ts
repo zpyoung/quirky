@@ -121,7 +121,10 @@ describe('agentSession.fork through the real create', () => {
     const sessionId =
       result && typeof result === 'object' && 'sessionId' in result ? result.sessionId : null
     expect(typeof sessionId).toBe('string')
-    expect(rig.store.getRecord(String(sessionId))).toMatchObject({ provider: 'codex' })
+    expect(rig.store.getRecord(String(sessionId))).toMatchObject({
+      provider: 'codex',
+      permissionMode: 'ask'
+    })
     expect(publishTab).toHaveBeenCalledWith(expect.objectContaining({ sessionId }))
   })
 
