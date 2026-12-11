@@ -33,9 +33,10 @@ export const chatDraftSnapshotSchema = z.object({
 export const NO_CHAT_OUTBOX: readonly MobileChatOutboxMessage[] = []
 
 export function newChatOutboxMessage(
-  fields: Omit<MobileChatOutboxMessage, 'id'>
+  fields: Omit<MobileChatOutboxMessage, 'id' | 'tail'>
 ): MobileChatOutboxMessage {
-  return { ...fields, id: randomV4Uuid() }
+  // Keep the persisted field so older OTA pages can still restore these entries.
+  return { ...fields, id: randomV4Uuid(), tail: null }
 }
 
 export function createChatDraftStorage(

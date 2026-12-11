@@ -353,8 +353,29 @@ describe('picking files from inside the shell', () => {
     ])
   })
 
+  it('preserves session attachment names with the media pick, read, and release grants alone', async () => {
+    const shell = createMediaTestShell({
+      staged: {
+        files: [{ bytes: stagedTestBytes(3), mime: 'text/markdown', name: 'meeting notes.md' }]
+      }
+    })
+    const pair = pairFor(shell, ['native.media.pick', 'native.media.read', 'native.media.release'])
+    const picker = await mount(pair)
+
+    expect(await collectFiles(pair, picker)).toEqual([
+      {
+        name: 'meeting notes.md',
+        mime: 'text/markdown',
+        byteLength: 3,
+        base64: encodeTestBase64(stagedTestBytes(3))
+      }
+    ])
+    expect(shell.released).toEqual(['media-1'])
+  })
+
   it('names the file from its type on a shell too old to name it', async () => {
     const shell = createMediaTestShell({
+      legacyPick: true,
       staged: {
         files: [
           { bytes: stagedTestBytes(3), mime: 'application/pdf', name: 'ignored.pdf' },

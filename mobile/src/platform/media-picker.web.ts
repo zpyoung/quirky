@@ -50,10 +50,9 @@ async function pickedFileName(
   item: BridgeMediaItem,
   index: number
 ): Promise<string> {
-  return (
-    (verbs.canNameMedia ? await verbs.nameMedia(item.handle) : null) ??
-    mobilePickedFileFallbackName(item.mime, index)
-  )
+  const name =
+    item.name === undefined && verbs.canNameMedia ? await verbs.nameMedia(item.handle) : item.name
+  return name ?? mobilePickedFileFallbackName(item.mime, index)
 }
 
 async function* readPicked(
@@ -88,7 +87,7 @@ async function* readPicked(
 /** The shell refuses a file over what it stages; that refusal reads as the size error. */
 async function pickFileItems(verbs: NativeVerbs): Promise<readonly BridgeMediaItem[]> {
   try {
-    return await verbs.pickMedia('files', true)
+    return await verbs.pickMedia('files', true, !verbs.canNameMedia)
   } catch (error) {
     throw error instanceof NativeVerbError && error.reason === 'native_media_too_large'
       ? new MobileFileTooLargeError(null)
@@ -123,14 +122,24 @@ export function useMediaPicker(): MediaPicker {
   return useMemo<MediaPicker>(
     () => ({
       pickImage: async (source) => {
-        for await (const image of readPicked(verbs, await verbs.pickMedia(source, false), source)) {
+        const items = await verbs.pickMedia(
+          source,
+          false,
+          source === 'files' && !verbs.canNameMedia
+        )
+        for await (const image of readPicked(verbs, items, source)) {
           return image
         }
         return null
       },
       pickImages: (source, includeNames) => ({
         [Symbol.asyncIterator]: async function* () {
-          yield* readPicked(verbs, await verbs.pickMedia(source, true), source, includeNames)
+          const items = await verbs.pickMedia(
+            source,
+            true,
+            !verbs.canNameMedia && (includeNames || source === 'files')
+          )
+          yield* readPicked(verbs, items, source, includeNames)
         }
       }),
       pickFiles: () => ({
