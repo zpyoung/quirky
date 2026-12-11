@@ -4,7 +4,6 @@ import path from 'node:path'
 import type { Page } from '@stablyai/playwright-test'
 import type { RuntimeStatus, RuntimeTerminalRead } from '../../src/shared/runtime-types'
 import { TERMINAL_PAIRED_PARKING_RUNTIME_CAPABILITY } from '../../src/shared/protocol-version'
-import { toRuntimeExecutionHostId } from '../../src/shared/execution-host'
 import { toWebTerminalSurfaceTabId } from '../../src/shared/terminal-surface-id'
 import { getRepoIdFromWorktreeId } from '../../src/shared/worktree/id'
 import { expect, test } from './helpers/quirky-app'
@@ -94,19 +93,6 @@ async function readyPairedWorktrees(
       expect.arrayContaining(worktreeIds.filter((id) => getRepoIdFromWorktreeId(id) === repoId))
     )
   }
-
-  const environments = await page.evaluate(() => window.api.runtimeEnvironments.list())
-  expect(environments).toHaveLength(1)
-  const environmentId = environments[0]!.id
-  // The host fixture seeds through its own window; refresh the paired owner's catalog after auth.
-  await page.evaluate(
-    async ({ environmentId, executionHostId, repoIds }) => {
-      const state = window.__store!.getState()
-      await state.fetchRepos({ runtimeEnvironmentId: environmentId, throwOnError: true })
-      await Promise.all(repoIds.map((id) => state.fetchWorktrees(id, { executionHostId })))
-    },
-    { environmentId, executionHostId: toRuntimeExecutionHostId(environmentId), repoIds }
-  )
   await expect
     .poll(
       () =>
