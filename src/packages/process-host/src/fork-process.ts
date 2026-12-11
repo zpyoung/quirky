@@ -1,56 +1,35 @@
-// `fork` arm of Quirky's child-process chokepoint. Kept beside `run-process.ts` for the same
-// reason that file exists: callers outside this directory must not import `node:child_process`,
-// and a guard test enforces that against a shrinking allowlist.
-import {
-  fork as nodeFork,
-  type ForkOptions,
-  type SpawnOptions as NodeSpawnOptions
-} from 'node:child_process'
+import { fork, type ForkOptions, type SpawnOptions } from 'node:child_process'
 import type { SpawnedProcess } from './process-spec'
 
-/**
- * What `spawnProcess` cannot express: a Node child with an IPC channel, started from a module
- * path rather than a program, optionally under a different Node/Electron binary than this
- * process's own.
- *
- * `fork` is the right primitive for that and there is no spawn-based substitute — the existing
- * launch paths and their tests are written against `fork`'s contract (module path resolution,
- * `execPath` override, inherited `execArgv`), and a spawn rewrite would change all three.
- */
 export type ForkSpec = {
-  /** Node module to run as the child's entry point. */
   modulePath: string
   args?: readonly string[]
   cwd?: string
   env?: NodeJS.ProcessEnv
-  /** Keep the child in its own POSIX process group so it outlives this process. */
   detached?: boolean
-  /** Must keep an `'ipc'` slot; without one the child gets no channel and cannot `send`. */
-  stdio?: NodeSpawnOptions['stdio']
-  /** Run a different Node/Electron binary — e.g. a relocated executable image. */
+  stdio?: SpawnOptions['stdio']
   execPath?: string
-  /** Replaces the inherited process.execArgv (Node/V8 flags placed before the module path). */
   execArgv?: readonly string[]
-  /** 'advanced' sends structured clones, so typed arrays survive IPC. */
   serialization?: ForkOptions['serialization']
 }
 
 export function forkProcess(spec: ForkSpec): SpawnedProcess {
-  const options: ForkOptions = {
-    cwd: spec.cwd,
-    env: spec.env,
-    detached: spec.detached,
-    stdio: spec.stdio,
-    // Why conditional rather than `execPath: spec.execPath`: an explicit `undefined` is not the
-    // same as absent to Node, which reads the key to decide whether to override its own binary.
-    ...(spec.execPath ? { execPath: spec.execPath } : {}),
-    ...(spec.execArgv ? { execArgv: [...spec.execArgv] } : {}),
-    ...(spec.serialization ? { serialization: spec.serialization } : {})
+  const { modulePath, args, cwd, env, detached, stdio, execPath, execArgv, serialization } = spec
+  const options: ForkOptions & { windowsHide: boolean } = {
+    cwd,
+    env,
+    detached,
+    stdio,
+    windowsHide: true
   }
-  // Node forwards this undocumented fork option to spawn, preventing console flashes on Windows.
-  return nodeFork(
-    spec.modulePath,
-    [...(spec.args ?? [])],
-    Object.assign({}, options, { windowsHide: true })
-  )
+  if (execPath) {
+    options.execPath = execPath
+  }
+  if (execArgv) {
+    options.execArgv = [...execArgv]
+  }
+  if (serialization) {
+    options.serialization = serialization
+  }
+  return fork(modulePath, [...(args ?? [])], options)
 }
