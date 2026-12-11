@@ -142,6 +142,41 @@ describe('registerPtyHandlers Codex launch refusal on an unreadable managed home
   }
 
   describe('local pty:spawn handler', () => {
+    it.skipIf(process.platform !== 'darwin')(
+      'pins the prepared Claude config instead of the renderer or shared selection',
+      async () => {
+        const daemonSpawn = setupDaemonAdapter()
+        handlers.clear()
+        registerPtyHandlers(
+          mainWindow as never,
+          undefined,
+          undefined,
+          managedAccountSettings,
+          async () => ({
+            configDir: '/fixture/owner-profile',
+            terminalConfigDir: '/fixture/owner-profile',
+            envPatch: { QUIRKY_CLAUDE_PROFILE_POINTER: '/fixture/selected-host' },
+            provenance: 'profile:owner'
+          })
+        )
+        await handlers.get('pty:spawn')!(null, {
+          cols: 80,
+          rows: 24,
+          launchAgent: 'claude',
+          command: 'claude',
+          env: {
+            CLAUDE_CONFIG_DIR: '/fixture/client',
+            QUIRKY_CLAUDE_TERMINAL_CONFIG_DIR: '/fixture/client'
+          }
+        })
+        expect(daemonSpawn.mock.calls[0]?.[0].env).toMatchObject({
+          CLAUDE_CONFIG_DIR: '/fixture/owner-profile',
+          QUIRKY_CLAUDE_PROFILE_POINTER: '',
+          QUIRKY_CLAUDE_TERMINAL_CONFIG_DIR: '/fixture/owner-profile'
+        })
+      }
+    )
+
     it('spawns with the managed CODEX_HOME when the home reads back cleanly', async () => {
       readFileSyncMock.mockReturnValue(TEST_CODEX_AUTH_JSON)
       const daemonSpawn = setupDaemonAdapter()

@@ -9,7 +9,11 @@ import { QuirkyRuntimeService } from './quirky-runtime'
 import { readRuntimeMetadata } from './runtime-metadata'
 import { QuirkyRuntimeRpcServer } from './runtime-rpc'
 import { parsePairingCode } from '../../shared/pairing'
-import { subscribeRemoteRuntimeRequest } from '../../shared/remote-runtime-client'
+import {
+  sendRemoteRuntimeRequest,
+  subscribeRemoteRuntimeRequest
+} from '../../shared/remote-runtime-client'
+import { resolvePtyClaudeAccountEnv } from '../ipc/pty/host-env/claude-terminal-account-env'
 import {
   TerminalStreamOpcode,
   decodeTerminalStreamFrame,
@@ -43,6 +47,80 @@ vi.mock('../git/worktree', () => {
 })
 
 describe('QuirkyRuntimeRpcServer', () => {
+  it.skipIf(process.platform !== 'darwin')(
+    'keeps an allowed paired desktop Claude launch on the receiving owner configuration',
+    async () => {
+      const userDataPath = mkdtempSync(join(tmpdir(), 'quirky-remote-claude-pin-'))
+      // SAFETY: the fixture supplies the worktree reads this background create uses.
+      const runtime = new QuirkyRuntimeService(makeStore() as never)
+      const ownerConfig = join(userDataPath, 'owner-profile')
+      const clientConfig = join(userDataPath, 'client-route')
+      const server = new QuirkyRuntimeRpcServer({
+        runtime,
+        userDataPath,
+        enableWebSocket: true,
+        pinnedBindHost: '127.0.0.1',
+        wsPort: 0
+      })
+      const handoff = vi.fn()
+      runtime.setPtyController({
+        async spawn(args) {
+          const prepared = resolvePtyClaudeAccountEnv({
+            args,
+            target: { runtime: 'host' },
+            pin: args.launchAgent === 'claude' && !args.connectionId,
+            auth: {
+              configDir: ownerConfig,
+              terminalConfigDir: ownerConfig,
+              envPatch: { QUIRKY_CLAUDE_PROFILE_POINTER: join(userDataPath, 'selected-host') },
+              provenance: 'profile:receiving-owner'
+            }
+          })
+          handoff({ ...prepared.env, ...prepared.auth?.envPatch })
+          return { id: 'paired-claude-pty' }
+        },
+        write: () => false,
+        kill: () => false,
+        getForegroundProcess: async () => null
+      })
+      try {
+        await server.start()
+        const offer = server.createPairingOffer({
+          address: '127.0.0.1',
+          reach: 'this-computer',
+          scope: 'runtime'
+        })
+        const pair = offer.available && parsePairingCode(offer.pairingUrl)
+        if (!pair) {
+          throw new Error('Could not pair the inert runtime')
+        }
+        const reply = await sendRemoteRuntimeRequest(
+          pairedRuntimeConnectionFromOffer(pair),
+          'terminal.create',
+          {
+            worktree: 'id:repo-1::/tmp/worktree-a',
+            launchAgent: 'claude',
+            command: 'claude',
+            env: { CLAUDE_CONFIG_DIR: clientConfig },
+            presentation: 'background'
+          },
+          5_000
+        )
+        expect(reply).toMatchObject({ ok: true, result: { terminal: { surface: 'background' } } })
+        expect(handoff).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({
+            CLAUDE_CONFIG_DIR: ownerConfig,
+            QUIRKY_CLAUDE_TERMINAL_CONFIG_DIR: ownerConfig,
+            QUIRKY_CLAUDE_PROFILE_POINTER: ''
+          })
+        )
+        expect(JSON.stringify(reply)).not.toContain(ownerConfig)
+      } finally {
+        await server.stop()
+        await rm(userDataPath, { recursive: true, force: true })
+      }
+    }
+  )
   it('mirrors laptop-created remote runtime terminals into phone session tabs over RPC', async () => {
     const userDataPath = mkdtempSync(join(tmpdir(), 'quirky-runtime-rpc-'))
     const runtime = new QuirkyRuntimeService(makeStore() as never)

@@ -5,7 +5,11 @@ import type {
   HistoryRecoveryContext,
   PendingDaemonSpawnOperation
 } from './daemon-pty-runtime-state'
-import { STABLE_PANE_ATTACH_ONLY_DAEMON_PROTOCOL_VERSION } from './daemon-protocol-version'
+import {
+  CLAUDE_TERMINAL_CONFIG_PIN_PROTOCOL_VERSION,
+  STABLE_PANE_ATTACH_ONLY_DAEMON_PROTOCOL_VERSION
+} from './daemon-protocol-version'
+import { CLAUDE_TERMINAL_CONFIG_DIR_ENV } from '../../shared/claude-profile-routing'
 import { TerminalKilledError } from './daemon-pty-lifecycle-errors'
 import { DaemonPtySpawnResult } from './daemon-pty-spawn-result'
 import type { DaemonPtySpawnContext } from './daemon-pty-spawn-request'
@@ -105,6 +109,13 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
     const requestedSessionId = opts.sessionId!
     // Why: v30 daemons survive upgrades; reject their accidental create result before publication.
     const attachOnly = opts.attachOnly === true
+    if (
+      !attachOnly &&
+      opts.env?.[CLAUDE_TERMINAL_CONFIG_DIR_ENV] !== undefined &&
+      this.protocolVersion < CLAUDE_TERMINAL_CONFIG_PIN_PROTOCOL_VERSION
+    ) {
+      throw new Error('Claude account pin requires a newer terminal host.')
+    }
     const emulateLegacyAttachOnly =
       attachOnly && this.protocolVersion < STABLE_PANE_ATTACH_ONLY_DAEMON_PROTOCOL_VERSION
     let sessionId = requestedSessionId

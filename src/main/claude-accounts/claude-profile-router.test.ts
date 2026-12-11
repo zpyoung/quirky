@@ -333,6 +333,21 @@ describe('ClaudeProfileRouter', () => {
     await expect(fourth).resolves.toMatchObject({ configDir: f.home('a') })
   })
 
+  it('returns the account it prepared when selection changes before setup completes', async () => {
+    const f = fixture()
+    const pending = f.router.prepareLaunch()
+    await vi.waitFor(() => expect(f.setup.calls).toBe(1))
+    f.settings.activeClaudeManagedAccountId = 'b'
+    f.setup.settle()
+
+    await expect(pending).resolves.toMatchObject({
+      configDir: f.home('a'),
+      provenance: 'profile:a',
+      terminalConfigDir: f.home('a')
+    })
+    expect(f.setup.calls).toBe(1)
+  })
+
   it('makes a launch redo a first setup that was cut off after its ownership gate', async () => {
     const f = fixture()
     mkdirSync(f.home('a'), { recursive: true })

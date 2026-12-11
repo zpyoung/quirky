@@ -56,6 +56,45 @@ describe('AgentHookServer /statusline/claude', () => {
     ])
   })
 
+  it('does not treat typed chat rejection and overage fields as terminal evidence', async () => {
+    const events: ClaudeStatusLineRateLimits[] = []
+    server.setClaudeStatusLineListener((event) => {
+      events.push(event)
+    })
+    const receipt = {
+      type: 'rate_limit_event',
+      rate_limit_info: {
+        status: 'rejected',
+        overageStatus: 'allowed',
+        rateLimitType: 'five_hour',
+        resetsAt: 1738425600
+      }
+    }
+    const postPayload = (payload: object) =>
+      post(
+        new URLSearchParams({
+          paneKey: 'pane-1',
+          configDir: '/host/isolated-account',
+          payload: JSON.stringify(payload)
+        }).toString()
+      )
+    await expect(postPayload(receipt)).resolves.toMatchObject({ status: 204 })
+    expect(events).toEqual([])
+    await expect(
+      postPayload({
+        ...receipt,
+        rate_limits: { five_hour: { used_percentage: 100, resets_at: 1738425600 } }
+      })
+    ).resolves.toMatchObject({ status: 204 })
+    expect(events).toEqual([
+      {
+        configDir: '/host/isolated-account',
+        fiveHour: { used_percentage: 100, resets_at: 1738425600 },
+        sevenDay: null
+      }
+    ])
+  })
+
   it('rejects posts with a bad token and ignores payloads without rate limits', async () => {
     const events: ClaudeStatusLineRateLimits[] = []
     server.setClaudeStatusLineListener((event) => {

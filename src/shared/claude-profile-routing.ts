@@ -1,6 +1,9 @@
 /** The pane's path to the which-account file the `claude` shell function re-reads on every launch. */
 export const CLAUDE_PROFILE_POINTER_ENV = 'QUIRKY_CLAUDE_PROFILE_POINTER'
 
+/** Set only for an owner-prepared launch. An empty value pins Claude's native default. */
+export const CLAUDE_TERMINAL_CONFIG_DIR_ENV = 'QUIRKY_CLAUDE_TERMINAL_CONFIG_DIR'
+
 /** Set beside every CLAUDE_CONFIG_DIR Quirky injects, so its own value never reads as the user's. */
 export const CLAUDE_INJECTED_CONFIG_DIR_ENV = 'QUIRKY_CLAUDE_INJECTED_CONFIG_DIR'
 

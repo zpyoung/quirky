@@ -67,7 +67,7 @@ async function expectWrapperFiles(transport: string, root: string): Promise<void
 const CONTRACT_GLOBALS = new Set([
   'BUFFER',
   'CODEX_HOME',
-  // Exported only inside the claude function's subshell, for that one Claude process.
+  // Restored for an expressly pinned terminal, otherwise scoped to each claude invocation.
   'CLAUDE_CONFIG_DIR',
   'HISTFILE',
   'MIMOCODE_CONFIG_DIR',

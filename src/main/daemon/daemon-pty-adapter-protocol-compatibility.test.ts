@@ -6,6 +6,7 @@ import { DaemonClient } from './client'
 import { DaemonPtyAdapter } from './daemon-pty-adapter'
 import { LIVENESS_PROBE_TIMEOUT_MS } from './daemon-pty-session-control'
 import {
+  CLAUDE_TERMINAL_CONFIG_PIN_PROTOCOL_VERSION,
   COMPLETION_PROCESS_INSPECTION_PROTOCOL_VERSION,
   GET_FOREGROUND_PROCESS_PROTOCOL_VERSION,
   GET_SIZE_PROTOCOL_VERSION,
@@ -69,6 +70,31 @@ describe('DaemonPtyAdapter (IPtyProvider)', () => {
     adapter?.dispose()
     await server?.shutdown()
     rmSync(dir, { recursive: true, force: true })
+  })
+
+  it('does not send an owner-pinned Claude create to an older daemon', async () => {
+    const connect = vi.spyOn(DaemonClient.prototype, 'ensureConnected').mockResolvedValue()
+    const send = vi.spyOn(DaemonClient.prototype, 'request')
+    const legacy = new DaemonPtyAdapter({
+      socketPath,
+      tokenPath,
+      protocolVersion: CLAUDE_TERMINAL_CONFIG_PIN_PROTOCOL_VERSION - 1
+    })
+    try {
+      await expect(
+        legacy.spawn({
+          cols: 80,
+          rows: 24,
+          command: 'claude',
+          env: { QUIRKY_CLAUDE_TERMINAL_CONFIG_DIR: '' }
+        })
+      ).rejects.toThrow('Claude account pin requires a newer terminal host.')
+      expect(send).not.toHaveBeenCalledWith('createOrAttach', expect.anything())
+    } finally {
+      legacy.dispose()
+      send.mockRestore()
+      connect.mockRestore()
+    }
   })
 
   describe('mode 2031 fact compatibility (#9993)', () => {

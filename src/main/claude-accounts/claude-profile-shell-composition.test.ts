@@ -3,6 +3,10 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
+import {
+  getFishClaudeShellFunction,
+  getPosixClaudeShellFunction
+} from '../../shared/claude-shell-function'
 const FISH =
   ['/opt/homebrew/bin/fish', '/usr/local/bin/fish', '/usr/bin/fish'].find(existsSync) ??
   '/usr/bin/fish'
@@ -47,10 +51,52 @@ it('gives every composed shell startup and the plain fish vendor snippet the cla
     expect(text).toContain('QUIRKY_CLAUDE_INJECTED_CONFIG_DIR')
   }
   const { getFishVendorConfSnippet } = await import('../fish-xdg-data-dirs-handoff')
-  const { getFishClaudeShellFunction } = await import('../../shared/claude-shell-function')
   expect(getFishClaudeShellFunction()).toContain('function claude')
   expect(getFishVendorConfSnippet()).toContain(getFishClaudeShellFunction())
 })
+
+it.each([
+  ['bash', '/bin/bash', ['--norc', '--noprofile']],
+  ['zsh', '/bin/zsh', ['-f']],
+  ['fish', FISH, ['--no-config']]
+] as const)(
+  'keeps the launch config after %s rc and selection changes',
+  async (shell, binary, args) => {
+    if (!existsSync(binary)) {
+      return
+    }
+    const root = mkdtempSync(join(tmpdir(), 'claude-pin-shell-'))
+    roots.push(root)
+    const pointer = join(root, 'selected')
+    const other = join(root, 'other-account')
+    const bin = join(root, 'bin')
+    mkdirSync(bin)
+    writeFileSync(join(bin, 'claude'), '#!/bin/sh\nprintf "%s\\n" "${CLAUDE_CONFIG_DIR-unset}"')
+    chmodSync(join(bin, 'claude'), 0o700)
+    writeFileSync(pointer, other)
+
+    const setup =
+      shell === 'fish'
+        ? `set -gx CLAUDE_CONFIG_DIR ${other}\n${getFishClaudeShellFunction()}`
+        : `export CLAUDE_CONFIG_DIR=${other}\n${getPosixClaudeShellFunction()}`
+    for (const [pin, expected] of [
+      [join(root, 'authorized account'), join(root, 'authorized account')],
+      ['', 'unset']
+    ]) {
+      const result = spawnSync(binary, [...args, '-c', `${setup}\nclaude\ncommand claude`], {
+        env: {
+          HOME: root,
+          PATH: `${bin}:/usr/bin:/bin`,
+          QUIRKY_CLAUDE_PROFILE_POINTER: pointer,
+          QUIRKY_CLAUDE_TERMINAL_CONFIG_DIR: pin
+        },
+        encoding: 'utf8'
+      })
+      expect(result.status).toBe(0)
+      expect(result.stdout).toBe(`${expected}\n${expected}\n`)
+    }
+  }
+)
 
 it.skipIf(!existsSync(FISH))(
   'defines both the ready hook and the claude function from the composed fish init',

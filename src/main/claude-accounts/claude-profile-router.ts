@@ -138,11 +138,14 @@ export class ClaudeProfileRouter {
 
   /** Null for System default. Throws for a missing folder: falling back would run the wrong account. */
   routedHome(): string | null {
-    const home = this.routedProfile()?.home ?? null
-    if (home !== null && !isDirectory(home)) {
+    return this.profileHome(this.routedProfile())
+  }
+
+  private profileHome(profile: ClaudeProfileDescriptor | null): string | null {
+    if (profile && !isDirectory(profile.home)) {
       throw claudeProfileMissing()
     }
-    return home
+    return profile?.home ?? null
   }
 
   /** Pointer first, then setup in the background, as superset does. No saved accounts means no pointer. */
@@ -189,9 +192,12 @@ export class ClaudeProfileRouter {
     }
     // Why: a sign-in or a System default login change since the last publish moves the route.
     this.writePointer()
-    const profile = this.routedProfile()
+    if (selected && !findClaudeAccount(this.args.getSettings(), selected.accountId)) {
+      throw claudeProfileMissing()
+    }
+    const profile = selected && !this.coveredBySystemDefault(selected.accountId) ? selected : null
     if (!profile) {
-      return this.preparation()
+      return this.launchPreparation(null)
     }
     // Why the marker: setup writes it last, so a missing folder is set up too.
     if (!existsSync(claudeProfileMarkerPath(profile))) {
@@ -199,7 +205,7 @@ export class ClaudeProfileRouter {
       if (report?.outcome !== 'prepared') {
         throw claudeProfileSetupFailed()
       }
-      return this.preparation()
+      return this.launchPreparation(profile)
     }
     // Why capped and never thrown: a set-up folder runs on its last refresh rather than not at all.
     const refresh = this.setUp(profile).catch((error: unknown) => {
@@ -207,7 +213,14 @@ export class ClaudeProfileRouter {
     })
     const waitMs = this.args.refreshWaitMs ?? REFRESH_WAIT_MS
     await Promise.race([refresh, new Promise((resolve) => setTimeout(resolve, waitMs).unref())])
-    return this.preparation()
+    return this.launchPreparation(profile)
+  }
+
+  private launchPreparation(profile: ClaudeProfileDescriptor | null): ClaudeRuntimeAuthPreparation {
+    return {
+      ...this.preparationFor(profile),
+      terminalConfigDir: profile?.home ?? readUserClaudeConfigDirAsSet(this.env) ?? ''
+    }
   }
 
   /** An account's folder on this host, whether or not it exists yet. */
@@ -277,9 +290,7 @@ export class ClaudeProfileRouter {
     return report
   }
 
-  /** Env for a launch Quirky makes itself. Throws like routedHome. */
-  launchEnv(): ClaudeEnvPatch {
-    const home = this.routedHome()
+  private launchEnv(home: string | null): ClaudeEnvPatch {
     return {
       [CLAUDE_PROFILE_POINTER_ENV]: this.pointerPath,
       // Why nothing for System default: the user's inherited CLAUDE_CONFIG_DIR must pass through.
@@ -312,21 +323,24 @@ export class ClaudeProfileRouter {
       if (profile) {
         this.setUpInBackground(profile)
       }
-      return { ...base, ...this.launchEnv() }
+      return { ...base, ...this.launchEnv(this.profileHome(profile)) }
     } catch {
       return base
     }
   }
 
   preparation(): ClaudeRuntimeAuthPreparation {
-    const profile = this.routedProfile()
-    const home = this.routedHome()
+    return this.preparationFor(this.routedProfile())
+  }
+
+  private preparationFor(profile: ClaudeProfileDescriptor | null): ClaudeRuntimeAuthPreparation {
+    const home = this.profileHome(profile)
     return {
       configDir: home ?? this.systemDefaultHome(),
       runtime: 'host',
       wslDistro: null,
       wslLinuxConfigDir: null,
-      envPatch: this.launchEnv(),
+      envPatch: this.launchEnv(home),
       provenance: home ? `profile:${profile?.accountId}` : 'system'
     }
   }

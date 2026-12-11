@@ -9,7 +9,16 @@
  * fallback would be another account.
  */
 export function getPosixClaudeShellFunction(): string {
-  return `__quirky_claude_binary="$(unalias claude 2>/dev/null || :; command -v claude 2>/dev/null || :)"
+  return `if [[ -n "\${QUIRKY_CLAUDE_TERMINAL_CONFIG_DIR+x}" ]]; then
+  unset QUIRKY_CLAUDE_PROFILE_POINTER
+  if [[ -n "$QUIRKY_CLAUDE_TERMINAL_CONFIG_DIR" ]]; then
+    export CLAUDE_CONFIG_DIR="$QUIRKY_CLAUDE_TERMINAL_CONFIG_DIR"
+  else
+    unset CLAUDE_CONFIG_DIR
+  fi
+  unset QUIRKY_CLAUDE_TERMINAL_CONFIG_DIR
+fi
+__quirky_claude_binary="$(unalias claude 2>/dev/null || :; command -v claude 2>/dev/null || :)"
 if [[ -n "\${QUIRKY_CLAUDE_PROFILE_POINTER:-}" && -n "\${__quirky_claude_binary:-}" && -x "\${__quirky_claude_binary}" ]]; then
   function claude {
     local __quirky_claude_home __quirky_claude_pointer="\${QUIRKY_CLAUDE_PROFILE_POINTER:-}"
@@ -40,6 +49,15 @@ unset __quirky_claude_binary
 /** Leading newline: the codex fragment it follows ends without one. */
 export function getFishClaudeShellFunction(): string {
   return `
+if set -q QUIRKY_CLAUDE_TERMINAL_CONFIG_DIR
+  set -e QUIRKY_CLAUDE_PROFILE_POINTER
+  if test -n "$QUIRKY_CLAUDE_TERMINAL_CONFIG_DIR"
+    set -gx CLAUDE_CONFIG_DIR "$QUIRKY_CLAUDE_TERMINAL_CONFIG_DIR"
+  else
+    set -e CLAUDE_CONFIG_DIR
+  end
+  set -e QUIRKY_CLAUDE_TERMINAL_CONFIG_DIR
+end
 set -l __quirky_claude_type (type -t claude 2>/dev/null)
 if test -n "$QUIRKY_CLAUDE_PROFILE_POINTER"; and test "$__quirky_claude_type" = file
   function claude

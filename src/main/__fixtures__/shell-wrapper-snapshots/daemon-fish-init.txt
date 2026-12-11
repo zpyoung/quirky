@@ -37,6 +37,15 @@ if test "$__quirky_codex_type" = file
   end
 end
 set -e __quirky_codex_type
+if set -q QUIRKY_CLAUDE_TERMINAL_CONFIG_DIR
+  set -e QUIRKY_CLAUDE_PROFILE_POINTER
+  if test -n "$QUIRKY_CLAUDE_TERMINAL_CONFIG_DIR"
+    set -gx CLAUDE_CONFIG_DIR "$QUIRKY_CLAUDE_TERMINAL_CONFIG_DIR"
+  else
+    set -e CLAUDE_CONFIG_DIR
+  end
+  set -e QUIRKY_CLAUDE_TERMINAL_CONFIG_DIR
+end
 set -l __quirky_claude_type (type -t claude 2>/dev/null)
 if test -n "$QUIRKY_CLAUDE_PROFILE_POINTER"; and test "$__quirky_claude_type" = file
   function claude

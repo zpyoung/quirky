@@ -81,9 +81,10 @@ function makeDeps(): PtyRuntimeControllerDeps {
 
 /** Runs the preflight and option build the way `spawnPtyFromRuntimeController` sequences them. */
 async function resolveSpawnOptions(
-  args: RuntimePtySpawnArgs
+  args: RuntimePtySpawnArgs,
+  deps = makeDeps()
 ): Promise<ReturnType<typeof createRuntimePtySpawnState>['spawnOptions']> {
-  const ctx = createRuntimePtySpawnState(makeDeps(), args)
+  const ctx = createRuntimePtySpawnState(deps, args)
   await prepareRuntimePtySpawn(ctx)
   await buildRuntimePtySpawnOptions(ctx)
   ctx.finishTerminalInstall()
@@ -174,6 +175,46 @@ describe('runtime pty spawn preflight: OpenSSH login shell on a managed SSH host
     })
   })
 })
+
+it.skipIf(process.platform !== 'darwin')(
+  'pins native System default without inheriting a caller Claude route',
+  async () => {
+    const deps = makeDeps()
+    deps.prepareClaudeAuth = async () => ({
+      configDir: '/fixture/.claude',
+      terminalConfigDir: '',
+      envPatch: { QUIRKY_CLAUDE_PROFILE_POINTER: '/fixture/selected-host' },
+      provenance: 'system'
+    })
+    const args: RuntimePtySpawnArgs = {
+      cols: 120,
+      rows: 40,
+      launchAgent: 'claude',
+      command: 'claude',
+      env: { CLAUDE_CONFIG_DIR: '/fixture/client' }
+    }
+    await expect(resolveSpawnOptions(args, deps)).resolves.toMatchObject({
+      env: {
+        CLAUDE_CONFIG_DIR: '',
+        QUIRKY_CLAUDE_PROFILE_POINTER: '',
+        QUIRKY_CLAUDE_TERMINAL_CONFIG_DIR: ''
+      }
+    })
+    await expect(
+      resolveSpawnOptions(
+        {
+          ...args,
+          spawnIntent: 'automatic-restore',
+          env: { QUIRKY_CLAUDE_TERMINAL_CONFIG_DIR: '/fixture/not-authorized' }
+        },
+        deps
+      )
+    ).resolves.not.toHaveProperty('env.QUIRKY_CLAUDE_TERMINAL_CONFIG_DIR')
+    await expect(
+      resolveSpawnOptions({ ...args, envToDelete: ['CLAUDE_CONFIG_DIR'] }, deps)
+    ).rejects.toThrow('cannot remove its pinned configuration')
+  }
+)
 
 describe('runtime pty spawn preflight: Claude account routing in a WSL pane', () => {
   afterEach(() => {

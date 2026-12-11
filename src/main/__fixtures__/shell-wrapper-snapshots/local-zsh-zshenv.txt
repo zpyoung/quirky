@@ -267,6 +267,15 @@ __quirky_deferred_init() {
     }
   fi
   unset __quirky_codex_binary
+  if [[ -n "${QUIRKY_CLAUDE_TERMINAL_CONFIG_DIR+x}" ]]; then
+    unset QUIRKY_CLAUDE_PROFILE_POINTER
+    if [[ -n "$QUIRKY_CLAUDE_TERMINAL_CONFIG_DIR" ]]; then
+      export CLAUDE_CONFIG_DIR="$QUIRKY_CLAUDE_TERMINAL_CONFIG_DIR"
+    else
+      unset CLAUDE_CONFIG_DIR
+    fi
+    unset QUIRKY_CLAUDE_TERMINAL_CONFIG_DIR
+  fi
   __quirky_claude_binary="$(unalias claude 2>/dev/null || :; command -v claude 2>/dev/null || :)"
   if [[ -n "${QUIRKY_CLAUDE_PROFILE_POINTER:-}" && -n "${__quirky_claude_binary:-}" && -x "${__quirky_claude_binary}" ]]; then
     function claude {

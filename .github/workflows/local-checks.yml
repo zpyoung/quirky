@@ -37,6 +37,7 @@ on:
             claude-first-hook-identity,
             codex-account-history-retention,
             runtime-account-isolation,
+            claude-terminal-account-pin,
             held-prompt,
             phone-cli-updates,
             mobile-system-default-usage,
@@ -396,6 +397,69 @@ jobs:
             src/main/runtime/rpc/methods/antigravity-accounts.ts
             src/main/rate-limits/antigravity-usage-fetcher.ts
             src/main/rate-limits/antigravity-usage-response.ts
+          )
+          pnpm lint:files -- "${files[@]}"
+          pnpm typecheck:files -- "${files[@]}"
+
+  claude-terminal-account-pin:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'claude-terminal-account-pin') ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/zpyoung/overnight-agent-runtime')
+    runs-on: macos-15
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+      - name: Check owner admission, shell pin and typed receipt boundary
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node
+          src/main/ipc/pty-spawn-codex-home-unavailable.test.ts
+          src/main/ipc/pty/runtime/spawn-preflight-requested-shell.test.ts
+          src/main/runtime/runtime-rpc-mobile-terminal-streaming.test.ts
+          src/main/claude-accounts/claude-profile-router.test.ts
+          src/main/claude-accounts/claude-launch-routing.test.ts
+          src/main/claude-accounts/claude-profile-shell-composition.test.ts
+          src/main/daemon/daemon-pty-adapter-protocol-compatibility.test.ts
+          src/main/shell-wrapper-generated-file-snapshot.test.ts
+          src/shared/claude-shell-function.test.ts
+          src/main/agent-hooks/server-claude-statusline.test.ts
+          src/main/claude/claude-usage-limits.test.ts
+      - name: Check existing owner Stats and mobile admission
+        if: ${{ !cancelled() }}
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node
+          tests/e2e/remote-stats-owner.unit.test.ts
+          src/main/usage/host-stats-token-analytics.test.ts
+          src/main/runtime/mobile-rpc-allowlist.test.ts
+      - name: Lint and typecheck pin paths
+        if: ${{ !cancelled() }}
+        run: |
+          files=(
+            src/shared/claude-profile-routing.ts
+            src/shared/claude-shell-function.ts
+            src/main/claude-accounts/claude-profile-router.ts
+            src/main/claude-accounts/claude-profile-router.test.ts
+            src/main/claude-accounts/claude-profile-shell-composition.test.ts
+            src/main/claude-accounts/environment.ts
+            src/main/claude-accounts/runtime-auth/runtime-auth-types.ts
+            src/main/daemon/daemon-protocol-version.ts
+            src/main/daemon/daemon-pty-session-spawn.ts
+            src/main/daemon/daemon-pty-adapter-protocol-compatibility.test.ts
+            src/main/daemon/pty-subprocess/spawn-environment.ts
+            src/main/providers/local-pty-launch-helpers.ts
+            src/main/ipc/pty/host-env/claude-terminal-account-env.ts
+            src/main/ipc/pty/ipc/spawn-preflight.ts
+            src/main/ipc/pty/runtime/spawn-preflight.ts
+            src/main/ipc/pty/runtime/spawn-preflight-requested-shell.test.ts
+            src/main/ipc/pty-spawn-codex-home-unavailable.test.ts
+            src/main/runtime/runtime-rpc-mobile-terminal-streaming.test.ts
+            src/main/agent-hooks/server-claude-statusline.test.ts
+            src/main/shell-wrapper-generated-file-snapshot.test.ts
           )
           pnpm lint:files -- "${files[@]}"
           pnpm typecheck:files -- "${files[@]}"

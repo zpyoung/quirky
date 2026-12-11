@@ -2,6 +2,7 @@ import type { ClaudeManagedAccount } from '../../shared/managed-account-types'
 import {
   CLAUDE_INJECTED_CONFIG_DIR_ENV,
   CLAUDE_PROFILE_POINTER_ENV,
+  CLAUDE_TERMINAL_CONFIG_DIR_ENV,
   CLAUDE_USER_CONFIG_DIR_ENV
 } from '../../shared/claude-profile-routing'
 
@@ -14,6 +15,7 @@ export const CLAUDE_AUTH_ENV_VARS = [
 
 export type ClaudeEnvPatch = {
   [CLAUDE_PROFILE_POINTER_ENV]?: string
+  [CLAUDE_TERMINAL_CONFIG_DIR_ENV]?: string
   [CLAUDE_INJECTED_CONFIG_DIR_ENV]?: string
   [CLAUDE_USER_CONFIG_DIR_ENV]?: string
   CLAUDE_CONFIG_DIR?: string

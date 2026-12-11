@@ -5,6 +5,7 @@ import { resolveSafePtyDefaultCwd } from './pty-default-cwd'
 import { QUIRKY_OUTPUT_ENV } from '../../shared/agent-session-caller-env'
 import { QUIRKYD_MANAGED_ACTIVATION_ROOT_ENV } from '../../shared/quirkyd-managed-launch-env'
 import { REMOTE_VIEWER_CLIPBOARD_ENV } from '../../shared/remote-viewer-clipboard-env'
+import { CLAUDE_TERMINAL_CONFIG_DIR_ENV } from '../../shared/claude-profile-routing'
 
 const PANE_IDENTITY_ENV_KEYS = [
   'QUIRKY_PANE_KEY',
@@ -12,6 +13,7 @@ const PANE_IDENTITY_ENV_KEYS = [
   'QUIRKY_WORKTREE_ID',
   'QUIRKY_AGENT_LAUNCH_TOKEN',
   'JCODE_RUNTIME_DIR',
+  CLAUDE_TERMINAL_CONFIG_DIR_ENV,
   // A server's own launch marker; a user's `quirkyd` in this shell is not client-managed.
   // Per-viewer: a Quirky started from a remote viewer's pane must not mark its own local panes.
   REMOTE_VIEWER_CLIPBOARD_ENV,
