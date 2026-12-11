@@ -68,6 +68,7 @@ import {
 } from '../composer/composer-agent-mentions'
 import { createAgentMentionPingId, sendAgentMention } from '@/runtime/agent-mention-client'
 import { useAgentMentionDirectory } from './use-agent-mention-directory'
+import { openChatForComposerPing } from './open-chat-for-composer-ping'
 import { useComposerHarnessSwitch } from '../composer/use-composer-harness-switch'
 import { SwitchErrorRow } from '../turn/SwitchErrorRow'
 import { SwitchConfirmDialog } from './SwitchConfirmDialog'
@@ -335,6 +336,17 @@ export const ChatSessionComposer = forwardRef<ComposerHandle, ChatSessionCompose
         mentions: addressed,
         fromSessionId: sessionId,
         pingIds: mentionPingIds.current,
+        ...(!transportEnabled
+          ? {
+              openOrigin: () =>
+                openChatForComposerPing({
+                  sessionId,
+                  target,
+                  worktreeId,
+                  draft: !engineChoice.locked
+                })
+            }
+          : {}),
         createPingId: createAgentMentionPingId,
         send: (request) => sendAgentMention(target, request)
       })

@@ -61,6 +61,7 @@ export type StructuredAgentSessionLaunchIntent = {
   agent: TuiAgent
   params: StructuredAgentSessionCreateParams
   createMessageSupport?: boolean
+  requireAtRestCreate?: true
   createPrepared?: true
   prepareCreate?: () => void | Promise<void>
   beforeCreate?: () => boolean

@@ -21915,6 +21915,8 @@
         "agentsEmpty": "No chats or peers to pick",
         "mentionTerminalTag": "terminal",
         "mentionTextOnly": "A ping carries text only. Remove the attachments to send it.",
+        "mentionOriginUnsupported": "This host can't open a chat from a ping. Send a chat message first or update the host.",
+        "mentionOriginNotReady": "This chat isn't ready to send a ping. Try again after it opens.",
         "mentionMixed": "Send pings and consults as separate messages.",
         "suggestionsPeers": "Peers",
         "peersEmpty": "No peers to pick",

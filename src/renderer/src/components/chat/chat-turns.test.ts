@@ -646,7 +646,18 @@ describe('projectChatTurns with pings', () => {
     const transcript = projectChatTranscript([ping], options)
 
     expect(transcript.turns).toEqual([])
-    expect(transcript.betweenTurns?.get(null)).toEqual([{ type: 'mention', item: ping }])
+    const standalone = [{ type: 'mention', item: ping }]
+    expect(transcript.betweenTurns?.get(null)).toEqual(standalone)
+
+    const afterSend = projectChatTranscript(
+      [ping, user('first'), reply('answer', 'Done.')],
+      options
+    )
+    expect(afterSend.betweenTurns?.get(null)).toEqual(standalone)
+    expect(afterSend.turns.map(({ key, laterTurns }) => [key, laterTurns])).toEqual([
+      ['turn-first', 0]
+    ])
+    expect(afterSend.turns[0]?.blocks).toMatchObject([{ type: 'prose', itemId: 'answer' }])
   })
 
   it('keeps in-turn work and old status rows grouped while excluding standalone pings from rewind', () => {

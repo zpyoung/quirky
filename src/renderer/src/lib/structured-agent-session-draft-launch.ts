@@ -20,6 +20,7 @@ import { stageStructuredLaunchPrompt } from '@/lib/structured-agent-session-laun
 import { trackStructuredLaunchPromptOutcome } from '@/lib/structured-agent-session-launch-prompt-outcome'
 import { releaseStructuredLaunchCreateGate } from '@/lib/structured-agent-session-launch-registry'
 import type { StructuredAgentSessionSendInput } from '@/components/native-chat/structured-agent-session-send-slot'
+import type { StructuredAgentLaunchReceipt } from './structured-agent-session-launch-recovery'
 
 /**
  * Sends a draft chat's first message: the text goes into the create as its first message, then the
@@ -58,14 +59,22 @@ export function sendStructuredDraftFirstMessage(args: {
 
 /**
  * Creates a draft chat with no first message, for a caller that acts on the chat once it exists,
- * such as a brainstorm start. False when the chat is not an unsent draft.
+ * such as a brainstorm or ping. Null when the chat is not an unsent draft.
  */
-export function releaseStructuredDraftLaunch(worktreeId: string, sessionId: string): boolean {
-  if (!restoreStructuredDraftLaunch(worktreeId, sessionId)) {
-    return false
+export function releaseStructuredDraftLaunch(
+  worktreeId: string,
+  sessionId: string,
+  options?: { requireAtRest: true }
+): Promise<StructuredAgentLaunchReceipt> | null {
+  const state = restoreStructuredDraftLaunch(worktreeId, sessionId)
+  if (!state || state.cancelled || state.intent.worktreeId !== worktreeId) {
+    return null
   }
   relaunchFailedStructuredAgentSessionForMessage(worktreeId, sessionId)
-  return releaseStructuredLaunchCreateGate(sessionId)
+  if (options?.requireAtRest) {
+    state.intent.requireAtRestCreate = true
+  }
+  return releaseStructuredLaunchCreateGate(sessionId) ? state.promise : null
 }
 
 /**

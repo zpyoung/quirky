@@ -39,7 +39,7 @@ export function useChatBrainstormStart(args: {
       return false
     }
     return draft
-      ? releaseStructuredDraftLaunch(worktreeId, sessionId)
+      ? releaseStructuredDraftLaunch(worktreeId, sessionId) !== null
       : retryStructuredAgentSessionLaunch(worktreeId, sessionId)
   }, [draft, sessionId, worktreeId])
   return useBrainstormLaunchStart({

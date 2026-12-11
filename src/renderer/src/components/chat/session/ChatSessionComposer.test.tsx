@@ -25,6 +25,8 @@ type MockState = {
   runnable: { current: string[] }
   detected: { current: string[] | null }
   switchEngine: ReturnType<typeof vi.fn>
+  releaseDraft: ReturnType<typeof vi.fn>
+  supportsDormantCreate: ReturnType<typeof vi.fn>
   harness: { current: object | undefined }
   hostCapabilities: { current: ReadonlySet<string> }
   mentionList: ReturnType<typeof vi.fn>
@@ -41,6 +43,8 @@ const mocks = vi.hoisted((): MockState => ({
   runnable: { current: [] },
   detected: { current: [] },
   switchEngine: vi.fn(),
+  releaseDraft: vi.fn(),
+  supportsDormantCreate: vi.fn(),
   harness: { current: undefined },
   hostCapabilities: { current: new Set() },
   mentionList: vi.fn(),
@@ -74,7 +78,8 @@ vi.mock('@/lib/structured-agent-session-launch-registry', () => ({
   useStructuredAgentSessionLaunchDraft: () => mocks.draft.current
 }))
 vi.mock('@/lib/structured-agent-session-draft-launch', () => ({
-  switchStructuredDraftEngine: mocks.switchEngine
+  switchStructuredDraftEngine: mocks.switchEngine,
+  releaseStructuredDraftLaunch: mocks.releaseDraft
 }))
 
 vi.mock('../composer/Composer', () => ({
@@ -103,7 +108,8 @@ vi.mock('../consult/consult-call', () => ({
 vi.mock('../consult/DebateSheet', () => ({ DebateSheet: () => null }))
 vi.mock('@/runtime/structured-agent-session-client', async (importOriginal) => ({
   ...(await importOriginal<typeof StructuredAgentSessionClientModule>()),
-  callStructuredAgentSession: (...args: unknown[]) => mocks.callSession(...args)
+  callStructuredAgentSession: (...args: unknown[]) => mocks.callSession(...args),
+  supportsStructuredAgentSessionCreateMessage: mocks.supportsDormantCreate
 }))
 vi.mock('../composer/use-composer-harness-switch', () => ({
   useComposerHarnessSwitch: () => ({ harness: mocks.harness.current, confirm: null, failure: null })
@@ -196,6 +202,8 @@ beforeEach(() => {
   mocks.runnable.current = []
   mocks.detected.current = []
   mocks.switchEngine.mockReset()
+  mocks.releaseDraft.mockReset()
+  mocks.supportsDormantCreate.mockReset()
   mocks.harness.current = undefined
   mocks.hostCapabilities.current = new Set()
   mocks.mentionList.mockReset()
@@ -245,6 +253,56 @@ describe('ChatSessionComposer agent pings', () => {
     expect(result).toBe(true)
     expect(controller.send).not.toHaveBeenCalled()
     expect(sendThroughLaunch).not.toHaveBeenCalled()
+  })
+
+  it('waits for the exact draft chat to exist at rest before sending its first ping', async () => {
+    mocks.draft.current = true
+    mocks.runnable.current = ['claude']
+    mocks.supportsDormantCreate.mockResolvedValue(true)
+    mocks.mentionSend.mockResolvedValue({ delivery: 'accepted' })
+    const ready = Promise.withResolvers<{ sessionId: string; fence: number }>()
+    mocks.releaseDraft.mockReturnValue(ready.promise)
+    const controller = baseController()
+    const { sendThroughLaunch } = renderComposer(controller, {
+      starting: true,
+      transportEnabled: false
+    })
+
+    const result = mocks.composer.current?.onSubmit('@@neon check the failing test', [])
+    await waitFor(() =>
+      expect(mocks.releaseDraft).toHaveBeenCalledExactlyOnceWith('wt-1', 'session-1', {
+        requireAtRest: true
+      })
+    )
+    expect(mocks.mentionSend).not.toHaveBeenCalled()
+    ready.resolve({ sessionId: 'session-1', fence: 0 })
+
+    await expect(result).resolves.toBe(true)
+    expect(mocks.mentionSend).toHaveBeenCalledExactlyOnceWith(TARGET, {
+      to: 'neon',
+      text: 'check the failing test',
+      fromSessionId: 'session-1',
+      pingId: 'ping_fromcomposer1'
+    })
+    expect(sendThroughLaunch).not.toHaveBeenCalled()
+    expect(controller.send).not.toHaveBeenCalled()
+  })
+
+  it('does not create or send a draft ping on a host that would start the origin agent', async () => {
+    mocks.draft.current = true
+    mocks.runnable.current = ['claude']
+    mocks.supportsDormantCreate.mockResolvedValue(false)
+    const controller = baseController()
+    const { onError, sendThroughLaunch } = renderComposer(controller, { transportEnabled: false })
+
+    expect(await mocks.composer.current?.onSubmit('@@neon check the failing test', [])).toBe(false)
+    expect(onError).toHaveBeenLastCalledWith(
+      expect.stringContaining("can't open a chat from a ping")
+    )
+    expect(mocks.releaseDraft).not.toHaveBeenCalled()
+    expect(mocks.mentionSend).not.toHaveBeenCalled()
+    expect(sendThroughLaunch).not.toHaveBeenCalled()
+    expect(controller.send).not.toHaveBeenCalled()
   })
 
   it('leaves its own handle out of the @@ list', async () => {

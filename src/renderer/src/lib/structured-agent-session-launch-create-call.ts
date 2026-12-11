@@ -157,6 +157,12 @@ export async function launchStructuredAgentSession(
     )
   }
   delete intent.beforeCreate
+  if (intent.requireAtRestCreate && intent.createMessageSupport !== true) {
+    throw new StructuredAgentSessionCreateRefusalError(
+      'The host cannot open this chat without starting its agent.',
+      'structured_agent_session_unsupported'
+    )
+  }
   try {
     result = await callStructuredAgentSession<AgentSessionMutationResult<AgentSessionAttachResult>>(
       intent.target,

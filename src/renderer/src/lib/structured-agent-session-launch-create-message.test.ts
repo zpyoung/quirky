@@ -61,6 +61,7 @@ import {
   getStructuredAgentSessionLaunchLifecycle
 } from './structured-agent-session-launch'
 import { holdStructuredAgentSessionLaunchOption } from './structured-agent-session-launch-options'
+import { releaseStructuredDraftLaunch } from './structured-agent-session-draft-launch'
 import { recordHostModelCatalogSnapshot } from '@/runtime/host-model-catalog-snapshots'
 import { resetStructuredAgentLaunchRegistryForTests } from './structured-agent-session-launch-registry'
 import {
@@ -165,6 +166,22 @@ describe('the first message owned by create', () => {
     resetStructuredAgentSessionSendsForTests()
     resetStructuredAgentSessionReadOwnersForTests()
     vi.useRealTimers()
+  })
+
+  it('does not issue an eager create when a ping requires an at-rest chat', async () => {
+    mocks.supports.mockResolvedValue(false)
+    const launch = startStructuredAgentLaunch('workspace-1', 'codex', {
+      requestId: newAgentLaunchRequestId(),
+      executionHostId: 'local',
+      draft: true
+    })
+
+    const opening = releaseStructuredDraftLaunch('workspace-1', launch.sessionId, {
+      requireAtRest: true
+    })
+
+    await expect(opening).rejects.toBeInstanceOf(StructuredAgentSessionCreateRefusalError)
+    expect(mocks.call).not.toHaveBeenCalled()
   })
 
   it('freezes the message and held options in create and publishes without another read or send', async () => {

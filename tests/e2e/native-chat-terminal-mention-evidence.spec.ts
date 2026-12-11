@@ -1,4 +1,4 @@
-import { writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { z } from 'zod'
 import type { AgentLaunchResult } from '../../src/shared/agent-launch-intent'
@@ -12,9 +12,10 @@ import { agentJournalItemKey } from '../../src/shared/agent-session-journal-item
 import type { RuntimeTerminalListResult } from '../../src/shared/runtime-types'
 import { parsePaneKey } from '../../src/shared/stable-pane-id'
 import { RuntimeClient } from '../../src/cli/runtime-client'
+import { claudeSessionIdForQuirkySession } from '../../src/main/claude/claude-structured-session-id'
 import { quirkyCliResult } from './helpers/compiled-quirky-cli'
 import { buildFakeAgentCommandOverride } from './helpers/fake-agent-command-override'
-import { chatComposer, chatView } from './helpers/native-chat-view'
+import { chatComposer, chatStopButton, chatView } from './helpers/native-chat-view'
 import {
   CODEX_IDLE_TITLE,
   createMailPaneAgent,
@@ -25,6 +26,8 @@ import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
 import { createChatOnHost, test } from './helpers/structured-claude-stub'
 
 const MARKER = 'QRK90_EXACT_PTY_LITERAL_MARKER'
+const FIRST_PING = 'QRK186_FIRST_PING_INERT_MARKER'
+const FIRST_PROMPT = 'Finish the first conversation turn.'
 const REPLY = 'QRK90_EXPLICIT_HISTORICAL_REPLY'
 const OWNER = 'exact-receiver'
 const PASTE_BEGIN = '\x1b[200~'
@@ -46,7 +49,7 @@ test.use({
   }
 })
 
-test('an explicit historical terminal reply returns only to its originating chat', async ({
+test('a first-message ping stays outside the turns and a historical reply keeps its exact owner', async ({
   quirkyPage: page,
   electronApp,
   claudeStub
@@ -128,8 +131,12 @@ test('an explicit historical terminal reply returns only to its originating chat
     })
     agent.setTitle(CODEX_IDLE_TITLE)
     await page.evaluate(
-      ({ codex, claude }) =>
-        window.__store?.getState().updateSettings({ agentCmdOverrides: { codex, claude } }),
+      async ({ codex, claude }) => {
+        await window.__store?.getState().updateSettings({
+          newChatEngine: { agent: 'claude' },
+          agentCmdOverrides: { codex, claude }
+        })
+      },
       { codex: agent.launchCommand, claude: buildFakeAgentCommandOverride(claudeStub.command) }
     )
     return agent
@@ -168,21 +175,42 @@ test('an explicit historical terminal reply returns only to its originating chat
   ])
   receipt('listing', { primary: ownerProof(primary.pane), unrelated: ownerProof(unrelated.pane) })
 
-  const originalChat = await createChatOnHost(page, worktreeId)
   const unrelatedChat = await createChatOnHost(page, worktreeId)
-  const origin = (await handles()).find(
-    (row) => row.kind === 'structured' && row.sessionId === originalChat
+  await page.getByRole('button', { name: 'New tab' }).click({ force: true })
+  await page.getByTitle('Start a new chat', { exact: true }).click({ force: true })
+  const draft = await page.waitForFunction(
+    ({ worktreeId, unrelatedChat }) =>
+      window.__store
+        ?.getState()
+        .unifiedTabsByWorktree[worktreeId]?.find(
+          (tab) => tab.contentType === 'agent-session' && tab.entityId !== unrelatedChat
+        )?.entityId,
+    { worktreeId, unrelatedChat }
   )
-  if (!origin) {
-    throw new Error('Compiled chat handles did not list the originating chat')
+  const originalChat = await draft.jsonValue()
+  if (!originalChat) {
+    throw new Error('New Chat did not assign the draft a session ID')
   }
+  const originProviderId = claudeSessionIdForQuirkySession(originalChat)
+  const originLaunches = () =>
+    existsSync(claudeStub.launchLog)
+      ? readFileSync(claudeStub.launchLog, 'utf8')
+          .split('\n')
+          .filter((line) => line.includes(`"${originProviderId}"`))
+          .map((line) => z.object({ args: z.array(z.string()) }).parse(JSON.parse(line)).args)
+      : []
+  const describeOrigin = async () =>
+    (await handles()).find((row) => row.kind === 'structured' && row.sessionId === originalChat)
+  expect(await describeOrigin()).toBeUndefined()
   const item = (sessionId: string, itemId: string) =>
     desktop('agentSession.item', { sessionId, itemId })
   const chat = chatView(page)
   const outgoing = chat.locator('[data-chat-row="mention"][data-mention-direction="outgoing"]')
+  const firstPing = outgoing.filter({ hasText: FIRST_PING })
+  const laterPing = outgoing.filter({ hasText: MARKER })
   const incoming = chat.locator('[data-chat-row="mention"][data-mention-direction="incoming"]')
   const turns = chat.locator('[data-turn-key]')
-  const primaryBefore = primary.agent.readStdin()
+  const initialBytes = primary.agent.readStdin()
   const unrelatedBefore = unrelated.agent.readStdin()
   await activate(originalChat)
   const composer = chatComposer(chat)
@@ -194,12 +222,96 @@ test('an explicit historical terminal reply returns only to its originating chat
   const log = chat.getByRole('log', { name: 'Chat' })
   const order = log.locator(':scope > section[data-turn-key], :scope > [data-chat-row="mention"]')
   const first = turns.first()
+  const rewind = chat.getByRole('button', { name: 'Rewind to here', exact: true })
   await expect(turns).toHaveCount(0)
-  await send('Finish the turn before the mention exchange.')
+  expect(originLaunches()).toEqual([])
+  await send(`@@${OWNER} ${FIRST_PING}`)
+  await expect(firstPing.getByText('· delivered', { exact: true })).toBeVisible()
+  await expect(firstPing.getByText(`To @@${OWNER}`, { exact: true })).toBeVisible()
+  await expect(firstPing.getByText(FIRST_PING, { exact: true })).toBeVisible()
+  await expect(log.locator('[data-chat-row]')).toHaveCount(1)
+  await expect(order).toHaveCount(1)
+  await expect(order.first()).toHaveAttribute('data-mention-direction', 'outgoing')
+  await expect(turns).toHaveCount(0)
+  await expect(chat.getByText(/No reply|Working for/)).toHaveCount(0)
+  await expect(chatStopButton(chat)).toHaveCount(0)
+  await expect(rewind).toHaveCount(0)
+  expect(originLaunches()).toEqual([])
+  expect(unrelated.agent.readStdin()).toBe(unrelatedBefore)
+  const primaryBefore = primary.agent.readStdin()
+  const firstFrame = primaryBefore.slice(initialBytes.length)
+  expect(firstFrame.startsWith(PASTE_BEGIN)).toBe(true)
+  expect(firstFrame.endsWith(PASTE_END)).toBe(true)
+  expect(firstFrame.split(PASTE_END)).toHaveLength(2)
+  expect(firstFrame.split(FIRST_PING)).toHaveLength(2)
+  const firstPingId = / --reply-to (ping_[\w-]+) --text /.exec(firstFrame)?.[1]
+  if (!isAgentMentionPingId(firstPingId)) {
+    throw new Error('The initial PTY frame did not name its exact ping')
+  }
+  const firstItemId = agentJournalItemKey(outgoingMentionItemIdentity(firstPingId))
+  const history = await desktop('agentSession.history', {
+    sessionId: originalChat,
+    direction: 'tail'
+  })
+  expect(history).toMatchObject({
+    ok: true,
+    result: {
+      ok: true,
+      page: {
+        sessionId: originalChat,
+        submissions: [],
+        latestTurn: null,
+        items: [
+          {
+            itemId: firstItemId,
+            turnScope: { kind: 'thread' },
+            body: {
+              kind: 'mention',
+              direction: 'outgoing',
+              pingId: firstPingId,
+              text: FIRST_PING,
+              origin: 'user',
+              peer: { handle: OWNER, terminalHandle: primary.pane.handle }
+            }
+          }
+        ]
+      }
+    }
+  })
+  expect(await item(unrelatedChat, firstItemId)).toMatchObject({ ok: true, result: { item: null } })
+  const origin = await describeOrigin()
+  if (!origin) {
+    throw new Error('The ping did not publish the originally selected chat')
+  }
+  expect(await isHidden()).toBe(true)
+  await page.screenshot({ path: testInfo.outputPath('terminal-mention-first-message.png') })
+  receipt('firstMessagePing', {
+    history,
+    firstFrame,
+    originLaunches: originLaunches(),
+    rewindControls: await rewind.count(),
+    hidden: true
+  })
+
+  await send(FIRST_PROMPT)
+  await expect(first.getByText(FIRST_PROMPT, { exact: true })).toBeVisible()
   await expect(first.getByText('Stub reply.', { exact: true })).toBeVisible()
   await expect(first.locator('[data-chat-row="turn-footer"]')).toContainText('Worked for')
+  await expect(turns).toHaveCount(1)
+  await expect(rewind).toHaveCount(1)
+  await expect(order.nth(0)).toHaveAttribute('data-mention-direction', 'outgoing')
+  await expect(order.nth(1)).toHaveAttribute('aria-label', 'Turn 1')
+  expect(originLaunches()).toHaveLength(1)
+  expect(await isHidden()).toBe(true)
+  await page.screenshot({ path: testInfo.outputPath('terminal-mention-first-turn.png') })
+  receipt('firstConversation', {
+    originLaunches: originLaunches(),
+    rewindControls: await rewind.count(),
+    order: ['outgoing', 'Turn 1']
+  })
+
   await send(`@@${OWNER} ${MARKER}`)
-  await expect(outgoing.getByText('· delivered', { exact: true })).toBeVisible()
+  await expect(laterPing.getByText('· delivered', { exact: true })).toBeVisible({ timeout: 25_000 })
   await expect(turns).toHaveCount(1)
   await expect(first.locator('[data-chat-row="mention"]')).toHaveCount(0)
   const primaryBytes = () => primary.agent.readStdin().slice(primaryBefore.length)
@@ -215,6 +327,7 @@ test('an explicit historical terminal reply returns only to its originating chat
   if (!isAgentMentionPingId(pingId)) {
     throw new Error('The PTY prompt did not include the historical reply address')
   }
+  expect(pingId).not.toBe(firstPingId)
   const outgoingId = agentJournalItemKey(outgoingMentionItemIdentity(pingId))
   receipt('accepted', { pingId, frame: acceptedFrame, unrelatedBytes: 0 })
 
@@ -287,18 +400,19 @@ test('an explicit historical terminal reply returns only to its originating chat
   await activate(originalChat)
   await expect(incoming).toHaveCount(1)
   await expect(incoming).toContainText(REPLY)
-  await expect(outgoing).toHaveCount(1)
+  await expect(outgoing).toHaveCount(2)
   await expect(turns).toHaveCount(1)
-  await expect(order.nth(0)).toHaveAttribute('aria-label', 'Turn 1')
-  await expect(order.nth(1)).toHaveAttribute('data-mention-direction', 'outgoing')
-  await expect(order.nth(2)).toHaveAttribute('data-mention-direction', 'incoming')
-  await expect(outgoing.getByText(`To @@${OWNER}`, { exact: true })).toBeVisible()
+  await expect(order.nth(0)).toHaveAttribute('data-mention-direction', 'outgoing')
+  await expect(order.nth(1)).toHaveAttribute('aria-label', 'Turn 1')
+  await expect(order.nth(2)).toHaveAttribute('data-mention-direction', 'outgoing')
+  await expect(order.nth(3)).toHaveAttribute('data-mention-direction', 'incoming')
+  await expect(laterPing.getByText(`To @@${OWNER}`, { exact: true })).toBeVisible()
   await expect(incoming.getByText(`Reply from @@${OWNER}`, { exact: true })).toBeVisible()
   expect(await isHidden()).toBe(true)
   await page.screenshot({ path: testInfo.outputPath('terminal-mention-between-turn.png') })
 
   await send('Finish the next turn after the mention exchange.')
-  await expect(order.nth(3)).toHaveAttribute('aria-label', 'Turn 2')
+  await expect(order.nth(4)).toHaveAttribute('aria-label', 'Turn 2')
   await expect(turns.nth(1).getByText('Stub reply.', { exact: true })).toBeVisible()
   await expect(turns.nth(1).locator('[data-chat-row="turn-footer"]')).toContainText('Worked for')
   await expect(log.locator('[data-chat-row="turn-footer"]')).toHaveCount(2)
@@ -391,11 +505,11 @@ test('an explicit historical terminal reply returns only to its originating chat
     expect(agent.readLedger().filter((entry) => entry.event === 'ping-reply')).toHaveLength(1)
   }
   await expect(incoming).toHaveCount(1)
-  await expect(outgoing).toHaveCount(1)
+  await expect(outgoing).toHaveCount(2)
   await expect(turns).toHaveCount(2)
   expect(await isHidden()).toBe(true)
   receipt('final', {
-    submittedFrames: 1,
+    submittedFrames: 2,
     additionalReceiverBytes: 0,
     replies: 1,
     providerTurns: 2,

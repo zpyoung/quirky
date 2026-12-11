@@ -141,6 +141,7 @@ export async function sendComposerAgentMentions(args: {
   mentions: AgentMentionDraft
   fromSessionId: string
   pingIds: Map<string, string>
+  openOrigin?: () => Promise<string | null>
   createPingId: () => string
   send: (request: AgentMentionSendRequest) => Promise<AgentMentionSendResult>
 }): Promise<ComposerAgentMentionOutcome> {
@@ -149,6 +150,12 @@ export async function sendComposerAgentMentions(args: {
     return {
       ok: false,
       message: refusalText(AGENT_MENTION_ERROR_CODES.textEmpty, mentions.handles[0] ?? '', '')
+    }
+  }
+  if (args.openOrigin) {
+    const message = await args.openOrigin()
+    if (message !== null) {
+      return { ok: false, message }
     }
   }
   const results: AgentMentionSendResult[] = []
