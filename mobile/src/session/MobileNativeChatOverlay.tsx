@@ -151,8 +151,9 @@ export function MobileNativeChatOverlay({
   )
   const folded = useMobileNativeChatFoldReuse(
     useMemo(
-      () => foldMobileNativeChatMessages(fullContent.messages, agent),
-      [fullContent.messages, agent]
+      () =>
+        foldMobileNativeChatMessages(fullContent.messages, agent, controller.nativeChatReceipts),
+      [fullContent.messages, agent, controller.nativeChatReceipts]
     ),
     sendSurfaceId
   )

@@ -64,9 +64,15 @@ export type MobileNativeChatPendingItem = {
   sentAt?: number
 }
 
+/**
+ * The conversation's rows as the phone draws them. `subagentPrompts` names the prompt rows a
+ * subagent raised (by row id) that still draw here: an answered one is a step in that subagent's
+ * own scope, as on desktop; the subagent's other rows stay out.
+ */
 export function foldMobileNativeChatMessages(
   messages: readonly NativeChatMessage[],
-  agent: AgentType
+  agent: AgentType,
+  subagentPrompts?: Pick<ReadonlyMap<string, unknown>, 'has'> | null
 ): NativeChatMessage[] {
   // The conversation only: a subagent's rows are that subagent's, and mobile shows
   // each spawn as its roster row (one line per child) rather than the child's own rows.
@@ -78,7 +84,9 @@ export function foldMobileNativeChatMessages(
   const unfolded = foldSubagentItems(
     prepareNativeChatMessages(
       messages.filter(
-        (message) => isRootAgentJournalItem(message) && !isUndrawnProviderFrameMessage(message)
+        (message) =>
+          (isRootAgentJournalItem(message) || subagentPrompts?.has(message.id) === true) &&
+          !isUndrawnProviderFrameMessage(message)
       ),
       agent
     )

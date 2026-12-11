@@ -571,4 +571,28 @@ describe("mobile shows the conversation, never a subagent's rows", () => {
     expect(folded.map((message) => message.id)).toEqual(['ask', 'spawn', 'answer'])
     expect(folded[2]?.blocks).toEqual([{ type: 'text', text: 'Delegated; nothing to fix.' }])
   })
+
+  it("keeps a prompt a subagent raised, so its receipt draws in that subagent's scope", () => {
+    const child = { agentId: 'task-3', producerKind: 'agent' as const }
+    const messages: NativeChatMessage[] = [
+      user('ask', 'review the PR'),
+      { ...assistant('child-said', 'Running the tests.'), ...child },
+      {
+        id: 'child-approval',
+        role: 'system',
+        blocks: [{ type: 'text', text: 'Run a command\npnpm vitest run\nresolved' }],
+        timestamp: 0,
+        source: 'transcript',
+        ...child
+      },
+      assistant('answer', 'Delegated.')
+    ]
+
+    expect(
+      foldMobileNativeChatMessages(messages, 'claude', new Set(['child-approval'])).map(
+        (message) => message.id
+      )
+    ).toEqual(['ask', 'child-approval', 'answer'])
+    expect(fold(messages).map((message) => message.id)).toEqual(['ask', 'answer'])
+  })
 })

@@ -23,12 +23,13 @@ import {
 } from '../../../src/shared/native-chat-trailing-run'
 import {
   NATIVE_CHAT_OWNER_PRODUCER,
-  NATIVE_CHAT_ROOT_PRODUCER,
   nativeChatLegacyTranscriptKey,
+  nativeChatProducerKey,
   nativeChatTranscriptKey,
   planNativeChatTranscript,
   type NativeChatTranscriptEntry
 } from '../../../src/shared/native-chat-transcript-plan'
+import { agentJournalItemSubagentId } from '../../../src/shared/agent-session-journal-producer'
 import { nativeChatBlockSource } from '../../../src/shared/native-chat-work-run-sources'
 import { nativeChatWorkRunBlockSteps } from '../../../src/shared/native-chat-work-run-block-steps'
 import {
@@ -103,7 +104,9 @@ function rowEntries(message: NativeChatMessage, context: PlanContext): NativeCha
   const { turnKey } = context
   const observedAt = message.timestamp === null ? {} : { observedAt: message.timestamp }
   const producerKey =
-    message.role === 'user' ? NATIVE_CHAT_OWNER_PRODUCER : NATIVE_CHAT_ROOT_PRODUCER
+    message.role === 'user'
+      ? NATIVE_CHAT_OWNER_PRODUCER
+      : nativeChatProducerKey(agentJournalItemSubagentId(message))
   const at = (part: string | number | undefined, kind: NativeChatTranscriptEntry['kind']) => ({
     key: nativeChatLegacyTranscriptKey(message.id, part),
     turnKey,

@@ -360,6 +360,32 @@ describe('work run steps on the phone, as desktop plans them', () => {
     expect(runOf(asked('resolved'))).toEqual([null, ['c1'], null, ['c2']])
   })
 
+  it("draws a subagent's answered approval in that subagent's scope, not the root run (SC-13)", () => {
+    const allowed: NativeChatResolvedPrompt = {
+      kind: 'approval',
+      title: 'Run a command',
+      detail: 'pnpm vitest run src/main/native-chat/shared-skills',
+      options: [{ id: 'allow', label: 'Allow', intent: 'allow_once' }],
+      resolution: {
+        state: 'resolved',
+        selectedOptionId: 'allow',
+        resolvedBy: null,
+        resolvedAt: 5_000
+      }
+    }
+    const messages = [
+      userMessage('u1'),
+      toolRow('c1'),
+      { ...systemRow('approval-1'), agentId: 'task-3', producerKind: 'agent' },
+      toolRow('c2')
+    ]
+    const resolved = resolve({ messages, receipts: new Map([['approval-1', allowed]]) })
+    expect(
+      resolved.map((row) => row.workRun?.map((member: NativeChatMessage) => member.id) ?? null)
+    ).toEqual([null, ['c1'], null, ['c2']])
+    expect(resolved[2]?.joinsWorkRun === true).toBe(false)
+  })
+
   it('draws a skill use and an answered approval inside the run, as steps', () => {
     const approval: NativeChatResolvedPrompt = {
       kind: 'approval',
