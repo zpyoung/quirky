@@ -247,13 +247,16 @@ test('Darwin coordinator answers only the live installed Claude hook on its real
           if (!approval) {
             const { terminal } = await readScreen(handle)
             const hooks = await page.evaluate(async () =>
-              (await window.api.agentStatus.getSnapshot()).map(
-                ({ state, toolName, providerSession, tabId }) => ({
-                  state,
-                  toolName,
-                  sessionId: providerSession?.id,
-                  tabId
-                })
+              Promise.all(
+                (await window.api.agentStatus.getSnapshot()).map(
+                  async ({ state, toolName, providerSession, tabId, paneKey }) => ({
+                    state,
+                    toolName,
+                    sessionId: providerSession?.id,
+                    tabId,
+                    verifiedProcess: await window.api.agentStatus.hasVerifiableAgentProcess?.(paneKey)
+                  })
+                )
               )
             )
             return {
@@ -266,11 +269,11 @@ test('Darwin coordinator answers only the live installed Claude hook on its real
               hooks
             }
           }
-          return { held: true, approval }
+          return { held: true }
         },
         { message: `host exposes the live in-flight callback for ${id}` }
       )
-      .toMatchObject({ held: true })
+      .toEqual({ held: true })
     await expect(card).toContainText(`printf ${id}`)
     const [approval] = await list(coordinator)
     if (!approval) {
