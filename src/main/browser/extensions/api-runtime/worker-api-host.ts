@@ -12,6 +12,7 @@ import { dispatchCookieCall, projectCookieForWorker } from './cookies-api'
 import type { ManagementOwner } from './management-api'
 import { ExtensionNotifications } from './notifications-api'
 import { dispatchSidePanelCall, readSidePanelDocument } from './side-panel-api'
+import { captureVisibleExtensionTab } from './tab-capture'
 import { TabOperationError, type BrowserTabLifecycle } from './tab-operations'
 import type { NavigationEvent } from './web-navigation'
 import type { WorkerCookieStore } from './worker-cookie-store'
@@ -145,7 +146,15 @@ export class ExtensionWorkerApiHost {
     const tab = enabled && !popup && getExtensionTab({ id, grant }, snapshot, target.id)
     return Boolean(
       tab &&
-      this.events.get(id)?.emit('action.onClicked', [tab], grant.sidePanel ? gesture : undefined)
+      this.events
+        .get(id)
+        ?.emit(
+          'action.onClicked',
+          [tab],
+          grant.sidePanel || (grant.permissions.has('activeTab') && gesture.captureCurrent)
+            ? gesture
+            : undefined
+        )
     )
   }
 
@@ -414,6 +423,15 @@ export class ExtensionWorkerApiHost {
             this.tabs,
             () => this.events.get(id)?.takeGesture(gesture)
           ),
+          { headers }
+        )
+      } else if (method === 'tabs.captureVisibleTab') {
+        response = Response.json(
+          grant.permissions.has('activeTab')
+            ? await captureVisibleExtensionTab(args, this.session, this.tabs, current, () =>
+                this.events.get(id)?.takeGesture(gesture)
+              )
+            : { ok: false, error: 'The activeTab permission is required' },
           { headers }
         )
       } else {

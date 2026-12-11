@@ -27,6 +27,7 @@ import {
 } from '../browser/extensions/api-runtime/side-panel-api'
 import type { ExtensionProtocolSession } from '../browser/extensions/api-runtime/worker-api-host'
 import type { ExtensionActionGesture } from '../browser/extensions/api-runtime/worker-events'
+import { bindVisibleExtensionCaptureDocument } from '../browser/extensions/api-runtime/tab-capture'
 import { getBrowserExtensionPageTarget } from '../browser/extensions/browser-extension-page-target'
 import type { BrowserExtensionProfile } from '../browser/extensions/browser-extension-profile'
 import {
@@ -89,13 +90,18 @@ function resolveTarget(
     : null
 }
 
-const actionInputs = new WeakMap<WebContents, { input?: { target: Target; time: number } }>()
+type ActionInput = {
+  target: Target
+  time: number
+  captureCurrent?: () => boolean
+}
+const actionInputs = new WeakMap<WebContents, { input?: ActionInput }>()
 
 function watchActionInput(host: WebContents): void {
   if (actionInputs.has(host)) {
     return
   }
-  const state: { input?: { target: Target; time: number } } = {}
+  const state: { input?: ActionInput } = {}
   actionInputs.set(host, state)
   function record(event: Electron.Event): void {
     if (event.defaultPrevented || isAgentInjectingInput(host)) {
@@ -103,7 +109,13 @@ function watchActionInput(host: WebContents): void {
     }
     const selected = getActiveExtensionPageId(host)
     const target = selected && resolveTarget(host, selected)
-    state.input = target ? { target, time: Date.now() } : undefined
+    state.input = target
+      ? {
+          target,
+          time: Date.now(),
+          captureCurrent: bindVisibleExtensionCaptureDocument(target.page)
+        }
+      : undefined
   }
   host.on('before-mouse-event', (event, input) => {
     if (input.type === 'mouseUp' && input.button === 'left') {
@@ -153,7 +165,8 @@ function takeActionInput(target: Target): ExtensionActionGesture | undefined {
     contents: target.page,
     windowId: target.window.id,
     expires: input.time + 3_000,
-    current: input.target.isCurrent
+    current: input.target.isCurrent,
+    captureCurrent: input.captureCurrent
   }
 }
 

@@ -56,6 +56,7 @@ type Channel = {
 export type ExtensionActionGesture = Pick<ExtensionTab, 'id' | 'windowId' | 'contents'> & {
   expires: number
   current: () => boolean
+  captureCurrent?: () => boolean
 }
 type Pending = {
   event: WorkerEvent

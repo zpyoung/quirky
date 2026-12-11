@@ -175,6 +175,7 @@ function installWorkerNamespaces(
     ]) {
       install(tabs, key, method(`tabs.${key}`))
     }
+    install(tabs, 'captureVisibleTab', method('tabs.captureVisibleTab', gesture))
     const management = namespace(root, 'management')
     install(management, 'getSelf', method('management.getSelf'))
     install(management, 'uninstallSelf', method('management.uninstallSelf'))
