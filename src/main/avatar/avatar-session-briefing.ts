@@ -5,14 +5,14 @@ import { avatarRulesRevision } from './avatar-rule-read'
 import type { AvatarStores } from './avatar-stores'
 
 /** A note of the current rules, and the revision the session has seen once it is sent. */
-export type AvatarRulesUpdate = { text: string; revision: string }
+export type AvatarBriefingText = { text: string; revision: string }
 
 export type AvatarSessionBriefingDeps = {
   stores: Pick<AvatarStores, 'log' | 'directives' | 'inbox'>
   visibleRules(): Promise<AvatarVisibleRule[]>
   /** The rules revision the session was last shown, from its saved state. */
   seen(): string | null | undefined
-  setSeen(revision: string): void
+  setSeen(revision: string | null): void
   now(): number
 }
 
@@ -23,23 +23,25 @@ export type AvatarSessionBriefingDeps = {
 export class AvatarSessionBriefing {
   constructor(private readonly deps: AvatarSessionBriefingDeps) {}
 
-  /** A seed built only from Quirky's state; its rules count as seen. */
-  async seed(mode: AvatarSeedInput['mode']): Promise<string> {
+  /** Builds a seed. Its rules are only seen after the host accepts it. */
+  async seed(mode: AvatarSeedInput['mode']): Promise<AvatarBriefingText> {
     const { stores } = this.deps
     const rules = await this.deps.visibleRules()
-    this.deps.setSeen(avatarRulesRevision(rules))
-    return buildAvatarSeed({
-      mode,
-      rules,
-      directives: stores.directives.listActive(),
-      openItems: stores.inbox.listByState(['held', 'batched']),
-      recentLog: stores.log.recentForSeed(),
-      now: this.deps.now()
-    })
+    return {
+      revision: avatarRulesRevision(rules),
+      text: buildAvatarSeed({
+        mode,
+        rules,
+        directives: stores.directives.listActive(),
+        openItems: stores.inbox.listByState(['held', 'batched']),
+        recentLog: stores.log.recentForSeed(),
+        now: this.deps.now()
+      })
+    }
   }
 
   /** The current rules when they differ from the ones the session last saw, else null. */
-  async rulesUpdate(): Promise<AvatarRulesUpdate | null> {
+  async rulesUpdate(): Promise<AvatarBriefingText | null> {
     const rules = await this.deps.visibleRules()
     const revision = avatarRulesRevision(rules)
     return revision === this.deps.seen() ? null : { text: formatRulesUpdate(rules), revision }
@@ -47,5 +49,9 @@ export class AvatarSessionBriefing {
 
   markRulesSeen(revision: string): void {
     this.deps.setSeen(revision)
+  }
+
+  forgetRules(): void {
+    this.deps.setSeen(null)
   }
 }

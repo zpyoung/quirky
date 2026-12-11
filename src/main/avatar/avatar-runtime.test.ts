@@ -236,6 +236,32 @@ describe('AvatarRuntime', () => {
     expect(rig.host.raw.conversationCommand).toHaveBeenCalledTimes(2)
   })
 
+  it.each(['rules read', 'seed send'])(
+    'rebuilds a failed refresh after a %s failure without clearing again',
+    async (failure) => {
+      const rig = await running()
+      if (failure === 'rules read') {
+        vi.spyOn(rig.stores.rules, 'listLive').mockImplementationOnce(() => {
+          throw new Error('rules temporarily unavailable')
+        })
+      } else {
+        rig.host.raw.send.mockRejectedValueOnce(new Error('seed temporarily unavailable'))
+      }
+
+      await rig.runtime.refresh('manual')
+      expect(rig.runtime.state()).toMatchObject({ status: 'running', rulesRevision: null })
+      expect(rig.host.sent).toEqual([])
+
+      rig.workstreams.set('ws-1', [
+        standingRule('rule_new', 'Confirm changes to the billing schema')
+      ])
+      await rig.runtime.refresh('manual')
+      expect(rig.host.raw.conversationCommand).toHaveBeenCalledTimes(1)
+      expect(rig.host.sent[0]?.text).toContain('Confirm changes to the billing schema')
+      expect(rig.runtime.state().rulesRevision).toEqual(expect.any(String))
+    }
+  )
+
   it('goes down for usage until the limit resets, releasing presence so items go to you directly (SC-13b)', async () => {
     const rig = await running()
     rig.host.journal.items = [usageLimitRow()]

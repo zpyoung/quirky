@@ -15,7 +15,7 @@ import {
   type AvatarHostTurnResult
 } from './avatar-host-turns'
 import { AVATAR_BATCH_ID_PREFIX } from './avatar-inbox'
-import type { AvatarRulesUpdate, AvatarSessionBriefing } from './avatar-session-briefing'
+import type { AvatarBriefingText, AvatarSessionBriefing } from './avatar-session-briefing'
 import {
   AVATAR_SEED_WAKE_ID,
   AVATAR_STEER_WAKE_ID,
@@ -28,8 +28,8 @@ export type AvatarHostTurnQueueDeps = {
   pendingWakes(): Record<string, string>
   setPendingWakes(pendingWakes: Record<string, string>): void
   /** The refresh seed, built from Quirky's state when the clear has landed. */
-  refreshSeed(): Promise<string>
-  rules: Pick<AvatarSessionBriefing, 'rulesUpdate' | 'markRulesSeen'>
+  refreshSeed(): Promise<AvatarBriefingText>
+  rules: Pick<AvatarSessionBriefing, 'rulesUpdate' | 'markRulesSeen' | 'forgetRules'>
   /** The batch as it stands at send time, or null when nothing in it is left to send. */
   freshen(batch: InboxBatch): InboxBatch | null
   log(kind: AvatarLogKind, body: Record<string, unknown>): void
@@ -48,7 +48,7 @@ function errorText(error: unknown): string {
  */
 export class AvatarHostTurnQueue {
   private readonly wakes: InboxBatch[] = []
-  private seedOwed: string | null = null
+  private seedOwed = false
   private refreshOwed: AvatarRefreshReason | null = null
 
   constructor(private readonly deps: AvatarHostTurnQueueDeps) {}
@@ -58,24 +58,36 @@ export class AvatarHostTurnQueue {
   }
 
   oweRefresh(reason: AvatarRefreshReason): void {
-    this.refreshOwed = reason
+    if (!this.seedOwed) {
+      this.refreshOwed = reason
+    }
   }
 
   owesRefresh(): boolean {
-    return this.refreshOwed !== null
+    return this.refreshOwed !== null || this.seedOwed
   }
 
   /** The avatar went down: its holds deliver directly, so nothing queued here is sent. */
   clear(): void {
     this.wakes.length = 0
-    this.seedOwed = null
+    this.seedOwed = false
+    this.refreshOwed = null
+  }
+
+  async atBoundary(host: AvatarSessionHost, sessionId: string): Promise<void> {
+    if (!(await this.refresh(host, sessionId))) {
+      await this.flush(host, sessionId)
+    }
   }
 
   /** Clears the context, then seeds it; a refused clear stays owed for the next boundary, never a crash. */
-  async refresh(host: AvatarSessionHost, sessionId: string): Promise<void> {
+  private async refresh(host: AvatarSessionHost, sessionId: string): Promise<boolean> {
     const reason = this.refreshOwed
-    if (reason === null || this.deps.status() !== 'running') {
-      return
+    if (reason === null || this.seedOwed || this.deps.status() !== 'running') {
+      return false
+    }
+    if (await host.isWorking(sessionId)) {
+      return false
     }
     this.deps.setStatus('refreshing')
     let cleared: AvatarHostTurnResult
@@ -90,25 +102,30 @@ export class AvatarHostTurnQueue {
         sessionId,
         reason: cleared.reason
       })
-      return
+      return false
     }
     this.refreshOwed = null
-    this.seedOwed = await this.deps.refreshSeed()
-    await this.sendSeed(host, sessionId)
-    this.deps.setStatus('running')
+    this.seedOwed = true
+    this.deps.rules.forgetRules()
+    try {
+      await this.sendSeed(host, sessionId)
+    } finally {
+      this.deps.setStatus('running')
+    }
     this.deps.log('refreshed', { sessionId, reason })
+    return true
   }
 
   /** One host turn while idle: an owed refresh seed first, then the oldest batch with anything left in it. */
   async flush(host: AvatarSessionHost, sessionId: string): Promise<void> {
-    if (this.deps.status() !== 'running' || (this.seedOwed === null && this.wakes.length === 0)) {
+    if (this.deps.status() !== 'running' || (!this.seedOwed && this.wakes.length === 0)) {
       return
     }
     if (!(await avatarSessionIdle(host, sessionId))) {
       return
     }
     this.dropSettledSteers()
-    if (this.seedOwed !== null) {
+    if (this.seedOwed) {
       await this.sendSeed(host, sessionId)
       return
     }
@@ -161,7 +178,7 @@ export class AvatarHostTurnQueue {
   }
 
   /** A failed rules read never holds back a wake; the update waits for the next turn. */
-  private async readRulesUpdate(): Promise<AvatarRulesUpdate | null> {
+  private async readRulesUpdate(): Promise<AvatarBriefingText | null> {
     try {
       return await this.deps.rules.rulesUpdate()
     } catch (error) {
@@ -202,9 +219,19 @@ export class AvatarHostTurnQueue {
   }
 
   private async sendSeed(host: AvatarSessionHost, sessionId: string): Promise<void> {
-    const seed = this.seedOwed
-    if (seed !== null && (await this.send(host, sessionId, seed, AVATAR_SEED_WAKE_ID))) {
-      this.seedOwed = null
+    let seed: AvatarBriefingText
+    try {
+      seed = await this.deps.refreshSeed()
+    } catch (error) {
+      this.deps.warn('the avatar refresh seed could not be built', {
+        sessionId,
+        error: errorText(error)
+      })
+      return
+    }
+    if (await this.send(host, sessionId, seed.text, AVATAR_SEED_WAKE_ID)) {
+      this.seedOwed = false
+      this.deps.rules.markRulesSeen(seed.revision)
     }
   }
 

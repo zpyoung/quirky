@@ -68,7 +68,7 @@ export function buildAvatarSeed(input: AvatarSeedInput): string {
     )
   } else if (input.mode === 'refresh') {
     lines.push(
-      'Your earlier context was cleared. The state below is complete; rely on it, not on memory of the earlier chat.',
+      'Your earlier context was cleared. Rebuild from the Quirky state below and use read verbs for current details, rather than relying on the earlier chat.',
       ''
     )
   }

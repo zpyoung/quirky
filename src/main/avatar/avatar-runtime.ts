@@ -163,10 +163,7 @@ export class AvatarRuntime implements AvatarSessionPort {
       if (!sessionId || this.current.status !== 'running') {
         return
       }
-      const host = await this.host()
-      if (!(await host.isWorking(sessionId))) {
-        await this.hostTurns.refresh(host, sessionId)
-      }
+      await this.hostTurns.atBoundary(await this.host(), sessionId)
     })
   }
 
@@ -402,12 +399,14 @@ export class AvatarRuntime implements AvatarSessionPort {
     this.turns.expectLaunchSeed()
     this.usageSeen = 0
     try {
+      const seed = await this.briefing.seed(mode)
       const { tabId } = await this.deps.launcher.launch({
         home,
         sessionId,
-        prompt: await this.briefing.seed(mode),
+        prompt: seed.text,
         model: this.deps.settings().engine.model
       })
+      this.briefing.markRulesSeen(seed.revision)
       this.update({ tabId })
     } catch (error) {
       this.warn('the avatar could not start', { sessionId, error: errorText(error) })
@@ -547,8 +546,7 @@ export class AvatarRuntime implements AvatarSessionPort {
     ) {
       this.hostTurns.oweRefresh('context-full')
     }
-    await this.hostTurns.refresh(host, sessionId)
-    await this.hostTurns.flush(host, sessionId)
+    await this.hostTurns.atBoundary(host, sessionId)
   }
 
   private async usageDown(resetsAt: number | null): Promise<void> {
