@@ -23,6 +23,7 @@ import { useClientHostedBrowserAnnotate } from './annotate/use-client-hosted-bro
 import BrowserFind from './assemble-chrome/BrowserFind'
 import { ClientHostedBrowserToolbar } from './client-hosted-browser-toolbar'
 import { RemoteHostBrowserControlBanner } from './assemble-chrome/remote-host-browser-control-banner'
+import { BrowserPasskeyFallbackBanner } from './assemble-chrome/browser-passkey-fallback-banner'
 import { BrowserPageContextMenu } from './assemble-chrome/browser-page-context-menu'
 import { useClientHostedBrowserProfileId } from './use-client-hosted-browser-profile-id'
 import { useBrowserPageChromeFocus } from './assemble-chrome/use-browser-page-chrome-focus'
@@ -527,6 +528,13 @@ export function ClientHostedBrowserPagePane({
         openFind={() => setFindOpen(true)}
       />
       {isActive ? <RemoteHostBrowserControlBanner browserPageId={browserTab.id} /> : null}
+      {isActive ? (
+        <BrowserPasskeyFallbackBanner
+          browserPageId={browserTab.id}
+          worktreeId={worktreeId}
+          runtimeEnvironmentId={runtimeEnvironmentId}
+        />
+      ) : null}
       <div className={BROWSER_DEVTOOLS_DOCK_SPLIT_CLASS_NAME}>
         <div
           className="relative min-h-0 min-w-0 flex-1 overflow-hidden bg-background"

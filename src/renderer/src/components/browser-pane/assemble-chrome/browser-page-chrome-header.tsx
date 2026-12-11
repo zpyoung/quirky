@@ -3,6 +3,7 @@ import type { BrowserPage as BrowserPageState } from '../../../../../shared/brow
 import { BrowserPageToolbar } from './browser-page-toolbar'
 import { BrowserPageDownloadList } from '../navigate/browser-page-download-list'
 import { BrowserPageChromeBanners } from './browser-page-chrome-banners'
+import { BrowserPasskeyFallbackBanner } from './browser-passkey-fallback-banner'
 import { RemoteHostBrowserControlBanner } from './remote-host-browser-control-banner'
 import type { useBrowserPageReloadActions } from '../navigate/use-browser-page-reload-actions'
 import type { BrowserResourceNotice } from '../navigate/use-browser-page-resource-notices'
@@ -97,6 +98,13 @@ export function BrowserPageChromeHeader({
         extensionPanelSlot={extensionPanelSlot}
       />
       {isActive ? <RemoteHostBrowserControlBanner browserPageId={browserTab.id} /> : null}
+      {isActive ? (
+        <BrowserPasskeyFallbackBanner
+          browserPageId={browserTab.id}
+          worktreeId={worktreeId}
+          runtimeEnvironmentId={browserTab.browserRuntimeEnvironmentId}
+        />
+      ) : null}
       <BrowserPageDownloadList
         visibleDownloads={nav.visibleDownloads}
         onOpenDownloadedFile={nav.handleOpenDownloadedFile}

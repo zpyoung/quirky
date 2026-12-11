@@ -13,7 +13,9 @@ import {
 } from '../../shared/browser-print-dialog'
 import { listenForBrowserGuestPageVisibility } from './browser-guest-page-visibility'
 import {
+  cancelBrowserPasskeyFallbackRequest,
   cancelBrowserPasskeyRequests,
+  getBrowserPasskeyFallbackRequest,
   getBrowserPasskeyRequest,
   listenForBrowserPasskeyRequests
 } from './browser-passkey-requests'
@@ -96,6 +98,20 @@ it('does not select another guest from arguments to visibility and passkey repor
     expect(cancelBrowserPasskeyRequests(a.sender.id)).toBe(true)
     expect(a.senderFrame.send.mock.calls).toEqual([[BROWSER_PASSKEY_REQUEST_CANCEL_CHANNEL]])
     expect(b.senderFrame.send).not.toHaveBeenCalled()
+
+    const oldRequest = getBrowserPasskeyFallbackRequest(a.sender.id)
+    if (!oldRequest) {
+      throw new Error('Expected a pending fallback')
+    }
+    emit(BROWSER_PASSKEY_REQUEST_PENDING_CHANNEL, a, false)
+    emit(BROWSER_PASSKEY_REQUEST_PENDING_CHANNEL, a, true)
+    const newRequest = getBrowserPasskeyFallbackRequest(a.sender.id)
+    if (!newRequest) {
+      throw new Error('Expected the new fallback')
+    }
+    expect(cancelBrowserPasskeyFallbackRequest(a.sender.id, oldRequest.requestId)).toBe(false)
+    expect(a.senderFrame.send).toHaveBeenCalledOnce()
+    expect(cancelBrowserPasskeyFallbackRequest(a.sender.id, newRequest.requestId)).toBe(true)
   } finally {
     a.sender.emit('destroyed')
     b.sender.emit('destroyed')

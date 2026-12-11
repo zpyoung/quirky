@@ -149,6 +149,8 @@ const BROWSER_PAGE_CHANNELS = [
   'browser:confirmStreamedExternalAppLink',
   'browser:cancelStreamedExternalAppConfirmation',
   'browser:openStreamedExternalAppLink',
+  'browser:getPasskeyFallback',
+  'browser:cancelPasskeyFallback',
   'browser:proceedCertificate',
   'browser:activeTabChanged',
   'browser:openDevTools',

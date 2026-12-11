@@ -3,6 +3,12 @@ export const BROWSER_PASSKEY_REQUEST_PENDING_CHANNEL = 'browser:passkeyRequestPe
 /** Main → guest frame: cancel its pending passkey requests. */
 export const BROWSER_PASSKEY_REQUEST_CANCEL_CHANNEL = 'browser:passkeyRequestCancel'
 export const BROWSER_PASSKEY_REQUEST_PRELOAD_FILE = 'browser-passkey-request-preload.js'
+export const BROWSER_PASSKEY_FALLBACK_CHANGED_CHANNEL = 'browser:passkeyFallbackChanged'
+
+export type BrowserPasskeyFallback = {
+  requestId: string
+  browserUrl: string | null
+}
 
 /** What an agent should do about a page's pending passkey request. */
 export function formatBrowserPasskeyRequest(origin: string, dismissCommand: string): string {

@@ -1,5 +1,9 @@
 import type { BrowserDevToolsDockBounds } from '../../shared/browser-devtools-dock'
 import { ipcRenderer } from 'electron'
+import {
+  BROWSER_PASSKEY_FALLBACK_CHANGED_CHANNEL,
+  type BrowserPasskeyFallback
+} from '../../shared/browser-passkey-request'
 import type { BrowserViewportOverride } from '../../shared/browser-workspace-types'
 import type {
   BrowserPageSiteDisplay,
@@ -92,6 +96,15 @@ export const browserGuestRegistrationAndDownloadsApi = {
   },
   respondPagePrompt: (response: BrowserPagePromptResponse): Promise<BrowserPagePromptResult> =>
     ipcRenderer.invoke('browser:respondPagePrompt', response),
+  getPasskeyFallback: (browserPageId: string): Promise<BrowserPasskeyFallback | null> =>
+    ipcRenderer.invoke('browser:getPasskeyFallback', browserPageId),
+  cancelPasskeyFallback: (browserPageId: string, requestId: string): Promise<boolean> =>
+    ipcRenderer.invoke('browser:cancelPasskeyFallback', browserPageId, requestId),
+  onPasskeyFallbackChanged: (callback: (browserPageId: string) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, pageId: string): void => callback(pageId)
+    ipcRenderer.on(BROWSER_PASSKEY_FALLBACK_CHANGED_CHANNEL, listener)
+    return () => ipcRenderer.removeListener(BROWSER_PASSKEY_FALLBACK_CHANGED_CHANNEL, listener)
+  },
   confirmStreamedExternalAppLink: (
     requestId: string,
     url: string,

@@ -31,6 +31,7 @@ import type {
 } from '../../shared/browser-page-prompt'
 import { respondToBrowserPagePrompt } from '../browser/browser-page-prompts'
 import { registerStreamedExternalAppApproval } from './browser-streamed-external-app-approval'
+import { registerBrowserPasskeyFallbackHandlers } from './browser-passkey-fallback-ipc'
 import {
   closeBrowserPageIdleEpisode,
   registerBrowserGuestDiscardHandlers,
@@ -222,6 +223,7 @@ export function registerBrowserHandlers(store?: BrowserMemorySaverSettingsSource
   )
 
   registerStreamedExternalAppApproval()
+  registerBrowserPasskeyFallbackHandlers()
 
   ipcMain.handle(
     'browser:proceedCertificate',

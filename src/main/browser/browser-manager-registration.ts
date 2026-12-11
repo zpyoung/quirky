@@ -3,6 +3,7 @@ import { browserDownloadDestinationReservations } from './browser-download-desti
 import { isWorkspaceDocPageId } from './doc-preview-guest-policy'
 import type { BrowserGuestRegistration } from './browser-manager-types'
 import { BrowserManagerGuestPolicy } from './browser-manager-guest-policy'
+import { notifyBrowserPasskeyRequestChange } from './browser-passkey-requests'
 import {
   cancelBrowserPagePrompts,
   showBrowserPagePromptsAwaitingRegistration
@@ -97,6 +98,7 @@ export abstract class BrowserManagerRegistration extends BrowserManagerGuestPoli
       webContentsId,
       this.getRendererContextForGuest(webContentsId)
     )
+    notifyBrowserPasskeyRequestChange(guest)
     return true
   }
 

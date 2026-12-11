@@ -1,3 +1,4 @@
+import type { BrowserPasskeyFallback } from '../../shared/browser-passkey-request'
 import type {
   BrowserServerDownloadCopyArgs,
   BrowserServerDownloadCopyResult
@@ -150,6 +151,9 @@ export type BrowserApi = {
   onPagePromptRequest: (callback: (request: BrowserLocalPagePrompt) => void) => () => void
   onPagePromptClosed: (callback: (event: { requestId: string }) => void) => () => void
   respondPagePrompt: (response: BrowserPagePromptResponse) => Promise<BrowserPagePromptResult>
+  getPasskeyFallback: (browserPageId: string) => Promise<BrowserPasskeyFallback | null>
+  cancelPasskeyFallback: (browserPageId: string, requestId: string) => Promise<boolean>
+  onPasskeyFallbackChanged: (callback: (browserPageId: string) => void) => () => void
   /** Opens a streamed server page's link in an app on this computer; false when none opened it. */
   confirmStreamedExternalAppLink: (
     requestId: string,

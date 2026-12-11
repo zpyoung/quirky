@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   BROWSER_PASSKEY_REQUEST_CANCEL_CHANNEL,
   BROWSER_PASSKEY_REQUEST_PENDING_CHANNEL
@@ -26,12 +26,15 @@ class PendingCredentialsContainer {
 }
 
 const original = Object.getOwnPropertyDescriptor(globalThis, 'CredentialsContainer')
+const originalGet = PendingCredentialsContainer.prototype.get
+const originalCreate = PendingCredentialsContainer.prototype.create
 
 function install(): {
   credentials: PendingCredentialsContainer
   reports: boolean[]
   cancel: () => void
 } {
+  vi.stubGlobal('window', new EventTarget())
   Object.defineProperty(globalThis, 'CredentialsContainer', {
     configurable: true,
     value: PendingCredentialsContainer
@@ -44,6 +47,9 @@ function install(): {
 const publicKey = { challenge: new Uint8Array(32) }
 
 afterEach(() => {
+  vi.unstubAllGlobals()
+  PendingCredentialsContainer.prototype.get = originalGet
+  PendingCredentialsContainer.prototype.create = originalCreate
   if (original) {
     Object.defineProperty(globalThis, 'CredentialsContainer', original)
   } else {
@@ -69,6 +75,15 @@ describe('installBrowserPasskeyRequestWatch', () => {
     cancel()
     await expect(request).rejects.toMatchObject({ name: 'NotAllowedError' })
     expect(reports).toEqual([true, false])
+  })
+
+  it('does not cancel a request for a synthetic pagehide signal', async () => {
+    const { credentials, reports, cancel } = install()
+    const request = credentials.get({ publicKey })
+    window.dispatchEvent(new Event('pagehide'))
+    expect(reports).toEqual([true])
+    cancel()
+    await expect(request).rejects.toMatchObject({ name: 'NotAllowedError' })
   })
 
   it('installs nothing in an insecure document, which has no credentials API', () => {

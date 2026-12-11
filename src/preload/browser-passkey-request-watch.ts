@@ -47,12 +47,20 @@ export function installBrowserPasskeyRequestWatch(report: (pending: boolean) => 
   const credentials = CredentialsContainer.prototype
   credentials.get = watch(credentials.get)
   credentials.create = watch(credentials.create)
-  return () => {
+  const cancel = (): void => {
     for (const controller of pending) {
       // The page's own "user cancelled" path, so it offers another way to sign in.
       controller.abort(new DOMException('The passkey request was cancelled.', 'NotAllowedError'))
     }
   }
+  window.addEventListener('pagehide', (event) => {
+    if (event.isTrusted && pending.size) {
+      cancel()
+      pending.clear()
+      report(false)
+    }
+  })
+  return cancel
 }
 
 /** Written out so the sandboxed preload loads no shared Rollup chunks; pinned by tests. */
