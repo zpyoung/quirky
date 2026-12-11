@@ -92,7 +92,7 @@ test('a coordinator handoff stays out of the desktop stack live and after render
   }))
   const client = new RuntimeClient(profile, 20_000, null, null)
   await page.evaluate((command) => {
-    const store = window.__store!.getState()
+    const store = globalThis.window.__store!.getState()
     return store.updateSettings({
       agentCmdOverrides: { claude: command },
       agentApprovalPolicy: {
@@ -136,7 +136,7 @@ test('a coordinator handoff stays out of the desktop stack live and after render
     .parse(await coordinator('dispatch', '--run', run, '--task', taskId, '--to', workerAddress))
 
   const question = 'Which fixture word should the coordinator choose?'
-  const cursor = () => page.evaluate(() => window.__store?.getState().askWatermark)
+  const cursor = () => page.evaluate(() => globalThis.window.__store?.getState().askWatermark)
   await expect.poll(cursor).toMatchObject({ seq: expect.any(Number), epoch: expect.any(String) })
   // The legacy identity route names this exact active Dispatch, which has no terminal surface.
   const {
@@ -266,8 +266,11 @@ test('a coordinator handoff stays out of the desktop stack live and after render
   await expect(stack).toHaveCount(1)
   await expect(stack.getByText('Approval needed', { exact: true })).toBeVisible()
   await assertNeedsYouIsolation()
-  const window = await electronApp.browserWindow(page)
-  expect(await window.evaluate((win) => [win.isVisible(), win.isFocused()])).toEqual([false, false])
+  const browserWindow = await electronApp.browserWindow(page)
+  expect(await browserWindow.evaluate((win) => [win.isVisible(), win.isFocused()])).toEqual([
+    false,
+    false
+  ])
   await stack.screenshot({
     path: testInfo.outputPath('appearance-screenshots', 'coordinator-handoff-direct-control.png')
   })
@@ -296,5 +299,8 @@ test('a coordinator handoff stays out of the desktop stack live and after render
     data: { reason: 'declined' }
   })
   expect(await readFile(controlPath, 'utf8')).toBe('original fixture content')
-  expect(await window.evaluate((win) => [win.isVisible(), win.isFocused()])).toEqual([false, false])
+  expect(await browserWindow.evaluate((win) => [win.isVisible(), win.isFocused()])).toEqual([
+    false,
+    false
+  ])
 })
