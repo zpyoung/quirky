@@ -1,6 +1,16 @@
-import { hookScreenMount } from '../mounted-screen-tree'
+import { createElement } from 'react'
+import { TERMINAL_ORDERED_INPUT_CAPABILITY } from '../../../../../src/shared/terminal-ordered-input'
+import { screenMount } from '../mounted-screen-tree'
 import { mountFixture } from '../recorder-fixture-shape'
 import type { operationModuleLoader } from '../operation-module-loader'
+import type { MobileSessionFileActionsModel } from '../../../session/use-mobile-session-file-actions'
+import type { MobileSessionTabSwitchingModel } from '../../../session/use-mobile-session-tab-switching'
+import type {
+  MobileSessionTerminalInputModel,
+  useMobileSessionTerminalInput
+} from '../../../session/use-mobile-session-terminal-input'
+import type { useMobileSessionTerminalWebview as useTerminalWebview } from '../../../session/use-mobile-session-terminal-webview'
+import type { WorkspaceServerContext as ServerContext } from '../../../transport/workspace-server-context'
 import type { MountAdapter } from '../recording-scenario'
 import type { TerminalModes } from '../../../terminal/terminal-webview-contract'
 import type {
@@ -11,8 +21,7 @@ import type {
 
 const HANDLE = 'terminal-1'
 const DEVICE_TOKEN = 'device-token-1'
-/** A two-finger scroll as the WebView bridge reports it: one SGR wheel sequence. */
-const WHEEL_REPORT = '[<64;10;5M'
+const WHEEL_REPORT = '\x1b[<64;10;5M'
 /** Mouse reporting on, alt screen off: the gate a gesture byte has to pass to reach the wire. */
 const PTY_MODES: TerminalModes = {
   bracketedPasteMode: false,
@@ -25,69 +34,73 @@ const PTY_MODES: TerminalModes = {
   modifyOtherKeys: 0
 }
 
-/**
- * The two sends the session screen's gesture surface makes: the debounced flush of buffered wheel
- * and arrow reports, and the clear-buffer the terminal menu issues.
- *
- * Neither rides a subscription. The flush reads refs — client, connection state, PTY modes, the
- * gesture buckets, the active handle and tab type — and the clear optional-chains the webview, so a
- * mount holding no terminal ref reaches both. The webview is absent rather than substituted: the
- * local `clear()` on it is a device call this oracle has no observation of, and the send after it is
- * what the recording is evidence of.
- *
- * State is the queue accounting the hook owns — what is buffered, what is in flight, and what the
- * rate limiter has left — because that is the hook's own value; it returns callbacks and nothing
- * else. What each reply decided lands in the other two lists: an accepted send is a takeover report
- * in the sender list, and a refused clear is a toast in the effects.
- */
+// Mount the route's sender and gesture hooks together; no WebView is needed to record their writes.
 export function sessionTerminalGestureMountAdapters(
   modules: ReturnType<typeof operationModuleLoader>
 ): Record<string, MountAdapter> {
-  return {
-    'session.terminal-gesture-input': ({ client, effect }) => {
-      const useTerminalInput = modules.load<
-        typeof import('../../../session/use-mobile-session-terminal-input')
-      >('mobile/src/session/use-mobile-session-terminal-input.ts').useMobileSessionTerminalInput
+  function mountGestureInput(hostCapabilities: readonly string[]): MountAdapter {
+    return ({ client, effect }) => {
+      const { useMobileSessionTerminalInput: useTerminalInput } = modules.load<{
+        useMobileSessionTerminalInput: typeof useMobileSessionTerminalInput
+      }>('mobile/src/session/use-mobile-session-terminal-input.ts')
       const takeover = modules.load<
         typeof import('../../../terminal/worker-terminal-takeover-report')
       >('mobile/src/terminal/worker-terminal-takeover-report.ts')
       // The per-client report window is module state; a fresh recording must not inherit one.
       takeover.resetWorkerTerminalTakeoverReportsForTest()
-      const { sendLegacyMobileTerminalInput } = modules.load<
-        typeof import('../../../terminal/mobile-terminal-input-sender')
-      >('mobile/src/terminal/mobile-terminal-input-sender.ts')
+      const { useMobileSessionTerminalWebview } = modules.load<{
+        useMobileSessionTerminalWebview: typeof useTerminalWebview
+      }>('mobile/src/session/use-mobile-session-terminal-webview.ts')
+      const { WorkspaceServerContext } = modules.load<{
+        WorkspaceServerContext: typeof ServerContext
+      }>('mobile/src/transport/workspace-server-context.ts')
 
       const buckets = { current: new Map<string, TerminalGestureInputBucket>() }
       const queues = { current: new Map<string, TerminalGestureInputQueue>() }
       const inFlight = { current: new Map<string, TerminalGestureInputQueue>() }
-      let input: ReturnType<typeof useTerminalInput> | undefined
-      const screen = hookScreenMount(() => {
-        input = useTerminalInput(
-          mountFixture<Parameters<typeof useTerminalInput>[0]>({
-            client,
-            connState: 'connected',
-            activeHandle: HANDLE,
-            sendTerminalUserInput: sendLegacyMobileTerminalInput,
-            supportsOrderedTerminalInput: false,
-            selectVisibleTerminal: () => false,
-            clientRef: { current: client },
-            connStateRef: { current: 'connected' },
-            deviceTokenRef: { current: DEVICE_TOKEN },
-            activeHandleRef: { current: HANDLE },
-            activeSessionTabTypeRef: { current: 'terminal' },
-            ptyModesRef: { current: new Map([[HANDLE, PTY_MODES]]) },
-            terminalGestureInputBucketsRef: buckets,
-            terminalGestureInputQueuesRef: queues,
-            terminalGestureInputInFlightRef: inFlight,
-            terminalUnsubsRef: { current: new Map() },
-            hostQueryReplyInputSupportedRef: { current: false },
-            hostProgramStatusSupportedRef: { current: false },
-            getTerminalRef: () => undefined,
-            showToast: (message: string, durationMs?: number) =>
-              effect('toast', { message, durationMs: durationMs ?? null })
-          })
-        )
-      }, effect)
+      const scope = mountFixture<MobileSessionTabSwitchingModel & MobileSessionFileActionsModel>({
+        client,
+        connState: 'connected',
+        hostCapabilities,
+        hostId: 'host-1',
+        worktreeId: 'worktree-1',
+        activeHandle: HANDLE,
+        clientRef: { current: client },
+        connStateRef: { current: 'connected' },
+        deviceTokenRef: { current: DEVICE_TOKEN },
+        activeHandleRef: { current: HANDLE },
+        activeSessionTabTypeRef: { current: 'terminal' },
+        pendingSelectionRef: { current: null },
+        visibleTerminalHandles: [HANDLE],
+        ptyModesRef: { current: new Map([[HANDLE, PTY_MODES]]) },
+        terminalGestureInputBucketsRef: buckets,
+        terminalGestureInputQueuesRef: queues,
+        terminalGestureInputInFlightRef: inFlight,
+        terminalUnsubsRef: { current: new Map() },
+        hostQueryReplyInputSupportedRef: { current: false },
+        hostProgramStatusSupportedRef: { current: false },
+        getTerminalRef: () => undefined,
+        showToast: (message: string, durationMs?: number) =>
+          effect('toast', { message, durationMs: durationMs ?? null })
+      })
+      let input:
+        | Pick<MobileSessionTerminalInputModel, 'handleTerminalInput' | 'handleClearTerminal'>
+        | undefined
+      function Harness(): null {
+        const webview = useMobileSessionTerminalWebview(scope)
+        input = useTerminalInput({ ...scope, ...webview })
+        return null
+      }
+      const server = {
+        client,
+        state: 'connected',
+        desktopCapabilities: [TERMINAL_ORDERED_INPUT_CAPABILITY]
+      } as const
+      const screen = screenMount(
+        () =>
+          createElement(WorkspaceServerContext.Provider, { value: server }, createElement(Harness)),
+        effect
+      )
 
       return {
         action(name, args) {
@@ -116,5 +129,9 @@ export function sessionTerminalGestureMountAdapters(
         }
       }
     }
+  }
+  return {
+    'session.terminal-gesture-input': mountGestureInput([]),
+    'session.terminal-gesture-ordered-input': mountGestureInput([TERMINAL_ORDERED_INPUT_CAPABILITY])
   }
 }

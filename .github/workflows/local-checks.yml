@@ -26,7 +26,9 @@ on:
             e2e-types,
             lint-ratchets,
             oxlint-upgrade,
-            renderer-compiler
+            renderer-compiler,
+            terminal-rpc-record,
+            terminal-rpc-replay
           ]
         default: contracts
 permissions:
@@ -131,6 +133,61 @@ jobs:
           src/renderer/src/runtime/web-runtime-session-browser-create-staged-focus.test.ts
           src/renderer/src/runtime/web-runtime-session-browser-create-staged-hosting-intent.test.ts
           src/renderer/src/runtime/web-runtime-session-browser-placement-staleness.test.ts
+
+  terminal-rpc-recordings:
+    if: github.event_name == 'workflow_dispatch' && (inputs.diagnostics == 'terminal-rpc-record' || inputs.diagnostics == 'terminal-rpc-replay')
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          cache-dependency-path: |
+            pnpm-lock.yaml
+            mobile/pnpm-lock.yaml
+      - run: pnpm --dir mobile install --frozen-lockfile --ignore-scripts
+      - name: Run the terminal RPC pilot and reply-matrix cases
+        shell: bash
+        env:
+          DIAGNOSTICS: ${{ inputs.diagnostics }}
+        run: |
+          set -euo pipefail
+          ids=(
+            terminal-gesture-flush-and-clear
+            matrix-session.terminal-gesture-input-terminal.send-1
+            matrix-session.terminal-gesture-input-orchestration.workerterminaluserinput-1
+            matrix-session.terminal-gesture-input-terminal.clearbuffer-1
+            terminal-gesture-ordered-flush-and-clear
+            matrix-session.terminal-gesture-ordered-input-terminal.openinputsession-1
+            matrix-session.terminal-gesture-ordered-input-ordered-wheel-up
+            matrix-session.terminal-gesture-ordered-input-ordered-wheel-down
+            matrix-session.terminal-gesture-ordered-input-orchestration.workerterminaluserinput-1
+            matrix-session.terminal-gesture-ordered-input-terminal.clearbuffer-1
+          )
+          if [[ "$DIAGNOSTICS" == terminal-rpc-record ]]; then
+            export RPC_FOUNDATION_GOLDENS="$RUNNER_TEMP/terminal-rpc-goldens"
+            mkdir "$RPC_FOUNDATION_GOLDENS"
+            pnpm --dir mobile rpc:record "${ids[@]}"
+            for id in "${ids[@]}"; do
+              test -s "$RPC_FOUNDATION_GOLDENS/$id.json"
+            done
+          else
+            unset RPC_FOUNDATION_MODE
+            pattern=$(printf '%s\n' "${ids[@]}" | sed 's/\./\\./g' | paste -sd '|')
+            pnpm --dir mobile exec vitest run \
+              src/test-support/rpc-recording/pilot-recordings.test.ts \
+              src/test-support/rpc-recording/family-recordings.test.ts \
+              -t "(?:^| )(?:$pattern): "
+          fi
+      - uses: actions/upload-artifact@v7
+        if: inputs.diagnostics == 'terminal-rpc-record'
+        with:
+          name: terminal-rpc-goldens
+          path: ${{ runner.temp }}/terminal-rpc-goldens/*.json
+          if-no-files-found: error
+          retention-days: 7
 
   macos-contracts:
     if: inputs.diagnostics == 'macos-contracts'

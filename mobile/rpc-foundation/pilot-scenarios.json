@@ -20472,13 +20472,7 @@
           "id": "gesture"
         },
         {
-          "checkpoint": "queued"
-        },
-        {
-          "advance": 16
-        },
-        {
-          "checkpoint": "flushing"
+          "checkpoint": "sending"
         },
         {
           "complete": "terminal.send#1",
@@ -20536,6 +20530,116 @@
               "cleared": true
             }
           }
+        },
+        {
+          "checkpoint": "cleared"
+        }
+      ]
+    },
+    {
+      "id": "terminal-gesture-ordered-flush-and-clear",
+      "operation": "session.terminal-gesture-ordered-input",
+      "family": "session.terminal-gesture-ordered-input",
+      "sites": [
+        "mobile/src/session/use-mobile-session-terminal-input.ts",
+        "mobile/src/session/use-mobile-session-terminal-webview.ts",
+        "mobile/src/terminal/mobile-terminal-input-sender.ts"
+      ],
+      "schedules": [],
+      "steps": [
+        {
+          "action": "mount",
+          "id": "mount"
+        },
+        {
+          "action": "gesture",
+          "id": "wheel-up"
+        },
+        {
+          "action": "gesture",
+          "id": "wheel-down",
+          "args": { "bytes": "\u001b[<65;10;5M" }
+        },
+        {
+          "checkpoint": "opening"
+        },
+        {
+          "complete": "terminal.openInputSession#1",
+          "params": {
+            "terminal": "terminal-1",
+            "client": { "id": "device-token-1", "type": "mobile" }
+          },
+          "reply": {
+            "ok": true,
+            "result": { "inputSessionId": "00000000-0000-4000-8000-000000000001" }
+          }
+        },
+        {
+          "bind": "ordered-wheel-up",
+          "request": "terminal.sendOrderedInput#1",
+          "params": {
+            "terminal": "terminal-1",
+            "text": "\u001b[<64;10;5M",
+            "enter": false,
+            "client": { "id": "device-token-1", "type": "mobile" },
+            "inputSequence": { "sessionId": "00000000-0000-4000-8000-000000000001", "seq": 1 }
+          }
+        },
+        {
+          "bind": "ordered-wheel-down",
+          "request": "terminal.sendOrderedInput#2",
+          "params": {
+            "terminal": "terminal-1",
+            "text": "\u001b[<65;10;5M",
+            "enter": false,
+            "client": { "id": "device-token-1", "type": "mobile" },
+            "inputSequence": { "sessionId": "00000000-0000-4000-8000-000000000001", "seq": 2 }
+          }
+        },
+        {
+          "checkpoint": "both-writes-in-flight"
+        },
+        {
+          "complete": "ordered-wheel-up",
+          "params": {
+            "terminal": "terminal-1",
+            "text": "\u001b[<64;10;5M",
+            "enter": false,
+            "client": { "id": "device-token-1", "type": "mobile" },
+            "inputSequence": { "sessionId": "00000000-0000-4000-8000-000000000001", "seq": 1 }
+          },
+          "reply": { "ok": true, "result": { "inputSettlement": "accepted" } }
+        },
+        {
+          "checkpoint": "first-acknowledged"
+        },
+        {
+          "complete": "ordered-wheel-down",
+          "params": {
+            "terminal": "terminal-1",
+            "text": "\u001b[<65;10;5M",
+            "enter": false,
+            "client": { "id": "device-token-1", "type": "mobile" },
+            "inputSequence": { "sessionId": "00000000-0000-4000-8000-000000000001", "seq": 2 }
+          },
+          "reply": { "ok": true, "result": { "inputSettlement": "accepted" } }
+        },
+        {
+          "complete": "orchestration.workerTerminalUserInput#1",
+          "params": { "terminal": "terminal-1" },
+          "reply": { "ok": true, "result": { "reported": true } }
+        },
+        {
+          "checkpoint": "both-acknowledged"
+        },
+        {
+          "action": "clear",
+          "id": "clear"
+        },
+        {
+          "complete": "terminal.clearBuffer#1",
+          "params": { "terminal": "terminal-1" },
+          "reply": { "ok": true, "result": { "cleared": true } }
         },
         {
           "checkpoint": "cleared"
