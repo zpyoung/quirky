@@ -316,6 +316,31 @@ export function discoverFocusReaders(sources) {
   }
 }
 
+function withoutImportBindings(sourceText) {
+  return (
+    sourceText
+      .replace(IMPORT_EXPORT_LIST, '')
+      // A placeholder, so a dangling `const` does not read as a declaration of the next call.
+      .replace(DYNAMIC_IMPORT_DESTRUCTURE, 'dynamicImport')
+      .replace(DYNAMIC_IMPORT_THEN, 'dynamicImport')
+  )
+}
+
+function describeFocusReaders(source, localNames, memberNames) {
+  const body = withoutImportBindings(source)
+  const pattern = readerUsePattern(localNames)
+  const uses = new Set(pattern ? (body.match(pattern) ?? []) : [])
+  for (const [, member] of body.matchAll(MEMBER_NAME)) {
+    if (memberNames.has(member)) {
+      uses.add(member)
+    }
+  }
+  if (countSettingReads(body)) {
+    uses.add('activeRuntimeEnvironmentId')
+  }
+  return [...uses].sort().join(', ')
+}
+
 /**
  * Reads of the setting (member, element and destructuring reads) plus every use of a name that
  * refers to a reader. Object-literal keys are writes and are not counted.
@@ -325,11 +350,7 @@ export function countFocusSettingReads(
   readerNames = new Set(SEED_FOCUS_READERS),
   memberNames = new Set()
 ) {
-  const body = sourceText
-    .replace(IMPORT_EXPORT_LIST, '')
-    // A placeholder, so a dangling `const` does not read as a declaration of the next call.
-    .replace(DYNAMIC_IMPORT_DESTRUCTURE, 'dynamicImport')
-    .replace(DYNAMIC_IMPORT_THEN, 'dynamicImport')
+  const body = withoutImportBindings(sourceText)
   const pattern = readerUsePattern(readerNames)
   // `ns.reader(…)` through a namespace or dynamic import; names already counted bare are skipped.
   const members = [...body.matchAll(MEMBER_NAME)].filter(
@@ -413,9 +434,13 @@ export function main(root = process.cwd()) {
     current,
     parseCountBaseline(fs.readFileSync(baselineFile, 'utf8'))
   )
+  const { sources, readers } = scanSources(root)
   for (const { file, now, allowed } of grown) {
     console.error(
       `::error file=${file}::${now} focus read(s), baseline allows ${allowed}. ${ADVICE}`
+    )
+    console.error(
+      `  Readers in ${file}: ${describeFocusReaders(sources.get(file), readers.namesFor(file), readers.memberNames)}`
     )
   }
   for (const { file, now, allowed } of shrunk) {

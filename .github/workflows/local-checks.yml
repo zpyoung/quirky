@@ -85,6 +85,7 @@ jobs:
           src/renderer/src/components/activity/activity-search-query-work-budget.test.tsx
           src/renderer/src/components/editor/useRichMarkdownEditorInstance.integration.test.tsx
           src/renderer/src/components/fork-workstreams/dashboard/DeliveryCard.test.tsx
+          src/main/persistence/loading-store/state-write-round-trip.test.ts
 
   e2e-types:
     if: inputs.diagnostics == 'e2e-types'
