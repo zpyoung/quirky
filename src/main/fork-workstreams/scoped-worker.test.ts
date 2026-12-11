@@ -509,6 +509,18 @@ describe('merge', () => {
     expect(existsSync(worktreeOf(record))).toBe(true)
   })
 
+  it('refuses with branch-moved when the branch no longer points at the audited commit', async () => {
+    const record = await acceptedTask()
+    const head = await headOf(repo)
+    writeFileSync(join(worktreeOf(record), 'extra.txt'), 'late\n')
+    commitAll(worktreeOf(record), 'after the audit')
+
+    expect(await worker.merge(record, idle(head))).toEqual({ error: 'branch-moved' })
+    expect(await headOf(repo)).toBe(head)
+    expect(existsSync(worktreeOf(record))).toBe(true)
+    expect(git(repo, ['branch', '--list', 'quirky/*'])).not.toBe('')
+  })
+
   it('returns conflict and leaves the main tree as it was', async () => {
     const record = await acceptedTask('app.txt', 'task version\n')
     writeFileSync(join(repo, 'app.txt'), 'main version\n')

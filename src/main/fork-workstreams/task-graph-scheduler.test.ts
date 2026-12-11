@@ -269,6 +269,36 @@ describe('merge gate', () => {
     expect(graphOf(h).greenByMember[MEMBER_API]).toBe('merge_2')
   })
 
+  it('stops a task whose branch moved after the audit and wakes the orchestrator', async () => {
+    const rig = await createRig(h)
+    await rig.submit([task('A')])
+    rig.worker.scriptMerge('A', { error: 'branch-moved' })
+    await rig.pass()
+    rig.worker.finish('A')
+
+    await rig.pass()
+
+    expect(statusOf(h, 'A')).toBe('stopped')
+    expect(recordOf(h, 'A').stopReason).toContain('branch moved')
+    expect(signalKinds(h)).toContain('stage-task-stopped')
+    expect(graphOf(h).mainTreePaused).toBe(false)
+  })
+
+  it('gates the acceptance of every task merged in the pass even when the net diff is empty', async () => {
+    const rig = await createRig(h)
+    await rig.submit([task('A'), task('B')])
+    rig.engine.setChanged(() => [])
+    rig.engine.setCommits(() => ['merge_1', 'merge_2'])
+    await rig.pass()
+    rig.worker.finish('A')
+    rig.worker.finish('B')
+
+    await rig.pass()
+
+    expect(rig.engine.gates[0]?.commands).toEqual(['test-A', 'test-B'])
+    expect(graphOf(h).greenByMember[MEMBER_API]).toBe('merge_2')
+  })
+
   it('stops a task whose merge conflicts instead of resolving it', async () => {
     const rig = await createRig(h)
     await rig.submit([task('A')])

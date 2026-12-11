@@ -5,7 +5,7 @@ import type {
   TaskSpec
 } from '../../shared/fork-workstreams/pipeline-stage-kinds-types'
 import type { Workstream } from '../../shared/fork-workstreams/workstream-types'
-import { emitSignal, readHeadsForMembers, type PipelineRuntimeContext } from './pipeline-context'
+import { emitSignal, type PipelineRuntimeContext } from './pipeline-context'
 import { buildStageDecisionQuestion, type PipelineCaller } from './pipeline-stage-helpers'
 import {
   nowIso,
@@ -24,7 +24,7 @@ import {
   taskGraphError,
   touchRun
 } from './task-graph-model'
-import { assertValid, openOp, requireSubmitted } from './task-graph-op-guards'
+import { assertValid, openOp, readGitHeads, requireSubmitted } from './task-graph-op-guards'
 import { dropWithDependents, stopSessions } from './task-graph-rework'
 
 export type TaskActionParams = {
@@ -92,18 +92,13 @@ export async function submitTaskGraph(
       { memberKeys: dirty }
     )
   }
-  const heads = await readHeadsForMembers(
+  const gitHeads = await readGitHeads(
     ctx,
     workstream,
-    workstream.members.filter((member) => memberKeys.includes(member.workspaceKey))
+    targets,
+    state.startingCommitByMember,
+    memberKeys
   )
-  const gitHeads: Record<string, string> = {}
-  for (const key of memberKeys) {
-    const head = heads[key] ?? state.startingCommitByMember[key]
-    if (targets.get(key)?.kind === 'git' && head) {
-      gitHeads[key] = head
-    }
-  }
 
   const approval = config.requireGraphApproval ? 'pending' : 'not-required'
   const shape = graphShape(params.tasks, config.width)
@@ -190,7 +185,8 @@ export async function amendTaskGraph(
   ctx: PipelineRuntimeContext,
   id: string | undefined,
   params: AmendTaskGraphParams,
-  caller: PipelineCaller
+  caller: PipelineCaller,
+  engine?: Partial<TaskGraphEngine>
 ): Promise<Workstream> {
   const { wsId, workstream, run, stage, state } = await openOp(ctx, id, params.stageId, caller)
   const graph = requireSubmitted(state)
@@ -198,6 +194,7 @@ export async function amendTaskGraph(
   const summaries: string[] = []
   const touched = new Set<string>()
   const addedIds = new Set((params.add ?? []).map((task) => task.id))
+  const widened: { spec: TaskSpec; paths: string[] }[] = []
   const requirePending = (taskId: string): void => {
     if (addedIds.has(taskId)) {
       return
@@ -223,7 +220,13 @@ export async function amendTaskGraph(
     const target = next.find((task) => task.id === change.id)
     const fields = REVISABLE_FIELDS.filter((field) => change[field] !== undefined)
     if (target) {
+      const before = target.scopeFiles
       Object.assign(target, structuredClone(Object.fromEntries(fields.map((f) => [f, change[f]]))))
+      const original = graph.tasks.find((task) => task.id === change.id)
+      const paths = target.scopeFiles.filter((path) => !before.includes(path))
+      if (original && paths.length > 0) {
+        widened.push({ spec: original, paths: [...new Set(paths)] })
+      }
     }
     summaries.push(`revised ${change.id} (${fields.join(', ')})`)
   }
@@ -233,6 +236,22 @@ export async function amendTaskGraph(
     summaries.push(`reclassified ${edge.from} -> ${edge.to} as ${edge.as}`)
   }
   assertValid(next, workstream)
+  for (const { spec, paths } of widened) {
+    await checkWiden(ctx, resolveEngine(engine), workstream, graph, spec, paths)
+  }
+  const unseeded = [...new Set(next.map((task) => task.memberKey))].filter(
+    (key) => graph.greenByMember[key] === undefined
+  )
+  const seeds =
+    unseeded.length > 0
+      ? await readGitHeads(
+          ctx,
+          workstream,
+          await resolveMemberTargets(ctx, workstream),
+          state.startingCommitByMember,
+          unseeded
+        )
+      : {}
 
   const at = nowIso(ctx)
   const by = caller.agentSessionId ?? 'orchestrator'
@@ -244,7 +263,18 @@ export async function amendTaskGraph(
     if (!unchanged) {
       throw taskGraphError('task_graph_changed', 'The task graph changed during this operation.')
     }
+    for (const { spec, paths } of widened) {
+      if (paths.some((path) => lockedPaths(draftGraph, (item) => item.key === spec.id).has(path))) {
+        throw taskGraphError('widen_locked', 'A file was locked during this operation.')
+      }
+    }
     draftGraph.tasks = next
+    for (const [key, head] of Object.entries(seeds)) {
+      if (draftGraph.greenByMember[key] === undefined) {
+        draftGraph.greenByMember[key] = head
+        draftGraph.integrationHeadByMember[key] = head
+      }
+    }
     for (const task of params.add ?? []) {
       draftGraph.records[task.id] = newTaskRecord()
     }

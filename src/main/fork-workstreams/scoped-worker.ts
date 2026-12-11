@@ -100,7 +100,9 @@ export type MergeTarget = {
 
 export type MergeResult =
   | { mergeCommit: string; record: TaskRunRecord; cleanupError?: string }
-  | { error: 'main-tree-dirty' | 'main-tree-moved' | 'member-busy' | 'conflict' }
+  | {
+      error: 'main-tree-dirty' | 'main-tree-moved' | 'member-busy' | 'conflict' | 'branch-moved'
+    }
 
 export type ScopedWorker = {
   dispatch(input: DispatchInput): Promise<TaskRunRecord>
@@ -444,6 +446,10 @@ export function createScopedWorker(deps: ScopedWorkerDeps): ScopedWorker {
     const worktreePath = requireField(record.worktreePath, 'worktreePath')
     if (await target.isMemberBusy()) {
       return { error: 'member-busy' }
+    }
+    // the worktree has the branch checked out, so its HEAD is the branch tip
+    if ((await git.headOf(worktreePath)) !== record.commit) {
+      return { error: 'branch-moved' }
     }
     if ((await git.headOf(target.repoPath)) !== target.integrationHead) {
       return { error: 'main-tree-moved' }

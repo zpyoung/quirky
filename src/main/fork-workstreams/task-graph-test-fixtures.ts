@@ -346,6 +346,7 @@ export function createFakeEngine() {
   const gates: RunGateCommandsInput[] = []
   const results: GateRecord['result'][] = []
   let changedFor: (from: string, to: string, paths: string[]) => string[] = (_f, _t, paths) => paths
+  let commitsFor: (from: string, to: string) => string[] = () => []
   const engine: Partial<TaskGraphEngine> = {
     runGate: async (input) => {
       gates.push(input)
@@ -369,6 +370,7 @@ export function createFakeEngine() {
       }
     },
     changedBetween: async (_repo, from, to, paths) => changedFor(from, to, paths),
+    commitsBetween: async (_repo, from, to) => commitsFor(from, to),
     listTestFiles: async () => [],
     grepFiles: async () => []
   }
@@ -380,6 +382,9 @@ export function createFakeEngine() {
     },
     setChanged: (fn: typeof changedFor) => {
       changedFor = fn
+    },
+    setCommits: (fn: typeof commitsFor) => {
+      commitsFor = fn
     }
   }
 }

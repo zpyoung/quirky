@@ -6,10 +6,12 @@ import type {
 import type { Workstream } from '../../shared/fork-workstreams/workstream-types'
 import {
   assertOrchestrator,
+  readHeadsForMembers,
   resolveWorkstreamIdForCaller,
   type PipelineRuntimeContext
 } from './pipeline-context'
 import type { PipelineCaller } from './pipeline-stage-helpers'
+import type { MemberTarget } from './task-graph-engine'
 import { requireTaskGraphView, taskGraphError } from './task-graph-model'
 
 /** Resolves the workstream and current task-graph stage for an orchestrator-only op. */
@@ -47,4 +49,27 @@ export function assertValid(tasks: TaskSpec[], workstream: Workstream): void {
       { issues }
     )
   }
+}
+
+/** The head to seed green and integration with for each given git member that has one. */
+export async function readGitHeads(
+  ctx: PipelineRuntimeContext,
+  workstream: Workstream,
+  targets: Map<string, MemberTarget>,
+  startingCommitByMember: Record<string, string>,
+  memberKeys: string[]
+): Promise<Record<string, string>> {
+  const heads = await readHeadsForMembers(
+    ctx,
+    workstream,
+    workstream.members.filter((member) => memberKeys.includes(member.workspaceKey))
+  )
+  const gitHeads: Record<string, string> = {}
+  for (const key of memberKeys) {
+    const head = heads[key] ?? startingCommitByMember[key]
+    if (targets.get(key)?.kind === 'git' && head) {
+      gitHeads[key] = head
+    }
+  }
+  return gitHeads
 }

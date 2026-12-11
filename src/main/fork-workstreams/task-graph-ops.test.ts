@@ -1,7 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { Workstream } from '../../shared/fork-workstreams/workstream-types'
 import type { PipelineRuntimeContext } from './pipeline-context'
-import { createHarness, MEMBER_API, ORCH_CALLER, USER_CALLER } from './pipeline-test-harness'
+import {
+  createHarness,
+  MEMBER_API,
+  MEMBER_WEB,
+  ORCH_CALLER,
+  USER_CALLER
+} from './pipeline-test-harness'
 import {
   amendTaskGraph,
   applyStalledSettlement,
@@ -13,8 +19,10 @@ import {
   createRig,
   graphOf,
   GRAPH_STAGE,
+  memberOf,
   patchGraph,
   recordOf,
+  runningRecord,
   seedGraphRun,
   signalKinds,
   statusOf,
@@ -161,6 +169,60 @@ describe('amendTaskGraph', () => {
       'revised B (contract)',
       'reclassified A -> B as dependency'
     ])
+  })
+
+  it('applies the widen floor rules to a revised scope', async () => {
+    const rig = await createRig(h)
+    await rig.submit([task('T1', { scopeFiles: ['src/shared.ts'] }), task('T7')])
+    await patchGraph(h, (graph) => {
+      graph.records['T1'] = runningRecord('T1')
+      const record = graph.records['T7']
+      if (record) {
+        record.base = 'head_api_0'
+      }
+    })
+    rig.engine.setChanged(() => ['src/reg.ts'])
+    const revise = (scopeFiles: string[]) =>
+      amendTaskGraph(
+        rig.ctx,
+        undefined,
+        { revise: [{ id: 'T7', scopeFiles }] },
+        ORCH_CALLER,
+        rig.engine.engine
+      )
+
+    await expect(revise(['src/T7.ts', 'src/shared.ts'])).rejects.toMatchObject({
+      reason: 'widen_locked'
+    })
+    await expect(revise(['src/T7.ts', 'src/reg.ts'])).rejects.toMatchObject({
+      reason: 'widen_changed_on_green',
+      data: { paths: ['src/reg.ts'] }
+    })
+
+    expect(graphOf(h).tasks.find((entry) => entry.id === 'T7')?.scopeFiles).toEqual(['src/T7.ts'])
+    expect(graphOf(h).revision).toBe(1)
+  })
+
+  it('seeds green and integration heads for a git member no earlier task used', async () => {
+    h.cleanup()
+    h = createHarness({ members: [memberOf(MEMBER_API), memberOf(MEMBER_WEB)] })
+    const rig = await createRig(h)
+    await rig.submit([task('A')])
+    expect(graphOf(h).greenByMember[MEMBER_WEB]).toBeUndefined()
+
+    await amendTaskGraph(
+      rig.ctx,
+      undefined,
+      { add: [task('W', { memberKey: MEMBER_WEB })] },
+      ORCH_CALLER
+    )
+
+    expect(graphOf(h)).toMatchObject({
+      greenByMember: { [MEMBER_API]: 'head_api_1', [MEMBER_WEB]: 'head_web_1' },
+      integrationHeadByMember: { [MEMBER_API]: 'head_api_1', [MEMBER_WEB]: 'head_web_1' }
+    })
+    await rig.pass()
+    expect(rig.worker.dispatched.find((input) => input.taskId === 'W')?.base).toBe('head_web_1')
   })
 
   it('refuses to amend a task that is not pending', async () => {

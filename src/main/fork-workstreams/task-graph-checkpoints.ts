@@ -9,7 +9,9 @@ import {
   readPassView,
   resolveEngine,
   resolveMemberTargets,
+  type MemberTarget,
   type PassEnv,
+  type PassView,
   type TaskGraphEngine
 } from './task-graph-engine'
 import {
@@ -29,7 +31,53 @@ export type CheckpointWindow = {
   covers: string[]
 }
 
-const TERMINAL_PACKET_STATUSES: ReadonlySet<string> = new Set(['merged', 'stopped', 'dropped'])
+const DEAD_PACKET_STATUSES: ReadonlySet<string> = new Set(['stopped', 'dropped', 'superseded'])
+
+type RoundRecord = NonNullable<CheckpointRecord['round']>
+
+/** Starts the checkpoint lenses' round; it fails if the checkpoint already stores one. */
+async function startCheckpointRound(
+  ctx: PipelineRuntimeContext,
+  wsId: string,
+  stageId: string,
+  checkpoint: Pick<CheckpointRecord, 'id' | 'base' | 'head' | 'covers'>,
+  target: MemberTarget
+): Promise<void> {
+  const { workstream } = ctx.deps.workstreams.get(wsId)
+  const { state, config } = requireTaskGraphView(workstream, stageId)
+  const graph = state.taskGraph
+  const criteria = (graph?.tasks ?? [])
+    .filter((task) => checkpoint.covers.includes(task.id))
+    .map(
+      (task) =>
+        `${task.id} ${task.title}\n${task.contract}\nAcceptance:\n${task.acceptance.map((c) => `- ${c}`).join('\n')}`
+    )
+    .join('\n\n')
+  const index = graph?.checkpoints.findIndex((entry) => entry.id === checkpoint.id) ?? -1
+  await startLensRound(ctx, {
+    wsId,
+    stageId,
+    lenses: config.checkpoints.lenses,
+    round: index === -1 ? 1 : index + 1,
+    mode: 'full',
+    rangeBase: checkpoint.base,
+    rangeHead: checkpoint.head,
+    depth: 'standard',
+    criteria,
+    owner: 'checkpoint',
+    checkpointId: checkpoint.id,
+    member: target.member,
+    memberPath: target.path,
+    persist: (draftState, record) => {
+      const stored = draftState.taskGraph?.checkpoints.find((entry) => entry.id === checkpoint.id)
+      if (!stored || stored.round !== null) {
+        throw taskGraphError('checkpoint_not_open', `Checkpoint "${checkpoint.id}" has a round.`)
+      }
+      stored.round = record
+      stored.status = 'reviewing'
+    }
+  })
+}
 
 /**
  * Opens a checkpoint over a window of merged subjects: records it, holds the merge of their
@@ -43,7 +91,7 @@ export async function openCheckpoint(
   window: CheckpointWindow
 ): Promise<void> {
   const { workstream } = ctx.deps.workstreams.get(wsId)
-  const { run, state, config } = requireTaskGraphView(workstream, stageId)
+  const { run, state } = requireTaskGraphView(workstream, stageId)
   const graph = state.taskGraph
   const target = (await resolveMemberTargets(ctx, workstream)).get(window.memberKey)
   if (!graph || target?.kind !== 'git') {
@@ -54,7 +102,6 @@ export async function openCheckpoint(
     )
   }
   const id = `cp${graph.checkpoints.length + 1}`
-  const round = graph.checkpoints.length + 1
   const holds = graph.tasks
     .filter((task) => task.dependsOn.some((dep) => window.covers.includes(dep)))
     .filter((task) => {
@@ -62,13 +109,6 @@ export async function openCheckpoint(
       return status !== undefined && status !== 'merged' && status !== 'dropped'
     })
     .map((task) => task.id)
-  const criteria = window.covers
-    .flatMap((coverId) => graph.tasks.filter((task) => task.id === coverId))
-    .map(
-      (task) =>
-        `${task.id} ${task.title}\n${task.contract}\nAcceptance:\n${task.acceptance.map((c) => `- ${c}`).join('\n')}`
-    )
-    .join('\n\n')
 
   await ctx.deps.workstreams.mutate(wsId, (draft) => {
     const draftGraph = requireDraftGraph(draft, run.id, stageId)
@@ -86,28 +126,13 @@ export async function openCheckpoint(
     }
   })
   try {
-    await startLensRound(ctx, {
+    await startCheckpointRound(
+      ctx,
       wsId,
       stageId,
-      lenses: config.checkpoints.lenses,
-      round,
-      mode: 'full',
-      rangeBase: window.base,
-      rangeHead: window.head,
-      depth: 'standard',
-      criteria,
-      owner: 'checkpoint',
-      checkpointId: id,
-      member: target.member,
-      memberPath: target.path,
-      persist: (draftState, record) => {
-        const checkpoint = draftState.taskGraph?.checkpoints.find((entry) => entry.id === id)
-        if (checkpoint) {
-          checkpoint.round = record
-          checkpoint.status = 'reviewing'
-        }
-      }
-    })
+      { id, base: window.base, head: window.head, covers: window.covers },
+      target
+    )
   } catch (error) {
     await ctx.deps.workstreams.mutate(wsId, (draft) => {
       const draftGraph = requireDraftGraph(draft, run.id, stageId)
@@ -276,47 +301,111 @@ export async function closeCheckpoint(
   )
 }
 
+function acceptedFindingIds(view: PassView, round: RoundRecord): string[] {
+  const findingIds = new Set(
+    Object.values(round.lenses).flatMap(
+      (lens) => lens.report?.findings.map((finding) => finding.id) ?? []
+    )
+  )
+  return (view.workstream.rulingsLedger ?? [])
+    .filter((entry) => findingIds.has(entry.finding.id) && needsFixPacket(entry))
+    .map((entry) => entry.finding.id)
+}
+
+function coveredBy(round: RoundRecord, keep: (status: string) => boolean): Set<string> {
+  return new Set(
+    round.fixPackets
+      .filter((packet) => keep(packet.record.status))
+      .flatMap((packet) => packet.findingIds)
+  )
+}
+
+const isMerged = (status: string): boolean => status === 'merged'
+const isDead = (status: string): boolean => DEAD_PACKET_STATUSES.has(status)
+
+/** Accepted findings whose every fix packet ended without merging, so a new packet must cover them. */
+function findingsWithoutLivePacket(view: PassView, round: RoundRecord): string[] {
+  const merged = coveredBy(round, isMerged)
+  const dead = coveredBy(round, isDead)
+  const live = coveredBy(round, (status) => !isMerged(status) && !isDead(status))
+  return acceptedFindingIds(view, round).filter(
+    (id) => dead.has(id) && !merged.has(id) && !live.has(id)
+  )
+}
+
 function closable(env: PassEnv, checkpoint: CheckpointRecord): boolean {
   const view = readPassView(env)
   const round = checkpoint.round
   if (!view || !round) {
     return false
   }
-  const reported = Object.values(round.lenses).every((lens) => lens.status === 'reported')
-  const findingIds = new Set(
-    Object.values(round.lenses).flatMap(
-      (lens) => lens.report?.findings.map((finding) => finding.id) ?? []
-    )
-  )
-  if (!reported) {
+  if (!Object.values(round.lenses).every((lens) => lens.status === 'reported')) {
     return false
   }
-  const accepted = (view.workstream.rulingsLedger ?? []).filter(
-    (entry) => findingIds.has(entry.finding.id) && needsFixPacket(entry)
-  )
-  const packeted = new Set(round.fixPackets.flatMap((packet) => packet.findingIds))
+  const merged = coveredBy(round, isMerged)
   const memberKey = view.graph.tasks.find((task) => task.id === checkpoint.covers[0])?.memberKey
+  const hasFindings = Object.values(round.lenses).some(
+    (lens) => (lens.report?.findings.length ?? 0) > 0
+  )
   return (
-    (findingIds.size === 0 || round.rulingsComplete) &&
-    accepted.every((entry) => packeted.has(entry.finding.id)) &&
-    round.fixPackets.every((packet) => TERMINAL_PACKET_STATUSES.has(packet.record.status)) &&
+    (!hasFindings || round.rulingsComplete) &&
+    acceptedFindingIds(view, round).every((id) => merged.has(id)) &&
+    round.fixPackets.every(
+      (packet) => isMerged(packet.record.status) || isDead(packet.record.status)
+    ) &&
     (memberKey === undefined || memberSettled(view.graph, memberKey))
   )
 }
 
-/** Syncs each open checkpoint's status with its round, and closes those that have nothing left. */
+/** Restarts the lens round of a checkpoint that was stored but never got one, for example after a crash. */
+async function resumeRoundlessCheckpoint(
+  env: PassEnv,
+  checkpoint: CheckpointRecord
+): Promise<void> {
+  const view = readPassView(env)
+  const memberKey = view?.graph.tasks.find((task) => task.id === checkpoint.covers[0])?.memberKey
+  const target = memberKey === undefined ? undefined : env.targets.get(memberKey)
+  if (target?.kind !== 'git') {
+    return
+  }
+  try {
+    await startCheckpointRound(env.ctx, env.wsId, env.stageId, checkpoint, target)
+  } catch (error) {
+    emitSignal(
+      env.ctx,
+      env.wsId,
+      'stage-session-launch-failed',
+      `${env.stageId}:${checkpoint.id}:round:${env.ctx.now()}`,
+      `Could not start the lens round of checkpoint ${checkpoint.id}: ${error instanceof Error ? error.message : String(error)}`,
+      false
+    )
+  }
+}
+
+/**
+ * Syncs each open checkpoint's status with its round, and closes those whose accepted findings are
+ * all covered by merged fix packets. A checkpoint whose packet stopped stays 'blocked', holds
+ * included, and wakes the orchestrator with 'stage-task-stopped' so it can cover the finding again.
+ */
 export async function advanceCheckpoints(env: PassEnv): Promise<void> {
   const first = readPassView(env)
   if (!first) {
     return
   }
   for (const { id } of openCheckpoints(first.graph)) {
-    const checkpoint = readPassView(env)?.graph.checkpoints.find((entry) => entry.id === id)
+    const view = readPassView(env)
+    const checkpoint = view?.graph.checkpoints.find((entry) => entry.id === id)
     const round = checkpoint?.round
-    if (!checkpoint || !round) {
+    if (!view || !checkpoint) {
       continue
     }
-    const blocked = Object.values(round.lenses).some((lens) => lens.status === 'blocked')
+    if (!round) {
+      await resumeRoundlessCheckpoint(env, checkpoint)
+      continue
+    }
+    const lensBlocked = Object.values(round.lenses).some((lens) => lens.status === 'blocked')
+    const stranded = findingsWithoutLivePacket(view, round)
+    const blocked = lensBlocked || stranded.length > 0
     const status = blocked ? 'blocked' : round.rulingsComplete ? 'fixing' : 'reviewing'
     if (status !== checkpoint.status) {
       await env.ctx.deps.workstreams.mutate(env.wsId, (draft) => {
@@ -327,6 +416,16 @@ export async function advanceCheckpoints(env: PassEnv): Promise<void> {
           current.status = status
         }
       })
+      if (stranded.length > 0) {
+        emitSignal(
+          env.ctx,
+          env.wsId,
+          'stage-task-stopped',
+          `${env.stageId}:${id}:stranded:${stranded.join(',')}`,
+          `Checkpoint ${id} is blocked: no merged or live fix packet covers ${stranded.join(', ')}`,
+          false
+        )
+      }
     }
     if (!blocked && closable(env, checkpoint)) {
       await closeCheckpoint(env.ctx, env.wsId, env.stageId, id, env.worker, env.engine)
