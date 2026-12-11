@@ -1,4 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { normalizeHookPayload } from '../../shared/agent-hook-listener'
+import { createHookListenerState } from '../../shared/agent-hook-listener/listener-state'
+import { PANE_KEY } from '../../shared/agent-hook-listener-test-harness'
 
 import {
   createAgentStatusExtensionHarness,
@@ -56,6 +59,30 @@ describe('Pi compaction after a finished reply', () => {
       hook_event_name: 'agent_end',
       turn_completed_at: start?.turn_completed_at
     })
+  })
+
+  it('reports an aborted reply as interrupted when settled, without tainting the next turn', async () => {
+    const harness = createAgentStatusExtensionHarness({ kind: 'pi' })
+    const listener = createHookListenerState()
+    function latestStatus() {
+      const payload = JSON.parse(String(harness.fetchMock.mock.calls.at(-1)?.[1]?.body)).payload
+      return normalizeHookPayload(
+        listener,
+        'pi',
+        { paneKey: PANE_KEY, tabId: 'tab-1', worktreeId: 'wt', env: 'production', payload },
+        'production'
+      )?.payload
+    }
+    await step(harness, 'agent_start')
+    await step(harness, 'agent_end', reply('aborted'), busy)
+    await step(harness, 'agent_settled', undefined, idle)
+    expect(latestStatus()).toMatchObject({ state: 'done', interrupted: true })
+
+    await step(harness, 'agent_start')
+    await step(harness, 'agent_end', reply('stop'), busy)
+    await step(harness, 'agent_settled', undefined, idle)
+    expect(latestStatus()?.interrupted).toBeUndefined()
+    expect(latestStatus()?.turnCompletedAt).toEqual(expect.any(Number))
   })
 
   it.each([
