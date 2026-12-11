@@ -39,7 +39,7 @@ const runtimesWatchingAutoReleaseSetting = new WeakSet<object>()
 
 export abstract class QuirkyRuntimeWithAutomationOperations extends QuirkyRuntimeWithPtyForegroundProcessReads {
   abstract notifyAutomationsChanged(payload?: AutomationsChangedPayload): void
-  abstract ensureOrchestrationFederationRelay(runId?: string): void
+  abstract ensureOrchestrationFederationRelay(runId?: string, rearm?: boolean): void
   protected abstract scheduleRestoredMessageRepoints(): void
   protected abstract getResolvedWorktreeMap(): Promise<Map<string, ResolvedWorktree>>
   protected abstract getLeafKey(tabId: string, leafId: string): string
@@ -215,7 +215,7 @@ export abstract class QuirkyRuntimeWithAutomationOperations extends QuirkyRuntim
   setOrchestrationDb(db: OrchestrationDb): void {
     this.orchestrationDbMaintenance?.stop()
     this.orchestrationDbMaintenance = undefined
-    this.orchestrationFederation.resetForDatabaseChange()
+    this.orchestrationFederation.stopRelay()
     this.mailPointerRepointScheduler.clear()
     this._orchestrationDb = db
     this.bindMailHandBack(db)

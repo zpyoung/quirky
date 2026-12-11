@@ -55,8 +55,12 @@ export abstract class QuirkyRuntimeWithGetRuntimeId extends QuirkyRuntimeWithHas
     return this.orchestrationFederation.syncDispatchAfterCurrent(dispatchId)
   }
 
-  ensureOrchestrationFederationRelay(runId?: string): void {
-    this.orchestrationFederation.ensureRelay(runId)
+  ensureOrchestrationFederationRelay(runId?: string, rearm?: boolean): void {
+    this.orchestrationFederation.ensureRelay(runId, rearm)
+  }
+
+  noteOrchestrationEnvironmentVerified(environmentId: string): void {
+    this.orchestrationFederation.environmentVerified(environmentId)
   }
 
   stopOrchestrationFederationRelay(): void {

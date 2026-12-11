@@ -23,6 +23,7 @@ describe('terminal federation acknowledgment recovery', () => {
       .mockResolvedValue(undefined)
     runtime.setOrchestrationDb({
       listActiveFederatedDispatches: () => [],
+      getFederatedDispatch: () => undefined,
       findNextTerminalFederatedDispatchPendingAcknowledgment: (afterRowId: number) =>
         candidates.find((candidate) => candidate.rowId > afterRowId)
     } as never)
@@ -58,6 +59,7 @@ describe('terminal federation acknowledgment recovery', () => {
       .mockRejectedValue(new Error('worker unavailable'))
     runtime.setOrchestrationDb({
       listActiveFederatedDispatches: () => [],
+      getFederatedDispatch: () => undefined,
       findNextTerminalFederatedDispatchPendingAcknowledgment: (afterRowId: number) =>
         candidates.find((candidate) => candidate.rowId > afterRowId)
     } as never)
@@ -86,6 +88,7 @@ describe('terminal federation acknowledgment recovery', () => {
     const sync = vi.spyOn(runtime, 'syncOrchestrationFederatedDispatch').mockReturnValue(blocked)
     runtime.setOrchestrationDb({
       listActiveFederatedDispatches: () => [],
+      getFederatedDispatch: () => undefined,
       findNextTerminalFederatedDispatchPendingAcknowledgment: () => ({
         dispatchId: 'dispatch_1',
         rowId: 1

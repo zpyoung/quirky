@@ -23,6 +23,8 @@ import { getDaemonProvider } from '../daemon/daemon-provider-state'
 import type { TerminalSideEffectBatch } from '../../shared/terminal-side-effect-facts'
 import { resolveTuiAgentLaunchEnv } from '../../shared/tui-agent-launch-defaults'
 import { createOrchestrationEnvironmentTransport } from '../ipc/runtime-environments/orchestration-environment-transport'
+import { onRuntimeEnvironmentStatusPublished } from '../ipc/runtime-environments/runtime-environment-status-owner'
+import { trackRuntimeEnvironmentVerifiedTransitions } from '../ipc/runtime-environments/runtime-environment-verified-transitions'
 import { mainProcessState as state } from './main-process-state'
 import { forwardRuntimeAskEventsToRenderer } from '../fork-ask-question-tool/ask-ipc-forward'
 import { startHeimdall } from '../fork-heimdall/registration'
@@ -136,6 +138,12 @@ export function initializeMainProcessRuntime(): QuirkyRuntimeService {
     recordDurableCrashBreadcrumb('agent_state_rules_active', rules)
   )
   state.runtime = runtime
+  const unsubscribeFederationStatus = onRuntimeEnvironmentStatusPublished(
+    trackRuntimeEnvironmentVerifiedTransitions((environmentId) =>
+      runtime.noteOrchestrationEnvironmentVerified(environmentId)
+    )
+  )
+  app.once('will-quit', unsubscribeFederationStatus)
   runtime.attachAgentStatusStore(agentHookServer)
   agentHookServer.subscribeEnrichedStatus((enriched) =>
     recordObservedAgentStatusPaneIdentity(observedPaneIdentities, enriched, runtime)

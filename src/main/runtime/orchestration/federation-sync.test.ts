@@ -663,6 +663,26 @@ describe('federation relay acknowledgments', () => {
     ).toHaveLength(2)
   })
 
+  it('does not persist an acknowledgment returned after the relay has stopped', async () => {
+    const {
+      runtime,
+      blockAck,
+      restartRemote,
+      getPersistedRemoteRuntimeEpoch,
+      getAcknowledgedSequence
+    } = createIdleSyncHarness()
+    const oldEpoch = getPersistedRemoteRuntimeEpoch()
+    restartRemote()
+    const gate = blockAck()
+    const previous = runtime.syncOrchestrationFederatedDispatch('dispatch_remote')
+    await gate.reached
+    runtime.stopOrchestrationFederationRelay()
+    gate.release()
+    await previous
+    expect(getAcknowledgedSequence()).toBe(0)
+    expect(getPersistedRemoteRuntimeEpoch()).toBe(oldEpoch)
+  })
+
   it('releases the checkpoint once a dispatch is no longer relay eligible', async () => {
     const { runtime, settleDispatch } = createIdleSyncHarness()
     const identity: FederationAckIdentity = {

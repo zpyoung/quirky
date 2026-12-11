@@ -1,6 +1,7 @@
 import { getAppEnvironment } from '../../../shared/app-environment'
 import { getPreferredPairedRuntimeConnection } from '../../../shared/runtime-environments'
 import { resolveEnvironment } from '../../../shared/runtime-environment-store'
+import { readEnvironmentStoreRecords } from '../../../shared/runtime-environment-store-records'
 import {
   fingerprintOrchestrationPeer,
   type OrchestrationEnvironmentTransport
@@ -20,6 +21,13 @@ export function createOrchestrationEnvironmentTransport(): OrchestrationEnvironm
         peerFingerprint: fingerprintOrchestrationPeer(connection.hostPublicKeyB64),
         pairingRevision: environment.pairingRevision ?? environment.createdAt
       }
+    },
+    hasEnvironment: (id) => {
+      const records = readEnvironmentStoreRecords(registryRoot())
+      return (
+        records.environments.some((record) => record.id === id) ||
+        records.unreadable.some((record) => record.id === undefined || record.id === id)
+      )
     },
     // Loaded on first dial: the routing graph is large and most hosts never place remote workers.
     call: async (selector, method, params, timeoutMs, envelope, expectedPairingRevision) =>

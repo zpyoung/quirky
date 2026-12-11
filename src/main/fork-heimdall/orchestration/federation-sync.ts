@@ -86,6 +86,9 @@ async function syncFederatedDispatchPages(
     federated,
     currentServer.pairingRevision
   )
+  if (!isCurrent()) {
+    return { imported: 0, acknowledgedThrough: federated.to_home_imported_sequence }
+  }
   const supportsLifecycleSettlement =
     federated.protocol_version >= ORCHESTRATION_FEDERATION_LIFECYCLE_SETTLEMENT_PROTOCOL_VERSION &&
     capability?.supported === true
@@ -107,6 +110,9 @@ async function syncFederatedDispatchPages(
     undefined,
     { expectedEnvironmentPairingRevision: currentServer.pairingRevision }
   )
+  if (!isCurrent()) {
+    return { imported: 0, acknowledgedThrough: federated.to_home_imported_sequence }
+  }
   const parsedPull = PulledRelayPage.safeParse(pulledResponse)
   if (!parsedPull.success) {
     throw new OrchestrationError(
@@ -117,9 +123,6 @@ async function syncFederatedDispatchPages(
   const pulled = parsedPull.data
   const supportsCorrectiveResend =
     supportsLifecycleSettlement && capability?.runtimeEpoch === pulled.runtimeEpoch
-  if (!isCurrent()) {
-    return { imported: 0, acknowledgedThrough: federated.to_home_imported_sequence }
-  }
   let cursor =
     shouldReplayUnacknowledged && pulled.items.length > 0
       ? pulled.items[0].sequence - 1
@@ -153,6 +156,9 @@ async function syncFederatedDispatchPages(
       lifecycle: parsedLifecycle,
       supportsCorrectiveResend
     })
+    if (!isCurrent()) {
+      return { imported, acknowledgedThrough: cursor }
+    }
     if (
       lifecycle.kind === 'terminal_rejection' &&
       federated.protocol_version >=
@@ -250,6 +256,9 @@ async function syncFederatedDispatchPages(
       { orchestrationRequestId: `relay_ack_${dispatchId}_${cursor}` },
       { expectedEnvironmentPairingRevision: currentServer.pairingRevision }
     )) as { acknowledgedThrough: number }
+    if (!isCurrent()) {
+      return { imported, acknowledgedThrough: cursor }
+    }
     const keepRelayEligible =
       pulled.items.length === FEDERATION_PULL_PAGE_SIZE && remainingPages === 1
     const locallyAcknowledgedThrough = keepRelayEligible
@@ -286,6 +295,9 @@ async function syncFederatedDispatchPages(
       },
       { expectedEnvironmentPairingRevision: currentServer.pairingRevision }
     )) as { acknowledgedThrough: number }
+    if (!isCurrent()) {
+      return { imported, acknowledgedThrough: cursor }
+    }
     db.acknowledgeFederationRelay({
       dispatchId,
       direction: 'to_worker',

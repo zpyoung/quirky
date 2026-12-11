@@ -19,6 +19,7 @@ export type OrchestrationEnvironmentCallOptions = {
 
 export type OrchestrationEnvironmentTransport = {
   resolve(selector: string): OrchestrationWorkerServer
+  hasEnvironment?: (environmentId: string) => boolean
   call(
     selector: string,
     method: string,

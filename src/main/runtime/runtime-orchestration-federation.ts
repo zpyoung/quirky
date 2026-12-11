@@ -21,37 +21,31 @@ import {
 import { syncFederatedDispatch } from '../fork-heimdall/orchestration/federation-sync'
 import type { OrchestrationDb } from './orchestration/db'
 import type { FederationRuntime } from './orchestration/federation-runtime'
+import { FederationRelayScheduler } from './orchestration/federation-relay-scheduler'
+import { FederationAcknowledgmentRecovery } from './orchestration/federation-acknowledgment-recovery'
 
 export class RuntimeOrchestrationFederation {
-  private readonly timers = new Map<string, ReturnType<typeof setInterval>>()
   private readonly syncs = new Map<string, { db: OrchestrationDb; promise: Promise<void> }>()
   private readonly warnings = new Set<string>()
-  private terminalRecoveryTimer: ReturnType<typeof setTimeout> | null = null
-  private terminalRecoveryInFlight: Promise<void> | null = null
-  private terminalRecoveryRowId = 0
   private relayGeneration = 0
+  private readonly relay = new FederationRelayScheduler((dispatchId, environmentId) =>
+    this.runRelay(dispatchId, environmentId)
+  )
+  private readonly terminalRecovery = new FederationAcknowledgmentRecovery({
+    findNextAfter: (cursor) =>
+      this.runtime
+        .getOrchestrationDb()
+        .findNextTerminalFederatedDispatchPendingAcknowledgment(cursor),
+    sync: (dispatchId) => this.runtime.syncOrchestrationFederatedDispatch(dispatchId),
+    acknowledgedThrough: (dispatchId) =>
+      this.runtime.getOrchestrationDb().getFederatedDispatch(dispatchId)
+        ?.to_home_acknowledged_sequence ?? null
+  })
 
   constructor(
     private readonly runtime: FederationRuntime,
     private readonly transport: OrchestrationEnvironmentTransport | null
   ) {}
-
-  resetForDatabaseChange(): void {
-    this.relayGeneration += 1
-    for (const timer of this.timers.values()) {
-      clearInterval(timer)
-    }
-    this.timers.clear()
-    if (this.terminalRecoveryTimer) {
-      clearTimeout(this.terminalRecoveryTimer)
-    }
-    this.terminalRecoveryTimer = null
-    this.terminalRecoveryInFlight = null
-    this.terminalRecoveryRowId = 0
-    clearFederationAckCheckpoints(this.runtime)
-    this.syncs.clear()
-    this.warnings.clear()
-  }
 
   resolveWorkerServer(selector: string): OrchestrationWorkerServer {
     if (!this.transport) {
@@ -132,10 +126,14 @@ export class RuntimeOrchestrationFederation {
     if (current?.db === db) {
       return current.promise
     }
-    const sync = syncFederatedDispatch(this.runtime, dispatchId)
+    const generation = this.relayGeneration
+    const isCurrent = (): boolean =>
+      generation === this.relayGeneration && this.runtime.getOrchestrationDb() === db
+    const sync = syncFederatedDispatch(this.runtime, dispatchId, isCurrent)
       .then(() => {
         if (this.syncs.get(dispatchId)?.promise === sync) {
           this.warnings.delete(dispatchId)
+          this.relay.noteSynced(dispatchId)
         }
       })
       .catch((error: unknown) => {
@@ -167,91 +165,51 @@ export class RuntimeOrchestrationFederation {
     await this.syncDispatch(dispatchId)
   }
 
-  ensureRelay(runId?: string): void {
+  ensureRelay(runId?: string, rearm = false): void {
     if (!this.transport) {
       return
     }
     for (const dispatch of this.runtime.getOrchestrationDb().listActiveFederatedDispatches(runId)) {
-      if (this.timers.has(dispatch.dispatch_id)) {
-        continue
-      }
-      const tick = () => {
-        const db = this.runtime.getOrchestrationDb()
-        if (!db.isFederatedDispatchRelayEligible(dispatch.dispatch_id)) {
-          const activeTimer = this.timers.get(dispatch.dispatch_id)
-          if (activeTimer) {
-            clearInterval(activeTimer)
-          }
-          this.timers.delete(dispatch.dispatch_id)
-          this.warnings.delete(dispatch.dispatch_id)
-          return
-        }
-        void this.syncDispatch(dispatch.dispatch_id).catch(() => undefined)
-      }
-      const timer = setInterval(tick, 1_000)
-      timer.unref?.()
-      this.timers.set(dispatch.dispatch_id, timer)
-      tick()
+      this.relay.ensure(dispatch.dispatch_id, dispatch.environment_id, rearm)
     }
-    this.ensureTerminalHistoryRecovery()
+    this.terminalRecovery.ensure()
   }
 
-  private ensureTerminalHistoryRecovery(): void {
-    if (this.terminalRecoveryTimer || this.terminalRecoveryInFlight) {
-      return
-    }
-    const generation = this.relayGeneration
-    const recovery = this.recoverNextTerminalHistoryAcknowledgment(generation).catch((error) => {
-      console.warn('[orchestration] terminal federation acknowledgment recovery failed', error)
-    })
-    this.terminalRecoveryInFlight = recovery
-    void recovery.finally(() => {
-      if (this.terminalRecoveryInFlight === recovery) {
-        this.terminalRecoveryInFlight = null
-      }
-    })
+  environmentVerified(environmentId: string): void {
+    this.relay.environmentVerified(environmentId)
   }
 
-  private async recoverNextTerminalHistoryAcknowledgment(generation: number): Promise<void> {
+  private async runRelay(
+    dispatchId: string,
+    environmentId: string
+  ): Promise<'synced' | 'failed' | 'ended'> {
     const db = this.runtime.getOrchestrationDb()
-    let historical = db.findNextTerminalFederatedDispatchPendingAcknowledgment(
-      this.terminalRecoveryRowId
-    )
-    if (!historical && this.terminalRecoveryRowId > 0) {
-      this.terminalRecoveryRowId = 0
-      historical = db.findNextTerminalFederatedDispatchPendingAcknowledgment(0)
+    const generation = this.relayGeneration
+    if (!db.isFederatedDispatchRelayEligible(dispatchId)) {
+      this.warnings.delete(dispatchId)
+      return 'ended'
     }
-    if (!historical) {
-      return
+    try {
+      await this.syncDispatch(dispatchId)
+      return 'synced'
+    } catch {
+      if (generation !== this.relayGeneration) {
+        return 'ended'
+      }
+      if (this.transport?.hasEnvironment?.(environmentId) === false) {
+        this.warnings.delete(dispatchId)
+        return 'ended'
+      }
+      return 'failed'
     }
-    this.terminalRecoveryRowId = historical.rowId
-    await this.runtime
-      .syncOrchestrationFederatedDispatch(historical.dispatchId)
-      .catch(() => undefined)
-    if (generation !== this.relayGeneration) {
-      return
-    }
-    this.terminalRecoveryTimer = setTimeout(() => {
-      this.terminalRecoveryTimer = null
-      this.ensureTerminalHistoryRecovery()
-    }, 1_000)
-    this.terminalRecoveryTimer.unref?.()
   }
 
   stopRelay(): void {
     this.relayGeneration += 1
-    for (const timer of this.timers.values()) {
-      clearInterval(timer)
-    }
-    this.timers.clear()
+    this.relay.reset()
+    this.terminalRecovery.reset()
     this.warnings.clear()
     this.syncs.clear()
-    if (this.terminalRecoveryTimer) {
-      clearTimeout(this.terminalRecoveryTimer)
-    }
-    this.terminalRecoveryTimer = null
-    this.terminalRecoveryInFlight = null
-    this.terminalRecoveryRowId = 0
     clearFederationAckCheckpoints(this.runtime)
   }
 }

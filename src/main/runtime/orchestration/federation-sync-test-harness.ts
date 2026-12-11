@@ -82,6 +82,7 @@ export function createIdleSyncHarness(initialSequence = 2, protocolVersion?: 1 |
       remoteRuntimeEpoch = 'remote_epoch_2'
     },
     getPersistedRemoteRuntimeEpoch: () => federated.remote_runtime_epoch,
+    getAcknowledgedSequence: () => federated.to_home_acknowledged_sequence,
     settleDispatch: () => {
       relayEligible = false
     },
