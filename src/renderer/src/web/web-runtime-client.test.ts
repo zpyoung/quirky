@@ -136,6 +136,67 @@ describe('WebRuntimeClient', () => {
     await expect(call).rejects.toThrow('Remote Quirky runtime connection closed.')
   })
 
+  it.each([
+    ['e2ee_v2_required', 'protocol_version_mismatch', 'incompatible', /Reload this page/],
+    ['unauthorized', 'unauthorized', 'access-revoked', /Pair this client again/]
+  ])(
+    'blocks status on the pinned host’s sealed %s verdict',
+    async (verdict, code, reason, copy) => {
+      vi.useFakeTimers()
+      const host = generateKeyPair()
+      const publicKeyB64 = publicKeyToBase64(host.publicKey)
+      latchWebHostToE2EEV2(publicKeyB64)
+      const publish = vi.fn()
+      const verified = vi.fn()
+      const client = new WebRuntimeClient(
+        pairedRuntimeConnectionFromOffer({
+          v: 2,
+          endpoint: 'ws://127.0.0.1:6768',
+          deviceToken: 'token',
+          publicKeyB64
+        }),
+        { status: { environmentId: 'test-owner', pairingRevision: 1, publish, verified } }
+      )
+      try {
+        const status = client.call('status.get')
+        const first = fakeSockets[0]!
+        first.readyState = FakeWebSocket.OPEN
+        first.onopen?.()
+        expect(JSON.parse(String(first.send.mock.calls[0]?.[0]))).toMatchObject({ v: 2 })
+        first.onclose?.({ code: 4001 })
+        await vi.advanceTimersByTimeAsync(1_000)
+
+        const check = fakeSockets[1]!
+        check.readyState = FakeWebSocket.OPEN
+        check.onopen?.()
+        const { publicKeyB64: clientKey } = JSON.parse(String(check.send.mock.calls[0]?.[0]))
+        const sharedKey = deriveSharedKey(host.secretKey, Buffer.from(clientKey, 'base64'))
+        check.onmessage?.({ data: JSON.stringify({ type: 'e2ee_ready' }) })
+        await vi.waitFor(() => expect(check.send).toHaveBeenCalledTimes(2))
+        check.onmessage?.({
+          data: encrypt(JSON.stringify({ type: 'e2ee_error', error: { code: verdict } }), sharedKey)
+        })
+        await expect(status).resolves.toMatchObject({ ok: false, error: { code, message: copy } })
+        check.onclose?.({ code: 4001 })
+        await expect(client.call('status.get')).resolves.toMatchObject({
+          ok: false,
+          error: { code, message: copy }
+        })
+        expect(publish).toHaveBeenLastCalledWith(
+          expect.objectContaining({ verification: 'blocked', blockedReason: reason })
+        )
+        expect(verified).not.toHaveBeenCalled()
+        expect(isWebHostLatchedToE2EEV2(publicKeyB64)).toBe(true)
+        await vi.advanceTimersByTimeAsync(20_000)
+        expect(fakeSockets).toHaveLength(2)
+        expect(check.send).toHaveBeenCalledTimes(2)
+      } finally {
+        client.close()
+        vi.useRealTimers()
+      }
+    }
+  )
+
   it('closes child subscription clients when the owning client closes', () => {
     const client = new WebRuntimeClient(
       pairedRuntimeConnectionFromOffer({
