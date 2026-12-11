@@ -122,7 +122,10 @@ function pressButton(renderer: ReactTestRenderer, label: string): void {
   })
 }
 
-async function openPaneOverTheBridge(hostCapabilities: string[] = []) {
+async function openPaneOverTheBridge(
+  hostCapabilities: string[] = [],
+  dialogProtocol = 'desktop-legacy'
+) {
   const rpc = createFakeRpcClient()
   const pair = createBridgePortPair({ rpc, routeGrants: ['screencastBinary'] })
   await pair.flush()
@@ -171,6 +174,10 @@ async function openPaneOverTheBridge(hostCapabilities: string[] = []) {
   if (!stream) {
     throw new Error('the pane did not subscribe to browser.screencast through the bridge')
   }
+  await act(async () => {
+    stream.emit({ type: 'ready', subscriptionId: 'current-stream', dialogProtocol })
+    await pair.flush()
+  })
   const page = createBlockedPage((event) => {
     stream.emit(event)
   })
@@ -195,6 +202,51 @@ async function openPaneOverTheBridge(hostCapabilities: string[] = []) {
 }
 
 describe('the pane keeps its dialog card until the page is unblocked', () => {
+  it('ignores unscoped and stale native dialog events and replies to the exact request', async () => {
+    const pane = await openPaneOverTheBridge([], 'offscreen-v1')
+    const receipt = { subscriptionId: 'current-stream', requestId: 'exact-native-request' }
+    try {
+      await act(async () => {
+        pane.stream.emit({ type: 'dialog', dialogType: 'confirm', message: 'Unscoped' })
+        pane.stream.emit({
+          type: 'dialog',
+          dialogType: 'confirm',
+          message: 'Wrong stream',
+          receipt: { ...receipt, subscriptionId: 'retired-stream' }
+        })
+        pane.stream.emit({
+          type: 'dialog',
+          dialogType: 'confirm',
+          message: 'Current dialog',
+          receipt
+        })
+        pane.stream.emit({
+          type: 'dialogClosed',
+          receipt: { ...receipt, requestId: 'old-request' }
+        })
+        await pane.flush()
+      })
+      expect(cardMessages(pane.renderer)).toContain('Current dialog')
+      expect(cardMessages(pane.renderer)).not.toContain('Unscoped')
+      expect(cardMessages(pane.renderer)).not.toContain('Wrong stream')
+      pressButton(pane.renderer, 'OK')
+      await pane.flush()
+      const request = pane.rpc.requests.at(-1)
+      expect(request?.args.slice(0, 2)).toEqual([
+        'browser.pagePromptAnswer',
+        { ...receipt, answer: { accept: true, promptText: '' } }
+      ])
+      await act(async () => {
+        request?.resolve(rpcSuccess('req-1', { result: 'answered' }))
+        pane.stream.emit({ type: 'dialogClosed', receipt })
+        await pane.flush()
+      })
+      expect(cardMessages(pane.renderer)).not.toContain('Current dialog')
+    } finally {
+      act(() => pane.renderer.unmount())
+    }
+  })
+
   it('answers a streamed permission prompt by request ID', async () => {
     const pane = await openPaneOverTheBridge([BROWSER_STREAMED_PAGE_PROMPTS_RUNTIME_CAPABILITY])
     try {

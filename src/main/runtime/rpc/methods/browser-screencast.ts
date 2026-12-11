@@ -2,6 +2,7 @@ import { defineMethod, defineStreamingMethod } from '../core'
 import { Screencast } from '../../../../shared/rpc-contract/browser-params'
 import { BrowserError } from '../../../browser/browser-error'
 import { respondToStreamedBrowserPagePrompt } from '../../../browser/browser-page-prompts'
+import { answerScopedBrowserJavaScriptDialog } from '../../../browser/browser-javascript-dialogs'
 import { BROWSER_UNAVAILABLE_ERROR_CODE } from '../../../../shared/runtime-types'
 import { runtimeBrowserCommandsFactoryIsAvailable } from '../../runtime-browser-commands-factory'
 import { acknowledgeBrowserScreencastFrame } from '../../browser/browser-screencast-frame-credit'
@@ -55,12 +56,23 @@ export const BROWSER_SCREENCAST_METHODS = [
     name: 'browser.pagePromptAnswer',
     permission: 'workspace',
     params: PagePromptAnswer,
-    handler: async (params, { pairedDeviceId, clientKind }) => ({
-      result: await respondToStreamedBrowserPagePrompt(
-        clientKind === 'runtime' || clientKind === 'mobile' ? pairedDeviceId : undefined,
-        params
-      )
-    })
+    handler: async (params, { pairedDeviceId, clientKind }) => {
+      const deviceId =
+        clientKind === 'runtime' || clientKind === 'mobile' ? pairedDeviceId : undefined
+      const { subscriptionId, requestId, answer } = params
+      if (subscriptionId !== undefined) {
+        return {
+          result: answerScopedBrowserJavaScriptDialog(
+            deviceId,
+            { subscriptionId, requestId },
+            answer
+          )
+            ? ('answered' as const)
+            : ('rejected' as const)
+        }
+      }
+      return { result: await respondToStreamedBrowserPagePrompt(deviceId, params) }
+    }
   }),
   defineMethod({
     name: 'browser.screencast.reclaimForDesktop',

@@ -107,7 +107,7 @@ function redactPairingMaterial(value: string): string {
 }
 
 export async function readPairingOffer(
-  app: ElectronApplication
+  app: Pick<ElectronApplication, 'process'>
 ): Promise<RuntimeDesktopPairingOffer> {
   const offer = await readServeReadiness(app, { requirePairingOffer: true })
   if (!offer) {
@@ -117,7 +117,7 @@ export async function readPairingOffer(
 }
 
 export async function readServeReadiness(
-  app: ElectronApplication,
+  app: Pick<ElectronApplication, 'process'>,
   options: { requirePairingOffer: boolean }
 ): Promise<RuntimeDesktopPairingOffer | null> {
   const child = app.process()

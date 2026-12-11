@@ -2,6 +2,7 @@ import type { BrowserScreencastResult } from '../../../shared/runtime-types'
 import { BrowserError } from '../../browser/browser-error'
 import { randomUUID } from 'node:crypto'
 import { startBrowserScreencast } from '../../browser/browser-screencast-stream'
+import { isOffscreenBrowserGuest } from '../../browser/offscreen-page-viewport-capture-gate'
 import { attachScreencastBinaryControl } from './browser-screencast-binary-control'
 import type { RpcContext } from '../rpc/core'
 import type { BrowserScreencastViewport } from '../../browser/browser-screencast-stream-types'
@@ -91,6 +92,7 @@ export class RuntimeBrowserScreencasts {
       target.worktreeId,
       target.browserPageId
     )
+    const offscreen = isOffscreenBrowserGuest(guest)
     const subscriptionId = mintBrowserScreencastSubscriptionId(browserPageId, randomUUID())
     const viewport = normalizeScreencastViewport(params)
     const budget = normalizeScreencastFrameBudget(params)
@@ -315,7 +317,12 @@ export class RuntimeBrowserScreencasts {
         if (!subscriber || !emit || subscriber.stopViewerEvents) {
           return
         }
-        const stopPrompts = askScreencastViewerPagePrompts(guest.id, params.pagePrompts, stream)
+        const stopPrompts = askScreencastViewerPagePrompts(
+          guest.id,
+          params.pagePrompts,
+          stream,
+          offscreen && params.scopedDialogs === 1 ? subscriptionId : undefined
+        )
         const stopCursor =
           params.agentCursor === 1
             ? browserManager.watchAgentCursor(browserPageId, (point) =>
@@ -395,6 +402,7 @@ export class RuntimeBrowserScreencasts {
         browserPageId,
         format: active.format,
         tab: this.catalog.describeBrowserTab(browserPageId, target.worktreeId),
+        dialogProtocol: offscreen ? 'offscreen-v1' : 'desktop-legacy',
         ...(params.binaryControl === 1 ? { positionedPointer: true } : {}),
         ...(subscriber.frameCredit ? { frameAck: true } : {}),
         ...(subscriber.stopBinaryControl ? { binaryControl: true } : {}),

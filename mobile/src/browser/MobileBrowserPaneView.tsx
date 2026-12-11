@@ -74,6 +74,7 @@ type MobileBrowserPaneViewProps = {
   selectBrowserViewMode: (mode: MobileBrowserViewMode) => void
   sendDialogCommand: (
     method: 'browser.dialogDismiss' | 'browser.dialogAccept',
+    dialog: BrowserDialogState,
     promptText?: string
   ) => Promise<void>
   sendKeyboardText: () => Promise<void>
@@ -338,7 +339,7 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
                       pressed && styles.dialogButtonPressed,
                       dialog.pending !== undefined && styles.dialogButtonDisabled
                     ]}
-                    onPress={() => void sendDialogCommand('browser.dialogDismiss')}
+                    onPress={() => void sendDialogCommand('browser.dialogDismiss', dialog)}
                   >
                     <Text style={styles.dialogButtonText}>Cancel</Text>
                   </Pressable>
@@ -354,6 +355,7 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
                   onPress={() =>
                     void sendDialogCommand(
                       'browser.dialogAccept',
+                      dialog,
                       dialog.dialogType === 'prompt' ? promptText : undefined
                     )
                   }

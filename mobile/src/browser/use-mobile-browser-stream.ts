@@ -7,6 +7,7 @@ import {
   type SetStateAction
 } from 'react'
 import { PixelRatio } from 'react-native'
+import { matchesBrowserDialogStream } from '../../../src/shared/browser-javascript-dialog'
 import type { RpcClient } from '../transport/rpc-client'
 import type { BrowserScreencastFrameMetadata } from '../transport/browser-screencast-protocol'
 import {
@@ -215,12 +216,14 @@ export function useMobileBrowserStream(args: MobileBrowserStreamArgs) {
         startupTimer = null
       }
     }
+    let ready: ScreencastEvent | null = null
     const unsubscribe = client.subscribe(
       'browser.screencast',
       {
         worktree: `id:${worktreeId}`,
         page: tab.browserPageId,
         ...streamRequest,
+        scopedDialogs: 1,
         ...(pagePromptsSupported ? { pagePrompts: 1 } : {})
       },
       (payload) => {
@@ -232,12 +235,20 @@ export function useMobileBrowserStream(args: MobileBrowserStreamArgs) {
         }
         const event = payload as ScreencastEvent
         if (event.type === 'end' || event.type === 'error') {
+          ready = null
           setStreamStopped(true)
           setDialog(null)
           clearPagePrompts()
         } else if (event.type === 'ready') {
+          ready = event
           setStreamStopped(false)
           setError(null)
+        }
+        if (
+          (event.type === 'dialog' || event.type === 'dialogClosed') &&
+          !matchesBrowserDialogStream(ready, event.receipt)
+        ) {
+          return
         }
         handleBrowserScreencastEvent({
           busyRef,

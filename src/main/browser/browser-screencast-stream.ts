@@ -16,6 +16,7 @@ import {
   detachQuirkyPageSession,
   releaseQuirkyPageSession
 } from './guest-frame-input-sessions'
+import { isOffscreenBrowserGuest } from './offscreen-page-viewport-capture-gate'
 import { sendGuestCdpCommand } from './guest-cdp-command'
 import {
   answerBrowserJavaScriptDialog,
@@ -214,7 +215,8 @@ export async function startBrowserScreencast(
         lane.scheduleNavigationFrameCapture()
       }
     },
-    openDialog: () => getBrowserJavaScriptDialog(webContents.id)
+    openDialog: () => getBrowserJavaScriptDialog(webContents.id),
+    scopedDialogs: isOffscreenBrowserGuest(webContents)
   })
   const handleMessage = (
     _event: unknown,

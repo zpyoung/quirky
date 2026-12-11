@@ -8,7 +8,10 @@ import type { BrowserBackend, BrowserBackendCreateTab } from './browser-backend'
 import type { BrowserManager } from './browser-manager'
 import type { AgentBrowserBridge } from './agent-browser-bridge'
 import { browserSessionRegistry } from './browser-session-registry'
-import { installBrowserJavaScriptDialogs } from './browser-javascript-dialogs'
+import {
+  installBrowserJavaScriptDialogs,
+  invalidateScopedBrowserJavaScriptDialog
+} from './browser-javascript-dialogs'
 import { markOffscreenBrowserGuest } from './offscreen-page-viewport-capture-gate'
 import type { ServeBrowserPageState } from '../runtime/serve-browser-tab-layout'
 import { redactKagiSessionToken } from '../../shared/browser-url'
@@ -98,8 +101,7 @@ export class OffscreenBrowserBackend implements BrowserBackend {
 
     markOffscreenBrowserGuest(win.webContents)
     this.windowsByPageId.set(browserPageId, win)
-    // Server pages have no window to ask in; agents and phones answer their dialogs.
-    installBrowserJavaScriptDialogs(win.webContents, () => null)
+    installBrowserJavaScriptDialogs(win.webContents, () => null, 'offscreen')
 
     // Why: register the guest and return immediately so the new tab appears
     // without waiting for the page to finish loading. Previously createTab
@@ -257,6 +259,9 @@ export class OffscreenBrowserBackend implements BrowserBackend {
     const win = this.windowsByPageId.get(browserPageId)
     this.windowsByPageId.delete(browserPageId)
     this.idleClock.untrack(browserPageId)
+    if (win && !win.isDestroyed()) {
+      invalidateScopedBrowserJavaScriptDialog(win.webContents.id)
+    }
     this.browserManager.unregisterGuest(browserPageId, reason)
     try {
       if (win) {

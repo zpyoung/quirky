@@ -16,3 +16,18 @@ export type BrowserJavaScriptDialogAnswer = {
   /** What a prompt returns when accepted. */
   promptText: string
 }
+
+export type BrowserDialogReceipt = { subscriptionId: string; requestId: string }
+
+export function matchesBrowserDialogStream(
+  ready: { subscriptionId?: string; dialogProtocol?: string } | null,
+  receipt: BrowserDialogReceipt | undefined
+): boolean {
+  return receipt === undefined
+    ? ready?.dialogProtocol === 'desktop-legacy'
+    : ready?.dialogProtocol === 'offscreen-v1' &&
+        typeof receipt?.subscriptionId === 'string' &&
+        receipt.subscriptionId === ready.subscriptionId &&
+        typeof receipt.requestId === 'string' &&
+        receipt.requestId.length > 0
+}

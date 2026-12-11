@@ -16,6 +16,7 @@ import type {
   BrowserDownloadRequestedEvent
 } from './browser-guest-events'
 import type { BrowserPagePromptRequest, BrowserStreamedPagePromptKind } from './browser-page-prompt'
+import type { BrowserDialogReceipt } from './browser-javascript-dialog'
 import type { BrowserAgentPointerPoint } from './browser-agent-activity-contract'
 import type { BrowserViewerFileChooserRequest } from './browser-viewer-file-transfer'
 
@@ -103,11 +104,22 @@ export type BrowserScreencastReadyResult = {
   frameAck?: true
   binaryControl?: true
   positionedPointer?: true
+  dialogProtocol?: 'offscreen-v1' | 'desktop-legacy'
 }
 
 export type BrowserScreencastEndResult = { type: 'end'; subscriptionId: string }
-export type BrowserScreencastDialogResult = { type: 'dialog'; dialogType: string; message: string }
-export type BrowserScreencastDialogClosedResult = { type: 'dialogClosed' }
+export type BrowserScreencastDialogResult = {
+  type: 'dialog'
+  dialogType: string
+  message: string
+  defaultPromptText?: string
+  origin?: string | null
+  receipt?: BrowserDialogReceipt
+}
+export type BrowserScreencastDialogClosedResult = {
+  type: 'dialogClosed'
+  receipt?: BrowserDialogReceipt
+}
 export type BrowserScreencastDownloadResult =
   | { type: 'downloadRequested'; download: BrowserDownloadRequestedEvent }
   | { type: 'downloadFinished'; download: BrowserDownloadFinishedEvent; copyId?: string }

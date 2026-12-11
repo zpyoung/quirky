@@ -64,11 +64,17 @@ on:
         description: Record the largest script inputs while building the selected mobile web suite.
         type: boolean
         default: false
+      browser_read_only:
+        description: Run one exact allowlisted Browser spec only on the paired macOS job
+        type: boolean
+        default: false
 
 jobs:
   build:
     name: build e2e app
-    if: inputs.test_files == '' || github.event_name != 'pull_request' || inputs.needs_build
+    if: >-
+      !inputs.browser_read_only &&
+      (inputs.test_files == '' || github.event_name != 'pull_request' || inputs.needs_build)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
@@ -198,7 +204,7 @@ jobs:
   e2e:
     name: e2e ${{ matrix.shard_name }}
     needs: [build]
-    if: inputs.test_files == ''
+    if: ${{ !inputs.browser_read_only && inputs.test_files == '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
@@ -325,7 +331,10 @@ jobs:
   changed-e2e:
     name: changed e2e specs
     needs: [build]
-    if: inputs.test_files != '' && (github.event_name != 'pull_request' || inputs.run_changed_e2e)
+    if: >-
+      !inputs.browser_read_only &&
+      inputs.test_files != '' &&
+      (github.event_name != 'pull_request' || inputs.run_changed_e2e)
     runs-on: ubuntu-24.04
     timeout-minutes: 45
 
@@ -444,8 +453,10 @@ jobs:
   paired-browser-macos:
     name: paired browser E2E (macOS)
     if: >-
+      inputs.browser_read_only ||
       inputs.test_files == '' ||
       contains(fromJSON(inputs.test_files || '[]'), 'tests/e2e/paired-client-hosted-browser.spec.ts') ||
+      contains(fromJSON(inputs.test_files || '[]'), 'tests/e2e/paired-offscreen-browser-dialog-identity.spec.ts') ||
       contains(fromJSON(inputs.test_files || '[]'), 'tests/e2e/paired-preview-address-bar-convergence.spec.ts')
     runs-on: macos-15
     timeout-minutes: 25
@@ -462,10 +473,25 @@ jobs:
       - name: Select paired browser specs and record source
         env:
           TEST_FILES_JSON: ${{ inputs.test_files }}
+          BROWSER_READ_ONLY: ${{ inputs.browser_read_only }}
+          EXPECTED_SOURCE: ${{ inputs.ref }}
         run: |
           git rev-parse HEAD
-          printf '%s' "$TEST_FILES_JSON" | node config/scripts/ci-e2e-job-selection.mjs \
-            --macos-paired-browser > "$RUNNER_TEMP/paired-browser-specs"
+          if [ "$BROWSER_READ_ONLY" = true ]; then
+            [[ "$EXPECTED_SOURCE" =~ ^[0-9a-f]{40}$ ]] && test "$(git rev-parse HEAD)" = "$EXPECTED_SOURCE" || exit 1
+            case "$TEST_FILES_JSON" in
+              '["tests/e2e/paired-client-hosted-browser.spec.ts"]')
+                printf '%s\n' tests/e2e/paired-client-hosted-browser.spec.ts ;;
+              '["tests/e2e/paired-offscreen-browser-dialog-identity.spec.ts"]')
+                printf '%s\n' tests/e2e/paired-offscreen-browser-dialog-identity.spec.ts ;;
+              '["tests/e2e/paired-remote-browser-stream-reconnect.spec.ts"]')
+                printf '%s\n' tests/e2e/paired-remote-browser-stream-reconnect.spec.ts ;;
+              *) exit 1 ;;
+            esac > "$RUNNER_TEMP/paired-browser-specs"
+          else
+            printf '%s' "$TEST_FILES_JSON" | node config/scripts/ci-e2e-job-selection.mjs \
+              --macos-paired-browser > "$RUNNER_TEMP/paired-browser-specs"
+          fi
           test -s "$RUNNER_TEMP/paired-browser-specs"
 
       - uses: ./.github/actions/install-node-dependencies
@@ -503,10 +529,24 @@ jobs:
           SKIP_BUILD: '1'
           QUIRKY_E2E_FORWARD_APP_LOGS: '1'
           QUIRKY_E2E_WEB_CLIENT: '1'
+          BROWSER_READ_ONLY: ${{ inputs.browser_read_only }}
         run: |
           specs=()
           while IFS= read -r spec; do specs+=("$spec"); done < "$RUNNER_TEMP/paired-browser-specs"
-          pnpm run test:e2e "${specs[@]}" --workers=1
+          if [ "$BROWSER_READ_ONLY" = true ] && [ "${specs[0]}" = 'tests/e2e/paired-remote-browser-stream-reconnect.spec.ts' ]; then
+            pnpm run test:e2e "${specs[@]}" --workers=1 --grep 'answers a JavaScript prompt from a headless browser stream$'
+          else
+            pnpm run test:e2e "${specs[@]}" --workers=1
+          fi
+
+      - name: Run scoped dialog regressions
+        if: inputs.browser_read_only && inputs.test_files == '["tests/e2e/paired-offscreen-browser-dialog-identity.spec.ts"]'
+        run: |
+          pnpm exec vitest run --config config/vitest.config.ts \
+            src/main/browser/browser-javascript-dialogs.test.ts \
+            src/main/browser/agent-browser-bridge-javascript-dialog.test.ts \
+            src/main/browser/browser-screencast-stream.test.ts \
+            src/renderer/src/components/browser-pane/stream-remote/remote-browser-stream-lifecycle.test.ts
 
       - name: Upload paired browser traces
         if: failure() || cancelled()
@@ -517,9 +557,20 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
+      - name: Upload offscreen browser dialog witness
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: offscreen-browser-dialog${{ inputs.artifact_suffix }}
+          path: test-results/**/offscreen-browser-dialog.png
+          retention-days: 7
+          if-no-files-found: ignore
+
   ssh-browser-network-route:
     name: ssh browser network route
-    if: inputs.test_files == '' || contains(inputs.test_files, 'tests/e2e/ssh-browser-network-execution-route.docker.unit.test.ts')
+    if: >-
+      !inputs.browser_read_only &&
+      (inputs.test_files == '' || contains(inputs.test_files, 'tests/e2e/ssh-browser-network-execution-route.docker.unit.test.ts'))
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -540,11 +591,12 @@ jobs:
   quirkyd-glibc-slot:
     name: quirkyd glibc 2.28 prebuild
     if: >-
-      inputs.test_files == '' ||
+      !inputs.browser_read_only &&
+      (inputs.test_files == '' ||
       contains(inputs.test_files, 'tests/e2e/quirkyd-serve-mode-switch.spec.ts') ||
       contains(inputs.test_files, 'tests/e2e/workspace-layout-oracle-headless.spec.ts') ||
       contains(inputs.test_files, 'tests/e2e/headless-serve-mobile-markdown.spec.ts') ||
-      contains(inputs.test_files, 'tests/e2e/ssh-quirkyd-')
+      contains(inputs.test_files, 'tests/e2e/ssh-quirkyd-'))
     runs-on: ubuntu-24.04
     # Same toolchain as the server template qualification.
     container: quay.io/pypa/manylinux_2_28_x86_64@sha256:407f771c51a2c3e83ebe5a7970b4289ead3a6db21d9b9c089168775cad11d328
@@ -589,10 +641,11 @@ jobs:
     name: quirky serve Electron/quirkyd mode switch (D7)
     needs: [build, quirkyd-glibc-slot]
     if: >-
-      inputs.test_files == '' ||
+      !inputs.browser_read_only &&
+      (inputs.test_files == '' ||
       contains(inputs.test_files, 'tests/e2e/quirkyd-serve-mode-switch.spec.ts') ||
       contains(inputs.test_files, 'tests/e2e/workspace-layout-oracle-headless.spec.ts') ||
-      contains(inputs.test_files, 'tests/e2e/headless-serve-mobile-markdown.spec.ts')
+      contains(inputs.test_files, 'tests/e2e/headless-serve-mobile-markdown.spec.ts'))
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
@@ -699,7 +752,9 @@ jobs:
   quirkyd-ssh-docker:
     name: ssh on managed quirkyd (Docker ${{ matrix.shard }})
     needs: [build, quirkyd-glibc-slot]
-    if: inputs.test_files == '' || contains(inputs.test_files, 'tests/e2e/ssh-quirkyd-')
+    if: >-
+      !inputs.browser_read_only &&
+      (inputs.test_files == '' || contains(inputs.test_files, 'tests/e2e/ssh-quirkyd-'))
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:

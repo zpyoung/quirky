@@ -14,6 +14,7 @@ import {
   browserDialogDismiss,
   browserInsertText,
   browserKeypress,
+  browserPagePromptAnswer,
   browserPointerClick,
   browserPointerDown,
   browserPointerMove,
@@ -271,17 +272,39 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
   // The card is the page's block, not an overlay of the pane's: the host's `dialogClosed` is what
   // says the page took the answer, so clearing it on the press would report one it never got.
   const sendDialogCommand = useCallback(
-    async (method: 'browser.dialogAccept' | 'browser.dialogDismiss', promptText?: string) => {
+    async (
+      method: 'browser.dialogAccept' | 'browser.dialogDismiss',
+      dialog: BrowserDialogState,
+      promptText?: string
+    ) => {
       // The token marks which answer this is. The host takes one per dialog, so the card's buttons
       // go dead while it is in flight, and only the answer that armed the card may write to it:
       // a reply that lands after the page raised its next dialog belongs to neither.
       const token = (dialogAnswerTokenRef.current += 1)
       setDialog((current) =>
-        current === null ? null : { ...current, error: undefined, pending: token }
+        current?.occurrence === dialog.occurrence
+          ? { ...current, error: undefined, pending: token }
+          : current
       )
       const result = await sendBrowserRequest(
-        async (rpc, page, options) =>
-          method === 'browser.dialogAccept'
+        async (rpc, page, options) => {
+          if (dialog.receipt) {
+            const response = await browserPagePromptAnswer.request(
+              rpc,
+              {
+                ...dialog.receipt,
+                answer:
+                  method === 'browser.dialogAccept'
+                    ? { accept: true, promptText: promptText ?? dialog.defaultPromptText }
+                    : null
+              },
+              options
+            )
+            return browserPagePromptAnswer.interpret(response).result === 'answered'
+              ? response
+              : null
+          }
+          return method === 'browser.dialogAccept'
             ? browserDialogAccept.interpret(
                 await browserDialogAccept.request(
                   rpc,
@@ -289,9 +312,8 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
                   options
                 )
               )
-            : browserDialogDismiss.interpret(
-                await browserDialogDismiss.request(rpc, page, options)
-              ),
+            : browserDialogDismiss.interpret(await browserDialogDismiss.request(rpc, page, options))
+        },
         { suppressError: true, timeoutMs: 5_000 }
       )
       // A refused or timed-out answer leaves the page blocked on the same dialog, so the card

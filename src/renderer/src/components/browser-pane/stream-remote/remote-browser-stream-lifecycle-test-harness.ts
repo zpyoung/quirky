@@ -146,6 +146,7 @@ export function createHarness() {
         respond({
           type: 'ready',
           subscriptionId: 'sub-1',
+          dialogProtocol: 'desktop-legacy',
           browserPageId: params.page,
           format: 'jpeg',
           tab: { url: 'https://example.test/', title: 'Example' }

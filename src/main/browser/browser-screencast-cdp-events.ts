@@ -95,6 +95,7 @@ export function createBrowserScreencastFrameHandler(
 export function createBrowserScreencastPageEventHandler(deps: {
   options: Pick<BrowserScreencastOptions, 'onEvent'>
   isClosed: () => boolean
+  scopedDialogs: boolean
   isStopping: () => boolean
   scheduleNavigationFrameCapture: () => void
   openDialog: () => BrowserJavaScriptDialog | null
@@ -102,6 +103,12 @@ export function createBrowserScreencastPageEventHandler(deps: {
   const { options, isClosed, isStopping, scheduleNavigationFrameCapture, openDialog } = deps
   return (method, params) => {
     if (isClosed() || isStopping()) {
+      return
+    }
+    if (
+      deps.scopedDialogs &&
+      (method === 'Page.javascriptDialogOpening' || method === 'Page.javascriptDialogClosed')
+    ) {
       return
     }
     if (method === 'Page.javascriptDialogOpening') {

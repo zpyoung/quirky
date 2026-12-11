@@ -17,10 +17,14 @@ import {
 import type { RuntimeDesktopPairingOffer } from './paired-electron-client'
 import { readPairingOffer, readServeReadiness } from './headless-paired-runtime-serve-readiness'
 import { retryTransientMainEvaluate } from './electron-main-evaluate-retry'
+import type {
+  ElectronDebugLaunchOptions,
+  ElectronMainTestDriver
+} from './electron-without-focus-emulation'
 
-export type HeadlessPairedRuntimeHost = {
+export type HeadlessPairedRuntimeHost<App extends ElectronMainTestDriver = ElectronApplication> = {
   /** Current serve process. Replaced by `restartServeProcess`, so always read it fresh. */
-  readonly app: ElectronApplication
+  readonly app: App
   client: RuntimeClient
   dispose: () => Promise<void>
   offer: RuntimeDesktopPairingOffer
@@ -93,27 +97,39 @@ async function reserveFreeLoopbackPort(): Promise<number> {
   }
 }
 
+type HeadlessPairedRuntimeOptions = {
+  agentBrowserSocketParent?: string
+  executablePath?: string
+  initialSettings?: Partial<GlobalSettings>
+  /** `mobile` makes its only offer a phone pairing; a desktop plus a direct phone is unsupported. */
+  pairingScope?: 'runtime' | 'mobile'
+  /** Bind a stable loopback port so `restartServeProcess` can reclaim it. */
+  pinnedServePort?: boolean
+  userDataParent?: string
+}
+
+type HeadlessMainLaunch = (options: ElectronDebugLaunchOptions) => Promise<ElectronMainTestDriver>
+
+export function launchHeadlessPairedRuntimeHost(
+  options?: HeadlessPairedRuntimeOptions
+): Promise<HeadlessPairedRuntimeHost>
+export function launchHeadlessPairedRuntimeHost(
+  options: HeadlessPairedRuntimeOptions & { launch: HeadlessMainLaunch }
+): Promise<HeadlessPairedRuntimeHost<ElectronMainTestDriver>>
 export async function launchHeadlessPairedRuntimeHost(
-  options: {
-    agentBrowserSocketParent?: string
-    executablePath?: string
-    initialSettings?: Partial<GlobalSettings>
-    /**
-     * `mobile` makes `offer` a phone pairing (`quirky serve --mobile-pairing`). It is the host's only
-     * offer, so no desktop can pair to such a host: a desktop plus a direct phone is unsupported.
-     */
-    pairingScope?: 'runtime' | 'mobile'
-    /** Bind a stable loopback port so `restartServeProcess` can reclaim it. */
-    pinnedServePort?: boolean
-    userDataParent?: string
-  } = {}
-): Promise<HeadlessPairedRuntimeHost> {
+  options: HeadlessPairedRuntimeOptions & { launch?: HeadlessMainLaunch } = {}
+): Promise<HeadlessPairedRuntimeHost<ElectronMainTestDriver>> {
   const userDataDir = mkdtempSync(
     path.join(options.userDataParent ?? os.tmpdir(), 'quirky-e2e-headless-paired-')
   )
   const servePort = options.pinnedServePort === true ? await reserveFreeLoopbackPort() : 0
   let agentBrowserSocketDir: string | null = null
-  let app: ElectronApplication | undefined
+  let app: ElectronMainTestDriver | undefined
+  const cleanupAgentBrowserSocket = (): void => {
+    if (agentBrowserSocketDir) {
+      rmSync(agentBrowserSocketDir, { recursive: true, force: true })
+    }
+  }
   try {
     agentBrowserSocketDir = options.agentBrowserSocketParent
       ? mkdtempSync(path.join(options.agentBrowserSocketParent, 'quirky-ab-'))
@@ -138,9 +154,11 @@ export async function launchHeadlessPairedRuntimeHost(
     if (agentBrowserSocketDir) {
       isolation.env.AGENT_BROWSER_SOCKET_DIR = agentBrowserSocketDir
     }
+    const env: NodeJS.ProcessEnv = { ...isolation.env, NODE_ENV: 'development' }
     const mainPath = path.join(process.cwd(), 'out', 'main', 'index.js')
-    const launchServeProcess = (): Promise<ElectronApplication> =>
-      electron.launch({
+    const launch = options.launch ?? ((launchOptions) => electron.launch(launchOptions))
+    const launchServeProcess = (): Promise<ElectronMainTestDriver> =>
+      launch({
         ...(options.executablePath ? { executablePath: options.executablePath } : {}),
         args: [
           ...(options.executablePath ? [] : getQuirkyElectronLaunchArgs(mainPath, false)),
@@ -152,16 +170,17 @@ export async function launchHeadlessPairedRuntimeHost(
           '127.0.0.1',
           ...(options.pairingScope === 'mobile' ? ['--serve-mobile-pairing'] : [])
         ],
-        env: isolation.env
+        env
       })
-    app = await launchServeProcess()
+    const started = await launchServeProcess()
+    app = started
     const [offer] = await Promise.all([
-      readPairingOffer(app),
+      readPairingOffer(started),
       retryTransientMainEvaluate(() =>
-        app.evaluate(({ app: electronApp }) => electronApp.getPath('home'))
+        started.evaluate(({ app: electronApp }) => electronApp.getPath('home'))
       ).then((home) => assertElectronResolvedIsolatedHome(home, isolation))
     ])
-    let serveProcess = app
+    let serveProcess = started
     // Why: a failed relaunch leaves only the already-closed app, which dispose must not close again
     // (that throw would replace the launch error).
     let serveProcessOpen = true
@@ -172,7 +191,7 @@ export async function launchHeadlessPairedRuntimeHost(
       client: new RuntimeClient(userDataDir, 5_000),
       offer,
       userDataDir,
-      env: isolation.env,
+      env,
       electronArgs: options.executablePath ? [] : getQuirkyElectronLaunchArgs(mainPath, false),
       restartServeProcess: async (restartOptions = {}) => {
         if (options.pinnedServePort !== true) {
@@ -201,30 +220,21 @@ export async function launchHeadlessPairedRuntimeHost(
           () => cleanupE2EDaemons(userDataDir),
           () => preserveProfileLogs(userDataDir),
           () => rmSync(userDataDir, PROFILE_REMOVAL),
-          ...(agentBrowserSocketDir
-            ? [
-                () =>
-                  rmSync(agentBrowserSocketDir, {
-                    recursive: true,
-                    force: true
-                  })
-              ]
-            : [])
+          cleanupAgentBrowserSocket
         ])
       }
     }
   } catch (error) {
+    const failedApp = app
     try {
       await cleanupHeadlessHostResources([
-        ...(app
-          ? [() => closeElectronAppForE2E(app, { cleanupDaemonsForUserDataDir: userDataDir })]
+        ...(failedApp
+          ? [() => closeElectronAppForE2E(failedApp, { cleanupDaemonsForUserDataDir: userDataDir })]
           : []),
         () => cleanupE2EDaemons(userDataDir),
         () => preserveProfileLogs(userDataDir),
         () => rmSync(userDataDir, PROFILE_REMOVAL),
-        ...(agentBrowserSocketDir
-          ? [() => rmSync(agentBrowserSocketDir, { recursive: true, force: true })]
-          : [])
+        cleanupAgentBrowserSocket
       ])
     } catch (cleanupError) {
       throw new AggregateError([error, cleanupError], 'Headless runtime startup and cleanup failed')

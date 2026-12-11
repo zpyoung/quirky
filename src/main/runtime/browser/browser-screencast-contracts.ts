@@ -29,6 +29,7 @@ export type BrowserScreencastParams = {
   driverEvents?: 1
   pointerEvents?: 1
   pagePrompts?: 1
+  scopedDialogs?: 1
   contextMenus?: 1
   agentCursor?: 1
   fileTransfers?: 1

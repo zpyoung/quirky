@@ -1,5 +1,10 @@
 import type { Page } from '@stablyai/playwright-test'
+import type {} from '../../src/preload/api-types'
 import type { BrowserEvalResult } from '../../src/shared/runtime-browser-contracts'
+import {
+  launchElectronMainOnly,
+  type ElectronTestDriver
+} from './helpers/electron-without-focus-emulation'
 import {
   launchHeadlessPairedRuntimeHost,
   type HeadlessPairedRuntimeHost
@@ -11,8 +16,10 @@ import {
 import { expect, test } from './helpers/quirky-app'
 import {
   launchPairedElectronClient,
+  launchPairedElectronClientWithoutFocusEmulation,
   type PairedElectronClient
 } from './helpers/paired-electron-client'
+import type {} from './helpers/runtime-types'
 
 // What this proves: a paired client whose remote browser stream drops retries on a bounded budget,
 // then surfaces a Reconnect control instead of either giving up silently or retrying forever. The
@@ -267,11 +274,16 @@ test('answers a JavaScript prompt from a headless browser stream', async ({
   testRepoPath
 }, testInfo) => {
   test.setTimeout(180_000)
-  const host = await launchHeadlessPairedRuntimeHost()
-  let client: PairedElectronClient | null = null
+  const host = await launchHeadlessPairedRuntimeHost({ launch: launchElectronMainOnly })
+  let client: PairedElectronClient<ElectronTestDriver> | null = null
   try {
     await host.client.call('repo.add', { path: testRepoPath, kind: 'git' })
-    client = await launchPairedElectronClient(host.offer, testInfo, 'Remote browser dialog')
+    client = await launchPairedElectronClientWithoutFocusEmulation(
+      host.offer,
+      testInfo,
+      'Remote browser dialog',
+      {}
+    )
     const { page, environmentId } = client
     const getWorktreeId = () =>
       page.evaluate(() => window.__store?.getState().allWorktrees()[0]?.id ?? null)
@@ -331,6 +343,18 @@ test('answers a JavaScript prompt from a headless browser stream', async ({
     await dialog.getByRole('button', { name: 'OK', exact: true }).click()
     await expect(dialog).toHaveCount(0)
     await expect.poll(async () => (await evaluate('window.promptAnswer')).result).toBe('Blue')
+
+    const cancelMessage = 'Cancel this browser prompt'
+    const cancelDialog = page.getByRole('dialog').filter({ hasText: cancelMessage })
+    await evaluate(
+      `setTimeout(() => { window.promptAnswer = prompt(${JSON.stringify(cancelMessage)}) }, 0)`
+    )
+    await expect(cancelDialog).toBeVisible()
+    await cancelDialog.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await expect(cancelDialog).toHaveCount(0)
+    await expect
+      .poll(async () => (await evaluate('window.promptAnswer === null')).result)
+      .toBe('true')
   } finally {
     await client?.dispose()
     await host.dispose()

@@ -1,6 +1,6 @@
 import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
 import type {
-  BrowserJavaScriptDialog,
+  BrowserDialogReceipt,
   BrowserJavaScriptDialogAnswer,
   BrowserJavaScriptDialogPrompt
 } from '../../../../../shared/browser-javascript-dialog'
@@ -19,18 +19,25 @@ export type RemoteBrowserDialogPage = {
   pageId: string
 }
 
-function toJavaScriptDialog(event: BrowserScreencastDialogResult): BrowserJavaScriptDialog | null {
+function toJavaScriptDialog(
+  event: BrowserScreencastDialogResult
+): BrowserJavaScriptDialogPrompt | null {
   const type = event.dialogType
   // The host holds only these; asking about any other kind would offer an answer it refuses.
   if (type !== 'alert' && type !== 'confirm' && type !== 'prompt') {
     return null
   }
-  return { type, message: event.message, defaultPromptText: '' }
+  return {
+    type,
+    message: event.message,
+    defaultPromptText: event.defaultPromptText ?? '',
+    origin: event.origin ?? null
+  }
 }
 
 /** Asks the person about the streamed page's open dialog and answers it on the host. */
 export class RemoteBrowserJavaScriptDialog {
-  private open: AbortController | null = null
+  private open: { abort: AbortController; receipt?: BrowserDialogReceipt } | null = null
 
   constructor(
     private readonly deps: {
@@ -45,26 +52,41 @@ export class RemoteBrowserJavaScriptDialog {
     runtimeId: string
   ): void {
     const dialog = toJavaScriptDialog(event)
-    // The host repeats the dialog it still holds when a turned-away nested one closes.
-    if (!dialog || this.open || page.target.kind !== 'environment') {
+    if (
+      !dialog ||
+      page.target.kind !== 'environment' ||
+      (this.open && this.open.receipt?.requestId === event.receipt?.requestId)
+    ) {
       return
     }
+    this.close()
     const open = new AbortController()
     const pairingRevision = getRuntimeEnvironmentRevision(page.target.environmentId)
-    this.open = open
-    // The stream reports no frame origin, so the title can't name one.
-    void this.deps.askJavaScriptDialog({ ...dialog, origin: null }, open.signal).then((answer) => {
+    this.open = { abort: open, receipt: event.receipt }
+    void this.deps.askJavaScriptDialog(dialog, open.signal).then((answer) => {
       if (!open.signal.aborted) {
-        void this.answerOnHost(page, answer, open.signal, runtimeId, pairingRevision).catch(
-          () => {}
-        )
+        void this.answerOnHost(
+          page,
+          answer,
+          open.signal,
+          runtimeId,
+          pairingRevision,
+          event.receipt
+        ).catch(() => {})
       }
     })
   }
 
   /** The host closed it (answered here, by an agent or a phone, or by the page), or the stream ended. */
-  close(): void {
-    this.open?.abort()
+  close(receipt?: BrowserDialogReceipt): void {
+    if (
+      receipt &&
+      (receipt.requestId !== this.open?.receipt?.requestId ||
+        receipt.subscriptionId !== this.open?.receipt?.subscriptionId)
+    ) {
+      return
+    }
+    this.open?.abort.abort()
     this.open = null
   }
 
@@ -75,7 +97,8 @@ export class RemoteBrowserJavaScriptDialog {
     // Closing it elsewhere first must not let this answer reach the page's next dialog.
     signal: AbortSignal,
     runtimeId: string,
-    pairingRevision: number | undefined
+    pairingRevision: number | undefined,
+    receipt?: BrowserDialogReceipt
   ): Promise<unknown> {
     const params = { worktree, page: pageId }
     const options = {
@@ -84,6 +107,9 @@ export class RemoteBrowserJavaScriptDialog {
       signal,
       expectedEnvironmentRuntimeId: runtimeId,
       expectedEnvironmentPairingRevision: pairingRevision
+    }
+    if (receipt) {
+      return this.deps.callRpc(target, 'browser.pagePromptAnswer', { ...receipt, answer }, options)
     }
     return answer?.accept
       ? this.deps.callRpc(

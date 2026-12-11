@@ -1,5 +1,6 @@
 import type { RuntimeRpcResponse } from '../../../../../shared/runtime-rpc-envelope'
 import type { BrowserScreencastViewportUpdate } from '../../../../../shared/browser-screencast-protocol'
+import { matchesBrowserDialogStream } from '../../../../../shared/browser-javascript-dialog'
 import {
   createRemoteBrowserScreencastControl,
   type ScreencastBinarySender
@@ -108,6 +109,7 @@ export async function openRemoteBrowserScreencastStream(
     pageId: request.pageId
   }
   const control = createRemoteBrowserScreencastControl(dialogPage.target, events.isCurrent)
+  let ready: BrowserScreencastReadyResult | null = null
   const subscription = await subscribe(
     {
       selector: request.environmentId,
@@ -132,6 +134,7 @@ export async function openRemoteBrowserScreencastStream(
         pointerEvents: 1,
         frameAck: 1,
         binaryControl: 1,
+        scopedDialogs: 1,
         ...(events.pagePrompts ? { pagePrompts: 1 } : {}),
         ...(events.onAgentCursor ? { agentCursor: 1 } : {}),
         ...(events.onContextMenu ? { contextMenus: 1 } : {}),
@@ -144,7 +147,17 @@ export async function openRemoteBrowserScreencastStream(
     },
     {
       onResponse: (response) =>
-        dispatchScreencastResponse(response, events, dialogPage, pairingRevision, control.onReady),
+        dispatchScreencastResponse(
+          response,
+          events,
+          dialogPage,
+          pairingRevision,
+          ready,
+          (event) => {
+            ready = event
+            control.onReady(event)
+          }
+        ),
       onBinary: (bytes) => {
         control.noteFrame(bytes)
         events.onFrame(bytes)
@@ -184,6 +197,7 @@ function dispatchScreencastResponse(
   events: RemoteBrowserScreencastEvents,
   dialogPage: RemoteBrowserDialogPage,
   pairingRevision: number | undefined,
+  ready: BrowserScreencastReadyResult | null,
   onReady: (event: BrowserScreencastReadyResult) => void
 ): void {
   if (!events.isCurrent()) {
@@ -217,11 +231,16 @@ function dispatchScreencastResponse(
     events.onViewportUpdateFailed?.(event)
   } else if (event.type === 'end') {
     events.pagePrompts?.closeAll()
+    events.javaScriptDialog.close()
     events.onEnded()
   } else if (event.type === 'dialog') {
-    events.javaScriptDialog.show(event, dialogPage, response._meta.runtimeId)
+    if (matchesBrowserDialogStream(ready, event.receipt)) {
+      events.javaScriptDialog.show(event, dialogPage, response._meta.runtimeId)
+    }
   } else if (event.type === 'dialogClosed') {
-    events.javaScriptDialog.close()
+    if (matchesBrowserDialogStream(ready, event.receipt)) {
+      events.javaScriptDialog.close(event.receipt)
+    }
   } else if (event.type === 'driver') {
     events.onDriver?.(event)
   } else if (event.type === 'pointer') {

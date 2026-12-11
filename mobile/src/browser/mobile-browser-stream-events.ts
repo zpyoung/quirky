@@ -1,4 +1,5 @@
 import type { Dispatch, SetStateAction } from 'react'
+import type { BrowserDialogReceipt } from '../../../src/shared/browser-javascript-dialog'
 import { displayBrowserUrl } from './browser-url'
 import { shouldSurfaceBrowserError } from './mobile-browser-frame-state'
 
@@ -13,6 +14,7 @@ export type BrowserDialogState = {
   dialogType: string
   message: string
   defaultPromptText: string
+  receipt?: BrowserDialogReceipt
   error?: string
   pending?: number
 }
@@ -23,6 +25,9 @@ export type ScreencastEvent = {
   error?: { message?: string }
   dialogType?: string
   defaultPromptText?: string
+  receipt?: BrowserDialogReceipt
+  subscriptionId?: string
+  dialogProtocol?: string
   tab?: { url?: string; title?: string; canGoBack?: boolean; canGoForward?: boolean }
 }
 
@@ -77,12 +82,18 @@ export function handleBrowserScreencastEvent(args: HandleScreencastEventArgs): v
       typeof event.defaultPromptText === 'string' ? event.defaultPromptText : ''
     const occurrence = ++dialogOccurrence
     setDialog((current) =>
-      current?.dialogType === dialogType && current.message === message
+      (
+        event.receipt
+          ? current?.receipt?.requestId === event.receipt.requestId
+          : current?.dialogType === dialogType && current.message === message
+      )
         ? current
-        : { dialogType, message, defaultPromptText, occurrence }
+        : { dialogType, message, defaultPromptText, occurrence, receipt: event.receipt }
     )
   } else if (event.type === 'dialogClosed') {
-    setDialog(null)
+    setDialog((current) =>
+      event.receipt && current?.receipt?.requestId !== event.receipt.requestId ? current : null
+    )
   } else if (event.type === 'error') {
     clearStartupTimer()
     if (busyRef.current) {

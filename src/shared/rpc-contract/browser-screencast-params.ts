@@ -17,6 +17,7 @@ export const ScreencastAck = z.object({
 // A `pagePrompt` event's requestId; `answer` is checked by the prompt's own kind, and null declines it.
 export const PagePromptAnswer = z.object({
   requestId: z.string().min(1),
+  subscriptionId: z.string().min(1).optional(),
   answer: z.unknown()
 })
 

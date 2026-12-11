@@ -84,9 +84,16 @@ export abstract class AgentBrowserBridgeUtilityCommands extends AgentBrowserBrid
       expectedUrl === undefined ? null : new ExpectedPageUrlGuard(expectedUrl, target.browserPageId)
     guard?.verify(this.livePageUrls(target))
     // Chrome answers an untouched prompt with its default text.
-    const promptText = text ?? getBrowserJavaScriptDialog(webContentsId)?.defaultPromptText ?? ''
+    const dialog = getBrowserJavaScriptDialog(webContentsId)
+    const promptText = text ?? dialog?.defaultPromptText ?? ''
     if (answerBrowserJavaScriptDialog(webContentsId, { accept, promptText })) {
       return { accepted: accept, ...guard?.withReceipt({}) }
+    }
+    if (dialog) {
+      throw new BrowserError(
+        'browser_no_dialog',
+        'Answer this dialog in its streamed browser viewer.'
+      )
     }
     // The page's passkey request is the dialog Chrome would show; only cancelling it is possible here.
     if (!accept && cancelBrowserPasskeyRequests(webContentsId)) {

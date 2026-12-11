@@ -69,6 +69,7 @@ export const Screencast = BrowserTarget.extend({
   driverEvents: z.literal(1).optional(),
   pointerEvents: z.literal(1).optional(),
   pagePrompts: z.literal(1).optional(),
+  scopedDialogs: z.literal(1).optional(),
   contextMenus: z.literal(1).optional(),
   agentCursor: z.literal(1).optional(),
   fileTransfers: z.literal(1).optional()

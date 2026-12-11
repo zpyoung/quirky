@@ -1,6 +1,7 @@
 import type { WebContents } from 'electron'
 import type { BrowserNetworkEntry } from '../../shared/runtime-types'
 import type { CdpTabState } from './cdp-auxiliary-commands'
+import { isOffscreenBrowserGuest } from './offscreen-page-viewport-capture-gate'
 
 const CAPTURE_LOG_LIMIT = 1000
 
@@ -16,6 +17,12 @@ export function createCdpDebuggerMessageListener(
     // Why: an unhandled JS dialog blocks all subsequent CDP commands; auto-dismiss to avoid hanging.
     if (method === 'Page.javascriptDialogOpening') {
       const dialog = params as { type: string; message: string } | undefined
+      if (
+        isOffscreenBrowserGuest(guest) &&
+        (dialog?.type === 'alert' || dialog?.type === 'confirm' || dialog?.type === 'prompt')
+      ) {
+        return
+      }
       guest.debugger
         .sendCommand('Page.handleJavaScriptDialog', {
           accept: dialog?.type !== 'beforeunload'

@@ -14,9 +14,18 @@ export type ElectronTestDriver = Pick<
   'close' | 'evaluate' | 'firstWindow' | 'process'
 >
 
+export type ElectronMainTestDriver = Pick<ElectronTestDriver, 'close' | 'evaluate' | 'process'>
+
+export type ElectronDebugLaunchOptions = {
+  args: string[]
+  env: NodeJS.ProcessEnv
+  executablePath?: string
+}
+
 async function waitForDebugEndpoints(
-  proc: ChildProcess
-): Promise<{ browser: string; main: string }> {
+  proc: ChildProcess,
+  withBrowser: boolean
+): Promise<{ browser?: string; main: string }> {
   if (!proc.stderr) {
     throw new Error('Electron debug endpoints require piped stderr')
   }
@@ -31,11 +40,11 @@ async function waitForDebugEndpoints(
           line
         )?.[1]
       main ??= /^Debugger listening on (ws:\/\/127\.0\.0\.1:\d+\/[\w-]+)$/.exec(line)?.[1]
-      if (browser && main) {
+      if (main && (!withBrowser || browser)) {
         return { browser, main }
       }
     }
-    throw new Error('Isolated Electron did not publish both loopback debug endpoints')
+    throw new Error('Isolated Electron did not publish the required loopback debug endpoints')
   } finally {
     clearTimeout(deadline)
     lines.close()
@@ -103,28 +112,75 @@ function mainEvaluator(socket: WebSocket): ElectronTestDriver['evaluate'] {
   }
 }
 
-// Playwright's Electron launcher emulates focus on every CDP page, taking a native capture lease.
-export async function launchElectronWithoutFocusEmulation(options: {
-  args: string[]
-  env: NodeJS.ProcessEnv
-}): Promise<ElectronTestDriver> {
+async function launchElectronDebugSession(
+  options: ElectronDebugLaunchOptions,
+  withBrowser: boolean
+): Promise<{ driver: ElectronMainTestDriver; browserEndpoint?: string }> {
   const launch: SpawnOptions = { env: options.env, stdio: 'pipe' }
   const proc = spawn(
-    resolveElectronExecutable(process.cwd()),
-    ['--inspect=127.0.0.1:0', '--remote-debugging-port=0', ...options.args],
+    options.executablePath ?? resolveElectronExecutable(process.cwd()),
+    [
+      '--inspect=127.0.0.1:0',
+      ...(withBrowser ? ['--remote-debugging-port=0'] : []),
+      ...options.args
+    ],
     launch
   )
-  proc.stdout?.resume()
-  const spawned = once(proc, 'spawn')
+  if (withBrowser) {
+    proc.stdout?.resume()
+  }
   const child = () => proc
-  let browser: Browser | undefined
   let socket: WebSocket | undefined
   try {
-    const [, endpoints] = await Promise.all([spawned, waitForDebugEndpoints(proc)])
-    socket = new WebSocket(endpoints.main, { handshakeTimeout: 10_000 })
-    await once(socket, 'open')
-    const evaluate = mainEvaluator(socket)
-    browser = await chromium.connectOverCDP(endpoints.browser, {
+    const [, endpoints] = await Promise.all([
+      once(proc, 'spawn'),
+      waitForDebugEndpoints(proc, withBrowser)
+    ])
+    const inspector = new WebSocket(endpoints.main, { handshakeTimeout: 10_000 })
+    socket = inspector
+    await once(inspector, 'open')
+    const evaluate = mainEvaluator(inspector)
+    return {
+      browserEndpoint: endpoints.browser,
+      driver: {
+        evaluate,
+        process: child,
+        close: async () => {
+          try {
+            await evaluate(({ app }) => {
+              setImmediate(() => app.quit())
+            })
+          } finally {
+            inspector.close()
+          }
+        }
+      }
+    }
+  } catch (error) {
+    socket?.close()
+    await closeElectronAppForE2E({ process: child, close: () => Promise.reject(error) })
+    throw error
+  }
+}
+
+// Do not attach an external Page handler that can auto-dismiss the native dialog under test.
+export async function launchElectronMainOnly(
+  options: ElectronDebugLaunchOptions
+): Promise<ElectronMainTestDriver> {
+  return (await launchElectronDebugSession(options, false)).driver
+}
+
+// Playwright's Electron launcher emulates focus on every CDP page, taking a native capture lease.
+export async function launchElectronWithoutFocusEmulation(
+  options: ElectronDebugLaunchOptions
+): Promise<ElectronTestDriver> {
+  const { driver, browserEndpoint } = await launchElectronDebugSession(options, true)
+  let browser: Browser | undefined
+  try {
+    if (!browserEndpoint) {
+      throw new Error('Isolated Electron did not publish its renderer debug endpoint')
+    }
+    browser = await chromium.connectOverCDP(browserEndpoint, {
       noDefaults: true,
       timeout: 30_000
     })
@@ -133,24 +189,19 @@ export async function launchElectronWithoutFocusEmulation(options: {
       throw new Error('Isolated Electron did not expose its default renderer context')
     }
     return {
-      evaluate,
-      process: child,
+      ...driver,
       firstWindow: async (options) => context.pages()[0] ?? context.waitForEvent('page', options),
       close: async () => {
         try {
-          await evaluate(({ app }) => {
-            setImmediate(() => app.quit())
-          })
+          await driver.close()
         } finally {
-          socket?.close()
           await browser?.close()
         }
       }
     }
   } catch (error) {
-    socket?.close()
     await browser?.close()
-    await closeElectronAppForE2E({ process: child, close: () => Promise.reject(error) })
+    await closeElectronAppForE2E(driver)
     throw error
   }
 }
