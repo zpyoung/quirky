@@ -16,7 +16,6 @@ import Database from '../../../../sqlite/sync-database'
 import { readArchivedWorkerOutput } from '../../../rpc/methods/orchestration/worker/worker-archive-read'
 import { buildStructuredJournalArchive } from '../../structured-worker-journal-archive'
 import { OrchestrationDb } from '../orchestration-db'
-import { createRootDispatch } from '../root-dispatch-test-fixture'
 import {
   readRunMailboxWakeSnapshot,
   reclaimRunDatabaseOnShutdown
@@ -171,11 +170,23 @@ function seedOwner(filename: string, mode: 'incremental' | 'legacy'): OwnerCopyF
 }
 
 function appendDispatch(owner: OrchestrationDb, runId: string, name: string): ArchivedDispatch {
-  const dispatch = createRootDispatch(
-    owner,
-    owner.createTask({ runId, spec: name }).id,
-    `term_${name}`
-  )
+  const { dispatch } = owner.createStartingWorkerDispatch({
+    taskId: owner.createTask({ runId, spec: name }).id,
+    startOptions: {},
+    creator: { kind: 'system' },
+    maxDepth: 9
+  })
+  owner.prepareStartingWorkerAuthority({
+    dispatchId: dispatch.id,
+    handle: `term_${name}`,
+    paneKey: `tab_${name}:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa`,
+    processIncarnation: `inc_${name}`,
+    worktreeId: 'wt_fixture',
+    effects: [],
+    setupState: 'not_configured',
+    terminalOwnership: 'created'
+  })
+  owner.markWorkerDispatchReady(dispatch.id)
   const resource = owner.getWorkerTerminalResourceByOwner(dispatch.id)
   if (!resource) {
     throw new Error(`Missing resource for ${name}`)
