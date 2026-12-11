@@ -168,21 +168,18 @@ export function getLatestDispatchForTerminal(
     | undefined
 }
 
-export function getLatestDispatchIdForSessionInRun(
+/** Select the session's current attempt before checking whether it belongs to a particular Run. */
+export function getLatestDispatchForSession(
   this: OrchestrationDb,
-  runId: string,
   sessionId: QuirkySessionId
-): string | undefined {
-  const row = this.db
+): DispatchContextRow | undefined {
+  return this.db
     .prepare(
-      `SELECT id FROM dispatch_contexts
-       WHERE assignee_quirky_session_id = ? AND run_id = ?
-       ORDER BY rowid DESC LIMIT 1`
+      `SELECT ${DISPATCH_CONTEXT_COLUMN_LIST} FROM dispatch_contexts
+       WHERE assignee_quirky_session_id = ?
+       ORDER BY (status IN ('pending', 'dispatched')) DESC, rowid DESC LIMIT 1`
     )
-    .get(sessionId, runId)
-  return row && typeof row === 'object' && 'id' in row && typeof row.id === 'string'
-    ? row.id
-    : undefined
+    .get(sessionId) as DispatchContextRow | undefined
 }
 
 /** Helpers this Dispatch started that have not settled; their reports wake their creator. */
@@ -205,7 +202,7 @@ export type DispatchLookupMethods = {
   isDispatchMessageSender: typeof isDispatchMessageSender
   findActiveDispatchForAssignee: typeof findActiveDispatchForAssignee
   getLatestDispatchForTerminal: typeof getLatestDispatchForTerminal
-  getLatestDispatchIdForSessionInRun: typeof getLatestDispatchIdForSessionInRun
+  getLatestDispatchForSession: typeof getLatestDispatchForSession
   hasOpenHelperDispatch: typeof hasOpenHelperDispatch
 }
 
@@ -218,7 +215,7 @@ export function attachDispatchLookup(ctor: { prototype: object }): void {
     isDispatchMessageSender,
     findActiveDispatchForAssignee,
     getLatestDispatchForTerminal,
-    getLatestDispatchIdForSessionInRun,
+    getLatestDispatchForSession,
     hasOpenHelperDispatch
   })
 }

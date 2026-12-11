@@ -190,6 +190,12 @@ export type OrchestratorRuntime = {
   launchFresh: WorkstreamPorts['launchOrchestrator']
 }
 
+export type WorkstreamWorkerExitScope = {
+  runId: string
+  hostId: string
+  workspaceKey: WorkspaceKey
+}
+
 export type WorkstreamSupervisorDeps = {
   service: SupervisedWorkstreams
   mailbox: WorkstreamSignalMailbox
@@ -200,12 +206,7 @@ export type WorkstreamSupervisorDeps = {
     sessionId: string
   ): Promise<{ hostId: string; workspaceKey: WorkspaceKey } | null>
   /** Captures the attempt at the exit edge; reads its settlement after the report grace period. */
-  watchWorkerExitReport(args: {
-    runId: string
-    sessionId: string
-    hostId: string
-    workspaceKey: WorkspaceKey
-  }): () => boolean
+  watchWorkerExitReport(sessionId: string): (scope: WorkstreamWorkerExitScope) => boolean
   /** Terminal workers of a Run and whether each waits on a person; absent when none can be observed. */
   terminalWorkersWaiting?(runId: string): Promise<TerminalWorkerWait[]>
   /** Workers whose active turn has stalled, based on provider activity. */

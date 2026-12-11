@@ -1,41 +1,50 @@
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host'
-import type { WorkspaceKey } from '../../shared/folder-workspace-types'
 import { formatQuirkySessionAddress, isQuirkySessionId } from '../../shared/quirky-session-address'
 import { isStructuredWorkerHandle } from '../../shared/structured-worker-handle'
 import { parseWorkerTerminalHostScope } from '../../shared/worker-terminal-host-scope'
 import { getActiveSidebarWorkspaceId, isSameWorkspaceId } from '../../shared/workspace-scope'
 import type { OrchestrationDb } from '../runtime/orchestration/db'
 import { structuredWorkerProcessIncarnation } from '../runtime/structured-worker-identity'
+import type { WorkstreamWorkerExitScope } from './workstream-service-ports'
 
 export function watchWorkstreamWorkerExitReport(
   db: OrchestrationDb,
-  {
-    runId,
-    sessionId,
-    hostId,
-    workspaceKey
-  }: {
-    runId: string
-    sessionId: string
-    hostId: string
-    workspaceKey: WorkspaceKey
-  }
-): () => boolean {
-  const dispatchId = isQuirkySessionId(sessionId)
-    ? db.getLatestDispatchIdForSessionInRun(runId, sessionId)
-    : undefined
-  const dispatch = dispatchId && db.getDispatchContextById(dispatchId)
-  if (!dispatch || !matchesWorker()) {
+  sessionId: string
+): (scope: WorkstreamWorkerExitScope) => boolean {
+  if (!isQuirkySessionId(sessionId)) {
     return () => false
   }
-  const generation = dispatch.consumer_generation
-  const authority = `run_home:${runId}`
+  const dispatch = db.getLatestDispatchForSession(sessionId)
+  if (!dispatch) {
+    return () => false
+  }
+  const directChat = dispatch.process_incarnation === null
+  const identityMatches = directChat
+    ? !dispatch.creator_dispatch_id &&
+      dispatch.assignee_handle === formatQuirkySessionAddress(sessionId)
+    : dispatch.process_incarnation === structuredWorkerProcessIncarnation(sessionId) &&
+      dispatch.assignee_handle !== null &&
+      isStructuredWorkerHandle(dispatch.assignee_handle) &&
+      parseWorkerTerminalHostScope(dispatch.host_scope)?.kind === 'local'
+  if (!identityMatches) {
+    return () => false
+  }
+  const workspaceId = db.getWorkerDispatch(dispatch.id)?.worktree_id
+  const authority = `run_home:${dispatch.run_id}`
 
   // A follow-up during the grace period is not the attempt whose exit we observed.
-  return () => {
+  return ({ runId, hostId, workspaceKey }) => {
+    if (
+      dispatch.run_id !== runId ||
+      hostId !== LOCAL_EXECUTION_HOST_ID ||
+      !isSameWorkspaceId(workspaceId, getActiveSidebarWorkspaceId(workspaceKey))
+    ) {
+      return false
+    }
     const current = db.getDispatchContextById(dispatch.id)
     return (
-      current?.consumer_generation === generation &&
+      current?.run_id === runId &&
+      current.consumer_generation === dispatch.consumer_generation &&
       (current.status === 'completed' ||
         current.status === 'failed' ||
         current.status === 'circuit_broken') &&
@@ -48,31 +57,6 @@ export function watchWorkstreamWorkerExitReport(
             fact.authorityId === authority &&
             fact.payload.status === 'accepted'
         )
-    )
-  }
-
-  function matchesWorker(): boolean {
-    if (!dispatch || hostId !== LOCAL_EXECUTION_HOST_ID || !isQuirkySessionId(sessionId)) {
-      return false
-    }
-    const worker = db.getWorkerDispatch(dispatch.id)
-    if (!isSameWorkspaceId(worker?.worktree_id, getActiveSidebarWorkspaceId(workspaceKey))) {
-      return false
-    }
-    if (dispatch.process_incarnation === null) {
-      // An adopted chat can be a top-level worker, but helpers must be freshly launched.
-      return (
-        !dispatch.creator_dispatch_id &&
-        dispatch.assignee_handle === formatQuirkySessionAddress(sessionId)
-      )
-    }
-    const scope = parseWorkerTerminalHostScope(dispatch.host_scope)
-    return (
-      dispatch.process_incarnation === structuredWorkerProcessIncarnation(sessionId) &&
-      dispatch.assignee_handle !== null &&
-      isStructuredWorkerHandle(dispatch.assignee_handle) &&
-      scope?.kind === 'local' &&
-      scope.hostId === hostId
     )
   }
 }

@@ -300,39 +300,51 @@ it.each(['new-top-level', 'current'] as const)(
   }
 )
 
-it('does not let an unreported follow-up change the verdict for the exact exit already observed', async () => {
-  const helper = await startHelper()
-  await reportDone(helper)
-  await observeExit(helper.sessionId)
+it.each(['the same Run', 'another Run'] as const)(
+  'keeps the exit attached to its attempt when a follow-up starts in %s',
+  async (placement) => {
+    const helper = await startHelper()
+    await reportDone(helper)
+    const exiting = observeExit(helper.sessionId)
 
-  const { db } = harness
-  const next = db.createStartingWorkerDispatch({
-    taskRunId: runId,
-    taskSpec: 'Review another fixture',
-    creator: { kind: 'session', quirkySessionId: SESSION_Y },
-    maxDepth: 3,
-    startOptions: {}
-  }).dispatch
-  db.prepareStartingWorkerAuthority({
-    dispatchId: next.id,
-    handle: helper.dispatch.assignee_handle,
-    paneKey: helper.dispatch.assignee_pane_key,
-    processIncarnation: helper.dispatch.process_incarnation,
-    hostScope: helper.dispatch.host_scope,
-    worktreeId: FOLDER,
-    effects: [],
-    setupState: 'not_applicable'
-  })
-  db.markWorkerDispatchReady(next.id)
+    const { db } = harness
+    const sameRun = placement === 'the same Run'
+    const nextRunId = sameRun
+      ? runId
+      : db.createRun({
+          objective: 'A different Run',
+          coordinatorHandle: null,
+          coordinatorPaneKey: null
+        }).id
+    const next = db.createStartingWorkerDispatch({
+      taskRunId: nextRunId,
+      taskSpec: 'Review another fixture',
+      creator: sameRun ? { kind: 'session', quirkySessionId: SESSION_Y } : { kind: 'system' },
+      maxDepth: 3,
+      startOptions: {}
+    }).dispatch
+    db.prepareStartingWorkerAuthority({
+      dispatchId: next.id,
+      handle: helper.dispatch.assignee_handle,
+      paneKey: helper.dispatch.assignee_pane_key,
+      processIncarnation: helper.dispatch.process_incarnation,
+      hostScope: helper.dispatch.host_scope,
+      worktreeId: FOLDER,
+      effects: [],
+      setupState: 'not_applicable'
+    })
+    db.markWorkerDispatchReady(next.id)
+    await exiting
 
-  await vi.advanceTimersByTimeAsync(WORKER_EXIT_GRACE_MS)
-  expect(await inbox(SESSION_X)).toMatchObject({ messages: [] })
-  await observeExit(helper.sessionId)
-  await vi.advanceTimersByTimeAsync(WORKER_EXIT_GRACE_MS)
-  expect(await inbox(SESSION_X)).toMatchObject({
-    messages: [{ type: 'workstream_signal', subject: 'Workstream signal: worker-stopped' }]
-  })
-})
+    await vi.advanceTimersByTimeAsync(WORKER_EXIT_GRACE_MS)
+    expect(await inbox(SESSION_X)).toMatchObject({ messages: [] })
+    await observeExit(helper.sessionId)
+    await vi.advanceTimersByTimeAsync(WORKER_EXIT_GRACE_MS)
+    expect(await inbox(SESSION_X)).toMatchObject({
+      messages: [{ type: 'workstream_signal', subject: 'Workstream signal: worker-stopped' }]
+    })
+  }
+)
 
 it.each(['unreported', 'wrong Run', 'wrong workspace', 'wrong incarnation', 'missing incarnation'])(
   'wakes the Workstream when the member has %s settlement evidence',

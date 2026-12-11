@@ -23,7 +23,8 @@ import type {
   WorkstreamSignalKind,
   WorkstreamSignalMailbox,
   WorkstreamSignalTarget,
-  WorkstreamSupervisorDeps
+  WorkstreamSupervisorDeps,
+  WorkstreamWorkerExitScope
 } from './workstream-service-ports'
 
 /** The kinds #768 already sends plus pipeline signals (except stage-rewake), which collapse into an unread wake with the same subject. */
@@ -361,6 +362,7 @@ export class WorkstreamSupervisor {
 
   /** A session died: settle escalations on a worker, watch for an unreported exit, or restart an orchestrator or liaison. */
   async onSessionDeath(sessionId: string): Promise<void> {
+    const reported = this.deps.watchWorkerExitReport(sessionId)
     this.deps.escalations.workerEnded(sessionId)
     if (this.pipelineMonitor) {
       void Promise.resolve(this.pipelineMonitor.onSessionEnded(sessionId)).catch(
@@ -389,12 +391,6 @@ export class WorkstreamSupervisor {
     if (!found) {
       return
     }
-    const reported = this.deps.watchWorkerExitReport({
-      runId: found.runId,
-      sessionId,
-      hostId: found.hostId,
-      workspaceKey: found.workspaceKey
-    })
     const timer = this.deps.setTimer(() => {
       this.pendingExitTimers.delete(timer)
       this.signalUnreportedExit(found, sessionId, reported)
@@ -420,9 +416,9 @@ export class WorkstreamSupervisor {
   }
 
   private signalUnreportedExit(
-    found: { id: string; runId: string; hostId: string; workspaceKey: WorkspaceKey },
+    found: WorkstreamWorkerExitScope & { id: string },
     sessionId: string,
-    reported: () => boolean
+    reported: (scope: WorkstreamWorkerExitScope) => boolean
   ): void {
     const record = this.recordOrNull(found.id)
     if (
@@ -432,7 +428,7 @@ export class WorkstreamSupervisor {
       !record.members.some(
         (member) => member.hostId === found.hostId && member.workspaceKey === found.workspaceKey
       ) ||
-      reported()
+      reported(found)
     ) {
       return
     }
@@ -533,7 +529,7 @@ export class WorkstreamSupervisor {
 
   private async findMemberWorker(
     sessionId: string
-  ): Promise<{ id: string; runId: string; hostId: string; workspaceKey: WorkspaceKey } | null> {
+  ): Promise<(WorkstreamWorkerExitScope & { id: string }) | null> {
     const actives = await this.activeRecords()
     if (
       actives.some(

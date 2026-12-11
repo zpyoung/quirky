@@ -349,8 +349,8 @@ export function createWorkstreamSupervision(runtime: QuirkyRuntimeService): Work
         terminalWorkersWaiting: ports.terminalWorkersWaiting,
         quietWorkers: ports.quietWorkers,
         memberExists: ports.memberExists,
-        watchWorkerExitReport: (args) =>
-          watchWorkstreamWorkerExitReport(runtime.getOrchestrationDb(), args),
+        watchWorkerExitReport: (sessionId) =>
+          watchWorkstreamWorkerExitReport(runtime.getOrchestrationDb(), sessionId),
         sessionRecordExists: (sessionId) => {
           const store = readAgentSessionRecordStore()
           return store ? store.getRecord(sessionId) !== null : null
