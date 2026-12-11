@@ -7,7 +7,7 @@ import { translate } from '@/i18n/i18n'
 import type { ChatFind } from './use-chat-find'
 import { useChatFindMatches } from './use-chat-find-matches'
 
-/** Find over the chat transcript, at the top-right of the transcript area like the terminal's search. */
+/** Find over the chat transcript; the chat view's find slot places it at the transcript's top right. */
 export function ChatFindBar({
   find,
   isVisible
@@ -44,7 +44,7 @@ export function ChatFindBar({
       // The chat sends clicks on its plain surface to the composer; the bar's are its own.
       data-native-chat-typing-redirect-ignore="true"
       data-native-chat-find-bar="true"
-      className="absolute top-2 right-4 z-20 flex w-85 max-w-[calc(100%-2rem)] items-center gap-1 rounded-lg border border-border bg-popover/95 px-2 py-1 text-popover-foreground shadow-floating backdrop-blur-sm"
+      className="pointer-events-auto flex w-85 max-w-full items-center gap-1 rounded-lg border border-border bg-popover/95 px-2 py-1 text-popover-foreground shadow-floating backdrop-blur-sm"
       onMouseDown={(event) => {
         // A press on the count or padding keeps typing in the find input.
         if (!(event.target instanceof Element) || !event.target.closest('button, input')) {

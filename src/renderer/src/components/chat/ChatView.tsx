@@ -484,7 +484,11 @@ export function ChatView({
                       )}
                     >
                       <div className="relative min-h-0 flex-1">
-                        {findBar && <div className="absolute top-2 right-3 z-10">{findBar}</div>}
+                        {findBar && (
+                          <div className="pointer-events-none absolute inset-x-4 top-2 z-20 flex justify-end">
+                            {findBar}
+                          </div>
+                        )}
                         <div
                           ref={scroller}
                           data-native-chat-scroll=""
