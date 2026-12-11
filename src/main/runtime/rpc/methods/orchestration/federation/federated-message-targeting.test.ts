@@ -16,7 +16,7 @@ describe('orchestration federated message targeting', () => {
     db?.close()
   })
 
-  it('rejects explicit send and ask targets without enqueueing a relay', async () => {
+  it('rejects foreign targets and relays exact home messages and replies', async () => {
     db = new OrchestrationDb(':memory:')
     runtime = new QuirkyRuntimeService()
     runtime.setOrchestrationDb(db)
@@ -85,12 +85,82 @@ describe('orchestration federated message targeting', () => {
     expect(
       db.listFederationRelay({ dispatchId, direction: 'to_home', afterSequence: 0 })
     ).toHaveLength(0)
+
+    const own = db.insertMessage({
+      runId: 'run-home',
+      from: 'term_coordinator',
+      to: `dispatch:${dispatchId}`,
+      subject: 'Review ready'
+    })
+    const another = db.insertMessage({
+      runId: 'run-home',
+      from: 'term_coordinator',
+      to: 'dispatch:ctx_other',
+      subject: 'Other work'
+    })
+    const send = (id: string, params: Record<string, unknown>) =>
+      dispatcher.dispatch(
+        request(id, 'orchestration.send', {
+          from: 'term_remote_worker',
+          subject: 'Update',
+          ...params
+        })
+      )
+    const reply = (id: string, messageId: string) =>
+      dispatcher.dispatch(
+        request(id, 'orchestration.reply', {
+          from: 'term_remote_worker',
+          id: messageId,
+          body: 'I reviewed it'
+        })
+      )
+
+    await expect(send('home', { to: 'run:run-home' })).resolves.toMatchObject({
+      ok: true,
+      result: { relay: { dispatchId, destination: 'run_home' } }
+    })
+    await expect(reply('own', own.id)).resolves.toMatchObject({
+      ok: true,
+      result: { message: { id: expect.any(String) } }
+    })
+    await expect(reply('other', another.id)).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'run_home_unreachable' }
+    })
+    await expect(
+      dispatcher.dispatch(
+        request('ask-home', 'orchestration.ask', {
+          from: 'term_remote_worker',
+          run: 'run-home',
+          wait: false,
+          question: 'Proceed?'
+        })
+      )
+    ).resolves.toMatchObject({ ok: true, result: { pending: true } })
+
+    vi.mocked(runtime.getTerminalPaneKey).mockReturnValue(null)
+    await expect(send('detached-to', { to: 'run:run-home' })).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'run_home_unreachable' }
+    })
+    await expect(send('detached-run', { run: 'run-home' })).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'run_home_unreachable' }
+    })
+    await expect(reply('detached-reply', own.id)).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'run_home_unreachable' }
+    })
+    expect(
+      db.listFederationRelay({ dispatchId, direction: 'to_home', afterSequence: 0 })
+    ).toHaveLength(3)
+    expect(db.getInbox()).toHaveLength(2)
   })
 })
 
 function request(
   id: string,
-  method: 'orchestration.send' | 'orchestration.ask',
+  method: 'orchestration.send' | 'orchestration.ask' | 'orchestration.reply',
   params: Record<string, unknown>
 ): RpcRequest {
   return {

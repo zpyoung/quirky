@@ -4,7 +4,10 @@ import type { QuirkyRuntimeService } from '../../../quirky-runtime'
 import type { OrchestrationCallerIdentity } from '../../../orchestration/orchestration-caller-identity'
 import { MESSAGE_TYPES } from '../../../orchestration/types'
 import { OrchestrationError } from '../../../orchestration/orchestration-error'
-import { LEGACY_CONTRACT_VERSION } from '../../../orchestration/db'
+import {
+  FEDERATED_STUB_HOME_RUN_ID_PREFIX,
+  LEGACY_CONTRACT_VERSION
+} from '../../../orchestration/db/contract-constants'
 import { isDispatchMutationMessageType, parseMessageTaskId } from './schemas'
 
 export function parseMessageTypes(rawTypes: string | undefined): MessageType[] | undefined {
@@ -63,14 +66,13 @@ export function resolveMessageRun(
   }
   const targetRunId = params.to?.startsWith('run:') ? params.to.slice('run:'.length) : undefined
   const resolvedRunId = params.runId ?? targetRunId ?? dispatch?.run_id
-  let run = resolvedRunId ? db.getRun(resolvedRunId) : undefined
-
-  if (!run) {
-    run = db.getCurrentRunForCoordinator(params.sender)
-  }
+  const run = resolvedRunId
+    ? db.getRun(resolvedRunId)
+    : db.getCurrentRunForCoordinator(params.sender)
   if (resolvedRunId && (!run || run.legacy === 1)) {
     throw new OrchestrationError('run_not_found', `Run ${resolvedRunId} was not found.`)
   }
+  assertLocalOrchestrationRun(run)
   if (run && targetRunId && targetRunId !== run.id) {
     throw new OrchestrationError('run_not_found', `Run ${targetRunId} was not found.`)
   }
@@ -151,8 +153,29 @@ export function interruptedAcknowledgedCheck(
   }
 }
 
-export function rejectFederatedExplicitTarget(params: { to?: string; run?: string }): void {
-  if (params.to || params.run) {
+export function assertLocalOrchestrationRun(run: RunRow | undefined): void {
+  if (run?.home_database === 'remote') {
+    throw unreachableOrchestrationRunHome(run.id)
+  }
+}
+
+export function unreachableOrchestrationRunHome(runId: string): OrchestrationError {
+  return new OrchestrationError(
+    'run_home_unreachable',
+    `Run ${runId} lives on its coordinator’s host. Use an attached worker or run the command on the Run home. Nothing was sent.`
+  )
+}
+
+export function assertFederatedRunTarget(
+  params: { to?: string; run?: string },
+  homeRunId: string
+): void {
+  if (
+    (params.to || params.run) &&
+    (homeRunId.startsWith(FEDERATED_STUB_HOME_RUN_ID_PREFIX) ||
+      (params.to !== undefined && params.to !== `run:${homeRunId}`) ||
+      (params.run !== undefined && params.run !== homeRunId))
+  ) {
     throw new OrchestrationError(
       'invalid_argument',
       'Federated Dispatch messages route to their Run home; omit --to and --run.'

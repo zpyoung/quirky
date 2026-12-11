@@ -5,7 +5,7 @@ import { isGroupAddress } from '../../../../orchestration/groups'
 import { resolveAgentMentionMailRecipient } from '../../../../agent-mentions/agent-mention-runtime'
 import { dispatchReportMailbox } from '../../../../orchestration/dispatch-report-mailbox'
 import { AskParams } from '../schemas'
-import { rejectFederatedExplicitTarget } from '../routing'
+import { assertFederatedRunTarget, assertLocalOrchestrationRun } from '../routing'
 import { askRemoteRunHome } from './ask-remote'
 import {
   mailboxAddressOf,
@@ -60,7 +60,7 @@ export const ORCHESTRATION_ASK_METHODS = [
       }
       const remoteAttachment = paneKey ? db.findActiveRemoteAttachmentForPane(paneKey) : undefined
       if (remoteAttachment && paneKey) {
-        rejectFederatedExplicitTarget(params)
+        assertFederatedRunTarget(params, remoteAttachment.home_run_id)
         return askRemoteRunHome({
           params: { ...params, timeoutMs },
           runtime,
@@ -114,6 +114,7 @@ export const ORCHESTRATION_ASK_METHODS = [
             `Run ${activeDispatch.run_id} was not found.`
           )
         }
+        assertLocalOrchestrationRun(run)
         if (params.run && params.run !== run.id) {
           throw new OrchestrationError(
             'dispatch_run_mismatch',

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { QuirkyRuntimeService } from '../../../quirky-runtime'
 import { RpcDispatcher } from '../../dispatcher'
 import { TERMINAL_SEND_METHODS } from './terminal-send-method'
@@ -62,6 +62,56 @@ describe('mobile terminal driver identity boundary', () => {
     } finally {
       unsubscribe()
       await runtime.onPtyExit('pty-1', 0)
+    }
+  })
+
+  it('lets local and paired CLI scripts write without taking the phone’s floor', async () => {
+    const runtime = new QuirkyRuntimeService()
+    const bytes = vi.fn((_ptyId: string, _data: string) => true)
+    runtime.setPtyController({
+      write: bytes,
+      kill: () => true,
+      getForegroundProcess: async () => 'bash'
+    })
+    runtime.registerPty('pty-floor', 'wt-floor')
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: expose the registered test PTY's handle.
+    const internals = runtime as unknown as {
+      issuePtyHandle: (pty: unknown) => string
+      ptysById: Map<string, unknown>
+    }
+    const handle = internals.issuePtyHandle(internals.ptysById.get('pty-floor'))
+    vi.spyOn(runtime, 'resolveLiveLeafForHandle').mockReturnValue({ ptyId: 'pty-floor' })
+    const dispatcher = new RpcDispatcher({ runtime, methods: TERMINAL_SEND_METHODS })
+    try {
+      await runtime.handleMobileSubscribe('pty-floor', 'phone', { cols: 80, rows: 24 })
+      const request = (id: string, clientId: string, text: string) => ({
+        id,
+        authToken: '',
+        method: 'terminal.send',
+        params: { terminal: handle, text, client: { id: clientId, type: 'desktop' } }
+      })
+
+      await expect(
+        dispatcher.dispatch(request('local', 'quirky-cli', 'local script'), {
+          caller: { kind: 'local-cli' }
+        })
+      ).resolves.toMatchObject({ ok: true, result: { send: { accepted: true } } })
+      await expect(
+        dispatcher.dispatch(request('paired', 'quirky-cli', 'paired script'), {
+          caller: { kind: 'paired-device', deviceId: 'paired-runtime' },
+          clientKind: 'runtime'
+        })
+      ).resolves.toMatchObject({ ok: true, result: { send: { accepted: true } } })
+      await expect(
+        dispatcher.dispatch(request('desktop', 'desktop-window', 'desktop typing'), {
+          caller: { kind: 'desktop' }
+        })
+      ).resolves.toMatchObject({ ok: true, result: { send: { accepted: false } } })
+
+      expect(bytes.mock.calls.map(([, data]) => data)).toEqual(['local script', 'paired script'])
+      expect(runtime.getDriver('pty-floor')).toEqual({ kind: 'mobile', clientId: 'phone' })
+    } finally {
+      await runtime.onPtyExit('pty-floor', 0)
     }
   })
 })

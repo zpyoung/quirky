@@ -17,6 +17,9 @@ import { helperQuestionAnswerer } from './helper-question-answerer'
 import { deliverQuestionAnswer } from '../../../../orchestration/question-answer-delivery'
 import { withAnswerNext } from '../receipt-next'
 import { supersededReplyWarning } from './superseded-reply-warning'
+import { unreachableOrchestrationRunHome } from '../routing'
+import { sendRemoteMessage } from './send-remote'
+import { assertLifecycleCallerIsNotAnotherParty } from './lifecycle-caller-fence'
 import {
   ReplyParams,
   InboxParams,
@@ -36,6 +39,7 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
         orchestrationCompatibilityEvidence,
         orchestrationCaller,
         runtime,
+        signal,
         legacyCoordinatorRunId,
         recordMutationReceipt,
         replayedMutationReceipt
@@ -72,6 +76,42 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
           'Legacy orchestration messages are inspect-only; no reply was applied.',
           { effectsApplied: false }
         )
+      }
+
+      if (db.getRun(original.run_id)?.home_database === 'remote') {
+        const from = params.from
+        const paneKey = from ? runtime.getTerminalPaneKey(from) : null
+        const attachment = paneKey ? db.findActiveRemoteAttachmentForPane(paneKey) : undefined
+        if (
+          !from ||
+          !paneKey ||
+          !attachment ||
+          original.run_id !== attachment.home_run_id ||
+          original.to_handle !== `dispatch:${attachment.dispatch_id}` ||
+          (params.run !== undefined && params.run !== attachment.home_run_id)
+        ) {
+          throw unreachableOrchestrationRunHome(original.run_id)
+        }
+        assertLifecycleCallerIsNotAnotherParty(runtime, {
+          from,
+          fromPaneKey: paneKey,
+          evidence: orchestrationCompatibilityEvidence
+        })
+        const subject = `Re: ${original.subject}`
+        const sent = await sendRemoteMessage({
+          params: { from, subject, body: params.body, threadId: original.thread_id ?? original.id },
+          runtime,
+          db,
+          from,
+          senderPaneKey: paneKey,
+          remoteAttachment: attachment,
+          processIncarnation: runtime.getTerminalProcessIncarnation(from),
+          signal
+        })
+        db.markAsRead([original.id])
+        const receipt = { ...sent, message: { id: sent.relay.messageId, subject } }
+        recordMutationReceipt?.(receipt)
+        return receipt
       }
 
       const question = db.getQuestion(params.id)

@@ -118,6 +118,15 @@ export async function sendTerminalStreamInput(
     const result = await runtime.sendTerminal(args.terminal, action, {
       inputKind: 'driving',
       ...settlement,
+      ...(!args.isMobile && args.client?.type === 'desktop'
+        ? {
+            beforeWrite: (ptyId: string) => {
+              if (isTerminalInputLockedForClient(runtime, ptyId, args.client)) {
+                throw new Error('terminal_not_writable')
+              }
+            }
+          }
+        : {}),
       ...(clientId
         ? {
             reserveWrite: (writePtyId: string) => {

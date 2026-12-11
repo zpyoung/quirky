@@ -3,6 +3,7 @@ import type { RuntimeTerminalSend } from '../../../../../shared/runtime-terminal
 import { assertLegacyAiVaultResumeCommandAllowed } from '../../../../ai-vault/structured-session-ownership'
 import { defineMethod, type RpcContext } from '../../core'
 import { isUntypedTerminalInput } from '../../../../../shared/terminal-untyped-input'
+import { hasRuntimePairedProvenance } from '../../user-transport-provenance'
 import { assertTerminalAgentSendable } from '../../terminal-agent-send-guard'
 import { TerminalSend } from '../../../../../shared/rpc-contract/terminal-unary-params'
 import {
@@ -37,6 +38,8 @@ export async function sendTerminalInput(
   {
     runtime,
     clientId,
+    caller,
+    clientKind,
     pairedDeviceId,
     signal,
     orchestrationMutation,
@@ -60,6 +63,13 @@ export async function sendTerminalInput(
   }
   const canonicalClient = canonicalMobileViewportClient(params.client, pairedDeviceId)
   const queryReplyClientId = validateMobileQueryReplyClientId(params, clientId, canonicalClient)
+  const automation =
+    params.client?.id === 'quirky-cli' &&
+    params.client.type === 'desktop' &&
+    params.claimViewport !== true &&
+    (caller?.kind === 'local-cli' || hasRuntimePairedProvenance(caller, clientKind))
+  const desktopInput = params.client?.type === 'desktop' && !automation
+  const drivingInputKind = automation ? 'orchestration' : 'driving'
   const replayObservation = await observeReplayedTerminalPrompt(
     runtime,
     params.terminal,
@@ -87,7 +97,11 @@ export async function sendTerminalInput(
       }
     }
   }
-  if (leaf?.ptyId && isTerminalInputLockedForClient(runtime, leaf.ptyId, params.client)) {
+  if (
+    leaf?.ptyId &&
+    desktopInput &&
+    isTerminalInputLockedForClient(runtime, leaf.ptyId, params.client)
+  ) {
     return {
       send: {
         handle: params.terminal,
@@ -158,9 +172,6 @@ export async function sendTerminalInput(
               } else {
                 assertTerminalSendExactPtyBinding(runtime, params.terminal, ptyId)
               }
-              if (ptyId && isTerminalInputLockedForClient(runtime, ptyId, params.client)) {
-                throw new Error('terminal_guard_not_writable')
-              }
             }
           })
         }
@@ -194,13 +205,26 @@ export async function sendTerminalInput(
   }
   const mobileFloorClientId = resolveMobileFloorClientId(driver, canonicalClient)
   const mobileFloorClaim: MobileInputFloorClaimHolder = { current: null }
+  const recordsPrompt = orchestrationMutation && params.agentPrompt === true
+  let firstWritePending = true
   const beforeWrite =
-    orchestrationMutation && params.agentPrompt === true
-      ? async (ptyId?: string): Promise<void> => {
+    desktopInput || assertSendPreconditions || recordsPrompt
+      ? async (ptyId: string): Promise<void> => {
           await assertSendPreconditions?.(ptyId)
-          markMutationEffectPossible?.()
+          if (
+            firstWritePending &&
+            desktopInput &&
+            isTerminalInputLockedForClient(runtime, ptyId, params.client)
+          ) {
+            throw new Error('terminal_guard_not_writable')
+          }
+          // A phone can take the floor after the paste; finish the submit we already started.
+          firstWritePending = false
+          if (recordsPrompt) {
+            markMutationEffectPossible?.()
+          }
         }
-      : assertSendPreconditions
+      : undefined
   const useSettledAgentPrompt =
     params.agentPrompt === true &&
     hasText &&
@@ -224,7 +248,7 @@ export async function sendTerminalInput(
   try {
     result = useSettledAgentPrompt
       ? await runtime.sendTerminalAgentPrompt(params.terminal, params.text!, {
-          inputKind: 'driving',
+          inputKind: drivingInputKind,
           beforeWrite,
           observationSignal: signal,
           ...(orchestrationMutation
@@ -253,8 +277,7 @@ export async function sendTerminalInput(
           {
             beforeWrite,
             signal,
-            // Why: a wire write carries no provenance beyond a client's own query reply.
-            inputKind: params.inputKind === 'query-reply' ? 'query-reply' : 'driving',
+            inputKind: params.inputKind === 'query-reply' ? 'query-reply' : drivingInputKind,
             ...(params.requireWriteSettlement ? { requireWriteSettlement: true as const } : {}),
             ...(reserveWrite ? { reserveWrite } : {}),
             ...(params.inputKind !== 'query-reply' && mobileFloorClientId
