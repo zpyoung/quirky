@@ -78,7 +78,10 @@ function exerciseApprovals() {
         waitForGate('withdraw-callback', () => {
           resolved(403)
           delta(' Withdrawal notification sent.')
-          waitForGate('finish-approvals', finishTurn)
+          waitForGate('finish-approvals', () => {
+            finishTurn()
+            record('worker-turn-ended')
+          })
         })
       })
     })
@@ -128,6 +131,7 @@ input.on('line', (line) => {
       if (approvalFixture) {
         const prompt = request.params.input.find(({ type }) => type === 'text')?.text
         if (prompt === 'Request inert approvals') {
+          record('worker-turn-start')
           exerciseApprovals()
         } else {
           delta(

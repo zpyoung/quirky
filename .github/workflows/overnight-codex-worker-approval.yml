@@ -45,7 +45,18 @@ jobs:
           pnpm exec vitest run --config config/vitest.config.ts --maxWorkers=1 \
             src/main/codex/codex-prompt-registry-retention.test.ts \
             src/main/codex/codex-structured-prompt-ownership.test.ts \
-            src/main/codex/codex-structured-session-prompts.test.ts
+            src/main/codex/codex-structured-session-prompts.test.ts \
+            src/main/codex/codex-structured-journal-translation-settlement.test.ts \
+            src/main/runtime/structured-agent-session-integration.test.ts
+      - name: Typecheck the scoped callback files
+        run: |
+          pnpm typecheck:files -- \
+            src/main/codex/codex-structured-session-state.ts \
+            src/main/codex/codex-structured-provider-events.ts \
+            src/main/codex/codex-prompt-registry.ts \
+            src/main/codex/codex-structured-journal-prompts.ts \
+            src/main/codex/codex-structured-session-prompts.test.ts \
+            tests/e2e/native-chat-codex-coordinator-approval.spec.ts
       - name: Build headless Electron and CLI
         env:
           VITE_EXPOSE_STORE: 'true'

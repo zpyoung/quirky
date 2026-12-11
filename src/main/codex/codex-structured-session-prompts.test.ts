@@ -52,6 +52,31 @@ describe('CodexStructuredSessionAdapter prompts', () => {
     expect(codex.connections[0].replies).toHaveLength(1)
   })
 
+  it('does not send an in-flight answer after Codex resolves the exact request elsewhere', async () => {
+    const codex = fakeCodex()
+    const adapter = await acquired(codex)
+    const connection = codex.connections[0]
+    const itemId = 'journal-approval'
+    askApproval(codex)
+    adapter.bindPromptItemId('session-1', itemId, 'codex-item-1')
+    await expect(
+      adapter.answerPrompt({
+        sessionId: 'session-1',
+        itemId,
+        kind: 'approval',
+        response: { kind: 'option', optionId: 'accept' },
+        fence: 7,
+        commit: async () => {
+          connection.handlers.onNotification?.('serverRequest/resolved', {
+            threadId: THREAD_ID,
+            requestId: 11
+          })
+        }
+      })
+    ).rejects.toThrow('no longer waiting on')
+    expect(connection.replies).toEqual([])
+  })
+
   it('responds with an error when a prompt cannot be admitted to the journal sink', async () => {
     const codex = fakeCodex()
     const events: CodexStructuredSessionEvent[] = []

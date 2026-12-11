@@ -1,4 +1,6 @@
 import { bridgeCodexUserInput } from '../fork-ask-question-tool/native-bridge/codex-native-ask-bridge'
+import { agentJournalItemKey } from '../../shared/agent-session-journal-item-key'
+import { readRecord, readString } from './codex-item-field-readers'
 import type { CodexAppServerServerRequest } from './codex-app-server-connection'
 import { disposeCodexServerRequest } from './codex-server-request-disposition'
 import type { CodexJournalTranslationAdmission } from './codex-structured-journal-translation'
@@ -50,6 +52,23 @@ export function deliverCodexNotification(
 ): CodexJournalTranslationAdmission {
   if (!session) {
     return { accepted: true }
+  }
+  if (method === 'serverRequest/resolved') {
+    const record = readRecord(params)
+    const owner = readString(record, 'threadId')
+    const requestId = record.requestId
+    if (owner && (typeof requestId === 'string' || typeof requestId === 'number')) {
+      const prompt = session.prompts.withdrawApproval(owner, requestId)
+      if (prompt?.approvalIdentity) {
+        const admission = session.translator?.cancelPrompt(
+          agentJournalItemKey(prompt.approvalIdentity)
+        )
+        if (admission && !admission.accepted) {
+          return admission
+        }
+        session.prompts.forget(prompt)
+      }
+    }
   }
   const threadId = readCodexThreadId(params) ?? session.threadId
   // Dispatch identity settles on the user-message echo inside the translator,
@@ -106,7 +125,8 @@ export function deliverCodexServerRequest(
     method: request.method,
     params: request.params,
     codexItemId: prompt.codexItemId,
-    promptKey: prompt.promptKey
+    promptKey: prompt.promptKey,
+    ...(prompt.approvalIdentity ? { approvalIdentity: prompt.approvalIdentity } : {})
   })
   if (!admission.accepted) {
     session.prompts.forget(prompt)

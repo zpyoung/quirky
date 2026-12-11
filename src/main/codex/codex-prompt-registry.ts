@@ -10,6 +10,8 @@ import {
   readQuestionOptionAnswers
 } from './codex-prompt-registry-bounds'
 import { readRecord, readString as readRecordString } from './codex-item-field-readers'
+import type { AgentJournalItemIdentity } from '../../shared/agent-session-journal-types'
+import { digestPayload } from '../native-chat/agent-session-journal/journal-payload-bounds'
 
 export const CODEX_COMMAND_APPROVAL_METHOD = 'item/commandExecution/requestApproval'
 export const CODEX_FILE_CHANGE_APPROVAL_METHOD = 'item/fileChange/requestApproval'
@@ -25,6 +27,8 @@ export type CodexPendingPrompt = {
   codexItemId: string
   /** One tool item can ask more than once, so approvalId wins over itemId when present. */
   promptKey: string
+  approvalIdentity?: Extract<AgentJournalItemIdentity, { provider: 'quirky' }>
+  withdrawn?: true
   questionIds: readonly string[]
   questionIdAliases: ReadonlyMap<string, string>
   optionAnswers: ReadonlyMap<string, { questionId: string; answer: string }>
@@ -113,6 +117,23 @@ export class CodexPromptRegistry {
     if (promptBytes > MAX_CODEX_PROMPT_REGISTRY_BYTES) {
       return null
     }
+    const address = this.address(prompt.threadId, prompt.promptKey)
+    if (prompt.method !== CODEX_USER_INPUT_METHOD) {
+      const receipt = digestPayload(
+        JSON.stringify([
+          prompt.method,
+          threadId,
+          turnIdentity.turnId ?? turnIdentity.turnIdDigest,
+          prompt.promptKey,
+          prompt.requestId
+        ])
+      )
+      prompt.approvalIdentity = { provider: 'quirky', clientMessageId: `codex-approval:${receipt}` }
+      const previous = this.byAddress.get(address)
+      if (previous?.approvalIdentity?.clientMessageId === prompt.approvalIdentity.clientMessageId) {
+        return previous
+      }
+    }
     while (
       this.retainedPromptBytes() + promptBytes > MAX_CODEX_PROMPT_REGISTRY_BYTES &&
       this.byAddress.size > 0
@@ -126,7 +147,19 @@ export class CodexPromptRegistry {
     if (this.retainedPromptBytes() + promptBytes > MAX_CODEX_PROMPT_REGISTRY_BYTES) {
       return null
     }
-    const address = this.address(prompt.threadId, prompt.promptKey)
+    if (prompt.approvalIdentity) {
+      const previous = this.byAddress.get(address)
+      if (previous?.approvalIdentity) {
+        this.forget(previous)
+      } else {
+        for (const [itemId, previousAddress] of this.journalItemIds) {
+          const bound = previousAddress === address ? this.boundPrompts.get(itemId) : undefined
+          if (bound?.approvalIdentity) {
+            this.forget(bound)
+          }
+        }
+      }
+    }
     this.byAddress.delete(address)
     this.byAddress.set(address, prompt)
     this.trim()
@@ -145,7 +178,7 @@ export class CodexPromptRegistry {
     this.journalItemIds.delete(journalItemId)
     const address = this.address(threadId, promptKey)
     const prompt = this.byAddress.get(address)
-    if (!prompt) {
+    if (!prompt || prompt.withdrawn) {
       return
     }
     if (prompt.turnId === null && prompt.turnIdDigest === undefined && turnId) {
@@ -172,6 +205,7 @@ export class CodexPromptRegistry {
     return (
       prompt?.threadId === threadId &&
       this.kind(prompt) === 'approval' &&
+      !prompt.withdrawn &&
       this.byAddress.get(this.address(threadId, prompt.promptKey)) === prompt &&
       !this.claims.has(prompt)
     )
@@ -179,7 +213,12 @@ export class CodexPromptRegistry {
 
   claim(journalItemId: string, kind?: 'approval' | 'question'): CodexPromptClaim | null {
     const prompt = this.find(journalItemId)
-    if (!prompt || this.claims.has(prompt) || (kind && this.kind(prompt) !== kind)) {
+    if (
+      !prompt ||
+      prompt.withdrawn ||
+      this.claims.has(prompt) ||
+      (kind && this.kind(prompt) !== kind)
+    ) {
       return null
     }
     const claim = { itemId: journalItemId, prompt }
@@ -189,7 +228,7 @@ export class CodexPromptRegistry {
 
   claimBound(journalItemId: string): CodexPromptClaim | null {
     const prompt = this.boundPrompts.get(journalItemId)
-    if (!prompt || this.claims.has(prompt)) {
+    if (!prompt || prompt.withdrawn || this.claims.has(prompt)) {
       return null
     }
     const claim = { itemId: journalItemId, prompt }
@@ -198,13 +237,30 @@ export class CodexPromptRegistry {
   }
 
   ownsClaim(claim: CodexPromptClaim): boolean {
-    return this.claims.get(claim.prompt) === claim && this.find(claim.itemId) === claim.prompt
+    return (
+      !claim.prompt.withdrawn &&
+      this.claims.get(claim.prompt) === claim &&
+      this.find(claim.itemId) === claim.prompt
+    )
   }
 
   releaseClaim(claim: CodexPromptClaim): void {
     if (this.claims.get(claim.prompt) === claim) {
       this.claims.delete(claim.prompt)
     }
+  }
+
+  withdrawApproval(threadId: string, requestId: number | string): CodexPendingPrompt | undefined {
+    const matches = (prompt: CodexPendingPrompt) =>
+      prompt.threadId === threadId &&
+      prompt.requestId === requestId &&
+      prompt.approvalIdentity !== undefined
+    const prompt = this.byAddress.values().find(matches) ?? this.boundPrompts.values().find(matches)
+    if (prompt) {
+      // Refuse during a retry of the durable cancellation as well.
+      prompt.withdrawn = true
+    }
+    return prompt
   }
 
   forget(prompt: CodexPendingPrompt): void {

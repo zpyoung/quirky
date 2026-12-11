@@ -100,6 +100,7 @@ export type CodexStructuredSessionEvent =
       params: unknown
       codexItemId: string
       promptKey: string
+      approvalIdentity?: AgentJournalItemIdentity
     }
   | StructuredAgentSessionLifecycleEvent
   /** Translator-only compatibility for callers that do not participate in host recovery. */

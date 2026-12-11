@@ -1,4 +1,5 @@
 import { agentJournalItemKey } from '../../shared/agent-session-journal-item-key'
+import type { AgentJournalItemIdentity } from '../../shared/agent-session-journal-types'
 import { cancelledJournalPromptBody } from '../native-chat/agent-session-journal/journal-prompt-body-bounds'
 import {
   codexApprovalItem,
@@ -42,6 +43,7 @@ export class CodexJournalPrompts {
     params: unknown
     codexItemId: string
     promptKey: string
+    approvalIdentity?: AgentJournalItemIdentity
   }): CodexJournalTranslationAdmission {
     const turnId = readCodexTurnId(event.params) ?? this.activeTurn(event.threadId)
     if (event.method === CODEX_USER_INPUT_METHOD) {
@@ -72,10 +74,23 @@ export class CodexJournalPrompts {
       }
       return CODEX_JOURNAL_ADMITTED
     }
-    const identity = codexPromptIdentity({
-      threadId: event.threadId,
-      promptKey: event.promptKey
-    })
+    const identity = event.approvalIdentity ?? codexPromptIdentity(event)
+    const itemId = agentJournalItemKey(identity)
+    if (event.approvalIdentity) {
+      for (const [previousId, previous] of this.pending) {
+        if (
+          previousId !== itemId &&
+          previous.body.kind === 'approval' &&
+          previous.threadId === event.threadId &&
+          previous.promptKey === event.promptKey
+        ) {
+          const cancellation = this.cancel(previousId)
+          if (!cancellation.accepted) {
+            return cancellation
+          }
+        }
+      }
+    }
     const body = codexApprovalItem({
       method: event.method,
       params: event.params,
@@ -85,7 +100,6 @@ export class CodexJournalPrompts {
     if (!admission.accepted) {
       return admission
     }
-    const itemId = agentJournalItemKey(identity)
     this.pending.set(itemId, {
       threadId: event.threadId,
       turnId,
@@ -110,12 +124,15 @@ export class CodexJournalPrompts {
     if (!selected) {
       return CODEX_JOURNAL_ADMITTED
     }
-    const group = [...this.pending].filter(
-      ([, prompt]) =>
-        prompt.threadId === selected.threadId &&
-        prompt.turnId === selected.turnId &&
-        prompt.promptKey === selected.promptKey
-    )
+    const group =
+      selected.body.kind === 'approval'
+        ? [[journalItemId, selected] as const]
+        : [...this.pending].filter(
+            ([, prompt]) =>
+              prompt.threadId === selected.threadId &&
+              prompt.turnId === selected.turnId &&
+              prompt.promptKey === selected.promptKey
+          )
     const mutations = group.flatMap(([, prompt]) => {
       const body = cancelledJournalPromptBody(prompt.body)
       const producer = this.deps.attributionFor(prompt.threadId, prompt.turnId)
@@ -123,9 +140,11 @@ export class CodexJournalPrompts {
     })
     const admission = appendCodexLifecycleMutations(
       this.deps.sink,
-      `prompt-cancelled:${encodeURIComponent(selected.threadId)}:${encodeURIComponent(
-        selected.promptKey
-      )}:${encodeURIComponent(selected.turnId ?? 'unbound')}`,
+      selected.body.kind === 'approval'
+        ? `prompt-cancelled:${journalItemId}`
+        : `prompt-cancelled:${encodeURIComponent(selected.threadId)}:${encodeURIComponent(
+            selected.promptKey
+          )}:${encodeURIComponent(selected.turnId ?? 'unbound')}`,
       mutations
     )
     if (admission.accepted) {
@@ -141,15 +160,22 @@ export class CodexJournalPrompts {
   }
 
   private admit(
-    event: { method: string; threadId: string; promptKey: string },
+    event: {
+      method: string
+      threadId: string
+      promptKey: string
+      approvalIdentity?: AgentJournalItemIdentity
+    },
     turnId: string | null,
     items: readonly Pick<CodexPendingJournalPrompt, 'identity' | 'body'>[]
   ): CodexJournalTranslationAdmission {
     return admitCodexLifecycleItems(
       this.deps.sink,
-      `prompt:${encodeURIComponent(event.method)}:${encodeURIComponent(
-        event.threadId
-      )}:${encodeURIComponent(event.promptKey)}`,
+      event.approvalIdentity
+        ? `prompt:${agentJournalItemKey(event.approvalIdentity)}`
+        : `prompt:${encodeURIComponent(event.method)}:${encodeURIComponent(
+            event.threadId
+          )}:${encodeURIComponent(event.promptKey)}`,
       items,
       // A child's approval arrives on the child's own thread, so it names the asker.
       this.deps.attributionFor(event.threadId, turnId)
