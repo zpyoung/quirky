@@ -45,6 +45,13 @@
       "runId": 48891725670,
       "specs": ["tests/e2e/avatar-pane-polish.spec.ts"],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "avatar-unverified-pane-status",
+      "sourceSha": "1868b2187c09d4a3dd91b4ca18b9bd60f752e3f3",
+      "runId": 48894501719,
+      "specs": ["tests/e2e/avatar-pane-polish.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }
