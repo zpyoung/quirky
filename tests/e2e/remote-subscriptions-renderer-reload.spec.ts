@@ -1,4 +1,7 @@
+/// <reference lib="es2024.promise" />
+
 import type { Page } from '@stablyai/playwright-test'
+import type {} from '../../src/preload/api-types'
 import { decodePairingOffer } from '../../src/shared/pairing'
 import { expect, test } from './helpers/quirky-app'
 import {
@@ -9,48 +12,58 @@ import {
 // Keep the disposable pairing offer outside retained browser traces.
 test.use({ trace: 'off', screenshot: 'off' })
 
-async function subscriptionOutcome(page: Page, selector: string | null): Promise<string> {
-  return page.evaluate(async (selector) => {
-    const { promise, resolve } = Promise.withResolvers<string>()
-    const timer = setTimeout(() => resolve('timed-out'), 10_000)
-    const onResponse: Parameters<typeof window.api.runtime.subscribe>[1] = (response) => {
-      if (!response.ok) {
-        resolve(response.error.code)
-      } else if (
-        response.result &&
-        typeof response.result === 'object' &&
-        'type' in response.result &&
-        response.result.type === 'ready'
-      ) {
-        resolve('ready')
+async function subscriptionOutcome(
+  page: Page,
+  selector: string | null,
+  keepOpen = false
+): Promise<string> {
+  return page.evaluate(
+    async ({ selector, keepOpen }) => {
+      const { promise, resolve } = Promise.withResolvers<string>()
+      const timer = setTimeout(() => resolve('timed-out'), 10_000)
+      const onResponse: Parameters<typeof window.api.runtime.subscribe>[1] = (response) => {
+        if (!response.ok) {
+          resolve(response.error.code)
+        } else if (
+          response.result &&
+          typeof response.result === 'object' &&
+          'type' in response.result &&
+          response.result.type === 'ready'
+        ) {
+          resolve('ready')
+        }
       }
-    }
-    const args = { method: 'runtime.clientEvents.subscribe', params: null }
-    try {
-      const subscription = selector
-        ? await window.api.runtimeEnvironments.subscribe(
-            { ...args, selector },
-            {
-              onResponse,
-              onError: ({ code }) => resolve(code),
-              onClose: () => resolve('closed')
-            }
-          )
-        : await window.api.runtime.subscribe(args, onResponse)
+      const args = { method: 'runtime.clientEvents.subscribe', params: null }
       try {
-        return await promise
+        const subscription = selector
+          ? await window.api.runtimeEnvironments.subscribe(
+              { ...args, selector },
+              {
+                onResponse,
+                onError: ({ code }) => resolve(code),
+                onClose: () => resolve('closed')
+              }
+            )
+          : await window.api.runtime.subscribe(args, onResponse)
+        const outcome = await promise
+        if (!keepOpen || outcome !== 'ready') {
+          subscription.unsubscribe()
+        }
+        return outcome
+      } catch (error) {
+        if (
+          selector &&
+          String(error).includes('Remote Quirky runtime rejected the pairing token.')
+        ) {
+          return 'unauthorized'
+        }
+        throw error
       } finally {
-        subscription.unsubscribe()
+        clearTimeout(timer)
       }
-    } catch (error) {
-      if (selector && String(error).includes('Remote Quirky runtime rejected the pairing token.')) {
-        return 'unauthorized'
-      }
-      throw error
-    } finally {
-      clearTimeout(timer)
-    }
-  }, selector)
+    },
+    { selector, keepOpen }
+  )
 }
 
 async function readPairedNesting(page: Page, selector: string): Promise<boolean | null> {
@@ -94,8 +107,8 @@ test('a hidden paired desktop reopens authorized streams after its renderer cras
   const client = await launchPairedElectronClient(offer, testInfo, 'Scratch loopback owner')
   try {
     const { app, environmentId, page } = client
-    expect(await subscriptionOutcome(page, null)).toBe('ready')
-    expect(await subscriptionOutcome(page, environmentId)).toBe('ready')
+    expect(await subscriptionOutcome(page, null, true)).toBe('ready')
+    expect(await subscriptionOutcome(page, environmentId, true)).toBe('ready')
     expect(await readPairedNesting(page, environmentId)).toBe(false)
 
     const recovered = await app.evaluate(async ({ BrowserWindow }) => {

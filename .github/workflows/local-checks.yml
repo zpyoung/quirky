@@ -181,7 +181,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Install headless window manager
-        run: sudo apt-get update && sudo apt-get install -y openbox ripgrep
+        run: sudo apt-get update && sudo apt-get install -y openbox ripgrep x11-utils
       - uses: ./.github/actions/install-node-dependencies
         id: deps
         with:
