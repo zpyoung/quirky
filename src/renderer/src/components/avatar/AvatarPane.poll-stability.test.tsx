@@ -33,6 +33,7 @@ vi.mock('@/store', () => {
   const state = {
     activeView: 'terminal',
     activeWorktreeId: null,
+    tabsByWorktree: {},
     unifiedTabsByWorktree: {},
     workstreamsById: {},
     settings: null,
@@ -56,6 +57,7 @@ const controller = {
   epoch: 'fixture-epoch',
   prompts: [],
   messages: [],
+  optionSurface: { getSnapshot: () => [], subscribe: () => () => undefined },
   rewind: { surface: undefined },
   backgroundTasks: { children: [] },
   subagentRoster: new Map(),
@@ -134,9 +136,13 @@ it('does no transcript feed work on unchanged timer polls and paints one appende
   expect(call.mock.calls.filter(([request]) => request.method === 'avatar.log')).toHaveLength(5)
   expect(transcript.queryByText('Created a worktree')).toBeNull()
 
-  entries.push(
-    logEntry({ id: 'log-new', seq: 17, at: START + 8_500, body: { verb: 'worktree.create' } })
-  )
+  const appended = logEntry({
+    id: 'log-new',
+    seq: 17,
+    at: START + 8_500,
+    body: { verb: 'worktree.create' }
+  })
+  entries.push(appended)
   await poll()
   expect(
     transcript.getByText('Created a worktree').closest('[data-chat-row="avatar-action"]')
@@ -147,7 +153,7 @@ it('does no transcript feed work on unchanged timer polls and paints one appende
   expect(feedWork).toHaveBeenCalledTimes(2)
 
   runtimeId = 'replacement-owner'
-  entries[16] = { ...entries[16], body: { verb: 'loops:stop' } }
+  entries[16] = { ...appended, body: { verb: 'loops:stop' } }
   await poll()
   expect(log.isConnected).toBe(false)
   const replacement = within(screen.getByRole('log', { name: 'Chat' }))
