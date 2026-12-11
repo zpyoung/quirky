@@ -1,5 +1,14 @@
 import type { PairedE2EEFraming, PairedE2EELegacyGate } from './paired-e2ee-client-handshake'
 
+export const E2EE_V2_REQUIRED_HELLO_CLOSE_CODE = 4001
+export const E2EE_V2_REQUIRED_HELLO_CLOSE_REASON = 'E2EE v2 required'
+
+export function isE2EEV2RequiredHelloClose(code?: number, reason?: string): boolean {
+  return (
+    code === E2EE_V2_REQUIRED_HELLO_CLOSE_CODE && reason === E2EE_V2_REQUIRED_HELLO_CLOSE_REASON
+  )
+}
+
 // Per-host record of hosts that completed a v2 handshake, keyed by the pinned
 // host public key (not a secret). Persistence is the platform's concern.
 export type PairedE2EEV2LatchStore = {

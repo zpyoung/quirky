@@ -11,6 +11,9 @@ import {
 } from '../../shared/remote-runtime-client'
 import { COMPRESSED_FRAMES_CLIENT_CAPABILITY } from '../../shared/paired-e2ee-compressed-frame'
 import { createRemoteRuntimeClientHandshake } from '../../shared/remote-runtime-client-framing'
+import { RemoteRuntimeRequestConnection } from '../../shared/remote-runtime-request-connection'
+import { RemoteRuntimeSharedControlConnection } from '../../shared/remote-runtime-shared-control-connection'
+import { openRemoteRuntimePassthroughSocket } from '../../shared/remote-runtime-passthrough-socket'
 import {
   configureRemoteRuntimeE2EEV2HostLatch,
   REMOTE_RUNTIME_E2EE_V2_HOSTS_FILENAME
@@ -43,6 +46,7 @@ const TERMINAL_OUTPUT = Buffer.from('\x1b[32m$ pnpm test\x1b[0m ok\r\n'.repeat(4
 // current-v2-device: a current host whose row for this device already signed in with v2.
 type HostKind =
   | 'current'
+  | 'current-strict'
   | 'current-behind-v2-blocker'
   | 'current-v2-device'
   | 'v2-without-token-capabilities'
@@ -75,6 +79,7 @@ async function startHost(kind: HostKind, keyPair = nacl.box.keyPair()): Promise<
     let sawHello = false
     const channel = new E2EEChannel(ws, {
       serverSecretKey: keyPair.secretKey,
+      requireV2: kind === 'current-strict',
       resolveAuthenticatedDevice: (candidate) =>
         candidate === token
           ? {
@@ -277,6 +282,69 @@ describe('remote runtime client E2EE framing', () => {
     expect(latchedHosts()).toEqual([host.connection.hostPublicKeyB64])
     await expect(ping(host)).resolves.toBe('pong')
     expect(host.authFramings).toEqual(['v2'])
+  })
+
+  it('opens a first subscription to a v2-only host without a preliminary status dial', async () => {
+    const host = await startHost('current-strict')
+    const reply = Promise.withResolvers<unknown>()
+    const stream = await subscribeRemoteRuntimeRequest(host.connection, 'test.output', {}, 5_000, {
+      onResponse: (frame) => reply.resolve(frame.ok && frame.result),
+      onError: reply.reject
+    })
+    try {
+      await expect(reply.promise).resolves.toBe(TERMINAL_OUTPUT.toString())
+      expect(host.requests).toEqual(['test.output over v2'])
+      expect(latchedHosts()).toEqual([host.connection.hostPublicKeyB64])
+    } finally {
+      stream.close()
+    }
+  })
+
+  it.each([RemoteRuntimeRequestConnection, RemoteRuntimeSharedControlConnection])(
+    'opens a first %s request to a v2-only host without prior authentication',
+    async (Connection) => {
+      const host = await startHost('current-strict')
+      const connection = new Connection(host.connection)
+      try {
+        await expect(connection.request('status.ping', undefined, 5_000)).resolves.toMatchObject({
+          ok: true,
+          result: 'pong'
+        })
+        expect(host.requests).toEqual(['status.ping over v2'])
+      } finally {
+        connection.close()
+      }
+    }
+  )
+
+  it('opens a first passthrough request to a v2-only host without prior authentication', async () => {
+    const host = await startHost('current-strict')
+    const reply = Promise.withResolvers<unknown>()
+    const connection = await openRemoteRuntimePassthroughSocket(
+      host.connection,
+      [],
+      {
+        onText: (plaintext) => reply.resolve(JSON.parse(plaintext)),
+        onBinary: () => {},
+        onClose: reply.reject
+      },
+      { timeoutMs: 5_000 }
+    )
+    try {
+      expect(
+        connection.send(
+          JSON.stringify({
+            id: 'ping',
+            method: 'status.ping',
+            deviceToken: host.connection.credential.deviceToken
+          })
+        )
+      ).toBe(true)
+      await expect(reply.promise).resolves.toMatchObject({ id: 'ping', ok: true, result: 'pong' })
+      expect(host.requests).toEqual(['status.ping over v2'])
+    } finally {
+      connection.close()
+    }
   })
 
   it('reads compressed text and terminal frames from a v2 host on one-shot and stream sockets', async () => {

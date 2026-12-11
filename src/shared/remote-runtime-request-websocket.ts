@@ -35,9 +35,10 @@ export function openRemoteRuntimeWebSocket(
   callbacks: RemoteRuntimeWebSocketCallbacks,
   // Why: overridable so the connect-bound regression test can pin the behaviour
   // without spending the production budget of wall-clock time.
-  connectTimeoutMs?: number
+  connectTimeoutMs?: number,
+  requireV2 = false
 ): { ok: true; socket: RemoteRuntimeWebSocket } | { ok: false; error: RemoteRuntimeClientError } {
-  const opened = createSocket(connection, connectTimeoutMs)
+  const opened = createSocket(connection, connectTimeoutMs, requireV2)
   if (!opened.ok) {
     return opened
   }
@@ -91,13 +92,14 @@ function ignoreLateSocketError(): void {}
 
 function createSocket(
   connection: PairedRuntimeConnection,
-  connectTimeoutMs?: number
+  connectTimeoutMs: number | undefined,
+  requireV2: boolean
 ):
   | { ok: true; ws: WebSocket; handshake: PairedE2EEClientHandshake }
   | { ok: false; error: RemoteRuntimeClientError } {
   let handshake: PairedE2EEClientHandshake
   try {
-    handshake = createRemoteRuntimeClientHandshake(connection.hostPublicKeyB64)
+    handshake = createRemoteRuntimeClientHandshake(connection.hostPublicKeyB64, { requireV2 })
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
     return {

@@ -1,4 +1,5 @@
 import type { PairedE2EEClientHandshake } from './paired-e2ee-client-handshake'
+import { isE2EEV2RequiredHelloClose } from './paired-e2ee-framing-policy'
 import type WebSocket from 'ws'
 import type { PairedRuntimeConnection } from './paired-runtime-connection'
 import type { RemoteRuntimeClientError } from './remote-runtime-client-error'
@@ -174,7 +175,7 @@ export class RemoteRuntimeSharedControlConnection {
     })
   }
 
-  private open(): void {
+  private open(requireV2 = false): void {
     if (this.intentionallyClosed) {
       sharedControlState.rejectSharedControlReadyWaiters(
         this.readyWaiters,
@@ -184,23 +185,37 @@ export class RemoteRuntimeSharedControlConnection {
     }
     this.reconnect.clear()
     const socketGeneration = this.socketGeneration.begin()
-    const opened = openSharedControlSocket(this.connection, {
-      getCurrentSocket: () => this.ws,
-      onClose: (close, error) => {
-        if (this.socketGeneration.isCurrent(socketGeneration)) {
-          this.diagnostics.markClose(close)
+    const opened = openSharedControlSocket(
+      this.connection,
+      {
+        getCurrentSocket: () => this.ws,
+        onClose: (close, error) => {
+          if (this.socketGeneration.isCurrent(socketGeneration)) {
+            if (
+              this.state === 'awaiting_ready' &&
+              this.handshake?.framing === 'legacy' &&
+              isE2EEV2RequiredHelloClose(close.code, close.reason)
+            ) {
+              this.readiness.clear()
+              this.socketCleanup?.()
+              this.open(true)
+              return
+            }
+            this.diagnostics.markClose(close)
+          }
+          this.handleSocketClosed(error, socketGeneration)
+        },
+        onError: (error) => this.handleSocketClosed(error, socketGeneration),
+        onOpened: () => this.readiness.armReadyDeadline(socketGeneration),
+        onFrame: (frame) => this.handleFrame(frame, socketGeneration),
+        onActivity: this.options.onAnswered,
+        liveness: {
+          options: this.options.liveness,
+          onDead: (error) => this.handleSocketClosed(error, socketGeneration)
         }
-        this.handleSocketClosed(error, socketGeneration)
       },
-      onError: (error) => this.handleSocketClosed(error, socketGeneration),
-      onOpened: () => this.readiness.armReadyDeadline(socketGeneration),
-      onFrame: (frame) => this.handleFrame(frame, socketGeneration),
-      onActivity: this.options.onAnswered,
-      liveness: {
-        options: this.options.liveness,
-        onDead: (error) => this.handleSocketClosed(error, socketGeneration)
-      }
-    })
+      requireV2
+    )
     if (!opened.ok) {
       this.handleSocketClosed(opened.error, socketGeneration)
       return

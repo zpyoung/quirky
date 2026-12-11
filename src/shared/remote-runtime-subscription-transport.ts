@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import WebSocket from 'ws'
 import type { PairedRuntimeConnection } from './paired-runtime-connection'
 import { createRemoteRuntimeClientHandshake } from './remote-runtime-client-framing'
+import { isE2EEV2RequiredHelloClose } from './paired-e2ee-framing-policy'
 import {
   formatRemoteRuntimeCloseMessage,
   ignoreSettledRemoteRuntimeSocketError
@@ -48,8 +49,21 @@ export async function subscribeRemoteRuntimeTransport<TResult>(
     method,
     params
   })
-  return await new Promise((resolve, reject) => {
-    const handshake = createRemoteRuntimeClientHandshake(connection.hostPublicKeyB64)
+  return subscribeOnce(connection, requestId, serializedRequest, timeoutMs, callbacks, options)
+}
+
+function subscribeOnce<TResult>(
+  connection: PairedRuntimeConnection,
+  requestId: string,
+  serializedRequest: string,
+  timeoutMs: number,
+  callbacks: RemoteRuntimeTransportSubscriptionCallbacks<TResult>,
+  options?: RemoteRuntimeSubscriptionOptions,
+  requireV2 = false
+): Promise<RemoteRuntimeTransportSubscription> {
+  return new Promise((resolve, reject) => {
+    const deadline = performance.now() + timeoutMs
+    const handshake = createRemoteRuntimeClientHandshake(connection.hostPublicKeyB64, { requireV2 })
     let settled = false
     let closing = false
     let terminalFailure = false
@@ -238,6 +252,25 @@ export async function subscribeRemoteRuntimeTransport<TResult>(
       )
       if (!settled) {
         settled = true
+        if (
+          handshake.framing === 'legacy' &&
+          frameRouter.state === 'awaiting_ready' &&
+          !options?.signal?.aborted &&
+          isE2EEV2RequiredHelloClose(code, reason.toString())
+        ) {
+          resolve(
+            subscribeOnce(
+              connection,
+              requestId,
+              serializedRequest,
+              Math.max(0, deadline - performance.now()),
+              callbacks,
+              options,
+              true
+            )
+          )
+          return
+        }
         reject(
           new RemoteRuntimeClientError(
             'remote_runtime_unavailable',

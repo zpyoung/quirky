@@ -31,49 +31,55 @@ export function openSharedControlSocket(
       options?: RemoteRuntimeSocketLivenessOptions
       onDead: (error: RemoteRuntimeClientError) => void
     }
-  }
+  },
+  requireV2 = false
 ): { ok: true; socket: RemoteRuntimeWebSocket } | { ok: false; error: RemoteRuntimeClientError } {
   let noteLiveness: () => void = () => {}
   const noteActivity = (): void => {
     noteLiveness()
     callbacks.onActivity?.()
   }
-  const opened = openRemoteRuntimeWebSocket(connection, {
-    onOpen: (ws) => {
-      if (callbacks.getCurrentSocket() === ws) {
-        callbacks.onOpened()
+  const opened = openRemoteRuntimeWebSocket(
+    connection,
+    {
+      onOpen: (ws) => {
+        if (callbacks.getCurrentSocket() === ws) {
+          callbacks.onOpened()
+        }
+      },
+      onClose: (ws, code, reason) => {
+        if (callbacks.getCurrentSocket() === ws) {
+          callbacks.onClose(
+            { code, reason: reason.toString() },
+            remoteRuntimeUnavailableError(formatSharedControlCloseMessage(code, reason))
+          )
+        }
+      },
+      onError: (ws, error) => {
+        if (callbacks.getCurrentSocket() === ws) {
+          callbacks.onError(error)
+        }
+      },
+      onFrame: (ws, frame) => {
+        if (callbacks.getCurrentSocket() === ws) {
+          noteActivity()
+          callbacks.onFrame(frame)
+        }
+      },
+      onPong: (ws) => {
+        if (callbacks.getCurrentSocket() === ws) {
+          noteActivity()
+        }
+      },
+      onPing: (ws) => {
+        if (callbacks.getCurrentSocket() === ws) {
+          noteActivity()
+        }
       }
     },
-    onClose: (ws, code, reason) => {
-      if (callbacks.getCurrentSocket() === ws) {
-        callbacks.onClose(
-          { code, reason: reason.toString() },
-          remoteRuntimeUnavailableError(formatSharedControlCloseMessage(code, reason))
-        )
-      }
-    },
-    onError: (ws, error) => {
-      if (callbacks.getCurrentSocket() === ws) {
-        callbacks.onError(error)
-      }
-    },
-    onFrame: (ws, frame) => {
-      if (callbacks.getCurrentSocket() === ws) {
-        noteActivity()
-        callbacks.onFrame(frame)
-      }
-    },
-    onPong: (ws) => {
-      if (callbacks.getCurrentSocket() === ws) {
-        noteActivity()
-      }
-    },
-    onPing: (ws) => {
-      if (callbacks.getCurrentSocket() === ws) {
-        noteActivity()
-      }
-    }
-  })
+    undefined,
+    requireV2
+  )
   if (!opened.ok || !callbacks.liveness) {
     return opened
   }

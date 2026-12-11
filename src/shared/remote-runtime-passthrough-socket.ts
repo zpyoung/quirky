@@ -1,6 +1,7 @@
 import WebSocket from 'ws'
 import type { PairedRuntimeConnection } from './paired-runtime-connection'
 import type { RuntimeCapability } from './protocol-version'
+import { isE2EEV2RequiredHelloClose } from './paired-e2ee-framing-policy'
 import {
   formatRemoteRuntimeCloseMessage,
   sendRemoteRuntimeTokenAuth
@@ -38,22 +39,44 @@ export function openRemoteRuntimePassthroughSocket(
   callbacks: RemoteRuntimePassthroughCallbacks,
   options: RemoteRuntimeSocketLivenessOptions & { timeoutMs: number }
 ): Promise<RemoteRuntimePassthroughSocket> {
+  return openPassthroughOnce(connection, clientCapabilities, callbacks, options)
+}
+
+function openPassthroughOnce(
+  connection: PairedRuntimeConnection,
+  clientCapabilities: readonly RuntimeCapability[],
+  callbacks: RemoteRuntimePassthroughCallbacks,
+  options: RemoteRuntimeSocketLivenessOptions & { timeoutMs: number },
+  requireV2 = false
+): Promise<RemoteRuntimePassthroughSocket> {
   return new Promise((resolve, reject) => {
+    const deadline = performance.now() + options.timeoutMs
     let state: 'awaiting_ready' | 'awaiting_authenticated' | 'ready' | 'ended' = 'awaiting_ready'
-    const opened = openRemoteRuntimeWebSocket(connection, {
-      onFrame: (_ws, frame) =>
-        typeof frame === 'string' ? onTextFrame(frame) : onBinaryFrame(frame),
-      onError: (_ws, error) => end(error),
-      onClose: (_ws, code, reason) =>
-        end(
-          new RemoteRuntimeClientError(
-            'remote_runtime_unavailable',
-            formatRemoteRuntimeCloseMessage(code, reason)
+    const opened = openRemoteRuntimeWebSocket(
+      connection,
+      {
+        onFrame: (_ws, frame) =>
+          typeof frame === 'string' ? onTextFrame(frame) : onBinaryFrame(frame),
+        onError: (_ws, error) => end(error),
+        onClose: (_ws, code, reason) => {
+          const redial =
+            state === 'awaiting_ready' &&
+            handshake.framing === 'legacy' &&
+            isE2EEV2RequiredHelloClose(code, reason.toString())
+          end(
+            new RemoteRuntimeClientError(
+              'remote_runtime_unavailable',
+              formatRemoteRuntimeCloseMessage(code, reason)
+            ),
+            redial
           )
-        ),
-      onPong: () => liveness.noteActivity(),
-      onPing: () => liveness.noteActivity()
-    })
+        },
+        onPong: () => liveness.noteActivity(),
+        onPing: () => liveness.noteActivity()
+      },
+      undefined,
+      requireV2
+    )
     if (!opened.ok) {
       reject(opened.error)
       return
@@ -88,7 +111,7 @@ export function openRemoteRuntimePassthroughSocket(
       options
     })
 
-    function end(error: RemoteRuntimeClientError | null): void {
+    function end(error: RemoteRuntimeClientError | null, redial = false): void {
       if (state === 'ended') {
         return
       }
@@ -101,6 +124,18 @@ export function openRemoteRuntimePassthroughSocket(
       cleanup()
       closeRemoteRuntimeSocket(ws)
       if (!wasReady) {
+        if (redial) {
+          resolve(
+            openPassthroughOnce(
+              connection,
+              clientCapabilities,
+              callbacks,
+              { ...options, timeoutMs: Math.max(0, deadline - performance.now()) },
+              true
+            )
+          )
+          return
+        }
         reject(error ?? new RemoteRuntimeClientError('remote_runtime_unavailable', 'Closed.'))
       } else if (error) {
         callbacks.onClose(error)

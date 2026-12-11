@@ -5,7 +5,6 @@ export function handleDesktopMobileE2EEV2Inbound(args: {
   raw: string | Uint8Array<ArrayBufferLike>
   awaitingAuth: boolean
   onDecryptFailure: () => void
-  onDecryptSuccess: () => void
   onAuth: (plaintext: string) => void
   onBinary: (plaintext: Uint8Array<ArrayBufferLike>) => void
   onText: (plaintext: string) => void
@@ -19,7 +18,6 @@ export function handleDesktopMobileE2EEV2Inbound(args: {
     args.onDecryptFailure()
     return
   }
-  args.onDecryptSuccess()
   if (args.awaitingAuth) {
     if (typeof plaintext !== 'string') {
       args.onProtocolError()

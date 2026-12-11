@@ -51,6 +51,8 @@ export type RemoteRuntimeClientHandshake = PairedE2EEClientHandshake & {
 type HandshakeOptions = {
   // One-shot dials may try v2 at an unproven host; long-lived sockets wait until it is latched.
   probeV2?: boolean
+  // A legacy hello was refused by a v2-only host. The hint may upgrade this dial, not latch the host.
+  requireV2?: boolean
   // Legacy dial to a latched host that only reads its status (see latchedHostPredatesV2Token).
   latchedHostCheck?: boolean
 }
@@ -69,7 +71,7 @@ export function createRemoteRuntimeClientHandshake(
   const latched = store.isLatched(hostPublicKeyB64) === true
   const framing = options.latchedHostCheck
     ? 'legacy'
-    : latched
+    : latched || options.requireV2
       ? 'v2'
       : options.probeV2
         ? policy.framingForNextDial()

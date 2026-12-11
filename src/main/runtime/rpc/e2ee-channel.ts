@@ -8,6 +8,10 @@ import {
 import type { DesktopMobileE2EEV2OutboundItem as V2OutboundItem } from './mobile-e2ee-v2-desktop-outbound'
 import { handleDesktopMobileE2EEV2Inbound } from './mobile-e2ee-v2-desktop-inbound'
 import {
+  E2EE_V2_REQUIRED_HELLO_CLOSE_CODE,
+  E2EE_V2_REQUIRED_HELLO_CLOSE_REASON
+} from '../../../shared/paired-e2ee-framing-policy'
+import {
   authenticateMobileE2EE,
   decodeMobileE2EEPublicKey,
   describeMobileE2EEAuthFailure,
@@ -217,7 +221,7 @@ export class E2EEChannel {
     }
 
     if (this.requireV2) {
-      this.onError(4001, 'E2EE v2 required')
+      this.onError(E2EE_V2_REQUIRED_HELLO_CLOSE_CODE, E2EE_V2_REQUIRED_HELLO_CLOSE_REASON)
       return
     }
     if (hello.type !== 'e2ee_hello' || typeof hello.publicKeyB64 !== 'string') {
@@ -297,8 +301,10 @@ export class E2EEChannel {
       session: this.v2Session!,
       raw,
       awaitingAuth: this.state === 'awaiting_auth',
-      onDecryptFailure: () => this.trackDecryptFailure(),
-      onDecryptSuccess: () => (this.consecutiveFailures = 0),
+      onDecryptFailure: () => {
+        this.destroy()
+        this.onError(4002, 'E2EE v2 frame could not be opened')
+      },
       onAuth: (plaintext) => this.handleAuth(plaintext),
       onBinary: (plaintext) => this.binaryMessageHandler?.(plaintext),
       onText: (plaintext) =>

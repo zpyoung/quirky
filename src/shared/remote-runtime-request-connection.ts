@@ -5,6 +5,7 @@ import type { PairedRuntimeConnection } from './paired-runtime-connection'
 import { scheduleOrphanedRemoteRuntimeSocketClose } from './remote-runtime-abort-orphaned-socket'
 import { serializeRemoteRuntimeRpcRequest } from './remote-runtime-memory-limits'
 import type { PairedE2EEClientHandshake } from './paired-e2ee-client-handshake'
+import { isE2EEV2RequiredHelloClose } from './paired-e2ee-framing-policy'
 import {
   prepareRemoteRuntimeRequest,
   releaseRemoteRuntimePreparedRequest,
@@ -167,24 +168,39 @@ export class RemoteRuntimeRequestConnection {
     return promise
   }
 
-  private open(): void {
-    const opened = openRemoteRuntimeWebSocket(this.connection, {
-      onClose: (ws) => {
-        if (this.ws === ws) {
+  private open(requireV2 = false): void {
+    const opened = openRemoteRuntimeWebSocket(
+      this.connection,
+      {
+        onClose: (ws, code, reason) => {
+          if (this.ws !== ws) {
+            return
+          }
+          if (
+            this.state === 'awaiting_ready' &&
+            this.handshake?.framing === 'legacy' &&
+            isE2EEV2RequiredHelloClose(code, reason.toString())
+          ) {
+            this.socketCleanup?.()
+            this.open(true)
+            return
+          }
           this.close()
+        },
+        onError: (ws, error) => {
+          if (this.ws === ws) {
+            this.close(error)
+          }
+        },
+        onFrame: (ws, frame) => {
+          if (this.ws === ws) {
+            this.handleFrame(frame)
+          }
         }
       },
-      onError: (ws, error) => {
-        if (this.ws === ws) {
-          this.close(error)
-        }
-      },
-      onFrame: (ws, frame) => {
-        if (this.ws === ws) {
-          this.handleFrame(frame)
-        }
-      }
-    })
+      undefined,
+      requireV2
+    )
     if (!opened.ok) {
       this.close(opened.error)
       return
