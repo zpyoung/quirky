@@ -185,9 +185,11 @@ jobs:
           pnpm exec vitest run --config config/vitest.config.ts --project node
           src/main/runtime/agent-prompt-submission-runtime.test.ts
           -t 'held launch Enter'
-      - name: Check historical OpenCode screen evidence
+      - name: Check launch callers and historical OpenCode screens
         run: >-
           pnpm exec vitest run --config config/vitest.config.ts --project node
+          src/main/runtime/quirky-runtime-tests/agent-launch-prompt-submit.spec.ts
+          src/main/runtime/rpc/methods/agent-launch-terminal-prompt.test.ts
           src/main/runtime/opencode-agent-row-enter-transcript.test.ts
 
   renderer-compiler:
