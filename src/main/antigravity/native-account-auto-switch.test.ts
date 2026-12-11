@@ -65,6 +65,7 @@ async function setup(options: { enabled?: boolean; candidateExpiry?: string } = 
         captureSwitchQuota: mode !== 'plain',
         resolveCommand: async () => '/synthetic/agy',
         resolveEnvironment: async () => ({ PATH: '/synthetic' }),
+        networkProxySettings: { httpProxyUrl: 'http://127.0.0.1:3128' },
         checkCredentialPresence: async () => 'present',
         now: () => time,
         runCommand: async ({ args }) => ({

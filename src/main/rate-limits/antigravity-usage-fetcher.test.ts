@@ -1,10 +1,19 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   fetchAntigravityRateLimits,
   resetAntigravityUsageSupportForTests
 } from './antigravity-usage-fetcher'
 import { ANTIGRAVITY_USAGE_ARGS, ANTIGRAVITY_VERSION_ARGS } from './antigravity-usage-command'
 import type { ProcessResult } from '@quirky/process-host/process-spec'
+import { setDefaultProxySessionResolver } from '../network/electron-default-proxy-session'
+
+beforeEach(() => {
+  setDefaultProxySessionResolver(() => ({
+    resolveProxy: async () => 'DIRECT',
+    setProxy: async () => {}
+  }))
+})
+afterEach(() => setDefaultProxySessionResolver(null))
 
 const USAGE_ENVELOPE = JSON.stringify({
   conversation_id: '',

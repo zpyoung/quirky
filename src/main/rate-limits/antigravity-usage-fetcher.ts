@@ -213,10 +213,10 @@ export async function fetchAntigravityRateLimits(
     )
   }
 
-  const usageEnv = await resolveAntigravityUsageEnv(env, options.networkProxySettings)
+  const usageEnv = await resolveAntigravityUsageEnv(env, options.networkProxySettings, { platform })
   if (!usageEnv) {
     return unavailable(
-      'Antigravity usage cannot apply this host’s system proxy rules. Configure a proxy explicitly in Quirky or the host shell.',
+      'Antigravity usage cannot apply this host’s system proxy rules. Configure a proxy explicitly in Quirky.',
       'network',
       now()
     )

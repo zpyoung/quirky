@@ -35,7 +35,13 @@ function systemRoute(value: string): string | null {
 export async function resolveAntigravityUsageEnv(
   env: NodeJS.ProcessEnv,
   settings?: NetworkProxySettings,
-  proxySession: () => Pick<ProxySession, 'resolveProxy'> | null = defaultProxySession
+  {
+    platform = process.platform,
+    proxySession = defaultProxySession
+  }: {
+    platform?: NodeJS.Platform
+    proxySession?: () => Pick<ProxySession, 'resolveProxy'> | null
+  } = {}
 ): Promise<NodeJS.ProcessEnv | null> {
   if (!normalizeProxyUrl(settings?.httpProxyUrl).ok) {
     return null
@@ -44,12 +50,13 @@ export async function resolveAntigravityUsageEnv(
   if (configured.HTTPS_PROXY) {
     return { ...env, ...configured }
   }
-  if (PROXY_ENVIRONMENT_KEYS.some((key) => env[key]?.trim())) {
-    return env
-  }
   try {
     const session = proxySession()
     if (!session) {
+      // Without a macOS resolver, inherited proxy variables do not establish the system route.
+      return platform === 'darwin' ? null : env
+    }
+    if (PROXY_ENVIRONMENT_KEYS.some((key) => env[key]?.trim())) {
       return env
     }
     const routes = await withTimeout(

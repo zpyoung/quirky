@@ -157,6 +157,16 @@ jobs:
           src/main/macos-press-and-hold-default.defaults-domain.test.ts
           src/main/startup/run-electron-vite-dev-web.test.ts
           src/main/window/clipboard-macos-image-paste.test.ts
+      - name: Check Antigravity headless proxy refusal
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node
+          src/main/rate-limits/antigravity-usage-proxy.test.ts
+          src/main/rate-limits/antigravity-usage-headless-proxy.test.ts
+          src/main/rate-limits/antigravity-usage-fetcher.test.ts
+          src/main/rate-limits/service-antigravity-usage.test.ts
+          src/main/antigravity/native-account-auto-switch.test.ts
+      - name: Check CFNetwork PAC lookup without evaluating PAC
+        run: xcrun swift config/scripts/antigravity-proxy-lookup-fixture.swift
 
   renderer-compiler:
     if: inputs.diagnostics == 'renderer-compiler'
