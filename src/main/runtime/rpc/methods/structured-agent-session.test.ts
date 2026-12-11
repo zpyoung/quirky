@@ -27,6 +27,7 @@ import {
   envelope,
   hostCalls,
   installStructuredHostStub,
+  recordStructuredRpcActivity,
   runtimeCalls,
   SESSION,
   sendParams,
@@ -381,6 +382,9 @@ describe('method routing', () => {
     }
     const created = await call('agentSession.create', params, STRUCTURED_CLIENT)
     expect(created).toMatchObject({ ok: true, result: { ok: true } })
+    expect(recordStructuredRpcActivity).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ method: 'agentSession.create', workspaceId: 'workspace-1' })
+    )
     expect(runtimeCalls.resolveStructuredAgentSessionCreateIntent).toHaveBeenCalledWith(
       expect.objectContaining({
         ...params,

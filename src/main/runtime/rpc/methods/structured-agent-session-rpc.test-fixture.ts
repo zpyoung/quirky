@@ -11,6 +11,7 @@ import {
   StructuredAgentSessionStatusFeed,
   type StructuredAgentSessionStatusSubscriber
 } from '../../../native-chat/agent-session-wire/structured-agent-session-status-feed'
+import type { ActivityEntry } from '../../activity-trail/activity-trail-store'
 import type { QuirkyRuntimeService } from '../../quirky-runtime'
 import {
   AGENT_SESSION_PENDING_SEND_RESULT_RUNTIME_CAPABILITY,
@@ -69,6 +70,7 @@ function request(method: string, params: unknown): RpcRequest {
 
 export const hostCalls: Record<string, ReturnType<typeof vi.fn>> = {}
 export const runtimeCalls: Record<string, ReturnType<typeof vi.fn>> = {}
+export const recordStructuredRpcActivity = vi.fn<(entry: ActivityEntry) => void>()
 
 function reset(record: Record<string, ReturnType<typeof vi.fn>>): void {
   for (const key of Object.keys(record)) {
@@ -221,6 +223,7 @@ export function dispatcher(
   methods: readonly RpcAnyMethodDeclaration[] = STRUCTURED_AGENT_SESSION_METHODS
 ): RpcDispatcher {
   reset(runtimeCalls)
+  recordStructuredRpcActivity.mockClear()
   Object.assign(runtimeCalls, {
     getStructuredAgentSessionCreateSupport: vi.fn(async () => ({ supported: true })),
     structuredAgentSessionLaunchSeedOptions: vi.fn(() => undefined),
@@ -250,6 +253,7 @@ export function dispatcher(
     getRuntimeId: () => 'runtime-1',
     getClientSettings: () => ({}),
     requireStore: () => ({ getSettings: () => runtime.getClientSettings() }),
+    activityTrail: { record: recordStructuredRpcActivity },
     registerSubscriptionCleanup: vi.fn(),
     cleanupSubscription: vi.fn(),
     cleanupSubscriptionsByPrefix: vi.fn(),

@@ -1,5 +1,7 @@
 import { expect, vi } from 'vitest'
 import { AGENT_SESSION_ITEM_DETAIL_RUNTIME_CAPABILITY } from '../../../src/shared/protocol-version'
+import { ActivityTrailStore } from '../../../src/main/runtime/activity-trail/activity-trail-store'
+import { PublicEventBus } from '../../../src/main/runtime/public-events/public-event-bus'
 import { RuntimeSubscriptionRegistry } from '../../../src/main/runtime/runtime-subscription-registry'
 import { AGENT_SESSION_CREATE_MESSAGE_RUNTIME_CAPABILITY } from '../../../src/shared/agent-session-create-capabilities'
 import {
@@ -36,6 +38,7 @@ export function runtimeStub(overrides: Record<string, unknown> = {}): unknown {
       return () => {}
     },
     requireStore: () => ({ getSettings: () => ({}) }),
+    activityTrail: new ActivityTrailStore({ bus: new PublicEventBus(), getWindow: () => null }),
     registerSubscriptionCleanup: subscriptions.register.bind(subscriptions),
     registerOwnedSubscriptionCleanup: subscriptions.registerOwned.bind(subscriptions),
     cleanupSubscription: subscriptions.cleanup.bind(subscriptions),
