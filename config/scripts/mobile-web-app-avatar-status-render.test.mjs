@@ -252,19 +252,21 @@ describeRender('phone Avatar status in a real browser', () => {
       await showOwnerTranscript(page)
       const composer = page.getByPlaceholder('Message Claude', { exact: true })
       const send = page.getByLabel('Send message', { exact: true })
+      const sendLock = () => send.getAttribute('aria-disabled')
       await composer.fill(DRAFT)
-      await expect.poll(() => send.isEnabled()).toBe(true)
+      await expect.poll(sendLock).not.toBe('true')
 
       for (const state of ['disconnected', 'reconnecting', 'auth-failed']) {
         await setConnection(page, state)
         await expectUnknown(page)
-        expect(await send.isDisabled()).toBe(true)
+        await expect.poll(sendLock).toBe('true')
+        await send.click()
         expect(await page.getByPlaceholder('Sending unavailable').inputValue()).toBe(DRAFT)
         await capture(page, state)
       }
 
       await setConnection(page, 'connected')
-      await expect.poll(() => send.isEnabled()).toBe(true)
+      await expect.poll(sendLock).not.toBe('true')
       expect(await composer.inputValue()).toBe(DRAFT)
       expect(await page.getByText(UNKNOWN, { exact: true }).count()).toBe(0)
       await capture(page, 'recovered')
