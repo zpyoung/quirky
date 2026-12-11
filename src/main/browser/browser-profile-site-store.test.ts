@@ -11,6 +11,7 @@ import type * as Fs from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { nextBrowserPageZoomLevel } from '../../shared/browser-page-zoom'
 
 const readFailure = vi.hoisted(() => ({ path: '' }))
 
@@ -167,9 +168,10 @@ it.each([
 
 it('updates and forgets only the selected display fields and profile', async () => {
   const displayPath = join(directory, 'browser-site-display.json')
+  const zoomLevel = nextBrowserPageZoomLevel(0, 'in')
   const profiles = {
     default: {
-      [origin]: { colorScheme: 'dark', zoomLevel: 1, futureStyle: true },
+      [origin]: { colorScheme: 'dark', zoomLevel, futureStyle: true },
       [otherOrigin]: { colorScheme: 'light' }
     },
     work: { [origin]: { colorScheme: 'dark' } }
@@ -180,13 +182,13 @@ it('updates and forgets only the selected display fields and profile', async () 
   display.forgetBrowserSiteDisplay('work')
 
   const restarted = await restart()
-  expect(restarted.display.getBrowserSiteDisplay('default', origin)).toEqual({ zoomLevel: 1 })
+  expect(restarted.display.getBrowserSiteDisplay('default', origin)).toEqual({ zoomLevel })
   expect(restarted.display.getBrowserSiteDisplay('default', otherOrigin)).toEqual({
     colorScheme: 'light'
   })
   expect(restarted.display.getBrowserSiteDisplay('work', origin)).toEqual({})
   expect(JSON.parse(readFileSync(displayPath, 'utf8'))).toEqual({
     version: 1,
-    profiles: { default: { ...profiles.default, [origin]: { zoomLevel: 1, futureStyle: true } } }
+    profiles: { default: { ...profiles.default, [origin]: { zoomLevel, futureStyle: true } } }
   })
 })
