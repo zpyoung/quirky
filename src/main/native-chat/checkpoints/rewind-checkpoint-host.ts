@@ -44,8 +44,10 @@ export type StructuredAgentSessionRewindCheckpoints = {
   restoreForRewind: (
     sessionId: string,
     itemId: string,
-    operationId: string
+    operationId: string,
+    expectedDirectory?: string
   ) => Promise<RewindFileRestoreOutcome>
+  readUndoDirectory: (sessionId: string, operationId: string) => Promise<string | null>
   undoRewindFiles: (
     sessionId: string,
     options?: RewindFileUndoOptions
@@ -268,16 +270,19 @@ export function createStructuredAgentSessionRewindCheckpoints(
     },
     checkRewindCheckpoint: (sessionId, itemId, signal) =>
       getService().checkRewindCheckpoint({ sessionId, itemId, isWorkspaceBusy, signal }),
-    restoreForRewind: (sessionId, itemId, operationId) => {
+    restoreForRewind: (sessionId, itemId, operationId, expectedDirectory) => {
       const workspaceId = readHost().deps.store.getRecord(sessionId)?.location.workspaceId
       return getService().restoreForRewind({
         sessionId,
         itemId,
         operationId,
+        ...(expectedDirectory === undefined ? {} : { expectedDirectory }),
         ...(workspaceId !== undefined ? { workspaceId } : {}),
         isWorkspaceBusy
       })
     },
+    readUndoDirectory: (sessionId, operationId) =>
+      getService().readUndoDirectory(sessionId, operationId),
     undoRewindFiles: (sessionId, options) => {
       const workspaceId = readHost().deps.store.getRecord(sessionId)?.location.workspaceId
       return getService().undoRewindFiles(

@@ -532,8 +532,7 @@ export function useNativeChatRewind(input: RewindInput) {
     surface,
     disabledReason,
     pending,
-    blockedRef,
-    fileRewindBlockedReason: input.fileRewindBlockedReason
+    blockedRef
   }
 }
 

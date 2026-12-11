@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Redo2, Undo2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useConfirmationDialog } from '@/components/confirmation-dialog-context'
@@ -14,6 +14,8 @@ import { nativeChatRewindReasonCopy } from '@/components/native-chat/native-chat
 import { AGENT_SESSION_REWIND_UNDO_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session-runtime-capabilities'
 import {
   agentSessionRewindFields,
+  AgentSessionRewindUndoResultSchema,
+  type AgentSessionRewindFileScope,
   type AgentSessionRewindResult,
   type AgentSessionRewindUndoResult
 } from '../../../../../shared/agent-session-rewind'
@@ -24,19 +26,18 @@ import {
   structuredAgentSessionPayloadFingerprint
 } from '../../../../../shared/structured-agent-session-mutation'
 import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
+import { reviewHeaderRewindFiles, rewindFileScopeUnverified } from './header-rewind-file-review'
 
 export function ChatUndoRewindAction({
   target,
   sessionId,
   epoch,
-  busy,
-  fileRewindBlockedReason
+  busy
 }: {
   target: RuntimeClientTarget
   sessionId: string
   epoch: string | null
   busy: boolean
-  fileRewindBlockedReason?: (() => string | undefined) | undefined
 }): React.JSX.Element | null {
   const supported =
     useStructuredAgentSessionHostCapabilityState(
@@ -45,39 +46,40 @@ export function ChatUndoRewindAction({
     ) === 'supported'
   const [availability, setAvailability] = useState<{
     operationId: string
-    sessionId: string
+    scope: string
     epoch: string
+    fileRestore: AgentSessionRewindFileScope | null | undefined
   } | null>(null)
   const [undoing, setUndoing] = useState(false)
   const confirm = useConfirmationDialog()
   const scope = `${structuredAgentSessionHostKey(target)}:${sessionId}`
-  const openView = useRef<{ scope: string; epoch: string | null } | null>(null)
-  useEffect(() => {
-    openView.current = { scope, epoch }
-    return () => {
-      openView.current = null
-    }
-  }, [scope, epoch])
   const [redoOffer, setRedoOffer] = useState<{
     scope: string
     offer: AgentSessionRewindRedoOffer
+    fileRestore: AgentSessionRewindFileScope | null | undefined
   } | null>(null)
-  const redo =
-    redoOffer?.scope === scope && redoOffer.offer.expectedEpoch === epoch ? redoOffer.offer : null
+  const currentRedo =
+    redoOffer?.scope === scope && redoOffer.offer.expectedEpoch === epoch ? redoOffer : null
+  const redo = currentRedo?.offer
   useEffect(() => {
     if (!supported || !epoch || busy) {
       return
     }
     const read = new AbortController()
-    void callRuntimeRpc<AgentSessionRewindUndoResult>(
+    void callRuntimeRpc<unknown>(
       target,
       'agentSession.undoRewind',
       { sessionId, action: 'status' },
       { signal: read.signal }
     )
-      .then((result) => {
+      .then((response) => {
         if (!read.signal.aborted) {
-          setAvailability(result.ok ? { operationId: result.operationId, sessionId, epoch } : null)
+          const { data: result } = AgentSessionRewindUndoResultSchema.safeParse(response)
+          setAvailability(
+            result?.ok
+              ? { operationId: result.operationId, scope, epoch, fileRestore: result.fileRestore }
+              : null
+          )
         }
       })
       .catch(() => {
@@ -86,50 +88,76 @@ export function ChatUndoRewindAction({
         }
       })
     return () => read.abort()
-  }, [busy, epoch, sessionId, supported, target])
+  }, [busy, epoch, scope, sessionId, supported, target])
   const undoOffer =
-    availability?.sessionId === sessionId && availability.epoch === epoch ? availability : null
+    availability?.scope === scope && availability.epoch === epoch ? availability : null
+  const offer = redo ?? undoOffer
+  const actionable = supported && !busy ? offer : null
+  const currentAction = useRef<typeof actionable>(null)
+  useLayoutEffect(() => {
+    currentAction.current = actionable
+    return () => {
+      currentAction.current = null
+    }
+  }, [actionable])
   if (!supported || busy || (!undoOffer && !redo)) {
     return null
   }
   const act = async () => {
     setUndoing(true)
     try {
-      if (redo) {
-        if (redo.restoreFiles) {
-          const blocked = fileRewindBlockedReason
-            ? fileRewindBlockedReason()
-            : translate(
-                'components.native-chat.rewind.workspaceNotConfirmed',
-                "Quirky couldn't confirm which workspace files this chat uses."
-              )
-          if (blocked) {
-            toast.error(blocked)
-            return
-          }
+      const fileRestore = currentRedo
+        ? redo?.restoreFiles
+          ? currentRedo.fileRestore
+          : null
+        : undoOffer?.fileRestore
+      if (
+        fileRestore === undefined ||
+        (redo?.restoreFiles && redo.redoOf.fileRestoreDirectory !== fileRestore?.directory)
+      ) {
+        toast.error(rewindFileScopeUnverified())
+        return
+      }
+      if (fileRestore) {
+        const review = reviewHeaderRewindFiles(target, fileRestore)
+        if (!review.ok) {
+          toast.error(review.reason)
+          return
+        }
+        try {
           const confirmed = await confirm({
-            title: translate('components.chat.header.redoRewind', 'Redo chat rewind'),
-            description: translate(
-              'components.chat.header.redoRewindFilesNote',
-              'This rewinds the workspace files to the same checkpoint again, including any saved edits made since Undo.'
-            ),
-            confirmLabel: translate(
-              'components.chat.header.redoRewindAndFiles',
-              'Redo chat and file rewind'
-            ),
+            title: redo
+              ? translate('components.chat.header.redoRewind', 'Redo chat rewind')
+              : translate('components.chat.header.undoRewind', 'Undo chat rewind'),
+            description: redo
+              ? translate(
+                  'components.chat.header.redoRewindFilesNote',
+                  'This rewinds the workspace files to the same checkpoint again, including any saved edits made since Undo.'
+                )
+              : translate(
+                  'components.chat.header.undoRewindFilesNote',
+                  'This restores the chat and the files saved immediately before the rewind, replacing later file changes in this workspace.'
+                ),
+            confirmLabel: redo
+              ? translate('components.chat.header.redoRewindAndFiles', 'Redo chat and file rewind')
+              : translate('components.chat.header.undoRewindAndFiles', 'Undo chat and file rewind'),
             cancelLabel: translate('components.native-chat.rewind.cancel', 'Cancel'),
             confirmVariant: 'destructive',
             cancelVariant: 'ghost'
           })
-          if (!confirmed || openView.current?.scope !== scope || openView.current.epoch !== epoch) {
+          if (!confirmed || currentAction.current !== offer) {
             return
           }
-          const stillBlocked = fileRewindBlockedReason?.()
-          if (stillBlocked) {
-            toast.error(stillBlocked)
+          const blocked = review.blockedReason()
+          if (blocked) {
+            toast.error(blocked)
             return
           }
+        } finally {
+          review.stop()
         }
+      }
+      if (redo) {
         const fields = agentSessionRewindFields(redo)
         const result = await callRuntimeRpc<AgentSessionMutationResult<AgentSessionRewindResult>>(
           target,
@@ -169,12 +197,15 @@ export function ChatUndoRewindAction({
         {
           sessionId,
           action: 'restore',
-          operationId: undoOffer.operationId
+          operationId: undoOffer.operationId,
+          ...(fileRestore ? { fileRestoreDirectory: fileRestore.directory } : {})
         }
       )
       if (result.ok) {
         setAvailability(null)
-        setRedoOffer(result.redo ? { scope, offer: result.redo } : null)
+        setRedoOffer(
+          result.redo ? { scope, offer: result.redo, fileRestore: result.fileRestore } : null
+        )
       } else {
         toast.error(nativeChatRewindReasonCopy(result.reason))
       }

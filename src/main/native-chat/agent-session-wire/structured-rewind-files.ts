@@ -69,7 +69,12 @@ export async function restoreStructuredRewindFilesFirst(
     await journal.discardStagedRewindUndo(operationId)
     return { ok: false, reason: 'unsupported' }
   }
-  const restored = await checkpoints.restoreForRewind(sessionId, params.itemId, operationId)
+  const restored = await checkpoints.restoreForRewind(
+    sessionId,
+    params.itemId,
+    operationId,
+    params.redoOf ? (params.redoOf.fileRestoreDirectory ?? '') : undefined
+  )
   if (restored.ok) {
     return {
       ok: true,

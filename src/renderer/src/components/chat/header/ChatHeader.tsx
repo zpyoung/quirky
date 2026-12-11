@@ -131,7 +131,6 @@ export function ChatHeader({
   contextUsage,
   journalItems,
   journalEpoch,
-  fileRewindBlockedReason,
   sessionAgent,
   target,
   sessionId,
@@ -150,7 +149,6 @@ export function ChatHeader({
   /** The loaded journal, which carries the newest turn's cache facts. */
   journalItems: readonly AgentJournalRenderItem[]
   journalEpoch?: string | null
-  fileRewindBlockedReason?: (() => string | undefined) | undefined
   sessionAgent: string
   target: RuntimeClientTarget
   sessionId: string
@@ -257,7 +255,6 @@ export function ChatHeader({
           sessionId={sessionId}
           epoch={journalEpoch}
           busy={turnBusy}
-          fileRewindBlockedReason={fileRewindBlockedReason}
         />
       ) : null}
       {forkAvailable && !forkUnsupported && (

@@ -509,7 +509,8 @@ export const UndoRewindParams = z.discriminatedUnion('action', [
     .object({
       sessionId: SessionId,
       action: z.literal('restore'),
-      operationId: Identifier('Invalid rewind operation id')
+      operationId: Identifier('Invalid rewind operation id'),
+      fileRestoreDirectory: z.string().min(1).max(4096).optional()
     })
     .strict()
 ])

@@ -6,6 +6,7 @@ import {
 } from '../../../shared/agent-session-journal-types'
 import { isAgentSessionContextClear } from '../../../shared/agent-session-context-clear'
 import { isRootAgentJournalItem } from '../../../shared/agent-session-journal-producer'
+import { isNativeLocalLocation } from '../../../shared/execution-host'
 import type {
   AgentSessionRewindUndoParams,
   AgentSessionRewindUndoResult
@@ -45,14 +46,31 @@ export function undoStructuredAgentSessionRewind(
     }
     const previous = live.rewind?.operationId === undo.operationId ? live.rewind : undefined
     const filesRestored = undo.filesRestored ?? previous?.filesRestored === true
+    const checkpoints = context.rewindCheckpoints
     if (!allowFiles && filesRestored) {
       return { ok: false, reason: 'unsupported' }
     }
-    if (params.action === 'status') {
-      return { ok: true, operationId: undo.operationId }
-    }
-    if (undo.operationId !== params.operationId) {
+    if (params.action === 'restore' && undo.operationId !== params.operationId) {
       return { ok: false, reason: 'stale-epoch' }
+    }
+    const directory =
+      filesRestored && isNativeLocalLocation(live.location)
+        ? await checkpoints?.readUndoDirectory(sessionId, undo.operationId)
+        : null
+    const fileRestore = directory
+      ? { workspaceId: live.location.workspaceId, directory }
+      : filesRestored
+        ? undefined
+        : null
+    if (params.action === 'status') {
+      return {
+        ok: true,
+        operationId: undo.operationId,
+        ...(fileRestore === undefined ? {} : { fileRestore })
+      }
+    }
+    if ((filesRestored && !fileRestore) || fileRestore?.directory !== params.fileRestoreDirectory) {
+      return { ok: false, reason: 'checkpoint-unavailable' }
     }
     const { journal } = session
     if (
@@ -152,12 +170,10 @@ export function undoStructuredAgentSessionRewind(
         )
       )
     }
-    if (filesRestored) {
-      if (!context.rewindCheckpoints) {
-        return { ok: false, reason: 'undo-unavailable' }
-      }
-      const result = await context.rewindCheckpoints.undoRewindFiles(sessionId, {
+    if (fileRestore && checkpoints) {
+      const result = await checkpoints.undoRewindFiles(sessionId, {
         operationId: undo.operationId,
+        expectedDirectory: fileRestore.directory,
         commit
       })
       if (!result.ok) {
@@ -175,12 +191,17 @@ export function undoStructuredAgentSessionRewind(
     return {
       ok: true,
       operationId: undo.operationId,
+      ...(fileRestore ? { fileRestore } : {}),
       ...(redoTarget && restoredCursor
         ? {
             redo: {
               ...redoTarget,
               expectedEpoch: restoredCursor.epoch,
-              redoOf: { operationId: undo.operationId, sequence: restoredCursor.sequence },
+              redoOf: {
+                operationId: undo.operationId,
+                sequence: restoredCursor.sequence,
+                ...(fileRestore ? { fileRestoreDirectory: fileRestore.directory } : {})
+              },
               fence: store.getRecord(sessionId)!.lease.runtimeFence
             }
           }

@@ -312,7 +312,8 @@ describe('host rewind across harness segments', () => {
       const operationId = request.envelope.clientOperationId
       expect(await host.undoRewind({ sessionId, action: 'status' })).toEqual({
         ok: true,
-        operationId
+        operationId,
+        fileRestore: null
       })
       expect(
         await host.undoRewind({ sessionId, action: 'restore', operationId: 'different-rewind' })
@@ -366,7 +367,8 @@ describe('host rewind across harness segments', () => {
       expect(rewind).not.toHaveBeenCalled()
       expect(await host.undoRewind({ sessionId, action: 'status' })).toEqual({
         ok: true,
-        operationId: redoRequest.envelope.clientOperationId
+        operationId: redoRequest.envelope.clientOperationId,
+        fileRestore: null
       })
     }
   )
@@ -408,7 +410,8 @@ describe('host rewind across harness segments', () => {
     const action = {
       sessionId,
       action: 'restore' as const,
-      operationId: request.envelope.clientOperationId
+      operationId: request.envelope.clientOperationId,
+      fileRestoreDirectory: cwd
     }
     expect(await host.rewind(caller, request)).toMatchObject({
       ok: true,
@@ -451,6 +454,32 @@ describe('host rewind across harness segments', () => {
       expect(await readFile(file, 'utf8')).toBe('before the turn')
       return
     }
+    const { operationId } = action
+    const fileRestore = {
+      workspaceId: store.getRecord(sessionId)!.location.workspaceId,
+      directory: cwd
+    }
+    expect(await host.undoRewind({ sessionId, action: 'status' })).toEqual({
+      ok: true,
+      operationId,
+      fileRestore
+    })
+    expect(await host.undoRewind({ sessionId, action: 'status' }, false)).toEqual({
+      ok: false,
+      reason: 'unsupported'
+    })
+    for (const unproven of [
+      { sessionId, action: 'restore' as const, operationId },
+      { ...action, fileRestoreDirectory: join(cwd, 'other') }
+    ]) {
+      expect(await host.undoRewind(unproven)).toEqual({
+        ok: false,
+        reason: 'checkpoint-unavailable'
+      })
+      expect(await readFile(file, 'utf8')).toBe('before the turn')
+      expect(await texts()).toEqual(['turn-1'])
+    }
+
     database.db.exec(`CREATE TRIGGER reject_undo_cut BEFORE INSERT ON journal_rows
       WHEN json_extract(NEW.row_json, '$.reason') = 'handle_forked'
       BEGIN SELECT RAISE(ABORT, 'journal unavailable'); END`)
@@ -469,6 +498,16 @@ describe('host rewind across harness segments', () => {
     expect(await texts()).toEqual(['turn-1', 'turn-2', 'turn-2-reply'])
     expect((await storage.read({ kind: 'lookup', sessionId, itemId }))?.status).toBe('ready')
     expect(undone.redo.restoreFiles).toBe(true)
+    expect(undone.fileRestore).toEqual(fileRestore)
+    const mismatched = { ...undone.redo.redoOf, fileRestoreDirectory: join(cwd, 'other') }
+    expect(
+      await host.rewind(caller, await params(itemId, undone.redo.expectedEpoch, true, mismatched))
+    ).toMatchObject({
+      ok: false,
+      refusal: { details: { rewindReason: 'checkpoint-unavailable' } }
+    })
+    expect(await readFile(file, 'utf8')).toBe('after the turn')
+    expect(await texts()).toEqual(['turn-1', 'turn-2', 'turn-2-reply'])
     expect(
       await host.rewind(
         caller,

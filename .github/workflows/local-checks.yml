@@ -300,11 +300,29 @@ jobs:
         with:
           native-runtime: node
       - run: pnpm run build:packages
-      - name: Check the rewind qualification fixture
+      - name: Check the header rewind guard and fixtures
+        shell: bash
         run: |
-          pnpm lint:files -- tests/e2e/native-chat-undo-rewind.spec.ts
-          pnpm typecheck:files -- tests/e2e/native-chat-undo-rewind.spec.ts
-      - name: Qualify renderer rewind admission
+          files=(
+            src/shared/agent-session-rewind.ts
+            src/shared/agent-session-rewind-redo.ts
+            src/shared/rpc-contract/structured-agent-session-params.ts
+            src/main/native-chat/agent-session-wire/structured-rewind-undo.ts
+            src/main/native-chat/agent-session-wire/structured-rewind-files.ts
+            src/main/native-chat/agent-session-wire/structured-agent-session-rewind-segments.test.ts
+            src/main/native-chat/checkpoints/rewind-checkpoint-host.ts
+            src/main/native-chat/checkpoints/rewind-checkpoint-service.ts
+            src/renderer/src/components/chat/ChatView.tsx
+            src/renderer/src/components/chat/header/ChatHeader.tsx
+            src/renderer/src/components/chat/header/ChatUndoRewindAction.tsx
+            src/renderer/src/components/chat/header/ChatUndoRewindAction.test.tsx
+            src/renderer/src/components/chat/header/header-rewind-file-review.ts
+            src/renderer/src/components/native-chat/use-native-chat-rewind.ts
+            tests/e2e/native-chat-undo-rewind.spec.ts
+          )
+          pnpm lint:files -- "${files[@]}"
+          pnpm typecheck:files -- "${files[@]}"
+      - name: Qualify host and renderer rewind admission
         shell: bash
         run: |
           git log -1 --format='rewind source: %H' HEAD
@@ -313,7 +331,11 @@ jobs:
           mkdir "$profile/tmp"
           env -i PATH="$PATH" HOME="$profile" TMPDIR="$profile/tmp" CI=true \
             ./node_modules/.bin/vitest run --config config/vitest.config.ts --project node \
-            src/renderer/src/components/native-chat/use-native-chat-rewind.test.tsx
+            src/main/native-chat/agent-session-wire/structured-agent-session-rewind-segments.test.ts \
+            src/main/native-chat/checkpoints/rewind-checkpoint-service.test.ts \
+            src/renderer/src/components/chat/header/ChatUndoRewindAction.test.tsx \
+            src/renderer/src/components/native-chat/use-native-chat-rewind.test.tsx \
+            src/renderer/src/components/native-chat/use-structured-agent-session.rewind.test.tsx
 
   native-chat-rewind-buffer-renderer:
     if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'native-chat-rewind-buffer'

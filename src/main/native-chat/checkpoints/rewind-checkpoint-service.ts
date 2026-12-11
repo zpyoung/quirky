@@ -1,3 +1,4 @@
+import { realpath } from 'node:fs/promises'
 import type { AgentSessionRewindCheckpointAvailability } from '../../../shared/agent-session-rewind'
 import type { StructuredAgentSessionLogger } from '../agent-session-wire/structured-agent-session-logger'
 import { hasGitCheckpointRef, hasHeadMovedSinceCheckpoint } from './git-checkpoint-restore'
@@ -37,6 +38,7 @@ export {
 
 export type RewindFileUndoOptions = {
   operationId?: string
+  expectedDirectory?: string
   commit?: () => Promise<void>
 }
 
@@ -263,6 +265,7 @@ export class RewindCheckpointService {
     itemId: string
     operationId: string
     workspaceId?: string
+    expectedDirectory?: string
     isWorkspaceBusy: RewindCheckpointWorkspaceBusyCheck
   }): Promise<RewindFileRestoreOutcome> {
     const row = await this.readyRow(input.sessionId, input.itemId)
@@ -272,6 +275,17 @@ export class RewindCheckpointService {
     return this.workspaceLocks.runRestore(
       row.cwd,
       async () => {
+        if (input.expectedDirectory !== undefined) {
+          const current = await this.readyRow(input.sessionId, input.itemId)
+          if (
+            !current ||
+            current.cwd !== row.cwd ||
+            current.capturedAt !== row.capturedAt ||
+            (await realpath(current.cwd).catch(() => null)) !== input.expectedDirectory
+          ) {
+            return { ok: false, reason: 'checkpoint-unavailable' }
+          }
+        }
         const undoItemId = rewindUndoItemId(input.operationId)
         let captured = false
         const outcome = await executeRewindCheckpointRestore({
@@ -290,6 +304,13 @@ export class RewindCheckpointService {
       },
       this.restoreOwner(input)
     )
+  }
+
+  async readUndoDirectory(sessionId: string, operationId: string): Promise<string | null> {
+    const row = await this.findRewindUndo(sessionId, operationId)
+    return row?.status === 'ready' || row?.status === 'restored'
+      ? realpath(row.cwd).catch(() => null)
+      : null
   }
 
   /** Legacy Undo is one-shot; exact combined Undo can commit after that snapshot was applied. */
@@ -315,6 +336,8 @@ export class RewindCheckpointService {
           !current ||
           current.itemId !== row.itemId ||
           current.cwd !== row.cwd ||
+          (options?.expectedDirectory !== undefined &&
+            (await realpath(current.cwd).catch(() => null)) !== options.expectedDirectory) ||
           (current.status !== 'ready' &&
             !(current.status === 'restored' && operationId !== undefined && commit))
         ) {

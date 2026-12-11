@@ -9,7 +9,8 @@ export type AgentSessionRewindRedoTarget = z.infer<typeof AgentSessionRewindRedo
 export const AgentSessionRewindRedoBoundarySchema = z
   .object({
     operationId: z.string().min(1).max(4096),
-    sequence: z.number().int().positive()
+    sequence: z.number().int().positive(),
+    fileRestoreDirectory: z.string().min(1).max(4096).optional()
   })
   .strict()
 export type AgentSessionRewindRedoBoundary = z.infer<typeof AgentSessionRewindRedoBoundarySchema>

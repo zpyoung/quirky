@@ -82,6 +82,7 @@ test('restores the transcript and workspace files after a rewind and window relo
   await tab.click()
   const undo = chat.getByRole('button', { name: 'Undo chat rewind' })
   await undo.click({ timeout: 30_000 })
+  await page.getByRole('button', { name: 'Undo chat and file rewind', exact: true }).click()
   await expect(prompt).toBeVisible({ timeout: 30_000 })
   await expect(reply).toBeVisible()
   await expect.poll(() => readFile(file, 'utf8')).toBe('after the turn')
@@ -95,12 +96,13 @@ test('restores the transcript and workspace files after a rewind and window relo
   await expect(undo).toBeVisible()
 })
 
-test('requires a fresh file rewind approval after saving affected editor buffers', async ({
+test('requires fresh approval for Rewind to here and header file restores with editor buffers', async ({
   quirkyPage: page,
   claudeStub,
   testRepoPath,
   registerPostElectronShutdownCleanup
 }, testInfo) => {
+  test.setTimeout(90_000)
   test.skip(!SUPPORTED, 'the Claude stub wrapper is POSIX-only')
   await waitForSessionReady(page)
   const worktreeId = await waitForActiveWorktree(page)
@@ -234,16 +236,22 @@ test('requires a fresh file rewind approval after saving affected editor buffers
   await expect(files).toBeEnabled()
   await expect(files).toBeChecked()
   // The modal traps keyboard focus. Deliver the late edit through the mounted Monaco model.
-  await page.evaluate(
-    ({ path, text }) => {
-      const probe = window.__monacoEditorE2E
-      if (probe?.filePath !== path) {
-        throw new Error('The affected editor must still be mounted')
-      }
-      probe.runLegacySetValueAppend(text)
-    },
-    { path: file, text: lateEdit }
-  )
+  const setReviewEdit = (text: string | null) =>
+    page.evaluate(
+      ({ path, text }) => {
+        const probe = window.__monacoEditorE2E
+        if (probe?.filePath !== path) {
+          throw new Error('The affected editor must still be mounted')
+        }
+        if (text === null) {
+          probe.restoreLegacySetValueControl()
+        } else {
+          probe.runLegacySetValueAppend(text)
+        }
+      },
+      { path: file, text }
+    )
+  await setReviewEdit(lateEdit)
   const latest = after + firstEdit + lateEdit
   await expectBuffer(file, latest)
   await confirm.click()
@@ -254,6 +262,8 @@ test('requires a fresh file rewind approval after saving affected editor buffers
   expect(await readFile(file, 'utf8')).toBe(after + firstEdit)
   await expectBuffer(file, latest)
 
+  await setReviewEdit(null)
+  await append(lateEdit)
   await save(latest)
   await openRewind()
   await expect(files).toBeChecked()
@@ -262,6 +272,101 @@ test('requires a fresh file rewind approval after saving affected editor buffers
   await expect(reply).toHaveCount(0)
   await expect.poll(() => readFile(file, 'utf8')).toBe(before)
   await expect(editor.locator('.view-lines')).toHaveText(before)
+
+  const headerSaveNote = 'Save your open edits in this workspace before restoring files.'
+  const undo = page.getByRole('button', { name: 'Undo chat rewind', exact: true })
+  const redo = page.getByRole('button', { name: 'Redo chat rewind', exact: true })
+  const undoDialog = page.getByRole('dialog', { name: 'Undo chat rewind', exact: true })
+  const redoDialog = page.getByRole('dialog', { name: 'Redo chat rewind', exact: true })
+  const undoConfirm = undoDialog.getByRole('button', { name: 'Undo chat and file rewind' })
+  const redoConfirm = redoDialog.getByRole('button', { name: 'Redo chat and file rewind' })
+
+  await append(firstEdit)
+  await expectBuffer(file, before + firstEdit)
+  await undo.click()
+  await expect(page.getByText(headerSaveNote, { exact: true })).toBeVisible()
+  await expect(undoDialog).toBeHidden()
+  await expect(prompt).toHaveCount(0)
+  expect(await readFile(file, 'utf8')).toBe(before)
+  await expectBuffer(file, before + firstEdit)
+
+  await save(before + firstEdit)
+  await undo.click()
+  await expect(undoConfirm).toBeVisible()
+  await undoDialog.screenshot({
+    path: testInfo.outputPath('appearance-screenshots/header-undo-review.png'),
+    animations: 'disabled'
+  })
+  await setReviewEdit(lateEdit)
+  await expectBuffer(file, before + firstEdit + lateEdit)
+  await undoConfirm.click()
+  await expect(undoDialog).toBeHidden()
+  await expect(prompt).toHaveCount(0)
+  expect(await readFile(file, 'utf8')).toBe(before + firstEdit)
+  await expectBuffer(file, before + firstEdit + lateEdit)
+
+  await setReviewEdit(null)
+  await append(lateEdit)
+  await save(before + firstEdit + lateEdit)
+  await undo.click()
+  await undoConfirm.click()
+  await expect(prompt).toBeVisible()
+  await expect(reply).toBeVisible()
+  await expect.poll(() => readFile(file, 'utf8')).toBe(latest)
+  await expect(editor.locator('.view-lines')).toHaveText(latest)
+
+  await redo.click()
+  await expect(redoConfirm).toBeVisible()
+  await setReviewEdit(lateEdit)
+  await expectBuffer(file, latest + lateEdit)
+  await setReviewEdit(null)
+  await expectBuffer(file, latest)
+  await expect
+    .poll(() =>
+      page.evaluate((path) => {
+        const state = window.__store?.getState()
+        const open = state?.openFiles.find((candidate) => candidate.filePath === path)
+        return open && !open.isDirty && state?.editorDrafts[open.id] === undefined
+      }, file)
+    )
+    .toBe(true)
+  await redoConfirm.click()
+  await expect(redoDialog).toBeHidden()
+  await expect(
+    page.getByText('Workspace editor buffers changed after review. Review the restore again.')
+  ).toBeVisible()
+  await expect(prompt).toBeVisible()
+  await expect(reply).toBeVisible()
+  expect(await readFile(file, 'utf8')).toBe(latest)
+  await expectBuffer(file, latest)
+
+  await append(lateEdit)
+  await save(latest + lateEdit)
+  await redo.click()
+  await redoConfirm.click()
+  await expect(prompt).toHaveCount(0)
+  await expect(reply).toHaveCount(0)
+  await expect.poll(() => readFile(file, 'utf8')).toBe(before)
+  await expect(editor.locator('.view-lines')).toHaveText(before)
+
+  await undo.click()
+  await undoConfirm.click()
+  await expect(reply).toBeVisible()
+  const redoBytes = latest + lateEdit
+  await expect(editor.locator('.view-lines')).toHaveText(redoBytes)
+  await append(firstEdit)
+  await openRewind()
+  await expect(files).toBeDisabled()
+  await confirm.click()
+  await expect(prompt).toHaveCount(0)
+  await undo.click()
+  await expect(reply).toBeVisible()
+  await expect(undoDialog).toBeHidden()
+  await redo.click()
+  await expect(reply).toHaveCount(0)
+  await expect(redoDialog).toBeHidden()
+  expect(await readFile(file, 'utf8')).toBe(redoBytes)
+  await expectBuffer(file, redoBytes + firstEdit)
   expect(await readFile(siblingFile, 'utf8')).toBe(siblingDisk)
   await selectWorktree(secondary.id)
   await expect(page.locator('.editor-header-path:visible')).toContainText(secondary.path)
