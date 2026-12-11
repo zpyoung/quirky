@@ -143,6 +143,7 @@ describe('WebRuntimeClient', () => {
     'blocks status on the pinned host’s sealed %s verdict',
     async (verdict, code, reason, copy) => {
       vi.useFakeTimers()
+      Object.assign(window, { setTimeout, clearTimeout })
       const host = generateKeyPair()
       const publicKeyB64 = publicKeyToBase64(host.publicKey)
       latchWebHostToE2EEV2(publicKeyB64)
