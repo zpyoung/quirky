@@ -1,6 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import type { ElectronApplication, Page, TestInfo } from '@stablyai/playwright-test'
+import type { ElectronApplication, Locator, Page, TestInfo } from '@stablyai/playwright-test'
 import type {
   ClosePreview,
   Member,
@@ -165,10 +165,19 @@ async function release(app: ElectronApplication, page: Page, owner: string) {
   }, owner)
 }
 
-async function capture(page: Page, testInfo: TestInfo, name: string) {
+async function capture(page: Page, dialog: Locator, testInfo: TestInfo, name: string) {
+  await expect(dialog).toHaveCSS('opacity', '1')
+  const box = await dialog.boundingBox()
+  if (!box) {
+    throw new Error('Close preview is not visible')
+  }
   const cdp = await page.context().newCDPSession(page)
   try {
-    const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' })
+    const { data } = await cdp.send('Page.captureScreenshot', {
+      format: 'png',
+      captureBeyondViewport: true,
+      clip: { ...box, scale: 1 }
+    })
     const path = testInfo.outputPath('workstream-close-preview-screenshots', `${name}.png`)
     await mkdir(dirname(path), { recursive: true })
     await writeFile(path, Buffer.from(data, 'base64'))
@@ -256,7 +265,7 @@ test('close preview uses only the selected owner’s labels and ignores late rep
   await release(electronApp, page, NORTH)
   await assertLabels('South')
   await expect(dialog.getByText('North checkout', { exact: true })).toHaveCount(0)
-  await capture(page, testInfo, 'selected-owner')
+  await capture(page, dialog, testInfo, 'selected-owner')
   await cancel.click()
   await expect(dialog).toBeHidden()
 
@@ -283,7 +292,7 @@ test('close preview uses only the selected owner’s labels and ignores late rep
   ]) {
     await expect(dialog).not.toContainText(text)
   }
-  await capture(page, testInfo, 'older-owner')
+  await capture(page, dialog, testInfo, 'older-owner')
 
   await page.evaluate((id) => {
     window.__store?.setState({ workstreamOwnerEnvironmentById: { [id]: id } })
