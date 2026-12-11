@@ -155,7 +155,11 @@ test('a native CLI ask has one dock per viewer, cannot move lanes, and retires w
       .click({ timeout: 30_000 })
     const otherTab = await chatTab(viewer, worktreeId, otherSessionId)
     await otherTab.click()
-    await expect(visibleChat(viewer).getByText(otherMarker, { exact: true })).toBeVisible()
+    await expect(
+      visibleChat(viewer)
+        .getByRole('region', { name: 'Turn' })
+        .getByText(otherMarker, { exact: true })
+    ).toBeVisible()
 
     // A live terminal still works as a fallback without a chat claim.
     const terminalAsk = registeredId(
@@ -196,7 +200,11 @@ test('a native CLI ask has one dock per viewer, cannot move lanes, and retires w
     await ownerTab.click()
     await pairedOwnerTab.click()
     for (const page of [owner, viewer]) {
-      await expect(visibleChat(page).getByText(ownerMarker, { exact: true })).toBeVisible()
+      await expect(
+        visibleChat(page)
+          .getByRole('region', { name: 'Turn' })
+          .getByText(ownerMarker, { exact: true })
+      ).toBeVisible()
       await expect(
         visibleChat(page).getByRole('textbox', { name: question, exact: true })
       ).toBeVisible()
@@ -206,7 +214,11 @@ test('a native CLI ask has one dock per viewer, cannot move lanes, and retires w
     await visibleChat(viewer).screenshot({ path: screenshot })
 
     await otherTab.click()
-    await expect(visibleChat(viewer).getByText(otherMarker, { exact: true })).toBeVisible()
+    await expect(
+      visibleChat(viewer)
+        .getByRole('region', { name: 'Turn' })
+        .getByText(otherMarker, { exact: true })
+    ).toBeVisible()
     await expect(answerField(viewer, question)).toHaveCount(0)
     await pairedOwnerTab.click()
     const value = 'indigo'
@@ -231,6 +243,20 @@ test('a native CLI ask has one dock per viewer, cannot move lanes, and retires w
         answers: {}
       }
     ])
+    expect(
+      await owner.evaluate(
+        (id) =>
+          window.api.runtime.call({
+            method: 'ask.answer',
+            params: {
+              askId: id,
+              answers: { word: { value: 'too late', source: 'input' } },
+              skipped: []
+            }
+          }),
+        closingId
+      )
+    ).toMatchObject({ ok: true, result: { committed: false } })
     await expect(answerField(viewer, closingQuestion)).toHaveCount(0)
     await expect(answerField(owner, closingQuestion)).toHaveCount(0)
     expect(
