@@ -34,7 +34,7 @@ export const MOBILE_WEB_PAGE_ROUTES = [
   {
     pathname: '/h/[hostId]',
     grants: ['navigate', 'storage', 'externalLink', 'haptics'],
-    optionalGrants: ['native.plugins.open'],
+    optionalGrants: ['native.host.tool'],
     canOwnHostArea: true
   },
   // Agent session history. `navigate` because a resumed session opens the session screen, which is

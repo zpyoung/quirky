@@ -16,9 +16,8 @@ import { MobileComputerAppUpdate } from './MobileComputerAppUpdate'
 import { MobileComputerAgentUpdates } from './MobileComputerAgentUpdates'
 import { MobileManagedServerUpdates } from './MobileManagedServerUpdates'
 import { MobileProjectAdmission } from './MobileProjectAdmission'
-import { MobileMcpServers } from './MobileMcpServers'
 import { computerMaintenanceStyles as styles } from './computer-maintenance-styles'
-import { MobilePluginPanelsControl } from './MobilePluginPanelsControl'
+import { MobileHostToolControl } from './MobileHostToolControl'
 
 export function MobileComputerManagement({
   hostId,
@@ -31,7 +30,7 @@ export function MobileComputerManagement({
   version: string | null
   capabilities: readonly string[]
 }) {
-  const { client, clientId, state } = useHostClient(hostId)
+  const { client, state } = useHostClient(hostId)
   const [addProject, setAddProject] = useState(false)
   const [projectBusy, setProjectBusy] = useState(false)
   const [status, setStatus] = useState('')
@@ -85,10 +84,10 @@ export function MobileComputerManagement({
         <MobileManagedServerUpdates client={client} />
       ) : null}
       {capabilities.includes(MOBILE_MCP_SERVERS_RUNTIME_CAPABILITY) ? (
-        <MobileMcpServers key={clientId ?? hostId} client={client} />
+        <MobileHostToolControl key={`${hostId}:mcp`} hostId={hostId} tool="mcp" />
       ) : null}
       {capabilities.includes(MOBILE_PLUGIN_PANELS_CAPABILITY) ? (
-        <MobilePluginPanelsControl key={hostId} hostId={hostId} />
+        <MobileHostToolControl key={`${hostId}:plugins`} hostId={hostId} tool="plugins" />
       ) : null}
       {addProject && canAddProject ? (
         <BottomDrawer

@@ -67,7 +67,7 @@ export const BRIDGE_NATIVE_VERB_NAMES = [
   BRIDGE_DEVICE_ROW_VERB,
   'native.pdf.view',
   'native.file.handoff',
-  'native.plugins.open'
+  'native.host.tool'
 ] as const
 
 export type BridgeNativeVerb = (typeof BRIDGE_NATIVE_VERB_NAMES)[number]
@@ -112,7 +112,9 @@ export const clipboardReadParamsSchema = z.strictObject({ mime: mimeSchema })
 
 export const clipboardWriteResultSchema = z.strictObject({ written: z.boolean() })
 
-export const pluginPanelsOpenResultSchema = z.strictObject({ opened: z.literal(true) })
+export const hostToolOpenParamsSchema = z.strictObject({ tool: z.enum(['mcp', 'plugins']) })
+export type MobileHostTool = z.infer<typeof hostToolOpenParamsSchema>['tool']
+export const hostToolOpenResultSchema = z.strictObject({ opened: z.literal(true) })
 export const clipboardReadResultSchema = z.strictObject({ value: z.string() })
 
 // A workspace key the host-area page opened in-page, read on demand rather than carried in `init`.
@@ -232,7 +234,7 @@ export const BRIDGE_NATIVE_VERBS: Readonly<Record<BridgeNativeVerb, BridgeNative
     result: pdfViewResultSchema
   },
   'native.file.handoff': { params: fileHandoffParamsSchema, result: pdfViewResultSchema },
-  'native.plugins.open': { params: z.strictObject({}), result: pluginPanelsOpenResultSchema }
+  'native.host.tool': { params: hostToolOpenParamsSchema, result: hostToolOpenResultSchema }
 }
 
 /** Whether a method the page named is one this seam answers rather than one the desktop serves. */

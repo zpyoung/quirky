@@ -2,16 +2,17 @@ import { useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useNativeVerbs } from '../mobile-web-shell/bridge/use-native-verbs'
+import type { MobileHostTool } from '../mobile-web-shell/bridge/bridge-native-verbs'
 import { computerMaintenanceStyles as styles } from './computer-maintenance-styles'
 
-export function MobilePluginPanelsControl(_props: { hostId: string }) {
+export function MobileHostToolControl({ tool }: { hostId: string; tool: MobileHostTool }) {
   const t = useMobileTranslation()
-  const { canOpenPluginPanels, openPluginPanels } = useNativeVerbs()
+  const { canOpenHostTool, openHostTool } = useNativeVerbs()
   const [failed, setFailed] = useState(false)
-  if (!canOpenPluginPanels) {
+  if (!canOpenHostTool) {
     return (
       <Text style={styles.secondary}>
-        {t('host.plugins.updateApp', 'Update the Quirky app on this phone to open plugin panels.')}
+        {t('host.tools.updateApp', 'Update the Quirky app on this phone to open host tools.')}
       </Text>
     )
   }
@@ -22,14 +23,18 @@ export function MobilePluginPanelsControl(_props: { hostId: string }) {
         style={styles.button}
         onPress={() => {
           setFailed(false)
-          void openPluginPanels().catch(() => setFailed(true))
+          void openHostTool(tool).catch(() => setFailed(true))
         }}
       >
-        <Text style={styles.buttonLabel}>{t('host.plugins.open', 'Open plugins')}</Text>
+        <Text style={styles.buttonLabel}>
+          {tool === 'mcp'
+            ? t('host.mcp.open', 'Manage MCP servers')
+            : t('host.plugins.open', 'Open plugins')}
+        </Text>
       </Pressable>
       {failed ? (
         <Text accessibilityRole="alert" style={styles.error}>
-          {t('host.plugins.launchFailed', 'Could not open plugins in the Quirky app.')}
+          {t('host.tools.launchFailed', 'Could not open the host tool in the Quirky app.')}
         </Text>
       ) : null}
     </View>

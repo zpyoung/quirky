@@ -67,7 +67,7 @@ describe('init and state', () => {
           'native.store.row',
           'native.pdf.view',
           'native.file.handoff',
-          'native.plugins.open'
+          'native.host.tool'
         ]
       },
       route: ROUTE,

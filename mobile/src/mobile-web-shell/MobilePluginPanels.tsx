@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ActivityIndicator, Modal, Pressable, ScrollView, Text, View } from 'react-native'
+import { ActivityIndicator, Pressable, ScrollView, Text } from 'react-native'
 import { randomUUID } from 'expo-crypto'
 import { WebView } from 'react-native-webview'
 import { z } from 'zod'
@@ -19,11 +19,11 @@ import type { RuntimePluginPanel } from '../../../src/shared/plugins/runtime-plu
 import { inlineScriptLiteral } from '../components/inline-script-json'
 import { computerMaintenanceStyles as controls } from '../host-screen/computer-maintenance-styles'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { useWindowSafeAreaInsets } from '../layout/side-safe-area'
 import { MOBILE_NATIVE_CHAT_VISUAL_THEME } from '../session/mobile-native-chat-visual-theme'
 import { colors, spacing } from '../theme/mobile-theme'
 import { themedStyleSheet } from '../theme/themed-styles'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { MobileHostToolModal } from './MobileHostToolModal'
 import { useHostClient } from '../transport/host-client-hooks'
 import type { RpcClient } from '../transport/rpc-client'
 import {
@@ -200,7 +200,6 @@ export function MobilePluginPanels({ hostId, dismiss }: { hostId: string; dismis
   const [panels, setPanels] = useState<RuntimePluginPanel[] | null>(null)
   const [selected, setSelected] = useState<RuntimePluginPanel | null>(null)
   const [error, setError] = useState(false)
-  const insets = useWindowSafeAreaInsets()
   useEffect(() => {
     if (!client || state !== 'connected') {
       return
@@ -230,62 +229,47 @@ export function MobilePluginPanels({ hostId, dismiss }: { hostId: string; dismis
     }
   }
   return (
-    <Modal visible animationType="slide" presentationStyle="fullScreen" onRequestClose={close}>
-      <View style={[styles.surface, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
-        <View style={[controls.row, styles.header]}>
-          <Text
-            accessibilityRole="header"
-            numberOfLines={1}
-            style={[controls.heading, styles.heading]}
-          >
-            {selected?.title ?? t('host.plugins.title', 'Plugins')}
-          </Text>
-          <Pressable accessibilityRole="button" style={controls.button} onPress={close}>
-            <Text style={controls.buttonLabel}>
-              {selected ? t('common.back', 'Back') : t('common.close', 'Close')}
+    <MobileHostToolModal
+      title={selected?.title ?? t('host.plugins.title', 'Plugins')}
+      action={selected ? t('common.back', 'Back') : t('common.close', 'Close')}
+      onClose={close}
+    >
+      {selected && client ? (
+        <PanelDocument key={selected.tabKey} client={client} panel={selected} />
+      ) : (
+        <ScrollView contentContainerStyle={styles.list}>
+          {error || state !== 'connected' ? (
+            <Text style={controls.error}>
+              {t('host.plugins.unavailable', 'Connect to a compatible host to see its plugins.')}
             </Text>
-          </Pressable>
-        </View>
-        {selected && client ? (
-          <PanelDocument key={selected.tabKey} client={client} panel={selected} />
-        ) : (
-          <ScrollView contentContainerStyle={styles.list}>
-            {error || state !== 'connected' ? (
-              <Text style={controls.error}>
-                {t('host.plugins.unavailable', 'Connect to a compatible host to see its plugins.')}
-              </Text>
-            ) : panels === null ? (
-              <ActivityIndicator
-                accessibilityLabel={t('host.plugins.catalogLoading', 'Loading plugins')}
-              />
-            ) : panels.length === 0 ? (
-              <Text style={controls.secondary}>
-                {t('host.plugins.empty', 'No enabled main-area plugin panels on this host.')}
-              </Text>
-            ) : (
-              panels.map((panel) => (
-                <Pressable
-                  key={panel.tabKey}
-                  accessibilityRole="button"
-                  style={controls.item}
-                  onPress={() => setSelected(panel)}
-                >
-                  <Text style={controls.heading}>{panel.title}</Text>
-                  <Text style={controls.secondary}>{panel.pluginName}</Text>
-                </Pressable>
-              ))
-            )}
-          </ScrollView>
-        )}
-      </View>
-    </Modal>
+          ) : panels === null ? (
+            <ActivityIndicator
+              accessibilityLabel={t('host.plugins.catalogLoading', 'Loading plugins')}
+            />
+          ) : panels.length === 0 ? (
+            <Text style={controls.secondary}>
+              {t('host.plugins.empty', 'No enabled main-area plugin panels on this host.')}
+            </Text>
+          ) : (
+            panels.map((panel) => (
+              <Pressable
+                key={panel.tabKey}
+                accessibilityRole="button"
+                style={controls.item}
+                onPress={() => setSelected(panel)}
+              >
+                <Text style={controls.heading}>{panel.title}</Text>
+                <Text style={controls.secondary}>{panel.pluginName}</Text>
+              </Pressable>
+            ))
+          )}
+        </ScrollView>
+      )}
+    </MobileHostToolModal>
   )
 }
 
 const styles = themedStyleSheet(() => ({
-  surface: { flex: 1, backgroundColor: colors.bgBase },
   body: { flex: 1, backgroundColor: colors.bgBase },
-  heading: { flex: 1 },
-  header: { paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
   list: { gap: spacing.sm, paddingHorizontal: spacing.md, paddingBottom: spacing.md }
 }))
