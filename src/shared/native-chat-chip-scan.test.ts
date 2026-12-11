@@ -99,30 +99,17 @@ describe('scanNativeChatChips in prose', () => {
     ])
   })
 
-  it('reads the separator the host wrote, so Windows drive, UNC and backslash paths are paths', () => {
+  it('leaves Windows drive, UNC and backslash paths as prose', () => {
     expect(
-      targets(
-        String.raw`C:\repo\src\a.ts, C:/repo/a.ts:12, src\app\Main.tsx:3:4 and \\srv\share\b.md.`
-      )
-    ).toEqual([
-      { kind: 'path', path: String.raw`C:\repo\src\a.ts` },
-      { kind: 'path', path: 'C:/repo/a.ts', line: 12 },
-      { kind: 'path', path: String.raw`src\app\Main.tsx`, line: 3, column: 4 },
-      { kind: 'path', path: String.raw`\\srv\share\b.md` }
-    ])
-    expect(texts(String.raw`QRK-3 in C:\repo\QRK-3\a.ts`)).toEqual([
-      'QRK-3',
-      String.raw`C:\repo\QRK-3\a.ts`
-    ])
+      targets(String.raw`C:\repo\src\a.ts, C:/repo/a.ts:12, src\app\Main.tsx and \\srv\share\b.md`)
+    ).toEqual([])
   })
 
   it('takes a file directly under a root and scoped package segments', () => {
-    expect(
-      texts(String.raw`/root.ts ./a.md C:\b.json @types/react/index.d.ts x/@s/p/c.ts`)
-    ).toEqual([
+    expect(texts('/root.ts ./a.md ~/b.json @types/react/index.d.ts x/@s/p/c.ts')).toEqual([
       '/root.ts',
       './a.md',
-      String.raw`C:\b.json`,
+      '~/b.json',
       '@types/react/index.d.ts',
       'x/@s/p/c.ts'
     ])
@@ -223,8 +210,7 @@ describe('chip keys', () => {
       { kind: 'commit', rev: '411a6511d1' },
       { kind: 'path', path: 'src/a.ts' },
       { kind: 'path', path: 'src/a.ts', line: 3 },
-      { kind: 'path', path: 'src/a.ts', line: 3, column: 9 },
-      { kind: 'path', path: 'C:/repo/a.ts', line: 12 }
+      { kind: 'path', path: 'src/a.ts', line: 3, column: 9 }
     ]
     for (const target of all) {
       expect(parseNativeChatChipKey(nativeChatChipKey(target))).toEqual(target)

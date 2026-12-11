@@ -28,14 +28,12 @@ export type NativeChatChipScanOptions = {
 
 /**
  * A path with a file extension, optionally followed by `:line` or `:line:col`, and not part of a URL
- * or an email address. A rooted path (`/`, `./`, `../`, `~/`, a drive such as `C:\` or a UNC `\\`)
- * may name a file directly under its root; a relative one needs a separator. Either `/` or `\`
- * separates, since the agent's host writes its own separator. A segment may start with `@`, as
- * scoped packages do, and hold a `+` after its first character, as `c++` does. Group 1 is the
- * path, 2 the line, 3 the column.
+ * or an email address. A rooted path (`/`, `./`, `../` or `~/`) may name a file directly under its
+ * root; a relative one needs a `/`. A segment may start with `@`, as scoped packages do, and hold a
+ * `+` after its first character, as `c++` does. Group 1 is the path, 2 the line, 3 the column.
  */
 export const NATIVE_CHAT_PATH_PATTERN =
-  /(?<![\w@/\\.:~-])((?:(?:[A-Za-z]:[\\/]|\\\\|~[\\/]|\.{1,2}[\\/]|[\\/])(?:@?[\w.-][\w.+-]*[\\/])*|(?:@?[\w.-][\w.+-]*[\\/])+)[\w.-][\w.+-]*\.[A-Za-z0-9]{1,8})(?::(\d+)(?::(\d+))?)?(?![\w/\\])/g
+  /(?<![\w@/.:~-])((?:(?:~\/|\.{1,2}\/|\/)(?:@?[\w.-][\w.+-]*\/)*|(?:@?[\w.-][\w.+-]*\/)+)[\w.-][\w.+-]*\.[A-Za-z0-9]{1,8})(?::(\d+)(?::(\d+))?)?(?![\w/])/g
 
 const WHOLE_PATH_PATTERN = new RegExp(`^${NATIVE_CHAT_PATH_PATTERN.source}$`)
 const FILENAME_PATTERN = /^([\w][\w.-]*\.[A-Za-z][A-Za-z0-9]{0,7})(?::(\d+)(?::(\d+))?)?$/

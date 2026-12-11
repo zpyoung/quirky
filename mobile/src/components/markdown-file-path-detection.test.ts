@@ -323,28 +323,15 @@ describe('detectChatFilePathSegments', () => {
     ])
   })
 
-  it('links Windows drive, UNC and backslash paths the host wrote', () => {
-    expect(
-      detectChatFilePathSegments(
-        String.raw`Edit C:\repo\src\a.ts, C:/repo/a.ts:12, src\app\Main.tsx and \\srv\share\b.md`
-      ).filter((segment) => segment.type === 'file')
-    ).toEqual([
-      { type: 'file', value: String.raw`C:\repo\src\a.ts`, path: String.raw`C:\repo\src\a.ts` },
-      { type: 'file', value: 'C:/repo/a.ts:12', path: 'C:/repo/a.ts:12' },
-      { type: 'file', value: String.raw`src\app\Main.tsx`, path: String.raw`src\app\Main.tsx` },
-      { type: 'file', value: String.raw`\\srv\share\b.md`, path: String.raw`\\srv\share\b.md` }
-    ])
-  })
-
   it('links rooted files and scoped package paths', () => {
     expect(
-      detectChatFilePathSegments(
-        String.raw`/root.ts .\a.md C:\b.json @types/react/index.d.ts`
-      ).filter((segment) => segment.type === 'file')
+      detectChatFilePathSegments('/root.ts ./a.md ~/b.json @types/react/index.d.ts').filter(
+        (segment) => segment.type === 'file'
+      )
     ).toEqual([
       { type: 'file', value: '/root.ts', path: '/root.ts' },
-      { type: 'file', value: String.raw`.\a.md`, path: 'a.md' },
-      { type: 'file', value: String.raw`C:\b.json`, path: String.raw`C:\b.json` },
+      { type: 'file', value: './a.md', path: 'a.md' },
+      { type: 'file', value: '~/b.json', path: '~/b.json' },
       { type: 'file', value: '@types/react/index.d.ts', path: '@types/react/index.d.ts' }
     ])
   })
