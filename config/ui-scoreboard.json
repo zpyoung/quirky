@@ -10,6 +10,13 @@
         "tests/e2e/floating-workspace-pane-height.spec.ts"
       ],
       "artifacts": ["app-rail-screenshots", "appearance-screenshots"]
+    },
+    {
+      "id": "settings-default-agent",
+      "sourceSha": "20f661938a5844edc04b2c4938a4016d3ff3a39b",
+      "runId": 48847739132,
+      "specs": ["tests/e2e/settings-default-agent.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }

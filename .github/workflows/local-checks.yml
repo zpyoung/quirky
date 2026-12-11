@@ -239,7 +239,9 @@ jobs:
           src/renderer/src/components/settings/AgentsPane.test.tsx
           src/renderer/src/components/settings/HostAgentLaunchSettings.test.tsx
       - name: Verify localization catalogs
-        run: node config/scripts/verify-localization-catalogs.mjs
+        run: pnpm run verify:localization-catalogs
+      - name: Verify rendered evidence record
+        run: node .github/scripts/check-ui-scoreboard.mjs
 
   renderer-compiler:
     if: inputs.diagnostics == 'renderer-compiler'
