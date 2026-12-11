@@ -38,4 +38,3 @@ export const FOLDER_ARCHIVE_UNSUPPORTED =
   'Archive script did not run. This host does not support reviewed folder archives.'
 export const FOLDER_ARCHIVE_UNCONFIRMED =
   'The host did not confirm that the folder archive script ran. Check the shared folder before retrying.'
-export const FOLDER_ARCHIVE_NOT_EXECUTED = 'The folder archive script did not run.'

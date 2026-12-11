@@ -58,7 +58,12 @@ describe('readSidebarProjectCatalog', () => {
             repoIcon: { type: 'image', src: 'data:image/png;base64,AA', source: 'upload' }
           })
         ],
-        [group('school'), group('remote', { connectionId: 'box', parentGroupId: 'school' })]
+        [
+          group('school', {
+            folderScripts: { setup: 'scratch setup', archive: 'scratch archive' }
+          }),
+          group('remote', { connectionId: 'box', parentGroupId: 'school' })
+        ]
       ),
       [
         {
@@ -88,6 +93,9 @@ describe('readSidebarProjectCatalog', () => {
       ['remote', 'ssh:box'],
       ['hub-g', 'runtime:hub']
     ])
+    expect(catalog.projectGroups?.find((entry) => entry.id === 'school')).not.toHaveProperty(
+      'folderScripts'
+    )
     expect(catalog.setups.map((setup) => [setup.repoId, setup.hostId]).sort()).toEqual([
       ['a', 'local'],
       ['b', 'local'],

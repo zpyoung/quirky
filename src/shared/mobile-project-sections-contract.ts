@@ -28,8 +28,8 @@ export type MobileProjectSectionCatalog = {
   projects: ProjectSectionProject[]
   setups: ProjectSectionSetup[]
   projectOrderBy: ProjectOrderBy
-  /** Every host's project groups, which a feed reader lists folder workspaces under; older desktops omit it. */
-  projectGroups?: ProjectGroup[]
+  /** Every host's group headings, without commands that the sidebar never uses. */
+  projectGroups?: Omit<ProjectGroup, 'folderScripts'>[]
 }
 
 /** Null until a desktop window has published its sidebar catalog. */
@@ -80,6 +80,8 @@ export function buildMobileProjectSectionCatalog(
       ...(setup.executionHostId ? { executionHostId: setup.executionHostId } : {})
     })),
     projectOrderBy,
-    ...(projectGroups ? { projectGroups: [...projectGroups] } : {})
+    ...(projectGroups
+      ? { projectGroups: projectGroups.map(({ folderScripts: _scripts, ...group }) => group) }
+      : {})
   }
 }

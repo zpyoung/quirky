@@ -6,9 +6,19 @@ import { WORKTREE_VISIBILITY_DEFAULTS_RUNTIME_CAPABILITY } from '../../../shared
 import type { Repo } from '../../../shared/repo-types'
 import type { RpcContext } from './core'
 
-type RepoProjectionContext = Pick<RpcContext, 'clientCapabilities' | 'runtime'>
+type RepoProjectionContext = Pick<RpcContext, 'clientCapabilities' | 'clientKind' | 'runtime'>
 
 export function projectRepoVisibilityForClient(repo: Repo, context: RepoProjectionContext): Repo {
+  if (
+    context.clientKind === 'mobile' &&
+    repo.kind === 'folder' &&
+    repo.hookSettings?.scripts?.archive
+  ) {
+    return {
+      ...repo,
+      hookSettings: { ...repo.hookSettings, scripts: { ...repo.hookSettings.scripts, archive: '' } }
+    }
+  }
   if (
     context.clientCapabilities?.includes(WORKTREE_VISIBILITY_DEFAULTS_RUNTIME_CAPABILITY) ||
     repo.kind === 'folder' ||

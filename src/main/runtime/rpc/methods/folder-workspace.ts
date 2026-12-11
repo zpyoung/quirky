@@ -75,18 +75,14 @@ export const FOLDER_WORKSPACE_METHODS = [
     permission: 'workspace',
     params: FolderWorkspaceDelete,
     handler: async (params, { runtime, clientKind }) => {
-      if (clientKind === 'mobile' && (params.runHooks || params.allowFailedArchiveHook)) {
-        throw new InvalidArgumentError(
-          'Review the archive command or use the desktop to override removal checks.'
-        )
+      if (
+        clientKind === 'mobile' &&
+        (params.runHooks || params.allowFailedArchiveHook || params.approvedArchiveHash)
+      ) {
+        throw new InvalidArgumentError('Use the owning desktop to run the folder archive script.')
       }
       assertWorkspaceNotHeldForRemoval(folderWorkspaceKey(params.folderWorkspaceId))
-      return runtime.deleteFolderWorkspace(params.folderWorkspaceId, {
-        ...params,
-        ...(clientKind === 'mobile' && params.approvedArchiveHash
-          ? { requireArchiveApproval: true }
-          : {})
-      })
+      return runtime.deleteFolderWorkspace(params.folderWorkspaceId, params)
     }
   }),
   // Older hosts must refuse this method rather than strip review fields and remove anyway.
@@ -94,7 +90,7 @@ export const FOLDER_WORKSPACE_METHODS = [
     name: 'folderWorkspace.removeReviewed',
     permission: 'workspace',
     params: ReviewedFolderArchiveRemoval,
-    handler: async ({ runtimeId, approvedHash, target, workspace }, { runtime, clientKind }) => {
+    handler: async ({ runtimeId, approvedHash, target, workspace }, { runtime }) => {
       if (runtimeId !== runtime.getRuntimeId()) {
         throw new InvalidArgumentError(FOLDER_ARCHIVE_REVIEW_CHANGED)
       }
@@ -109,9 +105,6 @@ export const FOLDER_WORKSPACE_METHODS = [
         result = folder
         removed = folder.deleted
       } else {
-        if (clientKind === 'mobile' && workspace.allowFailedArchiveHook) {
-          throw new InvalidArgumentError('Use the desktop to override removal checks.')
-        }
         result = await runtime.removeManagedWorktree(`id:${workspace.id}`, {
           hostId: LOCAL_EXECUTION_HOST_ID,
           runHooks: true,

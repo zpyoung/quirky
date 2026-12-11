@@ -71,11 +71,23 @@ export const REPO_METHODS = [
     name: 'projectGroup.list',
     permission: 'workspace',
     params: null,
-    handler: (_params, { runtime }) => ({
-      groups: runtime.listVisibleProjectGroups(),
-      supportsFolderScripts: true as const,
-      folderArchiveReviewVersion: FOLDER_ARCHIVE_REVIEW_VERSION
-    })
+    handler: (_params, { runtime, clientKind }) => {
+      const groups = runtime.listVisibleProjectGroups()
+      return {
+        groups:
+          clientKind === 'mobile'
+            ? groups.map((group) =>
+                group.folderScripts?.archive
+                  ? { ...group, folderScripts: { setup: group.folderScripts.setup, archive: '' } }
+                  : group
+              )
+            : groups,
+        supportsFolderScripts: true as const,
+        ...(clientKind !== 'mobile'
+          ? { folderArchiveReviewVersion: FOLDER_ARCHIVE_REVIEW_VERSION }
+          : {})
+      }
+    }
   }),
   defineMethod({
     name: 'projectGroup.create',
@@ -293,7 +305,18 @@ export const REPO_METHODS = [
     name: 'repo.hooks',
     permission: 'workspace',
     params: RepoSelector,
-    handler: async (params, { runtime }) => runtime.getRepoHooks(params.repo)
+    handler: async (params, { runtime, clientKind }) => {
+      const result = await runtime.getRepoHooks(params.repo)
+      if (clientKind !== 'mobile' || result.archiveReview?.kind !== 'folder') {
+        return result
+      }
+      const { archiveReview: _review, hooks, ...setup } = result
+      if (!hooks) {
+        return { ...setup, hooks }
+      }
+      const { archive: _archive, ...scripts } = hooks.scripts
+      return { ...setup, hooks: { ...hooks, scripts } }
+    }
   }),
   defineMethod({
     name: 'repo.hooksCheck',

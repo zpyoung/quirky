@@ -312,9 +312,8 @@ export const WORKTREE_METHODS = [
         context.clientKind === 'mobile' &&
         (params.allowUnverifiedPtyStop ||
           params.allowFailedArchiveHook ||
-          (params.runHooks &&
-            params.approvedArchiveHash === undefined &&
-            params.approvedFolderArchiveHash === undefined))
+          params.approvedFolderArchiveHash !== undefined ||
+          (params.runHooks && params.approvedArchiveHash === undefined))
       ) {
         throw new InvalidArgumentError(
           'Review the archive command or use the desktop to override removal checks.'

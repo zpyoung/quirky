@@ -3,11 +3,6 @@ import { QUIRKY_SIDEBAR_INPUTS_IS_MAIN } from '../../../src/shared/sidebar-input
 import type { useRouter } from 'expo-router'
 import { floatingWorkspaceSessionPath } from '../session/floating-workspace'
 import { parseWorkspaceKey } from '../../../src/shared/workspace-scope'
-import {
-  FOLDER_ARCHIVE_NOT_EXECUTED,
-  FOLDER_ARCHIVE_UNCONFIRMED,
-  FOLDER_ARCHIVE_UNSUPPORTED
-} from '../../../src/shared/rpc-contract/folder-archive-review'
 import { workspaceRouteHref } from '../navigation/workspace-execution-host'
 import { savePinnedIds } from '../storage/preferences'
 import type { useForgetHostClient } from '../transport/host-client-hooks'
@@ -34,7 +29,6 @@ import {
   type DirtyWorktreeRemoval,
   folderWorkspaceDelete,
   folderWorkspaceUpdate,
-  reviewedFolderArchiveRemoval,
   worktreeUnreadWrite,
   workspaceRowOwner
 } from './workspace-row-operations'
@@ -301,45 +295,11 @@ export function useHostWorktreeActions(args: {
         return
       }
       const scope = parseWorkspaceKey(item.worktreeId)
-      const { options, timeoutMs } = archiveDeleteOptions(review)
-      const folderArchive = review && review.kind !== 'git' && review.script ? review : null
+      const { options, timeoutMs } = archiveDeleteOptions(
+        scope?.type === 'folder' || item.workspaceKind === 'folder-workspace' ? null : review
+      )
       try {
-        if (folderArchive) {
-          const proof = folderArchive.folderProof
-          if (!proof) {
-            setActionError(FOLDER_ARCHIVE_UNSUPPORTED)
-            return
-          }
-          const reply = await reviewedFolderArchiveRemoval.request(
-            owner.client,
-            {
-              ...proof,
-              approvedHash: folderArchive.hash,
-              workspace:
-                scope?.type === 'folder'
-                  ? { kind: 'group-folder', id: scope.folderWorkspaceId }
-                  : { kind: 'folder', id: item.worktreeId }
-            },
-            { timeoutMs, failWhenDisconnected: true }
-          )
-          if (!reply.ok) {
-            setActionError(reply.error.message)
-            return
-          }
-          if (reply._meta?.runtimeId !== proof.runtimeId) {
-            setActionError(FOLDER_ARCHIVE_UNCONFIRMED)
-            return
-          }
-          const receipt = reviewedFolderArchiveRemoval.interpret(reply)
-          if (receipt.folderArchiveExecution === 'not-executed') {
-            setActionError(FOLDER_ARCHIVE_NOT_EXECUTED)
-          } else if (
-            receipt.folderArchiveExecution !== 'completed' ||
-            receipt.archiveHookRan !== true
-          ) {
-            setActionError(FOLDER_ARCHIVE_UNCONFIRMED)
-          }
-        } else if (scope?.type === 'folder') {
+        if (scope?.type === 'folder') {
           folderWorkspaceDelete.interpret(
             await folderWorkspaceDelete.request(
               owner.client,
@@ -387,11 +347,7 @@ export function useHostWorktreeActions(args: {
         setLastKnownWorktrees(removeFromList)
       } catch (error) {
         setActionError(
-          folderArchive
-            ? FOLDER_ARCHIVE_UNCONFIRMED
-            : error instanceof Error
-              ? error.message
-              : 'Could not confirm workspace removal.'
+          error instanceof Error ? error.message : 'Could not confirm workspace removal.'
         )
       } finally {
         void fetchWorktrees()

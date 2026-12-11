@@ -434,28 +434,30 @@ jobs:
           cache-pnpm-store: 'false'
           persist-native-cache: 'false'
       - name: Verify folder archive owner admission and desktop receipts
-        if: inputs.diagnostics == 'workspace-folder-archive-receipt'
         run: >-
           pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose
           src/main/runtime/runtime-folder-archive-receipt.test.ts
           src/main/runtime/runtime-project-group-controller-folder-delete.test.ts
+          src/main/runtime/sidebar-inputs/sidebar-project-catalog.test.ts
           src/main/runtime/rpc/public-method-coverage.test.ts
           src/main/runtime/rpc/methods/repo.test.ts
           src/main/ipc/worktrees-remove-archive-hooks.test.ts
           src/renderer/src/store/slices/folder-workspace-owner-routed-mutations.test.ts
           src/renderer/src/components/sidebar/QuirkyYamlTrustDialog.test.tsx
-      - name: Verify phone archive authority with an inert runner
-        if: inputs.diagnostics == 'workspace-phone-folder-archive'
+      - name: Verify that the mobile calls are still admitted
         run: >-
           pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose
-          src/main/runtime/runtime-folder-archive-receipt.test.ts
-          src/main/runtime/rpc/methods/repo.test.ts
+          src/main/runtime/mobile-rpc-allowlist.test.ts
+          src/main/runtime/rpc/methods/worktree-runtime-routing.test.ts
       - name: Install phone test dependencies
         working-directory: mobile
         run: pnpm install --frozen-lockfile --ignore-scripts
-      - name: Verify the mounted phone archive review
+      - name: Verify mounted phone controls and existing pairing scope
         working-directory: mobile
-        run: pnpm exec vitest run --config vitest.config.ts --reporter=verbose src/host-screen/host-screen-overlays.test.tsx
+        run: >-
+          pnpm exec vitest run --config vitest.config.ts --reporter=verbose
+          src/host-screen/host-screen-overlays.test.tsx
+          src/transport/pre-profile-pairing-coordinator.test.ts
       - name: Typecheck archive boundary files
         env:
           RAYON_NUM_THREADS: '2'
@@ -463,10 +465,15 @@ jobs:
         run: >-
           node config/scripts/run-oxlint.mjs --threads=2 --no-ignore --type-check-only --
           src/main/runtime/rpc/methods/folder-workspace.ts
+          src/main/runtime/rpc/methods/worktree.ts
+          src/main/runtime/rpc/methods/repo.ts
+          src/main/runtime/rpc/repo-visibility-projection.ts
+          src/main/runtime/runtime-folder-archive-receipt.test.ts
           src/main/runtime/runtime-project-group-controller.ts
           src/main/runtime/workspaces/workspace-registration-removal.ts
           src/shared/rpc-contract/folder-workspace-params.ts
           src/shared/rpc-contract/folder-archive-review.ts
+          src/shared/mobile-project-sections-contract.ts
           src/renderer/src/lib/folder-workspace-runtime-owner.ts
           src/renderer/src/store/folder-workspaces/folder-workspace-mutations.ts
           src/renderer/src/store/slices/worktrees/teardown/remove-worktree.ts

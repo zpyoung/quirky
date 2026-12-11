@@ -1,10 +1,6 @@
 import { z } from 'zod'
 import { getRepoExecutionHostId, type ExecutionHostId } from '../../../src/shared/execution-host'
 import { worktreeRemovalReplyTimeoutMs } from '../../../src/shared/worktree/archive-hook-removal-gate'
-import {
-  GroupFolderArchivePreview,
-  type FolderArchiveTarget
-} from '../../../src/shared/rpc-contract/folder-archive-review'
 import type { RpcClient } from '../transport/rpc-client'
 import {
   scopeRpcClientToExecutionHost,
@@ -83,23 +79,6 @@ export const folderWorkspaceDelete = bindDeferredRpcOperation(
   })
 )
 
-export const reviewedFolderArchiveRemoval = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'folderWorkspace.mobile-reviewed-remove',
-    method: 'folderWorkspace.removeReviewed',
-    acceptance: 'require-result-or-throw',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant(
-      'mobile-reviewed-folder-removed',
-      z.object({
-        removed: z.literal(true),
-        folderArchiveExecution: z.unknown().optional(),
-        archiveHookRan: z.unknown().optional()
-      })
-    )
-  })
-)
-
 export const worktreeUnreadWrite = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'worktree.mobile-row-unread',
@@ -116,11 +95,7 @@ export const worktreeUnreadWrite = bindDeferredRpcOperation(
 const archiveReview = z.object({
   kind: z.enum(['git', 'folder']),
   script: z.string().nullable(),
-  hash: z.string(),
-  cwd: z.string().min(1).optional(),
-  returnsRemovalReceipt: z.unknown().optional(),
-  folderArchiveReviewVersion: z.unknown().optional(),
-  registeredAt: z.number().finite().optional()
+  hash: z.string()
 })
 
 export const workspaceArchiveReview = bindDeferredRpcOperation(
@@ -132,23 +107,6 @@ export const workspaceArchiveReview = bindDeferredRpcOperation(
     read: rpcResultVariant(
       'mobile-archive-review',
       z.object({ archiveReview: archiveReview.nullable().optional() })
-    )
-  })
-)
-
-export const groupFolderArchiveReview = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'folderWorkspace.mobile-archive-review',
-    method: 'folderWorkspace.getPathStatus',
-    acceptance: 'require-result-or-throw',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant(
-      'mobile-group-folder-archive-review',
-      z.object({
-        status: z.object({
-          archiveReview: GroupFolderArchivePreview.optional()
-        })
-      })
     )
   })
 )
@@ -169,19 +127,11 @@ export const dirtyWorktreeRemovalError = z.object({
 })
 export type DirtyWorktreeRemoval = z.infer<typeof dirtyWorktreeRemovalError>['data']
 
-export type ArchiveDeleteReview = {
-  kind: 'git' | 'folder' | 'group-folder'
-  script: string | null
-  hash: string
-  cwd?: string
-  folderProof?: { runtimeId: string; target: FolderArchiveTarget }
-}
+export type ArchiveDeleteReview = Pick<z.infer<typeof archiveReview>, 'script' | 'hash'>
+
 export function archiveDeleteOptions(review: ArchiveDeleteReview | null | undefined) {
-  if (review?.kind !== 'git') {
-    return { options: {}, timeoutMs: worktreeRemovalReplyTimeoutMs(Boolean(review?.script)) }
-  }
   return {
-    timeoutMs: worktreeRemovalReplyTimeoutMs(Boolean(review.script)),
-    options: { runHooks: true, approvedArchiveHash: review.hash }
+    timeoutMs: worktreeRemovalReplyTimeoutMs(Boolean(review?.script)),
+    options: review?.script ? { runHooks: true, approvedArchiveHash: review.hash } : {}
   }
 }

@@ -6,9 +6,12 @@ import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { FolderWorkspace } from '../../shared/folder-workspace-types'
 import type { ProjectGroup } from '../../shared/project-group-types'
+import { DeviceRegistry } from './device-registry'
 import { RpcDispatcher } from './rpc/dispatcher'
 import type { RpcDispatchStreamingOptions } from './rpc/dispatcher-stream-options'
-import { FOLDER_WORKSPACE_METHODS } from './rpc/methods/folder-workspace'
+import { REPO_METHODS } from './rpc/methods/repo'
+import { WORKTREE_METHODS } from './rpc/methods/worktree'
+import { RuntimeRpcWebSocketDispatch } from './runtime-rpc/runtime-rpc-websocket-dispatch'
 import type { QuirkyRuntimeService } from './quirky-runtime'
 import type { RuntimeStore } from './runtime-store-contract'
 import { RuntimeProjectGroupController } from './runtime-project-group-controller'
@@ -87,17 +90,31 @@ function fixture(folderPath = tmpdir()) {
     cleanupRemovedFolderWorkspaceState: () => {},
     sleepFolderWorkspace: async () => {}
   })
+  const folderRepo = {
+    id: 'registered-folder',
+    kind: 'folder',
+    path: folderPath,
+    hookSettings: { mode: 'override', scripts: { setup: 'inert-setup', archive: command } }
+  }
+  // SAFETY: the selected RPCs use only these methods on the scratch runtime.
   const runtime = {
+    configureNotificationDismissalStore: () => {},
     getRuntimeId: () => runtimeId,
+    listVisibleProjectGroups: () => [group],
+    listVisibleRepos: () => [folderRepo],
+    getRepoHooks: () => ({
+      hasHooksFile: false,
+      source: 'legacy',
+      setupRunPolicy: 'ask',
+      hooks: { scripts: folderRepo.hookSettings.scripts },
+      archiveReview: { kind: 'folder', script: command, hash: approvedHash, cwd: folderPath }
+    }),
     getFolderWorkspacePathStatus: controller.getFolderPathStatus.bind(controller),
     deleteFolderWorkspace: controller.deleteFolderWorkspace.bind(controller),
     reviewSidebarRemoval: (id: string) => previewSidebarRemoval(store, id)
-  }
-  const rpc = new RpcDispatcher({
-    // SAFETY: only the folder delete and reviewed remove handlers are invoked.
-    runtime: runtime as unknown as QuirkyRuntimeService,
-    methods: [...FOLDER_WORKSPACE_METHODS, ...WORKSPACE_CLEANUP_METHODS]
-  })
+  } as unknown as QuirkyRuntimeService
+  const methods = [...REPO_METHODS, ...WORKTREE_METHODS, ...WORKSPACE_CLEANUP_METHODS]
+  const rpc = new RpcDispatcher({ runtime, methods })
   const proof = { folderPath, registeredAt: 2, projectGroupId: group.id }
   const request = (patch = {}, options?: RpcDispatchStreamingOptions) =>
     rpc.dispatch(
@@ -117,6 +134,8 @@ function fixture(folderPath = tmpdir()) {
     )
   return {
     rpc,
+    runtime,
+    methods,
     request,
     preview: (options: RpcDispatchStreamingOptions, includeArchiveReview?: boolean) =>
       rpc.dispatch(
@@ -279,26 +298,143 @@ describe('reviewed folder archive receipt', () => {
     expect(f.current()).toBeDefined()
   })
 
-  it.each([false, true])(
-    'keeps mobile devices outside review authority (delegated=%s)',
-    async (delegated) => {
-      const f = fixture()
-      const mobile: RpcDispatchStreamingOptions = {
-        callerScope: { kind: 'mobile', delegated },
-        clientKind: 'mobile'
+  it('enforces the paired socket scope before preview or removal and preserves setup reads', async () => {
+    const path = await mkdtemp(join(tmpdir(), 'quirky-folder-admission-'))
+    const f = fixture(path)
+    const server = new RuntimeRpcWebSocketDispatch({
+      runtime: f.runtime,
+      userDataPath: path,
+      methods: f.methods
+    })
+    const registry = new DeviceRegistry(path)
+    server['deviceRegistry'] = registry
+    try {
+      const desktop = registry.addDevice('scratch desktop', 'runtime')
+      const direct = registry.addDevice('scratch phone', 'mobile')
+      const [delegated] = registry.upsertDelegatedMobileDevices(desktop, [
+        { name: 'scratch relayed phone', phoneKey: 'phone' }
+      ])
+      if (!delegated) {
+        throw new Error('Scratch delegated credential could not be created')
       }
-      await expect(f.preview(mobile, true)).resolves.toMatchObject({
-        ok: false,
-        error: { code: 'forbidden' }
+      const dispatch = async (
+        token: string,
+        method: string,
+        params?: unknown,
+        executionHost?: string
+      ) => {
+        const replies: string[] = []
+        await server['handleWebSocketMessage'](
+          JSON.stringify({ id: method, method, params, executionHost }),
+          (reply) => replies.push(reply),
+          () => {},
+          undefined,
+          undefined,
+          token
+        )
+        const reply: unknown = JSON.parse(replies.join(''))
+        return reply
+      }
+      const preview = {
+        scope: 'folder-workspace',
+        folderWorkspaceId: 'folder-1',
+        includeArchiveReview: true
+      }
+      const removal = {
+        runtimeId,
+        workspace: { kind: 'group-folder', id: 'folder-1' },
+        approvedHash,
+        target: { folderPath: path, registeredAt: 2, projectGroupId: f.group.id }
+      }
+
+      for (const { token } of [direct, delegated]) {
+        for (const [method, params] of [
+          ['folderWorkspace.getPathStatus', preview],
+          ['folderWorkspace.removeReviewed', removal]
+        ] as const) {
+          const reply = await dispatch(token, method, params)
+          expect(reply).toMatchObject({ ok: false, error: { code: 'forbidden' } })
+          expect(JSON.stringify(reply)).not.toContain(path)
+        }
+        await expect(
+          dispatch(token, 'folderWorkspace.delete', {
+            folderWorkspaceId: 'folder-1',
+            approvedArchiveHash: approvedHash
+          })
+        ).resolves.toMatchObject({ ok: false, error: { code: 'invalid_argument' } })
+        await expect(
+          dispatch(token, 'worktree.rm', {
+            worktree: 'id:registered-folder',
+            runHooks: true,
+            approvedFolderArchiveHash: approvedHash
+          })
+        ).resolves.toMatchObject({ ok: false, error: { code: 'invalid_argument' } })
+        await expect(
+          dispatch(
+            token,
+            'folderWorkspace.delete',
+            {
+              folderWorkspaceId: 'folder-1'
+            },
+            'runtime:unreachable'
+          )
+        ).resolves.toMatchObject({
+          ok: false,
+          error: { code: 'remote_runtime_unavailable' }
+        })
+
+        const hooks = await dispatch(token, 'repo.hooks', { repo: 'id:registered-folder' })
+        expect(hooks).toMatchObject({
+          ok: true,
+          result: { hooks: { scripts: { setup: 'inert-setup' } }, setupRunPolicy: 'ask' }
+        })
+        expect(JSON.stringify(hooks)).not.toContain(command)
+        expect(JSON.stringify(hooks)).not.toContain(approvedHash)
+        const groups = await dispatch(token, 'projectGroup.list')
+        expect(groups).toMatchObject({ ok: true, result: { groups: [{ id: f.group.id }] } })
+        expect(JSON.stringify(groups)).not.toContain(command)
+        const repos = await dispatch(token, 'repo.list')
+        expect(repos).toMatchObject({
+          ok: true,
+          result: { repos: [{ hookSettings: { scripts: { setup: 'inert-setup' } } }] }
+        })
+        expect(JSON.stringify(repos)).not.toContain(command)
+      }
+
+      await expect(dispatch(desktop.token, 'projectGroup.list')).resolves.toMatchObject({
+        ok: true,
+        result: {
+          folderArchiveReviewVersion: 1,
+          groups: [{ id: f.group.id, folderScripts: { archive: command } }]
+        }
       })
-      await expect(f.request({}, mobile)).resolves.toMatchObject({
+      await expect(
+        dispatch(desktop.token, 'folderWorkspace.getPathStatus', preview)
+      ).resolves.toMatchObject({
+        ok: true,
+        result: {
+          status: { archiveReview: { script: command, hash: approvedHash, target: removal.target } }
+        }
+      })
+      await expect(
+        dispatch(desktop.token, 'folderWorkspace.removeReviewed', {
+          ...removal,
+          runtimeId: 'replaced-runtime'
+        })
+      ).resolves.toMatchObject({
         ok: false,
-        error: { code: 'forbidden' }
+        error: {
+          code: 'invalid_argument',
+          message: expect.stringContaining('folder or its host changed')
+        }
       })
       expect(execute).not.toHaveBeenCalled()
-      expect(f.current()).toBeDefined()
+      expect(f.current()).toMatchObject({ folderPath: path, createdAt: 2 })
+    } finally {
+      registry.flushPendingLastSeen()
+      await rm(path, { recursive: true, force: true })
     }
-  )
+  })
 
   it('omits the preview for an oversized script or a foreign folder owner', async () => {
     const f = fixture()
