@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import type { Page } from '@stablyai/playwright-test'
-import type { RuntimeTerminalRead } from '../../src/shared/runtime-types'
+import type { RuntimeStatus, RuntimeTerminalRead } from '../../src/shared/runtime-types'
 import { TERMINAL_PAIRED_PARKING_RUNTIME_CAPABILITY } from '../../src/shared/protocol-version'
 import { toWebTerminalSurfaceTabId } from '../../src/shared/terminal-surface-id'
 import { expect, test } from './helpers/quirky-app'
@@ -67,6 +67,50 @@ async function callRuntime<TResult>(page: Page, method: string, params: unknown)
   ) as Promise<TResult>
 }
 
+async function waitForPairedWorktrees(page: Page, worktreeIds: string[]): Promise<void> {
+  await expect
+    .poll(
+      () =>
+        page.evaluate((ids) => {
+          const state = window.__store?.getState()
+          const known = new Set(state?.allWorktrees().map((worktree) => worktree.id))
+          return {
+            sessionReady: state?.workspaceSessionReady ?? false,
+            missingWorktrees: ids.filter((id) => !known.has(id))
+          }
+        }, worktreeIds),
+      { timeout: 30_000, message: 'Paired renderer did not hydrate the seeded host worktrees' }
+    )
+    .toEqual({ sessionReady: true, missingWorktrees: [] })
+}
+
+async function waitForPairedTerminalTab(
+  page: Page,
+  worktreeId: string,
+  tabId: string
+): Promise<void> {
+  await expect
+    .poll(
+      () =>
+        page.evaluate(
+          ({ worktreeId, tabId }) =>
+            window.__store
+              ?.getState()
+              .tabsByWorktree[worktreeId]?.some((tab) => tab.id === tabId) ?? false,
+          { worktreeId, tabId }
+        ),
+      { timeout: 30_000, message: 'Paired renderer did not receive the host terminal tab' }
+    )
+    .toBe(true)
+}
+
+async function expectPairedParkingCapability(page: Page, advertised: boolean): Promise<void> {
+  const status = await callRuntime<RuntimeStatus>(page, 'status.get', undefined)
+  expect(status.capabilities?.includes(TERMINAL_PAIRED_PARKING_RUNTIME_CAPABILITY) ?? false).toBe(
+    advertised
+  )
+}
+
 test('paints a paired remote terminal when only its retained text tail overflowed @headful', async ({
   electronApp,
   quirkyPage
@@ -89,23 +133,14 @@ test('paints a paired remote terminal when only its retained text tail overflowe
     return { id: activeWorktree.id, path: activeWorktree.path }
   })
   const offer = await createRuntimeDesktopPairingOffer(quirkyPage)
-  const client = await launchPairedWebClient(electronApp, offer)
+  const client = await launchPairedWebClient(electronApp, offer, { waitForWorkspace: false })
   let terminal: string | null = null
   try {
-    await expect
-      .poll(
-        () =>
-          client.page.evaluate(
-            (worktreeId) =>
-              window.__store
-                ?.getState()
-                .allWorktrees()
-                .some((candidate) => candidate.id === worktreeId),
-            worktree.id
-          ),
-        { timeout: 30_000 }
-      )
-      .toBe(true)
+    await waitForPairedWorktrees(client.page, [worktree.id])
+    await expectPairedParkingCapability(
+      client.page,
+      process.env.QUIRKY_E2E_DISABLE_PAIRED_TERMINAL_PARKING !== '1'
+    )
     const created = await callRuntime<{
       tab: {
         parentTabId: string
@@ -125,19 +160,7 @@ test('paints a paired remote terminal when only its retained text tail overflowe
     }
 
     const webTabId = toWebTerminalSurfaceTabId(created.tab.parentTabId)
-    await expect
-      .poll(
-        () =>
-          client.page.evaluate(
-            ({ tabId, worktreeId }) =>
-              (window.__store?.getState().tabsByWorktree[worktreeId] ?? []).some(
-                (tab) => tab.id === tabId
-              ),
-            { tabId: webTabId, worktreeId: worktree.id }
-          ),
-        { timeout: 30_000 }
-      )
-      .toBe(true)
+    await waitForPairedTerminalTab(client.page, worktree.id, webTabId)
     await client.page.evaluate(
       (worktreeId) => window.__store?.getState().setActiveWorktree(worktreeId),
       worktree.id
@@ -186,10 +209,8 @@ test('paints a paired remote terminal when only its retained text tail overflowe
       .toEqual({ marker: true, truncated: true })
 
     await client.page.reload()
-    await client.page.locator('[data-worktree-sidebar]').waitFor({
-      state: 'visible',
-      timeout: 30_000
-    })
+    await waitForPairedWorktrees(client.page, [worktree.id])
+    await waitForPairedTerminalTab(client.page, worktree.id, webTabId)
     await client.page.evaluate(
       (worktreeId) => window.__store?.getState().setActiveWorktree(worktreeId),
       worktree.id
@@ -242,6 +263,7 @@ test('legacy paired hosts retain the lossy hidden-manager budget fallback @headf
   }
   const offer = await createRuntimeDesktopPairingOffer(quirkyPage)
   const client = await launchPairedWebClient(electronApp, offer, {
+    waitForWorkspace: false,
     terminalParkingDelayMs: RETENTION_PARK_DELAY_MS,
     terminalRetentionLimit: 1
   })
@@ -252,30 +274,8 @@ test('legacy paired hosts retain the lossy hidden-manager budget fallback @headf
       terminalParkingDelayMs: RETENTION_PARK_DELAY_MS,
       terminalRetentionLimit: 1
     })
-    expect(
-      await client.page.evaluate(
-        (capability) =>
-          Array.from(window.__store?.getState().runtimeStatusByEnvironmentId.values() ?? []).some(
-            (entry) => entry.status?.capabilities?.includes(capability)
-          ),
-        TERMINAL_PAIRED_PARKING_RUNTIME_CAPABILITY
-      )
-    ).toBe(false)
-    await expect
-      .poll(
-        () =>
-          client.page.evaluate((ids) => {
-            const known = new Set(
-              window.__store
-                ?.getState()
-                .allWorktrees()
-                .map((worktree) => worktree.id)
-            )
-            return ids.every((id) => known.has(id))
-          }, worktreeIds),
-        { timeout: 30_000 }
-      )
-      .toBe(true)
+    await waitForPairedWorktrees(client.page, worktreeIds)
+    await expectPairedParkingCapability(client.page, false)
     await client.page.evaluate(async () => {
       await window.__store
         ?.getState()
@@ -299,19 +299,7 @@ test('legacy paired hosts retain the lossy hidden-manager budget fallback @headf
       }
       createdTerminals.push(created.tab.terminal)
       const tabId = toWebTerminalSurfaceTabId(created.tab.parentTabId)
-      await expect
-        .poll(
-          () =>
-            client.page.evaluate(
-              ({ tabId, worktreeId }) =>
-                (window.__store?.getState().tabsByWorktree[worktreeId] ?? []).some(
-                  (tab) => tab.id === tabId
-                ),
-              { tabId, worktreeId }
-            ),
-          { timeout: 30_000 }
-        )
-        .toBe(true)
+      await waitForPairedTerminalTab(client.page, worktreeId, tabId)
       await client.page.evaluate(
         (id) => window.__store?.getState().setActiveWorktree(id),
         worktreeId
