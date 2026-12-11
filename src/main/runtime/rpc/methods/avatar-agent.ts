@@ -1,5 +1,6 @@
 import type { AvatarAgentPresence } from '../../../../shared/avatar/avatar-agent-contract'
 import {
+  AvatarAgentLiaisonMessageParams,
   AvatarAgentMessageParams,
   AvatarAgentPresenceParams
 } from '../../../../shared/rpc-contract/avatar-agent-params'
@@ -12,11 +13,14 @@ import {
 } from '../../../avatar/avatar-agent-presence'
 import { avatarFocusStore } from '../../../avatar/avatar-focus-store'
 import { AvatarGateError } from '../../../avatar/avatar-gate-contract'
+import { createAvatarLiaisonMessenger } from '../../../avatar/avatar-liaison-message'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/structured-agent-session-registry'
 import type { QuirkyRuntimeService } from '../../quirky-runtime'
 import { defineMethod, type RpcContext } from '../core'
 import { PublicRpcError } from '../public-rpc-error'
 import { hasRuntimePairedProvenance } from '../user-transport-provenance'
+import { assertAvatarInboxLeaseHolder } from './avatar-inbox'
+import { requireWorkstreamService } from './fork-workstreams/workstreams'
 
 const PRESENCE_TAIL_ITEMS = 50
 
@@ -94,6 +98,31 @@ export const AVATAR_AGENT_METHODS = [
           params.text,
           params.operationId
         )
+      } catch (error) {
+        if (error instanceof AvatarGateError) {
+          throw new PublicRpcError('conflict', error.code, [], error.detail, error.message)
+        }
+        throw error
+      }
+      return { queued: true }
+    }
+  }),
+  defineMethod({
+    name: 'avatarAgent.liaisonMessage',
+    permission: 'workspace',
+    params: AvatarAgentLiaisonMessageParams,
+    handler: async (params, context): Promise<{ queued: true }> => {
+      assertAvatarInboxLeaseHolder(context)
+      const send = createAvatarLiaisonMessenger({
+        workstream: (id) => {
+          assertAvatarInboxLeaseHolder(context)
+          return requireWorkstreamService(context.runtime).get(id).workstream
+        },
+        host: () => installedHost(context.runtime),
+        avatarSessionId: () => null
+      })
+      try {
+        await send(params.workstreamId, params.text, params.operationId)
       } catch (error) {
         if (error instanceof AvatarGateError) {
           throw new PublicRpcError('conflict', error.code, [], error.detail, error.message)

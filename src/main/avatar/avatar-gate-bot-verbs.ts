@@ -8,7 +8,7 @@ import { OUTSIDER_RULE_VERBS } from '../../shared/bots/bot-rule-verbs'
 import type { BotSessionRole } from '../../shared/bots/bot-types'
 import { BOT_VERB_ARGS, isBotInHostVerb } from '../../shared/bots/bot-verbs'
 import type { AvatarFloorReason } from './avatar-floor-hold'
-import { parseLocalInHostArgs } from './avatar-gate-agent-verbs'
+import { parseInHostArgs } from './avatar-gate-agent-verbs'
 import type { GateBotPort } from './avatar-gate-bots'
 import type { AvatarGateResult } from './avatar-gate-contract'
 import type { AvatarGateServices, CallFrame } from './avatar-gate-services'
@@ -46,7 +46,7 @@ export async function invokeBotInHost(
   if (!isBotInHostVerb(frame.verb.name)) {
     throw svc.refuse(frame, 'avatar_verb_refused', `${frame.verb.name} is not a bot verb.`)
   }
-  const args = parseLocalInHostArgs(svc, frame, rawArgs)
+  const args = parseInHostArgs(svc, frame, rawArgs)
   if (frame.verb.name === 'bot_gmail_send') {
     return sendGmailDraft(svc, bots, frame, role, args)
   }

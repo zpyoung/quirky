@@ -187,6 +187,7 @@ import {
   AutomationUpdate
 } from './automation-params'
 import {
+  AvatarAgentLiaisonMessageParams,
   AvatarAgentMessageParams,
   AvatarAgentPresenceParams,
   ClientReportFocusParams
@@ -1122,6 +1123,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'avatar.setEnabled': AvatarSetEnabledParams,
   'avatar.state': AvatarRulesParams,
   'avatar.thread': AvatarRulesParams,
+  'avatarAgent.liaisonMessage': AvatarAgentLiaisonMessageParams,
   'avatarAgent.message': AvatarAgentMessageParams,
   'avatarAgent.presence': AvatarAgentPresenceParams,
   'avatarInbox.presence': AvatarInboxPresenceParams,

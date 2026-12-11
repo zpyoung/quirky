@@ -17,6 +17,7 @@ import { AVATAR_LANDING_VERBS } from './avatar-landing-verbs'
 import { AVATAR_LOOKUP_READ_VERBS } from './avatar-lookup-read-verbs'
 import { AVATAR_READ_VERBS } from './avatar-read-verbs'
 import { inHostVerb, rpcVerb, targetOf, type AvatarVerb } from './avatar-verb-definition'
+import { AvatarLiaisonMessageArgs } from '../rpc-contract/avatar-agent-params'
 import {
   AVATAR_HEIMDALL_COMMAND_KINDS,
   AgentIdArg,
@@ -335,7 +336,7 @@ const IN_HOST_VERBS = [
     tier: 'core',
     summary: "Send a message to a workstream's running liaison",
     effect: 'mutate',
-    args: z.object({ workstreamId: NonEmpty, text: PromptArg }).strict()
+    args: AvatarLiaisonMessageArgs
   }),
   inHostVerb({
     name: 'avatar_settle',

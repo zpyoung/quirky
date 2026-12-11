@@ -10,12 +10,18 @@ import {
   avatarTerminalWriteLog,
   bindAvatarTerminalInputReader
 } from '../../../avatar/avatar-agent-presence'
+import { AvatarDatabase } from '../../../avatar/avatar-database'
+import { AvatarHold } from '../../../avatar/avatar-hold'
+import { AvatarHoldFeed } from '../../../avatar/avatar-hold-feed'
+import { createInboxStoreHoldPersistence } from '../../../avatar/avatar-hold-persistence'
+import { createAvatarStores } from '../../../avatar/avatar-stores'
 import { avatarFocusStore } from '../../../avatar/avatar-focus-store'
 import { fakeHost, type FakeHost } from '../../../avatar/avatar-runtime.test-fixture'
 import { QuirkyRuntimeService } from '../../quirky-runtime'
 import type { RpcContext } from '../core'
 import type { RpcCallerIdentity } from '../rpc-caller-identity'
 import { AVATAR_AGENT_METHODS } from './avatar-agent'
+import { bindAvatarInbox } from './avatar-inbox'
 
 const hostRef: { current: FakeHost | null } = { current: null }
 
@@ -53,7 +59,7 @@ describe('avatarAgent methods', () => {
   let host: FakeHost
 
   async function call(
-    name: 'avatarAgent.message' | 'avatarAgent.presence',
+    name: 'avatarAgent.message' | 'avatarAgent.liaisonMessage' | 'avatarAgent.presence',
     params: Record<string, unknown>,
     context: Partial<RpcContext> = PAIRED_RUNTIME_CONTEXT
   ): Promise<unknown> {
@@ -88,7 +94,7 @@ describe('avatarAgent methods', () => {
       ['the local CLI an agent runs', { caller: { kind: 'local-cli' } }],
       ['the desktop UI', { caller: { kind: 'desktop' } }],
       ['a paired phone', PAIRED_PHONE_CONTEXT]
-    ])('refuses %s on both methods', async (_name, context) => {
+    ])('refuses %s on avatar agent methods', async (_name, context) => {
       await expect(
         call(
           'avatarAgent.message',
@@ -99,9 +105,42 @@ describe('avatarAgent methods', () => {
       await expect(
         call('avatarAgent.presence', { target: { kind: 'chat', sessionId: SESSION } }, context)
       ).rejects.toMatchObject({ code: 'unauthorized', reason: 'caller_not_allowed' })
+      await expect(
+        call(
+          'avatarAgent.liaisonMessage',
+          { workstreamId: 'ws1', text: 'hi', operationId: 'op-1' },
+          context
+        )
+      ).rejects.toMatchObject({ code: 'unauthorized', reason: 'caller_not_allowed' })
 
       expect(host.raw.send).not.toHaveBeenCalled()
     })
+  })
+
+  it('refuses an authenticated paired device that does not hold the live avatar lease', async () => {
+    const { database, inbox } = createAvatarStores(new AvatarDatabase(':memory:'))
+    const hold = new AvatarHold({
+      hostId: 'local',
+      persistence: createInboxStoreHoldPersistence(inbox),
+      deliver: async () => true,
+      hasReceipt: () => false,
+      now: () => 1,
+      setTimer: () => () => {}
+    })
+    const feed = new AvatarHoldFeed(hold)
+    bindAvatarInbox(runtime, { hold, feed })
+    try {
+      hold.setPresence({ avatarHostId: 'desktop', holderDeviceId: 'other-device', expiresAt: 2 })
+      await expect(
+        call('avatarAgent.liaisonMessage', { workstreamId: 'ws1', text: 'hi', operationId: 'op-1' })
+      ).rejects.toMatchObject({ code: 'unauthorized', reason: 'caller_not_allowed' })
+      expect(runtime.ensureStructuredAgentSessionHost).not.toHaveBeenCalled()
+      expect(host.raw.send).not.toHaveBeenCalled()
+    } finally {
+      feed.dispose()
+      hold.dispose()
+      database.close()
+    }
   })
 
   describe('avatarAgent.message', () => {

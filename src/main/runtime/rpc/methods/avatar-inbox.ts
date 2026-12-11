@@ -78,6 +78,11 @@ function assertLeaseHolder(
   )
 }
 
+export function assertAvatarInboxLeaseHolder(context: RpcContext): void {
+  const deviceId = assertRuntimePaired(context)
+  assertLeaseHolder(requireAvatarInbox(context.runtime).hold, deviceId, 'release')
+}
+
 let subscriptionSeq = 0
 
 /** The paired-host side of the avatar's hold: presence leases, the item stream, and releases. */

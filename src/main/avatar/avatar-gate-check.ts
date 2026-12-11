@@ -3,7 +3,7 @@ import { findAvatarVerb } from '../../shared/avatar/avatar-verbs'
 import type { AvatarFloorReason } from './avatar-floor-hold'
 import { AvatarGateError } from './avatar-gate-contract'
 import {
-  parseLocalInHostArgs,
+  parseInHostArgs,
   planAgentMessage,
   planInHostVerb,
   planQuestionAnswer
@@ -62,7 +62,7 @@ async function dryRun(
   if (verb.effect === 'read') {
     return outcomeOf([], null)
   }
-  const plan = await planInHostVerb(svc, probe, parseLocalInHostArgs(svc, probe, rawArgs))
+  const plan = await planInHostVerb(svc, probe, parseInHostArgs(svc, probe, rawArgs))
   return outcomeOf(plan.reasons, plan.ruleId ?? null)
 }
 

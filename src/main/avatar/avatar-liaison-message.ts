@@ -57,8 +57,9 @@ export function avatarSource(sessionId: string | null): AgentMessageSource {
  */
 export function createAvatarLiaisonMessenger(
   deps: AvatarLiaisonMessageDeps
-): (workstreamId: string, text: string) => Promise<void> {
-  return async (workstreamId, text) => {
+): (workstreamId: string, text: string, operationId?: string) => Promise<void> {
+  return async (workstreamId, text, operationId) => {
+    const host = await deps.host()
     const workstream = deps.workstream(workstreamId)
     const liaison = workstream.liaison ?? null
     const sessionId = liaison?.agentSessionId ?? null
@@ -70,7 +71,6 @@ export function createAvatarLiaisonMessenger(
     ) {
       throw new AvatarGateError('avatar_verb_refused', LIAISON_NOT_RUNNING, { workstreamId })
     }
-    const host = await deps.host()
     const outcome = await sendAgentTurn({
       kind: 'structured-session',
       host,
@@ -83,7 +83,7 @@ export function createAvatarLiaisonMessenger(
           blocks: [{ type: 'text', text: liaisonMessageText(text) }],
           from: avatarSource(deps.avatarSessionId())
         },
-        operationId: mintAvatarOperationId(deps.now?.() ?? Date.now()),
+        operationId: operationId ?? mintAvatarOperationId(deps.now?.() ?? Date.now()),
         expectedRuntimeFence: structuredAgentSessionConversationFence(host.deps.store, sessionId),
         delivery: 'queue'
       }

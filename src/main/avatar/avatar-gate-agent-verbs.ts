@@ -6,10 +6,12 @@ import {
 } from '../../shared/avatar/avatar-agent-contract'
 import { ruleRemovalOutcome, type AvatarRuleContext } from '../../shared/avatar/avatar-rules'
 import type { InboxItem } from '../../shared/avatar/avatar-types'
+import { AvatarLiaisonMessageArgs } from '../../shared/rpc-contract/avatar-agent-params'
 import { AvatarAgentMessenger, requireAgentCapability } from './avatar-agent-message'
 import type { AvatarFloorReason } from './avatar-floor-hold'
 import { AvatarGateError } from './avatar-gate-contract'
 import type { AvatarGateServices, AvatarHoldCard, CallFrame } from './avatar-gate-services'
+import { mintAvatarOperationId } from './avatar-host-turns'
 import { AVATAR_LOCAL_HOST_ID, AvatarRpcCallError, isAvatarNotFoundError } from './avatar-rpc-port'
 import { inboxItemRuleContextFor } from './avatar-target-resolution'
 import { targetInTurnScope } from './avatar-turn-scope'
@@ -203,16 +205,13 @@ export async function runQuestionAnswer(
 
 const NO_RULE_CONTEXT: AvatarRuleContext = { workstreamId: null, repoId: null, projectId: null }
 
-/**
- * Validates the args of an in-host verb that runs only on the avatar's own host, refusing a
- * paired host or malformed args as the gate does.
- */
-export function parseLocalInHostArgs(
+/** Only a liaison message may forward an in-host verb to the target's paired owner. */
+export function parseInHostArgs(
   svc: AvatarGateServices,
   frame: CallFrame,
   rawArgs: unknown
 ): unknown {
-  if (frame.hostId !== AVATAR_LOCAL_HOST_ID) {
+  if (frame.hostId !== AVATAR_LOCAL_HOST_ID && frame.verb.name !== 'liaison_message') {
     throw svc.refuse(
       frame,
       'avatar_verb_refused',
@@ -241,7 +240,7 @@ async function settleItemContext(
 }
 
 /**
- * What an in-host verb with `parseLocalInHostArgs`-checked args would do: refuses a call a rule
+ * What an in-host verb with checked args would do: refuses a call a rule
  * or the turn forbids, and lists the floor reasons that hold the rest. Reads and runs nothing.
  */
 export async function planInHostVerb(
@@ -252,12 +251,14 @@ export async function planInHostVerb(
   const { verb } = frame
   const reasons: AvatarFloorReason[] = []
   let context = NO_RULE_CONTEXT
+  let prompts: string[] | undefined
   if (verb.name === 'liaison_message') {
-    const { workstreamId } = z.looseObject({ workstreamId: z.string() }).parse(args)
+    const { workstreamId, text } = AvatarLiaisonMessageArgs.parse(args)
+    prompts = [text]
     const resolved = await svc.resolveTarget(frame, {
       kind: 'workstream',
       id: workstreamId,
-      hostId: AVATAR_LOCAL_HOST_ID,
+      hostId: frame.hostId,
       repoId: null
     })
     frame.target = resolved.target
@@ -296,7 +297,35 @@ export async function planInHostVerb(
   const ruleId = svc.applyActionRules(frame, context)
   return {
     reasons,
-    card: { summary: svc.summarize(frame), commands: [], worktreeId: null },
+    card: {
+      summary: svc.summarize(frame),
+      commands: [],
+      worktreeId: null,
+      ...(prompts && { prompts })
+    },
     ...(ruleId === null ? {} : { ruleId })
   }
+}
+
+export async function forwardLiaisonMessage(
+  svc: AvatarGateServices,
+  frame: CallFrame,
+  args: unknown
+): Promise<{ sent: true }> {
+  try {
+    await svc.deps.rpc.call(frame.hostId, 'avatarAgent.liaisonMessage', {
+      ...AvatarLiaisonMessageArgs.parse(args),
+      operationId: mintAvatarOperationId(svc.now())
+    })
+  } catch (error) {
+    if (!(error instanceof AvatarRpcCallError)) {
+      throw error
+    }
+    const message =
+      error.code === 'method_not_found'
+        ? 'This paired host cannot receive avatar liaison messages.'
+        : "The paired owner couldn't deliver the liaison message."
+    throw svc.refuse(frame, 'avatar_verb_refused', message)
+  }
+  return { sent: true }
 }

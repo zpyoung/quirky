@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Workstream } from '../../shared/fork-workstreams/workstream-types'
 import { AvatarGateError } from './avatar-gate-contract'
-import { AVATAR_LOCAL_HOST_ID } from './avatar-rpc-port'
+import { AVATAR_LOCAL_HOST_ID, AvatarRpcCallError } from './avatar-rpc-port'
 import { REMOTE_HOST, SESSION_ID, createGateHarness, inboxTurn } from './avatar-gate.test-fixture'
 import { AVATAR_LIAISON_CALLER_KEY, createAvatarLiaisonMessenger } from './avatar-liaison-message'
 import { fakeHost } from './avatar-runtime.test-fixture'
@@ -107,34 +107,87 @@ describe('createAvatarLiaisonMessenger', () => {
     expect(error.message).toBe("That workstream's liaison isn't running.")
     expect(host.raw.send).not.toHaveBeenCalled()
   })
+
+  it('reads the running liaison after the session host is ready, and preserves the forwarded operation ID', async () => {
+    const host = fakeHost()
+    const record = workstream('running')
+    const read = vi.fn(() => record)
+    const send = createAvatarLiaisonMessenger({
+      workstream: read,
+      host: async () => {
+        expect(read).not.toHaveBeenCalled()
+        return host.host
+      },
+      avatarSessionId: () => null
+    })
+    await send('ws1', 'Please share a status update.', 'op-from-peer')
+    expect(host.raw.send).toHaveBeenCalledWith(
+      { callerKey: AVATAR_LIAISON_CALLER_KEY },
+      expect.objectContaining({
+        envelope: expect.objectContaining({
+          sessionId: LIAISON,
+          clientOperationId: 'op-from-peer'
+        }),
+        body: expect.objectContaining({ from: expect.objectContaining({ kind: 'agent' }) })
+      })
+    )
+  })
 })
 
 describe('liaison_message through the gate', () => {
-  it('sends nothing when the gate refuses a remote host or you decline the hold', async () => {
-    const messageLiaison = vi.fn(async () => {})
+  const PAIRED_SEND = {
+    verb: 'liaison_message',
+    args: { workstreamId: 'ws1', text: 'Please share a status update.' },
+    host: REMOTE_HOST
+  }
+
+  function pairedHarness(messageLiaison: (workstreamId: string, text: string) => Promise<void>) {
     const harness = createGateHarness(inboxTurn([]), { messageLiaison })
-    harness.rpc.on(AVATAR_LOCAL_HOST_ID, 'workstream.get', () => ({
+    harness.rpc.on(REMOTE_HOST, 'workstream.get', () => ({
       workstream: { id: 'ws1', members: [] }
     }))
+    return harness
+  }
 
-    const remote = await gateError(
-      harness.gate.invoke(SESSION_ID, {
-        verb: 'liaison_message',
-        args: { workstreamId: 'ws1', text: 'hi' },
-        host: REMOTE_HOST
-      })
-    )
+  it('does not send to either host when you decline the remote hold', async () => {
+    const messageLiaison = vi.fn(async () => {})
+    const harness = pairedHarness(messageLiaison)
     harness.floor.outcome = 'declined'
-    const declined = await gateError(
-      harness.gate.invoke(SESSION_ID, {
-        verb: 'liaison_message',
-        args: { workstreamId: 'ws1', text: 'hi' }
-      })
-    )
-
-    expect(remote.code).toBe('avatar_verb_refused')
+    const declined = await gateError(harness.gate.invoke(SESSION_ID, PAIRED_SEND))
     expect(declined.code).toBe('avatar_floor_declined')
-    expect(harness.floor.holds[0]?.reasons).toContain('out-of-scope')
+    expect(harness.floor.holds[0]).toMatchObject({
+      reasons: ['out-of-scope'],
+      prompts: [PAIRED_SEND.args.text]
+    })
+    expect(harness.rpc.mutations()).toEqual([])
+    expect(messageLiaison).not.toHaveBeenCalled()
+  })
+
+  it('forwards only to the paired owner after approval, with no same-id local fallback', async () => {
+    const messageLiaison = vi.fn(async () => {})
+    const harness = pairedHarness(messageLiaison)
+    expect(await harness.gate.invoke(SESSION_ID, PAIRED_SEND)).toEqual({ result: { sent: true } })
+    expect(harness.rpc.mutations()).toEqual([
+      {
+        hostId: REMOTE_HOST,
+        method: 'avatarAgent.liaisonMessage',
+        params: { ...PAIRED_SEND.args, operationId: expect.any(String) }
+      }
+    ])
+    expect(messageLiaison).not.toHaveBeenCalled()
+  })
+
+  it('reports an older owner without falling back to a raw chat send', async () => {
+    const messageLiaison = vi.fn(async () => {})
+    const harness = pairedHarness(messageLiaison)
+    harness.rpc.on(REMOTE_HOST, 'avatarAgent.liaisonMessage', () => {
+      throw new AvatarRpcCallError('method_not_found', 'Unsupported')
+    })
+    const result = await gateError(harness.gate.invoke(SESSION_ID, PAIRED_SEND))
+    expect(result.code).toBe('avatar_verb_refused')
+    expect(harness.rpc.mutations().map(({ method }) => method)).toEqual([
+      'avatarAgent.liaisonMessage'
+    ])
     expect(messageLiaison).not.toHaveBeenCalled()
   })
 

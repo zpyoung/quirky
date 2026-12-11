@@ -22,7 +22,8 @@ import {
 import { avatarCheckFacts } from './avatar-check-facts'
 import type { AvatarFloorReason } from './avatar-floor-hold'
 import {
-  parseLocalInHostArgs,
+  forwardLiaisonMessage,
+  parseInHostArgs,
   planAgentMessage,
   planInHostVerb,
   planQuestionAnswer,
@@ -211,7 +212,7 @@ export class AvatarGate implements AvatarGateServices {
     if (verb.name === 'question.answer') {
       return this.invokeQuestionAnswer(frame, rawArgs)
     }
-    const args = parseLocalInHostArgs(this, frame, rawArgs)
+    const args = parseInHostArgs(this, frame, rawArgs)
     if (AVATAR_BOT_VERB_NAMES.has(verb.name)) {
       return this.invokeAvatarBotVerb(frame, args)
     }
@@ -224,12 +225,22 @@ export class AvatarGate implements AvatarGateServices {
     }
     const plan = await planInHostVerb(this, frame, args)
     await this.floor(frame, plan.reasons, plan.card)
-    const result = await this.deps.inHost.run(verb.name, args, {
-      sessionId: frame.sessionId,
-      turn: frame.turn,
-      agentReads: this.agentReadTargets(frame.turn)
-    })
-    if (verb.name === 'liaison_message') {
+    const liaison = verb.name === 'liaison_message'
+    if (liaison && plan.reasons.length > 0) {
+      const current = await planInHostVerb(this, frame, args)
+      if (current.reasons.some((reason) => !plan.reasons.includes(reason))) {
+        throw this.refuse(frame, 'avatar_state_changed', 'The liaison’s scope changed.')
+      }
+    }
+    const result =
+      liaison && frame.hostId !== AVATAR_LOCAL_HOST_ID
+        ? await forwardLiaisonMessage(this, frame, args)
+        : await this.deps.inHost.run(verb.name, args, {
+            sessionId: frame.sessionId,
+            turn: frame.turn,
+            agentReads: this.agentReadTargets(frame.turn)
+          })
+    if (liaison) {
       this.deps.stores.log.append({
         kind: 'action',
         target: frame.target,
