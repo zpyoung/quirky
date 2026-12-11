@@ -134,9 +134,10 @@ export class AgentMentionDirectory {
         )
   }
 
-  /** Who holds `handle`, whether or not a ping could reach them now. */
+  /** Mail can require an existing, unique and reachable chat rather than any handle holder. */
   async ownerOf(
-    handle: string
+    handle: string,
+    mode?: 'exact-chat'
   ): Promise<
     { kind: 'structured'; sessionId: string } | { kind: 'terminal'; terminalHandle: string } | null
   > {
@@ -144,6 +145,34 @@ export class AgentMentionDirectory {
       return null
     }
     const store = this.deps.store()
+    if (mode === 'exact-chat') {
+      if (!store) {
+        return null
+      }
+      let root: AgentSessionRecord | undefined
+      for (const record of lineageRoots(store)) {
+        if (readAgentMentionHandle(record.mentionHandle) !== handle) {
+          continue
+        }
+        if (root) {
+          return null
+        }
+        root = record
+      }
+      if (!root || root.peerOf) {
+        return null
+      }
+      // Retired terminal aliases still reserve their spelling; they cannot redirect an Ask.
+      for (const [, reserved] of this.terminalHandleReservations()) {
+        if (reserved === handle) {
+          return null
+        }
+      }
+      const reach = this.deps.reach(store, root)
+      return reach.kind === 'reachable' && !reach.session.peerOf
+        ? { kind: 'structured', sessionId: root.sessionId }
+        : null
+    }
     if (store) {
       await this.ensureStructuredHandles(store)
       const root = lineageRoots(store).find(

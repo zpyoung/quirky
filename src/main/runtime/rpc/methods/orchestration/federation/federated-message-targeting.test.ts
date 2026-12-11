@@ -82,6 +82,21 @@ describe('orchestration federated message targeting', () => {
         }
       })
     }
+    await expect(
+      dispatcher.dispatch(
+        request('ask-handle', 'orchestration.ask', {
+          from: 'term_remote_worker',
+          to: '@neon',
+          question: 'Proceed?'
+        })
+      )
+    ).resolves.toMatchObject({
+      ok: false,
+      error: {
+        code: 'invalid_argument',
+        message: 'Ask handle does not name the current coordinator of your owning Run.'
+      }
+    })
     expect(
       db.listFederationRelay({ dispatchId, direction: 'to_home', afterSequence: 0 })
     ).toHaveLength(0)

@@ -225,13 +225,18 @@ export function agentMentionService(db: () => OrchestrationDb | null): AgentMent
 export function resolveAgentMentionMailRecipient(
   to: string | undefined,
   runtime: Pick<QuirkyRuntimeService, 'ensureStructuredAgentSessionHost'>,
-  db: OrchestrationDb
+  db: OrchestrationDb,
+  mode?: 'exact-chat'
 ): Promise<string | undefined> {
-  return rewriteAgentMentionRecipient(to, async () => {
-    // Handles live on session records, which the host opens lazily.
-    await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
-    return agentMentionService(() => db).directory
-  })
+  return rewriteAgentMentionRecipient(
+    to,
+    async () => {
+      // Handles live on session records, which the host opens lazily.
+      await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
+      return agentMentionService(() => db).directory
+    },
+    mode
+  )
 }
 
 /** The mention service bound to `runtime`'s orchestration database, null while it cannot open. */

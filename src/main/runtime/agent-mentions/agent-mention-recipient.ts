@@ -8,7 +8,8 @@ import type { AgentMentionDirectory } from './agent-mention-directory'
 /** The mail address `to` names when it is `@<handle>`; anything else is returned unchanged. */
 export async function rewriteAgentMentionRecipient(
   to: string | undefined,
-  directory: () => Promise<AgentMentionDirectory>
+  directory: () => Promise<AgentMentionDirectory>,
+  mode?: 'exact-chat'
 ): Promise<string | undefined> {
   if (!to?.startsWith('@') || to.includes(':')) {
     return to
@@ -17,7 +18,7 @@ export async function rewriteAgentMentionRecipient(
   if (!handle) {
     return to
   }
-  const owner = await (await directory()).ownerOf(handle)
+  const owner = await (await directory()).ownerOf(handle, mode)
   if (!owner) {
     return to
   }

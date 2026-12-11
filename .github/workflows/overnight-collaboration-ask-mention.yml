@@ -1,0 +1,72 @@
+name: Overnight Ask mention handle evidence
+
+on:
+  push:
+    branches: [zpyoung/overnight-agent-collaboration]
+    paths:
+      - .github/workflows/overnight-collaboration-ask-mention.yml
+      - src/main/runtime/agent-mentions/**
+      - src/main/runtime/rpc/methods/orchestration/messaging/ask*
+      - src/main/runtime/rpc/methods/orchestration/federation/federated-message-targeting.test.ts
+      - src/main/runtime/structured-chat-ask-mention-socket.test.ts
+
+permissions:
+  contents: read
+
+jobs:
+  ask-mention:
+    if: github.repository == 'zpyoung/quirky' && github.ref == 'refs/heads/zpyoung/overnight-agent-collaboration'
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        id: deps
+        with:
+          native-runtime: node
+          persist-native-cache: 'false'
+      - name: Exercise the inert CLI socket, ownership, and existing routing
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git rev-parse HEAD
+          sw_vers
+          uname -sm
+          node --version
+          scratch="$(mktemp -d /tmp/qrk-ask.XXXXXX)"
+          trap 'rm -rf "$scratch"' EXIT
+          mkdir -p "$scratch/home" "$scratch/tmp" "$scratch/config" "$scratch/data" "$scratch/state" "$scratch/cache"
+          for cli in claude codex; do
+            if command -v "$cli" >/dev/null; then
+              echo "Refusing to run beside a real provider CLI: $cli" >&2
+              exit 1
+            fi
+          done
+          env -i PATH="$PATH" HOME="$scratch/home" TMPDIR="$scratch/tmp" \
+            XDG_CONFIG_HOME="$scratch/config" XDG_DATA_HOME="$scratch/data" XDG_STATE_HOME="$scratch/state" XDG_CACHE_HOME="$scratch/cache" \
+            CI=true "$PWD/node_modules/.bin/vitest" run --config config/vitest.config.ts --maxWorkers=1 --reporter=verbose \
+            src/main/runtime/structured-chat-ask-mention-socket.test.ts \
+            src/main/runtime/rpc/methods/orchestration/messaging/ask.test.ts \
+            src/main/runtime/rpc/methods/orchestration/messaging/send-group.test.ts \
+            src/main/runtime/rpc/methods/orchestration/federation/federated-message-targeting.test.ts \
+            src/main/runtime/rpc/orchestration-party-addressing.test.ts \
+            src/main/runtime/rpc/orchestration-session-coordinator.test.ts \
+            src/main/runtime/agent-mentions/agent-mention-directory.test.ts \
+            src/main/runtime/agent-mentions/agent-mention-terminal-restart.test.ts \
+            src/cli/handlers/orchestration.test.ts
+      - name: Check scoped formatting, lint, and types
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: |
+          set -- \
+            src/main/runtime/structured-chat-ask-mention-socket.test.ts \
+            src/main/runtime/rpc/methods/orchestration/messaging/ask-methods.ts \
+            src/main/runtime/rpc/methods/orchestration/messaging/ask.test.ts \
+            src/main/runtime/rpc/methods/orchestration/federation/federated-message-targeting.test.ts \
+            src/main/runtime/agent-mentions/agent-mention-directory.ts \
+            src/main/runtime/agent-mentions/agent-mention-recipient.ts \
+            src/main/runtime/agent-mentions/agent-mention-runtime.ts
+          ./node_modules/.bin/oxfmt --check -- "$@"
+          node config/scripts/run-oxlint.mjs --threads=2 --no-ignore -- "$@"
+          RAYON_NUM_THREADS=2 TSRS_FAST=0 node config/scripts/run-oxlint.mjs --threads=2 --no-ignore --type-check-only -- "$@"
