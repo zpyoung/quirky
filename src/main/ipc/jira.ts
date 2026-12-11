@@ -186,6 +186,9 @@ export function registerJiraHandlers(): void {
         args.customFields && typeof args.customFields === 'object' ? args.customFields : undefined,
       userFieldKeys: Array.isArray(args.userFieldKeys)
         ? args.userFieldKeys.filter((key): key is string => typeof key === 'string')
+        : undefined,
+      textareaFieldKeys: Array.isArray(args.textareaFieldKeys)
+        ? args.textareaFieldKeys.filter((key): key is string => typeof key === 'string')
         : undefined
     })
   })

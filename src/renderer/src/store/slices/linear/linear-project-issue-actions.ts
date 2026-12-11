@@ -44,10 +44,11 @@ export function createLinearProjectIssueActions(
       const scope = getLinearReadScope(get().settings, options?.sourceContext)
       const { contextKey } = scope
       const effectiveLimit = clampLinearIssueListLimit(limit)
-      const cacheKey = scopedLinearCacheKey(
+      const collectionKey = scopedLinearCacheKey(
         scope,
-        linearCollectionCacheKey(workspaceId, 'project-issues', projectId, effectiveLimit)
+        linearCollectionCacheKey(workspaceId, 'project-issues', projectId)
       )
+      const cacheKey = `${collectionKey}::${effectiveLimit}`
       const cached = get().linearProjectIssueCache[cacheKey]
       if (!options?.force && isFresh(cached)) {
         return cached.data ?? emptyLinearCollection<LinearIssue>()
@@ -58,7 +59,7 @@ export function createLinearProjectIssueActions(
         inflight &&
         inflight.contextKey === contextKey &&
         inflight.mutationGeneration === getLinearMutationGeneration() &&
-        (!options?.force || inflight.force)
+        !options?.force
       ) {
         return inflight.promise
       }
@@ -113,9 +114,7 @@ export function createLinearProjectIssueActions(
             get().linearProjectIssueCache[cacheKey]?.data ??
             largestCachedCollectionBelowLimit(
               get().linearProjectIssueCache,
-              workspaceId,
-              'project-issues',
-              projectId,
+              collectionKey,
               effectiveLimit
             ) ??
             emptyLinearCollection<LinearIssue>()
