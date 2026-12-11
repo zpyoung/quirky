@@ -1532,13 +1532,11 @@ mod tests {
         let first = vec![b'A'; MAX_PENDING_WRITE_BYTES / 2];
         let boundary = vec![b'B'; MAX_PENDING_WRITE_BYTES - first.len()];
         let overflow = vec![b'X'; boundary.len() + 1];
-        let next = b"next input";
+        let next: &[u8] = b"next input";
 
         queue.enqueue(1, &file, &first, None, true).unwrap();
         assert_eq!(
-            queue
-                .enqueue(1, &file, &overflow, None, true)
-                .unwrap_err(),
+            queue.enqueue(1, &file, &overflow, None, true).unwrap_err(),
             "PTY write buffer full"
         );
         queue.enqueue(1, &file, &boundary, None, true).unwrap();
@@ -1548,10 +1546,10 @@ mod tests {
             "PTY write buffer full"
         );
 
-        assert!(queue.take_next().unwrap().bytes == first);
+        assert!(queue.take_next().unwrap().bytes == first, "first chunk changed");
         queue.enqueue(1, &file, next, None, true).unwrap();
-        assert!(queue.take_next().unwrap().bytes == boundary);
-        assert_eq!(queue.take_next().unwrap().bytes, next);
+        assert!(queue.take_next().unwrap().bytes == boundary, "boundary chunk changed");
+        assert_eq!(queue.take_next().unwrap().bytes.as_slice(), next);
         assert!(queue.take_next().is_none());
         assert_eq!(queue.queued_bytes, 0);
     }
