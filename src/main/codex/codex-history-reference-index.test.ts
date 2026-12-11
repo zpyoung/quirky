@@ -133,9 +133,12 @@ describe('Codex history reference index', () => {
     })
   })
 
-  it('does not merge the same thread id across host, account or history store', async () => {
+  it.each([
+    { kind: 'host', otherScope: { ...SCOPE, hostId: 'host-two' } },
+    { kind: 'account', otherScope: { ...SCOPE, accountId: 'account-two' } },
+    { kind: 'history store', otherScope: { ...SCOPE, historyId: 'store-two' } }
+  ])('keeps the same thread id separate in another $kind and folder', async ({ otherScope }) => {
     const otherHome = join(root, 'second')
-    const otherScope = { ...SCOPE, accountId: 'account-two' }
     await writeRollout(rolloutPath(homePath, PARENT), meta(PARENT))
     await writeRollout(rolloutPath(otherHome, PARENT), meta(PARENT))
     await writeRollout(rolloutPath(otherHome, FORK), meta(FORK, { forked_from_id: PARENT }))
@@ -146,17 +149,75 @@ describe('Codex history reference index', () => {
       status: 'preserve',
       reason: 'thread-unobserved'
     })
-    for (const scope of [
-      otherScope,
-      { ...SCOPE, hostId: 'host-two' },
-      { ...SCOPE, historyId: 'store-two' }
-    ]) {
-      expect(result.inspect({ ...scope, threadId: PARENT })).toEqual({
+    expect(result.inspect({ ...otherScope, threadId: PARENT })).toEqual({
+      status: 'preserve',
+      reason: 'scope-mismatch'
+    })
+    expect(other.inspect(target(PARENT))).toEqual({
+      status: 'preserve',
+      reason: 'scope-mismatch'
+    })
+    expect(other.inspect({ ...otherScope, threadId: PARENT })).toEqual({
+      status: 'preserve',
+      reason: 'references',
+      descendants: new Set([FORK])
+    })
+  })
+
+  it('uses the exact canonical fixture folder instead of an alias or fallback', async () => {
+    await writeRollout(rolloutPath(homePath, PARENT), meta(PARENT))
+    const otherHome = join(root, 'second')
+    await writeRollout(rolloutPath(otherHome, PARENT), meta(PARENT))
+    await writeRollout(rolloutPath(otherHome, FORK), meta(FORK, { forked_from_id: PARENT }))
+    const alias = join(root, 'alias')
+    await fs.symlink(homePath, alias)
+
+    expect((await index()).inspect(target(PARENT))).toEqual({ status: 'no-reference-observed' })
+    const other = await readCodexHistoryReferenceIndex({ ...SCOPE, homePath: otherHome })
+    expect(other.inspect(target(PARENT))).toEqual({
+      status: 'preserve',
+      reason: 'references',
+      descendants: new Set([FORK])
+    })
+    for (const path of [alias, join(root, 'missing')]) {
+      const result = await readCodexHistoryReferenceIndex({ ...SCOPE, homePath: path })
+      expect(result.inspect(target(PARENT))).toEqual({
         status: 'preserve',
-        reason: 'scope-mismatch'
+        reason: 'incomplete'
       })
     }
-    expect(other.inspect({ ...otherScope, threadId: PARENT })).toEqual({
+  })
+
+  it('preserves a thread if its physical rollout id has conflicting owners', async () => {
+    await writeRollout(rolloutPath(homePath, PARENT), meta(PARENT))
+    await writeRollout(rolloutPath(homePath, PARENT, true), meta(FORK))
+    expect((await index()).inspect(target(PARENT))).toEqual({
+      status: 'preserve',
+      reason: 'incomplete'
+    })
+  })
+
+  it('preserves a known thread if the archive inventory is unavailable', async () => {
+    await writeRollout(rolloutPath(homePath, PARENT), meta(PARENT))
+    const archived = rolloutPath(homePath, FORK, true)
+    await writeRollout(archived, meta(FORK, { forked_from_id: PARENT }))
+    const archiveDirectory = dirname(archived)
+    const actual = await vi.importActual<typeof fs>('node:fs/promises')
+    await vi.mocked(fs.opendir).withImplementation(
+      async (path, options) => {
+        if (path === archiveDirectory) {
+          throw Object.assign(new Error('fixture archive unavailable'), { code: 'EACCES' })
+        }
+        return actual.opendir(path, options)
+      },
+      async () => {
+        expect((await index()).inspect(target(PARENT))).toEqual({
+          status: 'preserve',
+          reason: 'incomplete'
+        })
+      }
+    )
+    expect((await index()).inspect(target(PARENT))).toEqual({
       status: 'preserve',
       reason: 'references',
       descendants: new Set([FORK])

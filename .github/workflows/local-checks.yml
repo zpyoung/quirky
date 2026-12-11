@@ -24,6 +24,7 @@ on:
             regressions,
             macos-contracts,
             workspace-setup-grants,
+            codex-history-reference-index,
             e2e-types,
             lint-ratchets,
             oxlint-upgrade,
@@ -158,6 +159,22 @@ jobs:
           src/main/runtime/rpc/methods/orchestration/worker/composed-workers.test.ts
           src/main/runtime/rpc/methods/orchestration/worker/worker-worktree-creation.test.ts
           src/main/runtime/structured-chat-worker-helpers.test.ts
+
+  codex-history-reference-index:
+    if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'codex-history-reference-index'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          cache-pnpm-store: 'false'
+      - name: Check read-only Codex history reference fixtures
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose
+          src/main/codex/codex-history-reference-index.test.ts
 
   macos-contracts:
     if: inputs.diagnostics == 'macos-contracts'
