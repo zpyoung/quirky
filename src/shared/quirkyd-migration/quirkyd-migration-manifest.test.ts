@@ -257,7 +257,7 @@ describe('quirkyd migration manifest', () => {
     ).toThrow('quirkyd_migration_manifest_too_large')
   })
 
-  it('accepts only destination-owned disabled automations with final run history', () => {
+  it('requires launch policy evidence for enabled destination-owned automations and final run history', () => {
     const automation = {
       id: 'automation-1',
       name: 'Nightly checks',
@@ -366,7 +366,21 @@ describe('quirkyd migration manifest', () => {
           }
         }
       })
-    ).toThrow('quirkyd_migration_dormant_automation_owner_invalid')
+    ).toThrow('quirkyd_migration_schedule_launch_policy_invalid')
+    const scheduled = {
+      ...automation,
+      enabled: true,
+      scheduleLaunchPolicy: 'terminal:default:stock:empty'
+    }
+    expect(
+      parseQuirkydMigrationManifest({
+        ...candidate,
+        payload: {
+          ...candidate.payload,
+          dormantState: { ...candidate.payload.dormantState, automations: [scheduled] }
+        }
+      }).payload.dormantState?.automations
+    ).toEqual([scheduled])
     expect(() =>
       parseQuirkydMigrationManifest({
         ...candidate,

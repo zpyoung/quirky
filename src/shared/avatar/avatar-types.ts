@@ -294,6 +294,7 @@ export type InboxItemSource = {
   repoId?: string
   worktreeId?: string
   botItemId?: string
+  botOrigin?: { name: string; number: number }
   originalHoldKey?: string
   /** The immutable journal version shown to the user by a native chat prompt row. */
   chatPrompt?: { epoch: string; revision: number }

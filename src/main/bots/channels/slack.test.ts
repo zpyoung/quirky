@@ -21,7 +21,16 @@ function fakeSlack(
     userTeam = workspaceId,
     userScopes = 'channels:history',
     userBot = false,
-    botScopes = 'chat:write,im:write'
+    botScopes = 'chat:write,im:write',
+    botEnterpriseId,
+    userEnterpriseId
+  }: {
+    userTeam?: string
+    userScopes?: string
+    userBot?: boolean
+    botScopes?: string
+    botEnterpriseId?: string
+    userEnterpriseId?: string
   } = {}
 ) {
   return vi.fn<typeof fetch>(async (input, init) => {
@@ -34,7 +43,13 @@ function fakeSlack(
     if (method === 'auth.test') {
       if (auth === `Bearer ${credentials.botToken}`) {
         return Response.json(
-          { ok: true, team_id: workspaceId, user_id: botUserId, bot_id: 'BAPP' },
+          {
+            ok: true,
+            team_id: workspaceId,
+            user_id: botUserId,
+            bot_id: 'BAPP',
+            enterprise_id: botEnterpriseId
+          },
           {
             headers: { 'x-oauth-scopes': botScopes }
           }
@@ -42,7 +57,13 @@ function fakeSlack(
       }
       expect(auth).toBe(`Bearer ${credentials.userToken}`)
       return Response.json(
-        { ok: true, team_id: userTeam, user_id: ownerUserId, ...(userBot && { bot_id: 'BFAKE' }) },
+        {
+          ok: true,
+          team_id: userTeam,
+          user_id: ownerUserId,
+          enterprise_id: userEnterpriseId,
+          ...(userBot && { bot_id: 'BFAKE' })
+        },
         {
           headers: { 'x-oauth-scopes': userScopes }
         }
@@ -111,6 +132,23 @@ describe('SlackClient', () => {
     ).rejects.toThrow(error)
   })
 
+  it.each([
+    { botEnterpriseId: undefined, userEnterpriseId: undefined, isOwner: false },
+    { botEnterpriseId: 'EGRID', userEnterpriseId: 'EOTHER', isOwner: false },
+    { botEnterpriseId: 'EGRID', userEnterpriseId: 'EGRID', isOwner: true }
+  ])(
+    'requires proof of a shared Enterprise organization for an owner message without user_team ($botEnterpriseId, $userEnterpriseId)',
+    async ({ botEnterpriseId, userEnterpriseId, isOwner }) => {
+      const fetch = fakeSlack(
+        () =>
+          page([message('10.000000', 'owner message', { user: ownerUserId, team: workspaceId })]),
+        { botEnterpriseId, userEnterpriseId }
+      )
+      const client = await SlackClient.connect(credentials, { fetch })
+      expect((await incoming(client)).isOwner).toBe(isOwner)
+    }
+  )
+
   it('backfills history and known threads across pages with stable, ascending checkpoints', async () => {
     const recent = '90000.000001'
     const old = '3000.000000'
@@ -131,6 +169,7 @@ describe('SlackClient', () => {
               }),
               message('150000.000001', '  verbatim owner text\n', {
                 user: ownerUserId,
+                user_team: workspaceId,
                 team: workspaceId
               })
             ],

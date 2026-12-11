@@ -4,6 +4,7 @@ import type {
   StructuredAgentSessionAcquireInput
 } from '../native-chat/agent-session-wire/structured-agent-session-adapter'
 import { openClaudeStreamJsonConnection } from './claude-stream-json-connection'
+import { botReviewHandoverFence } from '../avatar/avatar-launch-binding'
 import type { OpenClaudeRelay } from './claude-relay-connection'
 import { AgentSessionRelayAdoptionError } from '../native-chat/agent-session-wire/structured-agent-session-acquisition-errors'
 import { buildClaudePermissionCallbacks } from './claude-structured-inbound-control'
@@ -190,6 +191,7 @@ export async function acquireClaudeSession({
     const placeRelay: OpenClaudeRelay | undefined = openRelay
       ? (spec, inheritedEnv) => openRelay(input, spec, inheritedEnv)
       : undefined
+    const canHandOverUserMessage = botReviewHandoverFence(sessionId)
     const connection = await withAgentSessionCreatePhase('spawn', input.recordPhase, () =>
       open(
         {
@@ -212,6 +214,7 @@ export async function acquireClaudeSession({
           onMessage,
           canUseTool,
           onUserDialog,
+          ...(canHandOverUserMessage ? { canHandOverUserMessage } : {}),
           onFault: (error) => {
             childEnded ??= error
             initProof.reject(error)

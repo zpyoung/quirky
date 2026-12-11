@@ -2,8 +2,9 @@ import { useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { Inbox, MessageCircle, Monitor } from 'lucide-react-native'
+import { Bot, Inbox, MessageCircle, Monitor } from 'lucide-react-native'
 import { useAvatarHostId } from '../avatar/avatar-host-store'
+import { useBotsHostId } from '../bots/bot-hosts'
 import { useMobileDictationClearance } from '../dictation/mobile-dictation-host-context'
 import { useNeedsYouHostId } from '../needs-you/needs-you-capable-hosts'
 import { useNeedsYou } from '../needs-you/use-needs-you'
@@ -12,21 +13,20 @@ import { colors, spacing, typography } from '../theme/mobile-theme'
 import { themedStyleSheet } from '../theme/themed-styles'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 
-export type RootTab = 'needs-you' | 'avatar' | 'hosts'
+export type RootTab = 'needs-you' | 'avatar' | 'bots' | 'hosts'
 
 const TABS = [
   { tab: 'needs-you', label: 'Needs you', href: '/needs-you', Icon: Inbox },
   { tab: 'avatar', label: 'Avatar', href: '/avatar', Icon: MessageCircle },
+  { tab: 'bots', label: 'Bots', href: '/bots', Icon: Bot },
   { tab: 'hosts', label: 'Hosts', href: '/', Icon: Monitor }
 ] as const
 
 const MAX_BADGE = 99
 
 /**
- * The phone's top-level tabs: Needs you first, then Avatar, then Hosts. It shows while a paired
- * host advertises `needs-you.v1` or `avatar.v1`; without either the app keeps its host-first home
- * and shows no bar. Avatar appears only when a host runs one. Needs you carries the count of
- * blocking items across every host in contact.
+ * The phone keeps its host-first home unless a paired host offers Needs you, Avatar or Bots.
+ * Needs you carries the blocking count across every host in contact.
  */
 export function RootTabBar({
   active,
@@ -40,14 +40,17 @@ export function RootTabBar({
   const insets = useSafeAreaInsets()
   const avatarHostId = useAvatarHostId(pairedHostIds)
   const needsYouHostId = useNeedsYouHostId(pairedHostIds)
+  const botsHostId = useBotsHostId(pairedHostIds)
   const { view } = useNeedsYou(pairedHostIds, { connect: false })
   const [barHeight, setBarHeight] = useState(0)
-  const hidden = avatarHostId === null && needsYouHostId === null
+  const hidden = avatarHostId === null && needsYouHostId === null && botsHostId === null
   useMobileDictationClearance(hidden ? 0 : barHeight)
   if (hidden) {
     return null
   }
-  const tabs = TABS.filter(({ tab }) => tab !== 'avatar' || avatarHostId !== null)
+  const tabs = TABS.filter(({ tab }) =>
+    tab === 'avatar' ? avatarHostId !== null : tab === 'bots' ? botsHostId !== null : true
+  )
   return (
     <View
       style={[styles.bar, { paddingBottom: Math.max(insets.bottom, spacing.sm) }]}
