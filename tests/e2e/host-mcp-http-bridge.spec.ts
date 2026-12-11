@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import { expect, test } from './helpers/quirky-app'
 import { waitForSessionReady } from './helpers/store'
 
-test.use({ quirkyAppExtraArgs: ['--password-store=basic'] })
+test.use({ quirkyAppExtraArgs: ['--password-store=basic', '--use-mock-keychain'] })
 
 test('a saved MCP header authenticates the compiled CLI bridge without leaking on refusal', async ({
   electronApp,
@@ -67,6 +67,12 @@ test('a saved MCP header authenticates the compiled CLI bridge without leaking o
       throw new Error('The fixture did not bind to loopback')
     }
     await waitForSessionReady(page)
+    await electronApp.evaluate(({ safeStorage }) => {
+      // The isolated CI profile has only synthetic credentials and no running keyring.
+      if (process.platform === 'linux') {
+        safeStorage.setUsePlainTextEncryption(true)
+      }
+    })
     const userDataDir = await electronApp.evaluate(({ app }) => app.getPath('userData'))
     const added = await page.evaluate(
       async ({ url, credential }) =>

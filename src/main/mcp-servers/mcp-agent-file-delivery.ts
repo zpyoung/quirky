@@ -65,11 +65,9 @@ function bridge(grant: McpAgentFileGrant, key: string, id: string): AgentFileMcp
     ],
     env: { QUIRKY_USER_DATA_PATH: grant.userDataPath }
   }
-  if (grant.agent === 'grok') {
-    // smol-toml decodes tables to null-prototype objects.
-    Object.setPrototypeOf(entry, null)
-    Object.setPrototypeOf(entry.env, null)
-  }
+  // Both JSONC and TOML decode config tables to null-prototype objects.
+  Object.setPrototypeOf(entry, null)
+  Object.setPrototypeOf(entry.env, null)
   return entry
 }
 
