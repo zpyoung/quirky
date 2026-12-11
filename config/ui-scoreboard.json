@@ -17,6 +17,13 @@
       "runId": 48845370729,
       "specs": ["tests/e2e/paired-offscreen-browser-dialog-identity.spec.ts"],
       "artifacts": ["offscreen-browser-dialog"]
+    },
+    {
+      "id": "admitted-browser-profile-refresh",
+      "sourceSha": "526774aebea774d5f66e9bb2777b79f61eef88c0",
+      "runId": 48861938307,
+      "specs": ["tests/e2e/paired-client-hosted-browser.spec.ts"],
+      "artifacts": ["admitted-browser-profile-refresh"]
     }
   ]
 }
