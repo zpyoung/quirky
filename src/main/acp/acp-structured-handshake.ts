@@ -94,6 +94,14 @@ export async function initializeAcpStructuredSession(
   }
   const relay = connection.relay
   const kept = relay?.placement.reattaching === true
+  if (kept) {
+    const keptFullAccess = relay.placement.process?.relay?.acpFullAccess
+    if (keptFullAccess === undefined || keptFullAccess !== launch.fullAccess) {
+      throw new AgentSessionRelayAdoptionError(
+        'The kept agent launch does not prove this chat’s permission mode'
+      )
+    }
+  }
   const mode = launch.spec.permissionModeConfig
   const choice = acquire.permissionMode ?? 'ask'
   // The executable on disk need not be the one already held by the daemon.
@@ -216,7 +224,7 @@ export async function initializeAcpStructuredSession(
       const requested = mode.values[choice] ?? mode.values.ask
       const reportsMode = launch.spec.dialect.permissionConfig || mode.reopenReportsEnforcedMode
       if (kept) {
-        if (reportsMode && selector.current !== requested) {
+        if (selector.current !== requested) {
           throw new AgentSessionRelayAdoptionError(
             'The kept agent permission mode does not match this chat'
           )

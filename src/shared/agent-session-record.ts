@@ -85,7 +85,11 @@ export type AgentSessionRelayDaemon = {
   daemonInstance: string
 }
 
-export type AgentSessionRelayPlacement = AgentSessionRelayDaemon & { relayId: string }
+export type AgentSessionRelayPlacement = AgentSessionRelayDaemon & {
+  relayId: string
+  /** ACP's launch-time approval posture, not the chat's current preference. */
+  acpFullAccess?: boolean
+}
 
 /**
  * PID-reuse-safe process identity. `spawnToken` is the only element available on every platform:
@@ -307,7 +311,10 @@ function isAgentSessionRelayPlacement(value: unknown): value is AgentSessionRela
   return (
     isAgentSessionRelayDaemon(value) &&
     'relayId' in value &&
-    isBoundedString(value.relayId, MAX_ID_LENGTH)
+    isBoundedString(value.relayId, MAX_ID_LENGTH) &&
+    (!('acpFullAccess' in value) ||
+      value.acpFullAccess === undefined ||
+      typeof value.acpFullAccess === 'boolean')
   )
 }
 

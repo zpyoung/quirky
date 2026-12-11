@@ -159,6 +159,10 @@ export async function acquireAcpStructuredSession(input: {
       const permission = session.spec.permissionModeConfig
       const providerEnforcesPermission =
         permission !== undefined && !permission.fullAccessAnswersRequests
+      const relay = session.connection.relay?.placement
+      const fullAccess = relay?.reattaching
+        ? relay.process?.relay?.acpFullAccess === true
+        : launch.fullAccess
       // A peer is never asked about: its gate answers before brainstorm, full access or a prompt.
       if (isConsultPeerSession(sessionId)) {
         const answered = acpPeerPermissionResponse(request, launch.spec.dialect)
@@ -179,7 +183,7 @@ export async function acquireAcpStructuredSession(input: {
         // Full access never answers a dialect's question, nor an agent that enforces the mode itself.
         const claimed = spec.dialect.request?.('session/request_permission', request)
         // A read-only brainstorm leaves what its gate cannot prove harmless to the owner.
-        if (launch.fullAccess && !providerEnforcesPermission && !claimed && !readOnly) {
+        if (fullAccess && !providerEnforcesPermission && !claimed && !readOnly) {
           // Full access: Quirky answers yes for the person, as the agent's own bypass flag would.
           const allow = request.options.find((option) => option.kind === 'allow_once')
           if (allow) {
@@ -339,7 +343,8 @@ export async function acquireAcpStructuredSession(input: {
       relay: {
         protocolVersion: placement.channel.protocolVersion,
         daemonInstance: placement.channel.daemonInstance,
-        relayId: placement.relayId
+        relayId: placement.relayId,
+        acpFullAccess: launch.fullAccess
       }
     }
     await acquire.onSpawned?.(process)
