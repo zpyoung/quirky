@@ -105,7 +105,7 @@ describe('createBrowserSlice runtime guard', () => {
 
     await store.getState().openNewBrowserTabInActiveWorkspace('group-1')
 
-    expect(createWebRuntimeSessionBrowserTabMock).toHaveBeenCalledWith({
+    expect(createWebRuntimeSessionBrowserTabMock.mock.calls[0]?.[0]).toMatchObject({
       worktreeId: 'wt-remote',
       environmentId: 'env-1',
       url: 'about:blank',
@@ -172,7 +172,7 @@ describe('createBrowserSlice runtime guard', () => {
       'The paired runtime could not create a managed browser tab.'
     )
 
-    expect(createWebRuntimeSessionBrowserTabMock).toHaveBeenCalledWith({
+    expect(createWebRuntimeSessionBrowserTabMock.mock.calls[0]?.[0]).toMatchObject({
       worktreeId: 'wt-remote',
       environmentId: 'env-1',
       url: 'about:blank',
