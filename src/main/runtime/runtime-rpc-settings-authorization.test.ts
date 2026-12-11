@@ -5,9 +5,11 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createGlobalSettingsFixture } from '../../shared/global-settings-test-fixture'
 import { TERMINAL_QUICK_COMMANDS_RUNTIME_CAPABILITY } from '../../shared/protocol-version'
+import { ActivityTrailStore } from './activity-trail/activity-trail-store'
 import { devicePrincipalOf } from './device-principal'
 import { DeviceRegistry } from './device-registry'
 import { DEVICE_REGISTRY_FILENAME } from './mobile-pairing-files'
+import { PublicEventBus } from './public-events/public-event-bus'
 import type { QuirkyRuntimeService } from './quirky-runtime'
 import { CLIENT_UI_METHODS } from './rpc/methods/client-ui'
 import type { AuthenticatedMobileSocket } from './rpc/mobile-socket-wiring'
@@ -28,8 +30,10 @@ function inertHost() {
     getSettings: () => settings,
     updateSettings: (updates) => Object.assign(settings, updates)
   })
+  const activityTrail = new ActivityTrailStore({ bus: new PublicEventBus(), getWindow: () => null })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the settings RPCs and server construction use this service.
   const runtime = {
+    activityTrail,
     configureNotificationDismissalStore: () => {},
     getRuntimeId: () => 'settings-lab',
     getClientSettings: () => controller.get(),
@@ -37,7 +41,7 @@ function inertHost() {
       controller.update(...args)
   } as unknown as QuirkyRuntimeService
   const server = new QuirkyRuntimeRpcServer({ runtime, userDataPath, methods: CLIENT_UI_METHODS })
-  return { server, settings }
+  return { server, settings, activityTrail }
 }
 
 describe('settings authorization at the host', () => {
@@ -48,7 +52,7 @@ describe('settings authorization at the host', () => {
     { deviceId: 'delegated-phone', scope: 'mobile', parentDeviceId: 'runtime' },
     { deviceId: 'older-row-without-scope' }
   ])('keeps $deviceId on the strict settings contract', async (device) => {
-    const { server, settings } = inertHost()
+    const { server, settings, activityTrail } = inertHost()
     writeFileSync(
       join(userDataPath, DEVICE_REGISTRY_FILENAME),
       JSON.stringify([
@@ -105,12 +109,24 @@ describe('settings authorization at the host', () => {
       })
     ).toMatchObject({ ok: false, error: { code: 'invalid_argument' } })
     expect(settings).toMatchObject({ nestWorkspaces: true, nestedWorkerMaxDepth: 1 })
+    expect(activityTrail.list()).toEqual([])
 
     expect(await call('settings.update', { params: { nestWorkspaces: false } })).toMatchObject({
       ok: true,
       result: { settings: { nestWorkspaces: false } }
     })
     expect(settings).toMatchObject({ nestWorkspaces: false, nestedWorkerMaxDepth: 1 })
+    const activity = activityTrail.list()
+    expect(activity).toMatchObject([
+      {
+        caller: {
+          deviceId: device.deviceId,
+          kind: device.scope === 'runtime' ? 'remote' : 'mobile'
+        },
+        method: 'settings.update'
+      }
+    ])
+    expect(activity[0]).not.toHaveProperty('changedSettings')
   })
 
   it('keeps local CLI and public agent calls on the same allowlist after socket authentication', async () => {
