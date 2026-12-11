@@ -126,17 +126,18 @@ test('opens the linked sibling text in the clicked paired workspace without reve
                     worktreeId: file.worktreeId,
                     environmentId: file.runtimeEnvironmentId,
                     hasGrant: Boolean(file.terminalArtifactGrantId)
-                  })),
-                content: window.__monacoEditorE2E?.snapshot()?.valueTail
+                  }))
               }
             }, filePath),
           { timeout: 25_000 }
         )
         .toEqual({
           activeWorkspace: clicked,
-          files: [{ worktreeId: clicked, environmentId, hasGrant: true }],
-          content: CONTENT
+          files: [{ worktreeId: clicked, environmentId, hasGrant: true }]
         })
+      await expect(page.locator('.monaco-editor .view-lines')).toContainText(
+        'exact paired editor target'
+      )
       const cdp = await page.context().newCDPSession(page)
       try {
         const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' })
