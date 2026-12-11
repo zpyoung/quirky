@@ -151,6 +151,7 @@ async function stageHandleFor(
 
   await createWebRuntimeSessionBrowserTab({
     worktreeId: WORKTREE_ID,
+    environmentId: ENVIRONMENT_ID,
     clientTargetGroupId: CREATE_GROUP_ID,
     ...(options.placementPreference !== undefined
       ? { placementPreference: options.placementPreference }

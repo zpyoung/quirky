@@ -1,5 +1,6 @@
 import type { StartupCwdFallback } from '../../../../shared/startup-cwd-fallback'
 import type { PtyRegistrationClaim } from '../../../runtime/runtime-terminal-state-records'
+import type { McpTerminalDelivery } from '../../../mcp-servers/mcp-terminal-delivery-record'
 import type { PaneSpawnOperation } from '../pane/pane-spawn-operation'
 import type {
   IPtyProvider,
@@ -93,6 +94,7 @@ export type PtyIpcSpawnState = {
   codexResumeLaunch: CodexResumeLaunch
   savedResumeRefusal?: SavedTerminalResumeRefusal
   launchCommand: string | undefined
+  mcpDelivery?: McpTerminalDelivery
   env: Record<string, string> | undefined
   selectedCodexHomePath: string | null
   codexAutoFromAccountId?: string

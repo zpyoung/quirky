@@ -6,11 +6,7 @@ import {
   replaceRuntimeEnvironmentRevisions
 } from '@/runtime/runtime-environment-revision'
 import { detachedEditorBufferId } from './editor-buffer-views'
-import {
-  editorBufferIdentityOf,
-  editorBufferPathKey,
-  isEditorBufferIdentityRetired
-} from './editor-buffer-identity'
+import { editorBufferIdentityOf, isEditorBufferIdentityRetired } from './editor-buffer-identity'
 
 const LOCAL: WorktreeOperationRoute = { executionHostId: 'local', runtimeEnvironmentId: null }
 
@@ -47,10 +43,6 @@ function keyOf(tab: OpenFile): string | undefined {
   return editorBufferIdentityOf(tab, {})?.key
 }
 
-function pathKey(filePath: string, windows = false) {
-  return editorBufferPathKey(filePath, windows)
-}
-
 function runtimeTab(id: string, pairingRevision?: number): OpenFile {
   const tab = file({ id, runtimeEnvironmentId: 'env' })
   return pairingRevision === undefined
@@ -79,49 +71,17 @@ afterEach(() => {
   replaceRuntimeEnvironmentRevisions([])
 })
 
-describe('editorBufferPathKey', () => {
-  it.each([
-    ['C:\\Repo\\A.ts', 'c:/Repo/A.ts'],
-    ['C:/Repo//A.ts', 'c:\\Repo\\A.ts'],
-    ['\\\\server\\share\\A.ts', '\\\\SERVER\\share\\A.ts']
-  ])('treats %s and %s as one file on any host', (left, right) => {
-    expect(pathKey(left)).toBe(pathKey(right))
-  })
-
-  it('folds the UNC server name of a forward-slash path on a Windows client only', () => {
-    expect(pathKey('//SERVER/share/a.ts', true)).toBe(pathKey('//server/share/a.ts', true))
-    expect(pathKey('\\\\server\\share\\a.ts', true)).toBe(pathKey('//SERVER/share/a.ts', true))
-  })
-
-  it.each([
-    ['C:/Repo/A.ts', 'C:/repo/a.ts'],
-    ['\\\\server\\share\\A.ts', '\\\\server\\share\\a.ts'],
-    ['\\\\server\\Share\\a.ts', '\\\\server\\share\\a.ts'],
-    ['\\\\wsl$\\Ubuntu\\home\\me\\a.ts', '\\\\wsl.localhost\\Ubuntu\\home\\me\\a.ts'],
-    ['/repo/A.ts', '/repo/a.ts'],
-    ['/repo/a\\b.ts', '/repo/a/b.ts']
-  ])('never folds path case, WSL aliases or POSIX backslashes: %s is not %s', (left, right) => {
-    expect(pathKey(left, true)).not.toBe(pathKey(right, true))
-  })
-
-  it('keeps an ambiguous `//` path exact unless the client is Windows', () => {
-    // Valid POSIX names on Linux or an SSH host: a backslash is part of the file name.
-    expect(pathKey('//repo/a\\b.ts')).not.toBe(pathKey('//repo/a/b.ts'))
-    expect(pathKey('//SERVER/share/a.ts')).not.toBe(pathKey('//server/share/a.ts'))
-    expect(pathKey('//repo/a\\b.ts', true)).toBe(pathKey('//repo/a/b.ts', true))
-  })
-})
-
 describe('editorBufferIdentityOf', () => {
   it('gives one local file in two workspaces one key', () => {
     expect(keyOf(file({}, LOCAL))).toBe(keyOf(file({ id: 'b', worktreeId: 'wt-2' }, LOCAL)))
   })
 
-  it('keeps WSL aliases apart on a local Windows client', () => {
-    vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Windows NT 10.0)' })
-    const wslDollar = file({ filePath: '\\\\wsl$\\Ubuntu\\home\\a.ts' }, LOCAL)
-    const wslLocalhost = file({ id: 'b', filePath: '\\\\wsl.localhost\\Ubuntu\\home\\a.ts' }, LOCAL)
-    expect(keyOf(wslDollar)).not.toBe(keyOf(wslLocalhost))
+  it.each([
+    ['/repo/A.ts', '/repo/a.ts'],
+    ['/repo/a\\b.ts', '/repo/a/b.ts'],
+    ['//repo/a\\b.ts', '//repo/a/b.ts']
+  ])('does not join distinct path spellings: %s and %s', (left, right) => {
+    expect(keyOf(file({ filePath: left }, LOCAL))).not.toBe(keyOf(file({ filePath: right }, LOCAL)))
   })
 
   it('keys an SSH file by its connection target and runtime environment', () => {

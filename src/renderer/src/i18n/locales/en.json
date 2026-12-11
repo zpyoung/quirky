@@ -5,6 +5,17 @@
       "viewPlugins": "Open Plugins"
     }
   },
+  "emulatorErrors": {
+    "deviceHub": "Xcode's Device Hub is running, so the simulator is ignoring Quirky's touch and keyboard input. Quit Device Hub, which shuts the simulator down, then attach again.",
+    "simulatorTools": "Xcode Simulator tools are unavailable. Install full Xcode, open it once, then select it with `{{command}}`.",
+    "deviceUnavailable": "The selected emulator is unavailable. Refresh the device list and choose another device.",
+    "disabled": "Mobile Emulator is disabled in Settings.",
+    "androidSdk": "Android SDK not found. Install Android Studio and set ANDROID_HOME.",
+    "androidBootTimeout": "Android emulator “{{device}}” did not finish starting in time.",
+    "androidBootStopped": "Android emulator “{{device}}” stopped before it finished starting.",
+    "list": "Could not list emulator devices.",
+    "shutdown": "Could not shut down the emulator. Try again, or stop it from your emulator manager."
+  },
   "agentCliUpdate": {
     "title": "Agent CLI updates",
     "updating": "Updating agent CLIs",
@@ -659,6 +670,7 @@
     "refreshingDetails": "Refreshing check details…"
   },
   "settings": {
+    "agentChanged": "Changed by {{caller}}",
     "mobile": {
       "allowPairedPhoneUpdates": "Allow updates from paired phones",
       "allowPairedPhoneUpdatesDescription": "Phones paired directly to this computer can update Quirky, supported agent CLIs, and managed servers. A Quirky update can restart this app."
@@ -1127,6 +1139,7 @@
         "cliCommand": "the {{name}} CLI",
         "service": "the quirky serve server",
         "hookScripts": "hook scripts",
+        "terminalDaemon": "the local terminal daemon",
         "nothing": "Nothing outside the app to remove.",
         "loading": "Checking what Quirky installed…",
         "stillInUse": "Some Quirky files are still in use, so they stay for now.",
@@ -1156,7 +1169,8 @@
         "hooksIn": "Hooks in {{targets}}",
         "hookScripts": "Hook scripts",
         "cliCommandSuffix": "CLI on your PATH",
-        "serviceSuffix": "server"
+        "serviceSuffix": "server",
+        "terminalDaemon": "Local terminal daemon"
       },
       "path": {
         "codexAccount": "Quirky-managed Codex account",
@@ -1382,6 +1396,11 @@
     "taskSearchRetry": "Retry"
   },
   "auto": {
+    "githubDraftImages": {
+      "generateDisabled": "Remove draft images before generating a new description.",
+      "pending": "Wait for the image to finish loading.",
+      "reading": "Reading image…"
+    },
     "App": {
       "221a95ba38": "Retry onboarding or close it and continue in the app.",
       "f02d37278a": "Onboarding hit an error.",
@@ -2356,6 +2375,15 @@
                 }
               }
             }
+          },
+          "browser": {
+            "request": {
+              "ipc": {
+                "bridge": {
+                  "aa497a49e2": "Browser tab has unsent notes"
+                }
+              }
+            }
           }
         }
       },
@@ -2382,6 +2410,21 @@
         "revokeErrorBody": "Open Settings to review connected devices.",
         "manage": "Manage",
         "revoke": "Revoke"
+      },
+      "settings": {
+        "navigation": {
+          "workflow": {
+            "sections": {
+              "e6a345b6ad": "limits",
+              "9f062e0563": "yaml",
+              "e4cec444d8": "cast",
+              "162c795139": "rounds",
+              "7bb09b9bb4": "gate",
+              "963b47946e": "stages",
+              "4092961eeb": "pipeline"
+            }
+          }
+        }
       }
     },
     "components": {
@@ -3181,6 +3224,8 @@
       },
       "TaskPage": {
         "gitlabLoadFailed": "Could not load GitLab work items. Refresh to try again.",
+        "gitlabLoadMore": "Load more",
+        "gitlabLoadingMore": "Loading more…",
         "513cddfa7a": "Verifying…",
         "ff69a30681": "Cancel",
         "2abe22ef76": "Your token is encrypted via the OS keychain and stored locally.",
@@ -3446,6 +3491,7 @@
         "456b8512da": "MergeRequest",
         "03da966159": "Select a project so we can authenticate to GitLab.",
         "d591aac6ae": "No pending todos. You’re all caught up!",
+        "gitlabTodosLoadFailed": "Could not load GitLab todos. Check your GitLab connection and try again.",
         "33a4bd7f5c": "todos",
         "66ae7330f6": "More actions",
         "93d5f21fc1": "pr",
@@ -4121,9 +4167,9 @@
         },
         "cleanup": {
           "WorkspaceCleanupDialog": {
+            "3828408538": "Remove {{value0}}",
             "mergedStatus": "Merged",
             "unchangedStatus": "No new commits",
-            "3828408538": "Remove {{value0}}",
             "352f15d6fc": "Last active",
             "cbf2f664e2": "Delete",
             "b6bae1eed1": "Cancel",
@@ -4917,6 +4963,9 @@
           "TabBarQuickCommandHostLoadStatus": {
             "82e294f3ca": "Host unavailable",
             "7c129b08ff": "Loading host…"
+          },
+          "NewAgentLaunchMenu": {
+            "4677813597": "New agent"
           }
         }
       },
@@ -9308,7 +9357,10 @@
           "show": "Show",
           "hide": "Hide",
           "externalWorktreesGlobal": "Global default: {{value0}}",
-          "useGlobal": "Use global"
+          "useGlobal": "Use global",
+          "c3aa800a8a": "repository",
+          "213f3dd092": "project",
+          "995824c471": "delete"
         },
         "RepositorySourceControlAiActionRows": {
           "548a6e1281": "Command template",
@@ -9694,7 +9746,6 @@
           "2576299196": "args",
           "b3914ecbbc": "Discard",
           "fb09da4345": "Command template",
-          "0740d30915": "Custom command",
           "ee0e5c2a48": "Use default agent",
           "bf84dea6af": "Use variables only when you want Quirky to inject context. Leave the agent as default to follow your normal agent preference.",
           "a79c567194": "Action recipes",
@@ -10328,7 +10379,9 @@
                 "codingPlan": "coding plan",
                 "rateLimit": "rate limit"
               }
-            }
+            },
+            "8676087cd5": "storage",
+            "813af62f3b": "disk usage"
           }
         },
         "advanced": {
@@ -10423,7 +10476,11 @@
             "yolo": "yolo",
             "manual": "manual",
             "skip": "skip",
-            "checks": "checks"
+            "checks": "checks",
+            "b161a022a5": "accounts",
+            "d680ba89f0": "share",
+            "b083fbe17d": "history",
+            "34e611f758": "Codex"
           }
         },
         "appearance": {
@@ -10601,6 +10658,16 @@
                 "cursor": "cursor"
               }
             }
+          },
+          "status": {
+            "bar": {
+              "search": {
+                "41abe93485": "commit",
+                "4c512761cc": "author",
+                "ba09037722": "blame",
+                "f4fc00a1ec": "git"
+              }
+            }
           }
         },
         "auto": {
@@ -10757,6 +10824,14 @@
               "a2d489263e": "skill",
               "a7e82445fa": "Install the Browser Use skill so agents can operate Quirky's browser.",
               "a1414dcefb": "Install Browser Use Skill"
+            }
+          },
+          "extensions": {
+            "search": {
+              "e71aea242d": "add-on",
+              "ca2f6b7579": "extension",
+              "573d429583": "web store",
+              "8e8423e77f": "chrome"
             }
           }
         },
@@ -11138,6 +11213,14 @@
             "markdownDefaultViewDesc": "The view Markdown files open in. Right-click the view switcher in a Markdown tab to change it there.",
             "markdownSourceKw": "source",
             "markdownRichKw": "rich"
+          },
+          "editor": {
+            "search": {
+              "eb3896c28b": "commit",
+              "3e629de883": "author",
+              "97afa04b81": "blame",
+              "7f73010a2b": "git"
+            }
           }
         },
         "git": {
@@ -11274,6 +11357,7 @@
               "74f3063026": "{{value0}} site{{value1}} connected",
               "statusConnected": "Connected",
               "statusNotConnected": "Not connected",
+              "disconnectFailed": "Could not disconnect Jira. Try again.",
               "jiraTokenName": "Your Jira API token"
             }
           }
@@ -12016,6 +12100,13 @@
               "713c4a2f92": "Choose the default shell for new terminal panes on Windows.",
               "13715f9d23": "Default Shell"
             }
+          },
+          "advanced": {
+            "platform": {
+              "search": {
+                "56cb24541e": "PTY"
+              }
+            }
           }
         },
         "voice": {
@@ -12189,6 +12280,7 @@
                 "977e360b71": "Connect a Jira Cloud site with an API token, or a self-hosted Jira with a personal access token or username and password. Credentials are stored locally and encrypted when local runtime storage supports it.",
                 "statusConnected": "Connected",
                 "statusNotConnected": "Not connected",
+                "disconnectFailed": "Could not disconnect Linear. Try again.",
                 "linearTokenName": "Your Linear API token",
                 "connectedSiteSingular": "{{count}} site connected",
                 "connectedSitePlural": "{{count}} sites connected",
@@ -12240,6 +12332,9 @@
           "localCredentials": "Credentials and account checks for this provider are owned by this desktop client. To use a server, change Settings > Remote Quirky Servers > Advanced > Default host for new projects.",
           "remoteServerRateLimit": "{{value0}} API budget is fetched from the CLI on this remote server. Choose another host in the Host menu at the top of Settings to see its budget.",
           "localRateLimit": "{{value0}} API budget is fetched from the CLI on this desktop client. Choose a server in the Host menu at the top of Settings to see its budget.",
+          "credentialsSettingsHost": "Credentials and account checks belong to the selected host. To use another host, choose it in the Host menu at the top of Settings.",
+          "statusUnavailable": "Unavailable",
+          "statusLookupFailed": "Could not check this host. Try again.",
           "remoteServerCredentialsNewProjects": "Credentials and account checks for this provider are owned by this remote server. To use another host, change Settings > Remote Quirky Servers > New projects open on.",
           "localCredentialsNewProjects": "Credentials and account checks for this provider are owned by this desktop client. To use a server, change Settings > Remote Quirky Servers > New projects open on."
         },
@@ -12705,7 +12800,8 @@
             "panelInvoke": "Let the plugin's panels run its own commands, open its panels, and receive its updates",
             "service": "Run its declared background programs on your computer and talk to them",
             "browserOpen": "Open web pages in browser tabs in Quirky",
-            "shellOpenExternal": "Open links in your default browser or other apps"
+            "shellOpenExternal": "Open links in your default browser or other apps",
+            "projectVisibility": "Hide or show projects on this host"
           },
           "decisionFailed": "Could not save the permission decision. Try again.",
           "serviceEnv": "Receive these environment variables",
@@ -13755,6 +13851,117 @@
         "SettingsSearchableSelect": {
           "noMatches": "No matches.",
           "searchLanguages": "Search languages…"
+        },
+        "AgentLaunchSettingsCatalog": {
+          "e92a03b3ef": "{{value0}} default model and effort"
+        },
+        "app": {
+          "theme": {
+            "search": {
+              "e93ae38f3b": "opacity",
+              "f19e630be9": "image",
+              "1e1344e8ec": "wallpaper",
+              "7ac7383507": "background",
+              "d35cff513f": "terminal",
+              "ca4987fce9": "GitHub",
+              "8ffc7f1711": "VS Code"
+            }
+          }
+        },
+        "uninstall": {
+          "QuirkyUninstallRows": {
+            "d2d9bd90ba": "quirky serve"
+          }
+        },
+        "pipelines": {
+          "NewPipelineDialog": {
+            "0b92ee4578": "untitled.yaml",
+            "4252bd149c": "{{value0}}.yaml",
+            "ab1d78cc22": "One empty stage",
+            "6e764e0360": "Blank",
+            "242ebff155": "Reproduce, fix, simplify, review, draft PR",
+            "118130d411": "Bug fix",
+            "cb58088945": "Brainstorm, tech spec, implement, simplify, review, draft PR",
+            "5b7f36d9c9": "Feature"
+          },
+          "PipelineCanvas": {
+            "21673afc3e": "Done",
+            "1ad3d25465": "Brief"
+          },
+          "PipelineCanvasStageNode": {
+            "f600c6f992": "{{value0}} skip condition: {{value1}}",
+            "5f5f1d649c": "{{value0}} gate: {{value1}}",
+            "72319c3e70": "{{value0}} work node",
+            "ab1b9954fa": "{{value0}} single-agent rounds node",
+            "2461a8d6b1": "{{value0}} rounds ×{{value1}}",
+            "dbe1187ffa": "{{value0}} fix node",
+            "b61074f565": "{{value0}} check node",
+            "112c9b0ece": "optional",
+            "62a267d1fa": "required"
+          },
+          "PipelinesSettingsSection": {
+            "e3797760a5": "errors",
+            "3d98117bc8": "error",
+            "12c601decb": " has "
+          },
+          "StageEditorGateTab": {
+            "777c2936af": "Optional regex (e.g. FAIL\\\\s+)",
+            "0cfa90cf4b": "Optional command override",
+            "3d597ddbfe": "pnpm test",
+            "7927d947be": "Orchestrator's word",
+            "89e7cb90ec": "Reviewer verdict",
+            "18e5e2b0fe": "Your approval",
+            "46d9834fa3": "Evidence check"
+          },
+          "StageEditorIoHandoffTabs": {
+            "56698f0779": "logic.md",
+            "aa811ee751": "key",
+            "e5ef96d2dc": "Remove {{value0}}.{{value1}}"
+          },
+          "StageEditorPopover": {
+            "5ca435f513": "Limits",
+            "97d39eeb3e": "Skip",
+            "873a814468": "Handoff",
+            "675c41b0f0": "Inputs & outputs",
+            "4c88111f0c": "Rounds",
+            "21582f3524": "Gate",
+            "1b818c70d4": "Instructions"
+          },
+          "StageEditorRoundsTab": {
+            "1e5fba98ba": "Single agent",
+            "2e505b6ce8": "Check then fix"
+          },
+          "StageEditorSkipLimitsTabs": {
+            "f339030c51": "git diff --quiet",
+            "2633959adf": "folder",
+            "f63c6c1899": "**/*.md",
+            "da720ba7be": "Automatic session relaunches after crash or stall (0–10).",
+            "941d41ffa7": "Relaunches",
+            "7db6f49c79": "Minutes without a file change on editing roles.",
+            "f7c322b430": "No-progress window (minutes)",
+            "82af164723": "Minutes of inactivity while working before notifying the orchestrator.",
+            "9a9e406a34": "Idle limit (minutes)",
+            "f75b5da307": "When Quirky interrupts the turn and asks you (must exceed soft limit).",
+            "7ab019b252": "Hard limit (minutes)",
+            "8890f0b621": "When Quirky tells the orchestrator a session is running long.",
+            "c4b12d34eb": "Soft limit (minutes)",
+            "3a7c0ebdcf": "Shell command exits 0",
+            "0d939ac52a": "Workspace kind is folder",
+            "c59c388c96": "Changed files match glob",
+            "985c2e44fd": "Diff lines under"
+          }
+        },
+        "mcp": {
+          "servers": {
+            "McpServerEditorDialog": {
+              "ae7decaa37": "API_KEY",
+              "98cd770103": "Authorization",
+              "f8c05af90a": "-y\n@modelcontextprotocol/server-filesystem",
+              "45d4371248": "npx",
+              "c4f2008bcb": "https://mcp.example.com/mcp",
+              "8184bac265": "github"
+            }
+          }
         }
       },
       "right": {
@@ -14858,6 +15065,28 @@
                   "0904be2505": "Clear the message to regenerate.",
                   "1ea9ba37aa": "Pick an agent in Settings -> Git -> Source Control AI."
                 }
+              },
+              "panel": {
+                "branch": {
+                  "context": {
+                    "row": {
+                      "05af6bb345": "Rebase onto {{value0}}"
+                    }
+                  }
+                },
+                "change": {
+                  "scope": {
+                    "menu": {
+                      "351db9a027": "Browse commits",
+                      "b4e90067dc": "Loading commits…",
+                      "4b87786de2": "Retry loading commits",
+                      "bd88336cdf": "Commits",
+                      "a94dfbea49": "Uncommitted",
+                      "4da10e74cb": "All changes",
+                      "bc3869f0ea": "Change scope: {{value0}}"
+                    }
+                  }
+                }
               }
             }
           },
@@ -15861,7 +16090,8 @@
             "109870e023": "Maximize",
             "b5686fee1e": "Restore",
             "1e502f1284": "Open",
-            "openChat": "Open Chat in floating workspace"
+            "openChat": "Open Chat in floating workspace",
+            "a45fc5f123": "Configure a new agent in the floating workspace"
           }
         }
       },
@@ -15965,7 +16195,8 @@
             "1a6a7d6c80": "Setup",
             "713cc529a5": "Milestones",
             "b1f1981c5e": "See tasks",
-            "13294d3405": "Done"
+            "13294d3405": "Done",
+            "63eeed349f": "Default agent"
           },
           "FeatureWallSetupWorkflowActions": {
             "486c2f4d8d": "Add a git project first, then configure the setup script for that repository.",
@@ -16363,6 +16594,11 @@
               "frame": {
                 "stream": {
                   "f1c0179002": "Stream is not producing frames."
+                }
+              },
+              "video": {
+                "stream": {
+                  "c3fb77cb87": "This build does not support WebCodecs H.264 decoding."
                 }
               }
             },
@@ -17202,6 +17438,17 @@
           "open": "Open with default app",
           "downloadOpen": "Download & open with default app",
           "openFailed": "No app on this computer opened this file."
+        },
+        "git": {
+          "graph": {
+            "git": {
+              "graph": {
+                "tab": {
+                  "2801e310e4": "HEAD"
+                }
+              }
+            }
+          }
         }
       },
       "diff": {
@@ -17286,6 +17533,11 @@
         "DashboardAgentRowMessage": {
           "0a01046763": "interrupted",
           "1ec01cef03": "Interrupted by user"
+        },
+        "popout": {
+          "DashboardAgentLaunchPicker": {
+            "915849ae76": "New agent in this workspace"
+          }
         }
       },
       "crash": {
@@ -17661,6 +17913,10 @@
                   }
                 }
               }
+            },
+            "BrowserAnnotatePalette": {
+              "7ca5a742ab": "(S)",
+              "532e9202b8": "(C)"
             }
           },
           "navigate": {
@@ -18232,6 +18488,64 @@
         "AgentSettingsDialog": {
           "50cdb57c03": "Manage AI agents, set a default, and customize commands.",
           "fc0268e4ed": "Agents"
+        },
+        "AgentLaunchModelList": {
+          "eddc2e1b7a": "More models ({{value0}})",
+          "bc2d49c9cf": "Fewer models",
+          "6a55176f84": "Default",
+          "8d422137a5": "Agent decides",
+          "90df4e8d66": "Model",
+          "6e77eb4d46": "Refreshing…",
+          "70b2c93bc3": "Models"
+        },
+        "AgentLaunchPicker": {
+          "2b6b86c673": "Setup only",
+          "1a54135cdb": "Agent launch setup",
+          "ca6c2acddb": "Could not save the default model.",
+          "dbc302fb02": "Could not set the default agent."
+        },
+        "AgentLaunchPickerPane": {
+          "f6ba9084b0": "Done",
+          "ab87561e79": "’s default",
+          "c85ee13809": "Save as ",
+          "1c8dbd085d": "Open a terminal without starting an agent.",
+          "acdbc9ce76": "Use your own text generation command.",
+          "0fa95a49f3": "Some options are set by CLI arguments.",
+          "e3b987a618": "No matching models or agents.",
+          "d931597671": "Choose ",
+          "d86f7e51c8": "Accounts settings",
+          "82097ade86": "The agent needs a sign-in on ",
+          "9056917252": "Check again",
+          "710cda1e2f": "Agents settings",
+          "648b73b527": "Install ",
+          "09830f1855": "Enable ",
+          "22d82363ce": "Could not enable the agent.",
+          "b2cc94e7c6": "{{value0}} isn’t installed on {{value1}}.",
+          "ee83440764": "{{value0}} is disabled on {{value1}}.",
+          "e4ef4b1015": "Search queries must be 2 KB or less.",
+          "0d009efee1": "Chat engine",
+          "ea4ddef24c": "Opens in a terminal",
+          "3d2958e91e": "Engine is fixed after the first message",
+          "78c988a00a": "Search",
+          "bdbc6ac215": "Blank Terminal",
+          "85e9390a8e": "Custom command",
+          "afd161b57f": "Chat",
+          "25810cc495": "Agents"
+        },
+        "AgentLaunchPickerParts": {
+          "bef0876115": "Permission mode",
+          "d85da395b6": "Mode",
+          "f31399bf6f": "Permission mode: {{value0}}",
+          "54d5af0cd5": "Reset to default",
+          "bc79b00a3f": "Agent decides",
+          "375a34db85": "Default: {{value0}}",
+          "69e298a9df": "Effort",
+          "06e131d7bf": "Fast",
+          "0064ab0da9": "Refresh models",
+          "600da1ca13": "Search models and agents",
+          "34249aac54": "Set as default agent",
+          "242b973884": "Current default",
+          "80a4964f0c": "Default agent"
         }
       },
       "activity": {
@@ -18811,6 +19125,18 @@
             "failed": "Chat could not be started.",
             "unknown": "Chat connection could not be confirmed.",
             "retry": "Retry"
+          },
+          "native": {
+            "chat": {
+              "session": {
+                "attachment": {
+                  "drop": {
+                    "d15898b794": "Images that could not be converted to JPEG are attached as files.",
+                    "d7631a27bc": "Converted {{value0}} to JPEG."
+                  }
+                }
+              }
+            }
           }
         }
       },
@@ -19088,6 +19414,78 @@
       },
       "railPage": {
         "closeSearch": "Close search"
+      },
+      "fork": {
+        "workstreams": {
+          "StageDetailGateRounds": {
+            "c8c6695284": "NEEDS_FIXES",
+            "7b2a4a350f": "PASS",
+            "de5dc29c28": " (relayed)",
+            "5678a70557": "round ",
+            "dabf6255d7": "doesn't apply here",
+            "76ceeac54a": "member busy",
+            "8b26a126ce": "commit first",
+            "f9217b468a": "check error",
+            "365c62c444": "failed",
+            "1fa60b042d": "passed"
+          }
+        }
+      },
+      "chat": {
+        "ChatImageAnnotation": {
+          "9075001646": "Add to draft",
+          "2b6ef3fa8c": "Adding…",
+          "a3bcfbb883": "Cancel",
+          "f68470683d": "Discard marks",
+          "632f004cfd": "Remove",
+          "257b102dcd": "Add a note",
+          "ce28f8dd28": "Note {{value0}}",
+          "c4d4afa7eb": "Place image pin",
+          "bf0df857ba": "Click to pin or drag to mark a box. Add the marked copy and numbered notes to the draft.",
+          "0ba1fcc833": "Annotate "
+        },
+        "ChatMediaGallery": {
+          "8c0525ccd8": "Loading PDF…",
+          "26fe3ae91c": "Preview truncated. Save a copy for the full text.",
+          "da1750bc47": "Annotate image",
+          "73df7efd0a": "Next image",
+          "dd44733aac": "Previous image",
+          "9205cc3fca": "Could not display ",
+          "934492da1f": "Loading ",
+          "2a2fd86a17": "Retry",
+          "4455f4c4a2": "Could not load ",
+          "677727a905": "Save a copy",
+          "6d91ee3876": "Saving…",
+          "83bb2d517c": "Preview {{value0}}"
+        },
+        "turn": {
+          "ChatUserAttachments": {
+            "6718eb498e": "Attachments"
+          }
+        },
+        "markdown": {
+          "components": {
+            "ba3aec0cc0": "Preview {{value0}}"
+          }
+        },
+        "composer": {
+          "ComposerAttachmentTray": {
+            "841419d135": "Cancel send",
+            "621251ce75": "Waiting for attachments before sending…",
+            "8ac74f084c": "Retry upload",
+            "f2fadeab03": "Retry {{value0}}",
+            "a7597c1ac5": "Uploading {{value0}}",
+            "de10995043": "Preview {{value0}}"
+          }
+        }
+      },
+      "bots": {
+        "BotGmailSettings": {
+          "01ef7cc02b": "Gmail"
+        },
+        "BotSlackSettings": {
+          "b41652cccf": "Slack"
+        }
       }
     },
     "i18n": {
@@ -19134,6 +19532,7 @@
       },
       "forgeCredentialTarget": {
         "unknownHost": "The machine that owns this repository is not known yet. Reconnect it and try again.",
+        "ownerMismatch": "The review and repository are owned by different machines. Reopen the workspace and try again.",
         "thisComputer": "this computer"
       },
       "structuredAgentSessionQueueMoveClient": {
@@ -20447,6 +20846,11 @@
         "goToWorkspace": "Go to workspace"
       },
       "delete": {
+        "unsavedEdits": {
+          "closedToast": "A removed workspace had unsaved edits",
+          "reopen": "Reopen in current workspace",
+          "reopenFailed": "Could not reopen all edits. Choose an available workspace and try again."
+        },
         "changes": {
           "permanentLoss": "Any uncommitted or untracked changes in Git workspaces will be permanently deleted.",
           "clean": "No uncommitted or untracked changes",
@@ -20930,7 +21334,51 @@
         "badgeKeySealed": "Key encrypted",
         "codexDelivery": "Give these servers to Codex terminals",
         "codexChatDelivery": "Give these servers to Codex chats and terminals",
-        "codexDeliveryHint": "Codex panes that get them run without the shared Codex app-server."
+        "codexDeliveryHint": "Codex panes that get them run without the shared Codex app-server.",
+        "folderSsh": "Agents in this folder run over SSH, so they don’t get the host’s MCP servers.",
+        "folderDescription": "These switches take effect immediately for new agent sessions in this folder.",
+        "folderSwitch": "Give {{name}} to agents in this folder",
+        "restartTitle": "Restart {{name}}?",
+        "restartNote": "Quirky will try to resume this conversation with the current MCP settings. Working terminals and unsent input are left alone.",
+        "restart": "Restart",
+        "restartUnavailable": "Could not verify a safe restart. The terminal was left running.",
+        "restartParked": "Open the terminal to resume with the updated MCP servers.",
+        "restartRequested": "Terminal resume requested.",
+        "restartFailed": "The terminal did not confirm the restart.",
+        "staleTerminals": "Terminals with older MCP settings ({{count}})",
+        "refreshTerminals": "Refresh terminals",
+        "restartNotIdle": "Not idle",
+        "oauth": {
+          "connected": "Signed in",
+          "signOut": "Sign out",
+          "signIn": "Sign in",
+          "signOutTitle": "Sign out of {{name}}?",
+          "signOutDescription": "New connections will stop using the saved sign-in.",
+          "signedIn": "MCP server signed in.",
+          "failed": "Sign-in did not complete. Try again.",
+          "lost": "Sign-in ended or the host is no longer reachable.",
+          "title": "Sign in to {{name}}",
+          "description": "Quirky saves the sign-in on the MCP server’s host and supplies it to agents through the host bridge.",
+          "issuer": "Authorization server (optional)",
+          "issuerHint": "Leave blank when the provider signs in on the same site as the MCP server.",
+          "response": "Callback address",
+          "responseHint": "If the browser cannot reach Quirky after sign-in, copy the full address from the browser and paste it here.",
+          "start": "Prepare sign-in",
+          "finish": "Finish sign-in"
+        },
+        "moveTitle": "Move {{name}}?",
+        "moveDescription": "Add this server to the host list and remove it from the agent configurations that contain it. Quirky keeps a private backup beside each edited file.",
+        "move": "Move",
+        "moveIncomplete": "The server is on the host list. Quirky could not update every agent config. Check the original files and their backups.",
+        "fileConsent": "Allow Quirky to update {{agent}}’s MCP file?",
+        "fileConsentDescription": "Quirky adds its own entries to {{path}}. It does not put secrets in the file. Entries only give tools to terminals Quirky launches, and you can turn this off at any time.",
+        "fileConsentAllow": "Allow file updates",
+        "fileConsentReview": "Quirky did not overwrite an edited or unreadable agent config. Review the file before trying again.",
+        "fileConsentError": "Could not change file delivery on this host.",
+        "fileTitle": "Agents that use their own config files",
+        "fileDescription": "Turning this off removes Quirky’s unchanged entries. Your other entries and edits stay in place.",
+        "fileRetry": "Retry",
+        "fileDeliveryFor": "Enable file delivery for {{agent}}"
       },
       "hostScope": {
         "fallbackServerName": "this server",
@@ -20965,7 +21413,6 @@
             "confirm": "Turn on",
             "description": "After each dictation, Quirky sends the text to {{agent}} to tidy it before it lands.",
             "goesToAgent": "Wherever {{agent}} on this computer is set up to send prompts.",
-            "goesToKnown": "{{company}}, through {{agent}} on this computer. Counts toward your {{plan}} plan.",
             "goesToLabel": "Goes to",
             "history": "The agent may keep the transcript in its own history.",
             "notSent": "Audio, files, or what’s on screen.",
@@ -20991,8 +21438,8 @@
             "save": "Save"
           },
           "label": "AI cleanup",
-          "noAgent": "No agent can run AI cleanup. Pick one below.",
           "saveFailed": "Could not save AI cleanup.",
+          "toolFreeAgentNeeded": "Choose a cleanup agent without custom commands or arguments.",
           "title": "Cleanup",
           "recipeDescription": "Clean up punctuation, numbers, and spoken corrections in dictated text."
         },
@@ -21038,7 +21485,10 @@
         "micTest": {
           "afterCleanup": "After cleanup · {{agent}}, {{model}} · {{seconds}} s",
           "cleaningUp": "Cleaning up…",
+          "cleanupAgentFailed": "{{agent}} could not run cleanup.",
+          "cleanupEmptyOutput": "{{agent}} did not return cleaned text.",
           "cleanupFailed": "Cleanup failed: {{reason}}",
+          "cleanupInvalidConfig": "Check the selected agent in Voice settings.",
           "cleanupOff": "AI cleanup is off.",
           "cleanupTimedOut": "Cleanup took too long.",
           "heardFailed": "{{model}} couldn’t transcribe the recording.",
@@ -21130,6 +21580,9 @@
           "off": "Off",
           "short": "Ends dictation when you stop talking."
         },
+        "spokenReplies": "Spoken chat replies",
+        "spokenRepliesDescription": "Read the reply to a dictated message aloud while its native chat is in front. Uses a voice on this device.",
+        "spokenRepliesKeyword": "playback",
         "vocabulary": {
           "add": "Add",
           "description": "Names and code terms to spell your way. Add what the model mishears it as, if it keeps getting it wrong.",
@@ -21499,6 +21952,9 @@
         "debateUsage": "Use /debate @@peer [rounds] <topic>, with a topic after the peer.",
         "debateNoImages": "Remove the images to start a debate",
         "debateButtonHint": "Debate a peer on a topic"
+      },
+      "spokenReplies": {
+        "stop": "Stop speaking"
       },
       "fork": {
         "commandDescription": "Fork through the latest finished reply",
@@ -22025,8 +22481,20 @@
       "stoppedAfterSilenceSeconds": "Stopped after {{seconds}} seconds of silence"
     },
     "editor": {
+      "pdf": {
+        "retryWithFormDraft": "Retry with unsaved edits",
+        "saveConflict": "The PDF changed on disk. Your form edits are still open and can be saved to a copy.",
+        "saveCopy": "Save a Copy",
+        "saveForm": "Save PDF"
+      },
       "formatOnSave": {
         "failed": "Could not format {{file}}. Saving without formatting: {{reason}}"
+      }
+    },
+    "skills": {
+      "guardedUpdate": {
+        "retained": "Quirky kept an earlier copy of {{name}}",
+        "show": "Show saved copy"
       }
     }
   },
@@ -22436,6 +22904,21 @@
     }
   },
   "sourceControl": {
+    "autoName": {
+      "retry": "Retry rename",
+      "retryFailed": "The branch could not be renamed.",
+      "retrying": "Renaming…",
+      "tryAgain": "Try another branch name",
+      "tryAgainFailed": "The branch could not be renamed. Check the current branch and try again."
+    },
+    "diff": {
+      "readOnlyLegacyEncoding": "Read-only diff preview · {{encoding}}",
+      "legacyEncoding": {
+        "off": "Off",
+        "title": "Git diff fallback encoding",
+        "description": "Preview non-UTF-8 files using the selected encoding. UTF-8 files are unchanged; legacy previews are read-only."
+      }
+    },
     "discard": {
       "deleteUntrackedFileDescription": "This will permanently delete this untracked file. This cannot be undone.",
       "deleteUntrackedFilesDescription": "This will permanently delete these {{count}} untracked files. This cannot be undone.",
@@ -22447,6 +22930,9 @@
     "unlinkedPr": {
       "status": "PR #{{number}} unlinked"
     }
+  },
+  "reviewNotes": {
+    "retryCleanup": "Retry clearing sent notes"
   },
   "agentsSidebarIntro": {
     "migrated": {
@@ -23703,5 +24189,16 @@
       "updateNotice": "Faster dictation is ready to install"
     },
     "update": "Update"
+  },
+  "plugins": {
+    "runtimePanel": {
+      "menu": "Host plugin: {{name}}",
+      "loading": "Loading the host’s plugin panel…",
+      "update": "Update Quirky on this host to see its plugin panels.",
+      "unavailable": "This host’s plugin panel is unavailable."
+    }
+  },
+  "appRail": {
+    "reloadPanel": "Reload"
   }
 }

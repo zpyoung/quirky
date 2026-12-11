@@ -8,6 +8,7 @@ import { getExperimentalPaneSearchEntries, getExperimentalSearchEntry } from './
 import { HiddenExperimentalGroup } from './HiddenExperimentalGroup'
 import { NumberField, SettingsSwitch } from './SettingsFormControls'
 import { translate } from '@/i18n/i18n'
+import { AgentSettingChangeDot } from './AgentSettingChangeDot'
 import { TerminalDockExperimentalSetting } from './fork-terminal-dock/TerminalDockExperimentalSetting'
 import { AgentDashboardExperimentalSetting } from './AgentDashboardExperimentalSetting'
 import { EphemeralVmsExperimentalSetting } from './EphemeralVmsExperimentalSetting'
@@ -242,6 +243,7 @@ export function ExperimentalPane({
                   'auto.components.settings.ExperimentalPane.newWorktreeCardStyle.title',
                   'New card style'
                 )}
+                <AgentSettingChangeDot setting="experimentalNewWorktreeCardStyle" />
               </Label>
               <p className="text-xs text-muted-foreground">
                 {translate(

@@ -27,13 +27,13 @@ type WatcherSupervisorSubscribeOptions = {
   opts: WatcherProcessSubscribeOptions
   hooks: WatcherProcessHooks
   shutdownRequested: boolean
-  entryPath: string
+  entryPath: string | null
   useInProcessVitestFallback: boolean
   hasRustSidecar: boolean
   allocateId: () => number
   records: Map<number, WatcherProcessSubscriptionRecord>
   pendingUnsubscribes: Map<number, PendingWatcherUnsubscribe>
-  ensureWatcherProcess: (entryPath: string) => ChildProcess | null
+  ensureWatcherProcess: (entryPath: string | null) => ChildProcess | null
   getChild: () => ChildProcess | null
   getTerminationPromise: () => Promise<void> | null
   killWatcherChildIfIdle: () => Promise<void>
@@ -111,10 +111,12 @@ export function subscribeThroughWatcherSupervisor({
   if (process.env.VITEST && useInProcessVitestFallback) {
     return subscribeWithInProcessWatcher(watchRoot, callback, opts, hooks)
   }
-  if (!hasRustSidecar && !existsSync(entryPath)) {
+  if (!hasRustSidecar && (!entryPath || !existsSync(entryPath))) {
     return Promise.reject(
       new WatcherProcessFailure(
-        `watcher process entry is missing: ${entryPath}`,
+        entryPath
+          ? `watcher process entry is missing: ${entryPath}`
+          : 'the bundled Rust file watcher is missing',
         'supervisor',
         'entry_missing'
       )

@@ -104,8 +104,8 @@ export const CLIENT_UI_METHODS = [
     name: 'settings.update',
     permission: 'settings-write',
     params: SettingsUpdate,
-    handler: async (params, { runtime }) => ({
-      settings: await runtime.updateClientSettings(params)
+    handler: async (params, { runtime, recordChangedSettings }) => ({
+      settings: await runtime.updateClientSettings(params, recordChangedSettings)
     })
   }),
   defineMethod({

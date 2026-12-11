@@ -2,8 +2,8 @@ import { clipboard, ClipboardItem } from 'electron'
 
 const DEFAULT_FORMAT_MAX_BYTES = 256 * 1024
 
-/** Electron 44+ reaches OS pasteboard types (public.png, FileNameW) only through this MIME wrapper. */
-export function nativeClipboardFormat(format: string): string {
+/** Electron 44+ reaches OS pasteboard types (such as public.png) through this MIME wrapper. */
+function nativeClipboardFormat(format: string): string {
   return `electron application/osclipboard;format="${format}"`
 }
 
@@ -12,15 +12,8 @@ export function nativeClipboardFormat(format: string): string {
  * format second. Returns an empty buffer when the format is absent; formats
  * over 256 KiB also come back empty unless the caller supplies its own size gate.
  */
-export async function readClipboardBuffer(
-  format: string,
-  assertByteLength?: (length: number) => void
-): Promise<Buffer> {
-  return readClipboardItemsBuffer(await clipboard.read(), format, assertByteLength)
-}
-
-async function readClipboardItemsBuffer(
-  items: readonly Electron.ClipboardItem[],
+async function readClipboardBuffer(
+  items: readonly ClipboardItem[],
   format: string,
   assertByteLength?: (length: number) => void
 ): Promise<Buffer> {
@@ -57,29 +50,27 @@ export async function writeClipboardPng(buffer: Buffer): Promise<void> {
   ])
 }
 
-/** The reader shape the image-source and copied-file probes take, backed by the live clipboard. */
-export const clipboardFormatReader = {
-  readBuffer: readClipboardBuffer,
-  availableFormats: async (): Promise<string[]> =>
-    (await clipboard.read()).flatMap((item) => item.types),
-  has: (format: string): Promise<boolean> => clipboard.has(nativeClipboardFormat(format))
-}
-
 export type ClipboardFormatSnapshot = {
-  readBuffer: typeof readClipboardBuffer
+  readBuffer: (format: string, assertByteLength?: (length: number) => void) => Promise<Buffer>
   availableFormats: () => Promise<string[]>
   has: (format: string) => Promise<boolean>
 }
 
-/** Each format reader is backed by the same pasteboard capture, even across awaited decodes. */
-export async function captureClipboardFormats(): Promise<ClipboardFormatSnapshot> {
-  const items = await clipboard.read()
-  const formats = items.flatMap((item) => item.types)
+/** Keep format probes and bounded payload reads on the same pasteboard enumeration. */
+export function createClipboardFormatSnapshot(): ClipboardFormatSnapshot {
+  let items: Promise<readonly ClipboardItem[]> | undefined
+  let formats: Promise<string[]> | undefined
+  const readItems = () => (items ??= clipboard.read())
+  const availableFormats = () =>
+    (formats ??= readItems().then((entries) => entries.flatMap((item) => item.types)))
   return {
-    readBuffer: (format, assertByteLength) =>
-      readClipboardItemsBuffer(items, format, assertByteLength),
-    availableFormats: async () => formats,
-    has: async (format) =>
-      formats.includes(format) || formats.includes(nativeClipboardFormat(format))
+    readBuffer: async (format: string, assertByteLength?: (length: number) => void) =>
+      readClipboardBuffer(await readItems(), format, assertByteLength),
+    availableFormats,
+    has: async (format: string) => {
+      const nativeFormat = nativeClipboardFormat(format)
+      const types = await availableFormats()
+      return types.includes(format) || types.includes(nativeFormat)
+    }
   }
 }

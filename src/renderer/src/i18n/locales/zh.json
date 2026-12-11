@@ -1,4 +1,20 @@
 {
+  "keybindings": {
+    "title": {
+      "tabNewBrowserSplitRight": "在右侧分栏中新建浏览器标签页"
+    }
+  },
+  "emulatorErrors": {
+    "deviceHub": "Xcode 的 Device Hub 正在运行，因此模拟器会忽略 Quirky 的触控和键盘输入。退出 Device Hub 以关闭模拟器，然后重新连接。",
+    "simulatorTools": "Xcode 的 Simulator 工具不可用。请安装完整版 Xcode，打开一次，然后使用 `{{command}}` 选择它。",
+    "deviceUnavailable": "所选模拟器不可用。请刷新设备列表并选择另一台设备。",
+    "disabled": "移动模拟器已在设置中关闭。",
+    "androidSdk": "找不到 Android SDK。请安装 Android Studio 并设置 ANDROID_HOME。",
+    "androidBootTimeout": "Android 模拟器“{{device}}”未能在规定时间内启动。",
+    "androidBootStopped": "Android 模拟器“{{device}}”在完成启动前已停止。",
+    "list": "无法获取模拟器设备列表。",
+    "shutdown": "无法关闭模拟器。请重试，或在模拟器管理器中停止它。"
+  },
   "agentCliUpdate": {
     "title": "智能体 CLI 更新",
     "updating": "正在更新智能体 CLI",
@@ -184,6 +200,7 @@
     "refreshingDetails": "正在刷新检查详情…"
   },
   "settings": {
+    "agentChanged": "由 {{caller}} 更改",
     "mobile": {
       "allowPairedPhoneUpdates": "允许已配对的手机发起更新",
       "allowPairedPhoneUpdatesDescription": "与此电脑直接配对的手机可以更新 Quirky、受支持的 Agent CLI 和托管服务器。更新 Quirky 时可能会重启应用。"
@@ -8684,7 +8701,6 @@
           "2576299196": "参数",
           "b3914ecbbc": "放弃",
           "fb09da4345": "提示词模板",
-          "0740d30915": "自定义命令",
           "ee0e5c2a48": "使用默认智能体",
           "bf84dea6af": "仅当您希望 Quirky 注入上下文时才使用变量。将智能体保留为默认值以遵循您的正常智能体偏好。",
           "a79c567194": "操作方案",
@@ -19664,7 +19680,6 @@
             "confirm": "开启",
             "description": "每次听写后，Quirky 会先把文本发送给 {{agent}} 整理，然后再插入",
             "goesToAgent": "取决于这台计算机上的 {{agent}} 将提示词发往何处",
-            "goesToKnown": "{{company}}，经由这台计算机上的 {{agent}}，计入你的 {{plan}} 套餐用量",
             "goesToLabel": "发送至",
             "history": "智能体可能会在自己的历史记录中保留转录文本。",
             "notSent": "音频、文件或屏幕上的内容",
@@ -19690,7 +19705,6 @@
             "save": "保存"
           },
           "label": "AI 整理",
-          "noAgent": "没有可运行 AI 整理的智能体，请在下方选择一个",
           "saveFailed": "无法保存 AI 整理设置",
           "title": "整理",
           "recipeDescription": "整理听写文本中的标点、数字和口头更正。"

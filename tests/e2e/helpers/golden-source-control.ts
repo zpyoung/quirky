@@ -220,10 +220,9 @@ export async function openGoldenSourceControl(
       throw new Error('window.__store is not available')
     }
     const state = store.getState()
-    state.setRightSidebarTab('explorer')
+    state.setRightSidebarTab('source-control')
     state.setRightSidebarOpen(true)
   })
-  await page.getByRole('button', { name: /Source Control/ }).click()
   await expect(page.getByRole('textbox', { name: 'Commit message' })).toBeVisible({
     timeout: 10_000
   })

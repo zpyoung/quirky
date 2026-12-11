@@ -6,6 +6,7 @@ import type { DashboardCard, DashboardSpawnAgentArgs } from '../../../../shared/
 import { parseExecutionHostId } from '../../../../shared/execution-host'
 import { isTuiAgent } from '../../../../shared/tui-agent-config'
 import type { TuiAgent } from '../../../../shared/tui-agent'
+import { translate } from '@/i18n/i18n'
 
 export function DashboardAgentLaunchPicker({
   card,
@@ -30,7 +31,10 @@ export function DashboardAgentLaunchPicker({
       agents={getAgentCatalog().filter(({ id }) => available.includes(id))}
       value={{ agent: available[0] ?? null }}
       triggerIcon={<Bot className="size-3.5" />}
-      ariaLabel="New agent in this workspace"
+      ariaLabel={translate(
+        'auto.components.dashboard.popout.DashboardAgentLaunchPicker.915849ae76',
+        'New agent in this workspace'
+      )}
       onValueChange={({ agent, overrides }) => {
         if (isTuiAgent(agent)) {
           onLaunch({

@@ -17,12 +17,19 @@ import { createPanelWatchdog } from './plugin-panel-watchdog'
 import { buildPanelDesignTokenCss, currentPanelColorScheme } from './plugin-panel-design-token-css'
 import { usePluginPanelThemeRevision } from './use-plugin-panel-theme-revision'
 import { usePluginPanels, usePluginPanelsStore } from '@/store/plugin-panels'
+import type { ActivePluginPanel } from '@/store/plugin-panels'
+import type { PluginsApi } from '../../../../preload/api/plugin-host-api'
 import { translate } from '@/i18n/i18n'
 import { Button } from '@/components/ui/button'
 
 type PluginPanelProps = {
   tabKey: string
 }
+
+export type PluginPanelClient = Pick<
+  PluginsApi,
+  'readPanelEntry' | 'panelAction' | 'onChanged' | 'onPanelPush' | 'openLink'
+>
 
 type PluginPanelEntryState =
   | { status: 'loading' }
@@ -47,12 +54,15 @@ function fillPanelShell(html: string): string {
     .replace(PANEL_SHELL_TOKENS_PLACEHOLDER, buildPanelDesignTokenCss())
 }
 
-function PluginPanel({ tabKey }: PluginPanelProps): React.JSX.Element {
-  const panels = usePluginPanels()
+export function PluginPanelSurface({
+  tabKey,
+  panel,
+  client
+}: PluginPanelProps & {
+  panel: ActivePluginPanel | null
+  client: PluginPanelClient | undefined
+}): React.JSX.Element {
   const setPanelHealth = usePluginPanelsStore((state) => state.setPanelHealth)
-  const panel = isPluginPanelTabKey(tabKey)
-    ? (panels.find((entry) => entry.tabKey === tabKey) ?? null)
-    : null
   const [entryState, setEntryState] = useState<PluginPanelEntryState>({ status: 'loading' })
   const [sessionToken, setSessionToken] = useState<string | null>(null)
   const [loadedFrameKey, setLoadedFrameKey] = useState<string | null>(null)
@@ -91,7 +101,8 @@ function PluginPanel({ tabKey }: PluginPanelProps): React.JSX.Element {
     const handler = createPanelBridgeMessageHandler({
       sessionToken,
       getPanelWindow: () => iframeRef.current?.contentWindow ?? null,
-      callPanelAction: callPanelActionViaPreload,
+      callPanelAction: client?.panelAction ?? callPanelActionViaPreload,
+      openLink: client?.openLink,
       isActive: () => active,
       onPong: (pingId) => watchdog.handlePong(pingId)
     })
@@ -100,7 +111,7 @@ function PluginPanel({ tabKey }: PluginPanelProps): React.JSX.Element {
       getPanelWindow: () => iframeRef.current?.contentWindow ?? null,
       isActive: () => active
     })
-    const unsubscribePush = window.api?.plugins?.onPanelPush?.((push) => {
+    const unsubscribePush = client?.onPanelPush?.((push) => {
       if (push.pluginKey === pluginKey) {
         pushSender.push(push)
       }
@@ -111,7 +122,7 @@ function PluginPanel({ tabKey }: PluginPanelProps): React.JSX.Element {
       unsubscribePush?.()
       pushSender.dispose()
     }
-  }, [panelDocument, pluginKey, sessionToken, watchdog])
+  }, [client, panelDocument, pluginKey, sessionToken, watchdog])
 
   useEffect(() => {
     if (!panelFrameKey || loadedFrameKey !== panelFrameKey) {
@@ -133,8 +144,7 @@ function PluginPanel({ tabKey }: PluginPanelProps): React.JSX.Element {
     setLoadedFrameKey(null)
     setEntryState({ status: 'loading' })
     setSessionToken(null)
-    const pluginsApi = window.api?.plugins
-    if (!pluginsApi) {
+    if (!client) {
       setPanelHealth(tabKey, 'error')
       setEntryState({ status: 'error' })
       return
@@ -142,7 +152,7 @@ function PluginPanel({ tabKey }: PluginPanelProps): React.JSX.Element {
     let loadGeneration = 0
     const load = (): void => {
       const generation = ++loadGeneration
-      pluginsApi
+      client
         .readPanelEntry({ pluginKey, panelId })
         .then((entry) => {
           if (cancelled || generation !== loadGeneration) {
@@ -180,13 +190,13 @@ function PluginPanel({ tabKey }: PluginPanelProps): React.JSX.Element {
         })
     }
     load()
-    const unsubscribe = pluginsApi.onChanged ? pluginsApi.onChanged(load) : null
+    const unsubscribe = client.onChanged?.(load)
     return () => {
       cancelled = true
       loadGeneration += 1
       unsubscribe?.()
     }
-  }, [panelId, pluginKey, reloads, setPanelHealth, tabKey])
+  }, [client, panelId, pluginKey, reloads, setPanelHealth, tabKey])
 
   // Persisted plugin tabs can outlive their plugin (uninstalled/disabled);
   // render a graceful empty state instead of a broken frame.
@@ -247,4 +257,12 @@ function PluginPanel({ tabKey }: PluginPanelProps): React.JSX.Element {
   )
 }
 
-export default PluginPanel
+export default function PluginPanel({ tabKey }: PluginPanelProps): React.JSX.Element {
+  const panels = usePluginPanels()
+  const panel = isPluginPanelTabKey(tabKey)
+    ? (panels.find((entry) => entry.tabKey === tabKey) ?? null)
+    : null
+  return (
+    <PluginPanelSurface key={tabKey} tabKey={tabKey} panel={panel} client={window.api?.plugins} />
+  )
+}

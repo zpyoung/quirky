@@ -3,18 +3,17 @@ import { CLIPBOARD_TEXT_TOO_LARGE_ERROR } from '../../shared/clipboard-text'
 import type { TerminalClipboardPayload } from '../../shared/terminal-clipboard-payload'
 import { TERMINAL_INPUT_MAX_BYTES } from '../../shared/terminal-input'
 import { readClipboardCopiedFilePaths } from './clipboard-copied-file-paths'
-import { captureClipboardFormats, type ClipboardFormatSnapshot } from './clipboard-formats'
-import { readClipboardImageSource, type ClipboardImageSource } from './clipboard-image-source'
+import { createClipboardFormatSnapshot, type ClipboardFormatSnapshot } from './clipboard-formats'
+import { hasClipboardImage } from './clipboard-image-source'
 
 export async function captureTerminalClipboard(): Promise<
   | Exclude<TerminalClipboardPayload, { kind: 'image' }>
   | {
       kind: 'image'
       reader: ClipboardFormatSnapshot
-      source: ClipboardImageSource
     }
 > {
-  const reader = await captureClipboardFormats()
+  const reader = createClipboardFormatSnapshot()
   const [bytes, paths] = await Promise.all([
     reader.readBuffer('text/plain', (size) => {
       if (size > TERMINAL_INPUT_MAX_BYTES) {
@@ -30,9 +29,8 @@ export async function captureTerminalClipboard(): Promise<
       : { kind: 'text', text }
   }
   // A screenshot may have an unlabelled file URL beside its pixels. Prefer its actual image.
-  const source = await readClipboardImageSource(reader)
-  if (source) {
-    return { kind: 'image', reader, source }
+  if (await hasClipboardImage(reader)) {
+    return { kind: 'image', reader }
   }
   return paths.length > 0 ? { kind: 'files', paths } : { kind: 'empty' }
 }

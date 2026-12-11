@@ -44,16 +44,7 @@ const PACKAGED_RUNTIME_PACKAGE_ROOTS = [
 // Why macOS only: serve-sim drives the iOS Simulator, and its native addon is a Mach-O that
 // Windows signing rejects as a PE file.
 const DARWIN_PACKAGED_RUNTIME_PACKAGE_ROOTS = ['serve-sim']
-/** The compiled binary each workspace Windows addon loads, relative to its package. */
-const WORKSPACE_WINDOWS_ADDON_BINARIES = [
-  ['@quirky/windows-registry', 'build/Release/quirky_windows_registry.node'],
-  ['@quirky/windows-security', 'build/Release/quirky_windows_security.node']
-]
-const WINDOWS_PACKAGED_RUNTIME_PACKAGE_ROOTS = [
-  '@vscode/windows-process-tree',
-  '@quirky/windows-registry',
-  '@quirky/windows-security'
-]
+const WINDOWS_PACKAGED_RUNTIME_PACKAGE_ROOTS = ['@vscode/windows-process-tree']
 
 const NODE_PTY_PREBUILD_PREFIX_BY_PLATFORM = {
   darwin: 'darwin-',
@@ -605,22 +596,9 @@ function assertPackagedNativeVariantsInstalled(electronPlatformName, electronArc
     }
   }
 
-  // Why one package: @vscode/windows-process-tree is the only os: win32 npm addon;
-  // the @quirky/windows-* addons are workspace links present on every host, so their presence proves nothing.
-  const missingWindowsAddons = []
-  if (electronPlatformName === 'win32' && !isInstalled('@vscode/windows-process-tree')) {
-    missingWindowsAddons.push('@vscode/windows-process-tree')
-  }
-  // Why the binary, not the package: the link exists everywhere, and a missing or foreign-arch
-  // .node would otherwise surface only at runtime (secure files unrestricted, quirkyd refusing to start).
-  if (electronPlatformName === 'win32') {
-    for (const [name, binary] of WORKSPACE_WINDOWS_ADDON_BINARIES) {
-      const addon = join(nodeModulesDir, name, binary)
-      if (!existsSync(addon) || readPeMachine(addon) !== PE_MACHINE[architecture]) {
-        missingWindowsAddons.push(`${name} (${binary} for ${architecture})`)
-      }
-    }
-  }
+  const missingWindowsAddons = WINDOWS_PACKAGED_RUNTIME_PACKAGE_ROOTS.filter(
+    (name) => electronPlatformName === 'win32' && !isInstalled(name)
+  )
 
   if (missing.length === 0 && missingWindowsAddons.length === 0) {
     return

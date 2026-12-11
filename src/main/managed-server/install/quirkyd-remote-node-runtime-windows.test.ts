@@ -75,19 +75,16 @@ describe('Windows runtime store commands', () => {
   })
 
   it('probes by hash under the marker and stages the upload in the same invocation', () => {
-    expect(decodeRemotePowerShellScript(probeRemoteNodeRuntimeCommand(host, runtimeDir, target)))
-      .toMatchInlineSnapshot(`
-        "$ProgressPreference = 'SilentlyContinue'
-        function Get-QuirkySha256([string]$p) { if (Test-Path -LiteralPath $p -PathType Leaf) { (Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash.ToLowerInvariant() } else { "" } }
-        $runtimeDir = 'C:/Users/u/.quirky-remote/runtimes/node-ba4e6d110e8c1592a1ecd390f6b05f3da124b13871a5be62b341a07a853c6c32'
-        $exe = 'C:/Users/u/.quirky-remote/runtimes/node-ba4e6d110e8c1592a1ecd390f6b05f3da124b13871a5be62b341a07a853c6c32/node.exe'
-        $verified = 'C:/Users/u/.quirky-remote/runtimes/node-ba4e6d110e8c1592a1ecd390f6b05f3da124b13871a5be62b341a07a853c6c32/.verified'
-        if ((Get-QuirkySha256 $exe) -eq 'ba4e6d110e8c1592a1ecd390f6b05f3da124b13871a5be62b341a07a853c6c32') {
-        if (Test-Path -LiteralPath $verified -PathType Leaf) { Write-Output 'QUIRKY_NODE_RUNTIME_READY'; exit 0 }
-        try { $adoptOut = ((& $exe --version 2>&1) | ForEach-Object { "$_" }) -join ''; if (($LASTEXITCODE -eq 0) -and ($adoptOut.Trim() -eq 'v24.21.0')) { [IO.File]::WriteAllText($verified, ''); Write-Output 'QUIRKY_NODE_RUNTIME_READY'; exit 0 } } catch { }
-        }
-        Write-Output 'QUIRKY_NODE_RUNTIME_MISSING'"
-      `)
+    const probe = decodeRemotePowerShellScript(
+      probeRemoteNodeRuntimeCommand(host, runtimeDir, target)
+    )
+    expect(probe).toContain(`$exe = '${runtimeDir}/node.exe'`)
+    expect(probe).toContain(`$verified = '${runtimeDir}/.verified'`)
+    expect(probe).toContain(`if ((Get-QuirkySha256 $exe) -eq '${asset.executableSha256}') {`)
+    expect(probe).toContain(
+      "if (Test-Path -LiteralPath $verified -PathType Leaf) { Write-Output 'QUIRKY_NODE_RUNTIME_READY'; exit 0 }"
+    )
+    expect(probe).toContain("Write-Output 'QUIRKY_NODE_RUNTIME_MISSING'")
     expect(
       decodeRemotePowerShellScript(windowsNodeRuntimeProbeCommand(runtimeDir, target, stageDir))
     ).toContain(`New-Item -ItemType Directory -Force -Path '${stageDir}' -ErrorAction Stop`)

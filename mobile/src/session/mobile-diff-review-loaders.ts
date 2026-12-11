@@ -40,6 +40,7 @@ type BranchCompareLoadResult = {
 }
 
 type DiffLoadInput = {
+  legacyTextPreview?: true
   client: RpcClient
   worktreeId: string
   item: MobileDiffReviewQueueItem
@@ -193,7 +194,7 @@ export async function loadMobileDiffReviewDiff(input: DiffLoadInput): Promise<Re
     ? await requestCommitFileDiff(client, worktreeId, item, item.commit)
     : item.scope === 'branch'
       ? await requestBranchFileDiff(client, worktreeId, item, branchCompare)
-      : await requestWorktreeFileDiff(client, worktreeId, item)
+      : await requestWorktreeFileDiff(client, worktreeId, item, input.legacyTextPreview)
   if (input.signal?.aborted) {
     return { kind: 'idle' }
   }
@@ -234,6 +235,7 @@ export async function loadMobileDiffReviewDiff(input: DiffLoadInput): Promise<Re
     itemKey: item.key,
     lines: highlightMobileDiffLines(diff.lines, language),
     hunks: buildMobileDiffHunks(diff.lines),
+    ...(result.legacyEncoding ? { legacyEncoding: result.legacyEncoding } : {}),
     truncated: diff.truncated
   }
 }
@@ -241,12 +243,14 @@ export async function loadMobileDiffReviewDiff(input: DiffLoadInput): Promise<Re
 async function requestWorktreeFileDiff(
   client: RpcClient,
   worktreeId: string,
-  item: MobileDiffReviewQueueItem
+  item: MobileDiffReviewQueueItem,
+  legacyTextPreview?: true
 ): Promise<PendingFileDiff> {
   const reply = await reviewFileDiffRead.request(client, {
     worktree: `id:${worktreeId}`,
     filePath: item.filePath,
     ...(item.oldPath ? { oldPath: item.oldPath } : {}),
+    ...(legacyTextPreview ? { legacyTextPreview } : {}),
     staged: item.scope === 'staged'
   })
   return { reply, interpret: (settled) => reviewFileDiffRead.interpret(settled) }

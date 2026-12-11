@@ -17,7 +17,7 @@ describe('task page checks pill', () => {
     }
 
     expect(getChecksLabel(item)).toBe('1/2 passed')
-    expect(getChecksPillTone(item)).toContain('emerald')
+    expect(getChecksPillTone(item)).toContain('text-status-success-foreground')
   })
 
   it('only says unresolved when nothing passed, failed or is running', () => {

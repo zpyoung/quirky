@@ -9,6 +9,7 @@ import { translate } from '@/i18n/i18n'
 import type { MentionOption } from '../page-types'
 import { MentionTextarea } from '../mentions/textarea'
 import { ReviewLoading } from '../presentation/review-loading'
+import type { GitHubAttachmentImageUrls } from '../../../../../shared/github/attachment-images'
 
 export function ConversationDescription({
   authorLabel,
@@ -20,6 +21,7 @@ export function ConversationDescription({
   bodySaving,
   bodyChanged,
   body,
+  attachmentImageUrls,
   resolvedBodyDraft,
   bodyTextareaRef,
   mentionOptions,
@@ -38,6 +40,7 @@ export function ConversationDescription({
   bodySaving: boolean
   bodyChanged: boolean
   body: string
+  attachmentImageUrls?: GitHubAttachmentImageUrls
   resolvedBodyDraft: string
   bodyTextareaRef: React.RefObject<HTMLTextAreaElement | null>
   mentionOptions: MentionOption[]
@@ -136,6 +139,7 @@ export function ConversationDescription({
         ) : body.trim() ? (
           <CommentMarkdown
             content={body}
+            attachmentImageUrls={attachmentImageUrls}
             variant="document"
             githubRepo={markdownGitHubRepo}
             className="min-w-0 max-w-full overflow-hidden break-words text-[14px] leading-relaxed [&_a]:break-all [&_code]:break-words [&_pre]:max-w-full"

@@ -2,6 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { create } from 'zustand'
 import type { AppState } from '../types'
 import type { DiffComment } from '../../../../shared/diff-comment-types'
+import {
+  applyDiffCommentChanges,
+  type DiffCommentChanges
+} from '../../../../shared/diff-comment-changes'
 import type { FolderWorkspace } from '../../../../shared/folder-workspace-types'
 import type { ProjectGroup } from '../../../../shared/project-group-types'
 import { folderWorkspaceKey } from '../../../../shared/workspace-scope'
@@ -104,13 +108,34 @@ beforeEach(() => {
 })
 
 describe('folder workspace diff comments', () => {
-  it('adds and persists a review note', async () => {
+  it('adds a review note without replacing a note written since the folder was loaded', async () => {
     const store = createTestStore()
     const folderWorkspace = seedLocalFolderWorkspace(store)
-    folderWorkspacesUpdate.mockImplementation(async ({ updates }) => ({
-      ...folderWorkspace,
-      ...updates
-    }))
+    const otherNote: DiffComment = {
+      id: 'phone-note',
+      worktreeId: folderWorkspaceKey(folderWorkspace.id),
+      filePath: 'README.md',
+      lineNumber: 2,
+      body: 'phone note',
+      side: 'modified',
+      createdAt: 1
+    }
+    let persist = { ...folderWorkspace, diffComments: [otherNote] }
+    folderWorkspacesUpdate.mockImplementation(
+      async ({
+        updates
+      }: {
+        updates: { diffCommentChanges?: DiffCommentChanges; diffComments?: DiffComment[] }
+      }) => {
+        persist = {
+          ...persist,
+          diffComments: updates.diffCommentChanges
+            ? applyDiffCommentChanges(persist.diffComments, updates.diffCommentChanges)
+            : (updates.diffComments ?? persist.diffComments)
+        }
+        return persist
+      }
+    )
 
     const saved = await store.getState().addDiffComment({
       worktreeId: folderWorkspaceKey(folderWorkspace.id),
@@ -125,10 +150,10 @@ describe('folder workspace diff comments', () => {
     expect(store.getState().getDiffComments(folderWorkspaceKey(folderWorkspace.id))).toEqual([
       expect.objectContaining({ body: 'folder note' })
     ])
-    expect(folderWorkspacesUpdate).toHaveBeenCalledWith({
-      folderWorkspaceId: folderWorkspace.id,
-      updates: { diffComments: [expect.objectContaining({ body: 'folder note' })] }
-    })
+    expect(persist.diffComments).toEqual([
+      otherNote,
+      expect.objectContaining({ body: 'folder note' })
+    ])
   })
 
   it('preserves a second note while the first write is in flight', async () => {
@@ -172,10 +197,10 @@ describe('folder workspace diff comments', () => {
     expect(folderWorkspacesUpdate).toHaveBeenLastCalledWith({
       folderWorkspaceId: folderWorkspace.id,
       updates: {
-        diffComments: [
-          expect.objectContaining({ body: 'first note' }),
-          expect.objectContaining({ body: 'second note' })
-        ]
+        diffCommentChanges: {
+          upsert: [expect.objectContaining({ body: 'second note' })],
+          remove: []
+        }
       }
     })
   })
@@ -206,6 +231,7 @@ describe('folder workspace diff comments', () => {
       id: 'rpc-folder-update',
       ok: true,
       result: {
+        diffCommentChangesApplied: true,
         folderWorkspace: {
           ...runtimeWorkspace,
           ...(
@@ -249,7 +275,10 @@ describe('folder workspace diff comments', () => {
           method: 'folderWorkspace.update',
           params: expect.objectContaining({
             updates: {
-              diffComments: [expect.objectContaining({ body: 'runtime note' })]
+              diffCommentChanges: {
+                upsert: [expect.objectContaining({ body: 'runtime note' })],
+                remove: []
+              }
             }
           })
         })
@@ -268,6 +297,45 @@ describe('folder workspace diff comments', () => {
     store.setState({ activeWorkspaceExecutionHostId: 'runtime:env-owner' })
     expect(store.getState().getDiffComments(workspaceKey)).toEqual([
       expect.objectContaining({ body: 'runtime note' })
+    ])
+  })
+
+  it('merges the delta into the current folder notes returned by a legacy host', async () => {
+    const store = createTestStore()
+    const workspace = makeFolderWorkspace({ executionHostId: 'runtime:env-owner' })
+    const key = folderWorkspaceKey(workspace.id)
+    store.setState({
+      activeWorktreeId: key,
+      activeWorkspaceExecutionHostId: 'runtime:env-owner',
+      folderWorkspaces: [workspace]
+    })
+    const remoteNote: DiffComment = {
+      id: 'remote-note',
+      worktreeId: key,
+      filePath: 'README.md',
+      body: 'from another device',
+      lineNumber: 1,
+      side: 'modified',
+      createdAt: 1
+    }
+    let persisted = [remoteNote]
+    runtimeEnvironmentCall.mockImplementation(
+      async (request: { params: { updates: { diffComments?: DiffComment[] } } }) => {
+        persisted = request.params.updates.diffComments ?? persisted
+        return {
+          id: 'rpc-folder-update',
+          ok: true,
+          result: { folderWorkspace: { ...workspace, diffComments: persisted } },
+          _meta: { runtimeId: 'remote-runtime' }
+        }
+      }
+    )
+
+    const saved = await addNote(store, key, 'new note')
+
+    expect(persisted).toEqual([
+      remoteNote,
+      expect.objectContaining({ id: saved?.id, body: 'new note' })
     ])
   })
 })
@@ -323,29 +391,27 @@ describe('folder workspace diff comment rollback convergence', () => {
     expect(store.getState().getDiffComments(key)).toEqual([])
   })
 
-  it('keeps a durably saved note when a coalesced write succeeds before a later failure', async () => {
+  it('persists two coalesced notes without publishing the same edits again', async () => {
     const store = createTestStore()
     const folderWorkspace = seedLocalFolderWorkspace(store)
     const key = folderWorkspaceKey(folderWorkspace.id)
-    folderWorkspacesUpdate.mockImplementation(async ({ updates }) => {
-      if (folderWorkspacesUpdate.mock.calls.length > 1) {
-        throw new Error('disk full')
-      }
-      return { ...folderWorkspace, ...updates }
-    })
+    folderWorkspacesUpdate.mockImplementation(async () => folderWorkspace)
 
     // Why: both mutations land before the first write dequeues, so write 1 coalesces and persists [A,B].
     const addA = addNote(store, key, 'note A', 1)
     const addB = addNote(store, key, 'note B', 2)
 
     await Promise.all([addA, addB])
-    expect(folderWorkspacesUpdate).toHaveBeenNthCalledWith(1, {
+    expect(folderWorkspacesUpdate).toHaveBeenCalledExactlyOnceWith({
       folderWorkspaceId: folderWorkspace.id,
       updates: {
-        diffComments: [
-          expect.objectContaining({ body: 'note A' }),
-          expect.objectContaining({ body: 'note B' })
-        ]
+        diffCommentChanges: {
+          upsert: [
+            expect.objectContaining({ body: 'note A' }),
+            expect.objectContaining({ body: 'note B' })
+          ],
+          remove: []
+        }
       }
     })
     expect(bodies(store, key)).toEqual(['note A', 'note B'])
@@ -393,7 +459,12 @@ describe('folder workspace diff comment rollback convergence', () => {
     expect(bodies(store, key)).toEqual(['C'])
     expect(folderWorkspacesUpdate).toHaveBeenLastCalledWith({
       folderWorkspaceId: folderWorkspace.id,
-      updates: { diffComments: [expect.objectContaining({ body: 'C' })] }
+      updates: {
+        diffCommentChanges: {
+          upsert: [expect.objectContaining({ body: 'C' })],
+          remove: [expect.any(String), expect.any(String)]
+        }
+      }
     })
   })
 
@@ -506,7 +577,7 @@ describe('folder workspace diff comment rollback convergence', () => {
       return { ...folderWorkspace, ...updates }
     })
 
-    // Why: no await, so the replacement + E land before A dequeues — A's payload already carries `hydrated`.
+    // The hydrated note becomes the new baseline before the queued write drains.
     const addA = addNote(store, key, 'note A', 1)
     const hydrated = [
       {
@@ -523,12 +594,16 @@ describe('folder workspace diff comment rollback convergence', () => {
     const addE = addNote(store, key, 'note E', 2)
 
     await Promise.all([addA, addE])
-    // Why: write #1 put ['hydrated', 'note E'] on disk, so E's failure must not roll back past it.
     expect(bodies(store, key)).toEqual(['hydrated', 'note E'])
-    expect(folderWorkspacesUpdate.mock.calls[0][0].updates.diffComments).toEqual([
-      expect.objectContaining({ body: 'hydrated' }),
-      expect.objectContaining({ body: 'note E' })
-    ])
+    expect(folderWorkspacesUpdate).toHaveBeenCalledExactlyOnceWith({
+      folderWorkspaceId: folderWorkspace.id,
+      updates: {
+        diffCommentChanges: {
+          upsert: [expect.objectContaining({ body: 'note E' })],
+          remove: []
+        }
+      }
+    })
   })
 
   it('rolls back when the write throws before reaching persist', async () => {
@@ -573,7 +648,6 @@ describe('folder workspace diff comment rollback convergence', () => {
     const store = createTestStore()
     const folderWorkspace = seedLocalFolderWorkspace(store)
     const key = folderWorkspaceKey(folderWorkspace.id)
-    // Why: pins today's contract for the missing-diffComments throw; STA-4062 owns read-back.
     folderWorkspacesUpdate.mockImplementation(async () => ({}))
 
     await expect(addNote(store, key, 'note A', 1)).resolves.toBeNull()
@@ -653,6 +727,7 @@ describe('folder workspace diff comment rollback convergence', () => {
       id: 'rpc-folder-update',
       ok: true,
       result: {
+        diffCommentChangesApplied: true,
         folderWorkspace: {
           ...runtimeWorkspace,
           ...(

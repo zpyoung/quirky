@@ -46,6 +46,7 @@ export function useTaskPageLinearContextStatePrelude(model: TaskPageLinearViewSt
   const lastLinearRequestRef = useRef<{
     nonce: number
     signature: string
+    owner?: string
   } | null>(null)
   const landingLinearRefreshKeysRef = useRef<ReadonlySet<string>>(new Set())
   const linearContextResumeAttemptedRef = useRef(false)

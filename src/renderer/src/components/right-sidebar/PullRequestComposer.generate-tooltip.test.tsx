@@ -10,6 +10,10 @@ import type { HostedReviewStackParent } from './useHostedReviewStackParent'
 import { resolveDropdownItems } from './source-control-dropdown-items'
 import { resolvePrimaryAction } from './source-control-primary-action'
 
+vi.mock('@/components/github/GitHubMarkdownComposer', () => ({
+  GitHubMarkdownComposer: () => null
+}))
+
 type RenderPullRequestComposerOptions = {
   aiGenerationEnabled?: boolean
   generating?: boolean

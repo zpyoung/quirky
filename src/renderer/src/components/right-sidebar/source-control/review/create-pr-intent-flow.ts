@@ -138,9 +138,10 @@ export function resolveCreatePrIntentReviewBase({
   // to the repo default. Using it keeps the one-click path consistent with the
   // composer instead of submitting a base the remote cannot resolve. Fall back to
   // the compare base only when eligibility supplied no default.
-  return normalizeHostedReviewBaseRef(
-    eligibilityDefaultBaseRef?.trim() || currentBaseRef?.trim() || composerBaseRef?.trim() || ''
-  )
+  const ref = eligibilityDefaultBaseRef?.trim() || currentBaseRef?.trim()
+  return ref
+    ? normalizeHostedReviewBaseRef(ref)
+    : normalizeHostedReviewHeadRef(composerBaseRef ?? '')
 }
 
 export function resolveCreatePrIntentRemoteStep({

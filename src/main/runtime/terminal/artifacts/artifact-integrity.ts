@@ -25,11 +25,21 @@ export async function readFileHandleBufferBounded(
   return buffer.subarray(0, bytesRead)
 }
 
-/** Pin all returnable bytes; size-rejected files need no digest. */
-export async function localTerminalArtifactFingerprint(
+export const TERMINAL_ARTIFACT_BLOCK_BYTES = 64 * 1024
+
+export type LocalTerminalArtifactFingerprint = Pick<
+  TerminalFileGrant,
+  'contentDigest' | 'contentBlocks'
+> & {
+  byteLength: number
+  binary?: boolean
+}
+
+/** Pin all returnable bytes, with block digests for pages that need only part of the file. */
+export async function localTerminalArtifactContentIntegrity(
   handle: FileHandle,
   size: number
-): Promise<{ contentDigest: string | null; byteLength: number; binary?: boolean }> {
+): Promise<LocalTerminalArtifactFingerprint> {
   if (size > LOCAL_PREVIEWABLE_BINARY_MAX_BYTES) {
     return { contentDigest: null, byteLength: size }
   }
@@ -38,11 +48,22 @@ export async function localTerminalArtifactFingerprint(
     handle,
     size === 0 ? LOCAL_PREVIEWABLE_BINARY_MAX_BYTES + 1 : size + 1
   )
-  return {
+  const fingerprint: LocalTerminalArtifactFingerprint = {
     contentDigest: terminalArtifactContentDigest(buffer),
     byteLength: buffer.byteLength,
     binary: isBinaryBuffer(buffer)
   }
+  if (size !== buffer.byteLength || size <= TERMINAL_ARTIFACT_BLOCK_BYTES) {
+    return fingerprint
+  }
+  const contentBlocks: string[] = []
+  for (let offset = 0; offset < size; offset += TERMINAL_ARTIFACT_BLOCK_BYTES) {
+    contentBlocks.push(
+      terminalArtifactContentDigest(buffer.subarray(offset, offset + TERMINAL_ARTIFACT_BLOCK_BYTES))
+    )
+  }
+  fingerprint.contentBlocks = contentBlocks
+  return fingerprint
 }
 
 export function terminalArtifactContentDigest(buffer: Buffer): string {

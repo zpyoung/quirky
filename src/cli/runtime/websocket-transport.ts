@@ -1,5 +1,8 @@
 import type { PairedRuntimeConnection } from '../../shared/paired-runtime-connection'
-import type { RemoteRuntimeRequestEnvelope } from '../../shared/remote-runtime-memory-limits'
+import type {
+  RemoteRuntimePublicRequestFields,
+  RemoteRuntimeRequestEnvelope
+} from '../../shared/remote-runtime-memory-limits'
 import { RemoteRuntimeClientError } from '../../shared/remote-runtime-client-error'
 import {
   sendRemoteRuntimeRequest,
@@ -121,6 +124,7 @@ export type WebSocketStreamOptions = {
   timeoutMs?: number
   /** Aborting stops the stream cleanly: the promise resolves and no further frame is delivered. */
   signal?: AbortSignal
+  publicRequest?: RemoteRuntimePublicRequestFields
 }
 
 function isEndFrameResult(result: unknown): boolean {
@@ -215,7 +219,11 @@ export async function streamWebSocketRequest(
             )
           )
       },
-      { signal, clientCapabilities: CLI_REMOTE_CLIENT_CAPABILITIES }
+      {
+        signal,
+        clientCapabilities: CLI_REMOTE_CLIENT_CAPABILITIES,
+        publicRequest: options.publicRequest
+      }
     ).then(
       (opened) => {
         subscription = opened

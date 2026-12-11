@@ -15,6 +15,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host'
 import type { AiVaultSavedSessionRef } from '../../shared/rpc-contract/ai-vault-params'
 import { listAiVaultSessions } from './cached-session-list'
 import { copyStructuredChatConversation } from './structured-chat-conversation-copy'
+import { databaseHistorySource, exportDatabaseHistoryTranscript } from './database-history-handoff'
 
 async function resolveSavedSession(
   source: z.infer<typeof AiVaultSavedSessionRef>,
@@ -43,11 +44,21 @@ export async function prepareSavedSessionHandoff(
   signal?: AbortSignal
 ): Promise<{ focused: string; full?: string }> {
   const session = await resolveSavedSession(source, signal)
-  const file =
-    session.agent === 'opencode' || session.agent === 'opencode2'
-      ? null
-      : await stat(session.filePath).catch(() => null)
-  const path = file?.isFile() && file.size > 0 ? session.filePath : null
+  const database = databaseHistorySource(session)
+  let snapshot: string | null = null
+  if (database) {
+    try {
+      snapshot = await exportDatabaseHistoryTranscript(database, signal)
+    } catch {
+      // A provider or oversized transcript that cannot be exported still has its focused preview.
+      signal?.throwIfAborted()
+    }
+  }
+  // A database row may have no exporter on this host. Never treat its store as a transcript file.
+  const databasePath = /\.(?:db|sqlite3?)(?:-(?:shm|wal)|#.*)?$/i.test(session.filePath)
+  const file = database || databasePath ? null : await stat(session.filePath).catch(() => null)
+  const original = file?.isFile() && file.size > 0 ? session.filePath : null
+  const path = snapshot ?? original
   const recent = path
     ? null
     : session.previewMessages
@@ -72,6 +83,7 @@ export async function prepareSavedSessionHandoff(
       mode: 'focused',
       transcriptPath: path,
       capturedTranscript: recent,
+      exportedSnapshot: snapshot !== null,
       captureLabel: 'saved conversation preview'
     })
   )
@@ -82,6 +94,7 @@ export async function prepareSavedSessionHandoff(
           mode: 'full',
           transcriptPath: path,
           capturedTranscript: null,
+          exportedSnapshot: snapshot !== null,
           captureLabel: 'saved conversation preview'
         })
       )

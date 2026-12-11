@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
-import { Linking, Text, View } from 'react-native'
-import { useNavigation, useNavigationContainerRef, useRouter } from 'expo-router'
+import { useCallback, useEffect, useState } from 'react'
+import { AppState, Linking, Text, View } from 'react-native'
+import { useFocusEffect, useNavigation, useNavigationContainerRef, useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import {
   QuirkyMobileWebShellView,
@@ -39,9 +39,11 @@ import { nativeStackReturn } from './native-stack-return'
 import { usePageLocationOnFold } from './page-location-on-fold'
 import { useResponsiveLayout } from '../layout/responsive-layout'
 import {
+  hostToolOpenParamsSchema,
   linkOpenParamsSchema,
   storageReadParamsSchema,
-  type BridgeNativeVerb
+  type BridgeNativeVerb,
+  type MobileHostTool
 } from './bridge/bridge-native-verbs'
 import { BRIDGE_DEVICE_ROW_VERB, deviceRowParamsSchema } from './bridge/bridge-device-row'
 import { processDeviceStore } from '../device-store/device-store'
@@ -51,6 +53,7 @@ import { pageSafeAreaInsets, usePublishedSafeAreaInsets } from './page-safe-area
 import { ShellStateScreen } from './ShellStateScreen'
 import { hostProfileUnreadableLine, pageFaultLine } from './shell-lifecycle-log'
 import { recordShellLifecycleLine } from './shell-lifecycle-line-recorder'
+import { LazyMobileHostToolSheet } from './LazyMobileHostToolSheet'
 
 /** Says what happened and what is on screen because of it, and claims nothing else: the shell does
  *  not schedule a second attempt, so this must not promise one. */
@@ -105,8 +108,8 @@ export type MobileWebShellScreenProps = {
  * The hybrid shell route's screen: one generation, rendered by the native view, or the plain state
  * that says why it is not.
  *
- * The native view is keyed on the session id, so a remount the reducer asks for is a new key and a
- * rebuilt WebView with every fence reinstalled — the view has no reload of its own by design.
+ * A new session id remounts the native view and gives the screen a different document; a matching
+ * detached spare already has the isolation fences that a cold mount would install.
  */
 export function MobileWebShellScreen({
   hostId,
@@ -152,6 +155,7 @@ export function MobileWebShellScreen({
   // Which mount the notice was dismissed on, not whether it was: a later refusal opens its own
   // generation under a new session id, so it is not silenced by a tap on the one before it.
   const [noticeDismissedFor, setNoticeDismissedFor] = useState<string | null>(null)
+  const [hostTool, setHostTool] = useState<{ sessionId: string; tool: MobileHostTool } | null>(null)
   const noticeShown =
     updateNotice !== null && state.kind === 'ready' && noticeDismissedFor !== state.sessionId
   // The page cannot see the IME for itself: edge-to-edge makes `adjustResize` inert and the view's
@@ -200,6 +204,13 @@ export function MobileWebShellScreen({
     }
     if (verb === 'native.file.handoff') {
       return serveFileHandoff(params)
+    }
+    if (verb === 'native.host.tool') {
+      if (state.kind !== 'ready') {
+        return Promise.reject(new Error('The phone shell is not ready.'))
+      }
+      setHostTool({ sessionId: state.sessionId, tool: hostToolOpenParamsSchema.parse(params).tool })
+      return Promise.resolve({ opened: true })
     }
     return serveDeviceVerb(verb, params)
   }
@@ -322,6 +333,14 @@ export function MobileWebShellScreen({
     onBinaryFramesDropped: reportDroppedBinaryFrames
   })
   useAppLeavesForeground(bridge.sendAppInactive)
+  const prewarmNextPage = bridge.prewarmNextPage
+  useFocusEffect(
+    useCallback(() => {
+      if (pageFrame === 'painted' && AppState.currentState === 'active') {
+        prewarmNextPage()
+      }
+    }, [pageFrame, prewarmNextPage])
+  )
 
   // A route that moved under a screen that stayed mounted: the session route keeps `paneKey` out
   // of its key so a notification tap for another pane is a tab switch rather than a page reload,
@@ -436,6 +455,13 @@ export function MobileWebShellScreen({
           }
         }}
       />
+      {hostTool?.sessionId === state.sessionId ? (
+        <LazyMobileHostToolSheet
+          hostId={hostId}
+          tool={hostTool.tool}
+          dismiss={() => setHostTool(null)}
+        />
+      ) : null}
       <ShellPageCover label={SHELL_OPENING_LABEL} visible={pageFrame === 'unpainted'} />
       <DevFacts state={state} droppedBinaryFrames={droppedBinaryFrames} />
     </View>

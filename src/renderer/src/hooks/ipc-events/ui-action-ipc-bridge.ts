@@ -109,7 +109,16 @@ export function registerUiActionIpcBridge(unsubs: (() => void)[]): void {
           ...(hostId ? { hostId } : {}),
           ...(probeOnly ? { probeOnly } : {})
         })
-        reply({ requestId, ...result })
+        const { tab, ...outcome } = result
+        if (outcome.claimed && tab && typeof tab !== 'string') {
+          void tab.then((tabId) => reply({ requestId, ...outcome, ...(tabId ? { tabId } : {}) }))
+          return
+        }
+        reply({
+          requestId,
+          ...outcome,
+          ...(outcome.claimed && typeof tab === 'string' ? { tabId: tab } : {})
+        })
       })
     )
   }

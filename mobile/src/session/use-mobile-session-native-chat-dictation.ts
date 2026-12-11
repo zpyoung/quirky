@@ -23,7 +23,7 @@ import { useMobileDictationLeaveHold } from '../dictation/mobile-dictation-leave
 import {
   dictationFailureMessage,
   isDictationSetupRequiredError
-} from '../dictation/mobile-dictation-setup'
+} from '../dictation/mobile-dictation-errors'
 import { mobileDictationShownOnScreen } from '../dictation/mobile-dictation-shown'
 import { insertDictationText } from '../dictation/mobile-dictation-text-insertion'
 import { nativeChatDictationCopy } from '../dictation/mobile-session-native-chat-dictation-copy'
@@ -387,7 +387,8 @@ export function useMobileSessionNativeChatDictation(
       worktreeId,
       worktreeName,
       executionHost,
-      activeSessionTab
+      activeSessionTab,
+      client
     })
 
     void startHost({

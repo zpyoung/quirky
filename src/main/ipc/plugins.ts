@@ -1,7 +1,6 @@
 import { ipcMain } from 'electron'
 import { z } from 'zod'
 import type { Store } from '../persistence'
-import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import type {
   PluginPanelActionOutcome,
   PluginPanelEntry
@@ -105,15 +104,8 @@ function rendererPanelOwner(webContentsId: number): string {
 export function registerPluginHandlers(
   store: Store,
   pluginService: PluginService,
-  runtime: QuirkyRuntimeService | null,
   marketplaceServices?: PluginMarketplaceHandlerServices
 ): void {
-  // The runtime IS the delegate: the structural PluginRuntimeDelegate type
-  // keeps the facade electron-free while main binds the real service.
-  if (runtime) {
-    pluginService.setRuntimeDelegate(runtime)
-  }
-
   setPluginConsentSnapshotReader(() =>
     normalizePluginConsentSnapshots(store.getSettings().pluginConsentSnapshots)
   )

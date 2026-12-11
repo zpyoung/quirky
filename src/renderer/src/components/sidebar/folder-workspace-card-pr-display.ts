@@ -22,8 +22,9 @@ type FolderWorkspaceCardPrDisplayArgs = {
 const REVIEW_STATUS_PRIORITY: Record<NonNullable<WorktreeCardPrDisplay['status']>, number> = {
   failure: 0,
   pending: 1,
-  success: 2,
-  neutral: 3
+  cancelled: 2,
+  success: 3,
+  neutral: 4
 }
 
 export function getFolderWorkspaceCardPrDisplay({
@@ -106,8 +107,7 @@ function parentPrChecksRowToCardDisplay(row: ParentPrChecksRow): WorktreeCardPrD
     title: row.title,
     ...(row.reviewState ? { state: row.reviewState } : {}),
     ...(row.reviewUrl ? { url: row.reviewUrl } : {}),
-    // Worktree cards do not distinguish cancelled checks yet; they keep reading as failed.
-    status: row.checkTone === 'cancelled' ? 'failure' : row.checkTone
+    status: row.checkTone
   }
 }
 
@@ -134,5 +134,5 @@ function compareReviewDisplays(left: WorktreeCardPrDisplay, right: WorktreeCardP
 }
 
 function getReviewDisplayPriority(review: WorktreeCardPrDisplay): number {
-  return review.status ? REVIEW_STATUS_PRIORITY[review.status] : 4
+  return review.status ? REVIEW_STATUS_PRIORITY[review.status] : 5
 }

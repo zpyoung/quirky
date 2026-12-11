@@ -20,7 +20,7 @@ export type ComposerMode = 'chat' | 'terminal'
 export type ComposerSubmitResult = void | boolean | 'queued'
 
 /** The send chord queues normally; the steer chord sends the non-empty draft immediately. */
-export type ComposerSubmitOptions = { intent: 'send' | 'steer' }
+export type ComposerSubmitOptions = { intent: 'send' | 'steer'; dictated?: true }
 
 export type ComposerSubmit = (
   text: string,

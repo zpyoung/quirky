@@ -12,12 +12,14 @@ import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import { toast } from 'sonner'
 import type { ExecutionHostId } from '../../../../shared/execution-host'
+import { requestFirstWorkBranchName } from '@/runtime/first-work-branch-name'
 
 type AutoRenameFailedDialogProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
   /** Worktree whose auto-rename failed; keys the full-output lookup. */
   worktreeId: string
+  branch?: string
   executionHostId?: ExecutionHostId
   /** Sidebar name of the worktree whose auto-rename failed. */
   worktreeName: string
@@ -27,12 +29,56 @@ type AutoRenameFailedDialogProps = {
 
 export function AutoRenameFailedDialog({
   worktreeId,
+  branch,
   executionHostId,
   worktreeName,
   ...props
 }: AutoRenameFailedDialogProps): React.JSX.Element {
   const updateWorktreeMeta = useAppStore((state) => state.updateWorktreeMeta)
   const [dismissing, setDismissing] = useState(false)
+  const [retrying, setRetrying] = useState(false)
+  const [canRetry, setCanRetry] = useState(false)
+  useEffect(() => {
+    setCanRetry(false)
+    if (!props.open || !branch) {
+      return
+    }
+    let current = true
+    void requestFirstWorkBranchName(worktreeId, branch, executionHostId, 'available').then(
+      (result) => {
+        if (current) {
+          setCanRetry(result.available)
+        }
+      },
+      () => undefined
+    )
+    return () => {
+      current = false
+    }
+  }, [worktreeId, branch, executionHostId, props.open])
+  const retry = async () => {
+    if (!branch) {
+      return
+    }
+    setRetrying(true)
+    try {
+      const result = await requestFirstWorkBranchName(
+        worktreeId,
+        branch,
+        executionHostId,
+        'retry'
+      ).catch(() => null)
+      if (result?.renamed) {
+        props.onOpenChange(false)
+      } else {
+        toast.error(
+          translate('sourceControl.autoName.retryFailed', 'The branch could not be renamed.')
+        )
+      }
+    } finally {
+      setRetrying(false)
+    }
+  }
   const dismiss = async () => {
     setDismissing(true)
     try {
@@ -79,18 +125,32 @@ export function AutoRenameFailedDialog({
       }
       readFullOutput={readFullOutput}
       action={
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          disabled={dismissing}
-          onClick={() => void dismiss()}
-        >
-          {translate(
-            'auto.components.sidebar.AutoRenameFailedDialog.dismissFailure',
-            'Dismiss failure'
-          )}
-        </Button>
+        <>
+          {canRetry ? (
+            <Button
+              type="button"
+              size="sm"
+              disabled={retrying || dismissing}
+              onClick={() => void retry()}
+            >
+              {retrying
+                ? translate('sourceControl.autoName.retrying', 'Renaming…')
+                : translate('sourceControl.autoName.retry', 'Retry rename')}
+            </Button>
+          ) : null}
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={dismissing || retrying}
+            onClick={() => void dismiss()}
+          >
+            {translate(
+              'auto.components.sidebar.AutoRenameFailedDialog.dismissFailure',
+              'Dismiss failure'
+            )}
+          </Button>
+        </>
       }
     />
   )

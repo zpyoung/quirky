@@ -7,7 +7,7 @@ import {
   type WebContents
 } from 'electron'
 import { randomUUID } from 'node:crypto'
-import { open, stat } from 'node:fs/promises'
+import { stat } from 'node:fs/promises'
 import { basename } from 'node:path'
 import { runProcess } from '@quirky/process-host'
 import type { Store } from '../persistence'
@@ -47,14 +47,13 @@ import {
   uploadBufferToAgentSessionAttachments,
   uploadPastedImageToAgentSessionAttachments
 } from '../ipc/agent-session-attachment-upload'
-import { readWindowsClipboardImageFileAsPng } from './clipboard-windows-image-file'
 import {
-  clipboardFormatReader,
+  createClipboardFormatSnapshot,
   writeClipboardBuffer,
   writeClipboardPng,
   type ClipboardFormatSnapshot
 } from './clipboard-formats'
-import { readClipboardImageSource, type ClipboardImageSource } from './clipboard-image-source'
+import { hasClipboardImage } from './clipboard-image-source'
 import { captureTerminalClipboard } from './terminal-clipboard-capture'
 import type {
   TerminalClipboardPayload,
@@ -134,18 +133,10 @@ async function saveClipboardImageBufferForTarget(
   return saveClipboardImageBufferAsTempFile(buffer, args)
 }
 
-async function readClipboardImageBuffer(
-  source: ClipboardImageSource,
-  reader?: ClipboardFormatSnapshot
-): Promise<Buffer | null> {
-  const image = await readClipboardNativeImage(reader)
+async function readClipboardImageBuffer(snapshot: ClipboardFormatSnapshot): Promise<Buffer | null> {
+  const image = await readClipboardNativeImage(snapshot)
   if (image.isEmpty()) {
-    return source.windowsFileFormats
-      ? readWindowsClipboardImageFileAsPng(source.windowsFileFormats, {
-          createImageFromBuffer: (buffer) => nativeImage.createFromBuffer(buffer),
-          openFile: (filePath) => open(filePath, 'r')
-        })
-      : null
+    return null
   }
   assertClipboardImageDimensionsWithinLimit(image.getSize())
   return image.toPNG()
@@ -189,7 +180,7 @@ export function registerClipboardHandlers(
       if (captured.kind !== 'image') {
         return captured
       }
-      const bytes = await readClipboardImageBuffer(captured.source, captured.reader)
+      const bytes = await readClipboardImageBuffer(captured.reader)
       if (!bytes) {
         return { kind: 'empty' }
       }
@@ -306,12 +297,12 @@ export function registerClipboardHandlers(
   )
   ipcMain.handle('clipboard:hasImage', async (event): Promise<boolean> => {
     assertTrustedClipboardSender(event)
-    return (await readClipboardImageSource(clipboardFormatReader)) !== null
+    return hasClipboardImage(createClipboardFormatSnapshot())
   })
   // Why: a file-manager copy also carries the files' names as text, which a paste must not type.
   ipcMain.handle('clipboard:readFilePaths', async (event): Promise<string[]> => {
     assertTrustedClipboardSender(event)
-    return readClipboardCopiedFilePaths(clipboardFormatReader)
+    return readClipboardCopiedFilePaths(createClipboardFormatSnapshot())
   })
   // Why: terminals need to detect clipboard images to support tools like Claude
   // Code that accept image input via paste. Writes the clipboard image to a
@@ -320,16 +311,15 @@ export function registerClipboardHandlers(
     'clipboard:saveImageAsTempFile',
     async (event, args?: SaveClipboardImageAsTempFileArgs) => {
       assertTrustedClipboardSender(event)
-      const source = await readClipboardImageSource(clipboardFormatReader)
-      if (!source) {
+      const snapshot = createClipboardFormatSnapshot()
+      if (!(await hasClipboardImage(snapshot))) {
         return null
       }
-      const bytes = await readClipboardImageBuffer(source)
+      const bytes = await readClipboardImageBuffer(snapshot)
       return bytes ? saveClipboardImageBufferForTarget(bytes, args, handlerOptions) : null
     }
   )
-  // Why: copy the actual file to the OS clipboard so pasting in Finder/Explorer
-  // drops the file itself, not its path as text.
+  // Why: Finder should get the file itself, not its path as text.
   ipcMain.handle(
     'clipboard:writeFile',
     (event, args: unknown): ClipboardFileResult | Promise<ClipboardFileResult> => {

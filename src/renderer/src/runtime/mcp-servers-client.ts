@@ -144,3 +144,10 @@ export async function copyAgentMcpServer(
 ): Promise<McpServer> {
   return (await callRuntimeRpc<{ server: McpServer }>(target, 'mcpServers.copy', { key })).server
 }
+
+export function moveAgentMcpServer(
+  target: RuntimeClientTarget,
+  key: string
+): Promise<{ server: McpServer; failedSources: number }> {
+  return callRuntimeRpc(target, 'mcpServers.move', { key })
+}

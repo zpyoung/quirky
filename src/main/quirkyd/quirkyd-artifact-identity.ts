@@ -6,6 +6,7 @@ import { z } from 'zod'
 import {
   QUIRKYD_MOBILE_WEB_MANIFEST,
   QUIRKYD_SERVER_TARGET_FILENAME,
+  QUIRKYD_PARCEL_WATCHER_ARTIFACTS,
   QUIRKYD_STANDALONE_FILENAME,
   QUIRKYD_VERSION,
   quirkydArtifactFilenames,
@@ -41,15 +42,16 @@ export async function listQuirkydArtifactFilenames(directory: string): Promise<s
     target.split('-')[1] ?? '',
     target.endsWith('-musl') ? 'musl' : 'glibc'
   )
-  const artifactFilenames = existsSync(join(directory, QUIRKYD_STANDALONE_FILENAME))
-    ? quirkydStandaloneArtifactFilenames
-    : quirkydArtifactFilenames
-  const filenames = artifactFilenames(
-    target,
-    quirkydMobileWebAssetFilenames(
-      await readFile(join(directory, QUIRKYD_MOBILE_WEB_MANIFEST), 'utf8')
-    )
+  const assets = quirkydMobileWebAssetFilenames(
+    await readFile(join(directory, QUIRKYD_MOBILE_WEB_MANIFEST), 'utf8')
   )
+  const filenames = existsSync(join(directory, QUIRKYD_STANDALONE_FILENAME))
+    ? quirkydStandaloneArtifactFilenames(
+        target,
+        assets,
+        QUIRKYD_PARCEL_WATCHER_ARTIFACTS.some((filename) => existsSync(join(directory, filename)))
+      )
+    : quirkydArtifactFilenames(target, assets)
   if (existsSync(join(directory, browser))) {
     filenames.push(browser)
   }

@@ -100,6 +100,37 @@ describe('registerGitHubHandlers', () => {
     expect(isRegistered?.({ ...candidate, repoId: 're-added-repo' })).toBe(true)
   })
 
+  it('uses the saved GitHub account for a refresh, never the candidate account', async () => {
+    const account = { host: 'github.com', user: 'saved' }
+    harness.repos = [
+      {
+        id: 'repo-1',
+        path: '/workspace/repo',
+        displayName: 'Repo',
+        badgeColor: '#000',
+        addedAt: 1,
+        ghAccount: account
+      }
+    ]
+    registerGitHubHandlers(store as never, stats as never)
+    await handlers['gh:enqueuePRRefresh'](null, {
+      candidate: {
+        cacheKey: '/workspace/repo::topic',
+        repoPath: '/workspace/repo',
+        repoId: 'repo-1',
+        repoKind: 'git',
+        branch: 'topic',
+        localGitOptions: { ghAccount: { host: 'github.com', user: 'untrusted' } }
+      },
+      reason: 'active',
+      priority: 80
+    })
+    expect(enqueuePRRefreshMock.mock.lastCall?.[0]).toHaveProperty(
+      'localGitOptions.ghAccount',
+      account
+    )
+  })
+
   it('keeps manual PR refresh validation strict', async () => {
     registerGitHubHandlers(store as never, stats as never)
 

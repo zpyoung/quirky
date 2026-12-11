@@ -54,6 +54,7 @@ describe('GitHub source lookup routing', () => {
         repoPath: '/repo',
         repoId: 'repo',
         sourceContext,
+        repoOwnerExecutionHostId: hostId,
         owner: 'acme',
         repo: 'quirky',
         host: 'github.com',
@@ -115,6 +116,39 @@ describe('GitHub source lookup routing', () => {
     expect(window.api.gh.workItemDetails).not.toHaveBeenCalled()
   })
 
+  it('uses the row’s runtime owner when no task source is attached', async () => {
+    vi.mocked(callRuntimeRpc).mockResolvedValue(null)
+    await lookupGitHubWorkItemDetailsForSource({
+      repoPath: '/shared/widgets',
+      repoId: 'shared-id',
+      repoOwnerExecutionHostId: 'runtime:env-2',
+      number: 42,
+      type: 'pr'
+    })
+    expect(callRuntimeRpc).toHaveBeenCalledWith(
+      { kind: 'environment', environmentId: 'env-2' },
+      'github.workItemDetails',
+      { repo: 'shared-id', number: 42, type: 'pr' },
+      { timeoutMs: 30_000 }
+    )
+    expect(window.api.gh.workItemDetails).not.toHaveBeenCalled()
+  })
+
+  it('refuses conflicting row and task owners before requesting private details', async () => {
+    await expect(
+      lookupGitHubWorkItemDetailsForSource({
+        repoPath: '/shared/widgets',
+        repoId: 'shared-id',
+        repoOwnerExecutionHostId: 'runtime:env-2',
+        sourceContext: runtimeSourceContext,
+        number: 42,
+        type: 'pr'
+      })
+    ).rejects.toThrow('different machines')
+    expect(callRuntimeRpc).not.toHaveBeenCalled()
+    expect(window.api.gh.workItemDetails).not.toHaveBeenCalled()
+  })
+
   it('uses the renderer repo id for runtime details when the source has no repo id', async () => {
     vi.mocked(callRuntimeRpc).mockResolvedValue(null)
 
@@ -156,6 +190,7 @@ describe('GitHub source lookup routing', () => {
       repoPath: 'C:\\workspace\\app',
       repoId: 'local-repo',
       sourceContext,
+      repoOwnerExecutionHostId: 'local',
       number: 42,
       type: 'issue'
     })

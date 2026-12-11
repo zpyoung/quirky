@@ -36,7 +36,7 @@ export class RuntimeTerminalArtifacts {
   }): Promise<RuntimeTerminalPathResolution> {
     // Why: the grant binds the canonical path so later reads cannot be redirected through a symlink.
     const canonicalPath = await canonicalPathForArtifactComparison(args.absolutePath)
-    const { stats, contentDigest, byteLength, binary } =
+    const { stats, byteLength, binary, ...integrity } =
       await statLocalTerminalArtifact(canonicalPath)
     const isDirectory = stats.isDirectory()
     const grant = isDirectory
@@ -46,7 +46,7 @@ export class RuntimeTerminalArtifacts {
           absolutePath: canonicalPath,
           clientId: args.clientId,
           stats,
-          contentDigest
+          ...integrity
         })
     return {
       worktree: args.worktreeId,

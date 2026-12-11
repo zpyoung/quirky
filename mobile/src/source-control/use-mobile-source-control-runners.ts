@@ -2,6 +2,7 @@ import {
   useCallback,
   useRef,
   type Dispatch,
+  useState,
   type MutableRefObject,
   type SetStateAction
 } from 'react'
@@ -21,7 +22,12 @@ import type {
   MobileCommitFailureRecovery,
   RecordMobileCommitFailure
 } from './mobile-commit-failure-recovery'
-import { runMobilePausedOperation, type MobilePausedAction } from './mobile-paused-operation'
+import {
+  readMobilePausedOperation,
+  runMobilePausedOperation,
+  type MobilePausedAction
+} from './mobile-paused-operation'
+import type { GitPausedOperation } from '../../../src/shared/git-paused-operation'
 
 type GitStep = { method: string; params?: Record<string, unknown> }
 type SendGitRequest = <T>(method: string, params?: Record<string, unknown>) => Promise<T>
@@ -356,27 +362,55 @@ export function useMobileSourceControlRunners(params: Params) {
     setShowActionSheet
   })
 
-  // Abort an in-progress merge/rebase from the conflict banner.
+  const [abortIntent, setAbortIntent] = useState<{
+    client: RpcClient
+    operation: GitPausedOperation
+  } | null>(null)
+  const readPausedReceipt = useCallback(
+    () => readMobilePausedOperation(sendGitRequest, status),
+    [sendGitRequest, status]
+  )
   const abortConflictOperation = useCallback(
-    async (operation: string) => {
-      const method =
-        operation === 'merge' ? 'git.abortMerge' : operation === 'rebase' ? 'git.abortRebase' : null
-      if (!method) {
+    async (kind: string) => {
+      if (!client || busyActionRef.current) {
         return
       }
-      await runGitAction(`abort-${operation}`, method, {})
+      try {
+        const operation = await readPausedReceipt()
+        if (mountedRef.current && operation?.kind === kind) {
+          setAbortIntent({ client, operation })
+        }
+      } catch (error) {
+        if (mountedRef.current) {
+          setActionError(
+            error instanceof Error ? error.message : 'Could not read the paused operation.'
+          )
+        }
+      }
     },
-    [runGitAction]
+    [busyActionRef, client, mountedRef, readPausedReceipt, setActionError]
   )
 
   const runPausedOperation = useCallback(
     (request: MobilePausedAction) =>
       runGitWorkflow(
-        request.action === 'continue' ? 'continue-operation' : `resolve:${request.path}`,
+        request.action === 'continue'
+          ? 'continue-operation'
+          : request.action === 'abort'
+            ? `abort-${request.operation.kind}`
+            : `resolve:${request.path}`,
         () => runMobilePausedOperation(sendGitRequest, status, request)
       ),
     [runGitWorkflow, sendGitRequest, status]
   )
+
+  const pendingAbort = abortIntent?.client === client ? abortIntent.operation : null
+  const finishAbortConfirmation = (confirmed: boolean) => {
+    setAbortIntent(null)
+    if (confirmed && pendingAbort) {
+      void runPausedOperation({ action: 'abort', operation: pendingAbort })
+    }
+  }
 
   return {
     runGitAction,
@@ -390,6 +424,9 @@ export function useMobileSourceControlRunners(params: Params) {
     openHistory,
     checkoutBranch,
     abortConflictOperation,
+    pendingAbort,
+    finishAbortConfirmation,
+    readPausedReceipt,
     runPausedOperation,
     ...actionSheetRunners
   }

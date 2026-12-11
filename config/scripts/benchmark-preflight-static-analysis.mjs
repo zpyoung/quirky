@@ -131,13 +131,30 @@ const lintArgs = (arm) => [
   '--deny-warnings',
   '--format=json'
 ]
+
+async function measureLint(program, args, label, allowLegacyFindings = false) {
+  const result = await command(program, args, label)
+  if (
+    result.signal ||
+    result.timedOut ||
+    (result.code !== 0 && !(allowLegacyFindings && result.code === 1))
+  ) {
+    throw new Error(`${label}: ${JSON.stringify(result)}`)
+  }
+  const { diagnostics } = JSON.parse(result.stdout)
+  if (!Array.isArray(diagnostics) || (result.code === 1 && diagnostics.length === 0)) {
+    throw new Error(`${label}: no structured lint findings in the result`)
+  }
+  return { result, diagnostics }
+}
+
 for (const [comparison, first, second] of [
   ['anti-slop-patch', 'baseline', 'patched'],
   ['anti-slop-runtime', 'node', 'bun'],
   ['anti-slop-smol', 'node', 'bun-smol'],
   ['import-guard-runtime', 'node', 'bun']
 ]) {
-  let diagnostics
+  const priorFindings = new Map()
   for (const [pair, arms] of buildCounterbalancedSchedule(4, first, second).entries()) {
     for (const arm of arms) {
       const program = arm.startsWith('bun') ? bun : process.execPath
@@ -145,19 +162,30 @@ for (const [comparison, first, second] of [
         comparison === 'import-guard-runtime'
           ? ['config/scripts/check-process-host-imports.mjs']
           : lintArgs(comparison === 'anti-slop-patch' ? arm : 'patched')
-      const result = await requireSuccess(
-        program,
-        arm === 'bun-smol' ? ['--smol', ...args] : args,
-        `${comparison}-${pair}-${arm}`
-      )
-      if (comparison !== 'import-guard-runtime') {
-        const findings = JSON.stringify(JSON.parse(result.stdout).diagnostics)
-        if (diagnostics !== undefined && diagnostics !== findings) {
-          throw new Error(`Diagnostics changed: ${comparison}`)
+      const label = `${comparison}-${pair}-${arm}`
+      const runtimeArgs = arm === 'bun-smol' ? ['--smol', ...args] : args
+      let result
+      let findingCount
+      if (comparison === 'import-guard-runtime') {
+        result = await requireSuccess(program, runtimeArgs, label)
+      } else {
+        const invocation = await measureLint(
+          program,
+          runtimeArgs,
+          label,
+          comparison === 'anti-slop-patch' && arm === 'baseline'
+        )
+        result = invocation.result
+        findingCount = invocation.diagnostics.length
+        // Only the pre-patch rules may disagree with the active policy.
+        const comparisonKey = comparison === 'anti-slop-patch' ? arm : comparison
+        const findings = JSON.stringify(invocation.diagnostics)
+        if (priorFindings.has(comparisonKey) && priorFindings.get(comparisonKey) !== findings) {
+          throw new Error(`Diagnostics changed: ${comparisonKey}`)
         }
-        diagnostics = findings
+        priorFindings.set(comparisonKey, findings)
       }
-      report.measurements.push({ comparison, pair, arm, ...result })
+      report.measurements.push({ comparison, pair, arm, findingCount, ...result })
       save()
       console.log(
         JSON.stringify({
@@ -215,11 +243,12 @@ for (const [pair, arms] of buildCounterbalancedSchedule(4, 'baseline', 'optimize
         [...oxlint.prefixArgs, '--format=json'],
         `early-${pair}-${arm}-root-lint`
       ),
-      requireSuccess(
+      measureLint(
         runtime,
         arm === 'optimized' ? ['--smol', ...lintArgs('patched')] : lintArgs('baseline'),
-        `early-${pair}-${arm}-anti-slop`
-      ),
+        `early-${pair}-${arm}-anti-slop`,
+        arm === 'baseline'
+      ).then(({ result, diagnostics }) => ({ ...result, findingCount: diagnostics.length })),
       requireSuccess(
         runtime,
         ['config/scripts/check-process-host-imports.mjs'],
@@ -243,7 +272,7 @@ report.comparisons['early-phase'] = Object.fromEntries(
   ])
 )
 save()
-const summary = `Static analysis comparisons on ${process.platform}/${process.arch}\n\n\`\`\`json\n${JSON.stringify(report.comparisons, null, 2)}\n\`\`\`\n\nBoth upstream rule suites pass under Node; real CLI fixtures agree under Node and Bun. Full-scan diagnostics agree between the compared arms.\n`
+const summary = `Static analysis comparisons on ${process.platform}/${process.arch}\n\n\`\`\`json\n${JSON.stringify(report.comparisons, null, 2)}\n\`\`\`\n\nRuntime comparisons use matching diagnostics. The pre-patch arm can report findings that the active rules do not; see the per-run counts in static-analysis.json.\n`
 writeFileSync(path.join(output, 'static-analysis.md'), summary)
 if (process.env.GITHUB_STEP_SUMMARY) {
   writeFileSync(process.env.GITHUB_STEP_SUMMARY, summary, { flag: 'a' })

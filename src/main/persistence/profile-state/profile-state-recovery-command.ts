@@ -1,6 +1,8 @@
 import { existsSync, readFileSync, rmSync } from 'node:fs'
 import {
   ProfileStateRecoveryCommandError,
+  type ProfileStateOfflineResult,
+  type ProfileStateOfflineSelector,
   type ProfileStateRecoverySelector,
   type ProfileStateExportsResult,
   type ProfileStateRollbackResult
@@ -27,7 +29,11 @@ import {
 } from './legacy-json/profile-state-authority-exports'
 import { writeVersionedProfileStateExport } from './legacy-json/profile-state-versioned-export'
 import { readProfileStateDomain } from './profile-state-domain-reader'
-import { repairProfileStateSections } from './profile-state-section-repair'
+import {
+  repairProfileStateSections,
+  requireProfileStateSectionRepairPlan
+} from './profile-state-section-repair'
+import { exportDivergedProfileState } from './profile-state-divergence-export'
 import { isRecord } from './profile-state-document-validation'
 import { profileHasPendingProjectMove } from '../../quirky-profiles/profile-project-move-record'
 import {
@@ -53,6 +59,24 @@ export function getProfileStateExports(
     exportPaths: profileStateJsonExportPaths(location.dataFile),
     backups: profileStateDatabaseBackups(location.databaseFile)
   }
+}
+
+export function runOfflineProfileStateRecovery(
+  userDataPath: string,
+  selector: ProfileStateOfflineSelector,
+  maintenance: ProfileStateMaintenance,
+  profileId?: string
+): ProfileStateOfflineResult {
+  if (selector.kind !== 'repair-preview' && selector.kind !== 'divergence-export') {
+    return rollbackProfileState(userDataPath, selector, maintenance, profileId)
+  }
+  const profile = getProfileStateExports(userDataPath, profileId)
+  maintenance.assertProfile(profile.profileId, profile.dataFile, profile.databaseFile)
+  if (selector.kind === 'divergence-export') {
+    return exportDivergedProfileState(profile.databaseFile, profile.profileId)
+  }
+  const { revision, sections } = requireProfileStateSectionRepairPlan({ ...profile, userDataPath })
+  return { kind: 'repair-preview', profileId: profile.profileId, revision, sections }
 }
 
 export function rollbackProfileState(

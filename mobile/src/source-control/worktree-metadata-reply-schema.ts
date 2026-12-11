@@ -14,7 +14,8 @@ export const worktreeSummaryReplySchema = z.object({
   worktree: z
     .object({
       baseRef: salvagedOptional('baseRef', z.string()),
-      linkedPR: salvagedOptional('linkedPR', z.number())
+      linkedPR: salvagedOptional('linkedPR', z.number()),
+      linkedGitLabMR: salvagedOptional('linkedGitLabMR', z.number().int().positive())
     })
 
     .nullable()

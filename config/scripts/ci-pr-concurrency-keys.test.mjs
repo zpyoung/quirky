@@ -38,33 +38,56 @@ it('cleanup looks up the actual unique concurrency key of every automatic PR wor
     expected.set(key, `.github/workflows/${file}`)
   }
   const cleanup = parse(readFileSync(`${directory}/ci-closed-pr-caches.yml`, 'utf8'))
-  const request = vi.fn()
-  let path
-  const getRun = vi.fn(async () => ({
-    data: { event: 'pull_request', status: 'queued', head_sha: 'c'.repeat(40), path }
-  }))
-  request.mockImplementation(async (_route, args) => {
-    path = expected.get(args.concurrency_group_name)
-    expect(path).toBeDefined()
-    return { data: { group_name: args.concurrency_group_name, group_members: [{ run_id: 42 }] } }
-  })
-  const cancel = vi.fn()
-  await runInNewContext(`(async () => { ${cleanup.jobs.clean.steps[0].with.script} })()`, {
-    context: {
-      repo: { owner: 'owner', repo: 'repo' },
-      payload: { action: 'synchronize', pull_request: githubContext.event.pull_request }
-    },
-    github: {
-      request,
-      rest: {
-        pulls: { get: async () => ({ data: { state: 'open', head: { sha } } }) },
-        actions: { getWorkflowRun: getRun, cancelWorkflowRun: cancel }
-      }
-    },
-    core: { info: vi.fn() }
-  })
-  expect(new Set(request.mock.calls.map(([, args]) => args.concurrency_group_name))).toEqual(
-    new Set(expected.keys())
-  )
-  expect(cancel).toHaveBeenCalledTimes(expected.size)
+  for (const [key, path] of expected) {
+    const request = vi.fn(async (_route, args) => ({
+      data: args.concurrency_group_name
+        ? { group_name: key, group_members: [{ run_id: 42 }] }
+        : { concurrency_groups: [{ group_name: key }] }
+    }))
+    const cancel = vi.fn()
+    const base = { repo: { id: 1, full_name: 'owner/repo' } }
+    await runInNewContext(`(async () => { ${cleanup.jobs.clean.steps[0].with.script} })()`, {
+      context: { repo: { owner: 'owner', repo: 'repo' } },
+      github: {
+        request,
+        rest: {
+          pulls: {
+            get: async () => ({
+              data: {
+                number,
+                base,
+                state: 'open',
+                head: { sha },
+                created_at: '2026-12-10T04:00:00Z',
+                updated_at: '2026-12-10T05:00:00Z'
+              }
+            }),
+            list: async () => ({ data: [] })
+          },
+          actions: {
+            getWorkflowRun: async () => ({
+              data: {
+                id: 42,
+                path,
+                event: 'pull_request',
+                status: 'queued',
+                head_sha: 'c'.repeat(40),
+                repository: base.repo,
+                pull_requests: [{ number, base }],
+                created_at: '2026-12-10T04:30:00Z'
+              }
+            }),
+            cancelWorkflowRun: cancel
+          }
+        }
+      },
+      core: { info: vi.fn(), warning: vi.fn() }
+    })
+    expect(request.mock.calls[1][1].concurrency_group_name, path).toBe(key)
+    expect(cancel, path).toHaveBeenCalledExactlyOnceWith({
+      owner: 'owner',
+      repo: 'repo',
+      run_id: 42
+    })
+  }
 })

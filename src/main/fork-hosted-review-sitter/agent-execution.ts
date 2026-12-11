@@ -28,14 +28,16 @@ export async function assertBranchAndHead(
 ): Promise<void> {
   const [headSha, branchResult] = await Promise.all([
     git.currentHeadSha(signal),
-    git.exec(['symbolic-ref', '--quiet', '--short', 'HEAD'], signal)
+    git.exec(['symbolic-ref', '--quiet', 'HEAD'], signal)
   ])
   if (headSha !== expectedHeadSha) {
     throw new Error(`Local HEAD changed from ${expectedHeadSha} to ${headSha || '<unborn>'}.`)
   }
-  if (branchResult.stdout.trim() !== definition.branch) {
+  const branchRef = branchResult.stdout.trim()
+  if (branchRef !== `refs/heads/${definition.branch}`) {
+    const branch = branchRef.replace(/^refs\/heads\//u, '')
     throw new Error(
-      `Hosted review branch changed from ${definition.branch} to ${branchResult.stdout.trim() || '<detached>'}.`
+      `Hosted review branch changed from ${definition.branch} to ${branch || '<detached>'}.`
     )
   }
 }

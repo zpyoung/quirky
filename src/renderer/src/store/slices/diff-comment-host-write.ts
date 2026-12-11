@@ -1,6 +1,9 @@
 import type { AppState } from '../types'
+import {
+  applyDiffCommentChanges,
+  type DiffCommentChanges
+} from '../../../../shared/diff-comment-changes'
 import type { DiffComment } from '../../../../shared/diff-comment-types'
-import type { DiffCommentChanges } from '../../../../shared/diff-comment-changes'
 import type { ExecutionHostId } from '../../../../shared/execution-host'
 import type { FolderWorkspace } from '../../../../shared/folder-workspace-types'
 import { callRuntimeRpc } from '../../runtime/runtime-rpc-client'
@@ -13,13 +16,14 @@ import {
 } from '@/lib/folder-workspace-runtime-owner'
 import { callHostRoute } from '@/runtime/host-route-call'
 import { hostRouteForAuthority } from '@/runtime/runtime-client-target'
+import { captureHostIdentityFence, isHostIdentityFenceCurrent } from '../host-catalog-fencing'
 
 export async function writeFolderDiffCommentsToHost(
   state: AppState,
   folderWorkspaceId: string,
-  diffComments: DiffComment[],
+  changes: DiffCommentChanges,
   folderExecutionHostId?: ExecutionHostId
-): Promise<void> {
+): Promise<DiffComment[] | undefined> {
   const executionHostId =
     folderExecutionHostId ?? getExecutionHostIdForFolderWorkspace(state, folderWorkspaceId)
   const runtimeEnvironmentId = getRuntimeEnvironmentIdForFolderWorkspace(
@@ -27,26 +31,52 @@ export async function writeFolderDiffCommentsToHost(
     folderWorkspaceId,
     executionHostId
   )
-  const updated = runtimeEnvironmentId
-    ? (
-        await callHostRoute<{ folderWorkspace: FolderWorkspace | null }>(
-          // Why local: the folder's catalog row lives on the server even when it names an SSH target.
-          hostRouteForAuthority({
-            endpoint: { kind: 'environment', environmentId: runtimeEnvironmentId },
-            at: 'local'
-          }),
-          'folderWorkspace.update',
-          { folderWorkspaceId, updates: { diffComments } },
-          { timeoutMs: 15_000 }
-        )
-      ).folderWorkspace
-    : await window.api.folderWorkspaces.update({
-        folderWorkspaceId,
-        updates: { diffComments }
-      })
-  if (!updated?.diffComments) {
-    throw new Error('Failed to persist folder workspace review notes')
+  if (runtimeEnvironmentId) {
+    // Why: the catalog row lives on the server even when it names an SSH target.
+    const route = hostRouteForAuthority({
+      endpoint: { kind: 'environment', environmentId: runtimeEnvironmentId },
+      at: 'local'
+    })
+    const fence = captureHostIdentityFence(route)
+    const update = (updates: {
+      diffCommentChanges?: DiffCommentChanges
+      diffComments?: DiffComment[]
+    }) =>
+      callHostRoute<{
+        folderWorkspace: FolderWorkspace | null
+        diffCommentChangesApplied?: true
+        diffCommentDeliveryApplied?: true
+      }>(route, 'folderWorkspace.update', { folderWorkspaceId, updates }, { timeoutMs: 15_000 })
+    const result = await update({ diffCommentChanges: changes })
+    if (result.folderWorkspace?.id === folderWorkspaceId) {
+      if (changes.removeDelivered?.length) {
+        if (result.diffCommentDeliveryApplied) {
+          return result.folderWorkspace.diffComments
+        }
+        throw new Error('The host could not safely clear delivered notes.')
+      }
+      if (result.diffCommentChangesApplied) {
+        return result.folderWorkspace.diffComments
+      }
+      if (!isHostIdentityFenceCurrent(fence)) {
+        throw new Error('The workspace host changed; review notes were not saved.')
+      }
+      const diffComments = applyDiffCommentChanges(result.folderWorkspace.diffComments, changes)
+      const saved = await update({ diffComments })
+      if (saved.folderWorkspace?.id === folderWorkspaceId) {
+        return saved.folderWorkspace.diffComments
+      }
+    }
+  } else {
+    const updated = await window.api.folderWorkspaces.update({
+      folderWorkspaceId,
+      updates: { diffCommentChanges: changes }
+    })
+    if (updated?.id === folderWorkspaceId) {
+      return updated.diffComments
+    }
   }
+  throw new Error('Failed to persist folder workspace review notes')
 }
 
 export async function writeWorktreeDiffCommentsToHost(
@@ -54,7 +84,7 @@ export async function writeWorktreeDiffCommentsToHost(
   worktreeId: string,
   changes: DiffCommentChanges,
   writeHostId?: ExecutionHostId
-): Promise<void> {
+): Promise<DiffComment[] | undefined> {
   const target = runtimeTargetForWorkspaceOwner(state, {
     workspaceId: worktreeId,
     hostId: writeHostId
@@ -73,13 +103,14 @@ export async function writeWorktreeDiffCommentsToHost(
     if (!meta) {
       throw new Error('This computer did not save the review notes.')
     }
-    return
+    return meta.diffComments
   }
   const revision = getRuntimeEnvironmentRevision(target.environmentId)
-  await writeRuntimeWorktreeNoteChanges(worktreeId, changes, (params) =>
+  const worktree = await writeRuntimeWorktreeNoteChanges(worktreeId, changes, (params) =>
     callRuntimeRpc(target, 'worktree.set', params, {
       timeoutMs: 15_000,
       expectedEnvironmentPairingRevision: revision
     })
   )
+  return worktree?.diffComments
 }

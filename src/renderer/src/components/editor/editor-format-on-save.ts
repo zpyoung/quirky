@@ -11,13 +11,17 @@ import { assertRemoteWriteFitsOneRequest } from '@/runtime/runtime-file-mutation
 import type { RuntimeFileOperationArgs } from '@/runtime/runtime-file-client-types'
 import type { OpenFile } from '@/store/slices/editor'
 import { editorBufferIdOfView } from '@/store/slices/editor/buffers/editor-buffer-views'
-import type { EditorFormatResult } from '../../../../shared/editor-formatter'
+import {
+  SSH_FORMATTER_UNSUPPORTED_MESSAGE,
+  type EditorFormatResult
+} from '../../../../shared/editor-formatter'
 import type { AppStoreApi } from './editor-save-queue'
 import type { EditorSaveTrigger } from './editor-save-disk-precondition'
 import { adoptEditorSaveText } from './editor-save-text-transform'
 
 // Hosts that predate files.formatText; asked once per session so every save doesn't toast.
 const hostsWithoutFormatter = new Set<string>()
+const sshFormatterNoticeByFile = new Set<string>()
 
 function formatterHostKey(context: RuntimeFileOperationArgs): string {
   return context.target.kind === 'environment'
@@ -27,6 +31,7 @@ function formatterHostKey(context: RuntimeFileOperationArgs): string {
 
 export function resetEditorFormatterSupportForTests(): void {
   hostsWithoutFormatter.clear()
+  sshFormatterNoticeByFile.clear()
 }
 
 export function editorFormatOnSave(
@@ -78,6 +83,16 @@ export function editorFormatOnSave(
       if (error instanceof RuntimeRpcCallError && error.code === 'method_not_found') {
         hostsWithoutFormatter.add(hostKey)
         return text
+      }
+      if (
+        error instanceof RuntimeRpcCallError &&
+        error.message === SSH_FORMATTER_UNSUPPORTED_MESSAGE
+      ) {
+        const noticeKey = JSON.stringify([hostKey, context.connectionId, file.filePath])
+        if (sshFormatterNoticeByFile.has(noticeKey)) {
+          return text
+        }
+        sshFormatterNoticeByFile.add(noticeKey)
       }
       toast.error(
         translate(

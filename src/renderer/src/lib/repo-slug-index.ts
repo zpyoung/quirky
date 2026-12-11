@@ -16,6 +16,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
 import type { Repo } from '../../../shared/repo-types'
+import { getRepoExecutionHostId } from '../../../shared/execution-host'
 import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
 import {
   deleteRepoSlugCacheKey,
@@ -110,7 +111,11 @@ async function resolveRepoSlug(repo: Repo): Promise<string | null> {
               { repo: repo.id },
               { timeoutMs: 30_000 }
             )
-          : await window.api.gh.repoSlug({ repoPath: repo.path, repoId: repo.id })
+          : await window.api.gh.repoSlug({
+              repoPath: repo.path,
+              repoId: repo.id,
+              repoOwnerExecutionHostId: getRepoExecutionHostId(repo)
+            })
       if (!result) {
         return commit(null)
       }

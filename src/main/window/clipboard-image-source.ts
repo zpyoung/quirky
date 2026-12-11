@@ -1,44 +1,22 @@
 import { clipboardFormatsIncludeImage } from '../../shared/clipboard-image'
-import {
-  readWindowsCopiedImageFilePath,
-  type WindowsClipboardFileFormats
-} from './clipboard-windows-image-file'
 
 type ClipboardImageReader = {
   availableFormats: () => string[] | Promise<string[]>
-  readBuffer: (format: string) => Buffer | Promise<Buffer>
   has: (format: string) => boolean | Promise<boolean>
 }
 
-// macOS image data beside a file URL can be omitted from availableFormats().
+// A macOS pasteboard can expose raw image data beside its file URL instead of an image MIME type.
 const MAC_PASTEBOARD_IMAGE_TYPES = ['public.png', 'public.tiff'] as const
 
-export type ClipboardImageSource =
-  | { kind: 'native'; windowsFileFormats: WindowsClipboardFileFormats | null }
-  | { kind: 'windows-file'; windowsFileFormats: WindowsClipboardFileFormats }
-
-/** Select image sources without decoding pixels or reading a copied file. */
-export async function readClipboardImageSource(
-  clipboard: ClipboardImageReader,
-  platform: NodeJS.Platform = process.platform
-): Promise<ClipboardImageSource | null> {
-  const formats =
-    platform === 'win32'
-      ? {
-          fileNameW: await clipboard.readBuffer('FileNameW'),
-          shellIdListArray: await clipboard.readBuffer('Shell IDList Array')
-        }
-      : null
-  const windowsFileFormats = formats && readWindowsCopiedImageFilePath(formats) ? formats : null
+/** Probe for image data without decoding pixels or opening a copied file. */
+export async function hasClipboardImage(clipboard: ClipboardImageReader): Promise<boolean> {
   if (clipboardFormatsIncludeImage(await clipboard.availableFormats())) {
-    return { kind: 'native', windowsFileFormats }
+    return true
   }
-  if (platform === 'darwin') {
-    for (const type of MAC_PASTEBOARD_IMAGE_TYPES) {
-      if (await clipboard.has(type)) {
-        return { kind: 'native', windowsFileFormats: null }
-      }
+  for (const type of MAC_PASTEBOARD_IMAGE_TYPES) {
+    if (await clipboard.has(type)) {
+      return true
     }
   }
-  return windowsFileFormats ? { kind: 'windows-file', windowsFileFormats } : null
+  return false
 }

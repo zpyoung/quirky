@@ -17,18 +17,16 @@
     // Why: specs run browser code inside page.evaluate, so the DOM lib has to be visible here
     // even though the harness itself is Node.
     "lib": ["ESNext", "DOM", "DOM.Iterable"],
-    "types": ["node"],
+    "types": ["node", "electron-vite/node"],
     "paths": {
       "@renderer/*": ["../src/renderer/src/*"],
       "@/*": ["../src/renderer/src/*"],
       // Shared schemas and mobile readers must use one Zod type identity even when
       // mobile's independent lockfile installs a different patch version.
       "zod": ["../node_modules/zod"],
-      // Why: specs reach mobile/src/transport, whose native imports resolve only once mobile is
-      // installed and then load React Native's globals (numeric timers, a required NODE_ENV).
-      // An empty stub keeps the error count the same with or without mobile's install.
-      "expo-crypto": ["./e2e-typecheck-mobile-native-stub.ts"],
-      "@react-native-async-storage/async-storage": ["./e2e-typecheck-mobile-native-stub.ts"]
+      // Resolve the mobile transport's native-only imports without loading React Native globals.
+      "expo-crypto": ["../mobile/src/test-support/expo-crypto-node.ts"],
+      "@react-native-async-storage/async-storage": ["./e2e-typecheck-async-storage.d.ts"]
     }
   }
 }

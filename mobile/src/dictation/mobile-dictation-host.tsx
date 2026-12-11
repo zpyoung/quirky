@@ -6,7 +6,6 @@ import { translate } from '../i18n/mobile-i18n'
 import { useRouteHandoff } from '../navigation/route-handoff'
 import { triggerEdgeBump, triggerError, triggerSelection } from '../platform/haptics'
 import { dictationAwayCopy } from './mobile-dictation-away-copy'
-import { insertMobileDictationAway } from './mobile-dictation-away-insert'
 import {
   MobileDictationClearanceContext,
   MobileDictationHostContext,
@@ -16,7 +15,7 @@ import {
   type MobileDictationOwner,
   type MobileDictationScreen
 } from './mobile-dictation-host-context'
-import { dictationFailureMessage, isDictationSetupRequiredError } from './mobile-dictation-setup'
+import { dictationFailureMessage, isDictationSetupRequiredError } from './mobile-dictation-errors'
 import { nativeChatDictationCopy } from './mobile-session-native-chat-dictation-copy'
 import {
   useMobileDictationAnnouncements,
@@ -120,7 +119,7 @@ export function MobileDictationHostProvider({ children }: { children: ReactNode 
       if (starting?.shown() && starting.insert(text)) {
         return
       }
-      void insertMobileDictationAway(current, text).then((inserted) => {
+      void current.insertAway(text).then((inserted) => {
         if (inserted) {
           say(dictationAwayCopy.insertedIn(current, translate), current)
           return

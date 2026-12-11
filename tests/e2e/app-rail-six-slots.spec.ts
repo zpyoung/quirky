@@ -1,9 +1,10 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import type { Page, TestInfo } from '@stablyai/playwright-test'
+import type { ElectronApplication, Page, TestInfo } from '@stablyai/playwright-test'
 import { getQuirkyProfileDirectory } from '../../src/main/quirky-profiles/profile-storage-paths'
 import type { LoopSnapshot } from '../../src/shared/fork-loops/loop-types'
 import { LOCAL_ARTIFACT_CHANNELS } from '../../src/shared/local-artifacts'
+import { parseCssRgbColor, type RgbaColor } from '../../src/shared/terminal-title-contrast'
 import { expect, test } from './helpers/quirky-app'
 import {
   getActiveWorktreeId,
@@ -33,9 +34,43 @@ async function reset(page: Page): Promise<void> {
   await expect(page.getByRole('menuitem', { name: 'Reset layout', exact: true })).not.toBeVisible()
 }
 
-async function capture(page: Page, testInfo: TestInfo, name: string): Promise<void> {
+async function capture(
+  page: Page,
+  testInfo: TestInfo,
+  name: string,
+  pixel?: { x: number; y: number; color: RgbaColor }
+): Promise<void> {
   const cdp = await page.context().newCDPSession(page)
   try {
+    if (pixel) {
+      await expect
+        .poll(
+          async () => {
+            const { data } = await cdp.send('Page.captureScreenshot', {
+              format: 'png',
+              clip: { x: pixel.x, y: pixel.y, width: 1, height: 1, scale: 1 }
+            })
+            const [r, g, b] = await page.evaluate(async (png) => {
+              const bytes = Uint8Array.from(atob(png), (character) => character.charCodeAt(0))
+              const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }))
+              const context = new OffscreenCanvas(1, 1).getContext('2d')
+              if (!context) {
+                throw new Error('Unable to sample the captured frame')
+              }
+              context.drawImage(bitmap, 0, 0)
+              bitmap.close()
+              return Array.from(context.getImageData(0, 0, 1, 1).data)
+            }, data)
+            return Math.max(
+              Math.abs(r - pixel.color.r),
+              Math.abs(g - pixel.color.g),
+              Math.abs(b - pixel.color.b)
+            )
+          },
+          { message: 'The recovered plugin must paint in the host screenshot' }
+        )
+        .toBeLessThanOrEqual(2)
+    }
     const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' })
     const screenshot = testInfo.outputPath('rail-screenshots', `${name}.png`)
     await mkdir(path.dirname(screenshot), { recursive: true })
@@ -43,6 +78,69 @@ async function capture(page: Page, testInfo: TestInfo, name: string): Promise<vo
     await testInfo.attach(name, { path: screenshot, contentType: 'image/png' })
   } finally {
     await cdp.detach()
+  }
+}
+
+async function setRailTheme(page: Page, theme: 'dark' | 'light'): Promise<void> {
+  await page.evaluate(
+    (value) => window.__store?.getState().updateSettingsOrThrow({ theme: value, uiLanguage: 'en' }),
+    theme
+  )
+  const root = expect(page.locator('html'))
+  await (theme === 'dark' ? root : root.not).toHaveClass(/\bdark\b/)
+}
+
+async function holdRailLoad(
+  app: ElectronApplication,
+  channel: string,
+  condition: { method?: string; result?: { status: 'permission-denied' } } = {}
+): Promise<() => Promise<void>> {
+  const eventName = `test:release-rail-load:${channel}`
+  await app.evaluate(
+    ({ ipcMain }, { channel, method, result, eventName }) => {
+      if (!('_invokeHandlers' in ipcMain) || !(ipcMain._invokeHandlers instanceof Map)) {
+        throw new Error('Missing Electron invoke registry')
+      }
+      const original = ipcMain._invokeHandlers.get(channel)
+      if (typeof original !== 'function') {
+        throw new Error(`Missing IPC handler: ${channel}`)
+      }
+      const requestEvent = `${eventName}:requested`
+      const requested = new Promise<void>((resolve) => {
+        ipcMain.once(requestEvent, () => resolve())
+      })
+      const released = new Promise<void>((resolve) => {
+        ipcMain.once(eventName, async (_event, acknowledge: () => void) => {
+          await requested
+          ipcMain.removeHandler(channel)
+          ipcMain.handle(channel, original)
+          resolve()
+          acknowledge()
+        })
+      })
+      ipcMain.removeHandler(channel)
+      ipcMain.handle(channel, async (event, args: { method?: string }) => {
+        if (method !== undefined && args?.method !== method) {
+          return original(event, args)
+        }
+        ipcMain.emit(requestEvent)
+        await released
+        if (result !== undefined) {
+          return result
+        }
+        throw new Error('Fixture load failed')
+      })
+    },
+    { channel, ...condition, eventName }
+  )
+  return async () => {
+    await app.evaluate(
+      ({ ipcMain }, name) =>
+        new Promise<void>((resolve) => {
+          ipcMain.emit(name, undefined, resolve)
+        }),
+      eventName
+    )
   }
 }
 
@@ -86,13 +184,7 @@ for (const theme of ['dark', 'light'] as const) {
     await page.setViewportSize({ width: 1280, height: 900 })
     await waitForSessionReady(page)
     await waitForActiveWorktree(page)
-    await page.evaluate(
-      (value) => window.__store?.getState().updateSettingsOrThrow({ theme: value }),
-      theme
-    )
-    await expect
-      .poll(() => page.locator('html').evaluate((html) => html.classList.contains('dark')))
-      .toBe(theme === 'dark')
+    await setRailTheme(page, theme)
     await reset(page)
     await expect(page.locator('[data-dock-slot]')).toHaveCount(2)
     await expect(page.locator('[data-dock-slot="left-top"]')).toHaveAttribute(
@@ -120,7 +212,17 @@ for (const theme of ['dark', 'light'] as const) {
       .getByRole('button', { name: 'Open as page' })
       .click()
     await expect(page.locator('[data-dock-page]')).toBeVisible()
+    const issues = page.locator('[data-dock-page]')
+    await expect(issues.getByText('No issues yet', { exact: true })).toBeVisible()
     await capture(page, testInfo, 'issues-page')
+    await issues.getByRole('button', { name: 'New issue', exact: true }).last().click()
+    const createIssue = page.getByRole('dialog', { name: 'New issue' })
+    await createIssue.getByRole('textbox', { name: 'Issue title' }).fill('Improve workspace notes')
+    await createIssue.getByRole('button', { name: 'Create', exact: true }).click()
+    await expect(createIssue).not.toBeVisible()
+    await issues.getByRole('button', { name: 'All issues', exact: true }).click()
+    await expect(issues.locator('[data-issue-id]')).toContainText('Improve workspace notes')
+    await capture(page, testInfo, 'issues-populated')
     await page.locator('[data-rail-window-bar]').getByRole('button', { name: 'Go back' }).click()
     await expect(page.locator('[data-dock-slot="left-bottom"]')).toBeVisible()
 
@@ -172,6 +274,10 @@ for (const theme of ['dark', 'light'] as const) {
     await capture(page, testInfo, 'loops-populated')
     const tabs = (await getWorktreeTabs(page, id)).map((tab) => tab.id)
     await capture(page, testInfo, 'workspace-default')
+    await page.getByRole('button', { name: 'New tab', exact: true }).first().click()
+    await expect(page.getByRole('menuitem', { name: /^New Terminal\b/ })).toBeVisible()
+    await capture(page, testInfo, 'workspace-new-tab-menu')
+    await page.keyboard.press('Escape')
 
     await railPage(page, 'automations').click()
     await expect(page.locator('[data-dock-page]')).toBeVisible()
@@ -249,22 +355,13 @@ for (const theme of ['dark', 'light'] as const) {
     await expect(page.locator('[data-dock-page]')).toHaveCount(0)
     await expect(bottom).toBeVisible()
 
-    const release = 'test:release-rail-artifact-listing'
-    await electronApp.evaluate(
-      ({ ipcMain }, { channel, releaseEvent }) => {
-        const { promise, resolve } = Promise.withResolvers<{ status: 'permission-denied' }>()
-        ipcMain.once(releaseEvent, () => resolve({ status: 'permission-denied' }))
-        ipcMain.removeHandler(channel)
-        ipcMain.handle(channel, () => promise)
-      },
-      { channel: LOCAL_ARTIFACT_CHANNELS.list, releaseEvent: release }
-    )
+    const release = await holdRailLoad(electronApp, LOCAL_ARTIFACT_CHANNELS.list, {
+      result: { status: 'permission-denied' }
+    })
     await railPage(page, 'artifacts').click()
     await expect(page.getByText('Loading artifacts', { exact: true })).toBeVisible()
     await capture(page, testInfo, 'artifacts-loading')
-    await electronApp.evaluate(({ ipcMain }, releaseEvent) => {
-      ipcMain.emit(releaseEvent)
-    }, release)
+    await release()
     await expect(
       page.getByText('Could not read the artifacts folder (permission denied).')
     ).toBeVisible()
@@ -367,12 +464,112 @@ test('a folder workspace falls back to Files without overwriting Source control'
     'data-dock-tool',
     'files'
   )
-  await capture(page, testInfo, 'workspace-folder')
+  for (const theme of ['light', 'dark'] as const) {
+    await setRailTheme(page, theme)
+    await capture(page, testInfo, `workspace-folder-${theme}`)
+  }
   await switchToWorktree(page, worktreeId)
   await expect(page.locator('[data-dock-slot="right-bottom"]')).toHaveAttribute(
     'data-dock-tool',
     'source-control'
   )
+})
+
+test('captures Automations loading and a retryable list failure', async ({
+  quirkyPage: page,
+  electronApp
+}, testInfo) => {
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await waitForSessionReady(page)
+  await waitForActiveWorktree(page)
+  await setRailTheme(page, 'dark')
+  const release = await holdRailLoad(electronApp, 'runtime:call', { method: 'automation.list' })
+  await railPage(page, 'automations').click()
+  const automations = page.locator('[data-dock-page]')
+  await expect(automations.getByLabel('Loading automations', { exact: true })).toBeVisible()
+  await capture(page, testInfo, 'automations-loading')
+  await release()
+  await expect(automations.getByRole('alert')).toHaveText(
+    /could not (?:be loaded|load automations)/i
+  )
+  await expect(automations.getByRole('button', { name: 'Retry', exact: true })).toBeEnabled()
+  await capture(page, testInfo, 'automations-error')
+})
+
+test('captures plugin panel loading, failure and recovery', async ({
+  quirkyPage: page,
+  electronApp
+}, testInfo) => {
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await waitForSessionReady(page)
+  await waitForActiveWorktree(page)
+  await setRailTheme(page, 'dark')
+
+  const source = testInfo.outputPath('rail-panel-fixture')
+  await mkdir(source, { recursive: true })
+  await writeFile(
+    path.join(source, 'panel.html'),
+    '<h1 style="margin:0;padding:12px;background:var(--primary);color:var(--primary-foreground)">Rail fixture ready</h1>'
+  )
+  await writeFile(
+    path.join(source, 'quirky-plugin.json'),
+    JSON.stringify({
+      manifestVersion: 1,
+      id: 'rail-fixture',
+      publisher: 'quirky-tests',
+      name: 'Rail fixture',
+      version: '1.0.0',
+      engines: { quirky: '>=1.4.0' },
+      pluginApi: 1,
+      capabilities: [],
+      contributes: { panels: [{ id: 'rail', title: 'Rail fixture', entry: 'panel.html' }] }
+    })
+  )
+  const panel = await page.evaluate(async (pluginPath) => {
+    await window.__store?.getState().updateSettingsOrThrow({ pluginSystemEnabled: true })
+    await window.api.plugins.refresh()
+    const installed = await window.api.plugins.install({ kind: 'local-path', path: pluginPath })
+    if (!installed.ok) {
+      throw new Error(installed.error)
+    }
+    const approved = await window.api.plugins.consent({
+      pluginKey: installed.pluginKey,
+      reviewedFingerprint: installed.consentFingerprint,
+      decision: 'approve'
+    })
+    const entry = approved.find((plugin) => plugin.pluginKey === installed.pluginKey)?.panels[0]
+    if (!entry) {
+      throw new Error('The approved fixture has no panel')
+    }
+    return { tabKey: entry.tabKey, title: entry.title }
+  }, source)
+
+  const release = await holdRailLoad(electronApp, 'plugins:readPanelEntry')
+  await tool(page, panel.tabKey).click()
+  const dock = page.locator(`[data-dock-tool="${panel.tabKey}"]`)
+  await expect(dock.getByText('Loading plugin panel...', { exact: true })).toBeVisible()
+  await capture(page, testInfo, 'plugin-panel-loading')
+  await release()
+  await expect(dock.getByRole('alert')).toHaveText('The plugin panel could not be loaded.')
+  await capture(page, testInfo, 'plugin-panel-error')
+  await dock.getByRole('button', { name: 'Reload', exact: true }).click()
+  const heading = dock.frameLocator(`iframe[title="${panel.title}"]`).getByRole('heading', {
+    name: 'Rail fixture ready'
+  })
+  await expect(heading).toBeVisible()
+  const bounds = await heading.boundingBox()
+  const color = parseCssRgbColor(
+    await heading.evaluate((node) => getComputedStyle(node).backgroundColor)
+  )
+  if (!bounds || !color || color.a !== 1) {
+    throw new Error('The recovered plugin heading did not expose its opaque fixture color')
+  }
+  await capture(page, testInfo, 'plugin-panel-reloaded', {
+    x: bounds.x + 4,
+    y: bounds.y + 4,
+    color
+  })
 })
 
 test.describe('new profile', () => {

@@ -1,7 +1,7 @@
 import type { AppState } from '../../../types'
 import type { ProjectHostSetup } from '../../../../../../shared/project-types'
 import type { DetectedWorktreeListResult, Worktree } from '../../../../../../shared/worktree/types'
-import { findRepoForHost } from '../../repo-host-identity'
+import { findRepoForHost, findRepoOnHost } from '../../repo-host-identity'
 import { reuseEqualCatalogRows } from '../../worktree-catalog-reconciliation'
 import { getRepoIdFromWorktreeId } from '../../worktree-helpers'
 import {
@@ -286,7 +286,7 @@ export function getRemovedWorktreeIdsAfterAuthoritativeScan(
     return []
   }
   const detectedIds = new Set(detected.worktrees.map((worktree) => worktree.id))
-  const repo = findRepoForHost(state.repos, repoId, { hostId })
+  const repo = findRepoOnHost(state.repos, repoId, hostId)
   const folderRootId = repo?.kind === 'folder' ? getRepoMainWorktreeId(repo) : undefined
   return getKnownWorktreeIdsForPurge(state, repoId, hostId).filter(
     (id) =>

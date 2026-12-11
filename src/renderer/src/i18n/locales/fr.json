@@ -1,4 +1,20 @@
 {
+  "keybindings": {
+    "title": {
+      "tabNewBrowserSplitRight": "Nouvel onglet du navigateur dans un volet à droite"
+    }
+  },
+  "emulatorErrors": {
+    "deviceHub": "Le Device Hub de Xcode est actif. Le simulateur ignore donc les interactions tactiles et la saisie clavier de Quirky. Quittez Device Hub pour arrêter le simulateur, puis reconnectez-le.",
+    "simulatorTools": "Les outils Simulator de Xcode ne sont pas disponibles. Installez la version complète de Xcode, ouvrez-la une fois, puis sélectionnez-la avec `{{command}}`.",
+    "deviceUnavailable": "L’émulateur sélectionné n’est pas disponible. Actualisez la liste des appareils et choisissez-en un autre.",
+    "disabled": "L’émulateur mobile est désactivé dans les paramètres.",
+    "androidSdk": "SDK Android introuvable. Installez Android Studio et définissez ANDROID_HOME.",
+    "androidBootTimeout": "L’émulateur Android « {{device}} » n’a pas terminé son démarrage à temps.",
+    "androidBootStopped": "L’émulateur Android « {{device}} » s’est arrêté avant la fin du démarrage.",
+    "list": "Impossible de lister les appareils de l’émulateur.",
+    "shutdown": "Impossible d’arrêter l’émulateur. Réessayez ou arrêtez-le depuis le gestionnaire d’émulateurs."
+  },
   "agentCliUpdate": {
     "title": "Mises à jour des CLI d’agents",
     "updating": "Mise à jour des CLI d’agents",
@@ -305,6 +321,7 @@
     "refreshingDetails": "Actualisation des détails de la vérification…"
   },
   "settings": {
+    "agentChanged": "Modifié par {{caller}}",
     "mobile": {
       "allowPairedPhoneUpdates": "Autoriser les mises à jour depuis les téléphones appairés",
       "allowPairedPhoneUpdatesDescription": "Les téléphones appairés directement à cet ordinateur peuvent mettre à jour Quirky, les CLI d’agents compatibles et les serveurs gérés. Une mise à jour de Quirky peut redémarrer l’application."
@@ -8862,7 +8879,6 @@
           "2576299196": "args",
           "b3914ecbbc": "Abandonner",
           "fb09da4345": "Modèle de commande",
-          "0740d30915": "Commande personnalisée",
           "ee0e5c2a48": "Utiliser l'agent par défaut",
           "bf84dea6af": "Utilisez les variables uniquement si vous voulez qu'Quirky injecte du contexte. Laissez l'agent sur « Par défaut » pour suivre votre préférence d'agent habituelle.",
           "a79c567194": "Recettes d'action",
@@ -19798,7 +19814,6 @@
             "confirm": "Activer",
             "description": "Après chaque dictée, Quirky envoie le texte à {{agent}} pour le corriger avant son insertion.",
             "goesToAgent": "À la destination configurée pour l’envoi des requêtes de {{agent}} sur cet ordinateur.",
-            "goesToKnown": "À {{company}}, via {{agent}} sur cet ordinateur. Est comptabilisé dans votre forfait {{plan}}.",
             "goesToLabel": "Destination",
             "history": "L’agent peut conserver la transcription dans son propre historique.",
             "notSent": "L’audio, les fichiers ou le contenu de l’écran.",
@@ -19824,7 +19839,6 @@
             "save": "Enregistrer"
           },
           "label": "Correction par IA",
-          "noAgent": "Aucun agent ne peut exécuter la correction par IA. Choisissez-en un ci-dessous.",
           "saveFailed": "Impossible d’enregistrer la correction par IA.",
           "title": "Correction",
           "recipeDescription": "Corrige la ponctuation, les nombres et les corrections dictées dans le texte."

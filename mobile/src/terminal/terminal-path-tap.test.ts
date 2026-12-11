@@ -86,4 +86,15 @@ describe('mobile printed terminal links', () => {
     )
     expect(link).toBeNull()
   })
+
+  it('does not open the CJK punctuation around a printed terminal URL', () => {
+    const url = 'https://example.com/wiki/ジョン・スミス'
+    const line = `（${url}）。`
+    const buffer = printedRows([line])
+    expect(findPrintedTerminalLink(buffer, { x: 2, y: 1 }, line.length)).toEqual({
+      kind: 'url',
+      url: new URL(url).href
+    })
+    expect(findPrintedTerminalLink(buffer, { x: url.length + 2, y: 1 }, line.length)).toBeNull()
+  })
 })

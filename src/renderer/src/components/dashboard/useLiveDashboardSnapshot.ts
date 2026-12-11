@@ -1,5 +1,6 @@
 import { useMemo, useRef } from 'react'
 import { useAppStore } from '@/store'
+import { getAgentStatusEpochNow } from '@/lib/agent-status-epoch-clock'
 import type { DashboardSnapshot } from '../../../../shared/dashboard-snapshot'
 import { buildDashboardSnapshot } from './build-dashboard-snapshot'
 import { createWorktreeAgentRowsCache } from './worktree-agent-rows-cache'
@@ -64,8 +65,7 @@ export function useLiveDashboardSnapshot(): DashboardSnapshot {
   const agentStatusEpoch = useAppStore((s) => s.agentStatusEpoch)
 
   return useMemo(
-    // Why: Date.now() is read inside the memo (not a dep) so stale-decay
-    // recalculates whenever agentStatusEpoch ticks, matching useDashboardData.
+    // Why: the freshness epoch keeps all renderer views on the same sampled time.
     () =>
       buildDashboardSnapshot(
         {
@@ -105,7 +105,7 @@ export function useLiveDashboardSnapshot(): DashboardSnapshot {
           // rebuild the board. Matches the bridge's republish gate.
           agentLaunchConfigByPaneKey: useAppStore.getState().agentLaunchConfigByPaneKey
         },
-        Date.now(),
+        getAgentStatusEpochNow(agentStatusEpoch),
         // Why: unchanged worktrees reuse their row pipeline; card assembly still runs
         // fresh against the review/host/status slices this memo subscribes to.
         { rowsCache: rowsCacheRef.current, rowsGeneration: agentStatusEpoch }

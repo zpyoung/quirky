@@ -6,6 +6,7 @@ import type {
   WorkItemsCacheSources
 } from '@/store/github/cache-model'
 import type { GitHubWorkItem } from '../../../shared/github/work-item-types'
+import type { TaskSourceContext } from '../../../shared/task-source-context'
 import {
   taskPageWorkItemKey,
   taskPageWorkItemStatusSignature,
@@ -15,8 +16,7 @@ import {
 export {
   findTaskPageLinearDrawerIssue,
   findTaskPageLinearIssue,
-  reconcileTaskPageLinearIssuesAfterLandingRefresh,
-  shouldReplaceTaskPageLinearIssuesAfterRefresh
+  reconcileTaskPageLinearIssuesAfterLandingRefresh
 } from './task-page-linear-cache-selectors'
 
 export type TaskPageRepoCacheInput = {
@@ -42,6 +42,48 @@ export type TaskPageRepoSourceState = {
   sourceKey: string
   sources: WorkItemsCacheSources | null
   error: WorkItemsCacheError | null
+}
+
+export function carryTaskPageGitHubSources(
+  rows: TaskPageRepoSourceState[],
+  previousRows: readonly TaskPageRepoSourceState[],
+  canReuseResolved: boolean
+): TaskPageRepoSourceState[] {
+  if (!previousRows.length || rows.every((row) => row.sources)) {
+    return rows
+  }
+  const previousByKey = new Map(previousRows.map((row) => [row.sourceKey, row]))
+  return rows.map((row) => {
+    if (row.sources) {
+      return row
+    }
+    const previous = previousByKey.get(row.sourceKey)
+    if (!previous?.sources || previous.repoPath !== row.repoPath) {
+      return row
+    }
+    const { originCandidate, upstreamCandidate } = previous.sources
+    return {
+      ...row,
+      sources: canReuseResolved
+        ? previous.sources
+        : { originCandidate, upstreamCandidate, issues: null, prs: null }
+    }
+  })
+}
+
+export function projectGitHubTaskSourceContexts(
+  contexts: readonly TaskSourceContext[],
+  sources: readonly TaskPageRepoSourceState[],
+  kind: 'issues' | 'prs'
+): TaskSourceContext[] {
+  const byOwner = new Map(sources.map((row) => [`${row.hostId}\0${row.repoId}`, row.sources]))
+  return contexts.map((context) => {
+    const source = byOwner.get(`${context.hostId}\0${context.repoId}`)?.[kind]
+    return {
+      ...context,
+      providerIdentity: source ? { provider: 'github', ...source } : null
+    }
+  })
 }
 
 export type TaskPageWorkItemsFetchOptions = {
