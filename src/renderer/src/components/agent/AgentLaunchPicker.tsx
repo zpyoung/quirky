@@ -89,6 +89,23 @@ function agentOf(pick: AgentLaunchPick): TuiAgent | null {
   return pick.agent === 'chat' ? (pick.engine ?? null) : isTuiAgent(pick.agent) ? pick.agent : null
 }
 
+function launchPermissionLabel(value: string, label: string): string {
+  switch (value) {
+    case 'plan':
+      return translate('agentLaunchPicker.permissionPlan', 'Plan')
+    case 'ask':
+      return translate('agentLaunchPicker.permissionAsk', 'Ask')
+    case 'accept-edits':
+      return translate('agentLaunchPicker.permissionAcceptEdits', 'Accept edits')
+    case 'auto':
+      return translate('agentLaunchPicker.permissionAuto', 'Auto')
+    case 'full-access':
+      return translate('agentLaunchPicker.permissionFullAccess', 'Full access')
+    default:
+      return label
+  }
+}
+
 function warnStale(model: string, agent: TuiAgent): string {
   return translate(
     'agentLaunchPicker.stale',
@@ -211,7 +228,10 @@ export default function AgentLaunchPicker({
             launchSelectDescriptor(
               'permissionMode',
               translate('components.chat.composer.modePopover', 'Permission mode'),
-              modeChoices,
+              modeChoices.map(({ value, label }) => ({
+                value,
+                label: launchPermissionLabel(value, label)
+              })),
               mode,
               false
             )

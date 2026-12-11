@@ -83,12 +83,18 @@ export function AgentRailTile({
   onSetDefault?: () => void
   children: ReactNode
 }) {
+  const defaultLabel = isDefault
+    ? translate('agentLaunchPicker.defaultAgent', 'Default agent')
+    : undefined
+  const description =
+    defaultLabel && unavailable ? `${defaultLabel} · ${unavailable}` : (defaultLabel ?? unavailable)
   const button = (
     <Button
       type="button"
       variant="ghost"
       size="icon-sm"
       aria-label={label}
+      aria-description={description}
       aria-pressed={selected}
       aria-disabled={disabled || undefined}
       onClick={disabled ? undefined : onSelect}
@@ -103,13 +109,13 @@ export function AgentRailTile({
       {isDefault && (
         <Star
           className="absolute -top-0.5 -right-0.5 size-2.5 fill-primary text-primary"
-          aria-label={translate('agentLaunchPicker.defaultAgent', 'Default agent')}
+          aria-hidden
         />
       )}
       {unavailable && (
         <CircleAlert
           className="absolute -right-0.5 -bottom-0.5 size-3 rounded-full bg-popover text-status-warning-foreground"
-          aria-label={unavailable}
+          aria-hidden
         />
       )}
     </Button>
@@ -121,7 +127,12 @@ export function AgentRailTile({
           {onSetDefault ? <ContextMenuTrigger asChild>{button}</ContextMenuTrigger> : button}
         </TooltipTrigger>
         <TooltipContent side="left">
-          {unavailable ? `${label}: ${unavailable}` : label}
+          {description
+            ? translate('agentLaunchPicker.agentStatus', '{{agent}}: {{status}}', {
+                agent: label,
+                status: description
+              })
+            : label}
         </TooltipContent>
       </Tooltip>
       {onSetDefault && (

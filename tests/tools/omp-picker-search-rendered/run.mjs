@@ -1,11 +1,8 @@
-import { _electron as electron, expect } from '@stablyai/playwright-test'
-import { build as buildMain } from 'esbuild'
-import { build as buildRenderer } from 'vite'
-import react from '@vitejs/plugin-react'
-import tailwindcss from '@tailwindcss/vite'
+import { expect } from '@stablyai/playwright-test'
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { fileURLToPath } from 'node:url'
+import { launchAgentPickerFixture } from './launch.ts'
 if (process.env.QUIRKY_BACKGROUND_LAUNCH !== '1') {
   throw new Error('Requires QUIRKY_BACKGROUND_LAUNCH=1')
 }
@@ -13,26 +10,7 @@ const root = fileURLToPath(new URL('../../../', import.meta.url))
 const parent = path.join(root, '.bench-fixtures')
 mkdirSync(parent, { recursive: true })
 const output = mkdtempSync(path.join(parent, 'omp-picker-search-'))
-const main = path.join(output, 'main.cjs')
-await buildMain({
-  entryPoints: [path.join(root, 'tests/tools/benchmarks/spinner-rendering/main.ts')],
-  outfile: main,
-  bundle: true,
-  platform: 'node',
-  format: 'cjs',
-  external: ['electron']
-})
-await buildRenderer({
-  configFile: false,
-  root: import.meta.dirname,
-  base: './',
-  logLevel: 'silent',
-  plugins: [react(), tailwindcss()],
-  resolve: { alias: { '@': path.join(root, 'src/renderer/src') } },
-  build: { outDir: path.join(output, 'renderer'), emptyOutDir: true }
-})
-const { ELECTRON_RUN_AS_NODE: _runAsNode, ...env } = process.env
-const app = await electron.launch({ args: [main], env: { ...env, QUIRKY_BACKGROUND_LAUNCH: '1' } })
+const { app, fixtureUrl } = await launchAgentPickerFixture(output)
 const report = {
   scope:
     'Production AgentLaunchPicker and agent catalog in hidden Electron; supplied available agents, no PATH detection or terminal launch.'
@@ -45,7 +23,6 @@ try {
     console.error(error)
   })
   const baseline = process.env.QUIRKY_OMP_PICKER_BASELINE === '1'
-  const fixtureUrl = pathToFileURL(path.join(output, 'renderer/index.html'))
   if (baseline) {
     fixtureUrl.searchParams.set('baseline', '1')
   }

@@ -29,6 +29,7 @@ on:
             phone-cli-updates,
             mobile-system-default-usage,
             default-agent,
+            agent-launch-picker-localization,
             stats-owner-proof,
             e2e-types,
             lint-ratchets,
@@ -333,6 +334,22 @@ jobs:
         run: pnpm run verify:localization-catalogs
       - name: Verify rendered evidence record
         run: node .github/scripts/check-ui-scoreboard.mjs
+
+  agent-launch-picker-localization:
+    if: inputs.diagnostics == 'agent-launch-picker-localization'
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+      - name: Verify picker coverage, extraction and shipped catalogs
+        env:
+          QUIRKY_I18N_EXTRACTION_OUTPUT: ${{ runner.temp }}/picker-extraction/{{language}}.json
+        run: |
+          pnpm exec i18next-cli --config config/i18next.config.ts extract --sync-primary --quiet
+          node config/scripts/check-agent-launch-picker-localization.mjs "$RUNNER_TEMP/picker-extraction/en.json"
 
   stats-owner-proof:
     if: inputs.diagnostics == 'stats-owner-proof'

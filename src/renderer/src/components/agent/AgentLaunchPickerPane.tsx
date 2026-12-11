@@ -360,7 +360,7 @@ export function AgentLaunchPickerPane({
                   manage()
                 }}
               >
-                {translate('agentLaunchPicker.agentSettings', 'Agents settings')}
+                {translate('agentLaunchPicker.agentSettings', 'Agent settings')}
               </Button>
               {status === 'not-installed' && (
                 <Button
@@ -390,7 +390,7 @@ export function AgentLaunchPickerPane({
                 openSettingsPage()
               }}
             >
-              {translate('agentLaunchPicker.accountSettings', 'Accounts settings')}
+              {translate('agentLaunchPicker.accountSettings', 'Account settings')}
             </Button>
           </p>
         )}
@@ -458,7 +458,7 @@ export function AgentLaunchPickerPane({
             {shadowed.length > 0 && (
               <p className="px-3 py-1 text-xs text-muted-foreground">
                 {translate(
-                  'auto.components.agent.AgentLaunchPickerPane.0fa95a49f3',
+                  'agentLaunchPicker.cliArguments',
                   'Some options are set by CLI arguments.'
                 )}
               </p>

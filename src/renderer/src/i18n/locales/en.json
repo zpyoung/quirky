@@ -48,10 +48,11 @@
     "failedOnHost": "{{agent}} update did not finish on {{host}}"
   },
   "agentLaunchPicker": {
-    "accountSettings": "Accounts settings",
+    "accountSettings": "Account settings",
     "agentDecides": "Agent decides",
     "agents": "Agents",
-    "agentSettings": "Agents settings",
+    "agentSettings": "Agent settings",
+    "agentStatus": "{{agent}}: {{status}}",
     "blankTerminal": "Blank Terminal",
     "blankTerminalHint": "Open a terminal without starting an agent.",
     "changedEffort": "Effort is {{effort}} for {{model}}",
@@ -61,6 +62,7 @@
     "checkAgain": "Check again",
     "chooseAgent": "Choose agent",
     "chooseMatch": "Choose {{agent}}",
+    "cliArguments": "Some options are set by CLI arguments.",
     "currentDefault": "Current default",
     "customCommand": "Custom command",
     "customCommandHint": "Use your own text generation command.",
@@ -91,6 +93,11 @@
     "notInstalled": "Not installed",
     "notInstalledOnHost": "{{agent}} isn’t installed on {{host}}.",
     "opensInTerminal": "Opens in a terminal",
+    "permissionAcceptEdits": "Accept edits",
+    "permissionAsk": "Ask",
+    "permissionAuto": "Auto",
+    "permissionFullAccess": "Full access",
+    "permissionPlan": "Plan",
     "queryTooLarge": "Search queries must be 2 KB or less.",
     "refreshing": "Refreshing…",
     "refreshModels": "Refresh models",
@@ -18558,9 +18565,6 @@
         "AgentSettingsDialog": {
           "50cdb57c03": "Manage AI agents, set a default, and customize commands.",
           "fc0268e4ed": "Agents"
-        },
-        "AgentLaunchPickerPane": {
-          "0fa95a49f3": "Some options are set by CLI arguments."
         }
       },
       "activity": {
