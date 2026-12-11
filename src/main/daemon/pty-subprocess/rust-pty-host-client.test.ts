@@ -1,9 +1,13 @@
-import { EventEmitter } from 'node:events'
+import '../mock-descendant-sweep'
+import { createHash } from 'node:crypto'
+import { EventEmitter, once } from 'node:events'
+import { rmSync } from 'node:fs'
 import { PassThrough } from 'node:stream'
 import { afterEach, expect, it, vi } from 'vitest'
 import type * as ProcessHost from '@quirky/process-host'
 import { UNVERIFIED_PROCESS_EXIT_CODE } from '../../../shared/terminal-exit-cause'
-import { PtyInputQueueFullError } from '../daemon-errors'
+import { DaemonPtyAdapter } from '../daemon-pty-adapter'
+import { startDaemonAdapterHarness } from '../daemon-pty-adapter-test-harness'
 import { TerminalHost } from '../terminal-host'
 import { createDaemonPtySubprocessHandle } from './subprocess-handle'
 import { withDaemonPtyOwner } from './pty-owner-backend'
@@ -243,24 +247,91 @@ it('disposes a cancelled pending PTY without disturbing its neighbor on the brid
   expect(host.stdin.writableEnded).toBe(true)
 })
 
-it('rejects an entire overflowing input chunk while the bridge consumer is stalled', async () => {
+it('refuses a whole over-budget write at the daemon caller and drains accepted bridge frames once in order', async () => {
   const host = bridge()
-  const pending = spawnRustDaemonPty(hostPath, '/bin/sh', [], options)
-  await Promise.resolve()
-  host.stdout.write(hostJson({ id: 1, ok: true, payload: { pid: 1234 } }))
-  const pty = await pending
-  host.stdin.cork()
-  const paste = Buffer.alloc(15 * 1024 * 1024, 'a')
-  pty.write(paste)
-  const queued = host.stdin.writableLength
+  const fixture = await startDaemonAdapterHarness(async ({ sessionId }) => {
+    const pending = spawnRustDaemonPty(hostPath, '/fixture/terminal', [], options)
+    await Promise.resolve()
+    host.stdout.write(hostJson({ id: 1, ok: true, payload: { pid: 999_999_999 } }))
+    return createDaemonPtySubprocessHandle({
+      process: await pending,
+      sessionId,
+      shellPath: '/fixture/terminal',
+      spawnCwd: options.cwd,
+      env: options.env,
+      startupCommandDeliveredInShellArgs: false,
+      reportsChildExitStatus: true,
+      startupAgentRecognition: null
+    })
+  })
+  const respawn = vi.fn(async () => {})
+  const adapter = new DaemonPtyAdapter({
+    socketPath: fixture.socketPath,
+    tokenPath: fixture.tokenPath,
+    respawn
+  })
+  const unavailable = vi.fn()
+  const exit = vi.fn()
+  adapter.onWriteUnavailable(unavailable)
+  adapter.onExit(exit)
+  try {
+    const { id } = await adapter.spawn({ cols: 80, rows: 24 })
+    const cap = 16 * 1024 * 1024
+    const framePayload = 64 * 1024
+    const framePrefix = 9
+    const seed = 'A'.repeat(254 * framePayload)
+    const accepted = { outcome: 'accepted' }
+    const refused = { outcome: 'refused', reason: 'transport_queue_full' }
 
-  expect(() => pty.write(paste.subarray(0, 2 * 1024 * 1024))).toThrow(PtyInputQueueFullError)
-  expect(host.stdin.writableLength).toBe(queued)
+    host.stdin.cork()
+    const receivedBeforeStall = host.requests.length
+    await expect(adapter.writeWithSettlement(id, seed)).resolves.toEqual(accepted)
+    const alreadyQueued = 254 * (framePayload + framePrefix)
+    expect(host.stdin.writableLength).toBe(alreadyQueued)
 
-  host.stdin.uncork()
-  pty.write('later input')
-  expect(host.requests.at(-1)?.subarray(9).toString()).toBe('later input')
-  pty.destroy()
+    // The first frame fits; the full UTF-8 write exceeds the remaining space by one byte.
+    const boundaryBytes = cap - alreadyQueued - 2 * framePrefix
+    const overflow = 'λ'.repeat(boundaryBytes / 2) + 'X'
+    await expect(adapter.writeWithSettlement(id, overflow)).resolves.toEqual(refused)
+    expect(host.stdin.writableLength).toBe(alreadyQueued)
+
+    const boundary =
+      'B'.repeat(framePayload - 1) + 'λ' + 'C'.repeat(boundaryBytes - framePayload - 1)
+    await expect(adapter.writeWithSettlement(id, boundary)).resolves.toEqual(accepted)
+    expect(host.stdin.writableLength).toBe(cap)
+    await expect(adapter.writeWithSettlement(id, 'N')).resolves.toEqual(refused)
+    expect(host.requests).toHaveLength(receivedBeforeStall)
+    expect(host.stdin.writableLength).toBe(cap)
+
+    const drained = once(host.stdin, 'drain')
+    host.stdin.uncork()
+    await drained
+    expect(host.stdin.writableLength).toBe(0)
+    const next = 'Δ'
+    await expect(adapter.writeWithSettlement(id, next)).resolves.toEqual(accepted)
+
+    const writes = host.requests.filter((frame) => frame[4] === 2)
+    expect(writes).toHaveLength(257)
+    const received = createHash('sha256')
+    for (const frame of writes) {
+      expect(frame.readUInt32BE(0)).toBe(frame.length - 5)
+      expect(frame.readUInt32BE(5)).toBe(1)
+      received.update(frame.subarray(framePrefix))
+    }
+    expect(received.digest('hex')).toBe(
+      createHash('sha256').update(seed).update(boundary).update(next).digest('hex')
+    )
+    expect(unavailable).not.toHaveBeenCalled()
+    expect(exit).not.toHaveBeenCalled()
+    expect(respawn).not.toHaveBeenCalled()
+  } finally {
+    host.stdin.uncork()
+    host.stdout.write(hostJson({ event: 'exit', ptyId: 1, exitCode: 0 }))
+    adapter.dispose()
+    fixture.adapter.dispose()
+    await fixture.server.shutdown()
+    rmSync(fixture.dir, { recursive: true, force: true })
+  }
 })
 
 it('does not start the packaged Rust host when its signing requirement is rejected', async () => {

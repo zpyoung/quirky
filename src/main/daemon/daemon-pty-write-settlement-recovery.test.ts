@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import { DaemonPtyAdapter } from './daemon-pty-adapter'
-import { DaemonConnectionLostError, PtyInputQueueFullError } from './daemon-errors'
+import { DaemonConnectionLostError } from './daemon-errors'
 
 it('preserves ambiguity when arming daemon recovery triggers a throwing listener', async () => {
   const adapter = new DaemonPtyAdapter({
@@ -38,27 +38,6 @@ it('preserves ambiguity when arming daemon recovery triggers a throwing listener
       data: 'pointer'
     })
     expect(state.ensureConnected).toHaveBeenCalledOnce()
-  } finally {
-    adapter.dispose()
-  }
-})
-
-it('reports an explicit queue refusal without treating the daemon as disconnected', async () => {
-  const adapter = new DaemonPtyAdapter({ socketPath: '/unused/socket', tokenPath: '/unused/token' })
-  // SAFETY: this fixture replaces only the adapter's socket methods; the adapter handles the reply.
-  const { client } = adapter as unknown as {
-    client: {
-      isConnected: () => boolean
-      request: (type: string, payload: unknown) => Promise<unknown>
-    }
-  }
-  vi.spyOn(client, 'isConnected').mockReturnValue(true)
-  vi.spyOn(client, 'request').mockRejectedValue(new PtyInputQueueFullError())
-  try {
-    await expect(adapter.writeWithSettlement('pty-1', 'paste content')).resolves.toEqual({
-      outcome: 'refused',
-      reason: 'transport_queue_full'
-    })
   } finally {
     adapter.dispose()
   }

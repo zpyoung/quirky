@@ -186,6 +186,62 @@ struct WriteQueue {
     overflow_warned: bool,
 }
 
+impl WriteQueue {
+    fn enqueue(
+        &mut self,
+        pty_id: u32,
+        file: &PtyWriter,
+        data: &[u8],
+        expected_fg_pgid: Option<i32>,
+        allow_control_headroom: bool,
+    ) -> Result<Option<PtyWriter>, String> {
+        let limit = if allow_control_headroom && data.len() <= 4 {
+            MAX_PENDING_WRITE_BYTES + CONTROL_WRITE_HEADROOM_BYTES
+        } else {
+            MAX_PENDING_WRITE_BYTES
+        };
+        if self.queued_bytes.saturating_add(data.len()) > limit {
+            if !self.overflow_warned {
+                self.overflow_warned = true;
+                eprintln!(
+                    "quirky-terminal-host: PTY {pty_id} write queue saturated ({} bytes pending); dropping overflow write without closing input",
+                    self.queued_bytes
+                );
+            }
+            return Err("PTY write buffer full".to_string());
+        }
+        let drain_file = if self.draining {
+            None
+        } else {
+            Some(
+                dup_nonblocking_cloexec(file.as_raw_fd())
+                    .map_err(|err| format!("dup PTY drain FD failed: {err}"))?,
+            )
+        };
+        self.queued_bytes += data.len();
+        self.chunks.push_back(QueuedWrite {
+            bytes: data.to_vec(),
+            expected_fg_pgid,
+        });
+        self.draining = true;
+        Ok(drain_file)
+    }
+
+    fn take_next(&mut self) -> Option<QueuedWrite> {
+        let chunk = self.chunks.pop_front();
+        if let Some(chunk) = &chunk {
+            self.queued_bytes = self.queued_bytes.saturating_sub(chunk.bytes.len());
+            if self.queued_bytes <= MAX_PENDING_WRITE_BYTES / 2 {
+                self.overflow_warned = false;
+            }
+        } else {
+            self.draining = false;
+            self.overflow_warned = false;
+        }
+        chunk
+    }
+}
+
 type PtyWriter = std::fs::File;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -463,38 +519,7 @@ impl PtySession {
         {
             let mut queue = self.write_queue.lock().unwrap_or_else(|e| e.into_inner());
             if !queue.chunks.is_empty() || queue.draining {
-                let limit = if data.len() <= 4 {
-                    MAX_PENDING_WRITE_BYTES + CONTROL_WRITE_HEADROOM_BYTES
-                } else {
-                    MAX_PENDING_WRITE_BYTES
-                };
-                if queue.queued_bytes.saturating_add(data.len()) > limit {
-                    if !queue.overflow_warned {
-                        queue.overflow_warned = true;
-                        eprintln!(
-                            "quirky-terminal-host: PTY {} write queue saturated ({} bytes pending); dropping overflow write without closing input",
-                            self.pty_id, queue.queued_bytes
-                        );
-                    }
-                    return Err("PTY write buffer full".to_string());
-                }
-                let drain_file = if queue.draining {
-                    None
-                } else {
-                    Some(
-                        dup_nonblocking_cloexec(file.as_raw_fd())
-                            .map_err(|err| format!("dup PTY drain FD failed: {err}"))?,
-                    )
-                };
-                queue.queued_bytes += data.len();
-                queue.chunks.push_back(QueuedWrite {
-                    bytes: data.to_vec(),
-                    expected_fg_pgid,
-                });
-                if drain_file.is_some() {
-                    queue.draining = true;
-                }
-                return Ok(drain_file);
+                return queue.enqueue(self.pty_id, file, data, expected_fg_pgid, true);
             }
         }
 
@@ -518,36 +543,11 @@ impl PtySession {
                 Ok(n) => offset += n,
                 Err(ref err) if err.kind() == io::ErrorKind::Interrupted => continue,
                 Err(ref err) if err.kind() == io::ErrorKind::WouldBlock => {
-                    let remaining = data[offset..].to_vec();
-                    let mut queue = self.write_queue.lock().unwrap_or_else(|e| e.into_inner());
-                    if queue.queued_bytes.saturating_add(remaining.len()) > MAX_PENDING_WRITE_BYTES
-                    {
-                        if !queue.overflow_warned {
-                            queue.overflow_warned = true;
-                            eprintln!(
-                                "quirky-terminal-host: PTY {} write queue saturated ({} bytes pending); dropping overflow write without closing input",
-                                self.pty_id, queue.queued_bytes
-                            );
-                        }
-                        return Err("PTY write buffer full".to_string());
-                    }
-                    let drain_file = if queue.draining {
-                        None
-                    } else {
-                        Some(
-                            dup_nonblocking_cloexec(file.as_raw_fd())
-                                .map_err(|err| format!("dup PTY drain FD failed: {err}"))?,
-                        )
-                    };
-                    queue.queued_bytes += remaining.len();
-                    queue.chunks.push_back(QueuedWrite {
-                        bytes: remaining,
-                        expected_fg_pgid,
-                    });
-                    if drain_file.is_some() {
-                        queue.draining = true;
-                    }
-                    return Ok(drain_file);
+                    return self
+                        .write_queue
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .enqueue(self.pty_id, file, &data[offset..], expected_fg_pgid, false);
                 }
                 Err(err) => {
                     self.notify_input_closed(&format!("write_failed: {err}"));
@@ -576,21 +576,7 @@ impl PtySession {
                             .write_queue
                             .lock()
                             .unwrap_or_else(|e| e.into_inner());
-                        match queue.chunks.pop_front() {
-                            Some(chunk) => {
-                                queue.queued_bytes =
-                                    queue.queued_bytes.saturating_sub(chunk.bytes.len());
-                                if queue.queued_bytes <= MAX_PENDING_WRITE_BYTES / 2 {
-                                    queue.overflow_warned = false;
-                                }
-                                Some(chunk)
-                            }
-                            None => {
-                                queue.draining = false;
-                                queue.overflow_warned = false;
-                                None
-                            }
-                        }
+                        queue.take_next()
                     };
                     let Some(chunk) = maybe_chunk else {
                         return;
@@ -1535,6 +1521,40 @@ fn release_allocator_memory() {
 mod tests {
     use super::*;
     use std::sync::atomic::AtomicUsize;
+
+    #[test]
+    fn stalled_write_queue_rejects_whole_input_and_drains_in_order() {
+        let file = PtyWriter::open("/dev/null").unwrap();
+        let mut queue = WriteQueue {
+            draining: true,
+            ..WriteQueue::default()
+        };
+        let first = vec![b'A'; MAX_PENDING_WRITE_BYTES / 2];
+        let boundary = vec![b'B'; MAX_PENDING_WRITE_BYTES - first.len()];
+        let overflow = vec![b'X'; boundary.len() + 1];
+        let next = b"next input";
+
+        queue.enqueue(1, &file, &first, None, true).unwrap();
+        assert_eq!(
+            queue
+                .enqueue(1, &file, &overflow, None, true)
+                .unwrap_err(),
+            "PTY write buffer full"
+        );
+        queue.enqueue(1, &file, &boundary, None, true).unwrap();
+        assert_eq!(queue.queued_bytes, MAX_PENDING_WRITE_BYTES);
+        assert_eq!(
+            queue.enqueue(1, &file, next, None, true).unwrap_err(),
+            "PTY write buffer full"
+        );
+
+        assert!(queue.take_next().unwrap().bytes == first);
+        queue.enqueue(1, &file, next, None, true).unwrap();
+        assert!(queue.take_next().unwrap().bytes == boundary);
+        assert_eq!(queue.take_next().unwrap().bytes, next);
+        assert!(queue.take_next().is_none());
+        assert_eq!(queue.queued_bytes, 0);
+    }
 
     #[test]
     fn write_queue_overflow_does_not_latch_input_closed_and_recovers_after_drain() {

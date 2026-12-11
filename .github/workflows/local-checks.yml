@@ -28,6 +28,7 @@ on:
             oxlint-upgrade,
             renderer-compiler,
             terminal-hidden-restore-dedupe,
+            terminal-input-backpressure,
             terminal-quick-command-policy,
             terminal-rpc-record,
             terminal-rpc-replay,
@@ -289,6 +290,36 @@ jobs:
             src/main/ipc/pty-buffer-snapshot-dispatch.test.ts \
             src/main/runtime/hidden-output-restored-provider-snapshot.test.ts \
             src/renderer/src/components/terminal-pane/pty-connection-hidden-replay.test.ts
+
+  terminal-input-backpressure:
+    if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'terminal-input-backpressure'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          cache-pnpm-store: 'false'
+          cache-pnpm-verification: 'false'
+      - name: Verify Rust bridge input acceptance and daemon settlement
+        shell: bash
+        run: |
+          set -euo pipefail
+          files=(
+            src/main/daemon/pty-subprocess/rust-pty-host-client.test.ts
+            src/main/daemon/daemon-pty-write-settlement-recovery.test.ts
+          )
+          ./node_modules/.bin/oxfmt --check .github/workflows/local-checks.yml "${files[@]}"
+          node config/scripts/run-oxlint.mjs --no-ignore -- "${files[@]}"
+          node config/scripts/run-oxlint.mjs --type-check-only --no-ignore -- "${files[@]}"
+          scratch="$(mktemp -d "$RUNNER_TEMP/terminal-input.XXXXXX")"
+          export HOME="$scratch/home" TMPDIR="$scratch/tmp"
+          export XDG_CONFIG_HOME="$scratch/config" XDG_DATA_HOME="$scratch/data"
+          export XDG_CACHE_HOME="$scratch/cache" XDG_STATE_HOME="$scratch/state"
+          mkdir -p "$HOME" "$TMPDIR" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME" "$XDG_STATE_HOME"
+          pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose "${files[@]}"
 
   macos-contracts:
     if: inputs.diagnostics == 'macos-contracts'
