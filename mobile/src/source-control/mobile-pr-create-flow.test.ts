@@ -68,6 +68,46 @@ describe('createMobilePr', () => {
     })
   })
 
+  it('refuses to push or create an ambiguous base on an older host', async () => {
+    const client = clientWith([ok({ capabilities: [] })])
+    await expect(
+      createMobilePr(client, 'repo-1::/tmp/wt', {
+        provider: 'github',
+        base: 'origin/main',
+        title: 'T',
+        body: '',
+        draft: false,
+        pushBeforeCreate: true
+      })
+    ).resolves.toMatchObject({ ok: false, error: expect.stringContaining('newer Quirky server') })
+    expect(client.calls.map((call) => call.method)).toEqual(['status.get'])
+  })
+
+  it('submits and links the exact base on a capable host', async () => {
+    const client = clientWith([
+      ok({ capabilities: ['hostedReview.exactBase.v1'] }),
+      ok({ ok: true, number: 42, url: 'https://github.com/o/r/pull/42' }),
+      ok({ worktree: { linkedPR: 42 } })
+    ])
+    await expect(
+      createMobilePr(client, 'repo-1::/tmp/wt', {
+        provider: 'github',
+        base: 'origin/main',
+        title: 'T',
+        body: '',
+        draft: false
+      })
+    ).resolves.toMatchObject({ ok: true, number: 42 })
+    expect(client.calls[1]).toMatchObject({
+      method: 'hostedReview.create',
+      params: { base: 'refs/heads/origin/main' }
+    })
+    expect(client.calls[2]).toMatchObject({
+      method: 'worktree.set',
+      params: { baseRef: 'refs/heads/origin/main' }
+    })
+  })
+
   it('links created merge requests through the provider-specific worktree field', async () => {
     const client = clientWith([
       ok({ ok: true, number: 7, url: 'https://gitlab.com/o/r/-/merge_requests/7' }),

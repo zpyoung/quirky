@@ -21,6 +21,9 @@ export const MOBILE_PAUSED_GIT_RUNTIME_CAPABILITY = 'mobile.git.pausedOperation.
 export const GITHUB_PR_DRAFT_RUNTIME_CAPABILITY = 'mobile.github.prDraft.v1' as const
 export const MOBILE_FOLDER_SCM_RUNTIME_CAPABILITY = 'mobile.git.folderScm.v1' as const
 export const MOBILE_GRAPH_RUNTIME_CAPABILITY = 'mobile.git.graph.v1' as const
+export const EXACT_HOSTED_REVIEW_BASE_RUNTIME_CAPABILITY = 'hostedReview.exactBase.v1' as const
+export const EXACT_HOSTED_REVIEW_BASE_UPDATE_REQUIRED_MESSAGE =
+  'This base branch requires a newer Quirky server. Update the server and try again.'
 
 export const SOURCE_CONTROL_RUNTIME_CAPABILITIES = [
   GIT_BLAME_CAPABILITY,
@@ -32,5 +35,6 @@ export const SOURCE_CONTROL_RUNTIME_CAPABILITIES = [
   MOBILE_PAUSED_GIT_RUNTIME_CAPABILITY,
   GITHUB_PR_DRAFT_RUNTIME_CAPABILITY,
   MOBILE_FOLDER_SCM_RUNTIME_CAPABILITY,
+  EXACT_HOSTED_REVIEW_BASE_RUNTIME_CAPABILITY,
   MOBILE_GRAPH_RUNTIME_CAPABILITY
 ] as const

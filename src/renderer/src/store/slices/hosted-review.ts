@@ -6,7 +6,15 @@ import type {
   HostedReviewCreationEligibilityArgs,
   HostedReviewInfo
 } from '../../../../shared/hosted-review'
-import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
+import { callRuntimeRpc, assertRuntimeEnvironmentCapability } from '@/runtime/runtime-rpc-client'
+import {
+  encodeHostedReviewBaseBranch,
+  requiresExactHostedReviewBaseCapability
+} from '../../../../shared/hosted-review-refs'
+import {
+  EXACT_HOSTED_REVIEW_BASE_RUNTIME_CAPABILITY,
+  EXACT_HOSTED_REVIEW_BASE_UPDATE_REQUIRED_MESSAGE
+} from '../../../../shared/source-control-runtime-capabilities'
 import type { AppState } from '../types'
 import { nextLookupGeneration } from '../lookup-generation-sequence'
 import {
@@ -96,8 +104,16 @@ export const createHostedReviewSlice: StateCreator<AppState, [], [], HostedRevie
   createHostedReview: async (repoPath, input) => {
     const repo = findHostedReviewRepoByPath(get().repos, repoPath, input.repoId)
     const target = hostedReviewRepoOwnerTarget(repo)
-    const { repoId: inputRepoId, ...hostedReviewInput } = input
+    const { repoId: inputRepoId, ...fields } = input
+    const hostedReviewInput = { ...fields, base: encodeHostedReviewBaseBranch(fields.base) }
     if (target.kind === 'environment') {
+      if (requiresExactHostedReviewBaseCapability(hostedReviewInput.base)) {
+        await assertRuntimeEnvironmentCapability(
+          target.environmentId,
+          EXACT_HOSTED_REVIEW_BASE_RUNTIME_CAPABILITY,
+          EXACT_HOSTED_REVIEW_BASE_UPDATE_REQUIRED_MESSAGE
+        )
+      }
       const { worktreePath, ...runtimeInput } = hostedReviewInput
       return callRuntimeRpc<CreateHostedReviewResult>(
         target,
@@ -121,8 +137,16 @@ export const createHostedReviewSlice: StateCreator<AppState, [], [], HostedRevie
   createStackedHostedReview: async (repoPath, input) => {
     const repo = findHostedReviewRepoByPath(get().repos, repoPath, input.repoId)
     const target = hostedReviewRepoOwnerTarget(repo)
-    const { repoId: inputRepoId, ...hostedReviewInput } = input
+    const { repoId: inputRepoId, ...fields } = input
+    const hostedReviewInput = { ...fields, base: encodeHostedReviewBaseBranch(fields.base) }
     if (target.kind === 'environment') {
+      if (requiresExactHostedReviewBaseCapability(hostedReviewInput.base)) {
+        await assertRuntimeEnvironmentCapability(
+          target.environmentId,
+          EXACT_HOSTED_REVIEW_BASE_RUNTIME_CAPABILITY,
+          EXACT_HOSTED_REVIEW_BASE_UPDATE_REQUIRED_MESSAGE
+        )
+      }
       const { worktreePath, ...runtimeInput } = hostedReviewInput
       return callRuntimeRpc<CreateStackedHostedReviewResult>(
         target,
