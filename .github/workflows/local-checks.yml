@@ -28,7 +28,8 @@ on:
             oxlint-upgrade,
             renderer-compiler,
             terminal-rpc-record,
-            terminal-rpc-replay
+            terminal-rpc-replay,
+            terminal-watch-runtime
           ]
         default: contracts
 permissions:
@@ -188,6 +189,31 @@ jobs:
           path: ${{ runner.temp }}/terminal-rpc-goldens/*.json
           if-no-files-found: error
           retention-days: 7
+
+  terminal-watch-runtime:
+    if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'terminal-watch-runtime'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+      - name: Run foreground watch runtime units
+        shell: bash
+        run: |
+          set -euo pipefail
+          scratch="$(mktemp -d "$RUNNER_TEMP/terminal-watch-runtime.XXXXXX")"
+          export HOME="$scratch/home" TMPDIR="$scratch/tmp"
+          export XDG_CONFIG_HOME="$scratch/config" XDG_DATA_HOME="$scratch/data"
+          export XDG_CACHE_HOME="$scratch/cache" XDG_STATE_HOME="$scratch/state"
+          mkdir -p "$HOME" "$TMPDIR" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME" "$XDG_STATE_HOME"
+          pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose \
+            src/renderer/src/components/terminal-pane/agent-completion-foreground-exit-watch.test.ts \
+            src/main/daemon/daemon-foreground-exit-watches.test.ts
+          pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose \
+            src/main/daemon/pty-subprocess/rust-pty-host-client.test.ts \
+            -t 'positively registered foreground watch|unknown watch opcode'
 
   macos-contracts:
     if: inputs.diagnostics == 'macos-contracts'

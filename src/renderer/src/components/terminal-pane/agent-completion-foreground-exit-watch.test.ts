@@ -11,7 +11,7 @@ import {
   useAgentCompletionCoordinatorLifecycle
 } from './agent-completion-coordinator-test-harness'
 
-function monitorForegroundExit() {
+function monitorForegroundExit(supportsWatch = true) {
   let foreground = processResult('codex')
   let incarnationId = 'first'
   const wait = createDeferred<PtyForegroundExitWatchResult>()
@@ -30,7 +30,7 @@ function monitorForegroundExit() {
     getPtyId: () => 'terminal',
     getExpectedIncarnationId: () => incarnationId,
     inspectProcess,
-    foregroundExitWatch,
+    ...(supportsWatch ? { foregroundExitWatch } : {}),
     dispatchCompletion: completion,
     isLive: () => true
   })
@@ -52,16 +52,23 @@ function monitorForegroundExit() {
 describe('agent completion native exit watch', () => {
   useAgentCompletionCoordinatorLifecycle()
 
-  it('stops ordinary scans only while armed, then reinspects without treating leader exit as shell idle', async () => {
+  it('polls until registration, then reinspects on leader exit without reporting shell idle', async () => {
     const terminal = monitorForegroundExit()
+    const registration = createDeferred<PtyForegroundExitWatchResult>()
+    terminal.foregroundExitWatch.mockReturnValueOnce(registration.promise)
     terminal.coordinator.startProcessTracking()
+    await vi.advanceTimersByTimeAsync(3_500)
+    const beforeRegistration = terminal.inspectProcess.mock.calls.length
+    expect(beforeRegistration).toBeGreaterThan(1)
+
+    registration.resolve('armed')
     await vi.advanceTimersByTimeAsync(6_000)
-    expect(terminal.inspectProcess).toHaveBeenCalledTimes(1)
+    expect(terminal.inspectProcess).toHaveBeenCalledTimes(beforeRegistration)
 
     terminal.showShell(true)
     terminal.wait.resolve('exited')
     await flushAsyncTicks(12)
-    expect(terminal.inspectProcess).toHaveBeenCalledTimes(2)
+    expect(terminal.inspectProcess).toHaveBeenCalledTimes(beforeRegistration + 1)
     expect(terminal.inspectProcess).toHaveBeenLastCalledWith('terminal', {
       expectedIncarnationId: 'first'
     })
@@ -77,7 +84,19 @@ describe('agent completion native exit watch', () => {
     terminal.coordinator.dispose()
   })
 
-  it('keeps the original cadence after an unconfirmed registration', async () => {
+  it('keeps scanning a recognized agent when the peer exposes no watch API', async () => {
+    const terminal = monitorForegroundExit(false)
+    terminal.coordinator.startProcessTracking()
+    await vi.advanceTimersByTimeAsync(6_000)
+    expect(terminal.inspectProcess.mock.calls.length).toBeGreaterThan(1)
+    expect(terminal.inspectProcess).toHaveBeenLastCalledWith('terminal', {
+      expectedIncarnationId: 'first',
+      steadyState: true
+    })
+    terminal.coordinator.dispose()
+  })
+
+  it('keeps the original cadence after registration is refused', async () => {
     const terminal = monitorForegroundExit()
     const registration = createDeferred<PtyForegroundExitWatchResult>()
     terminal.foregroundExitWatch.mockReturnValueOnce(registration.promise)
