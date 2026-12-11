@@ -161,7 +161,15 @@ async function waitForRoute({ page, errors, uncaught }, route, awaitText) {
     })
   )
   if (paintCause) {
-    throw named(paintCause, `mounted but never painted ${JSON.stringify(awaitText)}`)
+    const rendered = await page.evaluate(() => ({
+      route: location.pathname + location.search,
+      text: document.body.innerText.slice(0, 300),
+      faults: globalThis.__quirkyRenderCheckFaults ?? []
+    }))
+    throw named(
+      paintCause,
+      `mounted but never painted ${JSON.stringify(awaitText)} (${JSON.stringify(rendered)})`
+    )
   }
   for (const fault of await page.evaluate(() => globalThis.__quirkyRenderCheckFaults ?? [])) {
     errors.push(`page fault: ${fault}`)
