@@ -413,7 +413,6 @@ export function ToolRun({
             asides={foldedAsides}
             fontScale={fontScale}
             onOpenFile={onOpenFile}
-            failuresOpen
           />
           {disclosure.omitted > 0 ? (
             <Pressable
@@ -443,8 +442,7 @@ function ToolRunMemberList({
   previousTodoWrite,
   previousUpdatePlan,
   fontScale,
-  onOpenFile,
-  failuresOpen = false
+  onOpenFile
 }: {
   blocks: NativeChatBlock[]
   disclosureId?: string
@@ -453,8 +451,6 @@ function ToolRunMemberList({
   previousUpdatePlan?: NativeChatToolCallBlock
   fontScale: number
   onOpenFile?: (path: string) => void
-  /** A folded run's failed calls open on their output. */
-  failuresOpen?: boolean
 }): React.JSX.Element {
   useMobileColorScheme()
   const taskLists = useMemo(
@@ -518,8 +514,8 @@ function ToolRunMemberList({
     }
     const lineIdentity = nativeChatToolLineIdentity(block, seen, true)
     const result = block.type === 'tool-call' ? resultByCall.get(block) : undefined
+    // folded or open, a failed call opens on its output: the step the reader must see
     const failed =
-      failuresOpen &&
       block.type === 'tool-call' &&
       nativeChatWorkRunStepFailed({
         key: lineIdentity,
