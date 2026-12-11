@@ -4,8 +4,8 @@ import {
   PROFILE_STATE_RECOVERY_FLAG,
   PROFILE_STATE_RECOVERY_RESULT_PREFIX,
   profileStateRecoveryResponseSchema,
-  type ProfileStateRecoveryRequest,
-  type ProfileStateRollbackResult
+  type ProfileStateOfflineRequest,
+  type ProfileStateOfflineResult
 } from '../../shared/profile-state-recovery-command'
 import {
   getExecutableAppArgs,
@@ -21,8 +21,8 @@ export function canLaunchProfileStateRecovery(): boolean {
 }
 
 export async function launchProfileStateRecovery(
-  request: ProfileStateRecoveryRequest
-): Promise<ProfileStateRollbackResult> {
+  request: ProfileStateOfflineRequest
+): Promise<ProfileStateOfflineResult> {
   const executable = resolveForegroundQuirkyExecutable()
   const userDataPath = realpathSync(request.userDataPath)
   const response = await runProcess({

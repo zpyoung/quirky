@@ -35,6 +35,7 @@ function makeBackend(): {
     isSupportedOnHost: () => true,
     checkAvailability: vi.fn(),
     listDevices: vi.fn(async () => []),
+    listPresentDeviceIds: vi.fn(async () => null),
     ownsDevice: vi.fn(async () => true),
     resolveDeviceId,
     startSession,

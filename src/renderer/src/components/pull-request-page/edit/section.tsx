@@ -158,7 +158,7 @@ export function GHEditSection({
               localState === 'open' && 'bg-accent/50'
             )}
           >
-            <CircleDot className="size-3 text-emerald-500" />
+            <CircleDot className="size-3 text-status-success-foreground" />
             {translate('auto.components.PullRequestPage.7b8f6bf6d8', 'Open')}
           </button>
           <button
@@ -183,7 +183,7 @@ export function GHEditSection({
               localState === 'closed' && 'bg-accent/50'
             )}
           >
-            <CircleDashed className="size-3 text-rose-500" />
+            <CircleDashed className="size-3 text-destructive" />
             {translate('auto.components.PullRequestPage.b936cc51a4', 'Closed')}
           </button>
         </PopoverContent>

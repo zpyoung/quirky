@@ -1,6 +1,7 @@
 import type { GitCommitCompareResult, GitDiffResult } from './git-diff-compare-types'
 import type { GitBlameResult } from './git-blame-types'
 import type { GitHistoryItem, GitHistoryItemRef } from './git-history-types'
+import type { GitPausedOperation, GitPausedOperationAction } from './git-paused-operation'
 import type { GitStatusResult } from './git-status-types'
 
 export type GitGraphPage = {
@@ -25,6 +26,7 @@ export type GitScmRead =
   | { kind: 'status' }
   | { kind: 'file-diff'; filePath: string; oldPath?: string; staged: boolean }
   | { kind: 'repositories' }
+  | { kind: 'paused-operation' }
   | { kind: 'blame-file'; filePath: string; knownHeadOid?: string }
   | {
       kind: 'commit-diff'
@@ -53,11 +55,15 @@ export type GitScmMutation =
 
 export type GitScmOperation = GitScmRead | GitScmMutation
 
+export type GitFolderScmMutation =
+  | Exclude<GitScmMutation, { kind: 'commit-action' }>
+  | { kind: 'paused-operation'; request: GitPausedOperationAction }
+
 export type GitScmReply =
   | { kind: 'graph'; page: GitGraphPage }
   | { kind: 'details'; compare: GitCommitCompareResult; message: string }
   | { kind: 'repositories'; paths: string[] }
-  | { kind: 'blame-file'; blame: GitBlameResult }
+  | { kind: 'blame-file'; blame: GitBlameResult; repositoryPath?: string }
   | {
       kind: 'branches'
       current: string | null
@@ -67,5 +73,6 @@ export type GitScmReply =
       remote: string[]
     }
   | { kind: 'status'; status: GitStatusResult }
+  | { kind: 'paused-operation'; operation: GitPausedOperation | null }
   | { kind: 'file-diff'; diff: GitDiffResult }
   | { kind: 'done' }

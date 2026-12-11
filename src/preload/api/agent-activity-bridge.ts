@@ -1,5 +1,6 @@
 import { ipcRenderer } from 'electron'
 import type { AttributedCaller } from '../../shared/public-rpc/caller-hint'
+import type { PublicSettingKey } from '../../shared/rpc-contract/client-settings-params'
 
 /** One thing an agent or script did through the public API, as pushed by main's activity trail. */
 export type AgentActivityEntry = {
@@ -9,6 +10,7 @@ export type AgentActivityEntry = {
   workspaceId?: string
   /** Set when the host knows which tab the call touched. */
   tabId?: string
+  changedSettings?: readonly PublicSettingKey[]
   at: number
 }
 

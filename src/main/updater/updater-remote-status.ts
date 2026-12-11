@@ -1,4 +1,4 @@
-import { app } from 'electron'
+import { app, type BrowserWindow } from 'electron'
 import { is } from '@electron-toolkit/utils'
 import type { UpdateCheckOptions, UpdateStatus } from '../../shared/update-status-types'
 import type {
@@ -9,9 +9,12 @@ import type {
 import { hasServeUpdateSupervisor } from '../serve-update-handoff'
 import { UpdaterBuildSelection } from './updater-build-selection'
 import type { UpdateInstallMode } from './updater-state'
+import { prepareDesktopForRemoteUpdate } from './updater-renderer-checkpoint'
 
 /** Exposes updater state to runtime RPC callers without leaking internal mutators. */
 export abstract class UpdaterRemoteStatus extends UpdaterBuildSelection {
+  private remoteInstallPreparing = false
+
   /** Abandons an un-acted local or pinned update and restores the release feed. */
   protected dismissAvailableUpdate(): void {
     if (this.activeUpdateSource === 'release' && !this.isPinnedBuildActive) {
@@ -92,19 +95,47 @@ export abstract class UpdaterRemoteStatus extends UpdaterBuildSelection {
     return this.getRemoteServerUpdaterSnapshot(runtimeId)
   }
 
-  protected installRemoteServerUpdate(runtimeId: string): RemoteServerUpdateInstallResult {
+  protected async installRemoteServerUpdate(
+    runtimeId: string,
+    window: BrowserWindow | null
+  ): Promise<RemoteServerUpdateInstallResult> {
     this.assertRemoteServerUpdateAvailable()
     if (this.currentStatus.state !== 'downloaded') {
       throw new Error('remote_update_not_downloaded')
     }
     const targetVersion = this.currentStatus.version
+    if (
+      this.remoteInstallPreparing ||
+      this.pendingQuitAndInstallTimer ||
+      this.currentStatus.installing
+    ) {
+      throw new Error('The desktop is already preparing the update.')
+    }
+    this.remoteInstallPreparing = true
+    let abortPreparation: (() => void) | undefined
+    try {
+      if (this.updateInstallMode === 'interactive' && window && !window.isDestroyed()) {
+        abortPreparation = await prepareDesktopForRemoteUpdate(window.webContents)
+      }
+      if (
+        this.currentStatus.state !== 'downloaded' ||
+        this.currentStatus.version !== targetVersion
+      ) {
+        throw new Error('remote_update_not_downloaded')
+      }
+      this.quitAndInstall()
+    } catch (error) {
+      abortPreparation?.()
+      throw error
+    } finally {
+      this.remoteInstallPreparing = false
+    }
     const result: RemoteServerUpdateInstallResult = {
       accepted: true,
       fromVersion: app.getVersion(),
       targetVersion,
       runtimeId
     }
-    this.quitAndInstall()
     return result
   }
 

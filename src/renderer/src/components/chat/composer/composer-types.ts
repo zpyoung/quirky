@@ -20,7 +20,7 @@ export type ComposerMode = 'chat' | 'terminal'
 export type ComposerSubmitResult = void | boolean | 'queued'
 
 /** The send chord queues normally; the steer chord sends the non-empty draft immediately. */
-export type ComposerSubmitOptions = { intent: 'send' | 'steer' }
+export type ComposerSubmitOptions = { intent: 'send' | 'steer'; dictated?: true }
 
 export type ComposerSubmit = (
   text: string,
@@ -132,6 +132,8 @@ export type ComposerProps = {
   queue?: ComposerQueue
   /** Chat only. */
   settings?: ComposerSettings
+  /** Chat only: replaces the permission picker when the host fixes the tool profile. */
+  fixedPermissionLabel?: string
   /** Chat only: lists the engine in the settings chip, pickable until the first send. */
   engineChoice?: ComposerEngineChoice
   /** Owner of the unsent draft and its attachments. */

@@ -1,5 +1,9 @@
 import type { ProfileStateDomainReplacement } from '../loading-store/profile-state-authority'
 import { isRecord } from './profile-state-document-validation'
+import {
+  isProfileStateSessionDelta,
+  type ProfileStateSessionDelta
+} from './profile-state-session-delta'
 
 export type ProfileStateWriterInitialization = {
   databasePath: string
@@ -10,8 +14,13 @@ export type ProfileStateWriterInitialization = {
 export type ProfileStateWriterCommand =
   | { command: 'write-state'; payload: Uint8Array }
   | {
-      command: 'write-complete' | 'write-domains'
+      command: 'write-complete'
       replacements: readonly ProfileStateDomainReplacement[]
+    }
+  | {
+      command: 'write-domains'
+      replacements: readonly ProfileStateDomainReplacement[]
+      deltas?: readonly ProfileStateSessionDelta[]
     }
   | {
       command: 'write-automation'
@@ -19,7 +28,7 @@ export type ProfileStateWriterCommand =
       runPayloads: readonly string[]
     }
   | { command: 'assert-revision' }
-  | { command: 'close'; refreshLegacyDocuments?: boolean }
+  | { command: 'close' }
   | { command: 'export-json' | 'export-latest'; targetPath: string }
 
 export type ProfileStateWriterRequest = ProfileStateWriterCommand & { id: number }
@@ -72,18 +81,20 @@ export function isProfileStateWriterRequest(value: unknown): value is ProfileSta
     case 'write-state':
       return value.payload instanceof Uint8Array
     case 'assert-revision':
-      return true
     case 'close':
-      return (
-        value.refreshLegacyDocuments === undefined ||
-        typeof value.refreshLegacyDocuments === 'boolean'
-      )
+      return true
     case 'export-json':
     case 'export-latest':
       return typeof value.targetPath === 'string' && value.targetPath.length > 0
     case 'write-complete':
-    case 'write-domains':
       return Array.isArray(value.replacements) && value.replacements.every(isReplacement)
+    case 'write-domains':
+      return (
+        Array.isArray(value.replacements) &&
+        value.replacements.every(isReplacement) &&
+        (value.deltas === undefined ||
+          (Array.isArray(value.deltas) && value.deltas.every(isProfileStateSessionDelta)))
+      )
     case 'write-automation':
       return (
         Array.isArray(value.replacements) &&

@@ -34,6 +34,8 @@ export function renderMobileTasksItemBodyEditor(model: ConnectionPresentationMod
   if (!actionItem || !detailPayload) {
     return null
   }
+  const attachmentImageUrls =
+    detailPayload.provider === 'github' ? detailPayload.attachmentImageUrls : undefined
   return SHOW_MOBILE_DETAIL_METADATA_EDITORS &&
     ((actionItem.provider === 'github' &&
       detailPayload.provider === 'github' &&
@@ -79,10 +81,18 @@ export function renderMobileTasksItemBodyEditor(model: ConnectionPresentationMod
       >
         <Text style={styles.inlineSaveText}>Save description</Text>
       </Pressable>
-      <MobileMarkdown content={itemBodyDraft} fallback="No description." />
+      <MobileMarkdown
+        content={itemBodyDraft}
+        fallback="No description."
+        attachmentImageUrls={attachmentImageUrls}
+      />
     </>
   ) : (
-    <MobileMarkdown content={detailPayloadBody(detailPayload)} fallback="No description." />
+    <MobileMarkdown
+      content={detailPayloadBody(detailPayload)}
+      fallback="No description."
+      attachmentImageUrls={attachmentImageUrls}
+    />
   )
 }
 

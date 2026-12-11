@@ -4,6 +4,7 @@ import { canAutoSaveOpenFile } from './editor-autosave'
 import { flushPendingEditorBuffer } from './editor-pending-flush'
 import { getDuplicateDirtySavePaths, restartSaveTargets } from './editor-autosave-state-projections'
 import type { AppStoreApi, EditorSaveQueue } from './editor-save-queue'
+import { editorBufferOf } from '@/store/slices/editor/buffers/editor-buffer-record'
 import type {
   EditorPrepareHotExitDetail,
   EditorSaveDirtyFilesDetail
@@ -25,7 +26,8 @@ export function createEditorRestartSaveHandlers({
 } {
   const getLatestWritableContent = (file: OpenFile): string | null => {
     // Why: headless controller reads editorDrafts rather than mounting the editor UI to read component-local buffers.
-    return store.getState().editorDrafts[file.id] ?? null
+    const state = store.getState()
+    return state.editorDrafts[file.id] ?? (editorBufferOf(state, file).pdfForm?.fields ? '' : null)
   }
 
   const handleSaveDirtyFiles = async (event: Event): Promise<void> => {
@@ -97,6 +99,9 @@ export function createEditorRestartSaveHandlers({
       }
 
       for (const file of dirtyFiles) {
+        if (editorBufferOf(state, file).pdfForm?.fields) {
+          throw new Error('Save the unsaved PDF form edits before restarting.')
+        }
         if (state.editorDrafts[file.id] === undefined) {
           throw new Error(`Missing editor buffer for ${file.relativePath}`)
         }

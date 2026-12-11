@@ -104,6 +104,11 @@ export function MobileDiffReviewScreenView({ controller, onBack }: Props) {
               onJumpFile={() => controller.openSheet({ kind: 'files' })}
             />
           ) : null}
+          {controller.diffState.kind === 'ready' && controller.diffState.legacyEncoding ? (
+            <Text style={styles.fileMeta}>
+              Read-only diff preview · {controller.diffState.legacyEncoding.toUpperCase()}
+            </Text>
+          ) : null}
           {github.outOfDate ? (
             <Text style={styles.fileMeta}>
               GitHub review comments will appear when the local diff matches the pull request.

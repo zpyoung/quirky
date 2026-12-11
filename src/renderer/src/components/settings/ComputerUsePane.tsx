@@ -55,7 +55,7 @@ function statusLabel(status: ComputerUsePermissionStatus | undefined): string {
 
 function statusClass(status: ComputerUsePermissionStatus | undefined): string {
   if (status === 'granted') {
-    return 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+    return 'border-status-success-border bg-status-success-background text-status-success-foreground'
   }
   return 'border-border bg-muted text-muted-foreground'
 }
@@ -303,7 +303,7 @@ export function ComputerUsePane(): React.JSX.Element {
                 {allGranted ? (
                   <Badge
                     variant="outline"
-                    className="border-emerald-500/30 text-emerald-700 dark:text-emerald-300"
+                    className="border-status-success-border text-status-success-foreground"
                   >
                     {translate('auto.components.settings.ComputerUsePane.0c29da5805', 'Ready')}
                   </Badge>

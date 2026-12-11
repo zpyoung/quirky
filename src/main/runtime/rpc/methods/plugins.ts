@@ -3,6 +3,7 @@ import type { PluginPanelEntry } from '../../../../shared/plugins/plugin-panel-b
 import { listPluginsForClients } from '../../../plugins/plugin-client-list'
 import type { PluginListEntry } from '../../../plugins/plugin-list-projection'
 import type { PluginService } from '../../../plugins/plugin-service'
+import { mobilePluginPanelMethods } from './mobile-plugin-panel-sessions'
 import {
   pluginConsentRequestSchema,
   type PluginConsentRequest
@@ -69,6 +70,7 @@ function bindRpcPanelOwner(service: PluginService, context: RpcContext): string 
 }
 
 export const PLUGIN_METHODS = [
+  ...mobilePluginPanelMethods(requirePluginService, listForRpc),
   defineStreamingMethod({
     name: 'plugins.panelPushSubscribe',
     permission: 'workspace',
@@ -76,14 +78,17 @@ export const PLUGIN_METHODS = [
     handler: async (params, context, emit) => {
       const service = requirePluginService()
       await service.whenReady()
+      bindRpcPanelOwner(service, context)
       await new Promise<void>((resolve) => {
         const stop = service.panelPush.subscribe((push) => {
           if (push.pluginKey === params.pluginKey) {
             emit({ type: 'push', push })
           }
         })
+        const stopChanges = service.onChanged(() => emit({ type: 'changed' }))
         const finish = (): void => {
           stop()
+          stopChanges()
           context.signal?.removeEventListener('abort', finish)
           resolve()
         }
@@ -91,6 +96,7 @@ export const PLUGIN_METHODS = [
           finish()
         } else {
           context.signal?.addEventListener('abort', finish, { once: true })
+          emit({ type: 'ready' })
         }
       })
     }

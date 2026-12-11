@@ -25,26 +25,26 @@ export const CHECK_ICON: Record<string, React.ComponentType<{ className?: string
 }
 
 export const CHECK_COLOR: Record<string, string> = {
-  success: 'text-emerald-500',
-  failure: 'text-rose-500',
-  pending: 'text-amber-500',
+  success: 'text-status-success-foreground',
+  failure: 'text-destructive',
+  pending: 'text-status-warning-foreground',
   cancelled: 'text-muted-foreground/60',
   skipped: 'text-muted-foreground/60',
   neutral: 'text-muted-foreground',
-  timed_out: 'text-rose-500',
-  action_required: 'text-amber-500',
+  timed_out: 'text-destructive',
+  action_required: 'text-status-warning-foreground',
   stale: 'text-muted-foreground'
 }
 
 export function prStateColor(state: PRInfo['state']): string {
   switch (state) {
     case 'merged':
-      return 'bg-purple-500/15 text-purple-500 border-purple-500/20'
+      return 'bg-status-completed-background text-status-completed border-status-completed-border'
     case 'closed':
       return 'bg-destructive/10 text-destructive border-destructive/20'
     case 'draft':
       return 'bg-muted text-muted-foreground/70 border-border'
     case 'open':
-      return 'bg-emerald-500/15 text-emerald-500 border-emerald-500/20'
+      return 'bg-status-success-background text-status-success-foreground border-status-success-border'
   }
 }

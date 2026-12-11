@@ -4,6 +4,7 @@ import { useFocusEffect } from 'expo-router'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useOpenMobileAccounts } from '../accounts/use-open-mobile-accounts'
 import { useAvatarCapabilityProbe, useAvatarHostId } from '../avatar/avatar-host-store'
+import { useBotsHostId } from '../bots/bot-hosts'
 import { getProvenCachedWorktrees } from '../cache/worktree-cache'
 import { ActionSheetModal } from '../components/ActionSheetModal'
 import { MobileHomeQuickActions } from '../components/MobileHomeQuickActions'
@@ -87,10 +88,12 @@ export function MobileHomeScreen() {
   useNeedsYouCapabilityProbe(data.allClients)
   const avatarHostId = useAvatarHostId(pairedHostIds)
   const needsYouHostId = useNeedsYouHostId(pairedHostIds)
+  const botsHostId = useBotsHostId(pairedHostIds)
   const { router } = data
   const openAvatar = useCallback(() => router.replace('/avatar'), [router])
   useAvatarDefaultTab(avatarHostId, openAvatar)
-  const bottomInset = avatarHostId === null && needsYouHostId === null ? insets.bottom : 0
+  const bottomInset =
+    avatarHostId === null && needsYouHostId === null && botsHostId === null ? insets.bottom : 0
   const { isWideLayout, contentMaxWidth } = useResponsiveLayout()
   const openMobileHostEdit = useOpenMobileHostEdit()
   const openMobileTasks = useOpenMobileTasks()

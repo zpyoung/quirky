@@ -1,3 +1,4 @@
+import { diffCommentMatchesDelivery } from '../../../src/shared/diff-comment-changes'
 import type { DiffComment, DiffReviewScope } from '../../../src/shared/diff-comment-types'
 import { formatDiffComment, formatDiffComments } from '../../../src/shared/diff-comments-format'
 
@@ -117,18 +118,6 @@ export function removeMobileDiffComments(
   return comments.filter((comment) => !ids.has(comment.id))
 }
 
-function deliveredCommentMatches(comment: DiffComment, delivered: DiffComment): boolean {
-  return (
-    comment.id === delivered.id &&
-    comment.body === delivered.body &&
-    comment.filePath === delivered.filePath &&
-    comment.lineNumber === delivered.lineNumber &&
-    comment.selectedText === delivered.selectedText &&
-    comment.source === delivered.source &&
-    comment.startLine === delivered.startLine
-  )
-}
-
 export function removeDeliveredMobileDiffComments(
   comments: readonly DiffComment[],
   delivered: readonly DiffComment[]
@@ -139,7 +128,7 @@ export function removeDeliveredMobileDiffComments(
   const deliveredById = new Map(delivered.map((comment) => [comment.id, comment]))
   return comments.filter((comment) => {
     const snapshot = deliveredById.get(comment.id)
-    return !snapshot || !deliveredCommentMatches(comment, snapshot)
+    return !snapshot || !diffCommentMatchesDelivery(comment, snapshot)
   })
 }
 

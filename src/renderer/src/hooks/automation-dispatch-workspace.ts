@@ -21,6 +21,7 @@ import {
 import { resolveFolderWorkspaceHost } from '../../../shared/folder-workspace-execution-host'
 import type { Worktree } from '../../../shared/worktree/types'
 import { parseWorkspaceKey } from '../../../shared/workspace-scope'
+import { NO_SHARED_SETUP_APPROVAL_HASH } from '../../../shared/quirky-hook-setup-config'
 
 type AutomationDispatchStoreState = ReturnType<typeof useAppStore.getState>
 type MarkDispatchResult = (result: AutomationDispatchResult) => Promise<void>
@@ -211,6 +212,9 @@ export async function prepareAutomationDispatchWorkspace(args: {
           {
             // Why: only a captured host; with none, a project two hosts publish refuses, never guesses.
             executionHostId: parseExecutionHostId(automation.runContext?.hostId)?.id,
+            ...(automation.setupDecision === 'run'
+              ? { approvedSetupHash: automation.approvedSetupHash ?? NO_SHARED_SETUP_APPROVAL_HASH }
+              : {}),
             automationProvenanceRequest: {
               automationId: automation.id,
               automationRunId: run.id,

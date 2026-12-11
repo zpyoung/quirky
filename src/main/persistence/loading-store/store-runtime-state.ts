@@ -30,6 +30,7 @@ import type {
 } from '../scheduling-automations/automation-owner-projection'
 import type { ProfileStatePersistenceAuthority } from './profile-state-authority'
 import type { AutomationRun } from '../../../shared/automations-types'
+import type { QuirkydMigrationCatalogReference } from '../../../shared/quirkyd-migration/quirkyd-migration-manifest'
 import { resolveNewPaneShellPath } from '../migrating-quirkyd-catalog/quirkyd-shell-history-installer'
 import { QuirkydTerminalRestoreHintStore } from '../migrating-quirkyd-catalog/quirkyd-terminal-restore-hint-store'
 
@@ -87,6 +88,7 @@ export class StoreRuntimeState {
    * received blobs may be consumed; a receipt missing here was read from disk.
    */
   readonly quirkydMigrationCommitWriteGenerations = new Map<string, number>()
+  readonly pendingQuirkydScheduleImports = new Map<string, QuirkydMigrationCatalogReference>()
   firstPendingSaveAt: number | null = null
   /** Known dirty domains, or null when a caller requires a complete-document fallback. */
   dirtyProfileStateDomains: Set<string> | null = new Set()

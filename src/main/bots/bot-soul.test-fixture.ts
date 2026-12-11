@@ -79,6 +79,7 @@ export async function createSoulWorld(bots: BotDefinition[]): Promise<SoulWorld>
       },
       send: async () => false,
       close: async () => {},
+      retireIdle: async () => {},
       lastReply: async () => null
     },
     avatar: {

@@ -24,6 +24,10 @@ import type { QuirkyInstallIdentity } from './quirky-install-identity'
 import { collapseHomePath, describeQuirkyUninstallPath } from './quirky-uninstall-path-display'
 import { runBackgroundService, serviceEntry } from './quirky-uninstall-background-processes'
 import { quirkyUninstallErrorText as errorText } from './quirky-uninstall-error-text'
+import {
+  stopUninstallTerminalDaemon,
+  terminalDaemonUninstallEntry
+} from './quirky-uninstall-terminal-daemon'
 
 /** What the desktop app supplies to the cleanup. */
 export type QuirkyUninstallHost = {
@@ -91,6 +95,7 @@ export async function buildQuirkyUninstallPlan(
       ? { location: collapseHomePath(scripts, host.homeDir), state: 'present', detail: null }
       : null,
     hosts: await host.listHosts(),
+    terminalDaemon: terminalDaemonUninstallEntry(),
     otherQuirkyBuildName: host.identity.otherQuirkyBuildName,
     appPath: host.identity.appPath
   }
@@ -273,5 +278,10 @@ export async function runQuirkyUninstallStep(
       return { ...plan, hookScripts: await runHookScripts(plan, host) }
     case 'ssh-hosts':
       return { ...plan, hosts: await runSshHosts(plan, host, filter) }
+    case 'terminal-daemon':
+      return {
+        ...plan,
+        terminalDaemon: await stopUninstallTerminalDaemon(plan.terminalDaemon, host.userDataPath)
+      }
   }
 }

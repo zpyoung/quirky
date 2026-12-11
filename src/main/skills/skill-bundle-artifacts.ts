@@ -36,6 +36,11 @@ const manifestSchema = z
   .strict()
 
 const manifestsByResourceRoot = new Map<string, Promise<SkillBundleManifest>>()
+const releasesByResourceRoot = new Map<string, Promise<ReadonlyMap<string, ReadonlySet<string>>>>()
+const releasedDigestsSchema = z.strictObject({
+  schemaVersion: z.literal(1),
+  skills: z.record(z.string(), z.array(sha256Schema))
+})
 
 // Why: the manifest ships with the binary and never changes within a run, while
 // focus-triggered rescans would otherwise re-read and re-parse it every time.
@@ -67,44 +72,27 @@ async function readSkillBundleManifest(resourceRoot: string): Promise<SkillBundl
   return result.data
 }
 
-const releasedDigestsSchema = z
-  .object({
-    schemaVersion: z.literal(1),
-    skills: z.record(z.string(), z.array(sha256Schema))
-  })
-  .strict()
-
-const releasedDigestsByResourceRoot = new Map<
-  string,
-  Promise<ReadonlyMap<string, ReadonlySet<string>>>
->()
-
-/**
- * Package digests of every copy of each bundled skill that Quirky has shipped. A match means
- * the bytes on disk are Quirky's own, never a user edit. An unreadable ledger is empty, so
- * every outdated copy then goes through the prompt instead of being rewritten unasked.
- */
 export function loadReleasedSkillDigests(
   resourceRoot = app.isPackaged ? process.resourcesPath : resolve(process.cwd(), 'resources')
 ): Promise<ReadonlyMap<string, ReadonlySet<string>>> {
-  const cached = releasedDigestsByResourceRoot.get(resourceRoot)
+  const cached = releasesByResourceRoot.get(resourceRoot)
   if (cached) {
     return cached
   }
-  const loading = readReleasedSkillDigests(resourceRoot)
-  releasedDigestsByResourceRoot.set(resourceRoot, loading)
+  const loading = readFile(join(resourceRoot, 'skills', 'released-digests.json'), 'utf8')
+    .then((text) => {
+      const parsed = releasedDigestsSchema.parse(JSON.parse(text))
+      return new Map(
+        Object.entries(parsed.skills).map(([name, digests]) => [name, new Set(digests)])
+      )
+    })
+    .catch(() => new Map<string, ReadonlySet<string>>())
+  releasesByResourceRoot.set(resourceRoot, loading)
   return loading
 }
 
-async function readReleasedSkillDigests(
-  resourceRoot: string
-): Promise<ReadonlyMap<string, ReadonlySet<string>>> {
-  try {
-    const parsed = releasedDigestsSchema.parse(
-      JSON.parse(await readFile(join(resourceRoot, 'skills', 'released-digests.json'), 'utf8'))
-    )
-    return new Map(Object.entries(parsed.skills).map(([name, digests]) => [name, new Set(digests)]))
-  } catch {
-    return new Map()
-  }
+export function bundledSkillUpdateRoot(): string {
+  return app.isPackaged
+    ? join(process.resourcesPath, 'bundled-skill-updates')
+    : resolve(process.cwd(), 'skills')
 }

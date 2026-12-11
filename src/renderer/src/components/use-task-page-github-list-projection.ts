@@ -26,7 +26,8 @@ export function useTaskPageGitHubListProjection(model: TaskPageJiraCreationMetad
     countedTotalPages,
     provenPageLimit,
     patchTaskPageWorkItemRows,
-    perRepoSourceState,
+    displayedGitHubSourceState,
+    githubSourcePreferenceSaving,
     activeGithubTaskKind,
     githubWorkItemMutation
   } = model
@@ -60,7 +61,10 @@ export function useTaskPageGitHubListProjection(model: TaskPageJiraCreationMetad
     () => typeFilteredCurrentPageItems.length - filteredWorkItems.length,
     [filteredWorkItems.length, typeFilteredCurrentPageItems.length]
   )
-  const showGitHubTaskSkeletons = tasksFiltering || (tasksLoading && filteredWorkItems.length === 0)
+  const showGitHubTaskSkeletons =
+    githubSourcePreferenceSaving ||
+    tasksFiltering ||
+    (tasksLoading && filteredWorkItems.length === 0)
   const loadedGitHubAuthorLogins = useMemo(() => {
     const seen = new Set<string>()
     const logins: string[] = []
@@ -86,14 +90,14 @@ export function useTaskPageGitHubListProjection(model: TaskPageJiraCreationMetad
     return logins
   }, [activeGithubTaskKind, pages])
   const primaryGithubFilterSlug = useMemo(() => {
-    for (const state of perRepoSourceState) {
-      const source = activeGithubTaskKind === 'prs' ? state.sources?.prs : state.sources?.issues
+    for (const state of displayedGitHubSourceState) {
+      const source = state.sources?.[activeGithubTaskKind]
       if (source) {
         return source
       }
     }
     return null
-  }, [activeGithubTaskKind, perRepoSourceState])
+  }, [activeGithubTaskKind, displayedGitHubSourceState])
   const showPRManagementColumns = activeGithubTaskKind === 'prs'
   const githubTaskGridClass = showPRManagementColumns
     ? GITHUB_PR_TASK_GRID_CLASS

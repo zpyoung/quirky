@@ -62,6 +62,7 @@ function world(bots: BotDefinition[]) {
       launch: async () => ({ tabId: null }),
       send: async () => true,
       close: async () => {},
+      retireIdle: async () => {},
       lastReply: async () => null
     },
     avatar: {

@@ -8,6 +8,7 @@ import { forgetAmbiguousOwnerWarnings } from '@/lib/ambiguous-owner-warning'
 import { omitRecordKeys } from './record-key-omission'
 import { removeWorktreeLayout } from '../../tabs/worktree-layout-lifecycle'
 import { omitSleepingAgentSessionsForWorktrees } from './sleeping-agent-session-omission'
+import { noticeRemovedUnsavedFiles } from './removed-workspace-unsaved-files'
 
 /** Clears worktree-owned renderer state after successful removal so a reused identity cannot inherit stale preferences. */
 export function applyRemoveWorktreeSuccessState(
@@ -46,6 +47,7 @@ export function applyRemoveWorktreeSuccessState(
       : false
     const removedActiveWorktree = s.activeWorktreeId === worktreeId
     return {
+      editorBufferKeepRequest: noticeRemovedUnsavedFiles(s, removedFileIds),
       ...removeWorktreeLayout(s, {
         worktreeIds: new Set(worktreeIds),
         tabIds,

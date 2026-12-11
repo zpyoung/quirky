@@ -6,6 +6,7 @@ import {
   type EditorBufferViewIndex
 } from './editor-buffer-views'
 import type { EditorBufferKeepRequest, EditorBufferKeptRecords } from './editor-buffer-kept'
+import type { PdfFormDraft } from '@/components/editor/pdf-form-state'
 
 /**
  * Source of truth for a file's buffer state, keyed by record id (the file identity, or the tab id
@@ -15,7 +16,7 @@ import type { EditorBufferKeepRequest, EditorBufferKeptRecords } from './editor-
 export type EditorBufferRecord = Pick<
   OpenFile,
   'isDirty' | 'lastKnownDiskSignature' | 'externalMutation' | 'pendingOwnerMigration'
->
+> & { pdfForm?: PdfFormDraft }
 
 export type EditorBufferRecords = Record<string, EditorBufferRecord>
 
@@ -72,6 +73,7 @@ export function writeEditorBuffer(
 ): EditorBufferWrite {
   const recordId = editorBufferIdOfView(state, fileId)
   const viewIds = new Set(editorBufferViewIds(state, recordId))
+  const { pdfForm: _pdfForm, ...mirrorPatch } = patch
   viewIds.add(fileId)
   let editorBuffers = state.editorBuffers
   const openFiles = state.openFiles.map((file) => {
@@ -84,7 +86,9 @@ export function writeEditorBuffer(
         [recordId]: { ...(editorBuffers[recordId] ?? editorBufferRecordFromFile(file)), ...patch }
       }
     }
-    return file.id === fileId ? { ...file, ...tabPatch, ...patch } : { ...file, ...patch }
+    return file.id === fileId
+      ? { ...file, ...tabPatch, ...mirrorPatch }
+      : { ...file, ...mirrorPatch }
   })
   return { openFiles, editorBuffers }
 }
@@ -137,6 +141,19 @@ export function adoptMirroredEditorBuffers(
   let editorBuffers = records
   for (const [recordId, record] of adopted) {
     const current = records[recordId]
+    if (current?.pdfForm) {
+      const withLocalForm = {
+        ...record,
+        pdfForm: current.pdfForm,
+        isDirty: record.isDirty || current.pdfForm.fields !== null
+      }
+      adopted.set(recordId, withLocalForm)
+      if (!EDITOR_BUFFER_FIELDS.every((field) => Object.is(current[field], withLocalForm[field]))) {
+        editorBuffers = editorBuffers === records ? { ...records } : editorBuffers
+        editorBuffers[recordId] = withLocalForm
+      }
+      continue
+    }
     if (
       current &&
       EDITOR_BUFFER_FIELDS.every((field) => Object.is(current[field], record[field]))

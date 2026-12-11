@@ -1,4 +1,5 @@
 import type { AttributedCaller } from '../../../shared/public-rpc/caller-hint'
+import type { PublicSettingKey } from '../../../shared/rpc-contract/client-settings-params'
 import type { PublicEventBus } from '../public-events/public-event-bus'
 
 export const ACTIVITY_TRAIL_MAX_ENTRIES = 1000
@@ -11,6 +12,8 @@ export type ActivityEntry = {
   workspaceId?: string
   /** The tab the call touched, when the call names or returns one. */
   tabId?: string
+  /** Keys only; activity never carries setting values. */
+  changedSettings?: readonly PublicSettingKey[]
   /** `refused` when the host answered with a domain refusal, so the call changed nothing; absent means it took effect. */
   outcome?: 'refused'
   at: number

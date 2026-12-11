@@ -194,7 +194,7 @@ export type FolderWorkspacesApi = {
         | 'diffComments'
       >
     > &
-      WorktreeTagMutation
+      WorktreeTagMutation & { diffCommentChanges?: DiffCommentChanges }
   }) => Promise<FolderWorkspace | null>
   delete: (args: {
     folderWorkspaceId: string

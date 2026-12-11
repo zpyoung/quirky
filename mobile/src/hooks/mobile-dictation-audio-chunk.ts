@@ -11,7 +11,7 @@ import { rpcPayloadMember } from '../transport/rpc-reader-payload'
 import { waitForRpcClientReconnected } from '../transport/rpc-client-reconnect-wait'
 import { probeLivenessWhileWaiting } from '../transport/rpc-liveness-probe-while-waiting'
 import { isLogicalClientCutoverError } from '../transport/stable-logical-rpc-client'
-import { dictationSessionErrorMessage } from '../dictation/mobile-dictation-setup'
+import { dictationSessionErrorMessage } from '../dictation/mobile-dictation-errors'
 import type {
   DictationCapture,
   DictationCaptureChunk

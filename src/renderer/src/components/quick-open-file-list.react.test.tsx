@@ -130,6 +130,35 @@ describe('useRuntimeFileListForWorktree', () => {
     expect(states.at(-1)?.truncated).toBe(false)
   })
 
+  it('lists the selected folder twin using that host’s path and never the other twin', async () => {
+    const states: RuntimeFileListState[] = []
+    const worktreeId = folderWorkspaceKey('folder-workspace-1')
+    useAppStore.setState({
+      activeWorktreeId: worktreeId,
+      activeWorkspaceExecutionHostId: 'runtime:env-1',
+      folderWorkspaces: [
+        makeFolderWorkspace({ folderPath: '/local/twin', executionHostId: 'local' }),
+        makeFolderWorkspace({ folderPath: '/remote/twin', executionHostId: 'runtime:env-1' })
+      ],
+      projectGroups: [makeProjectGroup()],
+      repos: [],
+      worktreesByRepo: {}
+    })
+    listRuntimeFilesMock.mockResolvedValueOnce(['remote.txt'])
+    await renderProbe({ enabled: true, states, worktreeId })
+    await waitForListRuntimeFilesCall()
+    await flushEffects()
+    expect(listRuntimeFilesMock).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        worktreeId,
+        worktreePath: '/remote/twin',
+        target: { kind: 'environment', environmentId: 'env-1' }
+      }),
+      expect.objectContaining({ rootPath: '/remote/twin' })
+    )
+    expect(states.at(-1)?.files).toEqual(['remote.txt'])
+  })
+
   // #12547: the host stops at the cap the caller names, so a full page is a prefix. Reporting
   // truncated:false unconditionally is what left the user with a silent partial list.
   it('reports a capped listing as truncated instead of as the whole workspace', async () => {

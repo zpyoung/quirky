@@ -60,7 +60,7 @@ test('@golden opens an unstaged file diff from Source Control', async ({
     `${realpathSync(path.join(fixture.worktreePath, GOLDEN_CHANGED_PATH)).replaceAll('\\', '/')} (diff)`
   )
 
-  const probe = quirkyPage.getByRole('button', { name: /Source Control/ })
+  const probe = quirkyPage.locator('[data-rail-tool="source-control"]')
   await probe.focus()
   await expect(probe).toBeFocused()
 })

@@ -9,7 +9,9 @@ import {
   QUIRKY_APP_RESTART_ABORTED_EVENT,
   QUIRKY_APP_RESTART_STARTED_EVENT,
   QUIRKY_UPDATER_QUIT_AND_INSTALL_ABORTED_EVENT,
-  QUIRKY_UPDATER_QUIT_AND_INSTALL_STARTED_EVENT
+  QUIRKY_UPDATER_QUIT_AND_INSTALL_STARTED_EVENT,
+  REMOTE_UPDATE_CHECKPOINT_REQUEST,
+  REMOTE_UPDATE_CHECKPOINT_REPLY
 } from '../shared/updater-renderer-events'
 
 type AppRestartState = { committed: boolean; pending: boolean }
@@ -25,16 +27,60 @@ function appRestartState(eventTarget: EventTarget): AppRestartState {
 }
 
 export function registerRendererRestartIpcRelays(
-  ipcRenderer: Pick<IpcRenderer, 'on'>,
+  ipcRenderer: Pick<IpcRenderer, 'on' | 'send'>,
   eventTarget: EventTarget,
-  relay: Pick<UpdaterQuitAbortRelay, 'handleStatus' | 'abort'>
+  relay: UpdaterQuitAbortRelay,
+  awaitCheckpoint: () => Promise<void>
 ): void {
+  let pendingRemote: { id: string; cancelled: boolean } | undefined
+  let preparedRemoteId: string | undefined
+
   ipcRenderer.on('updater:status', (_event, status: UpdateStatus) => {
     relay.handleStatus(status)
   })
   // Why: main abandons some installs without an error status, and only this tells the renderer.
-  ipcRenderer.on('updater:quitAndInstallAborted', () => {
+  ipcRenderer.on('updater:quitAndInstallAborted', (_event, id: unknown) => {
+    if (typeof id === 'string') {
+      if (pendingRemote?.id === id) {
+        pendingRemote.cancelled = true
+      }
+      if (preparedRemoteId !== id) {
+        return
+      }
+    }
+    preparedRemoteId = undefined
     relay.abort()
+  })
+  ipcRenderer.on(REMOTE_UPDATE_CHECKPOINT_REQUEST, (_event, id: unknown) => {
+    if (typeof id !== 'string') {
+      return
+    }
+    if (pendingRemote) {
+      ipcRenderer.send(REMOTE_UPDATE_CHECKPOINT_REPLY, id, false)
+      return
+    }
+    const request = { id, cancelled: false }
+    pendingRemote = request
+    void prepareAndInvokeUpdaterInstall(
+      eventTarget,
+      relay,
+      async () => {
+        if (request.cancelled) {
+          throw new Error('Remote update preparation was cancelled')
+        }
+        preparedRemoteId = id
+        ipcRenderer.send(REMOTE_UPDATE_CHECKPOINT_REPLY, id, true)
+      },
+      awaitCheckpoint
+    )
+      .catch(() => {
+        if (!request.cancelled) {
+          ipcRenderer.send(REMOTE_UPDATE_CHECKPOINT_REPLY, id, false)
+        }
+      })
+      .finally(() => {
+        pendingRemote = undefined
+      })
   })
   ipcRenderer.on('app:restart-committed', () => {
     appRestartState(eventTarget).committed = true

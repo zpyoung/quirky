@@ -60,6 +60,8 @@ export type EmulatorBackend = {
   isSupportedOnHost(): boolean
   checkAvailability(): Promise<BackendAvailability>
   listDevices(): Promise<EmulatorDevice[]>
+  /** Devices that could still own a session, or null when the census is unavailable. */
+  listPresentDeviceIds(): Promise<ReadonlySet<string> | null>
   ownsDevice(id: string): Promise<boolean>
   resolveDeviceId(deviceOrName: string): Promise<string>
 

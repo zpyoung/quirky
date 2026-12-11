@@ -28,6 +28,7 @@ export function TaskPageGitHubModeControls({
     setGithubMode,
     activeGithubTaskKind,
     selectedGitHubRepoExternalLink,
+    githubSourcePreferenceSaving,
     handleSelectGithubTaskKind
   } = model
   return taskSource === 'github' ? (
@@ -113,6 +114,7 @@ export function TaskPageGitHubModeControls({
             type="button"
             variant="outline"
             size="icon-sm"
+            disabled={!selectedGitHubRepoExternalLink || githubSourcePreferenceSaving}
             onClick={() => {
               if (!selectedGitHubRepoExternalLink?.url) {
                 return

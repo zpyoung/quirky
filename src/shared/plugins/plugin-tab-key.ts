@@ -13,6 +13,8 @@ export function isQualifiedPluginKey(value: string): boolean {
   return isSafePluginId(parts[0]!) && isSafePluginId(parts[1]!)
 }
 
+export const RUNTIME_PLUGIN_TAB_PREFIX = 'runtime-plugin:'
+
 /** Sidebar tab key for a plugin panel: `plugin:<publisher>.<id>/<panelId>`. */
 export function pluginPanelTabKey(qualifiedKey: string, panelId: string): `plugin:${string}` {
   return `plugin:${qualifiedKey}/${panelId}`

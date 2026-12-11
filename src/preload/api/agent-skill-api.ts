@@ -1,5 +1,7 @@
 import type { SkillDiscoveryResult, SkillDiscoveryTarget } from '../../shared/skills'
 import type {
+  GuardedSkillUpdateOffer,
+  GuardedSkillUpdateResult,
   SkillFreshnessInventory,
   SkillUpdateRun,
   SkillUpdateStartOptions,
@@ -15,6 +17,9 @@ import type {
 export type SkillsApi = {
   discover: (target?: SkillDiscoveryTarget) => Promise<SkillDiscoveryResult>
   freshnessInventory: () => Promise<SkillFreshnessInventory>
+  applyGuardedUpdates?: (
+    offers: readonly GuardedSkillUpdateOffer[]
+  ) => Promise<GuardedSkillUpdateResult[]>
   startUpdateRun: (
     names: string[],
     options?: SkillUpdateStartOptions

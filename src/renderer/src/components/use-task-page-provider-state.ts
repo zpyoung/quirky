@@ -72,6 +72,7 @@ export function useTaskPageProviderState(model: TaskPageSourceAvailabilityModel)
   const [gitlabView, setGitlabView] = useState<'issues' | 'mrs' | 'todos'>('mrs')
   const [gitlabTodos, setGitlabTodos] = useState<GitLabTodo[]>([])
   const [gitlabTodosLoading, setGitlabTodosLoading] = useState(false)
+  const [gitlabTodosFailed, setGitlabTodosFailed] = useState(false)
   const gitlabEmptyState = useMemo(
     () =>
       getRepoBackedTaskEmptyState({
@@ -136,6 +137,8 @@ export function useTaskPageProviderState(model: TaskPageSourceAvailabilityModel)
     setGitlabTodos: typeof setGitlabTodos
     gitlabTodosLoading: typeof gitlabTodosLoading
     setGitlabTodosLoading: typeof setGitlabTodosLoading
+    gitlabTodosFailed: typeof gitlabTodosFailed
+    setGitlabTodosFailed: typeof setGitlabTodosFailed
     gitlabEmptyState: typeof gitlabEmptyState
     gitlabFilterIsValid: typeof gitlabFilterIsValid
     activeGitlabFilter: typeof activeGitlabFilter
@@ -175,6 +178,8 @@ export function useTaskPageProviderState(model: TaskPageSourceAvailabilityModel)
   nextModel.setGitlabTodos = setGitlabTodos
   nextModel.gitlabTodosLoading = gitlabTodosLoading
   nextModel.setGitlabTodosLoading = setGitlabTodosLoading
+  nextModel.gitlabTodosFailed = gitlabTodosFailed
+  nextModel.setGitlabTodosFailed = setGitlabTodosFailed
   nextModel.gitlabEmptyState = gitlabEmptyState
   nextModel.gitlabFilterIsValid = gitlabFilterIsValid
   nextModel.activeGitlabFilter = activeGitlabFilter

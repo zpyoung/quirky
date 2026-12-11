@@ -156,7 +156,7 @@ export function createClaudeKeptRelayProtocol({
   accept: (message: Frame, kind: 'data' | 'pending' | 'initialize') => void
   end: (error: Error) => void
 } {
-  const inbox = createClaudeUserMessageQueue()
+  const inbox = createClaudeUserMessageQueue(handlers.canHandOverUserMessage)
   const initialization = Promise.withResolvers<ControlOutcome>()
   const outbound = new Map<string, (outcome: ControlOutcome) => void>()
   // Keep settled and cancelled ids as tombstones: held and replayed copies can arrive after settlement.

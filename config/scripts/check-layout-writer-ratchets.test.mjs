@@ -19,7 +19,8 @@ describe('main layout writers', () => {
       'type T = { workspaceSession: Session }',
       'const reply = { tabsByWorktree: tabs }',
       'exitCodes[ptyId] = code',
-      'const byPty = { [ptyId]: code }'
+      'const byPty = { [ptyId]: code }',
+      "switch (domain) { case 'workspaceSession': return 2 }"
     ].join('\n')
     expect(countLayoutWrites(src, mainRatchet, 'a.ts')).toBe(8)
   })

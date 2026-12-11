@@ -3,6 +3,7 @@ import { create } from 'zustand'
 import type { z } from 'zod'
 import { BOTS_CAPABILITY } from '../../../../shared/bots/bot-capability'
 import type { BotGmailBindingInput } from '../../../../shared/bots/bot-gmail-config'
+import type { BotReviewSelection } from '../../../../shared/bots/bot-review'
 import type { BotSlackBindingInput } from '../../../../shared/bots/bot-slack-config'
 import type { BotChannel } from '../../../../shared/bots/bot-types'
 import type {
@@ -114,8 +115,8 @@ function retain(): () => void {
   }
 }
 
-export function useBotsAvailable(): boolean {
-  useEffect(retain, [])
+export function useBotsAvailable(enabled = true): boolean {
+  useEffect(() => (enabled ? retain() : undefined), [enabled])
   return useBotsStore((s) => s.available)
 }
 
@@ -167,6 +168,12 @@ export function setAllBotsPaused(paused: boolean): Promise<unknown> {
   return mutate('bots.setAllPaused', { paused })
 }
 
+export function setBotReviewSource(
+  botId: string,
+  reviewSource: BotReviewSelection | null
+): Promise<unknown> {
+  return mutate('bots.update', { botId, reviewSource })
+}
 export function deleteBot(botId: string): Promise<unknown> {
   return mutate('bots.delete', { botId })
 }
@@ -256,4 +263,8 @@ export function applyBotSoul(botId: string, hash: string): Promise<unknown> {
 /** Puts SOUL.md back to the instructions the bot runs on. */
 export function discardBotSoul(botId: string, hash: string): Promise<unknown> {
   return mutate('bots.soulDiscard', { botId, hash })
+}
+
+export function reopenBotSettlement(itemId: string): Promise<unknown> {
+  return mutate('avatar.reopen', { itemId })
 }

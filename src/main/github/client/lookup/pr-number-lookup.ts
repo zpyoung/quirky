@@ -73,14 +73,7 @@ export async function getPRByNumber(
       return null
     }
     if (sidebarData) {
-      const { stack, ...prData } = sidebarData
-      const hydrated = await hydratePullRequestLookupData(
-        ownerRepo,
-        prData,
-        ghOptions,
-        executionScope
-      )
-      return { ...hydrated, ...(stack ? { stack } : {}) }
+      return hydratePullRequestLookupData(ownerRepo, sidebarData, ghOptions, executionScope)
     }
     noteRepositoryRateLimitSpend(ownerRepo, 'graphql', 1, ghOptions)
     const { stdout } = await ghExecFileAsync(

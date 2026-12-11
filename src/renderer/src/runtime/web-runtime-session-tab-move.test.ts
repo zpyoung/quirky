@@ -75,7 +75,7 @@ describe('moveWebRuntimeSessionTab', () => {
     vi.stubGlobal('__QUIRKY_WEB_CLIENT__', true)
     mocks.getState.mockReturnValue({
       settings: {
-        activeRuntimeEnvironmentId: ENVIRONMENT_ID
+        activeRuntimeEnvironmentId: 'unrelated-server'
       },
       setActiveWorktree: mocks.setActiveWorktree
     })
@@ -86,6 +86,23 @@ describe('moveWebRuntimeSessionTab', () => {
     resetWebSessionFocusIntentForTests()
     vi.unstubAllGlobals()
     vi.clearAllMocks()
+  })
+
+  it('does not send a move to the default server when the tab has no owner', async () => {
+    const runtimeCall = vi.fn()
+    stubRuntimeEnvironmentBridge({ call: runtimeCall })
+
+    await expect(
+      moveWebRuntimeSessionTab({
+        worktreeId: WORKTREE_ID,
+        environmentId: null,
+        tabId: 'local-terminal',
+        targetGroupId: 'group-right',
+        kind: 'split',
+        splitDirection: 'right'
+      })
+    ).resolves.toBe(false)
+    expect(runtimeCall).not.toHaveBeenCalled()
   })
 
   it('moves paired web tabs through the host session API without an eager stale refresh', async () => {
@@ -100,6 +117,7 @@ describe('moveWebRuntimeSessionTab', () => {
     await expect(
       moveWebRuntimeSessionTab({
         worktreeId: WORKTREE_ID,
+        environmentId: ENVIRONMENT_ID,
         tabId: 'web-terminal-host-tab-1%3A%3Aleaf-1',
         targetGroupId: 'group-right',
         kind: 'split',
@@ -143,6 +161,7 @@ describe('moveWebRuntimeSessionTab', () => {
     await expect(
       moveWebRuntimeSessionTab({
         worktreeId: WORKTREE_ID,
+        environmentId: ENVIRONMENT_ID,
         tabId: 'local-browser-unified',
         targetGroupId: 'group-right',
         kind: 'reorder',
@@ -199,6 +218,7 @@ describe('moveWebRuntimeSessionTab', () => {
     await expect(
       moveWebRuntimeSessionTab({
         worktreeId: WORKTREE_ID,
+        environmentId: ENVIRONMENT_ID,
         tabId: 'local-browser-unified',
         targetGroupId: 'group-right',
         kind: 'move-to-group',
@@ -257,6 +277,7 @@ describe('moveWebRuntimeSessionTab', () => {
     await expect(
       moveWebRuntimeSessionTab({
         worktreeId: WORKTREE_ID,
+        environmentId: ENVIRONMENT_ID,
         tabId: 'local-browser-unified',
         targetGroupId: 'desktop-split-group',
         kind: 'move-to-group',
@@ -303,6 +324,7 @@ describe('moveWebRuntimeSessionTab', () => {
     await expect(
       moveWebRuntimeSessionTab({
         worktreeId: WORKTREE_ID,
+        environmentId: ENVIRONMENT_ID,
         tabId: 'local-moved',
         targetGroupId: 'desktop-split-group',
         kind: 'move-to-group',
@@ -333,6 +355,7 @@ describe('moveWebRuntimeSessionTab', () => {
     await expect(
       moveWebRuntimeSessionTab({
         worktreeId: WORKTREE_ID,
+        environmentId: ENVIRONMENT_ID,
         tabId: 'local-only-unified',
         targetGroupId: 'group-right',
         kind: 'reorder',

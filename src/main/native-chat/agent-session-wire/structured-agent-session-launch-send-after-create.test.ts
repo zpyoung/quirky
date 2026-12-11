@@ -6,16 +6,25 @@
 // (`claude-structured-session-acquisition.ts:278`, `codex-structured-session-acquire.ts:275`).
 // So the question is purely one of ordering, and that is what these model.
 
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { randomUUID } from 'node:crypto'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { agentJournalSubmissionKey } from '../../../shared/agent-session-journal-item-key'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../shared/agent-session-journal-types'
 import type { StructuredAgentSessionHost } from './structured-agent-session-host'
 import { commitStructuredAgentSessionLaunchPrompt } from '../../runtime/rpc/methods/agent-launch-structured-prompt'
+import { observeAutomationChatTurn } from '../../automations/automation-chat-run'
+import { createStructuredAgentSessionOperationId } from '../../../shared/structured-agent-session-mutation'
+import { setStructuredAgentSessionHost } from './structured-agent-session-registry'
 import {
   accepted,
   attachParams,
   CALLER,
   hostTestState
 } from './structured-agent-session-host-test-harness'
-import { HOST_TEST_NOW as NOW } from './structured-agent-session-host-test-data'
+import {
+  HOST_TEST_NOW as NOW,
+  HOST_TEST_THREAD as THREAD
+} from './structured-agent-session-host-test-data'
 
 let host: StructuredAgentSessionHost
 
@@ -40,9 +49,11 @@ function modelAdapterLiveness(registerOnAcquire: boolean): void {
 }
 
 /** Exactly what `agentLaunchSurfaceFactory` does: create, then send on the create's own fence. */
-async function launchAndDeliver(): Promise<{
+async function launchAndDeliver(clientMessageId?: string): Promise<{
   messageId: string | null
   dispatchState: string
+  sessionId: string
+  fence: number
 }> {
   const send = vi.spyOn(host, 'send')
   const created = await host.attach(CALLER, attachParams())
@@ -54,11 +65,17 @@ async function launchAndDeliver(): Promise<{
     caller: CALLER,
     sessionId: created.value.sessionId,
     fence: created.value.fence,
-    text: 'fix the failing test'
+    text: 'fix the failing test',
+    clientMessageId
   })
   const sent = await send.mock.results[0]!.value
   if (!sent.ok) {
-    return { messageId, dispatchState: `refused:${sent.refusal.code}:${sent.refusal.message}` }
+    return {
+      sessionId: created.value.sessionId,
+      fence: created.value.fence,
+      messageId,
+      dispatchState: `refused:${sent.refusal.code}:${sent.refusal.message}`
+    }
   }
   // Accepted first; the delivery loop hands it over, and that outcome is what reached the agent.
   let dispatchState = sent.value.submission.dispatchState
@@ -69,7 +86,12 @@ async function launchAndDeliver(): Promise<{
       )?.dispatchState ?? 'missing'
     expect(dispatchState).not.toBe('pending')
   })
-  return { messageId, dispatchState }
+  return {
+    sessionId: created.value.sessionId,
+    fence: created.value.fence,
+    messageId,
+    dispatchState
+  }
 }
 
 beforeEach(() => {
@@ -79,11 +101,15 @@ beforeEach(() => {
   vi.spyOn(Date, 'now').mockReturnValue(NOW)
 })
 
+afterEach(() => setStructuredAgentSessionHost(null))
+
 describe('a launch prompt sent the instant the create resolves', () => {
   it('reaches a live provider, because attach returns only after acquire published it', async () => {
     modelAdapterLiveness(true)
 
     await expect(launchAndDeliver()).resolves.toEqual({
+      sessionId: expect.any(String),
+      fence: expect.any(Number),
       messageId: expect.any(String),
       dispatchState: 'accepted'
     })
@@ -96,8 +122,38 @@ describe('a launch prompt sent the instant the create resolves', () => {
     modelAdapterLiveness(false)
 
     await expect(launchAndDeliver()).resolves.toEqual({
+      sessionId: expect.any(String),
+      fence: expect.any(Number),
       messageId: expect.any(String),
       dispatchState: 'unknown'
     })
+  })
+
+  it('recovers the journaled outcome by the reserved message id without another send', async () => {
+    modelAdapterLiveness(true)
+    const reserved = createStructuredAgentSessionOperationId(randomUUID)
+    const { sessionId, fence } = await launchAndDeliver(reserved)
+    const journal = await host.conversationJournal(sessionId)
+    await journal.appendItem(
+      { provider: 'codex', threadId: THREAD, turnId: 'automation-turn', ordinal: 0 },
+      {
+        kind: 'turn',
+        turnId: 'automation-turn',
+        state: 'completed',
+        outcome: 'success',
+        userItemId: agentJournalSubmissionKey(reserved)
+      },
+      { fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+    )
+    setStructuredAgentSessionHost(host)
+    const signal = new AbortController().signal
+    await expect(observeAutomationChatTurn(sessionId, reserved, signal)).resolves.toMatchObject({
+      status: 'completed'
+    })
+    const neverCommitted = createStructuredAgentSessionOperationId(randomUUID)
+    await expect(
+      observeAutomationChatTurn(sessionId, neverCommitted, signal)
+    ).resolves.toMatchObject({ status: 'dispatch_failed' })
+    expect(host.send).toHaveBeenCalledTimes(1)
   })
 })

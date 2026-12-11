@@ -3,7 +3,7 @@
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import type { DiffCommentDeliverySnapshot } from '@/store/slices/diffComments'
+import type { DiffCommentDeliverySnapshot } from '../../../../shared/diff-comment-changes'
 import { NotesSendMenu, type NotesSendMenuScope } from './NotesSendMenu'
 
 const note: DiffCommentDeliverySnapshot = {
@@ -34,7 +34,6 @@ describe('NotesSendMenu native title', () => {
           groupId="group-1"
           modeIdParts={['wt-1', 'README.md']}
           scopes={scopes}
-          onDelivered={() => {}}
         />
       </TooltipProvider>
     )

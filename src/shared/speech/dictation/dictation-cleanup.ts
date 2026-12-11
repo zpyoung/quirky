@@ -5,11 +5,6 @@ import {
   type ResolvedSourceControlAiGenerationParams,
   type SourceControlAiSettingsInput
 } from '../../source-control-ai'
-import { resolveActionRecipeForTextOperation } from '../../source-control-ai-operation-policy'
-import { normalizeSourceControlAiSettings } from '../../source-control-ai-settings'
-import { hasActionAgentRecipe } from '../../source-control-ai-command-template'
-import { CUSTOM_AGENT_ID } from '../../commit-message-agent-spec'
-import { sha256 } from '../../sha256'
 import type { VoiceSettings } from '../speech-types'
 import type { DictationTextSettings } from './dictation-text-pipeline'
 
@@ -50,50 +45,35 @@ export function dictationCorrectionWord(voice: CleanupVoice | undefined): string
   return (voice?.dictationCorrectionWord ?? DEFAULT_DICTATION_CORRECTION_WORD).trim()
 }
 
-export type DictationCleanupTarget = {
-  agentId: ResolvedSourceControlAiGenerationParams['agentId']
-  consentKey: string
-  commandOverridden: boolean
+export type DictationCleanupAgent = 'claude' | 'omp' | 'pi'
+
+export function isDictationCleanupAgent(agent: string): agent is DictationCleanupAgent {
+  return agent === 'claude' || agent === 'omp' || agent === 'pi'
 }
 
-/** The agent and exact command cleanup would send text to, whether or not it's on. */
+export function toolFreeDictationCleanupAgent(
+  params: ResolvedSourceControlAiGenerationParams
+): DictationCleanupAgent | null {
+  return isDictationCleanupAgent(params.agentId) &&
+    !params.agentCommandOverride?.trim() &&
+    !params.agentArgs?.trim()
+    ? params.agentId
+    : null
+}
+
 export function resolveDictationCleanupTarget(
   settings: SourceControlAiSettingsInput
-): DictationCleanupTarget | null {
+): DictationCleanupAgent | null {
   const resolved = resolveSourceControlAiForOperation({ settings, operation: 'dictationCleanup' })
-  if (!resolved.ok) {
-    return null
-  }
-  const { agentId, agentCommandOverride, customAgentCommand } = resolved.value.params
-  const command = agentId === CUSTOM_AGENT_ID ? customAgentCommand : agentCommandOverride
-  if (!command) {
-    return { agentId, consentKey: agentId, commandOverridden: false }
-  }
-  // Keep command arguments (which can contain credentials) out of persisted consent.
-  let digest = ''
-  for (const byte of sha256(new TextEncoder().encode(command))) {
-    digest += byte.toString(16).padStart(2, '0')
-  }
-  return { agentId, consentKey: `${agentId}:sha256:${digest}`, commandOverridden: true }
+  return resolved.ok ? toolFreeDictationCleanupAgent(resolved.value.params) : null
 }
 
-/** Whether cleanup is set to run the shared Custom command, even while that command is empty. */
-export function dictationCleanupUsesCustomCommand(settings: SourceControlAiSettingsInput): boolean {
-  const source = normalizeSourceControlAiSettings(
-    settings.sourceControlAi,
-    settings.commitMessageAi
-  )
-  const recipe = resolveActionRecipeForTextOperation(source, null, 'dictationCleanup')
-  // An explicit null recipe means "default agent", which never falls back to the Custom command.
-  return (hasActionAgentRecipe(recipe) ? recipe.agentId : source.agentId) === CUSTOM_AGENT_ID
-}
-
-/** Cleanup runs only while its agent and command match the user's consent. */
+/** Cleanup runs only for a tool-free agent with the user's consent. */
 export function isDictationCleanupOn(
   settings: SourceControlAiSettingsInput & { voice?: CleanupVoice }
 ): boolean {
   const consent = settings.voice?.aiCleanup ? settings.voice.aiCleanupConsentAgent : undefined
-  return consent !== undefined && consent === resolveDictationCleanupTarget(settings)?.consentKey
+  return consent !== undefined && consent === resolveDictationCleanupTarget(settings)
 }
 
 /** The correction word, kept only while cleanup is on: nothing else acts on it. */

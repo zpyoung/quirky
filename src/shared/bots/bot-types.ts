@@ -1,3 +1,5 @@
+import type { BotReviewSource } from './bot-review'
+
 /** Standing workers under the avatar's gate, with chats per trigger and items per unit of work. */
 
 export const BOT_CHANNEL_VALUES = ['home', 'avatar', 'timers', 'pull-requests'] as const
@@ -24,7 +26,14 @@ export const BOT_OPEN_ITEM_STATUSES: readonly BotItemStatus[] = [
 ]
 
 /** Who started the work an item or chat carries. */
-export const BOT_ASKER_VALUES = ['owner', 'avatar', 'timer', 'outsider', 'pull-request'] as const
+export const BOT_ASKER_VALUES = [
+  'owner',
+  'avatar',
+  'timer',
+  'outsider',
+  'review',
+  'pull-request'
+] as const
 export type BotAsker = (typeof BOT_ASKER_VALUES)[number]
 
 export const BOT_EXTERNAL_CHANNEL_VALUES = ['slack', 'gmail'] as const
@@ -33,6 +42,7 @@ export const BOT_CHAT_KIND_VALUES = [
   'home',
   'avatar',
   'timer',
+  'review',
   'pull-request',
   ...BOT_EXTERNAL_CHANNEL_VALUES
 ] as const
@@ -64,6 +74,7 @@ export type BotDefinition = {
   /** The bot's soul: what it is for and what it must never do. Changed only with your confirmation. */
   instructions: string
   channels: BotChannel[]
+  reviewSource?: BotReviewSource | null
   schedule: BotSchedule | null
   /** A template key for the first bots, null for one you wrote. */
   template: string | null
@@ -83,6 +94,7 @@ export type BotItem = {
   title: string
   askedBy: BotAsker
   asker?: string
+  reviewSource?: BotReviewSource
   status: BotItemStatus
   /** What the item waits on, shown under Waiting: "until CI finishes". */
   waitingOn: string | null
@@ -112,6 +124,8 @@ export type BotChat = {
   title: string
   /** The chat engine session, null until the first trigger starts it. */
   sessionId: string | null
+  /** The newest read-only transcript while a trigger chat has no live session. */
+  lastSessionId?: string
   channel?: BotChannelThread
   tabId: string | null
   /** The item this chat's trigger carries or the chat opened; its turns count against that item's cap. */
@@ -162,6 +176,7 @@ export const BOT_ITEM_ACTIVITY_KINDS = [
   'journal',
   'asked',
   'answered',
+  'review-event',
   'pr-event',
   'held',
   'message',
@@ -176,6 +191,7 @@ export type BotItemActivity = {
   at: number
   kind: BotItemActivityKind
   text: string
+  settledItemId?: string
 }
 
 export type BotUsage = {

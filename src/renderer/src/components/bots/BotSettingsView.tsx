@@ -4,6 +4,7 @@ import { translate } from '@/i18n/i18n'
 import type { BotsGetResult } from '../../../../shared/rpc-contract/bots-params'
 import { BotChannelsSettings } from './BotChannelsSettings'
 import { BotGmailSettings } from './BotGmailSettings'
+import { BotReviewSettings } from './BotReviewSettings'
 import { BotSlackSettings } from './BotSlackSettings'
 import { BotSoulChange } from './BotSoulChange'
 import {
@@ -30,9 +31,10 @@ function Group(props: {
 }
 
 /**
- * A bot's settings: agent and tools (fixed), the channels it wakes on, schedule (yours to confirm),
- * soul and memory with the last tidy-ups and Undo, and delete. A channel switch here is yours. An
- * edit to SOUL.md waits here until you apply or discard it, so you confirm every word.
+ * A bot's settings and channel access, editable by its owner: the channels it wakes on, schedule
+ * (yours to confirm), soul and memory with the last tidy-ups and Undo, review, Slack and Gmail
+ * access, and delete. A channel switch here is yours. An edit to SOUL.md waits here until you apply
+ * or discard it, so you confirm every word.
  */
 export function BotSettingsView({ detail }: { detail: BotsGetResult }): React.JSX.Element {
   const { bot } = detail
@@ -172,6 +174,14 @@ export function BotSettingsView({ detail }: { detail: BotsGetResult }): React.JS
           </span>
         </div>
       </Group>
+      {detail.reviewRepositories === undefined ? null : (
+        <BotReviewSettings
+          key={`review:${bot.id}`}
+          botId={bot.id}
+          source={bot.reviewSource ?? null}
+          repositories={detail.reviewRepositories}
+        />
+      )}
       {detail.slack === undefined ? null : (
         <BotSlackSettings key={bot.id} botId={bot.id} settings={detail.slack} />
       )}

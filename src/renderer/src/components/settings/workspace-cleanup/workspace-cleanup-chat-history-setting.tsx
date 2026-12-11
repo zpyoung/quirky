@@ -151,6 +151,7 @@ export function WorkspaceCleanupChatHistorySetting({
       />
       <SearchableSetting {...search}>
         <SettingsSwitchRow
+          settingKey={environmentId ? undefined : 'deleteAgentTranscriptsWithWorkspace'}
           label={search.title}
           description={
             setting.state === 'unsupported'

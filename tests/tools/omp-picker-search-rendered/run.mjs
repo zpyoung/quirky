@@ -35,7 +35,7 @@ const { ELECTRON_RUN_AS_NODE: _runAsNode, ...env } = process.env
 const app = await electron.launch({ args: [main], env: { ...env, QUIRKY_BACKGROUND_LAUNCH: '1' } })
 const report = {
   scope:
-    'Production AgentCombobox and agent catalog in hidden Electron; supplied available agents, no PATH detection or terminal launch.'
+    'Production AgentLaunchPicker and agent catalog in hidden Electron; supplied available agents, no PATH detection or terminal launch.'
 }
 try {
   const page = await app.firstWindow()
@@ -50,13 +50,14 @@ try {
     fixtureUrl.searchParams.set('baseline', '1')
   }
   await page.goto(fixtureUrl.href)
-  await page.locator('button[role=combobox]').click()
-  const search = page.getByPlaceholder('Search agents...')
+  const trigger = page.getByRole('button', { name: 'Choose agent', exact: true })
+  await trigger.click()
+  const search = page.getByPlaceholder('Search models and agents')
   await search.fill('oh-my-pi')
   await expect(
     baseline
-      ? page.getByText('No agents match your search.')
-      : page.getByRole('option', { name: 'OMP', exact: true })
+      ? page.getByText('No matching models or agents.')
+      : page.getByRole('button', { name: 'Choose OMP', exact: true })
   ).toBeVisible()
   await page.evaluate(async () => {
     await Promise.all(
@@ -70,12 +71,13 @@ try {
     Buffer.from(data, 'base64')
   )
   if (!baseline) {
-    await page.getByRole('option', { name: 'OMP', exact: true }).click()
+    await page.getByRole('button', { name: 'Choose OMP', exact: true }).click()
+    await page.getByRole('button', { name: 'Done', exact: true }).click()
     await expect(page.getByText('Selected agent: omp', { exact: true })).toBeVisible()
     await expect(search).toBeHidden()
-    await page.locator('button[role=combobox]').click()
+    await trigger.click()
     await search.fill('oh my pi')
-    await expect(page.getByRole('option', { name: 'OMP', exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Choose OMP', exact: true })).toBeVisible()
   }
   report.baseline = baseline
   expect(errors).toEqual([])

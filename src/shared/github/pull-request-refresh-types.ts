@@ -1,4 +1,6 @@
 import type { RepoKind } from '../repo-types'
+import type { ReviewRefreshFloorMinutes } from '../review-refresh-policy'
+import type { GhAccountBinding } from './account-binding'
 import type { CheckStatus, PRInfo, PRMergeableState, PRState } from './pull-request-types'
 
 /**
@@ -78,6 +80,7 @@ export type GitHubPRRefreshCandidate = GitHubPRRefreshAlias & {
   executionHostId?: string | null
   connectionState?: 'connected' | 'disconnected' | 'unknown'
   isSelected?: boolean
+  refreshFloorMinutes?: ReviewRefreshFloorMinutes
   cachedHeadOid?: string | null
   cachedFetchedAt?: number | null
   cachedHasPR?: boolean | null
@@ -87,6 +90,7 @@ export type GitHubPRRefreshCandidate = GitHubPRRefreshAlias & {
   cachedMergeStateStatus?: string | null
   localGitOptions?: {
     wslDistro?: string
+    ghAccount?: GhAccountBinding
   }
 }
 

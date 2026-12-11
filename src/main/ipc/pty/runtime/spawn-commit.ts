@@ -17,6 +17,7 @@ import {
   codexReattachedHomeRouteField
 } from '../host-env/codex-home'
 import { registerPty } from '../../../memory/pty-registry'
+import { recordMcpTerminalDelivery } from '../../../mcp-servers/mcp-terminal-delivery-record'
 import { rememberPaneKeyForPty } from '../pane/key-state'
 import {
   pendingByPaneKey,
@@ -250,6 +251,9 @@ async function commitReservedRuntimePtySpawn(ctx: RuntimePtySpawnState) {
         ? ctx.result.pid
         : null
   })
+  if (!ctx.result.isReattach) {
+    recordMcpTerminalDelivery(ctx.result.id, ctx.result.incarnationId, ctx.mcpDelivery)
+  }
   // Why after commit: a spawn rejected above must not leave a published identity behind.
   seedResumeLaunchIdentityFromSpawn({
     paneKey,

@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { avatarTargetKey, type AvatarTarget } from '../../shared/avatar/avatar-types'
 import type { BotItem, BotSessionRole } from '../../shared/bots/bot-types'
 import type { PRInfo } from '../../shared/github/pull-request-types'
+import { approveBotWorker } from './avatar-bot-worker-approval'
+import { CHAT_SESSION, REQUEST_ID, chatWithToolRequest } from './avatar-gate.approval-fixture'
 import { AvatarGateError } from './avatar-gate'
 import type { GateBotPort, GateBotPRPort } from './avatar-gate-bots'
 import { AVATAR_LOCAL_HOST_ID } from './avatar-rpc-port'
@@ -125,6 +127,48 @@ function outsiderMergePRs(url: string, head: () => string): GateBotPRPort {
 }
 
 describe('the gate with bot sessions', () => {
+  it('approves only the pinned worker request under its confirmed bot rule', async () => {
+    const harness = createGateHarness(null, { bots: botPort() })
+    chatWithToolRequest(harness, {
+      title: 'Allow Edit?',
+      detail: JSON.stringify({ file_path: 'release-notes.md' })
+    })
+    const rule = harness.stores.rules.add(
+      {
+        text: 'This bot can approve the Edit tool on its workers.',
+        kind: 'action',
+        scope: { kind: 'bot', id: 'bot_shepherd' },
+        action: {
+          verb: 'approval.respond',
+          effect: 'allowFloor',
+          pattern: { kind: 'tool', value: 'Edit' }
+        }
+      },
+      'user'
+    )
+    const request = {
+      botSessionId: BOT_SESSION,
+      hostId: AVATAR_LOCAL_HOST_ID,
+      workerSessionId: CHAT_SESSION,
+      requestId: REQUEST_ID,
+      revision: 2,
+      ruleId: rule.id
+    }
+    await expect(approveBotWorker(harness.gate, { ...request, revision: 1 })).rejects.toThrow(
+      'no current'
+    )
+    await expect(
+      approveBotWorker(harness.gate, { ...request, ruleId: 'unrelated-rule' })
+    ).rejects.toThrow('no current')
+    expect(harness.rpc.mutations()).toEqual([])
+    await approveBotWorker(harness.gate, request)
+    expect(harness.floor.holds).toEqual([])
+    expect(
+      harness.rpc.mutations().find(({ method }) => method === 'agentSession.respondToApproval')
+        ?.params
+    ).toMatchObject({ itemId: REQUEST_ID, expectedRevision: 2, optionId: 'allow' })
+  })
+
   it('refuses a session the bot registry does not list, even the avatar', async () => {
     const harness = createGateHarness(null, { bots: botPort() })
     const error = await gateError(

@@ -34,9 +34,7 @@ export type ForgeReviewForBranchInput = ForgeProviderRepositoryContext & {
   branch: string
   linkedReviewNumber?: number | null
   fallbackReviewNumber?: number | null
-  // GitHub-only: lets the GitHub provider keep merged-at-head PRs visible using
-  // the inspected worktree HEAD. Ignored by other providers.
-  githubCurrentHeadOid?: string | null
+  currentHeadOid?: string | null
 }
 
 export type ForgeReviewByNumberInput = ForgeProviderRepositoryContext & {
@@ -88,7 +86,9 @@ const gitLabForgeProvider = {
       input.branch,
       input.linkedReviewNumber ?? null,
       forgeConnectionId(input),
-      ...hostedReviewExecutionArgs(input)
+      ...(input.currentHeadOid
+        ? [{ ...hostedReviewExecutionArgs(input)[0], currentHeadOid: input.currentHeadOid }]
+        : hostedReviewExecutionArgs(input))
     )
     return mr ? mapGitLabReview(mr) : null
   },
@@ -166,7 +166,7 @@ const gitHubForgeProvider = {
       {
         ...executionArgs[0],
         ...(fallbackReviewNumber !== null ? { acceptMergedFallbackPR: true } : {}),
-        currentHeadOid: input.githubCurrentHeadOid ?? null
+        currentHeadOid: input.currentHeadOid ?? null
       }
     )
     return unwrapGitHubPRForBranchOutcome(outcome)

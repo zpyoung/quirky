@@ -1,3 +1,16 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+import type { GitHubApiRepository, GitHubRepoExecOptions } from './github-api-repository'
+import { githubRepositorySlugArg, githubRepositoryWebHost } from './github-api-repository'
+import {
+  type GitHubInlineDraftImage,
+  GITHUB_CLI_DRAFT_IMAGE_UPDATE_REQUIRED,
+  InvalidGitHubDraftImage,
+  githubCliLacksDraftImageSupport,
+  readGitHubDraftImages,
+  stageGitHubDraftBody
+} from './client/create/stage-draft-images'
 import type {
   GitHubCreateIssueFields,
   GitHubCreateIssueResult
@@ -13,6 +26,77 @@ import { acquire, extractExecError, ghExecFileAsync, release } from './gh-utils'
 function githubIssueErrorMessage(error: unknown): string {
   const { stderr, stdout } = extractExecError(error)
   return stderr.trim() || stdout.trim()
+}
+
+async function createIssueWithImages(
+  ownerRepo: GitHubApiRepository,
+  ghOptions: GitHubRepoExecOptions,
+  title: string,
+  body: string,
+  fields: GitHubCreateIssueFields | undefined,
+  images: readonly GitHubInlineDraftImage[]
+): Promise<GitHubCreateIssueResult> {
+  const dir = await mkdtemp(join(tmpdir(), 'quirky-issue-body-'))
+  try {
+    const path = join(dir, 'body.md')
+    const staged = await stageGitHubDraftBody(dir, body, images)
+    await writeFile(path, staged.body, { mode: 0o600 })
+    const { stdout } = await ghExecFileAsync(
+      [
+        'issue',
+        'create',
+        '--repo',
+        githubRepositorySlugArg(ownerRepo),
+        `--title=${title}`,
+        '--body-file',
+        path,
+        ...staged.args,
+        ...(fields?.labels ?? []).map(
+          (label) => `--label=${/[,"]/.test(label) ? `"${label.replaceAll('"', '""')}"` : label}`
+        ),
+        ...(fields?.assignees ?? []).map((assignee) => `--assignee=${assignee}`)
+      ],
+      { ...ghOptions, timeout: 60_000, idempotent: false }
+    )
+    const url = stdout.trim().split('\n').at(-1) ?? ''
+    try {
+      const parsedUrl = new URL(url)
+      const [, owner, repo, kind, id] = parsedUrl.pathname.split('/')
+      const number = Number(id)
+      if (
+        parsedUrl.protocol === 'https:' &&
+        parsedUrl.hostname === githubRepositoryWebHost(ownerRepo) &&
+        owner?.toLowerCase() === ownerRepo.owner.toLowerCase() &&
+        repo?.toLowerCase() === ownerRepo.repo.toLowerCase() &&
+        kind === 'issues' &&
+        /^[1-9]\d*$/.test(id ?? '') &&
+        Number.isSafeInteger(number)
+      ) {
+        return { ok: true, number, url }
+      }
+    } catch {
+      // The write may have succeeded even if the CLI returned no URL.
+    }
+    return {
+      ok: false,
+      error: 'GitHub may have created the issue. Check the issue list before retrying.'
+    }
+  } catch (error) {
+    if (error instanceof InvalidGitHubDraftImage) {
+      return { ok: false, error: error.message }
+    }
+    if (githubCliLacksDraftImageSupport(githubIssueErrorMessage(error))) {
+      return { ok: false, error: GITHUB_CLI_DRAFT_IMAGE_UPDATE_REQUIRED }
+    }
+    return {
+      ok: false,
+      error: 'GitHub could not publish the attached images. Check the issue list before retrying.'
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true }).catch(() => {
+      console.warn('Could not clean up temporary GitHub attachment files')
+    })
+  }
 }
 
 /**
@@ -52,6 +136,10 @@ export async function createIssue(
   }
   await acquire()
   try {
+    const images = readGitHubDraftImages(body)
+    if (images.length > 0) {
+      return await createIssueWithImages(ownerRepo, ghOptions, trimmedTitle, body, fields, images)
+    }
     const issuesEndpoint = `repos/${ownerRepo.owner}/${ownerRepo.repo}/issues`
     // Why: stdin keeps large inline-image bodies off argv, which has a size cap.
     const createIssueRequest = (issueBody: string) =>
@@ -112,6 +200,9 @@ export async function createIssue(
       url: String(data.html_url ?? data.url ?? '')
     }
   } catch (err) {
+    if (err instanceof InvalidGitHubDraftImage) {
+      return { ok: false, error: err.message }
+    }
     return { ok: false, error: githubIssueErrorMessage(err) }
   } finally {
     release()

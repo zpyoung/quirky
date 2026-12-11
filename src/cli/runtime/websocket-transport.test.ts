@@ -14,6 +14,7 @@ import {
   publicKeyToBase64
 } from '../../shared/e2ee-crypto'
 import { COMPRESSED_FRAMES_CLIENT_CAPABILITY } from '../../shared/paired-e2ee-compressed-frame'
+import { PUBLIC_CLI_RUNTIME_CAPABILITY } from '../../shared/public-cli-runtime-capabilities'
 import { RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY } from '../../shared/runtime-rpc-staged-reply'
 import { RuntimeClient } from './client'
 import { launchQuirkyApp } from './launch'
@@ -37,6 +38,7 @@ type TestRuntime = {
   deviceToken: string
   authFrames: Record<string, unknown>[]
   requestMethods: string[]
+  eventRequests: Record<string, unknown>[]
   connectionCount: () => number
   close: () => Promise<void>
 }
@@ -123,8 +125,46 @@ describe('CLI remote WebSocket transport', () => {
         { publicContract: true }
       )
     ).rejects.toMatchObject({ code: 'capability_unsupported' })
+    await expect(
+      client.stream('events.subscribe', {}, () => {}, { publicContract: true })
+    ).rejects.toMatchObject({ code: 'capability_unsupported' })
 
     expect(runtime.requestMethods).toEqual(['status.get'])
+  })
+
+  it('sends public fields only on opted-in paired streams', async () => {
+    const runtime = await startTestRuntime('runtime-ws-events', {
+      capabilities: [PUBLIC_CLI_RUNTIME_CAPABILITY]
+    })
+    servers.push(runtime)
+    const client = new RuntimeClient(
+      '/tmp/unused',
+      5_000,
+      encodePairingOffer({
+        v: 2,
+        endpoint: runtime.endpoint,
+        deviceToken: runtime.deviceToken,
+        publicKeyB64: runtime.publicKeyB64
+      })
+    )
+    const caller = { worktreeId: 'workspace-1' }
+    const onFrame = vi.fn()
+    await client.stream('events.subscribe', { after: 4 }, onFrame, {
+      publicContract: true,
+      caller,
+      timeoutMs: 5_000
+    })
+    await client.stream('events.subscribe', {}, onFrame, { timeoutMs: 5_000 })
+
+    expect(runtime.requestMethods).toEqual(['status.get', 'events.subscribe', 'events.subscribe'])
+    expect(runtime.eventRequests[0]).toMatchObject({
+      publicContract: 1,
+      caller,
+      params: { after: 4 }
+    })
+    expect(runtime.eventRequests[1]).not.toHaveProperty('publicContract')
+    expect(runtime.eventRequests[1]).not.toHaveProperty('caller')
+    expect(onFrame.mock.calls).toEqual([[{ type: 'ready' }], [{ type: 'ready' }]])
   })
 
   it('rejects malformed remote pairing codes before local runtime lookup', () => {
@@ -311,6 +351,7 @@ async function startTestRuntime(
   const wss = new WebSocketServer({ server: httpServer })
   const authFrames: Record<string, unknown>[] = []
   const requestMethods: string[] = []
+  const eventRequests: Record<string, unknown>[] = []
   let connectionCount = 0
 
   wss.on('connection', (ws) => {
@@ -357,8 +398,29 @@ async function startTestRuntime(
         return
       }
 
-      const request = JSON.parse(plaintext) as { id: string; method: string }
+      const request = JSON.parse(plaintext) as Record<string, unknown> & {
+        id: string
+        method: string
+      }
       requestMethods.push(request.method)
+      if (request.method === 'events.subscribe') {
+        eventRequests.push(request)
+        for (const type of ['ready', 'end']) {
+          ws.send(
+            encrypt(
+              JSON.stringify({
+                id: request.id,
+                ok: true,
+                streaming: true,
+                result: { type },
+                _meta: { runtimeId }
+              }),
+              sharedKey
+            )
+          )
+        }
+        return
+      }
       const response =
         request.method === 'status.get'
           ? {
@@ -406,6 +468,7 @@ async function startTestRuntime(
     deviceToken,
     authFrames,
     requestMethods,
+    eventRequests,
     connectionCount: () => connectionCount,
     close: async () => {
       await new Promise<void>((resolve) => {

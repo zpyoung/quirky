@@ -116,7 +116,7 @@ export function useSourceControlHostedReviewCreation({
         return
       }
 
-      if (!base || stripBaseRef(base).toLowerCase() === stripBaseRef(branchName).toLowerCase()) {
+      if (!base || base === normalizeHostedReviewHeadRef(branchName)) {
         setCreatePrIntentNoticeForWorktree(activeWorktreeId, {
           tone: 'destructive',
           message: translate(

@@ -51,7 +51,7 @@ export function askServicesFor(
         db.startPeriodicPurge()
         const registry = new AskRegistry(db)
         const requestIdOf = (askId: string): string | null => db.getAsk(askId)?.request_id ?? null
-        offerAsksToAvatar(registry, requestIdOf)
+        offerAsksToAvatar(registry, requestIdOf, (askId) => registry.sourceSessionIdFor(askId))
         trackApprovalAsks(registry, requestIdOf)
         durable = { db, registry }
       }

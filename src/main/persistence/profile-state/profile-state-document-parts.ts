@@ -1,16 +1,20 @@
 import { isRecord } from './profile-state-document-validation'
 
 // Arrays and scalars are leaves. Depth counts object keys from the domain root.
-const splitDepths: Readonly<Record<string, number>> = {
-  workspaceSession: 2,
-  workspaceSessionsByHostId: 3,
-  worktreeMeta: 1,
-  worktreeMetaByIdentity: 1,
-  worktreeIdentityAliases: 1
-}
 
 export function profileStatePartDepth(domain: string): number | undefined {
-  return Object.hasOwn(splitDepths, domain) ? splitDepths[domain] : undefined
+  switch (domain) {
+    case 'workspaceSession':
+      return 2
+    case 'workspaceSessionsByHostId':
+      return 3
+    case 'worktreeMeta':
+    case 'worktreeMetaByIdentity':
+    case 'worktreeIdentityAliases':
+      return 1
+    default:
+      return undefined
+  }
 }
 
 export type ProfileStateDocumentPart = {

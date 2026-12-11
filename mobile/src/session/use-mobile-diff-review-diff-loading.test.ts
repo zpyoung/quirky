@@ -14,7 +14,19 @@ const client = { sendRequest: vi.fn() } as unknown as RpcClient
 // Stable identity, like the controller's useState setter: it is an effect dependency.
 const setActiveHunkIndex = () => {}
 const currentItem = { key: 'item-1', filePath: 'src/app.ts' } as MobileDiffReviewQueueItem
-const readyScreen = { kind: 'ready', branchCompare: null } as unknown as ReviewScreenState
+const readyScreen: ReviewScreenState = {
+  kind: 'ready',
+  status: {
+    entries: [],
+    conflictOperation: undefined,
+    branch: 'topic',
+    head: undefined,
+    upstreamStatus: undefined
+  },
+  branchCompare: null,
+  comments: [],
+  reviewState: { version: 1, files: {} }
+}
 
 function readyDiff(firstLine: string): ReviewDiffState {
   return {

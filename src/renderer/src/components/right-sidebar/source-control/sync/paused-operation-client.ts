@@ -2,6 +2,7 @@ import {
   GIT_PAUSED_OPERATION_ERRORS as errors,
   type GitPausedOperation,
   type GitPausedOperationAction,
+  type GitPausedOperationOutcome,
   type GitPausedOperationKind
 } from '../../../../../../shared/git-paused-operation'
 import type { GitConflictOperation } from '../../../../../../shared/git-status-types'
@@ -24,8 +25,8 @@ export async function updatePausedOperation(
   target: RuntimeClientTarget,
   worktreeId: string,
   request: GitPausedOperationAction
-): Promise<void> {
-  await callRuntimeRpc(
+): Promise<GitPausedOperationOutcome | void> {
+  return callRuntimeRpc<GitPausedOperationOutcome | void>(
     target,
     'git.updatePausedOperation',
     { worktree: toRuntimeWorktreeSelector(worktreeId), ...request },
@@ -42,7 +43,7 @@ export async function confirmAndAbortPausedOperation(
   worktreeId: string,
   kind: GitPausedOperationKind,
   confirm: (legacy: boolean) => Promise<boolean>
-): Promise<void> {
+): Promise<GitPausedOperationOutcome | void> {
   const params = { worktree: toRuntimeWorktreeSelector(worktreeId) }
   const legacyMethod =
     kind === 'merge' ? 'git.abortMerge' : kind === 'rebase' ? 'git.abortRebase' : null
@@ -71,8 +72,11 @@ export async function confirmAndAbortPausedOperation(
       return
     }
     try {
-      await updatePausedOperation(target, worktreeId, { action: 'abort', operation })
-      return
+      return await updatePausedOperation(target, worktreeId, {
+        action: 'abort',
+        operation,
+        reportOutcome: true
+      })
     } catch (error) {
       if (!legacyMethod || !methodNotFound(error)) {
         throw error

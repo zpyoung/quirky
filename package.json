@@ -1,6 +1,6 @@
 {
   "name": "quirky",
-  "version": "2026.1210.5",
+  "version": "2026.1211.0",
   "description": "Next-gen IDE for parallel agentic development",
   "homepage": "https://github.com/zpyoung/quirky",
   "author": "zpyoung",
@@ -59,6 +59,7 @@
     "check:daemon-protocol-crossing": "node config/scripts/check-daemon-protocol-crossing.mjs",
     "check:runtime-launcher-protocol-ratchet": "node config/scripts/check-runtime-launcher-protocol-ratchet.mjs",
     "check:node-runtime-pin": "node config/scripts/check-node-runtime-pin.mjs",
+    "check:electron-node-runtime-pin": "ELECTRON_RUN_AS_NODE=1 electron config/scripts/check-node-runtime-pin.mjs --electron",
     "check:mobile-shared-dependency-versions": "node config/scripts/check-mobile-shared-dependency-versions.mjs",
     "build:quirkyd": "pnpm run build:packages && node config/scripts/build-quirkyd-node.mjs",
     "build:quirkyd-standalone": "pnpm run build:packages && node config/scripts/build-quirkyd.mjs --standalone",

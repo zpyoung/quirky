@@ -76,6 +76,7 @@ export async function initializeMainProcessPlugins(runtime: QuirkyRuntimeService
       sendToAllWindows('plugins:servicesChanged', { pluginKey, services })
     }
   })
+  state.pluginService.setRuntimeDelegate(runtime)
   state.pluginService.panelPush.subscribe((push) => sendToAllWindows('plugins:panelPush', push))
   const bundledPluginBootstrap = new PluginBundledBootstrapCoordinator({
     root: resolveBundledPluginRoot({

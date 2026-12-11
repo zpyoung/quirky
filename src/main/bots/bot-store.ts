@@ -1,3 +1,5 @@
+import { BOT_TRIGGER_CHAT_PAGE_SIZE } from '../../shared/bots/bot-limits'
+import type { BotReviewSnapshot, BotReviewSource } from '../../shared/bots/bot-review'
 import {
   botChatSchema,
   botDefinitionSchema,
@@ -15,7 +17,7 @@ import {
   type BotWaitState
 } from '../../shared/bots/bot-types'
 import { createTimeOrderedId } from '../time-ordered-id'
-import { BotChannelStore } from './bot-channel-store'
+import { BotWorkerStore } from './bot-worker-store'
 import { rowsOf } from './bot-side-store'
 
 export type { BotMemoryHistoryRow } from './bot-side-store'
@@ -28,7 +30,7 @@ function openStatusList(): string {
  * Every bot record in `bots.db`. Rows are JSON validated on read, so a row a newer build wrote
  * still loads with the fields this build knows, and a bad row is skipped rather than fatal.
  */
-export class BotStore extends BotChannelStore {
+export class BotStore extends BotWorkerStore {
   // bots
 
   saveBot(bot: BotDefinition): void {
@@ -63,6 +65,22 @@ export class BotStore extends BotChannelStore {
   // chats
 
   saveChat(chat: BotChat): void {
+    if (chat.kind === 'review') {
+      this.database.write((db) => {
+        if (chat.sessionId !== null) {
+          db.prepare(
+            `INSERT OR IGNORE INTO bot_retired_channel_sessions (session_id, bot_id, origin)
+             VALUES (?, ?, 'owner')`
+          ).run(chat.sessionId, chat.botId)
+        }
+        db.prepare(
+          `INSERT INTO bot_review_chats (id, bot_id, session_id, last_ms, chat_json)
+           VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET session_id = excluded.session_id,
+             last_ms = excluded.last_ms, chat_json = excluded.chat_json`
+        ).run(chat.id, chat.botId, chat.sessionId, chat.lastActiveAt, JSON.stringify(chat))
+      })
+      return
+    }
     const channel = chat.channel
     if (channel !== undefined) {
       this.database.write((db) =>
@@ -99,7 +117,7 @@ export class BotStore extends BotChannelStore {
   getChat(id: string): BotChat | null {
     const row = this.database
       .connection()
-      .prepare('SELECT chat_json FROM all_bot_chats WHERE id = ?')
+      .prepare('SELECT chat_json FROM current_bot_chats WHERE id = ?')
       .get(id)
     return rowsOf(botChatSchema, row === undefined ? [] : [row], 'chat_json')[0] ?? null
   }
@@ -107,7 +125,7 @@ export class BotStore extends BotChannelStore {
   chatBySession(sessionId: string): BotChat | null {
     const row = this.database
       .connection()
-      .prepare('SELECT chat_json FROM all_bot_chats WHERE session_id = ?')
+      .prepare('SELECT chat_json FROM current_bot_chats WHERE session_id = ?')
       .get(sessionId)
     return rowsOf(botChatSchema, row === undefined ? [] : [row], 'chat_json')[0] ?? null
   }
@@ -133,22 +151,24 @@ export class BotStore extends BotChannelStore {
       })
   }
 
-  retireChannelSession(chat: BotChat, channel = chat.channel): BotChat {
+  retireSession(chat: BotChat, channel = chat.channel): BotChat {
     const sessionId = chat.sessionId
     return this.database.write((db) => {
       if (sessionId !== null) {
         const outsider = chat.channel?.outsider != null ? chat.channel : undefined
-        db.prepare(`INSERT OR IGNORE INTO bot_retired_channel_sessions (session_id, bot_id, binding_id, thread_id)
-          VALUES (?, ?, ?, ?)`).run(
+        db.prepare(`INSERT OR IGNORE INTO bot_retired_channel_sessions
+          (session_id, bot_id, binding_id, thread_id, origin) VALUES (?, ?, ?, ?, ?)`).run(
           sessionId,
           outsider === undefined ? null : chat.botId,
           outsider?.bindingId ?? null,
-          outsider?.threadId ?? null
+          outsider?.threadId ?? null,
+          outsider === undefined ? 'owner' : 'outsider'
         )
       }
       const next = {
         ...chat,
         ...(channel === undefined ? {} : { channel }),
+        lastSessionId: channel === chat.channel ? (sessionId ?? chat.lastSessionId) : undefined,
         sessionId: null,
         tabId: null
       }
@@ -157,7 +177,7 @@ export class BotStore extends BotChannelStore {
     })
   }
 
-  listRetiredChannelSessionIds(): string[] {
+  listRetiredSessionIds(): string[] {
     return this.database
       .connection()
       .prepare('SELECT session_id FROM bot_retired_channel_sessions')
@@ -199,11 +219,55 @@ export class BotStore extends BotChannelStore {
       this.database
         .connection()
         .prepare(
-          'SELECT chat_json FROM all_bot_chats WHERE bot_id = ? ORDER BY last_ms DESC LIMIT ?'
+          'SELECT chat_json FROM current_bot_chats WHERE bot_id = ? ORDER BY last_ms DESC LIMIT ?'
         )
         .all(botId, limit),
       'chat_json'
     )
+  }
+
+  getHomeChat(botId: string): BotChat | null {
+    const row = this.database
+      .connection()
+      .prepare(
+        `SELECT chat_json FROM bot_chats WHERE bot_id = ? AND json_extract(chat_json, '$.kind') = 'home'
+       ORDER BY last_ms DESC, id DESC LIMIT 1`
+      )
+      .get(botId)
+    return rowsOf(botChatSchema, row === undefined ? [] : [row], 'chat_json')[0] ?? null
+  }
+
+  listTriggerChatPage(botId: string, before: Pick<BotChat, 'lastActiveAt' | 'id'> | undefined) {
+    const db = this.database.connection()
+    const where = `WHERE bot_id = ? AND json_extract(chat_json, '$.kind') <> 'home'
+      ${before === undefined ? '' : 'AND (last_ms < ? OR (last_ms = ? AND id < ?))'}`
+    const params =
+      before === undefined ? [botId] : [botId, before.lastActiveAt, before.lastActiveAt, before.id]
+    const chats = rowsOf(
+      botChatSchema,
+      db
+        .prepare(
+          `SELECT chat_json FROM current_bot_chats ${where} ORDER BY last_ms DESC, id DESC LIMIT ?`
+        )
+        .all(...params, BOT_TRIGGER_CHAT_PAGE_SIZE),
+      'chat_json'
+    )
+    const count = db
+      .prepare(`SELECT count(*) AS count FROM current_bot_chats ${where}`)
+      .get(...params)
+    const total =
+      typeof count === 'object' && count !== null ? Number(Reflect.get(count, 'count')) : 0
+    const home = before === undefined ? this.getHomeChat(botId) : null
+    const chatIds = chats.map(({ id }) => id)
+    if (home !== null) {
+      chatIds.push(home.id)
+    }
+    return {
+      home,
+      chats,
+      workers: this.listChatWorkers(botId, chatIds),
+      older: Math.max(0, total - chats.length)
+    }
   }
 
   /** Every chat session any bot runs or ran, for the gate's registry. */
@@ -212,8 +276,23 @@ export class BotStore extends BotChannelStore {
       botChatSchema,
       this.database
         .connection()
-        .prepare('SELECT chat_json FROM all_bot_chats WHERE session_id IS NOT NULL')
+        .prepare('SELECT chat_json FROM current_bot_chats WHERE session_id IS NOT NULL')
         .all(),
+      'chat_json'
+    )
+  }
+
+  listIdleTriggerChats(before: number): BotChat[] {
+    return rowsOf(
+      botChatSchema,
+      this.database
+        .connection()
+        .prepare(
+          `SELECT chats.chat_json FROM current_bot_chats chats JOIN bots ON bots.id = chats.bot_id
+         WHERE bots.deleted_ms IS NULL AND chats.session_id IS NOT NULL AND chats.last_ms <= ?
+           AND json_extract(chats.chat_json, '$.kind') <> 'home' ORDER BY chats.last_ms`
+        )
+        .all(before),
       'chat_json'
     )
   }
@@ -222,8 +301,10 @@ export class BotStore extends BotChannelStore {
 
   /** Opens an item with the bot's next number. */
   openItem(
-    input: Pick<BotItem, 'botId' | 'title' | 'askedBy' | 'asker' | 'status' | 'chatId'> &
-      Partial<Pick<BotItem, 'prKey'>>
+    input: Pick<
+      BotItem,
+      'botId' | 'title' | 'askedBy' | 'asker' | 'status' | 'chatId' | 'reviewSource' | 'prKey'
+    >
   ): BotItem {
     return this.database.write((db) => {
       const at = this.now()
@@ -250,6 +331,33 @@ export class BotStore extends BotChannelStore {
       }
       this.saveItem(item)
       this.addActivity(item.id, 'opened', item.title)
+      return item
+    })
+  }
+
+  /** Persist the transition before handing it off to the chat engine. */
+  recordReviewObservation(input: {
+    key: string
+    snapshot: BotReviewSnapshot
+    item: BotItem | null
+    opened?: { botId: string; title: string; reviewSource: BotReviewSource }
+    activity?: string
+  }): BotItem | null {
+    return this.database.write(() => {
+      const item =
+        input.item ??
+        (input.opened === undefined
+          ? null
+          : this.openItem({
+              ...input.opened,
+              askedBy: 'review',
+              status: 'planned',
+              chatId: null
+            }))
+      this.setSetting(input.key, { snapshot: input.snapshot, itemId: item?.id ?? null })
+      if (item !== null && input.activity !== undefined) {
+        this.addActivity(item.id, 'review-event', input.activity)
+      }
       return item
     })
   }
@@ -316,13 +424,19 @@ export class BotStore extends BotChannelStore {
     )
   }
 
-  addActivity(itemId: string, kind: BotItemActivity['kind'], text: string): BotItemActivity {
+  addActivity(
+    itemId: string,
+    kind: BotItemActivity['kind'],
+    text: string,
+    settledItemId?: string
+  ): BotItemActivity {
     const activity: BotItemActivity = {
       id: createTimeOrderedId('bact_', this.now()),
       itemId,
       at: this.now(),
       kind,
-      text
+      text,
+      ...(settledItemId === undefined ? {} : { settledItemId })
     }
     this.database.write((db) =>
       db

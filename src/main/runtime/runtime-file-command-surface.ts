@@ -31,6 +31,7 @@ type RuntimeFileCommandName =
   | 'renameFileExplorerPath'
   | 'copyFileExplorerPath'
   | 'deleteFileExplorerPath'
+  | 'undoFileExplorerCreate'
   | 'searchRuntimeFiles'
   | 'listRuntimeFiles'
   | 'listRuntimeMarkdownDocuments'
@@ -75,6 +76,7 @@ export function installRuntimeFileCommandSurface(
     renameFileExplorerPath: commands.renameFileExplorerPath.bind(commands),
     copyFileExplorerPath: commands.copyFileExplorerPath.bind(commands),
     deleteFileExplorerPath: commands.deleteFileExplorerPath.bind(commands),
+    undoFileExplorerCreate: commands.undoFileExplorerCreate.bind(commands),
     searchRuntimeFiles: commands.searchRuntimeFiles.bind(commands),
     listRuntimeFiles: commands.listRuntimeFiles.bind(commands),
     listRuntimeMarkdownDocuments: commands.listRuntimeMarkdownDocuments.bind(commands),

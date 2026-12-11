@@ -105,6 +105,38 @@ describe('ensureHooksConfirmed', () => {
     })
   })
 
+  it('reuses a repository’s remembered automation approval but reviews newly changed commands', async () => {
+    const { state, pending } = createTestState()
+    const approved = 'printf approved'
+    const hash = await hashQuirkyHookScript(approved)
+    const inspect = { baseRef: 'topic', automationSetup: true }
+    const check = (setup: string, approvedAutomationSetupHash?: string) =>
+      hooksCheckMock.mockResolvedValue({
+        status: 'ok',
+        hasHooks: true,
+        hooks: { scripts: { setup } },
+        mayNeedUpdate: false,
+        approvedAutomationSetupHash
+      })
+    const approve = () =>
+      ensureHooksApproved(state, 'repo-1', 'setup', undefined, undefined, undefined, inspect)
+
+    check(approved, hash)
+    await expect(approve()).resolves.toEqual({ decision: 'run', approvedContentHash: hash })
+    expect(pending).toHaveLength(0)
+
+    check('printf changed')
+    const waiting = approve()
+    await vi.waitFor(() =>
+      expect(pending[0]?.data).toMatchObject({ scriptContent: 'printf changed' })
+    )
+    pending[0].resolve('run')
+    await expect(waiting).resolves.toEqual({
+      decision: 'run',
+      approvedContentHash: await hashQuirkyHookScript('printf changed')
+    })
+  })
+
   it('sends no hash when the whole repo is trusted', async () => {
     const { state } = createTestState()
     state.trustedQuirkyHooks['repo-1'] = { all: { approvedAt: 1 } }

@@ -66,6 +66,15 @@ vi.mock('../git/runner', () => ({
   gitExecFileAsync: gitExecFileAsyncMock
 }))
 
+const gitLabAuth = vi.hoisted(() => ({
+  knownHosts: vi.fn<() => Promise<string[]>>(),
+  partialHosts: vi.fn<() => string[]>()
+}))
+vi.mock('../gitlab/gitlab-known-host-probe', () => ({
+  getGlabKnownHosts: gitLabAuth.knownHosts,
+  getGlabPartialHosts: gitLabAuth.partialHosts
+}))
+
 vi.mock('./rate-limit', () => ({
   rateLimitGuard: rateLimitGuardMock,
   noteRateLimitSpend: noteRateLimitSpendMock,
@@ -133,6 +142,8 @@ describe('listWorkItems', () => {
     getOwnerRepoForRemoteMock.mockReset()
     resolveIssueSourceMock.mockReset()
     gitExecFileAsyncMock.mockReset()
+    gitLabAuth.knownHosts.mockReset().mockResolvedValue(['gitlab.com'])
+    gitLabAuth.partialHosts.mockReset().mockReturnValue([])
     rateLimitGuardMock.mockReset()
     rateLimitGuardMock.mockReturnValue({ blocked: false })
     noteRateLimitSpendMock.mockReset()
@@ -185,6 +196,24 @@ describe('listWorkItems', () => {
     expect(result.sources).toMatchObject({ issues: null, prs: null, ineligible: true })
     expect(ghExecFileAsyncMock).not.toHaveBeenCalled()
   })
+
+  it.each(['known', 'partial'])(
+    'skips a self-hosted GitLab remote with %s auth evidence',
+    async (source) => {
+      getIssueOwnerRepoMock.mockResolvedValue(null)
+      getOwnerRepoMock.mockResolvedValue(null)
+      gitExecFileAsyncMock.mockResolvedValue({
+        stdout: 'origin\thttps://gitlab.example.test:8443/team/project.git (fetch)\n'
+      })
+      if (source === 'known') {
+        gitLabAuth.knownHosts.mockResolvedValue(['gitlab.com', 'gitlab.example.test:8443'])
+      } else {
+        gitLabAuth.partialHosts.mockReturnValue(['gitlab.example.test:8443'])
+      }
+      const { sources } = await listWorkItems('/repo', 24)
+      expect(sources.ineligible).toBe(true)
+    }
+  )
 
   it.each([
     'origin\tgit@custom.example.com:team/project.git (fetch)\n',

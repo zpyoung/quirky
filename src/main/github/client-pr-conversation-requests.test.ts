@@ -167,6 +167,61 @@ describe('PR conversation request reuse', () => {
     expect(ghExecFileAsyncMock).toHaveBeenCalledTimes(1)
   })
 
+  it('pins an outdated removed-line range to GitHub’s original review hunk', async () => {
+    const commit = '6'.repeat(40)
+    ghExecFileAsyncMock.mockResolvedValue(
+      response({
+        comments: { nodes: [] },
+        reviews: { nodes: [] },
+        reviewThreads: {
+          nodes: [
+            {
+              id: 'PRRT_1',
+              isResolved: false,
+              line: null,
+              startLine: null,
+              originalLine: 9,
+              originalStartLine: 8,
+              diffSide: 'LEFT',
+              anchor: {
+                nodes: [
+                  {
+                    databaseId: 10,
+                    originalCommit: { oid: commit },
+                    diffHunk: `@@ -7,4 +11,3 @@
+ before
+-removed first
+-removed second
++replacement
+ after`
+                  }
+                ]
+              },
+              comments: { nodes: [{ ...comment, path: 'src/app.ts' }] }
+            }
+          ]
+        }
+      })
+    )
+    await expect(getPRComments('/repo', 7, options)).resolves.toMatchObject([
+      {
+        path: 'src/app.ts',
+        isOutdated: true,
+        anchor: {
+          commit,
+          side: 'LEFT',
+          startLine: 8,
+          line: 9,
+          rows: expect.arrayContaining([
+            { before: 8, after: null, text: 'removed first', kind: 'removed' },
+            { before: 9, after: null, text: 'removed second', kind: 'removed' },
+            { before: null, after: 12, text: 'replacement', kind: 'added' }
+          ])
+        }
+      }
+    ])
+  })
+
   it('recovers only the failed GraphQL source from nonzero-exit partial data', async () => {
     const partial = response(
       { comments: { nodes: [comment] }, reviews: null, reviewThreads: { nodes: [] } },

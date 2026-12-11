@@ -15,7 +15,7 @@ import {
   GITHUB_CALLOUT_SANITIZE_ATTRIBUTE,
   remarkGitHubCallouts
 } from '@/lib/remark-github-callouts'
-import { remarkAutolinkLiteralProseBoundary } from '@/lib/remark-autolink-literal-prose-boundary'
+import { remarkAutolinkLiteralProseBoundary } from '../../../../shared/remark-autolink-literal-prose-boundary'
 import { MARKDOWN_CODE_LANGUAGES } from '@/lib/markdown-code-languages'
 
 // Authored ids are prefixed by the sanitizer; heading slugs are not.

@@ -144,8 +144,9 @@ export function TasksPane({ settings, updateSettings }: TasksPaneProps): React.J
 
   return (
     <div className="space-y-6">
-      <section className="space-y-3">
+      <section data-settings-row="" className="space-y-3">
         <SettingsSubsectionHeader
+          settingKeys={['visibleTaskProviders', 'defaultTaskSource']}
           title={translate(
             'auto.components.settings.TasksPane.setupTitle',
             'Task management setup'
@@ -157,8 +158,8 @@ export function TasksPane({ settings, updateSettings }: TasksPaneProps): React.J
         />
 
         {stalledVisible.length > 0 ? (
-          <div className="rounded-xl border border-amber-500/25 bg-amber-500/5 px-3.5 py-3 text-xs text-muted-foreground">
-            <p className="font-medium text-amber-800 dark:text-amber-200">
+          <div className="rounded-xl border border-status-warning-border bg-status-warning-background px-3.5 py-3 text-xs text-muted-foreground">
+            <p className="font-medium text-status-warning-foreground">
               {translate(
                 'auto.components.settings.TasksPane.incompleteBannerTitle',
                 'Some visible providers still need setup'

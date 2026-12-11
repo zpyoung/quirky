@@ -125,7 +125,6 @@ const NODE_RUNTIME_INCLUDE = [
   'src/main/git/repo-detection.test.ts',
   'src/renderer/src/components/browser-pane/annotate/browser-grab-toast-owner-cleanup.test.tsx',
   'src/main/window/native-chat-paste-files.test.ts',
-  'src/main/computer/desktop-script-serve-channel.test.ts',
   'src/main/providers/local-pty-child-process-verdict.test.ts',
   'src/main/providers/working-directory-validation.test.ts',
   'src/main/pty/posix-pty-process-groups.integration.test.ts',

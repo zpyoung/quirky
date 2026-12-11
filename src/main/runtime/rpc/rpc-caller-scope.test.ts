@@ -40,6 +40,7 @@ describe('every RPC method declares a known permission', () => {
     const permissionOf = (name: string) => ALL_RPC_METHODS.find((m) => m.name === name)?.permission
     expect(permissionOf('computer.click')).toBe('desktop-control')
     expect(permissionOf('computer.typeText')).toBe('desktop-control')
+    expect(permissionOf('computer.typeTextElement')).toBe('desktop-control')
     expect(permissionOf('computer.permissionsStatus')).toBe('workspace')
     expect(permissionOf('accounts.selectClaude')).toBe('accounts-admin')
     expect(permissionOf('settings.update')).toBe('settings-write')
@@ -109,6 +110,21 @@ describe('the owner', () => {
     const response = await dispatchAs(undefined, 'computer.click', {})
     expect(errorCode(response)).not.toBe('forbidden')
   })
+})
+
+it('keeps MCP connection material and config imports out of a phone’s host management', async () => {
+  for (const delegated of [false, true]) {
+    const phone = { kind: 'mobile', delegated } as const
+    for (const method of [
+      'mcpServers.connect',
+      'mcpServers.discover',
+      'mcpServers.copy',
+      'mcpServers.move',
+      'mcpServers.setAgentConfigDelivery'
+    ]) {
+      expect(errorCode(await dispatchAs(phone, method, {}))).toBe('forbidden')
+    }
+  }
 })
 
 describe('a pinned in-process bridge dispatcher', () => {
