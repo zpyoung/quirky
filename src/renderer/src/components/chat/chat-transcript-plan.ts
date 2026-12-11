@@ -10,7 +10,7 @@ import {
 } from '../../../../shared/native-chat-transcript-plan'
 import { agentJournalItemSubagentId } from '../../../../shared/agent-session-journal-producer'
 import { isChatReviewPresentation } from '../../../../shared/native-chat-review'
-import type { ChatBlock, ChatTurn, RenderItemOf } from './chat-turns'
+import { chatCallStepItemId, type ChatBlock, type ChatTurn, type RenderItemOf } from './chat-turns'
 
 /** What one planned key draws from: the turn's own message, a block, or one call of an activity. */
 export type ChatTranscriptSource =
@@ -161,7 +161,7 @@ export function planChatTranscript(
       if (block.type === 'activity') {
         for (const call of block.calls) {
           push(
-            keyOf(producerKey, call.itemId),
+            keyOf(producerKey, chatCallStepItemId(block, call)),
             'tool',
             producerKey,
             { kind: 'call', call },

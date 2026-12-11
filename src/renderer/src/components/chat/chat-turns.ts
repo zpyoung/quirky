@@ -54,7 +54,12 @@ export type ChatBlock =
       observedAt: number
       completedAt?: number
     }
-  | { type: 'activity'; calls: RenderItemOf<'tool-call'>[] }
+  | {
+      type: 'activity'
+      calls: RenderItemOf<'tool-call'>[]
+      /** A call revised by a later journal item: the first item's id, by the newest item's id. */
+      firstItemIds?: Map<string, string>
+    }
   | { type: 'file-change'; item: RenderItemOf<'diff'> }
   | { type: 'test-result'; item: RenderItemOf<'test-result'> }
   | { type: 'ask'; item: RenderItemOf<'approval'> | RenderItemOf<'question'> }
@@ -273,7 +278,11 @@ export function projectChatTurns(
   const reviewBlocks: { draft: Draft; item: RenderItemOf<'status'> }[] = []
   const calls = new Map<
     string,
-    { item: RenderItemOf<'tool-call'>; list: RenderItemOf<'tool-call'>[] }
+    {
+      item: RenderItemOf<'tool-call'>
+      firstItemId: string
+      block: Extract<ChatBlock, { type: 'activity' }>
+    }
   >()
   const identities = new Map<
     string,
@@ -484,8 +493,12 @@ export function projectChatTurns(
       const held = key === undefined ? undefined : calls.get(key)
       if (held) {
         if (supersedes(item, held.item, noCounter)) {
-          held.list[held.list.indexOf(held.item)] = item
+          const { block } = held
+          block.calls[block.calls.indexOf(held.item)] = item
           held.item = item
+          if (item.itemId !== held.firstItemId) {
+            ;(block.firstItemIds ??= new Map()).set(item.itemId, held.firstItemId)
+          }
         }
         continue
       }
@@ -498,7 +511,7 @@ export function projectChatTurns(
       }
       block.calls.push(item)
       if (key !== undefined) {
-        calls.set(key, { item, list: block.calls })
+        calls.set(key, { item, firstItemId: item.itemId, block })
       }
     } else if (isKind(item, 'diff')) {
       current(item).turn.blocks.push({ type: 'file-change', item })
@@ -676,13 +689,30 @@ function withoutPromptedAskCalls(blocks: ChatBlock[]): ChatBlock[] {
   })
 }
 
+/** The journal item a call's step is keyed by: its first revision's, so a revision written as a
+ *  separate item keeps the step, its run and any choice made on them. */
+export function chatCallStepItemId(
+  block: Extract<ChatBlock, { type: 'activity' }>,
+  call: RenderItemOf<'tool-call'>
+): string {
+  return block.firstItemIds?.get(call.itemId) ?? call.itemId
+}
+
 /** Adjacent activity blocks (a hidden row between two runs of calls) read as one folded run. */
 export function foldMarkers(blocks: ChatBlock[]): ChatBlock[] {
   const folded: ChatBlock[] = []
   for (const block of blocks) {
     const last = folded.at(-1)
     if (block.type === 'activity' && last?.type === 'activity') {
-      folded[folded.length - 1] = { type: 'activity', calls: [...last.calls, ...block.calls] }
+      const firstItemIds =
+        last.firstItemIds || block.firstItemIds
+          ? new Map([...(last.firstItemIds ?? []), ...(block.firstItemIds ?? [])])
+          : undefined
+      folded[folded.length - 1] = {
+        type: 'activity',
+        calls: [...last.calls, ...block.calls],
+        ...(firstItemIds ? { firstItemIds } : {})
+      }
     } else {
       folded.push(block)
     }

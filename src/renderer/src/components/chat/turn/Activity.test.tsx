@@ -2,7 +2,7 @@
 
 import '@testing-library/jest-dom/vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type {
   AgentJournalItemBody,
   AgentJournalRenderItem
@@ -17,7 +17,17 @@ import {
 import { ChatTurnEnvContext, type ChatTurnEnv } from './chat-turn-env'
 import { WorkRun } from './Activity'
 
-afterEach(cleanup)
+const readItem = vi.hoisted(() => vi.fn())
+vi.mock(import('@/runtime/structured-agent-session-client'), async (importOriginal) => ({
+  ...(await importOriginal()),
+  supportsStructuredAgentSessionItemDetail: async () => true,
+  readStructuredAgentSessionItem: readItem
+}))
+
+afterEach(() => {
+  cleanup()
+  readItem.mockReset()
+})
 
 const env: ChatTurnEnv = {
   sessionId: 'session-1',
@@ -163,6 +173,55 @@ describe('WorkRun', () => {
     rerender(<Runs items={items} workDetail="compact" live={false} />)
     expect(screen.getByRole('button', { expanded: true })).toBeInTheDocument()
     expect(drawnSteps()).toHaveLength(7)
+  })
+
+  it('keeps a hand-opened run and its loaded output when a revision lands as its own item', async () => {
+    const payload = (head: string, truncated: boolean) => ({
+      head,
+      byteLength: 4_096,
+      digest: 'd',
+      truncated
+    })
+    const make = (itemId: string, state: 'running' | 'completed') =>
+      row(itemId, {
+        kind: 'tool-call',
+        name: 'Bash',
+        input: { command: 'make' },
+        callId: 'make-1',
+        state,
+        output: payload('partial', true)
+      })
+    const stored = make('x1', 'completed')
+    readItem.mockResolvedValue({
+      ...stored,
+      body: { ...stored.body, output: payload('full output', false) }
+    })
+    const user = row('u1', {
+      kind: 'message',
+      role: 'user',
+      blocks: [{ type: 'text', text: 'go' }]
+    })
+    const running = make('x1', 'running')
+    const { rerender } = render(<Runs items={[user, running]} workDetail="compact" live />)
+    fireEvent.click(screen.getByRole('button', { expanded: false }))
+    const details = drawnSteps()[0]?.querySelector('details')
+    if (!details) {
+      throw new Error('the running call draws no step')
+    }
+    details.open = true
+    // the reader's toggle; a second event from the DOM itself is ignored as no change
+    fireEvent(details, new Event('toggle'))
+    fireEvent.click(screen.getByRole('button', { name: 'Load full output' }))
+    expect(await screen.findByText('full output')).toBeInTheDocument()
+
+    // the host settles the call by writing a later item with the same call id
+    rerender(
+      <Runs items={[user, running, make('x2', 'completed')]} workDetail="compact" live={false} />
+    )
+    expect(screen.getByRole('button', { expanded: true })).toBeInTheDocument()
+    expect(screen.getByText('full output')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Load full output' })).not.toBeInTheDocument()
+    expect(readItem).toHaveBeenCalledTimes(1)
   })
 
   it('reads a settled run as worked time and counts, with a dot for its tool kind', () => {
