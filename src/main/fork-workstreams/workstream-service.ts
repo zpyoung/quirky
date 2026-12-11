@@ -24,6 +24,7 @@ import type {
 import { PublicRpcError } from '../runtime/rpc/public-rpc-error'
 import { checkApprovalScope, type CheckApprovalScope } from './pipeline-check-approval'
 import { buildClosePreview } from './workstream-close'
+import { WorkstreamCloseReview } from './workstream-close-review'
 import { workstreamError, type WorkstreamCaller } from './workstream-escalation-port'
 import { readWorkstreamDoc, appendWorkstreamLog } from './workstream-folder'
 import { WorkstreamLifecycle } from './workstream-lifecycle'
@@ -64,6 +65,7 @@ export class WorkstreamService {
   private readonly book: WorkstreamRecordBook
   private readonly members: WorkstreamMembers
   private readonly lifecycle: WorkstreamLifecycle
+  private readonly closeReview: WorkstreamCloseReview
   /** One-off pipeline runs; callers reach them here rather than through the service. */
   readonly oneOff: WorkstreamOneOffRuns
   private userTodoChange: ((workstreamId: string, todo: Todo | null) => void) | undefined
@@ -78,6 +80,7 @@ export class WorkstreamService {
     this.lifecycle = new WorkstreamLifecycle(this.book, options.ports, (id, target, actor) =>
       this.members.attach(id, target, actor)
     )
+    this.closeReview = new WorkstreamCloseReview(this.book, options.ports.readMemberEvidence)
     this.oneOff = new WorkstreamOneOffRuns(this.book, this.lifecycle)
     this.userTodoChange = options.onUserTodoChange
     this.milestoneListener = options.onMilestone
@@ -198,6 +201,27 @@ export class WorkstreamService {
 
   closeCommit(id: string, input: { removeWorkspaceKeys: readonly string[] }): Promise<Workstream> {
     return this.lifecycle.closeCommit(id, input.removeWorkspaceKeys)
+  }
+
+  closeReviewPreview(id: string, runtimeId: string, callerKey: string): Promise<ClosePreview> {
+    return this.closeReview.preview(id, runtimeId, callerKey)
+  }
+
+  closeReviewed(
+    id: string,
+    removeWorkspaceKeys: readonly string[],
+    review: { runtimeId: string; callerKey: string; token: string }
+  ): Promise<Workstream> {
+    return this.lifecycle.closeCommit(id, removeWorkspaceKeys, {
+      verifyReview: (record) =>
+        this.closeReview.accept(
+          record,
+          review.runtimeId,
+          review.callerKey,
+          review.token,
+          removeWorkspaceKeys
+        )
+    })
   }
 
   reopen(id: string): Promise<Workstream> {

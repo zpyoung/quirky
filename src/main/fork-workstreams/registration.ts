@@ -366,11 +366,11 @@ function createWorkstreamPorts(
     stopOrchestrator: async (agentSessionId) => {
       await getStructuredAgentSessionHost()?.close(agentSessionId, 'user-close')
     },
-    removeMember: async (member) => {
+    removeMember: async (member, reviewed) => {
       await runtime.removeManagedWorktree(hostChatWorkspaceSelector(member.workspaceKey), {
         force: true,
         waitForBackgroundRemoval: true,
-        ...(member.hostId === LOCAL_EXECUTION_HOST_ID ? {} : { hostId: member.hostId })
+        ...(reviewed || member.hostId !== LOCAL_EXECUTION_HOST_ID ? { hostId: member.hostId } : {})
       })
     },
     memberExists: (member) => memberExistsOnHost(runtime, member),

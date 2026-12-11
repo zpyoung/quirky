@@ -7,6 +7,7 @@ import type {
 } from '../../shared/fork-workstreams/workstream-types'
 import { isWorkspaceAbsenceCandidate } from '../fork-heimdall/orchestration/placement-absence'
 import { describeDiscardedChanges } from './workstream-close'
+import type { ReviewedMemberCheck } from './workstream-close-review'
 import { PublicRpcError } from '../runtime/rpc/public-rpc-error'
 import { workstreamError } from './workstream-escalation-port'
 import { readWorkstreamDoc, type TrackerBriefDetails } from './workstream-folder'
@@ -207,7 +208,10 @@ export class WorkstreamLifecycle {
   closeCommit(
     id: string,
     removeWorkspaceKeys: readonly string[],
-    options: { oneOffOutcome?: OneOffOutcome } = {}
+    options: {
+      oneOffOutcome?: OneOffOutcome
+      verifyReview?: (record: Workstream) => Promise<ReviewedMemberCheck>
+    } = {}
   ): Promise<Workstream> {
     return this.book.serialize(id, async () => {
       const { oneOffOutcome } = options
@@ -227,6 +231,9 @@ export class WorkstreamLifecycle {
         }
       }
       const record = this.book.requireActive(id)
+      const checkReviewedMember = options.verifyReview
+        ? await options.verifyReview(record)
+        : undefined
       const wanted = new Set(removeWorkspaceKeys)
       const toRemove = record.members.filter((member) => wanted.has(member.workspaceKey))
       const attached = toRemove.filter((member) => member.ownership === 'attached')
@@ -246,7 +253,7 @@ export class WorkstreamLifecycle {
             )
           : 0
       for (const member of toRemove) {
-        await this.removeOne(record, member)
+        await this.removeOne(record, member, checkReviewedMember)
       }
       stoppedWorkers += await this.stopLiveWorkers(record)
       const current = this.book.require(id)
@@ -337,14 +344,23 @@ export class WorkstreamLifecycle {
     }
   }
 
-  private async removeOne(record: Workstream, member: Member): Promise<void> {
+  private async removeOne(
+    record: Workstream,
+    member: Member,
+    checkReviewedMember?: ReviewedMemberCheck
+  ): Promise<void> {
     const evidence = await this.ports.readMemberEvidence(member).catch(() => null)
-    // a retried close finds the worktree already gone when the first attempt died persisting the record
-    await this.ports.removeMember(member).catch((error: unknown) => {
-      if (!isWorkspaceAbsenceCandidate(error)) {
-        throw error
-      }
-    })
+    if (checkReviewedMember) {
+      await checkReviewedMember(member)
+      await this.ports.removeMember(member, true)
+    } else {
+      // A legacy retry can find the worktree already gone after failing to persist the removal.
+      await this.ports.removeMember(member).catch((error: unknown) => {
+        if (!isWorkspaceAbsenceCandidate(error)) {
+          throw error
+        }
+      })
+    }
     const summary = `Removed ${member.workspaceKey}${describeDiscardedChanges(evidence)}`
     await this.book.commit(record.id, (draft) => {
       draft.members = draft.members.filter((entry) => entry.workspaceKey !== member.workspaceKey)

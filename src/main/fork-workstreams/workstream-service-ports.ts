@@ -74,7 +74,7 @@ export type WorkstreamPorts = {
    */
   releaseWorkers?(runId: string, workspaceKeys?: readonly string[]): Promise<number>
   /** Removes the member's worktree with force; the caller has already decided data loss is fine. */
-  removeMember(member: Member): Promise<void>
+  removeMember(member: Member, reviewed?: boolean): Promise<void>
   /** `'unverified'` when the member's host could not be asked, so a transient outage never drops it. */
   memberExists(member: Member): Promise<boolean | 'unverified'>
   /** The origin-based identity that lets `-N` branch suffixes span hosts. */

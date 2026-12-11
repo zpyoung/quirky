@@ -251,5 +251,15 @@ export const closePreviewSchema: z.ZodType<ClosePreview, unknown> = z.object({
       review: openEnum(['none', 'open', 'draft', 'merged', 'closed', 'unknown'], 'unknown'),
       preselectRemove: z.boolean()
     })
-  )
+  ),
+  review: z
+    .object({
+      version: z.literal(1),
+      runtimeId: z.string().min(1),
+      token: z.string().uuid(),
+      removableWorkspaceKeys: z.array(
+        z.custom<WorkspaceKey>((value) => typeof value === 'string' && isWorkspaceKey(value))
+      )
+    })
+    .optional()
 })

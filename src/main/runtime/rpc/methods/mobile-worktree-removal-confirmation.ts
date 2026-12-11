@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { OwnerReviewOffers } from '../owner-review-offers'
 import type { WorktreeRemove } from '../../../../shared/rpc-contract/worktree-params'
 import {
   MobileWorktreeDirtyError,
@@ -7,18 +7,15 @@ import {
 import { InvalidArgumentError, type RpcContext } from '../core'
 import { PublicRpcError } from '../public-rpc-error'
 
-const CONFIRMATION_TTL_MS = 5 * 60_000
 const MAX_REVIEW_BYTES = 16 * 1024
 
 type PendingRemoval = {
-  token: string
   scope: string
   fingerprint: string
   archiveHookRan: boolean
-  expiresAt: number
 }
 
-const pendingByRuntime = new WeakMap<RpcContext['runtime'], Map<string, PendingRemoval>>()
+const pendingByRuntime = new WeakMap<RpcContext['runtime'], OwnerReviewOffers<PendingRemoval>>()
 
 export function mobileWorktreeRemovalConfirmation(
   context: RpcContext,
@@ -27,7 +24,7 @@ export function mobileWorktreeRemovalConfirmation(
 ): { review: MobileWorktreeRemovalReview; refuse: (error: unknown) => never } {
   let pending = pendingByRuntime.get(context.runtime)
   if (!pending) {
-    pending = new Map()
+    pending = new OwnerReviewOffers()
     pendingByRuntime.set(context.runtime, pending)
   }
   const offers = pending
@@ -43,20 +40,15 @@ export function mobileWorktreeRemovalConfirmation(
   ])
   let review: MobileWorktreeRemovalReview = {}
   if (params.force) {
-    const offer = device ? offers.get(device) : undefined
-    if (
-      !device ||
-      !offer ||
-      offer.token !== params.dirtyConfirmationToken ||
-      offer.scope !== scope ||
-      offer.expiresAt <= Date.now()
-    ) {
+    const offer = device
+      ? offers.take(device, params.dirtyConfirmationToken, (value) => value.scope === scope)
+      : undefined
+    if (!offer) {
       throw new InvalidArgumentError('Review the workspace’s uncommitted files before deleting it.')
     }
-    offers.delete(device)
     review = { approvedFingerprint: offer.fingerprint, archiveHookRan: offer.archiveHookRan }
   } else if (device) {
-    offers.delete(device)
+    offers.clear(device)
   }
   return {
     review,
@@ -65,25 +57,16 @@ export function mobileWorktreeRemovalConfirmation(
         throw error
       }
       const fullList = Buffer.byteLength(error.dirtyStatus) <= MAX_REVIEW_BYTES
-      const confirmationToken = device && fullList ? randomUUID() : undefined
-      if (device) {
-        if (confirmationToken) {
-          const now = Date.now()
-          for (const [key, offer] of offers) {
-            if (offer.expiresAt <= now) {
-              offers.delete(key)
-            }
-          }
-          offers.set(device, {
-            token: confirmationToken,
-            scope,
-            fingerprint: error.fingerprint,
-            archiveHookRan: error.archiveHookRan,
-            expiresAt: now + CONFIRMATION_TTL_MS
-          })
-        } else {
-          offers.delete(device)
-        }
+      const confirmationToken =
+        device && fullList
+          ? offers.issue(device, {
+              scope,
+              fingerprint: error.fingerprint,
+              archiveHookRan: error.archiveHookRan
+            })
+          : undefined
+      if (device && !fullList) {
+        offers.clear(device)
       }
       throw new PublicRpcError(
         'conflict',

@@ -200,8 +200,16 @@ export type ClosePreviewMember = {
   preselectRemove: boolean
 }
 
+export type WorkstreamCloseReview = {
+  version: 1
+  runtimeId: string
+  token: string
+  removableWorkspaceKeys: WorkspaceKey[]
+}
+
 export type ClosePreview = {
   members: ClosePreviewMember[]
+  review?: WorkstreamCloseReview
 }
 
 /** Questions waiting on the user, split by who asked; see workstream-questions.ts. */
@@ -314,7 +322,12 @@ export type WorkstreamAttachFileParams = {
 export type WorkstreamAttachFileResult = { destinationPath: string }
 
 export type WorkstreamIdParams = { id: string }
-export type WorkstreamCloseCommitParams = { id: string; removeWorkspaceKeys: string[] }
+export type WorkstreamClosePreviewParams = WorkstreamIdParams & { reviewVersion?: 1 }
+export type WorkstreamCloseReviewedParams = {
+  id: string
+  removeWorkspaceKeys: string[]
+  review?: Pick<WorkstreamCloseReview, 'runtimeId' | 'token'>
+}
 
 export type WorkstreamDecisionRequestParams = {
   id?: string

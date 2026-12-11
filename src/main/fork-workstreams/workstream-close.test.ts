@@ -1,13 +1,21 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import type { Member } from '../../shared/fork-workstreams/workstream-types'
 import {
   buildClosePreview,
   createLocalMemberEvidenceReader,
+  readCloseMember,
   shouldPreselectRemove,
   type MemberEvidence
 } from './workstream-close'
 
-vi.mock('../git/status', () => ({ getStatus: async () => null }))
+import { gitExecFileAsync } from '../git/runner'
+import { getStatus as actualStatus } from '../git/source-control/status-read'
+import { getStatus } from '../git/status'
+
+vi.mock('../git/status', () => ({ getStatus: vi.fn(async () => null) }))
 
 function member(overrides: Partial<Member> = {}): Member {
   return {
@@ -101,6 +109,7 @@ describe('owner close preview metadata', () => {
         hostId,
         path: '/w/api',
         branch: '',
+        isMainWorktree: false,
         displayName: `${name} checkout`
       }),
       getHostedReviewForBranch: async () => null,
@@ -109,8 +118,21 @@ describe('owner close preview metadata', () => {
         { id: 'repo', executionHostId: 'local', displayName: `${name} repository` }
       ],
       listFolderWorkspaces: () => [
-        { id: 'shared', connectionId: 'other', name: 'Other host folder' },
-        { id: 'shared', name: `${name} notes` }
+        {
+          id: 'shared',
+          connectionId: 'other',
+          name: 'Other host folder',
+          folderPath: '/fixture/other',
+          createdAt: 1,
+          projectGroupId: 'g'
+        },
+        {
+          id: 'shared',
+          name: `${name} notes`,
+          folderPath: '/fixture/notes',
+          createdAt: 1,
+          projectGroupId: 'g'
+        }
       ]
     })
   }
@@ -128,6 +150,61 @@ describe('owner close preview metadata', () => {
       { displayName: 'South notes' }
     ])
     expect(second.members[1]).not.toHaveProperty('repoLabel')
+  })
+
+  it('keeps private checkout evidence on the host and detects a same-count replacement or edit', async () => {
+    const path = await mkdtemp(join(tmpdir(), 'workstream-reviewed-close-'))
+    try {
+      const git = (args: string[]) => gitExecFileAsync(args, { cwd: path })
+      await git(['init', '-q'])
+      await git([
+        '-c',
+        'user.name=Fixture',
+        '-c',
+        'user.email=fixture@example.invalid',
+        '-c',
+        'commit.gpgsign=false',
+        'commit',
+        '--allow-empty',
+        '-qm',
+        'fixture'
+      ])
+      vi.mocked(getStatus).mockImplementation(actualStatus)
+      let instanceId = 'first'
+      const readEvidence = createLocalMemberEvidenceReader({
+        showManagedWorktree: async () => ({
+          id: 'repo::/w/api',
+          hostId: 'local',
+          repoId: 'repo',
+          path,
+          displayName: 'Fixture checkout',
+          branch: '',
+          instanceId,
+          isMainWorktree: false
+        }),
+        listFolderWorkspaces: () => [],
+        listRepos: () => [{ id: 'repo', displayName: 'Fixture repository' }],
+        getHostedReviewForBranch: async () => null
+      })
+      const file = join(path, 'private-fixture.txt')
+      await writeFile(file, 'first state')
+      const before = await readCloseMember(worktree, readEvidence, true)
+      expect(before).toMatchObject({ removable: true, preview: { dirtyFileCount: 1 } })
+      expect(JSON.stringify(before.preview)).not.toMatch(
+        /private-fixture\.txt|reviewSnapshot|first state/
+      )
+      instanceId = 'replaced'
+      const replaced = await readCloseMember(worktree, readEvidence, true)
+      expect(replaced.preview).toEqual(before.preview)
+      expect(replaced.snapshot).not.toEqual(before.snapshot)
+      await writeFile(file, 'a different state with the same dirty count')
+      const edited = await readCloseMember(worktree, readEvidence, true)
+      expect(edited.preview).toEqual(before.preview)
+      expect(edited.snapshot).not.toEqual(replaced.snapshot)
+    } finally {
+      vi.mocked(getStatus).mockReset()
+      await rm(path, { recursive: true, force: true })
+    }
   })
 
   it('cannot read a foreign member or a foreign checkout that resolves at the same key', async () => {

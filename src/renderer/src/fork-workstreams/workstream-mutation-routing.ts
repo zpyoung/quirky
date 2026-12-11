@@ -1,10 +1,10 @@
 import type {
   ClosePreview,
-  WorkstreamCloseCommitParams,
+  WorkstreamClosePreviewParams,
+  WorkstreamCloseReviewedParams,
   WorkstreamDecisionAnswerParams,
   WorkstreamDecisionReopenParams,
   WorkstreamDecisionResult,
-  WorkstreamIdParams,
   WorkstreamMutationResult,
   WorkstreamRuleAddParams,
   WorkstreamRuleAddResult,
@@ -55,8 +55,8 @@ export type WorkstreamMutationShapes = {
     result: WorkstreamStageSkipRequestResult
   }
   updateSettings: { params: WorkstreamUpdateSettingsParams; result: WorkstreamMutationResult }
-  closePreview: { params: WorkstreamIdParams; result: ClosePreview }
-  closeCommit: { params: WorkstreamCloseCommitParams; result: WorkstreamMutationResult }
+  closePreview: { params: WorkstreamClosePreviewParams; result: ClosePreview }
+  closeReviewed: { params: WorkstreamCloseReviewedParams; result: WorkstreamMutationResult }
 }
 
 export type WorkstreamMutationMethod = keyof WorkstreamMutationShapes
@@ -82,7 +82,7 @@ const RPC_METHOD_BY_MUTATION = {
   stageSkipRequest: 'workstream.stageSkipRequest',
   updateSettings: 'workstream.updateSettings',
   closePreview: 'workstream.closePreview',
-  closeCommit: 'workstream.closeCommit'
+  closeReviewed: 'workstream.closeReviewed'
 } as const satisfies Record<
   WorkstreamMutationMethod,
   WorkstreamRpcMethod | WorkstreamPipelineRpcMethod
@@ -93,7 +93,7 @@ const REMOTE_REPLY_TIMEOUT_MS: {
   [M in WorkstreamMutationMethod]?: (params: WorkstreamMutationParams<M>) => number
 } = {
   closePreview: () => WORKSTREAM_CLOSE_PREVIEW_TIMEOUT_MS,
-  closeCommit: (params) => workstreamCloseTimeoutMs(params.removeWorkspaceKeys.length)
+  closeReviewed: (params) => workstreamCloseTimeoutMs(params.removeWorkspaceKeys.length)
 }
 
 const LOCAL_MUTATION_CALLERS: {
@@ -116,7 +116,7 @@ const LOCAL_MUTATION_CALLERS: {
   stageSkipRequest: (bridge, params) => bridge.stageSkipRequest(params),
   updateSettings: (bridge, params) => bridge.updateSettings(params),
   closePreview: (bridge, params) => bridge.closePreview(params),
-  closeCommit: (bridge, params) => bridge.closeCommit(params)
+  closeReviewed: (bridge, params) => bridge.closeReviewed(params)
 }
 
 /** This window has no preload workstreams bridge to carry a mutation for a locally owned record. */
@@ -135,18 +135,27 @@ export function dispatchWorkstreamMutation<M extends WorkstreamMutationMethod>(
   ownerEnvironmentId: string | null,
   bridge: WorkstreamsBridge | null,
   method: M,
-  params: WorkstreamMutationParams<M>
+  params: WorkstreamMutationParams<M>,
+  ownerFence?: {
+    expectedEnvironmentRuntimeId?: string
+    expectedEnvironmentPairingRevision?: number
+    beforeSend?: () => void
+  }
 ): Promise<WorkstreamMutationResultOf<M>> {
   if (ownerEnvironmentId !== null) {
     const target = { kind: 'environment', environmentId: ownerEnvironmentId } as const
     const rpcMethod = RPC_METHOD_BY_MUTATION[method]
     const timeoutMs = REMOTE_REPLY_TIMEOUT_MS[method]?.(params)
-    return timeoutMs === undefined
+    return timeoutMs === undefined && ownerFence === undefined
       ? callRuntimeRpc<WorkstreamMutationResultOf<M>>(target, rpcMethod, params)
-      : callRuntimeRpc<WorkstreamMutationResultOf<M>>(target, rpcMethod, params, { timeoutMs })
+      : callRuntimeRpc<WorkstreamMutationResultOf<M>>(target, rpcMethod, params, {
+          ...ownerFence,
+          timeoutMs
+        })
   }
   if (!bridge) {
     return Promise.reject(new WorkstreamBridgeUnavailableError())
   }
+  ownerFence?.beforeSend?.()
   return LOCAL_MUTATION_CALLERS[method](bridge, params)
 }

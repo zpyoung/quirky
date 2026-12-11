@@ -99,6 +99,7 @@ export const WORKSTREAM_RPC_METHODS = [
   'workstream.attachFile',
   'workstream.closePreview',
   'workstream.closeCommit',
+  'workstream.closeReviewed',
   'workstream.reopen',
   ...WORKSTREAM_LIAISON_RPC_METHODS
 ] as const
@@ -288,7 +289,9 @@ export const workstreamAttachFileParams = z.object({
 })
 export const workstreamAttachFileResult = z.object({ destinationPath: z.string() })
 
-export const workstreamClosePreviewParams = idParams
+export const workstreamClosePreviewParams = idParams.extend({
+  reviewVersion: z.literal(1).optional()
+})
 export const workstreamClosePreviewResult = closePreviewSchema
 
 export const workstreamCloseCommitParams = z.object({
@@ -296,6 +299,15 @@ export const workstreamCloseCommitParams = z.object({
   removeWorkspaceKeys: z.array(z.string())
 })
 export const workstreamCloseCommitResult = workstreamResult
+
+export const workstreamCloseReviewedParams = workstreamCloseCommitParams.extend({
+  review: z
+    .object({
+      runtimeId: z.string().min(1),
+      token: z.string().uuid()
+    })
+    .optional()
+})
 
 export const workstreamReopenParams = idParams
 export const workstreamReopenResult = workstreamResult

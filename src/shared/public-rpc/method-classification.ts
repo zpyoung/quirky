@@ -89,6 +89,7 @@ export const METHOD_CLASSIFICATION: Readonly<Record<string, MethodClass>> = {
   'workspaceCleanup.runNow': legacyDestructive('workspace', 'workspace-delete'),
   'worktree.rm': legacyDestructive('worktree', 'workspace-delete'),
   'workstream.closeCommit': legacyDestructive('workstream', 'workspace-delete'),
+  'workstream.closeReviewed': internal('review-bound desktop Workstream close'),
   'worktree.forceDeleteBranch': legacyDestructive('worktree', 'workspace-delete'),
   'repo.rm': legacyDestructive('repo', 'workspace-delete'),
 

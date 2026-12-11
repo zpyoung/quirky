@@ -33,7 +33,8 @@ on:
             e2e-types,
             lint-ratchets,
             oxlint-upgrade,
-            renderer-compiler
+            renderer-compiler,
+            workstreams-desktop-close
           ]
         default: contracts
 permissions:
@@ -261,8 +262,47 @@ jobs:
         if: inputs.diagnostics == 'oxlint-upgrade'
         run: pnpm dlx oxlint@1.95.0 --config .oxlintrc.json --format github src/renderer
 
+  workstreams-desktop-close:
+    if: github.event_name == 'workflow_dispatch' && inputs.preset == 'workstreams' && inputs.diagnostics == 'workstreams-desktop-close'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          cache-pnpm-store: 'false'
+          cache-pnpm-verification: 'false'
+          native-runtime: node
+          persist-native-cache: 'false'
+      - name: Probe the reviewed desktop close against inert ports
+        env:
+          QUIRKY_BACKGROUND_LAUNCH: '1'
+          XDG_CONFIG_HOME: ${{ runner.temp }}/workstreams-config
+          XDG_DATA_HOME: ${{ runner.temp }}/workstreams-data
+        run: |
+          git rev-parse HEAD
+          pnpm exec vitest run --config config/vitest.config.ts --project node --reporter verbose \
+            src/main/fork-workstreams/workstream-close.test.ts \
+            src/main/runtime/rpc/methods/fork-workstreams/workstreams.test.ts \
+            src/renderer/src/components/fork-workstreams/CloseWorkstreamDialog.test.tsx
+          pnpm exec vitest run --config config/vitest.config.ts --project node \
+            src/main/runtime/quirky-runtime.test.ts -t 'requires a fresh, single-use confirmation'
+      - name: Check the close path types
+        run: |
+          node config/scripts/run-oxlint.mjs --threads=2 --no-ignore --type-check-only -- \
+            src/main/fork-workstreams/workstream-close.ts \
+            src/main/fork-workstreams/workstream-close-review.ts \
+            src/main/fork-workstreams/registration.ts \
+            src/main/runtime/rpc/methods/fork-workstreams/workstreams.test.ts \
+            src/main/runtime/rpc/methods/mobile-worktree-removal-confirmation.ts \
+            src/preload/api/workstreams-bridge.ts \
+            src/renderer/src/components/fork-workstreams/CloseWorkstreamDialog.tsx \
+            src/renderer/src/components/fork-workstreams/CloseWorkstreamDialog.test.tsx \
+            tests/e2e/workstream-close-preview.spec.ts
   workstreams:
-    if: github.event_name == 'workflow_dispatch' && inputs.preset == 'workstreams'
+    if: github.event_name == 'workflow_dispatch' && inputs.preset == 'workstreams' && inputs.diagnostics != 'workstreams-desktop-close'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
     steps:

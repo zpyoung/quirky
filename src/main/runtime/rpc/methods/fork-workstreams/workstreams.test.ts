@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import {
   WORKSTREAM_RPC_METHODS,
+  workstreamClosePreviewResult,
   workstreamCreateResult,
   workstreamDecisionListResult,
   workstreamGetResult,
@@ -42,6 +43,7 @@ import { eraseRpcMethods, type RpcContext } from '../../core'
 import { getDestructivePreviewer } from '../../destructive-previewers'
 import { RpcDispatcher } from '../../dispatcher'
 import { mapRuntimeError } from '../../errors'
+import { DESKTOP_RPC_CALLER } from '../../rpc-caller-identity'
 import '../../public-call-resolvers'
 import { ALL_RPC_METHODS } from '../index'
 import { WORKSTREAM_METHODS, bindWorkstreamService } from './workstreams'
@@ -208,6 +210,7 @@ describe('workstream RPC calls', () => {
   let runtime: QuirkyRuntimeService
   let service: WorkstreamService
   let workerSessions: Map<string, typeof WORKER_KEY>
+  let hostPorts: WorkstreamPorts
   let userTodos: string[]
 
   beforeEach(() => {
@@ -215,9 +218,10 @@ describe('workstream RPC calls', () => {
     workerSessions = new Map()
     userTodos = []
     runtime = new QuirkyRuntimeService()
+    hostPorts = ports(root, workerSessions)
     service = new WorkstreamService({
       store: new WorkstreamStore(join(root, 'profile', 'workstreams')),
-      ports: ports(root, workerSessions),
+      ports: hostPorts,
       onUserTodoChange: (id) => userTodos.push(id)
     })
     bindWorkstreamService(runtime, service)
@@ -473,7 +477,7 @@ describe('workstream RPC calls', () => {
     { client: 'direct', delegated: false },
     { client: 'delegated', delegated: true }
   ])(
-    'refuses both legacy close methods for a $client phone at host dispatch',
+    'refuses legacy and reviewed close methods for a $client phone at host dispatch',
     async ({ delegated }) => {
       const { id } = await createWorkstream({ runtime })
       const preview = vi
@@ -483,9 +487,13 @@ describe('workstream RPC calls', () => {
         .spyOn(service, 'closeCommit')
         .mockRejectedValue(new Error('Unexpected close'))
       const dispatcher = new RpcDispatcher({ runtime })
+      const reviewedPreview = vi.spyOn(service, 'closeReviewPreview')
+      const reviewedCommit = vi.spyOn(service, 'closeReviewed')
       const requests = [
         { method: 'workstream.closePreview', params: { id } },
-        { method: 'workstream.closeCommit', params: { id, removeWorkspaceKeys: [] } }
+        { method: 'workstream.closePreview', params: { id, reviewVersion: 1 } },
+        { method: 'workstream.closeCommit', params: { id, removeWorkspaceKeys: [] } },
+        { method: 'workstream.closeReviewed', params: { id, removeWorkspaceKeys: [] } }
       ]
       for (const { method, params } of requests) {
         const reply = vi.fn<(response: string) => void>()
@@ -511,8 +519,156 @@ describe('workstream RPC calls', () => {
       }
       expect(preview).not.toHaveBeenCalled()
       expect(commit).not.toHaveBeenCalled()
+      expect(reviewedPreview).not.toHaveBeenCalled()
+      expect(reviewedCommit).not.toHaveBeenCalled()
     }
   )
+
+  it('executes only the selected, current owner review once, against inert ports', async () => {
+    const { id } = await createWorkstream({ runtime })
+    const { id: otherId } = await createWorkstream({ runtime })
+    const keep = 'worktree:repo::/w/keep'
+    const attached = 'folder:docs'
+    for (const workspaceKey of [WORKER_KEY, keep] as const) {
+      await service.registerOwnedMember(id, { hostId: 'local', workspaceKey, branch: null })
+    }
+    await service.attachMember(id, { hostId: 'local', workspaceKey: attached })
+    let evidence = 'private-checkout-snapshot'
+    hostPorts.readMemberEvidence = async (member) => ({
+      exists: true,
+      dirtyFileCount: 1,
+      unpushedCommitCount: 0,
+      review: 'open',
+      reviewSnapshot: member.workspaceKey === WORKER_KEY ? evidence : member.workspaceKey,
+      canRemoveReviewed: true
+    })
+    // Registration captures the reader once. Keep it stable while injecting the mutable fixture.
+    const fixtureService = new WorkstreamService({
+      store: new WorkstreamStore(join(root, 'profile', 'workstreams')),
+      ports: hostPorts
+    })
+    bindWorkstreamService(runtime, fixtureService)
+    const releaseWorkers = vi.fn(async () => 0)
+    hostPorts.releaseWorkers = releaseWorkers
+    const remove = vi
+      .spyOn(hostPorts, 'removeMember')
+      .mockRejectedValue(new Error('inert execution boundary'))
+    const desktop = { caller: DESKTOP_RPC_CALLER, clientKind: 'runtime' } as const
+    const paired = { pairedDeviceId: 'foreign-device', clientKind: 'runtime' } as const
+    const dispatcher = new RpcDispatcher({ runtime })
+    const send = (method: string, params: unknown) =>
+      dispatcher.dispatch({ id: 'reviewed-close', authToken: 'fixture', method, params }, desktop)
+    const preview = async () => {
+      const reply = await send('workstream.closePreview', { id, reviewVersion: 1 })
+      if (!reply.ok) {
+        throw new Error(reply.error.message)
+      }
+      const parsed = workstreamClosePreviewResult.parse(reply.result)
+      expect(parsed.members).toHaveLength(3)
+      expect(parsed.review?.removableWorkspaceKeys).toEqual([WORKER_KEY, keep])
+      expect(JSON.stringify(reply.result)).not.toMatch(
+        /private-checkout-snapshot|canRemoveReviewed/
+      )
+      if (!parsed.review) {
+        throw new Error('Missing owner review')
+      }
+      const { runtimeId, token } = parsed.review
+      return { id, removeWorkspaceKeys: [WORKER_KEY], review: { runtimeId, token } }
+    }
+    const close = (params: unknown) => send('workstream.closeReviewed', params)
+    const refusal = (reason: string) => ({ ok: false, error: { data: { reason } } })
+
+    await expect(send('workstream.closePreview', { id })).resolves.toMatchObject({
+      ok: true,
+      result: { members: expect.any(Array) }
+    })
+    await expect(
+      send('workstream.closeCommit', { id, removeWorkspaceKeys: [] })
+    ).resolves.toMatchObject(refusal('close_review_required'))
+    await expect(
+      dispatcher.dispatch(
+        {
+          id: 'old-paired-desktop',
+          authToken: 'fixture',
+          method: 'workstream.closeCommit',
+          params: { id, removeWorkspaceKeys: [] }
+        },
+        paired
+      )
+    ).resolves.toMatchObject(refusal('close_review_required'))
+    await expect(close({ id, removeWorkspaceKeys: [] })).resolves.toMatchObject(
+      refusal('close_review_required')
+    )
+    const reviewed = await preview()
+    await expect(
+      dispatcher.dispatch(
+        {
+          id: 'foreign-caller',
+          authToken: 'fixture',
+          method: 'workstream.closeReviewed',
+          params: reviewed
+        },
+        paired
+      )
+    ).resolves.toMatchObject(refusal('close_review_invalid'))
+    await expect(close({ ...reviewed, id: otherId })).resolves.toMatchObject(
+      refusal('close_review_invalid')
+    )
+    const replacement = new QuirkyRuntimeService()
+    bindWorkstreamService(replacement, fixtureService)
+    const replacementDispatcher = new RpcDispatcher({ runtime: replacement })
+    await expect(
+      replacementDispatcher.dispatch(
+        {
+          id: 'replaced-runtime',
+          authToken: 'fixture',
+          method: 'workstream.closeReviewed',
+          params: reviewed
+        },
+        desktop
+      )
+    ).resolves.toMatchObject(refusal('close_review_runtime_changed'))
+
+    const next = await preview()
+    await expect(close(reviewed)).resolves.toMatchObject(refusal('close_review_invalid'))
+    await expect(close({ ...next, removeWorkspaceKeys: [attached] })).resolves.toMatchObject(
+      refusal('close_review_invalid_actions')
+    )
+    await expect(
+      close({ ...(await preview()), removeWorkspaceKeys: [WORKER_KEY, WORKER_KEY] })
+    ).resolves.toMatchObject(refusal('close_review_invalid_actions'))
+    await expect(
+      close({ ...(await preview()), removeWorkspaceKeys: ['worktree:unknown'] })
+    ).resolves.toMatchObject(refusal('close_review_invalid_actions'))
+    const changedRecord = await preview()
+    await fixtureService.updateSettings(id, { workerCap: 2 })
+    await expect(close(changedRecord)).resolves.toMatchObject(refusal('close_review_stale'))
+    const changedMember = await preview()
+    evidence = 'replacement-checkout-snapshot'
+    await expect(close(changedMember)).resolves.toMatchObject(refusal('close_review_stale'))
+    expect(releaseWorkers).not.toHaveBeenCalled()
+    expect(remove).not.toHaveBeenCalled()
+
+    const beforeStop = await preview()
+    releaseWorkers.mockImplementationOnce(async () => {
+      evidence = 'changed-during-worker-stop'
+      return 0
+    })
+    await expect(close(beforeStop)).resolves.toMatchObject(refusal('close_review_stale'))
+    expect(remove).not.toHaveBeenCalled()
+    releaseWorkers.mockClear()
+
+    const current = await preview()
+    await expect(close(current)).resolves.toMatchObject({ ok: false })
+    expect(releaseWorkers).toHaveBeenCalledExactlyOnceWith('run_1', [WORKER_KEY])
+    expect(remove).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ workspaceKey: WORKER_KEY }),
+      true
+    )
+    await expect(close(current)).resolves.toMatchObject(refusal('close_review_invalid'))
+    expect(remove).toHaveBeenCalledTimes(1)
+    expect(fixtureService.get(id).workstream.archivedAt).toBeNull()
+  })
 
   it('refuses an orchestrator that names another workstream in any mutating call, and still lets it read', async () => {
     const own = await createWorkstream({ runtime })

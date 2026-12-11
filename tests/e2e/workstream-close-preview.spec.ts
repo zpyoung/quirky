@@ -21,8 +21,18 @@ type PreviewControls = {
 }
 type FixtureGlobal = typeof globalThis & { closePreviewFixture?: PreviewControls }
 
-function response(name: string, keys: readonly WorkspaceKey[]): ClosePreview {
+function response(name: string, keys: readonly WorkspaceKey[], runtimeId?: string): ClosePreview {
   return {
+    ...(runtimeId
+      ? {
+          review: {
+            version: 1 as const,
+            runtimeId,
+            token: 'cedb85da-6af8-4a5e-9a43-000000000001',
+            removableWorkspaceKeys: []
+          }
+        }
+      : {}),
     members: keys.map((workspaceKey, index) => ({
       member: {
         workspaceKey,
@@ -83,7 +93,14 @@ async function installOwners(app: ElectronApplication, keys: readonly WorkspaceK
       ipcMain.removeHandler(channel)
       ipcMain.handle(
         channel,
-        async (_event, args: { selector: string; method: string; params?: { id?: string } }) => {
+        async (
+          _event,
+          args: {
+            selector: string
+            method: string
+            params?: { id?: string; reviewVersion?: number }
+          }
+        ) => {
           const { selector, method, params } = args
           const ok = (result: unknown) => ({
             id: 'fixture',
@@ -101,6 +118,7 @@ async function installOwners(app: ElectronApplication, keys: readonly WorkspaceK
           if (
             method !== 'workstream.closePreview' ||
             selector !== params?.id ||
+            params.reviewVersion !== 1 ||
             (selector !== north && selector !== south)
           ) {
             requests.push(`unexpected:${selector}:${method}:${params?.id}`)
@@ -125,7 +143,13 @@ async function installOwners(app: ElectronApplication, keys: readonly WorkspaceK
       }
       ipcMain.removeHandler('runtime:call')
       ipcMain.handle('runtime:call', (event, args: { method: string }) => {
-        if (args.method === 'workstream.closePreview' || args.method === 'workstream.closeCommit') {
+        if (
+          [
+            'workstream.closePreview',
+            'workstream.closeCommit',
+            'workstream.closeReviewed'
+          ].includes(args.method)
+        ) {
           requests.push(`unexpected:local:${args.method}`)
           throw new Error('No local workstream operation is allowed in this fixture')
         }
@@ -135,8 +159,8 @@ async function installOwners(app: ElectronApplication, keys: readonly WorkspaceK
     {
       north: NORTH,
       south: SOUTH,
-      northReply: response('North', keys),
-      southReply: response('South', keys),
+      northReply: response('North', keys, NORTH),
+      southReply: response('South', keys, SOUTH),
       legacy: response('', keys),
       protocol: RUNTIME_PROTOCOL_VERSION
     }
@@ -238,6 +262,7 @@ test('close preview uses only the selected owner’s labels and ignores late rep
 
   const dialog = page.getByRole('dialog')
   const cancel = dialog.getByRole('button', { name: 'Cancel' })
+  const confirm = dialog.getByRole('button', { name: 'Close workstream', exact: true })
   const requests = () =>
     electronApp.evaluate(() => {
       // SAFETY: this property is installed on this isolated Electron app by installOwners.
@@ -259,12 +284,13 @@ test('close preview uses only the selected owner’s labels and ignores late rep
   await select(page, NORTH)
   await expect.poll(requests).toEqual([NORTH, NORTH])
   await expect(dialog.getByRole('status')).toContainText('Checking each worktree')
-  await expect(dialog.getByRole('button', { name: 'Close workstream', exact: true })).toBeDisabled()
+  await expect(confirm).toBeDisabled()
   await select(page, SOUTH)
   await assertLabels('South')
   await release(electronApp, page, NORTH)
   await assertLabels('South')
   await expect(dialog.getByText('North checkout', { exact: true })).toHaveCount(0)
+  await expect(confirm).toBeEnabled()
   await capture(page, dialog, testInfo, 'selected-owner')
   await cancel.click()
   await expect(dialog).toBeHidden()
@@ -279,6 +305,8 @@ test('close preview uses only the selected owner’s labels and ignores late rep
   await expect(dialog.getByText('Workspace name unavailable', { exact: true })).toHaveCount(2)
   await expect(dialog.getByText('Repository unavailable', { exact: true })).toBeVisible()
   await expect(dialog.getByText('Folder', { exact: true })).toBeVisible()
+  await expect(dialog.getByRole('alert')).toContainText('Update the owning host')
+  await expect(confirm).toBeDisabled()
   for (const text of [
     'South checkout',
     'South notes',
@@ -299,7 +327,7 @@ test('close preview uses only the selected owner’s labels and ignores late rep
   }, NORTH)
   await expect(dialog.getByRole('alert')).toHaveText('Couldn’t check the worktrees.')
   await expect(dialog.getByRole('listitem')).toHaveCount(0)
-  await expect(dialog.getByRole('button', { name: 'Close workstream', exact: true })).toBeDisabled()
+  await expect(confirm).toBeDisabled()
   await cancel.click()
   await expect(dialog).toBeHidden()
   expect(await requests()).toEqual([NORTH, NORTH, SOUTH, SOUTH, SOUTH])

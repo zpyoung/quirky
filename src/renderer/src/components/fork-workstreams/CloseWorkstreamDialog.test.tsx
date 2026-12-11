@@ -5,12 +5,15 @@ import { createRoot, type Root } from 'react-dom/client'
 import { fireEvent, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import type { ClosePreviewMember } from '../../../../shared/fork-workstreams/workstream-types'
+import type {
+  ClosePreview,
+  ClosePreviewMember
+} from '../../../../shared/fork-workstreams/workstream-types'
 import { i18n } from '../../i18n/i18n'
 
 const mocks = vi.hoisted(() => ({
   state: Object.fromEntries<unknown>([]),
-  bridge: { closePreview: vi.fn(), closeCommit: vi.fn() },
+  bridge: { closePreview: vi.fn(), closeReviewed: vi.fn() },
   closeModal: vi.fn(),
   applyWorkstream: vi.fn(),
   setActiveView: vi.fn(),
@@ -60,9 +63,24 @@ function previewMember(
 }
 
 const mountedRoots: Root[] = []
+const TOKEN = 'cedb85da-6af8-4a5e-9a43-000000000001'
 
-async function renderDialog(members: ClosePreviewMember[]): Promise<void> {
-  mocks.bridge.closePreview.mockResolvedValue({ members })
+function reviewed(members: ClosePreviewMember[]): ClosePreview {
+  return {
+    members,
+    review: {
+      version: 1,
+      runtimeId: 'fixture-runtime',
+      token: TOKEN,
+      removableWorkspaceKeys: members
+        .filter((row) => row.member.ownership === 'owned')
+        .map((row) => row.member.workspaceKey)
+    }
+  }
+}
+
+async function renderDialog(members: ClosePreviewMember[], legacy = false): Promise<void> {
+  mocks.bridge.closePreview.mockResolvedValue(legacy ? { members } : reviewed(members))
   const container = document.createElement('div')
   document.body.appendChild(container)
   const root = createRoot(container)
@@ -99,7 +117,7 @@ describe('CloseWorkstreamDialog', () => {
     vi.clearAllMocks()
     await i18n.changeLanguage('en')
     mocks.applyWorkstream.mockResolvedValue(undefined)
-    mocks.bridge.closeCommit.mockResolvedValue({ workstream: {} })
+    mocks.bridge.closeReviewed.mockResolvedValue({ workstream: {} })
     mocks.state = {
       modalData: { workstreamId: 'ws-1' },
       closeModal: mocks.closeModal,
@@ -218,12 +236,17 @@ describe('CloseWorkstreamDialog', () => {
     ])
 
     await act(async () => {
+      fireEvent.click(checkboxes()[0])
+      fireEvent.click(checkboxes()[1])
+    })
+    await act(async () => {
       fireEvent.click(buttonByText('Remove 1 and close'))
     })
 
-    expect(mocks.bridge.closeCommit).toHaveBeenCalledWith({
+    expect(mocks.bridge.closeReviewed).toHaveBeenCalledWith({
       id: 'ws-1',
-      removeWorkspaceKeys: ['worktree:a']
+      removeWorkspaceKeys: ['worktree:b'],
+      review: { runtimeId: 'fixture-runtime', token: TOKEN }
     })
     expect(mocks.closeModal).toHaveBeenCalled()
     expect(mocks.setActiveView).toHaveBeenCalledWith('workstreams-archive')
@@ -244,15 +267,13 @@ describe('CloseWorkstreamDialog', () => {
     mocks.callRuntimeRpc.mockImplementation((_target: unknown, method: string) =>
       Promise.resolve(
         method === 'workstream.closePreview'
-          ? {
-              members: [
-                previewMember('worktree:a', {
-                  displayName: 'Remote checkout',
-                  repoLabel: 'Remote checkout repo'
-                }),
-                remoteFolder
-              ]
-            }
+          ? reviewed([
+              previewMember('worktree:a', {
+                displayName: 'Remote checkout',
+                repoLabel: 'Remote checkout repo'
+              }),
+              remoteFolder
+            ])
           : { workstream: {} }
       )
     )
@@ -281,49 +302,53 @@ describe('CloseWorkstreamDialog', () => {
     expect(mocks.callRuntimeRpc).toHaveBeenCalledWith(
       target,
       'workstream.closePreview',
-      { id: 'ws-1' },
+      { id: 'ws-1', reviewVersion: 1 },
       { timeoutMs: 60_000 }
     )
     // the host removes worktrees serially, so the reply budget covers one removal per key
     expect(mocks.callRuntimeRpc).toHaveBeenCalledWith(
       target,
-      'workstream.closeCommit',
-      { id: 'ws-1', removeWorkspaceKeys: ['worktree:a'] },
-      { timeoutMs: 300_000 }
+      'workstream.closeReviewed',
+      {
+        id: 'ws-1',
+        removeWorkspaceKeys: ['worktree:a'],
+        review: { runtimeId: 'fixture-runtime', token: TOKEN }
+      },
+      expect.objectContaining({
+        timeoutMs: 300_000,
+        expectedEnvironmentRuntimeId: 'fixture-runtime'
+      })
     )
     expect(mocks.bridge.closePreview).not.toHaveBeenCalled()
-    expect(mocks.bridge.closeCommit).not.toHaveBeenCalled()
+    expect(mocks.bridge.closeReviewed).not.toHaveBeenCalled()
     expect(mocks.closeModal).toHaveBeenCalled()
     expect(mocks.setActiveView).not.toHaveBeenCalled()
     expect(mocks.toastSuccess).toHaveBeenCalledWith('Closed ACME-412 checkout tax')
   })
 
-  it('treats a failed reply as closed when the host archived the workstream anyway', async () => {
-    mocks.bridge.closeCommit.mockRejectedValue(new Error('timed out'))
-    mocks.applyWorkstream.mockImplementation(() => {
-      mocks.state = { ...mocks.state, workstreamsById: {} }
-      return Promise.resolve()
-    })
-    await renderDialog([previewMember('worktree:a')])
+  it('shows an older owner’s preview but does not submit a legacy or unreviewed close', async () => {
+    await renderDialog([previewMember('worktree:a', { displayName: 'Older checkout' })], true)
 
-    await act(async () => {
-      fireEvent.click(buttonByText('Remove 1 and close'))
-    })
-
-    expect(document.body.textContent).not.toContain('Couldn’t close the workstream')
-    expect(mocks.closeModal).toHaveBeenCalled()
-    expect(mocks.setActiveView).toHaveBeenCalledWith('workstreams-archive')
+    expect(document.body.textContent).toContain('Older checkout')
+    expect(document.body.textContent).toContain('Update the owning host')
+    expect(checkboxes()[0].disabled).toBe(true)
+    const confirm = buttonByText('Close workstream')
+    expect(confirm.disabled).toBe(true)
+    fireEvent.click(confirm)
+    expect(mocks.bridge.closeReviewed).not.toHaveBeenCalled()
   })
 
-  it('keeps the dialog open and reports a failed commit', async () => {
-    mocks.bridge.closeCommit.mockRejectedValue(new Error('boom'))
+  it('leaves a lost acknowledgement unconfirmed and does not reuse the review', async () => {
+    mocks.bridge.closeReviewed.mockRejectedValue(new Error('timed out'))
     await renderDialog([previewMember('worktree:a')])
 
     await act(async () => {
       fireEvent.click(buttonByText('Remove 1 and close'))
     })
 
-    expect(document.body.textContent).toContain('Couldn’t close the workstream')
+    expect(document.body.textContent).toContain('The close was not confirmed')
+    expect(buttonByText('Remove 1 and close').disabled).toBe(true)
+    expect(mocks.applyWorkstream).not.toHaveBeenCalled()
     expect(mocks.closeModal).not.toHaveBeenCalled()
     expect(mocks.setActiveView).not.toHaveBeenCalled()
   })

@@ -1,4 +1,8 @@
+import { createHash } from 'node:crypto'
+import { lstat } from 'node:fs/promises'
+import { join } from 'node:path'
 import { isRepoOnCatalogHost, LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host'
+import type { GitStatusResult } from '../../shared/git-status-types'
 import type { FolderWorkspace } from '../../shared/folder-workspace-types'
 import type { Repo } from '../../shared/repo-types'
 import type { Worktree } from '../../shared/worktree/types'
@@ -9,8 +13,9 @@ import type {
   ClosePreviewReview,
   Member
 } from '../../shared/fork-workstreams/workstream-types'
-import { gitExecFileAsync } from '../git/runner'
+import { gitExecFileAsync, gitOptionalLocksDisabledEnv } from '../git/runner'
 import { getStatus } from '../git/status'
+import { getSafeRelativePath } from '../git/worktree-symlink-detection'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 
 /** What a member's workspace looks like right now; `unknown` means the host could not say. */
@@ -21,9 +26,12 @@ export type MemberEvidence = {
   dirtyFileCount: number | 'unknown'
   unpushedCommitCount: number | 'unknown'
   review: ClosePreviewReview
+  /** Host-only: the registration and Git state behind the projected counts. */
+  reviewSnapshot?: string
+  canRemoveReviewed?: boolean
 }
 
-export type MemberEvidenceReader = (member: Member) => Promise<MemberEvidence>
+export type MemberEvidenceReader = (member: Member, reviewed?: boolean) => Promise<MemberEvidence>
 
 export const UNKNOWN_MEMBER_EVIDENCE: MemberEvidence = {
   exists: true,
@@ -54,22 +62,52 @@ export async function buildClosePreview(
   members: readonly Member[],
   readEvidence: MemberEvidenceReader
 ): Promise<ClosePreview> {
-  const rows = await Promise.all(
-    members.map(async (member): Promise<ClosePreviewMember> => {
-      const evidence = await readEvidence(member).catch(() => UNKNOWN_MEMBER_EVIDENCE)
-      return { member, ...evidence, preselectRemove: shouldPreselectRemove(member, evidence) }
-    })
-  )
-  return { members: rows }
+  const rows = await Promise.all(members.map((member) => readCloseMember(member, readEvidence)))
+  return { members: rows.map((row) => row.preview) }
 }
 
+export async function readCloseMember(
+  member: Member,
+  readEvidence: MemberEvidenceReader,
+  reviewed = false
+): Promise<{ preview: ClosePreviewMember; snapshot?: string; removable: boolean }> {
+  const { reviewSnapshot, canRemoveReviewed, ...evidence } = await readEvidence(
+    member,
+    reviewed
+  ).catch(() => UNKNOWN_MEMBER_EVIDENCE)
+  const removable =
+    member.hostId === LOCAL_EXECUTION_HOST_ID &&
+    member.ownership === 'owned' &&
+    evidence.exists &&
+    reviewSnapshot !== undefined &&
+    canRemoveReviewed === true
+  return {
+    preview: {
+      member,
+      ...evidence,
+      preselectRemove: (!reviewed || removable) && shouldPreselectRemove(member, evidence)
+    },
+    snapshot: reviewSnapshot,
+    removable
+  }
+}
+
+type EvidenceWorktree = Pick<
+  Worktree,
+  'id' | 'hostId' | 'repoId' | 'path' | 'displayName' | 'branch' | 'instanceId' | 'isMainWorktree'
+>
+
 type EvidenceRuntime = Pick<QuirkyRuntimeService, 'getHostedReviewForBranch'> & {
-  showManagedWorktree(
-    selector: string
-  ): Promise<Pick<Worktree, 'id' | 'hostId' | 'repoId' | 'path' | 'displayName' | 'branch'>>
+  showManagedWorktree(selector: string): Promise<EvidenceWorktree>
   listFolderWorkspaces(): Pick<
     FolderWorkspace,
-    'id' | 'connectionId' | 'executionHostId' | 'name'
+    | 'id'
+    | 'connectionId'
+    | 'executionHostId'
+    | 'name'
+    | 'folderPath'
+    | 'createdAt'
+    | 'projectGroupId'
   >[]
   listRepos(): Pick<Repo, 'id' | 'kind' | 'connectionId' | 'executionHostId' | 'displayName'>[]
 }
@@ -115,12 +153,70 @@ async function readReview(
   }
 }
 
+async function directoryIdentity(path: string): Promise<string> {
+  const info = await lstat(path, { bigint: true })
+  if (!info.isDirectory()) {
+    throw new Error('Not a workspace directory')
+  }
+  return `${info.dev}:${info.ino}:${info.birthtimeNs}`
+}
+
+async function gitReviewSnapshot(
+  worktree: EvidenceWorktree,
+  status: GitStatusResult
+): Promise<string | undefined> {
+  if (!status.head || status.didHitLimit || status.readError) {
+    return
+  }
+  const { path, instanceId, repoId, branch } = worktree
+  const [directory, { stdout }] = await Promise.all([
+    directoryIdentity(path),
+    gitExecFileAsync(['status', '--porcelain=v2', '--untracked-files=all', '--branch', '-z'], {
+      cwd: path,
+      env: gitOptionalLocksDisabledEnv()
+    })
+  ])
+  if (!stdout.startsWith(`# branch.oid ${status.head}\0`)) {
+    return
+  }
+  const hash = createHash('sha256')
+  hash.update(JSON.stringify([path, instanceId, repoId, branch, directory, stdout]))
+  // Porcelain binds the index and path names; stat also catches edits with unchanged status.
+  for (const row of status.entries) {
+    if (row.submodule) {
+      return
+    }
+    const candidate = getSafeRelativePath(row.path)
+    if (!candidate.safe) {
+      return
+    }
+    try {
+      const entry = await lstat(join(path, candidate.rel), { bigint: true })
+      if (entry.isDirectory()) {
+        return
+      }
+      hash.update(`${entry.dev}:${entry.ino}:${entry.size}:${entry.mtimeNs}:${entry.ctimeNs}\0`)
+    } catch (error) {
+      if (
+        row.status !== 'deleted' ||
+        !(error instanceof Error) ||
+        !('code' in error) ||
+        error.code !== 'ENOENT'
+      ) {
+        return
+      }
+      hash.update('missing\0')
+    }
+  }
+  return hash.digest('hex')
+}
+
 /**
  * Reads evidence from this machine's checkouts. A member on another host yields `unknown` rather
  * than this machine's view of a different checkout.
  */
 export function createLocalMemberEvidenceReader(runtime: EvidenceRuntime): MemberEvidenceReader {
-  return async (member) => {
+  return async (member, reviewed) => {
     const scope = parseWorkspaceKey(member.workspaceKey)
     if (!scope || member.hostId !== LOCAL_EXECUTION_HOST_ID) {
       return UNKNOWN_MEMBER_EVIDENCE
@@ -131,13 +227,23 @@ export function createLocalMemberEvidenceReader(runtime: EvidenceRuntime): Membe
         .find((entry) => entry.id === scope.folderWorkspaceId && isRepoOnCatalogHost(entry))
       return {
         ...(folder ? { displayName: folder.name } : {}),
+        ...(reviewed && folder
+          ? {
+              reviewSnapshot: JSON.stringify([
+                folder.folderPath,
+                folder.createdAt,
+                folder.projectGroupId,
+                await directoryIdentity(folder.folderPath).catch(() => null)
+              ])
+            }
+          : {}),
         exists: folder !== undefined,
         dirtyFileCount: 0,
         unpushedCommitCount: 0,
         review: 'none'
       }
     }
-    let worktree: Awaited<ReturnType<EvidenceRuntime['showManagedWorktree']>>
+    let worktree: EvidenceWorktree
     try {
       worktree = await runtime.showManagedWorktree(`id:${scope.worktreeId}`)
     } catch (error) {
@@ -167,11 +273,19 @@ export function createLocalMemberEvidenceReader(runtime: EvidenceRuntime): Membe
       return { ...UNKNOWN_MEMBER_EVIDENCE, ...labels, review }
     }
     const { hasUpstream, ahead } = status.upstreamStatus
+    const unpushedCommitCount = hasUpstream ? ahead : await countUnpushedCommits(worktree.path)
     return {
       ...labels,
+      ...(reviewed
+        ? {
+            reviewSnapshot: await gitReviewSnapshot(worktree, status).catch(() => undefined),
+            canRemoveReviewed:
+              !worktree.isMainWorktree && repo !== undefined && unpushedCommitCount !== 'unknown'
+          }
+        : {}),
       exists: true,
       dirtyFileCount: status.entries.length,
-      unpushedCommitCount: hasUpstream ? ahead : await countUnpushedCommits(worktree.path),
+      unpushedCommitCount,
       review
     }
   }

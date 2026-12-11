@@ -15,9 +15,11 @@ import {
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import type {
+  ClosePreview,
   ClosePreviewMember,
   ClosePreviewReview
 } from '../../../../shared/fork-workstreams/workstream-types'
+import { getRuntimeEnvironmentRevision } from '@/runtime/runtime-environment-revision'
 import {
   closePreviewMemberLabel,
   closeRemovalKeys,
@@ -31,7 +33,7 @@ import { dispatchWorkstreamMutation } from '../../fork-workstreams/workstream-mu
 type PreviewState =
   | { status: 'loading' }
   | { status: 'failed' }
-  | { status: 'ready'; members: ClosePreviewMember[] }
+  | { status: 'ready'; result: ClosePreview }
 
 function reviewText(review: ClosePreviewReview): string {
   switch (review) {
@@ -119,10 +121,12 @@ function evidenceText(entry: ClosePreviewMember): string {
 function CloseMemberRow({
   entry,
   checked,
+  canRemove,
   onCheckedChange
 }: {
   entry: ClosePreviewMember
   checked: boolean
+  canRemove: boolean
   onCheckedChange: (checked: boolean) => void
 }): React.JSX.Element {
   const name =
@@ -149,7 +153,7 @@ function CloseMemberRow({
       <Checkbox
         className="mt-0.5"
         checked={checked}
-        disabled={!removable}
+        disabled={!canRemove}
         aria-label={translate(
           'components.fork-workstreams.dialogs.closeWorkstream.removeAria',
           'Remove {{name}}',
@@ -199,9 +203,10 @@ function CloseWorkstreamPreview({ workstreamId }: { workstreamId: string }): Rea
   const currentName = useAppStore((s) => s.workstreamsById[workstreamId]?.name)
   const currentOwner = useAppStore((s) => s.workstreamOwnerEnvironmentById[workstreamId] ?? null)
   // A dropped or replaced owner must not retarget an already open confirmation.
-  const [{ nameAtOpen, ownerEnvironmentId }] = useState(() => ({
+  const [{ nameAtOpen, ownerEnvironmentId, pairingRevision }] = useState(() => ({
     nameAtOpen: currentName ?? workstreamId,
-    ownerEnvironmentId: currentOwner
+    ownerEnvironmentId: currentOwner,
+    pairingRevision: currentOwner === null ? undefined : getRuntimeEnvironmentRevision(currentOwner)
   }))
   const ownerStillSelected = currentName !== undefined && currentOwner === ownerEnvironmentId
   const workstreamName = ownerStillSelected ? currentName : nameAtOpen
@@ -217,15 +222,24 @@ function CloseWorkstreamPreview({ workstreamId }: { workstreamId: string }): Rea
     }
     setPreview({ status: 'loading' })
     let cancelled = false
-    dispatchWorkstreamMutation(ownerEnvironmentId, getWorkstreamsBridge(), 'closePreview', {
-      id: workstreamId
-    })
+    dispatchWorkstreamMutation(
+      ownerEnvironmentId,
+      getWorkstreamsBridge(),
+      'closePreview',
+      { id: workstreamId, reviewVersion: 1 },
+      pairingRevision === undefined
+        ? undefined
+        : { expectedEnvironmentPairingRevision: pairingRevision }
+    )
       .then((result) => {
         if (cancelled) {
           return
         }
-        setChecked(initialCloseRemoval(result.members))
-        setPreview({ status: 'ready', members: result.members })
+        const allowed = new Set(result.review?.removableWorkspaceKeys)
+        setChecked(
+          initialCloseRemoval(result.members.filter((row) => allowed.has(row.member.workspaceKey)))
+        )
+        setPreview({ status: 'ready', result })
       })
       .catch(() => {
         if (!cancelled) {
@@ -235,11 +249,18 @@ function CloseWorkstreamPreview({ workstreamId }: { workstreamId: string }): Rea
     return () => {
       cancelled = true
     }
-  }, [workstreamId, ownerEnvironmentId, ownerStillSelected])
+  }, [workstreamId, ownerEnvironmentId, ownerStillSelected, pairingRevision])
 
   const preview = ownerStillSelected ? ownerPreview : { status: 'failed' as const }
-  const members = preview.status === 'ready' ? preview.members : []
-  const removeWorkspaceKeys = closeRemovalKeys(members, checked)
+  const members = preview.status === 'ready' ? preview.result.members : []
+  const review =
+    preview.status === 'ready' && preview.result.review?.version === 1
+      ? preview.result.review
+      : undefined
+  const allowedRemovals = new Set(review?.removableWorkspaceKeys)
+  const removeWorkspaceKeys = closeRemovalKeys(members, checked).filter((key) =>
+    allowedRemovals.has(key)
+  )
 
   const setMemberChecked = (key: string, next: boolean): void => {
     setChecked((current) => {
@@ -272,28 +293,40 @@ function CloseWorkstreamPreview({ workstreamId }: { workstreamId: string }): Rea
   }
 
   const commit = async (): Promise<void> => {
-    if (submitting || preview.status !== 'ready') {
+    if (submitting || commitFailed || !review) {
       return
+    }
+    const { runtimeId, token } = review
+    const assertOwner = (): void => {
+      const state = useAppStore.getState()
+      if (
+        state.workstreamsById[workstreamId] === undefined ||
+        (state.workstreamOwnerEnvironmentById[workstreamId] ?? null) !== ownerEnvironmentId ||
+        (ownerEnvironmentId !== null &&
+          getRuntimeEnvironmentRevision(ownerEnvironmentId) !== pairingRevision)
+      ) {
+        throw new Error('The Workstream owner changed')
+      }
     }
     setSubmitting(true)
-    setCommitFailed(false)
     try {
-      await dispatchWorkstreamMutation(ownerEnvironmentId, getWorkstreamsBridge(), 'closeCommit', {
-        id: workstreamId,
-        removeWorkspaceKeys
-      })
+      await dispatchWorkstreamMutation(
+        ownerEnvironmentId,
+        getWorkstreamsBridge(),
+        'closeReviewed',
+        { id: workstreamId, removeWorkspaceKeys, review: { runtimeId, token } },
+        {
+          expectedEnvironmentRuntimeId: runtimeId,
+          expectedEnvironmentPairingRevision: pairingRevision,
+          beforeSend: assertOwner
+        }
+      )
     } catch {
-      // a lost or timed-out reply can hide a close the host finished
-      await applyWorkstream(workstreamId).catch(() => undefined)
-      if (useAppStore.getState().workstreamsById[workstreamId] !== undefined) {
-        setCommitFailed(true)
-        setSubmitting(false)
-        return
-      }
-      finishClosed()
+      setCommitFailed(true)
+      setSubmitting(false)
       return
     }
-    await applyWorkstream(workstreamId)
+    await applyWorkstream(workstreamId).catch(() => undefined)
     finishClosed()
   }
 
@@ -309,7 +342,7 @@ function CloseWorkstreamPreview({ workstreamId }: { workstreamId: string }): Rea
 
   return (
     <Dialog open onOpenChange={(open) => (open ? undefined : closeModal())}>
-      <DialogContent className="sm:max-w-[600px]">
+      <DialogContent surface="security" className="sm:max-w-[600px]">
         <DialogHeader>
           <DialogTitle>
             {translate(
@@ -343,6 +376,14 @@ function CloseWorkstreamPreview({ workstreamId }: { workstreamId: string }): Rea
             )}
           </p>
         ) : null}
+        {preview.status === 'ready' && !review ? (
+          <p role="alert" className="text-sm text-destructive">
+            {translate(
+              'components.fork-workstreams.dialogs.closeWorkstream.reviewUnavailable',
+              'This host can show the preview but cannot confirm it safely. Update the owning host to close this workstream.'
+            )}
+          </p>
+        ) : null}
         {preview.status === 'ready' && members.length === 0 ? (
           <p className="text-sm text-muted-foreground">
             {translate(
@@ -357,7 +398,13 @@ function CloseWorkstreamPreview({ workstreamId }: { workstreamId: string }): Rea
               <CloseMemberRow
                 key={entry.member.workspaceKey}
                 entry={entry}
-                checked={checked.has(entry.member.workspaceKey)}
+                checked={
+                  allowedRemovals.has(entry.member.workspaceKey) &&
+                  checked.has(entry.member.workspaceKey)
+                }
+                canRemove={
+                  !submitting && !commitFailed && allowedRemovals.has(entry.member.workspaceKey)
+                }
                 onCheckedChange={(next) => setMemberChecked(entry.member.workspaceKey, next)}
               />
             ))}
@@ -366,8 +413,8 @@ function CloseWorkstreamPreview({ workstreamId }: { workstreamId: string }): Rea
         {commitFailed ? (
           <p role="alert" className="text-xs text-destructive">
             {translate(
-              'components.fork-workstreams.dialogs.closeWorkstream.commitFailed',
-              'Couldn’t close the workstream. Nothing was archived.'
+              'components.fork-workstreams.dialogs.closeWorkstream.reviewNotConfirmed',
+              'The close was not confirmed. Check the workstream before opening a new review.'
             )}
           </p>
         ) : null}
@@ -378,7 +425,7 @@ function CloseWorkstreamPreview({ workstreamId }: { workstreamId: string }): Rea
           <Button
             type="button"
             variant={removeWorkspaceKeys.length > 0 ? 'destructive' : 'default'}
-            disabled={preview.status !== 'ready' || submitting}
+            disabled={!review || submitting || commitFailed}
             onClick={() => void commit()}
           >
             {confirmLabel}

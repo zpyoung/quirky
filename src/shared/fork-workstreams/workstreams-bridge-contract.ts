@@ -31,7 +31,8 @@ import type {
 } from './workstream-pipeline-types'
 import type {
   ClosePreview,
-  WorkstreamCloseCommitParams,
+  WorkstreamClosePreviewParams,
+  WorkstreamCloseReviewedParams,
   WorkstreamCreateParams,
   WorkstreamDecisionAnswerParams,
   WorkstreamDecisionListParams,
@@ -74,8 +75,8 @@ export type WorkstreamsBridge = {
   todoAdd: (params: WorkstreamTodoAddParams) => Promise<WorkstreamMutationResult>
   todoUpdate: (params: WorkstreamTodoUpdateParams) => Promise<WorkstreamMutationResult>
   todoReorder: (params: WorkstreamTodoReorderParams) => Promise<WorkstreamMutationResult>
-  closePreview: (params: WorkstreamIdParams) => Promise<ClosePreview>
-  closeCommit: (params: WorkstreamCloseCommitParams) => Promise<WorkstreamMutationResult>
+  closePreview: (params: WorkstreamClosePreviewParams) => Promise<ClosePreview>
+  closeReviewed: (params: WorkstreamCloseReviewedParams) => Promise<WorkstreamMutationResult>
   reopen: (params: WorkstreamIdParams) => Promise<WorkstreamMutationResult>
   escalationAnswer: (params: WorkstreamEscalationAnswerParams) => Promise<void>
   decisionList: (params: WorkstreamDecisionListParams) => Promise<WorkstreamDecisionListResult>

@@ -16,6 +16,7 @@ import {
   workstreamAttachMemberParams,
   workstreamCloseCommitParams,
   workstreamClosePreviewParams,
+  workstreamCloseReviewedParams,
   workstreamCreateParams,
   workstreamDetachMemberParams,
   workstreamEscalateParams,
@@ -45,6 +46,8 @@ import {
   resolveWorkstreamCaller
 } from './workstream-rpc-caller'
 import { PublicRpcError } from '../../public-rpc-error'
+import { rpcCallerOperationKey } from '../../rpc-caller-identity'
+import { hasRuntimePairedProvenance } from '../../user-transport-provenance'
 
 export {
   assertUserTransport,
@@ -85,6 +88,26 @@ async function resolveMutationTarget(
 /** `resolveMutationTarget` for params that carry the optional workstream `id`. */
 function targetOf(context: RpcContext, method: string, params: { id?: string }) {
   return resolveMutationTarget(context, method, params, params.id)
+}
+
+function closeReviewer(context: RpcContext): string {
+  const { caller, clientKind } = context
+  if (
+    caller &&
+    clientKind !== 'mobile' &&
+    (caller.kind === 'desktop' || hasRuntimePairedProvenance(caller, clientKind)) &&
+    !context.orchestrationCaller &&
+    !context.orchestrationCompatibilityEvidence?.agentSessionId
+  ) {
+    return JSON.stringify([caller.kind, rpcCallerOperationKey(caller)])
+  }
+  throw new PublicRpcError(
+    'unauthorized',
+    'close_review_desktop_required',
+    [],
+    undefined,
+    'Open the Workstream close review in the desktop app.'
+  )
 }
 
 /**
@@ -315,7 +338,13 @@ export const WORKSTREAM_METHODS = [
     name: 'workstream.closePreview',
     permission: 'workspace',
     params: workstreamClosePreviewParams,
-    handler: (params, { runtime }) => requireWorkstreamService(runtime).closePreview(params.id)
+    handler: (params, context) => {
+      const { runtime } = context
+      const service = requireWorkstreamService(runtime)
+      return params.reviewVersion === 1
+        ? service.closeReviewPreview(params.id, runtime.getRuntimeId(), closeReviewer(context))
+        : service.closePreview(params.id)
+    }
   }),
   defineMethod({
     name: 'workstream.closeCommit',
@@ -323,7 +352,52 @@ export const WORKSTREAM_METHODS = [
     params: workstreamCloseCommitParams,
     handler: async (params, context) => {
       const { service, id } = await targetOf(context, 'workstream.closeCommit', params)
+      if (context.caller?.kind !== 'local-cli' && context.caller?.kind !== 'avatar') {
+        throw new PublicRpcError(
+          'conflict',
+          'close_review_required',
+          [],
+          undefined,
+          'This owner requires a current desktop close review. Update the desktop app and try again.'
+        )
+      }
       return { workstream: projectWorkstreamForWire(await service.closeCommit(id, params)) }
+    }
+  }),
+  defineMethod({
+    name: 'workstream.closeReviewed',
+    permission: 'workspace',
+    params: workstreamCloseReviewedParams,
+    handler: async ({ id, review, removeWorkspaceKeys }, context) => {
+      const callerKey = closeReviewer(context)
+      if (!review) {
+        throw new PublicRpcError(
+          'conflict',
+          'close_review_required',
+          [],
+          undefined,
+          'Open a close review before confirming.'
+        )
+      }
+      const { runtime } = context
+      if (review.runtimeId !== runtime.getRuntimeId()) {
+        throw new PublicRpcError(
+          'conflict',
+          'close_review_runtime_changed',
+          [],
+          undefined,
+          'The owning runtime changed. Open a new close review.'
+        )
+      }
+      const workstream = await requireWorkstreamService(runtime).closeReviewed(
+        id,
+        removeWorkspaceKeys,
+        {
+          ...review,
+          callerKey
+        }
+      )
+      return { workstream: projectWorkstreamForWire(workstream) }
     }
   }),
   defineMethod({
