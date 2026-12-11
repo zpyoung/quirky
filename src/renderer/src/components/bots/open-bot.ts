@@ -1,7 +1,5 @@
 import { useAppStore } from '@/store'
 import { activateAiVaultStructuredSession } from '@/lib/activate-ai-vault-structured-session'
-import { activateWorktreeFromSidebar } from '@/lib/sidebar-worktree-activation'
-import { activateStructuredAgentSessionById } from '@/lib/structured-agent-session-tab-activation'
 import { readBotHomeChat, selectBot, type BotsPanelView } from './use-bots-state'
 
 /** Opens a bot: its Home panel on the right, and its Home chat as a tab once it has one. */
@@ -15,16 +13,15 @@ export function openBot(
   store.setRightSidebarOpen(true)
   store.setRightSidebarTab('bots')
   void readBotHomeChat(botId)
-    .then(({ worktreeId, sessionId }) => {
-      if (preferredSessionId !== undefined && preferredSessionId !== sessionId) {
-        void activateAiVaultStructuredSession({
-          structuredSession: { workspaceId: worktreeId, sessionId: preferredSessionId }
-        })
-        return
-      }
-      void activateWorktreeFromSidebar(worktreeId)
-      activateStructuredAgentSessionById({ worktreeId, sessionId })
-    })
+    .then(({ worktreeId, sessionId }) =>
+      activateAiVaultStructuredSession(
+        {
+          structuredSession: { workspaceId: worktreeId, sessionId: preferredSessionId ?? sessionId }
+        },
+        undefined,
+        { kind: 'local' }
+      )
+    )
     .catch(() => {
       // the Home chat is still starting; the panel opens on its own
     })
