@@ -158,12 +158,10 @@ test('the inline coordinator answers the exact live Codex stdio request once', a
   })
   const list = async (sessionId: string) =>
     workerApprovalList.parse(await desktopResult('orchestration.approvalList', { sessionId }))
-  const getApproval = async (detail: string) => {
+  const getApproval = async (detail: string, dispatchId = dispatch.id) => {
     await expect
       .poll(async () => (await list(coordinator)).approvals)
-      .toEqual([
-        expect.objectContaining({ dispatchId: dispatch.id, detail, canAllow: true, canDeny: true })
-      ])
+      .toEqual([expect.objectContaining({ dispatchId, detail, canAllow: true, canDeny: true })])
     const [row] = (await list(coordinator)).approvals
     if (!row) {
       throw new Error(`No bound Codex approval for ${detail}`)
@@ -268,5 +266,39 @@ test('the inline coordinator answers the exact live Codex stdio request once', a
     expect(workerEvents).toContainEqual({ event: 'thread/start', pid: first?.pid })
     expect(workerEvents.filter(({ event }) => event === 'thread/resume')).toEqual([])
     expect(await hidden()).toBe(true)
+  })
+
+  await test.step('a real managed Dispatch rejects its earlier consumer generation', async () => {
+    const started = await agentResult<{ dispatchId: string; state: string; turnStart: string }>(
+      coordinator,
+      'workerStart',
+      {
+        from: `quirky_session_id:${coordinator}`,
+        run,
+        worktree: `id:${worktreeId}`,
+        spec: 'Check the previous consumer generation.',
+        agent: 'codex',
+        surface: 'chat',
+        timeoutMs: 10_000
+      }
+    )
+    expect(started).toMatchObject({ state: 'ready', turnStart: 'observed' })
+    await coordinatorTab.click()
+    gate('managed-approval')
+    const held = await getApproval('printf fixture-managed', started.dispatchId)
+    const request = answerParams(held)
+    expect(request.consumerGeneration).toBe(1)
+    expect(await answer({ ...request, consumerGeneration: 0 })).toMatchObject({ ok: false })
+    expect(frames()).toEqual([allowed, denied])
+    await card.getByRole('button', { name: 'Deny' }).click()
+    await expect
+      .poll(frames)
+      .toEqual([allowed, denied, { id: 404, result: { decision: 'decline' } }])
+    expect(events().filter(({ event }) => event === 'managed-turn-start')).toEqual([
+      { event: 'managed-turn-start', pid: receipts().at(-1)?.pid }
+    ])
+    await expect(card).toHaveCount(0)
+    expect(await hidden()).toBe(true)
+    gate('finish-managed')
   })
 })

@@ -18,7 +18,7 @@ const approvalFixture = args.includes('--approval-fixture')
 const threadId = approvalFixture ? `fixture-thread-${process.pid}` : 'relay-thread'
 let turnId = 'relay-turn'
 let turnNumber = 0
-const itemId = 'relay-answer'
+let itemId = 'relay-answer'
 let status = null
 let text = ''
 const record = (event, fields = {}) =>
@@ -122,6 +122,7 @@ input.on('line', (line) => {
       record('turn-start')
       if (approvalFixture) {
         turnId = `fixture-turn-${++turnNumber}`
+        itemId = `fixture-answer-${turnNumber}`
         text = ''
       }
       status = 'inProgress'
@@ -133,6 +134,12 @@ input.on('line', (line) => {
         if (prompt === 'Request inert approvals') {
           record('worker-turn-start')
           exerciseApprovals()
+        } else if (prompt?.includes('Check the previous consumer generation.')) {
+          record('managed-turn-start')
+          waitForGate('managed-approval', () => {
+            approval(404, 'fixture-managed', 'printf fixture-managed')
+            waitForGate('finish-managed', finishTurn)
+          })
         } else {
           delta(
             prompt === 'Start the unrelated coordinator'
