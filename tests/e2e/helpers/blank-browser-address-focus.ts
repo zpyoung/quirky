@@ -45,27 +45,27 @@ export async function qualifyBlankBrowserAddressFocus(
       Buffer.from(data, 'base64')
     )
   }
+  // Size the renderer, not the native window. Existing rails can vary the toolbar width.
+  const fitNarrowViewport = () =>
+    expect
+      .poll(async () => {
+        await page.evaluate(() => window.__store?.getState().setRightSidebarOpen(false))
+        const { viewport, row } = await toolbar.evaluate((node) => ({
+          viewport: window.innerWidth,
+          row: Math.round(node.getBoundingClientRect().width)
+        }))
+        if (Math.abs(row - 260) > 5) {
+          await page.setViewportSize({ width: viewport - row + 260, height: 800 })
+        }
+        return Math.abs(row - 260)
+      })
+      .toBeLessThanOrEqual(5)
 
   try {
     for (const mode of ['narrow', 'normal'] as const) {
-      if (mode === 'narrow') {
-        // Size the renderer, not the native window. Existing rails can vary the toolbar width.
-        await expect
-          .poll(async () => {
-            await page.evaluate(() => window.__store?.getState().setRightSidebarOpen(false))
-            const { viewport, row } = await toolbar.evaluate((node) => ({
-              viewport: window.innerWidth,
-              row: Math.round(node.getBoundingClientRect().width)
-            }))
-            if (Math.abs(row - 260) > 5) {
-              await page.setViewportSize({ width: viewport - row + 260, height: 800 })
-            }
-            return Math.abs(row - 260)
-          })
-          .toBeLessThanOrEqual(5)
-      } else {
-        await page.setViewportSize({ width: 1280, height: 800 })
-      }
+      await (mode === 'narrow'
+        ? fitNarrowViewport()
+        : page.setViewportSize({ width: 1280, height: 800 }))
 
       // The real blank guest can auto-focus the address while it attaches. Settle on the reload
       // control first, then drive the pointer and Tab through the renderer's existing controls.
@@ -87,11 +87,9 @@ export async function qualifyBlankBrowserAddressFocus(
       const restingWidth = await width()
       const expectInline = async () => {
         await expect(form).not.toHaveAttribute(overlayAttribute, 'true')
-        if (mode === 'narrow') {
-          await expect.poll(width).toBeCloseTo(restingWidth, 0)
-        } else {
-          await expect.poll(width).toBeGreaterThan(BROWSER_ADDRESS_BAR_MIN_INLINE_WIDTH)
-        }
+        await (mode === 'narrow'
+          ? expect.poll(width).toBeCloseTo(restingWidth, 0)
+          : expect.poll(width).toBeGreaterThan(BROWSER_ADDRESS_BAR_MIN_INLINE_WIDTH))
       }
       const expectEmptyFocused = async () => {
         await expect(input).toBeFocused()
