@@ -140,70 +140,23 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-          fetch-depth: 32
       - uses: ./.github/actions/install-node-dependencies
         with:
           native-runtime: node
       - run: pnpm run build:packages
-      - name: Verify frame lifetime, authenticated revocation and Settings ownership
-        run: >-
-          pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose
-          src/main/ipc/runtime-subscribe-lifecycle.test.ts
-          src/main/ipc/runtime-agent-launch-capability.test.ts
-          src/main/ipc/runtime.test.ts
-          src/main/ipc/runtime-environments/runtime-environment-subscription-identity.test.ts
-          src/main/runtime/runtime-rpc-device-revocation.test.ts
-          src/main/runtime/rpc/methods/client-ui.test.ts
-          src/renderer/src/hooks/ipc-events/runtime-client-ipc-bridge-ownership.test.ts
-      - name: Check named source and fixtures
+      - name: Check workstation test refusal
         run: |
-          git update-ref refs/remotes/origin/main 7fcf719bb3de5ecc97a58673c35f1e95c8e1edb0
-          test "$(git merge-base HEAD refs/remotes/origin/main)" = 7fcf719bb3de5ecc97a58673c35f1e95c8e1edb0
-          files=(
-            src/main/ipc/browser-renderer-trust.ts
-            src/main/ipc/runtime.ts
-            src/main/ipc/runtime-subscribe-lifecycle.test.ts
-            src/main/ipc/runtime-agent-launch-capability.test.ts
-            tests/e2e/remote-subscriptions-renderer-reload.spec.ts
-          )
-          pnpm lint:files -- "${files[@]}"
-          pnpm typecheck:files -- "${files[@]}"
-
-  hidden-renderer-reload:
-    if: inputs.diagnostics == 'macos-contracts'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 18
-    env:
-      QUIRKY_BACKGROUND_LAUNCH: '1'
-      VITE_EXPOSE_STORE: 'true'
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - name: Install headless window manager
-        run: sudo apt-get update && sudo apt-get install -y openbox ripgrep x11-utils
-      - uses: ./.github/actions/install-node-dependencies
-        id: deps
-        with:
-          native-runtime: node
-          persist-native-cache: 'false'
-          cache-electron-package: 'true'
-      - name: Build disposable Electron fixture
-        run: |
-          pnpm run build:electron-vite:parallel --mode e2e
-          pnpm run build:cli
-      - uses: ./.github/actions/prepare-native-runtime
-        with:
-          native-runtime: electron
-          node-version: ${{ steps.deps.outputs.node-version }}
-      - name: Run fixed hidden renderer reload spec
-        env:
-          SKIP_BUILD: '1'
+          status=0
+          output=$(env -u CI -u QUIRKY_ALLOW_LOCAL_TESTS node config/scripts/reject-local-vitest-run.mjs 2>&1) || status=$?
+          test "$status" -eq 1
+          grep -F 'Run tests in GitHub Actions with the PR marked ready.' <<<"$output"
+      - name: Check isolated macOS fixtures
         run: >-
-          xvfb-run --auto-servernum bash .github/scripts/e2e-with-window-manager.sh
-          pnpm exec playwright test --config tests/playwright.config.ts
-          --project=electron-headless --workers=1 --trace=off
-          tests/e2e/remote-subscriptions-renderer-reload.spec.ts
+          pnpm exec vitest run --config config/vitest.config.ts --project node
+          config/scripts/main-entry-facade.test.ts
+          src/main/macos-press-and-hold-default.defaults-domain.test.ts
+          src/main/startup/run-electron-vite-dev-web.test.ts
+          src/main/window/clipboard-macos-image-paste.test.ts
 
   renderer-compiler:
     if: inputs.diagnostics == 'renderer-compiler'
