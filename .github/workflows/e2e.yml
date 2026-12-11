@@ -13,6 +13,10 @@ on:
         description: Ref to check out (defaults to the calling workflow's ref)
         required: false
         type: string
+      issues_main_sha:
+        description: Exact main SHA to compose for the Issues attachment qualification.
+        required: false
+        type: string
       test_files:
         description: JSON array of changed specs; empty runs the full suite
         required: false
@@ -79,6 +83,18 @@ jobs:
         uses: actions/checkout@v6
         with:
           ref: ${{ inputs.ref || github.ref }}
+          fetch-depth: ${{ inputs.issues_main_sha && '0' || '1' }}
+          persist-credentials: ${{ inputs.issues_main_sha == '' }}
+
+      - name: Compose the Issues branch with pinned main in the runner
+        if: inputs.issues_main_sha != ''
+        env:
+          ISSUES_MAIN_SHA: ${{ inputs.issues_main_sha }}
+        run: &compose_issues |
+          [[ "$ISSUES_MAIN_SHA" =~ ^[0-9a-f]{40}$ ]]
+          tree="$(git merge-tree --write-tree HEAD "$ISSUES_MAIN_SHA")"
+          printf 'lane=%s main=%s tree=%s\n' "$(git rev-parse HEAD)" "$ISSUES_MAIN_SHA" "$tree"
+          git read-tree -m -u HEAD "$tree"
 
       - name: Install native build tools
         env:
@@ -334,6 +350,14 @@ jobs:
         uses: actions/checkout@v6
         with:
           ref: ${{ inputs.ref || github.ref }}
+          fetch-depth: ${{ inputs.issues_main_sha && '0' || '1' }}
+          persist-credentials: ${{ inputs.issues_main_sha == '' }}
+
+      - name: Compose the Issues branch with pinned main in the runner
+        if: inputs.issues_main_sha != ''
+        env:
+          ISSUES_MAIN_SHA: ${{ inputs.issues_main_sha }}
+        run: *compose_issues
 
       - name: Install native build and headless UI tools
         # Why ripgrep: Quick Open's bounded host-side search requires rg instead of an
@@ -440,6 +464,15 @@ jobs:
             test-results/**/floating-workspace-screenshots/*.png
           retention-days: 14
           if-no-files-found: ignore
+
+      - name: Upload Issues attachment preview screenshot
+        if: inputs.issues_main_sha != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: issue-attachments
+          path: test-results/**/issue-attachments.png
+          retention-days: 7
+          if-no-files-found: error
 
   ssh-browser-network-route:
     name: ssh browser network route

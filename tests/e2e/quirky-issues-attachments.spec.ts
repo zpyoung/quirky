@@ -15,6 +15,16 @@ test('pastes a screenshot and attaches a file when filing an issue', async ({
   const dialog = page.getByRole('dialog', { name: 'New issue' })
   const title = 'Review the attached evidence'
   await dialog.getByRole('textbox', { name: 'Issue title' }).fill(title)
+  const fileInput = dialog.locator('input[type=file]')
+  await fileInput.setInputFiles(
+    Array.from({ length: 13 }, (_, index) => ({
+      name: `rejected-${index}.txt`,
+      mimeType: 'text/plain',
+      buffer: Buffer.from('Synthetic file')
+    }))
+  )
+  await expect(dialog.getByRole('alert')).toHaveText('An issue can have up to 12 attachments.')
+  await expect(dialog.getByText('rejected-0.txt', { exact: true })).toHaveCount(0)
   await dialog.getByRole('textbox', { name: 'Description' }).evaluate((element, png) => {
     const data = new DataTransfer()
     const bytes = Uint8Array.from(atob(png), (character) => character.charCodeAt(0))
@@ -23,11 +33,18 @@ test('pastes a screenshot and attaches a file when filing an issue', async ({
       new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data })
     )
   }, PNG)
-  await dialog.locator('input[type=file]').setInputFiles({
-    name: 'notes.txt',
-    mimeType: 'text/plain',
-    buffer: Buffer.from('Review the two attachments.')
-  })
+  await fileInput.setInputFiles([
+    {
+      name: 'notes.txt',
+      mimeType: 'text/plain',
+      buffer: Buffer.from('Review the attachments.')
+    },
+    {
+      name: 'diagram.svg',
+      mimeType: 'image/svg+xml',
+      buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>')
+    }
+  ])
   await expect(dialog.getByText('evidence.png', { exact: true })).toBeVisible()
   await expect(dialog.getByText('notes.txt', { exact: true })).toBeVisible()
   await dialog.getByRole('button', { name: 'Create', exact: true }).click()
@@ -37,6 +54,8 @@ test('pastes a screenshot and attaches a file when filing an issue', async ({
   await page.getByText(title, { exact: true }).click()
   const attachments = page.getByRole('region', { name: 'Attachments', exact: true })
   await expect(attachments.getByText('notes.txt', { exact: true })).toBeVisible()
+  await expect(attachments.getByRole('button', { name: 'Download diagram.svg' })).toBeVisible()
+  await expect(attachments.getByRole('button', { name: 'Preview diagram.svg' })).toHaveCount(0)
   await attachments.getByRole('button', { name: 'Preview evidence.png' }).click()
   const image = attachments.getByRole('img', { name: 'evidence.png' })
   await expect

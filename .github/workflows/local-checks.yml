@@ -28,7 +28,8 @@ on:
             oxlint-upgrade,
             renderer-compiler,
             mobile-issues-render,
-            issues-merge-reconciliation
+            issues-merge-reconciliation,
+            issues-attachment-qualification
           ]
         default: contracts
 permissions:
@@ -225,7 +226,7 @@ jobs:
           config/scripts/mobile-web-app-tasks-render.test.mjs
 
   issues-merge-reconciliation:
-    if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'issues-merge-reconciliation'
+    if: github.event_name == 'workflow_dispatch' && (inputs.diagnostics == 'issues-merge-reconciliation' || inputs.diagnostics == 'issues-attachment-qualification')
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
     steps:
@@ -266,6 +267,27 @@ jobs:
               src/main/issues/issues-service.test.ts \
               src/main/startup/main-process-ready-duplicate-pty-repair.test.ts \
               src/main/quirkyd/quirkyd-duplicate-pty-repair-startup.test.ts
+      - name: Run scoped attachment qualification without provider credentials or egress
+        if: inputs.diagnostics == 'issues-attachment-qualification'
+        run: |
+          files=(
+            src/main/issues/issues-attachments.test.ts
+            src/renderer/src/runtime/runtime-rpc-client-pairing-revision.test.ts
+          )
+          pnpm lint:files -- "${files[@]}" tests/e2e/quirky-issues-attachments.spec.ts
+          pnpm typecheck:files -- "${files[@]}" tests/e2e/quirky-issues-attachments.spec.ts
+          scratch_home="$(mktemp -d "$RUNNER_TEMP/issues-attachments-home.XXXXXX")"
+          sudo unshare --net --setgid "$(id -g)" --setuid "$(id -u)" -- \
+            env -i PATH="$PATH" HOME="$scratch_home" CI=true \
+            pnpm exec vitest run --config config/vitest.config.ts --project node "${files[@]}"
+
+  issues-attachment-desktop:
+    if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'issues-attachment-qualification'
+    uses: ./.github/workflows/e2e.yml
+    with:
+      ref: ${{ github.sha }}
+      issues_main_sha: 7fcf719bb3de5ecc97a58673c35f1e95c8e1edb0
+      test_files: '["tests/e2e/quirky-issues-attachments.spec.ts"]'
 
   e2e-types:
     if: inputs.diagnostics == 'e2e-types'
