@@ -18,6 +18,8 @@ const {
   macTerminalHostSignIgnore,
   verifyMacTerminalHost
 } = require('./scripts/macos-terminal-host-bundle.cjs')
+const { macCliNodeSignIgnore, packageMacCliNode } = require('./scripts/macos-cli-node-bundle.cjs')
+const { assertMacTeamSignatures } = require('./scripts/macos-team-signature.cjs')
 const {
   assertPackagedNativeVariantsInstalled,
   assertProcessHostOutputBuilt,
@@ -112,6 +114,7 @@ const commonExtraResources = [
   ...bundledRipgrepExtraResources,
   bundledPluginResources,
   skillFreshnessResources,
+  { from: 'skills', to: 'bundled-skill-updates', filter: ['*/SKILL.md'] },
   ...agentBrowserSkillResources,
   nativeChatVisualsResource,
   emojiShortcodeDatasetResource
@@ -464,6 +467,14 @@ module.exports = {
         'quirky-socket-owner',
         context.packager
       )
+      await packageMacCliNode({
+        resourcesDir,
+        arch: macSliceArch(context.arch, 'macOS CLI Node'),
+        appId: context.packager.appInfo.id,
+        version: context.packager.appInfo.version,
+        signCode: (path, entitlements) =>
+          signMacStandaloneHelper(path, 'CLI Node', context.packager, entitlements)
+      })
       // Why before the terminal host: its helper bundle copies Resources/bin/quirky-terminal-host.
       await packageMacRustHelpers(resourcesDir, {
         arch: macSliceArch(context.arch, 'macOS Rust helpers'),
@@ -475,12 +486,14 @@ module.exports = {
   },
   afterSign: (context) => {
     if (context.electronPlatformName === 'darwin' && isMacRelease) {
-      // The outer app's notary submission includes the nested helper with this signature intact.
-      assertMacTerminalHostSignature(
-        join(context.appOutDir, `${context.packager.appInfo.productFilename}.app`),
-        context.packager.appInfo.id,
-        readReleaseMacTeamId()
-      )
+      const appPath = join(context.appOutDir, `${context.packager.appInfo.productFilename}.app`)
+      const teamId = readReleaseMacTeamId()
+      // The outer app's notary submission includes the nested helpers with their signatures intact.
+      assertMacTerminalHostSignature(appPath, context.packager.appInfo.id, teamId)
+      assertMacTeamSignatures(teamId, [
+        appPath,
+        join(appPath, 'Contents', 'Resources', 'Quirky Computer Use.app')
+      ])
     }
     if (
       context.electronPlatformName === 'darwin' &&
@@ -488,6 +501,33 @@ module.exports = {
     ) {
       const { verifyPackagedMacSpeech } = require('./scripts/verify-packaged-mac-speech.cjs')
       verifyPackagedMacSpeech(context.appOutDir, context.packager.appInfo.productFilename)
+    }
+    if (
+      context.electronPlatformName === 'darwin' &&
+      process.env.QUIRKY_VERIFY_PACKAGED_WATCHER === '1'
+    ) {
+      const contents = join(
+        context.appOutDir,
+        `${context.packager.appInfo.productFilename}.app`,
+        'Contents'
+      )
+      const resources = join(contents, 'Resources')
+      execFileSync(
+        '/usr/bin/codesign',
+        ['--verify', '--strict', join(resources, 'bin', 'quirky-sidecar')],
+        {
+          stdio: 'inherit'
+        }
+      )
+      execFileSync(
+        join(contents, 'MacOS', context.packager.appInfo.productFilename),
+        [resolve(__dirname, 'scripts/runtime-file-watcher-fault-harness.mjs'), resources],
+        {
+          env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', NODE_OPTIONS: '', NODE_PATH: '' },
+          stdio: 'inherit',
+          timeout: 60_000
+        }
+      )
     }
   },
   mac: {
@@ -522,6 +562,7 @@ module.exports = {
       // afterPack signs these with their own entitlements; osx-sign would replace them with entitlementsInherit.
       '/Contents/Resources/Quirky Computer Use\\.app(?:/|$)',
       '/Contents/MacOS/quirky-(notification-status|keyboard-layout|socket-owner)$',
+      macCliNodeSignIgnore,
       ...macTerminalHostSignIgnore
     ],
     extendInfo: macUsageDescriptions,

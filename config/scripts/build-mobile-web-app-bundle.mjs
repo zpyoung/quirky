@@ -5,6 +5,8 @@ import { basename, dirname, extname, join, resolve } from 'node:path'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import * as esbuild from 'esbuild'
+import { MOBILE_WEB_TARGET } from '../../mobile/scripts/mobile-web-target.mjs'
+import { packagedMermaidPageEnginePlugin } from '../../mobile/scripts/build-mermaid-page-engine.mjs'
 import {
   MOBILE_WEB_BUNDLE_ENTRYPOINT,
   hashedAsset,
@@ -24,6 +26,7 @@ import {
 } from './mobile-web-app-route-manifest.mjs'
 import { MOBILE_WEB_PAGE_ROUTES } from './mobile-web-page-routes.mjs'
 import { mobileWebAppBundleMaxChunks } from './mobile-web-app-chunk-budget.mjs'
+import { compactMobileCatalogPlugin } from './mobile-web-language-catalog.mjs'
 
 const projectDir = fileURLToPath(new URL('../..', import.meta.url))
 const mobileDir = join(projectDir, 'mobile')
@@ -350,7 +353,7 @@ export function mobileWebAppBuildOptions(routes) {
     chunkNames: '[hash]',
     // Pinned rather than defaulted, so the entry is found by name and not by elimination.
     entryNames: ENTRY_CHUNK_NAME,
-    target: ['es2022'],
+    target: [MOBILE_WEB_TARGET],
     charset: 'utf8',
     legalComments: 'none',
     // No sourcemap: it is an emitted file and would carry this checkout's absolute paths into the
@@ -371,10 +374,12 @@ export function mobileWebAppBuildOptions(routes) {
       zod: MOBILE_ZOD_PACKAGE
     },
     plugins: [
+      packagedMermaidPageEnginePlugin(),
       routeManifestPlugin(renderMobileWebAppRouteManifest(routes)),
       lucideBarrelPlugin,
       hairlineDevicePixelPlugin,
-      compactMathMlPlugin
+      compactMathMlPlugin,
+      compactMobileCatalogPlugin
     ],
     resolveExtensions: [
       '.web.tsx',
@@ -591,6 +596,20 @@ export async function mobileWebAppModuleClosure(entryModules, { absWorkingDir } 
   }
 }
 
+function reportLargestScriptInputs(metafile) {
+  const contributions = new Map()
+  for (const [path, output] of Object.entries(metafile.outputs)) {
+    if (!isScriptOutput(path)) {
+      continue
+    }
+    for (const [input, { bytesInOutput }] of Object.entries(output.inputs)) {
+      contributions.set(input, (contributions.get(input) ?? 0) + bytesInOutput)
+    }
+  }
+  const largest = [...contributions].sort(([, left], [, right]) => right - left).slice(0, 30)
+  console.log(`[mobile-web-script-inputs] ${JSON.stringify(largest)}`)
+}
+
 export async function bundleMobileWebApp({
   appDir = defaultAppDir,
   externalBootstrap = false
@@ -612,6 +631,12 @@ export async function bundleMobileWebApp({
       ...options,
       plugins: [routeFoundationPlugin(routes), ...options.plugins]
     })
+  }
+  if (
+    process.env.QUIRKY_MOBILE_WEB_BUNDLE_PROFILE === '1' &&
+    isDirectInvocation(import.meta.url, process.argv[1])
+  ) {
+    reportLargestScriptInputs(result.metafile)
   }
   const entryOutputPath = Object.keys(result.metafile.outputs).find(
     (path) => basename(path) === `${ENTRY_CHUNK_NAME}.js`

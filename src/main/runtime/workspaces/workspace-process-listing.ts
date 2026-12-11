@@ -43,6 +43,16 @@ import { openAgentSessionRecordStoreOnce } from '../agent-session-record-store-s
 import type { AgentSessionRecordStore } from '../agent-session-record-store'
 import { maybeAutoRenameWorkspaceOnFirstStructuredTurn } from '../../agent-hooks/first-work-structured-session-rename'
 import { firstWorkRenameDeps } from '../../agent-hooks/first-work-rename-runtime'
+import {
+  canRetryFirstWorkBranchName,
+  retryFirstWorkBranchName
+} from '../../agent-hooks/first-work-branch-rename'
+import type {
+  FirstWorkBranchNameAction,
+  FirstWorkBranchNameResult
+} from '../../../shared/branch-name-from-work'
+import { normalizeHostedReviewHeadRef } from '../../../shared/hosted-review-refs'
+import { getExplicitWorktreeIdSelector } from '../runtime-worktree-selection'
 import { createStructuredChatNamingHandler } from '../../native-chat/structured-chat-naming'
 import { structuredChatNamingDeps } from '../structured-chat-naming-runtime'
 import { getProfileUserDataPath } from '../../quirky-profiles/profile-storage-paths'
@@ -82,6 +92,42 @@ export abstract class QuirkyRuntimeWithGetWorktreePs extends QuirkyRuntimeWithWo
     () => this._orchestrationDb
   )
   private readonly chatWorkerStalls = new WorkerStallWatch(this.workerTurnStopReportDeps)
+
+  async firstWorkBranchName(
+    worktreeSelector: string,
+    branch: string,
+    action: FirstWorkBranchNameAction
+  ): Promise<FirstWorkBranchNameResult> {
+    const expectedBranch = normalizeHostedReviewHeadRef(branch)
+    const worktreeId = getExplicitWorktreeIdSelector(worktreeSelector)
+    const store = this.requireStore()
+    if (
+      !worktreeId ||
+      !canRetryFirstWorkBranchName(worktreeId, expectedBranch) ||
+      !store.getSettings().autoRenameBranchFromWork
+    ) {
+      return { available: false, renamed: false }
+    }
+    const worktree = await this.showManagedWorktree(worktreeSelector)
+    const available =
+      worktree.hostId === LOCAL_EXECUTION_HOST_ID &&
+      !worktree.isArchived &&
+      normalizeHostedReviewHeadRef(worktree.branch) === expectedBranch
+    const renamed =
+      available && action !== 'available'
+        ? await retryFirstWorkBranchName(
+            worktree.id,
+            expectedBranch,
+            action,
+            firstWorkRenameDeps(store, this)
+          )
+        : false
+    return {
+      available,
+      renamed,
+      ...(available && worktree.firstAgentMessageRenameError ? { retry: true } : {})
+    }
+  }
 
   protected observeChatWorkerStall(sessionId: string, working: boolean): void {
     const db = this._orchestrationDb

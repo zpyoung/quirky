@@ -34,16 +34,19 @@ export function useComposerDictation({
   editor,
   draftScopeKey,
   disabled,
+  onInserted,
   submit
 }: {
   editor: RefObject<ComposerEditorHandle | null>
   draftScopeKey: string
   disabled: boolean
+  onInserted?: (text: string) => void
   submit: (intent: SendIntent) => void
 }): ComposerDictation {
   const rootRef = useRef<HTMLDivElement>(null)
   const dictationState = useAppStore((s) => s.dictationState)
   const voiceSettings = useAppStore((s) => s.settings?.voice)
+  const trackInsertion = voiceSettings?.spokenNativeChatReplies === true ? onInserted : undefined
   const [pressed, setPressed] = useState(false)
   const isDictating =
     pressed ||
@@ -69,6 +72,7 @@ export function useComposerDictation({
           value.slice(to)
         )
         currentEditor.insertText(`${leading}${dictated}${trailing}`, { from, to })
+        trackInsertion?.(currentEditor.getValue())
         return true
       }
       const current = readNativeChatComposerDraft(draftScopeKey).text
@@ -76,6 +80,7 @@ export function useComposerDictation({
       const next = `${current}${leading}${dictated}${trailing}`
       currentEditor?.setValue(next)
       updateNativeChatComposerDraft(draftScopeKey, { text: next }, 'immediate')
+      trackInsertion?.(next)
       return true
     })
     const unregisterOwner = registerDictationInputOwner(root, {
@@ -85,7 +90,7 @@ export function useComposerDictation({
       unregisterTarget()
       unregisterOwner()
     }
-  }, [draftScopeKey, editor])
+  }, [draftScopeKey, editor, trackInsertion])
 
   const toggle = useCallback(() => {
     if (isDictating) {

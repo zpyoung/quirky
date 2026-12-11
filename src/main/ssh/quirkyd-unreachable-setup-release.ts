@@ -33,7 +33,7 @@ export async function releaseUnreachableQuirkydSetup(args: {
 }): Promise<void> {
   const cutover = findQuirkydMigrationSourceCutoverForTarget(args.userDataPath, args.targetId)
   // Why only this phase: a staged or committed destination holds state only it can account for.
-  if (cutover?.phase !== 'source-fenced') {
+  if (cutover?.phase !== 'source-fenced' || cutover.scheduleStageAttempted) {
     return
   }
   const environmentId = cutover.destinationEnvironmentId

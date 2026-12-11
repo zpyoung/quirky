@@ -5,7 +5,7 @@ import { toast } from 'sonner'
 import type { EmulatorStreamInfo } from '@/components/emulator-pane/emulator-pane-types'
 import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
 import { useAppStore } from '@/store'
-import { translate } from '@/i18n/i18n'
+import { emulatorPaneErrorMessage } from '@/components/emulator-pane/emulator-pane-error-message'
 import { ensureSimulatorTab, getSimulatorTabForWorktree } from './ensure-simulator-tab'
 import {
   beginManualSimulatorLaunch,
@@ -45,14 +45,10 @@ function dispatchPrelaunchedSession(worktreeId: string, info: EmulatorStreamInfo
   }, 0)
 }
 
-function getLaunchErrorMessage(error: unknown): string {
-  if (error instanceof Error && error.message) {
-    return error.message
-  }
-  return translate(
-    'auto.lib.open.mobile.emulator.tab.bf4f2a8a72',
-    'Could not start the emulator. Check iOS or Android emulator setup and try another device.'
-  )
+function reportLaunchError(worktreeId: string, error?: unknown): void {
+  const message = emulatorPaneErrorMessage(error, 'attach')
+  toast.error(message)
+  dispatchManualSimulatorLaunchFailed(worktreeId, message)
 }
 
 export async function openMobileEmulatorTab(
@@ -124,7 +120,8 @@ export async function openMobileEmulatorTab(
         }
       )
       if (!result.attached || !result.info) {
-        throw new Error('Could not start the emulator.')
+        reportLaunchError(worktreeId)
+        return tabId
       }
       // Why: users can close the tab while serve-sim is still starting; after
       // attach registers the managed session, clean it up if no pane remains.
@@ -136,9 +133,7 @@ export async function openMobileEmulatorTab(
       dispatchPrelaunchedSession(worktreeId, result.info)
       return tabId
     } catch (error) {
-      const message = getLaunchErrorMessage(error)
-      toast.error(message)
-      dispatchManualSimulatorLaunchFailed(worktreeId, message)
+      reportLaunchError(worktreeId, error)
       return tabId
     }
   } finally {

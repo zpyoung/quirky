@@ -80,6 +80,12 @@ export class RuntimeStagedFileSaves {
     return this.saves.commit(owner, saveId, precondition, (path) => this.authorize(path, 'save'))
   }
 
+  commitBytes(owner: string, saveId: string, expectedSha256: string): Promise<FileWriteResult> {
+    return this.saves.commitBytes(owner, saveId, expectedSha256, (path) =>
+      this.authorize(path, 'binary-save')
+    )
+  }
+
   commitUpload(owner: string, saveId: string): Promise<void> {
     return this.saves.commitUpload(owner, saveId, (path) => this.authorize(path, 'upload'))
   }

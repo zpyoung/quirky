@@ -228,6 +228,20 @@ describe('computer action RPC methods', () => {
     })
   })
 
+  it('requires a valid index for targeted typing and never routes it as focused typing', async () => {
+    const method = findMethod('computer.typeTextElement')
+    for (const elementIndex of [undefined, -1, 0.5]) {
+      expect(
+        method.params!.safeParse({ app: 'TextEdit', text: 'draft', elementIndex }).success
+      ).toBe(false)
+    }
+    await call('computer.typeTextElement', { app: 'TextEdit', text: 'draft', elementIndex: 0 })
+    expect(computerMocks.callComputerSidecarAction).toHaveBeenCalledExactlyOnceWith(
+      'typeTextElement',
+      { app: 'TextEdit', text: 'draft', elementIndex: 0 }
+    )
+  })
+
   it('leaves oversized computer paste text to async sidecar validation', async () => {
     const secret = 'computer-paste-secret'
     const text = secret + 'x'.repeat(CLIPBOARD_TEXT_WRITE_MAX_BYTES + 1)

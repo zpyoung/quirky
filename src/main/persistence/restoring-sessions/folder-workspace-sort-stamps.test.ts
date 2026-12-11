@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { PersistedState } from '../../../shared/persisted-state-types'
+import type { DiffComment } from '../../../shared/diff-comment-types'
 import { normalizeFolderWorkspaces } from '../../../shared/folder-workspaces'
 import { FolderWorkspacePersistenceOperations } from './folder-workspace-operations'
 
@@ -52,5 +53,32 @@ describe('folder workspace sort stamps', () => {
     operations.updateFolderWorkspace(id, { smartTier: 'working', smartAt: 10 })
     operations.updateFolderWorkspace(id, { comment: 'x' })
     expect(operations.getFolderWorkspace(id)).toMatchObject({ smartTier: 'working', smartAt: 10 })
+  })
+})
+
+describe('folder workspace review notes', () => {
+  it('applies a device’s changes to the latest stored note list', () => {
+    const operations = createOperations()
+    const { id } = operations.createFolderWorkspace({ projectGroupId: 'group-1' })
+    const note = (id: string, body: string): DiffComment => ({
+      id,
+      body,
+      worktreeId: `folder:${id}`,
+      filePath: 'README.md',
+      lineNumber: 1,
+      side: 'modified',
+      createdAt: 1
+    })
+    const otherDevice = note('other', 'saved from another device')
+    const edit = note('edit', 'updated')
+    operations.updateFolderWorkspace(id, {
+      diffComments: [note('edit', 'old'), note('delete', 'delete me'), otherDevice]
+    })
+
+    operations.updateFolderWorkspace(id, {
+      diffCommentChanges: { upsert: [edit], remove: ['delete'] }
+    })
+
+    expect(operations.getFolderWorkspace(id)?.diffComments).toEqual([edit, otherDevice])
   })
 })

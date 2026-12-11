@@ -6,6 +6,7 @@ import { RuntimeClientError } from '../runtime/types'
 import { getOptionalWorktreeSelector } from '../selectors'
 import { readCallerHintFromEnv, type CallerHint } from '../../shared/public-rpc/caller-hint'
 import type { PublicEvent } from '../../shared/public-rpc/public-events'
+import type { UiRunActionResult } from '../../shared/public-rpc/public-methods/ui'
 
 const ACTION_WAIT_TIMEOUT_MS = 2000
 
@@ -32,9 +33,7 @@ type ActionEntry = {
 
 type ActionListResult = { actions: ActionEntry[] }
 
-type ActionRunResult = { claimed: true }
-
-type ActionRunWaitResult = ActionRunResult & { event?: PublicEvent; state?: UiStateResult }
+type ActionRunWaitResult = UiRunActionResult & { event?: PublicEvent; state?: UiStateResult }
 
 /** The options every public-contract call carries: the server gates and attributes only requests that set them. */
 export function publicCallOptions(confirm = false): {
@@ -83,13 +82,14 @@ function formatActionList(result: ActionListResult): string {
 }
 
 function formatActionRun(actionId: string, result: ActionRunWaitResult): string {
+  const ran = `Ran ${actionId}${result.tabId ? `; tab ${result.tabId}` : ''}`
   if (result.event) {
-    return `Ran ${actionId}; ui event ${result.event.type}`
+    return `${ran}; ui event ${result.event.type}`
   }
   if (result.state) {
-    return `Ran ${actionId}; no ui event within ${ACTION_WAIT_TIMEOUT_MS}ms, current state:\n${formatUiState(result.state)}`
+    return `${ran}; no ui event within ${ACTION_WAIT_TIMEOUT_MS}ms, current state:\n${formatUiState(result.state)}`
   }
-  return `Ran ${actionId}`
+  return ran
 }
 
 function isWaitTimeout(error: unknown): boolean {
@@ -102,7 +102,7 @@ async function runAction(ctx: HandlerContext): Promise<void> {
   const workspace = await getOptionalWorktreeSelector(flags, 'workspace', cwd, client)
   const yes = flags.has('yes')
   const params = { actionId, ...(workspace ? { workspace } : {}) }
-  const run = () => client.call<ActionRunResult>('ui.runAction', params, publicCallOptions(yes))
+  const run = () => client.call<UiRunActionResult>('ui.runAction', params, publicCallOptions(yes))
 
   if (!flags.has('wait')) {
     const response = await run()

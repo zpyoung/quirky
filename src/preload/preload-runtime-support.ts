@@ -53,4 +53,9 @@ export const updaterQuitAbortRelay = createUpdaterQuitAbortRelay(
   QUIRKY_UPDATER_QUIT_AND_INSTALL_ABORTED_EVENT
 )
 
-registerRendererRestartIpcRelays(ipcRenderer, window, updaterQuitAbortRelay)
+registerRendererRestartIpcRelays(
+  ipcRenderer,
+  window,
+  updaterQuitAbortRelay,
+  awaitBeforeUnloadCheckpoint
+)

@@ -129,12 +129,13 @@ test('draws and copies a screenshot from a client-hosted browser without replaci
       body: await client.page.screenshot({ path: testInfo.outputPath('markup.png') }),
       contentType: 'image/png'
     })
-    await client.app.evaluate(({ clipboard }) => clipboard.clear())
+    const clientApp = client.app
+    await clientApp.evaluate(({ clipboard }) => clipboard.clear())
     await palette.getByRole('button', { name: 'Copy Markup', exact: true }).click()
     await expect(overlay).toHaveCount(0)
     await expect
       .poll(() =>
-        client.app.evaluate(async ({ clipboard }) => {
+        clientApp.evaluate(async ({ clipboard }) => {
           const png = (await clipboard.read()).find((item) => item.types.includes('image/png'))
           const image = await png?.getType('image/png')
           return image instanceof Blob ? image.size : 0

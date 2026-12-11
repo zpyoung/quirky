@@ -348,7 +348,8 @@ import {
   PressKey,
   Scroll as ScrollOfComputerSchemasParams,
   SetValue,
-  TypeText
+  TypeText,
+  TypeTextElement
 } from './computer-schemas-params'
 import {
   AgentSessionConsultContinueToLeadParams,
@@ -393,6 +394,7 @@ import {
   FileFormatText,
   FileMutationOpen,
   FileRename,
+  FileUndoCreate,
   FileWrite,
   FileWriteBase64,
   FileWriteBase64Chunk,
@@ -417,6 +419,7 @@ import {
 import {
   FileSaveAbort,
   FileSaveBegin,
+  FileSaveBytesCommit,
   FileSaveChunk,
   FileSaveCommit
 } from './files-staged-save-params'
@@ -461,7 +464,13 @@ import {
   GitUpdatePausedOperation,
   WorktreeSelector as WorktreeSelectorOfGitParams
 } from './git-params'
-import { GitScmMutateParams, GitScmParams, GitSwitchLocalBranchParams } from './git-scm-params'
+import {
+  GitFolderScmMutateParams,
+  GitGraphCommitActionParams,
+  GitScmMutateParams,
+  GitScmParams,
+  GitSwitchLocalBranchParams
+} from './git-scm-params'
 import { BindableAccounts, ValidateAccountBinding } from './github-account-binding-params'
 import { CreateIssue, Issue, IssueComment, UpdateIssue } from './github-issue-params'
 import {
@@ -647,7 +656,12 @@ import {
   McpServerAdd,
   McpServerConnect,
   McpServerCopy,
+  McpServerOAuthAttempt,
+  McpServerOAuthFinish,
+  McpServerOAuthStart,
   McpServerPreviewPaste,
+  McpServerSessionRestartCheck,
+  McpServerSetAgentConfigDelivery,
   McpServerSetAgentDelivery,
   McpServerSetAgentEnabled,
   McpServerSetWorkspaces,
@@ -722,6 +736,10 @@ import {
 import { WorkerStartParams } from './orchestration-worker-start-params'
 import { WorkerDispatchParams as WorkerDispatchParamsOfOrchestrationWorkerStopParams } from './orchestration-worker-stop-params'
 import {
+  MobilePluginPanelAction,
+  MobilePluginPanelClose,
+  MobilePluginPanelOpen,
+  MobilePluginPanelRead,
   PluginInvokeCommandParams,
   PluginPanelPushSubscribeParams,
   PluginReadPanelEntryParams,
@@ -923,6 +941,7 @@ import { WorktreeCreate, WorktreePrefetchCreateBase } from './worktree-create-pa
 import {
   WorktreeActivate,
   WorktreeDetectedListParams,
+  WorktreeFirstWorkBranchName,
   WorktreeForceDeleteBranch,
   WorktreeListParams,
   WorktreePsParams,
@@ -1300,6 +1319,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'computer.scroll': ScrollOfComputerSchemasParams,
   'computer.setValue': SetValue,
   'computer.typeText': TypeText,
+  'computer.typeTextElement': TypeTextElement,
   'desktop.openWindowInBackground': null,
   'desktopBrowserBridge.attach': DesktopBrowserBridgeAttachParams,
   'desktopBrowserBridge.downloadAbort': DesktopBrowserBridgeDownloadAbortParams,
@@ -1356,12 +1376,15 @@ export const RPC_PARAMS_BY_METHOD = {
   'files.resolveTerminalPath': ResolveTerminalPath,
   'files.saveAbort': FileSaveAbort,
   'files.saveBegin': FileSaveBegin,
+  'files.saveBytesBegin': FileSaveBegin,
+  'files.saveBytesCommit': FileSaveBytesCommit,
   'files.saveChunk': FileSaveChunk,
   'files.saveCommit': FileSaveCommit,
   'files.search': FileSearch,
   'files.searchPaths': FilePathSearch,
   'files.stat': FileTreePath,
   'files.statTerminalArtifact': TerminalArtifactFile,
+  'files.undoCreate': FileUndoCreate,
   'files.unwatch': FileUnwatch,
   'files.uploadBegin': FileSaveBegin,
   'files.uploadCommit': FileSaveAbort,
@@ -1397,9 +1420,11 @@ export const RPC_PARAMS_BY_METHOD = {
   'git.discoverCommitMessageModels': GitDiscoverCommitMessageModels,
   'git.fastForward': GitTargetedRemote,
   'git.fetch': GitTargetedRemote,
+  'git.folderScmMutate': GitFolderScmMutateParams,
   'git.forkSync': GitForkSync,
   'git.generateCommitMessage': GitGenerateCommitMessage,
   'git.generatePullRequestFields': GitGeneratePullRequestFields,
+  'git.graphCommitAction': GitGraphCommitActionParams,
   'git.history': GitHistory,
   'git.localBaseBranchSync': GitLocalBaseBranchSync,
   'git.localBranches': WorktreeSelectorOfGitParams,
@@ -1631,8 +1656,17 @@ export const RPC_PARAMS_BY_METHOD = {
   'mcpServers.details': McpServerTarget,
   'mcpServers.discover': null,
   'mcpServers.list': null,
+  'mcpServers.move': McpServerCopy,
+  'mcpServers.oauth.cancel': McpServerOAuthAttempt,
+  'mcpServers.oauth.finish': McpServerOAuthFinish,
+  'mcpServers.oauth.signOut': McpServerTarget,
+  'mcpServers.oauth.start': McpServerOAuthStart,
+  'mcpServers.oauth.status': McpServerOAuthAttempt,
   'mcpServers.previewPaste': McpServerPreviewPaste,
   'mcpServers.remove': McpServerTarget,
+  'mcpServers.sessions.confirmRestart': McpServerSessionRestartCheck,
+  'mcpServers.sessions.stale': null,
+  'mcpServers.setAgentConfigDelivery': McpServerSetAgentConfigDelivery,
   'mcpServers.setAgentDelivery': McpServerSetAgentDelivery,
   'mcpServers.setAgentEnabled': McpServerSetAgentEnabled,
   'mcpServers.setWorkspaces': McpServerSetWorkspaces,
@@ -1721,6 +1755,11 @@ export const RPC_PARAMS_BY_METHOD = {
   'plugins.consent': pluginConsentRequestSchema,
   'plugins.invokeCommand': PluginInvokeCommandParams,
   'plugins.list': null,
+  'plugins.mobile.catalog': null,
+  'plugins.mobile.panelAction': MobilePluginPanelAction,
+  'plugins.mobile.panelClose': MobilePluginPanelClose,
+  'plugins.mobile.panelOpen': MobilePluginPanelOpen,
+  'plugins.mobile.panelRead': MobilePluginPanelRead,
   'plugins.panelAction': PluginsPanelActionParams,
   'plugins.panelPushSubscribe': PluginPanelPushSubscribeParams,
   'plugins.readPanelEntry': PluginReadPanelEntryParams,
@@ -1962,6 +2001,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'worktree.create': WorktreeCreate,
   'worktree.createReplay': WorktreeCreate,
   'worktree.detectedList': WorktreeDetectedListParams,
+  'worktree.firstWorkBranchName': WorktreeFirstWorkBranchName,
   'worktree.forceDeleteBranch': WorktreeForceDeleteBranch,
   'worktree.lineageList': null,
   'worktree.list': WorktreeListParams,

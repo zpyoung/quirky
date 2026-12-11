@@ -49,7 +49,7 @@ export function ProjectPickerRow({
       </button>
       {zombie ? (
         <div className="flex items-center gap-1">
-          <AlertTriangle className="size-3.5 text-amber-500" />
+          <AlertTriangle className="size-3.5 text-status-warning-foreground" />
           <button
             type="button"
             className="text-[10px] text-muted-foreground hover:text-foreground"
@@ -171,7 +171,7 @@ export function ProjectPickerPartialFailures({
     .join('\n')
   return (
     <div
-      className="border-b border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200"
+      className="border-b border-status-warning-border bg-status-warning-background px-3 py-2 text-xs text-status-warning-foreground"
       title={detail}
     >
       <div className="flex items-start gap-1.5">
@@ -207,7 +207,7 @@ export function ProjectPickerError({
     )
   }
   return (
-    <div className="border-b border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">
+    <div className="border-b border-status-warning-border bg-status-warning-background px-3 py-2 text-xs text-status-warning-foreground">
       <div>{error.message}</div>
     </div>
   )

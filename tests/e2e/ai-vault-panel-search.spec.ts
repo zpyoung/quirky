@@ -105,7 +105,7 @@ test('panel consent enables real local transcript search; clearing restores hist
   await cdp.detach()
 })
 
-test('panel renders transport failure and unavailable reasons without a local fallback', async ({
+test('panel retries transport failure and a not-ready index, then falls back to titles', async ({
   electronApp,
   quirkyPage
 }, testInfo) => {
@@ -128,18 +128,25 @@ test('panel renders transport failure and unavailable reasons without a local fa
     quirkyPage.getByText('Could not search this computer.', { exact: false })
   ).toBeVisible()
   await quirkyPage.screenshot({ path: testInfo.outputPath('failure.png') })
-  for (const reason of ['disabled', 'not-ready', 'no-service'] as const) {
-    await electronApp.evaluate(({ ipcMain }, value) => {
-      ipcMain.removeHandler('aiVault:searchSessions')
-      ipcMain.handle('aiVault:searchSessions', () => ({ kind: 'unavailable', reason: value }))
-    }, reason)
-    await quirkyPage.getByRole('button', { name: 'Try again', exact: true }).click()
-    const copy =
-      reason === 'disabled'
-        ? 'Search is disabled on this computer.'
-        : reason === 'not-ready'
-          ? 'The search index is not ready yet.'
-          : 'Search is unavailable on this computer.'
-    await expect(quirkyPage.getByText(copy, { exact: false })).toBeVisible()
-  }
+  await electronApp.evaluate(({ ipcMain }) => {
+    ipcMain.removeHandler('aiVault:searchSessions')
+    ipcMain.handle('aiVault:searchSessions', () => ({ kind: 'unavailable', reason: 'not-ready' }))
+  })
+  const retry = quirkyPage.getByRole('button', { name: 'Try again', exact: true })
+  await retry.click()
+  await expect(quirkyPage.getByText('The search index is not ready yet.')).toBeVisible()
+
+  await electronApp.evaluate(({ ipcMain }) => {
+    ipcMain.removeHandler('aiVault:searchSessions')
+    ipcMain.handle('aiVault:searchSessions', () => ({ kind: 'unavailable', reason: 'disabled' }))
+  })
+  await retry.click()
+  const titleOnly = quirkyPage.getByText(
+    'Full-text search is off on this computer, so only session titles are matched.'
+  )
+  await expect(titleOnly).toBeVisible()
+  await expect(retry).toHaveCount(0)
+  await input.fill('different needle')
+  await expect(titleOnly).toBeVisible()
+  await expect(retry).toHaveCount(0)
 })

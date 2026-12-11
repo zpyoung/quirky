@@ -1,6 +1,6 @@
 import type { ProjectReviewCheckActionsModel } from './use-mobile-tasks-project-review-check-actions'
 import { useCallback } from './mobile-tasks-dependencies'
-import { requireMobileGithubMergeHead } from './mobile-github-merge-head'
+import { requireMobileReviewMergeHead } from './mobile-review-merge-head'
 import {
   type DetailComment,
   type GitHubDetailFile,
@@ -209,7 +209,7 @@ export function useMobileTasksProjectFileMergeActions(model: ProjectReviewCheckA
             prNumber: row.content.number,
             prRepo: projectRowGitHubRepository(row, activeGitHubProjectHost),
             method,
-            expectedHeadSha: requireMobileGithubMergeHead(client, tasksSupportState, observedHead)
+            expectedHeadSha: requireMobileReviewMergeHead(client, tasksSupportState, observedHead)
           },
           { timeoutMs: 60_000 }
         )

@@ -157,7 +157,7 @@ export function ChecksPanelActiveContent({
               disabled={titleSaving}
             />
             <button
-              className="cursor-pointer rounded p-1 text-emerald-500 transition-colors hover:bg-accent hover:text-emerald-400 disabled:cursor-default disabled:opacity-50"
+              className="cursor-pointer rounded p-1 text-status-success-foreground transition-colors hover:bg-accent hover:text-status-success-foreground disabled:cursor-default disabled:opacity-50"
               title={translate('auto.components.right.sidebar.ChecksPanel.2ab7fd4b6d', 'Save')}
               onClick={() => void handleSaveTitle()}
               disabled={titleSaving}

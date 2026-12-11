@@ -79,7 +79,7 @@ function SaveIndicator({ status }: { status: 'idle' | 'saving' | 'saved' }) {
       aria-live="polite"
     >
       <span
-        className={`size-1.5 rounded-full ${isSaving ? 'animate-pulse bg-amber-500' : 'bg-emerald-500'}`}
+        className={`size-1.5 rounded-full ${isSaving ? 'animate-pulse bg-status-warning' : 'bg-status-success'}`}
       />
       {isSaving
         ? translate('auto.components.settings.RepositoryHooksSection.81057d5f71', 'Saving...')
@@ -147,12 +147,12 @@ export function RepositoryHookScriptSetting({
       {hasShared ? (
         <div className="space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-status-success-border bg-status-success-background px-2 py-0.5 text-[11px] font-medium text-status-success-foreground">
               {translate(
                 'auto.components.settings.RepositoryHooksSection.39da2ae12f',
                 'quirky.yaml'
               )}
-              <span className="font-normal text-emerald-700/80 dark:text-emerald-300/80">
+              <span className="font-normal text-status-success-foreground/80">
                 {translate(
                   'auto.components.settings.RepositoryHooksSection.f828e1de19',
                   '- shared with your team'
@@ -240,11 +240,11 @@ export function LocalCommandSourceNotice({
   onSelectPolicy: (policy: 'local-only' | 'run-both') => void
 }): React.JSX.Element {
   return (
-    <div className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-amber-500/20 bg-amber-500/5 p-3">
+    <div className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-status-warning-border bg-status-warning-background p-3">
       <div className="flex min-w-0 flex-1 items-start gap-3">
-        <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-300" />
+        <AlertTriangle className="mt-0.5 size-4 shrink-0 text-status-warning-foreground" />
         <div className="space-y-1">
-          <p className="text-sm font-medium text-amber-700 dark:text-amber-300">
+          <p className="text-sm font-medium text-status-warning-foreground">
             {translate(
               'auto.components.settings.RepositoryHooksSection.5426ecbdcb',
               'Local scripts will not run'

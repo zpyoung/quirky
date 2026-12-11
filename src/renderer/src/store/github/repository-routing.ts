@@ -5,6 +5,7 @@ import type {
   GitHubPRRefreshReason
 } from '../../../../shared/github/pull-request-refresh-types'
 import type { Repo } from '../../../../shared/repo-types'
+import type { TaskSourceContext } from '../../../../shared/task-source-context'
 import { runtimeTargetForOwnerEnvironment } from '../../runtime/runtime-client-target'
 import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
 import { getGitHubRepoLookupIndex } from '../slices/github-repo-lookup-index'
@@ -26,9 +27,11 @@ export function getRuntimeRepoTarget(
   }
   const lookup = getGitHubRepoLookupIndex(state.repos)
   // Why: one path can have a row per host (SSH and a paired server); the server only knows its own row's id.
-  const row =
-    lookup.findOnHost(toRuntimeExecutionHostId(target.environmentId), repo.repoId, repo.repoPath) ??
-    lookup.findByIdOrPath(repo.repoId, repo.repoPath)
+  const row = lookup.findOnHost(
+    toRuntimeExecutionHostId(target.environmentId),
+    repo.repoId,
+    repo.repoPath
+  )
   return row ? { target, repo: row } : null
 }
 
@@ -106,4 +109,28 @@ export function findRepoForGitHubOwner(
   return state.repos
     ? getGitHubRepoLookupIndex(state.repos).findByIdOrPath(repoId, repoPath)
     : undefined
+}
+
+export function findRepoForGitHubRead(
+  state: Partial<Pick<AppState, 'repos'>>,
+  repoId: string | undefined,
+  repoPath: string,
+  ownerHostId?: string,
+  sourceContext?: TaskSourceContext | null
+): Repo | undefined {
+  const lookup = getGitHubRepoLookupIndex(state.repos)
+  const sourceHostId = sourceContext?.provider === 'github' ? sourceContext.hostId : undefined
+  const hostId = ownerHostId ?? sourceHostId
+  if (!hostId) {
+    return lookup.findUniqueAtPath(repoId, repoPath)
+  }
+  if (ownerHostId && sourceHostId && ownerHostId !== sourceHostId) {
+    throw new Error('The GitHub source does not belong to the selected repository host.')
+  }
+  const repo = lookup.findOnHost(hostId, repoId, repoPath)
+  const selected = repoId && repo?.id !== repoId ? undefined : repo
+  if (ownerHostId && !selected) {
+    throw new Error('The GitHub repository is not registered on the selected owner host.')
+  }
+  return selected
 }

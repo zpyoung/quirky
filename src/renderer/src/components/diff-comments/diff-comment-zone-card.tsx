@@ -3,7 +3,6 @@ import type { Root } from 'react-dom/client'
 import { getDiffCommentLineLabel } from '@/lib/diff-comment-compat'
 import { formatDiffComments } from '@/lib/diff-comments-format'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import type { DiffCommentDeliverySnapshot } from '@/store/slices/diffComments'
 import { DiffCommentCard } from './DiffCommentCard'
 import { DiffCommentDraftCard } from './DiffCommentDraftCard'
 import type { DecoratedDiffComment } from './decorated-diff-comment'
@@ -54,10 +53,6 @@ export type DiffCommentZoneCardContext = {
   resizeZone: (commentId: string) => void
   onDeleteCommentRef: RefObject<(commentId: string) => void>
   onUpdateCommentRef: RefObject<((commentId: string, body: string) => Promise<boolean>) | undefined>
-  clearDeliveredDiffComments: (
-    worktreeId: string,
-    comments: readonly DiffCommentDeliverySnapshot[]
-  ) => Promise<boolean>
 }
 
 export function renderDiffCommentZoneCard(
@@ -70,8 +65,7 @@ export function renderDiffCommentZoneCard(
     formatCommentPrompt,
     resizeZone,
     onDeleteCommentRef,
-    onUpdateCommentRef,
-    clearDeliveredDiffComments
+    onUpdateCommentRef
   }: DiffCommentZoneCardContext
 ): void {
   root.render(
@@ -112,7 +106,6 @@ export function renderDiffCommentZoneCard(
               targetModeLabel="This note"
               triggerClassName="quirky-diff-comment-edit"
               disabledTooltip="Note already sent"
-              onDelivered={(notes) => void clearDeliveredDiffComments(worktreeId, notes)}
             />
           ) : null
         }

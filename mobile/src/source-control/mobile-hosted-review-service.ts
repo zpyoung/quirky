@@ -10,6 +10,24 @@ import {
 import { pushMobileHostedReviewBranch } from './mobile-hosted-review-git-preparation'
 import { linkMobileHostedReview } from './mobile-pr-link'
 import type { RpcOperationSender } from '../transport/rpc-operation-sender'
+import {
+  encodeHostedReviewBaseBranch,
+  normalizeHostedReviewBaseRef,
+  requiresExactHostedReviewBaseCapability
+} from '../../../src/shared/hosted-review-refs'
+import {
+  EXACT_HOSTED_REVIEW_BASE_RUNTIME_CAPABILITY,
+  EXACT_HOSTED_REVIEW_BASE_UPDATE_REQUIRED_MESSAGE
+} from '../../../src/shared/source-control-runtime-capabilities'
+import {
+  hostStatusProbe,
+  readProbedHostCapabilities
+} from '../transport/host-status-probe-operations'
+import {
+  GITHUB_DRAFT_IMAGES_RUNTIME_CAPABILITY,
+  GITHUB_DRAFT_IMAGES_UPDATE_REQUIRED,
+  mightContainGitHubDraftImages
+} from '../../../src/shared/github/draft-images'
 
 // The mobile worktree id is `${repoId}::${path}`; hosted-review RPCs expect the
 // repo selector separately, matching the desktop/runtime hosted-review service.
@@ -116,7 +134,7 @@ export async function resolveMobileHostedReviewPrefill(
     }
     return {
       provider: eligibility.provider,
-      base: eligibility.defaultBaseRef || 'main',
+      base: normalizeHostedReviewBaseRef(eligibility.defaultBaseRef ?? '') || 'main',
       title: eligibility.title || args.title,
       body: eligibility.body || '',
       canCreate: eligibility.canCreate,
@@ -161,7 +179,7 @@ export function buildMobileHostedReviewCreateParams(
     repo: mobileRepoSelectorFromWorktreeId(worktreeId),
     worktree: `id:${worktreeId}`,
     provider: input.provider,
-    base: input.base.trim(),
+    base: encodeHostedReviewBaseBranch(input.base),
     ...(input.head && input.head.trim().length > 0 ? { head: input.head.trim() } : {}),
     title: input.title.trim(),
     ...(input.body.trim().length > 0 ? { body: input.body.trim() } : {}),
@@ -212,7 +230,7 @@ async function finishMobileHostedReviewCreateSuccess(
   result: { number: number; url: string },
   existing?: boolean
 ): Promise<MobileHostedReviewCreateOutcome> {
-  const baseRef = input.base.trim()
+  const baseRef = encodeHostedReviewBaseBranch(input.base)
   const linked = await linkMobileHostedReview(client, worktreeId, input.provider, result.number, {
     // Why: mobile branch compare cannot infer the new hosted review's target
     // base from renderer cache; persist the submitted base for the refresh.
@@ -234,6 +252,19 @@ export async function createMobileHostedReview(
 ): Promise<MobileHostedReviewCreateOutcome> {
   let pushed = false
   try {
+    const params = buildMobileHostedReviewCreateParams(worktreeId, input)
+    const needsExactBase = requiresExactHostedReviewBaseCapability(params.base)
+    const hasDraftImages = input.provider === 'github' && mightContainGitHubDraftImages(params.body)
+    if (needsExactBase || hasDraftImages) {
+      const status = await hostStatusProbe.request(client, undefined)
+      const capabilities = readProbedHostCapabilities(status)
+      if (hasDraftImages && !capabilities?.includes(GITHUB_DRAFT_IMAGES_RUNTIME_CAPABILITY)) {
+        return { ok: false, error: GITHUB_DRAFT_IMAGES_UPDATE_REQUIRED }
+      }
+      if (needsExactBase && !capabilities?.includes(EXACT_HOSTED_REVIEW_BASE_RUNTIME_CAPABILITY)) {
+        return { ok: false, error: EXACT_HOSTED_REVIEW_BASE_UPDATE_REQUIRED_MESSAGE }
+      }
+    }
     if (input.pushBeforeCreate) {
       const push = await pushMobileBranchBeforeCreate(client, worktreeId)
       if (!push.ok) {
@@ -241,10 +272,7 @@ export async function createMobileHostedReview(
       }
       pushed = true
     }
-    const reply = await hostedReviewCreateRun.request(
-      client,
-      buildMobileHostedReviewCreateParams(worktreeId, input)
-    )
+    const reply = await hostedReviewCreateRun.request(client, params)
     let result: MobileHostedReviewCreateReply
     try {
       result = hostedReviewCreateRun.interpret(reply)

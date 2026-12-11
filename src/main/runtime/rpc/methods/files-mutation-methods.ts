@@ -5,6 +5,7 @@ import {
   FileDelete,
   FileMutationOpen,
   FileRename,
+  FileUndoCreate,
   FileWrite,
   FileFormatText,
   FileWriteIfUnchanged,
@@ -166,6 +167,18 @@ export const FILE_MUTATION_METHODS = [
         params.worktree,
         params.sourceRelativePath,
         params.destinationRelativePath,
+        ...sshMutationArguments(params)
+      )
+  }),
+  defineMethod({
+    name: 'files.undoCreate',
+    permission: 'workspace',
+    params: FileUndoCreate,
+    handler: async (params, { runtime }) =>
+      runtime.undoFileExplorerCreate(
+        params.worktree,
+        params.relativePath,
+        params.kind,
         ...sshMutationArguments(params)
       )
   }),

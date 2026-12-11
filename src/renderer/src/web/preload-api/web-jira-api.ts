@@ -2,6 +2,7 @@ import type { PreloadApi } from '../../../../preload/api-types'
 import { translate } from '@/i18n/i18n'
 import { readRuntimeJiraPayload } from '../../runtime/runtime-jira-payload-stream'
 import { RuntimeRpcCallError } from '../../runtime/runtime-rpc-result'
+import { jiraCreateIssue } from '../../runtime/runtime-jira-user-fields-client'
 import { callRuntimeResult } from './web-runtime-calls'
 import { requireActiveEnvironment } from './web-runtime-session'
 
@@ -48,7 +49,13 @@ export function createWebJiraApi(): PreloadApi['jira'] {
     lookupIssueSummary: ({ requestId: _requestId, ...args }) =>
       jiraCall('lookupIssueSummary', args),
     cancelIssueSummary: () => Promise.resolve(),
-    createIssue: (args) => jiraCall('createIssue', args),
+    createIssue: (args) =>
+      args.textareaFieldKeys?.length
+        ? jiraCreateIssue(
+            { kind: 'environment', environmentId: requireActiveEnvironment().id },
+            args
+          )
+        : jiraCall('createIssue', args),
     generateIssueSummary: async () => ({
       success: false,
       error: translate(

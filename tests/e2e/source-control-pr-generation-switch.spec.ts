@@ -4,6 +4,7 @@ import path from 'node:path'
 import { test, expect } from './helpers/source-control-generation-app'
 import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
 import {
+  closeSourceControl,
   createBranchCommit,
   createStagedCommitMessageChange,
   openChecks,
@@ -200,7 +201,7 @@ test.describe('Source Control AI PR generation worktree switching', () => {
       'Generated PR title after switch',
       { timeout: 10_000 }
     )
-    await expect(quirkyPage.getByRole('textbox', { name: 'Pull request description' })).toHaveValue(
+    await expect(quirkyPage.getByRole('textbox', { name: 'Pull request description' })).toHaveText(
       'Generated PR body after switch'
     )
     await quirkyPage.screenshot({
@@ -287,7 +288,7 @@ test.describe('Source Control AI PR generation worktree switching', () => {
       'Generated PR title after switch',
       { timeout: 10_000 }
     )
-    await expect(quirkyPage.getByRole('textbox', { name: 'Pull request description' })).toHaveValue(
+    await expect(quirkyPage.getByRole('textbox', { name: 'Pull request description' })).toHaveText(
       'Generated PR body after switch'
     )
     const finalEvidence = await quirkyPage.evaluate(() => {
@@ -296,9 +297,7 @@ test.describe('Source Control AI PR generation worktree switching', () => {
         activeWorktreeId: state?.activeWorktreeId,
         title: (document.querySelector('[aria-label="Pull request title"]') as HTMLInputElement)
           ?.value,
-        body: (
-          document.querySelector('[aria-label="Pull request description"]') as HTMLTextAreaElement
-        )?.value
+        body: document.querySelector('[aria-label="Pull request description"]')?.textContent
       }
     })
     await quirkyPage.screenshot({
@@ -348,9 +347,7 @@ test.describe('Source Control AI PR generation worktree switching', () => {
     ).toBeVisible()
     await expect.poll(() => readLog(callLogPath)).toContain('start')
 
-    await quirkyPage.evaluate(() => {
-      window.__store?.getState().setRightSidebarTab('explorer')
-    })
+    await closeSourceControl(quirkyPage)
     await expect(
       quirkyPage.getByRole('button', { name: 'Stop generating pull request details' })
     ).toHaveCount(0)
@@ -365,7 +362,26 @@ test.describe('Source Control AI PR generation worktree switching', () => {
       'Generated PR title after switch',
       { timeout: 10_000 }
     )
-    await expect(quirkyPage.getByRole('textbox', { name: 'Pull request description' })).toHaveValue(
+    await expect(quirkyPage.getByRole('textbox', { name: 'Pull request description' })).toHaveText(
+      'Generated PR body after switch'
+    )
+    const editedTitle = 'Edited title after generation'
+    await quirkyPage.getByRole('textbox', { name: 'Pull request title' }).fill(editedTitle)
+    await expect
+      .poll(() =>
+        quirkyPage.evaluate((worktreeId) => {
+          const records = window.__store?.getState().pullRequestGenerationRecords ?? {}
+          return Object.values(records).find((record) => record.context.worktreeId === worktreeId)
+            ?.draftSnapshot?.fields
+        }, prWorktreeId)
+      )
+      .toMatchObject({ title: editedTitle, body: 'Generated PR body after switch' })
+    await closeSourceControl(quirkyPage)
+    await openSourceControl(quirkyPage, prWorktreeId)
+    await expect(quirkyPage.getByRole('textbox', { name: 'Pull request title' })).toHaveValue(
+      editedTitle
+    )
+    await expect(quirkyPage.getByRole('textbox', { name: 'Pull request description' })).toHaveText(
       'Generated PR body after switch'
     )
     await quirkyPage.screenshot({
@@ -517,9 +533,7 @@ test.describe('Source Control AI PR generation worktree switching', () => {
     ).toBeVisible()
     await expect.poll(() => readLog(callLogPath)).toContain('start')
 
-    await quirkyPage.evaluate(() => {
-      window.__store?.getState().setRightSidebarTab('explorer')
-    })
+    await closeSourceControl(quirkyPage)
     await expect(
       quirkyPage.getByRole('button', { name: 'Stop generating commit message' })
     ).toHaveCount(0)

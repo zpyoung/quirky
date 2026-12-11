@@ -13,15 +13,13 @@ export function MarkdownPreviewSingleNoteSendMenu({
   filePath,
   content,
   note,
-  modeSlot,
-  onDelivered
+  modeSlot
 }: {
   worktreeId: string
   filePath: string
   content: string
   note: MarkdownReviewNote
   modeSlot: string
-  onDelivered: (notes: readonly MarkdownReviewNote[]) => void
 }): React.JSX.Element {
   return (
     <NotesSendMenu
@@ -39,7 +37,6 @@ export function MarkdownPreviewSingleNoteSendMenu({
       targetModeLabel="This note"
       triggerClassName="quirky-diff-comment-pill-btn"
       disabledTooltip="Note already sent"
-      onDelivered={onDelivered}
     />
   )
 }

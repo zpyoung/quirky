@@ -2,10 +2,12 @@ import { defineMethod } from '../core'
 import {
   FileSaveAbort,
   FileSaveBegin,
+  FileSaveBytesCommit,
   FileSaveChunk,
   FileSaveCommit
 } from '../../../../shared/rpc-contract/files-staged-save-params'
 import {
+  STAGED_BINARY_FILE_SAVE_METHODS,
   STAGED_FILE_SAVE_METHODS,
   STAGED_FILE_UPLOAD_METHODS
 } from '../../../../shared/staged-file-save'
@@ -49,6 +51,20 @@ export const FILE_STAGED_SAVE_METHODS = [
         params.diskPrecondition
       )
     }
+  }),
+  defineMethod({
+    name: STAGED_BINARY_FILE_SAVE_METHODS.begin,
+    permission: 'workspace',
+    params: FileSaveBegin,
+    handler: async (params, { runtime, connectionId }) =>
+      runtime.stagedFileSaves.begin(owner(connectionId), params, 'binary-save')
+  }),
+  defineMethod({
+    name: STAGED_BINARY_FILE_SAVE_METHODS.commit,
+    permission: 'workspace',
+    params: FileSaveBytesCommit,
+    handler: async (params, { runtime, connectionId }) =>
+      runtime.stagedFileSaves.commitBytes(owner(connectionId), params.saveId, params.expectedSha256)
   }),
   defineMethod({
     name: STAGED_FILE_UPLOAD_METHODS.begin,

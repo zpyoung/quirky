@@ -24,6 +24,7 @@ import {
 } from '../../../../shared/rpc-contract/worktree-create-params'
 import {
   WorktreeActivate,
+  WorktreeFirstWorkBranchName,
   WorktreeForceDeleteBranch,
   WorktreeRemove,
   WorktreeResolveMrBase,
@@ -90,6 +91,13 @@ export const WORKTREE_METHODS = [
     handler: async (params, { runtime }) => ({
       worktree: await runtime.showManagedWorktree(params.worktree)
     })
+  }),
+  defineMethod({
+    name: 'worktree.firstWorkBranchName',
+    permission: 'workspace',
+    params: WorktreeFirstWorkBranchName,
+    handler: async (params, { runtime }) =>
+      runtime.firstWorkBranchName(params.worktree, params.branch, params.action)
   }),
   defineMethod({
     name: 'worktree.sleep',
@@ -288,6 +296,7 @@ export const WORKTREE_METHODS = [
       return {
         worktree,
         ...(params.diffCommentChanges ? { diffCommentChangesApplied: true } : {}),
+        ...(params.diffCommentChanges?.removeDelivered ? { diffCommentDeliveryApplied: true } : {}),
         ...(warnings.length > 0 ? { warnings } : {})
       }
     }

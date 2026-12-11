@@ -262,6 +262,9 @@ export function buildPRRefreshCandidate(
     currentHeadOid: worktree.head ?? null,
     cachedHeadOid: state.prCache[cacheKey]?.fetchedHeadOid ?? cachedPR?.headSha ?? null,
     isSelected: state.activeWorktreeId === worktree.id,
+    ...(state.settings?.reviewRefreshFloorMinutes
+      ? { refreshFloorMinutes: state.settings.reviewRefreshFloorMinutes }
+      : {}),
     // Why: persisted linked PR metadata is exact; PR cache numbers are only fallback hints after branch-lookup misses.
     linkedPRNumber: worktree.linkedPR ?? null,
     linkedPRUrl: getWorktreeGitHubPRUrl(worktree, worktree.linkedPR),

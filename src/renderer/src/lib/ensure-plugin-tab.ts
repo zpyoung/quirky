@@ -8,6 +8,7 @@ type EnsurePluginTabOptions = {
   /** When true, activate the tab and focus its group (default true). */
   surfacePane?: boolean
   executionHostId?: ExecutionHostId
+  label?: string
 }
 
 function resolvePanelTitle(tabKey: string): string {
@@ -51,7 +52,7 @@ export function ensurePluginTab(
   store.createUnifiedTab(worktreeId, 'plugin', {
     id: tabId,
     entityId: tabKey,
-    label: resolvePanelTitle(tabKey),
+    label: options?.label ?? resolvePanelTitle(tabKey),
     activate: shouldSurface,
     ...(targetGroupId ? { targetGroupId } : {}),
     ...(options?.executionHostId ? { executionHostId: options.executionHostId } : {})

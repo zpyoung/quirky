@@ -21,6 +21,7 @@ export type JsonCacheWrite = {
 export type JsonCacheWriteResult = { revision: string } | { conflict: true }
 
 const BUSY_TIMEOUT_MS = 25
+const SQLITE_READONLY_ROLLBACK = 776
 
 function readRevision(db: SyncDatabase): CacheStamp {
   const row = db.prepare('SELECT revision, receipt FROM cache_stamp WHERE id = 1').get()
@@ -57,7 +58,7 @@ function requireVersion(actual: unknown, expected: number): void {
   }
 }
 
-/** No recovery writes on load. A lock, damaged page or newer schema is not an empty cache. */
+/** A lock, damaged page or newer schema is not an empty cache. */
 export function readKeyedJsonRows(location: JsonCacheLocation): JsonCacheSnapshot | null {
   try {
     statSync(location.path)
@@ -67,7 +68,32 @@ export function readKeyedJsonRows(location: JsonCacheLocation): JsonCacheSnapsho
     }
     throw error
   }
-  const db = new SyncDatabase(location.path, { readonly: true, timeout: BUSY_TIMEOUT_MS })
+  try {
+    return readCacheSnapshot(location, true)
+  } catch (error) {
+    if (
+      !(error instanceof Error) ||
+      !('code' in error) ||
+      error.code !== 'ERR_SQLITE_ERROR' ||
+      !('errcode' in error) ||
+      error.errcode !== SQLITE_READONLY_ROLLBACK
+    ) {
+      throw error
+    }
+    // SQLite needs a writable handle to roll back an interrupted cache transaction.
+    return readCacheSnapshot(location, false)
+  }
+}
+
+function readCacheSnapshot(
+  location: JsonCacheLocation,
+  readonly: boolean
+): JsonCacheSnapshot | null {
+  const db = new SyncDatabase(location.path, {
+    readonly,
+    fileMustExist: true,
+    timeout: BUSY_TIMEOUT_MS
+  })
   try {
     return transaction(db, 'BEGIN', () => {
       const version = db.pragma('user_version', { simple: true })

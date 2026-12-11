@@ -1,4 +1,5 @@
 import { vi } from 'vitest'
+import type { GhAccountBinding } from '../../shared/github/account-binding'
 import { clearPRRefreshValidationBackoffForTests } from '../github/pr-refresh-validation-backoff'
 import { type GitHubIpcMocks, listGitHubIpcMockFns } from './github-ipc-module-mocks'
 
@@ -22,6 +23,7 @@ export type FixtureRepo = {
   connectionId?: string | null
   executionHostId?: string | null
   issueSourcePreference?: 'origin' | 'upstream'
+  ghAccount?: GhAccountBinding
 }
 
 export type FixtureProject = {

@@ -19,6 +19,7 @@ export type HookCheckResult = {
   hasHooks: boolean
   hooks: QuirkyHooks | null
   mayNeedUpdate: boolean
+  approvedAutomationSetupHash?: string
 }
 
 export type IssueCommandReadResult = {

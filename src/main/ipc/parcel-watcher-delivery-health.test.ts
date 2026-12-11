@@ -45,12 +45,19 @@ describe('watcher delivery stall reporting', () => {
   it('asks callers to rescan during a long stall and once more on recovery', async () => {
     const supervisor = createWatcherProcessSupervisor()
     const onOverflow = vi.fn()
-    const subscription = supervisor.subscribe('/repo', vi.fn(), {}, { onOverflow })
+    const onDeliveryPaused = vi.fn()
+    const subscription = supervisor.subscribe(
+      '/repo',
+      vi.fn(),
+      {},
+      { onOverflow, onDeliveryPaused }
+    )
     const child = currentWatcherChild(forkMock)
     ackSubscribe(child)
     await subscription
 
     child.emit('message', { op: 'delivery-health', state: 'stalled' })
+    expect(onDeliveryPaused).toHaveBeenCalledExactlyOnceWith(true)
     // A stall shorter than one backoff period is ordinary latency.
     await vi.advanceTimersByTimeAsync(CANARY_STALL_BACKOFF_INITIAL_MS - 1)
     expect(onOverflow).not.toHaveBeenCalled()
@@ -65,6 +72,7 @@ describe('watcher delivery stall reporting', () => {
     ])
 
     child.emit('message', { op: 'delivery-health', state: 'healthy' })
+    expect(onDeliveryPaused.mock.calls).toEqual([[true], [false]])
     expect(onOverflow).toHaveBeenCalledTimes(7)
     await vi.advanceTimersByTimeAsync(CANARY_STALL_BACKOFF_MAX_MS * 2)
     expect(onOverflow).toHaveBeenCalledTimes(7)
@@ -134,8 +142,9 @@ describe('WatcherDeliveryHealthMonitor', () => {
     await vi.advanceTimersByTimeAsync(30 * 60_000)
     expect(vi.getTimerCount()).toBe(0)
 
-    records.set(1, record(1, onOverflow))
-    monitor.subscriptionReady()
+    const joining = record(1, onOverflow)
+    records.set(1, joining)
+    monitor.subscriptionReady(joining)
     await vi.advanceTimersByTimeAsync(CANARY_STALL_BACKOFF_INITIAL_MS)
     expect(onOverflow).toHaveBeenCalledOnce()
 

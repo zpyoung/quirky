@@ -9,12 +9,15 @@ import type { InlineInput } from './file-explorer-inline-input-row'
 import type { TreeNode } from './file-explorer-types'
 import type { FileExplorerRowProjection } from './file-explorer-row-projection'
 import { commitFileExplorerOp } from './fileExplorerUndoRedo'
-import { createRuntimePath, deleteRuntimePath } from '@/runtime/runtime-file-mutation-client'
+import { createRuntimePath, undoCreatedRuntimePath } from '@/runtime/runtime-file-mutation-client'
 import {
   captureFileExplorerOperationGuard,
   getFileExplorerOperationOwner
 } from './file-explorer-operation-owner'
 import { runtimeTargetEnvironmentId } from '@/runtime/runtime-client-target'
+import { hasPendingEditorBufferChange } from '@/components/editor/editor-pending-flush'
+import { editorFileHoldKey, editorPathHoldKey } from '@/components/editor/editor-autosave-holds'
+import { FileWriteRefusedError } from '../../../../shared/file-write-disk-precondition'
 
 type UseFileExplorerInlineInputParams = {
   activeWorktreeId: string | null
@@ -155,70 +158,50 @@ export function useFileExplorerInlineInput({
               expectedSshConnectionGeneration: operationRoute.expectedSshConnectionGeneration
             }
             operationGuard.assertCurrent()
-            await createRuntimePath(
-              fileContext,
-              fullPath,
-              inlineInput.type === 'folder' ? 'directory' : 'file'
-            )
+            const kind = inlineInput.type === 'folder' ? 'directory' : 'file'
+            await createRuntimePath(fileContext, fullPath, kind)
             const parentForRefresh = inlineInput.parentPath
-            if (inlineInput.type === 'folder') {
-              commitFileExplorerOp({
-                undo: async () => {
-                  const currentRoute = operationGuard.assertCurrent()
-                  await deleteRuntimePath(
+            commitFileExplorerOp({
+              undo: async () => {
+                const currentRoute = operationGuard.assertCurrent()
+                const assertUndoCurrent = (): void => {
+                  operationGuard.assertCurrent()
+                  const state = useAppStore.getState()
+                  const key = editorPathHoldKey(
+                    state,
                     {
-                      ...fileContext,
-                      target: currentRoute.target,
-                      connectionId: currentRoute.connectionId
-                    },
-                    fullPath,
-                    true
-                  )
-                  await refreshDir(parentForRefresh)
-                },
-                redo: async () => {
-                  const currentRoute = operationGuard.assertCurrent()
-                  await createRuntimePath(
-                    {
-                      ...fileContext,
-                      target: currentRoute.target,
-                      connectionId: currentRoute.connectionId
-                    },
-                    fullPath,
-                    'directory'
-                  )
-                  await refreshDir(parentForRefresh)
-                }
-              })
-            } else {
-              commitFileExplorerOp({
-                undo: async () => {
-                  const currentRoute = operationGuard.assertCurrent()
-                  await deleteRuntimePath(
-                    {
-                      ...fileContext,
-                      target: currentRoute.target,
-                      connectionId: currentRoute.connectionId
+                      worktreeId: activeWorktreeId,
+                      runtimeEnvironmentId: runtimeTargetEnvironmentId(currentRoute.target)
                     },
                     fullPath
                   )
-                  await refreshDir(parentForRefresh)
-                },
-                redo: async () => {
-                  const currentRoute = operationGuard.assertCurrent()
-                  await createRuntimePath(
-                    {
-                      ...fileContext,
-                      target: currentRoute.target,
-                      connectionId: currentRoute.connectionId
-                    },
-                    fullPath,
-                    'file'
-                  )
-                  await refreshDir(parentForRefresh)
+                  if (
+                    key &&
+                    state.openFiles.some(
+                      (file) =>
+                        editorFileHoldKey(state, file) === key &&
+                        (file.isDirty || hasPendingEditorBufferChange(state, file.id))
+                    )
+                  ) {
+                    throw new FileWriteRefusedError(
+                      'Undo kept this file because it has unsaved edits.'
+                    )
+                  }
                 }
-              })
-            }
+                await undoCreatedRuntimePath(
+                  { ...fileContext, ...currentRoute },
+                  fullPath,
+                  kind,
+                  assertUndoCurrent
+                )
+                await refreshDir(parentForRefresh)
+              },
+              redo: async () => {
+                const currentRoute = operationGuard.assertCurrent()
+                await createRuntimePath({ ...fileContext, ...currentRoute }, fullPath, kind)
+                await refreshDir(parentForRefresh)
+              }
+            })
             await refreshDir(inlineInput.parentPath)
             if (inlineInput.type === 'file') {
               const runtimeEnvironmentId = runtimeTargetEnvironmentId(fileContext.target)

@@ -38,6 +38,7 @@ export class RuntimeFileCommands {
   readonly renameFileExplorerPath: RuntimeFileMutations['renameFileExplorerPath']
   readonly copyFileExplorerPath: RuntimeFileMutations['copyFileExplorerPath']
   readonly deleteFileExplorerPath: RuntimeFileMutations['deleteFileExplorerPath']
+  readonly undoFileExplorerCreate: RuntimeFileMutations['undoFileExplorerCreate']
   readonly readFileExplorerDir: RuntimeFileWatches['readFileExplorerDir']
   readonly watchFileExplorer: RuntimeFileWatches['watchFileExplorer']
   readonly closeFileExplorerWatchersForPath: RuntimeFileWatches['closeFileExplorerWatchersForPath']
@@ -82,6 +83,7 @@ export class RuntimeFileCommands {
     this.renameFileExplorerPath = this.mutations.renameFileExplorerPath.bind(this.mutations)
     this.copyFileExplorerPath = this.mutations.copyFileExplorerPath.bind(this.mutations)
     this.deleteFileExplorerPath = this.mutations.deleteFileExplorerPath.bind(this.mutations)
+    this.undoFileExplorerCreate = this.mutations.undoFileExplorerCreate.bind(this.mutations)
     this.readFileExplorerDir = this.watches.readFileExplorerDir.bind(this.watches)
     this.watchFileExplorer = this.watches.watchFileExplorer.bind(this.watches)
     this.closeFileExplorerWatchersForPath = this.watches.closeFileExplorerWatchersForPath.bind(

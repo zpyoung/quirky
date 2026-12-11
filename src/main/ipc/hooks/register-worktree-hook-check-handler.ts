@@ -6,6 +6,7 @@ import { inspectWorkspaceHooks } from '../../workspace-hook-inspection'
 import { resolveRepoForExecutionHost } from '../worktrees/repo-host-ownership'
 import type { WorktreeIpcContext } from '../worktrees/worktree-ipc-context'
 import { readCreateSourceSetupHooks } from '../../create-source-setup-hooks'
+import { withRememberedAutomationSetupHash } from '../../setup-hook-approval'
 
 export function registerWorktreeHookCheckHandler(context: WorktreeIpcContext): void {
   const { store } = context
@@ -36,14 +37,22 @@ export function registerWorktreeHookCheckHandler(context: WorktreeIpcContext): v
       if (typeof args.setupBaseRef === 'string' && args.setupBaseRef.length <= 1024) {
         const source = await readCreateSourceSetupHooks(repo, args.setupBaseRef)
         if (source) {
-          return { status: 'ok', ...source }
+          return withRememberedAutomationSetupHash(
+            { status: 'ok', ...source },
+            repo,
+            store.getUI?.().trustedQuirkyHooks
+          )
         }
       }
 
       const inspected = await inspectWorkspaceHooks(repo.path)
-      return isFolderRepo(repo) && inspected.hooks
-        ? { ...inspected, hooks: { scripts: inspected.hooks.scripts } }
-        : inspected
+      const result =
+        isFolderRepo(repo) && inspected.hooks
+          ? { ...inspected, hooks: { scripts: inspected.hooks.scripts } }
+          : inspected
+      return args.setupBaseRef !== undefined && result.status === 'ok'
+        ? withRememberedAutomationSetupHash(result, repo, store.getUI?.().trustedQuirkyHooks)
+        : result
     }
   )
 }

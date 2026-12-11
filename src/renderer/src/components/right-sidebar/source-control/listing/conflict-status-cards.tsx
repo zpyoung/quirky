@@ -46,9 +46,9 @@ export function ConflictSummaryCard({
             )
 
   return (
-    <div className="rounded-md border border-amber-500/25 bg-amber-500/5 px-3 py-2">
+    <div className="rounded-md border border-status-warning-border bg-status-warning-background px-3 py-2">
       <div className="flex items-start gap-2">
-        <TriangleAlert className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" />
+        <TriangleAlert className="mt-0.5 size-4 shrink-0 text-status-warning-foreground" />
         <div className="min-w-0 flex-1">
           <div className="text-xs font-medium text-foreground" aria-live="polite">
             {translate(
@@ -148,9 +148,9 @@ export function OperationBanner({
   const Icon = conflictOperation === 'rebase' ? GitPullRequestArrow : GitMerge
 
   return (
-    <div className="rounded-md border border-amber-500/25 bg-amber-500/5 px-3 py-2">
+    <div className="rounded-md border border-status-warning-border bg-status-warning-background px-3 py-2">
       <div className="flex items-center justify-center gap-2">
-        <Icon className="size-4 shrink-0 text-amber-600 dark:text-amber-400" />
+        <Icon className="size-4 shrink-0 text-status-warning-foreground" />
         <span className="text-xs font-medium text-foreground">{label}</span>
       </div>
       {(conflictOperation === 'merge' || conflictOperation === 'rebase') && onAbortOperation ? (

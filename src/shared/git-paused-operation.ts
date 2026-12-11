@@ -15,13 +15,25 @@ export const GIT_PAUSED_OPERATION_ERRORS = {
   multiplePaths: 'Only a single conflicted file can be resolved.',
   submodule: 'Resolve submodule conflicts directly in Git.',
   notUnmerged: 'This file no longer has an unresolved conflict.',
-  missing: 'The working file is missing. Restore it before marking it resolved.'
+  missing: 'The working file is missing. Restore it before marking it resolved.',
+  markers: 'Remove the remaining conflict markers before marking this file resolved.'
 } as const
 
 export type GitPausedOperation = { kind: GitPausedOperationKind; runId: string }
 
+type RebaseReceipt = GitPausedOperation & { kind: 'rebase' }
+export type GitPausedOperationOutcome =
+  | { kind: 'empty-replay'; operation: RebaseReceipt; replayOid: string }
+  | { kind: 'autostash-conflict' }
+
 export type GitPausedOperationAction =
-  | { action: 'continue' | 'abort'; operation: GitPausedOperation }
+  | { action: 'continue' | 'abort'; operation: GitPausedOperation; reportOutcome?: boolean }
+  | {
+      action: 'skip-empty-rebase'
+      operation: RebaseReceipt
+      replayOid: string
+      reportOutcome?: boolean
+    }
   | {
       action: 'keep-file' | 'accept-deletion' | 'mark-resolved'
       operation: GitPausedOperation | null

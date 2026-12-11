@@ -5,6 +5,8 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import type { ElectronApplication, Page } from '@stablyai/playwright-test'
+import type {} from '../../src/preload/api-types'
+import type {} from './helpers/runtime-types'
 import { test, expect } from './helpers/quirky-app'
 import { worktreeRow, worktreeRowSurface } from './worktree-row-locators'
 
@@ -245,7 +247,6 @@ test('keeps a paired client workspace create-with-agent off the other client and
         undefined,
         undefined,
         undefined,
-        undefined,
         { command: 'echo sta-2802-startup' }
       )
       return result.worktree.id
@@ -294,14 +295,17 @@ test('shows only provider-backed creation actions in paired web', async ({
       .poll(() =>
         client.evaluate(() => {
           const state = window.__store?.getState()
+          if (!state) {
+            return false
+          }
           const worktree = state
-            ?.allWorktrees()
+            .allWorktrees()
             .find((candidate) => candidate.id === state.activeWorktreeId)
           const environmentId = worktree?.runtimeOwnerEnvironmentId
           return environmentId
             ? state.runtimeStatusByEnvironmentId
                 .get(environmentId)
-                ?.status.capabilities?.includes('browser.screencast.v1') === true
+                ?.status?.capabilities?.includes('browser.screencast.v1') === true
             : false
         })
       )

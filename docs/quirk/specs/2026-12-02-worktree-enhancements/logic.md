@@ -345,7 +345,7 @@ These mocked elements have no matching component in the repo. My proposed answer
 
 - CLI covers tags, archive and the port block; there are no view commands.
 - Older hosts degrade quietly: no tags, the filter skips them with a note, Archive hides everywhere but doesn't sleep.
-- Done means every scenario is replayed in the real app on the headless fixture with a screenshot, CI passes, and the UI scoreboard is updated.
+- Done means every scenario is replayed in the real app on the headless fixture with a screenshot, CI passes, and the [UI scoreboard](../../../../config/ui-scoreboard.json) links the evidence.
 - GitHub issues are filed for deferred items.
 
 ## Industry insights

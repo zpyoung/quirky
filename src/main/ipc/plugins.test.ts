@@ -147,10 +147,9 @@ describe('plugin settings lifecycle authority', () => {
       })
     } as unknown as Store
     const service = {
-      setRuntimeDelegate: vi.fn(),
       refresh: vi.fn().mockResolvedValue(undefined)
     } as unknown as PluginService
-    registerPluginHandlers(store, service, null)
+    registerPluginHandlers(store, service)
 
     settingsListener({ pluginSystemEnabled: false })
 

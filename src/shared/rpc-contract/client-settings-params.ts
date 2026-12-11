@@ -160,3 +160,6 @@ export const SettingsUpdate = z
   })
   .strict()
   .default({})
+
+export type PublicSettingKey = keyof z.output<typeof SettingsUpdate>
+export const PUBLIC_SETTING_KEYS = SettingsUpdate.def.innerType.keyof().options

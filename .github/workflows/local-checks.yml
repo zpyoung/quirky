@@ -11,15 +11,32 @@ on:
       - config/scripts/run-typecheck-projects-in-parallel*
       - config/scripts/tsrs-typecheck-compiler.mjs
       - config/scripts/run-e2e-typecheck*
+      - tests/e2e/electron-window-events.d.ts
+      - tests/e2e/helpers/electron-home-isolation*
   workflow_dispatch:
+    inputs:
+      diagnostics:
+        description: Run contract tests, scoped regressions, or one diagnostic check.
+        type: choice
+        options:
+          [
+            contracts,
+            regressions,
+            macos-contracts,
+            e2e-types,
+            lint-ratchets,
+            oxlint-upgrade,
+            renderer-compiler
+          ]
+        default: contracts
 permissions:
   contents: read
 concurrency:
-  group: local-checks-${{ github.event.pull_request.number || github.ref }}
+  group: local-checks-${{ github.event.pull_request.number || github.ref }}${{ inputs.diagnostics && format('-{0}', inputs.diagnostics) || '' }}
   cancel-in-progress: true
 jobs:
   lock:
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    if: (github.event_name == 'pull_request' && github.event.pull_request.draft != true) || inputs.diagnostics == 'contracts'
     runs-on: macos-15
     timeout-minutes: 5
     steps:
@@ -31,7 +48,7 @@ jobs:
           node-version: '24'
       - run: node --test config/scripts/local-check-lock.node-test.mjs
   explicit-files:
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    if: (github.event_name == 'pull_request' && github.event.pull_request.draft != true) || inputs.diagnostics == 'contracts' || inputs.diagnostics == 'regressions'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
     steps:
@@ -40,8 +57,10 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/install-node-dependencies
       - run: node --test config/scripts/check-explicit-files.node-test.mjs
+        if: inputs.diagnostics != 'regressions'
       - run: pnpm run build:packages
       - name: Check compiler and lint entrypoints
+        if: inputs.diagnostics != 'regressions'
         run: >-
           pnpm exec vitest run --config config/vitest.config.ts --project node
           config/scripts/run-typecheck-projects-in-parallel.test.mjs
@@ -55,3 +74,182 @@ jobs:
           config/scripts/ci-draft-pr-admission.test.mjs
           config/scripts/ci-pr-concurrency-keys.test.mjs
           config/scripts/ci-closed-pr-cancellation.test.mjs
+          config/scripts/ci-native-cache.test.mjs
+          config/scripts/node-server-change-scope.test.mjs
+          config/scripts/pr-aggregate-gate.test.mjs
+          config/scripts/publish-complete-draft-releases.test.mjs
+          config/scripts/release-cut-token-permissions.test.mjs
+          src/main/managed-server/install/quirkyd-remote-node-runtime-windows.test.ts
+          src/renderer/src/components/sidebar/sidebar-list-goldens.test.tsx
+          src/renderer/src/lib/worktree-runtime-owner.test.ts
+          src/renderer/src/store/slices/editor-markdown-link-activation.test.ts
+          config/scripts/audit-localization-coverage.test.mjs
+          tests/e2e/helpers/electron-home-isolation.unit.test.ts
+
+      - name: Run scoped build and renderer regressions
+        if: inputs.diagnostics == 'regressions'
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node
+          config/scripts/require-sandboxed-tests-hook.test.mjs
+          config/scripts/agent-typescript-lsp.test.mjs
+          config/scripts/pinned-node-downloads.test.mjs
+          config/scripts/verify-release-required-assets.test.mjs
+          config/scripts/vitest-node-runtime-pool.test.ts
+          config/scripts/check-layout-writer-ratchets.test.mjs
+          config/scripts/check-focus-read-ratchet.test.mjs
+          src/renderer/src/lib/resolve-owner-acceptance.test.ts
+          src/renderer/src/lib/agent-status-epoch-clock.test.ts
+          src/renderer/src/store/settled-sort-epoch.test.ts
+          src/renderer/src/components/sidebar/worktree-list/listing/use-sort-order.test.tsx
+          src/renderer/src/components/sidebar/use-worktree-agent-rows-subscriptions.test.tsx
+          src/renderer/src/components/dashboard/useAgentBucketCounts.gate.test.ts
+          src/renderer/src/components/dashboard/useLiveDashboardSnapshot.test.ts
+          src/renderer/src/components/activity/activity-search-query-work-budget.test.tsx
+          src/renderer/src/components/editor/useRichMarkdownEditorInstance.integration.test.tsx
+          src/renderer/src/components/fork-workstreams/dashboard/DeliveryCard.test.tsx
+          src/main/persistence/loading-store/state-write-round-trip.test.ts
+          src/shared/speech/dictation/dictation-term-spelling.test.ts
+          src/shared/speech/dictation/dictation-word-filter.test.ts
+          src/renderer/src/lib/http-link-routing.test.ts
+          src/renderer/src/lib/http-link-routing-store.test.ts
+          src/renderer/src/components/editor/rich-markdown-editor-click-routing.test.ts
+          src/renderer/src/store/slices/worktrees/listing/worktree-host-ownership-repo-host.test.ts
+          src/renderer/src/hooks/editor-external-watch-selected-host.test.ts
+          src/renderer/src/components/task-page/jira/IssueAssigneeField.test.tsx
+          src/renderer/src/components/dashboard-popout/DashboardHostBadge.test.tsx
+          src/renderer/src/lib/runtime-session-mirror-targets.test.ts
+          src/renderer/src/lib/runtime-session-mirror-unverifiable-host.test.ts
+          src/renderer/src/runtime/use-runtime-session-mirror-environment-key.test.ts
+          src/renderer/src/runtime/web-session-tabs-sync-reconnect-resubscribe.test.tsx
+          src/renderer/src/components/browser-pane/annotate/browser-grab-toast-owner-cleanup.test.tsx
+          src/renderer/src/store/slices/runtime-status-reconnect-connection-generation.test.ts
+          src/renderer/src/runtime/web-runtime-session-tab-move.test.ts
+          src/renderer/src/components/browser-pane/browser-page-device-move.test.ts
+          src/renderer/src/runtime/web-runtime-session-browser-client-placement.test.ts
+          src/renderer/src/runtime/web-runtime-session-browser-create-failure.test.ts
+          src/renderer/src/runtime/web-runtime-session-browser-create-focus.test.ts
+          src/renderer/src/runtime/web-runtime-session-browser-create-staged-focus.test.ts
+          src/renderer/src/runtime/web-runtime-session-browser-create-staged-hosting-intent.test.ts
+          src/renderer/src/runtime/web-runtime-session-browser-placement-staleness.test.ts
+
+  macos-contracts:
+    if: inputs.diagnostics == 'macos-contracts'
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+      - run: pnpm run build:packages
+      - name: Check workstation test refusal
+        run: |
+          status=0
+          output=$(env -u CI -u QUIRKY_ALLOW_LOCAL_TESTS node config/scripts/reject-local-vitest-run.mjs 2>&1) || status=$?
+          test "$status" -eq 1
+          grep -F 'Run tests in GitHub Actions with the PR marked ready.' <<<"$output"
+      - name: Check isolated macOS fixtures
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node
+          config/scripts/main-entry-facade.test.ts
+          src/main/macos-press-and-hold-default.defaults-domain.test.ts
+          src/main/startup/run-electron-vite-dev-web.test.ts
+          src/main/window/clipboard-macos-image-paste.test.ts
+
+  renderer-compiler:
+    if: inputs.diagnostics == 'renderer-compiler'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        compiler: ['1', '0']
+    env:
+      QUIRKY_REACT_COMPILER: ${{ matrix.compiler }}
+      QUIRKY_ELECTRON_VITE_TARGET: renderer
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+      - run: pnpm run build:packages
+      - name: Build the production renderer
+        run: >-
+          node config/scripts/run-electron-vite-build.mjs
+          --config config/electron-vite-target.config.cts --ignoreConfigWarning
+      - name: Report emitted renderer scripts
+        run: |
+          node --input-type=module <<'JS'
+          import { readdir, stat } from 'node:fs/promises'
+          import { join } from 'node:path'
+
+          const directory = 'out/renderer'
+          const scripts = (await readdir(directory, { recursive: true }))
+            .filter(file => file.endsWith('.js'))
+            .sort()
+          if (scripts.length === 0) throw new Error('Renderer emitted no JavaScript')
+          const bytes = await Promise.all(scripts.map(async file => (await stat(join(directory, file))).size))
+          const dashboard = scripts.flatMap((file, index) =>
+            /dashboard/i.test(file) ? [{ file, bytes: bytes[index] }] : [])
+          const result = {
+            compiler: process.env.QUIRKY_REACT_COMPILER, scripts: scripts.length,
+            bytes: bytes.reduce((total, size) => total + size, 0), dashboard
+          }
+          console.log(JSON.stringify(result))
+          JS
+
+  e2e-types:
+    if: inputs.diagnostics == 'e2e-types'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+      - name: Collect E2E project diagnostics
+        shell: bash
+        run: node config/scripts/run-e2e-typecheck.mjs 2>&1 | tee "$RUNNER_TEMP/e2e-typecheck.txt"
+      - name: Verify E2E file counts against the ratchet
+        if: always()
+        shell: bash
+        run: |
+          node --input-type=module - "$RUNNER_TEMP/e2e-typecheck.txt" <<'JS'
+          import { readFileSync } from 'node:fs'
+          import { main } from './config/scripts/check-e2e-typecheck-ratchet.mjs'
+          process.exitCode = main(process.cwd(), undefined, readFileSync(process.argv[2], 'utf8'))
+          JS
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: e2e-typecheck
+          path: ${{ runner.temp }}/e2e-typecheck.txt
+          retention-days: 7
+
+  lint-diagnostics:
+    if: inputs.diagnostics == 'lint-ratchets' || inputs.diagnostics == 'oxlint-upgrade'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+      - name: Report the named ratchets independently
+        if: inputs.diagnostics == 'lint-ratchets'
+        shell: bash
+        run: |
+          failed=0
+          for check in check:focus-read-ratchet check:layout-writer-ratchets \
+            check:legacy-relay-fence-ratchet check:process-host-imports \
+            verify:localization-coverage verify:localization-catalogs; do
+            echo "::group::$check"
+            pnpm run "$check" 2>&1 | sed 's/^::error file=/error file=/' || failed=1
+            echo "::endgroup::"
+          done
+          exit "$failed"
+      - name: Find renderer diagnostics with Oxlint 1.95
+        if: inputs.diagnostics == 'oxlint-upgrade'
+        run: pnpm dlx oxlint@1.95.0 --config .oxlintrc.json --format github src/renderer

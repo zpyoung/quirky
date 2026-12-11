@@ -30,7 +30,6 @@ type RichMarkdownReviewNoteLayerProps = {
   onDeleteComment: (commentId: string) => void
   onSubmitEdit: (commentId: string, body: string) => Promise<boolean>
   onContentResize: () => void
-  onDelivered: (notes: readonly MarkdownReviewNote[]) => void
 }
 
 export function RichMarkdownReviewNoteLayer({
@@ -45,8 +44,7 @@ export function RichMarkdownReviewNoteLayer({
   onScrollSourceIntoView,
   onDeleteComment,
   onSubmitEdit,
-  onContentResize,
-  onDelivered
+  onContentResize
 }: RichMarkdownReviewNoteLayerProps): React.JSX.Element {
   return (
     <div
@@ -141,7 +139,6 @@ export function RichMarkdownReviewNoteLayer({
                   targetModeLabel="This note"
                   triggerClassName="rich-markdown-review-note-action"
                   disabledTooltip="Note already sent"
-                  onDelivered={onDelivered}
                 />
               </>
             }

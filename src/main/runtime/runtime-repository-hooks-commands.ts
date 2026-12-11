@@ -14,9 +14,12 @@ import { inspectSetupScriptImportCandidates } from '../../shared/setup-script-im
 import { joinWorktreeRelativePath } from './runtime-relative-paths'
 import { readCreateSourceSetupHooks } from '../create-source-setup-hooks'
 import { archiveCommandReview } from '../archive-hook-approval'
+import { withRememberedAutomationSetupHash } from '../setup-hook-approval'
+import type { PersistedTrustedQuirkyHooks } from '../../shared/quirky-yaml-hook-types'
 
 type RuntimeRepositoryHooksCommandsDeps = {
   resolveRepo: (selector: string) => Promise<Repo>
+  getTrustedHooks?: () => PersistedTrustedQuirkyHooks | undefined
 }
 
 export class RuntimeRepositoryHooksCommands {
@@ -62,13 +65,21 @@ export class RuntimeRepositoryHooksCommands {
     if (setupBaseRef !== undefined) {
       const source = await readCreateSourceSetupHooks(repo, setupBaseRef)
       if (source) {
-        return { status: 'ok' as const, ...source }
+        return withRememberedAutomationSetupHash(
+          { status: 'ok' as const, ...source },
+          repo,
+          this.deps.getTrustedHooks?.()
+        )
       }
     }
     const inspected = await inspectWorkspaceHooks(repo.path)
-    return isFolderRepo(repo) && inspected.hooks
-      ? { ...inspected, hooks: { scripts: inspected.hooks.scripts } }
-      : inspected
+    const result =
+      isFolderRepo(repo) && inspected.hooks
+        ? { ...inspected, hooks: { scripts: inspected.hooks.scripts } }
+        : inspected
+    return setupBaseRef !== undefined && result.status === 'ok'
+      ? withRememberedAutomationSetupHash(result, repo, this.deps.getTrustedHooks?.())
+      : result
   }
 
   async inspectRepoSetupScriptImports(repoSelector: string) {

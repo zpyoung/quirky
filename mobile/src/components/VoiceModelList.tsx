@@ -10,7 +10,7 @@ import {
   type MobileSpeechModel,
   type MobileSpeechSetup
 } from '../dictation/mobile-dictation-setup'
-import { translate } from '../i18n/mobile-i18n'
+import { useMobileTranslation } from '../i18n/use-mobile-translation'
 
 type Props = {
   setup: MobileSpeechSetup
@@ -54,6 +54,7 @@ export function VoiceModelList({
   onDelete
 }: Props): React.JSX.Element {
   useMobileColorScheme()
+  const t = useMobileTranslation()
   return (
     <View style={disabled ? styles.disabled : undefined} pointerEvents={disabled ? 'none' : 'auto'}>
       {setup.models.map((model, idx) => {
@@ -77,7 +78,7 @@ export function VoiceModelList({
                 <Text style={styles.modelMeta}>{modelMeta(model)}</Text>
               </View>
               {action === 'needs-api-key' ? (
-                <Text style={styles.modelStateText}>{cloudModelNeedsKey(translate)}</Text>
+                <Text style={styles.modelStateText}>{cloudModelNeedsKey(t)}</Text>
               ) : action === 'in-use' || action === 'use' ? (
                 <View style={styles.readyActions}>
                   {action === 'in-use' ? (

@@ -1,5 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import type { FolderWorkspace } from '../../../shared/folder-workspace-types'
+import {
+  applyDiffCommentChanges,
+  type DiffCommentChanges
+} from '../../../shared/diff-comment-changes'
 import type { PersistedState } from '../../../shared/persisted-state-types'
 import type { Repo } from '../../../shared/repo-types'
 import type { RepoHostTarget } from '../../../shared/repo-host-identity'
@@ -158,7 +162,7 @@ export class FolderWorkspacePersistenceOperations {
         | 'diffComments'
       >
     > &
-      WorkspaceAttachmentMutation
+      WorkspaceAttachmentMutation & { diffCommentChanges?: DiffCommentChanges }
   ): FolderWorkspace | null {
     const workspace = this.getFolderWorkspace(id)
     if (!workspace) {
@@ -294,7 +298,12 @@ export class FolderWorkspacePersistenceOperations {
     if (updates.lastTerminalUseAt !== undefined && Number.isFinite(updates.lastTerminalUseAt)) {
       workspace.lastTerminalUseAt = updates.lastTerminalUseAt
     }
-    if (updates.diffComments !== undefined) {
+    if (updates.diffCommentChanges) {
+      workspace.diffComments = applyDiffCommentChanges(
+        workspace.diffComments,
+        updates.diffCommentChanges
+      )
+    } else if (updates.diffComments !== undefined) {
       workspace.diffComments = updates.diffComments
     }
     workspace.updatedAt = Date.now()

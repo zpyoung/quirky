@@ -5,7 +5,7 @@ import type { useAppStore } from '@/store'
 import type { Repo } from '../../../../shared/repo-types'
 import { failProjectGroupCreate } from './worktree-list/rows/project-group-create-failure'
 import { getRepoExecutionHostId, toRuntimeExecutionHostId } from '../../../../shared/execution-host'
-import { findRepoForHost } from '@/store/slices/repo-host-identity'
+import { findRepoOnHost } from '@/store/slices/repo-host-identity'
 import { getRepoWorkspaceCreationTargetHint } from '@/lib/project-host-workspace-target'
 import { getComposerEligibleRepos } from '@/lib/new-workspace-composer-repo'
 import { isGitRepoKind } from '../../../../shared/repo-kind'
@@ -54,13 +54,14 @@ export function useWorktreeContextMenuCommands(args: {
   const { repos, projectHostSetups } = args.getState()
   const parentRepo =
     !args.isMultiContext && !args.folderWorkspaceId && !args.worktree.isArchived
-      ? findRepoForHost(repos, args.worktree.repoId, {
-          hostId:
-            args.worktree.hostId ??
+      ? findRepoOnHost(
+          repos,
+          args.worktree.repoId,
+          args.worktree.hostId ??
             (args.worktree.runtimeOwnerEnvironmentId
               ? toRuntimeExecutionHostId(args.worktree.runtimeOwnerEnvironmentId)
               : 'local')
-        })
+        )
       : null
   const canCreateChildWorktree =
     parentRepo !== null &&

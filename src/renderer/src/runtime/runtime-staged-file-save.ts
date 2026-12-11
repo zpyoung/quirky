@@ -1,8 +1,6 @@
 /**
- * A remote text save too large for one request: chunks go to a temp in the host's private staging
- * folder, and the commit writes the target in place under the host's disk precondition, as a
- * one-request save does. Pinned to one runtime connection, because the host ties a save to the
- * socket that began it.
+ * Large editor saves stage bytes privately on the owning host. The guarded commit is the
+ * only mutation of the destination, and every chunk uses the socket that began the save.
  */
 import {
   parseFileWriteResult,
@@ -10,6 +8,8 @@ import {
   type FileWriteResult
 } from '../../../shared/file-write-disk-precondition'
 import {
+  STAGED_BINARY_FILE_SAVE_METHODS,
+  STAGED_BINARY_FILE_SAVE_RUNTIME_CAPABILITY,
   STAGED_FILE_SAVE_CHUNK_BYTES,
   STAGED_FILE_SAVE_METHODS,
   STAGED_FILE_SAVE_RUNTIME_CAPABILITY
@@ -22,6 +22,10 @@ import {
   RuntimeConnectionChangedError
 } from './runtime-file-mutation-rpc'
 import { bytesToBase64 } from './runtime-paged-file-read'
+import type { RuntimeFileOperationArgs } from './runtime-file-client-types'
+import { getRelativePathInsideWorktree, withSshMutationExpectation } from './runtime-file-routing'
+import type { RuntimeClientTarget } from '../../../shared/runtime-client-target'
+import { toRuntimeWorktreeSelector } from './runtime-worktree-selector'
 
 const CHUNK_TIMEOUT_MS = 30_000
 const COMMIT_TIMEOUT_MS = 60_000
@@ -37,22 +41,83 @@ export async function writeRemoteFileStaged(
   tooLargeForHost: () => Error,
   beforeSend?: () => void
 ): Promise<FileWriteResult> {
-  const bytes = new TextEncoder().encode(content)
-  const pairingRevision = captureRuntimeEnvironmentRequestRevision(target.environmentId)
-  const connectionGeneration = getRuntimeEnvironmentConnectionGeneration(target.environmentId)
-  const { saveId } = await callRuntimeFileMutationWithCapabilities<{ saveId: string }>(
+  return writeFileStaged(
     target,
-    STAGED_FILE_SAVE_METHODS.begin,
-    async (capabilities) => {
-      // An older host keeps today's refusal: it can't take more than one request's worth.
-      if (!capabilities.includes(STAGED_FILE_SAVE_RUNTIME_CAPABILITY)) {
-        throw tooLargeForHost()
-      }
-      return { params: { ...params, totalBytes: bytes.length } }
+    params,
+    new TextEncoder().encode(content),
+    {
+      methods: STAGED_FILE_SAVE_METHODS,
+      capability: STAGED_FILE_SAVE_RUNTIME_CAPABILITY,
+      incompatible: tooLargeForHost,
+      guard: precondition ? { diskPrecondition: precondition } : {}
     },
-    15_000,
-    pairingRevision
+    beforeSend
   )
+}
+
+export async function writeRuntimeBinaryFileStaged(
+  context: RuntimeFileOperationArgs,
+  filePath: string,
+  bytes: Uint8Array,
+  expectedSha256: string,
+  beforeSend: () => void
+): Promise<FileWriteResult> {
+  const relativePath = getRelativePathInsideWorktree(context.worktreePath, filePath)
+  if (!relativePath || !context.worktreeId) {
+    throw new Error('This file has no writable workspace path.')
+  }
+  return writeFileStaged(
+    context.target,
+    withSshMutationExpectation(context, {
+      worktree: toRuntimeWorktreeSelector(context.worktreeId),
+      relativePath
+    }),
+    bytes,
+    {
+      methods: STAGED_BINARY_FILE_SAVE_METHODS,
+      capability: STAGED_BINARY_FILE_SAVE_RUNTIME_CAPABILITY,
+      incompatible: () => new Error('This file needs a newer Quirky host to save binary edits.'),
+      guard: { expectedSha256 }
+    },
+    beforeSend
+  )
+}
+
+async function writeFileStaged(
+  target: RuntimeClientTarget,
+  params: Record<string, unknown>,
+  bytes: Uint8Array,
+  plan: {
+    methods: { begin: string; commit: string }
+    capability: string
+    incompatible: () => Error
+    guard: Record<string, unknown>
+  },
+  beforeSend?: () => void
+): Promise<FileWriteResult> {
+  const environmentId = target.kind === 'environment' ? target.environmentId : undefined
+  const pairingRevision = environmentId
+    ? captureRuntimeEnvironmentRequestRevision(environmentId)
+    : undefined
+  const connectionGeneration = environmentId
+    ? getRuntimeEnvironmentConnectionGeneration(environmentId)
+    : undefined
+  const beginParams = { ...params, totalBytes: bytes.byteLength }
+  const { saveId } =
+    target.kind === 'local'
+      ? await callRuntimeRpc<{ saveId: string }>(target, plan.methods.begin, beginParams)
+      : await callRuntimeFileMutationWithCapabilities<{ saveId: string }>(
+          target,
+          plan.methods.begin,
+          async (capabilities) => {
+            if (!capabilities.includes(plan.capability)) {
+              throw plan.incompatible()
+            }
+            return { params: beginParams }
+          },
+          15_000,
+          pairingRevision
+        )
   const send = <TResult>(method: string, sendParams: unknown, timeoutMs = CHUNK_TIMEOUT_MS) =>
     callRuntimeRpc<TResult>(target, method, sendParams, {
       timeoutMs,
@@ -60,9 +125,13 @@ export async function writeRemoteFileStaged(
       beforeSend: () => {
         // Another socket can't continue this save: the host ties it to the one that began it.
         if (
-          getRuntimeEnvironmentConnectionGeneration(target.environmentId) !== connectionGeneration
+          environmentId &&
+          getRuntimeEnvironmentConnectionGeneration(environmentId) !== connectionGeneration
         ) {
           throw new RuntimeConnectionChangedError()
+        }
+        if (method === plan.methods.commit) {
+          beforeSend?.()
         }
       }
     })
@@ -75,14 +144,8 @@ export async function writeRemoteFileStaged(
         contentBase64: bytesToBase64(chunk)
       })
     }
-    // The target changes only at the commit, so that is "the last moment before sending".
-    beforeSend?.()
     return parseFileWriteResult(
-      await send(
-        STAGED_FILE_SAVE_METHODS.commit,
-        { saveId, ...(precondition ? { diskPrecondition: precondition } : {}) },
-        COMMIT_TIMEOUT_MS
-      )
+      await send(plan.methods.commit, { saveId, ...plan.guard }, COMMIT_TIMEOUT_MS)
     )
   } catch (error) {
     // Best effort: an idle save is dropped by the host anyway.

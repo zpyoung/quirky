@@ -382,6 +382,7 @@ describe('createGitHubSlice.refreshGitHubForWorktreeIfStale', () => {
     expect(mockApi.gh.issue).toHaveBeenCalledWith({
       repoPath,
       repoId: 'repo-1',
+      repoOwnerExecutionHostId: 'local',
       number: 123
     })
   })
