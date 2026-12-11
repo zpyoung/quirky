@@ -248,11 +248,25 @@ test(`${DOWNGRADE.ref} refuses the queued epoch; ${RECOVERY.ref} recovers the or
         items: ORIGINAL.map(({ role, text }) => ({ kind: 'message', role, text }))
       })
     })
-    expect(storedJournal(recoveryPath)).toEqual(upgradedJournal)
+    const recoveredJournal = storedJournal(recoveryPath)
+    const preservedRows = []
+    const appendedRows = []
+    for (const row of recoveredJournal.rows) {
+      if (row.epoch === cursor.epoch && row.seq === cursor.sequence + 1) {
+        appendedRows.push(JSON.parse(String(row.row_json)))
+      } else {
+        preservedRows.push(row)
+      }
+    }
+    expect({ ...recoveredJournal, rows: preservedRows }).toEqual(upgradedJournal)
+    // This release records that it reopened a waiting queue, on the copy only.
+    expect(appendedRows).toMatchObject([
+      { kind: 'tombstone', queueReopen: true, seq: cursor.sequence + 1, fence: LEASE.runtimeFence }
+    ])
     expect(readFileSync(path).equals(upgradedBytes)).toBe(true)
 
     const reopened = await journals.open({ identity: IDENTITY, stateDirectory: copy })
-    expect(reopened.cursor()).toEqual(cursor)
+    expect(reopened.cursor()).toEqual({ ...cursor, sequence: cursor.sequence + 1 })
     expect(reopened.queuedMessages.list()).toMatchObject([
       {
         messageId: 'held-v4-message',
