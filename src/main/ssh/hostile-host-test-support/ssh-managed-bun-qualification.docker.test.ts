@@ -1,12 +1,29 @@
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { join, posix } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { materializeQuirkydArtifact } from '../../quirkyd/quirkyd-artifact-materializer'
-import { readQuirkydActivationRecord } from '../../managed-server/activation/quirkyd-activation-record-store'
+import { withRolledBackVersion } from '../../managed-server/activation/quirkyd-activation-record'
+import {
+  quirkydActivationPath,
+  readQuirkydActivationRecord
+} from '../../managed-server/activation/quirkyd-activation-record-store'
+import { recoverInterruptedQuirkydActivation } from '../../managed-server/activation/quirkyd-activation-recovery'
+import { quirkydActivationTransactionPath } from '../../managed-server/activation/quirkyd-activation-transaction'
+import {
+  createQuirkydRollbackTransaction,
+  withQuirkydRollbackPhase,
+  withQuirkydRollbackRescue
+} from '../../managed-server/activation/quirkyd-activation-transaction-transitions'
 import { resolveQuirkydRemoteContext } from '../../managed-server/install/quirkyd-remote-context'
+import { decommissionRemoteQuirkyd } from '../../managed-server/install/quirkyd-remote-decommission'
 import { preflightInstalledQuirkyd } from '../../managed-server/install/quirkyd-remote-preflight'
+import {
+  readBoundedQuirkydRemoteRecord,
+  writeAtomicQuirkydRemoteRecord
+} from '../../managed-server/install/quirkyd-remote-record-file'
 import { rollbackQuirkyd } from '../../managed-server/install/quirkyd-remote-rollback'
+import { wakeStoppedManagedQuirkyd } from '../../managed-server/lifecycle/quirkyd-managed-wake'
 import { readLocalFullVersion } from '../../managed-server/install/remote-versioned-install'
 import { managedQuirkydSlot } from '../../managed-server/lifecycle/quirkyd-managed-runtime-context'
 import {
@@ -17,6 +34,7 @@ import { QUIRKYD_MANAGED_REMOTE_PORT } from '../../../shared/quirkyd-managed-run
 import { quotePosixShell } from '../../../shared/shell-argument-quoting'
 import { probeActiveQuirkydReadiness } from '../quirkyd-active-readiness'
 import { CURRENT_QUIRKYD_DAEMON_PROTOCOL } from '../quirkyd-daemon-protocol-crossing'
+import { readQuirkydGcTransactionPins } from '../quirkyd-gc-transaction-pins'
 import { computeLocalQuirkydBuildHash } from '../quirkyd-local-build-hash'
 import { quirkydSlotDir } from '../quirkyd-recovery-slot'
 import { deployQuirkyd } from '../quirkyd-remote-deploy'
@@ -46,7 +64,7 @@ function requiredInput(name: string): string {
 }
 
 it.runIf(process.env.QUIRKY_MANAGED_BUN_QUALIFICATION === '1')(
-  'keeps the pinned Node rollback usable after rejecting a mixed-version standalone Bun slot',
+  'refuses standalone Bun and unsupported lifecycle schemas, then rolls back pinned Node',
   async () => {
     const [cell, ...extra] = selectHostileHostCells(requiredInput('QUIRKY_SSH_HOSTILE_HOST_CELLS'))
     if (!cell || extra.length || !isLocalSshdCell(cell) || process.platform !== 'darwin') {
@@ -134,17 +152,81 @@ it.runIf(process.env.QUIRKY_MANAGED_BUN_QUALIFICATION === '1')(
           })
           const switched = await readQuirkydActivationRecord(slot)
           expect(switched).toMatchObject({ active: replacementVersion, previous: incumbentVersion })
-          await probe(replacement, replacementVersion)
+          const replacementReadiness = await probe(replacement, replacementVersion)
+          const rollbackOptions = {
+            ...slot,
+            record: switched,
+            census: EMPTY_CENSUS,
+            targetBuildHash: computeLocalQuirkydBuildHash(baseline),
+            targetDaemonProtocol: CURRENT_QUIRKYD_DAEMON_PROTOCOL
+          }
 
-          expect(
-            await rollbackQuirkyd({
-              ...slot,
-              record: switched,
-              census: EMPTY_CENSUS,
-              targetBuildHash: computeLocalQuirkydBuildHash(baseline),
-              targetDaemonProtocol: CURRENT_QUIRKYD_DAEMON_PROTOCOL
-            })
-          ).toMatchObject({ outcome: 'rolled-back', target: incumbentVersion })
+          const activationPath = quirkydActivationPath(slot.host, slot.remoteHome)
+          const journalPath = quirkydActivationTransactionPath(slot.host, slot.remoteHome)
+          const originalRecord = await readBoundedQuirkydRemoteRecord(
+            slot,
+            activationPath,
+            64 * 1024
+          )
+          if (originalRecord.state !== 'present') {
+            throw new Error('Node replacement left no activation record')
+          }
+          const gatedRecord = JSON.stringify({ ...switched, schemaVersion: 2 })
+          const recordRefusal = /activation record schemaVersion 2 is not 1/
+          // Fixture only: test already-shipped readers without ever launching the standalone slot.
+          await writeAtomicQuirkydRemoteRecord(slot, activationPath, gatedRecord)
+          await expect(resolveQuirkydRemoteContext(sshTarget, connection)).rejects.toThrow(
+            recordRefusal
+          )
+          await expect(wakeStoppedManagedQuirkyd(slot)).rejects.toThrow(recordRefusal)
+          await expect(deploy(baseline)).rejects.toThrow(recordRefusal)
+          await expect(decommissionRemoteQuirkyd(rollbackOptions)).rejects.toThrow(recordRefusal)
+          await expect(rollbackQuirkyd(rollbackOptions)).rejects.toThrow(recordRefusal)
+
+          const now = new Date()
+          const transaction = createQuirkydRollbackTransaction({
+            transactionId: randomUUID(),
+            incumbentVersion: replacementVersion,
+            targetVersion: incumbentVersion,
+            recordBefore: switched,
+            recordAfter: withRolledBackVersion(switched, now),
+            rescueDirName: 'fixture-rescue',
+            now
+          })
+          const restored = withQuirkydRollbackPhase(
+            withQuirkydRollbackRescue(transaction, 'captured', now),
+            'rollback-state-restored',
+            now
+          )
+          const gatedJournal = JSON.stringify({ ...restored, schemaVersion: 2 })
+          await hostExec(target, `mkdir -p ${quotePosixShell(posix.dirname(journalPath))}`)
+          await writeAtomicQuirkydRemoteRecord(slot, journalPath, gatedJournal)
+          await expect(recoverInterruptedQuirkydActivation(slot)).resolves.toMatchObject({
+            outcome: 'refused',
+            verdict: 'unverifiable',
+            reason: expect.stringMatching(/activation transaction: schemaVersion is invalid/)
+          })
+          await expect(readQuirkydGcTransactionPins(slot)).resolves.toEqual({ state: 'keep-all' })
+          await expect(
+            readBoundedQuirkydRemoteRecord(slot, journalPath, 64 * 1024)
+          ).resolves.toEqual({
+            state: 'present',
+            raw: gatedJournal
+          })
+          await expect(
+            readBoundedQuirkydRemoteRecord(slot, activationPath, 64 * 1024)
+          ).resolves.toEqual({ state: 'present', raw: gatedRecord })
+          expect((await probe(replacement, replacementVersion)).runtimeId).toBe(
+            replacementReadiness.runtimeId
+          )
+
+          await hostExec(target, `rm -f ${quotePosixShell(journalPath)}`)
+          await writeAtomicQuirkydRemoteRecord(slot, activationPath, originalRecord.raw)
+
+          expect(await rollbackQuirkyd(rollbackOptions)).toMatchObject({
+            outcome: 'rolled-back',
+            target: incumbentVersion
+          })
           expect(await readQuirkydActivationRecord(slot)).toMatchObject({
             active: incumbentVersion
           })
