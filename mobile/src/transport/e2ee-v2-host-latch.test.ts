@@ -15,6 +15,8 @@ import {
 
 const key = 'quirky:e2ee-v2-hosts'
 const markerKey = `${key}:fail-closed`
+const hostPin = 'ERERERERERERERERERERERERERERERERERERERERERE='
+const otherPin = 'IiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiI='
 
 type InventoryRows = [string, string | null][]
 
@@ -37,44 +39,44 @@ describe('E2EE v2 host latch', () => {
     async (stored) => {
       const { promise, resolve } = Promise.withResolvers<InventoryRows>()
       vi.mocked(AsyncStorage.multiGet).mockReturnValueOnce(promise)
-      const policy = createDirectE2EEFramingPolicy('host-key')
+      const policy = createDirectE2EEFramingPolicy(hostPin)
       policy.noteV2HelloRefused()
-      expect(getHostE2EEV2Requirement('host-key')).toBe('loading')
+      expect(getHostE2EEV2Requirement(hostPin)).toBe('loading')
       expect(policy.framingForNextDial()).toBe('v2')
       expect(policy.helloRefusalIsAuthFailure()).toBe(false)
 
       resolve(snapshot(stored))
       await hydrateE2EEV2HostLatch()
-      expect(getHostE2EEV2Requirement('host-key')).toBe('not-latched')
+      expect(getHostE2EEV2Requirement(hostPin)).toBe('not-latched')
       expect(policy.framingForNextDial()).toBe('legacy')
     }
   )
 
   it('unions a latch recorded before hydration with the saved pins', async () => {
-    vi.mocked(AsyncStorage.multiGet).mockResolvedValueOnce(snapshot('["existing"]'))
-    latchHostToE2EEV2('host-key')
-    expect(getHostE2EEV2Requirement('host-key')).toBe('v2-required')
+    vi.mocked(AsyncStorage.multiGet).mockResolvedValueOnce(snapshot(JSON.stringify([otherPin])))
+    latchHostToE2EEV2(hostPin)
+    expect(getHostE2EEV2Requirement(hostPin)).toBe('v2-required')
     await hydrateE2EEV2HostLatch()
-    expect(getHostE2EEV2Requirement('existing')).toBe('v2-required')
-    expect(AsyncStorage.setItem).toHaveBeenCalledWith(key, '["host-key","existing"]')
+    expect(getHostE2EEV2Requirement(otherPin)).toBe('v2-required')
+    expect(AsyncStorage.setItem).toHaveBeenCalledWith(key, JSON.stringify([hostPin, otherPin]))
   })
 
   it('stays v2-only after a read error, then takes a successful read for the exact pin', async () => {
     vi.mocked(AsyncStorage.multiGet)
       .mockRejectedValueOnce(new Error('transient read failure'))
-      .mockResolvedValueOnce(snapshot('["host-key"]'))
-    const policy = createDirectE2EEFramingPolicy('host-key')
+      .mockResolvedValueOnce(snapshot(JSON.stringify([hostPin])))
+    const policy = createDirectE2EEFramingPolicy(hostPin)
     await hydrateE2EEV2HostLatch()
-    expect(getHostE2EEV2Requirement('host-key')).toBe('read-error')
+    expect(getHostE2EEV2Requirement(hostPin)).toBe('read-error')
     policy.noteV2HelloRefused()
     expect(policy.framingForNextDial()).toBe('v2')
     expect(policy.helloRefusalIsAuthFailure()).toBe(false)
 
     await hydrateE2EEV2HostLatch()
-    expect(getHostE2EEV2Requirement('host-key')).toBe('v2-required')
+    expect(getHostE2EEV2Requirement(hostPin)).toBe('v2-required')
     expect(policy.framingForNextDial()).toBe('v2')
     expect(policy.helloRefusalIsAuthFailure()).toBe(true)
-    const other = createDirectE2EEFramingPolicy('another-host')
+    const other = createDirectE2EEFramingPolicy(otherPin)
     other.noteV2HelloRefused()
     expect(other.framingForNextDial()).toBe('legacy')
     expect(other.helloRefusalIsAuthFailure()).toBe(false)
@@ -84,37 +86,48 @@ describe('E2EE v2 host latch', () => {
     ['empty stored string', '', null],
     ['truncated JSON', '["host-key"', null],
     ['wrong shape', 'null', null],
-    ['legacy recovery marker', '[]', '["host-key"]'],
+    ['invalid pin in JSON', '["not-a-pairing-pin"]', null],
+    ['legacy recovery marker', '[]', JSON.stringify([hostPin])],
     ['malformed recovery marker', '[]', ''],
     ['lost inventory with recovery marker', null, '[]']
   ])('keeps %s quarantined without rewriting it', async (_name, stored, marker) => {
     vi.mocked(AsyncStorage.multiGet).mockResolvedValue(snapshot(stored, marker))
-    const policy = createDirectE2EEFramingPolicy('host-key')
+    const policy = createDirectE2EEFramingPolicy(hostPin)
     await hydrateE2EEV2HostLatch()
     policy.noteV2HelloRefused()
 
-    expect(getHostE2EEV2Requirement('host-key')).toBe('quarantined')
+    expect(getHostE2EEV2Requirement(hostPin)).toBe('quarantined')
     expect(policy.framingForNextDial()).toBe('v2')
     expect(policy.helloRefusalIsAuthFailure()).toBe(false)
     policy.noteV2Authenticated()
-    expect(getHostE2EEV2Requirement('host-key')).toBe('v2-required')
+    expect(getHostE2EEV2Requirement(hostPin)).toBe('v2-required')
     expect(AsyncStorage.setItem).not.toHaveBeenCalled()
 
     resetE2EEV2HostLatchForTests()
     await hydrateE2EEV2HostLatch()
-    expect(getHostE2EEV2Requirement('host-key')).toBe('quarantined')
+    expect(getHostE2EEV2Requirement(hostPin)).toBe('quarantined')
   })
 
   it('preserves a known v2 pin in a malformed inventory without attributing it to another host', async () => {
-    vi.mocked(AsyncStorage.multiGet).mockResolvedValueOnce(snapshot('["host-key",7]'))
+    vi.mocked(AsyncStorage.multiGet).mockResolvedValueOnce(snapshot(JSON.stringify([hostPin, 7])))
     await hydrateE2EEV2HostLatch()
-    const known = createDirectE2EEFramingPolicy('host-key')
-    const other = createDirectE2EEFramingPolicy('another-host')
+    const known = createDirectE2EEFramingPolicy(hostPin)
+    const other = createDirectE2EEFramingPolicy(otherPin)
     known.noteV2HelloRefused()
     other.noteV2HelloRefused()
     expect(known.helloRefusalIsAuthFailure()).toBe(true)
     expect(other.helloRefusalIsAuthFailure()).toBe(false)
     expect(known.framingForNextDial()).toBe('v2')
+    expect(other.framingForNextDial()).toBe('v2')
+    expect(AsyncStorage.setItem).not.toHaveBeenCalled()
+  })
+
+  it('does not treat an incomplete storage response as evidence that no marker exists', async () => {
+    vi.mocked(AsyncStorage.multiGet).mockResolvedValueOnce([[key, JSON.stringify([hostPin])]])
+    await hydrateE2EEV2HostLatch()
+    expect(getHostE2EEV2Requirement(hostPin)).toBe('v2-required')
+    const other = createDirectE2EEFramingPolicy(otherPin)
+    other.noteV2HelloRefused()
     expect(other.framingForNextDial()).toBe('v2')
     expect(AsyncStorage.setItem).not.toHaveBeenCalled()
   })

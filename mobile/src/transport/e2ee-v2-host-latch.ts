@@ -27,17 +27,10 @@ export function hydrateE2EEV2HostLatch(): Promise<void> {
 async function readInventory(): Promise<void> {
   // Why: native getItem can report a stored empty string as null.
   const [stored, recovery] = await AsyncStorage.multiGet([STORAGE_KEY, RECOVERY_KEY])
-  if (stored?.[0] !== STORAGE_KEY || recovery?.[0] !== RECOVERY_KEY) {
-    inventory = 'quarantined'
-    return
-  }
-  const hosts = parseHostKeys(stored[1])
-  for (const key of hosts.keys) {
-    latched.add(key)
-  }
+  const readable = stored?.[0] === STORAGE_KEY && readHostKeys(stored[1])
   // A previous recovery marker means the full inventory was lost. Its release
   // list cannot establish which pins had previously required v2.
-  if (hosts.unreadable || recovery[1] !== null) {
+  if (!readable || recovery?.[0] !== RECOVERY_KEY || recovery[1] !== null) {
     inventory = 'quarantined'
     return
   }
@@ -87,18 +80,37 @@ function persist(): void {
     })
 }
 
-function parseHostKeys(raw: string | null): { keys: string[]; unreadable: boolean } {
+function readHostKeys(raw: string | null): boolean {
   if (raw === null) {
-    return { keys: [], unreadable: false }
+    return true
+  }
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    return false
+  }
+  if (!Array.isArray(parsed)) {
+    return false
+  }
+  let readable = true
+  for (const key of parsed) {
+    if (isMobileHostKey(key)) {
+      latched.add(key)
+    } else {
+      readable = false
+    }
+  }
+  return readable
+}
+
+function isMobileHostKey(key: unknown): key is string {
+  if (!isE2EEV2HostKey(key)) {
+    return false
   }
   try {
-    const parsed: unknown = JSON.parse(raw)
-    if (Array.isArray(parsed)) {
-      const keys = parsed.filter(isE2EEV2HostKey)
-      return { keys, unreadable: keys.length !== parsed.length }
-    }
+    return atob(key).length === 32
   } catch {
-    return { keys: [], unreadable: true }
+    return false
   }
-  return { keys: [], unreadable: true }
 }

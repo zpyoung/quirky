@@ -177,6 +177,7 @@ jobs:
             pnpm-lock.yaml
             mobile/pnpm-lock.yaml
       - uses: ./.github/actions/install-mobile-dependencies
+        id: mobile-deps
       - name: Exercise scoped phone transport contracts
         working-directory: mobile
         run: >-
@@ -193,7 +194,6 @@ jobs:
             mobile/src/transport/e2ee-v2-host-latch.ts
             mobile/src/transport/e2ee-v2-host-latch.test.ts
             mobile/src/transport/direct-e2ee-framing-policy.ts
-            mobile/src/transport/legacy-direct-framing-test-policy.ts
             mobile/src/transport/rpc-client-socket-factory.ts
             mobile/src/transport/rpc-client-socket-session.ts
             mobile/src/transport/rpc-client-direct-e2ee-v2.test.ts
@@ -202,9 +202,14 @@ jobs:
           pnpm lint:files -- "${files[@]}"
           pnpm typecheck:files -- "${files[@]}"
       - name: Verify the unchanged mobile-web byte gate
+        id: mobile-bundle
+        if: ${{ !cancelled() && steps.mobile-deps.outcome == 'success' }}
         run: pnpm run build:mobile-web
       - run: pnpm exec playwright-core install chromium --only-shell
+        id: chromium
+        if: ${{ !cancelled() && steps.mobile-bundle.outcome == 'success' }}
       - name: Mount the synthetic current-host session
+        if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
         env:
           QUIRKY_MOBILE_WEB_APP_DEPS_REQUIRED: '1'
         run: >-
