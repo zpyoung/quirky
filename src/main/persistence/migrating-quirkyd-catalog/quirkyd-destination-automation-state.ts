@@ -6,6 +6,8 @@ import {
 } from '../../../shared/automations-types'
 import type { PersistedState } from '../../../shared/persisted-state-types'
 import { selectNewRows } from './quirkyd-catalog-row-identity'
+import type { QuirkydMigrationAutomation } from '../../../shared/quirkyd-migration/quirkyd-migration-manifest'
+import { quirkydScheduleLaunchPolicy } from './quirkyd-schedule-launch-policy'
 
 export type PreparedQuirkydMigrationAutomationState = {
   incomingAutomations: Automation[]
@@ -15,17 +17,34 @@ export type PreparedQuirkydMigrationAutomationState = {
 }
 
 export function prepareQuirkydMigrationAutomationState(
-  automations: readonly Automation[] | undefined,
+  automations: readonly QuirkydMigrationAutomation[] | undefined,
   runs: readonly AutomationRun[] | undefined,
   state: PersistedState
 ): PreparedQuirkydMigrationAutomationState {
-  const incomingAutomations = (automations ?? []).map((entry) => structuredClone(entry))
+  const incomingAutomations = (automations ?? []).map(({ scheduleLaunchPolicy, ...entry }) => {
+    if (
+      entry.enabled &&
+      (!scheduleLaunchPolicy ||
+        scheduleLaunchPolicy !== quirkydScheduleLaunchPolicy(entry, state.settings))
+    ) {
+      throw new Error(
+        'quirkyd_migration_schedule_launch_policy_changed:Pause this automation and review its launch settings on the destination before enabling it.'
+      )
+    }
+    return structuredClone(entry)
+  })
   const incomingRuns = (runs ?? []).map((entry) => structuredClone(entry))
   const newAutomations = selectNewRows(
     incomingAutomations,
     state.automations,
     dormantConflict('automation')
   )
+  if (
+    newAutomations.length !== incomingAutomations.length &&
+    incomingAutomations.some((row) => row.enabled && !newAutomations.includes(row))
+  ) {
+    throw new Error('quirkyd_migration_enabled_schedule_already_exists')
+  }
   const newRuns = selectNewRows(
     incomingRuns,
     state.automationRuns,

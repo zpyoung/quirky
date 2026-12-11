@@ -9,6 +9,7 @@ import type {
   QuirkydMigrationCatalogState,
   QuirkydMigrationManifest
 } from '../../shared/quirkyd-migration/quirkyd-migration-manifest'
+import { migrationCarriesEnabledSchedules } from '../../shared/quirkyd-migration/quirkyd-migration-manifest'
 import {
   parseQuirkydMigrationSnapshotChunkResult,
   type QuirkydMigrationSnapshotChunkRequest,
@@ -24,7 +25,10 @@ import {
 } from '../../shared/quirkyd-migration/quirkyd-migration-blob-transfer'
 import { parsePairingCode } from '../../shared/pairing'
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../shared/electron-remote-runtime-client-capabilities'
-import { QUIRKYD_MIGRATION_CATALOG_RUNTIME_CAPABILITY } from '../../shared/quirkyd-runtime-capabilities'
+import {
+  QUIRKYD_MIGRATION_CATALOG_RUNTIME_CAPABILITY,
+  QUIRKYD_MIGRATION_ENABLED_SCHEDULES_RUNTIME_CAPABILITY
+} from '../../shared/quirkyd-runtime-capabilities'
 import { sendRemoteRuntimeRequestWithStatusPreflight } from '../../shared/remote-runtime-client'
 import { assertQuirkydMigrationRequestFits } from './quirkyd-migration-manifest-export'
 import type { RuntimeRpcResponse } from '../../shared/runtime-rpc-envelope'
@@ -42,6 +46,8 @@ type QuirkydCatalogMigrationOperation = 'abort' | 'commit' | 'stage' | 'state'
  * the caller re-reads the catalog state before deciding anything.
  */
 export const QUIRKYD_MIGRATION_DESTINATION_UNSUPPORTED = 'quirkyd_migration_destination_unsupported'
+export const QUIRKYD_MIGRATION_ENABLED_SCHEDULES_UNSUPPORTED =
+  'quirkyd_migration_enabled_schedules_unsupported:Update Quirky on this host to move enabled automation schedules.'
 /** An older destination would strip automations' extra agent arguments, so the move is refused. */
 export const QUIRKYD_MIGRATION_DESTINATION_EXTRA_AGENT_ARGS_UNSUPPORTED =
   'quirkyd_migration_destination_extra_agent_args_unsupported:Update Quirky on this host to use extra arguments.'
@@ -249,6 +255,12 @@ async function request(
     requiredQuirkydMigrationSourceCapability(manifest.source),
     // A destination without the blob channel would strip the field and commit unchecked.
     (capabilities) => {
+      if (
+        migrationCarriesEnabledSchedules(manifest) &&
+        !capabilities.includes(QUIRKYD_MIGRATION_ENABLED_SCHEDULES_RUNTIME_CAPABILITY)
+      ) {
+        throw new Error(QUIRKYD_MIGRATION_ENABLED_SCHEDULES_UNSUPPORTED)
+      }
       if (
         carriesSetupApproval &&
         !capabilities.includes(AUTOMATION_SETUP_APPROVAL_RUNTIME_CAPABILITY)

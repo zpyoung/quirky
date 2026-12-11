@@ -6,6 +6,7 @@ import { DORMANT_AUTOMATION } from '../persistence-quirkyd-migration-catalog-fix
 import { encodePairingOffer, PAIRING_OFFER_VERSION } from '../../shared/pairing'
 import { AUTOMATION_EXTRA_AGENT_ARGS_RUNTIME_CAPABILITY } from '../../shared/protocol-version'
 import { AUTOMATION_SETUP_APPROVAL_RUNTIME_CAPABILITY } from '../../shared/automation-runtime-capabilities'
+import { QUIRKYD_MIGRATION_ENABLED_SCHEDULES_RUNTIME_CAPABILITY } from '../../shared/quirkyd-runtime-capabilities'
 import { NO_SHARED_SETUP_APPROVAL_HASH } from '../../shared/quirky-hook-setup-config'
 
 const sendRequest = vi.hoisted(() => vi.fn())
@@ -38,7 +39,11 @@ const {
   stageRemoteQuirkydMigrationCatalog
 } = await import('./quirkyd-migration-catalog-client')
 
-function manifest(extraAgentArgs?: string, approvedSetupHash?: string): QuirkydMigrationManifest {
+function manifest(
+  extraAgentArgs?: string,
+  approvedSetupHash?: string,
+  enabled = false
+): QuirkydMigrationManifest {
   const unsigned = {
     version: QUIRKYD_MIGRATION_MANIFEST_VERSION,
     migrationId: 'migration-1',
@@ -63,6 +68,7 @@ function manifest(extraAgentArgs?: string, approvedSetupHash?: string): QuirkydM
         automations: [
           {
             ...DORMANT_AUTOMATION,
+            ...(enabled ? { enabled, scheduleLaunchPolicy: 'terminal:default:stock:empty' } : {}),
             ...(extraAgentArgs ? { extraAgentArgs } : {}),
             ...(approvedSetupHash ? { setupDecision: 'run' as const, approvedSetupHash } : {})
           }
@@ -142,5 +148,23 @@ describe('quirkyd migration of automations with setup approvals', () => {
     }
     status.capabilities.push(AUTOMATION_SETUP_APPROVAL_RUNTIME_CAPABILITY)
     await expect(stageRemoteQuirkydMigrationCatalog(pairingCode, reviewed)).rejects.toThrow('sent')
+  })
+})
+
+describe('quirkyd migration of enabled schedules', () => {
+  it.each([
+    readRemoteQuirkydMigrationCatalogState,
+    stageRemoteQuirkydMigrationCatalog,
+    commitRemoteQuirkydMigrationCatalog,
+    abortRemoteQuirkydMigrationCatalog
+  ])('requires the enabled-schedule capability for %s', async (request) => {
+    const active = manifest(undefined, undefined, true)
+    await expect(request(pairingCode, active)).rejects.toThrow(
+      'quirkyd_migration_enabled_schedules_unsupported'
+    )
+    expect(sendRequest).not.toHaveBeenCalled()
+    status.capabilities.push(QUIRKYD_MIGRATION_ENABLED_SCHEDULES_RUNTIME_CAPABILITY)
+    sendRequest.mockResolvedValue({ ok: false, error: { code: 'fixture', message: 'sent' } })
+    await expect(request(pairingCode, active)).rejects.toThrow('sent')
   })
 })
