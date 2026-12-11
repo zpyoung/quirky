@@ -4,16 +4,13 @@ import {
   WORKSPACE_CLEANUP_GROUP_PANEL_ID
 } from './workspace-cleanup-group-cards'
 
-export type WorkspaceCleanupConfirmOpener =
-  | { kind: 'row' | 'retry'; identity: string }
-  | { kind: 'bulk' }
+export type WorkspaceCleanupConfirmOpener = { kind: 'row'; identity: string } | { kind: 'bulk' }
 
 function findOpener(opener: WorkspaceCleanupConfirmOpener): HTMLElement | null {
   if (opener.kind === 'bulk') {
     return document.querySelector<HTMLElement>('[data-workspace-cleanup-bulk-delete]')
   }
-  const attribute =
-    opener.kind === 'row' ? 'data-workspace-cleanup-remove' : 'data-workspace-cleanup-retry'
+  const attribute = 'data-workspace-cleanup-remove'
   for (const element of document.querySelectorAll<HTMLElement>(`[${attribute}]`)) {
     if (element.getAttribute(attribute) === opener.identity) {
       return element

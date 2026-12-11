@@ -27,6 +27,7 @@ on:
             workspace-create-retry,
             codex-history-reference-index,
             workspace-removal-identity,
+            workspace-bulk-commit-protection,
             workspace-volume-identity,
             workspace-folder-archive-receipt,
             workspace-phone-folder-archive,
@@ -250,7 +251,7 @@ jobs:
           src/main/codex/codex-history-reference-index.test.ts
 
   workspace-removal-identity:
-    if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'workspace-removal-identity'
+    if: github.event_name == 'workflow_dispatch' && (inputs.diagnostics == 'workspace-removal-identity' || inputs.diagnostics == 'workspace-bulk-commit-protection')
     runs-on: macos-15
     timeout-minutes: 15
     steps:
@@ -277,9 +278,62 @@ jobs:
           src/renderer/src/store/slices/workspace-cleanup-wrong-host-removal-guard.test.ts
           src/renderer/src/store/slices/workspace-cleanup-wrong-host-removal.test.ts
           src/main/runtime/rpc/public-method-coverage.test.ts
-          src/renderer/src/store/slices/workspace-cleanup-unverified-removal-consent.test.ts
+          src/renderer/src/store/slices/workspace-cleanup-removal-verification.test.ts
           src/renderer/src/components/workspace-cleanup/WorkspaceCleanupDialog.stale-while-revalidate.test.tsx
           src/main/workspace-cleanup-folder-group.test.ts
+      - name: Verify bulk cleanup selection and presentation
+        if: inputs.diagnostics == 'workspace-bulk-commit-protection'
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose
+          src/main/ipc/workspace-cleanup.test.ts
+          src/shared/workspace-cleanup-groups.test.ts
+          src/renderer/src/components/workspace-cleanup/use-workspace-cleanup-removal.agent-stop.test.tsx
+          src/renderer/src/components/workspace-cleanup/workspace-cleanup-confirm-stop-agents.test.tsx
+          src/renderer/src/components/workspace-cleanup/workspace-cleanup-candidate-labels.test.ts
+          src/renderer/src/components/workspace-cleanup/workspace-cleanup-candidate-row-data.test.ts
+          src/renderer/src/components/workspace-cleanup/workspace-cleanup-deletable-count.test.ts
+          src/renderer/src/components/workspace-cleanup/workspace-cleanup-facet-filter.test.ts
+          src/renderer/src/components/workspace-cleanup/workspace-cleanup-flat-list.test.tsx
+          src/renderer/src/components/workspace-cleanup/workspace-cleanup-removal-candidates.test.ts
+          src/renderer/src/components/workspace-cleanup/workspace-cleanup-run-reporter.test.ts
+          src/renderer/src/store/slices/workspace-cleanup-scan-progress.test.ts
+          src/renderer/src/store/slices/workspace-cleanup-enrichment-performance.test.ts
+      - name: Lint and typecheck bulk cleanup boundaries
+        if: ${{ !cancelled() && inputs.diagnostics == 'workspace-bulk-commit-protection' }}
+        env:
+          RAYON_NUM_THREADS: '2'
+          TSRS_FAST: '0'
+        run: |
+          files=(
+            src/main/ipc/workspace-cleanup-candidate.ts
+            src/main/ipc/workspace-cleanup-git-evidence.ts
+            src/main/ipc/workspace-cleanup-merge-evidence.ts
+            src/main/workspace-cleanup-removal-review.ts
+            src/main/runtime/runtime-workspace-cleanup-review.test.ts
+            src/shared/workspace-cleanup.ts
+            src/renderer/src/components/workspace-cleanup/WorkspaceCleanupDialog.tsx
+            src/renderer/src/components/workspace-cleanup/use-workspace-cleanup-agent-stop-gate.ts
+            src/renderer/src/components/workspace-cleanup/use-workspace-cleanup-removal.ts
+            src/renderer/src/components/workspace-cleanup/workspace-cleanup-candidate-row-data.ts
+            src/renderer/src/components/workspace-cleanup/workspace-cleanup-candidate-row.tsx
+            src/renderer/src/components/workspace-cleanup/workspace-cleanup-confirm-opener-focus.ts
+            src/renderer/src/components/workspace-cleanup/workspace-cleanup-confirm-step.tsx
+            src/renderer/src/components/workspace-cleanup/workspace-cleanup-confirm-stop-agents.tsx
+            src/renderer/src/components/workspace-cleanup/workspace-cleanup-deletable-count.ts
+            src/renderer/src/components/workspace-cleanup/workspace-cleanup-frozen-groups.ts
+            src/renderer/src/components/workspace-cleanup/workspace-cleanup-removal-candidates.ts
+            src/renderer/src/components/workspace-cleanup/workspace-cleanup-row-list.tsx
+            src/renderer/src/components/workspace-cleanup/workspace-cleanup-row-notice.ts
+            src/renderer/src/components/workspace-cleanup/workspace-cleanup-run-step.tsx
+            src/renderer/src/components/workspace-cleanup/workspace-cleanup-run-store.ts
+            src/renderer/src/store/slices/workspace-cleanup-preflight-failures.ts
+            src/renderer/src/store/slices/workspace-cleanup-removal-targets.ts
+            src/renderer/src/store/slices/workspace-cleanup-removal.ts
+            src/renderer/src/store/slices/workspace-cleanup.ts
+            tests/e2e/workspace-cleanup-unpushed-protection.spec.ts
+          )
+          node config/scripts/run-oxlint.mjs --threads=2 --no-ignore -- "${files[@]}"
+          node config/scripts/run-oxlint.mjs --threads=2 --no-ignore --type-check-only -- "${files[@]}"
       - name: Verify phone confirmation and older-client clean-only removal
         run: >-
           pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose
@@ -334,7 +388,7 @@ jobs:
           src/renderer/src/components/sidebar/use-sidebar-removal-review.ts
 
   workspace-sidebar-removal-ui:
-    if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'workspace-sidebar-removal-holds'
+    if: github.event_name == 'workflow_dispatch' && (inputs.diagnostics == 'workspace-sidebar-removal-holds' || inputs.diagnostics == 'workspace-bulk-commit-protection')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
@@ -365,17 +419,31 @@ jobs:
           native-runtime: electron
           node-version: ${{ steps.deps.outputs.node-version }}
       - name: Verify sidebar Delete and Force Delete in hidden Electron
+        if: inputs.diagnostics == 'workspace-sidebar-removal-holds'
         run: >-
           xvfb-run --auto-servernum bash .github/scripts/e2e-with-window-manager.sh
           env SKIP_BUILD=1 QUIRKY_E2E_FORWARD_APP_LOGS=1
           pnpm run test:e2e tests/e2e/worktree-delete-owner-hold.spec.ts
           tests/e2e/worktree-delete-dialog-layout.spec.ts --workers=1
+      - name: Verify bulk cleanup confirmation in hidden Electron
+        if: inputs.diagnostics == 'workspace-bulk-commit-protection'
+        run: >-
+          xvfb-run --auto-servernum bash .github/scripts/e2e-with-window-manager.sh
+          env SKIP_BUILD=1 QUIRKY_E2E_FORWARD_APP_LOGS=1
+          pnpm run test:e2e tests/e2e/workspace-cleanup-unpushed-protection.spec.ts --workers=1
       - uses: actions/upload-artifact@v7
-        if: always()
+        if: always() && inputs.diagnostics == 'workspace-sidebar-removal-holds'
         with:
           name: workspace-sidebar-removal-screenshots
           path: test-results/**/sidebar-removal-*.png
           if-no-files-found: ignore
+          retention-days: 7
+      - uses: actions/upload-artifact@v7
+        if: always() && inputs.diagnostics == 'workspace-bulk-commit-protection'
+        with:
+          name: workspace-cleanup-unpushed-screenshots
+          path: test-results/**/workspace-cleanup-*.png
+          if-no-files-found: error
           retention-days: 7
 
   workspace-composed-mobile-budget:

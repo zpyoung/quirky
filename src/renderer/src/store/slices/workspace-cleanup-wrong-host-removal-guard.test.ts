@@ -113,6 +113,7 @@ function makeHostCandidate(
       upstreamBehind: 0,
       checkedAt: NOW,
       removalReceipt: `receipt-${executionHostId}-${worktreeId}`,
+      unpushedCommitCount: 0,
       ...(force ? { dirtyFingerprint: `dirty-${executionHostId}-${worktreeId}` } : {})
     },
     fingerprint: `fingerprint-${executionHostId ?? 'unqualified'}${force ? '-force' : ''}`

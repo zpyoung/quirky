@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import type { WorkspaceCleanupCandidate } from '../../../../shared/workspace-cleanup'
+import {
+  getWorkspaceCleanupCommitProtection,
+  hasWorkspaceCleanupQueueBlocker,
+  type WorkspaceCleanupCandidate
+} from '../../../../shared/workspace-cleanup'
 import {
   getWorkspaceCleanupGroup,
   type WorkspaceCleanupGroup
@@ -24,6 +28,8 @@ function getDisplaySignature(candidate: WorkspaceCleanupCandidate): string {
     git.clean,
     git.dirtyFileCount ?? null,
     git.upstreamAhead,
+    git.unpushedCommitCount,
+    Boolean(git.removalReceipt),
     git.checkedAt === null,
     git.atRiskLocalFiles?.count ?? null,
     git.atRiskLocalFiles?.samplePaths ?? null
@@ -39,7 +45,7 @@ function isGroupSettled(
 ): boolean {
   return (
     candidate.git.checkedAt !== null ||
-    getWorkspaceCleanupGroup(candidate) === 'cannot-delete' ||
+    hasWorkspaceCleanupQueueBlocker(candidate) ||
     (gitChecksDone && !gitPendingWorktreeIds.has(candidate.worktreeId))
   )
 }
@@ -74,6 +80,16 @@ export function freezeWorkspaceCleanupGroups(
     if (admitted === undefined) {
       next ??= new Map(frozen)
       next.set(identity, { group: getWorkspaceCleanupGroup(candidate), batch, candidate })
+    } else if (
+      getWorkspaceCleanupCommitProtection(admitted.candidate) !==
+      getWorkspaceCleanupCommitProtection(candidate)
+    ) {
+      next ??= new Map(frozen)
+      next.set(identity, {
+        group: getWorkspaceCleanupGroup(candidate),
+        batch: admitted.batch,
+        candidate
+      })
     } else if (admitted.carried) {
       next ??= new Map(frozen)
       next.set(identity, { group: admitted.group, batch: admitted.batch, candidate })
@@ -98,7 +114,7 @@ function carrySelectedGroups(
 }
 
 /**
- * Group membership holds while the dialog is open, so a row never changes card under the pointer.
+ * Group membership holds while open unless new commit evidence changes whether cleanup can remove a row.
  * A row with no git answer yet is in no group; once known it joins the end of its group.
  * New scan results apply when the dialog opens or the user refreshes.
  */

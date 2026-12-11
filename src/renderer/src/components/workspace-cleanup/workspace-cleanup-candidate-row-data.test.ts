@@ -64,9 +64,10 @@ describe('workspace cleanup candidate row data', () => {
           reasons: ['archived'],
           git: {
             clean: true,
-            upstreamAhead: 2,
+            upstreamAhead: 0,
             upstreamBehind: 0,
-            checkedAt: 1
+            checkedAt: 1,
+            unpushedCommitCount: 2
           }
         })
       )
@@ -92,9 +93,10 @@ describe('workspace cleanup candidate row data', () => {
           blockers: ['unpushed-commits'],
           git: {
             clean: true,
-            upstreamAhead: 2,
+            upstreamAhead: 0,
             upstreamBehind: 0,
-            checkedAt: 1
+            checkedAt: 1,
+            unpushedCommitCount: 2
           }
         })
       )
@@ -106,9 +108,10 @@ describe('workspace cleanup candidate row data', () => {
           blockers: [],
           git: {
             clean: true,
-            upstreamAhead: 2,
+            upstreamAhead: 0,
             upstreamBehind: 0,
-            checkedAt: 1
+            checkedAt: 1,
+            unpushedCommitCount: 2
           }
         })
       )

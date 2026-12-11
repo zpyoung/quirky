@@ -189,22 +189,7 @@ describe('workspace cleanup removal of workspaces with a running agent', () => {
     await waitFor(() => expect(calls).toHaveLength(1))
   })
 
-  it('asks before "Delete anyway" stops a running agent', async () => {
-    const calls = installRemoval()
-    startAgent('b')
-    const { result } = renderHook(() => useWorkspaceCleanupRemoval({ onDeselect: () => {} }))
-
-    act(() => result.current.confirmUnverifiedRemoval(candidateFor('b')))
-    expect(result.current.agentStopRequest?.unverifiedCandidate?.displayName).toBe('b')
-    expect(calls).toEqual([])
-
-    act(() => result.current.confirmStopAgents())
-    await waitFor(() => expect(calls).toHaveLength(1))
-    expect(calls[0].options?.unverifiedRemovalConsent).toBeDefined()
-    expect(approvedBlockersById(calls)[worktreeId('b')]).toContain('live-agent')
-  })
-
-  it('drops an open stop step when the dialog is reopened mid-batch', async () => {
+  it('keeps a confirmed batch in flight when the dialog is reopened', () => {
     useAppStore.setState({
       scanWorkspaceCleanup: vi.fn(() => new Promise<never>(() => {})),
       hydrateWorkspaceCleanupFromCache: vi.fn(async () => false),
@@ -212,15 +197,11 @@ describe('workspace cleanup removal of workspaces with a running agent', () => {
       // The batch never settles, so it stays in flight across close and reopen.
       removeWorkspaceCleanupCandidates: vi.fn(() => new Promise<never>(() => {}))
     })
-    startAgent('b')
     const { result } = renderHook(() => useWorkspaceCleanupDialogLifecycle())
     act(() => useAppStore.getState().openModal('workspace-cleanup'))
     act(() => result.current.removal.openConfirmRemove([candidateFor('a')]))
     act(() => result.current.removal.confirmRemove())
     expect(result.current.removal.removalInFlight).toBe(true)
-
-    act(() => result.current.removal.confirmUnverifiedRemoval(candidateFor('b')))
-    expect(result.current.removal.agentStopRequest).not.toBeNull()
 
     act(() => useAppStore.getState().closeModal())
     act(() => useAppStore.getState().openModal('workspace-cleanup'))

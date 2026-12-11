@@ -195,23 +195,25 @@ async function resolveCommitOid(git: CleanupGit, ref: string): Promise<string | 
 }
 
 export async function readWorkspaceCleanupUnpushedCommitCount(
-  worktree: Worktree,
-  signal?: AbortSignal
+  worktreePath: string,
+  signal?: AbortSignal,
+  exactHead?: string
 ): Promise<number | null> {
   try {
     const result = await withWorkspaceCleanupTimeout(
       (timeoutSignal) =>
-        gitExecFileAsync(['rev-list', '--count', 'HEAD', '--not', '--remotes'], {
-          cwd: worktree.path,
-          env: offlineGitEnv(),
+        gitExecFileAsync(['rev-list', '--count', exactHead ?? 'HEAD', '--not', '--remotes'], {
+          cwd: worktreePath,
+          env: exactHead ? { ...offlineGitEnv(), GIT_NO_REPLACE_OBJECTS: '1' } : offlineGitEnv(),
           signal: timeoutSignal
         }),
       WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS,
       'Timed out checking unpushed commits.',
       signal
     )
-    const count = Number.parseInt(result.stdout.trim(), 10)
-    return Number.isFinite(count) ? count : null
+    const text = result.stdout.trim()
+    const count = Number(text)
+    return /^\d+$/.test(text) && Number.isSafeInteger(count) ? count : null
   } catch (error) {
     if (error instanceof WorkspaceCleanupScanCancelledError) {
       throw error

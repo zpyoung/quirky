@@ -202,7 +202,7 @@ Port blocks are allocated by the host that owns the worktree and handed to setup
 20. **SC-20: Cleanup footer**
     - **Given** old-experiment was archived 9 days ago with nothing unpushed, spike-auth has been idle 34 days and is clean, and release-notes was archived 10 days ago with 2 unpushed commits
     - **When** the sidebar renders
-    - **Then** ✓ the footer reads "2 worktrees can be deleted · Review"; ✓ Review opens today's Clean up workspaces dialog; ✓ reasons read as sentences ("Archived 9 days ago, nothing unpushed", "Idle 34 days, clean", "Has 2 unpushed commits"); ✓ release-notes is excluded from the footer count but can be selected in the dialog and requires explicit confirmation; ✓ with nothing to clean, the footer is hidden
+    - **Then** ✓ the footer reads "2 worktrees can be deleted · Review"; ✓ Review opens the cleanup dialog; ✓ release-notes is excluded from the footer count and cannot be selected for bulk deletion; ✓ bulk confirmation refuses a checkout whose owner now finds unpushed commits or cannot verify the checkout; ✓ with nothing to clean, the footer is hidden
 
 21. **SC-21: Port blocks**
     - **Given** a new worktree payments-v2 is created on the local Mac, and an existing worktree docs-refresh predates the update

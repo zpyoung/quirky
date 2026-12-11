@@ -4,6 +4,10 @@ import type { GitStatusResult } from '../shared/git-status-types'
 import { isFolderRepo } from '../shared/repo-kind'
 import type { Repo } from '../shared/repo-types'
 import { getStatus } from './git/status'
+import { isFullGitObjectId } from './git/commit-object-ref'
+import { offlineGitEnv } from './git/command-runner/git-process-env'
+import { gitExecFileAsync } from './git/runner'
+import { readWorkspaceCleanupUnpushedCommitCount } from './ipc/workspace-cleanup-merge-evidence'
 import {
   canProveUnchangedByStamp,
   readWorktreeRemovalDiffStamp
@@ -23,6 +27,7 @@ const reviewEpoch = randomBytes(32)
 
 export type WorkspaceCleanupRemovalEvidence = {
   status: GitStatusResult
+  unpushedCommitCount?: number | null
   dirtyFingerprint?: string
   removalReceipt?: string
 }
@@ -46,26 +51,42 @@ export async function readWorkspaceCleanupRemovalEvidence(
         signal,
         ...(sharedLinkPaths.length > 0 ? { sharedLinkPaths } : {})
       })
+      if (!issueReceipt || !status.head || !isFullGitObjectId(status.head) || status.readError) {
+        return { status }
+      }
+      const unpushedCommitCount = await readWorkspaceCleanupUnpushedCommitCount(
+        path,
+        signal,
+        status.head
+      )
+      const evidence = { status, unpushedCommitCount }
       if (
+        unpushedCommitCount !== 0 ||
         !checkout?.marker ||
         !checkout.gitdir ||
-        !status.head ||
-        status.readError ||
         !status.upstreamStatus ||
         status.didHitLimit
       ) {
-        return { status }
+        return evidence
       }
       const dirtyFingerprint = status.entries.length
         ? await fingerprintDirtyCheckout(path, status)
         : undefined
       if (status.entries.length && !dirtyFingerprint) {
-        return { status }
+        return evidence
       }
       try {
         await assertWorktreeCheckoutIdentity(path, checkout)
+        const { stdout } = await gitExecFileAsync(['rev-parse', '--verify', 'HEAD'], {
+          cwd: path,
+          env: offlineGitEnv(),
+          signal
+        })
+        if (stdout.trim() !== status.head) {
+          return { status, unpushedCommitCount: null }
+        }
       } catch {
-        return { status }
+        return { status, unpushedCommitCount: null }
       }
       const removalReceipt = createHmac('sha256', reviewEpoch)
         .update(
@@ -77,11 +98,12 @@ export async function readWorkspaceCleanupRemovalEvidence(
             checkout,
             status.head,
             status.branch,
+            unpushedCommitCount,
             dirtyFingerprint
           ])
         )
         .digest('hex')
-      return { status, dirtyFingerprint, removalReceipt }
+      return { ...evidence, dirtyFingerprint, removalReceipt }
     },
     WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS,
     'Timed out checking workspace removal evidence.',
@@ -131,13 +153,18 @@ export function workspaceCleanupReviewCurrent(
       )
       const owner = getRepo()
       if (
-        evidence?.removalReceipt === receipt &&
+        evidence &&
         isLocalGitRepo(owner) &&
         owner.id === repo.id &&
         owner.path === repo.path &&
         owner.addedAt === repo.addedAt
       ) {
-        return
+        if ((evidence.unpushedCommitCount ?? 0) > 0) {
+          throw new Error('This workspace has unpushed commits. Bulk cleanup left it in place.')
+        }
+        if (evidence.removalReceipt === receipt) {
+          return
+        }
       }
     }
     throw new Error('Workspace changed after confirmation. Refresh to review it before removing.')

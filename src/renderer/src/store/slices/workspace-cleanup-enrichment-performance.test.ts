@@ -470,7 +470,9 @@ describe('workspace cleanup enrichment performance', () => {
     const store = createCleanupTestStore(removeWorktree)
 
     await store.getState().scanWorkspaceCleanup()
-    const removal = store.getState().removeWorkspaceCleanupCandidates([candidate.worktreeId])
+    const removal = store.getState().removeWorkspaceCleanupCandidates([candidate.worktreeId], {
+      approvedCandidates: [candidate]
+    })
     store.setState({
       tabsByWorktree: {
         [candidate.worktreeId]: [

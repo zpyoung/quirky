@@ -15,9 +15,9 @@ export type WorkspaceCleanupRunRow = {
   identity: string
   candidate: WorkspaceCleanupCandidate
   status: WorkspaceCleanupRunRowStatus
-  /** Host-qualified failure with its action facts (e.g. canDeleteAnyway); set only while failed. */
+  /** Host-qualified failure; set only while failed. */
   failure: WorkspaceCleanupFailure | null
-  /** Bumped by each retry; settlements for an earlier attempt of this row are dropped. */
+  /** Identifies the attempt reported by status and late-settlement callbacks. */
   attempt: number
 }
 
@@ -44,11 +44,6 @@ export function getWorkspaceCleanupRunPhase(run: WorkspaceCleanupRun): 'running'
 type WorkspaceCleanupRunStore = {
   run: WorkspaceCleanupRun | null
   startRun: (candidates: readonly WorkspaceCleanupCandidate[]) => {
-    runId: number
-    attempts: WorkspaceCleanupRunAttempts
-  }
-  /** Puts one row back to deleting inside the current run, or starts a one-row run when none exists. */
-  beginRowRetry: (candidate: WorkspaceCleanupCandidate) => {
     runId: number
     attempts: WorkspaceCleanupRunAttempts
   }
@@ -155,7 +150,7 @@ const attemptsOf = (run: WorkspaceCleanupRun): WorkspaceCleanupRunAttempts =>
   new Map(run.rows.map((row) => [row.identity, row.attempt]))
 
 /** One in-memory delete run: the dialog step, the corner card and the Settings nav all read it. */
-export const useWorkspaceCleanupRunStore = create<WorkspaceCleanupRunStore>()((set, get) => ({
+export const useWorkspaceCleanupRunStore = create<WorkspaceCleanupRunStore>()((set) => ({
   run: null,
   startRun: (candidates) => {
     nextRunId += 1
@@ -165,27 +160,6 @@ export const useWorkspaceCleanupRunStore = create<WorkspaceCleanupRunStore>()((s
     }
     set({ run })
     return { runId: run.id, attempts: attemptsOf(run) }
-  },
-  beginRowRetry: (candidate) => {
-    const { run } = get()
-    const identity = getWorkspaceCleanupCandidateIdentity(candidate)
-    const existing = run?.rows.find((row) => row.identity === identity)
-    if (run === null || !existing) {
-      nextRunId += 1
-      const fresh = { id: nextRunId, rows: [createRow(candidate, 'deleting', 1)] }
-      set({ run: fresh })
-      return { runId: fresh.id, attempts: attemptsOf(fresh) }
-    }
-    const next = {
-      ...run,
-      rows: run.rows.map((row) =>
-        row === existing
-          ? { ...row, status: 'deleting' as const, failure: null, attempt: row.attempt + 1 }
-          : row
-      )
-    }
-    set({ run: next })
-    return { runId: next.id, attempts: new Map([[identity, existing.attempt + 1]]) }
   },
   markRowDeleting: (runId, attempts, identity) =>
     set((state) =>

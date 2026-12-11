@@ -10,7 +10,7 @@ const store = useWorkspaceCleanupRunStore.getState
 
 afterEach(() => store().dismissRun())
 
-it('keeps a retry active when the old batch settles same-ID rows on two hosts', () => {
+it('ignores settlement from a previous batch after a new reviewed batch starts', () => {
   const local = makeCandidate({ executionHostId: 'local' })
   const remote = makeCandidate({ executionHostId: 'ssh:builder' })
   const localIdentity = getWorkspaceCleanupCandidateIdentity(local)
@@ -18,24 +18,23 @@ it('keeps a retry active when the old batch settles same-ID rows on two hosts', 
     worktreeId: remote.worktreeId,
     executionHostId: remote.executionHostId,
     displayName: remote.displayName,
-    message: 'Could not check the remote checkout',
-    canDeleteAnyway: true
+    message: 'Could not check the remote checkout'
   }
   const initial = createWorkspaceCleanupRunReporter(store().startRun([remote, local]))
   initial.onRowFailed(remoteFailure)
-  const retry = createWorkspaceCleanupRunReporter(store().beginRowRetry(remote))
+  const retry = createWorkspaceCleanupRunReporter(store().startRun([remote]))
 
   initial.onResult({
     removedIds: [local.worktreeId],
     removedIdentities: [localIdentity],
     failures: [remoteFailure]
   })
-  expect(store().run?.rows.map(({ status }) => status)).toEqual(['deleting', 'deleted'])
+  expect(store().run?.rows.map(({ status }) => status)).toEqual(['waiting'])
 
   retry.onResult({
     removedIds: [remote.worktreeId],
     removedIdentities: [getWorkspaceCleanupCandidateIdentity(remote)],
     failures: []
   })
-  expect(store().run?.rows.map(({ status }) => status)).toEqual(['deleted', 'deleted'])
+  expect(store().run?.rows.map(({ status }) => status)).toEqual(['deleted'])
 })

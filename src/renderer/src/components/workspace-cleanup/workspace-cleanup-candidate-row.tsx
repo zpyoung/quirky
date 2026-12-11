@@ -30,7 +30,6 @@ import {
 } from './workspace-cleanup-host-label'
 import { getReviewTooltip } from './workspace-cleanup-row-labels'
 import type { WorkspaceCleanupFailure } from '@/store/slices/workspace-cleanup-removal'
-import { WorkspaceCleanupRetryButton } from './workspace-cleanup-retry-button'
 
 export type WorkspaceCleanupDeletionPhase = 'deleting' | 'queued'
 
@@ -58,7 +57,6 @@ type CandidateRowProps = {
   onRestore: (candidate: WorkspaceCleanupCandidate) => void
   onRemove: (candidate: WorkspaceCleanupCandidate) => void
   onForgetLocally?: (candidate: WorkspaceCleanupCandidate) => void
-  onDeleteAnyway?: (candidate: WorkspaceCleanupCandidate) => void
   onToggleExpanded: (identity: string) => void
   onToggleSelected: (identity: string) => void
   onView: (candidate: WorkspaceCleanupCandidate) => void
@@ -84,7 +82,6 @@ export const CandidateRow = React.memo(function CandidateRow({
   onRestore,
   onRemove,
   onForgetLocally,
-  onDeleteAnyway,
   onToggleExpanded,
   onToggleSelected,
   onView
@@ -288,9 +285,6 @@ export const CandidateRow = React.memo(function CandidateRow({
           {failure ? (
             <div className="mt-1 flex min-h-5 items-center gap-1.5 text-xs text-destructive">
               <span>{failure.message}</span>
-              {failure.canDeleteAnyway && onDeleteAnyway ? (
-                <WorkspaceCleanupRetryButton candidate={candidate} onConfirm={onDeleteAnyway} />
-              ) : null}
             </div>
           ) : null}
           {hasExpandableDetails ? (

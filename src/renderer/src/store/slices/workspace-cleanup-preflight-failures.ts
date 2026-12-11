@@ -1,8 +1,7 @@
 import type { ExecutionHostId } from '../../../../shared/execution-host'
 import type {
   WorkspaceCleanupCandidate,
-  WorkspaceCleanupScanError,
-  WorkspaceCleanupUnverifiedRemovalConsent
+  WorkspaceCleanupScanError
 } from '../../../../shared/workspace-cleanup'
 import { shouldForceWorkspaceCleanupRemoval } from '../../../../shared/workspace-cleanup'
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
@@ -62,18 +61,6 @@ export function getWorkspaceCleanupAgentStartedFailure(
   }
 }
 
-export function hasValidWorkspaceCleanupUnverifiedConsent(
-  candidateIdentity: string,
-  consent: WorkspaceCleanupUnverifiedRemovalConsent | undefined,
-  getConsentAttemptId: ((identity: string) => string | undefined) | undefined
-): boolean {
-  return Boolean(
-    consent &&
-    consent.identity === candidateIdentity &&
-    getConsentAttemptId?.(consent.identity) === consent.attemptId
-  )
-}
-
 export function getWorkspaceCleanupRepoScanFailure(
   target: PreflightFailureTarget,
   errors: readonly WorkspaceCleanupScanError[]
@@ -100,8 +87,7 @@ export function getWorkspaceCleanupRepoScanFailure(
       : translate(
           'auto.store.slices.workspace.cleanup.gitStatusUnavailableOlderPeer',
           "Quirky couldn't match this git-status failure to a host. Update the older connected peer, or delete the workspace from its host-specific sidebar or project list."
-        ),
-    canDeleteAnyway: true
+        )
   }
 }
 
@@ -116,8 +102,7 @@ export function getWorkspaceCleanupGitUnavailableFailure(
     message: translate(
       'auto.store.slices.workspace.cleanup.gitStatusUnavailable',
       "Quirky couldn't check this workspace's git status. Try again, or delete it from its host-specific sidebar or project list."
-    ),
-    canDeleteAnyway: true
+    )
   }
 }
 

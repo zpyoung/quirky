@@ -261,6 +261,16 @@ function WorkspaceCleanupDialogContent({
       ),
     [deletingIdentities, facetRows.allRows, removal.confirmCandidates, removal.confirming]
   )
+  const liveAgentStopRequest = useMemo(() => {
+    if (!removal.agentStopRequest) {
+      return null
+    }
+    const eligible = new Set(liveConfirmCandidates.map(getWorkspaceCleanupCandidateIdentity))
+    const candidates = removal.agentStopRequest.candidates.filter((candidate) =>
+      eligible.has(getWorkspaceCleanupCandidateIdentity(candidate))
+    )
+    return candidates.length > 0 ? { candidates } : null
+  }, [liveConfirmCandidates, removal.agentStopRequest])
   const handleRemoveRow = useCallback(
     (candidate: WorkspaceCleanupCandidate) => {
       if (removalInFlightRef.current) {
@@ -301,10 +311,9 @@ function WorkspaceCleanupDialogContent({
         showCloseButton={false}
         className="flex h-[min(820px,90vh)] w-[calc(100vw-3rem)] max-w-[calc(100vw-3rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[calc(100vw-3rem)] xl:w-[980px] xl:max-w-[980px]"
       >
-        {removal.agentStopRequest ? (
+        {liveAgentStopRequest ? (
           <WorkspaceCleanupConfirmStopAgents
-            request={removal.agentStopRequest}
-            activeGroup={activeGroup}
+            request={liveAgentStopRequest}
             onBack={removal.cancelStopAgents}
             onConfirm={() => removal.confirmStopAgents(liveConfirmCandidates)}
           />
@@ -312,13 +321,13 @@ function WorkspaceCleanupDialogContent({
           <WorkspaceCleanupRunStep
             run={run}
             now={facetNow}
-            onDeleteAnyway={removal.confirmUnverifiedRemoval}
             onClose={closeModal}
             onDone={() => dismissRun(run.id)}
           />
         ) : removal.confirming ? (
           <WorkspaceCleanupConfirmStep
             candidates={liveConfirmCandidates}
+            withheldCount={removal.confirmCandidates.length - liveConfirmCandidates.length}
             now={facetNow}
             onBack={() => {
               removal.backToList()
@@ -407,7 +416,6 @@ function WorkspaceCleanupDialogContent({
                   onRestore={restoreCandidate}
                   onRemove={handleRemoveRow}
                   onForgetLocally={openWorkspaceCleanupForgetLocally}
-                  onDeleteAnyway={removal.confirmUnverifiedRemoval}
                 />
               </div>
             </ScrollArea>

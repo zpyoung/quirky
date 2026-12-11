@@ -560,7 +560,9 @@ describe('workspace cleanup scan progress', () => {
 
     const pendingRefresh = store.getState().scanWorkspaceCleanup()
     const firstBroadScanId = scan.mock.calls[0]?.[0]?.scanId
-    await store.getState().removeWorkspaceCleanupCandidates([candidate.worktreeId])
+    await store.getState().removeWorkspaceCleanupCandidates([candidate.worktreeId], {
+      approvedCandidates: [candidate]
+    })
     const replacementRefresh = store.getState().scanWorkspaceCleanup()
 
     expect(scan).toHaveBeenCalledTimes(3)

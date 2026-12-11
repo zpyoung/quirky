@@ -39,7 +39,8 @@ export function makeCandidate(
       upstreamAhead: 0,
       upstreamBehind: 0,
       checkedAt: NOW,
-      removalReceipt: 'reviewed-checkout'
+      removalReceipt: 'reviewed-checkout',
+      unpushedCommitCount: 0
     },
     fingerprint: 'fingerprint-1',
     ...overrides

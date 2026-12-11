@@ -2,8 +2,7 @@ import type { AppState } from '../types'
 import type { ExecutionHostId } from '../../../../shared/execution-host'
 import type {
   WorkspaceCleanupCandidate,
-  WorkspaceCleanupDismissal,
-  WorkspaceCleanupUnverifiedRemovalConsent
+  WorkspaceCleanupDismissal
 } from '../../../../shared/workspace-cleanup'
 import { shouldForceWorkspaceCleanupRemoval } from '../../../../shared/workspace-cleanup'
 import {
@@ -25,7 +24,6 @@ export type WorkspaceCleanupFailure = {
   executionHostId?: ExecutionHostId
   displayName: string
   message: string
-  canDeleteAnyway?: boolean
   /** True while the removal call is still in flight after timing out. */
   provisional?: boolean
 }
@@ -38,8 +36,6 @@ export type WorkspaceCleanupRemoveResult = {
 export type WorkspaceCleanupRemoveOptions = {
   approvedCandidates?: readonly WorkspaceCleanupCandidate[]
   snapshotPruneBatchId?: string
-  unverifiedRemovalConsent?: WorkspaceCleanupUnverifiedRemovalConsent
-  getConsentAttemptId?: (identity: string) => string | undefined
 }
 
 export async function removeWorkspaceCleanupCandidates(
@@ -77,15 +73,12 @@ export async function removeWorkspaceCleanupCandidates(
     removableTargets,
     get,
     (candidates, state) =>
-      enrichWorkspaceCleanupCandidates(candidates, state, { applyDismissals: false }),
-    {
-      unverifiedRemovalConsent: options?.unverifiedRemovalConsent,
-      getConsentAttemptId: options?.getConsentAttemptId
-    }
+      enrichWorkspaceCleanupCandidates(candidates, state, { applyDismissals: false })
   )
   const targetsToRemove: {
     target: WorkspaceCleanupRemovalTarget
     candidate: WorkspaceCleanupCandidate
+    receipt: string
     sameIdSurvivingHostId?: ExecutionHostId
     ignoreWorkspaceCleanupScanSurvivors?: boolean
   }[] = []
@@ -98,6 +91,7 @@ export async function removeWorkspaceCleanupCandidates(
     targetsToRemove.push({
       target: preflight.target,
       candidate: preflight.candidate,
+      receipt: preflight.receipt,
       ...(preflight.sameIdSurvivingHostId
         ? { sameIdSurvivingHostId: preflight.sameIdSurvivingHostId }
         : {})
@@ -123,9 +117,13 @@ export async function removeWorkspaceCleanupCandidates(
 
   // Why: nested workspaces can belong to different repos; parent removal must
   // not race child cleanup hooks, PTY teardown, or metadata deletion.
-  for (const { target, candidate, sameIdSurvivingHostId, ignoreWorkspaceCleanupScanSurvivors } of [
-    ...targetsToRemove
-  ].sort((a, b) => b.candidate.path.length - a.candidate.path.length)) {
+  for (const {
+    target,
+    candidate,
+    receipt,
+    sameIdSurvivingHostId,
+    ignoreWorkspaceCleanupScanSurvivors
+  } of targetsToRemove.sort((a, b) => b.candidate.path.length - a.candidate.path.length)) {
     const result = await get().removeWorktree(
       // The resolved target names the host whose row the user confirmed; the
       // removal is routed there instead of to the active workspace's host.
@@ -134,9 +132,7 @@ export async function removeWorkspaceCleanupCandidates(
       // Why: cleanup reports outcomes in its own summary toasts; per-row
       // preserved-branch warnings would stack one toast per removed row.
       {
-        ...(target.approvedCandidate?.git.removalReceipt
-          ? { workspaceCleanupReceipt: target.approvedCandidate.git.removalReceipt }
-          : {}),
+        workspaceCleanupReceipt: receipt,
         suppressPreservedBranchToast: true,
         assertBeforeDispatch: () =>
           assertWorkspaceCleanupAgentStopApproved(get(), candidate, target.approvedCandidate),

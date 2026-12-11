@@ -224,7 +224,7 @@ export function getWorkspaceCleanupReasonSentence(
   candidate: Pick<WorkspaceCleanupCandidate, 'reasons' | 'blockers' | 'git' | 'lastActivityAt'>,
   now: number = Date.now()
 ): string | null {
-  const unpushed = candidate.git.upstreamAhead ?? 0
+  const unpushed = candidate.git.unpushedCommitCount ?? 0
   if (unpushed > 0) {
     return unpushed === 1
       ? translate(
@@ -270,7 +270,7 @@ export function getWorkspaceCleanupReasonSentence(
   }
   const days = Math.max(0, Math.floor((now - candidate.lastActivityAt) / DAY_MS))
   if (candidate.reasons.includes('archived')) {
-    if (candidate.git.upstreamAhead === 0) {
+    if (candidate.git.unpushedCommitCount === 0) {
       return days === 1
         ? translate(
             'auto.components.workspace.cleanup.reasonSentence.archivedNothingUnpushed_one',

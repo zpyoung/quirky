@@ -9674,7 +9674,6 @@
       "src/renderer/src/store/slices/workspace-cleanup-removal-preflight.test.ts": 466,
       "src/renderer/src/store/slices/workspace-cleanup-scan-progress-boundary.test.ts": 81,
       "src/renderer/src/store/slices/workspace-cleanup-scan-progress.test.ts": 1015,
-      "src/renderer/src/store/slices/workspace-cleanup-unverified-removal-consent.test.ts": 404,
       "src/renderer/src/store/slices/workspace-cleanup-wrong-host-removal-guard.test.ts": 1185,
       "src/renderer/src/store/slices/workspace-cleanup-wrong-host-removal.test.ts": 1336,
       "src/renderer/src/store/slices/workspace-document-title-refresh.test.ts": 1379,

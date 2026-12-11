@@ -1,4 +1,7 @@
-import type { WorkspaceCleanupCandidate } from '../../../../shared/workspace-cleanup'
+import {
+  canQueueWorkspaceCleanupCandidate,
+  type WorkspaceCleanupCandidate
+} from '../../../../shared/workspace-cleanup'
 import type { WorktreeDeleteState } from '@/store/slices/worktree-helpers'
 import { composeWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
 import { resolveWorkspaceCleanupRemovalHostId } from '../../../../shared/workspace-cleanup-host-identity'
@@ -10,11 +13,13 @@ export function filterWorkspaceCleanupRemovalCandidates(
   deleteStateByWorktreeId: Record<string, DeletionFlagState | undefined>
 ): WorkspaceCleanupCandidate[] {
   return candidates.filter(
-    (candidate) => !isWorkspaceCleanupRemovalBusy(candidate, deleteStateByWorktreeId)
+    (candidate) =>
+      canQueueWorkspaceCleanupCandidate(candidate) &&
+      !isWorkspaceCleanupRemovalBusy(candidate, deleteStateByWorktreeId)
   )
 }
 
-export function isWorkspaceCleanupRemovalBusy(
+function isWorkspaceCleanupRemovalBusy(
   candidate: WorkspaceCleanupCandidate,
   deleteStateByWorktreeId: Record<string, DeletionFlagState | undefined>
 ): boolean {

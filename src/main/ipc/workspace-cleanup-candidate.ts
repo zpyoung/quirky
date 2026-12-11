@@ -132,6 +132,9 @@ export async function buildWorkspaceCleanupCandidate(args: {
         : {}),
       ...(gitEvidence.dirtyFingerprint ? { dirtyFingerprint: gitEvidence.dirtyFingerprint } : {}),
       ...(gitEvidence.removalReceipt ? { removalReceipt: gitEvidence.removalReceipt } : {}),
+      ...(gitEvidence.unpushedCommitCount !== undefined
+        ? { unpushedCommitCount: gitEvidence.unpushedCommitCount }
+        : {}),
       ...(gitEvidence.prunableRegistrationHead
         ? { prunableRegistrationHead: gitEvidence.prunableRegistrationHead }
         : {}),

@@ -48,8 +48,7 @@ describe('WorkspaceCleanupConfirmStopAgents', () => {
     act(() =>
       root.render(
         <WorkspaceCleanupConfirmStopAgents
-          request={{ candidates, unverifiedCandidate: null }}
-          activeGroup="nothing-local"
+          request={{ candidates }}
           onBack={onBack}
           onConfirm={onConfirm}
         />
@@ -77,10 +76,8 @@ describe('WorkspaceCleanupConfirmStopAgents', () => {
       root.render(
         <WorkspaceCleanupConfirmStopAgents
           request={{
-            candidates: [makeFacetCandidate({ worktreeId: 'repo-1::/b', displayName: 'b' })],
-            unverifiedCandidate: null
+            candidates: [makeFacetCandidate({ worktreeId: 'repo-1::/b', displayName: 'b' })]
           }}
-          activeGroup="nothing-local"
           onBack={vi.fn()}
           onConfirm={vi.fn()}
         />

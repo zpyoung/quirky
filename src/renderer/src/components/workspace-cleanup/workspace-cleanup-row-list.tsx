@@ -42,7 +42,6 @@ export type WorkspaceCleanupRowListState = {
   onRestore: (candidate: WorkspaceCleanupCandidate) => void
   onRemove: (candidate: WorkspaceCleanupCandidate) => void
   onForgetLocally: (candidate: WorkspaceCleanupCandidate) => void
-  onDeleteAnyway: (candidate: WorkspaceCleanupCandidate) => void
 }
 
 export function WorkspaceCleanupRowList(props: WorkspaceCleanupRowListState): React.JSX.Element {
@@ -115,7 +114,6 @@ export function WorkspaceCleanupRowList(props: WorkspaceCleanupRowListState): Re
             onRestore={props.onRestore}
             onRemove={props.onRemove}
             onForgetLocally={props.onForgetLocally}
-            onDeleteAnyway={props.onDeleteAnyway}
           />
         )}
       />

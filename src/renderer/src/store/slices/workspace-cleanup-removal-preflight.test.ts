@@ -65,9 +65,12 @@ describe('workspace cleanup removal and protection', () => {
     } as Partial<AppState>)
 
     await expect(
-      store
-        .getState()
-        .removeWorkspaceCleanupCandidates(candidates.map((candidate) => candidate.worktreeId))
+      store.getState().removeWorkspaceCleanupCandidates(
+        candidates.map((candidate) => candidate.worktreeId),
+        {
+          approvedCandidates: candidates
+        }
+      )
     ).resolves.toEqual({
       removedIds: expect.arrayContaining(candidates.map((candidate) => candidate.worktreeId)),
       removedIdentities: expect.arrayContaining(
@@ -84,14 +87,13 @@ describe('workspace cleanup removal and protection', () => {
       'repo-a::/repo/parent',
       'repo-c::/other'
     ])
-    // No approvedCandidates here, so there is no confirmed row to qualify: the
-    // internal-caller compatibility path leaves the host unqualified.
     expect(removeWorktree).toHaveBeenCalledWith(
-      { id: 'repo-c::/other', executionHostId: null },
+      { id: 'repo-c::/other', executionHostId: 'local' },
       false,
       {
         assertBeforeDispatch: expect.any(Function),
-        suppressPreservedBranchToast: true
+        suppressPreservedBranchToast: true,
+        workspaceCleanupReceipt: 'reviewed-checkout'
       }
     )
     expect(store.getState().workspaceCleanupScan?.candidates).toEqual([])
@@ -120,7 +122,9 @@ describe('workspace cleanup removal and protection', () => {
     } as Partial<AppState>)
 
     await expect(
-      store.getState().removeWorkspaceCleanupCandidates([candidate.worktreeId])
+      store.getState().removeWorkspaceCleanupCandidates([candidate.worktreeId], {
+        approvedCandidates: [candidate]
+      })
     ).resolves.toEqual({
       removedIds: [candidate.worktreeId],
       removedIdentities: [getWorkspaceCleanupHostIdentity('local', candidate.worktreeId)],
@@ -134,17 +138,18 @@ describe('workspace cleanup removal and protection', () => {
       ]
     })
     expect(removeWorktree).toHaveBeenCalledWith(
-      { id: candidate.worktreeId, executionHostId: null },
+      { id: candidate.worktreeId, executionHostId: 'local' },
       false,
       {
         assertBeforeDispatch: expect.any(Function),
-        suppressPreservedBranchToast: true
+        suppressPreservedBranchToast: true,
+        workspaceCleanupReceipt: 'reviewed-checkout'
       }
     )
   })
 
   it('forwards the snapshot batch through each successful removal', async () => {
-    const candidate = makeCandidate({ executionHostId: 'ssh:ssh-1' })
+    const candidate = makeCandidate()
     installWorkspaceCleanupApi(
       vi.fn(async () => ({
         scannedAt: NOW,
@@ -156,15 +161,17 @@ describe('workspace cleanup removal and protection', () => {
     const store = createCleanupTestStore(removeWorktree)
 
     await store.getState().removeWorkspaceCleanupCandidates([candidate.worktreeId], {
+      approvedCandidates: [candidate],
       snapshotPruneBatchId: 'batch-1'
     })
 
     expect(removeWorktree).toHaveBeenCalledWith(
-      { id: candidate.worktreeId, executionHostId: null },
+      { id: candidate.worktreeId, executionHostId: 'local' },
       false,
       {
         assertBeforeDispatch: expect.any(Function),
         suppressPreservedBranchToast: true,
+        workspaceCleanupReceipt: 'reviewed-checkout',
         snapshotPruneBatchId: 'batch-1'
       }
     )
@@ -266,7 +273,9 @@ describe('workspace cleanup removal and protection', () => {
       }
     }
 
-    const removal = store.getState().removeWorkspaceCleanupCandidates([WORKTREE_ID])
+    const removal = store.getState().removeWorkspaceCleanupCandidates([WORKTREE_ID], {
+      approvedCandidates: [makeCandidate()]
+    })
     store.setState({ activeWorktreeId: WORKTREE_ID })
     resolveScan!({ scannedAt: NOW, candidates: [makeCandidate()], errors: [] })
 
@@ -275,10 +284,15 @@ describe('workspace cleanup removal and protection', () => {
       removedIdentities: [getWorkspaceCleanupHostIdentity('local', WORKTREE_ID)],
       failures: []
     })
-    expect(removeWorktree).toHaveBeenCalledWith({ id: WORKTREE_ID, executionHostId: null }, false, {
-      assertBeforeDispatch: expect.any(Function),
-      suppressPreservedBranchToast: true
-    })
+    expect(removeWorktree).toHaveBeenCalledWith(
+      { id: WORKTREE_ID, executionHostId: 'local' },
+      false,
+      {
+        assertBeforeDispatch: expect.any(Function),
+        suppressPreservedBranchToast: true,
+        workspaceCleanupReceipt: 'reviewed-checkout'
+      }
+    )
   })
 
   it('defers git checks for locally active workspaces on initial scans', async () => {
@@ -378,17 +392,24 @@ describe('workspace cleanup removal and protection', () => {
       ptyIdsByTabId: { 'tab-1': ['pty-1'] }
     } as Partial<AppState>)
 
-    await expect(store.getState().removeWorkspaceCleanupCandidates([WORKTREE_ID])).resolves.toEqual(
+    await expect(
+      store.getState().removeWorkspaceCleanupCandidates([WORKTREE_ID], {
+        approvedCandidates: [makeCandidate({ reasons: [] })]
+      })
+    ).resolves.toEqual({
+      removedIds: [WORKTREE_ID],
+      removedIdentities: [getWorkspaceCleanupHostIdentity('local', WORKTREE_ID)],
+      failures: []
+    })
+    expect(removeWorktree).toHaveBeenCalledWith(
+      { id: WORKTREE_ID, executionHostId: 'local' },
+      false,
       {
-        removedIds: [WORKTREE_ID],
-        removedIdentities: [getWorkspaceCleanupHostIdentity('local', WORKTREE_ID)],
-        failures: []
+        assertBeforeDispatch: expect.any(Function),
+        suppressPreservedBranchToast: true,
+        workspaceCleanupReceipt: 'reviewed-checkout'
       }
     )
-    expect(removeWorktree).toHaveBeenCalledWith({ id: WORKTREE_ID, executionHostId: null }, false, {
-      assertBeforeDispatch: expect.any(Function),
-      suppressPreservedBranchToast: true
-    })
   })
 
   it('fails a queued removal that now needs a force the user never approved', async () => {
@@ -443,6 +464,7 @@ describe('workspace cleanup removal and protection', () => {
         upstreamBehind: 0,
         checkedAt: NOW,
         removalReceipt: 'reviewed-checkout',
+        unpushedCommitCount: 0,
         dirtyFingerprint: 'reviewed-file-state'
       }
     })
@@ -539,23 +561,13 @@ describe('workspace cleanup removal and protection', () => {
     }
   )
 
-  it('fails a removal that reveals concrete git risk after an unverified force approval', async () => {
-    const approvedCandidate = makeCandidate({
-      executionHostId: 'local',
-      tier: 'review',
-      blockers: ['git-status-error'],
-      git: {
-        clean: null,
-        upstreamAhead: null,
-        upstreamBehind: null,
-        checkedAt: null
-      }
-    })
+  it('refuses an unpushed commit found by the owner after a verified review', async () => {
+    const approvedCandidate = makeCandidate()
     const nowRevealsUnpushed = makeCandidate({
       executionHostId: 'local',
       tier: 'review',
       blockers: ['unpushed-commits'],
-      git: { clean: true, upstreamAhead: 3, upstreamBehind: 0, checkedAt: NOW }
+      git: { ...approvedCandidate.git, removalReceipt: undefined, unpushedCommitCount: 1 }
     })
     const scan = vi.fn().mockResolvedValue({
       scannedAt: NOW,
@@ -578,7 +590,7 @@ describe('workspace cleanup removal and protection', () => {
           worktreeId: WORKTREE_ID,
           executionHostId: 'local',
           displayName: 'old-workspace',
-          message: 'Workspace changed after confirmation. Refresh to review it before removing.'
+          message: 'This workspace has unpushed commits. Bulk cleanup left it in place.'
         }
       ]
     })

@@ -554,8 +554,7 @@ describe('query pipeline', () => {
       'repo-1::/active',
       'repo-1::/agent',
       'repo-1::/dirty',
-      'repo-1::/pinned',
-      'repo-1::/unknown'
+      'repo-1::/pinned'
     ])
     expect(canQueueWorkspaceCleanupCandidate(candidates[3])).toBe(true)
     expect(canQueueWorkspaceCleanupCandidate(candidates[4])).toBe(true)

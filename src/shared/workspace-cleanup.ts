@@ -116,6 +116,8 @@ export type WorkspaceCleanupCandidate = {
     dirtyFingerprint?: string
     /** Owner-issued proof of the reviewed checkout and its Git state. */
     removalReceipt?: string
+    /** Exact HEAD commits absent from the owner's remote-tracking refs; null if unreadable, absent on older owners. */
+    unpushedCommitCount?: number | null
     /** Internal runner evidence; permits only dropping a matching, still-missing registration. */
     prunableRegistrationHead?: string
     /** Absent when Git was not read or the base ref could not be resolved. */
@@ -171,14 +173,6 @@ export type WorkspaceCleanupScanProgress = WorkspaceCleanupScanResult & {
   candidateMode?: 'append' | 'snapshot'
 }
 
-/** One-shot consent to remove a workspace whose git status could not be read. */
-export type WorkspaceCleanupUnverifiedRemovalConsent = {
-  /** Host-qualified candidate identity, never a bare worktree id. */
-  identity: string
-  /** Minted for one removal call and released when that call settles. */
-  attemptId: string
-}
-
 export type WorkspaceCleanupDismissArgs = {
   dismissals: WorkspaceCleanupDismissal[]
   /** Removed worktrees' persisted dismissals are dead weight; prune them. */
@@ -224,10 +218,35 @@ export const WORKSPACE_CLEANUP_FORCE_REMOVE_BLOCKERS: ReadonlySet<WorkspaceClean
 export const WORKSPACE_CLEANUP_BULK_SELECT_EXCLUSIONS: ReadonlySet<WorkspaceCleanupBlocker> =
   new Set(['dismissed'])
 
-export function canQueueWorkspaceCleanupCandidate(
+export function hasWorkspaceCleanupQueueBlocker(
   candidate: Pick<WorkspaceCleanupCandidate, 'blockers'>
 ): boolean {
-  return !candidate.blockers.some((blocker) => WORKSPACE_CLEANUP_QUEUE_BLOCKERS.has(blocker))
+  return candidate.blockers.some((blocker) => WORKSPACE_CLEANUP_QUEUE_BLOCKERS.has(blocker))
+}
+
+export function getWorkspaceCleanupCommitProtection(
+  candidate: Pick<WorkspaceCleanupCandidate, 'blockers' | 'git'>
+): 'unpushed' | 'unverified' | null {
+  const { unpushedCommitCount, removalReceipt } = candidate.git
+  if (unpushedCommitCount != null && unpushedCommitCount > 0) {
+    return 'unpushed'
+  }
+  return unpushedCommitCount === 0 &&
+    removalReceipt &&
+    !candidate.blockers.includes('git-status-error') &&
+    !candidate.blockers.includes('unpushed-commits') &&
+    !candidate.blockers.includes('unknown-base')
+    ? null
+    : 'unverified'
+}
+
+export function canQueueWorkspaceCleanupCandidate(
+  candidate: Pick<WorkspaceCleanupCandidate, 'blockers' | 'git'>
+): boolean {
+  return (
+    !hasWorkspaceCleanupQueueBlocker(candidate) &&
+    getWorkspaceCleanupCommitProtection(candidate) === null
+  )
 }
 
 export function shouldForceWorkspaceCleanupRemoval(

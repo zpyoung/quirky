@@ -6,12 +6,10 @@ import { Progress } from '@/components/ui/progress'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { cn } from '@/lib/utils'
 import { translate } from '@/i18n/i18n'
-import type { WorkspaceCleanupCandidate } from '../../../../shared/workspace-cleanup'
 import { getWorkspaceCleanupGroup } from '../../../../shared/workspace-cleanup-groups'
 import { WorkspaceCleanupDialogHeader } from './workspace-cleanup-dialog-header'
 import { formatWorkspaceCleanupRelativeTime } from './workspace-cleanup-relative-time'
 import { WorkspaceCleanupCandidateList } from './workspace-cleanup-candidate-list'
-import { WorkspaceCleanupRetryButton } from './workspace-cleanup-retry-button'
 import { WorkspaceCleanupRunRowLabel } from './workspace-cleanup-run-row-label'
 import { WorkspaceCleanupRunOutcomeIcon } from './workspace-cleanup-run-outcome-icon'
 import { getWorkspaceCleanupRunFinishedTitle } from './workspace-cleanup-run-view'
@@ -38,13 +36,11 @@ export function orderWorkspaceCleanupRunRows(
 export function WorkspaceCleanupRunStep({
   run,
   now,
-  onDeleteAnyway,
   onClose,
   onDone
 }: {
   run: WorkspaceCleanupRun
   now: number
-  onDeleteAnyway: (candidate: WorkspaceCleanupCandidate) => void
   /** Runs it in the background while deleting; just closes once finished. */
   onClose: () => void
   onDone: () => void
@@ -125,14 +121,7 @@ export function WorkspaceCleanupRunStep({
           rows={items}
           getRowKey={(item) => item.row.identity}
           scrollElement={scrollElement}
-          renderRow={(item) => (
-            <RunRow
-              key={item.row.identity}
-              row={item.row}
-              now={now}
-              onDeleteAnyway={onDeleteAnyway}
-            />
-          )}
+          renderRow={(item) => <RunRow key={item.row.identity} row={item.row} now={now} />}
         />
       </ScrollArea>
       <DialogFooter variant="bar" className="flex-row justify-end">
@@ -192,12 +181,10 @@ function RunRowStatus({
 
 const RunRow = memo(function RunRow({
   row,
-  now,
-  onDeleteAnyway
+  now
 }: {
   row: WorkspaceCleanupRunRow
   now: number
-  onDeleteAnyway: (candidate: WorkspaceCleanupCandidate) => void
 }): React.JSX.Element {
   const { failure } = row
   // A timed-out delete reads as still deleting until its real outcome arrives.
@@ -212,9 +199,6 @@ const RunRow = memo(function RunRow({
             <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-destructive">
               {failure?.message ? (
                 <span className="min-w-0 break-words">{failure.message}</span>
-              ) : null}
-              {failure?.canDeleteAnyway ? (
-                <WorkspaceCleanupRetryButton candidate={row.candidate} onConfirm={onDeleteAnyway} />
               ) : null}
             </div>
           ) : undefined

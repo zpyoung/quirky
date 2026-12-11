@@ -521,6 +521,44 @@ describe('WorkspaceCleanupDialog stale-while-revalidate', () => {
     expect(rowCheckbox('agent')?.getAttribute('aria-checked')).toBe('false')
   })
 
+  it('withholds a reviewed row that streams in with unpushed commits', async () => {
+    const fleet = cachedFleet()
+    const rig = installApi(fleet)
+    const removeWorktree = vi.fn()
+    holders.store.setState({ removeWorktree })
+    await renderDialog()
+    await openDialog()
+    await act(async () => rowCheckbox('alpha')?.click())
+    const deleteButton = [...(container?.querySelectorAll('button') ?? [])].find(
+      ({ textContent }) => textContent === 'Delete 1 workspace'
+    )
+    expect(deleteButton?.disabled).toBe(false)
+    await act(async () => deleteButton?.click())
+
+    const [reviewed, other] = fleet.candidates
+    const unpushed = {
+      ...reviewed,
+      blockers: ['unpushed-commits' as const],
+      git: { ...reviewed.git, unpushedCommitCount: 1, removalReceipt: undefined }
+    }
+    await act(async () => {
+      rig.resolvers.at(-1)?.({
+        scannedAt: NOW + 1,
+        candidates: [unpushed, other],
+        errors: []
+      })
+    })
+
+    expect(container?.textContent).toContain(
+      'Some workspaces are no longer eligible. Bulk cleanup will leave them in place.'
+    )
+    const confirm = [...(container?.querySelectorAll('button') ?? [])].find(
+      ({ textContent }) => textContent === 'Delete permanently'
+    )
+    expect(confirm?.disabled).toBe(true)
+    expect(removeWorktree).not.toHaveBeenCalled()
+  })
+
   it('does not silently approve a new checkout streamed into an open delete review', async () => {
     const fleet = cachedFleet()
     const rig = installApi(fleet)

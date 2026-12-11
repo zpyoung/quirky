@@ -1,11 +1,12 @@
 import { translate } from '@/i18n/i18n'
-import type { WorkspaceCleanupCandidate } from '../../../../shared/workspace-cleanup'
+import {
+  getWorkspaceCleanupCommitProtection,
+  type WorkspaceCleanupCandidate
+} from '../../../../shared/workspace-cleanup'
 import type { WorkspaceCleanupGroup } from '../../../../shared/workspace-cleanup-groups'
 import {
-  formatUnpushedCommitCount,
   formatWorkspaceCleanupIgnoredFilesLabel,
-  getUncommittedChangesLabel,
-  getUnpushedCommitsLabel
+  getUncommittedChangesLabel
 } from './workspace-cleanup-candidate-labels'
 import { getWorkspaceCleanupCandidateHostLabel } from './workspace-cleanup-host-label'
 
@@ -41,10 +42,21 @@ function getCannotDeleteText(candidate: WorkspaceCleanupCandidate): string {
       "Can't delete while held by the avatar."
     )
   }
-  return translate(
-    'components.workspace.cleanup.row.mainCheckout',
-    "Can't delete the project's main checkout."
-  )
+  if (candidate.blockers.includes('main-worktree')) {
+    return translate(
+      'components.workspace.cleanup.row.mainCheckout',
+      "Can't delete the project's main checkout."
+    )
+  }
+  return getWorkspaceCleanupCommitProtection(candidate) === 'unpushed'
+    ? translate(
+        'components.workspace.cleanup.row.protectedUnpushedCommits',
+        "Has unpushed commits. Bulk cleanup won't delete this workspace."
+      )
+    : translate(
+        'components.workspace.cleanup.row.unverifiedCommitProtection',
+        "Couldn't verify this checkout and its commits with the owning host. Refresh or update that host to review it."
+      )
 }
 
 function getLocalFileParts(candidate: WorkspaceCleanupCandidate): string[] {
@@ -71,13 +83,6 @@ function getLocalFileParts(candidate: WorkspaceCleanupCandidate): string[] {
   }
   if (blockers.includes('ignored-files')) {
     parts.push(formatWorkspaceCleanupIgnoredFilesLabel(git.atRiskLocalFiles))
-  }
-  if (blockers.includes('unpushed-commits')) {
-    parts.push(
-      git.upstreamAhead && git.upstreamAhead > 0
-        ? formatUnpushedCommitCount(git.upstreamAhead)
-        : getUnpushedCommitsLabel()
-    )
   }
   if (gitUnreadable) {
     parts.push(

@@ -12,7 +12,9 @@ function makeCandidate(
       dirtyFileCount: 0,
       upstreamAhead: 0,
       upstreamBehind: 0,
-      checkedAt: 1
+      checkedAt: 1,
+      removalReceipt: 'reviewed-checkout',
+      unpushedCommitCount: 0
     },
     ...overrides
   }
@@ -41,7 +43,7 @@ describe('getWorkspaceCleanupGroup', () => {
     )
   })
 
-  it('classifies dirty, unpushed, ignored-files, or unverified rows as local-files', () => {
+  it('only offers dirty or ignored-file rows for review when their commits are verified', () => {
     expect(
       getWorkspaceCleanupGroup(
         makeCandidate({
@@ -51,7 +53,9 @@ describe('getWorkspaceCleanupGroup', () => {
             dirtyFileCount: 2,
             upstreamAhead: 0,
             upstreamBehind: 0,
-            checkedAt: 1
+            checkedAt: 1,
+            removalReceipt: 'reviewed-checkout',
+            unpushedCommitCount: 0
           }
         })
       )
@@ -66,6 +70,6 @@ describe('getWorkspaceCleanupGroup', () => {
           git: { clean: null, upstreamAhead: null, upstreamBehind: null, checkedAt: null }
         })
       )
-    ).toBe('local-files')
+    ).toBe('cannot-delete')
   })
 })

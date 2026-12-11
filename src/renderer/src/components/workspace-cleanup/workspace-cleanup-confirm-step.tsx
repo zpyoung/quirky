@@ -33,12 +33,14 @@ export function splitWorkspaceCleanupConfirmSections(
 
 export function WorkspaceCleanupConfirmStep({
   candidates,
+  withheldCount,
   now,
   onBack,
   onClose,
   onConfirm
 }: {
   candidates: readonly WorkspaceCleanupCandidate[]
+  withheldCount: number
   /** The dialog's "as of" clock; keeps "d ago" consistent with the list step. */
   now: number
   onBack: () => void
@@ -61,6 +63,14 @@ export function WorkspaceCleanupConfirmStep({
         )}
         onClose={onClose}
       />
+      {withheldCount > 0 ? (
+        <p role="status" className="border-b border-border px-4 py-3 text-sm text-muted-foreground">
+          {translate(
+            'components.workspace.cleanup.confirm.withheld',
+            'Some workspaces are no longer eligible. Bulk cleanup will leave them in place.'
+          )}
+        </p>
+      ) : null}
       <ScrollArea className="min-h-0 flex-1">
         {sections.localFiles.length > 0 ? (
           <ConfirmSection

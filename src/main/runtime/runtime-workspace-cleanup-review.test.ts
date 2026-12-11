@@ -34,10 +34,16 @@ beforeEach(async () => {
   await git(['config', 'user.email', 'cleanup@example.invalid'])
   await git(['config', 'user.name', 'Cleanup Review'])
   await git(['config', 'maintenance.auto', 'false'])
+  await git(['config', 'core.hooksPath', join(root, 'no-hooks')])
+  await git(['config', 'commit.gpgSign', 'false'])
   await writeFile(join(repo.path, 'seed.txt'), 'seed\n')
   await git(['add', 'seed.txt'])
   await git(['commit', '-qm', 'seed'])
   await git(['worktree', 'add', '-qb', 'cleanup', checkout])
+  const upstream = join(root, 'upstream.git')
+  await git(['clone', '--bare', '.', upstream])
+  await git(['remote', 'add', 'origin', upstream])
+  await git(['fetch', 'origin', 'HEAD:refs/remotes/origin/seed'])
   // Age filesystem writes past the coarse-timestamp safety margin without a real-time wait.
   const now = Date.now.bind(Date)
   vi.spyOn(Date, 'now').mockImplementation(() => now() + 5_000)
@@ -91,6 +97,52 @@ async function readReview() {
 }
 
 describe('owner-reviewed workspace cleanup on real Git', () => {
+  async function commitLocalOnly() {
+    await writeFile(join(checkout, 'local-only.txt'), 'keep this commit\n')
+    await git(['add', 'local-only.txt'], checkout)
+    await git(['commit', '-qm', 'local-only'], checkout)
+    return git(['rev-parse', 'HEAD'], checkout)
+  }
+
+  it.each(['before teardown', 'during teardown'])(
+    'refuses forced cleanup when HEAD becomes unpushed %s',
+    async (when) => {
+      const reviewed = await readReview()
+      expect(reviewed.status.entries).toEqual([])
+      expect(reviewed.unpushedCommitCount).toBe(0)
+      let head: string | undefined
+      const stopPtys = vi.fn(async () => {
+        head = await commitLocalOnly()
+      })
+      if (when === 'before teardown') {
+        head = await commitLocalOnly()
+      }
+
+      await expect(removeReviewed(reviewed.removalReceipt, stopPtys)).rejects.toThrow(
+        'This workspace has unpushed commits. Bulk cleanup left it in place.'
+      )
+      expect(stopPtys).toHaveBeenCalledTimes(when === 'before teardown' ? 0 : 1)
+      const current = await readWorkspaceCleanupRemovalEvidence(repo, checkout, true)
+      expect(current.status.entries).toEqual([])
+      expect(head).toMatch(/^[0-9a-f]+$/)
+      expect(current.status.head).toBe(head)
+      expect(current.unpushedCommitCount).toBe(1)
+      expect(current.removalReceipt).toBeUndefined()
+      expect(await readFile(join(checkout, 'local-only.txt'), 'utf8')).toBe('keep this commit\n')
+      expect((await listWorktreesStrict(repo.path)).some(({ path }) => path === checkout)).toBe(
+        true
+      )
+    }
+  )
+
+  it('requires fresh remote-tracking evidence even when the reviewed HEAD did not move', async () => {
+    const reviewed = await readReview()
+    await git(['update-ref', '-d', 'refs/remotes/origin/seed'])
+
+    await expect(removeReviewed(reviewed.removalReceipt)).rejects.toThrow('has unpushed commits')
+    expect(await git(['rev-parse', 'HEAD'], checkout)).toBe(reviewed.status.head)
+    expect(await readFile(join(checkout, 'seed.txt'), 'utf8')).toBe('seed\n')
+  })
   it.each(['staged', 'unstaged', 'untracked'] as const)(
     'requires a new review when a %s edit changes during PTY teardown',
     async (area) => {

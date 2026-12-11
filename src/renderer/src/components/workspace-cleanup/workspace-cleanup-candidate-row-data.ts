@@ -1,6 +1,5 @@
 import { translate } from '@/i18n/i18n'
 import {
-  isWorkspaceCleanupHeadLanded,
   type WorkspaceCleanupBlocker,
   type WorkspaceCleanupCandidate
 } from '../../../../shared/workspace-cleanup'
@@ -52,7 +51,7 @@ export function getCandidateFactStatuses(
   if (landed) {
     return [landed]
   }
-  if (candidate.git.upstreamAhead && candidate.git.upstreamAhead > 0) {
+  if (candidate.git.unpushedCommitCount && candidate.git.unpushedCommitCount > 0) {
     return [
       {
         label: translate(
@@ -151,13 +150,9 @@ export function formatGitStatus(candidate: WorkspaceCleanupCandidate): string {
 
 export function formatBranchSafetyDetails(candidate: WorkspaceCleanupCandidate): string[] {
   const details: string[] = []
-  // Commits ahead of the upstream are not at risk once they landed in the base.
-  if (candidate.git.upstreamAhead !== null && !isWorkspaceCleanupHeadLanded(candidate.git.merge)) {
-    details.push(
-      candidate.git.upstreamAhead === 0
-        ? getNoUnpushedCommitsLabel()
-        : formatUnpushedCommitCount(candidate.git.upstreamAhead)
-    )
+  const count = candidate.git.unpushedCommitCount
+  if (count != null) {
+    details.push(count === 0 ? getNoUnpushedCommitsLabel() : formatUnpushedCommitCount(count))
   }
   return details
 }
@@ -209,13 +204,13 @@ export function getDirtyGitLabel(candidate: WorkspaceCleanupCandidate): string |
     )
   }
   if (candidate.blockers.includes('unpushed-commits')) {
-    if (candidate.git.upstreamAhead && candidate.git.upstreamAhead > 0) {
-      return formatUnpushedCommitCount(candidate.git.upstreamAhead)
+    if (candidate.git.unpushedCommitCount && candidate.git.unpushedCommitCount > 0) {
+      return formatUnpushedCommitCount(candidate.git.unpushedCommitCount)
     }
     return getUnpushedCommitsLabel()
   }
-  if (candidate.git.upstreamAhead && candidate.git.upstreamAhead > 0) {
-    return formatUnpushedCommitCount(candidate.git.upstreamAhead)
+  if (candidate.git.unpushedCommitCount && candidate.git.unpushedCommitCount > 0) {
+    return formatUnpushedCommitCount(candidate.git.unpushedCommitCount)
   }
   if (candidate.git.clean === false) {
     return getUncommittedChangesLabel()

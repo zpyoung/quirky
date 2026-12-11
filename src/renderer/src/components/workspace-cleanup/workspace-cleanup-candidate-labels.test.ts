@@ -11,8 +11,7 @@ function candidateIdle(days: number, overrides: Parameters<typeof makeCandidate>
 describe('getWorkspaceCleanupReasonSentence', () => {
   it('says how long a clean archived workspace has waited and that nothing is unpushed', () => {
     const candidate = candidateIdle(9, {
-      reasons: ['archived'],
-      git: { clean: true, upstreamAhead: 0, upstreamBehind: 0, checkedAt: NOW }
+      reasons: ['archived']
     })
     expect(getWorkspaceCleanupReasonSentence(candidate, NOW)).toBe(
       'Archived 9 days ago, nothing unpushed'
@@ -30,7 +29,7 @@ describe('getWorkspaceCleanupReasonSentence', () => {
   it('leads with unpushed commits, which is the thing to weigh before deleting', () => {
     const candidate = candidateIdle(10, {
       reasons: ['archived'],
-      git: { clean: true, upstreamAhead: 2, upstreamBehind: 0, checkedAt: NOW }
+      git: { ...makeCandidate().git, upstreamAhead: 0, unpushedCommitCount: 2 }
     })
     expect(getWorkspaceCleanupReasonSentence(candidate, NOW)).toBe('Has 2 unpushed commits')
   })

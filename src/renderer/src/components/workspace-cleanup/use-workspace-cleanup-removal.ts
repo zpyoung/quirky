@@ -12,13 +12,9 @@ import type {
   WorkspaceCleanupRemoveResult
 } from '@/store/slices/workspace-cleanup-removal'
 import { startWorkspaceCleanupBackgroundRemoval } from './workspace-cleanup-background-removal'
-import {
-  filterWorkspaceCleanupRemovalCandidates,
-  isWorkspaceCleanupRemovalBusy
-} from './workspace-cleanup-removal-candidates'
+import { filterWorkspaceCleanupRemovalCandidates } from './workspace-cleanup-removal-candidates'
 import { createWorkspaceCleanupSnapshotPruneBatch } from './workspace-cleanup-snapshot-prune-batch'
 import { updateWorkspaceCleanupDeletionPhases } from './workspace-cleanup-deletion-phases'
-import { useWorkspaceCleanupUnverifiedRemoval } from './use-workspace-cleanup-unverified-removal'
 import { useWorkspaceCleanupRunStore } from './workspace-cleanup-run-store'
 import {
   mergeWorkspaceCleanupRowFailures,
@@ -49,7 +45,6 @@ export type WorkspaceCleanupRemovalController = {
   resetForReopen: () => void
   openConfirmRemove: (candidates: readonly WorkspaceCleanupCandidate[]) => void
   confirmRemove: (candidates?: ConfirmationCandidates) => void
-  confirmUnverifiedRemoval: (candidate: WorkspaceCleanupCandidate) => void
   backToList: () => void
   agentStopRequest: WorkspaceCleanupAgentStopRequest | null
   confirmStopAgents: (candidates?: ConfirmationCandidates) => void
@@ -104,14 +99,6 @@ export function useWorkspaceCleanupRemoval({
     [clearWorktreeDeleteState]
   )
 
-  const startUnverifiedRemoval = useWorkspaceCleanupUnverifiedRemoval({
-    browseAttempts,
-    setRowFailures,
-    setDeletionPhaseByIdentity,
-    clearQueuedDeleteState,
-    onDeselect
-  })
-
   const openConfirmRemove = useCallback((candidates: readonly WorkspaceCleanupCandidate[]) => {
     const nextCandidates = filterWorkspaceCleanupRemovalCandidates(
       candidates,
@@ -125,22 +112,6 @@ export function useWorkspaceCleanupRemoval({
   }, [])
 
   const approveAgentStops = agentStopGate.approve
-  const confirmUnverifiedRemoval = useCallback(
-    (candidate: WorkspaceCleanupCandidate) => {
-      if (
-        isWorkspaceCleanupRemovalBusy(candidate, useAppStore.getState().deleteStateByWorktreeId)
-      ) {
-        clearAgentStopRequest()
-        return
-      }
-      const [approvedCandidate] = approveAgentStops([candidate], candidate) ?? []
-      if (approvedCandidate) {
-        startUnverifiedRemoval(approvedCandidate)
-      }
-    },
-    [approveAgentStops, clearAgentStopRequest, startUnverifiedRemoval]
-  )
-
   const backToList = useCallback(() => {
     clearAgentStopRequest()
     setConfirming(false)
@@ -161,7 +132,7 @@ export function useWorkspaceCleanupRemoval({
       setConfirmCandidates([])
       return
     }
-    const removableCandidates = approveAgentStops(filteredCandidates, null)
+    const removableCandidates = approveAgentStops(filteredCandidates)
     if (!removableCandidates) {
       setConfirmCandidates(filteredCandidates)
       return
@@ -270,15 +241,6 @@ export function useWorkspaceCleanupRemoval({
     }
   }
 
-  const agentStopRequest = agentStopGate.request
-  const confirmStopAgents = (candidates?: ConfirmationCandidates): void => {
-    if (agentStopRequest?.unverifiedCandidate) {
-      confirmUnverifiedRemoval(agentStopRequest.unverifiedCandidate)
-    } else {
-      confirmRemove(candidates)
-    }
-  }
-
   return {
     confirming,
     confirmCandidates,
@@ -290,10 +252,9 @@ export function useWorkspaceCleanupRemoval({
     resetForReopen,
     openConfirmRemove,
     confirmRemove,
-    confirmUnverifiedRemoval,
     backToList,
-    agentStopRequest,
-    confirmStopAgents,
+    agentStopRequest: agentStopGate.request,
+    confirmStopAgents: confirmRemove,
     cancelStopAgents: clearAgentStopRequest
   }
 }

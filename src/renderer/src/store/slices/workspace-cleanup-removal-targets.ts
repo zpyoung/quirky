@@ -12,12 +12,11 @@
 import type { AppState } from '../types'
 import type { ExecutionHostId } from '../../../../shared/execution-host'
 import {
-  canQueueWorkspaceCleanupCandidate,
-  needsWorkspaceCleanupRemovalApproval,
+  getWorkspaceCleanupCommitProtection,
+  hasWorkspaceCleanupQueueBlocker,
   WORKSPACE_CLEANUP_TARGET_BATCH_LIMIT,
   type WorkspaceCleanupCandidate,
-  type WorkspaceCleanupScanError,
-  type WorkspaceCleanupUnverifiedRemovalConsent
+  type WorkspaceCleanupScanError
 } from '../../../../shared/workspace-cleanup'
 import {
   getWorkspaceCleanupCandidateIdentity,
@@ -31,7 +30,6 @@ import {
   getWorkspaceCleanupGitUnavailableFailure,
   getWorkspaceCleanupMissingFailure,
   getWorkspaceCleanupRepoScanFailure,
-  hasValidWorkspaceCleanupUnverifiedConsent,
   hasWorkspaceCleanupRiskEscalated
 } from './workspace-cleanup-preflight-failures'
 import { createBrowserUuid } from '@/lib/browser-uuid'
@@ -66,6 +64,7 @@ export type WorkspaceCleanupPreflightResult =
       ok: true
       target: WorkspaceCleanupRemovalTarget
       candidate: WorkspaceCleanupCandidate
+      receipt: string
       sameIdSurvivingHostId?: ExecutionHostId
     }
   | { ok: false; failure: WorkspaceCleanupFailure }
@@ -164,8 +163,7 @@ export function resolveWorkspaceCleanupRemovalTargets(
       kind: 'target',
       worktreeId,
       executionHostId: ownerHostIds[0] ?? null,
-      displayName,
-      ...(confirmedCandidate ? { approvedCandidate: confirmedCandidate } : {})
+      displayName
     }
   })
 }
@@ -176,11 +174,7 @@ export async function preflightWorkspaceCleanupCandidates(
   enrich: (
     candidates: readonly WorkspaceCleanupCandidate[],
     state: AppState
-  ) => Promise<WorkspaceCleanupCandidate[]>,
-  options: {
-    unverifiedRemovalConsent?: WorkspaceCleanupUnverifiedRemovalConsent
-    getConsentAttemptId?: (identity: string) => string | undefined
-  } = {}
+  ) => Promise<WorkspaceCleanupCandidate[]>
 ): Promise<WorkspaceCleanupPreflightResult[]> {
   // Why: one batched scan per chunk replaces a git worktree-list + activity
   // read per row; chunks stay under main's silent target truncation limit.
@@ -209,8 +203,7 @@ export async function preflightWorkspaceCleanupCandidates(
       target,
       candidatesByIdentity,
       identitiesByWorktreeId,
-      scanErrors,
-      options
+      scanErrors
     )
   )
 }
@@ -246,11 +239,7 @@ export function evaluateWorkspaceCleanupPreflight(
   target: WorkspaceCleanupRemovalTarget,
   candidatesByIdentity: ReadonlyMap<string, WorkspaceCleanupCandidate>,
   identitiesByWorktreeId: ReadonlyMap<string, ReadonlySet<string>>,
-  scanErrors: readonly WorkspaceCleanupScanError[] = [],
-  options: {
-    unverifiedRemovalConsent?: WorkspaceCleanupUnverifiedRemovalConsent
-    getConsentAttemptId?: (identity: string) => string | undefined
-  } = {}
+  scanErrors: readonly WorkspaceCleanupScanError[] = []
 ): WorkspaceCleanupPreflightResult {
   const resolved = resolvePreflightCandidate(target, candidatesByIdentity, identitiesByWorktreeId)
   if (!resolved.ok) {
@@ -260,23 +249,11 @@ export function evaluateWorkspaceCleanupPreflight(
     }
   }
   const approvedCandidate = target.approvedCandidate
-  const needsReceipt = approvedCandidate !== undefined && approvedCandidate.git.clean !== null
   const repoScanFailure = getWorkspaceCleanupRepoScanFailure(target, scanErrors)
-  const consentReference = resolved.candidate ?? target.approvedCandidate
-  const hasUnverifiedRemovalConsent = hasValidWorkspaceCleanupUnverifiedConsent(
-    consentReference ? getWorkspaceCleanupCandidateIdentity(consentReference) : '',
-    options.unverifiedRemovalConsent,
-    options.getConsentAttemptId
-  )
-  if (repoScanFailure && needsReceipt) {
-    return { ok: false, failure: { ...repoScanFailure, canDeleteAnyway: false } }
-  }
-  if (repoScanFailure && !hasUnverifiedRemovalConsent) {
+  if (repoScanFailure) {
     return { ok: false, failure: repoScanFailure }
   }
-  const candidate =
-    resolved.candidate ??
-    (repoScanFailure && hasUnverifiedRemovalConsent ? target.approvedCandidate : undefined)
+  const candidate = resolved.candidate
   if (!candidate) {
     return { ok: false, failure: getWorkspaceCleanupMissingFailure(target) }
   }
@@ -289,7 +266,7 @@ export function evaluateWorkspaceCleanupPreflight(
       message
     }
   })
-  if (!canQueueWorkspaceCleanupCandidate(candidate)) {
+  if (hasWorkspaceCleanupQueueBlocker(candidate)) {
     return failure(
       candidate.blockers.length
         ? candidate.blockers.join(', ')
@@ -303,12 +280,23 @@ export function evaluateWorkspaceCleanupPreflight(
   ) {
     return { ok: false, failure: getWorkspaceCleanupMissingFailure(target) }
   }
+  if (getWorkspaceCleanupCommitProtection(candidate) === 'unpushed') {
+    return failure(
+      translate(
+        'store.workspaceCleanup.unpushedCommitsProtected',
+        'This workspace has unpushed commits. Bulk cleanup left it in place.'
+      )
+    )
+  }
+  if (candidate.blockers.includes('git-status-error')) {
+    return { ok: false, failure: getWorkspaceCleanupGitUnavailableFailure(target, candidate) }
+  }
+  const receipt = approvedCandidate?.git.removalReceipt
   if (
     approvedCandidate &&
+    getWorkspaceCleanupCommitProtection(approvedCandidate) === null &&
     (hasWorkspaceCleanupRiskEscalated(candidate, approvedCandidate) ||
-      ((needsReceipt || candidate.git.clean !== null) &&
-        (!approvedCandidate.git.removalReceipt ||
-          approvedCandidate.git.removalReceipt !== candidate.git.removalReceipt)))
+      receipt !== candidate.git.removalReceipt)
   ) {
     return failure(
       translate(
@@ -317,17 +305,16 @@ export function evaluateWorkspaceCleanupPreflight(
       )
     )
   }
-  if (candidate.blockers.includes('git-status-error') && !hasUnverifiedRemovalConsent) {
-    return {
-      ok: false,
-      failure: getWorkspaceCleanupGitUnavailableFailure(target, candidate)
-    }
-  }
-  if (!target.approvedCandidate && needsWorkspaceCleanupRemovalApproval(candidate)) {
+  if (
+    !receipt ||
+    !approvedCandidate ||
+    getWorkspaceCleanupCommitProtection(approvedCandidate) !== null ||
+    getWorkspaceCleanupCommitProtection(candidate) !== null
+  ) {
     return failure(
       translate(
-        'auto.store.slices.workspace.cleanup.forceNeedsApproval',
-        'Review and confirm this workspace before force deleting it.'
+        'store.workspaceCleanup.reviewVerifiedWorkspace',
+        'Bulk cleanup needs a verified review from the owning host. Refresh or update that host before trying again.'
       )
     )
   }
@@ -342,6 +329,7 @@ export function evaluateWorkspaceCleanupPreflight(
     ok: true,
     target,
     candidate,
+    receipt,
     ...(sameIdSurvivingHostId ? { sameIdSurvivingHostId } : {})
   }
 }

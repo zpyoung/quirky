@@ -43,6 +43,7 @@ export type WorkspaceCleanupGitEvidence = {
   dirtyFileCount?: number | null
   dirtyFingerprint?: string
   removalReceipt?: string
+  unpushedCommitCount?: number | null
   prunableRegistrationHead?: string
   merge?: WorkspaceCleanupMergeEvidence
   /** HEAD is reachable from a local remote-tracking ref (as of the last fetch). */
@@ -129,7 +130,7 @@ export async function readWorkspaceCleanupGitEvidence(
     }
     return gitStatusErrorEvidence()
   }
-  const { status, dirtyFingerprint, removalReceipt } = review
+  const { status, dirtyFingerprint, removalReceipt, unpushedCommitCount } = review
   if (status.upstreamStatus === undefined) {
     return gitStatusErrorEvidence()
   }
@@ -155,14 +156,23 @@ export async function readWorkspaceCleanupGitEvidence(
     signal,
     coordinatorBranch
   )
-  let headOnRemote = false
-  // Commits already in the base, a merged review or the coordinator's branch are not at risk, even after a squash rewrote them.
-  if (!isWorkspaceCleanupHeadLanded(merge)) {
+  let headOnRemote = unpushedCommitCount === 0
+  if (unpushedCommitCount !== undefined) {
+    if (unpushedCommitCount === null) {
+      blockers.push('unknown-base')
+    } else if (unpushedCommitCount > 0) {
+      blockers.push('unpushed-commits')
+    }
+  } else if (!isWorkspaceCleanupHeadLanded(merge)) {
+    // The automatic runner retains its existing merged/base/coordinator policy.
     if (upstreamAhead !== null && upstreamAhead > 0) {
       blockers.push('unpushed-commits')
     } else if (clean) {
       // A deleted remote branch still reads as an upstream 0 ahead; only `--remotes` proves the commits exist there.
-      const unpushedCommitCount = await readWorkspaceCleanupUnpushedCommitCount(worktree, signal)
+      const unpushedCommitCount = await readWorkspaceCleanupUnpushedCommitCount(
+        worktree.path,
+        signal
+      )
       if (unpushedCommitCount === null) {
         blockers.push('unknown-base')
       } else if (unpushedCommitCount > 0) {
@@ -181,6 +191,7 @@ export async function readWorkspaceCleanupGitEvidence(
     dirtyFileCount: countWorkspaceCleanupDirtyFiles(status),
     ...(dirtyFingerprint ? { dirtyFingerprint } : {}),
     ...(removalReceipt ? { removalReceipt } : {}),
+    ...(unpushedCommitCount !== undefined ? { unpushedCommitCount } : {}),
     ...(merge ? { merge } : {}),
     ...(headOnRemote ? { headOnRemote } : {}),
     atRiskLocalFiles,

@@ -6,8 +6,7 @@ import {
   type WorkspaceCleanupDismissal,
   type WorkspaceCleanupScanArgs,
   type WorkspaceCleanupScanProgress,
-  type WorkspaceCleanupScanResult,
-  type WorkspaceCleanupUnverifiedRemovalConsent
+  type WorkspaceCleanupScanResult
 } from '../../../../shared/workspace-cleanup'
 import {
   getWorkspaceCleanupCandidateHostId,
@@ -26,7 +25,6 @@ import {
   type WorkspaceCleanupRemoveOptions,
   type WorkspaceCleanupRemoveResult
 } from './workspace-cleanup-removal'
-import { createBrowserUuid } from '@/lib/browser-uuid'
 
 export type { WorkspaceCleanupFailure, WorkspaceCleanupRemoveOptions, WorkspaceCleanupRemoveResult }
 export { enrichWorkspaceCleanupCandidates, WORKSPACE_CLEANUP_ENRICHMENT_CONCURRENCY }
@@ -35,8 +33,6 @@ type WorkspaceCleanupViewedCandidate = {
   viewedAt: number
   fingerprint: string
 }
-
-const unverifiedRemovalConsentByStore = new WeakMap<() => AppState, Map<string, string>>()
 
 export type WorkspaceCleanupSlice = {
   workspaceCleanupScan: WorkspaceCleanupScanResult | null
@@ -56,7 +52,6 @@ export type WorkspaceCleanupSlice = {
     candidates: readonly WorkspaceCleanupCandidate[]
   ) => Promise<void>
   resetWorkspaceCleanupDismissals: () => Promise<void>
-  beginUnverifiedRemovalConsent: (identity: string) => string | null
   removeWorkspaceCleanupCandidates: (
     worktreeIds: readonly string[],
     options?: WorkspaceCleanupRemoveOptions
@@ -160,31 +155,8 @@ export const createWorkspaceCleanupSlice: StateCreator<AppState, [], [], Workspa
     set((state) => withWorkspaceCleanupDismissals(state, {}))
     await window.api.workspaceCleanup.clearDismissals()
   },
-  beginUnverifiedRemovalConsent: (identity) => {
-    const existing = unverifiedRemovalConsentByStore.get(get) ?? new Map<string, string>()
-    unverifiedRemovalConsentByStore.set(get, existing)
-    if (existing.has(identity)) {
-      return null
-    }
-    const attemptId = createBrowserUuid()
-    existing.set(identity, attemptId)
-    return attemptId
-  },
   removeWorkspaceCleanupCandidates: (worktreeIds, options) =>
-    removeWorkspaceCleanupCandidates(get, set, worktreeIds, {
-      ...options,
-      getConsentAttemptId: (identity) => unverifiedRemovalConsentByStore.get(get)?.get(identity)
-    }).finally(() => {
-      const consent = options?.unverifiedRemovalConsent as
-        | WorkspaceCleanupUnverifiedRemovalConsent
-        | undefined
-      if (
-        consent &&
-        unverifiedRemovalConsentByStore.get(get)?.get(consent.identity) === consent.attemptId
-      ) {
-        unverifiedRemovalConsentByStore.get(get)?.delete(consent.identity)
-      }
-    })
+    removeWorkspaceCleanupCandidates(get, set, worktreeIds, options)
 })
 
 // Streamed frames merge from the progress copy, so both copies must carry the new dismissal state.
