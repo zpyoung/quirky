@@ -4,70 +4,117 @@ import { expect, it, vi } from 'vitest'
 import { parse } from 'yaml'
 
 const workflow = parse(readFileSync('.github/workflows/ci-closed-pr-caches.yml', 'utf8'))
-const step = workflow.jobs.clean.steps[0]
-const closed = { number: 123, closed_at: '2026-10-06T00:00:00Z' }
-const current = { ...closed, state: 'closed', merged_at: null }
+const script = workflow.jobs.clean.steps[0].with.script
+const repo = { owner: 'owner', repo: 'repo' }
+const baseRepo = { id: 1, full_name: 'owner/repo' }
+const fork = { id: 2, owner: { login: 'contributor' } }
+const group = 'pr-checks-123'
+const ref = 'refs/pull/123/merge'
+const now = Date.parse('2026-12-11T00:30:00Z')
+const open = {
+  number: 123,
+  state: 'open',
+  created_at: '2026-12-10T23:00:00Z',
+  updated_at: '2026-12-11T00:20:00Z',
+  base: { repo: baseRepo },
+  head: { sha: 'a'.repeat(40), ref: 'topic', repo: fork }
+}
+const closed = { ...open, state: 'closed', merged_at: null, closed_at: '2026-12-11T00:25:00Z' }
 const run = {
   id: 42,
+  repository: baseRepo,
+  head_repository: fork,
+  head_branch: 'topic',
+  pull_requests: [{ number: 123, base: { repo: baseRepo } }],
   event: 'pull_request',
   path: '.github/workflows/pr.yml',
   status: 'in_progress',
-  created_at: '2026-10-05T23:59:00Z'
+  head_sha: 'b'.repeat(40),
+  created_at: '2026-12-11T00:00:00Z'
 }
 
 function execute(options = {}) {
-  const request = vi.fn(async (_route, args) => {
-    if (options.requestError) {
-      throw options.requestError
+  const request = vi.fn(async (_route, args) => ({
+    data: {
+      group_name: options.returnedGroup ?? args.concurrency_group_name,
+      group_members: options.members ?? [{ run_id: 42 }]
     }
-    if (args.concurrency_group_name !== 'pr-checks-123') {
-      throw { status: 404 }
-    }
+  }))
+  const listGroups = vi.fn(async (_route, args) => {
+    const names = args.after ? options.nextGroups : (options.groups ?? [group])
     return {
-      data: {
-        group_name: options.group ?? 'pr-checks-123',
-        group_members: options.members ?? [{ run_id: 42 }]
-      }
+      data: { concurrency_groups: names.map((group_name) => ({ group_name })) },
+      ...(!args.after && options.nextGroups
+        ? {
+            headers: { link: '<https://api.github.com/repository?after=next%2Bcursor>; rel="next"' }
+          }
+        : {})
     }
   })
-  const getPr = vi.fn(async () => ({
-    data: options.nextCurrent ?? options.current ?? current
-  }))
-  if (options.reopened || options.nextCurrent) {
-    getPr.mockResolvedValueOnce({ data: options.reopened ? current : options.current })
+  const getPR = vi.fn(async () => ({ data: options.nextCurrent ?? options.current ?? open }))
+  if (options.nextCurrent) {
+    getPR.mockResolvedValueOnce({ data: options.current ?? open })
   }
+  const listPRs = vi.fn(async ({ head }) => ({
+    data: head ? (options.sourcePRs ?? [open]) : (options.closedPRs ?? [])
+  }))
   const getRun = vi.fn(async () => ({ data: { ...run, ...options.run } }))
   const cancel = vi.fn(async () => {
     if (options.cancelError) {
       throw options.cancelError
     }
   })
-  const result = runInNewContext(`(async () => { ${step.with.script} })()`, {
-    context: {
-      repo: { owner: 'owner', repo: 'repo' },
-      payload: { action: options.action ?? 'closed', pull_request: options.closed ?? closed }
-    },
+  const listCaches = vi.fn(async () => ({ data: { actions_caches: options.caches ?? [] } }))
+  const deleteCache = vi.fn(async () => {
+    if (options.deleteCacheError) {
+      throw options.deleteCacheError
+    }
+  })
+  const warning = vi.fn()
+  const result = runInNewContext(`(async () => { ${script} })()`, {
+    context: { repo },
     github: {
-      request,
+      request: (route, args) => {
+        if (options.requestError) {
+          throw options.requestError
+        }
+        return args.concurrency_group_name ? request(route, args) : listGroups(route, args)
+      },
       rest: {
-        pulls: { get: getPr },
-        actions: { getWorkflowRun: getRun, cancelWorkflowRun: cancel }
+        pulls: { get: getPR, list: listPRs },
+        actions: {
+          getWorkflowRun: getRun,
+          cancelWorkflowRun: cancel,
+          getActionsCacheList: listCaches,
+          deleteActionsCacheById: deleteCache
+        }
       }
     },
-    core: { info: vi.fn() }
+    core: { info: vi.fn(), warning },
+    Date: class extends Date {
+      static now() {
+        return options.now ?? now
+      }
+    }
   })
-  return { result, request, getPr, getRun, cancel }
+  return {
+    result,
+    request,
+    listGroups,
+    getPR,
+    listPRs,
+    getRun,
+    cancel,
+    listCaches,
+    deleteCache,
+    warning
+  }
 }
 
-it('uses trusted inline code and only enters cancellation on an unmerged close', () => {
-  expect(workflow.on).toEqual({ pull_request_target: { types: ['closed', 'synchronize'] } })
-  expect(step.if).toBe(
-    "github.event.action == 'synchronize' || github.event.pull_request.merged == false"
-  )
-  expect(step.uses).toBe('actions/github-script@v8')
-  expect(
-    workflow.jobs.clean.steps.some((entry) => entry.uses?.startsWith('actions/checkout'))
-  ).toBe(false)
+it('runs privileged cleanup on the trusted schedule without a checkout or PR artifacts', () => {
+  expect(Object.keys(workflow.on)).toEqual(['schedule'])
+  expect(workflow.permissions).toEqual({ actions: 'write', 'pull-requests': 'read' })
+  expect(workflow.jobs.clean.steps.map((step) => step.uses)).toEqual(['actions/github-script@v8'])
 })
 
 it('uses the PR concurrency-group API and cancels the matched run', async () => {
@@ -81,118 +128,176 @@ it('uses the PR concurrency-group API and cancels the matched run', async () => 
     )
   ).toBe(true)
   expect(cancel.mock.calls).toEqual([[{ owner: 'owner', repo: 'repo', run_id: 42 }]])
+  expect(request).toHaveBeenCalledExactlyOnceWith(
+    'GET /repos/{owner}/{repo}/actions/concurrency_groups/{concurrency_group_name}',
+    { ...repo, headers: { 'X-GitHub-Api-Version': '2026-03-10' }, concurrency_group_name: group }
+  )
+})
+
+it('ignores unrelated groups and resumes the server cursor without following its URL', async () => {
+  const { result, listGroups, getPR, cancel } = execute({
+    groups: ['pr-checks-123-extra', 'release-123', 'pr-checks-9007199254740992'],
+    nextGroups: [group]
+  })
+  await result
+  expect(listGroups.mock.calls[1][1].after).toBe('next+cursor')
+  expect(getPR.mock.calls.map(([args]) => args.pull_number)).toEqual([123, 123])
+  expect(cancel).toHaveBeenCalledOnce()
+})
+
+it('lets a later group go first on the next scheduled pass', async () => {
+  const groups = [group, 'node-server-123']
+  const first = execute({ groups })
+  await first.result
+  const next = execute({ groups, now: now + 5 * 60 * 1000 })
+  await next.result
+  expect(first.request.mock.calls[0][1].concurrency_group_name).not.toBe(
+    next.request.mock.calls[0][1].concurrency_group_name
+  )
+  expect(first.cancel).toHaveBeenCalledOnce()
+  expect(next.cancel).toHaveBeenCalledOnce()
 })
 
 it.each([
+  { id: 41 },
   { event: 'push' },
   { event: 'workflow_dispatch' },
   { path: '.github/workflows/release-cut.yml' },
   { status: 'completed' },
-  { created_at: '2026-10-06T00:00:01Z' },
-  { created_at: 'invalid' }
-])('retains unrelated, completed and post-close runs: %j', async (otherRun) => {
-  const { result, cancel } = execute({ run: otherRun })
+  { head_sha: open.head.sha },
+  { head_sha: 'invalid' },
+  { created_at: 'invalid' },
+  { created_at: '2026-12-11T00:21:00Z' },
+  { pull_requests: [{ number: 124, base: { repo: baseRepo } }] },
+  { pull_requests: [{ number: 123, base: { repo: { id: 987 } } }] },
+  { repository: { id: 987 } }
+])('preserves unrelated, current, or unverifiable runs: %j', async (candidate) => {
+  const { result, cancel } = execute({ run: candidate })
   await result
   expect(cancel).not.toHaveBeenCalled()
 })
 
-it.each([
-  { ...current, state: 'open' },
-  { ...current, merged_at: closed.closed_at },
-  { ...current, closed_at: '2026-10-06T00:01:00Z' }
-])('retains checks if the closure is no longer current: %j', async (pr) => {
-  const { result, request, cancel } = execute({ current: pr })
+it('accepts a fork run without PR associations only for its unique exact source', async () => {
+  const { result, listPRs, cancel } = execute({ run: { pull_requests: [] } })
   await result
-  expect(request).not.toHaveBeenCalled()
-  expect(cancel).not.toHaveBeenCalled()
+  expect(listPRs).toHaveBeenCalledWith({
+    ...repo,
+    state: 'all',
+    head: 'contributor:topic',
+    per_page: 2
+  })
+  expect(cancel).toHaveBeenCalledExactlyOnceWith({ ...repo, run_id: 42 })
 })
 
-it('rechecks closure before cancelling when a PR reopens during lookup', async () => {
-  const { result, getRun, cancel } = execute({
-    current: { ...current, state: 'open' },
-    reopened: true
+it.each([[[]], [[open, { ...open, number: 124 }]]])(
+  'preserves an unassociated run without a unique source PR: %j',
+  async (sourcePRs) => {
+    const { result, cancel } = execute({ run: { pull_requests: [] }, sourcePRs })
+    await result
+    expect(cancel).not.toHaveBeenCalled()
+  }
+)
+
+it('preserves work when head identity changes during lookup', async () => {
+  const { result, cancel } = execute({
+    nextCurrent: { ...open, head: { ...open.head, sha: run.head_sha } }
   })
   await result
-  expect(getRun).toHaveBeenCalledOnce()
   expect(cancel).not.toHaveBeenCalled()
 })
 
-it('ignores job-level leases and invalid run identities', async () => {
+it('cancels old unmerged work but preserves post-close and merged work', async () => {
+  const obsolete = execute({ current: closed })
+  await obsolete.result
+  expect(obsolete.cancel).toHaveBeenCalledOnce()
+
+  for (const candidate of [
+    { current: closed, run: { created_at: '2026-12-11T00:26:00Z' } },
+    { current: { ...closed, merged_at: closed.closed_at } },
+    { current: closed, nextCurrent: open },
+    { current: closed, nextCurrent: { ...closed, closed_at: '2026-12-11T00:26:00Z' } }
+  ]) {
+    const { result, cancel } = execute(candidate)
+    await result
+    expect(cancel).not.toHaveBeenCalled()
+  }
+})
+
+it('does not cancel jobs or run identities absent from the active group', async () => {
   const { result, getRun, cancel } = execute({
-    members: [{ run_id: 42, job_id: 1 }, { run_id: '42' }]
+    members: [{ run_id: 42, job_id: 10 }, { run_id: '42' }]
   })
   await result
   expect(getRun).not.toHaveBeenCalled()
   expect(cancel).not.toHaveBeenCalled()
 })
 
-it('refuses a mismatched concurrency group', async () => {
-  const { result, cancel } = execute({ group: 'pr-checks-124' })
-  await expect(result).rejects.toThrow('Unexpected concurrency group')
-  expect(cancel).not.toHaveBeenCalled()
-})
-
-it('surfaces lookup and cancellation permission failures', async () => {
+it('surfaces inconsistent group metadata and permission failures', async () => {
+  await expect(execute({ returnedGroup: 'pr-checks-124' }).result).rejects.toThrow(
+    'Unexpected concurrency group response'
+  )
   await expect(execute({ requestError: { status: 403 } }).result).rejects.toEqual({ status: 403 })
   await expect(execute({ cancelError: { status: 403 } }).result).rejects.toEqual({ status: 403 })
   await expect(execute({ cancelError: { status: 409 } }).result).resolves.toBeUndefined()
 })
 
-it('validates the event identity before looking up any work', async () => {
-  const { result, request, getPr } = execute({ closed: { ...closed, number: '123' } })
-  await expect(result).rejects.toThrow('Missing PR identity')
-  expect(request).not.toHaveBeenCalled()
-  expect(getPr).not.toHaveBeenCalled()
-})
-
-const head = 'a'.repeat(40)
-const pushed = { number: 123, head: { sha: head } }
-const open = { ...pushed, state: 'open' }
-
-it('cancels an older commit even when a path filter prevents a replacement run', async () => {
-  const { result, cancel } = execute({
-    action: 'synchronize',
-    closed: pushed,
-    current: open,
-    run: { head_sha: 'b'.repeat(40) }
+it('removes only the merge-ref caches of a recently closed PR, including merged PRs', async () => {
+  const merged = { ...closed, merged_at: closed.closed_at }
+  const { result, listCaches, deleteCache } = execute({
+    groups: [],
+    closedPRs: [merged, { ...closed, number: 124, closed_at: '2026-12-09T00:00:00Z' }],
+    current: merged,
+    caches: [{ id: 7, ref }]
   })
   await result
-  expect(cancel).toHaveBeenCalledOnce()
+  expect(listCaches).toHaveBeenCalledExactlyOnceWith({ ...repo, per_page: 100, ref })
+  expect(deleteCache).toHaveBeenCalledExactlyOnceWith({ ...repo, cache_id: 7 })
 })
 
-it.each([head, undefined, 'invalid'])(
-  'preserves the current or unidentifiable commit: %s',
-  async (sha) => {
-    const { result, cancel } = execute({
-      action: 'synchronize',
-      closed: pushed,
-      current: open,
-      run: { head_sha: sha }
-    })
-    await result
-    expect(cancel).not.toHaveBeenCalled()
-  }
-)
-
-it('ignores a delayed push event after another push', async () => {
-  const { result, request, cancel } = execute({
-    action: 'synchronize',
-    closed: pushed,
-    current: { ...open, head: { sha: 'c'.repeat(40) } }
+it('refuses a mismatched cache ref and stops deleting immediately after a reopen', async () => {
+  const mismatched = execute({
+    groups: [],
+    closedPRs: [closed],
+    current: closed,
+    caches: [{ id: 7, ref: 'refs/heads/main' }]
   })
-  await result
-  expect(request).not.toHaveBeenCalled()
-  expect(cancel).not.toHaveBeenCalled()
+  await expect(mismatched.result).rejects.toThrow('Unexpected PR cache response')
+  expect(mismatched.deleteCache).not.toHaveBeenCalled()
+
+  const reopened = execute({
+    groups: [],
+    closedPRs: [closed],
+    current: closed,
+    nextCurrent: open,
+    caches: [
+      { id: 7, ref },
+      { id: 8, ref }
+    ]
+  })
+  await reopened.result
+  expect(reopened.deleteCache).toHaveBeenCalledExactlyOnceWith({ ...repo, cache_id: 7 })
 })
 
-it('rechecks the current head before cancelling when another push arrives during lookup', async () => {
-  const { result, cancel } = execute({
-    action: 'synchronize',
-    closed: pushed,
-    current: open,
-    nextCurrent: { ...open, head: { sha: 'b'.repeat(40) } },
-    run: { head_sha: 'b'.repeat(40) }
+it('tolerates an eviction race without swallowing cache permission failures', async () => {
+  const options = { groups: [], closedPRs: [closed], current: closed, caches: [{ id: 7, ref }] }
+  await expect(execute({ ...options, deleteCacheError: { status: 404 } }).result).resolves.toBe(
+    undefined
+  )
+  await expect(execute({ ...options, deleteCacheError: { status: 403 } }).result).rejects.toEqual({
+    status: 403
+  })
+})
+
+it('keeps separate API budgets for active runs and closed caches', async () => {
+  const { result, cancel, listCaches, deleteCache, warning } = execute({
+    members: Array.from({ length: 100 }, () => ({ run_id: 42 })),
+    closedPRs: [closed],
+    current: closed,
+    caches: [{ id: 7, ref }]
   })
   await result
-  expect(cancel).not.toHaveBeenCalled()
+  expect(cancel.mock.calls.length).toBeLessThan(20)
+  expect(warning).toHaveBeenCalledWith(expect.stringContaining('active-run API budget'))
+  expect(listCaches).toHaveBeenCalledOnce()
+  expect(deleteCache).toHaveBeenCalledOnce()
 })

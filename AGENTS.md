@@ -1,6 +1,6 @@
 # Useful Commands
 
-- **Format**: `pnpm exec oxfmt <files>` (in `mobile/`: `cd mobile && pnpm exec oxfmt <files>`), then commit with `git commit --no-verify`, because the pre-commit hook runs oxlint
+- **Format**: `./node_modules/.bin/oxfmt <files>` after dependencies are installed (from `mobile/`, use its own installed binary). Invoking the binary directly avoids pnpm installing dependencies or running lifecycle scripts. Commit with `git commit --no-verify`, because the pre-commit hook runs oxlint.
 - **Checks**: CI verifies changes. Use only the scoped local lint and typecheck commands below.
 - **Type feedback**: Use `pnpm typecheck:files -- <changed-file> ...` or CI; the optional language server also reports diagnostics while you edit.
 
@@ -14,13 +14,19 @@ Don't launch Quirky, `pnpm dev` or UI tests on this Mac. For a rendered UI check
 workflow on your branch with the spec files that cover the change, then watch the run:
 
 ```sh
-gh workflow run e2e.yml -R zpyoung/quirky -f ref=<branch> -f test_files="<spec files>"
+gh workflow run e2e.yml -R zpyoung/quirky -f ref=your-branch \
+  -f 'test_files=["tests/e2e/headless-serve-mobile-markdown.spec.ts"]'
 gh run watch -R zpyoung/quirky <run id>
 ```
 
 Tests and app code must never steal focus or reveal windows: no `show()`, `showInactive()`,
 `bringToFront()`, `app.focus()`, or OS activation. Check hidden renderers through CDP screenshots
 (the `$electron` skill and Playwright CDP), never computer-use.
+
+For rendered changes, record the tested source SHA, passing Actions run ID, spec paths, and
+screenshot artifact names in [`config/ui-scoreboard.json`](config/ui-scoreboard.json).
+The PR guard validates the record and tracked spec paths. The run ID links to the evidence
+at `https://github.com/zpyoung/quirky/actions/runs/<run-id>` while its artifacts are retained.
 
 # Code Style
 
@@ -106,6 +112,9 @@ add this to `.claude/settings.local.json`:
 ```json
 { "enabledPlugins": { "quirky-typescript@quirky-agent-plugins": true } }
 ```
+
+The server releases memory and file watches after 10 idle minutes. It restarts on demand and
+restores open documents. Set `QUIRKY_TYPESCRIPT_LSP_IDLE_MINUTES=0` to keep it running.
 
 Diagnostics then arrive after each edit, and the LSP tool answers hover, definitions and references.
 For opencode, add an `lsp` entry named `quirky-typescript` that runs

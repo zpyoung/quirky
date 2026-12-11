@@ -10,6 +10,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import type { GitHistoryItem } from '../../../../../../shared/git-history'
 import type { GitHistoryPanelState } from '../sync/git-history-panel'
+import { translate } from '@/i18n/i18n'
 
 export type ChangeScope = 'all' | 'uncommitted' | 'history' | GitHistoryItem
 
@@ -44,7 +45,11 @@ export function ChangeScopeMenu({
           variant="outline"
           size="xs"
           className="min-w-0 justify-start"
-          aria-label={`Change scope: ${label}`}
+          aria-label={translate(
+            'auto.components.right.sidebar.source.control.panel.change.scope.menu.bc3869f0ea',
+            'Change scope: {{value0}}',
+            { value0: label }
+          )}
         >
           <span className="truncate">{label}</span>
           <ChevronDown className="size-3 text-muted-foreground" />
@@ -54,12 +59,27 @@ export function ChangeScopeMenu({
         align="start"
         className="scrollbar-sleek max-h-[min(24rem,var(--radix-dropdown-menu-content-available-height))] w-64 overflow-y-auto"
       >
-        <DropdownMenuItem onSelect={() => onSelect('all')}>All changes</DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => onSelect('uncommitted')}>Uncommitted</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => onSelect('all')}>
+          {translate(
+            'auto.components.right.sidebar.source.control.panel.change.scope.menu.4da10e74cb',
+            'All changes'
+          )}
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => onSelect('uncommitted')}>
+          {translate(
+            'auto.components.right.sidebar.source.control.panel.change.scope.menu.a94dfbea49',
+            'Uncommitted'
+          )}
+        </DropdownMenuItem>
         {allowHistory && (
           <>
             <DropdownMenuSeparator />
-            <DropdownMenuLabel>Commits</DropdownMenuLabel>
+            <DropdownMenuLabel>
+              {translate(
+                'auto.components.right.sidebar.source.control.panel.change.scope.menu.bd88336cdf',
+                'Commits'
+              )}
+            </DropdownMenuLabel>
             {history.result?.items.map((commit) => (
               <DropdownMenuItem key={commit.id} onSelect={() => onSelect(commit)}>
                 <span className="min-w-0 flex-1 truncate" title={commit.subject}>
@@ -77,14 +97,25 @@ export function ChangeScopeMenu({
                   onRetry()
                 }}
               >
-                Retry loading commits
+                {translate(
+                  'auto.components.right.sidebar.source.control.panel.change.scope.menu.4b87786de2',
+                  'Retry loading commits'
+                )}
               </DropdownMenuItem>
             ) : history.status === 'idle' || history.status === 'loading' ? (
               <DropdownMenuLabel className="text-muted-foreground" role="status">
-                Loading commits…
+                {translate(
+                  'auto.components.right.sidebar.source.control.panel.change.scope.menu.b4e90067dc',
+                  'Loading commits…'
+                )}
               </DropdownMenuLabel>
             ) : null}
-            <DropdownMenuItem onSelect={() => onSelect('history')}>Browse commits</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => onSelect('history')}>
+              {translate(
+                'auto.components.right.sidebar.source.control.panel.change.scope.menu.351db9a027',
+                'Browse commits'
+              )}
+            </DropdownMenuItem>
           </>
         )}
       </DropdownMenuContent>
