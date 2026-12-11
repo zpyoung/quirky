@@ -123,11 +123,18 @@ describe('SourceControl pull request generation records', () => {
       })
     ).toBe(true)
 
+    const hydrated = { ...record, hydrated: true }
+    expect(shouldHydratePullRequestGenerationResult({ record: hydrated })).toBe(false)
     expect(
-      shouldHydratePullRequestGenerationResult({
-        record: { ...record, hydrated: true }
+      getPullRequestGenerationSeedRestoreKey({ recordKey: 'pr-record', record: hydrated })
+    ).toBeNull()
+    expect(
+      getPullRequestGenerationSeedRestoreKey({
+        recordKey: 'pr-record',
+        record: hydrated,
+        restoreCompletedDraft: true
       })
-    ).toBe(false)
+    ).toBe('pr-record:3:succeeded')
   })
 
   it('restores terminal failed and canceled seeds once after remount', () => {

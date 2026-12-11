@@ -71,10 +71,12 @@ export function shouldHydratePullRequestGenerationResult({
 
 export function getPullRequestGenerationSeedRestoreKey({
   recordKey,
-  record
+  record,
+  restoreCompletedDraft = false
 }: {
   recordKey: string | null | undefined
   record: PullRequestGenerationRecord | null | undefined
+  restoreCompletedDraft?: boolean
 }): string | null {
   if (!recordKey || !record) {
     return null
@@ -83,7 +85,9 @@ export function getPullRequestGenerationSeedRestoreKey({
   const shouldRestoreTerminalSeed =
     !record.hydrated &&
     (record.status === 'succeeded' || record.status === 'failed' || record.status === 'canceled')
-  if (!shouldRestoreRunningSeed && !shouldRestoreTerminalSeed) {
+  const shouldRestoreCompletedDraft =
+    restoreCompletedDraft && record.status === 'succeeded' && record.result !== null
+  if (!shouldRestoreRunningSeed && !shouldRestoreTerminalSeed && !shouldRestoreCompletedDraft) {
     return null
   }
   return `${recordKey}:${record.context.requestId}:${record.status}`

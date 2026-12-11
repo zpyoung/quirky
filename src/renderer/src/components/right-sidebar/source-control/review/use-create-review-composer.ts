@@ -62,6 +62,11 @@ export function useSourceControlCreateReviewComposer({
   updatePullRequestGenerationRecord: SourceControlStoreActions['updatePullRequestGenerationRecord']
   worktreePath: string | null
 }) {
+  const completedDraft =
+    activePullRequestGenerationRecord?.status === 'succeeded' &&
+    activePullRequestGenerationRecord.hydrated
+      ? activePullRequestGenerationRecord.result
+      : null
   const {
     aiGenerationEnabled: prAiGenerationEnabled,
     base: prBase,
@@ -111,6 +116,7 @@ export function useSourceControlCreateReviewComposer({
       generateError: activePullRequestGenerationRecord?.error ?? null,
       seedRestoreKey: activePullRequestGenerationSeedRestoreKey,
       seed:
+        completedDraft ??
         activePullRequestGenerationRecord?.editedFields?.fields ??
         activePullRequestGenerationRecord?.seed ??
         null,
