@@ -154,11 +154,10 @@ export async function launchHeadlessPairedRuntimeHost(
     if (agentBrowserSocketDir) {
       isolation.env.AGENT_BROWSER_SOCKET_DIR = agentBrowserSocketDir
     }
-    const env: NodeJS.ProcessEnv = { ...isolation.env, NODE_ENV: 'development' }
+    const env = { ...isolation.env, NODE_ENV: 'development' as const }
     const mainPath = path.join(process.cwd(), 'out', 'main', 'index.js')
-    const launch = options.launch ?? ((launchOptions) => electron.launch(launchOptions))
-    const launchServeProcess = (): Promise<ElectronMainTestDriver> =>
-      launch({
+    const launchServeProcess = (): Promise<ElectronMainTestDriver> => {
+      const launchOptions = {
         ...(options.executablePath ? { executablePath: options.executablePath } : {}),
         args: [
           ...(options.executablePath ? [] : getQuirkyElectronLaunchArgs(mainPath, false)),
@@ -171,15 +170,17 @@ export async function launchHeadlessPairedRuntimeHost(
           ...(options.pairingScope === 'mobile' ? ['--serve-mobile-pairing'] : [])
         ],
         env
-      })
+      }
+      return options.launch ? options.launch(launchOptions) : electron.launch(launchOptions)
+    }
     const started = await launchServeProcess()
     app = started
-    const [offer] = await Promise.all([
-      readPairingOffer(started),
-      retryTransientMainEvaluate(() =>
-        started.evaluate(({ app: electronApp }) => electronApp.getPath('home'))
-      ).then((home) => assertElectronResolvedIsolatedHome(home, isolation))
-    ])
+    // The inspector is available before Electron has installed its main-process module.
+    const offer = await readPairingOffer(started)
+    const home = await retryTransientMainEvaluate(() =>
+      started.evaluate(({ app: electronApp }) => electronApp.getPath('home'))
+    )
+    assertElectronResolvedIsolatedHome(home, isolation)
     let serveProcess = started
     // Why: a failed relaunch leaves only the already-closed app, which dispose must not close again
     // (that throw would replace the launch error).

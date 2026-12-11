@@ -3,8 +3,6 @@ import { createServer } from 'node:http'
 import type {} from '../../src/preload/api-types'
 import type { BrowserDialogReceipt } from '../../src/shared/browser-javascript-dialog'
 import type { BrowserScreencastResult } from '../../src/shared/runtime-browser-contracts'
-import type { PairingCreateOfferResult } from '../../src/shared/pairing-create-offer-contract'
-import { PAIRING_CREATE_OFFER_METHOD } from '../../src/shared/pairing-create-offer-contract'
 import {
   launchElectronMainOnly,
   type ElectronMainTestDriver,
@@ -126,7 +124,6 @@ test('offscreen Electron dialogs authorize one exact viewer receipt and retire i
   })
   let host: HeadlessPairedRuntimeHost<ElectronMainTestDriver> | undefined
   let owner: PairedElectronClient<ElectronTestDriver> | undefined
-  let other: PairedElectronClient<ElectronTestDriver> | undefined
   try {
     const listening = once(fixture, 'listening')
     fixture.listen(0, '127.0.0.1')
@@ -143,23 +140,6 @@ test('offscreen Electron dialogs authorize one exact viewer receipt and retire i
       server.offer,
       testInfo,
       'Dialog owner',
-      {}
-    )
-    const { result: secondOffer } = await server.client.call<PairingCreateOfferResult>(
-      PAIRING_CREATE_OFFER_METHOD,
-      {
-        scope: 'runtime',
-        address: '127.0.0.1',
-        rotate: true
-      }
-    )
-    if (!secondOffer.available) {
-      throw new Error(`The fixture could not pair its second viewer: ${secondOffer.reason}`)
-    }
-    other = await launchPairedElectronClientWithoutFocusEmulation(
-      { pairingUrl: secondOffer.pairingUrl },
-      testInfo,
-      'Other viewer',
       {}
     )
     const worktree = `path:${testRepoPath}`
@@ -198,7 +178,7 @@ test('offscreen Electron dialogs authorize one exact viewer receipt and retire i
       execute(`window.runDialog(${JSON.stringify(kind)}, ${JSON.stringify(message)})`)
     const outcome = () => execute('window.dialogOutcome')
 
-    const legacy = await startProbe(other, target, 'legacy', false)
+    const legacy = await startProbe(owner, target, 'legacy', false)
     await open('confirm', 'No opted-in viewer')
     await expect.poll(outcome).toBe(false)
     expect((await legacy.events()).filter((event) => event.type === 'dialog')).toEqual([])
@@ -216,7 +196,14 @@ test('offscreen Electron dialogs authorize one exact viewer receipt and retire i
       { selector: owner.environmentId, target }
     )
     expect(legacyReply).toMatchObject({ ok: false, error: { code: 'browser_no_dialog' } })
-    expect(await reply(other, alert)).toMatchObject(rejected)
+    expect(
+      (
+        await server.client.call('browser.pagePromptAnswer', {
+          ...alert,
+          answer: { accept: true, promptText: '' }
+        })
+      ).result
+    ).toMatchObject(rejected.result)
     expect(await reply(owner, { ...alert, subscriptionId: legacy.subscriptionId })).toMatchObject(
       rejected
     )
@@ -247,25 +234,12 @@ test('offscreen Electron dialogs authorize one exact viewer receipt and retire i
     expect(await reply(owner, replaced)).toMatchObject(rejected)
     expect((await replacement.events()).filter((event) => event.type === 'dialog')).toEqual([])
 
-    await open('confirm', 'Retire on unpair')
-    const unpaired = await expectOpened(replacement, 'confirm', 'Retire on unpair', origin)
-    const removed = await owner.page.evaluate(
-      (selector) => window.api.runtimeEnvironments.remove({ selector }),
-      owner.environmentId
-    )
-    expect(removed.removed.id).toBe(owner.environmentId)
-    await expect.poll(outcome).toBe(false)
-
-    const remaining = await startProbe(other, target, 'remaining', true)
     await open('confirm', 'Retire on tab close')
-    const closed = await expectOpened(remaining, 'confirm', 'Retire on tab close', origin)
-    expect(
-      await reply(other, { ...unpaired, subscriptionId: remaining.subscriptionId })
-    ).toMatchObject(rejected)
+    const closed = await expectOpened(replacement, 'confirm', 'Retire on tab close', origin)
     await server.client.call('browser.tabClose', target)
     await expect.poll(readGuest).toBeNull()
-    expect(await reply(other, closed)).toMatchObject(rejected)
-    await remaining.stop()
+    expect(await reply(owner, closed)).toMatchObject(rejected)
+    await replacement.stop()
 
     const uiUrl = `${origin}/viewer-dialog`
     const { result: uiTab } = await server.client.call<{ browserPageId: string }>(
@@ -276,7 +250,7 @@ test('offscreen Electron dialogs authorize one exact viewer receipt and retire i
         activate: true
       }
     )
-    const viewerPage = other.page
+    const viewerPage = owner.page
     const readWorktreeId = () =>
       viewerPage.evaluate(
         (path) =>
@@ -291,15 +265,15 @@ test('offscreen Electron dialogs authorize one exact viewer receipt and retire i
     if (!worktreeId) {
       throw new Error('The paired desktop did not receive the fixture workspace')
     }
-    await focusMaterializedRemoteBrowserPane(other.page, {
-      environmentId: other.environmentId,
+    await focusMaterializedRemoteBrowserPane(viewerPage, {
+      environmentId: owner.environmentId,
       remotePageId: uiTab.browserPageId,
       worktreeId
     })
-    await expect(other.page.getByTestId('remote-browser-frame').first()).toBeVisible({
+    await expect(viewerPage.getByTestId('remote-browser-frame').first()).toBeVisible({
       timeout: 30_000
     })
-    const uiGuest = (expression: string) =>
+    const executeAt = (url: string, expression: string) =>
       server.app.evaluate(
         ({ webContents }, { url, expression }) => {
           const contents = webContents
@@ -310,19 +284,43 @@ test('offscreen Electron dialogs authorize one exact viewer receipt and retire i
           }
           return contents.executeJavaScript(expression)
         },
-        { url: uiUrl, expression }
+        { url, expression }
       )
     const message = 'Cancel the real native confirmation'
-    await uiGuest(`window.runDialog('confirm', ${JSON.stringify(message)})`)
-    const dialog = other.page.getByRole('dialog').filter({ hasText: message })
+    await executeAt(uiUrl, `window.runDialog('confirm', ${JSON.stringify(message)})`)
+    const dialog = viewerPage.getByRole('dialog').filter({ hasText: message })
     await expect(dialog).toBeVisible()
-    await other.page.screenshot({ path: testInfo.outputPath('offscreen-browser-dialog.png') })
+    await viewerPage.screenshot({ path: testInfo.outputPath('offscreen-browser-dialog.png') })
     await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
     await expect(dialog).toHaveCount(0)
-    await expect.poll(() => uiGuest('window.dialogOutcome')).toBe(false)
+    await expect.poll(() => executeAt(uiUrl, 'window.dialogOutcome')).toBe(false)
+    await server.client.call('browser.tabClose', { worktree, page: uiTab.browserPageId })
+
+    expect(
+      await viewerPage.evaluate(() =>
+        window.__store?.getState().setActiveRuntimeEnvironmentPreference(null)
+      )
+    ).toBe(true)
+    const unpairUrl = `${origin}/unpair-dialog`
+    const { result: unpairTab } = await server.client.call<{ browserPageId: string }>(
+      'browser.tabCreate',
+      { worktree, url: unpairUrl, activate: false }
+    )
+    const unpairTarget = { worktree, page: unpairTab.browserPageId }
+    const unpairProbe = await startProbe(owner, unpairTarget, 'unpair', true)
+    await executeAt(unpairUrl, `window.runDialog('confirm', 'Retire on unpair')`)
+    await expectOpened(unpairProbe, 'confirm', 'Retire on unpair', origin)
+    const removed = await viewerPage.evaluate(
+      (selector) => window.api.runtimeEnvironments.remove({ selector }),
+      owner.environmentId
+    )
+    expect(removed.removed.id).toBe(owner.environmentId)
+    await expect
+      .poll(() => executeAt(unpairUrl, 'window.dialogOutcome'), { timeout: 10_000 })
+      .toBe(false)
   } finally {
     try {
-      await Promise.all([other?.dispose(), owner?.dispose(), host?.dispose()])
+      await Promise.all([owner?.dispose(), host?.dispose()])
     } finally {
       if (fixture.listening) {
         const closed = once(fixture, 'close')

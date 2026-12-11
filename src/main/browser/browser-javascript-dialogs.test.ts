@@ -1,9 +1,12 @@
 import { EventEmitter } from 'node:events'
 import { describe, expect, it, vi } from 'vitest'
 
+import type { BrowserDialogReceipt } from '../../shared/browser-javascript-dialog'
 import type { BrowserPagePromptRequest } from '../../shared/browser-page-prompt'
 import {
+  addScopedBrowserJavaScriptDialogViewer,
   answerBrowserJavaScriptDialog,
+  answerScopedBrowserJavaScriptDialog,
   getBrowserJavaScriptDialog,
   installBrowserJavaScriptDialogs
 } from './browser-javascript-dialogs'
@@ -58,6 +61,39 @@ function setup() {
 }
 
 describe('browser JavaScript dialogs', () => {
+  it('rejects an exact receipt from another paired device already streaming the same guest', () => {
+    const guest = mockContents(nextGuestId++)
+    installBrowserJavaScriptDialogs(guest, () => null, 'offscreen')
+    const received: BrowserDialogReceipt[] = []
+    const removeOwner = addScopedBrowserJavaScriptDialogViewer(guest.id, {
+      pairedDeviceId: 'paired-owner',
+      subscriptionId: 'view-a',
+      show: (receipt) => received.push(receipt),
+      close: () => {}
+    })
+    const removeOther = addScopedBrowserJavaScriptDialogViewer(guest.id, {
+      pairedDeviceId: 'paired-other',
+      subscriptionId: 'view-b',
+      show: (receipt) => received.push(receipt),
+      close: () => {}
+    })
+    try {
+      const callback = vi.fn()
+      guest.emit('-run-dialog', { dialogType: 'confirm', messageText: 'Continue?' }, callback)
+      expect(received).toHaveLength(1)
+      const [receipt] = received
+      expect(receipt?.subscriptionId).toBe('view-a')
+      const answer = { accept: true, promptText: '' }
+      expect(answerScopedBrowserJavaScriptDialog('paired-other', receipt, answer)).toBe(false)
+      expect(callback).not.toHaveBeenCalled()
+      expect(answerScopedBrowserJavaScriptDialog('paired-owner', receipt, answer)).toBe(true)
+      expect(callback).toHaveBeenCalledExactlyOnceWith(true, '')
+    } finally {
+      removeOther()
+      removeOwner()
+    }
+  })
+
   it('asks in the page prompt instead of Electron’s window-wide sheet', () => {
     const { guest, electronSheet, openDialog, shownPrompts } = setup()
 
