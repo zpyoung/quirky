@@ -110,6 +110,7 @@ export type RuntimeStore = {
   setMobileClientTabSelections?: Store['setMobileClientTabSelections']
   getSettings(): {
     autoRenameBranchFromWork?: GlobalSettings['autoRenameBranchFromWork']
+    gitDiffLegacyEncoding?: GlobalSettings['gitDiffLegacyEncoding']
     nativeChatAutoName?: GlobalSettings['nativeChatAutoName']
     nativeChatQueueFollowUps?: GlobalSettings['nativeChatQueueFollowUps']
     nativeChatResumeWorkOnRestart?: GlobalSettings['nativeChatResumeWorkOnRestart']

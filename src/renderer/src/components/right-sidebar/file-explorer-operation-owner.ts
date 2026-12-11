@@ -44,8 +44,8 @@ export type FileExplorerOwnerState = Pick<
   Partial<Pick<AppState, 'activeWorktreeId' | 'activeWorkspaceExecutionHostId'>>
 
 /**
- * The owner every File Explorer read and write routes to, from the strict owner: a twin refuses
- * and focus never decides. Only a folder this app owns reads its host from its repos.
+ * The owner every File Explorer read and write routes to. A twin must bind the selected
+ * workspace's recorded host; the focused runtime alone never decides.
  */
 export function getFileExplorerOperationOwnerFromState(
   state: FileExplorerOwnerState,
@@ -63,7 +63,11 @@ export function getFileExplorerOperationOwnerFromState(
       ? operationOwnerFromAuthority(match.owner)
       : { kind: 'unresolved' }
   }
-  if (match.kind === 'resolved' && match.owner.endpoint.kind === 'environment') {
+  if (
+    match.kind === 'resolved' &&
+    (match.owner.endpoint.kind === 'environment' ||
+      (state.activeWorktreeId === worktreeId && state.activeWorkspaceExecutionHostId))
+  ) {
     return operationOwnerFromAuthority(match.owner)
   }
   return thisAppFolderOwner(state, worktreeId)

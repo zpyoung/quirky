@@ -13,7 +13,7 @@ export function getStateTone(item: GitHubWorkItem): string {
 export function getSolidStateTone(item: GitHubWorkItem): string {
   if (item.type === 'pr') {
     if (item.state === 'merged') {
-      return 'bg-purple-600 text-white'
+      return 'bg-status-completed-background text-status-completed'
     }
     if (item.state === 'draft') {
       return 'bg-muted text-muted-foreground'

@@ -55,4 +55,34 @@ describe('Markdown reading', () => {
       }
     ])
   })
+
+  it('retains review tables, escaped pipes, and linked attachment labels', () => {
+    expect(
+      nodes('Name | Result\n:--- | ---:\nBuild \\| docs | [Passed](https://github.com/acme/repo)')
+    ).toMatchObject([
+      {
+        type: 'table',
+        align: ['left', 'right'],
+        children: [
+          { type: 'tableRow' },
+          {
+            type: 'tableRow',
+            children: [
+              { type: 'tableCell', children: [{ type: 'text', value: 'Build | docs' }] },
+              {
+                type: 'tableCell',
+                children: [
+                  {
+                    type: 'link',
+                    url: 'https://github.com/acme/repo',
+                    children: [{ type: 'text', value: 'Passed' }]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ])
+  })
 })

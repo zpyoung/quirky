@@ -1,4 +1,7 @@
 import type { MRInfo } from '../../shared/gitlab-types'
+import { normalizePRHeadSha } from '../../shared/github/pull-request-head-sha'
+import { isSafeGitRefName } from '../../shared/git-status-upstream-ref'
+import { gitExecFileAsync } from '../git/runner'
 import { derivePipelineStatus, mapMRInfo } from './mappers'
 import {
   acquire,
@@ -18,6 +21,7 @@ import {
 } from '../source-control/hosted-review-git-options'
 import { shouldHideNonOpenReviewOnDefaultBranch } from '../source-control/repo-default-branch'
 
+type GitLabBranchLookupOptions = HostedReviewExecutionOptions & { currentHeadOid?: string | null }
 type HostedReviewLocalGitOptions = ReturnType<typeof getHostedReviewLocalGitOptions>
 
 function hostedReviewLocalGitOptionArgs(
@@ -81,6 +85,57 @@ export async function getMergeRequest(
   }
 }
 
+async function resolveBranchHead(
+  repoPath: string,
+  branch: string,
+  connectionId: string | null | undefined,
+  options: GitLabBranchLookupOptions
+): Promise<string | undefined> {
+  const supplied = normalizePRHeadSha(options.currentHeadOid)
+  const ref = `refs/heads/${branch}`
+  if (supplied || connectionId || !isSafeGitRefName(ref)) {
+    return supplied
+  }
+  try {
+    const { stdout } = await gitExecFileAsync(['rev-parse', '--verify', `${ref}^{commit}`], {
+      cwd: repoPath,
+      ...getHostedReviewLocalGitOptions(options)
+    })
+    return normalizePRHeadSha(stdout.trim())
+  } catch {
+    return undefined
+  }
+}
+
+async function excludesBranchHead(
+  fetchCommits: (page: number) => Promise<string>,
+  currentHead: string
+): Promise<boolean> {
+  try {
+    for (let page = 1; page <= 5; page += 1) {
+      const commits: unknown = JSON.parse(await fetchCommits(page))
+      if (!Array.isArray(commits)) {
+        return false
+      }
+      for (const commit of commits) {
+        const oid =
+          commit && typeof commit === 'object' && 'id' in commit
+            ? normalizePRHeadSha(commit.id)
+            : undefined
+        if (!oid || oid === currentHead) {
+          return false
+        }
+      }
+      if (commits.length < 100) {
+        return true
+      }
+    }
+  } catch {
+    // Keep the existing association when the provider cannot prove it is stale.
+  }
+  return false
+}
+
 /**
  * Find the explicitly linked merge request, or the newest MR whose source branch matches.
  * Returns null when neither exists.
@@ -90,7 +145,7 @@ export async function getMergeRequestForBranch(
   branch: string,
   linkedMRIid?: number | null,
   connectionId?: string | null,
-  options: HostedReviewExecutionOptions = {},
+  options: GitLabBranchLookupOptions = {},
   // Why: when true, a failed lookup throws instead of returning null, so callers never report a false not_found.
   throwOnFailure = false
 ): Promise<MRInfo | null> {
@@ -151,9 +206,33 @@ export async function getMergeRequestForBranch(
           connectionId,
           localGitOptions
         })
-        if (!hideOnDefaultBranch) {
-          return info
+        if (hideOnDefaultBranch) {
+          return null
         }
+        const reviewHead = normalizePRHeadSha(info.headSha)
+        if ((info.state === 'closed' || info.state === 'merged') && reviewHead) {
+          const head = await resolveBranchHead(repoPath, branchName, connectionId, options)
+          if (head && head !== reviewHead) {
+            const stale = await excludesBranchHead(
+              async (page) =>
+                (
+                  await glabExecFileAsync(
+                    [
+                      'api',
+                      ...glabHostnameArgs(projectRef, connectionId),
+                      `projects/${encodedProject(projectRef.path)}/merge_requests/${info.number}/commits?per_page=100&page=${page}`
+                    ],
+                    glabRepoExecOptions(repoPath, connectionId, localGitOptions)
+                  )
+                ).stdout,
+              head
+            )
+            if (stale) {
+              return null
+            }
+          }
+        }
+        return info
       }
     }
     return null
@@ -175,7 +254,7 @@ export function getMergeRequestForBranchOrThrow(
   branch: string,
   linkedMRIid?: number | null,
   connectionId?: string | null,
-  options: HostedReviewExecutionOptions = {}
+  options: GitLabBranchLookupOptions = {}
 ): Promise<MRInfo | null> {
   return getMergeRequestForBranch(repoPath, branch, linkedMRIid, connectionId, options, true)
 }

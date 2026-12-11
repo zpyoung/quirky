@@ -122,3 +122,21 @@ describe('GitHub sitter snapshot base SHA', () => {
     expect(snapshot.providerReadiness.verdict).not.toBe('ready')
   })
 })
+
+describe('GitHub sitter draft readiness', () => {
+  it.each(['CLEAN', 'UNSTABLE'])(
+    'blocks a draft whose merge state is %s',
+    async (mergeStateStatus) => {
+      respondWith({
+        isDraft: true,
+        mergeStateStatus,
+        mergeable: 'MERGEABLE',
+        baseRef: { target: { oid: LIVE_BASE } }
+      })
+
+      const snapshot = await readGitHubSitterSnapshot(definition, git, { fresh: true })
+
+      expect(snapshot.providerReadiness).toEqual({ verdict: 'blocked', blockers: ['draft'] })
+    }
+  )
+})

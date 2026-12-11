@@ -19,6 +19,8 @@ import {
 import { buildFullWorktreePurgeState } from './worktree-purge-state'
 import { removeWorktreeVisitEntriesForTargets } from '@/lib/worktree-visit-recency'
 import { settleAttentionRemovedBy } from '../../workspace-attention/attention-removal-follow-up'
+import { resolveEditorModelOwner } from '@/components/editor/editor-model-owner'
+import { flushRemovedEditorViews } from './removed-workspace-unsaved-files'
 
 export function createPurgeStaleRuntimeHostState(
   set: WorktreeSliceSet,
@@ -29,6 +31,18 @@ export function createPurgeStaleRuntimeHostState(
     if (removed.size === 0) {
       return
     }
+    const state = get()
+    flushRemovedEditorViews(
+      state,
+      state.openFiles.flatMap((file) => {
+        const owner = resolveEditorModelOwner(file, state)
+        return !owner.hostId ||
+          (owner.environmentId !== null && removed.has(owner.environmentId)) ||
+          isRemovedRuntimeHostId(owner.hostId, removed)
+          ? [file.id]
+          : []
+      })
+    )
     // Why no flag settle: the purged host's rows are dropped here, and a surviving same-id row on
     // another host must keep its own flag (a marker-less Mark as unread included).
     settleAttentionRemovedBy(

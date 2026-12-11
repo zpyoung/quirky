@@ -27,10 +27,12 @@ export function usePullRequestDetails(args: {
 }): {
   details: GitHubWorkItemDetails | null
   loading: boolean
+  refreshing: boolean
   error: string | null
   detailsLoaded: boolean
   detailsCacheKey: string | null
   appendOptimisticComment: (comment: PRComment) => void
+  refreshDetails: () => void
 } {
   const {
     workItem,
@@ -49,7 +51,9 @@ export function usePullRequestDetails(args: {
       repoId: effectiveRepoId,
       issueSourcePreference,
       sourceCacheScope:
-        sourceContext?.provider === 'github' ? getTaskSourceCacheScope(sourceContext) : null,
+        sourceContext?.provider === 'github'
+          ? getTaskSourceCacheScope(sourceContext)
+          : workItem.repoHostId,
       type: workItem.type,
       number: workItem.number
     })
@@ -118,103 +122,99 @@ export function usePullRequestDetails(args: {
     }
   }, [workItem, detailsCacheKey, cachedEntry])
 
-  useEffect(() => {
-    if (!workItem || !effectiveRepoId || !detailsCacheKey || !canUseDetailsRepoContext) {
-      return
-    }
-    // Why: only clear optimistic comments on a genuine item switch; on reopen gh's 60s cache omits the just-posted comment, so preserve the ref for re-merge.
-    if (workItem.id !== prevItemIdRef.current) {
-      optimisticCommentsRef.current = []
-    }
-    prevItemIdRef.current = workItem.id
+  const fetchDetails = useCallback(
+    (userRefresh = false) => {
+      if (!workItem || !effectiveRepoId || !detailsCacheKey || !canUseDetailsRepoContext) {
+        return
+      }
+      // Why: only clear optimistic comments on a genuine item switch; on reopen gh's 60s cache omits the just-posted comment, so preserve the ref for re-merge.
+      if (workItem.id !== prevItemIdRef.current) {
+        optimisticCommentsRef.current = []
+      }
+      prevItemIdRef.current = workItem.id
 
-    const cached = workItemDetailsCache.get(detailsCacheKey)
-    const now = Date.now()
-    const hasFreshData = cached?.details && now - cached.fetchedAt <= WORK_ITEM_DETAILS_FRESH_MS
+      const cached = workItemDetailsCache.get(detailsCacheKey)
+      const now = Date.now()
+      const hasFreshData = cached?.details && now - cached.fetchedAt <= WORK_ITEM_DETAILS_FRESH_MS
 
-    if (hasFreshData) {
-      return
-    }
+      if (cached?.pendingUserRefresh || (!userRefresh && (hasFreshData || cached?.pending))) {
+        return
+      }
 
-    // Why: dedupe concurrent opens on the same key so a rapid close→reopen shares one in-flight promise instead of racing two `gh` subprocesses.
-    const inflight: Promise<GitHubWorkItemDetails | null> =
-      cached?.pending ??
-      lookupGitHubWorkItemDetailsForSource({
+      if (cached?.pending) {
+        workItemDetailsCacheGeneration.current += 1
+      }
+      const inflight = lookupGitHubWorkItemDetailsForSource({
         repoPath: repoPath ?? '',
         repoId: effectiveRepoId,
+        repoOwnerExecutionHostId:
+          sourceContext?.provider === 'github' ? undefined : workItem.repoHostId,
         sourceContext,
         number: workItem.number,
-        type: workItem.type
+        type: workItem.type,
+        userRefresh
       })
 
-    // Why: snapshot the generation so a mid-flight invalidation (generation advance) blocks writing a stale result back.
-    const launchedAtGeneration = workItemDetailsCacheGeneration.current
-
-    if (!cached?.pending) {
       touchWorkItemDetailsCache(detailsCacheKey, {
         details: cached?.details ?? null,
         fetchedAt: cached?.fetchedAt ?? 0,
         pending: inflight,
+        pendingUserRefresh: userRefresh,
         error: cached?.error
       })
-    }
 
-    inflight
-      .then((result) => {
-        const invalidatedMidFlight = workItemDetailsCacheGeneration.current !== launchedAtGeneration
-        const prev = workItemDetailsCache.get(detailsCacheKey)
-        if (invalidatedMidFlight && prev?.pending !== inflight) {
-          // Why: entry was deliberately dropped (or later repopulated) — don't recreate or clobber it.
-          return
-        }
-        // Why: null means unavailable/not found, not loaded empty content.
-        if (result === null && prev?.details) {
-          touchWorkItemDetailsCache(detailsCacheKey, {
-            details: prev.details,
-            fetchedAt: prev.fetchedAt,
-            error: undefined
-          })
-        } else if (result === null) {
-          touchWorkItemDetailsCache(detailsCacheKey, {
-            details: null,
-            fetchedAt: 0,
-            error: WORK_ITEM_DETAILS_UNAVAILABLE_MESSAGE
-          })
-        } else {
-          touchWorkItemDetailsCache(detailsCacheKey, {
-            details: result,
-            fetchedAt: Date.now(),
-            error: undefined
-          })
-        }
-      })
-      .catch((err) => {
-        const message = err instanceof Error ? err.message : 'Failed to load details'
-        const invalidatedMidFlight = workItemDetailsCacheGeneration.current !== launchedAtGeneration
-        const prev = workItemDetailsCache.get(detailsCacheKey)
-        if (invalidatedMidFlight && prev?.pending !== inflight) {
-          return
-        }
-        // Why: stale-on-error — keep cached data, drop the pending promise so next open retries; surface the error only when nothing is cached.
-        touchWorkItemDetailsCache(detailsCacheKey, {
-          details: prev?.details ?? null,
-          fetchedAt: prev?.fetchedAt ?? 0,
-          error: message
+      inflight
+        .then((result) => {
+          const prev = workItemDetailsCache.get(detailsCacheKey)
+          if (prev?.pending !== inflight) {
+            return
+          }
+          // Why: null means unavailable/not found, not loaded empty content.
+          if (result === null && prev?.details) {
+            touchWorkItemDetailsCache(detailsCacheKey, {
+              details: prev.details,
+              fetchedAt: prev.fetchedAt,
+              error: undefined
+            })
+          } else if (result === null) {
+            touchWorkItemDetailsCache(detailsCacheKey, {
+              details: null,
+              fetchedAt: 0,
+              error: WORK_ITEM_DETAILS_UNAVAILABLE_MESSAGE
+            })
+          } else {
+            touchWorkItemDetailsCache(detailsCacheKey, {
+              details: result,
+              fetchedAt: Date.now(),
+              error: undefined
+            })
+          }
         })
-      })
-  }, [
-    canUseDetailsRepoContext,
-    repoPath,
-    effectiveRepoId,
-    sourceContext,
-    workItem,
-    detailsCacheKey,
-    refetchTick
-  ])
+        .catch((err) => {
+          const message = err instanceof Error ? err.message : 'Failed to load details'
+          const prev = workItemDetailsCache.get(detailsCacheKey)
+          if (prev?.pending !== inflight) {
+            return
+          }
+          // Why: stale-on-error — keep cached data, drop the pending promise so next open retries; surface the error only when nothing is cached.
+          touchWorkItemDetailsCache(detailsCacheKey, {
+            details: prev?.details ?? null,
+            fetchedAt: prev?.fetchedAt ?? 0,
+            error: message
+          })
+        })
+    },
+    [canUseDetailsRepoContext, repoPath, effectiveRepoId, sourceContext, workItem, detailsCacheKey]
+  )
+
+  useEffect(() => {
+    fetchDetails()
+  }, [fetchDetails, refetchTick])
+
+  const refreshDetails = useCallback(() => fetchDetails(true), [fetchDetails])
 
   const appendOptimisticComment = useCallback(
     (comment: PRComment) => {
-      // Why: skip refreshDetails() — gh api --cache 60s returns stale data that would overwrite the optimistic comment.
       optimisticCommentsRef.current.push(comment)
       // Why: write through the shared cache so subscribers re-render; fetchedAt=0 forces a background refresh next open for server-side fields.
       if (detailsCacheKey) {
@@ -223,6 +223,7 @@ export function usePullRequestDetails(args: {
           const ids = new Set(prev.details.comments.map((c) => c.id))
           if (!ids.has(comment.id)) {
             touchWorkItemDetailsCache(detailsCacheKey, {
+              ...prev,
               details: {
                 ...prev.details,
                 comments: [...prev.details.comments, comment]
@@ -240,5 +241,14 @@ export function usePullRequestDetails(args: {
     [detailsCacheKey]
   )
 
-  return { details, loading, error, detailsLoaded, detailsCacheKey, appendOptimisticComment }
+  return {
+    details,
+    loading,
+    refreshing: cachedEntry?.pendingUserRefresh === true,
+    error,
+    detailsLoaded,
+    detailsCacheKey,
+    appendOptimisticComment,
+    refreshDetails
+  }
 }

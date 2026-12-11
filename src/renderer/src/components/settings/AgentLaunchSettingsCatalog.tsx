@@ -124,7 +124,11 @@ export function AgentLaunchSettingsCatalog({
           hideMode
           target={detectionTarget}
           value={{ agent: agent.id, overrides: settings.agentLaunchDefaults?.[agent.id] }}
-          ariaLabel={`${agent.label} default model and effort`}
+          ariaLabel={translate(
+            'auto.components.settings.AgentLaunchSettingsCatalog.e92a03b3ef',
+            '{{value0}} default model and effort',
+            { value0: agent.label }
+          )}
           triggerClassName="max-w-56"
           onValueChange={({ overrides }) =>
             save({

@@ -60,6 +60,7 @@ export function ConversationTab({
   repoId,
   sourceContext,
   body,
+  attachmentImageUrls,
   comments,
   timelineItems,
   files,
@@ -82,6 +83,7 @@ export function ConversationTab({
   repoId: string | null
   sourceContext?: TaskSourceContext | null
   body: string
+  attachmentImageUrls?: GitHubWorkItemDetails['attachmentImageUrls']
   comments: PRComment[]
   timelineItems?: GitHubIssueTimelineItem[]
   files: GitHubPRFile[]
@@ -294,6 +296,7 @@ export function ConversationTab({
           bodySaving={bodySaving}
           bodyChanged={bodyChanged}
           body={body}
+          attachmentImageUrls={attachmentImageUrls}
           resolvedBodyDraft={resolvedBodyDraft}
           markdownGitHubRepo={markdownGitHubRepo}
           setBodyDraft={setBodyDraft}

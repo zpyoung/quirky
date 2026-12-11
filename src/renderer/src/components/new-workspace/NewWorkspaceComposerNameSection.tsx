@@ -147,7 +147,7 @@ export function NewWorkspaceComposerNameSection({
         onPlainEnter={onNamePlainEnter}
       />
       {forkPushWarning ? (
-        <p className="flex items-start gap-1.5 text-[11px] text-yellow-600 dark:text-yellow-500">
+        <p className="flex items-start gap-1.5 text-[11px] text-status-warning-foreground">
           <AlertTriangle className="mt-0.5 size-3 shrink-0" aria-hidden="true" />
           <span>{forkPushWarning}</span>
         </p>
@@ -166,7 +166,7 @@ export function NewWorkspaceComposerNameSection({
                 className={cn(
                   'flex size-4 items-center justify-center rounded-[3px] border shadow-sm transition',
                   reuseSelectedBranch
-                    ? 'border-emerald-500/60 bg-emerald-500 text-white'
+                    ? 'border-primary/60 bg-primary text-primary-foreground'
                     : 'border-foreground/20 bg-background dark:border-white/20 dark:bg-muted/10'
                 )}
               >

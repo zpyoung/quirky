@@ -10,6 +10,7 @@ export type GitHubRepoLookupIndex = {
   findById: (repoId: string) => Repo | undefined
   findByPath: (repoPath: string) => Repo | undefined
   findByIdOrPath: (repoId: string | undefined, repoPath: string) => Repo | undefined
+  findUniqueAtPath: (repoId: string | undefined, repoPath: string) => Repo | undefined
   /** The row for `repoPath` on `hostId`, preferring the caller's `repoId`. */
   findOnHost: (hostId: string, repoId: string | undefined, repoPath: string) => Repo | undefined
 }
@@ -36,6 +37,8 @@ export function getGitHubRepoLookupIndex(
   const byIdAndPath = new Map<string, IndexedRepo>()
   const byHostAndPath = new Map<string, IndexedRepo>()
   const byHostIdAndPath = new Map<string, IndexedRepo>()
+  const ambiguousPaths = new Set<string>()
+  const ambiguousIdPaths = new Set<string>()
   let indexedCount = 0
 
   const scanUntil = (
@@ -50,14 +53,20 @@ export function getGitHubRepoLookupIndex(
       if (!byId.has(repoId)) {
         byId.set(repoId, { index, repo })
       }
-      if (!byPath.has(repoPath)) {
+      const hostId = getRepoExecutionHostId(repo)
+      const firstPath = byPath.get(repoPath)
+      if (!firstPath) {
         byPath.set(repoPath, { index, repo })
+      } else if (getRepoExecutionHostId(firstPath.repo) !== hostId) {
+        ambiguousPaths.add(repoPath)
       }
       const idAndPath = idAndPathKey(repoId, repoPath)
-      if (!byIdAndPath.has(idAndPath)) {
+      const firstIdPath = byIdAndPath.get(idAndPath)
+      if (!firstIdPath) {
         byIdAndPath.set(idAndPath, { index, repo })
+      } else if (getRepoExecutionHostId(firstIdPath.repo) !== hostId) {
+        ambiguousIdPaths.add(idAndPath)
       }
-      const hostId = getRepoExecutionHostId(repo)
       const hostAndPath = idAndPathKey(hostId, repoPath)
       if (!byHostAndPath.has(hostAndPath)) {
         byHostAndPath.set(hostAndPath, { index, repo })
@@ -97,6 +106,14 @@ export function getGitHubRepoLookupIndex(
         return pathMatch.repo
       }
       return scanUntil((id, path) => id === repoId || path === repoPath)
+    },
+    findUniqueAtPath: (repoId, repoPath) => {
+      scanUntil(() => false)
+      if (!repoId) {
+        return ambiguousPaths.has(repoPath) ? undefined : byPath.get(repoPath)?.repo
+      }
+      const key = idAndPathKey(repoId, repoPath)
+      return ambiguousIdPaths.has(key) ? undefined : byIdAndPath.get(key)?.repo
     },
     findOnHost: (hostId, repoId, repoPath) => {
       const exactMatch = repoId

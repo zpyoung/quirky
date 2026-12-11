@@ -1,8 +1,9 @@
-import type { ChildProcess } from 'node:child_process'
+import type { ChildProcessHandle } from '@quirky/process-host/process-spec'
 import { registerRustWatcherSend } from './parcel-watcher-child-messaging'
 import { wasWatcherChildSignalled } from './parcel-watcher-child-termination'
 import type { HostToWatcherMessage, WatcherToHostMessage } from './parcel-watcher-process-protocol'
 import { recordRustSidecarFailure, recordRustSidecarSpawnFailure } from './rust-sidecar-discovery'
+import { isBunCompiledExecutable } from '../../shared/bun-compiled-executable'
 import {
   parseRustWatcherFrame,
   RUST_WATCHER_PROTOCOL_VERSION,
@@ -19,9 +20,9 @@ const MAX_STDIN_BYTES = 256 * 1024
 // Allow a full 5,000-event batch with escaped macOS paths, but cap an unterminated frame.
 const MAX_FRAME_CHARS = 32 * 1024 * 1024
 
-export type WatcherChildMessage = (child: ChildProcess, message: WatcherToHostMessage) => void
+export type WatcherChildMessage = (child: ChildProcessHandle, message: WatcherToHostMessage) => void
 export type WatcherChildGone = (
-  child: ChildProcess,
+  child: ChildProcessHandle,
   code?: number | null,
   signal?: NodeJS.Signals | null,
   useParcel?: boolean
@@ -40,7 +41,7 @@ export class WatcherSidecarTransport {
   private drainTimer: NodeJS.Timeout | undefined
 
   constructor(
-    private readonly child: ChildProcess,
+    private readonly child: ChildProcessHandle,
     private readonly onMessage: WatcherChildMessage,
     private readonly onGone: WatcherChildGone,
     private readonly finalizePhysicalExit: () => void
@@ -102,11 +103,13 @@ export class WatcherSidecarTransport {
       return
     }
     this.stopWriting()
+    const useParcel = !isBunCompiledExecutable()
     if (!recordRustSidecarFailure(reason, permanent)) {
-      console.warn(`[parcel-watcher-process] restarting with Parcel: ${reason}`)
+      const recovery = useParcel ? 'restarting with Parcel' : 'restarting the Rust watcher'
+      console.warn(`[parcel-watcher-process] ${recovery}: ${reason}`)
     }
-    // Termination must release native handles before Parcel can take over the same roots.
-    this.onGone(this.child, undefined, undefined, true)
+    // Termination must release native handles before replaying the roots.
+    this.onGone(this.child, undefined, undefined, useParcel)
   }
 
   private armWatchdog(delay: number, next: () => void): void {

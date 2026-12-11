@@ -179,8 +179,8 @@ if (!standalone) {
     `${runtimeAsset.executableSha256}\n`
   )
   stageNodePty(BUILD_TARGET)
+  await stageParcelWatcher(BUILD_TARGET)
 }
-await stageParcelWatcher(BUILD_TARGET)
 const emojiDatasetOutput = join(OUT_DIR, QUIRKYD_EMOJI_SHORTCODE_DATASET)
 mkdirSync(dirname(emojiDatasetOutput), { recursive: true })
 copyFileSync(
@@ -242,9 +242,14 @@ function buildForkedChild(entryPoint, outfile) {
 }
 
 const childResults = await Promise.all(
-  Object.values(QUIRKYD_CHILD_ENTRY_POINTS).map((entryPoint) =>
-    buildForkedChild(join(ROOT, entryPoint), join(OUT_DIR, quirkydChildOutputFilename(entryPoint)))
-  )
+  Object.entries(QUIRKYD_CHILD_ENTRY_POINTS)
+    .filter(([name]) => !standalone || name !== 'watcher')
+    .map(([, entryPoint]) =>
+      buildForkedChild(
+        join(ROOT, entryPoint),
+        join(OUT_DIR, quirkydChildOutputFilename(entryPoint))
+      )
+    )
 )
 
 const result = await buildQuirkydEntry(SERVER_OUT_FILE)

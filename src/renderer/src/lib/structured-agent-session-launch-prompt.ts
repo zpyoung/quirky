@@ -11,6 +11,7 @@ import {
   type StructuredAgentSessionCreateSend,
   type StructuredAgentSessionReservedSend
 } from '@/components/native-chat/structured-agent-session-message-sender'
+import type { StructuredAgentSessionSendInput } from '@/components/native-chat/structured-agent-session-send-slot'
 import { noteStructuredAgentSessionFence } from '@/components/native-chat/structured-agent-session-send-attempt'
 import { publishStructuredAgentSessionSends } from '@/components/native-chat/structured-agent-session-pending-sends'
 import { agentSessionWriteNoticeText } from '@/components/native-chat/agent-session-write-notice-text'
@@ -66,7 +67,10 @@ const staged = new Map<string, Set<StagedStructuredLaunchPrompt>>()
 export function stageStructuredLaunchPrompt(
   sessionId: string,
   text: string,
-  options: { callerKeepsText?: true } = {}
+  {
+    callerKeepsText,
+    onAdmitted
+  }: Pick<StructuredAgentSessionSendInput, 'callerKeepsText' | 'onAdmitted'> = {}
 ): StagedStructuredLaunchPrompt {
   let discard = (): void => {}
   const whenDiscarded = new Promise<void>((resolve) => {
@@ -79,8 +83,8 @@ export function stageStructuredLaunchPrompt(
   const prompt: StagedStructuredLaunchPrompt = {
     sessionId,
     text,
-    slot: reserveStructuredAgentSessionSend({ sessionId, text, ...options }),
-    ...options,
+    slot: reserveStructuredAgentSessionSend({ sessionId, text, callerKeepsText, onAdmitted }),
+    ...(callerKeepsText ? { callerKeepsText } : {}),
     whenDiscarded,
     discard,
     whenCreateSettled,

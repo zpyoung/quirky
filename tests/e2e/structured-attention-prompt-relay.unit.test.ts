@@ -670,8 +670,7 @@ describe('Remote prompt settlement', () => {
     await waitFor(() =>
       expect(
         transport.dispatch.mock.calls.some(
-          ([request]: [NotificationDispatchRequest]) =>
-            request.structuredOrigin?.cause.kind === 'prompt'
+          ([request]) => request.structuredOrigin?.cause.kind === 'prompt'
         )
       ).toBe(true)
     )

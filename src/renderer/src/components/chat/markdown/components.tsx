@@ -158,7 +158,11 @@ function WorkspaceMarkdownImage({
           ref={trigger}
           data-chat-media-image=""
           className="block max-w-full rounded-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-          aria-label={`Preview ${name}`}
+          aria-label={translate(
+            'auto.components.chat.markdown.components.ba3aec0cc0',
+            'Preview {{value0}}',
+            { value0: name }
+          )}
           onClick={(event) => gallery.open(event.currentTarget, entry)}
         >
           {image}

@@ -8,7 +8,6 @@ import {
 } from './filesystem/filesystem-handler-context'
 import { registerFilesystemReadHandlers } from './filesystem/filesystem-read-handlers'
 import { registerFilesystemDownloadHandlers } from './filesystem/filesystem-download-handlers'
-import { registerFilesystemWriteHandlers } from './filesystem/filesystem-write-handlers'
 import { registerFilesystemSearchHandlers } from './filesystem/filesystem-search-handlers'
 import { registerFilesystemGitStatusHandlers } from './filesystem/filesystem-git-status-handlers'
 import { registerFilesystemGitCommitHandlers } from './filesystem/filesystem-git-commit-handlers'
@@ -19,6 +18,22 @@ import { registerFilesystemGitRemoteHandlers } from './filesystem/filesystem-git
 import { registerFilesystemGitDiffHandlers } from './filesystem/filesystem-git-diff-handlers'
 import { registerFilesystemGitIndexHandlers } from './filesystem/filesystem-git-index-handlers'
 import { registerFilesystemGitUrlHandlers } from './filesystem/filesystem-git-url-handlers'
+import { registerLazyIpcHandleGroup } from './lazy-ipc-handle-group'
+
+const FILE_MUTATION_CHANNELS = [
+  'fs:writeFile',
+  'fs:deletePath',
+  'fs:createFile',
+  'fs:createDir',
+  'fs:rename',
+  'fs:copy',
+  'fs:importExternalPaths',
+  'fs:stageExternalPathsForRuntimeUpload',
+  'fs:uploadExternalFileToRuntime',
+  'fs:resolveDroppedPathsForAgent',
+  'fs:uploadBrowserViewerFile',
+  'fs:uploadPathsToAgentSessionAttachments'
+]
 
 export function registerFilesystemHandlers(
   store: Store,
@@ -34,7 +49,13 @@ export function registerFilesystemHandlers(
 
   registerFilesystemReadHandlers(context)
   registerFilesystemDownloadHandlers(context)
-  registerFilesystemWriteHandlers(context)
+  // Keep file-mutation dependencies off the startup path.
+  registerLazyIpcHandleGroup(FILE_MUTATION_CHANNELS, async (ipc) => {
+    const { registerFilesystemWriteHandlers } =
+      await import('./filesystem/filesystem-write-handlers')
+    registerFilesystemWriteHandlers(context, ipc)
+  })
+  // Install search cancellation before a sender can navigate or disappear.
   registerFilesystemSearchHandlers(context)
   registerFilesystemGitStatusHandlers(context)
   registerFilesystemGitCommitHandlers(context)

@@ -46,6 +46,7 @@ import { LaunchPickerSummary, launchPickerAgentLabel } from './AgentLaunchPicker
 import { useAgentLaunchPickerHost, useLaunchPickerCatalog } from './use-agent-launch-picker-host'
 import { AgentLaunchPickerPane } from './AgentLaunchPickerPane'
 import { isAgentPickerQueryTooLarge, searchAgentPickerEntries } from '@/lib/agent-picker-search'
+import { translate } from '@/i18n/i18n'
 
 export type AgentLaunchPick = {
   agent: TuiAgent | null | 'chat' | 'custom'
@@ -323,7 +324,14 @@ export default function AgentLaunchPicker({
     } else {
       void host
         .mutate({ type: 'default', agent: next })
-        .catch(() => toast.error('Could not set the default agent.'))
+        .catch(() =>
+          toast.error(
+            translate(
+              'auto.components.agent.AgentLaunchPicker.dbc302fb02',
+              'Could not set the default agent.'
+            )
+          )
+        )
     }
   }
   const saveDefault = () => {
@@ -350,7 +358,14 @@ export default function AgentLaunchPicker({
         )
         setNotice(null)
       })
-      .catch(() => toast.error('Could not save the default model.'))
+      .catch(() =>
+        toast.error(
+          translate(
+            'auto.components.agent.AgentLaunchPicker.ca6c2acddb',
+            'Could not save the default model.'
+          )
+        )
+      )
       .finally(() => setSavingDefault(false))
   }
   const resetModel = () => {
@@ -498,7 +513,10 @@ export default function AgentLaunchPicker({
             wheelScroll
             className="w-[26rem] max-w-[var(--radix-popover-content-available-width)] border-border bg-popover shadow-floating dark:border-border dark:bg-popover dark:shadow-floating"
             portalContainer={portalContainer}
-            aria-label="Agent launch setup"
+            aria-label={translate(
+              'auto.components.agent.AgentLaunchPicker.1a54135cdb',
+              'Agent launch setup'
+            )}
           >
             {pane}
           </PopoverContent>
@@ -508,7 +526,10 @@ export default function AgentLaunchPicker({
             type="button"
             variant="ghost"
             size="icon-sm"
-            aria-label="Setup only"
+            aria-label={translate(
+              'auto.components.agent.AgentLaunchPicker.2b6b86c673',
+              'Setup only'
+            )}
             onClick={clearSelection.onClear}
           >
             <X />

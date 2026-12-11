@@ -1,4 +1,5 @@
-import { spawn, type ChildProcess } from 'node:child_process'
+import { spawnProcess } from '@quirky/process-host'
+import type { ChildProcessHandle } from '@quirky/process-host/process-spec'
 import { createHash, randomBytes } from 'node:crypto'
 import { constants } from 'node:fs'
 import {
@@ -70,7 +71,7 @@ function appendCappedTail(existing: string, chunk: string): string {
     : combined
 }
 
-function killProcessGroup(child: ChildProcess): ReturnType<typeof setTimeout> | null {
+function killProcessGroup(child: ChildProcessHandle): ReturnType<typeof setTimeout> | null {
   const pid = child.pid
   if (!pid) {
     child.kill()
@@ -104,9 +105,10 @@ export async function runShellCommand(
   let timeoutTimer: ReturnType<typeof setTimeout> | null = null
   let forceKillTimer: ReturnType<typeof setTimeout> | null = null
 
-  const child = spawn(command, {
+  const child = spawnProcess({
+    program: '/bin/sh',
+    args: ['-c', command],
     cwd,
-    shell: true,
     detached: true,
     env: process.env
   })

@@ -1,5 +1,6 @@
 import type { GitHubIssueTimelineItem, PRComment } from '../../shared/github/comment-types'
 import type { GitHubAssignableUser } from '../../shared/github/pull-request-types'
+import type { GitHubAttachmentImageUrls } from '../../shared/github/attachment-images'
 import { z } from 'zod'
 import { mapIssueWorkItem } from './client/map/work-item'
 import { restIssueActor } from './client/map/issue-actor'
@@ -9,6 +10,7 @@ import type { LocalGitExecOptions } from './gh-utils'
 import { githubHostExecOptions, type GitHubApiRepository } from './github-api-repository'
 import { getIssueTimelineItems } from './issue-timeline'
 import { noteRepositoryRateLimitSpend, repositoryRateLimitGuard } from './rate-limit'
+import { getGitHubAttachmentImageUrls } from './attachment-image-urls'
 
 const ISSUE_DETAILS_QUERY = `query($owner: String!, $repo: String!, $number: Int!, $includeItem: Boolean!) {
   repository(owner: $owner, name: $repo) {
@@ -22,7 +24,7 @@ const ISSUE_DETAILS_QUERY = `query($owner: String!, $repo: String!, $number: Int
         nodes { name }
         pageInfo { hasNextPage }
       }
-      body
+      id body
       assignees(first: 50) {
         nodes { login avatarUrl(size: 48) ... on User { name } }
         pageInfo { hasNextPage }
@@ -33,6 +35,7 @@ const ISSUE_DETAILS_QUERY = `query($owner: String!, $repo: String!, $number: Int
       comments(first: 100) {
         nodes {
           databaseId
+          id
           body
           createdAt
           url
@@ -68,12 +71,14 @@ type GraphQLIssueDetailsResponse = {
   data?: {
     repository?: {
       issue?: {
+        id?: string | null
         body?: string | null
         assignees?: { nodes?: (Partial<GitHubAssignableUser> | null)[] | null }
         participants?: { nodes?: GitHubAssignableUser[] }
         comments?: {
           nodes?: {
             databaseId?: number | null
+            id?: string | null
             body?: string | null
             createdAt?: string | null
             url?: string | null
@@ -93,11 +98,24 @@ type GraphQLIssueDetailsResponse = {
 export type CollapsedIssueDetails = {
   item?: MainWorkItem
   body: string
+  attachmentImageUrls?: GitHubAttachmentImageUrls
   comments: PRComment[]
   assignees: string[]
   assigneeUsers: GitHubAssignableUser[]
   participants: GitHubAssignableUser[]
   timelineItems: GitHubIssueTimelineItem[]
+}
+
+type IssueMarkdown = { id?: string | number | null; node_id?: string | null; body?: string | null }
+
+function* issueAttachmentTargets(issue: IssueMarkdown, comments: readonly IssueMarkdown[]) {
+  yield { nodeId: typeof issue.id === 'string' ? issue.id : issue.node_id, body: issue.body }
+  for (const comment of comments) {
+    yield {
+      nodeId: typeof comment.id === 'string' ? comment.id : comment.node_id,
+      body: comment.body
+    }
+  }
 }
 
 export async function getIssueDetailsViaGraphQL(
@@ -149,17 +167,31 @@ export async function getIssueDetailsViaGraphQL(
     if (itemData?.success && itemData.data.number !== issueNumber) {
       return null
     }
-    const comments: PRComment[] = (issue.comments?.nodes ?? [])
+    const issueComments = issue.comments?.nodes ?? []
+    const [attachmentImages, timelineItems] = await Promise.all([
+      getGitHubAttachmentImageUrls(
+        issueAttachmentTargets(issue, issueComments),
+        repository,
+        ghOptions
+      ),
+      getIssueTimelineItems(repository, issueNumber, ghOptions)
+    ])
+    const issueImages = issue.id ? attachmentImages?.get(issue.id) : undefined
+    const comments: PRComment[] = issueComments
       .filter((comment) => typeof comment.databaseId === 'number')
-      .map((comment) => ({
-        id: comment.databaseId as number,
-        author: comment.author?.login ?? 'ghost',
-        authorAvatarUrl: comment.author?.avatarUrl ?? '',
-        body: comment.body ?? '',
-        createdAt: comment.createdAt ?? '',
-        url: comment.url ?? '',
-        isBot: comment.author?.__typename === 'Bot'
-      }))
+      .map((comment) => {
+        const images = comment.id ? attachmentImages?.get(comment.id) : undefined
+        return {
+          id: comment.databaseId as number,
+          author: comment.author?.login ?? 'ghost',
+          authorAvatarUrl: comment.author?.avatarUrl ?? '',
+          body: comment.body ?? '',
+          createdAt: comment.createdAt ?? '',
+          url: comment.url ?? '',
+          isBot: comment.author?.__typename === 'Bot',
+          ...(images ? { attachmentImageUrls: images } : {})
+        }
+      })
     const assigneeUsers: GitHubAssignableUser[] = (issue.assignees?.nodes ?? [])
       .filter((assignee): assignee is { login: string; avatarUrl?: string; name?: string | null } =>
         Boolean(assignee?.login)
@@ -192,11 +224,12 @@ export async function getIssueDetailsViaGraphQL(
           }
         : {}),
       body: issue.body ?? '',
+      ...(issueImages ? { attachmentImageUrls: issueImages } : {}),
       comments,
       assignees: assigneeUsers.map((assignee) => assignee.login),
       assigneeUsers,
       participants,
-      timelineItems: await getIssueTimelineItems(repository, issueNumber, ghOptions)
+      timelineItems
     }
   } catch {
     return null
@@ -209,7 +242,12 @@ export async function getIssueBodyAndComments(
   repository: GitHubApiRepository | null,
   connectionId?: string | null,
   localGitOptions: LocalGitExecOptions = {}
-): Promise<Pick<CollapsedIssueDetails, 'body' | 'comments' | 'assignees' | 'timelineItems'>> {
+): Promise<
+  Pick<
+    CollapsedIssueDetails,
+    'body' | 'attachmentImageUrls' | 'comments' | 'assignees' | 'timelineItems'
+  >
+> {
   const ghOptions = {
     ...ghRepoExecOptions(githubRepoContext(repoPath, connectionId, localGitOptions)),
     ...githubHostExecOptions(repository)
@@ -243,28 +281,40 @@ export async function getIssueBodyAndComments(
       ])
       const issue = JSON.parse(issueResult.stdout) as {
         body?: string | null
+        node_id?: string | null
         assignees?: { login: string }[]
       }
       type RESTComment = {
         id: number
+        node_id?: string | null
         user: { login: string; avatar_url: string; type?: string } | null
         body: string
         created_at: string
         html_url: string
       }
-      const comments = (JSON.parse(commentsResult.stdout) as RESTComment[]).map(
-        (comment): PRComment => ({
+      const rawComments = JSON.parse(commentsResult.stdout) as RESTComment[]
+      const attachmentImages = await getGitHubAttachmentImageUrls(
+        issueAttachmentTargets(issue, rawComments),
+        repository,
+        ghOptions
+      )
+      const issueImages = issue.node_id ? attachmentImages?.get(issue.node_id) : undefined
+      const comments = rawComments.map((comment): PRComment => {
+        const images = comment.node_id ? attachmentImages?.get(comment.node_id) : undefined
+        return {
           id: comment.id,
           author: comment.user?.login ?? 'ghost',
           authorAvatarUrl: comment.user?.avatar_url ?? '',
           body: comment.body ?? '',
           createdAt: comment.created_at,
           url: comment.html_url,
-          isBot: comment.user?.type === 'Bot'
-        })
-      )
+          isBot: comment.user?.type === 'Bot',
+          ...(images ? { attachmentImageUrls: images } : {})
+        }
+      })
       return {
         body: issue.body ?? '',
+        ...(issueImages ? { attachmentImageUrls: issueImages } : {}),
         comments,
         assignees: (issue.assignees ?? []).map((assignee) => assignee.login),
         timelineItems

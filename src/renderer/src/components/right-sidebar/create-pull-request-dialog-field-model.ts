@@ -9,6 +9,7 @@ import type { Repo } from '../../../../shared/repo-types'
 import type { HostedReviewCreationEligibility } from '../../../../shared/hosted-review'
 import type { SourceControlAiPrCreationDefaults } from '../../../../shared/source-control-ai-types'
 import type {
+  PullRequestFieldName,
   PullRequestFieldRevisions,
   PullRequestGenerationFields
 } from '@/store/slices/pull-request-generation'
@@ -53,6 +54,11 @@ export type UseCreatePullRequestDialogFieldsOptions = {
     seed?: PullRequestDraftFields | null
     seedFieldRevisions?: PullRequestFieldRevisions | null
     onSeedRestored?: (seedRestoreKey: string) => void
+    onFieldEdit?: <Field extends PullRequestFieldName>(
+      field: Field,
+      value: PullRequestDraftFields[Field],
+      revision: number
+    ) => void
     onGenerate: (
       fields: PullRequestDraftFields,
       fieldRevisions: PullRequestFieldRevisions,

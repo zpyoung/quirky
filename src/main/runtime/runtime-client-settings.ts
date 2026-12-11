@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import { getAppEnvironment } from '../../shared/app-environment'
 import { applyPRBotAuthorOverride } from '../../shared/pr-bot-author-overrides'
 import { TASK_PROVIDERS } from '../../shared/task-providers'
@@ -23,6 +24,10 @@ import { getDefaultWorkspaceCleanupRules } from '../../shared/workspace-cleanup-
 import type { TerminalQuickCommand } from '../../shared/terminal-quick-command-types'
 import { applyAgentStatusHooksEnabled } from '../agent-hooks/managed-agent-hook-controls'
 import { isAgentStatusHooksEnabledForAgent } from '../../shared/agent-status-hooks-setting'
+import {
+  PUBLIC_SETTING_KEYS,
+  type PublicSettingKey
+} from '../../shared/rpc-contract/client-settings-params'
 import type { RuntimeStore } from './runtime-store-contract'
 import {
   agentLaunchSettingsMutationUpdates,
@@ -133,7 +138,10 @@ export class RuntimeClientSettingsController {
     }
   }
 
-  async update(updates: RuntimeClientSettingsUpdate): Promise<RuntimeClientSettings> {
+  async update(
+    updates: RuntimeClientSettingsUpdate,
+    recordChangedSettings?: (keys: readonly PublicSettingKey[]) => void
+  ): Promise<RuntimeClientSettings> {
     if (!this.store?.getSettings || !this.store.updateSettings) {
       throw new Error('runtime_unavailable')
     }
@@ -161,6 +169,15 @@ export class RuntimeClientSettingsController {
       { notifyListeners: true }
     )
     const settings = this.store.getSettings()
+    if (recordChangedSettings) {
+      const changed = PUBLIC_SETTING_KEYS.filter(
+        (key) =>
+          Object.hasOwn(updates, key) && !isDeepStrictEqual(beforeSettings[key], settings[key])
+      )
+      if (changed.length > 0) {
+        recordChangedSettings(changed)
+      }
+    }
     // nesting moves the worktree roots the base-directory watcher follows
     if (updates.worktreeVisibilityDefaults !== undefined || updates.nestWorkspaces !== undefined) {
       this.notifyReposChanged?.()

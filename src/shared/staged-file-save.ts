@@ -8,6 +8,12 @@ export const STAGED_FILE_SAVE_METHODS = {
   abort: 'files.saveAbort'
 } as const
 
+export const STAGED_BINARY_FILE_SAVE_RUNTIME_CAPABILITY = 'files.write.binary-staged.v1' as const
+export const STAGED_BINARY_FILE_SAVE_METHODS = {
+  begin: 'files.saveBytesBegin',
+  commit: 'files.saveBytesCommit'
+} as const
+
 export const STAGED_FILE_UPLOAD_RUNTIME_CAPABILITY = 'files.upload.staged.v1'
 export const STAGED_FILE_UPLOAD_METHODS = {
   begin: 'files.uploadBegin',

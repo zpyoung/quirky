@@ -46,6 +46,7 @@ export type PullRequestLookupData = {
   headDefaultBranchName?: string
   stack?: GitHubPRStack
   stackMetadataChecked?: boolean
+  author?: { login?: string } | null
 }
 
 export type PullRequestLookupPolicy = {
@@ -58,6 +59,7 @@ export type RestPullRequest = {
   number: number
   title: string
   state: string
+  user?: { login?: string } | null
   html_url?: string
   url?: string
   updated_at?: string
@@ -82,10 +84,10 @@ export type RestPullRequest = {
 }
 
 export const PR_LOOKUP_JSON_FIELDS =
-  'number,title,state,url,statusCheckRollup,updatedAt,isDraft,mergeable,reviewDecision,mergeStateStatus,autoMergeRequest,baseRefName,headRefName,baseRefOid,headRefOid,headRepositoryOwner,headRepository,isCrossRepository'
+  'number,title,state,url,statusCheckRollup,updatedAt,isDraft,mergeable,reviewDecision,mergeStateStatus,autoMergeRequest,baseRefName,headRefName,baseRefOid,headRefOid,headRepositoryOwner,headRepository,isCrossRepository,author'
 
 export const PR_BRANCH_LIST_JSON_FIELDS =
-  'number,title,state,url,statusCheckRollup,updatedAt,isDraft,mergeable,baseRefName,headRefName,baseRefOid,headRefOid,headRepositoryOwner,headRepository,isCrossRepository'
+  'number,title,state,url,statusCheckRollup,updatedAt,isDraft,mergeable,baseRefName,headRefName,baseRefOid,headRefOid,headRepositoryOwner,headRepository,isCrossRepository,author'
 
 export type GitHubPRBranchLookupOptions = HostedReviewExecutionOptions & {
   acceptMergedFallbackPR?: boolean
@@ -149,6 +151,7 @@ export function mapRestPullRequest(pr: RestPullRequest): PullRequestLookupData {
     headRepositoryOwner: pr.head?.repo?.owner ?? pr.head?.user,
     headRepository: pr.head?.repo,
     headDefaultBranchName: pr.head?.repo?.default_branch,
+    ...(pr.user === undefined ? {} : { author: pr.user }),
     stackMetadataChecked: true,
     ...(stack ? { stack } : {})
   }

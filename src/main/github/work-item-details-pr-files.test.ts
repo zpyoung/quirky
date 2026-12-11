@@ -142,6 +142,36 @@ describe('getWorkItemDetails PR file listing', () => {
     repositoryRateLimitGuardMock.mockReturnValue({ blocked: false })
   })
 
+  it('pulls a newer file list on user refresh without waiting for gh cache expiry', async () => {
+    getWorkItemMock.mockResolvedValue(pullRequestItem(108, 'Updated PR'))
+    ghExecFileAsyncMock.mockImplementation(async (args: string[]) => {
+      if (args.some((arg) => arg.includes('/pulls/108/files?'))) {
+        const filename = args.includes('--cache') ? 'src/previous.ts' : 'src/current.ts'
+        return {
+          stdout: JSON.stringify([
+            { filename, status: 'modified', additions: 1, deletions: 0, changes: 1 }
+          ])
+        }
+      }
+      return auxiliaryPRResponse(args)
+    })
+
+    const cached = await getWorkItemDetails('/repo-root', 108, 'pr')
+    const refreshed = await getWorkItemDetails(
+      '/repo-root',
+      108,
+      'pr',
+      null,
+      {},
+      undefined,
+      undefined,
+      true
+    )
+
+    expect(cached?.files?.map(({ path }) => path)).toEqual(['src/previous.ts'])
+    expect(refreshed?.files?.map(({ path }) => path)).toEqual(['src/current.ts'])
+  })
+
   it('loads files beyond the first 100-result REST page', async () => {
     getWorkItemMock.mockResolvedValueOnce(pullRequestItem(108, 'Large PR'))
     const restFile = (index: number) => ({

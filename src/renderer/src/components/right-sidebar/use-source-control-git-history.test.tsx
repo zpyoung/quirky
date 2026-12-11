@@ -22,7 +22,12 @@ function historyResult(subject: string): GitHistoryResult {
     hasIncomingChanges: false,
     hasOutgoingChanges: false,
     hasMore: false,
-    limit: 50
+    limit: 50,
+    branch: {
+      headOid: 'a'.repeat(40),
+      baseRef: { id: 'origin/main', name: 'origin/main', revision: 'b'.repeat(40) },
+      skip: 0
+    }
   }
 }
 
@@ -66,7 +71,7 @@ async function mount(props: Parameters<typeof Probe>[0] = {}): Promise<Root> {
 }
 
 beforeEach(() => {
-  mocks.getRuntimeGitHistory.mockResolvedValue(historyResult('default'))
+  mocks.getRuntimeGitHistory.mockReset().mockResolvedValue(historyResult('default'))
 })
 
 afterEach(() => {
@@ -223,7 +228,7 @@ describe('useSourceControlGitHistory stale completion', () => {
     await flush()
     expect(mocks.getRuntimeGitHistory).toHaveBeenLastCalledWith(
       expect.objectContaining({ worktreeId: 'A', worktreePath: '/a' }),
-      { limit: 50, baseRef: 'origin/main' }
+      { limit: 50, baseRef: 'origin/main', branchOnly: true }
     )
 
     await act(async () => {
@@ -233,7 +238,8 @@ describe('useSourceControlGitHistory stale completion', () => {
     expect(mocks.getRuntimeGitHistory).toHaveBeenCalledTimes(2)
     expect(mocks.getRuntimeGitHistory).toHaveBeenLastCalledWith(expect.anything(), {
       limit: 50,
-      baseRef: 'origin/dev'
+      baseRef: 'origin/dev',
+      branchOnly: true
     })
   })
 

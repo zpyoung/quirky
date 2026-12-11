@@ -274,7 +274,12 @@ export const getStatusBarToggles = createLocalizedCatalog(
         'editor.gitBlame.statusDescription',
         'Show who last changed the cursor line in the status bar.'
       ),
-      keywords: ['git', 'blame', 'author', 'commit'],
+      keywords: [
+        translate('auto.components.settings.appearance.status.bar.search.f4fc00a1ec', 'git'),
+        translate('auto.components.settings.appearance.status.bar.search.ba09037722', 'blame'),
+        translate('auto.components.settings.appearance.status.bar.search.4c512761cc', 'author'),
+        translate('auto.components.settings.appearance.status.bar.search.41abe93485', 'commit')
+      ],
       toggleDescription: translate(
         'editor.gitBlame.statusDescription',
         'Show who last changed the cursor line in the status bar.'

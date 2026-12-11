@@ -2,7 +2,10 @@
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { mobileWebAppRouteClosure } from './build-mobile-web-app-bundle.mjs'
+import {
+  mobileWebAppModuleClosure,
+  mobileWebAppRouteClosure
+} from './build-mobile-web-app-bundle.mjs'
 import { mobileWebAppDependenciesPresent } from './mobile-web-app-bundle-dependencies.mjs'
 import { MOBILE_WEB_PAGE_ROUTES } from './mobile-web-page-routes.mjs'
 import { MobileWebBundleRouteSchema } from '../../src/shared/mobile-web-bundle/manifest-contract.ts'
@@ -120,6 +123,20 @@ describeClosure(
           grants: DICTATION_GRANTS
         }).success
       ).toBe(true)
+    })
+
+    it('keeps active capture in the root without loading the session delivery and setup paths', async () => {
+      const root = await mobileWebAppModuleClosure(['app/_layout'])
+      expect(root.local).toContain(SEAM)
+      const session = await closureOf(SESSION)
+      for (const module of [
+        'src/dictation/mobile-dictation-away-insert.ts',
+        'src/dictation/mobile-dictation-model-operations.ts',
+        'src/dictation/mobile-dictation-setup.ts'
+      ]) {
+        expect(root.local).not.toContain(module)
+        expect(session.local).toContain(module)
+      }
     })
 
     it('carries the seam and not the native audio chain it stands in for', async () => {

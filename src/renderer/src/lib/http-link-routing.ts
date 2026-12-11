@@ -180,7 +180,7 @@ export async function openSystemHttpLink(url: string): Promise<void> {
   await window.api.shell.openUrl(url)
 }
 
-async function openSystemHttpLinkWithFeedback(url: string): Promise<void> {
+export async function openSystemHttpLinkWithFeedback(url: string): Promise<void> {
   try {
     await openSystemHttpLink(url)
   } catch {
@@ -219,6 +219,7 @@ function executeHttpLink(
   const sourceIsLocal = effectiveSourceOwner
     ? effectiveSourceOwner.kind === 'local'
     : !remoteRuntimeActive
+  const useLegacyLocalProjection = !sourceOwner && sourceIsLocal
   const openLinksInApp = state?.settings?.openLinksInApp === true
   // Why: a remote loopback URL only resolves in its owner's Quirky browser; a desktop fallback tab would load this machine.
   const prefersQuirky =
@@ -313,7 +314,12 @@ function executeHttpLink(
       }
       openLocalHttpLinkTab(getState(), worktreeId, chosenUrl, undefined, activate)
     }
-    const localhostRoute = localhostLabelRouteForHttpLink(url, state, sourceOwner)
+    const localhostRoute = localhostLabelRouteForHttpLink(
+      url,
+      state,
+      sourceOwner,
+      useLegacyLocalProjection
+    )
     if (!localhostRoute) {
       openLocal(url)
       return
@@ -322,7 +328,9 @@ function executeHttpLink(
     return
   }
 
-  const localhostRoute = state ? localhostLabelRouteForHttpLink(url, state, sourceOwner) : null
+  const localhostRoute = state
+    ? localhostLabelRouteForHttpLink(url, state, sourceOwner, useLegacyLocalProjection)
+    : null
   if (!localhostRoute) {
     openOwnedSystemHttpLink(url, effectiveSourceOwner, worktreeId, openSystemHttpLinkWithFeedback)
     return
@@ -337,7 +345,7 @@ function executeHttpLink(
 
 export async function resolveLocalhostHttpLinkDisplayUrl(
   url: string,
-  sourceOwner?: HttpLinkSourceOwner
+  sourceOwner: HttpLinkSourceOwner
 ): Promise<string | null> {
   const state = storeAccessor?.()
   if (!state) {

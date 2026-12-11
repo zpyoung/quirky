@@ -237,6 +237,7 @@ export const AutomationRuns = z.object({
 
 // Why strict: null or a non-string must fail rather than fall back to "omitted", which preserves.
 const ExtraAgentArgs = z.string({ message: 'Extra agent arguments must be text.' }).optional()
+const ApprovedSetupHash = z.string().regex(/^[a-f0-9]{64}$/)
 
 export const AutomationCreate = z.object({
   creationKey: OptionalString,
@@ -254,6 +255,7 @@ export const AutomationCreate = z.object({
   workspaceMode: AutomationWorkspaceMode,
   baseBranch: OptionalPlainString,
   setupDecision: SetupDecision,
+  approvedSetupHash: ApprovedSetupHash.optional(),
   reuseSession: OptionalBoolean,
   timezone: AutomationTimeZone,
   rrule: AutomationSchedule,
@@ -279,6 +281,7 @@ export const AutomationUpdateFields = z.object({
   // Why: update patches distinguish omitted from null so callers can clear a saved base branch.
   baseBranch: OptionalNullablePlainString,
   setupDecision: SetupDecision,
+  approvedSetupHash: ApprovedSetupHash.nullable().optional(),
   reuseSession: OptionalBoolean,
   timezone: OptionalString,
   rrule: RunnableAutomationSchedule.optional(),

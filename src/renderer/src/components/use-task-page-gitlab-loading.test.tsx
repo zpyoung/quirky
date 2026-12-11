@@ -1,9 +1,19 @@
 // @vitest-environment happy-dom
 
-import { cleanup, renderHook, waitFor } from '@testing-library/react'
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor
+} from '@testing-library/react'
+import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Repo } from '../../../shared/repo-types'
-import type { GitLabMRInvolvement } from '../../../shared/gitlab-types'
+import type { GitLabMRInvolvement, GitLabTodo } from '../../../shared/gitlab-types'
+import { TaskPageGitLabTodoList } from './task-page/gitlab/TodoList'
 
 const rpc = vi.hoisted(() => ({ call: vi.fn() }))
 
@@ -14,10 +24,8 @@ vi.mock('@/runtime/runtime-rpc-client', () => ({
   runtimeEnvironmentSupportsCapability: supportsCapability
 }))
 
-import {
-  GITLAB_TASK_FETCH_CONCURRENCY,
-  useTaskPageGitLabLoading
-} from './use-task-page-gitlab-loading'
+import { GITLAB_TASK_FETCH_CONCURRENCY } from './task-page-gitlab-pages'
+import { useTaskPageGitLabLoading } from './use-task-page-gitlab-loading'
 
 const serverRepo: Repo = {
   id: 'server-repo',
@@ -55,6 +63,7 @@ describe('useTaskPageGitLabLoading', () => {
         gitlabView: 'issues',
         setGitlabTodos: vi.fn(),
         setGitlabTodosLoading: vi.fn(),
+        setGitlabTodosFailed: vi.fn(),
         activeGitlabFilter: 'opened',
         gitlabMRInvolvement: null,
         gitlabItems: [],
@@ -103,6 +112,7 @@ describe('useTaskPageGitLabLoading', () => {
         gitlabView: 'issues',
         setGitlabTodos: vi.fn(),
         setGitlabTodosLoading: vi.fn(),
+        setGitlabTodosFailed: vi.fn(),
         activeGitlabFilter: 'opened',
         gitlabMRInvolvement: null,
         gitlabItems: [],
@@ -206,6 +216,7 @@ describe('useTaskPageGitLabLoading', () => {
         gitlabView: 'mrs',
         setGitlabTodos: vi.fn(),
         setGitlabTodosLoading: vi.fn(),
+        setGitlabTodosFailed: vi.fn(),
         activeGitlabFilter: 'opened',
         gitlabMRInvolvement: involvement,
         gitlabItems: [],
@@ -231,6 +242,18 @@ describe('useTaskPageGitLabLoading', () => {
     )
   })
 
+  it('loads a full MR page without total counts and stops after the exhaustion probe', async () => {
+    const first = Array.from({ length: 50 }, (_, i) => ({ id: `mr-${i}`, updatedAt: '' }))
+    rpc.call
+      .mockResolvedValueOnce({ items: first, page: 1, totalCount: 0, totalPages: 2 })
+      .mockResolvedValueOnce({ items: [], page: 2, totalCount: 0, totalPages: 2 })
+    const { result } = renderMergeRequestsHook(null)
+    await waitFor(() => expect(result.current.gitlabHasMore).toBe(true))
+    await act(() => result.current.loadMoreGitLabItems())
+    expect(rpc.call.mock.lastCall?.[2]).toMatchObject({ page: 2 })
+    expect(result.current.gitlabHasMore).toBe(false)
+  })
+
   it('refuses a who filter on a server that would drop it instead of listing everyone', async () => {
     supportsCapability.mockResolvedValue(false)
     const setGitlabError = vi.fn()
@@ -246,5 +269,53 @@ describe('useTaskPageGitLabLoading', () => {
       expect.anything(),
       expect.anything()
     )
+  })
+
+  it('shows a retry on failed todos and the empty state after a successful retry', async () => {
+    rpc.call.mockRejectedValueOnce(new Error('not signed in')).mockResolvedValueOnce([])
+    const listState = {
+      selectedRepos: [serverRepo],
+      selectedReposKey: 'server-repo',
+      primaryRepo: serverRepo,
+      taskSource: 'gitlab' as const,
+      gitlabView: 'todos' as const,
+      activeGitlabFilter: 'opened' as const,
+      gitlabMRInvolvement: null,
+      gitlabItems: [],
+      gitlabError: null,
+      gitlabLoading: false,
+      displayedGitLabItems: [],
+      gitlabListQueryKey: null,
+      setGitlabItems: vi.fn(),
+      setGitlabLoading: vi.fn(),
+      setGitlabError: vi.fn(),
+      setGitlabListQueryKey: vi.fn()
+    }
+    function TodoView(): React.JSX.Element {
+      const [gitlabTodos, setGitlabTodos] = useState<GitLabTodo[]>([])
+      const [gitlabTodosLoading, setGitlabTodosLoading] = useState(false)
+      const [gitlabTodosFailed, setGitlabTodosFailed] = useState(false)
+      const [gitlabRefreshNonce, setGitlabRefreshNonce] = useState(0)
+      const model = useTaskPageGitLabLoading({
+        ...listState,
+        gitlabTodos,
+        setGitlabTodos,
+        gitlabTodosLoading,
+        setGitlabTodosLoading,
+        gitlabTodosFailed,
+        setGitlabTodosFailed,
+        gitlabRefreshNonce,
+        setGitlabRefreshNonce
+      })
+      return <TaskPageGitLabTodoList model={model} />
+    }
+
+    render(<TodoView />)
+    expect((await screen.findByRole('alert')).textContent).toContain('Could not load GitLab todos.')
+    expect(screen.queryByText(/caught up/i)).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    await screen.findByText(/caught up/i)
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 })

@@ -76,7 +76,7 @@ describe('WorktreeCardStatusSlot', () => {
       />
     )
     expect(markup).toContain('Reviews: 2 · Checks: Failed')
-    expect(markup).toContain('text-rose-500/85')
+    expect(markup).toContain('text-destructive/85')
     expect(markup).not.toContain('checks: Passing')
   })
   it('keeps incomplete collection checks neutral instead of claiming passing', () => {
@@ -294,7 +294,7 @@ describe('WorktreeCardStatusSlot', () => {
     expect(markup).toContain('PR checks: Failed')
     expect(markup).toContain('inline-flex size-5 items-center justify-center')
     expect(markup).toContain('size-[13px] translate-x-px')
-    expect(markup).toContain('text-rose-500/85')
+    expect(markup).toContain('text-destructive/85')
     expect(markup).not.toContain('bg-agent-done')
     expect(markup).not.toContain('data-tooltip-root')
   })
@@ -317,7 +317,7 @@ describe('WorktreeCardStatusSlot', () => {
     expect(markup).toContain('MR checks: Pending')
     expect(markup).toContain('viewBox="0 0 16 16"')
     expect(markup).toContain('size-[13px] translate-x-px')
-    expect(markup).toContain('text-amber-500/85')
+    expect(markup).toContain('text-status-warning-foreground/85')
     expect(markup).not.toContain('lucide-git-merge')
   })
 
@@ -364,7 +364,7 @@ describe('WorktreeCardStatusSlot', () => {
     expect(markup).toContain('Sleeping')
     expect(markup).toContain('data-sleeping-ring')
     expect(markup).not.toContain('PR checks: Failed')
-    expect(markup).not.toContain('text-rose-500/85')
+    expect(markup).not.toContain('text-destructive/85')
     expect(markup).not.toContain('bg-neutral-500/40')
   })
 
@@ -562,7 +562,7 @@ describe('WorktreeCardStatusSlot', () => {
     expect(markup).toContain('data-worktree-unread-alert=""')
     expect(markup).not.toContain('group/unread')
     expect(markup).not.toContain('cursor-pointer')
-    expect(markup).toContain('text-rose-500/85')
+    expect(markup).toContain('text-destructive/85')
     expect(markup).toContain('bg-agent-question')
     expect(markup).not.toContain('lucide-bell')
     expect(markup).not.toContain('text-agent-question')

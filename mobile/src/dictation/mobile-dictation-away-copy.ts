@@ -3,10 +3,10 @@ import type { Translate } from '../i18n/mobile-i18n'
 // Words for a dictation whose target is off screen: the pill and the toast that offers a way back.
 export const dictationAwayCopy = {
   insertedIn: (
-    { title, target }: { title: string; target: { field: string } | null },
+    { title, typesIntoTerminal }: { title: string; typesIntoTerminal: boolean },
     t: Translate
   ) =>
-    target?.field === 'live'
+    typesIntoTerminal
       ? t('dictation.announce.typedInto', 'Typed into {{target}}', { target: title })
       : t('dictation.announce.insertedIn', 'Inserted in {{target}}', { target: title }),
   open: (t: Translate) => t('dictation.pill.open', 'Open'),

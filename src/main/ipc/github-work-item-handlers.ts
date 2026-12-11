@@ -148,14 +148,16 @@ export function registerGitHubWorkItemHandlers(store: Store): void {
 
   ipcMain.handle(
     'gh:workItemDetails',
-    (_event, args: WorkItemArgs & { ownerRepo?: GitHubOwnerRepo }) => {
+    (_event, args: WorkItemArgs & { ownerRepo?: GitHubOwnerRepo; userRefresh?: boolean }) => {
       const repo = assertRegisteredGitHubRepo(args, store)
       return dispatchWorkItem(
         args,
         repo,
-        args.ownerRepo
-          ? (...params) => getWorkItemDetails(...params, args.ownerRepo)
-          : getWorkItemDetails,
+        args.userRefresh === true
+          ? (...params) => getWorkItemDetails(...params, args.ownerRepo, true)
+          : args.ownerRepo
+            ? (...params) => getWorkItemDetails(...params, args.ownerRepo)
+            : getWorkItemDetails,
         getGitHubLocalGitOptionArgs(store, repo)[0]
       )
     }

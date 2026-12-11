@@ -63,13 +63,14 @@ it('clears shutdown timers and listeners when the kill syscall throws', async ()
   const worker = nodeRuntimePool.createPoolWorker(options())
   await worker.start()
   const child = children[0]
+  const closeListeners = child.listenerCount('close')
   vi.spyOn(child, 'kill').mockImplementation(() => {
     throw new Error('kill denied')
   })
   vi.useFakeTimers()
   await expect(worker.stop()).rejects.toThrow('kill denied')
   expect(vi.getTimerCount()).toBe(0)
-  expect(child.listenerCount('exit')).toBe(0)
+  expect(child.listenerCount('close')).toBe(closeListeners)
 })
 
 it('waits for a running Node worker to exit and restores its output listener budget', async () => {
@@ -90,13 +91,14 @@ it('reports a failed kill within its deadline rather than hanging teardown', asy
   const before = output.getMaxListeners()
   await worker.start()
   const child = children[0]
+  const closeListeners = child.listenerCount('close')
   vi.spyOn(child, 'kill').mockReturnValue(false)
   vi.useFakeTimers()
-  const stopped = expect(worker.stop()).rejects.toThrow('did not exit after SIGKILL')
+  const stopped = expect(worker.stop()).rejects.toThrow('did not close its output streams')
   await vi.advanceTimersByTimeAsync(2_000)
   await stopped
   expect(child.kill).toHaveBeenCalledWith('SIGTERM')
   expect(child.kill).toHaveBeenCalledWith('SIGKILL')
-  expect(child.listenerCount('exit')).toBe(0)
+  expect(child.listenerCount('close')).toBe(closeListeners)
   expect(output.getMaxListeners()).toBe(before)
 })

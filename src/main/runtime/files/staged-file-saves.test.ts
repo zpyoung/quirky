@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import {
   existsSync,
   mkdirSync,
@@ -91,6 +92,41 @@ it('uploads binary bytes without replacing a name taken after staging starts', a
   await staged.append('phone', copy.saveId, 0, Buffer.from([0, 255, 128]))
   await staged.commitUpload('phone', copy.saveId, same)
   expect([...readFileSync(other)]).toEqual([0, 255, 128])
+})
+
+it('saves exact binary bytes only while the loaded baseline is still on disk', async () => {
+  const staged = saves()
+  const target = join(root, 'form.pdf')
+  const original = Buffer.from([0, 10, 13, 255])
+  const saved = Buffer.from([13, 0, 128, 255])
+  const digest = createHash('sha256').update(original).digest('hex')
+  const stage = async () => {
+    const { saveId } = await staged.begin('editor', at(target), saved.length, 'binary-save')
+    await staged.append('editor', saveId, 0, saved)
+    return saveId
+  }
+
+  writeFileSync(target, original, { mode: 0o640 })
+  await expect(staged.commitBytes('editor', await stage(), digest, same)).resolves.toEqual({
+    ok: true
+  })
+  expect(readFileSync(target)).toEqual(saved)
+  expect(statSync(target).mode & 0o777).toBe(0o640)
+
+  const changed = await stage()
+  await expect(staged.commitBytes('editor', changed, digest, same)).resolves.toEqual({
+    ok: false,
+    diskConflict: 'changed'
+  })
+  expect(readFileSync(target)).toEqual(saved)
+
+  const removed = await stage()
+  rmSync(target)
+  await expect(staged.commitBytes('editor', removed, digest, same)).resolves.toEqual({
+    ok: false,
+    diskConflict: 'missing'
+  })
+  expect(existsSync(target)).toBe(false)
 })
 
 // E7: a 5 MB lockfile opened from a remote host could be edited but not saved (720 KB cap).

@@ -171,7 +171,10 @@ export function FloatingTerminalWindowControls({
         allowChat
         inheritChatDefaults
         triggerIcon={<Bot className="size-3.5" />}
-        ariaLabel="Configure a new agent in the floating workspace"
+        ariaLabel={translate(
+          'auto.components.floating.terminal.FloatingTerminalWindowControls.a45fc5f123',
+          'Configure a new agent in the floating workspace'
+        )}
         triggerClassName={controlButtonClassName}
         onValueChange={(pick) => {
           if (pick.agent === 'chat') {

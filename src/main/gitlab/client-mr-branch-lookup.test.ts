@@ -468,6 +468,37 @@ describe('gitlab client — MR operations', () => {
       await expect(getMergeRequestForBranch('/repo', 'main')).resolves.toBeNull()
     })
 
+    it.each(['closed', 'merged'])('hides an implicit %s MR from a reused branch', async (state) => {
+      const currentHeadOid = 'a'.repeat(40)
+      const previousHeadOid = 'b'.repeat(40)
+      getProjectRefMock.mockResolvedValue({ host: 'gitlab.com', path: 'g/p' })
+      mockBranchLookup({ iid: 7, title: 'Old branch work', state, sha: previousHeadOid })
+      glabExecFileAsyncMock.mockResolvedValueOnce({
+        stdout: JSON.stringify([{ id: previousHeadOid }])
+      })
+
+      const result = await getMergeRequestForBranch('/repo', 'release/next', null, null, {
+        currentHeadOid
+      })
+
+      expect(result).toBeNull()
+    })
+
+    it('keeps a merged MR if the current head is one of its commits', async () => {
+      const currentHeadOid = 'a'.repeat(40)
+      getProjectRefMock.mockResolvedValue({ host: 'gitlab.com', path: 'g/p' })
+      mockBranchLookup({ iid: 7, title: 'Same review', state: 'merged', sha: 'b'.repeat(40) })
+      glabExecFileAsyncMock.mockResolvedValueOnce({
+        stdout: JSON.stringify([{ id: currentHeadOid }])
+      })
+
+      const result = await getMergeRequestForBranch('/repo', 'release/next', null, 'ssh-review', {
+        currentHeadOid
+      })
+
+      expect(result).toMatchObject({ number: 7, state: 'merged' })
+    })
+
     it('hides a stuck-locked MR whose source branch is the repo default branch (#9171)', async () => {
       getProjectRefMock.mockResolvedValueOnce({ host: 'gitlab.com', path: 'g/p' })
       mockBranchLookup({

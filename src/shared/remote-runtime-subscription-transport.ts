@@ -46,7 +46,8 @@ export async function subscribeRemoteRuntimeTransport<TResult>(
     requestId,
     deviceToken: connection.credential.deviceToken,
     method,
-    params
+    params,
+    envelope: options?.publicRequest
   })
   return subscribeOnce(connection, requestId, serializedRequest, timeoutMs, callbacks, options)
 }

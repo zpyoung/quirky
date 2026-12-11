@@ -1,9 +1,16 @@
 import type { CreateHostedReviewResult } from '../../../../shared/hosted-review'
 import { extractExecError } from '../../../git/exec-error'
-export function classifyCreatePRError(error: unknown): CreateHostedReviewResult {
+import {
+  GITHUB_CLI_DRAFT_IMAGE_UPDATE_REQUIRED,
+  githubCliLacksDraftImageSupport
+} from './stage-draft-images'
+export function classifyCreatePRError(error: unknown, hasImages = false): CreateHostedReviewResult {
   const { stderr, stdout } = extractExecError(error)
   const message = `${stderr}\n${stdout}`.trim()
-  if (message) {
+  if (hasImages && githubCliLacksDraftImageSupport(stderr)) {
+    return { ok: false, code: 'validation', error: GITHUB_CLI_DRAFT_IMAGE_UPDATE_REQUIRED }
+  }
+  if (message && !hasImages) {
     console.warn('createGitHubPullRequest failed:', message)
   }
   const lower = message.toLowerCase()

@@ -20,11 +20,13 @@ const admitted = (needs, cancelled = false) =>
 describe('explicit PR aggregate result', () => {
   it('keeps every required dependency and the existing failure reporter', () => {
     expect(aggregateJob.name).toBe('PR checks passed')
-    expect(aggregateJob.needs).toEqual([
-      'code_paths',
-      'preflight',
-      ...aggregateSelectors.filter((job) => job !== 'static_analysis' && job !== 'typecheck')
-    ])
+    expect([...aggregateJob.needs].sort()).toEqual(
+      [
+        'code_paths',
+        'preflight',
+        ...aggregateSelectors.filter((job) => job !== 'static_analysis' && job !== 'typecheck')
+      ].sort()
+    )
     for (const job of ['e2e', 'terminal_ime_native', 'windows_wsl', 'unit_selection_evidence']) {
       expect(aggregateJob.needs).not.toContain(job)
     }
@@ -32,7 +34,7 @@ describe('explicit PR aggregate result', () => {
     expect(aggregateShell['continue-on-error']).toBeUndefined()
     expect(aggregateShell.run).toContain('"$CODE_PATHS" != "success"')
     const checked = [...aggregateShell.run.matchAll(/^check_job (\S+) /gm)].map((match) => match[1])
-    expect(checked).toEqual(aggregateRequiredJobs)
+    expect(checked.sort()).toEqual([...aggregateRequiredJobs].sort())
   })
 
   it('gates only on jobs that report through the classifier', () => {

@@ -119,6 +119,7 @@ export function GitHubItemDialogPRTabs({
             repoId={effectiveRepoId}
             sourceContext={sourceContext}
             body={body}
+            attachmentImageUrls={details?.attachmentImageUrls}
             comments={comments}
             timelineItems={timelineItems}
             files={files}

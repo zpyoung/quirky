@@ -15,7 +15,9 @@ const ASKER_NOTE: Record<BotItem['askedBy'], string | null> = {
   owner: null,
   avatar: 'asked by the avatar',
   timer: 'from a timer',
-  outsider: 'asked by an outsider'
+  outsider: 'asked by an outsider',
+  review: 'from a hosted review',
+  'pull-request': 'from a pull request'
 }
 
 /**

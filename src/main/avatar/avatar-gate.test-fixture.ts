@@ -3,6 +3,7 @@ import type { InboxItem } from '../../shared/avatar/avatar-types'
 import { AvatarDatabase } from './avatar-database'
 import type { AvatarFloorHoldInput, AvatarFloorOutcome } from './avatar-floor-hold'
 import type { AvatarAgentPort } from './avatar-agent-message'
+import type { AgentSpeaker } from './avatar-agent-send'
 import { AvatarGate, type AvatarTurnContext } from './avatar-gate'
 import type { GateBotPort } from './avatar-gate-bots'
 import { AvatarQuestionAnswerer } from './avatar-question-answer'
@@ -148,7 +149,7 @@ export type GateHarness = {
   destructive: Set<string>
   agent: {
     presence: { lastPersonInputAt: number | null; focused: boolean }
-    sent: { sessionId: string; text: string }[]
+    sent: { sessionId: string; text: string; speaker?: AgentSpeaker }[]
     terminalWrites: string[]
     now: number
   }
@@ -198,6 +199,8 @@ export function createGateHarness(
     isDestructive?: (method: string, params: unknown) => boolean
     /** Builds the bots' gate: its callers are the bot sessions this port lists. */
     bots?: GateBotPort
+    /** Also delivers each chat send, so a test can run the host's real chat send path. */
+    sendChat?: AvatarAgentPort['sendChat']
   } = {}
 ): GateHarness {
   const stores = createAvatarStores(new AvatarDatabase(':memory:'))
@@ -222,8 +225,9 @@ export function createGateHarness(
   }
   const agentPort: AvatarAgentPort = {
     presence: async () => agent.presence,
-    sendChat: async (sessionId, text) => {
-      agent.sent.push({ sessionId, text })
+    sendChat: async (sessionId, text, speaker) => {
+      agent.sent.push(speaker === undefined ? { sessionId, text } : { sessionId, text, speaker })
+      await options.sendChat?.(sessionId, text, speaker)
     },
     noteTerminalWrite: (handle) => {
       agent.terminalWrites.push(handle)

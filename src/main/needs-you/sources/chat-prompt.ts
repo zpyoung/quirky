@@ -13,6 +13,7 @@ import type {
 } from '../../../shared/agent-session-journal-types'
 import { isSingleUseApprovalOption } from '../../../shared/agent-session-approval-scope'
 import { approvalBlockedPathToShow } from '../../../shared/agent-session-approval-blocked-path'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host'
 import {
   CHAT_PROMPT_APPROVAL_SOURCE_KIND,
   CHAT_PROMPT_QUESTION_SOURCE_KIND
@@ -23,6 +24,7 @@ import {
 } from '../../../shared/structured-agent-session-projection'
 import { formatAgentTypeLabel } from '../../../shared/agent-type-label'
 import type { StructuredPromptSnapshot } from '../../native-chat/agent-session-wire/structured-agent-session-turn-completion-feed'
+import { botWorkerAsks, routeBotWorkerAsk } from '../../bots/bot-worker-ask-binding'
 import { describeItemOrigin } from './item-origin'
 import { stamped, type NeedsYouLedgerReader } from './ledger-port'
 
@@ -122,6 +124,17 @@ export class ChatPromptSource {
     }
     const { sessionId } = snapshot
     const waiting = new Map(snapshot.prompts.map((prompt) => [prompt.promptId, prompt]))
+    const bots = botWorkerAsks()
+    if (bots !== null) {
+      bots.reconcileSession(
+        sessionId,
+        new Set(
+          snapshot.prompts.map(({ promptId }) =>
+            holdKeyOf({ kind: 'chat-prompt', sessionId, promptId })
+          )
+        )
+      )
+    }
     const open = new Set<string>()
     for (const item of ledger.snapshot()) {
       const key = item.kind === 'chat-prompt' ? parseHoldKey(item.holdKey) : null
@@ -147,7 +160,20 @@ export class ChatPromptSource {
     for (const [promptId, { body, revision }] of waiting) {
       const description = open.has(promptId) ? null : describePrompt(body)
       if (description) {
-        ledger.record(this.inputFor(snapshot, promptId, revision, description))
+        const input = this.inputFor(snapshot, promptId, revision, description)
+        const routed = routeBotWorkerAsk(input, {
+          hostId: LOCAL_EXECUTION_HOST_ID,
+          paneKey: input.origin?.paneKey ?? null,
+          sessionId,
+          canSettle:
+            (body.kind === 'approval' &&
+              body.subject === undefined &&
+              description.answerOptions.length > 0) ||
+            (body.kind === 'question' && (body.questions?.length ?? 1) === 1)
+        })
+        if (routed !== null) {
+          ledger.record(routed)
+        }
       }
     }
   }
