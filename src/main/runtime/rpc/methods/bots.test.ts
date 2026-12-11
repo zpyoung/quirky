@@ -5,6 +5,7 @@ import { createSoulWorld, testBot, type SoulWorld } from '../../../bots/bot-soul
 import { QuirkyRuntimeService } from '../../quirky-runtime'
 import type { RpcContext } from '../core'
 import { BOT_METHODS } from './bots'
+import { BOT_SOUL_METHODS } from './bots-soul'
 
 const DESKTOP = { caller: { kind: 'desktop' } } as const
 const bot = testBot()
@@ -18,7 +19,9 @@ describe('bot settings methods', () => {
     params: Record<string, unknown>,
     context: Partial<RpcContext> = DESKTOP
   ) {
-    const method = BOT_METHODS.find((candidate) => candidate.name === name)
+    const method = [...BOT_METHODS, ...BOT_SOUL_METHODS].find(
+      (candidate) => candidate.name === name
+    )
     if (!method?.params) {
       throw new Error(`Method not found: ${name}`)
     }

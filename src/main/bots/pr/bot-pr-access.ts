@@ -57,7 +57,7 @@ function checkoutBranch(headRefName: string | undefined): string | null {
   return headRefName !== undefined &&
     headRefName.length > 0 &&
     headRefName.length <= 255 &&
-    !/[\p{Cc}\p{Cf}\s\[\]\\~^:?*]|\.\.|@\{|^[-/.]|[/.]$|\.lock$/u.test(headRefName)
+    !/[\p{Cc}\p{Cf}\s[\]\\~^:?*]|\.\.|@\{|^[-/.]|[/.]$|\.lock$/u.test(headRefName)
     ? headRefName
     : null
 }

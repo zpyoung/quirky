@@ -22,7 +22,7 @@ const PR: PRInfo = {
   checksStatus: 'failure',
   updatedAt: '',
   mergeable: 'MERGEABLE',
-  headSha: 'a41c9e2' + '0'.repeat(33),
+  headSha: `a41c9e2${'0'.repeat(33)}`,
   headRefName: 'fix-login',
   authorLogin: 'me'
 }

@@ -19,6 +19,7 @@ import type { AvatarTarget } from '../../shared/avatar/avatar-types'
 import type { AvatarLaunchBinding, AvatarLaunchRecord } from '../avatar/avatar-launch-binding'
 import type { AvatarToolProfile } from '../avatar/avatar-engine-launch'
 import { createBotChatLaunchBinding } from './bot-chat-launch-binding'
+import { capBotItem, resetBotItemCounts, resumeBotItem } from './bot-item-limits'
 import { createTimeOrderedId } from '../time-ordered-id'
 import { BotHomeFiles, type BotHome } from './bot-home'
 import {
@@ -505,27 +506,7 @@ export class BotChats {
     item: BotItem,
     which: 'turns' | 'rewakes'
   ): Promise<void> {
-    const limit = which === 'turns' ? BOT_ITEM_TURN_CAP : BOT_ITEM_REWAKE_CAP
-    const reason =
-      which === 'turns'
-        ? `Item #${item.number} used ${limit} turns and paused.`
-        : `Item #${item.number} was woken ${limit} times and paused.`
-    const capped: BotItem = {
-      ...item,
-      status: 'needs-you',
-      cappedAt: this.now(),
-      question: reason,
-      updatedAt: this.now()
-    }
-    this.deps.store.saveItem(capped)
-    this.deps.store.addActivity(item.id, 'capped', reason)
-    await this.deps.avatar.raise({
-      bot,
-      item: capped,
-      question: `${bot.name} · Item ${item.number}: ${reason} Resume it with fresh limits, or cancel it?`,
-      options: ['Resume', 'Cancel'],
-      reason: 'cap'
-    })
+    await capBotItem(this.deps, bot, item, which, () => this.now())
   }
 
   /**
@@ -534,42 +515,13 @@ export class BotChats {
    */
   resetItemCounts(itemId: string, headSha: string): Promise<void> {
     return this.serialized(async () => {
-      const item = this.deps.store.getItem(itemId)
-      if (
-        item === null ||
-        item.cappedAt !== null ||
-        !BOT_OPEN_ITEM_STATUSES.includes(item.status) ||
-        (item.turns === 0 && item.rewakes === 0)
-      ) {
-        return
-      }
-      this.deps.store.saveItem({ ...item, turns: 0, rewakes: 0, updatedAt: this.now() })
-      this.deps.store.addActivity(
-        item.id,
-        'status',
-        `New commit ${headSha.slice(0, 7)}; turn and wake counts reset.`
-      )
+      resetBotItemCounts(this.deps.store, itemId, headSha, () => this.now())
     })
   }
 
   /** Clears an item's cap and counters, so it may run again. */
   resumeItem(itemId: string): BotItem | null {
-    const item = this.deps.store.getItem(itemId)
-    if (item === null || !BOT_OPEN_ITEM_STATUSES.includes(item.status)) {
-      return null
-    }
-    const resumed: BotItem = {
-      ...item,
-      status: 'working',
-      cappedAt: null,
-      question: null,
-      turns: 0,
-      rewakes: 0,
-      updatedAt: this.now()
-    }
-    this.deps.store.saveItem(resumed)
-    this.deps.store.addActivity(item.id, 'status', 'Resumed with fresh limits')
-    return resumed
+    return resumeBotItem(this.deps.store, itemId, () => this.now())
   }
 
   /**

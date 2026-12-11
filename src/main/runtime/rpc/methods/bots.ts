@@ -23,7 +23,6 @@ import {
   BotsSlackConfigureParams,
   BotsSlackConnectParams,
   BotsSlackDisconnectParams,
-  BotsSoulSettleParams,
   BotsTidyNowParams,
   BotsUpdateParams,
   type BotSummary,
@@ -40,7 +39,6 @@ import {
 import type { BotDefinition } from '../../../../shared/bots/bot-types'
 import { hostChatWorkspaceSelector } from '../../../agent-launch/host-chat-launch'
 import type { BotServices } from '../../../bots/bot-services'
-import { BotSoulError } from '../../../bots/bot-soul'
 import { defineMethod } from '../core'
 import { PublicRpcError } from '../public-rpc-error'
 import { hasUserTransportProvenance } from '../user-transport-provenance'
@@ -51,16 +49,6 @@ import {
   requireBot,
   requireBots
 } from './bot-rpc-access'
-
-function soulRefusal(error: unknown): unknown {
-  if (!(error instanceof BotSoulError)) {
-    return error
-  }
-  if (error.code === 'not_found') {
-    return notFound('That bot')
-  }
-  return new PublicRpcError('conflict', error.code, [], undefined, error.message)
-}
 
 function summarize(bound: BotServices, bot: BotDefinition): BotSummary {
   const { store } = bound.runtime
@@ -269,32 +257,6 @@ export const BOT_METHODS = [
         throw notFound('That bot')
       }
       return { bot }
-    }
-  }),
-  defineMethod({
-    name: 'bots.soulApply',
-    permission: 'workspace',
-    params: BotsSoulSettleParams,
-    handler: async ({ botId, hash }, context): Promise<BotsBotResult> => {
-      assertBotOwner(context)
-      try {
-        return { bot: await requireBots(context).soul.apply(botId, hash) }
-      } catch (error) {
-        throw soulRefusal(error)
-      }
-    }
-  }),
-  defineMethod({
-    name: 'bots.soulDiscard',
-    permission: 'workspace',
-    params: BotsSoulSettleParams,
-    handler: async ({ botId, hash }, context): Promise<BotsBotResult> => {
-      assertBotOwner(context)
-      try {
-        return { bot: await requireBots(context).soul.discard(botId, hash) }
-      } catch (error) {
-        throw soulRefusal(error)
-      }
     }
   }),
   defineMethod({

@@ -96,7 +96,7 @@ describe('classifyPRChange', () => {
 describe('prEventHeader', () => {
   it('names the event, the short head and the checks, and marks PR text as data', () => {
     const header = prEventHeader(
-      snap({ state: 'draft', headSha: '3f0b2c1' + 'f'.repeat(33) }),
+      snap({ state: 'draft', headSha: `3f0b2c1${'f'.repeat(33)}` }),
       ['opened'],
       'bitm_1'
     )

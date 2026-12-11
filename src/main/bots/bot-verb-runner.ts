@@ -24,8 +24,9 @@ import {
 import { AVATAR_BOT_VERB_ARGS } from '../../shared/avatar/avatar-bot-verbs'
 import { BOT_VERB_ARGS } from '../../shared/bots/bot-verbs'
 import { AvatarGateError } from '../avatar/avatar-gate-contract'
-import type { AvatarBotVerbPort, BotGmailSendPlan, GateBotPort } from '../avatar/avatar-gate-bots'
+import type { AvatarBotVerbPort, GateBotPort } from '../avatar/avatar-gate-bots'
 import { createTimeOrderedId } from '../time-ordered-id'
+import { isBotChannelVerb, runBotChannelVerb, type BotChannelVerbs } from './bot-channel-verbs'
 import type { BotRuntime } from './bot-runtime'
 import { recordBotWorkerLaunch } from './bot-worker-launch'
 import type { BotWorkerAsks } from './bot-worker-asks'
@@ -51,12 +52,6 @@ export type BotAskPort = {
     reason: 'cap' | 'question' | 'expired'
   }): Promise<{ askId: string }>
   openAsks(itemId: string): string[]
-}
-
-type BotChannelVerbs = {
-  slackReply(role: BotSessionRole & { sessionId: string }, text: string): Promise<void>
-  gmailDraft(role: BotSessionRole & { sessionId: string }, text: string): Promise<unknown>
-  prepareGmailSend(role: BotSessionRole & { sessionId: string }, id: string): BotGmailSendPlan
 }
 
 function refuse(message: string): AvatarGateError {
@@ -169,30 +164,11 @@ export class BotVerbRunner {
     args: unknown,
     role: BotSessionRole & { sessionId: string }
   ): Promise<unknown> {
+    if (isBotChannelVerb(verb)) {
+      return runBotChannelVerb(verb, args, role, { channels: this.channels, prs: this.prs })
+    }
     const { store } = this.runtime
     switch (verb) {
-      case 'bot_pr_read':
-      case 'bot_pr_owner':
-      case 'bot_session_read':
-        if (this.prs === undefined) {
-          throw refuse('PR verbs are not available on this host.')
-        }
-        return this.prs.runRead(verb, args, role)
-      case 'bot_slack_reply': {
-        const { text } = BOT_VERB_ARGS.bot_slack_reply.parse(args)
-        if (this.channels === undefined) {
-          throw refuse('Slack is not available on this host.')
-        }
-        await this.channels.slackReply(role, text)
-        return { posted: true }
-      }
-      case 'bot_gmail_draft': {
-        const { text } = BOT_VERB_ARGS.bot_gmail_draft.parse(args)
-        if (this.channels === undefined) {
-          throw refuse('Gmail is not available on this host.')
-        }
-        return this.channels.gmailDraft(role, text)
-      }
       case 'bot_item_open': {
         const { title, status } = BOT_VERB_ARGS.bot_item_open.parse(args)
         const chat = store.getChat(role.chatId)

@@ -36,7 +36,7 @@ function pr(overrides: Partial<PRInfo> = {}): PRInfo {
     checksStatus: 'pending',
     updatedAt: '',
     mergeable: 'MERGEABLE',
-    headSha: '3f0b2c1' + '0'.repeat(33),
+    headSha: `3f0b2c1${'0'.repeat(33)}`,
     authorLogin: 'me',
     ...overrides
   }

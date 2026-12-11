@@ -15,7 +15,7 @@ import { fakeHost } from './avatar-runtime.test-fixture'
 
 const BOT_SESSION = 'bot-session'
 const URL = 'https://github.com/example/billing/pull/812'
-const HEAD = 'a41c9e2' + '0'.repeat(33)
+const HEAD = `a41c9e2${'0'.repeat(33)}`
 
 async function gateError(promise: Promise<unknown>): Promise<AvatarGateError> {
   const error = await promise.then(
