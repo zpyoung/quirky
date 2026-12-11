@@ -88,7 +88,6 @@ describe('adopted Claude stream-json', () => {
     rig.accept(success('old-initialize', cached), 'initialize')
     rig.accept(success('old-initialize', cached), 'data')
     rig.accept({ type: 'keep_alive' }, 'data')
-    rig.accept({ type: 'transcript_mirror' }, 'data')
     const assistant = { type: 'assistant', uuid: 'already-running' }
     rig.accept(assistant, 'data')
 

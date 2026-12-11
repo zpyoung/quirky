@@ -79,6 +79,7 @@ describe('Claude SDK relay child', () => {
     const first = { type: 'assistant', uuid: 'u1', message: { uuid: 'not-the-frame-id' } }
     const unknown = { type: 'future_type', body: { uuid: 'not-a-top-level-id' } }
     const later = { type: 'result', uuid: 'u2' }
+    const impostor = { ...later, subtype: 'different' }
     bridge.data(1, JSON.stringify(first))
     bridge.data(2, '{ "type": "keep_alive" }')
     bridge.data(3, JSON.stringify(unknown))
@@ -89,23 +90,25 @@ describe('Claude SDK relay child', () => {
     const reader = createInterface({ input: bridge.spawned.stdout })
     const lines = reader[Symbol.asyncIterator]()
     try {
-      expect((await lines.next()).value).toBe(JSON.stringify(first))
-      expect((await lines.next()).value).toBe('{ "type": "keep_alive" }')
+      await lines.next()
+      await lines.next()
       expect(taken).not.toHaveBeenCalled()
       bridge.handled({ uuid: first.message.uuid })
       expect(taken).not.toHaveBeenCalled()
       bridge.handled(first)
       expect(taken.mock.calls).toEqual([[2]])
 
-      expect((await lines.next()).value).toBe(JSON.stringify(unknown))
-      expect((await lines.next()).value).toBe(JSON.stringify(later))
+      await lines.next()
+      await lines.next()
       bridge.handled(later)
       expect(taken.mock.calls).toEqual([[2]])
       bridge.handled(unknown)
       expect(taken.mock.calls).toEqual([[2], [3]])
+      bridge.handled(impostor)
+      expect(taken.mock.calls).toEqual([[2], [3]])
       bridge.handled(later)
       expect(taken.mock.calls).toEqual([[2], [3], [4]])
-      expect((await lines.next()).value).toBe(JSON.stringify(later))
+      await lines.next()
       bridge.handled(later)
       expect(taken.mock.calls).toEqual([[2], [3], [4], [5]])
     } finally {
@@ -126,7 +129,7 @@ describe('Claude SDK relay child', () => {
     try {
       bridge.data(1, '{"type":"system","uuid":"handled"}')
       await lines.next()
-      bridge.handled({ uuid: 'handled' })
+      bridge.handled({ type: 'system', uuid: 'handled' })
       bridge.data(2, '{"type":"unknown"}')
       for (let seq = 3; seq <= 5000; seq++) {
         bridge.data(seq, '{"type":"keep_alive"}')

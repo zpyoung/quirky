@@ -24,6 +24,7 @@ on:
             regressions,
             macos-contracts,
             native-chat-downgrade,
+            native-chat-relay-cursor,
             e2e-types,
             lint-ratchets,
             oxlint-upgrade,
@@ -187,6 +188,48 @@ jobs:
           HOME="$profile" TMPDIR="$profile/tmp" ./node_modules/.bin/vitest run \
             --config config/vitest.config.ts --project node \
             tests/e2e/cross-version-wire/queue-history-recovery.unit.test.ts
+
+  native-chat-relay-cursor:
+    if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'native-chat-relay-cursor'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+      - run: pnpm run build:packages
+      - name: Check Claude relay sources and tests
+        shell: bash
+        run: |
+          files=(
+            src/main/claude/claude-kept-relay-protocol.ts
+            src/main/claude/claude-kept-relay-protocol.test.ts
+            src/main/claude/claude-relay-connection.test.ts
+            src/main/claude/claude-relay-cursor.test.ts
+            src/main/claude/claude-relay-sdk-child.ts
+            src/main/claude/claude-relay-sdk-child.test.ts
+            src/main/claude/claude-stream-json-connection.ts
+          )
+          pnpm lint:files -- "${files[@]}"
+          pnpm typecheck:files -- "${files[@]}"
+      - name: Qualify relay delivery against the pinned SDK
+        shell: bash
+        run: |
+          git log -1 --format='relay source: %H' HEAD
+          profile="$(mktemp -d)"
+          trap 'rm -rf "$profile"' EXIT
+          mkdir "$profile/tmp"
+          env -i PATH="$PATH" HOME="$profile" TMPDIR="$profile/tmp" CI=true \
+            DISABLE_TELEMETRY=1 DISABLE_ERROR_REPORTING=1 CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 \
+            ./node_modules/.bin/vitest run --config config/vitest.config.ts --project node \
+            src/main/claude/claude-relay-cursor.test.ts \
+            src/main/claude/claude-relay-sdk-child.test.ts \
+            src/main/claude/claude-kept-relay-protocol.test.ts \
+            src/main/claude/claude-relay-connection.test.ts
 
   renderer-compiler:
     if: inputs.diagnostics == 'renderer-compiler'

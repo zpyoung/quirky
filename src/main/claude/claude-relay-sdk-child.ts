@@ -114,10 +114,7 @@ type PendingRecord = {
 }
 
 function receiptKey(message: Record<string, unknown>): string {
-  const { uuid } = message
-  return typeof uuid === 'string' && uuid.length <= 128
-    ? `uuid:${uuid}`
-    : `frame:${createHash('sha256').update(JSON.stringify(message)).digest('base64url')}`
+  return createHash('sha256').update(JSON.stringify(message)).digest('base64url')
 }
 
 function isSdkOnly(message: Record<string, unknown>): boolean {
@@ -130,9 +127,6 @@ function isSdkOnly(message: Record<string, unknown>): boolean {
     case 'control_cancel_request':
       return typeof message.request_id === 'string'
     case 'keep_alive':
-      return true
-    case 'transcript_mirror':
-      // The relay is only used without an SDK session store, so the SDK drops these.
       return true
     case 'system':
       return message.subtype === 'session_state_changed' && message.sdk_host_only === true
@@ -151,6 +145,10 @@ function pendingRecord(line: string, end: number): PendingRecord {
   }
   if (!isProviderRecord(message)) {
     return { end, key: null, takenOnRead: false, handled: false }
+  }
+  if (message.type === 'transcript_mirror') {
+    // The SDK doesn't yield a mirror receipt; don't release the daemon's only replay copy.
+    throw new Error('Claude relay cannot handle transcript mirrors')
   }
   const takenOnRead = isSdkOnly(message)
   return { end, key: takenOnRead ? null : receiptKey(message), takenOnRead, handled: false }
@@ -294,21 +292,11 @@ export function createClaudeRelaySdkChild(onTaken: (seq: number) => void): Claud
       stdout.write(`${line}\n`)
     },
     handled(message) {
-      // The SDK yields application frames in stdout order; a duplicate or UUID-less frame gets
-      // its own receipt, and a frame the application hasn't handled still holds the cursor.
-      for (let seq = takenSeq + 1; seq <= lastSeq; seq += 1) {
-        const record = pending.get(seq)
-        if (!record || record.end > readBytes) {
-          return
-        }
-        if (record.takenOnRead) {
-          continue
-        }
-        if (record.key === receiptKey(message)) {
-          record.handled = true
-          advance()
-        }
-        return
+      // Only the head can match. One receipt must not take two equal stdout records.
+      const record = pending.get(takenSeq + 1)
+      if (record?.key && record.end <= readBytes && record.key === receiptKey(message)) {
+        record.handled = true
+        advance()
       }
     },
     exited(code, signal) {

@@ -353,8 +353,9 @@ export function createClaudeKeptRelayProtocol({
           break
         }
         case 'keep_alive':
-        case 'transcript_mirror':
           return
+        case 'transcript_mirror':
+          throw new Error('Claude relay cannot handle transcript mirrors')
         default:
           handlers.onMessage?.(message)
       }
