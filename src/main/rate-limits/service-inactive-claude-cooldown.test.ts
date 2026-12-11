@@ -155,6 +155,7 @@ import { RateLimitService } from './service'
 import { ClaudeProfileRouter } from '../claude-accounts/claude-profile-router'
 import { installClaudeProfileRouter } from '../claude-accounts/claude-profile-installed-router'
 import { setMainHttpClient } from '../network/http-client'
+import { CLAUDE_SYSTEM_DEFAULT_USAGE_ACCOUNT_ID } from '../../shared/rate-limit-types'
 
 setMainHttpClient({
   fetch: (url, options) => {
@@ -180,7 +181,12 @@ function preparation(id: string) {
   return router.accountUsagePreparation(id)
 }
 
-function reply(response: ServerResponse, status: number, retryAfter = fixture.retryAfter) {
+function reply(
+  response: ServerResponse,
+  status: number,
+  retryAfter = fixture.retryAfter,
+  systemDefault = false
+) {
   response.statusCode = status
   response.setHeader('Content-Type', 'application/json')
   if (status === 429 && retryAfter) {
@@ -190,8 +196,8 @@ function reply(response: ServerResponse, status: number, retryAfter = fixture.re
     JSON.stringify(
       status === 200
         ? {
-            five_hour: { utilization: 21, resets_at: '2027-01-16T14:00:00Z' },
-            seven_day: { utilization: 11, resets_at: '2027-01-20T14:00:00Z' }
+            five_hour: { utilization: systemDefault ? 0 : 21, resets_at: '2027-01-16T14:00:00Z' },
+            seven_day: { utilization: systemDefault ? 14 : 11, resets_at: '2027-01-20T14:00:00Z' }
           }
         : { error: { message: 'Synthetic usage failure' } }
     )
@@ -204,7 +210,9 @@ const server = createServer((request, response) => {
       ? 'A'
       : request.headers.authorization === 'Bearer synthetic-B'
         ? 'B'
-        : null
+        : request.headers.authorization === 'Bearer synthetic-system'
+          ? 'system'
+          : null
   if (!id) {
     response.writeHead(403).end()
     return
@@ -218,7 +226,8 @@ const server = createServer((request, response) => {
   reply(
     response,
     id === 'A' ? fixture.status : fixture.statusB,
-    id === 'A' ? fixture.retryAfter : fixture.retryAfterB
+    id === 'A' ? fixture.retryAfter : fixture.retryAfterB,
+    id === 'system'
   )
 })
 
@@ -288,6 +297,46 @@ afterEach(async () => {
   server.closeAllConnections()
   await new Promise<void>((resolve) => server.close(() => resolve()))
   rmSync(fixture.userData, { recursive: true, force: true })
+})
+
+it('publishes only independently read System default quota alongside a selected profile', async () => {
+  const defaultHome = join(fixture.userData, 'system-default')
+  mkdirSync(defaultHome)
+  writeFileSync(
+    join(defaultHome, '.credentials.json'),
+    JSON.stringify({ claudeAiOauth: { accessToken: 'synthetic-system', expiresAt: 1900000000000 } })
+  )
+  vi.stubEnv('CLAUDE_CONFIG_DIR', defaultHome)
+  try {
+    inactiveIds = [CLAUDE_SYSTEM_DEFAULT_USAGE_ACCOUNT_ID]
+    await service.refreshClaudeForTarget()
+    await service.fetchInactiveClaudeAccountsOnOpen()
+
+    expect(fixture.requests).toEqual(['A', 'system'])
+    expect(service.getState().claude?.session?.usedPercent).toBe(21)
+    expect(cached(CLAUDE_SYSTEM_DEFAULT_USAGE_ACCOUNT_ID)).toEqual({
+      provider: 'claude',
+      status: 'ok',
+      updatedAt: fixture.now,
+      error: null,
+      session: {
+        usedPercent: 0,
+        windowMinutes: 300,
+        resetsAt: Date.parse('2027-01-16T14:00:00Z'),
+        resetDescription: null
+      },
+      weekly: {
+        usedPercent: 14,
+        windowMinutes: 10080,
+        resetsAt: Date.parse('2027-01-20T14:00:00Z'),
+        resetDescription: null
+      }
+    })
+    inactiveIds = []
+    expect(cached(CLAUDE_SYSTEM_DEFAULT_USAGE_ACCOUNT_ID)).toBeUndefined()
+  } finally {
+    vi.unstubAllEnvs()
+  }
 })
 
 it.each(['seconds', 'HTTP-date'] as const)(

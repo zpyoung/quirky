@@ -383,7 +383,8 @@ export function MobileAccountsScreen() {
             <View style={styles.rowMain}>
               <Text style={styles.rowTitle}>System default</Text>
               <Text style={styles.rowSubtitle}>Use the agent&apos;s own login</Text>
-              {hasActiveProviderUsage(systemUsage)
+              {hasActiveProviderUsage(systemUsage) ||
+              (live && provider === 'claude' && activeAccountId !== null)
                 ? renderAccountUsageMeters(systemUsage, now)
                 : null}
             </View>

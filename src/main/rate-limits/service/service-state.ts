@@ -1,8 +1,9 @@
 import type { BrowserWindow } from 'electron'
-import type {
-  InactiveAccountUsage,
-  ProviderRateLimits,
-  RateLimitState
+import {
+  CLAUDE_SYSTEM_DEFAULT_USAGE_ACCOUNT_ID,
+  type InactiveAccountUsage,
+  type ProviderRateLimits,
+  type RateLimitState
 } from '../../../shared/rate-limit-types'
 import {
   type ActiveRateLimitProvider,
@@ -23,6 +24,26 @@ import {
   DEFAULT_POLL_MS
 } from './service-types'
 import { readGrokAuthSession } from '../grok-auth'
+
+function projectClaudeQuotaWindow(window: ProviderRateLimits['session']) {
+  if (window === null) {
+    return null
+  }
+  const { usedPercent, windowMinutes, resetsAt } = window
+  return { usedPercent, windowMinutes, resetsAt, resetDescription: null }
+}
+
+function projectClaudeSystemDefaultQuota(limits: ProviderRateLimits): ProviderRateLimits {
+  const { provider, session, weekly, updatedAt, status } = limits
+  return {
+    provider,
+    session: projectClaudeQuotaWindow(session),
+    weekly: projectClaudeQuotaWindow(weekly),
+    updatedAt,
+    status,
+    error: null
+  }
+}
 
 export abstract class RateLimitServiceState {
   protected state: InternalRateLimitState = {
@@ -143,7 +164,11 @@ export abstract class RateLimitServiceState {
     for (const [accountId, limits] of cache) {
       result.push({
         accountId,
-        rateLimits: limits,
+        // The phone's reserved row needs quota, not provider or credential diagnostics.
+        rateLimits:
+          accountId === CLAUDE_SYSTEM_DEFAULT_USAGE_ACCOUNT_ID
+            ? projectClaudeSystemDefaultQuota(limits)
+            : limits,
         updatedAt: limits.updatedAt,
         isFetching: fetching.has(accountId)
       })

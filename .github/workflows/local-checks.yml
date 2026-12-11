@@ -25,6 +25,7 @@ on:
             macos-contracts,
             held-prompt,
             phone-cli-updates,
+            mobile-system-default-usage,
             default-agent,
             stats-owner-proof,
             e2e-types,
@@ -220,6 +221,46 @@ jobs:
       - name: Render the phone CLI update list
         working-directory: mobile
         run: pnpm exec vitest run src/host-screen/mobile-computer-agent-updates.test.tsx
+
+  mobile-system-default-usage:
+    if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'mobile-system-default-usage'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+      - uses: ./.github/actions/build-mobile-web-bundle
+      - run: pnpm exec playwright-core install chromium --only-shell
+      - name: Verify host Claude quota projection and read-only phone admission
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node
+          src/main/rate-limits/service-inactive-claude-cooldown.test.ts
+          src/main/claude-accounts/claude-profile-router.test.ts
+          src/main/runtime/rpc/methods/accounts.test.ts
+          src/main/runtime/mobile-rpc-allowlist.test.ts
+          src/main/runtime/agent-cli-update-pairing.integration.test.ts
+      - name: Check mobile account snapshot decoding and selection
+        working-directory: mobile
+        run: >-
+          pnpm exec vitest run
+          src/components/account-usage-state.test.ts
+          src/components/accounts-snapshot.test.ts
+          src/accounts/mobile-accounts-screen-reset-credit.test.ts
+          src/host-screen/mobile-computer-agent-updates.test.tsx
+      - name: Render the verified mobile Accounts route
+        env:
+          QUIRKY_MOBILE_ACCOUNTS_PROOF_DIR: ${{ runner.temp }}/mobile-system-default-usage
+          QUIRKY_MOBILE_WEB_APP_DEPS_REQUIRED: '1'
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node
+          config/scripts/mobile-web-app-accounts-usage-render.test.mjs
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mobile-system-default-usage
+          path: ${{ runner.temp }}/mobile-system-default-usage/
+          if-no-files-found: error
 
   default-agent:
     if: inputs.diagnostics == 'default-agent'
