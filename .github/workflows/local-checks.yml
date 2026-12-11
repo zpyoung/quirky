@@ -1,5 +1,9 @@
 name: Local check contracts
 on:
+  push:
+    branches: [zpyoung/overnight-remote-hosts]
+    paths:
+      - .github/workflows/local-checks.yml
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths:
@@ -63,14 +67,21 @@ jobs:
           config/scripts/ci-closed-pr-cancellation.test.mjs
 
   pairing-scope:
-    if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'pairing-scope'
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'pairing-scope')
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+          fetch-depth: 64
+      - name: Fetch the dispatch main for changed-file checks
+        run: |
+          git fetch --no-tags --depth=64 origin 7fcf719bb3de5ecc97a58673c35f1e95c8e1edb0
+          git update-ref refs/remotes/origin/main FETCH_HEAD
+          git merge-base HEAD refs/remotes/origin/main
       - uses: ./.github/actions/install-node-dependencies
+        id: pairing-deps
         with:
           native-runtime: node
           cache-pnpm-store: 'false'
@@ -100,6 +111,7 @@ jobs:
           src/main/runtime/runtime-rpc/runtime-rpc-pairing.ts
           src/shared/pairing-create-offer-contract.ts
       - name: Typecheck pairing sources
+        if: ${{ !cancelled() && steps.pairing-deps.outcome == 'success' }}
         run: >-
           pnpm typecheck:files --
           src/cli/handlers/pair.ts
