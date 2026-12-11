@@ -2,6 +2,7 @@ import { createElement, type ReactNode } from 'react'
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { NativeChatLiveReasoning } from '../../../src/shared/native-chat-reasoning-row'
+import { colors } from '../theme/mobile-theme'
 
 const pressableMounts = vi.hoisted(() => ({ count: 0 }))
 
@@ -128,13 +129,33 @@ describe('MobileNativeChatLiveLine', () => {
 
   it('discloses the open block under one "Thinking", collapsed, toggled by its block key', () => {
     const root = render({ reasoning: block })
-    expect(labels(root)).toEqual(['Thinking'])
+    expect(labels(header(root))).toEqual(['Thinking'])
     const line = header(root)
     expect(line.props.accessibilityRole).toBe('button')
     expect(line.props.accessibilityState).toEqual({ expanded: false })
     expect(byType(root, 'ReasoningBody')).toHaveLength(0)
     act(() => line.props.onPress())
     expect(onToggleReasoning).toHaveBeenCalledWith('reasoning:r-1')
+  })
+
+  it('shows the last two lines of the folded thought faint under the line, outside its live region', () => {
+    const root = render({
+      reasoning: { ...block, markdown: 'First idea\n\nSecond idea\nThird idea\n' }
+    })
+    const tail = byType(root, 'Text').find((text) => text.props.numberOfLines === 2)
+    expect(tail?.children.join('')).toBe('Second idea\nThird idea')
+    expect(tail?.props.style).toMatchObject({ color: colors.textMuted, fontStyle: 'italic' })
+    let ancestor = tail?.parent ?? null
+    while (ancestor) {
+      expect(ancestor.props.accessibilityLiveRegion).toBeUndefined()
+      ancestor = ancestor.parent
+    }
+  })
+
+  it('draws no tail once the thought is opened, nor while nothing is being thought', () => {
+    expect(labels(render({ reasoning: block, reasoningExpanded: true }))).toEqual(['Thinking'])
+    act(() => renderer!.update(element({ thinking: false })))
+    expect(labels(renderer!.root)).toEqual(['Working…'])
   })
 
   it('shows the live text outside the live region once opened', () => {
