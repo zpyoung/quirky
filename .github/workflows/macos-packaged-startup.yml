@@ -29,6 +29,7 @@ jobs:
         with:
           native-runtime: electron
           cache-electron-package: 'true'
+      - uses: ./.github/actions/install-mobile-dependencies
       - name: Build a private ad-hoc package
         env:
           NODE_OPTIONS: --max-old-space-size=4096
