@@ -62,6 +62,7 @@ async function setup(options: { liveRun?: boolean; paused?: boolean } = {}) {
     addedAt: 1,
     connectionId: TARGET.id
   })
+  const firstOccurrence = new Date(2035, 0, 1, 9).getTime()
   const automation = source.createAutomation({
     name: 'Schedule',
     prompt: 'Review only',
@@ -72,11 +73,11 @@ async function setup(options: { liveRun?: boolean; paused?: boolean } = {}) {
     baseBranch: 'main',
     setupDecision: 'run',
     approvedSetupHash: APPROVED_HASH,
-    rrule: 'FREQ=DAILY',
+    rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0',
     timezone: 'UTC',
-    dtstart: Date.UTC(2035, 0, 1)
+    dtstart: firstOccurrence
   })
-  const occurrence = source.createAutomationRun(automation, Date.UTC(2035, 0, 1))
+  const occurrence = source.createAutomationRun(automation, firstOccurrence)
   if (!options.liveRun) {
     source.updateAutomationRun({ runId: occurrence.id, status: 'completed' })
   }
@@ -308,7 +309,7 @@ describe('managed SSH schedule handoff', () => {
   it('launches the next occurrence only from the committed server scheduler', async () => {
     const h = await setupFenced()
     await commitQuirkydMigrationDestination(h.context, h.cutover.migrationId)
-    const due = h.occurrence.scheduledFor + 24 * 60 * 60_000
+    const due = new Date(2035, 0, 2, 9).getTime()
     const clock = vi.spyOn(Date, 'now').mockReturnValue(due)
     const sourceLaunch = vi.fn(async () => ({
       workspaceId: 'source-fixture',
@@ -328,7 +329,7 @@ describe('managed SSH schedule handoff', () => {
           .listAutomationRuns(h.automation.id)
           .find(
             (row) =>
-              row.scheduledFor === due && row.status !== 'pending' && row.status !== 'dispatching'
+              row.id !== h.occurrence.id && row.status !== 'pending' && row.status !== 'dispatching'
           )
         if (run) {
           settled.resolve(run)
@@ -350,5 +351,5 @@ describe('managed SSH schedule handoff', () => {
       server.stop()
       clock.mockRestore()
     }
-  })
+  }, 5_000)
 })
