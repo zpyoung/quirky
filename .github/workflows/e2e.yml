@@ -1,18 +1,20 @@
 name: E2E
-run-name: QRK-647 recovery attribution and terminal regressions
+run-name: QRK-647 isolated terminal browser and closure controls
 on:
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  profile:
-    name: Profile ${{ matrix.source.name }}
+  terminal-checks:
+    name: Terminal checks ${{ matrix.source.name }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 12
     strategy:
       fail-fast: false
       matrix:
         source:
+          - { name: main, sha: e5f9393783da39b4a51a68c0a00bb75d54619e69 }
+          - { name: integrated, sha: d3c3927d6dee1f94d90b029ff24ca3c1b7b97e46 }
           - { name: recovery, sha: f710a89cef32d407a73e9b81398df4f8ab5deea7 }
     steps:
       - uses: actions/checkout@v6
@@ -24,60 +26,37 @@ jobs:
           cache-pnpm-store: 'false'
           cache-pnpm-verification: 'false'
       - uses: ./.github/actions/install-mobile-dependencies
-      - name: Observe finalized inputs without changing the checkout or output
-        shell: bash
-        run: |
-          mkdir -p "$RUNNER_TEMP/profile"
-          git rev-parse HEAD | tee "$RUNNER_TEMP/profile/source-sha"
-          cat > "$RUNNER_TEMP/observe.mjs" <<'JS'
-          import { writeFileSync } from 'node:fs'
-          import { registerHooks } from 'node:module'
-          import { join } from 'node:path'
-
-          globalThis.observeMobileWebBundle = (metafile, renamed, routes) => {
-            const out = join(process.env.RUNNER_TEMP, 'profile')
-            const inputs = new Map()
-            for (const output of Object.values(metafile.outputs)) {
-              for (const [input, { bytesInOutput }] of Object.entries(output.inputs)) {
-                inputs.set(input, (inputs.get(input) ?? 0) + bytesInOutput)
-              }
-            }
-            writeFileSync(join(out, 'inputs.tsv'), [...inputs].sort((a, b) => b[1] - a[1]).map(row => row.join('\t')).join('\n') + '\n')
-            writeFileSync(join(out, 'graph.json'), JSON.stringify(metafile))
-            writeFileSync(join(out, 'assets.json'), JSON.stringify([...renamed].map(([before, { name, bytes }]) => ({ before, name, bytes: bytes.byteLength }))))
-            writeFileSync(join(out, 'routes.json'), JSON.stringify(routes.map(({ key, module }) => ({ key, module }))))
-          }
-          registerHooks({ load(url, context, nextLoad) {
-            const loaded = nextLoad(url, context)
-            if (!url.endsWith('/config/scripts/build-mobile-web-app-bundle.mjs')) return loaded
-            const source = loaded.source.toString()
-            const needle = '  const renamed = renameOutputsByContent(result.metafile, result.outputFiles)'
-            if (source.split(needle).length !== 2) throw new Error('final output observation seam changed')
-            return { ...loaded, source: source.replace(needle, `${needle}\n  globalThis.observeMobileWebBundle(result.metafile, renamed, routes)`) }
-          } })
-          JS
-          node --import "$RUNNER_TEMP/observe.mjs" config/scripts/build-mobile-web-app-bundle.mjs
-          cp out/mobile-web/manifest.json "$RUNNER_TEMP/profile/package-manifest.json"
-      - uses: actions/upload-artifact@v7
-        with:
-          name: qrk-647-${{ matrix.source.name }}
-          path: ${{ runner.temp }}/profile/
-          if-no-files-found: error
-      - name: Run unmodified budget verifier
-        run: node config/scripts/verify-mobile-web-app-bundle.mjs
       - name: Build workspace packages for test runners
         run: pnpm run build:packages
-      - name: Install hosted headless browser
-        run: pnpm exec playwright install --with-deps chromium
-      - name: Check actual browser terminal, route closure and byte-exact glyph decoding
+      - name: Explain the exact session typography census
+        run: |
+          git rev-parse HEAD
+          node --input-type=module <<'JS'
+          import { resolve } from 'node:path'
+          import { mobileWebAppRouteClosure } from './config/scripts/build-mobile-web-app-bundle.mjs'
+          import { textInputFontSizeOffenders } from './config/scripts/mobile-web-app-text-input-font-size-seam.mjs'
+          const closure = await mobileWebAppRouteClosure('app/h/[hostId]/session/[worktreeId].tsx')
+          console.log('[session-input-offenders]', JSON.stringify(textInputFontSizeOffenders(resolve('mobile'), closure)))
+          JS
+      - name: Check unchanged route closure assertions
         env:
           QUIRKY_BACKGROUND_LAUNCH: '1'
         run: >-
           pnpm exec vitest run --config config/vitest.config.ts --project node
-          config/scripts/build-mobile-web-app-bundle.test.mjs
           config/scripts/mobile-web-app-session-terminal-closure.test.mjs
+      - name: Install browser pinned by the fixture's Playwright Core
+        if: ${{ !cancelled() && matrix.source.name == 'recovery' }}
+        id: browser
+        run: pnpm exec playwright-core install --with-deps chromium
+      - name: Check actual browser terminal under shell CSP
+        if: ${{ !cancelled() && steps.browser.conclusion == 'success' }}
+        env:
+          QUIRKY_BACKGROUND_LAUNCH: '1'
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node
           config/scripts/mobile-web-app-terminal-render.test.mjs
       - name: Check mobile terminal resume, reopen, refusal and routing
+        if: ${{ !cancelled() && matrix.source.name == 'recovery' }}
         env:
           QUIRKY_BACKGROUND_LAUNCH: '1'
         working-directory: mobile
