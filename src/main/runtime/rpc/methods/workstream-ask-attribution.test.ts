@@ -1,13 +1,6 @@
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createStore, type StateCreator } from 'zustand/vanilla'
-import {
-  applyAskStreamFrame,
-  currentLiveAsksForWorktree,
-  EMPTY_ASK_REGISTRY_STATE,
-  liveAsksForPane
-} from '../../../../../mobile/src/ask/ask-registry-state'
-import { readAskStreamFrame } from '../../../../../mobile/src/ask/ask-stream-frame-schema'
 import { createOrchestrationCompatibilityEnvelope } from '../../../../cli/runtime/orchestration-compatibility-envelope'
 import {
   selectWorkstreamQuestions,
@@ -29,10 +22,6 @@ import {
 } from '../../../../shared/fork-workstreams/workstream-questions'
 import type { Workstream } from '../../../../shared/fork-workstreams/workstream-types'
 import { testQuirkySessionId } from '../../../../shared/quirky-session-address-test-fixture'
-import {
-  structuredAgentSessionPaneKey,
-  structuredAgentSessionTabId
-} from '../../../../shared/structured-agent-session-projection'
 import { createPipelineRunRecord } from '../../../fork-workstreams/pipeline-stage-helpers'
 import { bugFixDefinition } from '../../../fork-workstreams/pipeline-test-fixtures'
 import { createWorkstreamSupervision } from '../../../fork-workstreams/supervisor-registration'
@@ -46,11 +35,13 @@ import {
 } from '../../../native-chat/agent-session-wire/structured-agent-session-host-test-data'
 import { RpcDispatcher } from '../dispatcher'
 import type { RpcDispatchStreamingOptions } from '../dispatcher-stream-options'
-import { resultOf } from '../orchestration-session-caller-test-fixture'
+import { isRecord, resultOf } from '../orchestration-session-caller-test-fixture'
 import { createAskRpcHarness } from './fork-ask-question-tool/ask-rpc-test-harness'
 import { ASK_METHODS } from './fork-ask-question-tool/ask'
 import { bindWorkstreamService, WORKSTREAM_METHODS } from './fork-workstreams/workstreams'
 import { caller, directory, host, runtime } from './structured-chat-tab-table.test-fixture'
+
+vi.mock('electron', () => ({ app: {} }))
 
 const ORCHESTRATOR = testQuirkySessionId('codex_00000000_0000_4000_8000_000000000001')
 const LIAISON = testQuirkySessionId('codex_00000000_0000_4000_8000_000000000002')
@@ -189,18 +180,16 @@ async function phoneList() {
 }
 
 async function phoneStream() {
-  let state = EMPTY_ASK_REGISTRY_STATE
+  const frames: Record<string, unknown>[] = []
   const ready = Promise.withResolvers<void>()
   const pending = dispatcher.dispatchStreaming(
     request('ask.subscribe', {}),
     (raw) => {
       try {
-        const frame = readAskStreamFrame(resultOf(JSON.parse(raw)))
-        if (frame) {
-          state = applyAskStreamFrame(state, frame)
-          if (frame.type === 'watermark') {
-            ready.resolve()
-          }
+        const frame = resultOf(JSON.parse(raw))
+        frames.push(frame)
+        if (frame.type === 'watermark') {
+          ready.resolve()
         }
       } catch (error) {
         ready.reject(error)
@@ -215,7 +204,12 @@ async function phoneStream() {
     })
   ])
   return {
-    read: () => state,
+    events: (type: 'event' | 'snapshot', status: string) =>
+      frames.flatMap((frame) =>
+        frame.type === type && isRecord(frame.event) && frame.event.status === status
+          ? [frame.event]
+          : []
+      ),
     stop: async () => {
       runtime.cleanupSubscriptionsForConnection(phone.connectionId)
       await pending
@@ -307,19 +301,11 @@ it('attributes normal native CLI asks to the exact workstream role on desktop an
     { askId: liaAsk, paneKey: null, worktreeId: HOME, callerSessionId: LIAISON }
   ]
   expect(desktop.global).toMatchObject(expected)
-  expect(currentLiveAsksForWorktree(stream.read(), HOME)).toMatchObject(expected)
-  expect(currentLiveAsksForWorktree(stream.read(), HOME)[1]?.partial).toEqual({
-    q: { draft: PRIVATE_DRAFT }
-  })
-  expect(currentLiveAsksForWorktree(stream.read(), 'folder:foreign')).toEqual([])
-  for (const sessionId of [ORCHESTRATOR, LIAISON]) {
-    expect(
-      liveAsksForPane(
-        stream.read(),
-        structuredAgentSessionPaneKey(structuredAgentSessionTabId(sessionId), sessionId)
-      )
-    ).toEqual([])
-  }
+  expect(stream.events('event', 'registered')).toMatchObject([
+    { ...expected[0], origin: 'cli' },
+    { ...expected[1], origin: 'cli' },
+    { ...expected[1], origin: 'cli', partial: { q: { draft: PRIVATE_DRAFT } } }
+  ])
   const [entry] = await phoneList()
   expect(entry?.rollup.questions).toEqual({ ...noQuestions, orchestrator: 1, liaison: 1 })
 
@@ -338,7 +324,7 @@ it('attributes normal native CLI asks to the exact workstream role on desktop an
   const questions = phoneEntry?.rollup.questions ?? noQuestions
   expect(workstreamSessionAsking(questions)).toEqual({ liaison: true, orchestrator: false })
   expect(workstreamQuestionTotal(phoneEntry?.rollup.needsYou ?? 0, questions)).toBe(1)
-  expect(currentLiveAsksForWorktree(stream.read(), HOME)).toMatchObject(expected)
+  expect(stream.events('event', 'registered')).toHaveLength(3)
 
   const answer = { askId: liaAsk, answers: { q: { value: 'The inert folder', source: 'input' } } }
   expect(resultOf(await dispatcher.dispatch(request('ask.answer', answer), phone))).toEqual({
@@ -349,7 +335,7 @@ it('attributes normal native CLI asks to the exact workstream role on desktop an
       await dispatcher.dispatch(request('ask.wait', { askId: liaAsk, chunkMs: 0 }, LIAISON), cli)
     )
   ).toMatchObject({ askId: liaAsk, status: 'answered', answers: answer.answers })
-  expect(currentLiveAsksForWorktree(stream.read(), HOME)).toMatchObject([expected[0]])
+  expect(stream.events('event', 'answered')).toMatchObject([expected[1]])
   expect((await phoneList())[0]?.rollup.questions).toEqual(noQuestions)
   await stream.stop()
 })
@@ -412,11 +398,9 @@ it('ignores foreign ownership, stale stage and host claims, and supplied caller 
     })
   }
   const stream = await phoneStream()
-  expect(currentLiveAsksForWorktree(stream.read(), HOME)).toMatchObject([
-    { askId: valid, callerSessionId: ORCHESTRATOR }
-  ])
-  expect(currentLiveAsksForWorktree(stream.read(), 'wt-ui')).toMatchObject([
-    { askId: stale, callerSessionId: WORKER }
+  expect(stream.events('snapshot', 'registered')).toMatchObject([
+    { askId: valid, paneKey: null, worktreeId: HOME, callerSessionId: ORCHESTRATOR },
+    { askId: stale, paneKey: null, worktreeId: 'wt-ui', callerSessionId: WORKER }
   ])
   const byId = new Map((await phoneList()).map((entry) => [entry.id, entry.rollup.questions]))
   expect(byId.get(WS)).toEqual({ ...noQuestions, orchestrator: 1 })

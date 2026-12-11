@@ -301,3 +301,7 @@ jobs:
             src/renderer/src/store/slices/fork-ask-question-tool/asks.test.ts \
             src/renderer/src/components/chat/brainstorm/BrainstormCards.test.tsx \
             src/renderer/src/components/chat/brainstorm/BrainstormPanel.test.tsx
+      - uses: ./.github/actions/install-mobile-dependencies
+      - name: Run fixed mobile Ask projection regressions
+        working-directory: mobile
+        run: pnpm exec vitest run src/ask/ask-registry-state.test.ts

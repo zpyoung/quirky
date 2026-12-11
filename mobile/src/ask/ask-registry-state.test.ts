@@ -7,7 +7,11 @@ import {
   settledAsksForWorktree,
   type AskRegistryState
 } from './ask-registry-state'
-import type { AskStreamEvent, AskStreamFrameInput } from './ask-stream-frame-schema'
+import {
+  readAskStreamFrame,
+  type AskStreamEvent,
+  type AskStreamFrameInput
+} from './ask-stream-frame-schema'
 
 const SPEC = { questions: [{ id: 'q1', type: 'text', question: 'Name?' }] }
 
@@ -100,6 +104,52 @@ describe('ask registry state', () => {
       'p1',
       'g1',
       'g2'
+    ])
+  })
+
+  it('keeps the native caller on one card in its original worktree dock through replay and settlement', () => {
+    const callerSessionId = 'codex_00000000_0000_4000_8000_000000000001'
+    const workspace = 'folder:workstream-home'
+    const initial = event({
+      askId: 'native-ask',
+      paneKey: null,
+      callerSessionId,
+      worktreeId: workspace,
+      origin: 'cli'
+    })
+    const ingest = (state: AskRegistryState, wire: unknown) => {
+      const frame = readAskStreamFrame(wire)
+      if (!frame) {
+        throw new Error(`unexpected frame ${JSON.stringify(wire)}`)
+      }
+      return applyAskStreamFrame(state, frame)
+    }
+    const replay = [
+      { type: 'snapshot', event: initial },
+      { type: 'watermark', seq: 1, epoch: 'e1' },
+      {
+        type: 'event',
+        event: { ...initial, seq: 2, callerSessionId: undefined, partial: { q1: { draft: 'Ada' } } }
+      }
+    ].reduce(ingest, EMPTY_ASK_REGISTRY_STATE)
+
+    expect(currentLiveAsksForWorktree(replay, workspace)).toMatchObject([
+      { askId: initial.askId, callerSessionId, paneKey: null, partial: { q1: { draft: 'Ada' } } }
+    ])
+    expect(currentLiveAsksForWorktree(replay, 'folder:other')).toEqual([])
+    const settled = ingest(replay, {
+      type: 'event',
+      event: {
+        ...initial,
+        seq: 3,
+        status: 'answered',
+        spec: undefined,
+        result: { summary: 'Name: Ada', skipped: [] }
+      }
+    })
+    expect(currentLiveAsksForWorktree(settled, workspace)).toEqual([])
+    expect(settledAsksForWorktree(settled, workspace)).toMatchObject([
+      { askId: initial.askId, callerSessionId }
     ])
   })
 
