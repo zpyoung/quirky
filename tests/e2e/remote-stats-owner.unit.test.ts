@@ -2,42 +2,43 @@
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { createElement } from 'react'
 import { z } from 'zod'
 import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { useAppStore } from '@/store'
-import { clearRuntimeCompatibilityCacheForTests } from '@/runtime/runtime-rpc-client'
-import { replaceRuntimeEnvironmentRevisions } from '@/runtime/runtime-environment-revision'
-import { QuirkyRuntimeService } from '../../../../main/runtime/quirky-runtime'
-import { QuirkyRuntimeRpcServer } from '../../../../main/runtime/runtime-rpc'
-import { makeStore } from '../../../../main/runtime/runtime-rpc-worktree-store-fixtures'
-import { readHostStatsTokenAnalytics } from '../../../../main/usage/host-stats-token-analytics'
-import { getLocalUsageDay } from '../../../../main/usage/usage-calendar-range'
-import { filterUsageDaily } from '../../../../main/usage/usage-scope-filters'
-import type { PreloadApi } from '../../../../preload/api-types'
-import { decodePairingOffer } from '../../../../shared/pairing'
-import { pairedRuntimeConnectionFromOffer } from '../../../../shared/paired-runtime-connection'
+import { useAppStore } from '../../src/renderer/src/store'
+import { clearRuntimeCompatibilityCacheForTests } from '../../src/renderer/src/runtime/runtime-rpc-client'
+import { replaceRuntimeEnvironmentRevisions } from '../../src/renderer/src/runtime/runtime-environment-revision'
+import { QuirkyRuntimeService } from '../../src/main/runtime/quirky-runtime'
+import { QuirkyRuntimeRpcServer } from '../../src/main/runtime/runtime-rpc'
+import { makeStore } from '../../src/main/runtime/runtime-rpc-worktree-store-fixtures'
+import { readHostStatsTokenAnalytics } from '../../src/main/usage/host-stats-token-analytics'
+import { getLocalUsageDay } from '../../src/main/usage/usage-calendar-range'
+import { filterUsageDaily } from '../../src/main/usage/usage-scope-filters'
+import type { PreloadApi } from '../../src/preload/api-types'
+import { decodePairingOffer } from '../../src/shared/pairing'
+import { pairedRuntimeConnectionFromOffer } from '../../src/shared/paired-runtime-connection'
 import {
   sendRemoteRuntimeRequest,
   subscribeRemoteRuntimeRequest
-} from '../../../../shared/remote-runtime-client'
+} from '../../src/shared/remote-runtime-client'
 import {
   addEnvironmentFromPairingCode,
   resolveEnvironment,
   updateEnvironmentFromPairingCode
-} from '../../../../shared/runtime-environment-store'
+} from '../../src/shared/runtime-environment-store'
 import {
   getPreferredPairedRuntimeConnection,
   redactRuntimeEnvironment,
   type KnownRuntimeEnvironment
-} from '../../../../shared/runtime-environments'
+} from '../../src/shared/runtime-environments'
 import {
   STATS_TOKEN_ANALYTICS_RUNTIME_CAPABILITY,
   type StatsTokenAnalytics
-} from '../../../../shared/stats-token-analytics'
-import { ActiveSettingsSectionProvider } from '../settings/SettingsSection'
-import { resolveSettingsHostScope } from '../settings/settings-host-scope'
-import { renderStatsSettingsSection } from '../settings/settings-interface-secondary-section-renderers'
+} from '../../src/shared/stats-token-analytics'
+import { ActiveSettingsSectionProvider } from '../../src/renderer/src/components/settings/SettingsSection'
+import { resolveSettingsHostScope } from '../../src/renderer/src/components/settings/settings-host-scope'
+import { renderStatsSettingsSection } from '../../src/renderer/src/components/settings/settings-interface-secondary-section-renderers'
 
 const timeout = 5_000
 const heading = 'Workspace token usage (last 30 days)'
@@ -99,14 +100,14 @@ function settings(environmentId: string) {
     savedEnvironmentIds: runtimeEnvironments.map(({ id }) => id),
     catalogHydrated: runtimeEnvironmentCatalogHydrated
   })
-  return (
-    <ActiveSettingsSectionProvider value="stats">
-      {renderStatsSettingsSection({
-        model: { settingsHostScope, runtimeEnvironments },
-        navigation: { getSectionSearchEntries: () => [] },
-        view: { isSectionMounted: () => true }
-      })}
-    </ActiveSettingsSectionProvider>
+  return createElement(
+    ActiveSettingsSectionProvider,
+    { value: 'stats' },
+    renderStatsSettingsSection({
+      model: { settingsHostScope, runtimeEnvironments },
+      navigation: { getSectionSearchEntries: () => [] },
+      view: { isSectionMounted: () => true }
+    })
   )
 }
 

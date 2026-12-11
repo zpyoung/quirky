@@ -256,7 +256,7 @@ jobs:
       - name: Check scoped Stats owner transport and render
         run: >-
           pnpm exec vitest run --config config/vitest.config.ts --project node
-          src/renderer/src/components/stats/remote-stats-owner.integration.test.tsx
+          tests/e2e/remote-stats-owner.unit.test.ts
           src/main/usage/host-stats-token-analytics.test.ts
           src/main/runtime/mobile-rpc-allowlist.test.ts
 
