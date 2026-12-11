@@ -1,4 +1,5 @@
 import { daemonDiedRespawnMessage } from './daemon-exit-record'
+import { readDaemonPidRecord } from './daemon-endpoint-incarnation'
 import { getLocalPtyProvider } from '../ipc/pty/provider/registry'
 import { rebindLocalProviderListeners } from '../ipc/pty/provider/listener-lifecycle'
 import { isStartupDiagnosticsEnabled, logStartupDiagnostic } from '../startup/startup-diagnostics'
@@ -101,7 +102,12 @@ export async function initDaemonPtyProvider(
     // Why: on daemon death, ensureConnected() detects the dead socket and calls this to fork a replacement before retrying.
     respawn: async (reason: DaemonRespawnReason) => {
       if (reason === 'daemon_died') {
-        console.warn(daemonDiedRespawnMessage())
+        console.warn(
+          daemonDiedRespawnMessage(
+            Date.now(),
+            readDaemonPidRecord(getDaemonPidPath(runtimeDir))?.pid ?? null
+          )
+        )
       }
       newSpawner.resetHandle()
       await newSpawner.ensureRunning()

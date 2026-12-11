@@ -1,4 +1,5 @@
 import { daemonDiedRespawnMessage } from './daemon-exit-record'
+import { readDaemonPidRecord } from './daemon-endpoint-incarnation'
 import {
   rebindLocalProviderListeners,
   unbindLocalProviderListeners
@@ -142,7 +143,12 @@ async function runRestartDaemon(
     historyPath: getHistoryDir(),
     respawn: async (reason: DaemonRespawnReason) => {
       if (reason === 'daemon_died') {
-        console.warn(daemonDiedRespawnMessage())
+        console.warn(
+          daemonDiedRespawnMessage(
+            Date.now(),
+            readDaemonPidRecord(getDaemonPidPath(runtimeDir))?.pid ?? null
+          )
+        )
       }
       currentSpawner.resetHandle()
       await currentSpawner.ensureRunning()

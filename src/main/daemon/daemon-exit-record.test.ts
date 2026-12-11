@@ -54,4 +54,33 @@ describe('daemon exit record (#39166)', () => {
 
     expect(daemonDiedRespawnMessage()).toContain('exit status not observed')
   })
+
+  it('does not blame a recorded exit on a different daemon that now owns the endpoint', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const replaced = new EventEmitter()
+    watchLaunchedDaemonExit(replaced, 21)
+    replaced.emit('exit', null, 'SIGKILL')
+
+    expect(daemonDiedRespawnMessage(Date.now(), 22)).toContain('exit status not observed')
+    // Consumed even when refused: the next death must not inherit it either.
+    expect(daemonDiedRespawnMessage(Date.now(), 21)).toContain('exit status not observed')
+  })
+
+  it('still reports the exit when the PID record names the daemon that exited', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const child = new EventEmitter()
+    watchLaunchedDaemonExit(child, 31)
+    child.emit('exit', 134, null)
+
+    expect(daemonDiedRespawnMessage(Date.now(), 31)).toContain('(pid 31, code 134)')
+  })
+
+  it('keeps the unfiltered report when no PID record could be read', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const child = new EventEmitter()
+    watchLaunchedDaemonExit(child, 41)
+    child.emit('exit', null, 'SIGABRT')
+
+    expect(daemonDiedRespawnMessage(Date.now(), null)).toContain('(pid 41, signal SIGABRT)')
+  })
 })

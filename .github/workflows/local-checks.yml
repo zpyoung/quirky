@@ -28,6 +28,7 @@ on:
             oxlint-upgrade,
             renderer-compiler,
             terminal-clipboard-per-gesture,
+            terminal-daemon-exit-record,
             terminal-hidden-restore-dedupe,
             terminal-input-backpressure,
             terminal-link-rules,
@@ -225,6 +226,46 @@ jobs:
           pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose \
             src/main/daemon/pty-subprocess/rust-pty-host-client.test.ts \
             -t 'positively registered foreground watch|unknown watch opcode'
+
+  terminal-daemon-exit-record:
+    if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'terminal-daemon-exit-record'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          cache-pnpm-store: 'false'
+          cache-pnpm-verification: 'false'
+      - name: Check the daemon exit record files
+        shell: bash
+        run: |
+          files=(
+            src/main/daemon/daemon-exit-record.ts
+            src/main/daemon/daemon-exit-record.test.ts
+            src/main/daemon/daemon-launched-child-identity.test.ts
+            src/main/daemon/daemon-provider-init.ts
+            src/main/daemon/daemon-provider-restart.ts
+          )
+          ./node_modules/.bin/oxfmt --check .github/workflows/local-checks.yml "${files[@]}"
+          node config/scripts/run-oxlint.mjs --no-ignore -- "${files[@]}"
+          node config/scripts/run-oxlint.mjs --type-check-only --no-ignore -- "${files[@]}"
+      - name: Run inert daemon exit record and launcher fixtures
+        shell: bash
+        run: |
+          set -euo pipefail
+          scratch="$(mktemp -d "$RUNNER_TEMP/terminal-daemon-exit.XXXXXX")"
+          export HOME="$scratch/home" TMPDIR="$scratch/tmp"
+          export XDG_CONFIG_HOME="$scratch/config" XDG_DATA_HOME="$scratch/data"
+          export XDG_CACHE_HOME="$scratch/cache" XDG_STATE_HOME="$scratch/state"
+          mkdir -p "$HOME" "$TMPDIR" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME" "$XDG_STATE_HOME"
+          pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose \
+            src/main/daemon/daemon-exit-record.test.ts \
+            src/main/daemon/daemon-launched-child-identity.test.ts \
+            src/main/daemon/daemon-launched-child-spawn.test.ts \
+            src/main/daemon/daemon-spawner.test.ts
 
   terminal-quick-command-policy:
     if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'terminal-quick-command-policy'

@@ -105,8 +105,51 @@ describe('launchDaemonChild identity', () => {
       await expect(launch).rejects.toThrow('Daemon readiness identity is incomplete')
       expect(kill).toHaveBeenCalledWith(4242, 'SIGTERM')
       expect(child.disconnect).not.toHaveBeenCalled()
+      child.emit('exit', null, 'SIGTERM')
+      expect(takeLastDaemonExit()).toBeNull()
     } finally {
       kill.mockRestore()
+    }
+  })
+})
+
+describe('launchDaemonChild exit observation', () => {
+  it('records nothing for a child that exits during startup', async () => {
+    const child = fakeDaemonChild(4242)
+    spawnDaemonChildProcessMock.mockReturnValue(child)
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+    try {
+      const launch = launchDaemonChild(LAUNCH_OPTIONS)
+      child.exitCode = 1
+      child.emit('exit', 1, null)
+
+      await expect(launch).rejects.toThrow('Daemon exited during startup with code 1')
+      expect(takeLastDaemonExit()).toBeNull()
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
+  it('drops an earlier daemon exit once a replacement reports ready', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const first = fakeDaemonChild(4242)
+      spawnDaemonChildProcessMock.mockReturnValueOnce(first)
+      const firstLaunch = launchDaemonChild(LAUNCH_OPTIONS)
+      first.emit('message', { type: 'ready', pid: 4242, startedAtMs: 1_000_000 })
+      await firstLaunch
+      first.emit('exit', null, 'SIGTERM')
+
+      const second = fakeDaemonChild(4343)
+      spawnDaemonChildProcessMock.mockReturnValueOnce(second)
+      const secondLaunch = launchDaemonChild(LAUNCH_OPTIONS)
+      second.emit('message', { type: 'ready', pid: 4343, startedAtMs: 2_000_000 })
+      await secondLaunch
+
+      expect(takeLastDaemonExit()).toBeNull()
+    } finally {
+      warn.mockRestore()
     }
   })
 })

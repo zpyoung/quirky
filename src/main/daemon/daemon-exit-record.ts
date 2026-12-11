@@ -35,11 +35,20 @@ export function watchLaunchedDaemonExit(child: ExitEmitter, pid: number): void {
   }
 }
 
-/** Exit facts for the respawn log; null when this process did not launch the daemon that died. */
-export function takeLastDaemonExit(nowMs = Date.now()): DaemonExitRecord | null {
+/**
+ * Exit facts for the respawn log; null when this process did not launch the daemon that died, or
+ * when `ownerPid` names a different daemon than the one that exited.
+ */
+export function takeLastDaemonExit(
+  nowMs = Date.now(),
+  ownerPid: number | null = null
+): DaemonExitRecord | null {
   const exit = lastDaemonExit
   lastDaemonExit = null
-  return exit && nowMs - exit.atMs <= DAEMON_EXIT_RECORD_TTL_MS ? exit : null
+  if (!exit || nowMs - exit.atMs > DAEMON_EXIT_RECORD_TTL_MS) {
+    return null
+  }
+  return ownerPid !== null && ownerPid !== exit.pid ? null : exit
 }
 
 export function describeDaemonExit(exit: Pick<DaemonExitRecord, 'code' | 'signal'>): string {
@@ -49,9 +58,15 @@ export function describeDaemonExit(exit: Pick<DaemonExitRecord, 'code' | 'signal
   return exit.code === null ? 'unknown status' : `code ${exit.code}`
 }
 
-/** Shared by every respawn path so the main log says why the old daemon ended, when it is known. */
-export function daemonDiedRespawnMessage(nowMs = Date.now()): string {
-  const exit = takeLastDaemonExit(nowMs)
+/**
+ * Shared by every respawn path so the main log says why the old daemon ended, when it is known.
+ * `ownerPid` is the PID the daemon PID record names; leave it null when that is unreadable.
+ */
+export function daemonDiedRespawnMessage(
+  nowMs = Date.now(),
+  ownerPid: number | null = null
+): string {
+  const exit = takeLastDaemonExit(nowMs, ownerPid)
   // Unknown when another app session launched it, or when the socket closed before the exit event.
   return exit
     ? `[daemon] Daemon process died (pid ${exit.pid}, ${describeDaemonExit(exit)}) — respawning`
