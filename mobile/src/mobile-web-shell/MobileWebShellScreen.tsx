@@ -39,9 +39,11 @@ import { nativeStackReturn } from './native-stack-return'
 import { usePageLocationOnFold } from './page-location-on-fold'
 import { useResponsiveLayout } from '../layout/responsive-layout'
 import {
+  hostToolOpenParamsSchema,
   linkOpenParamsSchema,
   storageReadParamsSchema,
-  type BridgeNativeVerb
+  type BridgeNativeVerb,
+  type MobileHostTool
 } from './bridge/bridge-native-verbs'
 import { BRIDGE_DEVICE_ROW_VERB, deviceRowParamsSchema } from './bridge/bridge-device-row'
 import { processDeviceStore } from '../device-store/device-store'
@@ -52,7 +54,6 @@ import { ShellStateScreen } from './ShellStateScreen'
 import { hostProfileUnreadableLine, pageFaultLine } from './shell-lifecycle-log'
 import { recordShellLifecycleLine } from './shell-lifecycle-line-recorder'
 import { LazyMobileHostToolSheet } from './LazyMobileHostToolSheet'
-import { hostToolOpenParamsSchema, type MobileHostTool } from './bridge/bridge-native-verbs'
 
 /** Says what happened and what is on screen because of it, and claims nothing else: the shell does
  *  not schedule a second attempt, so this must not promise one. */
