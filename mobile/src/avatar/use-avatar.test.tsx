@@ -1,9 +1,11 @@
 import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import type { RpcClient } from '../transport/rpc-client'
 import type { RpcResponse } from '../transport/types'
 import { useAvatar, type AvatarView } from './use-avatar'
+
+vi.mock('./avatar-host-store', () => ({ recordAvatarCapability: vi.fn() }))
 
 it('clears cached chat authority when the host omits the exact session or reports another one', async () => {
   const id = 'avatar-session'
