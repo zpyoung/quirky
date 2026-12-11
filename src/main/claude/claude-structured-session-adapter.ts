@@ -47,6 +47,7 @@ import {
   settleClaudePromptFreeingChild
 } from './claude-structured-prompt-ownership'
 import { claudePromptCancelRoute } from './claude-structured-prompt-replies'
+import { claudeShellApprovalPreview } from './claude-permission-presentation'
 import { claudeForkForRewind } from './claude-rewind-fork'
 import { claudeCopyConversation, claudeDeleteConversationCopy } from './claude-conversation-copy'
 import { openClaudeStructuredSession } from './claude-structured-session-open'
@@ -161,6 +162,22 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
   bindPromptItemId(sessionId: string, journalItemId: string, promptKey: string): void {
     this.sessions.get(sessionId)?.prompts.bindJournalItemId(journalItemId, promptKey)
   }
+
+  readShellApprovalPreview: NonNullable<StructuredAgentSessionAdapter['readShellApprovalPreview']> =
+    ({ sessionId, itemId, fence }) => {
+      const session = this.sessions.get(sessionId)
+      if (session?.fence !== fence || session.connection.exitVerdict.root !== 'live') {
+        return undefined
+      }
+      const prompt = session.prompts.readPendingJournalPrompt(itemId)
+      if (prompt?.kind !== 'approval') {
+        return undefined
+      }
+      if (prompt.toolName !== 'Bash') {
+        return false
+      }
+      return prompt.agentId ? null : claudeShellApprovalPreview(prompt.input)
+    }
 
   dispatch: StructuredAgentSessionAdapter['dispatch'] = (input) => {
     const session = this.session(input.sessionId)

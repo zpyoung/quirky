@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import type { AgentSessionRecord } from '../../shared/agent-session-record'
 import type { WorkspaceKey } from '../../shared/folder-workspace-types'
 import type { WorkstreamLiaison } from '../../shared/fork-workstreams/workstream-decision-types'
 import { MAX_WORKER_CAP, MIN_WORKER_CAP } from '../../shared/fork-workstreams/workstream-schema'
@@ -21,6 +22,7 @@ import type {
   WorkstreamSummarySetResult
 } from '../../shared/fork-workstreams/workstream-types'
 import { PublicRpcError } from '../runtime/rpc/public-rpc-error'
+import { checkApprovalScope, type CheckApprovalScope } from './pipeline-check-approval'
 import { buildClosePreview } from './workstream-close'
 import { workstreamError, type WorkstreamCaller } from './workstream-escalation-port'
 import { readWorkstreamDoc, appendWorkstreamLog } from './workstream-folder'
@@ -102,6 +104,10 @@ export class WorkstreamService {
   }
 
   // reads
+
+  checkApprovalScope(record: AgentSessionRecord): CheckApprovalScope {
+    return checkApprovalScope(this.book.all(), record)
+  }
 
   async list(params: { archived?: boolean; query?: string }): Promise<WorkstreamSummary[]> {
     const wantArchived = params.archived === true

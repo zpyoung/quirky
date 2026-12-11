@@ -1,11 +1,24 @@
 import './rpc/unused-default-rpc-methods.test-fixture'
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
+import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { computeAgentSessionPayloadFingerprint } from '../../shared/agent-session-mutation-envelope'
 import type { AgentJournalRenderItem } from '../../shared/agent-session-journal-types'
 import type { AgentSessionSubscribeEvent } from '../../shared/agent-session-wire'
+import { AGENT_SESSION_CURRENT_REQUESTS_CLIENT_CAPABILITY } from '../../shared/agent-session-current-requests-capability'
+import { ChatRequestsPieceSchema } from '../../shared/public-rpc/public-methods/chat'
+import { isAdmissibleAgentJournalRenderItem } from '../../shared/agent-session-journal-schemas'
+import { folderWorkspaceKey, worktreeWorkspaceKey } from '../../shared/workspace-scope'
+import { featureDefinition } from '../fork-workstreams/pipeline-test-fixtures'
+import { createPipelineRunRecord } from '../fork-workstreams/pipeline-stage-helpers'
+import { WorkstreamService } from '../fork-workstreams/workstream-service'
+import { WorkstreamStore } from '../fork-workstreams/workstream-store'
+import { baseWorkstream } from '../fork-workstreams/workstream-supervisor.test-fixture'
+import { bindWorkstreamService } from './rpc/methods/fork-workstreams/workstream-rpc-caller'
+import { DESKTOP_RPC_CALLER } from './rpc/rpc-caller-identity'
+import type { RpcDispatchStreamingOptions } from './rpc/dispatcher-stream-options'
 import {
   AGENT_SESSION_TURN_ITEM_CAPABILITY,
   STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY
@@ -85,7 +98,7 @@ function ensureParams(fence: number) {
       executionHostId: 'local',
       wslDistro: null,
       workspaceId: WORKSPACE,
-      workspaceKind: 'git-worktree' as const
+      workspaceKind
     },
     provider: 'claude' as const,
     agent: 'claude',
@@ -131,6 +144,8 @@ function leaseOf(sessionId: string): {
 let claude: ReturnType<typeof fakeClaude>
 let root: string
 let dispatcher: RpcDispatcher
+let runtime: QuirkyRuntimeService
+let workspaceKind: 'git-worktree' | 'folder'
 let cleanups: Map<string, () => void>
 let transcriptPath: string
 /** The Claude home the durable record pins; the managed dir under `root` unless a test says otherwise. */
@@ -144,10 +159,14 @@ let shellEnvironmentPolicy: NativeChatShellEnvironmentPolicy
 let childWork: Parameters<NonNullable<StructuredAgentSessionStatusSink['publishChildWork']>>[]
 let hookServer: AgentHookServer
 
-async function call(method: string, params: unknown): Promise<RpcResponse> {
+async function call(
+  method: string,
+  params: unknown,
+  client: RpcDispatchStreamingOptions = CLIENT
+): Promise<RpcResponse> {
   const replies: RpcResponse[] = []
   const request: RpcRequest = { id: `req-${operations}`, authToken: 'token', method, params }
-  await dispatcher.dispatchStreaming(request, (raw) => replies.push(JSON.parse(raw)), CLIENT)
+  await dispatcher.dispatchStreaming(request, (raw) => replies.push(JSON.parse(raw)), client)
   if (!replies[0]) {
     throw new Error(`no reply for ${method}`)
   }
@@ -208,6 +227,7 @@ function textOf(item: AgentJournalRenderItem): string {
 
 beforeEach(async () => {
   operations = 0
+  workspaceKind = 'git-worktree'
   claudeAuthPolicy = { account: 'system' }
   shellEnv = { PATH: '/shell/bin:/usr/bin' }
   shellEnvironmentPolicy = { inheritAll: true, names: [] }
@@ -225,7 +245,7 @@ beforeEach(async () => {
   childWork = []
   _internals.resetCachesForTests()
   hookServer = new AgentHookServer()
-  const runtime = {
+  const runtimePorts = {
     getRuntimeId: () => 'runtime-1',
     getClientSettings: () => ({}),
     getStructuredAgentSessionCreateSupport: async () => ({ supported: true }),
@@ -273,8 +293,10 @@ beforeEach(async () => {
     cleanupSubscription: (id: string) => cleanups.get(id)?.(),
     cleanupSubscriptionsByPrefix: () => {}
   }
+  // SAFETY: the inert runtime supplies the host and subscription ports this dispatcher calls.
+  runtime = runtimePorts as unknown as QuirkyRuntimeService
   dispatcher = new RpcDispatcher({
-    runtime: runtime as unknown as QuirkyRuntimeService,
+    runtime,
     methods: STRUCTURED_AGENT_SESSION_METHODS
   })
 })
@@ -285,6 +307,254 @@ afterEach(async () => {
   await stopStructuredAgentSessionRuntime()
   await rm(root, { recursive: true, force: true })
 })
+
+const REQUESTS_CLIENT = {
+  ...CLIENT,
+  clientCapabilities: [
+    ...CLIENT.clientCapabilities,
+    AGENT_SESSION_CURRENT_REQUESTS_CLIENT_CAPABILITY
+  ]
+}
+const OWNER = { ...REQUESTS_CLIENT, caller: DESKTOP_RPC_CALLER }
+const PHONE_OWNER = {
+  ...REQUESTS_CLIENT,
+  clientKind: 'mobile' as const,
+  caller: { kind: 'paired-device' as const, deviceId: 'fixture-phone' }
+}
+const LOCAL_CLI = { ...REQUESTS_CLIENT, caller: { kind: 'local-cli' as const } }
+const REMOTE_CLI = {
+  ...REQUESTS_CLIENT,
+  caller: { kind: 'paired-device' as const, deviceId: 'fixture-runtime-peer' }
+}
+
+async function checkWorkstream() {
+  const record = baseWorkstream()
+  record.id = 'ws_Preview'
+  const memberKey =
+    workspaceKind === 'folder' ? folderWorkspaceKey(WORKSPACE) : worktreeWorkspaceKey(WORKSPACE)
+  record.members = record.members.map((member) => ({ ...member, workspaceKey: memberKey }))
+  record.pipelineRun = createPipelineRunRecord({
+    runId: 'prun_preview',
+    definition: featureDefinition(),
+    startStageId: 'tech-spec',
+    oldRun: null,
+    at: record.createdAt,
+    isSwitch: false
+  })
+  const state = record.pipelineRun.stages['tech-spec']
+  if (!state) {
+    throw new Error('Tech spec stage missing')
+  }
+  state.status = 'in-round'
+  state.round = 1
+  state.sessions.push({
+    sessionId: SESSION,
+    role: 'check',
+    memberKey,
+    hostId: 'local',
+    surface: 'chat',
+    agent: 'claude',
+    model: null,
+    family: 'claude',
+    castReason: 'fixture',
+    round: 1,
+    relaunchOf: null,
+    taintedAsAuthor: false,
+    startedAt: record.createdAt,
+    endedAt: null
+  })
+  const store = new WorkstreamStore(join(root, 'workstreams'))
+  await store.save(record)
+  const unused = (): never => {
+    throw new Error('The request must not launch an agent, execute a command, or touch a workspace')
+  }
+  const service = new WorkstreamService({
+    store,
+    ports: {
+      workspaceDir: () => root,
+      branchPrefix: unused,
+      fetchTracker: unused,
+      ensureProjectGroup: unused,
+      createFolderWorkspace: unused,
+      removeFolderWorkspace: unused,
+      mintOrchestratorSessionId: unused,
+      createRun: unused,
+      launchOrchestrator: unused,
+      stopOrchestrator: unused,
+      removeMember: unused,
+      memberExists: unused,
+      repoIdentity: unused,
+      sessionWorkspace: unused,
+      attachDestination: unused,
+      readMemberEvidence: unused,
+      liveWorkerCount: () => 0
+    }
+  })
+  bindWorkstreamService(runtime, service)
+  return { service, id: record.id }
+}
+
+async function pendingRequests(client: RpcDispatchStreamingOptions = OWNER) {
+  const pageFor = async (version: string) => {
+    const response = await call(
+      'agentSession.currentRequests',
+      { sessionId: SESSION, version },
+      client
+    )
+    if (!response.ok) {
+      throw new Error(JSON.stringify(response))
+    }
+    return ChatRequestsPieceSchema.parse(response.result)
+  }
+  const initial = await pageFor(randomUUID())
+  const page = await pageFor(initial.marker.version)
+  expect(page.nextCursor).toBeNull()
+  const items: unknown = JSON.parse(page.json)
+  if (!Array.isArray(items) || !items.every(isAdmissibleAgentJournalRenderItem)) {
+    throw new Error('Invalid current request items')
+  }
+  return items
+}
+
+function requestBash(requestId: string, input: Record<string, unknown>) {
+  const controller = new AbortController()
+  const permission = claude.live().handlers.canUseTool
+  if (!permission) {
+    throw new Error('No connected Claude tool callback')
+  }
+  const answer = permission('Bash', input, {
+    requestId,
+    toolUseID: `tool-${requestId}`,
+    signal: controller.signal
+  })
+  return { answer, withdraw: () => controller.abort() }
+}
+
+it.each(['git-worktree', 'folder'] as const)(
+  'shows the exact pending verifier command on the verified owner’s %s approval',
+  async (kind) => {
+    workspaceKind = kind
+    const { service, id } = await checkWorkstream()
+    const created = await ok<{ fence: number }>('agentSession.create', createIntentParams())
+    const body = { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Review spec' }] }
+    await ok('agentSession.send', {
+      envelope: envelope('agentSession.send', { body }, created.fence),
+      body
+    })
+    const host = getStructuredAgentSessionHost()
+    if (!host) {
+      throw new Error('Structured host unavailable')
+    }
+    claude.live().handlers.onMessage?.({
+      type: 'assistant',
+      session_id: PROVIDER_SESSION,
+      uuid: 'verifier-turn',
+      parent_tool_use_id: null,
+      message: { role: 'assistant', content: [{ type: 'text', text: 'Reviewing the spec.' }] }
+    })
+    await host.flushStreamedEvents(SESSION)
+
+    const command = "sed -n '1,60p' tech.md | wc -l"
+    const first = requestBash('first', { command, description: 'Untrusted presentation text' })
+    await host.flushStreamedEvents(SESSION)
+    const [approval] = await pendingRequests()
+    expect(approval?.body).toMatchObject({
+      kind: 'approval',
+      title: 'Allow Bash?',
+      detail: command,
+      resolution: { state: 'pending' },
+      options: [{ id: 'allow' }, { id: 'deny' }]
+    })
+    expect(JSON.stringify(approval)).not.toContain('Untrusted presentation text')
+    expect((await pendingRequests(PHONE_OWNER))[0]).toEqual(approval)
+    for (const client of [LOCAL_CLI, REMOTE_CLI]) {
+      const [hidden] = await pendingRequests(client)
+      expect(hidden).toMatchObject({
+        itemId: approval?.itemId,
+        revision: approval?.revision,
+        body: { detail: null }
+      })
+    }
+    await service.mutate(id, (draft) => {
+      const state = draft.pipelineRun?.stages['tech-spec']
+      if (!state) {
+        throw new Error('Tech spec stage missing')
+      }
+      state.round = 2
+    })
+    expect((await pendingRequests())[0]?.body).toMatchObject({ detail: null })
+    await service.mutate(id, (draft) => {
+      const state = draft.pipelineRun?.stages['tech-spec']
+      if (!state) {
+        throw new Error('Tech spec stage missing')
+      }
+      state.round = 1
+    })
+    const memberKey =
+      kind === 'folder' ? folderWorkspaceKey(WORKSPACE) : worktreeWorkspaceKey(WORKSPACE)
+    await service.mutate(id, (draft) => {
+      draft.members = draft.members.map((member) => ({ ...member, hostId: 'runtime:other-host' }))
+    })
+    expect((await pendingRequests())[0]?.body).toMatchObject({ detail: null })
+    await service.mutate(id, (draft) => {
+      draft.members = draft.members.map((member) => ({
+        ...member,
+        hostId: 'local',
+        workspaceKey: memberKey
+      }))
+    })
+    if (!approval) {
+      throw new Error('Expected a current approval')
+    }
+    const fields = {
+      itemId: approval.itemId,
+      expectedRevision: approval.revision,
+      optionId: 'allow'
+    }
+    expect(host.readCurrentApproval(SESSION, approval.itemId)?.body.resolution.state).toBe(
+      'pending'
+    )
+    expect(
+      await call(
+        'agentSession.respondToApproval',
+        {
+          ...fields,
+          envelope: envelope('agentSession.respondTo:approval', fields, created.fence)
+        },
+        OWNER
+      )
+    ).toMatchObject({ ok: true, result: { ok: true } })
+    await expect(first.answer).resolves.toMatchObject({
+      behavior: 'allow',
+      toolUseID: 'tool-first',
+      updatedInput: { command }
+    })
+    expect(await pendingRequests()).toEqual([])
+
+    for (const input of [
+      { command: '' },
+      { command: `cat ${'x'.repeat(1_001)}` },
+      { command: `cat dcap_${'a'.repeat(24)}` },
+      { command: 'printf --password fixture' },
+      { command: 'cat tech.md\nwc -l tech.md' },
+      { command: 'cat tech.md\u202e' },
+      { command: 'cat tech.md', dangerouslyDisableSandbox: true },
+      { command: 'cat tech.md', unrecognizedEffect: true }
+    ]) {
+      const pending = requestBash(operationId(), input)
+      await host.flushStreamedEvents(SESSION)
+      const [refused] = await pendingRequests()
+      expect(refused?.body).toMatchObject({
+        detail: null,
+        description: expect.stringContaining('Command preview unavailable')
+      })
+      pending.withdraw()
+      await expect(pending.answer).resolves.toBeNull()
+      await host.flushStreamedEvents(SESSION)
+      expect(await pendingRequests()).toEqual([])
+    }
+  }
+)
 
 describe('a structured Claude session over agentSession.*', () => {
   it("hands its subagents to the status sink under the session's own address", async () => {

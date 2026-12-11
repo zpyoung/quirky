@@ -4,6 +4,8 @@ import {
   stripAnsiEscapeSequences,
   TERMINAL_CONTROL_CHARACTER_PATTERN
 } from '../../shared/ansi-escape-sequences'
+import { redactString } from '../observability/redactor'
+import { replaceDispatchCapabilities } from '../runtime/orchestration/worker-terminal-redaction'
 import type { ClaudePromptPresentation } from './claude-prompt-registry'
 
 type ClaudePermissionOptions = Parameters<CanUseTool>[2]
@@ -64,4 +66,34 @@ export function claudePermissionSubject(
     text,
     ...(filePath ? { filePath } : {})
   }
+}
+
+const MAX_SHELL_PREVIEW = 1_000
+const SHELL_INPUT_FIELDS: Record<string, true> = {
+  command: true,
+  description: true,
+  timeout: true,
+  run_in_background: true,
+  dangerouslyDisableSandbox: true
+}
+const SENSITIVE_SHELL_TEXT =
+  /\b(?:[-\w]*(?:password|passwd|secret|token|credential|api[-_]?key|private[-_]?key)|authorization|cookie|bearer|dcap_[\w-]*)\b|(?:^|\s)[\w-]+=|:\/\/[^/\s]*@/i
+
+export function claudeShellApprovalPreview(input: Record<string, unknown>): string | null {
+  const command = input.command
+  if (
+    typeof command !== 'string' ||
+    command.length > MAX_SHELL_PREVIEW ||
+    !command.trim() ||
+    /[^ -~]/.test(command) ||
+    Object.keys(input).some((key) => !Object.hasOwn(SHELL_INPUT_FIELDS, key)) ||
+    (input.run_in_background !== undefined && input.run_in_background !== false) ||
+    (input.dangerouslyDisableSandbox !== undefined && input.dangerouslyDisableSandbox !== false) ||
+    SENSITIVE_SHELL_TEXT.test(command) ||
+    replaceDispatchCapabilities(command).redacted ||
+    redactString(command) !== command
+  ) {
+    return null
+  }
+  return command
 }

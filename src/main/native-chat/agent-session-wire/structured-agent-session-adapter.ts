@@ -369,6 +369,12 @@ export type StructuredAgentSessionAdapter = StructuredAgentSessionAdapterStop & 
   readCommands?(sessionId: string): AgentSessionSlashCommand[] | undefined
   /** The `/` surface of a chat whose agent is not running; absent when the provider has none. */
   atRestCommands?: StructuredAgentSessionAtRestCommands
+  /** Live shell display text; null when withheld, false for another tool, undefined without a receipt. */
+  readShellApprovalPreview?(input: {
+    sessionId: string
+    itemId: string
+    fence: number
+  }): string | null | false | undefined
   /** Claims the live callback, builds the provider reply, commits the journal CAS while that claim is
    *  held, then answers it. A reply that cannot be built throws `AgentSessionPromptAnswerRejectedError`
    *  before the commit. A prompt cancel claims the same callback, so only one operation can commit. */

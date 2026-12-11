@@ -144,6 +144,9 @@ export class StructuredAgentSessionAdapterRouter implements StructuredAgentSessi
     }
   }
 
+  readShellApprovalPreview: NonNullable<StructuredAgentSessionAdapter['readShellApprovalPreview']> =
+    (input) => this.liveOwnerOrNull(input.sessionId)?.readShellApprovalPreview?.(input)
+
   answerPrompt: StructuredAgentSessionAdapter['answerPrompt'] = (input) =>
     this.owner(input.sessionId).answerPrompt(input)
 

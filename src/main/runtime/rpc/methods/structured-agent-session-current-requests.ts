@@ -4,6 +4,8 @@ import { requireInstalledStructuredHost } from './structured-agent-session-gate'
 import { CurrentRequestsParams } from '../../../../shared/rpc-contract/agent-session-current-requests-params'
 import { AGENT_SESSION_CURRENT_REQUESTS_CLIENT_CAPABILITY } from '../../../../shared/agent-session-current-requests-capability'
 import { agentSessionRefusalError } from '../../../../shared/agent-session-wire-refusals'
+import { hasUserTransportProvenance } from '../user-transport-provenance'
+import { findWorkstreamService } from './fork-workstreams/workstream-rpc-caller'
 
 export function clientReadsCurrentRequests(
   context: Pick<RpcContext, 'clientKind' | 'clientCapabilities'>
@@ -25,8 +27,17 @@ export const STRUCTURED_AGENT_SESSION_CURRENT_REQUESTS_METHODS = [
           reason: 'clientCapabilityMissing'
         })
       }
-      return (await requireInstalledStructuredHost(ctx, params.sessionId)).readCurrentRequests(
-        params
+      const host = await requireInstalledStructuredHost(ctx, params.sessionId)
+      const workstreams = findWorkstreamService(ctx.runtime)
+      return host.readCurrentRequests(
+        params,
+        workstreams && {
+          scopeOf: (record) => workstreams.checkApprovalScope(record),
+          owner:
+            ctx.orchestrationCaller === undefined &&
+            ctx.orchestrationCompatibilityEvidence === undefined &&
+            hasUserTransportProvenance(ctx.caller, ctx.clientKind)
+        }
       )
     }
   })

@@ -92,6 +92,7 @@ jobs:
             src/main/fork-workstreams/pipeline-monitor.test.ts \
             src/main/fork-workstreams/workstream-rollup-port.test.ts \
             src/main/native-chat/agent-session-wire/structured-agent-session-current-requests.test.ts \
+            src/main/runtime/claude-structured-session-integration.test.ts \
             src/main/runtime/rpc/methods/fork-ask-question-tool/ask.test.ts \
             src/main/runtime/rpc/methods/fork-workstreams/pipelines.test.ts \
             src/shared/fork-workstreams/orchestrator-preamble.test.ts

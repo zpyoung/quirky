@@ -124,6 +124,12 @@ export class ClaudePromptRegistry {
     this.journalBindings.set(journalItemId, promptKey)
   }
 
+  readPendingJournalPrompt(itemId: string): ClaudePendingPrompt | undefined {
+    const promptKey = this.journalBindings.get(itemId)
+    const prompt = promptKey ? this.prompts.get(promptKey) : undefined
+    return prompt && !this.claims.has(prompt) ? prompt : undefined
+  }
+
   find(itemId: string): { prompt: ClaudePendingPrompt } | null {
     const promptKey = this.journalBindings.get(itemId)
     const prompt = this.prompts.get(promptKey ?? itemId)
