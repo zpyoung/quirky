@@ -489,6 +489,33 @@ module.exports = {
       const { verifyPackagedMacSpeech } = require('./scripts/verify-packaged-mac-speech.cjs')
       verifyPackagedMacSpeech(context.appOutDir, context.packager.appInfo.productFilename)
     }
+    if (
+      context.electronPlatformName === 'darwin' &&
+      process.env.QUIRKY_VERIFY_PACKAGED_WATCHER === '1'
+    ) {
+      const contents = join(
+        context.appOutDir,
+        `${context.packager.appInfo.productFilename}.app`,
+        'Contents'
+      )
+      const resources = join(contents, 'Resources')
+      execFileSync(
+        '/usr/bin/codesign',
+        ['--verify', '--strict', join(resources, 'bin', 'quirky-sidecar')],
+        {
+          stdio: 'inherit'
+        }
+      )
+      execFileSync(
+        join(contents, 'MacOS', context.packager.appInfo.productFilename),
+        [resolve(__dirname, 'scripts/runtime-file-watcher-fault-harness.mjs'), resources],
+        {
+          env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', NODE_OPTIONS: '', NODE_PATH: '' },
+          stdio: 'inherit',
+          timeout: 60_000
+        }
+      )
+    }
   },
   mac: {
     // Why rank Alternate: Quirky joins Finder's "Open With" list without claiming

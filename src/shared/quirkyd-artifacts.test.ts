@@ -10,6 +10,7 @@ import {
   QUIRKYD_MOBILE_WEB_MANIFEST,
   QUIRKYD_NODE_PTY_JS_ARTIFACTS,
   QUIRKYD_NODE_RUNTIME_MARKER_FILENAME,
+  QUIRKYD_PARCEL_WATCHER_ARTIFACTS,
   QUIRKYD_RIPGREP_ARTIFACTS,
   QUIRKYD_RIPGREP_LICENSE_ARTIFACTS,
   QUIRKYD_WINDOWS_CLI_LAUNCHER_FILENAME,
@@ -19,11 +20,27 @@ import {
   quirkydMobileWebAssetFilenames,
   quirkydNodePtySlotFiles,
   quirkydNodeRuntimeRelativePath,
+  quirkydStandaloneArtifactFilenames,
+  quirkydStandaloneMachOs,
   quirkydTemplateCommonFilenames,
   quirkydTemplateTargetFilenames
 } from './quirkyd-artifacts'
 
 describe('standalone runtime artifacts', () => {
+  it('keeps the Parcel fallback in the Node slot and signs the Rust-only standalone layout', () => {
+    const target = 'darwin-arm64'
+    const standalone = quirkydStandaloneArtifactFilenames(target, [])
+    const rollback = quirkydArtifactFilenames(target, [])
+    const signed = quirkydStandaloneMachOs(target)
+    for (const file of QUIRKYD_PARCEL_WATCHER_ARTIFACTS) {
+      expect(standalone).not.toContain(file)
+      expect(signed).not.toContain(file)
+      expect(rollback).toContain(file)
+    }
+    expect(standalone).toContain('bin/quirky-sidecar')
+    expect(signed).toContain('bin/quirky-sidecar')
+  })
+
   it.each(SERVER_TARGETS)('ships the native CLI launcher only in Windows %s slots', (target) => {
     expect(
       quirkydArtifactFilenames(target, []).includes(QUIRKYD_WINDOWS_CLI_LAUNCHER_FILENAME)

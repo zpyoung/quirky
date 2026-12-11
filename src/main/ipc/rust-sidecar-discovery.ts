@@ -3,6 +3,7 @@ import { access } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import { getAppEnvironment, hasAppEnvironment } from '../../shared/app-environment'
 import { currentWorkerEntryLayout } from '../worker-thread-entry-path'
+import { isBunCompiledExecutable } from '../../shared/bun-compiled-executable'
 
 const SIDECAR = 'quirky-sidecar'
 const SIDECAR_FAILURE_WINDOW_MS = 60_000
@@ -19,7 +20,10 @@ function explicitSidecarPath(): string | null {
 }
 
 function rustWatcherEnabled(): boolean {
-  return process.platform === 'darwin' && process.env.QUIRKY_USE_RUST_WATCHER !== '0'
+  return (
+    process.platform === 'darwin' &&
+    (isBunCompiledExecutable() || process.env.QUIRKY_USE_RUST_WATCHER !== '0')
+  )
 }
 
 function sidecarCandidates(): string[] {
@@ -74,6 +78,10 @@ export function resolveRustSidecarPath(): string | null {
 }
 
 export function recordRustSidecarFailure(reason: string, permanent = false): boolean {
+  // The standalone bundle has no Parcel child; its normal supervisor fuse owns retries.
+  if (isBunCompiledExecutable()) {
+    return false
+  }
   if (disabledAfterFailure) {
     return true
   }

@@ -277,6 +277,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           QUIRKY_REQUIRE_QUIRKYD_TEMPLATE: '1'
           QUIRKY_VERIFY_PACKAGED_SPEECH: '1'
+          QUIRKY_VERIFY_PACKAGED_WATCHER: '1'
           QUIRKY_MAC_PUBLISH: ${{ inputs.qualification_only && 'never' || 'always' }}
           CSC_LINK: ${{ secrets.MAC_CERTS }}
           CSC_KEY_PASSWORD: ${{ secrets.MAC_CERTS_PASSWORD }}
