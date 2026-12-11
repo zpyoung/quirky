@@ -3,81 +3,135 @@ import { sha256 } from '@noble/hashes/sha256'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Pressable, ScrollView, Text, View } from 'react-native'
 import { parseWorkspaceKey } from '../../../src/shared/workspace-scope'
-import { FOLDER_ARCHIVE_REVIEW_VERSION } from '../../../src/shared/rpc-contract/folder-archive-review'
+import {
+  FOLDER_ARCHIVE_REVIEW_CHANGED,
+  FOLDER_ARCHIVE_REVIEW_VERSION
+} from '../../../src/shared/rpc-contract/folder-archive-review'
+import { isQuirkyYamlFieldWithinLimit } from '../../../src/shared/quirky-yaml-file-limit'
+import { hostStatusProbe, readProbedHostStatus } from '../transport/host-status-probe-operations'
 import type { RpcClient } from '../transport/rpc-client'
 import type { Worktree } from '../worktree/workspace-list-types'
 import { hostScreenStyles as styles } from './host-screen-styles'
 import {
-  folderWorkspaceArchiveGroups,
-  folderWorkspaceArchiveList,
+  groupFolderArchiveReview,
   workspaceArchiveReview,
   type ArchiveDeleteReview,
   type DirtyWorktreeRemoval
 } from './workspace-row-operations'
 
+const connectedRequest = { failWhenDisconnected: true }
+
+type ArchiveOwnerSnapshot = {
+  client: RpcClient
+  row: Worktree
+  isCurrent: () => boolean
+}
+
 async function readArchive(client: RpcClient, row: Worktree): Promise<ArchiveDeleteReview | null> {
   const scope = parseWorkspaceKey(row.worktreeId)
-  if (scope?.type !== 'folder') {
-    const reply = await workspaceArchiveReview.request(client, { repo: `id:${row.repoId}` })
-    const { archiveReview } = workspaceArchiveReview.interpret(reply)
-    if (archiveReview?.kind !== 'folder' || !archiveReview.script) {
-      return archiveReview ?? null
-    }
-    if (!archiveReview.cwd) {
-      return null
-    }
-    const runtimeId = reply._meta?.runtimeId
-    const folderProof =
-      typeof runtimeId === 'string' &&
-      runtimeId.trim() &&
-      archiveReview.returnsRemovalReceipt === true &&
-      archiveReview.folderArchiveReviewVersion === FOLDER_ARCHIVE_REVIEW_VERSION &&
-      archiveReview.registeredAt !== undefined &&
-      /^[a-f0-9]{64}$/.test(archiveReview.hash)
-        ? {
-            runtimeId,
-            target: { folderPath: archiveReview.cwd, registeredAt: archiveReview.registeredAt }
-          }
-        : undefined
-    return { ...archiveReview, folderProof }
+  const folder = row.workspaceKind === 'folder-workspace' || scope?.type === 'folder'
+  const repoParams = { repo: `id:${row.repoId}` }
+  if (!folder) {
+    const { archiveReview } = workspaceArchiveReview.interpret(
+      await workspaceArchiveReview.request(client, repoParams, connectedRequest)
+    )
+    return archiveReview?.kind === 'git' ? archiveReview : null
   }
-  const [workspaceReply, groupReply] = await Promise.all([
-    folderWorkspaceArchiveList.request(client),
-    folderWorkspaceArchiveGroups.request(client)
-  ])
-  const { folderWorkspaces } = folderWorkspaceArchiveList.interpret(workspaceReply)
-  const { groups, supportsFolderScripts, folderArchiveReviewVersion } =
-    folderWorkspaceArchiveGroups.interpret(groupReply)
-  const workspace = folderWorkspaces.find((entry) => entry.id === scope.folderWorkspaceId)
-  const group = workspace && groups.find((entry) => entry.id === workspace.projectGroupId)
-  if (!workspace || !group) {
+
+  // This is the owner socket's authenticated device scope, not a capability advertised by its catalog.
+  // The reviewed write is already available to runtime devices, not to mobile or delegated phones.
+  const statusReply = await hostStatusProbe.request(client, undefined, connectedRequest)
+  const runtimeId = statusReply._meta?.runtimeId
+  if (
+    typeof runtimeId !== 'string' ||
+    !runtimeId.trim() ||
+    readProbedHostStatus(statusReply)?.status?.deviceScope !== 'runtime'
+  ) {
     return null
   }
-  const script = group.folderScripts?.archive.trim() || null
-  const runtimeId = groupReply._meta?.runtimeId
-  const folderProof =
-    typeof runtimeId === 'string' &&
-    runtimeId.trim() &&
-    runtimeId === workspaceReply._meta?.runtimeId &&
-    supportsFolderScripts === true &&
-    folderArchiveReviewVersion === FOLDER_ARCHIVE_REVIEW_VERSION &&
-    workspace.createdAt !== undefined
-      ? {
-          runtimeId,
-          target: {
-            folderPath: workspace.folderPath,
-            registeredAt: workspace.createdAt,
-            projectGroupId: workspace.projectGroupId
-          }
-        }
-      : undefined
+
+  if (scope?.type !== 'folder') {
+    const reply = await workspaceArchiveReview.request(client, repoParams, connectedRequest)
+    const { archiveReview } = workspaceArchiveReview.interpret(reply)
+    if (
+      archiveReview?.kind !== 'folder' ||
+      !archiveReview.cwd ||
+      archiveReview.cwd !== row.path ||
+      reply._meta?.runtimeId !== runtimeId ||
+      archiveReview.returnsRemovalReceipt !== true ||
+      archiveReview.folderArchiveReviewVersion !== FOLDER_ARCHIVE_REVIEW_VERSION ||
+      archiveReview.registeredAt === undefined
+    ) {
+      return null
+    }
+    const { script, hash, cwd, registeredAt } = archiveReview
+    if (
+      script !== null &&
+      (!script || !isQuirkyYamlFieldWithinLimit(script) || bytesToHex(sha256(script)) !== hash)
+    ) {
+      return null
+    }
+    return {
+      kind: 'folder',
+      script,
+      hash,
+      cwd,
+      folderProof: { runtimeId, target: { folderPath: cwd, registeredAt } }
+    }
+  }
+
+  const reply = await groupFolderArchiveReview.request(
+    client,
+    {
+      scope: 'folder-workspace',
+      folderWorkspaceId: scope.folderWorkspaceId,
+      includeArchiveReview: true
+    },
+    connectedRequest
+  )
+  const { archiveReview } = groupFolderArchiveReview.interpret(reply).status
+  if (
+    !archiveReview ||
+    reply._meta?.runtimeId !== runtimeId ||
+    archiveReview.target.folderPath !== row.path ||
+    (row.createdAt !== undefined && archiveReview.target.registeredAt !== row.createdAt)
+  ) {
+    return null
+  }
+  const { script, hash, target } = archiveReview
+  if (
+    script !== null &&
+    (!script || !isQuirkyYamlFieldWithinLimit(script) || bytesToHex(sha256(script)) !== hash)
+  ) {
+    return null
+  }
   return {
     kind: 'group-folder',
     script,
-    hash: script ? bytesToHex(sha256(script)) : '',
-    cwd: workspace.folderPath,
-    folderProof
+    hash,
+    cwd: target.folderPath,
+    folderProof: { runtimeId, target }
   }
+}
+
+function matchesFolderReview(
+  review: ArchiveDeleteReview,
+  current: ArchiveDeleteReview | null
+): boolean {
+  const proof = review.folderProof
+  const currentProof = current?.folderProof
+  return Boolean(
+    proof &&
+    current &&
+    currentProof &&
+    review.kind === current.kind &&
+    review.script === current.script &&
+    review.hash === current.hash &&
+    proof.runtimeId === currentProof.runtimeId &&
+    proof.target.folderPath === currentProof.target.folderPath &&
+    proof.target.registeredAt === currentProof.target.registeredAt &&
+    proof.target.projectGroupId === currentProof.target.projectGroupId
+  )
 }
 
 type DeleteAttempt = {
@@ -102,14 +156,12 @@ export function WorkspaceArchiveDelete({
   onComplete: () => void
   onCancel: () => void
 }) {
-  const [answer, setAnswer] = useState<{
-    review: ArchiveDeleteReview | null
-    client: RpcClient
-    row: Worktree
-    generation: number | undefined
-    connectedAt: number | null
-  } | null>(null)
-  const answered = answer?.client === client && answer.row === row ? answer : null
+  const [answer, setAnswer] = useState<
+    (ArchiveOwnerSnapshot & { review: ArchiveDeleteReview | null }) | null
+  >(null)
+  const folder =
+    row.workspaceKind === 'folder-workspace' || parseWorkspaceKey(row.worktreeId)?.type === 'folder'
+  const [reviewChanged, setReviewChanged] = useState(false)
   const [attempt, setAttempt] = useState<DeleteAttempt | null>(null)
   const currentAttempt = useRef<DeleteAttempt | null | undefined>(undefined)
   useLayoutEffect(() => {
@@ -118,7 +170,8 @@ export function WorkspaceArchiveDelete({
       currentAttempt.current = undefined
     }
   }, [])
-  const folder = row.workspaceKind === 'folder-workspace' || answered?.review?.kind === 'folder'
+  const answered = answer?.client === client && answer.row === row ? answer : null
+
   useEffect(() => {
     if (!client) {
       return
@@ -126,57 +179,72 @@ export function WorkspaceArchiveDelete({
     let active = true
     const generation = client.getGeneration?.()
     const connectedAt = client.getLastConnectedAt()
-    void readArchive(client, row).then(
-      (review) => {
-        if (active) {
-          setAnswer({ review, client, row, generation, connectedAt })
-        }
-      },
-      () => {
-        if (active) {
-          setAnswer({ review: null, client, row, generation, connectedAt })
-        }
+    const snapshot: ArchiveOwnerSnapshot = {
+      client,
+      row,
+      isCurrent: () =>
+        active &&
+        client.getState() === 'connected' &&
+        generation === client.getGeneration?.() &&
+        connectedAt === client.getLastConnectedAt()
+    }
+    function invalidateOwner(): void {
+      if (active && folder && !snapshot.isCurrent()) {
+        active = false
+        setReviewChanged(true)
       }
-    )
+    }
+    const unsubscribe = folder ? client.onStateChange(invalidateOwner) : undefined
+    const settle = (review: ArchiveDeleteReview | null) => {
+      invalidateOwner()
+      if (active) {
+        setAnswer({ ...snapshot, review })
+      }
+    }
+    void readArchive(client, row).then(settle, () => settle(null))
     return () => {
       active = false
+      unsubscribe?.()
     }
-  }, [client, row])
+  }, [client, folder, row])
 
   const verb = folder ? 'Remove' : 'Delete'
-  const script = answered?.review?.script
-  const folderArchiveUnavailable = Boolean(folder && script && !answered?.review?.folderProof)
+  const changed = reviewChanged || Boolean(folder && answered && !answered.isCurrent())
+  const script = changed ? null : answered?.review?.script
   const dirty = attempt?.dirty
   const confirmationToken = dirty?.confirmationToken
-  function remove(archive: ArchiveDeleteReview | null, token?: string): void {
+  async function remove(archive: ArchiveDeleteReview | null, token?: string): Promise<void> {
     if (currentAttempt.current !== attempt || attempt?.pending) {
       return
     }
-    if (
-      folder &&
-      (!answered ||
-        !client ||
-        answered.generation !== client.getGeneration?.() ||
-        answered.connectedAt !== client.getLastConnectedAt())
-    ) {
-      onCancel()
+    if (folder && (changed || !answered?.isCurrent())) {
+      setReviewChanged(true)
       return
     }
     const pending = { archive, dirty: dirty ?? null, pending: true }
     currentAttempt.current = pending
     setAttempt(pending)
-    void onRemove(archive, token).then((refusal) => {
+    if (folder && archive?.script && answered) {
+      const current = await readArchive(answered.client, row).catch(() => null)
       if (currentAttempt.current !== pending) {
         return
       }
-      if (!refusal) {
-        onComplete()
+      if (!answered.isCurrent() || !matchesFolderReview(archive, current)) {
+        setReviewChanged(true)
         return
       }
-      const next = { archive, dirty: refusal, pending: false }
-      currentAttempt.current = next
-      setAttempt(next)
-    })
+    }
+    const refusal = await onRemove(archive, token)
+    if (currentAttempt.current !== pending) {
+      return
+    }
+    if (!refusal) {
+      onComplete()
+      return
+    }
+    const next = { archive, dirty: refusal, pending: false }
+    currentAttempt.current = next
+    setAttempt(next)
   }
   return (
     <View>
@@ -198,10 +266,10 @@ export function WorkspaceArchiveDelete({
             {dirty.dirtyStatus ? (
               <ScrollView
                 key={dirty.confirmationToken}
-                style={styles.dirtyStatusScroll}
+                style={styles.removalReviewScroll}
                 nestedScrollEnabled
               >
-                <Text selectable style={styles.dirtyStatusText}>
+                <Text selectable style={styles.removalReviewText}>
                   {dirty.dirtyStatus}
                 </Text>
               </ScrollView>
@@ -211,27 +279,39 @@ export function WorkspaceArchiveDelete({
           <Text accessibilityRole="alert" style={styles.confirmMessage}>
             Reconnect to this workspace’s host to continue.
           </Text>
+        ) : changed ? (
+          <Text accessibilityRole="alert" style={styles.confirmMessage}>
+            {FOLDER_ARCHIVE_REVIEW_CHANGED}
+          </Text>
         ) : !answered ? (
           <Text style={styles.confirmMessage}>Checking archive settings…</Text>
-        ) : folderArchiveUnavailable ? (
+        ) : folder && !answered.review ? (
           <Text accessibilityRole="alert" style={styles.confirmMessage}>
-            This host cannot confirm folder archive execution. You can remove the workspace without
-            running the script.
+            Review and run the archive on the owning desktop, or remove the workspace without it.
           </Text>
         ) : script ? (
           <>
             <Text style={styles.confirmMessage}>
-              Review the archive command before running it. Deletion stops if the command changes or
-              fails.
+              {folder
+                ? 'Review the archive script. Removal stops if the script or folder changes, or if the script fails.'
+                : 'Review the archive command before running it. Deletion stops if the command changes or fails.'}
             </Text>
             {answered.review?.cwd ? (
               <Text selectable style={styles.confirmMessage}>
                 {`Runs in the shared folder: ${answered.review.cwd}`}
               </Text>
             ) : null}
-            <Text selectable style={styles.confirmMessage}>
-              {script}
-            </Text>
+            {folder ? (
+              <ScrollView style={styles.removalReviewScroll} nestedScrollEnabled>
+                <Text selectable style={styles.removalReviewText}>
+                  {script}
+                </Text>
+              </ScrollView>
+            ) : (
+              <Text selectable style={styles.confirmMessage}>
+                {script}
+              </Text>
+            )}
           </>
         ) : answered.review === null ? (
           <Text style={styles.confirmMessage}>
@@ -251,22 +331,22 @@ export function WorkspaceArchiveDelete({
         >
           <Text style={styles.confirmBtnCancelText}>Cancel</Text>
         </Pressable>
-        {!dirty && answered && (script || answered.review === null) ? (
+        {!dirty && !changed && answered && (script || answered.review === null) ? (
           <Pressable
             accessibilityRole="button"
             disabled={attempt?.pending}
             style={[styles.confirmBtn, styles.confirmBtnCancel]}
-            onPress={() => remove(null)}
+            onPress={() => void remove(null)}
           >
             <Text style={styles.confirmBtnCancelText}>{verb} without archive</Text>
           </Pressable>
         ) : null}
-        {!dirty && answered?.review && !folderArchiveUnavailable ? (
+        {!dirty && !changed && answered?.review ? (
           <Pressable
             accessibilityRole="button"
             disabled={attempt?.pending}
             style={[styles.confirmBtn, styles.confirmBtnDestructive]}
-            onPress={() => remove(answered.review)}
+            onPress={() => void remove(answered.review)}
           >
             <Text style={styles.confirmBtnDestructiveText}>
               {script ? `Run archive and ${verb.toLowerCase()}` : verb}
@@ -278,7 +358,7 @@ export function WorkspaceArchiveDelete({
             accessibilityRole="button"
             disabled={attempt.pending}
             style={[styles.confirmBtn, styles.confirmBtnDestructive]}
-            onPress={() => remove(attempt.archive, confirmationToken)}
+            onPress={() => void remove(attempt.archive, confirmationToken)}
           >
             <Text style={styles.confirmBtnDestructiveText}>Delete anyway</Text>
           </Pressable>

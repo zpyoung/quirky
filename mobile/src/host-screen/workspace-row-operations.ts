@@ -1,7 +1,10 @@
 import { z } from 'zod'
 import { getRepoExecutionHostId, type ExecutionHostId } from '../../../src/shared/execution-host'
 import { worktreeRemovalReplyTimeoutMs } from '../../../src/shared/worktree/archive-hook-removal-gate'
-import type { FolderArchiveTarget } from '../../../src/shared/rpc-contract/folder-archive-review'
+import {
+  GroupFolderArchivePreview,
+  type FolderArchiveTarget
+} from '../../../src/shared/rpc-contract/folder-archive-review'
 import type { RpcClient } from '../transport/rpc-client'
 import {
   scopeRpcClientToExecutionHost,
@@ -133,45 +136,18 @@ export const workspaceArchiveReview = bindDeferredRpcOperation(
   })
 )
 
-export const folderWorkspaceArchiveGroups = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'projectGroup.mobile-archive-review',
-    method: 'projectGroup.list',
-    acceptance: 'require-result-or-throw',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant(
-      'mobile-folder-archive-groups',
-      z.object({
-        supportsFolderScripts: z.unknown().optional(),
-        folderArchiveReviewVersion: z.unknown().optional(),
-        groups: z.array(
-          z.object({
-            id: z.string(),
-            folderScripts: z.object({ archive: z.string() }).nullish()
-          })
-        )
-      })
-    )
-  })
-)
-
-export const folderWorkspaceArchiveList = bindDeferredRpcOperation(
+export const groupFolderArchiveReview = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'folderWorkspace.mobile-archive-review',
-    method: 'folderWorkspace.list',
+    method: 'folderWorkspace.getPathStatus',
     acceptance: 'require-result-or-throw',
     barrier: 'after-caller-barrier',
     read: rpcResultVariant(
-      'mobile-folder-archive-list',
+      'mobile-group-folder-archive-review',
       z.object({
-        folderWorkspaces: z.array(
-          z.object({
-            id: z.string(),
-            projectGroupId: z.string(),
-            folderPath: z.string().min(1),
-            createdAt: z.number().finite().optional()
-          })
-        )
+        status: z.object({
+          archiveReview: GroupFolderArchivePreview.optional()
+        })
       })
     )
   })

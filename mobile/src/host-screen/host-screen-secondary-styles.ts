@@ -166,14 +166,14 @@ export const hostScreenSecondaryStyles = themedStyleSheet(() => ({
     marginTop: spacing.xs,
     lineHeight: 20
   },
-  dirtyStatusScroll: {
+  removalReviewScroll: {
     maxHeight: 180,
     marginTop: spacing.sm,
     padding: spacing.sm,
     backgroundColor: colors.bgPanel,
     borderRadius: 10
   },
-  dirtyStatusText: {
+  removalReviewText: {
     color: colors.textPrimary,
     fontFamily: typography.monoFamily,
     fontSize: typography.bodySize

@@ -28,6 +28,7 @@ on:
             workspace-removal-identity,
             workspace-volume-identity,
             workspace-folder-archive-receipt,
+            workspace-phone-folder-archive,
             e2e-types,
             lint-ratchets,
             oxlint-upgrade,
@@ -245,7 +246,7 @@ jobs:
           src/main/ipc/watched-worktree-catalog-notification.test.ts
 
   workspace-folder-archive-receipt:
-    if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'workspace-folder-archive-receipt'
+    if: github.event_name == 'workflow_dispatch' && (inputs.diagnostics == 'workspace-folder-archive-receipt' || inputs.diagnostics == 'workspace-phone-folder-archive')
     runs-on: macos-15
     timeout-minutes: 15
     steps:
@@ -258,6 +259,7 @@ jobs:
           cache-pnpm-store: 'false'
           persist-native-cache: 'false'
       - name: Verify folder archive owner admission and desktop receipts
+        if: inputs.diagnostics == 'workspace-folder-archive-receipt'
         run: >-
           pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose
           src/main/runtime/runtime-folder-archive-receipt.test.ts
@@ -267,6 +269,12 @@ jobs:
           src/main/ipc/worktrees-remove-archive-hooks.test.ts
           src/renderer/src/store/slices/folder-workspace-owner-routed-mutations.test.ts
           src/renderer/src/components/sidebar/QuirkyYamlTrustDialog.test.tsx
+      - name: Verify phone archive authority with an inert runner
+        if: inputs.diagnostics == 'workspace-phone-folder-archive'
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose
+          src/main/runtime/runtime-folder-archive-receipt.test.ts
+          src/main/runtime/rpc/methods/repo.test.ts
       - name: Install phone test dependencies
         working-directory: mobile
         run: pnpm install --frozen-lockfile --ignore-scripts
@@ -280,12 +288,17 @@ jobs:
         run: >-
           node config/scripts/run-oxlint.mjs --threads=2 --no-ignore --type-check-only --
           src/main/runtime/rpc/methods/folder-workspace.ts
+          src/main/runtime/runtime-project-group-controller.ts
           src/main/runtime/workspaces/workspace-registration-removal.ts
+          src/shared/rpc-contract/folder-workspace-params.ts
+          src/shared/rpc-contract/folder-archive-review.ts
           src/renderer/src/lib/folder-workspace-runtime-owner.ts
           src/renderer/src/store/folder-workspaces/folder-workspace-mutations.ts
           src/renderer/src/store/slices/worktrees/teardown/remove-worktree.ts
           mobile/src/host-screen/WorkspaceArchiveDelete.tsx
           mobile/src/host-screen/use-host-worktree-actions.ts
+          mobile/src/host-screen/workspace-row-operations.ts
+          mobile/src/host-screen/host-screen-secondary-styles.ts
 
   macos-contracts:
     if: inputs.diagnostics == 'macos-contracts'

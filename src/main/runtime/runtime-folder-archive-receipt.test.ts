@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { FolderWorkspace } from '../../shared/folder-workspace-types'
 import type { ProjectGroup } from '../../shared/project-group-types'
 import { RpcDispatcher } from './rpc/dispatcher'
+import type { RpcDispatchStreamingOptions } from './rpc/dispatcher-stream-options'
 import { FOLDER_WORKSPACE_METHODS } from './rpc/methods/folder-workspace'
 import type { QuirkyRuntimeService } from './quirky-runtime'
 import type { RuntimeStore } from './runtime-store-contract'
@@ -22,6 +23,10 @@ vi.mock('../hooks', async (load) => ({
 const command = 'inert-test-command'
 const approvedHash = createHash('sha256').update(command).digest('hex')
 const runtimeId = 'archive-owner'
+const pairedRuntime: RpcDispatchStreamingOptions = {
+  callerScope: { kind: 'runtime-paired', grants: [] },
+  clientKind: 'runtime'
+}
 
 function fixture(folderPath = tmpdir()) {
   let row: FolderWorkspace | undefined = {
@@ -53,6 +58,7 @@ function fixture(folderPath = tmpdir()) {
     folderScripts: { setup: '', archive: command }
   }
   const store = {
+    getRepos: () => [],
     getFolderWorkspaces: () => (row ? [row] : []),
     getProjectGroups: () => [group],
     removeFolderWorkspace: () => {
@@ -75,6 +81,7 @@ function fixture(folderPath = tmpdir()) {
   })
   const runtime = {
     getRuntimeId: () => runtimeId,
+    getFolderWorkspacePathStatus: controller.getFolderPathStatus.bind(controller),
     deleteFolderWorkspace: controller.deleteFolderWorkspace.bind(controller)
   }
   const rpc = new RpcDispatcher({
@@ -83,22 +90,35 @@ function fixture(folderPath = tmpdir()) {
     methods: FOLDER_WORKSPACE_METHODS
   })
   const proof = { folderPath, registeredAt: 2, projectGroupId: group.id }
-  const request = (patch = {}) =>
-    rpc.dispatch({
-      id: 'archive',
-      authToken: 'fixture',
-      method: 'folderWorkspace.removeReviewed',
-      params: {
-        runtimeId,
-        workspace: { kind: 'group-folder', id: 'folder-1' },
-        approvedHash,
-        target: proof,
-        ...patch
-      }
-    })
+  const request = (patch = {}, options?: RpcDispatchStreamingOptions) =>
+    rpc.dispatch(
+      {
+        id: 'archive',
+        authToken: 'fixture',
+        method: 'folderWorkspace.removeReviewed',
+        params: {
+          runtimeId,
+          workspace: { kind: 'group-folder', id: 'folder-1' },
+          approvedHash,
+          target: proof,
+          ...patch
+        }
+      },
+      options
+    )
   return {
     rpc,
     request,
+    preview: (options: RpcDispatchStreamingOptions, includeArchiveReview?: boolean) =>
+      rpc.dispatch(
+        {
+          id: 'preview',
+          authToken: 'fixture',
+          method: 'folderWorkspace.getPathStatus',
+          params: { scope: 'folder-workspace', folderWorkspaceId: 'folder-1', includeArchiveReview }
+        },
+        options
+      ),
     group,
     current: () => row,
     replace: (patch: Partial<FolderWorkspace>) => {
@@ -112,6 +132,66 @@ beforeEach(() => {
 })
 
 describe('reviewed folder archive receipt', () => {
+  it('exposes the selected archive only to an existing runtime device on explicit preview', async () => {
+    const path = tmpdir()
+    const f = fixture(path)
+    const script = 'fixture: first line\n  fixture: second line'
+    f.group.folderScripts = { setup: 'fixture: unrelated setup', archive: `\n${script}\n` }
+    const preview = await f.preview(pairedRuntime, true)
+    expect(preview).toMatchObject({
+      ok: true,
+      _meta: { runtimeId },
+      result: {
+        status: {
+          path,
+          archiveReview: {
+            script,
+            hash: createHash('sha256').update(script).digest('hex'),
+            folderArchiveReviewVersion: 1,
+            target: { folderPath: path, projectGroupId: f.group.id, registeredAt: 2 }
+          }
+        }
+      }
+    })
+    expect(await f.preview(pairedRuntime)).toMatchObject({
+      ok: true,
+      result: { status: { path, exists: true } }
+    })
+    expect(JSON.stringify(await f.preview(pairedRuntime))).not.toContain(script)
+    expect(execute).not.toHaveBeenCalled()
+    expect(f.current()).toBeDefined()
+  })
+
+  it.each([false, true])(
+    'keeps mobile devices outside review authority (delegated=%s)',
+    async (delegated) => {
+      const f = fixture()
+      const mobile: RpcDispatchStreamingOptions = {
+        callerScope: { kind: 'mobile', delegated },
+        clientKind: 'mobile'
+      }
+      await expect(f.preview(mobile, true)).resolves.toMatchObject({
+        ok: false,
+        error: { code: 'forbidden' }
+      })
+      await expect(f.request({}, mobile)).resolves.toMatchObject({
+        ok: false,
+        error: { code: 'forbidden' }
+      })
+      expect(execute).not.toHaveBeenCalled()
+      expect(f.current()).toBeDefined()
+    }
+  )
+
+  it('omits the preview for an oversized script or a foreign folder owner', async () => {
+    const f = fixture()
+    f.group.folderScripts = { setup: '', archive: 'é'.repeat(32_769) }
+    expect(JSON.stringify(await f.preview(pairedRuntime, true))).not.toContain('archiveReview')
+    f.group.folderScripts = { setup: '', archive: command }
+    f.replace({ connectionId: 'other-owner' })
+    expect(JSON.stringify(await f.preview(pairedRuntime, true))).not.toContain(command)
+    expect(execute).not.toHaveBeenCalled()
+  })
   it('does not execute on a bare legacy runHooks request', async () => {
     const f = fixture()
     const reply = await f.rpc.dispatch({
@@ -174,7 +254,7 @@ describe('reviewed folder archive receipt', () => {
       entered.resolve()
       return finish.promise
     })
-    const first = f.request()
+    const first = f.request({}, pairedRuntime)
     await entered.promise
     expect(f.current()).toBeDefined()
     await expect(f.request()).resolves.toMatchObject({ ok: false })

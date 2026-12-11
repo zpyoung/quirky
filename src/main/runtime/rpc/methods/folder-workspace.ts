@@ -125,8 +125,13 @@ export const FOLDER_WORKSPACE_METHODS = [
     name: 'folderWorkspace.getPathStatus',
     permission: 'workspace',
     params: FolderWorkspacePathStatus,
-    handler: async (params, { runtime }) => ({
-      status: await runtime.getFolderWorkspacePathStatus(params)
+    handler: async (params, { runtime, clientKind }) => ({
+      status:
+        clientKind === 'runtime' &&
+        params.scope === 'folder-workspace' &&
+        params.includeArchiveReview
+          ? await runtime.getFolderWorkspacePathStatus(params, true)
+          : await runtime.getFolderWorkspacePathStatus(params)
     })
   })
 ]

@@ -91,7 +91,8 @@ export const FolderWorkspaceDelete = FolderWorkspaceSelector.extend({
 export const FolderWorkspacePathStatus = z.discriminatedUnion('scope', [
   z.object({
     scope: z.literal('folder-workspace'),
-    folderWorkspaceId: requiredString('Missing folder workspace id')
+    folderWorkspaceId: requiredString('Missing folder workspace id'),
+    includeArchiveReview: z.boolean().optional()
   }),
   z.object({
     scope: z.literal('project-group'),

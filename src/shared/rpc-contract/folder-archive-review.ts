@@ -9,6 +9,14 @@ export const FolderArchiveTarget = z.object({
 })
 export type FolderArchiveTarget = z.infer<typeof FolderArchiveTarget>
 
+export const GroupFolderArchivePreview = z.object({
+  script: z.string().nullable(),
+  hash: z.string(),
+  folderArchiveReviewVersion: z.literal(FOLDER_ARCHIVE_REVIEW_VERSION),
+  target: FolderArchiveTarget.extend({ projectGroupId: z.string().min(1) })
+})
+export type GroupFolderArchivePreview = z.infer<typeof GroupFolderArchivePreview>
+
 export const ReviewedFolderArchiveRemoval = z.object({
   runtimeId: z.string().min(1),
   approvedHash: z.string().regex(/^[a-f0-9]{64}$/),

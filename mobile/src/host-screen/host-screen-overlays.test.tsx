@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { createElement, useEffect } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -308,42 +309,99 @@ function deferredRemovalReply() {
 
 describe('worktree deletion review', () => {
   const cwd = '/projects/shared'
-  const folder = { ...removalRow, workspaceKind: 'folder-workspace' as const }
+  const folder = { ...removalRow, path: cwd, workspaceKind: 'folder-workspace' as const }
   const owner = { runtimeId: 'archive-owner' }
-  const hash = 'a'.repeat(64)
-  function folderClient(reply: () => RpcResponse | Promise<RpcResponse>, version?: number) {
-    const client = new FakeSession('connected')
+  const script = 'fixture: first line\n  fixture: café and spaces\nfixture: last line'
+  const sha = (text: string) => createHash('sha256').update(text).digest('hex')
+  const hash = sha(script)
+  const completed = (): RpcResponse => ({
+    id: 'remove',
+    ok: true,
+    _meta: owner,
+    result: { removed: true, folderArchiveExecution: 'completed', archiveHookRan: true }
+  })
+  class FolderSession extends FakeSession {
+    generation = 1
+    getGeneration = () => this.generation
+  }
+  function folderClient(
+    reply: () => RpcResponse | Promise<RpcResponse> = completed,
+    version = 1,
+    deviceScope: 'mobile' | 'runtime' | 'unknown' = 'runtime'
+  ) {
+    const client = new FolderSession('connected')
+    const preview = {
+      script,
+      hash,
+      cwd,
+      registeredAt: 2,
+      runtimeId: owner.runtimeId,
+      groupId: 'group'
+    }
+    const readBarrier: { next?: Promise<RpcResponse> } = {}
     client.sendRequest.mockImplementation(async (method) => {
-      if (method === 'repo.hooks') {
+      if (method === 'status.get') {
         return {
-          id: 'hooks',
+          id: 'status',
           ok: true,
           _meta: owner,
-          result: {
-            archiveReview: {
-              kind: 'folder',
-              script: 'inert fixture',
-              hash,
-              cwd,
-              registeredAt: 2,
-              returnsRemovalReceipt: true,
-              folderArchiveReviewVersion: version
-            }
-          }
+          result: deviceScope === 'unknown' ? {} : { deviceScope }
+        }
+      }
+      if (method === 'repo.hooks' || method === 'folderWorkspace.getPathStatus') {
+        if (readBarrier.next) {
+          return readBarrier.next
+        }
+        const archiveReview = {
+          script: preview.script,
+          hash: preview.hash,
+          folderArchiveReviewVersion: version
+        }
+        return {
+          id: 'preview',
+          ok: true,
+          _meta: { runtimeId: preview.runtimeId },
+          result:
+            method === 'repo.hooks'
+              ? {
+                  archiveReview: {
+                    ...archiveReview,
+                    kind: 'folder',
+                    cwd: preview.cwd,
+                    registeredAt: preview.registeredAt,
+                    returnsRemovalReceipt: true
+                  }
+                }
+              : {
+                  status: {
+                    archiveReview: {
+                      ...archiveReview,
+                      target: {
+                        folderPath: preview.cwd,
+                        registeredAt: preview.registeredAt,
+                        projectGroupId: preview.groupId
+                      }
+                    }
+                  }
+                }
         }
       }
       return reply()
     })
-    return client
+    return { client, preview, readBarrier }
   }
   const folderRequests = (client: FakeSession) =>
-    client.sendRequest.mock.calls.filter(([method]) => method !== 'repo.hooks')
+    client.sendRequest.mock.calls.filter(
+      ([method]) => !['status.get', 'repo.hooks', 'folderWorkspace.getPathStatus'].includes(method)
+    )
 
   it('shows the reviewed folder, waits for its receipt, and sends no duplicate', async () => {
     const pending = deferredRemovalReply()
-    const client = folderClient(() => pending.promise, 1)
+    const { client } = folderClient(() => pending.promise)
     const sheet = await renderRemoval(client, folder)
     expect(sheet.text(`Runs in the shared folder: ${cwd}`)?.props.selectable).toBe(true)
+    expect(sheet.text(script)?.props.selectable).toBe(true)
+    expect(String(sheet.text(script)?.parent?.type)).toBe('ScrollView')
     expect(folderRequests(client)).toEqual([])
     const press = sheet.button('Run archive and remove')?.props.onPress
     await act(async () => {
@@ -363,22 +421,20 @@ describe('worktree deletion review', () => {
         }
       ]
     ])
-    await act(async () =>
-      pending.resolve({
-        id: 'remove',
-        ok: true,
-        _meta: owner,
-        result: { removed: true, folderArchiveExecution: 'completed', archiveHookRan: true }
-      })
-    )
+    await act(async () => pending.resolve(completed()))
     expect(sheet.isOpen()).toBe(false)
     expect(sheet.actionError()).toBeFalsy()
   })
 
   it('only offers removal without archive on a host without the review version', async () => {
-    const client = folderClient(() => ({ id: 'remove', ok: true, result: { removed: true } }))
+    const { client } = folderClient(
+      () => ({ id: 'remove', ok: true, result: { removed: true } }),
+      0
+    )
     const sheet = await renderRemoval(client, folder)
     expect(sheet.button('Run archive and remove')).toBeUndefined()
+    expect(sheet.text(script)).toBeUndefined()
+    expect(sheet.text(`Runs in the shared folder: ${cwd}`)).toBeUndefined()
     expect(folderRequests(client)).toEqual([])
     await sheet.press('Remove without archive')
     expect(removalRequests(client)).toEqual([{ worktree: `id:${removalRow.worktreeId}` }])
@@ -390,7 +446,7 @@ describe('worktree deletion review', () => {
   ])(
     'reports uncertain or skipped execution separately from removal (%j)',
     async (result, message) => {
-      const client = folderClient(() => ({ id: 'remove', ok: true, _meta: owner, result }), 1)
+      const { client } = folderClient(() => ({ id: 'remove', ok: true, _meta: owner, result }))
       const sheet = await renderRemoval(client, folder)
       await sheet.press('Run archive and remove')
       expect(sheet.actionError()).toContain(message)
@@ -401,7 +457,7 @@ describe('worktree deletion review', () => {
   )
 
   it('does not retry a lost receipt or fall back from a refused API', async () => {
-    const lost = folderClient(() => Promise.reject(new Error('socket lost')), 1)
+    const { client: lost } = folderClient(() => Promise.reject(new Error('socket lost')))
     const sheet = await renderRemoval(lost, folder)
     await sheet.press('Run archive and remove')
     expect(sheet.actionError()).toContain('did not confirm')
@@ -410,14 +466,11 @@ describe('worktree deletion review', () => {
     ])
 
     await act(async () => renderer?.unmount())
-    const refused = folderClient(
-      () => ({
-        id: 'remove',
-        ok: false,
-        error: { code: 'method_not_found', message: 'Method refused' }
-      }),
-      1
-    )
+    const { client: refused } = folderClient(() => ({
+      id: 'remove',
+      ok: false,
+      error: { code: 'method_not_found', message: 'Method refused' }
+    }))
     const retry = await renderRemoval(refused, folder)
     await retry.press('Run archive and remove')
     expect(retry.actionError()).toBe('Method refused')
@@ -426,41 +479,119 @@ describe('worktree deletion review', () => {
     ])
   })
 
-  it('does not offer a grouped script from catalog replies on different owners', async () => {
-    const client = new FakeSession('connected')
-    client.sendRequest.mockImplementation(async (method) => {
-      if (method === 'folderWorkspace.list') {
-        return {
-          id: 'folders',
-          ok: true,
-          _meta: owner,
-          result: {
-            folderWorkspaces: [{ id: 'ws', projectGroupId: 'group', folderPath: cwd, createdAt: 2 }]
-          }
+  it.each(['mobile', 'unknown'] as const)(
+    'does not fetch or reveal a folder script under %s access',
+    async (scope) => {
+      const { client } = folderClient(completed, 1, scope)
+      const sheet = await renderRemoval(client, folder)
+      expect(sheet.button('Run archive and remove')).toBeUndefined()
+      expect(sheet.button('Remove without archive')).toBeDefined()
+      expect(sheet.text(script)).toBeUndefined()
+      expect(client.sendRequest.mock.calls.map(([method]) => method)).toEqual(['status.get'])
+    }
+  )
+
+  const grouped = { ...folder, worktreeId: 'folder:ws', createdAt: 2 }
+  it('requests only the selected grouped workspace and sends the original registration on assent', async () => {
+    const { client } = folderClient()
+    const sheet = await renderRemoval(client, grouped)
+    expect(sheet.text(script)?.props.selectable).toBe(true)
+    expect(sheet.text(`Runs in the shared folder: ${cwd}`)?.props.selectable).toBe(true)
+    expect(client.sendRequest.mock.calls.map(([method, params]) => [method, params])).toEqual([
+      ['status.get', undefined],
+      [
+        'folderWorkspace.getPathStatus',
+        { scope: 'folder-workspace', folderWorkspaceId: 'ws', includeArchiveReview: true }
+      ]
+    ])
+    await sheet.press('Run archive and remove')
+    expect(folderRequests(client).map(([method, params]) => [method, params])).toEqual([
+      [
+        'folderWorkspace.removeReviewed',
+        {
+          runtimeId: owner.runtimeId,
+          target: { folderPath: cwd, registeredAt: 2, projectGroupId: 'group' },
+          approvedHash: hash,
+          workspace: { kind: 'group-folder', id: 'ws' }
         }
-      }
-      if (method === 'projectGroup.list') {
-        return {
-          id: 'groups',
-          ok: true,
-          _meta: { runtimeId: 'different-owner' },
-          result: {
-            supportsFolderScripts: true,
-            folderArchiveReviewVersion: 1,
-            groups: [{ id: 'group', folderScripts: { archive: 'inert fixture' } }]
-          }
-        }
-      }
-      throw new Error(`Unexpected request: ${method}`)
-    })
-    const sheet = await renderRemoval(client, { ...folder, worktreeId: 'folder:ws' })
-    expect(sheet.button('Run archive and remove')).toBeUndefined()
-    expect(sheet.button('Remove without archive')).toBeDefined()
-    expect(client.sendRequest.mock.calls.map(([method]) => method).sort()).toEqual([
-      'folderWorkspace.list',
-      'projectGroup.list'
+      ]
     ])
   })
+
+  it.each([
+    { runtimeId: 'different-owner' },
+    { hash: '0'.repeat(64) },
+    { cwd: '/projects/unreviewed' }
+  ])('hides unverifiable previews (%j)', async (patch) => {
+    const { client, preview } = folderClient()
+    Object.assign(preview, patch)
+    const sheet = await renderRemoval(client, grouped)
+    expect(sheet.text(script)).toBeUndefined()
+    expect(sheet.text(`Runs in the shared folder: ${preview.cwd}`)).toBeUndefined()
+    expect(sheet.button('Run archive and remove')).toBeUndefined()
+    expect(folderRequests(client)).toEqual([])
+  })
+
+  it.each([65_536, 65_538])(
+    'does not truncate a %i-byte multibyte script into an approval',
+    async (bytes) => {
+      const { client, preview } = folderClient()
+      preview.script = 'é'.repeat(bytes / 2)
+      preview.hash = sha(preview.script)
+      const sheet = await renderRemoval(client, folder)
+      expect(Boolean(sheet.text(preview.script))).toBe(bytes === 65_536)
+      expect(Boolean(sheet.button('Run archive and remove'))).toBe(bytes === 65_536)
+      expect(folderRequests(client)).toEqual([])
+    }
+  )
+
+  it.each([
+    { script: 'new inert content', hash: sha('new inert content') },
+    { cwd: '/projects/moved' },
+    { registeredAt: 3 },
+    { runtimeId: 'new-owner' },
+    { groupId: 'new-group' }
+  ])(
+    'retires the displayed review rather than approving a changed snapshot (%j)',
+    async (patch) => {
+      const { client, preview } = folderClient()
+      const sheet = await renderRemoval(client, grouped)
+      Object.assign(preview, patch)
+      await sheet.press('Run archive and remove')
+      expect(sheet.text(script)).toBeUndefined()
+      expect(sheet.button('Run archive and remove')).toBeUndefined()
+      expect(
+        sheet.text(
+          'The folder or its host changed. Review the archive script again before removing the workspace.'
+        )
+      ).toBeDefined()
+      expect(folderRequests(client)).toEqual([])
+    }
+  )
+
+  it.each(['cancel', 'cutover'] as const)(
+    'cannot assent after %s while the owner is revalidating',
+    async (invalidator) => {
+      const { client, readBarrier } = folderClient()
+      const sheet = await renderRemoval(client, grouped)
+      const reviewReply = await client.sendRequest('folderWorkspace.getPathStatus')
+      const deferred = deferredRemovalReply()
+      readBarrier.next = deferred.promise
+      await sheet.press('Run archive and remove')
+      if (invalidator === 'cancel') {
+        await sheet.press('Cancel')
+      } else {
+        await act(async () => {
+          client.generation += 1
+          client.publishState('connected')
+        })
+      }
+      await act(async () => deferred.resolve(reviewReply))
+      expect(sheet.text(script)).toBeUndefined()
+      expect(sheet.button('Run archive and remove')).toBeUndefined()
+      expect(folderRequests(client)).toEqual([])
+    }
+  )
 
   it('keeps the drawer open, and requires a new tap when the dirty list changes', async () => {
     const initial = deferredRemovalReply()

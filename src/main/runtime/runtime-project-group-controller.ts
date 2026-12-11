@@ -40,8 +40,14 @@ import {
   startProjectGroupFolderSetup,
   type FolderSetupProvision
 } from '../project-groups/project-group-folder-hooks'
-import { FOLDER_ARCHIVE_REVIEW_CHANGED } from '../../shared/rpc-contract/folder-archive-review'
+import {
+  FOLDER_ARCHIVE_REVIEW_CHANGED,
+  FOLDER_ARCHIVE_REVIEW_VERSION,
+  type GroupFolderArchivePreview
+} from '../../shared/rpc-contract/folder-archive-review'
 import { isRepoOnCatalogHost } from '../../shared/execution-host'
+import { archiveCommandReview } from '../archive-hook-approval'
+import { isQuirkyYamlFieldWithinLimit } from '../../shared/quirky-yaml-file-limit'
 import { removeFolderWorkspaceSetupRunner } from '../folder-workspace-hooks'
 import type { RemoveWorktreeResult } from '../../shared/worktree/create-types'
 
@@ -284,13 +290,57 @@ export class RuntimeProjectGroupController {
   }
 
   async getFolderPathStatus(
-    request: FolderWorkspacePathStatusRequest
-  ): Promise<FolderWorkspacePathStatus> {
+    request: FolderWorkspacePathStatusRequest,
+    includeArchiveReview = false
+  ): Promise<FolderWorkspacePathStatus & { archiveReview?: GroupFolderArchivePreview }> {
     const store = this.deps.getStore()
     if (!store) {
       throw new Error('runtime_unavailable')
     }
-    return getFolderWorkspacePathStatus(store, request)
+    const status = await getFolderWorkspacePathStatus(store, request)
+    if (!includeArchiveReview || request.scope !== 'folder-workspace') {
+      return status
+    }
+    const archiveReview = this.getFolderArchiveReview(request.folderWorkspaceId, status.path)
+    return archiveReview ? { ...status, archiveReview } : status
+  }
+
+  private getFolderArchiveReview(
+    folderWorkspaceId: string,
+    checkedPath: string
+  ): GroupFolderArchivePreview | undefined {
+    const workspace = this.listVisibleFolderWorkspaces().find(
+      (entry) => entry.id === folderWorkspaceId
+    )
+    if (!workspace || workspace.folderPath !== checkedPath || !isRepoOnCatalogHost(workspace)) {
+      return
+    }
+    const group = this.listVisibleGroups().find((entry) => entry.id === workspace.projectGroupId)
+    const script = group?.folderScripts?.archive
+    if (
+      !group ||
+      !isRepoOnCatalogHost(group) ||
+      (script && !isQuirkyYamlFieldWithinLimit(script))
+    ) {
+      return
+    }
+    try {
+      if (this.deps.resolveFolderConnectionId(workspace) !== null) {
+        return
+      }
+    } catch {
+      // A mixed-host group has no single execution owner.
+      return
+    }
+    return {
+      ...archiveCommandReview(script),
+      folderArchiveReviewVersion: FOLDER_ARCHIVE_REVIEW_VERSION,
+      target: {
+        folderPath: workspace.folderPath,
+        registeredAt: workspace.createdAt,
+        projectGroupId: group.id
+      }
+    }
   }
 
   async updateFolderWorkspace(
