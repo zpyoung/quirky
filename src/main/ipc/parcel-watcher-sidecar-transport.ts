@@ -1,9 +1,9 @@
 import type { ChildProcess } from 'node:child_process'
-import { isBunCompiledExecutable } from '../../shared/bun-compiled-executable'
 import { registerRustWatcherSend } from './parcel-watcher-child-messaging'
 import { wasWatcherChildSignalled } from './parcel-watcher-child-termination'
 import type { HostToWatcherMessage, WatcherToHostMessage } from './parcel-watcher-process-protocol'
 import { recordRustSidecarFailure, recordRustSidecarSpawnFailure } from './rust-sidecar-discovery'
+import { isBunCompiledExecutable } from '../../shared/bun-compiled-executable'
 import {
   parseRustWatcherFrame,
   RUST_WATCHER_PROTOCOL_VERSION,
