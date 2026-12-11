@@ -1,0 +1,108 @@
+name: Mobile WebView adoption and page bundle
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  ios:
+    name: iOS WebView adoption
+    runs-on: macos-26
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: mobile/modules/quirky-mobile-web-shell
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Compile and run the WebKit checks
+        run: |
+          set -euo pipefail
+          app="$RUNNER_TEMP/MobileWebShellAdoption.app"
+          bundle_id=dev.quirky.mobile-web-shell-adoption
+          mkdir -p "$app"
+          cat > "$app/Info.plist" <<'PLIST'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <plist version="1.0"><dict>
+            <key>CFBundleIdentifier</key><string>dev.quirky.mobile-web-shell-adoption</string>
+            <key>CFBundleExecutable</key><string>MobileWebShellAdoption</string>
+            <key>CFBundlePackageType</key><string>APPL</string>
+            <key>CFBundleVersion</key><string>1</string>
+            <key>CFBundleShortVersionString</key><string>1.0</string>
+            <key>CFBundleSupportedPlatforms</key><array><string>iPhoneSimulator</string></array>
+            <key>MinimumOSVersion</key><string>15.1</string>
+            <key>UIDeviceFamily</key><array><integer>1</integer></array>
+          </dict></plist>
+          PLIST
+          sdk=$(xcrun --sdk iphonesimulator --show-sdk-path)
+          sources=(ios/MobileWebShell*.swift)
+          webkit_sources=()
+          for source in "${sources[@]}"; do
+            [[ "$source" == ios/MobileWebShellPdfPreview.swift ]] || webkit_sources+=("$source")
+          done
+          xcrun --sdk iphonesimulator swiftc -swift-version 5 -parse-as-library -sdk "$sdk" \
+            -target "$(uname -m)-apple-ios15.1-simulator" -o "$app/MobileWebShellAdoption" \
+            "${webkit_sources[@]}" tests/MobileWebShellAdoptionApp.swift
+          xcrun swiftc -frontend -parse ios/QuirkyMobileWebShell{Module,View}.swift
+          device=$(xcrun simctl list devices available -j | jq -er \
+            '[.devices[] | .[] | select(.name | startswith("iPhone")) | .udid][0]')
+          xcrun simctl bootstatus "$device" -b
+          trap 'xcrun simctl shutdown "$device"' EXIT
+          xcrun simctl install "$device" "$app"
+          xcrun simctl launch --console "$device" "$bundle_id" | tee "$RUNNER_TEMP/webkit-adoption.log"
+          grep -Fx 'Mobile WebView adoption passed' "$RUNNER_TEMP/webkit-adoption.log"
+
+  android:
+    name: Android WebView adoption
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - uses: pnpm/setup@v2
+        with:
+          install: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Install Expo dependencies and create the debug project
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec expo prebuild --platform android --no-install
+      - name: Enable KVM on the Actions runner
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          working-directory: mobile/android
+          script: ./gradlew :quirky-mobile-web-shell:connectedDebugAndroidTest -PreactNativeArchitectures=x86_64 --no-daemon
+
+  page-bundle:
+    name: Phone page bundle on PR merge
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Report tested merge and base
+        run: git log -1 --format='merge=%H parents=%P'
+      - uses: ./.github/actions/install-node-dependencies
+      - uses: ./.github/actions/build-mobile-web-bundle

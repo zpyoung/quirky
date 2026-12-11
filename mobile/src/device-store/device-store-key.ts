@@ -15,32 +15,31 @@ export type DeviceStoreKeychain = {
 export type DeviceStoreKeyLoad = {
   readonly keychain: DeviceStoreKeychain
   hasStoredValues(): Promise<boolean>
-  wipeAllValues(): Promise<void>
 }
 
-// Null means unavailable (a locked phone, a transient keystore error): nothing is deleted and the caller
-// retries on the next foreground. A missing key while files exist means the key is lost (Android alias
-// fault, restored backup, reinstall that kept files): those files can never open again, so wipe and remint.
-export async function loadDeviceStoreKey(
-  load: DeviceStoreKeyLoad
-): Promise<AESEncryptionKey | null> {
+type KeyLoadResult =
+  | { status: 'ready'; key: AESEncryptionKey }
+  | { status: 'unavailable' | 'recovery-required' }
+
+// SecureStore can return null for an unreadable Android alias. Sealed rows rule out minting a replacement.
+export async function loadDeviceStoreKey(load: DeviceStoreKeyLoad): Promise<KeyLoadResult> {
   const stored = await withTimeout<string | null | typeof KEYCHAIN_UNAVAILABLE>(
     load.keychain.read(),
     KEYCHAIN_TIMEOUT_MS,
     KEYCHAIN_UNAVAILABLE
   )
   if (stored === KEYCHAIN_UNAVAILABLE) {
-    return null
+    return { status: 'unavailable' }
   }
   if (stored !== null) {
     const imported = await AESEncryptionKey.import(stored, 'hex').catch(() => null)
     if (imported) {
-      return imported
+      return { status: 'ready', key: imported }
     }
   }
   try {
     if (await load.hasStoredValues()) {
-      await load.wipeAllValues()
+      return { status: 'recovery-required' }
     }
     const minted = await AESEncryptionKey.generate(AESKeySize.AES256)
     const encoded = await minted.encoded('hex')
@@ -49,8 +48,8 @@ export async function loadDeviceStoreKey(
       KEYCHAIN_TIMEOUT_MS,
       false
     )
-    return written ? minted : null
+    return written ? { status: 'ready', key: minted } : { status: 'unavailable' }
   } catch {
-    return null
+    return { status: 'unavailable' }
   }
 }
