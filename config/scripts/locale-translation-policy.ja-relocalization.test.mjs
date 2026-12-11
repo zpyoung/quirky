@@ -95,6 +95,16 @@ describe('locale-translation-policy ja relocalization', () => {
     )
   })
 
+  it('keeps the Japanese generic agent noun in Issues actions', () => {
+    expect(
+      ja(
+        'Changed by agents since last review · {{count}}',
+        '前回の確認後にエージェントが変更 · {{count}} 件',
+        'issues.triage.changedByAgentsCount'
+      )
+    ).toBe('前回の確認後にエージェントが変更 · {{count}} 件')
+  })
+
   it('leaves ranges and token samples out of the ellipsis rule', () => {
     expect(ja('Compare main...HEAD', 'main...HEAD を比較')).toBe('main...HEAD を比較')
   })

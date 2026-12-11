@@ -281,11 +281,23 @@ jobs:
           sudo unshare --net --setgid "$(id -g)" --setuid "$(id -u)" -- \
             env -i PATH="$PATH" HOME="$scratch_home" CI=true \
             pnpm exec vitest run --config config/vitest.config.ts --project node "${files[@]}"
+      - name: Check Issues source coverage and Japanese terminology
+        if: inputs.diagnostics == 'issues-localization-verification'
+        run: |
+          files=(
+            config/scripts/locale-ja-phrase-fixes.mjs
+            config/scripts/locale-translation-policy.ja-relocalization.test.mjs
+          )
+          pnpm lint:files -- "${files[@]}"
+          pnpm typecheck:files -- "${files[@]}"
+          pnpm run verify:localization-coverage --source-root src/renderer/src/components/issues
+          pnpm exec vitest run --config config/vitest.config.ts --project node "${files[1]}"
       - name: Verify localization coverage and generated catalogs
         if: inputs.diagnostics == 'issues-localization-verification'
         run: |
           failed=0
-          for check in verify:localization-coverage verify:localization-catalogs verify:localization-extraction; do
+          for check in verify:localization-coverage verify:localization-catalog \
+            verify:localization-runtime-catalog verify:localization-extraction; do
             pnpm run "$check" || failed=1
           done
           exit "$failed"
