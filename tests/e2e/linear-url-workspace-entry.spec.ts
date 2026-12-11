@@ -3,6 +3,7 @@ import type { ElectronApplication, Page } from '@stablyai/playwright-test'
 import { test, expect } from './helpers/quirky-app'
 import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
 import type { LinearIssue } from '../../src/shared/linear/issue-types'
+import type { LinearConnectionStatus } from '../../src/shared/linear/workspace-types'
 
 const LINEAR_URL =
   'https://linear.app/stably/issue/STA-4084/restore-osc-133-shell-integration-when-an-exec-in-user-rc-files-strips'
@@ -25,12 +26,29 @@ const LINEAR_ISSUE: LinearIssue = {
   updatedAt: '2026-08-12T00:00:00.000Z'
 }
 
-declare global {
-  // oxlint-disable-next-line typescript-eslint/consistent-type-definitions -- declaration merging requires interface
-  interface Window {
-    // Set by the fixture below while a Linear lookup is deliberately held open.
-    __quirkyTestReleaseLinearLookup?: () => void
-  }
+const LINEAR_STATUS: LinearConnectionStatus = {
+  connected: true,
+  viewer: null,
+  activeWorkspaceId: 'workspace-other',
+  selectedWorkspaceId: 'workspace-other',
+  workspaces: [
+    {
+      id: 'workspace-other',
+      displayName: 'Other User',
+      email: null,
+      organizationId: 'organization-other',
+      organizationName: 'Other',
+      organizationUrlKey: 'other'
+    },
+    {
+      id: 'workspace-1',
+      displayName: 'Stably User',
+      email: null,
+      organizationId: 'organization-stably',
+      organizationName: 'Stably',
+      organizationUrlKey: 'stably'
+    }
+  ]
 }
 
 function pasteChord(): string {
@@ -38,69 +56,60 @@ function pasteChord(): string {
 }
 
 async function installLinearFixture(
+  electronApp: ElectronApplication,
   page: Page,
   issue: LinearIssue | null = LINEAR_ISSUE,
-  lookupDelayMs: number | null = 150
-): Promise<void> {
-  await page.evaluate(
-    ({ resolvedIssue, lookupDelayMs }) => {
-      Reflect.deleteProperty(window, '__quirkyTestReleaseLinearLookup')
-      const store = window.__store
-      if (!store) {
-        throw new Error('window.__store is not available')
-      }
-      store.setState({
-        linearStatus: {
-          connected: true,
-          viewer: null,
-          activeWorkspaceId: 'workspace-other',
-          selectedWorkspaceId: 'workspace-other',
-          workspaces: [
-            {
-              id: 'workspace-other',
-              displayName: 'Other User',
-              email: null,
-              organizationId: 'organization-other',
-              organizationName: 'Other',
-              organizationUrlKey: 'other'
-            },
-            {
-              id: 'workspace-1',
-              displayName: 'Stably User',
-              email: null,
-              organizationId: 'organization-stably',
-              organizationName: 'Stably',
-              organizationUrlKey: 'stably'
-            }
-          ]
-        },
-        linearStatusChecked: true,
-        checkLinearConnection: async () => {},
-        searchLinearIssues: async () => [],
-        listLinearIssues: async () => ({ items: [] }),
-        fetchLinearIssue: async (_identifier: string, workspaceId?: string | null) => {
-          await (lookupDelayMs === null
-            ? new Promise<void>((resolve) => {
-                Reflect.set(window, '__quirkyTestReleaseLinearLookup', resolve)
-              })
-            : new Promise<void>((resolve) => window.setTimeout(resolve, lookupDelayMs)))
-          return resolvedIssue && workspaceId === resolvedIssue.workspaceId ? resolvedIssue : null
-        }
-      })
-    },
-    { resolvedIssue: issue, lookupDelayMs }
-  )
-}
+  holdLookup = false
+) {
+  const lookup = await electronApp.evaluateHandle(
+    ({ ipcMain }, fixture) => {
+      let pending = false
+      let gate = fixture.holdLookup ? Promise.withResolvers<void>() : undefined
 
-async function releaseHeldLinearLookup(page: Page): Promise<void> {
-  await page.evaluate(() => {
-    const release = window.__quirkyTestReleaseLinearLookup
-    if (typeof release !== 'function') {
-      throw new Error('Linear lookup is not held')
+      ipcMain.removeHandler('linear:status')
+      ipcMain.handle('linear:status', () => fixture.status)
+      ipcMain.removeHandler('linear:searchIssues')
+      ipcMain.handle('linear:searchIssues', () => [])
+      ipcMain.removeHandler('linear:listIssues')
+      ipcMain.handle('linear:listIssues', () => ({ items: [], hasMore: false }))
+      ipcMain.removeHandler('linear:getIssue')
+      ipcMain.handle(
+        'linear:getIssue',
+        async (_event, args: { id: string; workspaceId?: string }) => {
+          if (
+            args.workspaceId !== fixture.target.workspaceId ||
+            (args.id !== fixture.target.identifier && args.id !== fixture.target.id)
+          ) {
+            return null
+          }
+          pending = gate !== undefined
+          await gate?.promise
+          return fixture.issue
+        }
+      )
+
+      return {
+        pending: () => pending,
+        release: () => {
+          if (!pending || !gate) {
+            throw new Error('Linear lookup is not held')
+          }
+          pending = false
+          gate.resolve()
+          gate = undefined
+        }
+      }
+    },
+    { status: LINEAR_STATUS, target: LINEAR_ISSUE, issue, holdLookup }
+  )
+  await page.evaluate(async () => {
+    const store = window.__store
+    if (!store) {
+      throw new Error('window.__store is not available')
     }
-    Reflect.deleteProperty(window, '__quirkyTestReleaseLinearLookup')
-    release()
+    await store.getState().checkLinearConnection(true)
   })
+  return lookup
 }
 
 async function pasteLinearUrl(page: Page, input: ReturnType<Page['locator']>): Promise<void> {
@@ -127,28 +136,26 @@ test.describe('Linear URL workspace entry', () => {
   test.beforeEach(async ({ quirkyPage }) => {
     await waitForSessionReady(quirkyPage)
     await waitForActiveWorktree(quirkyPage)
-    await installLinearFixture(quirkyPage)
   })
 
   test('pasting into the composer selects the Linear issue without ArrowDown', async ({
+    electronApp,
     quirkyPage
   }, testInfo) => {
-    await installLinearFixture(quirkyPage, LINEAR_ISSUE, null)
+    const lookup = await installLinearFixture(electronApp, quirkyPage, LINEAR_ISSUE, true)
     await openSidebarWorkspaceComposer(quirkyPage)
     const dialog = quirkyPage.getByRole('dialog', { name: /Create (Workspace|Worktree)/i })
     const input = dialog.locator('[data-workspace-name-input="true"]')
     await expect(input).toBeVisible()
 
     await pasteLinearUrl(quirkyPage, input)
-    await expect
-      .poll(() =>
-        quirkyPage.evaluate(() => typeof window.__quirkyTestReleaseLinearLookup === 'function')
-      )
-      .toBe(true)
+    await expect(input).toHaveValue(LINEAR_URL)
+    await expect.poll(() => lookup.evaluate((fixture) => fixture.pending())).toBe(true)
     await input.press('Enter')
     await expect(input).toHaveValue(LINEAR_URL)
     await expect(dialog.locator('[data-workspace-source-pill="true"]')).toHaveCount(0)
-    await releaseHeldLinearLookup(quirkyPage)
+    await lookup.evaluate((fixture) => fixture.release())
+    await lookup.dispose()
 
     const issueRow = quirkyPage.getByRole('option', {
       name: `${LINEAR_ISSUE.identifier} ${LINEAR_ISSUE.title}`,
@@ -179,9 +186,10 @@ test.describe('Linear URL workspace entry', () => {
   })
 
   test('a Linear URL lookup miss falls back to an arbitrary workspace name', async ({
+    electronApp,
     quirkyPage
   }) => {
-    await installLinearFixture(quirkyPage, null)
+    await (await installLinearFixture(electronApp, quirkyPage, null)).dispose()
     await openSidebarWorkspaceComposer(quirkyPage)
     const dialog = quirkyPage.getByRole('dialog', { name: /Create (Workspace|Worktree)/i })
     const input = dialog.locator('[data-workspace-name-input="true"]')
@@ -210,11 +218,10 @@ test.describe('Linear URL workspace entry', () => {
     electronApp,
     quirkyPage
   }, testInfo) => {
+    await (await installLinearFixture(electronApp, quirkyPage)).dispose()
     await openJumpPalette(electronApp, quirkyPage)
     const palette = quirkyPage.getByRole('dialog', { name: 'Jump to...' })
-    const input = palette.getByPlaceholder(
-      'Search chats, terminals, worktrees, settings, and actions...'
-    )
+    const input = palette.getByRole('combobox')
     await expect(input).toBeVisible()
 
     await pasteLinearUrl(quirkyPage, input)
