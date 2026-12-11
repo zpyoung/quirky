@@ -60,6 +60,10 @@ on:
         type: choice
         default: '["1/2","2/2"]'
         options: ['["1/2","2/2"]', '["1/1"]']
+      profile_mobile_web:
+        description: Record the largest script inputs while building the selected mobile web suite.
+        type: boolean
+        default: false
 
 jobs:
   build:
@@ -161,6 +165,8 @@ jobs:
       # The quirkyd builds downstream refuse to run without the page; older refs predate the action.
       - uses: ./.github/actions/build-mobile-web-bundle
         if: hashFiles('.github/actions/build-mobile-web-bundle/action.yml') != ''
+        env:
+          QUIRKY_MOBILE_WEB_BUNDLE_PROFILE: ${{ inputs.profile_mobile_web && '1' || '' }}
 
       # Foreground: a background JavaScript action reads the event payload while later steps rewrite it.
       - name: Upload E2E build output
