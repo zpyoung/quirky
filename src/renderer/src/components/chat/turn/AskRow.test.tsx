@@ -47,8 +47,8 @@ const approval: RenderItemOf<'approval'> = {
 
 afterEach(cleanup)
 
-function setup() {
-  const respond = vi.fn(async () => undefined)
+function setup(result: null | undefined = undefined) {
+  const respond = vi.fn(async () => result)
   const onOpenLink = vi.fn()
   const env: ChatTurnEnv = {
     sessionId: 'session-1',
@@ -189,11 +189,9 @@ describe('chat prompts', () => {
   })
 
   it('keeps retry after a lost race and then draws the winning answer (two racing answers)', async () => {
-    const { env } = setup()
-    const respond = vi.fn(async () => null)
-    const racing = { ...env, respond }
+    const { env } = setup(null)
     const view = (item: RenderItemOf<'approval'>, prompts: RenderItemOf<'approval'>[]) => (
-      <ChatTurnEnvContext.Provider value={racing}>
+      <ChatTurnEnvContext.Provider value={env}>
         <article aria-label="Transcript">
           <AskRow item={item} />
         </article>
