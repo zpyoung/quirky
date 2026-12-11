@@ -2,7 +2,7 @@ import { join } from 'node:path'
 import { expect } from './helpers/quirky-app'
 import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
 import { buildFakeAgentCommandOverride } from './helpers/fake-agent-command-override'
-import { chatComposer, chatSendButton, chatStopButton, chatView } from './helpers/native-chat-view'
+import { chatComposer, chatStopButton, chatView } from './helpers/native-chat-view'
 import { SUPPORTED, createChatOnHost, test } from './helpers/structured-claude-stub'
 import { quirkyCliResult } from './helpers/compiled-quirky-cli'
 import {
@@ -95,11 +95,10 @@ test('submits terminal mentions as individual turns and shows the CLI reply outs
   await page.locator(`[data-testid="sortable-tab"][data-tab-id="${await readTabId()}"]`).click()
   const chat = chatView(page)
   const composer = chatComposer(chat)
-  const send = chatSendButton(chat)
   const sendText = async (text: string) => {
     await composer.click()
     await page.keyboard.insertText(text)
-    await send.click()
+    await composer.press('Enter')
   }
   const outgoing = chat.locator('[data-chat-row="mention"][data-mention-direction="outgoing"]')
   const frames = () =>
