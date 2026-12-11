@@ -1,5 +1,7 @@
 name: Local check contracts
 on:
+  push:
+    branches: [zpyoung/overnight-remote-hosts-ios-latch-proof]
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths:
@@ -159,7 +161,7 @@ jobs:
           src/main/window/clipboard-macos-image-paste.test.ts
 
   ios-latch-fixture:
-    if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'macos-contracts' && github.ref == 'refs/heads/zpyoung/overnight-remote-hosts-ios-latch-proof'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/zpyoung/overnight-remote-hosts-ios-latch-proof'
     runs-on: macos-26
     timeout-minutes: 22
     steps:
@@ -206,7 +208,7 @@ jobs:
           -configuration Release -sdk iphonesimulator CODE_SIGNING_ALLOWED=NO -quiet build
 
   ios-latch-byte-gate:
-    if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'macos-contracts' && github.ref == 'refs/heads/zpyoung/overnight-remote-hosts-ios-latch-proof'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/zpyoung/overnight-remote-hosts-ios-latch-proof'
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
