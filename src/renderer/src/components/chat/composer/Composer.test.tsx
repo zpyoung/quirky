@@ -225,7 +225,7 @@ it('sends a dictated draft as voice but never marks an identical typed draft as 
   useAppStore.setState({ settings })
   onTestFinished(() => useAppStore.setState({ settings: before }))
   const { content, onSubmit } = setup({}, '')
-  act(() => content.focus())
+  act(() => screen.getByRole('button', { name: 'Start dictation' }).focus())
   const target = captureInsertionTarget()
   if (!target) {
     throw new Error('The focused chat composer did not register a dictation target.')
@@ -233,14 +233,14 @@ it('sends a dictated draft as voice but never marks an identical typed draft as 
   await act(async () => {
     expect(await insertText('please summarize', target)).toBe(true)
   })
-  await act(async () => press(content, { key: 'Enter', keyCode: 13 }))
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Send' })))
   expect(onSubmit).toHaveBeenNthCalledWith(1, 'please summarize', [], {
     intent: 'send',
     dictated: true
   })
 
   replaceAsTyped(editorView(content), 'please summarize')
-  await act(async () => press(content, { key: 'Enter', keyCode: 13 }))
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Send' })))
   expect(onSubmit).toHaveBeenNthCalledWith(2, 'please summarize', [])
 })
 

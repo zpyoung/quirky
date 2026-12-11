@@ -2,7 +2,7 @@ name: Mobile iOS speech compile
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths:
       - 'mobile/packages/expo-two-way-audio/ios/**'
       - 'mobile/packages/expo-two-way-audio/expo-module.config.json'

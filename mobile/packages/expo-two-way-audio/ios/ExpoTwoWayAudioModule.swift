@@ -134,7 +134,7 @@ public class ExpoTwoWayAudioModule: Module {
             EXPermissionsMethodsDelegate.getPermissionWithPermissionsManager(
                 self.appContext?.permissions,
                 withRequester: MicrophonePermissionRequester.self,
-                resolve: promise.legacyResolver,
+                resolve: promise.resolver,
                 reject: promise.legacyRejecter
             )
         }
@@ -143,7 +143,7 @@ public class ExpoTwoWayAudioModule: Module {
             EXPermissionsMethodsDelegate.askForPermission(
                 withPermissionsManager: self.appContext?.permissions,
                 withRequester: MicrophonePermissionRequester.self,
-                resolve: promise.legacyResolver,
+                resolve: promise.resolver,
                 reject: promise.legacyRejecter
             )
         }
