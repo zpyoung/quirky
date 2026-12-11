@@ -4,7 +4,10 @@ import { assertLegacyAiVaultResumeCommandAllowed } from '../../../../ai-vault/st
 import { defineMethod, type RpcContext } from '../../core'
 import { isUntypedTerminalInput } from '../../../../../shared/terminal-untyped-input'
 import { assertTerminalAgentSendable } from '../../terminal-agent-send-guard'
-import { TerminalSend } from '../../../../../shared/rpc-contract/terminal-unary-params'
+import {
+  TerminalSend,
+  TerminalSendOrderedInput
+} from '../../../../../shared/rpc-contract/terminal-unary-params'
 import {
   assertTerminalSendExactPtyBinding,
   assertTerminalSendTextWithinLimit,
@@ -22,13 +25,28 @@ import {
   ensureUnsupportedTerminalPromptReceipt,
   observeReplayedTerminalPrompt
 } from './terminal-prompt-receipt'
+import {
+  TERMINAL_INPUT_SESSION_METHOD,
+  withTerminalInputSequence
+} from './terminal-send-input-sequence'
+
+const sendSequencedTerminalInput = withTerminalInputSequence((params, context, assertBinding) =>
+  sendTerminalInput(params, context, undefined, assertBinding)
+)
 
 export const TERMINAL_SEND_METHODS = [
+  TERMINAL_INPUT_SESSION_METHOD,
   defineMethod({
     name: 'terminal.send',
     permission: 'workspace',
     params: TerminalSend,
-    handler: sendTerminalInput
+    handler: sendSequencedTerminalInput
+  }),
+  defineMethod({
+    name: 'terminal.sendOrderedInput',
+    permission: 'workspace',
+    params: TerminalSendOrderedInput,
+    handler: sendSequencedTerminalInput
   })
 ]
 
@@ -44,7 +62,8 @@ export async function sendTerminalInput(
     markMutationEffectPossible,
     replayedMutationReceipt
   }: RpcContext,
-  agentSession?: { id: string; recordPrompt: (send: RuntimeTerminalSend) => void }
+  agentSession?: { id: string; recordPrompt: (send: RuntimeTerminalSend) => void },
+  assertOrderedInputBinding?: (ptyId: string) => void
 ): Promise<{ send: RuntimeTerminalSend }> {
   await assertTerminalSendTextWithinLimit(params.text)
   await assertTerminalSendTextWithinLimit(params.resolvedLaunchDraft?.text)
@@ -209,7 +228,7 @@ export async function sendTerminalInput(
     params.client?.type === 'desktop' &&
     (agentSession !== undefined ||
       (await runtime.isTerminalRunningSettledPromptAgent(params.terminal)))
-  const reserveWrite =
+  const reserveInputFloor =
     params.inputKind !== 'query-reply' && leaf?.ptyId && mobileFloorClientId
       ? (ptyId: string): void => {
           const claim = runtime.beginMobileInputFloor(ptyId, mobileFloorClientId)
@@ -219,6 +238,12 @@ export async function sendTerminalInput(
           mobileFloorClaim.current = claim
         }
       : undefined
+  const reserveWrite = assertOrderedInputBinding
+    ? (ptyId: string): void => {
+        assertOrderedInputBinding(ptyId)
+        reserveInputFloor?.(ptyId)
+      }
+    : reserveInputFloor
   let result
   let acceptedPromptCheckpoint: { send: RuntimeTerminalSend } | undefined
   try {

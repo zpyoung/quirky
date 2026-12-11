@@ -139,6 +139,13 @@ export const TerminalSetPaneTitle = TerminalHandle.extend({
   title: z.string()
 })
 
+const MobileTerminalInputClient = z.object({
+  id: requiredString('Missing client ID'),
+  type: z.literal('mobile')
+})
+
+export const TerminalOpenInputSession = TerminalHandle.extend({ client: MobileTerminalInputClient })
+
 export const TerminalSend = TerminalHandle.extend({
   text: OptionalString,
   enter: z.unknown().optional(),
@@ -172,6 +179,15 @@ export const TerminalSend = TerminalHandle.extend({
     })
     .optional(),
   claimViewport: z.literal(true).optional()
+})
+
+// A legacy relay must never strip the sequence and deliver these bytes as an unordered send.
+export const TerminalSendOrderedInput = TerminalSend.extend({
+  client: MobileTerminalInputClient,
+  inputSequence: z.object({
+    sessionId: z.uuid(),
+    seq: z.number().int().positive()
+  })
 })
 
 export const TerminalViewport = z.object({

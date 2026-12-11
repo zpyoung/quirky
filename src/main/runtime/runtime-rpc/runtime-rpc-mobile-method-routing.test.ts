@@ -31,6 +31,11 @@ describe('mobile RPC method routing census', () => {
     expect(MOBILE_RPC_METHOD_ROUTES.get('status.get')).toBe('execution-host')
   })
 
+  it.each(['terminal.openInputSession', 'terminal.sendOrderedInput'])(
+    'routes %s to the execution host rather than the relay',
+    (method) => expect(MOBILE_RPC_METHOD_ROUTES.get(method)).toBe('execution-host')
+  )
+
   it.each(['ask.subscribe', 'ask.snapshot', 'ask.answer', 'ask.cancel', 'ask.updatePartial'])(
     'lets the phone call %s on the host that owns the asking terminal',
     (method) => {

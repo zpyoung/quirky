@@ -162,6 +162,7 @@ const PUBLISHED_RUNTIME_CAPABILITIES = [
   'terminal.create-idempotency.v2',
   'terminal.create-shell-selection.v1',
   'terminal.multiplex.v1',
+  'terminal.ordered-input.v1',
   'terminal.paired-parking.v1',
   'terminal.program-status.v1',
   'terminal.prompt-delivery.v1',

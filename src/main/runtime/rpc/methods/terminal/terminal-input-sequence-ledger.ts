@@ -1,10 +1,17 @@
 import { randomUUID } from 'node:crypto'
 import type { QuirkyRuntimeService } from '../../../quirky-runtime'
+import {
+  TERMINAL_ORDERED_INPUT_MAX_BYTES,
+  TERMINAL_ORDERED_INPUT_MAX_WAITERS,
+  type TerminalInputSessionBinding
+} from '../../../../../shared/terminal-ordered-input'
 
 // Only settled sessions are evictable: an eviction must never turn an in-flight duplicate into a fresh write.
 export const TERMINAL_INPUT_SEQUENCE_LEDGER_MAX_SESSIONS = 4096
 const MAX_PENDING_INPUTS_PER_SESSION = 128
 const MAX_PENDING_INPUT_BYTES = 8 * 1024 * 1024
+const MAX_PENDING_ORDERED_INPUTS = 512
+const MAX_PENDING_ORDERED_INPUT_BYTES = 64 * 1024 * 1024
 
 /**
  * What one write did. `refused` proved nothing reached the terminal; `delivery-unknown` may have
@@ -24,6 +31,15 @@ export type TerminalInputAdmission = {
 // Why bounded: a duplicate older than every retained unknown outcome is answered as unknown too.
 export const TERMINAL_INPUT_SEQUENCE_LEDGER_MAX_UNKNOWN_SEQS = 256
 
+type StrictSession = {
+  token: string
+  binding: TerminalInputSessionBinding
+  retired: boolean
+  nextSeq: number
+  pendingBytes: number
+  receipts: Map<number, { fingerprint: string; promise: Promise<TerminalInputAdmission> }>
+}
+
 type Session = {
   appliedSeq: number
   tail: Promise<void>
@@ -31,6 +47,7 @@ type Session = {
   // Why kept past the ack: that ack can die with its connection, and a duplicate must not read as applied.
   unknownSeqs: Set<number>
   unknownForgottenThrough: number
+  strict?: StrictSession
 }
 
 /**
@@ -46,6 +63,158 @@ export class TerminalInputSequenceLedger {
   private readonly sessions = new Map<string, Session>()
   private readonly idleSessionKeys = new Set<string>()
   private pendingBytes = 0
+  private pendingStrict = 0
+  private pendingStrictBytes = 0
+  private readonly legacyPending = new Map<string, number>()
+
+  trackLegacy<T>(ptyId: string, owner: string, send: () => Promise<T>): Promise<T> {
+    const key = this.strictKey(ptyId, owner)
+    this.legacyPending.set(key, (this.legacyPending.get(key) ?? 0) + 1)
+    return Promise.resolve()
+      .then(send)
+      .finally(() => {
+        const remaining = (this.legacyPending.get(key) ?? 1) - 1
+        if (remaining === 0) {
+          this.legacyPending.delete(key)
+        } else {
+          this.legacyPending.set(key, remaining)
+        }
+      })
+  }
+
+  hasPendingStrict(ptyId: string, owner: string): boolean {
+    return (this.sessions.get(this.strictKey(ptyId, owner))?.pending ?? 0) > 0
+  }
+
+  openStrictSession(owner: string, binding: TerminalInputSessionBinding): string | null {
+    const key = this.strictKey(binding.ptyId, owner)
+    const previous = this.sessions.get(key)
+    if (
+      this.legacyPending.has(key) ||
+      (previous ? previous.pending > 0 : !this.reserveSessionSlot())
+    ) {
+      return null
+    }
+    const token = randomUUID()
+    this.sessions.set(key, {
+      appliedSeq: 0,
+      tail: Promise.resolve(),
+      pending: 0,
+      unknownSeqs: new Set(),
+      unknownForgottenThrough: 0,
+      strict: { token, binding, retired: false, nextSeq: 1, pendingBytes: 0, receipts: new Map() }
+    })
+    this.idleSessionKeys.delete(key)
+    this.idleSessionKeys.add(key)
+    return token
+  }
+
+  isStrictSessionCurrent(ptyId: string, owner: string, token: string): boolean {
+    const strict = this.sessions.get(this.strictKey(ptyId, owner))?.strict
+    return strict?.token === token && !strict.retired
+  }
+
+  admitStrict(args: {
+    owner: string
+    ptyId: string
+    token: string
+    seq: number
+    bytes: number
+    fingerprint: string
+    assertBinding: (binding: TerminalInputSessionBinding) => void
+    send: (binding: TerminalInputSessionBinding) => Promise<TerminalInputWriteOutcome>
+  }): Promise<TerminalInputAdmission> {
+    const key = this.strictKey(args.ptyId, args.owner)
+    const session = this.sessions.get(key)
+    const strict = session?.strict
+    const refuse = (appliedSeq = 0): Promise<TerminalInputAdmission> =>
+      Promise.resolve({ kind: 'resend', appliedSeq })
+    if (!session || !strict || strict.token !== args.token) {
+      return refuse()
+    }
+    try {
+      args.assertBinding(strict.binding)
+    } catch {
+      strict.retired = true
+      return refuse(session.appliedSeq)
+    }
+    const previous = strict.receipts.get(args.seq)
+    if (previous && previous.fingerprint === args.fingerprint) {
+      return previous.promise
+    }
+    if (
+      strict.retired ||
+      args.seq !== strict.nextSeq ||
+      this.legacyPending.has(key) ||
+      session.pending >= TERMINAL_ORDERED_INPUT_MAX_WAITERS ||
+      this.pendingStrict >= MAX_PENDING_ORDERED_INPUTS ||
+      strict.pendingBytes + args.bytes > TERMINAL_ORDERED_INPUT_MAX_BYTES ||
+      this.pendingStrictBytes + args.bytes > MAX_PENDING_ORDERED_INPUT_BYTES
+    ) {
+      strict.retired = true
+      return refuse(session.appliedSeq)
+    }
+    strict.nextSeq += 1
+    this.idleSessionKeys.delete(key)
+    session.pending += 1
+    strict.pendingBytes += args.bytes
+    this.pendingStrict += 1
+    this.pendingStrictBytes += args.bytes
+    const run = session.tail.then(async (): Promise<TerminalInputAdmission> => {
+      if (strict.retired) {
+        return refuse(session.appliedSeq)
+      }
+      let outcome: TerminalInputWriteOutcome
+      try {
+        args.assertBinding(strict.binding)
+        outcome = await args.send(strict.binding)
+      } catch {
+        outcome = 'delivery-unknown'
+      }
+      if (outcome !== 'applied') {
+        strict.retired = true
+      }
+      if (outcome === 'refused') {
+        return refuse(session.appliedSeq)
+      }
+      session.appliedSeq = args.seq
+      return { kind: outcome, appliedSeq: args.seq }
+    })
+    const settled = run.finally(() => {
+      strict.pendingBytes -= args.bytes
+      this.pendingStrict -= 1
+      this.pendingStrictBytes -= args.bytes
+      if (--session.pending === 0) {
+        this.idleSessionKeys.add(key)
+      }
+    })
+    session.tail = settled.then(() => undefined)
+    strict.receipts.set(args.seq, { fingerprint: args.fingerprint, promise: settled })
+    if (strict.receipts.size > TERMINAL_INPUT_SEQUENCE_LEDGER_MAX_UNKNOWN_SEQS) {
+      const oldest = strict.receipts.keys().next()
+      if (!oldest.done) {
+        strict.receipts.delete(oldest.value)
+      }
+    }
+    return settled
+  }
+
+  private strictKey(ptyId: string, owner: string): string {
+    return `ordered\u0000${ptyId}\u0000${owner}`
+  }
+
+  private reserveSessionSlot(): boolean {
+    if (this.sessions.size < TERMINAL_INPUT_SEQUENCE_LEDGER_MAX_SESSIONS) {
+      return true
+    }
+    const oldest = this.idleSessionKeys.values().next()
+    if (oldest.done) {
+      return false
+    }
+    this.idleSessionKeys.delete(oldest.value)
+    this.sessions.delete(oldest.value)
+    return true
+  }
 
   admit(
     ptyId: string,
@@ -54,7 +223,7 @@ export class TerminalInputSequenceLedger {
     write: () => Promise<TerminalInputWriteOutcome>,
     byteLength = 0
   ): Promise<TerminalInputAdmission> {
-    const key = `${ptyId}\u0000${inputSessionId}`
+    const key = `stream\u0000${ptyId}\u0000${inputSessionId}`
     let session = this.sessions.get(key)
     if (
       this.pendingBytes + byteLength > MAX_PENDING_INPUT_BYTES ||
@@ -63,13 +232,8 @@ export class TerminalInputSequenceLedger {
       return Promise.resolve({ kind: 'resend', appliedSeq: session?.appliedSeq ?? seq - 1 })
     }
     if (!session) {
-      if (this.sessions.size >= TERMINAL_INPUT_SEQUENCE_LEDGER_MAX_SESSIONS) {
-        const oldest = this.idleSessionKeys.values().next()
-        if (oldest.done) {
-          return Promise.resolve({ kind: 'resend', appliedSeq: seq - 1 })
-        }
-        this.idleSessionKeys.delete(oldest.value)
-        this.sessions.delete(oldest.value)
+      if (!this.reserveSessionSlot()) {
+        return Promise.resolve({ kind: 'resend', appliedSeq: seq - 1 })
       }
       // An existing client may continue numbering input across PTY changes.
       session = {
