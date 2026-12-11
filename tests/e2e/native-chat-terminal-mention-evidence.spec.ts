@@ -134,6 +134,8 @@ test('a first-message ping stays outside the turns and a historical reply keeps 
       async ({ codex, claude }) => {
         await window.__store?.getState().updateSettings({
           newChatEngine: { agent: 'claude' },
+          defaultAgentOpensChat: true,
+          keybindings: { 'tab.newAgent': ['Alt+Shift+J'] },
           agentCmdOverrides: { codex, claude }
         })
       },
@@ -176,12 +178,8 @@ test('a first-message ping stays outside the turns and a historical reply keeps 
   receipt('listing', { primary: ownerProof(primary.pane), unrelated: ownerProof(unrelated.pane) })
 
   const unrelatedChat = await createChatOnHost(page, worktreeId)
-  await page.getByRole('button', { name: 'New tab' }).click({ force: true })
-  await page.getByRole('menuitem', { name: 'New agent', exact: true }).click()
-  const picker = page.locator('[data-agent-launch-picker]')
-  await picker.getByRole('button', { name: 'Chat', exact: true }).click()
-  await picker.getByLabel('Chat engine').getByText('Claude', { exact: true }).click()
-  await picker.getByRole('button', { name: 'Done', exact: true }).click()
+  await activate(unrelatedChat)
+  await page.keyboard.press('Alt+Shift+KeyJ')
   const draft = await page.waitForFunction(
     ({ worktreeId, unrelatedChat }) =>
       window.__store
@@ -238,6 +236,7 @@ test('a first-message ping stays outside the turns and a historical reply keeps 
   await expect(order.first()).toHaveAttribute('data-mention-direction', 'outgoing')
   await expect(turns).toHaveCount(0)
   await expect(chat.getByText(/No reply|Working for/)).toHaveCount(0)
+  await expect(chat).toHaveAttribute('data-native-chat-working', 'false')
   await expect(chatStopButton(chat)).toHaveCount(0)
   await expect(rewind).toHaveCount(0)
   expect(originLaunches()).toEqual([])
