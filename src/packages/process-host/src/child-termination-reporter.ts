@@ -12,7 +12,9 @@ export function createChildTerminationReporter(callback?: () => void): ChildTerm
   return {
     report,
     reportIf(confirmed) {
-      if (confirmed) report()
+      if (confirmed) {
+        report()
+      }
     }
   }
 }

@@ -24,7 +24,9 @@ test('declines a hand-written wrapper even when its named executable exists', ()
   expect(parseWindowsCmdShim(validShim)).toEqual({ kind: 'direct', target: 'tool.exe' })
   expect(parseWindowsCmdShim(wrapper)).toBeNull()
 
-  if (process.platform !== 'win32') return
+  if (process.platform !== 'win32') {
+    return
+  }
 
   const directory = mkdtempSync(join(tmpdir(), 'cmd-shim-'))
   try {

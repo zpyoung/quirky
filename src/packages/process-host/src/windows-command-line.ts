@@ -6,10 +6,12 @@ function quote(value: string, cmd: boolean): string {
       // Doubling literal quotes preserves cmd.exe's quote parity.
       return slashes + slashes + (next === '"' ? '""' : '"^%"')
     }
-    if (next === '\\' && offset + match.length === value.length) return match + match
+    if (next === '\\' && offset + match.length === value.length) {
+      return match + match
+    }
     return match
   })
-  return '"' + escaped + '"'
+  return `"${escaped}"`
 }
 
 export function quoteWindowsArgument(value: string): string {
@@ -28,7 +30,9 @@ export function parseWindowsCommandLine(line: string): string[] {
   let offset = 0
   for (let token = special.exec(line); token; token = special.exec(line)) {
     const literal = line.slice(offset, token.index)
-    if (literal) arg = (arg ?? '') + literal
+    if (literal) {
+      arg = (arg ?? '') + literal
+    }
     const text = token[0]
     if (text.endsWith('"')) {
       const slashes = text.length - 1
@@ -50,7 +54,9 @@ export function parseWindowsCommandLine(line: string): string[] {
     offset = special.lastIndex
   }
   const remaining = line.slice(offset)
-  if (remaining || arg !== undefined) args.push((arg ?? '') + remaining)
+  if (remaining || arg !== undefined) {
+    args.push((arg ?? '') + remaining)
+  }
   return args
 }
 
@@ -62,13 +68,15 @@ export class WindowsCmdLineBreakError extends Error {
 }
 
 export function validateWindowsCmdArguments(values: readonly string[]): void {
-  if (values.some((value) => /[\r\n]/.test(value))) throw new WindowsCmdLineBreakError()
+  if (values.some((value) => /[\r\n]/.test(value))) {
+    throw new WindowsCmdLineBreakError()
+  }
 }
 
 export function buildWindowsCmdShimCommandLine(program: string, args: readonly string[]): string {
   const argv = [program, ...args]
   validateWindowsCmdArguments(argv)
-  return '/d /v:off /s /c "' + argv.map(quoteWindowsCmdArgument).join(' ') + '"'
+  return `/d /v:off /s /c "${argv.map(quoteWindowsCmdArgument).join(' ')}"`
 }
 
 export function isCmdInterpretedProgram(program: string): boolean {

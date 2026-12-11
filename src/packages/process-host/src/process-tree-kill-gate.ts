@@ -11,7 +11,9 @@ export function setProcessTreeKillGate(next: Gate | null): void {
 export function admitProcessTreeKill(kill: ProcessTreeKill): boolean {
   try {
     const admitted = policy?.(kill)
-    if (admitted != null) return admitted
+    if (admitted != null) {
+      return admitted
+    }
   } catch {}
   return true
 }

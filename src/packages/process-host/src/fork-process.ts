@@ -22,8 +22,14 @@ export function forkProcess(spec: ForkSpec): SpawnedProcess {
     stdio,
     windowsHide: true
   }
-  if (execPath) options.execPath = execPath
-  if (execArgv) options.execArgv = [...execArgv]
-  if (serialization) options.serialization = serialization
+  if (execPath) {
+    options.execPath = execPath
+  }
+  if (execArgv) {
+    options.execArgv = [...execArgv]
+  }
+  if (serialization) {
+    options.serialization = serialization
+  }
   return fork(modulePath, [...(args ?? [])], options)
 }

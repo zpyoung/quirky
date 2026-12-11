@@ -19,7 +19,9 @@ export async function closeProcessRegistry(input: {
     )
   }
   if (input.hasEntries()) {
-    if (failures.length) throw new AggregateError(failures, input.failureMessage)
+    if (failures.length) {
+      throw new AggregateError(failures, input.failureMessage)
+    }
     throw new Error(input.failureMessage)
   }
 }

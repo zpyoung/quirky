@@ -40,7 +40,9 @@ test('resolves a parent-relative direct target and rereads the shim after an edi
     target: '..\\tools\\replacement.COM'
   })
 
-  if (process.platform !== 'win32') return
+  if (process.platform !== 'win32') {
+    return
+  }
 
   withShimDirectory((root) => {
     const shim = join(root, 'bin', 'tool.cmd')

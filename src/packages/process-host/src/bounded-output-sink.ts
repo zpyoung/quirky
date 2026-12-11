@@ -16,7 +16,9 @@ export function createOutputSink(
   let received = 0
 
   function buffer(): Buffer {
-    if (tail) return tail.toBuffer()
+    if (tail) {
+      return tail.toBuffer()
+    }
     return head.length === 1 ? head[0] : Buffer.concat(head)
   }
 
@@ -29,7 +31,9 @@ export function createOutputSink(
         tail.appendRetainedSuffix(bytes, maxBytes)
         return
       }
-      if (room <= 0) return
+      if (room <= 0) {
+        return
+      }
       head.push(bytes.length > room ? bytes.subarray(0, room) : bytes)
     },
     buffer,

@@ -34,7 +34,9 @@ export function resolveSpawn(spec: ProcessSpec, platform: NodeJS.Platform): Reso
     const shim = resolveWindowsCmdShim(program, env ?? process.env)
     if (shim) {
       options.windowsVerbatimArguments = undefined
-      if (shim.env) options.env = shim.env
+      if (shim.env) {
+        options.env = shim.env
+      }
       return { file: shim.program, args: [...shim.prefixArgs, ...args], options }
     }
     options.windowsVerbatimArguments = true

@@ -30,14 +30,18 @@ export function _setWindowsTaskkillLauncherForTests(launcher: TaskkillLauncher |
 
 export function trackedWindowsTreeKill(child: ChildProcess): WindowsTreeKill | undefined {
   const job = jobs.get(child)
-  if (job?.verdict() !== 'unverifiable') return job
+  if (job?.verdict() !== 'unverifiable') {
+    return job
+  }
 }
 
 export function inFlightWindowsTreeKill(
   child: ChildProcess
 ): Promise<SettledWindowsTreeKillVerdict> | undefined {
   const job = jobs.get(child)
-  if (job?.verdict() === 'live') return job.settled
+  if (job?.verdict() === 'live') {
+    return job.settled
+  }
 }
 
 export function startWindowsTreeKill(
@@ -46,7 +50,9 @@ export function startWindowsTreeKill(
   killRoot: () => void
 ): WindowsTreeKill {
   const existing = trackedWindowsTreeKill(child)
-  if (existing) return existing
+  if (existing) {
+    return existing
+  }
 
   let state: WindowsTreeKillVerdict = 'live'
   let complete!: (value: SettledWindowsTreeKillVerdict) => void
@@ -61,12 +67,16 @@ export function startWindowsTreeKill(
   let exitDeadline: NodeJS.Timeout | undefined
 
   function finish(proven: boolean) {
-    if (state !== 'live') return
+    if (state !== 'live') {
+      return
+    }
     state = proven ? 'exited' : 'unverifiable'
     clearTimeout(deadline)
     clearTimeout(exitDeadline)
     child.off('exit', onExit)
-    if (!proven) killRoot()
+    if (!proven) {
+      killRoot()
+    }
     complete(state)
   }
 
@@ -89,7 +99,9 @@ export function startWindowsTreeKill(
   killer.once('close', (code) => finish(code === 0))
   deadline = unrefTimeout(abandon, WINDOWS_TASKKILL_DEADLINE_MS)
   child.once('exit', onExit)
-  if (childProcessHasExited(child)) onExit()
+  if (childProcessHasExited(child)) {
+    onExit()
+  }
   return job
 }
 
@@ -97,7 +109,9 @@ export function waitForWindowsTreeKill(
   kill: WindowsTreeKill,
   waitMs = WINDOWS_TASKKILL_WAIT_MS
 ): Promise<boolean> {
-  if (kill.verdict() !== 'live') return Promise.resolve(kill.verdict() === 'exited')
+  if (kill.verdict() !== 'live') {
+    return Promise.resolve(kill.verdict() === 'exited')
+  }
   return new Promise((resolve) => {
     const timeout = unrefTimeout(() => resolve(false), waitMs)
     void kill.settled.then((result) => {

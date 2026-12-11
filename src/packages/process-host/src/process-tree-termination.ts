@@ -30,7 +30,9 @@ export function signalProcessTree(child: ChildProcess, signal?: NodeJS.Signals):
   const windows = process.platform === 'win32'
   if (windows) {
     const tracked = trackedWindowsTreeKill(child)
-    if (tracked) return waitForWindowsTreeKill(tracked)
+    if (tracked) {
+      return waitForWindowsTreeKill(tracked)
+    }
   }
 
   const scope = windows ? 'win-taskkill-tree' : 'posix-process-group'
@@ -55,20 +57,28 @@ export function signalProcessTree(child: ChildProcess, signal?: NodeJS.Signals):
 }
 
 export async function forceTerminateProcessTree(child: ChildProcess): Promise<boolean> {
-  if (!(await signalProcessTree(child, 'SIGKILL'))) return false
+  if (!(await signalProcessTree(child, 'SIGKILL'))) {
+    return false
+  }
   const pid = child.pid
-  if (process.platform === 'win32' || !pid) return true
+  if (process.platform === 'win32' || !pid) {
+    return true
+  }
 
   return waitForPosixProcessGroupQuiescence(pid)
 }
 
 export async function waitForPosixProcessGroupQuiescence(pid: number, ps = 'ps'): Promise<boolean> {
   const deadline = Date.now() + probeTimeoutMs
-  do {
-    if ((await probeGroup(pid, ps)) ?? !groupExists(pid)) return true
-    if (Date.now() >= deadline) return false
+  while (true) {
+    if ((await probeGroup(pid, ps)) ?? !groupExists(pid)) {
+      return true
+    }
+    if (Date.now() >= deadline) {
+      return false
+    }
     await new Promise((resolve) => setTimeout(resolve, 25))
-  } while (true)
+  }
 }
 
 function probeGroup(pid: number, ps: string): Promise<boolean | null> {
@@ -93,7 +103,9 @@ function probeGroup(pid: number, ps: string): Promise<boolean | null> {
       finish(null)
     }, probeTimeoutMs)
     function finish(result: boolean | null) {
-      if (!pending) return
+      if (!pending) {
+        return
+      }
       pending = false
       clearTimeout(deadline)
       resolve(result)
@@ -101,8 +113,11 @@ function probeGroup(pid: number, ps: string): Promise<boolean | null> {
 
     probe.stdout?.on('data', (bytes: Buffer | string) => {
       const text = bytes.toString()
-      if (output.length + text.length > 8 * 1024 * 1024) overflow = true
-      else output += text
+      if (output.length + text.length > 8 * 1024 * 1024) {
+        overflow = true
+      } else {
+        output += text
+      }
     })
     probe.stdout?.on('error', () => {})
     probe.once('error', () => finish(null))

@@ -16,7 +16,9 @@ export class GrowingByteBuffer {
   }
 
   append(bytes: Buffer | Uint8Array): void {
-    if (!bytes.length) return
+    if (!bytes.length) {
+      return
+    }
     if (this.end + bytes.length > this.bytes.length) {
       const live = this.byteLength
       const needed = live + bytes.length

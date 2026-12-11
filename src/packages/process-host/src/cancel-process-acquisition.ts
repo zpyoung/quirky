@@ -8,10 +8,14 @@ export async function cancelProcessAcquisition(input: {
 }): Promise<boolean> {
   input.cancel()
   const closing = input.connection()
-  if (closing && true !== (await closing.close())) return false
+  if (closing && true !== (await closing.close())) {
+    return false
+  }
 
   await input.finished
-  if (input.exitProven()) return true
+  if (input.exitProven()) {
+    return true
+  }
   const acquired = input.connection()
   return !acquired || acquired === closing || true === (await acquired.close())
 }

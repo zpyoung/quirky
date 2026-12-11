@@ -28,8 +28,9 @@ function spawnClock() {
 }
 
 function observe(resolved: ResolvedSpawn, start: number | undefined) {
-  if (start !== undefined)
+  if (start !== undefined) {
     notifySpawnObserver(resolved.file, resolved.args, performance.now() - start)
+  }
 }
 
 export function spawnProcess(spec: PipedProcessSpec): PipedChildProcess
@@ -85,7 +86,9 @@ export function runProcess(
     let deadline: NodeJS.Timeout | undefined
 
     function settle(complete: () => void) {
-      if (settled) return
+      if (settled) {
+        return
+      }
       settled = true
       clearTimeout(timeout)
       clearTimeout(escalation)
@@ -109,9 +112,13 @@ export function runProcess(
     }
 
     function finishBarrier() {
-      if (custody && state !== 'verified') settle(() => reject(macosCaptureTerminationError()))
-      else if (error) settle(() => reject(error))
-      else finish(...(close ?? exit ?? [null, null]))
+      if (custody && state !== 'verified') {
+        settle(() => reject(macosCaptureTerminationError()))
+      } else if (error) {
+        settle(() => reject(error))
+      } else {
+        finish(...(close ?? exit ?? [null, null]))
+      }
     }
 
     function advanceBarrier() {
@@ -145,7 +152,9 @@ export function runProcess(
           confirmTermination()
         } else {
           state = 'unverified'
-          if (!custody && (!windows || !inFlightWindowsTreeKill(child))) killRoot(child, 'SIGKILL')
+          if (!custody && (!windows || !inFlightWindowsTreeKill(child))) {
+            killRoot(child, 'SIGKILL')
+          }
           advanceBarrier()
         }
       }
@@ -166,7 +175,9 @@ export function runProcess(
     function stop() {
       if (spec.terminationBarrier) {
         const windows = process.platform === 'win32'
-        if (state === 'running') state = 'stopping'
+        if (state === 'running') {
+          state = 'stopping'
+        }
         if (!initialSignal) {
           const custom = barrier()
           if (custody) {
@@ -177,15 +188,21 @@ export function runProcess(
               custom ? custom.signal(child, undefined) : signalProcessTree(child)
             ).catch(() => false)
           }
-          if (windows)
+          if (windows) {
             void initialSignal.then((proven) => {
-              if (proven) confirmTermination()
+              if (proven) {
+                confirmTermination()
+              }
             })
+          }
         }
-        if (windows)
+        if (windows) {
           void inFlightWindowsTreeKill(child)?.then((verdict) => {
-            if (verdict === 'exited') confirmTermination()
+            if (verdict === 'exited') {
+              confirmTermination()
+            }
           })
+        }
       } else {
         killRoot(child)
       }
@@ -195,15 +212,21 @@ export function runProcess(
 
     child.stdout?.on('data', (chunk: Buffer | string) => {
       stdout.write(chunk)
-      if (spec.killOnOutputLimit && stdout.truncated()) stop()
+      if (spec.killOnOutputLimit && stdout.truncated()) {
+        stop()
+      }
     })
     child.stderr?.on('data', (chunk: Buffer | string) => {
       stderr.write(chunk)
       spec.onStderr?.(chunk)
-      if (spec.killOnOutputLimit && stderr.truncated()) stop()
+      if (spec.killOnOutputLimit && stderr.truncated()) {
+        stop()
+      }
       barrier()?.observeStderr?.(chunk)
     })
-    for (const stream of [child.stdin, child.stdout, child.stderr]) stream?.on('error', () => {})
+    for (const stream of [child.stdin, child.stdout, child.stderr]) {
+      stream?.on('error', () => {})
+    }
 
     const timeout =
       spec.timeoutMs === null
@@ -214,20 +237,26 @@ export function runProcess(
           }, spec.timeoutMs ?? DEFAULT_PROCESS_TIMEOUT_MS)
 
     spec.signal?.addEventListener('abort', stop, { once: true })
-    if (spec.signal?.aborted) stop()
+    if (spec.signal?.aborted) {
+      stop()
+    }
 
     child.once('error', (cause) => {
       reporter.reportIf(!child.pid)
-      if (state === 'running') settle(() => reject(cause))
-      else {
+      if (state === 'running') {
+        settle(() => reject(cause))
+      } else {
         error = cause
         advanceBarrier()
       }
     })
     child.once('exit', (...result: Exit) => {
       exit = result
-      if (state === 'running') exitedBeforeStop = true
-      else advanceBarrier()
+      if (state === 'running') {
+        exitedBeforeStop = true
+      } else {
+        advanceBarrier()
+      }
     })
     function onClose(result: Exit) {
       reporter.report()
@@ -236,8 +265,11 @@ export function runProcess(
         finish(...result)
       } else {
         close = result
-        if (custody) confirmTermination()
-        else advanceBarrier()
+        if (custody) {
+          confirmTermination()
+        } else {
+          advanceBarrier()
+        }
       }
     }
     child.once('close', (...result: Exit) => {
@@ -246,8 +278,11 @@ export function runProcess(
         return
       }
       void verifyMacosCaptureTree(child).then((quiet) => {
-        if (quiet) onClose(result)
-        else if (state === 'running') settle(() => reject(macosCaptureTerminationError()))
+        if (quiet) {
+          onClose(result)
+        } else if (state === 'running') {
+          settle(() => reject(macosCaptureTerminationError()))
+        }
       })
     })
     child.stdin?.end(spec.input)
@@ -267,7 +302,9 @@ export function runProcessSync(spec: ProcessSpec): ProcessResult {
       encoding: null
     })
     const timedOut = (result.error as NodeJS.ErrnoException | undefined)?.code === 'ETIMEDOUT'
-    if (result.error && !timedOut) throw result.error
+    if (result.error && !timedOut) {
+      throw result.error
+    }
     const bytes = spec.captureStdoutAsBytes
     return {
       code: result.status,

@@ -12,21 +12,20 @@ export type WindowsCmdShimResolution = {
 }
 
 const relativePrefix = String.raw`"(?:%~dp0|%dp0%)\\?`
-const shimPath = relativePrefix + '([^"\\r\\n]+)"'
-const localNode = relativePrefix + 'node\\.exe"'
+const shimPath = `${relativePrefix}([^"\\r\\n]+)"`
+const localNode = `${relativePrefix}node\\.exe"`
 const forwardArgs = ' +%\\*'
-const direct = new RegExp('^' + shimPath + forwardArgs + '$', 'i')
+const direct = new RegExp(`^${shimPath}${forwardArgs}$`, 'i')
 const npmRun = new RegExp(
-  '^endLocal & goto #_undefined_# 2>NUL \\|\\| title %COMSPEC% & "%_prog%" +' +
-    shimPath +
-    forwardArgs +
-    '$',
+  `^endLocal & goto #_undefined_# 2>NUL \\|\\| title %COMSPEC% & "%_prog%" +${shimPath}${
+    forwardArgs
+  }$`,
   'i'
 )
-const selectNode = new RegExp('^@?IF EXIST ' + localNode + ' \\($', 'i')
-const saveLocalNode = new RegExp('^SET "_prog=' + localNode.slice(1) + '$', 'i')
-const runLocalNode = new RegExp('^' + localNode + ' +' + shimPath + forwardArgs + '$', 'i')
-const runPathNode = new RegExp('^node +' + shimPath + forwardArgs + '$', 'i')
+const selectNode = new RegExp(`^@?IF EXIST ${localNode} \\($`, 'i')
+const saveLocalNode = new RegExp(`^SET "_prog=${localNode.slice(1)}$`, 'i')
+const runLocalNode = new RegExp(`^${localNode} +${shimPath}${forwardArgs}$`, 'i')
+const runPathNode = new RegExp(`^node +${shimPath}${forwardArgs}$`, 'i')
 
 const npmHeader = [
   'GOTO start',
@@ -52,7 +51,9 @@ export function parseWindowsCmdShim(contents: string): ParsedWindowsCmdShim | nu
   let index = 0
   const at = (expected: string) => lines[index]?.toLowerCase() === expected.toLowerCase()
   const take = (expected: string) => {
-    if (!at(expected)) return false
+    if (!at(expected)) {
+      return false
+    }
     index++
     return true
   }
@@ -60,20 +61,25 @@ export function parseWindowsCmdShim(contents: string): ParsedWindowsCmdShim | nu
 
   if (take('@echo off')) {
     const header = at(npmHeader[0])
-    if (header && !npmHeader.every(take)) return null
+    if (header && !npmHeader.every(take)) {
+      return null
+    }
     if (lines.length === index + 1) {
       const target = match(direct)
       return target && plain(target) ? { kind: 'direct', target } : null
     }
-    if (!header || !selectNode.test(lines[index]) || lines[index++].startsWith('@')) return null
+    if (!header || !selectNode.test(lines[index]) || lines[index++].startsWith('@')) {
+      return null
+    }
     if (
       !saveLocalNode.test(lines[index++]) ||
       !take(') ELSE (') ||
       !take('SET "_prog=node"') ||
       !take(stripExtension) ||
       !take(')')
-    )
+    ) {
       return null
+    }
     const script = match(npmRun)
     return script && index === lines.length && plain(script) ? { kind: 'node', script } : null
   }
@@ -92,18 +98,29 @@ export function parseWindowsCmdShim(contents: string): ParsedWindowsCmdShim | nu
       prefix === undefined ||
       prefix.includes('%') ||
       !take(') ELSE (') ||
-      match(assignment) !== prefix + ';%NODE_PATH%' ||
+      match(assignment) !== `${prefix};%NODE_PATH%` ||
       !take(')')
-    )
+    ) {
       return null
+    }
   }
 
-  if (!selectNode.test(lines[index++])) return null
+  if (!selectNode.test(lines[index++])) {
+    return null
+  }
   const script = match(runLocalNode)
-  if (!script || !plain(script) || !take(') ELSE (')) return null
-  if (!take('@SETLOCAL')) take('SETLOCAL')
-  if (!take(stripExtension) && !take('@' + stripExtension)) return null
-  if (match(runPathNode) !== script || !take(')') || index !== lines.length) return null
+  if (!script || !plain(script) || !take(') ELSE (')) {
+    return null
+  }
+  if (!take('@SETLOCAL')) {
+    take('SETLOCAL')
+  }
+  if (!take(stripExtension) && !take(`@${stripExtension}`)) {
+    return null
+  }
+  if (match(runPathNode) !== script || !take(')') || index !== lines.length) {
+    return null
+  }
   return prefix === undefined
     ? { kind: 'node', script }
     : { kind: 'node', script, nodePathPrefix: prefix }
@@ -112,12 +129,16 @@ export function parseWindowsCmdShim(contents: string): ParsedWindowsCmdShim | nu
 function file(path: string) {
   try {
     const stats = statSync(path)
-    if (stats.isFile()) return stats
+    if (stats.isFile()) {
+      return stats
+    }
   } catch {}
 }
 
 function remember<T>(cache: Map<string, T>, key: string, value: T): T {
-  if (cache.size >= 256) cache.clear()
+  if (cache.size >= 256) {
+    cache.clear()
+  }
   cache.set(key, value)
   return value
 }
@@ -130,10 +151,14 @@ const interpreters = new Map<string, string | null>()
 
 function readShim(program: string) {
   const stats = file(program)
-  if (!stats || stats.size > 65536) return null
+  if (!stats || stats.size > 65536) {
+    return null
+  }
   const { size, mtimeMs: modified } = stats
   const cached = shims.get(program)
-  if (cached?.size === size && cached.modified === modified) return cached.shim
+  if (cached?.size === size && cached.modified === modified) {
+    return cached.shim
+  }
   try {
     const shim = parseWindowsCmdShim(readFileSync(program, 'utf8'))
     return remember(shims, program, { size, modified, shim }).shim
@@ -157,13 +182,17 @@ function interpreter(directory: string, env: NodeJS.ProcessEnv): string | null {
     envValue(env, 'pathext') || '.COM;.EXE;.BAT;.CMD;.VBS;.VBE;.JS;.JSE;.WSF;.WSH;.MSC'
   const key = [directory, path, extensions].join('\n')
   const cached = interpreters.get(key)
-  if (cached === null || (cached !== undefined && file(cached))) return cached
+  if (cached === null || (cached !== undefined && file(cached))) {
+    return cached
+  }
   return remember(interpreters, key, findNode(directory, path, extensions))
 }
 
 function findNode(directory: string, path: string, pathExtensions: string): string | null {
   const local = win32.join(directory, 'node.exe')
-  if (file(local)) return local
+  if (file(local)) {
+    return local
+  }
   const extensions = pathExtensions
     .toLowerCase()
     .split(';')
@@ -171,10 +200,14 @@ function findNode(directory: string, path: string, pathExtensions: string): stri
     .filter((ext) => ext.startsWith('.'))
   for (const entry of path.split(';')) {
     const parent = entry.trim().replace(/^"(.*)"$/, '$1')
-    if (!win32.isAbsolute(parent)) continue
+    if (!win32.isAbsolute(parent)) {
+      continue
+    }
     for (const extension of extensions) {
-      const candidate = win32.join(parent, 'node' + extension)
-      if (file(candidate)) return extension === '.exe' ? candidate : null
+      const candidate = win32.join(parent, `node${extension}`)
+      if (file(candidate)) {
+        return extension === '.exe' ? candidate : null
+      }
     }
   }
   return null
@@ -184,25 +217,33 @@ export function resolveWindowsCmdShim(
   program: string,
   env: NodeJS.ProcessEnv
 ): WindowsCmdShimResolution | null {
-  if (envValue(env, 'quirky_disable_cmd_shim_resolution') || !win32.isAbsolute(program)) return null
+  if (envValue(env, 'quirky_disable_cmd_shim_resolution') || !win32.isAbsolute(program)) {
+    return null
+  }
   const shim = readShim(program)
-  if (!shim) return null
+  if (!shim) {
+    return null
+  }
   const directory = win32.dirname(program)
   if (shim.kind === 'direct') {
     const target = win32.resolve(directory, shim.target)
     return /\.(exe|com)$/i.test(target) && file(target) ? { program: target, prefixArgs: [] } : null
   }
   const script = win32.resolve(directory, shim.script)
-  if (!file(script)) return null
+  if (!file(script)) {
+    return null
+  }
   const node = interpreter(directory, env)
-  if (!node) return null
+  if (!node) {
+    return null
+  }
   const resolution: WindowsCmdShimResolution = { program: node, prefixArgs: [script] }
   if (shim.nodePathPrefix) {
     const key = envKey(env, 'node_path') ?? 'NODE_PATH'
     const previous = env[key]
     resolution.env = {
       ...env,
-      [key]: previous ? shim.nodePathPrefix + ';' + previous : shim.nodePathPrefix
+      [key]: previous ? `${shim.nodePathPrefix};${previous}` : shim.nodePathPrefix
     }
   }
   return resolution
