@@ -54,6 +54,9 @@ function sanitizeRendererSettingsUpdate(args: Partial<GlobalSettings>): Partial<
   delete sanitizedArgs.pluginConsents
   delete sanitizedArgs.pluginConsentSnapshots
   delete sanitizedArgs.disabledPlugins
+  // Codex enrollment and detachment are committed by the owning account service.
+  delete sanitizedArgs.codexManagedAccounts
+  delete sanitizedArgs.codexDetachedHomes
   return sanitizedArgs
 }
 

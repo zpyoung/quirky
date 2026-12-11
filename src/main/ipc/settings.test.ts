@@ -241,6 +241,27 @@ describe('registerSettingsHandlers', () => {
     )
   })
 
+  it('does not allow generic settings writes to replace Codex account records', async () => {
+    store.getSettings.mockReturnValue({})
+    store.updateSettings.mockReturnValue({})
+    registerSettingsHandlers(store as never)
+    const handler = handleMock.mock.calls.find(([name]) => name === 'settings:set')?.[1]
+    if (!handler) {
+      throw new Error('Missing settings:set handler')
+    }
+
+    await handler(settingsInvokeEvent, {
+      codexManagedAccounts: [],
+      codexDetachedHomes: [],
+      editorWordWrap: true
+    })
+
+    expect(store.updateSettings).toHaveBeenCalledWith(
+      { editorWordWrap: true },
+      expect.objectContaining({ originWebContentsId: 1 })
+    )
+  })
+
   it('propagates a failed durable force-delete preference write through settings:set', async () => {
     store.getSettings.mockReturnValue({ alwaysForceDeleteWorktrees: false })
     store.updateSettingsAndFlush.mockRejectedValue(new Error('Disk full'))
