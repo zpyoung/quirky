@@ -33,6 +33,7 @@ on:
       - 'src/shared/shell-argument-quoting.ts'
       - '!src/**/*.test.ts'
       - 'src/main/ssh/hostile-host-test-support/ssh-hostile-hosts.docker.test.ts'
+      - 'src/main/ssh/hostile-host-test-support/ssh-managed-bun-qualification.docker.test.ts'
       - '.github/workflows/ssh-hostile-hosts.yml'
       - '.github/actions/restore-pnpm-verification/**'
   workflow_dispatch:
@@ -41,6 +42,10 @@ on:
         description: Comma-separated Docker cell ids from src/main/ssh/hostile-host-test-support/ssh-hostile-host-cells.ts; empty runs all. macOS cells always run on their own runners.
         required: false
         default: ''
+      managed_bun_qualification:
+        description: Run only the mixed-version managed Bun boundary probe on macOS loopback SSH.
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -52,7 +57,7 @@ concurrency:
 jobs:
   glibc_slot:
     # A draft carries no verdict; readiness re-triggers this workflow.
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft != true }}
+    if: ${{ !inputs.managed_bun_qualification && (github.event_name != 'pull_request' || github.event.pull_request.draft != true) }}
     runs-on: ubuntu-22.04
     # Same glibc 2.28 builder as the headless-server floor lane, so the slot loads on Debian 10.
     container: quay.io/pypa/manylinux_2_28_x86_64@sha256:407f771c51a2c3e83ebe5a7970b4289ead3a6db21d9b9c089168775cad11d328
@@ -95,7 +100,7 @@ jobs:
           if-no-files-found: error
 
   musl_slot:
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft != true }}
+    if: ${{ !inputs.managed_bun_qualification && (github.event_name != 'pull_request' || github.event.pull_request.draft != true) }}
     runs-on: ubuntu-22.04
     timeout-minutes: 25
     steps:
@@ -137,7 +142,7 @@ jobs:
   # The CentOS 7 cell lands on the glibc 2.17 compat slot, built exactly as the
   # headless-server compat lane builds it (see linux_glibc217_compat in node-server-tests.yml).
   glibc217_slot:
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft != true }}
+    if: ${{ !inputs.managed_bun_qualification && (github.event_name != 'pull_request' || github.event.pull_request.draft != true) }}
     runs-on: ubuntu-22.04
     timeout-minutes: 25
     env:
@@ -212,7 +217,7 @@ jobs:
   # as the runner user with PATH cut to the toolchain shims and /usr/bin:/bin, so Homebrew's node
   # and npm are unreachable; see ssh-hostile-host-local-sshd.ts for what SIP keeps in /usr/bin.
   macos_hosts:
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft != true }}
+    if: ${{ !inputs.managed_bun_qualification && (github.event_name != 'pull_request' || github.event.pull_request.draft != true) }}
     strategy:
       fail-fast: false
       matrix:
@@ -246,3 +251,114 @@ jobs:
           QUIRKY_RUN_SSH_HOSTILE_HOSTS: '1'
           QUIRKY_SSH_HOSTILE_HOST_CELLS: ${{ matrix.cell }}
         run: pnpm test:node src/main/ssh/hostile-host-test-support/ssh-hostile-hosts.docker.test.ts
+
+  macos_managed_bun_qualification:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.managed_bun_qualification }}
+    name: Managed Bun boundary (${{ matrix.target }}, ${{ matrix.client }} client)
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [darwin-arm64, darwin-x64]
+        client: [released, candidate]
+        include:
+          - target: darwin-arm64
+            os: macos-15
+            cell: macos-arm64-local-sshd
+          - target: darwin-x64
+            os: macos-15-intel
+            cell: macos-x64-local-sshd
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    env:
+      RELEASED_SHA: 88626574b768603edd0642c124d801e4ef3b7a7c
+      RELEASED_TAG: v2026.1210.5
+      RELEASED_ARM64_BUN_SHA256: 81b897e7ce6dfd50f1a1aa6a30f3948898534e9001b396b07444f4d6d94f887e
+      TARGET: ${{ matrix.target }}
+      QUIRKY_BACKGROUND_LAUNCH: '1'
+      QUIRKYD_OMIT_AGENT_BROWSER: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Keep the qualification driver before switching source revisions
+        run: cp src/main/ssh/hostile-host-test-support/ssh-managed-bun-qualification.docker.test.ts "$RUNNER_TEMP/"
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ matrix.client == 'released' && github.sha || env.RELEASED_SHA }}
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+      - uses: ./.github/actions/build-mobile-web-bundle
+      - name: Build the peer's pinned Node server template
+        run: |
+          set -euo pipefail
+          printf 'Peer artifact source: %s\n' "$(git rev-parse HEAD)"
+          pnpm build:quirkyd-prebuilds --slot="$TARGET"
+          node config/scripts/build-quirkyd-template.mjs --targets "$TARGET"
+          mv out/quirkyd-template "$RUNNER_TEMP/peer-node-template"
+      - name: Use the released arm64 standalone bytes
+        if: ${{ matrix.client == 'candidate' && matrix.target == 'darwin-arm64' }}
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/quirkyd-darwin-arm64.tar.gz"
+          curl --fail --silent --show-error --location --max-time 180 \
+            "https://github.com/zpyoung/quirky/releases/download/$RELEASED_TAG/quirkyd-darwin-arm64.tar.gz" \
+            -o "$archive"
+          printf '%s  %s\n' "$RELEASED_ARM64_BUN_SHA256" "$archive" | shasum -a 256 -c
+          mkdir "$RUNNER_TEMP/peer-standalone"
+          tar -xzf "$archive" -C "$RUNNER_TEMP/peer-standalone"
+          codesign --verify --strict "$RUNNER_TEMP/peer-standalone/quirkyd/quirkyd"
+      - name: Build the peer's standalone slot without release credentials
+        if: ${{ matrix.client == 'released' || matrix.target == 'darwin-x64' }}
+        uses: ./.github/actions/build-standalone-quirkyd
+      - name: Keep source-built standalone bytes
+        if: ${{ matrix.client == 'released' || matrix.target == 'darwin-x64' }}
+        run: |
+          mkdir "$RUNNER_TEMP/peer-standalone"
+          mv "out/quirkyd-standalone/$TARGET/quirkyd" "$RUNNER_TEMP/peer-standalone/quirkyd"
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ matrix.client == 'released' && env.RELEASED_SHA || github.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+      - uses: ./.github/actions/build-mobile-web-bundle
+        id: client-bundle
+      - name: Build the client's pinned Node baseline
+        run: |
+          set -euo pipefail
+          printf 'Managed client source: %s\n' "$(git rev-parse HEAD)"
+          pnpm build:quirkyd-prebuilds --slot="$TARGET"
+          node config/scripts/build-quirkyd-template.mjs --targets "$TARGET"
+      - name: Check candidate refusal and mixed-version Node replacement and rollback
+        env:
+          QUIRKY_MANAGED_BUN_QUALIFICATION: '1'
+          QUIRKY_SSH_HOSTILE_HOST_CELLS: ${{ matrix.cell }}
+        run: |
+          set -euo pipefail
+          export QUIRKY_QUALIFICATION_NODE_TEMPLATE="$RUNNER_TEMP/peer-node-template"
+          export QUIRKY_QUALIFICATION_STANDALONE="$RUNNER_TEMP/peer-standalone/quirkyd"
+          test_file=src/main/ssh/hostile-host-test-support/ssh-managed-bun-qualification.docker.test.ts
+          cp "$RUNNER_TEMP/${test_file##*/}" "$test_file"
+          pnpm test:node "$test_file"
+          {
+            echo 'Standalone Bun was refused before activation. This cell does not qualify Bun as the managed default.'
+            echo 'The pinned Node replacement and rollback completed through the loopback SSH installer.'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Check authenticated mobile endpoint advertisements and pairing provenance
+        if: ${{ !cancelled() && steps.client-bundle.outcome == 'success' && matrix.client == 'candidate' && matrix.target == 'darwin-arm64' }}
+        run: >-
+          pnpm test:node
+          src/main/ipc/mobile.test.ts
+          src/renderer/src/components/mobile/MobilePage.test.tsx
+          src/renderer/src/components/mobile/use-mobile-pairing-address-preference.test.tsx
+          src/renderer/src/components/settings/MobilePane.test.tsx
+          src/renderer/src/app-shell/app-command-tab-handlers.test.ts
+      - name: Check phone endpoint persistence and pinned-key redial
+        if: ${{ !cancelled() && steps.client-bundle.outcome == 'success' && matrix.client == 'candidate' && matrix.target == 'darwin-arm64' }}
+        working-directory: mobile
+        run: >-
+          pnpm test
+          src/transport/host-store.test.ts
+          src/transport/rpc-client-direct-e2ee-v2.test.ts
+          src/transport/pre-profile-pairing-coordinator.test.ts
