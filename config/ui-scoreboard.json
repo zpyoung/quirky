@@ -24,6 +24,13 @@
       "runId": 48858189528,
       "specs": ["tests/e2e/settings-stats-owner.spec.ts"],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "agent-cli-update-toast-retry",
+      "sourceSha": "ab0eddf8f9ece73173beaa9d2e1202c6e4ade7de",
+      "runId": 48865756752,
+      "specs": ["tests/e2e/agent-cli-update-toast-retry.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }
