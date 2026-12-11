@@ -73,7 +73,6 @@
 1 tests/e2e/restored-terminal-input-readiness.unit.test.ts
 5 tests/e2e/setup-guide-sidebar.spec.ts
 1 tests/e2e/source-control-create-pr-intent-switch.spec.ts
-2 tests/e2e/source-control-create-pr.spec.ts
 4 tests/e2e/ssh-quirkyd-auto-convert.spec.ts
 2 tests/e2e/ssh-quirkyd-browser-capabilities.spec.ts
 2 tests/e2e/ssh-quirkyd-browser-routing.spec.ts
