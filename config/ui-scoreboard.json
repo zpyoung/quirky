@@ -59,6 +59,13 @@
       "runId": 48879354834,
       "specs": ["tests/e2e/ask-card.spec.ts", "tests/e2e/coordinator-ask-routing.spec.ts"],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "needs-you-ask-origin-layout",
+      "sourceSha": "63fb7531fed920cf515b18015166df77f112983e",
+      "runId": 48882571002,
+      "specs": ["tests/e2e/ask-card.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }
