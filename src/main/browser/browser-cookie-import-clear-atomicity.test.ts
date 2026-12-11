@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { CookieClearIdentity } from './browser-cookie-import-clear'
 import type { ValidatedCookie } from './browser-cookie-validation'
+import { directCookieImportTestWrites } from './browser-cookie-import-test-store'
 
 vi.mock('electron', () => ({ dialog: {}, session: {} }))
 vi.mock('./browser-cookie-import-diagnostics', () => ({
@@ -42,7 +43,8 @@ function target() {
         throw new Error('The browser rejected the invalid cookie value')
       }
       jar.set(identity.name, identity.value)
-    })
+    }),
+    withImportRollback: directCookieImportTestWrites
   }
   return {
     jar,

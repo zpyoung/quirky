@@ -29,6 +29,8 @@ vi.mock('electron', () => ({
 // without that method throws a TypeError that writeImportedCookies CATCHES as a write rejection, so
 // the import would silently take the failure path and the ordering assertions would go vacuous.
 // Every test below therefore also asserts writeCookieIdentity was actually CALLED.
+import { directCookieImportTestWrites } from './browser-cookie-import-test-store'
+
 vi.mock('./browser-cookie-clear-store', () => ({
   openCookieClearStore: (targetSession: {
     cookies: {
@@ -41,6 +43,7 @@ vi.mock('./browser-cookie-clear-store', () => ({
     snapshotClearIdentities: snapshotClearIdentitiesMock,
     restoreClearIdentities: async () => undefined,
     writeCookieIdentity: writeCookieIdentityMock,
+    withImportRollback: directCookieImportTestWrites,
     dispose: () => undefined
   })
 }))

@@ -2,7 +2,8 @@ import type { Cookie } from 'electron'
 import type {
   CookieClearIdentity,
   CookieClearPartitionKey,
-  CookieImportWriteStore
+  CookieImportWriteStore,
+  CookieImportWriter
 } from './browser-cookie-import-clear'
 import type { SourcePartitionRead } from './browser-cookie-source-partition'
 import { CookieSessionUnavailable } from './browser-cookie-import-clear'
@@ -133,8 +134,15 @@ export function isExpiredImportRow(cookie: { expirationDate?: number }): boolean
   return cookie.expirationDate !== undefined && cookie.expirationDate <= Date.now() / 1_000
 }
 
+export function writeImportedCookiesAtomically(
+  store: Pick<CookieImportWriteStore, 'withImportRollback'>,
+  cookies: readonly SourceCookieToWrite[]
+): Promise<ImportWritePhase> {
+  return store.withImportRollback((writes) => writeImportedCookies(writes, cookies))
+}
+
 export async function writeImportedCookies(
-  store: Pick<CookieImportWriteStore, 'writeCookieIdentity' | 'writeVerifiedCookieBatch'>,
+  store: CookieImportWriter,
   cookies: readonly SourceCookieToWrite[]
 ): Promise<ImportWritePhase> {
   const phase = emptyImportWritePhase()

@@ -11,6 +11,7 @@ import {
 } from './browser-cookie-import-policy'
 import {
   acquireCookieMutationLock,
+  CookieImportRollbackError,
   type CookieClearStore,
   type CookieImportWriteStore
 } from './browser-cookie-import-clear'
@@ -22,7 +23,7 @@ import {
 import {
   emptyImportWritePhase,
   planImportWrites,
-  writeImportedCookies,
+  writeImportedCookiesAtomically,
   type ImportWritePhase
 } from './browser-cookie-import-write'
 import { readFile } from 'node:fs/promises'
@@ -118,10 +119,16 @@ export async function importValidatedCookies(
       if (!canProtectBrowserData()) {
         return { ok: false, reason: BROWSER_IMPORT_ENCRYPTION_UNAVAILABLE }
       }
-      phase = await writeImportedCookies(cookieClearStore, plan.writes)
+      phase = await writeImportedCookiesAtomically(cookieClearStore, plan.writes)
       skipped += phase.writeRejected + phase.expired + phase.limited
-    } catch {
-      return { ok: false, reason: 'Could not write cookies into this profile.' }
+    } catch (error) {
+      return {
+        ok: false,
+        reason:
+          error instanceof CookieImportRollbackError
+            ? 'Could not finish or roll back this cookie import. Some changes may remain.'
+            : 'Could not write cookies into this profile.'
+      }
     } finally {
       try {
         cookieClearStore.dispose()

@@ -44,6 +44,10 @@ export async function releaseBrowserRoutePartitionStorage(
     try {
       // Why: clear through Chromium first so a warm session cannot rewrite the directory.
       await dependencies.clearPartitionStorage(partition)
+      if (dependencies.isPartitionLive(partition)) {
+        livePartitions.push(partition)
+        continue
+      }
       await dependencies.removePartitionDirectory(partitionDirectory(dependencies, partition))
       clearedPartitions.push(partition)
     } catch (error) {

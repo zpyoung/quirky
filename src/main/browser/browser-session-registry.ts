@@ -331,7 +331,7 @@ class BrowserSessionRegistry {
       } catch {
         console.warn('[proxy] Failed to release proxy from browser partition', profile.partition)
       }
-      await sess.clearStorageData()
+      await withCookieMutationLock(sess, () => sess.clearStorageData())
       await sess.clearCache()
     } catch {
       // Why: cleanup is best-effort — the profile is already out of the registry, so will-attach-webview blocks it regardless.

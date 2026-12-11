@@ -31,6 +31,8 @@ vi.mock('electron', () => ({
   dialog: { showOpenDialog: vi.fn() },
   session: { fromPartition: sessionFromPartitionMock }
 }))
+import { directCookieImportTestWrites } from './browser-cookie-import-test-store'
+
 vi.mock('./browser-cookie-clear-store', () => ({
   openCookieClearStore: (targetSession: {
     cookies: {
@@ -45,6 +47,7 @@ vi.mock('./browser-cookie-clear-store', () => ({
     // a missing method cannot silently reroute every write down the rejected-cookie path.
     writeCookieIdentity: (identity: Record<string, unknown>) =>
       targetSession.cookies.set!(identity),
+    withImportRollback: directCookieImportTestWrites,
     snapshotClearIdentities: async (
       items: {
         cookie: {

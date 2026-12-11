@@ -33,6 +33,8 @@ vi.mock('electron', () => ({
   dialog: { showOpenDialog: vi.fn() },
   session: { fromPartition: sessionFromPartitionMock }
 }))
+import { directCookieImportTestWrites } from './browser-cookie-import-test-store'
+
 // Why: snapshot/restore are spies, not no-ops, so a rollback that never ran cannot pass as one.
 vi.mock('./browser-cookie-clear-store', () => ({
   openCookieClearStore: (targetSession: {
@@ -48,6 +50,7 @@ vi.mock('./browser-cookie-clear-store', () => ({
     // a missing method cannot silently reroute every write down the rejected-cookie path.
     writeCookieIdentity: (identity: Record<string, unknown>) =>
       targetSession.cookies.set!(identity),
+    withImportRollback: directCookieImportTestWrites,
     snapshotClearIdentities: snapshotClearIdentitiesMock,
     restoreClearIdentities: restoreClearIdentitiesMock,
     dispose: disposeClearStoreMock

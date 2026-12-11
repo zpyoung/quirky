@@ -42,6 +42,8 @@ vi.mock('electron', () => ({
   dialog: { showOpenDialog: dialogShowOpenDialogMock },
   session: { fromPartition: sessionFromPartitionMock }
 }))
+import { directCookieImportTestWrites } from './browser-cookie-import-test-store'
+
 vi.mock('./browser-cookie-clear-store', () => ({
   openCookieClearStore: (targetSession: {
     cookies: {
@@ -58,6 +60,7 @@ vi.mock('./browser-cookie-clear-store', () => ({
     // missing this method throws a TypeError the per-cookie catch swallows, routing every write
     // down the rejected path while the suite still looks green.
     writeCookieIdentity: writeCookieIdentityMock,
+    withImportRollback: directCookieImportTestWrites,
     dispose: () => undefined
   })
 }))

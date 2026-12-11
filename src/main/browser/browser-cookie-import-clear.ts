@@ -28,6 +28,8 @@ export type CookieClearIdentity = {
   sameSite: Cookie['sameSite']
   expirationDate?: number
   partitionKey?: CookieClearPartitionKey
+  sourceScheme?: 'Unset' | 'NonSecure' | 'Secure'
+  sourcePort?: number
 }
 
 export type CookieClearStore = Pick<Cookies, 'get' | 'remove'> & {
@@ -40,14 +42,20 @@ export type CookieClearStore = Pick<Cookies, 'get' | 'remove'> & {
 // Why (STA-4300): the import writes go through this store, and 'set' stays out of it for the same
 // reason it stays out of the clear path — cookies.set() drops partitionKey silently, so a CHIPS
 // cookie imported through it is downgraded on the success path with nothing to report it.
-export type CookieImportWriteStore = Pick<Cookies, 'get' | 'remove'> & {
+export type CookieImportWriter = {
   writeCookieIdentity(identity: CookieClearIdentity): Promise<void>
   writeVerifiedCookieBatch?(
     identities: readonly CookieClearIdentity[]
   ): Promise<ReadonlySet<number>>
 }
 
+export type CookieImportWriteStore = Pick<Cookies, 'get' | 'remove'> &
+  CookieImportWriter & {
+    withImportRollback<T>(run: (writes: CookieImportWriter) => Promise<T>): Promise<T>
+  }
+
 export class CookieSessionUnavailable extends Error {}
+export class CookieImportRollbackError extends AggregateError {}
 
 // Why (STA-4061): 'set' stays out so the lossy partition-dropping reconstruction cannot return.
 // Why (STA-4797): 'clearData' stays out for the same structural reason. It can only express

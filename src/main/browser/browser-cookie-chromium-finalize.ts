@@ -5,7 +5,10 @@ import type {
 import { browserSessionRegistry } from './browser-session-registry'
 import { summarizePartitionSkips } from './browser-cookie-partition-summary'
 import { openCookieClearStore } from './browser-cookie-clear-store'
-import { writeImportedCookies, type SourceCookieToWrite } from './browser-cookie-import-write'
+import {
+  writeImportedCookiesAtomically,
+  type SourceCookieToWrite
+} from './browser-cookie-import-write'
 import { deriveUrl } from './browser-cookie-validation'
 import { diag } from './browser-cookie-import-diagnostics'
 import type { ChromiumImportContext } from './browser-cookie-chromium-types'
@@ -50,7 +53,7 @@ export async function finalizeChromiumCookieImport(
       writable.push({ ...cookie, url })
     }
     // Rejections leave other coordinates available for the remaining live writes.
-    const phase = await writeImportedCookies(cookieClearStore, writable)
+    const phase = await writeImportedCookiesAtomically(cookieClearStore, writable)
     context.memoryLoaded = phase.importedCount
     context.domainSet = phase.domains
     context.memoryFailed += phase.writeRejected

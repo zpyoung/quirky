@@ -44,7 +44,11 @@ vi.mock('./electron-debugger-lease', () => ({
 }))
 
 import { withCookieMutationLock } from './browser-cookie-import-clear'
-import { writeImportedCookies, type SourceCookieToWrite } from './browser-cookie-import-write'
+import {
+  writeImportedCookies,
+  writeImportedCookiesAtomically,
+  type SourceCookieToWrite
+} from './browser-cookie-import-write'
 import { openCookieClearStore } from './browser-cookie-clear-store'
 
 function targetSession(): Session {
@@ -113,6 +117,71 @@ describe('cookie clear debugger lifecycle', () => {
     await Promise.resolve()
     expect(lease.release).not.toHaveBeenCalled()
     expect(electron.windows[0].webContents.debugger.sendCommand).not.toHaveBeenCalled()
+  })
+
+  it('rolls back only touched cookie coordinates after a native batch loses its target', async () => {
+    const store = openCookieClearStore(targetSession())
+    const row: SourceCookieToWrite = {
+      url: 'https://app.example/',
+      domain: 'app.example',
+      name: 'sid',
+      value: 'new',
+      path: '/',
+      secure: true,
+      httpOnly: false,
+      sameSite: 'lax',
+      expirationDate: undefined,
+      partition: { status: 'unpartitioned' }
+    }
+    const native = {
+      ...row,
+      session: true,
+      sameSite: 'Lax',
+      sourceScheme: 'Secure',
+      sourcePort: 443
+    }
+    const before = [
+      { ...native, value: 'working' },
+      {
+        ...native,
+        value: 'partition-cookie',
+        partitionKey: { topLevelSite: 'https://top.example', hasCrossSiteAncestor: true }
+      }
+    ]
+    const after = [native, before[1], { ...native, name: 'new-cookie' }]
+    try {
+      const imported = expect(
+        writeImportedCookiesAtomically(store, [row, { ...row, name: 'new-cookie' }])
+      ).rejects.toThrow('Cookie debugger disconnected')
+      const first = electron.windows[0]
+      first.webContents.debugger.sendCommand
+        .mockResolvedValueOnce({ cookies: before })
+        .mockRejectedValueOnce(new Error('target closed'))
+      first.resolveLoad()
+      await vi.advanceTimersByTimeAsync(0)
+
+      const recovery = electron.windows[1]
+      const commands = recovery.webContents.debugger.sendCommand
+      commands.mockResolvedValueOnce({ cookies: after }).mockResolvedValue({ success: true })
+      recovery.resolveLoad()
+      await imported
+      expect(commands.mock.calls).toHaveLength(3)
+      expect(commands.mock.calls[1]).toEqual([
+        'Network.setCookie',
+        expect.objectContaining({ name: 'sid', value: 'working', sourcePort: 443 })
+      ])
+      expect(commands.mock.calls[2]).toEqual([
+        'Network.setCookie',
+        expect.objectContaining({ name: 'new-cookie', expires: 0, sourcePort: 443 })
+      ])
+      expect([commands.mock.calls[1][1], commands.mock.calls[2][1]]).toEqual([
+        expect.not.objectContaining({ partitionKey: expect.anything() }),
+        expect.not.objectContaining({ partitionKey: expect.anything() })
+      ])
+      expect(recovery.destroy).toHaveBeenCalledOnce()
+    } finally {
+      store.dispose()
+    }
   })
 
   it('retires a hung command before releasing the lock, fails remaining rows immediately, then admits a second import', async () => {

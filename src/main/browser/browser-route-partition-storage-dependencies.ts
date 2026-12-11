@@ -1,5 +1,6 @@
 import { session } from 'electron'
 import { rm } from 'node:fs/promises'
+import { withCookieMutationLock } from './browser-cookie-import-clear'
 import {
   releaseBrowserRoutePartitionStorage,
   type BrowserRoutePartitionStorageDependencies
@@ -20,10 +21,15 @@ export function browserRoutePartitionStorageDependencies(
     isPartitionLive,
     clearPartitionStorage: async (partition) => {
       const partitionSession = session.fromPartition(partition)
-      await partitionSession.clearStorageData()
-      await partitionSession.clearCache()
-      await forgetBrowserSessionCookies(partition)
-      browserSessionRegistry.clearRoutePartitionPolicies(partition)
+      await withCookieMutationLock(partitionSession, async () => {
+        if (isPartitionLive(partition)) {
+          return
+        }
+        await partitionSession.clearStorageData()
+        await partitionSession.clearCache()
+        await forgetBrowserSessionCookies(partition)
+        browserSessionRegistry.clearRoutePartitionPolicies(partition)
+      })
     },
     // Why: force ignores an already-absent directory, keeping the sweep idempotent.
     removePartitionDirectory: (directory) => rm(directory, { recursive: true, force: true })

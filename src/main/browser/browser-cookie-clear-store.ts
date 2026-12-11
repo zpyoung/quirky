@@ -8,8 +8,10 @@ import type {
   CookieClearIdentity,
   CookieClearPartitionKey,
   CookieClearStore,
-  CookieImportWriteStore
+  CookieImportWriteStore,
+  CookieImportWriter
 } from './browser-cookie-import-clear'
+import { CookieImportRollbackError, CookieSessionUnavailable } from './browser-cookie-import-clear'
 import { restoreEveryCookieIdentity } from './browser-cookie-identity-restore'
 import { normalizeCookiePartitionSite } from './browser-cookie-source-partition'
 import {
@@ -95,6 +97,8 @@ function identityFromCdpCookie(url: string, cdpCookie: CdpCookie): CookieClearId
     secure: cdpCookie.secure,
     httpOnly: cdpCookie.httpOnly,
     sameSite: electronSameSite(cdpCookie.sameSite),
+    ...(cdpCookie.sourceScheme === undefined ? {} : { sourceScheme: cdpCookie.sourceScheme }),
+    ...(cdpCookie.sourcePort === undefined ? {} : { sourcePort: cdpCookie.sourcePort }),
     ...(cdpCookie.session === true || cdpCookie.expires == null
       ? {}
       : { expirationDate: cdpCookie.expires }),
@@ -151,8 +155,10 @@ export function cdpSetCookieParamsFromIdentity(
     secure: identity.secure,
     httpOnly: identity.httpOnly,
     ...(sameSite ? { sameSite } : {}),
-    ...(identity.expirationDate ? { expires: identity.expirationDate } : {}),
-    ...(identity.partitionKey ? { partitionKey: identity.partitionKey } : {})
+    ...(identity.expirationDate === undefined ? {} : { expires: identity.expirationDate }),
+    ...(identity.partitionKey ? { partitionKey: identity.partitionKey } : {}),
+    ...(identity.sourceScheme === undefined ? {} : { sourceScheme: identity.sourceScheme }),
+    ...(identity.sourcePort === undefined ? {} : { sourcePort: identity.sourcePort })
   }
 }
 
@@ -296,6 +302,122 @@ export async function readSessionCookieIdentities(
   }
 }
 
+async function readCookieJournal(
+  cookieDebugger: CookieClearDebugger
+): Promise<Map<string, CookieClearIdentity>> {
+  const result = await cookieDebugger.sendCommand('Network.getAllCookies')
+  if (
+    typeof result !== 'object' ||
+    !result ||
+    !('cookies' in result) ||
+    !Array.isArray(result.cookies)
+  ) {
+    throw new Error('Could not read the browser cookie journal')
+  }
+  const journal = new Map<string, CookieClearIdentity>()
+  for (const cookie of cdpCookiesFromCommand(result)) {
+    const host = normalizeCookieDomain(cookie.domain ?? '')
+    const secureSource = cookie.sourceScheme === 'Secure' || (!cookie.sourceScheme && cookie.secure)
+    const url = host && URL.parse(`${secureSource ? 'https' : 'http'}://${host}/`)
+    if (!url || cookie.partitionKeyOpaque) {
+      continue
+    }
+    if (cookie.sourcePort && cookie.sourcePort > 0) {
+      url.port = String(cookie.sourcePort)
+    }
+    const identity = identityFromCdpCookie(url.href, cookie)
+    journal.set(importCoordinate(identity), identity)
+  }
+  return journal
+}
+
+function importCoordinate(identity: CookieClearIdentity): string {
+  const url = new URL(identity.url)
+  const secureSource = url.protocol === 'https:'
+  return JSON.stringify([
+    cookieScopeKey(identity.name, identity.domain, identity.path, identity.hostOnly === true),
+    identity.partitionKey?.topLevelSite,
+    identity.partitionKey?.hasCrossSiteAncestor,
+    identity.sourceScheme ?? (secureSource ? 'Secure' : 'NonSecure'),
+    identity.sourcePort ?? Number(url.port || (secureSource ? 443 : 80))
+  ])
+}
+
+function matchesImportValue(live: CookieClearIdentity, attempted: CookieClearIdentity): boolean {
+  return (
+    live.value === attempted.value &&
+    live.secure === attempted.secure &&
+    live.httpOnly === attempted.httpOnly &&
+    live.sameSite === attempted.sameSite
+  )
+}
+
+async function withCookieImportRollback<T>(
+  targetSession: Session,
+  active: () => Promise<CookieClearDebugger>,
+  run: (writes: CookieImportWriter) => Promise<T>
+): Promise<T> {
+  let before: Map<string, CookieClearIdentity> | undefined
+  const attempted = new Map<string, CookieClearIdentity[]>()
+  const record = async (identities: readonly CookieClearIdentity[]) => {
+    const debug = await active()
+    if (!before) {
+      try {
+        before = await readCookieJournal(debug)
+      } catch {
+        throw new CookieSessionUnavailable('Could not snapshot cookies before the import')
+      }
+    }
+    for (const identity of identities) {
+      const key = importCoordinate(identity)
+      const writes = attempted.get(key)
+      if (writes) {
+        writes.push(identity)
+      } else {
+        attempted.set(key, [identity])
+      }
+    }
+    return debug
+  }
+
+  try {
+    return await run({
+      writeCookieIdentity: async (identity) =>
+        writeIdentityWithCdp(await record([identity]), identity, 'import'),
+      writeVerifiedCookieBatch: async (identities) =>
+        writeVerifiedCookieBatch(await record(identities), identities)
+    })
+  } catch (error) {
+    if (!before || !attempted.size) {
+      throw error
+    }
+    // A timed-out write may retire the first CDP target. Recover on a fresh target in the same jar.
+    const recovery = openCookieDebuggerSession(targetSession)
+    try {
+      const debug = (await recovery.attach()).debugger
+      const live = await readCookieJournal(debug)
+      const restore: CookieClearIdentity[] = []
+      for (const [key, writes] of attempted) {
+        const current = live.get(key)
+        if (current && writes.some((identity) => matchesImportValue(current, identity))) {
+          restore.push(before.get(key) ?? { ...current, expirationDate: 0 })
+        }
+      }
+      await restoreEveryCookieIdentity(restore, (identity) =>
+        writeIdentityWithCdp(debug, identity, 'roll back imported')
+      )
+    } catch (rollbackError) {
+      throw new CookieImportRollbackError(
+        [error, rollbackError],
+        'Could not roll back failed cookie import'
+      )
+    } finally {
+      recovery.dispose()
+    }
+    throw error
+  }
+}
+
 export function openCookieClearStore(
   targetSession: Session
 ): CookieClearStore & CookieImportWriteStore & { dispose: () => void } {
@@ -315,6 +437,8 @@ export function openCookieClearStore(
       writeIdentityWithCdp((await attach()).debugger, identity, 'import'),
     writeVerifiedCookieBatch: async (identities) =>
       writeVerifiedCookieBatch((await attach()).debugger, identities),
+    withImportRollback: (run) =>
+      withCookieImportRollback(targetSession, async () => (await attach()).debugger, run),
     dispose
   }
 }

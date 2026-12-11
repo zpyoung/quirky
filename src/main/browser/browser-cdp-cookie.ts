@@ -15,6 +15,8 @@ export type CdpCookie = {
   sameSite?: string
   partitionKey?: CdpCookiePartitionKey | null
   partitionKeyOpaque?: boolean
+  sourceScheme?: 'Unset' | 'NonSecure' | 'Secure'
+  sourcePort?: number
 }
 
 export function cdpCookiesFromCommand(value: unknown): CdpCookie[] {
