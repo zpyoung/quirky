@@ -82,12 +82,12 @@ export function useTerminalCreateActions(controller: TerminalColdActivationContr
           launchSource: 'shortcut'
         }).then((outcome) => {
           if (outcome.kind === 'refused') {
-            toast.error(chatLaunchRefusalText(outcome.reason))
+            toast.error(outcome.detail ?? chatLaunchRefusalText(outcome.reason))
           }
         })
         return
       }
-      const result = launchAgentInNewTab({
+      launchAgentInNewTab({
         requestId: newAgentLaunchRequestId(),
         focusIntent,
         requestedSurface: 'terminal',
@@ -96,15 +96,6 @@ export function useTerminalCreateActions(controller: TerminalColdActivationContr
         groupId,
         launchSource: 'shortcut'
       })
-      if (!result) {
-        toast.error(
-          translate(
-            'auto.components.Terminal.e57db40c11',
-            'Could not build launch command for {{value0}}.',
-            { value0: agent }
-          )
-        )
-      }
     },
     [activeWorktreeId]
   )

@@ -1,5 +1,5 @@
 import {
-  peekAgentLaunchExecutionContext,
+  resolveAgentLaunchExecutionContext,
   type AgentLaunchExecutionContext
 } from '@/lib/launch-agent-execution-context'
 import { planLaunchAgentStartupPrompt } from '@/lib/launch-agent-startup-prompt-plan'
@@ -49,11 +49,12 @@ export function canLaunchAgentInNewTab(
   store: AppStoreState,
   args: { agent: TuiAgent; worktreeId: string }
 ): boolean {
-  const peek = peekAgentLaunchExecutionContext(store, { worktreeId: args.worktreeId })
-  if (peek.kind === 'withheld') {
+  const executionContext = resolveAgentLaunchExecutionContext(store, {
+    worktreeId: args.worktreeId
+  })
+  if (!executionContext) {
     return false
   }
-  const executionContext = peek.context
   const { startupPlan } = planLaunchAgentStartupPrompt({
     base: buildAgentLaunchStartupBase(store, { agent: args.agent, executionContext }),
     prompt: '',

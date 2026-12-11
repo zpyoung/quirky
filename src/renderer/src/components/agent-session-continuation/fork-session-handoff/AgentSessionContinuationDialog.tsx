@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import { Loader2, MessageSquarePlus } from 'lucide-react'
 import { closeUnfocusedMonacoFindOrPreventDialogDismiss } from '@/components/editor/monaco-find-widget'
 import { Button } from '@/components/ui/button'
@@ -38,17 +38,31 @@ export function AgentSessionContinuationDialog({
 }: AgentSessionContinuationDialogProps): React.JSX.Element {
   const state = useHandoffDialogState({ open, request })
   const contentRef = useRef<HTMLDivElement>(null)
+  const pendingLaunch = useRef<AbortController | null>(null)
   const forkSource = (request as ForkSessionHandoffRequest | null)?.forkSource
+  useEffect(
+    () => () => {
+      pendingLaunch.current?.abort()
+      pendingLaunch.current = null
+    },
+    [open, request]
+  )
 
   const dismiss = (): void => {
-    if (state.starting) {
-      return
-    }
+    pendingLaunch.current?.abort()
+    pendingLaunch.current = null
     state.dismiss()
     onOpenChange(false)
   }
   const start = async (): Promise<void> => {
-    if (await state.start()) {
+    const attempt = new AbortController()
+    pendingLaunch.current = attempt
+    const accepted = await state.start(attempt.signal)
+    if (pendingLaunch.current !== attempt) {
+      return
+    }
+    pendingLaunch.current = null
+    if (accepted) {
       onOpenChange(false)
       onStarted?.()
     }
@@ -191,7 +205,7 @@ export function AgentSessionContinuationDialog({
           />
         </div>
         <DialogFooter className="shrink-0 px-4 py-3">
-          <Button type="button" variant="ghost" disabled={state.starting} onClick={dismiss}>
+          <Button type="button" variant="ghost" onClick={dismiss}>
             {translate('components.native-chat.question.cancel', 'Cancel')}
           </Button>
           <Button

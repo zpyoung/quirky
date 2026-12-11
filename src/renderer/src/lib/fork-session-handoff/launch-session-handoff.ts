@@ -11,6 +11,7 @@ import type { LaunchSource } from '../../../../shared/agent-kind'
 import { TUI_AGENT_CONFIG, type TuiAgentConfig } from '../../../../shared/tui-agent-config'
 import { isTuiAgentEnabled } from '../../../../shared/tui-agent-selection'
 import type { TuiAgent } from '../../../../shared/tui-agent'
+import { agentLaunchWaitingText } from '@/lib/agent-launch-refusal'
 import { parsePaneKey } from '../../../../shared/stable-pane-id'
 import type {
   ForkHandoffRelationship,
@@ -36,6 +37,7 @@ export type LaunchForkSessionHandoffArgs = {
   target: HandoffTargetResolution
   groupId: string | null
   launchSource: LaunchSource
+  signal?: AbortSignal
   lineage: {
     relationship: ForkHandoffRelationship
     parent: LineageEndpointIdentity
@@ -48,7 +50,7 @@ export type LaunchForkSessionHandoffResult =
       tabId: string | null
       deliveryOutcome: Promise<HandoffDeliveryOutcome>
     }
-  | { ok: false; reason: 'agent-unavailable' | 'launch-failed' }
+  | { ok: false; reason: 'agent-unavailable' | 'launch-failed'; detail?: string }
 
 type StoreState = ReturnType<typeof useAppStore.getState>
 type AgentTrustPreset = NonNullable<TuiAgentConfig['preflightTrust']>
@@ -196,11 +198,18 @@ export async function launchForkSessionHandoff(
     return { ok: false, reason: 'agent-unavailable' }
   }
 
+  if (args.signal?.aborted) {
+    return { ok: false, reason: 'launch-failed' }
+  }
   await preflightTrust(args, dependencies)
+  if (args.signal?.aborted) {
+    return { ok: false, reason: 'launch-failed' }
+  }
 
   let callbackReportedDelivered = false
   const launchedAtMs = dependencies.now()
   let launchResult: LaunchAgentInNewTabResult
+  let detail: string | undefined
   try {
     launchResult = dependencies.launchAgent({
       requestId: newAgentLaunchRequestId(),
@@ -212,6 +221,9 @@ export async function launchForkSessionHandoff(
       promptDelivery: 'submit-after-ready',
       initialCwd: args.target.initialCwd,
       launchSource: args.launchSource,
+      onLaunchRefused: (refusal) => {
+        detail = refusal.kind === 'blocked' ? refusal.reason : agentLaunchWaitingText()
+      },
       onPromptDelivered: () => {
         callbackReportedDelivered = true
       }
@@ -220,7 +232,7 @@ export async function launchForkSessionHandoff(
     return { ok: false, reason: 'launch-failed' }
   }
   if (!launchResult) {
-    return { ok: false, reason: 'launch-failed' }
+    return { ok: false, reason: 'launch-failed', ...(detail ? { detail } : {}) }
   }
 
   // Why: v1.4.206 replaced the result's `tabId: string | null` with a surface union, where

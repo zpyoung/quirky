@@ -209,7 +209,7 @@ function launchAgentTab(actionId: KeybindingActionId, agent: string): TabCommand
               launchSource: 'shortcut'
             }).then((outcome) => {
               if (outcome.kind === 'refused') {
-                toast.error(chatLaunchRefusalText(outcome.reason))
+                toast.error(outcome.detail ?? chatLaunchRefusalText(outcome.reason))
               }
             })
             return true

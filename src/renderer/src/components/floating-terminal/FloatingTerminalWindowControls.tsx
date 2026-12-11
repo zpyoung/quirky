@@ -72,7 +72,7 @@ export function FloatingTerminalWindowControls({
         launchSource: 'shortcut'
       }).then((outcome) => {
         if (outcome.kind === 'refused') {
-          toast.error(chatLaunchRefusalText(outcome.reason))
+          toast.error(outcome.detail ?? chatLaunchRefusalText(outcome.reason))
         }
       })
     },
@@ -96,13 +96,6 @@ export function FloatingTerminalWindowControls({
         activate: false
       })
       if (!result) {
-        toast.error(
-          translate(
-            'auto.components.floating.terminal.FloatingTerminalWindowControls.82da3701e7',
-            'Could not build launch command for {{value0}}.',
-            { value0: getAgentCatalog().find(({ id }) => id === agent)?.label ?? agent }
-          )
-        )
         return
       }
       if (result.surface.kind !== 'local-terminal') {

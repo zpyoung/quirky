@@ -2,6 +2,7 @@
 // keep both files within the lines budget.
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { toast } from 'sonner'
 
 const mockCreateTab = vi.fn()
 /** Startup commands published with the created tabs, in creation order. */
@@ -176,5 +177,25 @@ describe('launchAgentInNewTab execution host resolution', () => {
     await launchOnLinux()
 
     expect(queuedCommand()).toBe("quirky claude-teams '--dangerously-skip-permissions'")
+  })
+
+  it('waits quietly for an in-progress SSH connection and names the action when it is not connected', async () => {
+    store.repos = [{ id: 'repo-1', connectionId: 'pending-mac', path: '/srv/repo' }]
+    store.worktreesByRepo = { 'repo-1': [worktreeOn('ssh:pending-mac', '/srv/repo/worktree')] }
+    try {
+      store.sshConnectionStates.set('pending-mac', { status: 'connecting' })
+      await launchOnLinux()
+      expect(mockCreateTab).not.toHaveBeenCalled()
+      expect(toast.error).not.toHaveBeenCalled()
+
+      store.sshConnectionStates.set('pending-mac', { status: 'disconnected' })
+      await launchOnLinux()
+      expect(mockCreateTab).not.toHaveBeenCalled()
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('Claude'), {
+        description: expect.stringContaining('Connect to it and try again')
+      })
+    } finally {
+      store.sshConnectionStates.delete('pending-mac')
+    }
   })
 })

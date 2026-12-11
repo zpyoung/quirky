@@ -18,6 +18,7 @@ type LaunchAgentSessionContinuationArgs = {
   groupId?: string | null
   initialCwd?: string | null
   launchSource: LaunchSource
+  signal?: AbortSignal
 }
 
 export async function detectAgentSessionContinuationAgents(
@@ -26,7 +27,11 @@ export async function detectAgentSessionContinuationAgents(
   return ensureDetectedAgentsForWorktree(useAppStore.getState(), worktreeId)
 }
 
-async function ensureAgentAvailable(agent: TuiAgent, worktreeId: string): Promise<boolean> {
+async function ensureAgentAvailable(
+  agent: TuiAgent,
+  worktreeId: string,
+  signal?: AbortSignal
+): Promise<boolean> {
   const state = useAppStore.getState()
   const label = getAgentLabel(agent)
   if (!isTuiAgentEnabled(agent, state.settings?.disabledTuiAgents)) {
@@ -46,6 +51,9 @@ async function ensureAgentAvailable(agent: TuiAgent, worktreeId: string): Promis
   } catch (error) {
     console.error('Agent detection failed for session continuation', error)
     detectedAgents = []
+  }
+  if (signal?.aborted) {
+    return false
   }
   if (detectedAgents.includes(agent)) {
     return true
@@ -68,9 +76,14 @@ export async function launchAgentSessionContinuation({
   groupId,
   initialCwd,
   launchSource,
-  launchOverrides
+  launchOverrides,
+  signal
 }: LaunchAgentSessionContinuationArgs): Promise<boolean> {
-  if (!(await ensureAgentAvailable(agent, worktreeId))) {
+  if (
+    signal?.aborted ||
+    !(await ensureAgentAvailable(agent, worktreeId, signal)) ||
+    signal?.aborted
+  ) {
     return false
   }
 
@@ -107,7 +120,6 @@ export async function launchAgentSessionContinuation({
     }
   })
   if (!result) {
-    notifyLaunchFailed(label)
     return false
   }
 
@@ -124,16 +136,6 @@ export async function launchAgentSessionContinuation({
       })
   }
   return true
-}
-
-function notifyLaunchFailed(agentLabel: string): void {
-  toast.error(
-    translate(
-      'components.agentSessionContinuation.launchFailed',
-      'Could not start a new {{agent}} session.',
-      { agent: agentLabel }
-    )
-  )
 }
 
 function notifyDeliveryFailed(agentLabel: string, prompt: string): void {

@@ -11,6 +11,7 @@ import {
 import { focusTerminalTabSurface } from '@/lib/focus-terminal-tab-surface'
 import { findGithubPrWorkspaceAttachment } from '@/lib/github-work-item-workspace-attachment'
 import { launchAgentInNewTab } from '@/lib/launch-agent-in-new-tab'
+import { notifyAgentLaunchRefusal } from '@/lib/agent-launch-refusal'
 import { resolveSourceControlWorkspaceTerminalArgs } from '@/lib/source-control-terminal-launch'
 import { newAgentLaunchRequestId } from '@/lib/agent-launch-request-id'
 import { launchWorkItemDirect } from '@/lib/launch-work-item-direct'
@@ -19,7 +20,7 @@ import {
   pickSourceControlLaunchAgent,
   readSourceControlLaunchRecipeAgentId
 } from '../../../shared/source-control-launch-agent-selection'
-import { resolveRepoWorktreeLaunchPlatform } from '@/lib/execution-host-facts'
+import { peekAgentLaunchExecutionContext } from '@/lib/launch-agent-execution-context'
 import { activateAndRevealWorktree } from '@/lib/worktree-activation'
 import { useAppStore } from '@/store'
 import { resolveSourceControlActionRecipe } from '../../../shared/source-control-ai'
@@ -216,29 +217,22 @@ export async function startFixChecksAgent(args: StartFixChecksAgentArgs): Promis
 
     // Why: the agent runs on the workspace's execution host, so its OS decides quoting (#27971).
     const latestStore = useAppStore.getState()
-    const targetRepo =
-      latestStore.repos.find((candidate) => candidate.id === targetWorktree.repoId) ?? repo
-    const launchPlatform = targetRepo
-      ? resolveRepoWorktreeLaunchPlatform(latestStore, targetRepo, targetWorktree)
-      : undefined
-    if (!launchPlatform) {
-      toast.error(
-        translate(
-          'auto.lib.fix.checks.agent.launch.822bf52295',
-          'Unable to resolve the workspace launch platform.'
-        )
-      )
+    const readiness = peekAgentLaunchExecutionContext(latestStore, { worktreeId: targetWorktreeId })
+    if (readiness.kind === 'withheld') {
+      if (!readiness.waiting) {
+        notifyAgentLaunchRefusal(agent, { kind: 'blocked', reason: readiness.reason })
+      }
       return false
     }
+    const launchPlatform = readiness.context.resolvedLaunchPlatform
     const agentArgsPlan = planAgentCliArgsSuffix(
       recipe.agentArgs,
       launchPlatform === 'win32' ? 'powershell' : 'posix'
     )
     if (!agentArgsPlan.ok) {
-      toast.error(agentArgsPlan.error)
+      notifyAgentLaunchRefusal(agent, { kind: 'blocked', reason: agentArgsPlan.error })
       return false
     }
-    let revealFailed = false
     const terminalArgs = await resolveSourceControlWorkspaceTerminalArgs({
       state: latestStore,
       worktreeId: targetWorktreeId,
@@ -260,20 +254,9 @@ export async function startFixChecksAgent(args: StartFixChecksAgentArgs): Promis
       promptDelivery: 'submit-after-ready',
       launchPlatform,
       launchSource: args.launchSource,
-      beforeSurfaceOpen: () => {
-        revealFailed = !revealTargetWorkspace()
-        return !revealFailed
-      }
+      beforeSurfaceOpen: revealTargetWorkspace
     })
     if (!result) {
-      if (!revealFailed) {
-        toast.error(
-          translate(
-            'auto.lib.fix.checks.agent.launch.fb6c294e85',
-            'Could not build the agent launch command.'
-          )
-        )
-      }
       return false
     }
     if (result.surface.kind === 'local-terminal') {

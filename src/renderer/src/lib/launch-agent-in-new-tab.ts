@@ -24,7 +24,7 @@ import {
 } from '../../../shared/fork-automation-launch-settings/agent-launch-overrides'
 import type { TuiAgent } from '../../../shared/tui-agent'
 import type { LaunchSource } from '../../../shared/agent-kind'
-import { resolveAgentLaunchExecutionContext } from '@/lib/launch-agent-execution-context'
+import { peekAgentLaunchExecutionContext } from '@/lib/launch-agent-execution-context'
 import { buildAgentLaunchStartupBase } from '@/lib/launch-agent-in-new-tab-check'
 import { launchStructuredAgentFromNewTab } from '@/lib/launch-agent-in-new-tab-structured-route'
 import type { StructuredAgentLaunchSettlement } from '@/lib/structured-agent-launch-settlement'
@@ -33,6 +33,9 @@ import { workspaceKindForWorktreeId } from '@/lib/agent-launch-route-input'
 import type { AgentLaunchRequestId } from '@/lib/agent-launch-request-id'
 import type { NativeChatComposerFocusIntent } from '@/components/native-chat/use-native-chat-composer-reveal-focus'
 import { tuiAgentToAgentKind } from '../../../shared/agent-kind'
+import { notifyAgentLaunchRefusal, type AgentLaunchRefusal } from '@/lib/agent-launch-refusal'
+import { translate } from '@/i18n/i18n'
+import { planAgentCliArgsSuffix } from '@/lib/tui-agent-startup'
 
 /** The user action this launch serves: minted where that action is handled, or carried by the
  *  route the caller already planned for it. */
@@ -87,6 +90,8 @@ export type LaunchAgentInNewTabArgs = LaunchAgentInNewTabRequest & {
   activate?: boolean
   /** The launch seeds a workspace being opened, so its PTY spawn must not reshuffle Recent. */
   pendingActivationSpawn?: boolean
+  /** A caller with its own failure surface owns the refusal instead of showing a second toast. */
+  onLaunchRefused?: (refusal: AgentLaunchRefusal) => void
   /** Lets a workspace reveal itself before the selected surface opens. */
   beforeSurfaceOpen?: (
     surface: { kind: 'local-terminal' } | { kind: 'host-published' }
@@ -101,13 +106,23 @@ export type AgentLaunchSurface =
 
 export type LaunchAgentInNewTabResult = {
   surface: AgentLaunchSurface
-  startupPlan: AgentStartupPlan
+  startupPlan?: AgentStartupPlan
   pasteDraftAfterLaunch: boolean
   promptDeliveryResult?: Promise<{ delivered: boolean; failureNotified: boolean }>
   /** Structured route only: what the launch did once it settled. The call stays synchronous. */
   terminalCompletion?: StructuredLaunchTerminal['completion']
   structuredSettlement?: Promise<StructuredAgentLaunchSettlement>
 } | null
+
+function refuseAgentLaunch(args: LaunchAgentInNewTabArgs, refusal: AgentLaunchRefusal): null {
+  args.focusIntent?.cancel()
+  if (args.onLaunchRefused) {
+    args.onLaunchRefused(refusal)
+  } else {
+    notifyAgentLaunchRefusal(args.agent, refusal)
+  }
+  return null
+}
 
 export function shouldQueueTerminalFocusAfterMenuClose(
   result: NonNullable<LaunchAgentInNewTabResult>
@@ -123,7 +138,7 @@ export function shouldQueueTerminalFocusAfterMenuClose(
  * prompt into the launch command; followup-path agents launch empty and get a
  * post-ready draft paste. Callers can override via `promptDelivery`.
  *
- * Returns `null` when no startup plan can be built (e.g. a whitespace-only prompt).
+ * Returns `null` when a launch is refused, pending on the host, or cancelled.
  */
 function launchAgentInNewTabInternal(args: LaunchAgentInNewTabArgs): LaunchAgentInNewTabResult {
   const {
@@ -146,40 +161,12 @@ function launchAgentInNewTabInternal(args: LaunchAgentInNewTabArgs): LaunchAgent
     activate
   } = args
   const store = useAppStore.getState()
-  const executionContext = resolveAgentLaunchExecutionContext(store, { worktreeId, launchPlatform })
-  if (!executionContext) {
-    args.focusIntent?.cancel()
-    return null
-  }
-  const { isRemote } = executionContext
   const trimmedPrompt = prompt?.trim() ?? ''
   const hasPrompt = trimmedPrompt.length > 0
   const isFollowupPath = TUI_AGENT_CONFIG[agent].promptInjectionMode === 'stdin-after-start'
   // Why: a followup-path agent gets its prompt pasted unsubmitted after start, so route it as a draft.
   const routePromptDelivery =
     hasPrompt && isFollowupPath && promptDelivery === 'auto-submit' ? 'draft' : promptDelivery
-  const pickerOptions = agentLaunchOverridesToSessionOptionValues(args.launchOverrides)
-  const startupPlanBase = buildAgentLaunchStartupBase(store, {
-    agent,
-    executionContext,
-    agentArgs: args.launchOverrides?.agentArgs ?? agentArgs,
-    sessionOptions: pickerOptions ?? sessionOptions,
-    includeSessionOptionCatalogDefaults: args.launchOverrides
-      ? false
-      : includeSessionOptionCatalogDefaults
-  })
-  const { startupPlan, pasteDraftAfterLaunch, submitPastedPrompt } = planLaunchAgentStartupPrompt({
-    base: startupPlanBase,
-    prompt: trimmedPrompt,
-    promptDelivery,
-    isFollowupPath
-  })
-  let promptDeliveryResult: Promise<{ delivered: boolean; failureNotified: boolean }> | undefined
-
-  if (!startupPlan) {
-    args.focusIntent?.cancel()
-    return null
-  }
 
   // Why first: a structured chat is created on whichever runtime owns the workspace, a paired
   // server included, so only a non-structured route falls through to the host-published terminal.
@@ -207,10 +194,11 @@ function launchAgentInNewTabInternal(args: LaunchAgentInNewTabArgs): LaunchAgent
       ...(groupId ? { groupId } : {}),
       ...(beforeSurfaceOpen ? { beforeSurfaceOpen } : {}),
       // The host's "no" opens this same launch as a terminal, with the caller's arguments.
-      openTerminal: (terminalPlan, terminalActivate) =>
+      openTerminal: (terminalPlan, terminalActivate, onLaunchRefused) =>
         launchAgentInNewTabInternal({
           ...args,
           beforeSurfaceOpen: undefined,
+          onLaunchRefused,
           ...(terminalActivate === false ? { prompt: undefined, activate: false } : {}),
           requestId: undefined,
           agentSessionLaunchPlan: terminalPlan
@@ -220,8 +208,51 @@ function launchAgentInNewTabInternal(args: LaunchAgentInNewTabArgs): LaunchAgent
       args.focusIntent?.cancel()
       return null
     }
-    return { ...structured, startupPlan }
+    return structured
   }
+
+  const ready = peekAgentLaunchExecutionContext(store, { worktreeId, launchPlatform })
+  if (ready.kind === 'withheld') {
+    return refuseAgentLaunch(
+      args,
+      ready.waiting ? { kind: 'waiting' } : { kind: 'blocked', reason: ready.reason }
+    )
+  }
+  const executionContext = ready.context
+  const { isRemote } = executionContext
+  const pickerOptions = agentLaunchOverridesToSessionOptionValues(args.launchOverrides)
+  const startupPlanBase = buildAgentLaunchStartupBase(store, {
+    agent,
+    executionContext,
+    agentArgs: args.launchOverrides?.agentArgs ?? agentArgs,
+    sessionOptions: pickerOptions ?? sessionOptions,
+    includeSessionOptionCatalogDefaults: args.launchOverrides
+      ? false
+      : includeSessionOptionCatalogDefaults
+  })
+  const { startupPlan, pasteDraftAfterLaunch, submitPastedPrompt } = planLaunchAgentStartupPrompt({
+    base: startupPlanBase,
+    prompt: trimmedPrompt,
+    promptDelivery,
+    isFollowupPath
+  })
+  if (!startupPlan) {
+    const argsPlan = planAgentCliArgsSuffix(
+      startupPlanBase.agentArgs,
+      executionContext.queuedShell ??
+        (executionContext.resolvedLaunchPlatform === 'win32' ? 'powershell' : 'posix')
+    )
+    return refuseAgentLaunch(args, {
+      kind: 'blocked',
+      reason: !argsPlan.ok
+        ? argsPlan.error
+        : translate(
+            'components.agentSessionContinuation.checkTerminalCommand',
+            'Check the agent command and arguments in Agent settings, or start the agent in a terminal.'
+          )
+    })
+  }
+  let promptDeliveryResult: Promise<{ delivered: boolean; failureNotified: boolean }> | undefined
 
   args.focusIntent?.cancel()
   const runtimeEnvironmentId = runtimeEnvironmentIdWithLegacyFallbackUnlessTwin(store, worktreeId)

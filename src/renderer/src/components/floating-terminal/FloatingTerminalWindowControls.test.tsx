@@ -223,12 +223,11 @@ describe('FloatingTerminalWindowControls default-agent launch', () => {
     expect(mocks.focusTerminalTabSurface).toHaveBeenCalledWith(NEW_AGENT_TAB_ID)
   })
 
-  it('reports a launch the shared launcher could not plan', () => {
+  it('does not select a terminal when the shared launcher refuses', () => {
     mocks.launchAgentInNewTab.mockReturnValue(null)
 
     clickLaunch()
 
-    expect(toast.error).toHaveBeenCalledWith('Could not build launch command for Claude.')
     expect(mocks.activateTab).not.toHaveBeenCalled()
   })
 

@@ -77,13 +77,6 @@ export function useTabAgentMenuLaunch({
   const handleLaunched = useCallback(
     (result: LaunchAgentInNewTabResult, label: string, brainstorm = false) => {
       if (!result) {
-        toast.error(
-          translate(
-            'auto.components.tab.bar.QuickLaunchButton.465e432ef1',
-            'Could not build launch command for {{value0}}.',
-            { value0: label }
-          )
-        )
         return
       }
       if (onPromptHandedOff && result.promptDeliveryResult) {
@@ -151,7 +144,7 @@ export function useTabAgentMenuLaunch({
           ...(onPromptHandedOff ? { promptKeptByCaller: true as const } : {})
         }).then((outcome) => {
           if (outcome.kind === 'refused') {
-            toast.error(chatLaunchRefusalText(outcome.reason))
+            toast.error(outcome.detail ?? chatLaunchRefusalText(outcome.reason))
             return
           }
           handleLaunched(outcome.launch, rowLabel(row), row.brainstorm === true)

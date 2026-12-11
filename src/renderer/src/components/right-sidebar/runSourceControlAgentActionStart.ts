@@ -128,6 +128,7 @@ export async function runSourceControlAgentActionStart({
       launchSource
     })
     launched = Boolean(result)
+    launchFailureNotified = !result
     if (result?.surface.kind === 'local-terminal') {
       focusTerminalTabSurface(result.surface.tabId)
     }

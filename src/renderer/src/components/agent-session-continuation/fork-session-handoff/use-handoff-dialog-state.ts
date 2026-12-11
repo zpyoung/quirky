@@ -419,7 +419,7 @@ export function useHandoffDialogState({ open, request }: UseHandoffDialogStateAr
     targetWorktreeId
   ])
 
-  const launchHandoff = useHandoffDialogStart({
+  const start = useHandoffDialogStart({
     request,
     forkSource,
     selectedAgent,
@@ -445,15 +445,11 @@ export function useHandoffDialogState({ open, request }: UseHandoffDialogStateAr
     markTargetChanged: () => changeControl({ type: 'target-changed' }),
     setCapturedText,
     setOperationError,
-    setStarting
-  })
-  const start = useCallback(async (): Promise<boolean> => {
-    const started = await launchHandoff()
-    if (started) {
+    setStarting,
+    onStarted: () => {
       templateSaveGenerationRef.current += 1
     }
-    return started
-  }, [launchHandoff])
+  })
 
   return {
     destinations,

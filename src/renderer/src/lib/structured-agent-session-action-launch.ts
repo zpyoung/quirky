@@ -19,6 +19,7 @@ import type { RuntimeClientTarget } from '../../../shared/runtime-client-target'
 import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/native-chat-composer-draft-store'
 import { nativeChatComposerHasUserContent } from '@/components/native-chat/native-chat-pending-attachment-cache'
 import { StructuredAgentSessionCreateRefusalError } from '@/lib/structured-agent-session-launch-errors'
+import { agentLaunchWaitingText } from '@/lib/agent-launch-refusal'
 
 export function openDeclinedTerminal(
   args: ProvisionalLaunchArgs,
@@ -84,6 +85,23 @@ export async function openTerminalForDeclinedChat(
         tabId: terminal.tabId
       }
   if (completed.outcome.status !== 'created') {
+    if (
+      terminal.refusal &&
+      source() &&
+      launchState &&
+      getStructuredLaunchStateBySessionId(tab.entityId) === launchState &&
+      launchState.callers === attempt &&
+      attempt?.outcome === 'failed' &&
+      launchState.failure?.code === 'structured_agent_session_unsupported' &&
+      !launchState.cancelled
+    ) {
+      launchState.failure = {
+        ...launchState.failure,
+        causeText:
+          terminal.refusal.kind === 'blocked' ? terminal.refusal.reason : agentLaunchWaitingText()
+      }
+      notifyStructuredLaunchListeners()
+    }
     return settlement
   }
   const state = useAppStore.getState()

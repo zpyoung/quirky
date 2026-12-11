@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Loader2, MessageSquarePlus } from 'lucide-react'
 import AgentLaunchPicker from '@/components/agent/AgentLaunchPicker'
 import { isTuiAgent } from '../../../../shared/tui-agent-config'
@@ -60,7 +60,15 @@ export function AgentSessionContinuationDialog({
   const [detecting, setDetecting] = useState(true)
   const [detectionFailed, setDetectionFailed] = useState(false)
   const [starting, setStarting] = useState(false)
+  const pendingLaunch = useRef<AbortController | null>(null)
   const [showStarting, setShowStarting] = useState(false)
+  useEffect(() => {
+    setStarting(false)
+    return () => {
+      pendingLaunch.current?.abort()
+      pendingLaunch.current = null
+    }
+  }, [open, request])
   const disabledAgents = settings?.disabledTuiAgents ?? EMPTY_DISABLED_AGENTS
 
   const agents = useMemo(
@@ -136,6 +144,8 @@ export function AgentSessionContinuationDialog({
       return
     }
     setStarting(true)
+    const attempt = new AbortController()
+    pendingLaunch.current = attempt
     const launched = await launchAgentSessionContinuation({
       agent: selectedAgent,
       ...(launchOverrides ? { launchOverrides } : {}),
@@ -143,13 +153,27 @@ export function AgentSessionContinuationDialog({
       worktreeId: request.worktreeId,
       groupId: request.groupId,
       initialCwd: request.initialCwd,
-      launchSource: request.launchSource
+      launchSource: request.launchSource,
+      signal: attempt.signal
     })
+    if (pendingLaunch.current !== attempt) {
+      return
+    }
+    pendingLaunch.current = null
     setStarting(false)
     if (launched) {
       onOpenChange(false)
       onStarted?.()
     }
+  }
+
+  const changeOpen = (next: boolean): void => {
+    if (!next) {
+      pendingLaunch.current?.abort()
+      pendingLaunch.current = null
+      setStarting(false)
+    }
+    onOpenChange(next)
   }
 
   const sourceName = request?.source.sourceTitle?.trim()
@@ -159,14 +183,7 @@ export function AgentSessionContinuationDialog({
   const startDisabled = detecting || starting || agents.length === 0 || !selectedAgent
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(nextOpen) => {
-        if (!starting) {
-          onOpenChange(nextOpen)
-        }
-      }}
-    >
+    <Dialog open={open} onOpenChange={changeOpen}>
       <DialogContent className="min-w-0 sm:max-w-lg">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-sm">
@@ -290,12 +307,7 @@ export function AgentSessionContinuationDialog({
         </div>
 
         <DialogFooter>
-          <Button
-            type="button"
-            variant="ghost"
-            disabled={starting}
-            onClick={() => onOpenChange(false)}
-          >
+          <Button type="button" variant="ghost" onClick={() => changeOpen(false)}>
             {translate('components.native-chat.question.cancel', 'Cancel')}
           </Button>
           <Button

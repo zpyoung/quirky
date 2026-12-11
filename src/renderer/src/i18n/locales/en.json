@@ -20476,7 +20476,8 @@
       "deliveryFailed": "The new {{agent}} session started, but its context could not be sent.",
       "deliveryUnconfirmed": "Quirky could not confirm {{agent}} received the session context. Check the new session, and paste it yourself if its input is empty.",
       "copyPrompt": "Copy prompt",
-      "launchFailed": "Could not start a new {{agent}} session."
+      "launchFailed": "Could not start a new {{agent}} session.",
+      "checkTerminalCommand": "Check the agent command and arguments in Agent settings, or start the agent in a terminal."
     },
     "status": {
       "bar": {

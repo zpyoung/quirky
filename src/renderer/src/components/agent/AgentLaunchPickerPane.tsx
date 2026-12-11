@@ -55,6 +55,7 @@ type AgentLaunchPickerPaneProps = {
   query: string
   setQuery: (query: string) => void
   status?: string
+  terminalWaiting?: string
   disabledReason?: string
   usingOldHost: boolean
   changeOpen: (open: boolean) => void
@@ -101,6 +102,7 @@ export function AgentLaunchPickerPane({
   query,
   setQuery,
   status,
+  terminalWaiting,
   disabledReason,
   usingOldHost,
   changeOpen,
@@ -166,7 +168,8 @@ export function AgentLaunchPickerPane({
               label={entry.label}
               selected={draft.agent === entry.id}
               isDefault={presetAgent === entry.id}
-              unavailable={unavailable(entry.id)}
+              unavailable={terminalWaiting ?? unavailable(entry.id)}
+              disabled={terminalWaiting !== undefined}
               dimmed={!!rawSearch && !searchResults.some((group) => group.entry.id === entry.id)}
               onSelect={() => select(entry.id)}
               onSetDefault={
@@ -464,7 +467,7 @@ export function AgentLaunchPickerPane({
             disabled={!canCommit || (draft.agent === null && !allowBlankTerminal && !fixedAgent)}
             onClick={finish}
           >
-            Done
+            {!chat && agent && terminalWaiting ? terminalWaiting : 'Done'}
           </Button>
         </div>
       </div>

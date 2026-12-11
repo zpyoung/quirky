@@ -67,7 +67,7 @@ export type LaunchChatResult =
       tabId: string | null
       launch: NonNullable<LaunchAgentInNewTabResult>
     }
-  | { kind: 'refused'; reason: StructuredNativeChatBlocker }
+  | { kind: 'refused'; reason: StructuredNativeChatBlocker; detail?: string }
 
 export function chatLaunchRefusalText(reason: StructuredNativeChatBlocker): string {
   switch (reason) {
@@ -129,9 +129,15 @@ export function openChatTab(
   if (resolved.engine !== null && picks) {
     holdStructuredLaunchPicksForRequest(requestId, picks)
   }
+  let detail: string | undefined
   const launch = launchAgentInNewTab({
     requestId,
     requestedSurface: 'chat',
+    onLaunchRefused: (refusal) => {
+      if (refusal.kind === 'blocked') {
+        detail = refusal.reason
+      }
+    },
     agent,
     worktreeId,
     ...(focusIntent ? { focusIntent } : {}),
@@ -150,7 +156,7 @@ export function openChatTab(
   })
   if (!launch) {
     dropStructuredLaunchPicksForRequest(requestId)
-    return { kind: 'refused', reason: 'runtime-capability' }
+    return { kind: 'refused', reason: 'runtime-capability', ...(detail ? { detail } : {}) }
   }
   const forgetUnclaimedPicks = (): void => dropStructuredLaunchPicksForRequest(requestId)
   if (launch.structuredSettlement) {

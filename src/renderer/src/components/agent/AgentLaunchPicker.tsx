@@ -44,6 +44,8 @@ import { LaunchPickerSummary, launchPickerAgentLabel } from './AgentLaunchPicker
 import { useAgentLaunchPickerHost, useLaunchPickerCatalog } from './use-agent-launch-picker-host'
 import { AgentLaunchPickerPane } from './AgentLaunchPickerPane'
 import { isAgentPickerQueryTooLarge, searchAgentPickerEntries } from '@/lib/agent-picker-search'
+import { agentLaunchWaitingText } from '@/lib/agent-launch-refusal'
+import { peekAgentLaunchExecutionContext } from '@/lib/launch-agent-execution-context'
 
 export type AgentLaunchPick = {
   agent: TuiAgent | null | 'chat' | 'custom'
@@ -148,6 +150,13 @@ export default function AgentLaunchPicker({
   const active = open ? draft : value
   const agent = agentOf(active)
   const chat = active.agent === 'chat'
+  const terminalWaiting = useAppStore((state) => {
+    if (!embedded || !worktreeId) {
+      return false
+    }
+    const readiness = peekAgentLaunchExecutionContext(state, { worktreeId })
+    return readiness.kind === 'withheld' && readiness.waiting === true
+  })
   const openAccounts = useAppStore((s) => s.openSettingsTarget)
   const openSettingsPage = useAppStore((s) => s.openSettingsPage)
   const usingOldHost = optionsDisabled || host.optionsDisabled || host.needsServerUpdate
@@ -224,9 +233,11 @@ export default function AgentLaunchPicker({
         })
   const signInRequired = catalog?.unavailable?.reason === 'notSignedIn'
   const status = agent && !chat && !fixedAgent ? unavailable(agent) : undefined
+  const waitingForTerminal = terminalWaiting && agent !== null && !chat
   const canCommit =
     !disabled &&
     !savingDefault &&
+    !waitingForTerminal &&
     !status &&
     !(chat && (!draft.engine || !host.engines.includes(draft.engine)))
   const canSaveDefault = Boolean(
@@ -377,6 +388,7 @@ export default function AgentLaunchPicker({
         }
       }}
       status={status}
+      terminalWaiting={terminalWaiting ? agentLaunchWaitingText() : undefined}
       disabledReason={disabledReason}
       usingOldHost={usingOldHost}
       changeOpen={changeOpen}

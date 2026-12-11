@@ -8,6 +8,7 @@ import type { StructuredPromptDeliveryResult } from '@/lib/structured-agent-sess
 import type { StructuredLaunchTerminal } from '@/lib/structured-agent-session-launch-admission'
 import { beginStructuredAgentSessionProvisionalLaunch } from '@/lib/structured-agent-session-provisional-tab'
 import type { NativeChatComposerFocusIntent } from '@/components/native-chat/use-native-chat-composer-reveal-focus'
+import type { AgentLaunchRefusal } from '@/lib/agent-launch-refusal'
 
 type StructuredFromNewTab = {
   surface: AgentLaunchSurface
@@ -29,7 +30,8 @@ export function launchStructuredAgentFromNewTab(args: {
   beforeSurfaceOpen?: LaunchAgentInNewTabArgs['beforeSurfaceOpen']
   openTerminal: (
     terminalPlan: AgentSessionLaunchPlan,
-    activate?: false
+    activate: false | undefined,
+    onRefused: (refusal: AgentLaunchRefusal) => void
   ) => {
     surface: AgentLaunchSurface
     terminalCompletion?: StructuredLaunchTerminal['completion']
@@ -47,6 +49,7 @@ export function launchStructuredAgentFromNewTab(args: {
     target: { worktreeId: args.worktreeId },
     ...(args.groupId ? { targetGroupId: args.groupId } : {}),
     onHostDeclined: (_target, activate) => {
+      let refusal: AgentLaunchRefusal | undefined
       const terminal = args.openTerminal(
         adoptAgentSessionLaunchVerdict({
           route: 'terminal-tui',
@@ -54,10 +57,14 @@ export function launchStructuredAgentFromNewTab(args: {
           agent: plan.agent,
           worktreeId: args.worktreeId
         }),
-        activate
+        activate,
+        (reason) => {
+          refusal = reason
+        }
       )
       return {
         opened: terminal !== null,
+        ...(refusal ? { refusal } : {}),
         ...(terminal?.surface.kind === 'local-terminal' ? { tabId: terminal.surface.tabId } : {}),
         ...(terminal?.terminalCompletion ? { completion: terminal.terminalCompletion } : {}),
         ...(terminal?.promptDeliveryResult

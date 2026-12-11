@@ -5,6 +5,7 @@ import {
 } from '../../../shared/execution-host'
 import type { ProjectExecutionRuntimeResolution } from '../../../shared/project-execution-runtime'
 import { lastVerifiedRuntimeStatus } from '../../../shared/runtime-host-status'
+import { runtimeHostContactForEntry } from '../../../shared/runtime-host-contact'
 import type { AgentStartupShell } from '../../../shared/tui-agent-startup-shell'
 import { resolveLocalWindowsAgentStartupShell } from '../../../shared/windows-terminal-shell'
 import { isWslUncPath } from '../../../shared/wsl-paths'
@@ -23,7 +24,7 @@ import {
  */
 export type ExecutionHostPlatformFact =
   | { kind: 'known'; platform: NodeJS.Platform; hostKind: ParsedExecutionHost['kind'] }
-  | { kind: 'withheld'; reason: string }
+  | { kind: 'withheld'; reason: string; waiting?: true }
 
 type HostFactsState = Pick<
   AppState,
@@ -92,6 +93,13 @@ function resolveHostPlatform(
     const sshState = ownerEnvironmentId
       ? state.sshStateByEnvironment.get(ownerEnvironmentId)?.connectionStates.get(sshTargetId)
       : state.sshConnectionStates.get(sshTargetId)
+    if (
+      sshState?.status === 'connecting' ||
+      sshState?.status === 'deploying-relay' ||
+      sshState?.status === 'reconnecting'
+    ) {
+      return { kind: 'withheld', reason: SSH_PLATFORM_WITHHELD, waiting: true }
+    }
     return sshState?.remotePlatform
       ? { kind: 'known', platform: sshState.remotePlatform, hostKind: 'ssh' }
       : { kind: 'withheld', reason: SSH_PLATFORM_WITHHELD }
@@ -99,9 +107,15 @@ function resolveHostPlatform(
   if (host.kind !== 'runtime') {
     return { kind: 'withheld', reason: HOST_UNRESOLVED_WITHHELD }
   }
-  const status = lastVerifiedRuntimeStatus(
-    state.runtimeStatusByEnvironmentId.get(host.environmentId)
-  )
+  const entry = state.runtimeStatusByEnvironmentId.get(host.environmentId)
+  const contact = runtimeHostContactForEntry(entry)
+  if (
+    contact.verdict === 'unverifiable' &&
+    (contact.reason === 'checking' || contact.reason === 'transport-connecting')
+  ) {
+    return { kind: 'withheld', reason: RUNTIME_PLATFORM_WITHHELD, waiting: true }
+  }
+  const status = lastVerifiedRuntimeStatus(entry)
   const hostPlatform = status?.hostPlatform
   if (!hostPlatform) {
     const reason = status ? RUNTIME_PLATFORM_UPDATE : RUNTIME_PLATFORM_WITHHELD

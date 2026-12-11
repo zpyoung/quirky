@@ -27,6 +27,7 @@ import { readStructuredChatHostPermissionVerdict } from '@/runtime/structured-ch
 import { notifyHostPermissionRefused } from '@/lib/structured-agent-session-launch-permission-notice'
 import { structuredChatUnavailableText } from '@/lib/structured-agent-session-launch-failure'
 import type { WebRuntimeTerminalCreateOutcome } from '@/runtime/web-runtime-session-types'
+import { notifyAgentLaunchRefusal, type AgentLaunchRefusal } from '@/lib/agent-launch-refusal'
 
 export type AgentTerminalLaunchCompletion = {
   outcome: WebRuntimeTerminalCreateOutcome
@@ -36,6 +37,7 @@ export type AgentTerminalLaunchCompletion = {
 /** What a host's "no" opens instead: the terminal the launch would have opened had it known. */
 export type StructuredLaunchTerminal = {
   opened: boolean
+  refusal?: AgentLaunchRefusal
   tabId?: string
   completion?: Promise<AgentTerminalLaunchCompletion>
   promptDeliveryResult?: Promise<StructuredPromptDeliveryResult>
@@ -130,8 +132,12 @@ export async function openDeclinedStructuredLaunchTerminal(args: {
 }): Promise<StructuredLaunchTerminal> {
   // Loaded late: the new-tab launcher begins these launches.
   const { launchAgentInNewTab } = await import('@/lib/launch-agent-in-new-tab')
+  let refusal: AgentLaunchRefusal | undefined
   const result = launchAgentInNewTab({
     ...args.terminal,
+    onLaunchRefused: (reason) => {
+      refusal = reason
+    },
     agent: args.plan.agent,
     worktreeId: args.worktreeId,
     ...(args.targetGroupId ? { groupId: args.targetGroupId } : {}),
@@ -148,6 +154,7 @@ export async function openDeclinedStructuredLaunchTerminal(args: {
   })
   return {
     opened: result !== null,
+    ...(refusal ? { refusal } : {}),
     ...(result?.surface.kind === 'local-terminal' ? { tabId: result.surface.tabId } : {}),
     ...(result?.terminalCompletion ? { completion: result.terminalCompletion } : {}),
     ...(result?.promptDeliveryResult ? { promptDeliveryResult: result.promptDeliveryResult } : {})
@@ -236,6 +243,11 @@ export function beginHostAdmittedStructuredLaunch(args: {
           )
         }
         const terminal = await args.onHostDeclined(args.target)
+        if (!terminal.opened && terminal.refusal?.kind === 'blocked') {
+          notifyAgentLaunchRefusal(plan.agent, terminal.refusal)
+          resolveDelivery(NOT_DELIVERED_NOTIFIED)
+          return { kind: 'failed', error: new Error(terminal.refusal.reason), notified: true }
+        }
         if (paired && terminal.opened) {
           notifyHostDeclined(plan.agent)
         }

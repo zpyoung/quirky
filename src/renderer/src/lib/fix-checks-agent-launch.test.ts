@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type * as ExecutionHostFactsModule from '@/lib/execution-host-facts'
 
 const mocks = vi.hoisted(() => {
   const store = {
@@ -55,7 +54,7 @@ const mocks = vi.hoisted(() => {
     pickSourceControlLaunchAgent: vi.fn(),
     readSourceControlLaunchRecipeAgentId: vi.fn(),
     resolveSourceControlActionRecipe: vi.fn(),
-    resolveRepoWorktreeLaunchPlatform: vi.fn(),
+    peekAgentLaunchExecutionContext: vi.fn(),
     toastError: vi.fn(),
     toastMessage: vi.fn()
   }
@@ -103,15 +102,9 @@ vi.mock('../../../shared/source-control-launch-agent-selection', () => ({
   readSourceControlLaunchRecipeAgentId: mocks.readSourceControlLaunchRecipeAgentId
 }))
 
-vi.mock('@/lib/execution-host-facts', async () => {
-  const actual = await vi.importActual<typeof ExecutionHostFactsModule>(
-    '@/lib/execution-host-facts'
-  )
-  return {
-    ...actual,
-    resolveRepoWorktreeLaunchPlatform: mocks.resolveRepoWorktreeLaunchPlatform
-  }
-})
+vi.mock('@/lib/launch-agent-execution-context', () => ({
+  peekAgentLaunchExecutionContext: mocks.peekAgentLaunchExecutionContext
+}))
 
 vi.mock('@/lib/worktree-activation', () => ({
   activateAndRevealWorktree: mocks.activateAndRevealWorktree
@@ -165,7 +158,10 @@ describe('startFixChecksAgent', () => {
     mocks.resolveSourceControlActionRecipe.mockReturnValue({
       commandInputTemplate: '{basePrompt}'
     })
-    mocks.resolveRepoWorktreeLaunchPlatform.mockReturnValue('darwin')
+    mocks.peekAgentLaunchExecutionContext.mockReturnValue({
+      kind: 'resolved',
+      context: { resolvedLaunchPlatform: 'darwin' }
+    })
   })
 
   it('activates the attached workspace as a surface-providing caller', async () => {
@@ -257,15 +253,16 @@ describe('startFixChecksAgent', () => {
     ).resolves.toBe(true)
 
     expect(mocks.store.ensureRemoteDetectedAgents).toHaveBeenCalledWith('ssh-1')
-    expect(mocks.resolveRepoWorktreeLaunchPlatform).toHaveBeenCalledWith(
-      mocks.store,
-      expect.objectContaining({ id: 'repo-1', connectionId: 'ssh-1' }),
-      expect.objectContaining({ id: 'wt-1', path: '/repo/wt-1' })
+    expect(mocks.launchAgentInNewTab).toHaveBeenCalledWith(
+      expect.objectContaining({ worktreeId: 'wt-1', launchPlatform: 'darwin' })
     )
   })
 
   it("plans a Linux server's launch for that server from a Windows client (#27971)", async () => {
-    mocks.resolveRepoWorktreeLaunchPlatform.mockReturnValue('linux')
+    mocks.peekAgentLaunchExecutionContext.mockReturnValue({
+      kind: 'resolved',
+      context: { resolvedLaunchPlatform: 'linux' }
+    })
     const { startFixChecksAgent } = await import('./fix-checks-agent-launch')
 
     await expect(
@@ -283,7 +280,10 @@ describe('startFixChecksAgent', () => {
   })
 
   it('fails without launching when the execution host has not reported its OS', async () => {
-    mocks.resolveRepoWorktreeLaunchPlatform.mockReturnValue(undefined)
+    mocks.peekAgentLaunchExecutionContext.mockReturnValue({
+      kind: 'withheld',
+      reason: 'Reconnect to the execution host.'
+    })
     const { startFixChecksAgent } = await import('./fix-checks-agent-launch')
 
     await expect(
@@ -296,6 +296,10 @@ describe('startFixChecksAgent', () => {
     ).resolves.toBe(false)
 
     expect(mocks.launchAgentInNewTab).not.toHaveBeenCalled()
+    expect(mocks.toastError).toHaveBeenCalledExactlyOnceWith(
+      'Could not start a new Codex session.',
+      { description: 'Reconnect to the execution host.' }
+    )
   })
 
   it('rejects invalid saved CLI arguments before activating the attached workspace', async () => {
@@ -316,8 +320,9 @@ describe('startFixChecksAgent', () => {
 
     expect(mocks.activateAndRevealWorktree).not.toHaveBeenCalled()
     expect(mocks.launchAgentInNewTab).not.toHaveBeenCalled()
-    expect(mocks.toastError).toHaveBeenCalledWith(
-      'CLI arguments are invalid: Unclosed quote in command template.'
+    expect(mocks.toastError).toHaveBeenCalledExactlyOnceWith(
+      'Could not start a new Codex session.',
+      { description: 'CLI arguments are invalid: Unclosed quote in command template.' }
     )
   })
 

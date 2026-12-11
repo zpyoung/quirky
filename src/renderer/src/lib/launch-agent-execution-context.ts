@@ -1,4 +1,3 @@
-import { toast } from 'sonner'
 import type { AgentStartupShell } from '../../../shared/tui-agent-startup-shell'
 import { launchHostIsRemote } from '../../../shared/agent-launch-remote'
 import { getConnectionIdFromState } from '@/lib/connection-context'
@@ -23,7 +22,7 @@ type AppStoreState = ReturnType<typeof useAppStore.getState>
 
 export type AgentLaunchExecutionContextPeek =
   | { kind: 'resolved'; context: AgentLaunchExecutionContext }
-  | { kind: 'withheld'; reason: string }
+  | { kind: 'withheld'; reason: string; waiting?: true }
 
 /** Where a new-tab launch would run, without telling the user when the host's OS is unknown. */
 export function peekAgentLaunchExecutionContext(
@@ -40,7 +39,7 @@ export function peekAgentLaunchExecutionContext(
   // Why: the agent runs on the workspace's execution host, so its OS and shell decide quoting (#22204).
   const fact = resolveWorktreeExecutionHostPlatform(store, args.worktreeId, workspacePath)
   if (fact.kind === 'withheld') {
-    return { kind: 'withheld', reason: fact.reason }
+    return fact
   }
   const launchHost = refineLocalLaunchPlatform(fact, args.launchPlatform)
   return {
@@ -57,15 +56,11 @@ export function peekAgentLaunchExecutionContext(
   }
 }
 
-/** `null` means the host's OS is unknown; the user has been told why the launch stopped. */
+/** Terminal readiness checks never report a launch failure. */
 export function resolveAgentLaunchExecutionContext(
   store: AppStoreState,
   args: { worktreeId: string; launchPlatform?: NodeJS.Platform }
 ): AgentLaunchExecutionContext | null {
   const peek = peekAgentLaunchExecutionContext(store, args)
-  if (peek.kind === 'withheld') {
-    toast.error(peek.reason)
-    return null
-  }
-  return peek.context
+  return peek.kind === 'resolved' ? peek.context : null
 }
