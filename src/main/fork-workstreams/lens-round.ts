@@ -15,8 +15,6 @@ import {
   launchLensSession,
   lensBinding,
   prepareLensLaunch,
-  recallSource,
-  rememberSource,
   type LensRoundSource,
   type PreparedLens
 } from './lens-round-launch'
@@ -68,6 +66,36 @@ export type StartLensRoundInput = {
 function lensSpecFor(stage: PipelineStage, lensId: string): LensSpec | undefined {
   const lenses = [...(stage.review?.lenses ?? []), ...(stage.taskGraph?.checkpoints.lenses ?? [])]
   return lenses.find((lens) => lens.id === lensId)
+}
+
+/** Rebuilds launch inputs from the round record, or null for a round stored without them. */
+function sourceFromRound(
+  workstream: Workstream,
+  stage: PipelineStage,
+  round: LensRoundRecord
+): LensRoundSource | null {
+  const { launch } = round
+  const member = launch
+    ? workstream.members.find((candidate) => candidate.workspaceKey === launch.memberKey)
+    : undefined
+  if (!launch || !member) {
+    return null
+  }
+  const lenses = Object.keys(round.lenses).flatMap((lensId) => {
+    const spec = lensSpecFor(stage, lensId)
+    return spec ? [spec] : []
+  })
+  return {
+    lenses,
+    round: round.round,
+    mode: round.mode,
+    rangeBase: round.rangeBase,
+    rangeHead: round.rangeHead,
+    depth: launch.depth,
+    criteria: launch.criteria,
+    member,
+    memberPath: launch.memberPath
+  }
 }
 
 function isBlockedReport(report: LensReport): boolean {
@@ -146,7 +174,13 @@ export async function startLensRound(
       ])
     ),
     rulingsComplete: false,
-    fixPackets: []
+    fixPackets: [],
+    launch: {
+      criteria: input.criteria,
+      depth: input.depth,
+      memberKey: input.member.workspaceKey,
+      memberPath: input.memberPath
+    }
   }
   try {
     await ctx.deps.workstreams.mutate(input.wsId, (draft) => {
@@ -162,11 +196,6 @@ export async function startLensRound(
     await stopLaunched()
     throw error
   }
-  rememberSource(
-    ctx,
-    { runId: run.id, stageId: stage.id, checkpointId: input.checkpointId ?? null },
-    source
-  )
   return record
 }
 
@@ -307,7 +336,7 @@ export async function recordLensReport(
 /**
  * Replaces a blocked (or dead) lens's session, drawing on the stage's relaunch budget. When the
  * budget is spent it files the relaunches-exhausted decision instead. The launch inputs come from
- * `params.launch` or, failing that, the in-memory copy kept since `startLensRound`.
+ * `params.launch` or, failing that, the ones `startLensRound` stored on the round record.
  */
 export async function relaunchLens(
   ctx: PipelineRuntimeContext,
@@ -336,13 +365,7 @@ export async function relaunchLens(
   ) {
     throw lensRoundError('lens_still_running', `Lens ${lensId} is still running.`)
   }
-  const sourceRef = {
-    runId: run.id,
-    stageId: stage.id,
-    checkpointId: located.checkpointId,
-    round: located.round.round
-  }
-  const source = params.launch ?? recallSource(ctx, sourceRef)
+  const source = params.launch ?? sourceFromRound(workstream, stage, located.round)
   if (state.relaunches >= effectiveRelaunches(stage, state)) {
     if (!findUnsettledStageDecision(workstream, run.id, stage.id, 'relaunches-exhausted')) {
       await fileRelaunchesExhausted(
@@ -363,7 +386,7 @@ export async function relaunchLens(
   if (!source || !spec) {
     throw lensRoundError(
       'lens_launch_context_missing',
-      'The launch inputs for this round are no longer in memory; pass `launch`.'
+      'The launch inputs for this round were not stored; pass `launch`.'
     )
   }
   const prepared = await prepareLensLaunch(ctx, {

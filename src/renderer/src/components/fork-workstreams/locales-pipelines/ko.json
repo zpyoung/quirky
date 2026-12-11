@@ -166,6 +166,7 @@
           "tgHolds": "보류 대상 {{ids}}",
           "tgShape": "작업 {{tasks}} · 의존성 {{deps}} · 순서 {{orders}} · 크리티컬 패스 {{path}} · 최대 폭 {{peak}} / {{cap}}",
           "tgGreenHead": "마지막 통과 상태 · {{member}}",
+          "tgNoGreen": "아직 통과한 상태 없음",
           "tgDegraded": "저하됨: 이 폴더 워크스페이스에는 워크트리가 없어 작업이 병렬이 아니라 제자리에서 하나씩 실행됩니다.",
           "tgStalled": "실행할 수 있는 작업이 없습니다. 남은 작업이 모두 보류되었거나 중단되었습니다. 단계가 사용자의 결정을 기다리고 있습니다.",
           "tgEmpty": "작업 그래프 대기 중",
@@ -191,6 +192,8 @@
           "rvColRuling": "판정",
           "rvColReason": "사유",
           "rvVetoSent": "{{id}}에 대한 거부권을 보냈습니다.",
+          "rvVetoUnavailable": "이 빌드에서는 거부권을 사용할 수 없습니다.",
+          "rvVetoFailed": "{{id}}에 대한 거부권을 보내지 못했습니다.",
           "rvClean": "깨끗함: {{threshold}} 이상의 미해결 발견 사항이 없습니다."
         },
         "changeDialog": {

@@ -12,13 +12,15 @@ import type {
   Severity,
   TaskGraphStageConfig,
   TaskRunRecord,
-  TaskSpec
+  TaskSpec,
+  TaskStatus
 } from '../../../../shared/fork-workstreams/pipeline-stage-kinds-types'
 import type {
   PipelineRun,
   PipelineStage,
   StageRunState
 } from '../../../../shared/fork-workstreams/workstream-pipeline-types'
+import type { Decision } from '../../../../shared/fork-workstreams/workstream-decision-types'
 import type { WorkstreamStageSummary } from '@/fork-workstreams/workstream-selectors'
 
 const mountedRoots: Root[] = []
@@ -209,7 +211,11 @@ export function makeRound(overrides: Partial<LensRoundRecord> = {}): LensRoundRe
   }
 }
 
-export function makeFixPacket(id: string, findingIds: string[]): FixPacketRecord {
+export function makeFixPacket(
+  id: string,
+  findingIds: string[],
+  status: TaskStatus = 'running'
+): FixPacketRecord {
   return {
     id,
     findingIds,
@@ -217,14 +223,20 @@ export function makeFixPacket(id: string, findingIds: string[]): FixPacketRecord
     acceptance: [],
     brief: '',
     memberKey: 'quirky',
-    record: makeRecord({ status: 'running' })
+    record: makeRecord({ status })
   }
 }
 
 export function makeLedgerEntry(
   id: string,
   severity: Severity,
-  options: { lensId?: string; ruling?: Partial<Ruling>; firstRound?: number } = {}
+  options: {
+    lensId?: string
+    ruling?: Partial<Ruling>
+    firstRound?: number
+    lastSeenRound?: number
+    vetoedAt?: string
+  } = {}
 ): LedgerEntry {
   const finding: Finding = {
     id,
@@ -254,8 +266,44 @@ export function makeLedgerEntry(
     stageId: 'review',
     origin: 'review',
     firstRound: options.firstRound ?? 1,
-    lastSeenRound: 1,
+    lastSeenRound: options.lastSeenRound ?? 1,
     seenInRounds: [1],
-    vetoedAt: null
+    vetoedAt: options.vetoedAt ?? null
+  }
+}
+
+export function makeStageDecision(
+  stageId: string,
+  kind: 'stage-stalled' | 'round-cap',
+  state: Decision['state'] = 'waiting-on-you'
+): Decision {
+  return {
+    id: `dec_${kind}_${state}`,
+    number: 1,
+    question: 'What now?',
+    options: [],
+    presented: null,
+    refs: { todoIds: [], workerSessionIds: [] },
+    floor: null,
+    source: { kind: 'pipeline', workerSessionId: null, requestId: null },
+    state,
+    askId: null,
+    batchId: null,
+    sentAt: null,
+    settlement: null,
+    history: [],
+    retired: false,
+    createdAt: '2026-12-07T10:00:00.000Z',
+    updatedAt: '2026-12-07T10:00:00.000Z',
+    stage: {
+      kind,
+      pipelineRunId: 'prun-1',
+      stageId,
+      round: null,
+      sessionId: null,
+      skill: null,
+      degradedFrom: [],
+      memberKeys: []
+    }
   }
 }

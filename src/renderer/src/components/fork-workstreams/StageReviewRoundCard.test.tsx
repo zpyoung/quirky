@@ -65,7 +65,7 @@ afterEach(() => {
 })
 
 describe('StageReviewRoundCard', () => {
-  it('shows round header, lens status, digest with effective severity, fix packets, and vetoes through the bridge', () => {
+  it('shows round header, lens status, digest with effective severity, fix packets, and vetoes through the bridge', async () => {
     Object.defineProperty(window, 'api', {
       value: { workstreams: { stageVeto } },
       configurable: true
@@ -114,16 +114,16 @@ describe('StageReviewRoundCard', () => {
     expect(container.querySelector('[data-testid="review-fix-packets"]')?.textContent).toContain(
       'FP-1'
     )
-    act(() => {
+    await act(async () => {
       fireEvent.click(container.querySelector('[data-testid="finding-veto-C-1"]')!)
     })
     expect(stageVeto).toHaveBeenCalledWith({ id: 'ws-1', findingId: 'C-1' })
-    expect(container.querySelector('[data-testid="review-veto-confirmation"]')?.textContent).toBe(
+    expect(container.querySelector('[data-testid="review-veto-sent"]')?.textContent).toBe(
       'Veto sent for C-1.'
     )
   })
 
-  it('confirms a veto without throwing when the bridge method is missing', () => {
+  it('says veto is unavailable, without claiming it was sent, when the bridge method is missing', () => {
     const container = render(
       [makeRound({ lenses: { correctness: makeLensState('reported') } })],
       [makeLedgerEntry('C-1', 'HIGH', { ruling: { reason: 'real' } })]
@@ -131,7 +131,29 @@ describe('StageReviewRoundCard', () => {
     act(() => {
       fireEvent.click(container.querySelector('[data-testid="finding-veto-C-1"]')!)
     })
-    expect(container.querySelector('[data-testid="review-veto-confirmation"]')).not.toBeNull()
+    expect(container.querySelector('[data-testid="review-veto-unavailable"]')?.textContent).toBe(
+      "Veto isn't available in this build."
+    )
+    expect(container.querySelector('[data-testid="review-veto-sent"]')).toBeNull()
+  })
+
+  it('does not report a veto as sent when the call rejects', async () => {
+    stageVeto.mockRejectedValueOnce(new Error('offline'))
+    Object.defineProperty(window, 'api', {
+      value: { workstreams: { stageVeto } },
+      configurable: true
+    })
+    const container = render(
+      [makeRound({ lenses: { correctness: makeLensState('reported') } })],
+      [makeLedgerEntry('C-1', 'HIGH', { ruling: { reason: 'real' } })]
+    )
+    await act(async () => {
+      fireEvent.click(container.querySelector('[data-testid="finding-veto-C-1"]')!)
+    })
+    expect(container.querySelector('[data-testid="review-veto-failed"]')?.textContent).toBe(
+      'Veto failed for C-1.'
+    )
+    expect(container.querySelector('[data-testid="review-veto-sent"]')).toBeNull()
   })
 
   it('warns when a lens is blocked', () => {
@@ -154,7 +176,7 @@ describe('StageReviewRoundCard', () => {
   it('flags the round cap while a HIGH finding is still open', () => {
     const container = render(
       [makeRound({ round: 3, lenses: { correctness: makeLensState('reported') } })],
-      [makeLedgerEntry('C-1', 'HIGH')]
+      [makeLedgerEntry('C-1', 'HIGH', { ruling: { reason: 'real' } })]
     )
     expect(container.querySelector('[data-testid="review-cap-banner"]')?.textContent).toContain(
       'Round cap reached with 1 open findings'
@@ -162,6 +184,59 @@ describe('StageReviewRoundCard', () => {
     expect(container.querySelector('[data-testid="review-round-header"]')?.textContent).toContain(
       'Round 3 of 3'
     )
+  })
+
+  it('counts open findings by the ledger rules: vetoed entries open, merged fixes closed, rejected and unruled ignored', () => {
+    const capBanner = (ledger: LedgerEntry[], rounds: LensRoundRecord[]) =>
+      render(rounds, ledger).querySelector('[data-testid="review-cap-banner"]')?.textContent ?? null
+    const reported = { correctness: makeLensState('reported') }
+
+    expect(
+      capBanner(
+        [
+          makeLedgerEntry('C-1', 'HIGH', { ruling: { decision: 'reject', reason: 'no' } }),
+          makeLedgerEntry('C-2', 'HIGH')
+        ],
+        [makeRound({ round: 3, lenses: reported })]
+      )
+    ).toBeNull()
+    expect(
+      capBanner(
+        [
+          makeLedgerEntry('C-1', 'HIGH', {
+            ruling: { decision: 'reject', reason: 'no' },
+            vetoedAt: '2026-12-07T10:00:00.000Z'
+          })
+        ],
+        [makeRound({ round: 3, lenses: reported })]
+      )
+    ).toContain('1 open findings')
+    expect(
+      capBanner(
+        [makeLedgerEntry('C-1', 'HIGH', { ruling: { reason: 'real' } })],
+        [
+          makeRound({
+            round: 2,
+            lenses: reported,
+            fixPackets: [makeFixPacket('FP-1', ['C-1'], 'merged')]
+          }),
+          makeRound({ round: 3, lenses: reported })
+        ]
+      )
+    ).toBeNull()
+    expect(
+      capBanner(
+        [makeLedgerEntry('C-1', 'HIGH', { ruling: { reason: 'real' }, lastSeenRound: 3 })],
+        [
+          makeRound({
+            round: 2,
+            lenses: reported,
+            fixPackets: [makeFixPacket('FP-1', ['C-1'], 'merged')]
+          }),
+          makeRound({ round: 3, lenses: reported })
+        ]
+      )
+    ).toContain('1 open findings')
   })
 
   it('shows a clean summary once the stage passed', () => {

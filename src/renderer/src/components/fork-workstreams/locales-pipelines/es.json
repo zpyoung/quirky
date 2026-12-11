@@ -166,6 +166,7 @@
           "tgHolds": "retiene {{ids}}",
           "tgShape": "Tareas {{tasks}} · dependencias {{deps}} · orden {{orders}} · ruta crítica {{path}} · ancho máximo {{peak}} de {{cap}}",
           "tgGreenHead": "Último estado en verde · {{member}}",
+          "tgNoGreen": "aún sin estado en verde",
           "tgDegraded": "Degradado: este espacio de carpeta no tiene worktrees, así que las tareas se ejecutan de una en una en el mismo sitio en lugar de en paralelo.",
           "tgStalled": "Nada puede ejecutarse: todas las tareas restantes están retenidas o detenidas. La etapa espera tu decisión.",
           "tgEmpty": "Esperando el grafo de tareas",
@@ -191,6 +192,8 @@
           "rvColRuling": "Dictamen",
           "rvColReason": "Motivo",
           "rvVetoSent": "Veto enviado para {{id}}.",
+          "rvVetoUnavailable": "El veto no está disponible en esta versión.",
+          "rvVetoFailed": "No se pudo enviar el veto para {{id}}.",
           "rvClean": "Limpio: sin hallazgos abiertos en {{threshold}} o superior."
         },
         "changeDialog": {

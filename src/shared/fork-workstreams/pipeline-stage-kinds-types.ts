@@ -216,6 +216,14 @@ export type LensRoundLensState = {
   report: LensReport | null
 }
 
+/** Launch inputs a lens relaunch needs that the rest of the round record does not hold. */
+export type LensRoundLaunch = {
+  criteria: string
+  depth: 'standard' | 'deep'
+  memberKey: string
+  memberPath: string
+}
+
 export type LensRoundRecord = {
   round: number
   mode: LensRoundMode
@@ -224,6 +232,7 @@ export type LensRoundRecord = {
   lenses: Record<string, LensRoundLensState>
   rulingsComplete: boolean
   fixPackets: FixPacketRecord[]
+  launch?: LensRoundLaunch | null
 }
 
 export type CheckpointRecord = {
