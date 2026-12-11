@@ -27,6 +27,7 @@ on:
             lint-ratchets,
             oxlint-upgrade,
             renderer-compiler,
+            terminal-quick-command-policy,
             terminal-rpc-record,
             terminal-rpc-replay,
             terminal-watch-runtime
@@ -214,6 +215,50 @@ jobs:
           pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose \
             src/main/daemon/pty-subprocess/rust-pty-host-client.test.ts \
             -t 'positively registered foreground watch|unknown watch opcode'
+
+  terminal-quick-command-policy:
+    if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'terminal-quick-command-policy'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          cache-pnpm-store: 'false'
+          cache-pnpm-verification: 'false'
+      - run: pnpm --dir mobile install --frozen-lockfile --ignore-scripts
+      - name: Check the named policy fixtures
+        shell: bash
+        run: |
+          files=(
+            src/main/runtime/rpc/methods/terminal-quick-command-permission-policy.test.ts
+            mobile/src/session/new-tab-agent-host-launch.test.ts
+          )
+          ./node_modules/.bin/oxfmt --check .github/workflows/local-checks.yml "${files[@]}"
+          node config/scripts/run-oxlint.mjs --no-ignore -- "${files[@]}"
+          node config/scripts/run-oxlint.mjs --type-check-only --no-ignore -- "${files[0]}"
+      - name: Run inert quick-command settings and launch fixtures
+        shell: bash
+        run: |
+          set -euo pipefail
+          scratch="$(mktemp -d "$RUNNER_TEMP/terminal-quick-command-policy.XXXXXX")"
+          export HOME="$scratch/home" TMPDIR="$scratch/tmp"
+          export XDG_CONFIG_HOME="$scratch/config" XDG_DATA_HOME="$scratch/data"
+          export XDG_CACHE_HOME="$scratch/cache" XDG_STATE_HOME="$scratch/state"
+          mkdir -p "$HOME" "$TMPDIR" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME" "$XDG_STATE_HOME"
+          pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose \
+            src/main/runtime/rpc/methods/terminal-quick-command-permission-policy.test.ts \
+            src/main/runtime/rpc/methods/terminal-quick-command-long-prompt-capability.test.ts \
+            src/main/runtime/rpc/methods/client-ui.test.ts \
+            src/main/runtime/rpc/methods/agent-launch-terminal-preferences.test.ts \
+            src/shared/terminal-quick-commands.test.ts
+          pnpm --dir mobile exec vitest run --reporter=verbose \
+            src/session/new-tab-agent-host-launch.test.ts \
+            src/session/use-quick-commands.test.ts \
+            src/session/quick-command-draft.test.ts \
+            src/terminal/quick-commands.test.ts
 
   macos-contracts:
     if: inputs.diagnostics == 'macos-contracts'

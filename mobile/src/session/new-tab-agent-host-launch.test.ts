@@ -5,6 +5,8 @@ import {
   AGENT_LAUNCH_SURFACE_RUNTIME_CAPABILITY
 } from '../../../src/shared/agent-launch-runtime-capability'
 import { AGENT_LAUNCH_PICKER_RUNTIME_CAPABILITY } from '../../../src/shared/agent-launch-picker-defaults'
+import { TERMINAL_QUICK_COMMAND_LAUNCH_OPTIONS_CAPABILITY } from '../../../src/shared/terminal-quick-command-capabilities'
+import { buildMobileQuickCommandLaunch } from '../terminal/quick-commands'
 import type { RpcClient } from '../transport/rpc-client'
 import { newChatLaunch, newChatLaunchAttempt } from './mobile-new-chat-launch'
 import {
@@ -153,5 +155,58 @@ describe('launching a terminal with phone picker choices', () => {
     const { launchWith } = chatLaunchHarness(send)
     await expect(launchWith({ terminalSessionOptions })).resolves.toBe(false)
     expect(send).not.toHaveBeenCalled()
+  })
+})
+
+describe('launching a saved quick command from the phone', () => {
+  const quickCommand = buildMobileQuickCommandLaunch({
+    id: 'permission-fixture',
+    label: 'Permission fixture',
+    action: 'agent-prompt',
+    agent: 'claude',
+    prompt: 'Inert fixture text',
+    launchOverrides: { optionValues: { permissionMode: 'ask' } }
+  })
+  if (!quickCommand) {
+    throw new Error('Expected a usable fixture quick command')
+  }
+
+  it.each([false, true])(
+    'sends saved launch picks only with host support (%s)',
+    async (supported) => {
+      const send = vi.fn<RpcClient['sendRequest']>().mockResolvedValue({
+        id: '1',
+        ok: false,
+        error: { code: 'invalid_argument', message: 'Fixture stops at request validation.' },
+        _meta: { runtimeId: 'fixture-runtime' }
+      })
+      const { launchWith } = chatLaunchHarness(send)
+      const capabilities = supported
+        ? [...CHAT_HOST, TERMINAL_QUICK_COMMAND_LAUNCH_OPTIONS_CAPABILITY]
+        : CHAT_HOST
+      await expect(launchWith(quickCommand.options, capabilities)).resolves.toBe(true)
+      expect(send).toHaveBeenCalledOnce()
+      const params = send.mock.calls[0]?.[1]
+      expect(params).toMatchObject({ launchSource: 'quick_command' })
+      if (supported) {
+        expect(params).toHaveProperty('sessionOptions', { permissionMode: 'ask' })
+      } else {
+        expect(params).not.toHaveProperty('sessionOptions')
+      }
+    }
+  )
+
+  it('treats a wrong-host refusal as final instead of asking for a legacy fallback', async () => {
+    const message = 'This request was meant for another Quirky.'
+    const send = vi.fn<RpcClient['sendRequest']>().mockResolvedValue({
+      id: '1',
+      ok: false,
+      error: { code: 'runtime_source_mismatch', message },
+      _meta: { runtimeId: 'fixture-runtime' }
+    })
+    const { launchWith, reportCreateFailure } = chatLaunchHarness(send)
+    await expect(launchWith(quickCommand.options)).resolves.toBe(true)
+    expect(reportCreateFailure).toHaveBeenCalledWith(message)
+    expect(send).toHaveBeenCalledOnce()
   })
 })
