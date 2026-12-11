@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { existsSync } from 'node:fs'
+import { lstatSync } from 'node:fs'
 import { lstat, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { getAppEnvironment, hasAppEnvironment } from '../../shared/app-environment'
@@ -53,7 +53,10 @@ export type AntigravityChatAccountKey = string
 export async function readSelectedAntigravityChatAccountKey(
   dataDirectory: string
 ): Promise<AntigravityChatAccountKey | null> {
-  if (!hasAppEnvironment() || !existsSync(getAntigravityAccountVaultPath())) {
+  if (
+    !hasAppEnvironment() ||
+    !lstatSync(getAntigravityAccountVaultPath(), { throwIfNoEntry: false })
+  ) {
     return null
   }
   const dedicated = createEncryptedAntigravityAccountStore(
@@ -81,7 +84,7 @@ export async function resolveAntigravityIsolatedLogin(input: {
   }
   const protectionAvailable = hasAppEnvironment()
   const service =
-    protectionAvailable && existsSync(getAntigravityAccountVaultPath())
+    protectionAvailable && lstatSync(getAntigravityAccountVaultPath(), { throwIfNoEntry: false })
       ? getAntigravityAccountService({ runtime: 'host' })
       : null
   const selected = await service?.readSelectedChatLogin()
@@ -89,7 +92,7 @@ export async function resolveAntigravityIsolatedLogin(input: {
     // Native agy may have signed into an account that predates its encrypted snapshot. Adopt a
     // distinguishable native login, but never substitute it when it belongs to another saved account.
     if (native && !preferLegacy) {
-      const current = await readAntigravityTerminalLogin(home).catch(() => null)
+      const current = await readAntigravityTerminalLogin(home)
       if (current) {
         return (await service?.resolveNativeChatLogin(current)) ?? selected
       }

@@ -42,11 +42,10 @@ export function harness(initial: string | null = credential('a'), now = Date.now
   }
   const backend: AntigravityCredentialBackend = {
     read: vi.fn(async () => (native ? parseAntigravityNativeCredential(native) : null)),
-    write: vi.fn(async (contents, expected, beforeWrite) => {
+    write: vi.fn(async (contents, expected) => {
       if (native !== expected) {
         throw new Error('native conflict')
       }
-      beforeWrite?.()
       native = contents
     })
   }

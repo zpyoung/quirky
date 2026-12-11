@@ -1,9 +1,5 @@
 import type { RateLimitBucket, RateLimitWindow } from '../../shared/rate-limit-types'
 import { deriveMostConstrainedWindow } from './rate-limit-bucket-summary'
-import {
-  parseAntigravitySwitchQuota,
-  type AntigravitySwitchQuota
-} from './antigravity-switch-quota'
 
 /**
  * Parses what `agy -p "/usage" --output-format json` prints.
@@ -39,7 +35,6 @@ export type AntigravityUsageReading = {
   buckets: AntigravityUsageBucket[]
   /** agy's own explanation of how the pools work, shown as the segment's help text. */
   description: string | null
-  switchQuota?: AntigravitySwitchQuota
 }
 
 type RawBucket = {
@@ -165,10 +160,7 @@ function parseGroups(groups: unknown): AntigravityUsageBucket[] {
  *
  * An explicit empty group list is a successful reply with no quota. Malformed buckets are not.
  */
-export function parseAntigravityUsageEnvelope(
-  value: unknown,
-  captureSwitchQuota = false
-): AntigravityUsageReading | null {
+export function parseAntigravityUsageEnvelope(value: unknown): AntigravityUsageReading | null {
   if (!isRecord(value)) {
     return null
   }
@@ -192,33 +184,25 @@ export function parseAntigravityUsageEnvelope(
   if (data.groups.length > 0 && buckets.length === 0) {
     return null
   }
-  const switchQuota =
-    captureSwitchQuota && value.num_turns === 0 && value.conversation_id === ''
-      ? parseAntigravitySwitchQuota(data.groups)
-      : undefined
   const windowsOf = (minutes: number): AntigravityUsageBucket[] =>
     buckets.filter((bucket) => bucket.windowMinutes === minutes)
   return {
     session: deriveMostConstrainedWindow(windowsOf(SESSION_WINDOW_MINUTES)),
     weekly: deriveMostConstrainedWindow(windowsOf(WEEKLY_WINDOW_MINUTES)),
     buckets,
-    description: readString(data.description),
-    ...(switchQuota ? { switchQuota } : {})
+    description: readString(data.description)
   }
 }
 
 /** Finds the usage envelope in agy's stdout, which may carry log noise around the JSON line. */
-export function parseAntigravityUsageStdout(
-  stdout: string,
-  captureSwitchQuota = false
-): AntigravityUsageReading | null {
+export function parseAntigravityUsageStdout(stdout: string): AntigravityUsageReading | null {
   for (const line of stdout.split('\n')) {
     const trimmed = line.trim()
     if (!trimmed.startsWith('{')) {
       continue
     }
     try {
-      const reading = parseAntigravityUsageEnvelope(JSON.parse(trimmed), captureSwitchQuota)
+      const reading = parseAntigravityUsageEnvelope(JSON.parse(trimmed))
       if (reading) {
         return reading
       }

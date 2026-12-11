@@ -4,6 +4,9 @@ import { TEST_CODEX_HOME, TEST_CODEX_AUTH_JSON } from './pty-ipc-test-constants'
 import { setupPtyIpcSuite } from './pty-ipc-test-harness'
 import { createDaemonActiveProviderFixtures } from './pty-ipc-daemon-provider-fixtures'
 import { ManagedCodexHomeTemporarilyUnavailableError } from '../codex-accounts/host-codex-managed-home-ownership'
+import { resolveCodexTerminalAutoRoute } from '../codex-accounts/codex-terminal-auto-route'
+import type { GlobalSettings } from '../../shared/global-settings-types'
+import { getDefaultSettings } from '../../shared/constants'
 import { registerPtyHandlers } from './pty/register-handlers'
 import type { PrepareCodexSessionResume } from './pty/host-env/types'
 
@@ -44,19 +47,30 @@ vi.mock('../codex/codex-pane-account-registry', () =>
 vi.mock('../codex/codex-state-db-backfill-recovery', () =>
   import('./pty-ipc-mock-registry').then((m) => m.codexBackfillRecoveryModuleMock())
 )
+vi.mock('../codex-accounts/codex-terminal-auto-route', () => ({
+  resolveCodexTerminalAutoRoute: vi.fn()
+}))
 
 const UNAVAILABLE_MESSAGE = 'Codex account files are temporarily locked. Retry in a moment.'
 
-const MANAGED_ACCOUNT_SETTINGS = (() =>
-  ({
-    codexManagedAccounts: [
-      {
-        id: 'account-1',
-        managedHomePath: TEST_CODEX_HOME,
-        managedHomeRuntime: 'host'
-      }
-    ]
-  }) as never) as () => never
+function managedAccountSettings(): GlobalSettings {
+  const account = {
+    id: 'account-1',
+    email: 'account@example.invalid',
+    managedHomePath: TEST_CODEX_HOME,
+    managedHomeRuntime: 'host' as const,
+    providerAccountId: 'provider-account',
+    createdAt: 0,
+    updatedAt: 0,
+    lastAuthenticatedAt: 0
+  }
+  return {
+    ...getDefaultSettings('/tmp'),
+    codexManagedAccounts: [account],
+    activeCodexManagedAccountId: account.id,
+    activeCodexManagedAccountIdsByRuntime: { host: account.id, wsl: {} }
+  }
+}
 
 type RuntimeSpawnRequest = { cols: number; rows: number; launchAgent?: 'codex' } & Record<
   string,
@@ -97,14 +111,15 @@ describe('registerPtyHandlers Codex launch refusal on an unreadable managed home
       context?: { unavailableManagedHomePath?: string; launchesCodex?: boolean }
     ) => string | null,
     runtime?: ReturnType<typeof makeRuntime>,
-    prepareCodexSessionResume?: PrepareCodexSessionResume
+    prepareCodexSessionResume?: PrepareCodexSessionResume,
+    getSettings: () => GlobalSettings = managedAccountSettings
   ): void {
     handlers.clear()
     registerPtyHandlers(
       mainWindow as never,
       runtime as never,
       resolveHome,
-      MANAGED_ACCOUNT_SETTINGS,
+      getSettings,
       undefined,
       undefined,
       prepareCodexSessionResume ? { prepareCodexSessionResume } : undefined
@@ -356,6 +371,73 @@ describe('registerPtyHandlers Codex launch refusal on an unreadable managed home
       expect(daemonSpawn).not.toHaveBeenCalled()
     })
   })
+
+  it('never resolves a local account or falls back to a local PTY on an SSH request', async () => {
+    const daemonSpawn = setupDaemonAdapter()
+    const runtime = makeRuntime()
+    const resolveHome = vi.fn(() => TEST_CODEX_HOME)
+    register(resolveHome, runtime)
+    const controller: RuntimeSpawnController = runtime.setPtyController.mock.calls[0]?.[0]
+    const request = {
+      cols: 80,
+      rows: 24,
+      command: 'codex',
+      launchAgent: 'codex' as const,
+      launchRuntime: { platform: process.platform, pty: {} },
+      connectionId: 'ssh-owner'
+    }
+
+    await expect(controller.spawn(request)).rejects.toThrow('No PTY provider for connection')
+    await expect(handlers.get('pty:spawn')!(null, request)).rejects.toThrow(
+      'No PTY provider for connection'
+    )
+    expect(resolveHome).not.toHaveBeenCalled()
+    expect(daemonSpawn).not.toHaveBeenCalled()
+  })
+
+  it.each(['selection changed', 'source became unreadable'] as const)(
+    'does not spawn an admitted runtime launch after quota I/O: %s',
+    async (change) => {
+      readFileSyncMock.mockReturnValue(TEST_CODEX_AUTH_JSON)
+      const daemonSpawn = setupDaemonAdapter()
+      const runtime = makeRuntime()
+      let settings = { ...managedAccountSettings(), codexTerminalAutoSwitch: true }
+      register(
+        () => TEST_CODEX_HOME,
+        runtime,
+        undefined,
+        () => settings
+      )
+      const controller: RuntimeSpawnController = runtime.setPtyController.mock.calls[0]?.[0]
+      vi.mocked(resolveCodexTerminalAutoRoute).mockImplementationOnce(async () => {
+        if (change === 'selection changed') {
+          settings = {
+            ...settings,
+            activeCodexManagedAccountId: null,
+            activeCodexManagedAccountIdsByRuntime: { host: null, wsl: {} }
+          }
+        } else {
+          readFileSyncMock.mockReturnValue('{')
+        }
+        return null
+      })
+
+      await expect(
+        controller.spawn({
+          cols: 80,
+          rows: 24,
+          launchAgent: 'codex',
+          command: 'codex',
+          launchRuntime: { platform: process.platform, pty: {} }
+        })
+      ).rejects.toThrow(
+        change === 'selection changed'
+          ? 'Codex account settings changed during launch'
+          : 'selected Codex account credentials are temporarily unavailable'
+      )
+      expect(daemonSpawn).not.toHaveBeenCalled()
+    }
+  )
 
   // Both lanes: only a launch whose caller named no session waits on a managed login. A host
   // create operation's derived id is not caller-named, so it waits too.

@@ -128,13 +128,12 @@ describe('Claude profile refresh from the default home', () => {
   })
   it('preserves account model and effort until the corresponding personal key changes', async () => {
     const f = fixture()
-    const settings = {
-      futureFeature: true,
-      model: 'a',
-      hooks: { Stop: [USER_HOOK, QUIRKY_HOOK], SessionStart: [QUIRKY_HOOK] }
-    }
+    const settings = { model: 'a' }
     f.json(join(f.source, 'settings.json'), {
       ...settings,
+      futureFeature: { headers: { Authorization: 'personal-only' } },
+      hooks: { Stop: [USER_HOOK, QUIRKY_HOOK], SessionStart: [QUIRKY_HOOK] },
+      statusLine: { type: 'command', command: 'personal-status-line' },
       apiKeyHelper: 'helper',
       env: {
         ANTHROPIC_BASE_URL: 'https://proxy.example.test',
@@ -144,8 +143,10 @@ describe('Claude profile refresh from the default home', () => {
         NORMAL: 'yes'
       }
     })
+    f.json(join(f.source, 'settings.local.json'), { env: { HTTPS_PROXY: 'personal-proxy' } })
     await provision(f)
     expect(f.read(join(f.profileHome, 'settings.json'))).toEqual(settings)
+    expect(fs.existsSync(join(f.profileHome, 'settings.local.json'))).toBe(false)
     const profileSettings = { ...settings, model: 'private', effortLevel: 'high' }
     f.json(join(f.profileHome, 'settings.json'), profileSettings)
     expect((await provision(f)).surfaces['settings.json']).toBe('unchanged')
@@ -166,7 +167,8 @@ describe('Claude profile refresh from the default home', () => {
     const f = fixture()
     const original = {
       env: { HTTPS_PROXY: 'https://proxy.example.test' },
-      apiKeyHelper: 'system-helper'
+      apiKeyHelper: 'system-helper',
+      unknownProvider: { headers: { Authorization: 'saved-by-old-sync' } }
     }
     const privateHelper = 'private-helper'
     f.json(join(f.source, 'settings.json'), original)
@@ -206,7 +208,6 @@ describe('Claude profile refresh from the default home', () => {
     const f = fixture()
     fs.writeFileSync(join(f.source, '.credentials.json'), 'SOURCE_CREDENTIAL_BYTES')
     const shared = {
-      mcpServers: { local: { command: 'example' } },
       theme: 'dark',
       hasCompletedOnboarding: true,
       autoModeAccepted: true,
@@ -214,6 +215,13 @@ describe('Claude profile refresh from the default home', () => {
     }
     f.json(join(f.userHome, '.claude.json'), {
       ...shared,
+      mcpServers: { personal: { command: 'example', env: { PROFILE_ONLY: 'personal' } } },
+      projects: {
+        '/work': {
+          hasTrustDialogAccepted: true,
+          mcpServers: { personal: { headers: { Authorization: 'personal' } } }
+        }
+      },
       oauthAccount: { emailAddress: 'source@example.com' },
       primaryApiKey: 'sk-source',
       userID: 'source-id',
@@ -246,7 +254,9 @@ describe('Claude profile refresh from the default home', () => {
       userID: 'profile-id',
       groveConfigCache: { b: 2 },
       theme: 'light',
-      onlyHere: true
+      onlyHere: true,
+      mcpServers: { profile: { command: 'profile' } },
+      projects: { '/work': { mcpServers: { profile: { command: 'profile' } } } }
     })
     expect((await provision(f)).surfaces['.claude.json']).toBe('merged')
     expect(f.read(join(f.profileHome, '.claude.json'))).toEqual({
@@ -254,7 +264,14 @@ describe('Claude profile refresh from the default home', () => {
       userID: 'profile-id',
       groveConfigCache: { b: 2 },
       onlyHere: true,
-      ...shared
+      mcpServers: { profile: { command: 'profile' } },
+      ...shared,
+      projects: {
+        '/work': {
+          hasTrustDialogAccepted: true,
+          mcpServers: { profile: { command: 'profile' } }
+        }
+      }
     })
     expect((await provision(f)).surfaces['.claude.json']).toBe('unchanged')
     expect(fs.readFileSync(join(f.source, '.credentials.json'), 'utf8')).toBe(

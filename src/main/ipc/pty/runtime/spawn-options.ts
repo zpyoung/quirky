@@ -45,21 +45,16 @@ export async function buildRuntimePtySpawnOptions(
     settings
   })
   ctx.env = deletions.env
-  await prepareAntigravityAccountForLaunch({
-    launchAgent: args.launchAgent,
-    command: ctx.launchCommand,
-    connectionId: args.connectionId,
-    isWsl: ctx.codexSelectionTarget.runtime === 'wsl',
-    env: ctx.env,
-    envToDelete: deletions.envToDelete,
-    hostOwnedFreshLaunch:
-      Boolean(args.launchRuntime) &&
-      !ctx.preAdoptedStablePane &&
-      !ctx.callerRequestedSessionId &&
-      !args.resumeProviderSession &&
-      !args.spawnIntent &&
-      !args.signal?.aborted
-  })
+  if (!ctx.preAdoptedStablePane && !args.signal?.aborted) {
+    await prepareAntigravityAccountForLaunch({
+      launchAgent: args.launchAgent,
+      command: ctx.launchCommand,
+      connectionId: args.connectionId,
+      isWsl: ctx.codexSelectionTarget.runtime === 'wsl',
+      env: ctx.env,
+      envToDelete: deletions.envToDelete
+    })
+  }
   ctx.materializedPaneKey = ctx.hostSessionBinding
     ? makePaneKey(ctx.hostSessionBinding.tabId, ctx.hostSessionBinding.leafId)
     : null

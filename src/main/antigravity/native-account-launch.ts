@@ -3,7 +3,6 @@ import { recognizeAgentProcessFromCommandLine } from '../../shared/agent-process
 import { usesAntigravityHostCredentialAuthority } from './native-credential-backend'
 import { createEncryptedAntigravityAccountStore } from './native-account-store'
 import { getAntigravityAccountService, getAntigravityAccountVaultPath } from './native-account-host'
-import { isFreshAntigravityAutoSwitchCommand } from './native-auto-switch-command'
 
 export async function prepareAntigravityAccountForLaunch(args: {
   launchAgent?: string
@@ -13,7 +12,6 @@ export async function prepareAntigravityAccountForLaunch(args: {
   env?: NodeJS.ProcessEnv
   envIsComplete?: boolean
   envToDelete?: readonly string[]
-  hostOwnedFreshLaunch?: boolean
 }): Promise<void> {
   const agent =
     args.launchAgent ??
@@ -23,7 +21,8 @@ export async function prepareAntigravityAccountForLaunch(args: {
     return
   }
   const path = getAntigravityAccountVaultPath()
-  if (!createEncryptedAntigravityAccountStore(path).read().selectedAccountId) {
+  const { selectedAccountId } = createEncryptedAntigravityAccountStore(path).read()
+  if (!selectedAccountId) {
     return
   }
   const env = args.envIsComplete ? { ...args.env } : { ...process.env, ...args.env }
@@ -39,8 +38,5 @@ export async function prepareAntigravityAccountForLaunch(args: {
       'This agy launch uses a different credential authority from the selected Antigravity account.'
     )
   }
-  const service = getAntigravityAccountService({ runtime: 'host' })
-  await (args.hostOwnedFreshLaunch && isFreshAntigravityAutoSwitchCommand(args.command)
-    ? service.prepareForLaunch(true)
-    : service.prepareForLaunch())
+  await getAntigravityAccountService({ runtime: 'host' }).prepareForLaunch(selectedAccountId)
 }

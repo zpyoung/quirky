@@ -218,7 +218,7 @@ describe('CodexRuntimeHomeService per-account takeover composition', () => {
     expect(readFileSync(systemAuthPath(), 'utf-8')).toBe('system auth sentinel\n')
   })
 
-  it('bridges real-home and sibling-account history into the launched account home', async () => {
+  it('leaves a managed home scoped by default and bridges system and sibling rollouts only on opt-in', async () => {
     const accountOne = createManagedAccount(
       'account-1',
       'acct-1',
@@ -237,12 +237,21 @@ describe('CodexRuntimeHomeService per-account takeover composition', () => {
     // Why: history is linked only once Codex has indexed the new home (#20669).
     writeCodexStateDbBackfillStatus(accountTwo.managedHomePath, 'complete')
     const { settings, store } = createStore([accountOne, accountTwo], accountOne.id)
-    settings.codexShareHistoryAcrossAccounts = true
     const { CodexRuntimeHomeService } = await import('./runtime-home-service')
     const bridge = await import('../codex/codex-account-session-bridge')
     const service = new CodexRuntimeHomeService(store as never)
 
     selectManagedAccount(settings, accountTwo.id)
+    service.syncForCurrentSelection()
+    expect(service.prepareForCodexLaunch()).toBe(accountTwo.managedHomePath)
+    await bridge.startCodexAccountSessionBridgeInBackground({
+      targetCodexHomePath: accountTwo.managedHomePath,
+      sourceCodexHomePaths: []
+    })
+    expect(existsSync(join(accountTwo.managedHomePath, 'sessions', systemRollout))).toBe(false)
+    expect(existsSync(join(accountTwo.managedHomePath, 'sessions', siblingRollout))).toBe(false)
+
+    settings.codexShareHistoryAcrossAccounts = true
     service.syncForCurrentSelection()
     expect(service.prepareForCodexLaunch()).toBe(accountTwo.managedHomePath)
     await bridge.startCodexAccountSessionBridgeInBackground({

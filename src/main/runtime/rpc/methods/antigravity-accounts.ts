@@ -88,7 +88,6 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
       return service.refreshUsage(() =>
         fetchAntigravityRateLimits({
           force: true,
-          captureSwitchQuota: true,
           resolveEnvironment: async () => env,
           networkProxySettings: settings
         })

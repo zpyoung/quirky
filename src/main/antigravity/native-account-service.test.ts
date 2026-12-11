@@ -96,6 +96,31 @@ describe('Antigravity native account identity and selection', () => {
     expect(JSON.stringify(refreshed)).not.toContain('refresh-2')
   })
 
+  it('ignores an older automatic switch setting without touching the native login', async () => {
+    const h = harness()
+    const a = (await h.service.addCurrentAccount()).activeAccountId!
+    h.setNative(credential('b'))
+    const b = (await h.service.addCurrentAccount()).activeAccountId!
+    await h.service.selectAccount(a)
+    h.store.write({ ...h.getVault(), terminalAutoSwitch: true })
+    vi.mocked(h.backend.write).mockClear()
+
+    await expect(h.service.setTerminalAutoSwitch(true)).rejects.toThrow('unavailable')
+    await h.service.prepareForLaunch(a)
+    expect(h.getNative()).toBe(credential('a'))
+    expect(h.getVault().selectedAccountId).toBe(a)
+    expect((await h.service.listSavedAccounts()).terminalAutoSwitch).toBeUndefined()
+    expect(h.backend.write).not.toHaveBeenCalled()
+
+    await h.service.selectAccount(b)
+    await expect(h.service.prepareForLaunch(a)).rejects.toThrow(
+      'native Antigravity account changed'
+    )
+    await expect(h.service.setTerminalAutoSwitch(false)).resolves.toEqual({ enabled: false })
+    expect(h.getVault().terminalAutoSwitch).toBeUndefined()
+    expect(h.getNative()).toBe(credential('b'))
+  })
+
   it('reconciles before switching away, and never restores a stale token on selecting the active account', async () => {
     const h = harness()
     const a = (await h.service.addCurrentAccount()).activeAccountId!

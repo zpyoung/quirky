@@ -1,4 +1,4 @@
-import { existsSync, lstatSync, mkdirSync, readFileSync } from 'node:fs'
+import { lstatSync, mkdirSync, readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { writeCredentialFileAtomic } from '../integration-credential-file'
 import { parseAntigravityNativeCredential } from './native-credential-codec'
@@ -40,11 +40,11 @@ export function usesAntigravityHostCredentialAuthority(
 
 export function createAntigravityFileCredentialBackend(path: string): AntigravityCredentialBackend {
   async function read() {
-    if (!existsSync(path)) {
-      return null
-    }
     try {
-      const stat = lstatSync(path)
+      const stat = lstatSync(path, { throwIfNoEntry: false })
+      if (!stat) {
+        return null
+      }
       if (
         !stat.isFile() ||
         stat.size > 64 * 1024 ||
@@ -59,13 +59,12 @@ export function createAntigravityFileCredentialBackend(path: string): Antigravit
   }
   return {
     read,
-    async write(contents, expected, beforeWrite) {
+    async write(contents, expected) {
       parseAntigravityNativeCredential(contents)
       if ((await read())?.contents !== (expected ?? undefined)) {
         throw new Error(CONFLICT)
       }
       mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
-      beforeWrite?.()
       writeCredentialFileAtomic(path, Buffer.from(contents, 'utf8'))
       if ((await read())?.contents !== contents) {
         throw new Error(CONFLICT)
@@ -100,7 +99,7 @@ export function createAntigravityHostCredentialBackend(home: string): Antigravit
   }
   const marker = join(root, 'cache', 'antigravity-keyring-unavailable')
   async function read() {
-    if (existsSync(marker)) {
+    if (lstatSync(marker, { throwIfNoEntry: false })) {
       throw new Error(
         'Antigravity has a keyring fallback marker; Quirky cannot verify which credential store agy will use.'
       )
@@ -109,22 +108,21 @@ export function createAntigravityHostCredentialBackend(home: string): Antigravit
   }
   return {
     read,
-    async write(contents, expected, beforeWrite) {
+    async write(contents, expected) {
       if ((await read())?.contents !== (expected ?? undefined)) {
         throw new Error(CONFLICT)
       }
       const native = await readAntigravityMacOSCredential()
-      if (existsSync(marker)) {
+      if (lstatSync(marker, { throwIfNoEntry: false })) {
         throw new Error(CONFLICT)
       }
       if (native) {
         if (native.contents !== expected) {
           throw new Error(CONFLICT)
         }
-        beforeWrite?.()
         await writeAntigravityMacOSCredential(contents)
       } else {
-        await file.write(contents, expected, beforeWrite)
+        await file.write(contents, expected)
       }
       if ((await read())?.contents !== contents) {
         throw new Error(CONFLICT)

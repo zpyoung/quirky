@@ -8,13 +8,8 @@ import {
   type ClaudeProfileSurfaceOutcome
 } from './claude-profile-report'
 
-const PRIVATE_CLAUDE_SETTINGS = {
-  env: true,
-  apiKeyHelper: true,
-  awsCredentialExport: true,
-  awsAuthRefresh: true,
-  gcpAuthRefresh: true
-}
+// Personal settings can contain executable hooks and arbitrary provider configuration.
+const SHARED_STRING_SETTINGS = { model: true, effortLevel: true, theme: true, outputStyle: true }
 
 export function syncClaudeProfileSettings(
   source: string,
@@ -44,7 +39,7 @@ export function syncClaudeProfileSettings(
   const next = new Map(Object.entries(currentValues))
   const digests = new Map<string, string>()
   for (const [key, value] of Object.entries(defaults)) {
-    if (Object.hasOwn(PRIVATE_CLAUDE_SETTINGS, key)) {
+    if (!Object.hasOwn(SHARED_STRING_SETTINGS, key) || typeof value !== 'string') {
       continue
     }
     const digest = createHash('sha256').update(JSON.stringify(value)).digest('hex')
@@ -61,10 +56,10 @@ export function syncClaudeProfileSettings(
   }
   for (const key of Object.keys(previous)) {
     if (!digests.has(key)) {
-      // Leave local edits in place; remove only a private value still matching the old sync.
+      // Unshared values can be retired only when the old baseline still proves their origin.
       if (
-        Object.hasOwn(PRIVATE_CLAUDE_SETTINGS, key) &&
-        (!Object.hasOwn(currentValues, key) ||
+        (!Object.hasOwn(SHARED_STRING_SETTINGS, key) || typeof currentValues[key] !== 'string') &&
+        (!next.has(key) ||
           createHash('sha256').update(JSON.stringify(currentValues[key])).digest('hex') !==
             previous[key])
       ) {

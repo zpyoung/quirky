@@ -7,7 +7,6 @@ import {
   isAntigravityFileStorageHost
 } from '../antigravity/native-credential-backend'
 import { readAntigravityMacOSCredentialPresence } from '../antigravity/native-macos-credentials'
-import { recordAntigravitySwitchQuota } from './antigravity-switch-quota'
 import { hasReachedAppVersion, parseCliVersion } from '../../shared/app-version'
 import { resolveCommandOnLocalPath } from '../ipc/command-path-resolver'
 import { resolveLoginShellEnvironment } from '../startup/login-shell-environment'
@@ -91,7 +90,6 @@ export type FetchAntigravityRateLimitsOptions = AntigravityUsageDependencies & {
   signal?: AbortSignal
   force?: boolean
   networkProxySettings?: NetworkProxySettings
-  captureSwitchQuota?: boolean
 }
 
 function unavailable(
@@ -236,14 +234,7 @@ export async function fetchAntigravityRateLimits(
     return failed(SPAWN_FAILURE_REASON, 'cli-unavailable', now())
   }
 
-  const captureSwitchQuota =
-    options.captureSwitchQuota === true &&
-    result.code === 0 &&
-    result.signal === null &&
-    !result.timedOut &&
-    !result.outputTruncated &&
-    !options.signal?.aborted
-  const reading = parseAntigravityUsageStdout(result.stdout, captureSwitchQuota)
+  const reading = parseAntigravityUsageStdout(result.stdout)
   // Why the successful read is checked first: a real reading can never be evidence of a prompt, so
   // ordering it ahead of the turn check makes a false latch impossible.
   if ((!reading || reading.buckets.length === 0) && stdoutShowsModelTurn(result.stdout)) {
@@ -301,7 +292,7 @@ export async function fetchAntigravityRateLimits(
     )
   }
 
-  const limits: ProviderRateLimits = {
+  return {
     provider: 'antigravity',
     session: reading.session,
     weekly: reading.weekly,
@@ -316,8 +307,4 @@ export async function fetchAntigravityRateLimits(
       credentialSource: 'antigravity-cli'
     }
   }
-  if (reading.switchQuota && !stdoutShowsModelTurn(result.stdout)) {
-    recordAntigravitySwitchQuota(limits, reading.switchQuota)
-  }
-  return limits
 }

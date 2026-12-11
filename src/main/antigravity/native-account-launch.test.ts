@@ -30,7 +30,7 @@ describe('native account verification before agy launch', () => {
       launchAgent: 'antigravity',
       env: { HOME: '/task/home' }
     })
-    expect(prepareForLaunch).toHaveBeenCalledOnce()
+    expect(prepareForLaunch).toHaveBeenCalledWith('selected')
   })
 
   it('recognizes the ordinary agy executable through the shared command recognizer', async () => {
@@ -41,36 +41,11 @@ describe('native account verification before agy launch', () => {
     expect(prepareForLaunch).toHaveBeenCalledOnce()
   })
 
-  it.each([
-    ['agy', true],
-    ["agy '--mode' 'accept-edits'", true],
-    ["agy --conversation 'session-id'", false],
-    ['agy --gemini-dir other-home', false],
-    ['agy -p "prompt"', false],
-    ['agy && other-command', false]
-  ] as const)(
-    'only considers a simple fresh host command for auto-switch: %s',
-    async (command, allowed) => {
-      await prepareAntigravityAccountForLaunch({
-        launchAgent: 'antigravity',
-        command,
-        hostOwnedFreshLaunch: true,
-        env: { HOME: '/task/home' }
-      })
-      if (allowed) {
-        expect(prepareForLaunch).toHaveBeenCalledWith(true)
-      } else {
-        expect(prepareForLaunch).toHaveBeenCalledWith()
-      }
-    }
-  )
-
   it('preserves owning-host and distro boundaries without reading client credentials', async () => {
     await prepareAntigravityAccountForLaunch({
       launchAgent: 'antigravity',
       command: 'agy',
-      connectionId: 'ssh-owner',
-      hostOwnedFreshLaunch: true
+      connectionId: 'ssh-owner'
     })
     await prepareAntigravityAccountForLaunch({ launchAgent: 'antigravity', isWsl: true })
     await prepareAntigravityAccountForLaunch({ launchAgent: 'codex' })

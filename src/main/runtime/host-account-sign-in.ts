@@ -34,7 +34,6 @@ export class HostAccountSignIn {
   start(owner: string, id: string, provider: HostAccountSignInProvider): HostAccountSignInState {
     const existing = this.latest.get(owner)
     if (existing?.id === id && existing.provider === provider) {
-      this.touch(existing)
       return existing.state
     }
     if (this.active) {
@@ -60,9 +59,7 @@ export class HostAccountSignIn {
   }
 
   status(owner: string, id: string): HostAccountSignInState {
-    const flow = this.requireFlow(owner, id)
-    this.touch(flow)
-    return flow.state
+    return this.requireFlow(owner, id).state
   }
 
   submit(owner: string, id: string, code: string): HostAccountSignInState {

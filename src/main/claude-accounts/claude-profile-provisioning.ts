@@ -98,6 +98,7 @@ const CLAUDE_RUNTIME_STATE_ENTRIES = [
 const UNSHARED_ENTRIES: ReadonlySet<string> = new Set<string>([
   ...CLAUDE_RUNTIME_STATE_ENTRIES,
   'settings.json',
+  'settings.local.json',
   ...CLAUDE_PROFILE_HISTORY_DIRS
 ])
 
@@ -147,6 +148,7 @@ const ACCOUNT_BOUND_STATE_KEYS: ReadonlySet<string> = new Set<string>([
   'firstStartVersion',
   // Why: a Console API key login; copied, it would outrank the account's own login.
   'primaryApiKey',
+  'mcpServers',
   // Why: Claude never refetches it.
   'claudeCodeFirstTokenDate'
 ])
@@ -161,26 +163,37 @@ function isAccountBoundState(key: string): boolean {
   )
 }
 
-/** Keyed by folder path or server name: entries the account recorded on its own are kept. */
-const MERGED_BY_ENTRY: ReadonlySet<string> = new Set(['projects', 'mcpServers'])
-
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-function mergeEntries(key: string, current: unknown, source: unknown): unknown {
-  if (!isPlainRecord(current) || !isPlainRecord(source)) {
-    return source
+function sharedProjects(source: unknown, current?: unknown): unknown {
+  if (!isPlainRecord(source)) {
+    return current
   }
-  const merged: Record<string, unknown> = { ...current, ...source }
-  if (key === 'projects') {
-    for (const [path, entry] of Object.entries(source)) {
-      const own = current[path]
-      // Why: a folder trusted in the account, often by Quirky just before launch, stays trusted.
-      if (isPlainRecord(own) && own.hasTrustDialogAccepted === true && isPlainRecord(entry)) {
-        merged[path] = { ...entry, hasTrustDialogAccepted: true }
-      }
+  const local = isPlainRecord(current) ? current : {}
+  const merged = { ...local }
+  for (const [path, entry] of Object.entries(source)) {
+    if (!isPlainRecord(entry)) {
+      continue
     }
+    const { mcpServers: _personalServers, ...shared } = entry
+    const own = Object.hasOwn(local, path) ? local[path] : undefined
+    Object.defineProperty(merged, path, {
+      enumerable: true,
+      configurable: true,
+      writable: true,
+      value: {
+        ...shared,
+        // Keep profile-local servers and folder trust applied by the launch owner.
+        ...(isPlainRecord(own) && Object.hasOwn(own, 'mcpServers')
+          ? { mcpServers: own.mcpServers }
+          : {}),
+        ...(isPlainRecord(own) && own.hasTrustDialogAccepted === true
+          ? { hasTrustDialogAccepted: true }
+          : {})
+      }
+    })
   }
   return merged
 }
@@ -200,7 +213,10 @@ async function copyState(source: string, target: string): Promise<ClaudeProfileS
   if (!lstatIfPresent(target)) {
     const staged = `${target}.${process.pid}.${randomUUID()}.tmp`
     try {
-      writeFileSync(staged, `${JSON.stringify(Object.fromEntries(shared), null, 2)}\n`, {
+      const seed = Object.fromEntries(
+        shared.map(([key, value]) => [key, key === 'projects' ? sharedProjects(value) : value])
+      )
+      writeFileSync(staged, `${JSON.stringify(seed, null, 2)}\n`, {
         flag: 'wx',
         mode: 0o600
       })
@@ -216,7 +232,7 @@ async function copyState(source: string, target: string): Promise<ClaudeProfileS
   const outcome = await updateClaudeGlobalConfig(target, (current) => {
     const config = { ...current }
     for (const [key, value] of shared) {
-      config[key] = MERGED_BY_ENTRY.has(key) ? mergeEntries(key, current[key], value) : value
+      config[key] = key === 'projects' ? sharedProjects(value, current.projects) : value
     }
     return JSON.stringify(config) === JSON.stringify(current)
       ? { kind: 'unchanged' }

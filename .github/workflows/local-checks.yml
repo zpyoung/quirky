@@ -36,6 +36,7 @@ on:
             copilot-finish-quiet-window,
             claude-first-hook-identity,
             codex-account-history-retention,
+            runtime-account-isolation,
             held-prompt,
             phone-cli-updates,
             mobile-system-default-usage,
@@ -322,6 +323,72 @@ jobs:
             src/main/codex-accounts/codex-account-selection.ts
             src/main/codex-accounts/codex-detached-history.ts
             src/main/codex-accounts/service-account-selection-and-removal.test.ts
+          )
+          pnpm lint:files -- "${files[@]}"
+          pnpm typecheck:files -- "${files[@]}"
+
+  runtime-account-isolation:
+    if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'runtime-account-isolation'
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+      - name: Verify sign-in, settings and account history against inert fixtures
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node
+          src/main/runtime/host-account-sign-in.test.ts
+          src/main/claude-accounts/claude-profile-provisioning.test.ts
+          src/main/claude-accounts/claude-profile-setup.test.ts
+          src/main/codex-accounts/runtime-home-managed-auth-recovery.test.ts
+          src/main/codex-accounts/runtime-home-service-per-account-migration.test.ts
+          src/main/codex-accounts/service-account-selection-and-removal.test.ts
+          src/main/codex/codex-ai-vault-session-resume.test.ts
+      - name: Verify owning-host routing, unavailable credentials and live agy isolation
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node
+          src/main/codex-accounts/codex-terminal-auto-route.test.ts
+          src/main/ipc/pty-spawn-codex-home-unavailable.test.ts
+          src/main/runtime/rpc/methods/agent-launch-folder-workspace-create.test.ts
+          src/main/antigravity/native-account-launch.test.ts
+          src/main/antigravity/native-account-service.test.ts
+          src/main/antigravity/native-account-store.test.ts
+          src/main/antigravity/native-credential-backend.test.ts
+          src/main/antigravity/antigravity-session-process.test.ts
+          src/main/rate-limits/antigravity-usage-fetcher.test.ts
+          src/main/rate-limits/antigravity-usage-response.test.ts
+      - name: Lint and typecheck changed TypeScript
+        run: |
+          files=(
+            src/main/runtime/host-account-sign-in.ts
+            src/main/runtime/host-account-sign-in.test.ts
+            src/main/claude-accounts/claude-profile-settings.ts
+            src/main/claude-accounts/claude-profile-provisioning.ts
+            src/main/claude-accounts/claude-profile-provisioning.test.ts
+            src/main/claude-accounts/claude-profile-setup.test.ts
+            src/main/codex-accounts/runtime-home-service-managed-home.ts
+            src/main/codex-accounts/runtime-home-managed-auth-recovery.test.ts
+            src/main/codex-accounts/runtime-home-service-per-account-migration.test.ts
+            src/main/ipc/pty-spawn-codex-home-unavailable.test.ts
+            src/main/ipc/pty/spawn-host-env.ts
+            src/main/ipc/pty/ipc/spawn-env.ts
+            src/main/ipc/pty/runtime/spawn-options.ts
+            src/main/antigravity/native-account-launch.ts
+            src/main/antigravity/native-account-launch.test.ts
+            src/main/antigravity/native-account-service.ts
+            src/main/antigravity/native-account-service.test.ts
+            src/main/antigravity/native-account-test-fixtures.ts
+            src/main/antigravity/native-credential-backend.ts
+            src/main/antigravity/antigravity-isolated-login.ts
+            src/main/antigravity/antigravity-session-process.test.ts
+            src/main/runtime/rpc/methods/antigravity-accounts.ts
+            src/main/rate-limits/antigravity-usage-fetcher.ts
+            src/main/rate-limits/antigravity-usage-response.ts
           )
           pnpm lint:files -- "${files[@]}"
           pnpm typecheck:files -- "${files[@]}"

@@ -102,12 +102,14 @@ export abstract class CodexRuntimeHomeManagedHome extends CodexRuntimeHomeSync {
         normalizeRuntimePathForComparison(perAccountHome)
     ) {
       const absence = this.credentialAbsenceGrace.assess(join(perAccountHome, 'auth.json'))
+      if (absence.state === 'unreadable' || absence.state === 'incomplete') {
+        throw new ManagedCodexHomeTemporarilyUnavailableError()
+      }
       if (absence.state !== 'present' && absence.durable) {
         this.clearSelfContainedManagedSelection(account, 'credential remained unavailable')
         return null
       }
-      // Why: a transient missing/unreadable auth.json is usually codex rotating
-      // it; keep the selection and launch — the CLI re-reads the settled file.
+      // A transient missing auth.json may still be replaced by Codex during rotation.
     }
     // Why: finish config validation before committing selection-derived auth state.
     syncSystemCodexResourcesIntoManagedHome(perAccountHome)
@@ -202,10 +204,7 @@ export abstract class CodexRuntimeHomeManagedHome extends CodexRuntimeHomeSync {
       console.warn('[codex-runtime-home] Refusing untrusted managed account home:', verdict.reason)
       return { kind: 'untrusted' }
     }
-    console.warn(
-      '[codex-runtime-home] Managed account home is temporarily unreadable; keeping selection:',
-      verdict.error
-    )
+    console.warn('[codex-runtime-home] Managed account home is unreadable; keeping selection')
     return { kind: 'indeterminate' }
   }
 

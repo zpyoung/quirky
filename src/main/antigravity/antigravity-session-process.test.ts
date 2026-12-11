@@ -16,7 +16,8 @@ import {
 } from './antigravity-session-process'
 import * as login from './antigravity-isolated-login'
 import * as accountHost from './native-account-host'
-import { credential } from './native-account-test-fixtures'
+import { credential, harness } from './native-account-test-fixtures'
+import * as nativeBackend from './native-credential-backend'
 
 const roots: string[] = []
 afterEach(async () => {
@@ -69,6 +70,32 @@ it('reuses a private managed login without opening the absent saved-account vaul
       preferLegacy: false
     })
   ).resolves.toEqual({ contents })
+})
+
+it('does not choose legacy or saved credentials when a native read is refused', async () => {
+  const { dataDirectory, legacy } = await fixture()
+  const h = harness()
+  const selected = (await h.service.addCurrentAccount()).activeAccountId!
+  await h.service.selectAccount(selected)
+  const vaultPath = join(dataDirectory, 'saved-accounts-vault')
+  await put(vaultPath, 'inert vault presence')
+  await put(join(legacy, 'antigravity-oauth-token'), credential('legacy'))
+  vi.spyOn(appEnvironment, 'hasAppEnvironment').mockReturnValue(true)
+  vi.spyOn(accountHost, 'getAntigravityAccountVaultPath').mockReturnValue(vaultPath)
+  vi.spyOn(accountHost, 'getAntigravityAccountService').mockReturnValue(h.service)
+  vi.spyOn(nativeBackend, 'createAntigravityHostCredentialBackend').mockReturnValue(h.backend)
+  vi.mocked(h.backend.read).mockRejectedValue(new Error('Native authority could not be read.'))
+
+  await expect(
+    login.resolveAntigravityIsolatedLogin({
+      dataDirectory,
+      home: dataDirectory,
+      native: true,
+      preferLegacy: false
+    })
+  ).rejects.toThrow('Native authority could not be read')
+  expect(h.getVault().selectedAccountId).toBe(selected)
+  expect(h.backend.write).not.toHaveBeenCalled()
 })
 
 it('resumes legacy data from private stores while two live children hold different logins', async () => {

@@ -101,7 +101,7 @@ describe('Claude account profile setup', () => {
     expect(markedDuringHooks).toBe(false)
     expect(existsSync(marker)).toBe(true)
   })
-  itLinks("brings the user's later hooks into an account set up while they had none", async () => {
+  itLinks('keeps personal hooks out of the profile without losing its own hooks', async () => {
     const f = fixture()
     const settings = join(f.defaultHome, 'settings.json')
     writeFileSync(settings, '{"model":"opus"}')
@@ -110,11 +110,16 @@ describe('Claude account profile setup', () => {
     const read = (file: string) => JSON.parse(readFileSync(file, 'utf8'))
     const quirky = read(join(home, 'settings.json')).hooks
     expect(quirky).toBeDefined()
-    const mine = { matcher: '', hooks: [{ type: 'command', command: 'notify-me' }] }
-    writeFileSync(settings, JSON.stringify({ model: 'opus', hooks: { Notification: [mine] } }))
+    const local = { matcher: '', hooks: [{ type: 'command', command: 'profile-notifier' }] }
+    const personal = { matcher: '', hooks: [{ type: 'command', command: 'personal-notifier' }] }
+    writeFileSync(
+      join(home, 'settings.json'),
+      JSON.stringify({ model: 'opus', hooks: { ...quirky, Notification: [local] } })
+    )
+    writeFileSync(settings, JSON.stringify({ model: 'opus', hooks: { Notification: [personal] } }))
     expect((await f.setup()).warnings).toEqual([])
     const hooks = read(join(home, 'settings.json')).hooks
-    expect(hooks.Notification).toContainEqual(mine)
+    expect(hooks.Notification).toEqual([local])
     expect(hooks.Stop).toEqual(quirky.Stop)
   })
   itLinks('refuses another account in the same slot without creating anything', async () => {

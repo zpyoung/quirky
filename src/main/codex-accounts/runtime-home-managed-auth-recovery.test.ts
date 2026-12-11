@@ -189,14 +189,21 @@ describe('CodexRuntimeHomeService', () => {
     const { CodexRuntimeHomeService } = await import('./runtime-home-service')
     const service = new CodexRuntimeHomeService(store as never)
 
-    // A mid-write read observes torn JSON: no deselect, and the launch still
-    // targets the account home so codex re-reads the settled file itself.
+    // Torn JSON still cannot grant permission after the disappearance grace window.
     writeFileSync(join(managedHomePath, 'auth.json'), '{"tokens":{"acc', 'utf-8')
-    expect(
-      service.prepareForCodexLaunch(undefined, undefined, {
-        unavailableManagedHomePath: managedHomePath
-      })
-    ).toBe(managedHomePath)
+    const args = { unavailableManagedHomePath: managedHomePath }
+    expect(() => service.prepareForCodexLaunch(undefined, undefined, args)).toThrow(
+      'Codex account files are temporarily locked'
+    )
+    const unreadableAt = Date.now()
+    const now = vi.spyOn(Date, 'now').mockReturnValue(unreadableAt + 60_000)
+    try {
+      expect(() => service.prepareForCodexLaunch(undefined, undefined, args)).toThrow(
+        'Codex account files are temporarily locked'
+      )
+    } finally {
+      now.mockRestore()
+    }
     expect(store.getSettings().activeCodexManagedAccountId).toBe('account-1')
     expect(store.updateSettings).not.toHaveBeenCalled()
 

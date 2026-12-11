@@ -9,6 +9,7 @@ import { isTuiAgent } from '../../../shared/tui-agent-config'
 import { isAgentStatusHooksEnabled } from '../../agent-hooks/managed-agent-hook-controls'
 import { ensureCodexStateDbBackfillRecoveryStarted } from '../../codex/codex-state-db-backfill-recovery'
 import { resolveCodexTerminalAutoRoute } from '../../codex-accounts/codex-terminal-auto-route'
+import { isCodexHomeAuthReadyForLaunch } from '../../codex-accounts/managed-codex-auth-readiness'
 import type { CodexSessionResumePreparation } from '../../codex/codex-session-resume-home'
 import type { CodexAccountSelectionTarget } from '../../codex-accounts/runtime-selection'
 import { isSafePtySessionId } from '../../daemon/pty-session-id'
@@ -19,6 +20,7 @@ import { buildPtyHostEnv } from './host-env/assembly'
 import {
   codexHomePathsEqual,
   getCompatibleSelectedCodexHomePath,
+  MANAGED_CODEX_AUTH_UNAVAILABLE_MESSAGE,
   resolveCodexHomeAfterManagedAuthReadiness,
   shouldSkipCodexHomeEnvForWindowsShell,
   shouldStripInheritedQuirkyCodexHome
@@ -158,9 +160,10 @@ export async function resolvePtySpawnHostEnv(args: PtySpawnHostEnvArgs): Promise
   if (launchesCodex && selectedCodexHomePath) {
     await ensureCodexStateDbBackfillRecoveryStarted(selectedCodexHomePath)
   }
+  let codexAutoFromAccountId: string | undefined
   const getSettings = deps.getSettings
   const settingsBeforeAutoRoute = getSettings?.()
-  const autoRoute =
+  if (
     args.hostOwnedFreshLaunch &&
     !args.preAdopted &&
     !args.callerNamedSession &&
@@ -169,28 +172,35 @@ export async function resolvePtySpawnHostEnv(args: PtySpawnHostEnvArgs): Promise
     target.runtime === 'host' &&
     launchesCodex &&
     selectedCodexHomePath &&
-    getSettings
-      ? await resolveCodexTerminalAutoRoute({
-          command: launchCommand,
-          launchEnv: baseEnv,
-          cwd: args.cwd,
-          selectedHome: selectedCodexHomePath,
-          getSettings,
-          signal: args.signal
-        })
-      : null
-  if (autoRoute) {
-    selectedCodexHomePath = autoRoute.homePath
-  } else if (
-    args.hostOwnedFreshLaunch &&
-    launchesCodex &&
-    getSettings?.() !== settingsBeforeAutoRoute
+    getSettings &&
+    settingsBeforeAutoRoute?.codexTerminalAutoSwitch === true
   ) {
-    // Honor a manual choice made while the quota reads were pending.
-    selectedCodexHomePath = getCompatibleSelectedCodexHomePath(
-      target,
-      await selectLaunchCodexHome()
-    )
+    const autoRoute = await resolveCodexTerminalAutoRoute({
+      command: launchCommand,
+      launchEnv: baseEnv,
+      cwd: args.cwd,
+      selectedHome: selectedCodexHomePath,
+      getSettings,
+      signal: args.signal
+    })
+    const currentSettings = getSettings()
+    if (currentSettings !== settingsBeforeAutoRoute) {
+      // The route or manual selection may have changed during quota I/O.
+      throw new Error('Codex account settings changed during launch. Open the terminal again.')
+    }
+    if (autoRoute) {
+      selectedCodexHomePath = autoRoute.homePath
+      codexAutoFromAccountId = autoRoute.fromAccountId
+    }
+    if (
+      !isCodexHomeAuthReadyForLaunch({
+        codexHomePath: selectedCodexHomePath,
+        settings: currentSettings,
+        target
+      })
+    ) {
+      throw new Error(MANAGED_CODEX_AUTH_UNAVAILABLE_MESSAGE)
+    }
   }
   args.mark?.('codex_home')
   const isWsl = shouldSkipCodexHomeEnvForWindowsShell(args.shellOverride, args.cwd)
@@ -202,7 +212,7 @@ export async function resolvePtySpawnHostEnv(args: PtySpawnHostEnvArgs): Promise
     baseEnv,
     env: baseEnv,
     selectedCodexHomePath,
-    ...(autoRoute ? { codexAutoFromAccountId: autoRoute.fromAccountId } : {}),
+    ...(codexAutoFromAccountId ? { codexAutoFromAccountId } : {}),
     codexResumeHomeSelected: Boolean(
       codexResumeHome && codexHomePathsEqual(selectedCodexHomePath, codexResumeHome.codexHomePath)
     ),
