@@ -257,15 +257,12 @@ export async function syncRuntimeBackedSettings(
   }
   Object.assign(runtimeUpdates, runtimeChatPermissionSetting(updates, false))
   const confirmedWorkDetail = webRuntimeState.nativeChatWorkDetailRuntime
-  Object.assign(
-    runtimeUpdates,
-    runtimeWorkDetailUpdate(
-      updates,
-      confirmedWorkDetail?.environmentId === requestedEnvironment.id
-        ? confirmedWorkDetail.value
-        : null
-    )
-  )
+  const hostWorkDetail =
+    confirmedWorkDetail?.environmentId === requestedEnvironment.id
+      ? confirmedWorkDetail.value
+      : null
+  const workDetailUpdate = runtimeWorkDetailUpdate(updates, hostWorkDetail)
+  Object.assign(runtimeUpdates, workDetailUpdate)
   if (Object.keys(runtimeUpdates).length === 0) {
     return localNext
   }
@@ -298,6 +295,14 @@ export async function syncRuntimeBackedSettings(
   } catch (error) {
     if (visibilityDefaults) {
       throw error
+    }
+    if (hostWorkDetail !== null && workDetailUpdate.nativeChatWorkDetail !== undefined) {
+      // the host owns Work detail, so a change it did not take shows the value it still holds
+      const kept = mergeSettings(localNext, {
+        nativeChatAppearance: withRuntimeWorkDetail(localNext.nativeChatAppearance, hostWorkDetail)
+      })
+      writeStoredSettings(kept)
+      return kept
     }
     // Why: unpaired/offline web clients still need local settings persistence.
     return localNext
