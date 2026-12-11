@@ -12,14 +12,20 @@ on:
       - config/scripts/tsrs-typecheck-compiler.mjs
       - config/scripts/run-e2e-typecheck*
   workflow_dispatch:
+    inputs:
+      diagnostics:
+        description: Run the contract tests or isolate one diagnostic check.
+        type: choice
+        options: [contracts, e2e-types, lint-ratchets, oxlint-upgrade]
+        default: contracts
 permissions:
   contents: read
 concurrency:
-  group: local-checks-${{ github.event.pull_request.number || github.ref }}
+  group: local-checks-${{ github.event.pull_request.number || github.ref }}${{ inputs.diagnostics && format('-{0}', inputs.diagnostics) || '' }}
   cancel-in-progress: true
 jobs:
   lock:
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    if: (github.event_name == 'pull_request' && github.event.pull_request.draft != true) || inputs.diagnostics == 'contracts'
     runs-on: macos-15
     timeout-minutes: 5
     steps:
@@ -31,7 +37,7 @@ jobs:
           node-version: '24'
       - run: node --test config/scripts/local-check-lock.node-test.mjs
   explicit-files:
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    if: (github.event_name == 'pull_request' && github.event.pull_request.draft != true) || inputs.diagnostics == 'contracts'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
     steps:
@@ -55,3 +61,47 @@ jobs:
           config/scripts/ci-draft-pr-admission.test.mjs
           config/scripts/ci-pr-concurrency-keys.test.mjs
           config/scripts/ci-closed-pr-cancellation.test.mjs
+
+  e2e-types:
+    if: inputs.diagnostics == 'e2e-types'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+      - name: Collect E2E project diagnostics
+        shell: bash
+        run: node config/scripts/run-e2e-typecheck.mjs 2>&1 | tee "$RUNNER_TEMP/e2e-typecheck.txt"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: e2e-typecheck
+          path: ${{ runner.temp }}/e2e-typecheck.txt
+          retention-days: 7
+
+  lint-diagnostics:
+    if: inputs.diagnostics == 'lint-ratchets' || inputs.diagnostics == 'oxlint-upgrade'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+      - name: Report the named ratchets independently
+        if: inputs.diagnostics == 'lint-ratchets'
+        shell: bash
+        run: |
+          failed=0
+          for check in check:focus-read-ratchet check:layout-writer-ratchets \
+            check:legacy-relay-fence-ratchet check:process-host-imports verify:localization-coverage; do
+            echo "::group::$check"
+            pnpm run "$check" || failed=1
+            echo "::endgroup::"
+          done
+          exit "$failed"
+      - name: Find renderer diagnostics with Oxlint 1.95
+        if: inputs.diagnostics == 'oxlint-upgrade'
+        run: pnpm dlx oxlint@1.95.0 --config .oxlintrc.json --format github src/renderer
