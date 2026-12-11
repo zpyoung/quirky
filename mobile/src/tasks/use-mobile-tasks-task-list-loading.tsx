@@ -304,6 +304,8 @@ export function useMobileTasksTaskListLoading(model: ProviderLoadActionsModel) {
             setError(failed[0])
           } else if (failed.length > 0) {
             setError(buildPartialRepositoryNotice(failed.length, cursors.length))
+          } else {
+            setError('')
           }
         } else {
           const normalizedQuery = appliedQuery.trim()
