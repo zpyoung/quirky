@@ -264,6 +264,7 @@ export function installShellDouble({
   pageRouteGrants = null,
   backFrame = null,
   replies,
+  requestBinding,
   streams = [],
   windowCaps = null,
   safeAreaInsets = null,
@@ -279,6 +280,10 @@ export function installShellDouble({
   // Every request the page issued, whole and in order, so a check can say which verb a gesture
   // produced and with what geometry rather than only that something was sent.
   globalThis.__quirkyRenderCheckRequests = []
+  const delivered = requestBinding ? new Set() : null
+  if (delivered) {
+    globalThis.__quirkyRenderCheckDelivered = delivered
+  }
   // The subscriptions the double accepted, with the `wantsBinary` each one asked for: the negative
   // case is "the page did not ask", which no assertion on the frames can see.
   globalThis.__quirkyRenderCheckSubscribes = []
@@ -337,11 +342,14 @@ export function installShellDouble({
   const channel = {
     postMessage: (json) => {
       const frame = JSON.parse(json)
-      const answer = (message) => {
+      const answer = (message, recordDelivery = false) => {
         // A microtask, not a task: the page posts `ready` while its script is still running, and
         // this keeps the answer behind it without moving a timer the page's backoff reads.
         queueMicrotask(() => {
           channel.onmessage?.({ data: JSON.stringify(message) })
+          if (recordDelivery) {
+            delivered.add(message.id)
+          }
         })
       }
       if (frame.type === 'ready') {
@@ -394,6 +402,32 @@ export function installShellDouble({
       }
       if (frame.type === 'request') {
         globalThis.__quirkyRenderCheckRequests.push({ method: frame.method, params: frame.params })
+      }
+      if (frame.type === 'request' && requestBinding) {
+        void globalThis[requestBinding](frame).then(
+          (result) =>
+            answer(
+              {
+                v: version,
+                type: 'reply',
+                id: frame.id,
+                payload: { id: frame.id, ok: true, result }
+              },
+              true
+            ),
+          (error) =>
+            answer({
+              v: version,
+              type: 'error',
+              id: frame.id,
+              error: {
+                category: 'RenderCheckShellDouble',
+                message: error.message,
+                isRpcDeliveryUnknown: false
+              }
+            })
+        )
+        return
       }
       if (frame.type === 'request' && replies && Object.hasOwn(replies, frame.method)) {
         answer({

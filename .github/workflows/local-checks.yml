@@ -219,12 +219,25 @@ jobs:
       - uses: ./.github/actions/install-mobile-dependencies
       - run: pnpm run build:packages
       - run: pnpm exec playwright-core install chromium --only-shell
-      - name: Render the mobile Tasks route with fixture RPC replies
+      - name: Check mobile Tasks render sources
+        run: |
+          files=(config/scripts/mobile-web-app-render-harness.mjs config/scripts/mobile-web-app-tasks-render.test.mjs)
+          pnpm lint:files -- "${files[@]}"
+          pnpm typecheck:files -- "${files[@]}"
+      - name: Build and verify the packaged mobile web byte gate
+        run: pnpm run build:mobile-web
+      - name: Render the mobile Tasks route against scratch Issues owners
         env:
           QUIRKY_MOBILE_WEB_APP_DEPS_REQUIRED: '1'
+          QUIRKY_MOBILE_ISSUES_PROOF_DIR: ${{ runner.temp }}/mobile-issues-owner-proof
         run: >-
           pnpm exec vitest run --config config/vitest.config.ts --project node
           config/scripts/mobile-web-app-tasks-render.test.mjs
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mobile-issues-owner-proof
+          path: ${{ runner.temp }}/mobile-issues-owner-proof/
+          if-no-files-found: error
 
   issues-merge-reconciliation:
     if: github.event_name == 'workflow_dispatch' && (inputs.diagnostics == 'issues-merge-reconciliation' || inputs.diagnostics == 'issues-attachment-qualification' || inputs.diagnostics == 'issues-localization-verification')
