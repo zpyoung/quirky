@@ -369,6 +369,8 @@ export type StructuredAgentSessionAdapter = StructuredAgentSessionAdapterStop & 
   readCommands?(sessionId: string): AgentSessionSlashCommand[] | undefined
   /** The `/` surface of a chat whose agent is not running; absent when the provider has none. */
   atRestCommands?: StructuredAgentSessionAtRestCommands
+  /** A current, unclaimed provider callback that can be shown outside its own chat. */
+  holdsCoordinatorApproval?(sessionId: string, fence: number, itemId: string): boolean
   /** Claims the live callback, builds the provider reply, commits the journal CAS while that claim is
    *  held, then answers it. A reply that cannot be built throws `AgentSessionPromptAnswerRejectedError`
    *  before the commit. A prompt cancel claims the same callback, so only one operation can commit. */
@@ -378,6 +380,7 @@ export type StructuredAgentSessionAdapter = StructuredAgentSessionAdapterStop & 
     kind: 'approval' | 'question'
     response: AgentSessionPromptResponse
     fence: number
+    canDeliver?: () => boolean
     commit: () => Promise<void>
   }): Promise<void>
   setOption(

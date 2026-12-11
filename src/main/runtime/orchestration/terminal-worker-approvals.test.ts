@@ -104,7 +104,11 @@ async function withWorker(
     let enabled = true
     let id = ''
     let title = ''
-    const channel = { answer: vi.fn(async (_decision: 'allow' | 'deny') => true), release: vi.fn() }
+    const channel = {
+      isOpen: vi.fn(() => true),
+      answer: vi.fn(async (_decision: 'allow' | 'deny') => true),
+      release: vi.fn()
+    }
     const approvals = new TerminalWorkerApprovals({
       getDb: () => db,
       getHandle: () => HANDLE,
@@ -187,7 +191,7 @@ describe('Claude terminal worker permission requests', () => {
     })
   })
 
-  it.each(['reshuffled', 'dismissed', 'disabled', 'superseded', 'taken-over'] as const)(
+  it.each(['reshuffled', 'dismissed', 'disabled', 'superseded', 'taken-over', 'expired'] as const)(
     'does not answer a %s prompt',
     async (cause) => {
       await withWorker(
@@ -208,6 +212,9 @@ describe('Claude terminal worker permission requests', () => {
             enable(false)
           } else if (cause === 'superseded') {
             approvals.observe(event({ hookEventName: 'PostToolUseFailure' }))
+          } else if (cause === 'expired') {
+            vi.mocked(channel.isOpen).mockReturnValue(false)
+            expect(approvals.readPreview(PANE, dispatchId)).toBeNull()
           }
           expect(
             await approvals.answer({

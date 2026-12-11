@@ -311,6 +311,15 @@ export class CodexStructuredSessionAdapter implements StructuredAgentSessionAdap
     }
   }
 
+  holdsCoordinatorApproval = (sessionId: string, fence: number, itemId: string): boolean => {
+    const session = this.sessions.get(sessionId)
+    return (
+      session?.fence === fence &&
+      this.holdsLiveProviderProcess(sessionId, session.acquisitionGeneration) &&
+      session.prompts.holdsCoordinatorApproval(itemId, session.threadId)
+    )
+  }
+
   answerPrompt: StructuredAgentSessionAdapter['answerPrompt'] = (request) =>
     answerCodexStructuredPrompt({ request, sessions: this.sessions })
 

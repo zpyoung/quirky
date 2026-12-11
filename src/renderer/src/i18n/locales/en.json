@@ -22199,7 +22199,8 @@
         "heading": "Worker permission request",
         "allowOnce": "Allow once",
         "deny": "Deny",
-        "answerFailed": "Could not answer the worker."
+        "answerFailed": "Could not answer the worker.",
+        "answerAtSource": "Open the worker to review the full request."
       },
       "session": {
         "switchBackgroundSubagent": "Subagent",

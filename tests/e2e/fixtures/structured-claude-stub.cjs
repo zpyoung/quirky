@@ -196,6 +196,24 @@ function startTurn(frame) {
             ]
           }
         })
+        if (prompt.includes('withdraw when signaled')) {
+          const requestId = approvalRequestId
+          const gate = join(dirname(launchLog), 'withdraw-preflight')
+          const withdraw = () => {
+            if (approvalRequestId !== requestId) {
+              return
+            }
+            if (!fs.existsSync(gate)) {
+              setTimeout(withdraw, 25).unref()
+              return
+            }
+            fs.unlinkSync(gate)
+            approvalRequestId = null
+            write({ type: 'control_cancel_request', request_id: requestId })
+            finishTurn('The provider withdrew the preflight request.')
+          }
+          withdraw()
+        }
         return
       }
       if (prompt.includes('Ask for my release preference')) {

@@ -49,6 +49,8 @@ export type AgentSessionPromptRequest = {
   /** Host-local: a phone may allow or refuse the current tool request only. */
   singleUseApproval?: true
   canCommit?: () => boolean
+  /** Host-local: the coordinator transport reports delivery only after the adapter answers. */
+  onProviderAnswer?: () => void
 }
 
 function invalid(
@@ -171,6 +173,7 @@ export async function performPrompt(
       kind: input.kind,
       response,
       fence: ctx.fence,
+      canDeliver: input.onProviderAnswer ? input.canCommit : undefined,
       commit: async () => {
         if (input.canCommit && !input.canCommit()) {
           throw new AgentSessionPromptUnavailableError(input.itemId)
@@ -185,6 +188,7 @@ export async function performPrompt(
         )
       }
     })
+    input.onProviderAnswer?.()
   } catch (error) {
     if (!committed.item && error instanceof AgentSessionPromptUnavailableError) {
       return invalid('promptGone', error.message)

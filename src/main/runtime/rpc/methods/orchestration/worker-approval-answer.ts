@@ -10,9 +10,11 @@ import {
 } from '../../../../../shared/structured-agent-session-mutation'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/structured-agent-session-registry'
 import {
-  coordinatorStillOwnsWorkerApproval,
+  coordinatorApprovalDispatch,
   currentWorkerApprovalSession,
-  readWorkerApprovals
+  exactWorkerApprovalSession,
+  readCoordinatorWorkerApproval,
+  type RoutedWorkerApproval
 } from './worker-approval-list'
 import { activeCreatorDispatch } from '../../../orchestration/dispatch-report-mailbox'
 import { replaceDispatchCapabilities } from '../../../orchestration/worker-terminal-redaction'
@@ -28,7 +30,7 @@ const DELIVERY_OUTCOME = 'delivered_not_confirmed_executed'
 async function answerWorkerApproval(
   params: z.infer<typeof ApprovalAnswerParams>,
   context: RpcContext,
-  stillOwnsApproval?: () => boolean
+  scoped?: { coordinator: string; approval: RoutedWorkerApproval }
 ) {
   const { runtime, orchestrationCaller, caller, clientKind } = context
   const db = runtime.getOrchestrationDb()
@@ -61,8 +63,15 @@ async function answerWorkerApproval(
       : undefined)
   const person = !actor && hasUserTransportProvenance(caller, clientKind)
   const permitted = (): boolean => {
-    if (stillOwnsApproval?.() === false) {
-      return false
+    if (scoped) {
+      const scope = coordinatorApprovalDispatch(scoped.coordinator, dispatch.id, context)
+      if (
+        !scope ||
+        (scoped.approval.native &&
+          exactWorkerApprovalSession(db, scope.dispatch) !== scoped.approval.native.sessionId)
+      ) {
+        return false
+      }
     }
     const current = db.getDispatchContextById(dispatch.id)
     if (
@@ -135,9 +144,11 @@ async function answerWorkerApproval(
       outcome: DELIVERY_OUTCOME
     }
   }
-  const sessionId = currentWorkerApprovalSession(db, handle)
+  const native = scoped?.approval.native
+  const sessionId = native?.sessionId ?? currentWorkerApprovalSession(db, handle)
   const host = getStructuredAgentSessionHost()
-  const prompt = sessionId && host?.readCurrentApproval(sessionId, params.prompt)
+  const itemId = native?.itemId ?? params.prompt
+  const prompt = native?.prompt ?? (sessionId && host?.readCurrentApproval(sessionId, itemId))
   if (
     !sessionId ||
     !host ||
@@ -165,17 +176,27 @@ async function answerWorkerApproval(
     )
   }
   const fields = {
-    itemId: params.prompt,
+    itemId,
     expectedRevision: prompt.revision,
     optionId: option.id
   }
   const callerKey = `orchestration-approval:${person ? 'person' : 'coordinator'}:${dispatch.id}`
+  let providerAnswered = false
   const result = await host.respondToPrompt(
     { callerKey },
     {
       kind: 'approval',
       ...fields,
       canCommit: permitted,
+      ...(native
+        ? {
+            expectedEpoch: prompt.epoch,
+            singleUseApproval: true,
+            onProviderAnswer: () => {
+              providerAnswered = true
+            }
+          }
+        : {}),
       envelope: {
         sessionId,
         clientOperationId: createStructuredAgentSessionOperationId(randomUUID),
@@ -188,7 +209,11 @@ async function answerWorkerApproval(
       }
     }
   )
-  if (!result.ok || result.value.resolution.resolvedBy !== callerKey) {
+  if (
+    !result.ok ||
+    (native && !providerAnswered) ||
+    result.value.resolution.resolvedBy !== callerKey
+  ) {
     throw new PublicRpcError(
       'conflict',
       'worker_approval_not_open',
@@ -230,14 +255,11 @@ export const ORCHESTRATION_WORKER_APPROVAL_METHODS = [
     params: WorkerApprovalRespondParams,
     handler: (params, context) => {
       const { sessionId, ...answer } = params
-      const current = readWorkerApprovals(sessionId, context).approvals.find(
-        (approval) =>
-          approval.dispatchId === answer.dispatch &&
-          approval.promptId === answer.prompt &&
-          approval.consumerGeneration === answer.consumerGeneration &&
-          approval.revision === answer.revision
-      )
-      if (!current || !(answer.decision === 'allow' ? current.canAllow : current.canDeny)) {
+      const current = readCoordinatorWorkerApproval(sessionId, answer, context)
+      if (
+        !current ||
+        !(answer.decision === 'allow' ? current.preview.canAllow : current.preview.canDeny)
+      ) {
         throw new PublicRpcError(
           'conflict',
           'worker_approval_not_open',
@@ -246,9 +268,7 @@ export const ORCHESTRATION_WORKER_APPROVAL_METHODS = [
           'The worker’s request changed or needs a response in its own conversation.'
         )
       }
-      return answerWorkerApproval(answer, context, () =>
-        coordinatorStillOwnsWorkerApproval(sessionId, answer.dispatch, context)
-      )
+      return answerWorkerApproval(answer, context, { coordinator: sessionId, approval: current })
     }
   })
 ]

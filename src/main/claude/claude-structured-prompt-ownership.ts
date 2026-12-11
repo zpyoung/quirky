@@ -163,6 +163,7 @@ export async function answerClaudeStructuredPrompt(input: {
       sessions.get(request.sessionId) !== session ||
       session.fence !== request.fence ||
       session.acquisitionGeneration !== acquisitionGeneration ||
+      request.canDeliver?.() === false ||
       !session.prompts.ownsClaim(claim)
     ) {
       throw new AgentSessionPromptUnavailableError(request.itemId)

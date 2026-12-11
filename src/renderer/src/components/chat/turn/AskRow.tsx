@@ -3,6 +3,7 @@ import { ListChecks, ShieldQuestion } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { SecuritySurface } from '@/components/ui/security-surface'
+import type { AgentJournalApprovalItem } from '../../../../../shared/agent-session-journal-types'
 import { translate } from '@/i18n/i18n'
 import { NATIVE_CHAT_ROOT_SELECTOR } from '@/lib/native-chat-paste-request'
 import { approvalBlockedPathToShow } from '../../../../../shared/agent-session-approval-blocked-path'
@@ -35,19 +36,61 @@ function resolvedWords(item: AskItem): string {
 function ApprovalCard({ item }: { item: RenderItemOf<'approval'> }): React.JSX.Element {
   const { respond, cancelAsk, markdown } = useChatTurnEnv()
   const [submitting, setSubmitting] = useState(false)
+  return (
+    <ChatApprovalCard
+      body={item.body}
+      submitting={submitting}
+      focusDefault
+      onOpenLink={markdown.onOpenLink}
+      onCancel={() => cancelAsk(item)}
+      onChoose={(optionId) => {
+        setSubmitting(true)
+        void respond(item, { kind: 'option', optionId }).finally(() => setSubmitting(false))
+      }}
+    />
+  )
+}
+
+export function ChatApprovalCard({
+  body,
+  heading,
+  fallback,
+  submitting,
+  focusDefault = false,
+  onOpenLink,
+  onChoose,
+  onCancel
+}: {
+  body: Pick<AgentJournalApprovalItem, 'title' | 'detail' | 'options'> &
+    Partial<
+      Pick<
+        AgentJournalApprovalItem,
+        'displayName' | 'description' | 'decisionReason' | 'blockedPath' | 'subject'
+      >
+    >
+  heading?: string
+  fallback?: string
+  submitting: boolean
+  focusDefault?: boolean
+  onOpenLink?: React.ComponentProps<typeof ChatMarkdown>['onOpenLink']
+  onChoose: (optionId: string) => void
+  onCancel?: () => void
+}): React.JSX.Element {
   const cardRef = useRef<HTMLDivElement>(null)
   const defaultButton = useRef<HTMLButtonElement>(null)
   const titleId = useId()
   const contextId = useId()
   useNativeChatPromptButtonKeys(cardRef)
   useLayoutEffect(() => {
+    if (!focusDefault) {
+      return
+    }
     const card = cardRef.current
     // Enter can take the default from the pane itself, not from a draft or another control.
     if (card && card.closest(NATIVE_CHAT_ROOT_SELECTOR) === card.ownerDocument.activeElement) {
       defaultButton.current?.focus()
     }
-  }, [])
-  const { body } = item
+  }, [focusDefault])
   const plan = isPlanApprovalSubject(body.subject) ? body.subject : null
   const newer = isNewerApprovalSubject(body.subject)
   const blockedPath = approvalBlockedPathToShow({ ...body, detail: body.detail ?? undefined })
@@ -67,9 +110,12 @@ function ApprovalCard({ item }: { item: RenderItemOf<'approval'> }): React.JSX.E
       >
         <header className="flex items-start gap-2 px-4 py-3">
           <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary" />
-          <h3 id={titleId} className="min-w-0 text-sm font-semibold [overflow-wrap:anywhere]">
-            {body.displayName ?? body.title}
-          </h3>
+          <div className="min-w-0">
+            {heading && <p className="text-xs text-muted-foreground">{heading}</p>}
+            <h3 id={titleId} className="text-sm font-semibold [overflow-wrap:anywhere]">
+              {body.displayName ?? body.title}
+            </h3>
+          </div>
         </header>
         {hasContext ? (
           <div
@@ -89,9 +135,9 @@ function ApprovalCard({ item }: { item: RenderItemOf<'approval'> }): React.JSX.E
                 <span className="font-mono">{blockedPath}</span>
               </p>
             )}
-            {plan ? (
+            {plan && onOpenLink ? (
               <>
-                <ChatMarkdown text={plan.text} onOpenLink={markdown.onOpenLink} />
+                <ChatMarkdown text={plan.text} onOpenLink={onOpenLink} />
                 {plan.filePath && (
                   <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
                     {translate('components.chat.panels.planFile', 'Plan file:')}{' '}
@@ -114,6 +160,7 @@ function ApprovalCard({ item }: { item: RenderItemOf<'approval'> }): React.JSX.E
             )}
           </div>
         ) : null}
+        {fallback && <p className="px-4 pb-3 text-xs text-muted-foreground">{fallback}</p>}
         <footer className="flex flex-wrap gap-2 border-t border-border px-4 py-2">
           {newer ? (
             <Button
@@ -121,7 +168,7 @@ function ApprovalCard({ item }: { item: RenderItemOf<'approval'> }): React.JSX.E
               variant="ghost"
               size="sm"
               disabled={submitting}
-              onClick={() => cancelAsk(item)}
+              onClick={onCancel}
             >
               {translate('components.chat.turn.askCancel', 'Cancel')}
             </Button>
@@ -132,17 +179,12 @@ function ApprovalCard({ item }: { item: RenderItemOf<'approval'> }): React.JSX.E
                 ref={index === 0 ? defaultButton : undefined}
                 type="button"
                 size="sm"
-                variant={index === 0 ? 'default' : 'outline'}
+                variant={index === 0 && (!heading || option.id !== 'deny') ? 'default' : 'outline'}
                 aria-describedby={index === 0 && hasContext ? contextId : undefined}
                 disabled={submitting}
                 title={option.description}
                 className="h-auto min-h-8 whitespace-normal focus-visible:ring-2 focus-visible:ring-ring"
-                onClick={() => {
-                  setSubmitting(true)
-                  void respond(item, { kind: 'option', optionId: option.id }).finally(() =>
-                    setSubmitting(false)
-                  )
-                }}
+                onClick={() => onChoose(option.id)}
               >
                 {option.label}
               </Button>

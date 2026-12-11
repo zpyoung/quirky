@@ -1,6 +1,7 @@
 import { AT_REST_COMMANDS_READ_BUDGET_MS } from './at-rest-command-catalog'
 import type { StructuredAgentSessionSharedSkills } from './structured-agent-session-shared-skills'
 import type { AgentSessionStatusSummary } from '../../../shared/agent-session-wire'
+import type { AgentJournalApprovalItem } from '../../../shared/agent-session-journal-types'
 import { readAgentJournalTurn } from '../../../shared/agent-session-turn-record'
 import { AgentSessionRefusalError } from '../../../shared/agent-session-wire-refusals'
 import type { AgentChildWorkEvidence } from '../../../shared/agent-status-child-work-evidence'
@@ -28,6 +29,13 @@ import {
   StructuredAgentSessionTurnCompletionFeed,
   type StructuredAgentSessionTurnCompletionSubscriber
 } from './structured-agent-session-turn-completion-feed'
+
+export type CurrentStructuredApproval = {
+  body: AgentJournalApprovalItem
+  revision: number
+  fence: number
+  epoch: string
+}
 
 /** Owns every host-to-client publication edge, including compatibility waits. */
 export class StructuredAgentSessionClientDelivery {
@@ -168,14 +176,16 @@ export class StructuredAgentSessionClientDelivery {
   }
 
   /** A prompt from the currently owned child; historical or timed-out prompts cannot be answered. */
-  readCurrentApproval = (sessionId: string, itemId: string) => {
-    const item = this.sessions.get(sessionId)?.journal.item(itemId)
+  readCurrentApproval = (sessionId: string, itemId: string): CurrentStructuredApproval | null => {
+    const journal = this.sessions.get(sessionId)?.journal
+    const item = journal?.item(itemId)
     const fence = this.deps().store.getRecord(sessionId)?.lease.runtimeFence
-    return item?.body.kind === 'approval' &&
+    return journal &&
+      item?.body.kind === 'approval' &&
       item.body.resolution.state === 'pending' &&
       fence !== undefined &&
       this.readCurrentWork(sessionId)?.isCurrentItem(itemId)
-      ? { body: item.body, revision: item.revision, fence }
+      ? { body: item.body, revision: item.revision, fence, epoch: journal.cursor().epoch }
       : null
   }
 

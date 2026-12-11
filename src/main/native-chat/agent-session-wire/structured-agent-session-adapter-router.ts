@@ -144,6 +144,9 @@ export class StructuredAgentSessionAdapterRouter implements StructuredAgentSessi
     }
   }
 
+  holdsCoordinatorApproval = (sessionId: string, fence: number, itemId: string): boolean =>
+    this.liveOwnerOrNull(sessionId)?.holdsCoordinatorApproval?.(sessionId, fence, itemId) === true
+
   answerPrompt: StructuredAgentSessionAdapter['answerPrompt'] = (input) =>
     this.owner(input.sessionId).answerPrompt(input)
 

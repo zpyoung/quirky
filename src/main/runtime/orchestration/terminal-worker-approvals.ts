@@ -324,6 +324,7 @@ export class TerminalWorkerApprovals implements ClaudePermissionHolds {
   private current(hold: Approval): { db: OrchestrationDb; dispatch: DispatchContextRow } | null {
     if (
       this.byId.get(hold.id) !== hold ||
+      !hold.channel.isOpen() ||
       !this.deps.isEnabled() ||
       this.deps.getHandle(hold.paneKey) !== hold.handle
     ) {
@@ -340,6 +341,7 @@ export class TerminalWorkerApprovals implements ClaudePermissionHolds {
       dispatch.assignee_pane_key === hold.paneKey &&
       dispatch.launch_token_hash === hold.launchTokenHash &&
       dispatch.process_incarnation === hold.dispatch.process_incarnation &&
+      !db.getFederatedDispatch(dispatch.id) &&
       db.getWorkerDispatch(dispatch.id)?.state === 'ready' &&
       authority?.hostScope.kind === 'local' &&
       authority.paneKey === hold.paneKey &&

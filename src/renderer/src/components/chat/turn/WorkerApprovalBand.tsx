@@ -1,18 +1,16 @@
-import { useCallback, useEffect, useId, useState } from 'react'
-import { ShieldQuestion } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
-import { SecuritySurface } from '@/components/ui/security-surface'
 import { translate } from '@/i18n/i18n'
 import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
 import { useStructuredAgentSessionHostCapability } from '@/runtime/structured-agent-session-host-capability'
 import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
 import { ORCHESTRATION_WORKER_APPROVAL_LIST_RUNTIME_CAPABILITY } from '../../../../../shared/orchestration-runtime-capabilities'
-import type {
-  WorkerApprovalList,
-  WorkerApprovalPreview
+import {
+  workerApprovalList,
+  workerApprovalRespondResult,
+  type WorkerApprovalPreview
 } from '../../../../../shared/orchestration-worker-approval'
+import { ChatApprovalCard } from './AskRow'
 
 const NO_APPROVALS: readonly WorkerApprovalPreview[] = []
 
@@ -42,25 +40,33 @@ export function WorkerApprovalBand({
     }
     const abort = new AbortController()
     let timer: ReturnType<typeof setTimeout> | undefined
+    let expiry: ReturnType<typeof setTimeout> | undefined
     const refresh = async (): Promise<void> => {
       try {
         const host: RuntimeClientTarget = environmentId
           ? { kind: 'environment', environmentId }
           : { kind: 'local' }
-        const { approvals, coordinating } = await callRuntimeRpc<WorkerApprovalList>(
-          host,
-          'orchestration.approvalList',
-          { sessionId },
-          { signal: abort.signal }
+        const { approvals, coordinating } = workerApprovalList.parse(
+          await callRuntimeRpc<unknown>(
+            host,
+            'orchestration.approvalList',
+            { sessionId },
+            { signal: abort.signal, timeoutMs: 1500 }
+          )
         )
         if (!abort.signal.aborted) {
+          clearTimeout(expiry)
           setSnapshot({ scope, approvals })
+          if (approvals.length > 0) {
+            expiry = setTimeout(() => setSnapshot(undefined), 2750)
+          }
           if (coordinating) {
             timer = setTimeout(() => void refresh(), 1250)
           }
         }
       } catch {
         if (!abort.signal.aborted) {
+          clearTimeout(expiry)
           setSnapshot(undefined)
         }
       }
@@ -69,6 +75,7 @@ export function WorkerApprovalBand({
     return () => {
       abort.abort()
       clearTimeout(timer)
+      clearTimeout(expiry)
     }
   }, [served, sessionId, environmentId, scope, isWorking])
 
@@ -77,14 +84,25 @@ export function WorkerApprovalBand({
       const host: RuntimeClientTarget = environmentId
         ? { kind: 'environment', environmentId }
         : { kind: 'local' }
-      await callRuntimeRpc(host, 'orchestration.approvalRespond', {
-        sessionId,
-        dispatch: approval.dispatchId,
-        prompt: approval.promptId,
-        revision: approval.revision,
-        consumerGeneration: approval.consumerGeneration,
-        decision
-      })
+      const result = workerApprovalRespondResult.parse(
+        await callRuntimeRpc<unknown>(host, 'orchestration.approvalRespond', {
+          sessionId,
+          dispatch: approval.dispatchId,
+          prompt: approval.promptId,
+          revision: approval.revision,
+          consumerGeneration: approval.consumerGeneration,
+          decision
+        })
+      )
+      if (
+        result.dispatchId !== approval.dispatchId ||
+        result.approvalId !== approval.promptId ||
+        result.decision !== decision
+      ) {
+        throw new Error(
+          translate('components.chat.workerApproval.answerFailed', 'Could not answer the worker.')
+        )
+      }
     },
     [environmentId, sessionId]
   )
@@ -92,7 +110,7 @@ export function WorkerApprovalBand({
   const approvals = served && snapshot?.scope === scope ? snapshot.approvals : NO_APPROVALS
   return approvals.length > 0 ? (
     <div
-      className="scrollbar-sleek flex max-h-64 flex-col gap-2 overflow-auto px-4"
+      className="scrollbar-sleek mx-auto flex max-h-64 w-full max-w-(--chat-content-max-width) shrink-0 flex-col gap-2 overflow-y-auto px-3 pt-2 sm:px-4"
       data-worker-approvals
     >
       {approvals.map((approval) => (
@@ -119,12 +137,16 @@ function WorkerApprovalCard({
   approval: WorkerApprovalPreview
   answer: (approval: WorkerApprovalPreview, decision: 'allow' | 'deny') => Promise<void>
 }): React.JSX.Element | null {
-  const title = useId()
+  const inFlight = useRef(false)
   const [state, setState] = useState<'idle' | 'sending' | 'answered'>('idle')
   if (state === 'answered') {
     return null
   }
   const submit = async (decision: 'allow' | 'deny') => {
+    if (inFlight.current) {
+      return
+    }
+    inFlight.current = true
     setState('sending')
     try {
       await answer(approval, decision)
@@ -136,57 +158,44 @@ function WorkerApprovalCard({
           ? error.message
           : translate('components.chat.workerApproval.answerFailed', 'Could not answer the worker.')
       )
+    } finally {
+      inFlight.current = false
     }
   }
   return (
-    <SecuritySurface>
-      <Card
-        role="group"
-        aria-labelledby={title}
-        aria-busy={state === 'sending'}
-        className="min-w-0 gap-2 border-primary px-3 py-2"
-      >
-        <div className="flex items-start gap-2">
-          <ShieldQuestion aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary" />
-          <div className="min-w-0">
-            <p className="text-xs text-muted-foreground">
-              {translate('components.chat.workerApproval.heading', 'Worker permission request')}
-            </p>
-            <h3 id={title} className="text-sm font-semibold [overflow-wrap:anywhere]">
-              {approval.title}
-            </h3>
-          </div>
-        </div>
-        {approval.detail && (
-          <pre className="scrollbar-sleek max-h-36 overflow-auto rounded-md bg-muted px-2 py-1 font-mono text-xs whitespace-pre-wrap [overflow-wrap:anywhere]">
-            {approval.detail}
-          </pre>
-        )}
-        <div className="flex flex-wrap gap-2">
-          {approval.canAllow && (
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={state === 'sending'}
-              onClick={() => void submit('allow')}
-            >
-              {translate('components.chat.workerApproval.allowOnce', 'Allow once')}
-            </Button>
-          )}
-          {approval.canDeny && (
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={state === 'sending'}
-              onClick={() => void submit('deny')}
-            >
-              {translate('components.chat.workerApproval.deny', 'Deny')}
-            </Button>
-          )}
-        </div>
-      </Card>
-    </SecuritySurface>
+    <ChatApprovalCard
+      body={{
+        title: approval.title,
+        detail: approval.detail ?? null,
+        options: [
+          ...(approval.canAllow
+            ? [
+                {
+                  id: 'allow',
+                  label: translate('components.chat.workerApproval.allowOnce', 'Allow once')
+                }
+              ]
+            : []),
+          ...(approval.canDeny
+            ? [{ id: 'deny', label: translate('components.chat.workerApproval.deny', 'Deny') }]
+            : [])
+        ]
+      }}
+      heading={translate('components.chat.workerApproval.heading', 'Worker permission request')}
+      fallback={
+        approval.canAllow
+          ? undefined
+          : translate(
+              'components.chat.workerApproval.answerAtSource',
+              'Open the worker to review the full request.'
+            )
+      }
+      submitting={state === 'sending'}
+      onChoose={(option) => {
+        if (option === 'allow' || option === 'deny') {
+          void submit(option)
+        }
+      }}
+    />
   )
 }

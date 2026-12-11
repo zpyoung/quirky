@@ -130,6 +130,17 @@ export class ClaudePromptRegistry {
     return prompt ? { prompt } : null
   }
 
+  holdsCoordinatorApproval(itemId: string): boolean {
+    const key = this.journalBindings.get(itemId)
+    const prompt = key === undefined ? undefined : this.prompts.get(key)
+    return (
+      prompt?.kind === 'approval' &&
+      prompt.agentId === undefined &&
+      prompt.subject === undefined &&
+      !this.claims.has(prompt)
+    )
+  }
+
   claim(itemId: string, kind?: 'approval' | 'question'): ClaudePromptClaim | null {
     const found = this.find(itemId)
     if (!found || this.claims.has(found.prompt) || (kind && found.prompt.kind !== kind)) {

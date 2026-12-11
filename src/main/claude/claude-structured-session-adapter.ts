@@ -234,6 +234,15 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
       session.connection.exitVerdict.root === 'live'
     )
   }
+  holdsCoordinatorApproval = (sessionId: string, fence: number, itemId: string): boolean => {
+    const session = this.sessions.get(sessionId)
+    return (
+      session?.fence === fence &&
+      this.holdsLiveProviderProcess(sessionId, session.acquisitionGeneration) &&
+      session.prompts.holdsCoordinatorApproval(itemId)
+    )
+  }
+
   answerPrompt: StructuredAgentSessionAdapter['answerPrompt'] = (request) =>
     settleClaudePromptFreeingChild(this.asker(request), answerClaudeStructuredPrompt)
   setOption: StructuredAgentSessionAdapter['setOption'] = (input) =>

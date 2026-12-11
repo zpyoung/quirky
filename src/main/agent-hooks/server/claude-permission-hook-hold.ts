@@ -12,6 +12,7 @@ const HOLD_BUDGET_MS = 122_000
 
 export type ClaudePermissionDecision = 'allow' | 'deny'
 export type ClaudePermissionHookChannel = {
+  isOpen: () => boolean
   answer: (decision: ClaudePermissionDecision) => Promise<boolean>
   release: () => void
 }
@@ -123,8 +124,14 @@ export class ClaudePermissionHookTransport {
     paneKey: string
   ): ClaudePermissionHookChannel {
     let settled = false
+    const expiresAt = Date.now() + HOLD_BUDGET_MS
+    const isOpen = () => !settled && !res.destroyed && !res.writableEnded && Date.now() < expiresAt
     const finish = (decision?: ClaudePermissionDecision): Promise<boolean> => {
       if (settled) {
+        return Promise.resolve(false)
+      }
+      if (decision && !isOpen()) {
+        void finish()
         return Promise.resolve(false)
       }
       settled = true
@@ -159,6 +166,6 @@ export class ClaudePermissionHookTransport {
         cleanup()
       }
     })
-    return { answer: finish, release }
+    return { isOpen, answer: finish, release }
   }
 }

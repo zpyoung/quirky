@@ -167,6 +167,16 @@ export class CodexPromptRegistry {
     return matches.length === 1 ? (matches[0] ?? null) : null
   }
 
+  holdsCoordinatorApproval(itemId: string, threadId: string): boolean {
+    const prompt = this.boundPrompts.get(itemId)
+    return (
+      prompt?.threadId === threadId &&
+      this.kind(prompt) === 'approval' &&
+      this.byAddress.get(this.address(threadId, prompt.promptKey)) === prompt &&
+      !this.claims.has(prompt)
+    )
+  }
+
   claim(journalItemId: string, kind?: 'approval' | 'question'): CodexPromptClaim | null {
     const prompt = this.find(journalItemId)
     if (!prompt || this.claims.has(prompt) || (kind && this.kind(prompt) !== kind)) {

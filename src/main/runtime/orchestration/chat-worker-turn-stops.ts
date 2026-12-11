@@ -1,8 +1,10 @@
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/structured-agent-session-registry'
+import type { CurrentStructuredApproval } from '../../native-chat/agent-session-wire/structured-agent-session-client-delivery'
 import type {
   AgentSessionStatusSummary,
   AgentSessionTurnCompletionEvent
 } from '../../../shared/agent-session-wire'
+import type { AgentJournalApprovalItem } from '../../../shared/agent-session-journal-types'
 import {
   formatQuirkySessionAddress,
   isQuirkySessionId
@@ -18,6 +20,22 @@ import {
 } from './worker-turn-stop-report'
 
 type ChatWorkerDispatch = { dispatch: DispatchContextRow; from: string }
+
+type ApprovalDispatchStamp = { id: string; generation: number; epoch: string; fence: number }
+const approvalDispatch = new WeakMap<AgentJournalApprovalItem, ApprovalDispatchStamp>()
+
+export function chatWorkerApprovalWasRaisedFor(
+  prompt: CurrentStructuredApproval,
+  dispatch: DispatchContextRow
+): boolean {
+  const stamp = approvalDispatch.get(prompt.body)
+  return (
+    stamp?.id === dispatch.id &&
+    stamp.generation === dispatch.consumer_generation &&
+    stamp.epoch === prompt.epoch &&
+    stamp.fence === prompt.fence
+  )
+}
 
 /** The open Dispatch this session works, as a chat assignee or as a structured worker. */
 export function chatWorkerDispatches(sessionId: string, db: OrchestrationDb): ChatWorkerDispatch[] {
@@ -91,7 +109,25 @@ export function chatWorkerTurnStopReporter(deps: WorkerTurnStopReportDeps) {
               event.prompt.promptId
             )
           : null
-      for (const { dispatch, from } of chatWorkerDispatches(stop.sessionId, db)) {
+      const assignments = chatWorkerDispatches(stop.sessionId, db)
+      const owner = assignments.length === 1 ? assignments[0]?.dispatch : undefined
+      if (
+        approval &&
+        owner &&
+        event.type === 'prompt' &&
+        event.prompt.journalCursor?.epoch === approval.epoch &&
+        !db.getFederatedDispatch(owner.id) &&
+        !approvalDispatch.has(approval.body)
+      ) {
+        approvalDispatch.set(approval.body, {
+          id: owner.id,
+          generation: owner.consumer_generation,
+          epoch: approval.epoch,
+          fence: approval.fence
+        })
+      }
+      for (const { dispatch, from } of assignments) {
+        const mayReportApproval = db.getFederatedDispatch(dispatch.id) ? null : approval
         reportWorkerTurnStop(
           db,
           { kind: 'local', dispatch },
@@ -99,10 +135,12 @@ export function chatWorkerTurnStopReporter(deps: WorkerTurnStopReportDeps) {
             from,
             stopKey: stop.stopKey,
             reason: stop.reason,
-            lastOutput: approval?.body.detail ?? status?.lastAssistantMessage,
-            ...(approval && event.type === 'prompt'
+            lastOutput: approval
+              ? (mayReportApproval?.body.detail ?? undefined)
+              : status?.lastAssistantMessage,
+            ...(mayReportApproval && event.type === 'prompt'
               ? {
-                  approval: { id: event.prompt.promptId, title: approval.body.title }
+                  approval: { id: event.prompt.promptId, title: mayReportApproval.body.title }
                 }
               : {})
           },
