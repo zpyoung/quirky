@@ -6,6 +6,7 @@ import { HeimdallEnrollmentStore } from '../../src/main/fork-heimdall/enrollment
 import { WorkstreamStore } from '../../src/main/fork-workstreams/workstream-store'
 import { getActiveProfileStateLocation } from '../../src/main/persistence/profile-state/profile-state-active-location'
 import type { InboxItem } from '../../src/shared/avatar/avatar-types'
+import type { HeimdallFleetSnapshot } from '../../src/shared/fork-heimdall/fleet-types'
 import type { Decision } from '../../src/shared/fork-workstreams/workstream-decision-types'
 import { buildFakeAgentCommandOverride } from './helpers/fake-agent-command-override'
 import { launchHeadlessPairedRuntimeHost } from './helpers/headless-paired-runtime-host'
@@ -95,13 +96,20 @@ async function prepareOwnerProfile(
       repoId,
       worktreeId: null,
       workspacePath: workspace,
-      schedulerOwner: 'local_host_service',
+      schedulerOwner: 'remote_host_service',
       enabled: false,
       paused: false,
       commandRevision: 0,
       capabilities: {},
       budget: { wallClockActiveMs: null, turns: null },
-      kindPayload: {},
+      kindPayload: {
+        branch: 'avatar-fixture',
+        provider: 'github',
+        reviewNumber: 42,
+        reviewUrl: 'https://example.invalid/avatar-fixture/pull/42',
+        branchUpdateMode: 'merge-base-update',
+        mergeMethod: null
+      },
       coordinatorIdentity: { handle: 'avatar-navigation', paneKey: 'avatar-navigation' },
       orchestrationRunId: null,
       createdAtMs: Date.now(),
@@ -195,6 +203,14 @@ test('opens a passed decision and watcher on their real paired owner', async ({
       { id: WORKSTREAM_ID }
     )
     expect(ownerWorkstream.result.workstream.id).toBe(WORKSTREAM_ID)
+    const ownerFleet = await remote.client.call<HeimdallFleetSnapshot>('heimdall:fleet', {})
+    const ownerWatcher = ownerFleet.result.entries.find(
+      ({ target }) => target.watcherId === WATCHER_ID
+    )
+    expect(ownerWatcher).toMatchObject({
+      target: { connectionId: null, pairingRevision: null },
+      entry: { enrollment: { enabled: false, schedulerOwner: 'remote_host_service' } }
+    })
     const { id: environmentId, pairingRevision } = await page.evaluate(
       async ({ pairingCode, name }) => {
         const store = window.__store
@@ -268,9 +284,7 @@ test('opens a passed decision and watcher on their real paired owner', async ({
           pairingRevision
         }
       })
-    await expect(
-      page.getByRole('heading', { name: `Hosted review in ${seededRepoPath}` })
-    ).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Pull request #42', exact: true })).toBeVisible()
   } finally {
     await remote.dispose()
   }
