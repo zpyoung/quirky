@@ -115,6 +115,25 @@ function blockObservedAt(block: ChatBlock): number | undefined {
   }
 }
 
+/** The ids a test result can name each call a turn draws as a step by: the provider's call id,
+ *  else the journal item's own, as the host derives it. */
+function stepCallIds(blocks: readonly ChatBlock[]): Set<string> {
+  const ids = new Set<string>()
+  for (const block of blocks) {
+    if (block.type !== 'activity') {
+      continue
+    }
+    for (const call of block.calls) {
+      if (call.body.callId !== undefined) {
+        ids.add(call.body.callId)
+      } else {
+        ids.add(block.firstItemIds?.get(call.itemId) ?? call.itemId)
+      }
+    }
+  }
+  return ids
+}
+
 function blockProducer(block: ChatBlock): string {
   return 'item' in block
     ? nativeChatProducerKey(agentJournalItemSubagentId(block.item))
@@ -125,6 +144,8 @@ function blockProducer(block: ChatBlock): string {
  * The desktop's turns as the shared planner reads them: the owner's message, then every block in
  * journal order, with each call of an activity as its own step. Keys follow the session, journal
  * epoch, turn, producer and item, so a block keeps its key as revisions and older pages arrive.
+ * A test result whose call the turn draws as a step draws nothing, so it neither splits that run
+ * nor shows the call's failure a second time.
  */
 export function planChatTranscript(
   turns: readonly ChatTurn[],
@@ -153,6 +174,7 @@ export function planChatTranscript(
       entries.push({ key, turnKey: turn.key, producerKey, kind, ...extra })
     }
     const drawnKeys = new Map<string, number>()
+    const callIds = stepCallIds(turn.blocks)
     const lead = turn.blocks.findIndex((block) => block.type !== 'avatar-day')
     const leading = lead === -1 ? turn.blocks : turn.blocks.slice(0, lead)
     const rest = lead === -1 ? [] : turn.blocks.slice(lead)
@@ -172,7 +194,11 @@ export function planChatTranscript(
         }
         return
       }
-      const kind = blockKind(block)
+      // a test result restates its own call's output, which that call's step already shows
+      const kind =
+        block.type === 'test-result' && callIds.has(block.item.body.callId)
+          ? 'invisible'
+          : blockKind(block)
       const identity = chatBlockIdentity(block, turn.key)
       const part = block.type === 'prose' ? block.part : undefined
       const first = keyOf(producerKey, identity, part)

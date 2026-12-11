@@ -202,4 +202,40 @@ describe('planChatTranscript', () => {
     ])
     expect(planOf(items('cancelled', 'pending'))).toEqual(['run:c1', 'run:ask:p1', 'run:c2,c3'])
   })
+
+  it('keeps a test command and its failure in one run, without a second card (SC-5)', () => {
+    sequence = 0
+    const test = (itemId: string, callId: string, state: 'passed' | 'failed') =>
+      row(itemId, {
+        kind: 'test-result',
+        callId,
+        command: 'pnpm vitest run',
+        state,
+        ...(state === 'failed' ? { failed: 1, tail: 'FAIL shared-skills.test.ts' } : {})
+      })
+    const turns = projectChatTurns(
+      [
+        user('u1'),
+        reply('a1', 'Running the checks.'),
+        call('c1'),
+        test('t1', 'c1', 'passed'),
+        call('c2'),
+        test('t2', 'c2', 'failed'),
+        call('c3'),
+        test('t3', 'elsewhere', 'passed'),
+        reply('a2', 'One check failed.')
+      ],
+      { sessionAgent: 'claude' }
+    )
+    const plan = planChatTranscript(turns, { sessionId: 's1', epoch: 1 })
+    // a result for a call this turn doesn't draw has no step to fold into, so it keeps its card
+    expect(drawn(plan, 'turn-u1')).toEqual([
+      'stamp',
+      'user',
+      'prose:a1',
+      'run:c1,c2,c3',
+      'card',
+      'prose:a2'
+    ])
+  })
 })
