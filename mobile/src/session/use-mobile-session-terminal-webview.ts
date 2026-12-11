@@ -1,5 +1,5 @@
 import { pendingSelectionHandle, pendingSelectionWantsHandle } from './pending-session-selection'
-import { useContext, useEffect, useCallback, useState } from 'react'
+import { useContext, useEffect, useCallback, useState, useRef } from 'react'
 import {
   MobileTerminalInputSender,
   supportsOrderedTerminalInput,
@@ -41,7 +41,13 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitching
     terminalResumeRef,
     viewportMeasurements,
     notifyTerminalFrameHeight,
-    notifyTerminalFrameWidth
+    notifyTerminalFrameWidth,
+    notifyTerminalCellBoxChange,
+    visibleTerminalHandles,
+    visibleTerminalHandlesRef,
+    showNativeChatRef,
+    switchTab,
+    handleTerminalTap
   } = scope
   const server = useContext(WorkspaceServerContext)
   const supportsOrdering = supportsOrderedTerminalInput(
@@ -115,7 +121,10 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitching
       if (wasAlreadyReady && initializedHandlesRef.current.has(handle)) {
         // Why: WebView reloaded (hot reload / Android churn); old xterm buffer is gone, so resubscribe for a fresh scrollback.
         unsubscribeTerminal(handle)
-        if (handle === activeHandleRef.current) {
+        if (
+          handle === activeHandleRef.current ||
+          visibleTerminalHandlesRef.current.includes(handle)
+        ) {
           subscribeToTerminal(handle)
         }
         return
@@ -123,6 +132,7 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitching
       // Why: a just-created tab can lose activeHandleRef to a lagging snapshot; honor the pending marker so its web-ready subscribe still fires.
       const isIntendedActive =
         handle === activeHandleRef.current ||
+        visibleTerminalHandlesRef.current.includes(handle) ||
         pendingSelectionWantsHandle(pendingSelectionRef.current, handle)
       // Why: web-ready carried the cell box xterm laid out, so subscribeToTerminal sizes this subscribe.
       if (isIntendedActive && !terminalUnsubsRef.current.has(handle)) {
@@ -134,7 +144,8 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitching
       subscribeToTerminal,
       terminalResumeRef,
       unsubscribeTerminal,
-      viewportMeasurements
+      viewportMeasurements,
+      visibleTerminalHandlesRef
     ]
   )
 
@@ -159,24 +170,110 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitching
       }
       const previous = viewportMeasurements.frame(handle)
       viewportMeasurements.recordFrame(handle, frame)
-      if (!active) {
+      if (!active && !visibleTerminalHandlesRef.current.includes(handle)) {
         return
       }
       if (!terminalUnsubsRef.current.has(handle)) {
         subscribeToTerminal(handle)
-      } else if (previous && frame.width !== previous.width) {
+      } else if (active && previous && frame.width !== previous.width) {
         notifyTerminalFrameWidth()
+      } else if (
+        !active &&
+        previous &&
+        (frame.width !== previous.width || frame.height !== previous.height)
+      ) {
+        notifyTerminalCellBoxChange(handle)
       }
     },
     [
       activeHandleRef,
       notifyTerminalFrameHeight,
       notifyTerminalFrameWidth,
+      notifyTerminalCellBoxChange,
       pendingSelectionRef,
       subscribeToTerminal,
       terminalUnsubsRef,
-      viewportMeasurements
+      viewportMeasurements,
+      visibleTerminalHandlesRef
     ]
+  )
+
+  const previousVisible = useRef(visibleTerminalHandles)
+  useEffect(() => {
+    const previouslyVisible = previousVisible.current
+    previousVisible.current = visibleTerminalHandles
+    const intended = pendingSelectionHandle(pendingSelectionRef.current) ?? activeHandleRef.current
+    for (const handle of previouslyVisible) {
+      if (
+        handle !== intended &&
+        !visibleTerminalHandles.includes(handle) &&
+        terminalUnsubsRef.current.has(handle)
+      ) {
+        unsubscribeTerminal(handle)
+      }
+    }
+    if (connState === 'connected' && visibleTerminalHandles.length === 2) {
+      for (const handle of visibleTerminalHandles) {
+        // A new pane's onLayout or web-ready event has precedence over its former full-size frame.
+        if (previouslyVisible.includes(handle) && !terminalUnsubsRef.current.has(handle)) {
+          subscribeToTerminal(handle)
+        }
+      }
+    }
+  }, [
+    activeHandleRef,
+    connState,
+    pendingSelectionRef,
+    subscribeToTerminal,
+    terminalUnsubsRef,
+    unsubscribeTerminal,
+    visibleTerminalHandles
+  ])
+
+  const selectVisibleTerminal = useCallback(
+    (handle: string): boolean => {
+      if (showNativeChatRef.current || !visibleTerminalHandlesRef.current.includes(handle)) {
+        return false
+      }
+      if (handle !== activeHandleRef.current) {
+        switchTab(handle, true)
+      }
+      return true
+    },
+    [activeHandleRef, showNativeChatRef, switchTab, visibleTerminalHandlesRef]
+  )
+
+  const nextFocusFrame = useRef<ReturnType<typeof requestAnimationFrame> | null>(null)
+  useEffect(
+    () => () => {
+      if (nextFocusFrame.current !== null) {
+        cancelAnimationFrame(nextFocusFrame.current)
+      }
+    },
+    []
+  )
+  const tapVisibleTerminal = useCallback(
+    (handle: string) => {
+      const alreadyActive = handle === activeHandleRef.current
+      if (!selectVisibleTerminal(handle)) {
+        return
+      }
+      if (nextFocusFrame.current !== null) {
+        cancelAnimationFrame(nextFocusFrame.current)
+        nextFocusFrame.current = null
+      }
+      if (alreadyActive) {
+        handleTerminalTap(handle)
+      } else {
+        nextFocusFrame.current = requestAnimationFrame(() => {
+          nextFocusFrame.current = null
+          if (activeHandleRef.current === handle) {
+            handleTerminalTap(handle)
+          }
+        })
+      }
+    },
+    [activeHandleRef, handleTerminalTap, selectVisibleTerminal]
   )
 
   useEffect(() => {
@@ -202,6 +299,8 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTabSwitching
     sendTerminalUserInput,
     supportsOrderedTerminalInput: supportsOrdering,
     setTerminalWebViewRef,
+    selectVisibleTerminal,
+    handleTerminalTap: tapVisibleTerminal,
     handleTerminalWebReady,
     notifyTerminalFrame,
     notifyTerminalPaneFrame

@@ -215,7 +215,7 @@ describe('terminal panes start when first selected', () => {
     }
     function Panes({ selected }: { selected: number }) {
       const activeHandle = `terminal-${selected}`
-      const mounted = useMountedTerminalHandles(terminals, activeHandle, true)
+      const mounted = useMountedTerminalHandles(terminals, [activeHandle], true)
       return createElement(
         'div',
         null,
@@ -226,6 +226,7 @@ describe('terminal panes start when first selected', () => {
               key: handle,
               handle,
               active: handle === activeHandle,
+              visible: handle === activeHandle,
               keyboardLift: 0,
               textScale: 1,
               onRef,

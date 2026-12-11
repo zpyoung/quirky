@@ -4,6 +4,7 @@ import { useMobileSessionScreenState } from './use-mobile-session-screen-state'
 import { useMobileSessionTerminalRuntime } from './use-mobile-session-terminal-runtime'
 import { useMobileSessionFeedbackCapabilities } from './use-mobile-session-feedback-capabilities'
 import { useMobileSessionNativeChatDictation } from './use-mobile-session-native-chat-dictation'
+import { useMobileSessionTerminalLayout } from './use-mobile-session-terminal-layout'
 import { useMobileSessionTerminalSubscriptionFoundation } from './use-mobile-session-terminal-subscription-foundation'
 import { useMobileSessionTerminalSubscription } from './use-mobile-session-terminal-subscription'
 import { useMobileSessionTerminalStreamDisplay } from './use-mobile-session-terminal-stream-display'
@@ -47,9 +48,13 @@ export function useMobileSessionController() {
     feedbackCapabilities,
     useMobileSessionNativeChatDictation(feedbackCapabilities, sendLiveTerminalInput)
   )
-  const subscriptionFoundation = Object.assign(
+  const terminalLayout = Object.assign(
     nativeChatDictation,
-    useMobileSessionTerminalSubscriptionFoundation(nativeChatDictation)
+    useMobileSessionTerminalLayout(nativeChatDictation)
+  )
+  const subscriptionFoundation = Object.assign(
+    terminalLayout,
+    useMobileSessionTerminalSubscriptionFoundation(terminalLayout)
   )
   const terminalSubscription = Object.assign(
     subscriptionFoundation,

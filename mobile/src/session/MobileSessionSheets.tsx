@@ -1,6 +1,15 @@
+import { useState } from 'react'
 import { Platform, Pressable, Text, View } from 'react-native'
 import { useClipboardWriter } from '../platform/clipboard'
-import { Copy, FileText, Globe, RefreshCw, SquareTerminal } from 'lucide-react-native'
+import {
+  Check,
+  Copy,
+  FileText,
+  Globe,
+  LayoutGrid,
+  RefreshCw,
+  SquareTerminal
+} from 'lucide-react-native'
 import { MobileSessionHeaderMoreActionsSheet } from './MobileSessionHeaderMoreActionsSheet'
 import { MobileNewChatComposer } from './MobileNewChatComposer'
 import { MobileTerminalLaunchPicker } from './MobileTerminalLaunchPicker'
@@ -20,12 +29,21 @@ import {
   isTerminalPhoneDisplayMode
 } from './mobile-session-route-helpers'
 import type { MobileSessionController } from './use-mobile-session-controller'
+import type { MobileTerminalLayout } from './use-mobile-session-terminal-layout'
 import { colors, radii, spacing, typography } from '../theme/mobile-theme'
 import { themedStyleSheet } from '../theme/themed-styles'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 
+const TERMINAL_LAYOUT_CHOICES: ReadonlyArray<{ mode: MobileTerminalLayout; label: string }> = [
+  { mode: 'single', label: 'One terminal' },
+  { mode: 'auto', label: 'Auto' },
+  { mode: 'columns', label: 'Side by side' },
+  { mode: 'rows', label: 'Stacked' }
+]
+
 export function MobileSessionSheets({ controller }: { controller: MobileSessionController }) {
   useMobileColorScheme()
+  const [showTerminalLayout, setShowTerminalLayout] = useState(false)
   const {
     worktreeId,
     isFolderWorkspaceRoute,
@@ -33,6 +51,9 @@ export function MobileSessionSheets({ controller }: { controller: MobileSessionC
     client,
     worktreeName,
     sessionTabs,
+    terminals,
+    terminalLayout,
+    setTerminalLayout,
     pendingDiffNotesDelivery,
     setPendingDiffNotesDelivery,
     showCreateTabDrawer,
@@ -288,6 +309,11 @@ export function MobileSessionSheets({ controller }: { controller: MobileSessionC
           onToggleChat: toggleTabChatView,
           isPhoneMode: (handle) => isTerminalPhoneDisplayMode(handle, terminalModes),
           onToggleDisplayMode: (handle) => void toggleDisplayMode(handle),
+          onChooseLayout:
+            (terminals.length > 1 || terminalLayout !== 'single') &&
+            !nativeChatController.showNativeChat
+              ? () => setShowTerminalLayout(true)
+              : undefined,
           onRename: setRenameTarget,
           onClear: (target) => void handleClearTerminal(target),
           onClose: (target) => void handleCloseTerminal(target),
@@ -295,6 +321,20 @@ export function MobileSessionSheets({ controller }: { controller: MobileSessionC
           bulkCloseActions
         })}
         onClose={() => setActionTarget(null)}
+      />
+      <ActionSheetModal
+        visible={showTerminalLayout}
+        title="Terminal layout"
+        actions={
+          showTerminalLayout
+            ? TERMINAL_LAYOUT_CHOICES.map(({ mode, label }) => ({
+                label,
+                icon: mode === terminalLayout ? Check : LayoutGrid,
+                onPress: () => setTerminalLayout(mode)
+              }))
+            : []
+        }
+        onClose={() => setShowTerminalLayout(false)}
       />
       <ActionSheetModal
         visible={markdownActionTarget != null}

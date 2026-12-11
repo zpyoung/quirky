@@ -1,4 +1,4 @@
-import { Eraser, Monitor, Smartphone } from 'lucide-react-native'
+import { Eraser, LayoutGrid, Monitor, Smartphone } from 'lucide-react-native'
 import type { ActionSheetAction } from '../components/ActionSheetModal'
 import type { MobileNativeChatTab } from './mobile-native-chat-eligibility'
 import { getMobileNativeChatToggleActions } from './mobile-native-chat-toggle-action'
@@ -19,6 +19,7 @@ export function getMobileTerminalActionSheetActions<
   onToggleChat: (tabId: string) => void
   isPhoneMode: (handle: string) => boolean
   onToggleDisplayMode: (handle: string) => void
+  onChooseLayout?: () => void
   onRename: (target: Target) => void
   onClear: (target: Target) => void
   /** Fallback for a live handle with no matching session tab. */
@@ -52,6 +53,16 @@ export function getMobileTerminalActionSheetActions<
         args.onToggleDisplayMode(target.handle)
       }
     },
+    ...(args.onChooseLayout
+      ? [
+          {
+            label: 'Terminal layout',
+            icon: LayoutGrid,
+            closeBeforePress: true,
+            onPress: args.onChooseLayout
+          }
+        ]
+      : []),
     {
       label: 'Rename',
       closeBeforePress: true,

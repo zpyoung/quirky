@@ -34,6 +34,7 @@ function subscriptionHarness(opts: {
   frameWidth?: number
   viewport?: typeof PHONE
   viewportForAnotherTerminal?: typeof PHONE
+  splitCompanion?: boolean
   mobileReopenId?: string
   settleWrite?: TerminalWebViewHandle['writeWithParseAck']
   synchronousEvents?: unknown[]
@@ -101,10 +102,12 @@ function subscriptionHarness(opts: {
     leaseOnlyHandlesRef: { current: new Set<string>() },
     initializedHandlesRef,
     terminalResumeRef: { current: new Map() },
+    visibleTerminalHandles: opts.splitCompanion ? ['leader', HANDLE] : [HANDLE],
+    visibleTerminalHandlesRef: { current: opts.splitCompanion ? ['leader', HANDLE] : [HANDLE] },
     terminalDiagnosticsRef: { current: new MobileTerminalDiagnostics() },
     viewportResubscribeBudgetRef: { current: new TerminalViewportResubscribeBudget() },
     webReadyHandlesRef,
-    activeHandleRef: { current: HANDLE },
+    activeHandleRef: { current: opts.splitCompanion ? 'leader' : HANDLE },
     pendingMobileReopenRef: {
       current: opts.mobileReopenId ? { handle: HANDLE, id: opts.mobileReopenId } : null
     },
@@ -303,6 +306,21 @@ describe('a terminal first subscribe', () => {
     // The frame's first layout subscribes the document held back for it.
     harness.layOutFrame(427)
     expect(harness.order).toEqual(['subscribe null'])
+  })
+
+  it('subscribes a visible companion using its own first measured frame without selecting it', () => {
+    const harness = subscriptionHarness({
+      fit: PHONE,
+      webReady: true,
+      frameWidth: 0,
+      splitCompanion: true
+    })
+    expect(harness.order).toEqual([])
+    harness.layOutFrame(240, 400)
+    expect(harness.terminal.fitDimensions).toHaveBeenCalledWith({ width: 240, height: 400 })
+    expect(harness.order).toEqual(['subscribe {"cols":55,"rows":44}'])
+    expect(harness.fields.activeHandleRef.current).toBe('leader')
+    expect(harness.fields.notifyTerminalFrameHeight).not.toHaveBeenCalled()
   })
 
   it('keeps a pane frame, notifies a new width, and subscribes on the first layout only', () => {

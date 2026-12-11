@@ -1,9 +1,9 @@
 import { useRef, useCallback } from 'react'
 import type { MobileTerminalResumeProof } from './mobile-terminal-resume-proof'
-import type { MobileSessionNativeChatDictationModel } from './use-mobile-session-native-chat-dictation'
+import type { MobileSessionTerminalLayoutModel } from './use-mobile-session-terminal-layout'
 
 export function useMobileSessionTerminalSubscriptionFoundation(
-  scope: MobileSessionNativeChatDictationModel
+  scope: MobileSessionTerminalLayoutModel
 ) {
   const {
     setCoveredStreamRevision,
@@ -91,6 +91,5 @@ export function useMobileSessionTerminalSubscriptionFoundation(
   }
 }
 
-export type MobileSessionTerminalSubscriptionFoundationModel =
-  MobileSessionNativeChatDictationModel &
-    ReturnType<typeof useMobileSessionTerminalSubscriptionFoundation>
+export type MobileSessionTerminalSubscriptionFoundationModel = MobileSessionTerminalLayoutModel &
+  ReturnType<typeof useMobileSessionTerminalSubscriptionFoundation>

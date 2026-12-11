@@ -35,6 +35,7 @@ export function useMobileSessionTerminalInput(scope: MobileSessionFileActionsMod
     sendLiveInputClick,
     sendTerminalUserInput,
     supportsOrderedTerminalInput,
+    selectVisibleTerminal,
     showToast,
     getTerminalRef,
     hostQueryReplyInputSupportedRef,
@@ -183,7 +184,7 @@ export function useMobileSessionTerminalInput(scope: MobileSessionFileActionsMod
       if (!client || connState !== 'connected' || bytes.length === 0) {
         return
       }
-      if (handle !== activeHandleRef.current || activeSessionTabTypeRef.current !== 'terminal') {
+      if (activeSessionTabTypeRef.current !== 'terminal') {
         return
       }
       const modes = ptyModesRef.current.get(handle)
@@ -193,6 +194,9 @@ export function useMobileSessionTerminalInput(scope: MobileSessionFileActionsMod
       }
       const sequenceCount = countTerminalGestureInputSequences(bytes)
       if (sequenceCount == null) {
+        return
+      }
+      if (handle !== activeHandleRef.current && !selectVisibleTerminal(handle)) {
         return
       }
       if (input?.click) {
@@ -233,6 +237,7 @@ export function useMobileSessionTerminalInput(scope: MobileSessionFileActionsMod
       client,
       connState,
       enqueueTerminalGestureInput,
+      selectVisibleTerminal,
       sendLiveInputClick,
       sendTerminalUserInput,
       supportsOrderedTerminalInput

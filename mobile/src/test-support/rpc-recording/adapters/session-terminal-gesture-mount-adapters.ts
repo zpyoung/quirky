@@ -69,6 +69,7 @@ export function sessionTerminalGestureMountAdapters(
             activeHandle: HANDLE,
             sendTerminalUserInput: sendLegacyMobileTerminalInput,
             supportsOrderedTerminalInput: false,
+            selectVisibleTerminal: () => false,
             clientRef: { current: client },
             connStateRef: { current: 'connected' },
             deviceTokenRef: { current: DEVICE_TOKEN },

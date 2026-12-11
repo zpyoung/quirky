@@ -69,6 +69,7 @@ function Harness(): null {
     setShowCustomKeyModal: () => {},
     setKeyboardHeight: harness.setKeyboardHeight,
     // Read only by the viewport refit, which is mocked above; present because the scope names them.
+    visibleTerminalHandlesRef: { current: [] },
     activeHandleRef: { current: null },
     clientRef: { current: null },
     deviceTokenRef: { current: null },

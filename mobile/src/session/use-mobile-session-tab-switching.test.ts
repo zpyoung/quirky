@@ -58,6 +58,7 @@ function mountSwitching(args: {
         readMarkdownTab,
         readFileTab,
         setActiveSessionTabId,
+        visibleTerminalHandlesRef: { current: [] },
         setActiveHandle: vi.fn(),
         switchSessionTabRef: { current: null },
         terminalDiagnosticsRef: { current: new MobileTerminalDiagnostics() },

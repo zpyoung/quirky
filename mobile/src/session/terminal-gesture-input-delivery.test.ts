@@ -39,6 +39,7 @@ function fixture() {
     connStateRef: ref<ConnectionState>('connected'),
     activeHandle: handle,
     sendTerminalUserInput: sendLegacyMobileTerminalInput,
+    selectVisibleTerminal: () => false,
     supportsOrderedTerminalInput: false,
     activeHandleRef: ref<string | null>(handle),
     activeSessionTabTypeRef: ref<string | null>('terminal'),

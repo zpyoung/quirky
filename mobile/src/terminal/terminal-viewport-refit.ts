@@ -17,6 +17,7 @@ import {
 
 type TerminalViewportRefitOptions = {
   activeHandleRef: RefObject<string | null>
+  visibleTerminalHandlesRef: RefObject<readonly string[]>
   terminalRefs: RefObject<Map<string, TerminalWebViewHandle>>
   viewportMeasurements: TerminalViewportMeasurements
   // Why: while native chat covers the active terminal, a refit would push phone dims into a PTY nobody on this device is viewing.
@@ -35,6 +36,7 @@ type TerminalViewportRefitOptions = {
 export function useTerminalViewportRefit(options: TerminalViewportRefitOptions) {
   const {
     activeHandleRef,
+    visibleTerminalHandlesRef,
     terminalRefs,
     viewportMeasurements,
     nativeChatCoveredRef,
@@ -59,15 +61,97 @@ export function useTerminalViewportRefit(options: TerminalViewportRefitOptions) 
   })
   // Why: marks the armed timer as a height refit so its callback re-checks the keyboard; other refits always run unguarded.
   const heightOriginatedRefitRef = useRef(false)
+  const refitVisibleTerminal = useCallback(
+    async (handle: string, runSeq: number, force: boolean) => {
+      const ref = terminalRefs.current.get(handle)
+      if (!ref) {
+        return
+      }
+      const isCurrentTarget = () =>
+        isTerminalViewportRefitTargetCurrent({
+          visible: visibleTerminalHandlesRef.current.includes(handle),
+          currentRef: terminalRefs.current.get(handle),
+          expectedRef: ref,
+          nativeChatCovered: nativeChatCoveredRef.current,
+          disposed: disposedRef.current,
+          runSeq,
+          currentRunSeq: refitRunSeqRef.current
+        })
+      await ref.awaitReady()
+      if (!isCurrentTarget()) {
+        return
+      }
+      const frame = viewportMeasurements.frame(handle)
+      const dims = frame ? ref.fitDimensions(frame) : null
+      if (!dims) {
+        return
+      }
+      const prev = viewportMeasurements.latest(handle)
+      if (!force && prev && prev.cols === dims.cols && prev.rows === dims.rows) {
+        viewportMeasurements.record(handle, dims)
+        return
+      }
+      // Keep the subscriber's record alive unless its host cannot update in place.
+      const rpc = clientRef.current
+      const deviceToken = deviceTokenRef.current
+      if (rpc && deviceToken && updateViewportCapabilityRef.current !== 'unsupported') {
+        try {
+          const reply = await terminalViewportUpdate.request(rpc, {
+            terminal: handle,
+            client: { id: deviceToken, type: 'mobile' as const },
+            viewport: dims
+          })
+          if (
+            !isCurrentTarget() ||
+            clientRef.current !== rpc ||
+            deviceTokenRef.current !== deviceToken
+          ) {
+            return
+          }
+          updateViewportCapabilityRef.current = resolveTerminalUpdateViewportCapability(reply)
+          const outcome = terminalViewportUpdate.interpret(reply)
+          if (outcome?.updated) {
+            viewportMeasurements.record(handle, dims)
+            rpc.updateTerminalSubscriptionViewport(handle, dims)
+            if (outcome.applied) {
+              ref.reflow(dims.cols, dims.rows, frame)
+            }
+            return
+          }
+        } catch {
+          // Older hosts use resubscribe.
+        }
+      }
+      if (
+        isCurrentTarget() &&
+        clientRef.current === rpc &&
+        deviceTokenRef.current === deviceToken
+      ) {
+        viewportMeasurements.record(handle, dims)
+        unsubscribeTerminal(handle)
+        subscribeToTerminal(handle)
+      }
+    },
+    [
+      clientRef,
+      deviceTokenRef,
+      nativeChatCoveredRef,
+      subscribeToTerminal,
+      terminalRefs,
+      unsubscribeTerminal,
+      viewportMeasurements,
+      visibleTerminalHandlesRef
+    ]
+  )
   const scheduleViewportRefit = useCallback(
     (options?: { heightOriginated?: boolean }) => {
       if (refitTimerRef.current) {
         clearTimeout(refitTimerRef.current)
       }
+      const runSeq = ++refitRunSeqRef.current
       heightOriginatedRefitRef.current = options?.heightOriginated ?? false
       refitTimerRef.current = setTimeout(() => {
         refitTimerRef.current = null
-        // Why: a height refit can fire after the keyboard reopened within the debounce; re-check so we never reflow the PTY mid-keystroke.
         if (heightOriginatedRefitRef.current) {
           heightOriginatedRefitRef.current = false
           const decision = reduceTerminalFrameHeightRefit(frameHeightRefitStateRef.current, {
@@ -78,93 +162,19 @@ export function useTerminalViewportRefit(options: TerminalViewportRefitOptions) 
             return
           }
         }
-        const runSeq = refitRunSeqRef.current + 1
-        refitRunSeqRef.current = runSeq
-        const handle = activeHandleRef.current
-        if (!handle) {
+        if (nativeChatCoveredRef.current || !visibleTerminalHandlesRef.current.length) {
           return
         }
-        // Why: the trigger already marked the viewport stale, and the return-to-terminal resubscribe re-measures — refitting now would resize a covered PTY.
-        if (nativeChatCoveredRef.current) {
-          return
+        const force = forceNextRefitRef.current
+        forceNextRefitRef.current = false
+        for (const handle of visibleTerminalHandlesRef.current) {
+          if (force || !viewportMeasurements.fresh(handle)) {
+            void refitVisibleTerminal(handle, runSeq, force)
+          }
         }
-        const ref = terminalRefs.current.get(handle)
-        if (!ref) {
-          return
-        }
-        const isCurrentTarget = () =>
-          isTerminalViewportRefitTargetCurrent({
-            activeHandle: activeHandleRef.current,
-            expectedHandle: handle,
-            currentRef: terminalRefs.current.get(handle),
-            expectedRef: ref,
-            nativeChatCovered: nativeChatCoveredRef.current,
-            disposed: disposedRef.current,
-            runSeq,
-            currentRunSeq: refitRunSeqRef.current
-          })
-        void (async () => {
-          await ref.awaitReady()
-          if (!isCurrentTarget()) {
-            return
-          }
-          const frame = viewportMeasurements.frame(handle)
-          const dims = frame ? ref.fitDimensions(frame) : null
-          if (!dims) {
-            return
-          }
-          const forceRefit = forceNextRefitRef.current
-          forceNextRefitRef.current = false
-          const prev = viewportMeasurements.latest(handle)
-          viewportMeasurements.record(handle, dims)
-          if (!forceRefit && prev && prev.cols === dims.cols && prev.rows === dims.rows) {
-            return
-          }
-          // Why: prefer in-place updateViewport over resubscribe to keep the mobile subscriber record alive. See docs/mobile-presence-lock.md.
-          const rpc = clientRef.current
-          const deviceToken = deviceTokenRef.current
-          if (rpc && deviceToken && updateViewportCapabilityRef.current !== 'unsupported') {
-            try {
-              const reply = await terminalViewportUpdate.request(rpc, {
-                terminal: handle,
-                client: { id: deviceToken, type: 'mobile' as const },
-                viewport: dims
-              })
-              if (!isCurrentTarget()) {
-                return
-              }
-              updateViewportCapabilityRef.current = resolveTerminalUpdateViewportCapability(reply)
-              const outcome = terminalViewportUpdate.interpret(reply)
-              if (outcome?.updated) {
-                rpc.updateTerminalSubscriptionViewport(handle, dims)
-                if (outcome.applied) {
-                  // Why: updateViewport re-streams only the visible screen, so local scrollback stays wrapped at the old width — reflow it locally.
-                  ref.reflow(dims.cols, dims.rows, frame)
-                }
-                return
-              }
-            } catch {
-              // Fall through to legacy resubscribe.
-            }
-          }
-          if (!isCurrentTarget()) {
-            return
-          }
-          unsubscribeTerminal(handle)
-          subscribeToTerminal(handle)
-        })()
       }, 150)
     },
-    [
-      activeHandleRef,
-      terminalRefs,
-      viewportMeasurements,
-      nativeChatCoveredRef,
-      clientRef,
-      deviceTokenRef,
-      unsubscribeTerminal,
-      subscribeToTerminal
-    ]
+    [nativeChatCoveredRef, refitVisibleTerminal, viewportMeasurements, visibleTerminalHandlesRef]
   )
   const scheduleForcedViewportRefit = useCallback(() => {
     forceNextRefitRef.current = true
@@ -251,12 +261,12 @@ export function useTerminalViewportRefit(options: TerminalViewportRefitOptions) 
   const notifyTerminalCellBoxChange = useCallback(
     (handle: string) => {
       viewportMeasurements.invalidate(handle)
-      if (handle !== activeHandleRef.current) {
+      if (!visibleTerminalHandlesRef.current.includes(handle)) {
         return
       }
       scheduleViewportRefit()
     },
-    [activeHandleRef, viewportMeasurements, scheduleViewportRefit]
+    [visibleTerminalHandlesRef, viewportMeasurements, scheduleViewportRefit]
   )
 
   useEffect(() => {

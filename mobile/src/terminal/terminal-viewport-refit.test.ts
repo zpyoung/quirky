@@ -128,11 +128,10 @@ describe('terminal viewport refit', () => {
     expect(terminalViewportUpdate.interpret(failed)).toBe(null)
   })
 
-  it('rejects stale async refits when the active terminal, ref, or run changes', () => {
+  it('rejects stale async refits when a pane is hidden or its document or run changes', () => {
     const expectedRef = { resetZoom: () => {} }
     const current = {
-      activeHandle: 'term-1',
-      expectedHandle: 'term-1',
+      visible: true,
       currentRef: expectedRef,
       expectedRef,
       nativeChatCovered: false,
@@ -142,7 +141,7 @@ describe('terminal viewport refit', () => {
     }
 
     expect(isTerminalViewportRefitTargetCurrent(current)).toBe(true)
-    expect(isTerminalViewportRefitTargetCurrent({ ...current, activeHandle: 'term-2' })).toBe(false)
+    expect(isTerminalViewportRefitTargetCurrent({ ...current, visible: false })).toBe(false)
     expect(
       isTerminalViewportRefitTargetCurrent({ ...current, currentRef: { resetZoom: () => {} } })
     ).toBe(false)

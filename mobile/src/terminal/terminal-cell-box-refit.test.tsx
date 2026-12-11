@@ -14,7 +14,7 @@ vi.mock('react-native', () => ({
 const HANDLE = 'term-1'
 
 /** The session's refit over one open terminal whose document reported a `cellWidth` box. */
-function refitHarness(cellWidth: number) {
+function refitHarness(cellWidth: number, measuredHandle = HANDLE) {
   const terminal: TerminalWebViewHandle = {
     prepareForForegroundRecovery: vi.fn(),
     write: vi.fn(),
@@ -33,15 +33,18 @@ function refitHarness(cellWidth: number) {
     awaitReady: vi.fn(async () => {})
   }
   const viewportMeasurements = new TerminalViewportMeasurements()
-  viewportMeasurements.recordFrame(HANDLE, { width: 427, height: 710 })
-  viewportMeasurements.record(HANDLE, { cols: 55, rows: 47 })
+  viewportMeasurements.recordFrame(measuredHandle, { width: 427, height: 710 })
+  viewportMeasurements.record(measuredHandle, { cols: 55, rows: 47 })
   const subscribeToTerminal = vi.fn()
   const unsubscribeTerminal = vi.fn()
   let refit: ReturnType<typeof useTerminalViewportRefit> | undefined
   function Probe() {
     refit = useTerminalViewportRefit({
       activeHandleRef: { current: HANDLE },
-      terminalRefs: { current: new Map([[HANDLE, terminal]]) },
+      visibleTerminalHandlesRef: {
+        current: measuredHandle === HANDLE ? [HANDLE] : [HANDLE, measuredHandle]
+      },
+      terminalRefs: { current: new Map([[measuredHandle, terminal]]) },
       viewportMeasurements,
       nativeChatCoveredRef: { current: false },
       clientRef: { current: null },
@@ -101,6 +104,16 @@ describe('a new cell box for the open terminal', () => {
     })
     expect(harness.subscribeToTerminal).not.toHaveBeenCalled()
     expect(harness.viewportMeasurements.fresh(HANDLE)).toEqual({ cols: 55, rows: 47 })
+  })
+
+  it('refits a visible companion at its measured grid without focusing it', async () => {
+    const harness = refitHarness(7.8, 'term-2')
+    harness.report('term-2')
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(150)
+    })
+    expect(harness.viewportMeasurements.fresh('term-2')).toEqual({ cols: 54, rows: 47 })
+    expect(harness.subscribeToTerminal).toHaveBeenCalledExactlyOnceWith('term-2')
   })
 
   it('leaves the PTY alone when a new frame width holds the same grid, as sub-pixel jitter does', async () => {

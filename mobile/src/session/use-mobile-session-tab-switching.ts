@@ -22,6 +22,7 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
     terminalDiagnosticsRef,
     activeHandleRef,
     activeSessionTabTypeRef,
+    visibleTerminalHandlesRef,
     pendingSelectionRef,
     switchSessionTabRef,
     unsubscribeTerminal,
@@ -42,7 +43,7 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
   )
   // Why: unsubscribe restores old dims (clears phone-fit banner); resubscribe phone-fits the new one.
   const switchTab = useCallback(
-    (handle: string) => {
+    (handle: string, focusExistingPane = false) => {
       triggerSelection()
       const matchingTab = sessionTabs.find(
         (tab): tab is Extract<MobileSessionTab, { type: 'terminal' }> =>
@@ -53,17 +54,23 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
       activeSessionTabTypeRef.current = 'terminal'
       setActiveSessionTabId(matchingTab?.id ?? null)
       const prev = activeHandleRef.current
+      const visible = visibleTerminalHandlesRef.current
+      const wasSplit = visible.length === 2
+      const awaitingPaneFrame = wasSplit && !visible.includes(handle)
       activeHandleRef.current = handle
       setActiveHandle(handle)
-      if (prev && prev !== handle) {
+      if (prev && prev !== handle && !wasSplit) {
         unsubscribeTerminal(prev)
       }
-      markTerminalReopen(handle)
-      // Force a fresh subscribe even if eagerly subscribed without viewport
-      if (terminalUnsubsRef.current.has(handle)) {
-        unsubscribeTerminal(handle)
+      if (!focusExistingPane) {
+        markTerminalReopen(handle)
+        if (terminalUnsubsRef.current.has(handle)) {
+          unsubscribeTerminal(handle)
+        }
       }
-      subscribeToTerminal(handle)
+      if (!awaitingPaneFrame) {
+        subscribeToTerminal(handle)
+      }
       if (client) {
         if (matchingTab) {
           void activateMobileSessionTab(client, {
@@ -85,6 +92,7 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
       sessionTabs,
       subscribeToTerminal,
       unsubscribeTerminal,
+      visibleTerminalHandlesRef,
       worktreeId
     ]
   )

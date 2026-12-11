@@ -15,10 +15,14 @@ import type {
   TerminalSelectionEvents,
   TerminalWebViewHandle
 } from '../terminal/terminal-webview-contract'
+import type { TerminalSplitAxis } from './use-mobile-session-terminal-layout'
 
 type TerminalPaneViewProps = {
   handle: string
   active: boolean
+  visible: boolean
+  splitAxis?: TerminalSplitAxis
+  trailing?: boolean
   keyboardLift: number
   terminalTheme?: MobileTerminalTheme
   terminalHostSettings?: MobileTerminalHostSettings
@@ -49,6 +53,9 @@ type TerminalPaneViewProps = {
 export function TerminalPaneView({
   handle,
   active,
+  visible,
+  splitAxis,
+  trailing,
   keyboardLift,
   terminalTheme,
   terminalHostSettings,
@@ -93,16 +100,15 @@ export function TerminalPaneView({
     [handle, onRef]
   )
   useEffect(() => {
-    if (active) {
+    if (visible) {
       onCellBoxChange(handle)
     }
-  }, [active, handle, onCellBoxChange])
+  }, [visible, handle, onCellBoxChange])
 
   return (
     <View
-      // Why: inactive terminal WebViews stay mounted to preserve xterm state,
-      // while touch and visibility are disabled until the tab is active again.
-      pointerEvents={active ? 'auto' : 'none'}
+      pointerEvents={visible ? 'auto' : 'none'}
+      accessibilityState={{ selected: active }}
       onLayout={({
         nativeEvent: {
           layout: { width, height }
@@ -110,17 +116,22 @@ export function TerminalPaneView({
       }) => onFrame(handle, { width, height })}
       style={[
         styles.terminalPane,
-        keyboardLift > 0 && { transform: [{ translateY: -keyboardLift }] },
-        !active && styles.terminalPaneHidden
+        splitAxis === 'columns' && (trailing ? styles.rightPane : styles.leftPane),
+        splitAxis === 'rows' && (trailing ? styles.bottomPane : styles.topPane),
+        Boolean(splitAxis) && styles.splitPane,
+        !visible && styles.terminalPaneHidden
       ]}
     >
       <TerminalWebView
         ref={setRef}
-        style={styles.terminalWebView}
+        style={[
+          styles.terminalWebView,
+          keyboardLift > 0 && { transform: [{ translateY: -keyboardLift }] }
+        ]}
         terminalTheme={terminalTheme}
         textScale={textScale}
-        shownAtMount={active}
-        interactionActive={active && appActive && routeFocused}
+        shownAtMount={visible}
+        interactionActive={visible && appActive && routeFocused}
         terminalHostSettings={terminalHostSettings}
         terminalFontStyle={terminalFontStyle}
         onWebReady={() => onWebReady(handle)}
@@ -138,7 +149,7 @@ export function TerminalPaneView({
         onOpenUrl={(url) => onOpenUrl(handle, url)}
         onTextScaleChange={onTextScaleChange}
         onCellBoxChange={() => {
-          if (active) {
+          if (visible) {
             onCellBoxChange(handle)
           }
         }}
@@ -151,6 +162,11 @@ const styles = StyleSheet.create({
   terminalPane: {
     ...StyleSheet.absoluteFillObject
   },
+  splitPane: { overflow: 'hidden' },
+  leftPane: { right: '50%' },
+  rightPane: { left: '50%' },
+  topPane: { bottom: '50%' },
+  bottomPane: { top: '50%' },
   terminalPaneHidden: {
     opacity: 0
   },

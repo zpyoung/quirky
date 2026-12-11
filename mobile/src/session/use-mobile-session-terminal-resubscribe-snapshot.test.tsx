@@ -8,7 +8,7 @@ import { TerminalViewportMeasurements } from '../terminal/terminal-viewport-meas
 import { MobileTerminalDiagnostics } from './mobile-terminal-diagnostics'
 import { useMobileNativeChatTerminalStream } from './use-mobile-native-chat-terminal-stream'
 import { TerminalViewportResubscribeBudget } from './mobile-terminal-viewport-resubscribe'
-import type { MobileSessionNativeChatDictationModel } from './use-mobile-session-native-chat-dictation'
+import type { MobileSessionTerminalLayoutModel } from './use-mobile-session-terminal-layout'
 import { useMobileSessionTerminalSubscription } from './use-mobile-session-terminal-subscription'
 import {
   useMobileSessionTerminalSubscriptionFoundation,
@@ -128,7 +128,7 @@ function harness(phone: Terminal) {
     const base = {
       ...fields,
       setCoveredStreamRevision
-    } as unknown as MobileSessionNativeChatDictationModel
+    } as unknown as MobileSessionTerminalLayoutModel
     const foundation = useMobileSessionTerminalSubscriptionFoundation(base)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the subscription reads only these fields and the foundation's outputs.
     const scope = {

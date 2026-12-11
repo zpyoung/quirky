@@ -41,6 +41,8 @@ export function MobileSessionActiveContent({
     terminalTextScale,
     setTerminalTextScale,
     activeHandle,
+    visibleTerminalHandles,
+    terminalSplitAxis,
     markdownDocs,
     fileDocs,
     diffComments,
@@ -168,7 +170,11 @@ export function MobileSessionActiveContent({
     !activeFileTab &&
     !activeBrowserTab &&
     !activePendingTerminalTab
-  const mountedTerminals = useMountedTerminalHandles(terminals, activeHandle, terminalFrameShown)
+  const mountedTerminals = useMountedTerminalHandles(
+    terminals,
+    visibleTerminalHandles,
+    terminalFrameShown
+  )
   useReportAgentFocus({
     client: client ?? null,
     sessionId: activeTab?.type === 'agent-session' ? (activeTab.sessionId ?? null) : null,
@@ -328,6 +334,13 @@ export function MobileSessionActiveContent({
             key={terminal.handle}
             handle={terminal.handle}
             active={terminal.handle === activeHandle}
+            visible={visibleTerminalHandles.includes(terminal.handle)}
+            splitAxis={
+              visibleTerminalHandles.includes(terminal.handle)
+                ? (terminalSplitAxis ?? undefined)
+                : undefined
+            }
+            trailing={terminal.handle === visibleTerminalHandles[1]}
             keyboardLift={terminal.handle === activeHandle ? activeTerminalKeyboardLift : 0}
             terminalTheme={terminal.terminalTheme}
             terminalHostSettings={terminalHostSettings}

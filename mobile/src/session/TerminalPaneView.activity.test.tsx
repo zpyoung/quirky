@@ -34,6 +34,7 @@ it('retains the terminal but disables interaction on tab hiding, app backgroundi
   const props: Parameters<typeof TerminalPaneView>[0] = {
     handle: 'terminal',
     active: true,
+    visible: true,
     keyboardLift: 0,
     textScale: 1,
     onRef: vi.fn(),
@@ -65,9 +66,13 @@ it('retains the terminal but disables interaction on tab hiding, app backgroundi
   await act(async () => probe.changeApp('active'))
   expect(terminal().props.interactionActive).toBe(true)
   await act(async () =>
-    renderer.update(createElement(TerminalPaneView, { ...props, active: false }))
+    renderer.update(createElement(TerminalPaneView, { ...props, active: false, visible: false }))
   )
   expect(terminal().props.interactionActive).toBe(false)
+  await act(async () =>
+    renderer.update(createElement(TerminalPaneView, { ...props, active: false, splitAxis: 'rows' }))
+  )
+  expect(terminal().props.interactionActive).toBe(true)
   await act(async () => renderer.update(createElement(TerminalPaneView, props)))
   expect(terminal().props.interactionActive).toBe(true)
   await act(async () => probe.leaveRoute())

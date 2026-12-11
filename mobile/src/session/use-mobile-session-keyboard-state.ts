@@ -28,6 +28,7 @@ export type MobileSessionKeyboardScope = Pick<
   | 'terminalTextScale'
   | 'unsubscribeTerminal'
   | 'viewportMeasurements'
+  | 'visibleTerminalHandlesRef'
   | 'worktreeId'
 >
 
@@ -47,6 +48,7 @@ export function useMobileSessionKeyboardState(scope: MobileSessionKeyboardScope)
     viewportMeasurements,
     terminalRefs,
     activeHandleRef,
+    visibleTerminalHandlesRef,
     showNativeChatRef,
     unsubscribeTerminal,
     subscribeToTerminal
@@ -59,6 +61,7 @@ export function useMobileSessionKeyboardState(scope: MobileSessionKeyboardScope)
     notifyTerminalCellBoxChange
   } = useTerminalViewportRefit({
     activeHandleRef,
+    visibleTerminalHandlesRef,
     terminalRefs,
     viewportMeasurements,
     nativeChatCoveredRef: showNativeChatRef,

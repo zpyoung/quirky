@@ -114,6 +114,7 @@ export function terminalMountAdapters(
         notifications = useRefit({
           activeHandleRef: { current: HANDLE },
           terminalRefs,
+          visibleTerminalHandlesRef: { current: [HANDLE] },
           viewportMeasurements,
           nativeChatCoveredRef: { current: false },
           clientRef: { current: client },

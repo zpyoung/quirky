@@ -4,8 +4,7 @@ import { isMethodNotFoundRefusal } from '../transport/rpc-acceptance-policies'
 export type TerminalUpdateViewportCapability = 'unknown' | 'supported' | 'unsupported'
 
 export type TerminalViewportRefitTargetState = {
-  activeHandle: string | null
-  expectedHandle: string
+  visible: boolean
   currentRef: unknown
   expectedRef: unknown
   nativeChatCovered: boolean
@@ -88,7 +87,7 @@ export function isTerminalViewportRefitTargetCurrent(
     !state.nativeChatCovered &&
     !state.disposed &&
     state.runSeq === state.currentRunSeq &&
-    state.activeHandle === state.expectedHandle &&
+    state.visible &&
     state.currentRef === state.expectedRef
   )
 }

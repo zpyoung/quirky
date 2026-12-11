@@ -147,6 +147,9 @@ describe('Source control in More session actions', () => {
           isFloatingWorkspaceRoute: args.floating ?? false,
           showHeaderMoreActions: routes.showHeaderMoreButton,
           sessionTabs: [],
+          terminals: [],
+          terminalLayout: 'single',
+          setTerminalLayout: vi.fn(),
           nativeChatController: { isTabChatView: () => false },
           closeWithBulkActions: () => [],
           bulkCloseConfirm: { visible: false, title: 'Close other tabs?', onCancel: () => {} }

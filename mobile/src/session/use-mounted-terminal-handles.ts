@@ -3,7 +3,7 @@ import type { TerminalRecord } from './mobile-terminal-records'
 
 export function useMountedTerminalHandles(
   terminals: readonly Pick<TerminalRecord, 'handle'>[],
-  activeHandle: string | null,
+  visibleHandles: readonly string[],
   frameShown: boolean
 ): readonly string[] {
   const [visited, setVisited] = useState<readonly string[]>([])
@@ -13,14 +13,17 @@ export function useMountedTerminalHandles(
     }
     return visited
   }
-  if (!activeHandle || visited[0] === activeHandle) {
+  if (
+    !visibleHandles.length ||
+    visibleHandles.every((handle, index) => visited[index] === handle)
+  ) {
     return visited
   }
   const mounted = [
-    activeHandle,
+    ...visibleHandles,
     ...visited.filter(
       (handle) =>
-        handle !== activeHandle && terminals.some((terminal) => terminal.handle === handle)
+        !visibleHandles.includes(handle) && terminals.some((terminal) => terminal.handle === handle)
     )
   ].slice(0, 3)
   setVisited(mounted)
