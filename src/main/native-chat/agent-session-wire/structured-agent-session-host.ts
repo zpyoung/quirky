@@ -256,7 +256,8 @@ export class StructuredAgentSessionHost {
       closeStatus: (sessionId, options) => this.clientDelivery.closeSession(sessionId, options),
       childWorkOpen: this.clientDelivery.childWorkOpen,
       reconcileLeases: (id) => this.reconcileLeases(id),
-      forgetSubscribers: (id) => this.subscribers.forgetSession(id)
+      forgetSubscribers: (id) => this.subscribers.forgetSession(id),
+      deleteRewindCheckpoints: this.rewindCheckpoints.deleteSessionCheckpoints
     })
     this.runtimeState.startLeaseRenewal()
     this.lifetime.idleSweep.start()

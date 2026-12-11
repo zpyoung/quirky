@@ -65,6 +65,7 @@ export function createStructuredAgentSessionConversationLifetime(host: {
   childWorkOpen: (sessionId: string) => boolean
   reconcileLeases: (sessionId: string) => Promise<AgentSessionWireRefusal | null>
   forgetSubscribers: (sessionId: string) => void
+  deleteRewindCheckpoints: (sessionId: string) => Promise<void>
 }) {
   let disposed = false
   const { sessions, serialize } = host
@@ -409,6 +410,7 @@ export function createStructuredAgentSessionConversationLifetime(host: {
         }
         // Keep the record as the exact provider locator until external cleanup succeeds.
         await clean()
+        await host.deleteRewindCheckpoints(sessionId)
         await store.purgeConversation(sessionId)
         host.closeStatus(sessionId, { listed: false })
         host.forgetSubscribers(sessionId)

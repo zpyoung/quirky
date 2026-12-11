@@ -214,6 +214,9 @@ export async function applyStructuredRewindRecovery(
           phase: 'refused',
           reason: recovered.reason
         })
+        if (rewind.filesRestored !== true) {
+          await journal.discardStagedRewindUndo(rewind.operationId)
+        }
         return
       }
       throw new Error(`agent_session_rewind:${recovered?.reason ?? 'outcome-unknown'}`)

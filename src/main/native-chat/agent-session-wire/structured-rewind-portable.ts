@@ -90,7 +90,7 @@ export async function rewindPortableStructuredAgentSession(input: {
     switchRow.body.handoff = { state: 'pending' }
   }
   await stageStructuredRewindUndo(context, journal, input.original, params)
-  const restored = await restoreStructuredRewindFilesFirst(context, sessionId, params)
+  const restored = await restoreStructuredRewindFilesFirst(context, journal, params)
   if (!restored.ok) {
     return rewindRefusal(restored.reason)
   }

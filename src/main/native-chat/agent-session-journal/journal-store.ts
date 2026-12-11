@@ -78,6 +78,7 @@ import type { AgentSessionRecord } from '../../../shared/agent-session-record'
 import { assertJournalWritable } from './journal-write-guards'
 import {
   confirmJournalRewindUndo,
+  discardStagedJournalRewindUndo,
   forgetJournalRewindUndo,
   readJournalRewindUndo,
   restoreJournalRewindUndo,
@@ -436,6 +437,15 @@ export class AgentSessionJournal {
       assertJournalWritable(this.database.readOnly, this.identity.sessionId)
       this.database.transaction((db) =>
         stageJournalRewindUndo(db, record, this.cursor(), operationId, checkpointItemIds)
+      )
+    })
+  }
+
+  discardStagedRewindUndo(operationId: string): Promise<void> {
+    return this.queue.serialize(() => {
+      assertJournalWritable(this.database.readOnly, this.identity.sessionId)
+      this.database.transaction((db) =>
+        discardStagedJournalRewindUndo(db, this.identity.sessionId, operationId)
       )
     })
   }

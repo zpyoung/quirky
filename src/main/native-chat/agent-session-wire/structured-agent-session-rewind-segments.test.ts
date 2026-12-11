@@ -37,6 +37,7 @@ import {
   type AgentSessionSwitchHarnessParams
 } from '../../../shared/rpc-contract/structured-agent-session-switch-params'
 import { structuredAgentSessionPayloadFingerprint } from '../../../shared/structured-agent-session-mutation'
+import { checkpointScopeRefPrefix } from '../checkpoints/rewind-checkpoint-budget'
 import { RewindCheckpointService } from '../checkpoints/rewind-checkpoint-service'
 import { rewindCheckpointStorage } from '../checkpoints/rewind-checkpoint-storage'
 import { expireJournalRewindUndo } from '../agent-session-journal/journal-rewind-undo'
@@ -318,7 +319,7 @@ describe('host rewind across harness segments', () => {
     })
   })
 
-  it.each(['undo', 'expire'] as const)('retains workspace checkpoints until %s', async (mode) => {
+  it.each(['undo', 'expire', 'purge'] as const)('keeps checkpoints until %s', async (mode) => {
     await openChat('codex', false)
     const sessionId = HOST_TEST_SESSION
     const itemId = codexKey('turn-2')
@@ -363,6 +364,16 @@ describe('host rewind across harness segments', () => {
     })
     expect(await readFile(file, 'utf8')).toBe('before the turn')
     expect((await storage.read({ kind: 'lookup', sessionId, itemId }))?.status).toBe('ready')
+    if (mode === 'purge') {
+      const refPrefix = checkpointScopeRefPrefix(sessionId)
+      const listRefs = () => git('git', ['for-each-ref', refPrefix], { cwd })
+      expect((await listRefs()).stdout).toContain(refPrefix)
+      await host.purgeConversation(sessionId, async () => {})
+      expect((await listRefs()).stdout).toBe('')
+      expect(await storage.read({ kind: 'list-session', sessionId })).toEqual([])
+      expect(await readFile(file, 'utf8')).toBe('before the turn')
+      return
+    }
     if (mode === 'expire') {
       expect(expireJournalRewindUndo(database, sessionId)).toBe(false)
       const journal = await openAgentSessionJournal({
@@ -533,6 +544,11 @@ describe('host rewind across harness segments', () => {
     await claudeThenCodex()
     const before = store.getRecord(HOST_TEST_SESSION)!
     const journalBefore = (await host.journalSnapshot(HOST_TEST_SESSION)).items
+    const { db } = openTestJournalHostDatabase(directory)
+    const readEpochs = db.prepare(
+      'SELECT DISTINCT epoch FROM journal_rows WHERE session_id = ? ORDER BY epoch'
+    )
+    const epochsBefore = readEpochs.all(HOST_TEST_SESSION)
     forkForRewind.mockResolvedValueOnce({ ok: false, reason: 'provider-refused' })
 
     expect(await host.rewind(caller, await params(claudeKey('prompt-2')))).toMatchObject({
@@ -549,6 +565,12 @@ describe('host rewind across harness segments', () => {
     expect(record.dormantSegments).toEqual(before.dormantSegments)
     expect(record.pendingHandoff).toEqual(before.pendingHandoff)
     expect((await host.journalSnapshot(HOST_TEST_SESSION)).items).toEqual(journalBefore)
+    expect(
+      db
+        .prepare('SELECT archive_epoch FROM journal_rewind_undo WHERE session_id = ?')
+        .all(HOST_TEST_SESSION)
+    ).toEqual([])
+    expect(readEpochs.all(HOST_TEST_SESSION)).toEqual(epochsBefore)
   })
 
   it('puts a chat back on its segments when the journal cut of a fresh rewind fails', async () => {

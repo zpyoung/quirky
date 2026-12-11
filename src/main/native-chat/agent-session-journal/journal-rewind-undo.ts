@@ -85,7 +85,7 @@ function removeArchives(
     policy === 'consumed'
       ? ''
       : policy === 'staged'
-        ? ' AND rewind_epoch IS NULL'
+        ? ` AND rewind_epoch IS NULL${operationId === undefined ? '' : ' AND operation_id = ?'}`
         : policy === 'expired'
           ? ` AND ${EXPIRED_REWIND}`
           : ' AND operation_id <> ?'
@@ -162,6 +162,14 @@ export function confirmJournalRewindUndo(
   if (changed.changes > 0) {
     removeArchives(db, sessionId, 'other', operationId)
   }
+}
+
+export function discardStagedJournalRewindUndo(
+  db: Database.Database,
+  sessionId: string,
+  operationId: string
+): void {
+  removeArchives(db, sessionId, 'staged', operationId)
 }
 
 export function forgetJournalRewindUndo(db: Database.Database, sessionId: string): void {

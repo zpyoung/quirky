@@ -49,18 +49,19 @@ async function persistRefusedStructuredRewind(
  *  try again. The restore snapshots the workspace first, which an undo puts back. */
 export async function restoreStructuredRewindFilesFirst(
   context: StructuredAgentSessionMutationContext,
-  sessionId: string,
+  journal: AgentSessionJournal,
   params: AgentSessionRewindParams
 ): Promise<
-  | { ok: true; files: RewindFilesOutcome; undo: () => Promise<void> }
+  | { ok: true; files: RewindFilesOutcome; undo: () => Promise<boolean> }
   | { ok: false; reason: AgentSessionRewindReason }
 > {
-  const operationId = params.envelope.clientOperationId
+  const { sessionId, clientOperationId: operationId } = params.envelope
   if (params.restoreFiles !== true) {
-    return { ok: true, files: {}, undo: async () => {} }
+    return { ok: true, files: {}, undo: async () => true }
   }
   const checkpoints = context.rewindCheckpoints
   if (!checkpoints) {
+    await journal.discardStagedRewindUndo(operationId)
     return { ok: false, reason: 'unsupported' }
   }
   const restored = await checkpoints.restoreForRewind(sessionId, params.itemId, operationId)
@@ -71,6 +72,9 @@ export async function restoreStructuredRewindFilesFirst(
       undo: () =>
         undoStructuredRewindFiles(context, sessionId, { operationId, filesRestored: true })
     }
+  }
+  if (restored.rollbackIncomplete !== true) {
+    await journal.discardStagedRewindUndo(operationId)
   }
   return {
     ok: false,
@@ -83,9 +87,9 @@ async function undoStructuredRewindFiles(
   context: StructuredAgentSessionMutationContext,
   sessionId: string,
   rewind: Pick<AgentSessionRewindRecord, 'filesRestored' | 'operationId'>
-): Promise<void> {
+): Promise<boolean> {
   if (rewind.filesRestored !== true || !context.rewindCheckpoints) {
-    return
+    return rewind.filesRestored !== true
   }
   const undone = await context.rewindCheckpoints
     .undoRewindFiles(sessionId, { operationId: rewind.operationId })
@@ -97,6 +101,7 @@ async function undoStructuredRewindFiles(
       reason: undone.reason
     })
   }
+  return undone.ok
 }
 
 /** Settles a prepared rewind once its provider answered: a refusal puts the files back and is
@@ -111,8 +116,11 @@ export async function settleStructuredRewindProvider(
 ): Promise<AgentSessionRewindReason | null> {
   if (!provider.ok) {
     if (provider.reason !== 'outcome-unknown') {
-      await undoStructuredRewindFiles(context, sessionId, prepared)
+      const restored = await undoStructuredRewindFiles(context, sessionId, prepared)
       await persistRefusedStructuredRewind(context, sessionId, fence, prepared, provider.reason)
+      if (restored) {
+        await context.sessions.get(sessionId)?.journal.discardStagedRewindUndo(prepared.operationId)
+      }
     }
     return provider.reason
   }

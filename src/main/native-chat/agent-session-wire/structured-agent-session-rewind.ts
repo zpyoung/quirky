@@ -184,7 +184,7 @@ async function rewindOnLiveSegment(
             return rewindRefusal('invalid-target')
           }
           await stageStructuredRewindUndo(context, ctx.journal, original ?? record, params)
-          const restored = await restoreStructuredRewindFilesFirst(context, sessionId, params)
+          const restored = await restoreStructuredRewindFilesFirst(context, ctx.journal, params)
           if (!restored.ok) {
             return rewindRefusal(restored.reason)
           }
@@ -197,7 +197,10 @@ async function rewindOnLiveSegment(
                 })
               : undefined
           if (fork && !fork.ok) {
-            await restored.undo()
+            const filesReturned = await restored.undo()
+            if (filesReturned && fork.reason !== 'outcome-unknown') {
+              await ctx.journal.discardStagedRewindUndo(clientOperationId)
+            }
             return rewindRefusal(fork.reason)
           }
           const contextFloor = ctx.journal.context.floor()
@@ -481,7 +484,7 @@ async function rewindIntoFreshSegment(
             original ?? store.getRecord(sessionId)!,
             params
           )
-          const restored = await restoreStructuredRewindFilesFirst(context, sessionId, params)
+          const restored = await restoreStructuredRewindFilesFirst(context, ctx.journal, params)
           if (!restored.ok) {
             return rewindRefusal(restored.reason)
           }

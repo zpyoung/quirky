@@ -153,7 +153,10 @@ it('retains the retired chat for a purge retry until its provider history is gon
   const database = openTestJournalHostDatabase(hostTestState().root)
   database.transaction((db) => stageJournalRewindUndo(db, record, cursor, 'test-rewind', []))
   const readUndoArchive = database.db.prepare(
-    'SELECT operation_id FROM journal_rewind_undo WHERE session_id = ?'
+    'SELECT operation_id, archive_epoch FROM journal_rewind_undo WHERE session_id = ?'
+  )
+  const readArchivedRows = database.db.prepare(
+    'SELECT 1 AS archived FROM journal_rows WHERE session_id = ? AND epoch = ? LIMIT 1'
   )
   await expect(
     host.purgeConversation(SESSION, async () => {
@@ -165,12 +168,18 @@ it('retains the retired chat for a purge retry until its provider history is gon
   ).rejects.toThrow('history is temporarily unavailable')
   expect(host.deps.store.getRecord(SESSION)?.sessionId).toBe(SESSION)
   expect((await host.journalSnapshot(SESSION)).items).not.toHaveLength(0)
-  expect(readUndoArchive.get(SESSION)).toEqual({ operation_id: 'test-rewind' })
+  const archive = readUndoArchive.get(SESSION)
+  if (typeof archive?.archive_epoch !== 'string') {
+    throw new Error('missing staged rewind archive')
+  }
+  expect(archive.operation_id).toBe('test-rewind')
+  expect(readArchivedRows.get(SESSION, archive.archive_epoch)).toEqual({ archived: 1 })
 
   await host.purgeConversation(SESSION, async () => {})
   expect(host.deps.store.getRecord(SESSION)).toBeNull()
   await expect(host.journalSnapshot(SESSION)).rejects.toThrow()
   expect(readUndoArchive.get(SESSION)).toBeUndefined()
+  expect(readArchivedRows.get(SESSION, archive.archive_epoch)).toBeUndefined()
 })
 
 describe('a turn cut short by closing its provider', () => {
