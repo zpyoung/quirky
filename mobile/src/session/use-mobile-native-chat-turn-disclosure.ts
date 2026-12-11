@@ -14,7 +14,10 @@ import {
 import { nativeChatMessagesWaitingBehindLiveTurn } from '../../../src/shared/native-chat-messages-waiting-behind-live-turn'
 import { NATIVE_CHAT_STREAMING_ID } from '../../../src/shared/native-chat-streaming'
 import type { NativeChatResolvedPrompt } from '../../../src/shared/native-chat-resolution-receipt'
-import { useMobileNativeChatTranscriptRows } from './use-mobile-native-chat-transcript-rows'
+import {
+  useMobileNativeChatTranscriptRows,
+  type MobileNativeChatRunPlan
+} from './use-mobile-native-chat-transcript-rows'
 import { openMarkerRowIds } from './mobile-native-chat-consult-items'
 import type { MobileNativeChatRunPresentation } from './mobile-native-chat-run-descriptors'
 import { nativeChatRowsInDrawOrder } from '../../../src/shared/native-chat-turn-grouping'
@@ -45,6 +48,8 @@ export type MobileNativeChatTurnRow = {
   /** Desktop parity: an unbroken stretch of tool rows and finished thoughts draws as one run,
    *  at its first row. Set on that row: every member, in order. */
   workRun?: readonly NativeChatMessage[]
+  /** Set beside `workRun`: the run's steps, which its summary and disclosure read. */
+  workRunPlan?: MobileNativeChatRunPlan
   /** A later member of a work run, which its first row draws. */
   joinsWorkRun?: boolean
   /** The reasoning disclosures the reader opened, for the thoughts drawn inside a work run. */
@@ -111,6 +116,7 @@ export function useMobileNativeChatTurnDisclosure({
   lineYields = false,
   promptPending = false,
   receipts,
+  skillUseIds,
   scopeKey
 }: {
   messages: readonly NativeChatMessage[]
@@ -133,6 +139,8 @@ export function useMobileNativeChatTurnDisclosure({
   promptPending?: boolean
   /** Resolved prompts by row; an approval's receipt does not move the agent past its run. */
   receipts?: ReadonlyMap<string, NativeChatResolvedPrompt> | null
+  /** Rows that record a skill running, by row id: steps of the run around them. */
+  skillUseIds?: ReadonlySet<string>
   /** Host/worktree/tab identity for timing and disclosure isolation. */
   scopeKey: string
 }): {
@@ -245,7 +253,9 @@ export function useMobileNativeChatTurnDisclosure({
     isWorking,
     promptPending,
     liveReasoningId,
-    openMarkers
+    openMarkers,
+    scopeKey,
+    ...(skillUseIds ? { skillUseIds } : {})
   })
   const liveFooter = useMemo(
     () =>
@@ -288,7 +298,11 @@ export function useMobileNativeChatTurnDisclosure({
           index === trailingRunIndex ||
           (workRuns.heads.get(index)?.includes(rows[trailingRunIndex]!) ?? false),
         ...(workRuns.heads.has(index)
-          ? { workRun: workRuns.heads.get(index), openReasoning: expandedReasoning }
+          ? {
+              workRun: workRuns.heads.get(index),
+              workRunPlan: workRuns.plans.get(index),
+              openReasoning: expandedReasoning
+            }
           : {}),
         ...(workRuns.joined.has(index) ? { joinsWorkRun: true } : {}),
         mayStillGrow: !lineYields && message.id === latestAssistantId,

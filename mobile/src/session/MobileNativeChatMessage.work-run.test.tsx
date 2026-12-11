@@ -117,7 +117,7 @@ it('draws a run that opens on a thought as one header, the thought inside it', (
     )
   })
   const tree = renderer!
-  expect(textIn(tree.root)).toContain('Read 1 file and ran 1 command')
+  expect(textIn(tree.root)).toContain('Read 1 file, ran 1 command')
   // Folded, the run shows its sentence only.
   expect(tree.root.findAll((node) => String(node.type) === 'Brain')).toHaveLength(0)
   act(() =>
@@ -236,7 +236,7 @@ it('loads a shortened grouped thought from its own source between two tool rows'
       .find((node) => String(node.type) === 'Pressable' && node.props.accessibilityLiveRegion)
       .props.onPress()
   )
-  expect(textIn(tree.root)).toContain('Read 1 file and ran 1 command')
+  expect(textIn(tree.root)).toContain('Read 1 file, ran 1 command')
   const showFull = tree.root.find(
     (node) =>
       String(node.type) === 'Pressable' &&

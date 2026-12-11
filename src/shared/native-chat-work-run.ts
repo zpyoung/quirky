@@ -95,9 +95,10 @@ export function nativeChatWorkRunSpans(rows: readonly NativeChatWorkRunRow[]): n
 export type NativeChatWorkRunEntries = {
   /** Every member's tool blocks, in order: the run's one block list. */
   blocks: NativeChatBlock[]
-  /** Thoughts drawn just before a block, keyed by that block. */
+  /** Members with no calls of their own (thoughts, skill uses, answered approvals) drawn just
+   *  before a block, keyed by that block. */
   thoughtsBefore: Map<NativeChatBlock, NativeChatMessage[]>
-  /** Thoughts after the run's last block. */
+  /** Such members after the run's last block. */
   thoughtsAfter: NativeChatMessage[]
 }
 
@@ -108,12 +109,9 @@ export function nativeChatWorkRunEntries(
   const thoughtsBefore = new Map<NativeChatBlock, NativeChatMessage[]>()
   let waiting: NativeChatMessage[] = []
   for (const message of members) {
-    if (message.role === 'reasoning') {
-      waiting.push(message)
-      continue
-    }
     const { tools } = deriveNativeChatRowContent(message.blocks)
-    if (tools.length === 0) {
+    if (message.role === 'reasoning' || tools.length === 0) {
+      waiting.push(message)
       continue
     }
     if (waiting.length > 0) {

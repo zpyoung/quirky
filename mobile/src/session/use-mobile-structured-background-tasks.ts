@@ -20,6 +20,8 @@ export type MobileStructuredBackgroundTasks = {
   /** The verdict every child row reads: unverifiable once this phone stops hearing the stream. Its
    *  host clock offset also moves the rows' host-stamped clocks onto the phone's. */
   rowContext: AgentChildRowContext
+  /** Phone clock minus host clock, only once the host sent a clock sample. */
+  hostClockOffsetMs?: number
   /** One child by its provider id, or, with none, every background task the host can stop. */
   stop: (taskId?: string) => Promise<StructuredAgentSessionMutationResult<AgentSessionCancelResult>>
 }
@@ -62,8 +64,15 @@ export function useMobileStructuredBackgroundTasks(args: {
       }),
     [mutate]
   )
+  const sampled = hostClock !== undefined && hostClock !== null
   return useMemo(
-    () => ({ sessionKey, view, rowContext, stop }),
-    [sessionKey, view, rowContext, stop]
+    () => ({
+      sessionKey,
+      view,
+      rowContext,
+      stop,
+      ...(sampled ? { hostClockOffsetMs: offsetMs } : {})
+    }),
+    [sessionKey, view, rowContext, stop, sampled, offsetMs]
   )
 }

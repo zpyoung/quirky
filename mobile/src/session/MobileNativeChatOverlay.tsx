@@ -452,6 +452,15 @@ export function MobileNativeChatOverlay({
                       turnIndicator={controller.nativeChatTurnIndicator}
                       workingStartedAt={controller.nativeChatWorkingStartedAt}
                       settledTurns={controller.nativeChatSettledTurns}
+                      {...(controller.nativeChatWorkDetail
+                        ? { workDetail: controller.nativeChatWorkDetail }
+                        : {})}
+                      {...(controller.nativeChatBackgroundTasks?.hostClockOffsetMs === undefined
+                        ? {}
+                        : {
+                            hostClockOffsetMs:
+                              controller.nativeChatBackgroundTasks.hostClockOffsetMs
+                          })}
                       turnJournal={controller.nativeChatTurnJournal}
                       receipts={controller.nativeChatReceipts}
                       actionablePromptIds={controller.nativeChatActionablePromptIds}

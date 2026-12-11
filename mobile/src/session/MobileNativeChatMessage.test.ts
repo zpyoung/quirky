@@ -698,12 +698,12 @@ describe('MobileNativeChatMessage', () => {
       state: 'completed' as const
     }
 
-    it('keeps one live header while calls start and finish, naming the latest call beside it', () => {
+    it('keeps one live header while calls start and finish, showing only the call in progress', () => {
       const tree = render(toolMessage([runningCall]), {
         structuredActivityUi: true,
         activeTurnIsWorking: true
       })
-      expect(textIn(tree.root)).toEqual(expect.arrayContaining(['Running 1 command', 'npm test']))
+      expect(textIn(tree.root)).toEqual(expect.arrayContaining(['Working', 'npm test']))
       expect(tree.root.findAllByType('SquareTerminal' as never)).toHaveLength(1)
       // A finished call, and a Codex diff that carries no state, keep the same header.
       act(() =>
@@ -718,19 +718,18 @@ describe('MobileNativeChatMessage', () => {
           })
         )
       )
-      expect(textIn(tree.root)).toEqual(
-        expect.arrayContaining(['Running 1 command and editing 1 file', 'Diff src/a.ts'])
-      )
-      expect(textIn(tree.root).some((text) => text.startsWith('Running Diff'))).toBe(false)
+      // finished steps are counted, never repeated as the step in progress
+      expect(textIn(tree.root)).toContain('Working · ran 1 command, used 1 other tool')
+      expect(textIn(tree.root)).not.toContain('npm test')
     })
 
-    it('settles to the past tense once the agent moves past the run', () => {
+    it('counts only finished steps once the agent moves past the run', () => {
       const tree = render(toolMessage([settledCall, runningCall]), {
         structuredActivityUi: true,
         activeTurnIsWorking: true,
         trailingRun: false
       })
-      expect(textIn(tree.root)).toContain('Read 1 file and ran 1 command')
+      expect(textIn(tree.root)).toContain('Read 1 file')
     })
 
     it("keeps a settled turn's answer row whole, its own run included", () => {

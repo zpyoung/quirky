@@ -26,6 +26,7 @@ vi.mock('react-native', async () => {
   const Text = ({ children, ...props }: { children?: ReactNode }): ReactNode =>
     React.createElement('Text', props, children)
   return {
+    ActivityIndicator: 'ActivityIndicator',
     Animated: {
       Text,
       Value: class {
@@ -454,7 +455,7 @@ describe('ToolRun', () => {
 
     it('keeps an opened run and line open after the row is recycled and drawn again', () => {
       show({ mounted: true })
-      press('ls')
+      openRun(renderer!)
       press('ls')
       expect(textIn(renderer!.root)).toContain('a.ts')
       show({ mounted: false })
@@ -474,7 +475,7 @@ describe('ToolRun', () => {
 
     it('comes back where the reader left its box after the row is recycled', () => {
       show({ mounted: true })
-      press('ls')
+      openRun(renderer!)
       act(() => {
         box().props.onScroll(scrolled(120))
       })

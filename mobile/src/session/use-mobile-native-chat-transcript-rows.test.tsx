@@ -6,6 +6,8 @@ import type { NativeChatSettledTurns } from '../../../src/shared/native-chat-tur
 import { useMobileNativeChatTurnDisclosure } from './use-mobile-native-chat-turn-disclosure'
 import { Harness, Result, userMessage } from './use-mobile-native-chat-turn-disclosure.test-fixture'
 import type { AgentJournalRenderItem } from '../../../src/shared/agent-session-journal-types'
+import type { NativeChatResolvedPrompt } from '../../../src/shared/native-chat-resolution-receipt'
+import { foldMobileNativeChatMessages } from './mobile-native-chat-render-data'
 
 function PromptHarness({
   messages,
@@ -273,5 +275,115 @@ describe('how the structured lane draws its rows, as desktop does', () => {
     })
     const { disclosure } = renderer!.root.findByType(Result).props
     expect(disclosure.liveFooter?.ending).toBe(ending)
+  })
+})
+
+describe('work run steps on the phone, as desktop plans them', () => {
+  let renderer: ReactTestRenderer | null = null
+
+  afterEach(() => {
+    act(() => renderer?.unmount())
+    renderer = null
+  })
+
+  function StepHarness({
+    messages,
+    receipts,
+    skillUseIds
+  }: {
+    messages: readonly NativeChatMessage[]
+    receipts?: ReadonlyMap<string, NativeChatResolvedPrompt>
+    skillUseIds?: ReadonlySet<string>
+  }): React.JSX.Element {
+    const disclosure = useMobileNativeChatTurnDisclosure({
+      messages,
+      enabled: true,
+      isWorking: false,
+      scopeKey: 'host\0worktree\0tab-a',
+      ...(receipts ? { receipts } : {}),
+      ...(skillUseIds ? { skillUseIds } : {})
+    })
+    return createElement(Result, { disclosure })
+  }
+
+  function resolve(props: Parameters<typeof StepHarness>[0]) {
+    act(() => {
+      renderer = create(createElement(StepHarness, props))
+    })
+    const { disclosure } = renderer!.root.findByType(Result).props
+    return props.messages.map((message, index) => disclosure.resolveRow(index, message))
+  }
+
+  const systemRow = (id: string): NativeChatMessage => ({
+    id,
+    role: 'system',
+    blocks: [{ type: 'text', text: id }],
+    timestamp: null,
+    source: 'transcript'
+  })
+
+  it('keys a folded call by the journal item it came from, not the row that absorbed it', () => {
+    const lead: NativeChatMessage = {
+      id: 'a1',
+      role: 'assistant',
+      blocks: [{ type: 'text', text: 'Checking.' }],
+      timestamp: 1_000,
+      source: 'transcript'
+    }
+    const call: NativeChatMessage = { ...toolRow('call-item'), timestamp: 2_000 }
+    const folded = foldMobileNativeChatMessages([userMessage('u1'), lead, call], 'claude')
+    const resolved = resolve({ messages: folded })
+    const plan = resolved.find((row) => row.workRunPlan)?.workRunPlan
+    expect(plan?.stepKeys).toHaveLength(1)
+    expect(JSON.parse(plan!.stepKeys[0]!)).toEqual(expect.arrayContaining(['call-item']))
+    expect(plan?.steps[0]).toMatchObject({ kind: 'tool', observedAt: 2_000 })
+  })
+
+  it('draws a skill use and an answered approval inside the run, as steps', () => {
+    const approval: NativeChatResolvedPrompt = {
+      kind: 'approval',
+      title: 'Run a command',
+      detail: null,
+      options: [{ id: 'allow', label: 'Allow', intent: 'allow_once' }],
+      resolution: {
+        state: 'resolved',
+        selectedOptionId: 'allow',
+        resolvedBy: null,
+        resolvedAt: 5_000
+      }
+    }
+    const messages = [
+      userMessage('u1'),
+      toolRow('c1'),
+      systemRow('skill-1'),
+      systemRow('approval-1'),
+      toolRow('c2'),
+      answer('a1')
+    ]
+    const resolved = resolve({
+      messages,
+      receipts: new Map([['approval-1', approval]]),
+      skillUseIds: new Set(['skill-1'])
+    })
+    expect(resolved[1]?.workRun?.map((member: NativeChatMessage) => member.id)).toEqual([
+      'c1',
+      'skill-1',
+      'approval-1',
+      'c2'
+    ])
+    expect(resolved[1]?.workRunPlan?.steps.map((step) => step.kind)).toEqual([
+      'tool',
+      'skill',
+      'approval',
+      'tool'
+    ])
+    expect(resolved.map((row) => row.joinsWorkRun === true)).toEqual([
+      false,
+      false,
+      true,
+      true,
+      true,
+      false
+    ])
   })
 })

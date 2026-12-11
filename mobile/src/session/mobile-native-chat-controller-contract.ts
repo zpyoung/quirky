@@ -1,3 +1,4 @@
+import type { NativeChatWorkDetail } from '../../../src/shared/native-chat-appearance-settings'
 import type { MobileUsageLimitContinuation } from './use-mobile-usage-limit-continuation'
 import type { MobileChatRewind } from './use-mobile-chat-rewind'
 import type { MobileInterruptedContinue } from './use-mobile-interrupted-continue'
@@ -121,6 +122,9 @@ export type MobileNativeChatController = {
   nativeChatOutbox?: MobileChatOutboxControls
   /** Running child work shown in a strip above the composer; null off the structured lane. */
   nativeChatBackgroundTasks: MobileStructuredBackgroundTasks | null
+  /** How settled work runs open, from the serving host; null until it answers or when it
+   *  predates the setting. */
+  nativeChatWorkDetail?: NativeChatWorkDetail | null
   nativeChatFilePaths: string[]
   loadNativeChatFiles: (query: string) => void
   handleNativeChatQuestionAnswer: (text: string) => Promise<boolean>

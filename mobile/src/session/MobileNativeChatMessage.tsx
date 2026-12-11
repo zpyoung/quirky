@@ -48,6 +48,8 @@ import {
 import type { NativeChatResolvedPrompt } from '../../../src/shared/native-chat-resolution-receipt'
 import { MobileNativeChatSubagentGroup } from './MobileNativeChatSubagentGroup'
 import { ToolRun } from './MobileNativeChatToolRun'
+import type { MobileNativeChatRunPlan } from './use-mobile-native-chat-transcript-rows'
+import type { MobileNativeChatRunAsideRows } from './mobile-native-chat-tool-run-props'
 import type { NativeChatTurnStatus } from './use-mobile-native-chat-turn-status'
 import { styles } from './mobile-native-chat-message-styles'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
@@ -85,6 +87,8 @@ function MobileNativeChatMessageImpl({
   activeTurnIsWorking,
   trailingRun,
   workRun,
+  workRunPlan,
+  runAsideRows,
   joinsWorkRun = false,
   openReasoning,
   structuredActivityUi = false,
@@ -130,6 +134,10 @@ function MobileNativeChatMessageImpl({
   trailingRun?: boolean
   /** Set on the first row of a work run: every member, which this row draws as one run. */
   workRun?: readonly NativeChatMessage[]
+  /** Set beside `workRun`: the run's steps, which its summary and disclosure read. */
+  workRunPlan?: MobileNativeChatRunPlan
+  /** What a work run's skill and receipt members record, by row id, so they draw as steps. */
+  runAsideRows?: MobileNativeChatRunAsideRows
   /** A later member of a work run, which its first row draws. */
   joinsWorkRun?: boolean
   /** The reasoning disclosures the reader opened, for thoughts drawn inside the work run. */
@@ -182,26 +190,57 @@ function MobileNativeChatMessageImpl({
     if (!run) {
       return undefined
     }
-    const thought = (thoughtMessage: NativeChatMessage): React.JSX.Element => (
-      // Keyed by the thought, so it stays mounted as calls arrive after it.
-      <MobileNativeChatGroupedThought
-        key={`thought:${thoughtMessage.id}`}
-        message={thoughtMessage}
-        fontScale={fontScale}
-        live={activeTurnIsWorking === true}
-        expanded={openReasoning?.has(nativeChatReasoningDisclosureKey(thoughtMessage.id)) === true}
-        onToggle={onToggleReasoning}
-        onOpenFile={onOpenFile}
-        // Its own actions, as a standalone thought's: the run's row is another message.
-        onLongPress={INLINE_TEXT_SELECTION ? undefined : () => openSheet(thoughtMessage)}
-      />
-    )
+    // Keyed by the member's step, so it stays mounted as calls arrive and the run can draw only
+    // the steps it shows.
+    const thought = (thoughtMessage: NativeChatMessage): React.JSX.Element => {
+      const key = workRunPlan?.rowSteps.get(thoughtMessage.id) ?? `thought:${thoughtMessage.id}`
+      const skill = runAsideRows?.skillUses.get(thoughtMessage.id)
+      if (skill) {
+        return <MobileNativeChatSkillUseRow key={key} use={skill} fontScale={fontScale} />
+      }
+      const memberReceipt = runAsideRows?.receipts?.get(thoughtMessage.id)
+      if (memberReceipt) {
+        return (
+          <MobileNativeChatResolutionReceipt
+            key={key}
+            body={memberReceipt}
+            awaiting={false}
+            fontScale={fontScale}
+          />
+        )
+      }
+      return (
+        <MobileNativeChatGroupedThought
+          key={key}
+          message={thoughtMessage}
+          fontScale={fontScale}
+          live={activeTurnIsWorking === true}
+          expanded={
+            openReasoning?.has(nativeChatReasoningDisclosureKey(thoughtMessage.id)) === true
+          }
+          onToggle={onToggleReasoning}
+          onOpenFile={onOpenFile}
+          // Its own actions, as a standalone thought's: the run's row is another message.
+          onLongPress={INLINE_TEXT_SELECTION ? undefined : () => openSheet(thoughtMessage)}
+        />
+      )
+    }
     const before = new Map<NativeChatBlock, React.JSX.Element[]>()
     for (const [block, thoughts] of run.thoughtsBefore) {
       before.set(block, thoughts.map(thought))
     }
     return { before, after: run.thoughtsAfter.map(thought) }
-  }, [run, fontScale, activeTurnIsWorking, openReasoning, onToggleReasoning, onOpenFile, openSheet])
+  }, [
+    run,
+    fontScale,
+    activeTurnIsWorking,
+    openReasoning,
+    onToggleReasoning,
+    onOpenFile,
+    openSheet,
+    workRunPlan,
+    runAsideRows
+  ])
   // A roster draws as its group row, which replaces its frozen sentence. A thought heading a
   // run draws inside the run, so its words are not this row's prose.
   const drawnProse = isReasoning
@@ -439,6 +478,7 @@ function MobileNativeChatMessageImpl({
         {showToolRun ? (
           <ToolRun
             blocks={tools}
+            {...(workRunPlan ? { plan: workRunPlan } : {})}
             disclosureId={runOwner ?? rowKey ?? message.id}
             asides={asides}
             activeTurnIsWorking={structuredActivityUi ? activeTurnIsWorking : undefined}

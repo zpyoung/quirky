@@ -14,6 +14,9 @@ import { MobileNativeChatMessage } from './MobileNativeChatMessage'
 import { mobileNativeChatRowId } from './MobileNativeChatScrollHold'
 import { mobileNativeChatUnsentNotices } from './mobile-native-chat-unsent-notices'
 import type { useMobileNativeChatTurnDisclosure } from './use-mobile-native-chat-turn-disclosure'
+import type { MobileNativeChatRunAsideRows } from './mobile-native-chat-tool-run-props'
+
+const NO_SKILL_USES: ReadonlyMap<string, AgentJournalSkillUseItem> = new Map()
 
 /** Desktop parity: `NativeChatTranscriptRow`'s context. */
 export function useMobileNativeChatRowRenderer({
@@ -59,6 +62,10 @@ export function useMobileNativeChatRowRenderer({
     () => mobileNativeChatUnsentNotices(turnJournal, agent),
     [turnJournal, agent]
   )
+  const runAsideRows = useMemo<MobileNativeChatRunAsideRows>(
+    () => ({ skillUses: skillUses ?? NO_SKILL_USES, receipts: receipts ?? null }),
+    [receipts, skillUses]
+  )
   return useCallback(
     ({ item, index }) => {
       const step = brainstorm?.snapshot.steps.get(item.id)
@@ -73,6 +80,7 @@ export function useMobileNativeChatRowRenderer({
           </View>
         )
       }
+      const turnRow = turns.resolveRow(index, item)
       return (
         <MobileNativeChatMessage
           message={item}
@@ -89,8 +97,9 @@ export function useMobileNativeChatRowRenderer({
           skillUse={skillUses?.get(item.id)}
           mention={mentions?.get(item.id)}
           consultRow={consultRows?.get(item.id)}
-          {...turns.resolveRow(index, item)}
+          {...turnRow}
           runOwner={runOwners.get(item.id)}
+          runAsideRows={turnRow.workRun ? runAsideRows : undefined}
         />
       )
     },
@@ -108,7 +117,8 @@ export function useMobileNativeChatRowRenderer({
       brainstorm,
       skillUses,
       mentions,
-      consultRows
+      consultRows,
+      runAsideRows
     ]
   )
 }

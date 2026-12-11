@@ -12,6 +12,7 @@ import {
   isUndrawnProviderFrameMessage
 } from '../../../src/shared/native-chat-tool-fold'
 import { projectNativeChatTaskListFrames } from '../../../src/shared/native-chat-task-list-frames'
+import { recordNativeChatBlockSources } from '../../../src/shared/native-chat-work-run-sources'
 import { foldSubagentItems } from '../../../src/shared/native-chat-subagent-items'
 import { prepareNativeChatMessages } from '../../../src/shared/native-chat-message-preparation'
 import {
@@ -74,21 +75,19 @@ export function foldMobileNativeChatMessages(
   // it goes before folding and never splits a tool run. A Codex plan update draws as its task
   // list, projected after folding as desktop does, so it never takes another call's result; one
   // whose payload cannot be read draws nothing, as on desktop.
-  return projectNativeChatTaskListFrames(
-    stripNoiseMessages(
-      foldToolMessages(
-        foldSubagentItems(
-          prepareNativeChatMessages(
-            messages.filter(
-              (message) =>
-                isRootAgentJournalItem(message) && !isUndrawnProviderFrameMessage(message)
-            ),
-            agent
-          )
-        )
-      )
+  const unfolded = foldSubagentItems(
+    prepareNativeChatMessages(
+      messages.filter(
+        (message) => isRootAgentJournalItem(message) && !isUndrawnProviderFrameMessage(message)
+      ),
+      agent
     )
-  ).filter((message) => !isWordlessProviderFrameMessage(message))
+  )
+  // each call keeps its own item's identity and timing once folding merges it into another row
+  recordNativeChatBlockSources(unfolded)
+  return projectNativeChatTaskListFrames(stripNoiseMessages(foldToolMessages(unfolded))).filter(
+    (message) => !isWordlessProviderFrameMessage(message)
+  )
 }
 
 /** Assemble the folded transcript, streaming text, and optimistic user echoes. */

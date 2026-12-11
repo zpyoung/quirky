@@ -1,6 +1,7 @@
 import { useContext, useLayoutEffect, useMemo, useRef, type MutableRefObject } from 'react'
 import type { AgentSessionSlashCommand } from '../../../src/shared/agent-session-wire'
 import type { RpcClient } from '../transport/rpc-client'
+import { useMobileChatWorkDetail } from './use-mobile-chat-work-detail'
 import type { ConnectionState } from '../transport/types'
 import type { MobileNativeChatTab } from './mobile-native-chat-eligibility'
 import type { StructuredAgentSessionHostSupport } from './mobile-structured-agent-session-host-support'
@@ -208,6 +209,12 @@ export function useMobileNativeChatController(args: {
 
   // Every chat write gates on both: the lease proves the input floor is ours, and
   // `connState` collapses a render before the lease does on disconnect.
+  const nativeChatWorkDetail = useMobileChatWorkDetail({
+    client,
+    connected: connState === 'connected',
+    sessionKey: activeChatSessionId ?? null
+  })
+
   const inputSendable = activeChatStructured
     ? client != null && activeChatSessionId != null && connState === 'connected'
     : nativeChatInputLeaseReady && connState === 'connected'
@@ -465,6 +472,7 @@ export function useMobileNativeChatController(args: {
     // The inactive lane's session is starved of identity, so its cards stay empty.
     nativeChatQueued: structuredNativeChat.queued,
     nativeChatBackgroundTasks: activeChatStructured ? structuredNativeChat.backgroundTasks : null,
+    nativeChatWorkDetail,
     ...nativeChatFiles,
     nativeChatOffline: chatOffline,
     nativeChatOutbox: chatOutbox,
