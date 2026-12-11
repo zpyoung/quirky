@@ -64,6 +64,10 @@ const handleSchema = z.string().min(1).max(BRIDGE_MEDIA_HANDLE_MAX_CHARS)
 /** A byte offset into a staged file: whole, never negative, never past what one may hold. */
 const byteOffsetSchema = z.number().int().min(0).max(CLIPBOARD_IMAGE_MAX_SOURCE_BYTES)
 
+/** Longest picked-file name the shell hands back. */
+export const BRIDGE_MEDIA_NAME_MAX_CHARS = 255
+const pickerNameSchema = z.string().min(1).max(BRIDGE_MEDIA_NAME_MAX_CHARS).nullable()
+
 /**
  * One picked item, as the page reads it.
  *
@@ -76,7 +80,8 @@ export const mediaItemSchema = z.strictObject({
   mime: z.string().max(BRIDGE_MEDIA_MIME_MAX_CHARS).regex(MIME_PATTERN),
   byteLength: byteOffsetSchema,
   width: z.number().int().positive().optional(),
-  height: z.number().int().positive().optional()
+  height: z.number().int().positive().optional(),
+  name: pickerNameSchema.optional()
 })
 
 export type BridgeMediaItem = z.infer<typeof mediaItemSchema>
@@ -85,7 +90,8 @@ export type BridgeMediaItem = z.infer<typeof mediaItemSchema>
 // separate builds, and a param the shell silently drops is the shape of a verb that changed.
 export const mediaPickParamsSchema = z.strictObject({
   source: z.enum(BRIDGE_MEDIA_SOURCES),
-  multiple: z.boolean()
+  multiple: z.boolean(),
+  includeNames: z.literal(true).optional()
 })
 
 export const mediaPickResultSchema = z.strictObject({
@@ -116,9 +122,6 @@ export const mediaReleaseParamsSchema = z.strictObject({ handle: handleSchema })
 
 export const mediaReleaseResultSchema = z.strictObject({ released: z.boolean() })
 
-/** Longest picked-file name the shell hands back; a leaf name, so the usual file-system bound. */
-export const BRIDGE_MEDIA_NAME_MAX_CHARS = 255
-
 /**
  * The picked file's own name, asked for after `pick` by a page that wants it.
  *
@@ -130,5 +133,5 @@ export const mediaNameParamsSchema = z.strictObject({ handle: handleSchema })
 
 /** Null where the picker reported no name, as the photo library and the pasteboard may not. */
 export const mediaNameResultSchema = z.strictObject({
-  name: z.string().min(1).max(BRIDGE_MEDIA_NAME_MAX_CHARS).nullable()
+  name: pickerNameSchema
 })

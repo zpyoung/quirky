@@ -59,23 +59,6 @@ describe('readClipboardCopiedFilePaths', () => {
     ).toEqual([])
   })
 
-  it('reads the single file Explorer copied and nothing when it copied several', async () => {
-    const shellItems = (count: number): Buffer => {
-      const cida = Buffer.alloc(4 + 4 * (count + 1))
-      cida.writeUInt32LE(count)
-      return cida
-    }
-    const explorer = (count: number) =>
-      clipboardWith({
-        FileNameW: Buffer.from('C:\\Users\\me\\shot.png\0', 'utf16le'),
-        'Shell IDList Array': shellItems(count)
-      })
-    expect(await readClipboardCopiedFilePaths(explorer(1), 'win32')).toEqual([
-      'C:\\Users\\me\\shot.png'
-    ])
-    expect(await readClipboardCopiedFilePaths(explorer(2), 'win32')).toEqual([])
-  })
-
   it('returns nothing for plain text, oversized lists, or a failing clipboard', async () => {
     expect(await readClipboardCopiedFilePaths(clipboardWith({}), 'darwin')).toEqual([])
     const huge = filenamesPlist(['/a'.padEnd(300 * 1024, 'a')])

@@ -177,7 +177,7 @@ export const UI_ACTION_METHODS = [
       if (!reply.claimed) {
         throw notApplicableError(reply.reason ?? `${params.actionId} is not available right now`)
       }
-      return { claimed: true }
+      return { claimed: true, ...(reply.tabId ? { tabId: reply.tabId } : {}) }
     }
   })
 ]

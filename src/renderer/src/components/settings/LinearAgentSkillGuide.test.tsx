@@ -62,7 +62,6 @@ describe('LinearAgentSkillGuide', () => {
 
     expect(markup).toContain('Cannot verify')
     expect(markup).toContain('2/3')
-    expect(markup).toContain('bg-amber-500')
     expect(markup).not.toContain('2 of 3 ready')
     expect(markup).not.toContain('All set')
   })
@@ -95,7 +94,5 @@ describe('LinearAgentSkillGuide', () => {
 
     expect(markup).toContain('1 of 3 ready')
     expect(markup).not.toContain('Cannot verify')
-    // Hiding Linear is deliberate, so the shared table keeps this pill neutral.
-    expect(markup).not.toContain('bg-amber-500')
   })
 })

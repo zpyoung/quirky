@@ -102,7 +102,11 @@ export function StageEditorIoTab({
                   </span>
                   <button
                     type="button"
-                    aria-label={`Remove ${stale.stageId}.${stale.output}`}
+                    aria-label={translate(
+                      'auto.components.settings.pipelines.StageEditorIoHandoffTabs.e5ef96d2dc',
+                      'Remove {{value0}}.{{value1}}',
+                      { value0: stale.stageId, value1: stale.output }
+                    )}
                     onClick={() => toggleInput(stale.stageId, stale.output)}
                   >
                     <X className="size-3" />
@@ -143,7 +147,10 @@ export function StageEditorIoTab({
                     index: idx + 1
                   })}
                   className="h-8 w-32"
-                  placeholder="key"
+                  placeholder={translate(
+                    'auto.components.settings.pipelines.StageEditorIoHandoffTabs.aa811ee751',
+                    'key'
+                  )}
                   value={output.key}
                   onChange={(event) => {
                     const updated = [...stage.outputs]
@@ -161,7 +168,10 @@ export function StageEditorIoTab({
                     { index: idx + 1 }
                   )}
                   className="h-8 flex-1"
-                  placeholder="logic.md"
+                  placeholder={translate(
+                    'auto.components.settings.pipelines.StageEditorIoHandoffTabs.56698f0779',
+                    'logic.md'
+                  )}
                   value={output.path}
                   onChange={(event) => {
                     const updated = [...stage.outputs]

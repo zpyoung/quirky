@@ -25,7 +25,10 @@ import {
   worktreeListingRefusal,
   type WorktreeListingMergeOutcome
 } from './detected-worktree-refresh-admission'
-import { buildWorktreePurgeState } from '../teardown/worktree-purge-state'
+import {
+  buildWorktreePurgeState,
+  flushPurgedWorkspaceEditorViews
+} from '../teardown/worktree-purge-state'
 import { hostWorktreeTarget } from '../../../../../../shared/worktree/host-qualified-identity'
 import { isDisplayNamePersistencePending } from '../metadata/worktree-meta-persist'
 import { branchName } from '@/lib/git-utils'
@@ -137,8 +140,35 @@ export function preserveConcurrentDisplayName<T extends Worktree>(
 
 export function mergeFetchedWorktrees(
   set: Parameters<StateCreator<AppState, [], [], WorktreeSlice>>[0],
+  get: () => AppState,
   args: FencedWorktreeMergeArgs
 ): WorktreeListingMergeOutcome {
+  const refusalFor = (s: AppState) =>
+    worktreeListingRefusal(
+      s,
+      args.refresh,
+      args.repoId,
+      args.hostId,
+      args.ownerWasMissingAtStart &&
+        (!args.refresh.directSshAuthority || s.repos === args.missingDirectSshOwnerReposSnapshot)
+    )
+  const initial = get()
+  if (
+    args.purgeRemovedWorktrees !== false &&
+    initial.openFiles.length > 0 &&
+    !refusalFor(initial)
+  ) {
+    const removed = getRemovedWorktreeIdsAfterAuthoritativeScan(
+      initial,
+      args.repoId,
+      args.refresh.result,
+      args.hostId
+    )
+    flushPurgedWorkspaceEditorViews(
+      initial,
+      removed.map((id) => hostWorktreeTarget({ id, hostId: args.hostId }))
+    )
+  }
   // Why a holder: the updater decides the outcome, and a narrowed `let` would hide that assignment.
   const decision: { outcome: WorktreeListingMergeOutcome } = { outcome: 'not-current' }
   let authoritativelyRemovedIds: readonly string[] = []
@@ -147,14 +177,7 @@ export function mergeFetchedWorktrees(
     // Why against live state: a create or remove reply can have landed while this listing was in
     // flight. A listing that describes the catalog before that reply must not undo it, so it is
     // not applied at all -- rows, detected rows and purge alike.
-    const refusal = worktreeListingRefusal(
-      s,
-      args.refresh,
-      args.repoId,
-      args.hostId,
-      args.ownerWasMissingAtStart &&
-        (!args.refresh.directSshAuthority || s.repos === args.missingDirectSshOwnerReposSnapshot)
-    )
+    const refusal = refusalFor(s)
     if (refusal) {
       decision.outcome = refusal
       return s

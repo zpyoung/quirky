@@ -85,6 +85,7 @@ export const gitStatusHostPayloadSchema = z.looseObject({
   branch: salvagedOptional('branch', z.string()),
   head: salvagedOptional('head', z.string()),
   sourceControlAiEnabled: salvagedOptional('sourceControlAiEnabled', z.boolean()).optional(),
+  legacyTextPreview: salvagedOptional('legacyTextPreview', z.literal(true)).optional(),
   upstreamStatus: salvagedOptional('upstreamStatus', gitUpstreamStatusSchema)
 })
 
@@ -101,6 +102,7 @@ type MobileGitStatusProjection = {
   branch: string | undefined
   head: string | undefined
   upstreamStatus: MobileProjectedUpstreamStatus | undefined
+  legacyTextPreview?: true
 }
 
 // The projection's own shapes: the fields readMobileGitStatusResult kept, nothing else, and every
@@ -154,6 +156,7 @@ export const gitStatusProjectionSchema: z.ZodType<MobileGitStatusProjection | nu
     conflictOperation: z.unknown().optional(),
     branch: salvagedOptional('branch', z.string()),
     head: salvagedOptional('head', z.string()),
+    legacyTextPreview: salvagedOptional('legacyTextPreview', z.literal(true)),
     upstreamStatus: salvagedOptional('upstreamStatus', projectedUpstreamStatusSchema)
   })
   .transform((value): MobileGitStatusProjection => ({
@@ -172,6 +175,7 @@ export const gitStatusProjectionSchema: z.ZodType<MobileGitStatusProjection | nu
     conflictOperation: readProjectedConflictOperation(value.conflictOperation),
     branch: value.branch,
     head: value.head,
+    ...(value.legacyTextPreview ? { legacyTextPreview: true } : {}),
     upstreamStatus: value.upstreamStatus
   }))
   .nullable()

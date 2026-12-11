@@ -24,10 +24,16 @@ export type HeadlessAutomationDispatchLaunch = {
   }>
 }
 
+export type ChatAutomationLaunch = Pick<
+  HeadlessAutomationDispatchLaunch,
+  'workspaceId' | 'workspaceDisplayName' | 'launchSettings'
+> & { chatSessionId: string; chatMessageId: string }
+
 export type HeadlessAutomationDispatcher = (request: {
   automation: Automation
   run: AutomationRun
   target: Extract<AutomationRunTargetResult, { ok: true }>
+  recordChatLaunch: (launch: ChatAutomationLaunch) => Promise<void>
 }) => Promise<HeadlessAutomationDispatchLaunch>
 
 export function createHeadlessAutomationOutputSnapshotBuffer(): {

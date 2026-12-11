@@ -402,7 +402,7 @@ export function TerminalErrorToast({
             size="xs"
             onClick={() => void handleRetry()}
             disabled={retrying}
-            className="ml-3 border-amber-500/50 bg-popover text-popover-foreground hover:bg-amber-500/20"
+            className="ml-3 border-status-warning-border bg-popover text-popover-foreground hover:bg-status-warning/20"
           >
             {retrying
               ? translate('auto.components.terminal.pane.TerminalErrorToast.retrying', 'Retrying…')

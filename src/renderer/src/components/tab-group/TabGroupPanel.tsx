@@ -20,6 +20,8 @@ import { useEditorGroupFileDropOwner } from '../editor/use-editor-group-file-dro
 import { cn } from '@/lib/utils'
 import { useHiddenSessionTabGuard } from '@/fork-workstreams/use-hidden-session-tab-guard'
 import { PluginMainTab } from '../plugin-tab/PluginMainTab'
+import { RuntimePluginMainTab } from '../plugin-tab/RuntimePluginMainTab'
+import { RUNTIME_PLUGIN_TAB_PREFIX } from '../../../../shared/plugins/plugin-tab-key'
 import { isFocusKeepingPress } from '@/lib/focus-keeping-press'
 import { TabGroupEditorSlot } from './TabGroupEditorSlot'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/constants'
@@ -385,7 +387,11 @@ export default function TabGroupPanel({
                 tab.id !== activeTab?.id && 'hidden'
               )}
             >
-              <PluginMainTab tabKey={tab.entityId} />
+              {tab.entityId.startsWith(RUNTIME_PLUGIN_TAB_PREFIX) ? (
+                <RuntimePluginMainTab tabKey={tab.entityId} hostId={tab.executionHostId} />
+              ) : (
+                <PluginMainTab tabKey={tab.entityId} />
+              )}
             </div>
           ))}
 

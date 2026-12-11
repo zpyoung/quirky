@@ -29,6 +29,7 @@ afterEach(() => {
 it.each(['outside', 'null', 'inside'] as const)(
   'flushes rich-root pending typing only when focus leaves (%s)',
   async (destination) => {
+    vi.useFakeTimers()
     vi.stubGlobal(
       'ResizeObserver',
       class {
@@ -62,14 +63,13 @@ it.each(['outside', 'null', 'inside'] as const)(
       />
     )
     await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 100))
+      await vi.runOnlyPendingTimersAsync()
     })
     const editor = live.editor
     const root = view.container.querySelector('.rich-markdown-editor-shell')
     if (!editor || !root) {
       throw new Error('Editor did not mount')
     }
-    vi.useFakeTimers()
     act(() => {
       editor.commands.insertContent('typed ')
     })

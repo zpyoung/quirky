@@ -25,6 +25,15 @@ import {
 import { getOriginGitHubApiRepository, githubHostExecOptions } from '../../github-api-repository'
 import { classifyCreatePRError, parseCreatePRPayload } from './create-pr-error-classification'
 import { findOpenPRByHeadBase, readPullRequestTemplate } from './pull-request-template'
+import {
+  type GitHubStagedDraftBody,
+  InvalidGitHubDraftImage,
+  stageGitHubDraftBody
+} from './stage-draft-images'
+
+const UNCERTAIN_IMAGE_PUBLISH =
+  'GitHub may have created the pull request. Check it on GitHub before retrying this draft.'
+
 export async function createGitHubPullRequest(
   repoPath: string,
   input: CreateHostedReviewInput,
@@ -68,7 +77,7 @@ export async function createGitHubPullRequest(
       error: 'Create PR failed: base branch and title are required.'
     }
   }
-  if (head && head.toLowerCase() === base.toLowerCase()) {
+  if (head && head === base) {
     return {
       ok: false,
       code: 'validation',
@@ -84,7 +93,17 @@ export async function createGitHubPullRequest(
       input.useTemplate && !input.body?.trim()
         ? await readPullRequestTemplate(repoPath, connectionId)
         : (input.body ?? '')
-    await writeFile(bodyPath, body, 'utf8')
+    let staged: GitHubStagedDraftBody
+    try {
+      staged = await stageGitHubDraftBody(tempDir, body)
+    } catch (error) {
+      if (error instanceof InvalidGitHubDraftImage) {
+        return { ok: false, code: 'validation', error: error.message }
+      }
+      return { ok: false, code: 'unknown', error: 'Could not prepare the GitHub draft images.' }
+    }
+    await writeFile(bodyPath, staged.body, 'utf8')
+    const hasImages = staged.args.length > 0
     const createArgs = [
       'pr',
       'create',
@@ -95,7 +114,8 @@ export async function createGitHubPullRequest(
       '--title',
       title,
       '--body-file',
-      bodyPath
+      bodyPath,
+      ...staged.args
     ]
     if (head) {
       createArgs.push('--head', head)
@@ -117,6 +137,9 @@ export async function createGitHubPullRequest(
       if (created) {
         return { ok: true, ...created }
       }
+      if (hasImages) {
+        return { ok: false, code: 'unknown_completion', error: UNCERTAIN_IMAGE_PUBLISH }
+      }
       const found = head
         ? await findOpenPRByHeadBase({
             repoPath,
@@ -136,8 +159,12 @@ export async function createGitHubPullRequest(
         error: 'PR creation may have completed. Refreshing branch review state...'
       }
     } catch (error) {
-      const classified = classifyCreatePRError(error)
+      const classified = classifyCreatePRError(error, hasImages)
+      if (hasImages && !classified.ok && classified.code === 'unknown_completion') {
+        return { ...classified, error: UNCERTAIN_IMAGE_PUBLISH }
+      }
       if (
+        !hasImages &&
         !classified.ok &&
         (classified.code === 'already_exists' || classified.code === 'unknown_completion') &&
         head

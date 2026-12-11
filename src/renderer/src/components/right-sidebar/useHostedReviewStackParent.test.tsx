@@ -76,7 +76,7 @@ describe('useHostedReviewStackParent', () => {
   })
 
   it.each([
-    { base: 'origin/main', repoDefaultBase: 'main', head: 'feature/child' },
+    { base: 'main', repoDefaultBase: 'refs/remotes/origin/main', head: 'feature/child' },
     { base: 'refs/heads/feature/child', repoDefaultBase: 'main', head: 'feature/child' },
     { base: '', repoDefaultBase: 'main', head: 'feature/child' }
   ])('skips ineligible base $base', async (options) => {

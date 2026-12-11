@@ -5,7 +5,10 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { build } from 'esbuild'
 
-const ENTRY_PATH = resolve('out/main/parcel-watcher-process-entry.js')
+const packagedResources = process.argv[2] ? resolve(process.argv[2]) : null
+const ENTRY_PATH = packagedResources
+  ? join(packagedResources, 'app.asar.unpacked', 'out/main/parcel-watcher-process-entry.js')
+  : resolve('out/main/parcel-watcher-process-entry.js')
 const SUPERVISOR_SOURCE = resolve('src/main/ipc/parcel-watcher-process-supervisor.ts')
 const WAIT_TIMEOUT_MS = 15_000
 const require = createRequire(import.meta.url)
@@ -66,6 +69,12 @@ async function main() {
     console.log('[runtime-file-watcher-fault] SKIP: SIGSEGV oracle is macOS/Linux only')
     return
   }
+  if (packagedResources) {
+    // RunAsNode does not initialize Electron's app object. Use the signed bundle's actual Resources.
+    if (process.resourcesPath === undefined) {
+      Object.defineProperty(process, 'resourcesPath', { value: packagedResources })
+    }
+  }
   if (!existsSync(ENTRY_PATH)) {
     throw new Error(`Missing ${ENTRY_PATH}; run pnpm run build:electron-vite first`)
   }
@@ -80,6 +89,7 @@ async function main() {
   let subscription
   let watcherCanaryDir
   let eventListener = () => undefined
+  let interruptionListener = () => undefined
   let rejectWatcherError
   const watcherError = new Promise((_, reject) => {
     rejectWatcherError = reject
@@ -94,15 +104,7 @@ async function main() {
     // /var symlink spelling. Keep the oracle in the same path domain.
     rootPath = await realpath(createdRootPath)
     const WatcherProcessSupervisor = await loadSupervisor(bundleDir)
-    supervisor = new WatcherProcessSupervisor()
-
-    let resolveInterruption
-    const interrupted = withTimeout(
-      new Promise((resolveWait) => {
-        resolveInterruption = resolveWait
-      }),
-      'automatic watcher resubscription'
-    )
+    supervisor = new WatcherProcessSupervisor({ entryPath: ENTRY_PATH })
     subscription = await supervisor.subscribe(
       rootPath,
       (error, events) => {
@@ -117,50 +119,73 @@ async function main() {
       { ignore: ['.git', 'node_modules'] },
       {
         delivery: { includeDirectoryMetadata: true, maxEventsPerBatch: 200 },
-        onInterruption: () => resolveInterruption()
+        onInterruption: () => interruptionListener()
       }
     )
     watcherCanaryDir = watcherSlot(supervisor).canaryDir
 
-    const beforeEvent = nextMatchingEvent(
-      (listener) => {
-        eventListener = listener
-      },
-      (event) => event.path === join(rootPath, 'before.txt'),
-      'pre-crash watch event'
-    )
-    await writeFile(join(rootPath, 'before.txt'), 'before')
-    await Promise.race([beforeEvent, watcherError])
-
-    const firstChildPid = watcherSlot(supervisor).child?.pid
-    if (!firstChildPid) {
-      throw new Error('Watcher supervisor did not expose a live child')
+    async function observeEdit(name) {
+      const file = join(rootPath, name)
+      const seen = nextMatchingEvent(
+        (listener) => {
+          eventListener = listener
+        },
+        (event) => event.path === file,
+        name
+      )
+      await writeFile(file, name)
+      await Promise.race([seen, watcherError])
     }
-    process.kill(firstChildPid, 'SIGSEGV')
-    await Promise.race([interrupted, watcherError])
 
-    const replacementChildPid = watcherSlot(supervisor).child?.pid
-    if (!replacementChildPid || replacementChildPid === firstChildPid) {
-      throw new Error('Watcher supervisor did not replace the faulted child')
+    async function crashWatcher(child) {
+      if (!child?.pid) {
+        throw new Error('Watcher supervisor did not expose a live child')
+      }
+      const restarted = withTimeout(
+        new Promise((resolveWait) => {
+          interruptionListener = resolveWait
+        }),
+        'automatic watcher resubscription'
+      )
+      process.kill(child.pid, 'SIGSEGV')
+      await Promise.race([restarted, watcherError])
+      const replacement = watcherSlot(supervisor).child
+      if (!replacement?.pid || replacement.pid === child.pid) {
+        throw new Error('Watcher supervisor did not replace the faulted child')
+      }
+      return replacement
     }
-    const afterEvent = nextMatchingEvent(
-      (listener) => {
-        eventListener = listener
-      },
-      (event) => event.path === join(rootPath, 'after.txt'),
-      'post-crash watch event'
-    )
-    await writeFile(join(rootPath, 'after.txt'), 'after')
-    await Promise.race([afterEvent, watcherError])
+
+    await observeEdit('before.txt')
+    const first = watcherSlot(supervisor).child
+    const sidecar = packagedResources ? join(packagedResources, 'bin', 'quirky-sidecar') : null
+    if (sidecar && first?.spawnfile !== sidecar) {
+      throw new Error('Signed app did not discover its bundled Rust watcher')
+    }
+    const replacement = await crashWatcher(first)
+    await observeEdit('after.txt')
+    if (sidecar) {
+      if (replacement.spawnfile !== sidecar) {
+        throw new Error('Signed app switched away from Rust after one crash')
+      }
+      const fallback = await crashWatcher(replacement)
+      if (!fallback.spawnargs.includes(ENTRY_PATH) || fallback.spawnfile !== process.execPath) {
+        throw new Error('Signed app did not select its own packaged Parcel watcher')
+      }
+      await observeEdit('after-fallback.txt')
+    }
 
     console.log(
       JSON.stringify({
         hostPid: process.pid,
-        killedWatcherPid: firstChildPid,
-        replacementWatcherPid: replacementChildPid,
+        killedWatcherPid: first.pid,
+        replacementWatcherPid: replacement.pid,
         hostSurvived: true,
         automaticResubscribe: true,
-        postCrashEventDelivered: true
+        postCrashEventDelivered: true,
+        ...(sidecar
+          ? { packagedSidecarDiscovered: true, packagedParcelFallbackDelivered: true }
+          : {})
       })
     )
   } finally {

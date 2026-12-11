@@ -2,6 +2,7 @@ import { assertAutomationExtraAgentArgs } from '../automation-extra-agent-args-r
 import { isTuiAgent } from '../tui-agent-config'
 import type { Automation, AutomationRun } from '../automations-types'
 import { getAutomationRunRepoId } from '../automation-run-identity'
+import type { QuirkydMigrationAutomation } from './quirkyd-migration-manifest'
 import {
   assertUnique,
   boundedArray,
@@ -30,7 +31,9 @@ const FINAL_RUN_STATUSES = new Set<unknown>([
   'skipped_needs_interactive_auth'
 ])
 
-export function parseQuirkydMigrationDormantAutomations(value: unknown): Automation[] {
+export function parseQuirkydMigrationDormantAutomations(
+  value: unknown
+): QuirkydMigrationAutomation[] {
   const automations = boundedArray(value, parseAutomation, 'automations')
   assertUnique(automations, (entry) => entry.id, 'automation')
   return automations
@@ -72,7 +75,7 @@ export function assertQuirkydMigrationDormantAutomationReferences(args: {
   }
 }
 
-function parseAutomation(value: unknown): Automation {
+function parseAutomation(value: unknown): QuirkydMigrationAutomation {
   const copy = structuredClone(value)
   if (!isMigratedAutomation(copy)) {
     throw new Error('quirkyd_migration_dormant_automation_invalid')
@@ -87,7 +90,7 @@ function parseAutomation(value: unknown): Automation {
 }
 
 /** Throws the specific field error; narrowing only follows these checks. */
-function isMigratedAutomation(value: unknown): value is Automation {
+function isMigratedAutomation(value: unknown): value is QuirkydMigrationAutomation {
   const record = requiredRecord(value, 'quirkyd_migration_dormant_automation_invalid')
   requiredString(record.id, 'quirkyd_migration_dormant_automation_id_invalid')
   requiredString(record.name, 'quirkyd_migration_dormant_automation_name_invalid')
@@ -106,10 +109,20 @@ function isMigratedAutomation(value: unknown): value is Automation {
     record.executionTargetType !== 'local' ||
     record.executionTargetId !== 'local' ||
     record.executionTargetGeneration !== undefined ||
-    record.schedulerOwner !== 'remote_host_service' ||
-    record.enabled !== false
+    record.schedulerOwner !== 'remote_host_service'
   ) {
     throw new Error('quirkyd_migration_dormant_automation_owner_invalid')
+  }
+  requiredBoolean(record.enabled, 'quirkyd_migration_dormant_automation_enabled_invalid')
+  if (
+    record.enabled
+      ? typeof record.scheduleLaunchPolicy !== 'string' ||
+        !/^(terminal|chat):(default|ask|accept-edits|auto|plan):(manual|auto|stock):(empty|stock)$/.test(
+          record.scheduleLaunchPolicy
+        )
+      : record.scheduleLaunchPolicy !== undefined
+  ) {
+    throw new Error('quirkyd_migration_schedule_launch_policy_invalid')
   }
   if (!['existing', 'new_per_run'].includes(String(record.workspaceMode))) {
     throw new Error('quirkyd_migration_dormant_automation_workspace_mode_invalid')
@@ -125,6 +138,15 @@ function isMigratedAutomation(value: unknown): value is Automation {
     record.setupDecision !== 'skip'
   ) {
     throw new Error('quirkyd_migration_dormant_automation_setup_decision_invalid')
+  }
+  if (
+    record.approvedSetupHash !== undefined &&
+    (record.setupDecision !== 'run' ||
+      record.workspaceMode !== 'new_per_run' ||
+      typeof record.approvedSetupHash !== 'string' ||
+      !/^[a-f0-9]{64}$/.test(record.approvedSetupHash))
+  ) {
+    throw new Error('quirkyd_migration_dormant_automation_setup_approval_invalid')
   }
   requiredBoolean(record.reuseSession, 'quirkyd_migration_dormant_automation_reuse_invalid')
   requiredString(record.timezone, 'quirkyd_migration_dormant_automation_timezone_invalid')

@@ -1,3 +1,4 @@
+import { gitDiffLegacyOptions } from '../../../shared/git-diff-legacy-encoding'
 import { ipcMain } from 'electron'
 import type { GitDiffResult } from '../../../shared/git-diff-compare-types'
 import type { GitBlameResult } from '../../../shared/git-blame-types'
@@ -69,7 +70,11 @@ export function registerFilesystemGitDiffHandlers(context: FilesystemHandlerCont
           filePath,
           oldPath
         },
-        { ...gitOptions, admissionTier: 'interactive' }
+        {
+          ...gitOptions,
+          ...gitDiffLegacyOptions(store.getSettings().gitDiffLegacyEncoding),
+          admissionTier: 'interactive'
+        }
       )
     }
   )
@@ -108,7 +113,11 @@ export function registerFilesystemGitDiffHandlers(context: FilesystemHandlerCont
           filePath,
           oldPath
         },
-        { ...gitOptions, admissionTier: 'interactive' }
+        {
+          ...gitOptions,
+          ...gitDiffLegacyOptions(store.getSettings().gitDiffLegacyEncoding),
+          admissionTier: 'interactive'
+        }
       )
     }
   )

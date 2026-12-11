@@ -120,7 +120,7 @@ describe('ClaudeOldTerminalBanner', () => {
   })
 
   it('opens a new terminal beside the tab from the banner', async () => {
-    const openNewTerminalTabInActiveWorkspace = vi.fn(() => Promise.resolve())
+    const openNewTerminalTabInActiveWorkspace = vi.fn(() => Promise.resolve(undefined))
     setState(SELECTED)
     useAppStore.setState({
       unifiedTabsByWorktree: {

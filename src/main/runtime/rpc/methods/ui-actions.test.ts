@@ -147,6 +147,15 @@ describe('ui.runAction', () => {
     )
   })
 
+  it('returns the created tab id to the public command', async () => {
+    const runtime = makeRuntime(makeWindow(() => ({ claimed: true, tabId: 'created-tab' })))
+
+    await expect(call('ui.runAction', { actionId: 'tab.newTerminal' }, runtime)).resolves.toEqual({
+      claimed: true,
+      tabId: 'created-tab'
+    })
+  })
+
   it('sends the host that owns the workspace so the renderer picks the same checkout', async () => {
     const win = makeWindow(() => ({ claimed: true }))
     const runtime = makeRuntime(win)

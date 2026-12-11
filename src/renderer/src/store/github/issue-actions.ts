@@ -6,7 +6,7 @@ import { callRuntimeRpc } from '../../runtime/runtime-rpc-client'
 import { sourceScopedRepoCacheKey } from './cache-identity'
 import { isFresh, withBoundedCacheEntry } from './cache-policy'
 import { inflightIssueRequests } from './request-coordination'
-import { findRepoForGitHubOwner } from './repository-routing'
+import { findRepoForGitHubRead } from './repository-routing'
 import {
   getGitHubRepoSourceSettings,
   getGitHubSourceTarget,
@@ -18,7 +18,13 @@ export const createIssueActions = (
   get: Parameters<StateCreator<AppState>>[1]
 ): Pick<GitHubSlice, 'fetchIssue'> => ({
   fetchIssue: async (repoPath, number, options) => {
-    const repo = findRepoForGitHubOwner(get(), options?.repoId, repoPath)
+    const repo = findRepoForGitHubRead(
+      get(),
+      options?.repoId,
+      repoPath,
+      options?.repoOwnerExecutionHostId,
+      options?.sourceContext
+    )
     const repoId = options?.repoId ?? repo?.id
     const requestSettings = getGitHubRepoSourceSettings(get(), repo, options?.sourceContext)
     const cacheKey = sourceScopedRepoCacheKey(
@@ -48,7 +54,8 @@ export const createIssueActions = (
           getGitHubSourceTarget(get(), repo, options?.sourceContext),
           repoId ?? repoPath,
           repoPath,
-          options?.sourceContext
+          options?.sourceContext,
+          repo
         )
         const issue =
           requestContext.target.kind === 'environment'
@@ -60,6 +67,7 @@ export const createIssueActions = (
               )
             : await window.api.gh.issue({
                 repoPath,
+                ...requestContext.owner,
                 repoId,
                 number,
                 sourceContext: options?.sourceContext

@@ -78,8 +78,19 @@ async function patchAtlasCounter(page: Page): Promise<boolean> {
           : null
     const manager = tabId ? window.__paneManagers?.get(tabId) : null
     const pane = manager?.getActivePane?.() ?? manager?.getPanes?.()[0] ?? null
-    const webglAddon = pane?.webglAddon
-    if (!pane || !webglAddon) {
+    if (!manager || !pane) {
+      return false
+    }
+    const addon: { current: { clearTextureAtlas(): void } | null } = { current: null }
+    manager.forEachInternalPane((entry) => {
+      if (entry.id !== pane.id) {
+        return false
+      }
+      addon.current = entry.webglAddon
+      return true
+    })
+    const webglAddon = addon.current
+    if (!webglAddon) {
       return false
     }
     const globalWithCounter = window as typeof window & {
@@ -139,7 +150,7 @@ test.describe('terminal image paste WebGL recovery @headful', () => {
                   : null
             const manager = tabId ? window.__paneManagers?.get(tabId) : null
             const pane = manager?.getActivePane?.() ?? manager?.getPanes?.()[0] ?? null
-            return Boolean(pane?.webglAddon)
+            return pane !== null && manager?.hasWebglRenderer(pane.id) === true
           },
           null,
           { timeout: 5_000 }

@@ -28,7 +28,7 @@ export const WorkItemByOwnerRepo = RepoSelector.extend({
   type: z.enum(['issue', 'pr'])
 })
 
-export const WorkItemDetails = WorkItem
+export const WorkItemDetails = WorkItem.extend({ userRefresh: z.boolean().optional() })
 
 export const WorkItemsCount = RepoSelector.extend({
   query: OptionalString

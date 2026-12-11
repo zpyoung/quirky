@@ -4,7 +4,12 @@ import type {
   JiraIssueSummaryGenerationCancellation
 } from '../../shared/jira-issue-summary-generation'
 import { ipcRenderer } from 'electron'
-import type { JiraIssueListFilters, JiraProjectStatusOrder } from '../../shared/jira-types'
+import type {
+  JiraCreateIssueArgs,
+  JiraCreateIssueResult,
+  JiraIssueListFilters,
+  JiraProjectStatusOrder
+} from '../../shared/jira-types'
 import type { PreloadApi } from '../api-types'
 
 export const jiraApi = {
@@ -46,15 +51,7 @@ export const jiraApi = {
   cancelIssueSummary: (args: { requestId: string }): Promise<void> =>
     ipcRenderer.invoke('jira:cancelIssueSummary', args),
 
-  createIssue: (args: {
-    siteId?: string
-    projectId: string
-    issueTypeId: string
-    title: string
-    description?: string
-    customFields?: Record<string, unknown>
-    userFieldKeys?: string[]
-  }): Promise<{ ok: true; id: string; key: string; url: string } | { ok: false; error: string }> =>
+  createIssue: (args: JiraCreateIssueArgs): Promise<JiraCreateIssueResult> =>
     ipcRenderer.invoke('jira:createIssue', args),
 
   generateIssueSummary: (args: JiraIssueSummaryGenerationRequest) =>

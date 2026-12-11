@@ -1,5 +1,8 @@
 import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
-import { assertEnvironmentSupportsExtraAgentArgs } from './automation-capability-probe'
+import {
+  assertAutomationSetupApprovalSupported,
+  assertEnvironmentSupportsExtraAgentArgs
+} from './automation-capability-probe'
 import type {
   Automation,
   AutomationCreateInput,
@@ -140,6 +143,7 @@ export async function updateAutomationForTarget(
   const target = getAutomationOwnerTarget(automation, sourceTarget)
   if (target.kind === 'environment') {
     await assertEnvironmentSupportsExtraAgentArgs(target.environmentId, updates.extraAgentArgs)
+    await assertAutomationSetupApprovalSupported(target.environmentId, updates.approvedSetupHash)
   }
   const result = await callRuntimeRpc<{ automation: Automation }>(
     target,

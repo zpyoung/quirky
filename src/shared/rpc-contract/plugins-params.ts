@@ -1,5 +1,21 @@
 import { z } from 'zod'
-import { isQualifiedPluginKey } from '../plugins/plugin-manifest'
+import { isQualifiedPluginKey } from '../plugins/plugin-tab-key'
+import { isPluginManifestId } from '../plugins/plugin-id-format'
+import { mobilePluginActions, panelSessionTokenSchema } from '../plugins/plugin-panel-session-wire'
+
+export const MobilePluginPanelClose = z.strictObject({ handle: z.uuid() })
+export const MobilePluginPanelRead = MobilePluginPanelClose.extend({
+  offset: z.number().int().nonnegative()
+})
+export const MobilePluginPanelOpen = MobilePluginPanelClose.extend({
+  pluginKey: z.string().max(180).refine(isQualifiedPluginKey),
+  panelId: z.string().max(64).refine(isPluginManifestId)
+})
+export const MobilePluginPanelAction = MobilePluginPanelClose.extend({
+  sessionToken: panelSessionTokenSchema,
+  action: z.enum(mobilePluginActions),
+  params: z.unknown().optional()
+})
 
 export const PluginSetEnabledParams = z.object({
   pluginKey: z.string().refine(isQualifiedPluginKey, 'invalid qualified plugin key'),

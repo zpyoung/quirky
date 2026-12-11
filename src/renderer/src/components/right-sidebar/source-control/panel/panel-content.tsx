@@ -79,10 +79,12 @@ export function SourceControlPanelContent(props: SourceControlPanelReadyProps) {
   if (changeScope === 'history') {
     return (
       <GitHistoryPanel
+        key={currentWorktreeId}
         state={gitHistoryState}
         collapsed={false}
         onToggle={() => model.setChangeScope('all')}
         onRefresh={() => void refreshGitHistory()}
+        onLoadMore={() => void model.loadMoreGitHistory()}
         onOpenCommit={(item) => void openHistoryCommitDiff(item)}
         onLoadCommitFiles={loadCommitFiles}
         onOpenCommitFile={openCommitFile}

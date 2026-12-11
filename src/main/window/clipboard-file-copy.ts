@@ -1,7 +1,6 @@
 import { isAbsolute } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { ProcessResult, ProcessSpec } from '@quirky/process-host/process-spec'
-import { windowsPowerShellPath } from '@quirky/process-host/windows-system-binary'
 
 export type ClipboardFileResult = { ok: boolean; reason?: string }
 
@@ -19,12 +18,8 @@ export type ClipboardFileDeps = {
   runProcess: (spec: ProcessSpec) => Promise<ProcessResult>
 }
 
-const WINDOWS_CLIPBOARD_FILE_ENV = 'QUIRKY_CLIPBOARD_FILE'
-
-// Put a real OS-level file reference on the clipboard so pasting in Finder /
-// Explorer / a file manager drops the actual file (not its path as text). Only
-// local files work — remote/SSH files don't exist on this machine. Always
-// resolves a result and never throws, so the renderer can report failures.
+// Put a real OS-level file reference on the clipboard so Finder drops the file itself.
+// Remote/SSH files don't exist on this machine.
 export async function writeFileToClipboard(
   filePath: string,
   deps: ClipboardFileDeps
@@ -51,21 +46,8 @@ export async function writeFileToClipboard(
       return { ok: false, reason: 'clipboard-write-failed' }
     }
   }
-
-  if (deps.platform === 'win32') {
-    // Set-Clipboard publishes CF_HDROP; Electron's writeBuffer only registers custom formats Explorer can't paste.
-    // The path travels in the environment so it is never parsed as script.
-    const copied = await runClipboardHelper(deps.runProcess, {
-      program: windowsPowerShellPath(),
-      args: [
-        '-NoProfile',
-        '-NonInteractive',
-        '-Command',
-        `Set-Clipboard -LiteralPath $env:${WINDOWS_CLIPBOARD_FILE_ENV}`
-      ],
-      env: { ...process.env, [WINDOWS_CLIPBOARD_FILE_ENV]: clipboardPath }
-    })
-    return copied ? { ok: true } : { ok: false, reason: 'clipboard-command-failed' }
+  if (deps.platform !== 'linux') {
+    return { ok: false, reason: 'unsupported-platform' }
   }
 
   // Linux: best-effort and desktop-dependent. GNOME-family managers

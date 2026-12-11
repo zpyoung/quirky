@@ -33,6 +33,8 @@ export type AskOrigin = {
   worktreeId: string | null
   callerSessionId?: string
   handoff?: AskHandoffOrigin
+  /** Trusted native-chat identity, never read from the client's ask request. */
+  sourceSessionId?: string
 }
 
 export type AskRegisterOptions = { requestId: string; timeoutMs?: number }
@@ -45,6 +47,7 @@ type LiveAsk = {
   requestId: string
   paneKey: string | null
   callerSessionId: string | null
+  sourceSessionId?: string
   spec: AskSpec
   surfaced: boolean
   /** Re-adopted from a previous run and not touched by any waiter since; its asker may be dead. */
@@ -98,6 +101,10 @@ export class AskRegistry {
     }))
   }
 
+  sourceSessionIdFor(askId: string): string | undefined {
+    return this.live.get(askId)?.sourceSessionId
+  }
+
   /** Durably inserts before returning the id, on every path; idempotent on `options.requestId`. */
   async register(
     spec: AskSpec,
@@ -136,6 +143,7 @@ export class AskRegistry {
       requestId: row.request_id,
       paneKey: row.pane_key,
       callerSessionId: row.caller_session_id,
+      ...(origin.sourceSessionId === undefined ? {} : { sourceSessionId: origin.sourceSessionId }),
       spec,
       surfaced: row.pane_key === null,
       restored: false,

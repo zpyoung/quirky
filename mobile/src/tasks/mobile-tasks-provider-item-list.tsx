@@ -37,6 +37,9 @@ export function renderMobileTasksProviderItemList(
   const {
     displayedEntries,
     emptyLabel,
+    gitLabHasMore,
+    gitLabLoadingMore,
+    loadMoreGitLabTasks,
     githubCanLoadUncountedNextPage,
     githubCanShowPagination,
     githubCurrentPage,
@@ -145,6 +148,20 @@ export function renderMobileTasksProviderItemList(
               ) : (
                 <ChevronRight size={17} color={colors.textPrimary} />
               )}
+            </Pressable>
+          </View>
+        ) : provider === 'gitlab' && gitLabHasMore ? (
+          <View style={styles.paginationFooter}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ disabled: gitLabLoadingMore || refreshing }}
+              disabled={gitLabLoadingMore || refreshing}
+              style={styles.paginationLabelButton}
+              onPress={() => void loadMoreGitLabTasks()}
+            >
+              <Text style={styles.paginationLabel}>
+                {gitLabLoadingMore ? 'Loading more…' : 'Load more'}
+              </Text>
             </Pressable>
           </View>
         ) : null

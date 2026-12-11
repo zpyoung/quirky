@@ -60,7 +60,6 @@ export function useMarkdownPreviewSourceFoundation({
   const addDiffComment = useAppStore((s) => s.addDiffComment)
   const deleteDiffComment = useAppStore((s) => s.deleteDiffComment)
   const updateDiffComment = useAppStore((s) => s.updateDiffComment)
-  const clearDeliveredDiffComments = useAppStore((s) => s.clearDeliveredDiffComments)
   const keybindings = useAppStore((s) => s.keybindings)
   const worktreesByRepo = useAppStore((s) => s.worktreesByRepo)
   const sourceOpenFile = useAppStore((s) =>
@@ -164,7 +163,6 @@ export function useMarkdownPreviewSourceFoundation({
     addDiffComment,
     deleteDiffComment,
     updateDiffComment,
-    clearDeliveredDiffComments,
     keybindings,
     worktreesByRepo,
     sourceWorktree,

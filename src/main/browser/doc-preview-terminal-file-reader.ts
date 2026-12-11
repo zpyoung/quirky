@@ -1,3 +1,6 @@
+import { extname } from 'node:path'
+import { MEDIA_FILE_MIME_TYPES } from '../../shared/media-file-extensions'
+import type { GrantedRemoteFilePreviewAddress } from '../media/remote-file-preview-reader'
 import type { RuntimeFilePreviewResult } from '../../shared/runtime-file-contracts'
 import { callRuntimeEnvironment } from '../ipc/runtime-environments/runtime-environment-transport-routing'
 import { getRuntimeEnvironmentRegistryRoot } from '../ipc/runtime-environments/runtime-environment-registry-root'
@@ -30,11 +33,13 @@ function isFilePreview(value: unknown): value is RuntimeFilePreviewResult {
 export type DocPreviewTerminalRead =
   | { preview: RuntimeFilePreviewResult }
   | { workspaceParams: RuntimeDocPreviewReadParams }
+  | { mediaAddress: GrantedRemoteFilePreviewAddress; mimeType: string }
 
 /** Called only after the page grant has authorized this path. The host still checks its file grant. */
 export async function readDocPreviewTerminalFile(
   grant: DocPreviewGrant,
-  absolutePath: string
+  absolutePath: string,
+  request?: Request
 ): Promise<DocPreviewTerminalRead> {
   const owner = grant.owner
   if (owner.kind !== 'runtime') {
@@ -44,14 +49,10 @@ export async function readDocPreviewTerminalFile(
   const environment = resolveEnvironment(root, owner.environmentId)
   const revision = environment.pairingRevision ?? environment.createdAt
   const call = async (method: string, params: unknown): Promise<unknown> => {
-    const response = await callRuntimeEnvironment(
-      root,
-      owner.environmentId,
-      method,
-      params,
-      TIMEOUT_MS,
-      revision
-    )
+    const callArgs = [root, owner.environmentId, method, params, TIMEOUT_MS, revision] as const
+    const response = request
+      ? await callRuntimeEnvironment(...callArgs, undefined, { signal: request.signal })
+      : await callRuntimeEnvironment(...callArgs)
     if (!response.ok) {
       throw new Error(response.error.message)
     }
@@ -99,6 +100,19 @@ export async function readDocPreviewTerminalFile(
     'grantId' in target &&
     typeof target.grantId === 'string'
   ) {
+    const mimeType = MEDIA_FILE_MIME_TYPES[extname(targetPath).toLowerCase()]
+    if (request && mimeType) {
+      return {
+        mimeType,
+        mediaAddress: {
+          worktree: owner.worktreeSelector,
+          environmentId: owner.environmentId,
+          grantId: target.grantId,
+          absolutePath: targetPath,
+          expectedEnvironmentPairingRevision: revision
+        }
+      }
+    }
     const preview = await call('files.readTerminalArtifactPreview', {
       worktree: owner.worktreeSelector,
       grantId: target.grantId,

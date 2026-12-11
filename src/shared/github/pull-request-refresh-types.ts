@@ -1,4 +1,6 @@
 import type { RepoKind } from '../repo-types'
+import type { ReviewRefreshFloorMinutes } from '../review-refresh-policy'
+import type { GhAccountBinding } from './account-binding'
 import type { CheckStatus, PRInfo, PRMergeableState, PRState } from './pull-request-types'
 
 /**
@@ -36,7 +38,14 @@ export type PRRefreshOutcome =
       retryDisabledUntil?: number
     }
 
-export type GitHubPRRefreshReason = 'visible' | 'active' | 'post-push' | 'manual' | 'swr'
+/** `watched` is main-only: a bot's PR watch keeps refreshing while no window shows the worktree. */
+export type GitHubPRRefreshReason =
+  | 'visible'
+  | 'active'
+  | 'post-push'
+  | 'manual'
+  | 'swr'
+  | 'watched'
 
 export type GitHubPRRefreshEnqueueResult =
   | { kind: 'queued' }
@@ -71,6 +80,7 @@ export type GitHubPRRefreshCandidate = GitHubPRRefreshAlias & {
   executionHostId?: string | null
   connectionState?: 'connected' | 'disconnected' | 'unknown'
   isSelected?: boolean
+  refreshFloorMinutes?: ReviewRefreshFloorMinutes
   cachedHeadOid?: string | null
   cachedFetchedAt?: number | null
   cachedHasPR?: boolean | null
@@ -80,6 +90,7 @@ export type GitHubPRRefreshCandidate = GitHubPRRefreshAlias & {
   cachedMergeStateStatus?: string | null
   localGitOptions?: {
     wslDistro?: string
+    ghAccount?: GhAccountBinding
   }
 }
 

@@ -130,14 +130,14 @@ export function AutomationHostFilterNotice({
             'flex flex-wrap items-center gap-2 rounded-lg px-3.5 py-2.5 text-xs',
             isLoading
               ? 'border border-border bg-muted/40 text-muted-foreground'
-              : 'border border-amber-500/40 bg-amber-500/10 text-foreground dark:border-amber-500/35 dark:bg-amber-500/15',
+              : 'border border-status-warning-border bg-status-warning-background text-foreground',
             className
           )}
         >
           {isLoading ? (
             <Loader2 className="size-3.5 shrink-0 animate-spin text-muted-foreground" />
           ) : (
-            <TriangleAlert className="size-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+            <TriangleAlert className="size-3.5 shrink-0 text-status-warning-foreground" />
           )}
           <span className="min-w-0 flex-1 leading-normal font-medium">{message}</span>
           {resolution.entry ? <AutomationHostStatusBadges entry={resolution.entry} /> : null}
@@ -146,7 +146,7 @@ export function AutomationHostFilterNotice({
               type="button"
               variant="outline"
               size="xs"
-              className="border-amber-500/40 bg-background font-medium text-foreground shadow-xs hover:bg-muted"
+              className="border-status-warning-border bg-background font-medium text-foreground shadow-xs hover:bg-muted"
               onClick={() => onRecover(action)}
             >
               {recoveryActionLabel(action)}

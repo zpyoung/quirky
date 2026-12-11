@@ -6,7 +6,8 @@ export type IntegrationCardStatusTone = 'connected' | 'attention' | 'neutral'
 
 const STATUS_TONE_CLASSES: Record<IntegrationCardStatusTone, string> = {
   connected: 'border-status-success-border bg-status-success-background text-status-success',
-  attention: 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300',
+  attention:
+    'border-status-warning-border bg-status-warning-background text-status-warning-foreground',
   neutral: 'border-border bg-background text-muted-foreground'
 }
 

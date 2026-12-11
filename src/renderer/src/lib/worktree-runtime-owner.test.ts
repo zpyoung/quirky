@@ -557,7 +557,7 @@ describe('runtime owner identity indexes', () => {
 })
 
 describe('getRuntimeSessionMirrorEnvironmentIds', () => {
-  it('includes focused runtime plus explicit repo, worktree, and folder owners', () => {
+  it('includes explicit repo, worktree, and folder owners without the stale focused setting', () => {
     const multiRuntimeState: WorktreeRuntimeOwnerState = {
       ...state,
       worktreesByRepo: {
@@ -580,7 +580,6 @@ describe('getRuntimeSessionMirrorEnvironmentIds', () => {
     }
 
     expect(getRuntimeSessionMirrorEnvironmentIds(multiRuntimeState)).toEqual([
-      'focused-env',
       'folder-env',
       'nested-owner-env',
       'owner-env',
@@ -596,7 +595,7 @@ describe('getRuntimeSessionMirrorEnvironmentIds', () => {
           'folder:restored-folder': 'runtime:restored-env'
         }
       })
-    ).toEqual(['focused-env', 'restored-env'])
+    ).toEqual(['restored-env'])
   })
 
   it('includes detected-only worktree owners before the primary catalog loads', () => {

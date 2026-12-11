@@ -3,8 +3,15 @@
 import '@testing-library/jest-dom/vitest'
 import { EditorView } from '@codemirror/view'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { useAppStore } from '@/store'
+import {
+  captureInsertionTarget,
+  insertText
+} from '@/components/dictation/dictation-insertion-target'
+import { getDefaultVoiceSettings } from '../../../../../shared/constants'
+import { createGlobalSettingsFixture } from '../../../../../shared/global-settings-test-fixture'
 import {
   clearNativeChatComposerDraftsForTests,
   readNativeChatComposerDraft,
@@ -210,6 +217,33 @@ afterEach(() => {
   mocks.attachments.images = []
 })
 
+it('sends a dictated draft as voice but never marks an identical typed draft as voice', async () => {
+  const before = useAppStore.getState().settings
+  const settings = createGlobalSettingsFixture({
+    voice: { ...getDefaultVoiceSettings(), enabled: true, spokenNativeChatReplies: true }
+  })
+  useAppStore.setState({ settings })
+  onTestFinished(() => useAppStore.setState({ settings: before }))
+  const { content, onSubmit } = setup({}, '')
+  act(() => screen.getByRole('button', { name: 'Start dictation' }).focus())
+  const target = captureInsertionTarget()
+  if (!target) {
+    throw new Error('The focused chat composer did not register a dictation target.')
+  }
+  await act(async () => {
+    expect(await insertText('please summarize', target)).toBe(true)
+  })
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Send' })))
+  expect(onSubmit).toHaveBeenNthCalledWith(1, 'please summarize', [], {
+    intent: 'send',
+    dictated: true
+  })
+
+  replaceAsTyped(editorView(content), 'please summarize')
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Send' })))
+  expect(onSubmit).toHaveBeenNthCalledWith(2, 'please summarize', [])
+})
+
 it('sends once after every attachment settles, in attachment order rather than completion order', async () => {
   const onSubmit = vi.fn()
   const view = () => (
@@ -330,6 +364,15 @@ describe('Composer modes', () => {
       'Model and effort: Opus 5.5 · Max',
       'Permission mode: Ask'
     ])
+  })
+
+  it('shows the fixed bot tool profile without offering higher permissions', () => {
+    const { settings, setOption } = pickerSession(pickerSnapshot('full-access'))
+    const { content } = setup({ settings, fixedPermissionLabel: 'Bot tools only' })
+    expect(screen.getByText('Bot tools only')).toBeVisible()
+    expect(screen.queryByRole('button', { name: /^Permission mode:/ })).toBeNull()
+    press(content, { key: 'Tab', keyCode: 9, shiftKey: true })
+    expect(setOption).not.toHaveBeenCalled()
   })
 
   it('hides the queue and the chips in terminal mode', () => {

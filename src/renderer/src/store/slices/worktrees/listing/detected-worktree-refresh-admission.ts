@@ -7,7 +7,7 @@ import type { AdmittedDetectedWorktreeRefresh } from './worktree-slice-types'
 import { directSshAuthoritiesEqual, getCurrentDirectSshAuthority } from './direct-ssh-authority'
 import { isStaleWorktreeCatalogPublication } from './worktree-catalog-version-state'
 import { repoHasExactlyOneExecutionHostOwner } from './worktree-host-ownership'
-import { findRepoForHost } from '../../repo-host-identity'
+import { findRepoOnHost } from '../../repo-host-identity'
 import { getRepoKind } from '../../../../../../shared/repo-kind'
 
 /**
@@ -52,7 +52,7 @@ export function worktreeListingRefusal(
   ) {
     return 'not-current'
   }
-  const repo = findRepoForHost(state.repos, repoId, { hostId })
+  const repo = findRepoOnHost(state.repos, repoId, hostId)
   if (repo && refresh.result.repoKind && refresh.result.repoKind !== getRepoKind(repo)) {
     return 'superseded'
   }

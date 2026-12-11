@@ -58,8 +58,8 @@ export type SkillFreshnessInstallation = {
   currentPackageDigest: string
   /** The skills.sh global lock's `source` for this name; null when it has no entry. */
   lockSource: string | null
-  /** True when an outdated copy's bytes are exactly a copy Quirky shipped, so no user edit is at stake. */
-  releasedCopy?: boolean
+  /** Exact SHA-256 of an eligible single-file release, not a digest of edited content. */
+  guardedFileSha256?: string
   errorCategory: string | null
 }
 
@@ -166,7 +166,15 @@ export type SkillFreshnessInventory = {
   /** Outdated names the pinned install can safely rewrite, whoever installed them. */
   eligibleUpdateNames: string[]
   scanIssues: SkillFreshnessScanIssue[]
+  guardedUpdates?: GuardedSkillUpdateOffer[]
   scannedAt: number
+}
+
+export type GuardedSkillUpdateOffer = { name: string; state: string }
+export type GuardedSkillUpdateResult = {
+  name: string
+  status: 'updated' | 'changed' | 'unavailable'
+  recoveryDirectory?: string
 }
 
 export function canonicalizeSkillUpdateNames(names: readonly string[]): string[] | null {
@@ -206,8 +214,5 @@ export type SkillUpdateStartResult =
       reason: 'already-running' | 'invalid-names' | 'unsafe-command-path' | 'state-changed'
     }
 
-/**
- * A silent update names, per skill, the observed state it planned from (planSilentSkillUpdates);
- * the host re-plans from a fresh scan right before running and drops names whose state moved.
- */
+/** Older renderers send expected states for unattended updates, which the host must refuse. */
 export type SkillUpdateStartOptions = { expectedStates?: Record<string, string> }

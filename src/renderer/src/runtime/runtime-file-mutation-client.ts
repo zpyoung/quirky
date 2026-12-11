@@ -16,6 +16,7 @@ import { localAccess } from './runtime-file-read-client'
 import { REMOTE_RUNTIME_MAX_FILE_WRITE_CONTENT_BYTES } from '../../../shared/remote-runtime-memory-limits'
 import {
   FILE_WRITE_OK,
+  FileWriteRefusedError,
   parseFileWriteResult,
   type FileWriteDiskPrecondition,
   type FileWriteResult
@@ -160,6 +161,33 @@ export async function createRuntimePath(
     }),
     15_000
   )
+}
+
+export async function undoCreatedRuntimePath(
+  context: RuntimeFileOperationArgs,
+  path: string,
+  kind: 'file' | 'directory',
+  beforeSend: () => void
+): Promise<void> {
+  const relativePath = getRelativePathInsideWorktree(context.worktreePath, path)
+  if (!relativePath || !context.worktreeId) {
+    throw new Error('Undo Create requires a path inside the workspace.')
+  }
+  const result = await callRuntimeRpc<FileWriteResult>(
+    context.target,
+    'files.undoCreate',
+    withSshMutationExpectation(context, {
+      worktree: toRuntimeWorktreeSelector(context.worktreeId),
+      relativePath,
+      kind
+    }),
+    { timeoutMs: 15_000, beforeSend }
+  )
+  if (!result.ok) {
+    throw new FileWriteRefusedError(
+      'The file or folder changed since it was created and was left in place.'
+    )
+  }
 }
 
 export async function renameRuntimePath(

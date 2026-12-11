@@ -20,12 +20,17 @@ import {
 } from '@/runtime/runtime-client-target'
 import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
 import { workItemsCacheKey } from './cache-identity'
-import { findRepoForGitHubOwner, getRuntimeRepoTarget } from './repository-routing'
+import {
+  findRepoForGitHubOwner,
+  findRepoForGitHubRead,
+  getRuntimeRepoTarget
+} from './repository-routing'
 
 export type GitHubWorkItemRequestContext = {
   repoId: string
   repoPath: string
   target: GitHubWorkItemRequestTarget
+  owner?: { repoOwnerExecutionHostId: string }
 }
 
 export type GitHubWorkItemRequestTarget =
@@ -168,7 +173,8 @@ export function getGitHubWorkItemRequestContext(
   requestTarget: RuntimeClientTarget,
   repoId: string,
   repoPath: string,
-  sourceContext?: TaskSourceContext | null
+  sourceContext?: TaskSourceContext | null,
+  selectedRepo?: Repo
 ): GitHubWorkItemRequestContext {
   if (sourceContext?.provider === 'github') {
     const parsedHost = parseExecutionHostId(sourceContext.hostId)
@@ -185,9 +191,19 @@ export function getGitHubWorkItemRequestContext(
     }
   }
   const runtimeRepo = getRuntimeRepoTarget(state, { repoId, repoPath }, requestTarget)
+  if (requestTarget.kind === 'environment' && !runtimeRepo) {
+    throw new Error('The GitHub repository could not be resolved on its owning host.')
+  }
+  const ownerHostId =
+    sourceContext?.provider === 'github'
+      ? sourceContext.hostId
+      : getGitHubWorkItemSourceHostId(
+          selectedRepo ?? findRepoForGitHubRead(state, repoId, repoPath)
+        )
   return {
     repoId,
     repoPath,
+    ...(ownerHostId ? { owner: { repoOwnerExecutionHostId: ownerHostId } } : {}),
     target: runtimeRepo
       ? {
           kind: 'environment',
@@ -216,6 +232,7 @@ export function listGitHubWorkItemsForRepo(
   return window.api.gh.listWorkItems({
     repoPath: context.repoPath,
     repoId: context.repoId,
+    ...context.owner,
     ...args
   })
 }
@@ -238,6 +255,7 @@ export function countGitHubWorkItemsForRepo(
   return window.api.gh.countWorkItems({
     repoPath: context.repoPath,
     repoId: context.repoId,
+    ...context.owner,
     ...args
   })
 }

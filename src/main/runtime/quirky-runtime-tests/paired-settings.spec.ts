@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
+import type { GlobalSettings } from '../../../shared/global-settings-types'
+import { createGlobalSettingsFixture } from '../../../shared/global-settings-test-fixture'
 import {
   MAX_QUICK_COMMANDS,
   QuirkyRuntimeService,
@@ -50,6 +52,33 @@ describe('QuirkyRuntimeService', () => {
       expect.objectContaining({ newChatEngine: undefined }),
       expect.anything()
     )
+  })
+
+  it('attributes changed keys without including no-ops or their values', async () => {
+    let settings: GlobalSettings = {
+      ...createGlobalSettingsFixture({ workspaceDir: '/fixture' }),
+      machineName: 'Original',
+      newChatEngine: { agent: 'codex', model: 'default' }
+    }
+    const controller = new RuntimeClientSettingsController({
+      getSettings: () => settings,
+      updateSettings: (updates) => {
+        settings = {
+          ...settings,
+          ...updates,
+          machineName: updates.machineName?.trim() ?? settings.machineName
+        }
+      }
+    })
+    const record = vi.fn()
+    await controller.update(
+      { machineName: ' Updated ', newChatEngine: { agent: 'codex', model: 'default' } },
+      record
+    )
+    await controller.update({ machineName: 'Updated' }, record)
+
+    expect(controller.get().machineName).toBe('Updated')
+    expect(record.mock.calls).toEqual([[['machineName']]])
   })
 
   it('projects runtime-backed settings to paired clients', () => {

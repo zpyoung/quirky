@@ -1,4 +1,4 @@
-import { reviewRefreshIntervalMs } from '../../shared/review-refresh-policy'
+import { reviewRefreshFloorMs, reviewRefreshIntervalMs } from '../../shared/review-refresh-policy'
 import type {
   GitHubPRRefreshAlias,
   GitHubPRRefreshCandidate,
@@ -37,6 +37,9 @@ export function hostedReviewOptionArgs(
   options.localGitExecOptions = {
     ...(candidate.localGitOptions?.wslDistro
       ? { wslDistro: candidate.localGitOptions.wslDistro }
+      : {}),
+    ...(candidate.localGitOptions?.ghAccount
+      ? { ghAccount: candidate.localGitOptions.ghAccount }
       : {}),
     admissionTier: admissionTierForRefreshReason(reason)
   }
@@ -101,7 +104,7 @@ export function isBackground(reason: GitHubPRRefreshReason): boolean {
 }
 
 export function isBudgetedBackground(reason: GitHubPRRefreshReason): boolean {
-  return reason === 'visible' || reason === 'swr'
+  return reason === 'visible' || reason === 'swr' || reason === 'watched'
 }
 
 export function shouldBroadcastQueued(reason: GitHubPRRefreshReason, dueAt: number): boolean {
@@ -116,14 +119,18 @@ export function shouldSkipFresh(
   candidate: GitHubPRRefreshCandidate,
   reason: GitHubPRRefreshReason
 ): boolean {
-  if (
-    bypassesFreshnessDelay(reason) ||
-    candidate.cachedFetchedAt == null ||
-    hasStaleHead(candidate)
-  ) {
+  if (candidate.cachedFetchedAt == null || hasStaleHead(candidate)) {
     return false
   }
-  return Date.now() - candidate.cachedFetchedAt < refreshIntervalForCandidate(candidate)
+  const age = Date.now() - candidate.cachedFetchedAt
+  if (
+    reason !== 'manual' &&
+    reason !== 'post-push' &&
+    age < reviewRefreshFloorMs(candidate.refreshFloorMinutes)
+  ) {
+    return true
+  }
+  return !bypassesFreshnessDelay(reason) && age < refreshIntervalForCandidate(candidate)
 }
 
 export function freshRetryAt(candidate: GitHubPRRefreshCandidate): number | null {
@@ -182,7 +189,8 @@ export function refreshIntervalForCandidate(candidate: GitHubPRRefreshCandidate)
       state: candidate.cachedPRState,
       checksStatus: candidate.cachedChecksStatus,
       hasReview: candidate.cachedHasPR,
-      selected: candidate.isSelected
+      selected: candidate.isSelected,
+      floorMinutes: candidate.refreshFloorMinutes
     }) ?? Number.POSITIVE_INFINITY
   )
 }

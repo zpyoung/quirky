@@ -241,7 +241,10 @@ export function registerBrowserRequestIpcBridge(unsubs: (() => void)[]): void {
             if (unsentNotes) {
               window.api.ui.replyTabClose({
                 requestId: data.requestId,
-                error: 'Browser tab has unsent notes'
+                error: translate(
+                  'auto.hooks.ipc.events.browser.request.ipc.bridge.aa497a49e2',
+                  'Browser tab has unsent notes'
+                )
               })
               return
             }

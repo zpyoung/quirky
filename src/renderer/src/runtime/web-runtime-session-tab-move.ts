@@ -13,21 +13,17 @@ import {
 import { isWebTerminalSurfaceTabId, toHostSessionTabId } from '../../../shared/terminal-surface-id'
 import {
   captureRuntimeEnvironmentCall,
-  captureWebSessionIntentOwner,
-  isWebRuntimeSessionActive
+  captureWebSessionIntentOwner
 } from './web-runtime-session-environment'
 
 export async function moveWebRuntimeSessionTab(
   args: RuntimeMobileSessionTabMove & {
     worktreeId: string
-    environmentId?: string | null
+    environmentId: string | null
   }
 ): Promise<boolean> {
-  const environmentId =
-    args.environmentId?.trim() ??
-    useAppStore.getState().settings?.activeRuntimeEnvironmentId?.trim() ??
-    null
-  if (!environmentId || !isWebRuntimeSessionActive(environmentId)) {
+  const environmentId = args.environmentId?.trim()
+  if (!environmentId) {
     return false
   }
   const intentOwner = captureWebSessionIntentOwner(environmentId)

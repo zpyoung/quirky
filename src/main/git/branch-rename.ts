@@ -77,7 +77,10 @@ export async function resolveUniqueBranchName(
   return null
 }
 
-/** Rename the currently checked-out branch (`git branch -m <newBranch>`). */
-export async function renameCurrentBranch(exec: GitExec, newBranch: string): Promise<void> {
-  await exec(['branch', '-m', newBranch])
+export async function renameCurrentBranch(
+  exec: GitExec,
+  currentBranch: string,
+  newBranch: string
+): Promise<void> {
+  await exec(['branch', '-m', '--', currentBranch, newBranch])
 }

@@ -1,9 +1,12 @@
 import { SlackApiError, slackChannelId, slackRecord, slackRequest, slackUserId } from './slack-api'
 import {
   pollSlack,
+  scanSlackOlderThreads,
   slackTimestamp,
+  type SlackHistoryReader,
   type SlackIdentity,
   type SlackMessage,
+  type SlackOlderThreadScan,
   type SlackPollInput,
   type SlackReplyTarget
 } from './slack-poll'
@@ -128,24 +131,34 @@ export class SlackClient {
     }
     checkScopes(bot.headers, 'bot')
     checkScopes(user.headers, 'user')
-    return new SlackClient(credentials, { workspaceId, ownerUserId, botUserId }, fetcher)
+    const enterpriseId = user.data.enterprise_id
+    return new SlackClient(
+      credentials,
+      {
+        workspaceId,
+        ownerUserId,
+        botUserId,
+        ...(typeof enterpriseId === 'string' &&
+          /^E[A-Z0-9]+$/.test(enterpriseId) &&
+          enterpriseId === bot.data.enterprise_id && { enterpriseId })
+      },
+      fetcher
+    )
+  }
+
+  #readHistory(signal: AbortSignal | undefined): SlackHistoryReader {
+    return async (method, query) => {
+      const { data } = await slackRequest(this.#fetch, method, this.#userToken, { query }, signal)
+      return data
+    }
   }
 
   poll(input: SlackPollInput): Promise<string> {
-    return pollSlack(
-      this.identity,
-      async (method, query) => {
-        const { data } = await slackRequest(
-          this.#fetch,
-          method,
-          this.#userToken,
-          { query },
-          input.signal
-        )
-        return data
-      },
-      input
-    )
+    return pollSlack(this.identity, this.#readHistory(input.signal), input)
+  }
+
+  scanOlderThreads(input: SlackOlderThreadScan): Promise<string | null> {
+    return scanSlackOlderThreads(this.identity, this.#readHistory(input.signal), input)
   }
 
   async postThreadReply(

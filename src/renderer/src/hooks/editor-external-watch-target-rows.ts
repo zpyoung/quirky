@@ -1,6 +1,6 @@
 import type { AppState } from '@/store'
 import { getIndexedWorktreesById } from '@/store/worktree-repo-index'
-import { findRepoForHost } from '@/store/slices/repo-host-identity'
+import { findRepoOnHost } from '@/store/slices/repo-host-identity'
 import { getFolderWorkspaceConnectionId } from '@/lib/folder-workspace-connection'
 import { isWindowsAbsolutePathLike } from '../../../shared/cross-platform-path'
 import {
@@ -68,7 +68,7 @@ export function resolveEditorExternalWatchTargetRows(
   const worktreeHost = parseExecutionHostId(worktree?.hostId)
   const repo = worktree
     ? worktreeHost
-      ? (findRepoForHost(state.repos, worktree.repoId, { hostId: worktreeHost.id }) ??
+      ? (findRepoOnHost(state.repos, worktree.repoId, worktreeHost.id) ??
         (worktreeHost.kind === 'local'
           ? undefined
           : state.repos.find((candidate) => candidate.id === worktree.repoId)))

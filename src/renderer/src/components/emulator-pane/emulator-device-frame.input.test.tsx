@@ -4,7 +4,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { toast } from 'sonner'
-import { EMULATOR_KEYBOARD_PASTE_MAX_BYTES } from './emulator-keyboard-paste'
+import { EMULATOR_KEYBOARD_PASTE_MAX_BYTES } from '../../../../shared/emulator-scrcpy-keyboard'
 import { EmulatorDeviceFrame } from './emulator-device-frame'
 
 vi.mock('sonner', () => ({
@@ -96,13 +96,16 @@ afterEach(() => {
 function renderFrame(props?: {
   onGesture?: (points: unknown[]) => void
   onTap?: (x: number, y: number) => void
+  android?: boolean
 }): void {
   act(() => {
     root.render(
       <EmulatorDeviceFrame
         worktreeId="wt-1"
-        previewUrl="http://127.0.0.1:3100/stream.mjpeg"
-        wsUrl="ws://127.0.0.1:3100/ws"
+        previewUrl={
+          props?.android ? 'scrcpy://emulator-5554' : 'http://127.0.0.1:3100/stream.mjpeg'
+        }
+        wsUrl={props?.android ? undefined : 'ws://127.0.0.1:3100/ws'}
         loading={false}
         isLive={true}
         visualOrientation="portrait"
@@ -316,6 +319,53 @@ describe('EmulatorDeviceFrame input', () => {
       worktree: 'wt-1'
     })
     expect(decodedSentKeyboardFrames()).toEqual([])
+  })
+
+  it('sends Android text, matching hardware keys, and multiline paste to the live video subscription', async () => {
+    vi.stubGlobal(
+      'VideoDecoder',
+      class {
+        state = 'unconfigured'
+        close(): void {}
+      }
+    )
+    vi.stubGlobal('EncodedVideoChunk', class {})
+    const startVideoStream = vi.fn(async (payload: { streamId: string }) => payload)
+    const sendScrcpyKeyboard = vi.fn(async () => true)
+    vi.stubGlobal('api', {
+      emulator: { startVideoStream, stopVideoStream: async () => {}, sendScrcpyKeyboard }
+    })
+    renderFrame({ android: true })
+    const screen = getScreen()
+    await enableCapture(screen)
+    await act(async () => {
+      screen.dispatchEvent(keyEvent('keydown', { code: 'KeyA', key: 'a' }))
+      screen.dispatchEvent(keyEvent('keydown', { code: 'KeyE', key: 'é' }))
+      screen.dispatchEvent(keyEvent('keydown', { code: 'ArrowLeft', key: 'ArrowLeft' }))
+      screen.dispatchEvent(pasteEvent('日本語\nnext line\n'))
+      screen.dispatchEvent(keyEvent('keydown', { key: 'Escape' }))
+      screen.dispatchEvent(keyEvent('keydown', { code: 'KeyB', key: 'b' }))
+    })
+
+    const streamId = startVideoStream.mock.calls[0][0].streamId
+    expect(sendScrcpyKeyboard.mock.calls).toEqual([
+      [{ streamId, input: { kind: 'text', text: 'a', hardware: { usage: 4, shift: false } } }],
+      [{ streamId, input: { kind: 'text', text: 'é' } }],
+      [
+        {
+          streamId,
+          input: {
+            kind: 'key',
+            key: 'ArrowLeft',
+            shift: false,
+            hardware: { usage: 80, shift: false }
+          }
+        }
+      ],
+      [{ streamId, input: { kind: 'text', text: '日本語\nnext line\n', paste: true } }],
+      [{ streamId, cancel: true }]
+    ])
+    expect(callRuntimeRpc).not.toHaveBeenCalled()
   })
 
   it('rejects oversized screen paste without scheduling keyboard frames', async () => {

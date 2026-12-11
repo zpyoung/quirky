@@ -7,6 +7,15 @@ on:
       - config/scripts/benchmark-preflight-*.mjs
       - config/scripts/preflight-benchmark-command.mjs
   workflow_dispatch:
+    inputs:
+      compiler_parity_only:
+        description: Verify compiler diagnostics and file discovery without running performance comparisons.
+        type: boolean
+        default: false
+      compiler_timing_smoke:
+        description: Compare one cold process-host sample per compiler and check only its parity.
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -30,16 +39,19 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: config/.bun-version
-      - name: Compare native and Bun typechecking
-        run: node config/scripts/benchmark-preflight-compilers.mjs
+      - name: Check compiler parity and optionally compare timings
+        run: >-
+          node config/scripts/benchmark-preflight-compilers.mjs
+          ${{ (github.event_name == 'pull_request' || inputs.compiler_parity_only) && '--parity-only' || '' }}
+          ${{ inputs.compiler_timing_smoke && '--timing-smoke' || '' }}
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: preflight-compilers
+          name: ${{ inputs.compiler_timing_smoke && 'preflight-compiler-timing-smoke' || (github.event_name == 'pull_request' || inputs.compiler_parity_only) && 'preflight-compiler-parity' || 'preflight-compilers' }}
           path: .build/preflight-benchmark/
           retention-days: 30
   static-analysis:
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    if: github.event_name == 'workflow_dispatch' && !inputs.compiler_parity_only && !inputs.compiler_timing_smoke
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 25
     steps:
@@ -62,7 +74,7 @@ jobs:
           path: .build/preflight-benchmark/
           retention-days: 30
   compatibility-imports:
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    if: github.event_name == 'workflow_dispatch' && !inputs.compiler_parity_only && !inputs.compiler_timing_smoke
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
     steps:
@@ -86,7 +98,7 @@ jobs:
           path: .build/preflight-benchmark/
           retention-days: 30
   localization-extraction:
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    if: github.event_name == 'workflow_dispatch' && !inputs.compiler_parity_only && !inputs.compiler_timing_smoke
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 12
     steps:

@@ -1,5 +1,4 @@
-import { buildJiraCreateTextAdf } from '@/components/jira-create-adf'
-import type { JiraCreateField } from '../../../shared/jira-types'
+import type { JiraCreateField, JiraCreateIssueArgs } from '../../../shared/jira-types'
 
 // 'assignee' is system here because the dialog renders a dedicated picker for it.
 const JIRA_CREATE_SYSTEM_FIELD_KEYS = new Set([
@@ -105,9 +104,6 @@ export function buildJiraCreateFieldValue(field: JiraCreateField, draftValue: st
     const numberValue = Number(trimmed)
     return Number.isFinite(numberValue) ? numberValue : trimmed
   }
-  if (field.schema?.custom?.includes(':textarea') || field.schema?.type === 'textarea') {
-    return buildJiraCreateTextAdf(trimmed)
-  }
   return trimmed
 }
 
@@ -130,7 +126,7 @@ export function buildJiraCreateSubmission(
   fields: readonly JiraCreateField[],
   values: Record<string, string>,
   assigneeAccountId?: string | null
-): { customFields?: Record<string, unknown>; userFieldKeys?: string[] } {
+): Pick<JiraCreateIssueArgs, 'customFields' | 'userFieldKeys' | 'textareaFieldKeys'> {
   const customFields = { ...buildJiraCreateCustomFields(fields, values) }
   if (assigneeAccountId) {
     customFields[JIRA_ASSIGNEE_FIELD_KEY] = assigneeAccountId
@@ -141,8 +137,18 @@ export function buildJiraCreateSubmission(
   if (assigneeAccountId) {
     userFieldKeys.push(JIRA_ASSIGNEE_FIELD_KEY)
   }
+  const textareaFieldKeys = fields
+    .filter(
+      (field) =>
+        typeof customFields[field.key] === 'string' &&
+        !field.allowedValues?.length &&
+        field.schema?.type !== 'array' &&
+        (field.schema?.type === 'textarea' || field.schema?.custom?.endsWith(':textarea'))
+    )
+    .map((field) => field.key)
   return {
     customFields: Object.keys(customFields).length > 0 ? customFields : undefined,
-    userFieldKeys: userFieldKeys.length > 0 ? userFieldKeys : undefined
+    userFieldKeys: userFieldKeys.length > 0 ? userFieldKeys : undefined,
+    ...(textareaFieldKeys.length > 0 ? { textareaFieldKeys } : {})
   }
 }

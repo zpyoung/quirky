@@ -24,8 +24,8 @@ import {
   isUnsupportedMergeTreeMergeBaseError,
   isUnsupportedMergeTreeWriteTreeError
 } from '../../shared/git-merge-tree-capability'
-import type { LocalProjectWorktreeGitOptions } from '../project-runtime-git-options'
-import { getLocalProjectWorktreeGitOptions } from '../project-runtime-git-options'
+import type { LocalProjectGhExecOptions } from '../project-runtime-git-options'
+import { getLocalProjectGhExecOptions } from '../project-runtime-git-options'
 import {
   requireLocalRuntimeGitRoute,
   type RuntimeGitTarget
@@ -40,7 +40,7 @@ import { resolveHostedReviewSitterPushTarget } from './provider-push-target'
 export type HostedReviewSitterExecutionContext = {
   executionHostId: ExecutionHostId
   connectionId: string | null
-  localGitOptions: LocalProjectWorktreeGitOptions
+  localGitOptions: LocalProjectGhExecOptions
 }
 
 export type HostedReviewSitterGitExecution = {
@@ -198,9 +198,7 @@ export async function resolveHostedReviewSitterGitExecution(
     throw new Error('Hosted review sitter Git target does not match its authorized enrollment.')
   }
   const localGitOptions =
-    executionHostId === LOCAL_EXECUTION_HOST_ID
-      ? getLocalProjectWorktreeGitOptions(store, repo)
-      : {}
+    executionHostId === LOCAL_EXECUTION_HOST_ID ? getLocalProjectGhExecOptions(store, repo) : {}
   const target: RuntimeGitTarget = { worktree, repo, executionHostId, localGitOptions }
   requireLocalRuntimeGitRoute(target)
   const connectionId = getSshTargetIdForExecutionHost(executionHostId)

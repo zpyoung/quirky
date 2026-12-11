@@ -13,23 +13,41 @@ import { stagePackagedProcessHost } from '../../../config/scripts/packaged-proce
 
 const require = createRequire(import.meta.url)
 const execFileAsync = promisify(execFile)
-const itRunsUnixShell = process.platform === 'win32' ? it.skip : it
+const itRunsDarwinShell = it.skipIf(process.platform !== 'darwin')
 const unixTerminationSignals = ['SIGINT', 'SIGTERM'] as const
 const builderConfig = require('../../../config/electron-builder.config.cjs') as {
   files?: string[]
   asarUnpack?: string[]
 }
 const darwinLauncherAsset = new URL('../../../resources/darwin/bin/quirky', import.meta.url)
-const unixLauncherFixtures = [
-  {
-    name: 'macOS',
-    asset: darwinLauncherAsset,
-    appDir: ['Quirky.app'],
-    launcher: ['Contents', 'Resources', 'bin', 'quirky'],
-    executable: ['Contents', 'MacOS', 'Quirky'],
-    cli: ['Contents', 'Resources', 'app.asar.unpacked', 'out', 'cli', 'index.js']
-  }
+const darwinLaunchModes = [
+  { name: 'Node helper', minimumOs: '0.0', runAsNode: null },
+  { name: 'Electron fallback', minimumOs: '999.0', runAsNode: '1' }
 ] as const
+
+async function stageDarwinLauncher(
+  root: string,
+  mode: (typeof darwinLaunchModes)[number],
+  executable: string
+): Promise<{ launcherPath: string; cliPath: string }> {
+  const contents = join(root, 'Quirky.app', 'Contents')
+  const launcherPath = join(contents, 'Resources', 'bin', 'quirky')
+  const electronPath = join(contents, 'MacOS', 'Quirky')
+  const cliPath = join(contents, 'Resources', 'app.asar.unpacked', 'out', 'cli', 'index.js')
+  const nodeContents = join(contents, 'Helpers', 'Quirky CLI Node.app', 'Contents')
+  const nodePath = join(nodeContents, 'MacOS', 'quirky-cli-node')
+  const minimumOsPath = join(nodeContents, 'Resources', 'minimum-system-version')
+  for (const path of [launcherPath, electronPath, cliPath, nodePath, minimumOsPath]) {
+    await mkdir(dirname(path), { recursive: true })
+  }
+  await copyFile(darwinLauncherAsset, launcherPath)
+  await writeFile(cliPath, '')
+  await writeFile(minimumOsPath, `${mode.minimumOs}\n`)
+  const unusedExecutable = '#!/bin/sh\nexit 88\n'
+  await writeFile(nodePath, mode.runAsNode ? unusedExecutable : executable, { mode: 0o755 })
+  await writeFile(electronPath, mode.runAsNode ? executable : unusedExecutable, { mode: 0o755 })
+  return { launcherPath, cliPath }
+}
 
 describe('packaged CLI assets', () => {
   it('ships embedded skill guides with the CLI instead of source Markdown', () => {
@@ -157,26 +175,18 @@ describe('packaged CLI assets', () => {
     }
   })
 
-  itRunsUnixShell.each(unixLauncherFixtures)(
-    'delivers Unix termination signals to the $name executable and releases its listener',
-    async (launcherFixture) => {
+  itRunsDarwinShell.each(darwinLaunchModes)(
+    'delivers Unix termination signals to the macOS $name and releases its listener',
+    async (mode) => {
       for (const signal of unixTerminationSignals) {
         const root = await mkdtemp(join(tmpdir(), 'quirky-unix-cli-signal-'))
-        const appDir = join(root, ...launcherFixture.appDir)
-        const launcherPath = join(appDir, ...launcherFixture.launcher)
-        const electronPath = join(appDir, ...launcherFixture.executable)
-        const cliPath = join(appDir, ...launcherFixture.cli)
         const statePath = join(root, `${signal}-listener-state.json`)
         let executablePid: number | null = null
         let launcher: ReturnType<typeof spawn> | null = null
         try {
-          await mkdir(dirname(launcherPath), { recursive: true })
-          await mkdir(dirname(electronPath), { recursive: true })
-          await mkdir(dirname(cliPath), { recursive: true })
-          await copyFile(launcherFixture.asset, launcherPath)
-          await writeFile(cliPath, '', 'utf8')
-          await writeFile(
-            electronPath,
+          const { launcherPath } = await stageDarwinLauncher(
+            root,
+            mode,
             `#!/usr/bin/env node
 const fs = require('node:fs')
 const net = require('node:net')
@@ -190,8 +200,7 @@ server.listen(0, '127.0.0.1', () => {
     port: server.address().port
   }))
 })
-`,
-            { encoding: 'utf8', mode: 0o755 }
+`
           )
 
           launcher = spawn(launcherPath, [], {
@@ -226,34 +235,24 @@ server.listen(0, '127.0.0.1', () => {
   )
 
   // Observe each launcher's actual child env and argv, including arguments with spaces.
-  itRunsUnixShell.each(unixLauncherFixtures)(
-    'sanitizes node env and forwards argv verbatim through the $name launcher',
-    async (launcherFixture) => {
+  itRunsDarwinShell.each(darwinLaunchModes)(
+    'sanitizes node env and forwards argv verbatim through the macOS $name',
+    async (mode) => {
       const root = await realpath(await mkdtemp(join(tmpdir(), 'quirky-unix-cli-env-')))
       try {
-        const appDir = join(root, ...launcherFixture.appDir)
-        const launcherPath = join(appDir, ...launcherFixture.launcher)
-        const electronPath = join(appDir, ...launcherFixture.executable)
-        const cliPath = join(appDir, ...launcherFixture.cli)
-
-        await mkdir(dirname(launcherPath), { recursive: true })
-        await mkdir(dirname(electronPath), { recursive: true })
-        await mkdir(dirname(cliPath), { recursive: true })
-        await copyFile(launcherFixture.asset, launcherPath)
-        await writeFile(cliPath, '', 'utf8')
-        await writeFile(
-          electronPath,
+        const { launcherPath, cliPath } = await stageDarwinLauncher(
+          root,
+          mode,
           `#!/usr/bin/env bash
 node -e 'console.log(JSON.stringify({
   argv: process.argv.slice(1),
-  runAsNode: process.env.ELECTRON_RUN_AS_NODE,
+  runAsNode: process.env.ELECTRON_RUN_AS_NODE ?? null,
   nodeOptions: process.env.NODE_OPTIONS ?? null,
   quirkyNodeOptions: process.env.QUIRKY_NODE_OPTIONS ?? null,
   nodeReplExternalModule: process.env.NODE_REPL_EXTERNAL_MODULE ?? null,
   quirkyNodeReplExternalModule: process.env.QUIRKY_NODE_REPL_EXTERNAL_MODULE ?? null
 }))' -- "$@"
-`,
-          { encoding: 'utf8', mode: 0o755 }
+`
         )
 
         const result = await execFileAsync(launcherPath, ['--help', 'two words'], {
@@ -266,7 +265,7 @@ node -e 'console.log(JSON.stringify({
         })
         const payload = JSON.parse(result.stdout) as {
           argv: string[]
-          runAsNode: string
+          runAsNode: string | null
           nodeOptions: string | null
           quirkyNodeOptions: string | null
           nodeReplExternalModule: string | null
@@ -274,9 +273,7 @@ node -e 'console.log(JSON.stringify({
         }
 
         expect(payload.argv).toEqual([cliPath, '--help', 'two words'])
-        expect(payload.runAsNode).toBe('1')
-        // Why: Electron's node bootstrap must not inherit these, but the CLI
-        // still needs to see what the user set.
+        expect(payload.runAsNode).toBe(mode.runAsNode)
         expect(payload.nodeOptions).toBeNull()
         expect(payload.quirkyNodeOptions).toBe('--trace-warnings')
         expect(payload.nodeReplExternalModule).toBeNull()

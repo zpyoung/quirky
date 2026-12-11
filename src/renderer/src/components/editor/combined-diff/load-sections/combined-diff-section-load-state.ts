@@ -56,6 +56,9 @@ export function isUnchangedDiffSectionReload(
   if (current.diffResult?.kind !== 'text' || next.diffResult?.kind !== 'text') {
     return false
   }
+  if (current.diffResult.legacyEncoding !== next.diffResult.legacyEncoding) {
+    return false
+  }
   const currentLimit = current.largeDiffRenderLimit
   const nextLimit = next.largeDiffRenderLimit
   if ((currentLimit?.limited ?? false) !== (nextLimit?.limited ?? false)) {

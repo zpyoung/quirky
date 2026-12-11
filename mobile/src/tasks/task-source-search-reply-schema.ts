@@ -66,6 +66,7 @@ export const taskGitHubWorkItemListSchema = z.looseObject({
  */
 export const taskGitLabWorkItemListSchema = z.looseObject({
   items: salvagingArray(workItemRow),
+  totalPages: salvagedOptional('totalPages', z.number().int().nonnegative()),
   error: salvagedOptional(
     'error',
     z.looseObject({ type: itemText('type'), message: itemText('message') })

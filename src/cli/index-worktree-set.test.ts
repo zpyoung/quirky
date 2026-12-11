@@ -439,9 +439,9 @@ describe('quirky cli worktree awareness', () => {
   it.each([
     [['--unread', '--read'], 'Choose either --unread or --read'],
     [['--read', '--unread'], 'Choose either --unread or --read'],
-    [['--read', 'yes'], '--read takes no value'],
-    [['--read=false'], '--read takes no value'],
-    [['--read='], '--read takes no value'],
+    [['--read', 'yes'], '--read does not take a value'],
+    [['--read=false'], '--read does not take a value'],
+    [['--read='], '--read does not take a value'],
     [['--unread=false'], '--unread does not take a value'],
     [['--unread='], '--unread does not take a value']
   ])('rejects %j on worktree.set before resolving selectors', async (flags, message) => {
@@ -509,6 +509,7 @@ describe('quirky cli worktree awareness', () => {
 
   it.each([
     [['--archive', '--unarchive'], 'Choose either --archive or --unarchive'],
+    [['--archive='], '--archive does not take a value'],
     [['--archive=yes'], '--archive does not take a value'],
     [['--unarchive=false'], '--unarchive does not take a value']
   ])('rejects %j on worktree.set before resolving selectors', async (flags, message) => {

@@ -129,7 +129,9 @@ describe('browser placement against a stale capability cache', () => {
     const runtimeCall = successfulCreateCalls()
     stubBrowserCreateRuntimeEnvironmentBridge(runtimeCall, preparePlacement)
 
-    await expect(createWebRuntimeSessionBrowserTab({ worktreeId: WORKTREE_ID })).resolves.toBe(true)
+    await expect(
+      createWebRuntimeSessionBrowserTab({ worktreeId: WORKTREE_ID, environmentId: ENVIRONMENT_ID })
+    ).resolves.toBe(true)
 
     // Trusting the cache here pinned an upgraded pair to server placement for a whole catalog TTL.
     expect(preparePlacement).toHaveBeenCalledWith(
@@ -148,7 +150,10 @@ describe('browser placement against a stale capability cache', () => {
     const runtimeCall = successfulCreateCalls()
     stubBrowserCreateRuntimeEnvironmentBridge(runtimeCall, preparePlacement)
 
-    await createWebRuntimeSessionBrowserTab({ worktreeId: WORKTREE_ID })
+    await createWebRuntimeSessionBrowserTab({
+      worktreeId: WORKTREE_ID,
+      environmentId: ENVIRONMENT_ID
+    })
 
     // The staged frame is minted from the cache, so without the re-mark the pane mounts the
     // streamed component and swaps only once adoption lands.
@@ -169,7 +174,10 @@ describe('browser placement against a stale capability cache', () => {
     const preparePlacement = vi.fn().mockResolvedValue({ kind: 'server' })
     stubBrowserCreateRuntimeEnvironmentBridge(successfulCreateCalls(), preparePlacement)
 
-    await createWebRuntimeSessionBrowserTab({ worktreeId: WORKTREE_ID })
+    await createWebRuntimeSessionBrowserTab({
+      worktreeId: WORKTREE_ID,
+      environmentId: ENVIRONMENT_ID
+    })
 
     expect(lastStagedHandle()).toMatchObject({ staged: true })
     expect(lastStagedHandle()?.stagedClientHosted).toBeUndefined()
@@ -181,7 +189,9 @@ describe('browser placement against a stale capability cache', () => {
     const runtimeCall = successfulCreateCalls()
     stubBrowserCreateRuntimeEnvironmentBridge(runtimeCall, preparePlacement)
 
-    await expect(createWebRuntimeSessionBrowserTab({ worktreeId: WORKTREE_ID })).resolves.toBe(true)
+    await expect(
+      createWebRuntimeSessionBrowserTab({ worktreeId: WORKTREE_ID, environmentId: ENVIRONMENT_ID })
+    ).resolves.toBe(true)
 
     expect(preparePlacement).toHaveBeenCalledOnce()
     expect(runtimeCall.mock.calls[0]?.[0].params).not.toHaveProperty('placement')
@@ -193,7 +203,11 @@ describe('browser placement against a stale capability cache', () => {
     stubBrowserCreateRuntimeEnvironmentBridge(successfulCreateCalls(), preparePlacement)
 
     await expect(
-      createWebRuntimeSessionBrowserTab({ worktreeId: WORKTREE_ID, placementPreference: 'server' })
+      createWebRuntimeSessionBrowserTab({
+        worktreeId: WORKTREE_ID,
+        environmentId: ENVIRONMENT_ID,
+        placementPreference: 'server'
+      })
     ).resolves.toBe(true)
 
     expect(preparePlacement).not.toHaveBeenCalled()

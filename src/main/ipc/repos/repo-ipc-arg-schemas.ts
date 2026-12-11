@@ -5,7 +5,7 @@ import { TaskSourceContextSchema } from '../../../shared/task-source-context-sch
 import { WorkspaceLinkedItemSchema } from '../../../shared/workspace-linked-item-schema'
 import { WorkspaceAttachmentsSchema } from '../../../shared/workspace-attachment-schema'
 import { isWorkspaceLinkedItemSourceContextMatch } from '../../../shared/workspace-linked-item-source-context'
-import { DiffCommentSchema } from '../../../shared/diff-comment-schema'
+import { DiffCommentChangesSchema, DiffCommentSchema } from '../../../shared/diff-comment-schema'
 import { UNREAD_SOURCES } from '../../../shared/worktree/unread-source'
 import { normalizeExecutionHostId } from '../../../shared/execution-host'
 import { ProjectGroupFolderScriptsSchema } from '../../../shared/rpc-contract/repo-params'
@@ -184,7 +184,8 @@ export const FolderWorkspaceUpdateArgs = z.object({
       pendingFirstAgentMessageRename: z.boolean().optional(),
       firstAgentMessageRenameError: z.string().nullable().optional(),
       lastActivityAt: z.number().finite().optional(),
-      diffComments: z.array(DiffCommentSchema).optional()
+      diffComments: z.array(DiffCommentSchema).optional(),
+      diffCommentChanges: DiffCommentChangesSchema.optional()
     })
     .superRefine(assertFolderWorkspaceLinkedSourceContextMatch)
 })

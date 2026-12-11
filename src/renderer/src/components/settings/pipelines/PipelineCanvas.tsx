@@ -262,7 +262,7 @@ export function PipelineCanvas({
               fontSize="11"
               fill="var(--foreground)"
             >
-              Brief
+              {translate('auto.components.settings.pipelines.PipelineCanvas.1ad3d25465', 'Brief')}
             </text>
           </g>
 
@@ -307,7 +307,7 @@ export function PipelineCanvas({
               fontSize="11"
               fill="var(--foreground)"
             >
-              Done
+              {translate('auto.components.settings.pipelines.PipelineCanvas.21673afc3e', 'Done')}
             </text>
           </g>
         </g>

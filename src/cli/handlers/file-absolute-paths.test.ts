@@ -50,6 +50,14 @@ describe('absolute file CLI paths', () => {
     vi.unstubAllEnvs()
   })
 
+  function expectOutsideWorktreeError(): void {
+    expect(process.exitCode).toBe(2)
+    expect(console.error).toHaveBeenCalledWith(
+      'The file is outside the selected worktree. Pass --worktree <selector> for the workspace that contains it.'
+    )
+    expect(callMock.mock.calls.map(([method]) => method)).not.toContain('files.open')
+  }
+
   it('reproduces the issue positional command without invalid_relative_path', async () => {
     const issuePath = '/root/quirky/workspaces/xxx/xxx/xxx.ts'
     callMock.mockImplementation(async (method: string, params: { relativePath?: string }) => {
@@ -144,22 +152,22 @@ describe('absolute file CLI paths', () => {
 
     // Why: backslash is a legal Linux filename character, but reads as a separator
     // once the path is UNC — rewriting `a\b.ts` would open `a/b.ts` instead.
-    it('leaves a Linux path containing a backslash for the runtime guard', async () => {
+    it('rejects a Linux path containing a backslash rather than opening a different path', async () => {
       vi.stubEnv('WSL_DISTRO_NAME', 'Ubuntu')
       mockWorktreeShow(uncRoot)
 
       await openPath('/root/quirky/workspaces/xxx/a\\b.ts')
 
-      expectOpenedWith('/root/quirky/workspaces/xxx/a\\b.ts')
+      expectOutsideWorktreeError()
     })
 
-    it('leaves a Linux path from another distro for the runtime guard', async () => {
+    it('rejects a Linux path from another distro', async () => {
       vi.stubEnv('WSL_DISTRO_NAME', 'Debian')
       mockWorktreeShow(uncRoot)
 
       await openPath('/root/quirky/workspaces/xxx/xxx/xxx.ts')
 
-      expectOpenedWith('/root/quirky/workspaces/xxx/xxx/xxx.ts')
+      expectOutsideWorktreeError()
     })
 
     // Why: WSL_DISTRO_NAME is also set for a plain Linux CLI inside the distro, where
@@ -179,7 +187,7 @@ describe('absolute file CLI paths', () => {
 
       await openPath('/root/quirky/workspaces/xxx-2/xxx.ts')
 
-      expectOpenedWith('/root/quirky/workspaces/xxx-2/xxx.ts')
+      expectOutsideWorktreeError()
     })
 
     // Why: Windows folds the distro segment, so only its case may differ from the root.
@@ -192,13 +200,13 @@ describe('absolute file CLI paths', () => {
       expectOpenedWith('xxx/xxx.ts')
     })
 
-    it('leaves a Linux path whose own case does not match the root', async () => {
+    it('rejects a Linux path whose own case does not match the root', async () => {
       vi.stubEnv('WSL_DISTRO_NAME', 'Ubuntu')
       mockWorktreeShow(uncRoot)
 
       await openPath('/root/quirky/Workspaces/xxx/xxx.ts')
 
-      expectOpenedWith('/root/quirky/Workspaces/xxx/xxx.ts')
+      expectOutsideWorktreeError()
     })
 
     it('leaves a Windows drive-letter workspace alone while WSL_DISTRO_NAME is set', async () => {
@@ -228,7 +236,7 @@ describe('absolute file CLI paths', () => {
 
       await openPath('/root/quirky/workspaces/xxx/xxx/xxx.ts')
 
-      expectOpenedWith('/root/quirky/workspaces/xxx/xxx/xxx.ts')
+      expectOutsideWorktreeError()
     })
 
     it('rejects the UNC worktree root itself typed as a Linux path', async () => {
@@ -295,26 +303,17 @@ describe('absolute file CLI paths', () => {
     })
   })
 
-  it('leaves outside-worktree absolute paths for the runtime guard', async () => {
-    const absolutePath = '/tmp/elsewhere/App.tsx'
+  it('names --worktree for an absolute path outside the inferred worktree', async () => {
     queueFixtures(
       callMock,
-      okFixture('req_show', { worktree: buildWorktree('/tmp/repo', 'feature') }),
-      okFixture('req_open', {
-        worktree: 'wt-1',
-        relativePath: absolutePath,
-        kind: 'text',
-        opened: true
-      })
+      worktreeListFixture([buildWorktree('/tmp/repo', 'feature')]),
+      okFixture('req_show', { worktree: buildWorktree('/tmp/repo', 'feature') })
     )
 
-    await main(['file', 'open', '--path', absolutePath, '--worktree', 'id:wt-1'], '/tmp')
+    await main(['file', 'open', '/tmp/elsewhere/App.tsx', '--focus'], '/tmp/repo')
 
-    expect(callMock).toHaveBeenNthCalledWith(2, 'files.open', {
-      worktree: 'id:wt-1',
-      relativePath: absolutePath,
-      navigation: 'caller'
-    })
+    expectOutsideWorktreeError()
+    expect(callMock).toHaveBeenCalledTimes(2)
   })
 
   it('rejects the worktree root as a file-open target', async () => {

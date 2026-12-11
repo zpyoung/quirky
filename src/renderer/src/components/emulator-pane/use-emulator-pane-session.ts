@@ -232,11 +232,7 @@ export function useEmulatorPaneSession({
         // Why: setup failures otherwise trigger the mount auto-attach loop again
         // and erase the actionable error before the user can read it.
         suppressAutoAttachRef.current = true
-        const msg = emulatorPaneErrorMessage(
-          e,
-          'Could not start the emulator. Make sure Xcode (iOS) or Android Studio (Android) is set up, then try another device.'
-        )
-        setError(msg)
+        setError(emulatorPaneErrorMessage(e, 'attach'))
         if (tabId) {
           useAppStore.getState().setTabLabel(tabId, 'Mobile Emulator')
         }

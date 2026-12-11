@@ -203,7 +203,12 @@ export function RepositoryPane({
       'auto.components.settings.repository.search.c86478c3d8',
       'Remove this project from Quirky.'
     ),
-    keywords: [repo.displayName, 'delete', 'project', 'repository']
+    keywords: [
+      repo.displayName,
+      translate('auto.components.settings.RepositoryPane.995824c471', 'delete'),
+      translate('auto.components.settings.RepositoryPane.213f3dd092', 'project'),
+      translate('auto.components.settings.RepositoryPane.c3aa800a8a', 'repository')
+    ]
   }
   const identityEntries = allEntries.filter((entry) => identityEntryTitles.has(entry.title))
   const sparsePresetEntries = allEntries.filter((entry) =>

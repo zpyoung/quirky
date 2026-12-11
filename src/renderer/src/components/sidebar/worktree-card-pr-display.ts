@@ -2,6 +2,7 @@ import type { HostedReviewInfo } from '../../../../shared/hosted-review'
 import type { PRInfo } from '../../../../shared/github/pull-request-types'
 import type { Worktree } from '../../../../shared/worktree/types'
 import { isGitHubPRSuppressed } from '../../../../shared/worktree/github-pr-suppression'
+import { getProviderChecksOutcome } from '../../../../shared/provider-check-summary'
 
 type LinkedReviewMetadataProvider = Exclude<HostedReviewInfo['provider'], 'unsupported'>
 
@@ -34,8 +35,20 @@ export type WorktreeCardPrDisplay =
       title: string
       state?: HostedReviewInfo['state']
       url?: string
-      status?: HostedReviewInfo['status']
+      status?: HostedReviewInfo['status'] | 'cancelled'
     }
+
+export function getCardReviewChecksStatus(
+  review: WorktreeCardPrDisplay
+): WorktreeCardPrDisplay['status'] {
+  if (review.status === 'cancelled' || !review.status) {
+    return review.status
+  }
+  return getProviderChecksOutcome(
+    'checksSummary' in review ? review.checksSummary : undefined,
+    review.status
+  )
+}
 
 type WorktreeCardPrDisplayOptions = {
   reviewHintKey?: string

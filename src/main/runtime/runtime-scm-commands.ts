@@ -3,6 +3,7 @@ import { getGitGraphPage } from '../git/git-graph'
 import { gitOptionsForWorktree, type GitRuntimeOptions } from '../git/git-runtime-options'
 import { readGitScmHead } from '../git/git-scm-head'
 import { runGitGraphCommitAction, switchGitScmBranch } from '../git/guarded-scm-mutations'
+import { readGitPausedOperation } from '../git/source-control/git-paused-operation'
 import { gitExecFileAsync } from '../git/runner'
 import type { LocalGitProvider } from '../providers/local-git-provider'
 import { assertGitDiffWithinTransportBudget } from '../../shared/git-diff-transport-budget'
@@ -12,7 +13,7 @@ export async function runRuntimeScmOperation(
   cwd: string,
   provider: LocalGitProvider,
   command: Exclude<GitScmOperation, { kind: 'repositories' }>,
-  options: GitRuntimeOptions,
+  options: GitRuntimeOptions & { assertCheckoutIdle?: () => Promise<void> },
   maxContentBytes?: number
 ): Promise<GitScmReply> {
   const exec = gitOptionsForWorktree(cwd, { ...options, admissionTier: 'interactive' })
@@ -61,6 +62,8 @@ export async function runRuntimeScmOperation(
     }
     case 'status':
       return { kind: 'status', status: await provider.getStatus(cwd, { includeLineStats: false }) }
+    case 'paused-operation':
+      return { kind: 'paused-operation', operation: await readGitPausedOperation(cwd, options) }
     case 'file-diff':
     case 'commit-diff': {
       const filePath = normalize(command.filePath)

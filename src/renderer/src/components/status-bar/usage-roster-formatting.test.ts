@@ -35,13 +35,13 @@ describe('usageTextColorClass', () => {
     expect(usageTextColorClass(59)).toBe('text-foreground')
   })
 
-  it('turns amber in the 60–79% caution band', () => {
-    expect(usageTextColorClass(60)).toBe('text-yellow-500')
-    expect(usageTextColorClass(79)).toBe('text-yellow-500')
+  it('uses the warning tone in the 60–79% caution band', () => {
+    expect(usageTextColorClass(60)).toBe('text-status-warning-foreground')
+    expect(usageTextColorClass(79)).toBe('text-status-warning-foreground')
   })
 
-  it('turns red at the 80% critical line and above', () => {
-    expect(usageTextColorClass(80)).toBe('text-red-500')
-    expect(usageTextColorClass(100)).toBe('text-red-500')
+  it('uses the destructive tone at the 80% critical line and above', () => {
+    expect(usageTextColorClass(80)).toBe('text-destructive')
+    expect(usageTextColorClass(100)).toBe('text-destructive')
   })
 })

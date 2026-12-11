@@ -76,8 +76,8 @@ export function renderDaemonUnreachableBanner({
   daemonActions: DaemonActionsApi
 }): React.JSX.Element {
   return (
-    <div className="flex items-start gap-2 border-b border-border bg-yellow-500/10 px-3 py-2 text-[11px] text-foreground">
-      <AlertTriangle className="mt-0.5 size-3 shrink-0 text-yellow-500" />
+    <div className="flex items-start gap-2 border-b border-border bg-status-warning-background px-3 py-2 text-[11px] text-foreground">
+      <AlertTriangle className="mt-0.5 size-3 shrink-0 text-status-warning-foreground" />
       <div className="flex-1">
         <div className="font-medium">
           {translate(
@@ -112,7 +112,7 @@ export function renderSessionsOnlyErrorBanner(): React.JSX.Element {
       className="flex items-center gap-2 border-b border-border bg-muted/40 px-3 py-1.5 text-[11px] text-muted-foreground"
       role="status"
     >
-      <AlertTriangle className="size-3 shrink-0 text-yellow-500" />
+      <AlertTriangle className="size-3 shrink-0 text-status-warning-foreground" />
       <span>
         {translate(
           'auto.components.status.bar.ResourceUsageStatusSegment.e7cf14ec78',
@@ -202,7 +202,7 @@ export function renderResourceUsageSummary({
         )}
       </div>
       {orphanCount > 0 && (
-        <span className="shrink-0 text-yellow-500" aria-live="polite">
+        <span className="shrink-0 text-status-warning-foreground" aria-live="polite">
           {orphanCount === 1
             ? translate(
                 'auto.components.status.bar.ResourceUsageStatusSegment.30ff2c3c31',

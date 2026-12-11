@@ -3,6 +3,7 @@
  * quirkyd so both hosts dispatch through the same headless path.
  */
 import type { AutomationUsageClient } from '../usage/usage-service-protocol'
+import { agentHookServer } from '../agent-hooks/server'
 import type { Store } from '../persistence'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { AutomationService } from './service'
@@ -21,6 +22,7 @@ import {
 import { closeEarlierHookReviewRunTerminals } from './hook-review-blocked-run-terminals'
 import { automationSystemSettled } from './automation-wake-settle'
 import { runPaneKeepsRunPty } from './run-terminal-workspace-session'
+import { createAutomationInterruptionHistory } from './automation-run-agent-evidence'
 
 const MAX_REMEMBERED_LAUNCHES = 256
 
@@ -36,8 +38,10 @@ export function createRuntimeAutomationService(input: {
   const { store, runtime, claudeUsage, codexUsage } = input
   // The handle each headless launch returned, so its watcher never depends on a pane-key lookup.
   const launchedHandles = new Map<string, string>()
+  const interruptions = createAutomationInterruptionHistory()
   const observer = createRuntimeAutomationRunTerminalObserver(runtime, {
     getAgentStatusRowsForPane: (paneKey) => runtime.getAgentStatusRowsForPane(paneKey),
+    interruptedTurnAt: interruptions.interruptedTurnAt,
     agentCommandsForRun: (run) =>
       automationAgentCommands(
         store.listAutomations().find((entry) => entry.id === run.automationId)?.agentId
@@ -48,6 +52,19 @@ export function createRuntimeAutomationService(input: {
     codexUsage,
     terminalObserver: {
       ...observer,
+      subscribeToRunEvidence: () =>
+        agentHookServer.subscribeEnrichedStatus((row) => {
+          // A pane can clear its row on returning to the shell before tui-idle is read.
+          if (row.payload.interrupted && !row.structuredHost) {
+            interruptions.record(row.paneKey, {
+              state: row.payload.state,
+              stateStartedAt: row.stateStartedAt,
+              interrupted: row.payload.interrupted,
+              sessionBoundary: row.payload.sessionBoundary,
+              providerSessionOnly: row.providerSessionOnly
+            })
+          }
+        }),
       // This host's own launch handle first: it names the run's terminal without a lookup.
       resolveRunTerminal: (run) =>
         run.sessionKind === 'chat'
@@ -56,6 +73,7 @@ export function createRuntimeAutomationService(input: {
             observer.resolveRunTerminal(run)),
       observeCompletion: async (handle, options) => {
         if (options.run?.sessionKind === 'chat') {
+          await runtime.ensureStructuredAgentSessionHost()
           return observeAutomationChatTurn(handle, options.run.chatMessageId, options.signal)
         }
         const observation = await observer.observeCompletion(handle, options)

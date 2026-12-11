@@ -49,7 +49,7 @@ export function useTabGroupItemProjections({
     () => worktreeState.unifiedTabs.filter((item) => item.groupId === groupId),
     [groupId, worktreeState.unifiedTabs]
   )
-  const activeItemId = group?.activeTabId ?? null
+  const activeTabId = group?.activeTabId ?? null
   const workstreamSessionIds = useAppStore(selectWorkstreamSessionIds)
   // Why: shell identity lives on the terminal tab (not the unified tab) so icons survive default-shell changes.
   const terminalTabById = useMemo(
@@ -73,10 +73,10 @@ export function useTabGroupItemProjections({
       resolveVisibleActiveTab({
         tabOrder: group?.tabOrder ?? [],
         tabById: groupTabById,
-        activeTabId: activeItemId,
+        activeTabId,
         workstreamSessionIds
       }),
-    [activeItemId, group, groupTabById, workstreamSessionIds]
+    [activeTabId, group, groupTabById, workstreamSessionIds]
   )
 
   const terminalTabs = useMemo<TerminalTabItem[]>(

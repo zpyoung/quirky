@@ -13,13 +13,14 @@ import {
 import { retryStructuredAgentSessionLaunch } from './structured-agent-session-launch'
 import { newAgentLaunchRequestId } from './agent-launch-request-id'
 import { trackStructuredLaunchPromptOutcome } from './structured-agent-session-launch-prompt-outcome'
+import type { StructuredAgentSessionSendInput } from '@/components/native-chat/structured-agent-session-send-slot'
 
 /** Null when the chat's start has not failed, or its restart could not begin. */
 export function relaunchFailedStructuredAgentSessionWithMessage(
   worktreeId: string,
   sessionId: string,
   text: string,
-  options: { callerKeepsText?: true } = {}
+  options: Pick<StructuredAgentSessionSendInput, 'callerKeepsText' | 'onAdmitted'> = {}
 ): Promise<StructuredPromptDeliveryResult> | null {
   if (
     getStructuredAgentSessionLaunchLifecycle(worktreeId, sessionId) !== 'failed' ||

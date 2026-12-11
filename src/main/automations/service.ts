@@ -45,6 +45,7 @@ import type {
 } from '../../shared/runtime-client-events'
 import { offerAvatarAutomationRun } from '../avatar/avatar-started-work'
 import { recordAutomationRunEnd } from '../needs-you/sources/automation-run'
+const SSH_SCHEDULER_FENCED = 'This automation’s SSH host is held by its Quirky server.'
 
 const DEFAULT_TICK_MS = 60 * 1000
 
@@ -171,6 +172,9 @@ export class AutomationService {
     if (!listed) {
       throw new Error('Automation not found.')
     }
+    if (this.hasFencedSshTarget(listed)) {
+      throw new Error(SSH_SCHEDULER_FENCED)
+    }
     const automation = captureLegacyRunTarget(this.store, listed, this.allowRemoteHostScheduling)
     const target = this.resolveTarget(automation)
     const run = await this.runs.createRun(automation, Date.now(), 'manual')
@@ -285,7 +289,11 @@ export class AutomationService {
         if (this.stopped || generation !== this.dispatchGeneration) {
           break
         }
-        if (!automation.enabled || automation.nextRunAt > now) {
+        if (
+          !automation.enabled ||
+          automation.nextRunAt > now ||
+          this.hasFencedSshTarget(automation)
+        ) {
           continue
         }
         // Isolated per record (#16303): an unreadable schedule throws out of the
@@ -297,6 +305,7 @@ export class AutomationService {
             !(error instanceof AutomationDispatchCancelledError) &&
             !this.stopped &&
             generation === this.dispatchGeneration &&
+            !this.hasFencedSshTarget(automation) &&
             this.store.listAutomations().some((current) => current.id === automation.id)
           ) {
             await recordUnevaluableAutomation({ runs: this.runs, automation, error })
@@ -353,9 +362,19 @@ export class AutomationService {
   }
 
   private resolveTarget(automation: Automation): AutomationRunTargetResult {
+    if (this.hasFencedSshTarget(automation)) {
+      return { ok: false, error: SSH_SCHEDULER_FENCED }
+    }
     return resolveAutomationRunTarget(this.store, automation, {
       allowRemoteHostScheduling: this.allowRemoteHostScheduling
     })
+  }
+
+  private hasFencedSshTarget(automation: Automation): boolean {
+    return (
+      automation.executionTargetType === 'ssh' &&
+      this.store.getSshTarget(automation.executionTargetId)?.quirkydFence !== undefined
+    )
   }
 
   private canDispatchToRenderer(): boolean {

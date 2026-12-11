@@ -9,10 +9,12 @@ import { MarkdownTextContext, type MarkdownTextSetup } from './mobile-markdown-t
 import { useMobileMarkdownTree } from './use-mobile-markdown-tree'
 import type { NativeChatVisualDirective } from '../../../src/shared/native-chat-visual-directive'
 import type { MobileMarkdownClaimRender } from './mobile-markdown-inline'
+import type { GitHubAttachmentImageUrls } from '../../../src/shared/github/attachment-images'
 
 type Props = {
   content?: string
   fallback?: string
+  attachmentImageUrls?: GitHubAttachmentImageUrls
   /** Enables iOS range selection for native-chat transcript prose. */
   rangeSelectable?: boolean
   /** Forward long presses from interactive Android transcript spans to the message. */
@@ -42,6 +44,7 @@ type Props = {
 function MobileMarkdownContent({
   content,
   fallback = '',
+  attachmentImageUrls,
   rangeSelectable = false,
   textScale = 1,
   onOpenFile,
@@ -79,6 +82,7 @@ function MobileMarkdownContent({
     directives,
     renderVisual,
     renderImage,
+    attachmentImageUrls,
     ...(renderClaim ? { renderClaim } : {}),
     mermaidOccurrences: new Map()
   }

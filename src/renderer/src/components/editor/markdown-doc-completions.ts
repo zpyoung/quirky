@@ -23,8 +23,8 @@ type CompletionEntry = {
   document: MarkdownDocument
   name: string
   relativePath: string
-  composedName: string
-  composedRelativePath: string
+  composedName?: string
+  composedRelativePath?: string
 }
 
 // Why: completion filtering runs per keystroke over up to 20k documents, so the normalized keys and
@@ -38,12 +38,15 @@ function getCompletionEntries(documents: readonly MarkdownDocument[]): Completio
       .map((document) => {
         const name = normalizeCompletionText(document.name)
         const relativePath = normalizeCompletionText(document.relativePath)
+        const composedName = composeQuickOpenText(name)
+        const composedRelativePath = composeQuickOpenText(relativePath)
         return {
           document,
           name,
           relativePath,
-          composedName: composeQuickOpenText(name),
-          composedRelativePath: composeQuickOpenText(relativePath)
+          composedName: composedName === name ? undefined : composedName,
+          composedRelativePath:
+            composedRelativePath === relativePath ? undefined : composedRelativePath
         }
       })
       .sort((a, b) => a.document.relativePath.localeCompare(b.document.relativePath))
@@ -87,13 +90,18 @@ export function getMarkdownDocCompletionDocuments(
   // Why: macOS lists names as stored, often decomposed (NFD), while typed text is usually composed
   // (NFC). Compare as stored first so every earlier match stays, then compare both sides composed.
   const composedPartial = composeQuickOpenText(normalizedPartial)
+  const matchComposedQuery = normalizedPartial !== composedPartial
   const matches: MarkdownDocument[] = []
   for (const entry of getCompletionEntries(documents)) {
     if (
       entry.name.startsWith(normalizedPartial) ||
       entry.relativePath.startsWith(normalizedPartial) ||
-      entry.composedName.startsWith(composedPartial) ||
-      entry.composedRelativePath.startsWith(composedPartial)
+      (entry.composedName ?? (matchComposedQuery ? entry.name : undefined))?.startsWith(
+        composedPartial
+      ) ||
+      (
+        entry.composedRelativePath ?? (matchComposedQuery ? entry.relativePath : undefined)
+      )?.startsWith(composedPartial)
     ) {
       matches.push(entry.document)
     }

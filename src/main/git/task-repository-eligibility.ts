@@ -11,6 +11,7 @@ import {
 } from '../github/github-remote-identity-parsing'
 import { resolveSshConfigHostname } from '../github/github-ssh-host-alias-resolution'
 import { parseGitLabProjectRef } from '../gitlab/project-ref-parser'
+import { getGlabKnownHosts, getGlabPartialHosts } from '../gitlab/gitlab-known-host-probe'
 import { REMOTE_URL_PROBE_TIMEOUT_MS } from './remote-url-probe'
 import { gitExecFileAsync } from './runner'
 import type { RemoteRefLocalGitOptions } from './remote-ref-probe-cache'
@@ -64,7 +65,22 @@ export async function isTaskRepositoryIneligible(
       return false
     }
     if (provider === 'github') {
-      const otherRemotes = remotes.filter(({ url }) => !parseGitLabProjectRef(url))
+      if (
+        remotes.some(({ url }) => {
+          const identity = parseGitHubRemoteIdentity(url)
+          return identity?.host && isDefaultGitHubHost(identity.host)
+        })
+      ) {
+        return false
+      }
+      const defaultOther = remotes.filter(({ url }) => !parseGitLabProjectRef(url))
+      const knownHosts =
+        defaultOther.length > 0 ? await getGlabKnownHosts(null, localGitOptions) : []
+      const partialHosts = getGlabPartialHosts(null, localGitOptions)
+      const otherRemotes = defaultOther.filter(
+        ({ url }) =>
+          !parseGitLabProjectRef(url, knownHosts) && !parseGitLabProjectRef(url, partialHosts)
+      )
       if (otherRemotes.length === remotes.length) {
         return false
       }

@@ -8,6 +8,7 @@ import {
   SERVE_SUPERVISOR_APP_ROOT_ENV
 } from './serve-supervisor-relocation'
 import { RuntimeClientError } from './types'
+import { PACKAGED_MAC_APP_EXECUTABLE_ENV } from './mac-packaged-cli'
 
 /** Which Quirky app `quirky` runs, from where, and with what environment. */
 
@@ -48,6 +49,10 @@ export function resolveForegroundQuirkyExecutable(): string {
   if (typeof overrideExecutable === 'string' && overrideExecutable.trim().length > 0) {
     return overrideExecutable
   }
+  const packagedMacExecutable = process.env[PACKAGED_MAC_APP_EXECUTABLE_ENV]
+  if (packagedMacExecutable) {
+    return packagedMacExecutable
+  }
   if (process.env.ELECTRON_RUN_AS_NODE === '1') {
     return process.execPath
   }
@@ -57,6 +62,7 @@ export function resolveForegroundQuirkyExecutable(): string {
 export function stripElectronRunAsNode(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const next = { ...env }
   delete next.ELECTRON_RUN_AS_NODE
+  delete next[PACKAGED_MAC_APP_EXECUTABLE_ENV]
   // Why: the request is applied as a switch; the server's terminals must not inherit it.
   delete next[ELECTRON_NO_SANDBOX_REQUEST_ENV]
   // Why: only the relocated supervisor itself may resolve its app root this way.
