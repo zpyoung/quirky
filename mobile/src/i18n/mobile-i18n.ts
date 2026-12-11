@@ -1,11 +1,8 @@
 import type { SupportedUiLocale } from '../../../src/shared/ui-locale'
-import { mobileLanguageCatalog } from './mobile-language-catalog'
-import { getDictationTranslation } from './mobile-dictation-translations'
+import { getMobileTranslation } from './mobile-translations'
 
 export type Translate = (key: string, fallback: string, options?: Record<string, unknown>) => string
 
-const resources: Partial<Record<SupportedUiLocale, Readonly<Record<string, string>>>> =
-  mobileLanguageCatalog
 const subscribers = new Set<() => void>()
 let mobileLocale: SupportedUiLocale = 'en'
 
@@ -15,10 +12,7 @@ export function translateForMobileLocale(
   fallback: string,
   options?: Record<string, unknown>
 ): string {
-  const text =
-    resources[locale]?.[key] ??
-    (locale === 'en' ? undefined : getDictationTranslation(locale, key)) ??
-    fallback
+  const text = locale === 'en' ? fallback : (getMobileTranslation(locale, key) ?? fallback)
   if (!options) {
     return text
   }

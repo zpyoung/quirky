@@ -1,4 +1,158 @@
 {
+  "common.back": {
+    "es": "Atrás",
+    "fr": "Retour",
+    "ja": "戻る",
+    "ko": "뒤로",
+    "zh": "返回"
+  },
+  "common.settings": {
+    "es": "Ajustes",
+    "fr": "Paramètres",
+    "ja": "設定",
+    "ko": "설정",
+    "zh": "设置"
+  },
+  "home.bottomBar.newWorkspace": {
+    "es": "Nuevo espacio de trabajo",
+    "fr": "Nouvel espace de travail",
+    "ja": "新規ワークスペース",
+    "ko": "새 워크스페이스",
+    "zh": "新建工作区"
+  },
+  "home.computers.pairComputer": {
+    "es": "Emparejar un equipo",
+    "fr": "Appairer un ordinateur",
+    "ja": "コンピュータをペアリング",
+    "ko": "컴퓨터 페어링",
+    "zh": "配对电脑"
+  },
+  "home.emptyState.connectComputer": {
+    "es": "Conecta tu equipo",
+    "fr": "Connectez votre ordinateur",
+    "ja": "コンピュータを接続",
+    "ko": "컴퓨터 연결",
+    "zh": "连接你的电脑"
+  },
+  "home.sections.tasks": {
+    "es": "Tareas",
+    "fr": "Tâches",
+    "ja": "タスク",
+    "ko": "작업",
+    "zh": "任务"
+  },
+  "home.tabs.automations": {
+    "es": "Automatizaciones",
+    "fr": "Automatisations",
+    "ja": "自動化",
+    "ko": "자동화",
+    "zh": "自动化"
+  },
+  "home.tabs.feed": {
+    "es": "Actividad",
+    "fr": "Activité",
+    "ja": "フィード",
+    "ko": "피드",
+    "zh": "动态"
+  },
+  "home.tabs.usage": {
+    "es": "Uso",
+    "fr": "Utilisation",
+    "ja": "使用状況",
+    "ko": "사용량",
+    "zh": "使用情况"
+  },
+  "home.usage.pairComputer": {
+    "es": "Empareja un escritorio para ver el uso de las cuentas de agentes.",
+    "fr": "Appairez un ordinateur pour voir l'utilisation des comptes d'agent.",
+    "ja": "Agent アカウントの使用状況を表示するには、デスクトップとペアリングしてください。",
+    "ko": "에이전트 계정 사용량을 보려면 데스크톱을 페어링하세요.",
+    "zh": "请先配对一台电脑，才能查看智能体账户使用情况"
+  },
+  "settings.appearance.language.footer": {
+    "es": "Las solicitudes de permiso usan el idioma del dispositivo.",
+    "fr": "Les demandes d'autorisation utilisent la langue de l'appareil.",
+    "ja": "権限の確認にはデバイスの言語が使用されます。",
+    "ko": "권한 요청은 기기 언어로 표시됩니다.",
+    "zh": "权限提示使用设备的语言"
+  },
+  "settings.appearance.language.heading": {
+    "es": "Idioma",
+    "fr": "Langue",
+    "ja": "言語",
+    "ko": "언어",
+    "zh": "语言"
+  },
+  "settings.appearance.theme.dark": {
+    "es": "Oscuro",
+    "fr": "Sombre",
+    "ja": "ダーク",
+    "ko": "다크",
+    "zh": "深色"
+  },
+  "settings.appearance.theme.description": {
+    "es": "La opción Sistema usa el modo claro u oscuro de este dispositivo.",
+    "fr": "L'option Système utilise le thème clair ou sombre de cet appareil.",
+    "ja": "「システム」はこのデバイスのライト／ダーク設定に従います。",
+    "ko": "시스템을 선택하면 이 기기의 라이트 또는 다크 모드 설정을 따릅니다.",
+    "zh": "选择“系统”时，将跟随此设备的浅色或深色设置"
+  },
+  "settings.appearance.theme.heading": {
+    "es": "Tema",
+    "fr": "Thème",
+    "ja": "テーマ",
+    "ko": "테마",
+    "zh": "主题"
+  },
+  "settings.appearance.theme.light": {
+    "es": "Claro",
+    "fr": "Clair",
+    "ja": "ライト",
+    "ko": "라이트",
+    "zh": "浅色"
+  },
+  "settings.appearance.theme.system": {
+    "es": "Sistema",
+    "fr": "Système",
+    "ja": "システム",
+    "ko": "시스템",
+    "zh": "系统"
+  },
+  "settings.appearance.title": {
+    "es": "Apariencia",
+    "fr": "Apparence",
+    "ja": "外観",
+    "ko": "모양",
+    "zh": "外观"
+  },
+  "settings.appearance.usage.remaining": {
+    "es": "Restante",
+    "fr": "Restant",
+    "ja": "残り",
+    "ko": "남은 양",
+    "zh": "剩余"
+  },
+  "settings.appearance.usage.used": {
+    "es": "Usado",
+    "fr": "Utilisé",
+    "ja": "使用済み",
+    "ko": "사용한 양",
+    "zh": "已用"
+  },
+  "tasks.projectFields.empty": {
+    "es": "Vacío",
+    "fr": "Vide",
+    "ja": "未設定",
+    "ko": "비어 있음",
+    "zh": "空"
+  },
+  "tasks.projectFields.more": {
+    "es": "+{{count}} más",
+    "fr": "+{{count}} de plus",
+    "ja": "ほか{{count}}件",
+    "ko": "외 {{count}}개",
+    "zh": "另有 {{count}} 项"
+  },
   "dictation.announce.cancelled": {
     "es": "Dictado cancelado.",
     "fr": "Dictée annulée.",

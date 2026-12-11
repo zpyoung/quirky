@@ -24,7 +24,7 @@ import {
 } from './mobile-web-app-route-manifest.mjs'
 import { MOBILE_WEB_PAGE_ROUTES } from './mobile-web-page-routes.mjs'
 import { mobileWebAppBundleMaxChunks } from './mobile-web-app-chunk-budget.mjs'
-import { compactDictationCatalogPlugin } from './mobile-web-dictation-catalog.mjs'
+import { compactMobileCatalogPlugin } from './mobile-web-language-catalog.mjs'
 
 const projectDir = fileURLToPath(new URL('../..', import.meta.url))
 const mobileDir = join(projectDir, 'mobile')
@@ -376,7 +376,7 @@ export function mobileWebAppBuildOptions(routes) {
       lucideBarrelPlugin,
       hairlineDevicePixelPlugin,
       compactMathMlPlugin,
-      compactDictationCatalogPlugin
+      compactMobileCatalogPlugin
     ],
     resolveExtensions: [
       '.web.tsx',
