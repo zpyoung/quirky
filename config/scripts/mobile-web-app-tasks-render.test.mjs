@@ -3,6 +3,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { chromium } from 'playwright-core'
+import {
+  DESKTOP_PROTOCOL_VERSION,
+  MIN_COMPATIBLE_MOBILE_VERSION
+} from '../../src/shared/protocol-version'
 import { buildMobileWebAppBundle } from './build-mobile-web-app-bundle.mjs'
 import { mobileWebAppDependenciesPresent } from './mobile-web-app-bundle-dependencies.mjs'
 import {
@@ -239,7 +243,11 @@ describeRender('the tasks route in a real browser', () => {
       shellPageRoutes: PAGE_ROUTE_PATTERNS,
       streams: ['runtime.clientEvents.subscribe'],
       replies: {
-        'status.get': { capabilities: ['mobile.issues.v1'] },
+        'status.get': {
+          protocolVersion: DESKTOP_PROTOCOL_VERSION,
+          minCompatibleMobileVersion: MIN_COMPATIBLE_MOBILE_VERSION,
+          capabilities: ['mobile.issues.v1']
+        },
         'project.list': { projects: [] },
         'folderWorkspace.list': { folderWorkspaces: [{ id: 'notes', name: 'Notes' }] },
         'issues.list': { issues: [existing] },
@@ -274,6 +282,13 @@ describeRender('the tasks route in a real browser', () => {
       await page.getByRole('textbox', { name: 'Issue title' }).fill('Gather launch notes')
       await page.getByRole('button', { name: 'Create issue' }).click()
       await page.getByRole('heading', { name: 'Gather launch notes' }).waitFor()
+      const createRequest = await page.evaluate(() =>
+        globalThis.__quirkyRenderCheckRequests.find(({ method }) => method === 'issues.create')
+      )
+      expect(createRequest?.params).toMatchObject({
+        title: 'Gather launch notes',
+        target: { project: 'folder:notes' }
+      })
       expect(opened.errors).toEqual([])
     } finally {
       await page.close()
