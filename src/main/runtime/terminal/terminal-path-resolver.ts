@@ -12,7 +12,10 @@ import { isENOENT } from '../../ipc/filesystem-path-containment'
 import type { RuntimeFileCommandHost } from '../files/file-command-host'
 import type { RuntimeTerminalArtifacts } from './artifacts/terminal-artifacts'
 
-import { SSH_OUTSIDE_WORKSPACE_UNSUPPORTED_MESSAGE } from '../../../shared/runtime-file-contracts'
+import {
+  SSH_OUTSIDE_WORKSPACE_UNSUPPORTED_MESSAGE,
+  TERMINAL_PATH_IN_PLACE_MAX_BYTES
+} from '../../../shared/runtime-file-contracts'
 
 type RuntimeTerminalPathHost = Pick<
   RuntimeFileCommandHost,
@@ -39,7 +42,8 @@ export class RuntimeTerminalPathResolver {
     terminalHandle?: string | null,
     crossWorkspace?: boolean,
     // Why: still sent by clients; any caller may open any host path, so the citing chat no longer matters.
-    _nativeChatContext?: RuntimeNativeChatFileContext | null
+    _nativeChatContext?: RuntimeNativeChatFileContext | null,
+    inPlaceOwner?: string
   ): Promise<RuntimeTerminalPathResolution> {
     // Why: an absent store fails as runtime_unavailable before target resolution.
     this.host.requireStore()
@@ -83,7 +87,7 @@ export class RuntimeTerminalPathResolver {
     // Why: clients that predate crossWorkspace reuse their own worktree id for the
     // follow-up files.open, so retargeting to a sibling workspace must be opt-in.
     const knownWorkspaceTarget =
-      crossWorkspace && relativePath === null
+      (crossWorkspace || inPlaceOwner !== undefined) && relativePath === null
         ? await this.host.resolveKnownWorkspaceFileTarget?.(absolutePath, target.executionHostId)
         : null
     const ownedWorktree = knownWorkspaceTarget?.worktree ?? worktree
@@ -94,6 +98,28 @@ export class RuntimeTerminalPathResolver {
     const ownedRelativePath = knownWorkspaceTarget?.relativePath ?? relativePath
 
     try {
+      if (inPlaceOwner !== undefined) {
+        // A scoped request cannot fall through to an unrestricted grant if its owner disappeared.
+        if (
+          !clientId ||
+          route.kind !== 'local' ||
+          !knownWorkspaceTarget ||
+          ownedRoute.kind !== 'local' ||
+          knownWorkspaceTarget.executionHostId !== target.executionHostId ||
+          ownedWorktree.id !== inPlaceOwner ||
+          ownedWorktree.id === worktree.id ||
+          !ownedRelativePath ||
+          !isSafeMobileRelativePath(ownedRelativePath)
+        ) {
+          return empty
+        }
+        return await this.artifacts.resolveAbsoluteFileGrant({
+          worktreeId: worktree.id,
+          absolutePath,
+          clientId,
+          inPlace: { maxBytes: TERMINAL_PATH_IN_PLACE_MAX_BYTES }
+        })
+      }
       if (
         ownedRelativePath !== null &&
         (ownedRelativePath === '' || isSafeMobileRelativePath(ownedRelativePath))

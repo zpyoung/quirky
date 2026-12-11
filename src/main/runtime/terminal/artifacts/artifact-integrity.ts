@@ -38,15 +38,16 @@ export type LocalTerminalArtifactFingerprint = Pick<
 /** Pin all returnable bytes, with block digests for pages that need only part of the file. */
 export async function localTerminalArtifactContentIntegrity(
   handle: FileHandle,
-  size: number
+  size: number,
+  maxBytes?: number
 ): Promise<LocalTerminalArtifactFingerprint> {
-  if (size > LOCAL_PREVIEWABLE_BINARY_MAX_BYTES) {
+  if (size > (maxBytes ?? LOCAL_PREVIEWABLE_BINARY_MAX_BYTES)) {
     return { contentDigest: null, byteLength: size }
   }
   // Why: hover probes mint grants for any path, so read only the file; procfs reports size 0 for real content.
   const buffer = await readFileHandleBufferBounded(
     handle,
-    size === 0 ? LOCAL_PREVIEWABLE_BINARY_MAX_BYTES + 1 : size + 1
+    size === 0 && maxBytes === undefined ? LOCAL_PREVIEWABLE_BINARY_MAX_BYTES + 1 : size + 1
   )
   const fingerprint: LocalTerminalArtifactFingerprint = {
     contentDigest: terminalArtifactContentDigest(buffer),

@@ -178,12 +178,15 @@ export function useEditorPanelFileContentLoader({
                 readGrantPairing = captureRuntimeEnvironmentRequestRevision(
                   readTarget.environmentId
                 )
-                const grant = await tryGrantInPlaceTerminalFile({
-                  target: readTarget,
-                  worktreeId,
-                  absolutePath: filePath,
-                  expectedEnvironmentPairingRevision: readGrantPairing
-                })
+                const grant = await tryGrantInPlaceTerminalFile(
+                  {
+                    target: readTarget,
+                    worktreeId,
+                    absolutePath: filePath,
+                    expectedEnvironmentPairingRevision: readGrantPairing
+                  },
+                  route.worktreeId
+                )
                 if (grant?.absolutePath === filePath) {
                   readGrantId = grant.grantId
                   useAppStore.getState().setTerminalArtifactGrant(id, readGrantId)

@@ -452,6 +452,15 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
+      - name: Upload paired terminal file link screenshot
+        if: always() && contains(inputs.test_files, 'tests/e2e/paired-terminal-file-link-placement.spec.ts')
+        uses: actions/upload-artifact@v7
+        with:
+          name: paired-terminal-file-link${{ inputs.artifact_suffix }}
+          path: test-results/**/paired-terminal-file-link.png
+          retention-days: 14
+          if-no-files-found: error
+
       - name: Upload appearance screenshots
         if: always()
         uses: actions/upload-artifact@v7

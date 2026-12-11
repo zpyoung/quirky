@@ -1,4 +1,4 @@
-import { constants } from 'node:fs/promises'
+import { constants, realpath } from 'node:fs/promises'
 import { RuntimeTerminalFileGrants, type RuntimeTerminalFileGrantHost } from './file-grants'
 import type {
   RuntimeFilePreviewResult,
@@ -33,12 +33,38 @@ export class RuntimeTerminalArtifacts {
     worktreeId: string
     absolutePath: string
     clientId?: string
+    inPlace?: { maxBytes: number }
   }): Promise<RuntimeTerminalPathResolution> {
-    // Why: the grant binds the canonical path so later reads cannot be redirected through a symlink.
-    const canonicalPath = await canonicalPathForArtifactComparison(args.absolutePath)
-    const { stats, byteLength, binary, ...integrity } =
-      await statLocalTerminalArtifact(canonicalPath)
+    const { absolutePath, worktreeId, inPlace } = args
+    const unsupported = (): RuntimeTerminalPathResolution => ({
+      worktree: worktreeId,
+      absolutePath,
+      relativePath: null,
+      exists: true,
+      isDirectory: false,
+      openTarget: { kind: 'unsupported', reason: 'in_place_file_not_supported' }
+    })
+    // Unlike a legacy absolute grant, a scoped grant cannot inherit a symlink's destination.
+    const canonicalPath = inPlace
+      ? await realpath(absolutePath)
+      : await canonicalPathForArtifactComparison(absolutePath)
+    if (inPlace && (canonicalPath !== absolutePath || isMobileBinaryPath(canonicalPath))) {
+      return unsupported()
+    }
+    const { stats, byteLength, binary, ...integrity } = await statLocalTerminalArtifact(
+      canonicalPath,
+      inPlace?.maxBytes
+    )
     const isDirectory = stats.isDirectory()
+    if (
+      inPlace &&
+      (isDirectory ||
+        binary !== false ||
+        byteLength !== stats.size ||
+        byteLength > inPlace.maxBytes)
+    ) {
+      return unsupported()
+    }
     const grant = isDirectory
       ? null
       : this.grants.createTerminalFileGrant({

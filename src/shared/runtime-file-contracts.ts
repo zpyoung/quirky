@@ -82,6 +82,9 @@ export const TERMINAL_PATH_ABSOLUTE_FILES_RUNTIME_CAPABILITY =
 
 export const TERMINAL_PATH_IN_PLACE_FILES_RUNTIME_CAPABILITY =
   'files.resolve-terminal-path.in-place-files.v1' as const
+export const TERMINAL_PATH_SCOPED_IN_PLACE_RUNTIME_CAPABILITY =
+  'files.resolve-terminal-path.scoped-in-place.v1' as const
+export const TERMINAL_PATH_IN_PLACE_MAX_BYTES = 256 * 1024
 export const SSH_OUTSIDE_WORKSPACE_UNSUPPORTED_MESSAGE =
   "Files outside an SSH workspace can't be opened from another device yet."
 

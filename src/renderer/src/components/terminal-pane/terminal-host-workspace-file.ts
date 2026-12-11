@@ -7,7 +7,8 @@ import { statRuntimePath } from '@/runtime/runtime-file-metadata-client'
 import { isRemoteRuntimeFileOperation } from '@/runtime/runtime-file-routing'
 import { userNamedFileAccess } from '@/lib/local-file-access'
 import { isPairedWebClientWindow } from '@/lib/desktop-window-chrome'
-import { runtimeEnvironmentSupportsCapability } from '@/runtime/runtime-rpc-client'
+import { callRuntimeRpc, runtimeEnvironmentSupportsCapability } from '@/runtime/runtime-rpc-client'
+import type { RuntimeStatus } from '../../../../shared/runtime-types'
 import { toRuntimeWorktreeSelector } from '@/runtime/runtime-worktree-selector'
 import { toRuntimeExecutionHostId, type ExecutionHostId } from '../../../../shared/execution-host'
 import {
@@ -19,7 +20,7 @@ import {
   hostSavesGrantedFiles,
   tryGrantInPlaceTerminalFile
 } from '@/runtime/runtime-terminal-artifact-grant'
-import { captureRuntimeEnvironmentRequestRevision } from '@/runtime/runtime-environment-revision'
+import { captureHostIdentityFence, isHostIdentityFenceCurrent } from '@/store/host-catalog-fencing'
 
 export type HostWorkspaceFile = {
   kind: 'host'
@@ -129,11 +130,23 @@ export async function resolveHostWorkspaceFile(
   ) {
     return null
   }
-  const expectedEnvironmentPairingRevision = preferInPlaceText
-    ? captureRuntimeEnvironmentRequestRevision(environmentId)
-    : undefined
+  const hostRoute = hostRouteForAuthority({
+    endpoint: { kind: 'environment', environmentId },
+    at: 'local'
+  })
+  const clickFence = preferInPlaceText ? captureHostIdentityFence(hostRoute) : null
+  const status =
+    clickFence?.pairingRevision !== undefined
+      ? await callRuntimeRpc<RuntimeStatus>(hostRoute.target, 'status.get', undefined, {
+          timeoutMs: 15_000,
+          expectedEnvironmentPairingRevision: clickFence.pairingRevision
+        })
+      : undefined
+  if (clickFence && !isHostIdentityFenceCurrent(clickFence)) {
+    throw new HostFileRefusal(`The host changed before opening ${absolutePath}`)
+  }
   const resolved = await callHostRoute<RuntimeTerminalPathResolution>(
-    hostRouteForAuthority({ endpoint: { kind: 'environment', environmentId }, at: 'local' }),
+    hostRoute,
     'files.resolveTerminalPath',
     {
       worktree: toRuntimeWorktreeSelector(context.worktreeId),
@@ -142,7 +155,7 @@ export async function resolveHostWorkspaceFile(
       // Why: older hosts grant a file outside their workspaces only to the terminal that printed it.
       ...(terminalHandle ? { terminal: terminalHandle } : {})
     },
-    { timeoutMs: 15_000 }
+    { timeoutMs: 15_000, expectedEnvironmentRuntimeId: status?.runtimeId || undefined }
   )
   const relativePath = resolved.relativePath
   if (relativePath === null || !resolved.absolutePath) {
@@ -172,25 +185,33 @@ export async function resolveHostWorkspaceFile(
   if (!resolved.exists) {
     throw new HostFileRefusal(`File not found on its host: ${absolutePath}`)
   }
-  if (
-    preferInPlaceText &&
-    !resolved.isDirectory &&
-    resolved.worktree !== context.worktreeId &&
-    resolved.openTarget?.kind === 'worktree-file' &&
-    resolved.openTarget.provider === 'local'
-  ) {
-    const grant = await tryGrantInPlaceTerminalFile(
-      {
-        target: { kind: 'environment', environmentId },
-        worktreeId: context.worktreeId,
-        absolutePath: resolved.absolutePath,
-        expectedEnvironmentPairingRevision
-      },
-      resolved
-    )
-    if (grant) {
-      return { kind: 'grant', isDirectory: false, ...grant }
+  if (clickFence && !resolved.isDirectory && resolved.worktree !== context.worktreeId) {
+    const owner = resolved.openTarget
+    if (
+      status?.runtimeId &&
+      clickFence.pairingRevision !== undefined &&
+      isHostIdentityFenceCurrent(clickFence) &&
+      owner?.kind === 'worktree-file' &&
+      owner.provider === 'local' &&
+      owner.absolutePath === resolved.absolutePath &&
+      owner.relativePath === relativePath &&
+      workspaceRootOf(owner.absolutePath, owner.relativePath)
+    ) {
+      const grant = await tryGrantInPlaceTerminalFile(
+        {
+          target: { kind: 'environment', environmentId },
+          worktreeId: context.worktreeId,
+          absolutePath: owner.absolutePath,
+          expectedEnvironmentPairingRevision: clickFence.pairingRevision
+        },
+        resolved.worktree,
+        status
+      )
+      if (grant && isHostIdentityFenceCurrent(clickFence)) {
+        return { kind: 'grant', isDirectory: false, ...grant }
+      }
     }
+    throw new HostFileRefusal(`Cannot open ${absolutePath} in the clicked workspace on its host`)
   }
   const worktreePath = workspaceRootOf(resolved.absolutePath, relativePath)
   if (worktreePath === null) {

@@ -38,6 +38,7 @@ export const ResolveTerminalPath = WorktreeSelector.extend({
     .unknown()
     .transform((v) => v === true)
     .optional(),
+  inPlaceOwner: z.string().min(1).optional(),
   nativeChatContext: z
     .object({
       tabId: z.string().min(1),

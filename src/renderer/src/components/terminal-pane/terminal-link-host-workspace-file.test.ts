@@ -1,4 +1,10 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { replaceRuntimeEnvironmentRevisions } from '@/runtime/runtime-environment-revision'
+import { createCompatibleRuntimeStatusResponse } from '@/runtime/runtime-compatibility-test-fixture'
+import {
+  TERMINAL_PATH_IN_PLACE_MAX_BYTES,
+  TERMINAL_PATH_SCOPED_IN_PLACE_RUNTIME_CAPABILITY
+} from '../../../../shared/runtime-file-contracts'
 import { openDetectedFilePath } from './terminal-link-handlers'
 import * as filePreview from '@/lib/file-preview'
 import { activateAndRevealWorkspace } from '@/lib/worktree-activation'
@@ -10,7 +16,14 @@ import {
 } from './terminal-link-handlers-test-harness'
 
 const doubles = createTerminalLinkTestDoubles()
-const { storeState, statMock, openFileMock, openFilePathMock, runtimeEnvironmentCallMock } = doubles
+const {
+  storeState,
+  statMock,
+  openFileMock,
+  openFilePathMock,
+  runtimeEnvironmentCallMock,
+  runtimeEnvironmentTransportCallMock
+} = doubles
 
 vi.mock('@/store', () => ({
   useAppStore: {
@@ -49,7 +62,10 @@ function hostAnswers(result: unknown): void {
 }
 
 describe('a paired-server link outside its own workspace', () => {
-  it('opens a main-repo file in the workspace the host says holds it', async () => {
+  beforeEach(() => replaceRuntimeEnvironmentRevisions([{ id: 'env-1', createdAt: 1 }]))
+  afterEach(() => replaceRuntimeEnvironmentRevisions([]))
+
+  it('does not switch workspaces when a legacy host omits the file owner', async () => {
     hostAnswers({
       worktree: 'wt-main',
       relativePath: 'src/index.ts',
@@ -69,25 +85,17 @@ describe('a paired-server link outside its own workspace', () => {
       })
     )
     expect(statMock).not.toHaveBeenCalled()
-    expect(activateAndRevealWorkspace).toHaveBeenCalledWith('wt-main', {
-      providesInitialSurface: true,
-      executionHostId: 'runtime:env-1'
-    })
-    expect(openFileMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        filePath: '/repo/src/index.ts',
-        relativePath: 'src/index.ts',
-        worktreeId: 'wt-main',
-        runtimeEnvironmentId: 'env-1'
-      }),
-      { forceContentReload: true }
-    )
+    expect(activateAndRevealWorkspace).not.toHaveBeenCalled()
+    expect(openFileMock).not.toHaveBeenCalled()
   })
 
   it.each([
-    { byteLength: 128, binary: false, inPlace: true },
+    { byteLength: 0, binary: false, inPlace: true },
+    { byteLength: TERMINAL_PATH_IN_PLACE_MAX_BYTES, binary: false, inPlace: true },
     { byteLength: 128, binary: true, inPlace: false },
-    { byteLength: 256 * 1024 + 1, binary: false, inPlace: false }
+    { byteLength: 128, binary: undefined, inPlace: false },
+    { byteLength: undefined, binary: false, inPlace: false },
+    { byteLength: TERMINAL_PATH_IN_PLACE_MAX_BYTES + 1, binary: false, inPlace: false }
   ])(
     'routes a sibling terminal file by readable grant metadata: %j',
     async ({ byteLength, binary, inPlace }) => {
@@ -124,16 +132,30 @@ describe('a paired-server link outside its own workspace', () => {
       openDetectedFilePath(path, 3, null, featureWorktree)
       await flushDoubleRaf()
 
-      expect(activateAndRevealWorkspace).toHaveBeenCalledExactlyOnceWith(
-        inPlace ? 'wt-feat' : 'wt-main',
-        { providesInitialSurface: true, executionHostId: 'runtime:env-1' }
+      expect(runtimeEnvironmentTransportCallMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          expectedEnvironmentPairingRevision: 1,
+          expectedEnvironmentRuntimeId: 'remote-runtime',
+          params: { worktree: 'id:wt-feat', pathText: path, inPlaceOwner: 'wt-main' }
+        })
       )
-      expect(openFileMock).toHaveBeenCalledWith(
-        expect.objectContaining(
-          inPlace
-            ? { worktreeId: 'wt-feat', relativePath: path, terminalArtifactGrantId: 'grant-1' }
-            : { worktreeId: 'wt-main', relativePath: 'src/index.ts' }
-        ),
+      expect(statMock).not.toHaveBeenCalled()
+      if (!inPlace) {
+        expect(activateAndRevealWorkspace).not.toHaveBeenCalled()
+        expect(openFileMock).not.toHaveBeenCalled()
+        return
+      }
+      expect(activateAndRevealWorkspace).toHaveBeenCalledExactlyOnceWith('wt-feat', {
+        providesInitialSurface: true,
+        executionHostId: 'runtime:env-1'
+      })
+      expect(openFileMock).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          worktreeId: 'wt-feat',
+          relativePath: path,
+          runtimeEnvironmentId: 'env-1',
+          terminalArtifactGrantId: 'grant-1'
+        }),
         { forceContentReload: true }
       )
     }
@@ -186,27 +208,53 @@ describe('a paired-server link outside its own workspace', () => {
     }
   })
 
-  it("opens the host's spelling of the path so the tab stays a workspace file", async () => {
-    hostAnswers({
-      worktree: 'wt-main',
-      relativePath: 'src/index.ts',
-      absolutePath: '/repo/src/index.ts',
-      exists: true,
-      isDirectory: false
-    })
+  it.each(['old capability', 'changed pairing', 'unknown incarnation', 'invalid owner'])(
+    'does not open or ask for an unscoped grant with %s',
+    async (reason) => {
+      const path = '/repo/src/index.ts'
+      const status = createCompatibleRuntimeStatusResponse(
+        reason === 'unknown incarnation' ? '' : 'remote-runtime'
+      )
+      if (reason === 'old capability') {
+        status.result.capabilities = status.result.capabilities?.filter(
+          (capability) => capability !== TERMINAL_PATH_SCOPED_IN_PLACE_RUNTIME_CAPABILITY
+        )
+      }
+      runtimeEnvironmentTransportCallMock.mockImplementation((args: { method: string }) =>
+        args.method === 'status.get' ? status : runtimeEnvironmentCallMock(args)
+      )
+      runtimeEnvironmentCallMock.mockImplementationOnce(async () => {
+        if (reason === 'changed pairing') {
+          replaceRuntimeEnvironmentRevisions([{ id: 'env-1', createdAt: 2 }])
+        }
+        return {
+          ok: true,
+          result: {
+            worktree: 'wt-main',
+            relativePath: 'src/index.ts',
+            absolutePath: path,
+            exists: true,
+            isDirectory: false,
+            openTarget: {
+              kind: 'worktree-file',
+              provider: reason === 'invalid owner' ? 'ssh' : 'local',
+              relativePath: 'src/index.ts',
+              absolutePath: path
+            }
+          },
+          _meta: { runtimeId: 'remote-runtime' }
+        }
+      })
 
-    openDetectedFilePath('/repo/lib/../src/index.ts', null, null, featureWorktree)
-    await flushDoubleRaf()
+      openDetectedFilePath(path, null, null, featureWorktree)
+      await flushDoubleRaf()
 
-    expect(openFileMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        filePath: '/repo/src/index.ts',
-        relativePath: 'src/index.ts',
-        worktreeId: 'wt-main'
-      }),
-      { forceContentReload: true }
-    )
-  })
+      expect(runtimeEnvironmentCallMock).toHaveBeenCalledTimes(1)
+      expect(statMock).not.toHaveBeenCalled()
+      expect(activateAndRevealWorkspace).not.toHaveBeenCalled()
+      expect(openFileMock).not.toHaveBeenCalled()
+    }
+  )
 
   it('downloads a Shift-clicked host file instead of opening the same path on this computer', async () => {
     hostAnswers({

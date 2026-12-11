@@ -546,14 +546,29 @@ jobs:
             mobile/src/session/{mobile-file-tap-open,use-mobile-file-tap-handlers,use-mobile-file-tap-handlers.test}.ts
             mobile/src/terminal/{terminal-osc-link-target,terminal-osc-link-target.test,terminal-path-tap.test,terminal-webview-tap-routing.test}.ts
             mobile/src/terminal/document/{osc-link-tap,surface-tap}.ts
-            src/renderer/src/components/terminal-pane/{terminal-link-buffer-hit-testing,terminal-url-link-hit-testing}.ts
+            src/main/runtime/quirky-runtime-files-scoped-terminal-link.test.ts
+            src/main/runtime/rpc/methods/files.ts
+            src/main/runtime/terminal/terminal-path-resolver.ts
+            src/main/runtime/terminal/artifacts/{artifact-integrity,artifact-stat,terminal-artifacts}.ts
+            src/renderer/src/components/editor/useEditorPanelFileContentLoader.ts
+            src/renderer/src/components/terminal-pane/{terminal-host-workspace-file,terminal-link-host-workspace-file.test,terminal-link-buffer-hit-testing,terminal-url-link-hit-testing}.ts
             src/renderer/src/lib/terminal-links.ts
+            src/renderer/src/runtime/runtime-terminal-artifact-grant.ts
+            src/shared/{files-runtime-capabilities,runtime-file-contracts}.ts
+            src/shared/rpc-contract/files-params.ts
+            tests/e2e/paired-terminal-file-link-placement.spec.ts
             config/scripts/mobile-web-app-terminal-{probe-route,render-fixture,render.test}.mjs
           )
-          ./node_modules/.bin/oxfmt --check .github/workflows/local-checks.yml "${files[@]}"
+          ./node_modules/.bin/oxfmt --check .github/workflows/{local-checks,e2e}.yml "${files[@]}"
           node config/scripts/run-oxlint.mjs --no-ignore -- "${files[@]}"
           node config/scripts/run-oxlint.mjs --type-check-only --no-ignore -- "${files[@]}"
           pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose \
+            src/main/runtime/quirky-runtime-files-scoped-terminal-link.test.ts \
+            src/main/runtime/rpc/methods/files-unary-rpc.test.ts \
+            src/renderer/src/components/editor/useEditorPanelRemoteSiblingContentState.test.tsx \
+            src/renderer/src/components/terminal-pane/terminal-link-client-local-file.test.ts \
+            src/renderer/src/components/terminal-pane/terminal-link-host-granted-file-link.test.ts \
+            src/renderer/src/components/terminal-pane/terminal-link-host-workspace-file.test.ts \
             src/renderer/src/components/terminal-pane/terminal-url-link-click.test.ts \
             src/renderer/src/components/terminal-pane/terminal-url-link-hit-testing.test.ts \
             src/renderer/src/components/terminal-pane/terminal-link-osc-file-targets.test.ts \
@@ -572,6 +587,13 @@ jobs:
           pnpm exec playwright-core install chromium
           pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose \
             config/scripts/mobile-web-app-terminal-render.test.mjs -t 'reports exact terminal link taps'
+
+  terminal-link-actual-paired-editor:
+    if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'terminal-link-rules'
+    uses: ./.github/workflows/e2e.yml
+    with:
+      ref: ${{ github.sha }}
+      test_files: '["tests/e2e/paired-terminal-file-link-placement.spec.ts"]'
 
   terminal-mobile-atlas-clear:
     if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'terminal-mobile-atlas-clear'

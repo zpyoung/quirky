@@ -1,14 +1,19 @@
 import type { RuntimeClientTarget } from '../../../shared/runtime-client-target'
 import {
-  SSH_OUTSIDE_WORKSPACE_UNSUPPORTED_MESSAGE,
   TERMINAL_PATH_ABSOLUTE_FILES_RUNTIME_CAPABILITY,
-  TERMINAL_PATH_IN_PLACE_FILES_RUNTIME_CAPABILITY,
+  TERMINAL_PATH_IN_PLACE_MAX_BYTES,
+  TERMINAL_PATH_SCOPED_IN_PLACE_RUNTIME_CAPABILITY,
   type RuntimeTerminalPathResolution
 } from '../../../shared/runtime-file-contracts'
 import { callRuntimeRpc, runtimeEnvironmentSupportsCapability } from './runtime-rpc-client'
 import { RuntimeRpcCallError } from './runtime-rpc-result'
 import { toRuntimeWorktreeSelector } from './runtime-worktree-selector'
-import { captureRuntimeEnvironmentRequestRevision } from './runtime-environment-revision'
+import {
+  captureRuntimeEnvironmentRequestRevision,
+  getRuntimeEnvironmentRevision
+} from './runtime-environment-revision'
+import { captureHostIdentityFence, isHostIdentityFenceCurrent } from '@/store/host-catalog-fencing'
+import type { RuntimeStatus } from '../../../shared/runtime-types'
 
 // Why: the host refuses a grant whose file changed, expired, or belongs to an earlier connection.
 const RENEWABLE_GRANT_ERRORS = new Set([
@@ -52,31 +57,19 @@ export async function renewRestoredHostFileGrant(
   return renewed.grantId
 }
 
-function resolveArtifactGrantTarget(
-  args: TerminalArtifactGrantTarget,
-  crossWorkspace = false
-): Promise<RuntimeTerminalPathResolution> {
-  return callRuntimeRpc<RuntimeTerminalPathResolution>(
+/** A fresh grant for the same host path, or null when the host no longer has the file. */
+export async function renewTerminalArtifactGrant(
+  args: TerminalArtifactGrantTarget
+): Promise<RenewedTerminalArtifactGrant | null> {
+  const resolved = await callRuntimeRpc<RuntimeTerminalPathResolution>(
     args.target,
     'files.resolveTerminalPath',
-    {
-      worktree: toRuntimeWorktreeSelector(args.worktreeId),
-      // Renewals deliberately omit crossWorkspace; the host must grant the same file again.
-      pathText: args.absolutePath,
-      ...(crossWorkspace ? { crossWorkspace } : {})
-    },
+    { worktree: toRuntimeWorktreeSelector(args.worktreeId), pathText: args.absolutePath },
     {
       timeoutMs: 15_000,
       expectedEnvironmentPairingRevision: args.expectedEnvironmentPairingRevision
     }
   )
-}
-
-/** A fresh grant for the same host path, or null when the host no longer has the file. */
-export async function renewTerminalArtifactGrant(
-  args: TerminalArtifactGrantTarget
-): Promise<RenewedTerminalArtifactGrant | null> {
-  const resolved = await resolveArtifactGrantTarget(args)
   const openTarget = resolved.openTarget
   if (openTarget?.kind === 'absolute-file' && openTarget.absolutePath === args.absolutePath) {
     return { grantId: openTarget.grantId, readOnly: openTarget.readOnly === true }
@@ -98,59 +91,64 @@ export async function renewTerminalArtifactGrant(
   throw new Error(`The host no longer grants ${args.absolutePath}`)
 }
 
-/** Prefer a grant for small text files so opening it need not switch workspaces. */
+/** Grant only a small text file the same runtime can still place under the named sibling. */
 export async function tryGrantInPlaceTerminalFile(
   args: TerminalArtifactGrantTarget,
-  knownOwner?: RuntimeTerminalPathResolution
+  ownerWorktreeId: string,
+  observedStatus?: RuntimeStatus
 ): Promise<{ grantId: string; absolutePath: string } | null> {
-  const pinned = pinTerminalArtifactGrantTarget(args)
+  const { target, worktreeId, absolutePath } = args
+  const fence = captureHostIdentityFence({ target, at: 'local' })
+  const pairingRevision = args.expectedEnvironmentPairingRevision ?? fence.pairingRevision
+  const isCurrent = (): boolean =>
+    pairingRevision !== undefined &&
+    getRuntimeEnvironmentRevision(target.environmentId) === pairingRevision &&
+    isHostIdentityFenceCurrent(fence)
+  if (!isCurrent()) {
+    return null
+  }
+  const options = { timeoutMs: 15_000, expectedEnvironmentPairingRevision: pairingRevision }
+  const status =
+    observedStatus ??
+    (await callRuntimeRpc<RuntimeStatus>(target, 'status.get', undefined, options))
   if (
-    !(await runtimeEnvironmentSupportsCapability(
-      args.target.environmentId,
-      TERMINAL_PATH_IN_PLACE_FILES_RUNTIME_CAPABILITY,
-      15_000
-    ))
+    !isCurrent() ||
+    !status.runtimeId?.trim() ||
+    !status.capabilities?.includes(TERMINAL_PATH_SCOPED_IN_PLACE_RUNTIME_CAPABILITY)
   ) {
     return null
   }
-  try {
-    const owner = knownOwner ?? (await resolveArtifactGrantTarget(pinned, true))
-    if (
-      !owner.exists ||
-      owner.isDirectory ||
-      owner.worktree === args.worktreeId ||
-      owner.openTarget?.kind !== 'worktree-file' ||
-      owner.openTarget.provider !== 'local'
-    ) {
-      return null
-    }
-    const resolved = await resolveArtifactGrantTarget({
-      ...pinned,
-      absolutePath: owner.openTarget.absolutePath
-    })
-    const target = resolved.openTarget
-    if (
-      resolved.worktree === args.worktreeId &&
-      target?.kind === 'absolute-file' &&
-      target.provider === 'local' &&
-      !target.readOnly &&
-      target.binary === false &&
-      typeof target.byteLength === 'number' &&
-      target.byteLength >= 0 &&
-      target.byteLength <= 256 * 1024
-    ) {
-      return { grantId: target.grantId, absolutePath: target.absolutePath }
-    }
+  const resolved = await callRuntimeRpc<RuntimeTerminalPathResolution>(
+    target,
+    'files.resolveTerminalPath',
+    {
+      worktree: toRuntimeWorktreeSelector(worktreeId),
+      pathText: absolutePath,
+      inPlaceOwner: ownerWorktreeId
+    },
+    { ...options, expectedEnvironmentRuntimeId: status.runtimeId }
+  )
+  const grant = resolved.openTarget
+  if (
+    !isCurrent() ||
+    !resolved.exists ||
+    resolved.isDirectory ||
+    resolved.worktree !== worktreeId ||
+    resolved.absolutePath !== absolutePath ||
+    grant?.kind !== 'absolute-file' ||
+    grant.provider !== 'local' ||
+    grant.absolutePath !== absolutePath ||
+    grant.readOnly ||
+    !grant.grantId ||
+    grant.binary !== false ||
+    typeof grant.byteLength !== 'number' ||
+    !Number.isSafeInteger(grant.byteLength) ||
+    grant.byteLength < 0 ||
+    grant.byteLength > TERMINAL_PATH_IN_PLACE_MAX_BYTES
+  ) {
     return null
-  } catch (error) {
-    if (
-      error instanceof RuntimeRpcCallError &&
-      error.message === SSH_OUTSIDE_WORKSPACE_UNSUPPORTED_MESSAGE
-    ) {
-      return null
-    }
-    throw error
   }
+  return { grantId: grant.grantId, absolutePath }
 }
 
 /** Older hosts' grants go stale on any host-side change and can't be renewed, so their tabs stay read-only. */

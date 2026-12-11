@@ -11,7 +11,10 @@ import {
 import type { RuntimeFileStatLike } from './file-grants'
 
 /** Stat and content digest come from one handle to retain the existing swap protection. */
-export async function statLocalTerminalArtifact(absolutePath: string): Promise<
+export async function statLocalTerminalArtifact(
+  absolutePath: string,
+  maxBytes?: number
+): Promise<
   LocalTerminalArtifactFingerprint & {
     stats: RuntimeFileStatLike & { isDirectory: () => boolean }
   }
@@ -23,9 +26,9 @@ export async function statLocalTerminalArtifact(absolutePath: string): Promise<
     if (!stats.isDirectory() && !stats.isFile()) {
       throw new Error(NOT_A_REGULAR_FILE_MESSAGE)
     }
-    return stats.isDirectory()
+    return stats.isDirectory() || (maxBytes !== undefined && stats.size > maxBytes)
       ? { stats, contentDigest: null, byteLength: stats.size }
-      : { stats, ...(await localTerminalArtifactContentIntegrity(handle, stats.size)) }
+      : { stats, ...(await localTerminalArtifactContentIntegrity(handle, stats.size, maxBytes)) }
   } finally {
     await handle.close()
   }
