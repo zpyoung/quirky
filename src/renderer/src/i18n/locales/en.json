@@ -17856,12 +17856,6 @@
                       "limitReached": "Limit of {{limit}} annotations reached. Send, delete or clear some to add more."
                     }
                   }
-                },
-                "selection": {
-                  "actions": {
-                    "2aaf91c859": "error",
-                    "fd03f8ef0b": "success"
-                  }
                 }
               }
             },

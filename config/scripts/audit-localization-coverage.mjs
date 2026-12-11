@@ -47,13 +47,7 @@ const USER_VISIBLE_OBJECT_KEYS = new Set([
   'toggleDescription',
   'tooltip'
 ])
-const USER_VISIBLE_FUNCTION_NAMES = new Set([
-  'alert',
-  'confirm',
-  'prompt',
-  'showError',
-  'showToast'
-])
+const USER_VISIBLE_FUNCTION_NAMES = new Set(['alert', 'confirm', 'prompt', 'showError'])
 const USER_VISIBLE_OBJECT_METHODS = new Set([
   'error',
   'info',
@@ -307,6 +301,10 @@ function isUserVisibleCallArgument(node) {
   const parts = expressionName.split('.')
   const methodName = parts.at(-1)
   const objectName = parts.at(-2)
+  if (methodName === 'showToast') {
+    const [message] = call.arguments
+    return Boolean(message && node.pos >= message.pos && node.end <= message.end)
+  }
   return (
     USER_VISIBLE_FUNCTION_NAMES.has(expressionName) ||
     USER_VISIBLE_FUNCTION_NAMES.has(methodName ?? '') ||

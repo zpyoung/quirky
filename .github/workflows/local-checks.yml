@@ -72,6 +72,7 @@ jobs:
           config/scripts/ci-draft-pr-admission.test.mjs
           config/scripts/ci-pr-concurrency-keys.test.mjs
           config/scripts/ci-closed-pr-cancellation.test.mjs
+          config/scripts/audit-localization-coverage.test.mjs
 
       - name: Run scoped build and renderer regressions
         if: inputs.diagnostics == 'regressions'
@@ -108,6 +109,7 @@ jobs:
           src/renderer/src/lib/runtime-session-mirror-unverifiable-host.test.ts
           src/renderer/src/runtime/use-runtime-session-mirror-environment-key.test.ts
           src/renderer/src/runtime/web-session-tabs-sync-reconnect-resubscribe.test.tsx
+          src/renderer/src/components/browser-pane/annotate/browser-grab-toast-owner-cleanup.test.tsx
           src/renderer/src/store/slices/runtime-status-reconnect-connection-generation.test.ts
           src/renderer/src/runtime/web-runtime-session-tab-move.test.ts
           src/renderer/src/components/browser-pane/browser-page-device-move.test.ts
