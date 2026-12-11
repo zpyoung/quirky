@@ -77,9 +77,9 @@ function settledSend(
   if (until === 'turn-id') {
     const turn =
       submission.dispatchState === 'accepted' ? journal.turnForSubmission(clientMessageId) : null
-    const queuedMessageId = isQueuedAgentJournalSubmission(submission)
-      ? (submission.queuedMessageId ?? clientMessageId)
-      : null
+    const queuedMessageId =
+      submission.keptAsQueuedMessageId ??
+      (isQueuedAgentJournalSubmission(submission) ? clientMessageId : null)
     const canHaveTurn =
       submission.dispatchState === 'pending' || submission.dispatchState === 'accepted'
     return !final &&

@@ -177,11 +177,30 @@ describe('chat send turn id', () => {
     )
   })
 
-  it('--wait uses the exact host row and epoch without a post-send lookup', async () => {
+  it('--wait uses the exact host row and epoch, then reads the answer once without polling', async () => {
     const client = host(
       {
         before: [],
-        after: [],
+        after: [
+          {
+            itemId: 'my-answer',
+            turnScope: { kind: 'turn', turnItemId: 'my-turn' },
+            body: {
+              kind: 'message',
+              role: 'assistant',
+              blocks: [{ type: 'text', text: 'my answer' }]
+            }
+          },
+          {
+            itemId: 'other-answer',
+            turnScope: { kind: 'turn', turnItemId: 'other-provider' },
+            body: {
+              kind: 'message',
+              role: 'assistant',
+              blocks: [{ type: 'text', text: 'not my answer' }]
+            }
+          }
+        ],
         turnId: 'reused',
         turnItemId: 'my-turn',
         queuedMessageId: null
@@ -213,12 +232,14 @@ describe('chat send turn id', () => {
     expect(printedResult()).toMatchObject({
       turnId: 'reused',
       status: 'needs-input',
-      requestId: 'approval-1'
+      requestId: 'approval-1',
+      lastAssistantMessage: 'my answer'
     })
     expect(client.call.mock.calls.map(([method]) => method)).toEqual([
       'agentSession.history',
       'agentSession.history',
-      'agentSession.send'
+      'agentSession.send',
+      'agentSession.history'
     ])
   })
 

@@ -276,6 +276,7 @@ jobs:
             src/main/runtime/rpc/methods/structured-agent-session.test.ts
             src/shared/agent-session-turn-completion-wire.ts
             src/shared/agent-session-wire.ts
+            src/shared/public-rpc/public-events.ts
             src/shared/public-rpc/public-methods/chat.ts
             src/shared/structured-agent-session-latest-request.ts
           )

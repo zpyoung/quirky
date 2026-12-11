@@ -24,6 +24,34 @@ async function readTailPage(
   return parsed.success ? parsed.data.page : null
 }
 
+export async function readTurnAnswer(
+  client: ChatClient,
+  sessionId: string,
+  epoch: string | undefined,
+  turnItemId: string | undefined
+): Promise<string | null> {
+  if (!epoch || !turnItemId) {
+    return null
+  }
+  const page = await readTailPage(client, sessionId).catch(() => null)
+  if (page?.epoch !== epoch) {
+    return null
+  }
+  const reply = page.items.findLast(
+    (item) =>
+      item.agentId === undefined &&
+      item.turnScope?.kind === 'turn' &&
+      item.turnScope.turnItemId === turnItemId &&
+      item.body.kind === 'message' &&
+      item.body.role === 'assistant'
+  )
+  return (
+    reply?.body.blocks
+      ?.flatMap((block) => (block.type === 'text' && block.text !== undefined ? [block.text] : []))
+      .join('\n') || null
+  )
+}
+
 function turnRecord(item: ChatHistoryItem) {
   const { body } = item
   const record = body.kind === 'turn' ? body : body.turnLifecycle
@@ -224,6 +252,9 @@ export function createSendTurnTracker(
   return {
     get turnId() {
       return turnId
+    },
+    get turnItemId() {
+      return turnItemId
     },
     /** True when `event` settles this send; otherwise it is dropped, or held until the lookup ends. */
     offer(event: PublicEvent): boolean {

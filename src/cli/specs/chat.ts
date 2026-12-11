@@ -41,7 +41,7 @@ export const CHAT_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS, 'session', 'text', 'wait', 'timeout'],
     positionalArgs: ['session', 'text'],
     notes: [
-      'Returns clientMessageId and the turnId confirmed by the host. If the message is still waiting to be sent, queuedMessageId identifies the queued message, not a turn. turnId is null when no turn was confirmed.',
+      'Returns clientMessageId and the turnId confirmed by the host. turnId is null when no turn was confirmed. queuedMessageId identifies a queue entry; it does not confirm delivery.',
       'Older hosts can omit the turn receipt. The CLI checks recent history for up to about 3 seconds and does not send the message again.',
       '--wait blocks until the turn finishes, fails or needs input, then prints its status and the latest assistant message. Exits 6 if --timeout (default 600000) elapses first.'
     ],

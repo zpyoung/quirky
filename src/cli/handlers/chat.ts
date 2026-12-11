@@ -28,7 +28,12 @@ import {
   type ChatClient,
   type PromptChoice
 } from './chat-mutation-envelope'
-import { awaitMessageTurnId, createSendTurnTracker, readRecentTurnIds } from './chat-send-turn'
+import {
+  awaitMessageTurnId,
+  createSendTurnTracker,
+  readRecentTurnIds,
+  readTurnAnswer
+} from './chat-send-turn'
 
 const DEFAULT_WAIT_TIMEOUT_MS = 600_000
 const TURN_ID_LOOKUP_BUDGET_MS = 3_000
@@ -378,8 +383,16 @@ export const CHAT_HANDLERS: Record<string, CommandHandler> = {
         },
         sendAndTrack
       )
-      const summary = (await readStatusSessions(client)).find((row) => row.sessionId === sessionId)
       const { event } = settled
+      const lastAssistantMessage = settled.result.exact
+        ? await readTurnAnswer(
+            client,
+            sessionId,
+            stringField(event.data, 'epoch'),
+            tracker.turnItemId
+          )
+        : ((await readStatusSessions(client)).find((row) => row.sessionId === sessionId)
+            ?.lastAssistantMessage ?? null)
       printFields(
         ctx,
         {
@@ -390,7 +403,7 @@ export const CHAT_HANDLERS: Record<string, CommandHandler> = {
             : (stringField(event.data, 'turnId') ?? tracker.turnId),
           status: TURN_STATUS.get(event.type),
           requestId: stringField(event.data, 'requestId'),
-          lastAssistantMessage: summary?.lastAssistantMessage ?? null
+          lastAssistantMessage
         },
         settled.result.response
       )

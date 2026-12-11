@@ -173,7 +173,7 @@ it('replays after a lost reply, leaves a waiting send separate, then returns its
   ])
 })
 
-it('keeps a draft id stable and returns its subsequent handoff turn without changing the client message id', async () => {
+it('keeps a draft receipt stable after an edited handoff opens a different send', async () => {
   const first = await rig.workingSend()
   await writeTurn('turn-first', first, 'running')
   await rig.settleAccepted(first, 'first')
@@ -190,21 +190,41 @@ it('keeps a draft id stable and returns its subsequent handoff turn without chan
       }
     }
   })
+  const expectedBodyFingerprint = rig.host
+    .collaboratorsForTests()
+    .sessions.get(SESSION)
+    ?.journal.queuedMessages.get(id)?.fingerprint
+  if (!expectedBodyFingerprint) {
+    throw new Error('expected a draft on the running chat')
+  }
+  const edit = { messageId: id, expectedBodyFingerprint, text: 'edited draft' }
+  await expect(
+    rig.host.queuedMessageUpdate(
+      { callerKey: 'client-1' },
+      {
+        ...edit,
+        envelope: rig.envelope(edit, 'agentSession.queuedMessageUpdate', hostTestOperationId())
+      }
+    )
+  ).resolves.toMatchObject({ ok: true, value: { status: 'updated' } })
   await writeTurn('turn-first', first, 'completed')
   await eventually(async () => expect(await rig.handoff(id)).toBeDefined())
   const handoffId = await rig.handoffId(id)
   expect(handoffId).not.toBe(id)
-  const turnItemId = await writeTurn('turn-draft', handoffId, 'running')
+  await writeTurn('turn-draft', handoffId, 'running')
   await rig.settleAccepted(handoffId, 'draft')
 
   await expect(send(draft)).resolves.toMatchObject({
     result: {
       replayed: true,
-      value: { clientMessageId: id, queuedMessageId: null, turnId: 'turn-draft', turnItemId }
+      value: { clientMessageId: id, queuedMessageId: id, turnId: null }
     }
   })
   expect(rig.dispatch.mock.calls.map(([input]) => input.clientMessageId)).toEqual([
     first,
     handoffId
+  ])
+  expect(rig.dispatch.mock.calls.at(-1)?.[0].body.blocks).toEqual([
+    { type: 'text', text: 'edited draft' }
   ])
 })

@@ -52,8 +52,13 @@ export async function sendStructuredAgentSessionForClient(
     )
   }
   if (result.ok && context.publicContract === 1) {
+    // A draft can be edited or delivered by another operation after this send admits it.
+    const queuedMessageId =
+      'queued' in result.value
+        ? result.value.queued.messageId
+        : result.value.submission.queuedMessageId
     const settled =
-      'submission' in result.value
+      'submission' in result.value && queuedMessageId === undefined
         ? await host.waitForSendSettlement(
             params.envelope.sessionId,
             result.value.submission.clientMessageId,
@@ -65,7 +70,6 @@ export async function sendStructuredAgentSessionForClient(
             }
           )
         : undefined
-    const draft = 'queued' in result.value ? result.value.queued : undefined
     return {
       ...result,
       ...(settled ? { cursor: settled.cursor } : {}),
@@ -73,10 +77,7 @@ export async function sendStructuredAgentSessionForClient(
         ...(settled?.value ?? result.value),
         clientMessageId: result.value.clientMessageId,
         turnId: settled?.value.turnId ?? null,
-        queuedMessageId:
-          draft?.state === 'waiting' || draft?.state === 'returned'
-            ? draft.messageId
-            : (settled?.value.queuedMessageId ?? null)
+        queuedMessageId: queuedMessageId ?? settled?.value.queuedMessageId ?? null
       }
     }
   }

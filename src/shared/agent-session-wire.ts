@@ -366,7 +366,7 @@ export type AgentSessionSendResult = {
   turnId?: string | null
   /** The exact journal row, for correlating events when providers reuse a turn id. */
   turnItemId?: string
-  /** Public send receipt: an unsent message's stable id, never a turn id. Null if not queued. */
+  /** Public send receipt: a stable queue id, not a turn id or confirmation of delivery. */
   queuedMessageId?: string | null
 } & ({ submission: AgentJournalSubmission } | { queued: AgentSessionQueuedSendReceipt })
 
