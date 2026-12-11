@@ -19653,7 +19653,6 @@
             "confirm": "开启",
             "description": "每次听写后，Quirky 会先把文本发送给 {{agent}} 整理，然后再插入",
             "goesToAgent": "取决于这台计算机上的 {{agent}} 将提示词发往何处",
-            "goesToKnown": "{{company}}，经由这台计算机上的 {{agent}}，计入你的 {{plan}} 套餐用量",
             "goesToLabel": "发送至",
             "history": "智能体可能会在自己的历史记录中保留转录文本。",
             "notSent": "音频、文件或屏幕上的内容",
@@ -19679,7 +19678,6 @@
             "save": "保存"
           },
           "label": "AI 整理",
-          "noAgent": "没有可运行 AI 整理的智能体，请在下方选择一个",
           "saveFailed": "无法保存 AI 整理设置",
           "title": "整理",
           "recipeDescription": "整理听写文本中的标点、数字和口头更正。"

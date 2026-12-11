@@ -19787,7 +19787,6 @@
             "confirm": "Activer",
             "description": "Après chaque dictée, Quirky envoie le texte à {{agent}} pour le corriger avant son insertion.",
             "goesToAgent": "À la destination configurée pour l’envoi des requêtes de {{agent}} sur cet ordinateur.",
-            "goesToKnown": "À {{company}}, via {{agent}} sur cet ordinateur. Est comptabilisé dans votre forfait {{plan}}.",
             "goesToLabel": "Destination",
             "history": "L’agent peut conserver la transcription dans son propre historique.",
             "notSent": "L’audio, les fichiers ou le contenu de l’écran.",
@@ -19813,7 +19812,6 @@
             "save": "Enregistrer"
           },
           "label": "Correction par IA",
-          "noAgent": "Aucun agent ne peut exécuter la correction par IA. Choisissez-en un ci-dessous.",
           "saveFailed": "Impossible d’enregistrer la correction par IA.",
           "title": "Correction",
           "recipeDescription": "Corrige la ponctuation, les nombres et les corrections dictées dans le texte."
