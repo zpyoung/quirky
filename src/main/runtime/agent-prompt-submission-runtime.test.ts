@@ -728,18 +728,27 @@ describe('input original queue, callback and private method contracts', () => {
     vi.useRealTimers()
   })
 
-  it('keeps the private retry lookup on the Root receiver before any delay', async () => {
-    const target = inputDispatchRuntime()
-    const read = vi.fn(function (this: QuirkyRuntimeService, ...args: unknown[]) {
-      expect(this).toBe(target)
-      expect(args).toEqual([PTY])
-      return null
+  it('does not retry Enter when the pane shows a permission prompt during the retry preflight', async () => {
+    vi.useFakeTimers()
+    const { runtime, handle, writes } = await createPromptRuntime(() => {}, 'codex')
+    let preflights = 0
+    const submission = runtime.sendTerminalAgentPrompt(handle, 'review this', {
+      inputKind: 'driving',
+      composerReady: true,
+      beforeWrite: async () => {
+        if (++preflights === 3) {
+          runtime.onPtyData(
+            'pty-prompt',
+            'Permission required\nAllow once\nAllow always\nReject\n',
+            Date.now()
+          )
+        }
+      }
     })
-    Object.defineProperty(target, 'getPtyAgent', { value: read })
-    await expect(
-      target['resubmitAgentPromptAfterRetryDelay'](PTY, 1, { inputKind: 'driving' })
-    ).resolves.toBe(0)
-    expect(read).toHaveBeenCalledOnce()
+    const blocked = expect(submission).rejects.toThrow('agent_prompt_blocked')
+    await vi.runAllTimersAsync()
+    await blocked
+    expect(writes.filter((data) => data === '\r')).toHaveLength(1)
   })
 
   it('serializes rejected submissions, isolates generations and keeps a replacement tail', async () => {

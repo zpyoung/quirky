@@ -156,15 +156,28 @@ export abstract class QuirkyRuntimeWithWriteTerminalAgentPrompt extends QuirkyRu
     } finally {
       renderGate?.dispose()
     }
-    const submits =
-      options.composerReady && !submitWithPaste
-        ? 1 +
-          (await this.resubmitAgentPromptAfterRetryDelay(ptyId, generation, {
-            ...options,
-            signal: admissionSignal,
-            beforeWrite: () => beforeWrite(admissionSignal)
-          }))
-        : 1
+    let submits = 1
+    const retryAgent = options.composerReady && !submitWithPaste ? this.getPtyAgent(ptyId) : null
+    const retryDelay = retryAgent ? TUI_AGENT_CONFIG[retryAgent]?.submitRetryDelayMs : undefined
+    if (retryDelay !== undefined) {
+      try {
+        await waitForAgentPromptDelay(retryDelay, admissionSignal)
+        await beforeWrite(admissionSignal)
+        // The catch-up can yield to a stop, pane replacement, or newly drawn permission prompt.
+        assertWritable(admissionSignal)
+        const latest = this.getAgentPromptActivity(handle, ptyId, waitTextCache)
+        this.assertAgentPromptPermissionSafe(permissionBaseline, latest)
+        if (
+          latest.workingSequence === baseline.workingSequence &&
+          latest.explicitWorkingStartedAt === baseline.explicitWorkingStartedAt &&
+          this.ptyController?.write(ptyId, AGENT_PROMPT_SUBMIT, options.inputKind)
+        ) {
+          submits += 1
+        }
+      } catch {
+        // Best effort: this second Enter cannot invalidate the first submission.
+      }
+    }
     const effectTimeoutMs = resolveAgentPromptEffectTimeoutMs(this.getPtyAgent(ptyId))
     if (!options.acceptQueued || !options.requestId) {
       await verifyAgentPromptSubmission({
@@ -251,30 +264,6 @@ export abstract class QuirkyRuntimeWithWriteTerminalAgentPrompt extends QuirkyRu
         }
       }
       throw error
-    }
-  }
-
-  /**
-   * The desktop draft paste's second Enter, for agents whose composer can render before Enter is
-   * live (`submitRetryDelayMs`). Best effort: it never fails a prompt the first Enter submitted.
-   */
-  private async resubmitAgentPromptAfterRetryDelay(
-    ptyId: string,
-    generation: number,
-    options: RuntimeAgentPromptWriteOptions
-  ): Promise<number> {
-    const agent = this.getPtyAgent(ptyId)
-    const retryDelayMs = agent ? TUI_AGENT_CONFIG[agent]?.submitRetryDelayMs : undefined
-    if (retryDelayMs === undefined) {
-      return 0
-    }
-    try {
-      await waitForAgentPromptDelay(retryDelayMs, options.signal)
-      this.assertAgentPromptGeneration(ptyId, generation)
-      await options.beforeWrite?.(ptyId)
-      return this.ptyController?.write(ptyId, AGENT_PROMPT_SUBMIT, options.inputKind) ? 1 : 0
-    } catch {
-      return 0
     }
   }
 }
