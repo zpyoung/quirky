@@ -47,7 +47,8 @@ function replyEnds(scroller: HTMLElement, replyIds: ReadonlySet<string>): Native
  * The owner's last seen reply in a desktop chat. Reads the owning host's saved place when the chat
  * opens and only then starts writing; returns the reply the unread line sits above for this visit,
  * or null. Advances the host's place as the foreground reader brings each reply's end into view,
- * and sends what waits when the chat is hidden or left. An older host gets no line and no writes.
+ * and sends what waits when the chat is hidden or left; drops it when the journal epoch is
+ * replaced. An older host gets no line and no writes.
  */
 export function useChatReadPosition({
   target,
@@ -106,6 +107,7 @@ export function useChatReadPosition({
   )
   const currentTarget = useEffectEvent(() => target)
   const targetKey = target.kind === 'local' ? 'local' : `environment:${target.environmentId}`
+  const currentVisit = useEffectEvent(() => ({ epoch, sessionId, targetKey }))
 
   useEffect(() => {
     if (epoch === null) {
@@ -124,7 +126,13 @@ export function useChatReadPosition({
       })
     return () => {
       open = false
-      tracker.current?.close()
+      const next = currentVisit()
+      // what waits belongs to the replaced epoch, which the host may no longer keep or take
+      if (next.sessionId === sessionId && next.targetKey === targetKey && next.epoch !== epoch) {
+        tracker.current?.discard()
+      } else {
+        tracker.current?.close()
+      }
       tracker.current = null
       setAnchor(NO_NATIVE_CHAT_UNREAD_ANCHOR)
     }
