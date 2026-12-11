@@ -10,8 +10,12 @@ import {
 } from './runtime-home-hook-command'
 
 const QUOTED_WORD = /^(?:'[^']*'|\\'|"'"|"\\\\")+$/
-const PATH_WORD = /'(?:[^']|'\\'')*'|"[^"$`\\\r\n]+"|[A-Za-z0-9_./:@\\-]+/
-const GUARDED_PATH = new RegExp(`^if .*?\\[ -[frx] (${PATH_WORD.source}) \\]`)
+const DOUBLE_QUOTED_WORD = /"(?:[^"$`\\\r\n]|\\["\\])+"/
+const SINGLE_QUOTED_WORD = /'(?:[^']|'\\'')*'/
+const BARE_WORD = /^[A-Za-z0-9_./:@\\-]+$/
+const GUARDED_PATH = new RegExp(
+  `^if .*?\\[ -[frx] (${SINGLE_QUOTED_WORD.source}|${DOUBLE_QUOTED_WORD.source}|${BARE_WORD.source.slice(1, -1)}) \\]`
+)
 const ENV_INVOCATION =
   /; then (QUIRKY_(?:ANTIGRAVITY_EVENT|COPILOT_HOOK_EVENT|CURSOR_HOOK_RESPONSE))=('(?:[^']|'\\'')*') \/bin\/sh /
 
@@ -32,10 +36,10 @@ function readPathWord(word: string): string | null {
   if (word.startsWith("'")) {
     return unquotePosixWord(word)
   }
-  if (/^"[^"$`\\\r\n]+"$/.test(word)) {
-    return word.slice(1, -1)
+  if (word.startsWith('"') && DOUBLE_QUOTED_WORD.exec(word)?.[0] === word) {
+    return word.slice(1, -1).replace(/\\(["\\])/g, '$1')
   }
-  return /^[A-Za-z0-9_./:@\\-]+$/.test(word) ? word : null
+  return BARE_WORD.test(word) ? word : null
 }
 
 function isManagedScriptPath(path: string, names: readonly string[]): boolean {

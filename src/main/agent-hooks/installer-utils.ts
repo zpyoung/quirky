@@ -73,7 +73,7 @@ export {
 } from './hooks-json-read'
 
 const WINDOWS_COMPAT_HOOK_COMMAND =
-  /^(?:[A-Z]:\/|['"][A-Z]:\/|& '[A-Z]:\/|\$scriptPath = Join-Path \$env:USERPROFILE |(?:if defined QUIRKY_PANE_KEY )?(?:powershell|pwsh|cmd)(?:\.exe)? )/i
+  /^(?:[A-Z]:\/|['"][A-Z]:\/|& '[A-Z]:\/|\$scriptPath = Join-Path \$env:USERPROFILE |if \(Test-Path -LiteralPath |<# quirky-agent-hook-form=\d+ #> if \(|(?:if defined QUIRKY_PANE_KEY )?(?:powershell|pwsh|cmd)(?:\.exe)? )/i
 
 export function createManagedCommandMatcher(
   scriptFileName: string

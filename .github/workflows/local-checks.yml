@@ -207,7 +207,11 @@ jobs:
             src/main/kimi/hook-service.test.ts \
             src/main/kiro/hook-service.test.ts \
             src/main/agent-hooks/sibling-app-hook-commands.test.ts \
-            src/main/codex/codex-hook-command-form.test.ts
+            src/main/codex/codex-real-home-hook-entries.test.ts \
+            src/main/jcode/hook-service.test.ts
+          pnpm exec vitest run --config config/vitest.config.ts --project node \
+            src/main/codex/codex-hook-command-form.test.ts \
+            -t 'keeps the script name|the Windows spelling change'
           pnpm exec vitest run --config config/vitest.config.ts --project node \
             src/main/agent-hooks/installer-utils.test.ts \
             -t 'createManagedCommandMatcher|removeManagedCommands|hookDefinitionHasManagedCommand'

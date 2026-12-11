@@ -37,19 +37,17 @@ export type RealHomeCodexHookEntryPlan =
 type QuirkyHandler = {
   groupIndex: number
   hook: HookCommandConfig
-  form: number
 }
 
 function findQuirkyHandlers(
   definitions: HookDefinition[],
-  isQuirkyCommand: (command: string | undefined) => boolean,
-  command: string
+  isQuirkyCommand: (command: string | undefined) => boolean
 ): QuirkyHandler[] {
   return definitions.flatMap((definition, groupIndex) =>
-    Array.isArray(definition.hooks)
+    Array.isArray(definition?.hooks)
       ? definition.hooks.flatMap((hook) =>
-          isQuirkyCommand(hook.command)
-            ? [{ groupIndex, hook, form: readCodexHookCommandForm(hook.command, command) }]
+          typeof hook?.command === 'string' && isQuirkyCommand(hook.command)
+            ? [{ groupIndex, hook }]
             : []
         )
       : []
@@ -64,7 +62,7 @@ function isQuirkyOnlyGroup(
   return (
     Object.keys(definition).every((key) => key === 'hooks') &&
     Array.isArray(definition.hooks) &&
-    definition.hooks.every((hook) => isQuirkyCommand(hook.command))
+    definition.hooks.every((hook) => isQuirkyCommand(hook?.command))
   )
 }
 
@@ -103,14 +101,27 @@ export function planRealHomeCodexHookEntries(args: {
   for (const eventName of material.events) {
     const label = CODEX_EVENT_LABEL[eventName]
     const current = Array.isArray(args.hooks[eventName]) ? args.hooks[eventName] : []
-    const handlers = findQuirkyHandlers(current, isQuirkyCommand, command)
-    const holdsOlderForm =
-      current.some((definition) =>
-        [definition.command, definition.bash, definition.powershell].some(isQuirkyCommand)
-      ) || handlers.some((handler) => handler.hook.command !== command)
+    // The form marker can defer an install without proving ownership for deletion.
+    const hasNewerForm = current.some(
+      (definition) =>
+        Array.isArray(definition?.hooks) &&
+        definition.hooks.some(
+          (hook) =>
+            typeof hook?.command === 'string' &&
+            hook.command.startsWith(': quirky-agent-hook-form=') &&
+            readCodexHookCommandForm(hook.command, command) > CODEX_HOOK_COMMAND_FORM
+        )
+    )
+    const handlers = hasNewerForm ? [] : findQuirkyHandlers(current, isQuirkyCommand)
     if (
-      handlers.some((handler) => handler.form > CODEX_HOOK_COMMAND_FORM) ||
-      (holdsOlderForm && !args.convertOlderForms)
+      hasNewerForm ||
+      (!args.convertOlderForms &&
+        (current.some(
+          (definition) =>
+            definition &&
+            [definition.command, definition.bash, definition.powershell].some(isQuirkyCommand)
+        ) ||
+          handlers.some((handler) => handler.hook.command !== command)))
     ) {
       // Why: a newer build owns this event's entry, and an older build's may still be running.
       untouchedLabels.add(label)
