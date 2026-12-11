@@ -236,7 +236,7 @@ it('writes the current unread sum for paired owners to the iOS badge boundary', 
     await markRead(a.client, 0)
     await focusHome()
     expectCounts(2, 5, 7)
-    await expect(badge.mock.results.at(-1)?.value).resolves.toBe(false)
+    expect(badge.mock.calls).toEqual([[8], [7]])
 
     badge.mockClear().mockResolvedValue(true)
     await foreground()
