@@ -120,6 +120,18 @@ export class BotRuntime extends BotChats {
     this.deps.avatar.logUpdate(botId, body)
   }
 
+  recordHomeInstruction(sessionId: string, text: string): void {
+    const chat = this.store.chatBySession(sessionId)
+    if (chat?.kind !== 'home' || this.roleOf(sessionId)?.origin !== 'owner' || !text.trim()) {
+      return
+    }
+    try {
+      this.logUpdate(chat.botId, { event: 'home-instruction', chatId: chat.id, text })
+    } catch (error) {
+      this.warn('could not log a bot Home instruction', { sessionId, error: errorText(error) })
+    }
+  }
+
   /**
    * Closes an open item as done or canceled: its waits and open questions end, and Quirky writes
    * its one journal line. Null when the item is already closed, so a close is journaled once.

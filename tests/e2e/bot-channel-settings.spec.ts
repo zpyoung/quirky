@@ -18,6 +18,11 @@ test('bot channel setup offers file import without token fields', async ({
     }
   }, BOT_NAME)
   await quirkyPage.getByTestId('bot-row').filter({ hasText: BOT_NAME }).click()
+  const composer = quirkyPage
+    .locator('[data-composer-toolbar]')
+    .filter({ hasText: 'Bot tools only' })
+  await expect(composer).toBeVisible()
+  await expect(composer.getByRole('button', { name: /^Permission mode:/ })).toHaveCount(0)
   await quirkyPage.getByRole('button', { name: 'Bot settings' }).click()
   const settings = quirkyPage.getByTestId('bot-slack-settings')
   await expect(settings.getByRole('button', { name: 'Import Slack credentials' })).toBeVisible()

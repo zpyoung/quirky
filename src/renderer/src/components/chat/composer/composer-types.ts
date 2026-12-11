@@ -132,6 +132,8 @@ export type ComposerProps = {
   queue?: ComposerQueue
   /** Chat only. */
   settings?: ComposerSettings
+  /** Chat only: replaces the permission picker when the host fixes the tool profile. */
+  fixedPermissionLabel?: string
   /** Chat only: lists the engine in the settings chip, pickable until the first send. */
   engineChoice?: ComposerEngineChoice
   /** Owner of the unsent draft and its attachments. */

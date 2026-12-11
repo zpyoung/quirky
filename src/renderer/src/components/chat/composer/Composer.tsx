@@ -79,6 +79,7 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
     onSubmit,
     queue,
     settings,
+    fixedPermissionLabel,
     engineChoice,
     draftScopeKey,
     onUnsentTextEdit,
@@ -108,6 +109,7 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
   ref
 ) {
   const chat = mode === 'chat'
+  const permissionFixed = fixedPermissionLabel !== undefined
   const imagesOn = acceptsImages !== false
   const ime = useImeEnterGestureOwnership()
   const editor = useRef<ComposerEditorHandle>(null)
@@ -232,7 +234,7 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
   }
 
   const runPickerCommand = (command: PickerCommandName, argument: string | null) => {
-    if (!settings) {
+    if (!settings || (command === 'mode' && permissionFixed)) {
       return
     }
     if (argument === null) {
@@ -302,7 +304,10 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
   const localCommands = useMemo(() => {
     const available = new Set<LocalCommandName>()
     if (chat && settings) {
-      available.add('model').add('effort').add('mode')
+      available.add('model').add('effort')
+      if (!permissionFixed) {
+        available.add('mode')
+      }
     }
     if (interactionAvailable) {
       available.add('plan')
@@ -317,7 +322,17 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
       available.add('switch')
     }
     return available
-  }, [canStop, chat, harness, interactionAvailable, onStop, settings, working, workspace?.agent])
+  }, [
+    canStop,
+    chat,
+    harness,
+    interactionAvailable,
+    onStop,
+    permissionFixed,
+    settings,
+    working,
+    workspace?.agent
+  ])
   const slashCommands = useMemo(
     () =>
       forkCommand.rows.filter(
@@ -521,7 +536,9 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
               {...(onDismissReply || (working && canStop)
                 ? { onEscape: onDismissReply ?? stop }
                 : {})}
-              {...(chat && settings ? { onCycleMode: () => cycleMode(settings) } : {})}
+              {...(chat && settings && !permissionFixed
+                ? { onCycleMode: () => cycleMode(settings) }
+                : {})}
               {...(chat && queue && lastQueued && queue.editCapable && !lastQueued.command
                 ? { onUpInEmpty: () => void queue.edit(lastQueued.messageId) }
                 : {})}
@@ -563,16 +580,23 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
                   onPickModel={(value) => void picks.pickModel(value)}
                   onPickEffort={(value) => void picks.pickEffort(value)}
                 />
-                <ModeChip
-                  settings={settings}
-                  planModeAvailable={planModeAvailable}
-                  open={openChip === 'mode'}
-                  onOpenChange={(next) => changeChip('mode', next)}
-                  focusMode={focusControl === 'mode'}
-                  notice={picks.modeNotice}
-                  onPickMode={(value) => void picks.pickMode(value)}
-                />
+                {permissionFixed ? null : (
+                  <ModeChip
+                    settings={settings}
+                    planModeAvailable={planModeAvailable}
+                    open={openChip === 'mode'}
+                    onOpenChange={(next) => changeChip('mode', next)}
+                    focusMode={focusControl === 'mode'}
+                    notice={picks.modeNotice}
+                    onPickMode={(value) => void picks.pickMode(value)}
+                  />
+                )}
               </>
+            ) : null}
+            {chat && permissionFixed ? (
+              <span className="shrink-0 px-1 text-xs text-muted-foreground">
+                {fixedPermissionLabel}
+              </span>
             ) : null}
             {chat && interaction ? (
               <InteractionModeButton

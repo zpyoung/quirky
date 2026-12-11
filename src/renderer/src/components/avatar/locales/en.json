@@ -295,6 +295,7 @@
           "sendersNote": "Quirky checks that the sender’s domain authorized the message. This doesn’t prove who owns the mailbox.",
           "setup": "Choose a Google OAuth desktop client JSON file, then authorize the Gmail mailbox in your browser. Quirky keeps the credentials on this Mac.",
           "subject": "Subject contains",
+          "title": "Gmail",
           "to": "To",
           "unbind": "Remove filter",
           "unbindConfirm": "This bot will stop reading and drafting replies in its Gmail threads."
@@ -323,6 +324,7 @@
         "pauseAll": "Pause all bots",
         "paused": "Paused. Nothing runs for you until you turn it back on.",
         "pick": "Pick a bot in the sidebar to see its Home.",
+        "restrictedTools": "Bot tools only",
         "resume": "Resume",
         "resumeAll": "Resume all bots",
         "resumeItem": "Resume with fresh limits",
@@ -341,6 +343,7 @@
           "save": "Confirm",
           "senders": "Who may ask (Slack user IDs, separated by commas)",
           "setup": "Install one Quirky app per workspace. Import a JSON file with botToken (chat:write, im:write) and your userToken (channels:history and/or groups:history). Invite the app to the channel.",
+          "title": "Slack",
           "triggers": "New owner posts and app mentions can start chats. Replies stay in the Slack thread. People outside the list get a private refusal when they mention the app.",
           "unbind": "Remove binding",
           "unbindConfirm": "This bot will stop receiving and replying to messages in its current Slack channel. Its outsider chats in that channel will be deleted.",

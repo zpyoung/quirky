@@ -108,7 +108,9 @@ export function BotGmailSettings({
 
   return (
     <section className="flex flex-col gap-2" data-testid="bot-gmail-settings">
-      <h3 className="text-xs font-medium text-muted-foreground">Gmail</h3>
+      <h3 className="text-xs font-medium text-muted-foreground">
+        {translate('components.avatar.bots.gmail.title', 'Gmail')}
+      </h3>
       {accountEmail === null ? (
         <>
           <p className="text-muted-foreground">

@@ -332,6 +332,15 @@ describe('Composer modes', () => {
     ])
   })
 
+  it('shows the fixed bot tool profile without offering higher permissions', () => {
+    const { settings, setOption } = pickerSession(pickerSnapshot('full-access'))
+    const { content } = setup({ settings, fixedPermissionLabel: 'Bot tools only' })
+    expect(screen.getByText('Bot tools only')).toBeVisible()
+    expect(screen.queryByRole('button', { name: /^Permission mode:/ })).toBeNull()
+    press(content, { key: 'Tab', keyCode: 9, shiftKey: true })
+    expect(setOption).not.toHaveBeenCalled()
+  })
+
   it('hides the queue and the chips in terminal mode', () => {
     setup({
       mode: 'terminal',

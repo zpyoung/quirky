@@ -2,8 +2,10 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { SlackApiError, slackChannelId, slackRecord, slackUserId } from './slack-api'
 
 const DISCOVERY_SECONDS = 24 * 60 * 60
-const SETTLE_MS = 5_000
+export const SLACK_SETTLE_MS = 5_000
 const MICROS_PER_SECOND = 1_000_000n
+const OLDER_ROWS_PER_PASS = 15
+const OLDER_THREADS_PER_PASS = 2
 const MAX_READ_BACKOFF_MS = 120_000
 
 export type SlackIdentity = {
@@ -40,6 +42,15 @@ export type SlackPollInput = {
   onMessage: (message: SlackMessage, checkpointTs: string) => Promise<void>
 }
 
+export type SlackOlderThreadScan = {
+  channelId: string
+  afterTs: string
+  throughTs: string
+  beforeRootTs?: string
+  signal?: AbortSignal
+  onMessage: (message: SlackMessage) => Promise<void>
+}
+
 export function slackTimestamp(value: unknown): value is string {
   return typeof value === 'string' && /^(?:0|[1-9]\d{0,11})\.\d{6}$/.test(value)
 }
@@ -55,16 +66,23 @@ function compareTs(a: string, b: string): number {
   return a.length - b.length || (a < b ? -1 : a > b ? 1 : 0)
 }
 
+function discoveryCutoff(ts: string): string {
+  return `${Math.max(0, Number(ts.split('.')[0]) - DISCOVERY_SECONDS)}.000000`
+}
+
 function nextTs(ts: string): string {
   const micros = BigInt(ts.replace('.', '')) + 1n
   return `${micros / MICROS_PER_SECOND}.${String(micros % MICROS_PER_SECOND).padStart(6, '0')}`
 }
 
 type ReadMethod = 'conversations.history' | 'conversations.replies'
-type Read = (method: ReadMethod, query: Record<string, string>) => Promise<Record<string, unknown>>
+export type SlackHistoryReader = (
+  method: ReadMethod,
+  query: Record<string, string>
+) => Promise<Record<string, unknown>>
 
 async function readPage(
-  read: Read,
+  read: SlackHistoryReader,
   method: ReadMethod,
   query: Record<string, string>,
   signal?: AbortSignal
@@ -87,12 +105,13 @@ async function readPage(
 }
 
 async function* pages(
-  read: Read,
+  read: SlackHistoryReader,
   channelId: string,
   oldest: string,
   latest: string,
   root: string | undefined,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  limit = '200'
 ): AsyncGenerator<{ ts: string; row: Record<string, unknown> }> {
   const method = root === undefined ? 'conversations.history' : 'conversations.replies'
   const cursors = new Set<string>()
@@ -106,7 +125,7 @@ async function* pages(
         channel: channelId,
         oldest,
         latest,
-        limit: '200',
+        limit,
         ...(root && { ts: root }),
         ...(cursor && { cursor })
       },
@@ -158,6 +177,27 @@ async function* pages(
   }
 }
 
+async function* threadReplies(
+  read: SlackHistoryReader,
+  channelId: string,
+  afterTs: string,
+  throughExclusive: string,
+  root: string,
+  signal?: AbortSignal
+) {
+  try {
+    for await (const reply of pages(read, channelId, afterTs, throughExclusive, root, signal)) {
+      if (reply.ts !== root) {
+        yield reply
+      }
+    }
+  } catch (error) {
+    if (!(error instanceof SlackApiError) || error.code !== 'thread_not_found') {
+      throw error
+    }
+  }
+}
+
 function humanMessage(
   identity: SlackIdentity,
   channelId: string,
@@ -202,12 +242,12 @@ function humanMessage(
 
 export async function pollSlack(
   identity: SlackIdentity,
-  read: Read,
+  read: SlackHistoryReader,
   {
     channelId,
     afterTs,
     threadRoots,
-    throughTs = slackTimestampFromMs(Date.now() - SETTLE_MS),
+    throughTs = slackTimestampFromMs(Date.now() - SLACK_SETTLE_MS),
     signal,
     onMessage
   }: SlackPollInput
@@ -224,7 +264,7 @@ export async function pollSlack(
     return afterTs
   }
   const throughExclusive = nextTs(throughTs)
-  const discoverAfter = `${Math.max(0, Number(afterTs.split('.')[0]) - DISCOVERY_SECONDS)}.000000`
+  const discoverAfter = discoveryCutoff(afterTs)
   const unseenRoots = new Set<string>()
   for (const root of threadRoots ?? []) {
     if (!slackTimestamp(root)) {
@@ -272,25 +312,17 @@ export async function pollSlack(
     scanRoots.add(root)
   }
   for (const root of scanRoots) {
-    try {
-      for await (const { ts, row } of pages(
-        read,
-        channelId,
-        afterTs,
-        throughExclusive,
-        root,
-        signal
-      )) {
-        if (ts !== root) {
-          const message = humanMessage(identity, channelId, ts, root, row)
-          if (message) {
-            pending.set(ts, message)
-          }
-        }
-      }
-    } catch (error) {
-      if (!(error instanceof SlackApiError) || error.code !== 'thread_not_found') {
-        throw error
+    for await (const { ts, row } of threadReplies(
+      read,
+      channelId,
+      afterTs,
+      throughExclusive,
+      root,
+      signal
+    )) {
+      const message = humanMessage(identity, channelId, ts, root, row)
+      if (message) {
+        pending.set(ts, message)
       }
     }
   }
@@ -301,4 +333,70 @@ export async function pollSlack(
   }
   signal?.throwIfAborted()
   return throughTs
+}
+
+/** One bounded slice of older roots. The caller keeps this checkpoint separate from live polling. */
+export async function scanSlackOlderThreads(
+  identity: SlackIdentity,
+  read: SlackHistoryReader,
+  { channelId, afterTs, throughTs, beforeRootTs, signal, onMessage }: SlackOlderThreadScan
+): Promise<string | null> {
+  if (
+    !slackChannelId(channelId) ||
+    !slackTimestamp(afterTs) ||
+    !slackTimestamp(throughTs) ||
+    (beforeRootTs !== undefined && !slackTimestamp(beforeRootTs))
+  ) {
+    throw new Error('Invalid Slack backfill target or timestamp')
+  }
+  signal?.throwIfAborted()
+  const cutoff = discoveryCutoff(throughTs)
+  if (compareTs(throughTs, afterTs) <= 0 || cutoff === '0.000000') {
+    return null
+  }
+  const before = beforeRootTs ?? nextTs(cutoff)
+  const throughExclusive = nextTs(throughTs)
+  let rows = 0
+  let threads = 0
+  let checkpoint = before
+  for await (const { ts, row } of pages(
+    read,
+    channelId,
+    '0.000000',
+    before,
+    undefined,
+    signal,
+    String(OLDER_ROWS_PER_PASS)
+  )) {
+    if (compareTs(ts, checkpoint) >= 0) {
+      throw new SlackApiError('conversations.history', 'invalid_pagination')
+    }
+    checkpoint = ts
+    if (
+      (row.thread_ts === undefined || row.thread_ts === ts) &&
+      (slackTimestamp(row.latest_reply)
+        ? compareTs(row.latest_reply, afterTs) > 0
+        : typeof row.reply_count === 'number' && row.reply_count > 0)
+    ) {
+      threads++
+      for await (const reply of threadReplies(
+        read,
+        channelId,
+        afterTs,
+        throughExclusive,
+        ts,
+        signal
+      )) {
+        const message = humanMessage(identity, channelId, reply.ts, ts, reply.row)
+        if (message) {
+          signal?.throwIfAborted()
+          await onMessage(message)
+        }
+      }
+    }
+    if (++rows === OLDER_ROWS_PER_PASS || threads === OLDER_THREADS_PER_PASS) {
+      return checkpoint
+    }
+  }
+  return null
 }

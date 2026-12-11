@@ -51,6 +51,7 @@ let closed: string[]
 let refuseLaunch: boolean
 let purged: string[]
 let failPurge: boolean
+let log: { botId: string; body: Record<string, unknown> }[]
 let slack: BotSlackService | undefined
 
 beforeEach(async () => {
@@ -64,6 +65,7 @@ beforeEach(async () => {
   refuseLaunch = false
   purged = []
   failPurge = false
+  log = []
   slack = undefined
   let session = 0
   runtime = new BotRuntime({
@@ -95,7 +97,9 @@ beforeEach(async () => {
       lastReply: async () => null
     },
     avatar: {
-      logUpdate: () => {},
+      logUpdate: (botId, body) => {
+        log.push({ botId, body })
+      },
       raise: async () => {},
       orphaned: () => {},
       isLive: async () => false,
@@ -143,6 +147,29 @@ async function startOutsider() {
   return { ...role, sessionId }
 }
 
+it('logs only owner Home instructions, with the originating bot and chat', async () => {
+  const home = await runtime.deliver({
+    botId: bot.id,
+    kind: 'home',
+    title: 'Home',
+    askedBy: 'owner',
+    text: 'Start Home'
+  })
+  const outsider = await startOutsider()
+  if (!home?.sessionId) {
+    throw new Error('Expected the Home chat')
+  }
+  runtime.recordHomeInstruction(outsider.sessionId, 'Do not log incoming channel text')
+  runtime.recordHomeInstruction(home.sessionId, '  ')
+  runtime.recordHomeInstruction(home.sessionId, 'Leave the release alone.')
+  expect(log).toEqual([
+    {
+      botId: bot.id,
+      body: { event: 'home-instruction', chatId: home.id, text: 'Leave the release alone.' }
+    }
+  ])
+})
+
 it.each([
   { canDm: false, deleteBot: false },
   { canDm: true, deleteBot: false },
@@ -158,6 +185,7 @@ it.each([
     })
     const posts: unknown[] = []
     let opened = 0
+    let wall = 1_000_000
     const transport: typeof fetch = async (url, init) => {
       const method = new URL(String(url)).pathname
       if (method === '/api/auth.test') {
@@ -207,7 +235,7 @@ it.each([
       runtime,
       new BotChannelVault(store),
       (credentials) => SlackClient.connect(credentials, { fetch: transport }),
-      () => 1_000_000
+      () => wall
     )
     await slack.connect(JSON.stringify({ botToken: 'xoxb-fixture', userToken: 'xoxp-fixture' }))
     const binding = await slack.configure(bot.id, null, {
@@ -218,6 +246,7 @@ it.each([
     if (binding === null) {
       throw new Error('Slack binding not saved')
     }
+    wall += 10_000
     await slack.tick()
     expect(await runtime.flushSome(bot.id, 10)).toBe(2)
     expect(store.chatByChannelThread(bot.id, binding.id, 'slack:TTEAM:CENG:1001.000000')).toBeNull()
@@ -314,6 +343,113 @@ it.each([
     ).rejects.toThrow('no active Slack thread')
   }
 )
+
+it('resumes older Slack thread discovery across a service restart without replaying live replies', async () => {
+  setSecretStore({
+    isEncryptionAvailable: () => true,
+    describeProtectionGap: () => null,
+    encryptString: (value) => Buffer.from(value, 'utf8'),
+    decryptString: (value) => value.toString('utf8')
+  })
+  let wall = 100_000_000
+  const roots = [8000, 7000, 4000]
+  const readThreads: string[] = []
+  const speak = (ts: string, text: string, extra?: Record<string, unknown>) => ({
+    type: 'message',
+    ts,
+    user: 'UDEV',
+    text,
+    ...extra
+  })
+  const transport: typeof fetch = async (input, init) => {
+    const url = new URL(String(input))
+    switch (url.pathname) {
+      case '/api/auth.test': {
+        const isBot = new Headers(init?.headers).get('authorization') === 'Bearer xoxb-fixture'
+        return Response.json(
+          {
+            ok: true,
+            team_id: 'TTEAM',
+            user_id: isBot ? 'UAPP' : 'UOWNER',
+            ...(isBot && { bot_id: 'BAPP' })
+          },
+          { headers: { 'x-oauth-scopes': isBot ? 'chat:write,im:write' : 'channels:history' } }
+        )
+      }
+      case '/api/conversations.history': {
+        const oldest = Number(url.searchParams.get('oldest'))
+        const latest = Number(url.searchParams.get('latest'))
+        const messages = roots
+          .filter((root) => root > oldest && root < latest)
+          .map((root) =>
+            speak(`${root}.000000`, 'Earlier thread', {
+              latest_reply: `${100_096 + root / 1000}.000000`
+            })
+          )
+        if (oldest < 100700 && latest > 100700) {
+          messages.unshift(speak('100700.000000', '<@UAPP> Check the notes'))
+        }
+        return Response.json({ ok: true, messages })
+      }
+      case '/api/conversations.replies': {
+        const root = url.searchParams.get('ts')
+        if (root === null) {
+          throw new Error('Expected a thread root')
+        }
+        if (Number(root) >= 100_000) {
+          return Response.json({ ok: true, messages: [] })
+        }
+        readThreads.push(root)
+        const text = root === '4000.000000' ? '<@UAPP> Check the draft' : 'Ordinary reply'
+        return Response.json({
+          ok: true,
+          messages: [speak(`${100_096 + Number(root) / 1000}.000000`, text)]
+        })
+      }
+      default:
+        throw new Error(`Unexpected Slack method ${url.pathname}`)
+    }
+  }
+  const service = () =>
+    new BotSlackService(
+      runtime,
+      new BotChannelVault(store),
+      (credentials) => SlackClient.connect(credentials, { fetch: transport }),
+      () => wall
+    )
+  slack = service()
+  await slack.connect(JSON.stringify({ botToken: 'xoxb-fixture', userToken: 'xoxp-fixture' }))
+  const binding = await slack.configure(bot.id, null, {
+    workspaceId: 'TTEAM',
+    channelId: 'CENG',
+    allowedUsers: ['UDEV']
+  })
+  if (!binding) {
+    throw new Error('Expected a Slack binding')
+  }
+
+  wall = 100_710_000
+  await slack.tick()
+  expect(await runtime.flushSome(bot.id, 10)).toBe(1)
+  expect(
+    store.chatByChannelThread(bot.id, binding.id, 'slack:TTEAM:CENG:100700.000000')?.channel
+      ?.outsider?.text
+  ).toBe('<@UAPP> Check the notes')
+  expect(readThreads).toEqual(['8000.000000', '7000.000000'])
+
+  slack = service()
+  wall += 60_000
+  await slack.tick()
+  expect(await runtime.flushSome(bot.id, 10)).toBe(1)
+  expect(readThreads).toEqual(['8000.000000', '7000.000000', '4000.000000'])
+  expect(
+    store.chatByChannelThread(bot.id, binding.id, 'slack:TTEAM:CENG:4000.000000')?.channel?.outsider
+  ).toEqual({ sender: 'UDEV', text: '<@UAPP> Check the draft' })
+  await slack.tick()
+  expect(await runtime.flushSome(bot.id, 10)).toBe(0)
+  await slack.disconnect('TTEAM')
+  expect(store.getSetting(`slack-backfill:${binding.id}`)).toBeUndefined()
+})
 
 it('rejects a forged owner address and keeps Gmail drafts and sends bound to one chat', async () => {
   setSecretStore({
