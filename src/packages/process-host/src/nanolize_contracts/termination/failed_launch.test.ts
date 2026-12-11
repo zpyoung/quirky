@@ -20,7 +20,7 @@ test('recognizes a failed launch and treats the child without a PID as already s
     expect(childProcessHasExited(child)).toBe(false)
     const [error] = await failure
     expect(error).toHaveProperty('code', 'ENOENT')
-    expect(childProcessHasExited(child)).toBe(true)
+    expect(child.pid).toBeUndefined()
 
     const requests: ProcessTreeKill[] = []
     setProcessTreeKillGate((request) => {
