@@ -59,8 +59,8 @@ function mayCarryKey(line: string): boolean {
   return line.includes('"id"') || line.includes('control_') || mayHideKey(line)
 }
 
-/** A held request and the record it was when its answer was seen. */
-type AnsweredRequest = { key: string; record: ProviderRelayRecord }
+type HeldRequest = { record: ProviderRelayRecord; threadId: string | undefined }
+type AnsweredRequest = { key: string; held: HeldRequest }
 
 function controlId(value: unknown): string | null {
   return typeof value === 'string' ? `c:${value}` : null
@@ -72,7 +72,7 @@ function controlId(value: unknown): string | null {
  * Lines are only parsed when a cheap substring test says they can be a request or its answer.
  */
 export class ProviderRelayPendingRequests {
-  private readonly pending = new Map<string, ProviderRelayRecord>()
+  private readonly pending = new Map<string, HeldRequest>()
   private pendingChars = 0
   private initializeKey: string | null = null
   private clientLinePartial = ''
@@ -103,7 +103,7 @@ export class ProviderRelayPendingRequests {
 
   /** Insertion order is seq order: a re-sent id is removed before it is added again. */
   records(): ProviderRelayRecord[] {
-    return [...this.pending.values()]
+    return Array.from(this.pending.values(), ({ record }) => record)
   }
 
   clear(): void {
@@ -111,9 +111,9 @@ export class ProviderRelayPendingRequests {
     this.pendingChars = 0
   }
 
-  private hold(key: string, record: ProviderRelayRecord): void {
+  private hold(key: string, record: ProviderRelayRecord, threadId?: string): void {
     this.release(key)
-    this.pending.set(key, record)
+    this.pending.set(key, { record, threadId })
     this.pendingChars += record.line.length
   }
 
@@ -126,7 +126,7 @@ export class ProviderRelayPendingRequests {
     const held = this.pending.get(key)
     if (held) {
       this.pending.delete(key)
-      this.pendingChars -= held.line.length
+      this.pendingChars -= held.record.line.length
     }
   }
 
@@ -164,15 +164,19 @@ export class ProviderRelayPendingRequests {
     if (!live) {
       return
     }
-    if (method === RESOLVED_METHOD) {
-      const key = isObject(message.params) ? rpcId(message.params.requestId) : null
-      if (key) {
-        this.release(key)
-      }
-    } else if (typeof method === 'string') {
-      const key = rpcId(message.id)
-      if (key) {
-        this.hold(key, record)
+    if (typeof method === 'string') {
+      const params = isObject(message.params) ? message.params : undefined
+      const threadId = typeof params?.threadId === 'string' ? params.threadId : undefined
+      if (method === RESOLVED_METHOD) {
+        const key = rpcId(params?.requestId)
+        if (key && threadId && this.pending.get(key)?.threadId === threadId) {
+          this.release(key)
+        }
+      } else {
+        const key = rpcId(message.id)
+        if (key) {
+          this.hold(key, record, threadId)
+        }
       }
     } else if (type === 'control_request' || type === 'control_cancel_request') {
       const key = controlId(message.request_id)
@@ -266,9 +270,9 @@ export class ProviderRelayPendingRequests {
         this.clientLinePartial.length + (newline - start) <= MAX_CLIENT_LINE_CHARS
       ) {
         const key = this.observeClientLine(this.clientLinePartial + data.slice(start, newline))
-        const record = key ? this.pending.get(key) : undefined
-        if (key && record) {
-          answered.push({ key, record })
+        const held = key ? this.pending.get(key) : undefined
+        if (key && held) {
+          answered.push({ key, held })
         }
       }
       this.clientLinePartial = ''
@@ -289,8 +293,8 @@ export class ProviderRelayPendingRequests {
 
   /** The answers reached the agent's stdin; a request re-sent under the same id since then stays held. */
   releaseAnswered(answered: AnsweredRequest[]): void {
-    for (const { key, record } of answered) {
-      if (this.pending.get(key) === record) {
+    for (const { key, held } of answered) {
+      if (this.pending.get(key) === held) {
         this.release(key)
       }
     }

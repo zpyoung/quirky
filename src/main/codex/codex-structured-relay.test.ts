@@ -351,16 +351,19 @@ it('restores only the current Codex approval callback and answers it once after 
     requestId: 'new'
   })
   const exact = notification('serverRequest/resolved', { requestId: 'withdrawn' })
-  const replay: [number, unknown][] = [
+  const detachedOutput: [number, unknown][] = [
     [9, current],
     [10, stale],
     [11, unrelated],
     [12, exact]
   ]
-  for (const [seq, value] of replay) {
+  for (const [seq, value] of detachedOutput) {
     output(seq, value)
   }
-  const restored = harness({ replay, pending: pending() })
+  const restored = harness({
+    replay: [[7, old], [8, withdrawn], ...detachedOutput],
+    pending: pending()
+  })
   await restored.open()
   const answer = (itemId: string, fence = FENCE) =>
     restored.adapter.answerPrompt({
