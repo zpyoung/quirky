@@ -17,6 +17,13 @@
       "runId": 48868804953,
       "specs": ["tests/e2e/native-chat-undo-rewind.spec.ts"],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "native-chat-history-prepend",
+      "sourceSha": "ebd23e1b9630128fffa5bf27320271c0bc967e9e",
+      "runId": 48872863195,
+      "specs": ["tests/e2e/native-chat-history.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }
