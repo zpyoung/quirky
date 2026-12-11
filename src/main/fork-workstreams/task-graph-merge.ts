@@ -136,6 +136,8 @@ export async function mergeStep(env: PassEnv): Promise<void> {
       await commitMerge(env, item, result)
     } else if (result.error === 'conflict') {
       await stopItem(env, item, 'merge conflict: a scope lock was violated')
+    } else if (result.error === 'branch-moved') {
+      await stopItem(env, item, 'its branch moved after the audit')
     } else if (result.error !== 'member-busy') {
       await pauseMainTree(
         env,
@@ -275,7 +277,12 @@ export async function gateStep(env: PassEnv): Promise<void> {
       head,
       unique(merged.flatMap((item) => item.scopeFiles))
     )
-    const window = merged.filter((item) => item.scopeFiles.some((path) => changed.includes(path)))
+    const sinceGreen = new Set(await env.engine.commitsBetween(target.path, green, head))
+    const window = merged.filter(
+      (item) =>
+        (item.record.mergeCommit !== null && sinceGreen.has(item.record.mergeCommit)) ||
+        item.scopeFiles.some((path) => changed.includes(path))
+    )
     const { gate } = view.config
     const selection = await selectCommands(env, target.path, {
       build: gate.build,

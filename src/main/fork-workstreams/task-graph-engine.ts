@@ -30,6 +30,7 @@ import {
 export type TaskGraphEngine = {
   runGate: typeof runGateCommands
   changedBetween: typeof changedBetween
+  commitsBetween: (repoPath: string, from: string, to: string) => Promise<string[]>
   listTestFiles: (repoPath: string) => Promise<string[]>
   grepFiles: (repoPath: string, token: string) => Promise<string[]>
 }
@@ -55,6 +56,8 @@ async function gitLines(repoPath: string, args: string[]): Promise<string[]> {
 const DEFAULT_ENGINE: TaskGraphEngine = {
   runGate: runGateCommands,
   changedBetween,
+  commitsBetween: (repoPath, from, to) =>
+    gitLines(repoPath, ['log', '-z', '--format=%H', `${from}..${to}`]),
   listTestFiles: (repoPath) => gitLines(repoPath, ['ls-files', '-z']),
   grepFiles: (repoPath, token) => gitLines(repoPath, ['grep', '-l', '-z', '-F', '-e', token])
 }

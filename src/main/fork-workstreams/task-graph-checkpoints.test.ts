@@ -3,9 +3,12 @@ import type {
   TaskGraphRunState,
   TaskRunRecord
 } from '../../shared/fork-workstreams/pipeline-stage-kinds-types'
+import { makeFinding } from './lens-round-test-fixtures'
+import { submitRulings } from './lens-round'
 import { createHarness, MEMBER_API, ORCH_CALLER } from './pipeline-test-harness'
 import { closeCheckpoint, openCheckpoint } from './task-graph-checkpoints'
 import type { TaskGraphEngine } from './task-graph-engine'
+import { newTaskRecord } from './task-graph-model'
 import { recordRework } from './task-graph-ops'
 import {
   createRig,
@@ -13,6 +16,7 @@ import {
   GRAPH_STAGE,
   patchGraph,
   recordOf,
+  reportCheckpointLens,
   signalKinds,
   statusOf,
   task,
@@ -288,5 +292,100 @@ describe('a blocked checkpoint', () => {
     expect(recordOf(h, 'T4').heldBy).toEqual(['cp1'])
     expect(rig.worker.merged).toEqual([])
     expect(rig.worker.dispatchedIds()).toEqual(['U#1'])
+  })
+})
+
+describe('advancing an open checkpoint', () => {
+  async function seedAcceptedFinding(rig: Rig, packetStatus: TaskRunRecord['status']) {
+    await rig.submit([task('T1'), task('T2', { dependsOn: ['T1'] })])
+    await patchGraph(h, (graph) => {
+      patchRecord(graph, 'T1', { status: 'merged', mergeCommit: 'm1' })
+    })
+    await openCheckpoint(rig.ctx, WS_ID, GRAPH_STAGE, {
+      memberKey: MEMBER_API,
+      base: 'a',
+      head: 'b',
+      covers: ['T1']
+    })
+    await reportCheckpointLens(h, 'cp1', 'correctness', [makeFinding('C1', 'correctness')])
+    await reportCheckpointLens(h, 'cp1', 'safety')
+    await submitRulings(
+      rig.ctx,
+      undefined,
+      {
+        checkpointId: 'cp1',
+        rulings: [
+          {
+            findingId: 'C1',
+            decision: 'accept',
+            effectiveSeverity: null,
+            reason: 'ruled',
+            by: 'orchestrator',
+            at: 'T'
+          }
+        ]
+      },
+      ORCH_CALLER
+    )
+    await patchGraph(h, (graph) => {
+      graph.checkpoints[0]?.round?.fixPackets.push({
+        id: 'P1',
+        findingIds: ['C1'],
+        scopeFiles: ['src/fix.ts'],
+        acceptance: ['test-fix'],
+        brief: 'Fix C1',
+        memberKey: MEMBER_API,
+        record: { ...newTaskRecord(), status: packetStatus }
+      })
+    })
+  }
+
+  it('stays blocked with its holds when the only packet for an accepted finding stopped, and closes once a packet merges', async () => {
+    const rig = await createRig(h)
+    await seedAcceptedFinding(rig, 'stopped')
+
+    await rig.pass()
+
+    expect(graphOf(h).checkpoints[0]?.status).toBe('blocked')
+    expect(recordOf(h, 'T2').heldBy).toEqual(['cp1'])
+    expect(signalKinds(h)).toContain('stage-task-stopped')
+    expect(signalKinds(h)).not.toContain('stage-checkpoint-closed')
+
+    await patchGraph(h, (graph) => {
+      const packet = graph.checkpoints[0]?.round?.fixPackets[0]
+      if (packet) {
+        packet.record = { ...packet.record, status: 'merged', mergeCommit: 'm_fix' }
+      }
+    })
+    await rig.pass()
+
+    expect(graphOf(h).checkpoints[0]?.status).toBe('closed')
+    expect(recordOf(h, 'T2').heldBy).toEqual([])
+  })
+
+  it('starts the lens round of a checkpoint stored without one, once', async () => {
+    const rig = await createRig(h)
+    await rig.submit([task('T1'), task('T2', { dependsOn: ['T1'] })])
+    await patchGraph(h, (graph) => {
+      patchRecord(graph, 'T1', { status: 'merged', mergeCommit: 'm1' })
+      patchRecord(graph, 'T2', { heldBy: ['cp1'] })
+      graph.checkpoints.push({
+        id: 'cp1',
+        base: 'a',
+        head: 'b',
+        covers: ['T1'],
+        holds: ['T2'],
+        status: 'open',
+        round: null
+      })
+    })
+
+    await rig.pass()
+    await rig.pass()
+
+    const checkpoint = graphOf(h).checkpoints[0]
+    expect(checkpoint?.status).toBe('reviewing')
+    expect(Object.keys(checkpoint?.round?.lenses ?? {})).toEqual(['correctness', 'safety'])
+    expect(h.launchedWorkers.filter((worker) => worker.role === 'check')).toHaveLength(2)
   })
 })
