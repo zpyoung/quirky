@@ -31,7 +31,7 @@ export type StagedMedia = {
   readonly byteLength: number
   readonly width?: number
   readonly height?: number
-  /** The picker's own name for the file, kept for `native.media.name`; never on the minted item. */
+  /** The picker's name, only read through a handle minted for this page. */
   readonly name?: string
 }
 
