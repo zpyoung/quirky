@@ -25,6 +25,7 @@ const mocks = vi.hoisted(() => {
   const visibility: VisibilityFixture = {
     loading: false,
     unavailable: false,
+    defaults: undefined,
     sourceDefaultsSupported: true
   }
   return { visibility, save: vi.fn(), callRuntimeRpc: vi.fn() }
