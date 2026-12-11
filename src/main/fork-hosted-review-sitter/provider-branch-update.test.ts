@@ -70,34 +70,40 @@ describe('executeHostedReviewBranchUpdate', () => {
     await rm(root, { recursive: true, force: true })
   })
 
-  it('merges the exact base and conditionally publishes the resulting head', async () => {
-    const result = await executeHostedReviewBranchUpdate(
-      (args) => git(review, args),
-      new GitCapabilityCache(),
-      {
-        worktreePath: review,
-        branch: 'feature',
-        pushRemote: bare,
-        baseRef: 'origin/main',
-        expectedHeadSha: reviewHead,
-        expectedBaseSha: baseHead,
-        mode: 'merge-base-update'
+  it.each([false, true])(
+    'merges the exact base and publishes the resulting head (same-name tag: %s)',
+    async (sameNameTag) => {
+      if (sameNameTag) {
+        await git(review, ['tag', 'feature'])
       }
-    )
+      const result = await executeHostedReviewBranchUpdate(
+        (args) => git(review, args),
+        new GitCapabilityCache(),
+        {
+          worktreePath: review,
+          branch: 'feature',
+          pushRemote: bare,
+          baseRef: 'origin/main',
+          expectedHeadSha: reviewHead,
+          expectedBaseSha: baseHead,
+          mode: 'merge-base-update'
+        }
+      )
 
-    const remoteHead = (
-      await git(review, ['ls-remote', '--heads', 'origin', 'refs/heads/feature'])
-    ).stdout
-      .trim()
-      .split(/\s+/)[0]
-    expect(remoteHead).toBe(result.resultingHeadSha)
-    await expect(
-      git(review, ['merge-base', '--is-ancestor', reviewHead, remoteHead!])
-    ).resolves.toBeDefined()
-    await expect(
-      git(review, ['merge-base', '--is-ancestor', baseHead, remoteHead!])
-    ).resolves.toBeDefined()
-  })
+      const remoteHead = (
+        await git(review, ['ls-remote', '--heads', 'origin', 'refs/heads/feature'])
+      ).stdout
+        .trim()
+        .split(/\s+/)[0]
+      expect(remoteHead).toBe(result.resultingHeadSha)
+      await expect(
+        git(review, ['merge-base', '--is-ancestor', reviewHead, remoteHead!])
+      ).resolves.toBeDefined()
+      await expect(
+        git(review, ['merge-base', '--is-ancestor', baseHead, remoteHead!])
+      ).resolves.toBeDefined()
+    }
+  )
 
   it('rejects a stale provider head before changing the worktree', async () => {
     await expect(

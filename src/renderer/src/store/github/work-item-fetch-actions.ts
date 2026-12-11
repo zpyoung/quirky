@@ -17,7 +17,7 @@ import {
   ownsInflightRequest,
   releaseProviderRequestSlot as releaseWorkItemSlot
 } from './request-coordination'
-import { findRepoForGitHubOwner } from './repository-routing'
+import { findRepoForGitHubRead } from './repository-routing'
 import {
   getGitHubWorkItemRequestContext,
   getGitHubWorkItemSourceCacheScope,
@@ -89,7 +89,13 @@ export const createWorkItemFetchActions = (
       return []
     }
     const requestState = get()
-    const repo = findRepoForGitHubOwner(requestState, repoId, repoPath)
+    const repo = findRepoForGitHubRead(
+      requestState,
+      repoId,
+      repoPath,
+      undefined,
+      options?.sourceContext
+    )
     const ownerHostId = getGitHubWorkItemSourceHostId(repo, options?.sourceContext)
     const cacheScope = getGitHubWorkItemSourceCacheScope(repo, options?.sourceContext)
     const key = workItemsCacheKey(repoId, limit, query, cacheScope)
@@ -104,7 +110,8 @@ export const createWorkItemFetchActions = (
       getGitHubSourceTarget(requestState, repo, options?.sourceContext),
       repoId,
       repoPath,
-      options?.sourceContext
+      options?.sourceContext,
+      repo
     )
     const inflightKey = workItemsInflightRequestKey(key, requestContext.target)
     let waitedForUpgrade = false
@@ -166,7 +173,13 @@ export const createWorkItemFetchActions = (
           issuesError && envelope.sources.issues
             ? { ...issuesError, source: envelope.sources.issues }
             : undefined
-        const currentRepo = findRepoForGitHubOwner(get(), repoId, repoPath)
+        const currentRepo = findRepoForGitHubRead(
+          get(),
+          repoId,
+          repoPath,
+          undefined,
+          options?.sourceContext
+        )
         const currentHostId = getGitHubWorkItemSourceHostId(currentRepo, options?.sourceContext)
         // Why: repo ownership changed, so this response belongs to an older execution-host bucket (host focus changes alone are fine).
         if ((currentHostId ?? null) !== (ownerHostId ?? null)) {

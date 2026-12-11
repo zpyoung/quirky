@@ -1,3 +1,4 @@
+import { LegacyDiffPreviewNotice } from './LegacyDiffPreviewNotice'
 import { DiffTooLargeNotice } from './DiffTooLargeNotice'
 import { translate } from '@/i18n/i18n'
 import type { OpenFile } from '@/store/slices/editor'
@@ -53,7 +54,6 @@ export function EditorDiffFileSurface({
     )
   }
 
-  const isEditable = activeFile.diffSource === 'unstaged'
   if (diffContent.kind === 'binary') {
     if (diffContent.tooLarge) {
       return <DiffTooLargeNotice />
@@ -90,6 +90,11 @@ export function EditorDiffFileSurface({
       </div>
     )
   }
+  const { legacyEncoding } = diffContent
+  const isEditable = activeFile.diffSource === 'unstaged' && !legacyEncoding
+  const encodingNotice = legacyEncoding ? (
+    <LegacyDiffPreviewNotice encoding={legacyEncoding} />
+  ) : null
 
   const modifiedDiffContent = editBuffer ?? diffContent.modifiedContent
   const largeDiffSaveContentAvailable = !(
@@ -114,6 +119,7 @@ export function EditorDiffFileSurface({
     return (
       <div className="flex h-full min-h-0 flex-col">
         {externalChangeBanner}
+        {encodingNotice}
         <div className="border-b border-border/60 bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
           {/* Why: markdown preview can't show additions and deletions at once, so it shows only the modified side. */}
           {translate(
@@ -167,12 +173,13 @@ export function EditorDiffFileSurface({
       onSave={isEditable ? (isMarkdown ? markdownDocuments.mdSave : onSave) : undefined}
     />
   )
-  if (activeFile.externalMutation !== 'changed') {
+  if (activeFile.externalMutation !== 'changed' && !encodingNotice) {
     return diffViewer
   }
   return (
     // Why: parent isn't a flex container, so flex-1 collapses to 0px — use h-full here and a flex column inside.
     <div className="flex h-full min-h-0 flex-col">
+      {encodingNotice}
       {externalChangeBanner}
       <div className="flex min-h-0 flex-1 flex-col">{diffViewer}</div>
     </div>

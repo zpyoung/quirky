@@ -1,9 +1,12 @@
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../types'
 import type { DiffComment } from '../../../../shared/diff-comment-types'
+import type { DiffCommentDeliverySnapshot } from '../../../../shared/diff-comment-changes'
+import type { ExecutionHostId } from '../../../../shared/execution-host'
 import { createBrowserUuid } from '@/lib/browser-uuid'
 import { isMarkdownComment } from '@/lib/diff-comment-compat'
 import {
+  enqueueDeliveredDiffCommentCleanup,
   enqueueDiffCommentPersist,
   mutateDiffComments,
   normalizeDiffComment
@@ -19,7 +22,8 @@ export type DiffCommentsSlice = {
   updateDiffComment: (worktreeId: string, commentId: string, body: string) => Promise<boolean>
   clearDeliveredDiffComments: (
     worktreeId: string,
-    comments: readonly DiffCommentDeliverySnapshot[]
+    comments: readonly DiffCommentDeliverySnapshot[],
+    hostId?: ExecutionHostId
   ) => Promise<boolean>
   markDiffCommentsSent: (
     worktreeId: string,
@@ -40,28 +44,8 @@ export type DiffCommentsClearOptions = {
   keepMarkdownNotes?: boolean
 }
 
-export type DiffCommentDeliverySnapshot = Pick<
-  DiffComment,
-  'body' | 'filePath' | 'id' | 'lineNumber' | 'selectedText' | 'source' | 'startLine'
->
-
 function generateId(): string {
   return createBrowserUuid()
-}
-
-function deliverySnapshotMatches(
-  comment: DiffComment,
-  snapshot: DiffCommentDeliverySnapshot
-): boolean {
-  return (
-    comment.id === snapshot.id &&
-    comment.body === snapshot.body &&
-    comment.filePath === snapshot.filePath &&
-    comment.lineNumber === snapshot.lineNumber &&
-    comment.startLine === snapshot.startLine &&
-    comment.selectedText === snapshot.selectedText &&
-    comment.source === snapshot.source
-  )
 }
 
 // Why: best-effort telemetry runs only after the note is on disk, so a throw here must not report a failed save.
@@ -149,29 +133,12 @@ export const createDiffCommentsSlice: StateCreator<AppState, [], [], DiffComment
     }
   },
 
-  clearDeliveredDiffComments: async (worktreeId, comments) => {
+  clearDeliveredDiffComments: async (worktreeId, comments, hostId) => {
     if (comments.length === 0) {
       return true
     }
-    const snapshotsById = new Map(comments.map((comment) => [comment.id, comment]))
-    const result = mutateDiffComments(
-      set,
-      worktreeId,
-      (existing) => {
-        const next = existing.filter((comment) => {
-          const snapshot = snapshotsById.get(comment.id)
-          // Why: delivery is async; a note edited after its snapshot was sent is a fresh pending note that must stay visible.
-          return !snapshot || !deliverySnapshotMatches(comment, snapshot)
-        })
-        return next.length === existing.length ? null : next
-      },
-      snapshotsById.keys()
-    )
-    if (!result) {
-      return true
-    }
     try {
-      await enqueueDiffCommentPersist(set, worktreeId, get, result)
+      await enqueueDeliveredDiffCommentCleanup(set, get, worktreeId, comments, hostId)
     } catch (err) {
       console.error('Failed to persist diff comments:', err)
       return false

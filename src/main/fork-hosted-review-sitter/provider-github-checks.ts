@@ -266,14 +266,14 @@ export function githubReadiness(
   if (mergeState === 'DIRTY' || conflicts === 'present') {
     return { verdict: 'blocked', blockers: ['conflicts'] }
   }
+  if (mergeState === 'DRAFT' || pr.isDraft === true) {
+    return { verdict: 'blocked', blockers: ['draft'] }
+  }
   if (mergeState === 'CLEAN' || mergeState === 'UNSTABLE') {
     return { verdict: 'ready', blockers: [] }
   }
   if (mergeState === 'BEHIND') {
     return { verdict: 'blocked', blockers: ['behind'] }
-  }
-  if (mergeState === 'DRAFT' || pr.isDraft === true) {
-    return { verdict: 'blocked', blockers: ['draft'] }
   }
   if (mergeState !== 'BLOCKED') {
     return { verdict: 'unknown', blockers: ['unknown'] }

@@ -20,6 +20,7 @@ import {
 import { getPRByNumber } from './pr-number-lookup'
 import { revalidateGitHubRestJson } from '../../github-rest-revalidation'
 import { noteRepositoryRateLimitSpend } from '../../rate-limit'
+import { readPullRequestCheckRollup } from './pull-request-sidebar-query'
 
 // Why: GitHub lists a branch's PRs newest first, so with a page of one a closed PR opened after
 // the live one wins. Fetch a page and prefer the open PR; fall back to the newest one.
@@ -84,14 +85,20 @@ export async function hydrateBranchLookupWithExactPR(
   if (!branchData) {
     return null
   }
-  try {
-    return (
-      (await getPRByNumber(ownerRepo, branchData.number, ghOptions, executionScope, branchData)) ??
-      branchData
-    )
-  } catch {
-    return branchData
+  const data =
+    (await getPRByNumber(ownerRepo, branchData.number, ghOptions, executionScope, branchData).catch(
+      () => null
+    )) ?? branchData
+  if (data.checksUnavailable !== true || !data.headRefOid || data.state.toLowerCase() !== 'open') {
+    return data
   }
+  const rollup = await readPullRequestCheckRollup(
+    ownerRepo,
+    data.number,
+    data.headRefOid,
+    ghOptions
+  ).catch(() => undefined)
+  return rollup ? { ...data, statusCheckRollup: rollup, checksUnavailable: false } : data
 }
 
 export async function lookupPRByBranchName(args: {

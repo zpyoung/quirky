@@ -97,6 +97,9 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
           setDetailPayload({
             provider: 'github',
             body: details.body ?? '',
+            ...(details.attachmentImageUrls
+              ? { attachmentImageUrls: details.attachmentImageUrls }
+              : {}),
             comments: details.comments ?? [],
             labels: details.item?.labels ?? actionItem.source.labels,
             assignees: details.assignees ?? [],
@@ -135,6 +138,7 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
             comments: details.comments ?? [],
             labels: details.item?.labels ?? actionItem.source.labels,
             assignees: details.assignees ?? [],
+            ...(details.headSha ? { headSha: details.headSha } : {}),
             pipelineJobs: details.pipelineJobs ?? []
           })
           const checksSummary = buildGitLabCheckSummary(

@@ -1396,6 +1396,11 @@
     "taskSearchRetry": "Retry"
   },
   "auto": {
+    "githubDraftImages": {
+      "generateDisabled": "Remove draft images before generating a new description.",
+      "pending": "Wait for the image to finish loading.",
+      "reading": "Reading image…"
+    },
     "App": {
       "221a95ba38": "Retry onboarding or close it and continue in the app.",
       "f02d37278a": "Onboarding hit an error.",
@@ -19516,6 +19521,7 @@
       },
       "forgeCredentialTarget": {
         "unknownHost": "The machine that owns this repository is not known yet. Reconnect it and try again.",
+        "ownerMismatch": "The review and repository are owned by different machines. Reopen the workspace and try again.",
         "thisComputer": "this computer"
       },
       "structuredAgentSessionQueueMoveClient": {
@@ -22876,6 +22882,21 @@
     }
   },
   "sourceControl": {
+    "autoName": {
+      "retry": "Retry rename",
+      "retryFailed": "The branch could not be renamed.",
+      "retrying": "Renaming…",
+      "tryAgain": "Try another branch name",
+      "tryAgainFailed": "The branch could not be renamed. Check the current branch and try again."
+    },
+    "diff": {
+      "readOnlyLegacyEncoding": "Read-only diff preview · {{encoding}}",
+      "legacyEncoding": {
+        "off": "Off",
+        "title": "Git diff fallback encoding",
+        "description": "Preview non-UTF-8 files using the selected encoding. UTF-8 files are unchanged; legacy previews are read-only."
+      }
+    },
     "discard": {
       "deleteUntrackedFileDescription": "This will permanently delete this untracked file. This cannot be undone.",
       "deleteUntrackedFilesDescription": "This will permanently delete these {{count}} untracked files. This cannot be undone.",
@@ -22887,6 +22908,9 @@
     "unlinkedPr": {
       "status": "PR #{{number}} unlinked"
     }
+  },
+  "reviewNotes": {
+    "retryCleanup": "Retry clearing sent notes"
   },
   "agentsSidebarIntro": {
     "migrated": {

@@ -110,6 +110,36 @@ describe('registered GitHub repo lookup for a repo id on two hosts', () => {
     ).toThrow('host does not match repository host')
   })
 
+  it('does not guess which host owns a repo when twins share both id and path', () => {
+    const store = storeWith([localTwin, samePathSshTwin])
+    expect(() =>
+      assertRegisteredGitHubRepo(
+        {
+          repoPath: localTwin.path,
+          repoId: localTwin.id
+        },
+        store
+      )
+    ).toThrow('ownership is ambiguous')
+    expect(() =>
+      assertRegisteredGitHubRepo(
+        {
+          repoPath: localTwin.path,
+          repoId: localTwin.id,
+          repoOwnerExecutionHostId: 'ssh:builder',
+          sourceContext: {
+            kind: 'task-source',
+            provider: 'github',
+            hostId: 'local',
+            projectId: 'app',
+            repoId: 'twin'
+          }
+        },
+        store
+      )
+    ).toThrow('host does not match repository host')
+  })
+
   it("keeps a lone row's own host over a stale candidate host", () => {
     const result = validateAutomaticPRRefreshCandidate(
       candidate({ repoPath: localTwin.path, connectionId: 'gone' }),

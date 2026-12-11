@@ -20,7 +20,8 @@ export function ChangeScopeMenu({
   onOpenChange,
   history,
   allowHistory,
-  onRetry
+  onRetry,
+  onLoadMore
 }: {
   scope: ChangeScope
   onSelect: (scope: ChangeScope) => void
@@ -28,6 +29,7 @@ export function ChangeScopeMenu({
   history: GitHistoryPanelState
   allowHistory: boolean
   onRetry: () => void
+  onLoadMore: () => void
 }) {
   const label =
     typeof scope === 'object'
@@ -90,6 +92,22 @@ export function ChangeScopeMenu({
                 </span>
               </DropdownMenuItem>
             ))}
+            {history.status === 'error' && (
+              <DropdownMenuLabel className="text-muted-foreground" role="status">
+                {history.error}
+              </DropdownMenuLabel>
+            )}
+            {history.result?.hasMore && history.status !== 'error' && (
+              <DropdownMenuItem
+                disabled={history.status === 'refreshing'}
+                onSelect={(event) => {
+                  event.preventDefault()
+                  onLoadMore()
+                }}
+              >
+                {history.status === 'refreshing' ? 'Loading more commits…' : 'Load more commits'}
+              </DropdownMenuItem>
+            )}
             {history.status === 'error' ? (
               <DropdownMenuItem
                 onSelect={(event) => {

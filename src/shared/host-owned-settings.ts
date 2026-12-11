@@ -1,10 +1,12 @@
 import * as z from 'zod'
 import type { GlobalSettings } from './global-settings-types'
+import { GIT_DIFF_LEGACY_ENCODINGS } from './git-diff-legacy-encoding'
 
 /** Settings a host reads for its own work, so Settings edits them on the host its picker names. */
 const HostOwnedSettingsSchema = z.object({
   branchPrefix: z.enum(['git-username', 'custom', 'none']),
   branchPrefixCustom: z.string(),
+  gitDiffLegacyEncoding: z.enum(GIT_DIFF_LEGACY_ENCODINGS),
   nestWorkspaces: z.boolean(),
   refreshLocalBaseRefOnWorktreeCreate: z.boolean(),
   nativeChatInheritShellEnvironment: z.boolean(),
@@ -19,6 +21,7 @@ export type HostOwnedSettingKey = keyof HostOwnedSettings
 const HOST_OWNED_SETTING_FALLBACKS: HostOwnedSettings = {
   branchPrefix: 'git-username',
   branchPrefixCustom: '',
+  gitDiffLegacyEncoding: 'off',
   nestWorkspaces: true,
   refreshLocalBaseRefOnWorktreeCreate: false,
   nativeChatInheritShellEnvironment: true,
@@ -46,5 +49,5 @@ export function projectHostOwnedSettings(
 
 /** Whether a settings.get reply carries every host-owned key; an older host omits them. */
 export function hostReportsAllOwnedSettings(reply: Record<string, unknown>): boolean {
-  return HOST_OWNED_SETTING_KEYS.every((key) => key in reply)
+  return HOST_OWNED_SETTING_KEYS.every((key) => key === 'gitDiffLegacyEncoding' || key in reply)
 }

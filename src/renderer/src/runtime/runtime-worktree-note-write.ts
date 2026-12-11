@@ -5,7 +5,11 @@ import {
 } from '../../../shared/diff-comment-changes'
 import { toRuntimeWorktreeSelector } from './runtime-worktree-selector'
 
-type NoteWriteResult = { worktree: Worktree; diffCommentChangesApplied?: true }
+type NoteWriteResult = {
+  worktree: Worktree
+  diffCommentChangesApplied?: true
+  diffCommentDeliveryApplied?: true
+}
 
 export async function writeRuntimeWorktreeNoteChanges(
   worktreeId: string,
@@ -14,6 +18,12 @@ export async function writeRuntimeWorktreeNoteChanges(
 ): Promise<Worktree> {
   const worktree = toRuntimeWorktreeSelector(worktreeId)
   const result = await setWorktree({ worktree, diffCommentChanges: changes })
+  if (changes.removeDelivered?.length) {
+    if (result.diffCommentDeliveryApplied && result.worktree?.id === worktreeId) {
+      return result.worktree
+    }
+    throw new Error('The host could not safely clear delivered notes.')
+  }
   if (result.diffCommentChangesApplied) {
     return result.worktree
   }

@@ -10,6 +10,8 @@ import rehypeRaw from 'rehype-raw'
 import rehypeSanitize, { defaultSchema, type Options as SanitizeSchema } from 'rehype-sanitize'
 import remend from 'remend'
 import { cn } from '@/lib/utils'
+import type { GitHubAttachmentImageUrls } from '../../../../shared/github/attachment-images'
+import { GitHubAttachmentImagesContext } from './comment-markdown-github-attachment-media'
 import {
   selectCommentMarkdownComponents,
   isTrustedCompactImageSrc,
@@ -234,6 +236,7 @@ type CommentMarkdownProps = React.ComponentPropsWithoutRef<'div'> & {
   content: string
   variant?: 'compact' | 'document'
   githubRepo?: GitHubRepoReference | null
+  attachmentImageUrls?: GitHubAttachmentImageUrls
   onLinkClick?: CommentMarkdownLinkClickHandler
   allowFileUriLinks?: boolean
   /** Turns detected file paths into links, keeping only those this confirms exist. */
@@ -279,6 +282,7 @@ const CommentMarkdown = React.memo(
       className,
       variant = 'compact',
       githubRepo,
+      attachmentImageUrls,
       onLinkClick,
       allowFileUriLinks = false,
       fileLinkExists,
@@ -333,7 +337,7 @@ const CommentMarkdown = React.memo(
       [activeRehypePlugins]
     )
 
-    return (
+    const rendered = (
       <CommentMarkdownMermaidContext.Provider value={renderMermaid}>
         <CommentMarkdownMermaidSourceContext.Provider value={keepMermaidSourceWhilePending}>
           <div
@@ -369,6 +373,11 @@ const CommentMarkdown = React.memo(
           </div>
         </CommentMarkdownMermaidSourceContext.Provider>
       </CommentMarkdownMermaidContext.Provider>
+    )
+    return (
+      <GitHubAttachmentImagesContext.Provider value={attachmentImageUrls}>
+        {rendered}
+      </GitHubAttachmentImagesContext.Provider>
     )
   })
 )

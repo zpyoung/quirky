@@ -1,5 +1,7 @@
 import { remoteRpcContentBudget } from '../../../../shared/remote-rpc-content-budget'
 import {
+  GitFolderScmMutateParams,
+  GitGraphCommitActionParams,
   GitScmMutateParams,
   GitScmParams,
   GitSwitchLocalBranchParams
@@ -29,6 +31,20 @@ export const GIT_SCM_METHODS = [
       }
       return runtime.runRuntimeScm(params.target, params.command, signal)
     }
+  }),
+  defineMethod({
+    name: 'git.folderScmMutate',
+    permission: 'workspace',
+    params: GitFolderScmMutateParams,
+    handler: ({ target, command }, { runtime, signal }) =>
+      runtime.runRuntimeFolderScmMutation(target, command, signal)
+  }),
+  defineMethod({
+    name: 'git.graphCommitAction',
+    permission: 'workspace',
+    params: GitGraphCommitActionParams,
+    handler: ({ target, command }, { runtime, signal }) =>
+      runtime.runRuntimeScm(target, command, signal)
   }),
   defineMethod({
     name: 'git.switchLocalBranch',

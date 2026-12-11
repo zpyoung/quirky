@@ -239,8 +239,9 @@ async function runUpdateUnlocked(
   assertObjectId(input.expectedBaseSha, 'expected base SHA')
   await runGit(['check-ref-format', '--branch', input.branch])
 
-  const branch = (await runGit(['symbolic-ref', '--quiet', '--short', 'HEAD'])).stdout.trim()
-  if (branch !== input.branch) {
+  const branchRef = (await runGit(['symbolic-ref', '--quiet', 'HEAD'])).stdout.trim()
+  if (branchRef !== `refs/heads/${input.branch}`) {
+    const branch = branchRef.replace(/^refs\/heads\//u, '')
     throw new Error(`Expected review branch ${input.branch}, found ${branch || 'detached HEAD'}.`)
   }
   const headSha = (await runGit(['rev-parse', '--verify', 'HEAD'])).stdout.trim()

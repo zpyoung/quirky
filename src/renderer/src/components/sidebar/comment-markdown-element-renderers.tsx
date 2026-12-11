@@ -187,6 +187,9 @@ export function createCompactCommentMarkdownComponents(
     // like "Image #1"; compact cards inline app-managed thumbnails without
     // auto-fetching arbitrary remote image URLs.
     img: ({ alt, src }) => {
+      if (isGitHubUserAttachmentUrl(src)) {
+        return <GitHubUserAttachmentImage src={src} alt={alt} compact />
+      }
       if (!isTrustedCompactImageSrc(src)) {
         if (!src) {
           return alt ? <span>{alt}</span> : null
@@ -318,9 +321,6 @@ export function createDocumentCommentMarkdownComponents(
     },
     img: ({ alt, src }) => {
       if (isGitHubUserAttachmentUrl(src)) {
-        // Why: private-repo attachment images fail as cross-origin loads; a
-        // top-level link opens them in a GitHub-authenticated tab, and falls
-        // back to a text link when the image itself can't render.
         return <GitHubUserAttachmentImage src={src} alt={alt} />
       }
       if (!src) {

@@ -101,7 +101,7 @@ describe('gitLabApiFor', () => {
     const selector = {
       repoPath: '/work/app',
       repoId: 'renderer-id',
-      repoOwnerExecutionHostId: 'local',
+      repoOwnerExecutionHostId: 'runtime:owner-server',
       sourceContext: {
         kind: 'task-source' as const,
         provider: 'gitlab' as const,
@@ -120,6 +120,24 @@ describe('gitLabApiFor', () => {
     )
   })
 
+  it('refuses conflicting task and registered repository owners without calling either host', async () => {
+    const selector = {
+      repoPath: '/work/app',
+      repoId: 'repo',
+      repoOwnerExecutionHostId: 'local',
+      sourceContext: {
+        kind: 'task-source',
+        provider: 'gitlab',
+        projectId: 'p',
+        hostId: 'runtime:owner-server',
+        repoId: 'repo'
+      }
+    } satisfies Parameters<typeof gitLabApiFor>[0]
+    await expect(gitLabApiFor(selector).listIssues(selector)).rejects.toThrow('different machines')
+    expect(rpc.call).not.toHaveBeenCalled()
+    expect(glListIssues).not.toHaveBeenCalled()
+  })
+
   it('rejects instead of guessing when the owner is unresolved', async () => {
     const selector = {
       repoPath: '/work/app',
@@ -132,6 +150,15 @@ describe('gitLabApiFor', () => {
     )
     expect(rpc.call).not.toHaveBeenCalled()
     expect(glListIssues).not.toHaveBeenCalled()
+  })
+
+  it('rejects a repository row from a different owner than the workspace', () => {
+    expect(() =>
+      forgeOwnerHostIdForWorkspace(
+        { executionHostId: 'runtime:other-server' },
+        { hostId: 'ssh:devbox', runtimeOwnerEnvironmentId: 'owner-server' }
+      )
+    ).toThrow('different machines')
   })
 
   it('sends an SSH workspace behind a server to that server, a direct SSH one to this computer', async () => {

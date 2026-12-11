@@ -1,8 +1,20 @@
 import React from 'react'
+import {
+  githubAttachmentAssetId,
+  resolveGitHubAttachmentImageSource,
+  type GitHubAttachmentImageUrls
+} from '../../../../shared/github/attachment-images'
+
+export const GitHubAttachmentImagesContext = React.createContext<
+  GitHubAttachmentImageUrls | undefined
+>(undefined)
 
 export function isGitHubUserAttachmentUrl(href: string | undefined): href is string {
   if (!href) {
     return false
+  }
+  if (githubAttachmentAssetId(href)) {
+    return true
   }
   try {
     const url = new URL(href)
@@ -82,18 +94,19 @@ export function GitHubUserAttachmentVideo({
 
 export function GitHubUserAttachmentImage({
   src,
-  alt
+  alt,
+  compact = false
 }: {
   src: string
   alt: string | undefined
+  compact?: boolean
 }): React.ReactElement {
-  const [failed, setFailed] = React.useState(false)
+  const images = React.useContext(GitHubAttachmentImagesContext)
+  const imageSource = resolveGitHubAttachmentImageSource(src, images)
+  const [failedSource, setFailedSource] = React.useState<string>()
   const label = alt?.trim() || src
 
-  // Why: private-repo attachment images can't load cross-origin without the
-  // user's GitHub session cookies, so wrap in a top-level link (opening the
-  // URL where that session exists) and drop to a text link on load error.
-  if (failed) {
+  if (failedSource === imageSource || (compact && imageSource === src)) {
     return <AttachmentFallbackLink href={src}>{label}</AttachmentFallbackLink>
   }
 
@@ -106,10 +119,15 @@ export function GitHubUserAttachmentImage({
       onClick={(e) => e.stopPropagation()}
     >
       <img
-        src={src}
+        src={imageSource}
+        referrerPolicy="no-referrer"
         alt={alt ?? ''}
-        className="my-3 max-h-96 max-w-full rounded-md object-contain outline outline-1 outline-black/10 dark:outline-white/10"
-        onError={() => setFailed(true)}
+        className={
+          compact
+            ? 'my-1 max-h-32 max-w-full rounded-sm object-contain outline outline-1 outline-border/70'
+            : 'my-3 max-h-96 max-w-full rounded-md object-contain outline outline-1 outline-black/10 dark:outline-white/10'
+        }
+        onError={() => setFailedSource(imageSource)}
       />
     </a>
   )

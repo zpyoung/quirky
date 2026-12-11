@@ -13,6 +13,7 @@ import { useWorkspaceClient } from '../transport/use-workspace-client'
 import { connectionRetryAction } from '../transport/connection-retry-action'
 import { MOBILE_FILE_MUTATION_RUNTIME_CAPABILITY } from '../../../src/shared/files-runtime-capabilities'
 import { FILE_WRITE_IDENTICAL_RUNTIME_CAPABILITY } from '../../../src/shared/file-write-disk-precondition'
+import { GIT_BLAME_CAPABILITY } from '../../../src/shared/source-control-runtime-capabilities'
 import { useOptionalHostProtocolGates } from '../components/host-protocol-gates-context'
 import {
   pinWorkspaceFileMutation,
@@ -29,6 +30,7 @@ import {
 } from './mobile-file-preview-request'
 import { ConfirmModal } from '../components/ConfirmModal'
 import { MobileFilePreviewBody } from './MobileFilePreviewBody'
+import { MobileFileBlame } from './MobileFileBlame'
 import {
   displayNameFromPreviewPath,
   type MobileFilePreviewRouteState
@@ -471,6 +473,23 @@ export function MobileFilePreviewScreen({ route }: Props) {
         />
       ) : null}
       {!isEditable && saveError ? <Text style={styles.saveErrorText}>{saveError}</Text> : null}
+      {connectedClient &&
+      capabilities?.includes(GIT_BLAME_CAPABILITY) &&
+      !isEditable &&
+      previewSource?.source === 'worktree' &&
+      previewSourceKey === routePreviewSourceKey &&
+      preview.status === 'ready' &&
+      'content' in preview &&
+      !preview.truncated ? (
+        <MobileFileBlame
+          key={`${hostId}:${previewSourceKey}`}
+          client={connectedClient}
+          worktreeId={previewSource.worktreeId}
+          relativePath={previewSource.relativePath}
+          content={preview.content}
+          initialLine={lineColumn?.line}
+        />
+      ) : null}
       <MobileFilePreviewBody
         preview={preview}
         client={client}

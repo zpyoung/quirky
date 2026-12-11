@@ -1,4 +1,5 @@
 import type { GitHubRepositoryIdentity } from './pull-request-types'
+import type { GitHubAttachmentImageUrls } from './attachment-images'
 
 export type GitHubReactionContent =
   | '+1'
@@ -16,11 +17,25 @@ export type GitHubReaction = {
   viewerHasReacted?: boolean
 }
 
+export type PRCommentAnchor = {
+  commit: string
+  side: 'LEFT' | 'RIGHT'
+  startLine: number
+  line: number
+  rows: {
+    before: number | null
+    after: number | null
+    text: string
+    kind: 'removed' | 'added' | 'context'
+  }[]
+}
+
 export type PRComment = {
   id: number
   author: string
   authorAvatarUrl: string
   body: string
+  attachmentImageUrls?: GitHubAttachmentImageUrls
   createdAt: string
   url: string
   reactions?: GitHubReaction[]
@@ -41,6 +56,8 @@ export type PRComment = {
   line?: number
   /** Start line of the review annotation range (1-based). Absent for single-line comments. */
   startLine?: number
+  /** Immutable excerpt of the diff GitHub recorded when the thread was created. */
+  anchor?: PRCommentAnchor
   /** True when GitHub identifies the author as a bot (REST `user.type === 'Bot'` or
    *  GraphQL `__typename === 'Bot'`). Preferred over login-string heuristics because
    *  third-party review bots (e.g. qodo-ai-reviewer, coderabbitai) don't follow a

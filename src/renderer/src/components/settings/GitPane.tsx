@@ -3,12 +3,17 @@ import type { GlobalSettings } from '../../../../shared/global-settings-types'
 import type { SourceControlGroupOrder } from '../../../../shared/ui-chrome-types'
 import type { SourceControlAiSettingsPatch } from '../../../../shared/source-control-ai-types'
 import { normalizeSourceControlGroupOrder } from '../../../../shared/source-control-group-order'
+import {
+  REVIEW_REFRESH_FLOORS,
+  normalizeReviewRefreshFloor,
+  type ReviewRefreshFloorMinutes
+} from '../../../../shared/review-refresh-policy'
 import { Input } from '../ui/input'
 import { Label } from '../ui/label'
 import { Switch } from '../ui/switch'
 import { AgentSettingChangeDot } from './AgentSettingChangeDot'
 import { useAppStore } from '../../store'
-import { getGitPaneSearchEntries } from './git-search'
+import { getGitPaneSearchEntries, gitDiffLegacyEncodingSearchEntry } from './git-search'
 import { SearchableSetting } from './SearchableSetting'
 import { BranchPrefixFeedback } from './BranchPrefixFeedback'
 import { matchesSettingsSearch } from './settings-search'
@@ -34,6 +39,7 @@ import { SettingsRow, SettingsSegmentedControl } from './SettingsFormControls'
 import { HostOwnedSettingsNotice } from './HostOwnedSettingsNotice'
 import { useSettingsHostScope } from './settings-host-scope-context'
 import { useHostOwnedSettings } from './use-host-owned-settings'
+import { GitDiffLegacyEncodingSetting } from './GitDiffLegacyEncodingSetting'
 
 export { getGitPaneSearchEntries }
 
@@ -61,6 +67,36 @@ const SOURCE_CONTROL_GROUP_ORDER_KEYWORDS = [
   'source control',
   'git changes'
 ]
+
+const reviewRefreshTitle = 'Pull request refresh cadence'
+const reviewRefreshDescription =
+  'Set the minimum time between automatic review and checks updates. Manual refresh is unchanged.'
+
+function ReviewRefreshCadenceSetting({
+  settings,
+  updateSettings
+}: Pick<GitPaneProps, 'settings' | 'updateSettings'>) {
+  return (
+    <SearchableSetting title={reviewRefreshTitle} description={reviewRefreshDescription}>
+      <SettingsRow
+        label={reviewRefreshTitle}
+        description={reviewRefreshDescription}
+        control={
+          <SettingsSegmentedControl<ReviewRefreshFloorMinutes>
+            ariaLabel={reviewRefreshTitle}
+            value={normalizeReviewRefreshFloor(settings.reviewRefreshFloorMinutes)}
+            onChange={(value) => void updateSettings({ reviewRefreshFloorMinutes: value })}
+            options={REVIEW_REFRESH_FLOORS.map((value) => ({
+              value,
+              label: value ? `${value} min` : 'Adaptive'
+            }))}
+            size="sm"
+          />
+        }
+      />
+    </SearchableSetting>
+  )
+}
 
 export function shouldShowAutoRenameBranchSetting(
   searchQuery: string,
@@ -359,6 +395,24 @@ export function GitPane({
         key="source-control-group-order"
         settings={settings}
         updateSettings={updateSettings}
+      />
+    ) : null,
+    matchesSettingsSearch(searchQuery, {
+      title: reviewRefreshTitle,
+      description: reviewRefreshDescription
+    }) ? (
+      <ReviewRefreshCadenceSetting
+        key="review-refresh-cadence"
+        settings={settings}
+        updateSettings={updateSettings}
+      />
+    ) : null,
+    matchesSettingsSearch(searchQuery, gitDiffLegacyEncodingSearchEntry()) ? (
+      <GitDiffLegacyEncodingSetting
+        key="git-diff-legacy-encoding"
+        host={host}
+        target={hostScope.target}
+        hostName={hostName}
       />
     ) : null,
     compareAgainstUpstreamMatchesSearch(searchQuery) ? (

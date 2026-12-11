@@ -72,6 +72,7 @@ export type GitInspectionApi = {
     oldPath?: string
     connectionId?: string
     requestToken?: string
+    legacyTextPreview?: true
   }) => Promise<GitDiffResult>
   cancelDiff: (args: { requestToken: string }) => Promise<void>
   branchCompare: (args: {

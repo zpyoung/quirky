@@ -25,6 +25,8 @@ export function useMobileDiffReviewDiffLoading(input: DiffLoadingInput): ReviewD
   // an identity-only change must not restart the git.diff request.
   const screenReady = screenState.kind === 'ready'
   const branchCompare = screenState.kind === 'ready' ? screenState.branchCompare : null
+  const legacyTextPreview =
+    screenState.kind === 'ready' ? screenState.status.legacyTextPreview : undefined
 
   useEffect(() => {
     // Why (F10): a connection blip re-runs this effect; the reader's hunk position must
@@ -52,6 +54,7 @@ export function useMobileDiffReviewDiffLoading(input: DiffLoadingInput): ReviewD
       worktreeId,
       item: currentItem,
       branchCompare,
+      legacyTextPreview,
       signal: controller.signal
     })
       .then((nextState) => {
@@ -74,7 +77,16 @@ export function useMobileDiffReviewDiffLoading(input: DiffLoadingInput): ReviewD
     return () => {
       controller.abort()
     }
-  }, [client, connState, currentItem, screenReady, branchCompare, setActiveHunkIndex, worktreeId])
+  }, [
+    client,
+    connState,
+    currentItem,
+    screenReady,
+    branchCompare,
+    legacyTextPreview,
+    setActiveHunkIndex,
+    worktreeId
+  ])
 
   return diffState
 }
