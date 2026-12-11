@@ -18,9 +18,8 @@ export class StructuredAgentSessionAcquireAborts {
       controller.abort(this.quitReason)
     }
     const waits =
-      this.inFlight.get(sessionId) ??
-      new Set<{ controller: AbortController; handover: boolean; goal: boolean }>()
-    const active = { controller, handover, goal }
+      this.inFlight.get(sessionId) ?? new Set<{ controller: AbortController; handover: boolean }>()
+    const active = { controller, handover }
     waits.add(active)
     this.inFlight.set(sessionId, waits)
     return {
