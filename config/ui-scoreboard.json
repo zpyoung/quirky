@@ -24,6 +24,13 @@
       "runId": 48894101681,
       "specs": ["tests/e2e/paired-terminal-file-link-placement.spec.ts"],
       "artifacts": ["paired-terminal-file-link"]
+    },
+    {
+      "id": "terminal-managed-reconnect-feedback",
+      "sourceSha": "d1617e5f3678681176937bdfca43bb83f178fa28",
+      "runId": 48899520968,
+      "specs": ["tests/e2e/terminal-managed-reconnect-feedback.spec.ts"],
+      "artifacts": ["terminal-managed-reconnect-feedback"]
     }
   ]
 }
