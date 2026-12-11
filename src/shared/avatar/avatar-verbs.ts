@@ -255,7 +255,9 @@ const STEER_VERBS = [
     effect: 'mutate',
     args: z.object({ loopId: NonEmpty, text: PromptArg }).strict(),
     toParams: (args) => ({ loopId: args.loopId, text: args.text }),
-    target: (args, hostId) => targetOf('loop', args.loopId, hostId)
+    target: (args, hostId) => targetOf('loop', args.loopId, hostId),
+    prompts: (params) => [params.text],
+    scopeChange: () => true
   }),
   rpcVerb({
     name: 'loops:edit',

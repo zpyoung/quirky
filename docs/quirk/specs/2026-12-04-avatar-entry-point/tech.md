@@ -237,6 +237,7 @@ The catalog is the whole role policy. A verb that isn't listed doesn't exist for
 - **Never accepted at all:** `agentArgs`, extra agent args and any custom launch command on `agent.launch`, `worktree.create`, `automation.create` and `automation.update` (`src/shared/agent-launch-intent.ts:79`, `src/shared/rpc-contract/automation-params.ts:143,201`), and any env, cwd override or executable path. The schema has no field for them.
 - **Fields that change what a goal means** make `scopeChange(params, targetState)` true. The gate always holds these (Gate step 4). They are:
   - a loop's `done.evaluator.condition` and any change to `done` or the loop's goal on `loops:edit`;
+  - a `loops:steer` note, because it can redirect the next iteration even when it leaves the saved goal unchanged;
   - an automation's prompt or schedule on `automation.update`;
   - a Heimdall objective's checks or goal on `heimdall:enroll` when it replaces an existing objective.
 - **Loop caps are not editable** through `loops:edit`. The avatar's `loops:edit` args omit every cap field (`capPause` inputs, `src/shared/fork-loops/loop-decision.ts:105`). A cap is raised only by `avatar_settle` under a confirmed rule, or by you. `loops:create` may set caps, and one with no `maxIterations` is `uncapped`, which holds (Gate step 4).

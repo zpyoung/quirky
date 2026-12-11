@@ -323,7 +323,8 @@ export async function planRpcCall(
   if (call.shellCommands.length > 0) {
     reasons.push('runs-command')
   }
-  if (call.scopeChange(targetState)) {
+  const changesScope = call.scopeChange(targetState)
+  if (changesScope) {
     reasons.push('scope-change')
   }
   if (
@@ -391,7 +392,8 @@ export async function planRpcCall(
       command,
       repo: resolved?.context.repoId ?? null
     })),
-    prompts: inboxStartsWork || frame.bot?.origin === 'outsider' ? call.prompts : [],
+    prompts:
+      changesScope || inboxStartsWork || frame.bot?.origin === 'outsider' ? call.prompts : [],
     ...(exactAction === undefined ? {} : { actionDetails: exactAction }),
     worktreeId: resolved?.worktreeId ?? null
   }

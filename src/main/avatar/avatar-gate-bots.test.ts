@@ -141,13 +141,15 @@ describe('the gate with bot sessions', () => {
     expect(ports.ran).toEqual([{ verb: 'bot_slack_reply', args: { text } }])
   })
 
-  it('holds steering a loop the bot did not start, and steers its own loop without a hold', async () => {
+  it('requires approval to redirect a loop, even when the bot started it', async () => {
     const stranger = createGateHarness(null, { bots: botPort() })
     await stranger.gate.invoke(BOT_SESSION, {
       verb: 'loops:steer',
       args: { loopId: 'loop-billing', text: 'focus on the parser' }
     })
-    expect(stranger.floor.holds.map((hold) => hold.reasons)).toEqual([['out-of-scope']])
+    expect(stranger.floor.holds.map((hold) => hold.reasons)).toEqual([
+      ['scope-change', 'out-of-scope']
+    ])
     expect(stranger.floor.holds[0]?.summary.startsWith('Shepherd: ')).toBe(true)
 
     const own = createGateHarness(null, { bots: botPort({ owned: [billingLoop] }) })
@@ -155,7 +157,10 @@ describe('the gate with bot sessions', () => {
       verb: 'loops:steer',
       args: { loopId: 'loop-billing', text: 'focus on the parser' }
     })
-    expect(own.floor.holds).toEqual([])
+    expect(own.floor.holds[0]).toMatchObject({
+      reasons: ['scope-change'],
+      prompts: ['focus on the parser']
+    })
     expect(own.rpc.mutations().map((call) => call.method)).toEqual(['loops:steer'])
   })
   it('shows verbatim outsider input and exact args, and does not mutate when declined', async () => {
@@ -370,6 +375,8 @@ describe('the gate with bot sessions', () => {
       verb: 'loops:steer',
       args: { loopId: 'loop-billing', text: 'go' }
     })
-    expect(harness.floor.holds.map((hold) => hold.reasons)).toEqual([['out-of-scope']])
+    expect(harness.floor.holds.map((hold) => hold.reasons)).toEqual([
+      ['scope-change', 'out-of-scope']
+    ])
   })
 })
