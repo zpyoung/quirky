@@ -1,5 +1,11 @@
 name: Local check contracts
 on:
+  push:
+    branches: [zpyoung/overnight-remote-hosts]
+    paths:
+      - .github/workflows/local-checks.yml
+      - src/main/runtime/pairing-offer-owner-cli.test.ts
+      - mobile/src/transport/pre-profile-pairing-coordinator.test.ts
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths:
@@ -19,7 +25,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   lock:
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    if: github.event_name != 'push' && (github.event_name != 'pull_request' || github.event.pull_request.draft != true)
     runs-on: macos-15
     timeout-minutes: 5
     steps:
@@ -31,7 +37,7 @@ jobs:
           node-version: '24'
       - run: node --test config/scripts/local-check-lock.node-test.mjs
   explicit-files:
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    if: github.event_name != 'push' && (github.event_name != 'pull_request' || github.event.pull_request.draft != true)
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
     steps:
@@ -55,3 +61,78 @@ jobs:
           config/scripts/ci-draft-pr-admission.test.mjs
           config/scripts/ci-pr-concurrency-keys.test.mjs
           config/scripts/ci-closed-pr-cancellation.test.mjs
+
+  pairing-ticket-exchange-loopback:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 64
+      - name: Fetch pinned canonical comparison source
+        run: |
+          git fetch --no-tags --depth=64 origin 7fcf719bb3de5ecc97a58673c35f1e95c8e1edb0
+          git update-ref refs/remotes/origin/main FETCH_HEAD
+          git merge-base HEAD refs/remotes/origin/main
+      - uses: ./.github/actions/install-node-dependencies
+        id: deps
+        with:
+          native-runtime: node
+          cache-pnpm-store: 'false'
+          persist-native-cache: 'false'
+      - name: Check owner scope and the complete runtime and mobile ticket boundary
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose
+          src/cli/handlers/pair.test.ts
+          src/main/runtime/pairing-offer-owner-cli.test.ts
+      - name: Check desktop Settings reach
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose
+          src/main/ipc/mobile.test.ts -t '^registerMobileHandlers'
+      - name: Lint and typecheck the loopback fixture
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: |
+          pnpm lint:files -- src/main/runtime/pairing-offer-owner-cli.test.ts
+          pnpm typecheck:files -- src/main/runtime/pairing-offer-owner-cli.test.ts
+
+  pairing-ticket-exchange-mobile:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 64
+      - name: Fetch pinned canonical comparison source
+        run: |
+          git fetch --no-tags --depth=64 origin 7fcf719bb3de5ecc97a58673c35f1e95c8e1edb0
+          git update-ref refs/remotes/origin/main FETCH_HEAD
+          git merge-base HEAD refs/remotes/origin/main
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          cache-pnpm-store: 'false'
+          cache-dependency-path: |
+            pnpm-lock.yaml
+            mobile/pnpm-lock.yaml
+      - name: Install frozen mobile dependencies
+        id: deps
+        working-directory: mobile
+        run: pnpm install --frozen-lockfile
+      - name: Test the mobile pairing client
+        working-directory: mobile
+        run: pnpm exec vitest run --reporter=verbose src/transport/pre-profile-pairing-coordinator.test.ts
+      - name: Lint the mobile pairing fixture
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: pnpm lint:files -- mobile/src/transport/pre-profile-pairing-coordinator.test.ts
+      - name: Typecheck mobile production sources
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        working-directory: mobile
+        run: pnpm typecheck
+      - name: Typecheck the mobile test program with the existing ratchet
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        working-directory: mobile
+        run: pnpm check:tests-typecheck
