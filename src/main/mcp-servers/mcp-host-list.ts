@@ -22,6 +22,7 @@ import {
   changeMcpHostList,
   mcpHostListFolder,
   readMcpHostListFile,
+  type McpHostListFile,
   type StoredMcpServer
 } from './mcp-host-list-file'
 import { canSaveMcpSecrets, openTarget, seal, unseal, versionOf } from './mcp-server-secret-values'
@@ -313,15 +314,17 @@ export type McpLaunchServer = {
   id: string
   name: string
   hasSecrets: boolean
+  version?: string
 } & ({ url: string } | { command: string; args: string[] })
 
 /** The servers a session of `agent` in the workspace with `workspaceKey` gets. Never writes. */
-export async function mcpServersForLaunch(
+export function mcpServersForLaunch(
   agent: string,
   workspaceKey: string | null,
-  folder = mcpHostListFolder()
-): Promise<McpLaunchServer[]> {
-  const { servers, agentsOff } = await readMcpHostListFile(folder)
+  file: McpHostListFile,
+  includeVersions: boolean
+): McpLaunchServer[] {
+  const { servers, agentsOff } = file
   if (agentsOff.includes(agent)) {
     return []
   }
@@ -331,6 +334,9 @@ export async function mcpServersForLaunch(
       const shared = {
         id: entry.id,
         name: entry.name,
+        ...(includeVersions
+          ? { version: `${versionOf(entry)}:${'url' in entry && !!entry.sealedOAuth}` }
+          : {}),
         hasSecrets:
           Object.keys(entry.secrets).length > 0 ||
           entry.sealedTarget !== undefined ||

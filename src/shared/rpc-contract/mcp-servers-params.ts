@@ -77,3 +77,8 @@ export const McpServerConnect = z.strictObject({
   agent: Agent,
   workspaceId: z.string().min(1).max(4096).nullable()
 })
+
+export const McpServerSessionRestartCheck = z.strictObject({
+  handle: z.string().min(1).max(512),
+  incarnationId: z.string().min(1).max(512)
+})

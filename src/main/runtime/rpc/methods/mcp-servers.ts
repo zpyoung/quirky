@@ -9,6 +9,7 @@ import {
   McpServerOAuthStart,
   McpServerPreviewPaste,
   McpServerSetAgentDelivery,
+  McpServerSessionRestartCheck,
   McpServerSetAgentEnabled,
   McpServerSetWorkspaces,
   McpServerTarget,
@@ -36,6 +37,7 @@ import {
   setMcpServerWorkspaces,
   updateMcpServer
 } from '../../../mcp-servers/mcp-host-list'
+import { listStaleMcpTerminals } from '../../../mcp-servers/mcp-terminal-staleness'
 import { mcpHostListEpoch } from '../../../mcp-servers/mcp-host-list-file'
 import {
   discoveredMcpServers,
@@ -126,13 +128,27 @@ export const MCP_SERVER_METHODS = [
         const list = {
           ...(await readMcpHostList()),
           chatAgents: CHAT_MCP_ENGINES,
-          terminalAgents: MCP_TERMINAL_DELIVERY_AGENTS
+          terminalAgents: MCP_TERMINAL_DELIVERY_AGENTS,
+          reportsStaleTerminals: true
         }
         // A server's URL or command line stays on this host's own desktop and CLI.
         return isOwnerCaller(context)
           ? list
           : { ...list, servers: list.servers.map((server) => ({ ...server, detail: '' })) }
       })
+  }),
+  defineMethod({
+    name: 'mcpServers.sessions.stale',
+    permission: 'workspace',
+    params: null,
+    handler: (_params, context) => listStaleMcpTerminals(context.runtime)
+  }),
+  defineMethod({
+    name: 'mcpServers.sessions.confirmRestart',
+    permission: 'workspace',
+    params: McpServerSessionRestartCheck,
+    handler: async (params, context) =>
+      (await listStaleMcpTerminals(context.runtime, params)).find((row) => row.idle) ?? null
   }),
   defineMethod({
     // Whether the host gives an agent's terminals any of its servers.

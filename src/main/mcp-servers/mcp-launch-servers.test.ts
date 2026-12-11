@@ -5,7 +5,9 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { chatMcpServers } from '../../shared/mcp-servers/mcp-servers'
 import { tokenizeStartupCommand } from '../../shared/tui-agent-startup-shell'
 import { addMcpServers, readMcpHostList, setMcpServerAgentEnabled } from './mcp-host-list'
-import { readDeliveredMcpServers } from './mcp-launch-servers'
+import { currentMcpTerminalFingerprint, readDeliveredMcpServers } from './mcp-launch-servers'
+import { readMcpHostListFile } from './mcp-host-list-file'
+import type { McpTerminalDelivery } from './mcp-terminal-delivery-record'
 import { planAgentMcpLaunch } from './terminal-mcp-delivery'
 import { planOpenCodeTerminalMcp } from './opencode-terminal-mcp'
 
@@ -194,4 +196,32 @@ it('merges OpenCode v2 host servers without taking a name in the launch folder',
   await expect(
     planOpenCodeTerminalMcp({ ...input, command: 'opencode2 --server https://example.test' })
   ).resolves.toBeNull()
+})
+
+it('marks only the terminal scopes whose delivered servers changed', async () => {
+  root = await mkdtemp(join(tmpdir(), 'quirky-mcp-receipt-'))
+  const recorded: McpTerminalDelivery[] = []
+  for (const worktreeId of ['folder:shared', 'folder:other']) {
+    await planAgentMcpLaunch({
+      agent: 'codex',
+      command: 'codex',
+      worktreeId,
+      connectionId: undefined,
+      env: { HOME: root },
+      onTerminalDelivery: (receipt) => recorded.push(receipt)
+    })
+  }
+  const [shared, other] = recorded
+  if (!shared || !other) {
+    throw new Error('Both terminal launches should record their effective MCP delivery')
+  }
+  await addMcpServers([{ name: 'shared-only', url: 'https://example.test/mcp' }], {
+    nameGiven: true,
+    workspaces: { later: false, on: ['folder:shared'], off: [] }
+  })
+  const snapshot = await readMcpHostListFile()
+  await expect(currentMcpTerminalFingerprint(shared, snapshot)).resolves.not.toBe(
+    shared.fingerprint
+  )
+  await expect(currentMcpTerminalFingerprint(other, snapshot)).resolves.toBe(other.fingerprint)
 })

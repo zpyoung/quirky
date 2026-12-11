@@ -25,6 +25,7 @@ import { Button } from '../../ui/button'
 import { Switch } from '../../ui/switch'
 import { McpServerEditorDialog, type McpServerEditorTarget } from './McpServerEditorDialog'
 import { McpOAuthDialog } from './McpOAuthDialog'
+import { McpStaleTerminals } from './McpStaleTerminals'
 import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
 import { useMcpServers } from './use-mcp-servers'
 
@@ -441,6 +442,11 @@ export function McpServersPane({ host }: { host: RuntimeClientTarget }): React.J
           )}
         </p>
       </div>
+      <McpStaleTerminals
+        key={host.kind === 'environment' ? `environment:${host.environmentId}` : 'local'}
+        host={host}
+        list={state.list}
+      />
       <DiscoveredSection host={host} />
       <McpServerEditorDialog
         target={editor}

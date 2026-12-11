@@ -6,6 +6,8 @@ import { quoteStartupArg, tokenizeStartupCommand } from '../../shared/tui-agent-
 import type { TuiAgent } from '../../shared/tui-agent'
 import { mcpHostListFolder } from './mcp-host-list-file'
 import { durableWriteTempPath, writeFileDurable } from '../durable-file-write'
+import { claudeHasManagedMcpConfig, mcpTerminalConfigPath } from './agent-mcp-config-read'
+import type { McpTerminalDelivery } from './mcp-terminal-delivery-record'
 import { claudeMcpServers, codexMcpConfigArgs, readDeliveredMcpServers } from './mcp-launch-servers'
 import {
   probeMcpFileAgent,
@@ -31,7 +33,6 @@ async function launchFile(agent: FlagAgent, text: string, extension: string): Pr
 const launchFolder = (): string => join(mcpHostListFolder(), 'launch')
 
 const LAUNCH_FILE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000
-const CLAUDE_MANAGED_MCP_CONFIG = '/Library/Application Support/ClaudeCode/managed-mcp.json'
 let pruned = false
 
 /** Once per process, at its first launch with servers: drops launch files no launch rewrote in a week. */
@@ -50,17 +51,6 @@ function pruneOldLaunchFilesOnce(folder: string): void {
       }
     }
   })().catch(() => {})
-}
-
-async function claudeHasManagedMcpConfig(): Promise<boolean> {
-  try {
-    return (await stat(CLAUDE_MANAGED_MCP_CONFIG)).isFile()
-  } catch (error) {
-    if (error && typeof error === 'object' && 'code' in error && error.code === 'ENOENT') {
-      return false
-    }
-    throw error
-  }
 }
 
 function isFlagAgent(agent: TuiAgent | undefined): agent is FlagAgent {
@@ -83,6 +73,7 @@ export type AgentMcpLaunchInput = {
   env?: NodeJS.ProcessEnv
   cwd?: string
   envToDelete?: readonly string[]
+  onTerminalDelivery?: (delivery: McpTerminalDelivery) => void
 }
 
 /**
@@ -119,17 +110,43 @@ async function withAgentMcpServers(
     for (const key of input.envToDelete ?? []) {
       delete env[key]
     }
-    const servers = await readDeliveredMcpServers({
-      agent,
-      worktreeId: input.worktreeId ?? null,
-      env,
-      cwd: input.cwd
-    })
-    if (servers.length === 0) {
+    if (agent === 'claude' && (await claudeHasManagedMcpConfig())) {
       return command
     }
-    // Claude exits on --mcp-config when an exclusive managed MCP file is deployed.
-    if (agent === 'claude' && (await claudeHasManagedMcpConfig())) {
+    const userOwnsConfig = parsed.tokens.some((token) =>
+      agent === 'claude'
+        ? /^--(strict-)?mcp-config(?:=|$)/.test(token)
+        : /^mcp_servers(?:[.\s=]|$)/.test(token)
+    )
+    let receipt: McpTerminalDelivery | undefined
+    const observation =
+      input.onTerminalDelivery && !userOwnsConfig && (agent === 'claude' || agent === 'codex')
+        ? {
+            agent,
+            configPath: await mcpTerminalConfigPath(agent, env),
+            report(fingerprint: string) {
+              receipt = {
+                agent,
+                configPath: this.configPath,
+                workspaceId: input.worktreeId ?? null,
+                fingerprint
+              }
+            }
+          }
+        : undefined
+    const servers = await readDeliveredMcpServers(
+      {
+        agent,
+        worktreeId: input.worktreeId ?? null,
+        env,
+        cwd: input.cwd
+      },
+      observation
+    )
+    if (servers.length === 0) {
+      if (receipt) {
+        input.onTerminalDelivery?.(receipt)
+      }
       return command
     }
     let args: string[]
@@ -163,9 +180,15 @@ async function withAgentMcpServers(
       args = file.args(await launchFile(agent, file.content, file.extension))
     }
     if (args.length === 0) {
+      if (receipt) {
+        input.onTerminalDelivery?.(receipt)
+      }
       return command
     }
     const inserted = args.map((arg) => quoteStartupArg(arg, 'posix')).join(' ')
+    if (receipt) {
+      input.onTerminalDelivery?.(receipt)
+    }
     return `${executable} ${inserted}${command.slice(executableSpan.end)}`
   } catch (error) {
     console.warn('[mcp-servers] could not add the host’s MCP servers to this launch', error)

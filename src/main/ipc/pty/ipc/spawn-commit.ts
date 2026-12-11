@@ -1,6 +1,7 @@
 import { isValidTerminalTabId } from '../../../../shared/terminal-tab-id'
 import { agentHookServer } from '../../../agent-hooks/server'
 import { registerPty } from '../../../memory/pty-registry'
+import { recordMcpTerminalDelivery } from '../../../mcp-servers/mcp-terminal-delivery-record'
 import type { PtySpawnResult } from '../../../providers/pty-provider-contract'
 import { clearMigrationUnsupportedPtysForPaneKey } from '../../../agent-hooks/migration-unsupported-pty-state'
 import {
@@ -192,6 +193,9 @@ async function commitReservedPtyIpcSpawn(ctx: PtyIpcSpawnState): Promise<PtySpaw
         ? spawnedPid
         : null
   })
+  if (!ctx.result.isReattach) {
+    recordMcpTerminalDelivery(ctx.result.id, ctx.result.incarnationId, ctx.mcpDelivery)
+  }
   const { startupCwdSource: _startupCwdSource, ...providerResult } = ctx.result
   const startupCwdFallback = startupCwdFallbackOutcome(ctx.startupCwdFallback, ctx.result)
   const response = {

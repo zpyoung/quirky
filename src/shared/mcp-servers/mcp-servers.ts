@@ -192,6 +192,19 @@ export type McpHostList = {
   /** Engines that receive this host list in Chat. Absent on terminal-only hosts. */
   chatAgents?: readonly string[]
   terminalAgents?: readonly string[]
+  reportsStaleTerminals?: boolean
+}
+
+export type StaleMcpTerminal = {
+  handle: string
+  ptyId: string
+  incarnationId: string
+  worktreeId: string
+  tabId: string
+  leafId: string
+  title: string
+  agent: 'claude' | 'codex'
+  idle: boolean
 }
 
 /**

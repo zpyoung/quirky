@@ -1,6 +1,7 @@
 // The provider spawn options both spawn lanes build, from facts each lane resolves its own way.
 
 import { planAgentMcpLaunch } from '../../mcp-servers/terminal-mcp-delivery'
+import type { McpTerminalDelivery } from '../../mcp-servers/mcp-terminal-delivery-record'
 import { getAppEnvironment } from '../../../shared/app-environment'
 import type { GlobalSettings } from '../../../shared/global-settings-types'
 import { isTuiAgent } from '../../../shared/tui-agent-config'
@@ -115,6 +116,7 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
   spawnOptions: PtySpawnOptions
   env: Record<string, string> | undefined
   launchCommand: string | undefined
+  mcpDelivery?: McpTerminalDelivery
 }> {
   const { args } = input
   const connectionId = args.connectionId ?? undefined
@@ -133,6 +135,7 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
       : {})
   })
   const env = openCodeLaunch.env
+  let mcpDelivery: McpTerminalDelivery | undefined
   const mcpLaunch = input.preAdoptedStablePane
     ? null
     : planAgentMcpLaunch({
@@ -142,7 +145,10 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
         connectionId,
         env,
         cwd: input.cwd,
-        envToDelete: input.envToDelete
+        envToDelete: input.envToDelete,
+        onTerminalDelivery: (delivery) => {
+          mcpDelivery = delivery
+        }
       })
   const launchCommand = mcpLaunch ? await mcpLaunch : openCodeLaunch.command
   promoteAgentTeamsShimPath(env, input.requestedAgentTeamsPath)
@@ -239,7 +245,7 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
         : undefined
     }
   }
-  return { spawnOptions, env, launchCommand }
+  return { spawnOptions, env, launchCommand, mcpDelivery }
 }
 
 /**

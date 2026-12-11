@@ -1,6 +1,6 @@
 // The MCP servers agents keep in their own user-level config on this host.
 import { createHash } from 'node:crypto'
-import { access, readFile } from 'node:fs/promises'
+import { access, readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { parse as parseJsonc, type ParseError } from 'jsonc-parser'
@@ -17,6 +17,17 @@ import { redactedMcpServerDetail } from '../../shared/mcp-servers/mcp-server-red
 import { resolveClaudeGlobalConfigFile } from '../claude/claude-folder-trust-file'
 import { readUserClaudeConfigDir } from '../claude-accounts/claude-profile-paths'
 import { hasCustomCodexHomeOverride } from '../codex/codex-real-home-path'
+
+export async function claudeHasManagedMcpConfig(): Promise<boolean> {
+  try {
+    return (await stat('/Library/Application Support/ClaudeCode/managed-mcp.json')).isFile()
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+      return false
+    }
+    throw error
+  }
+}
 
 /** The agents whose own MCP config Quirky reads, in the order merged rows name them. */
 export const MCP_CONFIG_AGENTS = ['claude', 'codex', 'copilot', 'amp', 'cursor', 'pi'] as const
@@ -105,6 +116,13 @@ async function configFileOf(
         serversPath: ['mcpServers']
       }
   }
+}
+
+export async function mcpTerminalConfigPath(
+  agent: 'claude' | 'codex',
+  env: NodeJS.ProcessEnv
+): Promise<string> {
+  return (await configFileOf(agent, env, env.HOME ?? homedir())).path
 }
 
 function record(value: unknown): Record<string, unknown> | null {
@@ -247,6 +265,25 @@ export async function agentOwnMcpServerNames(
     })
   )
   return new Set(names.flat())
+}
+
+export async function readMcpTerminalConfigNames(
+  agent: 'claude' | 'codex',
+  path: string
+): Promise<Set<string>> {
+  const file: AgentMcpConfigFile =
+    agent === 'claude'
+      ? { path, dialect: 'mcp-json', serversPath: ['mcpServers'] }
+      : { path, dialect: 'codex-toml', serversPath: ['mcp_servers'] }
+  try {
+    const block = parseConfigServerBlock(file, await readFile(path, 'utf8'))
+    return new Set(block ? Object.keys(block) : [])
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+      return new Set()
+    }
+    throw error
+  }
 }
 
 export function isMcpConfigAgent(agent: string): agent is McpConfigAgent {
