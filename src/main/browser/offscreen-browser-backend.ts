@@ -91,7 +91,7 @@ export class OffscreenBrowserBackend implements BrowserBackend {
         nodeIntegration: false,
         // Sandboxed and without Node, this only runs the session's preloads in iframes too.
         nodeIntegrationInSubFrames: true,
-        // Reuse guest prompt and edit handling without desktop embedder hooks.
+        // Only the edit observer: idle freeing must see typed input, which these windows would hide.
         preload: join(__dirname, 'browser-offscreen-page-preload.js')
       }
     })
