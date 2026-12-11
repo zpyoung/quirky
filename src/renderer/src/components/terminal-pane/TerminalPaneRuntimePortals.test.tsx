@@ -11,7 +11,6 @@ import {
 import type { PublicKnownRuntimeEnvironment } from '../../../../shared/runtime-environments'
 import { runtimeOwnedRepoState } from '../../store/slices/store-test-helpers'
 import { TerminalPaneRecoveryPortals } from './TerminalPaneRuntimePortals'
-import { createMockTransport } from './pty-connection-test-pane-fixtures'
 import type { PtyTransport } from './pty-transport-types'
 import type { VisiblePtyRecoveryState } from './terminal-remote-runtime-recovery-ui-state'
 
@@ -87,8 +86,14 @@ function mountPane({ environmentId = owner.id, signIn = false } = {}) {
   }
   const retryRecovery = vi.fn(() => true)
   const transport: PtyTransport = {
-    ...createMockTransport(),
+    connect: vi.fn<PtyTransport['connect']>(),
+    attach: vi.fn<PtyTransport['attach']>(),
+    disconnect: vi.fn<PtyTransport['disconnect']>(),
+    getPtyId: () => `remote:${environmentId}@@held-terminal`,
     isConnected: () => false,
+    sendInput: vi.fn<PtyTransport['sendInput']>(),
+    sendInputImmediate: vi.fn<PtyTransport['sendInputImmediate']>(),
+    resize: vi.fn<PtyTransport['resize']>(),
     getRuntimeEnvironmentId: () => environmentId,
     getRecoveryState: () => state,
     retryRecovery

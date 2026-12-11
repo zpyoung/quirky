@@ -221,26 +221,30 @@ export function TerminalRemoteRuntimeReconnectBanner({
             ) : null}
           </div>
         </div>
-        {!healthy && startedAt !== undefined ? (
-          <RecoveryElapsed key={startedAt} startedAt={startedAt} />
-        ) : null}
-        {!retrying && !healthy ? (
-          <Button size="sm" onClick={action}>
-            {serverReplaced
-              ? translate(
-                  'auto.components.terminal.pane.TerminalRemoteRuntimeReconnectBanner.serverReplacedButton',
-                  'Open server settings'
-                )
-              : signingIn
-                ? translate(
-                    'auto.components.terminal.pane.TerminalRemoteRuntimeReconnectBanner.signInButton',
-                    'Sign in'
-                  )
-                : translate(
-                    'auto.components.terminal.pane.TerminalRemoteRuntimeReconnectBanner.reconnectButton',
-                    'Reconnect'
-                  )}
-          </Button>
+        {!healthy && (!retrying || startedAt !== undefined) ? (
+          <div className="flex shrink-0 flex-col items-end gap-1">
+            {!retrying ? (
+              <Button size="sm" onClick={action}>
+                {serverReplaced
+                  ? translate(
+                      'auto.components.terminal.pane.TerminalRemoteRuntimeReconnectBanner.serverReplacedButton',
+                      'Open server settings'
+                    )
+                  : signingIn
+                    ? translate(
+                        'auto.components.terminal.pane.TerminalRemoteRuntimeReconnectBanner.signInButton',
+                        'Sign in'
+                      )
+                    : translate(
+                        'auto.components.terminal.pane.TerminalRemoteRuntimeReconnectBanner.reconnectButton',
+                        'Reconnect'
+                      )}
+              </Button>
+            ) : null}
+            {startedAt !== undefined ? (
+              <RecoveryElapsed key={startedAt} startedAt={startedAt} />
+            ) : null}
+          </div>
         ) : null}
       </div>
     </div>

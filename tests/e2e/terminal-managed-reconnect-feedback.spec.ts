@@ -1,4 +1,5 @@
 import { writeFile } from 'node:fs/promises'
+import type { Locator } from '@stablyai/playwright-test'
 import { expect, test } from './helpers/quirky-app'
 import {
   createRuntimeDesktopPairingOffer,
@@ -12,6 +13,17 @@ import {
   RUNTIME_HOST_STATUS_CHANNEL,
   type RuntimeHostStatusSnapshot
 } from '../../src/shared/runtime-host-status'
+
+type ViewerProbe = { attempts: number; connects: string[]; visible: boolean; focused: boolean }
+
+async function pressHiddenButton(locator: Locator): Promise<void> {
+  await locator.evaluate((button) => {
+    if (!(button instanceof HTMLButtonElement)) {
+      throw new Error('Expected the real pane button')
+    }
+    button.click()
+  })
+}
 
 test('distinguishes retry, stopped recovery and managed owner decisions in the hidden terminal', async ({
   quirkyPage
@@ -115,22 +127,12 @@ test('distinguishes retry, stopped recovery and managed owner decisions in the h
             type: 'close'
           })
         })
-        ipcMain.on('qrk269:publish', (snapshot: RuntimeHostStatusSnapshot) => {
+        ipcMain.on('qrk269:publish', (_event, snapshot: RuntimeHostStatusSnapshot) => {
           viewer.webContents.send(statusChannel, snapshot)
         })
-        ipcMain.on(
-          'qrk269:read',
-          (
-            reply: (state: {
-              attempts: number
-              connects: string[]
-              visible: boolean
-              focused: boolean
-            }) => void
-          ) => {
-            reply({ attempts, connects, visible: viewer.isVisible(), focused: viewer.isFocused() })
-          }
-        )
+        ipcMain.on('qrk269:read', (_event, reply: (state: ViewerProbe) => void) => {
+          reply({ attempts, connects, visible: viewer.isVisible(), focused: viewer.isFocused() })
+        })
       },
       { environmentId, statusChannel: RUNTIME_HOST_STATUS_CHANNEL, url: page.url() }
     )
@@ -168,17 +170,25 @@ test('distinguishes retry, stopped recovery and managed owner decisions in the h
       .filter({ visible: true })
       .first()
     await expect(pane).toHaveAttribute('data-pty-recovery-state', 'connected')
+    // Dismiss the unrelated first-run hint before pausing the renderer clock.
+    const board = page.getByRole('button', { name: 'Workspace board', exact: true })
+    await pressHiddenButton(board)
+    await expect(board).toHaveAttribute('aria-pressed', 'true')
+    await pressHiddenButton(board)
+    await expect(board).toHaveAttribute('aria-pressed', 'false')
+    await expect(page.getByText('Workspace board moved to the bottom bar')).toHaveCount(0)
+    await expect(pane).toHaveAttribute('data-pty-recovery-state', 'connected')
     const banner = pane.locator('[data-terminal-remote-runtime-reconnect-banner]')
     const info = () =>
       app.evaluate(({ ipcMain }) => {
-        const { promise, resolve } = Promise.withResolvers<{
-          attempts: number
-          connects: string[]
-          visible: boolean
-          focused: boolean
-        }>()
-        ipcMain.emit('qrk269:read', resolve)
-        return promise
+        const probe: { result?: ViewerProbe } = {}
+        ipcMain.emit('qrk269:read', undefined, (value: ViewerProbe) => {
+          probe.result = value
+        })
+        if (!probe.result) {
+          throw new Error('Missing viewer transport receipt')
+        }
+        return probe.result
       })
     const cdp = await page.context().newCDPSession(page)
     const capture = async (file: string) => {
@@ -213,16 +223,19 @@ test('distinguishes retry, stopped recovery and managed owner decisions in the h
         sequence: number,
         revision = pairingRevision
       ) =>
-        app.evaluate(({ ipcMain }, snapshot) => ipcMain.emit('qrk269:publish', snapshot), {
-          environmentId,
-          pairingRevision: revision,
-          sequence,
-          checkedAt: Date.now(),
-          status: null,
-          verification: 'blocked',
-          transport: 'disconnected',
-          blockedReason
-        } satisfies RuntimeHostStatusSnapshot)
+        app.evaluate(
+          ({ ipcMain }, snapshot) => ipcMain.emit('qrk269:publish', undefined, snapshot),
+          {
+            environmentId,
+            pairingRevision: revision,
+            sequence,
+            checkedAt: Date.now(),
+            status: null,
+            verification: 'blocked',
+            transport: 'disconnected',
+            blockedReason
+          } satisfies RuntimeHostStatusSnapshot
+        )
       // A stale revision must not consume the owner sequence or replace the active pane's action.
       await publish('server-replaced', 100_002, pairingRevision - 1)
       for (const [blockedReason, sequence] of [
@@ -238,7 +251,7 @@ test('distinguishes retry, stopped recovery and managed owner decisions in the h
         )
         await capture(blockedReason)
         if (blockedReason === 'access-revoked') {
-          await banner.getByRole('button', { name: action }).evaluate((button) => button.click())
+          await pressHiddenButton(banner.getByRole('button', { name: action }))
           await expect.poll(async () => (await info()).connects).toEqual([environmentId])
           await page.clock.runFor(1_000)
           expect((await info()).attempts).toBe(beforeAction.attempts)
@@ -249,6 +262,7 @@ test('distinguishes retry, stopped recovery and managed owner decisions in the h
         visible: false,
         focused: false
       })
+      expect(await client.getDirectSshAttemptTargetIds()).toEqual([])
     } finally {
       await cdp.detach()
     }
