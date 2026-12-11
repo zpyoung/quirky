@@ -12,6 +12,10 @@ import type { DecisionAvatarPort } from '../fork-workstreams/workstream-decision
 import { WorkstreamDecisions, type DecisionNotice } from '../fork-workstreams/workstream-decisions'
 import type { EscalationAskRegistry } from '../fork-workstreams/workstream-escalation'
 import type { WorkstreamCaller } from '../fork-workstreams/workstream-escalation-port'
+import { AvatarDatabase } from './avatar-database'
+import { AvatarHold } from './avatar-hold'
+import { createInboxStoreHoldPersistence } from './avatar-hold-persistence'
+import { createAvatarStores } from './avatar-stores'
 
 const ORCHESTRATOR = 'claude_orchestrator_1'
 const LIAISON = 'claude_liaison_1'
@@ -65,13 +69,21 @@ function workstream(): Workstream {
 
 /** Only what the decision asks touch: registration, answers and their events. */
 class FakeAskRegistry implements EscalationAskRegistry {
-  private readonly asks = new Map<string, { status: AskStatus; answers?: AskAnswers }>()
+  private readonly asks = new Map<
+    string,
+    { status: AskStatus; paneKey: string | null; answers?: AskAnswers }
+  >()
   private readonly listeners = new Set<(event: AskRegistryEvent) => void>()
 
-  register: EscalationAskRegistry['register'] = () => {
+  register: EscalationAskRegistry['register'] = (_spec, origin) => {
     const askId = `ask_${this.asks.size + 1}`
-    this.asks.set(askId, { status: 'registered' })
+    this.asks.set(askId, { status: 'registered', paneKey: origin.paneKey })
     return Promise.resolve({ askId })
+  }
+
+  waitingPane(askId: string | null): string | null {
+    const ask = askId === null ? undefined : this.asks.get(askId)
+    return ask?.status === 'registered' ? ask.paneKey : null
   }
 
   answer: EscalationAskRegistry['answer'] = (askId, answers) => ({
@@ -144,7 +156,11 @@ describe('a liaison decision passed to you with the avatar on this host', () => 
   let timers: { ms: number; cancelled: boolean }[]
   let canMove: boolean
 
-  function build(withAvatar: boolean): WorkstreamDecisions {
+  function build(
+    withAvatar: boolean,
+    port: DecisionAvatarPort = avatar,
+    registry = new FakeAskRegistry()
+  ): WorkstreamDecisions {
     return new WorkstreamDecisions({
       workstreams: {
         get: () => ({ workstream: structuredClone(store) }),
@@ -157,7 +173,7 @@ describe('a liaison decision passed to you with the avatar on this host', () => 
           return Promise.resolve(structuredClone(draft))
         }
       },
-      registry: new FakeAskRegistry(),
+      registry,
       signal: () => undefined,
       notify: (notice) => notices.push(notice),
       dismissNotice: () => undefined,
@@ -177,7 +193,7 @@ describe('a liaison decision passed to you with the avatar on this host', () => 
           timer.cancelled = true
         }
       },
-      ...(withAvatar ? { avatar } : {})
+      ...(withAvatar ? { avatar: port } : {})
     })
   }
 
@@ -198,6 +214,23 @@ describe('a liaison decision passed to you with the avatar on this host', () => 
 
   function liveTimers(): { ms: number }[] {
     return timers.filter((timer) => !timer.cancelled)
+  }
+
+  function realAvatar() {
+    const stores = createAvatarStores(new AvatarDatabase(':memory:'))
+    const hold = new AvatarHold({
+      hostId: 'local',
+      persistence: createInboxStoreHoldPersistence(stores.inbox),
+      deliver: async () => true,
+      hasReceipt: () => false,
+      setTimer: () => () => undefined
+    })
+    const port: DecisionAvatarPort = {
+      isPresent: () => hold.liveLease() !== null,
+      offer: (input) => hold.offer(input),
+      resolve: (holdKey) => hold.resolveHoldKey(holdKey)
+    }
+    return { stores, hold, port }
   }
 
   beforeEach(() => {
@@ -261,7 +294,12 @@ describe('a liaison decision passed to you with the avatar on this host', () => 
     const leaseDown = await passed(build(true))
     const noAvatar = await passed(build(false), { question: 'Another?' })
 
-    expect(avatar.offered).toEqual([])
+    expect(avatar.offered).toEqual([
+      expect.objectContaining({
+        holdKey: `wsdec:ws1:${leaseDown.id}`,
+        directNotice: null
+      })
+    ])
     expect(leaseDown.batchId).not.toBeNull()
     expect(noAvatar.batchId).not.toBeNull()
     expect(liveTimers().map((timer) => timer.ms)).toEqual([
@@ -269,6 +307,69 @@ describe('a liaison decision passed to you with the avatar on this host', () => 
       DECISION_BATCH_WINDOW_MS
     ])
     expect(notices).toEqual([])
+  })
+
+  it('reanchors an unbatched held decision without a second alert when the liaison stops', async () => {
+    const { hold, port, stores } = realAvatar()
+    hold.setPresence({ avatarHostId: 'desktop', expiresAt: Date.now() + 60_000 })
+    const registry = new FakeAskRegistry()
+    const decisions = build(true, port, registry)
+    await decisions.start()
+    try {
+      const original = await passed(decisions)
+      expect(registry.waitingPane(original.askId)).toBe('liaison-pane')
+      expect(stores.inbox.listByState(['held']).map((item) => item.source.id)).toEqual([
+        original.id
+      ])
+
+      if (!store.liaison) {
+        throw new Error('Expected a running liaison')
+      }
+      store.liaison.state = 'stopped'
+      await decisions.onLiaisonStopped('ws1')
+
+      const moved = store.decisions?.find((decision) => decision.id === original.id)
+      expect(registry.waitingPane(original.askId)).toBeNull()
+      expect(registry.waitingPane(moved?.askId ?? null)).toBe('orchestrator-pane')
+      expect(moved?.batchId).toBeNull()
+      expect(notices).toEqual([])
+      expect(stores.inbox.listByState(['held']).map((item) => item.source.id)).toEqual([
+        original.id
+      ])
+    } finally {
+      decisions.stop()
+      hold.dispose()
+      stores.database.close()
+    }
+  })
+
+  it('keeps a batched decision in Needs you after its ask ends', async () => {
+    const { hold, port, stores } = realAvatar()
+    const registry = new FakeAskRegistry()
+    const decisions = build(true, port, registry)
+    await decisions.start()
+    try {
+      const decision = await passed(decisions)
+      expect(registry.waitingPane(decision.askId)).toBe('liaison-pane')
+      expect(decision.askId).not.toBeNull()
+      registry.cancel(decision.askId ?? '', 'agent')
+      await decisions.asks.reconcileEnded()
+
+      expect(store.decisions?.find((row) => row.id === decision.id)?.askId).toBeNull()
+      expect(stores.inbox.listByState(['direct'])).toEqual([
+        expect.objectContaining({
+          source: expect.objectContaining({ id: decision.id, workstreamId: 'ws1' }),
+          title: 'Add decimal.js?',
+          directNotice: null
+        })
+      ])
+      await decisions.answer({ id: 'ws1', decisionId: decision.id, optionId: 'helper' }, AS_USER)
+      expect(stores.inbox.listByState(['direct'])).toEqual([])
+    } finally {
+      decisions.stop()
+      hold.dispose()
+      stores.database.close()
+    }
   })
 
   it('is sent to you at once, outside any liaison window, when the hold delivers it directly', async () => {

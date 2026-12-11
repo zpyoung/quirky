@@ -412,9 +412,7 @@ export function createWorkstreamSupervision(runtime: QuirkyRuntimeService): Work
         }
         watching = true
         const askServices = runtime.getAskServices()
-        const pending = askServices.db
-          .listPending()
-          .map((row) => ({ askId: row.ask_id, requestId: row.request_id }))
+        const pending = askServices.registry.listOpen()
         escalationHandler.start(pending)
         await decisions
           .start(

@@ -110,9 +110,11 @@ export class WorkstreamDecisions<TEffect = unknown> {
    * a liaison transition left half moved are routed to where they belong now. A restored ask that
    * no decision holds is cancelled.
    */
-  async start(restored: readonly { askId: string; requestId: string }[] = []): Promise<void> {
+  async start(
+    restored: readonly { askId: string; requestId: string; paneKey?: string | null }[] = []
+  ): Promise<void> {
     for (const row of restored) {
-      this.asks.adopt(row.askId, row.requestId)
+      this.asks.adopt(row.askId, row.requestId, row.paneKey)
     }
     this.stopListening ??= this.deps.registry.onAskChanged((event) => this.onAskChanged(event))
     await this.asks.reconcileEnded()

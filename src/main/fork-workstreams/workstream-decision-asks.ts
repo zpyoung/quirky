@@ -10,7 +10,8 @@ import {
 import type { Workstream } from '../../shared/fork-workstreams/workstream-types'
 import { buildAskSpec, type ShownQuestion } from './workstream-decision-ask-spec'
 import {
-  offerDecisionToAvatar,
+  announceDecisionToUser,
+  recordDecisionForSource,
   resolveDecisionItem,
   type DecisionAvatarPort
 } from './workstream-decision-avatar'
@@ -110,7 +111,7 @@ export class DecisionAsks {
   }
 
   /** Takes over an ask left across a restart. An ask no decision holds was registered but never recorded, so it is cancelled. */
-  adopt(askId: string, requestId: string): void {
+  adopt(askId: string, requestId: string, paneKey: string | null | undefined): void {
     const owner = parseDecisionRequestId(requestId)
     if (!owner) {
       return
@@ -124,6 +125,9 @@ export class DecisionAsks {
       return
     }
     this.open.set(askId, owner)
+    if (paneKey !== undefined) {
+      this.panes.set(askId, paneKey)
+    }
     this.deps.registry.touch(askId)
     this.batches.adoptUnsent(owner)
   }
@@ -137,6 +141,7 @@ export class DecisionAsks {
   claim(askId: string): OpenAsk | null {
     const owner = this.open.get(askId) ?? null
     this.open.delete(askId)
+    this.panes.delete(askId)
     return this.reanchoring.delete(askId) ? null : owner
   }
 
@@ -151,12 +156,16 @@ export class DecisionAsks {
 
   /** An ask ended without an answer: the decision keeps waiting, with no ask. */
   async release(owner: OpenAsk, askId: string): Promise<void> {
-    await this.deps.workstreams.mutate(owner.workstreamId, (draft) => {
+    const updated = await this.deps.workstreams.mutate(owner.workstreamId, (draft) => {
       const decision = findDecision(draft, owner.decisionId)
       if (decision.askId === askId) {
         decision.askId = null
       }
     })
+    const decision = findDecision(updated, owner.decisionId)
+    if (decision.state === 'waiting-on-you' && decision.askId === null) {
+      recordDecisionForSource(this.deps, updated, decision)
+    }
     this.deps.dismissNotice(askNotificationId(askId))
   }
 
@@ -275,26 +284,13 @@ export class DecisionAsks {
   }
 
   /** Announces a decision that now waits on the user; a liaison-pane one with no batch goes to the avatar. */
-  async announce(
+  announce(
     workstream: Workstream,
     decision: Decision,
     ask: AskedDecision,
     target: DecisionTarget
   ): Promise<void> {
-    if (target === 'orchestrator') {
-      this.notifyAsk(workstream, decision, ask)
-    } else if (decision.batchId === null) {
-      await this.offerToAvatar(workstream, decision)
-    } else if (!this.deps.canMove(workstream.id)) {
-      await this.batches.send(workstream.id, decision.batchId)
-    }
-  }
-
-  private async offerToAvatar(workstream: Workstream, decision: Decision): Promise<void> {
-    const canMove = this.deps.canMove(workstream.id)
-    if (offerDecisionToAvatar(this.deps.avatar, workstream, decision, canMove) === 'direct') {
-      await this.sendNow(workstream.id, decision.id)
-    }
+    return announceDecisionToUser(this.deps, this.batches, workstream, decision, ask, target)
   }
 
   /**
@@ -328,7 +324,9 @@ export class DecisionAsks {
 
   /** The liaison is gone: queued decisions and liaison-pane asks move to the orchestrator's chat. */
   async fallBack(workstreamId: string): Promise<void> {
-    const decisions = this.deps.workstreams.get(workstreamId).workstream.decisions ?? []
+    const { workstream } = this.deps.workstreams.get(workstreamId)
+    const decisions = workstream.decisions ?? []
+    const fallbackPane = this.resolvedPane(workstream, 'orchestrator')
     const sentBatches = new Set(
       decisions
         .filter((decision) => decision.state === 'waiting-on-you' && decision.sentAt !== null)
@@ -337,7 +335,13 @@ export class DecisionAsks {
     for (const decision of decisions) {
       if (decision.state === 'awaiting-liaison') {
         await this.moveToFallback(workstreamId, decision.id)
-      } else if (decision.state === 'waiting-on-you' && decision.batchId !== null) {
+      } else if (
+        decision.state === 'waiting-on-you' &&
+        (decision.batchId !== null ||
+          (decision.askId !== null &&
+            this.panes.has(decision.askId) &&
+            this.panes.get(decision.askId) !== fallbackPane))
+      ) {
         await this.reanchor(workstreamId, decision.id)
       }
     }
@@ -370,9 +374,13 @@ export class DecisionAsks {
    */
   private async reanchorUnasked(workstreamId: string): Promise<void> {
     const { workstream } = this.deps.workstreams.get(workstreamId)
-    const unasked = (workstream.decisions ?? []).filter(
-      (decision) => decision.state === 'waiting-on-you' && decision.askId === null
+    const waiting = (workstream.decisions ?? []).filter(
+      (decision) => decision.state === 'waiting-on-you'
     )
+    for (const decision of waiting) {
+      recordDecisionForSource(this.deps, workstream, decision)
+    }
+    const unasked = waiting.filter((decision) => decision.askId === null)
     for (const decision of unasked) {
       await this.reanchor(workstreamId, decision.id, decision.batchId === null)
     }
@@ -428,18 +436,8 @@ export class DecisionAsks {
     } finally {
       this.reanchoring.delete(askId)
       this.open.delete(askId)
+      this.panes.delete(askId)
     }
-  }
-
-  private notifyAsk(workstream: Workstream, decision: Decision, ask: AskedDecision): void {
-    this.deps.notify({
-      notificationId: askNotificationId(ask.askId),
-      title: `${workstream.name}: a decision needs you`,
-      body: presentedQuestion(decision),
-      worktreeId: workstream.home.workspaceKey,
-      paneKey: ask.paneKey ?? '',
-      surface: 'agent-session'
-    })
   }
 
   private shownOf(decision: Decision): ShownQuestion {
@@ -486,7 +484,7 @@ export class DecisionAsks {
         throw error
       }
       if (outcome.result === 'moved') {
-        this.notifyAsk(updated, findDecision(updated, decisionId), ask)
+        await this.announce(updated, findDecision(updated, decisionId), ask, 'orchestrator')
         return
       }
       this.cancelQuietly(ask.askId)
@@ -551,7 +549,7 @@ export class DecisionAsks {
       }
       if (outcome.result === 'moved') {
         if (target === 'orchestrator') {
-          this.notifyAsk(updated, findDecision(updated, decisionId), ask)
+          await this.announce(updated, findDecision(updated, decisionId), ask, target)
         }
         return
       }
