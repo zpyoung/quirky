@@ -34,20 +34,24 @@ export const CURSOR_IDLE_TITLE = 'Cursor Ready'
 export type AgentLedgerEntry = {
   pid: number
   at: number
-  event: 'start' | 'stdin' | 'title'
+  event: 'start' | 'stdin' | 'title' | 'ping-reply'
   data?: string
   title?: string
+  code?: number | string
 }
 
 const AGENT_SOURCE = `
 const { appendFileSync, existsSync, readFileSync, statSync } = require('node:fs')
+const { execFile } = require('node:child_process')
 
-const [ledgerPath, controlPath, encodedReaction] = process.argv.slice(2)
-const reaction = encodedReaction
-  ? JSON.parse(Buffer.from(encodedReaction, 'base64').toString('utf8'))
-  : null
+const [ledgerPath, controlPath, encodedOptions] = process.argv.slice(2)
+const { titleOnStdin: reaction, replyToUserPing } = JSON.parse(
+  Buffer.from(encodedOptions, 'base64').toString('utf8')
+)
 let reactionSeen = ''
 let reacted = false
+let pingSeen = ''
+let replied = false
 
 function log(entry) {
   try {
@@ -68,6 +72,19 @@ if (process.stdin.isTTY) {
 process.stdin.on('data', (chunk) => {
   const data = chunk.toString()
   log({ event: 'stdin', data })
+  if (replyToUserPing && !replied) {
+    pingSeen = (pingSeen + data).slice(-8192)
+    const match = /Reply with: \\S+ chat ping (@[a-z0-9-]+) --reply-to (ping_[a-z0-9_]+) --text "[^"]+"\\x1b\\[201~\\r/.exec(pingSeen)
+    if (match) {
+      replied = true
+      execFile(process.execPath, [
+        replyToUserPing.cliPath, 'chat', 'ping', match[1], '--reply-to', match[2],
+        '--text', replyToUserPing.text, '--json'
+      ], {
+        env: { ...process.env, QUIRKY_USER_DATA_PATH: replyToUserPing.profile, QUIRKY_DEV_CLI_INVOCATION: '1' }
+      }, (error) => log({ event: 'ping-reply', code: error?.code ?? 0 }))
+    }
+  }
   if (!reaction || reacted) return
   reactionSeen = (reactionSeen + data).slice(-8192)
   if (!reactionSeen.includes(reaction.needle)) return
@@ -117,6 +134,7 @@ export type MailPaneAgent = {
 
 type MailPaneAgentOptions = {
   titleOnStdin?: { needle: string; title: string }
+  replyToUserPing?: { cliPath: string; profile: string; text: string }
 }
 
 // Why worker exit and not a spec's afterAll: Playwright reuses a worker across
@@ -160,12 +178,10 @@ export function createMailPaneAgent(options: MailPaneAgentOptions = {}): MailPan
       })
   }
 
-  const encodedReaction = Buffer.from(JSON.stringify(options.titleOnStdin ?? null)).toString(
-    'base64'
-  )
+  const encodedOptions = Buffer.from(JSON.stringify(options)).toString('base64')
 
   return {
-    launchCommand: `node ${quote(scriptPath)} ${quote(ledgerPath)} ${quote(controlPath)} ${quote(encodedReaction)}`,
+    launchCommand: `${quote(process.execPath)} ${quote(scriptPath)} ${quote(ledgerPath)} ${quote(controlPath)} ${quote(encodedOptions)}`,
     setTitle: (title: string) => writeFileSync(controlPath, title),
     readLedger,
     readStdin: () =>
