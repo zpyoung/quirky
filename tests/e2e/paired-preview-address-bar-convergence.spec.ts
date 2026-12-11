@@ -33,9 +33,7 @@ async function preparePairedClient(
   testInfo: TestInfo,
   testRepoPath: string
 ): Promise<PreparedPairedClient> {
-  const client = await launchPairedElectronClient(offer, testInfo, 'Address-bar convergence', {
-    extraEnv: { QUIRKY_E2E_BROWSER_PAGE_BOOTSTRAP: '1' }
-  })
+  const client = await launchPairedElectronClient(offer, testInfo, 'Address-bar convergence')
   try {
     // A workstation-sized window: under CI's default size the split preview squeezes the document
     // chip below its content width (min-w-0 + overflow-hidden), leaving no chip pixels to click.

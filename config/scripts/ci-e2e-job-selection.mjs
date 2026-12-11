@@ -13,6 +13,7 @@ export const WINDOWS_COPY_FILE_E2E_SPEC = 'tests/e2e/file-explorer-copy-file-win
 export const LAYOUT_ORACLE_HEADLESS_E2E_SPEC = 'tests/e2e/workspace-layout-oracle-headless.spec.ts'
 // Managed-SSH specs need the quirkyd template built by their Docker lane.
 export const MANAGED_SSH_E2E_SPEC_PREFIX = 'tests/e2e/ssh-quirkyd-'
+// These journeys require the native socket-owner guard for the paired SOCKS listener.
 const MACOS_PAIRED_BROWSER_E2E_SPECS = [
   'tests/e2e/paired-client-hosted-browser.spec.ts',
   'tests/e2e/paired-preview-address-bar-convergence.spec.ts'
