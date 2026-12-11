@@ -118,7 +118,19 @@ export const ASK_METHODS = [
       if (!validation.ok) {
         throw new Error(formatSpecErrors(validation.errors))
       }
-      const attribution = await resolveAskAttribution(params, runtime)
+      // A verified chat owns its ask; inherited terminal hints cannot move it to another lane.
+      const chatCaller = orchestrationCaller?.terminalHandle === null ? orchestrationCaller : null
+      const attribution: AskAttribution = chatCaller
+        ? {
+            paneKey: null,
+            worktreeId:
+              (params.worktreeId ?? params.workspaceId) === chatCaller.workspaceId
+                ? chatCaller.workspaceId
+                : null,
+            dispatchLookupHandle: '',
+            anyIdentityClaimed: true
+          }
+        : await resolveAskAttribution(params, runtime)
       const { registry, roster } = runtime.getAskServices()
       const sourceSessionId = orchestrationCaller?.sessionId ?? undefined
 
@@ -151,11 +163,7 @@ export const ASK_METHODS = [
         )
       }
 
-      // Only the resolved caller can name a native chat; untrusted pane parameters cannot.
-      const chatSessionId =
-        attribution.paneKey === null && orchestrationCaller?.terminalHandle === null
-          ? orchestrationCaller.sessionId
-          : null
+      const chatSessionId = chatCaller?.sessionId ?? null
       if (
         orchestrationCaller &&
         roster.hasGlobalAskSurface({ nativeChat: chatSessionId !== null })

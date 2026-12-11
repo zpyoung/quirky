@@ -29,7 +29,8 @@ on:
             renderer-compiler,
             mobile-ask-render,
             mobile-badge-accounting,
-            needs-you-claude-elicitation
+            needs-you-claude-elicitation,
+            native-chat-ask-dock
           ]
         default: contracts
 permissions:
@@ -117,6 +118,36 @@ jobs:
             src/main/needs-you/sources/claude-elicitation.test.ts
             src/main/needs-you/sources/permission.ts
             src/main/needs-you/sources/permission.test.ts
+          )
+          pnpm lint:files -- "${files[@]}"
+          pnpm typecheck:files -- "${files[@]}"
+
+  native-chat-ask-dock:
+    if: inputs.diagnostics == 'native-chat-ask-dock'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: git rev-parse HEAD
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+      - run: pnpm run build:packages
+      - name: Check ask registration, stream, and renderer queues
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts
+          src/main/runtime/rpc/methods/fork-ask-question-tool/ask.test.ts
+          src/main/runtime/rpc/methods/fork-ask-question-tool/ask-subscribe.test.ts
+          src/renderer/src/store/slices/fork-ask-question-tool/asks.test.ts
+      - name: Lint and typecheck the native-chat ask files
+        run: |
+          files=(
+            src/main/runtime/rpc/methods/fork-ask-question-tool/ask.ts
+            src/main/runtime/rpc/methods/fork-ask-question-tool/ask.test.ts
+            tests/e2e/native-chat-ask-dock.spec.ts
           )
           pnpm lint:files -- "${files[@]}"
           pnpm typecheck:files -- "${files[@]}"

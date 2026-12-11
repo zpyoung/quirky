@@ -205,18 +205,23 @@ describe('ask.* RPC methods', () => {
       }
     }
 
-    function registerFromChat(requestId: string, caller = chatSessionCaller()): Promise<unknown> {
+    function registerFromChat(
+      requestId: string,
+      caller = chatSessionCaller(),
+      paneKey?: string
+    ): Promise<unknown> {
       return h.call(
         'ask.register',
-        { spec: textSpec(), requestId, cwd: '/repo', sourceSessionId: 'forged-worker' },
+        { spec: textSpec(), requestId, cwd: '/repo', sourceSessionId: 'forged-worker', paneKey },
         { orchestrationCaller: caller }
       )
     }
 
-    it('docks the ask and attributes it to the same resolved chat, even on retry', async () => {
+    it('docks the ask despite a live terminal hint and keeps its resolved attribution on retry', async () => {
       h.hasLocalRendererWindow.value = true
+      h.setPaneOwner(PANE_KEY, 'term_1')
 
-      const result = await registerFromChat('req_chat_1')
+      const result = await registerFromChat('req_chat_1', chatSessionCaller(), PANE_KEY)
 
       expect(result).toEqual({ askId: expect.any(String) })
       const askId = typeof result === 'object' && result && 'askId' in result ? result.askId : null
