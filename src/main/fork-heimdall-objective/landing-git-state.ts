@@ -31,7 +31,8 @@ export async function readObjectiveAttachedBranch(
   runGit: ObjectiveGitCommand
 ): Promise<string | null> {
   try {
-    return (await runGit(['symbolic-ref', '--quiet', '--short', 'HEAD'])).stdout.trim() || null
+    const ref = (await runGit(['symbolic-ref', '--quiet', 'HEAD'])).stdout.trim()
+    return ref.startsWith('refs/heads/') ? ref.slice('refs/heads/'.length) || null : null
   } catch {
     return null
   }
