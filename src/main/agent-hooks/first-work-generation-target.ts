@@ -10,7 +10,12 @@ export async function resolveGenerationTarget(
   agentId: string,
   deps: { getAgentEnvResolvers: () => CommitMessageAgentEnvironmentResolvers | undefined }
 ): Promise<CommitMessageGenerationTarget | null> {
-  const localEnv = await prepareLocalCommitMessageAgentEnv(agentId, deps.getAgentEnvResolvers())
+  const localEnv = await prepareLocalCommitMessageAgentEnv(
+    agentId,
+    deps.getAgentEnvResolvers(),
+    undefined,
+    worktreePath
+  )
   if (!localEnv.ok) {
     return null
   }

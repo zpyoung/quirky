@@ -84,7 +84,8 @@ export class RuntimeGitGenerationCommands {
     const localEnv = await prepareLocalCommitMessageAgentEnv(
       resolvedSettings.params.agentId,
       this.host.getCommitMessageAgentEnvironment?.(),
-      localAgentRuntimeTargetForTarget(target)
+      localAgentRuntimeTargetForTarget(target),
+      target.worktree.path
     )
     if (!localEnv.ok) {
       return { success: false, error: localEnv.error }

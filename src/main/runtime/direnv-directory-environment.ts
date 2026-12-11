@@ -113,18 +113,18 @@ export async function resolveDirenvEnvironment(input: {
   } catch (error) {
     logger.warn(
       isMissingProgram(error)
-        ? 'direnv is not installed; the chat starts without its folder .envrc'
-        : 'direnv could not start; the chat starts without its folder .envrc',
+        ? 'direnv is not installed; the agent starts without its folder .envrc'
+        : 'direnv could not start; the agent starts without its folder .envrc',
       { ...fields, error }
     )
     return null
   }
   if (result.timedOut) {
-    logger.warn('direnv export timed out; the chat starts without its folder .envrc', fields)
+    logger.warn('direnv export timed out; the agent starts without its folder .envrc', fields)
     return null
   }
   if (result.code !== 0) {
-    logger.warn('direnv export failed; the chat starts without its folder .envrc', {
+    logger.warn('direnv export failed; the agent starts without its folder .envrc', {
       ...fields,
       exitCode: result.code,
       stderr: result.stderr.trim()

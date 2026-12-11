@@ -2,6 +2,10 @@ import type { ClaudeRuntimeAuthPreparation } from '../claude-accounts/runtime-au
 import { applyClaudeEnvPatch } from '../claude-accounts/environment'
 import { readShellStartupEnvVar } from '../pty/shell-startup-env'
 import { parseWslUncPath } from '../../shared/wsl-paths'
+import {
+  applyDirectoryEnvironment,
+  resolveDirenvEnvironment
+} from '../runtime/direnv-directory-environment'
 
 export type CommitMessageAgentEnvironmentResolvers = {
   prepareForCodexLaunch?: (
@@ -113,11 +117,22 @@ async function resolveHostBaseEnv(
 export async function prepareLocalCommitMessageAgentEnv(
   agentId: string,
   resolvers: CommitMessageAgentEnvironmentResolvers | undefined,
-  target?: CommitMessageAgentRuntimeTarget
+  target?: CommitMessageAgentRuntimeTarget,
+  directory?: string
 ): Promise<{ ok: true; env?: NodeJS.ProcessEnv } | { ok: false; error: string }> {
   // Why: a Dock-launched Quirky lacks the user's shell exports (proxy URLs, tokens); WSL
   // resolves env in the guest, so it keeps Quirky's own env.
-  const hostBase = target?.runtime === 'wsl' ? undefined : await resolveHostBaseEnv(resolvers)
+  let hostBase: Record<string, string> | undefined
+  if (target?.runtime !== 'wsl') {
+    hostBase = await resolveHostBaseEnv(resolvers)
+    if (directory) {
+      const env = hostBase ?? cloneProcessEnv()
+      const diff = await resolveDirenvEnvironment({ directory, env, logger: console })
+      if (diff) {
+        hostBase = applyDirectoryEnvironment(env, diff)
+      }
+    }
+  }
   // Why: a non-null result short-circuits the resolvers below, so any agent added
   // to prepareShellConfigDirEnv must not also need a Codex/Claude-style resolver.
   const shellConfigEnv =
@@ -126,7 +141,7 @@ export async function prepareLocalCommitMessageAgentEnv(
     return shellConfigEnv
   }
   if (!resolvers) {
-    return { ok: true }
+    return hostBase ? { ok: true, env: hostBase } : { ok: true }
   }
   const base = hostBase ?? cloneProcessEnv()
 

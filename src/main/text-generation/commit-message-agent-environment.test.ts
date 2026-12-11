@@ -4,12 +4,14 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { prepareLocalCommitMessageAgentEnv } from './commit-message-agent-environment'
 import { ManagedCodexHomeTemporarilyUnavailableError } from '../codex-accounts/host-codex-managed-home-ownership'
+import * as directoryEnvironment from '../runtime/direnv-directory-environment'
 
 const originalEnv = { ...process.env }
 const originalPlatform = Object.getOwnPropertyDescriptor(process, 'platform')
 const tempDirs: string[] = []
 
 afterEach(() => {
+  vi.restoreAllMocks()
   if (originalPlatform) {
     Object.defineProperty(process, 'platform', originalPlatform)
   }
@@ -109,6 +111,31 @@ describe('prepareLocalCommitMessageAgentEnv', () => {
     await expect(prepareLocalCommitMessageAgentEnv('claude', undefined)).resolves.toEqual({
       ok: true
     })
+  })
+
+  it('applies the folder environment before pinning the managed account', async () => {
+    const directory = makeHome()
+    const resolveDirenv = vi
+      .spyOn(directoryEnvironment, 'resolveDirenvEnvironment')
+      .mockResolvedValue({
+        KEEP_OUT: null,
+        HTTPS_PROXY: 'https://proxy.example.test',
+        CODEX_HOME: '/folder/codex'
+      })
+    const result = await prepareLocalCommitMessageAgentEnv(
+      'codex',
+      {
+        resolveBaseEnvironment: async () => ({ PATH: '/bin', KEEP_OUT: 'login-shell-only' }),
+        prepareForCodexLaunch: () => '/account/codex'
+      },
+      { runtime: 'host' },
+      directory
+    )
+    expect(result).toEqual({
+      ok: true,
+      env: { PATH: '/bin', HTTPS_PROXY: 'https://proxy.example.test', CODEX_HOME: '/account/codex' }
+    })
+    expect(resolveDirenv).toHaveBeenCalledWith(expect.objectContaining({ directory }))
   })
 
   it('sets CODEX_HOME for host managed Codex accounts', async () => {

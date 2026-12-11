@@ -76,7 +76,7 @@ describe('resolveDirenvEnvironment', () => {
 
     expect(diff).toBeNull()
     expect(logger.warn).toHaveBeenCalledWith(
-      'direnv export failed; the chat starts without its folder .envrc',
+      'direnv export failed; the agent starts without its folder .envrc',
       expect.objectContaining({ exitCode: 1, stderr: expect.stringContaining('is blocked') })
     )
   })
@@ -90,7 +90,7 @@ describe('resolveDirenvEnvironment', () => {
 
     expect(diff).toBeNull()
     expect(logger.warn).toHaveBeenCalledWith(
-      'direnv is not installed; the chat starts without its folder .envrc',
+      'direnv is not installed; the agent starts without its folder .envrc',
       expect.objectContaining({ directory: project })
     )
   })
@@ -109,7 +109,7 @@ describe('resolveDirenvEnvironment', () => {
     expect(diff).toBeNull()
     expect(Date.now() - startedAt).toBeLessThan(5_000)
     expect(logger.warn).toHaveBeenCalledWith(
-      'direnv export timed out; the chat starts without its folder .envrc',
+      'direnv export timed out; the agent starts without its folder .envrc',
       expect.objectContaining({ directory: project })
     )
   })
