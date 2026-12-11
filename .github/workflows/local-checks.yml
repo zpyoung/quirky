@@ -96,6 +96,7 @@ jobs:
           src/renderer/src/components/editor/useRichMarkdownEditorInstance.integration.test.tsx
           src/renderer/src/components/fork-workstreams/dashboard/DeliveryCard.test.tsx
           src/main/persistence/loading-store/state-write-round-trip.test.ts
+          tests/e2e/helpers/electron-home-isolation.unit.test.ts
           src/shared/speech/dictation/dictation-term-spelling.test.ts
           src/shared/speech/dictation/dictation-word-filter.test.ts
           src/renderer/src/lib/http-link-routing.test.ts
