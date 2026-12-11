@@ -12,6 +12,14 @@ on:
       - config/scripts/tsrs-typecheck-compiler.mjs
       - config/scripts/run-e2e-typecheck*
   workflow_dispatch:
+    inputs:
+      preset:
+        description: Fixed set of checks to run
+        type: choice
+        default: local-checks
+        options:
+          - local-checks
+          - workstreams
 permissions:
   contents: read
 concurrency:
@@ -19,7 +27,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   lock:
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    if: (github.event_name != 'pull_request' || github.event.pull_request.draft != true) && inputs.preset != 'workstreams'
     runs-on: macos-15
     timeout-minutes: 5
     steps:
@@ -31,7 +39,7 @@ jobs:
           node-version: '24'
       - run: node --test config/scripts/local-check-lock.node-test.mjs
   explicit-files:
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    if: (github.event_name != 'pull_request' || github.event.pull_request.draft != true) && inputs.preset != 'workstreams'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
     steps:
@@ -55,3 +63,25 @@ jobs:
           config/scripts/ci-draft-pr-admission.test.mjs
           config/scripts/ci-pr-concurrency-keys.test.mjs
           config/scripts/ci-closed-pr-cancellation.test.mjs
+  workstreams:
+    if: github.event_name == 'workflow_dispatch' && inputs.preset == 'workstreams'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          cache-pnpm-store: 'false'
+          cache-pnpm-verification: 'false'
+      - name: Run fixed Workstreams regressions
+        env:
+          QUIRKY_BACKGROUND_LAUNCH: '1'
+          XDG_CONFIG_HOME: ${{ runner.temp }}/workstreams-config
+          XDG_DATA_HOME: ${{ runner.temp }}/workstreams-data
+        run: |
+          git rev-parse HEAD
+          pnpm exec vitest run --config config/vitest.config.ts --project node --reporter verbose \
+            src/main/fork-workstreams/pipeline-store.test.ts \
+            src/main/fork-workstreams/workstream-pipelines-implement-review.test.ts
