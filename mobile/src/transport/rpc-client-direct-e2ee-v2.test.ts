@@ -2,6 +2,8 @@ import { randomBytes as nodeRandomBytes } from 'node:crypto'
 import nacl from 'tweetnacl'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DesktopMobileE2EEV2Session } from '../../../src/main/runtime/rpc/mobile-e2ee-v2-desktop-session'
+import { decrypt, deriveSharedKey, encrypt } from '../../../src/shared/e2ee-crypto'
+import { E2EE_V2_TOKEN_CAPABILITIES_RUNTIME_CAPABILITY } from '../../../src/shared/device-key-capability'
 
 const storage = new Map<string, string>()
 vi.mock('@react-native-async-storage/async-storage', () => ({
@@ -176,6 +178,70 @@ describe('direct connections use E2EE v2 framing', () => {
     client.close()
   })
 
+  it.each([false, true])(
+    'uses only a sealed legacy status probe after latch corruption (v2 capability: %s)',
+    async (supportsV2) => {
+      storage.set('quirky:e2ee-v2-hosts', '{"invalid":')
+      await hydrateE2EEV2HostLatch()
+      const client = connect('ws://desktop.invalid', 'device-token', desktopPublicKeyB64)
+      try {
+        sockets[0]!.open()
+        expect(firstFrame(sockets[0]!)).toMatchObject({ v: 2 })
+        sockets[0]!.serverClose(4001)
+        const probe = await nextSocket()
+        probe.open()
+        const hello = firstFrame(probe)
+        if (
+          typeof hello !== 'object' ||
+          hello === null ||
+          !('publicKeyB64' in hello) ||
+          typeof hello.publicKeyB64 !== 'string'
+        ) {
+          throw new Error('Expected a legacy hello for the status probe')
+        }
+        const key = deriveSharedKey(
+          desktopKeys.secretKey,
+          Buffer.from(hello.publicKeyB64, 'base64')
+        )
+        probe.receive(JSON.stringify({ type: 'e2ee_ready' }))
+        await flush()
+        probe.receive(encrypt(JSON.stringify({ type: 'e2ee_authenticated' }), key))
+        await flush()
+        const plaintext = decrypt(String(probe.sent.at(-1)), key)
+        expect(JSON.parse(plaintext ?? 'null')).toMatchObject({ method: 'status.get' })
+        expect(client.getState()).not.toBe('connected')
+        expect(isHostLatchedToE2EEV2(desktopPublicKeyB64)).toBe(true)
+
+        probe.receive(
+          encrypt(
+            JSON.stringify({
+              id: requestIdOf(plaintext),
+              ok: true,
+              result: {
+                capabilities: supportsV2 ? [E2EE_V2_TOKEN_CAPABILITIES_RUNTIME_CAPABILITY] : []
+              }
+            }),
+            key
+          )
+        )
+        const next = await nextSocket()
+        next.open()
+        expect(firstFrame(next)).toMatchObject(
+          supportsV2 ? { v: 2 } : { publicKeyB64: expect.any(String) }
+        )
+        expect(isHostLatchedToE2EEV2(desktopPublicKeyB64)).toBe(supportsV2)
+        expect(isHostLatchedToE2EEV2('unproven-host')).toBe(true)
+      } finally {
+        client.close()
+      }
+      await flush()
+      resetE2EEV2HostLatchForTests()
+      await hydrateE2EEV2HostLatch()
+      expect(isHostLatchedToE2EEV2(desktopPublicKeyB64)).toBe(supportsV2)
+      expect(isHostLatchedToE2EEV2('unproven-host')).toBe(true)
+    }
+  )
+
   it('refuses a legacy e2ee_ready answering its v2 hello and sends no credential', async () => {
     const client = connect('ws://desktop.invalid', 'device-token', desktopPublicKeyB64)
     const socket = sockets[0]!
@@ -187,6 +253,32 @@ describe('direct connections use E2EE v2 framing', () => {
     expect(socket.sent).toHaveLength(1)
     expect(client.getState()).not.toBe('connected')
     client.close()
+  })
+
+  it('reconnects after a damaged post-ready frame without expiring the pairing', async () => {
+    const client = connect('ws://desktop.invalid', 'device-token', desktopPublicKeyB64)
+    try {
+      let socket = sockets[0]!
+      for (let attempt = 0; attempt < 3; attempt++) {
+        socket.open()
+        const host = DesktopMobileE2EEV2Session.create({
+          hello: firstFrame(socket),
+          serverSecretKey: desktopKeys.secretKey,
+          expectedContext: { transport: 'direct' }
+        })
+        socket.receive(JSON.stringify(host!.ready))
+        await flush()
+        socket.receive('unreadable encrypted response')
+        await flush()
+        expect(client.getState()).toBe('reconnecting')
+        socket = await nextSocket()
+      }
+      socket.open()
+      await completeHostV2Handshake(socket)
+      expect(client.getState()).toBe('connected')
+    } finally {
+      client.close()
+    }
   })
 
   it('does not exhaust the auth budget on an old host while the latch store is still loading', async () => {

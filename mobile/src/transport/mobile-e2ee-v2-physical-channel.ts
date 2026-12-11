@@ -47,7 +47,10 @@ export class MobileE2EEV2PhysicalChannel {
   ) {
     this.inbound = new WsInboundMessageQueue(
       (raw) => this.processMessage(raw, this.generation),
-      (error) => args.onError(error instanceof Error ? error : new Error(String(error)))
+      (error) => {
+        this.dispose()
+        args.onError(error instanceof Error ? error : new Error(String(error)))
+      }
     )
     this.outboundQueue = createWsOutboundBackpressureQueue<OutboundItem>({
       // Why: encryption happens only when an admitted item reaches the wire,
@@ -104,8 +107,11 @@ export class MobileE2EEV2PhysicalChannel {
       typeof raw === 'string'
         ? this.args.session.openText(raw)
         : await this.openBinary(raw, generation)
-    if (generation !== this.generation || plaintext === null) {
+    if (generation !== this.generation) {
       return
+    }
+    if (plaintext === null) {
+      throw new Error('E2EE v2 frame could not be opened')
     }
     if (this.state === 'awaiting-authenticated') {
       if (typeof plaintext === 'string' && isAuthenticationRejection(plaintext)) {

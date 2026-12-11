@@ -44,7 +44,7 @@ export function createDirectSocketFraming(args: {
 
 function createV2Framing(args: Parameters<typeof createDirectSocketFraming>[0]) {
   const { events } = args
-  let authenticated = false
+  let readyAccepted = false
   const channel = new MobileE2EEV2PhysicalChannel({
     session: MobileE2EEV2ClientSession.create({
       desktopPublicKeyB64: args.serverPublicKeyB64,
@@ -54,19 +54,17 @@ function createV2Framing(args: Parameters<typeof createDirectSocketFraming>[0]) 
     deviceToken: args.deviceToken,
     decodeBinary: websocketPayloadToUint8,
     onReadyAccepted: () => {
+      readyAccepted = true
       args.emitLog('success', 'Received e2ee_ready (v2)', 'Sending device token')
       events.onReadyAccepted()
     },
-    onAuthenticated: () => {
-      authenticated = true
-      events.onAuthenticated()
-    },
+    onAuthenticated: events.onAuthenticated,
     onText: events.onText,
     onBinary: events.onBinary,
     // Why: a handshake failure (a re-keyed host, or a legacy e2ee_ready answering a v2
     // hello) counts against the auth retry budget, as a legacy 4001 did — never a downgrade.
     onError: (error) =>
-      error instanceof MobileE2EEAuthenticationError || !authenticated
+      error instanceof MobileE2EEAuthenticationError || !readyAccepted
         ? events.onAuthRejected()
         : events.onProtocolError(error)
   })

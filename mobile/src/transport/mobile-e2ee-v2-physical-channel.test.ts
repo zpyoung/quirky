@@ -142,6 +142,21 @@ describe('mobile E2EE v2 physical channel', () => {
     expect(ctx.onAuthenticated).not.toHaveBeenCalled()
   })
 
+  it('reports an out-of-sequence frame once and drops further frames on the broken channel', async () => {
+    const ctx = setup(async () => null)
+    await authenticate(ctx)
+    const payload = new TextEncoder().encode('reply')
+    await ctx.channel.handleMessage(
+      Buffer.from(serverFrame(payload, 'text', 2n, ctx.schedule)).toString('base64')
+    )
+    await ctx.channel.handleMessage(
+      Buffer.from(serverFrame(payload, 'text', 1n, ctx.schedule)).toString('base64')
+    )
+
+    expect(ctx.onError).toHaveBeenCalledOnce()
+    expect(ctx.events).toEqual(['authenticated'])
+  })
+
   it('serializes delayed binary conversion before a later text counter', async () => {
     let releaseBinary!: (bytes: Uint8Array) => void
     const pendingBinary = new Promise<Uint8Array>((resolve) => (releaseBinary = resolve))

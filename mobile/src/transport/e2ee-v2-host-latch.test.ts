@@ -22,7 +22,9 @@ describe('E2EE v2 host latch', () => {
 
   it('reports unknown until hydrated, so a refused hello cannot fall back yet', async () => {
     let release!: (value: string | null) => void
-    vi.mocked(AsyncStorage.getItem).mockReturnValue(new Promise((resolve) => (release = resolve)))
+    vi.mocked(AsyncStorage.getItem).mockReturnValueOnce(
+      new Promise((resolve) => (release = resolve))
+    )
     const policy = createDirectE2EEFramingPolicy('host-key')
     policy.noteV2HelloRefused()
     expect(isHostLatchedToE2EEV2('host-key')).toBeNull()
@@ -62,9 +64,10 @@ describe('E2EE v2 host latch', () => {
     expect(policy.helloRefusalIsAuthFailure()).toBe(true)
   })
 
-  it('ignores malformed persisted entries', async () => {
+  it('retains valid keys and fails closed for unknown hosts when the list is malformed', async () => {
     vi.mocked(AsyncStorage.getItem).mockResolvedValueOnce(JSON.stringify(['a', 7, '', null]))
     await hydrateE2EEV2HostLatch()
     expect(isHostLatchedToE2EEV2('a')).toBe(true)
+    expect(isHostLatchedToE2EEV2('unknown')).toBe(true)
   })
 })

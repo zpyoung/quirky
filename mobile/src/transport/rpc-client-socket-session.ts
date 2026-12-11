@@ -1,5 +1,6 @@
 import type { PairedE2EEFraming } from '../../../src/shared/paired-e2ee-client-handshake'
-import type { PairedE2EEFramingPolicy } from '../../../src/shared/paired-e2ee-framing-policy'
+import { E2EE_V2_TOKEN_CAPABILITIES_RUNTIME_CAPABILITY } from '../../../src/shared/device-key-capability'
+import type { DirectE2EEFramingPolicy } from './direct-e2ee-framing-policy'
 import { createDirectSocketFraming, type DirectSocketFraming } from './direct-socket-framing'
 import { AUTH_REJECTED } from './rpc-client-authentication-retry'
 import { isRpcResponse } from './rpc-response-shape'
@@ -11,12 +12,13 @@ const CONNECT_TIMEOUT_MS = 12_000
 const HANDSHAKE_TIMEOUT_MS = 5_000
 const WEBSOCKET_CONNECTING_STATE = 0
 const UNAUTHORIZED_CLOSE_CODE = 4001
+const LEGACY_STATUS_REQUEST_ID = 'legacy-e2ee-status-check'
 
 type SocketSessionOptions = {
   endpoint: string
   deviceToken: string
   serverPublicKeyB64: string
-  framingPolicy: PairedE2EEFramingPolicy
+  framingPolicy: DirectE2EEFramingPolicy
   getCurrentSocket: () => WebSocket | null
   getState: () => ConnectionState
   getReconnectAttempt: () => number
@@ -40,6 +42,7 @@ export class RpcClientSocketSession {
   // Why: chosen when the socket opens, so a latch recorded while it was dialing applies.
   private framingKind: PairedE2EEFraming | null = null
   private readyAccepted = false
+  private checkingLegacyStatus = false
   private authenticated = false
   private lastInboundAt: number | null = null
   private connectTimer: ReturnType<typeof setTimeout> | null = null
@@ -155,6 +158,9 @@ export class RpcClientSocketSession {
   // Why: hosts that predate direct v2 refuse the v2 hello with 4001 before any ready;
   // that is an auth verdict only for a host already proven to speak v2.
   private classifyClose(closeCode: number | undefined): number | undefined {
+    if (this.checkingLegacyStatus) {
+      return undefined
+    }
     if (this.framingKind !== 'v2' || this.readyAccepted || closeCode !== UNAUTHORIZED_CLOSE_CODE) {
       return closeCode
     }
@@ -167,10 +173,11 @@ export class RpcClientSocketSession {
   private startHandshake(): void {
     const isCurrent = () => this.options.getCurrentSocket() === this.socket
     const policy = this.options.framingPolicy
-    this.framingKind = policy.framingForNextDial()
+    this.checkingLegacyStatus = policy.takeLegacyStatusCheck()
+    this.framingKind = this.checkingLegacyStatus ? 'legacy' : policy.framingForNextDial()
     this.framing = createDirectSocketFraming({
       framing: this.framingKind,
-      mayUseLegacy: policy.mayUseLegacy,
+      mayUseLegacy: this.checkingLegacyStatus ? policy.mayReadLegacyStatus : policy.mayUseLegacy,
       socket: this.socket,
       serverPublicKeyB64: this.options.serverPublicKeyB64,
       deviceToken: this.options.deviceToken,
@@ -180,6 +187,20 @@ export class RpcClientSocketSession {
           this.readyAccepted = true
         },
         onAuthenticated: () => {
+          if (this.checkingLegacyStatus) {
+            if (
+              !policy.mayReadLegacyStatus() ||
+              !this.sendEncrypted({
+                id: LEGACY_STATUS_REQUEST_ID,
+                method: 'status.get',
+                deviceToken: this.options.deviceToken
+              })
+            ) {
+              this.options.onForcedClose(this)
+            }
+            // Only the probe's status can reach the client until this socket is retired.
+            return
+          }
           this.clearHandshakeTimer()
           this.authenticated = true
           // Why: latch only once the host proved its key; an unauthenticated ready is forgeable.
@@ -193,13 +214,17 @@ export class RpcClientSocketSession {
           this.deliverRpcText(plaintext)
         },
         onBinary: (plaintext) => {
-          if (isCurrent()) {
+          if (isCurrent() && !this.checkingLegacyStatus) {
             this.options.onAuthenticatedInbound(this)
             this.options.onBinary(plaintext)
           }
         },
         onAuthRejected: () => {
           if (isCurrent()) {
+            if (this.checkingLegacyStatus) {
+              this.options.onForcedClose(this)
+              return
+            }
             this.clearHandshakeTimer()
             this.options.onAuthRejected(AUTH_REJECTED)
           }
@@ -228,8 +253,18 @@ export class RpcClientSocketSession {
     } catch {
       return
     }
-    if (isRpcResponse(response)) {
+    if (!isRpcResponse(response)) {
+      return
+    }
+    if (!this.checkingLegacyStatus) {
       this.options.onRpcResponse(response)
+      return
+    }
+    if (response.id === LEGACY_STATUS_REQUEST_ID) {
+      if (response.ok && reportsLegacyStatus(response.result)) {
+        this.options.framingPolicy.releaseAfterLegacyStatus()
+      }
+      this.options.onForcedClose(this)
     }
   }
 
@@ -297,4 +332,15 @@ export class RpcClientSocketSession {
       this.options.getReconnectAttempt()
     )
   }
+}
+
+function reportsLegacyStatus(result: unknown): boolean {
+  if (typeof result !== 'object' || result === null || Array.isArray(result)) {
+    return false
+  }
+  const capabilities = 'capabilities' in result ? result.capabilities : []
+  return (
+    Array.isArray(capabilities) &&
+    !capabilities.includes(E2EE_V2_TOKEN_CAPABILITIES_RUNTIME_CAPABILITY)
+  )
 }
