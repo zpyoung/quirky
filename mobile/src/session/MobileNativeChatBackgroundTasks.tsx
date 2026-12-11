@@ -280,10 +280,11 @@ function MobileNativeChatBackgroundTasksImpl({
   if (revealed !== openedFor) {
     setOpenedFor(revealed)
     if (revealed) {
+      const { taskId } = revealed
       setExpanded(true)
-      setRevealedTaskId(revealed.taskId)
-      if (rosterAgents.some((task) => task.id === revealed.taskId)) {
-        setDetailTaskId(revealed.taskId)
+      setRevealedTaskId(taskId)
+      if (rosterAgents.some((task) => task.id === taskId)) {
+        setDetailTaskId(taskId)
       }
     }
   }
