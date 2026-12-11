@@ -1,0 +1,43 @@
+name: Overnight structured mailbox recovery evidence
+
+on:
+  push:
+    branches: [zpyoung/overnight-agent-collaboration]
+    paths:
+      - .github/workflows/overnight-mailbox-recovery.yml
+      - src/main/runtime/structured-chat-coordinator-mail-rig.test-fixture.ts
+      - src/main/runtime/structured-chat-coordinator-observation-clock.test-fixture.ts
+
+permissions:
+  contents: read
+
+jobs:
+  mailbox-recovery:
+    if: github.repository == 'zpyoung/quirky' && github.ref == 'refs/heads/zpyoung/overnight-agent-collaboration'
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+          persist-native-cache: 'false'
+      - name: Record exact source and runtime
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git rev-parse HEAD
+          sw_vers
+          uname -sm
+          node --version
+      - name: Trace the retained timer in the recovery cases
+        run: |
+          export HOME="$(mktemp -d)"
+          export XDG_CONFIG_HOME="$HOME/config" XDG_STATE_HOME="$HOME/state" XDG_CACHE_HOME="$HOME/cache"
+          unset CODEX_HOME CLAUDE_CONFIG_DIR
+          pnpm exec vitest run --config config/vitest.config.ts --maxWorkers=1 --reporter=verbose \
+            src/main/runtime/structured-chat-coordinator-mail.test.ts \
+            src/main/runtime/structured-chat-dispatch-worker-mail.test.ts \
+            -t 'does not restart a provider|leaves a pointer the person stopped|points a held pointer once more|holds mail after a start refused|points mail the earlier context never took|in the same chat after /clear'
