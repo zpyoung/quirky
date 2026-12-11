@@ -1,0 +1,306 @@
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { runProcess } from '@quirky/process-host'
+import type { AgentLaunchResult } from '../../src/shared/agent-launch-intent'
+import type { AgentMentionListResult } from '../../src/shared/agent-mention-types'
+import { isAgentMentionPingId } from '../../src/shared/agent-mention-types'
+import {
+  incomingMentionItemIdentity,
+  outgoingMentionItemIdentity
+} from '../../src/shared/agent-session-mention-item'
+import { agentJournalItemKey } from '../../src/shared/agent-session-journal-item-key'
+import type { RuntimeTerminalListResult } from '../../src/shared/runtime-types'
+import { RuntimeClient } from '../../src/cli/runtime-client'
+import { quirkyCliResult } from './helpers/compiled-quirky-cli'
+import { buildFakeAgentCommandOverride } from './helpers/fake-agent-command-override'
+import { chatComposer, chatView } from './helpers/native-chat-view'
+import { CODEX_IDLE_TITLE, createMailPaneAgent } from './helpers/orchestration-mail-pane-agent'
+import { expect } from './helpers/quirky-app'
+import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
+import { createChatOnHost, test } from './helpers/structured-claude-stub'
+
+const MARKER = 'QRK90_EXACT_PTY_LITERAL_MARKER'
+const REPLY = 'QRK90_EXPLICIT_HISTORICAL_REPLY'
+const OWNER = 'exact-receiver'
+const PASTE_BEGIN = '\x1b[200~'
+const PASTE_END = '\x1b[201~\r'
+
+test.use({
+  trace: 'off',
+  quirkyAppExtraArgs: ['--proxy-server=http://127.0.0.1:9'],
+  quirkyAppExtraEnv: {
+    HTTPS_PROXY: 'http://127.0.0.1:9',
+    HTTP_PROXY: 'http://127.0.0.1:9',
+    NO_PROXY: 'localhost,127.0.0.1',
+    NODE_USE_ENV_PROXY: '1'
+  }
+})
+
+test('an explicit historical terminal reply returns only to its originating chat', async ({
+  quirkyPage: page,
+  electronApp,
+  claudeStub
+}, testInfo) => {
+  test.setTimeout(150_000)
+  const evidence: Record<string, unknown> = {}
+  const receipt = (key: string, value: unknown) => {
+    evidence[key] = value
+    writeFileSync(
+      testInfo.outputPath('terminal-mention-receipts.json'),
+      JSON.stringify(evidence, null, 2)
+    )
+  }
+  const isHidden = () =>
+    electronApp.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows().every((window) => !window.isVisible() && !window.isFocused())
+    )
+  expect(await isHidden()).toBe(true)
+  expect(
+    await electronApp.evaluate(({ session }) =>
+      session.defaultSession.resolveProxy('https://api.openai.com/')
+    )
+  ).toBe('PROXY 127.0.0.1:9')
+  await waitForSessionReady(page)
+  const worktreeId = await waitForActiveWorktree(page)
+  const profile = await electronApp.evaluate(({ app }) => app.getPath('userData'))
+  const client = new RuntimeClient(profile, 10_000, null, null)
+  const desktop = (method: string, params: object) =>
+    page.evaluate((input) => window.api.runtime.call(input), { method, params })
+  const handles = async () =>
+    (await quirkyCliResult<AgentMentionListResult>(profile, ['chat', 'handles'], 10_000)).agents
+  const terminals = async () =>
+    (await client.call<RuntimeTerminalListResult>('terminal.list')).result.terminals
+  const prepareAgent = async () => {
+    // There is deliberately no reply callback or input interpreter in any receiver.
+    const agent = createMailPaneAgent()
+    agent.setTitle(CODEX_IDLE_TITLE)
+    await page.evaluate(
+      ({ codex, claude }) =>
+        window.__store?.getState().updateSettings({ agentCmdOverrides: { codex, claude } }),
+      { codex: agent.launchCommand, claude: buildFakeAgentCommandOverride(claudeStub.command) }
+    )
+    return agent
+  }
+  const launch = async (paneKey?: string) => {
+    const agent = await prepareAgent()
+    const outcome = paneKey
+      ? (
+          await client.call<AgentLaunchResult>('agent.launch', {
+            agent: 'codex',
+            target: { kind: 'existing', worktree: `id:${worktreeId}` },
+            surface: 'terminal',
+            presentation: 'background',
+            paneKey
+          })
+        ).result.outcome
+      : (
+          await quirkyCliResult<AgentLaunchResult>(
+            profile,
+            [
+              'agent',
+              'launch',
+              '--agent',
+              'codex',
+              '--surface',
+              'terminal',
+              '--worktree',
+              `id:${worktreeId}`
+            ],
+            20_000
+          )
+        ).outcome
+    if (outcome.kind !== 'terminal' || !outcome.paneKey) {
+      throw new Error('Expected the compiled host to launch an exact terminal pane')
+    }
+    await expect.poll(() => agent.hasStarted()).toBe(true)
+    const lookup = async () => (await terminals()).find((row) => row.handle === outcome.handle)
+    await expect.poll(lookup, { timeout: 20_000 }).toMatchObject({
+      title: CODEX_IDLE_TITLE,
+      connected: true,
+      writable: true,
+      worktreeId,
+      incarnationId: expect.any(String)
+    })
+    const pane = await lookup()
+    if (!pane?.ptyId || !pane.incarnationId) {
+      throw new Error('Expected a live PTY and incarnation')
+    }
+    await expect
+      .poll(async () => (await handles()).find((row) => row.terminalHandle === pane.handle))
+      .toMatchObject({ kind: 'terminal', agent: 'codex', workspaceId: worktreeId })
+    return { agent, pane, paneKey: outcome.paneKey }
+  }
+  const primary = await launch()
+  const unrelated = await launch()
+  expect(primary.pane.ptyId).not.toBe(unrelated.pane.ptyId)
+  expect(primary.pane.incarnationId).not.toBe(unrelated.pane.incarnationId)
+  await quirkyCliResult(profile, ['chat', 'handle', primary.pane.handle, OWNER], 10_000)
+  expect((await handles()).filter((row) => row.handle === OWNER)).toMatchObject([
+    { terminalHandle: primary.pane.handle, kind: 'terminal', agent: 'codex' }
+  ])
+  receipt('listing', { primary: primary.pane, unrelated: unrelated.pane })
+
+  const originalChat = await createChatOnHost(page, worktreeId)
+  const unrelatedChat = await createChatOnHost(page, worktreeId)
+  const origin = (await handles()).find(
+    (row) => row.kind === 'structured' && row.sessionId === originalChat
+  )
+  if (!origin) {
+    throw new Error('Compiled chat handles did not list the originating chat')
+  }
+  const activate = async (sessionId: string) => {
+    const tab = await page.waitForFunction(
+      ({ sessionId, worktreeId }) =>
+        window.__store
+          ?.getState()
+          .unifiedTabsByWorktree[worktreeId]?.find((row) => row.entityId === sessionId)?.id,
+      { sessionId, worktreeId }
+    )
+    await page
+      .locator(`[data-testid="sortable-tab"][data-tab-id="${await tab.jsonValue()}"]`)
+      .click()
+  }
+  const item = (sessionId: string, itemId: string) =>
+    desktop('agentSession.item', { sessionId, itemId })
+  const chat = chatView(page)
+  const outgoing = chat.locator('[data-chat-row="mention"][data-mention-direction="outgoing"]')
+  const incoming = chat.locator('[data-chat-row="mention"][data-mention-direction="incoming"]')
+  const turns = chat.locator('[data-turn-key]')
+  const primaryBefore = primary.agent.readStdin()
+  const unrelatedBefore = unrelated.agent.readStdin()
+  await activate(originalChat)
+  const composer = chatComposer(chat)
+  await composer.click()
+  await page.keyboard.insertText(`@@${OWNER} ${MARKER}`)
+  await composer.press('Enter')
+  await expect(outgoing).toContainText('delivered')
+  await expect(turns).toHaveCount(0)
+  const primaryBytes = () => primary.agent.readStdin().slice(primaryBefore.length)
+  await expect.poll(primaryBytes).toContain(PASTE_END)
+  const acceptedFrame = primaryBytes()
+  expect(acceptedFrame).toMatch(
+    new RegExp(`^${PASTE_BEGIN.replace('[', '\\[')}[\\s\\S]+${PASTE_END.replace('[', '\\[')}$`)
+  )
+  expect(acceptedFrame.split(PASTE_BEGIN)).toHaveLength(2)
+  expect(acceptedFrame.split(MARKER)).toHaveLength(2)
+  expect(unrelated.agent.readStdin()).toBe(unrelatedBefore)
+  const pingId = / --reply-to (ping_[\w-]+) --text /.exec(acceptedFrame)?.[1]
+  if (!isAgentMentionPingId(pingId)) {
+    throw new Error('The PTY prompt did not include the historical reply address')
+  }
+  const outgoingId = agentJournalItemKey(outgoingMentionItemIdentity(pingId))
+  receipt('accepted', { pingId, frame: acceptedFrame, unrelatedBytes: 0 })
+
+  // Let the renderer reopen the actual journal, then send while a different chat is selected.
+  await page.reload()
+  await waitForSessionReady(page)
+  await activate(unrelatedChat)
+  await expect(incoming).toHaveCount(0)
+  expect(await item(originalChat, outgoingId)).toMatchObject({
+    ok: true,
+    result: {
+      item: {
+        body: { direction: 'outgoing', pingId, text: MARKER, origin: 'user' }
+      }
+    }
+  })
+  expect(await item(unrelatedChat, outgoingId)).toMatchObject({ ok: true, result: { item: null } })
+
+  const reply = async (terminalHandle: string) => {
+    // The only outgoing test argv is built here, never from terminal content or a shell.
+    const result = await runProcess({
+      program: process.execPath,
+      args: [
+        join(process.cwd(), 'out', 'cli', 'index.js'),
+        'chat',
+        'ping',
+        `@${origin.handle}`,
+        '--reply-to',
+        pingId,
+        '--text',
+        REPLY,
+        '--json'
+      ],
+      env: {
+        PATH: process.env.PATH,
+        HOME: join(profile, 'home'),
+        QUIRKY_USER_DATA_PATH: profile,
+        QUIRKY_DEV_CLI_INVOCATION: '1',
+        QUIRKY_TERMINAL_HANDLE: terminalHandle
+      },
+      timeoutMs: 15_000
+    })
+    return { code: result.code, body: JSON.parse(result.stdout) }
+  }
+  const unrelatedReply = await reply(unrelated.pane.handle)
+  expect(unrelatedReply).toMatchObject({
+    code: expect.any(Number),
+    body: { ok: false, error: { code: 'mention_reply_unknown' } }
+  })
+  receipt('unrelatedReply', unrelatedReply)
+  const historicalReply = await reply(primary.pane.handle)
+  expect(historicalReply).toMatchObject({
+    code: 0,
+    body: { ok: true, result: { delivery: 'shown', hop: 1, to: { sessionId: originalChat } } }
+  })
+  receipt('historicalReply', historicalReply)
+  const replyId = historicalReply.body.result.pingId
+  expect(isAgentMentionPingId(replyId)).toBe(true)
+  const incomingId = agentJournalItemKey(incomingMentionItemIdentity(replyId))
+  expect(await item(originalChat, incomingId)).toMatchObject({
+    ok: true,
+    result: {
+      item: {
+        body: { direction: 'incoming', replyTo: pingId, text: REPLY, origin: 'agent' }
+      }
+    }
+  })
+  expect(await item(unrelatedChat, incomingId)).toMatchObject({ ok: true, result: { item: null } })
+  await expect(incoming).toHaveCount(0)
+  await activate(originalChat)
+  await expect(incoming).toHaveCount(1)
+  await expect(incoming).toContainText(REPLY)
+  await expect(outgoing).toHaveCount(1)
+  await expect(turns).toHaveCount(0)
+  expect(await isHidden()).toBe(true)
+  await page.screenshot({ path: testInfo.outputPath('terminal-mention-reply.png') })
+
+  await client.call('terminal.close', { terminal: primary.pane.handle })
+  await expect
+    .poll(async () => (await handles()).some((row) => row.terminalHandle === primary.pane.handle))
+    .toBe(false)
+  const replacement = await launch(primary.paneKey)
+  expect(replacement.pane.tabId).toBe(primary.pane.tabId)
+  expect(replacement.pane.leafId).toBe(primary.pane.leafId)
+  expect(replacement.pane.incarnationId).not.toBe(primary.pane.incarnationId)
+  const replacementBefore = replacement.agent.readStdin()
+  const replacementReply = await reply(replacement.pane.handle)
+  expect(replacementReply).toMatchObject({
+    body: { ok: false, error: { code: 'mention_reply_unknown' } }
+  })
+  receipt('wrongGenerationReply', { pane: replacement.pane, reply: replacementReply })
+  expect(
+    await desktop('agentMention.send', {
+      fromSessionId: originalChat,
+      to: `@${OWNER}`,
+      text: 'QRK90_REFUSED_REPLACEMENT'
+    })
+  ).toMatchObject({
+    ok: false,
+    error: { code: 'mention_handle_unknown' }
+  })
+  expect(primaryBytes()).toBe(acceptedFrame)
+  expect(unrelated.agent.readStdin()).toBe(unrelatedBefore)
+  expect(replacement.agent.readStdin()).toBe(replacementBefore)
+  await expect(incoming).toHaveCount(1)
+  await expect(outgoing).toHaveCount(1)
+  await expect(turns).toHaveCount(0)
+  expect(await isHidden()).toBe(true)
+  receipt('final', {
+    submittedFrames: 1,
+    additionalReceiverBytes: 0,
+    replies: 1,
+    providerTurns: 0,
+    hidden: true
+  })
+})
