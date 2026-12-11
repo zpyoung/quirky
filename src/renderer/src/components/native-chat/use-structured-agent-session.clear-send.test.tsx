@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({ call: vi.fn() }))
 
 vi.mock('@/runtime/structured-agent-session-client', () => ({
   callStructuredAgentSession: mocks.call,
+  readStructuredAgentSessionConversationOutline: vi.fn(async () => null),
   supportsStructuredAgentSessionPromptCancel: vi.fn(async () => false)
 }))
 
