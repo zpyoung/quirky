@@ -16,6 +16,7 @@ import { NATIVE_CHAT_STOPPED_BEFORE_START_TEXT } from '../../../shared/native-ch
 import { projectStructuredAgentSessionMessages } from '../../../shared/structured-agent-session-message-projection'
 import type { AgentSessionRecordStore } from '../../runtime/agent-session-record-store'
 import { openTestAgentSessionRecordStore } from '../../runtime/agent-session-record-store-test-harness'
+import { publishSystemResume, publishSystemSuspend } from '../../system-power-lifecycle'
 import { openTestJournalHostDatabase } from '../agent-session-journal/journal-host-database-test-support'
 import type {
   AgentSessionAcquisition,
@@ -128,7 +129,7 @@ async function restartWith(next: StructuredAgentSessionAdapter['acquire']): Prom
 
 beforeEach(async () => {
   vi.useFakeTimers({
-    toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval']
+    toFake: ['Date', 'performance', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval']
   })
   root = await mkdtemp(join(tmpdir(), 'quirky-startup-attempt-'))
   resetHostTestOperationIds()
@@ -327,11 +328,17 @@ describe('a start that ends before it proves itself', () => {
     expect(startupAttemptOpen()).toBe(false)
   })
 
-  it('stops a published start that never readies at the ceiling, not before, and fails what it held', async () => {
+  it('stops a published start at its awake ceiling even if the system slept during it', async () => {
     startupLimits = { ceilingMs: 400 }
     await restartWith(publishFirst)
     const id = await heldBehindStart('hello')
     await vi.advanceTimersByTimeAsync(200)
+    publishSystemSuspend()
+    try {
+      await vi.advanceTimersByTimeAsync(1_000)
+    } finally {
+      publishSystemResume()
+    }
     expect(closeSession).not.toHaveBeenCalled()
     expect(startupAttemptOpen()).toBe(true)
 

@@ -1,6 +1,7 @@
 // The host owns start policy; expiry rechecks its current child before ending a stale attempt.
 
 import { randomUUID } from 'node:crypto'
+import { getSystemAwakeClock } from '../../awake-clock'
 import {
   waitForStructuredAgentSessionStart,
   type StructuredAgentSessionStartReadiness
@@ -108,12 +109,12 @@ export class StructuredAgentSessionStartupAttempts {
       /** Never throws back into the clock. */
       settled?: (settled: StructuredAgentSessionStartupSettled) => void
       limits?: Partial<StructuredAgentSessionStartupLimits>
-      /** Real elapsed time: the host's own `now` may be pinned. */
+      /** Elapsed awake time, separate from the host's journal timestamps. */
       now?: () => number
     }
   ) {
     this.limits = { ...STRUCTURED_AGENT_SESSION_STARTUP_LIMITS, ...deps.limits }
-    this.now = deps.now ?? Date.now
+    this.now = deps.now ?? (() => getSystemAwakeClock().now())
   }
 
   /** A start registered before its first wait: its ceiling runs from now. */
