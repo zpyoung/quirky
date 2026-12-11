@@ -99,6 +99,7 @@ function MobileNativeChatMessageImpl({
   trailingRun,
   workRun,
   workRunPlan,
+  workRunProducer,
   runAsideRows,
   joinsWorkRun = false,
   openReasoning,
@@ -150,6 +151,8 @@ function MobileNativeChatMessageImpl({
   workRun?: readonly NativeChatMessage[]
   /** Set beside `workRun`: the run's steps, which its summary and disclosure read. */
   workRunPlan?: MobileNativeChatRunPlan
+  /** Set beside `workRun` when a subagent did the run's work: the name its head leads with. */
+  workRunProducer?: string
   /** What a work run's skill and receipt members record, by row id, so they draw as steps. */
   runAsideRows?: MobileNativeChatRunAsideRows
   /** A later member of a work run, which its first row draws. */
@@ -526,6 +529,7 @@ function MobileNativeChatMessageImpl({
           <ToolRun
             blocks={tools}
             {...(workRunPlan ? { plan: workRunPlan } : {})}
+            {...(workRunProducer ? { producer: workRunProducer } : {})}
             disclosureId={runOwner ?? rowKey ?? message.id}
             asides={asides}
             activeTurnIsWorking={structuredActivityUi ? activeTurnIsWorking : undefined}

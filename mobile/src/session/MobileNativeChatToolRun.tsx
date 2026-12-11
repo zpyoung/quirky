@@ -241,6 +241,7 @@ function useTickingNow(active: boolean): number {
 export function ToolRun({
   blocks,
   plan,
+  producer,
   disclosureId,
   asides,
   activeTurnIsWorking,
@@ -304,6 +305,7 @@ export function ToolRun({
     : formatNativeChatStepDuration(nativeChatWorkRunDurationMs(steps, plan?.boundaryAt))
   const title = live ? 'Working' : duration ? `Worked for ${duration}` : null
   const parts = [
+    ...(producer ? [producer] : []),
     ...(title ? [title] : []),
     ...(elapsed ? [elapsed] : []),
     ...(phrases ? [title ? phrases : `${phrases.charAt(0).toUpperCase()}${phrases.slice(1)}`] : [])

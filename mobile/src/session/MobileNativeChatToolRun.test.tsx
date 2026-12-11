@@ -641,4 +641,20 @@ describe('ToolRun', () => {
       expect(textIn(renderer!.root)).not.toContain('a.ts')
     })
   })
+
+  it("leads a subagent's run head with the subagent's name, keeping the counts (SC-13)", () => {
+    act(() => {
+      renderer = create(
+        createElement(ToolRun, {
+          blocks: [
+            { type: 'tool-call', name: 'Read', input: { file_path: 'src/index.ts' } },
+            { type: 'tool-result', output: 'contents' }
+          ],
+          producer: 'Build T3'
+        })
+      )
+    })
+    const head = renderer!.root.findAll((node) => String(node.type) === 'Pressable')[0]!
+    expect(head.props.accessibilityLabel).toMatch(/^Build T3 · .*read 1 file/i)
+  })
 })

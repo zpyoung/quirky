@@ -2,6 +2,7 @@
 // first row of its turn that names one of its tasks, and every other row's roster blocks and task
 // sentences draw nowhere, so a task shows once.
 
+import { agentJournalItemSubagentId } from '../../../src/shared/agent-session-journal-producer'
 import type { AgentSessionBackgroundTask } from '../../../src/shared/agent-session-wire'
 import { claimBackgroundTaskTwins } from '../../../src/shared/native-chat-background-task-row'
 import { withoutSubagentGroupTwins } from '../../../src/shared/native-chat-subagent-summary'
@@ -36,6 +37,17 @@ export function mobileNativeChatLiveTaskReports(
     return []
   }
   return [...view.settledTasks, ...view.tasks].map(nativeChatBackgroundTaskReport)
+}
+
+/** Desktop parity: `useChatWorkRunProducerLabel`. The name a work run's head gives the subagent
+ *  whose work it is, its task row's label or a generic one; undefined for the session's own
+ *  agent. A run never crosses producers, so its first row names the run's. */
+export function mobileNativeChatRunProducerLabel(
+  roster: NativeChatTaskRoster,
+  run: readonly NativeChatMessage[] | undefined
+): string | undefined {
+  const id = agentJournalItemSubagentId(run?.[0])
+  return id === null ? undefined : (roster.tasks.get(id)?.label ?? 'Subagent')
 }
 
 /** Rows less the calls a task card stands for: the call that spawned a subagent or a background

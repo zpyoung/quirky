@@ -26,6 +26,7 @@ import type {
   NativeChatTaskRoster
 } from '../../../src/shared/native-chat-task-roster'
 import {
+  mobileNativeChatRunProducerLabel,
   mobileNativeChatTaskPlacement,
   NO_MOBILE_NATIVE_CHAT_TASK_PLACEMENT
 } from './mobile-native-chat-task-roster'
@@ -60,6 +61,8 @@ export type MobileNativeChatTurnRow = {
   workRun?: readonly NativeChatMessage[]
   /** Set beside `workRun`: the run's steps, which its summary and disclosure read. */
   workRunPlan?: MobileNativeChatRunPlan
+  /** Set beside `workRun` when a subagent did the run's work: the name its head leads with. */
+  workRunProducer?: string
   /** A later member of a work run, which its first row draws. */
   joinsWorkRun?: boolean
   /** The reasoning disclosures the reader opened, for the thoughts drawn inside a work run. */
@@ -315,6 +318,7 @@ export function useMobileNativeChatTurnDisclosure({
     (listIndex: number, message: NativeChatMessage): MobileNativeChatTurnRow => {
       const index = waiting.indexById?.get(message.id) ?? listIndex
       const turnKey = turnKeys[index]
+      const producer = mobileNativeChatRunProducerLabel(tasks.roster, workRuns.heads.get(index))
       const footer = enabled ? turnPlans.footers.get(index) : undefined
       const stamp = enabled ? stamps.get(index) : undefined
       return {
@@ -335,6 +339,7 @@ export function useMobileNativeChatTurnDisclosure({
         ...(workRuns.heads.has(index)
           ? {
               workRun: workRuns.heads.get(index),
+              ...(producer === undefined ? {} : { workRunProducer: producer }),
               workRunPlan: workRuns.plans.get(index),
               openReasoning: expandedReasoning
             }

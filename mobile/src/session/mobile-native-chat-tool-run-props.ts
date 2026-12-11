@@ -23,6 +23,8 @@ export type MobileNativeChatToolRunProps = {
   blocks: NativeChatBlock[]
   /** The planned run's steps; absent, the run reads its steps from `blocks` alone. */
   plan?: MobileNativeChatRunPlan
+  /** The subagent whose work the run is, by name; absent for the session's own agent. */
+  producer?: string
   /** The last plan each task-list tool wrote before this run, so an update reads as its changes. */
   previousTodoWrite?: NativeChatToolCallBlock
   previousUpdatePlan?: NativeChatToolCallBlock

@@ -3,6 +3,7 @@ import type { NativeChatMessage } from '../../../src/shared/native-chat-types'
 import {
   mobileNativeChatLiveTaskReports,
   mobileNativeChatTaskPlacement,
+  mobileNativeChatRunProducerLabel,
   mobileNativeChatTaskStrip,
   mobileNativeChatWithoutTaskSpawnCalls
 } from './mobile-native-chat-task-roster'
@@ -128,5 +129,25 @@ describe('mobileNativeChatWithoutTaskSpawnCalls', () => {
     expect(
       mobileNativeChatWithoutTaskSpawnCalls([spawnCall, read], [spawnCall, read, subagent])
     ).toEqual([read])
+  })
+})
+
+describe('mobileNativeChatRunProducerLabel', () => {
+  it("names a subagent's run by its task row, and leaves the main agent's run unnamed", () => {
+    const placement = mobileNativeChatTaskPlacement({
+      rows: [roster('r1', [{ id: 'T3', state: 'working' }])],
+      turnKeys: ['turn-1']
+    })
+    const row = (agentId?: string): NativeChatMessage => ({
+      id: 'p1',
+      role: 'assistant',
+      blocks: [],
+      timestamp: null,
+      source: 'transcript',
+      ...(agentId === undefined ? {} : { agentId })
+    })
+    expect(mobileNativeChatRunProducerLabel(placement.roster, [row('T3')])).toBe('T3')
+    expect(mobileNativeChatRunProducerLabel(placement.roster, [row('unknown')])).toBe('Subagent')
+    expect(mobileNativeChatRunProducerLabel(placement.roster, [row()])).toBeUndefined()
   })
 })
