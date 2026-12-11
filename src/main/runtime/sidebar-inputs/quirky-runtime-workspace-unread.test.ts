@@ -3,6 +3,7 @@ import '../rpc/unused-default-rpc-methods.test-fixture'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../shared/runtime-session-contracts'
 import { folderWorkspaceKey } from '../../../shared/workspace-scope'
+import type { FolderWorkspace } from '../../../shared/folder-workspace-types'
 import { AgentHookServer } from '../../agent-hooks/server'
 import { QuirkyRuntimeService } from '../quirky-runtime'
 import type { RuntimeStore } from '../runtime-store-contract'
@@ -52,14 +53,28 @@ function currentDesktopSockets() {
   }
 }
 
-function createHeadlessHost() {
+function createHeadlessHost({ folderOnly = false } = {}) {
   const meta: Record<string, Flag> = { [WT]: { lastActivityAt: 0, isUnread: false } }
   const sshMeta: Record<string, Flag> = { [SSH_WT]: { lastActivityAt: 0, isUnread: false } }
   // A same-id project this host registered under a server's id and locally.
   const hubMeta: Record<string, Flag> = { [HUB_WT]: { lastActivityAt: 0, isUnread: false } }
   meta[HUB_WT] = { lastActivityAt: 0, isUnread: false }
-  const folders: Record<string, Flag & { projectGroupId: string }> = {
-    [FOLDER_ID]: { lastActivityAt: 0, isUnread: false, projectGroupId: 'group-1' }
+  const folders: Record<string, FolderWorkspace> = {
+    [FOLDER_ID]: {
+      id: FOLDER_ID,
+      projectGroupId: 'group-1',
+      name: 'Fixture folder',
+      folderPath: '/fixture/folder',
+      linkedTask: null,
+      comment: '',
+      isArchived: false,
+      isUnread: false,
+      isPinned: false,
+      sortOrder: 0,
+      lastActivityAt: 0,
+      createdAt: 0,
+      updatedAt: 0
+    }
   }
   const repos = [
     { id: 'repo-1', connectionId: null },
@@ -68,8 +83,8 @@ function createHeadlessHost() {
     { id: 'repo-hub', connectionId: null }
   ]
   const store = {
-    getRepos: () => repos,
-    getRepo: (id: string) => repos.find((repo) => repo.id === id),
+    getRepos: () => (folderOnly ? [] : repos),
+    getRepo: (id: string) => (folderOnly ? undefined : repos.find((repo) => repo.id === id)),
     getProjectGroups: () => [{ id: 'group-1', connectionId: null }],
     getSettings: () => ({}),
     getWorktreeMeta: (id: string) => meta[id],
@@ -86,6 +101,7 @@ function createHeadlessHost() {
     getWorktreeMetaForHost: (id: string, hostId: string) =>
       hostId === 'ssh:build-box' ? sshMeta[id] : hostId === 'runtime:hub' ? hubMeta[id] : meta[id],
     getFolderWorkspace: (id: string) => folders[id],
+    getFolderWorkspaces: () => Object.values(folders),
     updateFolderWorkspace: (id: string, updates: Partial<Flag>) =>
       Object.assign(folders[id], updates)
   }
@@ -137,6 +153,11 @@ function createHeadlessHost() {
         connectionId,
         payload: { state: 'working', prompt: 'new fixture turn', agentType: 'claude' }
       }),
+    sidebarRows: () =>
+      dispatcher.dispatch(
+        { id: `rows-${++requestId}`, authToken: 'tok', method: 'sidebarInputs.workspaceRows' },
+        { clientKind: 'runtime', connectionId: 'desktop-fixture' }
+      ),
     // The phone's session screen holds this stream while the workspace is open on it.
     openOnPhone: (worktreeId: string) =>
       dispatcher.dispatchStreaming(
@@ -179,6 +200,26 @@ describe('workspace unread flag on a headless host', () => {
       host.startTurn()
       expect(host.meta[WT]).toMatchObject({ isUnread: false, unreadSource: null })
       expect(host.sshMeta[SSH_WT].isUnread).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('reports the exact folder owner’s unread transition in the host sidebar rows', async () => {
+    vi.useFakeTimers({ now: 40_000, toFake: ['Date'] })
+    try {
+      const host = createHeadlessHost({ folderOnly: true })
+      host.finishTurn(FOLDER)
+      expect(await host.sidebarRows()).toMatchObject({
+        ok: true,
+        result: { rows: { [`local|${FOLDER}`]: { isUnread: true } } }
+      })
+      vi.setSystemTime(42_000)
+      host.startTurn(FOLDER)
+      expect(await host.sidebarRows()).toMatchObject({
+        ok: true,
+        result: { rows: { [`local|${FOLDER}`]: { isUnread: false } } }
+      })
     } finally {
       vi.useRealTimers()
     }

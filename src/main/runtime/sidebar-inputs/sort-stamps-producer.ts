@@ -28,6 +28,7 @@ import {
   readSortStamps,
   readWorkspaceRecord,
   writeSortStamps,
+  writeUnreadFlag,
   type SortStampsStore
 } from './sort-stamp-records'
 

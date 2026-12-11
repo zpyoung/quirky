@@ -6,7 +6,11 @@ import { folderWorkspaceKey } from '../../../../../shared/workspace-scope'
 import { WORKSPACE_UNREAD_HOST_RAISES_CAPABILITY } from '../../../../../shared/workspace-unread-raise-capability'
 import { createTestStore, makeWorktree, TEST_REPO } from '../store-test-helpers'
 import { makeFolderWorkspace } from '../worktrees-slice-test-fixtures'
-import { clearWorkspaceUnreadFlag, markWorkspaceUnreadFlag } from './workspace-unread-flag'
+import {
+  clearWorkspaceUnreadFlag,
+  markWorkspaceUnreadFlag,
+  settleAgentTurnUnreadFlag
+} from './workspace-unread-flag'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/runtime-rpc-client'
 
 // With the switch on, the window raises the flag exactly where the owning host does not.
@@ -151,6 +155,33 @@ describe('the window raises the unread flag only where its host does not', () =>
       FOLDER_ID,
       expect.objectContaining({ isUnread: true }),
       { executionHostId: 'runtime:old' }
+    )
+  })
+
+  it('only lowers agent news in the window when the paired server leaves unread to the window', async () => {
+    const { store, isUnread } = createStore()
+    cachedStatus.set('old', [])
+    cachedStatus.set('new', [WORKSPACE_UNREAD_HOST_RAISES_CAPABILITY])
+    store.setState((s) => ({
+      worktreesByRepo: {
+        repo1: s.worktreesByRepo.repo1.map((worktree) => ({
+          ...worktree,
+          isUnread: true,
+          unreadSource: 'agent'
+        }))
+      }
+    }))
+    for (const id of [LOCAL_WT, NEW_SERVER_WT, OLD_SERVER_WT]) {
+      settleAgentTurnUnreadFlag(store.setState, store.getState, id)
+    }
+    await Promise.resolve()
+    expect(isUnread(LOCAL_WT)).toBe(true)
+    expect(isUnread(NEW_SERVER_WT)).toBe(true)
+    expect(isUnread(OLD_SERVER_WT)).toBe(false)
+    expect(persistWorktreeMeta).toHaveBeenCalledExactlyOnceWith(
+      { kind: 'environment', environmentId: 'old' },
+      OLD_SERVER_WT,
+      { isUnread: false }
     )
   })
 

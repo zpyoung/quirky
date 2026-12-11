@@ -240,6 +240,7 @@ jobs:
             src/renderer/src/store/slices/workspace-attention/agent-turn-start.ts
             src/renderer/src/store/slices/workspace-attention/attention-removal-follow-up.ts
             src/renderer/src/store/slices/workspace-attention/workspace-unread-flag.ts
+            src/renderer/src/store/slices/workspace-attention/workspace-unread-flag-host-raises.test.ts
             src/renderer/src/store/slices/workspace-attention/workspace-unread-on-screen-characterization.test.ts
           )
           pnpm lint:files -- "${files[@]}"
