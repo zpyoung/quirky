@@ -301,17 +301,35 @@ test('answers a JavaScript prompt from a headless browser stream', async ({
       })
     const message = 'Pick a color for this browser session'
     const dialog = page.getByRole('dialog').filter({ hasText: message })
-    await Promise.all([
-      evaluate(
-        `setTimeout(() => { window.promptAnswer = prompt(${JSON.stringify(message)}); }, 0)`
-      ),
-      (async () => {
-        await expect(dialog).toBeVisible({ timeout: 30_000 })
-        await dialog.getByRole('textbox', { name: 'Answer' }).fill('Blue')
-        await dialog.getByRole('button', { name: 'OK', exact: true }).click()
-        await expect(dialog).toHaveCount(0)
-      })()
-    ])
+    await evaluate(`(() => {
+      window.promptOutcome = 'scheduled'
+      setTimeout(() => {
+        window.promptOutcome = 'entered'
+        try {
+          window.promptAnswer = prompt(${JSON.stringify(message)})
+          window.promptOutcome = JSON.stringify({ returned: window.promptAnswer })
+        } catch (error) {
+          window.promptOutcome = String(error)
+        }
+      }, 0)
+    })()`)
+    try {
+      await expect(dialog).toBeVisible({ timeout: 30_000 })
+    } catch (error) {
+      const outcome = await evaluate('window.promptOutcome').then(
+        (reply) => reply.result,
+        (failure: unknown) => String(failure)
+      )
+      throw new Error(
+        `Headless prompt did not reach the stream viewer; guest outcome: ${outcome}`,
+        {
+          cause: error
+        }
+      )
+    }
+    await dialog.getByRole('textbox', { name: 'Answer' }).fill('Blue')
+    await dialog.getByRole('button', { name: 'OK', exact: true }).click()
+    await expect(dialog).toHaveCount(0)
     await expect.poll(async () => (await evaluate('window.promptAnswer')).result).toBe('Blue')
   } finally {
     await client?.dispose()
