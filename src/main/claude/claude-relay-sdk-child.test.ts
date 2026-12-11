@@ -73,7 +73,7 @@ describe('Claude SDK relay child', () => {
     bridge.release()
   })
 
-  it('waits for the app to handle a yielded UUID, and cannot take past an unidentified frame', async () => {
+  it('waits for the app to handle each yielded frame before releasing the contiguous cursor', async () => {
     const taken = vi.fn()
     const bridge = createClaudeRelaySdkChild(taken)
     const first = { type: 'assistant', uuid: 'u1', message: { uuid: 'not-the-frame-id' } }
@@ -83,6 +83,7 @@ describe('Claude SDK relay child', () => {
     bridge.data(2, '{ "type": "keep_alive" }')
     bridge.data(3, JSON.stringify(unknown))
     bridge.data(4, JSON.stringify(later))
+    bridge.data(5, JSON.stringify(later))
     expect(taken).not.toHaveBeenCalled()
 
     const reader = createInterface({ input: bridge.spawned.stdout })
@@ -100,6 +101,13 @@ describe('Claude SDK relay child', () => {
       expect((await lines.next()).value).toBe(JSON.stringify(later))
       bridge.handled(later)
       expect(taken.mock.calls).toEqual([[2]])
+      bridge.handled(unknown)
+      expect(taken.mock.calls).toEqual([[2], [3]])
+      bridge.handled(later)
+      expect(taken.mock.calls).toEqual([[2], [3], [4]])
+      expect((await lines.next()).value).toBe(JSON.stringify(later))
+      bridge.handled(later)
+      expect(taken.mock.calls).toEqual([[2], [3], [4], [5]])
     } finally {
       reader.close()
       bridge.release()

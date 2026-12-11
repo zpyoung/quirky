@@ -158,6 +158,7 @@ export async function openClaudeStreamJsonConnection(
   let startingRelay = false
   const pending =
     openRelay &&
+    !('sessionStore' in launch.options) &&
     !Object.values(launch.options.mcpServers ?? {}).some((server) => server.type === 'sdk')
       ? Promise.withResolvers<ClaudeSdkRelayBinding | null>()
       : undefined

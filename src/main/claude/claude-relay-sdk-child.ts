@@ -1,5 +1,6 @@
 import type { SpawnedProcess } from '@anthropic-ai/claude-agent-sdk'
 import type { PipedChildProcess } from '@quirky/process-host/process-spec'
+import { createHash } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import { PassThrough, Writable } from 'node:stream'
 import { isProviderRecord } from '../provider-process/provider-json-record'
@@ -105,7 +106,19 @@ class ObservedStdout extends PassThrough {
   }
 }
 
-type PendingRecord = { end: number; uuid: string | null; takenOnRead: boolean; handled: boolean }
+type PendingRecord = {
+  end: number
+  key: string | null
+  takenOnRead: boolean
+  handled: boolean
+}
+
+function receiptKey(message: Record<string, unknown>): string {
+  const { uuid } = message
+  return typeof uuid === 'string' && uuid.length <= 128
+    ? `uuid:${uuid}`
+    : `frame:${createHash('sha256').update(JSON.stringify(message)).digest('base64url')}`
+}
 
 function isSdkOnly(message: Record<string, unknown>): boolean {
   switch (message.type) {
@@ -119,7 +132,8 @@ function isSdkOnly(message: Record<string, unknown>): boolean {
     case 'keep_alive':
       return true
     case 'transcript_mirror':
-      return typeof message.filePath === 'string' && Array.isArray(message.entries)
+      // The relay is only used without an SDK session store, so the SDK drops these.
+      return true
     case 'system':
       return message.subtype === 'session_state_changed' && message.sdk_host_only === true
     default:
@@ -133,17 +147,13 @@ function pendingRecord(line: string, end: number): PendingRecord {
     message = JSON.parse(line)
   } catch {
     // A nonblank frame the SDK might skip must still hold the spool cursor.
-    return { end, uuid: null, takenOnRead: /^\s*$/.test(line), handled: false }
+    return { end, key: null, takenOnRead: /^\s*$/.test(line), handled: false }
   }
   if (!isProviderRecord(message)) {
-    return { end, uuid: null, takenOnRead: false, handled: false }
+    return { end, key: null, takenOnRead: false, handled: false }
   }
   const takenOnRead = isSdkOnly(message)
-  const uuid =
-    !takenOnRead && typeof message.uuid === 'string' && message.uuid.length <= 128
-      ? message.uuid
-      : null
-  return { end, uuid, takenOnRead, handled: false }
+  return { end, key: takenOnRead ? null : receiptKey(message), takenOnRead, handled: false }
 }
 
 export type ClaudeRelaySdkChild = {
@@ -171,12 +181,6 @@ export function createClaudeRelaySdkChild(onTaken: (seq: number) => void): Claud
   let readBytes = 0
   let takenBytes = 0
   const pending = new Map<number, PendingRecord>()
-  const byUuid = new Map<string, PendingRecord | null>()
-
-  const clearPending = (): void => {
-    pending.clear()
-    byUuid.clear()
-  }
 
   const advance = (): void => {
     const before = takenSeq
@@ -185,9 +189,6 @@ export function createClaudeRelaySdkChild(onTaken: (seq: number) => void): Claud
         break
       }
       pending.delete(++takenSeq)
-      if (record.uuid !== null && byUuid.get(record.uuid) === record) {
-        byUuid.delete(record.uuid)
-      }
       takenBytes = record.end
     }
     if (takenSeq !== before) {
@@ -215,7 +216,7 @@ export function createClaudeRelaySdkChild(onTaken: (seq: number) => void): Claud
   const fail = (error: Error): void => {
     if (!failed && !released) {
       failed = true
-      clearPending()
+      pending.clear()
       stdin.destroy(error)
       stdout.destroy()
       publishError(error)
@@ -290,17 +291,24 @@ export function createClaudeRelaySdkChild(onTaken: (seq: number) => void): Claud
       receivedBytes = end
       const record = pendingRecord(line, end)
       pending.set(seq, record)
-      if (record.uuid !== null) {
-        // Two outstanding frames with one id cannot be matched safely.
-        byUuid.set(record.uuid, byUuid.has(record.uuid) ? null : record)
-      }
       stdout.write(`${line}\n`)
     },
     handled(message) {
-      const record = typeof message.uuid === 'string' ? byUuid.get(message.uuid) : undefined
-      if (record && !record.handled && record.end <= readBytes) {
-        record.handled = true
-        advance()
+      // The SDK yields application frames in stdout order; a duplicate or UUID-less frame gets
+      // its own receipt, and a frame the application hasn't handled still holds the cursor.
+      for (let seq = takenSeq + 1; seq <= lastSeq; seq += 1) {
+        const record = pending.get(seq)
+        if (!record || record.end > readBytes) {
+          return
+        }
+        if (record.takenOnRead) {
+          continue
+        }
+        if (record.key === receiptKey(message)) {
+          record.handled = true
+          advance()
+        }
+        return
       }
     },
     exited(code, signal) {
@@ -319,7 +327,7 @@ export function createClaudeRelaySdkChild(onTaken: (seq: number) => void): Claud
         return
       }
       released = true
-      clearPending()
+      pending.clear()
       direct?.off('error', publishError)
       direct?.off('exit', publishExit)
       direct?.stdin.off('error', inputError)
