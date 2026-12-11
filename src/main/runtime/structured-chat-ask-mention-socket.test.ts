@@ -171,25 +171,21 @@ describe('Ask by mention handle through the local CLI and RPC socket', () => {
 
   it('refuses unresolved or unauthorized handles without group fallback or a durable question', async () => {
     await withAskSocket(async (runId) => {
-      const { exit, response } = await ask('@neo')
-      expect(exit).not.toBe(0)
-      expect(response).toMatchObject({
-        ok: false,
-        error: {
-          code: 'invalid_argument',
-          message: 'Ask handle does not name the current coordinator of your owning Run.'
-        }
-      })
-      if (!isRecord(response)) {
-        throw new Error('Expected JSON refusal')
-      }
-      const { error } = response
       const assertSameRefusal = async (to: string) => {
-        const denied = await ask(to)
-        expect(denied.exit).toBe(exit)
-        expect(denied.response).toMatchObject({ ok: false, error })
+        const { exit, response } = await ask(to)
+        expect(exit, to).not.toBe(0)
+        expect(response, to).toMatchObject({
+          ok: false,
+          error: {
+            code: 'invalid_argument',
+            message: expect.stringMatching(
+              /^Ask handle does not name the current coordinator of your owning Run\. Orchestration mutation request ID: [\da-f-]+\.$/
+            )
+          }
+        })
       }
 
+      await assertSameRefusal('@neo')
       await assertSameRefusal('@kelp')
       terminalMentionHandleStore(db).save('retired-test-pane', 'old-pty')
       await assertSameRefusal('@old-pty')
@@ -218,7 +214,9 @@ describe('Ask by mention handle through the local CLI and RPC socket', () => {
       await call('orchestration.runUse', { id: runId }, { sessionId: COORDINATOR })
       const direct = await ask(`run:${runId}`)
       expect(direct.exit, JSON.stringify(direct.response)).toBe(0)
-      expect(db.getInbox(20)).toMatchObject([{ type: 'question', to_handle: `run:${runId}` }])
+      expect(db.getInbox(20).filter((message) => message.type === 'question')).toMatchObject([
+        { type: 'question', to_handle: `run:${runId}` }
+      ])
     })
   }, 45_000)
 })
