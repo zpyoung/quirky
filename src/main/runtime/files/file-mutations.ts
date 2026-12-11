@@ -9,6 +9,7 @@ import {
 } from './file-target'
 import type { RuntimeFileCommandHost } from './file-command-host'
 import { resolveRuntimeAuthorizedPath } from './chat-scratch-file-root'
+import { joinWorktreeRelativePath } from '../runtime-relative-paths'
 import { constants, copyFile, mkdir, rm } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import type {
@@ -255,6 +256,9 @@ export class RuntimeFileMutations {
     expectedExecutionHostId?: string
   ): Promise<{ ok: true }> {
     const target = await resolveFileExplorerPath(this.host, worktreeSelector, relativePath)
+    if (target.path === joinWorktreeRelativePath(target.worktree.path, '')) {
+      throw new Error('invalid_relative_path')
+    }
     assertRuntimeFileMutationExpectation(
       target.executionHostId,
       expectedExecutionHostId,

@@ -1,5 +1,5 @@
 /** The device half of the media verbs: the picker it runs, the bytes it moves, the file it deletes. */
-import { Buffer } from 'node:buffer'
+import { Buffer } from 'buffer'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { splitBridgeReply } from '../mobile-web-shell/bridge/bridge-reply-chunking'
 import {
@@ -634,6 +634,29 @@ describe('naming', () => {
     await expect(
       probe.serve('native.media.name', { handle: result.items[0]?.handle ?? '' })
     ).resolves.toEqual({ name: 'auth-spec.pdf' })
+  })
+
+  it('opts into a filename for a handle minted by this pick', async () => {
+    const probe = harness({
+      launchFiles: () =>
+        Promise.resolve({
+          canceled: false,
+          assets: [{ uri: `${CACHE}/doc.pdf`, mimeType: 'application/pdf', name: 'notes.pdf' }]
+        })
+    })
+    probe.files.set(`${CACHE}/doc.pdf`, bytesOf(4))
+    const result = mediaPickResultSchema.parse(
+      await probe.serve('native.media.pick', {
+        source: 'files',
+        multiple: false,
+        includeNames: true
+      })
+    )
+    const [item] = result.items
+    expect(item?.name).toBe('notes.pdf')
+    await expect(
+      probe.serve('native.media.read', { handle: item?.handle, offset: 0, length: 4 })
+    ).resolves.toEqual({ base64: Buffer.from(bytesOf(4)).toString('base64'), eof: true })
   })
 
   it('answers null where the picker reported no name', async () => {
