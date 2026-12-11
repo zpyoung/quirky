@@ -265,7 +265,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-          fetch-depth: 3
+          fetch-depth: 8
       - uses: ./.github/actions/install-node-dependencies
         with:
           native-runtime: node
@@ -275,7 +275,7 @@ jobs:
       - name: Qualify mobile QR consent and authenticated status on loopback
         run: >-
           pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose
-          src/main/ipc/mobile.test.ts -t '^(registerMobileHandlers|runtime pairing bind host consents on automatic)'
+          src/main/ipc/mobile.test.ts -t 'registerMobileHandlers|consents on automatic mobile QR only'
       - name: Qualify owner no-rebind and lost-reply promotion on loopback
         run: >-
           pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose
@@ -288,8 +288,8 @@ jobs:
           src/renderer/src/components/mobile/use-mobile-pairing-address-preference.test.tsx
       - name: Check changed host and fixture files
         run: |
-          git fetch --no-tags origin 7fcf719bb3de5ecc97a58673c35f1e95c8e1edb0
-          git update-ref refs/remotes/origin/main FETCH_HEAD
+          git update-ref refs/remotes/origin/main 7fcf719bb3de5ecc97a58673c35f1e95c8e1edb0
+          test "$(git merge-base HEAD refs/remotes/origin/main)" = 7fcf719bb3de5ecc97a58673c35f1e95c8e1edb0
           pnpm lint:files -- src/main/ipc/mobile.test.ts src/main/runtime/device-entry.ts src/main/runtime/device-registry-row-validation.ts src/main/runtime/device-registry.ts src/main/runtime/runtime-rpc/runtime-rpc-pairing.ts src/main/runtime/runtime-rpc/runtime-rpc-websocket-dispatch.ts
           pnpm typecheck:files -- src/main/ipc/mobile.test.ts src/main/runtime/device-entry.ts src/main/runtime/device-registry-row-validation.ts src/main/runtime/device-registry.ts src/main/runtime/runtime-rpc/runtime-rpc-pairing.ts src/main/runtime/runtime-rpc/runtime-rpc-websocket-dispatch.ts
 
