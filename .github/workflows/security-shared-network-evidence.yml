@@ -1,0 +1,125 @@
+name: Security shared network evidence
+
+on:
+  push:
+    branches: [zpyoung/overnight-security-privacy-shared-network-evidence-b4bc69dfb1]
+    paths:
+      - '.github/workflows/security-shared-network-evidence.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  callers:
+    name: ${{ matrix.scope }}
+    if: github.repository == 'zpyoung/quirky' && github.ref == 'refs/heads/zpyoung/overnight-security-privacy-shared-network-evidence-b4bc69dfb1' && github.workflow_sha == github.sha
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - scope: security-child
+            sha: 'b4bc69dfb125493a8d23e25f8b0655e417bdb967'
+            tree: '0998ea80ea2fa0630e8d13819da211c65138a9dd'
+          - scope: pinned-main
+            sha: 'e254dfee5e87c8410fb1c565c3259547ed338cae'
+            tree: '722359e0a67af070fcfdd7508aec664ca1633e0c'
+    env:
+      SOURCE_SHA: ${{ matrix.sha }}
+      SOURCE_TREE: ${{ matrix.tree }}
+      PRIOR_MAIN: '382d228679a3303134b9e022ba365896a672c938'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ matrix.sha }}
+          fetch-depth: 3
+          persist-credentials: false
+          submodules: false
+          lfs: false
+      - name: Assert exact source and tree
+        run: |
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          test "$(git rev-parse HEAD^{tree})" = "$SOURCE_TREE"
+          printf 'Source: %s\nTree: %s\nWorkflow: %s\n' "$SOURCE_SHA" "$SOURCE_TREE" "$GITHUB_WORKFLOW_SHA"
+      - name: Set the changed-file baseline
+        if: matrix.scope == 'security-child'
+        run: |
+          test "$(git rev-parse HEAD^2)" = 'e254dfee5e87c8410fb1c565c3259547ed338cae'
+          test "$(git rev-parse HEAD^1^2)" = "$PRIOR_MAIN"
+          git update-ref refs/remotes/origin/main "$PRIOR_MAIN"
+          test "$(git merge-base HEAD origin/main)" = "$PRIOR_MAIN"
+      - uses: ./.github/actions/install-node-dependencies
+        id: deps
+        with:
+          native-runtime: none
+          cache-pnpm-store: 'false'
+          cache-pnpm-verification: 'false'
+      - name: Check acquired caller inputs
+        if: matrix.scope == 'security-child'
+        run: |
+          files=(
+            src/shared/network/manual-address.ts
+            src/shared/network/server-share-address.ts
+            src/shared/program-status/protocol.ts
+            src/shared/program-status/records.ts
+            src/shared/ui-locale.ts
+          )
+          pnpm lint:files -- "${files[@]}"
+          pnpm typecheck:files -- "${files[@]}"
+      - name: Validate pairing address and renderer call sites
+        if: '!cancelled() && steps.deps.outcome == ''success'''
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node
+          src/shared/network/manual-address.test.ts
+          src/shared/network/server-share-address.test.ts
+          src/shared/mobile-pairing-custom-address.test.ts
+          src/main/runtime/pairing-endpoint.test.ts
+          src/renderer/src/components/settings/RuntimePairingGeneratorForm.test.tsx
+          src/renderer/src/components/settings/RuntimePairingUrlGenerator.test.tsx
+      - name: Check loopback bind without a widened listener
+        if: '!cancelled() && steps.deps.outcome == ''success'''
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node
+          src/main/runtime/runtime-rpc-websocket-bind-host.test.ts
+          -t 'binds the listener to loopback on a fresh desktop|stays on loopback at startup|stays pinned to loopback'
+      - name: Exercise encrypted loopback revocation and browser refusal
+        if: '!cancelled() && steps.deps.outcome == ''success'''
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node
+          src/main/runtime/runtime-rpc-device-revocation.test.ts
+          src/renderer/src/web/web-pairing.test.ts
+          src/renderer/src/web/web-runtime-client.test.ts
+          src/renderer/src/web/web-runtime-connection-frame-router.test.ts
+      - name: Exercise selected owner and locale resolution
+        if: '!cancelled() && steps.deps.outcome == ''success'''
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node
+          src/shared/ui-locale.test.ts
+          src/main/i18n/main-i18n-lazy-locale.test.ts
+          src/renderer/src/i18n/I18nProvider.test.tsx
+          src/renderer/src/components/settings/GeneralWorkspaceSettingsSection.test.tsx
+          src/renderer/src/components/settings/OrchestrationPane.test.tsx
+          src/renderer/src/store/slices/settings-owner-hydration-write-fence.test.ts
+      - name: Exercise Security child RPC admission
+        if: '!cancelled() && steps.deps.outcome == ''success'' && matrix.scope == ''security-child'''
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node
+          src/main/runtime/runtime-rpc-settings-authorization.test.ts
+      - name: Exercise terminal status feeding PR owner rows
+        if: '!cancelled() && steps.deps.outcome == ''success'''
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node
+          src/shared/program-status/protocol.test.ts
+          src/shared/program-status/records.test.ts
+          src/shared/program-status/agent-status-projector.test.ts
+          src/main/agent-hooks/server-program-status-hook-yield.test.ts
+      - name: Exercise Bot role, session and channel boundaries
+        if: '!cancelled() && steps.deps.outcome == ''success'''
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node
+          src/main/avatar/avatar-gate-pr-verbs.test.ts
+          src/main/bots/pr/bot-session-access.test.ts
+          src/main/bots/bot-channel-chats.test.ts
+          src/main/bots/channels/gmail-service.test.ts
+          src/main/runtime/rpc/methods/bots.test.ts
