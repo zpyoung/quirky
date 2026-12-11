@@ -578,6 +578,6 @@ export class BotChats {
 
   /** The bot's Home chat, where your messages count as your instructions. */
   homeChat(botId: string): BotChat | null {
-    return this.deps.store.listChats(botId).find((chat) => chat.kind === 'home') ?? null
+    return this.store.getHomeChat(botId)
   }
 }

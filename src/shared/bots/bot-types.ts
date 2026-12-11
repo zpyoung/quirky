@@ -107,6 +107,8 @@ export type BotChat = {
   title: string
   /** The chat engine session, null until the first trigger starts it. */
   sessionId: string | null
+  /** The newest read-only transcript while a trigger chat has no live session. */
+  lastSessionId?: string
   channel?: BotChannelThread
   tabId: string | null
   /** The item this chat's trigger carries or the chat opened; its turns count against that item's cap. */
@@ -154,6 +156,7 @@ export type BotItemActivity = {
   at: number
   kind: 'opened' | 'status' | 'note' | 'wait' | 'capped' | 'journal' | 'asked' | 'answered'
   text: string
+  settledItemId?: string
 }
 
 export type BotUsage = {

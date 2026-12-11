@@ -3,6 +3,10 @@ import { BotSideStore, rowsOf } from './bot-side-store'
 
 export type BotChannelPurgeTarget = { kind: 'session' | 'item'; id: string }
 
+const LEGACY_SESSION = `origin IS NULL AND bot_id IS NULL AND binding_id IS NULL AND thread_id IS NULL
+  AND NOT EXISTS (SELECT 1 FROM all_bot_chats WHERE session_id = retired.session_id)
+  AND NOT EXISTS (SELECT 1 FROM bot_channel_session_purges WHERE kind = 'session' AND subject_id = retired.session_id)`
+
 function readColumn(row: unknown, name: string): string | null {
   const value = typeof row === 'object' && row !== null ? Reflect.get(row, name) : null
   return typeof value === 'string' ? value : null
@@ -11,6 +15,34 @@ function readColumn(row: unknown, name: string): string | null {
 export class BotChannelStore extends BotSideStore {
   hasBotRecords(): boolean {
     return this.database.connection().prepare('SELECT 1 FROM bots LIMIT 1').get() !== undefined
+  }
+
+  listLegacyRetiredSessionIds(): string[] {
+    return this.database
+      .connection()
+      .prepare(
+        `SELECT session_id FROM bot_retired_channel_sessions retired WHERE ${LEGACY_SESSION}`
+      )
+      .all()
+      .flatMap((row) => {
+        const id = readColumn(row, 'session_id')
+        return id === null ? [] : [id]
+      })
+  }
+
+  stageLegacySessionPurge(id: string): boolean {
+    return this.database.write(
+      (db) =>
+        Number(
+          db
+            .prepare(
+              `INSERT INTO bot_channel_session_purges (kind, subject_id)
+       SELECT 'session', session_id FROM bot_retired_channel_sessions retired
+       WHERE session_id = ? AND ${LEGACY_SESSION}`
+            )
+            .run(id).changes
+        ) === 1
+    )
   }
 
   claimSlackRefusal(workspaceId: string, senderId: string, at: number, nextAt: number): boolean {
@@ -108,6 +140,7 @@ export class BotChannelStore extends BotSideStore {
         db.prepare(
           `DELETE FROM bot_memory_proposals WHERE bot_id = ? AND json_extract(row_json, '$.chatId') = ?`
         ).run(botId, chat.id)
+        db.prepare('DELETE FROM bot_workers WHERE bot_id = ? AND chat_id = ?').run(botId, chat.id)
         db.prepare('DELETE FROM bot_channel_chats WHERE id = ?').run(chat.id)
       }
       db.prepare(`UPDATE bot_retired_channel_sessions SET bot_id = NULL, binding_id = NULL, thread_id = NULL

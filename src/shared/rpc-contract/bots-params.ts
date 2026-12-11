@@ -18,6 +18,7 @@ import {
   type BotUsage,
   type BotWait
 } from '../bots/bot-types'
+import type { BotWorker } from '../bots/bot-worker'
 
 const NonEmpty = z.string().trim().min(1)
 const Empty = z.object({}).strict()
@@ -61,6 +62,27 @@ export type BotsGetResult = {
   queued: number
   homeChatId: string | null
 }
+
+export const BotsChatsParams = BotId.extend({
+  before: z.object({ id: NonEmpty, lastActiveAt: z.number() }).optional()
+})
+export type BotsChatsResult = {
+  home: BotChat | null
+  chats: BotChat[]
+  workers: BotWorker[]
+  older: number
+}
+
+export const BotsLegacyPurgeParams = z
+  .object({
+    kind: z.enum(['session', 'ask']),
+    id: NonEmpty
+  })
+  .strict()
+export type BotLegacyRecord =
+  | { kind: 'session'; id: string; title: string; worktreeId: string }
+  | { kind: 'ask'; id: string; title: string }
+export type BotsLegacyRecordsResult = { records: BotLegacyRecord[] }
 
 export const BotsItemParams = z.object({ itemId: NonEmpty }).strict()
 export type BotsItemResult = {

@@ -1,3 +1,4 @@
+import { BOT_TRIGGER_CHAT_PAGE_SIZE } from '../../shared/bots/bot-limits'
 import {
   botChatSchema,
   botDefinitionSchema,
@@ -15,7 +16,7 @@ import {
   type BotWaitState
 } from '../../shared/bots/bot-types'
 import { createTimeOrderedId } from '../time-ordered-id'
-import { BotChannelStore } from './bot-channel-store'
+import { BotWorkerStore } from './bot-worker-store'
 import { rowsOf } from './bot-side-store'
 
 export type { BotMemoryHistoryRow } from './bot-side-store'
@@ -28,7 +29,7 @@ function openStatusList(): string {
  * Every bot record in `bots.db`. Rows are JSON validated on read, so a row a newer build wrote
  * still loads with the fields this build knows, and a bad row is skipped rather than fatal.
  */
-export class BotStore extends BotChannelStore {
+export class BotStore extends BotWorkerStore {
   // bots
 
   saveBot(bot: BotDefinition): void {
@@ -150,6 +151,7 @@ export class BotStore extends BotChannelStore {
       const next = {
         ...chat,
         ...(channel === undefined ? {} : { channel }),
+        lastSessionId: channel === chat.channel ? (sessionId ?? chat.lastSessionId) : undefined,
         sessionId: null,
         tabId: null
       }
@@ -205,6 +207,48 @@ export class BotStore extends BotChannelStore {
         .all(botId, limit),
       'chat_json'
     )
+  }
+
+  getHomeChat(botId: string): BotChat | null {
+    const row = this.database
+      .connection()
+      .prepare(
+        `SELECT chat_json FROM bot_chats WHERE bot_id = ? AND json_extract(chat_json, '$.kind') = 'home'
+       ORDER BY last_ms DESC, id DESC LIMIT 1`
+      )
+      .get(botId)
+    return rowsOf(botChatSchema, row === undefined ? [] : [row], 'chat_json')[0] ?? null
+  }
+
+  listTriggerChatPage(botId: string, before: Pick<BotChat, 'lastActiveAt' | 'id'> | undefined) {
+    const db = this.database.connection()
+    const where = `WHERE bot_id = ? AND json_extract(chat_json, '$.kind') <> 'home'
+      ${before === undefined ? '' : 'AND (last_ms < ? OR (last_ms = ? AND id < ?))'}`
+    const params =
+      before === undefined ? [botId] : [botId, before.lastActiveAt, before.lastActiveAt, before.id]
+    const chats = rowsOf(
+      botChatSchema,
+      db
+        .prepare(
+          `SELECT chat_json FROM all_bot_chats ${where} ORDER BY last_ms DESC, id DESC LIMIT ?`
+        )
+        .all(...params, BOT_TRIGGER_CHAT_PAGE_SIZE),
+      'chat_json'
+    )
+    const count = db.prepare(`SELECT count(*) AS count FROM all_bot_chats ${where}`).get(...params)
+    const total =
+      typeof count === 'object' && count !== null ? Number(Reflect.get(count, 'count')) : 0
+    const home = before === undefined ? this.getHomeChat(botId) : null
+    const chatIds = chats.map(({ id }) => id)
+    if (home !== null) {
+      chatIds.push(home.id)
+    }
+    return {
+      home,
+      chats,
+      workers: this.listChatWorkers(botId, chatIds),
+      older: Math.max(0, total - chats.length)
+    }
   }
 
   /** Every chat session any bot runs or ran, for the gate's registry. */
@@ -326,13 +370,19 @@ export class BotStore extends BotChannelStore {
     )
   }
 
-  addActivity(itemId: string, kind: BotItemActivity['kind'], text: string): BotItemActivity {
+  addActivity(
+    itemId: string,
+    kind: BotItemActivity['kind'],
+    text: string,
+    settledItemId?: string
+  ): BotItemActivity {
     const activity: BotItemActivity = {
       id: createTimeOrderedId('bact_', this.now()),
       itemId,
       at: this.now(),
       kind,
-      text
+      text,
+      ...(settledItemId === undefined ? {} : { settledItemId })
     }
     this.database.write((db) =>
       db

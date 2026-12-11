@@ -5,7 +5,7 @@ import {
   type ScopedDatabaseDirectorySource
 } from '../fork-heimdall/scoped-sqlite-database'
 
-export const BOT_DATABASE_SCHEMA_VERSION = 4
+export const BOT_DATABASE_SCHEMA_VERSION = 5
 export const BOTS_DIRECTORY = 'fork-bots'
 
 const BOT_SCHEMA_V1_SQL = `
@@ -142,6 +142,29 @@ const BOT_SCHEMA_V4_SQL = `
 ALTER TABLE bot_retired_channel_sessions ADD COLUMN origin TEXT CHECK (origin IN ('owner', 'outsider'));
 `
 
+const BOT_SCHEMA_V5_SQL = `
+CREATE TABLE bot_workers (
+  host_id TEXT NOT NULL,
+  pane_key TEXT NOT NULL,
+  session_id TEXT NULL,
+  bot_id TEXT NOT NULL,
+  chat_id TEXT NOT NULL,
+  worker_json TEXT NOT NULL,
+  PRIMARY KEY (host_id, pane_key)
+);
+CREATE INDEX bot_workers_by_chat ON bot_workers (bot_id, chat_id);
+CREATE UNIQUE INDEX bot_workers_by_session ON bot_workers (host_id, session_id)
+  WHERE session_id IS NOT NULL;
+DELETE FROM bot_settings AS cursor
+WHERE substr(cursor.key, 1, length('slack-cursor:')) = 'slack-cursor:'
+  AND NOT EXISTS (
+    SELECT 1 FROM bot_settings AS binding
+    WHERE substr(binding.key, 1, length('slack-binding:')) = 'slack-binding:'
+      AND CASE WHEN json_valid(binding.value_json) THEN json_extract(binding.value_json, '$.id') END
+         = substr(cursor.key, length('slack-cursor:') + 1)
+  );
+`
+
 /**
  * The bots store, `fork-bots/bots.db`: definitions, chats, items and their activity, waits, the
  * targets each bot started, usage, drafts and memory history. Separate from the avatar's database,
@@ -157,7 +180,13 @@ export class BotDatabase {
       subdirectory: BOTS_DIRECTORY,
       filename: 'bots.db',
       schemaVersion: BOT_DATABASE_SCHEMA_VERSION,
-      migrations: [BOT_SCHEMA_V1_SQL, BOT_SCHEMA_V2_SQL, BOT_SCHEMA_V3_SQL, BOT_SCHEMA_V4_SQL],
+      migrations: [
+        BOT_SCHEMA_V1_SQL,
+        BOT_SCHEMA_V2_SQL,
+        BOT_SCHEMA_V3_SQL,
+        BOT_SCHEMA_V4_SQL,
+        BOT_SCHEMA_V5_SQL
+      ],
       busyTimeoutMs: 5_000,
       missingDirectoryMessage: 'Bot persistence requires a profile storage directory',
       readOnlyMessage: 'Bot database schema is newer than this build; database is read-only'

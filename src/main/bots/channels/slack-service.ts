@@ -327,13 +327,13 @@ export class BotSlackService {
     const startsAt = slackTimestampFromMs(binding.startsAt)
     const prefix = `slack:${workspaceId}:${channelId}:`
     const known = new Set(this.runtime.channelThreadIds(botId, id))
-    const admit = async (message: SlackMessage) => {
+    const admit = async (message: SlackMessage, admittedThreads = known) => {
       signal.throwIfAborted()
       if (this.binding(botId)?.id !== id || store.getBot(botId)?.deletedAt !== null) {
         return
       }
       const invoked = message.text.includes(`<@${client.identity.botUserId}>`)
-      if (!message.isOwner && !invoked && !known.has(message.threadId)) {
+      if (!message.isOwner && !invoked && !admittedThreads.has(message.threadId)) {
         return
       }
       if (message.isOwner || binding.allowedUsers.includes(message.senderUserId)) {
@@ -352,7 +352,7 @@ export class BotSlackService {
           throw new Error('Slack work is waiting for space in the bot queue.')
         }
         if (result !== 'deleted') {
-          known.add(message.threadId)
+          admittedThreads.add(message.threadId)
         }
         return
       }
@@ -390,13 +390,15 @@ export class BotSlackService {
       return
     }
     const snapshotTs = active ? previous.throughTs : throughTs
+    // A historical reply must not inherit a thread binding created by a later message.
+    const discovered = new Set<string>()
     const beforeRootTs = await client.scanOlderThreads({
       channelId,
       afterTs,
       throughTs: snapshotTs,
       ...(previous?.beforeRootTs == null ? {} : { beforeRootTs: previous.beforeRootTs }),
       signal,
-      onMessage: admit
+      onMessage: (message) => admit(message, discovered)
     })
     signal.throwIfAborted()
     store.setSetting(backfillKey, { afterTs, throughTs: snapshotTs, beforeRootTs })

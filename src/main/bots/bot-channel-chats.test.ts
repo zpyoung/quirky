@@ -2,11 +2,19 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import type { InboxItemInput } from '../../shared/avatar/avatar-types'
+import { AskAnswerParams } from '../../shared/rpc-contract/ask-params'
+import { inboxItemSchema } from '../../shared/avatar/avatar-schema'
+import { validateAskAnswerSubmission } from '../../shared/fork-ask-question-tool/ask-answer-validation'
 import { BOT_CHAT_IDLE_MS } from '../../shared/bots/bot-limits'
 import type { BotDefinition } from '../../shared/bots/bot-types'
 import { _resetSecretStoreForTests, setSecretStore } from '../../shared/secret-store'
 import { AvatarDatabase } from '../avatar/avatar-database'
 import { AvatarRuleStore } from '../avatar/avatar-rule-store'
+import { askHoldKey, askOfferInput } from '../avatar/avatar-offer-inputs'
+import { createAvatarStores } from '../avatar/avatar-stores'
+import { AskDb } from '../fork-ask-question-tool/ask-db'
+import { AskRegistry } from '../fork-ask-question-tool/ask-registry'
 import { BotGmailService } from './channels/gmail-service'
 import { BotChannelVault } from './bot-channel-vault'
 import { SlackClient } from './channels/slack'
@@ -16,6 +24,7 @@ import { BotRuntime } from './bot-runtime'
 import { BotStore } from './bot-store'
 import type { BotChannelDelivery } from './bot-trigger-queue'
 import { BotVerbRunner } from './bot-verb-runner'
+import { BotWorkerAsks } from './bot-worker-asks'
 
 const bot: BotDefinition = {
   id: 'bot-shepherd',
@@ -233,6 +242,187 @@ it('retires only idle trigger sessions and reseeds the same logical chat from up
   expect(rebound?.sessionId).not.toBe(outsider.sessionId)
   expect(runtime.roleOf(rebound?.sessionId ?? '')?.origin).toBe('outsider')
   expect(prompts.at(-1)).not.toContain('Check draft release notes first.')
+})
+
+it('only schedules an explicitly selected unattributed legacy transcript for removal', async () => {
+  database
+    .connection()
+    .prepare(
+      `INSERT INTO bot_retired_channel_sessions (session_id, origin) VALUES
+     ('legacy-selected', NULL), ('legacy-unselected', NULL), ('known-owner', 'owner')`
+    )
+    .run()
+  expect(store.listLegacyRetiredSessionIds().sort()).toEqual([
+    'legacy-selected',
+    'legacy-unselected'
+  ])
+  expect(store.stageLegacySessionPurge('known-owner')).toBe(false)
+  expect(store.stageLegacySessionPurge('legacy-selected')).toBe(true)
+  expect(store.stageLegacySessionPurge('legacy-selected')).toBe(false)
+  await runtime.retryChannelSessionPurges()
+  expect(purged).toEqual(['legacy-selected'])
+  expect(runtime.isBotSession('legacy-selected')).toBe(true)
+  expect(runtime.isBotSession('known-owner')).toBe(true)
+})
+
+it('keeps a covered worker question with its owning item and settles the real ask once', async () => {
+  const avatarDb = new AvatarDatabase(':memory:')
+  const asks = new AskDb(':memory:')
+  const registry = new AskRegistry(asks)
+  const avatar = createAvatarStores(avatarDb, () => now)
+  const published: InboxItemInput[] = []
+  const spec = {
+    questions: [
+      { id: 'ready', type: 'text', question: 'Which release should I track?', required: true }
+    ]
+  } as const
+  let incomingAskId: string | undefined
+  const router = new BotWorkerAsks({
+    bots: runtime,
+    stores: avatar,
+    now: () => now,
+    rpc: {
+      isPairedHost: () => false,
+      pairedHostIds: () => [],
+      call: async (_host, method, params) => {
+        if (method === 'ask.snapshot') {
+          return { asks: registry.listOpen().map(({ askId }) => ({ askId, spec })) }
+        }
+        if (method === 'ask.answer') {
+          const { askId, answers, skipped } = AskAnswerParams.parse(params)
+          const result = validateAskAnswerSubmission(
+            { questions: [...spec.questions] },
+            answers,
+            skipped
+          )
+          if (!result.ok) {
+            throw new Error('The worker answer did not fit the ask')
+          }
+          return registry.answer(askId, result.answers, result.skipped)
+        }
+        throw new Error(`Unexpected method ${method}`)
+      }
+    },
+    sourceStillWaiting: async () =>
+      registry.listOpen().some(({ askId }) => askId === incomingAskId),
+    approve: async () => {
+      throw new Error('Expected question settlement, not approval')
+    },
+    publish: (input) => {
+      published.push(input)
+    }
+  })
+  const stop = registry.onAskChanged(({ askId, status }) => {
+    if (status === 'answered') {
+      router.ended(askHoldKey('local', askId))
+    }
+  })
+  try {
+    const chat = await runtime.deliver({
+      botId: bot.id,
+      kind: 'timer',
+      title: 'Release',
+      askedBy: 'timer',
+      text: 'Start release check'
+    })
+    const home = await runtime.deliver({
+      botId: bot.id,
+      kind: 'home',
+      title: 'Home',
+      askedBy: 'owner',
+      text: 'Start Home'
+    })
+    if (!chat?.sessionId || !home?.sessionId) {
+      throw new Error('Expected both bot chats')
+    }
+    const item = store.openItem({
+      botId: bot.id,
+      title: 'Release checks',
+      askedBy: 'timer',
+      status: 'working',
+      chatId: chat.id
+    })
+    const paneKey = 'worker-tab:worker-leaf'
+    store.saveWorker({
+      botId: bot.id,
+      chatId: chat.id,
+      itemId: item.id,
+      hostId: 'local',
+      worktreeId: 'release-workspace',
+      paneKey,
+      sessionId: 'release-worker',
+      agent: 'claude',
+      origin: 'owner',
+      createdAt: now
+    })
+    const { askId } = await registry.register(
+      { questions: [...spec.questions] },
+      { paneKey, worktreeId: 'release-workspace' },
+      { requestId: 'release-question' }
+    )
+    incomingAskId = askId
+    const input = askOfferInput({
+      askId,
+      hostId: 'local',
+      paneKey,
+      worktreeId: 'release-workspace',
+      spec: { questions: [...spec.questions] }
+    })
+    const source = { hostId: 'local', paneKey, sessionId: 'release-worker', canSettle: true }
+    expect(router.offer(input, source)?.source.botItemId).toBe(item.id)
+    const rule = avatar.rules.add(
+      {
+        kind: 'judgment',
+        action: null,
+        scope: { kind: 'bot', id: bot.id },
+        coversKinds: ['ask'],
+        text: 'Track the next minor release.'
+      },
+      'user'
+    )
+
+    expect(router.offer(input, source)).toBeNull()
+    await runtime.flushSome(bot.id, 1)
+    expect(router.holds(input.holdKey)).toBe(true)
+    const [pending] = store.listSettings('worker-offer:')
+    const offered = inboxItemSchema.parse(pending?.value)
+    const answer = {
+      requestId: offered.id,
+      ruleId: rule.id,
+      answer: { text: 'The next minor release.' }
+    }
+    const wrongChat = {
+      botId: bot.id,
+      chatId: home.id,
+      sessionId: home.sessionId,
+      origin: 'owner'
+    } as const
+    await expect(router.answer(wrongChat, answer, false)).rejects.toThrow('owns this item')
+    expect(registry.listOpen().map(({ askId }) => askId)).toEqual([incomingAskId])
+    const role = {
+      botId: bot.id,
+      chatId: chat.id,
+      sessionId: chat.sessionId,
+      origin: 'owner'
+    } as const
+    await expect(router.answer(role, answer, false)).resolves.toEqual({ itemId: offered.id })
+    expect(await registry.waitChunk(askId, 1, new AbortController().signal)).toMatchObject({
+      status: 'answered',
+      answers: { ready: { value: 'The next minor release.' } }
+    })
+    expect(avatar.inbox.get(offered.id)).toMatchObject({
+      state: 'settled',
+      settledBy: { ruleId: rule.id }
+    })
+    expect(store.listActivity(item.id).at(-1)?.settledItemId).toBe(offered.id)
+    expect(published).toEqual([])
+    await expect(router.answer(role, answer, false)).rejects.toThrow('not waiting')
+  } finally {
+    stop()
+    router.dispose()
+    asks.close()
+    avatarDb.close()
+  }
 })
 
 it.each([

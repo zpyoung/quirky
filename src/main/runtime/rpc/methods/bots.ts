@@ -1,6 +1,7 @@
 import { BOT_SEED_JOURNAL_LINES } from '../../../../shared/bots/bot-limits'
 import { botTemplate, templateSchedule } from '../../../../shared/bots/bot-templates'
 import {
+  BotsChatsParams,
   BotsCreateParams,
   BotsDeleteParams,
   BotsDraftCancelParams,
@@ -12,6 +13,7 @@ import {
   BotsHomeChatParams,
   BotsItemParams,
   BotsItemResumeParams,
+  BotsLegacyPurgeParams,
   BotsListParams,
   BotsMemoryReviewParams,
   BotsMemoryUndoParams,
@@ -25,10 +27,12 @@ import {
   BotsUpdateParams,
   type BotSummary,
   type BotsBotResult,
+  type BotsChatsResult,
   type BotsCreateResult,
   type BotsGetResult,
   type BotsHomeChatResult,
   type BotsItemResult,
+  type BotsLegacyRecordsResult,
   type BotsListResult,
   type BotsOkResult
 } from '../../../../shared/rpc-contract/bots-params'
@@ -135,13 +139,17 @@ export const BOT_METHODS = [
       const bound = requireBots(context)
       const bot = requireBot(bound, params.botId)
       const { store } = bound.runtime
+      const home = store.getHomeChat(bot.id)
       const files = await bound.runtime.filesFor(bot)
       const tidy = bound.scheduler.tidyState(bot.id)
       return {
         bot,
         allPaused: bound.runtime.allPaused(),
         items: store.listItems(bot.id),
-        chats: store.listChats(bot.id, 50),
+        chats:
+          home === null
+            ? store.listChats(bot.id, 50)
+            : [home, ...store.listChats(bot.id, 49).filter(({ id }) => id !== home.id)],
         waits: store.listPendingWaits(bot.id),
         usage: store.usage(bot.id),
         memory: await files.readMemory(),
@@ -159,8 +167,40 @@ export const BOT_METHODS = [
           : {}),
         tidyUp: tidy === null ? null : { lastSlot: tidy.lastSlot, lastResult: tidy.lastResult },
         queued: bound.runtime.queuedCount(bot.id),
-        homeChatId: bound.runtime.homeChat(bot.id)?.id ?? null
+        homeChatId: home?.id ?? null
       }
+    }
+  }),
+  defineMethod({
+    name: 'bots.chats',
+    permission: 'workspace',
+    params: BotsChatsParams,
+    handler: (params, context): BotsChatsResult => {
+      assertBotReader(context)
+      const bound = requireBots(context)
+      const bot = requireBot(bound, params.botId)
+      return bound.runtime.store.listTriggerChatPage(bot.id, params.before)
+    }
+  }),
+  defineMethod({
+    name: 'bots.legacyRecords',
+    permission: 'workspace',
+    params: BotsListParams,
+    handler: (_params, context): Promise<BotsLegacyRecordsResult> => {
+      assertBotOwner(context)
+      return requireBots(context).legacyChannelRecords.list()
+    }
+  }),
+  defineMethod({
+    name: 'bots.legacyPurge',
+    permission: 'workspace',
+    params: BotsLegacyPurgeParams,
+    handler: async ({ kind, id }, context): Promise<BotsOkResult> => {
+      assertBotOwner(context)
+      if (!(await requireBots(context).legacyChannelRecords.purge(kind, id))) {
+        throw notFound('That legacy record')
+      }
+      return { ok: true }
     }
   }),
   defineMethod({

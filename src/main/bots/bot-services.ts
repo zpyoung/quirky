@@ -1,4 +1,5 @@
 import type { RuntimeConstructionServices } from '../runtime/construction/runtime-construction-services'
+import type { BotLegacyChannelRecords } from './bot-legacy-channel-records'
 import type { BotRuntime } from './bot-runtime'
 import type { BotScheduler } from './bot-scheduler'
 import type { BotSlackService } from './channels/slack-service'
@@ -7,6 +8,7 @@ import type { BotGmailService } from './channels/gmail-service'
 export type BotServices = {
   runtime: BotRuntime
   scheduler: BotScheduler
+  legacyChannelRecords: BotLegacyChannelRecords
   slack: BotSlackService
   pickCredentials(title: string): Promise<string | null>
   gmail: BotGmailService

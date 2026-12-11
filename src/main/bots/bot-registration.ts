@@ -6,9 +6,12 @@ import { agentSessionLeaseIsReleased } from '../../shared/agent-session-lease-ad
 import type { AvatarTarget } from '../../shared/avatar/avatar-types'
 import { localWatcherTarget } from '../../shared/avatar/avatar-verb-arg-schemas'
 import { isBotHomeFolderPath } from '../../shared/avatar/avatar-home-paths'
+import { parseHoldKey } from '../../shared/avatar/avatar-hold-keys'
 import { createStructuredAgentSessionId } from '../../shared/structured-agent-session-create'
 import { launchHostChat } from '../agent-launch/host-chat-launch'
 import { createAvatarAuthority, avatarHoldFor } from '../avatar/avatar-authority'
+import { approveBotWorker } from '../avatar/avatar-bot-worker-approval'
+import { offerToAvatar } from '../avatar/avatar-offer'
 import type { AvatarGate } from '../avatar/avatar-gate'
 import { currentBotSession, runAsBotSession } from '../avatar/avatar-gate-bots'
 import { botToolProfile, toolFreeProfile } from '../avatar/avatar-engine-launch'
@@ -38,9 +41,12 @@ import { BotVerbRunner } from './bot-verb-runner'
 import { bindBotServices } from './bot-services'
 import { purgeBotChannelItemAsks, purgeBotChannelSession } from './bot-channel-session-purge'
 import { BotChannelVault } from './bot-channel-vault'
+import { BotLegacyChannelRecords } from './bot-legacy-channel-records'
 import { pickBotChannelCredentialFile } from './bot-channel-credential-picker'
 import { BotSlackService } from './channels/slack-service'
 import { BotGmailService } from './channels/gmail-service'
+import { bindBotWorkerAsks } from './bot-worker-ask-binding'
+import { BotWorkerAsks } from './bot-worker-asks'
 
 const BOT_WAKE_CALLER_KEY = 'bot-wake'
 const BOT_RUNTIME_CALLER_KEY = 'bot-runtime'
@@ -313,6 +319,44 @@ export function startBots(
     void gmail.tick()
   }
   asks = new BotAsks(botRuntime, () => runtime.getAskServices().registry, warn)
+  const workerAsks = new BotWorkerAsks({
+    bots: botRuntime,
+    stores: options.avatarStores,
+    rpc: liveRpc,
+    approve: (args) => {
+      if (gate === null) {
+        return Promise.reject(new Error('The bots gate is not ready.'))
+      }
+      return approveBotWorker(gate, args)
+    },
+    publish: offerToAvatar,
+    sourceStillWaiting: async (offer) => {
+      const key = parseHoldKey(offer.holdKey)
+      if (key?.kind === 'ask') {
+        return runtime
+          .getAskServices()
+          .registry.listOpen()
+          .some(({ askId }) => askId === key.askId)
+      }
+      if (key?.kind !== 'chat-prompt') {
+        return false
+      }
+      const host = await installedHost(runtime)
+      if (host.deps.store.getRecord(key.sessionId) === null) {
+        return false
+      }
+      await host.conversationJournal(key.sessionId)
+      return (
+        host
+          .currentWork(key.sessionId)
+          ?.actionablePrompts()
+          .some(
+            ({ itemId, revision }) =>
+              itemId === key.promptId && revision === offer.source.chatPrompt?.revision
+          ) === true
+      )
+    }
+  })
   const runner = new BotVerbRunner(
     botRuntime,
     asks,
@@ -321,7 +365,9 @@ export function startBots(
       slackReply: (role, text) => slack.reply(role, text),
       gmailDraft: (role, text) => gmail.draft(role, text),
       prepareGmailSend: (role, id) => gmail.prepareSend(role, id)
-    }
+    },
+    Date.now,
+    workerAsks
   )
   gate = createAvatarAuthority({
     runtime,
@@ -331,6 +377,7 @@ export function startBots(
     hold: avatarHoldFor(runtime).port,
     bots: runner.gatePort()
   }).gate
+  bindBotWorkerAsks(workerAsks)
   bindAvatarBotVerbs(runner.avatarPort())
   const scheduler = new BotScheduler({ runtime: botRuntime, warn })
   bindBotLaunch(botRuntime.launchBinding())
@@ -345,6 +392,11 @@ export function startBots(
         ))
   })
   bindBotServices(runtime, {
+    legacyChannelRecords: new BotLegacyChannelRecords(
+      runtime,
+      botRuntime,
+      options.avatarStores.inbox
+    ),
     runtime: botRuntime,
     scheduler,
     slack,
@@ -373,6 +425,7 @@ export function startBots(
   const timer = setTimeout(() => {
     attach()
     asks?.start()
+    workerAsks.restore()
     scheduler.start()
     slack.start()
     gmail.start()
@@ -386,6 +439,8 @@ export function startBots(
     clearTimeout(timer)
     scheduler.dispose()
     asks?.dispose()
+    workerAsks.dispose()
+    bindBotWorkerAsks(null)
     stopCompletions?.()
     bindBotLaunch(null)
     setBotSessionIdentity(null)

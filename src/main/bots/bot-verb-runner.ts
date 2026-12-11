@@ -27,6 +27,8 @@ import { AvatarGateError } from '../avatar/avatar-gate-contract'
 import type { AvatarBotVerbPort, BotGmailSendPlan, GateBotPort } from '../avatar/avatar-gate-bots'
 import { createTimeOrderedId } from '../time-ordered-id'
 import type { BotRuntime } from './bot-runtime'
+import { recordBotWorkerLaunch } from './bot-worker-launch'
+import type { BotWorkerAsks } from './bot-worker-asks'
 
 const ASKER_BY_CHAT: Record<BotChatKind, BotAsker> = {
   home: 'owner',
@@ -69,7 +71,8 @@ export class BotVerbRunner {
     private readonly asks: BotAskPort,
     private readonly logUpdate: (botId: string, body: Record<string, unknown>) => void,
     private readonly channels?: BotChannelVerbs,
-    private readonly now: () => number = Date.now
+    private readonly now: () => number = Date.now,
+    private readonly workerAsks?: BotWorkerAsks
   ) {}
 
   /** The gate's view of bots: the registry and the runner for `bot_*` verbs. */
@@ -81,6 +84,8 @@ export class BotVerbRunner {
       botName: (botId) => store.getBot(botId)?.name ?? 'A bot',
       ownsTarget: (botId, target) => store.ownsTarget(botId, target),
       touchTarget: (botId, target) => store.touchTarget(botId, target),
+      recordWorker: (sessionId, hostId, params, result) =>
+        recordBotWorkerLaunch(this.runtime, sessionId, hostId, params, result, this.now()),
       ...(this.channels === undefined ? {} : { prepareGmailSend: this.channels.prepareGmailSend }),
       run: (verb, args, role) => this.runBotVerb(verb, args, role)
     }
@@ -260,6 +265,17 @@ export class BotVerbRunner {
             ({ itemId, chatId }) => chatId === role.chatId && itemId !== null && ids.has(itemId)
           )
         }
+      }
+      case 'question.answer':
+      case 'approval.respond': {
+        if (this.workerAsks === undefined) {
+          throw refuse('Worker question routing is not available.')
+        }
+        return this.workerAsks.answer(
+          role,
+          BOT_VERB_ARGS[verb].parse(args),
+          verb === 'approval.respond'
+        )
       }
       case 'bot_ask': {
         const { itemId, question, options } = BOT_VERB_ARGS.bot_ask.parse(args)

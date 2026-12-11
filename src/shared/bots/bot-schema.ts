@@ -86,6 +86,7 @@ export const botChatSchema: z.ZodType<BotChat, unknown> = z.looseObject({
   kind: openEnum(BOT_CHAT_KIND_VALUES, 'avatar'),
   title: z.string(),
   sessionId: z.string().nullable(),
+  lastSessionId: z.string().optional(),
   tabId: z.string().nullable(),
   itemId: z.string().nullable().optional(),
   createdAt: z.number(),
@@ -114,7 +115,8 @@ export const botItemActivitySchema: z.ZodType<BotItemActivity, unknown> = z.loos
     ['opened', 'status', 'note', 'wait', 'capped', 'journal', 'asked', 'answered'],
     'note'
   ),
-  text: z.string()
+  text: z.string(),
+  settledItemId: z.string().optional()
 })
 
 export const botDraftSchema: z.ZodType<BotDraft, unknown> = z.looseObject({
