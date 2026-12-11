@@ -2,6 +2,7 @@ package expo.modules.quirkymobilewebshell
 
 import android.content.ActivityNotFoundException
 import android.content.ClipData
+import android.content.ContentResolver
 import android.content.Intent
 import android.net.Uri
 import expo.modules.kotlin.exception.CodedException
@@ -25,11 +26,26 @@ class QuirkyMobileWebShellModule : Module() {
       Uri.fromFile(directory).toString()
     }
 
-    // Takes a FileProvider content:// URI; the grant lets the chosen viewer read Quirky's cache file.
+    // Match Expo FileSystem's cache provider and only grant access to staged PDFs.
     AsyncFunction("presentPdf") { uri: String ->
       val activity = appContext.currentActivity ?: throw Exceptions.MissingActivity()
+      val pdf = Uri.parse(uri)
+      val prefix = "/cached_expo_files/"
+      val encodedPath = pdf.encodedPath
+      if (pdf.scheme != ContentResolver.SCHEME_CONTENT ||
+        pdf.encodedAuthority != "${activity.packageName}.FileSystemFileProvider" ||
+        encodedPath == null || !encodedPath.startsWith(prefix)
+      ) {
+        throw CodedException("native_pdf_invalid_uri", "Invalid staged PDF", null)
+      }
+      val cache = activity.cacheDir.canonicalFile
+      val stagedPath = File(cache, "quirky-pdf").path + File.separator
+      val file = File(cache, Uri.decode(encodedPath.removePrefix(prefix))).canonicalFile
+      if (!file.path.startsWith(stagedPath) || !file.isFile) {
+        throw CodedException("native_pdf_invalid_uri", "Invalid staged PDF", null)
+      }
       val intent = Intent(Intent.ACTION_VIEW).apply {
-        setDataAndType(Uri.parse(uri), "application/pdf")
+        setDataAndType(pdf, "application/pdf")
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
       }
       try {
