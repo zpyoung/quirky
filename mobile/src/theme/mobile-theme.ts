@@ -62,6 +62,8 @@ const darkColors = {
   // tinted row where the git decoration colours would not.
   chatDiffAdded: '#a6f0b0',
   chatDiffRemoved: '#ffb3ad',
+  // Desktop's `--chat-unread`: the note callout mixed toward the foreground.
+  chatUnread: '#76aef6',
 
   syntaxComment: '#8a909b',
   syntaxKeyword: '#c79bff',
@@ -119,6 +121,7 @@ const lightColors: MobilePalette = {
   diffDeletedGutter: 'rgba(207, 34, 46, 0.22)',
   chatDiffAdded: '#116329',
   chatDiffRemoved: '#82071e',
+  chatUnread: '#0e52a3',
 
   syntaxComment: '#6e7781',
   syntaxKeyword: '#cf222e',
