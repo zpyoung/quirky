@@ -10,8 +10,10 @@ import {
   type PairedUiState
 } from '../../../../shared/pairing-local-ui-fields'
 import type { PersistedUIState } from '../../../../shared/persisted-ui-state-types'
-import { defineMethod, type RpcContext } from '../core'
+import { defineMethod, InvalidArgumentError, type RpcContext } from '../core'
 import { isHostOwnPhone } from '../host-own-phone'
+import { isPairedLaunchCaller } from '../agent-launch-permission-admission'
+import { isTerminalAgentQuickCommand } from '../../../../shared/terminal-quick-commands'
 import {
   NativeChatSessionOptionsMutation,
   PRBotAuthorOverrideUpdate,
@@ -123,18 +125,29 @@ export const CLIENT_UI_METHODS = [
     name: 'settings.updateTerminalQuickCommands',
     permission: 'settings-write',
     params: TerminalQuickCommandsUpdate,
-    handler: (params, ctx) => ({
-      terminalQuickCommands: projectTerminalQuickCommandsForClient(
-        ctx.runtime.updateClientTerminalQuickCommands(
-          preserveQuickCommandLaunchOptions(
-            () => ctx.runtime.getClientTerminalQuickCommands(),
-            params.mutation,
-            ctx
-          )
-        ),
+    handler: (params, ctx) => {
+      const mutation = preserveQuickCommandLaunchOptions(
+        () => ctx.runtime.getClientTerminalQuickCommands(),
+        params.mutation,
         ctx
       )
-    })
+      if (
+        isPairedLaunchCaller(ctx) &&
+        mutation.type === 'upsert' &&
+        isTerminalAgentQuickCommand(mutation.command) &&
+        mutation.command.launchOverrides?.optionValues?.permissionMode === 'full-access'
+      ) {
+        throw new InvalidArgumentError(
+          'Paired clients cannot save a quick command with Full access.'
+        )
+      }
+      return {
+        terminalQuickCommands: projectTerminalQuickCommandsForClient(
+          ctx.runtime.updateClientTerminalQuickCommands(mutation),
+          ctx
+        )
+      }
+    }
   }),
   defineMethod({
     name: 'settings.updatePRBotAuthorOverride',

@@ -99,6 +99,49 @@ describe('quick-command prompts longer than older clients accept', () => {
     })
   })
 
+  it('reserves Full access quick-command saves for the host, including older-client edits', async () => {
+    const command: TerminalQuickCommand = {
+      action: 'agent-prompt',
+      agent: 'codex',
+      id: 'review',
+      label: 'Review',
+      prompt: 'Review the diff',
+      launchOverrides: { optionValues: { permissionMode: 'full-access' } }
+    }
+    let commands: TerminalQuickCommand[] = []
+    // SAFETY: this dispatcher only invokes the quick-command methods below.
+    const runtime = {
+      getRuntimeId: () => 'test-runtime',
+      getClientTerminalQuickCommands: () => commands,
+      updateClientTerminalQuickCommands: (mutation: TerminalQuickCommandMutation) => {
+        commands = applyTerminalQuickCommandMutation(commands, mutation)
+        return commands
+      }
+    } as unknown as QuirkyRuntimeService
+    const dispatcher = new RpcDispatcher({ runtime, methods: CLIENT_UI_METHODS })
+    const save = (entry: TerminalQuickCommand) =>
+      makeRequest('settings.updateTerminalQuickCommands', {
+        mutation: { type: 'upsert', command: entry }
+      })
+    const olderPhone = { clientKind: 'mobile' as const, clientCapabilities: [] }
+    const capablePhone = {
+      ...olderPhone,
+      clientCapabilities: [TERMINAL_QUICK_COMMAND_LAUNCH_OPTIONS_CAPABILITY]
+    }
+    await expect(dispatcher.dispatch(save(command), capablePhone)).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'invalid_argument' }
+    })
+    expect(commands).toEqual([])
+    await expect(dispatcher.dispatch(save(command))).resolves.toMatchObject({ ok: true })
+    const { launchOverrides: _launchOverrides, ...legacy } = command
+    await expect(
+      dispatcher.dispatch(save({ ...legacy, prompt: 'Review the changed tests' }), olderPhone)
+    ).resolves.toMatchObject({ ok: false, error: { code: 'invalid_argument' } })
+    expect(commands).toHaveLength(1)
+    expect(commands[0]).toMatchObject(command)
+  })
+
   it('stores a long prompt instead of refusing it', async () => {
     const { dispatcher, update } = makeDispatcher()
     const response = await dispatcher.dispatch(
