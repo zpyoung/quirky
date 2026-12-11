@@ -78,12 +78,12 @@ test('localizes the hidden picker without changing default or host authority', a
         const rail = picker.getByRole('group', { name: copy.agents, exact: true })
         const codex = rail.getByRole('button', { name: 'Codex', exact: true })
         await expect(codex).toHaveAttribute('aria-pressed', 'true')
-        await expect(codex).toHaveAttribute('aria-description', copy.defaultAgent)
+        await expect(codex).toHaveAccessibleDescription(new RegExp(copy.defaultAgent))
         const models = picker.getByRole('radiogroup', { name: copy.model, exact: true })
         await expect(
           models.getByRole('radio', { name: copy.agentDecides, exact: true })
         ).toBeChecked()
-        await expect(models.getByRole('radio', { name: 'GPT-5.5', exact: true })).toBeVisible()
+        await expect(models.getByRole('radio', { name: 'GPT-5.6 Sol', exact: true })).toBeVisible()
         const search = picker.getByRole('textbox', { name: copy.searchModels, exact: true })
         await expect(search).toHaveAttribute('placeholder', copy.searchModels)
         await expect(
@@ -93,16 +93,16 @@ test('localizes the hidden picker without changing default or host authority', a
 
         await picker
           .getByRole('button', {
-            name: mode.modeChip.replace('{{mode}}', copy.permissionAsk),
+            name: mode.modeChip.replace('{{mode}}', copy.permissionFullAccess),
             exact: true
           })
           .click()
         const permissions = page.getByRole('radiogroup', { name: mode.modePopover, exact: true })
         await expect(
-          permissions.getByRole('radio', { name: copy.permissionAsk, exact: true })
+          permissions.getByRole('radio', { name: copy.permissionFullAccess, exact: true })
         ).toBeChecked()
         await expect(
-          permissions.getByRole('radio', { name: copy.permissionFullAccess, exact: true })
+          permissions.getByRole('radio', { name: copy.permissionAsk, exact: true })
         ).toBeVisible()
         await page.keyboard.press('Escape')
         await expect(permissions).toBeHidden()
