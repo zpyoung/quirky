@@ -243,6 +243,17 @@ test('tab menu opens only the clicked page and an admitted paired localhost mapp
         await select(tabs.remote)
         expect((await readOpenProbe(app)).reads).toBe(reads)
       }
+      await openMenu(tabs.remote)
+      await page.evaluate(
+        ({ id, externalUrl, environmentId }) => {
+          window.__store?.getState().createBrowserPage(id, externalUrl, {
+            browserRuntimeEnvironmentId: environmentId
+          })
+        },
+        { id: tabs.remote, externalUrl: 'https://example.invalid/replacement', environmentId }
+      )
+      await item.dispatchEvent('click')
+      await expect(item).toBeHidden()
       await select(tabs.external)
       await expect.poll(async () => (await readOpenProbe(app)).direct).toEqual([externalUrl])
       await openMenu(tabs.scheme)

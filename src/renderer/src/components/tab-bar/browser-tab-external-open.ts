@@ -1,23 +1,34 @@
+import { resolveBrowserSourceUnifiedTab } from '@/lib/browser-workspace-source-resolution'
 import { resolveOwner } from '@/lib/resolve-owner'
 import { resolveSshWorkspaceBrowserRouteEligibility } from '@/lib/ssh-workspace-browser-route-eligibility'
+import type { ExistingLoopbackRoute } from '@/lib/server-port-forward-open'
 import { getRuntimeEnvironmentRevision } from '@/runtime/runtime-environment-revision'
+import { optionalRuntimeBrowserPlacementsEqual } from '@/runtime/web-session-tabs-sync/state-equality-tabs'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import type { RemoteBrowserPageHandle } from '@/store/slices/browser/browser-slice-contract'
 import type { BrowserPage, BrowserTab } from '../../../../shared/browser-workspace-types'
+import { authorityKey } from '../../../../shared/host-authority'
 import { isLoopbackBrowserUrl } from '../../../../shared/loopback-browser-url'
-import { sameRuntimeBrowserPlacement } from '../../../../shared/runtime-browser-placement'
+import type { Tab } from '../../../../shared/tab-types'
 import { getOpenableExternalUrl } from '../browser-pane/describe-page/browser-page-url-display'
 import { getLiveBrowserUrl } from '../browser-pane/describe-page/live-browser-url-registry'
 import { openPageInSystemBrowser } from '../browser-pane/describe-page/open-page-in-system-browser'
 
 type TabIdentity = Pick<BrowserTab, 'id' | 'worktreeId'>
-type ExternalPage = { page: BrowserPage; url: string; handle?: RemoteBrowserPageHandle }
+export type BrowserTabExternalPage = {
+  page: BrowserPage
+  url: string
+  wrapper: Tab
+  handle?: RemoteBrowserPageHandle
+  pairingRevision: number | undefined
+}
 
 export function getBrowserTabExternalPage(
   state: AppState,
-  { id, worktreeId }: TabIdentity
-): ExternalPage | null {
+  { id, worktreeId }: TabIdentity,
+  unifiedTabId: string
+): BrowserTabExternalPage | null {
   const tab = state.browserTabsByWorktree[worktreeId]?.find((row) => row.id === id)
   if (!tab) {
     return null
@@ -27,8 +38,12 @@ export function getBrowserTabExternalPage(
   if (!page || page.workspaceId !== id || page.worktreeId !== worktreeId || page.docLocation) {
     return null
   }
+  const wrapper = resolveBrowserSourceUnifiedTab(state, page.id, worktreeId)
+  if (wrapper?.id !== unifiedTabId || wrapper.entityId !== id) {
+    return null
+  }
   const handle = state.remoteBrowserPageHandlesByPageId[page.id]
-  // The local guest registry is not authoritative for a server page that took over the same row.
+  // A server page that took over the row does not own the former local guest's live URL.
   const rawUrl =
     (handle || page.browserRuntimeEnvironmentId != null) && handle?.placement?.kind !== 'client'
       ? page.url
@@ -38,33 +53,63 @@ export function getBrowserTabExternalPage(
     parsed && (parsed.protocol === 'http:' || parsed.protocol === 'https:')
       ? getOpenableExternalUrl(rawUrl)
       : null
-  return url ? { page, url, handle } : null
+  return url
+    ? {
+        page,
+        url,
+        wrapper,
+        handle,
+        pairingRevision: handle ? getRuntimeEnvironmentRevision(handle.environmentId) : undefined
+      }
+    : null
 }
 
-export function openBrowserTabPageExternally(tab: TabIdentity): void {
+function isSameExternalPage(
+  current: BrowserTabExternalPage | null,
+  { page, url, wrapper, handle, pairingRevision }: BrowserTabExternalPage
+): boolean {
+  return (
+    current?.page.id === page.id &&
+    current.wrapper.executionHostId === wrapper.executionHostId &&
+    current.wrapper.groupId === wrapper.groupId &&
+    current.pairingRevision === pairingRevision &&
+    current.page.browserRuntimeEnvironmentId === page.browserRuntimeEnvironmentId &&
+    current.page.remoteBrowserPageId === page.remoteBrowserPageId &&
+    current.url === url &&
+    current.handle?.environmentId === handle?.environmentId &&
+    current.handle?.remotePageId === handle?.remotePageId &&
+    current.handle?.staged === handle?.staged &&
+    current.handle?.restoredFromSession === handle?.restoredFromSession &&
+    optionalRuntimeBrowserPlacementsEqual(current.handle?.placement, handle?.placement)
+  )
+}
+
+export function openBrowserTabPageExternally(
+  tab: TabIdentity,
+  source: BrowserTabExternalPage
+): void {
   const state = useAppStore.getState()
-  const source = getBrowserTabExternalPage(state, tab)
-  if (!source) {
+  const { page, url, wrapper, handle, pairingRevision } = source
+  if (!isSameExternalPage(getBrowserTabExternalPage(state, tab, wrapper.id), source)) {
     return
   }
-  const { page, url, handle } = source
   if (!isLoopbackBrowserUrl(url)) {
     openPageInSystemBrowser(url, tab)
     return
   }
 
-  const workspace = { workspaceId: tab.worktreeId }
+  const workspace = { workspaceId: tab.worktreeId, hostId: wrapper.executionHostId }
   const match = resolveOwner(state, workspace)
   if (match.kind !== 'resolved') {
     return
   }
   const { owner } = match
+  let route: ExistingLoopbackRoute | null = null
   if (owner.endpoint.kind === 'environment') {
     const { environmentId } = owner.endpoint
-    const revision = getRuntimeEnvironmentRevision(environmentId)
     if (
       owner.at !== 'local' ||
-      revision === undefined ||
+      pairingRevision === undefined ||
       (page.browserRuntimeEnvironmentId !== undefined &&
         page.browserRuntimeEnvironmentId !== environmentId) ||
       handle?.environmentId !== environmentId ||
@@ -75,68 +120,39 @@ export function openBrowserTabPageExternally(tab: TabIdentity): void {
     ) {
       return
     }
-    openPageInSystemBrowser(url, tab, {
-      route: { kind: 'paired', environmentId, revision },
-      isCurrent: () => {
-        const currentState = useAppStore.getState()
-        const current = getBrowserTabExternalPage(currentState, tab)
-        const liveOwner = resolveOwner(currentState, workspace)
-        const liveHandle = current?.handle
-        return (
-          current?.page.id === page.id &&
-          current.page.browserRuntimeEnvironmentId === page.browserRuntimeEnvironmentId &&
-          current.page.remoteBrowserPageId === page.remoteBrowserPageId &&
-          current.url === url &&
-          liveHandle?.environmentId === environmentId &&
-          liveHandle.remotePageId === handle.remotePageId &&
-          !liveHandle.staged &&
-          !liveHandle.restoredFromSession &&
-          (liveHandle.placement && handle.placement
-            ? sameRuntimeBrowserPlacement(liveHandle.placement, handle.placement)
-            : liveHandle.placement === handle.placement) &&
-          liveOwner.kind === 'resolved' &&
-          liveOwner.owner.endpoint.kind === 'environment' &&
-          liveOwner.owner.endpoint.environmentId === environmentId &&
-          liveOwner.owner.at === 'local' &&
-          getRuntimeEnvironmentRevision(environmentId) === revision
-        )
+    route = { kind: 'paired', environmentId, revision: pairingRevision }
+  } else {
+    if (handle || page.browserRuntimeEnvironmentId != null || page.remoteBrowserPageId) {
+      return
+    }
+    if (owner.at !== 'local') {
+      const ssh = resolveSshWorkspaceBrowserRouteEligibility(
+        owner.at,
+        state.settings,
+        state.runtimeEnvironments
+      )
+      if (!ssh?.eligible) {
+        return
       }
-    })
-    return
+      route = { kind: 'ssh', targetId: ssh.targetId }
+    }
   }
 
-  if (handle || page.browserRuntimeEnvironmentId != null || page.remoteBrowserPageId) {
-    return
-  }
-  const at = owner.at
-  const sshRoute = resolveSshWorkspaceBrowserRouteEligibility(
-    at,
-    state.settings,
-    state.runtimeEnvironments
-  )
-  if (at !== 'local' && !sshRoute?.eligible) {
-    return
-  }
   openPageInSystemBrowser(url, tab, {
-    route: sshRoute ? { kind: 'ssh', targetId: sshRoute.targetId } : null,
+    route,
     isCurrent: () => {
-      const liveState = useAppStore.getState()
-      const liveOwner = resolveOwner(liveState, workspace)
-      const current = getBrowserTabExternalPage(liveState, tab)
+      const live = useAppStore.getState()
+      const current = getBrowserTabExternalPage(live, tab, wrapper.id)
+      const liveOwner = resolveOwner(live, workspace)
       return (
-        current?.page.id === page.id &&
-        current.url === url &&
-        !current.handle &&
-        current.page.browserRuntimeEnvironmentId == null &&
-        !current.page.remoteBrowserPageId &&
+        isSameExternalPage(current, source) &&
         liveOwner.kind === 'resolved' &&
-        liveOwner.owner.endpoint.kind === 'self' &&
-        liveOwner.owner.at === at &&
-        (at === 'local' ||
+        authorityKey(liveOwner.owner) === authorityKey(owner) &&
+        (route?.kind !== 'ssh' ||
           resolveSshWorkspaceBrowserRouteEligibility(
-            at,
-            liveState.settings,
-            liveState.runtimeEnvironments
+            owner.at,
+            live.settings,
+            live.runtimeEnvironments
           )?.eligible === true)
       )
     }

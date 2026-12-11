@@ -28,7 +28,8 @@ import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/close-all-context-menus'
 import { keepFocusPressProps } from '@/lib/focus-keeping-press'
 import {
   getBrowserTabExternalPage,
-  openBrowserTabPageExternally
+  openBrowserTabPageExternally,
+  type BrowserTabExternalPage
 } from './browser-tab-external-open'
 import type { TabDragItemData } from '../tab-group/useTabDragSplit'
 import {
@@ -132,8 +133,8 @@ export default function BrowserTab({
   })
   const [menuOpen, setMenuOpen] = useState(false)
   const [menuPoint, setMenuPoint] = useState({ x: 0, y: 0 })
+  const [externalPage, setExternalPage] = useState<BrowserTabExternalPage | null>(null)
 
-  const externalPage = menuOpen ? getBrowserTabExternalPage(useAppStore.getState(), tab) : null
   const tabLabel = getBrowserTabLabel(tab)
   const audible = useAppStore((s) =>
     (s.browserPagesByWorkspace[tab.id] ?? []).some((page) => s.browserAudiblePageIds[page.id])
@@ -290,6 +291,9 @@ export default function BrowserTab({
             event.preventDefault()
             window.dispatchEvent(new Event(CLOSE_ALL_CONTEXT_MENUS_EVENT))
             setMenuPoint({ x: event.clientX, y: event.clientY })
+            setExternalPage(
+              getBrowserTabExternalPage(useAppStore.getState(), tab, dragData.unifiedTabId)
+            )
             setMenuOpen(true)
           }
         }}
@@ -411,7 +415,7 @@ export default function BrowserTab({
           </DropdownMenuItem>
           <CloseSplitPaneMenuItem onCloseSplitPane={onCloseSplitPane} />
           <DropdownMenuItem
-            onSelect={() => openBrowserTabPageExternally(tab)}
+            onSelect={() => externalPage && openBrowserTabPageExternally(tab, externalPage)}
             disabled={!externalPage}
           >
             <ExternalLink className="size-3.5" />
