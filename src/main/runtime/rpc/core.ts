@@ -115,8 +115,8 @@ export type RpcContext = {
   // Why: host-assigned from the transport (rpc-caller-identity.ts); absent when the transport could not name its caller.
   caller?: RpcCallerIdentity
   // Why: set by the public contract gate for public calls; absent on legacy requests.
-  publicCaller?: AttributedCaller
   publicContract?: 1
+  publicCaller?: AttributedCaller
   // Why: lets handlers gate mobile payload truncation to phones only; undefined for in-process callers → treat as full-class (no clip).
   clientKind?: 'mobile' | 'runtime'
   // Why: negotiation is bound to the authenticated socket, never asserted by a destructive request.
