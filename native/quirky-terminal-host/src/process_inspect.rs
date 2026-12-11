@@ -1,3 +1,5 @@
+use serde::{Deserialize, Serialize};
+use std::io;
 use std::os::unix::io::RawFd;
 
 extern "C" {
@@ -7,6 +9,66 @@ extern "C" {
         buffer: *mut libc::c_void,
         buffersize: libc::c_int,
     ) -> libc::c_int;
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ProcessIdentity {
+    pub(crate) pid: u32,
+    pub(crate) start_identity: u64,
+}
+
+pub(crate) struct ForegroundSample {
+    pub(crate) process: ProcessIdentity,
+    pub(crate) name: Option<String>,
+    pub(crate) root_has_children: Option<bool>,
+}
+
+pub(crate) fn sample_foreground(fd: RawFd, root: ProcessIdentity) -> Option<ForegroundSample> {
+    let group = foreground_pgrp(Some(fd)).filter(|&group| group > 1)? as u32;
+    let first = process_bsdinfo(group)?;
+    let process = ProcessIdentity {
+        pid: group,
+        start_identity: start_identity(&first),
+    };
+    if first.pbi_pgid != group || !is_runnable_process(&first) || !root.matches() {
+        return None;
+    }
+    // SAFETY: getsid reads session membership without signaling. Both identities are rechecked.
+    let same_session = unsafe {
+        let session = libc::getsid(root.pid as libc::pid_t);
+        session > 0 && libc::getsid(group as libc::pid_t) == session
+    };
+    if !same_session {
+        return None;
+    }
+    let name = process_name_for_pid(group);
+    let root_has_children = has_child_processes_verified(root.pid, Some(root.start_identity));
+    let last = process_bsdinfo(group)?;
+    if last.pbi_pgid != group
+        || !is_runnable_process(&last)
+        || start_identity(&last) != process.start_identity
+        || foreground_pgrp(Some(fd)) != Some(group as i32)
+        || !root.matches()
+    {
+        return None;
+    }
+    Some(ForegroundSample {
+        process,
+        name,
+        root_has_children,
+    })
+}
+
+impl ProcessIdentity {
+    pub(crate) fn matches(self) -> bool {
+        process_start_identity(self.pid) == Some(self.start_identity)
+    }
+}
+
+fn is_runnable_process(info: &libc::proc_bsdinfo) -> bool {
+    // XNU's SRUN/SSLEEP; stopped and zombie processes cannot establish an idle shell.
+    matches!(info.pbi_status, 2 | 3)
 }
 
 pub fn process_name_for_pid(pid: u32) -> Option<String> {
@@ -40,15 +102,16 @@ pub fn has_child_processes_verified(pid: u32, expected_identity: Option<u64>) ->
         return None;
     }
     let mut child_pids = [0i32; 4];
-    // SAFETY: proc_listchildpids writes up to buffersize bytes of pid_t entries and returns count or -1.
+    // SAFETY: libproc writes inside child_pids; errno is local to this thread.
     let count = unsafe {
+        *libc::__error() = 0;
         proc_listchildpids(
             pid as libc::c_int,
             child_pids.as_mut_ptr().cast::<libc::c_void>(),
             std::mem::size_of_val(&child_pids) as libc::c_int,
         )
     };
-    if count < 0 {
+    if count < 0 || (count == 0 && io::Error::last_os_error().raw_os_error() != Some(0)) {
         return None;
     }
     let after = process_start_identity(pid)?;
@@ -56,6 +119,10 @@ pub fn has_child_processes_verified(pid: u32, expected_identity: Option<u64>) ->
 }
 
 pub fn process_start_identity(pid: u32) -> Option<u64> {
+    process_bsdinfo(pid).as_ref().map(start_identity)
+}
+
+fn process_bsdinfo(pid: u32) -> Option<libc::proc_bsdinfo> {
     if pid == 0 || pid > i32::MAX as u32 {
         return None;
     }
@@ -75,11 +142,13 @@ pub fn process_start_identity(pid: u32) -> Option<u64> {
     if rc < size {
         return None;
     }
-    Some(
-        info.pbi_start_tvsec
-            .wrapping_mul(1_000_000)
-            .wrapping_add(info.pbi_start_tvusec),
-    )
+    Some(info)
+}
+
+fn start_identity(info: &libc::proc_bsdinfo) -> u64 {
+    info.pbi_start_tvsec
+        .wrapping_mul(1_000_000)
+        .wrapping_add(info.pbi_start_tvusec)
 }
 
 pub fn foreground_pgrp(master_fd: Option<RawFd>) -> Option<i32> {

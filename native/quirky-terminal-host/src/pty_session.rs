@@ -1,11 +1,13 @@
+use crate::process_exit_watch::ProcessExitWatch;
 use crate::process_inspect;
+use crate::process_inspect::ProcessIdentity;
 use crate::unix_pty::{
     dup_nonblocking_cloexec, spawn_unix_pty, UnixPtyChild, UnixPtyMaster, UnixPtySpawnConfig,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 use std::io::{self, Read, Write};
-use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
@@ -18,6 +20,8 @@ const WRITE_DRAIN_POLL_TIMEOUT_MS: i32 = 100;
 const DISPOSE_HANGUP_GRACE: Duration = Duration::from_millis(300);
 const POST_EXIT_DRAIN_GRACE: Duration = Duration::from_millis(50);
 const POST_EXIT_DRAIN_MAX: Duration = Duration::from_millis(500);
+
+static NEXT_INCARNATION: AtomicU64 = AtomicU64::new(1);
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -53,6 +57,27 @@ pub struct InspectResponse {
     pub foreground_process: Option<String>,
     pub has_children: Option<bool>,
     pub tty: Option<String>,
+    observation: Option<ForegroundIdentity>,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ForegroundIdentity {
+    incarnation: u64,
+    root: ProcessIdentity,
+    process: ProcessIdentity,
+}
+
+struct ForegroundObservation {
+    identity: ForegroundIdentity,
+    foreground_process: Option<String>,
+    root_has_children: Option<bool>,
+}
+
+struct RegisteredForegroundWatch {
+    epoch: u64,
+    identity: ForegroundIdentity,
+    watch: Arc<ProcessExitWatch>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -182,6 +207,8 @@ pub struct PtySession {
     pub pid: Option<u32>,
     pub pid_start_identity: Option<u64>,
     pub pts_name: Option<String>,
+    incarnation: u64,
+    foreground_watch: Mutex<Option<RegisteredForegroundWatch>>,
     last_fg_pgid: AtomicI32,
     // Strict lock order: writer -> write_queue -> master -> size
     writer: Mutex<Option<PtyWriter>>,
@@ -241,6 +268,8 @@ impl PtySession {
             pid,
             pid_start_identity,
             pts_name: pts_name.clone(),
+            incarnation: NEXT_INCARNATION.fetch_add(1, Ordering::Relaxed),
+            foreground_watch: Mutex::new(None),
             last_fg_pgid: AtomicI32::new(pid.and_then(|p| i32::try_from(p).ok()).unwrap_or(0)),
             writer: Mutex::new(Some(writer_file)),
             write_queue: Mutex::new(WriteQueue::default()),
@@ -746,8 +775,16 @@ impl PtySession {
     }
 
     pub fn inspect(&self) -> InspectResponse {
-        let alive = self.is_alive.load(Ordering::Acquire);
-        let (fg_pgid, foreground_process, has_children) = if alive {
+        let alive = self.is_alive();
+        let observation = self.sample_foreground();
+        let (fg_pgid, foreground_process, has_children, identity) = if let Some(sample) = observation {
+            (
+                Some(sample.identity.process.pid as i32),
+                sample.foreground_process,
+                sample.root_has_children,
+                Some(sample.identity),
+            )
+        } else if alive {
             let fg_pgid = {
                 let guard = self.master.lock().unwrap_or_else(|e| e.into_inner());
                 let master_fd = guard.as_ref().map(|m| m.as_raw_fd());
@@ -758,9 +795,9 @@ impl PtySession {
             let has_children = self.pid.and_then(|pid| {
                 process_inspect::has_child_processes_verified(pid, self.pid_start_identity)
             });
-            (fg_pgid, foreground_process, has_children)
+            (fg_pgid, foreground_process, has_children, None)
         } else {
-            (None, None, Some(false))
+            (None, None, Some(false), None)
         };
 
         InspectResponse {
@@ -771,6 +808,115 @@ impl PtySession {
             foreground_process,
             has_children,
             tty: self.pts_name.clone(),
+            observation: identity,
+        }
+    }
+
+    fn sample_foreground(&self) -> Option<ForegroundObservation> {
+        if !self.is_alive() || self.disposed.load(Ordering::Acquire) {
+            return None;
+        }
+        let root = ProcessIdentity {
+            pid: self.pid?,
+            start_identity: self.pid_start_identity?,
+        };
+        let master = self.master.lock().unwrap_or_else(|e| e.into_inner());
+        let sample = process_inspect::sample_foreground(master.as_ref()?.as_raw_fd(), root)?;
+        if !self.is_alive() || self.disposed.load(Ordering::Acquire) {
+            return None;
+        }
+        Some(ForegroundObservation {
+            identity: ForegroundIdentity {
+                incarnation: self.incarnation,
+                root,
+                process: sample.process,
+            },
+            foreground_process: sample.name,
+            root_has_children: sample.root_has_children,
+        })
+    }
+
+    pub(crate) fn watch_foreground_exit(
+        self: &Arc<Self>,
+        epoch: u64,
+        expected: ForegroundIdentity,
+        settled: impl FnOnce(bool) + Send + 'static,
+    ) -> bool {
+        if expected.process == expected.root || expected.incarnation != self.incarnation {
+            return false;
+        }
+        let mut slot = self
+            .foreground_watch
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        if slot
+            .as_ref()
+            .is_some_and(|current| current.epoch == epoch && current.identity == expected)
+        {
+            return false;
+        }
+        let matches = || {
+            self.sample_foreground()
+                .is_some_and(|sample| sample.identity == expected)
+        };
+        if !matches() {
+            return false;
+        }
+        let Ok(watch) = ProcessExitWatch::register(expected.process.pid) else {
+            return false;
+        };
+        // Register by PID, then prove the kernel watch did not bind to a recycled PID.
+        if !matches() {
+            return false;
+        }
+        let watch = Arc::new(watch);
+        let worker_watch = Arc::clone(&watch);
+        let session = Arc::clone(self);
+        let result = std::thread::Builder::new()
+            .name(format!("pty-fg-exit-{}", self.pty_id))
+            .spawn(move || {
+                let exited = worker_watch.wait();
+                let mut slot = session
+                    .foreground_watch
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner());
+                let current = slot
+                    .as_ref()
+                    .is_some_and(|entry| Arc::ptr_eq(&entry.watch, &worker_watch));
+                if current {
+                    *slot = None;
+                }
+                drop(slot);
+                settled(
+                    exited
+                        && current
+                        && session.is_alive()
+                        && !session.disposed.load(Ordering::Acquire)
+                        && expected.root.matches(),
+                );
+            });
+        if result.is_err() {
+            return false;
+        }
+        let previous = slot.replace(RegisteredForegroundWatch {
+            epoch,
+            identity: expected,
+            watch,
+        });
+        if let Some(previous) = previous {
+            previous.watch.cancel();
+        }
+        true
+    }
+
+    fn cancel_foreground_watch(&self) {
+        let registered = self
+            .foreground_watch
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .take();
+        if let Some(registered) = registered {
+            registered.watch.cancel();
         }
     }
 
@@ -876,6 +1022,7 @@ impl PtySession {
         };
         if deferred_to_start_io {
             self.disposed.store(true, Ordering::Release);
+            self.cancel_foreground_watch();
             {
                 let (lock, condvar) = &self.pause_gate;
                 let mut state = lock.lock().unwrap_or_else(|e| e.into_inner());
@@ -893,6 +1040,7 @@ impl PtySession {
             return false;
         }
         self.disposed.store(true, Ordering::Release);
+        self.cancel_foreground_watch();
         if self.handles_disposed.swap(true, Ordering::AcqRel) {
             return false;
         }
@@ -1006,6 +1154,7 @@ impl PtySession {
 
     fn handle_child_exited(&self, exit_code: u32, signal: Option<u32>) {
         self.is_alive.store(false, Ordering::Release);
+        self.cancel_foreground_watch();
         {
             // Unpause the reader so exit cannot stall in wait_while_paused()
             // (set_paused already rejects new pauses once !is_alive).

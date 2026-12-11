@@ -386,6 +386,76 @@ fn spawn_write_fenced_write_resize_inspect_and_exit_work() {
 }
 
 #[test]
+fn foreground_exit_watch_requires_the_current_process_and_pty_incarnation() {
+    let mut host = HostHarness::start();
+    let spawn = json!({
+        "op": "spawn",
+        "ptyId": 1,
+        "file": "/bin/sh",
+        "args": ["-i"],
+        "env": [["PATH", "/usr/bin:/bin"], ["TERM", "xterm-256color"], ["PS1", "watch> "]],
+        "cols": 80,
+        "rows": 24
+    });
+    let inspect = json!({ "op": "inspect", "ptyId": 1 });
+    let watch =
+        |expected: Value| json!({ "op": "watchForegroundExit", "ptyId": 1, "expected": expected });
+    assert_eq!(host.call(spawn.clone())["ok"], true);
+    host.wait_for_output(1, "watch>", Duration::from_secs(5));
+    let shell = host.call(inspect.clone())["payload"].clone();
+    let shell_identity = &shell["observation"];
+    assert_eq!(shell_identity["root"], shell_identity["process"]);
+    assert_eq!(shell["hasChildren"], false);
+    assert_eq!(
+        host.call(watch(shell_identity.clone()))["payload"]["observed"],
+        false
+    );
+
+    // Split the marker so the echoed command cannot satisfy the readiness check.
+    host.write_pty(1, b"/bin/sh -c 'printf \"\\n%s%s\\n\" CHILD_ READY; read done'\n");
+    host.wait_for_output(1, "CHILD_READY", Duration::from_secs(5));
+    let child = host.call(inspect.clone())["payload"].clone();
+    let identity = child["observation"].clone();
+    assert_eq!(identity["root"], shell_identity["root"]);
+    assert_ne!(identity["root"], identity["process"]);
+    assert_eq!(child["hasChildren"], true);
+    let mut recycled_pid = identity.clone();
+    recycled_pid["process"]["startIdentity"] = json!(1);
+    assert_eq!(host.call(watch(recycled_pid))["payload"]["observed"], false);
+
+    let id = host.send_cmd_async(watch(identity.clone()));
+    host.write_pty(1, b"done\n");
+    let result = host.wait_for_replies(&[id], Duration::from_secs(5));
+    assert_eq!(
+        result[&id]["payload"],
+        json!({ "observed": true, "identity": identity })
+    );
+    assert_eq!(host.call(inspect.clone())["payload"]["alive"], true);
+
+    host.write_pty(1, b"exit\n");
+    assert_eq!(host.wait_for_exit(1, Duration::from_secs(5)), (0, None));
+    host.output.remove(&1);
+    assert_eq!(host.call(spawn)["ok"], true);
+    host.wait_for_output(1, "watch>", Duration::from_secs(5));
+    host.write_pty(1, b"/bin/sh -c 'printf \"\\n%s%s\\n\" NEXT_ READY; read done'\n");
+    host.wait_for_output(1, "NEXT_READY", Duration::from_secs(5));
+    let current = host.call(inspect)["payload"]["observation"].clone();
+    assert_ne!(current["incarnation"], identity["incarnation"]);
+    let mut prior_incarnation = current.clone();
+    prior_incarnation["incarnation"] = identity["incarnation"].clone();
+    assert_eq!(
+        host.call(watch(prior_incarnation))["payload"]["observed"],
+        false
+    );
+    let watch_id = host.send_cmd_async(watch(current));
+    let dispose_id = host.send_cmd_async(json!({ "op": "dispose", "ptyId": 1 }));
+    let replies = host.wait_for_replies(&[watch_id, dispose_id], Duration::from_secs(5));
+    assert_eq!(replies[&dispose_id]["ok"], true);
+    assert_eq!(replies[&watch_id]["payload"]["observed"], false);
+    assert!(host.close_stdin_and_wait().success());
+}
+
+#[test]
 fn multiplexes_ten_concurrent_ptys_and_cleans_up_on_stdin_eof() {
     let mut host = HostHarness::start();
     for id in 1..=10u32 {

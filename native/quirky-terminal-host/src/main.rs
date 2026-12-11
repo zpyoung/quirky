@@ -1,3 +1,4 @@
+mod process_exit_watch;
 mod process_inspect;
 mod pty_session;
 mod server;
@@ -92,6 +93,11 @@ enum CommandOp {
     #[serde(rename_all = "camelCase")]
     Inspect {
         pty_id: u32,
+    },
+    #[serde(rename_all = "camelCase")]
+    WatchForegroundExit {
+        pty_id: u32,
+        expected: pty_session::ForegroundIdentity,
     },
     #[serde(rename_all = "camelCase")]
     Dispose {
@@ -480,6 +486,7 @@ fn dispatch_frame(state: &HostState, epoch: u64, frame: wire::Frame) -> LoopCont
                             "protocol": PROTOCOL_VERSION,
                             "version": env!("CARGO_PKG_VERSION"),
                             "pid": std::process::id(),
+                            "foregroundExitWatch": true,
                         })),
                     );
                 }
@@ -587,6 +594,31 @@ fn dispatch_frame(state: &HostState, epoch: u64, frame: wire::Frame) -> LoopCont
                         })),
                     };
                     state.hub.send_reply(epoch, id, res);
+                }
+                CommandOp::WatchForegroundExit { pty_id, expected } => {
+                    let session = {
+                        let map = state.sessions.lock().unwrap_or_else(|e| e.into_inner());
+                        map.get(&pty_id).cloned()
+                    };
+                    if id.is_some()
+                        && session.is_some_and(|session| {
+                            let hub = Arc::clone(&state.hub);
+                            session.watch_foreground_exit(epoch, expected, move |observed| {
+                                hub.send_reply(
+                                    epoch,
+                                    id,
+                                    Ok(serde_json::json!({ "observed": observed, "identity": expected })),
+                                );
+                            })
+                        })
+                    {
+                        return LoopControl::Continue;
+                    }
+                    state.hub.send_reply(
+                        epoch,
+                        id,
+                        Ok(serde_json::json!({ "observed": false, "identity": expected })),
+                    );
                 }
                 CommandOp::Dispose { pty_id } => {
                     enum DisposeAction {
