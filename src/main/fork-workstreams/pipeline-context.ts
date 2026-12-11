@@ -14,6 +14,7 @@ import type {
   PipelineRun,
   PipelineSignalKind,
   PipelineStage,
+  StageDecisionKind,
   StageRunState,
   StageSessionRole
 } from '../../shared/fork-workstreams/workstream-pipeline-types'
@@ -43,6 +44,12 @@ export type PipelineEffect =
   | { kind: 'reset-timers'; sessionId: string }
   | { kind: 'relaunch-notice'; stageId: string; sessionId: string }
   | { kind: 'forward-worker-answer'; sessionId: string; answer: UserAnswer }
+  | {
+      kind: 'stage-kind-settled'
+      stageId: string
+      decisionKind: StageDecisionKind
+      optionId: string | null
+    }
   | {
       kind: 'signal'
       signalKind: PipelineSignalKind
@@ -136,6 +143,8 @@ export type WorkstreamPipelinesDeps = {
   onTimersReset?: (workstreamId: string, sessionId: string) => void
   onSessionStopped?: (workstreamId: string, sessionId: string) => void
   onPipelineCompleted?: (workstreamId: string) => void
+  /** Whether a non-local owner host runs the task-graph and review stage kinds; absent means yes. */
+  hostSupportsStageKinds?: (hostId: string) => boolean | Promise<boolean>
   now?: () => number
 }
 

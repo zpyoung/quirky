@@ -22,6 +22,7 @@ import {
   hasBindingRecordedRoundResult,
   isLocalHostId
 } from './pipeline-stage-helpers'
+import { isKindStage, markInterruptedGates } from './stage-kind-sessions'
 import type { WorkstreamPipelineDecisionParams } from './workstream-decisions'
 
 export type ReconcilePorts = {
@@ -43,6 +44,7 @@ export type ReconcilePorts = {
   gitRemoveTempWorktree?: (directory: string, tempWorktreePath: string) => Promise<void>
   gitWorktreePrune?: (directory: string) => Promise<void>
   onSessionStopped?: (workstreamId: string, sessionId: string) => void
+  resumeStage?: (workstreamId: string, stageId: string) => void
   now: () => number
 }
 
@@ -303,6 +305,9 @@ export async function reconcilePipelinesOnStart(ports: ReconcilePorts): Promise<
           }
           mutated = true
         }
+        if (currentRun.status === 'running' && markInterruptedGates(state)) {
+          mutated = true
+        }
         const isCurrentStage =
           currentRun.status === 'running' && currentRun.currentStageId === stage.id
         if (!isCurrentStage) {
@@ -341,6 +346,11 @@ export async function reconcilePipelinesOnStart(ports: ReconcilePorts): Promise<
 
     if (state.status === 'passed' || state.status === 'skipped') {
       await ports.advanceAfterStage(workstreamId, stage.id)
+      continue
+    }
+
+    if (isKindStage(stage)) {
+      ports.resumeStage?.(workstreamId, stage.id)
       continue
     }
 

@@ -28,9 +28,10 @@ import {
 } from './pipeline-member-selection'
 import { passAndAdvanceStage } from './pipeline-open-ops'
 import { buildStageDecisionQuestion, type PipelineCaller } from './pipeline-stage-helpers'
+import { resolveStageKindAdvance } from './stage-kind-advance'
 import { workstreamError } from './workstream-escalation-port'
 
-async function fileApprovalAndWait(
+export async function fileApprovalAndWait(
   ctx: PipelineRuntimeContext,
   workstreamId: string,
   pipelineRunId: string,
@@ -403,6 +404,10 @@ export async function requestAdvance(
 
   ctx.inFlightAdvances.add(flightKey)
   try {
+    const kindResult = await resolveStageKindAdvance(ctx, workstream, stage, state)
+    if (kindResult) {
+      return kindResult
+    }
     const missingOutputs = await findMissingOutputs(ctx, workstream, stage, state)
     if (missingOutputs.length > 0) {
       return {

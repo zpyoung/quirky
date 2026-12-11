@@ -1,6 +1,9 @@
 import { dirname } from 'node:path'
 import { LOCAL_EXECUTION_HOST_ID, parseExecutionHostId } from '../../shared/execution-host'
-import { WORKSTREAM_PIPELINES_PEER_GATE_CAPABILITY } from '../../shared/fork-workstreams/pipeline-capability'
+import {
+  WORKSTREAM_PIPELINES_PEER_GATE_CAPABILITY,
+  WORKSTREAM_PIPELINES_STAGE_KINDS_CAPABILITY
+} from '../../shared/fork-workstreams/pipeline-capability'
 import { peerMemberStateSchema } from '../../shared/fork-workstreams/workstream-pipeline-schema'
 import type { PeerMemberState } from '../../shared/fork-workstreams/workstream-pipeline-types'
 import { PIPELINES_CHANGED_CHANNEL } from '../../shared/fork-workstreams/workstreams-bridge-contract'
@@ -218,7 +221,14 @@ export function registerWorkstreamPipelines(args: {
     onSessionStopped: (_workstreamId, sessionId) => {
       monitor.removeSession(sessionId)
     },
-    onPipelineCompleted: (workstreamId) => service.oneOff.archiveWhenFinished(workstreamId)
+    onPipelineCompleted: (workstreamId) => service.oneOff.archiveWhenFinished(workstreamId),
+    hostSupportsStageKinds: async (hostId) => {
+      const host = parseExecutionHostId(hostId)
+      return (
+        host?.kind === 'runtime' &&
+        (await hasPeerCapability(host.environmentId, WORKSTREAM_PIPELINES_STAGE_KINDS_CAPABILITY))
+      )
+    }
   })
 
   monitor = new PipelineMonitor({
@@ -241,6 +251,8 @@ export function registerWorkstreamPipelines(args: {
         { text: '', enter: false, interrupt: true },
         { inputKind: 'driving' }
       ),
+    onScopedWorkerReturned: (workstreamId, stageId, sessionId) =>
+      pipelines.onScopedWorkerReturned(workstreamId, stageId, sessionId),
     oldestUnreadSignalAt: (runId) => startedSupervision.oldestUnreadStageSignalAt(runId),
     isOrchestratorWorking: async (workstream) => {
       const orchId = workstream.orchestrator.agentSessionId

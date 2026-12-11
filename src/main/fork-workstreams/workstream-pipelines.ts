@@ -45,6 +45,27 @@ import {
 } from './pipeline-settlement-ops'
 import type { PipelineCaller } from './pipeline-stage-helpers'
 import { recordVerdict, writeHandoff } from './pipeline-verdict-ops'
+import { vetoRuling } from './lens-round'
+import { submitFixPacketsForStage, type SubmitFixPacketsParams } from './stage-kind-fix-plan'
+import { resumeStageKind } from './stage-kind-open'
+import {
+  amendTaskGraphAndRun,
+  recordLensReportAndRun,
+  recordReworkAndRun,
+  relaunchLensAndRun,
+  submitRulingsAndRun,
+  submitTaskGraphAndRun,
+  taskActionAndRun,
+  type AmendTaskGraphParams,
+  type RecordLensReportParams,
+  type RecordReworkParams,
+  type RelaunchLensParams,
+  type SubmitRulingsParams,
+  type SubmitTaskGraphParams,
+  type TaskActionParams,
+  type VetoRulingParams
+} from './stage-kind-ops'
+import { scheduleTaskGraphPass, settleStageKindWork } from './stage-kind-runtime'
 import type { UserAnswer } from './workstream-decision-records'
 import type { WorkstreamStageHooks } from './workstream-decisions'
 
@@ -83,6 +104,7 @@ export class WorkstreamPipelines {
       gitRemoveTempWorktree: this.deps.gitRemoveTempWorktree,
       gitWorktreePrune: this.deps.gitWorktreePrune,
       onSessionStopped: this.deps.onSessionStopped,
+      resumeStage: (workstreamId, stageId) => resumeStageKind(this.ctx, workstreamId, stageId),
       now: this.ctx.now
     })
   }
@@ -149,6 +171,88 @@ export class WorkstreamPipelines {
     caller: PipelineCaller
   ): Promise<WorkstreamStageSkipRequestResult> {
     return requestSkip(this.ctx, id, params, caller)
+  }
+
+  async submitTaskGraph(
+    id: string | undefined,
+    params: SubmitTaskGraphParams,
+    caller: PipelineCaller
+  ): Promise<Workstream> {
+    return submitTaskGraphAndRun(this.ctx, id, params, caller)
+  }
+
+  async amendTaskGraph(
+    id: string | undefined,
+    params: AmendTaskGraphParams,
+    caller: PipelineCaller
+  ): Promise<Workstream> {
+    return amendTaskGraphAndRun(this.ctx, id, params, caller)
+  }
+
+  async taskAction(
+    id: string | undefined,
+    params: TaskActionParams,
+    caller: PipelineCaller
+  ): Promise<Workstream> {
+    return taskActionAndRun(this.ctx, id, params, caller)
+  }
+
+  async recordRework(
+    id: string | undefined,
+    params: RecordReworkParams,
+    caller: PipelineCaller
+  ): Promise<Workstream> {
+    return recordReworkAndRun(this.ctx, id, params, caller)
+  }
+
+  async recordLensReport(
+    id: string | undefined,
+    params: RecordLensReportParams,
+    caller: PipelineCaller
+  ): Promise<Workstream> {
+    return recordLensReportAndRun(this.ctx, id, params, caller)
+  }
+
+  async relaunchLens(
+    id: string | undefined,
+    params: RelaunchLensParams,
+    caller: PipelineCaller
+  ): Promise<Workstream> {
+    return relaunchLensAndRun(this.ctx, id, params, caller)
+  }
+
+  async submitRulings(
+    id: string | undefined,
+    params: SubmitRulingsParams,
+    caller: PipelineCaller
+  ): Promise<Workstream> {
+    return submitRulingsAndRun(this.ctx, id, params, caller)
+  }
+
+  async submitFixPackets(
+    id: string | undefined,
+    params: SubmitFixPacketsParams,
+    caller: PipelineCaller
+  ): Promise<Workstream> {
+    return submitFixPacketsForStage(this.ctx, id, params, caller)
+  }
+
+  async vetoRuling(
+    id: string,
+    params: VetoRulingParams,
+    caller: PipelineCaller
+  ): Promise<Workstream> {
+    return vetoRuling(this.ctx, id, params, caller)
+  }
+
+  /** A task-graph worker session ended or finished a turn; schedules the pass that audits it. */
+  onScopedWorkerReturned(workstreamId: string, stageId: string, sessionId: string): void {
+    scheduleTaskGraphPass(this.ctx, workstreamId, stageId, [sessionId])
+  }
+
+  /** Resolves once the passes and evaluations the stage kinds started in the background are done. */
+  async settleStageWork(): Promise<void> {
+    return settleStageKindWork(this.ctx)
   }
 
   applySettlementInDraft(
