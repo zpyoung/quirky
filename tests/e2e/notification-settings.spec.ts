@@ -39,33 +39,51 @@ test.describe('Notification settings', () => {
     await waitForSessionReady(quirkyPage)
   })
 
-  test('can be toggled from settings and disables child controls', async ({ quirkyPage }) => {
+  test('Enable Notifications gates sound, focus suppression, and the test button', async ({
+    electronApp,
+    quirkyPage
+  }) => {
+    const hostWindow = await electronApp.browserWindow(quirkyPage)
+    expect(await hostWindow.evaluate((win) => [win.isVisible(), win.isFocused()])).toEqual([
+      false,
+      false
+    ])
     await openNotificationSettings(quirkyPage)
 
     const notificationsSection = quirkyPage.locator('[data-settings-section="notifications"]')
     const enableNotificationsSwitch = notificationsSection.getByRole('switch', {
-      name: 'Enable Notifications'
+      name: 'Enable Notifications',
+      exact: true
     })
     const suppressWhileFocusedSwitch = notificationsSection.getByRole('switch', {
-      name: 'Suppress While Focused'
+      name: 'Suppress While Focused',
+      exact: true
     })
+    const soundSelect = notificationsSection.getByRole('combobox')
     const sendTestButton = notificationsSection.getByRole('button', {
-      name: 'Send Test Notification'
+      name: 'Send Test Notification',
+      exact: true
     })
 
-    await expect(enableNotificationsSwitch).toHaveAttribute('aria-checked', 'true')
+    await expect(enableNotificationsSwitch).toBeChecked()
     await expect(suppressWhileFocusedSwitch).toBeEnabled()
+    await expect(soundSelect).toBeVisible()
+    await expect(soundSelect).toBeEnabled()
+    await expect(sendTestButton).toBeVisible()
     await expect(sendTestButton).toBeEnabled()
 
     const wasSuppressed = (await getSettings(quirkyPage)).notifications.suppressWhenFocused
+    await expect(suppressWhileFocusedSwitch).toBeChecked({ checked: wasSuppressed })
     await suppressWhileFocusedSwitch.click()
+    await expect(suppressWhileFocusedSwitch).toBeChecked({ checked: !wasSuppressed })
     await expect
-      .poll(() => getSettings(quirkyPage).then((s) => s.notifications.suppressWhenFocused))
+      .poll(async () => (await getSettings(quirkyPage)).notifications.suppressWhenFocused)
       .toBe(!wasSuppressed)
 
     await enableNotificationsSwitch.click()
-    await expect(enableNotificationsSwitch).toHaveAttribute('aria-checked', 'false')
+    await expect(enableNotificationsSwitch).not.toBeChecked()
     await expect(suppressWhileFocusedSwitch).toBeDisabled()
+    await expect(soundSelect).toBeDisabled()
     await expect(sendTestButton).toBeDisabled()
     await expect
       .poll(async () => (await getSettings(quirkyPage)).notifications.enabled, {
@@ -75,9 +93,23 @@ test.describe('Notification settings', () => {
       .toBe(false)
 
     await enableNotificationsSwitch.click()
+    await expect(enableNotificationsSwitch).toBeChecked()
     await expect(suppressWhileFocusedSwitch).toBeEnabled()
+    await expect(suppressWhileFocusedSwitch).toBeChecked({ checked: !wasSuppressed })
+    await expect(soundSelect).toBeEnabled()
     await expect(sendTestButton).toBeEnabled()
-    await expect.poll(() => getSettings(quirkyPage).then((s) => s.notifications.enabled)).toBe(true)
+    await suppressWhileFocusedSwitch.click()
+    await expect(suppressWhileFocusedSwitch).toBeChecked({ checked: wasSuppressed })
+    await expect
+      .poll(async () => {
+        const { enabled, suppressWhenFocused } = (await getSettings(quirkyPage)).notifications
+        return { enabled, suppressWhenFocused }
+      })
+      .toEqual({ enabled: true, suppressWhenFocused: wasSuppressed })
+    expect(await hostWindow.evaluate((win) => [win.isVisible(), win.isFocused()])).toEqual([
+      false,
+      false
+    ])
   })
 })
 

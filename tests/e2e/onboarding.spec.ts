@@ -55,7 +55,7 @@ function onboardingFooterButton(page: Page, name: RegExp) {
 }
 
 function onboardingNotificationSoundSelect(page: Page) {
-  return page.getByRole('combobox').first()
+  return page.locator('[data-onboarding-overlay]').getByRole('combobox')
 }
 
 async function expectOnboardingNotificationSoundMenuClosed(page: Page): Promise<void> {
@@ -268,7 +268,10 @@ test.describe('Onboarding flow', () => {
       .toBe(true)
 
     // --- Step 3: notifications ---
-    await expectOnboardingNotificationSound(quirkyPage, /System Default/i)
+    await expect(
+      quirkyPage.getByRole('heading', { name: 'Choose a sound', exact: true })
+    ).toBeVisible()
+    await expectOnboardingNotificationSound(quirkyPage, /^System Default$/)
     await expect(quirkyPage.getByRole('button', { name: /Send Test Notification/i })).toBeVisible()
     await expectOnboardingCustomSoundOption(quirkyPage)
 
@@ -550,7 +553,15 @@ test.describe('Onboarding flow', () => {
     expect((await getOnboardingState(quirkyPage)).closedAt).not.toBeNull()
   })
 
-  test('notification sound choice persists on Continue', async ({ quirkyPage }) => {
+  test('Silent notification sound persists through Add Project handoff', async ({
+    electronApp,
+    quirkyPage
+  }) => {
+    const hostWindow = await electronApp.browserWindow(quirkyPage)
+    expect(await hostWindow.evaluate((win) => [win.isVisible(), win.isFocused()])).toEqual([
+      false,
+      false
+    ])
     await expect(quirkyPage.getByRole('heading', { name: /Pick your default agent/i })).toBeVisible(
       {
         timeout: 15_000
@@ -560,14 +571,19 @@ test.describe('Onboarding flow', () => {
     await expect(quirkyPage.getByRole('heading', { name: /Make it feel like home/i })).toBeVisible()
     await continueFromThemeToNotifications(quirkyPage)
 
-    await chooseOnboardingNotificationSound(quirkyPage, /^Ding$/i)
+    await expectOnboardingNotificationSound(quirkyPage, /^System Default$/)
+    await chooseOnboardingNotificationSound(quirkyPage, /^Silent$/)
 
     await continueFromPostNotificationsToRepo(quirkyPage)
     await expect
       .poll(async () => (await getSettings(quirkyPage)).notifications.customSoundId, {
         timeout: 5_000
       })
-      .toBe('ding')
+      .toBe('none')
+    expect(await hostWindow.evaluate((win) => [win.isVisible(), win.isFocused()])).toEqual([
+      false,
+      false
+    ])
   })
 
   test('typing in the clone-url input does not hijack Enter as a global shortcut', async ({
