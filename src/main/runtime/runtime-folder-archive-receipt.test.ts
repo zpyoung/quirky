@@ -148,7 +148,8 @@ describe('reviewed folder archive receipt', () => {
       hostId: 'local',
       persistence: createInboxStoreHoldPersistence(createAvatarStores(db).inbox),
       deliver: async () => false,
-      hasReceipt: () => false
+      hasReceipt: () => false,
+      setTimer: () => () => {}
     })
     setAvatarHold(hold)
     try {
@@ -172,22 +173,29 @@ describe('reviewed folder archive receipt', () => {
         throw new Error('scratch folder did not qualify')
       }
       const receipt = clear.result.receipt
-      const commit = () =>
+      const commit = (expectedReceipt = receipt, registeredAt = 2) =>
         dispatch('workspaceCleanup.commitSidebarRemoval', {
           workspaceId,
-          receipt,
+          receipt: expectedReceipt,
           approvedFolderArchiveHash: approvedHash,
-          folderArchiveTarget: { folderPath: path, registeredAt: 2, projectGroupId: f.group.id }
+          folderArchiveTarget: { folderPath: path, registeredAt, projectGroupId: f.group.id }
         })
-      hold.offer({
-        kind: 'ask',
-        source: { kind: 'ask', id: 'ask_sidebar', worktreeId: workspaceId },
-        originalText: 'private fixture goal',
-        floor: null,
-        blocked: false,
-        informational: false,
-        holdKey: 'ask:local:ask_sidebar'
-      })
+      hold.setPresence({ avatarHostId: 'scratch-avatar', expiresAt: Date.now() + 60_000 })
+      expect(
+        hold.offer({
+          kind: 'ask',
+          source: { kind: 'ask', id: 'ask_sidebar', worktreeId: workspaceId },
+          originalText: 'private fixture goal',
+          floor: null,
+          blocked: false,
+          informational: false,
+          holdKey: 'ask:local:ask_sidebar',
+          directNotice: {
+            channel: 'delivery-service',
+            request: { source: 'pending-ask', title: 'Scratch ask', body: 'Private' }
+          }
+        })
+      ).toBe('held')
       expect(await review()).toMatchObject({ ok: true, result: { status: 'held' } })
       for (const delegated of [false, true]) {
         const mobile = await review({
@@ -216,8 +224,26 @@ describe('reviewed folder archive receipt', () => {
       expect(execute).not.toHaveBeenCalled()
       expect(f.current()).toMatchObject({ folderPath: path, createdAt: 3 })
       expect(await readFile(join(path, 'scratch.txt'), 'utf8')).toBe('kept')
+
+      const refreshed = await review()
+      if (
+        !refreshed.ok ||
+        typeof refreshed.result !== 'object' ||
+        !refreshed.result ||
+        !('receipt' in refreshed.result)
+      ) {
+        throw new Error('settled folder did not qualify')
+      }
+      expect(await commit(refreshed.result.receipt, 3)).toMatchObject({
+        ok: true,
+        result: { deleted: true, archiveHookRan: true }
+      })
+      expect(f.current()).toBeUndefined()
+      expect(execute).toHaveBeenCalledOnce()
+      expect(await readFile(join(path, 'scratch.txt'), 'utf8')).toBe('kept')
     } finally {
       setAvatarHold(null)
+      hold.dispose()
       db.close()
       await rm(path, { recursive: true, force: true })
     }

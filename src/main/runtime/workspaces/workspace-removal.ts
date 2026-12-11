@@ -53,6 +53,7 @@ import { workspaceCleanupReviewCurrent } from '../../workspace-cleanup-removal-r
 import { previewSidebarRemoval, sidebarRemovalCurrent } from '../../sidebar-removal-review'
 import { parseWorkspaceKey } from '../../../shared/workspace-scope'
 import type { SidebarRemovalReview } from '../../../shared/rpc-contract/sidebar-removal-review'
+import type { ResolvedWorktree } from '../runtime-worktree-path-identity'
 
 export abstract class QuirkyRuntimeWithRemoveManagedWorktree extends QuirkyRuntimeWithCreateManagedRemoteWorktree {
   abstract removeWorktreeMetadataAndHistory(
@@ -60,6 +61,10 @@ export abstract class QuirkyRuntimeWithRemoveManagedWorktree extends QuirkyRunti
     worktreeId: string,
     hostId?: ExecutionHostId
   ): void
+  protected abstract resolveExplicitWorktreeIdScoped(
+    worktreeId: string,
+    requiredHostId?: ExecutionHostId
+  ): Promise<ResolvedWorktree | null>
   protected abstract resolveWorktreeRemovalTarget(
     worktreeSelector: string,
     requiredHostId?: ExecutionHostId
@@ -86,8 +91,11 @@ export abstract class QuirkyRuntimeWithRemoveManagedWorktree extends QuirkyRunti
       return { status: 'unavailable' }
     }
     if (parseWorkspaceKey(workspaceId)?.type !== 'folder') {
-      const row = await this.showManagedWorktree(`id:${workspaceId}`).catch(() => null)
-      if (row?.id !== workspaceId || row.hostId !== LOCAL_EXECUTION_HOST_ID || row.isMainWorktree) {
+      const row = await this.resolveExplicitWorktreeIdScoped(
+        workspaceId,
+        LOCAL_EXECUTION_HOST_ID
+      ).catch(() => null)
+      if (row?.id !== workspaceId || row.isMainWorktree) {
         return { status: 'unavailable' }
       }
     }

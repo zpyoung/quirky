@@ -270,6 +270,51 @@ jobs:
           src/renderer/src/components/sidebar/DeleteNestedWorktreesDialog.tsx
           src/renderer/src/components/sidebar/run-worktree-delete-with-toast.ts
 
+  workspace-sidebar-removal-ui:
+    if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'workspace-sidebar-removal-holds'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      QUIRKY_BACKGROUND_LAUNCH: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install hidden Electron test tools
+        run: |
+          sudo apt-get update -o Acquire::Retries=3
+          sudo apt-get install -y -o Acquire::Retries=3 ripgrep xvfb openbox x11-utils
+      - uses: ./.github/actions/install-node-dependencies
+        id: deps
+        with:
+          native-runtime: node
+          cache-electron-package: 'true'
+          persist-native-cache: 'false'
+      - name: Build the exact Electron renderer and CLI
+        env:
+          VITE_EXPOSE_STORE: 'true'
+          QUIRKY_CI_MAIN_SOURCEMAPS: '0'
+        run: |
+          pnpm run build:electron-vite:parallel --mode e2e
+          pnpm run build:cli
+      - uses: ./.github/actions/prepare-native-runtime
+        with:
+          native-runtime: electron
+          node-version: ${{ steps.deps.outputs.node-version }}
+      - name: Verify sidebar Delete and Force Delete in hidden Electron
+        run: >-
+          xvfb-run --auto-servernum bash .github/scripts/e2e-with-window-manager.sh
+          env SKIP_BUILD=1 QUIRKY_E2E_FORWARD_APP_LOGS=1
+          pnpm run test:e2e tests/e2e/worktree-delete-owner-hold.spec.ts
+          tests/e2e/worktree-delete-dialog-layout.spec.ts --workers=1
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: workspace-sidebar-removal-screenshots
+          path: test-results/**/sidebar-removal-*.png
+          if-no-files-found: ignore
+          retention-days: 7
+
   workspace-volume-identity:
     if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'workspace-volume-identity'
     runs-on: macos-15

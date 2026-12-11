@@ -1,5 +1,4 @@
 import { applyRemoteViewerLaunchEnv } from '../remote-viewer-launch-env'
-import type { ResolvedWorktree } from '../runtime-worktree-path-identity'
 import { QuirkyRuntimeWithRemoveManagedWorktree } from './workspace-removal'
 import type {
   RemoveManagedWorktreeOptions,
@@ -48,10 +47,6 @@ import {
 import { removeWorktreeMetaRow } from '../../persistence/host-qualified-worktree-meta'
 
 export abstract class QuirkyRuntimeWithResolveWorktreeRemovalTarget extends QuirkyRuntimeWithRemoveManagedWorktree {
-  protected abstract resolveExplicitWorktreeIdScoped(
-    worktreeId: string,
-    requiredHostId?: ExecutionHostId
-  ): Promise<ResolvedWorktree | null>
   protected abstract cancelScheduledMobileSessionTabsChanged(worktreeId: string): void
   protected abstract notifyMobileSessionTabsRemoved(worktreeId: string): void
 

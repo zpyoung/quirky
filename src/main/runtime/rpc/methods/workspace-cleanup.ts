@@ -11,6 +11,7 @@ import { defineMethod, InvalidArgumentError } from '../core'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host'
 import { splitWorktreeId } from '../../../../shared/worktree/id'
 import { getLocalWorktreeCatalogVersion } from '../../../local-worktree-scan-generation'
+import { FOLDER_ARCHIVE_REVIEW_CHANGED } from '../../../../shared/rpc-contract/folder-archive-review'
 import { getExplicitWorktreeIdSelector } from '../../runtime-worktree-selection'
 import { resolvePairedCallerHostId } from './paired-caller-host-id'
 import { parseWorkspaceKey } from '../../../../shared/workspace-scope'
@@ -39,6 +40,9 @@ export const WORKSPACE_CLEANUP_METHODS = [
     handler: async ({ workspaceId, receipt, ...options }, { runtime, clientKind }) => {
       if (clientKind === 'mobile') {
         throw new InvalidArgumentError('Review this workspace from the desktop sidebar.')
+      }
+      if (Boolean(options.approvedFolderArchiveHash) !== Boolean(options.folderArchiveTarget)) {
+        throw new InvalidArgumentError(FOLDER_ARCHIVE_REVIEW_CHANGED)
       }
       const scope = parseWorkspaceKey(workspaceId)
       if (scope?.type === 'folder') {
