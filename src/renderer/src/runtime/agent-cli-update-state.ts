@@ -83,6 +83,23 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener)
 }
 
+export function watchAgentCliUpdateFailure(
+  key: string,
+  agent: AgentCliUpdateAgent,
+  failure: RunFailure,
+  onRetired: () => void
+): () => void {
+  const checkFailure = () => {
+    if (hosts.get(key)?.failures[agent] !== failure) {
+      stop()
+      onRetired()
+    }
+  }
+  const stop = subscribe(checkFailure)
+  checkFailure()
+  return stop
+}
+
 export function useAgentCliUpdateGroups(): readonly AgentCliUpdateGroup[] {
   return useSyncExternalStore(subscribe, () => groups)
 }
@@ -156,7 +173,7 @@ function readHost(entry: HostState, force = false): Promise<void> | undefined {
       entry.hostUpdating = updating
       entry.failures = Object.fromEntries(
         Object.entries(entry.failures).filter(([agent]) =>
-          entry.updates.some((row) => row.agent === agent)
+          entry.updates.some((row) => row.agent === agent && row.action.kind === 'update')
         )
       )
       entry.checkedAt = Date.now()
@@ -228,10 +245,17 @@ export function refreshAgentCliUpdateGroups(force = false): void {
 
 export async function updateAgentCliOnHost(
   key: string,
-  agent: AgentCliUpdateAgent
+  agent: AgentCliUpdateAgent,
+  expectedFailure: RunFailure | undefined
 ): Promise<AgentCliUpdateRunResult | null> {
   const entry = hosts.get(key)
-  if (!entry?.host.online || entry.running || entry.hostUpdating) {
+  if (
+    !entry?.host.online ||
+    entry.running ||
+    entry.hostUpdating ||
+    entry.failures[agent] !== expectedFailure ||
+    !entry.updates.some((row) => row.agent === agent && row.action.kind === 'update')
+  ) {
     return null
   }
   const { route, runtimeId } = entry.host

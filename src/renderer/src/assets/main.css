@@ -693,6 +693,7 @@ body[data-modal-overlay-open]
 
 /* Sonner's 24px buttons with untokened fills don't match the app; mirror Button size="sm" default/secondary. */
 [data-sonner-toaster] [data-sonner-toast][data-styled='true'] [data-button] {
+  -webkit-app-region: no-drag;
   height: 2rem;
   padding: 0 0.75rem;
   border-radius: calc(var(--radius) - 2px);
@@ -740,6 +741,7 @@ body[data-modal-overlay-open]
 }
 
 [data-sonner-toaster] [data-sonner-toast][data-styled='true'] [data-close-button] {
+  -webkit-app-region: no-drag;
   /* Why: Sonner's dark-theme defaults can resolve the close icon and button
      background to the same color; keep the X readable on both Quirky themes. */
   left: unset;

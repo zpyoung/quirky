@@ -8,6 +8,7 @@ import {
   refreshAgentCliUpdateGroups,
   updateAgentCliOnHost,
   useAgentCliUpdateGroups,
+  watchAgentCliUpdateFailure,
   type AgentCliUpdateGroup
 } from '@/runtime/agent-cli-update-state'
 import type { AgentCliUpdate, AgentCliUpdateRunResult } from '../../../../shared/agent-cli-update'
@@ -37,16 +38,16 @@ function failureLabel(reason: Extract<AgentCliUpdateRunResult, { ok: false }>['r
 async function runUpdate(
   group: AgentCliUpdateGroup,
   row: AgentCliUpdate,
+  expectedFailure: AgentCliUpdateGroup['failures'][AgentCliUpdate['agent']],
   onUpdated?: () => void
 ): Promise<void> {
-  const result = await updateAgentCliOnHost(group.key, row.agent)
+  const result = await updateAgentCliOnHost(group.key, row.agent, expectedFailure)
   if (!result) {
     return
   }
   const agent = TUI_AGENT_DISPLAY_NAMES[row.agent]
   const host = group.name ?? translate('agentCliUpdate.thisComputer', 'This computer')
   if (result.ok) {
-    toast.dismiss(`agent-cli-update:${group.key}:${row.agent}`)
     toast.success(
       result.verification === 'version_changed'
         ? translate('agentCliUpdate.updatedVersion', '{{agent}} updated on {{host}}', {
@@ -61,28 +62,46 @@ async function runUpdate(
     onUpdated?.()
     return
   }
-  toast.error(
-    translate('agentCliUpdate.failedOnHost', '{{agent}} update did not finish on {{host}}', {
+  const title = translate(
+    'agentCliUpdate.failedOnHost',
+    '{{agent}} update did not finish on {{host}}',
+    {
       agent,
       host
-    }),
-    {
-      id: `agent-cli-update:${group.key}:${row.agent}`,
-      // Keep Retry clear of the status-bar popover in the lower corner.
-      position: 'top-right',
-      description: failureLabel(result.reason),
-      ...(result.reason !== 'not_available'
-        ? {
-            duration: Infinity,
-            closeButton: true,
-            action: {
-              label: translate('agentCliUpdate.retry', 'Retry'),
-              onClick: () => void runUpdate(group, row, onUpdated)
-            }
-          }
-        : {})
     }
   )
+  const description = failureLabel(result.reason)
+  if (result.reason === 'not_available') {
+    toast.error(title, { position: 'top-right', description })
+    return
+  }
+
+  let retired = false
+  const id = toast.error(title, {
+    // Keep Retry clear of the status-bar popover in the lower corner.
+    position: 'top-right',
+    description,
+    duration: Infinity,
+    closeButton: true,
+    onDismiss: () => {
+      retired = true
+      unwatch()
+    },
+    action: {
+      label: translate('agentCliUpdate.retry', 'Retry'),
+      onClick: (event) => {
+        // An offline or busy host can refuse the attempt without resolving this failure.
+        event.preventDefault()
+        if (!retired) {
+          void runUpdate(group, row, result, onUpdated)
+        }
+      }
+    }
+  })
+  const unwatch = watchAgentCliUpdateFailure(group.key, row.agent, result, () => {
+    retired = true
+    toast.dismiss(id)
+  })
 }
 
 export function AgentCliUpdateRow({
@@ -112,7 +131,7 @@ export function AgentCliUpdateRow({
             size="xs"
             className="w-20"
             disabled={!group.online || group.updating !== null}
-            onClick={() => void runUpdate(group, row, onUpdated)}
+            onClick={() => void runUpdate(group, row, failure, onUpdated)}
           >
             {updating
               ? translate('agentCliUpdate.running', 'Updating…')
