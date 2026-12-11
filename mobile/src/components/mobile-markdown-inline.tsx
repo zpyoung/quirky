@@ -12,6 +12,11 @@ import {
 import { routeMarkdownHref } from './markdown-href-routing'
 import { styles, type MarkdownTone } from './mobile-markdown-styles'
 import { MarkdownText } from './mobile-markdown-text'
+import { MobileMarkdownChip } from './MobileMarkdownChip'
+import {
+  scanNativeChatChips,
+  type NativeChatChipTarget
+} from '../../../src/shared/native-chat-chip-scan'
 import { plainText } from './mobile-markdown-tree'
 import {
   findClaimMarkers,
@@ -39,6 +44,16 @@ export function withoutPendingClaimMarkerTail(text: string): string {
   return text.replace(/\[\[[a-z]*(?::[A-Za-z0-9_-]*\]?)?$/, '')
 }
 
+/**
+ * Issue, pull request and commit chips for one message. A mention draws as a chip only once
+ * `isResolved` says it exists and can open here; until then, and when it never resolves, it is text.
+ * Paths stay with `onOpenFile`.
+ */
+export type MobileMarkdownChips = {
+  isResolved(target: NativeChatChipTarget): boolean
+  open(target: NativeChatChipTarget): void
+}
+
 export type MarkdownInlineContext = {
   /** When provided, detected file paths and file-target hrefs render as tappable and invoke
    *  this with the path text; without it, paths render as plain text. */
@@ -47,6 +62,7 @@ export type MarkdownInlineContext = {
   textScale: number
   /** Set where prose may cite claims: `[[checked:<id>]]` and `[[relayed:<id>]]` draw through it. */
   renderClaim?: MobileMarkdownClaimRender
+  chips?: MobileMarkdownChips
 }
 
 type SpanStyle = TextProps['style']
@@ -66,8 +82,50 @@ export function openMarkdownHref(href: string, onOpenFile?: (pathText: string) =
   }
 }
 
-// A plain text run, with tappable file paths split out when onOpenFile is provided.
+// A plain text run, with resolved issue, pull request and commit chips split out first.
 function renderTextRun(
+  text: string,
+  key: string,
+  ctx: MarkdownInlineContext,
+  outer: SpanStyle
+): ReactNode {
+  const chips = ctx.chips
+  // every kind is scanned so a path that contains an issue key stays one path
+  const spans = chips
+    ? scanNativeChatChips(text).filter(
+        (span) => span.target.kind !== 'path' && chips.isResolved(span.target)
+      )
+    : []
+  if (!chips || spans.length === 0) {
+    return renderPathRun(text, key, ctx, outer)
+  }
+  const parts: ReactNode[] = []
+  let cursor = 0
+  for (const [index, span] of spans.entries()) {
+    if (span.start > cursor) {
+      parts.push(renderPathRun(text.slice(cursor, span.start), `${key}:r${index}`, ctx, outer))
+    }
+    parts.push(
+      <MobileMarkdownChip
+        key={`${key}:k${index}`}
+        text={span.text}
+        target={span.target}
+        tone={ctx.tone}
+        textScale={ctx.textScale}
+        outer={outer}
+        onOpen={(target) => chips.open(target)}
+      />
+    )
+    cursor = span.end
+  }
+  if (cursor < text.length) {
+    parts.push(renderPathRun(text.slice(cursor), `${key}:r${spans.length}`, ctx, outer))
+  }
+  return parts.map((part, index) => <Fragment key={`${key}:s${index}`}>{part}</Fragment>)
+}
+
+// A plain text run, with tappable file paths split out when onOpenFile is provided.
+function renderPathRun(
   text: string,
   key: string,
   { onOpenFile, tone }: MarkdownInlineContext,

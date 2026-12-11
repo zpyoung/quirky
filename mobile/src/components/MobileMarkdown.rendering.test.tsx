@@ -236,3 +236,30 @@ it('renders document images through the image renderer, including reference synt
   expect(renderImage).toHaveBeenCalledWith('assets/diagram.png', 'Architecture')
   expect(renderImage).toHaveBeenCalledWith('assets/other.png', 'Reference')
 })
+
+it('draws resolved issue, pull request and commit mentions as chips and leaves the rest as text', () => {
+  const open = vi.fn()
+  const chips = {
+    isResolved: (target: { kind: string; key?: string }) =>
+      target.kind !== 'issue' || target.key === 'QRK-38',
+    open
+  }
+  act(() => {
+    renderer = create(
+      createElement(MobileMarkdown, {
+        content: 'Fixed QRK-38 and QRK-39 in PR #770 at 411a6511d1, not #771. Code `QRK-40`.',
+        chips
+      })
+    )
+  })
+  const tree = renderer!
+  expect(texts(tree)).toEqual([
+    'Fixed QRK-38 and QRK-39 in PR #770 at 411a6511d1, not #771. Code QRK-40.'
+  ])
+  const pressable = tree.root
+    .findAll((node) => isText(node) && typeof node.props.onPress === 'function')
+    .map(flatten)
+  expect(pressable).toEqual(['QRK-38', 'PR #770', '411a6511d1'])
+  press(tree, 'PR #770')
+  expect(open).toHaveBeenCalledWith({ kind: 'pr', number: 770 })
+})

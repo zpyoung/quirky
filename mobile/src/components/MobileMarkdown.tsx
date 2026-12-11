@@ -8,7 +8,7 @@ import { MarkdownText } from './mobile-markdown-text'
 import { MarkdownTextContext, type MarkdownTextSetup } from './mobile-markdown-text-setup'
 import { useMobileMarkdownTree } from './use-mobile-markdown-tree'
 import type { NativeChatVisualDirective } from '../../../src/shared/native-chat-visual-directive'
-import type { MobileMarkdownClaimRender } from './mobile-markdown-inline'
+import type { MobileMarkdownChips, MobileMarkdownClaimRender } from './mobile-markdown-inline'
 
 type Props = {
   content?: string
@@ -32,6 +32,9 @@ type Props = {
   /** The avatar's prose only: draws claim markers. Without it, a marker is ordinary text. Must be
    *  referentially stable (this component is memoized). */
   renderClaim?: MobileMarkdownClaimRender
+  /** Native-chat prose only: issue, pull request and commit mentions that resolved draw as chips.
+   *  Without it they are ordinary text. Must be referentially stable (this component is memoized). */
+  chips?: MobileMarkdownChips
   /** The text is still being appended to: markup its end leaves open is closed, as on desktop,
    *  and a diagram stays code until the text stops. */
   growing?: boolean
@@ -48,6 +51,7 @@ function MobileMarkdownContent({
   renderVisual,
   renderImage,
   renderClaim,
+  chips,
   growing = false,
   tone: toneName = 'default'
 }: Props) {
@@ -80,6 +84,7 @@ function MobileMarkdownContent({
     renderVisual,
     renderImage,
     ...(renderClaim ? { renderClaim } : {}),
+    ...(chips ? { chips } : {}),
     mermaidOccurrences: new Map()
   }
   // Native-chat range selection is set on each block; nested inline spans inherit it.
