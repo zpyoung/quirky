@@ -350,7 +350,9 @@ test('renders Avatar refresh and clear with the right history, recap, and narrow
       `[data-structured-agent-session-overlay-tab-id="${tabId}"] [data-chat-view]`
     )
     await send(page, regularId, ORDINARY_MESSAGE)
-    await expect(regular.getByText(ORDINARY_MESSAGE, { exact: true })).toBeVisible()
+    await expect(
+      regular.locator('[data-chat-row="user"]').getByText(ORDINARY_MESSAGE, { exact: true })
+    ).toBeVisible()
     await expect(regular.getByText(/^Turn 1 · /)).toBeVisible()
     const footer = regular.locator('[data-chat-row="turn-footer"]')
     await expect(footer).toContainText('Worked for')
