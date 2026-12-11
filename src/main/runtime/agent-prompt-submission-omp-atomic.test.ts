@@ -217,12 +217,13 @@ describe('OMP agent prompt submission', () => {
       }
     }
     const pastePayload = `${AGENT_PROMPT_BRACKETED_PASTE_START}bundled${AGENT_PROMPT_BRACKETED_PASTE_END}`
+    const acceptedWrites = [`${pastePayload}\r`]
 
     await expect(
       runtime.writeTerminalAgentPrompt('handle', PTY_ID, 1, pastePayload, { inputKind: 'driving' })
     ).resolves.toEqual({ submits: 1 })
 
-    expect(writes).toEqual([pastePayload + AGENT_PROMPT_SUBMIT])
+    expect(writes).toEqual(acceptedWrites)
     expect(Buffer.from(writes[0]!).at(-1)).toBe(0x0d)
 
     const guard = Promise.withResolvers<void>()
@@ -236,7 +237,7 @@ describe('OMP agent prompt submission', () => {
     guard.resolve()
     await refusal
 
-    expect(writes).toEqual([pastePayload + '\r'])
+    expect(writes).toEqual(acceptedWrites)
   })
 
   it('atomically accepts a large paste and observes a turn started during that write', async () => {
