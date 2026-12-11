@@ -327,10 +327,10 @@
         "resumeAll": "Reprendre tous les bots",
         "resumeItem": "Reprendre avec de nouvelles limites",
         "reviews": {
-          "changed": "Le dépôt a changé. Sélectionnez-le à nouveau.",
-          "description": "Suivez les demandes de revue que vous avez ouvertes dans un dépôt local. Ces conversations ne peuvent ni exécuter d’outils ni modifier quoi que ce soit sur GitHub ou GitLab.",
+          "changed": "Choisissez un dépôt pour autoriser à nouveau les revues.",
+          "description": "Choisissez un dépôt pour suivre les revues créées par le compte connecté sur l’hôte du bot. Pour changer de compte, désactivez les revues, puis choisissez à nouveau le dépôt. Ces conversations ne peuvent ni exécuter d’outils ni modifier quoi que ce soit sur GitHub ou GitLab.",
           "off": "Désactivé",
-          "saveFailed": "Impossible d’enregistrer le dépôt de revue. Réessayez.",
+          "saveFailed": "Impossible de vérifier le dépôt de revue et le compte connecté.",
           "title": "Revues de code"
         },
         "schedule": "Planification",

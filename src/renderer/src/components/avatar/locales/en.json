@@ -350,10 +350,10 @@
         "resumeAll": "Resume all bots",
         "resumeItem": "Resume with fresh limits",
         "reviews": {
-          "changed": "Repository changed. Choose it again.",
-          "description": "Follow reviews you authored in one local repository. Review chats cannot run tools or change anything on GitHub or GitLab.",
+          "changed": "Choose a repository to authorize reviews again.",
+          "description": "Choose a repository to follow reviews authored by the account signed in on the bot’s host. To switch accounts, turn reviews off and choose the repository again. Review chats cannot run tools or change anything on GitHub or GitLab.",
           "off": "Off",
-          "saveFailed": "Could not save the review repository. Try again.",
+          "saveFailed": "Could not verify the review repository and signed-in account.",
           "title": "Hosted reviews"
         },
         "schedule": "Schedule",

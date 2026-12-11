@@ -327,10 +327,10 @@
         "resumeAll": "Reanudar todos los bots",
         "resumeItem": "Reanudar con límites nuevos",
         "reviews": {
-          "changed": "El repositorio cambió. Vuelve a elegirlo.",
-          "description": "Sigue las revisiones que abriste en un repositorio local. Estos chats no pueden usar herramientas ni cambiar nada en GitHub o GitLab.",
+          "changed": "Elige un repositorio para volver a autorizar las revisiones.",
+          "description": "Elige un repositorio para seguir las revisiones creadas por la cuenta que tiene iniciada la sesión en el equipo del bot. Para cambiar de cuenta, desactiva las revisiones y vuelve a elegir el repositorio. Estos chats no pueden usar herramientas ni cambiar nada en GitHub o GitLab.",
           "off": "Desactivado",
-          "saveFailed": "No se pudo guardar el repositorio de revisiones. Vuelve a intentarlo.",
+          "saveFailed": "No se pudo verificar el repositorio de revisiones y la cuenta conectada.",
           "title": "Revisiones de código"
         },
         "schedule": "Programación",
