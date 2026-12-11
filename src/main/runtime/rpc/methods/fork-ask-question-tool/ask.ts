@@ -1,6 +1,7 @@
 import { defineMethod, defineStreamingMethod, type RpcContext } from '../../core'
 import { hasUserTransportProvenance } from '../../user-transport-provenance'
 import { isTerminalAskStatus } from '../../../../../shared/fork-ask-question-tool/ask-answer-envelope'
+import { nativeChatAskPaneKey } from '../../../../../shared/fork-ask-question-tool/native-chat-ask-pane'
 import {
   ASK_DEFAULT_CHUNK_MS,
   ASK_MAX_CHUNK_MS,
@@ -149,11 +150,21 @@ export const ASK_METHODS = [
         )
       }
 
-      // a native chat has no pane to dock to, so its ask joins the global stack like the brain's
-      if (orchestrationCaller && roster.hasGlobalAskSurface()) {
+      // Only the resolved caller can name a native chat; untrusted pane parameters cannot.
+      const chatSessionId =
+        attribution.paneKey === null && orchestrationCaller?.terminalHandle === null
+          ? orchestrationCaller.sessionId
+          : null
+      if (
+        orchestrationCaller &&
+        roster.hasGlobalAskSurface({ nativeChat: chatSessionId !== null })
+      ) {
         return registry.register(
           validation.spec,
-          { paneKey: null, worktreeId: orchestrationCaller.workspaceId },
+          {
+            paneKey: chatSessionId === null ? null : nativeChatAskPaneKey(chatSessionId),
+            worktreeId: orchestrationCaller.workspaceId
+          },
           { requestId: params.requestId, timeoutMs: params.timeoutMs }
         )
       }
@@ -336,6 +347,9 @@ export const ASK_METHODS = [
         let liveMode = false
         const buffered: AskRegistryEvent[] = []
         const relay = (event: AskRegistryEvent): void => {
+          if (params.paneKey !== undefined && event.paneKey !== params.paneKey) {
+            return
+          }
           if (liveMode) {
             emit({ type: 'event', event })
           } else {
@@ -350,7 +364,7 @@ export const ASK_METHODS = [
         // buffered-event filter below (seq > catchupThroughSeq) prevents.
         let catchupThroughSeq: number
         if (needsSnapshot) {
-          const { asks, maxSeq } = buildPendingSnapshot(db, epoch)
+          const { asks, maxSeq } = buildPendingSnapshot(db, epoch, params.paneKey)
           for (const event of asks) {
             emit({ type: 'snapshot', event })
           }
@@ -360,7 +374,9 @@ export const ASK_METHODS = [
           const sinceSeq = params.sinceSeq as number
           const missed = db.listSinceSeq(sinceSeq)
           for (const row of missed) {
-            emit({ type: 'event', event: registryEventFromRow(row, epoch) })
+            if (params.paneKey === undefined || row.pane_key === params.paneKey) {
+              emit({ type: 'event', event: registryEventFromRow(row, epoch) })
+            }
           }
           catchupThroughSeq = missed.at(-1)?.seq ?? sinceSeq
         }

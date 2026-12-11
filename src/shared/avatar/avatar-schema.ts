@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { floorReviewDetailsSchema } from '../needs-you/needs-you-floor-details'
 import { BotGmailMailboxSchema } from '../bots/bot-gmail-config'
 import { needsYouResolutionSchema } from '../needs-you/needs-you-schema'
 import { openEnum, salvagingArray } from '../zod-salvage'
@@ -224,7 +225,8 @@ const inboxItemInputShape = {
   title: z.string().optional(),
   answerOptions: z.array(inboxItemAnswerOptionSchema).optional(),
   command: z.string().optional(),
-  context: z.string().optional()
+  context: z.string().optional(),
+  floorDetails: floorReviewDetailsSchema.optional().catch(undefined)
 }
 
 export const inboxItemInputSchema: z.ZodType<InboxItemInput, unknown> =

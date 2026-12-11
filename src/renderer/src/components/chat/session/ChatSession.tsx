@@ -84,6 +84,7 @@ export type ChatSessionProps = {
   isVisible: boolean
   /** This pane's split group holds focus; a revealed sibling column must not take the caret. */
   isFocusedGroup: boolean
+  askDock?: ReactNode
   /** The avatar's chat mounted in the sidebar: its own header and slots, sends that queue and never
    *  steer, and a focus request in place of the reveal focus a sidebar mount must not run. */
   avatar?: AvatarChatMount
@@ -533,10 +534,10 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
           brainstormPanel={brainstormPanel}
           reviewView={reviewView}
           onOpenBrainstormPanel={onOpenBrainstormPanel}
+          aboveComposer={avatar?.aboveComposer ?? props.askDock}
           {...(avatar
             ? {
                 header: avatar.header,
-                aboveComposer: avatar.aboveComposer,
                 emptyState: avatar.emptyState
               }
             : {})}

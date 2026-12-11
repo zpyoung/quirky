@@ -24,6 +24,7 @@ import type {
   AgentLaunchPaneVerdict
 } from '../../shared/agent-launch-pane-verdict'
 import { askServicesFor, type AskServices } from '../fork-ask-question-tool/ask-services'
+import { nativeChatAskPaneKey } from '../../shared/fork-ask-question-tool/native-chat-ask-pane'
 import { registerWorktreeChangeInvalidator } from '../ipc/worktree-change-invalidators'
 import type { AgentSessionRecordStore } from './agent-session-record-store'
 import { peekOpenedAgentSessionRecordStore } from './agent-session-record-store-slot'
@@ -342,6 +343,11 @@ class QuirkyRuntimeService extends QuirkyRuntimeSidebarBase {
 
   getAskServices(): AskServices {
     return askServicesFor(this, () => Boolean(this.getAvailableAuthoritativeWindow()))
+  }
+
+  override onStructuredSessionTabHidden(sessionId: string): void {
+    super.onStructuredSessionTabHidden(sessionId)
+    this.getAskServices().resolvePaneClosed(nativeChatAskPaneKey(sessionId))
   }
 
   protected override onPaneProcessEnded(paneKey: string, exitedHandle: string): void {

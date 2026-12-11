@@ -3,6 +3,7 @@ import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
 import { RuntimeRpcCallError } from '@/runtime/runtime-rpc-result'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/runtime-client-target'
 import type { AskAnswers } from '../../../../shared/fork-ask-question-tool/ask-answer-envelope'
+import type { AvatarRulesResult } from '../../../../shared/rpc-contract/avatar-params'
 import type { NeedsYouItem } from '../../../../shared/needs-you/needs-you-types'
 import {
   needsYouItemSchema,
@@ -87,6 +88,11 @@ export async function readNeedsYouSnapshot(host: NeedsYouHostRef): Promise<Needs
 export async function readNeedsYouRecent(host: NeedsYouHostRef): Promise<NeedsYouItem[]> {
   const result = await call<NeedsYouRecentResult>(host, 'needsYou.recent', {})
   return parseItems(result.items)
+}
+
+export async function readNeedsYouRuleLabels(host: NeedsYouHostRef): Promise<Map<string, string>> {
+  const { rules } = await callRuntimeRpc<AvatarRulesResult>(targetOf(host), 'avatar.rules', {})
+  return new Map(rules.map((rule) => [rule.id, rule.text]))
 }
 
 function parseItems(items: readonly unknown[]): NeedsYouItem[] {

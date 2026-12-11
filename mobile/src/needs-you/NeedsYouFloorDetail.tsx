@@ -35,6 +35,13 @@ export function NeedsYouFloorDetail({
 }) {
   useMobileColorScheme()
   const { item } = row
+  const details = item.floorDetails
+  const sections = [
+    ['Why it asks', details?.why],
+    ['Evidence', details?.evidence],
+    ['What changes', details?.consequence],
+    ['Recovery', details?.recovery]
+  ] as const
   const [busy, setBusy] = useState(false)
   const [outcome, setOutcome] = useState<ReturnType<typeof describeOutcome> | null>(null)
   const target = needsYouSourceTarget(row)
@@ -79,6 +86,16 @@ export function NeedsYouFloorDetail({
           {item.command}
         </Text>
       ) : null}
+      {sections.map(([heading, detail]) =>
+        detail ? (
+          <View key={heading}>
+            <Text style={styles.detailLabel}>{heading}</Text>
+            <Text style={styles.detailText} selectable>
+              {detail}
+            </Text>
+          </View>
+        ) : null
+      )}
       {item.context ? (
         <>
           <Text style={styles.detailLabel}>Why, and what changes</Text>

@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { AskEnvelope } from '../../../../../shared/fork-ask-question-tool/ask-answer-envelope'
+import { ASK_NATIVE_CHAT_SURFACE_CLIENT_CAPABILITY } from '../../../../../shared/fork-ask-question-tool/ask-question-capability'
+import { nativeChatAskPaneKey } from '../../../../../shared/fork-ask-question-tool/native-chat-ask-pane'
 import {
   formatQuirkySessionAddress,
   isQuirkySessionId
@@ -208,7 +210,7 @@ describe('ask.* RPC methods', () => {
       )
     }
 
-    it("registers a pane-less ask in the chat's workspace for the desktop to show", async () => {
+    it('registers an ask under the resolved chat instead of the workspace alone', async () => {
       h.hasLocalRendererWindow.value = true
 
       const result = await registerFromChat('req_chat_1')
@@ -216,7 +218,11 @@ describe('ask.* RPC methods', () => {
       expect(result).toEqual({ askId: expect.any(String) })
       const askId = typeof result === 'object' && result && 'askId' in result ? result.askId : null
       const row = typeof askId === 'string' ? h.askDb.getAsk(askId) : undefined
-      expect(row).toMatchObject({ origin: 'cli', pane_key: null, worktree_id: 'wt_chat' })
+      expect(row).toMatchObject({
+        origin: 'cli',
+        pane_key: nativeChatAskPaneKey(chatSessionCaller().sessionId),
+        worktree_id: 'wt_chat'
+      })
     })
 
     it('stays unavailable when no desktop window can render the ask', async () => {
@@ -226,7 +232,7 @@ describe('ask.* RPC methods', () => {
     })
 
     it('registers for a phone that shows worktree asks, but not for an older phone', async () => {
-      // older phones advertise only the pane capability and drop pane-less asks
+      // A legacy phone cannot show native-chat asks inside the workspace.
       h.roster.recordConnectionCapabilities('conn_old_phone', [ASK_SURFACE_CAPABILITY])
       expect(await registerFromChat('req_chat_3')).toMatchObject({ status: 'unavailable' })
 
@@ -235,6 +241,20 @@ describe('ask.* RPC methods', () => {
         'ask.worktree-surface.v1'
       ])
       expect(await registerFromChat('req_chat_4')).toEqual({ askId: expect.any(String) })
+    })
+
+    it('keeps a paired desktop’s chat asks scoped to the chat lifetime', async () => {
+      h.roster.recordConnectionCapabilities('conn_desktop', [
+        ASK_NATIVE_CHAT_SURFACE_CLIENT_CAPABILITY
+      ])
+      const result = await registerFromChat('req_chat_5')
+      expect(result).toEqual({ askId: expect.any(String) })
+      const askId = typeof result === 'object' && result && 'askId' in result ? result.askId : null
+      expect(typeof askId).toBe('string')
+
+      h.runtime.onStructuredSessionTabHidden(chatSessionCaller().sessionId)
+
+      expect(await h.call('ask.wait', { askId })).toMatchObject({ status: 'unavailable' })
     })
   })
 

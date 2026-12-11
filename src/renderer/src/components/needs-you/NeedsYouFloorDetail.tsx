@@ -44,6 +44,7 @@ export function NeedsYouFloorDetail({
   onOutcome: (outcome: RowOutcome) => void
 }): React.JSX.Element {
   const { item } = entry
+  const details = item.floorDetails
   const action = useNeedsYouAnswer(entry, (outcome) => {
     onOutcome(outcome)
     onBack()
@@ -83,16 +84,33 @@ export function NeedsYouFloorDetail({
             </div>
           </header>
           <dl className="flex flex-col gap-2.5 px-3 pb-3">
-            {item.floor === null ? null : (
+            {details?.why || item.floor !== null ? (
               <DetailSection heading={translate('components.needsYou.floor.why', 'Why it asks')}>
-                {avatarFloorBadgeText(item.floor)}
+                {details?.why ?? (item.floor !== null ? avatarFloorBadgeText(item.floor) : null)}
               </DetailSection>
-            )}
+            ) : null}
             <DetailSection
               heading={translate('components.needsYou.floor.requester', 'What it wrote')}
             >
               {item.originalText}
             </DetailSection>
+            {details?.evidence ? (
+              <DetailSection heading={translate('components.needsYou.floor.evidence', 'Evidence')}>
+                {details.evidence}
+              </DetailSection>
+            ) : null}
+            {details?.consequence ? (
+              <DetailSection
+                heading={translate('components.needsYou.floor.consequence', 'What changes')}
+              >
+                {details.consequence}
+              </DetailSection>
+            ) : null}
+            {details?.recovery ? (
+              <DetailSection heading={translate('components.needsYou.floor.recovery', 'Recovery')}>
+                {details.recovery}
+              </DetailSection>
+            ) : null}
             {item.context ? (
               <DetailSection
                 heading={translate('components.needsYou.floor.details', 'Evidence and consequence')}

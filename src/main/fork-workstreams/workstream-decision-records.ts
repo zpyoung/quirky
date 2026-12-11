@@ -121,6 +121,7 @@ export function newDecision(
       workerSessionIds: [...(params.refs?.workerSessionIds ?? [])]
     },
     floor: filed.floor,
+    ...(params.floorDetails === undefined ? {} : { floorDetails: params.floorDetails }),
     source: {
       kind: sourceKind,
       workerSessionId: params.workerSessionId ?? null,

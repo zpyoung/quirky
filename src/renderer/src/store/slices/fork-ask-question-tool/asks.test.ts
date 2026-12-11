@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { create } from 'zustand'
 import type { AskRegistryEvent } from '../../../../../shared/fork-ask-question-tool/ask-question-schema'
+import { nativeChatAskPaneKey } from '../../../../../shared/fork-ask-question-tool/native-chat-ask-pane'
 import type { RuntimeRpcResponse } from '../../../../../shared/runtime-rpc-envelope'
 import {
   structuredAgentSessionPaneKey,
@@ -234,6 +235,11 @@ describe('asks slice', () => {
     store
       .getState()
       .applyAskRegistryEvent(makeEvent({ askId: 'ask-terminal', paneKey: 'tab-1:leaf-1', seq: 3 }))
+    const dockPane = nativeChatAskPaneKey('claude_orchestrator')
+    store
+      .getState()
+      .applyAskRegistryEvent(makeEvent({ askId: 'ask-crew-chat', paneKey: dockPane, seq: 4 }))
+    expect(selectHeadAsk(store.getState(), dockPane)?.askId).toBe('ask-crew-chat')
 
     expect(selectChatPaneHeadAsks(store.getState()).map((card) => card.askId)).toEqual([
       'ask-chat-1'

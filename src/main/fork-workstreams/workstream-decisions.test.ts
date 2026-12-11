@@ -103,9 +103,19 @@ describe('WorkstreamDecisions', () => {
     })
 
     it('sends a floor decision straight to the user on the liaison pane, in a batch (SC-4)', async () => {
-      const decision = await env.request('Drop the old API?', { floor: 'irreversible' })
+      const floorDetails = {
+        why: 'The service contract is changing.',
+        evidence: 'The v2 clients passed integration checks.',
+        consequence: 'Requests will use v2 by default.',
+        recovery: 'Restore the previous version setting.'
+      }
+      const decision = await env.request('Drop the old API?', {
+        floor: 'irreversible',
+        floorDetails
+      })
 
       expect(decision).toMatchObject({ state: 'waiting-on-you', floor: 'irreversible' })
+      expect(env.byId(decision.id).floorDetails).toEqual(floorDetails)
       expect(decision.askId).not.toBeNull()
       expect(env.registry.asks[0]).toMatchObject({
         requestId: `${DECISION_REQUEST_ID_PREFIX}:ws1:${decision.id}`,

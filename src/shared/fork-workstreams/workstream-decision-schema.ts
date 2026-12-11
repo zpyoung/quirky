@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { floorReviewDetailsSchema } from '../needs-you/needs-you-floor-details'
 import { openEnum } from '../zod-salvage'
 import { stageDecisionMetaSchema } from './workstream-pipeline-schema'
 import type {
@@ -64,6 +65,7 @@ export const decisionSchema: z.ZodType<Decision, unknown> = z.looseObject({
     .nullable(),
   refs: decisionRefsSchema,
   floor: openEnum(DECISION_FLOOR_VALUES, 'irreversible').nullable(),
+  floorDetails: floorReviewDetailsSchema.optional().catch(undefined),
   source: z.looseObject({
     kind: openEnum(DECISION_SOURCE_KIND_VALUES, 'orchestrator'),
     workerSessionId: z.string().nullable(),

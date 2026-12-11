@@ -1,4 +1,5 @@
 import type { PipelineLiaisonSignalKind, StageDecisionMeta } from './workstream-pipeline-types'
+import type { FloorReviewDetails } from '../needs-you/needs-you-floor-details'
 
 export const DECISION_BATCH_WINDOW_MS = 180_000
 export const DECISION_REQUEST_ID_PREFIX = 'workstream-decision'
@@ -48,6 +49,7 @@ export type Decision = {
   presented: { question: string; options: DecisionOption[] } | null
   refs: DecisionRefs
   floor: DecisionFloor | null
+  floorDetails?: FloorReviewDetails
   source: {
     kind: DecisionSourceKind
     workerSessionId: string | null

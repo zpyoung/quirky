@@ -431,6 +431,10 @@ describe('quirky workstream liaison commands', () => {
         ['todo', ['todo-1', 'todo-2'].join('\u0000')],
         ['worker', 'worker-1'],
         ['floor', 'scope-change'],
+        ['why', 'The old API is due to be retired.'],
+        ['evidence', 'The upgrade passed the integration checks.'],
+        ['consequence', 'New requests use v2.'],
+        ['recovery', 'Switch the version setting back to v1.'],
         ['request', 'req-1']
       ])
     )
@@ -446,6 +450,12 @@ describe('quirky workstream liaison commands', () => {
           ],
           refs: { todoIds: ['todo-1', 'todo-2'], workerSessionIds: ['worker-1'] },
           floor: 'scope-change',
+          floorDetails: {
+            why: 'The old API is due to be retired.',
+            evidence: 'The upgrade passed the integration checks.',
+            consequence: 'New requests use v2.',
+            recovery: 'Switch the version setting back to v1.'
+          },
           requestId: 'req-1'
         }
       ]

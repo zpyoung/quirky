@@ -2,6 +2,7 @@ import { AgentLaunchOptionSelectionParam } from '../rpc-contract/agent-launch-op
 import { z } from 'zod'
 import { ruleScopeSchema } from '../avatar/avatar-schema'
 import type { WorkspaceKey } from '../folder-workspace-types'
+import { floorReviewDetailsSchema } from '../needs-you/needs-you-floor-details'
 import { isWorkspaceKey } from '../workspace-scope'
 import {
   decisionSchema,
@@ -314,6 +315,7 @@ export const workstreamDecisionRequestParams = z.object({
   options: z.array(decisionOptionParam),
   refs: liaisonRefsParam,
   floor: z.enum(DECISION_FLOOR_VALUES).optional(),
+  floorDetails: floorReviewDetailsSchema.optional(),
   workerSessionId: z.string().optional(),
   requestId: z.string().optional()
 })

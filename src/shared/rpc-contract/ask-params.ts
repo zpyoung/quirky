@@ -43,5 +43,6 @@ export const AskSnapshotParams = z.object({
 
 export const AskSubscribeParams = z.object({
   sinceSeq: OptionalFiniteNumber,
-  epoch: OptionalString
+  epoch: OptionalString,
+  paneKey: OptionalString
 })

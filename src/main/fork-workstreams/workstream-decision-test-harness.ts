@@ -9,7 +9,10 @@ import type {
   LiaisonState,
   WorkstreamLiaison
 } from '../../shared/fork-workstreams/workstream-decision-types'
-import type { Workstream } from '../../shared/fork-workstreams/workstream-types'
+import type {
+  Workstream,
+  WorkstreamDecisionRequestParams
+} from '../../shared/fork-workstreams/workstream-types'
 import {
   structuredAgentSessionPaneKey,
   structuredAgentSessionTabId
@@ -223,7 +226,10 @@ export type DecisionTestEnv = {
   mutationGate: Promise<void> | null
   fireTimers(): void
   byId(id: string): Decision
-  request(question?: string, extra?: { floor?: 'scope-change' | 'irreversible' }): Promise<Decision>
+  request(
+    question?: string,
+    extra?: Pick<WorkstreamDecisionRequestParams, 'floor' | 'floorDetails'>
+  ): Promise<Decision>
   userAnswered(question?: string): Promise<Decision>
   teardown(): void
 }

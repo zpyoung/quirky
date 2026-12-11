@@ -1,6 +1,7 @@
 import { AVATAR_VERIFIED_HOLD_CAPABILITY } from './avatar/avatar-capability'
 import { AGENT_SESSION_CURRENT_REQUESTS_CLIENT_CAPABILITY } from './agent-session-current-requests-capability'
 import { TERMINAL_IMAGE_VIEWER_CAPABILITY } from './terminal-image-viewer-capability'
+import { ASK_NATIVE_CHAT_SURFACE_CLIENT_CAPABILITY } from './fork-ask-question-tool/ask-question-capability'
 import { BROWSER_CLIENT_HOST_REQUEST_CAPABILITY } from './browser-client-host-request-protocol'
 import {
   AGENT_SESSION_ACCEPTED_SEND_RUNTIME_CAPABILITY,
@@ -42,6 +43,7 @@ export const ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES = [
   AGENT_SESSION_SNAPSHOT_CATCH_UP_CLIENT_CAPABILITY,
   // The renderer that reads a paired host's structured chats is the one that reads its own.
   STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY,
+  ASK_NATIVE_CHAT_SURFACE_CLIENT_CAPABILITY,
   CLAUDE_STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY,
   AGENT_SESSION_REVIEW_CARDS_CAPABILITY,
   AGENT_SESSION_OPTIONAL_MODEL_CLIENT_CAPABILITY,

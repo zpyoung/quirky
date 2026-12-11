@@ -152,12 +152,19 @@ function parseDecisionOptions(flags: Flags): { id: string; label: string }[] {
 }
 
 function buildDecisionRequestParams(flags: Flags) {
+  const floorDetails = {
+    ...optionalFlag(flags, 'why', 'why'),
+    ...optionalFlag(flags, 'evidence', 'evidence'),
+    ...optionalFlag(flags, 'consequence', 'consequence'),
+    ...optionalFlag(flags, 'recovery', 'recovery')
+  }
   return parseParams(workstreamDecisionRequestParams, {
     ...optionalIdParam(flags),
     question: getRequiredStringFlag(flags, 'question'),
     options: parseDecisionOptions(flags),
     ...optionalRefs(flags, { todoIds: 'todo', workerSessionIds: 'worker' }),
     ...optionalFlag(flags, 'floor', 'floor'),
+    ...(Object.keys(floorDetails).length > 0 ? { floorDetails } : {}),
     ...optionalFlag(flags, 'request', 'requestId')
   })
 }

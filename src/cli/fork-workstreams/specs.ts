@@ -110,12 +110,17 @@ export const WORKSTREAM_COMMAND_SPECS: CommandSpec[] = [
       'todo',
       'worker',
       'floor',
+      'why',
+      'evidence',
+      'consequence',
+      'recovery',
       'request'
     ],
     repeatableFlags: ['option', 'todo', 'worker'],
     notes: [
       'Returns at once with the decision id; the answer arrives as a signal. Give no --option for a free-text answer.',
       'Pass --floor scope-change for changes to scope or acceptance criteria, and --floor irreversible when the action cannot be undone: the user then always decides.',
+      'Use --why, --evidence, --consequence, and --recovery to provide separate details for the review.',
       ID_NOTE
     ],
     examples: [

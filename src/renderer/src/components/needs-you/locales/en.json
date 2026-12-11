@@ -8,6 +8,9 @@
         "back": "All items",
         "why": "Why it asks",
         "requester": "What it wrote",
+        "evidence": "Evidence",
+        "consequence": "What changes",
+        "recovery": "Recovery",
         "details": "Evidence and consequence"
       },
       "answer": "Answer…",
@@ -132,7 +135,8 @@
       "answerer": {
         "you": "You · {{surface}}",
         "avatar": "Avatar",
-        "rule": "Avatar · rule"
+        "rule": "Avatar · rule",
+        "namedRule": "Avatar · {{rule}}"
       },
       "host": {
         "thisComputer": "This computer"

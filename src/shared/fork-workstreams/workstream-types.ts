@@ -1,6 +1,7 @@
 import type { AgentLaunchOptionSelection } from '../fork-automation-launch-settings/agent-launch-overrides'
 import type { IssueKind } from '../issues/issue-types'
 import type { LiaisonAvatarRule } from '../avatar/avatar-rules'
+import type { FloorReviewDetails } from '../needs-you/needs-you-floor-details'
 import type { WorkspaceKey } from '../folder-workspace-types'
 import type {
   Decision,
@@ -318,6 +319,7 @@ export type WorkstreamDecisionRequestParams = {
   options: DecisionOption[]
   refs?: Partial<DecisionRefs>
   floor?: DecisionFloor
+  floorDetails?: FloorReviewDetails
   workerSessionId?: string
   requestId?: string
 }

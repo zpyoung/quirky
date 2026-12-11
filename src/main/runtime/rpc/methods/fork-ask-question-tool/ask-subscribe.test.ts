@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { AskStreamFrame } from '../../../../../shared/fork-ask-question-tool/ask-question-schema'
+import type {
+  AskSpec,
+  AskStreamFrame
+} from '../../../../../shared/fork-ask-question-tool/ask-question-schema'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host'
 import { AvatarDatabase } from '../../../../avatar/avatar-database'
 import { AvatarHold, setAvatarHold } from '../../../../avatar/avatar-hold'
@@ -11,7 +14,7 @@ import { createAskRpcHarness, type AskRpcHarness } from './ask-rpc-test-harness'
 
 const PANE_KEY = 'tab_a:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
 
-function textSpec() {
+function textSpec(): AskSpec {
   return { questions: [{ id: 'q1', type: 'text', question: 'What is your name?' }] }
 }
 
@@ -66,6 +69,33 @@ describe('ask.snapshot / ask.subscribe (C4)', () => {
     expect(events[0].event).toMatchObject({ askId, status: 'answered' })
 
     await sub.stop()
+  })
+
+  it('keeps other panes out of a scoped stream on attach, live delivery and resume', async () => {
+    const { askId } = await registerOnCapablePane(h)
+    const other = await h.registry.register(
+      textSpec(),
+      {
+        paneKey: 'another-pane',
+        worktreeId: null
+      },
+      { requestId: 'another-ask' }
+    )
+    const sub = h.subscribe('ask.subscribe', { paneKey: PANE_KEY })
+    expect(framesOfType(sub.frames, 'snapshot').map(({ event }) => event.askId)).toEqual([askId])
+    const watermark = framesOfType(sub.frames, 'watermark')[0]
+    h.registry.cancel(other.askId, 'user')
+    h.registry.cancel(askId, 'user')
+    expect(framesOfType(sub.frames, 'event').map(({ event }) => event.askId)).toEqual([askId])
+    await sub.stop()
+
+    const resumed = h.subscribe('ask.subscribe', {
+      paneKey: PANE_KEY,
+      sinceSeq: watermark.seq,
+      epoch: watermark.epoch
+    })
+    expect(framesOfType(resumed.frames, 'event').map(({ event }) => event.askId)).toEqual([askId])
+    await resumed.stop()
   })
 
   it('a valid-watermark subscribe skips the snapshot and replays everything missed since it', async () => {

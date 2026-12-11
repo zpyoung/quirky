@@ -37,7 +37,7 @@ function RecentRow({
   sameDay: boolean
 }): React.JSX.Element {
   const { item } = entry
-  const outcome = recentOutcomeOf(item)
+  const outcome = recentOutcomeOf(item, entry.ruleLabel)
   return (
     <div
       role="listitem"
@@ -53,7 +53,12 @@ function RecentRow({
           <strong className="font-medium text-foreground">{outcome.headline}</strong>
           {outcome.detail === null ? null : <span>{outcome.detail}</span>}
           {outcome.chip === null ? null : (
-            <Badge variant="secondary" data-needs-you-answerer="">
+            <Badge
+              variant="secondary"
+              data-needs-you-answerer=""
+              className="h-auto min-w-0 max-w-full whitespace-normal [overflow-wrap:anywhere]"
+              title={entry.ruleLabel ?? undefined}
+            >
               {outcome.chip}
             </Badge>
           )}

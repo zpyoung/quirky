@@ -1,4 +1,5 @@
 import {
+  ASK_NATIVE_CHAT_SURFACE_CLIENT_CAPABILITY,
   ASK_SURFACE_CLIENT_CAPABILITY,
   ASK_WORKTREE_SURFACE_CLIENT_CAPABILITY
 } from '../../shared/fork-ask-question-tool/ask-question-capability'
@@ -131,16 +132,18 @@ export class AskAttachedSurfaceRoster {
   }
 
   /**
-   * True when some attached surface renders a pane-less ask that carries a worktree: the local
-   * desktop's global ask stack, or a live connection (a phone) that shows such asks in that
-   * worktree's session.
+   * True when a local window or a connected phone or desktop can render a native chat's ask.
    */
-  hasGlobalAskSurface(): boolean {
+  hasGlobalAskSurface(options?: { nativeChat: boolean }): boolean {
     if (this.host.hasLocalRendererWindow()) {
       return true
     }
     for (const capabilities of this.capabilitiesByConnection.values()) {
-      if (capabilities.includes(ASK_WORKTREE_SURFACE_CLIENT_CAPABILITY)) {
+      if (
+        capabilities.includes(ASK_WORKTREE_SURFACE_CLIENT_CAPABILITY) ||
+        (options?.nativeChat === true &&
+          capabilities.includes(ASK_NATIVE_CHAT_SURFACE_CLIENT_CAPABILITY))
+      ) {
         return true
       }
     }

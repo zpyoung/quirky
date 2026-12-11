@@ -216,7 +216,10 @@ function surfaceLabel(surface: NeedsYouSurface | undefined): string {
 }
 
 /** Who ended an item, as the chip prints it: `You · phone`, `Avatar`, `Avatar · rule`. */
-export function answererChipText(resolution: NeedsYouResolution | null | undefined): string | null {
+export function answererChipText(
+  resolution: NeedsYouResolution | null | undefined,
+  ruleLabel?: string | null
+): string | null {
   const by: NeedsYouAnswerer | undefined = resolution?.by
   switch (by) {
     case 'you':
@@ -226,7 +229,11 @@ export function answererChipText(resolution: NeedsYouResolution | null | undefin
     case 'avatar':
       return translate('components.needsYou.answerer.avatar', 'Avatar')
     case 'rule':
-      return translate('components.needsYou.answerer.rule', 'Avatar · rule')
+      return ruleLabel
+        ? translate('components.needsYou.answerer.namedRule', 'Avatar · {{rule}}', {
+            rule: truncateMiddle(ruleLabel.replace(/\s+/g, ' '), 80)
+          })
+        : translate('components.needsYou.answerer.rule', 'Avatar · rule')
     case 'source':
     case undefined:
       return null
@@ -236,9 +243,9 @@ export function answererChipText(resolution: NeedsYouResolution | null | undefin
 export type RecentOutcome = { headline: string; detail: string | null; chip: string | null }
 
 /** What a Recent row prints for how the item ended: the answer, a note on why, and who gave it. */
-export function recentOutcomeOf(item: NeedsYouItem): RecentOutcome {
+export function recentOutcomeOf(item: NeedsYouItem, ruleLabel?: string | null): RecentOutcome {
   const resolution = item.resolution ?? null
-  const chip = answererChipText(resolution)
+  const chip = answererChipText(resolution, ruleLabel)
   switch (resolution?.reason) {
     case 'answered':
       return {

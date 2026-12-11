@@ -7,6 +7,7 @@ import {
   type InboxItemKind
 } from '../../shared/avatar/avatar-types'
 import type { AskSpec } from '../../shared/fork-ask-question-tool/ask-question-schema'
+import { isNativeChatAskPaneKey } from '../../shared/fork-ask-question-tool/native-chat-ask-pane'
 import type {
   Decision,
   DecisionFloor
@@ -42,7 +43,7 @@ export type DecisionOffer = {
   workstreamId: string
   worktreeId: string
   decision: Pick<Decision, 'id' | 'floor' | 'source'> &
-    Partial<Pick<Decision, 'options' | 'presented'>>
+    Partial<Pick<Decision, 'options' | 'presented' | 'floorDetails'>>
   /** The question as shown to you, with the liaison's rewording if it gave one. */
   question: string
   /** False when nothing in the workstream can move without you. */
@@ -63,6 +64,7 @@ export function decisionOfferInput(offer: DecisionOffer): InboxItemInput {
     },
     originalText: verbatim(offer.question),
     floor: decision.floor,
+    ...(decision.floorDetails === undefined ? {} : { floorDetails: decision.floorDetails }),
     blocked: !offer.canMove || decision.source.workerSessionId !== null,
     informational: false,
     holdKey: holdKeyOf({ kind: 'workstream-decision', workstreamId, decisionId: decision.id }),
@@ -353,6 +355,8 @@ export function askOfferInput(ask: {
   botItemId?: string
 }): InboxItemInput {
   const answerOptions = askAnswerOptions(ask.spec)
+  // The chat queue's synthetic pane is not a navigable terminal.
+  const paneKey = ask.paneKey && !isNativeChatAskPaneKey(ask.paneKey) ? ask.paneKey : null
   return {
     kind: 'ask',
     source: {
@@ -374,11 +378,11 @@ export function askOfferInput(ask: {
         title: 'Pending question',
         body: 'Waiting for your answer.',
         ...(ask.worktreeId ? { worktreeId: ask.worktreeId } : {}),
-        ...(ask.paneKey ? { paneKey: ask.paneKey } : {}),
+        ...(paneKey ? { paneKey } : {}),
         isActiveWorktree: false
       }
     },
-    origin: describeItemOrigin({ worktreeId: ask.worktreeId, paneKey: ask.paneKey }),
+    origin: describeItemOrigin({ worktreeId: ask.worktreeId, paneKey }),
     title: askTitle(ask.spec),
     ...(answerOptions.length === 0 ? {} : { answerOptions })
   }
