@@ -1,6 +1,13 @@
+import { mkdir, writeFile } from 'node:fs/promises'
+import es from '../../src/renderer/src/i18n/locales/es.json'
+import fr from '../../src/renderer/src/i18n/locales/fr.json'
+import ja from '../../src/renderer/src/i18n/locales/ja.json'
+import ko from '../../src/renderer/src/i18n/locales/ko.json'
+import zh from '../../src/renderer/src/i18n/locales/zh.json'
 import { test, expect } from './helpers/quirky-app'
-import { waitForSessionReady } from './helpers/store'
+import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
 import type { GlobalSettings } from '../../src/shared/global-settings-types'
+import { worktreeRow, worktreeRowSurface } from './worktree-row-locators'
 
 async function getSettings(
   page: Parameters<typeof waitForSessionReady>[0]
@@ -73,4 +80,83 @@ test.describe('Notification settings', () => {
     await expect(sendTestButton).toBeEnabled()
     await expect.poll(() => getSettings(quirkyPage).then((s) => s.notifications.enabled)).toBe(true)
   })
+})
+
+test('the workspace mute menu and badge use the selected language', async ({
+  electronApp,
+  quirkyPage: page
+}, testInfo) => {
+  await waitForSessionReady(page)
+  const worktreeId = await waitForActiveWorktree(page)
+  const row = worktreeRow(page, worktreeId)
+  const surface = worktreeRowSurface(page, worktreeId)
+  const hostWindow = await electronApp.browserWindow(page)
+  expect(await hostWindow.evaluate((win) => [win.isVisible(), win.isFocused()])).toEqual([
+    false,
+    false
+  ])
+
+  await mkdir(testInfo.outputPath('appearance-screenshots'), { recursive: true })
+  const cdp = await page.context().newCDPSession(page)
+  const capture = async (name: string) => {
+    const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' })
+    await writeFile(
+      testInfo.outputPath('appearance-screenshots', `workspace-notification-${name}.png`),
+      Buffer.from(data, 'base64')
+    )
+  }
+
+  try {
+    for (const [uiLanguage, catalog] of [
+      ['es', es],
+      ['fr', fr],
+      ['ja', ja],
+      ['ko', ko],
+      ['zh', zh]
+    ] as const) {
+      await test.step(uiLanguage, async () => {
+        const { SidebarToolbar, WorktreeContextMenu, WorktreeCard } =
+          catalog.auto.components.sidebar
+        await page.evaluate(
+          (uiLanguage) => window.__store!.getState().updateSettingsOrThrow({ uiLanguage }),
+          uiLanguage
+        )
+        await expect(page.locator('[data-workspace-board-trigger]')).toHaveAccessibleName(
+          SidebarToolbar['49f62c5665']
+        )
+
+        const badge = row.getByRole('img', { name: WorktreeCard.notificationsMuted, exact: true })
+        const mute = page.getByRole('menuitem', {
+          name: WorktreeContextMenu.muteNotifications,
+          exact: true
+        })
+        const unmute = page.getByRole('menuitem', {
+          name: WorktreeContextMenu.unmuteNotifications,
+          exact: true
+        })
+        await expect(badge).toHaveCount(0)
+        await surface.click({ button: 'right' })
+        await expect(mute).toBeInViewport({ ratio: 1 })
+        await mute.click({ trial: true })
+        await capture(`${uiLanguage}-mute`)
+        await mute.click()
+        await expect(badge).toBeInViewport({ ratio: 1 })
+        await expect(badge).toHaveAttribute('title', WorktreeCard.notificationsMuted)
+        await capture(`${uiLanguage}-badge`)
+
+        await surface.click({ button: 'right' })
+        await expect(unmute).toBeInViewport({ ratio: 1 })
+        await unmute.click({ trial: true })
+        await capture(`${uiLanguage}-unmute`)
+        await unmute.click()
+        await expect(badge).toHaveCount(0)
+        expect(await hostWindow.evaluate((win) => [win.isVisible(), win.isFocused()])).toEqual([
+          false,
+          false
+        ])
+      })
+    }
+  } finally {
+    await cdp.detach()
+  }
 })
