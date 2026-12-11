@@ -135,7 +135,6 @@ test('a first-message ping stays outside the turns and a historical reply keeps 
         await window.__store?.getState().updateSettings({
           newChatEngine: { agent: 'claude' },
           defaultAgentOpensChat: true,
-          keybindings: { 'tab.newAgent': ['Alt+Shift+J'] },
           agentCmdOverrides: { codex, claude }
         })
       },
@@ -179,7 +178,14 @@ test('a first-message ping stays outside the turns and a historical reply keeps 
 
   const unrelatedChat = await createChatOnHost(page, worktreeId)
   await activate(unrelatedChat)
-  await page.keyboard.press('Alt+Shift+KeyJ')
+  await page.getByRole('button', { name: 'New agent', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'New agent', exact: true }).press('ArrowRight')
+  const picker = page.locator('[data-agent-launch-picker]')
+  const chatMode = picker.getByRole('button', { name: 'Chat', exact: true })
+  await expect(chatMode).toHaveAttribute('aria-pressed', 'true')
+  const done = picker.getByRole('button', { name: 'Done', exact: true })
+  await expect(done).toBeEnabled()
+  await done.press('Enter')
   const draft = await page.waitForFunction(
     ({ worktreeId, unrelatedChat }) =>
       window.__store

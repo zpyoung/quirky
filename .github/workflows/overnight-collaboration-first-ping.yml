@@ -33,7 +33,6 @@ jobs:
           export XDG_CONFIG_HOME="$HOME/config" XDG_STATE_HOME="$HOME/state" XDG_CACHE_HOME="$HOME/cache"
           unset CODEX_HOME CLAUDE_CONFIG_DIR
           pnpm exec vitest run --config config/vitest.config.ts --maxWorkers=1 \
-            src/renderer/src/app-shell/app-command-tab-handlers.test.ts \
             src/renderer/src/components/chat/session/ChatSessionComposer.test.tsx \
             src/renderer/src/components/chat/composer/composer-agent-mentions.test.ts \
             src/renderer/src/components/chat/chat-turns.test.ts \
