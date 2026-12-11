@@ -557,7 +557,7 @@ describe('NotesSendMenu notes in flight', () => {
   ])('puts the notes back for the next send after %s', async (_name, deliver) => {
     const delivered = deliver()
     contentProps(renderMenu({ scopes: scopeOf([noteA]) })).onPromptHandedOff(delivered)
-    expect(contentProps(renderMenu({ scopes: scopeOf([noteA]) })).prompt).toBe('')
+    expect(findByType(renderMenu({ scopes: scopeOf([noteA]) }), 'button').props.disabled).toBe(true)
 
     await delivered.catch(() => undefined)
     await Promise.resolve()
