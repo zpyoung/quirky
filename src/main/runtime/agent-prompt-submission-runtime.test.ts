@@ -227,6 +227,64 @@ describe('agent prompt submission runtime', () => {
     vi.useFakeTimers({ now: Math.max(outputAt, Date.now()) + TUI_IDLE_QUIESCENCE_MS })
   }
 
+  it.each([
+    { agent: 'pi', editor: 'retained', expectedEnters: 2 },
+    { agent: 'pi', editor: 'changed', expectedEnters: 1 },
+    { agent: 'opencode', editor: 'collapsed', expectedEnters: 1 }
+  ] as const)(
+    'only retries a launch whose $agent editor still shows the exact prompt ($editor)',
+    async ({ agent, editor, expectedEnters }) => {
+      const prompt = 'review these changes\nconfirm the docs\nreturn findings'
+      const pi = (draft: string) => {
+        const rule = '─'.repeat(60)
+        const lines = draft.split('\n')
+        return `\x1b[2J\x1b[H${rule}\r\n${lines.join('\r\n')}\r\n${rule}\x1b[${lines.length + 1};${lines.at(-1)!.length + 1}H`
+      }
+      const openCode = (draft: string) =>
+        `\x1b[2J\x1b[H  ┃\r\n  ┃ ${draft}\r\n  ┃\r\n  ┃ Build Claude Opus\x1b[2;5H`
+      const draw = agent === 'pi' ? pi : openCode
+      const { runtime, handle, writes } = await createPromptRuntime((host, data, writeIndex) => {
+        if (data.includes(AGENT_PROMPT_BRACKETED_PASTE_END)) {
+          host.onPtyData(
+            'pty-prompt',
+            draw(editor === 'collapsed' ? '[Pasted ~3 lines]' : prompt),
+            Date.now()
+          )
+        } else if (data === '\r') {
+          host.onPtyData(
+            'pty-prompt',
+            draw(
+              writeIndex > 2
+                ? ''
+                : editor === 'changed'
+                  ? 'another draft'
+                  : editor === 'collapsed'
+                    ? '[Pasted ~3 lines]'
+                    : prompt
+            ),
+            Date.now()
+          )
+        }
+      }, agent)
+      runtime.onPtyData('pty-prompt', draw(''), Date.now())
+      await settleScreen(runtime, handle)
+      const submission = runtime.sendTerminalAgentPrompt(handle, prompt, {
+        inputKind: 'launch',
+        composerReady: true,
+        acceptQueued: true,
+        requestId: 'test-held-launch-prompt',
+        observationTimeoutMs: 0
+      })
+      await vi.runAllTimersAsync()
+
+      await expect(submission).resolves.toMatchObject({ accepted: true })
+      expect(writes.filter((data) => data === '\r')).toHaveLength(expectedEnters)
+      expect(writes.filter((data) => data.includes(AGENT_PROMPT_BRACKETED_PASTE_END))).toHaveLength(
+        1
+      )
+    }
+  )
+
   it('sends to a ready Codex composer whose erased dialog the line tail still holds', async () => {
     const { runtime, handle, writes } = await createPromptRuntime((runtime, data) => {
       if (data.includes(AGENT_PROMPT_BRACKETED_PASTE_END)) {

@@ -11,6 +11,8 @@ import {
   waitForAgentPromptPromise
 } from '../../quirky-runtime-core'
 import {
+  AGENT_PROMPT_BRACKETED_PASTE_END,
+  AGENT_PROMPT_BRACKETED_PASTE_START,
   AGENT_PROMPT_POST_PASTE_SUBMIT_DELAY_MS,
   AGENT_PROMPT_SUBMIT,
   agentPromptSubmitJoinsPasteFrame,
@@ -28,8 +30,25 @@ import {
   verifyAgentPromptSubmission
 } from '../../agent-prompt-submission-verification'
 import { TUI_AGENT_CONFIG } from '../../../../shared/tui-agent-config'
+import {
+  isHeldPromptAgent,
+  readTerminalHeldPrompt,
+  type HeldPromptAgent
+} from './terminal-held-prompt'
+import type { TerminalCursorContext } from '../../../../shared/terminal-composer-draft'
+
+const HELD_ENTER_RECHECK_MS = 1_000
+const PI_HELD_ENTER_BUDGET_MS = 20_000
+
+type HeldEnterTarget = {
+  agent: HeldPromptAgent
+  text: string
+  inputAt: number | null
+}
 
 export abstract class QuirkyRuntimeWithWriteTerminalAgentPrompt extends QuirkyRuntimeWithTitlelessPaneAgentIdentity {
+  protected abstract readCaughtUpCursor(ptyId: string): TerminalCursorContext | null
+
   protected abstract createAgentPromptRenderGate(
     ptyId: string,
     pasteIngestMs: number
@@ -98,6 +117,7 @@ export abstract class QuirkyRuntimeWithWriteTerminalAgentPrompt extends QuirkyRu
       assertWritable(signal)
     }
     let baseline: AgentPromptActivity
+    let heldTarget: HeldEnterTarget | undefined
     try {
       await beforeWrite(admissionSignal)
       assertWritable(admissionSignal)
@@ -105,6 +125,9 @@ export abstract class QuirkyRuntimeWithWriteTerminalAgentPrompt extends QuirkyRu
         permissionBaseline,
         this.getAgentPromptActivity(handle, ptyId)
       )
+      if (!submitWithPaste && permissionBaseline.status !== 'working') {
+        heldTarget = this.captureHeldEnterTarget(ptyId, pastePayload, options)
+      }
       // Keep the bracketed paste frame in one PTY write; Claude's composer can drop the
       // beginning when a large frame is split into independently processed chunks.
       renderGate?.arm()
@@ -156,15 +179,17 @@ export abstract class QuirkyRuntimeWithWriteTerminalAgentPrompt extends QuirkyRu
     } finally {
       renderGate?.dispose()
     }
-    const submits =
-      options.composerReady && !submitWithPaste
-        ? 1 +
-          (await this.resubmitAgentPromptAfterRetryDelay(ptyId, generation, {
-            ...options,
-            signal: admissionSignal,
-            beforeWrite: () => beforeWrite(admissionSignal)
-          }))
-        : 1
+    let submits = 1
+    if (!submitWithPaste && (heldTarget || options.composerReady)) {
+      const retryOptions = {
+        ...options,
+        signal: admissionSignal,
+        beforeWrite: () => beforeWrite(admissionSignal)
+      }
+      submits += heldTarget
+        ? await this.resubmitHeldEnter(handle, ptyId, heldTarget, baseline, retryOptions)
+        : await this.resubmitAgentPromptAfterRetryDelay(ptyId, generation, retryOptions)
+    }
     const effectTimeoutMs = resolveAgentPromptEffectTimeoutMs(this.getPtyAgent(ptyId))
     if (!options.acceptQueued || !options.requestId) {
       await verifyAgentPromptSubmission({
@@ -252,6 +277,88 @@ export abstract class QuirkyRuntimeWithWriteTerminalAgentPrompt extends QuirkyRu
       }
       throw error
     }
+  }
+
+  private captureHeldEnterTarget(
+    ptyId: string,
+    pastePayload: string,
+    options: RuntimeAgentPromptWriteOptions
+  ): HeldEnterTarget | undefined {
+    if (!options.composerReady && !(options.inputKind === 'orchestration' && options.beforeWrite)) {
+      return
+    }
+    const agent = this.getPtyAgent(ptyId)
+    if (
+      !isHeldPromptAgent(agent) ||
+      !pastePayload.startsWith(AGENT_PROMPT_BRACKETED_PASTE_START) ||
+      !pastePayload.endsWith(AGENT_PROMPT_BRACKETED_PASTE_END) ||
+      readTerminalHeldPrompt(agent, this.readCaughtUpCursor(ptyId)) !== ''
+    ) {
+      return
+    }
+    const text = pastePayload.slice(
+      AGENT_PROMPT_BRACKETED_PASTE_START.length,
+      -AGENT_PROMPT_BRACKETED_PASTE_END.length
+    )
+    return text.trim()
+      ? { agent, text, inputAt: this.terminalRunFacts.readLastDrivingInputAt(ptyId) }
+      : undefined
+  }
+
+  private async resubmitHeldEnter(
+    handle: string,
+    ptyId: string,
+    target: HeldEnterTarget,
+    baseline: AgentPromptActivity,
+    options: RuntimeAgentPromptWriteOptions
+  ): Promise<number> {
+    if (baseline.status === 'working') {
+      return 0
+    }
+    const budget = target.agent === 'pi' ? PI_HELD_ENTER_BUDGET_MS : HELD_ENTER_RECHECK_MS
+    const deadline = Date.now() + budget
+    const cache: AgentPromptWaitTextCache = {}
+    const stillSameTurn = (): boolean => {
+      const activity = this.getAgentPromptActivity(handle, ptyId, cache)
+      this.assertAgentPromptPermissionSafe(baseline, activity)
+      return (
+        activity.generation === baseline.generation &&
+        activity.status !== 'working' &&
+        activity.workingSequence === baseline.workingSequence &&
+        this.getPtyAgent(ptyId) === target.agent &&
+        this.terminalRunFacts.readLastDrivingInputAt(ptyId) === target.inputAt &&
+        readTerminalHeldPrompt(target.agent, this.readCaughtUpCursor(ptyId)) === target.text
+      )
+    }
+    let submits = 0
+    let lastEnterOutput = baseline.outputSequence
+    while (Date.now() < deadline) {
+      try {
+        await waitForAgentPromptDelay(
+          Math.min(HELD_ENTER_RECHECK_MS, deadline - Date.now()),
+          options.signal
+        )
+        if (!stillSameTurn()) {
+          break
+        }
+        const output = this.getPtyOutputSequence(ptyId)
+        if (output <= lastEnterOutput) {
+          continue
+        }
+        await options.beforeWrite?.(ptyId)
+        lastEnterOutput = this.getPtyOutputSequence(ptyId)
+        if (
+          !stillSameTurn() ||
+          !this.ptyController?.write(ptyId, AGENT_PROMPT_SUBMIT, options.inputKind)
+        ) {
+          break
+        }
+        submits++
+      } catch {
+        break
+      }
+    }
+    return submits
   }
 
   /**
