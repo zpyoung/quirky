@@ -126,6 +126,15 @@ test('renders Settings on its paired owner without a local nesting fallback or a
       const environments = await page.evaluate(() => window.api.runtimeEnvironments.list())
       expect(environments).toHaveLength(1)
       const [owner] = environments
+      const denial = await page.evaluate(
+        (selector) =>
+          window.api.runtimeEnvironments.call({ selector, method: 'avatar.state', params: {} }),
+        owner.id
+      )
+      expect(denial).toMatchObject({
+        ok: false,
+        error: { code: 'unauthorized', data: { reason: 'caller_not_allowed' } }
+      })
       const status = await callPairedRuntime<{ runtimeId: string }>(
         page,
         owner.id,
@@ -157,6 +166,20 @@ test('renders Settings on its paired owner without a local nesting fallback or a
       const search = page.getByPlaceholder('Search settings')
       await expect(search).toBeVisible()
       await expect(page.getByRole('combobox', { name: 'Host', exact: true })).toHaveCount(0)
+      await page.getByRole('button', { name: 'Remote Quirky Servers', exact: true }).click()
+      const hostChoice = page.getByRole('combobox', { name: 'New projects open on', exact: true })
+      await expect(hostChoice).toBeEnabled()
+      if ((await hostChoice.innerText()).trim() !== owner.name) {
+        await hostChoice.click()
+        await page.getByRole('option', { name: owner.name, exact: true }).click()
+        const switchDialog = page.getByRole('dialog', { name: 'Switch Server' })
+        await switchDialog.getByRole('button', { name: 'Switch', exact: true }).click()
+        await expect(switchDialog).toBeHidden()
+        console.info(
+          '[paired-web-settings] selected the paired owner through normal browser Settings'
+        )
+      }
+      await expect(hostChoice).toHaveText(owner.name)
       await search.fill('Nest Workspaces')
       await page.getByRole('option', { name: /^Nest Workspaces\b/ }).click()
       const nesting = page.getByRole('switch', { name: 'Nest Workspaces', exact: true })

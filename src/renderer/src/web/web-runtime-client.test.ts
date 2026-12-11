@@ -17,6 +17,7 @@ import {
 import type { RuntimeRpcResponse } from '../../../shared/runtime-rpc-envelope'
 import { SESSION_TAB_CLOSE_INTENT_RUNTIME_CAPABILITY } from '../../../shared/protocol-version'
 import { TERMINAL_QUICK_COMMAND_LAUNCH_OPTIONS_CAPABILITY } from '../../../shared/terminal-quick-command-capabilities'
+import { WebRuntimeConnectionTransport } from './web-runtime-connection-transport'
 
 const fakeSockets: FakeWebSocket[] = []
 
@@ -34,6 +35,66 @@ class FakeWebSocket {
 
   constructor(readonly _url: string) {
     fakeSockets.push(this)
+  }
+}
+
+async function connectPairedTransport() {
+  const serverKeys = generateKeyPair()
+  const transport = new WebRuntimeConnectionTransport(
+    pairedRuntimeConnectionFromOffer({
+      v: 2,
+      endpoint: 'ws://127.0.0.1:6768',
+      deviceToken: 'token',
+      publicKeyB64: publicKeyToBase64(serverKeys.publicKey)
+    }),
+    { now: Date.now, isDocumentVisible: () => true }
+  )
+  const socket = fakeSockets[0]!
+  const nextFrame = () => {
+    const { promise, resolve } = Promise.withResolvers<string>()
+    socket.send.mockImplementationOnce(resolve)
+    return promise
+  }
+  try {
+    socket.readyState = FakeWebSocket.OPEN
+    socket.onopen?.()
+    const hello: { publicKeyB64: string } = JSON.parse(String(socket.send.mock.calls[0]?.[0]))
+    const key = deriveSharedKey(
+      serverKeys.secretKey,
+      Uint8Array.from(Buffer.from(hello.publicKeyB64, 'base64'))
+    )
+    const receive = (response: RuntimeRpcResponse<unknown> | { type: 'e2ee_authenticated' }) =>
+      transport.handleSocketMessage(encrypt(JSON.stringify(response), key))
+    const auth = nextFrame()
+    socket.onmessage?.({ data: JSON.stringify({ type: 'e2ee_ready' }) })
+    await auth
+    await receive({ type: 'e2ee_authenticated' })
+    await transport.waitForConnected()
+
+    return {
+      transport,
+      socket,
+      receive,
+      async request(method: string) {
+        const frame = nextFrame()
+        const response = transport.call(method, undefined, { timeoutMs: 2_000 })
+        const request: { id: string } = JSON.parse(
+          decrypt(
+            await Promise.race([
+              frame,
+              response.then(() => {
+                throw new Error('RPC settled before it sent a frame')
+              })
+            ]),
+            key
+          ) ?? 'null'
+        )
+        return { id: request.id, response }
+      }
+    }
+  } catch (error) {
+    transport.close()
+    throw error
   }
 }
 
@@ -392,6 +453,74 @@ describe('WebRuntimeClient', () => {
       client.close()
     }
   })
+
+  it('keeps a paired browser connected after a method denies its caller', async () => {
+    const { transport, socket, receive, request } = await connectPairedTransport()
+    const meta = { runtimeId: 'runtime-web-test' }
+    try {
+      const denied = await request('avatar.state')
+      const status = await request('status.get')
+      const denial = expect(denied.response).resolves.toMatchObject({
+        ok: false,
+        error: { code: 'unauthorized', data: { reason: 'caller_not_allowed' } }
+      })
+      const allowed = expect(status.response).resolves.toMatchObject({
+        ok: true,
+        result: { runtimeId: meta.runtimeId }
+      })
+
+      await receive({
+        id: denied.id,
+        ok: false,
+        error: {
+          code: 'unauthorized',
+          message: 'Only the user or a local script can read avatar state.',
+          data: { reason: 'caller_not_allowed', next: [] }
+        },
+        _meta: meta
+      })
+      await receive({
+        id: status.id,
+        ok: true,
+        result: { runtimeId: meta.runtimeId },
+        _meta: meta
+      })
+
+      await Promise.all([denial, allowed])
+      expect(transport.state).toBe('connected')
+      expect(socket.close).not.toHaveBeenCalled()
+    } finally {
+      transport.close()
+    }
+  })
+
+  it.each(['Invalid device token', 'Device token mismatch', 'Missing device token'])(
+    'fails closed on a connected socket admission refusal: %s',
+    async (message) => {
+      const { transport, socket, receive, request } = await connectPairedTransport()
+      try {
+        const status = await request('status.get')
+        const pending = await request('repos.list')
+        const failed = [status, pending].map(({ response }) =>
+          expect(response).rejects.toMatchObject({ code: 'unauthorized' })
+        )
+        // These connected-socket refusals predate structured public method errors.
+        await receive({
+          id: status.id,
+          ok: false,
+          error: { code: 'unauthorized', message },
+          _meta: { runtimeId: 'runtime-web-test' }
+        })
+
+        await Promise.all(failed)
+        expect(transport.state).toBe('auth-failed')
+        expect(socket.close).toHaveBeenCalledOnce()
+        await expect(transport.call('status.get')).rejects.toMatchObject({ code: 'unauthorized' })
+      } finally {
+        transport.close()
+      }
+    }
+  )
 
   it('keeps file watches on the owning WebSocket instead of opening child clients', async () => {
     const client = new WebRuntimeClient(

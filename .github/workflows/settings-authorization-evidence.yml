@@ -37,9 +37,16 @@ jobs:
             src/main/ipc/settings.test.ts
             src/main/ssh/legacy-relay/legacy-relay-cli-server.test.ts
             src/renderer/src/components/settings/GeneralWorkspaceSettingsSection.test.tsx
+            src/renderer/src/web/web-runtime-connection-frame-router.ts
+            src/renderer/src/web/web-runtime-client.test.ts
           )
           pnpm lint:files -- "${files[@]}"
           pnpm typecheck:files -- "${files[@]}"
+      - name: Exercise paired browser transport admission
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node
+          src/renderer/src/web/web-runtime-client.test.ts
+          src/renderer/src/web/web-runtime-connection-frame-router.test.ts
       - name: Exercise settings admission, ownership and mixed-version cases
         run: >-
           pnpm exec vitest run --config config/vitest.config.ts --project node

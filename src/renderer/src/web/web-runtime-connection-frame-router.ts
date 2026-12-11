@@ -127,12 +127,7 @@ export async function routeWebRuntimeConnectionFrame(
   if (isKeepaliveFrame(response) || !('id' in response) || typeof response.id !== 'string') {
     return
   }
-  // Why connected only: a failed key registration is not a revoked pairing.
-  if (
-    state === 'connected' &&
-    isRuntimeFailureResponse(response) &&
-    response.error.code === 'unauthorized'
-  ) {
+  if (state === 'connected' && isSocketCredentialRefusal(response)) {
     context.authRejected({ kind: 'rejected', type: null, errorCode: 'unauthorized' })
     return
   }
@@ -159,16 +154,23 @@ export async function routeWebRuntimeConnectionFrame(
   pending.resolve(response as RuntimeRpcResponse<unknown>)
 }
 
-function isRuntimeFailureResponse(
+function isSocketCredentialRefusal(
   response: RuntimeRpcResponse<unknown> | Record<string, unknown>
-): response is RuntimeRpcResponse<unknown> & { ok: false } {
+): boolean {
+  // Paired hosts use these messages for socket admission. Method-level denials can share
+  // the unauthorized code without invalidating the pairing.
   return (
     'ok' in response &&
     response.ok === false &&
     'error' in response &&
     !!response.error &&
     typeof response.error === 'object' &&
-    'code' in response.error
+    'code' in response.error &&
+    response.error.code === 'unauthorized' &&
+    'message' in response.error &&
+    (response.error.message === 'Device token mismatch' ||
+      response.error.message === 'Missing device token' ||
+      response.error.message === 'Invalid device token')
   )
 }
 
