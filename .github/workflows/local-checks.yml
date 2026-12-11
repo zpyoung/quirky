@@ -4,14 +4,9 @@ on:
     branches: [zpyoung/overnight-agent-runtime]
     paths:
       - .github/workflows/local-checks.yml
-      - src/main/agent-hooks/local-claude-hook-process.ts
-      - src/main/agent-hooks/server-claude-first-hook-identity.test.ts
-      - src/main/agent-hooks/server/server-*.ts
-      - src/main/quirkyd/quirkyd-entry.ts
-      - src/main/startup/main-process-pty-startup.ts
-      - src/main/providers/agent-foreground-process-ps-scan-volume.test.ts
-      - src/shared/agent-hook-presence-transition*.ts
-      - src/shared/*process-table-snapshot-reader.ts
+      - src/main/codex-accounts/codex-account-selection.ts
+      - src/main/codex-accounts/codex-detached-history.ts
+      - src/main/codex-accounts/service-account-selection-and-removal.test.ts
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths:
@@ -40,6 +35,7 @@ on:
             pi-interrupted-event,
             copilot-finish-quiet-window,
             claude-first-hook-identity,
+            codex-account-history-retention,
             held-prompt,
             phone-cli-updates,
             mobile-system-default-usage,
@@ -279,9 +275,7 @@ jobs:
           src/main/agent-hooks/server-copilot-normalization.test.ts
           -t 'Stop reads the final assistant message|captures the Copilot provider session from SessionStart and Stop|does not take a Copilot helper'
   claude-first-hook-identity:
-    if: >-
-      (github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'claude-first-hook-identity') ||
-      (github.event_name == 'push' && github.ref == 'refs/heads/zpyoung/overnight-agent-runtime')
+    if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'claude-first-hook-identity'
     runs-on: macos-15
     timeout-minutes: 10
     steps:
@@ -302,6 +296,33 @@ jobs:
           pnpm exec vitest run --config config/vitest.config.ts --project node
           src/main/agent-hooks/server-agent-presence.test.ts
           -t 'keeps writer observations exact|clears the status on SessionEnd|keeps the running process present|does not resurrect an ended process|keeps the pane owned by its agent|never ends a pane|lets an unidentified agent keep reporting|does not let a Claude started inside'
+
+  codex-account-history-retention:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'codex-account-history-retention') ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/zpyoung/overnight-agent-runtime')
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+      - name: Verify confirmed removal with inert account layouts
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node
+          src/main/codex-accounts/service-account-selection-and-removal.test.ts
+          src/main/codex-accounts/service-reset-credit-target-routing.test.ts
+          src/main/codex/codex-ai-vault-session-resume.test.ts
+      - name: Lint and typecheck changed TypeScript
+        run: |
+          files=(
+            src/main/codex-accounts/codex-account-selection.ts
+            src/main/codex-accounts/codex-detached-history.ts
+            src/main/codex-accounts/service-account-selection-and-removal.test.ts
+          )
+          pnpm lint:files -- "${files[@]}"
+          pnpm typecheck:files -- "${files[@]}"
 
   held-prompt:
     if: inputs.diagnostics == 'held-prompt'

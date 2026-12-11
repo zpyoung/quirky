@@ -13,6 +13,7 @@ import {
 import type { RateLimitService } from '../rate-limits/service'
 import type { CodexRuntimeHomeService } from './runtime-home-service'
 import type { CodexConfigMirror } from './codex-config-mirror'
+import { retainDetachedCodexHistory } from './codex-detached-history'
 import type { CodexAccountServiceLifecycle } from './codex-account-service-types'
 import { toCodexManagedAccountSummary } from './codex-account-service-types'
 import { readStoredCodexCredentialState } from './managed-codex-auth-readiness'
@@ -83,7 +84,9 @@ export class CodexAccountSelection {
     if (account.managedHomeRuntime === 'wsl') {
       throw new Error('Detach this Codex account on the host that owns its home.')
     }
-    this.dependencies.assertHostOwnership(account.managedHomePath, accountId)
+    const assertOwnedHome = (): string =>
+      this.dependencies.assertHostOwnership(account.managedHomePath, accountId)
+    assertOwnedHome()
     const settings = this.dependencies.store.getSettings()
     const nextAccounts = settings.codexManagedAccounts.filter((entry) => entry.id !== accountId)
     const nextSelection = removeCodexAccountIdFromSelection(
@@ -108,6 +111,7 @@ export class CodexAccountSelection {
         }
       ]
     })
+    await retainDetachedCodexHistory(accountId, assertOwnedHome)
     try {
       this.dependencies.runtimeHome.syncForCurrentSelection()
       if (settings.activeCodexManagedAccountId === accountId && nextSelection.host === null) {
