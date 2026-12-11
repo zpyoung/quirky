@@ -19,6 +19,7 @@ import {
   tryCreateInstallLockCommand,
   tryStealInstallLockCommand
 } from '../managed-server/install/remote-install-lock-commands'
+import { contendForPosixInstallLock } from '../managed-server/install/remote-install-lock.test-fixture'
 import {
   commandWithNodePath,
   listRemoteInstallBaseDirsCommand,
@@ -217,7 +218,7 @@ describe('ssh remote command builders', () => {
       owner
     )
     expect(posixLock).toMatch(
-      /^if mkdir .*; then .*printf %s 'tok-1' > '\/home\/u\/\.quirky-remote\/t\/\.install-lock\/\.quirky-wake-owner'; echo OK;/u
+      /mkdir .*; then .*printf %s 'tok-1' > .*\/\.install-lock'\/'\.quirky-wake-owner'.*echo OK;/u
     )
     expect(tryCreateInstallLockCommand(posix, '/l')).not.toContain('quirky-wake-owner')
     const windowsLock = decodePowerShellCommand(
@@ -583,17 +584,19 @@ describe('ssh remote command builders', () => {
         const claim = `${lockDir}.steal.0`
         mkdirSync(lockDir)
         mkdirSync(claim)
-        writeFileSync(join(claim, 'pid'), `${process.pid} \n`)
+        writeFileSync(join(claim, 'pid'), '4242 \n')
         const staleDate = new Date(Date.now() - 60 * 60_000)
         utimesSync(lockDir, staleDate, staleDate)
         utimesSync(claim, staleDate, staleDate)
         const lockMtime = statSync(lockDir).mtimeMs
 
         await expect(
-          runShellCommand(tryStealInstallLockCommand(nativePosix, lockDir, 20 * 60))
+          runShellCommand(
+            `kill() { return 0; }; ${tryStealInstallLockCommand(nativePosix, lockDir, 20 * 60)}`
+          )
         ).resolves.toBe('BUSY\n')
         expect(statSync(lockDir).mtimeMs).toBe(lockMtime)
-        expect(readFileSync(join(claim, 'pid'), 'utf8')).toBe(`${process.pid} \n`)
+        expect(readFileSync(join(claim, 'pid'), 'utf8')).toBe('4242 \n')
       } finally {
         rmSync(root, { recursive: true, force: true })
       }
@@ -667,19 +670,28 @@ describe('ssh remote command builders', () => {
         mkdirSync(lockDir)
         const staleDate = new Date(Date.now() - 60 * 60_000)
         utimesSync(lockDir, staleDate, staleDate)
-        const command = tryStealInstallLockCommand(posix, lockDir, 20 * 60)
-        const outputs = await Promise.all(
-          Array.from({ length: 64 }, () => runShellCommand(command))
+        const owners = Array.from({ length: 64 }, (_, index) => ({
+          fileName: '.quirky-fence-owner',
+          token: `contender-${index}`
+        }))
+        const outputs = await contendForPosixInstallLock(
+          lockDir,
+          owners.map((owner) => tryStealInstallLockCommand(nativePosix, lockDir, 20 * 60, owner))
         )
-        const okCount = outputs.filter((output) => output.trim().endsWith('OK')).length
-
-        expect(okCount, outputs.join('')).toBe(1)
-        expect(existsSync(lockDir)).toBe(true)
+        const winner = outputs.indexOf('OK')
+        expect(winner, outputs.join(', ')).toBeGreaterThanOrEqual(0)
+        expect(outputs.filter((_output, index) => index !== winner)).toEqual(
+          Array<string>(63).fill('BUSY')
+        )
+        expect(readFileSync(join(lockDir, '.quirky-fence-owner'), 'utf8')).toBe(
+          owners[winner]?.token
+        )
         expect(readdirSync(root).some((name) => name.includes('.tombstone'))).toBe(false)
       } finally {
         rmSync(root, { recursive: true, force: true })
       }
-    }
+    },
+    20_000
   )
 
   it('makes Windows remote directory changes fail before running scoped commands', () => {

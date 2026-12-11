@@ -28,7 +28,8 @@ on:
             oxlint-upgrade,
             renderer-compiler,
             remote-host-latch-older-writers,
-            remote-host-macos-crash-loop-brake
+            remote-host-macos-crash-loop-brake,
+            remote-host-install-lock-single-winner
           ]
         default: contracts
 permissions:
@@ -228,6 +229,58 @@ jobs:
           files=(
             src/main/managed-server/lifecycle/quirkyd-managed-crash-loop.ts
             src/main/managed-server/lifecycle/quirkyd-managed-crash-loop.test.ts
+          )
+          pnpm lint:files -- "${files[@]}"
+          pnpm typecheck:files -- "${files[@]}"
+
+  remote-host-install-lock-single-winner:
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/zpyoung/overnight-remote-hosts' &&
+      inputs.diagnostics == 'remote-host-install-lock-single-winner'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+      - run: pnpm run build:packages
+      - name: Verify exact single-winner lock publication and callers
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose
+          src/main/managed-server/install/remote-install-lock-exited-owner.test.ts
+          src/main/ssh/ssh-remote-commands.test.ts
+          src/main/ssh/quirkyd-exited-own-install-lock.test.ts
+          src/main/ssh/quirkyd-exited-own-fence-mutation-race.test.ts
+          src/main/ssh/quirkyd-retained-fence-takeover.test.ts
+          src/main/managed-server/install/remote-install-lock.test.ts
+          src/main/managed-server/install/remote-install-lock-termination.test.ts
+          src/main/managed-server/install/remote-versioned-install.test.ts
+          src/main/managed-server/activation/quirkyd-activation-transaction.test.ts
+          src/main/managed-server/activation/quirkyd-activation-fence-hold.test.ts
+          src/main/managed-server/activation/quirkyd-activation-crash-recovery.test.ts
+          src/main/managed-server/install/quirkyd-remote-rollback.test.ts
+          src/main/ssh/quirkyd-remote-deploy.test.ts
+      - name: Lint and typecheck the changed files
+        if: matrix.os == 'macos-15'
+        shell: bash
+        run: |
+          files=(
+            src/main/managed-server/install/remote-install-lock-commands.ts
+            src/main/managed-server/install/remote-install-lock-exited-owner.ts
+            src/main/managed-server/install/remote-install-lock.ts
+            src/main/managed-server/install/remote-install-lock-exited-owner.test.ts
+            src/main/managed-server/install/remote-install-lock.test-fixture.ts
+            src/main/ssh/ssh-remote-commands.test.ts
           )
           pnpm lint:files -- "${files[@]}"
           pnpm typecheck:files -- "${files[@]}"

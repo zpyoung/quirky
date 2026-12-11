@@ -172,21 +172,24 @@ export async function acquireInstallLock(
         ),
         'BUSY'
       )
-      options?.signal?.throwIfAborted()
-      if (steal.trim().endsWith('OK')) {
-        const reason = steal.trim().endsWith('REBOOT_OK')
-          ? 'previous-boot'
-          : steal.trim().endsWith('EXITED_OWNER_OK')
-            ? 'exited-owner'
-            : 'stale'
-        if (exitedOwner && reason === 'exited-owner') {
-          options?.exitedOwner?.reclaimed(exitedOwner.token)
-        }
-        console.warn(`[ssh-relay] Stealing ${reason} install lock at ${lockDir}`)
+      const answer = steal.trim()
+      const verdict = answer.slice(answer.lastIndexOf('\n') + 1)
+      if (verdict === 'OK' || verdict === 'REBOOT_OK' || verdict === 'EXITED_OWNER_OK') {
         if (await keptAfterGcRecheck()) {
+          const reason =
+            verdict === 'REBOOT_OK'
+              ? 'previous-boot'
+              : verdict === 'EXITED_OWNER_OK'
+                ? 'exited-owner'
+                : 'stale'
+          if (exitedOwner?.token && verdict === 'EXITED_OWNER_OK') {
+            options?.exitedOwner?.reclaimed(exitedOwner.token)
+          }
+          console.warn(`[ssh-relay] Stealing ${reason} install lock at ${lockDir}`)
           return
         }
       }
+      options?.signal?.throwIfAborted()
     }
     if (Date.now() - lastWaitLogAt >= INSTALL_LOCK_STALE_RECHECK_MS) {
       lastWaitLogAt = Date.now()
@@ -220,7 +223,7 @@ async function exitedOwnerFor(
     return undefined
   }
   const token = await proof.find(lockDir)
-  return token === null
+  return token === null && !proof.mutationLock
     ? undefined
     : {
         fileName: options.owner.fileName,
