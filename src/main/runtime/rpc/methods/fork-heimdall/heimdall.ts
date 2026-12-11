@@ -76,8 +76,9 @@ export const HEIMDALL_METHODS = [
     params: EmptyHeimdallRequestSchema,
     handler: async (_params, context) => {
       const { runtime, clientKind } = context
+      // Desktop IPC also uses the runtime client kind; unlike a peer it owns the fleet projection.
       const snapshot =
-        clientKind === 'runtime'
+        clientKind === 'runtime' && context.caller?.kind !== 'desktop'
           ? await requireHeimdallKernel(runtime).fleet()
           : await requireHeimdallTransport(runtime).fleet()
       return projectHeimdallFleetSnapshotForClient(snapshot, context)
@@ -90,7 +91,7 @@ export const HEIMDALL_METHODS = [
     handler: async (target, context) => {
       const { runtime, clientKind } = context
       let detail: WatcherDetail
-      if (clientKind === 'runtime') {
+      if (clientKind === 'runtime' && context.caller?.kind !== 'desktop') {
         assertLocalTarget(target)
         detail = await requireHeimdallKernel(runtime).detail(target)
       } else {

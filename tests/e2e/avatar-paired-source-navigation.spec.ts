@@ -284,6 +284,7 @@ test('opens a passed decision and watcher on their real paired owner', async ({
     await expect(decisionSheet).toBeHidden()
     await page.evaluate(() => window.__store?.getState().setActiveView('terminal'))
 
+    const watcherTarget = { watcherId: WATCHER_ID, connectionId: environmentId, pairingRevision }
     await button('heimdall-approval').click()
     await expect
       .poll(
@@ -301,13 +302,14 @@ test('opens a passed decision and watcher on their real paired owner', async ({
       )
       .toMatchObject({
         view: 'heimdall',
-        target: {
-          watcherId: WATCHER_ID,
-          connectionId: environmentId,
-          pairingRevision
-        }
+        target: watcherTarget
       })
     await expect(page.getByRole('heading', { name: 'Pull request #42', exact: true })).toBeVisible()
+    const detail = await page.evaluate(
+      (target) => window.api.heimdall.detail(target),
+      watcherTarget
+    )
+    expect(detail.watcher).toMatchObject({ target: watcherTarget, contact: 'live' })
   } finally {
     await remote.dispose()
   }
