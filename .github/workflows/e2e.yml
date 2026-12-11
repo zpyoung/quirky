@@ -622,12 +622,14 @@ jobs:
             src/renderer/src/components/browser-pane/assemble-chrome/ssh-routed-browser-page-gate.test.tsx \
             src/renderer/src/store/slices/browser-session-profiles.test.ts
 
-      - name: Check blank browser address focus
+      - name: Check paired browser spec and blank address focus
         if: inputs.browser_read_only && inputs.test_files == '["tests/e2e/paired-client-hosted-browser.spec.ts"]'
         run: |
           files=(
             src/renderer/src/components/browser-pane/assemble-chrome/BrowserAddressBar.tsx
             tests/e2e/helpers/blank-browser-address-focus.ts
+            tests/e2e/helpers/paired-browser-draft-frame.ts
+            tests/e2e/paired-client-hosted-browser.spec.ts
           )
           node config/scripts/run-oxlint.mjs --threads=2 --no-ignore -- "${files[@]}"
           RAYON_NUM_THREADS=2 TSRS_FAST=0 node config/scripts/run-oxlint.mjs \

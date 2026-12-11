@@ -1,7 +1,6 @@
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import type { ElectronApplication, Page, TestInfo } from '@stablyai/playwright-test'
-import { BROWSER_GUEST_EDIT_REPORT_CHANNEL } from '../../src/shared/browser-guest-discard-protection'
 import { expect, test } from './helpers/quirky-app'
 import { launchHeadlessPairedRuntimeHost } from './helpers/headless-paired-runtime-host'
 import {
@@ -17,6 +16,7 @@ import { forwardRendererConsole } from './helpers/renderer-console-forwarding'
 import type { ElectronTestDriver } from './helpers/electron-without-focus-emulation'
 import { qualifyAdmittedBrowserProfileRefresh } from './helpers/admitted-browser-profile-refresh'
 import { qualifyBlankBrowserAddressFocus } from './helpers/blank-browser-address-focus'
+import { replaceDisarmedFrame, reportFromDraftFrame } from './helpers/paired-browser-draft-frame'
 
 const loopbackRuntimeEnv = { QUIRKY_E2E_RUNTIME_LOOPBACK_ONLY: '1' }
 test.use({ quirkyAppExtraEnv: loopbackRuntimeEnv })
@@ -37,45 +37,62 @@ type MirroredBrowserPage = {
 async function startBrowserFixture(): Promise<BrowserFixture> {
   const server = createServer((request, response) => {
     const url = new URL(request.url ?? '/', 'http://127.0.0.1')
-    const marker = url.pathname.startsWith('/memory-')
-      ? `${url.pathname.slice(1)}-marker`
+    if (url.pathname === '/memory-guard.js') {
+      response.writeHead(200, {
+        'cache-control': 'no-store',
+        'content-type': 'text/javascript; charset=utf-8'
+      })
+      response.end(`
+        const armGuard = () => {
+          window.onbeforeunload = (event) => {
+            event.preventDefault()
+            event.returnValue = ''
+          }
+        }
+        const button = document.getElementById('arm-guard')
+        if (button) button.addEventListener('click', armGuard)
+        else armGuard()
+      `)
+      return
+    }
+    const memoryRoute = /^\/(memory-[a-z-]+)$/.exec(url.pathname)?.[1]
+    const marker = memoryRoute
+      ? `${memoryRoute}-marker`
       : url.pathname === '/server'
         ? 'server-hosted-marker'
         : 'client-hosted-marker'
     response.writeHead(200, {
       'cache-control': 'no-store',
       'content-type': 'text/html; charset=utf-8',
+      'content-security-policy':
+        "default-src 'none'; frame-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'",
+      'x-dns-prefetch-control': 'off',
       ...(url.pathname === '/memory-first'
         ? { 'set-cookie': 'paired-memory-saver=kept; Path=/; HttpOnly' }
         : {})
     })
-    const childPath =
-      url.pathname === '/memory-dirty' || url.pathname === '/memory-witness'
-        ? '/memory-draft-frame'
-        : url.pathname === '/memory-guard'
-          ? '/memory-guard-frame'
-          : null
     response.end(`<!doctype html><html><head><title>${marker}</title></head><body>
       <h1 id="marker">${marker}</h1>
       <a href="${url.pathname === '/memory-first' ? '/memory-next' : '/next'}">next</a>
-      ${childPath ? `<iframe title="Draft frame" src="${childPath}"></iframe>` : ''}
       ${
-        url.pathname === '/memory-draft-frame'
-          ? `<input aria-label="Draft"><button id="arm-guard">Enable unsaved warning</button>
-             <script>document.getElementById('arm-guard').addEventListener('click', () => {
-               window.onbeforeunload = (event) => {
-                 event.preventDefault()
-                 event.returnValue = ''
-               }
-             })</script>`
+        url.pathname === '/memory-dirty' || url.pathname === '/memory-witness'
+          ? '<iframe id="draft-frame" title="Draft frame"></iframe>'
           : ''
       }
       ${
-        url.pathname === '/memory-guard-frame'
-          ? `<script>window.onbeforeunload = (event) => {
-               event.preventDefault()
-               event.returnValue = ''
-             }</script>`
+        url.pathname === '/memory-guard'
+          ? '<iframe title="Unload guard frame" src="/memory-guard-frame"></iframe>'
+          : ''
+      }
+      ${
+        url.pathname === '/memory-draft-frame'
+          ? `<label><input id="draft" type="checkbox">Keep my draft</label>
+             <button id="arm-guard">Enable unsaved warning</button>`
+          : ''
+      }
+      ${
+        url.pathname === '/memory-draft-frame' || url.pathname === '/memory-guard-frame'
+          ? '<script defer src="/memory-guard.js"></script>'
           : ''
       }
     </body></html>`)
@@ -322,18 +339,54 @@ async function expectUrlGuardHolds(
   })
 }
 
-async function readMemoryGuest(app: ElectronTestDriver, url: string) {
-  return app.evaluate(async ({ webContents }, url) => {
-    const guest = webContents.getAllWebContents().find((candidate) => candidate.getURL() === url)
-    if (!guest || guest.isLoading()) {
-      return null
-    }
-    const history = guest.navigationHistory
-    const entries = history.getAllEntries().map((entry) => entry.url)
-    const index = history.getActiveIndex()
-    const [cookie] = await guest.session.cookies.get({ url, name: 'paired-memory-saver' })
-    return { id: guest.id, entries, index, cookie: cookie?.value }
-  }, url)
+async function readRegisteredMemoryGuestId(
+  page: Page,
+  browserPageId: string,
+  url: string
+): Promise<number | null> {
+  return page.evaluate(
+    async ({ browserPageId, url }) => {
+      const host = document.querySelector(
+        `[data-browser-client-page-id="${CSS.escape(browserPageId)}"]:not([aria-hidden])`
+      )
+      const guest = host?.querySelector<Electron.WebviewTag>('webview')
+      if (!guest) {
+        return null
+      }
+      try {
+        if (guest.getURL() !== url) {
+          return null
+        }
+        const webContentsId = guest.getWebContentsId()
+        return (await window.api.browser.isGuestRegistered({ browserPageId, webContentsId }))
+          ? webContentsId
+          : null
+      } catch {
+        return null
+      }
+    },
+    { browserPageId, url }
+  )
+}
+
+async function readMemoryGuest(app: ElectronTestDriver, url: string, id?: number) {
+  return app.evaluate(
+    async ({ webContents }, { url, id }) => {
+      const guest =
+        id === undefined
+          ? webContents.getAllWebContents().find((candidate) => candidate.getURL() === url)
+          : webContents.fromId(id)
+      if (!guest || guest.getURL() !== url || guest.isLoading()) {
+        return null
+      }
+      const history = guest.navigationHistory
+      const entries = history.getAllEntries().map((entry) => entry.url)
+      const index = history.getActiveIndex()
+      const [cookie] = await guest.session.cookies.get({ url, name: 'paired-memory-saver' })
+      return { id: guest.id, entries, index, cookie: cookie?.value }
+    },
+    { url, id }
+  )
 }
 
 async function expectGuestFreed(
@@ -346,111 +399,6 @@ async function expectGuestFreed(
       timeout: 20_000,
       message: `Memory Saver did not free the exact hidden ${pageName} guest`
     })
-    .toBe(true)
-}
-
-async function reportFromDraftFrame(
-  app: ElectronTestDriver,
-  id: number,
-  frameUrl: string,
-  action: 'edit' | 'arm-guard'
-): Promise<void> {
-  await expect
-    .poll(() =>
-      app.evaluate(
-        async ({ webContents }, { id, frameUrl }) => {
-          const frame = webContents
-            .fromId(id)
-            ?.mainFrame.frames.find((child) => child.url === frameUrl)
-          return frame?.executeJavaScript('Boolean(document.querySelector("input"))')
-        },
-        { id, frameUrl }
-      )
-    )
-    .toBe(true)
-  const received = await app.evaluate(
-    async ({ webContents }, { id, frameUrl, reportChannel, action }) => {
-      const guest = webContents.fromId(id)
-      const frame = guest?.mainFrame.frames.find((child) => child.url === frameUrl)
-      if (!guest || !frame || guest.debugger.isAttached()) {
-        throw new Error('Expected an unclaimed guest with a loaded draft frame')
-      }
-      const report = Promise.withResolvers<boolean>()
-      const timer = setTimeout(() => report.resolve(false), 5_000)
-      const observeEdit = (event: Electron.IpcMainEvent, channel: string, ...args: unknown[]) => {
-        if (channel === reportChannel && event.sender === guest && event.senderFrame === frame) {
-          report.resolve(args.length === 0)
-        }
-      }
-      guest.on('ipc-message', observeEdit)
-      try {
-        if (action === 'arm-guard') {
-          await frame.executeJavaScript('document.querySelector("#arm-guard").click()')
-        } else {
-          const edited = await frame.executeJavaScript(`
-            (() => {
-              const input = document.querySelector('input')
-              input.focus()
-              // Run Chromium's editor in the exact frame without routing input through native focus.
-              return document.execCommand('insertText', false, 'keep my draft') &&
-                input.value === 'keep my draft'
-            })()
-          `)
-          if (!edited) {
-            throw new Error('Chromium did not edit the exact draft input')
-          }
-        }
-        return await report.promise
-      } finally {
-        clearTimeout(timer)
-        guest.off('ipc-message', observeEdit)
-      }
-    },
-    { id, frameUrl, reportChannel: BROWSER_GUEST_EDIT_REPORT_CHANNEL, action }
-  )
-  expect(received, `the exact child frame reported ${action} without form data`).toBe(true)
-}
-
-async function replaceDisarmedFrame(
-  app: ElectronTestDriver,
-  id: number,
-  frameUrl: string
-): Promise<void> {
-  const prior = await app.evaluate(
-    async ({ webContents }, { id, frameUrl }) => {
-      const frame = webContents.fromId(id)?.mainFrame.frames.find((child) => child.url === frameUrl)
-      const disarmedAt = await frame?.executeJavaScript(`
-        if (typeof window.onbeforeunload !== 'function' || document.querySelector('input').value !== '') {
-          throw new Error('Expected a guarded frame with no draft')
-        }
-        window.onbeforeunload = null
-        performance.timeOrigin
-      `)
-      if (typeof disarmedAt !== 'number' || !frame?.reload()) {
-        throw new Error('Expected the disarmed child to reload')
-      }
-      return { timeOrigin: disarmedAt, node: frame.frameTreeNodeId }
-    },
-    { id, frameUrl }
-  )
-  await expect
-    .poll(() =>
-      app.evaluate(
-        async ({ webContents }, { id, frameUrl, prior }) => {
-          const guest = webContents.fromId(id)
-          const frame = guest?.mainFrame.frames.find((child) => child.url === frameUrl)
-          return (
-            guest?.isLoading() === false &&
-            frame?.frameTreeNodeId === prior.node &&
-            (await frame.executeJavaScript(`
-            performance.timeOrigin !== ${prior.timeOrigin} &&
-              document.querySelector('input')?.value === '' && window.onbeforeunload === null
-          `))
-          )
-        },
-        { id, frameUrl, prior }
-      )
-    )
     .toBe(true)
 }
 
@@ -473,7 +421,12 @@ async function qualifyPairedGuestMemorySaver(
     expect(tab.placementKind).toBe('client')
     await focusMirroredBrowserPage(page, worktreeId, tab.localPageId)
     await expect.poll(() => readClientWebviewMarker(page, url)).toBe(marker)
-    const guest = await readMemoryGuest(app, url)
+    const readId = () => readRegisteredMemoryGuestId(page, tab.localPageId, url)
+    await expect
+      .poll(readId, { message: `the ${marker} viewer owns a registered guest` })
+      .not.toBeNull()
+    const id = await readId()
+    const guest = id === null ? null : await readMemoryGuest(app, url, id)
     if (!guest) {
       throw new Error(`The loaded ${marker} WebContents is unavailable`)
     }
@@ -486,7 +439,7 @@ async function qualifyPairedGuestMemorySaver(
     await window.__store?.getState().updateSettings({ browserClientHostedRemoteEnabled: true })
   })
   const dirty = await openGuest(dirtyUrl, 'memory-dirty-marker')
-  await reportFromDraftFrame(app, dirty.guest.id, draftFrameUrl, 'edit')
+  const draftFrame = await reportFromDraftFrame(app, dirty.guest.id, draftFrameUrl, 'edit')
   const guard = await openGuest(guardUrl, 'memory-guard-marker')
   const readGuard = () =>
     app.evaluate(({ webContents }, id) => {
@@ -494,10 +447,17 @@ async function qualifyPairedGuestMemorySaver(
       return frame?.executeJavaScript('typeof window.onbeforeunload === "function"')
     }, guard.guest.id)
   const readDraft = () =>
-    app.evaluate(({ webContents }, id) => {
-      const frame = webContents.fromId(id)?.mainFrame.frames[0]
-      return frame?.executeJavaScript('document.querySelector("input")?.value === "keep my draft"')
-    }, dirty.guest.id)
+    app.evaluate(
+      ({ webContents }, { id, draftFrame }) => {
+        const frame = webContents
+          .fromId(id)
+          ?.mainFrame.frames.find(
+            (child) => child.url === draftFrame.url && child.frameToken === draftFrame.token
+          )
+        return frame?.executeJavaScript('document.querySelector("#draft")?.checked === true')
+      },
+      { id: dirty.guest.id, draftFrame }
+    )
   await expect.poll(readGuard).toBe(true)
   await expect.poll(readDraft).toBe(true)
 
@@ -506,7 +466,7 @@ async function qualifyPairedGuestMemorySaver(
     await webContents.fromId(id)?.executeJavaScript('document.querySelector("a")?.click()')
   }, clean.guest.id)
   await expect.poll(() => readClientWebviewMarker(page, nextUrl)).toBe('memory-next-marker')
-  const saved = await readMemoryGuest(app, nextUrl)
+  const saved = await readMemoryGuest(app, nextUrl, clean.guest.id)
   if (!saved) {
     throw new Error('The original guest did not finish its linked navigation')
   }
@@ -518,8 +478,8 @@ async function qualifyPairedGuestMemorySaver(
 
   const witness = await openGuest(witnessUrl, 'memory-witness-marker')
   // A real guard had reported before its disarmed frame was replaced at the same URL.
-  await reportFromDraftFrame(app, witness.guest.id, draftFrameUrl, 'arm-guard')
-  await replaceDisarmedFrame(app, witness.guest.id, draftFrameUrl)
+  const previous = await reportFromDraftFrame(app, witness.guest.id, draftFrameUrl, 'arm-guard')
+  await replaceDisarmedFrame(app, witness.guest.id, previous)
   await focusMirroredBrowserPage(page, worktreeId, clean.tab.localPageId)
   await expect(overlay(clean.tab)).toHaveCSS('opacity', '1')
   await expect(overlay(witness.tab)).toHaveCSS('opacity', '0')
@@ -549,7 +509,7 @@ async function qualifyPairedGuestMemorySaver(
     })
   })
   await expectGuestFreed(app, witness.guest.id, 'same-URL frame replacement')
-  expect(await readMemoryGuest(app, nextUrl)).toEqual(saved)
+  expect(await readMemoryGuest(app, nextUrl, originalId)).toEqual(saved)
   expect(await readDraft()).toBe(true)
   expect(await readGuard()).toBe(true)
 
@@ -695,13 +655,21 @@ async function runClientHostedBrowserJourney(args: {
       { pageUrl: fixture.serverUrl, otherUrl: fixture.clientUrl }
     )
     if (args.topology === 'headless') {
-      await qualifyPairedGuestMemorySaver(client, worktreeId, serverHostedPage, fixture.clientUrl)
-      await qualifyAdmittedBrowserProfileRefresh(
-        client,
-        args.repoPath,
-        fixture.clientUrl,
-        args.testInfo
-      )
+      const pairedClient = client
+      await test.step('preserve the trusted iframe draft and wake the exact clean guests', () =>
+        qualifyPairedGuestMemorySaver(
+          pairedClient,
+          worktreeId,
+          serverHostedPage,
+          fixture.clientUrl
+        ))
+      await test.step('retain the admitted guest and isolate the second profile', () =>
+        qualifyAdmittedBrowserProfileRefresh(
+          pairedClient,
+          args.repoPath,
+          fixture.clientUrl,
+          args.testInfo
+        ))
       await qualifyBlankBrowserAddressFocus(client.page, fixture.clientUrl, args.testInfo)
     }
   } finally {
