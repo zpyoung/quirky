@@ -1,4 +1,5 @@
 import { normalizeExternalBrowserUrl } from '../../shared/browser-url'
+import { isFileLinkInGuestRoot, scopedBrowserFileLink } from './browser-file-navigation-policy'
 import {
   trackBrowserGuestInputGesture,
   type ObservedBrowserGuestGesture
@@ -132,13 +133,15 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
   requestExternalAppLaunch(
     guest: Electron.WebContents,
     rawUrl: string | undefined,
-    requestingUrl: () => string | null
+    requestingUrl: () => string | null,
+    allowUnattended = false
   ): boolean {
     // Why: the top page's URL would credit an embedded frame's request to the site the user trusts.
     return requestBrowserExternalAppLaunch({
       requester: guest,
       target: this.resolvePagePromptTarget(guest),
       rawUrl,
+      allowUnattended,
       requestingUrl
     })
   }
@@ -160,10 +163,8 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
     if (!owner) {
       return false
     }
-    const url =
-      normalizeExternalBrowserUrl(request.url) ??
-      (isLocalFileLinkFromLocalPage(guest, request.url) ? request.url : null)
-    if (!url) {
+    const url = normalizeExternalBrowserUrl(request.url)
+    if (!url && !isFileLinkInGuestRoot(guest, request.url)) {
       return false
     }
     const downloading = this.isAwaitingDownloadFrom(guest.id, owner.rootGuestWebContentsId)
@@ -171,31 +172,53 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
       return false
     }
     if (!observed && !this.tryConsumePageInitiatedTab(owner.rootGuestWebContentsId)) {
-      this.forwardOrQueuePopupEvent(guest.id, { origin: safeOrigin(url), action: 'blocked' })
+      this.forwardOrQueuePopupEvent(guest.id, {
+        origin: safeOrigin(request.url),
+        action: 'blocked'
+      })
       return true
     }
-    if (downloading) {
-      guest.downloadURL(url)
-      return true
-    }
-    const pairedDeviceId = takeBrowserViewerInputCredit(guest)
+    const pairedDeviceId = downloading ? undefined : takeBrowserViewerInputCredit(guest)
     const agentOpened =
       observed?.byAgent === true || (!observed && !pairedDeviceId && this.isAgentLedGuest(guest.id))
-    const opened = this.openLinkInQuirkyTab(
-      owner.browserTabId,
-      url,
-      request.disposition !== 'background-tab' && !agentOpened,
-      pairedDeviceId
-    )
-    this.forwardOrQueuePopupEvent(guest.id, {
-      origin: safeOrigin(url),
-      action: opened ? 'opened-in-quirky' : 'blocked'
-    })
+    const open = (target: string): void => {
+      if (downloading) {
+        guest.downloadURL(target)
+        return
+      }
+      const opened = this.openLinkInQuirkyTab(
+        owner.browserTabId,
+        target,
+        request.disposition !== 'background-tab' && !agentOpened,
+        pairedDeviceId
+      )
+      this.forwardOrQueuePopupEvent(guest.id, {
+        origin: safeOrigin(target),
+        action: opened ? 'opened-in-quirky' : 'blocked'
+      })
+    }
+    if (url) {
+      open(url)
+    } else {
+      void scopedBrowserFileLink(guest, request.url).then((target) => {
+        const current = this.resolvePopupOwnerContext(guest.id)
+        if (
+          guest.isDestroyed() ||
+          current?.browserTabId !== owner.browserTabId ||
+          current.rootGuestWebContentsId !== owner.rootGuestWebContentsId
+        ) {
+          return
+        }
+        if (target) {
+          open(target)
+        } else {
+          this.forwardOrQueuePopupEvent(guest.id, {
+            origin: safeOrigin(request.url),
+            action: 'blocked'
+          })
+        }
+      })
+    }
     return true
   }
-}
-
-// Web pages must not reach the filesystem; only a local page may link to local files.
-export function isLocalFileLinkFromLocalPage(guest: Electron.WebContents, url: string): boolean {
-  return url.startsWith('file:') && guest.getURL().startsWith('file:')
 }

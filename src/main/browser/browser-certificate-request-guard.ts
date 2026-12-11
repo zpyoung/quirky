@@ -3,6 +3,7 @@ import type { Session } from 'electron'
 import { toSecureCertificateEndpoint } from '../../shared/browser-url'
 import { installElectronProxyRequestGuard } from '../network/electron-proxy-request-guard'
 import { MAX_CERTIFICATE_GRANTS, type CertificateTrustGrant } from './browser-certificate-challenge'
+import { decideBrowserFileRequest } from './browser-file-navigation-policy'
 import {
   hasBrowserExtensionRequestObserver,
   watchBrowserSessionHeaderDemand
@@ -64,6 +65,9 @@ export class BrowserCertificateRequestGuard {
         }
       },
       (details) => {
+        if (details.url.startsWith('file:')) {
+          return decideBrowserFileRequest(details)
+        }
         reportExtensionWebRequest(session, 'webRequest.onBeforeRequest', details)
         return extensionNetworkSessions.get(session)?.beforeRequest(details)
       }

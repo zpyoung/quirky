@@ -98,6 +98,12 @@ export async function openStreamedExternalAppLink(rawUrl: string): Promise<boole
   return url ? (await launchExternalApp(url.href)) !== 'failed' : false
 }
 
+const unattendedLaunchesSpent = new WeakSet<Electron.WebContents>()
+
+export function noteBrowserStartedLoadCommitted(guest: Electron.WebContents): void {
+  unattendedLaunchesSpent.delete(guest)
+}
+
 /**
  * Asks the window showing the page whether to open the link in its app; Quirky launches it only on
  * a yes. Returns false when refused without asking: a web scheme, or no window on this machine (a
@@ -110,6 +116,7 @@ export function requestBrowserExternalAppLaunch(args: {
   rawUrl: string | undefined
   /** URL of the frame that asked; null shows the prompt without naming a site. */
   requestingUrl: () => string | null
+  allowUnattended?: boolean
 }): boolean {
   const { requester, target } = args
   const url = toBrowserExternalAppUrl(args.rawUrl)
@@ -158,23 +165,32 @@ export function requestBrowserExternalAppLaunch(args: {
         if (answer === 'always' && rememberSite) {
           memory?.set(rememberSite, [permission], 'allow')
         }
+        unattendedLaunchesSpent.add(requester)
         return launchExternalApp(url.href)
       }
     })
   const directPress = takeDirectBrowserGuestPress(requester)
-  if (
-    directPress &&
-    rememberSite &&
-    memory?.get(rememberSite, permission) === 'allow' &&
-    externalAppName(url.href)
-  ) {
-    const pageUrl = requester.getURL()
-    void launchExternalApp(url.href).then((result) => {
-      if (result === 'failed' && !requester.isDestroyed() && requester.getURL() === pageUrl) {
-        ask()
+  if (rememberSite && memory?.get(rememberSite, permission) === 'allow') {
+    const unattended =
+      args.allowUnattended === true &&
+      origin === rememberSite &&
+      requester.mainFrame.origin === rememberSite
+    if (!directPress && unattended && unattendedLaunchesSpent.has(requester)) {
+      return true
+    }
+    if (directPress || unattended) {
+      unattendedLaunchesSpent.add(requester)
+      if (!externalAppName(url.href)) {
+        return ask() !== 'no-window'
       }
-    })
-    return true
+      const pageUrl = requester.getURL()
+      void launchExternalApp(url.href).then((result) => {
+        if (result === 'failed' && !requester.isDestroyed() && requester.getURL() === pageUrl) {
+          ask()
+        }
+      })
+      return true
+    }
   }
   return ask() !== 'no-window'
 }

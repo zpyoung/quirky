@@ -3,12 +3,13 @@ import {
   toSecureCertificateEndpoint
 } from '../../shared/browser-url'
 import { isChromiumInternalErrorUrl, isStartedByOwnPage } from './browser-manager-types'
+import { BrowserManagerGuestPopupPolicy } from './browser-manager-guest-popup-policy'
 import {
-  BrowserManagerGuestPopupPolicy,
-  isLocalFileLinkFromLocalPage
-} from './browser-manager-guest-popup-policy'
+  isBrowserStartedFileRedirect,
+  isFileLinkInGuestRoot
+} from './browser-file-navigation-policy'
 import { allowPageUnload } from './browser-guest-unload-policy'
-import { initiatingFrameUrl } from './browser-external-app-launch'
+import { initiatingFrameUrl, noteBrowserStartedLoadCommitted } from './browser-external-app-launch'
 import {
   browserNavigationLeavesFaviconOrigin,
   pickDisplayableFaviconUrl,
@@ -27,15 +28,19 @@ import {
 
 export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManagerGuestPopupPolicy {
   protected installGuestNavigationPolicy(guest: Electron.WebContents): () => void {
+    let needsPopupActivation = this.popupOwnerContextByGuestId.has(guest.id)
+    let browserStartedLoad = false
+    let publishedUrl: string | null = null
     const navigationGuard = (
       event: Electron.Event<{ initiator?: Electron.WebFrameMain | null }>,
-      url: string
+      url: string,
+      isMainFrame: boolean
     ): boolean => {
       // Why: Turnstile loads challenge resources via blob:; blocking them trips error 600010. Allow only http(s) blobs, not opaque ones.
       if (url.startsWith('blob:https://') || url.startsWith('blob:http://')) {
         return true
       }
-      // Why: initial file:// attach is allowed for user-opened previews, but block web → file:// navs and redirects so remote pages can't probe the FS.
+      // File navigations must pass the session's canonical root check as well.
       if (url.startsWith('file:')) {
         event.preventDefault()
         return false
@@ -43,19 +48,28 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
       if (!normalizeBrowserNavigationUrl(url)) {
         // Why: will-attach-webview only validates the initial src; keep enforcing the allowlist on later navs.
         event.preventDefault()
-        this.requestExternalAppLaunch(guest, url, () => initiatingFrameUrl(event.initiator))
+        const frame = event.initiator
+        this.requestExternalAppLaunch(
+          guest,
+          url,
+          () => initiatingFrameUrl(frame),
+          isMainFrame &&
+            frame != null &&
+            frame === guest.mainFrame &&
+            !needsPopupActivation &&
+            !this.isAgentLedGuest(guest.id)
+        )
         return false
       }
       return true
     }
 
     const willNavigateHandler = (event: Electron.Event, url: string): void => {
-      // Why: a local page's own links (e.g. relative <a href>) stay file:// → file://, as in Chrome;
-      // web pages still can't navigate into the filesystem.
-      if (isLocalFileLinkFromLocalPage(guest, url)) {
+      browserStartedLoad = false
+      if (isFileLinkInGuestRoot(guest, url)) {
         return
       }
-      navigationGuard(event, url)
+      navigationGuard(event, url, true)
     }
 
     const willRedirectHandler = (
@@ -64,7 +78,10 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
       _isInPlace: boolean,
       isMainFrame: boolean
     ): void => {
-      if (!navigationGuard(event, url) || isChromiumInternalErrorUrl(url)) {
+      if (isMainFrame && isBrowserStartedFileRedirect(guest, url)) {
+        return
+      }
+      if (!navigationGuard(event, url, isMainFrame) || isChromiumInternalErrorUrl(url)) {
         return
       }
       if (!isMainFrame) {
@@ -141,6 +158,9 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
         }
         return
       }
+      if (!isInPlace) {
+        browserStartedLoad = !event.initiator && (publishedUrl !== null || !needsPopupActivation)
+      }
       if (isChromiumInternalErrorUrl(url)) {
         return
       }
@@ -169,9 +189,12 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
       this.notifyBrowserGuestStateChanged(guest.id)
     }
 
-    let publishedUrl: string | null = null
-
     const didNavigateHandler = (_event: Electron.Event, url: string): void => {
+      if (browserStartedLoad) {
+        browserStartedLoad = false
+        needsPopupActivation = false
+        noteBrowserStartedLoadCommitted(guest)
+      }
       // A redirect can still land on another origin.
       if (browserNavigationLeavesFaviconOrigin(publishedUrl, url)) {
         this.remoteTabFaviconUrlByGuestId.delete(guest.id)

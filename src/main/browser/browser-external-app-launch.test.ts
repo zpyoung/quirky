@@ -12,12 +12,16 @@ vi.mock('electron', () => ({
 }))
 
 import type { BrowserLocalPagePrompt } from '../../shared/browser-page-prompt'
-import { requestBrowserExternalAppLaunch } from './browser-external-app-launch'
+import {
+  noteBrowserStartedLoadCommitted,
+  requestBrowserExternalAppLaunch
+} from './browser-external-app-launch'
 import {
   BROWSER_PAGE_PROMPT_TIMEOUT_MS,
   respondToBrowserPagePrompt,
   type BrowserPagePromptTarget
 } from './browser-page-prompts'
+import { setBrowserPermissionMemory } from './browser-site-permission-store'
 
 const OKTA_URL = 'com-okta-authenticator:/deviceChallenge?challengeRequest=abc'
 
@@ -145,6 +149,47 @@ describe('browser external app launch', () => {
     expect(ask()).toBe(true)
     expect(sentRequests(renderer)).toHaveLength(1)
   })
+
+  it.skipIf(process.platform !== 'darwin')(
+    'uses a remembered allowance only once per top document load without a click',
+    () => {
+      const requester = mockRequester()
+      const origin = 'https://acme.okta.com'
+      Object.assign(requester, {
+        getURL: () => `${origin}/signin`,
+        mainFrame: { origin },
+        session: {}
+      })
+      setBrowserPermissionMemory(requester.session, {
+        get: (site, permission) =>
+          site === origin && permission === 'external-app:com-okta-authenticator'
+            ? 'allow'
+            : undefined,
+        set: vi.fn()
+      })
+      const args = {
+        requester,
+        target: resolveTarget(),
+        rawUrl: OKTA_URL,
+        requestingUrl: () => `${origin}/signin`,
+        allowUnattended: true
+      }
+
+      requestBrowserExternalAppLaunch(args)
+      requestBrowserExternalAppLaunch(args)
+      expect(mocks.openExternal.mock.calls).toEqual([[OKTA_URL]])
+      expect(sentRequests(renderer)).toEqual([])
+
+      noteBrowserStartedLoadCommitted(requester)
+      requestBrowserExternalAppLaunch(args)
+      expect(mocks.openExternal.mock.calls).toEqual([[OKTA_URL], [OKTA_URL]])
+
+      noteBrowserStartedLoadCommitted(requester)
+      requestBrowserExternalAppLaunch({ ...args, allowUnattended: false })
+      expect(sentRequests(renderer)).toHaveLength(1)
+      expect(mocks.openExternal).toHaveBeenCalledTimes(2)
+    }
+  )
 
   it('reports a launch the OS could not start, so the window can say so', async () => {
     mocks.openExternal.mockRejectedValueOnce(new Error('no application for scheme'))
