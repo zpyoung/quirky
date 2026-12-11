@@ -44,26 +44,20 @@ function compareIdentifiers(left: string, right: string): number {
   const leftNumeric = /^\d+$/.test(left)
   const rightNumeric = /^\d+$/.test(right)
 
-  if (leftNumeric && rightNumeric) {
-    return Number(left) - Number(right)
+  if (leftNumeric !== rightNumeric) {
+    return leftNumeric ? -1 : 1
   }
-  if (leftNumeric) {
-    return -1
-  }
-  if (rightNumeric) {
-    return 1
-  }
-  return left.localeCompare(right)
+  return leftNumeric ? Number(left) - Number(right) : left.localeCompare(right)
 }
 
 /** Returns negative if left < right, 0 if equal, positive if left > right. */
 export function compareAppVersions(left: string, right: string): number {
   const leftVersion = parseVersion(left)
   const rightVersion = parseVersion(right)
-  if (!leftVersion || !rightVersion) {
-    return 0
-  }
+  return leftVersion && rightVersion ? compareParsedVersions(leftVersion, rightVersion) : 0
+}
 
+function compareParsedVersions(leftVersion: ParsedVersion, rightVersion: ParsedVersion): number {
   for (let index = 0; index < leftVersion.core.length; index += 1) {
     const leftPart = leftVersion.core[index]
     const rightPart = rightVersion.core[index]
@@ -74,41 +68,33 @@ export function compareAppVersions(left: string, right: string): number {
 
   const leftPrerelease = leftVersion.prerelease
   const rightPrerelease = rightVersion.prerelease
-  if (leftPrerelease.length === 0 && rightPrerelease.length === 0) {
-    return 0
-  }
   if (leftPrerelease.length === 0) {
-    return 1
+    return rightPrerelease.length === 0 ? 0 : 1
   }
   if (rightPrerelease.length === 0) {
     return -1
   }
 
-  for (let index = 0; index < Math.max(leftPrerelease.length, rightPrerelease.length); index += 1) {
-    const leftPart = leftPrerelease[index]
-    const rightPart = rightPrerelease[index]
-    if (leftPart === undefined) {
-      return -1
-    }
-    if (rightPart === undefined) {
-      return 1
-    }
-
-    const comparison = compareIdentifiers(leftPart, rightPart)
+  const sharedLength = Math.min(leftPrerelease.length, rightPrerelease.length)
+  for (let index = 0; index < sharedLength; index += 1) {
+    const comparison = compareIdentifiers(leftPrerelease[index], rightPrerelease[index])
     if (comparison !== 0) {
       return comparison
     }
   }
 
-  return 0
+  return Math.sign(leftPrerelease.length - rightPrerelease.length)
 }
 
 /** True when `current` is at or past `target`. Unparseable or absent versions never qualify. */
 export function hasReachedAppVersion(current: string, target: string | null): boolean {
-  return (
-    target !== null &&
-    isValidAppVersion(current) &&
-    isValidAppVersion(target) &&
-    compareAppVersions(current, target) >= 0
-  )
+  if (target === null) {
+    return false
+  }
+  const installed = parseVersion(current)
+  if (!installed) {
+    return false
+  }
+  const required = parseVersion(target)
+  return required !== null && compareParsedVersions(installed, required) >= 0
 }
