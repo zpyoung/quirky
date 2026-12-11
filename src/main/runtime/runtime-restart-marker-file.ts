@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { rename, rm, writeFile } from 'node:fs/promises'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
 import {
@@ -6,6 +7,19 @@ import {
   type RuntimeRestartReason
 } from '../../shared/runtime-restart-marker'
 
+const markerOperations = new Map<string, Promise<void>>()
+
+function enqueueMarkerOperation(markerPath: string, operation: () => Promise<void>): Promise<void> {
+  const previous = markerOperations.get(markerPath)
+  const next = (previous ? previous.then(operation) : operation()).finally(() => {
+    if (markerOperations.get(markerPath) === next) {
+      markerOperations.delete(markerPath)
+    }
+  })
+  markerOperations.set(markerPath, next)
+  return next
+}
+
 /** Tells CLI callers in surviving terminals that the app is coming back, not gone. */
 export async function writeRuntimeRestartMarker(
   userDataPath: string,
@@ -13,23 +27,27 @@ export async function writeRuntimeRestartMarker(
 ): Promise<void> {
   const marker: RuntimeRestartMarker = { reason, writtenAt: Date.now(), pid: process.pid }
   const markerPath = getRuntimeRestartMarkerPath(userDataPath)
-  const tempPath = `${markerPath}.${process.pid}.tmp`
-  try {
-    // rename so a CLI reading mid-write never sees a torn marker and skips the wait
-    await writeFile(tempPath, JSON.stringify(marker), { mode: 0o600 })
-    await rename(tempPath, markerPath)
-  } catch (error) {
-    await rm(tempPath, { force: true }).catch(() => {})
-    console.warn('[runtime] Could not write the restart marker:', error)
-  }
+  await enqueueMarkerOperation(markerPath, async () => {
+    const tempPath = `${markerPath}.${process.pid}.${randomUUID()}.tmp`
+    try {
+      await writeFile(tempPath, JSON.stringify(marker), { mode: 0o600 })
+      await rename(tempPath, markerPath)
+    } catch (error) {
+      await rm(tempPath, { force: true }).catch(() => {})
+      console.warn('[runtime] Could not write the restart marker:', error)
+    }
+  })
 }
 
 export async function clearRuntimeRestartMarker(userDataPath: string): Promise<void> {
-  try {
-    await rm(getRuntimeRestartMarkerPath(userDataPath), { force: true })
-  } catch (error) {
-    console.warn('[runtime] Could not clear the restart marker:', error)
-  }
+  const markerPath = getRuntimeRestartMarkerPath(userDataPath)
+  await enqueueMarkerOperation(markerPath, async () => {
+    try {
+      await rm(markerPath, { force: true })
+    } catch (error) {
+      console.warn('[runtime] Could not clear the restart marker:', error)
+    }
+  })
 }
 
 function restartMarkerUserDataPath(): string | null {

@@ -70,7 +70,7 @@ export function formatProfileStateStartupFailure(error: unknown): string | undef
     if (damagedSections !== undefined && typeof error.profileId === 'string') {
       return [
         `Part of this profile's saved state is damaged: ${profileStateSectionLabels(damagedSections).join(', ')}. Everything else is intact.`,
-        `Stop Quirky, then run \`quirky profile state rollback --repair --profile-id ${error.profileId}\` to replace only the damaged parts from backups and keep everything else. Quirky keeps a copy of the damaged file.`,
+        `Stop Quirky, then run \`quirky profile state rollback --repair --profile-id ${error.profileId}\` to preview repairs. Re-run with --yes to apply them and archive the damaged file.`,
         `SQLite path: ${error.databaseFile}`,
         'To restore a whole backup instead, run `quirky profile state exports`, then `quirky profile state rollback --backup <id>`.'
       ].join('\n')
@@ -84,6 +84,7 @@ export function formatProfileStateStartupFailure(error: unknown): string | undef
       'Retained JSON exports:',
       retainedExports,
       'Stop Quirky, then run `quirky profile state exports` and choose a known-good recovery artifact.',
+      'If you downgraded after a crash, run `quirky profile state exports --diverged` to inspect both versions without replacing state.',
       'Restore SQLite with `quirky profile state rollback --backup <id>`, or restore a JSON export with',
       '`quirky profile state rollback --revision <revision>`.'
     ].join('\n')
