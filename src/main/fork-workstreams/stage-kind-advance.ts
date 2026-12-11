@@ -8,6 +8,7 @@ import type { Workstream } from '../../shared/fork-workstreams/workstream-types'
 import type { PipelineRuntimeContext } from './pipeline-context'
 import { isReviewClean, REVIEW_NOT_CLEAN_REASON } from './review-stage-exit'
 import { fileDegradedReviewApproval, runReviewOpen } from './stage-kind-open'
+import { scheduleTaskGraphPass } from './stage-kind-runtime'
 import { openCheckpoints } from './task-graph-model'
 import { allTasksDone } from './task-graph-readiness'
 
@@ -30,20 +31,26 @@ function refusal(workstream: Workstream, reason: string, detail: string): StageA
   }
 }
 
-/** Every live task is done, no checkpoint is open, and each git member's final gate passed at its tip. */
-function isTaskGraphComplete(graph: TaskGraphRunState | null | undefined): boolean {
-  if (!graph || !allTasksDone(graph) || openCheckpoints(graph).length > 0) {
-    return false
-  }
-  const members = new Set(
-    graph.tasks
-      .filter((task) => graph.records[task.id]?.status !== 'dropped')
-      .map((task) => task.memberKey)
-  )
-  return [...members].every((memberKey) => {
+/** Every live task is done and no checkpoint is open: the scheduler's final step is what runs next. */
+function isTaskGraphDone(graph: TaskGraphRunState | null | undefined): graph is TaskGraphRunState {
+  return !!graph && allTasksDone(graph) && openCheckpoints(graph).length === 0
+}
+
+/**
+ * Every live member has a final gate that passed at its integration head. A member with no head
+ * (a folder member) never has one, so its stage can only pass through the scheduler's final step.
+ */
+function hasFinalGatesPassed(graph: TaskGraphRunState): boolean {
+  return [
+    ...new Set(
+      graph.tasks
+        .filter((task) => graph.records[task.id]?.status !== 'dropped')
+        .map((task) => task.memberKey)
+    )
+  ].every((memberKey) => {
     const head = graph.integrationHeadByMember[memberKey]
     return (
-      head === undefined ||
+      head !== undefined &&
       graph.gates.some(
         (gate) =>
           gate.kind === 'final' &&
@@ -66,8 +73,13 @@ export async function resolveStageKindAdvance(
   state: StageRunState
 ): Promise<StageAdvanceResult | null> {
   if (stage.kind === 'task-graph') {
-    if (isTaskGraphComplete(state.taskGraph) && state.status === 'open') {
-      return null
+    const graph = state.taskGraph
+    if (state.status === 'open' && isTaskGraphDone(graph)) {
+      if (hasFinalGatesPassed(graph)) {
+        return null
+      }
+      // the final step writes the handoff outputs and passes the stage itself
+      scheduleTaskGraphPass(ctx, workstream.id, stage.id)
     }
     return refusal(
       workstream,
