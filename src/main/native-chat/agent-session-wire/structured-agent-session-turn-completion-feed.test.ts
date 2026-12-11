@@ -99,7 +99,7 @@ function harness(): {
   let cursor = { epoch: 'epoch-1', sequence: 0 }
   const journal = {
     cursor: () => cursor,
-    item: (itemId: string) => items.find((item) => item.itemId === itemId)
+    item: (itemId: string) => items.find((item) => item.itemId === itemId) ?? null
   }
   const sessions = new Map([['session-1', { journal, params: { location: LOCATION } }]])
   const feed = new StructuredAgentSessionTurnCompletionFeed({
