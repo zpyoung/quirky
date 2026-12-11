@@ -67,7 +67,7 @@ jobs:
           mkdir -p "$QUIRKY_MOBILE_ASK_SCREENSHOTS"
           pnpm exec vitest run --config config/vitest.config.ts --project node \
             config/scripts/mobile-web-app-session-render.test.mjs \
-            --testNamePattern '^the session route in a real browser reviews and submits all four mobile ask answers or one deliberate skip$'
+            --testNamePattern 'reviews and submits all four mobile ask answers or one deliberate skip$'
       - uses: actions/upload-artifact@v7
         with:
           name: mobile-ask-render
