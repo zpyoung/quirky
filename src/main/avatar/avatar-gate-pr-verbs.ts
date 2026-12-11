@@ -20,7 +20,7 @@ import {
 import type { ResolvedBotPR } from '../bots/pr/bot-pr-resolve'
 import { AvatarAgentMessenger } from './avatar-agent-message'
 import type { AvatarFloorReason } from './avatar-floor-hold'
-import { parseLocalInHostArgs } from './avatar-gate-agent-verbs'
+import { parseInHostArgs } from './avatar-gate-agent-verbs'
 import { assertBotStillAuthorized } from './avatar-gate-bot-verbs'
 import type { GateBotPort, GateBotPRPort } from './avatar-gate-bots'
 import { AvatarGateError, type AvatarGateResult } from './avatar-gate-contract'
@@ -95,7 +95,7 @@ export async function invokeSessionMessage(
     throw svc.refuse(frame, 'avatar_verb_refused', 'Outsider chats cannot message sessions.')
   }
   const prs = requirePRs(svc, frame, bots)
-  const args = BOT_VERB_ARGS.bot_session_message.parse(parseLocalInHostArgs(svc, frame, rawArgs))
+  const args = BOT_VERB_ARGS.bot_session_message.parse(parseInHostArgs(svc, frame, rawArgs))
   const item = requireItem(svc, frame, prs, role, args.itemId)
   svc.applyActionRules(frame, {
     workstreamId: null,
@@ -221,7 +221,7 @@ export async function invokePRMerge(
   rawArgs: unknown
 ): Promise<AvatarGateResult> {
   const prs = requirePRs(svc, frame, bots)
-  const args = BOT_VERB_ARGS.bot_pr_merge.parse(parseLocalInHostArgs(svc, frame, rawArgs))
+  const args = BOT_VERB_ARGS.bot_pr_merge.parse(parseInHostArgs(svc, frame, rawArgs))
   const item = requireItem(svc, frame, prs, role, args.itemId)
   const outsider = role.origin === 'outsider'
   if (!outsider && args.headSha === undefined) {
