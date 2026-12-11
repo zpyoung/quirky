@@ -23,6 +23,7 @@ import {
 import { isLocalHostId } from './pipeline-git-readers'
 import { fileCastOrSkillFailureDecision, resolveStageCast } from './pipeline-member-selection'
 import { findUnsettledStageDecision, type PipelineCaller } from './pipeline-stage-helpers'
+import { scheduleReviewFixPass } from './review-stage-fix-schedule'
 import { scheduleTaskGraphPass, scopedWorkerFor } from './stage-kind-runtime'
 import { nowIso, workerBinding } from './task-graph-engine'
 import { lockedPaths } from './task-graph-model'
@@ -169,7 +170,8 @@ async function bindFixSessions(
 
 /**
  * Submits fix packets with the cast, width and member targets the stage kind defines, binds the
- * launched fix sessions to the stage, and runs a task-graph pass so checkpoint fixes keep moving.
+ * launched fix sessions to the stage, then runs the pass that keeps them moving: the fix-batch
+ * driver for a Review stage, a task-graph pass for checkpoint fixes.
  */
 export async function submitFixPacketsForStage(
   ctx: PipelineRuntimeContext,
@@ -198,6 +200,10 @@ export async function submitFixPacketsForStage(
     scopedWorkerFor(ctx)
   )
   await bindFixSessions(ctx, wsId, run.id, stage.id, plan.cast)
-  scheduleTaskGraphPass(ctx, wsId, stage.id)
+  if (stage.kind === 'review') {
+    scheduleReviewFixPass(ctx, wsId, stage.id)
+  } else {
+    scheduleTaskGraphPass(ctx, wsId, stage.id)
+  }
   return updated
 }
