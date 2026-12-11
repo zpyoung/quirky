@@ -133,6 +133,7 @@ export type WindowLayoutCommand =
   | { type: 'wake'; tabId: string; paneKeys: [string] }
   /** Drops the panes' resume records without starting them. */
   | { type: 'wake'; tabId: string; paneKeys: string[]; recordOnly: true }
+  | (Omit<CommandOf<'retireSleepingResume'>, 'workspace'> & { tabId: string })
   | { type: 'setDefaultTabsApplied' }
   | (Omit<CommandOf<'createTerminalTab'>, 'workspace'> & { tabId: string; leafId: string })
 
@@ -211,6 +212,7 @@ function drawnTabHolds(worktreeId: string, command: WindowLayoutCommand): DrawnT
     case 'movePaneToNewTab':
     case 'sleep':
     case 'wake':
+    case 'retireSleepingResume':
     case 'setDefaultTabsApplied':
       return []
   }

@@ -236,6 +236,7 @@ export type LayoutCommand =
     })
   /** `recordOnly`: drops the records and starts nothing. */
   | (On & { type: 'wake'; paneKeys?: string[]; recordOnly?: true })
+  | (On & { type: 'retireSleepingResume'; expected: SleepingAgentSessionRecord })
   /** The workspace's default tabs were applied (or it had none): never apply them again. */
   | (On & { type: 'setDefaultTabsApplied' })
   /** A workspace's default terminal tabs, in order, and the mark: nothing once it is marked. */

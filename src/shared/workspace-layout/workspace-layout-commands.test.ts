@@ -357,6 +357,53 @@ describe('layout command refusals', () => {
     })
     expect(cleared.ok && cleared.model.workspaces[WS]!.leaves![leafB]).toEqual({ ptyId: 'pty-b' })
   })
+
+  it('retires only the captured resume record without touching its live PTY', () => {
+    const { model, tabB, leafB, ctx } = setup()
+    const paneKey = `${tabB}:${leafB}`
+    const workspace = model.workspaces[WS]!
+    const bound = {
+      ...model,
+      workspaces: {
+        ...model.workspaces,
+        [WS]: { ...workspace, leaves: { ...workspace.leaves, [leafB]: { ptyId: 'pty-b' } } }
+      }
+    }
+    const expected = {
+      paneKey,
+      tabId: tabB,
+      worktreeId: WS,
+      agent: 'codex' as const,
+      providerSession: { key: 'session_id' as const, id: 'removed-session' },
+      prompt: '',
+      state: 'done' as const,
+      capturedAt: 1,
+      updatedAt: 2
+    }
+    const current = { ...expected, prompt: 'newer saved draft' }
+    const recorded = build(
+      ctx,
+      [{ type: 'sleep', workspace: WS, paneKeys: [paneKey], records: [current], recordOnly: true }],
+      bound
+    ).model
+    const stale = applyLayoutCommand(
+      recorded,
+      { type: 'retireSleepingResume', workspace: WS, expected },
+      ctx
+    )
+    expect(stale.ok && stale.model.workspaces[WS]!.leaves![leafB]?.sleeping?.prompt).toBe(
+      'newer saved draft'
+    )
+    const settled = applyLayoutCommand(
+      recorded,
+      { type: 'retireSleepingResume', workspace: WS, expected: current },
+      ctx
+    )
+    expect(settled.ok && settled.model.workspaces[WS]!.leaves![leafB]).toEqual({
+      ptyId: 'pty-b'
+    })
+    expect(settled.ok && settled.effects?.startPaneKeys).toBeUndefined()
+  })
 })
 
 describe('closeTabs', () => {

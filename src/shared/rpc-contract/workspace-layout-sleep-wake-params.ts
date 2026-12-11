@@ -44,3 +44,15 @@ export const WakeCommand = z
   })
   .refine((command) => command.recordOnly === true || command.paneKeys.length === 1)
   .refine(paneKeysNameTab)
+
+export const RetireSleepingResumeCommand = z
+  .object({
+    type: z.literal('retireSleepingResume'),
+    ...OnTab,
+    expected: sleepingAgentSessionRecordSchema
+  })
+  .refine(
+    (command) =>
+      command.expected.worktreeId === command.workspace &&
+      parsePaneKey(command.expected.paneKey)?.tabId === command.tabId
+  )

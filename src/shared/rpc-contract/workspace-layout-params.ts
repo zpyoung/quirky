@@ -1,6 +1,10 @@
 import { z } from 'zod'
 import { isTerminalLeafId } from '../stable-pane-id'
-import { SleepCommand, WakeCommand } from './workspace-layout-sleep-wake-params'
+import {
+  RetireSleepingResumeCommand,
+  SleepCommand,
+  WakeCommand
+} from './workspace-layout-sleep-wake-params'
 import { RenameTabsCommand } from './workspace-layout-rename-tabs-params'
 import { SetGroupRatiosCommand, SetPaneRatiosCommand } from './workspace-layout-ratio-params'
 import {
@@ -333,6 +337,7 @@ export const LayoutApplyParams = z.object({
     RenameEditorFilesCommand,
     SleepCommand,
     WakeCommand,
+    RetireSleepingResumeCommand,
     SetDefaultTabsAppliedCommand,
     ApplyDefaultTabsCommand
   ])

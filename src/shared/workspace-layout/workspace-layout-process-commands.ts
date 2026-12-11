@@ -11,6 +11,7 @@ import {
   type Applied
 } from './workspace-layout-command-steps'
 import type { CommandOf, LayoutContext } from './workspace-layout-command-types'
+import { stableJson } from './workspace-layout-load-report'
 import {
   paneKeyOf,
   type WorkspaceLayout,
@@ -119,5 +120,31 @@ export function wake(model: WorkspaceLayoutModel, command: CommandOf<'wake'>): A
     withWorkspace(model, command.workspace, workspace),
     { woken: paneKeys },
     { startPaneKeys: command.recordOnly ? [] : paneKeys }
+  )
+}
+
+export function retireSleepingResume(
+  model: WorkspaceLayoutModel,
+  command: CommandOf<'retireSleepingResume'>
+): Applied {
+  const { workspace: workspaceId, expected } = command
+  const workspace = model.workspaces[workspaceId]!
+  const pane = locatePane(workspace, expected.paneKey)
+  const leaf = pane && workspace.leaves?.[pane.leafId]
+  if (
+    !pane ||
+    !leaf?.sleeping ||
+    expected.worktreeId !== workspaceId ||
+    stableJson(leaf.sleeping) !==
+      stableJson(omitStoredFields(expected, ['paneKey', 'tabId', 'worktreeId']))
+  ) {
+    return applied(model)
+  }
+  return applied(
+    withWorkspace(
+      model,
+      workspaceId,
+      setLeaf(workspace, pane.leafId, omitStoredFields(leaf, ['sleeping']))
+    )
   )
 }

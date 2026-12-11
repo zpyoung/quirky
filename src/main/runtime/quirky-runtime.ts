@@ -479,9 +479,9 @@ class QuirkyRuntimeService extends QuirkyRuntimeSidebarBase {
         command,
         (move) => rekeyMovedPaneOwners(this, move)
       )
-    // A window's sleep or wake lands after the hook statuses main accepted before it, as in the window.
+    // Order sleeping-record changes behind hook statuses main already accepted.
     const reply = await (QUIRKY_LAYOUT_OWNER_IS_MAIN &&
-    (command.type === 'sleep' || command.type === 'wake')
+    (command.type === 'sleep' || command.type === 'wake' || command.type === 'retireSleepingResume')
       ? this.inResumeRecordOrder(apply)
       : (placing?.then(apply) ?? apply()))
     // Sent before the reply, so the window can wait for the frame that shows the change.

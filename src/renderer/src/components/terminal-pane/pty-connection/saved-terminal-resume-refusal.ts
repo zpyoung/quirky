@@ -1,6 +1,8 @@
 import { useAppStore } from '@/store'
+import { recordLayoutApply } from '@/runtime/layout-apply-send'
 import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/layout-owner-switch'
 import type { SavedTerminalResumeRefusal } from '../../../../../shared/agent-session-resume'
+import { parsePaneKey } from '../../../../../shared/stable-pane-id'
 import type { ColdRestoreAgentResumeStartup } from './fresh-spawn-types'
 
 export function retireRefusedSavedTerminalResume(
@@ -8,16 +10,22 @@ export function retireRefusedSavedTerminalResume(
   refusal: SavedTerminalResumeRefusal
 ): void {
   const captured = startup?.sleepingRecordEntry
-  // Main would need a compare-and-clear against the captured record, not an unconditional wake.
-  if (
-    refusal === 'conflict' &&
-    !QUIRKY_LAYOUT_OWNER_IS_MAIN &&
-    !startup?.useLiveEntry &&
-    captured
-  ) {
-    const state = useAppStore.getState()
+  if (refusal !== 'conflict' || startup?.useLiveEntry || !captured) {
+    return
+  }
+  const state = useAppStore.getState()
+  if (!QUIRKY_LAYOUT_OWNER_IS_MAIN) {
     if (state.sleepingAgentSessionsByPaneKey[captured.paneKey] === captured.record) {
       state.clearSleepingAgentSession(captured.paneKey)
     }
+    return
+  }
+  const pane = parsePaneKey(captured.paneKey)
+  if (pane && captured.record.paneKey === captured.paneKey) {
+    recordLayoutApply(state, captured.record.worktreeId, {
+      type: 'retireSleepingResume',
+      tabId: pane.tabId,
+      expected: captured.record
+    })
   }
 }

@@ -40,7 +40,13 @@ import {
   setPaneRatios,
   splitPane
 } from './workspace-layout-pane-commands'
-import { restartPane, sleep, startPane, wake } from './workspace-layout-process-commands'
+import {
+  restartPane,
+  retireSleepingResume,
+  sleep,
+  startPane,
+  wake
+} from './workspace-layout-process-commands'
 import {
   closeTabs,
   createTerminalTab,
@@ -166,6 +172,8 @@ function applyCommand(
       return sleep(model, command)
     case 'wake':
       return wake(model, command)
+    case 'retireSleepingResume':
+      return retireSleepingResume(model, command)
   }
 }
 
