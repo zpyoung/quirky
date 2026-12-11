@@ -428,8 +428,10 @@ describeRender(
               capabilities: [ASK_REGISTRY_RUNTIME_CAPABILITY]
             },
             'worktree.show': {
-              worktree: { id: WORKTREE, name: WORKTREE, path: `/tmp/${WORKTREE}` }
+              worktree: { id: WORKTREE, displayName: 'Synthetic workspace', path: `/tmp/${WORKTREE}` }
             },
+            'session.tabs.list': { worktree: `id:${WORKTREE}`, tabs: [] },
+            'terminal.list': { terminals: [] },
             'ask.updatePartial': { ok: true },
             'ask.answer': { committed: true }
           },
@@ -479,7 +481,7 @@ describeRender(
             await jobs.fill('3')
           }
           await preview.click()
-          await channel.press('Space')
+          await channel.press('Enter')
 
           const expectedPartial = {
             notes: { draft: RELEASE_NOTE },
