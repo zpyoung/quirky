@@ -2,7 +2,7 @@ import type { ClaudeManagedAccount } from '../../shared/managed-account-types'
 import {
   CLAUDE_INJECTED_CONFIG_DIR_ENV,
   CLAUDE_PROFILE_POINTER_ENV,
-  CLAUDE_TERMINAL_CONFIG_DIR_ENV,
+  type CLAUDE_TERMINAL_CONFIG_DIR_ENV,
   CLAUDE_USER_CONFIG_DIR_ENV
 } from '../../shared/claude-profile-routing'
 

@@ -7,6 +7,7 @@ on:
       - src/main/codex-accounts/codex-account-selection.ts
       - src/main/codex-accounts/codex-detached-history.ts
       - src/main/codex-accounts/service-account-selection-and-removal.test.ts
+      - src/main/claude-accounts/environment.ts
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths:
