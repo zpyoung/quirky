@@ -1,0 +1,338 @@
+import './unused-default-rpc-methods.test-fixture'
+import { randomUUID } from 'node:crypto'
+import { mkdtempSync, rmSync, symlinkSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { spawn, type IPty } from 'node-pty'
+import { expect, it, vi } from 'vitest'
+import { folderWorkspaceKey } from '../../../shared/workspace-scope'
+import { ORCHESTRATION_CONTRACT_VERSION } from '../../../shared/protocol-version'
+import {
+  createPtyForegroundProcessTracker,
+  type PtyForegroundProcessTracker
+} from '../../daemon/pty-subprocess/foreground-process-tracker'
+import { Store } from '../../persistence/loading-store/store'
+import { ProfileStateSqliteAuthority } from '../../persistence/profile-state/profile-state-sqlite-authority'
+import type { PtyProcessInfo } from '../../providers/pty-process-info'
+import { OrchestrationDb } from '../orchestration/db'
+import { getWorkerTerminalAutoReleaseScheduler } from '../orchestration/worker-terminal-auto-release-scheduler'
+import { QuirkyRuntimeService } from '../quirky-runtime'
+import type { RuntimePtyController } from '../runtime-pty-controller-contract'
+import type { RpcResponse } from './core'
+import { RpcDispatcher } from './dispatcher'
+import { ORCHESTRATION_METHODS } from './methods/orchestration'
+
+// Only accepts a bracketed paste followed by Enter; never interprets a brief as a command.
+const INERT_COMPOSER = String.raw`
+  const ready = '\x1b[?2004h\x1b]7501;state=done\x07'
+  process.stdin.setRawMode(true)
+  process.stdin.setEncoding('utf8')
+  process.stdout.write(ready)
+  let pending = ''
+  process.stdin.on('data', chunk => {
+    pending += chunk
+    const frame = /\x1b\[200~([\s\S]*?)\x1b\[201~\r/.exec(pending)
+    if (!frame) return
+    pending = pending.slice(frame.index + frame[0].length)
+    const tag = frame[1].match(/fixture brief [a-z]+/)?.[0]
+    if (tag) process.stdout.write('Received ' + tag + '\r\n' + ready)
+  })
+`
+
+type OwnedPty = {
+  proc: IPty
+  inventory: PtyProcessInfo
+  tracker: PtyForegroundProcessTracker
+  closed: Promise<void>
+  output: string
+}
+
+function ownPtys(runtime: QuirkyRuntimeService, directory: string) {
+  // The recognized executable name points to this runner's Node binary, never a provider.
+  const executable = join(directory, 'gemini')
+  symlinkSync(process.execPath, executable)
+  const ptys = new Map<string, OwnedPty>()
+  let unavailable: string | undefined
+  const controller: RuntimePtyController = {
+    spawn: async ({ launchAgent, cols, rows, worktreeId, preAllocatedHandle, tabId, leafId }) => {
+      if (launchAgent !== undefined && launchAgent !== 'gemini') {
+        throw new Error(`Unexpected fixture launch: ${launchAgent}`)
+      }
+      const id = randomUUID()
+      const incarnationId = randomUUID()
+      // Keep the shell as the process-group leader so a cheap name read can see bash while the
+      // production fresh scan sees the inert composer in the real foreground group.
+      const proc = spawn(
+        '/bin/bash',
+        [
+          '--noprofile',
+          '--norc',
+          '-c',
+          '"$1" -e "$2"; exit $?',
+          'fixture',
+          executable,
+          INERT_COMPOSER
+        ],
+        {
+          cwd: directory,
+          cols,
+          rows,
+          env: { PATH: '/usr/bin:/bin', HOME: directory, TERM: 'xterm-256color' }
+        }
+      )
+      const exit = Promise.withResolvers<void>()
+      const tracker = createPtyForegroundProcessTracker({
+        process: proc,
+        shellPath: '/bin/bash',
+        cwd: directory,
+        sessionId: id,
+        startupAgentRecognition: null,
+        isDead: () => !ptys.has(id)
+      })
+      const owner: OwnedPty = {
+        proc,
+        inventory: {
+          id,
+          incarnationId,
+          rootProcessId: proc.pid,
+          cwd: directory,
+          title: 'Fixture',
+          worktreeId,
+          paneKey: `${tabId}:${leafId}`,
+          terminalHandle: preAllocatedHandle
+        },
+        tracker,
+        closed: exit.promise,
+        output: ''
+      }
+      ptys.set(id, owner)
+      proc.onData((data) => {
+        owner.output += data
+        runtime.onPtyData(id, data, Date.now())
+      })
+      proc.onExit(({ exitCode }) => {
+        ptys.delete(id)
+        tracker.markDead()
+        runtime.onPtyExit(id, exitCode, undefined, { providerExitObserved: true })
+        exit.resolve()
+      })
+      return { id, incarnationId, pid: proc.pid }
+    },
+    write: (id, data) => {
+      const owner = ptys.get(id)
+      if (!owner || id === unavailable) return false
+      owner.proc.write(data)
+      return true
+    },
+    kill: (id) => {
+      const owner = ptys.get(id)
+      if (!owner || id === unavailable) return false
+      owner.proc.kill()
+      return true
+    },
+    stopAndWait: async (id) => {
+      const owner = ptys.get(id)
+      if (!owner) return true
+      if (!controller.kill(id)) return false
+      await owner.closed
+      return true
+    },
+    getForegroundProcess: async (id) =>
+      id === unavailable
+        ? null
+        : (ptys.get(id)?.tracker.getForegroundProcess({ rawFallback: true }) ?? null),
+    confirmForegroundProcess: async (id) =>
+      id === unavailable ? null : (ptys.get(id)?.tracker.confirmForegroundProcess() ?? null),
+    probePtyLiveness: async (id) => (id === unavailable ? null : ptys.has(id)),
+    listProcesses: async () => {
+      if (unavailable) throw new Error('Fixture inventory unavailable')
+      return [...ptys.values()].map(({ inventory }) => inventory)
+    }
+  }
+  runtime.setPtyController(controller)
+  return {
+    get(handle: string) {
+      const owner = [...ptys.values()].find(({ inventory }) => inventory.terminalHandle === handle)
+      if (!owner) throw new Error(`No live fixture PTY for ${handle}`)
+      return owner
+    },
+    denyEvidence(id: string | undefined) {
+      unavailable = id
+    },
+    async close() {
+      unavailable = undefined
+      await Promise.all([...ptys.keys()].map((id) => controller.stopAndWait?.(id)))
+    }
+  }
+}
+
+function readyDispatchId(receipt: RpcResponse): string {
+  expect(receipt).toMatchObject({ ok: true, result: { state: 'ready' } })
+  const result = receipt.ok ? receipt.result : null
+  if (
+    !result ||
+    typeof result !== 'object' ||
+    !('dispatchId' in result) ||
+    typeof result.dispatchId !== 'string'
+  ) {
+    throw new Error('No supervised dispatch in the worker-start receipt')
+  }
+  return result.dispatchId
+}
+
+async function exerciseReuse(scenario: 'retained' | 'auto-release' | 'exited') {
+  const directory = mkdtempSync(join(tmpdir(), 'quirky-retained-reuse-'))
+  const authority = new ProfileStateSqliteAuthority(
+    join(directory, 'profile.sqlite'),
+    'reuse-fixture'
+  )
+  const store = new Store({
+    dataFile: join(directory, 'profile.json'),
+    profileStateAuthority: authority
+  })
+  const group = store.createProjectGroup({
+    name: 'Fixture',
+    parentPath: directory,
+    createdFrom: 'folder-scan'
+  })
+  const current = folderWorkspaceKey(store.createFolderWorkspace({ projectGroupId: group.id }).id)
+  const other = folderWorkspaceKey(store.createFolderWorkspace({ projectGroupId: group.id }).id)
+  const db = new OrchestrationDb(':memory:')
+  const runtime = new QuirkyRuntimeService(store)
+  runtime.setOrchestrationDb(db)
+  const scheduler = getWorkerTerminalAutoReleaseScheduler(runtime)
+  const ptys = ownPtys(runtime, directory)
+  const rpc = new RpcDispatcher({ runtime, methods: ORCHESTRATION_METHODS })
+  function call(method: string, params: Record<string, unknown>) {
+    return rpc.dispatch({
+      method: `orchestration.${method}`,
+      params,
+      authToken: 'fixture',
+      id: randomUUID(),
+      orchestrationRequestId: randomUUID(),
+      orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION
+    })
+  }
+  try {
+    const coordinator = await runtime.createTerminal(current, { surfaceOwner: false })
+    const run = db.createRun({
+      objective: 'Retained terminal reuse',
+      coordinatorHandle: coordinator.handle,
+      coordinatorPaneKey: coordinator.paneKey
+    })
+    const task = (tag: string) => db.createTask({ runId: run.id, spec: `fixture brief ${tag}` })
+    const start = (taskId: string, placement: Record<string, unknown>) =>
+      call('workerStart', {
+        from: coordinator.handle,
+        task: taskId,
+        timeoutMs: 5_000,
+        ...placement
+      })
+    const first = task('first')
+    const created = await start(first.id, {
+      agent: 'gemini',
+      surface: 'terminal',
+      ...(scenario === 'auto-release' ? {} : { keepOpen: true })
+    })
+    const firstDispatch = db.getDispatchContextById(readyDispatchId(created))
+    const handle = firstDispatch?.assignee_handle
+    if (!firstDispatch || !handle) throw new Error('No supervised first attachment')
+    const owner = ptys.get(handle)
+    const incarnation = runtime.getTerminalProcessIncarnation(handle)
+    expect(incarnation).toBe(`${owner.inventory.id}:${owner.inventory.incarnationId}`)
+    await vi.waitFor(() => expect(owner.output).toContain('Received fixture brief first'))
+    const complete = (taskId: string, dispatchId: string) =>
+      call('send', {
+        from: handle,
+        to: coordinator.handle,
+        type: 'worker_done',
+        subject: 'Inert process read the brief',
+        payload: JSON.stringify({ taskId, dispatchId, outcome: 'succeeded' })
+      })
+    expect(await complete(first.id, firstDispatch.id)).toMatchObject({
+      ok: true,
+      result: { lifecycle: { action: 'completed', dispatchId: firstDispatch.id } }
+    })
+    expect(db.getTask(first.id)?.status).toBe('completed')
+    const next = task('second')
+    const reuse = (worktree?: string) => start(next.id, { terminal: handle, worktree })
+
+    if (scenario === 'auto-release') {
+      const deadline = db.getLiveWorkerTerminalAutoReleaseAt(firstDispatch.id)
+      if (!deadline) throw new Error('Default worker did not arm its release')
+      const now = vi.spyOn(Date, 'now').mockReturnValue(Date.parse(deadline) + 1)
+      try {
+        await scheduler.releaseDue()
+      } finally {
+        now.mockRestore()
+      }
+      expect(db.getWorkerTerminalResourceByOwner(firstDispatch.id)).toMatchObject({
+        release_state: 'released'
+      })
+    } else if (scenario === 'exited') {
+      owner.proc.kill()
+      await owner.closed
+    }
+    if (scenario !== 'retained') {
+      expect(await reuse()).toMatchObject({ ok: false })
+      expect(db.getTask(next.id)?.status).toBe('ready')
+      return
+    }
+
+    expect(await call('workerShow', { dispatch: firstDispatch.id })).toMatchObject({
+      ok: true,
+      result: {
+        keptOpen: true,
+        autoReleaseAt: null,
+        terminal: { handle },
+        observation: { status: 'live', exactWorker: true }
+      }
+    })
+    expect(owner.output).not.toContain('\x1b]0;')
+    expect(await reuse(other)).toMatchObject({
+      ok: false,
+      error: { code: 'terminal_worktree_mismatch' }
+    })
+    ptys.denyEvidence(owner.inventory.id)
+    try {
+      expect(await reuse()).toMatchObject({ ok: false, error: { code: 'agent_unconfigured' } })
+      expect(db.getTask(next.id)?.status).toBe('ready')
+      expect(owner.output).not.toContain('Received fixture brief second')
+    } finally {
+      ptys.denyEvidence(undefined)
+    }
+
+    const second = db.getDispatchContextById(readyDispatchId(await reuse()))
+    expect(second).toMatchObject({
+      assignee_handle: handle,
+      assignee_pane_key: firstDispatch.assignee_pane_key,
+      process_incarnation: incarnation,
+      host_scope: firstDispatch.host_scope
+    })
+    if (!second) throw new Error('No supervised second attachment')
+    await vi.waitFor(() => expect(owner.output).toContain('Received fixture brief second'))
+    const third = task('third')
+    expect(await start(third.id, { terminal: handle })).toMatchObject({
+      ok: false,
+      error: { code: 'dispatch_inactive' }
+    })
+    expect(db.getTask(third.id)?.status).toBe('ready')
+    expect(owner.output).not.toContain('Received fixture brief third')
+    expect(await complete(next.id, second.id)).toMatchObject({
+      ok: true,
+      result: { lifecycle: { action: 'completed', dispatchId: second.id } }
+    })
+  } finally {
+    scheduler.stop()
+    await ptys.close()
+    await store.flushPendingOrThrowAsync({ drainToStableGeneration: true })
+    db.close()
+    authority.close()
+    rmSync(directory, { recursive: true, force: true })
+  }
+}
+
+it.each(['retained', 'auto-release', 'exited'] as const)(
+  'reuses only a proven, idle supervised PTY owner: %s',
+  exerciseReuse
+)

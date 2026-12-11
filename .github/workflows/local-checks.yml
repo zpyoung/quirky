@@ -273,6 +273,8 @@ jobs:
         with:
           cache-pnpm-store: 'false'
           cache-pnpm-verification: 'false'
+          native-runtime: node
+          persist-native-cache: 'false'
       - name: Run fixed Workstreams regressions
         env:
           QUIRKY_BACKGROUND_LAUNCH: '1'
@@ -295,6 +297,7 @@ jobs:
             src/main/fork-workstreams/workstream-agent-restart.test.ts \
             src/main/fork-workstreams/workstream-supervisor.test.ts \
             src/main/fork-workstreams/workstream-worker-exit-report.test.ts \
+            src/main/runtime/rpc/workstream-retained-worker-reuse.node-pty.test.ts \
             src/main/native-chat/agent-session-wire/structured-agent-session-current-requests.test.ts \
             src/main/fork-workstreams/workstream-close.test.ts \
             src/main/runtime/rpc/methods/pipeline-brainstorm-host.test.ts \
