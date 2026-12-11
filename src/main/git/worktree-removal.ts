@@ -91,6 +91,7 @@ async function performRemoveWorktree(
   args.push(worktreePath)
   await runUnderWorktreeDeleteLimit(async () => {
     detachedHead = await readDetachedHeadBeforeRemoval(worktreePath, detachedHead, options)
+    await options.assertCheckoutCurrent?.()
     try {
       await gitExecFileAsync(args, execOptions)
     } catch (error) {

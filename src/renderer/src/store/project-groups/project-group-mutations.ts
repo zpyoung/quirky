@@ -103,6 +103,17 @@ export function createProjectGroupMutationActions(
         if (!target) {
           return false
         }
+        if (target.kind !== 'local' && updates.folderScripts !== undefined) {
+          const receipt = await callRuntimeRpc<{ supportsFolderScripts?: true }>(
+            target,
+            'projectGroup.list',
+            undefined,
+            { timeoutMs: 15_000 }
+          )
+          if (receipt.supportsFolderScripts !== true) {
+            return false
+          }
+        }
         const updated =
           target.kind === 'local'
             ? await window.api.projectGroups.update({ groupId, updates })

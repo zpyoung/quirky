@@ -34,6 +34,9 @@ export function hasWorkspaceCleanupRiskEscalated(
   approvedCandidate: WorkspaceCleanupCandidate
 ): boolean {
   return (
+    (candidate.blockers.includes('dirty-files') &&
+      (!candidate.git.dirtyFingerprint ||
+        candidate.git.dirtyFingerprint !== approvedCandidate.git.dirtyFingerprint)) ||
     (shouldForceWorkspaceCleanupRemoval(candidate) &&
       !shouldForceWorkspaceCleanupRemoval(approvedCandidate)) ||
     WORKSPACE_CLEANUP_CONCRETE_RISK_BLOCKERS.some(

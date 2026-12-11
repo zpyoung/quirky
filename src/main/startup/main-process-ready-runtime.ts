@@ -32,6 +32,7 @@ import { startWorkspaceCleanupRunner } from '../workspace-cleanup-runner-startup
 import { initializeMainProcessPlugins } from './main-process-plugins'
 import { collectWorktreeTrashSweepRoots, sweepStaleWorktreeTrash } from '../worktree-trash'
 import { loadWorktreeRemovalRecordsForStore } from './worktree-removal-records-load'
+import { sweepAbandonedFolderSetupRunners } from '../folder-workspace-hooks'
 import { runAfterFirstWindowShown } from './first-window-deferral'
 import { logStartupMilestone } from './startup-diagnostics'
 import { refreshInstalledOpenCodeStatusPlugins } from '../opencode/opencode-status-plugin-startup-refresh'
@@ -51,6 +52,7 @@ export async function initializeReadyRuntimeServices(): Promise<void> {
   }
   // Why before any listing: a delete a quit or crash interrupted must show as Deleting from first paint.
   await loadWorktreeRemovalRecordsForStore(store)
+  void sweepAbandonedFolderSetupRunners()
   await initializeMainProcessObservers()
   initializeMainProcessAccountServices()
   const runtime = initializeMainProcessRuntime()

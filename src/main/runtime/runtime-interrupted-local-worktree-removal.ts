@@ -30,6 +30,7 @@ import {
   type LocalWorktreeFilesystemOptions
 } from '../local-worktree-filesystem'
 import type { WorktreeRemovalRecord } from '../worktree-removal-records'
+import { assertWorktreeCheckoutIdentity, directoryIdentity } from '../worktree-checkout-identity'
 import {
   cleanupRemovedWorktreePushTarget,
   finishRuntimeLocalWorktreeRemoval,
@@ -82,7 +83,7 @@ export function interruptedLocalWorktreeRemovalJob(
         },
         closeWatchers: host.closeWatchers,
         stopPtys: host.stopPtys,
-        leftover: host.leftover,
+        leftover: record.stagingId ? record.checkoutIdentity?.directory : host.leftover,
         preserveBranchHead: (result, fallbackHead) =>
           host.preservedBranchCleanup.preserveHead(result, fallbackHead),
         // remember() clears the cleanup target when no branch was preserved.
@@ -158,9 +159,13 @@ async function finishInterruptedLocalWorktreeRemoval(
     localOptions,
     force: record.force,
     deleteBranch: record.deleteBranch,
+    checkoutIdentity: record.checkoutIdentity,
     target: { id: record.worktreeId }
   }
   const worktrees = await listWorktreesStrict(repo.path, localOptions)
+  if (record.force && !record.head) {
+    throw differentCheckoutAtPathError(record.worktreePath)
+  }
   const registered = worktrees.some((worktree) =>
     areWorktreePathsEqual(worktree.path, record.worktreePath)
   )
@@ -172,7 +177,7 @@ async function finishInterruptedLocalWorktreeRemoval(
         CLIENT_REMOVAL_HOME
       )
     : undefined
-  if (registered && !deletable) {
+  if (registered && (!deletable || record.stagingId)) {
     throw new Error(
       `Worktree registration changed during deletion: ${record.worktreePath}. Retry deletion.`
     )
@@ -181,6 +186,12 @@ async function finishInterruptedLocalWorktreeRemoval(
     throw differentCheckoutAtPathError(record.worktreePath)
   }
   if (deletable && (await isCheckoutMissingGitLink(deletable.path, localOptions))) {
+    if (
+      !record.checkoutIdentity ||
+      (await directoryIdentity(deletable.path)) !== record.checkoutIdentity.directory
+    ) {
+      throw differentCheckoutAtPathError(record.worktreePath)
+    }
     // Git can neither remove nor validate a checkout whose `.git` it deleted first; unregister only
     // this worktree, keeping every file the checks below still need to judge.
     await removePrunableWorktreeRegistration(repo.path, deletable.path, {
@@ -188,6 +199,12 @@ async function finishInterruptedLocalWorktreeRemoval(
       force: record.force
     })
     deletable = undefined
+  }
+  if (deletable) {
+    if (!record.checkoutIdentity?.marker) {
+      throw differentCheckoutAtPathError(record.worktreePath)
+    }
+    await assertWorktreeCheckoutIdentity(deletable.path, record.checkoutIdentity)
   }
   // Only where Git did the removal itself: a checkout it merely unregistered above keeps its files.
   const leftover = registered ? undefined : args.leftover
@@ -262,6 +279,6 @@ async function isCheckoutMissingGitLink(
 function isRecordedCheckout(worktree: GitWorktreeInfo, record: WorktreeRemovalRecord): boolean {
   return (
     normalizeLocalBranchRef(worktree.branch) === record.branch &&
-    (!record.head || worktree.head === record.head)
+    (record.head ? worktree.head === record.head : !record.force)
   )
 }

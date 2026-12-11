@@ -38,6 +38,7 @@ import { cleanupUnusedWorktreePushTargetRemote } from '../../ipc/worktree-remote
 import { removeRuntimeRegisteredLocalWorktree } from '../runtime-registered-local-worktree-removal'
 import { removeOrphanOrFolderWorktree } from './workspace-registration-removal'
 import { runBeforeWorktreeRemovalHook } from './before-worktree-removal-hook'
+import { assertWorkspaceNotHeldForRemoval } from '../../workspace-cleanup-holds'
 import {
   assertWslMoveWorkspaceWritable,
   isWslMoveSourceHost
@@ -132,6 +133,7 @@ export abstract class QuirkyRuntimeWithRemoveManagedWorktree extends QuirkyRunti
     }
     const removal = (async (): Promise<RemoveWorktreeResult & { warning?: string }> => {
       return withWorktreeSpan({ stage: 'remove', path: removalTarget.path }, async () => {
+        assertWorkspaceNotHeldForRemoval(removalTarget.id)
         const repoOwner = resolveWorktreeRemovalRepoOwner(
           store,
           removalTarget.repoId,

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
+import { lstat, mkdtemp, readdir, rm, rmdir, stat, unlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { isRepoOnCatalogHost } from '../shared/execution-host'
@@ -17,6 +17,7 @@ import { loadHooks, runResolvedHook } from './hooks'
 import { getSetupRunnerEnvVars } from './setup-hook-env-vars'
 import { buildPosixRunnerScript } from './setup-runner-script-text'
 import { gateWorktreeRemovalOnArchiveHook } from './worktree-archive-hook-gate'
+import { getErrorCode } from './git/worktree-operation-options'
 
 export type FolderHookWorkspace = {
   id: string
@@ -32,6 +33,46 @@ type HookApproval = {
 }
 
 const runnerDirectories = new Map<string, string>()
+const RUNNER_PREFIX = 'quirky-folder-setup-'
+const RUNNER_NAME = /^quirky-folder-setup-([1-9]\d*)-[A-Za-z0-9]{6}$/
+
+export async function sweepAbandonedFolderSetupRunners(): Promise<void> {
+  const root = tmpdir()
+  try {
+    const entries = await readdir(root, { withFileTypes: true })
+    for (const entry of entries) {
+      const owner = entry.isDirectory() ? RUNNER_NAME.exec(entry.name)?.[1] : undefined
+      const pid = Number(owner)
+      if (!Number.isSafeInteger(pid) || pid === process.pid) {
+        continue
+      }
+      try {
+        process.kill(pid, 0)
+      } catch (error) {
+        // EPERM proves a process still owns the id; an unknown result must also keep the runner.
+        if (getErrorCode(error) !== 'ESRCH') {
+          continue
+        }
+        const path = join(root, entry.name)
+        const stats = await lstat(path).catch(() => undefined)
+        if (
+          stats?.isDirectory() &&
+          stats.uid === process.getuid?.() &&
+          (stats.mode & 0o777) === 0o700
+        ) {
+          await unlink(join(path, 'setup.sh')).catch((error: unknown) => {
+            if (getErrorCode(error) !== 'ENOENT') {
+              throw error
+            }
+          })
+          await rmdir(path).catch(() => {})
+        }
+      }
+    }
+  } catch (error) {
+    console.warn('[folder-workspace] abandoned setup runner cleanup failed:', error)
+  }
+}
 
 export async function removeFolderWorkspaceSetupRunner(workspaceId: string): Promise<void> {
   const directory = runnerDirectories.get(workspaceId)
@@ -115,11 +156,11 @@ export async function createFolderSetupRunner(
   command: string,
   waitForAgentStartup = false
 ): Promise<NonNullable<CreateWorktreeResult['setup']>> {
-  const path = await mkdtemp(join(tmpdir(), 'quirky-folder-setup-'))
+  const path = await mkdtemp(join(tmpdir(), `${RUNNER_PREFIX}${process.pid}-`))
   const runnerScriptPath = join(path, 'setup.sh')
   try {
     const runner = buildPosixRunnerScript(command)
-    const cleanup = 'command rm -f -- "$0"'
+    const cleanup = 'command rm -f -- "$0"; command rmdir -- "${0%/*}"'
     await writeFile(runnerScriptPath, runner.replace('set -e\n', `${cleanup}\nset -e\n`), {
       mode: 0o600,
       flag: 'wx'

@@ -32,6 +32,7 @@ import type { ClaudeRuntimeAuthPreparation } from '../claude-accounts/runtime-au
 import { getKnownWorktreeIdsForHistoryGc } from './history-gc-worktree-ids'
 import type { ClaudeAccountSelectionTarget } from '../claude-accounts/runtime-selection'
 import {
+  scheduleCurrentWorktreeBaseDirectoryWatcherSync,
   scheduleWorktreeBaseDirectoryWatcherSync,
   setWorktreeBaseDirectoryWatcherSyncContext
 } from '../ipc/worktree-base-directory-watcher'
@@ -42,6 +43,7 @@ import { ensureStructuredAgentSessionHostUnlessRefused } from '../runtime/struct
 import { getAgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { registerDroppedPathPreparation } from './dropped-path-preparation-ipc'
 import { watchWorkspaceVolumes } from '../ipc/workspace-volume-recovery'
+import { notifyWatchedWorktreeCatalogChanged } from '../ipc/watched-worktree-catalog-notification'
 
 export { ensureAutoUpdaterConfigured, registerUpdaterHandlers } from './main-window-updater'
 
@@ -84,7 +86,18 @@ export function attachMainWindowServices(
   // Why: repo/settings mutations resync watchers through this attached main-window context.
   setWorktreeBaseDirectoryWatcherSyncContext(store, mainWindow)
   scheduleWorktreeBaseDirectoryWatcherSync(store, mainWindow)
-  watchWorkspaceVolumes(store, mainWindow)
+  if (typeof mainWindow.once === 'function') {
+    const stopVolumeRecovery = watchWorkspaceVolumes(store, (repoIds) => {
+      if (mainWindow.isDestroyed()) {
+        return
+      }
+      for (const repoId of repoIds) {
+        notifyWatchedWorktreeCatalogChanged(mainWindow, repoId)
+      }
+      scheduleCurrentWorktreeBaseDirectoryWatcherSync()
+    })
+    mainWindow.once('closed', stopVolumeRecovery)
+  }
   // Why: folder projects get no watch target, so an external `git init` needs its own
   // marker poll to upgrade them without a restart (#11477).
   startFolderRepoGitUpgradeWatch(store, mainWindow)

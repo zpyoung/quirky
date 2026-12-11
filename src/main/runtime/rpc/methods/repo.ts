@@ -70,7 +70,10 @@ export const REPO_METHODS = [
     name: 'projectGroup.list',
     permission: 'workspace',
     params: null,
-    handler: (_params, { runtime }) => ({ groups: runtime.listVisibleProjectGroups() })
+    handler: (_params, { runtime }) => ({
+      groups: runtime.listVisibleProjectGroups(),
+      supportsFolderScripts: true as const
+    })
   }),
   defineMethod({
     name: 'projectGroup.create',

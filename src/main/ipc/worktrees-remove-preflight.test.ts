@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as scopedRootsInvalidation from './registered-worktree-roots-scoped-invalidation'
 import * as authorizedRootsCache from './registered-worktree-roots-cache'
 import * as worktreeRemoval from '../git/worktree-removal'
@@ -16,6 +16,7 @@ import {
 import { handlers, setupWorktreeHandlers, store } from './worktrees-test-harness'
 import { mockKnownFeatureWorktree } from './worktrees-test-fixtures'
 import type { WorktreeRuntimeStub } from './worktrees-test-runtime-stub'
+import { setWorkspaceCleanupWorkstreamMembership } from '../workspace-cleanup-holds'
 
 vi.mock('electron', async () =>
   (await import('./worktrees-test-module-mocks')).electronModuleMock()
@@ -104,6 +105,21 @@ describe('registerWorktreeHandlers', () => {
     runtimeStub = setupWorktreeHandlers()
     vi.spyOn(scopedRootsInvalidation, 'invalidateAuthorizedRootsCacheForRepo').mockClear()
     vi.spyOn(authorizedRootsCache, 'invalidateAuthorizedRootsCache').mockClear()
+  })
+
+  afterEach(() => setWorkspaceCleanupWorkstreamMembership(null))
+
+  it('keeps a workstream member even when the sidebar retries with force', async () => {
+    const worktreeId = 'repo-1::/workspace/feature-wt'
+    mockKnownFeatureWorktree()
+    setWorkspaceCleanupWorkstreamMembership((id) => id === worktreeId)
+
+    await expect(handlers['worktrees:remove'](null, { worktreeId, force: true })).rejects.toThrow(
+      'An open workstream still uses this workspace.'
+    )
+
+    expect(killAllProcessesForWorktreeMock).not.toHaveBeenCalled()
+    expect(removeWorktreeMock).not.toHaveBeenCalled()
   })
 
   it('fails dirty non-force deletes before PTY teardown', async () => {

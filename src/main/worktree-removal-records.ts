@@ -7,6 +7,7 @@ import {
   withSidecarSnapshotQueue,
   writeSidecarSnapshot
 } from './sidecar-snapshot-file'
+import type { WorktreeCheckoutIdentity } from './worktree-checkout-identity'
 
 const RECORDS_FILE_NAME = 'quirky-worktree-removals.json'
 const RECORDS_VERSION = 1
@@ -24,6 +25,8 @@ export type WorktreeRemovalRecord = {
   deleteBranch: boolean
   force: boolean
   requestedAt: number
+  checkoutIdentity?: WorktreeCheckoutIdentity
+  stagingId?: string
   /**
    * The delete failed after Git dropped the registration with the checkout still on disk. Its Git
    * side (branch, push-target remote) ran when it failed; the record owes only the folder.
@@ -66,6 +69,7 @@ function parseFailure(value: unknown): WorktreeRemovalFailure | null | undefined
 
 function parseRecord(value: unknown): WorktreeRemovalRecord | null {
   const failure = isRecord(value) ? parseFailure(value.failure) : null
+  const identity = isRecord(value) ? value.checkoutIdentity : undefined
   if (
     failure === null ||
     !isRecord(value) ||
@@ -91,6 +95,14 @@ function parseRecord(value: unknown): WorktreeRemovalRecord | null {
     deleteBranch: value.deleteBranch,
     force: value.force,
     requestedAt: value.requestedAt,
+    ...(isRecord(identity) &&
+    typeof identity.directory === 'string' &&
+    (typeof identity.marker === 'string' || identity.marker === null)
+      ? { checkoutIdentity: { directory: identity.directory, marker: identity.marker } }
+      : {}),
+    ...(typeof value.stagingId === 'string' && /^[0-9a-f]{32}$/.test(value.stagingId)
+      ? { stagingId: value.stagingId }
+      : {}),
     ...(failure ? { failure } : {})
   }
 }

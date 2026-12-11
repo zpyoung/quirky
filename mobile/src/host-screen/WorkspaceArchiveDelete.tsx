@@ -20,7 +20,9 @@ async function readArchive(client: RpcClient, row: Worktree): Promise<ArchiveDel
     const { archiveReview } = workspaceArchiveReview.interpret(
       await workspaceArchiveReview.request(client, { repo: `id:${row.repoId}` })
     )
-    return archiveReview ?? null
+    return archiveReview?.kind === 'folder' && archiveReview.script && !archiveReview.cwd
+      ? null
+      : (archiveReview ?? null)
   }
   const [workspaceReply, groupReply] = await Promise.all([
     folderWorkspaceArchiveList.request(client),
@@ -30,11 +32,16 @@ async function readArchive(client: RpcClient, row: Worktree): Promise<ArchiveDel
   const { groups } = folderWorkspaceArchiveGroups.interpret(groupReply)
   const workspace = folderWorkspaces.find((entry) => entry.id === scope.folderWorkspaceId)
   const group = workspace && groups.find((entry) => entry.id === workspace.projectGroupId)
-  if (!group) {
+  if (!workspace || !group) {
     return null
   }
   const script = group.folderScripts?.archive.trim() || null
-  return { kind: 'group-folder', script, hash: script ? bytesToHex(sha256(script)) : '' }
+  return {
+    kind: 'group-folder',
+    script,
+    hash: script ? bytesToHex(sha256(script)) : '',
+    cwd: workspace.folderPath
+  }
 }
 
 type DeleteAttempt = {
@@ -161,6 +168,11 @@ export function WorkspaceArchiveDelete({
               Review the archive command before running it. Deletion stops if the command changes or
               fails.
             </Text>
+            {answered.review?.cwd ? (
+              <Text selectable style={styles.confirmMessage}>
+                {`Runs in the shared folder: ${answered.review.cwd}`}
+              </Text>
+            ) : null}
             <Text selectable style={styles.confirmMessage}>
               {script}
             </Text>

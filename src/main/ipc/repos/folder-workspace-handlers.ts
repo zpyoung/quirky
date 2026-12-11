@@ -26,6 +26,7 @@ import {
   isLocalWslMoveRow,
   shouldDropWslMoveProjectUpdate
 } from '../../persistence/moving-wsl-projects/wsl-move-scope-guard'
+import { assertWorkspaceNotHeldForRemoval } from '../../workspace-cleanup-holds'
 
 export function registerFolderWorkspaceHandlers(
   mainWindow: BrowserWindow,
@@ -173,6 +174,7 @@ export function registerFolderWorkspaceHandlers(
       rawArgs,
       'invalid_folder_workspace_delete_args'
     )
+    assertWorkspaceNotHeldForRemoval(folderWorkspaceKey(args.folderWorkspaceId))
     // Why: the runtime owns PTY/browser/session teardown and notifies on success.
     const result = await runtime.deleteFolderWorkspace(args.folderWorkspaceId, args)
     return args.includeArchiveResult ? result : result.deleted

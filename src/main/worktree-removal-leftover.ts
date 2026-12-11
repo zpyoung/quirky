@@ -1,5 +1,5 @@
-import { lstat } from 'node:fs/promises'
-import { join } from 'node:path'
+import { lstat, mkdir, rename, rmdir } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import type { RemoveWorktreeResult } from '../shared/worktree/create-types'
 import type { GitWorktreeInfo } from '../shared/worktree/types'
 import { describeProcessesWorkingIn } from './directory-cwd-processes'
@@ -13,6 +13,8 @@ import {
   persistWorktreeRemovalRecords,
   worktreeCheckoutExists
 } from './worktree-removal-table'
+import { directoryIdentity, WorktreeCheckoutChangedError } from './worktree-checkout-identity'
+import type { WorktreeRemovalRecord } from './worktree-removal-records'
 import {
   assertWorktreeDoesNotContainRegisteredWorktree,
   canSafelyRemoveOrphanedWorktreeDirectory
@@ -37,9 +39,7 @@ export async function isUnregisteredRemovalLeftover(
 
 /** The refusal when the path no longer holds the removed checkout's own leftover. */
 export function differentCheckoutAtPathError(worktreePath: string): Error {
-  return new Error(
-    `A different checkout is now at ${worktreePath}; Quirky left it in place. Delete it again to remove it.`
-  )
+  return new WorktreeCheckoutChangedError(worktreePath)
 }
 
 /** Whether Git registers a checkout at the recorded path now. */
@@ -77,21 +77,27 @@ export async function assertUnregisteredCheckoutGone(
   }
 }
 
-/**
- * Identity of the directory at `path` (device, inode, birth time), so a folder put in its place
- * later never matches; undefined when no directory is there.
- */
-export async function directoryIdentity(path: string): Promise<string | undefined> {
-  try {
-    const stat = await lstat(path)
-    return stat.isDirectory() ? `${stat.dev}:${stat.ino}:${stat.birthtimeMs}` : undefined
-  } catch {
-    return undefined
-  }
-}
-
 /** A failed delete's leftover folder that could not be deleted; the folder is still that leftover. */
 export class RemovalLeftoverInUseError extends Error {}
+
+function stagedRemovalDirectory(
+  record: Pick<WorktreeRemovalRecord, 'worktreePath' | 'stagingId'>
+): string | undefined {
+  return record.stagingId
+    ? join(dirname(record.worktreePath), `.quirky-removal-${record.stagingId}`)
+    : undefined
+}
+
+export async function hasStagedRemovalLeftover(record: WorktreeRemovalRecord): Promise<boolean> {
+  const staging = stagedRemovalDirectory(record)
+  const expected = record.checkoutIdentity?.directory
+  return Boolean(
+    staging &&
+    expected &&
+    (await directoryIdentity(staging).catch(() => undefined)) &&
+    (await directoryIdentity(join(staging, 'checkout')).catch(() => undefined)) === expected
+  )
+}
 
 /**
  * Refuses while anything is at a checkout path Git no longer registers other than `leftover`, the
@@ -104,6 +110,9 @@ export async function assertOnlyRemovalLeftoverAtPath(
 ): Promise<void> {
   if (!(await worktreeCheckoutExists(record.worktreePath))) {
     return
+  }
+  if (registeredWorktrees.some(({ path }) => areWorktreePathsEqual(path, record.worktreePath))) {
+    throw differentCheckoutAtPathError(record.worktreePath)
   }
   assertWorktreeDoesNotContainRegisteredWorktree(record.worktreePath, registeredWorktrees)
   if (
@@ -121,22 +130,50 @@ export async function assertOnlyRemovalLeftoverAtPath(
  * the error names the processes working in it instead of racing them.
  */
 export async function removeUnregisteredRemovalLeftover(
-  record: { repoPath: string; worktreePath: string },
+  record: Pick<WorktreeRemovalRecord, 'repoPath' | 'worktreePath' | 'stagingId'>,
   leftover: string,
   registeredWorktrees: readonly Pick<GitWorktreeInfo, 'path'>[]
 ): Promise<void> {
   await assertOnlyRemovalLeftoverAtPath(record, leftover, registeredWorktrees)
-  if (!(await worktreeCheckoutExists(record.worktreePath))) {
-    return
+  const staging = stagedRemovalDirectory(record)
+  if (!staging) {
+    throw new Error('The interrupted workspace removal has no staging location. Review and retry.')
+  }
+  const staged = join(staging, 'checkout')
+  if (!(await worktreeCheckoutExists(staged))) {
+    if (!(await worktreeCheckoutExists(record.worktreePath))) {
+      await rmdir(staging).catch(() => {})
+      return
+    }
+    await mkdir(staging, { mode: 0o700 }).catch(async (error: unknown) => {
+      if (getErrorCode(error) !== 'EEXIST' || !(await directoryIdentity(staging))) {
+        throw error
+      }
+    })
+    await assertOnlyRemovalLeftoverAtPath(record, leftover, registeredWorktrees)
+    await rename(record.worktreePath, staged)
+  }
+  if (!(await directoryIdentity(staging))) {
+    throw new WorktreeCheckoutChangedError(staging)
+  }
+  const refreshed = await listWorktreesStrict(record.repoPath, { skipSparseDetection: true })
+  assertWorktreeDoesNotContainRegisteredWorktree(staged, refreshed)
+  assertWorktreeDoesNotContainRegisteredWorktree(record.worktreePath, refreshed)
+  if (
+    refreshed.some(({ path }) => areWorktreePathsEqual(path, staged)) ||
+    (await directoryIdentity(staged)) !== leftover
+  ) {
+    throw new Error(`Workspace changed during deletion. Its files were kept at ${staged}.`)
   }
   try {
-    await removeHostTree(record.worktreePath)
+    await removeHostTree(staged)
   } catch (error) {
     const reason = getErrorCode(error) ?? (error instanceof Error ? error.message : String(error))
     throw new RemovalLeftoverInUseError(
-      `Could not delete the folder left at ${record.worktreePath} (${reason}).${await stopProcessesHint(record.worktreePath)}`
+      `Could not delete the folder left at ${staged} (${reason}).${await stopProcessesHint(staged)}`
     )
   }
+  await rmdir(staging).catch(() => {})
 }
 
 /** Names the processes working in `folder`, for an error the user fixes by stopping them. */

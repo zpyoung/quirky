@@ -37,6 +37,8 @@ import { prepareQuirkydManagedStop } from './quirkyd-managed-stop-admission'
 import type { QuirkydHandle, QuirkydOptions } from './quirkyd-start-contract'
 import { beginQuirkydIdleExit, bindQuirkydIdleShutdown } from './quirkyd-managed-idle-exit-host'
 import { startWorkspaceCleanupRunner } from '../workspace-cleanup-runner-startup'
+import { watchWorkspaceVolumes } from '../ipc/workspace-volume-recovery'
+import { sweepAbandonedFolderSetupRunners } from '../folder-workspace-hooks'
 import { quirkydAutomationsKeepHostBusy, startQuirkydAutomations } from './quirkyd-automations'
 import {
   changedAiVaultSearchSettings,
@@ -384,7 +386,15 @@ async function startQuirkydRuntime(
   // Stops first: no RPC may write while the rest of the runtime is torn down.
   registerCleanup(() => rpc.stop())
   await rpc.start()
+  void sweepAbandonedFolderSetupRunners()
   startQuirkydAutomations(runtime, profileStore, registerCleanup)
+  registerCleanup(
+    watchWorkspaceVolumes(profileStore, (repoIds) => {
+      for (const repoId of repoIds) {
+        runtime.publishWorktreeRemovalChange(repoId)
+      }
+    })
+  )
   const cleanupRunner = startWorkspaceCleanupRunner(runtime, profileStore)
   if (cleanupRunner) {
     registerCleanup(() => cleanupRunner.stop())

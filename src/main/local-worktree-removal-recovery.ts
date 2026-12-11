@@ -5,6 +5,9 @@ import { areWorktreePathsEqual } from './git/worktree-path-comparison'
 import { formatWorktreeRemovalError, isOrphanedWorktreeError } from './ipc/worktree-logic'
 import { listWorktreesStrict, type GitWorktreeExecOptions } from './git/worktree'
 import { normalizeLocalBranchRef } from './git/worktree-operation-options'
+import { parseWslPath } from './wsl'
+import type { WorktreeCheckoutIdentity } from './worktree-checkout-identity'
+import { assertOnlyRemovalLeftoverAtPath } from './worktree-removal-leftover'
 import {
   deleteBranchOfUnregisteredWorktree,
   removeMissingWorktreeRegistration
@@ -22,6 +25,7 @@ type LocalPartialRemovalRecoveryArgs = {
   repoPath: string
   localWorktreeGitOptions: GitWorktreeExecOptions
   registeredWorktree: Pick<GitWorktreeInfo, 'branch' | 'head' | 'locked' | 'lockReason'>
+  checkoutIdentity?: WorktreeCheckoutIdentity
   deleteBranch: boolean
   closeWatcher: (worktreePath: string) => Promise<void>
 }
@@ -132,7 +136,8 @@ export async function recoverPartialLocalWorktreeRemoval(
   // lock must reject the attempt before classification or any side effects.
   assertWorktreeUnlockedForRemoval(args.registeredWorktree)
 
-  if (!(await isRecoverablePartialRemovalFailure(args))) {
+  const worktrees = await listWorktreesForPartialRemoval(args)
+  if (!worktrees) {
     return undefined
   }
 
@@ -140,6 +145,19 @@ export async function recoverPartialLocalWorktreeRemoval(
   // The watcher must close first: recovery recursively deletes what Git left behind.
   await args.closeWatcher(args.canonicalWorktreePath)
   try {
+    if (!args.localWorktreeGitOptions.wslDistro && !parseWslPath(args.canonicalWorktreePath)) {
+      // Refresh after closing the watcher: both a nested checkout and a restored checkout can appear while it drains.
+      await assertOnlyRemovalLeftoverAtPath(
+        { repoPath: args.repoPath, worktreePath: args.canonicalWorktreePath },
+        args.checkoutIdentity?.directory,
+        args.checkoutIdentity
+          ? await listWorktreesStrict(args.repoPath, {
+              ...args.localWorktreeGitOptions,
+              skipSparseDetection: true
+            })
+          : worktrees
+      )
+    }
     await removeLocalWorktreePath(args.canonicalWorktreePath, args.localWorktreeGitOptions)
   } catch (error) {
     throw new Error(formatWorktreeRemovalError(error, args.canonicalWorktreePath, args.force))
@@ -155,16 +173,16 @@ export async function recoverPartialLocalWorktreeRemoval(
   )
 }
 
-async function isRecoverablePartialRemovalFailure(
+async function listWorktreesForPartialRemoval(
   args: LocalPartialRemovalRecoveryArgs
-): Promise<boolean> {
+): Promise<GitWorktreeInfo[] | undefined> {
   // English orphan errors mean Git refused before deleting; the proven-orphan cleanup owns those.
   if (
     typeof args.error !== 'object' ||
     args.error === null ||
     isOrphanedWorktreeError(args.error)
   ) {
-    return false
+    return undefined
   }
 
   let worktrees: GitWorktreeInfo[]
@@ -174,15 +192,15 @@ async function isRecoverablePartialRemovalFailure(
       skipSparseDetection: true
     })
   } catch {
-    return false
+    return undefined
   }
   // Localized error text cannot prove removal started; require the Git row to be absent.
   if (
     worktrees.some((worktree) => areWorktreePathsEqual(worktree.path, args.canonicalWorktreePath))
   ) {
-    return false
+    return undefined
   }
   // a worktree registered inside the checkout during Git's delete must not be removed with it
   assertWorktreeDoesNotContainRegisteredWorktree(args.canonicalWorktreePath, worktrees)
-  return true
+  return worktrees
 }

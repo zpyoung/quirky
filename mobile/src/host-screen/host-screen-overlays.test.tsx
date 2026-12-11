@@ -220,7 +220,7 @@ const removalRequests = (client: FakeSession) =>
     method === 'worktree.rm' ? [params] : []
   )
 
-async function renderRemoval(initialClient: FakeSession) {
+async function renderRemoval(initialClient: FakeSession, row = removalRow) {
   let actionError = ''
   const hostCapabilities = [MOBILE_DESKTOP_RELAY_RUNTIME_CAPABILITY]
   const connState = 'connected'
@@ -228,7 +228,7 @@ async function renderRemoval(initialClient: FakeSession) {
   function Probe({ client }: { client: FakeSession }) {
     const state = useHostScreenState(undefined, undefined)
     const { setActionTarget } = state
-    useEffect(() => setActionTarget(removalRow), [setActionTarget])
+    useEffect(() => setActionTarget(row), [row, setActionTarget])
     const actions = useHostWorktreeActions({
       client,
       connState,
@@ -262,7 +262,8 @@ async function renderRemoval(initialClient: FakeSession) {
   const root = renderer!.root
   const sheet = root.find((node) => String(node.type) === 'ActionSheetContent')
   const deleteAction = sheet.props.actions.find(
-    (action: { label: string }) => action.label === 'Delete'
+    (action: { label: string }) =>
+      action.label === (row.workspaceKind === 'folder-workspace' ? 'Remove workspace' : 'Delete')
   )
   await act(async () => deleteAction.onPress())
 
@@ -297,9 +298,41 @@ async function renderRemoval(initialClient: FakeSession) {
   }
 }
 
+function deferredRemovalReply() {
+  let resolve!: (reply: RpcResponse) => void
+  const promise = new Promise<RpcResponse>((done) => {
+    resolve = done
+  })
+  return { promise, resolve }
+}
+
 describe('worktree deletion review', () => {
+  it('shows the host’s shared folder and only sends the archive hash after approval', async () => {
+    const cwd = '/projects/shared'
+    const client = new FakeSession('connected')
+    client.sendRequest.mockImplementation(async (method) =>
+      method === 'repo.hooks'
+        ? {
+            id: 'hooks',
+            ok: true,
+            result: {
+              archiveReview: { kind: 'folder', script: 'echo archive', hash: 'archive-hash', cwd }
+            }
+          }
+        : { id: 'remove', ok: true, result: { removed: true, archiveHookRan: true } }
+    )
+    const sheet = await renderRemoval(client, { ...removalRow, workspaceKind: 'folder-workspace' })
+
+    expect(sheet.text(`Runs in the shared folder: ${cwd}`)?.props.selectable).toBe(true)
+    expect(removalRequests(client)).toEqual([])
+    await sheet.press('Run archive and remove')
+    expect(removalRequests(client)).toEqual([
+      { worktree: 'id:wt', runHooks: true, approvedFolderArchiveHash: 'archive-hash' }
+    ])
+  })
+
   it('keeps the drawer open, and requires a new tap when the dirty list changes', async () => {
-    const initial = Promise.withResolvers<RpcResponse>()
+    const initial = deferredRemovalReply()
     const status = ' M notes.txt\n?? "new  file.txt"\n'
     const revisedStatus = 'MM notes.txt\n?? scratch.txt\n'
     const client = removalClient(initial.promise, dirtyReply(revisedStatus, secondToken), {
@@ -386,7 +419,7 @@ describe('worktree deletion review', () => {
   })
 
   it('does not reuse a dirty response after the execution-owner client changes', async () => {
-    const initial = Promise.withResolvers<RpcResponse>()
+    const initial = deferredRemovalReply()
     const previousClient = removalClient(initial.promise)
     const sheet = await renderRemoval(previousClient)
     await sheet.press('Run archive and delete')

@@ -31,6 +31,7 @@ import {
 import { retryFailedRemovalUnlessRegistered } from './worktree-removal-leftover'
 import { readWorktreeRemovalRecords } from './worktree-removal-records'
 import { loadWorktreeRemovalRecordsForStore } from './startup/worktree-removal-records-load'
+import { readWorktreeCheckoutIdentity } from './worktree-checkout-identity'
 
 vi.mock('./git/worktree', () => ({ listWorktreesStrict: vi.fn(async () => []) }))
 vi.mock('./git/worktree-removal', async (importOriginal) => ({
@@ -70,7 +71,7 @@ afterEach(async () => {
   await rm(directory, { recursive: true, force: true })
 })
 
-function startFailingRemoval(
+async function startFailingRemoval(
   job: Pick<BackgroundWorktreeRemovalJob, 'cleanupPushTargetRemote'> = {}
 ): Promise<unknown> {
   return startBackgroundWorktreeRemoval({
@@ -79,6 +80,7 @@ function startFailingRemoval(
       repoId: 'repo-1',
       repoPath: '/work/repo',
       worktree: { path: checkout, branch: 'refs/heads/feature', head: 'abc' },
+      checkoutIdentity: await readWorktreeCheckoutIdentity(checkout),
       deleteBranch: true,
       force: true
     },

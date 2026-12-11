@@ -350,6 +350,7 @@ export function renderWorktreeSectionHeaderRow(args: {
             data-project-group-header-drag-handle={isDraggableProjectGroupHeader ? '' : undefined}
             className={cn(
               'flex min-w-0 flex-1 items-center gap-1.5 self-stretch',
+              isProjectGroupHeader && isHeaderCollapsed && 'can-hover:pr-16',
               hostContext && 'can-hover:pr-18',
               (isDraggableRepoHeader || isDraggableProjectGroupHeader) &&
                 'cursor-grab active:cursor-grabbing'
@@ -380,15 +381,13 @@ export function renderWorktreeSectionHeaderRow(args: {
                 <RepoForkIndicator upstream={row.repo?.upstream} />
                 <FolderPathStatusIndicator status={projectGroupPathStatus} />
                 {isRepoHeader ? <RepoScanUnavailableIndicator repo={row.repo!} /> : null}
+                <CollapsedProjectGroupAttention
+                  groupId={projectGroupIdForHeader}
+                  collapsed={isHeaderCollapsed}
+                />
               </div>
             </div>
           </div>
-
-          <CollapsedProjectGroupAttention
-            groupId={projectGroupIdForHeader}
-            collapsed={isHeaderCollapsed}
-          />
-
           <ProjectHeaderActions>
             {showHeaderCollapseAffordance ? (
               <div

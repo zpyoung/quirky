@@ -53,6 +53,11 @@ import {
   removesInBackground,
   startBackgroundWorktreeRemoval
 } from '../../../worktree-background-removal'
+import {
+  assertWorktreeCheckoutIdentity,
+  WorktreeCheckoutChangedError,
+  type WorktreeCheckoutIdentity
+} from '../../../worktree-checkout-identity'
 
 export async function removeRegisteredLocalWorktree(
   context: WorktreeIpcContext,
@@ -65,6 +70,7 @@ export async function removeRegisteredLocalWorktree(
   localWorktreeGitOptions: LocalProjectWorktreeGitOptions,
   hasLocalWorktreeGitOptions: boolean,
   deleteBranch: boolean,
+  checkoutIdentity: WorktreeCheckoutIdentity | undefined,
   archiveHookOutcome: ArchiveHookRemovalFields = {}
 ): Promise<RemoveWorktreeResult> {
   const { runtime } = context
@@ -131,6 +137,10 @@ export async function removeRegisteredLocalWorktree(
     throw new Error(formatWorktreeRemovalError(error, canonicalWorktreePath, args.force ?? false))
   }
 
+  const background = removesInBackground(canonicalWorktreePath, localWorktreeGitOptions)
+  if (background) {
+    await assertWorktreeCheckoutIdentity(canonicalWorktreePath, checkoutIdentity)
+  }
   // Why: `quirky.yaml` shared directories are symlinked in too, and a
   // directory-only ignore rule leaves those links untracked, so removal must
   // tolerate and unlink them exactly like the per-user shared paths.
@@ -173,6 +183,9 @@ export async function removeRegisteredLocalWorktree(
         allowUnverifiedStop: args.allowUnverifiedPtyStop
       })
     })
+    if (background) {
+      await assertWorktreeCheckoutIdentity(canonicalWorktreePath, checkoutIdentity)
+    }
 
     // Why: preflight only ignored these paths, not mutated them; keep watcher installs fenced through Git removal.
     if (linkedPaths.length > 0) {
@@ -207,10 +220,11 @@ export async function removeRegisteredLocalWorktree(
       deleteBranch,
       refreshedRegisteredWorktree,
       removalGate,
+      checkoutIdentity,
       checkoutDeleteSignal,
       cleanupPushTarget
     })
-  if (!removesInBackground(canonicalWorktreePath, localWorktreeGitOptions)) {
+  if (!background) {
     const result = await finish()
     runtime.publishWorktreeRemovalChange(repoId)
     return { ...result, ...archiveHookOutcome }
@@ -223,6 +237,7 @@ export async function removeRegisteredLocalWorktree(
       repoId,
       repoPath: repo.path,
       worktree: refreshedRegisteredWorktree,
+      checkoutIdentity,
       deleteBranch,
       force: args.force ?? false
     },
@@ -254,6 +269,7 @@ async function finishLocalWorktreeRemoval({
   deleteBranch,
   refreshedRegisteredWorktree,
   removalGate,
+  checkoutIdentity,
   checkoutDeleteSignal,
   cleanupPushTarget
 }: {
@@ -269,6 +285,7 @@ async function finishLocalWorktreeRemoval({
   deleteBranch: boolean
   refreshedRegisteredWorktree: GitWorktreeInfo
   removalGate: { finish: (removed: boolean) => Promise<void> }
+  checkoutIdentity: WorktreeCheckoutIdentity | undefined
   checkoutDeleteSignal?: AbortSignal
   cleanupPushTarget: () => Promise<void>
 }): Promise<RemoveWorktreeResult> {
@@ -282,6 +299,12 @@ async function finishLocalWorktreeRemoval({
         // Why: reuse the authoritative worktree list already computed here instead of rescanning siblings on the hot delete path.
         knownRemovedWorktree: refreshedRegisteredWorktree,
         ...(hasLocalWorktreeGitOptions ? localWorktreeGitOptions : {}),
+        ...(removesInBackground(canonicalWorktreePath, localWorktreeGitOptions)
+          ? {
+              assertCheckoutCurrent: () =>
+                assertWorktreeCheckoutIdentity(canonicalWorktreePath, checkoutIdentity)
+            }
+          : {}),
         checkoutDeleteSignal
       }
       removalResult = preserveBranchHeadFallback(
@@ -291,6 +314,9 @@ async function finishLocalWorktreeRemoval({
         refreshedRegisteredWorktree.head
       )
     } catch (error) {
+      if (error instanceof WorktreeCheckoutChangedError) {
+        throw error
+      }
       // Why: Git deregisters the worktree before its recursive delete, so a failed delete can leave the folder behind.
       const recoveredRemovalResult = await recoverPartialLocalWorktreeRemoval({
         error,
@@ -299,6 +325,7 @@ async function finishLocalWorktreeRemoval({
         repoPath: repo.path,
         localWorktreeGitOptions,
         registeredWorktree: refreshedRegisteredWorktree,
+        checkoutIdentity,
         deleteBranch,
         closeWatcher: (worktreePath) => runtime.closeFileWatchersForRemoval(worktreePath)
       })
@@ -306,6 +333,9 @@ async function finishLocalWorktreeRemoval({
         removalResult = recoveredRemovalResult
         removalCompleted = true
       } else if (isOrphanedWorktreeError(error)) {
+        if (removesInBackground(canonicalWorktreePath, localWorktreeGitOptions)) {
+          await assertWorktreeCheckoutIdentity(canonicalWorktreePath, checkoutIdentity)
+        }
         // If git no longer tracks this worktree, clean up the directory and metadata
         console.warn(
           `[worktrees] Orphaned worktree detected at ${canonicalWorktreePath}, cleaning up`

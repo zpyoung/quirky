@@ -1,6 +1,6 @@
 import { deleteBranchOfUnregisteredWorktree } from './git/worktree-removal'
 import {
-  directoryIdentity,
+  hasStagedRemovalLeftover,
   isCheckoutRegistered,
   isUnregisteredRemovalLeftover,
   RemovalLeftoverInUseError,
@@ -8,6 +8,7 @@ import {
 } from './worktree-removal-leftover'
 import type { WorktreeRemovalFailure, WorktreeRemovalRecord } from './worktree-removal-records'
 import { worktreeCheckoutExists } from './worktree-removal-table'
+import { directoryIdentity, WorktreeCheckoutChangedError } from './worktree-checkout-identity'
 
 /**
  * The failure to keep for a delete that failed after Git dropped the registration with the
@@ -21,11 +22,23 @@ export async function failureLeftByGit(
   cleanupPushTargetRemote: (() => Promise<void>) | undefined,
   ownLeftover = false
 ): Promise<WorktreeRemovalFailure | undefined> {
-  if (!(await isCheckoutLeftUnregistered(record))) {
+  if (await hasStagedRemovalLeftover(record)) {
+    const message = error instanceof Error ? error.message : String(error)
+    return { message, failedAt: Date.now(), leftover: record.checkoutIdentity?.directory }
+  }
+  if (
+    error instanceof WorktreeCheckoutChangedError ||
+    !(await isCheckoutLeftUnregistered(record))
+  ) {
     return undefined
   }
   const message = error instanceof Error ? error.message : String(error)
-  const leftover = ownLeftover ? await directoryIdentity(record.worktreePath) : undefined
+  const expected = record.checkoutIdentity?.directory
+  const current = await directoryIdentity(record.worktreePath).catch(() => undefined)
+  const leftover = (ownLeftover || record.stagingId) && current === expected ? expected : undefined
+  if (expected && current !== expected) {
+    return undefined
+  }
   const failure: WorktreeRemovalFailure = leftover
     ? {
         message:

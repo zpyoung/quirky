@@ -37,7 +37,8 @@ export class RuntimeRepositoryHooksCommands {
     const hasFile = hasHooksFile(repo.path)
     const hooks = getEffectiveHooks(repo)
     const loaded = hasFile ? loadHooks(repo.path) : null
-    const sharedHooks = isFolderRepo(repo) && loaded ? { scripts: loaded.scripts } : loaded
+    const folder = isFolderRepo(repo)
+    const sharedHooks = folder && loaded ? { scripts: loaded.scripts } : loaded
     return {
       hasHooksFile: hasFile,
       hooks,
@@ -46,7 +47,9 @@ export class RuntimeRepositoryHooksCommands {
       setupTrust: setupTrust(repo, getDefaultTabCommandTrustContent(sharedHooks)),
       archiveReview: {
         ...archiveCommandReview(hooks?.scripts.archive),
-        kind: isFolderRepo(repo) ? ('folder' as const) : ('git' as const)
+        ...(folder
+          ? { kind: 'folder' as const, cwd: repo.path, returnsRemovalReceipt: true as const }
+          : { kind: 'git' as const })
       }
     }
   }

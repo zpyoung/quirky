@@ -17,12 +17,13 @@ const manualHowToRun = (): string =>
 
 /** What to tell the user when a repo with an archive script finished a delete without running it. */
 export function resolveArchiveHookWarningCopy(
-  removalResult: ArchiveRemovalResult | undefined
+  removalResult: ArchiveRemovalResult | undefined,
+  expectedFolderArchive = false
 ): ArchiveHookWarningCopy | null {
-  if (!removalResult || removalResult.archiveHookRan === true) {
+  if (removalResult?.archiveHookRan === true) {
     return null
   }
-  const override = removalResult.archiveHookOverride
+  const override = removalResult?.archiveHookOverride
   if (override) {
     return override.outcome === 'exited' && typeof override.exitCode === 'number'
       ? {
@@ -44,7 +45,7 @@ export function resolveArchiveHookWarningCopy(
           description: manualHowToRun()
         }
   }
-  switch (removalResult.archiveHookSkipped?.reason) {
+  switch (removalResult?.archiveHookSkipped?.reason) {
     case 'checkout-missing':
       return {
         message: translate(
@@ -76,16 +77,30 @@ export function resolveArchiveHookWarningCopy(
         description: manualHowToRun()
       }
     default:
-      return null
+      return expectedFolderArchive
+        ? {
+            message: translate(
+              'worktree.archiveWarning.folderReceiptMissing',
+              'The host did not confirm that the folder archive script ran.'
+            ),
+            description: translate(
+              'worktree.archiveWarning.folderReceiptMissingCheck',
+              'Check the shared folder before running the archive script again.'
+            )
+          }
+        : null
   }
 }
 
 export function warnIfArchiveHookDidNotRun(
   removalResult: ArchiveRemovalResult | undefined,
   forgetLocalOnly: boolean,
-  onReviewArchive?: () => void
+  onReviewArchive?: () => void,
+  expectedFolderArchive = false
 ): boolean {
-  const copy = forgetLocalOnly ? null : resolveArchiveHookWarningCopy(removalResult)
+  const copy = forgetLocalOnly
+    ? null
+    : resolveArchiveHookWarningCopy(removalResult, expectedFolderArchive)
   if (!copy) {
     return false
   }

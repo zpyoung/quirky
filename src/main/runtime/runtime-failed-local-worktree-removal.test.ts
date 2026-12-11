@@ -34,6 +34,10 @@ import {
   writeWorktreeRemovalRecords,
   type WorktreeRemovalRecord
 } from '../worktree-removal-records'
+import {
+  readWorktreeCheckoutIdentity,
+  type WorktreeCheckoutIdentity
+} from '../worktree-checkout-identity'
 import { interruptedLocalWorktreeRemovalJob } from './runtime-interrupted-local-worktree-removal'
 import { removeRuntimeRegisteredLocalWorktree } from './runtime-registered-local-worktree-removal'
 import type { RuntimeStore } from './runtime-store-contract'
@@ -54,6 +58,7 @@ let repoPath = ''
 let worktreePath = ''
 let lockedFile = ''
 let worktreeId = ''
+let checkoutIdentity: WorktreeCheckoutIdentity | undefined
 let repo: Repo
 
 async function git(args: string[], cwd = repoPath): Promise<string> {
@@ -159,7 +164,8 @@ async function finishAtStartup(purged: string[], pushTarget?: GitPushTarget): Pr
     head: (await git(['rev-parse', 'feature'])).trim(),
     deleteBranch: true,
     force: true,
-    requestedAt: 1
+    requestedAt: 1,
+    checkoutIdentity
   }
   await writeWorktreeRemovalRecords(recordsDir, () => [record])
   await loadWorktreeRemovalRecords(recordsDir)
@@ -183,6 +189,7 @@ async function failInSession(): Promise<unknown> {
       repoId: repo.id,
       repoPath,
       worktree: { path: worktreePath, branch: 'refs/heads/feature', head: 'abc' },
+      checkoutIdentity,
       deleteBranch: true,
       force: true
     },
@@ -213,6 +220,7 @@ describe.skipIf(process.platform !== 'darwin')('a worktree delete Git fails part
     await git(['add', '-A'])
     await git(['commit', '-qm', 'seed'])
     await git(['worktree', 'add', '-q', worktreePath, '-b', 'feature'])
+    checkoutIdentity = await readWorktreeCheckoutIdentity(worktreePath)
     lockedFile = join(worktreePath, 'node_modules', 'a', 'LICENSE')
     await mkdir(join(worktreePath, 'node_modules', 'a'), { recursive: true })
     await writeFile(lockedFile, 'MIT\n')
@@ -288,23 +296,30 @@ describe.skipIf(process.platform !== 'darwin')('a worktree delete Git fails part
     expect(await listedRows()).toEqual([])
   })
 
-  it('Delete names a process still working in the leftover when it cannot remove it, and works once it stops', async () => {
+  it('keeps a failed retry at its recorded staging path and can finish it after restart', async () => {
     await failInSession()
     const holder = spawn('sleep', ['30'], { cwd: join(worktreePath, 'node_modules') })
+    let stagedFile: string | undefined
     try {
       const purged: string[] = []
 
       const error = String(await deleteRow(purged))
 
-      expect(error).toContain(`Could not delete the folder left at ${worktreePath}`)
-      expect(error).toContain(`sleep (pid ${holder.pid})`)
-      expect(existsSync(lockedFile)).toBe(true)
+      const [record] = await readWorktreeRemovalRecords(recordsDir)
+      expect(record?.stagingId).toBeDefined()
+      const staged = join(worktreePath, '..', `.quirky-removal-${record?.stagingId}`, 'checkout')
+      stagedFile = join(staged, 'node_modules', 'a', 'LICENSE')
+      expect(error).toContain(`Could not delete the folder left at ${staged}`)
+      expect(existsSync(worktreePath)).toBe(false)
+      expect(existsSync(stagedFile)).toBe(true)
       expect(purged).toEqual([])
       expect(await listedRows()).toEqual([{ path: worktreePath, removalError: error.slice(7) }])
     } finally {
       holder.kill()
     }
-    await setImmutable(false)
+    await setImmutable(false, stagedFile)
+    _resetPendingWorktreeRemovalsForTests()
+    await loadWorktreeRemovalRecords(recordsDir)
 
     expect(await deleteRow([])).toBeUndefined()
     expect(existsSync(worktreePath)).toBe(false)

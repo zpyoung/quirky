@@ -33,6 +33,10 @@ import {
   writeWorktreeRemovalRecords,
   type WorktreeRemovalRecord
 } from '../worktree-removal-records'
+import {
+  readWorktreeCheckoutIdentity,
+  type WorktreeCheckoutIdentity
+} from '../worktree-checkout-identity'
 import { interruptedLocalWorktreeRemovalJob } from './runtime-interrupted-local-worktree-removal'
 
 vi.mock('../project-runtime-git-options', () => ({
@@ -47,6 +51,7 @@ const execFileAsync = promisify(execFile)
 
 let scratchDir = ''
 let recordsDir = ''
+let checkoutIdentity: WorktreeCheckoutIdentity | undefined
 let repoPath = ''
 let worktreePath = ''
 let repo: Repo
@@ -79,6 +84,7 @@ beforeEach(async () => {
   await git(['commit', '-qm', 'seed'])
   await git(['worktree', 'add', '-q', worktreePath, '-b', 'feature'])
   repo = { id: 'repo-1', path: repoPath, displayName: 'repo', badgeColor: '', addedAt: 0 }
+  checkoutIdentity = await readWorktreeCheckoutIdentity(worktreePath)
 })
 
 afterEach(async () => {
@@ -92,7 +98,7 @@ type FinishOutcome =
   | { status: 'failed'; error: string }
 
 async function finishAfterRestart(
-  options: { repoGone?: boolean; head?: string; force?: boolean } = {}
+  options: { repoGone?: boolean; head?: string; force?: boolean; legacyRecord?: boolean } = {}
 ): Promise<{
   outcome: FinishOutcome
   purged: string[]
@@ -108,7 +114,8 @@ async function finishAfterRestart(
     head: options.head ?? (await git(['rev-parse', 'feature'])).trim(),
     deleteBranch: true,
     force: options.force ?? false,
-    requestedAt: 1
+    requestedAt: 1,
+    ...(options.legacyRecord ? {} : { checkoutIdentity })
   }
   await writeWorktreeRemovalRecords(recordsDir, () => [record])
   await loadWorktreeRemovalRecords(recordsDir)
@@ -265,11 +272,10 @@ describe('finishing an interrupted worktree removal after a restart', () => {
     expect(outcome).toEqual({ status: 'failed', error: `Error: ${refusal}` })
     expect(await readFile(join(worktreePath, 'notes.txt'), 'utf8')).toBe('mine\n')
     expect(removeHostTree).not.toHaveBeenCalled()
-    // Git let go of the checkout, so the recorded branch delete runs (merged only); no files.
-    expect(await git(['branch', '--list', 'feature'])).toBe('')
+    expect(await git(['branch', '--list', 'feature'])).not.toBe('')
     expect(purged).toEqual([])
-    expect(records).toMatchObject([{ failure: { message: refusal } }])
-    expect(await listedRows()).toEqual([{ path: worktreePath, removalError: refusal }])
+    expect(records).toEqual([])
+    expect(await listedRows()).toEqual([])
   })
 
   it('leaves a different checkout created at the same path since the quit', async () => {
@@ -287,6 +293,19 @@ describe('finishing an interrupted worktree removal after a restart', () => {
     expect(await isRegistered(worktreePath)).toBe(true)
     expect(purged).toEqual([])
   })
+
+  it.each([{ legacyRecord: true }, { head: '' }])(
+    'keeps the checkout when its forced removal record lacks proof (%j)',
+    async (options) => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const { outcome, purged } = await finishAfterRestart({ ...options, force: true })
+
+      expect(outcome).toMatchObject({ status: 'failed' })
+      expect(await readFile(join(worktreePath, 'seed.txt'), 'utf8')).toBe('seed\n')
+      expect(await isRegistered(worktreePath)).toBe(true)
+      expect(purged).toEqual([])
+    }
+  )
 
   it('leaves a repository created at the path after Git unregistered the checkout', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})

@@ -95,7 +95,8 @@ export const worktreeUnreadWrite = bindDeferredRpcOperation(
 const archiveReview = z.object({
   kind: z.enum(['git', 'folder']),
   script: z.string().nullable(),
-  hash: z.string()
+  hash: z.string(),
+  cwd: z.string().min(1).optional()
 })
 
 export const workspaceArchiveReview = bindDeferredRpcOperation(
@@ -140,7 +141,9 @@ export const folderWorkspaceArchiveList = bindDeferredRpcOperation(
     read: rpcResultVariant(
       'mobile-folder-archive-list',
       z.object({
-        folderWorkspaces: z.array(z.object({ id: z.string(), projectGroupId: z.string() }))
+        folderWorkspaces: z.array(
+          z.object({ id: z.string(), projectGroupId: z.string(), folderPath: z.string().min(1) })
+        )
       })
     )
   })
@@ -166,6 +169,7 @@ export type ArchiveDeleteReview = {
   kind: 'git' | 'folder' | 'group-folder'
   script: string | null
   hash: string
+  cwd?: string
 }
 export function archiveDeleteOptions(review: ArchiveDeleteReview | null | undefined) {
   if (!review || review.kind === 'group-folder') {

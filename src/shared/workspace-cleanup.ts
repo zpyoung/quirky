@@ -112,6 +112,8 @@ export type WorkspaceCleanupCandidate = {
     checkedAt: number | null
     /** Changed/untracked entries in `git status`; absent from older hosts. */
     dirtyFileCount?: number | null
+    /** Host witness for the paths and file/index state reviewed for manual deletion. */
+    dirtyFingerprint?: string
     /** Absent when Git was not read or the base ref could not be resolved. */
     merge?: WorkspaceCleanupMergeEvidence
     /** Absent from older hosts, which never checked ignored files. */

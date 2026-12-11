@@ -1,4 +1,3 @@
-import type { BrowserWindow } from 'electron'
 import { getRepoExecutionHostId, LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host'
 import { splitWorktreeId } from '../../shared/worktree/id'
 import type { Store } from '../persistence'
@@ -6,17 +5,12 @@ import { readAllWorktreeMetaForHost } from '../persistence/host-qualified-worktr
 import { getExternalVolumeRoot, onExternalVolumesMounted } from './external-volume-mounts'
 import { computeWorkspaceRoot, getWorktreePathSettings } from './worktree-logic'
 import { runWorktreeChangeInvalidators } from './worktree-change-invalidators'
-import { notifyWatchedWorktreeCatalogChanged } from './watched-worktree-catalog-notification'
-import { scheduleCurrentWorktreeBaseDirectoryWatcherSync } from './worktree-base-directory-watcher'
 
-export function watchWorkspaceVolumes(store: Store, window: BrowserWindow): void {
-  if (typeof window.once !== 'function') {
-    return
-  }
-  const unsubscribe = onExternalVolumesMounted((volumes) => {
-    if (window.isDestroyed()) {
-      return
-    }
+export function watchWorkspaceVolumes(
+  store: Store,
+  onAffected: (repoIds: readonly string[]) => void
+): () => void {
+  return onExternalVolumesMounted((volumes) => {
     const affected = new Set<string>()
     const mounted = (path: string): boolean => {
       const volume = getExternalVolumeRoot(path)
@@ -29,7 +23,7 @@ export function watchWorkspaceVolumes(store: Store, window: BrowserWindow): void
       }
     }
     const settings = store.getSettings()
-    let changed = false
+    const changed: string[] = []
     for (const repo of store.getRepos()) {
       if (getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID) {
         continue
@@ -40,13 +34,11 @@ export function watchWorkspaceVolumes(store: Store, window: BrowserWindow): void
         mounted(computeWorkspaceRoot(repo.path, getWorktreePathSettings(repo, settings)))
       ) {
         runWorktreeChangeInvalidators(repo.id)
-        notifyWatchedWorktreeCatalogChanged(window, repo.id)
-        changed = true
+        changed.push(repo.id)
       }
     }
-    if (changed) {
-      scheduleCurrentWorktreeBaseDirectoryWatcherSync()
+    if (changed.length) {
+      onAffected(changed)
     }
   })
-  window.once('closed', unsubscribe)
 }

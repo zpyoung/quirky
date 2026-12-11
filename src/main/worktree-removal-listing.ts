@@ -1,7 +1,10 @@
 import { LOCAL_EXECUTION_HOST_ID, type ExecutionHostId } from '../shared/execution-host'
 import type { GitWorktreeInfo } from '../shared/worktree/types'
 import { areWorktreePathsEqual } from './git/worktree-path-comparison'
-import { isUnregisteredRemovalLeftover } from './worktree-removal-leftover'
+import {
+  hasStagedRemovalLeftover,
+  isUnregisteredRemovalLeftover
+} from './worktree-removal-leftover'
 import type { WorktreeRemovalRecord } from './worktree-removal-records'
 import {
   failedWorktreeRemovals,
@@ -38,8 +41,9 @@ export async function withUnregisteredRemovalCheckouts(
   for (const record of unlisted) {
     const failed = failedWorktreeRemovals.get(record.worktreeId) === record
     if (
-      (await worktreeCheckoutExists(record.worktreePath)) &&
-      (!failed || (await isUnregisteredRemovalLeftover(record.repoPath, record.worktreePath)))
+      (await hasStagedRemovalLeftover(record)) ||
+      ((await worktreeCheckoutExists(record.worktreePath)) &&
+        (!failed || (await isUnregisteredRemovalLeftover(record.repoPath, record.worktreePath))))
     ) {
       leftovers.push({
         path: record.worktreePath,

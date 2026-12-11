@@ -42,6 +42,8 @@ import { removeUnregisteredWorktree } from './remove-unregistered-worktree'
 import { removeRegisteredLocalWorktree } from './remove-registered-local-worktree'
 import { retryFailedLocalWorktreeRemoval } from './retry-failed-local-worktree-removal'
 import { retryFailedRemovalUnlessRegistered } from '../../../worktree-removal-leftover'
+import { readWorktreeCheckoutIdentity } from '../../../worktree-checkout-identity'
+import { removesInBackground } from '../../../worktree-background-removal'
 
 export async function executeWorktreeRemoval(
   context: WorktreeIpcContext,
@@ -157,6 +159,10 @@ export async function executeWorktreeRemoval(
       : (removalResult ?? {})
   }
 
+  const checkoutIdentity = removesInBackground(canonicalWorktreePath, localWorktreeGitOptions)
+    ? await readWorktreeCheckoutIdentity(canonicalWorktreePath)
+    : undefined
+
   const captured =
     args.approvedArchiveHash !== undefined
       ? captureApprovedArchive(repo, args.approvedArchiveHash)
@@ -205,6 +211,7 @@ export async function executeWorktreeRemoval(
     localWorktreeGitOptions,
     hasLocalWorktreeGitOptions,
     deleteBranch,
+    checkoutIdentity,
     {
       ...(archiveHookOverride ? { archiveHookOverride } : {}),
       ...(archiveHookRan ? { archiveHookRan: true as const } : {}),

@@ -1,6 +1,8 @@
 import { defineMethod, InvalidArgumentError } from '../core'
 import type { WorktreeArchiveWarningCode } from '../../../../shared/runtime-worktree-contracts'
 import { resolveRpcWorkspaceCreatorProvenance } from '../workspace-creator-context'
+import { folderWorkspaceKey } from '../../../../shared/workspace-scope'
+import { assertWorkspaceNotHeldForRemoval } from '../../../workspace-cleanup-holds'
 import {
   FolderWorkspaceCreate,
   FolderWorkspaceDelete,
@@ -51,6 +53,7 @@ export const FOLDER_WORKSPACE_METHODS = [
           'Review the archive command or use the desktop to override removal checks.'
         )
       }
+      assertWorkspaceNotHeldForRemoval(folderWorkspaceKey(params.folderWorkspaceId))
       return runtime.deleteFolderWorkspace(params.folderWorkspaceId, {
         ...params,
         ...(clientKind === 'mobile' && params.approvedArchiveHash

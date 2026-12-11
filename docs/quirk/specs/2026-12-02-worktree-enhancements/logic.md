@@ -101,17 +101,17 @@ Port blocks are allocated by the host that owns the worktree and handed to setup
    - **Then** ✓ each state has a distinct shape and an aria-label naming it; ✓ the spinner and pulse stop under reduced motion
    - **Shapes:**
 
-     | State            | Shape              |
-     | ---------------- | ------------------ |
-     | Working          | spinning ring      |
-     | Needs permission | filled amber dot   |
-     | Failed           | broken red ring    |
-     | Interrupted      | ring with a gap    |
-     | Done             | ring with a check  |
-     | Inactive         | hollow ring        |
-     | Sleeping         | dashed ring        |
-     | Monitoring       | small pulsing ring |
-     | Unread           | today's bell       |
+     | State            | Shape             |
+     | ---------------- | ----------------- |
+     | Working          | spinning ring     |
+     | Needs permission | filled amber dot  |
+     | Failed           | broken red ring   |
+     | Interrupted      | ring with a gap   |
+     | Done             | ring with a check |
+     | Inactive         | hollow ring       |
+     | Sleeping         | dashed ring       |
+     | Monitoring       | pulsing heartbeat |
+     | Unread           | today's bell      |
 
 9. **SC-9: Needs you view**
    - **Given** master is asking permission, retry-queue is waiting on you, docs-refresh is unread, and fix-e2e-tests-2 has failing checks and a failed agent
@@ -156,9 +156,9 @@ Port blocks are allocated by the host that owns the worktree and handed to setup
 14. **SC-14: Tag chips fold before the name is cut off**
     - **Given** retry-queue has urgent, release-2.4, flaky-ci and needs-design, in a compact card about 260px wide
     - **When** the card renders
-    - **Then** ✓ the name shows in full; ✓ chips fill the rest of the title line and the rest fold into +N before one would wrap or push the name to an ellipsis; ✓ hovering +N lists the folded tags; ✓ the Tags card property hides all chips
+    - **Then** ✓ the name shows in full; ✓ chips fill the rest of the title line in alphabetical order and the rest fold into +N before one would wrap or push the name to an ellipsis; ✓ hovering +N lists the folded tags; ✓ the Tags card property hides all chips
     - **Data before:** **retry-queue**: tags urgent, release-2.4, flaky-ci, needs-design; card width 260px*
-    - **Data after:** **retry-queue card**: ✓ "retry-queue urgent +3"
+    - **Data after:** **retry-queue card**: ✓ "retry-queue flaky-ci +3"
 
 15. **SC-15: Auto card layout fills by priority**
     - **Given** Display › Card layout is Auto, with ten worktrees: master, retry-queue and fix-e2e-tests-2 need you, sidebar-tags is working, and retry-queue is selected

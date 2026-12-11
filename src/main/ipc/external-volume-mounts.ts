@@ -1,11 +1,11 @@
 import { watch, type FSWatcher } from 'node:fs'
-import { readdir } from 'node:fs/promises'
+import { lstat, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 
 const VOLUMES = '/Volumes'
 const listeners = new Set<(volumes: ReadonlySet<string>) => void>()
 let watcher: FSWatcher | undefined
-let previous: Set<string> | undefined
+let previous: Map<string, string> | undefined
 let reading = false
 let changed = false
 
@@ -23,15 +23,32 @@ async function readVolumes(owner: FSWatcher): Promise<void> {
     do {
       changed = false
       const entries = await readdir(VOLUMES, { withFileTypes: true })
+      const identities = await Promise.all(
+        entries
+          .filter((entry) => entry.isDirectory())
+          .map(async ({ name }) => {
+            const path = join(VOLUMES, name)
+            const stat = await lstat(path, { bigint: true }).catch(() => undefined)
+            return stat?.isDirectory()
+              ? ([path.normalize('NFC'), `${stat.dev}:${stat.ino}:${stat.birthtimeNs}`] as const)
+              : undefined
+          })
+      )
       if (watcher !== owner) {
         return
       }
-      const next = new Set(
-        entries
-          .filter((entry) => entry.isDirectory())
-          .map(({ name }) => join(VOLUMES, name).normalize('NFC'))
-      )
-      const mounted = new Set([...next].filter((path) => !previous?.has(path)))
+      const next = new Map<string, string>()
+      const mounted = new Set<string>()
+      for (const identity of identities) {
+        if (!identity) {
+          continue
+        }
+        const [path, witness] = identity
+        next.set(path, witness)
+        if (previous?.get(path) !== witness) {
+          mounted.add(path)
+        }
+      }
       previous = next
       if (mounted.size) {
         for (const listener of listeners) {

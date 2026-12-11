@@ -2,6 +2,7 @@ import type { Repo } from '../../../../shared/repo-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host'
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
 import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
+import { composeWorktreeId } from '../../../../shared/worktree/id'
 import { isFolderRepo } from '../../../../shared/repo-kind'
 import { listWorktreesStrict } from '../../../git/worktree'
 import { getLocalProjectWorktreeGitOptions } from '../../../project-runtime-git-options'
@@ -14,6 +15,7 @@ import {
 import type { RemoveWorktreeArgs } from '../ipc-context-schemas'
 import type { WorktreeIpcContext } from '../worktree-ipc-context'
 import { assertRemovalHostMatchesRepoRow } from '../repo-host-ownership'
+import { assertWorkspaceNotHeldForRemoval } from '../../../workspace-cleanup-holds'
 
 export async function previewNestedWorktreeRemoval(
   context: WorktreeIpcContext,
@@ -54,18 +56,22 @@ export async function removeApprovedNestedWorktrees(args: {
   }
   const plan = await previewNestedWorktreeRemoval(context, repo, worktreePath, hostId)
   assertNestedWorktreeRemovalApproval(plan, removalArgs.approvedNestedWorktrees)
+  for (const worktree of plan) {
+    assertWorkspaceNotHeldForRemoval(composeWorktreeId(repo.id, worktree.path))
+  }
   const preserved: NonNullable<RemoveWorktreeResult['nestedPreservedBranches']> = []
   for (const child of plan.slice(0, -1)) {
+    const worktreeId = composeWorktreeId(repo.id, child.path)
     try {
       const result = await remove({
         ...removalArgs,
         hostId,
-        worktreeId: `${repo.id}::${child.path}`,
+        worktreeId,
         approvedNestedWorktrees: undefined,
         expectedCheckout: child
       })
       if (result.preservedBranch) {
-        preserved.push({ worktreeId: `${repo.id}::${child.path}`, ...result.preservedBranch })
+        preserved.push({ worktreeId, ...result.preservedBranch })
       }
     } catch (error) {
       const kept =

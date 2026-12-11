@@ -1,3 +1,8 @@
+import { createHash } from 'node:crypto'
+import {
+  canProveUnchangedByStamp,
+  readWorktreePathsDiffStamp
+} from '../git/source-control/worktree-diff-stamp'
 import { getStatus } from '../git/status'
 import type { GitStatusResult } from '../../shared/git-status-types'
 import type { Repo } from '../../shared/repo-types'
@@ -37,6 +42,7 @@ export type WorkspaceCleanupGitEvidence = {
   upstreamBehind: number | null
   checkedAt: number | null
   dirtyFileCount?: number | null
+  dirtyFingerprint?: string
   merge?: WorkspaceCleanupMergeEvidence
   /** HEAD is reachable from a local remote-tracking ref (as of the last fetch). */
   headOnRemote?: boolean
@@ -49,6 +55,28 @@ export function countWorkspaceCleanupDirtyFiles(
   status: Pick<GitStatusResult, 'entries' | 'didHitLimit'>
 ): number | null {
   return status.didHitLimit ? null : new Set(status.entries.map((entry) => entry.path)).size
+}
+
+async function fingerprintDirtyCheckout(
+  worktreePath: string,
+  status: GitStatusResult
+): Promise<string | undefined> {
+  if (status.didHitLimit || status.entries.some(({ submodule }) => submodule)) {
+    return undefined
+  }
+  const rows = status.entries
+    .map(({ path, oldPath, area, status, conflictKind }) =>
+      JSON.stringify([path, oldPath, area, status, conflictKind])
+    )
+    .sort()
+  const paths = [...new Set(status.entries.map(({ path }) => path))].sort()
+  const stamp = await readWorktreePathsDiffStamp(worktreePath, paths)
+  if (!stamp || !canProveUnchangedByStamp(stamp)) {
+    return undefined
+  }
+  return createHash('sha256')
+    .update(JSON.stringify([rows, stamp.value]))
+    .digest('hex')
 }
 
 export function createEmptyWorkspaceCleanupGitEvidence(): WorkspaceCleanupGitEvidence {
@@ -117,6 +145,19 @@ export async function readWorkspaceCleanupGitEvidence(
   const upstreamAhead = hasUpstream ? ahead : null
   const upstreamBehind = hasUpstream ? behind : null
   const atRiskLocalFiles = await readCleanupAtRiskLocalFiles(worktree, repo, signal)
+  const dirtyFingerprint = clean
+    ? undefined
+    : await withWorkspaceCleanupTimeout(
+        () => fingerprintDirtyCheckout(worktree.path, status),
+        WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS,
+        'Timed out checking changed workspace files.',
+        signal
+      ).catch((error: unknown) => {
+        if (error instanceof WorkspaceCleanupScanCancelledError) {
+          throw error
+        }
+        return undefined
+      })
   const blockers: WorkspaceCleanupBlocker[] = []
   if (!clean) {
     blockers.push('dirty-files')
@@ -157,6 +198,7 @@ export async function readWorkspaceCleanupGitEvidence(
     upstreamBehind,
     checkedAt,
     dirtyFileCount: countWorkspaceCleanupDirtyFiles(status),
+    ...(dirtyFingerprint ? { dirtyFingerprint } : {}),
     ...(merge ? { merge } : {}),
     ...(headOnRemote ? { headOnRemote } : {}),
     atRiskLocalFiles,

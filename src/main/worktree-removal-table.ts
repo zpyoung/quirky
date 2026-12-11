@@ -17,14 +17,22 @@ export function setWorktreeRemovalRecordsDirectory(directory: string | null): vo
   recordsDirectory = directory
 }
 
-export function persistWorktreeRemovalRecords(): Promise<void> {
+export function persistWorktreeRemovalRecords(required = false): Promise<void> {
   if (!recordsDirectory) {
+    if (required) {
+      return Promise.reject(
+        new Error('Could not record workspace cleanup. The folder was left in place.')
+      )
+    }
     return Promise.resolve()
   }
   return writeWorktreeRemovalRecords(recordsDirectory, () => [
     ...pendingWorktreeRemovals.values(),
     ...failedWorktreeRemovals.values()
   ]).catch((error: unknown) => {
+    if (required) {
+      throw error
+    }
     // Why: bookkeeping must not gate the delete; a lost write only costs resuming it after a quit.
     console.warn('[worktrees] failed to persist worktree removal records', error)
   })

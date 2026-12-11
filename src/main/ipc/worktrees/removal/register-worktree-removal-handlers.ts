@@ -23,6 +23,7 @@ import {
 } from '../../../worktree-background-removal'
 import { runSerializedWorktreeRemovalAcceptance } from '../../../worktree-removal-acceptance-queue'
 import { assertWslMoveRepoWritable } from '../../../persistence/moving-wsl-projects/wsl-move-scope-guard'
+import { assertWorkspaceNotHeldForRemoval } from '../../../workspace-cleanup-holds'
 
 export function registerWorktreeRemovalHandlers(context: WorktreeIpcContext): void {
   const { store, options, worktreeRemovalsInFlight } = context
@@ -62,6 +63,7 @@ export function registerWorktreeRemovalHandlers(context: WorktreeIpcContext): vo
 
     // Why: concurrent stale-toast/double-click/sidebar races can hit the same worktree; share the op so only one path touches Git and disk.
     const removal = withWorktreeSpan({ stage: 'remove', path: worktreePath }, async () => {
+      assertWorkspaceNotHeldForRemoval(args.worktreeId)
       const nestedPreservedBranches = args.approvedNestedWorktrees
         ? await removeApprovedNestedWorktrees({
             context,
@@ -76,18 +78,21 @@ export function registerWorktreeRemovalHandlers(context: WorktreeIpcContext): vo
         areWorktreePathsEqual(item.path, worktreePath)
       )
       const executionArgs = expectedCheckout ? { ...args, expectedCheckout } : args
-      const accept = async (): Promise<RemoveWorktreeResult> =>
-        // Why: another client's removal of this worktree may have been accepted during the wait.
-        waitForPendingWorktreeRemoval(args.worktreeId, removalHostId)
-          ? { removing: true }
-          : executeWorktreeRemoval(
-              context,
-              executionArgs,
-              repo,
-              repoId,
-              worktreePath,
-              removalHostId
-            )
+      const accept = async (): Promise<RemoveWorktreeResult> => {
+        // Why: another client's removal may have been accepted while we waited for the repo queue.
+        if (waitForPendingWorktreeRemoval(args.worktreeId, removalHostId)) {
+          return { removing: true }
+        }
+        assertWorkspaceNotHeldForRemoval(args.worktreeId)
+        return executeWorktreeRemoval(
+          context,
+          executionArgs,
+          repo,
+          repoId,
+          worktreePath,
+          removalHostId
+        )
+      }
       let accepted: RemoveWorktreeResult
       let result: RemoveWorktreeResult
       try {

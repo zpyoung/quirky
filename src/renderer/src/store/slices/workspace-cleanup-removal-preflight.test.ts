@@ -432,7 +432,7 @@ describe('workspace cleanup removal and protection', () => {
     expect(removeWorktree).not.toHaveBeenCalled()
   })
 
-  it('still force-removes rows whose approved candidate already carried git risk', async () => {
+  it('still force-removes dirty rows whose reviewed file state is unchanged', async () => {
     const approvedCandidate = makeCandidate({
       executionHostId: 'local',
       tier: 'review',
@@ -441,7 +441,8 @@ describe('workspace cleanup removal and protection', () => {
         clean: false,
         upstreamAhead: 0,
         upstreamBehind: 0,
-        checkedAt: NOW
+        checkedAt: NOW,
+        dirtyFingerprint: 'reviewed-file-state'
       }
     })
     const scan = vi.fn().mockResolvedValue({
@@ -471,6 +472,46 @@ describe('workspace cleanup removal and protection', () => {
       }
     )
   })
+
+  it.each(['changed-file-state', undefined])(
+    'requires another review when the dirty file proof changes or is unavailable (%s)',
+    async (dirtyFingerprint) => {
+      const approvedCandidate = makeCandidate({
+        executionHostId: 'local',
+        blockers: ['dirty-files']
+      })
+      approvedCandidate.git = {
+        ...approvedCandidate.git,
+        clean: false,
+        dirtyFingerprint: 'reviewed-file-state'
+      }
+      const candidate = {
+        ...approvedCandidate,
+        git: { ...approvedCandidate.git, dirtyFingerprint }
+      }
+      installWorkspaceCleanupApi(
+        vi.fn().mockResolvedValue({
+          scannedAt: NOW,
+          candidates: [candidate],
+          errors: []
+        } satisfies WorkspaceCleanupScanResult)
+      )
+      const removeWorktree = vi.fn().mockResolvedValue({ ok: true })
+      const store = createCleanupTestStore(removeWorktree)
+
+      await expect(
+        store.getState().removeWorkspaceCleanupCandidates([WORKTREE_ID], {
+          approvedCandidates: [approvedCandidate]
+        })
+      ).resolves.toMatchObject({
+        removedIds: [],
+        failures: [
+          { message: 'Workspace changed after confirmation. Refresh to review it before removing.' }
+        ]
+      })
+      expect(removeWorktree).not.toHaveBeenCalled()
+    }
+  )
 
   it('fails a removal that reveals concrete git risk after an unverified force approval', async () => {
     const approvedCandidate = makeCandidate({

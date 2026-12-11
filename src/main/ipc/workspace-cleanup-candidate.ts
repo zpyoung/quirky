@@ -133,6 +133,7 @@ export async function buildWorkspaceCleanupCandidate(args: {
       ...(gitEvidence.dirtyFileCount !== undefined
         ? { dirtyFileCount: gitEvidence.dirtyFileCount }
         : {}),
+      ...(gitEvidence.dirtyFingerprint ? { dirtyFingerprint: gitEvidence.dirtyFingerprint } : {}),
       ...(gitEvidence.merge ? { merge: gitEvidence.merge } : {}),
       atRiskLocalFiles: gitEvidence.atRiskLocalFiles
     },

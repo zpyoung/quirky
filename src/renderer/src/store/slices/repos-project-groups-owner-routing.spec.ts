@@ -102,6 +102,35 @@ export function registerReposProjectGroupsOwnerRoutingTests(): void {
       })
     })
 
+    it.each([undefined, true])(
+      'writes folder scripts only when the owner supports them (%s)',
+      async (supportsFolderScripts) => {
+        const group: ProjectGroup = { ...folderScanGroup, executionHostId: 'runtime:env-1' }
+        const folderScripts = { setup: 'echo setup', archive: '' }
+        runtimeEnvironmentCall.mockImplementation(({ method }: RuntimeEnvironmentCallRequest) =>
+          runtimeRpcResponse(
+            method === 'projectGroup.list'
+              ? { groups: [group], supportsFolderScripts }
+              : { group: { ...group, folderScripts } }
+          )
+        )
+        const store = createTestStore()
+        store.setState({ projectGroups: [group] })
+
+        await expect(
+          store.getState().updateProjectGroup(group.id, { folderScripts })
+        ).resolves.toBe(Boolean(supportsFolderScripts))
+        expect(store.getState().projectGroups[0]?.folderScripts).toEqual(
+          supportsFolderScripts ? folderScripts : undefined
+        )
+        expect(runtimeEnvironmentCall.mock.calls.map(([call]) => call.method)).toEqual(
+          supportsFolderScripts
+            ? ['projectGroup.list', 'projectGroup.update']
+            : ['projectGroup.list']
+        )
+      }
+    )
+
     it('deletes a local folder-scan group while a runtime host is focused', async () => {
       projectGroupsDelete.mockResolvedValue(true)
       const store = createTestStore()

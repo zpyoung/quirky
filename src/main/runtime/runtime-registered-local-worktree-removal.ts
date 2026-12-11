@@ -37,6 +37,13 @@ import {
   finishAlreadyRemovedLocalWorktree,
   isWorktreeRemovedByArchiveHook
 } from '../already-removed-local-worktree'
+import {
+  assertWorktreeCheckoutIdentity,
+  readWorktreeCheckoutIdentity,
+  WorktreeCheckoutChangedError,
+  type WorktreeCheckoutIdentity
+} from '../worktree-checkout-identity'
+import { assertWorkspaceNotHeldForRemoval } from '../workspace-cleanup-holds'
 import { runSerializedWorktreeRemovalAcceptance } from '../worktree-removal-acceptance-queue'
 
 /** Runs after the previous same-repo removal was accepted; see runSerializedWorktreeRemovalAcceptance. */
@@ -89,6 +96,11 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
 }): Promise<RemoveWorktreeResult & { warning?: string }> {
   const { repo, registeredWorktree, localOptions } = args
   const canonicalPath = registeredWorktree.path
+  assertWorkspaceNotHeldForRemoval(args.target.id)
+  const background = removesInBackground(canonicalPath, localOptions)
+  const checkoutIdentity = background
+    ? await readWorktreeCheckoutIdentity(canonicalPath)
+    : undefined
   const reviewed = args.requireArchiveApproval
     ? archiveCommandReview(getEffectiveHooks(repo)?.scripts.archive)
     : null
@@ -193,6 +205,9 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
   } catch (error) {
     throw new Error(formatWorktreeRemovalError(error, canonicalPath, args.force))
   }
+  if (background) {
+    await assertWorktreeCheckoutIdentity(canonicalPath, checkoutIdentity)
+  }
 
   let force = await preflightRegisteredWorktreeRemoval(preflight, refreshed, archiveHookRan)
 
@@ -200,6 +215,9 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
   let accepted = false
   try {
     await args.stopPtys()
+    if (background) {
+      await assertWorktreeCheckoutIdentity(canonicalPath, checkoutIdentity)
+    }
     if (force && args.mobileRemovalReview) {
       force = await preflightRegisteredWorktreeRemoval(preflight, refreshed, archiveHookRan)
     }
@@ -212,9 +230,9 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
       await gate.finish(false)
     }
   }
-  const finishArgs = force === args.force ? args : { ...args, force }
+  const finishArgs = { ...args, force, checkoutIdentity }
   // A phone's one-shot approval must not be persisted as an unattended force retry.
-  if ((args.mobileRemovalReview && force) || !removesInBackground(canonicalPath, localOptions)) {
+  if ((args.mobileRemovalReview && force) || !background) {
     const result = await finishRuntimeLocalWorktreeRemoval(finishArgs, refreshed, gate)
     args.publish()
     return { ...result, ...archiveFields }
@@ -228,10 +246,16 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
       repoPath: repo.path,
       worktree: refreshed,
       deleteBranch: args.deleteBranch,
-      force: args.force
+      force,
+      checkoutIdentity
     },
     run: async (stopSignal) => {
-      const result = await finishRuntimeLocalWorktreeRemoval(args, refreshed, gate, stopSignal)
+      const result = await finishRuntimeLocalWorktreeRemoval(
+        finishArgs,
+        refreshed,
+        gate,
+        stopSignal
+      )
       args.onRemoved()
       return { ...result, ...archiveFields }
     },
@@ -252,7 +276,7 @@ export type RuntimeLocalWorktreeRemovalFinishArgs = Pick<
   | 'closeWatchers'
   | 'preserveBranchHead'
   | 'finishRemoval'
-> & { target: { id: string } }
+> & { target: { id: string }; checkoutIdentity?: WorktreeCheckoutIdentity }
 
 /** Git's delete and everything after it; the refusals and teardown before it already ran. */
 export async function finishRuntimeLocalWorktreeRemoval(
@@ -272,11 +296,20 @@ export async function finishRuntimeLocalWorktreeRemoval(
           ...(!args.deleteBranch ? { deleteBranch: args.deleteBranch } : {}),
           knownRemovedWorktree: refreshed,
           ...localOptions,
+          ...(removesInBackground(canonicalPath, localOptions)
+            ? {
+                assertCheckoutCurrent: () =>
+                  assertWorktreeCheckoutIdentity(canonicalPath, args.checkoutIdentity)
+              }
+            : {}),
           ...(checkoutDeleteSignal ? { checkoutDeleteSignal } : {})
         }),
         refreshed.head
       )
     } catch (error) {
+      if (error instanceof WorktreeCheckoutChangedError) {
+        throw error
+      }
       const recovered = await recoverPartialLocalWorktreeRemoval({
         error,
         force: args.force,
@@ -284,6 +317,7 @@ export async function finishRuntimeLocalWorktreeRemoval(
         repoPath: repo.path,
         localWorktreeGitOptions: localOptions,
         registeredWorktree: refreshed,
+        checkoutIdentity: args.checkoutIdentity,
         deleteBranch: args.deleteBranch,
         closeWatcher: args.closeWatchers
       })
@@ -291,6 +325,9 @@ export async function finishRuntimeLocalWorktreeRemoval(
         removalResult = recovered
         completed = true
       } else if (isOrphanedWorktreeError(error)) {
+        if (removesInBackground(canonicalPath, localOptions)) {
+          await assertWorktreeCheckoutIdentity(canonicalPath, args.checkoutIdentity)
+        }
         await cleanupLocalOrphanedWorktreeDirectory(
           repo.path,
           canonicalPath,

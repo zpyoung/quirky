@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto'
 import { LOCAL_EXECUTION_HOST_ID, type ExecutionHostId } from '../shared/execution-host'
 import type { RemoveWorktreeResult } from '../shared/worktree/create-types'
 import type { GitWorktreeInfo } from '../shared/worktree/types'
@@ -11,7 +12,11 @@ import {
   type WorktreeRemovalRecord
 } from './worktree-removal-records'
 import { failureLeftByGit } from './worktree-removal-failure'
-import { differentCheckoutAtPathError, isCheckoutRegistered } from './worktree-removal-leftover'
+import {
+  differentCheckoutAtPathError,
+  hasStagedRemovalLeftover,
+  isCheckoutRegistered
+} from './worktree-removal-leftover'
 import {
   failedWorktreeRemovals,
   finishedWorktreeRemovals,
@@ -58,7 +63,11 @@ export async function loadWorktreeRemovalRecords(
   for (const record of await readWorktreeRemovalRecords(directory)) {
     if (record.failure) {
       // Why the repo: only its listing shows the row, so nothing else could end a removed repo's.
-      if (hasRepo(record.repoId) && (await worktreeCheckoutExists(record.worktreePath))) {
+      if (
+        hasRepo(record.repoId) &&
+        ((await worktreeCheckoutExists(record.worktreePath)) ||
+          (await hasStagedRemovalLeftover(record)))
+      ) {
         failedWorktreeRemovals.set(record.worktreeId, record)
       } else {
         droppedFailure = true
@@ -146,7 +155,7 @@ export function startBackgroundWorktreeRemoval(
   args: {
     removal: Pick<
       WorktreeRemovalRecord,
-      'worktreeId' | 'repoId' | 'repoPath' | 'deleteBranch' | 'force'
+      'worktreeId' | 'repoId' | 'repoPath' | 'deleteBranch' | 'force' | 'checkoutIdentity'
     > & { worktree: Pick<GitWorktreeInfo, 'path' | 'branch' | 'head'> }
   } & BackgroundWorktreeRemovalJob
 ): Promise<RemoveWorktreeResult> {
@@ -190,6 +199,10 @@ export function retryFailedWorktreeRemoval(
     return waitForPendingWorktreeRemoval(worktreeId, hostId)
   }
   const { failure, ...record } = failed
+  if (failure?.leftover && !record.stagingId) {
+    record.stagingId = randomBytes(16).toString('hex')
+    record.checkoutIdentity ??= { directory: failure.leftover, marker: null }
+  }
   const settlement = addPendingRemoval(record)
   const job = jobFor(record, failure)
   const leftoverOnly: BackgroundWorktreeRemovalJob = {
@@ -203,7 +216,11 @@ export function retryFailedWorktreeRemoval(
       return job.run(stopSignal)
     }
   }
-  runBackgroundWorktreeRemoval(record, leftoverOnly, persistWorktreeRemovalRecords())
+  runBackgroundWorktreeRemoval(
+    record,
+    leftoverOnly,
+    persistWorktreeRemovalRecords(record.stagingId !== undefined)
+  )
   publishSafely(job.publish)
   return settlement.result
 }
@@ -255,10 +272,16 @@ async function settleBackgroundWorktreeRemoval(
   recorded: Promise<void>,
   stopSignal: AbortSignal
 ): Promise<void> {
-  await waitForRecordWrite(record, recorded)
+  // Moving a leftover changes its path, so its new address must survive a crash before we rename it.
+  if (!record.stagingId) {
+    await waitForRecordWrite(record, recorded)
+  }
   let settle: (settlement: RemovalSettlement) => void
   let failure: WorktreeRemovalRecord['failure']
   try {
+    if (record.stagingId) {
+      await recorded
+    }
     if (stopSignal.aborted) {
       return
     }
