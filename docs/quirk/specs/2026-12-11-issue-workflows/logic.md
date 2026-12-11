@@ -126,17 +126,17 @@ Three success criteria drive most of these decisions: **never a duplicate run**,
 8. **SC-8 A second claiming workflow matches later**
    - **Given** QRK-229's "Hot bugs" run is waiting on its PR merge
    - **When** two days later you add label triage-bot, and "All bugs to triage bot" now starts matching
-   - **Then** it's skipped and logged "Skipped: already being worked by Hot bugs"; you can start it by hand later
+   - **Then** it's skipped and logged "Skipped: already being worked by Hot bugs"; the skip doesn't use up its automatic run, so a later, new transition into a match after "Hot bugs" ends can fire it; you can also start it by hand
    - **Data before:** **QRK-229**: claiming run "Hot bugs" waiting
    - **Walkthrough:**
      1. You add label triage-bot
      2. "All bugs to triage bot" matches; the issue has a claiming run in flight ✗
-   - **Data after:** **QRK-229**: still one claiming run; Recent shows the skip with its reason
+   - **Data after:** **QRK-229**: still one claiming run; Recent shows the skip with its reason; "All bugs to triage bot" still has no automatic run
 
 9. **SC-9 Already being worked by hand**
    - **Given** you started work on QRK-231 yourself with Start work, and its session is open
    - **When** QRK-231 starts matching "Hot bugs"
-   - **Then** "Hot bugs" is skipped and logged "Skipped: already being worked by your session"
+   - **Then** "Hot bugs" is skipped and logged "Skipped: already being worked by your session", and its automatic run isn't used up. If instead a "Hot bugs" run was matched but hadn't launched yet when you pressed Start work, that run is dropped; one that had launched is left alone. Your Start work and an automated launch can never both start: whichever reserves the issue first wins.
 
 10. **SC-10 An "also runs" workflow can't start work**
     - **Given** you're editing "Notify on urgent" with Also runs on
@@ -249,12 +249,12 @@ Three success criteria drive most of these decisions: **never a duplicate run**,
 26. **SC-26 Feed a workstream**
     - **Given** "Test gaps" feeds workstream "Test gaps" and asks first
     - **When** you approve QRK-214
-    - **Then** QRK-214 becomes a todo in that workstream. No workflow cap applies, because the workstream's worker cap governs. The issue is claimed and linked to the workstream. The step ends Done when the todo is done, or Failed if the todo is removed.
+    - **Then** QRK-214 becomes a todo in that workstream. No workflow cap applies, because the workstream's worker cap governs. The issue is claimed and linked to the workstream. Feeding counts toward no cap, including the host max. The step ends Done when the todo is done, or Failed if the workstream is archived first.
 
 27. **SC-27 Hand to a bot**
     - **Given** "Stale ideas" hands issues to bot Scout with a cap of 3
     - **When** QRK-198's handoff is approved
-    - **Then** Scout gets a new item carrying the issue, and it counts as active until Scout closes the item. Closed done means Done. Closed canceled, or capped out, means Failed. Scout's own pause and queue still apply.
+    - **Then** Scout gets a new item carrying the issue, and it counts as active until Scout closes the item. Closed done means Done. Closed canceled, or capped out, means Failed. Scout's own pause and queue still apply. Hand to bot can't be chosen for a project whose host is `quirky serve`, because bots don't run there.
 
 28. **SC-28 Worktree run in a folder workspace**
     - **Given** a folder-workspace project with a worktree-run workflow
@@ -265,15 +265,15 @@ Three success criteria drive most of these decisions: **never a duplicate run**,
 
 29. **SC-29 What Done and Failed mean**
     - **Given** QRK-229's worktree run is active
-    - **When** (a) bug-fix finishes with all stages passed and draft PR #960; (b) it finishes passed with no PR; (c) it fails, is stopped, or can't start
-    - **Then** (a) the step takes Done with the PR attached, and its cap slot frees; (b) it takes Done with no PR; (c) it takes Failed with the reason
+    - **When** (a) bug-fix finishes with all stages passed and draft PR #960; (b) it finishes passed with no PR; (c) it's stopped, or can't start; (d) the pipeline monitor flags it stuck
+    - **Then** (a) the step takes Done with the PR attached, and its cap slot frees; (b) it takes Done with no PR; (c) it takes Failed with the reason; (d) the step shows "Needs attention" on the banner, in the Active tab and in Needs you, and keeps its cap slot until you stop it (Failed) or it recovers
     - **Action outputs:**
 
       | Action | Done when | Failed when |
       |---|---|---|
-      | Worktree run | its pipeline finishes passed | it can't start, or its pipeline fails or is stopped |
-      | New workstream | its pipeline finishes passed | it can't start, or its pipeline fails or is stopped, or the workstream is archived first |
-      | Feed workstream | the todo is marked done | the todo is removed, or the workstream is archived |
+      | Worktree run | its pipeline finishes passed | it can't start, its pipeline is stopped, or its worktree is removed |
+      | New workstream | its pipeline finishes passed | it can't start, its pipeline is stopped, or the workstream is archived first |
+      | Feed workstream | the todo is marked done | the workstream is archived first |
       | Hand to bot | the bot closes the item as done | the bot closes it canceled, or a bot cap stops it |
 
 30. **SC-30 A long wait doesn't hold a slot**
@@ -402,6 +402,16 @@ Three success criteria drive most of these decisions: **never a duplicate run**,
     - **Given** a host with issue workflows and a client from before them
     - **When** the client connects
     - **Then** it shows no Automation view and nothing breaks; workflows keep running on the host
+
+48. **SC-48 Archive a workflow**
+    - **Given** "Tasks → feature" has one run in flight
+    - **When** you archive it
+    - **Then** it stops matching and leaves the list. It stays viewable, with its runs and revisions, under Archived. The run in flight finishes on its pinned revision. Restore puts it back in its old place, disabled.
+
+49. **SC-49 A stale approval card**
+    - **Given** your phone shows QRK-229's card for bug-fix rev 7, and the step's offer has since changed to rev 8
+    - **When** you tap Approve on the phone
+    - **Then** the approval is rejected with "This changed since you opened it", and the card reloads showing rev 8 and what changed; nothing launches until you approve the new offer. Run on these works the same way, applying only to the plans it previewed.
 
 ## Screens
 
@@ -538,7 +548,10 @@ The mock's neutral styling is only for review. The build uses STYLEGUIDE.md toke
 - A run opens on its pinned canvas, with a timeline tab. Continue without waiting is recorded as a manual override.
 - Step identities and launch reconciliation mean a retry or crash never creates a second worktree, workstream, bot item or issue action.
 - Cancelling a run lists the work that continues, links to stop it, and that work keeps its cap slot until it ends.
-- Agents can do everything through the CLI. Any agent change that enables a workflow, or updates an enabled one, is saved as a proposed revision and waits for your review.
+- Agents can do everything through the CLI. Any CLI change that enables a workflow, or updates an enabled one, is saved as a proposed revision and waits for your review in the app or on mobile. Quirky can't tell you at a terminal apart from an agent, so this applies to your CLI changes too. A valid edit made outside the app to an enabled workflow's file is handled the same way.
+- Workflows can be archived and restored. There's no hard delete.
+- A stuck pipeline keeps its slot and shows "Needs attention".
+- A skipped match doesn't use up the automatic run.
 
 ### Scope and success
 - Out of v1: shell nodes, free-text criteria, loops inside a workflow, and a max shared across hosts. External trackers and the Schedule trigger come in follow-up specs.
@@ -602,4 +615,15 @@ The mock's neutral styling is only for review. The build uses STYLEGUIDE.md toke
 
 **Status:** Approved (2026-12-11).
 
-**Amendments:** none.
+**Amendments:**
+
+- **2026-12-11, after tech-spec review.** These answer conflicts the tech spec found between this spec and the code, plus Astra's review of it:
+  - **Stuck pipelines.** Pipelines have no failed state. A stuck pipeline keeps its slot and shows "Needs attention" (SC-29).
+  - **Skipped matches.** A skipped match doesn't use up the automatic run (SC-8, SC-9).
+  - **Manual Start work.** Start work and automated launches share one reservation, and Start work drops a run that hasn't launched yet (SC-9).
+  - **Feeding a workstream.** It counts toward no cap, and it fails only if the workstream is archived (SC-26).
+  - **Bots.** Hand to bot isn't available on `quirky serve` hosts (SC-27).
+  - **Archiving workflows.** Workflows can be archived and restored (SC-48).
+  - **CLI changes are treated as an agent's.** Any CLI enable, or edit to an enabled workflow, becomes a proposal. So does a valid edit made outside the app to an enabled workflow's file (SC-42, SC-46).
+  - **Approval offers.** An approval applies to the exact offer you saw, so a stale card is rejected (SC-49).
+  - **Pinned revision numbers.** These come from workflow-owned pipeline snapshots, so they don't appear in Pipelines settings.
