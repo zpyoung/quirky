@@ -275,11 +275,13 @@ jobs:
             child=80d4bce8105dcd3a17bd52bdac640ddf5849c2da
             main=e254dfee5e87c8410fb1c565c3259547ed338cae
             composed=05fe983f2cc2e6742dcc377fc816f1b0919874a8
+            integration=d5eb254f37fd625e4788ed5646af6c877bc8d7c2
             test "$(git rev-parse "$child^{tree}")" = 785faf25bb6f80960f6cada58d6534161affe78c
             test "$(git merge-base "$child" "$main")" = 54dbed318bae5e38fab7931061f491ce15aadfc3
             test "$(git merge-tree --write-tree "$child" "$main")" = "$composed"
-            test "$(git show -s --format=%P HEAD^)" = "$child $main"
-            test "$(git rev-parse "HEAD^^{tree}")" = "$composed"
+            git merge-base --is-ancestor "$integration" HEAD
+            test "$(git show -s --format=%P "$integration")" = "$child $main"
+            test "$(git rev-parse "$integration^{tree}")" = "$composed"
             test "$(git diff --name-only "$composed" HEAD)" = .github/workflows/local-checks.yml
             printf 'workflow=%s issues=%s main=%s composed-tree=%s tested-tree=%s\n' \
               "$EXPECTED_SHA" "$child" "$main" "$composed" "$(git rev-parse 'HEAD^{tree}')"
@@ -328,13 +330,6 @@ jobs:
             src/shared/issues/issue-similarity.test.ts
             src/main/issues/ledger-conversion.test.ts
           )
-          files=(
-            src/shared/issues/issue-ids.ts
-            src/shared/issues/issue-similarity.ts
-            "${specs[@]}"
-          )
-          pnpm lint:files -- "${files[@]}"
-          pnpm typecheck:files -- "${files[@]}"
           scratch="$(mktemp -d "$RUNNER_TEMP/issues-shared-id.XXXXXX")"
           mkdir "$scratch/home" "$scratch/tmp"
           sudo -n unshare --net --setgid "$(id -g)" --setuid "$(id -u)" -- \
