@@ -59,13 +59,20 @@ type SnapshotMaskOptions = {
   expectedTab?: AgentBrowserTab
   unifiedDiff?: boolean
   failClosedAll?: boolean
+  capturedRefs?: Record<string, unknown>
 }
 
-function readAttrValue(result: unknown): string {
+function readAttrValue(result: unknown): string | null {
   if (typeof result === 'string') {
-    return result
+    return result.toLowerCase()
   }
-  return isRecord(result) && typeof result.value === 'string' ? result.value : ''
+  if (!isRecord(result)) {
+    return null
+  }
+  if (result.value === null) {
+    return ''
+  }
+  return typeof result.value === 'string' ? result.value.toLowerCase() : null
 }
 
 function tabStillMatches(
@@ -78,7 +85,10 @@ function tabStillMatches(
   try {
     const after = parseAgentBrowserTabs(step.result).find((t) => t.tabId === expectedTab.tabId)
     return Boolean(
-      after && after.targetId === expectedTab.targetId && after.url === expectedTab.url
+      after &&
+      after.active === expectedTab.active &&
+      after.targetId === expectedTab.targetId &&
+      after.url === expectedTab.url
     )
   } catch {
     return false
@@ -130,9 +140,10 @@ async function resolvePasswordMaskTargets(
   }
   for (let i = 0; i < batchRefs.length; i += 1) {
     const step = steps[i]
-    if (!step?.success) {
+    const attr = step?.success ? readAttrValue(step.result) : null
+    if (attr === null) {
       unverifiedRefs.add(batchRefs[i])
-    } else if (readAttrValue(step.result).toLowerCase() === 'password') {
+    } else if (attr === 'password') {
       passwordRefs.add(batchRefs[i])
     }
   }
@@ -163,17 +174,28 @@ async function maskSnapshotLines(
       failClosedAll: true
     })
   }
+  const capturedRefs = options.capturedRefs
+  const verifiedCandidates = capturedRefs
+    ? refsToCheck.filter((ref) => Object.hasOwn(capturedRefs, ref))
+    : refsToCheck
   const { passwordRefs, unverifiedRefs, maskReflessNonInput } = await resolvePasswordMaskTargets(
     session,
-    refsToCheck,
-    hasReflessNonInput,
+    verifiedCandidates,
+    !capturedRefs && hasReflessNonInput,
     options.expectedTab
   )
+  if (capturedRefs && verifiedCandidates.length !== refsToCheck.length) {
+    for (const ref of refsToCheck) {
+      if (!Object.hasOwn(capturedRefs, ref)) {
+        unverifiedRefs.add(ref)
+      }
+    }
+  }
   return applySnapshotPasswordMaskToLines(
     lines,
     passwordRefs,
     unverifiedRefs,
-    maskReflessNonInput,
+    Boolean(capturedRefs) || maskReflessNonInput,
     {
       unifiedDiff: options.unifiedDiff
     }
@@ -185,12 +207,17 @@ export async function maskExternalChromiumSnapshotPasswords(
   session: SnapshotMaskSession,
   snapshot: ExternalChromiumSnapshotPayload,
   expectedTab?: AgentBrowserTab,
-  options?: { unifiedDiff?: boolean; failClosedAll?: boolean }
+  options?: {
+    unifiedDiff?: boolean
+    failClosedAll?: boolean
+    capturedRefs?: Record<string, unknown>
+  }
 ): Promise<ExternalChromiumSnapshotPayload> {
   const maskOpts: SnapshotMaskOptions = {
     expectedTab,
     unifiedDiff: options?.unifiedDiff,
-    failClosedAll: options?.failClosedAll
+    failClosedAll: options?.failClosedAll,
+    capturedRefs: options?.capturedRefs
   }
   if (typeof snapshot === 'string') {
     if (!ANY_BULLET.test(snapshot)) {
