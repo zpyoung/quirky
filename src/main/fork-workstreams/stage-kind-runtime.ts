@@ -74,7 +74,7 @@ export function runInBackground(
 export async function settleStageKindWork(ctx: PipelineRuntimeContext): Promise<void> {
   const tracked = backgroundByContext.get(ctx)
   while (tracked && tracked.size > 0) {
-    await Promise.all([...tracked])
+    await Promise.all(tracked)
   }
 }
 
