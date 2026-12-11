@@ -155,7 +155,6 @@ function UserMessage({ turn }: { turn: ChatTurn }): React.JSX.Element | null {
 function BlockView({
   block,
   lastPart = true,
-  turnEnded,
   turnId,
   turnKey,
   agent
@@ -164,7 +163,6 @@ function BlockView({
   turnKey: string
   /** The last bubble of its reply item, which carries the item's fork action. */
   lastPart?: boolean
-  turnEnded: boolean
   turnId: string | null
   agent: string
 }): React.JSX.Element | null {
@@ -425,13 +423,7 @@ export function Turn({
   const turnLive = !turnEnded && (turn.recordRunning || (isLatest && isWorking))
   const lastRowKey = rows.findLast((row) => row.kind !== 'stamp')?.key
   const renderStep = (block: ChatBlock): React.ReactNode => (
-    <BlockView
-      block={block}
-      turnEnded={turnEnded}
-      turnId={turn.turnId}
-      turnKey={turn.key}
-      agent={turn.agent}
-    />
+    <BlockView block={block} turnId={turn.turnId} turnKey={turn.key} agent={turn.agent} />
   )
 
   const unreadRowKey =
@@ -486,7 +478,6 @@ export function Turn({
           <BlockView
             block={block}
             lastPart={block.type !== 'prose' || lastPartOf.get(block.itemId) === block.part}
-            turnEnded={turnEnded}
             turnId={turn.turnId}
             turnKey={turn.key}
             agent={turn.agent}
