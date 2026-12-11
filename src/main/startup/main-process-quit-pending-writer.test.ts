@@ -147,6 +147,7 @@ it('writes a pane grid still inside its write burst before the final flush', asy
       disposeSkillUploadSessions: settled(),
       getRuntimeId: () => undefined,
       stopOrchestrationDbMaintenance: () => {},
+      reclaimOrchestrationDbOnShutdown: settled(),
       closeNotificationDismissals: settled(),
       flushPaneGrids: () => paneGrids.promise
     }
@@ -197,6 +198,7 @@ it.each([
     stopStructuredAgentSessionRuntime.mockClear()
     stopStructuredAgentSessionRuntime.mockImplementationOnce(() => sessionTeardown.promise)
     const closeNotificationDismissals = vi.fn(() => new Promise<void>(() => {}))
+    const reclaimOrchestrationDbOnShutdown = settled()
     const { app } = await startQuit(async () => {}, {
       runtime: {
         getOffscreenBrowserBackend: () => null,
@@ -205,6 +207,7 @@ it.each([
         disposeSkillUploadSessions: settled(),
         getRuntimeId: () => undefined,
         stopOrchestrationDbMaintenance: () => {},
+        reclaimOrchestrationDbOnShutdown,
         closeNotificationDismissals,
         flushPaneGrids: () => null
       },
@@ -220,10 +223,12 @@ it.each([
     await vi.advanceTimersByTimeAsync(0)
     expect(closeNotificationDismissals).toHaveBeenCalledOnce()
     expect(app.quit).not.toHaveBeenCalled()
+    expect(reclaimOrchestrationDbOnShutdown).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(WILL_QUIT_TEARDOWN_DEADLINE_MS)
     expect(console.warn).toHaveBeenCalledWith('[shutdown] Quit teardown deadline reached', {
       pendingTeardowns: ['notification-dismissals']
     })
+    expect(reclaimOrchestrationDbOnShutdown).not.toHaveBeenCalled()
     expect(app.quit).toHaveBeenCalledOnce()
   }
 )

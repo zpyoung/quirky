@@ -158,6 +158,7 @@ vi.mock('../runtime/quirky-runtime', () => ({
     async installPendingQuirkydMigrationShellHistory() {}
     async stopLegacyWorkerTerminalRecovery() {}
     stopOrchestrationDbMaintenance() {}
+    async reclaimOrchestrationDbOnShutdown() {}
     flushPaneGrids() {
       return null
     }

@@ -1,5 +1,5 @@
 import { Worker } from 'node:worker_threads'
-import { QUIRKYD_ORCHESTRATION_MAILBOX_READER_ENTRY } from '../../../../../shared/quirkyd-artifacts'
+import { QUIRKYD_ORCHESTRATION_SQLITE_WORKER_ENTRY } from '../../../../../shared/quirkyd-artifacts'
 import { LazyWorkerThreadHost } from '../../../../lazy-worker-thread-host'
 import {
   currentWorkerEntryLayout,
@@ -11,6 +11,41 @@ import {
   type MailboxWakeReply,
   type MailboxWakeSnapshot
 } from './mailbox-wake-snapshot'
+
+function startSqliteWorker(data: string | { reclaimPath: string }): Worker {
+  return new Worker(
+    resolveWorkerThreadEntryPath(
+      currentWorkerEntryLayout(__dirname),
+      QUIRKYD_ORCHESTRATION_SQLITE_WORKER_ENTRY
+    ),
+    { workerData: data, execArgv: [] }
+  )
+}
+
+export async function reclaimRunDatabaseOnShutdown(filename: string): Promise<void> {
+  if (filename === ':memory:') {
+    return
+  }
+  let worker: Worker
+  try {
+    worker = startSqliteWorker({ reclaimPath: filename })
+  } catch {
+    return
+  }
+  worker.unref()
+  const { promise, resolve } = Promise.withResolvers<void>()
+  const done = () => {
+    clearTimeout(timer)
+    resolve()
+  }
+  const timer = setTimeout(() => {
+    void worker.terminate().catch(() => undefined)
+    resolve()
+  }, 500)
+  worker.once('error', done)
+  worker.once('exit', done)
+  await promise
+}
 
 const READ_BUDGET_MS = 3_000
 const IDLE_MS = 60_000
@@ -35,14 +70,7 @@ class MailboxReader {
       this.stop()
     }
     this.host = new LazyWorkerThreadHost({
-      factory: () =>
-        new Worker(
-          resolveWorkerThreadEntryPath(
-            currentWorkerEntryLayout(__dirname),
-            QUIRKYD_ORCHESTRATION_MAILBOX_READER_ENTRY
-          ),
-          { workerData: filename, execArgv: [] }
-        ),
+      factory: () => startSqliteWorker(filename),
       idleTeardownMs: IDLE_MS,
       awaitRetirement: true,
       onMessage: ({ runId, result }) => {

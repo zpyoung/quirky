@@ -346,6 +346,7 @@ async function startQuirkydRuntime(
 
   // Runs after RPC stops (cleanups run reversed); later records save synchronously until exit.
   registerCleanup(() => runtime.closeNotificationDismissals())
+  registerCleanup(() => runtime.reclaimOrchestrationDbOnShutdown())
   // A retry armed during recovery would otherwise write after the final profile flush.
   registerCleanup(() => runtime.stopLegacyWorkerTerminalRecovery())
   registerCleanup(() => runtime.stopOrchestrationDbMaintenance())

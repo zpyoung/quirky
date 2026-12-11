@@ -19,7 +19,10 @@ import {
 } from '../../../../shared/automation-list-scope'
 import { OrchestrationDb } from '../../orchestration/db'
 import { OrchestrationDbMaintenance } from '../../orchestration/db/maintenance/orchestration-db-maintenance'
-import { stopRunMailboxReader } from '../../orchestration/db/maintenance/orchestration-mailbox-reader'
+import {
+  reclaimRunDatabaseOnShutdown,
+  stopRunMailboxReader
+} from '../../orchestration/db/maintenance/orchestration-mailbox-reader'
 import { isOrchestrationRunRetentionEnabled } from '../../../../shared/orchestration-run-retention'
 import { getWorkstreamWorkerHooks } from '../../orchestration/workstream-worker-hooks'
 import type { RunPartyLiveness } from '../../orchestration/db/maintenance/settled-run-retirement'
@@ -298,6 +301,11 @@ export abstract class QuirkyRuntimeWithAutomationOperations extends QuirkyRuntim
       stopRunMailboxReader(this._orchestrationDb)
       getWorkerTerminalAutoReleaseScheduler(this).stop()
     }
+  }
+
+  reclaimOrchestrationDbOnShutdown(): Promise<void> | undefined {
+    const db = this._orchestrationDb
+    return db ? reclaimRunDatabaseOnShutdown(db.filename) : undefined
   }
 
   stopLegacyWorkerTerminalRecovery(): Promise<void> {

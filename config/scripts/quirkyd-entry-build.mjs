@@ -22,8 +22,8 @@ export const QUIRKYD_CHILD_ENTRY_POINTS = {
   backup: 'src/main/persistence/profile-state/profile-state-backup-worker-entry.ts',
   foreignSqliteReader: 'src/main/foreign-sqlite-readers/foreign-sqlite-reader-entry.ts',
   keyedJsonCacheWorker: 'src/main/sqlite/keyed-json-row-cache-worker-entry.ts',
-  orchestrationMailboxReader:
-    'src/main/runtime/orchestration/db/maintenance/orchestration-mailbox-reader-entry.ts',
+  orchestrationSqliteWorker:
+    'src/main/runtime/orchestration/db/maintenance/orchestration-sqlite-worker-entry.ts',
   portScanCommandWorker: 'src/main/ports/port-scan-command-worker-entry.ts',
   sessionScanner: 'src/main/ai-vault/session-scanner-service-entry.ts',
   workerThreadChildProcess:

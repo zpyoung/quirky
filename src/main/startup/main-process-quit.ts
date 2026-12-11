@@ -247,9 +247,13 @@ function installWillQuitHandler(): void {
     // Why: capture pid/runtimeId synchronously (before any await) so a later teardown path can't null them out mid-chain.
     const ownedPid = process.pid
     const ownedRuntimeId = state.runtime?.getRuntimeId()
+    let rpcStopped = !state.runtimeRpc
     const rpcStopAndClear = state.runtimeRpc
       ? state.runtimeRpc
           .stop()
+          .then(() => {
+            rpcStopped = true
+          })
           .then(() => awaitRuntimeFileWatcherUnsubscribes())
           .then(() => {
             if (ownedRuntimeId) {
@@ -296,12 +300,15 @@ function installWillQuitHandler(): void {
       { name: 'stats', promise: statsFlush },
       { name: 'state', promise: storeFlush }
     ])
-      .then((pendingTeardowns) => {
+      .then(async (pendingTeardowns) => {
         if (pendingTeardowns.length > 0) {
           console.warn('[shutdown] Quit teardown deadline reached', { pendingTeardowns })
+          return
+        }
+        if (rpcStopped && !updateQuitInProgress) {
+          await state.runtime?.reclaimOrchestrationDbOnShutdown()
         }
       })
-      .then(() => {})
       .then(() => shutdownObservability())
       .catch(() => {
         /* swallow — telemetry must never prevent app.quit() */
