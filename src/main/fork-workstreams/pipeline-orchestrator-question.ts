@@ -69,10 +69,11 @@ function isQuietPipelineOrchestrator(
   if (!host || !sessionId) {
     return false
   }
-  const summary = host.readStatusSummary(sessionId)
+  const activityAt = host.readJournalActivityAt(sessionId)
   return (
-    summary !== undefined &&
-    summary.updatedAt <= since &&
+    activityAt !== undefined &&
+    activityAt > 0 &&
+    activityAt <= since &&
     !host.currentWork(sessionId)?.actionablePrompts().length
   )
 }

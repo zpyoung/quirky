@@ -63,6 +63,30 @@ function registerWithMainWindow(): ReturnType<typeof vi.fn> {
   return webContentsSend
 }
 
+it('opens the exact folder-home chat for an informational stage no-progress notice', async () => {
+  const webContentsSend = registerWithMainWindow()
+  const worktreeId = 'folder:home'
+  await getDispatchHandler()(
+    {},
+    {
+      source: 'workstream-milestone',
+      title: 'Stage reported no progress',
+      body: 'The signal is still unread.',
+      notificationId: 'workstream-unresponsive-ws-1',
+      workstreamId: 'ws-1',
+      worktreeId,
+      surface: 'agent-session',
+      paneKey: 'structured-agent-session-owner:11111111-1111-4111-8111-111111111111'
+    }
+  )
+  getNotificationEventHandler('click')()
+  expect(webContentsSend).toHaveBeenCalledExactlyOnceWith('ui:focusEditorTab', {
+    tabId: 'structured-agent-session-owner',
+    worktreeId,
+    userInitiated: true
+  })
+})
+
 describe('workstream decision notification clicks', () => {
   it('opens the workstream dashboard for a batch notice instead of focusing the liaison pane', async () => {
     const webContentsSend = registerWithMainWindow()

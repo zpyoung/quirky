@@ -52,10 +52,10 @@ afterEach(async () => {
   started?.supervisor.stop()
   started = undefined
   setStructuredAgentSessionHost(null)
+  vi.useRealTimers()
   await rig?.dispose()
   rig = undefined
   asks.cleanup()
-  vi.useRealTimers()
   vi.restoreAllMocks()
 })
 
@@ -82,7 +82,7 @@ async function setup() {
   vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
   vi.spyOn(runtime, 'openAgentSessionRecordStore').mockResolvedValue(host.deps.store)
   vi.spyOn(runtime, 'notifyMessageArrived').mockImplementation(() => {})
-  const base = baseWorkstream()
+  const base = { ...baseWorkstream(), id: 'ws_agendafixture' }
   const run = db.createRun({
     objective: 'Own the inert stage',
     workstreamId: base.id,

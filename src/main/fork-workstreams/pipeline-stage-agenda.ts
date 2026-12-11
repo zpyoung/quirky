@@ -52,7 +52,6 @@ export function readPipelineStageAgenda(
         ownerSession !== workstream.orchestrator.agentSessionId ||
         row.run_id !== workstream.runId ||
         row.from_handle !== `workstream:${workstream.id}` ||
-        row.delivery_contract !== 'current_delivery' ||
         row.priority !== 'high' ||
         at < Math.floor(appliedAt / 1000) * 1000 ||
         (stage?.status !== 'open' && stage?.status !== 'in-round') ||

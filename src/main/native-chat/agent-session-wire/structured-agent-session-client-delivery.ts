@@ -251,6 +251,9 @@ export class StructuredAgentSessionClientDelivery {
     return journal ? this.currentWork(sessionId, journal) : null
   }
 
+  readJournalActivityAt = (sessionId: string): number | undefined =>
+    this.sessions.get(sessionId)?.journal.lastActivityAt()
+
   publishRestored = (sessionId: string): void => {
     this.statusFeed.publish(sessionId, undefined, { replay: true })
     this.turnCompletionFeed.observe(sessionId, undefined, { historical: true })
