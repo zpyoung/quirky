@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { RuntimeMobileSessionTabsResult } from '../../../../shared/runtime-types'
 import {
   createRemoteRuntimeTransportMocks,
   readyHostSessionInventoryResponse,
@@ -63,6 +64,54 @@ function answerShow(terminal: Record<string, unknown>): string[] {
   return shown
 }
 
+const RETIRED_PANE: RuntimeMobileSessionTabsResult = {
+  worktree: 'wt-1',
+  publicationEpoch: 'epoch-ready',
+  snapshotVersion: 2,
+  activeGroupId: null,
+  activeTabId: null,
+  activeTabType: null,
+  tabs: [],
+  retiredTerminalSurfaces: [
+    {
+      parentTabId: 'host-tab-1',
+      leafId: 'pane:1',
+      terminal: 'terminal-ended',
+      ptyId: 'pty-1',
+      incarnationId: 'before'
+    }
+  ]
+}
+
+function answerRetiredPane(secondInventory?: unknown): void {
+  const defaultCall = runtimeCall.getMockImplementation()
+  let inventories = 0
+  runtimeCall.mockImplementation(async (request: { method: string; params?: unknown }) => {
+    if (request.method === 'session.tabs.activate') {
+      return { ok: false, error: { code: 'tab_not_found', message: 'tab_not_found' } }
+    }
+    if (request.method === 'session.tabs.list') {
+      return ++inventories > 1 && secondInventory
+        ? secondInventory
+        : { ok: true, result: RETIRED_PANE }
+    }
+    if (request.method === 'terminal.show') {
+      return {
+        ok: true,
+        result: {
+          terminal: {
+            verdict: 'exited',
+            ptyId: 'pty-1',
+            incarnationId: 'before',
+            exitCause: { kind: 'exited', exitCode: 127 }
+          }
+        }
+      }
+    }
+    return defaultCall?.(request)
+  })
+}
+
 async function attachRestoredHostTab(onPtyExit: (ptyId: string, exitCode?: number) => void) {
   resolvedPaneHandle = 'terminal-ended'
   const { createRemoteRuntimePtyTransport } = await import('./remote-runtime-pty-transport')
@@ -81,6 +130,92 @@ async function attachRestoredHostTab(onPtyExit: (ptyId: string, exitCode?: numbe
 describe('remote runtime pane whose host session already ended (#31539)', () => {
   beforeEach(() => {
     resetRemoteRuntimeTransport()
+  })
+
+  it('settles a shell that exited before attach, then follows a published restart', async () => {
+    answerRetiredPane()
+    const { createRemoteRuntimePtyTransport } = await import('./remote-runtime-pty-transport')
+    // This harness resets modules between cases, so publish through the transport's current registry.
+    const { queueAcceptedWebSessionTerminalSnapshot } =
+      await import('@/runtime/web-session-terminal-handle-events')
+    const onPtySpawn = vi.fn()
+    const onPtyExit = vi.fn()
+    const onPtyRebind = vi.fn()
+    const transport = createRemoteRuntimePtyTransport('hub-env', {
+      worktreeId: 'wt-1',
+      tabId: 'web-terminal-host-tab-1',
+      leafId: 'pane:1',
+      onPtySpawn,
+      onPtyExit,
+      onPtyRebind
+    })
+    try {
+      await transport.connect({ url: '', cols: 80, rows: 24, callbacks: {} })
+      expect(onPtySpawn).toHaveBeenCalledWith(HOST_TAB_PTY_ID)
+      expect(onPtyExit).toHaveBeenCalledWith(HOST_TAB_PTY_ID, 127)
+      expect(transport.getRecoveryState?.().phase).toBe('ended')
+      expect(subscriptionSendBinary).not.toHaveBeenCalled()
+
+      queueAcceptedWebSessionTerminalSnapshot(
+        {
+          ...RETIRED_PANE,
+          snapshotVersion: 3,
+          tabs: [
+            {
+              type: 'terminal',
+              parentTabId: 'host-tab-1',
+              id: 'host-tab-1::pane:1',
+              leafId: 'pane:1',
+              title: 'Terminal',
+              isActive: true,
+              status: 'ready',
+              terminal: 'terminal-ended',
+              incarnationId: 'after'
+            }
+          ]
+        },
+        'hub-env'
+      )
+      await vi.waitFor(() => expect(subscriptionSendBinary).toHaveBeenCalled())
+      emitSnapshot(latestSubscribePayload().streamId, 'restarted shell')
+      await vi.waitFor(() => expect(transport.isConnected()).toBe(true))
+      expect(onPtyRebind).toHaveBeenCalledWith(HOST_TAB_PTY_ID, HOST_TAB_PTY_ID, 'after')
+      expect(onPtyExit).toHaveBeenCalledOnce()
+    } finally {
+      transport.destroy?.()
+    }
+  })
+
+  it('does not report an exit when fresh inventory replaces its retirement proof', async () => {
+    answerRetiredPane(readyHostSessionInventoryResponse('terminal-restarted'))
+    const { createRemoteRuntimePtyTransport } = await import('./remote-runtime-pty-transport')
+    const onPtyExit = vi.fn()
+    const transport = createRemoteRuntimePtyTransport('hub-env', {
+      worktreeId: 'wt-1',
+      tabId: 'web-terminal-host-tab-1',
+      leafId: 'pane:1',
+      onPtyExit
+    })
+    try {
+      await transport.connect({ url: '', cols: 80, rows: 24, callbacks: {} })
+      expect(onPtyExit).not.toHaveBeenCalled()
+      expect(transport.getRecoveryState?.().phase).toBe('recovering')
+    } finally {
+      transport.destroy?.()
+    }
+  })
+
+  it('uses the host exit code when a previously attached stream closes before recovery', async () => {
+    const onPtyExit = vi.fn()
+    const transport = await attachRestoredHostTab(onPtyExit)
+    try {
+      answerRetiredPane()
+      subscriptionCallbacks?.onClose?.()
+      await vi.waitFor(() => expect(onPtyExit).toHaveBeenCalledWith(HOST_TAB_PTY_ID, 127))
+      expect(transport.getRecoveryState?.().phase).toBe('ended')
+    } finally {
+      transport.destroy?.()
+    }
   })
 
   it('settles a stale restored pane as exited when the host verdict is exited', async () => {

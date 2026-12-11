@@ -56,6 +56,8 @@ import { createPtyOutputProcessor } from './pty-output-processor'
 import { isSshSessionGoneError } from './pty-connection/pty-connect-limits'
 import { armTerminalInputQuarantine } from './terminal-input-quarantine'
 import { RuntimeRpcCallError, unwrapRuntimeRpcResult } from '../../runtime/runtime-rpc-result'
+import { latestTerminalRetirementProof } from '@/runtime/web-session-terminal-orphan-recovery-surface-index'
+import type { RuntimeMobileSessionRetiredTerminalSurface } from '../../../../shared/runtime-session-contracts'
 import {
   getRemoteRuntimePtyEnvironmentId,
   getRemoteRuntimeTerminalHandle,
@@ -278,6 +280,7 @@ export function createRemoteRuntimePtyTransport(
   let recoveryReplacementPolicy: HostHandleReplacementPolicy = 'reuse'
   let recoveryReplacementPolicyHandle: string | null = null
   let stopWaitingForPublishedHandle: (() => void) | null = null
+  let stopWatchingRetiredSurface: (() => void) | null = null
   let publishedHandleWaitEpoch: number | null = null
   // Why: a spent auto-recovery window is the evidence that licenses reattaching the fenced handle; explicit retries must not erase it.
   let autoRecoveryWindowSpent = false
@@ -773,6 +776,130 @@ export function createRemoteRuntimePtyTransport(
     )
   }
 
+  function retiredHostSurface(
+    snapshot: RuntimeMobileSessionTabsResult,
+    hostTabId: string,
+    expectedHandle?: string
+  ): RuntimeMobileSessionRetiredTerminalSurface | null {
+    if (
+      !leafId ||
+      !hostSnapshotAffirmsWorktreeContents(snapshot) ||
+      hasHostSessionTerminalSurface(snapshot, hostTabId)
+    ) {
+      return null
+    }
+    const proof = latestTerminalRetirementProof(snapshot, { tabId: hostTabId, leafId })
+    return proof && (!expectedHandle || proof.terminal === expectedHandle) ? proof : null
+  }
+
+  function clearRetiredSurfaceWatch(): void {
+    stopWatchingRetiredSurface?.()
+    stopWatchingRetiredSurface = null
+  }
+
+  async function settleRetiredHostSurface(
+    proof: RuntimeMobileSessionRetiredTerminalSurface,
+    pendingPtyId: string | null,
+    announceSpawn: boolean,
+    isCurrent: () => boolean
+  ): Promise<boolean> {
+    if (!worktreeId || !isCurrent() || terminalEnded) {
+      return false
+    }
+    const endedId =
+      pendingPtyId ?? toRemoteRuntimePtyId(proof.terminal, currentRuntimeEnvironmentId)
+    let sawReplacement = false
+    clearRetiredSurfaceWatch()
+    const retirementLifecycle = lifecycleEpoch
+    const unsubscribe = subscribeAcceptedWebSessionTerminalHandle(
+      {
+        environmentId: currentRuntimeEnvironmentId,
+        worktreeId,
+        hostTabId: proof.parentTabId,
+        leafId: proof.leafId
+      },
+      ({ terminalHandle, incarnationId }) => {
+        if (
+          !terminalHandle ||
+          (terminalHandle === proof.terminal &&
+            sameWhenBothKnown(incarnationId, proof.incarnationId))
+        ) {
+          return
+        }
+        sawReplacement = true
+        if (
+          !terminalEnded ||
+          destroyed ||
+          retirementLifecycle !== lifecycleEpoch ||
+          currentPaneRevision() !== getRuntimeEnvironmentRevision(currentRuntimeEnvironmentId)
+        ) {
+          return
+        }
+        clearRetiredSurfaceWatch()
+        terminalEnded = false
+        connected = true
+        rebindRemoteTerminalHandle(terminalHandle, incarnationId ?? null, endedId)
+        if (destroyed || !connected || handle !== terminalHandle) {
+          return
+        }
+        emitRecoveryState()
+        const revivedId = remotePtyId
+        void subscribeToHandle().catch((error) => {
+          if (!recoverAfterSubscribeFailure(error, terminalHandle, revivedId)) {
+            handleRemoteTerminalError(error)
+          }
+        })
+      }
+    )
+    stopWatchingRetiredSurface = unsubscribe
+    try {
+      const evidence = await Promise.all([
+        callRuntime<{ terminal?: RuntimeTerminalShow }>('terminal.show', {
+          terminal: proof.terminal
+        }).catch(() => ({ terminal: undefined })),
+        listRemoteRuntimeSessionTabsAfterCurrentInFlight({
+          environmentId: currentRuntimeEnvironmentId,
+          worktreeId,
+          load: async () => ({
+            snapshot: await callRuntime<RuntimeMobileSessionTabsResult>('session.tabs.list', {
+              worktree: toRuntimeWorktreeSelector(worktreeId)
+            })
+          })
+        })
+      ]).catch(() => null)
+      if (!evidence) {
+        return false
+      }
+      const [{ terminal }, { snapshot }] = evidence
+      const confirmed = retiredHostSurface(snapshot, proof.parentTabId, proof.terminal)
+      if (
+        !isCurrent() ||
+        terminalEnded ||
+        sawReplacement ||
+        confirmed?.ptyId !== proof.ptyId ||
+        confirmed.incarnationId !== proof.incarnationId ||
+        (terminal &&
+          (!hostRecordsTerminalExit(terminal) ||
+            !sameWhenBothKnown(terminal.ptyId, proof.ptyId) ||
+            !sameWhenBothKnown(terminal.incarnationId, proof.incarnationId)))
+      ) {
+        return false
+      }
+      remotePtyId = endedId
+      authoritativePtyIncarnationId = proof.incarnationId ?? null
+      if (announceSpawn) {
+        onPtySpawn?.(endedId)
+      }
+      const cause = terminal?.exitCause
+      retireRemoteTerminalId(cause?.kind === 'exited' ? cause.exitCode : undefined)
+      return true
+    } finally {
+      if (!terminalEnded && stopWatchingRetiredSurface === unsubscribe) {
+        clearRetiredSurfaceWatch()
+      }
+    }
+  }
+
   // Why: pending host surfaces materialize only through activation.
   function activateHostSessionSurface(
     hostTabId: string,
@@ -803,7 +930,7 @@ export function createRemoteRuntimePtyTransport(
     hostTabId: string,
     isCurrent: () => boolean,
     intent: TabActivationIntent
-  ): Promise<string | undefined | false> {
+  ): Promise<string | undefined | false | RuntimeMobileSessionRetiredTerminalSurface> {
     if (!worktreeId) {
       return undefined
     }
@@ -882,6 +1009,10 @@ export function createRemoteRuntimePtyTransport(
         nextRequest = 'list'
         continue
       }
+      const retired = retiredHostSurface(snapshot, hostTabId)
+      if (retired) {
+        return retired
+      }
       if (!hasHostSessionTerminalSurface(snapshot, hostTabId)) {
         const siblingStillExists =
           getHostSessionTerminalSurfaces(snapshot, hostTabId, {
@@ -933,7 +1064,7 @@ export function createRemoteRuntimePtyTransport(
     isCurrent: () => boolean,
     outcome: { boundedWaitEnded: boolean },
     intent: TabActivationIntent
-  ): Promise<string | undefined | false> {
+  ): Promise<string | undefined | false | RuntimeMobileSessionRetiredTerminalSurface> {
     let recoveryEpoch = recovery.isActive ? recovery.currentEpoch : undefined
     while (isCurrent()) {
       try {
@@ -969,7 +1100,7 @@ export function createRemoteRuntimePtyTransport(
     previousHandle: string,
     replacementPolicy: HostHandleReplacementPolicy,
     recoveryEpoch: number
-  ): Promise<string | null | undefined> {
+  ): Promise<string | null | undefined | RuntimeMobileSessionRetiredTerminalSurface> {
     if (!worktreeId) {
       return null
     }
@@ -1052,6 +1183,10 @@ export function createRemoteRuntimePtyTransport(
           return nextHandle
         }
         if (request === 'list') {
+          const retired = retiredHostSurface(listed, hostTabId, previousHandle)
+          if (retired) {
+            return retired
+          }
           if (hasHostSessionTerminalSurface(listed, hostTabId)) {
             if (!nextHandle) {
               // Why: the surface is published but unmaterialized, and only activation can mint its PTY.
@@ -1162,6 +1297,8 @@ export function createRemoteRuntimePtyTransport(
     options: {
       cols?: number
       rows?: number
+      existingPtyId?: string
+      sessionId?: string
       resumeSpawnIntent?: RestoreSpawnIntent
       shouldContinue?: () => boolean
     },
@@ -1181,12 +1318,27 @@ export function createRemoteRuntimePtyTransport(
     const waitOutcome = { boundedWaitEnded: false }
     // Why overlap: resolvePane is a read keyed only by the pane, so it need not wait an activation round trip.
     const earlyPaneResolution = resolveHostSessionPane(hostTabId)
-    const hostHandle = await waitForHostSessionHandleWithRecovery(
+    let hostHandle = await waitForHostSessionHandleWithRecovery(
       hostTabId,
       isCurrent,
       waitOutcome,
       options.resumeSpawnIntent === 'automatic-restore' ? 'automatic' : 'user'
     )
+    if (hostHandle && typeof hostHandle !== 'string') {
+      const savedId = options.existingPtyId ?? options.sessionId ?? null
+      const panePtyId =
+        !notifySpawn &&
+        savedId &&
+        getRemoteRuntimePtyEnvironmentId(savedId) === currentRuntimeEnvironmentId
+          ? savedId
+          : null
+      desiredViewport = { cols: options.cols ?? 80, rows: options.rows ?? 24 }
+      if (await settleRetiredHostSurface(hostHandle, panePtyId, notifySpawn, isCurrent)) {
+        return undefined
+      }
+      hostHandle = undefined
+      waitOutcome.boundedWaitEnded = true
+    }
     if (!isCurrent()) {
       return undefined
     }
@@ -2631,7 +2783,7 @@ export function createRemoteRuntimePtyTransport(
   ): Promise<void> {
     if (tabId && isWebTerminalSurfaceTabId(tabId)) {
       const hostTabId = toHostSessionTabId(tabId)
-      const nextHandle = await waitForResubscribeHostSessionHandle(
+      let nextHandle = await waitForResubscribeHostSessionHandle(
         hostTabId,
         previousHandle,
         replacementPolicy,
@@ -2654,6 +2806,22 @@ export function createRemoteRuntimePtyTransport(
           recovery.parkRetryAfterDeadline(retryResubscribe)
         }
         return
+      }
+      if (nextHandle && typeof nextHandle !== 'string') {
+        const probeLifecycle = lifecycleEpoch
+        const isCurrent = (): boolean =>
+          connected &&
+          !destroyed &&
+          handle === previousHandle &&
+          probeLifecycle === lifecycleEpoch &&
+          recovery.isCurrent(recoveryEpoch)
+        if (
+          (await settleRetiredHostSurface(nextHandle, remotePtyId, false, isCurrent)) ||
+          !isCurrent()
+        ) {
+          return
+        }
+        nextHandle = undefined
       }
       if (nextHandle === undefined) {
         const effectivePolicy = stricterReplacementPolicy(
@@ -3206,6 +3374,7 @@ export function createRemoteRuntimePtyTransport(
     resetRecoveryReplacementPolicy()
     resetSameHandleEndReuse()
     clearPublishedHandleWait()
+    clearRetiredSurfaceWatch()
     lastAttachOptions = options
     storedCallbacks = options.callbacks
     terminalEnded = false
@@ -3391,6 +3560,7 @@ export function createRemoteRuntimePtyTransport(
       recovery.cancel()
     }
     const connectLifecycleEpoch = ++lifecycleEpoch
+    clearRetiredSurfaceWatch()
     const createEnvironmentId = currentRuntimeEnvironmentId
     lastConnectOptions = options
     lastAttachOptions = null
@@ -3698,6 +3868,7 @@ export function createRemoteRuntimePtyTransport(
       resetRecoveryReplacementPolicy()
       resetSameHandleEndReuse()
       clearPublishedHandleWait()
+      clearRetiredSurfaceWatch()
       inputBatcher.flush()
       inputBatcher.clear()
       viewportBatcher.flush()
@@ -3737,6 +3908,7 @@ export function createRemoteRuntimePtyTransport(
       resetRecoveryReplacementPolicy()
       resetSameHandleEndReuse()
       clearPublishedHandleWait()
+      clearRetiredSurfaceWatch()
       inputBatcher.flush()
       inputBatcher.clear()
       viewportBatcher.flush()
