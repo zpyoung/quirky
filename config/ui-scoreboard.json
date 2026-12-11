@@ -24,6 +24,13 @@
       "runId": 48845479849,
       "specs": ["tests/e2e/native-chat-ask-dock.spec.ts"],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "coordinator-ask-routing",
+      "sourceSha": "860ea0804e605a881dde6640892bc1e26e37fc8a",
+      "runId": 48849566098,
+      "specs": ["tests/e2e/coordinator-ask-routing.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }
