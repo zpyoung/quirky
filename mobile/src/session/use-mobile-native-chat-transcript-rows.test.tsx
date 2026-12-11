@@ -289,11 +289,13 @@ describe('work run steps on the phone, as desktop plans them', () => {
   function StepHarness({
     messages,
     receipts,
-    skillUseIds
+    skillUseIds,
+    foldedTestResults
   }: {
     messages: readonly NativeChatMessage[]
     receipts?: ReadonlyMap<string, NativeChatResolvedPrompt>
     skillUseIds?: ReadonlySet<string>
+    foldedTestResults?: ReadonlySet<string>
   }): React.JSX.Element {
     const disclosure = useMobileNativeChatTurnDisclosure({
       messages,
@@ -301,7 +303,8 @@ describe('work run steps on the phone, as desktop plans them', () => {
       isWorking: false,
       scopeKey: 'host\0worktree\0tab-a',
       ...(receipts ? { receipts } : {}),
-      ...(skillUseIds ? { skillUseIds } : {})
+      ...(skillUseIds ? { skillUseIds } : {}),
+      ...(foldedTestResults ? { foldedTestResults } : {})
     })
     return createElement(Result, { disclosure })
   }
@@ -427,6 +430,34 @@ describe('work run steps on the phone, as desktop plans them', () => {
     expect(resolved.map((row) => row.joinsWorkRun === true)).toEqual([
       false,
       false,
+      true,
+      true,
+      true,
+      false
+    ])
+  })
+
+  it("keeps a test command in its run and draws no second row for the call's result (SC-5)", () => {
+    const messages = [
+      userMessage('u1'),
+      toolRow('c1'),
+      systemRow('t1'),
+      toolRow('c2'),
+      systemRow('t2'),
+      toolRow('c3'),
+      answer('a1')
+    ]
+    const resolved = resolve({ messages, foldedTestResults: new Set(['t1', 't2']) })
+    expect(resolved[1]?.workRun?.map((member: NativeChatMessage) => member.id)).toEqual([
+      'c1',
+      'c2',
+      'c3'
+    ])
+    // a folded result joins the run, so its row draws nothing of its own
+    expect(resolved.map((row) => row.joinsWorkRun === true)).toEqual([
+      false,
+      false,
+      true,
       true,
       true,
       true,

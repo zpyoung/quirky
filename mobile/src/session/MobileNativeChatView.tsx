@@ -75,6 +75,7 @@ import {
   type MobileNativeChatReadPositionSource
 } from './use-mobile-native-chat-read-position'
 import { selectMobileSkillUses } from './mobile-native-chat-skill-use'
+import { selectMobileFoldedTestResults } from './mobile-native-chat-test-result-rows'
 import { selectMobileMentions } from './mobile-native-chat-mentions'
 import { liveMobileDebateRound, selectMobileConsultRows } from './mobile-native-chat-consult-items'
 import { MobileNativeChatConsultContext } from './mobile-native-chat-consult-context'
@@ -363,6 +364,10 @@ export function MobileNativeChatView({
   const promptPending = ask != null || permission != null || question != null
   const skillUses = useMemo(() => selectMobileSkillUses(turnJournal?.items), [turnJournal?.items])
   const skillUseIds = useMemo(() => new Set(skillUses.keys()), [skillUses])
+  const foldedTestResults = useMemo(
+    () => selectMobileFoldedTestResults(turnJournal?.items),
+    [turnJournal?.items]
+  )
   const turns = useMobileNativeChatTurnDisclosure({
     messages: data,
     enabled: structuredActivityUi,
@@ -378,6 +383,7 @@ export function MobileNativeChatView({
     promptPending,
     receipts,
     skillUseIds,
+    foldedTestResults,
     taskLive,
     taskPrompts,
     scopeKey: sendSurfaceId

@@ -134,6 +134,7 @@ export function useMobileNativeChatTurnDisclosure({
   promptPending = false,
   receipts,
   skillUseIds,
+  foldedTestResults,
   taskLive,
   taskPrompts,
   scopeKey
@@ -160,6 +161,8 @@ export function useMobileNativeChatTurnDisclosure({
   receipts?: ReadonlyMap<string, NativeChatResolvedPrompt> | null
   /** Rows that record a skill running, by row id: steps of the run around them. */
   skillUseIds?: ReadonlySet<string>
+  /** Test results whose call's step shows the same output, by row id: they draw nothing. */
+  foldedTestResults?: ReadonlySet<string>
   /** The background tasks the host holds now, for the task cards. */
   taskLive?: readonly NativeChatTaskReport[]
   /** Open prompts by the task that asked, in queue order. */
@@ -286,7 +289,8 @@ export function useMobileNativeChatTurnDisclosure({
     openMarkers,
     scopeKey,
     hiddenTaskRows: tasks.hidden,
-    ...(skillUseIds ? { skillUseIds } : {})
+    ...(skillUseIds ? { skillUseIds } : {}),
+    ...(foldedTestResults ? { foldedTestResults } : {})
   })
   const liveFooter = useMemo(
     () =>
