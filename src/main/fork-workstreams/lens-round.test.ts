@@ -188,7 +188,9 @@ describe('startLensRound', () => {
 
     expect(h.launchedWorkers).toHaveLength(0)
     expect(reviewState().review?.rounds).toEqual([])
-    expect(h.getWorkstream().decisions.some((d) => d.stage?.kind === 'cast-fallback')).toBe(true)
+    const decisions = h.getWorkstream().decisions
+    if (!decisions) throw new Error('expected workstream decisions')
+    expect(decisions.some((d) => d.stage?.kind === 'cast-fallback')).toBe(true)
   })
 
   it('stops already-launched sessions when a later launch fails', async () => {
@@ -458,9 +460,9 @@ describe('relaunchLens', () => {
       relaunchLens(runtimeCtx(h), undefined, { lensId: 'correctness' }, ORCH_CALLER)
     ).rejects.toMatchObject({ reason: 'relaunches_exhausted' })
 
-    const filed = h
-      .getWorkstream()
-      .decisions.filter((d) => d.stage?.kind === 'relaunches-exhausted')
+    const decisions = h.getWorkstream().decisions
+    if (!decisions) throw new Error('expected workstream decisions')
+    const filed = decisions.filter((d) => d.stage?.kind === 'relaunches-exhausted')
     expect(filed).toHaveLength(1)
     expect(reviewState().relaunches).toBe(2)
     expect(currentRoundOf(h).lenses['correctness']!.status).toBe('blocked')
