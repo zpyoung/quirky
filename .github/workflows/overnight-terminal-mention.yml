@@ -1,0 +1,69 @@
+name: Overnight terminal mention restart evidence
+
+on:
+  push:
+    branches: [zpyoung/overnight-agent-collaboration]
+    paths:
+      - .github/workflows/overnight-terminal-mention.yml
+      - src/main/runtime/agent-mentions/**
+
+permissions:
+  contents: read
+
+jobs:
+  terminal-mention-restart:
+    if: github.repository == 'zpyoung/quirky' && github.ref == 'refs/heads/zpyoung/overnight-agent-collaboration'
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        id: deps
+        with:
+          native-runtime: node
+          persist-native-cache: 'false'
+      - name: Record exact source and runtime
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git rev-parse HEAD
+          sw_vers
+          uname -sm
+          node --version
+      - name: Qualify the inert restart and prior reader contracts
+        run: |
+          scratch="$(mktemp -d "${RUNNER_TEMP}/terminal-mentions.XXXXXX")"
+          trap 'rm -rf "$scratch"' EXIT
+          mkdir -p "$scratch/home" "$scratch/tmp" "$scratch/config" "$scratch/data" "$scratch/cache"
+          vitest="$PWD/node_modules/.bin/vitest"
+          env -i PATH="$PATH" HOME="$scratch/home" TMPDIR="$scratch/tmp" \
+            XDG_CONFIG_HOME="$scratch/config" XDG_DATA_HOME="$scratch/data" XDG_CACHE_HOME="$scratch/cache" \
+            CI=true "$vitest" run --config config/vitest.config.ts --maxWorkers=1 --reporter=verbose \
+            src/main/runtime/agent-mentions/agent-mention-terminal-restart.test.ts \
+            src/main/runtime/agent-mentions/agent-mention-directory.test.ts \
+            src/main/runtime/agent-mentions/agent-mention-terminal-pings.test.ts \
+            src/main/runtime/agent-mentions/agent-mention-service.test.ts \
+            src/main/runtime/agent-mentions/agent-mention-delivery-recovery.test.ts \
+            src/main/runtime/rpc/methods/structured-agent-session-mention-item-capability.test.ts \
+            src/main/runtime/structured-chat-bound-mail.test.ts \
+            src/main/runtime/rpc/orchestration-legacy-compatibility-dispatcher.test.ts \
+            src/main/persistence/loading-store/pty-incarnation-renderer-save.test.ts
+      - name: Lint and typecheck changed files
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: |
+          files=(
+            src/main/runtime/agent-mentions/agent-mention-terminal-source.ts
+            src/main/runtime/agent-mentions/agent-mention-terminal-panes.ts
+            src/main/runtime/agent-mentions/agent-mention-terminal-pings.ts
+            src/main/runtime/agent-mentions/agent-mention-terminal-pings.test.ts
+            src/main/runtime/agent-mentions/agent-mention-directory.ts
+            src/main/runtime/agent-mentions/agent-mention-directory.test.ts
+            src/main/runtime/agent-mentions/agent-mention-service.ts
+            src/main/runtime/agent-mentions/agent-mention-terminal-restart.test.ts
+            src/main/runtime/agent-mentions/terminal-mention-handle-store.ts
+            src/main/runtime/quirky-runtime.ts
+          )
+          node config/scripts/run-oxlint.mjs --threads=2 --no-ignore -- "${files[@]}"
+          RAYON_NUM_THREADS=2 TSRS_FAST=0 node config/scripts/run-oxlint.mjs --threads=2 --no-ignore --type-check-only -- "${files[@]}"

@@ -5,6 +5,7 @@
 export type AgentMentionTerminalAgent = {
   terminalHandle: string
   paneKey?: string
+  owner?: { key: string; persisted: boolean }
   agent: string | null
   name: string | null
   workspaceId: string | null

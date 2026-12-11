@@ -106,6 +106,8 @@ describe('listAgentMentionTerminalPanes', () => {
         leaf('legacy', 7, { leafId: 'pane-7' })
       ],
       handleOf: (row) => `term_${row.ptyId}`,
+      ptyOf: () => undefined,
+      ownedSessionOf: () => null,
       agentOf: (_row, ptyId) => (ptyId === 'pty-unknown' ? undefined : 'claude'),
       reportedStateOf: () => null,
       nameOf: () => 'Fix login'
@@ -124,6 +126,8 @@ describe('listAgentMentionTerminalPanes', () => {
     const panes = listAgentMentionTerminalPanes({
       leaves: [leaf('hooked', 1, untitled), leaf('exited', 2, untitled)],
       handleOf: (row) => `term_${row.ptyId}`,
+      ptyOf: () => undefined,
+      ownedSessionOf: () => null,
       agentOf: () => 'claude',
       // the exited pane still has a finished hook row naming it, but nothing shows it running
       reportedStateOf: (_row, ptyId) => (ptyId === 'pty-hooked' ? { status: 'working' } : null),
@@ -147,6 +151,8 @@ describe('listAgentMentionTerminalPanes', () => {
       listAgentMentionTerminalPanes({
         leaves: [leaf('reattached', 1)],
         handleOf: (row) => `term_${row.ptyId}`,
+        ptyOf: () => undefined,
+        ownedSessionOf: () => null,
         agentOf: (_row, ptyId) => probes.confirmedAgent(ptyId, 'inc-1'),
         reportedStateOf: () => null,
         confirmAgentProcess: (_row, ptyId) =>

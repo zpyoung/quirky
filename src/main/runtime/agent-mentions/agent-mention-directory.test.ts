@@ -1,9 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { OrchestrationDb } from '../orchestration/db'
-import { terminalMentionHandleStore } from './terminal-mention-handle-store'
 import { AGENT_MENTION_ERROR_CODES as CODES } from '../../../shared/agent-mention-types'
 import { rewriteAgentMentionRecipient } from './agent-mention-recipient'
 import {
@@ -110,39 +105,6 @@ describe('AgentMentionDirectory', () => {
       ok: true,
       target: { kind: 'terminal', terminalHandle: 'term_1' }
     })
-  })
-
-  it('preserves a renamed terminal handle across database reopen and PTY reattachment', async () => {
-    const profile = mkdtempSync(join(tmpdir(), 'terminal-mention-handles-'))
-    const dbPath = join(profile, 'orchestration.db')
-    let db = new OrchestrationDb(dbPath)
-    const store = twoChats()
-    const base = { agent: 'claude', name: null, workspaceId: 'w' }
-    let terminals = [{ ...base, paneKey: 'tab:leaf', terminalHandle: 'term_before' }]
-    const source = { list: () => terminals, deliver: async () => 'accepted' as const }
-    const directory = () =>
-      mentionTestDirectory(store, source, undefined, () => terminalMentionHandleStore(db))
-    try {
-      await expect(
-        directory().rename({ terminalHandle: 'term_before', handle: 'tide' })
-      ).resolves.toMatchObject({ ok: true })
-      db.close()
-      db = new OrchestrationDb(dbPath)
-
-      const restored = directory()
-      terminals = [{ ...base, paneKey: 'other:leaf', terminalHandle: 'term_other' }]
-      await expect(
-        restored.rename({ terminalHandle: 'term_other', handle: 'tide' })
-      ).resolves.toMatchObject({ ok: false, code: CODES.handleTaken })
-      terminals.push({ ...base, paneKey: 'tab:leaf', terminalHandle: 'term_after' })
-      await expect(restored.resolve('@tide')).resolves.toMatchObject({
-        ok: true,
-        target: { handle: 'tide', terminalHandle: 'term_after' }
-      })
-    } finally {
-      db.close()
-      rmSync(profile, { recursive: true, force: true })
-    }
   })
 
   it('turns `orchestration send --to @handle` into the chat address, and leaves groups alone', async () => {

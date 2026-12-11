@@ -140,6 +140,9 @@ export class AgentMentionDirectory {
   ): Promise<
     { kind: 'structured'; sessionId: string } | { kind: 'terminal'; terminalHandle: string } | null
   > {
+    if (this.savedPeerNames().has(handle)) {
+      return null
+    }
     const store = this.deps.store()
     if (store) {
       await this.ensureStructuredHandles(store)
@@ -207,7 +210,7 @@ export class AgentMentionDirectory {
       if (!terminal) {
         return refused(CODES.handleUnknown, `No terminal agent ${input.terminalHandle} is listed.`)
       }
-      if (this.isTaken(store, handle, terminal.paneKey ?? terminal.terminalHandle)) {
+      if (handle !== this.terminalMentionHandle(terminal) && this.isTaken(store, handle)) {
         return refused(CODES.handleTaken, `Another agent already has the handle @${handle}.`)
       }
       this.saveTerminalHandle(terminal, handle)
@@ -343,34 +346,42 @@ export class AgentMentionDirectory {
         const handle = selectAgentMentionHandle(taken, this.deps.random)
         this.saveTerminalHandle(terminal, handle)
         taken.add(handle)
+      } else if (
+        terminal.owner?.persisted &&
+        this.terminalHandles.has(terminal.owner.key) &&
+        !this.deps.terminalHandleStore?.()?.reservations.has(terminal.owner.key)
+      ) {
+        this.saveTerminalHandle(terminal, held)
       }
     }
     return terminals
   }
 
   private terminalMentionHandle(terminal: AgentMentionTerminalAgent): string | undefined {
-    const { paneKey, terminalHandle } = terminal
-    return paneKey
-      ? (this.deps.terminalHandleStore?.()?.handlesByPane.get(paneKey) ??
-          this.terminalHandles.get(paneKey))
-      : this.terminalHandles.get(terminalHandle)
+    const { owner, terminalHandle } = terminal
+    return (
+      (owner?.persisted
+        ? this.deps.terminalHandleStore?.()?.reservations.get(owner.key)
+        : undefined) ?? this.terminalHandles.get(owner?.key ?? terminalHandle)
+    )
   }
 
+  // Pane-only rows from the earlier writer stay reserved but can never prove an owner.
   private saveTerminalHandle(terminal: AgentMentionTerminalAgent, handle: string): void {
-    const { paneKey, terminalHandle } = terminal
-    const store = paneKey ? this.deps.terminalHandleStore?.() : null
-    if (paneKey && store) {
-      store.save(paneKey, handle)
-      this.terminalHandles.delete(paneKey)
+    const { owner, terminalHandle } = terminal
+    const store = owner?.persisted ? this.deps.terminalHandleStore?.() : null
+    if (owner && store) {
+      store.save(owner.key, handle)
+      this.terminalHandles.delete(owner.key)
     } else {
-      this.terminalHandles.set(paneKey ?? terminalHandle, handle)
+      this.terminalHandles.set(owner?.key ?? terminalHandle, handle)
     }
   }
 
   private *terminalHandleReservations(): Iterable<[string, string]> {
     const store = this.deps.terminalHandleStore?.()
     if (store) {
-      yield* store.handlesByPane
+      yield* store.reservations
     }
     yield* this.terminalHandles
   }
@@ -379,12 +390,12 @@ export class AgentMentionDirectory {
     return this.deps.savedPeerNames?.() ?? NO_PEERS
   }
 
-  private isTaken(store: AgentMentionRecordStore | null, handle: string, except?: string): boolean {
+  private isTaken(store: AgentMentionRecordStore | null, handle: string): boolean {
     if (store && takenAgentMentionHandles(store.listRecords()).has(handle)) {
       return true
     }
-    for (const [key, held] of this.terminalHandleReservations()) {
-      if (held === handle && key !== except) {
+    for (const [, held] of this.terminalHandleReservations()) {
+      if (held === handle) {
         return true
       }
     }

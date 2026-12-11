@@ -1,7 +1,6 @@
 import type { AgentStatus } from '../../../shared/agent-detection'
 import { AGENT_MENTION_ERROR_CODES as CODES } from '../../../shared/agent-mention-types'
 import { TERMINAL_INPUT_TOO_LARGE_ERROR } from '../../../shared/terminal-input'
-import { makePaneKey } from '../../../shared/stable-pane-id'
 import type { RuntimeAgentPromptWriteOptions } from '../runtime-terminal-contracts'
 import { AgentMentionError } from './agent-mention-error'
 import type {
@@ -40,11 +39,11 @@ export type AgentMentionTerminalPingDeps = {
   log?: (message: string, detail: Record<string, unknown>) => void
 }
 
-type HeldPing = {
+type PaneIdentity = Pick<AgentMentionTerminalPane, 'paneKey' | 'owner' | 'ptyId' | 'agent'>
+
+type HeldPing = PaneIdentity & {
   pingId: string
   text: string
-  ptyId: string
-  agent: string
   /** Held attempts refused before any write; `retryAt` backs the next one off. */
   refusals: number
   retryAt: number
@@ -65,6 +64,7 @@ const TYPED_PING_MEMORY = 1_000
 /** A held ping refused this many times before any write is dropped, with a warning. */
 export const AGENT_MENTION_HELD_PING_MAX_ATTEMPTS = 5
 const PERMANENT_REFUSALS = new Set([TERMINAL_INPUT_TOO_LARGE_ERROR])
+const PANE_REPLACED = 'terminal_mention_target_changed'
 const AGENT_NOT_RUNNING = 'agent_not_running'
 
 /** How a ping is typed: the agent-prompt path, so multi-line text arrives as one bracketed paste. */
@@ -92,13 +92,31 @@ export class AgentMentionTerminalPings implements AgentMentionTerminalSource {
   constructor(private readonly deps: AgentMentionTerminalPingDeps) {}
 
   list(): readonly AgentMentionTerminalAgent[] {
-    return this.deps.listPanes().map((pane) => ({
-      terminalHandle: pane.terminalHandle,
-      paneKey: makePaneKey(pane.tabId, pane.leafId),
-      agent: pane.agent,
-      name: pane.name,
-      workspaceId: pane.workspaceId
-    }))
+    return this.currentPanes()
+  }
+
+  private currentPanes(): readonly AgentMentionTerminalPane[] {
+    const panes = this.deps.listPanes()
+    const seen = new Set<string>()
+    const ambiguous = new Set<string>()
+    for (const { paneKey, terminalHandle } of panes) {
+      if (seen.has(terminalHandle)) {
+        ambiguous.add(terminalHandle)
+      }
+      seen.add(terminalHandle)
+      if (paneKey) {
+        if (seen.has(paneKey)) {
+          ambiguous.add(paneKey)
+        }
+        seen.add(paneKey)
+      }
+    }
+    return ambiguous.size === 0
+      ? panes
+      : panes.filter(
+          ({ paneKey, terminalHandle }) =>
+            !ambiguous.has(terminalHandle) && (!paneKey || !ambiguous.has(paneKey))
+        )
   }
 
   async deliver(input: {
@@ -122,12 +140,14 @@ export class AgentMentionTerminalPings implements AgentMentionTerminalSource {
       )
     }
     const state = existing ?? this.stateFor(input.terminalHandle)
-    if (state.held.some((held) => held.ptyId !== pane.ptyId || held.agent !== pane.agent)) {
+    if (state.held.some((held) => !samePaneOwner(held, pane))) {
       this.dropHeld(input.terminalHandle, state, 'agent replaced')
     }
     const ping: HeldPing = {
       pingId: input.pingId,
       text: input.text,
+      paneKey: pane.paneKey,
+      owner: pane.owner,
       ptyId: pane.ptyId,
       agent: pane.agent,
       refusals: 0,
@@ -153,7 +173,7 @@ export class AgentMentionTerminalPings implements AgentMentionTerminalSource {
 
   /** Offers held pings to every terminal that has some; the poll calls it, tests may too. */
   async flushHeld(): Promise<void> {
-    const panes = new Map(this.deps.listPanes().map((pane) => [pane.terminalHandle, pane]))
+    const panes = new Map(this.currentPanes().map((pane) => [pane.terminalHandle, pane]))
     for (const [terminalHandle, state] of this.terminals) {
       if (state.typing) {
         continue
@@ -169,7 +189,7 @@ export class AgentMentionTerminalPings implements AgentMentionTerminalSource {
         continue
       }
       const head = state.held[0]
-      if (!pane || pane.ptyId !== head.ptyId || pane.agent !== head.agent) {
+      if (!pane || !samePaneOwner(head, pane)) {
         this.dropHeld(terminalHandle, state, pane ? 'agent replaced' : 'agent gone')
         continue
       }
@@ -225,6 +245,10 @@ export class AgentMentionTerminalPings implements AgentMentionTerminalSource {
     const options: RuntimeAgentPromptWriteOptions = {
       ...base,
       beforeWrite: async (ptyId) => {
+        const current = this.paneFor(terminalHandle)
+        if (ptyId !== ping.ptyId || !current || !samePaneOwner(ping, current)) {
+          throw new Error(PANE_REPLACED)
+        }
         mayHaveWritten = true
         await base.beforeWrite?.(ptyId)
       }
@@ -266,7 +290,11 @@ export class AgentMentionTerminalPings implements AgentMentionTerminalSource {
   ): void {
     const refusal = errorText(error)
     const refusals = ping.refusals + 1
-    if (PERMANENT_REFUSALS.has(refusal) || refusals >= AGENT_MENTION_HELD_PING_MAX_ATTEMPTS) {
+    if (
+      refusal === PANE_REPLACED ||
+      PERMANENT_REFUSALS.has(refusal) ||
+      refusals >= AGENT_MENTION_HELD_PING_MAX_ATTEMPTS
+    ) {
       this.deps.log?.('[agent-mention] dropped a held ping it could not type', {
         terminalHandle,
         pingId: ping.pingId,
@@ -308,7 +336,7 @@ export class AgentMentionTerminalPings implements AgentMentionTerminalSource {
   }
 
   private paneFor(terminalHandle: string): AgentMentionTerminalPane | null {
-    return this.deps.listPanes().find((pane) => pane.terminalHandle === terminalHandle) ?? null
+    return this.currentPanes().find((pane) => pane.terminalHandle === terminalHandle) ?? null
   }
 
   private stateFor(terminalHandle: string): TerminalState {
@@ -350,6 +378,16 @@ export class AgentMentionTerminalPings implements AgentMentionTerminalSource {
   private now(): number {
     return this.deps.now?.() ?? Date.now()
   }
+}
+
+function samePaneOwner(expected: PaneIdentity, current: AgentMentionTerminalPane): boolean {
+  return (
+    expected.paneKey === current.paneKey &&
+    expected.ptyId === current.ptyId &&
+    expected.agent === current.agent &&
+    expected.owner?.key === current.owner?.key &&
+    (!expected.owner?.persisted || current.owner?.persisted === true)
+  )
 }
 
 function isBusy(pane: AgentMentionTerminalPane): boolean {

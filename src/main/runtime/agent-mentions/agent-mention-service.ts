@@ -181,6 +181,17 @@ export class AgentMentionService {
     const answering = input.replyTo
       ? await this.findAnswered(input.replyTo, { from, fromKey, to, toKey })
       : null
+    for (const party of [from, to]) {
+      if (
+        party.terminalHandle &&
+        this.deps.directory.describeTerminal(party.terminalHandle)?.handle !== party.handle
+      ) {
+        throw new AgentMentionError(
+          CODES.targetUnreachable,
+          `@${party.handle} no longer names that terminal agent. Nothing was sent.`
+        )
+      }
+    }
     const hop = this.guard.hopFor({ origin, from: fromKey, answering })
     const refusal = this.guard.refusal({ origin, from: fromKey, to: toKey, hop })
     if (refusal) {

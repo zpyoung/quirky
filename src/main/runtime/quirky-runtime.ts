@@ -201,6 +201,8 @@ class QuirkyRuntimeService extends QuirkyRuntimeSidebarBase {
         listAgentMentionTerminalPanes({
           leaves: this.leaves.values(),
           handleOf: (leaf) => this.issueHandle(leaf),
+          ptyOf: (ptyId) => this.ptysById.get(ptyId),
+          ownedSessionOf: (worktreeId) => this.getOwnWorkspaceSessionForWorktree(worktreeId),
           agentOf: (leaf, ptyId) => {
             const pty = this.ptysById.get(ptyId)
             const paneKey = makePaneKey(leaf.tabId, leaf.leafId)

@@ -2,8 +2,12 @@ import type { AgentStatus } from '../../../shared/agent-detection'
 import type { AgentStatusState } from '../../../shared/agent-status-types'
 import { isRemoteRuntimePtyId } from '../../../shared/remote-runtime-pty-id'
 import { parseAppSshPtyId } from '../../../shared/ssh-pty-id'
-import { isTerminalLeafId } from '../../../shared/stable-pane-id'
-import type { RuntimeLeafRecord } from '../runtime-terminal-state-records'
+import { isTerminalLeafId, makePaneKey } from '../../../shared/stable-pane-id'
+import type { WorkspaceSessionState } from '../../../shared/workspace-session-state-types'
+import type { TerminalPaneLayoutNode } from '../../../shared/terminal-tab-types'
+import { worktreeIdsEqual } from '../../../shared/worktree/id'
+import type { RuntimeLeafRecord, RuntimePtyWorktreeRecord } from '../runtime-terminal-state-records'
+import { resolveTerminalSessionWorktreeId } from '../runtime-worktree-path-identity'
 import type { AgentMentionTerminalPane } from './agent-mention-terminal-pings'
 
 export type AgentMentionPaneLeaf = Pick<
@@ -27,6 +31,15 @@ export type AgentMentionPaneLeaf = Pick<
 export function listAgentMentionTerminalPanes<TLeaf extends AgentMentionPaneLeaf>(ports: {
   leaves: Iterable<TLeaf>
   handleOf: (leaf: TLeaf) => string
+  ptyOf: (
+    ptyId: string
+  ) =>
+    | Pick<
+        RuntimePtyWorktreeRecord,
+        'incarnationId' | 'worktreeId' | 'worktreeInferredFromCwd' | 'connected'
+      >
+    | undefined
+  ownedSessionOf: (worktreeId: string) => WorkspaceSessionState | null
   agentOf: (leaf: TLeaf, ptyId: string) => string | null | undefined
   /**
    * Whether evidence other than the title shows the agent running now (launch authority, a
@@ -52,6 +65,8 @@ export function listAgentMentionTerminalPanes<TLeaf extends AgentMentionPaneLeaf
       !leaf.connected ||
       !leaf.writable ||
       !isTerminalLeafId(leaf.leafId) ||
+      !leaf.tabId ||
+      leaf.tabId.includes(':') ||
       isRemoteRuntimePtyId(ptyId) ||
       parseAppSshPtyId(ptyId) !== null
     ) {
@@ -69,8 +84,42 @@ export function listAgentMentionTerminalPanes<TLeaf extends AgentMentionPaneLeaf
     if (titleStatus === null && reported === null) {
       continue
     }
+    const paneKey = makePaneKey(leaf.tabId, leaf.leafId)
+    const pty = ports.ptyOf(ptyId)
+    if (pty && (!pty.connected || !worktreeIdsEqual(pty.worktreeId, leaf.worktreeId))) {
+      continue
+    }
+    const session =
+      pty?.incarnationId && !pty.worktreeInferredFromCwd
+        ? ports.ownedSessionOf(leaf.worktreeId)
+        : null
+    const savedWorkspaceId = session
+      ? resolveTerminalSessionWorktreeId(session, leaf.worktreeId)
+      : null
+    const layout = session?.terminalLayoutsByTabId[leaf.tabId]
+    const savedTabs =
+      savedWorkspaceId === null ? undefined : session?.tabsByWorktree[savedWorkspaceId]
+    const tabIndex = savedTabs?.findIndex((tab) => tab.id === leaf.tabId) ?? -1
+    const durable =
+      pty?.incarnationId &&
+      savedTabs &&
+      tabIndex >= 0 &&
+      tabIndex === savedTabs.findLastIndex((tab) => tab.id === leaf.tabId) &&
+      worktreeIdsEqual(savedTabs[tabIndex].worktreeId, leaf.worktreeId) &&
+      layout?.ptyIdsByLeafId?.[leaf.leafId] === ptyId &&
+      countMatchingLeaves(layout.root, leaf.leafId) === 1 &&
+      session?.terminalPtyIncarnationsByPaneKey?.[paneKey] === pty.incarnationId
     panes.push({
       terminalHandle: ports.handleOf(leaf),
+      paneKey,
+      ...(pty?.incarnationId
+        ? {
+            owner: {
+              key: `v1:${JSON.stringify([leaf.worktreeId, paneKey, ptyId, pty.incarnationId, agent])}`,
+              persisted: Boolean(durable)
+            }
+          }
+        : {}),
       tabId: leaf.tabId,
       leafId: leaf.leafId,
       ptyId,
@@ -82,6 +131,15 @@ export function listAgentMentionTerminalPanes<TLeaf extends AgentMentionPaneLeaf
     })
   }
   return panes
+}
+
+function countMatchingLeaves(node: TerminalPaneLayoutNode | null, leafId: string): number {
+  if (!node) {
+    return 0
+  }
+  return node.type === 'leaf'
+    ? Number(node.leafId === leafId)
+    : countMatchingLeaves(node.first, leafId) + countMatchingLeaves(node.second, leafId)
 }
 
 /** A hook-reported state as the title-status vocabulary the delivery gate speaks. */
