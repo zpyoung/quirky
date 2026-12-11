@@ -107,7 +107,7 @@ describe('how the structured lane draws its rows, as desktop does', () => {
     }
   }
 
-  it('folds an earlier turn to its answer behind a stub until the reader opens it, and never the latest', () => {
+  it('never folds a settled turn: every prose and work row of an earlier turn draws', () => {
     const messages = [
       userMessage('u1'),
       toolRow('a1'),
@@ -116,7 +116,7 @@ describe('how the structured lane draws its rows, as desktop does', () => {
       toolRow('a3'),
       answer('a4')
     ]
-    const { disclosure, read } = settledRows(
+    const { read } = settledRows(
       messages,
       new Map([
         ['u1', { startedAt: 0, workedSeconds: 3 }],
@@ -124,29 +124,65 @@ describe('how the structured lane draws its rows, as desktop does', () => {
       ])
     )
     const settled = read()
-    expect(settled.map((row) => row.foldedAway === true)).toEqual([
+    expect(settled.map((row) => row.joinsWorkRun === true)).toEqual(messages.map(() => false))
+    expect(settled[1]?.workRun?.map((member: NativeChatMessage) => member.id)).toEqual(['a1'])
+  })
+
+  it('heads a run with the row whose words precede its calls, and lets a lone thought stand', () => {
+    const lead: NativeChatMessage = {
+      id: 'a1',
+      role: 'assistant',
+      blocks: [
+        { type: 'text', text: 'Reading the parser.' },
+        { type: 'tool-call', name: 'Bash', input: { command: 'ls' }, state: 'completed' }
+      ],
+      timestamp: null,
+      source: 'transcript'
+    }
+    const messages = [userMessage('u1'), thought('r1'), lead, toolRow('a2'), answer('a3')]
+    const { resolved } = rows(messages, false)
+    expect(resolved[1]?.workRun).toBeUndefined()
+    expect(resolved[2]?.workRun?.map((member: NativeChatMessage) => member.id)).toEqual([
+      'a1',
+      'a2'
+    ])
+    expect(resolved.map((row) => row.joinsWorkRun === true)).toEqual([
+      false,
+      false,
       false,
       true,
-      false,
-      false,
-      false,
       false
     ])
-    expect(settled.map((row) => row.place)).toEqual([
-      undefined,
-      'rail',
-      'answer',
-      undefined,
-      'rail',
-      'answer'
-    ])
-    expect(settled[1]).toMatchObject({ turnKey: 'u1', turnStubLabel: '1 tool run' })
-    expect(settled.filter((row) => row.turnKey !== undefined)).toHaveLength(1)
+  })
 
-    act(() => disclosure.onToggleTurn('u1'))
-    const opened = read()
-    expect(opened.some((row) => row.foldedAway)).toBe(false)
-    expect(opened[1]).toMatchObject({ turnKey: 'u1', turnExpanded: true })
+  it('stamps the first turn and a 40-minute pause, never a 9-minute one (SC-3)', () => {
+    const at = (minute: number) => Date.UTC(2026, 11, 1, 15, minute)
+    const messages = [
+      userMessage('u1'),
+      answer('a1'),
+      userMessage('u2'),
+      answer('a2'),
+      userMessage('u3'),
+      answer('a3')
+    ]
+    const { read } = settledRows(
+      messages,
+      new Map([
+        ['u1', { startedAt: at(31), workedSeconds: 3 }],
+        ['u2', { startedAt: at(40), workedSeconds: 3 }],
+        ['u3', { startedAt: at(80), workedSeconds: 3 }]
+      ])
+    )
+    const resolved = read()
+    expect(resolved.map((row) => row.stampAt)).toEqual([
+      at(31),
+      undefined,
+      undefined,
+      undefined,
+      at(80),
+      undefined
+    ])
+    expect(resolved[0]?.stampShowsDate).toBe(true)
   })
 
   it('closes each turn with a footer on its last drawn row, copying the answer', () => {
@@ -164,7 +200,7 @@ describe('how the structured lane draws its rows, as desktop does', () => {
     ['has no reply', [toolRow('a1')], undefined, 'no-reply'],
     ['was stopped', [toolRow('a1'), answer('a2')], 'cancellation', 'stopped'],
     ['failed', [toolRow('a1'), answer('a2')], 'failure', 'failed']
-  ] as const)('never folds a turn that %s', (_name, work, verdict, ending) => {
+  ] as const)('ends a turn that %s on its last row', (_name, work, verdict, ending) => {
     const messages = [userMessage('u1'), ...work, userMessage('u2'), answer('a9')]
     const { read } = settledRows(
       messages,
@@ -174,7 +210,6 @@ describe('how the structured lane draws its rows, as desktop does', () => {
       ])
     )
     const resolved = read()
-    expect(resolved.some((row) => row.foldedAway || row.turnKey !== undefined)).toBe(false)
     expect(resolved[work.length]?.turnEnding).toBe(ending)
   })
 

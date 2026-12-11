@@ -83,7 +83,6 @@ export function useMobileNativeChatRowRenderer({
           fontScale={fontScale}
           onOpenFile={onOpenFile}
           structuredActivityUi={structuredActivityUi}
-          onToggleTurn={turns.onToggleTurn}
           unsentNotice={item.unsent ? unsentNotices.get(item.id) : undefined}
           receipt={receipts?.get(item.id)}
           awaiting={isActionableStructuredAgentSessionPrompt(item.id, actionablePromptIds)}

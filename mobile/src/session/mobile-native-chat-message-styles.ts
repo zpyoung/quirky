@@ -20,17 +20,6 @@ export const styles = themedStyleSheet(() => ({
   rowUser: {
     alignItems: 'flex-end'
   },
-  // The rail frame carries its own vertical padding, so adjacent rail rows read as one border.
-  railRow: {
-    paddingHorizontal: spacing.lg
-  },
-  rail: {
-    marginLeft: spacing.xs,
-    paddingLeft: spacing.md,
-    paddingVertical: spacing.sm,
-    borderLeftWidth: 2,
-    borderLeftColor: colors.borderSubtle
-  },
   content: {
     maxWidth: '100%',
     gap: spacing.sm
@@ -43,6 +32,20 @@ export const styles = themedStyleSheet(() => ({
     borderRadius: radii.card,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm
+  },
+  // Each prose block of the agent's reply: content-sized up to the column, on a neutral lift.
+  agentBubble: {
+    alignSelf: 'flex-start',
+    maxWidth: '100%',
+    backgroundColor: colors.chatAgentSurface,
+    borderRadius: radii.card,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm
+  },
+  // Restarts, switches and compactions sit centered between the messages.
+  notice: {
+    alignSelf: 'center',
+    alignItems: 'center'
   },
   hostNotice: {
     color: colors.textMuted

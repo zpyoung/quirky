@@ -1,6 +1,7 @@
-// Desktop parity: `native-chat-transcript-slots` and `native-chat-transcript-work-runs`. How each
-// turn's rows split into rail, cards and answer, which the fold hides, and which unbroken
-// stretches draw as one work run.
+// How the structured lane's rows draw, from the planner desktop shares: which stretches of calls
+// and thoughts draw as one work run, where a time stamp sits, and how each turn's footer reads.
+// Each row is split into its ordered parts (prose blocks, then calls) before planning, and the
+// plan maps back onto the rows the list draws.
 
 import { useMemo } from 'react'
 import type { NativeChatResolvedPrompt } from '../../../src/shared/native-chat-resolution-receipt'
@@ -11,25 +12,27 @@ import {
   type NativeChatTurnFoldRow
 } from '../../../src/shared/native-chat-turn-fold'
 import {
-  nativeChatTurnFolded,
   nativeChatTurnLayout,
   nativeChatTurnLifecycle,
-  nativeChatTurnStubLabel,
   type NativeChatTurnEnding,
-  type NativeChatTurnPlace,
   type NativeChatTurnRowKind
 } from '../../../src/shared/native-chat-turn-layout'
 import {
   nativeChatRowRendersProse,
   nativeChatRowSpeaksOrActs
 } from '../../../src/shared/native-chat-trailing-run'
+import {
+  NATIVE_CHAT_OWNER_PRODUCER,
+  NATIVE_CHAT_ROOT_PRODUCER,
+  nativeChatLegacyTranscriptKey,
+  planNativeChatTranscript,
+  type NativeChatTranscriptEntry
+} from '../../../src/shared/native-chat-transcript-plan'
+import type { NativeChatTimeStamp } from '../../../src/shared/native-chat-transcript-stamps'
 import { nativeChatMessagePlainText } from './mobile-native-chat-message-plain-text'
 import type { NativeChatTurnStatus } from './use-mobile-native-chat-turn-status'
-import type { NativeChatMessage } from '../../../src/shared/native-chat-types'
-import {
-  nativeChatWorkRunMember,
-  nativeChatWorkRunSpans
-} from '../../../src/shared/native-chat-work-run'
+import { isToolCallBlock, type NativeChatMessage } from '../../../src/shared/native-chat-types'
+import { nativeChatWorkRunMember } from '../../../src/shared/native-chat-work-run'
 
 type TranscriptRows = {
   rows: readonly NativeChatMessage[]
@@ -44,44 +47,133 @@ export type MobileNativeChatWorkRuns = {
   joined: ReadonlySet<number>
 }
 
-/** Thoughts sit inside a run rather than splitting it. A row that draws nothing (a blank
- *  thought, or the one the live line discloses) neither joins nor ends one. */
-function mobileNativeChatWorkRuns({
+/** What the shared plan decides for the phone's rows. */
+export type MobileNativeChatTranscriptPlan = {
+  workRuns: MobileNativeChatWorkRuns
+  /** The time stamp drawn above a row, by row index. */
+  stamps: ReadonlyMap<number, NativeChatTimeStamp>
+}
+
+/** A row as the planner reads it: its prose blocks as bubbles, then its calls as steps. A row
+ *  whose calls keep their own row (an ask, a roster, a receipt) is one card after its prose. */
+function rowEntries(
+  message: NativeChatMessage,
+  turnKey: string,
+  hasReceipt: boolean,
+  liveReasoningId: string | undefined
+): NativeChatTranscriptEntry[] {
+  const at = (part: string | number | undefined, kind: NativeChatTranscriptEntry['kind']) => ({
+    key: nativeChatLegacyTranscriptKey(message.id, part),
+    turnKey,
+    producerKey: message.role === 'user' ? NATIVE_CHAT_OWNER_PRODUCER : NATIVE_CHAT_ROOT_PRODUCER,
+    kind,
+    ...(message.timestamp === null ? {} : { observedAt: message.timestamp })
+  })
+  if (hasReceipt) {
+    return [at(undefined, 'card')]
+  }
+  if (message.role === 'user') {
+    return [at(undefined, 'prose')]
+  }
+  if (message.role === 'system') {
+    return [at(undefined, 'card')]
+  }
+  const content = deriveNativeChatRowContent(message.blocks)
+  if (message.role === 'reasoning') {
+    // the live line owns the open thought, so it neither joins nor ends a run here
+    const draws = message.id !== liveReasoningId && content.markdown.trim().length > 0
+    return [at(undefined, draws ? 'thought' : 'invisible')]
+  }
+  const prose: NativeChatTranscriptEntry[] = message.blocks.flatMap((block, index) =>
+    block.type === 'text' && block.text.trim() !== '' ? [at(`text:${index}`, 'prose')] : []
+  )
+  if (prose.length === 0 && content.hasImages) {
+    prose.push(at('images', 'prose'))
+  }
+  if (content.tools.length === 0 && content.subagentGroups.length === 0) {
+    return prose.length > 0 ? prose : [at(undefined, 'invisible')]
+  }
+  const member = nativeChatWorkRunMember(message, false, false)
+  if (member === null) {
+    return [...prose, at('card', 'card')]
+  }
+  const steps = message.blocks.flatMap((block, index) =>
+    isToolCallBlock(block) ? [at(block.callId ?? `tool:${index}`, 'tool')] : []
+  )
+  return [...prose, ...steps]
+}
+
+/** The shared plan over the phone's rows, mapped back to row indexes: a run draws at the row of
+ *  its first step, and a run of thoughts alone leaves each thought on its own row. */
+function mobileNativeChatTranscriptPlan({
   rows,
   turnKeys,
   receipts,
+  completedByTurn,
   liveReasoningId
-}: TranscriptRows & { liveReasoningId: string | undefined }): MobileNativeChatWorkRuns {
-  const spans = nativeChatWorkRunSpans(
-    rows.map((message, index) => ({
-      // At the top level the live line owns the open thought.
-      member: nativeChatWorkRunMember(message, receipts?.has(message.id) === true, false),
-      draws:
-        message.role !== 'reasoning' ||
-        (message.id !== liveReasoningId &&
-          deriveNativeChatRowContent(message.blocks).markdown.trim().length > 0),
-      scope: turnKeys[index]
-    }))
-  )
+}: TranscriptRows & {
+  completedByTurn: Readonly<Record<string, NativeChatTurnStatus>>
+  liveReasoningId: string | undefined
+}): MobileNativeChatTranscriptPlan {
+  const rowOf = new Map<string, number>()
+  const entries: NativeChatTranscriptEntry[] = []
+  const turnStarts = new Map<string, number | null>()
+  for (const [index, message] of rows.entries()) {
+    const turnKey = turnKeys[index] ?? ''
+    if (!turnStarts.has(turnKey) || turnStarts.get(turnKey) === null) {
+      turnStarts.set(turnKey, completedByTurn[turnKey]?.startedAt ?? message.timestamp)
+    }
+    for (const entry of rowEntries(
+      message,
+      turnKey,
+      receipts?.has(message.id) === true,
+      liveReasoningId
+    )) {
+      rowOf.set(entry.key, index)
+      entries.push(entry)
+    }
+  }
+  const planned = planNativeChatTranscript(entries, {
+    turnStarts: [...turnStarts].map(([turnKey, at]) => ({ turnKey, at }))
+  })
   const heads = new Map<number, readonly NativeChatMessage[]>()
   const joined = new Set<number>()
-  for (const [head, ...rest] of spans) {
+  const stamps = new Map<number, NativeChatTimeStamp>()
+  const kinds = new Map(entries.map((entry) => [entry.key, entry.kind]))
+  let pendingStamp: NativeChatTimeStamp | null = null
+  for (const row of planned) {
+    if (row.kind === 'stamp') {
+      pendingStamp = { at: row.at, showDate: row.showDate }
+      continue
+    }
+    const first = rowOf.get(row.kind === 'run' ? row.key : row.sourceKey)
+    if (pendingStamp && first !== undefined) {
+      stamps.set(first, pendingStamp)
+    }
+    pendingStamp = null
+    if (row.kind !== 'run' || !row.stepKeys.some((key) => kinds.get(key) === 'tool')) {
+      continue
+    }
+    const members = [...new Set(row.stepKeys.flatMap((key) => rowOf.get(key) ?? []))]
+    const [head, ...rest] = members
     if (head === undefined) {
       continue
     }
-    heads.set(
-      head,
-      [head, ...rest].flatMap((index) => rows[index] ?? [])
-    )
+    const prior = heads.get(head) ?? []
+    const added = (prior.length > 0 ? rest : members).flatMap((index) => rows[index] ?? [])
+    heads.set(head, [...prior, ...added])
     for (const index of rest) {
       joined.add(index)
     }
   }
-  return { heads, joined }
+  return { workRuns: { heads, joined }, stamps }
 }
 
 const NO_RECEIPTS: ReadonlyMap<string, NativeChatResolvedPrompt> = new Map()
-const NO_WORK_RUNS: MobileNativeChatWorkRuns = { heads: new Map(), joined: new Set() }
+const NO_PLAN: MobileNativeChatTranscriptPlan = {
+  workRuns: { heads: new Map(), joined: new Set() },
+  stamps: new Map()
+}
 
 /** What a turn's footer needs beyond the turn's timing: how it ended, and the answer to copy. */
 export type MobileNativeChatTurnFooter = {
@@ -91,12 +183,6 @@ export type MobileNativeChatTurnFooter = {
 }
 
 export type MobileNativeChatTurnPlans = {
-  /** Where each drawn row of a turn sits, by row index. */
-  places: ReadonlyMap<number, NativeChatTurnPlace>
-  /** Rail rows the fold hides, including the later members of a hidden work run. */
-  foldedRows: ReadonlySet<number>
-  /** The first rail row of a foldable earlier turn: it draws that turn's stub. */
-  stubs: ReadonlyMap<number, { turnKey: string; label: string }>
   /** Each settled turn's footer, under the turn's last drawn row. */
   footers: ReadonlyMap<number, MobileNativeChatTurnFooter>
   /** The running turn's footer, which draws after the live line rather than on a row. */
@@ -104,9 +190,6 @@ export type MobileNativeChatTurnPlans = {
 }
 
 const NO_TURN_PLANS: MobileNativeChatTurnPlans = {
-  places: new Map(),
-  foldedRows: new Set(),
-  stubs: new Map(),
   footers: new Map(),
   liveFooter: null
 }
@@ -118,16 +201,8 @@ const COPY_ENDINGS: ReadonlySet<NativeChatTurnEnding> = new Set([
 ])
 
 type TurnEntry = {
-  rowIndex: number
   kind: NativeChatTurnRowKind
-  durationMs?: number
   answerText?: string
-}
-
-function thoughtDurationMs(message: NativeChatMessage): number | undefined {
-  return message.completedAt !== undefined && message.timestamp !== null
-    ? Math.max(0, message.completedAt - message.timestamp)
-    : undefined
 }
 
 /** How the shared layout reads one drawn row that is not part of a work run. */
@@ -161,6 +236,7 @@ function mobileNativeChatRowKind(
   return tools.length > 0 ? 'work' : 'prose'
 }
 
+/** Each turn's ending and the answer its footer copies, on the turn's last drawn row. */
 function mobileNativeChatTurnPlans({
   rows,
   turnKeys,
@@ -169,7 +245,6 @@ function mobileNativeChatTurnPlans({
   runningTurnKey,
   isWorking,
   promptPending,
-  expandedTurnKeys,
   liveReasoningId,
   workRuns,
   openMarkers
@@ -179,45 +254,24 @@ function mobileNativeChatTurnPlans({
   runningTurnKey: string | undefined
   isWorking: boolean
   promptPending: boolean
-  expandedTurnKeys: ReadonlySet<string>
   liveReasoningId: string | undefined
   workRuns: MobileNativeChatWorkRuns
 }): MobileNativeChatTurnPlans {
-  const turns = new Map<
-    string,
-    { entries: TurnEntry[]; lastRow: number; joinedRuns: { row: number; head: number }[] }
-  >()
-  let runHead = -1
+  const turns = new Map<string, { entries: TurnEntry[]; lastRow: number }>()
   for (const [index, message] of rows.entries()) {
     const turnKey = turnKeys[index]
     if (turnKey === undefined) {
       continue
     }
     const hasReceipt = receipts?.has(message.id) === true
-    const turn = turns.get(turnKey) ?? { entries: [], lastRow: index, joinedRuns: [] }
+    const turn = turns.get(turnKey) ?? { entries: [], lastRow: index }
     turns.set(turnKey, turn)
-    if (message.role === 'user') {
+    if (message.role === 'user' || workRuns.joined.has(index)) {
       turn.lastRow = index
       continue
     }
-    if (workRuns.joined.has(index)) {
-      turn.lastRow = index
-      turn.joinedRuns.push({ row: index, head: runHead })
-      continue
-    }
-    const run = workRuns.heads.get(index)
-    if (run) {
-      runHead = index
-      for (const member of run) {
-        if (member.role === 'reasoning') {
-          turn.entries.push({
-            rowIndex: index,
-            kind: 'reasoning',
-            durationMs: thoughtDurationMs(member)
-          })
-        }
-      }
-      turn.entries.push({ rowIndex: index, kind: 'work' })
+    if (workRuns.heads.has(index)) {
+      turn.entries.push({ kind: 'work' })
       turn.lastRow = index
       continue
     }
@@ -233,21 +287,15 @@ function mobileNativeChatTurnPlans({
     turn.lastRow = index
     const kind = mobileNativeChatRowKind(message, foldRow, hasReceipt, openMarkers)
     turn.entries.push({
-      rowIndex: index,
       kind,
-      ...(kind === 'reasoning' ? { durationMs: thoughtDurationMs(message) } : {}),
       ...(kind === 'prose' ? { answerText: nativeChatMessagePlainText(message) } : {})
     })
   }
 
   const latestTurnKey = turnKeys.findLast((turnKey) => turnKey !== undefined)
-  const places = new Map<number, NativeChatTurnPlace>()
-  const foldedRows = new Set<number>()
-  const stubs = new Map<number, { turnKey: string; label: string }>()
   const footers = new Map<number, MobileNativeChatTurnFooter>()
   let liveFooter: MobileNativeChatTurnPlans['liveFooter'] = null
-  for (const [turnKey, { entries, lastRow, joinedRuns }] of turns) {
-    const isLatest = turnKey === latestTurnKey
+  for (const [turnKey, { entries, lastRow }] of turns) {
     const status = completedByTurn[turnKey]
     // The projection omits an open approval from the rows, so the pending prompt joins the running
     // turn's layout as a row of its own; it sits past `entries`, which every loop below indexes.
@@ -264,38 +312,10 @@ function mobileNativeChatTurnPlans({
             : status
               ? { state: 'settled', verdict: status.verdict ?? null }
               : null,
-        isLatest,
+        isLatest: turnKey === latestTurnKey,
         sessionWorking: isWorking
       })
     })
-    const folded = nativeChatTurnFolded({
-      layout,
-      isLatest,
-      expanded: expandedTurnKeys.has(turnKey)
-    })
-    let firstRailRow: number | undefined
-    for (const [index, entry] of entries.entries()) {
-      const place = layout.places[index]
-      if (place === undefined) {
-        continue
-      }
-      // A run's entries share its first row, whose place is the run's.
-      places.set(entry.rowIndex, place)
-      if (place === 'rail') {
-        firstRailRow ??= entry.rowIndex
-        if (folded) {
-          foldedRows.add(entry.rowIndex)
-        }
-      }
-    }
-    for (const { row, head } of joinedRuns) {
-      if (foldedRows.has(head)) {
-        foldedRows.add(row)
-      }
-    }
-    if (layout.foldable && !isLatest && firstRailRow !== undefined) {
-      stubs.set(firstRailRow, { turnKey, label: nativeChatTurnStubLabel(layout.stub) })
-    }
     const answerText = entries
       .flatMap((entry, index) =>
         layout.places[index] === 'answer' && entry.answerText ? [entry.answerText] : []
@@ -312,11 +332,11 @@ function mobileNativeChatTurnPlans({
       footers.set(lastRow, footer)
     }
   }
-  return { places, foldedRows, stubs, footers, liveFooter }
+  return { footers, liveFooter }
 }
 
-/** How the structured lane's rows draw: each turn's rail, cards, answer and fold, the live
- *  frontier, and the work runs. The bridge lane has no turns, so none of it applies there. */
+/** How the structured lane's rows draw: the shared plan's work runs and time stamps, each turn's
+ *  footer, and the live frontier. The bridge lane has no turns, so none of it applies there. */
 export function useMobileNativeChatTranscriptRows({
   enabled,
   rows,
@@ -326,7 +346,6 @@ export function useMobileNativeChatTranscriptRows({
   runningTurnKey,
   isWorking,
   promptPending,
-  expandedTurnKeys,
   liveReasoningId,
   openMarkers
 }: TranscriptRows & {
@@ -339,12 +358,12 @@ export function useMobileNativeChatTranscriptRows({
   isWorking: boolean
   /** An approval, question or ask is open and waiting on the reader. */
   promptPending: boolean
-  expandedTurnKeys: ReadonlySet<string>
   liveReasoningId: string | undefined
 }): {
   turnPlans: MobileNativeChatTurnPlans
   trailingRunIndex: number
   workRuns: MobileNativeChatWorkRuns
+  stamps: ReadonlyMap<number, NativeChatTimeStamp>
 } {
   // Liveness is the turn's, not any one call's: the run at the frontier stays live
   // between its calls, and a run the agent has moved past is settled.
@@ -357,12 +376,18 @@ export function useMobileNativeChatTranscriptRows({
         : -1,
     [enabled, receipts, rows]
   )
-  const workRuns = useMemo(
+  const { workRuns, stamps } = useMemo(
     () =>
       enabled
-        ? mobileNativeChatWorkRuns({ rows, turnKeys, receipts, liveReasoningId })
-        : NO_WORK_RUNS,
-    [enabled, liveReasoningId, receipts, rows, turnKeys]
+        ? mobileNativeChatTranscriptPlan({
+            rows,
+            turnKeys,
+            receipts,
+            completedByTurn,
+            liveReasoningId
+          })
+        : NO_PLAN,
+    [completedByTurn, enabled, liveReasoningId, receipts, rows, turnKeys]
   )
   const turnPlans = useMemo(
     () =>
@@ -375,7 +400,6 @@ export function useMobileNativeChatTranscriptRows({
             runningTurnKey,
             isWorking,
             promptPending,
-            expandedTurnKeys,
             liveReasoningId,
             workRuns,
             openMarkers
@@ -384,7 +408,6 @@ export function useMobileNativeChatTranscriptRows({
     [
       completedByTurn,
       enabled,
-      expandedTurnKeys,
       isWorking,
       liveReasoningId,
       openMarkers,
@@ -396,5 +419,5 @@ export function useMobileNativeChatTranscriptRows({
       workRuns
     ]
   )
-  return { turnPlans, trailingRunIndex, workRuns }
+  return { turnPlans, trailingRunIndex, workRuns, stamps }
 }

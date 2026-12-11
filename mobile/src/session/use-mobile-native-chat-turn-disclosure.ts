@@ -18,10 +18,7 @@ import { useMobileNativeChatTranscriptRows } from './use-mobile-native-chat-tran
 import { openMarkerRowIds } from './mobile-native-chat-consult-items'
 import type { MobileNativeChatRunPresentation } from './mobile-native-chat-run-descriptors'
 import { nativeChatRowsInDrawOrder } from '../../../src/shared/native-chat-turn-grouping'
-import type {
-  NativeChatTurnEnding,
-  NativeChatTurnPlace
-} from '../../../src/shared/native-chat-turn-layout'
+import type { NativeChatTurnEnding } from '../../../src/shared/native-chat-turn-layout'
 import {
   useMobileNativeChatTurnStatus,
   type NativeChatTurnStatus
@@ -29,7 +26,7 @@ import {
 
 const EMPTY_TURN_IDS: ReadonlySet<string> = new Set()
 const NO_TURN_KEYS: readonly undefined[] = []
-const MAX_EXPANDED_TURNS = 128
+const MAX_OPEN_KEYS = 128
 
 export type MobileNativeChatTurnRow = {
   /** The turn's recorded timing, on the row its footer draws under. */
@@ -38,14 +35,10 @@ export type MobileNativeChatTurnRow = {
   turnEnding?: NativeChatTurnEnding
   /** The answer a footer's Copy puts on the clipboard, when the ending offers one. */
   turnCopyText?: string
-  /** Whether the reader has opened the turn's folded rail. */
-  turnExpanded: boolean
-  /** Set only on the row that draws the turn's stub, which toggles the rail. */
-  turnKey?: string
-  /** The stub's summary of what the rail holds, on the same row as `turnKey`. */
-  turnStubLabel?: string
-  /** Where the row sits in its turn; absent outside a turn. */
-  place?: NativeChatTurnPlace
+  /** Set on the row a time stamp draws above: when its turn started. */
+  stampAt?: number
+  /** Whether that stamp names the day as well as the time. */
+  stampShowsDate?: boolean
   activeTurnIsWorking: boolean
   /** The live frontier: the last row where the agent spoke or acted. Only its run is live. */
   trailingRun: boolean
@@ -54,8 +47,6 @@ export type MobileNativeChatTurnRow = {
   workRun?: readonly NativeChatMessage[]
   /** A later member of a work run, which its first row draws. */
   joinsWorkRun?: boolean
-  /** Rail row of an earlier turn folded behind its stub. */
-  foldedAway?: boolean
   /** The reasoning disclosures the reader opened, for the thoughts drawn inside a work run. */
   openReasoning?: ReadonlySet<string>
   /** The newest assistant row of a live turn with no prompt open: its last text may still grow. */
@@ -88,7 +79,7 @@ function useScopedOpenKeys(scopeKey: string): [ReadonlySet<string>, (key: string
       setState((current) => {
         const next = new Set(current.scopeKey === scopeKey ? current.keys : [])
         if (!next.delete(key)) {
-          if (next.size >= MAX_EXPANDED_TURNS) {
+          if (next.size >= MAX_OPEN_KEYS) {
             const oldest = next.values().next().value
             if (oldest) {
               next.delete(oldest)
@@ -149,7 +140,6 @@ export function useMobileNativeChatTurnDisclosure({
   presentation: MobileNativeChatRunPresentation
   /** The live turn's provider activity copy, for the footer row. */
   activeActivityText: string | null
-  onToggleTurn: (turnKey: string) => void
   resolveRow: (index: number, message: NativeChatMessage) => MobileNativeChatTurnRow
   /** The list's rows, in the order they draw, less those waiting behind the live turn. */
   listMessages: readonly NativeChatMessage[]
@@ -209,7 +199,6 @@ export function useMobileNativeChatTurnDisclosure({
     thinking,
     scopeKey
   })
-  const [expandedTurnIds, toggleExpandedTurn] = useScopedOpenKeys(scopeKey)
   const [expandedReasoning, toggleReasoning] = useScopedOpenKeys(scopeKey)
   const [openSubagentGroups, toggleSubagentGroup] = useScopedOpenKeys(scopeKey)
   const [openUserMessages, toggleUserMessage] = useScopedOpenKeys(scopeKey)
@@ -246,7 +235,7 @@ export function useMobileNativeChatTurnDisclosure({
   )
   const runningTurnKey = enabled && active?.workedSeconds === null ? activeTurnKey : undefined
   const openMarkers = useMemo(() => openMarkerRowIds(turnJournal?.items), [turnJournal?.items])
-  const { turnPlans, trailingRunIndex, workRuns } = useMobileNativeChatTranscriptRows({
+  const { turnPlans, trailingRunIndex, workRuns, stamps } = useMobileNativeChatTranscriptRows({
     enabled,
     rows,
     turnKeys,
@@ -255,7 +244,6 @@ export function useMobileNativeChatTurnDisclosure({
     runningTurnKey,
     isWorking,
     promptPending,
-    expandedTurnKeys: expandedTurnIds,
     liveReasoningId,
     openMarkers
   })
@@ -283,21 +271,14 @@ export function useMobileNativeChatTurnDisclosure({
       const index = waiting.indexById?.get(message.id) ?? listIndex
       const turnKey = turnKeys[index]
       const footer = enabled ? turnPlans.footers.get(index) : undefined
-      const stub = enabled ? turnPlans.stubs.get(index) : undefined
-      const place = enabled && turnKey !== undefined ? turnPlans.places.get(index) : undefined
+      const stamp = enabled ? stamps.get(index) : undefined
       return {
         // The footer's timing rides the turn's last drawn row, which settles in place.
         turnStatus: footer && turnKey !== undefined ? (completedByTurn[turnKey] ?? null) : null,
         ...(footer ? { turnEnding: footer.ending } : {}),
         ...(footer?.copyText ? { turnCopyText: footer.copyText } : {}),
-        turnExpanded: turnKey ? expandedTurnIds.has(turnKey) : false,
-        // Why: the key travels and the row calls one stable handler with it. A
-        // closure per row would be a new identity every render of a streaming
-        // transcript, defeating the row's memo; caching one per turn would mean
-        // writing a ref during render, which react-freeze can discard.
-        ...(stub ? { turnKey: stub.turnKey, turnStubLabel: stub.label } : {}),
-        ...(place ? { place } : {}),
-        ...(turnPlans.foldedRows.has(index) ? { foldedAway: true } : {}),
+        // primitives, so the page's measured heights compare row states by value
+        ...(stamp ? { stampAt: stamp.at, stampShowsDate: stamp.showDate } : {}),
         // With no user boundary at all, the session's working state stays authoritative. The bridge
         // lane has no turns: only its synthetic streaming row is known to be in the live one.
         activeTurnIsWorking: enabled
@@ -329,7 +310,7 @@ export function useMobileNativeChatTurnDisclosure({
       waiting,
       enabled,
       completedByTurn,
-      expandedTurnIds,
+      stamps,
       inLiveWorkingTurn,
       trailingRunIndex,
       workRuns,
@@ -352,8 +333,6 @@ export function useMobileNativeChatTurnDisclosure({
     active,
     presentation,
     activeActivityText,
-    /** Stable for a given chat scope, so it never disturbs a row's memo. */
-    onToggleTurn: toggleExpandedTurn,
     resolveRow,
     listMessages: waiting.listMessages,
     waitingRows: waiting.waitingRows,

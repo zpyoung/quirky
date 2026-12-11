@@ -19,9 +19,11 @@ const darkColors = {
   // A picked skill inside the composer's text.
   skillToken: '#5fd0d6',
   skillTokenSurface: 'rgba(95, 208, 214, 0.2)',
-  // Your own message: desktop's --chat-user-surface over --background, hairline border, strong text.
-  chatUserSurface: '#252b33',
+  // Your own message: desktop's teal --chat-user-surface over --background, hairline border, strong text.
+  chatUserSurface: '#284348',
   chatUserBorder: 'rgba(236, 238, 242, 0.08)',
+  // The agent's prose bubble: desktop's neutral --chat-agent-surface.
+  chatAgentSurface: '#25262a',
   chatForegroundStrong: '#eceef2',
 
   textPrimary: '#eceef2',
@@ -87,8 +89,9 @@ const lightColors: MobilePalette = {
   composerControl: '#e7e9ef',
   skillToken: '#0b6f79',
   skillTokenSurface: 'rgba(20, 128, 138, 0.12)',
-  chatUserSurface: '#e4ecf1',
+  chatUserSurface: '#d9ebec',
   chatUserBorder: 'rgba(27, 29, 34, 0.09)',
+  chatAgentSurface: '#f3f4f5',
   chatForegroundStrong: '#1b1d22',
 
   textPrimary: '#1b1d22',
@@ -235,6 +238,7 @@ export function applyMobileColorScheme(
       composerControl: palette.raised,
       chatUserSurface: palette.hover,
       chatUserBorder: palette.border,
+      chatAgentSurface: palette.raised,
       chatForegroundStrong: palette.foreground,
       textPrimary: palette.foreground,
       textSecondary: palette.foreground,

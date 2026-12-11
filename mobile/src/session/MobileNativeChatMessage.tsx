@@ -29,11 +29,8 @@ import { mobileNativeChatRowId } from './MobileNativeChatScrollHold'
 import { nativeChatWorkRunEntries } from '../../../src/shared/native-chat-work-run'
 import { nativeChatReasoningDisclosureKey } from '../../../src/shared/native-chat-reasoning-row'
 import { MobileNativeChatTurnStatus } from './MobileNativeChatTurnStatus'
-import { MobileNativeChatTurnStub } from './MobileNativeChatTurnStub'
-import type {
-  NativeChatTurnEnding,
-  NativeChatTurnPlace
-} from '../../../src/shared/native-chat-turn-layout'
+import { MobileChatTimeStamp } from './MobileChatTimeStamp'
+import type { NativeChatTurnEnding } from '../../../src/shared/native-chat-turn-layout'
 import { MobileNativeChatNoticeRow } from './MobileNativeChatNoticeRow'
 import { MobileNativeChatSkillUseRow } from './MobileNativeChatSkillUseRow'
 import type { AgentJournalSkillUseItem } from '../../../src/shared/agent-session-skill-use-item'
@@ -83,16 +80,12 @@ function MobileNativeChatMessageImpl({
   turnStatus,
   turnEnding,
   turnCopyText,
-  turnExpanded,
-  turnKey,
-  turnStubLabel,
-  place,
-  onToggleTurn,
+  stampAt,
+  stampShowsDate = false,
   activeTurnIsWorking,
   trailingRun,
   workRun,
   joinsWorkRun = false,
-  foldedAway = false,
   openReasoning,
   structuredActivityUi = false,
   reasoningIsLive = false,
@@ -127,15 +120,10 @@ function MobileNativeChatMessageImpl({
   turnEnding?: NativeChatTurnEnding
   /** The answer the footer's Copy writes. */
   turnCopyText?: string
-  /** Whether the reader has opened the turn's folded rail. */
-  turnExpanded?: boolean
-  /** Set only on the row that draws the turn's stub. */
-  turnKey?: string
-  turnStubLabel?: string
-  /** Where the row sits in its turn: rail rows draw as interim work. */
-  place?: NativeChatTurnPlace
-  /** Stable across renders; the row supplies its own key when tapped. */
-  onToggleTurn?: (turnKey: string) => void
+  /** Set on the row a time stamp draws above: when its turn started. */
+  stampAt?: number
+  /** Whether that stamp names the day as well as the time. */
+  stampShowsDate?: boolean
   /** Session-level working state for this message's turn; gates the live tool row. */
   activeTurnIsWorking?: boolean
   /** Whether this row is the live turn's frontier, the last where the agent spoke or acted. */
@@ -144,8 +132,6 @@ function MobileNativeChatMessageImpl({
   workRun?: readonly NativeChatMessage[]
   /** A later member of a work run, which its first row draws. */
   joinsWorkRun?: boolean
-  /** Rail row folded behind its turn's stub. */
-  foldedAway?: boolean
   /** The reasoning disclosures the reader opened, for thoughts drawn inside the work run. */
   openReasoning?: ReadonlySet<string>
   /** Structured lane only: live tool progress plus the turn-status disclosure. */
@@ -252,14 +238,9 @@ function MobileNativeChatMessageImpl({
       ? message.blocks.at(-1)
       : undefined
 
-  const onRail = place === 'rail'
-  const stubRow =
-    turnStubLabel !== undefined && turnKey && onToggleTurn ? (
-      <MobileNativeChatTurnStub
-        label={turnStubLabel}
-        expanded={turnExpanded ?? false}
-        onToggle={() => onToggleTurn(turnKey)}
-      />
+  const stampRow =
+    stampAt !== undefined ? (
+      <MobileChatTimeStamp at={stampAt} showDate={stampShowsDate} fontScale={fontScale} />
     ) : null
   const footerRow =
     turnEnding !== undefined ? (
@@ -274,11 +255,10 @@ function MobileNativeChatMessageImpl({
         }
       />
     ) : null
-  // A receipt outlives the fold, as on desktop: it is the record of what the reader answered.
-  if (joinsWorkRun || (foldedAway && !receipt)) {
+  if (joinsWorkRun) {
     return (
       <>
-        {stubRow}
+        {stampRow}
         {footerRow}
       </>
     )
@@ -286,6 +266,7 @@ function MobileNativeChatMessageImpl({
   if (receipt) {
     return (
       <>
+        {stampRow}
         <View style={styles.row} testID={mobileNativeChatRowId(rowKey ?? message.id)}>
           <MobileNativeChatResolutionReceipt
             body={receipt}
@@ -304,6 +285,7 @@ function MobileNativeChatMessageImpl({
   if (brainstormEvent) {
     return (
       <>
+        {stampRow}
         <View style={styles.row} testID={mobileNativeChatRowId(rowKey ?? message.id)}>
           <MobileBrainstormEventRow label={mobileBrainstormEventLabel(brainstormEvent)} />
         </View>
@@ -334,13 +316,10 @@ function MobileNativeChatMessageImpl({
     )
     return (
       <>
-        {stubRow}
+        {draws ? stampRow : null}
         {draws ? (
-          <View
-            style={onRail ? styles.railRow : styles.row}
-            testID={mobileNativeChatRowId(rowKey ?? message.id)}
-          >
-            {onRail ? <View style={styles.rail}>{thought}</View> : thought}
+          <View style={styles.row} testID={mobileNativeChatRowId(rowKey ?? message.id)}>
+            {thought}
           </View>
         ) : null}
         {footerRow}
@@ -358,20 +337,20 @@ function MobileNativeChatMessageImpl({
         onToggle={onToggleSubagentGroup}
       />
     ) : isSystem ? null : (
-      <Prose
-        key={index}
-        block={block}
-        userMessage={isUser}
-        tone={onRail ? 'rail' : undefined}
-        fontScale={fontScale}
-        onOpenFile={onOpenFile}
-        onLongPress={onLongPress}
-        renderVisual={message.role === 'assistant' ? renderVisual : undefined}
-        renderClaim={renderClaim}
-        text={text}
-        growing={block === growingBlock}
-        revealing={revealing}
-      />
+      <View key={index} style={isUser ? undefined : styles.agentBubble}>
+        <Prose
+          block={block}
+          userMessage={isUser}
+          fontScale={fontScale}
+          onOpenFile={onOpenFile}
+          onLongPress={onLongPress}
+          renderVisual={message.role === 'assistant' ? renderVisual : undefined}
+          renderClaim={renderClaim}
+          text={text}
+          growing={block === growingBlock}
+          revealing={revealing}
+        />
+      </View>
     )
   const proseRows = (blocks: NativeChatBlock[]) =>
     blocks.map((block, index) => proseRow(block, index, isTextBlock(block) ? block.text : ''))
@@ -392,7 +371,8 @@ function MobileNativeChatMessageImpl({
         style={[
           styles.content,
           isUser && styles.userBubble,
-          attribution !== null && styles.agentMessage
+          attribution !== null && styles.agentMessage,
+          isSystem && !consultRow && !skillUse && !mention && styles.notice
         ]}
       >
         {attribution !== null ? (
@@ -489,12 +469,12 @@ function MobileNativeChatMessageImpl({
   )
   return (
     <>
-      {stubRow}
+      {stampRow}
       <View
-        style={[onRail ? styles.railRow : styles.row, isUser && styles.rowUser]}
+        style={[styles.row, isUser && styles.rowUser]}
         testID={mobileNativeChatRowId(rowKey ?? message.id)}
       >
-        {onRail ? <View style={styles.rail}>{rowBody}</View> : rowBody}
+        {rowBody}
       </View>
       {footerRow}
     </>

@@ -46,6 +46,11 @@ describe.each(['dark', 'light'] as const)('mobile text contrast (%s)', (scheme) 
     ).toBeGreaterThanOrEqual(4.5)
   })
 
+  it("keeps the agent's prose and its muted lines readable on its bubble", () => {
+    expect(contrastRatio(colors.textPrimary, colors.chatAgentSurface)).toBeGreaterThanOrEqual(4.5)
+    expect(contrastRatio(colors.textMuted, colors.chatAgentSurface)).toBeGreaterThanOrEqual(4.5)
+  })
+
   it('keeps every colour on an inverted surface readable', () => {
     for (const foreground of [colors.bgBase, onBrightColors.secondary, onBrightColors.link]) {
       expect(contrastRatio(foreground, colors.textPrimary)).toBeGreaterThanOrEqual(4.5)

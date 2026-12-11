@@ -15,7 +15,6 @@ it('retires replaced source payloads without changing spacers or sweeping same-k
   const keyOf = (m: NativeChatMessage) => m.id
   const state: MobileNativeChatTurnRow = {
     turnStatus: null,
-    turnExpanded: false,
     activeTurnIsWorking: false,
     trailingRun: false,
     mayStillGrow: false,
@@ -37,4 +36,32 @@ it('retires replaced source payloads without changing spacers or sweeping same-k
   expect(cache.px('retired')).toBeUndefined()
   expect(cache.spacers(source.keys, [0, 0], [0, 1], slack)).toEqual(geometry)
   expect(cache.sourceKeys(source.keys.map(row), keyOf, source.keys).changed).toBe(false)
+})
+
+it('measures a row again when a time stamp starts drawing above it, as an older page arrives', () => {
+  const cache = new MobileNativeChatPageHeights()
+  const row: NativeChatMessage = {
+    id: 'u2',
+    role: 'user',
+    blocks: [],
+    source: 'transcript',
+    timestamp: 1
+  }
+  const state: MobileNativeChatTurnRow = {
+    turnStatus: null,
+    activeTurnIsWorking: false,
+    trailingRun: false,
+    mayStillGrow: false,
+    reasoningExpanded: false,
+    onToggleReasoning: () => {},
+    onToggleSubagentGroup: () => {},
+    reasoningIsLive: false,
+    userMessageOpen: false,
+    onToggleUserMessage: () => {}
+  }
+  const stamped = { ...state, stampAt: 1_000, stampShowsDate: true }
+  cache.remember('u2', 60, row, stamped, 'layout')
+  expect(cache.valid('u2', row, { ...stamped }, 'layout')).toBe(true)
+  expect(cache.valid('u2', row, { ...stamped, stampShowsDate: false }, 'layout')).toBe(false)
+  expect(cache.valid('u2', row, state, 'layout')).toBe(false)
 })

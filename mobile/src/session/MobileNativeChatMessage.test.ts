@@ -7,10 +7,7 @@ import {
   NATIVE_CHAT_INTERRUPTED_STATUS_TEXT,
   type NativeChatMessage
 } from '../../../src/shared/native-chat-types'
-import type {
-  NativeChatTurnEnding,
-  NativeChatTurnPlace
-} from '../../../src/shared/native-chat-turn-layout'
+import type { NativeChatTurnEnding } from '../../../src/shared/native-chat-turn-layout'
 import { AGENT_SESSION_HOST_STATUS_COPY } from '../../../src/shared/agent-session-host-status-rows'
 import {
   agentSessionFailureFact,
@@ -110,17 +107,15 @@ describe('MobileNativeChatMessage', () => {
       structuredActivityUi?: boolean
       activeTurnIsWorking?: boolean
       trailingRun?: boolean
-      foldedAway?: boolean
-      turnExpanded?: boolean
       turnStatus?: {
         startedAt: number | null
         thinking: boolean
         workedSeconds: number | null
       } | null
-      place?: NativeChatTurnPlace
       turnEnding?: NativeChatTurnEnding
       turnCopyText?: string
-      onToggleTurn?: () => void
+      stampAt?: number
+      stampShowsDate?: boolean
       reasoningIsLive?: boolean
       unsentNotice?: string
       receipt?: NativeChatResolvedPrompt
@@ -184,13 +179,6 @@ describe('MobileNativeChatMessage', () => {
         /^Asked: Do you prefer tea or coffee\?CoffeeResolved · Answered on desktop-renderer\d{1,2}:\d{2}(\s[AP]M)?$/
       )
     ])
-  })
-
-  it("keeps an answered prompt's receipt when its settled turn folds away, as desktop does", () => {
-    const { messages, receipts } = structuredQuestionTranscript(ANSWERED_PROMPT_ITEMS)
-    const question = messages.find((message) => receipts.get(message.id)?.kind === 'question')!
-    const tree = render(question, { receipt: receipts.get(question.id), foldedAway: true })
-    expect(words(tree.root).join('')).toContain('Asked: Do you prefer tea or coffee?')
   })
 
   it('zooms a receipt with the chat, as its words were before it became a receipt', () => {
@@ -745,15 +733,6 @@ describe('MobileNativeChatMessage', () => {
       expect(textIn(tree.root)).toContain('Read 1 file and ran 1 command')
     })
 
-    it('draws nothing for a row its settled turn folded away', () => {
-      const folded = render(toolMessage([settledCall]), {
-        structuredActivityUi: true,
-        activeTurnIsWorking: false,
-        foldedAway: true
-      })
-      expect(textIn(folded.root)).toEqual([])
-    })
-
     it("keeps a settled turn's answer row whole, its own run included", () => {
       const tree = render(toolMessage([{ type: 'text', text: 'Done.' }, settledCall]), {
         structuredActivityUi: true,
@@ -789,13 +768,30 @@ describe('MobileNativeChatMessage', () => {
       expect(copyAnswer(withAnswer).some((node) => node.props.text === 'the answer')).toBe(true)
     })
 
-    it('sets rail prose in the quiet tone and answer prose in the default one', () => {
-      const prose = toolMessage([{ type: 'text', text: 'Checking the config.' }])
-      const toneOf = (place: NativeChatTurnPlace): unknown =>
-        render(prose, { place }).root.findAll((node) => String(node.type) === 'MobileMarkdown')[0]
-          ?.props.tone
-      expect(toneOf('rail')).toBe('rail')
-      expect(toneOf('answer')).toBeUndefined()
+    it('draws each prose block of a reply as its own bubble, narration in the default tone', () => {
+      const tree = render(
+        toolMessage([
+          { type: 'text', text: 'Checking the config.' },
+          { type: 'text', text: 'It reads the wrong key.' },
+          settledCall
+        ])
+      )
+      const prose = tree.root.findAll((node) => String(node.type) === 'MobileMarkdown')
+      expect(prose.map((node) => node.props.tone)).toEqual([undefined, undefined])
+      expect(textIn(tree.root)).toContain('Read 1 file')
+    })
+
+    it('draws the time stamp above the row it is planned on', () => {
+      const at = Date.UTC(2026, 11, 1, 15, 31)
+      const stamped = render(userMessage([{ type: 'text', text: 'go' }]), {
+        stampAt: at,
+        stampShowsDate: false
+      })
+      expect(textIn(stamped.root)).toContain(
+        new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(at)
+      )
+      act(() => stamped.unmount())
+      expect(textIn(render(userMessage([{ type: 'text', text: 'go' }])).root)).toEqual([])
     })
 
     it('draws no footer on a row that does not close its turn', () => {

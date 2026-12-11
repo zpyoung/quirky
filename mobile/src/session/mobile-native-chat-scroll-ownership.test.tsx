@@ -176,7 +176,7 @@ function Chat({
   working = false
 }: {
   rows: NativeChatMessage[]
-  /** Runs, their lines and settled turns start open, as a reader who opened them left them. */
+  /** Runs and their lines start open, as a reader who opened them left them. */
   open?: boolean
   shown?: boolean
   scope?: string
@@ -242,7 +242,6 @@ function Chat({
               message,
               rowKey: keys.keyOf(message),
               ...turns.resolveRow(i, message),
-              ...(open ? { foldedAway: false } : {}),
               runOwner: keys.runOwners.get(message.id),
               structuredActivityUi: structured
             })
