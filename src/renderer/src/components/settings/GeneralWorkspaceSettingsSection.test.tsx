@@ -51,6 +51,7 @@ let container: HTMLDivElement
 let root: Root
 
 beforeEach(() => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   mocks.save.mockReset()
   container = document.createElement('div')
   document.body.appendChild(container)
@@ -61,6 +62,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount())
   container.remove()
+  vi.unstubAllGlobals()
 })
 
 function renderSection(
