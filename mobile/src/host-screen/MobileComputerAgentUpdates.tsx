@@ -12,7 +12,15 @@ import {
 } from './mobile-computer-update-operations'
 import { computerMaintenanceStyles as styles } from './computer-maintenance-styles'
 
-export function MobileComputerAgentUpdates({ client }: { client: RpcClient }) {
+export function MobileComputerAgentUpdates({
+  client,
+  computerName,
+  updatesAllowed
+}: {
+  client: RpcClient
+  computerName: string
+  updatesAllowed: boolean
+}) {
   const [updates, setUpdates] = useState<AgentCliUpdate[] | null>(null)
   const [target, setTarget] = useState<AgentCliUpdate | null>(null)
   const [busy, setBusy] = useState(false)
@@ -32,7 +40,7 @@ export function MobileComputerAgentUpdates({ client }: { client: RpcClient }) {
   }
 
   async function run(update?: AgentCliUpdate) {
-    if (lock.current) {
+    if (lock.current || (update && !updatesAllowed)) {
       return
     }
     lock.current = true
@@ -69,8 +77,11 @@ export function MobileComputerAgentUpdates({ client }: { client: RpcClient }) {
   return (
     <View style={styles.section}>
       <Text accessibilityRole="header" style={styles.heading}>
-        Agent CLI updates
+        Agent CLI updates on {computerName}
       </Text>
+      {!updatesAllowed ? (
+        <Text style={styles.secondary}>Install agent updates on the computer.</Text>
+      ) : null}
       <Pressable
         accessibilityRole="button"
         disabled={busy}
@@ -90,31 +101,33 @@ export function MobileComputerAgentUpdates({ client }: { client: RpcClient }) {
             <Text style={styles.secondary}>
               {update.installedVersion} → {update.latestVersion}
             </Text>
-            <Pressable
-              accessibilityRole="button"
-              disabled={busy}
-              style={[styles.button, busy && styles.disabled]}
-              onPress={() => {
-                if (action.kind === 'update') {
-                  setTarget(update)
-                } else if (action.kind === 'command') {
-                  void clipboard.writeText(action.command).then(
-                    () => setMessage('Command copied. Run it on the computer.'),
-                    () => setError('Could not copy the command.')
-                  )
-                } else {
-                  openExternalLink(action.url)
-                }
-              }}
-            >
-              <Text style={styles.buttonLabel}>
-                {action.kind === 'update'
-                  ? 'Update'
-                  : action.kind === 'command'
-                    ? 'Copy update command'
-                    : 'Open instructions'}
-              </Text>
-            </Pressable>
+            {updatesAllowed ? (
+              <Pressable
+                accessibilityRole="button"
+                disabled={busy}
+                style={[styles.button, busy && styles.disabled]}
+                onPress={() => {
+                  if (action.kind === 'update') {
+                    setTarget(update)
+                  } else if (action.kind === 'command') {
+                    void clipboard.writeText(action.command).then(
+                      () => setMessage('Command copied. Run it on the computer.'),
+                      () => setError('Could not copy the command.')
+                    )
+                  } else {
+                    openExternalLink(action.url)
+                  }
+                }}
+              >
+                <Text style={styles.buttonLabel}>
+                  {action.kind === 'update'
+                    ? 'Update'
+                    : action.kind === 'command'
+                      ? 'Copy update command'
+                      : 'Open instructions'}
+                </Text>
+              </Pressable>
+            ) : null}
           </View>
         )
       })}
@@ -129,7 +142,7 @@ export function MobileComputerAgentUpdates({ client }: { client: RpcClient }) {
         </Text>
       ) : null}
       <ConfirmModal
-        visible={target != null}
+        visible={updatesAllowed && target != null}
         title={target ? `Update ${TUI_AGENT_DISPLAY_NAMES[target.agent]}?` : 'Update agent CLI?'}
         message="Quirky will run the configured updater on this computer."
         confirmLabel="Update"

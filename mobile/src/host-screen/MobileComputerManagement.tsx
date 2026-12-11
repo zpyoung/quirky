@@ -74,8 +74,13 @@ export function MobileComputerManagement({
           ) : null}
         </View>
       ) : null}
-      {updatesAllowed && capabilities.includes(AGENT_CLI_UPDATE_RUNTIME_CAPABILITY) ? (
-        <MobileComputerAgentUpdates client={client} />
+      {capabilities.includes(AGENT_CLI_UPDATE_RUNTIME_CAPABILITY) ? (
+        <MobileComputerAgentUpdates
+          key={hostId}
+          client={client}
+          computerName={name}
+          updatesAllowed={updatesAllowed}
+        />
       ) : null}
       {updatesAllowed && capabilities.includes(MANAGED_SERVER_RUNTIME_CAPABILITY) ? (
         <MobileManagedServerUpdates client={client} />
