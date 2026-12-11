@@ -31,6 +31,13 @@
       "runId": 48865756752,
       "specs": ["tests/e2e/agent-cli-update-toast-retry.spec.ts"],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "agent-launch-picker-localization",
+      "sourceSha": "1c98f85ca70b14f5fc7a814f618692f46e84eb12",
+      "runId": 48879330081,
+      "specs": ["tests/e2e/agent-launch-picker-catalog.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }
