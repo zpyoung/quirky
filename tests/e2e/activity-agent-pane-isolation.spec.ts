@@ -152,7 +152,10 @@ test.describe('Sidebar agent pane isolation', () => {
       await page
         .getByRole('menuitem', { name: 'Move Tab to Split', exact: true })
         .press('ArrowRight')
-      await page.getByRole('menuitem', { name: 'Right', exact: true }).click()
+      const rightSplit = page.getByRole('menuitem', { name: 'Right', exact: true })
+      await expect(rightSplit).toBeVisible()
+      await expect(rightSplit).toBeFocused()
+      await page.keyboard.press('Enter')
       await expect.poll(async () => (await activePane(page)).groupId).not.toBe(groupId)
       const { groupId: secondGroupId } = await activePane(page)
       expect(secondGroupId).toBeTruthy()
