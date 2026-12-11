@@ -427,6 +427,9 @@ describeRender(
               appVersion: '2026.1211.0',
               capabilities: [ASK_REGISTRY_RUNTIME_CAPABILITY]
             },
+            'worktree.show': {
+              worktree: { id: WORKTREE, name: WORKTREE, path: `/tmp/${WORKTREE}` }
+            },
             'ask.updatePartial': { ok: true },
             'ask.answer': { committed: true }
           },
@@ -540,6 +543,14 @@ describeRender(
           expect(errors).toEqual([])
           expect(requestedHosts.filter((host) => host !== new URL(origin).host)).toEqual([])
           console.log(`Mobile ask bridge: ${JSON.stringify(answers[0])}`)
+        } catch (cause) {
+          const shown = await page.locator('body').innerText()
+          throw new Error(
+            `Mobile session at failure: ${shown}\nPage errors: ${errors.join(' | ')}`,
+            {
+              cause
+            }
+          )
         } finally {
           await page.close()
         }
