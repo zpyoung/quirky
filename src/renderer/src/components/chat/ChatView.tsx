@@ -60,6 +60,7 @@ export type ChatViewProps = {
   sessionId: string
   agent: AgentType
   target: RuntimeClientTarget
+  showWorkerApprovals: boolean
   composer?: ReactNode
   planPanel?: ReactNode
   visualPanel?: ReactNode
@@ -126,6 +127,7 @@ export function ChatView({
   sessionId,
   agent,
   target,
+  showWorkerApprovals,
   composer,
   planPanel,
   visualPanel,
@@ -483,7 +485,7 @@ export function ChatView({
                       </div>
                     ) : null}
                     <ChatQuestionBand prompts={prompts} />
-                    {composer && (
+                    {composer && showWorkerApprovals && !reviewView && (
                       <WorkerApprovalBand
                         sessionId={sessionId}
                         target={target}

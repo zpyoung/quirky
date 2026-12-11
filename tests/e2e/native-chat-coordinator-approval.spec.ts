@@ -137,6 +137,9 @@ test('only the live coordinator composer can decide a worker’s current permiss
   expect(await list(other)).toEqual([])
   await expect(band).toHaveCount(0)
   await tab(coordinator).click()
+  await expect
+    .poll(() => list(coordinator), { message: 'host projection for the exact coordinator chat' })
+    .toEqual([expect.objectContaining({ dispatchId: dispatch, canAllow: true, canDeny: true })])
   await expect(card).toContainText('printf preflight', { timeout: 30_000 })
   await expect(band.getByRole('button', { name: 'Allow for this session' })).toHaveCount(0)
   const bandBounds = await band.boundingBox()

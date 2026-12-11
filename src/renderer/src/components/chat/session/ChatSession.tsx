@@ -517,6 +517,7 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
           sessionId={sessionId}
           agent={agent}
           target={target}
+          showWorkerApprovals={isVisible && !peer && !avatar}
           tabId={tabId}
           {...(avatar?.feed ? { avatarFeed: avatar.feed } : {})}
           onOpenPlan={onOpenPlan}
