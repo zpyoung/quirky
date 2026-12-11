@@ -1,7 +1,7 @@
 # OMP picker project-name search (#14319)
 
 Run `QUIRKY_BACKGROUND_LAUNCH=1 node tests/tools/omp-picker-search-rendered/run.mjs`.
-Uses production AgentCombobox, the production catalog and canonical CSS in a hidden
+Uses production `AgentLaunchPicker`, the production catalog and canonical CSS in a hidden
 Electron renderer. Rebuilds the existing background-launch harness before execution;
 all windows must remain invisible and unfocused. No dependency install is needed.
 

@@ -1,15 +1,12 @@
-import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, rm, symlink, truncate, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SharedSkill, SharedSkillEngineHomes } from '../../../shared/native-chat-shared-skills'
 import { clearSkillRootScanCache } from '../../skills/discovery'
 import { sharedSkillEngineView } from './shared-skill-engine-view'
-import {
-  buildSharedSkillInventory,
-  hashSkillFileWithinBudget,
-  MAX_HASHED_SKILL_FILE_BYTES
-} from './shared-skill-inventory'
+import { buildSharedSkillInventory } from './shared-skill-inventory'
+import { hashSkillFileWithinBudget, MAX_HASHED_SKILL_FILE_BYTES } from './shared-skill-content-hash'
 
 type Fixture = {
   root: string
@@ -348,20 +345,36 @@ describe('buildSharedSkillInventory duplicates', () => {
     expect(new Set(skills.map((skill) => skill.contentHash)).size).toBe(2)
   })
 
-  it('treats files past the hash budget as unique even when their bytes match', async () => {
+  it('merges large identical copies but keeps a same-size copy with different trailing bytes', async () => {
     const fx = await fixture()
     const body = 'x'.repeat(MAX_HASHED_SKILL_FILE_BYTES + 1)
-    await writeSkill(join(fx.homes.claude, 'skills'), 'huge', 'huge', body)
-    await writeSkill(join(fx.home, '.agents', 'skills'), 'huge', 'huge', body)
+    const claude = await writeSkill(join(fx.homes.claude, 'skills'), 'huge', 'huge', `${body}a`)
+    const agents = await writeSkill(join(fx.home, '.agents', 'skills'), 'huge', 'huge', `${body}a`)
+    const distinct = await writeSkill(join(fx.homes.codex, 'skills'), 'huge', 'huge', `${body}b`)
 
     const skills = await inventoryOf(fx)
 
-    expect(skills).toHaveLength(2)
-    expect(skills.map((skill) => skill.copies)).toEqual(
-      expect.arrayContaining([[skills[0].skillFilePath], [skills[1].skillFilePath]])
-    )
-    expect(new Set(skills.map((skill) => skill.contentHash)).size).toBe(2)
+    expect(skills.map((skill) => skill.copies)).toEqual([
+      [join(agents, 'SKILL.md'), join(claude, 'SKILL.md')],
+      [join(distinct, 'SKILL.md')]
+    ])
     expect(skills[0].description).toBe('huge description')
+  })
+
+  it('keeps copies separate when reading them would exceed the large-skill scan budget', async () => {
+    const fx = await fixture()
+    const name = 'over-budget'
+    const claude = await writeSkill(join(fx.homes.claude, 'skills'), name)
+    const agents = await writeSkill(join(fx.home, '.agents', 'skills'), name)
+    const size = 32 * 1024 * 1024 + 1
+    await Promise.all([claude, agents].map((dir) => truncate(join(dir, 'SKILL.md'), size)))
+
+    const skills = await inventoryOf(fx)
+
+    expect(skills.map((skill) => skill.copies)).toEqual([
+      [join(agents, 'SKILL.md')],
+      [join(claude, 'SKILL.md')]
+    ])
   })
 
   it('stops hashing a file that grows past the budget after it was sized', async () => {
@@ -378,7 +391,7 @@ describe('buildSharedSkillInventory duplicates', () => {
     const first = await hashSkillFileWithinBudget(growing, file, 128 * 1024)
     const second = await hashSkillFileWithinBudget(growing, { ...file, mtimeMs: 2 }, 128 * 1024)
 
-    expect(bytesServed).toBeLessThanOrEqual(2 * 192 * 1024)
+    expect(bytesServed).toBe(2 * (128 * 1024 + 1))
     expect(first).not.toBe(second)
   })
 

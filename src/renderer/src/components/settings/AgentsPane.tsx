@@ -111,6 +111,7 @@ export function AgentStatusHooksSetting({ settings, updateSettings }: AgentSetti
   return (
     <section className="space-y-3">
       <SettingsSwitchRow
+        settingKey="agentStatusHooksEnabled"
         label={getAgentStatusHooksTitle()}
         description={getAgentStatusHooksDescription()}
         checked={enabled}

@@ -11,7 +11,7 @@ import { scheduleEditorLineReveal } from '@/store/slices/editor/focus/editor-foc
 import { relativePathInsideRoot } from '../../../../shared/cross-platform-path'
 import { openMarkdownExternalUrl } from './markdown-external-url-open'
 import { resolveMarkdownLinkTarget } from './markdown-internal-links'
-import { fileUrlToAbsolutePath, resolveMarkdownPreviewHref } from './markdown-preview-links'
+import { resolveMarkdownPreviewHref } from './markdown-preview-links'
 import {
   findMarkdownPreviewOpenedEditFileId,
   findMarkdownPreviewTargetWorktree
@@ -137,16 +137,12 @@ export async function handleMarkdownPreviewLinkClick({
   }
 
   const classified = resolveMarkdownLinkTarget(href, filePath, worktreeRoot)
-  const classifiedFileTarget =
-    classified?.kind === 'markdown' || classified?.kind === 'file' ? classified : null
-  const absolutePath = classifiedFileTarget?.absolutePath ?? fileUrlToAbsolutePath(target)
-  if (!absolutePath) {
+  if (classified?.kind !== 'markdown' && classified?.kind !== 'file') {
     return
   }
+  const absolutePath = classified.absolutePath
   const lineTarget =
-    classifiedFileTarget?.line !== undefined
-      ? { line: classifiedFileTarget.line, column: classifiedFileTarget.column }
-      : null
+    classified.line !== undefined ? { line: classified.line, column: classified.column } : null
 
   // Why: same-file anchors need no ownership resolution.
   if (absolutePath === filePath && target.hash && !lineTarget) {

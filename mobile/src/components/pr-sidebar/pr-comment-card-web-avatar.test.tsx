@@ -39,6 +39,7 @@ vi.mock('../../platform/external-link', () => ({ openExternalLink: () => undefin
 vi.mock('../ConfirmModal', () => ({ ConfirmModal: () => null }))
 vi.mock('./CommentMarkdown', () => ({ CommentMarkdown: () => null }))
 vi.mock('./PRCommentComposer', () => ({ PRCommentComposer: () => null }))
+vi.mock('./PRCommentDiffAnchor', () => ({ PRCommentDiffAnchor: () => null }))
 
 const { PRCommentCard } = await import('./PRCommentCard')
 

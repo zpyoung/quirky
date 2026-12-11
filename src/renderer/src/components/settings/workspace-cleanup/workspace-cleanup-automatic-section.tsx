@@ -69,6 +69,7 @@ function formatLastRun(run: WorkspaceCleanupReport['runs'][number], now: number)
 }
 
 export function WorkspaceCleanupAutomaticSection({
+  local = false,
   anyRuleOn,
   report,
   readAt,
@@ -77,6 +78,7 @@ export function WorkspaceCleanupAutomaticSection({
   showRules,
   children
 }: {
+  local?: boolean
   anyRuleOn: boolean
   report: WorkspaceCleanupReport | null
   readAt: number
@@ -197,6 +199,7 @@ export function WorkspaceCleanupAutomaticSection({
         <section className="space-y-3">
           <SearchableSetting {...search.status} forceVisible>
             <SettingsSubsectionHeader
+              settingKeys={local ? ['workspaceCleanupPolicy'] : undefined}
               title={title}
               description={description}
               action={action}

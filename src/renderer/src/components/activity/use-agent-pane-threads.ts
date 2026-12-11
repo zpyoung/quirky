@@ -1,6 +1,7 @@
 import { useDeferredValue, useMemo, useRef } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '@/store'
+import { getAgentStatusEpochNow } from '@/lib/agent-status-epoch-clock'
 import { getRepoMapFromState, getWorktreeMapFromState } from '@/store/selectors'
 import type { AppState } from '@/store/types'
 import {
@@ -139,7 +140,7 @@ export function useAgentPaneThreads(args: {
       defaultHostId: getSettingsFocusedExecutionHostId(s.settings)
     }))
   )
-  // Why: agentStatusEpoch is a dep (not used in the body) so the memo recomputes when freshness boundaries expire even without new PTY data.
+  // Freshness boundaries update the rendered activity even without new PTY data.
   const agentStatusEpoch = useAppStore((s) => s.agentStatusEpoch)
 
   // Why per-hook caches: unchanged panes keep their exact event/snapshot/thread object
@@ -171,8 +172,7 @@ export function useAgentPaneThreads(args: {
           resolveWorktree: storeData.getKnownWorktreeById,
           acknowledgedAgentsByPaneKey: storeData.acknowledgedAgentsByPaneKey,
           activityClearedAtByPaneKey: storeData.activityClearedAtByPaneKey,
-          // Why: Date.now() is read in the memo body (not a dep) so stale-decay recomputes when agentStatusEpoch ticks, not on wall-clock time.
-          now: Date.now()
+          now: getAgentStatusEpochNow(agentStatusEpoch)
         },
         eventBuildCacheRef.current
       ),

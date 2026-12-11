@@ -3,8 +3,7 @@ import { ProfileStateSqliteAuthority } from './profile-state-sqlite-authority'
 import { writeVersionedProfileStateExport } from './legacy-json/profile-state-versioned-export'
 import {
   encodeProfileStateWriterError,
-  ProfileStateWriterError,
-  profileStateWriterFailureOutcome
+  ProfileStateWriterError
 } from './profile-state-writer-errors'
 import {
   isProfileStateWriterInitialization,
@@ -21,26 +20,6 @@ let authority: ProfileStateSqliteAuthority | undefined
 let busy = false
 let stopping = false
 let previousId = 0
-let legacyRefresh: NodeJS.Timeout | undefined
-const LEGACY_REFRESH_INTERVAL_MS = 5 * 60 * 1000
-
-function scheduleLegacyRefresh(): void {
-  if (legacyRefresh !== undefined) {
-    return
-  }
-  legacyRefresh = setTimeout(() => {
-    legacyRefresh = undefined
-    try {
-      authority?.refreshLegacyDocuments()
-    } catch (error) {
-      console.warn('[profile-state] Could not refresh the downgrade copy:', error)
-      if (profileStateWriterFailureOutcome(error) === 'indeterminate') {
-        close()
-      }
-    }
-  }, LEGACY_REFRESH_INTERVAL_MS)
-  legacyRefresh.unref()
-}
 
 function reply(response: ProfileStateWriterResponse): void {
   port.postMessage(response)
@@ -48,7 +27,6 @@ function reply(response: ProfileStateWriterResponse): void {
 
 function close(): void {
   stopping = true
-  clearTimeout(legacyRefresh)
   try {
     authority?.close()
   } finally {
@@ -60,7 +38,6 @@ async function execute(request: ProfileStateWriterRequest): Promise<ProfileState
   if (!authority) {
     throw new Error('Profile state writer is not initialized')
   }
-  const previousRevision = authority.revision
   let exportedRevision: number | null | undefined
   switch (request.command) {
     case 'write-state':
@@ -70,7 +47,7 @@ async function execute(request: ProfileStateWriterRequest): Promise<ProfileState
       authority.writeCompleteSerializedDomains(request.replacements)
       break
     case 'write-domains':
-      authority.writeSerializedDomains(request.replacements)
+      authority.writeSerializedDomains(request.replacements, undefined, request.deltas)
       break
     case 'write-automation':
       authority.writeSerializedAutomationRuns(
@@ -95,14 +72,8 @@ async function execute(request: ProfileStateWriterRequest): Promise<ProfileState
       break
     case 'close':
       stopping = true
-      if (request.refreshLegacyDocuments !== false) {
-        authority.refreshLegacyDocuments()
-      }
       authority.close()
       break
-  }
-  if (!stopping && authority.revision !== previousRevision) {
-    scheduleLegacyRefresh()
   }
   return {
     id: request.id,
@@ -160,13 +131,8 @@ try {
       'known-failure'
     )
   }
-  authority = new ProfileStateSqliteAuthority(
-    initialization.databasePath,
-    initialization.profileId,
-    {
-      deferLegacyDocumentRefresh: true
-    }
-  )
+  authority = new ProfileStateSqliteAuthority(initialization.databasePath, initialization.profileId)
+  // Repair copies left behind by older healthy writers before accepting any new writes.
   authority.initializeFromRevision(initialization.revision)
   authority.refreshLegacyDocuments()
   reply({ id: 0, ok: true, revision: authority.revision })

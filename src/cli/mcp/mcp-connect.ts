@@ -7,7 +7,13 @@ import { readQuirkyCliVersion } from '../cli-version'
 import type { RuntimeClient } from '../runtime-client'
 import { spawnProcess } from '@quirky/process-host'
 
-type ConnectRequest = { id: string; agent: string; workspaceId: string | null; cwd: string }
+type ConnectRequest = {
+  id: string
+  agent: string
+  workspaceId: string | null
+  cwd: string
+  agentFile?: { proof: string; workspaceSeal: string } | null
+}
 
 function stdinEnded(): Promise<void> {
   return new Promise((resolve) => {
@@ -60,6 +66,9 @@ function withoutUrls(error: unknown): string {
   return text.replace(/https?:\/\/\S+/gi, '<server URL>')
 }
 
+// HTTP errors can embed the response body; do not relay it even when the SDK calls it a message.
+const HTTP_FAILURE = 'The MCP HTTP request failed. Check the server address and authentication.'
+
 function isRequest(message: JSONRPCMessage): message is JSONRPCMessage & {
   id: string | number
   method: string
@@ -75,23 +84,23 @@ async function bridgeHttp(
     await import('@modelcontextprotocol/sdk/client/streamableHttp.js')
   const stdio = new StdioServerTransport()
   const http = new StreamableHTTPClientTransport(new URL(connection.url), {
-    requestInit: { headers: connection.headers }
+    requestInit: { headers: connection.headers, redirect: 'error' }
   })
   const ended = stdinEnded()
   http.onmessage = (message) => {
     void stdio.send(message)
   }
-  http.onerror = (error) => {
-    process.stderr.write(`quirky mcp connect: ${withoutUrls(error)}\n`)
+  http.onerror = () => {
+    process.stderr.write(`quirky mcp connect: ${HTTP_FAILURE}\n`)
   }
   stdio.onmessage = (message) => {
-    http.send(message).catch((error: unknown) => {
+    http.send(message).catch(() => {
       // A request the server never answered would leave the agent waiting forever.
       if (isRequest(message)) {
         void stdio.send({
           jsonrpc: '2.0',
           id: message.id,
-          error: { code: -32000, message: withoutUrls(error) }
+          error: { code: -32000, message: HTTP_FAILURE }
         })
       }
     })
@@ -108,14 +117,15 @@ async function readConnection(
   client: RuntimeClient,
   request: ConnectRequest
 ): Promise<McpServerConnection> {
-  if (client.isRemote) {
+  if (client.isRemote || request.agentFile === null) {
     // Saved values are this host's; a session never reaches them through another one.
     return { on: false }
   }
   const response = await client.call<McpServerConnection>('mcpServers.connect', {
     id: request.id,
     agent: request.agent,
-    workspaceId: request.workspaceId
+    workspaceId: request.workspaceId,
+    ...(request.agentFile ? { agentFile: request.agentFile } : {})
   })
   return response.result
 }
@@ -131,7 +141,11 @@ export async function runMcpConnect(client: RuntimeClient, request: ConnectReque
       process.exitCode = await runCommand(connection, request.cwd)
       return
     }
-    await bridgeHttp(connection)
+    try {
+      await bridgeHttp(connection)
+    } catch {
+      throw new Error(HTTP_FAILURE)
+    }
   } catch (error) {
     // Quirky isn't running or refused: the agent shows this server as failed to start.
     const reason = withoutUrls(error)

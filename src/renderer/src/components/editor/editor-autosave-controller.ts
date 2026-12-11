@@ -26,6 +26,8 @@ import {
   QUIRKY_EDITOR_SAVE_DIRTY_FILES_EVENT
 } from '../../../../shared/editor-save-events'
 
+import { editorBufferOf } from '@/store/slices/editor/buffers/editor-buffer-record'
+
 const NOT_SAVED_MESSAGE = "The file wasn't saved. Try saving again."
 
 export function attachEditorAutosaveController(store: AppStoreApi): () => void {
@@ -51,7 +53,10 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
     }
 
     flushPendingEditorBuffer(store.getState(), file.id)
-    const draft = store.getState().editorDrafts[fileId]
+    const afterFlush = store.getState()
+    const draft =
+      afterFlush.editorDrafts[fileId] ??
+      (editorBufferOf(afterFlush, file).pdfForm?.fields ? '' : undefined)
     if (draft !== undefined) {
       try {
         // Why: only a written save may close the tab; anything else keeps it and its edits.
@@ -88,7 +93,11 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
 
       flushPendingEditorBuffer(store.getState(), file.id)
 
-      const content = store.getState().editorDrafts[file.id] ?? detail.fallbackContent
+      const afterFlush = store.getState()
+      const content =
+        afterFlush.editorDrafts[file.id] ??
+        detail.fallbackContent ??
+        (editorBufferOf(afterFlush, file).pdfForm?.fields ? '' : undefined)
       if (content === undefined) {
         detail.resolve()
         return

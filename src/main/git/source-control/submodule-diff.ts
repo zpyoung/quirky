@@ -1,7 +1,12 @@
 import type { GitDiffResult } from '../../../shared/git-diff-compare-types'
 import type { GitRuntimeOptions } from '../git-runtime-options'
 import { buildDiffResult } from './diff-result'
-import { type BlobConversion, blobConversion, readGitBlobAtOidPath } from './git-blob-read'
+import {
+  type BlobConversion,
+  type GitBlobReadResult,
+  blobConversion,
+  readGitBlobAtOidPath
+} from './git-blob-read'
 import { resolveSubmoduleWorktreePath } from './submodule-paths'
 import {
   readGitlinkOidFromIndex,
@@ -64,6 +69,7 @@ export async function buildSubmoduleInnerCommitRangeDiff(
   let originalIsBinary = false
   let modifiedIsBinary = false
   let tooLarge = false
+  let legacyEncoding: GitBlobReadResult['legacyEncoding']
   try {
     const left = await readGitBlobAtOidPath(
       submoduleWorktreePath,
@@ -84,6 +90,7 @@ export async function buildSubmoduleInnerCommitRangeDiff(
     modifiedContent = right.content
     modifiedIsBinary = right.isBinary
     tooLarge = left.tooLarge === true || right.tooLarge === true
+    legacyEncoding = left.legacyEncoding ?? right.legacyEncoding
   } catch {
     // Fallback to empty content; a missing blob (add/delete) reads as one side.
   }
@@ -93,6 +100,7 @@ export async function buildSubmoduleInnerCommitRangeDiff(
     originalIsBinary,
     modifiedIsBinary,
     innerPath,
-    tooLarge
+    tooLarge,
+    legacyEncoding
   )
 }

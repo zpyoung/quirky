@@ -137,6 +137,7 @@ export type WorktreeSlice = {
   sortEpoch: number
   /** sortEpoch after the settle window; the sidebar sort reads this (see store/settled-sort-epoch.ts). */
   settledSortEpoch: number
+  settledSortAtMs: number
   /** Bumped by sortOrder-only changes, which skip sortEpoch so live Smart can't loop on its own saves. */
   sortOrderEpoch: number
   /**

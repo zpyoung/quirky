@@ -166,6 +166,7 @@ export function MobileSessionSheets({ controller }: { controller: MobileSessionC
       <ActionSheetModal
         visible={showCreateTabDrawer}
         title="New Tab"
+        layout="tiles"
         actions={[
           ...createTabAgentActions,
           {

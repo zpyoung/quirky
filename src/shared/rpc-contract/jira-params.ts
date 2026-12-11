@@ -64,7 +64,8 @@ export const CreateIssue = z.object({
   title: requiredString('Title is required'),
   description: OptionalPlainString,
   customFields: z.record(z.string(), z.unknown()).optional(),
-  userFieldKeys: z.array(z.string()).optional()
+  userFieldKeys: z.array(z.string()).optional(),
+  textareaFieldKeys: z.array(z.string()).optional()
 })
 
 export const IssueUpdate = z.object({

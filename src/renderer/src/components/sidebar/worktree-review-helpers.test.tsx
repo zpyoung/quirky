@@ -40,8 +40,8 @@ describe('ReviewIcon', () => {
       <ReviewIcon review={{ ...gitlabReview, status: 'success' }} className="size-3" />
     )
 
-    expect(blocked).toContain('text-amber-500/85')
-    expect(blocked).not.toContain('text-emerald-500/80')
+    expect(blocked).toContain('text-status-warning-foreground/85')
+    expect(blocked).not.toContain('text-status-success-foreground/80')
     expect(blocked).not.toBe(passing)
   })
 
@@ -70,7 +70,7 @@ describe('ReviewIcon', () => {
     )
 
     expect(draft).toContain('lucide-git-pull-request-draft')
-    expect(draft).not.toContain('text-rose-500/85')
+    expect(draft).not.toContain('text-destructive/85')
     expect(closed).toContain('lucide-git-pull-request-closed')
     expect(draft).not.toBe(closed)
   })
@@ -84,7 +84,7 @@ describe('ReviewIcon', () => {
       />
     )
 
-    expect(failing).toContain('text-rose-500/85')
+    expect(failing).toContain('text-destructive/85')
   })
 
   it('renders merged reviews with the merge glyph', () => {
@@ -121,8 +121,8 @@ describe('ReviewIcon', () => {
         />
       )
 
-    expect(stateless('failure')).toContain('text-rose-500/85')
-    expect(stateless('pending')).toContain('text-amber-500/85')
-    expect(stateless('success')).not.toContain('text-emerald-500/80')
+    expect(stateless('failure')).toContain('text-destructive/85')
+    expect(stateless('pending')).toContain('text-status-warning-foreground/85')
+    expect(stateless('success')).not.toContain('text-status-success-foreground/80')
   })
 })

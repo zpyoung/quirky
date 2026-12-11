@@ -38,6 +38,14 @@ import { useChecksPanelPolling } from './use-checks-panel-polling'
 
 import { createModel } from './checks-panel-polling-test-model'
 
+const repo = {
+  id: 'repo-1',
+  path: '/workspace/repo',
+  displayName: 'Repo',
+  badgeColor: '',
+  addedAt: 1
+}
+
 beforeEach(() => {
   vi.useFakeTimers()
   vi.setSystemTime(1_000_000)
@@ -130,6 +138,7 @@ describe('useChecksPanelPolling live behavior', () => {
 
   it('uses the workspace owner and missing head override for a replacement MR', async () => {
     const model = createModel({
+      repo: { ...repo, executionHostId: 'runtime:owner-runtime' },
       activeGitLabReview: {
         provider: 'gitlab',
         number: 17,
@@ -167,6 +176,7 @@ describe('useChecksPanelPolling live behavior', () => {
   it('reports a failed MR read as an error naming the machine, not as no checks (#24264)', async () => {
     gitlab.fetchDetails.mockRejectedValue(new Error('glab: not logged in'))
     const model = createModel({
+      repo: { ...repo, connectionId: 'devbox', executionHostId: 'ssh:devbox' },
       activeGitLabReview: {
         provider: 'gitlab',
         number: 17,

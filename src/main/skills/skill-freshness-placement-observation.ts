@@ -57,10 +57,23 @@ export async function observeSkillFreshnessInstallation(args: {
     if (matchesBundledSkillFiles(observed, args.current.files)) {
       return { ...base, status: 'current' }
     }
+    const [old] = observed.files
+    const [current] = args.current.files
+    const guarded =
+      args.topology.topology === 'canonical-copy' &&
+      args.releasedDigests?.has(observed.observedDigest) &&
+      observed.files.length === 1 &&
+      old.path === 'SKILL.md' &&
+      args.current.files.length === 1 &&
+      current.path === 'SKILL.md' &&
+      old.classification === 'text' &&
+      current.classification === 'text' &&
+      !old.executable &&
+      !current.executable
     return {
       ...base,
       status: 'outdated',
-      releasedCopy: args.releasedDigests?.has(observed.observedDigest) ?? false
+      ...(guarded ? { guardedFileSha256: old.exactSha256 } : {})
     }
   } catch (error) {
     // Why: a package Quirky could not read is never offered for overwrite on a guess.
@@ -95,7 +108,6 @@ export async function classifyHomeSkillCandidate(args: {
       sourceKind: args.root.sourceKind,
       sourceLabel: args.root.label,
       unresolvedPath,
-      releasedDigests: args.releasedDigests,
       topology: {
         topology: 'broken-link',
         resolvedPath: null,

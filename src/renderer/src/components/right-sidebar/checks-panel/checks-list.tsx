@@ -65,7 +65,7 @@ export function ChecksList(props: ChecksListProps): React.JSX.Element {
           />
           {passingCount > 0 && (
             <span className="flex items-center gap-1">
-              <CircleCheck className="size-3 text-emerald-500" />
+              <CircleCheck className="size-3 text-status-success-foreground" />
               {passingCount}{' '}
               {translate(
                 'auto.components.right.sidebar.checks.panel.content.02ca4f9074',
@@ -75,7 +75,7 @@ export function ChecksList(props: ChecksListProps): React.JSX.Element {
           )}
           {failingCount > 0 && (
             <span className="flex items-center gap-1">
-              <CircleX className="size-3 text-rose-500" />
+              <CircleX className="size-3 text-destructive" />
               {failingCount}{' '}
               {translate(
                 'auto.components.right.sidebar.checks.panel.content.5e52f4ef7f',
@@ -92,7 +92,7 @@ export function ChecksList(props: ChecksListProps): React.JSX.Element {
           )}
           {pendingCount > 0 && (
             <span className="flex items-center gap-1">
-              <LoaderCircle className="size-3 text-amber-500" />
+              <LoaderCircle className="size-3 text-status-warning-foreground" />
               {pendingCount}{' '}
               {translate(
                 'auto.components.right.sidebar.checks.panel.content.9ad98f2a17',

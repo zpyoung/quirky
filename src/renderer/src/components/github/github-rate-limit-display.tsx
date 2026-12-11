@@ -153,8 +153,8 @@ function GitHubRateLimitRows({
             <span
               className={cn(
                 'tabular-nums text-foreground',
-                tone === 'crit' && 'text-red-600 dark:text-red-300',
-                tone === 'warn' && 'text-amber-700 dark:text-amber-300'
+                tone === 'crit' && 'text-destructive',
+                tone === 'warn' && 'text-status-warning-foreground'
               )}
             >
               {v.remaining}{' '}

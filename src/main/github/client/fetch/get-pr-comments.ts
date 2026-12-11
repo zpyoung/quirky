@@ -9,6 +9,7 @@ import { noteRepositoryRateLimitSpend, repositoryRateLimitGuard } from '../../ra
 import { assertRateLimitBudget } from './../lookup/pr-lookup-rate-limit'
 import { REVIEW_THREADS_QUERY } from './pr-review-threads-query'
 import { parsePRConversationResponse, parseRestPRComments } from './pr-conversation-response'
+import { getGitHubAttachmentImageUrls } from '../../attachment-image-urls'
 /** Combine conversation comments, review summaries and GraphQL threads with resolution metadata. */
 async function readPRComments(
   repoPath: string,
@@ -102,6 +103,23 @@ async function readPRComments(
         ...reviewComments,
         ...(reviewSummaries ?? reviewsResult ?? [])
       ]
+      const images = await getGitHubAttachmentImageUrls(
+        (function* () {
+          for (const { body, reactionSubjectId } of all) {
+            yield { nodeId: reactionSubjectId, body }
+          }
+        })(),
+        ownerRepo,
+        ghOptions
+      )
+      if (images) {
+        for (const comment of all) {
+          const urls = comment.reactionSubjectId && images.get(comment.reactionSubjectId)
+          if (urls) {
+            comment.attachmentImageUrls = urls
+          }
+        }
+      }
       all.sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
       return all
     }

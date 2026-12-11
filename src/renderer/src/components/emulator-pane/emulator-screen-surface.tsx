@@ -12,6 +12,7 @@ import type {
 import { cn } from '@/lib/utils'
 import { getEmulatorScreenAriaLabel } from './emulator-screen-aria-label'
 import { EmulatorScreenStreamContent } from './emulator-screen-stream-content'
+import type { ScrcpyVideoKeyboardTarget } from './use-emulator-video-stream'
 import type {
   DeviceFrameLayout,
   StreamSize,
@@ -38,6 +39,7 @@ function placeKeyboardProxy(proxy: HTMLTextAreaElement): void {
 }
 
 type EmulatorScreenSurfaceProps = {
+  androidKeyboardTarget: RefObject<ScrcpyVideoKeyboardTarget | null>
   frameLayout: DeviceFrameLayout | null
   isLive: boolean
   keyboardCaptureActive: boolean
@@ -64,6 +66,7 @@ type EmulatorScreenSurfaceProps = {
 }
 
 export function EmulatorScreenSurface({
+  androidKeyboardTarget,
   frameLayout,
   isLive,
   keyboardCaptureActive,
@@ -157,6 +160,7 @@ export function EmulatorScreenSurface({
       {/* Why: the stream is the actual emulator screen; fake in-screen chrome
           doubles up with iOS's real status bar and makes bezels lie. */}
       <EmulatorScreenStreamContent
+        androidKeyboardTarget={androidKeyboardTarget}
         loading={loading}
         onStreamError={onStreamError}
         onStreamSize={onStreamSize}

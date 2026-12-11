@@ -1,6 +1,6 @@
 import type { GithubCheckFileActionsModel } from './use-mobile-tasks-github-check-file-actions'
 import { useCallback } from './mobile-tasks-dependencies'
-import { requireMobileGithubMergeHead } from './mobile-github-merge-head'
+import { requireMobileReviewMergeHead } from './mobile-review-merge-head'
 import {
   githubIssueCommentWrite,
   githubReviewCommentReplyWrite
@@ -143,6 +143,12 @@ export function useMobileTasksGithubReplyMergeActions(model: GithubCheckFileActi
       setMutatingStatus(true)
       setError('')
       try {
+        const expectedHeadSha = requireMobileReviewMergeHead(
+          client,
+          tasksSupportState,
+          observedHead,
+          item.provider
+        )
         const merged =
           item.provider === 'github'
             ? githubPullRequestMerge.interpret(
@@ -151,11 +157,7 @@ export function useMobileTasksGithubReplyMergeActions(model: GithubCheckFileActi
                   {
                     repo: `id:${item.source.repoId}`,
                     prNumber: item.source.number,
-                    expectedHeadSha: requireMobileGithubMergeHead(
-                      client,
-                      tasksSupportState,
-                      observedHead
-                    ),
+                    expectedHeadSha,
                     method
                   },
                   { timeoutMs: 60_000 }
@@ -168,7 +170,8 @@ export function useMobileTasksGithubReplyMergeActions(model: GithubCheckFileActi
                     repo: `id:${item.source.repoId}`,
                     iid: item.source.number,
                     method,
-                    projectRef: item.source.projectRef
+                    projectRef: item.source.projectRef,
+                    expectedHeadSha
                   },
                   { timeoutMs: 60_000 }
                 )

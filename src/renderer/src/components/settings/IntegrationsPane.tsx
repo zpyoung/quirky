@@ -2,10 +2,18 @@ import { GitHubIntegrationCard, GitLabIntegrationCard } from './source-control-i
 import { JiraIntegrationCard, LinearIntegrationCard } from './task-tracker-integration-cards'
 import { useIntegrationProviderStatusRefresh } from './use-integration-provider-status-refresh'
 import { translate } from '@/i18n/i18n'
+import { isWebClientLocation } from '@/lib/web-client-location'
+import { getRuntimeTargetHostId } from '@/runtime/runtime-client-target'
+import { SettingsHostScopeUnavailableNotice } from './SettingsHostScopePicker'
+import { useSettingsHostScope } from './settings-host-scope-context'
 export { getIntegrationsPaneSearchEntries } from './integrations-search'
 
 export function IntegrationsPane(): React.JSX.Element {
-  useIntegrationProviderStatusRefresh()
+  const { scope } = useSettingsHostScope()
+  // The web client only has its paired host and does not offer a Settings Host choice.
+  const target = isWebClientLocation() ? undefined : scope.target
+  const hostKey = target && getRuntimeTargetHostId(target)
+  useIntegrationProviderStatusRefresh({ taskProviders: !target })
 
   return (
     <div className="space-y-5">
@@ -39,10 +47,14 @@ export function IntegrationsPane(): React.JSX.Element {
             )}
           </p>
         </div>
-        <div className="space-y-3">
-          <LinearIntegrationCard />
-          <JiraIntegrationCard />
-        </div>
+        {target && !scope.available ? (
+          <SettingsHostScopeUnavailableNotice />
+        ) : (
+          <div className="space-y-3" key={hostKey}>
+            <LinearIntegrationCard target={target} />
+            <JiraIntegrationCard target={target} />
+          </div>
+        )}
       </section>
     </div>
   )

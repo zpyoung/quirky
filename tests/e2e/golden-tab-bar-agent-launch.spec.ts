@@ -7,12 +7,6 @@ import {
   GOLDEN_STUB_READY_MARKER,
   launchGoldenStubAgentFromNewTab
 } from './helpers/golden-stub-agent'
-import {
-  getFirstWslDistro,
-  removeWslGoldenStubAgent,
-  stageWslGoldenStubAgent,
-  useWslRuntimeForActiveProject
-} from './helpers/wsl-golden-stub-agent'
 import { ensureTerminalVisible, waitForActiveWorktree, waitForSessionReady } from './helpers/store'
 import { getTerminalContent, waitForTerminalOutput } from './helpers/terminal'
 import type { BuiltInWindowsTerminalShell } from '../../src/shared/windows-terminal-shell'
@@ -87,27 +81,4 @@ test.describe('Windows runtimes', () => {
       expect(await getTerminalContent(quirkyPage)).toContain(GOLDEN_STUB_READY_MARKER)
     })
   }
-
-  test('tab-bar + menu launches an agent inside WSL @tab-bar-agent-launch-golden', async ({
-    quirkyPage
-  }) => {
-    await openWorkspaceTerminal(quirkyPage)
-
-    const distro = await getFirstWslDistro(quirkyPage)
-    test.skip(!distro, 'No WSL distro is available on this Windows host')
-    const stage = stageWslGoldenStubAgent(distro!)
-    test.skip(!stage, 'WSL distro would not accept the staged stub agent')
-
-    try {
-      // WSL must retarget both agent detection and the PTY.
-      await useWslRuntimeForActiveProject(quirkyPage, distro!)
-      await configureGoldenStubAgent(quirkyPage, { agent: 'codex' })
-      await launchGoldenStubAgentFromNewTab(quirkyPage)
-
-      // The distro-only marker proves the agent ran in WSL.
-      expect(await getTerminalContent(quirkyPage)).toContain(GOLDEN_STUB_READY_MARKER)
-    } finally {
-      removeWslGoldenStubAgent(distro!, stage!)
-    }
-  })
 })

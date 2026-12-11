@@ -1,12 +1,13 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   createDiagnosticsBridge,
   createLspMessageReader,
   encodeLspMessage
 } from './agent-typescript-lsp.mjs'
+import { createServerSession } from './agent-typescript-server-session.mjs'
 
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url))
 const uri = 'file:///repo/src/a.ts'
@@ -143,5 +144,91 @@ describe('agent TypeScript LSP diagnostics bridge', () => {
     const script = 'config/scripts/agent-typescript-lsp.mjs'
     expect(existsSync(join(repoRoot, script))).toBe(true)
     expect(plugin['quirky-typescript'].args).toEqual([`\${CLAUDE_PROJECT_DIR}/${script}`])
+  })
+})
+
+describe('agent TypeScript LSP idle session', () => {
+  afterEach(() => vi.useRealTimers())
+
+  function idleSession() {
+    vi.useFakeTimers()
+    const servers = []
+    const toClient = vi.fn()
+    const onEnd = vi.fn()
+    const session = createServerSession({
+      idleMs: 100,
+      startServer: ({ onMessage, onExit }) => {
+        const messages = []
+        servers.push({ messages, reply: onMessage, exit: onExit })
+        return {
+          write: (message) => messages.push(message),
+          end: () => onExit(0, null),
+          kill: (signal) => onExit(null, signal)
+        }
+      },
+      toClient,
+      onEnd
+    })
+    const send = (method, params, id) => session.fromClient({ jsonrpc: '2.0', method, params, id })
+    send('initialize', { initializationOptions: { preferences: { quotePreference: 'single' } } }, 1)
+    servers[0].reply({ jsonrpc: '2.0', id: 1, result: { capabilities: {} } })
+    send('initialized', {})
+    return { servers, toClient, onEnd, send }
+  }
+
+  function finishIdleStop(server) {
+    vi.advanceTimersByTime(100)
+    const shutdown = server.messages.at(-1)
+    expect(shutdown.method).toBe('shutdown')
+    server.reply({ jsonrpc: '2.0', id: shutdown.id, result: null })
+    expect(server.messages.at(-1).method).toBe('exit')
+    server.exit(0, null)
+  }
+
+  it('replays unsaved UTF-16 ranged edits before sending the request that woke the server', () => {
+    const { servers, toClient, send } = idleSession()
+    send('textDocument/didOpen', {
+      textDocument: { uri, languageId: 'typescript', version: 1, text: 'a😀\r\nold' }
+    })
+    send('textDocument/didChange', {
+      textDocument: { uri, version: 2 },
+      contentChanges: [
+        {
+          range: { start: { line: 0, character: 1 }, end: { line: 1, character: 1 } },
+          text: 'n'
+        }
+      ]
+    })
+    finishIdleStop(servers[0])
+
+    send('textDocument/hover', { textDocument: { uri }, position: { line: 0, character: 0 } }, 2)
+    const restarted = servers[1]
+    expect(restarted.messages.map(({ method }) => method)).toEqual(['initialize'])
+    restarted.reply({ jsonrpc: '2.0', id: restarted.messages[0].id, result: { capabilities: {} } })
+    expect(restarted.messages.map(({ method }) => method)).toEqual([
+      'initialize',
+      'initialized',
+      'textDocument/didOpen',
+      'textDocument/hover'
+    ])
+    expect(restarted.messages[2].params.textDocument).toEqual({
+      uri,
+      languageId: 'typescript',
+      version: 2,
+      text: 'anld'
+    })
+    const hover = { jsonrpc: '2.0', id: 2, result: { contents: 'anld' } }
+    restarted.reply(hover)
+    expect(toClient).toHaveBeenLastCalledWith(hover)
+  })
+
+  it('acknowledges client shutdown and exits without waking an idle server', () => {
+    const { servers, toClient, onEnd, send } = idleSession()
+    finishIdleStop(servers[0])
+    send('shutdown', undefined, 2)
+    send('exit')
+    expect(toClient).toHaveBeenLastCalledWith({ jsonrpc: '2.0', id: 2, result: null })
+    expect(onEnd).toHaveBeenCalledWith(0)
+    expect(servers).toHaveLength(1)
   })
 })

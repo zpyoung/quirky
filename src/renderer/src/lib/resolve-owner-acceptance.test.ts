@@ -88,6 +88,17 @@ describe('resolveOwnerWithLegacyFallback probes', () => {
     expect(ownerOf(single, 'onboarding-setup::/tmp/skill')).toBe('self@local')
   })
 
+  it('does not inspect the Active Server setting for row-less worktrees or folders', () => {
+    const settings = Object.defineProperty({}, 'activeRuntimeEnvironmentId', {
+      get() {
+        throw new Error('resource owner must not depend on server focus')
+      }
+    })
+    const state = { ...single, settings }
+    expect(ownerOf(state, 'unknown-repo::wt')).toBe('self@local')
+    expect(ownerOf(state, 'folder:missing-folder')).toBe('self@local')
+  })
+
   it('keeps a known unstamped repo with no worktree row local under single focus', () => {
     const noWorktreeRow = {
       ...single,

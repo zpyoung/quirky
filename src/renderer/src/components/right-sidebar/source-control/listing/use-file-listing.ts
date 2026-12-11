@@ -101,17 +101,18 @@ export function useSourceControlFileListing({
     sourceControlViewMode,
     collapsedSections
   })
-  const { gitHistoryState, refreshGitHistory, refreshGitHistoryRef } = useSourceControlGitHistory({
-    activeRepoTarget,
-    activeWorktreeId,
-    worktreePath,
-    compareBaseRef,
-    isFolder,
-    isBranchVisible,
-    isGitHistoryExpanded,
-    isGitHistoryVisible,
-    worktreeMap
-  })
+  const { gitHistoryState, refreshGitHistory, loadMoreGitHistory, refreshGitHistoryRef } =
+    useSourceControlGitHistory({
+      activeRepoTarget,
+      activeWorktreeId,
+      worktreePath,
+      compareBaseRef,
+      isFolder,
+      isBranchVisible,
+      isGitHistoryExpanded,
+      isGitHistoryVisible,
+      worktreeMap
+    })
 
   const visibleBranchRowKeys = useMemo(() => {
     if (collapsedSections.has('branch')) {
@@ -216,6 +217,7 @@ export function useSourceControlFileListing({
     filteredBranchEntries,
     flatEntriesByKey,
     gitHistoryState,
+    loadMoreGitHistory,
     grouped,
     handleBulkStage,
     handleBulkUnstage,

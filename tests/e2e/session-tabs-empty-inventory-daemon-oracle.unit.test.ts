@@ -37,7 +37,6 @@ function createWriterSubprocess(pid: number): WriterSubprocess {
     write,
     resize: vi.fn(),
     kill: vi.fn(),
-    terminateOwnedTree: () => 'unavailable',
     forceKill: vi.fn(),
     signal: vi.fn(),
     onData: vi.fn(),

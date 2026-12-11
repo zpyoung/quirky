@@ -158,8 +158,8 @@ export const FILE_ALREADY_EXISTS_DIFFERENTLY_MESSAGE =
 
 /** A write the host refused before writing anything, so retrying it later is safe. */
 export class FileWriteRefusedError extends Error {
-  constructor() {
-    super(FILE_ALREADY_EXISTS_DIFFERENTLY_MESSAGE)
+  constructor(message: string = FILE_ALREADY_EXISTS_DIFFERENTLY_MESSAGE) {
+    super(message)
     this.name = 'FileWriteRefusedError'
   }
 }

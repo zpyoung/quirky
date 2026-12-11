@@ -3,7 +3,10 @@ import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-sli
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/constants'
 import { getTerminalActivationSpawnSuppression } from '../../terminal-activation-spawn-suppression'
 import { findKnownWorktreeById } from '../listing/detected-worktree-meta'
-import { buildWorktreePurgeState } from '../teardown/worktree-purge-state'
+import {
+  buildWorktreePurgeState,
+  flushPurgedWorkspaceEditorViews
+} from '../teardown/worktree-purge-state'
 import { locateTerminalTab } from '../../../terminals/terminal-tab-location'
 import {
   admitTerminalRecoveryRemount,
@@ -151,6 +154,7 @@ export function createPurgeWorktreeTerminalState(
     if (purgeableWorktreeTargets.length === 0) {
       return
     }
+    flushPurgedWorkspaceEditorViews(get(), purgeableWorktreeTargets)
     settleAttentionRemovedBy(set, get, () =>
       set((s) => buildWorktreePurgeState(s, purgeableWorktreeTargets))
     )

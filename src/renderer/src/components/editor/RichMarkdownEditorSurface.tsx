@@ -118,7 +118,6 @@ type RichMarkdownEditorSurfaceProps = {
   onCopyReviewNotes: () => void
   onCopyReviewNote: (note: MarkdownReviewNote) => void
   onToggleReviewRail: () => void
-  onReviewNotesDelivered: (notes: readonly MarkdownReviewNote[]) => void
   onReviewNoteSourceClick: (comment: DiffComment) => void
   onDeleteReviewComment: (commentId: string) => void
   onSubmitReviewCommentEdit: (commentId: string, body: string) => Promise<boolean>
@@ -179,7 +178,6 @@ export function RichMarkdownEditorSurface({
   onCopyReviewNotes,
   onCopyReviewNote,
   onToggleReviewRail,
-  onReviewNotesDelivered,
   onReviewNoteSourceClick,
   onDeleteReviewComment,
   onSubmitReviewCommentEdit,
@@ -242,7 +240,6 @@ export function RichMarkdownEditorSurface({
                 onDeleteComment={onDeleteReviewComment}
                 onSubmitEdit={onSubmitReviewCommentEdit}
                 onContentResize={onReviewNoteContentResize}
-                onDelivered={onReviewNotesDelivered}
               />
             ) : null}
           </div>
@@ -333,7 +330,6 @@ export function RichMarkdownEditorSurface({
             unsentScope={unsentMarkdownReviewScope}
             onToggleRail={onToggleReviewRail}
             onCopyNotes={onCopyReviewNotes}
-            onDelivered={onReviewNotesDelivered}
           />
         ) : null}
       </div>

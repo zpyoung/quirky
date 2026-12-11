@@ -56,7 +56,7 @@ export function SessionRow({
       <span
         className={cn(
           'size-1.5 shrink-0 rounded-full',
-          session.bound ? 'bg-emerald-500' : 'bg-muted-foreground/40'
+          session.bound ? 'bg-status-success' : 'bg-muted-foreground/40'
         )}
       />
       <span className="text-[11px] text-muted-foreground truncate min-w-0 flex-1">

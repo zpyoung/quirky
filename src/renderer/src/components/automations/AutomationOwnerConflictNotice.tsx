@@ -53,11 +53,11 @@ export function AutomationOwnerConflictNotice({
       role="alert"
       data-testid="automation-owner-conflict"
       className={cn(
-        'flex items-center gap-2.5 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 text-xs text-foreground dark:border-amber-500/35 dark:bg-amber-500/15',
+        'flex items-center gap-2.5 rounded-lg border border-status-warning-border bg-status-warning-background px-3.5 py-2.5 text-xs text-foreground',
         className
       )}
     >
-      <TriangleAlert className="size-4 shrink-0 text-amber-600 dark:text-amber-400" />
+      <TriangleAlert className="size-4 shrink-0 text-status-warning-foreground" />
       <span className="min-w-0 flex-1 leading-normal font-medium">{notice.message}</span>
       <div className="flex shrink-0 items-center gap-1.5">
         {recovery && onRecover ? (
@@ -65,7 +65,7 @@ export function AutomationOwnerConflictNotice({
             type="button"
             variant="outline"
             size="xs"
-            className="border-amber-500/40 bg-background font-medium text-foreground shadow-xs hover:bg-muted"
+            className="border-status-warning-border bg-background font-medium text-foreground shadow-xs hover:bg-muted"
             onClick={() => onRecover(recovery)}
           >
             {recoveryActionLabel(recovery)}
@@ -76,7 +76,7 @@ export function AutomationOwnerConflictNotice({
             type="button"
             variant="ghost"
             size="xs"
-            className="text-muted-foreground hover:bg-amber-500/20 hover:text-foreground"
+            className="text-muted-foreground hover:bg-status-warning/20 hover:text-foreground"
             onClick={onDismiss}
           >
             {translate('auto.components.automations.ownerConflict.dismiss', 'Dismiss')}

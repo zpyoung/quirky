@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useLayoutEffect, useMemo, useState } from 'react'
 import {
   withoutAvatarHomeFolders,
   withoutAvatarHomeGroups
@@ -25,8 +25,12 @@ export function useWorktreeJumpPaletteStoreState({
 }) {
   useTranslation()
   // Freeze age labels for one palette session; live status dots own their clock separately.
-  // oxlint-disable-next-line react-hooks/exhaustive-deps -- visibility intentionally starts a new session clock.
-  const paletteNowMs = useMemo(() => Date.now(), [visible])
+  const [paletteNowMs, setPaletteNowMs] = useState(Date.now)
+  useLayoutEffect(() => {
+    if (visible) {
+      setPaletteNowMs(Date.now())
+    }
+  }, [visible])
   const closeModal = useAppStore((state) => state.closeModal)
   const openModal = useAppStore((state) => state.openModal)
   const openSettingsPage = useAppStore((state) => state.openSettingsPage)

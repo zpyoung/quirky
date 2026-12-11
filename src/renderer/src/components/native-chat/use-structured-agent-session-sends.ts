@@ -136,7 +136,8 @@ export function useStructuredAgentSessionSends(args: {
         ...(request?.queuedAgent ? { queuedAgent: request.queuedAgent } : {}),
         ...(options ? { options } : {}),
         ...(takesSkills && request?.skills?.length ? { skills: request.skills } : {}),
-        ...(stopping ? { sentWhileStopping: true as const } : {})
+        ...(stopping ? { sentWhileStopping: true as const } : {}),
+        ...(request?.onAdmitted ? { onAdmitted: request.onAdmitted } : {})
       })
       // Refused while the chat's send is out: the text stays in the box.
       if (!sent) {

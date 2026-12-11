@@ -92,6 +92,7 @@ export function fetchCombinedDiffSection({
       {
         filePath: entry.path,
         staged: 'area' in entry && entry.area === 'staged',
+        legacyTextPreview: true,
         ...('area' in entry && entry.area === 'staged' && entry.status === 'renamed'
           ? { oldPath: entry.oldPath }
           : {})

@@ -39,6 +39,15 @@ describe('normalizeCreateReviewBaseSearchResults', () => {
       ])
     ).toEqual(['main', 'release/1.0'])
   })
+
+  it('keeps a branch named origin/main distinct from main', () => {
+    expect(
+      normalizeCreateReviewBaseSearchResults([
+        { refName: 'origin/main', localBranchName: 'main' },
+        { refName: 'origin/origin/main', localBranchName: 'origin/main' }
+      ])
+    ).toEqual(['main', 'origin/main'])
+  })
 })
 
 function createEligibility(

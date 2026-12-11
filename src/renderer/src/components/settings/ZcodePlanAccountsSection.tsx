@@ -20,6 +20,7 @@ import { collectZcodeUsageWindows, ZcodeUsageWindowView } from './zcode-plan-usa
 import { useZcodePlanCredentials } from './use-zcode-plan-credentials'
 import { ZcodeCliSetupSection } from './ZcodeCliSetupSection'
 import { UnsealedCredentialNotice } from './UnsealedCredentialNotice'
+import { AgentSettingChangeDot } from './AgentSettingChangeDot'
 import {
   usageCredentialAccessNotice,
   usageCredentialSealedElsewhere,
@@ -269,6 +270,7 @@ export function ZcodePlanAccountsSection({
       >
         <Label htmlFor="zcode-plan-site">
           {translate('auto.components.settings.ZcodePlanAccountsSection.siteTitle', 'Plan site')}
+          {host.owner.kind === 'local' && <AgentSettingChangeDot setting="zcodePlanSite" />}
         </Label>
         <Select
           value={site ?? ''}

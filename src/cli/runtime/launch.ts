@@ -13,6 +13,7 @@ import {
 import { foregroundServeIsolatedProfileSwitches } from '../../shared/electron-isolated-profile-switches'
 import { headlessServeOzonePlatformSwitches } from '../../shared/headless-serve-ozone-platform'
 import { getMacAppBundlePath } from './mac-app-update-bundle'
+import { PACKAGED_MAC_APP_EXECUTABLE_ENV } from './mac-packaged-cli'
 import { getPlatformUserDataPath } from './metadata'
 import { isSameUserDataPath } from '../../shared/serve-user-data-path'
 import {
@@ -89,9 +90,12 @@ export function launchQuirkyApp(): void {
     return
   }
 
-  if (process.env.ELECTRON_RUN_AS_NODE === '1') {
+  const appExecutable =
+    process.env[PACKAGED_MAC_APP_EXECUTABLE_ENV] ??
+    (process.env.ELECTRON_RUN_AS_NODE === '1' ? process.execPath : undefined)
+  if (appExecutable) {
     if (process.platform === 'darwin') {
-      const appBundlePath = getMacAppBundlePath(process.execPath)
+      const appBundlePath = getMacAppBundlePath(appExecutable)
       if (appBundlePath) {
         // Why: launching the inner MacOS binary directly can trigger macOS app
         // launch failures and bypass normal bundle lifecycle. The public
@@ -104,11 +108,11 @@ export function launchQuirkyApp(): void {
     }
 
     const pinned = pinLaunchUserDataPath(
-      [...getExecutableAppArgs(process.execPath), BACKGROUND_OPEN_ARG],
+      [...getExecutableAppArgs(appExecutable), BACKGROUND_OPEN_ARG],
       stripElectronRunAsNode(process.env),
       userDataPath
     )
-    spawnDetached(process.execPath, pinned.args, { env: pinned.env })
+    spawnDetached(appExecutable, pinned.args, { env: pinned.env })
     return
   }
 

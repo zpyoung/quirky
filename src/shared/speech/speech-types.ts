@@ -120,6 +120,8 @@ export type VoiceSettings = {
   dictationLanguage: string
   dictationMode: DictationMode
   dictationHoldToRecord: boolean
+  /** Speaks finalized replies to dictated desktop native-chat turns. Absent = off. */
+  spokenNativeChatReplies?: boolean
   /** Drops "um", "uh" and their equivalents in the dictation language before text is inserted. */
   removeFillerWords: boolean
   terminalConfirmBeforeInsert: boolean

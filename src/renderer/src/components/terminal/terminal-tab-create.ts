@@ -9,7 +9,7 @@ export function createNewTerminalTab(
   activeWorktreeId: string | null,
   shellOverride?: string,
   options?: { startupCwd?: string }
-): void {
+): string | Promise<string | undefined> | undefined {
   if (!activeWorktreeId) {
     return
   }
@@ -23,14 +23,21 @@ export function createNewTerminalTab(
     // Why: paired web clients receive host-owned terminal tabs through
     // session.tabs. Creating a local tab first races the host snapshot and can
     // leave stale remote handles in the web store.
-    void createWebRuntimeSessionTerminal({
-      worktreeId: activeWorktreeId,
-      environmentId: runtimeEnvironmentId,
-      shell: shellOverride,
-      ...(options?.startupCwd ? { cwd: options.startupCwd } : {}),
-      activate: true
-    })
-    return
+    let tabId: string | undefined
+    return createWebRuntimeSessionTerminal(
+      {
+        worktreeId: activeWorktreeId,
+        environmentId: runtimeEnvironmentId,
+        shell: shellOverride,
+        ...(options?.startupCwd ? { cwd: options.startupCwd } : {}),
+        activate: true
+      },
+      {
+        onCreatedTab: (id) => {
+          tabId = id
+        }
+      }
+    ).then(() => tabId)
   }
   const tabId = createBrowserUuid()
   state.createTab(activeWorktreeId, undefined, shellOverride, {
@@ -41,4 +48,5 @@ export function createNewTerminalTab(
   // Why: without a saved order the tab bar falls back to terminals-first, so
   // persist the current visual order with the new terminal last.
   persistAgentLaunchTabOrder(activeWorktreeId, tabId)
+  return tabId
 }

@@ -6,6 +6,14 @@ import {
   setUpPairedFixture,
   waitForGroupTabCount
 } from './helpers/paired-browser-placement-fixture'
+import type {} from './helpers/runtime-types'
+
+declare global {
+  // oxlint-disable-next-line typescript/consistent-type-definitions -- declaration merging requires interface
+  interface Window {
+    __heldBrowserCreate?: Promise<unknown>
+  }
+}
 
 type FaultWindow = Window & {
   __webRuntimeBrowserCreationFault?: {
@@ -187,7 +195,7 @@ test('keeps an address typed into the staged tab when the paired create is adopt
         }
         state.setBrowserDefaultUrl(url)
         const create = state.openNewBrowserTabInActiveWorkspace(groupId).catch(() => undefined)
-        ;(window as unknown as { __heldBrowserCreate: Promise<void> }).__heldBrowserCreate = create
+        window.__heldBrowserCreate = create
       },
       { groupId: rootGroupId, url: fixture.url }
     )
@@ -221,9 +229,7 @@ test('keeps an address typed into the staged tab when the paired create is adopt
     await client.page.evaluate(() =>
       (window as FaultWindow).__webRuntimeBrowserCreationFault?.reset()
     )
-    await client.page.evaluate(
-      () => (window as unknown as { __heldBrowserCreate: Promise<void> }).__heldBrowserCreate
-    )
+    await client.page.evaluate(() => window.__heldBrowserCreate)
     await expect
       .poll(() => readActiveBrowserPlacementKind(client.page, worktreeId), {
         timeout: 90_000,
@@ -387,7 +393,7 @@ test('takes back the optimistic tab when the paired create fails to reconcile', 
         }
         state.setBrowserDefaultUrl(url)
         const create = state.openNewBrowserTabInActiveWorkspace(groupId).catch(() => undefined)
-        ;(window as unknown as { __heldBrowserCreate: Promise<void> }).__heldBrowserCreate = create
+        window.__heldBrowserCreate = create
       },
       { groupId: rootGroupId, url: fixture.url }
     )
@@ -418,9 +424,7 @@ test('takes back the optimistic tab when the paired create fails to reconcile', 
         () => (window as FaultWindow).__webRuntimeBrowserCreationFault?.release() ?? false
       )
     ).toBe(true)
-    await client.page.evaluate(
-      () => (window as unknown as { __heldBrowserCreate: Promise<void> }).__heldBrowserCreate
-    )
+    await client.page.evaluate(() => window.__heldBrowserCreate)
 
     const settled = await waitForGroupTabCount(
       client.page,
@@ -476,7 +480,7 @@ test('cancels a held paired browser create when its staged tab is closed from th
         }
         state.setBrowserDefaultUrl(url)
         const create = state.openNewBrowserTabInActiveWorkspace(groupId).catch(() => undefined)
-        ;(window as unknown as { __heldBrowserCreate: Promise<void> }).__heldBrowserCreate = create
+        window.__heldBrowserCreate = create
       },
       { groupId: rootGroupId, url: fixture.url }
     )
@@ -526,9 +530,7 @@ test('cancels a held paired browser create when its staged tab is closed from th
     await client.page.evaluate(() =>
       (window as FaultWindow).__webRuntimeBrowserCreationFault?.reset()
     )
-    await client.page.evaluate(
-      () => (window as unknown as { __heldBrowserCreate: Promise<void> }).__heldBrowserCreate
-    )
+    await client.page.evaluate(() => window.__heldBrowserCreate)
 
     // Why: the host's own tab list is the only proof the page was retired — the client removing
     // its rows is exactly what an orphaned host page looks like from inside the client.
@@ -620,7 +622,7 @@ test('leaves the user on an empty worktree when its first browser create fails',
         }
         state.setBrowserDefaultUrl(url)
         const create = state.openNewBrowserTabInActiveWorkspace(groupId).catch(() => undefined)
-        ;(window as unknown as { __heldBrowserCreate: Promise<void> }).__heldBrowserCreate = create
+        window.__heldBrowserCreate = create
       },
       { groupId: rootGroupId, url: fixture.url }
     )
@@ -647,9 +649,7 @@ test('leaves the user on an empty worktree when its first browser create fails',
         () => (window as FaultWindow).__webRuntimeBrowserCreationFault?.release() ?? false
       )
     ).toBe(true)
-    await client.page.evaluate(
-      () => (window as unknown as { __heldBrowserCreate: Promise<void> }).__heldBrowserCreate
-    )
+    await client.page.evaluate(() => window.__heldBrowserCreate)
 
     // The rollback unwinds the tab AND leaves the user standing where they clicked.
     await expect
@@ -687,7 +687,7 @@ async function startHeldCreate(
       }
       state.setBrowserDefaultUrl(url)
       const create = state.openNewBrowserTabInActiveWorkspace(groupId).catch(() => undefined)
-      ;(window as unknown as { __heldBrowserCreate: Promise<void> }).__heldBrowserCreate = create
+      window.__heldBrowserCreate = create
     },
     { groupId, url: fixture.url }
   )
@@ -716,9 +716,7 @@ async function releaseHeldCreateAndAdopt(
   await client.page.evaluate(() =>
     (window as FaultWindow).__webRuntimeBrowserCreationFault?.reset()
   )
-  await client.page.evaluate(
-    () => (window as unknown as { __heldBrowserCreate: Promise<void> }).__heldBrowserCreate
-  )
+  await client.page.evaluate(() => window.__heldBrowserCreate)
   await expect
     .poll(() => readActiveBrowserPlacementKind(client.page, worktreeId), {
       timeout: 90_000,
@@ -812,7 +810,7 @@ test('leaves the user on the tab they switched to during client-host preparation
         }
         state.setBrowserDefaultUrl(url)
         const create = state.openNewBrowserTabInActiveWorkspace(groupId).catch(() => undefined)
-        ;(window as unknown as { __heldBrowserCreate: Promise<void> }).__heldBrowserCreate = create
+        window.__heldBrowserCreate = create
       },
       { groupId: rootGroupId, url: fixture.url }
     )
@@ -848,9 +846,7 @@ test('leaves the user on the tab they switched to during client-host preparation
     await client.page.evaluate(() =>
       (window as FaultWindow).__webRuntimeBrowserCreationFault?.releasePreparation()
     )
-    await client.page.evaluate(
-      () => (window as unknown as { __heldBrowserCreate: Promise<void> }).__heldBrowserCreate
-    )
+    await client.page.evaluate(() => window.__heldBrowserCreate)
     await expect
       .poll(() => readActiveBrowserPlacementKind(client.page, worktreeId), {
         timeout: 90_000,

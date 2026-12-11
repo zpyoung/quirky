@@ -119,19 +119,25 @@ describe('createNewTerminalTab', () => {
     expect(setTabBarOrder).toHaveBeenCalledWith('wt-1', ['term-a', 'browser-1', 'term-new'])
   })
 
-  it('delegates terminal creation to the host runtime in paired web clients', () => {
+  it('returns the terminal created by the paired host without opening a local tab', async () => {
     const createTab = vi.fn(() => ({ id: 'tab-1' }))
     const setActiveTabType = vi.fn()
     isWebRuntimeSessionActiveMock.mockReturnValue(true)
+    createWebRuntimeSessionTerminalMock.mockImplementationOnce(
+      async (_args: unknown, options: { onCreatedTab: (tabId: string) => void }) => {
+        options.onCreatedTab('web-terminal-created')
+        return { status: 'created' }
+      }
+    )
     getStateMock.mockReturnValue({
       settings: { activeRuntimeEnvironmentId: 'web-runtime' },
       createTab,
       setActiveTabType
     })
 
-    createNewTerminalTab('wt-1', 'pwsh')
+    await expect(createNewTerminalTab('wt-1', 'pwsh')).resolves.toBe('web-terminal-created')
 
-    expect(createWebRuntimeSessionTerminalMock).toHaveBeenCalledWith({
+    expect(createWebRuntimeSessionTerminalMock.mock.calls[0]?.[0]).toEqual({
       worktreeId: 'wt-1',
       environmentId: 'web-runtime',
       shell: 'pwsh',
@@ -155,7 +161,7 @@ describe('createNewTerminalTab', () => {
 
     createNewTerminalTab('wt-1', 'pwsh')
 
-    expect(createWebRuntimeSessionTerminalMock).toHaveBeenCalledWith({
+    expect(createWebRuntimeSessionTerminalMock.mock.calls[0]?.[0]).toEqual({
       worktreeId: 'wt-1',
       environmentId: 'owner-runtime',
       shell: 'pwsh',
@@ -202,10 +208,10 @@ describe('createNewTerminalTab', () => {
 
     createNewTerminalTab('wt-1', undefined, { startupCwd: '/repo/packages/app' })
 
-    expect(createWebRuntimeSessionTerminalMock).toHaveBeenCalledWith({
+    expect(createWebRuntimeSessionTerminalMock.mock.calls[0]?.[0]).toEqual({
       worktreeId: 'wt-1',
       environmentId: 'web-runtime',
-      command: undefined,
+      shell: undefined,
       cwd: '/repo/packages/app',
       activate: true
     })

@@ -39,9 +39,6 @@ vi.mock('../../src/main/pwsh', () =>
 vi.mock('../../src/main/wsl', async (importOriginal) =>
   (await import('../../src/main/ipc/pty-ipc-mock-registry')).wslModuleMock(await importOriginal())
 )
-vi.mock('../../src/main/telemetry/client', () =>
-  import('../../src/main/ipc/pty-ipc-mock-registry').then((m) => m.telemetryClientModuleMock())
-)
 vi.mock('../../src/main/telemetry/classify-error', () =>
   import('../../src/main/ipc/pty-ipc-mock-registry').then((m) => m.classifyErrorModuleMock())
 )
