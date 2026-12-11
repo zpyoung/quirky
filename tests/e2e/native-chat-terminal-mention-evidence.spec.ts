@@ -178,7 +178,8 @@ test('a first-message ping stays outside the turns and a historical reply keeps 
 
   const unrelatedChat = await createChatOnHost(page, worktreeId)
   await activate(unrelatedChat)
-  await page.getByRole('button', { name: 'New agent', exact: true }).click()
+  const launchMenu = page.getByRole('button', { name: 'New agent', exact: true })
+  await launchMenu.click()
   await page.getByRole('menuitem', { name: 'New agent', exact: true }).press('ArrowRight')
   const picker = page.locator('[data-agent-launch-picker]')
   const chatMode = picker.getByRole('button', { name: 'Chat', exact: true })
@@ -220,7 +221,8 @@ test('a first-message ping stays outside the turns and a historical reply keeps 
   const turns = chat.locator('[data-turn-key]')
   const initialBytes = primary.agent.readStdin()
   const unrelatedBefore = unrelated.agent.readStdin()
-  await activate(originalChat)
+  await page.keyboard.press('Escape')
+  await expect(launchMenu).toHaveAttribute('aria-expanded', 'false')
   const composer = chatComposer(chat)
   const send = async (text: string) => {
     await composer.click()
