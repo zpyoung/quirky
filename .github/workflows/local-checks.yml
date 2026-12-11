@@ -384,10 +384,12 @@ jobs:
           files=(
             mobile/src/session/use-mobile-terminal-paste.ts
             mobile/src/session/use-mobile-terminal-paste-dropped.test.ts
+            mobile/src/session/mobile-worker-takeover-send-sites.test.ts
             mobile/src/terminal/mobile-terminal-input-sender.ts
           )
           ./node_modules/.bin/oxfmt --check .github/workflows/local-checks.yml "${files[@]}"
           node config/scripts/run-oxlint.mjs --no-ignore -- "${files[@]}"
+          node config/scripts/run-oxlint.mjs --type-check-only --no-ignore -- "${files[0]}" "${files[1]}" "${files[3]}"
           scratch="$(mktemp -d "$RUNNER_TEMP/terminal-partial-paste.XXXXXX")"
           export HOME="$scratch/home" TMPDIR="$scratch/tmp"
           export XDG_CONFIG_HOME="$scratch/config" XDG_DATA_HOME="$scratch/data"
@@ -400,6 +402,11 @@ jobs:
             src/session/use-mobile-terminal-paste.test.ts \
             src/session/mobile-worker-takeover-send-sites.test.ts \
             src/terminal/mobile-terminal-input-sender.test.ts
+          unset RPC_FOUNDATION_MODE
+          pnpm --dir mobile exec vitest run \
+            src/test-support/rpc-recording/pilot-recordings.test.ts \
+            src/test-support/rpc-recording/family-recordings.test.ts \
+            -t '(?:^| )(?:terminal-paste-(?:accepted|refused)|matrix-session\.terminal-paste-(?:terminal\.send|settings\.get|orchestration\.workerterminaluserinput)-1): '
 
   macos-contracts:
     if: inputs.diagnostics == 'macos-contracts'

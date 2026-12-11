@@ -36,6 +36,7 @@ const ref = <T>(current: T) => ({ current })
 const renderers: ReactTestRenderer[] = []
 function clientFixture() {
   return {
+    getState: () => 'connected' as const,
     getLastConnectedAt: () => null,
     sendRequest: vi.fn(async (method: string) => ({
       id: 'rpc',
