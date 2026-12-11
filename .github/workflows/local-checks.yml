@@ -306,6 +306,8 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
+          # Explicit-file checks need a merge base with main.
+          fetch-depth: 0
           persist-credentials: false
       - uses: ./.github/actions/install-node-dependencies
       - name: Verify confirmed removal with inert account layouts
