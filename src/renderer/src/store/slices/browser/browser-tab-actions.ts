@@ -25,6 +25,7 @@ import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/layout-owner-
 import { recordBrowserTabOpen } from './browser-layout-owner-commands'
 import { browserTabOpenView } from './browser-tab-open-view'
 import { resolveWebRuntimeBrowserClientTargetGroup } from '@/runtime/web-runtime-browser-client-target-group'
+import { findMaterializedWebRuntimeBrowserTab } from '@/runtime/web-runtime-browser-materialization'
 
 function closedSourcePaneError(): Error {
   return new Error(
@@ -210,16 +211,25 @@ export function createBrowserTabActions(
           throw closedSourcePaneError()
         }
         try {
+          let tabId: string | undefined
           const created = await createPairedBrowserTab({
             worktreeId,
             environmentId: runtimeEnvironmentId,
             url: defaultUrl,
             ...placement,
-            ...(split ? { selectWorktree: false, stagedFocusAddressBar: true } : {})
+            ...(split ? { selectWorktree: false, stagedFocusAddressBar: true } : {}),
+            onMaterialized: (pageId) => {
+              tabId = findMaterializedWebRuntimeBrowserTab(
+                get(),
+                runtimeEnvironmentId,
+                worktreeId,
+                pageId
+              )?.id
+            }
           })
           if (created) {
             get().recordFeatureInteraction('browser-tab-created')
-            return
+            return tabId
           }
         } catch (error) {
           // Why: browser.headless.v1 remotes succeed above, so a failure here is real; surface it instead of a confusing local-tab fallback (split ownership).
@@ -231,13 +241,16 @@ export function createBrowserTabActions(
         }
         throw new Error('The paired runtime could not create a managed browser tab.')
       }
-      get().createBrowserTab(worktreeId, defaultUrl, {
+      const browser = get().createBrowserTab(worktreeId, defaultUrl, {
         title: translate('auto.store.slices.browser.d175274b6d', 'New Browser Tab'),
         focusAddressBar: true,
         browserRuntimeEnvironmentId: null,
         ...(split ? { split } : { targetGroupId: groupId })
       })
       get().recordFeatureInteraction('browser-tab-created')
+      return get().unifiedTabsByWorktree[worktreeId]?.find(
+        (tab) => tab.contentType === 'browser' && tab.entityId === browser.id
+      )?.id
     },
 
     openBrowserProfileTabInActiveWorkspace: async (url, profileId) => {

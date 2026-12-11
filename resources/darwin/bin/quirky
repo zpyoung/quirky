@@ -9,7 +9,8 @@ function app_realpath() {
 		[[ $SOURCE != /* ]] && SOURCE=$DIR/$SOURCE
 	done
 	SOURCE_DIR="$( cd -P "$( dirname "$SOURCE" )" >/dev/null 2>&1 && pwd )"
-	echo "${SOURCE_DIR%%${SOURCE_DIR#*.app}}"
+	[[ "$SOURCE_DIR" == *.app/Contents/Resources/bin ]] || return 0
+	printf '%s\n' "${SOURCE_DIR%/Contents/Resources/bin}"
 }
 
 APP_PATH="$(app_realpath "${BASH_SOURCE[0]}")"
@@ -39,9 +40,18 @@ if [ -z "$ELECTRON" ]; then
 	echo "Unable to locate the Quirky executable in: $CONTENTS/MacOS"
 	exit 1
 fi
-# Why: Quirky packages the CLI entrypoint outside app.asar so the public shell
-# command can execute it directly with ELECTRON_RUN_AS_NODE, mirroring VS Code's
-# launcher model instead of requiring a separate npm-distributed binary.
+NODE_CONTENTS="$CONTENTS/Helpers/Quirky CLI Node.app/Contents"
+NODE="$NODE_CONTENTS/MacOS/quirky-cli-node"
+if [ ! -x "$NODE" ]; then
+	echo "Unable to locate the Quirky CLI Node helper." >&2
+	exit 1
+fi
+
+MINIMUM_OS="$NODE_CONTENTS/Resources/minimum-system-version"
+if [ ! -r "$MINIMUM_OS" ]; then
+	echo "Unable to read the Quirky CLI Node helper's minimum macOS version." >&2
+	exit 1
+fi
 CLI="$CONTENTS/Resources/app.asar.unpacked/out/cli/index.js"
 
 export QUIRKY_NODE_OPTIONS="${NODE_OPTIONS-}"
@@ -49,4 +59,15 @@ export QUIRKY_NODE_REPL_EXTERNAL_MODULE="${NODE_REPL_EXTERNAL_MODULE-}"
 unset NODE_OPTIONS
 unset NODE_REPL_EXTERNAL_MODULE
 
-ELECTRON_RUN_AS_NODE=1 exec "$ELECTRON" "$CLI" "$@"
+IFS=. read -r os_major os_minor os_patch <<< "$(SYSTEM_VERSION_COMPAT=0 /usr/bin/sw_vers -productVersion)"
+IFS=. read -r min_major min_minor min_patch < "$MINIMUM_OS"
+if (( os_major < min_major ||
+	(os_major == min_major && os_minor < min_minor) ||
+	(os_major == min_major && os_minor == min_minor && ${os_patch:-0} < ${min_patch:-0}) )); then
+	unset QUIRKY_PACKAGED_MAC_APP_EXECUTABLE
+	ELECTRON_RUN_AS_NODE=1 exec "$ELECTRON" "$CLI" "$@"
+fi
+export QUIRKY_PACKAGED_MAC_APP_EXECUTABLE="$ELECTRON"
+
+unset ELECTRON_RUN_AS_NODE
+exec "$NODE" "$CLI" "$@"
