@@ -5,10 +5,6 @@ import {
   ISSUE_STATUSES
 } from '../../../src/shared/issues/issue-types'
 import { ISSUE_ATTACHMENT_MAX_BYTES } from '../../../src/shared/issues/issue-attachments'
-import {
-  ISSUES_ATTACHMENT_RPC_METHOD,
-  ISSUES_RPC_METHOD
-} from '../../../src/shared/rpc-contract/issues-params'
 import { folderWorkspaceKey } from '../../../src/shared/workspace-scope'
 import { defineRpcOperation } from '../transport/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc-operation-result-reader'
@@ -67,11 +63,11 @@ export const mobileIssueFolders = operation(
     )
 )
 export const mobileIssueList = operation(
-  ISSUES_RPC_METHOD.list,
+  'issues.list',
   z.object({ issues: z.array(issueSummary) }).transform(({ issues }) => issues)
 )
 export const mobileIssueGet = operation(
-  ISSUES_RPC_METHOD.get,
+  'issues.get',
   z.object({
     issue: issueDetail,
     activity: z.array(activity),
@@ -79,14 +75,14 @@ export const mobileIssueGet = operation(
   })
 )
 export const mobileIssueCreate = operation(
-  ISSUES_RPC_METHOD.create,
+  'issues.create',
   z.discriminatedUnion('kind', [
     z.object({ kind: z.literal('created'), issue: issueSummary }),
     z.object({ kind: z.literal('duplicates'), matches: z.array(z.object({ issue: duplicate })) })
   ])
 )
 export const mobileIssueTriage = operation(
-  ISSUES_RPC_METHOD.triage,
+  'issues.triage',
   z.object({
     items: z.array(
       z.object({ issue: issueDetail, stale: z.boolean(), duplicateHint: z.array(duplicate) })
@@ -102,38 +98,29 @@ export const mobileIssueTriage = operation(
     )
   })
 )
-export const mobileIssueUpdate = operation(
-  ISSUES_RPC_METHOD.update,
-  z.object({ issue: issueSummary })
-)
-export const mobileIssueRelate = operation(
-  ISSUES_RPC_METHOD.relate,
-  z.object({ issue: issueSummary })
-)
-export const mobileIssueUndo = operation(ISSUES_RPC_METHOD.undo, z.object({ issue: issueSummary }))
+export const mobileIssueUpdate = operation('issues.update', z.object({ issue: issueSummary }))
+export const mobileIssueRelate = operation('issues.relate', z.object({ issue: issueSummary }))
+export const mobileIssueUndo = operation('issues.undo', z.object({ issue: issueSummary }))
 export const mobileIssueTriageSeen = operation(
-  ISSUES_RPC_METHOD.triageSeen,
+  'issues.triageSeen',
   z.object({ ok: z.literal(true) })
 )
 
-export const mobileIssueAttachmentStart = operation(
-  ISSUES_ATTACHMENT_RPC_METHOD.start,
-  issueAttachment
-)
+export const mobileIssueAttachmentStart = operation('issues.attachments.start', issueAttachment)
 export const mobileIssueAttachmentAppend = operation(
-  ISSUES_ATTACHMENT_RPC_METHOD.append,
+  'issues.attachments.append',
   z.object({ ok: z.literal(true) })
 )
 export const mobileIssueAttachmentAbort = operation(
-  ISSUES_ATTACHMENT_RPC_METHOD.abort,
+  'issues.attachments.abort',
   z.object({ ok: z.literal(true) })
 )
 export const mobileIssueAttachmentCommit = operation(
-  ISSUES_ATTACHMENT_RPC_METHOD.commit,
+  'issues.attachments.commit',
   z.object({ issue: issueSummary })
 )
 export const mobileIssueAttachmentRead = operation(
-  ISSUES_ATTACHMENT_RPC_METHOD.read,
+  'issues.attachments.read',
   z.object({
     contentBase64: z.string(),
     nextOffset: z.number().int().positive().nullable()

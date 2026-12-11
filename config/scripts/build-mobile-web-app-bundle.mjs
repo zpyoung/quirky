@@ -305,7 +305,11 @@ const ROUTE_FOUNDATION_MODULES = [
   '../src/shared/runtime-rpc-error-code.ts',
   '../src/shared/file-link-location.ts',
   'src/mobile-web-shell/bridge/bridge-safe-area-insets.ts',
-  'src/transport/stable-logical-rpc-client.ts'
+  'src/transport/stable-logical-rpc-client.ts',
+  'src/transport/workspace-server.ts',
+  'src/mobile-web-shell/bridge/staged-media-bytes.ts',
+  'src/platform/media-picker-contract.ts',
+  'src/platform/mobile-picked-file-name.ts'
 ]
 
 // Share the same small foundation from every lazy root, without another route or an entry import.
