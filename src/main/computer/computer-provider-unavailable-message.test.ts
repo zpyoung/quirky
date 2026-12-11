@@ -11,9 +11,9 @@ describe('computerProviderUnavailableMessage', () => {
     )
   })
 
-  it('keeps unsupported platforms explicit', () => {
-    expect(computerProviderUnavailableMessage('freebsd')).toBe(
-      'computer-use has no native provider for freebsd'
+  it.each(['linux', 'win32', 'freebsd'] as const)('keeps %s absence explicit', (platform) => {
+    expect(computerProviderUnavailableMessage(platform)).toBe(
+      `computer-use has no native provider for ${platform}`
     )
   })
 })
