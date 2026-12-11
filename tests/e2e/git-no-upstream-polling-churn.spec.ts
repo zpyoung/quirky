@@ -1,5 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, realpathSync, unlinkSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { DEFAULT_BATCH_WINDOW_MS } from '../../src/main/observability/local-file-sink'
 import type { Page, TestInfo } from '@stablyai/playwright-test'
 import { test, expect } from './helpers/quirky-app'
 
@@ -24,12 +26,6 @@ test.use({
 //   SKIP_BUILD=1 pnpm exec playwright test tests/e2e/git-no-upstream-polling-churn.spec.ts --config tests/playwright.config.ts --project electron-headless --reporter=json
 // Trigger: active worktree branch "Initi-Project" has no configured upstream
 // and no same-name origin ref, then the source-control poller runs for 7.2s.
-
-type DiagnosticsStatus = {
-  localFileEnabled: boolean
-  bundleEnabled: boolean
-  traceFilePath: string
-}
 
 type RendererTimerMeasurement = {
   elapsedMs: number
@@ -105,28 +101,16 @@ async function selectRepoForActivePolling(
   )
 }
 
-async function readDiagnosticsStatus(page: Page): Promise<DiagnosticsStatus> {
-  return page.evaluate(() => window.api.diagnostics.getStatus() as Promise<DiagnosticsStatus>)
-}
-
-function clearTraceFile(diagnostics: DiagnosticsStatus): void {
-  if (existsSync(diagnostics.traceFilePath)) {
-    writeFileSync(diagnostics.traceFilePath, '', 'utf8')
+function clearTraceFile(traceFilePath: string): void {
+  if (existsSync(traceFilePath)) {
+    writeFileSync(traceFilePath, '', 'utf8')
   }
   for (let i = 1; i < 10; i++) {
-    const rotatedPath = `${diagnostics.traceFilePath}.${i}`
+    const rotatedPath = `${traceFilePath}.${i}`
     if (existsSync(rotatedPath)) {
       unlinkSync(rotatedPath)
     }
   }
-}
-
-async function flushTraceFile(page: Page, diagnostics: DiagnosticsStatus): Promise<void> {
-  if (diagnostics.bundleEnabled) {
-    await page.evaluate(() => window.api.diagnostics.collectBundle(1))
-    return
-  }
-  await page.waitForTimeout(500)
 }
 
 async function measureRendererDuringPolling(page: Page): Promise<RendererTimerMeasurement> {
@@ -212,6 +196,7 @@ function annotatePolling(
 
 test.describe('Git no-upstream polling churn repro', () => {
   test('active worktree polling does not repeatedly retry stable no-upstream probes', async ({
+    electronApp,
     quirkyPage,
     testRepoPath
   }, testInfo) => {
@@ -219,14 +204,13 @@ test.describe('Git no-upstream polling churn repro', () => {
     prepareNoUpstreamBranch(repoPath)
     await selectRepoForActivePolling(quirkyPage, testRepoPath, repoPath)
 
-    const diagnostics = await readDiagnosticsStatus(quirkyPage)
-    expect(diagnostics.localFileEnabled).toBe(true)
-    expect(diagnostics.bundleEnabled).toBe(false)
-
-    clearTraceFile(diagnostics)
+    const userDataDir = await electronApp.evaluate(({ app }) => app.getPath('userData'))
+    const traceFilePath = join(userDataDir, 'logs', 'main.trace.ndjson')
+    clearTraceFile(traceFilePath)
     const measurement = await measureRendererDuringPolling(quirkyPage)
-    await flushTraceFile(quirkyPage, diagnostics)
-    const counts = readGitProbeFailureCounts(diagnostics.traceFilePath, repoPath)
+    // The local file sink writes asynchronously, independent of the retired bundle IPC.
+    await quirkyPage.waitForTimeout(2 * DEFAULT_BATCH_WINDOW_MS)
+    const counts = readGitProbeFailureCounts(traceFilePath, repoPath)
     annotatePolling(testInfo, measurement, counts)
 
     expect(

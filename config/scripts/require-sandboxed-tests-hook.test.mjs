@@ -27,6 +27,22 @@ describe('require-sandboxed-tests hook', () => {
   })
 
   it.each([
+    'cat <<EOF\npnpm test\nEOF',
+    'cat <<-"EOF"\n\t$(pnpm test)\n\tEOF',
+    "cat <<ONE <<'TWO'\npnpm test\nONE\n$(pnpm test)\nTWO"
+  ])('ignores literal here-doc data: %s', (command) => {
+    expect(decide(command)).toBe('allow')
+  })
+
+  it.each([
+    'cat <<EOF\n$(pnpm test)\nEOF',
+    "cat <<'EOF'\npnpm test\nEOF\npnpm test",
+    'cat <<<EOF\npnpm test'
+  ])('continues inspecting commands around here-doc data: %s', (command) => {
+    expect(decide(command)).toBe('deny')
+  })
+
+  it.each([
     `(${DOCUMENTED} src/main | tail)`,
     `(pnpm exec vitest run src/a.test.ts | tail)`,
     `for f in a b; do ${DOCUMENTED} $f; done`,

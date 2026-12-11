@@ -136,6 +136,7 @@ export function PeersPane({ settings, updateSettings }: PeersPaneProps): React.J
       />
 
       <NumberField
+        settingKey="debateDefaultRounds"
         label={translate('components.settings.peers.roundsLabel', 'Default debate rounds')}
         description={
           hostSupportsRounds

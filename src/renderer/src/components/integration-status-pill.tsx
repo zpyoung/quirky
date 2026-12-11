@@ -4,12 +4,12 @@ export type IntegrationStatusTone = 'connected' | 'attention' | 'neutral'
 
 const TONE_CLASSES: Record<IntegrationStatusTone, { pill: string; dot: string }> = {
   connected: {
-    pill: 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
-    dot: 'bg-emerald-500'
+    pill: 'border-status-success-border bg-status-success-background text-status-success-foreground',
+    dot: 'bg-status-success'
   },
   attention: {
-    pill: 'border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300',
-    dot: 'bg-amber-500'
+    pill: 'border-status-warning-border bg-status-warning-background text-status-warning-foreground',
+    dot: 'bg-status-warning'
   },
   neutral: {
     pill: 'border-border bg-background text-muted-foreground',

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import { assertEditorBufferInvariant } from '../../../editor-buffer-record-lifecycle'
 import { makeWorktree } from '../../worktrees-slice-test-fixtures'
@@ -6,6 +6,12 @@ import type { OpenFile } from '../types/open-file'
 import { isDetachedEditorBufferId } from './editor-buffer-views'
 import { mayRejoinAfterDraftWrite } from './editor-buffer-rejoin'
 import { getEditorModelOwnerKey } from '@/components/editor/editor-model-owner'
+import { showClosedUnsavedFilesToast } from '@/components/editor/closed-unsaved-files-toast'
+import { registerPendingEditorFlush } from '@/components/editor/editor-pending-flush'
+
+vi.mock('@/components/editor/closed-unsaved-files-toast', () => ({
+  showClosedUnsavedFilesToast: vi.fn()
+}))
 
 function tab(id: string, worktreeId: string, patch: Partial<OpenFile> = {}): OpenFile {
   return {
@@ -194,13 +200,21 @@ describe('a dirty record whose last view closed without a prompt', () => {
     expect(state().editorBufferKept).toEqual({})
   })
 
-  it('is dropped when a rename moves another file onto its path', () => {
+  it('flushes a removed workspace’s draft and still offers it after a rename reuses its path', async () => {
     useAppStore.setState({
       openFiles: [tab('a', 'wt-1', { isDirty: true })],
       editorDrafts: { a: 'kept edits' }
     })
     const recordId = recordOf('a')
-    closeWithoutPrompt(['a'])
+    const unregister = registerPendingEditorFlush('a', () =>
+      state().setEditorDraft('a', 'latest edits')
+    )
+    try {
+      state().purgeWorktreeTerminalState(['wt-1'])
+    } finally {
+      unregister()
+    }
+    expect(state().editorBufferKept[recordId]?.draft).toBe('latest edits')
     useAppStore.setState((s) => ({
       openFiles: [...s.openFiles, tab('/repo/z.ts', 'wt-1', { filePath: '/repo/z.ts' })]
     }))
@@ -219,6 +233,11 @@ describe('a dirty record whose last view closed without a prompt', () => {
     expect(state().editorDrafts['/repo/a.ts']).toBeUndefined()
     expect(view('/repo/a.ts')?.isDirty).toBe(false)
     expect(state().editorBufferKept).toEqual({})
+    await vi.dynamicImportSettled()
+    expect(showClosedUnsavedFilesToast).toHaveBeenCalledExactlyOnceWith(
+      [{ filePath: '/repo/a.ts', dirtyDraftContent: 'latest edits' }],
+      expect.any(Function)
+    )
   })
 
   it('is dropped when its own removal notice goes away, not when an older one does', () => {

@@ -1,5 +1,6 @@
 import { Fragment, useMemo, useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import ReanimatedSwipeable from 'react-native-gesture-handler/ReanimatedSwipeable'
 import { Folder, GitBranch, ListChecks, Plus, X } from 'lucide-react-native'
 import { QuickCommandsTabButton } from './QuickCommandsTabButton'
 import { MobileSessionHeaderIconButton } from './MobileSessionHeaderIconButton'
@@ -9,6 +10,7 @@ import { formatTimeAgo } from '../worktree/agent-row-display'
 import { colors, radii, spacing } from '../theme/mobile-theme'
 import { themedStyleSheet } from '../theme/themed-styles'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { useReducedMotionEnabled } from '../platform/use-reduced-motion'
 import {
   buildMobileSessionTabSummary,
   buildMobileSessionTabRow,
@@ -38,6 +40,8 @@ export function MobileSessionTabsSidebar({
 }) {
   useMobileColorScheme()
   const now = useNow(60_000)
+  const reducedMotion = useReducedMotionEnabled()
+  const allowSwipe = !docked && reducedMotion === false
   const {
     activeSessionTabId,
     worktreeName,
@@ -76,52 +80,76 @@ export function MobileSessionTabsSidebar({
     const current = row.tab.id === activeSessionTabId
     const badge = row.dotState && row.dotState !== 'idle' ? row.dotState : undefined
     const time = current ? 'Open' : row.timeAt !== null ? formatTimeAgo(row.timeAt, now) : ''
+    const content = (
+      <View style={[styles.row, current && styles.rowCurrent]}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={[row.title, row.detail, time].filter(Boolean).join(', ')}
+          accessibilityState={{ selected: current }}
+          style={({ pressed }) => [styles.rowPress, pressed && styles.rowPressed]}
+          onPress={() => {
+            if (!current) {
+              switchSessionTab(row.tab)
+            }
+            if (!docked) {
+              onClose()
+            }
+          }}
+        >
+          <View style={styles.tile}>
+            <MobileSessionTabMark row={row} size={17} />
+            {badge ? (
+              <View style={styles.tileBadge}>
+                <AgentStateDot state={badge} />
+              </View>
+            ) : null}
+          </View>
+          <View style={styles.text}>
+            <Text style={styles.title} numberOfLines={1}>
+              {row.title}
+            </Text>
+            <Text style={styles.detail} numberOfLines={1}>
+              {row.detail}
+            </Text>
+          </View>
+          {time ? <Text style={[styles.time, current && styles.timeCurrent]}>{time}</Text> : null}
+        </Pressable>
+        <Pressable
+          style={({ pressed }) => [styles.close, pressed && styles.rowPressed]}
+          hitSlop={4}
+          accessibilityRole="button"
+          accessibilityLabel={`Close ${row.title}`}
+          onPress={() => void handleCloseSessionTab(row.tab)}
+        >
+          <X size={16} color={colors.textSecondary} strokeWidth={2.1} />
+        </Pressable>
+      </View>
+    )
     return (
       <View key={row.tab.id}>
         {index > 0 ? <View style={styles.separator} /> : null}
-        <View style={[styles.row, current && styles.rowCurrent]}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={[row.title, row.detail, time].filter(Boolean).join(', ')}
-            accessibilityState={{ selected: current }}
-            style={({ pressed }) => [styles.rowPress, pressed && styles.rowPressed]}
-            onPress={() => {
-              if (!current) {
-                switchSessionTab(row.tab)
-              }
-              if (!docked) {
-                onClose()
-              }
-            }}
+        {allowSwipe ? (
+          <ReanimatedSwipeable
+            overshootRight={false}
+            renderRightActions={(_progress, _translation, swipeable) => (
+              <Pressable
+                style={styles.swipeClose}
+                accessibilityElementsHidden
+                importantForAccessibility="no-hide-descendants"
+                onPress={() => {
+                  swipeable.close()
+                  void handleCloseSessionTab(row.tab)
+                }}
+              >
+                <Text style={styles.swipeCloseText}>Close</Text>
+              </Pressable>
+            )}
           >
-            <View style={styles.tile}>
-              <MobileSessionTabMark row={row} size={17} />
-              {badge ? (
-                <View style={styles.tileBadge}>
-                  <AgentStateDot state={badge} />
-                </View>
-              ) : null}
-            </View>
-            <View style={styles.text}>
-              <Text style={styles.title} numberOfLines={1}>
-                {row.title}
-              </Text>
-              <Text style={styles.detail} numberOfLines={1}>
-                {row.detail}
-              </Text>
-            </View>
-            {time ? <Text style={[styles.time, current && styles.timeCurrent]}>{time}</Text> : null}
-          </Pressable>
-          <Pressable
-            style={({ pressed }) => [styles.close, pressed && styles.rowPressed]}
-            hitSlop={4}
-            accessibilityRole="button"
-            accessibilityLabel={`Close ${row.title}`}
-            onPress={() => void handleCloseSessionTab(row.tab)}
-          >
-            <X size={16} color={colors.textSecondary} strokeWidth={2.1} />
-          </Pressable>
-        </View>
+            {content}
+          </ReanimatedSwipeable>
+        ) : (
+          content
+        )}
       </View>
     )
   }
@@ -260,7 +288,12 @@ const styles = themedStyleSheet(() => ({
     backgroundColor: colors.borderSubtle,
     marginLeft: spacing.lg + TILE_SIZE + spacing.md
   },
-  row: { minHeight: 60, flexDirection: 'row', alignItems: 'center' },
+  row: {
+    minHeight: 60,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.bgPanel
+  },
   rowCurrent: { backgroundColor: colors.bgRaised },
   rowPress: {
     flex: 1,
@@ -278,6 +311,13 @@ const styles = themedStyleSheet(() => ({
     alignItems: 'center',
     justifyContent: 'center'
   },
+  swipeClose: {
+    paddingHorizontal: spacing.lg,
+    backgroundColor: colors.bgRaised,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  swipeCloseText: { fontSize: 13, fontWeight: '600', color: colors.statusRed },
   tile: {
     width: TILE_SIZE,
     height: TILE_SIZE,

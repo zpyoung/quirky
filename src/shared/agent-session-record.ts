@@ -1,5 +1,6 @@
 import { isAgentSessionRewindRecord, type AgentSessionRewindRecord } from './agent-session-rewind'
 import { isAgentSessionLaunchArgs } from './agent-session-launch-args'
+import { isAgentSessionOptions } from './agent-session-persisted-options'
 import { isAgentSessionConversationName } from './agent-session-conversation-name'
 import { isAgentSessionPeerOf, type AgentSessionPeerOf } from './consult/consult-peer-record'
 import { isAgentSessionDebate, type AgentSessionDebate } from './consult/consult-debate-state'
@@ -332,20 +333,6 @@ export function restorableAgentSessionRelay(
     lease.claimStatus !== 'conflicted'
     ? placement
     : null
-}
-
-export function isAgentSessionOptions(value: unknown): value is Record<string, string> {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    return false
-  }
-  const entries = Object.entries(value)
-  return (
-    entries.length <= 32 &&
-    entries.every(
-      ([key, option]) =>
-        isBoundedString(key, MAX_ID_LENGTH) && isBoundedString(option, MAX_ID_LENGTH)
-    )
-  )
 }
 
 export function isAgentSessionLaunchEnv(value: unknown): value is AgentSessionLaunchEnv {

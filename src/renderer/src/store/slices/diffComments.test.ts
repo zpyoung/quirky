@@ -565,7 +565,7 @@ describe('clearDeliveredDiffComments', () => {
     expect(updateMeta).toHaveBeenCalledWith({
       worktreeId: WT,
       updates: {},
-      diffCommentChanges: { upsert: [], remove: ['c1'] }
+      diffCommentChanges: { upsert: [], remove: [], removeDelivered: [delivered] }
     })
   })
 
@@ -583,8 +583,18 @@ describe('clearDeliveredDiffComments', () => {
     expect(updateMeta).toHaveBeenCalledWith({
       worktreeId: WT,
       updates: {},
-      diffCommentChanges: { upsert: [], remove: ['c2'] }
+      diffCommentChanges: { upsert: [], remove: [], removeDelivered: [delivered] }
     })
+  })
+
+  it('keeps an edited copy returned by the host even if the renderer had not seen the edit', async () => {
+    const store = createTestStore()
+    const original = makeComment({ id: 'c1', body: 'sent content' })
+    const hostEdit = makeComment({ id: 'c1', body: 'edited on another client' })
+    seed(store, [original])
+    updateMeta.mockResolvedValueOnce({ diffComments: [hostEdit] })
+    await expect(store.getState().clearDeliveredDiffComments(WT, [original])).resolves.toBe(true)
+    expect(store.getState().getDiffComments(WT)).toEqual([hostEdit])
   })
 
   it('rolls back delivered-note clearing on persist failure', async () => {

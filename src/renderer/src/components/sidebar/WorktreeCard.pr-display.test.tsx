@@ -313,7 +313,7 @@ describe('WorktreeCard linked PR display', () => {
     )
 
     expect(markup).toContain('PR checks: Passing')
-    expect(markup).toContain('text-emerald-500/80')
+    expect(markup).toContain('text-status-success-foreground/80')
     expect(markup).not.toContain('Branch')
   })
 
@@ -623,7 +623,7 @@ describe('WorktreeCard linked PR display', () => {
     )
 
     expect(markup).toContain('PR checks: Failed')
-    expect(markup).toContain('text-rose-500/85')
+    expect(markup).toContain('text-destructive/85')
     expect(markup).not.toContain('Linked PR #456')
     expect(markup).not.toContain('CI checks')
   })
@@ -654,7 +654,7 @@ describe('WorktreeCard linked PR display', () => {
     )
 
     expect(markup).toContain('PR: Merged')
-    expect(markup).toContain('text-purple-600/70')
+    expect(markup).toContain('text-status-completed/70')
     expect(markup).not.toContain('Branch')
     expect(markup).not.toContain('lucide-git-branch')
   })

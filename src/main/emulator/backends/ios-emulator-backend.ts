@@ -98,6 +98,14 @@ export class IosEmulatorBackend implements EmulatorBackend {
     return devices.map((device) => toEmulatorDevice(device))
   }
 
+  async listPresentDeviceIds(): Promise<ReadonlySet<string> | null> {
+    if (!this.isSupportedOnHost()) {
+      return null
+    }
+    const devices = await listSimulatorDevices()
+    return new Set(devices.filter((device) => device.state !== 'Shutdown').map(({ udid }) => udid))
+  }
+
   // iOS-specific passthroughs the router exposes for back-compat with the
   // runtime/availability code (not part of the cross-backend interface).
   async listSimulators(): Promise<SimulatorDevice[]> {

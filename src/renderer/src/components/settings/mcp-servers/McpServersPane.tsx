@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Copy, Pencil, Plus, RefreshCw, Server, Trash2 } from 'lucide-react'
+import { ArrowDownToLine, Copy, Pencil, Plus, RefreshCw, Server, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   MCP_SERVER_AGENTS,
@@ -15,6 +15,7 @@ import {
   copyAgentMcpServer,
   discoverAgentMcpServers,
   mcpServerDetails,
+  moveAgentMcpServer,
   removeMcpServer,
   setMcpAgentDelivery,
   setMcpServerAgentEnabled
@@ -23,6 +24,10 @@ import { Badge } from '../../ui/badge'
 import { Button } from '../../ui/button'
 import { Switch } from '../../ui/switch'
 import { McpServerEditorDialog, type McpServerEditorTarget } from './McpServerEditorDialog'
+import { McpOAuthDialog } from './McpOAuthDialog'
+import { McpAgentFileDelivery } from './McpAgentFileDelivery'
+import { McpStaleTerminals } from './McpStaleTerminals'
+import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
 import { useMcpServers } from './use-mcp-servers'
 
 function errorText(error: unknown): string {
@@ -53,15 +58,21 @@ function ServerRow({
   host,
   agents,
   hostAgentsOff,
+  canSaveSecrets,
   onEdit,
-  onRemove
+  onRemove,
+  onSignIn,
+  onSignOut
 }: {
   server: McpServer
   host: RuntimeClientTarget
   agents: readonly string[]
   hostAgentsOff: readonly string[]
+  canSaveSecrets: boolean
   onEdit: (server: McpServer) => void
   onRemove: (server: McpServer) => void
+  onSignIn: (server: McpServer) => void
+  onSignOut: (server: McpServer) => void
 }): React.JSX.Element {
   const toggle = (agent: string, enabled: boolean): void => {
     void setMcpServerAgentEnabled(host, server.id, agent, enabled).catch((error: unknown) =>
@@ -109,6 +120,27 @@ function ServerRow({
           ))}
           <span>{workspacesSummary(server)}</span>
         </div>
+        {typeof server.oauthSignedIn === 'boolean' &&
+        (canSaveSecrets || server.oauthSignedIn) &&
+        !server.secretNames.some((name) => name.toLowerCase() === 'authorization') ? (
+          <div className="mt-1 flex items-center gap-2">
+            {server.oauthSignedIn ? (
+              <Badge variant="secondary">
+                {translate('components.settings.mcpServers.oauth.connected', 'Signed in')}
+              </Badge>
+            ) : null}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => (server.oauthSignedIn ? onSignOut(server) : onSignIn(server))}
+            >
+              {server.oauthSignedIn
+                ? translate('components.settings.mcpServers.oauth.signOut', 'Sign out')
+                : translate('components.settings.mcpServers.oauth.signIn', 'Sign in')}
+            </Button>
+          </div>
+        ) : null}
       </div>
       {/* Why can-hover: touch devices never hover, so the actions must stay visible there. */}
       <div className="flex shrink-0 items-center gap-0.5 transition-opacity can-hover:opacity-0 group-hover/mcp:opacity-100 group-focus-within/mcp:opacity-100">
@@ -141,6 +173,7 @@ function ServerRow({
 
 function DiscoveredSection({ host }: { host: RuntimeClientTarget }): React.JSX.Element | null {
   const [servers, setServers] = useState<DiscoveredMcpServer[] | null>(null)
+  const confirm = useConfirmationDialog()
   const [busyKey, setBusyKey] = useState<string | null>(null)
 
   const load = useCallback(() => {
@@ -161,6 +194,39 @@ function DiscoveredSection({ host }: { host: RuntimeClientTarget }): React.JSX.E
       .then(() => load())
       .catch((error: unknown) => toast.error(errorText(error)))
       .finally(() => setBusyKey(null))
+  }
+  const move = async (server: DiscoveredMcpServer): Promise<void> => {
+    if (
+      !(await confirm({
+        title: translate('components.settings.mcpServers.moveTitle', 'Move {{name}}?', {
+          name: server.name
+        }),
+        description: translate(
+          'components.settings.mcpServers.moveDescription',
+          'Add this server to the host list and remove it from the agent configurations that contain it. Quirky keeps a private backup beside each edited file.'
+        ),
+        confirmLabel: translate('components.settings.mcpServers.move', 'Move')
+      }))
+    ) {
+      return
+    }
+    setBusyKey(server.key)
+    try {
+      const moved = await moveAgentMcpServer(host, server.key)
+      if (moved.failedSources > 0) {
+        toast.warning(
+          translate(
+            'components.settings.mcpServers.moveIncomplete',
+            'The server is on the host list. Quirky could not update every agent config. Check the original files and their backups.'
+          )
+        )
+      }
+      load()
+    } catch (error) {
+      toast.error(errorText(error))
+    } finally {
+      setBusyKey(null)
+    }
   }
   return (
     <div className="flex flex-col gap-1">
@@ -207,6 +273,18 @@ function DiscoveredSection({ host }: { host: RuntimeClientTarget }): React.JSX.E
             <Copy />
             {translate('components.settings.mcpServers.copy', 'Copy')}
           </Button>
+          {server.canMove ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={busyKey !== null}
+              onClick={() => void move(server)}
+            >
+              <ArrowDownToLine />
+              {translate('components.settings.mcpServers.move', 'Move')}
+            </Button>
+          ) : null}
         </div>
       ))}
     </div>
@@ -221,6 +299,29 @@ export function McpServersPane({ host }: { host: RuntimeClientTarget }): React.J
   const { state } = useMcpServers(host)
   const confirm = useConfirmationDialog()
   const [editor, setEditor] = useState<McpServerEditorTarget | null>(null)
+  const [signInServer, setSignInServer] = useState<McpServer | null>(null)
+  const closeSignIn = useCallback(() => setSignInServer(null), [])
+
+  const signOut = async (server: McpServer): Promise<void> => {
+    if (
+      await confirm({
+        title: translate(
+          'components.settings.mcpServers.oauth.signOutTitle',
+          'Sign out of {{name}}?',
+          { name: server.name }
+        ),
+        description: translate(
+          'components.settings.mcpServers.oauth.signOutDescription',
+          'New connections will stop using the saved sign-in.'
+        ),
+        confirmLabel: translate('components.settings.mcpServers.oauth.signOut', 'Sign out')
+      })
+    ) {
+      await callRuntimeRpc(host, 'mcpServers.oauth.signOut', { id: server.id }).catch(
+        (error: unknown) => toast.error(errorText(error))
+      )
+    }
+  }
 
   const edit = (server: McpServer): void => {
     void mcpServerDetails(host, server.id)
@@ -234,7 +335,7 @@ export function McpServersPane({ host }: { host: RuntimeClientTarget }): React.J
         name: server.name
       }),
       description:
-        server.secretNames.length > 0
+        server.secretNames.length > 0 || server.oauthSignedIn
           ? translate(
               'components.settings.mcpServers.removeWithSecrets',
               'Agents stop getting this server, and its saved values are deleted from this host.'
@@ -272,7 +373,8 @@ export function McpServersPane({ host }: { host: RuntimeClientTarget }): React.J
   if (state.status === 'error') {
     return <p className="text-sm text-destructive">{state.message}</p>
   }
-  const { servers, canSaveSecrets, agentsOff, chatAgents } = state.list
+  const { servers, canSaveSecrets, agentsOff, chatAgents, terminalAgents } = state.list
+  const agents = [...new Set([...(terminalAgents ?? MCP_SERVER_AGENTS), ...(chatAgents ?? [])])]
   const codexDeliveryLabel = chatAgents
     ? translate(
         'components.settings.mcpServers.codexChatDelivery',
@@ -328,10 +430,13 @@ export function McpServersPane({ host }: { host: RuntimeClientTarget }): React.J
               key={server.id}
               server={server}
               host={host}
-              agents={chatAgents ?? MCP_SERVER_AGENTS}
+              agents={agents}
               hostAgentsOff={agentsOff}
+              canSaveSecrets={canSaveSecrets}
               onEdit={edit}
               onRemove={(target) => void remove(target)}
+              onSignIn={setSignInServer}
+              onSignOut={(target) => void signOut(target)}
             />
           ))
         )}
@@ -342,6 +447,14 @@ export function McpServersPane({ host }: { host: RuntimeClientTarget }): React.J
           )}
         </p>
       </div>
+      <McpStaleTerminals
+        key={host.kind === 'environment' ? `environment:${host.environmentId}` : 'local'}
+        host={host}
+        list={state.list}
+      />
+      {state.list.agentConfigDelivery?.length ? (
+        <McpAgentFileDelivery host={host} configs={state.list.agentConfigDelivery} />
+      ) : null}
       <DiscoveredSection host={host} />
       <McpServerEditorDialog
         target={editor}
@@ -349,6 +462,9 @@ export function McpServersPane({ host }: { host: RuntimeClientTarget }): React.J
         canSaveSecrets={canSaveSecrets}
         onClose={() => setEditor(null)}
       />
+      {signInServer ? (
+        <McpOAuthDialog host={host} server={signInServer} onClose={closeSignIn} />
+      ) : null}
     </div>
   )
 }

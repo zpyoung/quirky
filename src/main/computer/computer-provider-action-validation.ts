@@ -13,6 +13,7 @@ type ComputerProviderActionMethod =
   | 'scroll'
   | 'drag'
   | 'typeText'
+  | 'typeTextElement'
   | 'pressKey'
   | 'hotkey'
   | 'pasteText'
@@ -45,6 +46,10 @@ export async function validateComputerProviderActionParams(
       validateDragTarget(params)
       return app
     case 'typeText':
+      requireNonEmptyString(params, 'text')
+      return app
+    case 'typeTextElement':
+      requireNonNegativeInteger(params, 'elementIndex')
       requireNonEmptyString(params, 'text')
       return app
     case 'pasteText':

@@ -14,16 +14,16 @@ issueCommand: |
 
 const YAML_STATE_STYLES: Record<string, { card: string; titleClassName: string }> = {
   loaded: {
-    card: 'border-emerald-500/20 bg-emerald-500/5',
-    titleClassName: 'text-emerald-700 dark:text-emerald-300'
+    card: 'border-status-success-border bg-status-success-background',
+    titleClassName: 'text-status-success-foreground'
   },
   'update-available': {
-    card: 'border-amber-500/20 bg-amber-500/5',
-    titleClassName: 'text-amber-700 dark:text-amber-300'
+    card: 'border-status-warning-border bg-status-warning-background',
+    titleClassName: 'text-status-warning-foreground'
   },
   invalid: {
-    card: 'border-amber-500/20 bg-amber-500/5',
-    titleClassName: 'text-amber-700 dark:text-amber-300'
+    card: 'border-status-warning-border bg-status-warning-background',
+    titleClassName: 'text-status-warning-foreground'
   },
   missing: { card: 'border-border/50 bg-muted/20', titleClassName: 'text-foreground' }
 }
@@ -157,8 +157,8 @@ export function RepositoryHooksYamlStatus({
         </pre>
       ) : yamlState === 'invalid' ? (
         <div className="space-y-4">
-          <div className="flex items-start gap-3 rounded-lg border border-amber-500/20 bg-background/60 p-3">
-            <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-300" />
+          <div className="flex items-start gap-3 rounded-lg border border-status-warning-border bg-background/60 p-3">
+            <AlertTriangle className="mt-0.5 size-4 shrink-0 text-status-warning-foreground" />
             <div className="space-y-2 text-xs text-muted-foreground">
               <p>
                 {translate(

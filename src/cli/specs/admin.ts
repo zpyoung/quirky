@@ -24,6 +24,7 @@ export const ADMIN_COMMAND_SPECS: CommandSpec[] = [
     positionalArgs: ['id'],
     notes: [
       'A destructive action needs --yes; without it the command answers needs_confirmation with a preview.',
+      'An action that opens or focuses a tab includes its id in the result when available.',
       '--wait returns on the next ui event, or after 2 seconds with the current `ui state`.'
     ],
     examples: ['quirky action list --available', 'quirky action run view.tasks --wait']

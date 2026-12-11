@@ -30,9 +30,11 @@ async function markerExists(path: string): Promise<boolean> {
   }
 }
 
+type GitCheckoutOptions = GitRuntimeOptions & { assertCheckoutIdle?: () => Promise<void> }
+
 async function withCheckoutMutation(
   cwd: string,
-  options: GitRuntimeOptions,
+  options: GitCheckoutOptions,
   requireCleanTree: boolean,
   expectedHead: GitScmHead | undefined,
   run: (head: GitScmHead) => Promise<void>
@@ -63,6 +65,7 @@ async function withCheckoutMutation(
     if (expectedHead && (expectedHead.ref !== head.ref || expectedHead.oid !== head.oid)) {
       throw new Error('HEAD changed. Refresh Source Control before trying again.')
     }
+    await options.assertCheckoutIdle?.()
     await runWithGitReadCacheInvalidation(() => run(head))
   })
 }
@@ -92,8 +95,9 @@ export async function switchGitScmBranch(
   cwd: string,
   branch: string,
   mode: 'local' | 'remote' | 'create',
-  options: GitRuntimeOptions = {},
-  expectedHead?: GitScmHead
+  options: GitCheckoutOptions = {},
+  expectedHead?: GitScmHead,
+  requireCleanForCreate = false
 ): Promise<void> {
   if (!branch || branch.startsWith('-') || branch === 'HEAD') {
     throw new Error('Enter a valid branch name.')
@@ -101,25 +105,31 @@ export async function switchGitScmBranch(
   const exec = gitOptionsForWorktree(cwd, { ...options, admissionTier: 'interactive' })
   const ref = `${mode === 'remote' ? 'refs/remotes' : 'refs/heads'}/${branch}`
   await gitExecFileAsync(['check-ref-format', ref], exec)
-  await withCheckoutMutation(cwd, options, mode !== 'create', expectedHead, async (head) => {
-    if (mode === 'create') {
-      await gitExecFileAsync(['switch', '--no-recurse-submodules', '--create', branch], exec)
-      return
+  await withCheckoutMutation(
+    cwd,
+    options,
+    mode !== 'create' || requireCleanForCreate,
+    expectedHead,
+    async (head) => {
+      if (mode === 'create') {
+        await gitExecFileAsync(['switch', '--no-recurse-submodules', '--create', branch], exec)
+        return
+      }
+      if (!head.oid) {
+        throw new Error('Make a first commit before switching branches.')
+      }
+      if (!head.ref) {
+        await requireReachableDetachedHead(cwd, options)
+      }
+      await gitExecFileAsync(['show-ref', '--verify', '--quiet', ref], exec)
+      await gitExecFileAsync(
+        mode === 'remote'
+          ? ['switch', '--no-recurse-submodules', '--track', '--', ref]
+          : ['switch', '--no-recurse-submodules', '--no-guess', '--', branch],
+        exec
+      )
     }
-    if (!head.oid) {
-      throw new Error('Make a first commit before switching branches.')
-    }
-    if (!head.ref) {
-      await requireReachableDetachedHead(cwd, options)
-    }
-    await gitExecFileAsync(['show-ref', '--verify', '--quiet', ref], exec)
-    await gitExecFileAsync(
-      mode === 'remote'
-        ? ['switch', '--no-recurse-submodules', '--track', '--', ref]
-        : ['switch', '--no-recurse-submodules', '--no-guess', '--', branch],
-      exec
-    )
-  })
+  )
 }
 
 export async function runGitGraphCommitAction(
@@ -127,7 +137,7 @@ export async function runGitGraphCommitAction(
   commit: string,
   action: GitGraphCommitAction,
   expectedHead: GitScmHead,
-  options: GitRuntimeOptions = {}
+  options: GitCheckoutOptions = {}
 ): Promise<void> {
   if (!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(commit)) {
     throw new Error('Invalid commit ID.')

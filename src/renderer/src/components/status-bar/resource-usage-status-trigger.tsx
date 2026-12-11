@@ -69,7 +69,7 @@ export function renderResourceUsageStatusTrigger({
                 <span className="text-[11px] tabular-nums text-muted-foreground">
                   {triggerSessionCount}
                   {orphanCount > 0 && (
-                    <span className="text-yellow-500 ml-0.5">({orphanCount})</span>
+                    <span className="text-status-warning-foreground ml-0.5">({orphanCount})</span>
                   )}
                 </span>
               </>
@@ -81,7 +81,7 @@ export function renderResourceUsageStatusTrigger({
             )}
             {daemonUnreachable && (
               <AlertTriangle
-                className="size-3 text-yellow-500"
+                className="size-3 text-status-warning-foreground"
                 aria-label={translate(
                   'auto.components.status.bar.ResourceUsageStatusSegment.ca95d077db',
                   'Daemon unreachable'

@@ -8,7 +8,7 @@ import type { TerminalTab } from '../../src/shared/terminal-tab-types'
 import type { Worktree } from '../../src/shared/worktree/types'
 import { OrchestrationDb } from '../../src/main/runtime/orchestration/db'
 import { QuirkyRuntimeService } from '../../src/main/runtime/quirky-runtime'
-import type { RpcContext } from '../../src/main/runtime/rpc/core'
+import { eraseRpcMethods, type RpcContext } from '../../src/main/runtime/rpc/core'
 import { ORCHESTRATION_METHODS } from '../../src/main/runtime/rpc/methods/orchestration'
 import { closeTerminalTab } from '@/components/terminal/terminal-tab-actions'
 import {
@@ -228,7 +228,7 @@ function expectCanaryUnchanged(): void {
 }
 
 function orchestrationMethod(name: string) {
-  const method = ORCHESTRATION_METHODS.find((candidate) => candidate.name === name)
+  const method = eraseRpcMethods(ORCHESTRATION_METHODS).find((candidate) => candidate.name === name)
   if (!method) {
     throw new Error(`Missing orchestration method: ${name}`)
   }
@@ -304,6 +304,7 @@ async function releaseCompletedWorker(terminalState: 'running' | 'exited'): Prom
   })
   const closeTerminal = vi.spyOn(runtime, 'closeTerminal').mockImplementation(async () => {
     closeTerminalTab(ORIGINAL_TAB_ID, {
+      reason: 'requested',
       force: true,
       skipRunningProcessConfirm: true,
       localPtyTeardownOwnedExternally: true
@@ -402,6 +403,7 @@ describe('completed background-worker retirement resume matrix', () => {
     seedWorkspace()
     recordCompletedWorker()
     closeTerminalTab(ORIGINAL_TAB_ID, {
+      reason: 'user',
       force: true,
       skipRunningProcessConfirm: true,
       localPtyTeardownOwnedExternally: true
@@ -494,6 +496,7 @@ describe('completed background-worker retirement resume matrix', () => {
       makeLayout(ORIGINAL_LEAF_ID, ORIGINAL_PTY_ID)
     )
     closeTerminalTab(HELPER_TAB_ID, {
+      reason: 'user',
       force: true,
       skipRunningProcessConfirm: true,
       localPtyTeardownOwnedExternally: true

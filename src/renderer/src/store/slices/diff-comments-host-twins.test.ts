@@ -191,7 +191,7 @@ describe('diff comments on twin worktrees', () => {
     expect(updateMeta).toHaveBeenLastCalledWith(
       expect.objectContaining({
         executionHostId: 'ssh:box',
-        diffCommentChanges: { upsert: [], remove: [sent.id] }
+        diffCommentChanges: { upsert: [], remove: [], removeDelivered: [sent] }
       })
     )
   })

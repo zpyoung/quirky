@@ -92,6 +92,14 @@ describe('MobileMarkdown file links', () => {
     expect(onOpenFile).toHaveBeenCalledWith('/tmp/out/result.json')
   })
 
+  it('keeps East Asian prose punctuation outside an inferred URL', () => {
+    const url = 'https://example.com/文書'
+    const tree = render(`（${url}）。次`)
+    expect(flattenText(tree.root)).toBe(`（${url}）。次`)
+    pressByText(tree, url)
+    expect(openURL).toHaveBeenCalledExactlyOnceWith('https://example.com/%E6%96%87%E6%9B%B8')
+  })
+
   it('keeps web links on the system browser', () => {
     pressByText(render('go to [site](https://example.com/docs)'), 'site')
     expect(openURL).toHaveBeenCalledWith('https://example.com/docs')

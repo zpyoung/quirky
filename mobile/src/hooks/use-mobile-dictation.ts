@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useDictationCapture } from '../platform/audio-capture/dictation-capture'
 import { useOnDeviceSpeech } from '../platform/speech/on-device-speech'
-import { dictationSessionErrorMessage } from '../dictation/mobile-dictation-setup'
+import { dictationSessionErrorMessage } from '../dictation/mobile-dictation-errors'
 import { useMobileDictationMeter } from './mobile-dictation-meter'
 import { useMobileDictationEngineShown } from './mobile-dictation-engine-shown'
 import { useMobileDictationInterruptions } from './use-mobile-dictation-interruptions'

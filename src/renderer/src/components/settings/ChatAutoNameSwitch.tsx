@@ -71,6 +71,7 @@ export function ChatAutoNameSwitch({
 
   return (
     <SettingsSwitchRow
+      settingKey="nativeChatAutoName"
       className="py-0"
       label={label}
       description={description}

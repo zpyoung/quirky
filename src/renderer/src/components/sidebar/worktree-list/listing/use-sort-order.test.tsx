@@ -22,6 +22,7 @@ function seed(worktrees: Worktree[], sortBy: SortBy): void {
     sortBy,
     sortEpoch: 1,
     settledSortEpoch: 1,
+    settledSortAtMs: Date.now(),
     worktreesByRepo: { [repo.id]: worktrees }
   })
 }

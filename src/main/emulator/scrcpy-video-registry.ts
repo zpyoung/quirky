@@ -1,4 +1,5 @@
 import type { ScrcpyVideoMeta } from './android/scrcpy-video-frame-parser'
+import type { ScrcpyKeyboardInput } from '../../shared/emulator-scrcpy-keyboard'
 
 // In-memory pub/sub bridging a live scrcpy session (fed by AndroidEmulatorBackend)
 // to renderer subscribers (the video pane, via the emulator-video-stream IPC).
@@ -26,19 +27,22 @@ export type ScrcpyVideoEvent =
 
 export type ScrcpyVideoSubscriber = (event: ScrcpyVideoEvent) => void
 
+type ScrcpyKeyboard = (input: ScrcpyKeyboardInput, signal?: AbortSignal) => Promise<boolean>
+
 type RegistryEntry = {
   meta?: ScrcpyVideoMeta
   config?: ScrcpyVideoFrameMessage
   gop: ScrcpyVideoFrameMessage[]
   subscribers: Set<ScrcpyVideoSubscriber>
   close: () => void
+  keyboard?: ScrcpyKeyboard
 }
 
 class ScrcpyVideoRegistry {
   private readonly entries = new Map<string, RegistryEntry>()
 
-  register(deviceId: string, close: () => void): void {
-    this.entries.set(deviceId, { subscribers: new Set(), gop: [], close })
+  register(deviceId: string, close: () => void, keyboard?: ScrcpyKeyboard): void {
+    this.entries.set(deviceId, { subscribers: new Set(), gop: [], close, keyboard })
   }
 
   pushMeta(deviceId: string, meta: ScrcpyVideoMeta): void {
@@ -114,6 +118,10 @@ class ScrcpyVideoRegistry {
 
   has(deviceId: string): boolean {
     return this.entries.has(deviceId)
+  }
+
+  getKeyboard(deviceId: string): ScrcpyKeyboard | undefined {
+    return this.entries.get(deviceId)?.keyboard
   }
 }
 

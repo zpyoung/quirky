@@ -10,7 +10,7 @@ export const OPEN_REVIEW_STATE_TONE = 'border-agent-done/30 bg-agent-done/10 tex
 /** Outline-pill tone: purple merged, destructive closed, muted draft, green open, neutral unknown. */
 export function getReviewStateTone(state: ReviewStateForDisplay): string {
   if (state === 'merged') {
-    return 'border-purple-500/30 bg-purple-500/10 text-purple-600 dark:text-purple-300'
+    return 'border-status-completed-border bg-status-completed-background text-status-completed'
   }
   if (state === 'draft') {
     return 'border-border bg-muted/60 text-muted-foreground'

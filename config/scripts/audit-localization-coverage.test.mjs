@@ -73,6 +73,20 @@ describe('localization coverage candidates', () => {
     ])
   })
 
+  it('scans toast copy without treating its tone as a translatable string', () => {
+    const reports = candidates(
+      'Sample.ts',
+      `showToast(cut ? 'Cut selection' : 'Copied selection', 'success');
+       showToast('Could not copy selection', 'error');`
+    )
+
+    expect(reports.map(({ text }) => text)).toEqual([
+      'Cut selection',
+      'Copied selection',
+      'Could not copy selection'
+    ])
+  })
+
   it('ignores nested class properties and translations while seeing sibling copy', () => {
     const reports = candidates(
       'Sample.tsx',

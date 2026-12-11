@@ -1,5 +1,6 @@
 import { assertRuntimeFileMutationExpectation } from './file-mutation-expectation'
 import { formatEditorText } from '../../editor/format-editor-text'
+import { SSH_FORMATTER_UNSUPPORTED_MESSAGE } from '../../../shared/editor-formatter'
 import {
   requireLocalRuntimeFileRoute,
   requireRuntimeFileProvider,
@@ -9,12 +10,15 @@ import {
 } from './file-target'
 import type { RuntimeFileCommandHost } from './file-command-host'
 import { resolveRuntimeAuthorizedPath } from './chat-scratch-file-root'
+import { joinWorktreeRelativePath } from '../runtime-relative-paths'
 import { constants, copyFile, mkdir, rm } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import type {
   FileWriteDiskPrecondition,
   FileWriteResult
 } from '../../../shared/file-write-disk-precondition'
+import { isPathInsideOrEqual } from '../../../shared/cross-platform-path'
+import { undoCreatedLocalPath } from '../../ipc/filesystem/undo-created-path'
 
 type RuntimeFileMutationHost = Pick<
   RuntimeFileCommandHost,
@@ -41,7 +45,7 @@ export class RuntimeFileMutations {
     )
     return formatEditorText(this.host.requireStore(), target, text, () => {
       if (runtimeFileRouteForTarget(target).kind !== 'local') {
-        throw new Error('Format on Save does not support SSH-hosted files yet.')
+        throw new Error(SSH_FORMATTER_UNSUPPORTED_MESSAGE)
       }
     })
   }
@@ -246,6 +250,33 @@ export class RuntimeFileMutations {
     return { ok: true }
   }
 
+  async undoFileExplorerCreate(
+    worktreeSelector: string,
+    relativePath: string,
+    kind: 'file' | 'directory',
+    expectedSshConnectionGeneration?: number,
+    expectedSshTargetId?: string,
+    expectedExecutionHostId?: string
+  ): Promise<FileWriteResult> {
+    const target = await resolveFileExplorerPath(this.host, worktreeSelector, relativePath)
+    assertRuntimeFileMutationExpectation(
+      target.executionHostId,
+      expectedExecutionHostId,
+      expectedSshTargetId,
+      expectedSshConnectionGeneration
+    )
+    requireLocalRuntimeFileRoute(target)
+    const store = this.host.requireStore()
+    const root = await resolveRuntimeAuthorizedPath(target.worktree.path, store)
+    const path = await resolveRuntimeAuthorizedPath(target.path, store, {
+      preserveSymlink: true
+    })
+    if (path === root || !isPathInsideOrEqual(root, path)) {
+      throw new Error('Undo Create requires a path inside the workspace.')
+    }
+    return undoCreatedLocalPath(path, kind)
+  }
+
   async deleteFileExplorerPath(
     worktreeSelector: string,
     relativePath: string,
@@ -255,6 +286,9 @@ export class RuntimeFileMutations {
     expectedExecutionHostId?: string
   ): Promise<{ ok: true }> {
     const target = await resolveFileExplorerPath(this.host, worktreeSelector, relativePath)
+    if (target.path === joinWorktreeRelativePath(target.worktree.path, '')) {
+      throw new Error('invalid_relative_path')
+    }
     assertRuntimeFileMutationExpectation(
       target.executionHostId,
       expectedExecutionHostId,

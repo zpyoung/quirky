@@ -93,7 +93,12 @@ export function GitLabFilesTab({ item, state, reviewActions }: Props) {
           </div>
           <div className="space-y-2">
             {details.files.map((file) => (
-              <div key={file.path} className="rounded-md border border-border/50 bg-muted/10">
+              <div
+                key={file.path}
+                role="group"
+                aria-label={file.path}
+                className="rounded-md border border-border/50 bg-muted/10"
+              >
                 <div className="flex items-center justify-between gap-2 border-b border-border/40 px-3 py-2">
                   <div className="min-w-0">
                     <div className="break-all font-mono text-xs text-foreground">{file.path}</div>
@@ -105,8 +110,8 @@ export function GitLabFilesTab({ item, state, reviewActions }: Props) {
                     ) : null}
                   </div>
                   <div className="shrink-0 text-[11px] text-muted-foreground">
-                    <span className="text-emerald-600">+{file.additions}</span>{' '}
-                    <span className="text-rose-600">-{file.deletions}</span>
+                    <span className="text-git-decoration-added">+{file.additions}</span>{' '}
+                    <span className="text-git-decoration-deleted">-{file.deletions}</span>
                   </div>
                 </div>
                 {file.diff ? (

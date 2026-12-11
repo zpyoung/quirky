@@ -1,9 +1,11 @@
 import type { GitAdmissionTier } from './command-runner/git-exec-options'
+import type { GitDiffLegacyEncoding } from '../../shared/git-diff-legacy-encoding'
 
 export type GitRuntimeOptions = {
   wslDistro?: string
   signal?: AbortSignal
   admissionTier?: GitAdmissionTier
+  legacyDiffEncoding?: GitDiffLegacyEncoding
 }
 
 export function gitOptionsForWorktree(

@@ -6,7 +6,9 @@ import {
   clearAgentActivity,
   entriesFor,
   getAgentActivitySnapshot,
+  getUnreadAgentSettingChange,
   latestTouchFor,
+  readAgentSettingChange,
   recentTouches,
   recordAgentActivity,
   subscribeAgentActivity,
@@ -70,6 +72,30 @@ describe('agent activity trail store', () => {
     expect(entriesFor().map((e) => e.summary)).toEqual(['c', 'b', 'a'])
     expect(entriesFor({ workspaceId: 'w1' }).map((e) => e.summary)).toEqual(['c', 'a'])
     expect(entriesFor({ workspaceId: 'missing' })).toEqual([])
+  })
+
+  it('keeps changes per setting until they are seen, even after unrelated activity', () => {
+    const original = entry({
+      method: 'settings.update',
+      changedSettings: ['machineName', 'branchPrefix']
+    })
+    const later = entry({
+      method: 'settings.update',
+      changedSettings: ['machineName'],
+      caller: SCRIPT
+    })
+    recordAgentActivity(original)
+    for (let index = 0; index < AGENT_ACTIVITY_MAX_ENTRIES; index += 1) {
+      recordAgentActivity(entry())
+    }
+    expect(getUnreadAgentSettingChange('branchPrefix')?.caller).toBe(BRAIN)
+    recordAgentActivity(later)
+    readAgentSettingChange('machineName', original)
+    expect(getUnreadAgentSettingChange('machineName')?.caller).toBe(SCRIPT)
+
+    readAgentSettingChange('machineName', later)
+    expect(getUnreadAgentSettingChange('machineName')).toBeNull()
+    expect(getUnreadAgentSettingChange('branchPrefix')?.caller).toBe(BRAIN)
   })
 
   describe('recentTouches', () => {

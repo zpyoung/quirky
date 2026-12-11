@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process'
+import { spawnProcess } from '@quirky/process-host'
 import { createHash } from 'node:crypto'
 import { stat } from 'node:fs/promises'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host'
@@ -141,9 +141,10 @@ export function defaultRunShellSkipCondition(args: {
 }): Promise<number | null> {
   const { promise, resolve: finish } = Promise.withResolvers<number | null>()
   let settled = false
-  const child = spawn(args.command, {
+  const child = spawnProcess({
+    program: '/bin/sh',
+    args: ['-c', args.command],
     cwd: args.cwd,
-    shell: true,
     detached: true,
     env: {
       ...process.env,

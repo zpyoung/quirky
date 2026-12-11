@@ -139,7 +139,7 @@ export function PRTriageStrip({
     return (
       <div className="border-b border-border px-3 py-2">
         <div className="flex min-w-0 items-center gap-2">
-          <LoaderCircle className="size-3.5 shrink-0 animate-spin text-amber-500" />
+          <LoaderCircle className="size-3.5 shrink-0 animate-spin text-status-warning-foreground" />
           <div className="min-w-0 flex-1">
             <div className="truncate text-[11px] font-medium text-foreground">
               {pendingCount}{' '}
@@ -194,7 +194,7 @@ export function PRTriageStrip({
   return (
     <div className="border-b border-border px-3 py-2">
       <div className="flex min-w-0 items-center gap-2">
-        <CircleCheck className="size-3.5 shrink-0 text-emerald-500" />
+        <CircleCheck className="size-3.5 shrink-0 text-status-success-foreground" />
         <div className="min-w-0 flex-1">
           <div className="truncate text-[11px] font-medium text-foreground">
             {translate(

@@ -14,7 +14,7 @@ vi.mock('../../ssh/config/ssh-config-parser', () => ({
 }))
 
 describe('worker authority close admission', () => {
-  it('refreshes the downgrade copy on writer restart and graceful close, not maintenance pause', async () => {
+  it('keeps the downgrade copy current at each acknowledged commit, before maintenance or close', async () => {
     const { authority, databaseFile, profileId } = await createWorkerMaintenanceFixture()
     const domain = 'workspaceSessionsByHostId'
     const first = '{"ssh:host":{"activeTabId":"first"}}'
@@ -31,17 +31,16 @@ describe('worker authority close admission', () => {
       }
     }
     await authority.writeSerializedDomains([{ domain, payload: first }])
-    await (await authority.pauseForMaintenance()).resume()
     expect(olderBuildPayload()).toBe(first)
     await authority.writeSerializedDomains([{ domain, payload: second }])
+    expect(olderBuildPayload()).toBe(second)
 
     const maintenance = await authority.pauseForMaintenance()
-    expect(olderBuildPayload()).toBe(first)
     await maintenance.resume()
     expect(olderBuildPayload()).toBe(second)
 
     await authority.writeSerializedDomains([{ domain, payload: third }])
-    expect(olderBuildPayload()).toBe(second)
+    expect(olderBuildPayload()).toBe(third)
     await authority.close()
     expect(olderBuildPayload()).toBe(third)
   })

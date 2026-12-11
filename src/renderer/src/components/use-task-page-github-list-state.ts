@@ -110,6 +110,7 @@ export function useTaskPageGitHubListState(model: TaskPageProviderStateModel) {
   // Why: synchronous mirror of countedTotalPages — the empty-page branch needs
   // the committed value, not a click-time closure, and refs update immediately.
   const countedTotalPagesRef = useRef<number | null>(null)
+  const countedTotalsByReadRef = useRef(new Map<string, number>())
   const hardRefreshEpochRef = useRef(0)
   const fetchWorkItemsNextPage = useAppStore((s) => s.fetchWorkItemsNextPage)
   const countWorkItemsAcrossRepos = useAppStore((s) => s.countWorkItemsAcrossRepos)
@@ -229,6 +230,7 @@ export function useTaskPageGitHubListState(model: TaskPageProviderStateModel) {
     provenPageLimit: typeof provenPageLimit
     setProvenPageLimit: typeof setProvenPageLimit
     countedTotalPagesRef: typeof countedTotalPagesRef
+    countedTotalsByReadRef: typeof countedTotalsByReadRef
     hardRefreshEpochRef: typeof hardRefreshEpochRef
     fetchWorkItemsNextPage: typeof fetchWorkItemsNextPage
     countWorkItemsAcrossRepos: typeof countWorkItemsAcrossRepos
@@ -287,6 +289,7 @@ export function useTaskPageGitHubListState(model: TaskPageProviderStateModel) {
   nextModel.provenPageLimit = provenPageLimit
   nextModel.setProvenPageLimit = setProvenPageLimit
   nextModel.countedTotalPagesRef = countedTotalPagesRef
+  nextModel.countedTotalsByReadRef = countedTotalsByReadRef
   nextModel.hardRefreshEpochRef = hardRefreshEpochRef
   nextModel.fetchWorkItemsNextPage = fetchWorkItemsNextPage
   nextModel.countWorkItemsAcrossRepos = countWorkItemsAcrossRepos

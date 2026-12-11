@@ -182,7 +182,7 @@ test("a phone reads the desktop's unsaved untitled Markdown tab read-only and ne
       })
       .not.toBe('')
 
-    // Why poll: the desktop persists its session (which names the file) on a debounce.
+    // The tab can be readable before the desktop publishes its new dirty flag.
     let read: RuntimeMarkdownReadTabResult | null = null
     await expect
       .poll(
@@ -192,11 +192,15 @@ test("a phone reads the desktop's unsaved untitled Markdown tab read-only and ne
             tabId
           })
           read = response.ok ? response.result : null
-          return response.ok ? 'read' : `${response.error.code}: ${response.error.message}`
+          return response.ok
+            ? response.result.isDirty
+              ? 'dirty draft published'
+              : 'waiting for dirty draft'
+            : `${response.error.code}: ${response.error.message}`
         },
         { timeout: 30_000 }
       )
-      .toBe('read')
+      .toBe('dirty draft published')
     const disk = readFileSync(untitledPath, 'utf8')
     expect(read).toMatchObject({
       tabId,

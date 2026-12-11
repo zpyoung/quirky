@@ -60,6 +60,7 @@ import {
   forgetEditorDiscardEpoch
 } from './editor-discard-epoch'
 import { releaseNonUtf8PausesWithoutDirtyTab } from './editor-non-utf8-autosave-pause'
+import { editorBufferOf } from '@/store/slices/editor/buffers/editor-buffer-record'
 
 export type AppStoreApi = Pick<StoreApi<AppState>, 'getState' | 'subscribe'>
 
@@ -200,6 +201,53 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
         normalizedOwner(current) === normalizedOwner(liveFile)
         ? current
         : 'moved'
+    }
+    const pdfForm = editorBufferOf(store.getState(), liveFile).pdfForm
+    if (pdfForm?.fields) {
+      const worktree = state.getKnownWorktreeById(
+        liveFile.worktreeId,
+        liveFile.operationProvenance?.generation.route.executionHostId ?? undefined
+      )
+      if (!worktree) {
+        return 'failed'
+      }
+      const context = getEditorFileOperationContext(state, liveFile, worktree.path)
+      // Why lazy: ordinary text saves should not load the PDF worker.
+      const { savePdfEditorForm } = await import('./pdf-form-save')
+      const assertCurrent = (): void => {
+        if (discarded()) {
+          throw new EditorSaveDiscardedError()
+        }
+        const writer = currentWriter()
+        const latest = store.getState()
+        if (
+          writer === 'gone' ||
+          writer === 'moved' ||
+          editorBufferIdForFile(writer, latest) !== identityKey ||
+          editorBufferOf(latest, writer).pdfForm?.baseline !== pdfForm.baseline
+        ) {
+          throw new EditorSaveMovedError()
+        }
+        getEditorFileOperationContext(latest, writer, worktree.path)
+      }
+      try {
+        return await savePdfEditorForm(store, liveFile, context, pdfForm, assertCurrent, () => {
+          const writer = currentWriter()
+          return writer === 'gone' || writer === 'moved' ? null : writer
+        })
+      } catch (error) {
+        if (error instanceof EditorSaveMovedError) {
+          return refuseMovedSave(trigger)
+        }
+        if (error instanceof EditorSaveDiscardedError) {
+          return nothingToWrite
+        }
+        throw error
+      }
+    }
+    if (pdfForm || (liveFile.mode === 'edit' && /\.pdf$/i.test(liveFile.filePath))) {
+      // A PDF without a pending form draft must never reach the text writer.
+      return isDirty ? 'failed' : nothingToWrite
     }
     const buffered = store.getState().editorDrafts[fileId] ?? request.fallbackContent
     const formatted = editorFormatOnSave(store, liveFile, initialContext, trigger, buffered, () => {

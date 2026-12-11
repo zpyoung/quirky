@@ -3,6 +3,17 @@ import { translate } from '@/i18n/i18n'
 import { translateSearchKeyword } from './settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 
+export function gitDiffLegacyEncodingSearchEntry() {
+  return {
+    title: translate('sourceControl.diff.legacyEncoding.title', 'Git diff fallback encoding'),
+    description: translate(
+      'sourceControl.diff.legacyEncoding.description',
+      'Preview non-UTF-8 files using the selected encoding. UTF-8 files are unchanged; legacy previews are read-only.'
+    ),
+    keywords: ['legacy encoding', 'GBK', 'Big5', 'Shift JIS', 'non UTF-8']
+  }
+}
+
 export const getGitPaneSearchEntries = createLocalizedCatalog(() => [
   {
     title: translate('auto.components.settings.git.search.68bd65fdb8', 'Branch Prefix'),
@@ -137,6 +148,13 @@ export const getGitPaneSearchEntries = createLocalizedCatalog(() => [
         'source control'
       )
     ]
+  },
+  gitDiffLegacyEncodingSearchEntry(),
+  {
+    title: 'Pull request refresh cadence',
+    description:
+      'Set the minimum time between automatic review and checks updates. Manual refresh is unchanged.',
+    keywords: ['poll', 'refresh interval']
   },
   ...getAutoRenameBranchSearchEntries()
 ])

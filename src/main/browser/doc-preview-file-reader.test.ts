@@ -10,6 +10,9 @@ vi.mock('../ipc/runtime-environments/runtime-environment-transport-routing', () 
 vi.mock('../ipc/runtime-environments/runtime-environment-registry-root', () => ({
   getRuntimeEnvironmentRegistryRoot: () => '/user-data'
 }))
+vi.mock('../../shared/runtime-environment-store', () => ({
+  resolveEnvironment: () => ({ pairingRevision: 7 })
+}))
 
 import { docPreviewContentType, readDocPreviewFile } from './doc-preview-file-reader'
 import {
@@ -17,6 +20,7 @@ import {
   mintDocPreviewGrant,
   revokeAllDocPreviewGrants
 } from './doc-preview-grant-registry'
+import { createMediaRangeResponse } from '../media/media-range-response'
 
 // Why the fixtures approve the document directory up front: these tests exercise the transport
 // half of a read — an entry-only grant's approval flow is pinned in its own test below.
@@ -198,6 +202,52 @@ describe('readDocPreviewFile — paired runtime owner', () => {
         length: expect.any(Number)
       },
       15_000
+    )
+  })
+
+  it('reads a media seek on the pinned host without requesting the rest of the video', async () => {
+    const grant = runtimeGrant()
+    const request = new Request(`quirky-preview://${grant.id}/assets/clip.mp4`, {
+      headers: { range: 'bytes=510-513' }
+    })
+    const page = Buffer.from('tail')
+    mocks.callRuntimeEnvironment.mockResolvedValue({
+      ok: true,
+      result: {
+        size: 40_000_000,
+        mtimeMs: 2,
+        ctimeMs: 3,
+        contentBase64: page.toString('base64'),
+        bytesRead: page.length,
+        eof: false,
+        mimeType: 'video/mp4'
+      }
+    })
+    const result = await readDocPreviewFile(grant, 'assets/clip.mp4', request)
+    if (!result.ok || !('media' in result)) {
+      throw new Error('Missing media response')
+    }
+    const response = await createMediaRangeResponse(request, result.contentType, result.media)
+    expect(await response.text()).toBe('tail')
+    expect(response.headers.get('Content-Range')).toBe('bytes 510-513/40000000')
+    expect(mocks.callRuntimeEnvironment).toHaveBeenCalledExactlyOnceWith(
+      '/user-data',
+      'env-1',
+      'files.readDocPreviewChunk',
+      {
+        worktree: 'id:wt-1',
+        relativePath: 'docs/assets/clip.mp4',
+        entryRelativePath: 'docs/index.html',
+        implicitRootRelativePath: null,
+        authorizedRootRelativePaths: ['docs'],
+        offset: 510,
+        length: 4,
+        media: true
+      },
+      15_000,
+      7,
+      undefined,
+      { signal: expect.any(AbortSignal) }
     )
   })
 

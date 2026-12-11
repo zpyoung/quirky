@@ -276,7 +276,10 @@ export function BrowserAnnotatePalette({
                     'auto.components.browser.pane.BrowserPane.c2ef0359b9',
                     'Copy Contents'
                   )}{' '}
-                  (C)
+                  {translate(
+                    'auto.components.browser.pane.annotate.BrowserAnnotatePalette.532e9202b8',
+                    '(C)'
+                  )}
                 </TooltipContent>
               </Tooltip>
               <Tooltip>
@@ -299,7 +302,10 @@ export function BrowserAnnotatePalette({
                     'auto.components.browser.pane.BrowserPane.1ded0d3168',
                     'Copy Screenshot'
                   )}{' '}
-                  (S)
+                  {translate(
+                    'auto.components.browser.pane.annotate.BrowserAnnotatePalette.7ca5a742ab',
+                    '(S)'
+                  )}
                 </TooltipContent>
               </Tooltip>
             </>

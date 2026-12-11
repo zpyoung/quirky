@@ -33,9 +33,12 @@ const SIMCTL_UNAVAILABLE_MESSAGE =
   'Xcode Simulator tools are unavailable. Install full Xcode, open it once, then select it with `sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer`.'
 
 function parseSimctlDevices(stdout: string): SimulatorDevice[] {
-  const data = JSON.parse(stdout || '{}') as SimctlDeviceList
+  const data: SimctlDeviceList | null = JSON.parse(stdout)
+  if (!data?.devices || typeof data.devices !== 'object' || Array.isArray(data.devices)) {
+    throw new SyntaxError('Invalid simctl device list')
+  }
   const devices: SimulatorDevice[] = []
-  for (const [runtime, runtimeDevices] of Object.entries(data.devices ?? {})) {
+  for (const [runtime, runtimeDevices] of Object.entries(data.devices)) {
     for (const device of runtimeDevices) {
       if (!device.udid) {
         continue

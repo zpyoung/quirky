@@ -1,3 +1,5 @@
+import type { GitHubAttachmentImageUrls } from '../../shared/github/attachment-images'
+import { getGitHubAttachmentImageUrls } from './attachment-image-urls'
 import type { GitHubPRFile } from '../../shared/github/pull-request-types'
 import type { PRFileViewedStatesResult } from './pull-request-detail-context'
 import { ghExecFileAsync, ghRepoExecOptions, githubRepoContext } from './gh-utils'
@@ -43,14 +45,20 @@ function isBinaryHint(file: RESTPRFile): boolean {
   return file.patch === undefined && file.changes > 0
 }
 
-export type PRDetailMetadata = { body: string; headSha?: string; baseSha?: string }
+export type PRDetailMetadata = {
+  body: string
+  headSha?: string
+  baseSha?: string
+  attachmentImageUrls?: GitHubAttachmentImageUrls
+}
 
 export async function getPRMetadata(
   repoPath: string,
   prNumber: number,
   repository: GitHubApiRepository | null,
   connectionId?: string | null,
-  localGitOptions: LocalGitExecOptions = {}
+  localGitOptions: LocalGitExecOptions = {},
+  userRefresh = false
 ): Promise<PRDetailMetadata> {
   if (!repository) {
     return { body: '' }
@@ -65,16 +73,31 @@ export async function getPRMetadata(
   try {
     noteRepositoryRateLimitSpend(repository, 'core', 1, ghOptions)
     const { stdout } = await ghExecFileAsync(
-      ['api', '--cache', '60s', `repos/${repository.owner}/${repository.repo}/pulls/${prNumber}`],
+      [
+        'api',
+        ...(userRefresh ? [] : ['--cache', '60s']),
+        `repos/${repository.owner}/${repository.repo}/pulls/${prNumber}`
+      ],
       ghOptions
     )
     const data = JSON.parse(stdout) as {
       body?: string | null
+      node_id?: string | null
       head?: { sha?: string }
       base?: { sha?: string }
     }
+    const images = data.node_id
+      ? (
+          await getGitHubAttachmentImageUrls(
+            [{ nodeId: data.node_id, body: data.body }],
+            repository,
+            ghOptions
+          )
+        )?.get(data.node_id)
+      : undefined
     return {
       body: data.body ?? '',
+      ...(images ? { attachmentImageUrls: images } : {}),
       ...(data.head?.sha ? { headSha: data.head.sha } : {}),
       ...(data.base?.sha ? { baseSha: data.base.sha } : {})
     }
@@ -89,7 +112,8 @@ export async function getPRFiles(
   prNumber: number,
   repository: GitHubApiRepository | null,
   connectionId?: string | null,
-  localGitOptions: LocalGitExecOptions = {}
+  localGitOptions: LocalGitExecOptions = {},
+  userRefresh = false
 ): Promise<GitHubPRFile[] | null> {
   if (!repository) {
     return null
@@ -98,6 +122,7 @@ export async function getPRFiles(
     ...ghRepoExecOptions(githubRepoContext(repoPath, connectionId, localGitOptions)),
     ...githubHostExecOptions(repository)
   }
+  const cacheArgs = userRefresh ? [] : ['--cache', '60s']
   try {
     const data: RESTPRFile[] = []
     for (let page = 1; data.length < MAX_PR_FILES; page += 1) {
@@ -109,8 +134,7 @@ export async function getPRFiles(
       const { stdout } = await ghExecFileAsync(
         [
           'api',
-          '--cache',
-          '60s',
+          ...cacheArgs,
           `repos/${repository.owner}/${repository.repo}/pulls/${prNumber}/files?per_page=100${pageSuffix}`
         ],
         ghOptions

@@ -37,7 +37,18 @@ export const DiffCommentSchema = z.object({
   side: z.literal('modified')
 })
 
+const DiffCommentDeliverySnapshotSchema = DiffCommentSchema.pick({
+  id: true,
+  body: true,
+  filePath: true,
+  lineNumber: true,
+  startLine: true,
+  selectedText: true,
+  source: true
+})
+
 export const DiffCommentChangesSchema = z.object({
   upsert: z.array(DiffCommentSchema),
-  remove: z.array(z.string())
+  remove: z.array(z.string()),
+  removeDelivered: z.array(DiffCommentDeliverySnapshotSchema).max(2000).optional()
 })

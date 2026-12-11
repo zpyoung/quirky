@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import type { HandlerContext } from '../dispatch'
 import type { RuntimeClient } from '../runtime-client'
 import { ADMIN_PUBLIC_METHODS } from '../../shared/public-rpc/public-methods/admin'
@@ -236,6 +239,50 @@ describe('buildGeneratedCommands', () => {
         })
       )
       expect(client.call.mock.calls[0][1]).toMatchObject({ newName: 'from-flag' })
+    })
+
+    it.each(['\uFEFFhi é\r\n', ''])(
+      'writes the exact UTF-8 source file content %j using the existing public method',
+      async (content) => {
+        const cwd = await mkdtemp(join(tmpdir(), 'quirky-cli-file-write-'))
+        try {
+          await writeFile(join(cwd, 'input.txt'), content)
+          const { handlers } = buildGeneratedCommands(PUBLIC_METHOD_SPECS, new Set())
+          const client = fakeClient()
+          await handlers['file write']({
+            ...contextFor(client, {
+              'relative-path': 'output.txt',
+              worktree: 'id:wt-1',
+              'content-file': 'input.txt',
+              yes: true
+            }),
+            cwd
+          })
+          expect(client.call).toHaveBeenCalledWith(
+            'files.write',
+            { relativePath: 'output.txt', worktree: 'id:wt-1', content },
+            expect.objectContaining({ publicContract: true, confirm: true })
+          )
+        } finally {
+          await rm(cwd, { recursive: true, force: true })
+        }
+      }
+    )
+
+    it('rejects conflicting file and JSON content before issuing a write', async () => {
+      const { handlers } = buildGeneratedCommands(PUBLIC_METHOD_SPECS, new Set())
+      const client = fakeClient()
+      await expect(
+        handlers['file write'](
+          contextFor(client, {
+            'relative-path': 'output.txt',
+            worktree: 'id:wt-1',
+            'content-file': 'input.txt',
+            'params-json': '{"content":""}'
+          })
+        )
+      ).rejects.toThrow('Use either --content-file or JSON content.')
+      expect(client.call).not.toHaveBeenCalled()
     })
 
     it('sends confirm: true when --yes is passed', async () => {

@@ -14,6 +14,7 @@ import type {
 import type { OrchestrationCompatibilityEvidence } from '../../../shared/orchestration-compatibility-evidence'
 import type { OrchestrationSessionCaller } from '../orchestration/orchestration-caller-identity'
 import type { AttributedCaller, CallerHint } from '../../../shared/public-rpc/caller-hint'
+import type { PublicSettingKey } from '../../../shared/rpc-contract/client-settings-params'
 import type { RpcCallerIdentity } from './rpc-caller-identity'
 import type { RpcBinarySender } from './rpc-binary-sender'
 import type { RpcMethodPermission } from './rpc-method-permission'
@@ -117,6 +118,7 @@ export type RpcContext = {
   // Why: set by the public contract gate for public calls; absent on legacy requests.
   publicContract?: 1
   publicCaller?: AttributedCaller
+  recordChangedSettings?: (keys: readonly PublicSettingKey[]) => void
   // Why: lets handlers gate mobile payload truncation to phones only; undefined for in-process callers → treat as full-class (no clip).
   clientKind?: 'mobile' | 'runtime'
   // Why: negotiation is bound to the authenticated socket, never asserted by a destructive request.

@@ -1,11 +1,11 @@
 import { lstat, mkdir, writeFile } from 'node:fs/promises'
 import { basename, dirname } from 'node:path'
-import { NEW_IPYNB_CONTENT } from '../../shared/new-ipynb-content'
+import { initialContentForNewFile } from '../../shared/new-ipynb-content'
 import { isENOENT } from './filesystem-path-containment'
 
 export async function createLocalFile(filePath: string): Promise<void> {
   const name = basename(filePath)
-  const content = name.toLowerCase().endsWith('.ipynb') ? NEW_IPYNB_CONTENT : ''
+  const content = initialContentForNewFile(name)
   await mkdir(dirname(filePath), { recursive: true })
   try {
     // Why: exclusive creation closes the existence-check race, so EEXIST becomes the user-facing message.

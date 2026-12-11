@@ -3,6 +3,57 @@ import { randomUUID } from 'node:crypto'
 import { scrcpyVideoRegistry } from '../emulator/scrcpy-video-registry'
 import { emulatorProbe } from '../emulator/emulator-probe'
 import { abortWhenRendererGone } from './renderer-lifetime-abort'
+import { isTrustedUIRenderer } from './ui'
+import {
+  ANDROID_NAVIGATION_KEY_CODES,
+  type AndroidNavigationKey,
+  type ScrcpyKeyboardInput
+} from '../../shared/emulator-scrcpy-keyboard'
+
+function isAndroidNavigationKey(value: unknown): value is AndroidNavigationKey {
+  return typeof value === 'string' && Object.hasOwn(ANDROID_NAVIGATION_KEY_CODES, value)
+}
+
+function parseScrcpyKeyboard(value: unknown): ScrcpyKeyboardInput | null {
+  if (typeof value !== 'object' || !value || !('kind' in value)) {
+    return null
+  }
+  const hardware = 'hardware' in value ? value.hardware : undefined
+  let keyUsage: ScrcpyKeyboardInput['hardware']
+  if (hardware !== undefined) {
+    if (
+      typeof hardware !== 'object' ||
+      !hardware ||
+      !('usage' in hardware) ||
+      !('shift' in hardware)
+    ) {
+      return null
+    }
+    const { usage, shift } = hardware
+    if (
+      typeof usage !== 'number' ||
+      !Number.isInteger(usage) ||
+      !((usage >= 4 && usage <= 56) || (usage >= 74 && usage <= 82)) ||
+      typeof shift !== 'boolean'
+    ) {
+      return null
+    }
+    keyUsage = { usage, shift }
+  }
+  if (value.kind === 'text' && 'text' in value && typeof value.text === 'string') {
+    const paste = 'paste' in value && value.paste === true
+    return { kind: 'text', text: value.text, paste, hardware: paste ? undefined : keyUsage }
+  }
+  if (value.kind === 'key' && 'key' in value && isAndroidNavigationKey(value.key)) {
+    return {
+      kind: 'key',
+      key: value.key,
+      shift: 'shift' in value && value.shift === true,
+      hardware: keyUsage
+    }
+  }
+  return null
+}
 
 // Bridges the main-process scrcpy video registry to renderer subscribers. The
 // renderer calls emulator:videoStreamStart with a deviceId; meta + H.264 access
@@ -11,6 +62,8 @@ import { abortWhenRendererGone } from './renderer-lifetime-abort'
 export function registerEmulatorVideoStreamHandlers(): void {
   type Subscription = {
     owner: WebContents
+    deviceId: string
+    keyboardLifetime: AbortController
     unsubscribe: () => void
     disposeLifetime: () => void
     startTimer: ReturnType<typeof setTimeout> | null
@@ -23,6 +76,7 @@ export function registerEmulatorVideoStreamHandlers(): void {
       return
     }
     subscriptions.delete(streamId)
+    subscription.keyboardLifetime.abort()
     if (subscription.startTimer !== null) {
       clearTimeout(subscription.startTimer)
     }
@@ -51,6 +105,8 @@ export function registerEmulatorVideoStreamHandlers(): void {
       const onRendererGone = (): void => stopSubscription(streamId, owner)
       const pendingSubscription: Subscription = {
         owner,
+        deviceId: args.deviceId,
+        keyboardLifetime: new AbortController(),
         unsubscribe: () => {},
         disposeLifetime: () => {
           lifetime.signal.removeEventListener('abort', onRendererGone)
@@ -99,4 +155,37 @@ export function registerEmulatorVideoStreamHandlers(): void {
   ipcMain.handle('emulator:videoStreamStop', (event, args: { streamId: string }) => {
     stopSubscription(args.streamId, event.sender)
   })
+
+  ipcMain.handle(
+    'emulator:scrcpyKeyboard',
+    (
+      event,
+      args: { streamId?: unknown; input?: unknown; cancel?: unknown }
+    ): Promise<boolean> | boolean => {
+      if (
+        !isTrustedUIRenderer(event.sender) ||
+        !event.senderFrame ||
+        event.senderFrame !== event.sender.mainFrame
+      ) {
+        return false
+      }
+      const subscription =
+        typeof args?.streamId === 'string' ? subscriptions.get(args.streamId) : undefined
+      if (
+        !subscription ||
+        subscription.owner !== event.sender ||
+        subscription.startTimer !== null
+      ) {
+        return false
+      }
+      if (args.cancel === true) {
+        subscription.keyboardLifetime.abort()
+        subscription.keyboardLifetime = new AbortController()
+        return true
+      }
+      const keyboard = scrcpyVideoRegistry.getKeyboard(subscription.deviceId)
+      const input = parseScrcpyKeyboard(args.input)
+      return keyboard && input ? keyboard(input, subscription.keyboardLifetime.signal) : false
+    }
+  )
 }

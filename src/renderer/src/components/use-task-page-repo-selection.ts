@@ -106,7 +106,11 @@ export function useTaskPageRepoSelection(model: TaskPageStoreBindingsModel) {
   // context carries no providerIdentity of its own. Thread a projectRef into
   // that call and this key needs a GitLab-scoped part.
   const selectedReposKey = useMemo(
-    () => buildSelectedReposKey(selectedRepos, (r) => getTaskPageRepoSourceContext(r, 'github')),
+    () =>
+      buildSelectedReposKey(selectedRepos, (repo) => [
+        getTaskPageRepoSourceContext(repo, 'github'),
+        repo.issueSourcePreference ?? 'auto'
+      ]),
     [selectedRepos]
   )
 

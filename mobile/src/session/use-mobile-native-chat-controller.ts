@@ -276,7 +276,6 @@ export function useMobileNativeChatController(args: {
       (activeChatStructured ||
         (!nativeChatDetectedAsk && !legacyNativeChatPermission && !legacyQuestion)),
     sessionId: activeChatSessionId,
-    messages: nativeChatSession.messages,
     send: activeChatStructured
       ? structuredNativeChatSend.sendWithOutcome
       : handleNativeChatSendWithOutcome,

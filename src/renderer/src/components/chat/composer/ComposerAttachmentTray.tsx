@@ -34,7 +34,11 @@ function ComposerImageChip({
           variant="ghost"
           size="xs"
           className="h-auto min-w-0 max-w-56 justify-start px-0.5"
-          aria-label={`Preview ${name}`}
+          aria-label={translate(
+            'auto.components.chat.composer.ComposerAttachmentTray.de10995043',
+            'Preview {{value0}}',
+            { value0: name }
+          )}
           title={name}
           onClick={(event) => gallery.open(event.currentTarget, entry)}
         >
@@ -50,12 +54,20 @@ function ComposerImageChip({
             image.uploadPercent === undefined ? (
               <Loader2
                 className="size-3 shrink-0 animate-spin motion-reduce:animate-none"
-                aria-label={`Uploading ${name}`}
+                aria-label={translate(
+                  'auto.components.chat.composer.ComposerAttachmentTray.a7597c1ac5',
+                  'Uploading {{value0}}',
+                  { value0: name }
+                )}
               />
             ) : (
               <span
                 role="progressbar"
-                aria-label={`Uploading ${name}`}
+                aria-label={translate(
+                  'auto.components.chat.composer.ComposerAttachmentTray.a7597c1ac5',
+                  'Uploading {{value0}}',
+                  { value0: name }
+                )}
                 aria-valuenow={image.uploadPercent}
                 className="flex shrink-0 items-center gap-1 tabular-nums"
               >
@@ -102,8 +114,15 @@ function ComposerImageChip({
             size="icon-xs"
             variant="ghost"
             onClick={failed.retry}
-            aria-label={`Retry ${name}`}
-            title="Retry upload"
+            aria-label={translate(
+              'auto.components.chat.composer.ComposerAttachmentTray.f2fadeab03',
+              'Retry {{value0}}',
+              { value0: name }
+            )}
+            title={translate(
+              'auto.components.chat.composer.ComposerAttachmentTray.8ac74f084c',
+              'Retry upload'
+            )}
           >
             <RotateCw />
           </Button>
@@ -190,13 +209,21 @@ export function ComposerAttachmentTray({
 export function ComposerUploadWait({ cancel }: { cancel: () => void }): React.JSX.Element {
   return (
     <div className="flex items-center gap-2 px-1 text-xs text-muted-foreground">
-      <span role="status">Waiting for attachments before sending…</span>
+      <span role="status">
+        {translate(
+          'auto.components.chat.composer.ComposerAttachmentTray.621251ce75',
+          'Waiting for attachments before sending…'
+        )}
+      </span>
       <button
         type="button"
         className="underline focus-visible:ring-2 focus-visible:ring-ring"
         onClick={cancel}
       >
-        Cancel send
+        {translate(
+          'auto.components.chat.composer.ComposerAttachmentTray.841419d135',
+          'Cancel send'
+        )}
       </button>
     </div>
   )

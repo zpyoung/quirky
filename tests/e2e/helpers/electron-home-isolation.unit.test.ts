@@ -36,9 +36,10 @@ describe('createElectronHomeIsolation', () => {
         CLAUDE_CONFIG_DIR: '/real/claude',
         ZDOTDIR: '/real/zdotdir',
         QUIRKY_DISABLE_MACOS_LOGIN_SHELL: 'false',
-        PATH: '/bin'
+        PATH: '/bin',
+        REMOVED: 'inherited'
       },
-      launchEnv: { TEST_TOKEN: 'safe' },
+      launchEnv: { TEST_TOKEN: 'safe', REMOVED: undefined },
       extraEnv: { EXTRA_TEST_FLAG: '1' },
       userDataDir,
       realHome: '/real/home'
@@ -56,6 +57,7 @@ describe('createElectronHomeIsolation', () => {
       USERPROFILE: canonicalHome,
       QUIRKY_E2E_USER_DATA_DIR: userDataDir
     })
+    expect(isolation.env).not.toHaveProperty('REMOVED')
     expect(isolation.env.CODEX_HOME).toBeUndefined()
     expect(isolation.env.QUIRKY_CODEX_HOME).toBeUndefined()
     expect(isolation.env.CLAUDE_CONFIG_DIR).toBeUndefined()

@@ -125,7 +125,7 @@ export function WorkspaceSpaceStatusBadge({
   return (
     <Badge
       variant="outline"
-      className="border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+      className="border-status-success-border bg-status-success-background text-status-success-foreground"
     >
       {translate('auto.components.status.bar.WorkspaceSpaceManagerPanel.7d7745bb8f', 'Can delete')}
     </Badge>

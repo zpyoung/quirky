@@ -31,7 +31,10 @@ import {
 } from './structured-agent-session-host-test-data'
 import { openTestJournalHostDatabase } from '../agent-session-journal/journal-host-database-test-support'
 import { createStructuredAgentSessionLogger } from './structured-agent-session-logger'
-import { codexProviderHandle } from '../../../shared/agent-session-provider-handle-encoding'
+import {
+  claudeProviderHandle,
+  codexProviderHandle
+} from '../../../shared/agent-session-provider-handle-encoding'
 import { startsWhenPublished } from './structured-agent-session-instant-start.test-support'
 import {
   AGENT_SESSION_SWITCH_HARNESS_METHOD,
@@ -44,7 +47,6 @@ import { rewindCheckpointStorage } from '../checkpoints/rewind-checkpoint-storag
 import { expireJournalRewindUndo } from '../agent-session-journal/journal-rewind-undo'
 import { openAgentSessionJournal } from '../agent-session-journal/journal-store-factory'
 import { journalIdentityFor } from './structured-agent-session-attach'
-import { claudeProviderHandle } from '../../../shared/agent-session-provider-handle-encoding'
 import { claudeAndCodexAgents } from './structured-agent-session-adapter-router-test-support'
 
 const caller = { callerKey: 'desktop' }

@@ -2,10 +2,6 @@ import { fork, type ChildProcess } from 'node:child_process'
 import { spawnProcess } from '@quirky/process-host'
 import { writeFileSync } from 'node:fs'
 import {
-  BUN_STANDALONE_INTERPRETER_ARGS,
-  isBunCompiledExecutable
-} from '../../shared/bun-compiled-executable'
-import {
   createWatcherCanaryDirectory,
   removeWatcherCanaryDirectory
 } from './parcel-watcher-canary-directory'
@@ -26,7 +22,7 @@ export type LaunchedWatcherChild = {
 }
 
 export function launchWatcherChild(
-  entryPath: string,
+  entryPath: string | null,
   currentCanaryDir: string | null,
   onMessage: WatcherChildMessage,
   onGone: WatcherChildGone,
@@ -57,23 +53,25 @@ export function launchWatcherChild(
         })
       } catch (error) {
         recordRustSidecarSpawnFailure(error)
-        if (!watcherProcessEntryExists(entryPath)) {
+        if (!entryPath || !watcherProcessEntryExists(entryPath)) {
           throw error
         }
       }
     }
-    const standalone = !nativeChild && isBunCompiledExecutable()
-    child =
-      nativeChild ??
-      fork(entryPath, [], {
+    if (nativeChild) {
+      child = nativeChild
+    } else if (entryPath) {
+      child = fork(entryPath, [], {
         stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
-        ...(standalone ? { execArgv: [...BUN_STANDALONE_INTERPRETER_ARGS] } : {}),
         env: {
           ...process.env,
-          ...(standalone ? { BUN_BE_BUN: '1' } : { ELECTRON_RUN_AS_NODE: '1' }),
+          ELECTRON_RUN_AS_NODE: '1',
           ...(canaryDir ? { QUIRKY_WATCHER_CANARY_DIR: canaryDir } : {})
         }
       })
+    } else {
+      throw new Error('The bundled Rust file watcher is unavailable')
+    }
   } catch (error) {
     releaseReservation()
     removeWatcherCanaryDirectory(canaryDir)

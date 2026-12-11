@@ -7,7 +7,8 @@
 // parser strips the leading `\x1b]7;` and trailing BEL/ST before handing us
 // the payload, so `data` here is just the `file://...` URI.
 
-import { escapeLiteralPercent, hasNulCharacter } from '../../../../shared/osc7-path-text'
+import { escapeLiteralPercent } from '../../../../shared/file-uri-path'
+import { hasNulCharacter } from '../../../../shared/osc7-path-text'
 
 // [\s\S]: a raw newline in a folder name is part of the path (nushell sends it unencoded).
 const OSC7_URI = /^file:\/\/([^/]*)(\/[\s\S]*)$/

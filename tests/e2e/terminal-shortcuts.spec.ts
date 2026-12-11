@@ -622,7 +622,7 @@ test.describe('Terminal Shortcuts', () => {
                 : null
           const manager = tabId ? window.__paneManagers?.get(tabId) : null
           const pane = manager?.getActivePane?.() ?? manager?.getPanes?.()[0] ?? null
-          return Boolean(pane?.webglAddon)
+          return pane !== null && manager?.hasWebglRenderer(pane.id) === true
         },
         null,
         { timeout: 5_000 }
@@ -650,15 +650,20 @@ test.describe('Terminal Shortcuts', () => {
                   : null
             const manager = tabId ? window.__paneManagers?.get(tabId) : null
             const pane = manager?.getActivePane?.() ?? manager?.getPanes?.()[0] ?? null
-            const terminalText = pane?.terminal.buffer.active
-              .translateBufferLineToString(pane.terminal.buffer.active.cursorY, true)
+            const buffer = pane?.terminal.buffer.active
+            const terminalText = buffer
+              ?.getLine(buffer.baseY + buffer.cursorY)
+              ?.translateToString(true)
               .trim()
+            const rendering = manager
+              ?.getRenderingDiagnostics()
+              .find((item) => item.paneId === pane?.id)
             const visibleText = pane?.container.textContent ?? ''
             return {
               markerVisible:
                 visibleText.includes(expectedMarker) || terminalText === expectedMarker,
-              hasComplexScriptOutput: pane?.hasComplexScriptOutput === true,
-              hasWebgl: Boolean(pane?.webglAddon)
+              hasComplexScriptOutput: rendering?.hasComplexScriptOutput === true,
+              hasWebgl: rendering?.hasWebgl === true
             }
           }, marker),
         {

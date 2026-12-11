@@ -343,7 +343,7 @@ describe('createGitHubSlice.fetchWorkItems source/error envelope', () => {
       const result = await store
         .getState()
         .fetchWorkItemsAcrossRepos(
-          [{ repoId: 'caller-repo-id', path: '/server/repo' }],
+          [{ repoId: 'runtime-repo-id', path: '/server/repo' }],
           24,
           100,
           ''
@@ -374,7 +374,7 @@ describe('createGitHubSlice.fetchWorkItems source/error envelope', () => {
       const result = await store
         .getState()
         .fetchWorkItemsAcrossRepos(
-          [{ repoId: 'caller-repo-id', path: '/server/repo' }],
+          [{ repoId: 'runtime-repo-id', path: '/server/repo' }],
           24,
           100,
           ''

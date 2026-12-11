@@ -326,6 +326,7 @@ export function CommentRow({
           <div className={isReply ? presentation.commentBodyReply : presentation.commentBody}>
             <CommentMarkdown
               content={comment.body}
+              attachmentImageUrls={comment.attachmentImageUrls}
               className={presentation.commentBodyMarkdown}
               extension={reviewCommentMarkdown}
             />

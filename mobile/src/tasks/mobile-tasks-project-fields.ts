@@ -5,6 +5,7 @@ import {
 import type { GitHubProjectTable as SharedGitHubProjectTable } from '../../../src/shared/github/project-types'
 import { isIterationCurrent } from '../../../src/shared/github/project-group-sort'
 import type { ProjectGroup } from '../../../src/shared/github/project-group-sort'
+import type { Translate } from '../i18n/mobile-i18n'
 import type { ProjectSortOverride } from './mobile-tasks-options'
 import type {
   GitHubProjectField,
@@ -22,10 +23,13 @@ export function editableProjectFields(table: GitHubProjectTable | null): GitHubP
   )
 }
 
-export function projectFieldValueLabel(row: GitHubProjectRow, field: GitHubProjectField): string {
+export function projectFieldValueLabel(
+  row: GitHubProjectRow,
+  field: GitHubProjectField
+): string | null {
   const value = row.fieldValuesByFieldId?.[field.id]
   if (!value) {
-    return 'Empty'
+    return null
   }
   if (value.kind === 'single-select') {
     return value.name
@@ -34,7 +38,7 @@ export function projectFieldValueLabel(row: GitHubProjectRow, field: GitHubProje
     return value.title
   }
   if (value.kind === 'text') {
-    return value.text || 'Empty'
+    return value.text || null
   }
   if (value.kind === 'number') {
     return String(value.number)
@@ -43,35 +47,43 @@ export function projectFieldValueLabel(row: GitHubProjectRow, field: GitHubProje
     return value.date
   }
   if (value.kind === 'labels') {
-    return value.labels.map((label) => label.name).join(', ') || 'Empty'
+    return value.labels.map((label) => label.name).join(', ') || null
   }
   if (value.kind === 'users') {
-    return value.users.map((user) => user.login).join(', ') || 'Empty'
+    return value.users.map((user) => user.login).join(', ') || null
   }
-  return 'Empty'
+  return null
 }
 
-export function projectFieldDisplayLabel(row: GitHubProjectRow, field: GitHubProjectField): string {
+export function projectFieldDisplayLabel(
+  row: GitHubProjectRow,
+  field: GitHubProjectField,
+  t: Translate
+): string | null {
   const contentValue = projectContentField(row.content, field.dataType)
   if (contentValue !== undefined) {
     if (!contentValue) {
-      return 'Empty'
+      return null
     }
     const label = projectContentFieldLabel(contentValue)
     if (contentValue.kind !== 'linked') {
       return label
     }
     const overflow = contentValue.linked.totalCount - contentValue.linked.pullRequests.length
-    return overflow > 0 ? `${label} +${overflow} more` : label
+    if (overflow <= 0) {
+      return label
+    }
+    const more = t('tasks.projectFields.more', '+{{count}} more', { count: overflow })
+    return label ? `${label} ${more}` : more
   }
   if (field.dataType === 'ASSIGNEES') {
-    return row.content.assignees.map((user) => user.login).join(', ') || 'Empty'
+    return row.content.assignees.map((user) => user.login).join(', ') || null
   }
   if (field.dataType === 'LABELS') {
-    return row.content.labels.map((label) => label.name).join(', ') || 'Empty'
+    return row.content.labels.map((label) => label.name).join(', ') || null
   }
   if (field.dataType === 'ISSUE_TYPE') {
-    return row.content.issueType?.name ?? 'Empty'
+    return row.content.issueType?.name ?? null
   }
   if (field.dataType === 'TITLE') {
     return row.content.title

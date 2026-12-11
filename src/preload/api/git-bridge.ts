@@ -51,15 +51,7 @@ export const gitApi = {
   abortRebase: (args: { worktreePath: string; connectionId?: string }): Promise<void> =>
     ipcRenderer.invoke('git:abortRebase', args),
   blame: (args: Parameters<PreloadApi['git']['blame']>[0]) => ipcRenderer.invoke('git:blame', args),
-  diff: (args: {
-    worktreePath: string
-    filePath: string
-    staged: boolean
-    compareAgainstHead?: boolean
-    oldPath?: string
-    connectionId?: string
-    requestToken?: string
-  }) => ipcRenderer.invoke('git:diff', args),
+  diff: (args: Parameters<PreloadApi['git']['diff']>[0]) => ipcRenderer.invoke('git:diff', args),
   cancelDiff: (args: { requestToken: string }): Promise<void> =>
     ipcRenderer.invoke('git:cancelDiff', args),
   branchCompare: (args: { worktreePath: string; baseRef: string; connectionId?: string }) =>

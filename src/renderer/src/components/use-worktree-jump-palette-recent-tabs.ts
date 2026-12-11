@@ -58,6 +58,7 @@ export function useWorktreeJumpPaletteRecentTabs({
   unreadTerminalTabs,
   unreadAgentCompletionPanes,
   visible,
+  paletteNowMs,
   hasQuery,
   query,
   filter,
@@ -159,7 +160,6 @@ export function useWorktreeJumpPaletteRecentTabs({
   )
   const pendingAskTabIds = usePendingAskTabIds()
   const recentTabRows = useMemo<RecentWorkspaceTabRow[]>(() => {
-    const now = Date.now()
     const rows: RecentWorkspaceTabRow[] = []
     for (const { item, worktree, row } of openTabRecentRows) {
       if (
@@ -170,7 +170,7 @@ export function useWorktreeJumpPaletteRecentTabs({
           paneSources: recentTabPaneSources,
           unreadTerminalTabs,
           unreadAgentCompletionPanes,
-          now,
+          now: paletteNowMs,
           hasPendingAsk: row.terminalTab != null && pendingAskTabIds.has(row.terminalTab.id)
         })
       ) {
@@ -180,6 +180,7 @@ export function useWorktreeJumpPaletteRecentTabs({
     return rows
   }, [
     openTabRecentRows,
+    paletteNowMs,
     pendingAskTabIds,
     recentTabPaneSources,
     unreadAgentCompletionPanes,

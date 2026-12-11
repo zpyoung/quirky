@@ -38,6 +38,11 @@ export class WatcherDeliveryHealthMonitor {
     if (state === 'stalled') {
       if (!this.stalled) {
         this.stalled = true
+        for (const record of this.records.values()) {
+          if (!record.pendingSubscribe && !record.interrupted) {
+            this.reportPause(record, true)
+          }
+        }
         this.schedule(CANARY_STALL_BACKOFF_INITIAL_MS)
       }
       return
@@ -49,15 +54,30 @@ export class WatcherDeliveryHealthMonitor {
     }
   }
 
-  subscriptionReady(): void {
-    if (this.stalled && this.timer === null) {
-      this.schedule(CANARY_STALL_BACKOFF_INITIAL_MS)
+  subscriptionReady(record: WatcherProcessSubscriptionRecord): void {
+    if (this.stalled) {
+      this.reportPause(record, true)
+      if (this.timer === null) {
+        this.schedule(CANARY_STALL_BACKOFF_INITIAL_MS)
+      }
+    }
+  }
+
+  private reportPause(record: WatcherProcessSubscriptionRecord, paused: boolean): void {
+    if (record.hooks.onDeliveryPaused && (record.deliveryPaused ?? false) !== paused) {
+      record.deliveryPaused = paused
+      record.hooks.onDeliveryPaused(paused)
     }
   }
 
   /** The child is gone; crash recovery resyncs records through onInterruption. */
   reset(): void {
-    this.stalled = false
+    if (this.stalled) {
+      this.stalled = false
+      for (const record of this.records.values()) {
+        this.reportPause(record, false)
+      }
+    }
     if (this.timer !== null) {
       clearTimeout(this.timer)
       this.timer = null

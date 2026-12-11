@@ -89,7 +89,7 @@ export function WorktreeCardMetaRow({
         {conflictOperationForBadge && (
           <Badge
             variant="outline"
-            className="h-[16px] px-1.5 text-[10px] font-medium rounded shrink-0 gap-1 text-amber-600 border-amber-500/30 bg-amber-500/5 dark:text-amber-400 dark:border-amber-400/30 dark:bg-amber-400/5 leading-none"
+            className="h-[16px] px-1.5 text-[10px] font-medium rounded shrink-0 gap-1 text-status-warning-foreground border-status-warning-border bg-status-warning-background leading-none"
           >
             <GitMerge className="size-2.5" />
             {conflictOperationBadge(conflictOperationForBadge)}

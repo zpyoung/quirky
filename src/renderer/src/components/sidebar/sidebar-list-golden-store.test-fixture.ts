@@ -200,6 +200,7 @@ export function buildGoldenStoreState(
     workspaceHostScope: 'all',
     groupBy: view.groupBy,
     sortBy: view.sortBy,
+    settledSortAtMs: GOLDEN_NOW,
     projectOrderBy: view.projectOrderBy,
     collapsedGroups: view.collapsedGroups,
     ...overrides

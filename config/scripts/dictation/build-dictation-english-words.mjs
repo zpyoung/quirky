@@ -5,7 +5,10 @@ import { createHash } from 'node:crypto'
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { wordFilterSlots } from '../../../src/shared/speech/dictation/dictation-word-filter.ts'
+import {
+  encodeWordFilterBytes,
+  wordFilterSlots
+} from '../../../src/shared/speech/dictation/dictation-word-filter.ts'
 
 const SOURCES = {
   scowl: [
@@ -107,7 +110,7 @@ try {
     `/*! @license\n${notice.map((line) => ` * ${line}`.trimEnd()).join('\n')}\n */\n` +
       `import type { WordFilter } from './dictation-word-filter'\n\n` +
       `export const COMMON_ENGLISH_WORDS: WordFilter = {\n  bits: ${bits},\n  hashes: ${hashes},\n` +
-      `  base64:\n    '${Buffer.from(bytes).toString('base64')}'\n}\n`
+      `  z85:\n    '${encodeWordFilterBytes(bytes)}'\n}\n`
   )
   console.log(`${OUT}: ${words.size} words, ${bits} bits, ${hashes} hashes`)
 } finally {
