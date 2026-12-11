@@ -6,6 +6,7 @@ import {
 import { createWebRuntimeSessionTerminalResult } from './web-runtime-terminal-create-operation'
 import { notifyWebRuntimeTerminalCreateFailure } from './web-runtime-terminal-create-failure-notice'
 import { toWebTerminalSurfaceTabId } from '../../../shared/terminal-surface-id'
+import { webTerminalPlacementParentTabId } from './web-session-terminal-placement'
 import type {
   CreateWebRuntimeSessionTerminalArgs,
   WebRuntimeTerminalCreateOutcome
@@ -17,7 +18,7 @@ import type {
  */
 export async function createWebRuntimeSessionTerminal(
   args: CreateWebRuntimeSessionTerminalArgs,
-  options: { notifyFailure?: boolean } = {}
+  options: { notifyFailure?: boolean; onCreatedTab?: (tabId: string) => void } = {}
 ): Promise<WebRuntimeTerminalCreateOutcome> {
   const created = await createWebRuntimeSessionTerminalResult(args)
   if (
@@ -29,6 +30,11 @@ export async function createWebRuntimeSessionTerminal(
       environmentId: args.environmentId ?? null,
       worktreeId: args.worktreeId
     })
+  }
+  if (created.outcome.status === 'created' && created.hostTabId) {
+    options.onCreatedTab?.(
+      toWebTerminalSurfaceTabId(webTerminalPlacementParentTabId(created.hostTabId))
+    )
   }
   return created.outcome
 }

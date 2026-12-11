@@ -14,7 +14,12 @@ export type AppCommandDispatchOptions = {
   probeOnly?: boolean
 }
 
-export type AppCommandDispatchResult = { claimed: boolean; reason?: string }
+export type AppCommandTabResult = string | Promise<string | undefined>
+export type AppCommandDispatchResult = {
+  claimed: boolean
+  reason?: string
+  tab?: AppCommandTabResult
+}
 
 export type AppCommandDispatcher = (
   actionId: KeybindingActionId,
