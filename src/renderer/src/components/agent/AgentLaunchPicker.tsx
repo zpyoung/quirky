@@ -39,7 +39,8 @@ import {
   launchModelState,
   launchPickerModels,
   launchSelectDescriptor,
-  pickLaunchModel
+  pickLaunchModel,
+  type LaunchPickerUnavailable
 } from './agent-launch-picker-models'
 import { LaunchPickerSummary, launchPickerAgentLabel } from './AgentLaunchPickerParts'
 import { useAgentLaunchPickerHost, useLaunchPickerCatalog } from './use-agent-launch-picker-host'
@@ -156,12 +157,12 @@ export default function AgentLaunchPicker({
   const openAccounts = useAppStore((s) => s.openSettingsTarget)
   const openSettingsPage = useAppStore((s) => s.openSettingsPage)
   const usingOldHost = optionsDisabled || host.optionsDisabled || host.needsServerUpdate
-  const unavailable = (id: TuiAgent): string | undefined => {
+  const unavailable = (id: TuiAgent): LaunchPickerUnavailable | undefined => {
     if (!isTuiAgentEnabled(id, host.settings?.disabledTuiAgents)) {
-      return 'Disabled'
+      return 'disabled'
     }
     if (host.detected !== null && !host.detected.has(id)) {
-      return 'Not installed'
+      return 'not-installed'
     }
     return undefined
   }

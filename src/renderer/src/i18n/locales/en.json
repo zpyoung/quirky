@@ -64,6 +64,8 @@
     "fast": "Fast",
     "fewerModels": "Fewer models",
     "fixedEngine": "Engine is fixed after the first message",
+    "hostOptionsChecking": "Checking launch options on {{host}}…",
+    "hostOptionsUpdate": "Update Quirky on {{host}} to pick models here. The agent’s own defaults apply.",
     "installAgent": "Install {{agent}}",
     "mode": "Mode",
     "model": "Model",
@@ -90,6 +92,10 @@
     "setDefaultFailed": "Could not set the default agent.",
     "setup": "Agent launch setup",
     "setupOnly": "Setup only",
+    "sshOptionsUnavailable": "Model and effort are not available on SSH hosts. The agent’s own defaults apply.",
+    "thisHost": "this host",
+    "thisMac": "this Mac",
+    "thisSshHost": "this SSH host",
     "stale": "{{model}} isn’t listed by {{agent}} anymore. Runs still pass it; pick another model if they fail."
   },
   "scmBranch": {

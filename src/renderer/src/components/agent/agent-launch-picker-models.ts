@@ -18,6 +18,19 @@ import type { TuiAgent } from '../../../../shared/tui-agent'
 const NO_MODELS: AgentSessionModelOption[] = []
 const seeds = new Map<TuiAgent, AgentSessionModelOption[]>()
 
+export type LaunchPickerUnavailable = 'disabled' | 'not-installed'
+
+export function launchPickerUnavailableLabel(
+  reason: LaunchPickerUnavailable | undefined
+): string | undefined {
+  if (reason === 'disabled') {
+    return translate('agentLaunchPicker.disabled', 'Disabled')
+  }
+  return reason === 'not-installed'
+    ? translate('agentLaunchPicker.notInstalled', 'Not installed')
+    : undefined
+}
+
 export function launchPickerModels(
   agent: TuiAgent,
   catalog?: AgentSessionModelCatalogResult

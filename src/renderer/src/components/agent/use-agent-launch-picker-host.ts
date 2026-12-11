@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
+import { translate } from '@/i18n/i18n'
 import { useDetectedAgents, type AgentDetectionTarget } from '@/hooks/useDetectedAgents'
 import { getAgentCatalog } from '@/lib/agent-catalog'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/structured-agent-session-host-capability'
@@ -93,16 +94,31 @@ export function useAgentLaunchPickerHost(
   const hostLabel =
     getHostDisplayLabelOverrides(localSettings).get(hostId) ??
     environment?.name ??
-    (environmentId !== null ? 'this host' : connectionId !== null ? 'this SSH host' : 'this Mac')
+    (environmentId !== null
+      ? translate('agentLaunchPicker.thisHost', 'this host')
+      : connectionId !== null
+        ? translate('agentLaunchPicker.thisSshHost', 'this SSH host')
+        : translate('agentLaunchPicker.thisMac', 'this Mac'))
   const optionsDisabled =
     connectionId !== null || (environmentId !== null && capability !== 'supported')
   const disabledReason =
     connectionId !== null
-      ? 'Model and effort are not available on SSH hosts. The agent’s own defaults apply.'
+      ? translate(
+          'agentLaunchPicker.sshOptionsUnavailable',
+          'Model and effort are not available on SSH hosts. The agent’s own defaults apply.'
+        )
       : environmentId !== null && capability !== 'supported'
         ? capability === 'unknown'
-          ? `Checking launch options on ${hostLabel}…`
-          : `Update Quirky on ${hostLabel} to pick models here. The agent’s own defaults apply.`
+          ? translate(
+              'agentLaunchPicker.hostOptionsChecking',
+              'Checking launch options on {{host}}…',
+              { host: hostLabel }
+            )
+          : translate(
+              'agentLaunchPicker.hostOptionsUpdate',
+              'Update Quirky on {{host}} to pick models here. The agent’s own defaults apply.',
+              { host: hostLabel }
+            )
         : undefined
 
   useEffect(() => {

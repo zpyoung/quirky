@@ -19,7 +19,11 @@ import type { AgentSessionModelOption } from '../../../../shared/agent-session-w
 import type { SessionOptionValue } from '../../../../shared/native-chat-session-options'
 import type { PickerModeRow, EffortChangeNotice } from '../../../../shared/native-chat-picker-rules'
 import type { AgentLaunchPick } from './AgentLaunchPicker'
-import type { LaunchModelState } from './agent-launch-picker-models'
+import {
+  launchPickerUnavailableLabel,
+  type LaunchModelState,
+  type LaunchPickerUnavailable
+} from './agent-launch-picker-models'
 import {
   AgentRailTile,
   LaunchEffortAndSpeed,
@@ -50,12 +54,12 @@ type AgentLaunchPickerPaneProps = {
   draft: AgentLaunchPick
   presetAgent?: TuiAgent | 'blank' | null
   agent: TuiAgent | null
-  unavailable: (agent: TuiAgent) => string | undefined
+  unavailable: (agent: TuiAgent) => LaunchPickerUnavailable | undefined
   rawSearch: string
   searchResults: { entry: AgentCatalogEntry; matches: AgentSessionModelOption[] }[]
   query: string
   setQuery: (query: string) => void
-  status?: string
+  status?: LaunchPickerUnavailable
   disabledReason?: string
   usingOldHost: boolean
   changeOpen: (open: boolean) => void
@@ -165,30 +169,27 @@ export function AgentLaunchPickerPane({
               <div aria-hidden className="my-1 h-px w-5 shrink-0 bg-border" />
             </>
           )}
-          {entries.map((entry) => (
-            <AgentRailTile
-              key={entry.id}
-              label={entry.label}
-              selected={draft.agent === entry.id}
-              isDefault={presetAgent === entry.id}
-              unavailable={
-                unavailable(entry.id) === 'Disabled'
-                  ? translate('agentLaunchPicker.disabled', 'Disabled')
-                  : unavailable(entry.id)
-                    ? translate('agentLaunchPicker.notInstalled', 'Not installed')
-                    : undefined
-              }
-              dimmed={!!rawSearch && !searchResults.some((group) => group.entry.id === entry.id)}
-              onSelect={() => select(entry.id)}
-              onSetDefault={
-                unavailable(entry.id) || target?.kind === 'ssh' || textTask
-                  ? undefined
-                  : () => setDefaultAgent(entry.id)
-              }
-            >
-              <AgentIcon agent={entry.id} size={18} />
-            </AgentRailTile>
-          ))}
+          {entries.map((entry) => {
+            const reason = unavailable(entry.id)
+            return (
+              <AgentRailTile
+                key={entry.id}
+                label={entry.label}
+                selected={draft.agent === entry.id}
+                isDefault={presetAgent === entry.id}
+                unavailable={launchPickerUnavailableLabel(reason)}
+                dimmed={!!rawSearch && !searchResults.some((group) => group.entry.id === entry.id)}
+                onSelect={() => select(entry.id)}
+                onSetDefault={
+                  reason || target?.kind === 'ssh' || textTask
+                    ? undefined
+                    : () => setDefaultAgent(entry.id)
+                }
+              >
+                <AgentIcon agent={entry.id} size={18} />
+              </AgentRailTile>
+            )
+          })}
           {(allowBlankTerminal || textTask) && (
             <>
               <div aria-hidden className="my-1 h-px w-5 shrink-0 bg-border" />
@@ -298,7 +299,7 @@ export function AgentLaunchPickerPane({
           <div className="space-y-2 px-3 py-4 text-sm">
             <div className="flex items-center gap-2">
               <CircleAlert className="size-4 text-status-warning-foreground" />
-              {status === 'Disabled'
+              {status === 'disabled'
                 ? translate(
                     'agentLaunchPicker.disabledOnHost',
                     '{{agent}} is disabled on {{host}}.',
@@ -317,7 +318,7 @@ export function AgentLaunchPickerPane({
                   )}
             </div>
             <div className="flex flex-wrap gap-2">
-              {status === 'Disabled' && target?.kind !== 'ssh' && (
+              {status === 'disabled' && target?.kind !== 'ssh' && (
                 <Button
                   type="button"
                   size="sm"
@@ -336,7 +337,7 @@ export function AgentLaunchPickerPane({
                   })}
                 </Button>
               )}
-              {status === 'Not installed' &&
+              {status === 'not-installed' &&
                 entries.find((entry) => entry.id === agent)?.homepageUrl && (
                   <Button asChild size="sm">
                     <a
@@ -361,7 +362,7 @@ export function AgentLaunchPickerPane({
               >
                 {translate('agentLaunchPicker.agentSettings', 'Agents settings')}
               </Button>
-              {status === 'Not installed' && (
+              {status === 'not-installed' && (
                 <Button
                   type="button"
                   variant="ghost"
