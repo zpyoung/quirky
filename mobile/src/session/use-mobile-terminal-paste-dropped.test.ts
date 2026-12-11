@@ -12,13 +12,20 @@ import {
 } from '../../../src/shared/terminal-bracketed-paste-text'
 import {
   TerminalOpenInputSession,
+  TerminalSend,
   TerminalSendOrderedInput
 } from '../../../src/shared/rpc-contract/terminal-unary-params'
 import { TerminalInputSequenceLedger } from '../../../src/main/runtime/rpc/methods/terminal/terminal-input-sequence-ledger'
+import {
+  TERMINAL_INPUT_SESSION_METHOD,
+  withTerminalInputSequence
+} from '../../../src/main/runtime/rpc/methods/terminal/terminal-send-input-sequence'
+import type { RpcContext } from '../../../src/main/runtime/rpc/core'
+import { buildTerminalSendPayload } from '../../../src/main/runtime/terminal-send-payload'
 import { useMobileTerminalPaste } from './use-mobile-terminal-paste'
 
 const pasteboard = vi.hoisted(() => {
-  const state: { image: { data: string } | null } = { image: null }
+  const state: { text: string; image: { data: string } | null } = { text: '', image: null }
   return state
 })
 
@@ -28,7 +35,7 @@ vi.mock('react', () => ({
   useMemo: (factory: () => unknown) => factory()
 }))
 vi.mock('expo-clipboard', () => ({
-  getStringAsync: async () => '',
+  getStringAsync: async () => pasteboard.text,
   getImageAsync: async () => pasteboard.image
 }))
 vi.mock('expo-file-system', () => ({ File: class {}, Paths: {} }))
@@ -40,6 +47,10 @@ vi.mock('./mobile-clipboard-image', async (importOriginal) => ({
   prepareMobileClipboardImageBase64: async () => 'png',
   saveMobileClipboardImageAsTempFile: async () => '/tmp/shot.png'
 }))
+
+beforeEach(() => {
+  pasteboard.text = ''
+})
 
 function setup(bracketedPasteMode = false) {
   const sendRequest = vi.fn()
@@ -154,24 +165,6 @@ describe('mobile terminal paste that sends nothing', () => {
 describe('mobile terminal text paste', () => {
   const accepted = { ok: true, result: { send: { accepted: true } } }
 
-  it.each([false, true])('normalizes pasted newlines with bracketed mode %s', async (bracketed) => {
-    const { options, sendRequest } = setup(bracketed)
-    sendRequest.mockResolvedValue(accepted)
-
-    await useMobileTerminalPaste(options)('first\r\nsecond\nthird')
-
-    const expected = 'first\rsecond\rthird'
-    expect(sendRequest).toHaveBeenCalledExactlyOnceWith(
-      'terminal.send',
-      {
-        terminal: 'term-1',
-        text: bracketed ? BRACKETED_PASTE_START + expected + BRACKETED_PASTE_END : expected,
-        enter: false
-      },
-      { failWhenDisconnected: true }
-    )
-  })
-
   it('reports partial delivery and does not send the closing marker across a disconnect', async () => {
     const { options, sendRequest, showToast, connStateRef } = setup(true)
     sendRequest.mockImplementationOnce(async () => {
@@ -257,6 +250,115 @@ function inertTerminal(ptyId: string, generation = 1) {
     }
   }
 }
+
+describe.each([true, false])('phone paste with ordered input %s', (ordered) => {
+  it.each([true, false])(
+    'writes exact boundary bytes with bracketed paste %s',
+    async (bracketed) => {
+      const { client, options, sendRequest } = setup(bracketed)
+      const terminal = 'term-1'
+      const phone = { id: 'fixture-phone', type: 'mobile' } as const
+      options.deviceTokenRef.current = phone.id
+      const sink = inertTerminal('current-pty')
+      const bindingAt = (handle: string) => {
+        if (handle !== terminal) {
+          throw new Error(`unknown fixture terminal ${handle}`)
+        }
+        return sink.binding
+      }
+      const runtime = {
+        getTerminalPromptRequestBinding: bindingAt,
+        resolveLiveLeafForHandle: bindingAt
+      }
+      const context: RpcContext = {
+        // SAFETY: only the two binding reads above are used by the production input sequencer.
+        runtime: runtime as unknown as RpcContext['runtime'],
+        caller: { kind: 'paired-device', deviceId: 'fixture-device' },
+        clientId: phone.id
+      }
+      const admit = withTerminalInputSequence(async (params, _context, beforeWrite) => {
+        const { ptyId } = bindingAt(params.terminal)
+        beforeWrite?.(ptyId)
+        const payload = buildTerminalSendPayload({
+          text: params.text,
+          enter: params.enter === true,
+          interrupt: params.interrupt === true
+        })
+        if (payload === null) {
+          throw new Error('missing fixture input')
+        }
+        sink.accept(payload)
+        return {
+          send: {
+            handle: params.terminal,
+            accepted: true,
+            bytesWritten: Buffer.byteLength(payload)
+          }
+        }
+      })
+      let inputSessionId: string | null = null
+      sendRequest.mockImplementation(async (method: string, params: unknown) => {
+        if (method === 'terminal.openInputSession') {
+          const result = await TERMINAL_INPUT_SESSION_METHOD.handler(
+            TerminalOpenInputSession.parse(params),
+            context
+          )
+          inputSessionId = result.inputSessionId
+          return { ok: true, result }
+        }
+        if (method !== 'terminal.send' && method !== 'terminal.sendOrderedInput') {
+          throw new Error(`unexpected fixture RPC ${method}`)
+        }
+        const schema =
+          method === 'terminal.sendOrderedInput' ? TerminalSendOrderedInput : TerminalSend
+        return { ok: true, result: await admit(schema.parse(params), context) }
+      })
+
+      const sender = new MobileTerminalInputSender()
+      const send: typeof options.sendTerminalUserInput = (rpc, params, request, admission) =>
+        sender.request(rpc, params, ordered, request, admission)
+      await expect(send(client, { terminal, client: phone, text: 'prior-input' })).resolves.toBe(
+        'accepted'
+      )
+
+      const start = bracketed ? '\x1b[200~' : ''
+      const end = bracketed ? '\x1b[201~' : ''
+      const chunkBytes = bracketed ? 65_530 : 65_536
+      // The first CRLF crosses the raw byte cutoff; the next chunk starts with a separate LF.
+      const left = 'x'.repeat(chunkBytes - start.length - 7)
+      const right = 'y'.repeat(chunkBytes - 5)
+      pasteboard.text = `LF\nCR\r${left}\r\n\n${right}🙂tail\r\n`
+      await useMobileTerminalPaste({ ...options, sendTerminalUserInput: send })()
+
+      const chunks = [`${start}LF\rCR\r${left}\r`, `\r${right}🙂`, `tail\r${end}`]
+      const legacyOptions = { failWhenDisconnected: true }
+      const inputFrame = (text: string, seq: number, enter?: false) => [
+        ordered ? 'terminal.sendOrderedInput' : 'terminal.send',
+        {
+          terminal,
+          client: phone,
+          text,
+          ...(enter === false && { enter }),
+          ...(ordered && { inputSequence: { sessionId: inputSessionId, seq } })
+        },
+        legacyOptions
+      ]
+      expect(sendRequest.mock.calls).toEqual([
+        ...(ordered
+          ? [['terminal.openInputSession', { terminal, client: phone }, legacyOptions]]
+          : []),
+        inputFrame('prior-input', 1),
+        ...chunks.map((text, index) => inputFrame(text, index + 2, false))
+      ])
+      expect(sink.writes.map((text) => Buffer.from(text))).toEqual(
+        ['prior-input', ...chunks].map((text) => Buffer.from(text))
+      )
+      expect(sink.bracketOpen).toBe(false)
+      expect(options.onSuccess).toHaveBeenCalledTimes(1)
+      expect(options.onError).not.toHaveBeenCalled()
+    }
+  )
+})
 
 it.each([
   'disconnect',
