@@ -268,11 +268,18 @@ jobs:
           src/renderer/src/store/slices/folder-workspace-owner-routed-mutations.test.ts
           src/renderer/src/components/sidebar/QuirkyYamlTrustDialog.test.tsx
       - name: Verify generated RPC parameters
-        run: pnpm run verify:rpc-params-catalog
+        run: |
+          if ! pnpm run verify:rpc-params-catalog; then
+            pnpm run generate:rpc-params-catalog
+            git diff -- src/shared/rpc-contract/rpc-params-catalog.generated.ts
+            exit 1
+          fi
       - name: Install phone test dependencies
+        if: ${{ !cancelled() }}
         working-directory: mobile
         run: pnpm install --frozen-lockfile --ignore-scripts
       - name: Verify the mounted phone archive review
+        if: ${{ !cancelled() }}
         working-directory: mobile
         run: pnpm exec vitest run --config vitest.config.ts --reporter=verbose src/host-screen/host-screen-overlays.test.tsx
 
