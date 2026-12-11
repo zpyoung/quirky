@@ -1,3 +1,5 @@
+import { detectDshComposerDraft } from './dsh-composer-draft'
+
 export type TerminalCursorContext = {
   rows: string[]
   typedRows: string[]
@@ -195,6 +197,10 @@ function detectTerminalComposer(
 export function detectTerminalComposerDraft(
   context: TerminalCursorContext | null | undefined
 ): TerminalComposerDraft | null {
+  const boxed = context && !context.cursorHidden ? detectDshComposerDraft(context) : null
+  if (boxed) {
+    return boxed
+  }
   const match = detectTerminalComposer(context)
   if (!match || match.placeholder) {
     return null
