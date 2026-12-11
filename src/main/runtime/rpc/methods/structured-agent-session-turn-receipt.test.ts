@@ -47,9 +47,14 @@ afterEach(async () => {
 function request(
   text: string,
   clientOperationId = hostTestOperationId(),
-  delivery?: 'queue-if-active'
+  delivery?: 'queue-if-active',
+  options?: { model: string }
 ) {
-  const fields = { body: hostTestMessage(text), ...(delivery ? { delivery } : {}) }
+  const fields = {
+    body: hostTestMessage(text),
+    ...(delivery ? { delivery } : {}),
+    ...(options ? { options } : {})
+  }
   return { ...fields, envelope: rig.envelope(fields, 'agentSession.send', clientOperationId) }
 }
 
@@ -123,7 +128,9 @@ it('replays after a lost reply, leaves a waiting send separate, then returns its
     }
   })
 
-  const next = request('next input')
+  // A different captured model needs a new turn; Codex could otherwise steer this into the first.
+  const options = { model: 'model-next' }
+  const next = request('next input', hostTestOperationId(), undefined, options)
   const nextId = next.envelope.clientOperationId
   await expect(send(next)).resolves.toMatchObject({
     result: { value: { clientMessageId: nextId, turnId: null, queuedMessageId: nextId } }
@@ -131,9 +138,11 @@ it('replays after a lost reply, leaves a waiting send separate, then returns its
   await expect(send(next)).resolves.toMatchObject({
     result: { replayed: true, value: { turnId: null, queuedMessageId: nextId } }
   })
-  await expect(send(request('different input', nextId))).resolves.toMatchObject({
-    result: { ok: false, refusal: { code: 'agent_session_operation_conflict' } }
-  })
+  await expect(send(request('different input', nextId, undefined, options))).resolves.toMatchObject(
+    {
+      result: { ok: false, refusal: { code: 'agent_session_operation_conflict' } }
+    }
+  )
   expect(rig.dispatch).toHaveBeenCalledTimes(1)
 
   const assistant = {
@@ -208,7 +217,7 @@ it('keeps a draft receipt stable after an edited handoff opens a different send'
     )
   ).resolves.toMatchObject({ ok: true, value: { status: 'updated' } })
   await writeTurn('turn-first', first, 'completed')
-  await eventually(async () => expect(await rig.handoff(id)).toBeDefined())
+  await eventually(() => expect(rig.dispatch).toHaveBeenCalledTimes(2))
   const handoffId = await rig.handoffId(id)
   expect(handoffId).not.toBe(id)
   await writeTurn('turn-draft', handoffId, 'running')
