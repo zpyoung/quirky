@@ -1,8 +1,11 @@
 import { useEffect, useCallback, useRef, useState } from 'react'
 import { useClipboardWriter } from '../platform/clipboard'
-import { interpretOrThrowRefusalMessage } from '../transport/rpc-refusal-message'
+import {
+  diffCommentChangesBetween,
+  type DiffCommentChanges
+} from '../../../src/shared/diff-comment-changes'
 import { sessionWorktreeRecordRead } from './mobile-session-read-operations'
-import { sessionWorktreeNotesWrite } from './mobile-session-write-operations'
+import { saveMobileWorktreeNotes } from './mobile-session-write-operations'
 import { triggerSelection, triggerSuccess, triggerError } from '../platform/haptics'
 import {
   addMobileDiffComment,
@@ -51,18 +54,11 @@ export function useMobileSessionDiffComments(scope: MobileSessionDocumentReaders
   }, [client, connState, worktreeId, isFloatingWorkspaceRoute])
 
   const persistDiffComments = useCallback(
-    async (comments: readonly DiffComment[]): Promise<void> => {
+    async (changes: DiffCommentChanges): Promise<void> => {
       if (!client || connState !== 'connected') {
         throw new Error('Waiting for desktop...')
       }
-      const response = await sessionWorktreeNotesWrite.request(client, {
-        worktree: `id:${worktreeId}`,
-        diffComments: [...comments]
-      })
-      interpretOrThrowRefusalMessage(
-        () => sessionWorktreeNotesWrite.interpret(response),
-        'Failed to save review notes'
-      )
+      await saveMobileWorktreeNotes(client, worktreeId, changes, 'Failed to save review notes')
     },
     [client, connState, worktreeId]
   )
@@ -95,7 +91,7 @@ export function useMobileSessionDiffComments(scope: MobileSessionDocumentReaders
       setDiffCommentBusy(true)
       setDiffComments(result.comments)
       try {
-        await persistDiffComments(result.comments)
+        await persistDiffComments({ upsert: [result.comment], remove: [] })
         triggerSuccess()
         showToast('Note added')
         return true
@@ -124,7 +120,7 @@ export function useMobileSessionDiffComments(scope: MobileSessionDocumentReaders
       setDiffCommentBusy(true)
       setDiffComments(next)
       try {
-        await persistDiffComments(next)
+        await persistDiffComments({ upsert: [], remove: [commentId] })
         triggerSelection()
       } catch (err) {
         setDiffComments(previous)
@@ -200,7 +196,7 @@ export function useMobileSessionDiffComments(scope: MobileSessionDocumentReaders
       setDiffCommentBusy(true)
       setDiffComments(next)
       try {
-        await persistDiffComments(next)
+        await persistDiffComments(diffCommentChangesBetween(previous, next))
       } catch {
         setDiffComments(previous)
       } finally {

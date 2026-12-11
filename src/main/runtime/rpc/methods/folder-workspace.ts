@@ -38,7 +38,13 @@ export const FOLDER_WORKSPACE_METHODS = [
         ...params.updates,
         onWarning: (code) => warnings.push(code)
       })
-      return { folderWorkspace, ...(warnings.length > 0 ? { warnings } : {}) }
+      return {
+        folderWorkspace,
+        ...(folderWorkspace && params.updates.diffCommentChanges
+          ? { diffCommentChangesApplied: true }
+          : {}),
+        ...(warnings.length > 0 ? { warnings } : {})
+      }
     }
   }),
   defineMethod({

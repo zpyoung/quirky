@@ -80,6 +80,7 @@ export const gitlabWorkItemDetailSchema = z
       })
     ),
     assignees: prStringList('assignees'),
+    headSha: prText('headSha'),
     pipeline: salvagedOptional(
       'pipeline',
       z.looseObject({
