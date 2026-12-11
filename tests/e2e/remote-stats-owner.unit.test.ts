@@ -3,7 +3,6 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createElement } from 'react'
-import { z } from 'zod'
 import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '../../src/renderer/src/store'
@@ -13,8 +12,6 @@ import { QuirkyRuntimeService } from '../../src/main/runtime/quirky-runtime'
 import { QuirkyRuntimeRpcServer } from '../../src/main/runtime/runtime-rpc'
 import { makeStore } from '../../src/main/runtime/runtime-rpc-worktree-store-fixtures'
 import { readHostStatsTokenAnalytics } from '../../src/main/usage/host-stats-token-analytics'
-import { getLocalUsageDay } from '../../src/main/usage/usage-calendar-range'
-import { filterUsageDaily } from '../../src/main/usage/usage-scope-filters'
 import type { PreloadApi } from '../../src/preload/api-types'
 import { decodePairingOffer } from '../../src/shared/pairing'
 import { pairedRuntimeConnectionFromOffer } from '../../src/shared/paired-runtime-connection'
@@ -39,50 +36,19 @@ import {
 import { ActiveSettingsSectionProvider } from '../../src/renderer/src/components/settings/SettingsSection'
 import { resolveSettingsHostScope } from '../../src/renderer/src/components/settings/settings-host-scope'
 import { renderStatsSettingsSection } from '../../src/renderer/src/components/settings/settings-interface-secondary-section-renderers'
+import {
+  statsOwnerUsage,
+  syntheticStatsUsageEndpoint,
+  syntheticStatsWorkspaceLabel
+} from './fixtures/stats-owner-usage'
 
 const timeout = 5_000
 const heading = 'Workspace token usage (last 30 days)'
 const loading = 'Reading host token analytics…'
-const studioUsage = '451 tokens · 2 sessions · $1.25'
-const travelUsage = '862 tokens · 2 sessions · $1.25'
-const workspaceLabel = 'synthetic-workspace-label'
+const studioUsage = statsOwnerUsage.Studio.label
+const travelUsage = statsOwnerUsage.Travel.label
 const originalState = useAppStore.getState()
 const originalApi = window.api
-const querySchema = z.object({
-  scope: z.enum(['quirky', 'all']),
-  range: z.enum(['7d', '30d', '90d', 'all'])
-})
-
-function usageEndpoint(tokens: number) {
-  const day = getLocalUsageDay(new Date().toISOString()) ?? ''
-  const rows = [
-    { day, tokens, worktreeId: 'synthetic-worktree' },
-    { day, tokens: 7_777, worktreeId: null },
-    { day: '2000-01-01', tokens: 8_888, worktreeId: 'synthetic-worktree' }
-  ]
-  return {
-    async call(method: string, params?: unknown) {
-      const { scope, range } = querySchema.parse(params)
-      if (method === 'claudeUsage:getSummary') {
-        return {
-          sessions: 0,
-          inputTokens: 0,
-          outputTokens: 0,
-          cacheReadTokens: 0,
-          cacheWriteTokens: 0
-        }
-      }
-      if (method === 'codexUsage:getSummary') {
-        const totalTokens = filterUsageDaily(rows, scope, range).reduce(
-          (sum, row) => sum + row.tokens,
-          0
-        )
-        return { sessions: 2, totalTokens, estimatedCostUsd: 1.25, topProject: workspaceLabel }
-      }
-      return { sessions: 0, totalTokens: 0 }
-    }
-  }
-}
 
 function pairing(server: QuirkyRuntimeRpcServer, scope: 'runtime' | 'mobile') {
   const offer = server.createPairingOffer({ address: '127.0.0.1', reach: 'this-computer', scope })
@@ -208,7 +174,7 @@ describe('selected paired owner Stats', () => {
     await mkdir(userDataPath)
     // SAFETY: only the fixture's workspace settings are read by these loopback runtimes.
     const runtime = new QuirkyRuntimeService(makeStore() as never)
-    const read = () => readHostStatsTokenAnalytics(usageEndpoint(tokens))
+    const read = () => readHostStatsTokenAnalytics(syntheticStatsUsageEndpoint(tokens))
     runtime.setStatsTokenAnalyticsReader(read)
     const server = new QuirkyRuntimeRpcServer({
       runtime,
@@ -227,8 +193,8 @@ describe('selected paired owner Stats', () => {
   }
 
   it('renders only the selected owner even when the first owner answers after the switch', async () => {
-    const studio = await startOwner('Studio', 451)
-    const travel = await startOwner('Travel', 862)
+    const studio = await startOwner('Studio', statsOwnerUsage.Studio.tokens)
+    const travel = await startOwner('Travel', statsOwnerUsage.Travel.tokens)
     const savedStudio = addEnvironmentFromPairingCode(clientPath, {
       name: 'Studio',
       pairingCode: studio.pairingCode
@@ -271,7 +237,7 @@ describe('selected paired owner Stats', () => {
     view.rerender(settings(savedStudio.id))
     expect(await screen.findByText(studioUsage)).toBeTruthy()
     expect(screen.queryByText(travelUsage)).toBeNull()
-    expect(screen.queryByText(workspaceLabel)).toBeNull()
+    expect(screen.queryByText(syntheticStatsWorkspaceLabel)).toBeNull()
     expect(screen.queryByTestId('usage-provider-select')).toBeNull()
 
     const reply = await sendRemoteRuntimeRequest(
@@ -282,7 +248,12 @@ describe('selected paired owner Stats', () => {
     )
     expect(reply.ok && reply.result).toEqual([
       { agent: 'claude', sessions: 0, tokens: 0, estimatedCostUsd: null },
-      { agent: 'codex', sessions: 2, tokens: 451, estimatedCostUsd: 1.25 },
+      {
+        agent: 'codex',
+        sessions: 2,
+        tokens: statsOwnerUsage.Studio.tokens,
+        estimatedCostUsd: 1.25
+      },
       { agent: 'opencode', sessions: 0, tokens: 0, estimatedCostUsd: null },
       { agent: 'muse', sessions: 0, tokens: 0, estimatedCostUsd: null }
     ])
@@ -300,8 +271,8 @@ describe('selected paired owner Stats', () => {
   })
 
   it('drops a visible snapshot on same-slot re-pair and never asks the older owner for analytics', async () => {
-    const studio = await startOwner('Studio', 451)
-    const older = await startOwner('Legacy', 862)
+    const studio = await startOwner('Studio', statsOwnerUsage.Studio.tokens)
+    const older = await startOwner('Legacy', statsOwnerUsage.Travel.tokens)
     const getStatus = older.runtime.getStatus.bind(older.runtime)
     vi.spyOn(older.runtime, 'getStatus').mockImplementation(() => {
       const status = getStatus()
@@ -342,10 +313,10 @@ describe('selected paired owner Stats', () => {
   })
 
   it('rejects a downgraded reply shape without treating it as empty or using another owner', async () => {
-    const travel = await startOwner('Travel', 862)
+    const travel = await startOwner('Travel', statsOwnerUsage.Travel.tokens)
     // SAFETY: the fixture deliberately models a peer that advertises v1 but sends an older shape.
     const oldShape = [
-      { agent: 'codex', sessions: 2, tokens: 862 }
+      { agent: 'codex', sessions: 2, tokens: statsOwnerUsage.Travel.tokens }
     ] as unknown as StatsTokenAnalytics
     vi.spyOn(travel.runtime, 'getStatsTokenAnalytics')
       .mockResolvedValueOnce(oldShape)
