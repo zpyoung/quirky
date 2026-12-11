@@ -45,14 +45,6 @@ function resolveRegisteredGuest(
 }
 
 let scheduler: ReturnType<typeof createBrowserPageIdleDiscard> | undefined
-const qualifyMemorySaver =
-  !app.isPackaged && process.env.QUIRKY_E2E_PAIRED_GUEST_MEMORY_SAVER === '1'
-let qualificationLines = 0
-function traceQualification(stage: string, detail: unknown): void {
-  if (qualifyMemorySaver && qualificationLines++ < 64) {
-    console.warn('[paired-memory-saver]', stage, detail)
-  }
-}
 
 export function getBrowserPageIdleDiscard(): ReturnType<typeof createBrowserPageIdleDiscard> {
   scheduler ??= createBrowserPageIdleDiscard({
@@ -61,18 +53,14 @@ export function getBrowserPageIdleDiscard(): ReturnType<typeof createBrowserPage
     memoryLevel: () => readSystemMemoryLevel(),
     canFree: (browserPageId, guestId) => {
       const guest = webContents.fromId(guestId)
-      const block =
-        browserManager.getGuestWebContentsId(browserPageId) !== guestId
-          ? 'unregistered'
-          : !guest
-            ? 'gone'
-            : browserManager.isAgentLedGuest(guestId)
-              ? 'agent-led'
-              : readBrowserGuestDiscardBlock(guest, {
-                  devToolsActive: browserManager.isGuestDevToolsActive(guest)
-                })
-      traceQualification('main-preflight', { guestId, block })
-      return block === null
+      return (
+        browserManager.getGuestWebContentsId(browserPageId) === guestId &&
+        guest !== undefined &&
+        !browserManager.isAgentLedGuest(guestId) &&
+        readBrowserGuestDiscardBlock(guest, {
+          devToolsActive: browserManager.isGuestDevToolsActive(guest)
+        }) === null
+      )
     }
   })
   return scheduler
@@ -88,13 +76,17 @@ let stopMemorySaverSync: (() => void) | undefined
 export function syncBrowserMemorySaverPolicy(store: BrowserMemorySaverSettingsSource): void {
   stopMemorySaverSync?.()
   const idleDiscard = getBrowserPageIdleDiscard()
+  const qualifyMemorySaver =
+    process.env.QUIRKY_E2E_PAIRED_GUEST_MEMORY_SAVER === '1' &&
+    process.env.QUIRKY_E2E_HEADLESS === '1' &&
+    Boolean(process.env.QUIRKY_E2E_USER_DATA_DIR) &&
+    !app.isPackaged
   const apply = (): void => {
     const settings = store.getSettings()
     const policy = readBrowserMemorySaverPolicy(settings)
     if (qualifyMemorySaver && settings?.browserMemorySaverHours === 1) {
       policy.idleMs = 3_000
     }
-    traceQualification('policy', { ...policy, awake: getSystemPowerState() === 'awake' })
     idleDiscard.configure(policy)
   }
   apply()
@@ -134,7 +126,6 @@ export function registerBrowserGuestDiscardHandlers(): void {
       event.sender.id
     )
     if (!guest) {
-      traceQualification('report-unregistered', { guestId: report.webContentsId })
       return
     }
     if (!observedGuests.has(guest)) {
@@ -143,18 +134,11 @@ export function registerBrowserGuestDiscardHandlers(): void {
       guest.once('destroyed', () => idleDiscard.close(browserPageId, webContentsId))
     }
     const changed = idleDiscard.report(report, event.sender.id, (request) => {
-      traceQualification('due', { guestId: request.webContentsId, generation: request.generation })
       if (!event.sender.isDestroyed()) {
         event.sender.send('browser:guestIdleDiscardDue', request)
       }
     })
     if (changed) {
-      traceQualification('visibility', {
-        guestId: report.webContentsId,
-        generation: report.generation,
-        visible: report.visible,
-        now: getSystemAwakeClock().now()
-      })
       setBrowserGuestSemanticVisibility(guest, report.visible)
     }
   })
@@ -166,7 +150,6 @@ export function registerBrowserGuestDiscardHandlers(): void {
       typeof request.webContentsId === 'number' &&
       request.policyToken?.rendererId === event.sender.id
     ) {
-      traceQualification('refused', { guestId: request.webContentsId })
       idleDiscard.refuse(request.browserPageId, request.webContentsId, request.policyToken)
     }
   })
@@ -190,13 +173,12 @@ export function registerBrowserGuestDiscardHandlers(): void {
         request.webContentsId,
         event.sender.id
       )
-      const accepted =
+      return (
         guest !== null &&
         idleDiscard.accept(request, () =>
           discardPairedRuntimeBrowserClientGuest(environmentId, request.browserPageId, guest)
         )
-      traceQualification('commit', { guestId: request.webContentsId, accepted })
-      return accepted
+      )
     }
   )
   ipcMain.removeHandler('browser:wakeClientGuest')
