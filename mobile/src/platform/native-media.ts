@@ -284,7 +284,7 @@ export function createNativeMediaVerbServer(
 
   return async (verb, params) => {
     if (verb === 'native.media.pick') {
-      const { source, multiple } = mediaPickParamsSchema.parse(params)
+      const { source, multiple, includeNames } = mediaPickParamsSchema.parse(params)
       const generation = deps.registry.generation
       const isCurrent = (): boolean => deps.registry.generation === generation
       const staged = await pickFrom(source, multiple, isCurrent)
@@ -294,7 +294,12 @@ export function createNativeMediaVerbServer(
         }
         return { items: [] }
       }
-      return { items: deps.registry.mint(staged) }
+      const items = deps.registry.mint(staged)
+      return {
+        items: includeNames
+          ? items.map((item) => ({ ...item, name: deps.registry.name(item.handle) }))
+          : items
+      }
     }
     if (verb === 'native.media.read') {
       const { handle, offset, length } = mediaReadParamsSchema.parse(params)
