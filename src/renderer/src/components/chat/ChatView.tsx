@@ -303,7 +303,16 @@ export function ChatView({
         : { kind: 'ready', agentsRunning }
 
   const stuckToBottom = useRef(true)
-  const heightBelowTop = useRef<number | null>(null)
+  const olderScroll = useRef<{
+    element: HTMLDivElement
+    scope: string
+    generation: number
+    oldestSequence: number
+    heightBelowTop: number
+    anchor?: { id: string; top: number }
+  } | null>(null)
+  const oldestSequence = journalItems[0]?.sequence
+  const olderGeneration = controller.olderHistoryGeneration
   const onScroll = useCallback(() => {
     const element = scroller.current
     if (element) {
@@ -332,18 +341,61 @@ export function ChatView({
     return () => observer.disconnect()
   }, [pinToBottom])
   useLayoutEffect(() => {
-    const element = scroller.current
-    if (element && heightBelowTop.current !== null) {
-      element.scrollTop = element.scrollHeight - heightBelowTop.current
-      heightBelowTop.current = null
+    const pending = olderScroll.current
+    if (!pending) {
+      return
     }
-  }, [controller.olderHistoryGeneration])
+    const { element } = pending
+    if (
+      element !== scroller.current ||
+      pending.scope !== childScope ||
+      pending.generation !== olderGeneration
+    ) {
+      olderScroll.current = null
+    } else if (oldestSequence !== undefined && oldestSequence < pending.oldestSequence) {
+      const row = pending.anchor
+        ? element.querySelector(`[data-chat-reply-item="${CSS.escape(pending.anchor.id)}"]`)
+        : null
+      if (row && pending.anchor) {
+        const top = row.getBoundingClientRect().top - element.getBoundingClientRect().top
+        element.scrollTop += top - pending.anchor.top
+      } else {
+        element.scrollTop = element.scrollHeight - pending.heightBelowTop
+      }
+      olderScroll.current = null
+    }
+  }, [childScope, oldestSequence, olderGeneration])
   const loadOlder = (): void => {
     const element = scroller.current
-    if (element) {
-      heightBelowTop.current = element.scrollHeight - element.scrollTop
+    if (olderScroll.current) {
+      return
     }
-    void controller.loadOlder()
+    if (!element || oldestSequence === undefined) {
+      void controller.loadOlder()
+      return
+    }
+    const viewport = element.getBoundingClientRect()
+    const pending: NonNullable<(typeof olderScroll)['current']> = {
+      element,
+      scope: childScope,
+      generation: olderGeneration,
+      oldestSequence,
+      heightBelowTop: element.scrollHeight - element.scrollTop
+    }
+    for (const row of element.querySelectorAll('[data-chat-reply-item]')) {
+      const id = row.getAttribute('data-chat-reply-item')
+      const { top, bottom } = row.getBoundingClientRect()
+      if (id && top < viewport.bottom && bottom > viewport.top && bottom > top) {
+        pending.anchor = { id, top: top - viewport.top }
+        break
+      }
+    }
+    olderScroll.current = pending
+    void controller.loadOlder().then((result) => {
+      if (result !== 'applied' && olderScroll.current === pending) {
+        olderScroll.current = null
+      }
+    })
   }
 
   return (
