@@ -70,6 +70,9 @@ export async function assertSocksClientOwnerLookup(listener: string): Promise<vo
   if (unavailable === null) {
     return
   }
+  if (process.env.QUIRKY_E2E_BROWSER_PAGE_BOOTSTRAP === '1') {
+    console.warn('[e2e-browser-page-bootstrap] socks_listener owner_helper_unavailable')
+  }
   throw new Error(
     `Can't start the ${listener}: Quirky can't confirm which account on this computer opens each connection (${unavailable}).`
   )

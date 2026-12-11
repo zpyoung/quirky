@@ -33,34 +33,25 @@ export async function prepareBrowserRouteSessionPolicy(input: {
 }): Promise<BrowserRouteElectronSession> {
   const session = input.dependencies.getSession(input.partition)
   let proxySetup: Promise<void> | null = null
-  let stage: 'set_proxy' | 'install_policy' | 'apply_proxy' | 'close_connections' | 'verify_proxy' =
-    'set_proxy'
   try {
     proxySetup = session.setProxy({
       mode: 'fixed_servers',
       proxyRules: `socks5://${input.proxyEndpoint.host}:${input.proxyEndpoint.port}`,
       proxyBypassRules: '<-loopback>'
     })
-    stage = 'install_policy'
     await input.dependencies.setupPolicies({
       ...(input.profileMetadata ? { profileMetadata: input.profileMetadata } : {}),
       partition: input.partition,
       browserProfileId: input.browserProfileId,
       session
     })
-    stage = 'apply_proxy'
     await proxySetup
-    stage = 'close_connections'
     await session.closeAllConnections()
-    stage = 'verify_proxy'
     const resolved = await session.resolveProxy(PROXY_PROBE_URL)
     if (resolved.trim() !== `SOCKS5 ${input.proxyEndpoint.host}:${input.proxyEndpoint.port}`) {
       throw new Error('browser_route_partition_proxy_verification_failed')
     }
   } catch (error) {
-    if (process.env.QUIRKY_E2E_BROWSER_PAGE_BOOTSTRAP === '1') {
-      console.warn('[e2e-browser-page-bootstrap] session_policy', stage)
-    }
     await proxySetup?.catch(() => {})
     try {
       await session.closeAllConnections()
