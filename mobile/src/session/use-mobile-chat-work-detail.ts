@@ -6,7 +6,7 @@ import { readMobileChatWorkDetail } from './mobile-native-chat-work-detail-prefe
 /**
  * The serving host's Work detail for the open chat, read when the chat opens and again on each
  * reconnect. Null until the host answers, and for a host that predates the setting, so the
- * transcript keeps its own default.
+ * transcript keeps its own default. A read that fails keeps the value the host last gave.
  */
 export function useMobileChatWorkDetail({
   client,
@@ -27,7 +27,7 @@ export function useMobileChatWorkDetail({
     }
     let current = true
     void readMobileChatWorkDetail(client).then((value) => {
-      if (current) {
+      if (current && value !== undefined) {
         setRead({ client, value })
       }
     })

@@ -13,13 +13,19 @@ export function mobileChatWorkDetailFromSettings(settings: unknown): NativeChatW
   return value === 'compact' || value === 'detailed' ? value : null
 }
 
-/** Reads Work detail from the host serving the chat; a failed or older host reads as null. */
+/** Reads Work detail from the host serving the chat: null when the host answered without a value
+ *  this build knows, undefined when the read failed and says nothing about the setting. */
 export async function readMobileChatWorkDetail(
   client: RpcClient
-): Promise<NativeChatWorkDetail | null> {
-  const reply = await optionalSettingsRead
-    .request(client, undefined, { timeoutMs: 2_000, budgetSpansConnect: true })
-    .catch(() => null)
-  const result = reply ? optionalSettingsRead.interpret(reply) : null
-  return mobileChatWorkDetailFromSettings(result?.accepted ? result.value : null)
+): Promise<NativeChatWorkDetail | null | undefined> {
+  try {
+    const reply = await optionalSettingsRead.request(client, undefined, {
+      timeoutMs: 2_000,
+      budgetSpansConnect: true
+    })
+    const result = reply ? optionalSettingsRead.interpret(reply) : null
+    return result?.accepted ? mobileChatWorkDetailFromSettings(result.value) : undefined
+  } catch {
+    return undefined
+  }
 }
