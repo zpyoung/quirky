@@ -1,8 +1,6 @@
 import { AgentLaunchOptionSelectionParam } from '../rpc-contract/agent-launch-option-selection'
 import { z } from 'zod'
 import { ruleScopeSchema } from '../avatar/avatar-schema'
-import type { WorkspaceKey } from '../folder-workspace-types'
-import { isWorkspaceKey } from '../workspace-scope'
 import {
   decisionSchema,
   standingRuleSchema,
@@ -24,12 +22,15 @@ import {
   peerGateCheckSpecInputSchema,
   peerMemberStateSchema,
   pipelineDefinitionInputSchema,
-  lensReportSchema,
   pipelineLibraryEntrySchema,
-  rulingSchema,
   stageSessionBindingSchema,
   stageViewSchema
 } from './workstream-pipeline-schema'
+import {
+  optionalIdParam,
+  workspaceKeyParam,
+  workstreamResult
+} from './workstream-rpc-param-primitives'
 
 /** Gated on `workstream-liaison.v1`. */
 export const WORKSTREAM_LIAISON_RPC_METHODS = [
@@ -69,6 +70,8 @@ export const WORKSTREAM_PIPELINE_RPC_METHODS = [
 ] as const
 
 export * from './one-off-run-contract'
+export * from './pipeline-stage-kinds-rpc-contract'
+export * from './workstream-rpc-error-codes'
 
 /** Gated on `workstream-one-off-runs.v1`; kept out of WORKSTREAM_RPC_METHODS and the mobile lists. */
 export const WORKSTREAM_ONE_OFF_RPC_METHODS = [
@@ -121,62 +124,7 @@ export const WORKSTREAM_MOBILE_RPC_METHODS = [
   ...WORKSTREAM_LIAISON_MOBILE_RPC_METHODS
 ] as const
 
-export const WORKSTREAM_ERROR_CODES = [
-  'workstream_not_found',
-  'not_owner',
-  'workstream_archived',
-  'todo_not_found',
-  'todo_ids_mismatch',
-  'workstream_not_archived',
-  'worker_not_member',
-  'invalid_worker_cap',
-  'workstream_name_required',
-  'tracker_already_linked',
-  'tracker_not_found',
-  'workspace_in_other_workstream',
-  'cannot_remove_attached',
-  'workstream_worker_cap',
-  'attachment_outside_workstream',
-  'attachment_too_large',
-  'attachment_source_missing',
-  'decision_not_found',
-  'decision_state',
-  'decision_on_floor',
-  'precedent_not_allowed',
-  'rule_not_found',
-  'caller_not_allowed',
-  'liaison_not_enabled',
-  'liaison_cannot_start_workers',
-  'summary_invalid',
-  'pipeline_not_found',
-  'pipeline_invalid',
-  'pipeline_already_exists',
-  'pipeline_not_active',
-  'stage_not_found',
-  'stage_not_open',
-  'stage_gate_in_progress',
-  'round_cap_reached',
-  'round_check_required',
-  'relaunches_exhausted',
-  'verdict_from_author',
-  'member_commit_first',
-  'member_busy',
-  'member_gate_running',
-  'stage_outputs_missing',
-  'stage_required_skip'
-] as const
-
-export type WorkstreamErrorCode = (typeof WORKSTREAM_ERROR_CODES)[number]
-
-const workspaceKeyParam = z.custom<WorkspaceKey>(
-  (value) => typeof value === 'string' && isWorkspaceKey(value),
-  { message: 'invalid workspace key' }
-)
-
 const idParams = z.object({ id: z.string() })
-const workstreamResult = z.object({ workstream: workstreamSchema })
-// orchestrator-facing calls omit id and resolve it from the verified caller session
-const optionalIdParam = z.string().optional()
 
 export const workstreamListParams = z.object({
   archived: z.boolean().optional(),
@@ -554,116 +502,3 @@ export const pipelineReadMemberStateParams = z.object({
   base: z.string().optional()
 })
 export const pipelineReadMemberStateResult = peerMemberStateSchema
-
-export const STAGE_TASK_ACTION_VALUES = ['widen', 'redispatch', 'drop', 'stop'] as const
-export const TASK_EDGE_KIND_VALUES = ['dependency', 'ordering'] as const
-export const SCOPED_WORKER_OP_VALUES = [
-  'fork',
-  'changed-paths',
-  'audited-tree',
-  'run-acceptance',
-  'commit',
-  'merge',
-  'run-gate',
-  'cleanup',
-  'head'
-] as const
-
-const taskSpecInputSchema = z.object({
-  id: z.string(),
-  title: z.string(),
-  contract: z.string(),
-  acceptance: z.array(z.string()),
-  scopeFiles: z.array(z.string()),
-  memberKey: z.string(),
-  dependsOn: z.array(z.string()),
-  orderAfter: z.array(z.string())
-})
-
-const fixPacketSpecInputSchema = z.object({
-  id: z.string(),
-  findingIds: z.array(z.string()),
-  scopeFiles: z.array(z.string()),
-  acceptance: z.array(z.string()),
-  brief: z.string(),
-  memberKey: z.string()
-})
-
-export const workstreamStageTasksSubmitParams = z.object({
-  id: optionalIdParam,
-  stageId: z.string().optional(),
-  tasks: z.array(taskSpecInputSchema)
-})
-export const workstreamStageTasksSubmitResult = workstreamResult
-
-export const workstreamStageTasksAmendParams = z.object({
-  id: optionalIdParam,
-  stageId: z.string().optional(),
-  add: z.array(taskSpecInputSchema).optional(),
-  revise: z.array(taskSpecInputSchema.partial().extend({ id: z.string() })).optional(),
-  reclassify: z
-    .array(z.object({ from: z.string(), to: z.string(), as: z.enum(TASK_EDGE_KIND_VALUES) }))
-    .optional()
-})
-export const workstreamStageTasksAmendResult = workstreamResult
-
-export const workstreamStageTaskActionParams = z.object({
-  id: optionalIdParam,
-  stageId: z.string().optional(),
-  taskId: z.string().min(1),
-  action: z.enum(STAGE_TASK_ACTION_VALUES),
-  addScope: z.array(z.string()).optional(),
-  contract: z.string().optional(),
-  reason: z.string()
-})
-export const workstreamStageTaskActionResult = workstreamResult
-
-export const workstreamStageReworkParams = z.object({
-  id: optionalIdParam,
-  stageId: z.string().optional(),
-  checkpointId: z.string().min(1),
-  taskId: z.string().min(1),
-  reason: z.string()
-})
-export const workstreamStageReworkResult = workstreamResult
-
-export const workstreamStageLensReportParams = z.object({
-  id: optionalIdParam,
-  stageId: z.string().optional(),
-  report: lensReportSchema
-})
-export const workstreamStageLensReportResult = workstreamResult
-
-export const workstreamStageLensRelaunchParams = z.object({
-  id: optionalIdParam,
-  stageId: z.string().optional(),
-  lensId: z.string().min(1)
-})
-export const workstreamStageLensRelaunchResult = workstreamResult
-
-export const workstreamStageRulingsParams = z.object({
-  id: optionalIdParam,
-  stageId: z.string().optional(),
-  rulings: z.array(rulingSchema)
-})
-export const workstreamStageRulingsResult = workstreamResult
-
-export const workstreamStageFixPacketsParams = z.object({
-  id: optionalIdParam,
-  stageId: z.string().optional(),
-  packets: z.array(fixPacketSpecInputSchema)
-})
-export const workstreamStageFixPacketsResult = workstreamResult
-
-export const workstreamStageVetoParams = z.object({
-  id: z.string(),
-  findingId: z.string().min(1)
-})
-export const workstreamStageVetoResult = workstreamResult
-
-export const pipelineScopedWorkerOpParams = z.object({
-  workspaceKey: workspaceKeyParam,
-  op: z.enum(SCOPED_WORKER_OP_VALUES),
-  args: z.record(z.string(), z.unknown())
-})
-export const pipelineScopedWorkerOpResult = z.unknown()
