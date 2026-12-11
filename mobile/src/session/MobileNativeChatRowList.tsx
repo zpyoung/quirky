@@ -2,6 +2,10 @@ import type { ComponentProps, ReactElement } from 'react'
 import { FlatList, Platform } from 'react-native'
 import type { MobileNativeChatRowKeys } from './mobile-native-chat-row-keys'
 import { MobileNativeChatPageList } from './MobileNativeChatPageList'
+import {
+  MOBILE_NATIVE_CHAT_READ_VIEWABILITY,
+  type MobileNativeChatReadPosition
+} from './use-mobile-native-chat-read-position'
 import { useMobilePaletteKey } from '../theme/use-mobile-color-scheme'
 import {
   mobileNativeChatRowAnchor,
@@ -25,6 +29,8 @@ type Props = Pick<
 > & {
   tail: MobileNativeChatTailFollow
   rowKeys: MobileNativeChatRowKeys
+  /** Native list: the rows it reports in view, for the read tracker. */
+  onViewableItemsChanged?: MobileNativeChatReadPosition['onViewableItemsChanged']
   /** The native list's header; with one, the row below it anchors the visible content. */
   nativeHeader: ReactElement | null
   hasHeader: boolean
@@ -56,6 +62,12 @@ export function MobileNativeChatRowList(props: Props): ReactElement {
       // instead of being swallowed by the dismiss gesture.
       keyboardShouldPersistTaps="handled"
       onScroll={onScroll}
+      {...(props.onViewableItemsChanged
+        ? {
+            onViewableItemsChanged: props.onViewableItemsChanged,
+            viewabilityConfig: MOBILE_NATIVE_CHAT_READ_VIEWABILITY
+          }
+        : {})}
       onScrollBeginDrag={tail.beginUserScroll}
       onScrollEndDrag={tail.endUserDrag}
       onMomentumScrollBegin={tail.beginMomentum}

@@ -562,6 +562,7 @@ export function MobileNativeChatOverlay({
                       keyboardInset={keyboardInset}
                       transcriptHidden={transcriptHidden}
                       peerSession={controller.nativeChatConsult?.peerSession}
+                      readPositionSource={controller.nativeChatReadPositionSource ?? null}
                     />
                   </MobileNativeChatConsultContext.Provider>
                 </MobileNativeChatReplyRevealsContext.Provider>

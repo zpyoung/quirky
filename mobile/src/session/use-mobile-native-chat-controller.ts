@@ -400,6 +400,9 @@ export function useMobileNativeChatController(args: {
     ...(activeChatStructured && structuredNativeChat.rewindUndoSource
       ? { nativeChatRewindUndoSource: structuredNativeChat.rewindUndoSource }
       : {}),
+    ...(activeChatStructured && structuredNativeChat.readPositionSource
+      ? { nativeChatReadPositionSource: structuredNativeChat.readPositionSource }
+      : {}),
     ...(activeChatStructured && structuredNativeChat.rewind
       ? {
           nativeChatRewind: {

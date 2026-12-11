@@ -456,12 +456,19 @@ export function useMobileStructuredAgentSession(
     const epoch = state.epoch
     return hostSupport?.rewindUndo && visualSource && epoch ? { ...visualSource, epoch } : undefined
   }, [hostSupport?.rewindUndo, state.epoch, visualSource])
+  const readPositionSource = useMemo(() => {
+    const epoch = state.epoch
+    return hostSupport?.readPosition && visualSource && epoch
+      ? { ...visualSource, epoch }
+      : undefined
+  }, [hostSupport?.readPosition, state.epoch, visualSource])
 
   return {
     ...options,
     consultActions,
     visualSource,
     ...(rewindUndoSource ? { rewindUndoSource } : {}),
+    ...(readPositionSource ? { readPositionSource } : {}),
     ...(rewind.action ? { rewind: rewind.action } : {}),
     ...(interruptedContinue ? { interruptedContinue } : {}),
     switchHarness,

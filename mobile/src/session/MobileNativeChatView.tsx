@@ -69,6 +69,10 @@ import type { MobileNativeChatSessionOptionPickersProps } from './MobileNativeCh
 import { MobileNativeChatScrollHold } from './MobileNativeChatScrollHold'
 import { MobileNativeChatRowList } from './MobileNativeChatRowList'
 import { useMobileNativeChatRowRenderer } from './use-mobile-native-chat-row-renderer'
+import {
+  useMobileNativeChatReadPosition,
+  type MobileNativeChatReadPositionSource
+} from './use-mobile-native-chat-read-position'
 import { selectMobileSkillUses } from './mobile-native-chat-skill-use'
 import { selectMobileMentions } from './mobile-native-chat-mentions'
 import { liveMobileDebateRound, selectMobileConsultRows } from './mobile-native-chat-consult-items'
@@ -206,6 +210,8 @@ type Props = ComposerTrayProps & {
   workDetail?: NativeChatWorkDetail
   /** Phone clock minus host clock, for a live run's elapsed time; absent omits it. */
   hostClockOffsetMs?: number
+  /** The chat whose host keeps the owner's last seen reply; absent on an older host. */
+  readPositionSource?: MobileNativeChatReadPositionSource | null
 }
 
 export function MobileNativeChatView({
@@ -281,7 +287,8 @@ export function MobileNativeChatView({
   keyboardInset = 0,
   transcriptHidden = false,
   workDetail,
-  hostClockOffsetMs
+  hostClockOffsetMs,
+  readPositionSource = null
 }: Props): React.JSX.Element {
   useMobileColorScheme()
   const insets = useSafeAreaInsets()
@@ -383,6 +390,23 @@ export function MobileNativeChatView({
     turns.presentation
   )
   const disclosures = useMobileNativeChatDisclosures(sendSurfaceId)
+  const read = useMobileNativeChatReadPosition({
+    source: readPositionSource,
+    messages,
+    rows: turns.listMessages,
+    rowKeyOf: rowKeys.keyOf,
+    hasMore: hasMore === true,
+    hidden: transcriptHidden,
+    listRef: tail.placeHold.listRef
+  })
+  const readScroll = read.onScroll
+  const onListScroll = useCallback(
+    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      onScroll(event)
+      readScroll(event.nativeEvent)
+    },
+    [onScroll, readScroll]
+  )
   const taskListPredecessors = useMemo(() => nativeChatTaskListPredecessors(data), [data])
   const mentions = useMemo(() => selectMobileMentions(turnJournal?.items), [turnJournal?.items])
   const consultRows = useMemo(
@@ -406,7 +430,8 @@ export function MobileNativeChatView({
     brainstorm,
     skillUses,
     mentions,
-    consultRows
+    consultRows,
+    unreadItemId: read.unreadItemId
   })
 
   const liveStatus =
@@ -483,7 +508,9 @@ export function MobileNativeChatView({
               >
                 <GestureDetector gesture={pinchGesture}>
                   <MobileNativeChatRowList
-                    {...{ tail, rowKeys, renderItem, footer, emptyStateView, onScroll, layoutKey }}
+                    {...{ tail, rowKeys, renderItem, footer, emptyStateView, layoutKey }}
+                    onScroll={onListScroll}
+                    onViewableItemsChanged={read.onViewableItemsChanged}
                     rows={turns.listMessages}
                     roots={disclosures.roots}
                     rowState={turns.resolveRow}

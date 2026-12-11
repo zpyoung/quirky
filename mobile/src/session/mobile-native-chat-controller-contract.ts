@@ -59,6 +59,9 @@ export type MobileNativeChatController = {
   /** The same chat, where its host serves whole items; null before that host. */
   nativeChatItemSource: MobileNativeChatVisualSource | null
   nativeChatRewindUndoSource?: MobileNativeChatVisualSource & { epoch: string }
+  /** Structured lane on a host that keeps the owner's last seen reply: where it is read and
+   *  written, in the chat's live epoch. Absent on an older host, which draws no unread line. */
+  nativeChatReadPositionSource?: MobileNativeChatVisualSource & { epoch: string }
   nativeChatRewind?: MobileChatRewind
   nativeChatInterruptedContinue?: MobileInterruptedContinue
   /** Structured lane: the owner's consult calls (null where the host serves none), and whether the

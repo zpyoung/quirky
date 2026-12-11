@@ -30,6 +30,9 @@ import { nativeChatWorkRunEntries } from '../../../src/shared/native-chat-work-r
 import { nativeChatReasoningDisclosureKey } from '../../../src/shared/native-chat-reasoning-row'
 import { MobileNativeChatTurnStatus } from './MobileNativeChatTurnStatus'
 import { MobileChatTimeStamp } from './MobileChatTimeStamp'
+import { MobileChatUnreadDivider } from './MobileChatUnreadDivider'
+import { MobileChatReplyQuote } from './MobileChatReplyQuote'
+import { splitMobileNativeChatReplyQuote } from './mobile-native-chat-reply-quote'
 import type { NativeChatTurnEnding } from '../../../src/shared/native-chat-turn-layout'
 import { MobileNativeChatNoticeRow } from './MobileNativeChatNoticeRow'
 import { MobileNativeChatSkillUseRow } from './MobileNativeChatSkillUseRow'
@@ -114,7 +117,8 @@ function MobileNativeChatMessageImpl({
   taskRoster,
   taskCard,
   userMessageOpen,
-  onToggleUserMessage
+  onToggleUserMessage,
+  unreadAbove = false
 }: {
   message: NativeChatMessage
   /** The row's place on the page, kept while older messages join it; tags the row. */
@@ -178,15 +182,20 @@ function MobileNativeChatMessageImpl({
   taskCard?: NativeChatTaskCard
   userMessageOpen?: boolean
   onToggleUserMessage?: (messageId: string) => void
+  /** The first reply the owner has not seen: the unread line draws above it, after any stamp. */
+  unreadAbove?: boolean
 }): React.JSX.Element {
   useMobileColorScheme()
   // Your message to the avatar carries what you were looking at; it draws as a line, never as JSON.
   const screenContextSplit = useMemo(() => splitUserScreenContext(rowMessage), [rowMessage])
   const {
-    shown: message,
+    shown: fullMessage,
     showFull,
     recovery
   } = useMobileNativeChatFullMessage(screenContextSplit.message)
+  // A reply's quote draws above the bubble; the bubble, its copy and its fold read the owner's words.
+  const replySplit = useMemo(() => splitMobileNativeChatReplyQuote(fullMessage), [fullMessage])
+  const message = replySplit.message
   // Another agent's message is set apart from the person's bubble, left-aligned and named.
   const attribution = agentMessageAttribution(agentMessageLead(message.from), message.from)
   const isUser = message.role === 'user' && attribution === null
@@ -434,6 +443,9 @@ function MobileNativeChatMessageImpl({
   )
   const rowBody = (
     <>
+      {replySplit.quote ? (
+        <MobileChatReplyQuote excerpt={replySplit.quote.excerpt} fontScale={fontScale} />
+      ) : null}
       <Content
         onLongPress={onLongPress}
         style={[
@@ -545,6 +557,7 @@ function MobileNativeChatMessageImpl({
   return (
     <>
       {stampRow}
+      {unreadAbove ? <MobileChatUnreadDivider fontScale={fontScale} /> : null}
       <View
         style={[styles.row, isUser && styles.rowUser]}
         testID={mobileNativeChatRowId(rowKey ?? message.id)}

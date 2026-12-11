@@ -64,6 +64,8 @@ export type StructuredMobileSession = ReturnType<typeof useMobileStructuredAgent
     /** Where this chat's `::quirky-visual` lines read their HTML from; null without a client. */
     visualSource: MobileNativeChatVisualSource | null
     rewindUndoSource?: MobileNativeChatVisualSource & { epoch: string }
+    /** Where the owner's last seen reply is read and written; absent on an older host. */
+    readPositionSource?: MobileNativeChatVisualSource & { epoch: string }
     rewind?: MobileChatRewind
     interruptedContinue?: MobileInterruptedContinue
     /** This phone's photos, by the row id their send is drawn under. */

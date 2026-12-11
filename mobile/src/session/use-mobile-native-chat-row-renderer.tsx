@@ -34,7 +34,8 @@ export function useMobileNativeChatRowRenderer({
   brainstorm,
   skillUses,
   mentions,
-  consultRows
+  consultRows,
+  unreadItemId = null
 }: {
   /** The row's place on the page, kept while older messages join it. */
   rowKeyOf: (message: NativeChatMessage) => string
@@ -57,6 +58,8 @@ export function useMobileNativeChatRowRenderer({
   mentions?: ReadonlyMap<string, AgentJournalMentionItem>
   /** The consult rows, by row id; each draws as its peer card, round marker or Open marker. */
   consultRows?: ReadonlyMap<string, MobileConsultRow>
+  /** The reply the unread line sits above for this visit. */
+  unreadItemId?: string | null
 }): ({ item, index }: { item: NativeChatMessage; index: number }) => React.JSX.Element {
   const unsentNotices = useMemo(
     () => mobileNativeChatUnsentNotices(turnJournal, agent),
@@ -100,6 +103,7 @@ export function useMobileNativeChatRowRenderer({
           {...turnRow}
           runOwner={runOwners.get(item.id)}
           runAsideRows={turnRow.workRun ? runAsideRows : undefined}
+          unreadAbove={item.id === unreadItemId}
         />
       )
     },
@@ -118,7 +122,8 @@ export function useMobileNativeChatRowRenderer({
       skillUses,
       mentions,
       consultRows,
-      runAsideRows
+      runAsideRows,
+      unreadItemId
     ]
   )
 }
