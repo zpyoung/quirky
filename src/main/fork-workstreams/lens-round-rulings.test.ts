@@ -390,6 +390,58 @@ describe('submitFixPackets', () => {
     expect(currentRoundOf(h).fixPackets.map((p) => p.id)).toEqual(['p1', 'p2'])
   })
 
+  it('lets a replacement packet cover a finding whose packet stopped, with a new id', async () => {
+    await ruledRound()
+    const { worker } = fakeWorker(async (input) => {
+      if (input.taskId.endsWith('p1')) {
+        throw new ScopeLockedError(['src/a.ts'])
+      }
+      return runningRecord(input.taskId)
+    })
+    await submitPackets(
+      [packet('p1', ['C1'], ['src/a.ts']), packet('p2', ['S1'], ['src/b.ts'])],
+      worker
+    )
+
+    const retry = fakeWorker()
+    await submitPackets([packet('p3', ['C1'], ['src/a.ts'])], retry.worker)
+
+    expect(currentRoundOf(h).fixPackets.map((p) => [p.id, p.record.status])).toEqual([
+      ['p1', 'stopped'],
+      ['p2', 'running'],
+      ['p3', 'running']
+    ])
+  })
+
+  it('refuses a replacement for a finding whose packet is still running', async () => {
+    await ruledRound()
+    const { worker } = fakeWorker()
+    await submitPackets(
+      [packet('p1', ['C1'], ['src/a.ts']), packet('p2', ['S1'], ['src/b.ts'])],
+      worker
+    )
+
+    await expect(submitPackets([packet('p3', ['C1'], ['src/c.ts'])], worker)).rejects.toMatchObject(
+      { reason: 'fix_packets_incomplete', data: { unexpected: ['C1'] } }
+    )
+  })
+
+  it('frees the scope of a stopped packet but keeps its id reserved', async () => {
+    await ruledRound({ C1: 'accept', S1: 'reject' })
+    const stopper = fakeWorker(async () => {
+      throw new ScopeLockedError(['src/a.ts'])
+    })
+    await submitPackets([packet('p1', ['C1'], ['src/a.ts'])], stopper.worker)
+    const { worker } = fakeWorker()
+
+    await expect(submitPackets([packet('p1', ['C1'], ['src/b.ts'])], worker)).rejects.toMatchObject(
+      { reason: 'fix_packet_id_duplicate' }
+    )
+    await submitPackets([packet('p2', ['C1'], ['src/a.ts', 'src/b.ts'])], worker)
+
+    expect(currentRoundOf(h).fixPackets.map((p) => p.id)).toEqual(['p1', 'p2'])
+  })
+
   it('discards dispatched work when the records cannot be committed', async () => {
     await ruledRound()
     const { worker, discarded } = fakeWorker(async (input) => {
