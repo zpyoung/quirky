@@ -22,6 +22,8 @@ The browser user agent is an app-wide choice because documents and web workers m
 
 Import cookies from Chrome or Edge (or from a cookie file) into a profile from Settings or the browser toolbar. Quirky replaces existing cookies only for domains included in the import, so sign-ins for unrelated sites in the same profile stay intact. Google cookies are excluded — import menus show **Google logins aren't imported** and tell you to **Sign in to Google directly in Quirky.** After an import that skipped Google cookies, a separate warning names the host that ran the import: open a browser in Quirky on that host with the same profile, then sign in.
 
+Quirky restores session cookies for persistent browser profiles when encrypted storage is available. Quitting the app may leave you signed in after a restart. To end a site's session, sign out on the site before quitting.
+
 When a site requests a discoverable passkey from a USB security key and the key offers multiple accounts, Quirky opens an account picker instead of silently canceling the sign-in. Choose the account you want or cancel the request. Platform passkeys stored by the operating system are not available in Quirky yet; this flow is for external FIDO security keys.
 
 ## Use a profile
