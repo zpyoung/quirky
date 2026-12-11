@@ -9,7 +9,7 @@ import type { AvatarTargetState } from '../../shared/avatar/avatar-verb-definiti
 import type { AvatarRule, AvatarTarget, InboxItem } from '../../shared/avatar/avatar-types'
 import { localWatcherTarget } from '../../shared/avatar/avatar-verb-arg-schemas'
 import { parseWorkspaceKey } from '../../shared/workspace-scope'
-import type { AvatarRpcPort } from './avatar-rpc-port'
+import { AVATAR_LOCAL_HOST_ID, isLocalAvatarHost, type AvatarRpcPort } from './avatar-rpc-port'
 
 /** A mutation's target as its owner host reported it: canonical id, repo and rule scope. */
 export type ResolvedAvatarTarget = {
@@ -28,8 +28,11 @@ const WORKTREE_SHOW = z.looseObject({
 const WORKSTREAM_GET = z.looseObject({
   workstream: z.looseObject({
     id: z.string(),
+    ownerHostId: z.string().optional(),
     home: z.looseObject({ workspaceKey: z.string() }).optional(),
-    members: z.array(z.looseObject({ workspaceKey: z.string() })).optional()
+    members: z
+      .array(z.looseObject({ workspaceKey: z.string(), hostId: z.string().optional() }))
+      .optional()
   })
 })
 const WORKSTREAM_LIST = z.looseObject({
@@ -199,18 +202,31 @@ export async function inboxItemRuleContextFor(
 
 type WorkstreamRecord = z.infer<typeof WORKSTREAM_GET>['workstream']
 
-/** The bare worktree or folder workspace ids the workstream holds, its home included. */
-function workstreamWorkspaceIds(workstream: WorkstreamRecord): string[] {
-  const keys = [
-    ...(workstream.home ? [workstream.home.workspaceKey] : []),
-    ...(workstream.members ?? []).map((member) => member.workspaceKey)
-  ]
-  return keys.flatMap((key) => {
-    const scope = parseWorkspaceKey(key)
-    if (scope === null) {
-      return []
-    }
-    return [scope.type === 'worktree' ? scope.worktreeId : scope.folderWorkspaceId]
+function workspaceIdOf(key: string): string | undefined {
+  const scope = parseWorkspaceKey(key)
+  return scope?.type === 'worktree' ? scope.worktreeId : scope?.folderWorkspaceId
+}
+
+function holdsWorkspace(
+  workstream: WorkstreamRecord,
+  readHostId: string,
+  targetHostId: string,
+  workspaceId: string
+): boolean {
+  if (
+    readHostId === targetHostId &&
+    workstream.home !== undefined &&
+    workspaceIdOf(workstream.home.workspaceKey) === workspaceId
+  ) {
+    return true
+  }
+  return (workstream.members ?? []).some((member) => {
+    const hostId = member.hostId
+    const executionHostId =
+      hostId === undefined || hostId === AVATAR_LOCAL_HOST_ID || hostId === workstream.ownerHostId
+        ? readHostId
+        : hostId
+    return executionHostId === targetHostId && workspaceIdOf(member.workspaceKey) === workspaceId
   })
 }
 
@@ -226,11 +242,7 @@ async function readWorkstream(
   ).workstream
 }
 
-/**
- * The active workstream on the target's host that holds this workspace, or null when none does.
- * A workspace belongs to at most one active workstream. Any failed read throws, so rule scope
- * never silently drops a workstream rule.
- */
+/** Resolve owner-host and cross-host membership without confusing identical workspace ids on different hosts. */
 async function workspaceWorkstream(
   rpc: AvatarRpcPort,
   target: AvatarTarget,
@@ -239,15 +251,27 @@ async function workspaceWorkstream(
   if (workspaceId === null) {
     return null
   }
-  const { workstreams } = parsed(
-    WORKSTREAM_LIST,
-    await read(rpc, target, 'workstream.list', {}),
-    target
+  const hosts = isLocalAvatarHost(target.hostId)
+    ? [target]
+    : [target, { ...target, hostId: AVATAR_LOCAL_HOST_ID }]
+  const scopes = await Promise.all(
+    hosts.map(async (owner) => {
+      const { workstreams } = parsed(
+        WORKSTREAM_LIST,
+        await read(rpc, owner, 'workstream.list', {}),
+        owner
+      )
+      const records = await Promise.all(workstreams.map(({ id }) => readWorkstream(rpc, owner, id)))
+      return records.filter((record) =>
+        holdsWorkspace(record, owner.hostId, target.hostId, workspaceId)
+      )
+    })
   )
-  const records = await Promise.all(
-    workstreams.map((summary) => readWorkstream(rpc, target, summary.id))
-  )
-  return records.find((record) => workstreamWorkspaceIds(record).includes(workspaceId))?.id ?? null
+  const memberships = scopes.flat()
+  if (memberships.length > 1) {
+    throw new AvatarTargetUnresolvedError(target, new Error('Conflicting workstream membership'))
+  }
+  return memberships[0]?.id ?? null
 }
 
 /**

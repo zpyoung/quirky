@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import type { AvatarRuleCondition } from '../../shared/avatar/avatar-floor-lifting'
 import { localWatcherTarget } from '../../shared/avatar/avatar-verb-arg-schemas'
+import { WORKER_SETTLED_STATES } from '../runtime/orchestration/worker-terminal-ownership'
 import type { AvatarRpcPort } from './avatar-rpc-port'
 
 /** Which removal conditions hold right now. A condition that couldn't be read is absent, and absent fails closed. */
@@ -17,15 +18,18 @@ const WORKTREE_PS = z.looseObject({
 const AUTOMATION_SHOW = z.looseObject({
   automation: z.looseObject({
     enabled: z.boolean(),
-    lastRunAt: z.number().optional(),
-    nextRunAt: z.number().nullish()
+    lastRunAt: z.number().optional()
   })
 })
 const HEIMDALL_DETAIL = z.looseObject({
   watcher: z.looseObject({
-    entry: z.looseObject({ enrollment: z.looseObject({ enabled: z.boolean().optional() }) })
-  }),
-  ledger: z.looseObject({ entries: z.array(z.looseObject({ kind: z.string() })).optional() })
+    entry: z.looseObject({
+      enrollment: z.looseObject({
+        enabled: z.boolean().optional(),
+        terminalAtMs: z.number().nonnegative().nullish()
+      })
+    })
+  })
 })
 const WORKER_LIST = z.looseObject({
   workers: z.array(
@@ -37,7 +41,6 @@ const WORKER_LIST = z.looseObject({
   )
 })
 
-const SETTLED_WORKER_STATES: readonly string[] = ['succeeded', 'failed', 'stopped', 'abandoned']
 const STOPPED_TERMINAL_STATES: readonly string[] = ['reclaimable', 'released']
 
 async function attempt(read: () => Promise<RemovalConditionFacts>): Promise<RemovalConditionFacts> {
@@ -82,9 +85,10 @@ export function readRemovalConditions(
         const detail = HEIMDALL_DETAIL.parse(
           await rpc.call(hostId, 'heimdall:detail', localWatcherTarget(target.id))
         )
+        const { enabled, terminalAtMs } = detail.watcher.entry.enrollment
         return {
-          disarmed: detail.watcher.entry.enrollment.enabled === false,
-          finished: (detail.ledger.entries ?? []).some((entry) => entry.kind === 'terminal')
+          disarmed: enabled === false,
+          finished: terminalAtMs != null
         }
       })
     case 'orchestration.abandon': {
@@ -97,8 +101,7 @@ export function readRemovalConditions(
         const worker = list.workers.find(
           (candidate) => candidate.dispatchId === dispatch.data.dispatch
         )
-        const settled =
-          worker?.workerState !== undefined && SETTLED_WORKER_STATES.includes(worker.workerState)
+        const settled = WORKER_SETTLED_STATES.some((state) => state === worker?.workerState)
         const released =
           typeof worker?.terminalState === 'string' &&
           STOPPED_TERMINAL_STATES.includes(worker.terminalState)

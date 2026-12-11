@@ -83,3 +83,25 @@ describe('the stopped condition of orchestration.abandon', () => {
     expect(failing).toEqual({})
   })
 })
+
+describe('watcher removal conditions', () => {
+  it.each([
+    { enabled: true, terminalAtMs: null, disarmed: false, finished: false },
+    { enabled: false, terminalAtMs: null, disarmed: true, finished: false },
+    { enabled: false, terminalAtMs: 123, disarmed: true, finished: true }
+  ])('reads current enrollment state, not older ledger rows: %j', async (row) => {
+    const { enabled, terminalAtMs, disarmed, finished } = row
+    const facts = await readRemovalConditions(
+      portAnswering(() => ({
+        watcher: { entry: { enrollment: { enabled, terminalAtMs } } },
+        ledger: { entries: [{ kind: 'terminal' }] }
+      })),
+      AVATAR_LOCAL_HOST_ID,
+      'heimdall.remove',
+      {},
+      { id: 'watcher-1', worktreeId: null }
+    )
+
+    expect(facts).toEqual({ disarmed, finished })
+  })
+})

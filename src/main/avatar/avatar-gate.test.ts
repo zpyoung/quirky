@@ -165,6 +165,37 @@ describe('AvatarGate rule scope', () => {
     expect(harness.rpc.mutations()).toEqual([])
   })
 
+  it.each([REMOTE_HOST, AVATAR_LOCAL_HOST_ID])(
+    'matches desktop workstream members by execution host, not by workspace id alone (%s)',
+    async (memberHost) => {
+      const harness = createGateHarness(inboxTurn([loopKey('loop-billing', REMOTE_HOST)]))
+      harness.rpc.on(AVATAR_LOCAL_HOST_ID, 'workstream.list', () => ({
+        workstreams: [{ id: 'ws-billing' }]
+      }))
+      harness.rpc.on(AVATAR_LOCAL_HOST_ID, 'workstream.get', () => ({
+        workstream: {
+          id: 'ws-billing',
+          ownerHostId: AVATAR_LOCAL_HOST_ID,
+          members: [{ workspaceKey: `worktree:${BILLING_WORKTREE}`, hostId: memberHost }]
+        }
+      }))
+      refuseInWorkstream(harness, 'loops:steer', 'ws-billing')
+      const steer = harness.gate.invoke(SESSION_ID, {
+        verb: 'loops:steer',
+        args: { loopId: 'loop-billing', text: 'focus on the parser' },
+        host: REMOTE_HOST
+      })
+
+      if (memberHost === REMOTE_HOST) {
+        await expect(steer).rejects.toMatchObject({ code: 'avatar_rule_refused' })
+        expect(harness.rpc.mutations()).toEqual([])
+      } else {
+        await steer
+        expect(harness.rpc.mutations().map((call) => call.method)).toEqual(['loops:steer'])
+      }
+    }
+  )
+
   it('fails closed when workstream membership cannot be read', async () => {
     const harness = createGateHarness(userTurn('steer the billing loop'))
     harness.rpc.on(AVATAR_LOCAL_HOST_ID, 'workstream.list', () => {
