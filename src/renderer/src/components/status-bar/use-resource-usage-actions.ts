@@ -7,7 +7,6 @@ import {
 } from 'react'
 import { activateAndRevealWorkspace, activateAndRevealWorktree } from '@/lib/worktree-activation'
 import { activateTabAndFocusPane } from '@/lib/activate-tab-and-focus-pane'
-import { translate } from '@/i18n/i18n'
 import { useAppStore } from '../../store'
 import type { AppState } from '../../store/types'
 import { getAllWorktreesFromState } from '../../store/selectors'
@@ -21,6 +20,22 @@ import { selectUnboundDaemonSessions } from './resource-session-bindings'
 import { navigateResourceSessionToTab } from './resource-session-navigation'
 import { requiresKillConfirmation } from './resource-session-kill-confirmation'
 import { resolveResourceManagerWorktreeTarget } from './resource-manager-worktree-target'
+import { endResourcePty, resourcePtyTerminationRequest } from './use-resource-pty-actions'
+
+function terminateSessionRow(
+  session: UnifiedSessionRow,
+  inventory: readonly DaemonSession[]
+): Promise<string | null> {
+  const observed = inventory.find(
+    (row) => row.id === session.sessionId && row.incarnationId === session.incarnationId
+  )
+  return endResourcePty(
+    resourcePtyTerminationRequest(observed, {
+      requireNoAgentOwner: session.agentOwnership === 'absent',
+      requireUnattached: !session.bound
+    })
+  )
+}
 
 export function useResourceUsageActions({
   setCollapsedRepos,
@@ -157,16 +172,11 @@ export function useResourceUsageActions({
         setActionError(null)
         // Why: await the kill before refreshing, else the refresh re-reads the daemon list before the kill lands and re-adds the row.
         void (async () => {
-          try {
-            await window.api.pty.kill(session.sessionId)
+          const error = await terminateSessionRow(session, sessions)
+          if (error === null) {
             removeSession(session.sessionId, session.incarnationId)
-          } catch {
-            setActionError(
-              translate(
-                'resourceManager.killFailed',
-                'The terminal could not be ended. Last-observed sessions are retained.'
-              )
-            )
+          } else {
+            setActionError(error)
           }
           await refreshSessions()
         })()
@@ -174,7 +184,7 @@ export function useResourceUsageActions({
       }
       setKillConfirm(session)
     },
-    [refreshSessions, removeSession, setKillConfirm]
+    [refreshSessions, removeSession, sessions, setKillConfirm]
   )
 
   const handleKillOrphans = useCallback(async () => {
@@ -188,16 +198,18 @@ export function useResourceUsageActions({
       return
     }
     setActionError(null)
-    const results = await Promise.allSettled(orphans.map((s) => window.api.pty.kill(s.id)))
-    removeSessions(orphans.filter((_session, index) => results[index]?.status === 'fulfilled'))
-    if (results.some((result) => result.status === 'rejected')) {
-      setActionError(
-        translate(
-          'resourceManager.killFailed',
-          'The terminal could not be ended. Last-observed sessions are retained.'
+    const results = await Promise.all(
+      orphans.map((session) =>
+        endResourcePty(
+          resourcePtyTerminationRequest(session, {
+            requireNoAgentOwner: true,
+            requireUnattached: true
+          })
         )
       )
-    }
+    )
+    removeSessions(orphans.filter((_session, index) => results[index] === null))
+    setActionError(results.find((error) => error !== null) ?? null)
     void refreshSessions()
   }, [sessions, resourceSessionBindings, workspaceSessionReady, refreshSessions, removeSessions])
 
@@ -209,15 +221,12 @@ export function useResourceUsageActions({
     setKilling(true)
     setActionError(null)
     try {
-      await window.api.pty.kill(target.sessionId)
-      removeSession(target.sessionId, target.incarnationId)
-    } catch {
-      setActionError(
-        translate(
-          'resourceManager.killFailed',
-          'The terminal could not be ended. Last-observed sessions are retained.'
-        )
-      )
+      const error = await terminateSessionRow(target, sessions)
+      if (error === null) {
+        removeSession(target.sessionId, target.incarnationId)
+      } else {
+        setActionError(error)
+      }
     } finally {
       if (mountedRef.current) {
         setKilling(false)
@@ -241,6 +250,7 @@ export function useResourceUsageActions({
     popoverBodyRef,
     refreshSessions,
     removeSession,
+    sessions,
     setKillConfirm,
     setKilling
   ])

@@ -12,7 +12,7 @@ import { killAllProcessesForWorktree, WORKTREE_PROCESS_SWEEP_TIMEOUT_MS } from '
 import type { IPtyProvider, PtyProcessInfo } from '../providers/pty-provider-contract'
 import { DaemonPtyAdapter } from '../daemon/daemon-pty-adapter'
 
-function createProviderStub(listProcesses: () => Promise<PtyProcessInfo[]>): IPtyProvider {
+function createProviderStub(listProcesses: IPtyProvider['listProcesses']): IPtyProvider {
   return {
     spawn: vi.fn(),
     attach: vi.fn(),
@@ -80,6 +80,30 @@ describe('killAllProcessesForWorktree', () => {
     expect(onPtyStopped).toHaveBeenCalledWith('w1-registry-1')
     expect(onPtyStopped).not.toHaveBeenCalledWith('w2@@efef5678')
     expect(onPtyStopped).not.toHaveBeenCalledWith('w2-registry-2')
+  })
+
+  it('allows teardown past an unrelated legacy collision but refuses its own ambiguous PTYs', async () => {
+    const localProvider = createProviderStub(async (options) => {
+      if (!options?.includeUnrouted) {
+        throw new Error('Only a complete candidate census can scope this collision')
+      }
+      return [
+        { id: 'w1@@known', cwd: '/tmp/w1', title: 'shell', inventorySourceId: 'new', routed: true },
+        { id: 'w2@@shared', cwd: '/tmp/w2', title: 'shell', inventorySourceId: 'old-a' },
+        { id: 'w2@@shared', cwd: '/tmp/w2', title: 'shell', inventorySourceId: 'old-b' }
+      ]
+    })
+    listRegisteredPtysMock.mockReturnValue([])
+    const deps = { localProvider, requirePhysicalStop: true }
+
+    await expect(killAllProcessesForWorktree('w1', deps)).resolves.toMatchObject({
+      providerStopped: 1
+    })
+    await expect(killAllProcessesForWorktree('w2', deps)).rejects.toThrow('w2@@shared')
+    expect(localProvider.shutdown).toHaveBeenCalledExactlyOnceWith(
+      'w1@@known',
+      expect.objectContaining({ immediate: true })
+    )
   })
 
   it('skips the daemon prefix sweep safely when the provider uses numeric ids', async () => {

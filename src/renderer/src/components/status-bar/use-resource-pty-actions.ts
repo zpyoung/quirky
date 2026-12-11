@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react'
 import type { PtyFencedTerminationRequest } from '../../../../shared/pty-fenced-termination'
 import type { ResourcePtyRow } from './resource-pty-view-model'
+import type { DaemonSession } from './resource-usage-merge-types'
 import type { useResourceSessionInventory } from './use-resource-session-inventory'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { translate } from '@/i18n/i18n'
@@ -30,6 +31,31 @@ export function ptyTerminationReason(reason: string): string {
   }
 }
 
+export function resourcePtyTerminationRequest(
+  session: DaemonSession | undefined,
+  safety: Pick<PtyFencedTerminationRequest, 'requireNoAgentOwner' | 'requireUnattached'>
+): PtyFencedTerminationRequest | null {
+  return session?.incarnationId && session.fencedTermination && !session.exiting
+    ? { id: session.id, expectedIncarnationId: session.incarnationId, ...safety }
+    : null
+}
+
+export async function endResourcePty(
+  request: PtyFencedTerminationRequest | null
+): Promise<string | null> {
+  if (!request || typeof window.api.pty.killFenced !== 'function') {
+    return ptyTerminationReason('unsupported')
+  }
+  try {
+    const result = await window.api.pty.killFenced(request)
+    return result.outcome === 'refused' && result.reason !== 'replaced'
+      ? ptyTerminationReason(result.reason)
+      : null
+  } catch {
+    return ptyTerminationReason('unverifiable')
+  }
+}
+
 export function useResourcePtyActions(inventory: ReturnType<typeof useResourceSessionInventory>) {
   const [confirmation, setConfirmation] = useState<{
     request: PtyFencedTerminationRequest
@@ -44,12 +70,11 @@ export function useResourcePtyActions(inventory: ReturnType<typeof useResourceSe
   const mounted = useMountedRef()
   const { removeSession, invalidate } = inventory
   const confirm = useCallback((row: ResourcePtyRow): void => {
-    if (
-      !row.session.incarnationId ||
-      !row.session.fencedTermination ||
-      row.session.exiting ||
-      endingRef.current.has(row.identity)
-    ) {
+    const request = resourcePtyTerminationRequest(row.session, {
+      requireNoAgentOwner: row.session.agentOwnership === 'absent',
+      requireUnattached: row.binding === 'unbound'
+    })
+    if (!request || endingRef.current.has(row.identity)) {
       return
     }
     setConfirmation({
@@ -57,12 +82,7 @@ export function useResourcePtyActions(inventory: ReturnType<typeof useResourceSe
       label: row.label,
       location: [row.project, row.workspace].filter(Boolean).join(' / ') || row.session.cwd || null,
       foregroundProcess: row.session.foregroundProcess ?? null,
-      request: {
-        id: row.session.id,
-        expectedIncarnationId: row.session.incarnationId,
-        requireNoAgentOwner: row.session.agentOwnership === 'absent',
-        requireUnattached: row.binding === 'unbound'
-      }
+      request
     })
   }, [])
   const endConfirmed = useCallback(async (): Promise<void> => {
@@ -78,23 +98,11 @@ export function useResourcePtyActions(inventory: ReturnType<typeof useResourceSe
       return next
     })
     try {
-      const result = await window.api.pty.killFenced(target.request)
-      if (
-        result.outcome === 'ended' ||
-        result.outcome === 'already_exited' ||
-        (result.outcome === 'refused' && result.reason === 'replaced')
-      ) {
+      const error = await endResourcePty(target.request)
+      if (error === null) {
         removeSession(target.request.id, target.request.expectedIncarnationId)
-      } else if (mounted.current && result.outcome === 'refused') {
-        setErrors((previous) =>
-          new Map(previous).set(target.identity, ptyTerminationReason(result.reason))
-        )
-      }
-    } catch {
-      if (mounted.current) {
-        setErrors((previous) =>
-          new Map(previous).set(target.identity, ptyTerminationReason('unverifiable'))
-        )
+      } else if (mounted.current) {
+        setErrors((previous) => new Map(previous).set(target.identity, error))
       }
     } finally {
       endingRef.current.delete(target.identity)

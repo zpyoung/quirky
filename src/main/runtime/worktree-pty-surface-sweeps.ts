@@ -7,6 +7,7 @@
  */
 
 import type { IPtyProvider } from '../providers/pty-provider-contract'
+import { TerminalSessionOwnerUnverifiedError } from '../daemon/daemon-errors'
 import { listRegisteredPtys } from '../memory/pty-registry'
 import { isPathInsideOrEqual } from '../../shared/cross-platform-path'
 import { splitWorktreeId, splitWorktreeIdForFilesystem } from '../../shared/worktree/id'
@@ -45,9 +46,8 @@ export async function sweepProviderByPrefix(
       ? fullWorktreePath
       : undefined
   const rpcDeadline = teardownRpcDeadline(deadline)
-  const sessions = failClosed
-    ? await provider.listProcesses({ deadlineMs: rpcDeadline })
-    : await provider.listProcesses({ deadlineMs: rpcDeadline }).catch(() => [])
+  const inventory = provider.listProcesses({ deadlineMs: rpcDeadline, includeUnrouted: true })
+  const sessions = failClosed ? await inventory : await inventory.catch(() => [])
   const ownedSessions = sessions.filter((session) => {
     // Why: older daemon/relay process rows may omit cwd; their established ID
     // and authoritative worktree ownership must remain usable during teardown.
@@ -57,7 +57,17 @@ export async function sweepProviderByPrefix(
       typeof session.cwd === 'string' &&
       session.cwd.length > 0 &&
       isPathInsideOrEqual(cwdFallbackPath, session.cwd)
-    return session.id.startsWith(prefix) || session.worktreeId === worktreeId || cwdOwned
+    if (!session.id.startsWith(prefix) && session.worktreeId !== worktreeId && !cwdOwned) {
+      return false
+    }
+    // A raw daemon candidate is evidence for keeping the workspace, not authority to stop by id.
+    if (session.inventorySourceId !== undefined && session.routed !== true) {
+      if (failClosed) {
+        throw new TerminalSessionOwnerUnverifiedError(session.id)
+      }
+      return false
+    }
+    return true
   })
   // Why: agent shutdown snapshots coalesce only when requests begin together;
   // bounded concurrency avoids serial process scans without unbounded fanout.

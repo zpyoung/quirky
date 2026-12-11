@@ -89,6 +89,7 @@ describe('Resource Manager completion identity', () => {
     incarnationId,
     cwd: '/workspace',
     title: id,
+    fencedTermination: incarnationId !== undefined,
     agentOwnership: 'absent'
   })
 
@@ -100,12 +101,9 @@ describe('Resource Manager completion identity', () => {
     const cache = new ResourceSessionInventoryCache(list, false)
     cache.setActive(true)
     await cache.refresh()
-    let finish!: () => void
-    const pending = new Promise<void>((resolve) => {
-      finish = resolve
-    })
-    const kill = vi.fn(() => pending)
-    vi.stubGlobal('api', { pty: { kill } })
+    const { promise: pending, resolve: finish } = Promise.withResolvers<{ outcome: 'ended' }>()
+    const killFenced = vi.fn(() => pending)
+    vi.stubGlobal('api', { pty: { killFenced } })
     const actions = renderActions({
       sessions: original,
       removeSession: (id, incarnationId) => cache.remove(id, incarnationId),
@@ -122,7 +120,7 @@ describe('Resource Manager completion identity', () => {
     })
     expect(cache.getSnapshot().sessionInventory.sessions).toEqual([replacement, original[1]])
     await act(async () => {
-      finish()
+      finish({ outcome: 'ended' })
       await completion
     })
     expect(cache.getSnapshot().sessionInventory.sessions).toEqual([replacement])
@@ -134,25 +132,20 @@ describe('Resource Manager completion identity', () => {
     cache.setActive(false)
   })
 
-  it.each([
-    { confirmed: false, incarnationId: 'A' },
-    { confirmed: true, incarnationId: 'A' },
-    { confirmed: false, incarnationId: undefined }
-  ])(
+  it.each([false, true])(
     'retains a replacement after individual completion: %j',
-    async ({ confirmed, incarnationId }) => {
+    async (confirmed) => {
       vi.useFakeTimers()
+      const incarnationId = 'A'
       const original = session('one', incarnationId)
       const replacement = session('one', 'B')
       const list = vi.fn().mockResolvedValue([original])
       const cache = new ResourceSessionInventoryCache(list, false)
       cache.setActive(true)
       await cache.refresh()
-      let finish!: () => void
-      const pending = new Promise<void>((resolve) => {
-        finish = resolve
-      })
-      vi.stubGlobal('api', { pty: { kill: () => pending } })
+      const { promise: pending, resolve: finish } = Promise.withResolvers<{ outcome: 'ended' }>()
+      const killFenced = vi.fn(() => pending)
+      vi.stubGlobal('api', { pty: { killFenced } })
       const row: UnifiedSessionRow = {
         sessionId: original.id,
         incarnationId,
@@ -181,13 +174,19 @@ describe('Resource Manager completion identity', () => {
           actions.handleKillSession(row)
         }
       })
+      expect(killFenced).toHaveBeenCalledExactlyOnceWith({
+        id: 'one',
+        expectedIncarnationId: 'A',
+        requireNoAgentOwner: true,
+        requireUnattached: !confirmed
+      })
       list.mockResolvedValue([replacement])
       await act(async () => {
         await vi.advanceTimersByTimeAsync(100)
       })
       expect(cache.getSnapshot().sessionInventory.sessions).toEqual([replacement])
       await act(async () => {
-        finish()
+        finish({ outcome: 'ended' })
         await pending
         await completion
         await vi.advanceTimersByTimeAsync(100)
@@ -196,4 +195,16 @@ describe('Resource Manager completion identity', () => {
       cache.setActive(false)
     }
   )
+
+  it('does not end an orphan on a host that cannot fence the PTY incarnation', async () => {
+    const kill = vi.fn()
+    const killFenced = vi.fn()
+    vi.stubGlobal('api', { pty: { kill, killFenced } })
+    const removeSessions = vi.fn()
+    const actions = renderActions({ sessions: [session('legacy')], removeSessions })
+    await act(() => actions.handleKillOrphans())
+    expect(kill).not.toHaveBeenCalled()
+    expect(killFenced).not.toHaveBeenCalled()
+    expect(removeSessions).toHaveBeenCalledWith([])
+  })
 })
