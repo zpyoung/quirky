@@ -60,7 +60,7 @@ export function MobileNativeChatMessageActionsSheet({
                 title: t('session.chat.rewind.confirmTitle', 'Rewind this chat?'),
                 message: t(
                   'session.chat.rewind.confirmDetail',
-                  'This removes this message and later turns from the chat, and adds the message to your draft. Your queued drafts and workspace files stay as they are.'
+                  'This removes this message and later turns from the chat, and adds the message to your draft. Your queued drafts and workspace files stay as they are. If Undo is available, it expires when the chat changes again.'
                 )
               }
             : details

@@ -167,7 +167,10 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
       node !== null &&
       (rootRef.current?.querySelector('[data-composer-mode]')?.contains(node) ?? false)
   })
-  const { rewindHost } = useNativeChatRewindHost({ sessionId, target, isVisible }, composerFocus)
+  const { rewindHost } = useNativeChatRewindHost(
+    { sessionId, target, isVisible, worktreeId: ownerWorktreeId },
+    composerFocus
+  )
   const controller = useStructuredAgentSession({
     sessionId,
     target,

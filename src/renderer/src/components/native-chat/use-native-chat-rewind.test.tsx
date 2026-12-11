@@ -157,6 +157,49 @@ describe('structured chat rewind', () => {
     expect(props.send).toHaveBeenCalledWith({ itemId: 'user', expectedEpoch: 'old' })
   })
 
+  it('lets the chat rewind on its own when the workspace has unsaved files', async () => {
+    const props = input()
+    const checkFiles = vi.fn().mockResolvedValue({ canRestoreFiles: true })
+    const confirm = vi.fn().mockResolvedValue(true)
+    const view = render({
+      ...props,
+      checkFiles,
+      fileRewindBlockedReason: () => 'Save the open file first.'
+    })
+    await act(() => view.result.current.request('user', confirm))
+    expect(confirm).toHaveBeenCalledWith(
+      expect.objectContaining({
+        option: expect.objectContaining({
+          disabled: true,
+          checked: false,
+          note: 'Save the open file first.'
+        })
+      })
+    )
+    expect(props.send).toHaveBeenCalledWith({ itemId: 'user', expectedEpoch: 'old' })
+  })
+
+  it('refuses the requested file rewind if an edit lands while the dialog is open', async () => {
+    const props = input()
+    const checkFiles = vi.fn().mockResolvedValue({ canRestoreFiles: true })
+    let unsaved = false
+    const confirm = vi.fn(
+      async (options: { option?: { onConfirmed: (checked: boolean) => void } }) => {
+        unsaved = true
+        options.option?.onConfirmed(true)
+        return true
+      }
+    )
+    const view = render({
+      ...props,
+      checkFiles,
+      fileRewindBlockedReason: () => (unsaved ? 'Save the open file first.' : undefined)
+    })
+    await act(() => view.result.current.request('user', confirm))
+    expect(toastError).toHaveBeenCalledWith('Save the open file first.')
+    expect(props.send).not.toHaveBeenCalled()
+  })
+
   it('names the harness and the turns it removes when the rewind crosses a switch', async () => {
     const props = input()
     const confirm = vi.fn().mockResolvedValue(true)

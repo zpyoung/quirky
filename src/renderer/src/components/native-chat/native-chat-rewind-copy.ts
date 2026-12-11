@@ -99,6 +99,27 @@ export function nativeChatRewindReasonCopy(reason: string | undefined): string {
       )
 }
 
+export function nativeChatRewindLaterTurnsCopy(count: number): string {
+  return count === 1
+    ? translate(
+        'components.native-chat.rewind.laterTurnOne',
+        'The {{count}} turn after it is removed from the chat.',
+        { count }
+      )
+    : translate(
+        'components.native-chat.rewind.laterTurnsMany',
+        'The {{count}} turns after it are removed from the chat.',
+        { count }
+      )
+}
+
+export function nativeChatRewindUndoWindowCopy(): string {
+  return translate(
+    'components.native-chat.rewind.undoWindow',
+    "Undo is available until the chat changes again. It restores Quirky's transcript, not the agent's original conversation."
+  )
+}
+
 export function nativeChatRewindUnavailableCopy(): string {
   return translate(
     'components.native-chat.rewind.unavailable',

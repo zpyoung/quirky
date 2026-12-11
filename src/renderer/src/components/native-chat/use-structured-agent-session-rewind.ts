@@ -1,7 +1,11 @@
 import { useMemo } from 'react'
 import type { AgentSessionRewindResult } from '../../../../shared/agent-session-rewind'
 import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
-import { useStructuredAgentSessionHostRecoversRewindOnSend } from '@/runtime/structured-agent-session-host-capability'
+import {
+  useStructuredAgentSessionHostCapabilityState,
+  useStructuredAgentSessionHostRecoversRewindOnSend
+} from '@/runtime/structured-agent-session-host-capability'
+import { AGENT_SESSION_REWIND_UNDO_RUNTIME_CAPABILITY } from '../../../../shared/agent-session-runtime-capabilities'
 import {
   readStructuredAgentSessionRewindCheckpoint,
   undoStructuredAgentSessionRewindFiles
@@ -15,13 +19,14 @@ import {
 
 /** The rewind a structured session's user rows offer, sent through the session's own writes. */
 export function useStructuredAgentSessionRewind(
-  args: Omit<RewindInput, keyof NativeChatRewindHost | 'send'> &
+  args: Omit<RewindInput, keyof NativeChatRewindHost | 'send' | 'canUndoRewind'> &
     NativeChatRewindHost & { target: RuntimeClientTarget; write: StructuredAgentSessionWrite }
 ) {
   const {
     blocked,
     composerScopeKey,
     contextFloor,
+    fileRewindBlockedReason,
     hostBlockedReason,
     isVisible,
     onMessageReturned,
@@ -35,6 +40,11 @@ export function useStructuredAgentSessionRewind(
   const support = useStructuredAgentSessionHostRecoversRewindOnSend(target)
     ? args.support
     : undefined
+  const canUndoRewind =
+    useStructuredAgentSessionHostCapabilityState(
+      support?.supported === true ? target : null,
+      AGENT_SESSION_REWIND_UNDO_RUNTIME_CAPABILITY
+    ) === 'supported'
   const input = useMemo<RewindInput>(
     () => ({
       sessionId,
@@ -42,6 +52,8 @@ export function useStructuredAgentSessionRewind(
       contextFloor,
       onMessageReturned,
       isVisible,
+      fileRewindBlockedReason,
+      canUndoRewind,
       hostBlockedReason: hostBlockedReason ?? undefined,
       state,
       support,
@@ -56,6 +68,8 @@ export function useStructuredAgentSessionRewind(
       blocked,
       composerScopeKey,
       contextFloor,
+      fileRewindBlockedReason,
+      canUndoRewind,
       hostBlockedReason,
       isVisible,
       onMessageReturned,
