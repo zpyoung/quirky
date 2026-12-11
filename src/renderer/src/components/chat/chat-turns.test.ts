@@ -447,6 +447,32 @@ describe('projectChatTurns', () => {
     ])
   })
 
+  it("draws a subagent's spawn call only as its card row, joined by the run its row names", () => {
+    const spawn = (itemId: string, id: string, run: string) =>
+      row(itemId, {
+        kind: 'message',
+        role: 'assistant',
+        blocks: [{ type: 'subagent', id, label: id, state: 'working', groupId: 'g1', run }]
+      })
+    const [turn] = projectChatTurns(
+      [
+        user('u1'),
+        call('c1', 'toolu_t1', 'completed', 'Agent'),
+        spawn('s1', 'T1', 'toolu_t1'),
+        call('c2', 'toolu_t2', 'completed', 'Agent'),
+        spawn('s2', 'T2', 'toolu_t2'),
+        call('c3', 'toolu_read', 'completed', 'Read')
+      ],
+      options
+    )
+    expect(turn?.blocks.map((block) => block.type)).toEqual(['agents', 'activity'])
+    const activity = turn?.blocks[1]
+    expect(
+      activity?.type === 'activity' &&
+        activity.calls.map((item) => item.body.kind === 'tool-call' && item.body.callId)
+    ).toEqual(['toolu_read'])
+  })
+
   it('keeps a task on the card where it started when a later turn reports it again', () => {
     const report = (itemId: string, state: 'working' | 'completed') =>
       row(itemId, {

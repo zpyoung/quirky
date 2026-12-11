@@ -207,17 +207,17 @@ function pushAgents(draft: Draft): Extract<ChatBlock, { type: 'agents' }> {
   return block
 }
 
-/** The calls a background task's row names as the one that started it; the task card stands for
- *  each, so its activity never draws it as well. */
+/** The calls a task's row names as the one that started it; the task card stands for each, so its
+ *  activity never draws it as well. */
 function taskSpawnCallIds(items: readonly AgentJournalRenderItem[]): Set<string> {
   const ids = new Set<string>()
   for (const item of items) {
     if (item.body.kind !== 'message') {
       continue
     }
-    for (const block of item.body.blocks) {
-      if (block.type === 'background-task' && block.parentToolUseId !== undefined) {
-        ids.add(block.parentToolUseId)
+    for (const sighting of nativeChatTaskSightings(item.body.blocks, '')) {
+      if (sighting.spawnCallId !== undefined) {
+        ids.add(sighting.spawnCallId)
       }
     }
   }
