@@ -58,6 +58,8 @@ export type SkillFreshnessInstallation = {
   currentPackageDigest: string
   /** The skills.sh global lock's `source` for this name; null when it has no entry. */
   lockSource: string | null
+  /** Exact SHA-256 of an eligible single-file release, not a digest of edited content. */
+  guardedFileSha256?: string
   errorCategory: string | null
 }
 
@@ -164,7 +166,15 @@ export type SkillFreshnessInventory = {
   /** Outdated names the pinned install can safely rewrite, whoever installed them. */
   eligibleUpdateNames: string[]
   scanIssues: SkillFreshnessScanIssue[]
+  guardedUpdates?: GuardedSkillUpdateOffer[]
   scannedAt: number
+}
+
+export type GuardedSkillUpdateOffer = { name: string; state: string }
+export type GuardedSkillUpdateResult = {
+  name: string
+  status: 'updated' | 'changed' | 'unavailable'
+  recoveryDirectory?: string
 }
 
 export function canonicalizeSkillUpdateNames(names: readonly string[]): string[] | null {

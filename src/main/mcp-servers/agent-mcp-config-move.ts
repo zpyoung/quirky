@@ -1,12 +1,9 @@
-import { link, lstat, mkdtemp, rename, rm, rmdir } from 'node:fs/promises'
-import { basename, dirname, join } from 'node:path'
 import { McpServersError } from '../../shared/mcp-servers/mcp-servers-error'
-import { syncDirectoryDurablySync, writeTempFileDurable } from '../durable-file-write'
-import { runSerializedLocalFileWrite } from '../ipc/filesystem/local-disk-write-precondition'
 import {
-  openLocalRegularFile,
-  readLocalFileBounded
-} from '../ipc/filesystem/local-regular-file-read'
+  replaceRegularFilePreservingEdits,
+  snapshotSingleLinkFile,
+  type RegularFileSnapshot
+} from '../ipc/filesystem/replace-regular-file-preserving-edits'
 import {
   agentMcpConfigKey,
   MAX_AGENT_MCP_CONFIG_BYTES,
@@ -28,34 +25,20 @@ const stale = () =>
     'The agent config changed. Refresh the list before moving this server.'
   )
 
-type MoveFile = { path: string; before: Buffer; after: string; mode: number }
-
-async function readConfigBytes(path: string): Promise<{ bytes: Buffer; mode: number }> {
-  const lexical = await lstat(path)
-  if (!lexical.isFile() || lexical.nlink !== 1) {
-    throw unsupported()
-  }
-  const { handle, stats } = await openLocalRegularFile(path)
-  try {
-    if (stats.dev !== lexical.dev || stats.ino !== lexical.ino || stats.nlink !== 1) {
-      throw stale()
-    }
-    return {
-      bytes: await readLocalFileBounded(handle, MAX_AGENT_MCP_CONFIG_BYTES, stats.size),
-      mode: stats.mode & 0o777
-    }
-  } finally {
-    await handle.close()
-  }
-}
+type MoveFile = { path: string; before: RegularFileSnapshot; after: string }
 
 async function prepareFile(
   { file, names }: { file: AgentMcpConfigFile; names: Set<string> },
   key: string
 ): Promise<MoveFile> {
-  const { bytes, mode } = await readConfigBytes(file.path)
-  const before = bytes.toString('utf8')
-  if (!Buffer.from(before).equals(bytes)) {
+  let snapshot: RegularFileSnapshot
+  try {
+    snapshot = await snapshotSingleLinkFile(file.path, MAX_AGENT_MCP_CONFIG_BYTES)
+  } catch {
+    throw unsupported()
+  }
+  const before = snapshot.bytes.toString('utf8')
+  if (!Buffer.from(before).equals(snapshot.bytes)) {
     throw unsupported()
   }
   let after = before
@@ -73,56 +56,19 @@ async function prepareFile(
     }
     after = edited
   }
-  return { path: file.path, before: bytes, after, mode }
+  return { path: file.path, before: snapshot, after }
 }
 
 async function replaceConfig(file: MoveFile): Promise<boolean> {
-  return runSerializedLocalFileWrite(
-    file.path,
-    async () => {
-      const parent = dirname(file.path)
-      const recovery = await mkdtemp(join(parent, '.quirky-mcp-move-'))
-      let published = false
-      const backup = join(recovery, basename(file.path))
-      const replacement = join(recovery, 'replacement')
-      let backupNeeded = false
-      try {
-        await writeTempFileDurable(replacement, file.after, file.mode)
-        // Detach the actual destination so the compare examines the version a rename would replace.
-        await rename(file.path, backup)
-        backupNeeded = true
-        syncDirectoryDurablySync(recovery)
-        syncDirectoryDurablySync(parent)
-        const current = await readConfigBytes(backup)
-        if (current.mode !== file.mode || !current.bytes.equals(file.before)) {
-          return false
-        }
-        // A concurrent save at the original name wins; link never clobbers it.
-        await link(replacement, file.path)
-        published = true
-        syncDirectoryDurablySync(parent)
-        return true
-      } catch {
-        return false
-      } finally {
-        if (backupNeeded && !published) {
-          try {
-            await link(backup, file.path)
-            syncDirectoryDurablySync(parent)
-            await rm(backup)
-            backupNeeded = false
-          } catch {
-            // The original pathname is now occupied. Keep its predecessor in the private backup.
-          }
-        }
-        await rm(replacement, { force: true }).catch(() => undefined)
-        if (!backupNeeded) {
-          await rmdir(recovery).catch(() => undefined)
-        }
-      }
-    },
-    () => false
-  )
+  return (
+    await replaceRegularFilePreservingEdits({
+      path: file.path,
+      expected: file.before,
+      contents: file.after,
+      maximumBytes: MAX_AGENT_MCP_CONFIG_BYTES,
+      recoveryPrefix: '.quirky-mcp-move-'
+    })
+  ).published
 }
 
 export async function moveAgentMcpServer(key: string) {

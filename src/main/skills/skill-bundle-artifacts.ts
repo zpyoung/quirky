@@ -36,6 +36,11 @@ const manifestSchema = z
   .strict()
 
 const manifestsByResourceRoot = new Map<string, Promise<SkillBundleManifest>>()
+const releasesByResourceRoot = new Map<string, Promise<ReadonlyMap<string, ReadonlySet<string>>>>()
+const releasedDigestsSchema = z.strictObject({
+  schemaVersion: z.literal(1),
+  skills: z.record(z.string(), z.array(sha256Schema))
+})
 
 // Why: the manifest ships with the binary and never changes within a run, while
 // focus-triggered rescans would otherwise re-read and re-parse it every time.
@@ -65,4 +70,29 @@ async function readSkillBundleManifest(resourceRoot: string): Promise<SkillBundl
     )
   }
   return result.data
+}
+
+export function loadReleasedSkillDigests(
+  resourceRoot = app.isPackaged ? process.resourcesPath : resolve(process.cwd(), 'resources')
+): Promise<ReadonlyMap<string, ReadonlySet<string>>> {
+  const cached = releasesByResourceRoot.get(resourceRoot)
+  if (cached) {
+    return cached
+  }
+  const loading = readFile(join(resourceRoot, 'skills', 'released-digests.json'), 'utf8')
+    .then((text) => {
+      const parsed = releasedDigestsSchema.parse(JSON.parse(text))
+      return new Map(
+        Object.entries(parsed.skills).map(([name, digests]) => [name, new Set(digests)])
+      )
+    })
+    .catch(() => new Map<string, ReadonlySet<string>>())
+  releasesByResourceRoot.set(resourceRoot, loading)
+  return loading
+}
+
+export function bundledSkillUpdateRoot(): string {
+  return app.isPackaged
+    ? join(process.resourcesPath, 'bundled-skill-updates')
+    : resolve(process.cwd(), 'skills')
 }

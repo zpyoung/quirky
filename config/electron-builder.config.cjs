@@ -112,6 +112,7 @@ const commonExtraResources = [
   ...bundledRipgrepExtraResources,
   bundledPluginResources,
   skillFreshnessResources,
+  { from: 'skills', to: 'bundled-skill-updates', filter: ['*/SKILL.md'] },
   ...agentBrowserSkillResources,
   nativeChatVisualsResource,
   emojiShortcodeDatasetResource

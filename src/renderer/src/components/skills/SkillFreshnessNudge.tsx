@@ -10,6 +10,7 @@ import {
   skillPlacementParticipatesInGlobalFreshness
 } from '../../../../shared/skill-freshness'
 import { requestSkillFreshnessUpdateDialog } from './skill-freshness-update-dialog'
+import { useGuardedBundledSkillUpdates } from './use-guarded-bundled-skill-updates'
 
 const MAX_DISMISSED_FRESHNESS_NUDGES = 512
 const NO_DISMISSED_FRESHNESS_NUDGES: string[] = []
@@ -32,6 +33,11 @@ export function SkillFreshnessNudge(): null {
   const activeSkillRuntime = useActiveProjectSkillRuntime()
   const state = useSkillFreshness(activeSkillRuntime.canUseLocalSkillFreshness)
   const settingsLoaded = useAppStore((store) => store.settings !== null)
+  const guardedNames = useGuardedBundledSkillUpdates(
+    settingsLoaded && activeSkillRuntime.canUseLocalSkillFreshness && !state.error
+      ? state.inventory?.guardedUpdates
+      : undefined
+  )
   const dismissed = useAppStore(
     (store) => store.settings?.dismissedSkillFreshnessNudges ?? NO_DISMISSED_FRESHNESS_NUDGES
   )
@@ -73,6 +79,7 @@ export function SkillFreshnessNudge(): null {
       skillPlacementParticipatesInGlobalFreshness(installation) &&
       installation.status === 'outdated' &&
       eligibleNames.has(installation.name) &&
+      !guardedNames.has(installation.name) &&
       // Why: a same-named skill from somewhere else is listed in the dialog, never nudged.
       isQuirkySkillLockSource(installation.lockSource) &&
       installation.physicalIdentity
@@ -201,6 +208,7 @@ export function SkillFreshnessNudge(): null {
   }, [
     activeSkillRuntime.canUseLocalSkillFreshness,
     dismissed,
+    guardedNames,
     settingsLoaded,
     state.error,
     state.inventory,

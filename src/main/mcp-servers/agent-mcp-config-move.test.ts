@@ -57,7 +57,7 @@ it('stores the host server before publishing the source without its entry', asyn
   if (!backup) {
     throw new Error('Missing private backup')
   }
-  expect(await readFile(join(root, backup, '.claude.json'), 'utf8')).toBe(current)
+  expect(await readFile(join(root, backup, 'original'), 'utf8')).toBe(current)
 })
 
 it('retains a plain user save made while moving and reports the surviving source', async () => {

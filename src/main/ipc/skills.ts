@@ -1,4 +1,7 @@
 import { BrowserWindow } from 'electron'
+import { join } from 'node:path'
+import { z } from 'zod'
+import { getAppEnvironment } from '../../shared/app-environment'
 import type { Store } from '../persistence'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import {
@@ -7,12 +10,14 @@ import {
   type SkillDiscoveryTarget
 } from '../../shared/skills'
 import type {
+  GuardedSkillUpdateResult,
   SkillFreshnessInventory,
   SkillUpdateRun,
   SkillUpdateStartOptions,
   SkillUpdateStartResult
 } from '../../shared/skill-freshness'
 import { inventorySkillFreshness } from '../skills/skill-freshness-inventory'
+import { applyGuardedBundledSkillUpdates } from '../skills/apply-guarded-bundled-skill-updates'
 import { SkillUpdateRunner } from '../skills/skill-update-run'
 import { skillUpdateFailedNames } from '../skills/skill-update-outcome'
 import {
@@ -22,6 +27,19 @@ import {
 } from '../skills/skill-discovery-target'
 import { handleMainWindowSkillIpc } from './skill-ipc-main-window'
 import type { IpcHandleListener, IpcHandleRegistrar } from './lazy-ipc-handle-group'
+
+const guardedSkillUpdateOffersSchema = z
+  .array(
+    z.strictObject({
+      name: z
+        .string()
+        .max(128)
+        .regex(/^[a-z0-9][a-z0-9._-]*$/),
+      state: z.string().regex(/^[a-f0-9]{64}$/)
+    })
+  )
+  .min(1)
+  .max(32)
 
 export function registerSkillsHandlers(
   store: Store,
@@ -42,6 +60,7 @@ export function registerSkillsHandlers(
     // Why: the update command targets this machine's global homes. WSL and SSH
     // inventories stay out until their installer rail has an equivalent proof.
     inventorySkillFreshness({ repos: store.getRepos() })
+  let guardedUpdateInFlight = false
 
   const runner = new SkillUpdateRunner({
     sourceCommit: QUIRKY_BUILD_COMMIT,
@@ -72,6 +91,27 @@ export function registerSkillsHandlers(
   })
 
   handle(
+    'skills:applyGuardedUpdates',
+    async (_event, offers: unknown): Promise<GuardedSkillUpdateResult[]> => {
+      const requested = guardedSkillUpdateOffersSchema.parse(offers)
+      if (guardedUpdateInFlight || runner.getState().state === 'running') {
+        return requested.map(({ name }) => ({ name, status: 'unavailable' }))
+      }
+      guardedUpdateInFlight = true
+      try {
+        return await applyGuardedBundledSkillUpdates({
+          requested,
+          inventory: await scanInventory(),
+          stateDirectory: join(getAppEnvironment().getPath('userData'), 'skill-installs')
+        })
+      } finally {
+        guardedUpdateInFlight = false
+        clearSkillDiscoveryCaches()
+      }
+    }
+  )
+
+  handle(
     'skills:startUpdateRun',
     async (
       _event,
@@ -81,6 +121,9 @@ export function registerSkillsHandlers(
       if (options?.expectedStates) {
         // The installer cannot enforce a digest when it replaces the destination.
         return { started: false, reason: 'state-changed' }
+      }
+      if (guardedUpdateInFlight) {
+        return { started: false, reason: 'already-running' }
       }
       return runner.start(Array.isArray(names) ? names : [])
     }

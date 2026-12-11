@@ -29,6 +29,7 @@ export async function observeSkillFreshnessInstallation(args: {
   sourceLabel: string
   unresolvedPath: string
   topology: ClassifiedSkillTopology
+  releasedDigests?: ReadonlySet<string>
 }): Promise<SkillFreshnessInstallation> {
   const base = {
     id: skillPlacementId(args.unresolvedPath, args.current.name),
@@ -56,7 +57,24 @@ export async function observeSkillFreshnessInstallation(args: {
     if (matchesBundledSkillFiles(observed, args.current.files)) {
       return { ...base, status: 'current' }
     }
-    return { ...base, status: 'outdated' }
+    const [old] = observed.files
+    const [current] = args.current.files
+    const guarded =
+      args.topology.topology === 'canonical-copy' &&
+      args.releasedDigests?.has(observed.observedDigest) &&
+      observed.files.length === 1 &&
+      old.path === 'SKILL.md' &&
+      args.current.files.length === 1 &&
+      current.path === 'SKILL.md' &&
+      old.classification === 'text' &&
+      current.classification === 'text' &&
+      !old.executable &&
+      !current.executable
+    return {
+      ...base,
+      status: 'outdated',
+      ...(guarded ? { guardedFileSha256: old.exactSha256 } : {})
+    }
   } catch (error) {
     // Why: a package Quirky could not read is never offered for overwrite on a guess.
     return {
@@ -73,6 +91,7 @@ export async function classifyHomeSkillCandidate(args: {
   lockSource: string | null
   canonicalRootPath: string
   candidateLstat: CandidateLstat
+  releasedDigests?: ReadonlySet<string>
 }): Promise<SkillFreshnessInstallation | null> {
   const unresolvedPath = join(args.root.path, args.current.name)
   try {
@@ -117,7 +136,8 @@ export async function classifyHomeSkillCandidate(args: {
     sourceKind: args.root.sourceKind,
     sourceLabel: args.root.label,
     unresolvedPath,
-    topology
+    topology,
+    releasedDigests: args.releasedDigests
   })
 }
 
