@@ -7,11 +7,10 @@
 export type AvatarSessionIdentity = {
   /** The avatar's running session id, or null when no avatar runs. */
   currentSessionId: () => string | null
-  /**
-   * Whether a session is one of the avatar's besides the current one: the replacement a resume is
-   * launching, one it replaced, or any session in its home workspace (where only the avatar runs).
-   */
+  /** A replacement being launched, or an avatar session that was replaced. */
   isAvatarSession?: (sessionId: string) => boolean
+  /** Protects older chats in the reserved home without identifying them as the avatar. */
+  isInAvatarHome?: (sessionId: string) => boolean
   /** Every id that names the avatar's home workspace, empty before it exists. */
   homeWorkspaceIds?: () => readonly string[]
 }
@@ -45,6 +44,12 @@ export function isAvatarSession(sessionId: string): boolean {
   return id === identity.currentSessionId() || (identity.isAvatarSession?.(id) ?? false)
 }
 
+/** Whether an ordinary agent may not target this chat, including old chats in the reserved home. */
+export function isProtectedAvatarSession(sessionId: string): boolean {
+  const id = sessionId.trim()
+  return id.length > 0 && (isAvatarSession(id) || identity.isInAvatarHome?.(id) === true)
+}
+
 /** Whether a workspace id names the avatar's home workspace. */
 export function isAvatarHomeWorkspace(workspaceId: string): boolean {
   const id = workspaceId.trim()
@@ -72,14 +77,15 @@ export function hasGatedSessions(): boolean {
 }
 
 /**
- * Whether a session runs under the gate: the avatar's, or a bot's. Only you and Quirky itself may
- * add to such a chat, and nothing outside main may speak as one.
+ * Whether a chat is protected because it runs under the gate or is in the reserved avatar home.
+ * Only you and Quirky itself may add to it; nothing outside main may speak as it.
  */
 export function isGatedSession(sessionId: string): boolean {
   const id = sessionId.trim()
   return (
     id.length > 0 &&
-    (isAvatarSession(id) || (botIdentity?.active() === true && botIdentity.isBotSession(id)))
+    ((botIdentity?.active() === true && botIdentity.isBotSession(id)) ||
+      isProtectedAvatarSession(id))
   )
 }
 

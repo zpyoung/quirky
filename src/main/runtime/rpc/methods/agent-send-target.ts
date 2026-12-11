@@ -4,7 +4,7 @@ import {
   parseQuirkySessionAddress,
   QUIRKY_SESSION_ADDRESS_PREFIX
 } from '../../../../shared/quirky-session-address'
-import { isAvatarSession } from '../../../avatar/avatar-session-identity'
+import { isProtectedAvatarSession } from '../../../avatar/avatar-session-identity'
 import { canonicalQuirkySessionId } from '../../orchestration/canonical-quirky-session-id'
 import { OrchestrationError } from '../../orchestration/orchestration-error'
 import {
@@ -88,7 +88,11 @@ export async function resolveAgentSendTarget(
   }
   const root = canonicalQuirkySessionId(id, store)
   const { sessionId, location } = reach.session
-  if (isAvatarSession(root) || isAvatarSession(sessionId) || sessionId.startsWith('bot-group-')) {
+  if (
+    isProtectedAvatarSession(root) ||
+    isProtectedAvatarSession(sessionId) ||
+    sessionId.startsWith('bot-group-')
+  ) {
     throw unavailable('Send to this chat through its own conversation surface.')
   }
   return { kind: 'chat', quirkySessionId: root, sessionId, worktreeId: location.workspaceId }

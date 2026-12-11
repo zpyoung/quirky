@@ -47,11 +47,16 @@ export function bindBotLaunch(next: AvatarLaunchBinding | null): void {
 }
 
 /**
- * The gated profile for this launch: the avatar's or a bot's, or null for any other session. The
- * avatar answers first, and a session in either home that may not launch throws.
+ * The gated profile for this launch. A registered session's own role wins over workspace-only
+ * restrictions; unregistered chats in either reserved home still may not launch.
  */
 export function resolveAvatarToolProfile(record: AvatarLaunchRecord): AvatarToolProfile | null {
-  for (const binding of liveBindings()) {
+  const live = liveBindings()
+  const owner = live.find((binding) => binding.isAvatarSession(record.sessionId))
+  if (owner !== undefined) {
+    return owner.profileFor(record)
+  }
+  for (const binding of live) {
     const profile = binding.profileFor(record)
     if (profile !== null) {
       return profile

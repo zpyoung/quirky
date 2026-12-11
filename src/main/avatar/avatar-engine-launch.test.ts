@@ -16,6 +16,8 @@ import {
   AVATAR_TOOL_DENY_REASON,
   AVATAR_TOOL_FULL_NAME,
   bindAvatarLaunch,
+  bindBotLaunch,
+  resolveAvatarToolProfile,
   type AvatarLaunchRecord
 } from './avatar-launch-binding'
 import { AVATAR_TOOL_NAME, AVATAR_TOOL_SERVER_NAME } from './avatar-tool'
@@ -89,6 +91,7 @@ function expectToolOnlyOptions(options: ClaudeStructuredSdkOptions): void {
 
 afterEach(() => {
   bindAvatarLaunch(null)
+  bindBotLaunch(null)
 })
 
 describe('avatar engine launch', () => {
@@ -142,6 +145,34 @@ describe('avatar engine launch', () => {
     expect(launch.options).not.toHaveProperty('mcpServers')
     expect(launch.options.settingSources).toEqual(['user', 'project', 'local'])
     expect(launch.options.additionalDirectories).toEqual(['/user/extra', '/profile/attachments'])
+  })
+
+  it('uses the registered bot profile in the avatar home and keeps unregistered chats out', () => {
+    const botSessionId = 'bot-in-avatar-home'
+    const botProfile = avatarToolProfile(botSessionId, {
+      invoke: async () => ({ result: null }),
+      endTurn: () => {}
+    })
+    bindAvatarLaunch({
+      isAvatarSession: (sessionId) => sessionId === AVATAR_SESSION,
+      profileFor: ({ location }) => {
+        if (location.workspaceId === 'avatar-home') {
+          throw new Error('Reserved avatar home')
+        }
+        return null
+      },
+      observeInit: () => {}
+    })
+    bindBotLaunch({
+      isAvatarSession: (sessionId) => sessionId === botSessionId,
+      profileFor: ({ sessionId }) => (sessionId === botSessionId ? botProfile : null),
+      observeInit: () => {}
+    })
+
+    expect(resolveAvatarToolProfile(record({ sessionId: botSessionId }))).toBe(botProfile)
+    expect(() => resolveAvatarToolProfile(record({ sessionId: 'unregistered' }))).toThrow(
+      'Reserved avatar home'
+    )
   })
 
   it('accepts only the one avatar tool from system/init', () => {

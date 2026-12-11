@@ -238,7 +238,10 @@ export function startAvatar(
   const avatar = new AvatarRuntime({
     settings: () => avatarSettings(store),
     setEnabledSetting: (enabled) => {
-      store.updateSettings({ avatar: { ...avatarSettings(store), enabled } })
+      store.updateSettings(
+        { avatar: { ...avatarSettings(store), enabled } },
+        { notifyListeners: true }
+      )
     },
     isDesktopHost: true,
     stores,
@@ -285,10 +288,8 @@ export function startAvatar(
   bindAvatarRuntime(runtime, avatar)
   setAvatarSessionIdProvider({
     currentSessionId: () => avatar.currentSessionId(),
-    isAvatarSession: (sessionId) => {
-      if (avatar.isAvatarSession(sessionId)) {
-        return true
-      }
+    isAvatarSession: (sessionId) => avatar.isAvatarSession(sessionId),
+    isInAvatarHome: (sessionId) => {
       const record = readAgentSessionRecordStore()?.getRecord(sessionId)
       return record ? isAvatarHomeLocation(avatar.state().homeWorkspaceKey, record.location) : false
     },

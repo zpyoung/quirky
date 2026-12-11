@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { z } from 'zod'
-import { setAvatarSessionIdProvider } from '../../avatar/avatar-session-identity'
+import { isAvatarSession, setAvatarSessionIdProvider } from '../../avatar/avatar-session-identity'
 import { refuseAvatarBoundary } from './avatar-input-boundary'
 import type { RpcRequest } from './core'
 import type { RpcDispatchStreamingOptions } from './dispatcher-stream-options'
@@ -127,6 +127,17 @@ describe('avatar input boundary', () => {
   })
   afterEach(() => {
     setAvatarSessionIdProvider(null)
+  })
+
+  it('protects older home chats without assigning them the avatar role', () => {
+    setAvatarSessionIdProvider({
+      currentSessionId: () => AVATAR,
+      isInAvatarHome: (sessionId) => sessionId === OTHER
+    })
+    expect(isAvatarSession(OTHER)).toBe(false)
+    expect(
+      refuseAvatarBoundary(request('agentSession.cancel', { sessionId: OTHER }), AGENT_CLI)
+    ).toEqual(expect.any(String))
   })
 
   describe.each([
