@@ -7,6 +7,14 @@ import { CHAT_APPEARANCE_CLASS, ChatAppearanceContext } from '../chat-appearance
 afterEach(cleanup)
 
 const LONG_LINE = 'x'.repeat(140)
+const appearance = {
+  colorScheme: 'dark',
+  '--chat-font-size': '18px',
+  '--chat-ui-font-size': '16px',
+  '--chat-code-font-size': '14px',
+  '--chat-content-max-width': '48rem'
+} as const
+
 const CODE = Array.from({ length: 30 }, (_, at) => `line ${at + 1} ${LONG_LINE}`).join('\n')
 
 it('opens a code block whole at full size with Copy, and Escape returns focus to its button', async () => {
@@ -35,15 +43,7 @@ it('offers no full-size view while the fence is still being written', () => {
 
 it("draws the whole full-size dialog, title bar included, in the chat's appearance", async () => {
   render(
-    <ChatAppearanceContext.Provider
-      value={{
-        colorScheme: 'dark',
-        '--chat-font-size': '18px',
-        '--chat-ui-font-size': '16px',
-        '--chat-code-font-size': '14px',
-        '--chat-content-max-width': '48rem'
-      }}
-    >
+    <ChatAppearanceContext.Provider value={appearance}>
       <CodeBlock code={CODE} language="" isIncomplete={false} />
     </ChatAppearanceContext.Provider>
   )
