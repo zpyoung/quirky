@@ -1,14 +1,28 @@
 import { app } from 'electron'
-import { constants, copyFileSync, mkdirSync, readFileSync } from 'node:fs'
+import {
+  closeSync,
+  constants,
+  fstatSync,
+  fsyncSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import { dirname, join } from 'node:path'
-import { durableWriteTempPath, writeFileDurableSync } from '../durable-file-write'
+import {
+  durableWriteTempPath,
+  publishFileDurableSync,
+  writeFileDurableSync
+} from '../durable-file-write'
 
 /** A JSON file of browser profile id → site → entry, kept in the Quirky profile directory. */
-export type BrowserProfileSiteStore<Entry> = {
+type BrowserProfileSiteStore<Entry> = {
   configure: (profileDirectory: string) => void
   get: (profileId: string, site: string) => Entry | undefined
-  /** Null forgets the site. */
-  set: (profileId: string, site: string, entry: Entry | null) => void
+  /** Only the supplied fields change; undefined forgets a field. */
+  update: (profileId: string, site: string, patch: Partial<Entry>) => void
   list: (profileId: string) => [site: string, entry: Entry][]
   forget: (profileId: string) => void
 }
@@ -17,115 +31,157 @@ function hasFileErrorCode(error: unknown, code: string): error is Error & { code
   return error instanceof Error && 'code' in error && error.code === code
 }
 
-type StoredSites<Entry> = Record<string, Record<string, Entry>>
+type SiteFields = Record<string, unknown>
+type StoredSites = Record<string, Record<string, SiteFields>>
+type SiteStoreFile = { version: 1; profiles: StoredSites }
+type LoadedStore = { path: string; file: SiteStoreFile; absent: boolean }
 
-export function createBrowserProfileSiteStore<Entry>({
+const utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
+
+function isSiteStoreFile(value: unknown): value is SiteStoreFile {
+  if (!value || typeof value !== 'object' || !('version' in value) || value.version !== 1) {
+    return false
+  }
+  const profiles = 'profiles' in value ? value.profiles : null
+  if (!profiles || typeof profiles !== 'object' || Array.isArray(profiles)) {
+    return false
+  }
+  return Object.values(profiles).every(
+    (sites) =>
+      sites &&
+      typeof sites === 'object' &&
+      !Array.isArray(sites) &&
+      Object.values(sites).every(
+        (fields) => fields && typeof fields === 'object' && !Array.isArray(fields)
+      )
+  )
+}
+
+function ownValue<T>(record: Record<string, T> | undefined, key: string): T | undefined {
+  return record && Object.hasOwn(record, key) ? record[key] : undefined
+}
+
+function readStoreBytes(path: string): Buffer {
+  const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
+  try {
+    if (!fstatSync(fd).isFile()) {
+      throw new Error('Not a regular site store file')
+    }
+    return readFileSync(fd)
+  } finally {
+    closeSync(fd)
+  }
+}
+
+function writeNewStoreFile(path: string, bytes: string | Buffer): boolean {
+  const temp = durableWriteTempPath(path)
+  const fd = openSync(temp, 'wx', 0o600)
+  let published = false
+  try {
+    try {
+      writeFileSync(fd, bytes)
+      fsyncSync(fd)
+    } finally {
+      closeSync(fd)
+    }
+    published = publishFileDurableSync(temp, path)
+    return published
+  } finally {
+    if (!published) {
+      rmSync(temp, { force: true })
+    }
+  }
+}
+
+export function createBrowserProfileSiteStore<Entry extends object>({
   fileName,
   description,
   parseEntry
 }: {
   fileName: string
-  /** Names the file in the save-failure log. */
+  /** Fixed label for storage errors; never include stored data in logs. */
   description: string
-  /** Null drops an unreadable or empty entry. */
+  /** Project supported fields for reads without changing what is kept on disk. */
   parseEntry: (value: unknown) => Entry | null
 }): BrowserProfileSiteStore<Entry> {
   let filePathOverride: string | null = null
-  let cached: { path: string; sites: StoredSites<Entry> } | null = null
-  let lastReadFailure: { path: string; malformed: boolean } | null = null
+  let cached: LoadedStore | null = null
+  let lastReadFailure: { path: string; kind: 'read' | 'parse'; backedUp?: boolean } | null = null
 
   // Why lazy: app.getPath('userData') throws before ready.
   const storePath = (): string => filePathOverride ?? join(app.getPath('userData'), fileName)
 
-  const parse = (raw: string): StoredSites<Entry> => {
-    const parsed: unknown = JSON.parse(raw)
-    const stored: StoredSites<Entry> = {}
-    if (!parsed || typeof parsed !== 'object' || !('profiles' in parsed)) {
-      throw new Error('Invalid profile site store')
+  const readFailed = (path: string, kind: 'read' | 'parse', bytes?: Buffer): null => {
+    cached = null
+    const repeated = lastReadFailure?.path === path && lastReadFailure.kind === kind
+    if (!repeated) {
+      lastReadFailure = { path, kind }
+      console.error(`[browser] Could not ${kind} ${description}`)
     }
-    const { profiles } = parsed
-    if (!profiles || typeof profiles !== 'object' || Array.isArray(profiles)) {
-      throw new Error('Invalid profile site store')
-    }
-    for (const [profileId, sites] of Object.entries(profiles)) {
-      if (!sites || typeof sites !== 'object') {
-        continue
-      }
-      const parsedSites: Record<string, Entry> = {}
-      for (const [site, value] of Object.entries(sites)) {
-        const entry = parseEntry(value)
-        if (entry !== null) {
-          parsedSites[site] = entry
-        }
-      }
-      stored[profileId] = parsedSites
-    }
-    return stored
-  }
-
-  const readFailed = (path: string, error: unknown, malformed: boolean): null => {
-    // Leave the primary untouched; a later read can succeed after the file is repaired.
-    if (lastReadFailure?.path !== path || lastReadFailure.malformed !== malformed) {
-      lastReadFailure = { path, malformed }
-      console.error(`[browser] Could not read ${description}:`, error)
-      if (malformed) {
-        try {
-          copyFileSync(path, `${path}.bak`, constants.COPYFILE_EXCL)
-        } catch (backupError) {
-          if (!hasFileErrorCode(backupError, 'EEXIST')) {
-            console.error(`[browser] Could not back up ${description}:`, backupError)
-          }
+    if (bytes && lastReadFailure && !lastReadFailure.backedUp) {
+      try {
+        writeNewStoreFile(`${path}.bak`, bytes)
+        lastReadFailure.backedUp = true
+      } catch {
+        if (!repeated) {
+          console.error(`[browser] Could not back up ${description}`)
         }
       }
     }
     return null
   }
 
-  const load = (): StoredSites<Entry> | null => {
+  const load = (fresh = false): LoadedStore | null => {
     let path: string
     try {
       path = storePath()
     } catch {
       return null
     }
-    if (cached?.path === path) {
-      return cached.sites
+    if (!fresh && cached?.path === path) {
+      return cached
     }
-    let raw: string
+    let bytes: Buffer
     try {
-      raw = readFileSync(path, 'utf-8')
+      bytes = readStoreBytes(path)
     } catch (error) {
       if (!hasFileErrorCode(error, 'ENOENT')) {
-        return readFailed(path, error, false)
+        return readFailed(path, 'read')
       }
-      const sites = {}
-      cached = { path, sites }
+      cached = null
       lastReadFailure = null
-      return sites
+      return { path, file: { version: 1, profiles: {} }, absent: true }
     }
     try {
-      const sites = parse(raw)
-      cached = { path, sites }
+      const file: unknown = JSON.parse(utf8.decode(bytes))
+      if (!isSiteStoreFile(file)) {
+        return readFailed(path, 'parse', bytes)
+      }
       lastReadFailure = null
-      return sites
-    } catch (error) {
-      return readFailed(path, error, true)
+      cached = { path, file, absent: false }
+      return cached
+    } catch {
+      return readFailed(path, 'parse', bytes)
     }
   }
 
-  const persist = (sites: StoredSites<Entry>): void => {
+  const persist = ({ path, file, absent }: LoadedStore): void => {
     try {
-      const path = storePath()
-      cached = { path, sites }
-      mkdirSync(dirname(path), { recursive: true })
-      writeFileDurableSync(
-        durableWriteTempPath(path),
-        path,
-        `${JSON.stringify({ version: 1, profiles: sites }, null, 2)}\n`
-      )
-    } catch (error) {
-      // Why: the change still holds for this run; failing the user's action would punish them.
-      console.error(`[browser] Could not save ${description}:`, error)
+      const payload = `${JSON.stringify(file, null, 2)}\n`
+      if (absent) {
+        mkdirSync(dirname(path), { recursive: true })
+        if (!writeNewStoreFile(path, payload)) {
+          cached = null
+          console.error(`[browser] Could not save ${description}`)
+          return
+        }
+      } else {
+        writeFileDurableSync(durableWriteTempPath(path), path, payload, 0o600)
+      }
+      cached = { path, file, absent: false }
+    } catch {
+      cached = null
+      console.error(`[browser] Could not save ${description}`)
     }
   }
 
@@ -133,29 +189,52 @@ export function createBrowserProfileSiteStore<Entry>({
     configure: (profileDirectory) => {
       filePathOverride = join(profileDirectory, fileName)
     },
-    get: (profileId, site) => load()?.[profileId]?.[site],
-    set: (profileId, site, entry) => {
-      const stored = load()
-      if (!stored) {
+    get: (profileId, site) => {
+      const value = ownValue(ownValue(load()?.file.profiles, profileId), site)
+      return value && (parseEntry(value) ?? undefined)
+    },
+    update: (profileId, site, patch) => {
+      // Derive the patch from disk, not a cached read that might predate a failure or a repair.
+      const loaded = load(true)
+      if (!loaded) {
         return
       }
-      const sites = { ...stored[profileId] }
-      if (entry === null) {
-        delete sites[site]
-      } else {
-        sites[site] = entry
+      const { profiles } = loaded.file
+      const sites = ownValue(profiles, profileId)
+      const current = ownValue(sites, site)
+      const changes = Object.entries(patch)
+      if (changes.every(([key, value]) => ownValue(current, key) === value)) {
+        return
       }
-      persist({ ...stored, [profileId]: sites })
+      const fields = { ...current, ...patch }
+      for (const [key, value] of changes) {
+        if (value === undefined) {
+          delete fields[key]
+        }
+      }
+      const updated = { ...sites, [site]: fields }
+      if (Object.keys(fields).length === 0) {
+        delete updated[site]
+      }
+      persist({
+        ...loaded,
+        file: { ...loaded.file, profiles: { ...profiles, [profileId]: updated } }
+      })
     },
     list: (profileId) =>
-      Object.entries(load()?.[profileId] ?? {}).sort(([a], [b]) => a.localeCompare(b)),
+      Object.entries(ownValue(load()?.file.profiles, profileId) ?? {})
+        .flatMap(([site, value]): [string, Entry][] => {
+          const entry = parseEntry(value)
+          return entry === null ? [] : [[site, entry]]
+        })
+        .sort(([a], [b]) => a.localeCompare(b)),
     forget: (profileId) => {
-      const stored = load()
-      if (!stored || !(profileId in stored)) {
+      const loaded = load(true)
+      if (!loaded || !Object.hasOwn(loaded.file.profiles, profileId)) {
         return
       }
-      const { [profileId]: _forgotten, ...rest } = stored
-      persist(rest)
+      const { [profileId]: _forgotten, ...profiles } = loaded.file.profiles
+      persist({ ...loaded, file: { ...loaded.file, profiles } })
     }
   }
 }

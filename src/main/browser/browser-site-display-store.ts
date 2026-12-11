@@ -40,7 +40,11 @@ export function updateBrowserSiteDisplay(
   site: string,
   update: BrowserSiteDisplay
 ): void {
-  store.set(profileId, site, parseSiteDisplay({ ...store.get(profileId, site), ...update }))
+  const patch = { ...update }
+  if (typeof patch.zoomLevel === 'number') {
+    patch.zoomLevel = normalizeBrowserPageZoomLevel(patch.zoomLevel)
+  }
+  store.update(profileId, site, patch)
 }
 
 export function forgetBrowserSiteDisplay(profileId: string): void {

@@ -1,3 +1,4 @@
+import { constants } from 'node:fs'
 import { vi } from 'vitest'
 
 type RegistryMock = ReturnType<typeof vi.fn>
@@ -78,12 +79,23 @@ export function installModuleMocks(
     }
   }))
 
+  let siteReadPath: string | undefined
   vi.doMock('node:fs', () => ({
+    constants,
     // The identity sidecar goes through writeFileDurableSync, so the in-memory fs has to
     // answer its fsync/rename syscalls too or every identity write looks like a disk failure.
     closeSync: vi.fn(),
     fsyncSync: vi.fn(),
-    openSync: vi.fn(() => 1),
+    openSync: vi.fn((p: string, flags: string | number) => {
+      if (typeof flags === 'number') {
+        siteReadPath = fsKey(p)
+        if (!fsState.files.has(siteReadPath)) {
+          throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' })
+        }
+      }
+      return 1
+    }),
+    fstatSync: vi.fn(() => ({ isFile: () => true })),
     rmSync: vi.fn((p: string) => {
       const key = fsKey(p)
       fsState.present.delete(key)
@@ -104,14 +116,15 @@ export function installModuleMocks(
     existsSync: vi.fn((p: string) => fsState.present.has(fsKey(p))),
     mkdirSync: vi.fn(),
     statSync: vi.fn(() => ({ mtimeMs: 0 })),
-    readFileSync: vi.fn((p: string) => {
-      const v = fsState.files.get(fsKey(p))
+    readFileSync: vi.fn((p: string | number) => {
+      const key = typeof p === 'number' ? siteReadPath : fsKey(p)
+      const v = key === undefined ? undefined : fsState.files.get(key)
       if (v === undefined) {
         // Carry the code: absent data reads as "missing", while a codeless throw would
         // look "unreadable" and make every caller refuse to write.
         throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' })
       }
-      return v
+      return typeof p === 'number' ? Buffer.from(v) : v
     }),
     renameSync: vi.fn((from: string, to: string) => {
       const sourceKey = fsKey(from)

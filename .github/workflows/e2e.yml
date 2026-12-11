@@ -548,6 +548,31 @@ jobs:
             src/main/browser/browser-screencast-stream.test.ts \
             src/renderer/src/components/browser-pane/stream-remote/remote-browser-stream-lifecycle.test.ts
 
+      - name: Check changed browser site store files
+        if: inputs.browser_read_only && inputs.test_files == '["tests/e2e/paired-client-hosted-browser.spec.ts"]'
+        run: |
+          files=(
+            src/main/browser/browser-profile-site-store.ts
+            src/main/browser/browser-profile-site-store.test.ts
+            src/main/browser/browser-site-display-store.ts
+            src/main/browser/browser-site-permission-store.ts
+            src/main/browser/__mocks__/browser-session-registry-persistence-fixture.ts
+          )
+          node config/scripts/run-oxlint.mjs --threads=2 --no-ignore -- "${files[@]}"
+          RAYON_NUM_THREADS=2 TSRS_FAST=0 node config/scripts/run-oxlint.mjs \
+            --threads=2 --no-ignore --type-check-only -- "${files[@]}"
+
+      - name: Run scoped browser site store regressions
+        if: inputs.browser_read_only && inputs.test_files == '["tests/e2e/paired-client-hosted-browser.spec.ts"]'
+        run: |
+          pnpm exec vitest run --config config/vitest.config.ts \
+            src/main/browser/browser-profile-site-store.test.ts \
+            src/main/browser/browser-site-permission-prompt.test.ts \
+            src/main/browser/browser-site-display-controller.test.ts \
+            src/main/browser/browser-session-partition-policies.test.ts \
+            src/main/browser/browser-session-registry.persistence.test.ts \
+            src/main/browser/browser-session-registry.test.ts
+
       - name: Upload paired browser traces
         if: failure() || cancelled()
         uses: actions/upload-artifact@v7
