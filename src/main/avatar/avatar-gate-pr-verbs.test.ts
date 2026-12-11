@@ -11,7 +11,7 @@ import { AvatarGateError } from './avatar-gate'
 import type { GateBotPort, GateBotPRPort } from './avatar-gate-bots'
 import { AVATAR_LOCAL_HOST_ID } from './avatar-rpc-port'
 import { BILLING_WORKTREE, createGateHarness, type GateHarness } from './avatar-gate.test-fixture'
-import { fakeHost } from './avatar-runtime.test-fixture'
+import { fakeHost, NOW } from './avatar-runtime.test-fixture'
 
 const BOT_SESSION = 'bot-session'
 const URL = 'https://github.com/example/billing/pull/812'
@@ -238,7 +238,7 @@ describe('a bot messaging the owning session', () => {
     const deps = {
       host: async () => host.host,
       avatarSessionId: () => 'claude_avatar_1',
-      now: () => 0
+      now: () => NOW
     }
     const world = newWorld()
     // the production agent port's sendChat, as avatar-authority wires it
@@ -266,7 +266,7 @@ describe('a bot messaging the owning session', () => {
   it("leaves the avatar's own chat message unchanged when no bot speaks", async () => {
     const host = fakeHost()
     await sendAvatarAgentMessage(
-      { host: async () => host.host, avatarSessionId: () => 'claude_avatar_1', now: () => 0 },
+      { host: async () => host.host, avatarSessionId: () => 'claude_avatar_1', now: () => NOW },
       'chat-owner',
       'Hold the merge until QA signs off'
     )
