@@ -17,6 +17,9 @@ import {
 } from '../slices/repo-host-identity'
 import { callRuntimeRpc } from '../../runtime/runtime-rpc-client'
 import { ipcOrRuntimeTargetForHostId } from '../../runtime/runtime-client-target'
+import { captureRuntimeEnvironmentRequestRevision } from '../../runtime/runtime-environment-revision'
+import { assertRuntimeStatusCompatible } from '../../runtime/runtime-protocol-compat'
+import type { RuntimeStatus } from '../../../../shared/runtime-types'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host'
 import type { ProjectRemovalFailure, RepoSlice } from '../repos/repo-state'
 import { mergeProjectCompatibilityForHostRepoChange } from '../repos/repo-catalog-identity'
@@ -103,12 +106,36 @@ export function createProjectGroupMutationActions(
         if (!target) {
           return false
         }
-        if (target.kind !== 'local' && updates.folderScripts !== undefined) {
+        const timeoutMs = 15_000
+        let pin:
+          | {
+              expectedEnvironmentPairingRevision?: number
+              expectedEnvironmentRuntimeId: string
+              skipCompatibilityCheck: true
+            }
+          | undefined
+        if (target.kind === 'environment' && updates.folderScripts !== undefined) {
+          const expectedEnvironmentPairingRevision = captureRuntimeEnvironmentRequestRevision(
+            target.environmentId
+          )
+          const status = await callRuntimeRpc<RuntimeStatus>(target, 'status.get', undefined, {
+            timeoutMs,
+            expectedEnvironmentPairingRevision
+          })
+          assertRuntimeStatusCompatible(status)
+          if (typeof status.runtimeId !== 'string' || !status.runtimeId.trim()) {
+            return false
+          }
+          pin = {
+            expectedEnvironmentPairingRevision,
+            expectedEnvironmentRuntimeId: status.runtimeId,
+            skipCompatibilityCheck: true
+          }
           const receipt = await callRuntimeRpc<{ supportsFolderScripts?: true }>(
             target,
             'projectGroup.list',
             undefined,
-            { timeoutMs: 15_000 }
+            { timeoutMs, ...pin }
           )
           if (receipt.supportsFolderScripts !== true) {
             return false
@@ -122,7 +149,7 @@ export function createProjectGroupMutationActions(
                   target,
                   'projectGroup.update',
                   { groupId, updates },
-                  { timeoutMs: 15_000 }
+                  { timeoutMs, ...pin }
                 )
               ).group
         if (

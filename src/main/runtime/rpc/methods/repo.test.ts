@@ -13,6 +13,8 @@ import {
 import { remoteRuntimeClientCapabilities } from '../../../../shared/remote-runtime-client-capabilities'
 import { REPO_SEARCH_REFS_MAX_LIMIT } from '../../../../shared/repo-search-limits'
 import { SSH_TARGET_MANAGEMENT_RUNTIME_CAPABILITY } from '../../../../shared/ssh-target-management'
+import { getDefaultPersistedState } from '../../../../shared/constants'
+import { ProjectGroupPersistenceOperations } from '../../../persistence/tracking-repos/project-group-operations'
 
 function makeRequest(method: string, params?: unknown): RpcRequest {
   return { id: 'req-1', authToken: 'tok', method, params }
@@ -650,6 +652,50 @@ describe('repo RPC methods', () => {
       ok: true,
       result: { repo: { id: 'repo-1', upstream: { owner: 'stablyai', repo: 'quirky' } } }
     })
+  })
+
+  it('stores and clears the advertised folder scripts on the selected host group', async () => {
+    const state = getDefaultPersistedState('/synthetic')
+    const operations = new ProjectGroupPersistenceOperations({
+      state,
+      scheduleSave: () => {},
+      removeWorkspaceLineageForFolderParent: () => {},
+      pruneMobileClientTabSelections: () => {}
+    })
+    const group = operations.createProjectGroup({ name: 'Selected', createdFrom: 'manual' })
+    const other = operations.createProjectGroup({ name: 'Other', createdFrom: 'manual' })
+    const dispatcher = repoDispatcher({
+      getRuntimeId: () => 'fixture-runtime',
+      listVisibleProjectGroups: () => operations.getProjectGroups(),
+      updateProjectGroup: async (id, updates) => operations.updateProjectGroup(id, updates)
+    })
+    const folderScripts = { setup: ':', archive: ':' }
+
+    await expect(dispatcher.dispatch(makeRequest('projectGroup.list'))).resolves.toMatchObject({
+      ok: true,
+      result: { supportsFolderScripts: true }
+    })
+    await expect(
+      dispatcher.dispatch(
+        makeRequest('projectGroup.update', {
+          groupId: group.id,
+          updates: { folderScripts }
+        })
+      )
+    ).resolves.toMatchObject({ ok: true, result: { group: { id: group.id, folderScripts } } })
+    expect(state.projectGroups?.find(({ id }) => id === group.id)?.folderScripts).toEqual(
+      folderScripts
+    )
+    expect(state.projectGroups?.find(({ id }) => id === other.id)?.folderScripts).toBeUndefined()
+    await expect(
+      dispatcher.dispatch(
+        makeRequest('projectGroup.update', {
+          groupId: group.id,
+          updates: { folderScripts: null }
+        })
+      )
+    ).resolves.toMatchObject({ ok: true })
+    expect(state.projectGroups?.find(({ id }) => id === group.id)?.folderScripts).toBeUndefined()
   })
 
   it('routes project group mutations to the runtime server', async () => {

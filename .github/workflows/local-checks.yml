@@ -160,6 +160,15 @@ jobs:
           src/main/runtime/rpc/methods/orchestration/worker/composed-workers.test.ts
           src/main/runtime/rpc/methods/orchestration/worker/worker-worktree-creation.test.ts
           src/main/runtime/structured-chat-worker-helpers.test.ts
+      - name: Check folder setup cleanup and script writes
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose
+          src/main/folder-workspace-hooks.test.ts
+          src/main/ipc/runtime-environments/runtime-environment-request-connections.test.ts
+          src/main/ipc/runtime-environments/runtime-environment-runtime-pinned-send.test.ts
+          src/main/ipc/runtime-environments/runtime-environment-support-routing.test.ts
+          src/main/runtime/rpc/methods/repo.test.ts
+          src/renderer/src/store/slices/repos-project-mutations.test.ts
 
   codex-history-reference-index:
     if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'codex-history-reference-index'

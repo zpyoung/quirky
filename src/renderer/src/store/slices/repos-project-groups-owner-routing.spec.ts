@@ -3,10 +3,12 @@ import type { FolderWorkspace } from '../../../../shared/folder-workspace-types'
 import type { ProjectGroup } from '../../../../shared/project-group-types'
 import type { Repo } from '../../../../shared/repo-types'
 import {
+  createCompatibleRuntimeStatusResponse,
   createCompatibleRuntimeStatusResponseIfNeeded,
   type RuntimeEnvironmentCallRequest
 } from '../../runtime/runtime-compatibility-test-fixture'
 import { clearRuntimeCompatibilityCacheForTests } from '../../runtime/runtime-rpc-client'
+import { replaceRuntimeEnvironmentRevisions } from '../../runtime/runtime-environment-revision'
 import { createTestStore } from './store-test-helpers'
 
 export function registerReposProjectGroupsOwnerRoutingTests(): void {
@@ -54,6 +56,7 @@ export function registerReposProjectGroupsOwnerRoutingTests(): void {
 
   beforeEach(() => {
     clearRuntimeCompatibilityCacheForTests()
+    replaceRuntimeEnvironmentRevisions([])
     vi.clearAllMocks()
     projectGroupsUpdate.mockResolvedValue(null)
     projectGroupsDelete.mockResolvedValue(false)
@@ -102,11 +105,18 @@ export function registerReposProjectGroupsOwnerRoutingTests(): void {
       })
     })
 
-    it.each([undefined, true])(
-      'writes folder scripts only when the owner supports them (%s)',
+    it.each([undefined, false, 'true', true])(
+      'writes folder scripts only when the exact owner advertises support (%s)',
       async (supportsFolderScripts) => {
+        replaceRuntimeEnvironmentRevisions([{ id: 'env-1', createdAt: 1, pairingRevision: 7 }])
         const group: ProjectGroup = { ...folderScanGroup, executionHostId: 'runtime:env-1' }
-        const folderScripts = { setup: 'echo setup', archive: '' }
+        const localGroup: ProjectGroup = { ...folderScanGroup, executionHostId: 'local' }
+        const folderScripts = { setup: ':', archive: '' }
+        runtimeEnvironmentTransportCall.mockImplementation((args: RuntimeEnvironmentCallRequest) =>
+          args.method === 'status.get'
+            ? createCompatibleRuntimeStatusResponse('runtime-remote')
+            : runtimeEnvironmentCall(args)
+        )
         runtimeEnvironmentCall.mockImplementation(({ method }: RuntimeEnvironmentCallRequest) =>
           runtimeRpcResponse(
             method === 'projectGroup.list'
@@ -115,21 +125,77 @@ export function registerReposProjectGroupsOwnerRoutingTests(): void {
           )
         )
         const store = createTestStore()
-        store.setState({ projectGroups: [group] })
+        store.setState({ projectGroups: [localGroup, group] })
+        const supported = supportsFolderScripts === true
 
         await expect(
-          store.getState().updateProjectGroup(group.id, { folderScripts })
-        ).resolves.toBe(Boolean(supportsFolderScripts))
-        expect(store.getState().projectGroups[0]?.folderScripts).toEqual(
-          supportsFolderScripts ? folderScripts : undefined
+          store
+            .getState()
+            .updateProjectGroup(group.id, { folderScripts }, { hostId: 'runtime:env-1' })
+        ).resolves.toBe(supported)
+        expect(store.getState().projectGroups[0]).toEqual(localGroup)
+        expect(store.getState().projectGroups[1]?.folderScripts).toEqual(
+          supported ? folderScripts : undefined
         )
+        expect(projectGroupsUpdate).not.toHaveBeenCalled()
         expect(runtimeEnvironmentCall.mock.calls.map(([call]) => call.method)).toEqual(
-          supportsFolderScripts
-            ? ['projectGroup.list', 'projectGroup.update']
-            : ['projectGroup.list']
+          supported ? ['projectGroup.list', 'projectGroup.update'] : ['projectGroup.list']
         )
+        for (const [call] of runtimeEnvironmentCall.mock.calls) {
+          expect(call).toMatchObject({
+            selector: 'env-1',
+            expectedEnvironmentPairingRevision: 7,
+            expectedEnvironmentRuntimeId: 'runtime-remote'
+          })
+        }
       }
     )
+
+    it('refuses clearing scripts if the owner status cannot identify a runtime', async () => {
+      const group: ProjectGroup = {
+        ...folderScanGroup,
+        executionHostId: 'runtime:env-1',
+        folderScripts: { setup: ':', archive: '' }
+      }
+      runtimeEnvironmentTransportCall.mockResolvedValue(createCompatibleRuntimeStatusResponse(''))
+      const store = createTestStore()
+      store.setState({ projectGroups: [group] })
+
+      await expect(
+        store.getState().updateProjectGroup(group.id, { folderScripts: null })
+      ).resolves.toBe(false)
+
+      expect(runtimeEnvironmentTransportCall.mock.calls.map(([call]) => call.method)).toEqual([
+        'status.get'
+      ])
+      expect(projectGroupsUpdate).not.toHaveBeenCalled()
+      expect(store.getState().projectGroups).toEqual([group])
+    })
+
+    it('clears scripts on the local owner without touching the focused peer', async () => {
+      const group: ProjectGroup = {
+        ...folderScanGroup,
+        executionHostId: 'local',
+        folderScripts: { setup: ':', archive: ':' }
+      }
+      projectGroupsUpdate.mockResolvedValue(folderScanGroup)
+      const store = createTestStore()
+      store.setState({
+        settings: { activeRuntimeEnvironmentId: 'env-1' } as never,
+        projectGroups: [group]
+      })
+
+      await expect(
+        store.getState().updateProjectGroup(group.id, { folderScripts: null })
+      ).resolves.toBe(true)
+
+      expect(projectGroupsUpdate).toHaveBeenCalledWith({
+        groupId: group.id,
+        updates: { folderScripts: null }
+      })
+      expect(runtimeEnvironmentTransportCall).not.toHaveBeenCalled()
+      expect(store.getState().projectGroups[0]?.folderScripts).toBeUndefined()
+    })
 
     it('deletes a local folder-scan group while a runtime host is focused', async () => {
       projectGroupsDelete.mockResolvedValue(true)
