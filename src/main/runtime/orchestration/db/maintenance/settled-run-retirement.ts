@@ -64,6 +64,7 @@ const RUN_CHILD_DELETES: readonly ChildDeleteSpec[] = [
   { table: 'dispatch_contexts', where: 'run_id = ?1', pageRows: 32 },
   { table: 'messages', where: 'run_id = ?1', pageRows: 32 },
   { table: 'tasks', where: 'run_id = ?1' },
+  { table: 'removed_orchestration_work', where: 'run_id = ?1' },
   { table: 'structured_pointer_operations', where: "mailbox_handle = 'run:' || ?1" }
 ]
 

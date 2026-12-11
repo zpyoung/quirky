@@ -42,6 +42,7 @@ export function resetAll(this: OrchestrationDb): void {
     DELETE FROM tasks;
     DELETE FROM messages;
     DELETE FROM run_coordinator_handles;
+    DELETE FROM removed_orchestration_work;
     DELETE FROM runs;
     INSERT INTO runs (id, objective, home_database, consumer_generation, legacy)
       VALUES ('${LEGACY_RUN_ID}', 'Legacy orchestration state (inspect only)', 'this_database', 0, 1);
@@ -53,6 +54,10 @@ export function resetTasks(this: OrchestrationDb): void {
   // Why: messages survive this scope, so question threads are closed rather than deleted — an orphaned
   // question message would otherwise answer as a generic reply while legacy acknowledgment rejects it.
   this.runResetTransaction(`
+    INSERT OR IGNORE INTO removed_orchestration_work (run_id, kind, id)
+      SELECT run_id, 'task', id FROM tasks;
+    INSERT OR IGNORE INTO removed_orchestration_work (run_id, kind, id)
+      SELECT run_id, 'dispatch', id FROM dispatch_contexts;
     DELETE FROM coordinator_runs;
     DELETE FROM decision_gates;
     DELETE FROM remote_questions;

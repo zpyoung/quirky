@@ -27,6 +27,16 @@ CREATE TABLE IF NOT EXISTS terminal_mention_handles (
   handle   TEXT NOT NULL UNIQUE
 );
 
+CREATE TABLE IF NOT EXISTS removed_orchestration_work (
+  run_id     TEXT NOT NULL,
+  kind       TEXT NOT NULL CHECK(kind IN ('task', 'dispatch')),
+  id         TEXT NOT NULL,
+  removed_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  PRIMARY KEY (run_id, kind, id)
+);
+CREATE INDEX IF NOT EXISTS idx_removed_orchestration_work_recency
+  ON removed_orchestration_work(run_id, removed_at DESC, id DESC);
+
 CREATE TABLE IF NOT EXISTS federated_dispatches (
   dispatch_id             TEXT PRIMARY KEY,
   environment_id          TEXT NOT NULL,

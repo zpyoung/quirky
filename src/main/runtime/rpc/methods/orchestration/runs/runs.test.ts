@@ -3,6 +3,7 @@ import type { RpcContext } from '../../../core'
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
 import type { OrchestrationDb } from '../../../../orchestration/db'
 import type { QuirkyRuntimeService } from '../../../../quirky-runtime'
+import { createRootDispatch } from '../../../../orchestration/db/root-dispatch-test-fixture'
 import {
   getWorkstreamWorkerHooks,
   setWorkstreamWorkerHooks
@@ -359,6 +360,43 @@ describe('orchestration RPC methods', () => {
       expect(stopRelay).toHaveBeenCalledOnce()
       expect(db.getInbox()).toHaveLength(1)
       expect(db.listTasks()).toHaveLength(0)
+    })
+
+    it('reports work removed by a task reset in its original Run once', async () => {
+      setup()
+      const own = db.createTask({ spec: 'roots' })
+      const dispatch = createRootDispatch(db, own.id, 'term_worker')
+      const otherRun = db.createRun({
+        objective: 'other',
+        coordinatorHandle: null,
+        coordinatorPaneKey: null
+      })
+      const other = db.createTask({ runId: otherRun.id, spec: 'separate work' })
+
+      await call('orchestration.reset', { tasks: true })
+      await call('orchestration.reset', { tasks: true })
+
+      await expect(
+        call('orchestration.runShow', { id: own.run_id, removed: true })
+      ).resolves.toMatchObject({
+        removed: {
+          tasks: 1,
+          dispatches: 1,
+          recent: expect.arrayContaining([
+            { id: own.id, kind: 'task', removedAt: expect.any(String) },
+            { id: dispatch.id, kind: 'dispatch', removedAt: expect.any(String) }
+          ])
+        }
+      })
+      await expect(
+        call('orchestration.runShow', { id: otherRun.id, removed: true })
+      ).resolves.toMatchObject({
+        removed: {
+          tasks: 1,
+          dispatches: 0,
+          recent: [{ id: other.id, kind: 'task', removedAt: expect.any(String) }]
+        }
+      })
     })
 
     it('resets messages only', async () => {

@@ -20,4 +20,8 @@ export const RunListParams = z.object({
   cursor: z.string().min(1).optional()
 })
 
-export const RunShowParams = z.object({ id: requiredString('Missing --id'), from: OptionalString })
+export const RunShowParams = z.object({
+  id: requiredString('Missing --id'),
+  from: OptionalString,
+  removed: OptionalBoolean
+})

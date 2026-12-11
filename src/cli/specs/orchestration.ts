@@ -41,8 +41,12 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['orchestration', 'run-show'],
     summary: 'Show one lightweight orchestration Run',
-    usage: 'quirky orchestration run-show --id <run_id> [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'id']
+    usage: 'quirky orchestration run-show --id <run_id> [--removed] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'id', 'removed'],
+    booleanFlags: ['removed'],
+    notes: [
+      '--removed shows tasks and Dispatches deleted by reset --tasks, with up to 100 recent IDs.'
+    ]
   },
   {
     path: ['orchestration', 'send'],

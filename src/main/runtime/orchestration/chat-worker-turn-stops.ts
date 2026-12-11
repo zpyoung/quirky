@@ -44,20 +44,23 @@ type ChatStop = {
   reason: WorkerTurnStopReason
 }
 
-/** Failures already escalate as chat errors; a stopped or replaced turn is the user's own doing. */
+/** A stopped or replaced turn is the user's own doing, so it doesn't alert the coordinator. */
 function chatStop(event: AgentSessionTurnCompletionEvent): ChatStop | null {
   if (event.type === 'prompt') {
     const { sessionId, promptId } = event.prompt
     return { sessionId, stopKey: `prompt:${promptId}`, reason: 'needs-input' }
   }
-  if (event.type !== 'completion' || event.completion.outcome !== 'success') {
+  if (event.type !== 'completion') {
     return null
   }
-  const { sessionId, turnId, awaitingUser } = event.completion
+  const { sessionId, turnId, awaitingUser, outcome } = event.completion
+  if (outcome !== 'success' && outcome !== 'failure') {
+    return null
+  }
   return {
     sessionId,
     stopKey: `turn:${turnId}`,
-    reason: awaitingUser ? 'needs-input' : 'finished'
+    reason: outcome === 'failure' ? 'errored' : awaitingUser ? 'needs-input' : 'finished'
   }
 }
 
@@ -73,8 +76,12 @@ export function chatWorkerTurnStopReporter(deps: WorkerTurnStopReportDeps) {
       const stop = chatStop(event)
       const db = stop ? deps.getDb() : null
       const status = stop ? readStatus(stop.sessionId) : undefined
-      // A queued follow-up already started the next turn.
-      if (!stop || !db || (event.type !== 'prompt' && status?.status === 'working')) {
+      // A queued follow-up can supersede an idle notice, but the coordinator still needs errors.
+      if (
+        !stop ||
+        !db ||
+        (event.type !== 'prompt' && stop.reason !== 'errored' && status?.status === 'working')
+      ) {
         return
       }
       const approval =
