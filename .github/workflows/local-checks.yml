@@ -27,7 +27,8 @@ on:
             lint-ratchets,
             oxlint-upgrade,
             renderer-compiler,
-            mobile-issues-render
+            mobile-issues-render,
+            issues-merge-reconciliation
           ]
         default: contracts
 permissions:
@@ -222,6 +223,33 @@ jobs:
         run: >-
           pnpm exec vitest run --config config/vitest.config.ts --project node
           config/scripts/mobile-web-app-tasks-render.test.mjs
+
+  issues-merge-reconciliation:
+    if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'issues-merge-reconciliation'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Compose the Issues branch with pinned main in the runner
+        run: |
+          base=7fcf719bb3de5ecc97a58673c35f1e95c8e1edb0
+          tree="$(git merge-tree --write-tree HEAD "$base")"
+          printf 'lane=%s main=%s tree=%s\n' "$(git rev-parse HEAD)" "$base" "$tree"
+          git read-tree -m -u HEAD "$tree"
+      - uses: ./.github/actions/install-node-dependencies
+      - name: Run Issues reconciliation and startup tests without provider credentials or egress
+        run: |
+          scratch_home="$(mktemp -d "$RUNNER_TEMP/issues-home.XXXXXX")"
+          sudo unshare --net --setgid "$(id -g)" --setuid "$(id -u)" -- \
+            env -i PATH="$PATH" HOME="$scratch_home" CI=true \
+            pnpm exec vitest run --config config/vitest.config.ts --project node \
+              src/main/issues/pr-issue-linking.test.ts \
+              src/main/issues/pr-issue-linking-provider.test.ts \
+              src/main/startup/main-process-ready-duplicate-pty-repair.test.ts \
+              src/main/quirkyd/quirkyd-duplicate-pty-repair-startup.test.ts
 
   e2e-types:
     if: inputs.diagnostics == 'e2e-types'

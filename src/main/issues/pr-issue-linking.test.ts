@@ -119,6 +119,21 @@ describe('pull request linking and closing', () => {
     expect(state.link).toMatchObject({ state: 'closed' })
   })
 
+  it('ignores a merged refresh for a linked PR whose checkout has diverged', async () => {
+    const { service, linker } = setup()
+    const id = await file(service, 'Continue work on the old branch')
+    const pr = pullRequest({ title: `Fixes ${id}` })
+    await linker.observe({ worktreeId: WORKTREE_ID, pr })
+    const original = (await service.get({ id, target: QUIRKY_TARGET })).issue
+
+    await linker.observe({
+      worktreeId: WORKTREE_ID,
+      pr: { ...pr, state: 'merged', headDivergedFromMergedPRAtOid: 'later-head' }
+    })
+
+    expect((await service.get({ id, target: QUIRKY_TARGET })).issue).toEqual(original)
+  })
+
   it('does not reopen-close an issue that was reopened after its PR merged', async () => {
     const { service, linker } = setup()
     const id = await file(service, 'Quarantine')
