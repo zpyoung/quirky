@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url'
 import * as esbuild from 'esbuild'
 import { MOBILE_WEB_TARGET } from '../../mobile/scripts/mobile-web-target.mjs'
 import { packagedMermaidPageEnginePlugin } from '../../mobile/scripts/build-mermaid-page-engine.mjs'
+import { packagedTerminalWebglGlyphsPlugin } from '../../mobile/scripts/packaged-terminal-webgl-glyphs.mjs'
 import {
   MOBILE_WEB_BUNDLE_ENTRYPOINT,
   hashedAsset,
@@ -379,6 +380,7 @@ export function mobileWebAppBuildOptions(routes) {
     },
     plugins: [
       packagedMermaidPageEnginePlugin(),
+      packagedTerminalWebglGlyphsPlugin(),
       routeManifestPlugin(renderMobileWebAppRouteManifest(routes)),
       lucideBarrelPlugin,
       hairlineDevicePixelPlugin,
