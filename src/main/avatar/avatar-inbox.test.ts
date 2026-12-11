@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import { agentJournalSubmissionKey } from '../../shared/agent-session-journal-item-key'
-import { AVATAR_INBOX_CAPABILITY } from '../../shared/avatar/avatar-capability'
+import {
+  AVATAR_INBOX_CAPABILITY,
+  AVATAR_INBOX_TRACKED_WORK_CAPABILITY
+} from '../../shared/avatar/avatar-capability'
 import {
   AVATAR_BATCH_WINDOW_MS,
   type InboxItem,
@@ -24,6 +27,7 @@ import { AvatarInbox } from './avatar-inbox'
 import type { AvatarInboxStore } from './avatar-inbox-store'
 import { AvatarPass } from './avatar-pass'
 import { AvatarRemoteInbox } from './avatar-remote-inbox'
+import { createFakeRpc } from './avatar-gate.test-fixture'
 import { AVATAR_LOCAL_HOST_ID } from './avatar-rpc-port'
 import {
   AvatarUserActions,
@@ -122,7 +126,7 @@ function remoteItem(
 }
 
 /** A paired host that advertises the inbox; tests push its subscription events by hand. */
-function fakeRemoteHost() {
+function fakeRemoteHost(tracksWork = false) {
   const subscriptions: {
     params: unknown
     callbacks: FleetEnvironmentSubscriptionCallbacks
@@ -135,11 +139,14 @@ function fakeRemoteHost() {
     result,
     _meta: { runtimeId: 'remote' }
   })
+  const capabilities = tracksWork
+    ? [AVATAR_INBOX_CAPABILITY, AVATAR_INBOX_TRACKED_WORK_CAPABILITY]
+    : [AVATAR_INBOX_CAPABILITY]
   const environments: FleetEnvironmentTransport = {
     list: () => [{ id: REMOTE_ENV, pairingRevision: 1 }],
     availability: () => 'available',
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the mirror reads only `capabilities` of a status.
-    status: async () => ok({ capabilities: [AVATAR_INBOX_CAPABILITY] }) as never,
+    status: async () => ok({ capabilities }) as never,
     read: async (_identity, method, params) => {
       if (method === 'avatarInbox.presence') {
         presence.push(params)
@@ -175,7 +182,7 @@ function fakeRemoteHost() {
  * The avatar host as startup wires it: a running avatar, this host's hold with a live lease, one
  * mirrored paired host, the inbox between them, and the pass.
  */
-async function avatarHost() {
+async function avatarHost(tracksWork = false) {
   const rig = await running()
   const inboxTimers = timers()
   const remoteTimers = timers()
@@ -214,7 +221,7 @@ async function avatarHost() {
   })
   hold.setPresence({ avatarHostId: 'desktop', expiresAt: NOW + 120_000 })
   hold.onItem((item) => inbox.add(item))
-  const remote = fakeRemoteHost()
+  const remote = fakeRemoteHost(tracksWork)
   const mirror = new AvatarRemoteInbox({
     environments: remote.environments,
     stores: rig.stores,
@@ -470,6 +477,53 @@ describe('AvatarInbox', () => {
     }
   )
 
+  it.each([true, false])(
+    'publishes only this paired owner’s tracked targets (supports tracking: %s)',
+    async (tracksWork) => {
+      const host = await avatarHost(tracksWork)
+      host.stores.targets.touch({
+        kind: 'automation',
+        id: 'this-automation',
+        hostId: REMOTE_HOST,
+        repoId: null
+      })
+      host.stores.targets.touch({
+        kind: 'worktree',
+        id: 'local-workspace',
+        hostId: AVATAR_LOCAL_HOST_ID,
+        repoId: null
+      })
+      host.mirror.setPresent(true)
+      await mirrorConnected(host)
+
+      const initial = {
+        avatarHostId: 'desktop',
+        ttlMs: 120_000,
+        ...(tracksWork ? { trackedWork: [{ kind: 'automation', id: 'this-automation' }] } : {})
+      }
+      expect(host.remote.presence).toEqual([initial])
+      host.stores.targets.touch({
+        kind: 'worktree',
+        id: 'peer-workspace',
+        hostId: REMOTE_HOST,
+        repoId: null
+      })
+
+      if (tracksWork) {
+        expect(host.remote.presence.at(-1)).toEqual({
+          ...initial,
+          trackedWork: expect.arrayContaining([
+            { kind: 'automation', id: 'this-automation' },
+            { kind: 'worktree', id: 'peer-workspace' }
+          ])
+        })
+      } else {
+        expect(host.remote.presence).toEqual([initial])
+      }
+      host.mirror.stop()
+    }
+  )
+
   it('carries your stop of a loop it steers on the next wake, without a turn of its own (SC-9)', async () => {
     const host = await avatarHost()
     await pastSeed(host)
@@ -483,6 +537,7 @@ describe('AvatarInbox', () => {
     host.stores.targets.touch(loop)
     const actions = new AvatarUserActions({
       stores: host.stores,
+      rpc: createFakeRpc(),
       currentTurnId: () => host.runtime.currentTurn()?.turnId ?? null,
       steer: (entries) => host.runtime.steerUserActions(entries),
       queue: (entry) => host.inbox.addUserAction(entry)
@@ -526,6 +581,7 @@ describe('AvatarInbox', () => {
     const runtimeKey = {}
     const actions = new AvatarUserActions({
       stores: host.stores,
+      rpc: createFakeRpc(),
       currentTurnId: () => host.runtime.currentTurn()?.turnId ?? null,
       steer: (entries) => host.runtime.steerUserActions(entries),
       queue: (entry) => host.inbox.addUserAction(entry)

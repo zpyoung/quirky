@@ -1,4 +1,8 @@
-import { avatarTargetSchema } from '../../shared/avatar/avatar-schema'
+import {
+  avatarTargetSchema,
+  avatarTrackedWorkSchema,
+  type AvatarTrackedWork
+} from '../../shared/avatar/avatar-schema'
 import {
   AVATAR_RESOLVED_ITEM_RETENTION_MS,
   avatarTargetKey,
@@ -85,6 +89,29 @@ export class AvatarTargetStore {
   findActive(target: Pick<AvatarTarget, 'kind' | 'id' | 'hostId'>): AvatarTargetRecord | null {
     const record = this.get(avatarTargetKey(target))
     return record?.active === true ? record : null
+  }
+
+  /** Workspaces and automations the paired owner should offer updates for during this avatar lease. */
+  trackedWork(hostId: string): AvatarTrackedWork[] {
+    const rows = this.database
+      .connection()
+      .prepare(
+        `SELECT target_json FROM avatar_targets
+       WHERE active = 1 AND json_extract(target_json, '$.hostId') = ?
+         AND json_extract(target_json, '$.kind') IN ('worktree', 'automation')`
+      )
+      .all(hostId)
+    const targets: AvatarTrackedWork[] = []
+    for (const row of rows) {
+      if (typeof row.target_json !== 'string') {
+        continue
+      }
+      const read = avatarTrackedWorkSchema.safeParse(parseStoredJson(row.target_json))
+      if (read.success) {
+        targets.push(read.data)
+      }
+    }
+    return targets
   }
 
   /** The target reached a terminal state: stopped, completed, removed, closed or deleted. */

@@ -11,6 +11,7 @@ import { RuntimeRpcCallQueueOverloadError } from '../../../shared/runtime-rpc-ca
 import type { RuntimeRpcResponse } from '../../../shared/runtime-rpc-envelope'
 import { toRuntimeExecutionHostId } from '../../../shared/execution-host'
 import { AvatarDatabase } from '../../avatar/avatar-database'
+import { createFakeRpc } from '../../avatar/avatar-gate.test-fixture'
 import { createAvatarStores } from '../../avatar/avatar-stores'
 import { AvatarUserActions } from '../../avatar/avatar-user-actions'
 
@@ -171,6 +172,7 @@ describe('registerRuntimeEnvironmentHandlers', () => {
     const stores = createAvatarStores(database)
     const actions = new AvatarUserActions({
       stores,
+      rpc: createFakeRpc(),
       currentTurnId: () => null,
       steer: async () => false,
       queue: () => undefined

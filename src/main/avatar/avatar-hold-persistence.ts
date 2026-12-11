@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
-import { inboxItemSchema } from '../../shared/avatar/avatar-schema'
+import { avatarTrackedWorkSchema, inboxItemSchema } from '../../shared/avatar/avatar-schema'
 import {
   AVATAR_RESOLVED_ITEM_RETENTION_MS,
   type AvatarDeliveryReceipt,
@@ -56,7 +56,8 @@ const PRUNABLE_STATES: readonly InboxItemState[] = ['resolved', 'settled']
 const leaseSchema = z.looseObject({
   avatarHostId: z.string(),
   expiresAt: z.number(),
-  holderDeviceId: z.string().optional()
+  holderDeviceId: z.string().optional(),
+  trackedWork: z.array(avatarTrackedWorkSchema).optional().catch(undefined)
 })
 const receiptSchema = z.looseObject({
   itemId: z.string(),

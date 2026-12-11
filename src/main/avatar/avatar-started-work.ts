@@ -2,6 +2,7 @@ import type { AvatarTarget } from '../../shared/avatar/avatar-types'
 import type { AgentSessionTurnCompletionEvent } from '../../shared/agent-session-turn-completion-wire'
 import type { AutomationRun, AutomationRunStatus } from '../../shared/automations-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host'
+import { getAvatarHold } from './avatar-hold'
 import { offerToAvatar } from './avatar-offer'
 import { automationRunOfferInput, failedTurnOfferInput } from './avatar-offer-inputs'
 import type { AvatarTargetStore } from './avatar-target-store'
@@ -22,7 +23,17 @@ export function isAvatarStartedTarget(
   target: Pick<AvatarTarget, 'kind' | 'id' | 'hostId'>
 ): boolean {
   try {
-    return (targets?.findActive(target) ?? null) !== null
+    if (targets?.findActive(target) != null) {
+      return true
+    }
+    if (target.hostId !== LOCAL_EXECUTION_HOST_ID) {
+      return false
+    }
+    return (
+      getAvatarHold()
+        ?.liveLease()
+        ?.trackedWork?.some(({ kind, id }) => kind === target.kind && id === target.id) === true
+    )
   } catch (error) {
     console.warn('[avatar] could not read avatar targets', error)
     return false

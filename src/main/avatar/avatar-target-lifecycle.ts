@@ -1,4 +1,7 @@
+import { z } from 'zod'
 import type { AvatarTarget, AvatarTargetKind } from '../../shared/avatar/avatar-types'
+import { localWatcherTarget } from '../../shared/avatar/avatar-verb-arg-schemas'
+import { isAvatarNotFoundError, type AvatarRpcPort } from './avatar-rpc-port'
 
 type TargetRef = { kind: AvatarTargetKind; id: string }
 
@@ -97,5 +100,50 @@ export function endsAvatarTarget(method: string, params: unknown): boolean {
       return record(record(params)?.command)?.kind === 'delete'
     default:
       return false
+  }
+}
+
+const LOOP_STATE = z.looseObject({ id: z.string(), state: z.string() })
+const WATCHER_STATE = z.looseObject({
+  watcher: z.looseObject({
+    entry: z.looseObject({
+      enrollment: z.looseObject({ watcherId: z.string(), terminalAtMs: z.number().nullish() })
+    })
+  })
+})
+const WORKSTREAM_STATE = z.looseObject({
+  workstream: z.looseObject({ id: z.string(), archivedAt: z.string().nullish() })
+})
+
+/** Positive owner-host evidence that a tracked target stopped, not a failed read. */
+export async function avatarTargetEnded(
+  rpc: Pick<AvatarRpcPort, 'call'>,
+  target: Pick<AvatarTarget, 'kind' | 'id' | 'hostId'>
+): Promise<boolean> {
+  const { id, hostId } = target
+  try {
+    switch (target.kind) {
+      case 'loop': {
+        const loop = LOOP_STATE.parse(await rpc.call(hostId, 'loops:get', { loopId: id }))
+        return loop.id === id && (loop.state === 'completed' || loop.state === 'stopped')
+      }
+      case 'watcher': {
+        const { watcher } = WATCHER_STATE.parse(
+          await rpc.call(hostId, 'heimdall:detail', localWatcherTarget(id))
+        )
+        const { enrollment } = watcher.entry
+        return enrollment.watcherId === id && enrollment.terminalAtMs != null
+      }
+      case 'workstream': {
+        const { workstream } = WORKSTREAM_STATE.parse(
+          await rpc.call(hostId, 'workstream.get', { id })
+        )
+        return workstream.id === id && workstream.archivedAt != null
+      }
+      default:
+        return false
+    }
+  } catch (error) {
+    return isAvatarNotFoundError(error)
   }
 }

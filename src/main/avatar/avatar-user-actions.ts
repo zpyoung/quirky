@@ -1,12 +1,17 @@
 import type { AvatarLogEntry } from '../../shared/avatar/avatar-types'
 import type { RpcContext } from '../runtime/rpc/core'
 import { hasUserTransportProvenance } from '../runtime/rpc/user-transport-provenance'
-import { AVATAR_LOCAL_HOST_ID } from './avatar-rpc-port'
+import { AVATAR_LOCAL_HOST_ID, type AvatarRpcPort } from './avatar-rpc-port'
 import type { AvatarStores } from './avatar-stores'
-import { avatarMutationTargets, endsAvatarTarget } from './avatar-target-lifecycle'
+import {
+  avatarMutationTargets,
+  avatarTargetEnded,
+  endsAvatarTarget
+} from './avatar-target-lifecycle'
 
 export type AvatarUserActionsDeps = {
   stores: Pick<AvatarStores, 'log' | 'targets'>
+  rpc: Pick<AvatarRpcPort, 'call'>
   /** The avatar's running turn, or null between turns. */
   currentTurnId(): string | null
   /** Sends entries into the running turn at once; false when they must wait for the next wake. */
@@ -38,11 +43,20 @@ export class AvatarUserActions {
   }
 
   /** A mutation of yours that succeeded on the named execution host. */
-  observe(method: string, params: unknown, hostId: string = AVATAR_LOCAL_HOST_ID): void {
-    const { stores } = this.deps
+  async observe(
+    method: string,
+    params: unknown,
+    hostId: string = AVATAR_LOCAL_HOST_ID
+  ): Promise<void> {
+    const { stores, rpc } = this.deps
+    const endsTarget = endsAvatarTarget(method, params)
     for (const target of avatarMutationTargets(method, params, hostId)) {
       const active = stores.targets.findActive(target)
       if (active === null) {
+        continue
+      }
+      if (!endsTarget && (await avatarTargetEnded(rpc, target))) {
+        stores.targets.deactivate(target)
         continue
       }
       const entry = stores.log.append({
@@ -50,7 +64,7 @@ export class AvatarUserActions {
         target: active.target,
         body: { method }
       })
-      if (endsAvatarTarget(method, params)) {
+      if (endsTarget) {
         stores.targets.deactivate(target)
       }
       void this.deliver(entry, active.targetKey)
@@ -111,12 +125,10 @@ export function noteAvatarUserMutation(
   if (actions === undefined || !hasUserTransportProvenance(context.caller, context.clientKind)) {
     return
   }
-  try {
-    actions.observe(method, params, hostId)
-  } catch (error) {
+  void actions.observe(method, params, hostId).catch((error: unknown) => {
     console.warn('[avatar] your action could not be recorded for the avatar', {
       method,
       error: String(error)
     })
-  }
+  })
 }

@@ -1,5 +1,8 @@
 import { z } from 'zod'
-import { AVATAR_INBOX_CAPABILITY } from '../../shared/avatar/avatar-capability'
+import {
+  AVATAR_INBOX_CAPABILITY,
+  AVATAR_INBOX_TRACKED_WORK_CAPABILITY
+} from '../../shared/avatar/avatar-capability'
 import { inboxItemSchema } from '../../shared/avatar/avatar-schema'
 import {
   AVATAR_PRESENCE_RENEW_MS,
@@ -36,6 +39,9 @@ type MirrorState = {
   identity: FleetEnvironmentIdentity
   hostId: string
   supported: boolean | null
+  tracksWork: boolean
+  renewPending: boolean
+  renewFlight: Promise<void> | null
   cursor: string | null
   subscription: { close(): void } | null
   starting: boolean
@@ -46,7 +52,7 @@ type MirrorState = {
 
 export type AvatarRemoteInboxDeps = {
   environments: FleetEnvironmentTransport
-  stores: Pick<AvatarStores, 'inbox'>
+  stores: Pick<AvatarStores, 'inbox' | 'targets'>
   /** This host's id as paired hosts know the avatar. */
   avatarHostId(): string
   /** A mirrored item that is held for the avatar. */
@@ -71,6 +77,7 @@ export class AvatarRemoteInbox {
   private running = false
   private cancelTick: (() => void) | null = null
   private cancelDrain: (() => void) | null = null
+  private stopTargetWatch: (() => void) | null = null
 
   constructor(private readonly deps: AvatarRemoteInboxDeps) {}
 
@@ -82,6 +89,21 @@ export class AvatarRemoteInbox {
       return
     }
     this.running = true
+    this.stopTargetWatch = this.deps.stores.targets.onTouch(({ target }) => {
+      if (!this.present || (target.kind !== 'automation' && target.kind !== 'worktree')) {
+        return
+      }
+      for (const mirror of this.mirrors.values()) {
+        if (
+          mirror.tracksWork &&
+          mirror.hostId === target.hostId &&
+          this.deps.environments.availability(mirror.identity) === 'available'
+        ) {
+          void this.renew(mirror)
+          return
+        }
+      }
+    })
     this.tick()
   }
 
@@ -104,6 +126,8 @@ export class AvatarRemoteInbox {
   stop(): void {
     this.present = false
     this.running = false
+    this.stopTargetWatch?.()
+    this.stopTargetWatch = null
     this.cancelDrain?.()
     this.cancelDrain = null
     this.cancelTick?.()
@@ -178,6 +202,9 @@ export class AvatarRemoteInbox {
         identity,
         hostId: toRuntimeExecutionHostId(identity.id),
         supported: null,
+        tracksWork: false,
+        renewPending: false,
+        renewFlight: null,
         cursor: null,
         subscription: null,
         starting: false,
@@ -191,7 +218,9 @@ export class AvatarRemoteInbox {
       return
     }
     if (mirror.supported !== true) {
-      mirror.supported = await this.advertises(identity)
+      const capabilities = await this.capabilities(identity)
+      mirror.supported = capabilities.includes(AVATAR_INBOX_CAPABILITY)
+      mirror.tracksWork = capabilities.includes(AVATAR_INBOX_TRACKED_WORK_CAPABILITY)
       if (!mirror.supported) {
         return
       }
@@ -200,27 +229,45 @@ export class AvatarRemoteInbox {
     void this.ensureSubscription(mirror)
   }
 
-  private async advertises(identity: FleetEnvironmentIdentity): Promise<boolean> {
+  private async capabilities(identity: FleetEnvironmentIdentity): Promise<readonly string[]> {
     try {
       const response = await this.deps.environments.status(identity)
-      return (
-        response.ok === true &&
-        response.result.capabilities?.includes(AVATAR_INBOX_CAPABILITY) === true
-      )
+      return response.ok ? (response.result.capabilities ?? []) : []
     } catch {
-      return false
+      return []
     }
   }
 
-  private async renew(mirror: MirrorState): Promise<void> {
-    if (!this.present) {
-      return
+  private renew(mirror: MirrorState): Promise<void> {
+    if (!this.present || this.mirrors.get(mirror.identity.id) !== mirror) {
+      return Promise.resolve()
     }
+    mirror.renewPending = true
+    mirror.renewFlight ??= this.flushRenewal(mirror).finally(() => {
+      mirror.renewFlight = null
+      if (mirror.renewPending) {
+        void this.renew(mirror)
+      }
+    })
+    return mirror.renewFlight
+  }
+
+  private async flushRenewal(mirror: MirrorState): Promise<void> {
+    while (this.present && mirror.renewPending && this.mirrors.get(mirror.identity.id) === mirror) {
+      mirror.renewPending = false
+      await this.sendPresence(mirror)
+    }
+  }
+
+  private async sendPresence(mirror: MirrorState): Promise<void> {
     try {
       const requestedAt = this.now()
       const response = await this.deps.environments.read(mirror.identity, 'avatarInbox.presence', {
         avatarHostId: this.deps.avatarHostId(),
-        ttlMs: AVATAR_PRESENCE_TTL_MS
+        ttlMs: AVATAR_PRESENCE_TTL_MS,
+        ...(mirror.tracksWork
+          ? { trackedWork: this.deps.stores.targets.trackedWork(mirror.hostId) }
+          : {})
       })
       mirror.leaseAcceptedUntil =
         this.present && response.ok ? requestedAt + AVATAR_PRESENCE_TTL_MS : 0

@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import type { StandingRule } from '../fork-workstreams/workstream-decision-types'
-import { ruleScopeSchema } from '../avatar/avatar-schema'
+import { avatarTrackedWorkSchema, ruleScopeSchema } from '../avatar/avatar-schema'
 import type { AvatarVisibleRule } from '../avatar/avatar-visible-rules'
 import {
   AVATAR_COVERABLE_KIND_VALUES,
@@ -98,7 +98,11 @@ export type AvatarSetEnabledResult = void
 
 /** `ttlMs` above `AVATAR_PRESENCE_TTL_MS` is accepted and clamped by the server, never refused; 0 ends the lease. */
 export const AvatarInboxPresenceParams = z
-  .object({ avatarHostId: NonEmpty, ttlMs: z.number().int().nonnegative() })
+  .object({
+    avatarHostId: NonEmpty,
+    ttlMs: z.number().int().nonnegative(),
+    trackedWork: z.array(avatarTrackedWorkSchema).optional()
+  })
   .strict()
 export type AvatarInboxPresenceResult = { held: number }
 

@@ -44,6 +44,7 @@ import { bindAvatarLaunch } from './avatar-launch-binding'
 import { AvatarPass } from './avatar-pass'
 import { AvatarPresence } from './avatar-presence'
 import { AvatarRemoteInbox } from './avatar-remote-inbox'
+import { createAvatarRpcPort } from './avatar-rpc-dispatch'
 import { readRuntimeAvatarRules } from './avatar-rule-read'
 import { AvatarRuntime } from './avatar-runtime'
 import { setHostsAvatarRuntime } from './avatar-runtime-capability'
@@ -274,6 +275,7 @@ export function startAvatar(
   onAvatarItemResolved(runtime, () => pass.dismissResolved())
   const userActions = new AvatarUserActions({
     stores,
+    rpc: createAvatarRpcPort({ runtime, userDataPath, sessionId: () => avatar.currentSessionId() }),
     currentTurnId: () => avatar.currentTurn()?.turnId ?? null,
     steer: (entries) => avatar.steerUserActions(entries),
     queue: (entry) => inbox.addUserAction(entry)

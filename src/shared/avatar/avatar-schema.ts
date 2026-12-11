@@ -52,6 +52,12 @@ export const avatarSettingsSchema: z.ZodType<AvatarSettings, unknown> = z.looseO
   fallback: avatarEngineChoiceSchema.nullable()
 })
 
+export const avatarTrackedWorkSchema = z.object({
+  kind: z.enum(['automation', 'worktree']),
+  id: z.string().min(1)
+})
+export type AvatarTrackedWork = z.infer<typeof avatarTrackedWorkSchema>
+
 export const avatarSessionStateSchema: z.ZodType<AvatarSessionState, unknown> = z.looseObject({
   status: openEnum(AVATAR_SESSION_STATUS_VALUES, 'down'),
   downReason: openEnum(AVATAR_DOWN_REASON_VALUES, 'crashed').nullable(),

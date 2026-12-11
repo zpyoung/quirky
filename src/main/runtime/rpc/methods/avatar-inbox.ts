@@ -97,7 +97,8 @@ export const AVATAR_INBOX_METHODS = [
           : {
               avatarHostId: params.avatarHostId,
               expiresAt: Date.now() + ttlMs,
-              holderDeviceId: deviceId
+              holderDeviceId: deviceId,
+              ...(params.trackedWork === undefined ? {} : { trackedWork: params.trackedWork })
             }
       )
       return { held: hold.heldCount() }

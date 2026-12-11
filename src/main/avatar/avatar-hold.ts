@@ -11,6 +11,7 @@ import {
   type InboxItemState
 } from '../../shared/avatar/avatar-types'
 import { holdKeyOf, parseHoldKey } from '../../shared/avatar/avatar-hold-keys'
+import type { AvatarTrackedWork } from '../../shared/avatar/avatar-schema'
 import { createTimeOrderedId } from '../time-ordered-id'
 import type { AvatarHoldPort } from './avatar-gate-contract'
 
@@ -23,6 +24,7 @@ export type AvatarPresenceLease = {
   avatarHostId: string
   expiresAt: number
   holderDeviceId?: string
+  trackedWork?: readonly AvatarTrackedWork[]
 }
 
 /** Why a held item went to you directly instead of through the avatar. */
