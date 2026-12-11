@@ -1,6 +1,7 @@
 import type * as pty from 'node-pty'
 import type { RecognizedAgentProcess } from '../../../shared/agent-process-recognition'
 import { readPtySlavePath } from '../../../shared/pty-slave-line-discipline-echo'
+import { writeRefused } from '../../../shared/pty-write-settlement'
 import { forceKillPosixPtyProcessGroups } from '../../pty/posix-pty-process-groups'
 import { signalPosixPtyForegroundGroup } from '../../pty/posix-pty-foreground-group'
 import { PendingPtyGroupSweep } from '../../pty/pending-pty-group-sweep'
@@ -133,7 +134,13 @@ export function createDaemonPtySubprocessHandle(args: {
     confirmForegroundProcess: foreground.confirmForegroundProcess,
     confirmShellForeground: foreground.confirmShellForeground,
     ...(proc instanceof RustPtyHandle
-      ? { watchForegroundExit: (agent, signal) => proc.watchForegroundExit(agent, signal) }
+      ? {
+          watchForegroundExit: (agent, signal) => proc.watchForegroundExit(agent, signal),
+          writeWithSettlement: (data) =>
+            dead || ioFailed || masterRetired
+              ? writeRefused('provider_refused_write')
+              : proc.writeWithSettlement(data)
+        }
       : {}),
     write: (data) => {
       if (dead || ioFailed || masterRetired) {

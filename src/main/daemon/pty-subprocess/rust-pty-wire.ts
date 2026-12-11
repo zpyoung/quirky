@@ -5,10 +5,12 @@ const HEADER_BYTES = 5
 const MAX_PAYLOAD_BYTES = 16 * 1024 * 1024
 const CMD_JSON = 0x01
 const CMD_WRITE = 0x02
+const CMD_SETTLED_WRITE = 0x04
 const EVT_JSON = 0x81
 const EVT_DATA = 0x82
 const DATA_PREFIX_BYTES = 8 // ptyId, foreground process group
 export const WRITE_PREFIX_BYTES = HEADER_BYTES + 4
+export const SETTLED_WRITE_PREFIX_BYTES = WRITE_PREFIX_BYTES + 8
 
 function allocateFrame(kind: number, bytes: number): Buffer {
   if (bytes > MAX_PAYLOAD_BYTES) {
@@ -31,6 +33,14 @@ export function encodeWrite(ptyId: number, bytes: Buffer, start: number, end: nu
   const frame = allocateFrame(CMD_WRITE, 4 + end - start)
   frame.writeUInt32BE(ptyId, HEADER_BYTES)
   bytes.copy(frame, WRITE_PREFIX_BYTES, start, end)
+  return frame
+}
+
+export function encodeSettledWrite(id: number, ptyId: number, data: string, size: number): Buffer {
+  const frame = allocateFrame(CMD_SETTLED_WRITE, SETTLED_WRITE_PREFIX_BYTES - HEADER_BYTES + size)
+  frame.writeBigUInt64BE(BigInt(id), HEADER_BYTES)
+  frame.writeUInt32BE(ptyId, HEADER_BYTES + 8)
+  frame.write(data, SETTLED_WRITE_PREFIX_BYTES, size)
   return frame
 }
 

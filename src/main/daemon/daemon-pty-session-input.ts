@@ -13,6 +13,34 @@ import {
 } from './daemon-errors'
 import { PROTOCOL_VERSION } from './types'
 
+function readWriteSettlement(value: unknown): WriteSettlement {
+  if (value && typeof value === 'object' && 'outcome' in value) {
+    if (value.outcome === 'accepted') {
+      return WRITE_ACCEPTED
+    }
+    if ('reason' in value) {
+      const { reason } = value
+      if (
+        value.outcome === 'refused' &&
+        (reason === 'transport_disposed' ||
+          reason === 'transport_queue_full' ||
+          reason === 'provider_refused_write')
+      ) {
+        return writeRefused(reason)
+      }
+      if (
+        value.outcome === 'unverifiable' &&
+        (reason === 'native_admission_unavailable' ||
+          reason === 'settlement_timeout' ||
+          reason === 'provider_threw_after_handoff')
+      ) {
+        return writeUnverifiable(reason, true)
+      }
+    }
+  }
+  return writeUnverifiable('transport_settlement_lost', true)
+}
+
 export abstract class DaemonPtySessionInput extends DaemonPtySessionSpawn {
   write(id: string, data: string): boolean {
     // Remount recovery cannot reopen a live child's retired PTY master; refuse instead of dropping.
@@ -47,15 +75,23 @@ export abstract class DaemonPtySessionInput extends DaemonPtySessionSpawn {
       if (settlement.outcome !== 'accepted' && recoverable) {
         this.armWriteRecovery(id)
       }
-      return settlement
+      return settlement.outcome === 'accepted'
+        ? writeUnverifiable('native_admission_unavailable', true)
+        : settlement
     }
     if (!this.client.isConnected()) {
       return writeRefused('endpoint_disconnected')
     }
     try {
-      // The socket write alone cannot tell us whether the host accepted this chunk.
-      await this.client.request('write', { sessionId: id, data })
-      return WRITE_ACCEPTED
+      const settle = this.client.supportsWriteSettlement()
+      const reply = await this.client.request('write', {
+        sessionId: id,
+        data,
+        ...(settle ? { settleWrite: true } : {})
+      })
+      return settle
+        ? readWriteSettlement(reply)
+        : writeUnverifiable('native_admission_unavailable', true)
     } catch (error) {
       if (error instanceof PtyInputQueueFullError) {
         return writeRefused('transport_queue_full')

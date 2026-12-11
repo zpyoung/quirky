@@ -6,7 +6,7 @@
  * reservation and write the same pointer bytes twice.
  */
 
-/** Proven refusal: the write was declined before any byte could reach the transport. */
+/** Proven refusal: no byte of this write could reach the terminal input. */
 export type WriteRefusalReason =
   | 'transport_disposed'
   | 'transport_queue_full'
@@ -21,6 +21,7 @@ export type WriteRefusalReason =
 
 /** Delivery could not be proven either way. There is no catch-all member by design. */
 export type WriteAmbiguityReason =
+  | 'native_admission_unavailable'
   | 'transport_settlement_lost'
   | 'settlement_timeout'
   | 'endpoint_write_threw'

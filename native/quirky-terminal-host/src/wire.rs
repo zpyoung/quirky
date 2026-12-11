@@ -6,6 +6,7 @@ pub const MAX_FRAME_PAYLOAD_BYTES: usize = 16 * 1024 * 1024;
 pub const KIND_CMD_JSON: u8 = 0x01;
 pub const KIND_CMD_WRITE: u8 = 0x02;
 pub const KIND_CMD_FENCED_WRITE: u8 = 0x03;
+pub const KIND_CMD_SETTLED_WRITE: u8 = 0x04;
 
 pub const KIND_EVT_JSON: u8 = 0x81;
 pub const KIND_EVT_DATA: u8 = 0x82;

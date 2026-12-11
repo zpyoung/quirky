@@ -19,13 +19,19 @@ This crate stays a thin PTY host: no VT emulation, no screen snapshots, no domai
 
 Every frame is `[u32 BE payload_len][u8 kind][payload]`, capped at 16 MiB. JSON payloads are camelCase.
 
-| Kind                      | Direction     | Payload                                                |
-| ------------------------- | ------------- | ------------------------------------------------------ |
-| `0x01` `CMD_JSON`         | daemon → host | Command envelope: `{ "id": <u64>, "op": "<command>" }` |
-| `0x02` `CMD_WRITE`        | daemon → host | `[u32 BE pty_id][raw bytes]`                           |
-| `0x03` `CMD_FENCED_WRITE` | daemon → host | `[u32 BE pty_id][i32 BE expected_fg_pgid][raw bytes]`  |
-| `0x81` `EVT_JSON`         | host → daemon | Command replies and host events                        |
-| `0x82` `EVT_DATA`         | host → daemon | `[u32 BE pty_id][i32 BE fg_pgid][raw bytes]`           |
+| Kind                       | Direction     | Payload                                                     |
+| -------------------------- | ------------- | ----------------------------------------------------------- |
+| `0x01` `CMD_JSON`          | daemon → host | Command envelope: `{ "id": <u64>, "op": "<command>" }`      |
+| `0x02` `CMD_WRITE`         | daemon → host | `[u32 BE pty_id][raw bytes]`                                |
+| `0x03` `CMD_FENCED_WRITE`  | daemon → host | `[u32 BE pty_id][i32 BE expected_fg_pgid][raw bytes]`       |
+| `0x04` `CMD_SETTLED_WRITE` | daemon → host | Stdio only: `[u64 BE request_id][u32 BE pty_id][raw bytes]` |
+| `0x81` `EVT_JSON`          | host → daemon | Command replies and host events                             |
+| `0x82` `EVT_DATA`          | host → daemon | `[u32 BE pty_id][i32 BE fg_pgid][raw bytes]`                |
+
+Use `CMD_SETTLED_WRITE` only if `ping` advertises `stdioWriteReceiptV1: true`.
+The matching JSON reply reports `payload.writeAdmission`: `accepted`, `queueFull`, `closed`, or `unverifiable`.
+`accepted` means the native writer took responsibility for the entire chunk. It does not mean the child consumed it.
+After a missing or unverifiable receipt, the sender must not retransmit the input.
 
 The source of truth for commands and events is `src/wire.rs`, `src/main.rs` (`CommandOp`), `src/pty_session.rs` (`SpawnRequest`, `HostEvent`), and `src/server.rs`.
 

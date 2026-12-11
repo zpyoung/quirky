@@ -128,6 +128,7 @@ export type WriteRequest = {
   payload: {
     sessionId: string
     data: string
+    settleWrite?: true
   }
 }
 

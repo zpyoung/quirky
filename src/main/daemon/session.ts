@@ -11,6 +11,12 @@ import type { TuiAgent } from '../../shared/tui-agent'
 import { randomUUID } from 'node:crypto'
 import { PtyStartupIngress } from '../../shared/pty-startup-ingress'
 import type { ArmForegroundExitWatch } from '../../shared/pty-foreground-exit-watch'
+import {
+  WRITE_ACCEPTED,
+  writeRefused,
+  writeUnverifiable,
+  type WriteSettlement
+} from '../../shared/pty-write-settlement'
 
 import type {
   SessionState,
@@ -142,13 +148,33 @@ export class Session {
   }
 
   write(data: string): boolean | void {
-    // Why: human input must reach rc-file readers while automatic startup commands wait for readiness.
-    if (this.isAlive && !this._disposed) {
-      this.producerPause.noteInput(data)
-    }
-    if (this.isAlive && !this._disposed && !this.startupIngress.answerLiveQueryReply(data)) {
+    if (this.isAlive && !this._disposed && this.shouldForwardInput(data)) {
       return this.subprocess.write(data)
     }
+  }
+
+  writeWithSettlement(data: string): WriteSettlement | Promise<WriteSettlement> {
+    if (!this.isAlive || this._disposed || this.subprocess.isInputClosed?.()) {
+      return writeRefused('provider_refused_write')
+    }
+    if (!this.shouldForwardInput(data)) {
+      return WRITE_ACCEPTED
+    }
+    if (this.subprocess.writeWithSettlement) {
+      return this.subprocess.writeWithSettlement(data)
+    }
+    if (this.subprocess.write(data) === false) {
+      return writeRefused('transport_queue_full')
+    }
+    return this.subprocess.isInputClosed?.()
+      ? writeUnverifiable('provider_threw_after_handoff', true)
+      : WRITE_ACCEPTED
+  }
+
+  private shouldForwardInput(data: string): boolean {
+    // Human input can reach rc-file readers while automatic startup commands wait.
+    this.producerPause.noteInput(data)
+    return !this._disposed && this.isAlive && !this.startupIngress.answerLiveQueryReply(data)
   }
 
   /** Quirky's own startup command: held by the shell-ready barrier until the shell can read it. */

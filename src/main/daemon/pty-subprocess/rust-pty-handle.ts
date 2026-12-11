@@ -2,6 +2,12 @@ import { basename } from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
 import type { IEvent, IPty } from 'node-pty'
 import type { RecognizedAgentProcess } from '../../../shared/agent-process-recognition'
+import {
+  isSettledWrite,
+  WRITE_ACCEPTED,
+  writeRefused,
+  type WriteSettlement
+} from '../../../shared/pty-write-settlement'
 
 const EARLY_OUTPUT_LIMIT = 512 * 1024
 
@@ -12,6 +18,7 @@ type ForegroundWatch = { controller: AbortController; pgid: number | null }
 type RustPtyTransport = {
   command(op: PtyControl, ptyId: number, fields?: object): void
   write(ptyId: number, data: string | Buffer): void
+  writeWithSettlement(ptyId: number, data: string): WriteSettlement | Promise<WriteSettlement>
   release(ptyId: number): void
   watchForegroundExit(
     ptyId: number,
@@ -94,16 +101,36 @@ export class RustPtyHandle implements IPty {
   }
 
   write(data: string | Buffer): void {
-    if (!this.inputClosed && !this.exitEvent && !this.disposed) {
-      if (this.handleFlowControl && data === '\x13') {
-        this.pause()
-      } else if (this.handleFlowControl && data === '\x11') {
-        this.resume()
-      } else {
-        this.transport.write(this.ptyId, data)
-        this.foregroundWatch?.controller.abort()
-      }
+    if (!this.inputClosed && !this.exitEvent && !this.disposed && !this.applyFlowControl(data)) {
+      this.transport.write(this.ptyId, data)
+      this.foregroundWatch?.controller.abort()
     }
+  }
+
+  writeWithSettlement(data: string): WriteSettlement | Promise<WriteSettlement> {
+    if (this.inputClosed || this.exitEvent || this.disposed) {
+      return writeRefused('provider_refused_write')
+    }
+    if (this.applyFlowControl(data)) {
+      return WRITE_ACCEPTED
+    }
+    const settlement = this.transport.writeWithSettlement(this.ptyId, data)
+    if (!isSettledWrite(settlement) || settlement.outcome !== 'refused') {
+      this.foregroundWatch?.controller.abort()
+    }
+    return settlement
+  }
+
+  private applyFlowControl(data: string | Buffer): boolean {
+    if (this.handleFlowControl && data === '\x13') {
+      this.pause()
+      return true
+    }
+    if (this.handleFlowControl && data === '\x11') {
+      this.resume()
+      return true
+    }
+    return false
   }
 
   resize(cols: number, rows: number): void {

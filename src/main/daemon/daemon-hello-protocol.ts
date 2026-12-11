@@ -33,4 +33,6 @@ export type HelloResponse = {
   visibleProjectionSnapshots?: true
   /** Advertised on control hello; not all sessions use a watch-capable native owner. */
   foregroundExitWatch?: true
+  /** Control requests can ask for a typed provider settlement. */
+  writeSettlementV1?: true
 }

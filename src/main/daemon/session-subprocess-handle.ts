@@ -1,6 +1,7 @@
 import type { PtyChildProcessVerdict } from '../../shared/terminal-process-inspection'
 import type { TerminalExitCause } from '../../shared/terminal-exit-cause'
 import type { ArmForegroundExitWatch } from '../../shared/pty-foreground-exit-watch'
+import type { WriteSettlement } from '../../shared/pty-write-settlement'
 
 export type ChildProcessVerdictRead = PtyChildProcessVerdict | Promise<PtyChildProcessVerdict>
 
@@ -30,6 +31,7 @@ export type SubprocessHandle = {
   slavePath?: string
   /** False means the provider rejected the whole chunk before enqueueing it. */
   write(data: string): boolean | void
+  writeWithSettlement?(data: string): WriteSettlement | Promise<WriteSettlement>
   /** True once writes can no longer reach the PTY while the child may still be running. */
   isInputClosed?(): boolean
   /** Fires once when input closes for a reason other than child exit. */

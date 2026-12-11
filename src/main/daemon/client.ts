@@ -61,6 +61,7 @@ export class DaemonClient {
   private daemonIdentity: DaemonEndpointIdentity | null = null
   private visibleProjectionSnapshots = false
   private foregroundExitWatch = false
+  private writeSettlement = false
   private observedAuthenticatedDisconnect = false
 
   private pendingRequests = new DaemonPendingRequests()
@@ -90,6 +91,10 @@ export class DaemonClient {
 
   supportsForegroundExitWatch(): boolean {
     return this.connected && this.foregroundExitWatch
+  }
+
+  supportsWriteSettlement(): boolean {
+    return this.connected && this.writeSettlement
   }
 
   hasObservedAuthenticatedDisconnect(): boolean {
@@ -192,6 +197,7 @@ export class DaemonClient {
       this.daemonIdentity = controlHello.identity
       this.visibleProjectionSnapshots = controlHello.visibleProjectionSnapshots
       this.foregroundExitWatch = controlHello.foregroundExitWatch
+      this.writeSettlement = controlHello.writeSettlement
       this.disconnectArmed = true
       this.connectionGeneration++
 
@@ -216,6 +222,7 @@ export class DaemonClient {
       this.daemonIdentity = null
       this.visibleProjectionSnapshots = false
       this.foregroundExitWatch = false
+      this.writeSettlement = false
       this.disconnectArmed = false
       throw error
     }
@@ -308,6 +315,7 @@ export class DaemonClient {
     this.daemonIdentity = null
     this.visibleProjectionSnapshots = false
     this.foregroundExitWatch = false
+    this.writeSettlement = false
     this.disconnectArmed = false
     this.cleanupActiveSocketListeners()
 
@@ -356,6 +364,7 @@ export class DaemonClient {
     this.daemonIdentity = null
     this.visibleProjectionSnapshots = false
     this.foregroundExitWatch = false
+    this.writeSettlement = false
     this.cleanupActiveSocketListeners()
 
     this.pendingRequests.rejectAll('Connection lost')

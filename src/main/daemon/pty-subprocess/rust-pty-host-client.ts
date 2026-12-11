@@ -3,13 +3,26 @@ import type { PipedChildProcess } from '@quirky/process-host/process-spec'
 import { dirname } from 'node:path'
 import { UNVERIFIED_PROCESS_EXIT_CODE } from '../../../shared/terminal-exit-cause'
 import {
+  WRITE_ACCEPTED,
+  writeRefused,
+  writeUnverifiable,
+  type WriteSettlement
+} from '../../../shared/pty-write-settlement'
+import {
   BUN_INTERPRETER_ENV,
   stripDaemonLaunchEnvironment,
   TERMINAL_HOST_BIN_ENV
 } from '../daemon-child-environment'
 import { PtyInputQueueFullError } from '../daemon-errors'
 import { RustPtyHandle, rustPtyDimension } from './rust-pty-handle'
-import { encodeCommand, encodeWrite, RustPtyFrameReader, WRITE_PREFIX_BYTES } from './rust-pty-wire'
+import {
+  encodeCommand,
+  encodeSettledWrite,
+  encodeWrite,
+  RustPtyFrameReader,
+  SETTLED_WRITE_PREFIX_BYTES,
+  WRITE_PREFIX_BYTES
+} from './rust-pty-wire'
 import { TERMINAL_HOST_EXECUTABLE_NAME } from './standalone-terminal-host-path'
 import {
   recognizeAgentProcess,
@@ -26,6 +39,8 @@ const BRIDGE_PROTOCOL = 'pty-bridge-v1'
 const HOST_EXIT_GRACE_MS = 2_000
 const MAX_QUEUED_INPUT_BYTES = 16 * 1024 * 1024
 const WRITE_CHUNK_BYTES = 64 * 1024
+const WRITE_RECEIPT_TIMEOUT_MS = 5_000
+const MAX_PENDING_WRITE_RECEIPTS = 1_024
 
 type SpawnOptions = {
   name: string
@@ -121,6 +136,8 @@ class RustPtyHostClient {
   private readonly handles = new Map<number, RustPtyHandle>()
   private nextRequestId = 1
   private foregroundExitWatchRegistration = false
+  private stdioWriteReceipt = false
+  private pendingWriteReceipts = 0
   private state: 'open' | 'draining' | 'closed' = 'open'
 
   constructor(path: string) {
@@ -201,6 +218,8 @@ class RustPtyHostClient {
           this.foregroundExitWatchRegistration =
             'foregroundExitWatchRegistration' in payload &&
             payload.foregroundExitWatchRegistration === true
+          this.stdioWriteReceipt =
+            'stdioWriteReceiptV1' in payload && payload.stdioWriteReceiptV1 === true
           settle()
         } else {
           settle(new Error('quirky-terminal-host returned an incompatible startup reply'))
@@ -421,6 +440,92 @@ class RustPtyHostClient {
     for (let start = 0; start < size; start += WRITE_CHUNK_BYTES) {
       stdin.write(encodeWrite(ptyId, bytes, start, Math.min(start + WRITE_CHUNK_BYTES, size)))
     }
+  }
+
+  writeWithSettlement(ptyId: number, data: string): WriteSettlement | Promise<WriteSettlement> {
+    if (this.state !== 'open') {
+      return writeRefused('transport_disposed')
+    }
+    if (data.length === 0) {
+      return WRITE_ACCEPTED
+    }
+    if (!this.stdioWriteReceipt) {
+      try {
+        this.write(ptyId, data)
+        return writeUnverifiable('native_admission_unavailable', true)
+      } catch (error) {
+        return error instanceof PtyInputQueueFullError
+          ? writeRefused('transport_queue_full')
+          : writeUnverifiable('transport_settlement_lost', true)
+      }
+    }
+
+    const size = Buffer.byteLength(data)
+    const stdin = this.child.stdin
+    const frameBytes =
+      size +
+      Math.max(SETTLED_WRITE_PREFIX_BYTES, Math.ceil(size / WRITE_CHUNK_BYTES) * WRITE_PREFIX_BYTES)
+    if (
+      stdin.writableLength + frameBytes > MAX_QUEUED_INPUT_BYTES ||
+      this.pendingWriteReceipts >= MAX_PENDING_WRITE_RECEIPTS
+    ) {
+      return writeRefused('transport_queue_full')
+    }
+    const id = this.nextRequestId++
+    const frame = encodeSettledWrite(id, ptyId, data, size)
+    const { promise, resolve } = Promise.withResolvers<WriteSettlement>()
+    const finish = (settlement: WriteSettlement): void => {
+      this.pending.delete(id)
+      this.pendingWriteReceipts--
+      clearTimeout(timer)
+      resolve(settlement)
+      this.retireIfIdle()
+    }
+    const lost = (): void => finish(writeUnverifiable('transport_settlement_lost', true))
+    const timer = setTimeout(
+      () => finish(writeUnverifiable('settlement_timeout', true)),
+      WRITE_RECEIPT_TIMEOUT_MS
+    )
+    this.pendingWriteReceipts++
+    this.pending.set(id, {
+      fail: lost,
+      reply: ({ ok, payload }) => {
+        if (
+          ok !== true ||
+          !payload ||
+          typeof payload !== 'object' ||
+          !('writeAdmission' in payload)
+        ) {
+          lost()
+          return
+        }
+        switch (payload.writeAdmission) {
+          case 'accepted':
+            finish(WRITE_ACCEPTED)
+            break
+          case 'queueFull':
+            finish(writeRefused('transport_queue_full'))
+            break
+          case 'closed':
+            finish(writeRefused('provider_refused_write'))
+            break
+          case 'unverifiable':
+            finish(writeUnverifiable('provider_threw_after_handoff', true))
+            break
+          default:
+            lost()
+        }
+      }
+    })
+    try {
+      stdin.write(frame)
+    } catch {
+      // Even a synchronous stream error cannot prove the frame missed the native reader.
+      if (this.pending.has(id)) {
+        lost()
+      }
+    }
+    return promise
   }
 
   release(ptyId: number): void {

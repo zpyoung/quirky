@@ -247,9 +247,8 @@ it('disposes a cancelled pending PTY without disturbing its neighbor on the brid
   expect(host.stdin.writableEnded).toBe(true)
 })
 
-it('refuses a whole over-budget write at the daemon caller and drains accepted bridge frames once in order', async () => {
-  const host = bridge()
-  const fixture = await startDaemonAdapterHarness(async ({ sessionId }) => {
+function startRustDaemonBridge(host: TestBridge) {
+  return startDaemonAdapterHarness(async ({ sessionId }) => {
     const pending = spawnRustDaemonPty(hostPath, '/fixture/terminal', [], options)
     await Promise.resolve()
     host.stdout.write(hostJson({ id: 1, ok: true, payload: { pid: 999_999_999 } }))
@@ -264,6 +263,11 @@ it('refuses a whole over-budget write at the daemon caller and drains accepted b
       startupAgentRecognition: null
     })
   })
+}
+
+it('legacy native readers get the same frames once, without claiming native admission', async () => {
+  const host = bridge()
+  const fixture = await startRustDaemonBridge(host)
   const respawn = vi.fn(async () => {})
   const adapter = new DaemonPtyAdapter({
     socketPath: fixture.socketPath,
@@ -280,12 +284,16 @@ it('refuses a whole over-budget write at the daemon caller and drains accepted b
     const framePayload = 64 * 1024
     const framePrefix = 9
     const seed = 'A'.repeat(254 * framePayload)
-    const accepted = { outcome: 'accepted' }
+    const stdioOnly = {
+      outcome: 'unverifiable',
+      reason: 'native_admission_unavailable',
+      bytesHandedToTransport: true
+    }
     const refused = { outcome: 'refused', reason: 'transport_queue_full' }
 
     host.stdin.cork()
     const receivedBeforeStall = host.requests.length
-    await expect(adapter.writeWithSettlement(id, seed)).resolves.toEqual(accepted)
+    await expect(adapter.writeWithSettlement(id, seed)).resolves.toEqual(stdioOnly)
     const alreadyQueued = 254 * (framePayload + framePrefix)
     expect(host.stdin.writableLength).toBe(alreadyQueued)
 
@@ -296,7 +304,7 @@ it('refuses a whole over-budget write at the daemon caller and drains accepted b
     expect(host.stdin.writableLength).toBe(alreadyQueued)
 
     const boundary = `${'B'.repeat(framePayload - 1)}λ${'C'.repeat(boundaryBytes - framePayload - 1)}`
-    await expect(adapter.writeWithSettlement(id, boundary)).resolves.toEqual(accepted)
+    await expect(adapter.writeWithSettlement(id, boundary)).resolves.toEqual(stdioOnly)
     expect(host.stdin.writableLength).toBe(cap)
     await expect(adapter.writeWithSettlement(id, 'N')).resolves.toEqual(refused)
     expect(host.requests).toHaveLength(receivedBeforeStall)
@@ -307,9 +315,10 @@ it('refuses a whole over-budget write at the daemon caller and drains accepted b
     await drained
     expect(host.stdin.writableLength).toBe(0)
     const next = 'Δ'
-    await expect(adapter.writeWithSettlement(id, next)).resolves.toEqual(accepted)
+    await expect(adapter.writeWithSettlement(id, next)).resolves.toEqual(stdioOnly)
 
     const writes = host.requests.filter((frame) => frame[4] === 2)
+    expect(host.requests.slice(receivedBeforeStall)).toEqual(writes)
     expect(writes).toHaveLength(257)
     const received = createHash('sha256')
     for (const frame of writes) {
@@ -332,6 +341,89 @@ it('refuses a whole over-budget write at the daemon caller and drains accepted b
     rmSync(fixture.dir, { recursive: true, force: true })
   }
 })
+
+it.each(['timeout', 'lost'] as const)(
+  'correlates native admission and never resends after a %s receipt',
+  async (loss) => {
+    const host = bridge({ pong: true, protocol: 'pty-bridge-v1', stdioWriteReceiptV1: true })
+    const fixture = await startRustDaemonBridge(host)
+    const adapter = fixture.adapter
+    try {
+      const { id } = await adapter.spawn({ cols: 80, rows: 24 })
+      const legacyFrame = once(host.stdin, 'data')
+      expect(adapter.write(id, 'legacy')).toBe(true)
+      const [legacy] = await legacyFrame
+      expect(legacy).toEqual(hostFrame(0x02, Buffer.from('\0\0\0\x01legacy')))
+
+      const submit = async (data: string) => {
+        const outgoing = once(host.stdin, 'data')
+        const result = adapter.writeWithSettlement(id, data)
+        const [frame] = await outgoing
+        if (!Buffer.isBuffer(frame)) {
+          throw new Error('Expected a binary native command')
+        }
+        expect(frame[4]).toBe(0x04)
+        expect(frame.readUInt32BE()).toBe(12 + Buffer.byteLength(data))
+        expect(frame.readUInt32BE(13)).toBe(1)
+        expect(frame.subarray(17)).toEqual(Buffer.from(data))
+        return { requestId: Number(frame.readBigUInt64BE(5)), result }
+      }
+      const reply = (requestId: number, writeAdmission: string) => {
+        host.stdout.write(hostJson({ id: requestId, ok: true, payload: { writeAdmission } }))
+      }
+      await expect(adapter.writeWithSettlement(id, 'X'.repeat(16 * 1024 * 1024))).resolves.toEqual({
+        outcome: 'refused',
+        reason: 'transport_queue_full'
+      })
+      const refused = await submit(`${'A'.repeat(65_535)}λB`)
+      reply(refused.requestId, 'queueFull')
+      await expect(refused.result).resolves.toEqual({
+        outcome: 'refused',
+        reason: 'transport_queue_full'
+      })
+      const accepted = await submit('after refusal')
+      reply(accepted.requestId, 'accepted')
+      await expect(accepted.result).resolves.toEqual({ outcome: 'accepted' })
+
+      if (loss === 'timeout') {
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      }
+      const ambiguous = await submit('no second handoff')
+      if (loss === 'timeout') {
+        await vi.advanceTimersByTimeAsync(5_000)
+        vi.useRealTimers()
+      } else {
+        host.stdin.destroy(new Error('fixture input lost'))
+      }
+      await expect(ambiguous.result).resolves.toEqual({
+        outcome: 'unverifiable',
+        reason: loss === 'timeout' ? 'settlement_timeout' : 'transport_settlement_lost',
+        bytesHandedToTransport: true
+      })
+      reply(ambiguous.requestId, 'accepted')
+      if (loss === 'timeout') {
+        const next = await submit('separate input')
+        expect(next.requestId).not.toBe(ambiguous.requestId)
+        reply(next.requestId, 'accepted')
+        await expect(next.result).resolves.toEqual({ outcome: 'accepted' })
+      }
+      const writes = host.requests.filter((frame) => frame[4] === 0x02 || frame[4] === 0x04)
+      expect(writes.map((frame) => frame.toString('utf8', frame[4] === 0x02 ? 9 : 17))).toEqual([
+        'legacy',
+        `${'A'.repeat(65_535)}λB`,
+        'after refusal',
+        'no second handoff',
+        ...(loss === 'timeout' ? ['separate input'] : [])
+      ])
+    } finally {
+      vi.useRealTimers()
+      host.stdout.write(hostJson({ event: 'exit', ptyId: 1, exitCode: 0 }))
+      adapter.dispose()
+      await fixture.server.shutdown()
+      rmSync(fixture.dir, { recursive: true, force: true })
+    }
+  }
+)
 
 it('does not start the packaged Rust host when its signing requirement is rejected', async () => {
   runProcess

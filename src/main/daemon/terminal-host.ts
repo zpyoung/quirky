@@ -172,6 +172,10 @@ export class TerminalHost {
     writeSessionInput(getAliveTerminalHostSession(this.sessions, sessionId), data)
   }
 
+  writeWithSettlement(sessionId: string, data: string) {
+    return getAliveTerminalHostSession(this.sessions, sessionId).writeWithSettlement(data)
+  }
+
   closeStartupQueryAuthority(sessionId: string): number {
     return getAliveTerminalHostSession(this.sessions, sessionId).closeStartupQueryAuthority()
   }

@@ -415,7 +415,7 @@ fn start_spawn_workers(state: &Arc<HostState>) {
     }
 }
 
-fn dispatch_frame(state: &HostState, epoch: u64, frame: wire::Frame) -> LoopControl {
+fn dispatch_frame(state: &HostState, epoch: u64, stdio: bool, frame: wire::Frame) -> LoopControl {
     if !state.hub.is_active_epoch(epoch) {
         return LoopControl::Detach;
     }
@@ -437,6 +437,25 @@ fn dispatch_frame(state: &HostState, epoch: u64, frame: wire::Frame) -> LoopCont
             if let Some(session) = session {
                 let _ = session.write_raw(&frame.payload[4..]);
             }
+        }
+        wire::KIND_CMD_SETTLED_WRITE if stdio => {
+            let Some((prefix, data)) = frame.payload.split_first_chunk::<12>() else {
+                return LoopControl::Continue;
+            };
+            let id = u64::from_be_bytes(prefix[..8].try_into().unwrap());
+            let pty_id = u32::from_be_bytes(prefix[8..].try_into().unwrap());
+            let session = {
+                let map = state.sessions.lock().unwrap_or_else(|e| e.into_inner());
+                map.get(&pty_id).cloned()
+            };
+            let admission = session.map_or(pty_session::WriteAdmission::Closed, |session| {
+                session.write_with_receipt(data)
+            });
+            state.hub.send_reply(
+                epoch,
+                Some(id),
+                Ok(serde_json::json!({ "writeAdmission": admission })),
+            );
         }
         wire::KIND_CMD_FENCED_WRITE => {
             if frame.payload.len() < 8 {
@@ -495,6 +514,7 @@ fn dispatch_frame(state: &HostState, epoch: u64, frame: wire::Frame) -> LoopCont
                             "pid": std::process::id(),
                             "foregroundExitWatch": true,
                             "foregroundExitWatchRegistration": true,
+                            "stdioWriteReceiptV1": stdio,
                         })),
                     );
                 }
@@ -831,7 +851,7 @@ fn handle_server_connection(
     (conn.set_read_timeout)(None);
 
     while let Ok(Some(frame)) = wire::read_frame(&mut reader) {
-        match dispatch_frame(&state, epoch, frame) {
+        match dispatch_frame(&state, epoch, false, frame) {
             LoopControl::Continue => {}
             LoopControl::Detach => break,
             LoopControl::Shutdown => return,
@@ -998,7 +1018,7 @@ fn main() {
 
     let mut stdin_reader = BufReader::new(io::stdin());
     while let Ok(Some(frame)) = wire::read_frame(&mut stdin_reader) {
-        match dispatch_frame(&state, 0, frame) {
+        match dispatch_frame(&state, 0, true, frame) {
             LoopControl::Continue => {}
             LoopControl::Detach | LoopControl::Shutdown => return,
         }
@@ -1006,4 +1026,115 @@ fn main() {
 
     close_and_drain_spawn_pool(&state.spawn_pool);
     dispose_all_sessions(&state.sessions);
+}
+
+#[cfg(test)]
+mod write_receipt_tests {
+    use super::*;
+    use pty_session::stalled_write_fixture;
+    use serde_json::{json, Value};
+
+    struct CapturedReplies(Arc<Mutex<Vec<u8>>>);
+
+    impl io::Write for CapturedReplies {
+        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(bytes);
+            Ok(bytes.len())
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn framed_stdio_write_receipt_reports_whole_admission_in_fifo_order() {
+        let pty_id = 7u32;
+        let session = stalled_write_fixture::session(pty_id);
+        let replies = Arc::new(Mutex::new(Vec::new()));
+        let hub = OutboundHub::new_server(
+            Arc::new(AtomicBool::new(false)),
+            Arc::new((Mutex::new(false), Condvar::new())),
+        );
+        let epoch = hub
+            .register_controller(ControllerRegistration {
+                claim_controller: false,
+                start_buffered: false,
+                writer: Box::new(CapturedReplies(Arc::clone(&replies))),
+                cancel: Arc::new(|| {}),
+                sessions_snapshot: &[],
+                next_pty_id: pty_id + 1,
+                hello_id: None,
+            })
+            .unwrap();
+        let state = HostState {
+            sessions: Arc::new(Mutex::new(HashMap::from([(pty_id, Arc::clone(&session))]))),
+            spawn_pool: Arc::default(),
+            hub,
+            next_pty_id: AtomicU32::new(pty_id + 1),
+        };
+        let exchange = |stdio, kind, payload: &[u8]| -> Option<Value> {
+            let mut bytes = Vec::new();
+            wire::write_raw_frame(&mut bytes, kind, payload).unwrap();
+            let frame = wire::read_frame(&mut bytes.as_slice()).unwrap().unwrap();
+            assert!(matches!(
+                dispatch_frame(&state, epoch, stdio, frame),
+                LoopControl::Continue
+            ));
+            let reply = std::mem::take(&mut *replies.lock().unwrap());
+            let mut reply = reply.as_slice();
+            let frame = wire::read_frame(&mut reply).unwrap()?;
+            assert_eq!(frame.kind, 0x81);
+            assert!(reply.is_empty(), "one command emitted multiple replies");
+            Some(serde_json::from_slice(&frame.payload).unwrap())
+        };
+        let ping = br#"{"op":"ping","id":0}"#;
+        assert_eq!(exchange(true, 1, ping).unwrap()["payload"]["stdioWriteReceiptV1"], true);
+        assert_eq!(exchange(false, 1, ping).unwrap()["payload"]["stdioWriteReceiptV1"], false);
+
+        let request = |stdio, id: u64, pty: u32, data: &[u8]| {
+            let mut payload = Vec::with_capacity(12 + data.len());
+            payload.extend_from_slice(&id.to_be_bytes());
+            payload.extend_from_slice(&pty.to_be_bytes());
+            payload.extend_from_slice(data);
+            exchange(stdio, 0x04, &payload)
+        };
+        let receipt = |id, data: &[u8], admission| {
+            assert_eq!(
+                request(true, id, pty_id, data).unwrap(),
+                json!({ "id": id, "ok": true, "payload": { "writeAdmission": admission } })
+            );
+        };
+        assert_eq!(request(false, 1, pty_id, b"outside stdio"), None);
+        assert_eq!(exchange(true, 0x04, &[0; 11]), None);
+        assert_eq!(
+            request(true, 2, pty_id + 1, b"wrong PTY").unwrap()["payload"]["writeAdmission"],
+            "closed"
+        );
+
+        // An old sender's frames stay unacknowledged and participate in the same FIFO.
+        let mut legacy = vec![b'A'; 4 + 64 * 1024];
+        legacy[..4].copy_from_slice(&pty_id.to_be_bytes());
+        for _ in 0..254 {
+            assert_eq!(exchange(true, 0x02, &legacy), None);
+        }
+        let mut boundary = vec![b'B'; 2 * 64 * 1024];
+        boundary[65_535..65_537].copy_from_slice("λ".as_bytes());
+        receipt(3, &vec![b'X'; boundary.len() + 1], "queueFull");
+        receipt(4, &boundary, "accepted");
+        receipt(5, b"still full", "queueFull");
+        receipt(6, b"\x03", "accepted"); // Existing control headroom above 16 MiB.
+
+        assert_eq!(stalled_write_fixture::take(&session).unwrap(), &legacy[4..]);
+        receipt(7, b"after drain", "accepted");
+        for _ in 1..254 {
+            assert_eq!(stalled_write_fixture::take(&session).unwrap(), &legacy[4..]);
+        }
+        for chunk in boundary.chunks(64 * 1024) {
+            assert_eq!(stalled_write_fixture::take(&session).unwrap(), chunk);
+        }
+        assert_eq!(stalled_write_fixture::take(&session).unwrap().as_slice(), b"\x03");
+        assert_eq!(stalled_write_fixture::take(&session).unwrap().as_slice(), b"after drain");
+        assert!(stalled_write_fixture::take(&session).is_none());
+    }
 }

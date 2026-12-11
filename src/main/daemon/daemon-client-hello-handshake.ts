@@ -25,6 +25,7 @@ export type DaemonHelloOutcome = {
   streamFraming: DaemonStreamFraming
   visibleProjectionSnapshots: boolean
   foregroundExitWatch: boolean
+  writeSettlement: boolean
   /** Bytes after the hello line in the same read; the socket's next reader must start with them. */
   remainder: Buffer
 }
@@ -107,6 +108,7 @@ export function sendDaemonHello(request: DaemonHelloRequest): Promise<DaemonHell
             visibleProjectionSnapshots:
               role === 'control' && response.visibleProjectionSnapshots === true,
             foregroundExitWatch: role === 'control' && response.foregroundExitWatch === true,
+            writeSettlement: role === 'control' && response.writeSettlementV1 === true,
             remainder
           })
         } else {

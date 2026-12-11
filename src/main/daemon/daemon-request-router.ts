@@ -18,7 +18,8 @@ import { DaemonHealthRequests } from './daemon-health-requests'
 import type { TerminalHistorySeedTransferRegistry } from './terminal-history-seed-transfer-registry'
 import type { TerminalHost } from './terminal-host'
 import type { ProviderRelayHost } from './provider-relay/provider-relay-host'
-import { SessionNotFoundError, type DaemonRequest } from './types'
+import { NOTIFY_PREFIX, SessionNotFoundError, type DaemonRequest } from './types'
+import { isSettledWrite } from '../../shared/pty-write-settlement'
 
 type DaemonRequestRouterOptions = {
   host: TerminalHost
@@ -97,7 +98,12 @@ export class DaemonRequestRouter {
         setPtyOwnerHostColors(request.payload.colors)
         return {}
       case 'write':
-        return this.write(client, request.payload.sessionId, request.payload.data)
+        return this.write(
+          client,
+          request.payload.sessionId,
+          request.payload.data,
+          request.payload.settleWrite === true && !request.id.startsWith(NOTIFY_PREFIX)
+        )
       case 'resize':
         return this.resize(
           client,
@@ -235,9 +241,17 @@ export class DaemonRequestRouter {
   private write(
     client: ConnectedDaemonClient | undefined,
     sessionId: string,
-    data: string
-  ): Record<string, never> {
+    data: string,
+    settle: boolean
+  ) {
     try {
+      if (settle) {
+        const result = this.options.host.writeWithSettlement(sessionId, data)
+        if (!isSettledWrite(result) || result.outcome !== 'refused') {
+          this.options.attachments.recordInput(sessionId)
+        }
+        return result
+      }
       this.options.attachments.recordInput(sessionId)
       this.options.host.write(sessionId, data)
     } catch (error) {

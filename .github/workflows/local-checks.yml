@@ -303,6 +303,30 @@ jobs:
         with:
           cache-pnpm-store: 'false'
           cache-pnpm-verification: 'false'
+      - name: Check scoped write receipt sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          sources=(
+            src/main/daemon/client.ts
+            src/main/daemon/daemon-client-connections.ts
+            src/main/daemon/daemon-client-hello-handshake.ts
+            src/main/daemon/daemon-hello-protocol.ts
+            src/main/daemon/daemon-pty-session-input.ts
+            src/main/daemon/daemon-request-router.ts
+            src/main/daemon/pty-subprocess/rust-pty-handle.ts
+            src/main/daemon/pty-subprocess/rust-pty-host-client.ts
+            src/main/daemon/pty-subprocess/rust-pty-wire.ts
+            src/main/daemon/pty-subprocess/subprocess-handle.ts
+            src/main/daemon/session-subprocess-handle.ts
+            src/main/daemon/session.ts
+            src/main/daemon/terminal-host.ts
+            src/main/daemon/types.ts
+            src/shared/pty-write-settlement.ts
+          )
+          ./node_modules/.bin/oxfmt --check "${sources[@]}"
+          node config/scripts/run-oxlint.mjs --no-ignore -- "${sources[@]}"
+          node config/scripts/run-oxlint.mjs --type-check-only --no-ignore -- "${sources[@]}"
       - name: Verify Rust bridge input acceptance and daemon settlement
         shell: bash
         run: |
@@ -320,6 +344,23 @@ jobs:
           export XDG_CACHE_HOME="$scratch/cache" XDG_STATE_HOME="$scratch/state"
           mkdir -p "$HOME" "$TMPDIR" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME" "$XDG_STATE_HOME"
           pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose "${files[@]}"
+          pnpm exec vitest run --config config/vitest.config.ts --project node \
+            src/main/daemon/session.test.ts \
+            src/main/daemon/client.test.ts
+
+  terminal-native-write-receipt:
+    if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'terminal-input-backpressure'
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Exercise exact native frames and inert stalled queue
+        working-directory: native
+        run: >-
+          cargo test --locked --manifest-path quirky-terminal-host/Cargo.toml --bin quirky-terminal-host
+          write_receipt_tests::framed_stdio_write_receipt_reports_whole_admission_in_fifo_order -- --exact
 
   macos-contracts:
     if: inputs.diagnostics == 'macos-contracts'

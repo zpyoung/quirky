@@ -15,6 +15,7 @@ use std::os::unix::io::{AsRawFd, RawFd};
 
 const READ_BUF_SIZE: usize = 64 * 1024;
 const MAX_PENDING_WRITE_BYTES: usize = 16 * 1024 * 1024;
+const STDIO_WRITE_CHUNK_BYTES: usize = 64 * 1024;
 const CONTROL_WRITE_HEADROOM_BYTES: usize = 4 * 1024;
 const WRITE_DRAIN_POLL_TIMEOUT_MS: i32 = 100;
 const DISPOSE_HANGUP_GRACE: Duration = Duration::from_millis(300);
@@ -178,6 +179,32 @@ struct QueuedWrite {
     expected_fg_pgid: Option<i32>,
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum WriteAdmission {
+    Accepted,
+    QueueFull,
+    Closed,
+    Unverifiable,
+}
+
+#[derive(Debug)]
+enum WriteFailure {
+    QueueFull,
+    Closed,
+    Io(String),
+}
+
+impl std::fmt::Display for WriteFailure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::QueueFull => "PTY write buffer full",
+            Self::Closed => "PTY input is closed",
+            Self::Io(error) => error,
+        })
+    }
+}
+
 #[derive(Default)]
 struct WriteQueue {
     chunks: VecDeque<QueuedWrite>,
@@ -194,7 +221,8 @@ impl WriteQueue {
         data: &[u8],
         expected_fg_pgid: Option<i32>,
         allow_control_headroom: bool,
-    ) -> Result<Option<PtyWriter>, String> {
+        chunk_bytes: usize,
+    ) -> Result<Option<PtyWriter>, WriteFailure> {
         let limit = if allow_control_headroom && data.len() <= 4 {
             MAX_PENDING_WRITE_BYTES + CONTROL_WRITE_HEADROOM_BYTES
         } else {
@@ -208,21 +236,23 @@ impl WriteQueue {
                     self.queued_bytes
                 );
             }
-            return Err("PTY write buffer full".to_string());
+            return Err(WriteFailure::QueueFull);
         }
         let drain_file = if self.draining {
             None
         } else {
             Some(
                 dup_nonblocking_cloexec(file.as_raw_fd())
-                    .map_err(|err| format!("dup PTY drain FD failed: {err}"))?,
+                    .map_err(|err| WriteFailure::Io(format!("dup PTY drain FD failed: {err}")))?,
             )
         };
         self.queued_bytes += data.len();
-        self.chunks.push_back(QueuedWrite {
-            bytes: data.to_vec(),
-            expected_fg_pgid,
-        });
+        // Admitting a batch must not enlarge the chunk that drains outside the byte count.
+        self.chunks
+            .extend(data.chunks(chunk_bytes).map(|chunk| QueuedWrite {
+                bytes: chunk.to_vec(),
+                expected_fg_pgid,
+            }));
         self.draining = true;
         Ok(drain_file)
     }
@@ -450,13 +480,17 @@ impl PtySession {
     }
 
     pub fn write_raw(self: &Arc<Self>, data: &[u8]) -> Result<(), String> {
-        if data.is_empty() {
-            return Ok(());
+        self.write_unix_arc(data, data.len())
+            .map_err(|err| err.to_string())
+    }
+
+    pub(crate) fn write_with_receipt(self: &Arc<Self>, data: &[u8]) -> WriteAdmission {
+        match self.write_unix_arc(data, STDIO_WRITE_CHUNK_BYTES) {
+            Ok(()) => WriteAdmission::Accepted,
+            Err(WriteFailure::QueueFull) => WriteAdmission::QueueFull,
+            Err(WriteFailure::Closed) => WriteAdmission::Closed,
+            Err(WriteFailure::Io(_)) => WriteAdmission::Unverifiable,
         }
-        if self.disposed.load(Ordering::Acquire) || self.input_closed.load(Ordering::Acquire) {
-            return Err("PTY input is closed".to_string());
-        }
-        self.write_unix_arc(data)
     }
 
     pub fn fenced_write(
@@ -487,7 +521,9 @@ impl PtySession {
             self.notify_input_closed("writer_closed");
             return Err("PTY writer closed".to_string());
         };
-        let drain_file = self.try_write_or_prepare_drain_unix(file, data, fence)?;
+        let drain_file = self
+            .try_write_or_prepare_drain_unix(file, data, fence, data.len())
+            .map_err(|err| err.to_string())?;
         drop(writer_guard);
         if let Some(drain_file) = drain_file {
             self.spawn_unix_write_drainer(drain_file);
@@ -495,17 +531,27 @@ impl PtySession {
         Ok(true)
     }
 
-    fn write_unix_arc(self: &Arc<Self>, data: &[u8]) -> Result<(), String> {
+    fn write_unix_arc(
+        self: &Arc<Self>,
+        data: &[u8],
+        chunk_bytes: usize,
+    ) -> Result<(), WriteFailure> {
+        if data.is_empty() {
+            return Ok(());
+        }
+        if self.disposed.load(Ordering::Acquire) || self.input_closed.load(Ordering::Acquire) {
+            return Err(WriteFailure::Closed);
+        }
         let mut writer_guard = self.writer.lock().unwrap_or_else(|e| e.into_inner());
         let Some(file) = writer_guard.as_mut() else {
             drop(writer_guard);
             self.notify_input_closed("writer_closed");
-            return Err("PTY writer closed".to_string());
+            return Err(WriteFailure::Closed);
         };
-        let drain_file = self.try_write_or_prepare_drain_unix(file, data, None)?;
+        let drain_file = self.try_write_or_prepare_drain_unix(file, data, None, chunk_bytes)?;
         drop(writer_guard);
-        if let Some(drain_file) = drain_file {
-            self.spawn_unix_write_drainer(drain_file);
+        if drain_file.is_some_and(|file| !self.spawn_unix_write_drainer(file)) {
+            return Err(WriteFailure::Io("PTY write drainer did not start".to_string()));
         }
         Ok(())
     }
@@ -515,11 +561,12 @@ impl PtySession {
         file: &mut std::fs::File,
         data: &[u8],
         expected_fg_pgid: Option<i32>,
-    ) -> Result<Option<std::fs::File>, String> {
+        chunk_bytes: usize,
+    ) -> Result<Option<PtyWriter>, WriteFailure> {
         {
             let mut queue = self.write_queue.lock().unwrap_or_else(|e| e.into_inner());
             if !queue.chunks.is_empty() || queue.draining {
-                return queue.enqueue(self.pty_id, file, data, expected_fg_pgid, true);
+                return queue.enqueue(self.pty_id, file, data, expected_fg_pgid, true, chunk_bytes);
             }
         }
 
@@ -535,30 +582,39 @@ impl PtySession {
                     return Ok(None);
                 }
             }
-            match file.write(&data[offset..]) {
+            let end = data.len().min(offset + chunk_bytes - offset % chunk_bytes);
+            match file.write(&data[offset..end]) {
                 Ok(0) => {
                     self.notify_input_closed("write_zero");
-                    return Err("PTY writer returned 0 bytes".to_string());
+                    return Err(WriteFailure::Io("PTY writer returned 0 bytes".to_string()));
                 }
                 Ok(n) => offset += n,
                 Err(ref err) if err.kind() == io::ErrorKind::Interrupted => continue,
                 Err(ref err) if err.kind() == io::ErrorKind::WouldBlock => {
+                    // The writer lock excludes other producers; this was an empty queue.
                     return self
                         .write_queue
                         .lock()
                         .unwrap_or_else(|e| e.into_inner())
-                        .enqueue(self.pty_id, file, &data[offset..], expected_fg_pgid, false);
+                        .enqueue(
+                            self.pty_id,
+                            file,
+                            &data[offset..],
+                            expected_fg_pgid,
+                            false,
+                            chunk_bytes,
+                        );
                 }
                 Err(err) => {
                     self.notify_input_closed(&format!("write_failed: {err}"));
-                    return Err(format!("write failed: {err}"));
+                    return Err(WriteFailure::Io(format!("write failed: {err}")));
                 }
             }
         }
         Ok(None)
     }
 
-    fn spawn_unix_write_drainer(self: &Arc<Self>, mut drain_file: std::fs::File) {
+    fn spawn_unix_write_drainer(self: &Arc<Self>, mut drain_file: std::fs::File) -> bool {
         let session = Arc::clone(self);
         let spawned = std::thread::Builder::new()
             .name(format!("pty-wdrain-{}", self.pty_id))
@@ -647,6 +703,7 @@ impl PtySession {
             self.reset_write_queue();
             self.notify_input_closed("write_drainer_spawn_failed");
         }
+        spawned.is_ok()
     }
 
     fn reset_write_queue(&self) {
@@ -1518,6 +1575,45 @@ fn release_allocator_memory() {
 }
 
 #[cfg(test)]
+pub(crate) mod stalled_write_fixture {
+    use super::*;
+
+    pub(crate) fn session(pty_id: u32) -> Arc<PtySession> {
+        Arc::new(PtySession {
+            pty_id,
+            pid: None,
+            pid_start_identity: None,
+            pts_name: None,
+            incarnation: 1,
+            foreground_watch: Mutex::new(None),
+            last_fg_pgid: AtomicI32::new(0),
+            writer: Mutex::new(Some(PtyWriter::open("/dev/null").unwrap())),
+            write_queue: Mutex::new(WriteQueue {
+                draining: true,
+                ..WriteQueue::default()
+            }),
+            master: Mutex::new(None),
+            size: Mutex::new((80, 24)),
+            wakeup: WakeupPipe::new().unwrap(),
+            dispose_fg_snapshot: Mutex::new(None),
+            pause_gate: (Mutex::new(PauseState::default()), Condvar::new()),
+            exit_coord: Mutex::new(ExitCoordination::default()),
+            io_start_state: Mutex::new(IoStartState::NotStarted),
+            is_alive: AtomicBool::new(true),
+            input_closed: AtomicBool::new(false),
+            disposed: AtomicBool::new(false),
+            handles_disposed: AtomicBool::new(false),
+            emit_event: Arc::new(|event| panic!("unexpected write event: {event:?}")),
+            on_exit_cleanup: Arc::new(|_, _| {}),
+        })
+    }
+
+    pub(crate) fn take(session: &PtySession) -> Option<Vec<u8>> {
+        session.write_queue.lock().unwrap().take_next().map(|chunk| chunk.bytes)
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use std::sync::atomic::AtomicUsize;
@@ -1534,20 +1630,20 @@ mod tests {
         let overflow = vec![b'X'; boundary.len() + 1];
         let next: &[u8] = b"next input";
 
-        queue.enqueue(1, &file, &first, None, true).unwrap();
-        assert_eq!(
-            queue.enqueue(1, &file, &overflow, None, true).unwrap_err(),
-            "PTY write buffer full"
-        );
-        queue.enqueue(1, &file, &boundary, None, true).unwrap();
+        queue.enqueue(1, &file, &first, None, true, first.len()).unwrap();
+        assert!(matches!(
+            queue.enqueue(1, &file, &overflow, None, true, overflow.len()),
+            Err(WriteFailure::QueueFull)
+        ));
+        queue.enqueue(1, &file, &boundary, None, true, boundary.len()).unwrap();
         assert_eq!(queue.queued_bytes, MAX_PENDING_WRITE_BYTES);
-        assert_eq!(
-            queue.enqueue(1, &file, next, None, true).unwrap_err(),
-            "PTY write buffer full"
-        );
+        assert!(matches!(
+            queue.enqueue(1, &file, next, None, true, next.len()),
+            Err(WriteFailure::QueueFull)
+        ));
 
         assert!(queue.take_next().unwrap().bytes == first, "first chunk changed");
-        queue.enqueue(1, &file, next, None, true).unwrap();
+        queue.enqueue(1, &file, next, None, true, next.len()).unwrap();
         assert!(queue.take_next().unwrap().bytes == boundary, "boundary chunk changed");
         assert_eq!(queue.take_next().unwrap().bytes.as_slice(), next);
         assert!(queue.take_next().is_none());
