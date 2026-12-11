@@ -121,7 +121,7 @@ test.describe('Sidebar agent pane isolation', () => {
         name: 'Agents',
         exact: true
       })
-      const row = (prompt: string) => agents.getByRole('treeitem').filter({ hasText: prompt })
+      const row = (prompt: string) => agents.getByText(prompt, { exact: true })
       await page.locator('[data-rail-tool="files"]').click()
       await page
         .locator('[data-file-explorer-row]')

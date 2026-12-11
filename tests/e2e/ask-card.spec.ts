@@ -39,7 +39,7 @@ test.afterEach(async ({ electronApp, quirkyPage }) => {
 })
 
 async function openNeedsYou(page: Page): Promise<void> {
-  const panel = page.locator('[data-needs-you-list]')
+  const panel = page.getByTestId('needs-you-panel').locator('[data-needs-you-list]')
   if (!(await panel.isVisible())) {
     await page.locator('[data-rail-tool="needs-you"]').click()
   }

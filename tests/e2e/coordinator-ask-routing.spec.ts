@@ -242,16 +242,21 @@ test('a coordinator handoff stays out of the desktop stack live and after render
     .poll(async () => (await snapshot()).asks)
     .toContainEqual(expect.objectContaining({ askId: approval.askId, status: 'registered' }))
 
-  const needsYou = page.locator('[data-needs-you-list]')
+  const needsYouTool = page.locator('[data-rail-tool="needs-you"]')
+  const needsYou = page.getByTestId('needs-you-panel')
   const assertNeedsYouIsolation = async () => {
     if (!(await needsYou.isVisible())) {
-      await page.locator('[data-rail-tool="needs-you"]').click()
+      await needsYouTool.click()
     }
-    await expect(
-      needsYou.locator('[data-needs-you-row]').filter({ hasText: relativePath })
-    ).toBeVisible()
+    const controls = needsYou.locator('[data-needs-you-row][data-item-kind="approval"]')
+    await expect(controls).toHaveCount(1)
+    await expect(controls.getByRole('button', { name: 'Approve', exact: true })).toBeVisible()
+    await controls.getByRole('button', { name: /^Script wants to: Write a file/ }).click()
+    await expect(controls).toContainText(relativePath)
     await expect(page.locator('[data-needs-you-row]').filter({ hasText: question })).toHaveCount(0)
     await expect(handoffField()).toHaveCount(0)
+    await needsYouTool.click()
+    await expect(needsYou).toBeHidden()
   }
   await assertNeedsYouIsolation()
 
