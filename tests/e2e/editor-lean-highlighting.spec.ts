@@ -122,7 +122,7 @@ test('renders lean source and source-control diffs in both themes', async ({
       await quirkyPage.screenshot({ path: testInfo.outputPath(`${filename}-source-${theme}.png`) })
     }
 
-    await quirkyPage.getByRole('button', { name: /Source Control/ }).click()
+    await quirkyPage.evaluate(() => window.__store?.getState().setRightSidebarTab('source-control'))
     await quirkyPage
       .locator('[data-testid="source-control-entry"]')
       .filter({ hasText: filename })

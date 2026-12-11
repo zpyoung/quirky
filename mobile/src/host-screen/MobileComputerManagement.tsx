@@ -5,6 +5,8 @@ import { MANAGED_SERVER_RUNTIME_CAPABILITY } from '../../../src/shared/host-runt
 import {
   MOBILE_HOST_UPDATES_ALLOWED_RUNTIME_CAPABILITY,
   MOBILE_HOST_UPDATES_RUNTIME_CAPABILITY,
+  MOBILE_MCP_SERVERS_RUNTIME_CAPABILITY,
+  MOBILE_PLUGIN_PANELS_CAPABILITY,
   MOBILE_PROJECT_ADMISSION_RUNTIME_CAPABILITY
 } from '../../../src/shared/mobile-runtime-capabilities'
 import { REMOTE_SERVER_UPDATE_CAPABILITY } from '../../../src/shared/remote-server-update'
@@ -15,6 +17,7 @@ import { MobileComputerAgentUpdates } from './MobileComputerAgentUpdates'
 import { MobileManagedServerUpdates } from './MobileManagedServerUpdates'
 import { MobileProjectAdmission } from './MobileProjectAdmission'
 import { computerMaintenanceStyles as styles } from './computer-maintenance-styles'
+import { MobileHostToolControl } from './MobileHostToolControl'
 
 export function MobileComputerManagement({
   hostId,
@@ -79,6 +82,12 @@ export function MobileComputerManagement({
       ) : null}
       {updatesAllowed && capabilities.includes(MANAGED_SERVER_RUNTIME_CAPABILITY) ? (
         <MobileManagedServerUpdates client={client} />
+      ) : null}
+      {capabilities.includes(MOBILE_MCP_SERVERS_RUNTIME_CAPABILITY) ? (
+        <MobileHostToolControl key={`${hostId}:mcp`} hostId={hostId} tool="mcp" />
+      ) : null}
+      {capabilities.includes(MOBILE_PLUGIN_PANELS_CAPABILITY) ? (
+        <MobileHostToolControl key={`${hostId}:plugins`} hostId={hostId} tool="plugins" />
       ) : null}
       {addProject && canAddProject ? (
         <BottomDrawer

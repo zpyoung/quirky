@@ -53,6 +53,7 @@ export async function buildPtyIpcSpawnOptions(ctx: PtyIpcSpawnState): Promise<vo
   ctx.spawnOptions = launch.spawnOptions
   ctx.spawnEnv = launch.env
   ctx.launchCommand = launch.launchCommand
+  ctx.mcpDelivery = launch.mcpDelivery
   const seeded = seedPtySpawnSize({
     sessionId: ctx.effectiveSessionId,
     sessionAppId: ctx.effectiveSessionAppId,

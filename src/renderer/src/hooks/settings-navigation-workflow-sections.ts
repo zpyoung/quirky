@@ -56,7 +56,15 @@ export function buildWorkflowSettingsSections(
             'settings.pipelines.search.stagesDescription',
             'Configure workstream stages, agent casts, evidence gates, rounds, handoffs, skip conditions, and limits.'
           ),
-          keywords: ['pipeline', 'stages', 'gate', 'rounds', 'cast', 'yaml', 'limits']
+          keywords: [
+            translate('auto.hooks.settings.navigation.workflow.sections.4092961eeb', 'pipeline'),
+            translate('auto.hooks.settings.navigation.workflow.sections.963b47946e', 'stages'),
+            translate('auto.hooks.settings.navigation.workflow.sections.7bb09b9bb4', 'gate'),
+            translate('auto.hooks.settings.navigation.workflow.sections.162c795139', 'rounds'),
+            translate('auto.hooks.settings.navigation.workflow.sections.e4cec444d8', 'cast'),
+            translate('auto.hooks.settings.navigation.workflow.sections.9f062e0563', 'yaml'),
+            translate('auto.hooks.settings.navigation.workflow.sections.e6a345b6ad', 'limits')
+          ]
         }
       ],
       group: 'workflows'

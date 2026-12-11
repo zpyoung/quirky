@@ -391,21 +391,6 @@ exports.loadNativeModule = function loadNativeModule(nativeName) {
   )
 }
 
-export function writeFakeWindowsRegistry(projectDir) {
-  const registryDir = join(projectDir, 'node_modules', '@quirky', 'windows-registry')
-  mkdirSync(registryDir, { recursive: true })
-  writeFileSync(
-    join(registryDir, 'index.js'),
-    'exports.HK = { CU: 0x80000001 }; exports.getRegistryKey = () => ({})\n'
-  )
-}
-
-export function writeFakeWindowsSecurity(projectDir) {
-  const securityDir = join(projectDir, 'node_modules', '@quirky', 'windows-security')
-  mkdirSync(securityDir, { recursive: true })
-  writeFileSync(join(securityDir, 'index.js'), "exports.currentUserSid = () => 'S-1-5-18'\n")
-}
-
 /**
  * A healthy one: the addon reports CreationTime, which is what a build of the
  * patched source does and what the probe has required since the creation-time

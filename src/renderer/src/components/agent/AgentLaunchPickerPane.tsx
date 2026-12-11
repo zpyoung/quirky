@@ -28,6 +28,7 @@ import {
   launchPickerAgentLabel
 } from './AgentLaunchPickerParts'
 import { AgentLaunchModelList } from './AgentLaunchModelList'
+import { translate } from '@/i18n/i18n'
 
 type AgentLaunchPickerPaneProps = {
   fixedAgent: boolean
@@ -142,13 +143,13 @@ export function AgentLaunchPickerPane({
       {!fixedAgent && (
         <div
           role="group"
-          aria-label="Agents"
+          aria-label={translate('auto.components.agent.AgentLaunchPickerPane.25810cc495', 'Agents')}
           className="flex w-12 shrink-0 flex-col items-center gap-1 overflow-y-auto border-r bg-muted p-2 scrollbar-sleek"
         >
           {allowChat && (
             <>
               <AgentRailTile
-                label="Chat"
+                label={translate('auto.components.agent.AgentLaunchPickerPane.afd161b57f', 'Chat')}
                 selected={chat}
                 disabled={!host.engines.length}
                 unavailable={!host.engines.length ? 'No chat engine installed here' : undefined}
@@ -182,7 +183,17 @@ export function AgentLaunchPickerPane({
             <>
               <div aria-hidden className="my-1 h-px w-5 shrink-0 bg-border" />
               <AgentRailTile
-                label={textTask ? 'Custom command' : 'Blank Terminal'}
+                label={
+                  textTask
+                    ? translate(
+                        'auto.components.agent.AgentLaunchPickerPane.85e9390a8e',
+                        'Custom command'
+                      )
+                    : translate(
+                        'auto.components.agent.AgentLaunchPickerPane.bdbc6ac215',
+                        'Blank Terminal'
+                      )
+                }
                 selected={draft.agent === (textTask ? 'custom' : null)}
                 dimmed={!!rawSearch}
                 isDefault={!textTask && presetAgent === 'blank'}
@@ -196,15 +207,23 @@ export function AgentLaunchPickerPane({
       )}
       <div className="flex min-w-0 flex-1 flex-col overflow-y-auto scrollbar-sleek">
         <div className="flex min-h-9 items-center gap-2 px-3 py-2 text-sm font-medium">
-          {rawSearch ? 'Search' : launchPickerAgentLabel(draft.agent)}
+          {rawSearch
+            ? translate('auto.components.agent.AgentLaunchPickerPane.78c988a00a', 'Search')
+            : launchPickerAgentLabel(draft.agent)}
           {chat && (
             <span className="ml-auto text-2xs font-normal text-muted-foreground">
-              Engine is fixed after the first message
+              {translate(
+                'auto.components.agent.AgentLaunchPickerPane.3d2958e91e',
+                'Engine is fixed after the first message'
+              )}
             </span>
           )}
           {!chat && agent && !fixedAgent && !textTask && (
             <span className="ml-auto text-2xs font-normal text-muted-foreground">
-              Opens in a terminal
+              {translate(
+                'auto.components.agent.AgentLaunchPickerPane.ea4ddef24c',
+                'Opens in a terminal'
+              )}
             </span>
           )}
         </div>
@@ -213,7 +232,10 @@ export function AgentLaunchPickerPane({
             type="single"
             variant="segmented"
             size="xs"
-            aria-label="Chat engine"
+            aria-label={translate(
+              'auto.components.agent.AgentLaunchPickerPane.0d009efee1',
+              'Chat engine'
+            )}
             value={draft.engine ?? ''}
             onValueChange={(engine) => {
               if (isTuiAgent(engine)) {
@@ -261,7 +283,10 @@ export function AgentLaunchPickerPane({
         )}
         {queryTooLarge && (
           <p className="px-3 py-1 text-xs text-muted-foreground">
-            Search queries must be 2 KB or less.
+            {translate(
+              'auto.components.agent.AgentLaunchPickerPane.e4ef4b1015',
+              'Search queries must be 2 KB or less.'
+            )}
           </p>
         )}
         {(disabledReason || host.disabledReason) && (
@@ -283,8 +308,16 @@ export function AgentLaunchPickerPane({
             <div className="flex items-center gap-2">
               <CircleAlert className="size-4 text-status-warning-foreground" />
               {status === 'Disabled'
-                ? `${launchPickerAgentLabel(agent)} is disabled on ${host.hostLabel}.`
-                : `${launchPickerAgentLabel(agent)} isn’t installed on ${host.hostLabel}.`}
+                ? translate(
+                    'auto.components.agent.AgentLaunchPickerPane.ee83440764',
+                    '{{value0}} is disabled on {{value1}}.',
+                    { value0: launchPickerAgentLabel(agent), value1: host.hostLabel }
+                  )
+                : translate(
+                    'auto.components.agent.AgentLaunchPickerPane.b2cc94e7c6',
+                    '{{value0}} isn’t installed on {{value1}}.',
+                    { value0: launchPickerAgentLabel(agent), value1: host.hostLabel }
+                  )}
             </div>
             <div className="flex flex-wrap gap-2">
               {status === 'Disabled' && target?.kind !== 'ssh' && (
@@ -294,10 +327,18 @@ export function AgentLaunchPickerPane({
                   onClick={() =>
                     void host
                       .mutate({ type: 'availability', agent, enabled: true })
-                      .catch(() => toast.error('Could not enable the agent.'))
+                      .catch(() =>
+                        toast.error(
+                          translate(
+                            'auto.components.agent.AgentLaunchPickerPane.22d82363ce',
+                            'Could not enable the agent.'
+                          )
+                        )
+                      )
                   }
                 >
-                  Enable {launchPickerAgentLabel(agent)}
+                  {translate('auto.components.agent.AgentLaunchPickerPane.09830f1855', 'Enable ')}
+                  {launchPickerAgentLabel(agent)}
                 </Button>
               )}
               {status === 'Not installed' &&
@@ -308,7 +349,11 @@ export function AgentLaunchPickerPane({
                       target="_blank"
                       rel="noreferrer"
                     >
-                      Install {launchPickerAgentLabel(agent)}
+                      {translate(
+                        'auto.components.agent.AgentLaunchPickerPane.648b73b527',
+                        'Install '
+                      )}
+                      {launchPickerAgentLabel(agent)}
                     </a>
                   </Button>
                 )}
@@ -321,7 +366,10 @@ export function AgentLaunchPickerPane({
                   manage()
                 }}
               >
-                Agents settings
+                {translate(
+                  'auto.components.agent.AgentLaunchPickerPane.710cda1e2f',
+                  'Agents settings'
+                )}
               </Button>
               {status === 'Not installed' && (
                 <Button
@@ -330,7 +378,10 @@ export function AgentLaunchPickerPane({
                   size="sm"
                   onClick={() => void host.refreshDetection()}
                 >
-                  Check again
+                  {translate(
+                    'auto.components.agent.AgentLaunchPickerPane.9056917252',
+                    'Check again'
+                  )}
                 </Button>
               )}
             </div>
@@ -338,7 +389,11 @@ export function AgentLaunchPickerPane({
         )}
         {signInRequired && !status && (
           <p className="flex items-center justify-between gap-2 px-3 py-1 text-xs text-status-warning-foreground">
-            The agent needs a sign-in on {host.hostLabel}.
+            {translate(
+              'auto.components.agent.AgentLaunchPickerPane.82097ade86',
+              'The agent needs a sign-in on '
+            )}
+            {host.hostLabel}.
             <Button
               type="button"
               variant="link"
@@ -349,7 +404,10 @@ export function AgentLaunchPickerPane({
                 openSettingsPage()
               }}
             >
-              Accounts settings
+              {translate(
+                'auto.components.agent.AgentLaunchPickerPane.d86f7e51c8',
+                'Accounts settings'
+              )}
             </Button>
           </p>
         )}
@@ -385,14 +443,21 @@ export function AgentLaunchPickerPane({
                       size="sm"
                       onClick={() => select(entry.id)}
                     >
-                      Choose {entry.label}
+                      {translate(
+                        'auto.components.agent.AgentLaunchPickerPane.d931597671',
+                        'Choose '
+                      )}
+                      {entry.label}
                     </Button>
                   )}
                 </div>
               ))
             ) : (
               <p className="px-2 py-3 text-xs text-muted-foreground">
-                No matching models or agents.
+                {translate(
+                  'auto.components.agent.AgentLaunchPickerPane.e3b987a618',
+                  'No matching models or agents.'
+                )}
               </p>
             )}
           </div>
@@ -414,7 +479,10 @@ export function AgentLaunchPickerPane({
             />
             {shadowed.length > 0 && (
               <p className="px-3 py-1 text-xs text-muted-foreground">
-                Some options are set by CLI arguments.
+                {translate(
+                  'auto.components.agent.AgentLaunchPickerPane.0fa95a49f3',
+                  'Some options are set by CLI arguments.'
+                )}
               </p>
             )}
             <LaunchEffortAndSpeed
@@ -431,12 +499,18 @@ export function AgentLaunchPickerPane({
         )}
         {draft.agent === 'custom' && (
           <p className="px-3 py-2 text-xs text-muted-foreground">
-            Use your own text generation command.
+            {translate(
+              'auto.components.agent.AgentLaunchPickerPane.acdbc9ce76',
+              'Use your own text generation command.'
+            )}
           </p>
         )}
         {draft.agent === null && allowBlankTerminal && (
           <p className="px-3 py-2 text-xs text-muted-foreground">
-            Open a terminal without starting an agent.
+            {translate(
+              'auto.components.agent.AgentLaunchPickerPane.1c8dbd085d',
+              'Open a terminal without starting an agent.'
+            )}
           </p>
         )}
         <div className="mt-auto flex min-h-10 flex-wrap items-center gap-2 border-t px-2 py-1.5">
@@ -454,7 +528,9 @@ export function AgentLaunchPickerPane({
               disabled={savingDefault}
               onClick={saveDefault}
             >
-              Save as {launchPickerAgentLabel(draft.agent)}’s default
+              {translate('auto.components.agent.AgentLaunchPickerPane.c85ee13809', 'Save as ')}
+              {launchPickerAgentLabel(draft.agent)}
+              {translate('auto.components.agent.AgentLaunchPickerPane.ab87561e79', '’s default')}
             </Button>
           )}
           <Button
@@ -464,7 +540,7 @@ export function AgentLaunchPickerPane({
             disabled={!canCommit || (draft.agent === null && !allowBlankTerminal && !fixedAgent)}
             onClick={finish}
           >
-            Done
+            {translate('auto.components.agent.AgentLaunchPickerPane.f6ba9084b0', 'Done')}
           </Button>
         </div>
       </div>

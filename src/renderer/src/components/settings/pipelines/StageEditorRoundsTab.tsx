@@ -13,8 +13,20 @@ import { PipelineCastField } from './PipelineCastField'
 import { SkillCombobox } from './StageEditorSkillCombobox'
 
 const ROUND_MODE_OPTIONS = [
-  { value: 'check-then-fix' as const, label: 'Check then fix' },
-  { value: 'single-agent' as const, label: 'Single agent' }
+  {
+    value: 'check-then-fix' as const,
+    label: translate(
+      'auto.components.settings.pipelines.StageEditorRoundsTab.2e505b6ce8',
+      'Check then fix'
+    )
+  },
+  {
+    value: 'single-agent' as const,
+    label: translate(
+      'auto.components.settings.pipelines.StageEditorRoundsTab.1e5fba98ba',
+      'Single agent'
+    )
+  }
 ]
 
 const EMPTY_ROUND_SIDE: RoundSide = { cast: null, skill: null, prompt: null }

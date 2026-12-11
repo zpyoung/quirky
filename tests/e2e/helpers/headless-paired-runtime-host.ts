@@ -6,6 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { _electron as electron, type ElectronApplication } from '@stablyai/playwright-test'
 import { RuntimeClient } from '../../../src/cli/runtime/client'
+import type { GlobalSettings } from '../../../src/shared/global-settings-types'
 import { getE2ECompletedOnboardingProfile } from './e2e-completed-onboarding-profile'
 import { getQuirkyElectronLaunchArgs } from './electron-launch-args'
 import { cleanupE2EDaemons, closeElectronAppForE2E } from './electron-process-shutdown'
@@ -96,6 +97,7 @@ export async function launchHeadlessPairedRuntimeHost(
   options: {
     agentBrowserSocketParent?: string
     executablePath?: string
+    initialSettings?: Partial<GlobalSettings>
     /**
      * `mobile` makes `offer` a phone pairing (`quirky serve --mobile-pairing`). It is the host's only
      * offer, so no desktop can pair to such a host: a desktop plus a direct phone is unsupported.
@@ -116,9 +118,10 @@ export async function launchHeadlessPairedRuntimeHost(
     agentBrowserSocketDir = options.agentBrowserSocketParent
       ? mkdtempSync(path.join(options.agentBrowserSocketParent, 'quirky-ab-'))
       : null
+    const profile = getE2ECompletedOnboardingProfile()
     writeFileSync(
       path.join(userDataDir, 'quirky-data.json'),
-      `${JSON.stringify(getE2ECompletedOnboardingProfile(), null, 2)}\n`
+      `${JSON.stringify({ ...profile, settings: { ...profile.settings, ...options.initialSettings } }, null, 2)}\n`
     )
     const { ELECTRON_RUN_AS_NODE: _unused, ...cleanEnv } = process.env
     void _unused

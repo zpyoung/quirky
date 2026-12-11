@@ -3,8 +3,6 @@ import { translate } from '@/i18n/i18n'
 import { runtimeTargetForWorkspaceOwner } from '@/lib/resolve-owner'
 import { activateAndRevealWorkspace } from '@/lib/worktree-activation'
 import { useAppStore } from '@/store'
-import { openWorkspaceEditorItem } from '@/store/slices/editor/tabs/workspace-editor-item'
-import type { OpenFile } from '@/store/slices/editor'
 import type { ScmClient } from '@/runtime/runtime-scm-client'
 import { basename } from '@/lib/path'
 import { findFolderWorkspaceOwner } from '@/lib/folder-workspace-runtime-owner'
@@ -39,31 +37,20 @@ function openGraphInWorkspace(
   const label = translate('scmGraph.repositoryTitle', 'Git Graph · {{repository}}', {
     repository: graph.repositoryLabel
   })
-  useAppStore.setState((current) => {
-    const file: OpenFile = {
-      id,
+  useAppStore.getState().openFile(
+    {
       filePath: id,
       relativePath: label,
       worktreeId: workspaceId,
       language: 'plaintext',
       mode: 'git-graph',
-      isDirty: false,
       readOnly: true,
       gitGraph: graph,
       runtimeEnvironmentId:
         graph.client.owner.kind === 'environment' ? graph.client.owner.environmentId : null
-    }
-    return {
-      openFiles: current.openFiles.some((entry) => entry.id === id)
-        ? current.openFiles
-        : [...current.openFiles, file],
-      activeFileId: id,
-      activeTabType: 'editor',
-      activeFileIdByWorktree: { ...current.activeFileIdByWorktree, [workspaceId]: id },
-      activeTabTypeByWorktree: { ...current.activeTabTypeByWorktree, [workspaceId]: 'editor' }
-    }
-  })
-  openWorkspaceEditorItem(useAppStore.getState(), id, workspaceId, label, 'editor')
+    },
+    { preview: false }
+  )
 }
 
 export function openGitGraph(worktree: Worktree): void {

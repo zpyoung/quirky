@@ -1,5 +1,6 @@
 import { useMemo, useRef } from 'react'
 import { useAppStore } from '@/store'
+import { getAgentStatusEpochNow } from '@/lib/agent-status-epoch-clock'
 import type { AppState } from '@/store/types'
 import type { DashboardBucket } from '../../../../shared/dashboard-snapshot'
 import {
@@ -101,10 +102,12 @@ export function useAgentBucketCounts(): AgentBucketCounts {
   const cacheRef = useRef<ReturnType<typeof createDashboardBucketCountsCache>>(undefined!)
   cacheRef.current ??= createDashboardBucketCountsCache()
   return useMemo(() => {
-    // Why Date.now() is read here and not a dep: idle-decay tracks agentStatusEpoch
-    // ticks (carried in `state`), matching useDashboardData. That epoch doubles as the
-    // cache generation, so a stale-boundary tick recounts every decayed bucket.
-    return buildDashboardBucketCounts(state, Date.now(), cacheRef.current, state.agentStatusEpoch)
+    return buildDashboardBucketCounts(
+      state,
+      getAgentStatusEpochNow(state.agentStatusEpoch),
+      cacheRef.current,
+      state.agentStatusEpoch
+    )
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state])
 }

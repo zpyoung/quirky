@@ -24,7 +24,7 @@ Each item names a bullet in the changes doc (`<changes doc path>`), under "<sect
 
 ## Verify
 
-- Check host first, then CI. <Any workflow to dispatch on the branch, such as e2e.yml with test_files or a macOS workflow.>
+- Check host first, then CI. <Workflow to dispatch on the branch; for e2e.yml, list the selected specs as a JSON array in test_files.>
 ```
 
 Checklist before launching:

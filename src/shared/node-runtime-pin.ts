@@ -62,12 +62,12 @@ export type NodeRuntimeAsset = {
 
 // @generated-begin by config/scripts/update-node-runtime-pin.mjs
 export const NODE_RUNTIME_PIN: NodeRuntimePin = {
-  version: '24.21.0',
+  version: '24.23.0',
   electron: '45.6.1',
   napi: 10,
   headers: {
-    file: 'node-v24.21.0-headers.tar.gz',
-    sha256: '57c6bee2e30bbbee5bd51d6cc343eb992e174b56a2a1d0eab7a7510771c20ea2'
+    file: 'node-v24.23.0-headers.tar.gz',
+    sha256: '9e81fcb5095901cc019d786c8e7042f7e341937b378cb00f6aaa2d5dc5695d8c'
   },
   windowsImportLibs: {
     'win32-arm64': {
@@ -84,69 +84,69 @@ export const NODE_RUNTIME_PIN: NodeRuntimePin = {
 export const NODE_RUNTIME_ASSETS: Record<ServerTarget, NodeRuntimeAsset> = {
   'darwin-arm64': {
     source: 'official',
-    archive: 'node-v24.21.0-darwin-arm64.tar.gz',
-    archiveSha256: 'bed7eea5325e1108f32ce5228ddd6a5f0f08a499ee42aa7442aea583702f6057',
-    executableSha256: 'e4b5a3af0e05c75de2eae013904145f40fe7fc2a6e6f17510128bf45cca4e79b',
-    executableSize: 122129232
+    archive: 'node-v24.23.0-darwin-arm64.tar.gz',
+    archiveSha256: 'fceeebf57c1f4f18aa6aa92114e60e3a55fa8a31210fffac52a2886b24a957c6',
+    executableSha256: '894ae01870116658d6b7e55b0af48100b27f2929cd42a9da3b75be23efa7197e',
+    executableSize: 122786048
   },
   'darwin-x64': {
     source: 'official',
-    archive: 'node-v24.21.0-darwin-x64.tar.gz',
-    archiveSha256: '1462cb3b3046b815cf8ea436d3da450ec1a9f11dac7e5a46b0ada5305d7e8097',
-    executableSha256: '7abcf39bd37ab251015337ff75304d7555f0d8e88c6e0fbf04bce8ce34636f49',
-    executableSize: 125270960
+    archive: 'node-v24.23.0-darwin-x64.tar.gz',
+    archiveSha256: 'fea7684ed898b204119a840a8283e7062eb61c5a185c1965996d2ebfc36ef666',
+    executableSha256: '7281c6e841c1528b6cb17b0af38f7dde3ebf28ea2f561c11237fb843ac6d7331',
+    executableSize: 126180192
   },
   'linux-arm64-glibc': {
     source: 'official',
-    archive: 'node-v24.21.0-linux-arm64.tar.gz',
-    archiveSha256: '724282c3b43aec998aa9527380465b45d229e021b58035f5f4f63095eabfe5d5',
-    executableSha256: '0f8949d1028f6d61506b2d5bc57e7e6fe893d7b1997509b7847294fc9c616584',
-    executableSize: 122893672
+    archive: 'node-v24.23.0-linux-arm64.tar.gz',
+    archiveSha256: 'bf65da170e4379961830989f2ae8e56cc537797ff836568da955ea66a267a7fd',
+    executableSha256: 'ebaf02f4cae1bc12b64920702fb2eb6691d96345438f4732505d6c0105c52580',
+    executableSize: 123451560
   },
   'linux-x64-glibc': {
     source: 'official',
-    archive: 'node-v24.21.0-linux-x64.tar.gz',
-    archiveSha256: '6e1db87ef58b8819e5d5402eff1536491b18edd8eb7bee5ef7897876e88dc5ff',
-    executableSha256: '7fde7b8afa198da66257f42ee2001d874c7355631e6d1579a5fb5ef1f246df4c',
-    executableSize: 126595440
+    archive: 'node-v24.23.0-linux-x64.tar.gz',
+    archiveSha256: '87245483164e626bcc267117435d5642609c53df37a26cc51d9545cc9956b49a',
+    executableSha256: '20cde0b1c49e2e26eb1807a4db216f18b015dd4c94e7a04fcab6b1bbaed35ec7',
+    executableSize: 126911176
   },
   'linux-arm64-musl': {
     source: 'unofficial',
-    archive: 'node-v24.21.0-linux-arm64-musl.tar.gz',
-    archiveSha256: '3048b0811e158ca0d8672b59c839861763e144492980d8d29b369dfee45747e4',
-    executableSha256: 'fa2789559dbc3603794a229877c244d1c0d06625c124631611ca4e13eac765be',
-    executableSize: 128653768
+    archive: 'node-v24.23.0-linux-arm64-musl.tar.gz',
+    archiveSha256: 'e2e982c569bf36632c4ea1588512683479820e85e5bb15918ee1817f269f50e5',
+    executableSha256: 'd8e506fdb5a293b5bb5b3a1f2e53dd300de5309c56a9b357fe73e1d66443f701',
+    executableSize: 129136888
   },
   'linux-x64-musl': {
     source: 'official',
-    archive: 'node-v24.21.0-linux-x64-musl.tar.gz',
-    archiveSha256: '3d63405fc65a0d2d2976c1f0bc2fd27bb0bd07212469e705aac3f03ae5ab4c9c',
-    executableSha256: '2cd83acecc7693ce96bcb4e292ff4c80461b7490028a002abe5a28ac9892bc29',
-    executableSize: 132204408
+    archive: 'node-v24.23.0-linux-x64-musl.tar.gz',
+    archiveSha256: '28d0aaedbfc74d2ffb543d98d6fe1f012d1ffbe3fa42f96761a566c70f566f80',
+    executableSha256: '478f034cb2ef71291ad29b0b165e3eeb059d60ed8e6839d314ef32fc63c51519',
+    executableSize: 132503440
   },
   'win32-arm64': {
     source: 'official',
-    archive: 'node-v24.21.0-win-arm64.zip',
-    archiveSha256: '8779b1bde1d39f8d420e3b57aa657b39891af434d3de44a919044cec06785921',
-    executableSha256: 'dff59da18b6ffe1bf1ca99e1d2af4906080c481740619f5b5098c0fca28bd9b7',
-    executableSize: 81881416
+    archive: 'node-v24.23.0-win-arm64.zip',
+    archiveSha256: 'aae1d7736df4a9ba8d29aa4e15690b067f3444d19c1988ffddc9edfa7e9fc348',
+    executableSha256: 'b0cb4f8d5abca68fcdca28271d3971b0619e7d395e44141b0171149b8d54e77d',
+    executableSize: 80474952
   },
   'win32-x64': {
     source: 'official',
-    archive: 'node-v24.21.0-win-x64.zip',
-    archiveSha256: '158f7685b44de51f6c0df1d153526cbcd3e1bc739a8dfc607721cef75de9e541',
-    executableSha256: 'ba4e6d110e8c1592a1ecd390f6b05f3da124b13871a5be62b341a07a853c6c32',
-    executableSize: 93580104
+    archive: 'node-v24.23.0-win-x64.zip',
+    archiveSha256: '7f8cb5585b380e593928948c25f94dedea987f5f5a8d51fbbf3b2a1511cc8772',
+    executableSha256: '1a86b01b32f129527aaf4226c334a8f75a0d318fd021c9f05112f3b8bac08c25',
+    executableSize: 91011912
   }
 }
 
 export const NODE_RUNTIME_COMPAT_ASSETS: Record<CompatServerTarget, NodeRuntimeAsset> = {
   'linux-x64-glibc217': {
     source: 'unofficial',
-    archive: 'node-v24.21.0-linux-x64-glibc-217.tar.gz',
-    archiveSha256: 'b1d164136d4b218d663e664f40ba5e260ebc07f90e2bd784c63a57d8c0e6aa8a',
-    executableSha256: '1e75c95b1af4ec41e83d75816856b205f00c9427fd7d2dadd81472b38ff53d2c',
-    executableSize: 139511096
+    archive: 'node-v24.23.0-linux-x64-glibc-217.tar.gz',
+    archiveSha256: '91103dbf06e225e7c185ceed1f5806cdf2bda2ec89c84c45adfacfecbdd55e42',
+    executableSha256: 'c64b03ba1698931379750f5180853250bcfe571ccf8ed0b1fda7cb395a3d7f52',
+    executableSize: 139800136
   }
 }
 // @generated-end
