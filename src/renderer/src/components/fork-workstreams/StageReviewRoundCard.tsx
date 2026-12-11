@@ -4,14 +4,14 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import type { WorkstreamStageSummary } from '@/fork-workstreams/workstream-selectors'
 import { translate } from '@/i18n/i18n'
-import {
-  type FixPacketRecord,
-  type LedgerEntry,
-  type LensRoundLensStatus,
-  type LensRoundRecord,
-  type LensSpec,
-  type Severity,
-  type TaskStatus
+import type {
+  FixPacketRecord,
+  LedgerEntry,
+  LensRoundLensStatus,
+  LensRoundRecord,
+  LensSpec,
+  Severity,
+  TaskStatus
 } from '../../../../shared/fork-workstreams/pipeline-stage-kinds-types'
 import {
   effectiveSeverity,
