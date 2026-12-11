@@ -28,7 +28,7 @@ import {
   projectRowType,
   TASK_SECONDARY_DRAWER_Z_INDEX
 } from './mobile-tasks-legacy-foundation'
-import { renderMobileTasksProjectFieldEditors } from './mobile-tasks-project-field-editors'
+import { MobileTasksProjectFieldEditors } from './mobile-tasks-project-field-editors'
 import {
   renderMobileTasksProjectLabelsEditor,
   renderMobileTasksProjectAssigneesEditor
@@ -264,7 +264,7 @@ export function renderMobileTasksProjectDetailDrawer(model: ConnectionPresentati
                 )}
               </View>
             ) : null}
-            {renderMobileTasksProjectFieldEditors(model)}
+            <MobileTasksProjectFieldEditors model={model} />
             {renderMobileTasksProjectLabelsEditor(model)}
             {renderMobileTasksProjectAssigneesEditor(model)}
             {renderMobileTasksProjectLoadedDetail(model)}

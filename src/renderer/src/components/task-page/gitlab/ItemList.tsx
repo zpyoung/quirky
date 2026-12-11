@@ -17,6 +17,9 @@ export function TaskPageGitLabItemList({
     gitlabItems,
     gitlabLoading,
     gitlabError,
+    gitlabHasMore,
+    gitlabLoadingMore,
+    loadMoreGitLabItems,
     setGitlabRefreshNonce,
     gitlabEmptyState,
     displayedGitLabItems,
@@ -167,6 +170,21 @@ export function TaskPageGitLabItemList({
             </div>
           ))}
         </div>
+        {gitlabHasMore ? (
+          <div className="flex justify-center border-t border-border/50 px-4 py-3">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={gitlabLoadingMore}
+              onClick={() => void loadMoreGitLabItems()}
+            >
+              {gitlabLoadingMore
+                ? translate('auto.components.TaskPage.gitlabLoadingMore', 'Loading more…')
+                : translate('auto.components.TaskPage.gitlabLoadMore', 'Load more')}
+            </Button>
+          </div>
+        ) : null}
       </div>
     </div>
   )

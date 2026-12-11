@@ -7,6 +7,8 @@ import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
 import { LinearScopeSelector } from '@/components/linear-scope-selector'
 import { getGitHubProjectSourceSummary } from '../task-page-source-context'
+import { projectGitHubTaskSourceContexts } from '../task-page-cache-selectors'
+import { getTaskSourceContextSummary } from '../task-source-context-summary'
 import { useRailPageMode } from '@/components/rail-page/rail-page-mode'
 import {
   Select,
@@ -37,6 +39,12 @@ export function TaskPageSourceBar({
     taskSourceAvailabilityNoticeByProvider,
     taskSourceContextSummary,
     githubMode,
+    activeGithubTaskKind,
+    displayedGitHubSourceState,
+    githubSourcePreferenceSaving,
+    selectedRepos,
+    taskSourceRepoContexts,
+    taskSourceHostAvailability,
     accountBackedTaskSourceHostId,
     hostRegistryById,
     hostLabelById,
@@ -55,16 +63,30 @@ export function TaskPageSourceBar({
     handleLinearTeamSelectionChange,
     handleLinearScopeOpen
   } = model
+  const githubLabel =
+    visibleSourceOptions.find((source) => source.id === 'github')?.label ?? 'GitHub'
   const sourceSummary =
-    taskSource === 'github' && githubMode === 'project'
-      ? getGitHubProjectSourceSummary({
-          providerLabel:
-            visibleSourceOptions.find((source) => source.id === 'github')?.label ?? 'GitHub',
-          hostId: accountBackedTaskSourceHostId,
-          host: hostRegistryById.get(accountBackedTaskSourceHostId),
-          hostLabelById
-        })
-      : taskSourceContextSummary
+    taskSource !== 'github'
+      ? taskSourceContextSummary
+      : githubMode === 'project'
+        ? getGitHubProjectSourceSummary({
+            providerLabel: githubLabel,
+            hostId: accountBackedTaskSourceHostId,
+            host: hostRegistryById.get(accountBackedTaskSourceHostId),
+            hostLabelById
+          })
+        : getTaskSourceContextSummary({
+            provider: 'github',
+            providerLabel: githubLabel,
+            repoContexts: projectGitHubTaskSourceContexts(
+              taskSourceRepoContexts,
+              githubSourcePreferenceSaving ? [] : displayedGitHubSourceState,
+              activeGithubTaskKind
+            ),
+            hostAvailability: taskSourceHostAvailability,
+            hostLabelById,
+            selectedRepoCount: selectedRepos.length
+          })
   return (
     <div className={cn('flex items-center justify-between gap-2', railPage && 'min-w-0 flex-wrap')}>
       <div
