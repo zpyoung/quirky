@@ -1,6 +1,6 @@
 import { agentPromptObservationSignal } from './agent-prompt-signals'
 import type { RuntimeTerminalWriteOptions } from '../../runtime-terminal-writer'
-import type { WriteSettlement } from '../../../../shared/pty-write-settlement'
+import { writeUnverifiable, type WriteSettlement } from '../../../../shared/pty-write-settlement'
 import type { RuntimeLeafRecord } from '../../runtime-terminal-state-records'
 import type { RuntimeTerminalPromptDelivery } from '../../../../shared/runtime-terminal-send-contract'
 import { QuirkyRuntimeWithResolveTerminalPane } from '../recovery/resolve-terminal-pane'
@@ -22,6 +22,21 @@ import {
   buildAgentPromptPasteBytes
 } from '../../../../shared/agent-prompt-injection'
 import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
+
+function agentPromptWriteResult(
+  handle: string,
+  payload: string,
+  delivery: { submits: number; prompt?: RuntimeTerminalPromptDelivery }
+): RuntimeTerminalSend {
+  const accepted = delivery.submits > 0
+  return {
+    handle,
+    accepted,
+    bytesWritten: Buffer.byteLength(payload, 'utf8') + delivery.submits,
+    ...(delivery.prompt ? { prompt: delivery.prompt } : {}),
+    ...(!accepted ? { writeSettlement: writeUnverifiable('partial_write', true) } : {})
+  }
+}
 
 export abstract class QuirkyRuntimeWithControllerKnowsPtyIsLive extends QuirkyRuntimeWithResolveTerminalPane {
   protected abstract writeTerminalAction(
@@ -262,13 +277,7 @@ export abstract class QuirkyRuntimeWithControllerKnowsPtyIsLive extends QuirkyRu
           })
         }
       )
-      const bytesWritten = Buffer.byteLength(payload, 'utf8') + delivery.submits
-      return {
-        handle,
-        accepted: true,
-        bytesWritten,
-        ...(delivery.prompt ? { prompt: delivery.prompt } : {})
-      }
+      return agentPromptWriteResult(handle, payload, delivery)
     }
 
     const { leaf } = this.getLiveLeafForHandle(handle)
@@ -291,12 +300,6 @@ export abstract class QuirkyRuntimeWithControllerKnowsPtyIsLive extends QuirkyRu
         promptForSchedule: prompt
       })
     })
-    const bytesWritten = Buffer.byteLength(payload, 'utf8') + delivery.submits
-    return {
-      handle,
-      accepted: true,
-      bytesWritten,
-      ...(delivery.prompt ? { prompt: delivery.prompt } : {})
-    }
+    return agentPromptWriteResult(handle, payload, delivery)
   }
 }

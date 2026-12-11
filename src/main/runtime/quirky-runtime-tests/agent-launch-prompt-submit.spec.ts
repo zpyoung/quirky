@@ -87,6 +87,32 @@ describe('a launch prompt into a composer the caller saw ready', () => {
     }
   })
 
+  it('withholds Enter when the user types after the launch paste', async () => {
+    vi.useFakeTimers()
+    try {
+      const { runtime, handle, writes } = await launchedAgentPane('claude')
+      const send = runtime.sendTerminalAgentPrompt(handle, 'review this', {
+        inputKind: 'launch',
+        composerReady: true
+      })
+      await vi.advanceTimersByTimeAsync(49)
+      expect(writes[0].data).toContain(AGENT_PROMPT_BRACKETED_PASTE_END)
+      await runtime.sendTerminal(handle, { text: 'user text' }, { inputKind: 'driving' })
+      await vi.advanceTimersByTimeAsync(2)
+      await expect(send).resolves.toMatchObject({
+        accepted: false,
+        writeSettlement: {
+          outcome: 'unverifiable',
+          reason: 'partial_write',
+          bytesHandedToTransport: true
+        }
+      })
+      expect(writes.map((write) => write.data)).not.toContain('\r')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it.each(['codex', 'qwen-code'] as const)(
     'retries %s once when its first Enter was not accepted',
     async (agent) => {

@@ -41,7 +41,7 @@ function startedNewProcess(commit: TerminalSpawnCommit): boolean {
 export class TerminalRunFactsRegister {
   private readonly runsByPtyId = new Map<string, TerminalRunRecord>()
   // Why apart from the run record: input must count on a PTY main adopted without a commit.
-  private readonly lastInputAtByPtyId = new Map<string, number>()
+  private readonly inputByPtyId = new Map<string, { at: number; revision: number }>()
   private readonly lastDrivingInputAtByPtyId = new Map<string, number>()
   private readonly pendingByPtyId = new Map<
     string,
@@ -89,7 +89,7 @@ export class TerminalRunFactsRegister {
     const sameProcess =
       origin === 'reattach' && (incarnationId === null || !previous?.incarnationId)
     if (!sameProcess) {
-      this.lastInputAtByPtyId.delete(commit.id)
+      this.inputByPtyId.delete(commit.id)
       this.lastDrivingInputAtByPtyId.delete(commit.id)
     }
     this.runsByPtyId.set(commit.id, {
@@ -115,7 +115,13 @@ export class TerminalRunFactsRegister {
     if (inputKind === 'query-reply' || isUntypedTerminalInput(data)) {
       return
     }
-    this.lastInputAtByPtyId.set(ptyId, now)
+    const previous = this.inputByPtyId.get(ptyId)
+    if (previous) {
+      previous.at = now
+      previous.revision += 1
+    } else {
+      this.inputByPtyId.set(ptyId, { at: now, revision: 1 })
+    }
     const run = this.runsByPtyId.get(ptyId)
     if (isDrivingInputKind(inputKind)) {
       if (inputKind === 'driving') {
@@ -139,7 +145,11 @@ export class TerminalRunFactsRegister {
   /** When input other than a terminal reply last reached the PTY's current process, launch writes
    *  included; null if none has. */
   readLastInputAt(ptyId: string): number | null {
-    return this.lastInputAtByPtyId.get(ptyId) ?? null
+    return this.inputByPtyId.get(ptyId)?.at ?? null
+  }
+
+  readInputRevision(ptyId: string): number {
+    return this.inputByPtyId.get(ptyId)?.revision ?? 0
   }
 
   /** Like readLastInputAt, but only `driving` input, so Quirky's own launch and orchestration writes don't count. */
@@ -172,7 +182,7 @@ export class TerminalRunFactsRegister {
 
   delete(ptyId: string): void {
     this.runsByPtyId.delete(ptyId)
-    this.lastInputAtByPtyId.delete(ptyId)
+    this.inputByPtyId.delete(ptyId)
     this.lastDrivingInputAtByPtyId.delete(ptyId)
     this.pendingByPtyId.delete(ptyId)
   }

@@ -29,7 +29,10 @@ import {
 } from '../../agent-prompt-submission-verification'
 import { TUI_AGENT_CONFIG } from '../../../../shared/tui-agent-config'
 import { detectDshComposerDraft } from '../../../../shared/dsh-composer-draft'
-import type { TerminalCursorContext } from '../../../../shared/terminal-composer-draft'
+import {
+  detectTerminalComposerDraft,
+  type TerminalCursorContext
+} from '../../../../shared/terminal-composer-draft'
 import { submitHeldDshDraft } from './dsh-held-prompt'
 
 export abstract class QuirkyRuntimeWithWriteTerminalAgentPrompt extends QuirkyRuntimeWithTitlelessPaneAgentIdentity {
@@ -90,25 +93,30 @@ export abstract class QuirkyRuntimeWithWriteTerminalAgentPrompt extends QuirkyRu
         throw new Error('terminal_not_writable')
       }
     }
-    const beforeWrite = async (signal: AbortSignal): Promise<void> => {
+    const beforeWrite = (signal: AbortSignal): Promise<void> | null => {
       assertWritable(signal)
-      await waitForAgentPromptPromise(
-        Promise.resolve().then(() => {
-          assertWritable(signal)
-          return options.beforeWrite?.(ptyId)
-        }),
-        signal
-      )
-      assertWritable(signal)
+      const check = options.beforeWrite?.(ptyId)
+      return check ? waitForAgentPromptPromise(check, signal) : null
     }
+    const inputRevision = this.terminalRunFacts.readInputRevision(ptyId)
     let baseline: AgentPromptActivity
     try {
-      await beforeWrite(admissionSignal)
+      const beforePaste = beforeWrite(admissionSignal)
+      if (beforePaste) {
+        await beforePaste
+      }
       assertWritable(admissionSignal)
+      if (this.terminalRunFacts.readInputRevision(ptyId) !== inputRevision) {
+        throw new Error('terminal_guard_not_writable')
+      }
       this.assertAgentPromptPermissionSafe(
         permissionBaseline,
         this.getAgentPromptActivity(handle, ptyId)
       )
+      const cursorBeforePaste = this.readCaughtUpCursor(ptyId, 16)
+      if (cursorBeforePaste && detectTerminalComposerDraft(cursorBeforePaste)) {
+        throw new Error('terminal_guard_not_writable')
+      }
       // Keep the bracketed paste frame in one PTY write; Claude's composer can drop the
       // beginning when a large frame is split into independently processed chunks.
       renderGate?.arm()
@@ -117,7 +125,7 @@ export abstract class QuirkyRuntimeWithWriteTerminalAgentPrompt extends QuirkyRu
         throw new Error('terminal_not_writable')
       }
       if (!submitWithPaste) {
-        // Once paste is accepted, only host cancellation can suppress its first Enter.
+        const afterPaste = this.terminalRunFacts.readInputRevision(ptyId)
         if (renderGate) {
           await waitForAgentPromptPromise(renderGate.wait(), deliverySignal)
         } else if (options.composerReady) {
@@ -137,12 +145,18 @@ export abstract class QuirkyRuntimeWithWriteTerminalAgentPrompt extends QuirkyRu
           await waitForAgentPromptDelay(submitDelayMs, deliverySignal)
         }
         try {
-          await beforeWrite(deliverySignal)
+          const beforeSubmit = beforeWrite(deliverySignal)
+          if (beforeSubmit) {
+            await beforeSubmit
+          }
         } catch (error) {
           if (options.suffixFailureError) {
             throw new Error(options.suffixFailureError)
           }
           throw error
+        }
+        if (this.terminalRunFacts.readInputRevision(ptyId) !== afterPaste) {
+          return { submits: 0 }
         }
       }
       assertWritable(deliverySignal)
@@ -168,7 +182,7 @@ export abstract class QuirkyRuntimeWithWriteTerminalAgentPrompt extends QuirkyRu
       !submitWithPaste &&
       options.promptForSchedule
     ) {
-      let lastInputAt = this.terminalRunFacts.readLastInputAt(ptyId)
+      let inputAfterSubmit = this.terminalRunFacts.readInputRevision(ptyId)
       submits += await submitHeldDshDraft({
         prompt: options.promptForSchedule,
         firstSubmitSequence: baseline.outputSequence,
@@ -176,7 +190,7 @@ export abstract class QuirkyRuntimeWithWriteTerminalAgentPrompt extends QuirkyRu
         beforeRetry: () => waitForAgentPromptPromise(beforeHeldRetry(ptyId), admissionSignal),
         read: () => {
           assertWritable(admissionSignal)
-          if (this.terminalRunFacts.readLastInputAt(ptyId) !== lastInputAt) {
+          if (this.terminalRunFacts.readInputRevision(ptyId) !== inputAfterSubmit) {
             return null
           }
           const activity = this.getAgentPromptActivity(handle, ptyId, waitTextCache)
@@ -193,7 +207,7 @@ export abstract class QuirkyRuntimeWithWriteTerminalAgentPrompt extends QuirkyRu
         },
         submit: () => {
           const accepted = this.ptyController?.write(ptyId, AGENT_PROMPT_SUBMIT, 'launch') === true
-          lastInputAt = this.terminalRunFacts.readLastInputAt(ptyId)
+          inputAfterSubmit = this.terminalRunFacts.readInputRevision(ptyId)
           return accepted
         }
       })
@@ -201,14 +215,19 @@ export abstract class QuirkyRuntimeWithWriteTerminalAgentPrompt extends QuirkyRu
     const retryAgent = options.composerReady && !submitWithPaste ? this.getPtyAgent(ptyId) : null
     const retryDelay = retryAgent ? TUI_AGENT_CONFIG[retryAgent]?.submitRetryDelayMs : undefined
     if (retryDelay !== undefined) {
+      const inputAfterSubmit = this.terminalRunFacts.readInputRevision(ptyId)
       try {
         await waitForAgentPromptDelay(retryDelay, admissionSignal)
-        await beforeWrite(admissionSignal)
+        const beforeRetry = beforeWrite(admissionSignal)
+        if (beforeRetry) {
+          await beforeRetry
+        }
         // The catch-up can yield to a stop, pane replacement, or newly drawn permission prompt.
         assertWritable(admissionSignal)
         const latest = this.getAgentPromptActivity(handle, ptyId, waitTextCache)
         this.assertAgentPromptPermissionSafe(permissionBaseline, latest)
         if (
+          this.terminalRunFacts.readInputRevision(ptyId) === inputAfterSubmit &&
           latest.workingSequence === baseline.workingSequence &&
           latest.explicitWorkingStartedAt === baseline.explicitWorkingStartedAt &&
           this.ptyController?.write(ptyId, AGENT_PROMPT_SUBMIT, options.inputKind)
