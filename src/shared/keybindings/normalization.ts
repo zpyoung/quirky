@@ -75,15 +75,15 @@ function splitKeybindingList(input: string): string[] {
   return pieces
 }
 
-export function normalizeKeybindingListWithOptions(
+function appendKeybindingList(
+  normalized: string[],
   input: string,
-  options: NormalizeKeybindingOptions = {}
+  options: NormalizeKeybindingOptions
 ): KeybindingValidationResult | string[] {
   const trimmed = input.trim()
   if (!trimmed) {
-    return []
+    return normalized
   }
-  const normalized: string[] = []
   for (const piece of splitKeybindingList(trimmed)) {
     const result = normalizeKeybindingWithOptions(piece, options)
     if (!result.ok) {
@@ -96,6 +96,13 @@ export function normalizeKeybindingListWithOptions(
   return normalized
 }
 
+export function normalizeKeybindingListWithOptions(
+  input: string,
+  options: NormalizeKeybindingOptions = {}
+): KeybindingValidationResult | string[] {
+  return appendKeybindingList([], input, options)
+}
+
 export function normalizeKeybindingList(input: string): KeybindingValidationResult | string[] {
   return normalizeKeybindingListWithOptions(input)
 }
@@ -106,14 +113,9 @@ export function normalizeKeybindingArrayWithOptions(
 ): KeybindingValidationResult | string[] {
   const normalized: string[] = []
   for (const binding of input) {
-    const piece = normalizeKeybindingListWithOptions(binding, options)
-    if (!Array.isArray(piece)) {
-      return piece
-    }
-    for (const normalizedBinding of piece) {
-      if (!normalized.includes(normalizedBinding)) {
-        normalized.push(normalizedBinding)
-      }
+    const result = appendKeybindingList(normalized, binding, options)
+    if (!Array.isArray(result)) {
+      return result
     }
   }
   return normalized
