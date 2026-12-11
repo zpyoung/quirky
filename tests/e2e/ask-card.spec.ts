@@ -308,7 +308,7 @@ for (const deliberateSkip of [false, true]) {
       ? 'Needs You sends only the explicitly confirmed skip to the owner CLI'
       : 'Needs You keeps a four-question ask open until all four answers are entered',
     async ({ electronApp, quirkyPage: page }, testInfo) => {
-      await page.setViewportSize({ width: 1280, height: 900 })
+      await page.setViewportSize({ width: 1280, height: 1200 })
       const origin = await setupAskPane(page)
       const askId = await registerAsk(page, { ...origin, questions: MULTIPLE_QUESTIONS })
       const { home, profile } = await electronApp.evaluate(({ app }) => ({
@@ -350,15 +350,29 @@ for (const deliberateSkip of [false, true]) {
       await expand.click()
       await expect(notes).toHaveValue(value)
       await expect(count).toHaveValue(deliberateSkip ? '' : '3')
-      await row.getByRole('group', { name: PREVIEW }).getByRole('button', { name: 'No' }).click()
-      await row.getByRole('button', { name: 'Team', exact: true }).press('Space')
+      const no = row.getByRole('group', { name: PREVIEW }).getByRole('button', { name: 'No' })
+      const team = row.getByRole('button', { name: 'Team', exact: true })
+      await no.click()
+      await team.press('Space')
+      await expect(no).toHaveAttribute('aria-pressed', 'true')
+      await expect(team).toHaveAttribute('aria-pressed', 'true')
 
       if (deliberateSkip) {
         await submit.click()
         await expect(review.getByRole('listitem')).toHaveText([COUNT])
+        await expect(review).toHaveCSS('opacity', '1')
         await captureAskEvidence(page, testInfo, 'ask-four-questions-skip-review')
         await review.getByRole('button', { name: 'Submit and skip' }).click()
       } else {
+        await expect(notes).toBeInViewport()
+        await expect(submit).toBeInViewport()
+        await expect
+          .poll(() =>
+            no.evaluate((element) =>
+              element.getAnimations().some((a) => a.pending || a.playState === 'running')
+            )
+          )
+          .toBe(false)
         await captureAskEvidence(page, testInfo, 'ask-four-questions-filled')
         await submit.click()
       }
