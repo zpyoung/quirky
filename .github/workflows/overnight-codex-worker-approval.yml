@@ -50,7 +50,7 @@ jobs:
             src/main/runtime/structured-agent-session-integration.test.ts
       - name: Typecheck the scoped callback files
         run: |
-          pnpm typecheck:files -- \
+          RAYON_NUM_THREADS=2 TSRS_FAST=0 node config/scripts/run-oxlint.mjs --threads=2 --no-ignore --type-check-only -- \
             src/main/codex/codex-structured-session-state.ts \
             src/main/codex/codex-structured-provider-events.ts \
             src/main/codex/codex-prompt-registry.ts \
