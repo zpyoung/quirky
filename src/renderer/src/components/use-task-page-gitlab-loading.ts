@@ -1,22 +1,15 @@
 import type { TaskPageProviderMetadataModel } from './use-task-page-provider-metadata'
-import { useEffect } from 'react'
-import { translate } from '@/i18n/i18n'
-import { readIpcErrorDetail } from '@/lib/ipc-error'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { gitLabApiFor } from '@/runtime/gitlab-owner-api'
-import { mapSettledWithConcurrency } from '../../../shared/map-with-concurrency'
-import type { Repo } from '../../../shared/repo-types'
-import { getRepoExecutionHostId } from '../../../shared/execution-host'
-import type { GitLabDialogRepoSelector } from './gitlab-item-dialog/gitlab-item-dialog-types'
-import type { GitLabWorkItem, GitLabTodo } from '../../../shared/gitlab-types'
+import type { GitLabTodo } from '../../../shared/gitlab-types'
 import {
-  getTaskPageRepoSourceContext,
-  isGitLabIssueFilter,
-  isGitLabMRFilter
-} from './task-page-source-context'
-
-// Why: "All projects" fans out one list call per repo; staying below the runtime RPC queue's
-// foreground concurrency (8) leaves headroom for other callers on the same selector, such as the sidebar.
-export const GITLAB_TASK_FETCH_CONCURRENCY = 6
+  fetchGitLabTaskPages,
+  gitLabTaskRepoSelector,
+  mergeGitLabTaskPages,
+  type GitLabTaskListFilter,
+  type GitLabTaskPage
+} from './task-page-gitlab-pages'
+import { isGitLabIssueFilter, isGitLabMRFilter } from './task-page-source-context'
 
 // rows and errors belong to the query that loaded them, so a changed filter never shows the previous filter's rows
 export function gitLabListQueryKey(
@@ -28,13 +21,11 @@ export function gitLabListQueryKey(
   return JSON.stringify([view, filter, view === 'mrs' ? involvement : null, reposKey])
 }
 
-function gitLabTaskRepoSelector(repo: Repo): GitLabDialogRepoSelector {
-  return {
-    repoPath: repo.path,
-    repoId: repo.id,
-    sourceContext: getTaskPageRepoSourceContext(repo, 'gitlab'),
-    repoOwnerExecutionHostId: getRepoExecutionHostId(repo)
-  }
+type GitLabTaskRead = {
+  key: string
+  filter: GitLabTaskListFilter
+  next: GitLabTaskPage[]
+  loadingMore: boolean
 }
 
 type GitLabLoadingInput = Pick<
@@ -61,7 +52,15 @@ type GitLabLoadingInput = Pick<
   | 'setGitlabListQueryKey'
 >
 
-export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model: Model): Model {
+type GitLabPaginationModel = {
+  gitlabHasMore: boolean
+  gitlabLoadingMore: boolean
+  loadMoreGitLabItems: () => Promise<void>
+}
+
+export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(
+  model: Model
+): Model & GitLabPaginationModel {
   const {
     selectedRepos,
     selectedReposKey,
@@ -86,150 +85,75 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
     gitlabMRInvolvement,
     selectedReposKey
   )
-  // Why: fetch GitLab Issues and MRs separately so errors stay isolated per tab (mirrors GitHub's split endpoints).
+  const readKey = `${gitlabRefreshNonce}:${currentListQueryKey}`
+  const activeRead = useRef<GitLabTaskRead | null>(null)
+  const [pageStatus, setPageStatus] = useState({
+    key: '',
+    hasMore: false,
+    loadingMore: false
+  })
   useEffect(() => {
-    if (taskSource !== 'gitlab') {
+    if (taskSource !== 'gitlab' || gitlabView === 'todos') {
       return
     }
-    if (gitlabView === 'todos') {
-      return
-    }
-    const activeIssueFilter =
-      gitlabView === 'issues' && isGitLabIssueFilter(activeGitlabFilter) ? activeGitlabFilter : null
-    const activeMRFilter =
-      gitlabView === 'mrs' && isGitLabMRFilter(activeGitlabFilter) ? activeGitlabFilter : null
-    if (
-      (gitlabView === 'issues' && !activeIssueFilter) ||
-      (gitlabView === 'mrs' && !activeMRFilter)
-    ) {
-      return
-    }
-    // Why: folder-mode repos lack remotes to derive a GitLab project from; each repo is read on the machine holding its GitLab sign-in.
-    const eligibleRepos = selectedRepos
-    if (eligibleRepos.length === 0) {
-      setGitlabItems([])
-      setGitlabListQueryKey(currentListQueryKey)
-      setGitlabLoading(false)
-      setGitlabError(null)
-      return
-    }
-    let stale = false
-    setGitlabLoading(true)
-    setGitlabError(null)
-    const fetchItems =
+    const filter: GitLabTaskListFilter | null =
       gitlabView === 'issues'
-        ? (repo: (typeof eligibleRepos)[0]) => {
-            const isAssignedToMe = activeIssueFilter === 'assigned-to-me'
-            const selector = gitLabTaskRepoSelector(repo)
-            return gitLabApiFor(selector)
-              .listIssues({
-                ...selector,
-                state: 'opened',
-                assignee: isAssignedToMe ? '@me' : undefined,
-                limit: 50
-              })
-              .then((result) => {
-                const typed = result as {
-                  items: GitLabWorkItem[]
-                  error?: {
-                    type?: string
-                    message: string
-                  }
-                }
-                // Why: not_found just means the repo isn't a GitLab project (mixed selection); drop it so the list shows no false errors.
-                const error = typed.error?.type === 'not_found' ? undefined : typed.error
-                return {
-                  repo,
-                  items: typed.items,
-                  error
-                }
-              })
-          }
-        : (repo: (typeof eligibleRepos)[0]) => {
-            const selector = gitLabTaskRepoSelector(repo)
-            return gitLabApiFor(selector)
-              .listMRs({
-                ...selector,
-                state: activeMRFilter ?? 'opened',
-                ...(gitlabMRInvolvement ? { involvement: gitlabMRInvolvement } : {}),
-                page: 1,
-                perPage: 50
-              })
-              .then((result) => {
-                const typed = result as {
-                  items: GitLabWorkItem[]
-                  error?: {
-                    type?: string
-                    message: string
-                  }
-                }
-                const error = typed.error?.type === 'not_found' ? undefined : typed.error
-                return {
-                  repo,
-                  items: typed.items,
-                  error
-                }
-              })
-          }
-    void mapSettledWithConcurrency(eligibleRepos, GITLAB_TASK_FETCH_CONCURRENCY, (repo) =>
-      // Why: a stale selection's results are discarded below, so skip the repos not yet started.
-      stale ? Promise.resolve({ repo, items: [], error: undefined }) : fetchItems(repo)
-    )
-      .then((results) => {
-        if (stale) {
-          return
-        }
-        const merged: GitLabWorkItem[] = []
-        const errs: string[] = []
-        for (const r of results) {
-          if (r.status !== 'fulfilled') {
-            errs.push(
-              readIpcErrorDetail(r.reason) ??
-                translate(
-                  'auto.components.TaskPage.gitlabLoadFailed',
-                  'Could not load GitLab work items. Refresh to try again.'
-                )
-            )
-            continue
-          }
-          // Why the host: a twin's two rows share the id, so only the stamp names the row that answered.
-          const repoHostId = getRepoExecutionHostId(r.value.repo)
-          for (const item of r.value.items) {
-            merged.push({
-              ...item,
-              repoId: r.value.repo.id,
-              repoHostId
-            })
-          }
-          if (r.value.error) {
-            errs.push(r.value.error.message)
-          }
-        }
-        merged.sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''))
-        setGitlabItems(merged)
-        setGitlabListQueryKey(currentListQueryKey)
-        // Why: only banner when every eligible repo failed; a partial one would hide working rows in a mixed (non-GitLab) selection.
-        if (errs.length > 0 && merged.length === 0) {
-          setGitlabError(errs[0])
-        }
-      })
-      .finally(() => {
-        if (!stale) {
-          setGitlabLoading(false)
-        }
-      })
-    return () => {
-      stale = true
+        ? isGitLabIssueFilter(activeGitlabFilter)
+          ? { view: 'issues', assignedToMe: activeGitlabFilter === 'assigned-to-me' }
+          : null
+        : isGitLabMRFilter(activeGitlabFilter)
+          ? { view: 'mrs', state: activeGitlabFilter, involvement: gitlabMRInvolvement }
+          : null
+    if (!filter) {
+      return
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- selectedReposKey covers every selectedRepos field read above (see its GitHub-scoped-context note); keying off the array ref would re-run on every parent render.
-  }, [
-    taskSource,
-    gitlabView,
-    activeGitlabFilter,
-    gitlabMRInvolvement,
-    gitlabRefreshNonce,
-    selectedReposKey
-  ])
+    const read: GitLabTaskRead = { key: readKey, filter, next: [], loadingMore: false }
+    activeRead.current = read
+    setGitlabLoading(selectedRepos.length > 0)
+    setGitlabError(null)
+    setPageStatus({ key: readKey, hasMore: false, loadingMore: false })
+    const isCurrent = () => activeRead.current === read
+    void fetchGitLabTaskPages(
+      selectedRepos.map((repo) => ({ repo, page: 1 })),
+      filter,
+      isCurrent
+    ).then(({ items, next, errors }) => {
+      if (!isCurrent()) {
+        return
+      }
+      read.next = next
+      setGitlabItems(mergeGitLabTaskPages([], items))
+      setGitlabListQueryKey(currentListQueryKey)
+      setPageStatus({ key: readKey, hasMore: next.length > 0, loadingMore: false })
+      setGitlabError(items.length === 0 ? (errors[0] ?? null) : null)
+      setGitlabLoading(false)
+    })
+    return () => {
+      activeRead.current = null
+    }
+    // Why: the key identifies the selected repo fields and doesn't change on catalog refresh.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [taskSource, readKey])
+
+  const loadMoreGitLabItems = useCallback(async () => {
+    const read = activeRead.current
+    if (!read || read.key !== readKey || read.loadingMore || read.next.length === 0) {
+      return
+    }
+    read.loadingMore = true
+    setPageStatus({ key: readKey, hasMore: true, loadingMore: true })
+    setGitlabError(null)
+    const isCurrent = () => activeRead.current === read
+    const { items, next, errors } = await fetchGitLabTaskPages(read.next, read.filter, isCurrent)
+    if (!isCurrent()) {
+      return
+    }
+    read.next = next
+    read.loadingMore = false
+    setGitlabItems((previous) => mergeGitLabTaskPages(previous, items))
+    setGitlabError(errors[0] ?? null)
+    setPageStatus({ key: readKey, hasMore: next.length > 0, loadingMore: false })
+  }, [readKey, setGitlabError, setGitlabItems])
 
   // Why: Todos fetch has its own effect — different trigger (no chip filter) and data path (gl.todos is user-scoped, not repo-scoped).
   useEffect(() => {
@@ -280,6 +204,10 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
     model.gitlabError = null
     model.gitlabLoading = true
   }
-  return model
+  return Object.assign(model, {
+    gitlabHasMore: pageStatus.key === readKey && pageStatus.hasMore,
+    gitlabLoadingMore: pageStatus.key === readKey && pageStatus.loadingMore,
+    loadMoreGitLabItems
+  })
 }
-export type TaskPageGitLabLoadingModel = TaskPageProviderMetadataModel
+export type TaskPageGitLabLoadingModel = TaskPageProviderMetadataModel & GitLabPaginationModel

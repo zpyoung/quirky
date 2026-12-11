@@ -6,26 +6,25 @@ import { taskListSnapshotSchema, type TaskListSnapshotRow } from './task-list-sn
 import { fetchJiraTaskIssues } from './mobile-jira-task-source'
 import { isHostedTaskRepo, useCallback, useEffect, useRef } from './mobile-tasks-dependencies'
 import {
-  GITHUB_REPO_CONCURRENCY,
-  GITLAB_PER_PAGE,
-  type GitLabWorkItem,
   LINEAR_LIMIT,
   type TaskItem,
   buildPartialRepositoryNotice,
   sortLinearIssues,
-  createGitLabTask,
   createGitLabTodoTask,
   createJiraTask,
   createLinearTask,
-  mapWithConcurrency,
   taskTime
 } from './mobile-tasks-legacy-foundation'
 import { gitlabTodoListRead } from './mobile-task-list-operations'
 import {
-  gitlabWorkItemSearchRead,
   linearAssignedIssueListRead,
   linearIssueSearchRead
 } from './mobile-task-source-search-operations'
+import {
+  fetchMobileGitLabTaskPages,
+  mergeMobileGitLabTaskPages,
+  type MobileGitLabTaskPage
+} from './mobile-gitlab-task-pages'
 
 export function useMobileTasksTaskListLoading(model: ProviderLoadActionsModel) {
   const {
@@ -91,6 +90,17 @@ export function useMobileTasksTaskListLoading(model: ProviderLoadActionsModel) {
   } | null>(null)
   const [confirmedOwner, setConfirmedOwner] = useState<string | null>(null)
   const owner = `${hostId}\0${lookupKey}`
+  const gitLabPagesRef = useRef<
+    | (Pick<MobileGitLabTaskPage, 'items' | 'next'> & {
+        owner: string
+      })
+    | null
+  >(null)
+  const [gitLabPageState, setGitLabPageState] = useState<{
+    owner: string
+    hasMore: boolean
+    loading: boolean
+  } | null>(null)
   useEffect(() => {
     if (
       !hostId ||
@@ -120,9 +130,24 @@ export function useMobileTasksTaskListLoading(model: ProviderLoadActionsModel) {
     }
   }, [connState, githubMode, hostId, lastListKey, lookupKey, owner, provider, taskStateHydrated])
   const loadTasks = useCallback(
-    async (options: { silent?: boolean } = {}): Promise<void> => {
+    async (options: { silent?: boolean; appendGitLab?: boolean } = {}): Promise<void> => {
       if (!client || connState !== 'connected' || !tasksSupported || !taskStateHydrated) {
         return
+      }
+      const append = options.appendGitLab ? gitLabPagesRef.current : null
+      if (
+        options.appendGitLab &&
+        (provider !== 'gitlab' ||
+          gitlabView === 'todos' ||
+          append?.owner !== owner ||
+          append.next.length === 0 ||
+          unsettledLoadRef.current !== 0)
+      ) {
+        return
+      }
+      if (!append) {
+        gitLabPagesRef.current = null
+        setGitLabPageState(null)
       }
       const generation = loadGenerationRef.current + 1
       loadGenerationRef.current = generation
@@ -131,7 +156,9 @@ export function useMobileTasksTaskListLoading(model: ProviderLoadActionsModel) {
       const isCurrent = () =>
         loadGenerationRef.current === generation && clientRef.current === requestClient
       setError('')
-      if (options.silent) {
+      if (append) {
+        setGitLabPageState({ owner, hasMore: true, loading: true })
+      } else if (options.silent) {
         setRefreshing(true)
       } else {
         setLoading(true)
@@ -255,57 +282,28 @@ export function useMobileTasksTaskListLoading(model: ProviderLoadActionsModel) {
             )
             return
           }
-          const results = await mapWithConcurrency(
-            queriedRepos,
-            GITHUB_REPO_CONCURRENCY,
-            async (repo) => {
-              if (!isCurrent()) {
-                return { items: [] }
-              }
-              try {
-                const reply = await gitlabWorkItemSearchRead.request(requestClient, {
-                  repo: `id:${repo.id}`,
-                  state: gitlabFilter,
-                  page: 1,
-                  perPage: GITLAB_PER_PAGE,
-                  query: appliedQuery.trim() || undefined
-                })
-                // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the schema requires `items` and types each row at `GitLabWorkItem`'s own member types, requiring the ones a consumer reads unguarded; the row builder's own reads are unchanged.
-                const envelope = gitlabWorkItemSearchRead.interpret(reply) as {
-                  items: Array<Omit<GitLabWorkItem, 'repoId' | 'repoName'>>
-                  error?: { type?: string; message: string }
-                }
-                if (envelope.error?.type && envelope.error.type !== 'not_found') {
-                  return { items: [], error: envelope.error.message }
-                }
-                return { items: envelope.items.map((item) => createGitLabTask(repo, item)) }
-              } catch (err) {
-                console.warn(`[mobile tasks] failed to fetch ${provider} work items`, repo.id, err)
-                return {
-                  items: [] as TaskItem[],
-                  error: err instanceof Error ? err.message : 'Failed to load GitLab tasks'
-                }
-              }
-            }
+          const cursors = append?.next ?? queriedRepos.map((repo) => ({ repo, page: 1 }))
+          const { items, next, failed } = await fetchMobileGitLabTaskPages(
+            requestClient,
+            cursors,
+            gitlabFilter,
+            appliedQuery.trim() || undefined,
+            isCurrent
           )
           if (!isCurrent()) {
             return
           }
-          const failedCount = results.filter((result) => result.error).length
-          if (failedCount === queriedRepos.length) {
-            throw new Error(
-              results.find((result) => result.error)?.error ?? 'Failed to load GitLab tasks'
-            )
+          if (!append && failed.length === cursors.length) {
+            throw new Error(failed[0] ?? 'Failed to load GitLab tasks')
           }
-          installItems(
-            results
-              .flatMap((result) => result.items)
-              .sort((a, b) => taskTime(b.updatedAt) - taskTime(a.updatedAt))
-          )
-          if (failedCount > 0) {
-            setError(buildPartialRepositoryNotice(failedCount, queriedRepos.length))
-          } else {
-            setError('')
+          const rows = mergeMobileGitLabTaskPages(append?.items ?? [], items)
+          gitLabPagesRef.current = { owner, items: rows, next }
+          setGitLabPageState({ owner, hasMore: next.length > 0, loading: false })
+          installItems(rows)
+          if (failed.length === cursors.length) {
+            setError(failed[0])
+          } else if (failed.length > 0) {
+            setError(buildPartialRepositoryNotice(failed.length, cursors.length))
           }
         } else {
           const normalizedQuery = appliedQuery.trim()
@@ -341,8 +339,12 @@ export function useMobileTasksTaskListLoading(model: ProviderLoadActionsModel) {
         if (!isCurrent()) {
           return
         }
-        setItems([])
-        resetGitHubItemsState()
+        if (append) {
+          setGitLabPageState({ owner, hasMore: true, loading: false })
+        } else {
+          setItems([])
+          resetGitHubItemsState()
+        }
         setError(err instanceof Error ? err.message : 'Failed to load tasks')
       } finally {
         if (unsettledLoadRef.current === generation) {
@@ -402,7 +404,14 @@ export function useMobileTasksTaskListLoading(model: ProviderLoadActionsModel) {
     stored.rows.length > 0
       ? stored
       : null
-  return Object.assign(model, { loadTasks, cachedTaskList })
+  return Object.assign(model, {
+    loadTasks,
+    cachedTaskList,
+    loadMoreGitLabTasks: () => loadTasks({ appendGitLab: true }),
+    gitLabHasMore:
+      provider === 'gitlab' && gitLabPageState?.owner === owner && gitLabPageState.hasMore,
+    gitLabLoadingMore: gitLabPageState?.owner === owner && gitLabPageState.loading
+  })
 }
 
 export type TaskListLoadingModel = ReturnType<typeof useMobileTasksTaskListLoading>

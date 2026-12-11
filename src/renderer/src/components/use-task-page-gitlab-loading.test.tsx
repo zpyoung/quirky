@@ -1,6 +1,14 @@
 // @vitest-environment happy-dom
 
-import { cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor
+} from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Repo } from '../../../shared/repo-types'
@@ -16,10 +24,8 @@ vi.mock('@/runtime/runtime-rpc-client', () => ({
   runtimeEnvironmentSupportsCapability: supportsCapability
 }))
 
-import {
-  GITLAB_TASK_FETCH_CONCURRENCY,
-  useTaskPageGitLabLoading
-} from './use-task-page-gitlab-loading'
+import { GITLAB_TASK_FETCH_CONCURRENCY } from './task-page-gitlab-pages'
+import { useTaskPageGitLabLoading } from './use-task-page-gitlab-loading'
 
 const serverRepo: Repo = {
   id: 'server-repo',
@@ -234,6 +240,18 @@ describe('useTaskPageGitLabLoading', () => {
         expect.anything()
       )
     )
+  })
+
+  it('loads a full MR page without total counts and stops after the exhaustion probe', async () => {
+    const first = Array.from({ length: 50 }, (_, i) => ({ id: `mr-${i}`, updatedAt: '' }))
+    rpc.call
+      .mockResolvedValueOnce({ items: first, page: 1, totalCount: 0, totalPages: 2 })
+      .mockResolvedValueOnce({ items: [], page: 2, totalCount: 0, totalPages: 2 })
+    const { result } = renderMergeRequestsHook(null)
+    await waitFor(() => expect(result.current.gitlabHasMore).toBe(true))
+    await act(() => result.current.loadMoreGitLabItems())
+    expect(rpc.call.mock.lastCall?.[2]).toMatchObject({ page: 2 })
+    expect(result.current.gitlabHasMore).toBe(false)
   })
 
   it('refuses a who filter on a server that would drop it instead of listing everyone', async () => {
