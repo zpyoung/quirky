@@ -3,6 +3,7 @@ import { WORKSTREAMS_RUNTIME_CAPABILITY } from '../../../src/shared/fork-workstr
 import { WORKSTREAM_LIAISON_RUNTIME_CAPABILITY } from '../../../src/shared/fork-workstreams/liaison-capability'
 import { WORKSTREAM_LIAISON_SUMMARY_RUNTIME_CAPABILITY } from '../../../src/shared/fork-workstreams/liaison-summary-capability'
 import { WORKSTREAM_PIPELINES_RUNTIME_CAPABILITY } from '../../../src/shared/fork-workstreams/pipeline-capability'
+import type { LedgerEntry } from '../../../src/shared/fork-workstreams/pipeline-stage-kinds-types'
 import type {
   PipelineRun,
   StageDecisionKind,
@@ -116,6 +117,7 @@ export type WorkstreamEntry = {
   /** The host advertises `workstream-liaison-summary.v1`. */
   liaisonSummaryCapable: boolean
   pipelineRun?: PipelineRun | null
+  rulingsLedger?: readonly LedgerEntry[]
   /** The host advertises `workstream-pipelines.v1`. */
   pipelinesCapable?: boolean
 }
@@ -197,6 +199,7 @@ async function readEntries(
           orchestratorSessionId: null,
           orchestratorAgent: null,
           pipelineRun: null,
+          rulingsLedger: [],
           ...capabilities
         }
       }
@@ -215,6 +218,7 @@ async function readEntries(
         orchestratorSessionId: workstream.orchestrator.agentSessionId,
         orchestratorAgent: workstream.orchestrator.agent,
         pipelineRun: workstream.pipelineRun ?? null,
+        rulingsLedger: workstream.rulingsLedger ?? [],
         ...capabilities
       }
     })
