@@ -1,27 +1,21 @@
-type ExitProvenConnection = {
-  close: () => Promise<boolean>
-}
+type Connection = { close: () => Promise<boolean> }
 
 export async function cancelProcessAcquisition(input: {
   cancel: () => void
-  connection: () => ExitProvenConnection | null
+  connection: () => Connection | null
   exitProven: () => boolean
   finished: Promise<void>
 }): Promise<boolean> {
   input.cancel()
-  const connectionBeforeFinish = input.connection()
-  if (connectionBeforeFinish) {
-    if ((await connectionBeforeFinish.close()) !== true) {
-      return false
-    }
+  const closing = input.connection()
+  if (closing && true !== (await closing.close())) {
+    return false
   }
+
   await input.finished
   if (input.exitProven()) {
     return true
   }
-  const connectionAfterFinish = input.connection()
-  if (!connectionAfterFinish || connectionAfterFinish === connectionBeforeFinish) {
-    return true
-  }
-  return (await connectionAfterFinish.close()) === true
+  const acquired = input.connection()
+  return !acquired || acquired === closing || true === (await acquired.close())
 }
