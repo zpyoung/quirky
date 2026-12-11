@@ -4,6 +4,10 @@ import type {
 } from '../../../../shared/agent-status-types'
 import type { RecognizedAgentProcess } from '../../../../shared/agent-process-recognition'
 import type { RuntimeTerminalProcessInspection } from '@/runtime/runtime-terminal-inspection'
+import type {
+  PtyForegroundExitWatchRequest,
+  PtyForegroundExitWatchResult
+} from '../../../../shared/pty-foreground-exit-watch'
 
 export type AgentCompletionStatusSnapshot = ParsedAgentStatusPayload & {
   stateStartedAt?: number
@@ -38,6 +42,9 @@ export type AgentCompletionCoordinatorOptions = {
     ptyId: string,
     options?: { expectedIncarnationId?: string; steadyState?: boolean }
   ) => Promise<RuntimeTerminalProcessInspection>
+  foregroundExitWatch?: (
+    request: PtyForegroundExitWatchRequest
+  ) => Promise<PtyForegroundExitWatchResult>
   dispatchCompletion: (title: string, meta?: AgentCompletionDispatchMeta) => void
   dispatchAttention?: (title: string, meta: AgentAttentionDispatchMeta) => void
   dispatchHookLifecycle?: (payload: AgentCompletionStatusSnapshot) => void

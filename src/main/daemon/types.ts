@@ -10,6 +10,7 @@ import type { SpawnIntent } from '../../shared/host-spawn-admission'
 import type {
   ConfirmForegroundProcessRequest,
   ConfirmShellForegroundRequest,
+  ForegroundExitWatchRequest,
   GetForegroundProcessRequest,
   InspectProcessRequest
 } from './daemon-foreground-process-protocol'
@@ -318,6 +319,7 @@ export type DaemonRequest =
   | GetCwdRequest
   | GetForegroundProcessRequest
   | InspectProcessRequest
+  | ForegroundExitWatchRequest
   | ConfirmForegroundProcessRequest
   | ConfirmShellForegroundRequest
   | TerminalBufferActionRequest

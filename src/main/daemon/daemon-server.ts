@@ -353,7 +353,7 @@ export class DaemonServer {
             !this.endpoint.hasLostOwnership(),
           () => this.automaticWork.gate.recheckWaiters()
         ) ??
-        this.requestRouter.route(clientId, request))
+        this.requestRouter.route(clientId, request, socket))
       if (!isNotify) {
         socket.write(encodeNdjson({ id: request.id, ok: true, payload: result }), () => {
           this.lifecycle.startPendingShutdownReply(clientId, request.id)

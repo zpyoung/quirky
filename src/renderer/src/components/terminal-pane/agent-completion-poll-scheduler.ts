@@ -14,6 +14,7 @@ export function createAgentCompletionPollScheduler(args: {
   state: ProcessMonitorState
   pendingTitle: PendingTitleController
   requestInspection: (priority: InspectionPriority) => void
+  hasArmedForegroundExitWatch: () => boolean
 }) {
   const { options, state, pendingTitle, requestInspection } = args
 
@@ -67,7 +68,13 @@ export function createAgentCompletionPollScheduler(args: {
   }
 
   function scheduleNextPoll(): void {
-    if (state.disposed || !state.pollTrackingStarted || !options.isLive() || pendingTitle.get()) {
+    if (
+      state.disposed ||
+      !state.pollTrackingStarted ||
+      !options.isLive() ||
+      pendingTitle.get() ||
+      args.hasArmedForegroundExitWatch()
+    ) {
       return
     }
     const tier = currentPollTier()

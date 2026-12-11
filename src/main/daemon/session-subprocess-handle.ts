@@ -1,5 +1,6 @@
 import type { PtyChildProcessVerdict } from '../../shared/terminal-process-inspection'
 import type { TerminalExitCause } from '../../shared/terminal-exit-cause'
+import type { ArmForegroundExitWatch } from '../../shared/pty-foreground-exit-watch'
 
 export type ChildProcessVerdictRead = PtyChildProcessVerdict | Promise<PtyChildProcessVerdict>
 
@@ -14,6 +15,7 @@ export type SubprocessHandle = {
   getForegroundProcess(options?: { rawFallback?: boolean; cachedOnly?: boolean }): string | null
   /** Await process-table evidence captured after this confirmation request. */
   confirmForegroundProcess?(): Promise<string | null>
+  watchForegroundExit?: ArmForegroundExitWatch
   /** Proves a fresh post-boundary PTY process tree contains only the shell. */
   confirmShellForeground?(): Promise<boolean>
   /** True when shell launch args already delivered the startup command, so the host skips its stdin fallback write. */

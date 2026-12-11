@@ -17,6 +17,10 @@ export class DaemonSessionAttachments {
     return this.clientIdBySessionId.get(sessionId)
   }
 
+  attachmentTokenForSession(sessionId: string): symbol | undefined {
+    return this.tokenBySessionId.get(sessionId)
+  }
+
   recordInput(sessionId: string): void {
     this.lastInputAtBySessionId.set(sessionId, performance.now())
   }

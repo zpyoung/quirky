@@ -1,3 +1,6 @@
+import type { Socket } from 'node:net'
+import { ptyForegroundExitWatchSchema } from '../../shared/pty-foreground-exit-watch'
+import { DaemonForegroundExitWatches } from './daemon-foreground-exit-watches'
 import { handleDaemonTerminalKill } from './daemon-terminal-kill'
 import { handleDaemonFencedTermination } from './daemon-fenced-termination'
 import { performance } from 'node:perf_hooks'
@@ -36,12 +39,13 @@ type DaemonRequestRouterOptions = {
 
 export class DaemonRequestRouter {
   private readonly health: DaemonHealthRequests
+  private readonly foregroundExitWatches = new DaemonForegroundExitWatches()
 
   constructor(private readonly options: DaemonRequestRouterOptions) {
     this.health = new DaemonHealthRequests(options.ptySpawnHealthCheck, options.log)
   }
 
-  async route(clientId: string, request: DaemonRequest): Promise<unknown> {
+  async route(clientId: string, request: DaemonRequest, socket?: Socket): Promise<unknown> {
     const client = this.options.connections.get(clientId)
     switch (request.type) {
       case 'relaySpawn':
@@ -145,6 +149,35 @@ export class DaemonRequestRouter {
         return Object.keys(options).length > 0
           ? this.options.host.inspectProcess(request.payload.sessionId, options)
           : this.options.host.inspectProcess(request.payload.sessionId)
+      }
+      case 'foregroundExitWatch': {
+        const parsed = ptyForegroundExitWatchSchema.safeParse(request.payload)
+        if (
+          !parsed.success ||
+          !socket ||
+          socket !== client?.controlSocket ||
+          !client.authenticatedPairEstablished ||
+          !client.streamSocket
+        ) {
+          return null
+        }
+        const { id, incarnationId } = parsed.data
+        const stream = client.streamSocket
+        const attachment = this.options.attachments.attachmentTokenForSession(id)
+        return this.foregroundExitWatches.route(
+          socket,
+          parsed.data,
+          () =>
+            !socket.destroyed &&
+            !stream.destroyed &&
+            this.options.connections.get(clientId) === client &&
+            client.streamSocket === stream &&
+            attachment !== undefined &&
+            this.options.attachments.attachmentTokenForSession(id) === attachment &&
+            this.options.attachments.clientIdForSession(id) === clientId &&
+            this.options.host.sessionIncarnation(id) === incarnationId,
+          (agent, signal) => this.options.host.watchForegroundExit(id, incarnationId, agent, signal)
+        )
       }
       case 'confirmForegroundProcess':
         return {

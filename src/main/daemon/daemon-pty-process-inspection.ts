@@ -13,6 +13,10 @@ import type {
 } from '../providers/pty-process-inspection'
 import { clientOnlyUnverifiableInspection } from '../../shared/terminal-process-inspection'
 import { remainingDaemonRequestTimeoutMs } from './daemon-request-deadline'
+import type {
+  PtyForegroundExitWatchRequest,
+  PtyForegroundExitWatchResult
+} from '../../shared/pty-foreground-exit-watch'
 
 export abstract class DaemonPtyProcessInspection extends DaemonPtyBufferSnapshots {
   // Why: daemon-backed PTYs can host long-lived agents while detached; cleanup prompts must not treat them as idle shells.
@@ -56,6 +60,15 @@ export abstract class DaemonPtyProcessInspection extends DaemonPtyBufferSnapshot
       ...(options?.steadyState === true ? { steadyState: true } : {}),
       ...(options?.ignoreDetached === true ? { ignoreDetached: true } : {})
     })
+  }
+
+  async foregroundExitWatch(
+    request: PtyForegroundExitWatchRequest
+  ): Promise<PtyForegroundExitWatchResult> {
+    if (!this.client.supportsForegroundExitWatch()) {
+      return null
+    }
+    return this.client.request<PtyForegroundExitWatchResult>('foregroundExitWatch', request)
   }
 
   async getForegroundProcess(id: string): Promise<string | null> {

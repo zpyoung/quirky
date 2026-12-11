@@ -25,6 +25,7 @@ import {
 import { DegradedDaemonFreshSpawnRouter } from './degraded-daemon-fresh-spawn-routing'
 import { DegradedDaemonOwnerRecovery } from './degraded-daemon-owner-recovery'
 import type { WriteSettlement } from '../../shared/pty-write-settlement'
+import type { PtyForegroundExitWatchRequest } from '../../shared/pty-foreground-exit-watch'
 
 export class DegradedDaemonPtyProvider implements IPtyProvider {
   readonly isDegraded = true
@@ -210,6 +211,10 @@ export class DegradedDaemonPtyProvider implements IPtyProvider {
       ? inspectPtyProviderProcess(this.providerFor(id), id)
       : Promise.reject(new Error('terminal_gone'))
   }
+  async foregroundExitWatch(request: PtyForegroundExitWatchRequest) {
+    return this.providerFor(request.id).foregroundExitWatch?.(request) ?? null
+  }
+
   async confirmForegroundProcess(id: string): Promise<string | null> {
     return this.providerFor(id).confirmForegroundProcess?.(id) ?? null
   }

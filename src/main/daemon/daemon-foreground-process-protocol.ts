@@ -1,3 +1,5 @@
+import type { PtyForegroundExitWatchRequest } from '../../shared/pty-foreground-exit-watch'
+
 export type GetForegroundProcessRequest = {
   id: string
   type: 'getForegroundProcess'
@@ -23,4 +25,10 @@ export type InspectProcessRequest = Omit<GetForegroundProcessRequest, 'type'> & 
     /** Optional; a daemon that predates it keeps counting detached daemons as children. */
     ignoreDetached?: boolean
   }
+}
+
+export type ForegroundExitWatchRequest = {
+  id: string
+  type: 'foregroundExitWatch'
+  payload: PtyForegroundExitWatchRequest
 }

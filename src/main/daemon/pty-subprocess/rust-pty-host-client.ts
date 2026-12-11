@@ -11,6 +11,14 @@ import { PtyInputQueueFullError } from '../daemon-errors'
 import { RustPtyHandle, rustPtyDimension } from './rust-pty-handle'
 import { encodeCommand, encodeWrite, RustPtyFrameReader, WRITE_PREFIX_BYTES } from './rust-pty-wire'
 import { TERMINAL_HOST_EXECUTABLE_NAME } from './standalone-terminal-host-path'
+import {
+  recognizeAgentProcess,
+  type RecognizedAgentProcess
+} from '../../../shared/agent-process-recognition'
+import {
+  readNativeForegroundIdentity,
+  sameNativeForegroundIdentity
+} from './rust-pty-foreground-identity'
 
 const SPAWN_TIMEOUT_MS = 10_000
 const HOST_START_TIMEOUT_MS = 1_000
@@ -31,7 +39,7 @@ type SpawnOptions = {
 
 type SpawnReply = { ok?: unknown; error?: unknown; payload?: unknown }
 
-type PendingSpawn = {
+type PendingReply = {
   reply(message: SpawnReply): void
   fail(error: unknown): void
 }
@@ -109,9 +117,10 @@ class RustPtyHostClient {
   private ready: Promise<void> | undefined
   private readonly child: PipedChildProcess
   private readonly reader = new RustPtyFrameReader()
-  private readonly pending = new Map<number, PendingSpawn>()
+  private readonly pending = new Map<number, PendingReply>()
   private readonly handles = new Map<number, RustPtyHandle>()
-  private nextPtyId = 1
+  private nextRequestId = 1
+  private foregroundExitWatchRegistration = false
   private state: 'open' | 'draining' | 'closed' = 'open'
 
   constructor(path: string) {
@@ -135,7 +144,7 @@ class RustPtyHostClient {
         this.reader.feed(
           chunk,
           (message) => this.acceptJson(message),
-          (ptyId, bytes) => this.handles.get(ptyId)?.acceptData(bytes)
+          (ptyId, bytes, pgid) => this.handles.get(ptyId)?.acceptData(bytes, pgid)
         )
       } catch (error) {
         fail(error instanceof Error ? error : new Error(String(error)))
@@ -189,6 +198,9 @@ class RustPtyHostClient {
           'pong' in payload &&
           payload.pong === true
         ) {
+          this.foregroundExitWatchRegistration =
+            'foregroundExitWatchRegistration' in payload &&
+            payload.foregroundExitWatchRegistration === true
           settle()
         } else {
           settle(new Error('quirky-terminal-host returned an incompatible startup reply'))
@@ -207,7 +219,7 @@ class RustPtyHostClient {
     const { cwd, name, signal } = options
     const cols = rustPtyDimension(options.cols)
     const rows = rustPtyDimension(options.rows)
-    const id = this.nextPtyId++
+    const id = this.nextRequestId++
     const { promise, resolve, reject } = Promise.withResolvers<RustPtyHandle>()
     const forget = (): void => {
       this.pending.delete(id)
@@ -277,6 +289,116 @@ class RustPtyHostClient {
       fail(error)
     }
     return promise
+  }
+
+  async watchForegroundExit(
+    ptyId: number,
+    pid: number,
+    agent: RecognizedAgentProcess['agent'],
+    signal: AbortSignal,
+    onGroup: (pgid: number) => void
+  ): Promise<{ result: Promise<boolean> } | null> {
+    if (!this.foregroundExitWatchRegistration || this.state !== 'open' || signal.aborted) {
+      return null
+    }
+    const inspectId = this.nextRequestId++
+    const { promise, resolve } = Promise.withResolvers<unknown>()
+    const finishInspect = (payload?: unknown): void => {
+      this.pending.delete(inspectId)
+      clearTimeout(inspectTimer)
+      signal.removeEventListener('abort', abortInspect)
+      resolve(payload)
+    }
+    const abortInspect = (): void => finishInspect()
+    const inspectTimer = setTimeout(abortInspect, HOST_START_TIMEOUT_MS)
+    signal.addEventListener('abort', abortInspect, { once: true })
+    this.pending.set(inspectId, {
+      reply: ({ ok, payload }) => finishInspect(ok === true ? payload : undefined),
+      fail: abortInspect
+    })
+    try {
+      this.command('inspect', ptyId, { id: inspectId })
+    } catch {
+      abortInspect()
+    }
+    const inspected = await promise
+    if (
+      signal.aborted ||
+      this.state !== 'open' ||
+      typeof inspected !== 'object' ||
+      inspected === null ||
+      !('ptyId' in inspected) ||
+      inspected.ptyId !== ptyId ||
+      !('alive' in inspected) ||
+      inspected.alive !== true ||
+      !('observation' in inspected) ||
+      !('foregroundProcess' in inspected) ||
+      typeof inspected.foregroundProcess !== 'string' ||
+      recognizeAgentProcess(inspected.foregroundProcess)?.agent !== agent
+    ) {
+      return null
+    }
+    const expected = readNativeForegroundIdentity(inspected.observation)
+    if (
+      !expected ||
+      expected.root.pid !== pid ||
+      expected.process.pid === pid ||
+      !('fgPgid' in inspected) ||
+      inspected.fgPgid !== expected.process.pid
+    ) {
+      return null
+    }
+    onGroup(expected.process.pid)
+    const id = this.nextRequestId++
+    const armed = Promise.withResolvers<{ result: Promise<boolean> } | null>()
+    const exit = Promise.withResolvers<boolean>()
+    const finish = (observed: boolean): void => {
+      this.pending.delete(id)
+      clearTimeout(timer)
+      signal.removeEventListener('abort', cancel)
+      // A positive exit can precede its registration ack on the native output queue.
+      armed.resolve(observed ? { result: exit.promise } : null)
+      exit.resolve(observed)
+    }
+    const cancel = (): void => {
+      finish(false)
+      try {
+        this.command('cancelForegroundExit', ptyId, { watchId: id })
+      } catch (error) {
+        this.drain(error instanceof Error ? error : new Error(String(error)))
+      }
+    }
+    const timer = setTimeout(cancel, HOST_START_TIMEOUT_MS)
+    signal.addEventListener('abort', cancel, { once: true })
+    this.pending.set(id, {
+      reply: ({ ok, payload }) => {
+        if (
+          ok !== true ||
+          typeof payload !== 'object' ||
+          payload === null ||
+          !('identity' in payload) ||
+          !sameNativeForegroundIdentity(expected, readNativeForegroundIdentity(payload.identity))
+        ) {
+          cancel()
+        } else if ('armed' in payload && payload.armed === true) {
+          clearTimeout(timer)
+          armed.resolve({ result: exit.promise })
+        } else {
+          finish('observed' in payload && payload.observed === true)
+        }
+      },
+      fail: () => finish(false)
+    })
+    try {
+      this.command('watchForegroundExit', ptyId, {
+        id,
+        expected,
+        acknowledgeRegistration: true
+      })
+    } catch {
+      cancel()
+    }
+    return armed.promise
   }
 
   command(op: string, ptyId: number, fields?: object): void {

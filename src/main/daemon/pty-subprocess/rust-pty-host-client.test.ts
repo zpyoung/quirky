@@ -85,11 +85,95 @@ function hostJson(message: object): Buffer {
   return hostFrame(0x81, Buffer.from(JSON.stringify(message)))
 }
 
-function hostData(ptyId: number, payload: Buffer): Buffer {
+function hostData(ptyId: number, payload: Buffer, pgid = 0): Buffer {
   const prefix = Buffer.alloc(8)
   prefix.writeUInt32BE(ptyId)
+  prefix.writeInt32BE(pgid, 4)
   return hostFrame(0x82, Buffer.concat([prefix, payload]))
 }
+
+it.each(['exit', 'input', 'output', 'stale'] as const)(
+  'settles a positively registered foreground watch on %s without retiring the PTY',
+  async (outcome) => {
+    const host = bridge({
+      pong: true,
+      protocol: 'pty-bridge-v1',
+      foregroundExitWatchRegistration: true
+    })
+    const pending = spawnRustDaemonPty(hostPath, '/bin/sh', [], options)
+    await Promise.resolve()
+    host.stdout.write(hostJson({ id: 1, ok: true, payload: { pid: 1234 } }))
+    const pty = await pending
+    const ptyExit = vi.fn()
+    pty.onExit(ptyExit)
+    const watch = pty.watchForegroundExit('codex', new AbortController().signal)
+    const identity = {
+      root: { pid: 1234, startIdentity: 123456 },
+      process: { pid: 2345, startIdentity: 123457 },
+      incarnation: 1
+    }
+    host.stdout.write(
+      hostJson({
+        id: 2,
+        ok: true,
+        payload: {
+          ptyId: 1,
+          alive: true,
+          fgPgid: 2345,
+          foregroundProcess: 'codex',
+          observation: identity
+        }
+      })
+    )
+    await Promise.resolve()
+    host.stdout.write(hostJson({ id: 3, ok: true, payload: { armed: true, identity } }))
+    const armed = await watch
+    if (!armed) {
+      throw new Error('Expected a registration for the current foreground job')
+    }
+    if (outcome === 'input') {
+      pty.write('input')
+    } else if (outcome === 'output') {
+      host.stdout.write(hostData(1, Buffer.from('replacement prompt'), 1234))
+      const seen: string[] = []
+      pty.onData((data) => seen.push(data))
+      expect(seen).toEqual(['replacement prompt'])
+    }
+    host.stdout.write(
+      hostJson({
+        id: 3,
+        ok: true,
+        payload: {
+          observed: true,
+          identity: outcome === 'stale' ? { ...identity, incarnation: 2 } : identity
+        }
+      })
+    )
+    await expect(armed.result).resolves.toBe(outcome === 'exit')
+    expect(ptyExit).not.toHaveBeenCalled()
+    if (outcome !== 'exit') {
+      const frame = host.requests.at(-1)!
+      expect(JSON.parse(frame.toString('utf8', 5))).toEqual({
+        op: 'cancelForegroundExit',
+        ptyId: 1,
+        watchId: 3
+      })
+    }
+    pty.destroy()
+    expect(host.stdin.writableEnded).toBe(true)
+  }
+)
+
+it('does not send an unknown watch opcode to a native owner without registration support', async () => {
+  const host = bridge({ pong: true, protocol: 'pty-bridge-v1', foregroundExitWatch: true })
+  const pending = spawnRustDaemonPty(hostPath, '/bin/sh', [], options)
+  await Promise.resolve()
+  host.stdout.write(hostJson({ id: 1, ok: true, payload: { pid: 1234 } }))
+  const pty = await pending
+  await expect(pty.watchForegroundExit('codex', new AbortController().signal)).resolves.toBeNull()
+  expect(host.requests).toHaveLength(1)
+  pty.destroy()
+})
 
 it('delivers split UTF-8 output before an exit received alongside the spawn reply', async () => {
   const host = bridge()

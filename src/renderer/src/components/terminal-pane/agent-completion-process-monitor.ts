@@ -1,3 +1,4 @@
+import { createBrowserUuid } from '@/lib/browser-uuid'
 import {
   enqueueAgentProcessInspection,
   type InspectionPriority
@@ -9,6 +10,14 @@ import {
   handleAgentCompletionInspectionResult,
   type RemoteInspectionState
 } from './agent-completion-inspection-result'
+
+type ForegroundExitWatch = {
+  id: string
+  incarnationId: string
+  watchId: string
+  processName: string
+  armed: boolean
+}
 
 export function createAgentCompletionProcessMonitor({
   options,
@@ -25,6 +34,8 @@ export function createAgentCompletionProcessMonitor({
     bindingKey: null,
     knownAuthorityGenerations: new Set<string>()
   }
+  let foregroundExitWatch: ForegroundExitWatch | null = null
+  let watchedBinding: { id: string; incarnationId: string } | null = null
 
   function bindRemoteInspectionGeneration(ptyId: string, incarnationId: string | null): void {
     if (options.isRemotePtyId?.(ptyId) !== true) {
@@ -42,9 +53,106 @@ export function createAgentCompletionProcessMonitor({
     state.inspectionGeneration += 1
   }
   const { clearPollTimer, scheduleNextPoll, shouldRunCadenceInspection } =
-    createAgentCompletionPollScheduler({ options, state, pendingTitle, requestInspection })
+    createAgentCompletionPollScheduler({
+      options,
+      state,
+      pendingTitle,
+      requestInspection,
+      hasArmedForegroundExitWatch: () => {
+        reconcileWatchBinding()
+        if (foregroundExitWatch && !isCurrentWatch(foregroundExitWatch)) {
+          cancelForegroundExitWatch()
+        }
+        return foregroundExitWatch?.armed === true
+      }
+    })
+
+  function reconcileWatchBinding(): void {
+    const id = options.getPtyId()
+    if (
+      watchedBinding &&
+      id &&
+      (watchedBinding.id !== id ||
+        watchedBinding.incarnationId !== options.getExpectedIncarnationId?.())
+    ) {
+      watchedBinding = null
+      state.lastForegroundAgent = null
+      state.pendingProcessExit = null
+      state.inspectionGeneration += 1
+      cancelForegroundExitWatch()
+    }
+  }
+
+  function isCurrentWatch(watch: ForegroundExitWatch): boolean {
+    return (
+      foregroundExitWatch === watch &&
+      !state.disposed &&
+      options.isLive() &&
+      options.getPtyId() === watch.id &&
+      options.getExpectedIncarnationId?.() === watch.incarnationId &&
+      state.lastForegroundAgent?.processName === watch.processName
+    )
+  }
+
+  function cancelForegroundExitWatch(): void {
+    const watch = foregroundExitWatch
+    if (watch) {
+      foregroundExitWatch = null
+      void options
+        .foregroundExitWatch?.({
+          action: 'cancel',
+          id: watch.id,
+          incarnationId: watch.incarnationId,
+          watchId: watch.watchId
+        })
+        .catch(() => {})
+    }
+  }
+
+  async function armForegroundExitWatch(id: string, incarnationId: string, processName: string) {
+    const send = options.foregroundExitWatch
+    if (!send || foregroundExitWatch || state.disposed || options.isRemotePtyId?.(id) === true) {
+      return
+    }
+    const key = { id, incarnationId, watchId: createBrowserUuid() }
+    const watch: ForegroundExitWatch = { ...key, processName, armed: false }
+    foregroundExitWatch = watch
+    let settled = false
+    try {
+      const registration = await send({ ...key, action: 'arm', processName })
+      settled = registration !== 'armed'
+      if (settled || !isCurrentWatch(watch) || pendingTitle.get()) {
+        return
+      }
+      watch.armed = true
+      watchedBinding = { id, incarnationId }
+      clearPollTimer()
+      const result = await send({ ...key, action: 'wait' })
+      settled = true
+      if (result === 'exited' && isCurrentWatch(watch)) {
+        // Kernel exit only wakes a fresh inspection; it does not prove an idle prompt or turn end.
+        requestInspection(pendingTitle.get() ? 'pending-title' : 'cadence', true)
+      }
+    } catch {
+      // Unsupported preloads, denied watches and transport loss all leave cadence authoritative.
+    } finally {
+      if (foregroundExitWatch === watch) {
+        if (settled) {
+          foregroundExitWatch = null
+        } else {
+          cancelForegroundExitWatch()
+        }
+        scheduleNextPoll()
+      }
+    }
+  }
 
   function handleRecognizedProcess(process: RecognizedAgentProcess): void {
+    reconcileWatchBinding()
+    if (foregroundExitWatch && foregroundExitWatch.processName !== process.processName) {
+      cancelForegroundExitWatch()
+      scheduleNextPoll()
+    }
     state.pendingProcessExit = null
     if (state.lastForegroundAgent?.agent !== process.agent) {
       if (state.lastForegroundAgent && state.hasAgentRunEvidence) {
@@ -69,16 +177,20 @@ export function createAgentCompletionProcessMonitor({
     establishAgentEvidence()
   }
 
-  function requestInspection(priority: InspectionPriority): void {
+  function requestInspection(priority: InspectionPriority, fresh = false): void {
     if (state.disposed || state.inspectionInFlight || !options.isLive()) {
       return
     }
+    reconcileWatchBinding()
     if (priority === 'cadence' && !shouldRunCadenceInspection()) {
       return
     }
     const ptyId = options.getPtyId()
     if (!ptyId) {
       return
+    }
+    if (priority === 'pending-title') {
+      cancelForegroundExitWatch()
     }
     const expectedIncarnationIdAtRequest = options.getExpectedIncarnationId?.() ?? null
     bindRemoteInspectionGeneration(ptyId, expectedIncarnationIdAtRequest)
@@ -116,7 +228,7 @@ export function createAgentCompletionProcessMonitor({
             ...(expectedIncarnationIdAtRequest
               ? { expectedIncarnationId: expectedIncarnationIdAtRequest }
               : {}),
-            ...(priority === 'cadence' && options.isRemotePtyId?.(ptyId) !== true
+            ...(priority === 'cadence' && !fresh && options.isRemotePtyId?.(ptyId) !== true
               ? { steadyState: true }
               : {})
           }
@@ -141,6 +253,18 @@ export function createAgentCompletionProcessMonitor({
                 dispatchCompletion,
                 remoteInspection
               })
+              if (
+                priority === 'cadence' &&
+                inspectedRecognizedAgent &&
+                expectedIncarnationIdAtRequest &&
+                state.lastForegroundAgent
+              ) {
+                void armForegroundExitWatch(
+                  ptyId,
+                  expectedIncarnationIdAtRequest,
+                  state.lastForegroundAgent.processName
+                )
+              }
             }
             inspectionSucceeded = true
           }
@@ -184,6 +308,7 @@ export function createAgentCompletionProcessMonitor({
     requestInspection,
     scheduleNextPoll,
     clearPollTimer,
+    cancelForegroundExitWatch,
     observeRecognizedProcess: (process: RecognizedAgentProcess) => {
       if (!state.disposed) {
         handleRecognizedProcess(process)
@@ -201,6 +326,9 @@ export function createAgentCompletionProcessMonitor({
     },
     incrementGeneration: () => {
       state.inspectionGeneration += 1
+      state.pendingProcessExit = null
+      cancelForegroundExitWatch()
+      scheduleNextPoll()
     }
   }
 }

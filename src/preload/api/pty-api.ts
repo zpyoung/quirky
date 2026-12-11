@@ -14,6 +14,10 @@ import type {
 import type { StartupCommandDelivery } from '../../shared/codex-startup-delivery'
 import type { TerminalInputKind } from '../../shared/terminal-input-kind'
 import type {
+  PtyForegroundExitWatchRequest,
+  PtyForegroundExitWatchResult
+} from '../../shared/pty-foreground-exit-watch'
+import type {
   TerminalLeafMoveRequest,
   TerminalLeafMoveResult
 } from '../../shared/terminal-leaf-move'
@@ -166,6 +170,9 @@ export type PtyApi = {
       steadyState?: boolean
     }
   ) => Promise<TerminalProcessInspection>
+  foregroundExitWatch?: (
+    request: PtyForegroundExitWatchRequest
+  ) => Promise<PtyForegroundExitWatchResult>
   confirmForegroundProcess: (id: string) => Promise<string | null>
   /** Local panes only; never joined for any other pane. */
   isCodexOnSharedServer: (id: string) => Promise<CodexSharedServerStatus>

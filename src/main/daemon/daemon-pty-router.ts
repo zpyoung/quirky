@@ -307,6 +307,10 @@ export class DaemonPtyRouter implements IPtyProvider {
     return this.adapterForInspection(id).inspectProcess(id, options)
   }
 
+  foregroundExitWatch(request: Parameters<DaemonPtyAdapter['foregroundExitWatch']>[0]) {
+    return this.adapterForInspection(request.id).foregroundExitWatch(request)
+  }
+
   async confirmForegroundProcess(id: string): Promise<string | null> {
     return this.adapterFor(id).confirmForegroundProcess(id)
   }

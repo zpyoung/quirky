@@ -98,6 +98,13 @@ enum CommandOp {
     WatchForegroundExit {
         pty_id: u32,
         expected: pty_session::ForegroundIdentity,
+        #[serde(default)]
+        acknowledge_registration: bool,
+    },
+    #[serde(rename_all = "camelCase")]
+    CancelForegroundExit {
+        pty_id: u32,
+        watch_id: u64,
     },
     #[serde(rename_all = "camelCase")]
     Dispose {
@@ -487,6 +494,7 @@ fn dispatch_frame(state: &HostState, epoch: u64, frame: wire::Frame) -> LoopCont
                             "version": env!("CARGO_PKG_VERSION"),
                             "pid": std::process::id(),
                             "foregroundExitWatch": true,
+                            "foregroundExitWatchRegistration": true,
                         })),
                     );
                 }
@@ -595,30 +603,49 @@ fn dispatch_frame(state: &HostState, epoch: u64, frame: wire::Frame) -> LoopCont
                     };
                     state.hub.send_reply(epoch, id, res);
                 }
-                CommandOp::WatchForegroundExit { pty_id, expected } => {
+                CommandOp::WatchForegroundExit {
+                    pty_id,
+                    expected,
+                    acknowledge_registration,
+                } => {
                     let session = {
                         let map = state.sessions.lock().unwrap_or_else(|e| e.into_inner());
                         map.get(&pty_id).cloned()
                     };
-                    if id.is_some()
-                        && session.is_some_and(|session| {
-                            let hub = Arc::clone(&state.hub);
-                            session.watch_foreground_exit(epoch, expected, move |observed| {
-                                hub.send_reply(
+                    if let (Some(watch_id), Some(session)) = (id, session) {
+                        let hub = Arc::clone(&state.hub);
+                        if session.watch_foreground_exit(epoch, watch_id, expected, move |observed| {
+                            hub.send_reply(
+                                epoch,
+                                Some(watch_id),
+                                Ok(serde_json::json!({ "observed": observed, "identity": expected })),
+                            );
+                        }) {
+                            if acknowledge_registration {
+                                state.hub.send_reply(
                                     epoch,
                                     id,
-                                    Ok(serde_json::json!({ "observed": observed, "identity": expected })),
+                                    Ok(serde_json::json!({ "armed": true, "identity": expected })),
                                 );
-                            })
-                        })
-                    {
-                        return LoopControl::Continue;
+                            }
+                            return LoopControl::Continue;
+                        }
                     }
                     state.hub.send_reply(
                         epoch,
                         id,
                         Ok(serde_json::json!({ "observed": false, "identity": expected })),
                     );
+                }
+                CommandOp::CancelForegroundExit { pty_id, watch_id } => {
+                    let session = {
+                        let map = state.sessions.lock().unwrap_or_else(|e| e.into_inner());
+                        map.get(&pty_id).cloned()
+                    };
+                    if let Some(session) = session {
+                        session.cancel_foreground_watch_request(epoch, watch_id);
+                    }
+                    state.hub.send_reply(epoch, id, Ok(serde_json::json!({})));
                 }
                 CommandOp::Dispose { pty_id } => {
                     enum DisposeAction {

@@ -11,6 +11,7 @@ import type { SubprocessHandle } from '../session-subprocess-handle'
 import { createPtyForegroundProcessTracker } from './foreground-process-tracker'
 import { PtyPreListenerEvents } from './pre-listener-events'
 import { ptyProcessNameIsSpawnFile } from './spawn-file-foreground-process'
+import { RustPtyHandle } from './rust-pty-handle'
 
 type DisposableNativePty = pty.IPty & {
   destroy?: () => void
@@ -131,6 +132,9 @@ export function createDaemonPtySubprocessHandle(args: {
     getForegroundProcess: foreground.getForegroundProcess,
     confirmForegroundProcess: foreground.confirmForegroundProcess,
     confirmShellForeground: foreground.confirmShellForeground,
+    ...(proc instanceof RustPtyHandle
+      ? { watchForegroundExit: (agent, signal) => proc.watchForegroundExit(agent, signal) }
+      : {}),
     write: (data) => {
       if (dead || ioFailed || masterRetired) {
         return

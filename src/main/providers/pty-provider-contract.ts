@@ -21,6 +21,10 @@ import type { TerminalExitCause } from '../../shared/terminal-exit-cause'
 import type { TerminalOwner } from '../../shared/terminal-owner'
 import type { WriteSettlement } from '../../shared/pty-write-settlement'
 import type { RuntimeTerminalProjection } from '../../shared/runtime-terminal-contracts'
+import type {
+  PtyForegroundExitWatchRequest,
+  PtyForegroundExitWatchResult
+} from '../../shared/pty-foreground-exit-watch'
 
 export type {
   PtyBackgroundStreamEvent,
@@ -258,6 +262,9 @@ export type IPtyProvider = {
   acknowledgeDataEvent(id: string, charCount: number): void
   hasChildProcesses(id: string): Promise<boolean>
   getForegroundProcess(id: string): Promise<string | null>
+  foregroundExitWatch?(
+    request: PtyForegroundExitWatchRequest
+  ): Promise<PtyForegroundExitWatchResult>
   /** Strong process evidence captured after the caller's command boundary. */
   confirmForegroundProcess?: (id: string) => Promise<string | null>
   /** Fresh execution-host proof that the spawned shell owns the PTY foreground. */

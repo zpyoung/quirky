@@ -6,6 +6,10 @@ import type { PreloadApi } from '../api-types'
 import type { TerminalProcessInspection } from '../../shared/terminal-process-inspection'
 import type { CodexSharedServerStatus } from '../../shared/codex-shared-server-command'
 import type { NewerDaemonHeldScreen, NewerDaemonReopenResult } from '../../shared/newer-daemon-hold'
+import type {
+  PtyForegroundExitWatchRequest,
+  PtyForegroundExitWatchResult
+} from '../../shared/pty-foreground-exit-watch'
 
 export const ptyStreamAndSerializationApi = {
   inspectProcess: (
@@ -17,6 +21,10 @@ export const ptyStreamAndSerializationApi = {
     }
   ): Promise<TerminalProcessInspection> =>
     ipcRenderer.invoke('pty:inspectProcess', { id, ...options }),
+  foregroundExitWatch: (
+    request: PtyForegroundExitWatchRequest
+  ): Promise<PtyForegroundExitWatchResult> =>
+    ipcRenderer.invoke('pty:foregroundExitWatch', request),
   confirmForegroundProcess: (id: string): Promise<string | null> =>
     ipcRenderer.invoke('pty:confirmForegroundProcess', { id }),
   isCodexOnSharedServer: (id: string): Promise<CodexSharedServerStatus> =>

@@ -423,7 +423,26 @@ fn foreground_exit_watch_requires_the_current_process_and_pty_incarnation() {
     recycled_pid["process"]["startIdentity"] = json!(1);
     assert_eq!(host.call(watch(recycled_pid))["payload"]["observed"], false);
 
-    let id = host.send_cmd_async(watch(identity.clone()));
+    let mut acknowledged_watch = watch(identity.clone());
+    acknowledged_watch["acknowledgeRegistration"] = json!(true);
+    let canceled = host.send_cmd_async(acknowledged_watch.clone());
+    let armed = host.wait_for_replies(&[canceled], Duration::from_secs(5));
+    assert_eq!(armed[&canceled]["payload"]["armed"], true);
+    let cancel = host.send_cmd_async(json!({
+        "op": "cancelForegroundExit", "ptyId": 1, "watchId": canceled
+    }));
+    let replies = host.wait_for_replies(&[canceled, cancel], Duration::from_secs(5));
+    assert_eq!(replies[&cancel]["ok"], true);
+    assert_eq!(replies[&canceled]["payload"]["observed"], false);
+
+    let id = host.send_cmd_async(acknowledged_watch);
+    let armed = host.wait_for_replies(&[id], Duration::from_secs(5));
+    assert_eq!(armed[&id]["payload"]["armed"], true);
+    // A delayed cancel for the same process cannot retire the successor watch.
+    assert_eq!(
+        host.call(json!({ "op": "cancelForegroundExit", "ptyId": 1, "watchId": canceled }))["ok"],
+        true
+    );
     host.write_pty(1, b"done\n");
     let result = host.wait_for_replies(&[id], Duration::from_secs(5));
     assert_eq!(

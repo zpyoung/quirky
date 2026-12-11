@@ -1,16 +1,25 @@
 import { basename } from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
 import type { IEvent, IPty } from 'node-pty'
+import type { RecognizedAgentProcess } from '../../../shared/agent-process-recognition'
 
 const EARLY_OUTPUT_LIMIT = 512 * 1024
 
 type PtyExit = { exitCode: number; signal?: number }
 type PtyControl = 'resize' | 'pause' | 'resume' | 'kill' | 'signal' | 'dispose'
+type ForegroundWatch = { controller: AbortController; pgid: number | null }
 
 type RustPtyTransport = {
   command(op: PtyControl, ptyId: number, fields?: object): void
   write(ptyId: number, data: string | Buffer): void
   release(ptyId: number): void
+  watchForegroundExit(
+    ptyId: number,
+    pid: number,
+    agent: RecognizedAgentProcess['agent'],
+    signal: AbortSignal,
+    onGroup: (pgid: number) => void
+  ): Promise<{ result: Promise<boolean> } | null>
 }
 
 export function rustPtyDimension(size: number): number {
@@ -37,6 +46,7 @@ export class RustPtyHandle implements IPty {
   private exitEvent: PtyExit | undefined
   private inputClosed = false
   private disposed = false
+  private foregroundWatch: ForegroundWatch | null = null
 
   constructor(
     private readonly transport: RustPtyTransport,
@@ -91,6 +101,7 @@ export class RustPtyHandle implements IPty {
         this.resume()
       } else {
         this.transport.write(this.ptyId, data)
+        this.foregroundWatch?.controller.abort()
       }
     }
   }
@@ -123,6 +134,7 @@ export class RustPtyHandle implements IPty {
 
   destroy(): void {
     this.command('dispose')
+    this.foregroundWatch?.controller.abort()
     this.disposed = true
     this.earlyData = ''
     this.dataListeners.clear()
@@ -130,18 +142,57 @@ export class RustPtyHandle implements IPty {
     this.transport.release(this.ptyId)
   }
 
-  acceptData(bytes: Buffer): void {
+  async watchForegroundExit(
+    agent: RecognizedAgentProcess['agent'],
+    signal: AbortSignal
+  ): Promise<{ result: Promise<boolean> } | null> {
+    if (this.exitEvent || this.disposed || this.inputClosed || signal.aborted) {
+      return null
+    }
+    this.foregroundWatch?.controller.abort()
+    const watch: ForegroundWatch = { controller: new AbortController(), pgid: null }
+    this.foregroundWatch = watch
+    const clear = (): void => {
+      if (this.foregroundWatch === watch) {
+        this.foregroundWatch = null
+      }
+    }
+    const armed = await this.transport.watchForegroundExit(
+      this.ptyId,
+      this.pid,
+      agent,
+      AbortSignal.any([signal, watch.controller.signal]),
+      (pgid) => {
+        if (this.foregroundWatch === watch) {
+          watch.pgid = pgid
+        }
+      }
+    )
+    if (!armed) {
+      clear()
+      return null
+    }
+    return { result: armed.result.finally(clear) }
+  }
+
+  acceptData(bytes: Buffer, pgid: number): void {
+    const watch = this.foregroundWatch
+    if (watch && watch.pgid !== null && watch.pgid !== pgid) {
+      watch.controller.abort()
+    }
     this.publishData(this.decoder.write(bytes))
   }
 
   acceptInputClosed(reason: unknown): void {
     if (reason !== 'write_queue_overflow') {
       this.inputClosed = true
+      this.foregroundWatch?.controller.abort()
     }
   }
 
   acceptExit(event: PtyExit): void {
     this.exitEvent = event
+    this.foregroundWatch?.controller.abort()
     this.transport.release(this.ptyId)
     this.publishData(this.decoder.end())
     for (const listener of this.exitListeners) {

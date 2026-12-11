@@ -293,7 +293,10 @@ export function createAgentCompletionCoordinator(
     dropPendingTitle,
     clearWorkingBoundary,
     incrementGeneration: () => processMonitor.incrementGeneration(),
-    clearPollTimer: () => processMonitor.clearPollTimer(),
+    clearPollTimer: () => {
+      processMonitor.clearPollTimer()
+      processMonitor.cancelForegroundExitWatch()
+    },
     isLive: options.isLive,
     clearEvidence: () => {
       agentIdentityEstablished = false

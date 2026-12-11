@@ -281,6 +281,19 @@ export class TerminalHost {
     })
   }
 
+  watchForegroundExit(
+    sessionId: string,
+    incarnationId: string,
+    agent: Parameters<Session['watchForegroundExit']>[0],
+    signal: AbortSignal
+  ): Promise<{ result: Promise<boolean> } | null> {
+    const session = this.sessions.get(sessionId)
+    if (!session?.isAlive || session.incarnationId !== incarnationId) {
+      return Promise.resolve(null)
+    }
+    return session.watchForegroundExit(agent, signal)
+  }
+
   async confirmForegroundProcess(sessionId: string): Promise<string | null> {
     return confirmTerminalHostForegroundProcess(this.sessions.get(sessionId))
   }

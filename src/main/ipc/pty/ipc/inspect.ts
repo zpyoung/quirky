@@ -2,6 +2,7 @@ import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime-pty-id'
 import { getPtyIpc } from '../../pty-host-bindings'
 import { inspectPtyProviderProcessForRenderer } from '../../../providers/pty-process-inspection'
 import { clientOnlyUnverifiableInspection } from '../../../../shared/terminal-process-inspection'
+import { ptyForegroundExitWatchSchema } from '../../../../shared/pty-foreground-exit-watch'
 import {
   getProviderForPty,
   hasPtyProviderForInspection,
@@ -161,6 +162,19 @@ export function installPtyInspectIpcHandlers(deps: {
         : inspectPtyProviderProcessForRenderer(getProviderForPty(args.id), args.id)
     }
   )
+
+  ipcMain.handle('pty:foregroundExitWatch', async (_event, args: unknown) => {
+    const parsed = ptyForegroundExitWatchSchema.safeParse(args)
+    if (
+      !parsed.success ||
+      isRemoteRuntimePtyId(parsed.data.id) ||
+      resolvePtyExecutionHost(parsed.data.id) !== LOCAL_EXECUTION_HOST_ID
+    ) {
+      return null
+    }
+    await awaitSwapWindow(parsed.data.id)
+    return tryGetProviderForPty(parsed.data.id)?.foregroundExitWatch?.(parsed.data) ?? null
+  })
 
   ipcMain.handle(
     'pty:confirmForegroundProcess',

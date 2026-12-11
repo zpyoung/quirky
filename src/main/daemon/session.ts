@@ -10,6 +10,7 @@ import type { SessionOptions } from './session-options'
 import type { TuiAgent } from '../../shared/tui-agent'
 import { randomUUID } from 'node:crypto'
 import { PtyStartupIngress } from '../../shared/pty-startup-ingress'
+import type { ArmForegroundExitWatch } from '../../shared/pty-foreground-exit-watch'
 
 import type {
   SessionState,
@@ -263,6 +264,9 @@ export class Session {
   async confirmForegroundProcess(): Promise<string | null> {
     return this.subprocess.confirmForegroundProcess?.() ?? this.subprocess.getForegroundProcess()
   }
+
+  readonly watchForegroundExit: ArmForegroundExitWatch = (agent, signal) =>
+    this.subprocess.watchForegroundExit?.(agent, signal) ?? Promise.resolve(null)
 
   confirmShellForeground(): Promise<boolean> {
     return this.recoveryBarrier.confirmOwnerSettled()

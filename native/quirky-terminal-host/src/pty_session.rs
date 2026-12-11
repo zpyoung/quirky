@@ -76,6 +76,7 @@ struct ForegroundObservation {
 
 struct RegisteredForegroundWatch {
     epoch: u64,
+    id: u64,
     identity: ForegroundIdentity,
     watch: Arc<ProcessExitWatch>,
 }
@@ -839,6 +840,7 @@ impl PtySession {
     pub(crate) fn watch_foreground_exit(
         self: &Arc<Self>,
         epoch: u64,
+        id: u64,
         expected: ForegroundIdentity,
         settled: impl FnOnce(bool) + Send + 'static,
     ) -> bool {
@@ -900,6 +902,7 @@ impl PtySession {
         }
         let previous = slot.replace(RegisteredForegroundWatch {
             epoch,
+            id,
             identity: expected,
             watch,
         });
@@ -907,6 +910,22 @@ impl PtySession {
             previous.watch.cancel();
         }
         true
+    }
+
+    pub(crate) fn cancel_foreground_watch_request(&self, epoch: u64, id: u64) {
+        let registered = {
+            let mut slot = self
+                .foreground_watch
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            match slot.as_ref() {
+                Some(watch) if watch.epoch == epoch && watch.id == id => slot.take(),
+                _ => None,
+            }
+        };
+        if let Some(registered) = registered {
+            registered.watch.cancel();
+        }
     }
 
     fn cancel_foreground_watch(&self) {

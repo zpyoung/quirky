@@ -184,6 +184,7 @@ export function installTerminalKeydownFit(session: ConnectPanePtySession): void 
     isRemotePtyId: isRemoteExecutionHostPtyId,
     getExpectedIncarnationId: () => session.remotePtyIncarnationId ?? null,
     inspectProcess: inspectRuntimeTerminalProcess,
+    foregroundExitWatch: window.api.pty.foregroundExitWatch,
     dispatchHookLifecycle: (payload) =>
       dispatchAgentHookTerminalLifecycle(session.cacheKey, payload),
     titleTurnEndEvidence: (title, foregroundAgent) =>

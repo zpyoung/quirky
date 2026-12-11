@@ -40,7 +40,7 @@ export class RustPtyFrameReader {
   feed(
     chunk: Buffer,
     onJson: (message: unknown) => void,
-    onData: (ptyId: number, data: Buffer) => void
+    onData: (ptyId: number, data: Buffer, pgid: number) => void
   ): void {
     if (chunk.length === 0) {
       return
@@ -63,7 +63,11 @@ export class RustPtyFrameReader {
       if (kind === EVT_JSON) {
         onJson(JSON.parse(frame.toString('utf8', HEADER_BYTES)))
       } else {
-        onData(frame.readUInt32BE(HEADER_BYTES), frame.subarray(HEADER_BYTES + DATA_PREFIX_BYTES))
+        onData(
+          frame.readUInt32BE(HEADER_BYTES),
+          frame.subarray(HEADER_BYTES + DATA_PREFIX_BYTES),
+          frame.readInt32BE(HEADER_BYTES + 4)
+        )
       }
     }
   }
