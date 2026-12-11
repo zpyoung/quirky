@@ -237,6 +237,7 @@ describe('CodexRuntimeHomeService per-account takeover composition', () => {
     // Why: history is linked only once Codex has indexed the new home (#20669).
     writeCodexStateDbBackfillStatus(accountTwo.managedHomePath, 'complete')
     const { settings, store } = createStore([accountOne, accountTwo], accountOne.id)
+    settings.codexShareHistoryAcrossAccounts = true
     const { CodexRuntimeHomeService } = await import('./runtime-home-service')
     const bridge = await import('../codex/codex-account-session-bridge')
     const service = new CodexRuntimeHomeService(store as never)
@@ -246,7 +247,7 @@ describe('CodexRuntimeHomeService per-account takeover composition', () => {
     expect(service.prepareForCodexLaunch()).toBe(accountTwo.managedHomePath)
     await bridge.startCodexAccountSessionBridgeInBackground({
       targetCodexHomePath: accountTwo.managedHomePath,
-      sourceCodexHomePaths: [systemHome(), accountOne.managedHomePath]
+      sourceCodexHomePaths: []
     })
 
     // Why: /resume reads only the launch CODEX_HOME, so both histories must be
@@ -260,7 +261,7 @@ describe('CodexRuntimeHomeService per-account takeover composition', () => {
     expect(existsSync(join(systemHome(), 'sessions', siblingRollout))).toBe(false)
   })
 
-  it('makes managed rollouts resumable on System default and keeps the links after opting out', async () => {
+  it('shares managed rollouts with System default only after opting in', async () => {
     const account = createManagedAccount(
       'account-1',
       'acct-1',
@@ -275,6 +276,14 @@ describe('CodexRuntimeHomeService per-account takeover composition', () => {
     const bridge = await import('../codex/codex-account-session-bridge')
     const service = new CodexRuntimeHomeService(store as never)
 
+    expect(service.prepareForCodexLaunch()).toBeNull()
+    await bridge.startCodexAccountSessionBridgeInBackground({
+      targetCodexHomePath: systemHome(),
+      sourceCodexHomePaths: []
+    })
+    expect(existsSync(join(systemHome(), 'sessions', earlier))).toBe(false)
+
+    settings.codexShareHistoryAcrossAccounts = true
     expect(service.prepareForCodexLaunch()).toBeNull()
     await bridge.startCodexAccountSessionBridgeInBackground({
       targetCodexHomePath: systemHome(),

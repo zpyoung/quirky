@@ -8,6 +8,14 @@ import {
   type ClaudeProfileSurfaceOutcome
 } from './claude-profile-report'
 
+const PRIVATE_CLAUDE_SETTINGS = {
+  env: true,
+  apiKeyHelper: true,
+  awsCredentialExport: true,
+  awsAuthRefresh: true,
+  gcpAuthRefresh: true
+}
+
 export function syncClaudeProfileSettings(
   source: string,
   target: string,
@@ -32,10 +40,13 @@ export function syncClaudeProfileSettings(
   const defaults = input.kind === 'present' ? input.value : {}
   const currentValues = current.kind === 'present' ? current.value : {}
   const previous = baseline.kind === 'present' ? baseline.value : {}
-  // Store digests, not a second copy of values such as proxy credentials.
+  // The baseline stores digests so existing copies can be reconciled without storing values twice.
   const next = new Map(Object.entries(currentValues))
   const digests = new Map<string, string>()
   for (const [key, value] of Object.entries(defaults)) {
+    if (Object.hasOwn(PRIVATE_CLAUDE_SETTINGS, key)) {
+      continue
+    }
     const digest = createHash('sha256').update(JSON.stringify(value)).digest('hex')
     digests.set(key, digest)
     if (
@@ -50,6 +61,15 @@ export function syncClaudeProfileSettings(
   }
   for (const key of Object.keys(previous)) {
     if (!digests.has(key)) {
+      // Leave local edits in place; remove only a private value still matching the old sync.
+      if (
+        Object.hasOwn(PRIVATE_CLAUDE_SETTINGS, key) &&
+        (!Object.hasOwn(currentValues, key) ||
+          createHash('sha256').update(JSON.stringify(currentValues[key])).digest('hex') !==
+            previous[key])
+      ) {
+        continue
+      }
       next.delete(key)
     }
   }

@@ -88,7 +88,7 @@ export function projectAgentLaunchSettings(
     disabledTuiAgents: normalizeDisabledTuiAgents(settings.disabledTuiAgents),
     agentCmdOverrides: { ...settings.agentCmdOverrides },
     agentDefaultArgs: normalizeTuiAgentArgsRecord(settings.agentDefaultArgs),
-    codexShareHistoryAcrossAccounts: settings.codexShareHistoryAcrossAccounts !== false,
+    codexShareHistoryAcrossAccounts: settings.codexShareHistoryAcrossAccounts === true,
     ...(settings.agentLaunchDefaults ? { agentLaunchDefaults: settings.agentLaunchDefaults } : {}),
     environmentNames: Object.fromEntries(
       Object.entries(settings.agentDefaultEnv ?? {}).map(([agent, env]) => [

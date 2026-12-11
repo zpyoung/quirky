@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import * as fs from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -130,7 +131,10 @@ describe('Claude profile refresh from the default home', () => {
     const settings = {
       futureFeature: true,
       model: 'a',
-      hooks: { Stop: [USER_HOOK, QUIRKY_HOOK], SessionStart: [QUIRKY_HOOK] },
+      hooks: { Stop: [USER_HOOK, QUIRKY_HOOK], SessionStart: [QUIRKY_HOOK] }
+    }
+    f.json(join(f.source, 'settings.json'), {
+      ...settings,
       apiKeyHelper: 'helper',
       env: {
         ANTHROPIC_BASE_URL: 'https://proxy.example.test',
@@ -139,8 +143,7 @@ describe('Claude profile refresh from the default home', () => {
         CLAUDE_CODE_OAUTH_TOKEN: 'oauth',
         NORMAL: 'yes'
       }
-    }
-    f.json(join(f.source, 'settings.json'), settings)
+    })
     await provision(f)
     expect(f.read(join(f.profileHome, 'settings.json'))).toEqual(settings)
     const profileSettings = { ...settings, model: 'private', effortLevel: 'high' }
@@ -157,6 +160,30 @@ describe('Claude profile refresh from the default home', () => {
     fs.rmSync(join(f.source, 'settings.json'))
     await provision(f)
     expect(f.read(join(f.profileHome, 'settings.json'))).toEqual({ effortLevel: 'high' })
+  })
+
+  it('removes old copied credentials without deleting a profile-local override', async () => {
+    const f = fixture()
+    const original = {
+      env: { HTTPS_PROXY: 'https://proxy.example.test' },
+      apiKeyHelper: 'system-helper'
+    }
+    const privateHelper = 'private-helper'
+    f.json(join(f.source, 'settings.json'), original)
+    f.json(join(f.profileHome, 'settings.json'), { ...original, apiKeyHelper: privateHelper })
+    f.json(
+      join(f.root, 'settings-sync.json'),
+      Object.fromEntries(
+        Object.entries(original).map(([key, value]) => [
+          key,
+          createHash('sha256').update(JSON.stringify(value)).digest('hex')
+        ])
+      )
+    )
+
+    await provision(f)
+    expect(f.read(join(f.profileHome, 'settings.json'))).toEqual({ apiKeyHelper: privateHelper })
+    expect((await provision(f)).surfaces['settings.json']).toBe('unchanged')
   })
   itLinks(
     'does not restore a deliberately removed key and leaves a linked settings file alone',

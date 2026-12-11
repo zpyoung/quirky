@@ -128,7 +128,7 @@ export abstract class CodexRuntimeHomeManagedHome extends CodexRuntimeHomeSync {
   // the user's conversations.
   protected startSelfContainedSessionBridgeForLaunch(perAccountHome: string): void {
     const sharingIsOff = (): boolean =>
-      this.store.getSettings().codexShareHistoryAcrossAccounts === false
+      this.store.getSettings().codexShareHistoryAcrossAccounts !== true
     if (sharingIsOff()) {
       return
     }

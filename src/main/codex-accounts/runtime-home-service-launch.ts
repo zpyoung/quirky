@@ -61,7 +61,7 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
     this.syncForCurrentSelection(target, launchEnv)
     syncSystemCodexResourcesIntoManagedHome()
     syncSystemConfigIntoManagedCodexHome()
-    if (this.store.getSettings().codexShareHistoryAcrossAccounts !== false) {
+    if (this.store.getSettings().codexShareHistoryAcrossAccounts === true) {
       void startSystemCodexSessionBridgeInBackground(
         {},
         resolveHostCodexSessionSourceHome(this.store.getSettings())
@@ -72,7 +72,7 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
 
   private shareHistoryWithSystemDefault(): void {
     const sharingIsOff = (): boolean =>
-      this.store.getSettings().codexShareHistoryAcrossAccounts === false
+      this.store.getSettings().codexShareHistoryAcrossAccounts !== true
     if (sharingIsOff()) {
       return
     }
