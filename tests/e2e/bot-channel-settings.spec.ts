@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { delimiter, dirname, join } from 'node:path'
 import { cleanupTestRepository } from './global-teardown'
 import { createSeededTestRepo } from './helpers/seeded-test-repo'
@@ -16,6 +16,7 @@ const test = base.extend({
     writeFileSync(
       join(bin, 'gh'),
       `#!${process.execPath}
+const { appendFileSync } = require('node:fs')
 const args = process.argv.slice(2)
 if (args[0] === 'api' && args.includes('graphql') &&
     args.includes('owner=e2e-quirky') && args.includes('name=review-consent-fixture')) {
@@ -23,7 +24,9 @@ if (args[0] === 'api' && args.includes('graphql') &&
     viewer: { id: 'fixture-viewer-id', login: 'e2e-owner' },
     repository: { id: 'fixture-project-id', nameWithOwner: 'e2e-quirky/review-consent-fixture' }
   }
-  if (args.some(arg => arg.startsWith('search='))) {
+  const search = args.some(arg => arg.startsWith('search='))
+  appendFileSync(${JSON.stringify(join(bin, 'review-reads.log'))}, search ? 'page\\n' : 'identity\\n')
+  if (search) {
     data.search = { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } }
   }
   console.log(JSON.stringify({ data }))
@@ -46,6 +49,8 @@ if (args[0] === 'api' && args.includes('graphql') &&
 
 test('bot channel setup offers file import without token fields', async ({
   quirkyPage,
+  claudeStub,
+  electronApp,
   registerPostElectronShutdownCleanup
 }, testInfo) => {
   await waitForSessionReady(quirkyPage)
@@ -103,10 +108,27 @@ test('bot channel setup offers file import without token fields', async ({
   await expect(selector).toHaveText('Off')
   await expect(reviews.getByText(/Review chats cannot run tools/)).toBeVisible()
   await expect(reviews.getByText(/account signed in on the bot/)).toBeVisible()
+  const bin = dirname(claudeStub.command)
+  // Login-shell hydration can put a system gh ahead of the inert CLI.
+  await electronApp.evaluate(
+    (_electron, { bin, delimiter, missingShell }) => {
+      process.env.PATH = [bin, '/usr/bin', '/bin', '/usr/sbin', '/sbin'].join(delimiter)
+      process.env.SHELL = missingShell
+    },
+    { bin, delimiter, missingShell: join(bin, 'no-login-shell') }
+  )
   await selector.click()
   const option = `${REVIEW_REPO_LABEL} (${REVIEW_REPO})`
   await quirkyPage.getByRole('option', { name: option, exact: true }).click()
-  await expect(selector).toHaveText(option)
+  try {
+    await expect(selector).toHaveText(option)
+  } finally {
+    const reads = join(bin, 'review-reads.log')
+    await testInfo.attach('inert-review-cli-reads', {
+      body: existsSync(reads) ? readFileSync(reads) : 'No inert identity or review reads',
+      contentType: 'text/plain'
+    })
+  }
   const persisted = await quirkyPage.evaluate(async (botId) => {
     const result = await window.api.runtime.call({ method: 'bots.get', params: { botId } })
     if (!result.ok) {
