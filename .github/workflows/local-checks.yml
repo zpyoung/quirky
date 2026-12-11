@@ -383,13 +383,30 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          fixture=src/main/runtime/rpc/methods/orchestration/worker/worker-foreground-readiness.test.ts
+          files=(
+            src/main/runtime/launched-agent-foreground.ts
+            src/main/runtime/workspaces/workspace-activation.ts
+            src/main/runtime/rpc/methods/orchestration/worker/deliver-worker-dispatch-preamble.ts
+            src/main/runtime/rpc/methods/orchestration/worker/worker-start-readiness-settlement.ts
+            src/main/runtime/rpc/methods/orchestration/worker/worker-foreground-readiness.test.ts
+          )
+          ./node_modules/.bin/oxfmt --check .github/workflows/local-checks.yml "${files[@]}"
+          node config/scripts/run-oxlint.mjs --no-ignore -- "${files[@]}"
+          node config/scripts/run-oxlint.mjs --type-check-only --no-ignore -- "${files[@]}"
           scratch="$(mktemp -d "$RUNNER_TEMP/worker-foreground.XXXXXX")"
           export HOME="$scratch/home" TMPDIR="$scratch/tmp"
           export XDG_CONFIG_HOME="$scratch/config" XDG_DATA_HOME="$scratch/data"
           export XDG_CACHE_HOME="$scratch/cache" XDG_STATE_HOME="$scratch/state"
           mkdir -p "$HOME" "$TMPDIR" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME" "$XDG_STATE_HOME"
-          pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose "$fixture"
+          pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose \
+            src/main/runtime/rpc/methods/orchestration/worker/worker-foreground-readiness.test.ts \
+            src/main/runtime/rpc/methods/orchestration/worker/worker-run-dispatch-contracts.test.ts \
+            src/main/runtime/rpc/methods/orchestration/worker/worker-start-readiness-settlement.test.ts \
+            src/main/runtime/launched-agent-foreground.test.ts \
+            src/main/runtime/launched-agent-write-guard.test.ts \
+            src/main/runtime/agent-prompt-submission-omp-atomic.test.ts \
+            src/main/daemon/daemon-pty-router-inventory.test.ts \
+            src/main/daemon/daemon-pty-router-legacy-owner.test.ts
 
   terminal-clipboard-per-gesture:
     if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'terminal-clipboard-per-gesture'

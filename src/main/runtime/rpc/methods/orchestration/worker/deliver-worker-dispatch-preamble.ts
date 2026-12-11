@@ -18,6 +18,9 @@ import { dispatchTaskSource } from '../../../../orchestration/dispatch-task-sour
 import type { AgentMessageSource } from '../../../../../../shared/agent-session-message-source'
 import type { WorkerTurnStartObservation } from './worker-start-turn-observation'
 import type { createStructuredWorkerSessionForWorktree } from './worker-topology'
+import { parseWorkerTerminalHostScope } from '../../../../../../shared/worker-terminal-host-scope'
+import { waitForAgentPromptPromise } from '../../../../quirky-runtime-core'
+import { workerTerminalLeaseIsCurrent } from './worker-terminal-release-lease'
 
 type StructuredSession = Awaited<ReturnType<typeof createStructuredWorkerSessionForWorktree>> | null
 
@@ -46,8 +49,8 @@ export async function deliverWorkerDispatchPreamble(args: {
   requestId: string
   /** The agent this worker start launched into `terminalHandle`; absent for a caller's terminal. */
   launchedAgent?: string | null
-  /** The caller's readiness budget; a structured worker's start counts against it. */
-  readinessTimeoutMs?: number
+  /** One deadline for readiness and first-prompt foreground admission. */
+  readinessDeadline?: number
 }): Promise<{
   prompt?: RuntimeTerminalSend['prompt']
   structuredTurnStart?: WorkerTurnStartObservation
@@ -89,7 +92,9 @@ export async function deliverWorkerDispatchPreamble(args: {
       dispatchId: args.dispatchId,
       preamble,
       from: workerTaskSource(args),
-      ...(args.readinessTimeoutMs === undefined ? {} : { budgetMs: args.readinessTimeoutMs })
+      ...(args.readinessDeadline === undefined
+        ? {}
+        : { budgetMs: Math.max(0, args.readinessDeadline - Date.now()) })
     })
     return {
       structuredTurnStart:
@@ -105,18 +110,66 @@ export async function deliverWorkerDispatchPreamble(args: {
     }
   }
   // A shell back at its prompt also reads as ready, so the brief needs the agent found in front.
-  const briefGuard = createWorkerBriefWriteGuard(runtime, args.launchedAgent, !!args.launchedAgent)
+  const scope =
+    args.launchedAgent === 'omp'
+      ? parseWorkerTerminalHostScope(
+          args.db.getDispatchContextById(args.dispatchId)?.host_scope ?? null
+        )
+      : null
+  const checkExactOmp =
+    args.launchedAgent === 'omp' && scope?.kind !== 'ssh' && scope?.kind !== 'wsl'
+  const briefGuard = checkExactOmp
+    ? null
+    : createWorkerBriefWriteGuard(runtime, args.launchedAgent, !!args.launchedAgent)
+  const beforeWrite = checkExactOmp ? guardLocalOmpWorkerBrief(args) : briefGuard?.beforeWrite
   try {
     const sent = await sendAgentTurn({
       kind: 'terminal',
       runtime,
       handle: terminalHandle,
-      ...(briefGuard ? { beforeWrite: briefGuard.beforeWrite } : {}),
+      ...(beforeWrite ? { beforeWrite } : {}),
       turn: { purpose: 'dispatch-preamble', body: preamble, operationId: args.requestId }
     })
     return { prompt: sent.prompt }
   } finally {
     briefGuard?.dispose()
+  }
+}
+
+function guardLocalOmpWorkerBrief(args: {
+  runtime: QuirkyRuntimeService
+  db: OrchestrationDb
+  terminalHandle: string
+  dispatchId: string
+  readinessDeadline?: number
+}): (ptyId: string) => Promise<void> {
+  const { runtime, db, terminalHandle, dispatchId, readinessDeadline = 0 } = args
+  const ownsIdleStart = (): boolean => {
+    const resource = db.getWorkerTerminalResourceByOwner(dispatchId)
+    return (
+      resource?.ownership_state === 'owned' &&
+      db.getWorkerDispatch(dispatchId)?.state === 'starting' &&
+      db.isDispatchProcessCurrent({
+        dispatchId,
+        paneKey: resource.pane_key,
+        processIncarnation: resource.process_incarnation
+      }) &&
+      workerTerminalLeaseIsCurrent(runtime, db, dispatchId, resource, terminalHandle) &&
+      !runtime.isWorkerAgentInTurn(resource)
+    )
+  }
+  return async (ptyId) => {
+    const remaining = readinessDeadline - Date.now()
+    if (remaining <= 0 || !ownsIdleStart()) {
+      throw new Error('agent_not_in_foreground')
+    }
+    const proven = await waitForAgentPromptPromise(
+      runtime.hasFreshWorkerOmpForeground(ptyId),
+      AbortSignal.timeout(Math.min(Math.ceil(remaining), 2 ** 31 - 1))
+    ).catch(() => false)
+    if (!proven || Date.now() >= readinessDeadline || !ownsIdleStart()) {
+      throw new Error('agent_not_in_foreground')
+    }
   }
 }
 

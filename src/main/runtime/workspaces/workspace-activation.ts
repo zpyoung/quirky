@@ -50,6 +50,7 @@ import {
 import { readFreshComposerHold } from '../launched-agent-composer-readiness'
 import { buildTerminalWaitText } from '../terminal-wait-tail-state'
 import {
+  confirmWorkerOmpForeground,
   readLaunchedAgentForeground,
   type LaunchedAgentForeground
 } from '../launched-agent-foreground'
@@ -331,6 +332,31 @@ export abstract class QuirkyRuntimeWithActivateManagedWorktree extends QuirkyRun
       this.launchedAgentHost(ptyId),
       ptyId,
       agent
+    )
+  }
+
+  async hasFreshWorkerOmpForeground(ptyId: string): Promise<boolean> {
+    const pty = this.ptysById.get(ptyId)
+    if (
+      !pty?.connected ||
+      pty.connectionId ||
+      !pty.incarnationId ||
+      pty.launchIncarnationId !== pty.incarnationId ||
+      pty.launchAgent !== 'omp'
+    ) {
+      return false
+    }
+    const { incarnationId, launchToken } = pty
+    if (!(await confirmWorkerOmpForeground(this.ptyController, ptyId, incarnationId))) {
+      return false
+    }
+    const current = this.ptysById.get(ptyId)
+    return (
+      current?.connected === true &&
+      current.incarnationId === incarnationId &&
+      current.launchToken === launchToken &&
+      current.launchAgent === 'omp' &&
+      (current.foregroundAgent === null || current.foregroundAgent === 'omp')
     )
   }
 

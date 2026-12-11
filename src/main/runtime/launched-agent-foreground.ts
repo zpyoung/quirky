@@ -3,6 +3,8 @@ import {
   recognizeAgentProcess
 } from '../../shared/agent-process-recognition'
 import { PROCESS_TABLE_SNAPSHOT_MAX_STALENESS_MS } from '../../shared/process-table-snapshot'
+import { isRemoteForegroundEvidence } from '../../shared/foreground-process-evidence'
+import type { PtyIncarnationId } from '../../shared/pty-incarnation'
 import { isShellProcess } from '../../shared/shell-process-detection'
 import type { TuiAgent } from '../../shared/tui-agent'
 import { TUI_AGENT_CONFIG } from '../../shared/tui-agent-config'
@@ -20,6 +22,29 @@ export type LaunchedAgentForeground = 'agent' | 'shell' | 'unknown'
 /** A login shell is reported as `-zsh`. */
 function isLaunchShell(processName: string): boolean {
   return isShellProcess(processName.replace(/^-/, ''))
+}
+
+/** An exact owner read, not the host-wide inventory used for the ordinary launch check. */
+export async function confirmWorkerOmpForeground(
+  controller: Pick<RuntimePtyController, 'inspectProcess'> | null,
+  ptyId: string,
+  incarnationId: PtyIncarnationId
+): Promise<boolean> {
+  const askedAt = Date.now()
+  const result = await controller?.inspectProcess?.(ptyId, {
+    expectedIncarnationId: incarnationId
+  })
+  const evidence = result?.foregroundProcessEvidence
+  return (
+    isRemoteForegroundEvidence(evidence) &&
+    evidence.verdict === 'live' &&
+    evidence.ptyId === ptyId &&
+    evidence.ptyIncarnationId === incarnationId &&
+    evidence.fence.platform === 'posix' &&
+    evidence.fence.process !== undefined &&
+    Date.now() - evidence.capturedAgeMs >= askedAt - PROCESS_TABLE_SNAPSHOT_MAX_STALENESS_MS &&
+    recognizeAgentProcess(evidence.processName)?.agent === 'omp'
+  )
 }
 
 function isLaunchedAgent(processName: string, agent: TuiAgent): boolean {
