@@ -48,6 +48,7 @@ export function useMobileNativeChatController(args: {
   /** Host capability fact from the shared runtime status probe. */
   agentSessionHostSupport?: StructuredAgentSessionHostSupport | null
   preserveContextHistory?: boolean
+  allowOfflineSend?: boolean
   /** Forwarded to the session lane, a refusal's cause with it. */
   onSendError: Parameters<typeof useMobileNativeChatSessionLane>[0]['onSendError']
   /** Retires a held failure banner. Any accepted chat write clears it — a delivered
@@ -66,6 +67,7 @@ export function useMobileNativeChatController(args: {
     connState,
     agentSessionHostSupport: executionHostSupport = null,
     preserveContextHistory = false,
+    allowOfflineSend = true,
     onSendError,
     onSendResolved
   } = args
@@ -268,9 +270,10 @@ export function useMobileNativeChatController(args: {
     onSendError
   })
 
-  const chatOffline = showNativeChat && connState !== 'connected' && connState !== 'auth-failed'
+  const chatOffline =
+    allowOfflineSend && showNativeChat && connState !== 'connected' && connState !== 'auth-failed'
   const chatOutbox = useMobileChatOutbox({
-    key: showNativeChat && connState !== 'auth-failed' ? promptScopeKey : null,
+    key: showNativeChat && (connState === 'connected' || chatOffline) ? promptScopeKey : null,
     offline: chatOffline,
     canDrain:
       showNativeChat &&

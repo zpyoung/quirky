@@ -9,6 +9,13 @@ on:
       - src/renderer/src/components/avatar/AvatarPaneHeader.tsx
       - src/renderer/src/components/avatar/avatar-pane-state.ts
       - src/renderer/src/components/avatar/locales/**
+      - config/scripts/mobile-web-app-avatar-status-render.test.mjs
+      - mobile/src/avatar/AvatarChat.tsx
+      - mobile/src/avatar/AvatarScreen.tsx
+      - mobile/src/components/HostRouteNoticeBanner.tsx
+      - mobile/src/session/MobileNativeChatView.tsx
+      - mobile/src/session/use-mobile-native-chat-controller.ts
+      - mobile/src/session/use-mobile-native-chat-input-lease.ts
       - src/renderer/src/components/avatar/AvatarRulesView.availability.test.tsx
       - src/renderer/src/components/avatar/AvatarRulesView.tsx
       - src/renderer/src/components/avatar/use-avatar-state.test.ts
@@ -54,7 +61,9 @@ on:
             avatar-resolved-dismissals,
             avatar-transcript-screen-context,
             avatar-unchanged-poll-stability,
-            avatar-pane-polish
+            avatar-pane-polish,
+            avatar-phone-status,
+            avatar-briefing-locales
           ]
         default: contracts
 permissions:
@@ -446,6 +455,76 @@ jobs:
     with:
       test_files: '["tests/e2e/avatar-pane-polish.spec.ts"]'
       managed_ssh_shards: '["1/1"]'
+
+  avatar-phone-status:
+    if: inputs.diagnostics == 'avatar-phone-status' || (github.event_name == 'push' && github.ref == 'refs/heads/zpyoung/overnight-avatar')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+          cache-dependency-path: |
+            pnpm-lock.yaml
+            mobile/pnpm-lock.yaml
+      - uses: ./.github/actions/install-mobile-dependencies
+      - run: pnpm run build:packages
+      - name: Check mounted phone Avatar status
+        env:
+          QUIRKY_AVATAR_STATUS_SCREENSHOTS: ${{ runner.temp }}/avatar-phone-status
+        run: |
+          export QUIRKY_MOBILE_WEB_RENDER_BROWSER="$(command -v google-chrome)"
+          test -x "$QUIRKY_MOBILE_WEB_RENDER_BROWSER"
+          pnpm exec vitest run --config config/vitest.config.ts --project node \
+            config/scripts/mobile-web-app-avatar-status-render.test.mjs
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: avatar-phone-status-screenshots
+          path: ${{ runner.temp }}/avatar-phone-status/*.png
+          retention-days: 14
+          if-no-files-found: ignore
+      - name: Verify the shipped mobile web bundle and original byte cap
+        if: '!cancelled()'
+        run: pnpm run build:mobile-web
+      - name: Check phone poll, composer lock and outbox
+        if: '!cancelled()'
+        run: >-
+          pnpm --dir mobile exec vitest run
+          src/avatar/use-avatar.test.tsx
+          src/session/use-mobile-native-chat-input-lease.test.ts
+          src/session/use-mobile-chat-outbox.test.ts
+      - name: Typecheck phone Avatar and chat lock
+        if: '!cancelled()'
+        run: >-
+          pnpm typecheck:files --
+          mobile/src/avatar/AvatarChat.tsx
+          mobile/src/avatar/AvatarScreen.tsx
+          mobile/src/components/HostRouteNoticeBanner.tsx
+          mobile/src/session/MobileNativeChatView.tsx
+          mobile/src/session/use-mobile-native-chat-controller.ts
+          mobile/src/session/use-mobile-native-chat-input-lease.ts
+
+  avatar-briefing-locales:
+    if: inputs.diagnostics == 'avatar-briefing-locales' || (github.event_name == 'push' && github.ref == 'refs/heads/zpyoung/overnight-avatar')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+      - name: Verify catalog parity and translation policy
+        run: pnpm run verify:localization-catalog
+      - name: Verify extracted localization keys and fallbacks
+        if: '!cancelled()'
+        run: pnpm run verify:localization-extraction
 
   macos-contracts:
     if: inputs.diagnostics == 'macos-contracts'

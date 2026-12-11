@@ -72,9 +72,7 @@ import type { OlderPagePhase } from './use-mobile-older-page-loader'
 import type { MobileChatFollowUpIntent } from './mobile-native-chat-follow-up-preference'
 import type { ClipboardReader } from '../platform/clipboard'
 
-/** Why the composer input is locked: the transport is disconnected, or the
- *  terminal subscription has not acknowledged its input lease yet. */
-export type MobileNativeChatInputLockReason = 'disconnected' | 'waiting'
+export type MobileNativeChatInputLockReason = 'disconnected' | 'waiting' | 'unavailable'
 
 export type MobileNativeChatTranscriptDecorator = (rows: readonly NativeChatMessage[]) => {
   before: ReadonlyMap<string, ReactElement>
