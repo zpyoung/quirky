@@ -14,6 +14,7 @@ import {
   ChatWorkRunOverridesProvider,
   useChatWorkRunOverridesStore
 } from '../chat-work-run-overrides'
+import { ChatTaskRosterContext, chatTaskRoster } from '../chat-task-roster'
 import { ChatTurnEnvContext, type ChatTurnEnv } from './chat-turn-env'
 import { WorkRun } from './Activity'
 
@@ -112,6 +113,52 @@ const drawnSteps = (): HTMLElement[] =>
   Array.from(document.querySelectorAll<HTMLElement>('[data-run-step]'))
 
 describe('WorkRun', () => {
+  it('names the subagent whose work a run is, keeping the summary (SC-13)', () => {
+    const items = [
+      row('u1', { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'go' }] }),
+      row('s1', {
+        kind: 'message',
+        role: 'assistant',
+        blocks: [{ type: 'subagent', id: 'T3', label: 'Build T3', state: 'working', groupId: 'u1' }]
+      }),
+      {
+        ...row('p1', {
+          kind: 'approval',
+          title: 'Run a command',
+          detail: 'pnpm vitest run src/main/native-chat/shared-skills',
+          options: [
+            { id: 'allow', label: 'Allow' },
+            { id: 'deny', label: 'Deny' }
+          ],
+          resolution: {
+            state: 'resolved',
+            selectedOptionId: 'allow',
+            resolvedBy: 'phone',
+            resolvedAt: 5_000
+          }
+        }),
+        agentId: 'T3'
+      },
+      command('c1')
+    ]
+    const roster = chatTaskRoster({
+      turns: projectChatTurns(items, { sessionAgent: 'claude' }),
+      subagents: new Map(),
+      backgroundTasks: { tasks: [], settledTasks: [] },
+      prompts: []
+    })
+    render(
+      <ChatTaskRosterContext.Provider value={{ roster, select: () => {} }}>
+        <Runs items={items} workDetail="compact" live={false} />
+      </ChatTaskRosterContext.Provider>
+    )
+    const runs = Array.from(document.querySelectorAll<HTMLElement>('[data-work-run]'))
+    expect(runs.map((run) => run.dataset.runProducer)).toEqual(['Build T3', undefined])
+    expect(
+      screen.getByRole('button', { name: /^Build T3 · .*allowed 1 request/i })
+    ).toBeInTheDocument()
+  })
+
   it('folds a Compact run to its failed step, open, and reveals the rest in order', () => {
     render(<Runs items={sc5Items()} workDetail="compact" live={false} />)
     const [failed] = drawnSteps()

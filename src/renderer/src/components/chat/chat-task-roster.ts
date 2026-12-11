@@ -1,4 +1,5 @@
 import { createContext, useContext, useMemo } from 'react'
+import { translate } from '@/i18n/i18n'
 import { agentJournalItemSubagentId } from '../../../../shared/agent-session-journal-producer'
 import type { AgentSessionBackgroundTask } from '../../../../shared/agent-session-wire'
 import { normalizeSubagentState } from '../../../../shared/native-chat-subagent-summary'
@@ -12,7 +13,9 @@ import {
 } from '../../../../shared/native-chat-task-roster'
 import type { StructuredAgentSubagentRoster } from '../../../../shared/structured-agent-session-subagent-roster'
 import type { StructuredPromptItem } from '../native-chat/use-structured-agent-session'
+import type { ChatTranscriptSource } from './chat-transcript-plan'
 import type { ChatTurn } from './chat-turns'
+import { ChatSubagentDetailsContext } from './panels/chat-subagent-details-context'
 
 /** A selected background task, whose row the strip above the composer opens to. Each selection
  *  is a new object, so selecting the same task again opens it again. */
@@ -32,6 +35,36 @@ export const ChatTaskRosterContext = createContext<ChatTaskRosterEnv | null>(nul
 
 export function useChatTaskRosterEnv(): ChatTaskRosterEnv | null {
   return useContext(ChatTaskRosterContext)
+}
+
+function sourceSubagentId(source: ChatTranscriptSource | undefined): string | null {
+  if (source?.kind === 'call') {
+    return agentJournalItemSubagentId(source.call)
+  }
+  return source?.kind === 'block' && 'item' in source.block
+    ? agentJournalItemSubagentId(source.block.item)
+    : null
+}
+
+/** The name a work run's head gives the subagent whose work it is: its task row's label, else its
+ *  details entry's, else a generic one. Null for the session's own agent. A run never crosses
+ *  producers, so its first step names the run's. */
+export function useChatWorkRunProducerLabel(
+  stepKeys: readonly string[],
+  sources: ReadonlyMap<string, ChatTranscriptSource>
+): string | null {
+  const tasks = useChatTaskRosterEnv()
+  const details = useContext(ChatSubagentDetailsContext)
+  const first = stepKeys[0]
+  const id = sourceSubagentId(first === undefined ? undefined : sources.get(first))
+  if (id === null) {
+    return null
+  }
+  return (
+    tasks?.roster.tasks.get(id)?.label ??
+    details?.details.get(id)?.entry?.label ??
+    translate('components.native-chat.subagents.unnamed', 'Subagent')
+  )
 }
 
 /** Scrolls the band's prompt (its `data-chat-prompt-id` holder) into view and focuses its first

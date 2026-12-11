@@ -36,6 +36,7 @@ import {
   supportsStructuredAgentSessionItemDetail
 } from '@/runtime/structured-agent-session-client'
 import type { ChatBlock, RenderItemOf } from '../chat-turns'
+import { useChatWorkRunProducerLabel } from '../chat-task-roster'
 import type { ChatTranscriptSource } from '../chat-transcript-plan'
 import { chatWorkRunSteps } from '../chat-work-run-steps'
 import { useChatWorkRunOverride, useChatWorkRunRevealSetter } from '../chat-work-run-overrides'
@@ -386,6 +387,7 @@ export function WorkRun({
   const phrases = nativeChatWorkRunPhrases(summary)
     .map(({ phrase, count }) => phraseWords(phrase, count))
     .join(', ')
+  const producer = useChatWorkRunProducerLabel(stepKeys, sources)
   // only a local chat's clock is the host's; a remote run omits its elapsed time
   const startedAt = target.kind === 'local' ? nativeChatWorkRunStartedAt(steps) : undefined
   const now = useVisibleNow(header, working && startedAt !== undefined)
@@ -401,6 +403,7 @@ export function WorkRun({
       ? translate('components.chat.run.workedFor', 'Worked for {{duration}}', { duration })
       : null
   const parts = [
+    ...(producer ? [producer] : []),
     ...(title ? [title] : []),
     ...(elapsed ? [elapsed] : []),
     ...(phrases ? [title ? phrases : `${phrases.charAt(0).toUpperCase()}${phrases.slice(1)}`] : [])
@@ -414,6 +417,7 @@ export function WorkRun({
     <div
       ref={root}
       data-work-run=""
+      data-run-producer={producer ?? undefined}
       data-run-live={working || undefined}
       data-chat-find-run=""
       data-chat-find-revision={findSteps.revision}
