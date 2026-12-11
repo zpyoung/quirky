@@ -15,6 +15,7 @@ import {
   restoredTerminalTailSeedAllowed
 } from '../../terminal-tail-restore-seed'
 import { hookLeadTurnState } from '../../tui-idle-hook-lane'
+import { fenceTerminalReattachPaint } from '../../terminal-command-paint'
 import { agentHookServer } from '../../../agent-hooks/server'
 
 export abstract class QuirkyRuntimeWithSerializeMainTerminalBuffer extends QuirkyRuntimeWithNotifyRemoteTerminalViewPresenceChanged {
@@ -264,8 +265,13 @@ export abstract class QuirkyRuntimeWithSerializeMainTerminalBuffer extends Quirk
   /** A reattached live process may print nothing; its silence is observed quiet from the first attach of this generation. */
   startReattachedOutputClock(ptyId: string): void {
     const pty = this.ptysById.get(ptyId)
-    if (pty && pty.lastOutputAt === null) {
-      pty.outputObservedSince ??= Date.now()
+    if (pty) {
+      if (pty.lastOutputAt === null) {
+        pty.outputObservedSince ??= Date.now()
+      }
+      if (!this.terminalSpawnCommandsByPtyId.has(ptyId)) {
+        fenceTerminalReattachPaint(pty)
+      }
     }
   }
 
@@ -284,8 +290,14 @@ export abstract class QuirkyRuntimeWithSerializeMainTerminalBuffer extends Quirk
       this.ptyForegroundAgent.identifyForeground(ptyId),
       ...paneKeys.map((paneKey) => agentHookServer.readRestoredAgentStatus(paneKey))
     ]).then(([agent, ...reports]) => {
-      const report = reports.find((candidate) => candidate !== null)
-      const turn = agent && report ? hookLeadTurnState(report) : null
+      const report = agent
+        ? reports.find(
+            (candidate) =>
+              candidate?.agentType === agent &&
+              (!pty.launchToken || candidate.launchToken === pty.launchToken)
+          )
+        : null
+      const turn = report ? hookLeadTurnState(report) : null
       // A respawn, an exit or a live report since the reattach decides instead.
       if (
         !turn ||

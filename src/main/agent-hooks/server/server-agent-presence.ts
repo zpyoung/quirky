@@ -173,7 +173,12 @@ export abstract class AgentHookServerAgentPresence extends AgentHookServerLifecy
    *  spool. A report naming its process counts only while that process runs. */
   async readRestoredAgentStatus(
     paneKey: string
-  ): Promise<Pick<ParsedAgentStatusPayload, 'state' | 'mainAgent' | 'sessionBoundary'> | null> {
+  ): Promise<
+    | (Pick<ParsedAgentStatusPayload, 'state' | 'mainAgent' | 'sessionBoundary' | 'agentType'> & {
+        launchToken: string | null
+      })
+    | null
+  > {
     if (!this.statusHooksEnabled) {
       return null
     }
@@ -185,13 +190,19 @@ export abstract class AgentHookServerAgentPresence extends AgentHookServerLifecy
     if (!row || row.connectionId !== null || row.agentPresence?.ended) {
       return null
     }
-    if (row.agentPresence?.process && (await this.checkAgentPresence(resolved)) !== 'live') {
+    if (!row.agentPresence?.process || (await this.checkAgentPresence(resolved)) !== 'live') {
       return null
     }
     // Each await may have seen hooks turned off or a newer report replace this one.
     return this.statusHookGeneration === generation &&
       this.state.lastStatusByPaneKey.get(resolved) === row
-      ? row.payload
+      ? {
+          state: row.payload.state,
+          mainAgent: row.payload.mainAgent,
+          sessionBoundary: row.payload.sessionBoundary,
+          agentType: row.payload.agentType,
+          launchToken: row.launchToken ?? null
+        }
       : null
   }
 

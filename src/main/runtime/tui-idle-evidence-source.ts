@@ -159,6 +159,7 @@ export function ptyTuiIdleEvidence(
   const record = evidenceRecord(source, pty)
   return {
     record,
+    awaitingReattachPaint: pty.commandPaint?.requiresReattachPaint() === true,
     readTailBlockedReason,
     readPositiveBodyEvidence: () =>
       (agent !== 'qoder' &&

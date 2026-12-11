@@ -6,7 +6,9 @@ import { normalizeTerminalChunk } from './terminal-ansi-normalization'
 const VISIBLE_CHARACTER_RE = /[^\s\u0000-\u001f\u007f-\u009f]/
 
 function hasVisibleText(normalizedText: string): boolean {
-  return VISIBLE_CHARACTER_RE.test(stripAnsiEscapeSequences(normalizedText))
+  return (
+    normalizedText.length > 0 && VISIBLE_CHARACTER_RE.test(stripAnsiEscapeSequences(normalizedText))
+  )
 }
 
 /**
@@ -16,35 +18,68 @@ function hasVisibleText(normalizedText: string): boolean {
  */
 export class TerminalCommandPaint {
   private awaitingPaint = false
+  private commandFinished = false
+  private sawLivePaint = false
+  private waitingForReattachPaint = false
   private markerEndInChunk = -1
   private readonly scanner = createOsc133CommandFinishedScanner(
     () => {},
     (endInChunk) => {
+      this.commandFinished = false
       this.markerEndInChunk = endInChunk
+    },
+    () => {
+      this.commandFinished = true
     }
   )
 
   observe(data: string, normalizedText: string): void {
     this.markerEndInChunk = -1
     this.scanner.scan(data)
-    if (this.markerEndInChunk !== -1) {
-      // Why the rest of this chunk counts: a fast binary can paint in the same read as the marker.
-      this.awaitingPaint = !hasVisibleText(
-        normalizeTerminalChunk(data.slice(this.markerEndInChunk)).text
-      )
+    if (this.commandFinished) {
       return
     }
-    if (this.awaitingPaint && hasVisibleText(normalizedText)) {
-      this.awaitingPaint = false
+    if (this.markerEndInChunk !== -1) {
+      // Why the rest of this chunk counts: a fast binary can paint in the same read as the marker.
+      const painted = hasVisibleText(normalizeTerminalChunk(data.slice(this.markerEndInChunk)).text)
+      this.awaitingPaint = !painted
+      if (painted) {
+        this.noteLivePaint()
+      }
+      return
+    }
+    if ((this.awaitingPaint || !this.sawLivePaint) && hasVisibleText(normalizedText)) {
+      this.noteLivePaint()
     }
   }
 
+  fenceReattach(): void {
+    if (!this.sawLivePaint) {
+      this.waitingForReattachPaint = true
+    }
+  }
+
+  requiresReattachPaint(): boolean {
+    return this.waitingForReattachPaint
+  }
+
+  private noteLivePaint(): void {
+    this.awaitingPaint = false
+    this.sawLivePaint = true
+    this.waitingForReattachPaint = false
+  }
+
   hasPainted(): boolean {
-    return !this.awaitingPaint
+    return !this.commandFinished && !this.awaitingPaint && !this.waitingForReattachPaint
   }
 }
 
 export type TerminalCommandPaintRecord = { commandPaint?: TerminalCommandPaint }
+
+export function fenceTerminalReattachPaint(record: TerminalCommandPaintRecord): void {
+  record.commandPaint ??= new TerminalCommandPaint()
+  record.commandPaint.fenceReattach()
+}
 
 /** `normalizedText` is the chunk as the tail buffer received it (pending escapes resolved). */
 export function observeTerminalCommandPaint(

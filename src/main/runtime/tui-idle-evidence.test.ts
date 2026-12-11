@@ -96,6 +96,31 @@ describe('evaluateTuiIdle muse lane', () => {
 describe('evaluateTuiIdle ranking', () => {
   const noMuse = { readQuietReadyBodyEvidence: () => false }
 
+  it('does not accept recovered visual readiness before the reattached pane paints', () => {
+    const restored = input({
+      awaitingReattachPaint: true,
+      record: record({ lastAgentStatus: 'idle', lastOscTitle: '✳ Claude Code' }),
+      readPositiveBodyEvidence: () => true
+    })
+    expect(isTuiIdleReadyVerdict(evaluateTuiIdle(restored))).toBe(false)
+    expect(evaluateTuiIdle({ ...restored, awaitingReattachPaint: false })).toEqual({
+      kind: 'ready-strong'
+    })
+  })
+
+  it('can still settle from a corroborated hook when the pane has not painted', () => {
+    expect(
+      evaluateTuiIdle(
+        input({
+          agent: 'codex',
+          awaitingReattachPaint: true,
+          readHookTurn: () => ({ state: 'done', blockedReason: null }),
+          readScreenInputVeto: () => false
+        })
+      )
+    ).toEqual({ kind: 'ready-strong' })
+  })
+
   it('ranks a blocking prompt in the tail above an explicit idle title', () => {
     const verdict = evaluateTuiIdle(
       input({
