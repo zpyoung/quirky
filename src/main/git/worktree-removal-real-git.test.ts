@@ -2,7 +2,7 @@
 // deregisters and refuses, or that deleting a checkout leaves Node's file pool free.
 import { execFile } from 'node:child_process'
 import { existsSync, statSync } from 'node:fs'
-import { link, mkdir, mkdtemp, readFile, realpath, stat, writeFile } from 'node:fs/promises'
+import { link, mkdir, mkdtemp, readFile, realpath, rename, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { performance } from 'node:perf_hooks'
@@ -78,32 +78,64 @@ describe('worktree removal against the real Git binary', () => {
     expect(existsSync(join(workspaceRoot, 'repo', WORKTREE_TRASH_DIR_NAME))).toBe(false)
   })
 
-  it('preserves a replacement that appears after Git really removed the checked checkout', async () => {
-    const checkout = await readWorktreeCheckoutIdentity(worktreePath)
+  it.skipIf(process.platform === 'win32')(
+    'preserves a replacement that appears after Git really removed the checked checkout',
+    async () => {
+      const checkout = await readWorktreeCheckoutIdentity(worktreePath)
+      const runGit = gitRunner.gitExecFileAsync
+      const withReplacement = vi
+        .spyOn(gitRunner, 'gitExecFileAsync')
+        .mockImplementation(async (args, options) => {
+          const result = await runGit(args, options)
+          if (args.at(-1) === worktreePath && args.includes('remove')) {
+            await mkdir(worktreePath)
+            await git(['init', '-q'], worktreePath)
+            await writeFile(join(worktreePath, 'kept.txt'), 'new repository\n')
+          }
+          return result
+        })
+      try {
+        await expect(
+          removeWorktree(repoPath, worktreePath, true, {
+            assertCheckoutCurrent: () => assertWorktreeCheckoutIdentity(worktreePath, checkout)
+          })
+        ).rejects.toThrow('left it in place')
+      } finally {
+        withReplacement.mockRestore()
+      }
+      expect(await isRegistered(worktreePath)).toBe(false)
+      expect(await readFile(join(worktreePath, 'kept.txt'), 'utf8')).toBe('new repository\n')
+      expect((await git(['rev-parse', '--show-toplevel'], worktreePath)).trim()).toBe(worktreePath)
+      expect(await git(['branch', '--list', 'feature'], repoPath)).not.toBe('')
+    }
+  )
+
+  it('does not let Git error recovery unregister an empty replacement directory', async () => {
+    const checkoutIdentity = await readWorktreeCheckoutIdentity(worktreePath)
     const runGit = gitRunner.gitExecFileAsync
     const withReplacement = vi
       .spyOn(gitRunner, 'gitExecFileAsync')
       .mockImplementation(async (args, options) => {
-        const result = await runGit(args, options)
         if (args.at(-1) === worktreePath && args.includes('remove')) {
+          await rename(worktreePath, join(scratchDir, 'original-checkout'))
           await mkdir(worktreePath)
-          await git(['init', '-q'], worktreePath)
-          await writeFile(join(worktreePath, 'kept.txt'), 'new repository\n')
         }
-        return result
+        return runGit(args, options)
       })
     try {
       await expect(
         removeWorktree(repoPath, worktreePath, true, {
-          assertCheckoutCurrent: () => assertWorktreeCheckoutIdentity(worktreePath, checkout)
+          checkoutIdentity,
+          assertCheckoutCurrent: () =>
+            assertWorktreeCheckoutIdentity(worktreePath, checkoutIdentity)
         })
       ).rejects.toThrow('left it in place')
     } finally {
       withReplacement.mockRestore()
     }
-    expect(await isRegistered(worktreePath)).toBe(false)
-    expect(await readFile(join(worktreePath, 'kept.txt'), 'utf8')).toBe('new repository\n')
-    expect((await git(['rev-parse', '--show-toplevel'], worktreePath)).trim()).toBe(worktreePath)
+    expect((await stat(worktreePath)).isDirectory()).toBe(true)
+    expect(await readFile(join(scratchDir, 'original-checkout', 'seed.txt'), 'utf8')).toBe('seed\n')
+    expect(await isRegistered(worktreePath)).toBe(true)
     expect(await git(['branch', '--list', 'feature'], repoPath)).not.toBe('')
   })
 

@@ -227,7 +227,8 @@ async function finishInterruptedLocalWorktreeRemoval(
     // this worktree, keeping every file the checks below still need to judge.
     await removePrunableWorktreeRegistration(repo.path, deletable.path, {
       ...localOptions,
-      force: record.force
+      force: record.force,
+      checkoutIdentity: record.checkoutIdentity
     })
     deletable = undefined
   }

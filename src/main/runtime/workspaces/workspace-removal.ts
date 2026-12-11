@@ -95,10 +95,23 @@ export abstract class QuirkyRuntimeWithRemoveManagedWorktree extends QuirkyRunti
     const store = this.store
     const cleanupHostId = parseExecutionHostId(hostId)?.id
     const removalTarget = await this.resolveWorktreeRemovalTarget(worktreeSelector, cleanupHostId)
+    const approvedCheckout = options.mobileRemovalReview?.approvedCheckout
     // The repo row names the host; a caller may omit hostId for a worktree on another host.
     const fenceOwner = resolveWorktreeRemovalRepoOwner(store, removalTarget.repoId, cleanupHostId)
     const fenceHostId =
       fenceOwner.kind === 'resolved' ? getRepoExecutionHostId(fenceOwner.repo) : cleanupHostId
+    if (approvedCheckout) {
+      if (
+        fenceOwner.kind !== 'resolved' ||
+        isFolderRepo(fenceOwner.repo) ||
+        fenceHostId !== LOCAL_EXECUTION_HOST_ID ||
+        fenceOwner.repo.path !== approvedCheckout.repoPath ||
+        fenceOwner.repo.addedAt !== approvedCheckout.repoAddedAt
+      ) {
+        throw new WorktreeCheckoutChangedError(removalTarget.path)
+      }
+      await assertWorktreeCheckoutIdentity(removalTarget.path, approvedCheckout.identity)
+    }
     if (isWslMoveSourceHost(fenceHostId)) {
       assertWslMoveWorkspaceWritable(store, removalTarget.id)
     }
@@ -153,13 +166,6 @@ export abstract class QuirkyRuntimeWithRemoveManagedWorktree extends QuirkyRunti
         }
         const repo = repoOwner.kind === 'resolved' ? repoOwner.repo : undefined
         const removalHostId = repo ? (cleanupHostId ?? getRepoExecutionHostId(repo)) : cleanupHostId
-        const approvedCheckout = options.mobileRemovalReview?.approvedCheckout
-        if (approvedCheckout) {
-          if (!repo || isFolderRepo(repo) || removalHostId !== LOCAL_EXECUTION_HOST_ID) {
-            throw new WorktreeCheckoutChangedError(removalTarget.path)
-          }
-          await assertWorktreeCheckoutIdentity(removalTarget.path, approvedCheckout)
-        }
         const expectedRegistrationHead = options.prunableRegistrationHead
         if (
           expectedRegistrationHead &&
@@ -211,6 +217,9 @@ export abstract class QuirkyRuntimeWithRemoveManagedWorktree extends QuirkyRunti
           resolveWorktreeRemovalHome(route),
           localWorktreeGitOptions
         )
+        if (approvedCheckout && !registeredWorktree) {
+          throw new WorktreeCheckoutChangedError(removalTarget.path)
+        }
         if (
           expectedRegistrationHead &&
           (!registeredWorktree ||

@@ -9,6 +9,7 @@ import {
 } from '../../shared/git-worktree-admin'
 import { SUBMODULE_REMOVAL_REFUSAL } from '../../shared/worktree/removal'
 import { isWorktreePathMissing } from '../worktree-removal-safety'
+import { directoryIdentity, WorktreeCheckoutChangedError } from '../worktree-checkout-identity'
 import { listWorktreesStrict } from './worktree-listing'
 import { areWorktreePathsEqual } from './worktree-path-comparison'
 import type { GitWorktreeExecOptions } from './worktree-operation-options'
@@ -78,6 +79,7 @@ export async function stageAndDisposeLinkedWorktreeAdminDir(args: {
   repoPath: string
   worktreePath: string
   adminDir: string
+  expectedAdminIdentity?: string
   options: GitWorktreeExecOptions
   force: boolean
   verifyBeforeStage: () => Promise<void>
@@ -94,6 +96,15 @@ export async function stageAndDisposeLinkedWorktreeAdminDir(args: {
   }
   await assertWorktreeAdminUnlocked(adminDir, options.signal)
   await assertWorktreeAdminHasNoSubmodules(adminDir, force, options.signal)
+  const assertAdminIdentity = async (path: string): Promise<void> => {
+    if (
+      args.expectedAdminIdentity &&
+      (await directoryIdentity(path)) !== args.expectedAdminIdentity
+    ) {
+      throw new WorktreeCheckoutChangedError(worktreePath)
+    }
+  }
+  await assertAdminIdentity(adminDir)
   throwIfSignalAborted(options.signal)
 
   const worktreesAdminParent = dirname(adminDir)
@@ -118,6 +129,7 @@ export async function stageAndDisposeLinkedWorktreeAdminDir(args: {
     }
     await assertWorktreeAdminUnlocked(stagedDir, options.signal)
     await assertWorktreeAdminHasNoSubmodules(stagedDir, force, options.signal)
+    await assertAdminIdentity(stagedDir)
   } catch (error) {
     // a concurrent checkout, repair, lock or submodule appeared: put the admin entry back untouched
     await rename(stagedDir, adminDir).catch(() => {})

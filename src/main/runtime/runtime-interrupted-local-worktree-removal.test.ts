@@ -345,6 +345,28 @@ describe('finishing an interrupted worktree removal after a restart', () => {
     }
   )
 
+  it('does not unregister a new Git admin directory when the original marker is gone', async () => {
+    const gitdir = (await git(['rev-parse', '--absolute-git-dir'], worktreePath)).trim()
+    const saved = join(scratchDir, 'old-gitdir')
+    await rename(gitdir, saved)
+    await cp(saved, gitdir, { recursive: true })
+    await rename(join(worktreePath, '.git'), join(scratchDir, 'old-marker'))
+    await writeFile(join(gitdir, 'replacement.txt'), 'keep replacement Git metadata\n')
+
+    const { outcome, purged } = await finishAfterRestart({ force: true })
+
+    expect(outcome).toMatchObject({
+      status: 'failed',
+      error: expect.stringContaining('left it in place')
+    })
+    expect(await readFile(join(gitdir, 'replacement.txt'), 'utf8')).toBe(
+      'keep replacement Git metadata\n'
+    )
+    expect(await readFile(join(worktreePath, 'seed.txt'), 'utf8')).toBe('seed\n')
+    expect(await isRegistered(worktreePath)).toBe(true)
+    expect(purged).toEqual([])
+  })
+
   it.each([
     { addedAt: 1 },
     { kind: 'folder' as const },

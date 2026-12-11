@@ -6,7 +6,6 @@ import {
 } from '../../runtime-mobile-worktree-removal'
 import { InvalidArgumentError, type RpcContext } from '../core'
 import { PublicRpcError } from '../public-rpc-error'
-import type { WorktreeCheckoutIdentity } from '../../../worktree-checkout-identity'
 
 const CONFIRMATION_TTL_MS = 5 * 60_000
 const MAX_REVIEW_BYTES = 16 * 1024
@@ -15,7 +14,7 @@ type PendingRemoval = {
   token: string
   scope: string
   fingerprint: string
-  checkoutIdentity: WorktreeCheckoutIdentity
+  checkout: NonNullable<MobileWorktreeRemovalReview['approvedCheckout']>
   archiveHookRan: boolean
   expiresAt: number
 }
@@ -59,7 +58,7 @@ export function mobileWorktreeRemovalConfirmation(
     offers.delete(device)
     review = {
       approvedFingerprint: offer.fingerprint,
-      approvedCheckout: offer.checkoutIdentity,
+      approvedCheckout: offer.checkout,
       archiveHookRan: offer.archiveHookRan
     }
   } else if (device) {
@@ -72,11 +71,11 @@ export function mobileWorktreeRemovalConfirmation(
         throw error
       }
       const fullList = Buffer.byteLength(error.dirtyStatus) <= MAX_REVIEW_BYTES
-      const checkoutIdentity = error.checkoutIdentity
+      const checkout = error.checkout
       const confirmationToken =
-        device && fullList && checkoutIdentity?.gitdir ? randomUUID() : undefined
+        device && fullList && checkout?.identity.gitdir ? randomUUID() : undefined
       if (device) {
-        if (confirmationToken && checkoutIdentity) {
+        if (confirmationToken && checkout) {
           const now = Date.now()
           for (const [key, offer] of offers) {
             if (offer.expiresAt <= now) {
@@ -87,7 +86,7 @@ export function mobileWorktreeRemovalConfirmation(
             token: confirmationToken,
             scope,
             fingerprint: error.fingerprint,
-            checkoutIdentity,
+            checkout,
             archiveHookRan: error.archiveHookRan,
             expiresAt: now + CONFIRMATION_TTL_MS
           })

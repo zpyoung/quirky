@@ -329,6 +329,33 @@ describe.skipIf(process.platform !== 'darwin')('a worktree delete Git fails part
     expect(await readWorktreeRemovalRecords(recordsDir)).toEqual([])
   })
 
+  it('a persisted failed retry cannot remove a new repository in its staging directory', async () => {
+    await failInSession()
+    expect(String(await deleteRow([]))).toContain('Could not delete the folder left at')
+    const [record] = await readWorktreeRemovalRecords(recordsDir)
+    expect(record?.stagingId).toBeDefined()
+    const staged = join(worktreePath, '..', `.quirky-removal-${record?.stagingId}`, 'checkout')
+    await setImmutable(false, staged)
+    if (existsSync(join(staged, '.git'))) {
+      await rename(join(staged, '.git'), join(scratchDir, 'leftover-marker'))
+    }
+    await git(['init', '-q'], staged)
+    await writeFile(join(staged, 'replacement.txt'), 'keep the newly initialized repository\n')
+    _resetPendingWorktreeRemovalsForTests()
+    vi.mocked(removeHostTree).mockClear()
+    await loadWorktreeRemovalRecords(recordsDir)
+    const purged: string[] = []
+
+    expect(String(await deleteRow(purged))).toContain('Its files were kept at')
+
+    expect(await readFile(join(staged, 'replacement.txt'), 'utf8')).toBe(
+      'keep the newly initialized repository\n'
+    )
+    expect((await git(['rev-parse', '--show-toplevel'], staged)).trim()).toBe(staged)
+    expect(removeHostTree).not.toHaveBeenCalled()
+    expect(purged).toEqual([])
+  })
+
   it('Delete removes the leftover of a startup finish Git failed on, as for one in session', async () => {
     await failStartupFinish()
     await setImmutable(false)

@@ -60,7 +60,11 @@ export function getRuntimeWorktreeRemovalOptionsKey(
   const archiveKey = options.allowFailedArchiveHook ? 'allow-failed-archive' : 'require-archive'
   const hooksKey = options.runHooks ? 'run-hooks' : 'skip-hooks'
   const mobileReview = options.mobileRemovalReview
-    ? `${options.mobileRemovalReview.approvedFingerprint ?? 'review-required'}:${options.mobileRemovalReview.archiveHookRan === true}`
+    ? JSON.stringify([
+        options.mobileRemovalReview.approvedFingerprint,
+        options.mobileRemovalReview.approvedCheckout,
+        options.mobileRemovalReview.archiveHookRan === true
+      ])
     : 'not-mobile'
   return `${options.force ? 'force' : 'normal'}:${hooksKey}:${ptyKey}:${archiveKey}:${options.requireArchiveApproval ? 'reviewed' : 'legacy-review'}:${options.approvedArchiveHash ?? 'legacy'}:${options.approvedFolderArchiveHash ?? ''}:${mobileReview}:${options.prunableRegistrationHead ?? ''}`
 }

@@ -7,6 +7,7 @@ import type { RemoveWorktreeResult } from '../../shared/worktree/create-types'
 import type { GitAdmissionTier } from '../../shared/rpc-contract/git-admission-tier-params'
 import type { GitWorktreeInfo } from '../../shared/worktree/types'
 import type { WorktreeCheckoutProgressListener } from './worktree-checkout-progress'
+import type { WorktreeCheckoutIdentity } from '../worktree-checkout-identity'
 
 export type AddWorktreeResult = {
   localBaseRefRefresh?: LocalBaseRefRefreshResult
@@ -51,6 +52,7 @@ export type RemoveWorktreeOptions = GitWorktreeExecOptions & {
   /** Stops only `git worktree remove`; a killed branch cleanup could strand a ref lock. */
   checkoutDeleteSignal?: AbortSignal
   assertCheckoutCurrent?: () => Promise<void>
+  checkoutIdentity?: WorktreeCheckoutIdentity
 }
 
 // Why: bound `git worktree add` so a OneDrive cloud-placeholder stall fails fast (STA-1292); ample for an ordinary large checkout, but not one behind a slow content filter (#12696).

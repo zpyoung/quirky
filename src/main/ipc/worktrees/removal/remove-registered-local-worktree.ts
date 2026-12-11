@@ -58,6 +58,7 @@ import {
   WorktreeCheckoutChangedError,
   type WorktreeCheckoutIdentity
 } from '../../../worktree-checkout-identity'
+import { assertWorkspaceNotHeldForRemoval } from '../../../workspace-cleanup-holds'
 
 export async function removeRegisteredLocalWorktree(
   context: WorktreeIpcContext,
@@ -186,6 +187,7 @@ export async function removeRegisteredLocalWorktree(
     if (background) {
       await assertWorktreeCheckoutIdentity(canonicalWorktreePath, checkoutIdentity)
     }
+    assertWorkspaceNotHeldForRemoval(args.worktreeId)
 
     // Why: preflight only ignored these paths, not mutated them; keep watcher installs fenced through Git removal.
     if (linkedPaths.length > 0) {
@@ -302,8 +304,11 @@ async function finishLocalWorktreeRemoval({
         ...(hasLocalWorktreeGitOptions ? localWorktreeGitOptions : {}),
         ...(removesInBackground(canonicalWorktreePath, localWorktreeGitOptions)
           ? {
-              assertCheckoutCurrent: () =>
-                assertWorktreeCheckoutIdentity(canonicalWorktreePath, checkoutIdentity)
+              checkoutIdentity,
+              assertCheckoutCurrent: async () => {
+                await assertWorktreeCheckoutIdentity(canonicalWorktreePath, checkoutIdentity)
+                assertWorkspaceNotHeldForRemoval(args.worktreeId)
+              }
             }
           : {}),
         checkoutDeleteSignal

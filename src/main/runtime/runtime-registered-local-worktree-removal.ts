@@ -102,7 +102,10 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
     ? await readWorktreeCheckoutIdentity(canonicalPath)
     : undefined
   if (args.mobileRemovalReview?.approvedCheckout) {
-    await assertWorktreeCheckoutIdentity(canonicalPath, args.mobileRemovalReview.approvedCheckout)
+    await assertWorktreeCheckoutIdentity(
+      canonicalPath,
+      args.mobileRemovalReview.approvedCheckout.identity
+    )
   }
   const reviewed = args.requireArchiveApproval
     ? archiveCommandReview(getEffectiveHooks(repo)?.scripts.archive)
@@ -129,7 +132,9 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
     target: args.target,
     localOptions: args.hasLocalOptions ? localOptions : undefined,
     markerMissing,
-    checkoutIdentity,
+    checkout: checkoutIdentity
+      ? { identity: checkoutIdentity, repoPath: repo.path, repoAddedAt: repo.addedAt }
+      : undefined,
     linkedPaths,
     force: args.force,
     mobileReview: args.mobileRemovalReview
@@ -225,6 +230,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
     if (force && args.mobileRemovalReview) {
       force = await preflightRegisteredWorktreeRemoval(preflight, refreshed, archiveHookRan)
     }
+    assertWorkspaceNotHeldForRemoval(args.target.id)
     if (linkedPaths.length > 0) {
       await removeWorktreeLinkedPaths(canonicalPath, linkedPaths)
     }
@@ -307,6 +313,7 @@ export async function finishRuntimeLocalWorktreeRemoval(
           ...localOptions,
           ...(removesInBackground(canonicalPath, localOptions)
             ? {
+                checkoutIdentity: args.checkoutIdentity,
                 assertCheckoutCurrent: async () => {
                   await assertWorktreeCheckoutIdentity(canonicalPath, args.checkoutIdentity)
                   assertWorkspaceNotHeldForRemoval(args.target.id)

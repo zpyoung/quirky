@@ -217,7 +217,7 @@ describe('QuirkyRuntimeService', () => {
   it('requires a fresh, single-use confirmation of the phone’s dirty files before invoking the archive or deleting', async () => {
     const scratch = await realpath(await mkdtemp(join(tmpdir(), 'quirky-phone-removal-')))
     onTestFinished(() => rm(scratch, { recursive: true, force: true }))
-    const scratchRepo = { ...store.getRepos()[0], path: join(scratch, 'repo') }
+    let scratchRepo = { ...store.getRepos()[0], path: join(scratch, 'repo') }
     const path = join(scratch, 'worktree')
     const gitdir = join(scratchRepo.path, '.git', 'worktrees', 'worktree')
     await mkdir(gitdir, { recursive: true })
@@ -293,6 +293,15 @@ describe('QuirkyRuntimeService', () => {
     expect(runResolvedHook).not.toHaveBeenCalled()
     expect(removeWorktree).not.toHaveBeenCalled()
     expect(await lstat(join(path, 'replacement.txt'))).toMatchObject({ size: 12 })
+    const ownerOffer = tokenFrom(await remove({ force: true }), dirty)
+    scratchRepo = { ...scratchRepo, addedAt: scratchRepo.addedAt + 1 }
+    await expect(
+      remove({ force: true, dirtyConfirmationToken: ownerOffer })
+    ).resolves.toMatchObject({
+      ok: false
+    })
+    expect(runResolvedHook).not.toHaveBeenCalled()
+    expect(removeWorktree).not.toHaveBeenCalled()
     const replacementOffer = tokenFrom(await remove({ force: true }), dirty)
 
     vi.mocked(runResolvedHook).mockImplementationOnce(async () => {

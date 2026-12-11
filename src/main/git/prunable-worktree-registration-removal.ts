@@ -8,6 +8,12 @@ import {
 } from '../../shared/worktree/removal'
 import { differentCheckoutAtPathError } from '../worktree-removal-leftover'
 import {
+  directoryIdentity,
+  WorktreeCheckoutChangedError,
+  type WorktreeCheckoutIdentity
+} from '../worktree-checkout-identity'
+import { isWorktreePathMissing } from '../worktree-removal-safety'
+import {
   assertWorktreeAdminHasNoSubmodules,
   assertWorktreeAdminUnlocked,
   stageAndDisposeLinkedWorktreeAdminDir,
@@ -82,7 +88,11 @@ async function tryRemoveEmptyDirectory(
 export async function removePrunableWorktreeRegistration(
   repoPath: string,
   worktreePath: string,
-  options: GitWorktreeExecOptions & { force?: boolean; requireDirectoryRemoved?: boolean } = {}
+  options: GitWorktreeExecOptions & {
+    force?: boolean
+    requireDirectoryRemoved?: boolean
+    checkoutIdentity?: WorktreeCheckoutIdentity
+  } = {}
 ): Promise<PrunableWorktreeRemovalOutcome> {
   if (isGitFileWorktreePath(worktreePath)) {
     return 'has-marker'
@@ -97,6 +107,16 @@ export async function removePrunableWorktreeRegistration(
   if (!(await isMarkerAbsent(worktreePath))) {
     return 'has-marker'
   }
+  const expected = options.checkoutIdentity
+  const adminIdentity = expected && (await directoryIdentity(adminDir))
+  if (
+    expected &&
+    (!adminIdentity ||
+      (expected.marker !== null && adminIdentity !== expected.gitdir) ||
+      (await directoryIdentity(worktreePath)) !== expected.directory)
+  ) {
+    throw new WorktreeCheckoutChangedError(worktreePath)
+  }
   const directoryState = await tryRemoveEmptyDirectory(worktreePath, options.signal)
   if (
     options.requireDirectoryRemoved &&
@@ -109,11 +129,20 @@ export async function removePrunableWorktreeRegistration(
     if (!(await isMarkerAbsent(worktreePath))) {
       throw new Error(`Worktree path appeared during deletion: ${worktreePath}. Retry deletion.`)
     }
+    if (
+      expected &&
+      !(directoryState === 'remains'
+        ? (await directoryIdentity(worktreePath)) === expected.directory
+        : await isWorktreePathMissing(worktreePath))
+    ) {
+      throw new WorktreeCheckoutChangedError(worktreePath)
+    }
   }
   await stageAndDisposeLinkedWorktreeAdminDir({
     repoPath,
     worktreePath,
     adminDir,
+    expectedAdminIdentity: adminIdentity,
     options,
     force: options.force === true,
     verifyBeforeStage: assertMarkerStillAbsent,
@@ -148,7 +177,7 @@ function shouldRethrowFallbackError(error: unknown, signal?: AbortSignal): boole
 export async function tryRecoverMissingGitLinkRemovalError(args: {
   repoPath: string
   targetPath: string
-  options: GitWorktreeExecOptions & { force?: boolean }
+  options: GitWorktreeExecOptions & { force?: boolean; checkoutIdentity?: WorktreeCheckoutIdentity }
 }): Promise<boolean> {
   const { repoPath, targetPath, options } = args
   if (options.signal?.aborted || isGitFileWorktreePath(targetPath)) {
@@ -165,7 +194,10 @@ export async function tryRecoverMissingGitLinkRemovalError(args: {
       }
     }
   } catch (fallbackError) {
-    if (shouldRethrowFallbackError(fallbackError, options.signal)) {
+    if (
+      fallbackError instanceof WorktreeCheckoutChangedError ||
+      shouldRethrowFallbackError(fallbackError, options.signal)
+    ) {
       throw fallbackError
     }
     console.warn(
