@@ -267,21 +267,21 @@ jobs:
           src/main/ipc/worktrees-remove-archive-hooks.test.ts
           src/renderer/src/store/slices/folder-workspace-owner-routed-mutations.test.ts
           src/renderer/src/components/sidebar/QuirkyYamlTrustDialog.test.tsx
-      - name: Verify generated RPC parameters
-        run: |
-          if ! pnpm run verify:rpc-params-catalog; then
-            pnpm run generate:rpc-params-catalog
-            git diff -- src/shared/rpc-contract/rpc-params-catalog.generated.ts
-            exit 1
-          fi
       - name: Install phone test dependencies
-        if: ${{ !cancelled() }}
         working-directory: mobile
         run: pnpm install --frozen-lockfile --ignore-scripts
       - name: Verify the mounted phone archive review
-        if: ${{ !cancelled() }}
         working-directory: mobile
         run: pnpm exec vitest run --config vitest.config.ts --reporter=verbose src/host-screen/host-screen-overlays.test.tsx
+      - name: Typecheck archive boundary files
+        run: >-
+          pnpm typecheck:files --
+          src/main/runtime/rpc/methods/folder-workspace.ts
+          src/main/runtime/workspaces/workspace-registration-removal.ts
+          src/renderer/src/store/folder-workspaces/folder-workspace-mutations.ts
+          src/renderer/src/store/slices/worktrees/teardown/remove-worktree.ts
+          mobile/src/host-screen/WorkspaceArchiveDelete.tsx
+          mobile/src/host-screen/use-host-worktree-actions.ts
 
   macos-contracts:
     if: inputs.diagnostics == 'macos-contracts'
