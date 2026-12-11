@@ -114,6 +114,9 @@ export type MobileNativeChatController = {
   collapseNativeChatPrompt?: () => void
   /** The collapsed terminal occurrence, shown as a strip above the composer. */
   nativeChatCollapsedPrompt: { title: string; expand: () => void } | null
+  /** Brings the open prompt with this id above the composer, for a task waiting on it. Absent
+   *  where the lane holds no such prompts. */
+  openNativeChatPrompt?: (promptId: string) => void
   handleNativeChatCancelPrompt?: (prompt?: {
     itemId: string
     expectedRevision: number

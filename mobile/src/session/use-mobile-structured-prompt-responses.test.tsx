@@ -79,6 +79,7 @@ function Probe(props: {
   mutate: StructuredAgentSessionMutate
   questionAnswersSupported?: boolean | null
   onSendError?: (message: string) => void
+  focusedPromptId?: string | null
 }) {
   const stateRef = useRef(props.state)
   stateRef.current = props.state
@@ -87,7 +88,8 @@ function Probe(props: {
     sessionKey: props.sessionKey,
     mutate: props.mutate,
     questionAnswersSupported: props.questionAnswersSupported ?? null,
-    onSendError: props.onSendError ?? vi.fn()
+    onSendError: props.onSendError ?? vi.fn(),
+    focusedPromptId: props.focusedPromptId ?? null
   })
   return null
 }
@@ -472,6 +474,55 @@ describe('useMobileStructuredPromptResponses', () => {
         expectedRevision: 3,
         answers: [{ questionId: 'q1', optionIds: ['yes'] }]
       })
+    })
+  })
+
+  describe('a prompt the person chose from the task strip', () => {
+    function approval(itemId: string): AgentJournalRenderItem {
+      return {
+        itemId,
+        revision: 1,
+        sequence: 1,
+        observedAt: 1,
+        body: {
+          kind: 'approval',
+          title: 'Run a command',
+          detail: null,
+          options: [{ id: 'allow', label: 'Allow' }],
+          resolution: {
+            state: 'pending',
+            selectedOptionId: null,
+            resolvedBy: null,
+            resolvedAt: null
+          }
+        }
+      }
+    }
+
+    it('answers that approval, not the first one waiting', async () => {
+      const sent: Record<string, unknown>[] = []
+      const mutate: StructuredAgentSessionMutate = async (_method, _fingerprint, fields) => {
+        sent.push(fields)
+        return { status: 'rejected' }
+      }
+      act(() => {
+        renderer = create(
+          createElement(Probe, {
+            sessionKey: 'session-a',
+            state: {
+              ...EMPTY_STRUCTURED_AGENT_SESSION,
+              status: 'ready',
+              items: [approval('task-1-ask'), approval('task-3-ask')]
+            },
+            mutate,
+            focusedPromptId: 'task-3-ask'
+          })
+        )
+      })
+      await act(async () => {
+        await hook().respondPermission('Allow')
+      })
+      expect(sent).toEqual([{ itemId: 'task-3-ask', expectedRevision: 1, optionId: 'allow' }])
     })
   })
 })

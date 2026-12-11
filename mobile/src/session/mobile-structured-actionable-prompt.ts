@@ -14,24 +14,40 @@ type PromptState = Pick<
 >
 
 /** The approval a person can answer: pending, and named by the host as waiting when it names them
- *  (`isActionableStructuredAgentSessionPrompt`): one an agent that ended raised is not. */
-export function actionableStructuredApproval(state: PromptState): StructuredApprovalItem | null {
-  return (
-    selectAgentSessionCurrentRequests(state).find(
+ *  (`isActionableStructuredAgentSessionPrompt`): one an agent that ended raised is not. The one
+ *  named `preferredId` when it is answerable, else the first. */
+export function actionableStructuredApproval(
+  state: PromptState,
+  preferredId: string | null = null
+): StructuredApprovalItem | null {
+  return preferred(
+    selectAgentSessionCurrentRequests(state).filter(
       (item): item is StructuredApprovalItem =>
         pendingStructuredApproval(item) &&
         isActionableStructuredAgentSessionPrompt(item.itemId, state.actionablePromptIds)
-    ) ?? null
+    ),
+    preferredId
   )
 }
 
-/** The question a person can answer, by the same rule. */
-export function actionableStructuredQuestion(state: PromptState): StructuredQuestionItem | null {
-  return (
-    selectAgentSessionCurrentRequests(state).find(
+/** The question a person can answer, by the same rules. */
+export function actionableStructuredQuestion(
+  state: PromptState,
+  preferredId: string | null = null
+): StructuredQuestionItem | null {
+  return preferred(
+    selectAgentSessionCurrentRequests(state).filter(
       (item): item is StructuredQuestionItem =>
         pendingStructuredQuestion(item) &&
         isActionableStructuredAgentSessionPrompt(item.itemId, state.actionablePromptIds)
-    ) ?? null
+    ),
+    preferredId
   )
+}
+
+function preferred<T extends { itemId: string }>(
+  prompts: readonly T[],
+  preferredId: string | null
+): T | null {
+  return prompts.find((prompt) => prompt.itemId === preferredId) ?? prompts[0] ?? null
 }

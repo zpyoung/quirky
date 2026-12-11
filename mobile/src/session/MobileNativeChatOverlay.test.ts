@@ -61,6 +61,9 @@ type Tick = {
   draft?: string
   send?: (text: string) => Promise<boolean>
   hostCommands?: { usage: (() => void) | null; mcp: (() => void) | null }
+  /** The structured lane's child work, which mounts the task strip. */
+  backgroundTasks?: boolean
+  openPrompt?: (promptId: string) => void
 }
 
 function overlayElement(tick: Tick): ReturnType<typeof createElement> {
@@ -96,7 +99,17 @@ function overlayElement(tick: Tick): ReturnType<typeof createElement> {
       pause: null,
       resume: vi.fn(),
       sessionKey: 'session-a'
-    }
+    },
+    ...(tick.backgroundTasks
+      ? {
+          nativeChatBackgroundTasks: {
+            sessionKey: 'session-a',
+            view: { tasks: [], settledTasks: [] }
+          },
+          nativeChatTaskPrompts: []
+        }
+      : {}),
+    ...(tick.openPrompt ? { openNativeChatPrompt: tick.openPrompt } : {})
   } as unknown as MobileNativeChatController
   return createElement(MobileNativeChatOverlay, {
     controller,
@@ -461,4 +474,16 @@ it.each([true, false])('can undo a rewind when fork support is %s', async (suppo
   } finally {
     act(() => rendered?.unmount())
   }
+})
+
+it("opens the prompt a selected task waits on by that prompt's id", async () => {
+  const openPrompt = vi.fn()
+  let renderer: ReactTestRenderer | null = null
+  await act(async () => {
+    renderer = create(overlayElement({ backgroundTasks: true, openPrompt }))
+  })
+  const strip = renderer!.root.find((node) => node.type === 'BackgroundTasks')
+  act(() => strip.props.onOpenPrompt('prompt-2'))
+  expect(openPrompt).toHaveBeenCalledWith('prompt-2')
+  act(() => renderer?.unmount())
 })

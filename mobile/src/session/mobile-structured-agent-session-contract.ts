@@ -51,6 +51,8 @@ export type StructuredMobileSession = ReturnType<typeof useMobileStructuredAgent
     actionablePromptIds: readonly string[] | undefined
     /** Open prompts a subagent asked, by that subagent, in queue order. */
     taskPrompts: readonly NativeChatTaskPrompt[]
+    /** Shows this open prompt above the composer, and answers it, ahead of any other waiting. */
+    focusPrompt: (promptId: string) => void
     permission: MobileChatPermission | null
     question: MobileChatQuestion | null
     respondPermission: (optionId: string) => Promise<boolean>
