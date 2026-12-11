@@ -191,6 +191,8 @@ describe('a worker starting helpers on the Run it works for', () => {
     const { runId, taskId } = await coordinatorRunAndTask()
     await call('orchestration.dispatch', { task: taskId, to: WORKER }, { sessionId: COORDINATOR })
     const ownerTask = db.createTask({ runId, spec: 'Work owned by the coordinator' })
+    const tasks = db.listTasks().map((task) => task.id)
+    const creator = db.getDispatchContext(taskId)
     const create = vi.spyOn(runtime, 'createManagedWorktree')
     const dial = vi.spyOn(runtime, 'callOrchestrationWorkerServer')
     const target = {
@@ -213,8 +215,13 @@ describe('a worker starting helpers on the Run it works for', () => {
         { ...target, spec: 'Run setup', on: 'paired' },
         PEER_CHAT
       )
-    ).toMatchObject({ code: 'invalid_argument', data: { effectsApplied: false } })
+    ).toMatchObject({
+      code: 'invalid_argument',
+      message: expect.stringContaining('omit --on and --terminal')
+    })
     expect(db.getDispatchContext(ownerTask.id)).toBeUndefined()
+    expect(db.getDispatchContext(taskId)).toEqual(creator)
+    expect(db.listTasks().map((task) => task.id)).toEqual(tasks)
     expect(create).not.toHaveBeenCalled()
     expect(dial).not.toHaveBeenCalled()
   })
