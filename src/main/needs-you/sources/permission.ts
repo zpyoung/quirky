@@ -94,8 +94,7 @@ export function permissionWaitOfRow(row: AgentStatusIpcPayload): Wait | null {
       hookless: false
     }
   }
-  // claude only reports waiting for a dialog; an MCP elicitation names no tool
-  if (row.agentType === 'claude') {
+  if (row.claudeElicitationPending) {
     return {
       startedAt: row.stateStartedAt,
       agentLabel,

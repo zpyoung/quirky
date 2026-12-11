@@ -54,6 +54,21 @@ async function replayToRow(events: readonly HookEvent[]): Promise<{
 }
 
 describe('Claude permission wait that Claude denies itself', () => {
+  it('publishes explicit MCP elicitation evidence only while the dialog is open', async () => {
+    const dialog = { mcp_server_name: 'server', elicitation_id: 'elicitation-1' }
+    const opened = { hook_event_name: 'Elicitation', mode: 'form', ...dialog }
+    const closed = { hook_event_name: 'ElicitationResult', ...dialog }
+    const prompt = { hook_event_name: 'UserPromptSubmit', prompt: 'Read the report' }
+
+    expect((await replayToRow([prompt, opened])).row).toMatchObject({
+      state: 'waiting',
+      claudeElicitationPending: true
+    })
+    const { row } = await replayToRow([prompt, opened, closed])
+    expect(row?.state).toBe('working')
+    expect(row?.claudeElicitationPending).toBeUndefined()
+  })
+
   it("ends the lead's wait when its tool batch ends", async () => {
     expect(await replay(capture.leadDenied)).toEqual([
       'SessionStart:done',

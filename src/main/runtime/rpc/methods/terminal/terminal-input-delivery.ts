@@ -1,6 +1,12 @@
 import { InvalidArgumentError } from '../../core'
 import { isTerminalQueryReply } from '../../../../../shared/terminal-query-reply'
 import type { RuntimeTerminalSend } from '../../../../../shared/runtime-terminal-send-contract'
+import {
+  CODEX_ASYNC_QUESTION_TOOL,
+  isCodexSkipQuestionInput
+} from '../../../../../shared/codex-async-question-input'
+import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status-ipc-payload'
+import { agentHookServer } from '../../../../agent-hooks/server'
 import type { DriverState, QuirkyRuntimeService } from '../../../quirky-runtime'
 import {
   TERMINAL_INPUT_MAX_BYTES,
@@ -113,6 +119,10 @@ export async function sendTerminalStreamInput(
   const action = { text: args.text, enter: false, interrupt: false }
   const clientId = args.isMobile ? args.client?.id : undefined
   const floorClaim: MobileInputFloorClaimHolder = { current: null }
+  const paneKey = isCodexSkipQuestionInput(args.text)
+    ? runtime.getTerminalPaneKey(args.terminal)
+    : null
+  const question = paneKey ? codexQuestionForPane(paneKey) : undefined
   const settlement = args.requireWriteSettlement ? { requireWriteSettlement: true as const } : {}
   try {
     const result = await runtime.sendTerminal(args.terminal, action, {
@@ -135,10 +145,56 @@ export async function sendTerminalStreamInput(
     if (outcome === 'rejected') {
       floorClaim.current?.rollback()
     }
+    if (outcome === 'delivered' && question) {
+      confirmAcceptedCodexSkip(runtime, args.terminal, question)
+    }
     return outcome
   } catch (error) {
     floorClaim.current?.rollback()
     return isTerminalStreamInputRejection(error) ? 'rejected' : 'failed'
+  }
+}
+
+function codexQuestionForPane(paneKey: string): AgentStatusIpcPayload | undefined {
+  return agentHookServer
+    .getStatusSnapshotForPane(paneKey)
+    .find(
+      (row) =>
+        row.connectionId === null &&
+        row.agentType === 'codex' &&
+        row.state === 'waiting' &&
+        row.toolName === CODEX_ASYNC_QUESTION_TOOL &&
+        !row.providerSessionOnly &&
+        !row.restoredUnconfirmed
+    )
+}
+
+/** The SSH execution host observes the actual accepted keystroke; mirrors cannot mutate its queue. */
+function confirmAcceptedCodexSkip(
+  runtime: QuirkyRuntimeService,
+  terminal: string,
+  question: AgentStatusIpcPayload
+): void {
+  try {
+    const { paneKey, receivedAt, stateStartedAt, prompt } = question
+    if (runtime.getTerminalPaneKey(terminal) !== paneKey) {
+      return
+    }
+    const current = codexQuestionForPane(paneKey)
+    if (current?.receivedAt !== receivedAt || current.stateStartedAt !== stateStartedAt) {
+      return
+    }
+    agentHookServer.inferQuestionAnswered({
+      paneKey,
+      baselineUpdatedAt: receivedAt,
+      baselineStateStartedAt: stateStartedAt,
+      baselinePrompt: prompt,
+      baselineAgentType: 'codex',
+      codexSkip: true
+    })
+  } catch (error) {
+    // The provider already accepted the bytes; an advisory update cannot make them replay.
+    console.warn('[terminal] could not record an accepted Codex question skip', error)
   }
 }
 

@@ -4,6 +4,7 @@ import {
   type AgentMainAgentVerdictSource
 } from './agent-main-agent-verdict'
 import { detectAgentStatusFromTitle } from './agent-detection'
+import type { AgentStatusEntry } from './agent-status-types'
 
 /**
  * The one definition of what an agent pane is doing and which changes are news. The host's
@@ -22,6 +23,17 @@ export type AgentPhase = 'needs-you' | 'done' | 'working' | 'rest'
  * user stopped. Resuming after an approval is no change: it is the same turn.
  */
 export type AgentTransition = 'prompt-submitted' | 'turn-finished' | 'errored' | 'needs-input'
+
+/** A background child keeping the pane working is not the lead starting a turn. */
+export function isMainAgentWorking(
+  entry: Pick<AgentStatusEntry, 'state' | 'workingMode' | 'mainAgent'>
+): boolean {
+  return (
+    entry.state === 'working' &&
+    entry.workingMode !== 'monitoring' &&
+    (entry.mainAgent === undefined || entry.mainAgent.state === 'working')
+  )
+}
 
 /** A hook row's phase. A turn the user stopped is not news, so it rests. */
 export function hookRowAgentPhase(row: AgentMainAgentVerdictSource): AgentPhase {

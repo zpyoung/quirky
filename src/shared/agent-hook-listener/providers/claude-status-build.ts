@@ -37,11 +37,18 @@ export function buildClaudeStatusPayload(
   // each caller. The normalizer clamps `interrupted` to done payloads, so a row held open by child
   // work drops it; the record keeps the verdict for the eventual done.
   const mainAgentRecord = state.claudeLeadStateByPaneKey.get(paneKey)
+  const elicitationPending =
+    options.stateName === 'waiting' &&
+    (eventName === 'Elicitation' ||
+      state.claudeOpenToolUsesByPaneKey
+        .get(paneKey)
+        ?.some((request) => request.kind === 'elicitation'))
   // Why: validate directly — the JSON stringify/parse round trip other normalizers use is pure overhead on this hot per-hook path.
   return normalizeAgentStatusPayload({
     state: options.stateName,
     workingMode: options.workingMode,
     claudeTaskWakeupPending: options.claudeTaskWakeupPending,
+    claudeElicitationPending: elicitationPending,
     // Why: only lead-origin events may reset the prompt cache; a child-driven refresh must not blank the lead's prompt label.
     prompt: resolvePrompt(state, paneKey, promptText, {
       resetOnNewTurn: options.updateToolSnapshot && isNewTurnEvent('claude', eventName)

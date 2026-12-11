@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { AgentHookServer, _internals } from './server'
+import { AgentHookServer, _internals, agentHookServer } from './server'
 import { buildBody, PANE } from './server.test-fixtures'
+import { QuirkyRuntimeService } from '../runtime/quirky-runtime'
+import { sendTerminalStreamInput } from '../runtime/rpc/methods/terminal/terminal-input-delivery'
 
 const { getCohortAtEmitMock, trackMock } = vi.hoisted(() => ({
   getCohortAtEmitMock: vi.fn(),
@@ -72,6 +74,44 @@ describe('skipping a Codex async question', () => {
       expect(skip(server)).toBe(false)
     } finally {
       server.stop()
+    }
+  })
+
+  it('only advances the owning host’s question queue after an accepted remote key', async () => {
+    const runtime = new QuirkyRuntimeService()
+    const terminal = 'test-terminal'
+    vi.spyOn(runtime, 'getTerminalPaneKey').mockReturnValue(PANE)
+    const write = vi.spyOn(runtime, 'sendTerminal')
+    await agentHookServer.start({ env: 'production' })
+    try {
+      await postCodexHook(agentHookServer, {
+        hook_event_name: 'UserPromptSubmit',
+        prompt: 'Set up a db'
+      })
+      await postCodexHook(agentHookServer, {
+        hook_event_name: 'PreToolUse',
+        tool_name: 'request_user_input_async',
+        tool_input: QUESTIONS,
+        tool_use_id: 'call_1'
+      })
+      const input = { terminal, text: '\u001d', client: undefined, isMobile: false }
+      write.mockResolvedValueOnce({ handle: terminal, accepted: false, bytesWritten: 0 })
+      await expect(sendTerminalStreamInput(runtime, input)).resolves.toBe('rejected')
+      expect(agentHookServer.getStatusSnapshotForPane(PANE)[0]?.interactivePrompt).toContain(
+        'Which database?'
+      )
+
+      write.mockResolvedValue({ handle: terminal, accepted: true, bytesWritten: 1 })
+      await expect(sendTerminalStreamInput(runtime, input)).resolves.toBe('delivered')
+      const waiting = agentHookServer.getStatusSnapshotForPane(PANE)[0]
+      expect(waiting?.state).toBe('waiting')
+      expect(waiting?.interactivePrompt).not.toContain('Which database?')
+      expect(waiting?.interactivePrompt).toContain('Which table name?')
+
+      await expect(sendTerminalStreamInput(runtime, input)).resolves.toBe('delivered')
+      expect(agentHookServer.getStatusSnapshotForPane(PANE)[0]?.state).toBe('working')
+    } finally {
+      agentHookServer.stop()
     }
   })
 })

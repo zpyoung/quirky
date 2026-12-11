@@ -1,6 +1,7 @@
 import { detectAgentStatusFromTitle } from '@/lib/agent-status'
 import { useAppStore } from '@/store'
 import type { AgentStatusEntry } from '../../../../../shared/agent-status-types'
+import { isRemoteRuntimePtyId } from '../../../../../shared/remote-runtime-pty-id'
 import { createAgentInterruptInference } from '../agent-interrupt-inference'
 import { createAgentQuestionAnsweredInference } from '../agent-question-answered-inference'
 import type { AgentInterruptInputIntent } from '../../../../../shared/agent-interrupt-intent'
@@ -61,11 +62,15 @@ export function installInterruptInputIntent(session: ConnectPanePtySession): voi
   session.questionAnsweredInference = createAgentQuestionAnsweredInference({
     paneKey: session.cacheKey,
     getStatusEntry: () => useAppStore.getState().agentStatusByPaneKey[session.cacheKey],
-    inferQuestionAnswered: (request) =>
-      window.api.agentStatus.inferQuestionAnswered(request).catch((err) => {
+    inferQuestionAnswered: (request) => {
+      if (request.codexSkip && isRemoteRuntimePtyId(session.transport.getPtyId())) {
+        return false
+      }
+      return window.api.agentStatus.inferQuestionAnswered(request).catch((err) => {
         console.warn('[agent-question] inferQuestionAnswered failed:', err)
         return false
       })
+    }
   })
   session.dropCommandFinishedStatusIfSameTurn = (
     entry: AgentStatusEntry | undefined,

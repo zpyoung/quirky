@@ -87,11 +87,11 @@ describe('PermissionSource', () => {
     dispose()
   })
 
-  it('makes no item for a waiting row that has neither a tool nor a question', () => {
+  it.each(['claude', 'gemini'])('ignores a toolless idle wait from %s', (agentType) => {
     const { source, state, open, dispose } = setup()
     state.row = row({
       state: 'waiting',
-      agentType: 'gemini',
+      agentType,
       toolName: undefined,
       toolInput: undefined
     })
@@ -133,11 +133,12 @@ describe('PermissionSource', () => {
     dispose()
   })
 
-  it('surfaces a Claude wait that names no tool or question, such as an MCP elicitation', () => {
+  it('surfaces an explicitly identified Claude MCP dialog with no tool', () => {
     const { source, state, open, dispose } = setup()
     state.row = row({
       state: 'waiting',
       agentType: 'claude',
+      claudeElicitationPending: true,
       toolName: undefined,
       toolInput: undefined
     })

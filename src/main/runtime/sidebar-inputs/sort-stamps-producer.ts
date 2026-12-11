@@ -1,6 +1,10 @@
 import { parseExecutionHostId, type ExecutionHostId } from '../../../shared/execution-host'
 import type { RuntimeClientEvent } from '../../../shared/runtime-client-events'
-import type { AgentPhase, AgentTransition } from '../../../shared/agent-transitions'
+import {
+  isMainAgentWorking,
+  type AgentPhase,
+  type AgentTransition
+} from '../../../shared/agent-transitions'
 import {
   classifySortStampEvent,
   enterAgentPaneState,
@@ -24,6 +28,7 @@ import {
   readWorkspaceRecord,
   writeSortStamps,
   writeUnreadFlag,
+  writeWorkspaceRecord,
   type SortStampsStore
 } from './sort-stamp-records'
 
@@ -57,6 +62,16 @@ export type SortStampsSources = {
 
 type TrackedPane = AgentPaneWorkspace & { state: AgentPaneState }
 
+type UnreadAgentNews = {
+  workspace: AgentPaneWorkspace
+  panes: Set<string>
+  hasBell: boolean
+}
+
+function workspaceKey(workspace: AgentPaneWorkspace): string {
+  return `${workspace.sshHostId ?? ''}|${workspace.worktreeId}`
+}
+
 function isTurnEnd(event: SortStampEvent): boolean {
   return (
     event.kind === 'agent' &&
@@ -71,10 +86,12 @@ const SETTLED = { from: 'rest', to: 'rest', transition: null } as const
  * detector's agent panes (terminal agents, structured chats, hookless agents' titles), bells, and
  * terminals a CLI starts. Creation stamps itself where the record is made. Rest panes are not
  * kept. The detector's news raises the workspace's unread flag unless a client is looking at it;
- * clients clear it.
+ * explicit reads and the lead starting another turn can clear it.
  */
 export class SortStampsProducer {
   private readonly panes = new Map<string, TrackedPane>()
+  private readonly workingLeads = new Set<string>()
+  private readonly unreadAgentNews = new Map<string, UnreadAgentNews>()
 
   constructor(private readonly sources: SortStampsSources) {
     sources.onClientEvent(
@@ -89,7 +106,9 @@ export class SortStampsProducer {
 
   /** Follows the detector's panes; subscribe before the detector attaches to its store. */
   attachAgentTransitions(transitions: AgentTransitionDetector): () => void {
-    return transitions.subscribe((change) => this.applyPaneChange(change))
+    return transitions.subscribe((change) => {
+      this.applyPaneChange(change, transitions)
+    })
   }
 
   /** A terminal started by something other than a person opening it. */
@@ -101,9 +120,16 @@ export class SortStampsProducer {
   /** A record write may have moved an unread flag; a Done beside a Working pane re-tiers on it. */
   noteRecordsWritten(): void {
     this.reconcileAgentFinishedItems()
+    const store = this.sources.store()
+    for (const [key, { workspace }] of this.unreadAgentNews) {
+      const record = readWorkspaceRecord(store, workspace)
+      if (!record?.isUnread || record.unreadSource !== 'agent') {
+        this.unreadAgentNews.delete(key)
+      }
+    }
     const phasesByWorkspace = new Map<string, { workspace: TrackedPane; phases: Set<AgentPhase> }>()
     for (const pane of this.panes.values()) {
-      const key = `${pane.sshHostId ?? ''}|${pane.worktreeId}`
+      const key = workspaceKey(pane)
       const entry = phasesByWorkspace.get(key) ?? { workspace: pane, phases: new Set() }
       entry.phases.add(pane.state.phase)
       phasesByWorkspace.set(key, entry)
@@ -173,7 +199,26 @@ export class SortStampsProducer {
     return false
   }
 
-  private applyPaneChange(change: AgentPaneChange): void {
+  private applyPaneChange(change: AgentPaneChange, detector: AgentTransitionDetector): void {
+    const { paneKey, workspace, at } = change
+    const row = detector.latestRow(paneKey)
+    if (change.kind !== 'moved') {
+      const wasWorking = this.workingLeads.has(paneKey)
+      const working = row !== null && workspace !== null && isMainAgentWorking(row)
+      if (working) {
+        this.workingLeads.add(paneKey)
+      } else {
+        this.workingLeads.delete(paneKey)
+      }
+      if (
+        change.kind === 'observed' &&
+        working &&
+        !wasWorking &&
+        this.clearUnreadPane(workspace, paneKey)
+      ) {
+        this.writeAgentChange(workspace, SETTLED, at, null, true)
+      }
+    }
     if (change.kind === 'seeded') {
       // An agent idle at its first title has finished no turn, unless the record says it had.
       const phase =
@@ -184,7 +229,7 @@ export class SortStampsProducer {
           : change.phase
       this.seed(change.paneKey, change.workspace, phase, change.at)
     } else if (change.kind === 'moved') {
-      this.applyMove(change)
+      this.applyMove(change, row === null)
     }
   }
 
@@ -232,7 +277,7 @@ export class SortStampsProducer {
   }
 
   /** The detector moved one pane; the tier takes its phase as given. */
-  private applyMove(change: Extract<AgentPaneChange, { kind: 'moved' }>): void {
+  private applyMove(change: Extract<AgentPaneChange, { kind: 'moved' }>, hookless: boolean): void {
     const { paneKey, workspace, from, to, at, transition } = change
     const state = enterAgentPaneState(this.panes.get(paneKey)?.state ?? REST_PANE, to, at)
     if (state.phase === 'rest') {
@@ -240,14 +285,16 @@ export class SortStampsProducer {
     } else {
       this.panes.set(paneKey, { ...workspace, state })
     }
-    this.writeAgentChange(workspace, { from, to, transition }, at, paneKey)
+    const cleared = hookless && to === 'working' && this.clearUnreadPane(workspace, paneKey)
+    this.writeAgentChange(workspace, { from, to, transition }, at, paneKey, cleared)
   }
 
   private writeAgentChange(
     workspace: AgentPaneWorkspace,
     change: { from: AgentPhase; to: AgentPhase; transition: AgentTransition | null },
     now: number,
-    paneKey: string | null = null
+    paneKey: string | null = null,
+    unreadChanged = false
   ): void {
     const panes: AgentPaneState[] = []
     for (const pane of this.panes.values()) {
@@ -255,7 +302,29 @@ export class SortStampsProducer {
         panes.push(pane.state)
       }
     }
-    this.stamp(workspace, { kind: 'agent', ...change, panes }, now, paneKey)
+    this.stamp(workspace, { kind: 'agent', ...change, panes }, now, paneKey, unreadChanged)
+  }
+
+  private clearUnreadPane(workspace: AgentPaneWorkspace, paneKey: string): boolean {
+    if (!workspace.sshHostId && this.sources.isWriteFenced(workspace.worktreeId)) {
+      return false
+    }
+    const key = workspaceKey(workspace)
+    const news = this.unreadAgentNews.get(key)
+    if (!news?.panes.delete(paneKey) || news.panes.size !== 0) {
+      return false
+    }
+    this.unreadAgentNews.delete(key)
+    const store = this.sources.store()
+    const record = readWorkspaceRecord(store, workspace)
+    if (!record?.isUnread || record.unreadSource !== 'agent') {
+      return false
+    }
+    if (news.hasBell) {
+      writeWorkspaceRecord(store, workspace, { isUnread: true, unreadSource: 'bell' })
+      return true
+    }
+    return writeUnreadFlag(store, workspace, false)
   }
 
   // One clock read per event, so a pane's time and its Recent stamp agree.
@@ -263,7 +332,8 @@ export class SortStampsProducer {
     workspace: AgentPaneWorkspace,
     event: SortStampEvent,
     now = this.sources.now(),
-    paneKey: string | null = null
+    paneKey: string | null = null,
+    unreadChanged = false
   ): void {
     // A WSL move only takes this machine's projects.
     if (!workspace.sshHostId && this.sources.isWriteFenced(workspace.worktreeId)) {
@@ -271,19 +341,35 @@ export class SortStampsProducer {
     }
     // Filters never gate this shared dot (clients' Filters differ); banners, sounds and pushes mute per surface.
     const turnEnd = isTurnEnd(event)
+    const unreadNews = isUnreadNews(event)
     const unwatched =
-      (isUnreadNews(event) || turnEnd) && !this.sources.isViewing(workspace.worktreeId, paneKey)
+      (unreadNews || turnEnd) && !this.sources.isViewing(workspace.worktreeId, paneKey)
+    const store = this.sources.store()
+    const key = workspaceKey(workspace)
+    const before = unreadNews && unwatched ? readWorkspaceRecord(store, workspace) : undefined
     const raised =
-      isUnreadNews(event) &&
+      unreadNews &&
       unwatched &&
-      writeUnreadFlag(
-        this.sources.store(),
-        workspace,
-        true,
-        event.kind === 'bell' ? 'bell' : 'agent'
-      )
-    // After the raise: whether Done outranks Working depends on the flag this event leaves.
-    const isUnread = readWorkspaceRecord(this.sources.store(), workspace)?.isUnread === true
+      writeUnreadFlag(store, workspace, true, event.kind === 'bell' ? 'bell' : 'agent')
+    if (unreadNews && unwatched) {
+      const news = before?.isUnread ? this.unreadAgentNews.get(key) : undefined
+      if (event.kind === 'bell') {
+        if (news) {
+          news.hasBell = true
+        }
+      } else if (paneKey !== null) {
+        if (news) {
+          news.panes.add(paneKey)
+        } else if (raised) {
+          this.unreadAgentNews.set(key, {
+            workspace,
+            panes: new Set([paneKey]),
+            hasBell: before?.isUnread === true && before.unreadSource === 'bell'
+          })
+        }
+      }
+    }
+    const isUnread = readWorkspaceRecord(store, workspace)?.isUnread === true
     // a flag an earlier request for input already raised still means this finish went unseen
     if (turnEnd && unwatched && (raised || isUnread)) {
       noteAgentFinished(workspace.worktreeId, now)
@@ -293,7 +379,7 @@ export class SortStampsProducer {
     if (next) {
       writeSortStamps(this.sources.store(), workspace, next)
     }
-    if (next || raised) {
+    if (next || raised || unreadChanged) {
       this.sources.onStampsWritten(workspace.worktreeId)
     }
   }

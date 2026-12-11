@@ -6,6 +6,7 @@ import { makeStructuredAgentStatusSubject } from '../../../shared/agent-status-s
 import type { RuntimeClientEvent } from '../../../shared/runtime-client-events'
 import type { TerminalSideEffectFact } from '../../../shared/terminal-side-effect-facts'
 import type { ExecutionHostId } from '../../../shared/execution-host'
+import type { UnreadSource } from '../../../shared/worktree/unread-source'
 import type { Repo } from '../../../shared/repo-types'
 import {
   RECENT_STAMP_THROTTLE_MS,
@@ -30,7 +31,11 @@ const PANE = 'tab-a:22222222-2222-4222-8222-222222222222'
 const TITLE_PANE = 'tab-t:33333333-3333-4333-8333-333333333333'
 const T0 = 1_000_000
 
-type Stamps = { lastActivityAt: number; isUnread?: boolean } & SmartStampFields
+type Stamps = {
+  lastActivityAt: number
+  isUnread?: boolean
+  unreadSource?: UnreadSource | null
+} & SmartStampFields
 const SSH_HOST = 'ssh:build-box'
 const LOCAL_REPO: Repo = {
   id: 'repo-1',
@@ -617,6 +622,57 @@ describe('SortStampsProducer: unread flag', () => {
     const writes = h.writes.length
     h.sideEffects([{ kind: 'bell' }])
     expect(h.writes).toHaveLength(writes)
+  })
+
+  it.each(['done', 'waiting'] as const)('clears a pane’s %s news on its next turn', (state) => {
+    const h = unwatched()
+    hook(h.server, 'working')
+    advance(2_000)
+    hook(h.server, state)
+    expect(h.meta.get(WT)).toMatchObject({ isUnread: true, unreadSource: 'agent' })
+
+    advance(2_000)
+    hook(h.server, 'working')
+    expect(h.meta.get(WT)).toMatchObject({ isUnread: false, unreadSource: null })
+  })
+
+  it('does not clear another pane’s unread news', () => {
+    const h = unwatched()
+    hook(h.server, 'waiting')
+    h.server.ingestTerminalStatus({
+      paneKey: TITLE_PANE,
+      tabId: 'tab-t',
+      worktreeId: WT,
+      payload: { state: 'waiting', prompt: 'other task', agentType: 'codex' }
+    })
+    advance(2_000)
+    hook(h.server, 'working')
+    expect(h.meta.get(WT)?.isUnread).toBe(true)
+
+    h.server.ingestTerminalStatus({
+      paneKey: TITLE_PANE,
+      tabId: 'tab-t',
+      worktreeId: WT,
+      payload: { state: 'working', prompt: 'other task', agentType: 'codex' }
+    })
+    expect(h.meta.get(WT)?.isUnread).toBe(false)
+  })
+
+  it('preserves an unread bell or a manual mark when the agent starts again', () => {
+    const h = unwatched()
+    h.sideEffects([{ kind: 'bell' }])
+    hook(h.server, 'waiting')
+    advance(2_000)
+    hook(h.server, 'working')
+    expect(h.meta.get(WT)).toMatchObject({ isUnread: true, unreadSource: 'bell' })
+
+    advance(2_000)
+    hook(h.server, 'waiting')
+    h.meta.set(WT, { ...h.meta.get(WT)!, unreadSource: 'user' })
+    h.producer.noteRecordsWritten()
+    advance(2_000)
+    hook(h.server, 'working')
+    expect(h.meta.get(WT)).toMatchObject({ isUnread: true, unreadSource: 'user' })
   })
 
   it('leaves the flag down where someone is looking: the pane’s tab, or a bell’s workspace', () => {
