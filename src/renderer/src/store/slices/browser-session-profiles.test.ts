@@ -384,7 +384,7 @@ describe('createBrowserSlice runtime guard', () => {
     ])
   })
 
-  it('drops the default profile pick once a refreshed list no longer has it', async () => {
+  it('keeps known profiles during an empty local listing but forgets a genuinely deleted profile', async () => {
     const store = createTestStore()
     const listed = (id: string) => ({
       id,
@@ -397,9 +397,17 @@ describe('createBrowserSlice runtime guard', () => {
     expect(store.getState().settings?.browserDefaultProfileIdByHostId).toEqual({ local: 'work' })
     mockApi.browser.sessionListProfiles
       .mockResolvedValueOnce([listed('default'), listed('work')])
+      .mockResolvedValueOnce([])
       .mockResolvedValueOnce([listed('default')])
 
     await store.getState().fetchBrowserSessionProfiles('local')
+    expect(getDefaultBrowserProfileForHost(store.getState(), 'local')).toBe('work')
+
+    await store.getState().fetchBrowserSessionProfiles('local')
+    expect(store.getState().browserSessionProfilesByHostId.local).toEqual([
+      listed('default'),
+      listed('work')
+    ])
     expect(getDefaultBrowserProfileForHost(store.getState(), 'local')).toBe('work')
 
     await store.getState().fetchBrowserSessionProfiles('local')

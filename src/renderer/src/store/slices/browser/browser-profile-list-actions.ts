@@ -6,7 +6,11 @@ import type {
   BrowserProfileDeleteResult,
   BrowserProfileListResult
 } from '../../../../../shared/runtime-types'
-import { parseExecutionHostId, type ExecutionHostId } from '../../../../../shared/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../shared/execution-host'
 import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
 import {
   getBrowserProfilesForHost,
@@ -42,6 +46,9 @@ export function createBrowserProfileListActions(
     hostId: ExecutionHostId,
     profiles: BrowserSessionProfile[]
   ): Promise<void> => {
+    if (hostId === LOCAL_EXECUTION_HOST_ID && !profiles.some(({ id }) => id === 'default')) {
+      return
+    }
     set((s) => profileListByHostUpdate(s, profiles, hostId))
     if (profiles.length > 0) {
       await forgetDefaultProfileUnless(hostId, (id) =>
@@ -50,6 +57,7 @@ export function createBrowserProfileListActions(
     }
   }
   const dropDeletedProfile = async (hostId: ExecutionHostId, profileId: string): Promise<void> => {
+    latestListingByHost.set(hostId, ++listingCount)
     set((s) =>
       profileListByHostUpdate(
         s,
@@ -142,6 +150,7 @@ export function createBrowserProfileListActions(
           )
           const profile = result.profile
           if (profile) {
+            latestListingByHost.set(hostId, ++listingCount)
             set((s) => ({
               ...profileListByHostUpdate(
                 s,
@@ -161,6 +170,7 @@ export function createBrowserProfileListActions(
           label
         })
         if (profile) {
+          latestListingByHost.set(hostId, ++listingCount)
           set((s) => ({
             ...profileListByHostUpdate(
               s,
