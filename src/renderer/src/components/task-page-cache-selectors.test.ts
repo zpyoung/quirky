@@ -8,6 +8,7 @@ import type { LinearIssue } from '../../../shared/linear/issue-types'
 import type { LinearCollectionResult } from '../../../shared/linear/workspace-types'
 import {
   buildTaskPageRepoSourceState,
+  carryTaskPageGitHubSources,
   projectGitHubTaskSourceContexts,
   selectTaskPageUnresolvedSourceRepos,
   deriveTaskPageGitHubWorkItemsFetchOptions,
@@ -97,6 +98,14 @@ describe('task page cache selectors', () => {
       ...upstream
     })
     expect(projectGitHubTaskSourceContexts([owner], [], 'issues')[0].providerIdentity).toBeNull()
+    const missing = [{ ...rows[1], sources: null }]
+    expect(carryTaskPageGitHubSources(missing, rows, true)[0].sources).toEqual(rows[1].sources)
+    expect(carryTaskPageGitHubSources(missing, rows, false)[0].sources).toEqual({
+      originCandidate: origin,
+      upstreamCandidate: upstream,
+      issues: null,
+      prs: null
+    })
   })
 
   it('reconciles a changed neutral check count', () => {

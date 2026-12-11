@@ -44,6 +44,33 @@ export type TaskPageRepoSourceState = {
   error: WorkItemsCacheError | null
 }
 
+export function carryTaskPageGitHubSources(
+  rows: TaskPageRepoSourceState[],
+  previousRows: readonly TaskPageRepoSourceState[],
+  canReuseResolved: boolean
+): TaskPageRepoSourceState[] {
+  if (!previousRows.length || rows.every((row) => row.sources)) {
+    return rows
+  }
+  const previousByKey = new Map(previousRows.map((row) => [row.sourceKey, row]))
+  return rows.map((row) => {
+    if (row.sources) {
+      return row
+    }
+    const previous = previousByKey.get(row.sourceKey)
+    if (!previous?.sources || previous.repoPath !== row.repoPath) {
+      return row
+    }
+    const { originCandidate, upstreamCandidate } = previous.sources
+    return {
+      ...row,
+      sources: canReuseResolved
+        ? previous.sources
+        : { originCandidate, upstreamCandidate, issues: null, prs: null }
+    }
+  })
+}
+
 export function projectGitHubTaskSourceContexts(
   contexts: readonly TaskSourceContext[],
   sources: readonly TaskPageRepoSourceState[],

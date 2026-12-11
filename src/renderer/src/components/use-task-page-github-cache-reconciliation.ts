@@ -9,16 +9,20 @@ import {
 import {
   type TaskPageRepoSourceState,
   buildTaskPageRepoSourceState,
+  carryTaskPageGitHubSources,
   selectTaskPageUnresolvedSourceRepos,
   reconcileTaskPagePagesWithWorkItemsCache
 } from '@/components/task-page-cache-selectors'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
+import { isGitHubWorkItemsQueryTooLarge } from '../../../shared/github/work-items-query-bounds'
+import { stripRepoQualifiers } from '../../../shared/task-query'
 export function useTaskPageGitHubCacheReconciliation(model: TaskPageGitHubDetailModel) {
   const {
     selectedRepos,
     taskSource,
     githubMode,
+    appliedTaskSearch,
     setTasksRefreshing,
     setTaskRefreshNonce,
     setPages,
@@ -68,19 +72,29 @@ export function useTaskPageGitHubCacheReconciliation(model: TaskPageGitHubDetail
     invalidation: number
     rows: TaskPageRepoSourceState[]
   } | null>(null)
-  const displayedGitHubSourceState = useMemo(() => {
-    if (
-      previousSources?.selection !== selectedReposKey ||
-      previousSources.invalidation !== workItemsInvalidationNonce
-    ) {
-      return perRepoSourceState
-    }
-    return perRepoSourceState.map((row, index) =>
-      !row.sources && previousSources.rows[index]?.sourceKey === row.sourceKey
-        ? { ...row, sources: previousSources.rows[index].sources }
-        : row
-    )
-  }, [perRepoSourceState, previousSources, selectedReposKey, workItemsInvalidationNonce])
+  const queryTooLarge = useMemo(
+    () => isGitHubWorkItemsQueryTooLarge(stripRepoQualifiers(appliedTaskSearch.trim())),
+    [appliedTaskSearch]
+  )
+  const displayedGitHubSourceState = useMemo(
+    () =>
+      previousSources
+        ? carryTaskPageGitHubSources(
+            perRepoSourceState,
+            previousSources.rows,
+            !queryTooLarge &&
+              previousSources.selection === selectedReposKey &&
+              previousSources.invalidation === workItemsInvalidationNonce
+          )
+        : perRepoSourceState,
+    [
+      perRepoSourceState,
+      previousSources,
+      queryTooLarge,
+      selectedReposKey,
+      workItemsInvalidationNonce
+    ]
+  )
   useEffect(() => {
     if (
       taskSource === 'github' &&
@@ -94,12 +108,12 @@ export function useTaskPageGitHubCacheReconciliation(model: TaskPageGitHubDetail
         return {
           selection: selectedReposKey,
           invalidation: workItemsInvalidationNonce,
-          rows: sameScope ? displayedGitHubSourceState : perRepoSourceState
+          rows: previous
+            ? carryTaskPageGitHubSources(perRepoSourceState, previous.rows, sameScope)
+            : perRepoSourceState
         }
       })
     }
-    // Why: only a new query result is a publication, not the fallback projection itself.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [perRepoSourceState, selectedReposKey, workItemsInvalidationNonce, taskSource, githubMode])
 
   const githubSourceWrite = useRef(false)
