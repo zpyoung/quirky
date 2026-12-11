@@ -193,7 +193,10 @@ export const AVATAR_METHODS = [
       const stores = requireAvatarStores(context.runtime)
       const passThrough = new AvatarPassThrough(stores.database)
       return {
-        ...readAvatarState(avatar.state(), stores.inbox),
+        ...readAvatarState(
+          { ...avatar.state(), sessionId: avatar.threadSessionId() },
+          stores.inbox
+        ),
         passThrough: {
           weekly: passThrough.weekly(AVATAR_STATE_PASS_THROUGH_WEEKS),
           baseline: passThrough.baseline()

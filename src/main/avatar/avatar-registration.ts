@@ -6,9 +6,14 @@ import {
   type InboxBatch
 } from '../../shared/avatar/avatar-types'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../shared/agent-chat-permission-mode'
+import {
+  agentSessionLeaseAdmitsWriter,
+  agentSessionLeaseIsReleased
+} from '../../shared/agent-session-lease-adjudication'
 import { agentSessionProviderHandleChainHead } from '../../shared/agent-session-provider-handle'
 import { isAgentSessionQuirkyStopCause } from '../../shared/agent-session-quirky-stop'
 import type { WorkspaceKey } from '../../shared/folder-workspace-types'
+import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host'
 import { createStructuredAgentSessionId } from '../../shared/structured-agent-session-create'
 import { isWorkspaceKey } from '../../shared/workspace-scope'
 import {
@@ -18,6 +23,7 @@ import {
 } from '../agent-launch/host-chat-launch'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-registry'
 import type { Store } from '../persistence'
+import { agentSessionRuntimeIncarnation } from '../runtime/agent-session-runtime-attribution'
 import { readAgentSessionRecordStore } from '../runtime/orchestration/structured-session-lineage'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { bindAvatarRuntime } from '../runtime/rpc/methods/avatar'
@@ -129,16 +135,30 @@ function createAvatarLauncher(runtime: QuirkyRuntimeService, store: Store): Avat
       const head = record ? agentSessionProviderHandleChainHead(record.providerHandleChain) : null
       return head?.handle.nativeId ?? null
     },
-    sessionHealth: (sessionId) => {
+    sessionHealth: (sessionId, homeWorkspaceKey) => {
       const record = readAgentSessionRecordStore()?.getRecord(sessionId)
-      if (!record) {
+      if (
+        record?.sessionId !== sessionId ||
+        record.lease.sessionId !== sessionId ||
+        record.provider !== 'claude' ||
+        record.location.executionHostId !== LOCAL_EXECUTION_HOST_ID ||
+        record.location.wslDistro !== null ||
+        !isAvatarHomeLocation(homeWorkspaceKey, record.location)
+      ) {
         return 'missing'
       }
+      if (agentSessionLeaseAdmitsWriter(record.lease)) {
+        return record.lease.ownerProcess?.runtime === agentSessionRuntimeIncarnation()
+          ? 'alive'
+          : 'unverified'
+      }
+      if (!agentSessionLeaseIsReleased(record.lease)) {
+        return 'unverified'
+      }
       const evidence = record.lease.deathEvidence
-      // a host close leaves the chat idle and resumable; a Quirky quit ends it with the app
       return evidence && !evidence.hostClosed && !isAgentSessionQuirkyStopCause(evidence.runtimeEnd)
         ? 'crashed'
-        : 'alive'
+        : 'idle'
     },
     onDeath: async (listener) =>
       (await runtime.openAgentSessionRecordStore()).onDeathEvidence(listener),
@@ -292,7 +312,8 @@ export function startAvatar(
   bindAvatarRuntime(runtime, avatar)
   setAvatarSessionIdProvider({
     currentSessionId: () => avatar.currentSessionId(),
-    isAvatarSession: (sessionId) => avatar.isAvatarSession(sessionId),
+    protectsSession: (sessionId) => avatar.protectsSession(sessionId),
+    hasProtection: () => avatar.hasSessionProtection(),
     isInAvatarHome: (sessionId) => {
       const record = readAgentSessionRecordStore()?.getRecord(sessionId)
       return record ? isAvatarHomeLocation(avatar.state().homeWorkspaceKey, record.location) : false
@@ -319,6 +340,7 @@ export function startAvatar(
   onStructuredAgentSessionHostInstalled(() => avatar.hostInstalled())
   app.once('will-quit', () => {
     setAvatarSessionIdProvider(null)
+    bindAvatarLaunch(null)
     setHostsAvatarRuntime(false)
     setWorkstreamAvatarRuleSource(null)
     collection.apply(false)

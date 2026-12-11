@@ -2,23 +2,35 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { AgentSessionRecord } from '../../shared/agent-session-record'
 import { AVATAR_RUNTIME_CAPABILITY } from '../../shared/avatar/avatar-capability'
 import { DEFAULT_AVATAR_SETTINGS } from '../../shared/avatar/avatar-types'
+import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-host'
+import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-registry'
+import { record as sessionRecord } from '../native-chat/agent-session-wire/structured-agent-session-restart-resume-test-harness'
 import type { Store } from '../persistence'
 import { closeTestStores, createStore, testState } from '../persistence-test-harness'
+import { agentSessionRuntimeIncarnation } from '../runtime/agent-session-runtime-attribution'
 import { RpcDispatcher } from '../runtime/rpc/dispatcher'
-import { AVATAR_METHODS } from '../runtime/rpc/methods/avatar'
+import { AVATAR_METHODS, bindAvatarStores } from '../runtime/rpc/methods/avatar'
 import { NEEDS_YOU_METHODS } from '../runtime/rpc/methods/needs-you'
 import { DESKTOP_RPC_CALLER } from '../runtime/rpc/rpc-caller-identity'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
+import { avatarHoldFor, createAvatarAuthority } from './avatar-authority'
 import { AvatarDatabase } from './avatar-database'
 import { AvatarHold } from './avatar-hold'
 import { createInboxStoreHoldPersistence } from './avatar-hold-persistence'
 import { startAvatarHold } from './avatar-hold-startup'
+import { avatarHomePaths } from './avatar-home'
+import { resolveAvatarToolProfile } from './avatar-launch-binding'
 import { decisionOfferInput } from './avatar-offer-inputs'
 import { startAvatar } from './avatar-registration'
 import { avatarRuntimeCapabilities } from './avatar-runtime-capability'
 import { AVATAR_LOCAL_HOST_ID } from './avatar-rpc-port'
+import { emptyAvatarSessionState } from './avatar-runtime-ports'
+import { fakeHost } from './avatar-runtime.test-fixture'
+import { isAvatarSession, isProtectedAvatarSession } from './avatar-session-identity'
+import { createAvatarSessionStateFile } from './avatar-session-state-file'
 import { createAvatarStores } from './avatar-stores'
 
 const quit = vi.hoisted(() => {
@@ -36,12 +48,13 @@ vi.mock('electron', () => ({
   }
 }))
 
-function createRuntime(id = 'runtime-test'): QuirkyRuntimeService {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these fixtures never launch an eligible engine; the RPCs read only identity and display name.
+function createRuntime(id = 'runtime-test', ports: object = {}): QuirkyRuntimeService {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fixtures provide only the runtime ports reached by inert registration.
   return {
     getRuntimeId: () => id,
     machineNameReady: async () => {},
-    getStatus: () => ({ machineName: id })
+    getStatus: () => ({ machineName: id }),
+    ...ports
   } as QuirkyRuntimeService
 }
 
@@ -237,6 +250,158 @@ it('collects a decision once per enabled owner cycle and keeps Needs you wired w
     unrelatedHold.dispose()
     quit.handlers.splice(0).forEach((handler) => handler())
     unrelatedDatabase.close()
+    database.close()
+    await closeTestStores()
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+it('requires the exact Home session and a live local owner before acting as Avatar', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'quirky-avatar-identity-'))
+  testState.dir = dir
+  const database = new AvatarDatabase(':memory:')
+  const avatarId = 'agent-session-0123456789abcdef0123456789abcdef'
+  const ordinaryId = 'agent-session-fedcba9876543210fedcba9876543210'
+  const homeId = 'identity-home'
+  const homeKey = `folder:${homeId}`
+  const base = sessionRecord()
+  const owner = { pid: 42, hostId: 'identity-host', processStartTimeMs: 1, spawnToken: '' }
+  const live: AgentSessionRecord = {
+    ...base,
+    sessionId: avatarId,
+    location: { ...base.location, workspaceKind: 'folder', workspaceId: homeId },
+    provider: 'claude',
+    providerHandleChain: [],
+    lease: {
+      ...base.lease,
+      sessionId: avatarId,
+      claimStatus: 'live',
+      ownerProcess: { ...owner, runtime: agentSessionRuntimeIncarnation() }
+    }
+  }
+  const ordinary = {
+    ...live,
+    sessionId: ordinaryId,
+    lease: { ...live.lease, sessionId: ordinaryId }
+  }
+  const records = new Map([
+    [avatarId, live],
+    [ordinaryId, ordinary]
+  ])
+  const fixture = fakeHost()
+  const recordStore = { getRecord: (id: string) => records.get(id) ?? null }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this inert host implements Avatar's journal and feeds and provides the session record lookup it reads.
+  const host = { ...fixture.host, deps: { store: recordStore } } as StructuredAgentSessionHost
+  try {
+    const store = createStore()
+    const profile = store.getProfileStorageDirectory()
+    store.updateSettings({ avatar: DEFAULT_AVATAR_SETTINGS })
+    createAvatarSessionStateFile(() => profile).save({
+      ...emptyAvatarSessionState(1),
+      status: 'running',
+      downReason: null,
+      sessionId: avatarId,
+      homeWorkspaceKey: homeKey,
+      engine: 'claude'
+    })
+    const runtime = createRuntime('identity-owner', {
+      ensureStructuredAgentSessionHost: async () => {},
+      openAgentSessionRecordStore: async () => ({ onDeathEvidence: () => () => {} }),
+      listProjectGroups: () => [],
+      listFolderWorkspaces: () => [{ id: homeId, folderPath: avatarHomePaths(profile).folderPath }],
+      showTerminalWorkspaceLaunchScope: async () => ({ id: homeKey })
+    })
+    const stores = createAvatarStores(database)
+    bindAvatarStores(runtime, stores)
+    setStructuredAgentSessionHost(host)
+    const avatar = startAvatar(runtime, store, { stores, userDataPath: dir, isServeMode: false })
+    if (!avatar) {
+      throw new Error('Expected a desktop Avatar runtime')
+    }
+    const { gate } = createAvatarAuthority({
+      runtime,
+      stores,
+      userDataPath: dir,
+      session: avatar,
+      hold: avatarHoldFor(runtime).port
+    })
+    const dispatcher = new RpcDispatcher({ runtime, methods: AVATAR_METHODS })
+    const read = (method: string) =>
+      dispatcher.dispatch(
+        { id: method, authToken: '', method, params: {} },
+        { caller: DESKTOP_RPC_CALLER }
+      )
+    const invoke = (id: string) => gate.invoke(id, { verb: 'avatar.log', args: {} })
+    const refused = async (id: string) => {
+      expect(isAvatarSession(id)).toBe(false)
+      await expect(invoke(id)).rejects.toMatchObject({ code: 'caller_not_allowed' })
+    }
+    const noThread = async () => {
+      expect(await read('avatar.thread')).toMatchObject({ ok: false })
+      expect(await read('avatar.state')).toMatchObject({
+        ok: true,
+        result: { session: { sessionId: null } }
+      })
+    }
+
+    await refused(avatarId)
+    await noThread()
+    store.updateSettings({ avatar: { ...DEFAULT_AVATAR_SETTINGS, enabled: true } })
+    await avatar.start()
+    expect(isAvatarSession(avatarId)).toBe(true)
+    expect(await read('avatar.thread')).toMatchObject({
+      ok: true,
+      result: { sessionId: avatarId, worktreeId: homeKey }
+    })
+    await expect(invoke(avatarId)).resolves.toMatchObject({
+      result: { entries: expect.any(Array) }
+    })
+    expect(resolveAvatarToolProfile(live)?.mcpServers.quirky).toBeDefined()
+
+    await refused(ordinaryId)
+    expect(isProtectedAvatarSession(ordinaryId)).toBe(true)
+    expect(() => resolveAvatarToolProfile(ordinary)).toThrow(/only the avatar runs/)
+
+    records.set(avatarId, { ...live, lease: { ...live.lease, handoffStage: 'recovering' } })
+    await refused(avatarId)
+    await noThread()
+
+    records.set(avatarId, {
+      ...live,
+      location: { ...live.location, executionHostId: 'runtime:other-fixture-owner' }
+    })
+    await refused(avatarId)
+    await noThread()
+
+    for (const runtime of ['previous-fixture-incarnation', undefined]) {
+      const ownerProcess = runtime === undefined ? owner : { ...owner, runtime }
+      records.set(avatarId, { ...live, lease: { ...live.lease, ownerProcess } })
+      await refused(avatarId)
+      await noThread()
+    }
+
+    records.delete(avatarId)
+    await refused(avatarId)
+    await noThread()
+
+    records.set(avatarId, {
+      ...live,
+      lease: { ...live.lease, ownerProcess: null, claimStatus: 'released' }
+    })
+    await refused(avatarId)
+    expect(await read('avatar.thread')).toMatchObject({
+      ok: true,
+      result: { sessionId: avatarId }
+    })
+
+    setStructuredAgentSessionHost(null)
+    await refused(avatarId)
+    await noThread()
+    quit.handlers.splice(0).forEach((handler) => handler())
+    expect(resolveAvatarToolProfile(live)).toBeNull()
+  } finally {
+    quit.handlers.splice(0).forEach((handler) => handler())
+    setStructuredAgentSessionHost(null)
     database.close()
     await closeTestStores()
     rmSync(dir, { recursive: true, force: true })

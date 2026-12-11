@@ -61,7 +61,7 @@ export type AvatarTrackedWork = z.infer<typeof avatarTrackedWorkSchema>
 export const avatarSessionStateSchema: z.ZodType<AvatarSessionState, unknown> = z.looseObject({
   status: openEnum(AVATAR_SESSION_STATUS_VALUES, 'down'),
   downReason: openEnum(AVATAR_DOWN_REASON_VALUES, 'crashed').nullable(),
-  sessionId: z.string().nullable(),
+  sessionId: z.string().nullable().default(null),
   providerSessionId: z.string().nullable(),
   tabId: z.string().nullable(),
   homeWorkspaceKey: z.string().nullable(),

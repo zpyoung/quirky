@@ -184,7 +184,7 @@ export function useAvatar(args: {
         return
       }
       if (stateRead.kind === 'unavailable') {
-        update({ availability: 'absent' })
+        update({ availability: 'absent', thread: null })
         if (hostId) {
           recordAvatarCapability(hostId, false)
         }
@@ -193,17 +193,25 @@ export function useAvatar(args: {
       if (stateRead.kind !== 'answered') {
         return
       }
-      update({ state: stateRead.value, availability: 'ready' })
       const { sessionId, status } = stateRead.value.session
-      if (sessionId === null || status === 'down' || threadSessionRef.current === sessionId) {
+      if (sessionId === null || status === 'down') {
+        update({ state: stateRead.value, availability: 'ready', thread: null })
+        return
+      }
+      update({ state: stateRead.value, availability: 'ready' })
+      if (threadSessionRef.current === sessionId) {
         return
       }
       const located = readHostMethodReply(
         await avatarThreadRead.request(client, {}),
         avatarThreadRead.interpret
       )
-      if (!stopped && located.kind === 'answered') {
-        update({ thread: located.value })
+      if (!stopped && located.kind === 'answered' && located.value.sessionId === sessionId) {
+        setRead((previous) =>
+          previous.hostId === hostId && previous.state?.session.sessionId === sessionId
+            ? { ...previous, thread: located.value }
+            : previous
+        )
       }
     }
     const run = (): void => void refresh().catch(() => {})
@@ -219,7 +227,7 @@ export function useAvatar(args: {
   return {
     availability: current.availability,
     state: current.state,
-    thread: current.thread,
+    thread: current.thread?.sessionId === current.state?.session.sessionId ? current.thread : null,
     refresh
   }
 }

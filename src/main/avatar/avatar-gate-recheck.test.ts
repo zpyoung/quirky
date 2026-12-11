@@ -94,6 +94,22 @@ describe('the recheck after you approve a hold', () => {
     expect(harness.rpc.mutations()).toEqual([])
   })
 
+  it('does not dispatch an approved action after the avatar session is replaced', async () => {
+    const harness = createGateHarness(userTurn('check the billing-api agent'))
+    chatWithToolRequest(harness, { detail: JSON.stringify({ command: 'git push --force' }) })
+    harness.floor.whileHeld = () => {
+      harness.session.sessionId = 'replacement-avatar'
+    }
+    try {
+      await expect(harness.gate.invoke(SESSION_ID, APPROVE)).rejects.toMatchObject({
+        code: 'caller_not_allowed'
+      })
+      expect(harness.rpc.mutations()).toEqual([])
+    } finally {
+      harness.close()
+    }
+  })
+
   it('runs the call once nothing changed while it was held', async () => {
     const harness = createGateHarness(userTurn('check the billing-api agent'))
     chatWithToolRequest(harness, { detail: JSON.stringify({ command: 'git push --force' }) })

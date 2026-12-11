@@ -65,3 +65,30 @@ it('leaves the feed unchanged on equal polls, then adopts only changed sections'
     pane.unmount()
   }
 })
+
+it('drops a thread when the owner no longer reports the same exact session', async () => {
+  const thread = { sessionId: 'avatar-session', tabId: 'avatar-tab', worktreeId: 'avatar-home' }
+  let stateSessionId: string | null = thread.sessionId
+  callRuntimeRpc.mockImplementation(async (_target: unknown, method: string) => {
+    if (method === 'avatar.state') {
+      return avatarState({ session: { sessionId: stateSessionId } })
+    }
+    if (method === 'avatar.thread') {
+      return thread
+    }
+    throw new Error(`Unsupported fixture RPC: ${method}`)
+  })
+  const pane = renderHook(() => useAvatarState({ detail: true }))
+  try {
+    await act(refreshAvatarState)
+    expect(useAvatarDesktopStore.getState().thread).toEqual(thread)
+    stateSessionId = 'replacement-session'
+    await act(refreshAvatarState)
+    expect(useAvatarDesktopStore.getState().thread).toBeNull()
+    stateSessionId = null
+    await act(refreshAvatarState)
+    expect(useAvatarDesktopStore.getState().thread).toBeNull()
+  } finally {
+    pane.unmount()
+  }
+})

@@ -51,8 +51,7 @@ export class AvatarRuntime implements AvatarSessionPort {
   private startFlight: Promise<AvatarSessionState> | null = null
   private readonly turns: AvatarTurnTracker
   private readonly hostTurns: AvatarHostTurnQueue
-  private readonly briefing: AvatarSessionBriefing
-  private launching: string | null = null
+  private launching: { sessionId: string; homeWorkspaceKey: string } | null = null
   private readonly retired = new Set<string>()
   private usageSeen = 0
   private cancelUsageTimer: (() => void) | null = null
@@ -104,7 +103,20 @@ export class AvatarRuntime implements AvatarSessionPort {
   }
 
   currentSessionId(): string | null {
-    return this.current.status === 'down' ? null : this.current.sessionId
+    return this.sessionIdFor(false)
+  }
+
+  threadSessionId(): string | null {
+    return this.sessionIdFor(true)
+  }
+
+  private sessionIdFor(allowIdle: boolean): string | null {
+    const { sessionId, homeWorkspaceKey, status } = this.current
+    if (!this.attachedHost || !sessionId || status === 'down' || !this.deps.settings().enabled) {
+      return null
+    }
+    const health = this.deps.launcher.sessionHealth(sessionId, homeWorkspaceKey)
+    return health === 'alive' || (allowIdle && health === 'idle') ? sessionId : null
   }
 
   currentTurn(): AvatarTurnContext | null {
@@ -115,18 +127,22 @@ export class AvatarRuntime implements AvatarSessionPort {
   launchBinding(): AvatarLaunchBinding {
     return {
       profileFor: (record) => this.profileFor(record),
-      isAvatarSession: (sessionId) => this.isAvatarSession(sessionId),
+      isAvatarSession: (sessionId) => this.protectsSession(sessionId),
       observeInit: (sessionId, tools) => this.observeInit(sessionId, tools)
     }
   }
 
-  /** The current session, the replacement a resume is launching, or one the avatar replaced. */
-  isAvatarSession(sessionId: string): boolean {
+  /** Keep the launch and retired ids restricted, even when they cannot act as the avatar. */
+  protectsSession(sessionId: string): boolean {
     return (
       sessionId === this.current.sessionId ||
-      sessionId === this.launching ||
+      sessionId === this.launching?.sessionId ||
       this.retired.has(sessionId)
     )
+  }
+
+  hasSessionProtection(): boolean {
+    return this.current.sessionId !== null || this.current.homeWorkspaceKey !== null
   }
 
   /** Idempotent: brings the session up when the avatar is on, and reports why when it can't. */
@@ -200,12 +216,15 @@ export class AvatarRuntime implements AvatarSessionPort {
 
   /** Where your client opens the avatar's chat, or null while it has none. */
   async thread(): Promise<AvatarThread | null> {
-    const { sessionId, homeWorkspaceKey, tabId } = this.current
-    if (!sessionId || !homeWorkspaceKey || this.current.status === 'down') {
+    const { homeWorkspaceKey, tabId } = this.current
+    const sessionId = this.threadSessionId()
+    if (!sessionId || !homeWorkspaceKey) {
       return null
     }
     const worktreeId = await this.deps.launcher.worktreeIdOf(homeWorkspaceKey)
-    return { sessionId, tabId: tabId ?? structuredAgentSessionTabId(sessionId), worktreeId }
+    return this.threadSessionId() === sessionId
+      ? { sessionId, tabId: tabId ?? structuredAgentSessionTabId(sessionId), worktreeId }
+      : null
   }
 
   /** A structured host was (re)installed: a new host has none of the old one's subscribers. */
@@ -278,8 +297,11 @@ export class AvatarRuntime implements AvatarSessionPort {
   }
 
   private profileFor(record: AvatarLaunchRecord): AvatarToolProfile | null {
-    const live = record.sessionId === this.current.sessionId || record.sessionId === this.launching
-    if (live && !this.retired.has(record.sessionId)) {
+    const launch = this.launching?.sessionId === record.sessionId ? this.launching : this.current
+    if (launch.sessionId === record.sessionId) {
+      if (!this.attachedHost || !isAvatarHomeLocation(launch.homeWorkspaceKey, record.location)) {
+        throw new Error("This chat is not registered in the avatar's home on this host.")
+      }
       if (!this.deps.settings().enabled) {
         throw new Error('The avatar is off, so its chat cannot run.')
       }
@@ -325,14 +347,16 @@ export class AvatarRuntime implements AvatarSessionPort {
       await this.goDown('no-eligible-engine')
       return this.state()
     }
-    const { status, sessionId } = this.current
+    const { status, sessionId, homeWorkspaceKey } = this.current
     if (this.attachedHost && status !== 'down' && sessionId) {
       return this.state()
     }
     this.stopDeathWatch ??= await this.deps.launcher.onDeath((died) => this.onDeath(died))
     const host = await this.host()
-    const health = sessionId ? this.deps.launcher.sessionHealth(sessionId) : 'missing'
-    if (sessionId && health === 'alive') {
+    const health = sessionId
+      ? this.deps.launcher.sessionHealth(sessionId, homeWorkspaceKey)
+      : 'missing'
+    if (sessionId && (health === 'alive' || health === 'idle' || health === 'unverified')) {
       const home = await this.deps.launcher.ensureHome()
       this.usageSeen = newestSequence(await readAvatarTail(host, sessionId))
       this.update({ homeWorkspaceKey: home.workspaceKey, engine: 'claude' })
@@ -364,7 +388,10 @@ export class AvatarRuntime implements AvatarSessionPort {
     }
     this.update({ status: 'down', downReason: reason })
     this.log('down', { sessionId, reason })
-    if (sessionId) {
+    if (
+      sessionId &&
+      this.deps.launcher.sessionHealth(sessionId, this.current.homeWorkspaceKey) !== 'missing'
+    ) {
       await this.closeSession(sessionId)
     }
   }
@@ -445,7 +472,7 @@ export class AvatarRuntime implements AvatarSessionPort {
   private async resume(sessionId: string, providerSessionId: string): Promise<boolean> {
     const home = await this.deps.launcher.ensureHome()
     const next = this.deps.launcher.mintSessionId()
-    this.launching = next
+    this.launching = { sessionId: next, homeWorkspaceKey: home.workspaceKey }
     try {
       await this.deps.launcher.resume({
         home,
@@ -478,7 +505,7 @@ export class AvatarRuntime implements AvatarSessionPort {
     if (
       sessionId !== this.current.sessionId ||
       this.current.status === 'down' ||
-      this.deps.launcher.sessionHealth(sessionId) !== 'crashed'
+      this.deps.launcher.sessionHealth(sessionId, this.current.homeWorkspaceKey) !== 'crashed'
     ) {
       return
     }

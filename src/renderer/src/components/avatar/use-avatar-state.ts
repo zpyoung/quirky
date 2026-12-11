@@ -114,13 +114,14 @@ async function poll(): Promise<void> {
     )
     return
   }
-  const [rules, log, thread] = await Promise.all([
+  const [rules, log, located] = await Promise.all([
     readOrNull<AvatarRulesResult>('avatar.rules', {}),
     readOrNull<{ entries: AvatarLogEntry[] }>('avatar.log', { limit: AVATAR_LOG_READ_LIMIT_MAX }),
-    state.session.status === 'down'
+    state.session.status === 'down' || !state.session.sessionId
       ? Promise.resolve(null)
       : readOrNull<AvatarThreadResult>('avatar.thread', {})
   ])
+  const thread = located?.sessionId === state.session.sessionId ? located : null
   useAvatarDesktopStore.setState((current) => {
     const nextState = sameSnapshot(current.state, state) ? current.state : state
     const nextRules = rules === null || sameSnapshot(current.rules, rules) ? current.rules : rules

@@ -7,8 +7,9 @@
 export type AvatarSessionIdentity = {
   /** The avatar's running session id, or null when no avatar runs. */
   currentSessionId: () => string | null
-  /** A replacement being launched, or an avatar session that was replaced. */
-  isAvatarSession?: (sessionId: string) => boolean
+  /** Keeps launch and retired IDs protected without assigning them a live role. */
+  protectsSession?: (sessionId: string) => boolean
+  hasProtection?: () => boolean
   /** Protects older chats in the reserved home without identifying them as the avatar. */
   isInAvatarHome?: (sessionId: string) => boolean
   /** Every id that names the avatar's home workspace, empty before it exists. */
@@ -35,19 +36,19 @@ export function currentAvatarSessionId(): string | null {
   return identity.currentSessionId()
 }
 
-/** Whether a session id is, was or is about to be the avatar's on this host. */
+/** Whether this is the exact live avatar session on this host. */
 export function isAvatarSession(sessionId: string): boolean {
-  const id = sessionId.trim()
-  if (id.length === 0) {
-    return false
-  }
-  return id === identity.currentSessionId() || (identity.isAvatarSession?.(id) ?? false)
+  return sessionId === identity.currentSessionId()
 }
 
 /** Whether an ordinary agent may not target this chat, including old chats in the reserved home. */
 export function isProtectedAvatarSession(sessionId: string): boolean {
   const id = sessionId.trim()
-  return id.length > 0 && (isAvatarSession(id) || identity.isInAvatarHome?.(id) === true)
+  return (
+    id.length > 0 &&
+    ((identity.protectsSession?.(id) ?? isAvatarSession(id)) ||
+      identity.isInAvatarHome?.(id) === true)
+  )
 }
 
 /** Whether a workspace id names the avatar's home workspace. */
@@ -71,9 +72,12 @@ export function setBotSessionIdentity(next: BotSessionIdentity | null): void {
   botIdentity = next
 }
 
-/** Whether any gated session (the avatar or a bot) may exist on this host right now. */
+/** Whether this host has avatar or bot chat protections to apply. */
 export function hasGatedSessions(): boolean {
-  return identity.currentSessionId() !== null || (botIdentity?.active() ?? false)
+  return (
+    (identity.hasProtection?.() ?? identity.currentSessionId() !== null) ||
+    (botIdentity?.active() ?? false)
+  )
 }
 
 /**

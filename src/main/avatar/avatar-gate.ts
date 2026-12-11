@@ -92,13 +92,8 @@ export class AvatarGate implements AvatarGateServices {
     if (this.deps.bots !== undefined) {
       return this.invokeBot(sessionId, call)
     }
+    this.assertAvatarCaller(sessionId, call.verb)
     const turn = this.deps.session.currentTurn()
-    const current = this.deps.session.currentSessionId()
-    if (current === null || current !== sessionId) {
-      throw this.refuse(null, 'caller_not_allowed', 'Only the current avatar session may call.', {
-        verb: call.verb
-      })
-    }
     const verb = findAvatarVerb(call.verb)
     if (verb === undefined) {
       throw this.refuse(null, 'avatar_verb_refused', `${call.verb} is not an avatar verb.`, {
@@ -113,6 +108,14 @@ export class AvatarGate implements AvatarGateServices {
     return verb.binding === 'in-host'
       ? this.invokeInHost(frame, call.args)
       : this.invokeRpc(frame, verb, call.args)
+  }
+
+  private assertAvatarCaller(sessionId: string, verb: string): void {
+    if (this.deps.session.currentSessionId() !== sessionId) {
+      throw this.refuse(null, 'caller_not_allowed', 'Only the current avatar session may call.', {
+        verb
+      })
+    }
   }
 
   /**
@@ -218,6 +221,9 @@ export class AvatarGate implements AvatarGateServices {
       plan = await recheckAfterApproval(this, frame, verb, rawArgs, planned)
     }
     assertBotStillAuthorized(this, frame)
+    if (frame.bot === undefined) {
+      this.assertAvatarCaller(frame.sessionId, verb.name)
+    }
     const result = await dispatchPlan(this, frame, plan)
     this.recordMutation(frame, verb, plan, result)
     if (plan.releaseItem !== null) {
@@ -254,6 +260,7 @@ export class AvatarGate implements AvatarGateServices {
         throw this.refuse(frame, 'avatar_state_changed', 'The liaison’s scope changed.')
       }
     }
+    this.assertAvatarCaller(frame.sessionId, verb.name)
     const result =
       liaison && frame.hostId !== AVATAR_LOCAL_HOST_ID
         ? await forwardLiaisonMessage(this, frame, args)
@@ -298,6 +305,7 @@ export class AvatarGate implements AvatarGateServices {
     const plan = await planAgentMessage(this, frame, rawArgs)
     this.applyActionRules(frame, { workstreamId: null, repoId: null, projectId: null })
     await this.floor(frame, plan.reasons, plan.card)
+    this.assertAvatarCaller(frame.sessionId, frame.verb.name)
     return { result: await runAgentMessage(this, frame, plan) }
   }
 
@@ -308,6 +316,7 @@ export class AvatarGate implements AvatarGateServices {
     const plan = await planQuestionAnswer(this, frame, rawArgs)
     this.applyActionRules(frame, { workstreamId: null, repoId: null, projectId: null })
     await this.floor(frame, plan.reasons, plan.card)
+    this.assertAvatarCaller(frame.sessionId, frame.verb.name)
     return { result: await runQuestionAnswer(this, frame, plan) }
   }
 

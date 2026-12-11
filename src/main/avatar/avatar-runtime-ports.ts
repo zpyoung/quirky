@@ -53,8 +53,11 @@ export type AvatarLauncher = {
     model: string | null
   }): Promise<void>
   providerConversationOf(sessionId: string): string | null
-  /** `crashed`: it died on its own, not by a host close or a Quirky quit. */
-  sessionHealth(sessionId: string): 'alive' | 'crashed' | 'missing'
+  /** An idle chat is resumable; only a live owner can act. */
+  sessionHealth(
+    sessionId: string,
+    homeWorkspaceKey: string | null
+  ): 'alive' | 'idle' | 'crashed' | 'unverified' | 'missing'
   onDeath(listener: (sessionId: string) => void): Promise<() => void>
   /** The id a client opens the home folder workspace by. */
   worktreeIdOf(homeWorkspaceKey: string): Promise<string>

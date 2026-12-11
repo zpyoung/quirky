@@ -71,6 +71,7 @@ test('Rules confirms exactly the displayed coverage, and leaving Rules discards 
         if (!(await pane.isVisible())) {
           await page.locator('[data-rail-tool="avatar"]').click()
         }
+        await expect(pane.getByRole('textbox', { name: 'Message the avatar' })).toBeDisabled()
         await pane.getByRole('button', { name: /^Rules \(/ }).click()
         await expect(page.getByTestId('avatar-rules-view')).toBeVisible()
       }
@@ -85,6 +86,18 @@ test('Rules confirms exactly the displayed coverage, and leaving Rules discards 
           animations: 'disabled'
         })
 
+      await openRules()
+      await page
+        .getByTestId('avatar-rules-view')
+        .getByRole('button', { name: 'Avatar', exact: true })
+        .click()
+      await expect(
+        page.getByTestId('avatar-pane').getByRole('textbox', { name: 'Message the avatar' })
+      ).toBeDisabled()
+      await page.getByTestId('avatar-pane').screenshot({
+        path: testInfo.outputPath('appearance-screenshots', 'avatar-no-exact-session.png'),
+        animations: 'disabled'
+      })
       await openRules()
       await expect(kind(full.text, 'Question')).toHaveAttribute('aria-pressed', 'true')
       await expect(kind(full.text, 'Failed')).toHaveAttribute('aria-pressed', 'true')

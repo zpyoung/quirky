@@ -121,7 +121,7 @@ describe('avatar input boundary', () => {
   beforeEach(() => {
     setAvatarSessionIdProvider({
       currentSessionId: () => AVATAR,
-      isAvatarSession: (sessionId) => sessionId === RETIRED,
+      protectsSession: (sessionId) => sessionId === AVATAR || sessionId === RETIRED,
       homeWorkspaceIds: () => [HOME]
     })
   })
@@ -215,6 +215,7 @@ describe('avatar input boundary', () => {
   })
 
   it("refuses a session the avatar replaced, as a target and as a caller's claim", () => {
+    expect(isAvatarSession(RETIRED)).toBe(false)
     expect(
       refuseAvatarBoundary(request('agentSession.send', byEnvelope(RETIRED)), AGENT_CLI)
     ).toEqual(expect.any(String))

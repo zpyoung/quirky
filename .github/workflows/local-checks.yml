@@ -183,11 +183,24 @@ jobs:
       - uses: ./.github/actions/install-node-dependencies
         with:
           native-runtime: node
+          cache-dependency-path: |
+            pnpm-lock.yaml
+            mobile/pnpm-lock.yaml
+      - uses: ./.github/actions/install-mobile-dependencies
       - run: pnpm run build:packages
-      - name: Verify live Avatar inbox registration
+      - name: Verify Avatar registration, exact session identity and rule authorization
         run: |
           pnpm exec vitest run --config config/vitest.config.ts --project node \
-            src/main/avatar/avatar-registration.test.ts
+            src/main/avatar/avatar-registration.test.ts \
+            src/main/avatar/avatar-runtime.test.ts \
+            src/main/avatar/avatar-engine-launch.test.ts \
+            src/main/avatar/avatar-gate-recheck.test.ts \
+            src/main/avatar/avatar-wiring.test.ts \
+            src/main/avatar/avatar-start-work.test.ts \
+            src/main/avatar/avatar-direct-items.test.ts \
+            src/main/runtime/rpc/avatar-input-boundary.test.ts \
+            src/renderer/src/components/avatar/use-avatar-state.test.ts
+          pnpm --dir mobile exec vitest run src/avatar/use-avatar.test.tsx
 
   macos-contracts:
     if: inputs.diagnostics == 'macos-contracts'
