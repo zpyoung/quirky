@@ -449,7 +449,11 @@ export function ChatView({
                               )}
                             </p>
                           )}
-                          <ChatTurnList turns={turns} isWorking={controller.isWorking} />
+                          <ChatTurnList
+                            turns={turns}
+                            isWorking={controller.isWorking}
+                            avatar={hasAvatarFeed}
+                          />
                           {turns.length === 0 ? emptyState : null}
                           <BrainstormTranscriptFooter />
                         </div>

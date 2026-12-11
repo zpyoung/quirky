@@ -175,6 +175,7 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
     isVisible,
     composerScopeKey: structuredAgentSessionDraftScopeKey(sessionId),
     queueFollowUps: avatar !== undefined || queueFollowUpsSetting,
+    preserveContextHistory: avatar !== undefined,
     hostStopping: hostExecution.stopping,
     hostOptionStamp: hostExecution.optionStamp,
     providerStarting: hostExecution.phase === 'starting',

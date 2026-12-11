@@ -416,6 +416,7 @@ export function Turn({
   index,
   isLatest,
   isWorking,
+  avatar = false,
   expanded,
   onToggle
 }: {
@@ -423,6 +424,7 @@ export function Turn({
   index: number
   isLatest: boolean
   isWorking: boolean
+  avatar?: boolean
   expanded: boolean
   onToggle: (turnKey: string) => void
 }): React.JSX.Element {
@@ -455,6 +457,11 @@ export function Turn({
   const copyOffered =
     answerMarkdown !== '' &&
     (layout.ending === 'answer' || layout.ending === 'stopped' || layout.ending === 'interrupted')
+  const showFooter =
+    !avatar ||
+    layout.ending === 'failed' ||
+    layout.ending === 'stopped' ||
+    layout.ending === 'interrupted'
 
   const frames = blocks.flatMap((block, blockIndex) => {
     const place = layout.places[blockIndex] ?? 'card'
@@ -499,29 +506,33 @@ export function Turn({
           <AvatarBlockView key={blockKey(block, blockIndex)} block={block} />
         ) : null
       )}
-      <div
-        aria-hidden="true"
-        className="my-1.5 flex items-center gap-2 text-2xs uppercase tracking-wide text-chat-foreground-faint"
-      >
-        <span className="h-px flex-1 bg-border" />
-        <span>
-          {translate('components.chat.turn.turnHeading', 'Turn {{number}} · {{time}}', {
-            number: index + 1,
-            time: timeOf(turn.at)
-          })}
-        </span>
-        <span className="h-px flex-1 bg-border" />
-      </div>
+      {!avatar ? (
+        <div
+          aria-hidden="true"
+          className="my-1.5 flex items-center gap-2 text-2xs uppercase tracking-wide text-chat-foreground-faint"
+        >
+          <span className="h-px flex-1 bg-border" />
+          <span>
+            {translate('components.chat.turn.turnHeading', 'Turn {{number}} · {{time}}', {
+              number: index + 1,
+              time: timeOf(turn.at)
+            })}
+          </span>
+          <span className="h-px flex-1 bg-border" />
+        </div>
+      ) : null}
       {turn.switched ? <TurnHarness turn={turn} /> : null}
       <UserMessage turn={turn} />
       {frames.length > 0 && <div className="-my-1 flex min-w-0 flex-col">{frames}</div>}
       <PeersWaitingLine turn={turn} />
-      <TurnFooter
-        ending={layout.ending}
-        startedAt={turn.startedAt}
-        durationMs={end?.durationMs}
-        copyText={copyOffered ? answerMarkdown : null}
-      />
+      {showFooter ? (
+        <TurnFooter
+          ending={layout.ending}
+          startedAt={turn.startedAt}
+          durationMs={end?.durationMs}
+          copyText={copyOffered ? answerMarkdown : null}
+        />
+      ) : null}
     </section>
   )
 }

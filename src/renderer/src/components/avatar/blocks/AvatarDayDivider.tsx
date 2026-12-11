@@ -1,6 +1,8 @@
 import { translate } from '@/i18n/i18n'
 import type { AvatarDayRecap } from '../../chat/chat-turns'
 
+const recapList = new Intl.ListFormat()
+
 function counted(count: number, one: [string, string], other: [string, string]): string | null {
   if (count === 0) {
     return null
@@ -19,18 +21,18 @@ export function avatarDayRecapText(recap: AvatarDayRecap): string {
     ),
     counted(
       recap.passed,
-      ['components.avatar.blocks.day.passed_one', '{{count}} passed to you'],
-      ['components.avatar.blocks.day.passed_other', '{{count}} passed to you']
+      ['components.avatar.blocks.day.passed_one', '{{count}} item passed to you'],
+      ['components.avatar.blocks.day.passed_other', '{{count}} items passed to you']
     ),
     counted(
       recap.settled,
-      ['components.avatar.blocks.day.settled_one', '{{count}} settled for you'],
-      ['components.avatar.blocks.day.settled_other', '{{count}} settled for you']
+      ['components.avatar.blocks.day.settled_one', '{{count}} item settled for you'],
+      ['components.avatar.blocks.day.settled_other', '{{count}} items settled for you']
     ),
     counted(
       recap.refused,
-      ['components.avatar.blocks.day.refused_one', '{{count}} refused by Quirky'],
-      ['components.avatar.blocks.day.refused_other', '{{count}} refused by Quirky']
+      ['components.avatar.blocks.day.refused_one', '{{count}} action refused by Quirky'],
+      ['components.avatar.blocks.day.refused_other', '{{count}} actions refused by Quirky']
     ),
     counted(
       recap.youActed,
@@ -41,7 +43,7 @@ export function avatarDayRecapText(recap: AvatarDayRecap): string {
   if (parts.length === 0) {
     return translate('components.avatar.blocks.day.quiet', 'Nothing new in the log')
   }
-  const counts = parts.join(' · ')
+  const counts = recapList.format(parts)
   return recap.since === null
     ? counts
     : translate('components.avatar.blocks.day.since', 'Since {{time}}: {{counts}}', {

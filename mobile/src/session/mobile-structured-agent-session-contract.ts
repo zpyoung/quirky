@@ -89,6 +89,7 @@ export type MobileStructuredAgentSessionArgs = {
   connected: boolean
   /** Capability facts from the shared runtime status probe; null follows the legacy wire. */
   hostSupport: StructuredAgentSessionHostSupport | null
+  preserveContextHistory?: boolean
   /** The chat's skill catalog as the composer last read it; a send names the skill it leads with
    *  by the file listed here. A ref because the composer reads the list after this session mounts. */
   skillCatalogRef?: { readonly current: readonly AgentSessionSlashCommand[] | undefined }

@@ -6,7 +6,10 @@ import {
   structuredQuestionTranscript
 } from '../../../src/shared/structured-agent-question-projection'
 import { withNativeChatCutTurnNotices } from '../../../src/shared/native-chat-cut-turn-notice'
-import { agentSessionTranscriptRows } from '../../../src/shared/agent-session-context-clear'
+import {
+  agentSessionHasOlderTranscript,
+  agentSessionTranscriptRows
+} from '../../../src/shared/agent-session-context-clear'
 import { tuiAgentDisplayName } from '../../../src/shared/tui-agent-display-names'
 import { isStructuredAgentSessionMainAgentWorking } from '../../../src/shared/structured-agent-session-main-agent-working'
 import { isFinalAgentSessionReadRefusal } from '../../../src/shared/structured-agent-session-read-refusal'
@@ -78,6 +81,7 @@ export function useMobileStructuredAgentSession(
     onActionResolved,
     onSendError,
     hostSupport,
+    preserveContextHistory = false,
     skillCatalogRef
   } = args
   // Only a host that queues sends gets the delivery field; any host's published cards show.
@@ -164,10 +168,11 @@ export function useMobileStructuredAgentSession(
   // notice a cut turn with no row gets.
   const transcriptItems = useMemo(
     () =>
-      withNativeChatCutTurnNotices(agentSessionTranscriptRows(state.items), {
-        agentName: agent ? (tuiAgentDisplayName(agent) ?? agent) : undefined
-      }),
-    [agent, state.items]
+      withNativeChatCutTurnNotices(
+        preserveContextHistory ? state.items : agentSessionTranscriptRows(state.items),
+        { agentName: agent ? (tuiAgentDisplayName(agent) ?? agent) : undefined }
+      ),
+    [agent, preserveContextHistory, state.items]
   )
   const sends = useMobileStructuredSends({
     sessionKey,
@@ -461,7 +466,11 @@ export function useMobileStructuredAgentSession(
       error: state.error,
       readFailedFinally: status === 'error' && isFinalAgentSessionReadRefusal(state.readRefusal),
       // History that can never be read from here ends paging; its line says so.
-      hasMore: state.hasOlder && olderPages !== 'unavailable',
+      hasMore:
+        olderPages !== 'unavailable' &&
+        (preserveContextHistory
+          ? state.hasOlder
+          : agentSessionHasOlderTranscript(state.items, state.hasOlder)),
       loadingEarlier: olderPages === 'loading',
       olderPages,
       loadEarlier

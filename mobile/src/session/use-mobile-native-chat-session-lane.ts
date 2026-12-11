@@ -21,6 +21,7 @@ export function useMobileNativeChatSessionLane({
   sourceIdentity,
   draftKey,
   hostSupport,
+  preserveContextHistory = false,
   skillCatalogRef,
   appendComposerTextRef,
   enabled,
@@ -40,6 +41,7 @@ export function useMobileNativeChatSessionLane({
   sourceIdentity: Parameters<typeof useMobileNativeChatSession>[0]['sourceIdentity']
   draftKey?: string | null
   hostSupport: StructuredAgentSessionHostSupport | null
+  preserveContextHistory?: boolean
   skillCatalogRef?: MobileStructuredAgentSessionArgs['skillCatalogRef']
   /** The active pane's live composer; a queued card's Edit copies through it.
    *  A ref because the drafts (and their append) mount after this lane. */
@@ -71,6 +73,7 @@ export function useMobileNativeChatSessionLane({
     sourceIdentity,
     ...(draftKey ? { draftKey } : {}),
     hostSupport,
+    preserveContextHistory,
     ...(skillCatalogRef ? { skillCatalogRef } : {}),
     appendComposerText,
     enabled,

@@ -260,7 +260,7 @@ describe('structured agent session reducer', () => {
     expect(restored.hasOlder).toBe(false)
   })
 
-  it('stops offering older history once a /clear divider is loaded, live or paged in', () => {
+  it('preserves the journal pagination boundary even when the view may hide rows before /clear', () => {
     const clearRow = (sequence: number): AgentJournalRenderItem => ({
       ...item(`clear-${sequence}`, sequence),
       body: {
@@ -288,7 +288,7 @@ describe('structured agent session reducer', () => {
         }
       }
     })
-    expect(cleared.hasOlder).toBe(false)
+    expect(cleared.hasOlder).toBe(true)
 
     const afterLongChat = reduceStructuredAgentSession(EMPTY_STRUCTURED_AGENT_SESSION, {
       type: 'history-page',
@@ -300,7 +300,7 @@ describe('structured agent session reducer', () => {
       page: { ...hydrationPage([item('old', 10), clearRow(11)]), hasOlder: true }
     })
     expect(pagedBack.items.map(({ itemId }) => itemId)).toEqual(['old', 'clear-11', 'new'])
-    expect(pagedBack.hasOlder).toBe(false)
+    expect(pagedBack.hasOlder).toBe(true)
   })
 
   it('projects additive background task state without changing transcript identity', () => {

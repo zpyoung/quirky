@@ -9,10 +9,12 @@ import { Turn } from './Turn'
  */
 export const ChatTurnList = memo(function ChatTurnList({
   turns,
-  isWorking
+  isWorking,
+  avatar = false
 }: {
   turns: readonly ChatTurn[]
   isWorking: boolean
+  avatar?: boolean
 }): React.JSX.Element {
   const [openedTurns, setOpenedTurns] = useState<ReadonlySet<string>>(() => new Set())
   const toggleTurn = useCallback((key: string) => {
@@ -37,6 +39,7 @@ export const ChatTurnList = memo(function ChatTurnList({
           index={index}
           isLatest={index === turns.length - 1}
           isWorking={isWorking}
+          avatar={avatar}
           expanded={openedTurns.has(turn.key)}
           onToggle={toggleTurn}
         />

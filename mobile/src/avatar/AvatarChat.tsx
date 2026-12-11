@@ -118,6 +118,7 @@ export function AvatarChat({
     nativeChatInputLeaseReady: false,
     connState,
     agentSessionHostSupport,
+    preserveContextHistory: true,
     onSendError: sendError.show,
     onSendResolved: sendError.clear
   })

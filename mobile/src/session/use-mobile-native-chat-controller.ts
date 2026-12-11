@@ -47,6 +47,7 @@ export function useMobileNativeChatController(args: {
   connState: ConnectionState
   /** Host capability fact from the shared runtime status probe. */
   agentSessionHostSupport?: StructuredAgentSessionHostSupport | null
+  preserveContextHistory?: boolean
   /** Forwarded to the session lane, a refusal's cause with it. */
   onSendError: Parameters<typeof useMobileNativeChatSessionLane>[0]['onSendError']
   /** Retires a held failure banner. Any accepted chat write clears it — a delivered
@@ -64,6 +65,7 @@ export function useMobileNativeChatController(args: {
     nativeChatInputLeaseReady,
     connState,
     agentSessionHostSupport: executionHostSupport = null,
+    preserveContextHistory = false,
     onSendError,
     onSendResolved
   } = args
@@ -124,6 +126,7 @@ export function useMobileNativeChatController(args: {
       enabled: showNativeChat,
       connState,
       hostSupport: agentSessionHostSupport,
+      preserveContextHistory,
       skillCatalogRef,
       appendComposerTextRef,
       onSendError,

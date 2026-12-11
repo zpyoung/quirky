@@ -4,6 +4,7 @@ import {
   NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE
 } from '../../../../shared/native-chat-usage-limit-cut'
 import { encodeNativeChatTranscriptIdentity } from '../../../../shared/native-chat-transcript-retention'
+import { agentSessionHasOlderTranscript } from '../../../../shared/agent-session-context-clear'
 import { refreshStructuredAgentSessionCommands } from './structured-agent-session-command-refresh'
 import { useMemo, useRef } from 'react'
 import { useStructuredAgentSessionSendOptions } from './use-structured-agent-session-send-options'
@@ -76,6 +77,8 @@ export function useStructuredAgentSession(args: {
   composerScopeKey?: string
   /** The chat-wide "queue follow-ups" setting; off keeps mid-turn sends immediate. */
   queueFollowUps?: boolean
+  /** A provider context reset is a divider, not the start of the visible journal. */
+  preserveContextHistory?: boolean
   /** The host says a person's Stop is still ending this session's work. */
   hostStopping?: boolean
   /** The option values the host's status carries; a change re-reads the chat's options. */
@@ -90,6 +93,7 @@ export function useStructuredAgentSession(args: {
     isVisible,
     launch,
     providerStarting = false,
+    preserveContextHistory = false,
     queueFollowUps = true,
     sessionId,
     target,
@@ -184,12 +188,15 @@ export function useStructuredAgentSession(args: {
   )
 
   const contextFloor = contextUsageSupport?.contextFloor
+  const hasOlderTranscript = preserveContextHistory
+    ? state.hasOlder
+    : agentSessionHasOlderTranscript(state.items, state.hasOlder)
   const railOutline = useStructuredAgentSessionRailOutline({
     sessionId,
     target,
     state,
-    contextFloor,
-    enabled: providerVisible
+    contextFloor: preserveContextHistory ? undefined : contextFloor,
+    enabled: providerVisible && hasOlderTranscript
   })
 
   const { pending } = sends
@@ -286,11 +293,11 @@ export function useStructuredAgentSession(args: {
           }
         }
       : null
-  // What the transcript reads: the journal since the latest /clear, plus the one notice a cut turn
-  // with no row gets.
+  // The avatar treats /clear as a transcript divider; the provider context still starts there.
+  const visibleRows = preserveContextHistory ? transportState.journalItems : contextClear.rows
   const transcriptItems = useMemo(
-    () => withNativeChatCutTurnNotices(contextClear.rows, { agentName }),
-    [agentName, contextClear.rows]
+    () => withNativeChatCutTurnNotices(visibleRows, { agentName }),
+    [agentName, visibleRows]
   )
   const messages = useStructuredAgentSessionMessages(
     transcriptItems,
@@ -324,7 +331,9 @@ export function useStructuredAgentSession(args: {
   return {
     epoch: state.epoch,
     /** Whether a live `/clear` is fading the old transcript out, and how many this view drew. */
-    contextClear,
+    contextClear: preserveContextHistory
+      ? { rows: visibleRows, clearing: false, clears: 0 }
+      : contextClear,
     /** The transcript has caught up with the host since this pane last started reading. */
     readCurrent: transportEnabled && readCurrent,
     rewind,
@@ -356,7 +365,7 @@ export function useStructuredAgentSession(args: {
     error: sends.error,
     /** The refusal the failed read met, while `status` is `error`. */
     readRefusal: transportEnabled ? state.readRefusal : undefined,
-    hasOlder: transportEnabled && state.hasOlder,
+    hasOlder: transportEnabled && hasOlderTranscript,
     railOutline: transportEnabled ? railOutline : null,
     loadingOlder: transportEnabled && loadingOlder,
     olderHistoryGeneration,

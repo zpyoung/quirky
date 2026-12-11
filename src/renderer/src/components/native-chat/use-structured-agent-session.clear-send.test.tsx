@@ -24,15 +24,17 @@ const ANSWER: AgentJournalRenderItem = {
   turnScope: { kind: 'thread' }
 }
 
+const transcript = { items: [ANSWER], hasOlder: false }
+
 vi.mock('./use-structured-agent-session-read', () => ({
   useStructuredAgentSessionRead: () => ({
     state: {
       fence: 3,
-      items: [ANSWER],
+      items: transcript.items,
       submissions: [],
       status: 'ready',
       error: null,
-      hasOlder: false,
+      hasOlder: transcript.hasOlder,
       handoff: null
     },
     loadingOlder: false,
@@ -74,7 +76,7 @@ function hostWithAClearOut(): Deferred[] {
   return clears
 }
 
-function view(sessionId: string) {
+function view(sessionId: string, preserveContextHistory = false) {
   return renderHook(
     ({ id }) =>
       useStructuredAgentSession({
@@ -82,6 +84,7 @@ function view(sessionId: string) {
         agent: 'codex',
         target: { kind: 'local' },
         isVisible: true,
+        preserveContextHistory,
         composerScopeKey: structuredAgentSessionDraftScopeKey(id)
       }),
     { initialProps: { id: sessionId } }
@@ -91,10 +94,41 @@ function view(sessionId: string) {
 beforeEach(() => {
   vi.clearAllMocks()
   clearNativeChatComposerDraftsForTests()
+  transcript.items = [ANSWER]
+  transcript.hasOlder = false
 })
 
 afterEach(() => {
   resetStructuredAgentSessionSendsForTests()
+})
+
+it('keeps the avatar’s earlier turns readable without exposing them as the current context', () => {
+  const clear: AgentJournalRenderItem = {
+    itemId: 'refresh',
+    sequence: 2,
+    revision: 1,
+    observedAt: 2,
+    body: {
+      kind: 'status',
+      text: 'Context cleared',
+      presentation: 'context-cleared',
+      contextClear: { operationId: 'refresh-op', afterFence: 3, clearedAt: 2 }
+    }
+  }
+  transcript.items = [ANSWER, clear]
+  transcript.hasOlder = true
+  const avatar = view('avatar-session', true)
+  const ordinary = view('ordinary-session')
+  expect(avatar.result.current.journalItems.map(({ itemId }) => itemId)).toEqual([
+    'answer',
+    'refresh'
+  ])
+  expect(avatar.result.current.hasOlder).toBe(true)
+  expect(avatar.result.current.contextClear.clearing).toBe(false)
+  expect(ordinary.result.current.journalItems.map(({ itemId }) => itemId)).toEqual(['refresh'])
+  expect(ordinary.result.current.hasOlder).toBe(false)
+  avatar.unmount()
+  ordinary.unmount()
 })
 
 function cleared(replacementSessionId?: string) {
