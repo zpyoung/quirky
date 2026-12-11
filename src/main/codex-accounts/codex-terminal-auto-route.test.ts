@@ -4,7 +4,6 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getDefaultSettings } from '../../shared/constants'
 import type { CodexManagedAccount } from '../../shared/managed-account-types'
-import { isTerminalAutoSwitchEnabled } from '../antigravity/native-account-host'
 import { setMainHttpClient } from '../network/http-client'
 import { resolveCodexTerminalAutoRoute } from './codex-terminal-auto-route'
 
@@ -13,7 +12,6 @@ vi.mock('../../shared/app-environment', () => ({
   hasAppEnvironment: () => true,
   getAppEnvironment: () => ({ getPath: () => fixture.root })
 }))
-vi.mock('../antigravity/native-account-host', () => ({ isTerminalAutoSwitchEnabled: vi.fn() }))
 
 function savedAccount(id: string, displayOrder: number): CodexManagedAccount {
   const managedHomePath = join(fixture.root, 'codex-accounts', id, 'home')
@@ -68,6 +66,7 @@ function setup() {
   const active = savedAccount('active', 0)
   let settings = {
     ...getDefaultSettings(fixture.root),
+    codexTerminalAutoSwitch: true,
     activeCodexManagedAccountId: active.id,
     activeCodexManagedAccountIdsByRuntime: { host: active.id, wsl: {} },
     codexManagedAccounts: [active, second, first]
@@ -112,7 +111,6 @@ beforeEach(() => {
     vi.stubEnv(name, undefined)
   }
   vi.stubEnv('HOME', fixture.root)
-  vi.mocked(isTerminalAutoSwitchEnabled).mockReturnValue(true)
 })
 
 afterEach(() => {
@@ -203,8 +201,16 @@ describe('Codex terminal automatic routing', () => {
     await expect(
       h.resolveRoute({ launchEnv: { CODEX_HOME: '/explicit/home' } })
     ).resolves.toBeNull()
-    vi.mocked(isTerminalAutoSwitchEnabled).mockReturnValue(false)
-    await expect(h.resolveRoute()).resolves.toBeNull()
+    await expect(
+      h.resolveRoute({
+        getSettings: () => ({ ...h.getSettings(), codexTerminalAutoSwitch: false })
+      })
+    ).resolves.toBeNull()
+    await expect(
+      h.resolveRoute({
+        getSettings: () => ({ ...h.getSettings(), codexTerminalAutoSwitch: undefined })
+      })
+    ).resolves.toBeNull()
     expect(request).not.toHaveBeenCalled()
   })
 })

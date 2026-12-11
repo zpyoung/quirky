@@ -487,6 +487,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   }
   /** Opt-in linking of new history between accounts; disabling leaves existing rollouts intact. */
   codexShareHistoryAcrossAccounts?: boolean
+  /** Opt in to selecting another saved Codex login for a fresh terminal when quota is exhausted. */
+  codexTerminalAutoSwitch?: boolean
   /** Per-agent default CLI arguments appended after the binary/path and before prompts. */
   agentDefaultArgs?: Partial<Record<TuiAgent, string>>
   agentLaunchDefaults?: AgentLaunchDefaults

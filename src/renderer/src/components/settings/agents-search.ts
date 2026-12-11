@@ -149,6 +149,18 @@ const getAllAgentsPaneSearchEntries = createLocalizedCatalog(() => [
     keywords: ['Codex', 'history', 'share', 'accounts']
   },
   {
+    title: translate(
+      'settings.agents.codexTerminalAutoSwitch.title',
+      'Automatically switch accounts for new Codex terminals'
+    ),
+    id: 'codex-terminal-auto-switch',
+    description: translate(
+      'settings.agents.codexTerminalAutoSwitch.description',
+      'If the selected login is out of quota, a new Codex terminal can start on another saved login. Running sessions and your selected default stay unchanged.'
+    ),
+    keywords: ['Codex', 'account', 'quota', 'switch']
+  },
+  {
     title: getAgentGeneratedTabTitlesTitle(),
     description: getAgentGeneratedTabTitlesDescription(),
     keywords: getAgentGeneratedTabTitlesSearchKeywords()

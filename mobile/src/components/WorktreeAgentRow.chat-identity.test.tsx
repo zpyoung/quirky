@@ -13,6 +13,7 @@ vi.mock('react-native', () => ({
 }))
 vi.mock('lucide-react-native', () => ({ ChevronDown: 'ChevronDown', ChevronRight: 'ChevronRight' }))
 vi.mock('./AgentStateDot', () => ({ AgentStateDot: () => null }))
+vi.mock('../hooks/use-now', () => ({ useSharedNow: () => 2_000 }))
 vi.mock('./MobileAgentIcon', () => ({
   MobileAgentIcon: ({ agentId }: { agentId: string }) =>
     createElement('TerminalAgentIcon', { agentId }),
@@ -79,6 +80,30 @@ describe('agent rows with a Chat identity', () => {
     const tree = render(row(agent({})))
     expect(icons(tree, 'TerminalAgentIcon')[0]!.props.agentId).toBe('claude')
     expect(icons(tree, 'ChatAgentIcon')).toHaveLength(0)
+  })
+
+  it.each([true, undefined] as const)(
+    'shows a host cache deadline for Claude (chat: %s)',
+    (chatProvider) => {
+      const tree = render(row(agent({ chatProvider, promptCacheExpiresAt: 67_000 })))
+      expect(
+        tree.root
+          .findByProps({ accessibilityLabel: 'Prompt cache expires in 65 seconds' })
+          .children.join('')
+      ).toBe('Cache 1:05')
+    }
+  )
+
+  it('hides a cache countdown after the deadline or for an old host', () => {
+    const tree = render(row(agent({ promptCacheExpiresAt: 1_000 })))
+    const timers = () =>
+      tree.root.findAll((node) => {
+        const label: unknown = node.props.accessibilityLabel
+        return typeof label === 'string' && label.startsWith('Prompt cache expires')
+      })
+    expect(timers()).toHaveLength(0)
+    act(() => tree.update(row(agent({}))))
+    expect(timers()).toHaveLength(0)
   })
 
   it('draws the summary chip of a chat with the same badge', () => {

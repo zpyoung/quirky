@@ -17,6 +17,7 @@ import { MobileAgentIcon, MobileChatAgentIcon } from './MobileAgentIcon'
 import { mobileChatIdentityOf, mobileChatIdentityText } from './mobile-chat-provider-identity'
 import type { AgentChildRowModel } from '../../../src/shared/agent-child-row-model'
 import { mobileAgentChildRowText } from '../session/mobile-agent-child-row-text'
+import { useSharedNow } from '../hooks/use-now'
 
 export const AGENT_ROW_INDENT_PER_DEPTH = 14
 
@@ -31,6 +32,20 @@ type Props = {
   isReadOnly?: boolean
   onPress?: (paneKey: string) => void
   trailing?: ReactNode
+}
+
+function PromptCacheCountdown({ expiresAt }: { expiresAt: number }) {
+  const now = useSharedNow(1_000)
+  const seconds = Math.ceil((expiresAt - now) / 1_000)
+  if (seconds <= 0) {
+    return null
+  }
+  const countdown = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+  return (
+    <Text style={styles.time} accessibilityLabel={`Prompt cache expires in ${seconds} seconds`}>
+      Cache {countdown}
+    </Text>
+  )
 }
 
 // One inline agent row: state dot → identity → last message/prompt → time ago.
@@ -89,6 +104,9 @@ function WorktreeAgentRowComponent({
           label
         )}
       </Text>
+      {!childRow && agent.promptCacheExpiresAt !== undefined && agent.promptCacheExpiresAt > now ? (
+        <PromptCacheCountdown expiresAt={agent.promptCacheExpiresAt} />
+      ) : null}
       {trailing}
       <Text style={styles.time}>{ts}</Text>
     </View>

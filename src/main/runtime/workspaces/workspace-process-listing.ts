@@ -178,11 +178,13 @@ export abstract class QuirkyRuntimeWithGetWorktreePs extends QuirkyRuntimeWithWo
       hookSnapshots: this.getAgentStatusSnapshotFn?.() ?? [],
       readStructuredSummary: getStructuredAgentSessionHost()?.readStatusSummary
     })
+    const settings = this.store?.getSettings()
     attachRuntimeWorktreeAgentRows({
       summaries,
       terminalTitleEvidenceByWorktreeId,
       rowSources,
       orchestrationByPaneKey: this.agentOrchestrationProjection.buildByPaneKey(),
+      promptCacheTtlMs: settings?.promptCacheTimerEnabled ? settings.promptCacheTtlMs : undefined,
       getSummary
     })
     attachWorktreeLoopSummaries(summaries, () => requireLoopService(this))

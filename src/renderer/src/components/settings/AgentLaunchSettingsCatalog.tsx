@@ -190,6 +190,15 @@ export function AgentLaunchSettingsCatalog({
           'settings.agents.codexHistorySharing.description',
           'Makes conversations resumable from other Codex accounts on this host. Turning it off leaves existing history in place.'
         )
+  const automaticCodex = settings.codexTerminalAutoSwitch
+  const automaticCodexLabel = translate(
+    'settings.agents.codexTerminalAutoSwitch.title',
+    'Automatically switch accounts for new Codex terminals'
+  )
+  const automaticCodexDescription = translate(
+    'settings.agents.codexTerminalAutoSwitch.description',
+    'If the selected login is out of quota, a new Codex terminal can start on another saved login. Running sessions and your selected default stay unchanged.'
+  )
   return (
     <>
       <AgentDefaultSetting
@@ -228,6 +237,21 @@ export function AgentLaunchSettingsCatalog({
           }
         />
       </SearchableSetting>
+      {automaticCodex !== undefined ? (
+        <SearchableSetting
+          id="codex-terminal-auto-switch"
+          title={automaticCodexLabel}
+          description={automaticCodexDescription}
+          keywords={['Codex', 'account', 'quota', 'switch']}
+        >
+          <SettingsSwitchRow
+            label={automaticCodexLabel}
+            description={automaticCodexDescription}
+            checked={automaticCodex}
+            onChange={() => save({ type: 'codex-terminal-auto-switch', enabled: !automaticCodex })}
+          />
+        </SearchableSetting>
+      ) : null}
       {renderPermissions({
         mode: permissions.globalMode,
         nonAutoMode: settings.nonAutoPermissionMode,

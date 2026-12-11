@@ -59,6 +59,8 @@ export type RuntimeWorktreeAgentRow = {
   agentWait?: RuntimeTerminalInteractiveWait | null
   stateStartedAt: number
   updatedAt: number
+  /** Host-configured Claude cache deadline, present only for a settled live pane or chat. */
+  promptCacheExpiresAt?: number
   /** Native canonical views win over the CLI roster, including an explicit empty list. */
   children?: AgentChildWorkView[]
   subagents?: AgentSubagentSnapshot[]

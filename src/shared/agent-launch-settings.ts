@@ -39,6 +39,7 @@ export type AgentLaunchSettingsSource = Partial<
     | 'agentLaunchDefaults'
     | 'agentDefaultEnv'
     | 'codexShareHistoryAcrossAccounts'
+    | 'codexTerminalAutoSwitch'
     | 'nativeChatPermissionMode'
     | 'agentNativeChatPermissionModes'
   >
@@ -54,6 +55,7 @@ export type AgentLaunchSettings = {
   environmentNames: Partial<Record<TuiAgent, string[]>>
   /** Absent only on older runtime hosts. */
   codexShareHistoryAcrossAccounts?: boolean
+  codexTerminalAutoSwitch?: boolean
   permissionMode: Exclude<AgentPermissionMode, 'auto'>
   autoPermissionMode?: true
   /** With Auto on: the combined mode of agents Auto doesn't cover. Absent from older hosts. */
@@ -65,6 +67,7 @@ export type AgentLaunchSettingsMutation =
   | { type: 'model-default'; agent: TuiAgent; value: AgentLaunchOptionSelection | null }
   | { type: 'availability'; agent: TuiAgent; enabled: boolean }
   | { type: 'codex-history-sharing'; enabled: boolean }
+  | { type: 'codex-terminal-auto-switch'; enabled: boolean }
   | {
       type: 'permissions'
       mode: Exclude<AgentPermissionMode, 'mixed'>
@@ -89,6 +92,7 @@ export function projectAgentLaunchSettings(
     agentCmdOverrides: { ...settings.agentCmdOverrides },
     agentDefaultArgs: normalizeTuiAgentArgsRecord(settings.agentDefaultArgs),
     codexShareHistoryAcrossAccounts: settings.codexShareHistoryAcrossAccounts === true,
+    codexTerminalAutoSwitch: settings.codexTerminalAutoSwitch === true,
     ...(settings.agentLaunchDefaults ? { agentLaunchDefaults: settings.agentLaunchDefaults } : {}),
     environmentNames: Object.fromEntries(
       Object.entries(settings.agentDefaultEnv ?? {}).map(([agent, env]) => [
@@ -148,6 +152,8 @@ export function agentLaunchSettingsMutationUpdates(
       )
     case 'codex-history-sharing':
       return { codexShareHistoryAcrossAccounts: mutation.enabled }
+    case 'codex-terminal-auto-switch':
+      return { codexTerminalAutoSwitch: mutation.enabled }
     case 'permissions': {
       const nativeMode =
         mutation.mode === 'yolo' ? 'full-access' : mutation.mode === 'auto' ? 'auto' : 'ask'

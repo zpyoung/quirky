@@ -22,9 +22,10 @@ export function attachRuntimeWorktreeAgentRows(args: {
   rowSources: ReadonlyMap<string, RuntimeWorktreeAgentSource>
   terminalTitleEvidenceByWorktreeId: ReadonlyMap<string, readonly RuntimeTerminalTitleEvidence[]>
   orchestrationByPaneKey: Record<string, OrchestrationDisplay> | null | undefined
+  promptCacheTtlMs?: number
   getSummary: RuntimeWorktreePsSummaryLookup
 }): void {
-  const { rowSources } = args
+  const { rowSources, promptCacheTtlMs = 0 } = args
   const now = Date.now()
   const rowsByWorktree = new Map<string, RuntimeWorktreeAgentRow[]>()
   for (const source of rowSources.values()) {
@@ -37,6 +38,15 @@ export function attachRuntimeWorktreeAgentRows(args: {
       continue
     }
     const orchestration = args.orchestrationByPaneKey?.[source.paneKey]
+    const cacheExpiresAt = source.stateStartedAt + promptCacheTtlMs
+    const showPromptCache =
+      promptCacheTtlMs > 0 &&
+      cacheExpiresAt > now &&
+      source.connectionId === null &&
+      source.agentType === 'claude' &&
+      source.state === 'done' &&
+      !source.interrupted &&
+      (source.hasLivePty === true || source.structuredHost === 'owned')
     const row: RuntimeWorktreeAgentRow = {
       paneKey: source.paneKey,
       parentPaneKey: orchestration?.parentPaneKey ?? null,
@@ -60,6 +70,7 @@ export function attachRuntimeWorktreeAgentRows(args: {
       ...(source.mainAgent ? { mainAgent: source.mainAgent } : {}),
       stateStartedAt: source.stateStartedAt,
       updatedAt: source.updatedAt,
+      ...(showPromptCache ? { promptCacheExpiresAt: cacheExpiresAt } : {}),
       ...(source.children !== undefined ? { children: source.children } : {}),
       ...(source.subagents !== undefined ? { subagents: source.subagents } : {}),
       ...(source.structuredHost === 'owned' ? { structuredHostOwned: true as const } : {}),

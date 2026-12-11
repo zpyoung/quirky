@@ -6,7 +6,6 @@ import { isDefinitiveAbsence } from '../../shared/definitive-filesystem-absence'
 import type { GlobalSettings } from '../../shared/global-settings-types'
 import type { CodexManagedAccount } from '../../shared/managed-account-types'
 import { tokenizeStartupCommand } from '../../shared/tui-agent-startup-shell'
-import { isTerminalAutoSwitchEnabled } from '../antigravity/native-account-host'
 import { hasCustomCodexHomeOverrideForLaunch } from '../codex/codex-real-home-path'
 import { isCodexStateDbBackfillPending } from '../codex/codex-state-db'
 import { compareSavedAccounts } from '../provider-account-presentation'
@@ -126,7 +125,7 @@ export async function resolveCodexTerminalAutoRoute(args: {
   getSettings: () => GlobalSettings | undefined
   signal?: AbortSignal
 }): Promise<CodexTerminalAutoRoute | null> {
-  if (!args.command || !args.cwd || args.signal?.aborted || !isTerminalAutoSwitchEnabled()) {
+  if (!args.command || !args.cwd || args.signal?.aborted) {
     return null
   }
   const command = tokenizeStartupCommand(args.command, 'posix')
@@ -144,7 +143,7 @@ export async function resolveCodexTerminalAutoRoute(args: {
     return null
   }
   const settings = args.getSettings()
-  if (!settings) {
+  if (settings?.codexTerminalAutoSwitch !== true) {
     return null
   }
   const activeId = normalizeCodexRuntimeSelection(settings).host
@@ -186,7 +185,7 @@ export async function resolveCodexTerminalAutoRoute(args: {
     if (
       !signal.aborted &&
       args.getSettings() === settings &&
-      isTerminalAutoSwitchEnabled() &&
+      settings.codexTerminalAutoSwitch === true &&
       reached.validUntil > Date.now() &&
       capacity.validUntil > Date.now() &&
       currentSource?.contents === source.contents &&
