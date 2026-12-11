@@ -29,7 +29,9 @@ import { themedStyleSheet } from '../theme/themed-styles'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { MobileNativeChatSubagentDetailsContext } from './mobile-native-chat-subagent-details-context'
 import {
+  MobileNativeChatTaskSelectContext,
   mobileNativeChatSubagentDetailLines,
+  mobileNativeChatTaskOpening,
   nativeChatTaskSubagentEntry
 } from './mobile-native-chat-task-select'
 
@@ -48,6 +50,33 @@ function stateDotStyle(state: NativeChatSubagentState): ViewStyle {
     case 'unverifiable':
       return { backgroundColor: colors.textMuted }
   }
+}
+
+/** A card row's heading: pressable, naming the task and its state, when selecting the task opens
+ *  something, as desktop's card rows are. */
+function TaskHeading({
+  task,
+  children
+}: {
+  task: NativeChatTaskRow | undefined
+  children: React.ReactNode
+}): React.JSX.Element {
+  const select = useContext(MobileNativeChatTaskSelectContext)
+  if (!task || !select || mobileNativeChatTaskOpening(task) === null) {
+    return <View style={styles.entryHeading}>{children}</View>
+  }
+  return (
+    <Pressable
+      testID="task-card-select"
+      accessibilityRole="button"
+      accessibilityLabel={`${task.label}, ${NATIVE_CHAT_TASK_COPY.state[task.state]}`}
+      hitSlop={4}
+      style={({ pressed }) => [styles.entryHeading, pressed && styles.pressed]}
+      onPress={() => select(task)}
+    >
+      {children}
+    </Pressable>
+  )
 }
 
 /** Leaf so the 1 s clock re-renders only the digits, never the row or its message. */
@@ -81,7 +110,7 @@ function SubagentEntry({
   const end = state === 'working' ? null : agent.settledAt
   return (
     <View testID="subagent-group-entry" style={styles.entry}>
-      <View style={styles.entryHeading}>
+      <TaskHeading task={task}>
         {needsYou ? (
           <CircleAlert size={12} color={colors.statusAmber} strokeWidth={2} />
         ) : (
@@ -103,7 +132,7 @@ function SubagentEntry({
             </>
           ) : null}
         </Text>
-      </View>
+      </TaskHeading>
       {facts ? <Text style={styles.detail}>{facts}</Text> : null}
       {hint ? (
         <Text style={styles.detail} numberOfLines={3}>
@@ -210,12 +239,13 @@ function taskStateColor(state: NativeChatTaskState): string {
   }
 }
 
-/** A background task's row on its card: its name and the roster's state. */
+/** A background task's row on its card: its name and the roster's state. Selecting it opens the
+ *  prompt it waits on, else its row in the strip above the composer while it runs. */
 function TaskEntry({ task }: { task: NativeChatTaskRow }) {
   useMobileColorScheme()
   return (
     <View testID="task-card-entry" style={styles.entry}>
-      <View style={styles.entryHeading}>
+      <TaskHeading task={task}>
         {task.state === 'needs-you' ? (
           <CircleAlert size={12} color={colors.statusAmber} strokeWidth={2} />
         ) : (
@@ -225,7 +255,7 @@ function TaskEntry({ task }: { task: NativeChatTaskRow }) {
         <Text style={[styles.entryState, { color: taskStateColor(task.state) }]}>
           {NATIVE_CHAT_TASK_COPY.state[task.state]}
         </Text>
-      </View>
+      </TaskHeading>
     </View>
   )
 }

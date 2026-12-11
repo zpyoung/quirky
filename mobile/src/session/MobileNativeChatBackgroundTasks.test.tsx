@@ -9,6 +9,7 @@ import type { NativeChatTaskRow } from '../../../src/shared/native-chat-task-ros
 import type { NativeChatSubagentDetails } from '../../../src/shared/native-chat-subagent-details'
 import { MobileNativeChatBackgroundTasks } from './MobileNativeChatBackgroundTasks'
 import { MobileNativeChatSubagentDetailsContext } from './mobile-native-chat-subagent-details-context'
+import { colors } from '../theme/mobile-theme'
 
 const NOW = 10_000_000
 const windowWidth = vi.hoisted(() => ({ value: 430 }))
@@ -623,5 +624,88 @@ describe('selecting a task in the strip (SC-12)', () => {
     act(() => row(mounted, 'T1').props.onPress())
     expect(detail()).toHaveLength(0)
     expect(onOpenPrompt).not.toHaveBeenCalled()
+  })
+})
+
+describe('a background task selected on its card or in the strip (SC-12)', () => {
+  let renderer: ReactTestRenderer | null = null
+
+  afterEach(() => {
+    act(() => renderer?.unmount())
+    renderer = null
+  })
+
+  // The host row's provider id is the id the chat's roster names the task by.
+  const tasks = tasksFor({
+    state: 'monitoring',
+    children: [view('s', { kind: 'command', description: 'npm test' })]
+  })
+
+  function command(overrides: Partial<NativeChatTaskRow> = {}): NativeChatTaskRow {
+    return { id: 'task-s', kind: 'task', label: 'npm test', state: 'needs-you', ...overrides }
+  }
+
+  function element(task: NativeChatTaskRow, props: Partial<Props> = {}) {
+    return createElement(MobileNativeChatBackgroundTasks, {
+      tasks,
+      roster: { running: 1, needsYou: 1, runningTasks: [task] },
+      ...props
+    })
+  }
+
+  function mount(task: NativeChatTaskRow, props: Partial<Props> = {}): ReactTestRenderer {
+    const mounted = create(createElement('View'))
+    renderer = mounted
+    act(() => mounted.update(element(task, props)))
+    return mounted
+  }
+
+  function header(mounted: ReactTestRenderer): ReactTestInstance {
+    return mounted.root.findAll(
+      (node) =>
+        String(node.type) === 'Pressable' && node.props.accessibilityState?.expanded !== undefined
+    )[0]!
+  }
+
+  function selectable(mounted: ReactTestRenderer): ReactTestInstance[] {
+    return mounted.root.findAll(
+      (node) =>
+        String(node.type) === 'Pressable' &&
+        node.props.accessibilityRole === 'button' &&
+        String(node.props.accessibilityLabel).startsWith('npm test,')
+    )
+  }
+
+  it('opens the prompt a waiting command asked when its row is pressed, and folds the list', () => {
+    const onOpenPrompt = vi.fn()
+    const mounted = mount(command({ promptId: 'approval-9' }), { onOpenPrompt })
+    act(() => header(mounted).props.onPress())
+    const [row] = selectable(mounted)
+    act(() => row?.props.onPress())
+    expect(onOpenPrompt).toHaveBeenCalledWith('approval-9')
+    expect(header(mounted).props.accessibilityState).toEqual({ expanded: false })
+  })
+
+  it('leaves a command row with no prompt to show itself, with nothing to press', () => {
+    const mounted = mount(command())
+    act(() => header(mounted).props.onPress())
+    expect(selectable(mounted)).toHaveLength(0)
+  })
+
+  it('opens the list to the row of a command selected on its card, and again on a second selection', () => {
+    const task = command()
+    const mounted = mount(task, { revealed: null })
+    expect(header(mounted).props.accessibilityState).toEqual({ expanded: false })
+    const row = () => mounted.root.find((node) => node.props.testID === 'background-task-row')
+
+    act(() => mounted.update(element(task, { revealed: { taskId: 'task-s' } })))
+    expect(header(mounted).props.accessibilityState).toEqual({ expanded: true })
+    expect(row().props.style).toContainEqual(
+      expect.objectContaining({ backgroundColor: colors.bgRaised })
+    )
+
+    act(() => header(mounted).props.onPress())
+    act(() => mounted.update(element(task, { revealed: { taskId: 'task-s' } })))
+    expect(header(mounted).props.accessibilityState).toEqual({ expanded: true })
   })
 })
