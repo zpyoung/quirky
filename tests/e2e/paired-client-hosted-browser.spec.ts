@@ -387,12 +387,17 @@ async function reportFromDraftFrame(
         if (action === 'arm-guard') {
           await frame.executeJavaScript('document.querySelector("#arm-guard").click()')
         } else {
-          await frame.executeJavaScript('document.querySelector("input")?.focus()')
-          guest.debugger.attach('1.3')
-          try {
-            await guest.debugger.sendCommand('Input.insertText', { text: 'keep my draft' })
-          } finally {
-            guest.debugger.detach()
+          const edited = await frame.executeJavaScript(`
+            (() => {
+              const input = document.querySelector('input')
+              input.focus()
+              // Run Chromium's editor in the exact frame without routing input through native focus.
+              return document.execCommand('insertText', false, 'keep my draft') &&
+                input.value === 'keep my draft'
+            })()
+          `)
+          if (!edited) {
+            throw new Error('Chromium did not edit the exact draft input')
           }
         }
         return await report.promise
