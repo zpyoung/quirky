@@ -1,10 +1,14 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import type * as DocPreviewGuestPolicyModule from '../browser/doc-preview-guest-policy'
 import type * as TabRegistrationWaitModule from './browser-tab-registration-wait'
 
 const {
   handleMock,
   removeHandlerMock,
+  webContentsFromIdMock,
   getAuthorizedGuestMock,
   setGrabModeMock,
   awaitGrabSelectionMock,
@@ -22,6 +26,7 @@ const {
 } = vi.hoisted(() => ({
   handleMock: vi.fn(),
   removeHandlerMock: vi.fn(),
+  webContentsFromIdMock: vi.fn(),
   getAuthorizedGuestMock: vi.fn(),
   setGrabModeMock: vi.fn().mockResolvedValue(true),
   awaitGrabSelectionMock: vi.fn().mockResolvedValue({ opId: 'op', kind: 'cancelled' }),
@@ -46,7 +51,7 @@ vi.mock('electron', () => ({
     removeHandler: removeHandlerMock,
     handle: handleMock
   },
-  webContents: { fromId: vi.fn(() => ({ isDestroyed: () => false })) }
+  webContents: { fromId: webContentsFromIdMock }
 }))
 
 vi.mock('./ssh/ssh', () => ({ getSshConnectionStore: () => null }))
@@ -109,22 +114,31 @@ import {
   installDocPreviewGuestPolicy
 } from '../browser/doc-preview-guest-policy'
 import {
+  getDocPreviewGrant,
   mintDocPreviewGrant,
+  resolveDocPreviewTargetPath,
   revokeAllDocPreviewGrants,
   revokeDocPreviewGrant
 } from '../browser/doc-preview-grant-registry'
-import { buildDocPreviewUrl } from '../../shared/doc-preview-scheme'
+import {
+  BROWSER_SITE_PERMISSIONS_FILE_NAME,
+  configureBrowserSitePermissionStore
+} from '../browser/browser-site-permission-store'
+import { BROWSER_EXTENSION_TAB_MUTATION_ADMIT_CHANNEL } from '../../shared/browser-extension-tab-layout'
+import type { BrowserGuestIdleDiscardRequest } from '../../shared/browser-guest-discard-protection'
+import {
+  buildDocPreviewUrl,
+  DOC_PREVIEW_AUTHORIZE_DIRECTORY_CHANNEL
+} from '../../shared/doc-preview-scheme'
+import { setTrustedBrowserRendererWebContentsId } from './browser-renderer-trust'
+import { registerDocPreviewGrantHandlers } from './doc-preview-grant-ipc'
 
 const HOST_RENDERER_ID = 91
 const OTHER_RENDERER_ID = 92
 /** Mirrors browser-grab-ipc's own wait, so elapsing it here settles the same parked request. */
 const GRAB_REGISTRATION_WAIT_MS = 1_000
 
-/**
- * Every `browser:*` invoke channel, split by whether it acts on a guest the reader is looking at
- * (a tool) or manages browser-page, session and profile state. The split is asserted to be total,
- * so a new channel cannot be added without deciding which side of the preview seam it belongs on.
- */
+// Only these invokes can resolve the document guest; the remaining groups do not share that authority.
 const TOOL_CHANNELS = [
   'browser:setGrabMode',
   'browser:awaitGrabSelection',
@@ -196,7 +210,11 @@ const BROWSER_PAGE_CHANNELS = [
   'browser:sitePermissions:set'
 ]
 
-type Handler = (event: { sender: Electron.WebContents }, args: unknown) => unknown
+// Discard needs a registered guest and the scheduler's receipt; wake needs a parked paired page.
+const PAIRED_GUEST_LIFECYCLE_CHANNELS = ['browser:discardClientGuest', 'browser:wakeClientGuest']
+
+type RendererEvent = { sender: Electron.WebContents; senderFrame: Electron.WebFrameMain }
+type Handler = (event: RendererEvent, ...args: unknown[]) => unknown
 
 function registeredHandlers(): Map<string, Handler> {
   const handlers = new Map<string, Handler>()
@@ -206,36 +224,46 @@ function registeredHandlers(): Map<string, Handler> {
   return handlers
 }
 
-function trustedSender(id: number): { sender: Electron.WebContents } {
-  return {
-    sender: {
-      id,
-      isDestroyed: () => false,
-      getType: () => 'window',
-      getURL: () => 'file:///renderer/index.html'
-    } as unknown as Electron.WebContents
+function requireHandler(handlers: Map<string, Handler>, channel: string): Handler {
+  const handler = handlers.get(channel)
+  if (!handler) {
+    throw new Error(`Missing handler for ${channel}`)
   }
+  return handler
+}
+
+function trustedSender(id: number): RendererEvent {
+  // SAFETY: the handlers only use main-frame identity and the renderer properties supplied here.
+  const sender = {
+    id,
+    isDestroyed: () => false,
+    getType: () => 'window',
+    getURL: () => 'file:///renderer/index.html',
+    mainFrame: {}
+  } as unknown as Electron.WebContents
+  return { sender, senderFrame: sender.mainFrame }
 }
 
 let nextDocPageOrdinal = 0
 
-function grantForNewDocPage(): { id: string; browserPageId: string } {
-  nextDocPageOrdinal += 1
-  const browserPageId = `doc-page-${nextDocPageOrdinal}`
-  const grant = mintDocPreviewGrant({
-    owner: { kind: 'ssh', connectionId: 'ssh-1' },
-    root: '/home/alice/docs',
+function grantForNewDocPage(browserPageId = `doc-page-${++nextDocPageOrdinal}`) {
+  return mintDocPreviewGrant({
+    owner: { kind: 'ssh', connectionId: 'scratch-ssh' },
+    root: '/scratch/docs',
     entryRelativePath: 'index.html',
     browserPageId
   })
-  return { id: grant.id, browserPageId }
 }
 
 /** The fake WebContents a preview's policy installs onto; tools are matched against its identity. */
 type PreviewGuestContents = {
+  id: number
   isDestroyed: () => boolean
   getURL: () => string
+  setAudioMuted: Mock<(muted: boolean) => void>
 }
+
+let nextPreviewGuestId = 300
 
 /** A preview guest already showing its document, which is the only state a tool can act in. */
 function renderPreviewForGrant(
@@ -245,6 +273,7 @@ function renderPreviewForGrant(
   grantId: string
   browserPageId: string
   contents: PreviewGuestContents
+  dispose: () => void
   markContentsDestroyed: () => void
 } {
   const browserPageId = grant.browserPageId
@@ -257,21 +286,24 @@ function renderPreviewForGrant(
   const documentUrl = buildDocPreviewUrl(grant.id, 'index.html')
   let contentsDestroyed = false
   const guest = {
+    id: ++nextPreviewGuestId,
     isFocused: () => true,
     isDestroyed: () => contentsDestroyed,
     getURL: () => documentUrl,
+    setAudioMuted: vi.fn<(muted: boolean) => void>(),
     on: vi.fn(register),
     off: vi.fn(),
     once: vi.fn(register),
     setWindowOpenHandler: vi.fn(),
     setWebRTCIPHandlingPolicy: vi.fn()
   }
-  installDocPreviewGuestPolicy(guest as never, { id: hostId, send: vi.fn() })
+  const dispose = installDocPreviewGuestPolicy(guest as never, { id: hostId, send: vi.fn() })
   handlers['did-start-navigation']?.({ url: documentUrl, isMainFrame: true } as never)
   return {
     grantId: grant.id,
     browserPageId,
     contents: guest,
+    dispose,
     // Why without the `destroyed` event: Chromium tears the contents down before main runs that
     // listener, so this is the window the authority has to answer for on its own.
     markContentsDestroyed: () => {
@@ -338,6 +370,8 @@ beforeEach(() => {
   // mocked manager, and those calls belong to that test, not this one.
   revokeAllDocPreviewGrants()
   vi.clearAllMocks()
+  vi.mocked(browserManager.getGuestWebContentsId).mockReturnValue(null)
+  webContentsFromIdMock.mockReturnValue({ isDestroyed: () => false })
   // Why the mocked manager still answers for documents: this file's subject is which channels may
   // reach a document guest, not how the manager splits its registry — that lives in
   // browser-manager-guest-policy-profile.test.ts, against the real manager.
@@ -357,6 +391,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  setTrustedBrowserRendererWebContentsId(null)
   vi.useRealTimers()
 })
 
@@ -367,11 +402,136 @@ async function settle<T>(pending: Promise<T> | T | undefined): Promise<T | undef
 }
 
 describe('doc preview tool authorization', () => {
-  it('classifies every registered browser channel as a tool or a browser-page channel', () => {
+  it('classifies every registered browser invoke by its authority', () => {
     const registered = [...registeredHandlers().keys()].sort()
-    const classified = [...TOOL_CHANNELS, ...BROWSER_PAGE_CHANNELS].sort()
+    const classified = [
+      ...TOOL_CHANNELS,
+      ...BROWSER_PAGE_CHANNELS,
+      ...PAIRED_GUEST_LIFECYCLE_CHANNELS,
+      // Only a pending extension mutation for the exact renderer document can be admitted.
+      BROWSER_EXTENSION_TAB_MUTATION_ADMIT_CHANNEL
+    ].sort()
 
     expect(registered).toEqual(classified)
+  })
+
+  it('keeps approved preview scope separate from guest lifecycle and profile state across replacement', async () => {
+    const scratch = mkdtempSync(join(tmpdir(), 'quirky-preview-inventory-'))
+    configureBrowserSitePermissionStore(scratch)
+    try {
+      setTrustedBrowserRendererWebContentsId(HOST_RENDERER_ID)
+      registerDocPreviewGrantHandlers()
+      const handlers = registeredHandlers()
+      const host = trustedSender(HOST_RENDERER_ID)
+      const other = trustedSender(OTHER_RENDERER_ID)
+      const grant = grantForNewDocPage()
+      const { browserPageId } = grant
+      const target = { browserPageId }
+      const asset = 'styles/scratch.css'
+      const authorize = requireHandler(handlers, DOC_PREVIEW_AUTHORIZE_DIRECTORY_CHANNEL)
+      const hover = requireHandler(handlers, 'browser:extractHoverPayload')
+      const mute = requireHandler(handlers, 'browser:setPageAudioMuted')
+      const discard = requireHandler(handlers, 'browser:discardClientGuest')
+      const wake = requireHandler(handlers, 'browser:wakeClientGuest')
+      const admit = requireHandler(handlers, BROWSER_EXTENSION_TAB_MUTATION_ADMIT_CHANNEL)
+      const resolvePartition = requireHandler(handlers, 'browser:session:resolvePartition')
+      const setPermission = requireHandler(handlers, 'browser:sitePermissions:set')
+      const permission = {
+        profileId: 'default',
+        origin: 'https://scratch.invalid',
+        permission: 'camera',
+        decision: 'block'
+      }
+      const ordinaryGuest = { isDestroyed: () => false, setAudioMuted: vi.fn() }
+      const previewGuests = new Map<number, PreviewGuestContents>()
+      vi.mocked(browserManager.getGuestWebContentsId).mockImplementation((pageId) =>
+        pageId === 'scratch-browser-page' ? 41 : null
+      )
+      webContentsFromIdMock.mockImplementation((id: number) =>
+        id === 41 ? ordinaryGuest : previewGuests.get(id)
+      )
+      expect(mute(host, { browserPageId: 'scratch-browser-page', muted: true })).toBe(true)
+      expect(ordinaryGuest.setAudioMuted).toHaveBeenCalledExactlyOnceWith(true)
+      expect(resolvePartition(host, { profileId: 'default' })).toEqual(expect.any(String))
+      expect(setPermission(host, permission)).toEqual([
+        { origin: permission.origin, decisions: { camera: 'block' } }
+      ])
+      const storePath = join(scratch, BROWSER_SITE_PERMISSIONS_FILE_NAME)
+      const savedPermissions = readFileSync(storePath)
+
+      const expectOrdinaryActionsRefused = async (sender: RendererEvent, guestId: number) => {
+        const environmentId = 'scratch-environment'
+        const request: BrowserGuestIdleDiscardRequest = {
+          browserPageId,
+          webContentsId: guestId,
+          generation: 1,
+          visible: false,
+          policyToken: { rendererId: sender.sender.id, generation: 1, attempt: 1 }
+        }
+        expect(mute(sender, { ...target, muted: true })).toBe(false)
+        expect(discard(sender, environmentId, request)).toBe(false)
+        await expect(
+          wake(sender, { ...target, environmentId, pageHostGeneration: 1 })
+        ).resolves.toBe(false)
+        expect(admit(sender, grant.id)).toBe(false)
+        expect(resolvePartition(sender, { profileId: grant.id })).toBeNull()
+        expect(setPermission(sender, { ...permission, profileId: grant.id })).toEqual([])
+      }
+
+      const original = renderPreviewForGrant(grant)
+      expect(resolveDocPreviewTargetPath(grant, asset)).toBeNull()
+      expect(authorize(host, grant.id, asset)).toBe(true)
+      expect(resolveDocPreviewTargetPath(grant, asset)).toBe('/scratch/docs/styles/scratch.css')
+
+      const replacement = renderPreviewForGrant(grant)
+      previewGuests.set(replacement.contents.id, replacement.contents)
+      expect(replacement.contents.getURL()).toBe(original.contents.getURL())
+      original.dispose()
+      await expectOrdinaryActionsRefused(host, replacement.contents.id)
+      expect(previewAuthoritySpy).not.toHaveBeenCalled()
+      await expect(hover(host, target)).resolves.toEqual({
+        ok: false,
+        reason: 'No element hovered'
+      })
+      expect(extractHoverPayloadMock).toHaveBeenCalledExactlyOnceWith(
+        browserPageId,
+        replacement.contents
+      )
+      expect(resolveDocPreviewTargetPath(grant, asset)).toBe('/scratch/docs/styles/scratch.css')
+      expect(replacement.contents.setAudioMuted).not.toHaveBeenCalled()
+
+      await expect(hover(other, target)).resolves.toEqual({ ok: false, reason: 'Not authorized' })
+      await expectOrdinaryActionsRefused(other, replacement.contents.id)
+      expect(authorize(other, grant.id, 'other/scratch.css')).toBe(false)
+      expect(resolveDocPreviewTargetPath(grant, 'other/scratch.css')).toBeNull()
+      expect(setPermission(other, { ...permission, decision: 'allow' })).toEqual([])
+
+      expect(revokeDocPreviewGrant(grant.id)).toBe(true)
+      await expect(hover(host, target)).resolves.toEqual({ ok: false, reason: 'Guest not ready' })
+      const fresh = grantForNewDocPage(browserPageId)
+      const freshPreview = renderPreviewForGrant(fresh)
+      previewGuests.set(freshPreview.contents.id, freshPreview.contents)
+      replacement.dispose()
+      expect(authorize(host, grant.id, asset)).toBe(false)
+      expect(getDocPreviewGrant(grant.id)).toBeNull()
+      expect(resolveDocPreviewTargetPath(fresh, 'index.html')).toBe('/scratch/docs/index.html')
+      expect(resolveDocPreviewTargetPath(fresh, asset)).toBeNull()
+      await expectOrdinaryActionsRefused(host, freshPreview.contents.id)
+      await expect(hover(host, target)).resolves.toEqual({
+        ok: false,
+        reason: 'No element hovered'
+      })
+      expect(extractHoverPayloadMock.mock.calls).toEqual([
+        [browserPageId, replacement.contents],
+        [browserPageId, freshPreview.contents]
+      ])
+      expect(freshPreview.contents.setAudioMuted).not.toHaveBeenCalled()
+      expect(ordinaryGuest.setAudioMuted).toHaveBeenCalledTimes(1)
+      expect(readFileSync(storePath)).toEqual(savedPermissions)
+      freshPreview.dispose()
+    } finally {
+      rmSync(scratch, { recursive: true, force: true })
+    }
   })
 
   it.each(TOOL_CHANNELS)('drives the preview guest from %s', async (channel) => {

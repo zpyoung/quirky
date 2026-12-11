@@ -38,22 +38,37 @@ import {
   requestExtensionTabMutation
 } from './browser-extension-tab-layout'
 
+function mainFrame(): Electron.WebFrameMain {
+  // SAFETY: the broker only compares native frame identity.
+  return { url: 'file:///renderer/index.html' } as Electron.WebFrameMain
+}
+
 function setup() {
   const send = vi.fn((_channel: string, _event: BrowserExtensionTabMutation) => {})
+  let frame = mainFrame()
   // SAFETY: the fake supplies exactly the native frame identity/liveness and dispatch used by the broker.
   const renderer = {
-    mainFrame: {},
+    get mainFrame() {
+      return frame
+    },
     isDestroyed: () => false,
     send
   } as unknown as Electron.WebContents
-  // SAFETY: frame identity is opaque to the broker. Its methods are not called.
-  const subframe = {} as Electron.WebFrameMain
+  const subframe = mainFrame()
   mocks.trusted = renderer
   registerExtensionTabLayoutHandlers()
   function emit(channel: string, input: unknown, senderFrame = renderer.mainFrame): unknown {
     return mocks.events.get(channel)?.({ sender: renderer, senderFrame }, input)
   }
-  return { renderer, subframe, emit, send }
+  return {
+    renderer,
+    subframe,
+    emit,
+    send,
+    replaceMainFrame: () => {
+      frame = mainFrame()
+    }
+  }
 }
 
 const original = {
@@ -81,6 +96,7 @@ function move(renderer: Electron.WebContents, authorized: () => boolean): Promis
 afterEach(() => {
   mocks.trusted = null
   mocks.events.clear()
+  vi.useRealTimers()
 })
 
 describe('extension browser tab layout authority', () => {
@@ -107,6 +123,43 @@ describe('extension browser tab layout authority', () => {
     emit(BROWSER_EXTENSION_TAB_MUTATION_REPLY_CHANNEL, { requestId, applied: false }, subframe)
     emit(BROWSER_EXTENSION_TAB_MUTATION_REPLY_CHANNEL, { requestId, applied: true })
     await expect(pending).resolves.toBe(true)
+  })
+
+  it('keeps a pending receipt with its renderer and document across a same-URL replacement', async () => {
+    vi.useFakeTimers()
+    const owner = setup()
+    owner.emit(BROWSER_EXTENSION_TAB_LAYOUT_CHANNEL, [original, adjacent])
+    const pending = move(owner.renderer, () => true)
+    const settled = vi.fn()
+    void pending.then(settled)
+    const receipt = owner.send.mock.calls[0][1]
+
+    const other = setup()
+    expect(other.emit(BROWSER_EXTENSION_TAB_MUTATION_ADMIT_CHANNEL, receipt.requestId)).toBe(false)
+    other.emit(BROWSER_EXTENSION_TAB_MUTATION_REPLY_CHANNEL, {
+      requestId: receipt.requestId,
+      applied: true
+    })
+
+    mocks.trusted = owner.renderer
+    const oldFrame = owner.renderer.mainFrame
+    owner.replaceMainFrame()
+    expect(owner.renderer.mainFrame.url).toBe(oldFrame.url)
+    owner.emit(BROWSER_EXTENSION_TAB_LAYOUT_CHANNEL, [original, adjacent])
+    expect(owner.emit(BROWSER_EXTENSION_TAB_MUTATION_ADMIT_CHANNEL, receipt.requestId)).toBe(false)
+    owner.emit(BROWSER_EXTENSION_TAB_MUTATION_REPLY_CHANNEL, {
+      requestId: receipt.requestId,
+      applied: true
+    })
+
+    const fresh = move(owner.renderer, () => true)
+    const { requestId } = owner.send.mock.calls[1][1]
+    expect(owner.emit(BROWSER_EXTENSION_TAB_MUTATION_ADMIT_CHANNEL, requestId)).toBe(true)
+    owner.emit(BROWSER_EXTENSION_TAB_MUTATION_REPLY_CHANNEL, { requestId, applied: true })
+    await expect(fresh).resolves.toBe(true)
+    expect(settled).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(receipt.expiresAt - Date.now())
+    await expect(pending).resolves.toBe(false)
   })
 
   it('does not grant an extension that unloads after queuing a change', async () => {

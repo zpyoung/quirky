@@ -603,9 +603,24 @@ jobs:
             src/renderer/src/components/browser-pane/use-ssh-workspace-browser-route.host-connection.test.tsx \
             src/renderer/src/components/browser-pane/assemble-chrome/ssh-routed-browser-page-gate.test.tsx \
             src/renderer/src/store/slices/browser-session-profiles.test.ts
-          pnpm exec vitest run --config config/vitest.config.ts \
-            src/main/ipc/browser-preview-tool-authorization.test.ts \
-            -t 'never reads the document registry from browser:session:resolvePartition'
+
+      - name: Check browser preview IPC inventory and owner fences
+        if: inputs.browser_read_only && inputs.test_files == '["tests/e2e/paired-client-hosted-browser.spec.ts"]'
+        run: |
+          files=(
+            src/main/ipc/browser-preview-tool-authorization.test.ts
+            src/main/browser/extensions/api-runtime/browser-extension-tab-layout.test.ts
+          )
+          node config/scripts/run-oxlint.mjs --threads=2 --no-ignore -- "${files[@]}"
+          RAYON_NUM_THREADS=2 TSRS_FAST=0 node config/scripts/run-oxlint.mjs \
+            --threads=2 --no-ignore --type-check-only -- "${files[@]}"
+          pnpm exec vitest run --config config/vitest.config.ts "${files[@]}" \
+            src/main/ipc/doc-preview-grant-ipc.test.ts \
+            src/main/browser/doc-preview-grant-registry.test.ts \
+            src/main/browser/doc-preview-guest-policy.test.ts \
+            src/main/browser/browser-manager-guest-policy-profile.test.ts \
+            src/main/browser/browser-page-idle-discard.test.ts \
+            src/main/browser/browser-client-page-command-executor.test.ts
 
       - name: Check blank browser address focus
         if: inputs.browser_read_only && inputs.test_files == '["tests/e2e/paired-client-hosted-browser.spec.ts"]'
