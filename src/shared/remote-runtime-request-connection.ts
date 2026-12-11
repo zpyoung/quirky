@@ -5,7 +5,10 @@ import type { PairedRuntimeConnection } from './paired-runtime-connection'
 import { scheduleOrphanedRemoteRuntimeSocketClose } from './remote-runtime-abort-orphaned-socket'
 import { serializeRemoteRuntimeRpcRequest } from './remote-runtime-memory-limits'
 import type { PairedE2EEClientHandshake } from './paired-e2ee-client-handshake'
-import { isE2EEV2RequiredHelloClose } from './paired-e2ee-framing-policy'
+import {
+  noteRemoteRuntimeHostStatus,
+  type RemoteRuntimeClientHandshake
+} from './remote-runtime-client-framing'
 import {
   prepareRemoteRuntimeRequest,
   releaseRemoteRuntimePreparedRequest,
@@ -40,7 +43,7 @@ const IDLE_CLOSE_MS = 60_000
 export class RemoteRuntimeRequestConnection {
   private state: ConnectionState = 'closed'
   private ws: WebSocket | null = null
-  private handshake: PairedE2EEClientHandshake | null = null
+  private handshake: RemoteRuntimeClientHandshake | null = null
   private socketCleanup: (() => void) | null = null
   private readonly pendingRequests = new Map<string, RemoteRuntimePendingRequest<unknown>>()
   private readonly readyWaiters: RemoteRuntimeRequestReadyWaiter[] = []
@@ -105,6 +108,9 @@ export class RemoteRuntimeRequestConnection {
       this.pendingRequests.set(requestId, {
         resolve: (response) => {
           signal?.removeEventListener('abort', onAbort)
+          if (method === 'status.get') {
+            noteRemoteRuntimeHostStatus(this.connection.hostPublicKeyB64, response)
+          }
           resolve(response as RuntimeRpcResponse<TResult>)
         },
         reject: (error) => {
@@ -178,8 +184,7 @@ export class RemoteRuntimeRequestConnection {
           }
           if (
             this.state === 'awaiting_ready' &&
-            this.handshake?.framing === 'legacy' &&
-            isE2EEV2RequiredHelloClose(code, reason.toString())
+            this.handshake?.shouldRedialWithBaseV2(code, reason.toString())
           ) {
             this.socketCleanup?.()
             this.open(true)

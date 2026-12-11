@@ -4,7 +4,6 @@ import { randomUUID } from 'node:crypto'
 import WebSocket from 'ws'
 import type { PairedRuntimeConnection } from './paired-runtime-connection'
 import { createRemoteRuntimeClientHandshake } from './remote-runtime-client-framing'
-import { isE2EEV2RequiredHelloClose } from './paired-e2ee-framing-policy'
 import {
   formatRemoteRuntimeCloseMessage,
   ignoreSettledRemoteRuntimeSocketError
@@ -253,10 +252,9 @@ function subscribeOnce<TResult>(
       if (!settled) {
         settled = true
         if (
-          handshake.framing === 'legacy' &&
           frameRouter.state === 'awaiting_ready' &&
           !options?.signal?.aborted &&
-          isE2EEV2RequiredHelloClose(code, reason.toString())
+          handshake.shouldRedialWithBaseV2(code, reason.toString())
         ) {
           resolve(
             subscribeOnce(

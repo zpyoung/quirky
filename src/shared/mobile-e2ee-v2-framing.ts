@@ -1,9 +1,21 @@
 import nacl from 'tweetnacl'
-import type { MobileE2EEPayloadKind } from './mobile-e2ee-v2-contract'
+import type { MobileE2EEPayloadKind, MobileE2EEV2Cipher } from './mobile-e2ee-v2-contract'
 
 export type MobileE2EEDirection = 'mobile-to-desktop' | 'desktop-to-mobile'
 
+export type E2EEV2Aes256Gcm = {
+  seal: (
+    payload: Uint8Array,
+    iv: Uint8Array,
+    key: Uint8Array,
+    aad: Uint8Array
+  ) => Uint8Array<ArrayBuffer>
+  open: (frame: Uint8Array, iv: Uint8Array, key: Uint8Array, aad: Uint8Array) => Uint8Array | null
+}
+
 const NONCE_LENGTH = 24
+export const E2EE_V2_AES_GCM_IV_BYTES = 12
+export const E2EE_V2_AES_GCM_TAG_BYTES = 16
 const SESSION_ID_LENGTH = 32
 const HEADER_LENGTH = SESSION_ID_LENGTH + 1 + 1 + 8
 const FRAME_VERSION = 2
@@ -16,9 +28,17 @@ export function sealMobileE2EEV2Frame(args: {
   direction: MobileE2EEDirection
   payloadKind: MobileE2EEPayloadKind
   counter: bigint
+  cipher?: MobileE2EEV2Cipher
+  aes256Gcm?: E2EEV2Aes256Gcm
 }): Uint8Array<ArrayBuffer> {
   validateFrameInputs(args.key, args.sessionId, args.counter)
   const header = encodeHeader(args)
+  if (args.cipher === 'aes-256-gcm') {
+    if (!args.aes256Gcm) {
+      throw new Error('AES-256-GCM sealing is unavailable')
+    }
+    return args.aes256Gcm.seal(args.payload, encodeAesGcmIv(args), args.key, header)
+  }
   const nonce = encodeNonce(args)
   const plaintext = concatBytes([header, args.payload])
   const ciphertext = nacl.secretbox(plaintext, nonce, args.key)
@@ -32,16 +52,31 @@ export function openMobileE2EEV2Frame(args: {
   direction: MobileE2EEDirection
   payloadKind: MobileE2EEPayloadKind
   expectedCounter: bigint
+  cipher?: MobileE2EEV2Cipher
+  aes256Gcm?: E2EEV2Aes256Gcm
 }): Uint8Array | null {
   validateFrameInputs(args.key, args.sessionId, args.expectedCounter)
-  if (args.frame.length < NONCE_LENGTH + nacl.secretbox.overheadLength + HEADER_LENGTH) {
-    return null
-  }
   const expected = {
     sessionId: args.sessionId,
     direction: args.direction,
     payloadKind: args.payloadKind,
     counter: args.expectedCounter
+  }
+  if (args.cipher === 'aes-256-gcm') {
+    if (
+      !args.aes256Gcm ||
+      args.frame.length < E2EE_V2_AES_GCM_IV_BYTES + E2EE_V2_AES_GCM_TAG_BYTES
+    ) {
+      return null
+    }
+    const iv = encodeAesGcmIv(expected)
+    if (!equalBytes(args.frame.subarray(0, E2EE_V2_AES_GCM_IV_BYTES), iv)) {
+      return null
+    }
+    return args.aes256Gcm.open(args.frame, iv, args.key, encodeHeader(expected))
+  }
+  if (args.frame.length < NONCE_LENGTH + nacl.secretbox.overheadLength + HEADER_LENGTH) {
+    return null
   }
   const nonce = encodeNonce(expected)
   if (!equalBytes(args.frame.subarray(0, NONCE_LENGTH), nonce)) {
@@ -89,6 +124,21 @@ function encodeNonce(args: {
   nonce[15] = 0
   writeUint64(nonce, 16, args.counter)
   return nonce
+}
+
+function encodeAesGcmIv(args: {
+  sessionId: Uint8Array
+  direction: MobileE2EEDirection
+  payloadKind: MobileE2EEPayloadKind
+  counter: bigint
+}): Uint8Array {
+  const iv = new Uint8Array(E2EE_V2_AES_GCM_IV_BYTES)
+  // Each session has fresh directional keys and one monotonic counter shared by text and binary.
+  iv.set(args.sessionId.subarray(0, 2))
+  iv[2] = FRAME_VERSION
+  iv[3] = (directionByte(args.direction) << 1) | payloadKindByte(args.payloadKind)
+  writeUint64(iv, 4, args.counter)
+  return iv
 }
 
 function directionByte(direction: MobileE2EEDirection): number {

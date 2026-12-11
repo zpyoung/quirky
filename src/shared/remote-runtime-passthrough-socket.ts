@@ -1,7 +1,6 @@
 import WebSocket from 'ws'
 import type { PairedRuntimeConnection } from './paired-runtime-connection'
 import type { RuntimeCapability } from './protocol-version'
-import { isE2EEV2RequiredHelloClose } from './paired-e2ee-framing-policy'
 import {
   formatRemoteRuntimeCloseMessage,
   sendRemoteRuntimeTokenAuth
@@ -60,9 +59,7 @@ function openPassthroughOnce(
         onError: (_ws, error) => end(error),
         onClose: (_ws, code, reason) => {
           const redial =
-            state === 'awaiting_ready' &&
-            handshake.framing === 'legacy' &&
-            isE2EEV2RequiredHelloClose(code, reason.toString())
+            state === 'awaiting_ready' && handshake.shouldRedialWithBaseV2(code, reason.toString())
           end(
             new RemoteRuntimeClientError(
               'remote_runtime_unavailable',

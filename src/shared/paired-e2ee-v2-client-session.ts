@@ -2,6 +2,7 @@ import {
   encodeMobileE2EEV2Transcript,
   validateMobileE2EEV2Handshake,
   type MobileE2EETransport,
+  type MobileE2EEV2Cipher,
   type MobileE2EEV2Hello
 } from './mobile-e2ee-v2-contract'
 import { openMobileE2EEV2Frame, sealMobileE2EEV2Frame } from './mobile-e2ee-v2-framing'
@@ -18,6 +19,7 @@ export type PairedE2EEV2ClientSessionArgs = {
   relayHostId?: string
   clientNonce?: Uint8Array
   clientKeyPair?: PairedE2EEKeyPair
+  ciphers?: readonly MobileE2EEV2Cipher[]
 }
 
 export class PairedE2EEV2ClientSession {
@@ -25,6 +27,7 @@ export class PairedE2EEV2ClientSession {
   private inboundCounter = 0n
   private outboundCounter = 0n
   private schedule: PairedE2EEV2KeySchedule | null = null
+  private cipher: MobileE2EEV2Cipher = 'xsalsa20-poly1305'
   private transcriptHashB64Value: string | null = null
 
   private constructor(
@@ -43,6 +46,7 @@ export class PairedE2EEV2ClientSession {
     if (clientNonce.length !== 32) {
       throw new Error(`Invalid client nonce length: ${clientNonce.length}`)
     }
+    const ciphers = primitives.aes256Gcm ? args.ciphers : undefined
     return new PairedE2EEV2ClientSession(
       primitives,
       keyPair.secretKey,
@@ -52,7 +56,11 @@ export class PairedE2EEV2ClientSession {
         v: 2,
         clientPublicKeyB64: primitives.publicKeyToBase64(keyPair.publicKey),
         clientNonceB64: primitives.encodeBase64(clientNonce),
-        capabilities: { framing: [2], payloadKinds: ['text', 'binary'] },
+        capabilities: {
+          framing: [2],
+          payloadKinds: ['text', 'binary'],
+          ...(ciphers ? { ciphers } : {})
+        },
         context: {
           protocol: 'quirky-mobile-e2ee',
           initiator: 'mobile',
@@ -65,10 +73,14 @@ export class PairedE2EEV2ClientSession {
   }
 
   acceptReady(ready: unknown): boolean {
+    if (this.schedule) {
+      return false
+    }
     const handshake = validateMobileE2EEV2Handshake(this.hello, ready)
     if (!handshake || !equalBytes(handshake.desktopPublicKey, this.pinnedDesktopPublicKey)) {
       return false
     }
+    this.cipher = handshake.ready.selection.cipher ?? 'xsalsa20-poly1305'
     this.schedule = this.primitives.deriveV2KeySchedule({
       sharedSecret: this.primitives.deriveSharedKey(
         this.clientSecretKey,
@@ -124,7 +136,9 @@ export class PairedE2EEV2ClientSession {
       sessionId: this.schedule.sessionId,
       direction: 'desktop-to-mobile',
       payloadKind,
-      expectedCounter: this.inboundCounter
+      expectedCounter: this.inboundCounter,
+      cipher: this.cipher,
+      aes256Gcm: this.primitives.aes256Gcm
     })
     if (plaintext) {
       this.inboundCounter++
@@ -142,7 +156,9 @@ export class PairedE2EEV2ClientSession {
       sessionId: this.schedule.sessionId,
       direction: 'mobile-to-desktop',
       payloadKind,
-      counter: this.outboundCounter
+      counter: this.outboundCounter,
+      cipher: this.cipher,
+      aes256Gcm: this.primitives.aes256Gcm
     })
     this.outboundCounter++
     return frame

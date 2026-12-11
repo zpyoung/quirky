@@ -20,7 +20,10 @@ vi.mock('./remote-runtime-request-websocket', () => ({
       ok: true,
       socket: {
         ws: socket.ws,
-        handshake: createFixedKeyLegacyHandshakeForTest(socket.sharedKey),
+        handshake: {
+          ...createFixedKeyLegacyHandshakeForTest(socket.sharedKey),
+          shouldRedialWithBaseV2: () => false
+        },
         cleanup: socket.cleanup
       }
     }

@@ -6,12 +6,16 @@ import {
 import {
   createPairedE2EEFramingPolicy,
   type PairedE2EEFramingPolicy,
+  isE2EEV2RequiredHelloClose,
   type PairedE2EEV2LatchStore
 } from './paired-e2ee-framing-policy'
 import { NODE_PAIRED_E2EE_PRIMITIVES } from './paired-e2ee-node-primitives'
 import { remoteRuntimeE2EEV2HostLatchStore } from './remote-runtime-e2ee-v2-host-latch'
 import { RemoteRuntimeClientError } from './remote-runtime-client-error'
-import { E2EE_V2_TOKEN_CAPABILITIES_RUNTIME_CAPABILITY } from './device-key-capability'
+import {
+  E2EE_V2_AES256GCM_RUNTIME_CAPABILITY,
+  E2EE_V2_TOKEN_CAPABILITIES_RUNTIME_CAPABILITY
+} from './device-key-capability'
 import type { RuntimeRpcResponse } from './runtime-rpc-envelope'
 import type { RuntimeStatus } from './runtime-types'
 import { serializeRemoteRuntimePayload } from './remote-runtime-memory-limits'
@@ -25,6 +29,7 @@ const policies = new Map<
   string,
   { policy: PairedE2EEFramingPolicy; store: PairedE2EEV2LatchStore; createdAt: number }
 >()
+const aes256GcmHosts = new Set<string>()
 
 function framingPolicyFor(
   hostPublicKeyB64: string,
@@ -43,14 +48,16 @@ function framingPolicyFor(
 export type RemoteRuntimeClientHandshake = PairedE2EEClientHandshake & {
   /**
    * How this dial's failure relates to v2: `older-host` (an unproven host refused v2 the way older
-   * hosts do; the redial uses legacy), `latched-host` (a host that took v2 before refused it), or null.
+   * hosts do), `latched-host` (a host that took v2 before refused it), or `base-v2` (cipher refused).
    */
-  v2Refusal: (error: unknown) => 'older-host' | 'latched-host' | null
+  v2Refusal: (error: unknown) => 'older-host' | 'latched-host' | 'base-v2' | null
+  shouldRedialWithBaseV2: (code: number, reason: string) => boolean
 }
 
 type HandshakeOptions = {
   // One-shot dials may try v2 at an unproven host; long-lived sockets wait until it is latched.
   probeV2?: boolean
+  // A retry uses the original v2 wire shape and cannot reuse cached optional cipher capabilities.
   // A legacy hello was refused by a v2-only host. The hint may upgrade this dial, not latch the host.
   requireV2?: boolean
   // Legacy dial to a latched host that only reads its status (see latchedHostPredatesV2Token).
@@ -76,11 +83,13 @@ export function createRemoteRuntimeClientHandshake(
       : options.probeV2
         ? policy.framingForNextDial()
         : 'legacy'
+  const offeredAes = framing === 'v2' && !options.requireV2 && aes256GcmHosts.has(hostPublicKeyB64)
   const handshake = createPairedE2EEClientHandshake({
     primitives: NODE_PAIRED_E2EE_PRIMITIVES,
     hostPublicKeyB64,
     framing,
     transport: 'direct',
+    ...(offeredAes ? { ciphers: ['aes-256-gcm', 'xsalsa20-poly1305'] } : {}),
     ...(options.latchedHostCheck ? {} : { legacyGate: policy }),
     v2TokenCapabilities: true,
     parseJson: parseRemoteRuntimeJsonText,
@@ -88,8 +97,19 @@ export function createRemoteRuntimeClientHandshake(
   })
   let readyAccepted = false
   let v2AuthRefused = false
+  const forgetAesOnHelloRefusal = (code: number): boolean => {
+    if (readyAccepted || !offeredAes || code !== UNSUPPORTED_HELLO_CLOSE_CODE) {
+      return false
+    }
+    aes256GcmHosts.delete(hostPublicKeyB64)
+    return true
+  }
   return {
     ...handshake,
+    shouldRedialWithBaseV2: (code, reason) =>
+      !readyAccepted &&
+      ((framing === 'legacy' && isE2EEV2RequiredHelloClose(code, reason)) ||
+        forgetAesOnHelloRefusal(code)),
     acceptReadyText: (frame) => {
       const verdict = handshake.acceptReadyText(frame)
       readyAccepted ||= verdict === 'accepted'
@@ -116,6 +136,9 @@ export function createRemoteRuntimeClientHandshake(
         error.closeCode === UNSUPPORTED_HELLO_CLOSE_CODE
       if (handshake.framing !== 'v2' || (!helloRefused && !v2AuthRefused)) {
         return null
+      }
+      if (helloRefused && forgetAesOnHelloRefusal(error.closeCode ?? 0)) {
+        return 'base-v2'
       }
       // Why: an on-path party can fake a refusal, so a latched host is never redialed with legacy here.
       if (policy.helloRefusalIsAuthFailure()) {
@@ -153,6 +176,9 @@ export async function withRemoteRuntimeFramingFallback<TResult>(
     if (!refusal) {
       throw error
     }
+    if (refusal === 'base-v2') {
+      return dial.attempt(createRemoteRuntimeClientHandshake(hostPublicKeyB64, { requireV2: true }))
+    }
     if (refusal === 'latched-host' && !(await latchedHostPredatesV2Token(hostPublicKeyB64, dial))) {
       throw latchedHostRefusalError(error)
     }
@@ -185,12 +211,17 @@ export function noteRemoteRuntimeHostStatus(
     typeof result === 'object' && result !== null && 'capabilities' in result
       ? result.capabilities
       : null
-  if (
-    Array.isArray(capabilities) &&
-    capabilities.includes(E2EE_V2_TOKEN_CAPABILITIES_RUNTIME_CAPABILITY)
-  ) {
-    remoteRuntimeE2EEV2HostLatchStore().latch(hostPublicKeyB64)
+  if (!Array.isArray(capabilities)) {
+    return
   }
+  if (capabilities.includes(E2EE_V2_TOKEN_CAPABILITIES_RUNTIME_CAPABILITY)) {
+    remoteRuntimeE2EEV2HostLatchStore().latch(hostPublicKeyB64)
+    if (capabilities.includes(E2EE_V2_AES256GCM_RUNTIME_CAPABILITY)) {
+      aes256GcmHosts.add(hostPublicKeyB64)
+      return
+    }
+  }
+  aes256GcmHosts.delete(hostPublicKeyB64)
 }
 
 function isV2RequiredRefusal(reply: PairedE2EEAuthReply): boolean {

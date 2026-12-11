@@ -1,5 +1,7 @@
-import type { PairedE2EEClientHandshake } from './paired-e2ee-client-handshake'
-import { isE2EEV2RequiredHelloClose } from './paired-e2ee-framing-policy'
+import {
+  noteRemoteRuntimeHostStatus,
+  type RemoteRuntimeClientHandshake
+} from './remote-runtime-client-framing'
 import type WebSocket from 'ws'
 import type { PairedRuntimeConnection } from './paired-runtime-connection'
 import type { RemoteRuntimeClientError } from './remote-runtime-client-error'
@@ -30,7 +32,7 @@ type LogicalSubscription = SharedControlTypes.SharedControlLogicalSubscription<u
 export class RemoteRuntimeSharedControlConnection {
   private state: SharedControlTypes.SharedControlConnectionState = 'closed'
   private ws: WebSocket | null = null
-  private handshake: PairedE2EEClientHandshake | null = null
+  private handshake: RemoteRuntimeClientHandshake | null = null
   private socketCleanup: (() => void) | null = null
   private readonly reconnect = new SharedControlReconnectScheduler()
   private readonly readiness: SharedControlReadinessTimer
@@ -66,7 +68,7 @@ export class RemoteRuntimeSharedControlConnection {
     signal?: AbortSignal,
     beforeSend?: () => void
   ): ReturnType<typeof requestSharedControl<TResult>> {
-    return requestSharedControl<TResult>({
+    const response = requestSharedControl<TResult>({
       beforeSend,
       pendingRequests: this.pendingRequests,
       deviceToken: this.connection.credential.deviceToken,
@@ -86,6 +88,12 @@ export class RemoteRuntimeSharedControlConnection {
       retireRequestId: (requestId) => this.retiredRequestIds.retire(requestId),
       signal
     })
+    return method === 'status.get'
+      ? response.then((status) => {
+          noteRemoteRuntimeHostStatus(this.connection.hostPublicKeyB64, status)
+          return status
+        })
+      : response
   }
   async subscribe<TResult>(
     method: string,
@@ -193,8 +201,7 @@ export class RemoteRuntimeSharedControlConnection {
           if (this.socketGeneration.isCurrent(socketGeneration)) {
             if (
               this.state === 'awaiting_ready' &&
-              this.handshake?.framing === 'legacy' &&
-              isE2EEV2RequiredHelloClose(close.code, close.reason)
+              this.handshake?.shouldRedialWithBaseV2(close.code, close.reason)
             ) {
               this.readiness.clear()
               this.socketCleanup?.()

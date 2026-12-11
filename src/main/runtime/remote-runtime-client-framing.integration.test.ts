@@ -20,7 +20,10 @@ import {
 } from '../../shared/remote-runtime-e2ee-v2-host-latch'
 import type { PairedRuntimeConnection } from '../../shared/paired-runtime-connection'
 import type * as AuthValidation from './rpc/mobile-e2ee-auth-validation'
-import { E2EE_V2_TOKEN_CAPABILITIES_RUNTIME_CAPABILITY } from '../../shared/device-key-capability'
+import {
+  E2EE_V2_AES256GCM_RUNTIME_CAPABILITY,
+  E2EE_V2_TOKEN_CAPABILITIES_RUNTIME_CAPABILITY
+} from '../../shared/device-key-capability'
 
 // Hosts released between v2 and capability-carrying v2 token auth refused the extra field.
 const TOKEN_FOR_HOST_WITHOUT_V2_TOKEN_CAPABILITIES = 'device-token-v2-exact'
@@ -46,6 +49,8 @@ const TERMINAL_OUTPUT = Buffer.from('\x1b[32m$ pnpm test\x1b[0m ok\r\n'.repeat(4
 // current-v2-device: a current host whose row for this device already signed in with v2.
 type HostKind =
   | 'current'
+  | 'current-aes'
+  | 'current-before-aes'
   | 'current-strict'
   | 'current-behind-v2-blocker'
   | 'current-v2-device'
@@ -54,6 +59,7 @@ type HostKind =
 type TestHost = {
   connection: PairedRuntimeConnection
   authFramings: ('legacy' | 'v2')[]
+  hellos: ('legacy' | 'base-v2' | 'aes-offer')[]
   capabilities: unknown[]
   requests: string[]
   close: () => Promise<void>
@@ -69,11 +75,15 @@ async function startHost(kind: HostKind, keyPair = nacl.box.keyPair()): Promise<
       ? TOKEN_FOR_HOST_WITHOUT_V2_TOKEN_CAPABILITIES
       : 'device-token'
   const authFramings: TestHost['authFramings'] = []
+  const hellos: TestHost['hellos'] = []
   const capabilities: unknown[] = []
   const requests: string[] = []
-  const hostCapabilities = kind.startsWith('current')
+  const hostCapabilities: string[] = kind.startsWith('current')
     ? [E2EE_V2_TOKEN_CAPABILITIES_RUNTIME_CAPABILITY]
     : []
+  if (kind === 'current-aes') {
+    hostCapabilities.push(E2EE_V2_AES256GCM_RUNTIME_CAPABILITY)
+  }
   const server = new WebSocketServer({ host: '127.0.0.1', port: 0 })
   server.on('connection', (ws: WebSocket) => {
     let sawHello = false
@@ -120,10 +130,16 @@ async function startHost(kind: HostKind, keyPair = nacl.box.keyPair()): Promise<
       const text = data.toString()
       if (!sawHello) {
         sawHello = true
+        const hello = JSON.parse(text)
+        const offeredCipher = hello.capabilities?.ciphers?.includes('aes-256-gcm') === true
+        hellos.push(hello.v === 2 ? (offeredCipher ? 'aes-offer' : 'base-v2') : 'legacy')
         // A host from before v2 rejects a hello without a legacy public key.
         const refusesV2 = kind === 'pre-v2' || kind === 'current-behind-v2-blocker'
-        if (refusesV2 && !JSON.parse(text).publicKeyB64) {
-          ws.close(4001, 'Invalid e2ee_hello')
+        if (
+          (refusesV2 && !hello.publicKeyB64) ||
+          (kind === 'current-before-aes' && offeredCipher)
+        ) {
+          ws.close(4001, hello.v === 2 ? 'Invalid e2ee_hello v2' : 'Invalid e2ee_hello')
           return
         }
       }
@@ -140,6 +156,7 @@ async function startHost(kind: HostKind, keyPair = nacl.box.keyPair()): Promise<
       credential: { kind: 'token', deviceToken: token }
     },
     authFramings,
+    hellos,
     capabilities,
     requests,
     close: () =>
@@ -195,6 +212,51 @@ describe('remote runtime client E2EE framing', () => {
     // Long-lived sockets now open with v2 as well.
     expect(createRemoteRuntimeClientHandshake(host.connection.hostPublicKeyB64).framing).toBe('v2')
   })
+
+  it('uses AES after sealed status and rolls back to original v2 without replaying a request', async () => {
+    const serverKeys = nacl.box.keyPair()
+    const current = await startHost('current-aes', serverKeys)
+    await expect(
+      sendRemoteRuntimeRequest(current.connection, 'status.get', {}, 5_000)
+    ).resolves.toMatchObject({ ok: true })
+    await expect(ping(current)).resolves.toBe('pong')
+    expect(current.hellos).toEqual(['base-v2', 'aes-offer'])
+    expect(current.authFramings).toEqual(['v2', 'v2'])
+
+    const rolledBack = await startHost('current-before-aes', serverKeys)
+    await expect(ping(rolledBack)).resolves.toBe('pong')
+    expect(rolledBack.hellos).toEqual(['aes-offer', 'base-v2'])
+    expect(rolledBack.authFramings).toEqual(['v2'])
+    expect(rolledBack.requests).toEqual(['status.ping over v2'])
+    expect(latchedHosts()).toEqual([current.connection.hostPublicKeyB64])
+  })
+
+  it.each([RemoteRuntimeRequestConnection, RemoteRuntimeSharedControlConnection])(
+    'redials a rolled-back %s socket before sending credentials or RPC',
+    async (Connection) => {
+      const serverKeys = nacl.box.keyPair()
+      const current = await startHost('current-aes', serverKeys)
+      const seed = new Connection(current.connection)
+      try {
+        await expect(seed.request('status.get', {}, 5_000)).resolves.toMatchObject({ ok: true })
+      } finally {
+        seed.close()
+      }
+      const rolledBack = await startHost('current-before-aes', serverKeys)
+      const connection = new Connection(rolledBack.connection)
+      try {
+        await expect(connection.request('status.ping', undefined, 5_000)).resolves.toMatchObject({
+          ok: true,
+          result: 'pong'
+        })
+        expect(rolledBack.hellos).toEqual(['aes-offer', 'base-v2'])
+        expect(rolledBack.authFramings).toEqual(['v2'])
+        expect(rolledBack.requests).toEqual(['status.ping over v2'])
+      } finally {
+        connection.close()
+      }
+    }
+  )
 
   it('falls back to legacy for a host from before v2 without failing the request', async () => {
     const host = await startHost('pre-v2')

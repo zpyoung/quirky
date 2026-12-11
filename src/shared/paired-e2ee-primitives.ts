@@ -1,3 +1,5 @@
+import type { E2EEV2Aes256Gcm } from './mobile-e2ee-v2-framing'
+
 // Why: desktop/CLI (Node), web and mobile each keep their own NaCl box and
 // base64 adapters (size limits, Hermes typed-array quirks, no Buffer in a
 // browser), so the shared handshake core takes them as a parameter.
@@ -23,6 +25,7 @@ export type PairedE2EEPrimitives = {
   openLegacyText: (frame: string, sharedKey: Uint8Array) => string | null
   sealLegacyBinary: (plaintext: Uint8Array, sharedKey: Uint8Array) => Uint8Array<ArrayBuffer>
   openLegacyBinary: (frame: Uint8Array, sharedKey: Uint8Array) => Uint8Array | null
+  aes256Gcm?: E2EEV2Aes256Gcm
   // Why injected: Node uses node:crypto, so the CLI's unbundled runtime needs no extra package.
   deriveV2KeySchedule: (args: {
     sharedSecret: Uint8Array

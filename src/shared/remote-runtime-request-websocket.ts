@@ -1,7 +1,9 @@
 import WebSocket from 'ws'
 import type { PairedRuntimeConnection } from './paired-runtime-connection'
-import type { PairedE2EEClientHandshake } from './paired-e2ee-client-handshake'
-import { createRemoteRuntimeClientHandshake } from './remote-runtime-client-framing'
+import {
+  createRemoteRuntimeClientHandshake,
+  type RemoteRuntimeClientHandshake
+} from './remote-runtime-client-framing'
 import { RemoteRuntimeClientError } from './remote-runtime-client-error'
 import {
   remoteRuntimeConnectFailureMessage,
@@ -13,7 +15,7 @@ import { readSealedFrame, type RemoteRuntimeSealedFrame } from './remote-runtime
 
 export type RemoteRuntimeWebSocket = {
   ws: WebSocket
-  handshake: PairedE2EEClientHandshake
+  handshake: RemoteRuntimeClientHandshake
   cleanup: () => void
 }
 
@@ -95,9 +97,9 @@ function createSocket(
   connectTimeoutMs: number | undefined,
   requireV2: boolean
 ):
-  | { ok: true; ws: WebSocket; handshake: PairedE2EEClientHandshake }
+  | { ok: true; ws: WebSocket; handshake: RemoteRuntimeClientHandshake }
   | { ok: false; error: RemoteRuntimeClientError } {
-  let handshake: PairedE2EEClientHandshake
+  let handshake: RemoteRuntimeClientHandshake
   try {
     handshake = createRemoteRuntimeClientHandshake(connection.hostPublicKeyB64, { requireV2 })
   } catch (error) {

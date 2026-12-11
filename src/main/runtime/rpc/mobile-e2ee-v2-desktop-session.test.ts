@@ -8,6 +8,8 @@ import {
   type MobileE2EEV2Hello
 } from '../../../shared/mobile-e2ee-v2-contract'
 import { sealMobileE2EEV2Frame } from '../../../shared/mobile-e2ee-v2-framing'
+import { NODE_PAIRED_E2EE_PRIMITIVES } from '../../../shared/paired-e2ee-node-primitives'
+import { PairedE2EEV2ClientSession } from '../../../shared/paired-e2ee-v2-client-session'
 import {
   DesktopMobileE2EEV2Session,
   MAX_MOBILE_E2EE_V2_TEXT_FRAME_BASE64_CHARACTERS
@@ -82,6 +84,42 @@ describe('desktop mobile E2EE v2 session', () => {
 
     expect(session.openText(Buffer.from(frame).toString('base64'))).toBe(auth)
     expect(session.openText(Buffer.from(frame).toString('base64'))).toBeNull()
+  })
+
+  it('binds the negotiated cipher and authenticates exact-next AES text and binary frames', () => {
+    const offered = PairedE2EEV2ClientSession.create({
+      primitives: NODE_PAIRED_E2EE_PRIMITIVES,
+      desktopPublicKeyB64: Buffer.from(server.publicKey).toString('base64'),
+      clientKeyPair: client,
+      clientNonce: new Uint8Array(32).fill(3),
+      transport: 'direct',
+      ciphers: ['aes-256-gcm', 'xsalsa20-poly1305']
+    })
+    const host = DesktopMobileE2EEV2Session.create({
+      hello: offered.hello,
+      serverSecretKey: server.secretKey,
+      expectedContext: { transport: 'direct' },
+      randomBytes: () => new Uint8Array(32).fill(4)
+    })
+    if (!host) {
+      throw new Error('Client and host both support AES-256-GCM')
+    }
+    expect(host.ready.selection.cipher).toBe('aes-256-gcm')
+    const withoutSelection = { framing: 2, payloadKinds: ['text', 'binary'] }
+    expect(offered.acceptReady({ ...host.ready, selection: withoutSelection })).toBe(false)
+    expect(offered.acceptReady(host.ready)).toBe(true)
+    expect(offered.transcriptHashB64).toBe(host.transcriptHashB64)
+
+    const auth = offered.sealText('sealed-v2')
+    expect(host.openText(auth)).toBe('sealed-v2')
+    const payload = new Uint8Array([3, 1, 4])
+    const nextFrame = offered.sealBinary(payload)
+    const alteredTag = nextFrame.slice()
+    alteredTag[12] = (alteredTag[12] ?? 0) ^ 1
+    expect(host.openBinary(alteredTag)).toBeNull()
+    expect(Array.from(host.openBinary(nextFrame) ?? [])).toEqual([3, 1, 4])
+    expect(host.openBinary(nextFrame)).toBeNull()
+    expect(Array.from(offered.openBinary(host.sealBinary(payload)) ?? [])).toEqual([3, 1, 4])
   })
 
   it('rejects a transport or relayHostId mismatch before deriving keys', () => {
