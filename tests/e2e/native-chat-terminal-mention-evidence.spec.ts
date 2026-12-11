@@ -177,7 +177,11 @@ test('a first-message ping stays outside the turns and a historical reply keeps 
 
   const unrelatedChat = await createChatOnHost(page, worktreeId)
   await page.getByRole('button', { name: 'New tab' }).click({ force: true })
-  await page.getByTitle('Start a new chat', { exact: true }).click({ force: true })
+  await page.getByRole('menuitem', { name: 'New agent', exact: true }).click()
+  const picker = page.locator('[data-agent-launch-picker]')
+  await picker.getByRole('button', { name: 'Chat', exact: true }).click()
+  await picker.getByLabel('Chat engine').getByText('Claude', { exact: true }).click()
+  await picker.getByRole('button', { name: 'Done', exact: true }).click()
   const draft = await page.waitForFunction(
     ({ worktreeId, unrelatedChat }) =>
       window.__store

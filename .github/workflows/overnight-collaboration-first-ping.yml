@@ -64,6 +64,7 @@ jobs:
             src/renderer/src/components/chat/session/ChatSessionComposer.tsx \
             src/renderer/src/components/chat/session/ChatSessionComposer.test.tsx \
             src/renderer/src/components/chat/session/open-chat-for-composer-ping.ts \
+            src/renderer/src/components/chat/session/use-chat-engine-choice.ts \
             src/renderer/src/lib/launch-structured-agent-session.ts \
             src/renderer/src/lib/structured-agent-session-draft-launch.ts \
             src/renderer/src/lib/structured-agent-session-launch-create-message.test.ts \
@@ -135,5 +136,7 @@ jobs:
             test-results/**/terminal-mention-first-turn.png
             test-results/**/terminal-mention-between-turn.png
             test-results/**/terminal-mention-reply.png
+            test-results/**/test-failed-*.png
+            test-results/**/error-context.md
           retention-days: 7
           if-no-files-found: ignore
