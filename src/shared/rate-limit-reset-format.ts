@@ -1,61 +1,56 @@
-// Why: shared by the desktop status-bar tooltip and the mobile accounts screen
-// so rate-limit reset/expiry countdown copy stays identical across surfaces.
-// Pure (no platform imports) — safe to bundle in both the renderer and mobile.
+// keep the desktop tooltip and mobile account countdowns in sync without platform imports.
+const MINUTE_MS = 60_000
+const MINUTES_PER_HOUR = 60
+const HOURS_PER_DAY = 24
+const HOUR_MS = MINUTES_PER_HOUR * MINUTE_MS
+const DAY_MS = HOURS_PER_DAY * HOUR_MS
 
-/**
- * Compact human duration for a rate-limit window, flooring to whole units:
- * "47m", "3h 54m", "6d 7h". Returns "now" for a non-positive delta so callers
- * can special-case the "already reset" copy.
- */
+function appendRemainder(duration: string, remainder: number, unit: string): string {
+  return remainder > 0 ? `${duration} ${remainder}${unit}` : duration
+}
+
+/** Floors a duration in milliseconds to compact units. Non-positive durations read "now". */
 export function formatResetDuration(ms: number): string {
   if (ms <= 0) {
     return 'now'
   }
-  const totalMins = Math.floor(ms / 60_000)
-  if (totalMins < 60) {
-    return `${totalMins}m`
+  const minutes = Math.floor(ms / MINUTE_MS)
+  if (minutes < MINUTES_PER_HOUR) {
+    return `${minutes}m`
   }
-  const hours = Math.floor(totalMins / 60)
-  const mins = totalMins % 60
-  if (hours >= 24) {
-    const days = Math.floor(hours / 24)
-    const remHours = hours % 24
-    return remHours > 0 ? `${days}d ${remHours}h` : `${days}d`
+  const hours = Math.floor(minutes / MINUTES_PER_HOUR)
+  if (hours >= HOURS_PER_DAY) {
+    const days = Math.floor(hours / HOURS_PER_DAY)
+    return appendRemainder(`${days}d`, hours % HOURS_PER_DAY, 'h')
   }
-  return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`
+  return appendRemainder(`${hours}h`, minutes % MINUTES_PER_HOUR, 'm')
 }
 
-/** "Resets in 3h 54m" / "Resets now" for a window's time-until-reset (ms). */
+/** Formats the time until reset in milliseconds as a status label. */
 export function formatResetCountdown(ms: number): string {
   const duration = formatResetDuration(ms)
   return duration === 'now' ? 'Resets now' : `Resets in ${duration}`
 }
 
-const MINUTE_MS = 60_000
-const HOUR_MS = 60 * MINUTE_MS
-const DAY_MS = 24 * HOUR_MS
-
 /**
  * Delay (ms) until the soonest reset countdown label would change, or null when
  * no future reset needs a tick. Because labels are floored to minutes (or hours
  * past a day), a countdown clock only needs to wake just after the next unit
- * boundary — not every second — so callers schedule one short-lived timeout
- * instead of polling. Returns the minimum delay across all reset times.
+ * boundary, so callers can schedule a single timeout instead of polling.
  */
 export function getResetCountdownNextTickDelay(
   now: number,
   resetTimes: readonly number[]
 ): number | null {
-  let nextDelay: number | null = null
-  for (const resetAt of resetTimes) {
-    if (!Number.isFinite(resetAt) || resetAt <= now) {
+  let soonest: number | null = null
+  for (const resetTime of resetTimes) {
+    if (!Number.isFinite(resetTime) || resetTime <= now) {
       continue
     }
-    const remainingMs = resetAt - now
-    const tickUnitMs = remainingMs >= DAY_MS ? HOUR_MS : MINUTE_MS
-    // Why: +1ms so the timeout fires just past the boundary the label flips on.
-    const delayMs = (remainingMs % tickUnitMs) + 1
-    nextDelay = nextDelay === null ? delayMs : Math.min(nextDelay, delayMs)
+    const remaining = resetTime - now
+    const unit = remaining >= DAY_MS ? HOUR_MS : MINUTE_MS
+    // The label flips one millisecond after the remaining time reaches a unit boundary.
+    soonest = Math.min(soonest ?? Infinity, (remaining % unit) + 1)
   }
-  return nextDelay
+  return soonest
 }
