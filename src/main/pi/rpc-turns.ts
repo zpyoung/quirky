@@ -148,7 +148,7 @@ export class PiRpcTurns {
       case 'tool_execution_update':
       case 'tool_execution_end':
         this.touch()
-        this.deps.lane.apply(this.messages.tool(frame))
+        this.deps.lane.apply(this.messages.tool(frame, at))
         return
       case 'turn_end':
         this.refreshUsage()

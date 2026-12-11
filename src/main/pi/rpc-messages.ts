@@ -114,7 +114,8 @@ export class PiRpcMessages {
     return events
   }
 
-  tool(value: unknown): ProviderTimelineEvent[] {
+  /** `at` is the host's receipt clock; it times only calls this child was seen starting. */
+  tool(value: unknown, at?: number): ProviderTimelineEvent[] {
     const parsed = piRpcToolEventSchema.safeParse(value)
     if (!parsed.success) {
       throw new Error('Invalid Pi tool event')
@@ -148,6 +149,7 @@ export class PiRpcMessages {
               : boundToolInput(input, JOURNAL_RUNNING_PREVIEW_LIMITS)
             : input,
       state,
+      ...toolTiming(state, previous, at),
       ...(output === undefined
         ? previous?.output
           ? { output: previous.output }
@@ -208,4 +210,19 @@ export class PiRpcMessages {
   private key(index: number, channel: string): string {
     return `message:${this.generation}:${this.active}:${index}:${channel}`
   }
+}
+
+function toolTiming(
+  state: AgentJournalToolCallItem['state'],
+  previous: AgentJournalToolCallItem | undefined,
+  at: number | undefined
+): Pick<AgentJournalToolCallItem, 'timing'> {
+  if (state === 'running') {
+    const timing = previous?.timing ?? (at === undefined ? undefined : { startedAt: at })
+    return timing ? { timing } : {}
+  }
+  const startedAt = previous?.timing?.startedAt
+  return startedAt === undefined || at === undefined
+    ? {}
+    : { timing: { startedAt, completedAt: Math.max(at, startedAt) } }
 }

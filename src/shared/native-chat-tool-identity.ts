@@ -4,11 +4,66 @@ export type NativeChatWebSearchResult = { title: string; url: string }
 
 export type NativeChatMcpIdentity = { server: string; tool: string }
 
+/** When the execution host saw a call start and end, in epoch ms on the host's own clock. */
+export type NativeChatToolTiming = { startedAt: number; completedAt?: number }
+
 export type NativeChatToolMetadata = {
   mcpIdentity?: NativeChatMcpIdentity
   exitCode?: number
   durationMs?: number
+  timing?: NativeChatToolTiming
   webSearchResults?: NativeChatWebSearchResult[]
+}
+
+function isEpochMs(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0
+}
+
+/** A well-formed interval or nothing; an end before its start is dropped, never the start. */
+export function readNativeChatToolTiming(value: unknown): NativeChatToolTiming | undefined {
+  if (!value || typeof value !== 'object' || !('startedAt' in value)) {
+    return undefined
+  }
+  const { startedAt } = value
+  if (!isEpochMs(startedAt)) {
+    return undefined
+  }
+  const completedAt = 'completedAt' in value ? value.completedAt : undefined
+  return isEpochMs(completedAt) && completedAt >= startedAt
+    ? { startedAt, completedAt }
+    : { startedAt }
+}
+
+/** A revision keeps the first observed start and the first observed end; a later write only
+ *  supplies an end the row did not have yet. */
+export function mergeNativeChatToolTiming(
+  existing: unknown,
+  next: unknown
+): NativeChatToolTiming | undefined {
+  const kept = readNativeChatToolTiming(existing)
+  const incoming = readNativeChatToolTiming(next)
+  if (!kept) {
+    return incoming
+  }
+  if (kept.completedAt !== undefined || incoming?.completedAt === undefined) {
+    return kept
+  }
+  return incoming.completedAt >= kept.startedAt
+    ? { startedAt: kept.startedAt, completedAt: incoming.completedAt }
+    : kept
+}
+
+/** The duration a step may show: a valid provider measurement first, else a complete host
+ *  interval, else null. Never an estimate. */
+export function nativeChatToolDurationMs(
+  metadata: Pick<NativeChatToolMetadata, 'durationMs' | 'timing'>
+): number | null {
+  const { durationMs } = metadata
+  if (isEpochMs(durationMs)) {
+    return durationMs
+  }
+  const timing = readNativeChatToolTiming(metadata.timing)
+  return timing?.completedAt === undefined ? null : timing.completedAt - timing.startedAt
 }
 
 export function toolExecutionMetadata(item: Record<string, unknown>): NativeChatToolMetadata {

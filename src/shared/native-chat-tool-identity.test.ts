@@ -3,6 +3,8 @@ import {
   formatToolDuration,
   MAX_TOOL_SEARCH_RESULTS,
   mcpToolIdentity,
+  mergeNativeChatToolTiming,
+  nativeChatToolDurationMs,
   toolExecutionMetadata,
   toolWebSearchResults
 } from './native-chat-tool-identity'
@@ -115,5 +117,48 @@ describe('web search results', () => {
   })
   it.each([null, undefined, {}, '[]'])('ignores malformed collection %s', (value) => {
     expect(toolWebSearchResults(value)).toEqual([])
+  })
+})
+
+describe('tool duration', () => {
+  it('prefers a valid provider measurement over the host interval', () => {
+    expect(
+      nativeChatToolDurationMs({ durationMs: 250, timing: { startedAt: 0, completedAt: 900 } })
+    ).toBe(250)
+  })
+  it('falls back to a complete host interval when the provider gave none or an invalid one', () => {
+    const timing = { startedAt: 1_000, completedAt: 1_400 }
+    expect(nativeChatToolDurationMs({ timing })).toBe(400)
+    expect(nativeChatToolDurationMs({ durationMs: -5, timing })).toBe(400)
+  })
+  it.each([
+    {},
+    { timing: { startedAt: 1_000 } },
+    { timing: { startedAt: 1_000, completedAt: 900 } },
+    { timing: { startedAt: Number.NaN, completedAt: 900 } }
+  ])('shows no duration without a complete nonnegative interval: %o', (metadata) => {
+    expect(nativeChatToolDurationMs(metadata)).toBeNull()
+  })
+})
+
+describe('tool timing across revisions', () => {
+  it('keeps the first observed start when a revision states another', () => {
+    expect(
+      mergeNativeChatToolTiming({ startedAt: 1_000 }, { startedAt: 2_000, completedAt: 2_500 })
+    ).toEqual({ startedAt: 1_000, completedAt: 2_500 })
+  })
+  it('keeps the interval when a revision carries none', () => {
+    expect(mergeNativeChatToolTiming({ startedAt: 1_000, completedAt: 1_200 }, undefined)).toEqual({
+      startedAt: 1_000,
+      completedAt: 1_200
+    })
+  })
+  it('keeps the first observed end', () => {
+    expect(
+      mergeNativeChatToolTiming(
+        { startedAt: 1_000, completedAt: 1_200 },
+        { startedAt: 1_000, completedAt: 9_000 }
+      )
+    ).toEqual({ startedAt: 1_000, completedAt: 1_200 })
   })
 })

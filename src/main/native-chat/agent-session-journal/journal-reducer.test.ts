@@ -96,6 +96,48 @@ describe('revisions and tombstones', () => {
   })
 })
 
+describe('observed tool timing', () => {
+  const call = (state: string, timing?: { startedAt: number; completedAt?: number }) => ({
+    kind: 'tool-call' as const,
+    name: 'Bash',
+    input: null,
+    callId: 'toolu_1',
+    state,
+    ...(timing ? { timing } : {})
+  })
+
+  it('keeps the first start through revisions that drop or restate it', () => {
+    const state = fold([
+      {
+        kind: 'item',
+        itemId: 't',
+        revision: 1,
+        body: call('running', { startedAt: 1_000 }),
+        ...base(1)
+      },
+      { kind: 'item', itemId: 't', revision: 2, body: call('running'), ...base(2) },
+      {
+        kind: 'item',
+        itemId: 't',
+        revision: 3,
+        body: call('completed', { startedAt: 2_000, completedAt: 2_400 }),
+        ...base(3)
+      }
+    ])
+    expect(renderJournalState(state).items[0]?.body).toMatchObject({
+      state: 'completed',
+      timing: { startedAt: 1_000, completedAt: 2_400 }
+    })
+  })
+
+  it('leaves a terminal-only call untimed', () => {
+    const state = fold([
+      { kind: 'item', itemId: 't', revision: 1, body: call('completed'), ...base(1) }
+    ])
+    expect(renderJournalState(state).items[0]?.body).not.toHaveProperty('timing')
+  })
+})
+
 describe('ordering', () => {
   it('orders by the sequence that created an item, not by a later revision', () => {
     const state = fold([

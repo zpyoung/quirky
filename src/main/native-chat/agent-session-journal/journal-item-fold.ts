@@ -14,6 +14,7 @@ import {
   namesAgentJournalProducer
 } from '../../../shared/agent-session-journal-producer'
 import { readAgentJournalTurn } from '../../../shared/agent-session-turn-record'
+import { mergeNativeChatToolTiming } from '../../../shared/native-chat-tool-identity'
 import type { JournalReducerState } from './journal-reducer'
 
 export function statedOrDerivedTurnScope(
@@ -67,7 +68,7 @@ export function upsertJournalItem(
     // without naming one; each would otherwise hand a subagent's row to the session.
     ...(namesAgentJournalProducer(next) ? {} : agentJournalLinkageFields(existing)),
     // Provider history may normalize text or omit local attachments from the original send.
-    body: submitted ? existing.body : next.body,
+    body: submitted ? existing.body : withObservedToolTiming(existing.body, next.body),
     sequence: existing.sequence,
     ...(existing.sequenceIndex !== undefined ? { sequenceIndex: existing.sequenceIndex } : {}),
     observedAt: existing.observedAt,
@@ -76,6 +77,19 @@ export function upsertJournalItem(
   state.items.set(itemId, adopted)
   state.queueFailure.observe(adopted, state.items, next.sequence)
   state.tombstones.delete(itemId)
+}
+
+/** A call's interval is observed once: settlements, stream updates and reopen sweeps rewrite the
+ *  row without it, and a later start must not move the one the host first saw. */
+function withObservedToolTiming(
+  existing: AgentJournalItemBody,
+  next: AgentJournalItemBody
+): AgentJournalItemBody {
+  if (existing.kind !== 'tool-call' || next.kind !== 'tool-call' || !existing.timing) {
+    return next
+  }
+  const timing = mergeNativeChatToolTiming(existing.timing, next.timing)
+  return timing ? { ...next, timing } : next
 }
 
 export function removeJournalItem(

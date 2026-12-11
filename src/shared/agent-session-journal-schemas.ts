@@ -74,6 +74,12 @@ const ToolMetadata = {
   mcpIdentity: z.object({ server: z.string(), tool: z.string() }).optional(),
   exitCode: z.number().int().optional(),
   durationMs: z.number().nonnegative().optional(),
+  timing: z
+    .object({
+      startedAt: z.number().finite().nonnegative(),
+      completedAt: z.number().finite().nonnegative().optional()
+    })
+    .optional(),
   webSearchResults: z.array(z.object({ title: z.string(), url: z.string() })).optional()
 }
 

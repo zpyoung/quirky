@@ -425,6 +425,22 @@ describe('optional tool annotations', () => {
       expect(padded.data.callId).toBe(' call-1 ')
     }
   })
+  it('admits a host-observed interval on both tool arms and rows from before it', () => {
+    expect(
+      isAdmissibleAgentJournalItemBody({
+        ...body,
+        timing: { startedAt: 1_000, completedAt: 1_400 }
+      })
+    ).toBe(true)
+    expect(isAdmissibleAgentJournalItemBody({ ...body, timing: { startedAt: 1_000 } })).toBe(true)
+    expect(
+      isAdmissibleAgentJournalItemBody({
+        kind: 'message',
+        role: 'assistant',
+        blocks: [{ type: 'tool-call', name: 'shell', input: null, timing: { startedAt: 1 } }]
+      })
+    ).toBe(true)
+  })
   it('admits explicit MCP identity without constraining the raw name', () => {
     expect(
       isAdmissibleAgentJournalItemBody({
@@ -441,6 +457,8 @@ describe('optional tool annotations', () => {
     { exitCode: '127' },
     { exitCode: 1.5 },
     { durationMs: -1 },
+    { timing: { completedAt: 5 } },
+    { timing: { startedAt: -1 } },
     { webSearchResults: [null] }
   ])('rejects malformed annotation %s', (metadata) =>
     expect(isAdmissibleAgentJournalItemBody({ ...body, ...metadata })).toBe(false)

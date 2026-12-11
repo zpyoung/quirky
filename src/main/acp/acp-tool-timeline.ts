@@ -108,10 +108,12 @@ export class AcpToolTimeline {
     return this.whole.retainedBytes
   }
 
+  /** `at` is the host's receipt clock; it times only calls seen running on this host. */
   translate(
     raw: ToolCallUpdate,
     dialect: AcpDialect,
-    join: ProviderTimelineJoin
+    join: ProviderTimelineJoin,
+    at?: number
   ): ProviderTimelineEvent[] {
     const update = dialect.normalizeToolUpdate?.(raw) ?? raw
     const previous = this.tools.get(update.toolCallId)
@@ -171,6 +173,7 @@ export class AcpToolTimeline {
             : input,
       state,
       ...(exitCode === undefined ? {} : { exitCode }),
+      ...observedToolTiming(state, previous?.body, at),
       ...(output === undefined
         ? previous?.body.output
           ? { output: previous.body.output }
@@ -290,4 +293,22 @@ export class AcpToolTimeline {
     this.tools.set(key, snapshot)
     this.bytes = bytes
   }
+}
+
+function observedToolTiming(
+  state: AgentJournalToolCallItem['state'],
+  previous: AgentJournalToolCallItem | undefined,
+  at: number | undefined
+): Pick<AgentJournalToolCallItem, 'timing'> {
+  const startedAt = previous?.timing?.startedAt
+  if (state === 'running') {
+    const timing = previous?.timing ?? (at === undefined ? undefined : { startedAt: at })
+    return timing ? { timing } : {}
+  }
+  if (previous?.state !== 'running') {
+    return previous?.timing ? { timing: previous.timing } : {}
+  }
+  return startedAt === undefined || at === undefined
+    ? {}
+    : { timing: { startedAt, completedAt: Math.max(at, startedAt) } }
 }

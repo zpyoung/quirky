@@ -37,10 +37,12 @@ import { claudeTurnOpenedBySendEcho, type ClaudeTurnSource } from './claude-turn
 import type { ClaudeOpenTurn } from './claude-open-turn'
 import type { ClaudeAuthenticationFailures } from './claude-authentication-failures'
 import type { ClaudeUsageLimits } from './claude-usage-limits'
+import type { ToolCallTimingRecorder } from '../native-chat/tool-call-timing-recorder'
 
 export type ClaudeMessageJournalContext = {
   sink: StructuredAgentSessionEventSink
   tools: Map<string, ClaudeToolUse>
+  toolTimings: ToolCallTimingRecorder
   streamedBlocks: ReturnType<typeof createClaudeStreamedBlockRegistry>
   streamedText: ReturnType<typeof createClaudeStreamedTextCheckpoints>
   streamedThinking: ClaudeStreamedThinking
@@ -156,7 +158,10 @@ export function journalClaudeMessage(
       ctx.toolOrigins.recordTopLevel(tool.id)
     }
     const toolIdentity = claudeToolIdentity(envelope.sessionId, tool.id)
-    const toolBody = claudeToolBody({ tool })
+    const toolBody = claudeToolBody({
+      tool,
+      timing: ctx.toolTimings.started(agentJournalItemKey(toolIdentity), observedAt)
+    })
     ctx.sink.appendItem(toolIdentity, toolBody, stamp(toolIdentity, toolBody))
     changed = true
   }
@@ -167,7 +172,8 @@ export function journalClaudeMessage(
       input: null
     }
     const resultIdentity = claudeToolIdentity(envelope.sessionId, result.toolUseId)
-    const resultBody = claudeToolBody({ tool, result })
+    const timing = ctx.toolTimings.completed(agentJournalItemKey(resultIdentity), observedAt)
+    const resultBody = claudeToolBody({ tool, result, ...(timing ? { timing } : {}) })
     ctx.sink.appendItem(resultIdentity, resultBody, stamp(resultIdentity, resultBody))
     if (
       results.length === 1 &&

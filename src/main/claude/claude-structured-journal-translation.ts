@@ -36,6 +36,7 @@ import { journalClaudeMessage, type ClaudeMessageJournalContext } from './claude
 import { journalClaudeResult, type ClaudeResultJournalContext } from './claude-result-journaling'
 import { ClaudeAuthenticationFailures } from './claude-authentication-failures'
 import { ClaudeUsageLimits } from './claude-usage-limits'
+import { ToolCallTimingRecorder } from '../native-chat/tool-call-timing-recorder'
 import type { AgentSessionAccountKind } from '../../shared/agent-session-availability'
 
 export type { ClaudeJournalTranslator } from './claude-journal-translator-contract'
@@ -54,6 +55,7 @@ export function createClaudeJournalTranslator(
   deps: ClaudeJournalTranslatorDeps
 ): ClaudeJournalTranslator {
   const tools = new Map<string, ClaudeToolUse>()
+  const toolTimings = new ToolCallTimingRecorder()
   // Every row joins the root turn open when it is written, whoever produced it.
   const turnScope = () => turn.turnScope
   const prompts = new ClaudeJournalPrompts({
@@ -160,6 +162,7 @@ export function createClaudeJournalTranslator(
   const messageContext: ClaudeMessageJournalContext = {
     sink: deps.sink,
     tools,
+    toolTimings,
     streamedBlocks,
     streamedText,
     streamedThinking,
@@ -194,6 +197,8 @@ export function createClaudeJournalTranslator(
         flush()
         corrections.abandon()
         backgroundTasks.settleSession()
+        // calls the child never finished settle as interrupted, which claims no end
+        toolTimings.clear()
         // The host saw the child end, so the turn's end is observed, not lost. Whether it was a
         // person's Stop is the journal's Stop event to say (`turnEndAfterStop`), else it is news.
         turn.settle({ state: 'interrupted', completedAt: event.observedAt ?? Date.now() })
@@ -319,6 +324,7 @@ export function createClaudeJournalTranslator(
       streamedText.dispose()
       streamedThinking.dispose()
       tools.clear()
+      toolTimings.clear()
       prompts.clear()
       streamedBlocks.clear()
       corrections.abandon()
