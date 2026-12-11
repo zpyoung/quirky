@@ -52,21 +52,32 @@ describe('helper reports', () => {
     expect(copy?.subject).toContain('blocked on credentials')
   })
 
-  it('hands back an unread escalation only if the Run did not already get a copy', () => {
-    const { runId, mailbox, creatorId } = creatorMailbox()
-    const report = (subject: string) =>
-      db!.insertMessage({ runId, from: 'term_helper', to: mailbox, subject, type: 'escalation' })
-    const copied = report('available to the coordinator')
-    const uncopied = report('not yet available to the coordinator')
-    const copy = copyHelperEscalationToRun(db!, copied)!
+  it.each([false, true])(
+    'hands back the distinct same-text escalation without a Run copy (copy read: %s)',
+    (read) => {
+      const { runId, mailbox, creatorId } = creatorMailbox()
+      const report = () =>
+        db!.insertMessage({
+          runId,
+          from: 'term_helper',
+          to: mailbox,
+          subject: 'blocked on credentials',
+          type: 'escalation'
+        })
+      const copied = report()
+      const uncopied = report()
+      const copy = copyHelperEscalationToRun(db!, copied)!
+      if (read) {
+        db!.markAsRead([copy.id])
+      }
 
-    db!.completeDispatch(creatorId)
+      db!.completeDispatch(creatorId)
 
-    expect(db!.getUnreadRunMailbox(runId, 10).map(({ id }) => id)).toEqual(
-      expect.arrayContaining([copy.id, uncopied.id])
-    )
-    expect(db!.getMessageById(copied.id)?.to_handle).toBe(mailbox)
-  })
+      const unreadIds = db!.getUnreadRunMailbox(runId, 10).map(({ id }) => id)
+      expect(unreadIds).toEqual(read ? [uncopied.id] : [uncopied.id, copy.id])
+      expect(db!.getMessageById(copied.id)?.to_handle).toBe(mailbox)
+    }
+  )
 
   it('copies nothing else, and keeps heartbeats out of the creator mailbox', () => {
     const { runId, mailbox } = creatorMailbox()

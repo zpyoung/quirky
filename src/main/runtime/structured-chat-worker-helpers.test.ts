@@ -29,6 +29,7 @@ const WORKER = formatQuirkySessionAddress(testQuirkySessionId(PEER_CHAT))
 const HELPER = 'term_worker'
 /** A helper's own helper, two levels below the Run's coordinator. */
 const LEAF = 'term_worker_2'
+const FOREIGN_COORDINATOR = '41675f71-018e-47e3-9920-4a2bc73c8990'
 
 async function refusal(method: string, params: Record<string, unknown>, sessionId: string) {
   const response = await dispatcher.dispatch(request(method, params, { sessionId }))
@@ -67,9 +68,14 @@ function reserveHelper(
   return { dispatchId: started.dispatch.id, taskId: started.task.id }
 }
 
-function helperSend(type: string, subject: string, helper: { dispatchId: string; taskId: string }) {
+function helperSend(
+  type: string,
+  subject: string,
+  helper: { dispatchId: string; taskId: string },
+  from = HELPER
+) {
   return call('orchestration.send', {
-    from: HELPER,
+    from,
     type,
     subject,
     payload: JSON.stringify({ ...helper, outcome: 'succeeded' })
@@ -103,20 +109,33 @@ async function subjects(caller: string, ack?: unknown): Promise<string[]> {
   return (await check(caller, ack)).messages.map((message) => message.subject)
 }
 
+async function dispatchChatWorker() {
+  const chat = await openChat(COORDINATOR)
+  await openChat(PEER_CHAT)
+  const { runId, taskId } = await coordinatorRunAndTask()
+  const parent = idOf(
+    (await call('orchestration.dispatch', { task: taskId, to: WORKER }, { sessionId: COORDINATOR }))
+      .dispatch
+  )
+  return { chat, runId, taskId, parent }
+}
+
+async function finishCreator(taskId: string, dispatchId: string) {
+  const receipt = await call(
+    'orchestration.send',
+    {
+      type: 'worker_done',
+      subject: 'Parent done',
+      payload: JSON.stringify({ taskId, dispatchId, outcome: 'succeeded' })
+    },
+    { sessionId: PEER_CHAT }
+  )
+  return idOf(receipt.message)
+}
+
 describe('a worker starting helpers on the Run it works for', () => {
-  it('gets their reports and questions in its own check, and hands the unhandled rest to the Run when it settles', async () => {
-    await openChat(COORDINATOR)
-    await openChat(PEER_CHAT)
-    const { runId, taskId } = await coordinatorRunAndTask()
-    const parent = idOf(
-      (
-        await call(
-          'orchestration.dispatch',
-          { task: taskId, to: WORKER },
-          { sessionId: COORDINATOR }
-        )
-      ).dispatch
-    )
+  it('gets their reports and questions and does not hand them back once handled', async () => {
+    const { runId, taskId, parent } = await dispatchChatWorker()
     vi.spyOn(runtime, 'getNestedWorkerMaxDepth').mockReturnValue(2)
 
     // The coordinator seat no longer gates it: the worker reaches the helper-scope rules instead.
@@ -164,37 +183,88 @@ describe('a worker starting helpers on the Run it works for', () => {
       run: null
     })
 
-    // A consuming check has already handled the batch; anything new survives settlement.
     expect(await subjects(PEER_CHAT)).toEqual([])
-    await helperSend('escalation', 'Blocked again', helper)
-    await call(
-      'orchestration.send',
-      {
-        type: 'worker_done',
-        subject: 'Parent done',
-        payload: JSON.stringify({ taskId, dispatchId: parent, outcome: 'succeeded' })
-      },
-      { sessionId: PEER_CHAT }
-    )
-    await helperSend('worker_done', 'Helper done', helper)
-    expect(await subjects(COORDINATOR)).toEqual([
-      'Blocked again',
-      `Helper escalation sent to dispatch:${parent}: Blocked again`,
-      'Parent done',
-      'Helper done'
+    const parentDone = await finishCreator(taskId, parent)
+    expect((await check(COORDINATOR)).messages).toEqual([
+      { id: parentDone, type: 'worker_done', subject: 'Parent done' }
     ])
+  })
+
+  it('delivers one escalation notice and each completion to the owning Run on hand-back', async () => {
+    const { runId, taskId, parent } = await dispatchChatWorker()
+    await openChat(FOREIGN_COORDINATOR)
+    const foreignRun = idOf(
+      (
+        await call(
+          'orchestration.runCreate',
+          { objective: 'other Run' },
+          {
+            sessionId: FOREIGN_COORDINATOR
+          }
+        )
+      ).run
+    )
+    const creatorMailbox = `dispatch:${parent}`
+    const runMailbox = `run:${runId}`
+    vi.spyOn(runtime, 'getNestedWorkerMaxDepth').mockReturnValue(2)
+    const helper = reserveHelper(parent)
+    const sibling = reserveHelper(parent, undefined, LEAF, WORKER_2_PANE)
+
+    const escalation = (await helperSend('escalation', 'Blocked again', helper)).message
+    expect(escalation).toMatchObject({ type: 'escalation', to_handle: creatorMailbox })
+
+    const heldDone = (await helperSend('worker_done', 'Helper done', sibling, LEAF)).message
+    expect(heldDone).toMatchObject({ type: 'worker_done', to_handle: creatorMailbox })
+    expect(
+      await call(
+        'orchestration.check',
+        { peek: true, types: 'worker_done' },
+        {
+          sessionId: COORDINATOR
+        }
+      )
+    ).toMatchObject({ runId, messages: [] })
+
+    const parentDone = await finishCreator(taskId, parent)
+    const directDone = (await helperSend('worker_done', 'Helper done', helper)).message
+    expect(directDone).toMatchObject({ type: 'worker_done', to_handle: runMailbox })
+
+    expect(await refusal('orchestration.check', { run: runId }, FOREIGN_COORDINATOR)).toMatchObject(
+      {
+        code: 'consumer_fenced'
+      }
+    )
+    expect(await call('orchestration.check', {}, { sessionId: FOREIGN_COORDINATOR })).toMatchObject(
+      {
+        runId: foreignRun,
+        messages: []
+      }
+    )
+
+    expect(await call('orchestration.check', {}, { sessionId: COORDINATOR })).toMatchObject({
+      runId,
+      count: 4,
+      deliveryAcknowledged: true,
+      messages: [
+        {
+          type: 'status',
+          to_handle: runMailbox,
+          from_handle: HELPER,
+          subject: `Helper escalation sent to ${creatorMailbox}: Blocked again`,
+          payload: JSON.stringify({ copyOf: idOf(escalation) })
+        },
+        { id: idOf(heldDone), type: 'worker_done', to_handle: runMailbox },
+        { id: parentDone, type: 'worker_done', to_handle: runMailbox },
+        { id: idOf(directDone), type: 'worker_done', to_handle: runMailbox }
+      ]
+    })
+    expect(await subjects(COORDINATOR)).toEqual([])
   })
 })
 
 /** The Run's coordinator, a dispatched chat, its terminal helper, and that helper's own helper. */
 async function threeLevels() {
-  const chat = await openChat(COORDINATOR)
-  await openChat(PEER_CHAT)
-  const { runId, taskId } = await coordinatorRunAndTask()
-  const parent = idOf(
-    (await call('orchestration.dispatch', { task: taskId, to: WORKER }, { sessionId: COORDINATOR }))
-      .dispatch
-  )
+  const { chat, runId, parent } = await dispatchChatWorker()
   vi.spyOn(runtime, 'getNestedWorkerMaxDepth').mockReturnValue(3)
   const middle = reserveHelper(parent)
   const leaf = reserveHelper(
