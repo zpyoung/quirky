@@ -26,7 +26,8 @@ on:
             e2e-types,
             lint-ratchets,
             oxlint-upgrade,
-            renderer-compiler
+            renderer-compiler,
+            qrk-261
           ]
         default: contracts
 permissions:
@@ -35,6 +36,21 @@ concurrency:
   group: local-checks-${{ github.event.pull_request.number || github.ref }}${{ inputs.diagnostics && format('-{0}', inputs.diagnostics) || '' }}
   cancel-in-progress: true
 jobs:
+  qrk-261:
+    if: github.event_name == 'workflow_dispatch' && inputs.diagnostics == 'qrk-261'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+      - run: pnpm run build:packages
+      - name: Qualify Codex async question skips on the owner
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node --reporter=verbose
+          src/main/agent-hooks/server-codex-async-question-skip.test.ts
+
   lock:
     if: (github.event_name == 'pull_request' && github.event.pull_request.draft != true) || inputs.diagnostics == 'contracts'
     runs-on: macos-15
