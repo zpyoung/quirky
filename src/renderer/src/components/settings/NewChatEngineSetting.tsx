@@ -67,6 +67,7 @@ export function NewChatEngineSetting({
       className="max-w-none"
     >
       <SettingsRow
+        settingKey="newChatEngine"
         label={entry.title}
         description={entry.description}
         control={

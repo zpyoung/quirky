@@ -133,7 +133,7 @@ export function GitHubItemDialogPRHeader({
                 )}
               >
                 {linkCopied ? (
-                  <Check className="size-4 text-emerald-500" />
+                  <Check className="size-4 text-status-success-foreground" />
                 ) : (
                   <Copy className="size-4" />
                 )}

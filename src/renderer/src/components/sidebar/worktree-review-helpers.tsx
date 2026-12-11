@@ -23,13 +23,13 @@ export function getProviderName(review: WorktreeCardPrDisplay): string {
 // since emerald would assert an open review we have not confirmed.
 export function getReviewChecksTone(status: WorktreeCardPrDisplay['status']): string | null {
   if (status === 'failure') {
-    return 'text-rose-500/85'
+    return 'text-destructive/85'
   }
   if (status === 'pending') {
-    return 'text-amber-500/85'
+    return 'text-status-warning-foreground/85'
   }
   if (status === 'success') {
-    return 'text-emerald-500/80'
+    return 'text-status-success-foreground/80'
   }
   return null
 }
@@ -43,10 +43,10 @@ function getCheckTone(review: WorktreeCardPrDisplay): string | null {
 
 function getStateTone(state: WorktreeCardPrDisplay['state']): string {
   if (state === 'merged') {
-    return 'text-purple-600/70 dark:text-purple-400/70'
+    return 'text-status-completed/70'
   }
   if (state === 'open') {
-    return 'text-emerald-500/80'
+    return 'text-status-success-foreground/80'
   }
   if (state === 'closed') {
     return 'text-muted-foreground/60'

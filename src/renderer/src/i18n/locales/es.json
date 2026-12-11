@@ -200,6 +200,7 @@
     "refreshingDetails": "Actualizando los detalles de la comprobación…"
   },
   "settings": {
+    "agentChanged": "Modificado por {{caller}}",
     "mobile": {
       "allowPairedPhoneUpdates": "Permitir actualizaciones desde teléfonos emparejados",
       "allowPairedPhoneUpdatesDescription": "Los teléfonos emparejados directamente con este ordenador pueden actualizar Quirky, las CLI de agentes compatibles y los servidores gestionados. Actualizar Quirky puede reiniciar la aplicación."

@@ -670,6 +670,7 @@
     "refreshingDetails": "Refreshing check details…"
   },
   "settings": {
+    "agentChanged": "Changed by {{caller}}",
     "mobile": {
       "allowPairedPhoneUpdates": "Allow updates from paired phones",
       "allowPairedPhoneUpdatesDescription": "Phones paired directly to this computer can update Quirky, supported agent CLIs, and managed servers. A Quirky update can restart this app."

@@ -79,7 +79,9 @@ export function GHEditSectionStatusPopover({
             {localState === 'closed' ? (
               <CircleDashed className={isSidebar ? 'size-3.5' : 'size-3'} />
             ) : (
-              <CircleDot className={cn(isSidebar ? 'size-3.5' : 'size-3', 'text-emerald-500')} />
+              <CircleDot
+                className={cn(isSidebar ? 'size-3.5' : 'size-3', 'text-status-success-foreground')}
+              />
             )}
             {getStateLabel({ ...item, state: localState })}
           </span>
@@ -152,7 +154,7 @@ export function GHEditSectionStatusPopover({
                   {candidate.state === 'closed' ? (
                     <CircleDashed className="mt-0.5 size-4 shrink-0 text-primary" />
                   ) : (
-                    <CircleDot className="mt-0.5 size-4 shrink-0 text-emerald-500" />
+                    <CircleDot className="mt-0.5 size-4 shrink-0 text-status-success-foreground" />
                   )}
                   <span className="min-w-0 flex-1">
                     <span className="block text-[12px] font-medium leading-snug">
