@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       diagnostics:
-        description: Run the contract tests or isolate one diagnostic check.
+        description: Run contract tests, scoped regressions, or one diagnostic check.
         type: choice
         options: [contracts, regressions, e2e-types, lint-ratchets, oxlint-upgrade]
         default: contracts
@@ -73,6 +73,7 @@ jobs:
           config/scripts/pinned-node-downloads.test.mjs
           config/scripts/verify-release-required-assets.test.mjs
           config/scripts/vitest-node-runtime-pool.test.ts
+          config/scripts/check-layout-writer-ratchets.test.mjs
           src/renderer/src/lib/agent-status-epoch-clock.test.ts
           src/renderer/src/store/settled-sort-epoch.test.ts
           src/renderer/src/components/sidebar/worktree-list/listing/use-sort-order.test.tsx

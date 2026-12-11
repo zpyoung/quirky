@@ -73,8 +73,6 @@ const PACKAGE_MANAGERS = new Set(['bun', 'npm', 'pnpm', 'yarn'])
 const RUNNER_SUBCOMMANDS = new Set(['dlx', 'exec', 'run', 'run-script', 'x'])
 const DIRECT_RUNNERS = new Set(['bunx', 'npx', 'pnpx'])
 
-main()
-
 function main() {
   if (process.env[OVERRIDE_ENV] === '1') {
     process.exit(0)
@@ -351,3 +349,5 @@ function deny(offence) {
   )
   process.exit(0)
 }
+
+main()

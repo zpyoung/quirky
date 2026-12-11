@@ -49,7 +49,6 @@
 2 tests/e2e/live-background-terminal-mount-authority.spec.ts
 1 tests/e2e/local-worktree-visibility-runtime-active.spec.ts
 1 tests/e2e/markdown-tab-scroll-restore.spec.ts
-2 tests/e2e/multi-client-navigation-isolation.spec.ts
 2 tests/e2e/orchestration-legacy-worker-missing-terminal-recovery.spec.ts
 1 tests/e2e/orchestration-worker-settlement-release-cli.spec.ts
 1 tests/e2e/orchestration-worker-terminal-visibility.spec.ts
@@ -82,7 +81,6 @@
 1 tests/e2e/ssh-quirkyd-legacy-relay-bridge.spec.ts
 1 tests/e2e/ssh-quirkyd-terminal-network-outage.spec.ts
 3 tests/e2e/structured-agent-session-read-owner.unit.test.ts
-2 tests/e2e/structured-attention-prompt-relay.unit.test.ts
 1 tests/e2e/structured-attention-read-retirement.test-fixture.tsx
 1 tests/e2e/structured-attention-read-retirement.unit.test.ts
 1 tests/e2e/structured-chat-owner-status-activation.unit.test.ts
