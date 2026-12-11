@@ -340,6 +340,45 @@ describeRender(
       await opened.page.close()
     }, 120_000)
 
+    it('keeps current-host reconnect feedback distinct from a pairing refusal', async () => {
+      const opened = await openRoute(SESSION_ROUTE, 'Loading tabs')
+      const { page } = opened
+      try {
+        const transition = (state, reconnectAttempt, awaitText) =>
+          page
+            .evaluate(
+              ({ v, connection }) => {
+                globalThis.quirkyBridge.onmessage({
+                  data: JSON.stringify({ v, type: 'state', connection })
+                })
+              },
+              {
+                v: bridgeVersion,
+                connection: {
+                  state,
+                  reconnectAttempt,
+                  lastConnectedAt: 1,
+                  lastInboundAt: 1,
+                  generation: 0
+                }
+              }
+            )
+            .then(() => waitForRoute(opened, SESSION_ROUTE, awaitText))
+
+        await transition('reconnecting', 1, 'Reconnecting')
+        expect(await page.getByText('Pairing invalid', { exact: true }).count()).toBe(0)
+        await transition('reconnecting', 3, "Can't connect")
+        expect(await page.getByText('Pairing invalid', { exact: true }).count()).toBe(0)
+        await transition('auth-failed', 3, 'Pairing invalid')
+        await transition('connected', 0, 'Loading tabs')
+        expect(await page.getByText('Pairing invalid', { exact: true }).count()).toBe(0)
+        expect(opened.errors).toEqual([])
+        expect([...new Set(opened.requestedHosts)]).toEqual([new URL(origin).host])
+      } finally {
+        await page.close()
+      }
+    }, 120_000)
+
     it('asks the desktop for the session it was opened on, so the page above is live', async () => {
       // The precondition every assertion above needs: a screen that mounted and asked for nothing
       // would paint the same chrome. The three reads are the header's live title, the tab snapshot

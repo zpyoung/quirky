@@ -1,7 +1,5 @@
-import {
-  createDirectE2EEFramingPolicy,
-  type DirectE2EEFramingPolicy
-} from './direct-e2ee-framing-policy'
+import type { PairedE2EEFramingPolicy } from '../../../src/shared/paired-e2ee-framing-policy'
+import { createDirectE2EEFramingPolicy } from './direct-e2ee-framing-policy'
 import { publicKeyFromBase64 } from './e2ee'
 import { RpcClientSocketSession } from './rpc-client-socket-session'
 import { redactSocketEndpoint } from './socket-event-debug'
@@ -27,7 +25,7 @@ type SocketFactoryOptions = {
 }
 
 export class RpcClientSocketFactory {
-  private readonly framingPolicy: DirectE2EEFramingPolicy
+  private readonly framingPolicy: PairedE2EEFramingPolicy
   private lastInboundAt: number | null = null
   private lastSocketClosedAt: number | null = null
   private constructionCount = 0
