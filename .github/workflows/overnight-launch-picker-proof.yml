@@ -13,7 +13,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: 496e5566b106a4596fffe6353a98a8718c3ce1af
+          ref: 10aaf4b60ef6784b896bc880eb5c02cbad1cf900
           persist-credentials: false
       - uses: ./.github/actions/install-node-dependencies
       - name: Verify picker coverage, extraction and shipped catalogs
@@ -25,5 +25,5 @@ jobs:
   e2e:
     uses: zpyoung/quirky/.github/workflows/e2e.yml@54dbed318bae5e38fab7931061f491ce15aadfc3
     with:
-      ref: 496e5566b106a4596fffe6353a98a8718c3ce1af
+      ref: 10aaf4b60ef6784b896bc880eb5c02cbad1cf900
       test_files: '["tests/e2e/agent-launch-picker-catalog.spec.ts"]'
