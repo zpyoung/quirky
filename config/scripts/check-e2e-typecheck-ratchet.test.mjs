@@ -71,3 +71,18 @@ describe('main', () => {
     )
   })
 })
+
+it('flags growth in the changed test even if unrelated existing diagnostics exceed the baseline', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-changed-typecheck-'))
+  try {
+    fs.mkdirSync(path.join(root, 'config'))
+    fs.writeFileSync(
+      path.join(root, 'config/e2e-typecheck-baseline.txt'),
+      '1 tests/e2e/a.spec.ts\n1 tests/e2e/helpers/b.ts\n'
+    )
+    expect(main(root, undefined, OUTPUT, new Set(['tests/e2e/helpers/b.ts']))).toBe(0)
+    expect(main(root, undefined, OUTPUT, new Set(['tests/e2e/a.spec.ts']))).toBe(1)
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true })
+  }
+})

@@ -43,6 +43,7 @@ jobs:
       mobile_ci_tools: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.mobile_ci_tools }}
       test: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.test }}
       cross-version-wire: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.cross-version-wire }}
+      rust_native: ${{ steps.readiness.outputs.reused != 'true' && steps.filter.outputs.rust_native }}
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -61,6 +62,8 @@ jobs:
             /docs/readme/
             /.github/scripts/check-root-directory-entries.mjs
             /.github/scripts/check-required-pr-context.mjs
+            /.github/scripts/check-ui-scoreboard.mjs
+            /config/ui-scoreboard.json
             /.github/workflows/
             /config/.bun-version
             /config/scripts/check-readme-local-links.mjs
@@ -84,6 +87,9 @@ jobs:
       # The full Git index retains link targets outside the sparse working tree.
       - name: Check README local links
         run: node config/scripts/check-readme-local-links.mjs
+
+      - name: Validate recorded UI evidence
+        run: node .github/scripts/check-ui-scoreboard.mjs
 
       - name: Set up Bun for required workflow validation
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
@@ -241,6 +247,15 @@ jobs:
 
       - wait: typecheck
 
+      - name: Ratchet changed E2E types
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          DIFF_BASE="$(node config/scripts/git-pull-request-diff-base.mjs "$BASE_SHA")"
+          git diff --name-only --no-renames -z "$DIFF_BASE" HEAD \
+            -- tests config/tsconfig.e2e.json config/e2e-typecheck-baseline.txt > "$RUNNER_TEMP/e2e-typecheck-paths"
+          node config/scripts/check-e2e-typecheck-ratchet.mjs --changed-files "$RUNNER_TEMP/e2e-typecheck-paths"
+
       - wait: unit-plan
 
       - uses: actions/upload-artifact@v7
@@ -280,6 +295,7 @@ jobs:
       phase_diagnostics: true
       shards: ${{ needs.preflight.outputs.shards }}
       run_shards: ${{ needs.code_paths.outputs.mobile_ci_tools != 'true' }}
+      run_macos: ${{ needs.code_paths.outputs.mobile_ci_tools != 'true' }}
 
   # Why a sibling and not part of the test workflow: it is advisory, so it must not delay the
   # gate. Inside unit-tests.yml a caller's `needs: test` waited for it, holding verify ~36s
@@ -356,6 +372,11 @@ jobs:
         if: steps.release.outputs.exists == 'true'
         run: pnpm exec vitest run --config config/vitest.config.ts tests/e2e/cross-version-wire/
 
+  rust_native:
+    needs: [code_paths]
+    if: needs.code_paths.outputs.rust_native == 'true'
+    uses: ./.github/workflows/rust-native.yml
+
   verify:
     name: PR checks passed
     # Publish an explicit result after every required dependency settles.
@@ -365,6 +386,7 @@ jobs:
       - preflight
       - test
       - cross-version-wire
+      - rust_native
     # Evaluating job results only needs the lightweight container runner.
     runs-on: ubuntu-slim
     timeout-minutes: 5
@@ -382,6 +404,8 @@ jobs:
           TEST_SHOULD_RUN: ${{ needs.code_paths.outputs.test }}
           CROSS_VERSION_WIRE: ${{ needs.cross-version-wire.result }}
           CROSS_VERSION_WIRE_SHOULD_RUN: ${{ needs.code_paths.outputs.cross-version-wire }}
+          RUST_NATIVE: ${{ needs.rust_native.result }}
+          RUST_NATIVE_SHOULD_RUN: ${{ needs.code_paths.outputs.rust_native }}
         run: |
           if [ "$CODE_PATHS" != "success" ]; then
             exit 1
@@ -415,4 +439,5 @@ jobs:
           check_job preflight "$PREFLIGHT" "$PREFLIGHT_SHOULD_RUN"
           check_job test "$TEST" "$TEST_SHOULD_RUN"
           check_job cross-version-wire "$CROSS_VERSION_WIRE" "$CROSS_VERSION_WIRE_SHOULD_RUN"
+          check_job rust_native "$RUST_NATIVE" "$RUST_NATIVE_SHOULD_RUN"
           exit "$failed"

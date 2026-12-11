@@ -26,6 +26,12 @@ on:
         default: true
         type: boolean
 
+      run_macos:
+        description: Run Darwin-only suites on a macOS host.
+        required: false
+        default: false
+        type: boolean
+
       shards:
         description: JSON array of shard assignments, produced by unit-plan.yml.
         required: true
@@ -175,6 +181,31 @@ jobs:
           path: ci-shards/
           retention-days: 14
           if-no-files-found: warn
+
+  macos-only:
+    name: Darwin-only unit tests
+    if: inputs.run_macos
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+          node-version: '24'
+      - name: Run suites that Ubuntu skips
+        env:
+          QUIRKY_BACKGROUND_LAUNCH: '1'
+        run: |
+          git grep -lz -F "skipIf(process.platform !== 'darwin')" -- ':(glob)src/**/*.test.ts' > "$RUNNER_TEMP/darwin-unit-files"
+          files=()
+          while IFS= read -r -d '' file; do
+            files+=("$file")
+          done < "$RUNNER_TEMP/darwin-unit-files"
+          test "${#files[@]}" -gt 0
+          pnpm exec vitest run --config config/vitest.config.ts "${files[@]}"
 
   relay_integration:
     if: inputs.run_relay_integration

@@ -32,7 +32,10 @@ export function rustToolchainEnv(baseEnv = process.env) {
   return { ...baseEnv, PATH: [cargoBin, baseEnv.PATH].filter(Boolean).join(delimiter) }
 }
 
-const SHARED_FINGERPRINT_FILES = ['config/scripts/rust-binary-build.mjs']
+const SHARED_FINGERPRINT_FILES = [
+  'config/scripts/rust-binary-build.mjs',
+  'native/rust-toolchain.toml'
+]
 
 function collectRustSourceFiles(dir, prefix = '') {
   const files = []
@@ -176,7 +179,10 @@ export function buildRustBinary(spec, output, arch = process.arch, { optional = 
   }
 
   const toolchainEnv = rustToolchainEnv()
-  if (spawnSync('cargo', ['--version'], { env: toolchainEnv, stdio: 'ignore' }).status !== 0) {
+  if (
+    spawnSync('cargo', ['--version'], { cwd: crateRoot, env: toolchainEnv, stdio: 'ignore' })
+      .status !== 0
+  ) {
     return skipOrThrow(`cargo is required to build native/${crateName}`)
   }
   // Why always pass --target: the arm64 runner packages x64 slices too, and rustup ships only the host std.
