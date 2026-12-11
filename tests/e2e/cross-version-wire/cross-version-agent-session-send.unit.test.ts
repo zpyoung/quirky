@@ -3,8 +3,13 @@
 // fingerprint the client declared: a send it rejects, or digests differently and refuses as an
 // operation conflict, loses the user's message.
 
-import { beforeAll, describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { AGENT_SESSION_SEND_OPTIONS_RUNTIME_CAPABILITY } from '../../../src/shared/agent-session-create-capabilities'
+import { AGENT_SESSION_INTERACTION_MODE_RUNTIME_CAPABILITY } from '../../../src/shared/agent-session-runtime-capabilities'
+import { sendMobileStructuredAgentSessionMessage } from '../../../mobile/src/session/mobile-structured-agent-session-send'
+import { structuredAgentSessionHostSupport } from '../../../mobile/src/session/mobile-structured-agent-session-host-support'
+import { MOBILE_RUNTIME_CLIENT_CAPABILITIES } from '../../../mobile/src/transport/mobile-runtime-client-capabilities'
+import type { RpcResponse } from '../../../mobile/src/transport/types'
 import { resolveBaselineReleaseRef } from './release-checkout'
 import { AGENT_SESSION_QUEUED_MESSAGES_RUNTIME_CAPABILITY } from '../../../src/shared/protocol-version'
 import { installableHost, structuredHostStub } from './structured-agent-session-host-fixture'
@@ -36,7 +41,11 @@ beforeAll(async () => {
   baseline = await loadAgentSessionWireBuild(resolveBaselineReleaseRef())
 }, SUITE_TIMEOUT_MS)
 
-async function send(build: AgentSessionWireBuild, params: unknown): Promise<RpcReply[]> {
+async function send(
+  build: AgentSessionWireBuild,
+  params: unknown,
+  clientKind: 'runtime' | 'mobile' = 'runtime'
+): Promise<RpcReply[]> {
   const replies: RpcReply[] = []
   await build
     // Releases before the setting gate was dropped admit structured calls only with it on.
@@ -47,7 +56,11 @@ async function send(build: AgentSessionWireBuild, params: unknown): Promise<RpcR
     .dispatchStreaming(
       { id: 'request-send', authToken: 'cross-version-token', method: 'agentSession.send', params },
       (raw) => replies.push(JSON.parse(raw)),
-      { clientKind: 'runtime', clientCapabilities: current.capabilities }
+      {
+        clientKind,
+        clientCapabilities:
+          clientKind === 'mobile' ? MOBILE_RUNTIME_CLIENT_CAPABILITIES : current.capabilities
+      }
     )
   return replies
 }
@@ -125,3 +138,68 @@ describe('a current client sending a message with its choices', () => {
     SUITE_TIMEOUT_MS
   )
 })
+
+it(
+  'does not turn a phone’s Plan message into a Build send on the released host',
+  async () => {
+    const release = await loadAgentSessionWireBuild(SEND_OPTIONS_RELEASE_REF)
+    expect(release.capabilities).toContain(AGENT_SESSION_SEND_OPTIONS_RUNTIME_CAPABILITY)
+    expect(release.capabilities).not.toContain(AGENT_SESSION_INTERACTION_MODE_RUNTIME_CAPABILITY)
+    expect(current.capabilities).toContain(AGENT_SESSION_INTERACTION_MODE_RUNTIME_CAPABILITY)
+    for (const build of [current, release]) {
+      const capabilities = structuredAgentSessionHostSupport(build.capabilities)
+      const hostCalls = structuredHostStub(SESSION, WORKSPACE)
+      const sendRequest = vi.fn(async (_method: string, params?: unknown): Promise<RpcResponse> => {
+        const [reply] = await send(build, params, 'mobile')
+        if (!reply?.ok) {
+          throw new Error(`The paired send was refused by ${build.label}: ${reply?.error?.code}`)
+        }
+        return { ok: true, id: reply.id, result: reply.result }
+      })
+      const onError = vi.fn()
+      await build.installStructuredHost(installableHost(hostCalls))
+      try {
+        const args = {
+          client: { sendRequest },
+          sessionId: SESSION,
+          expectedRuntimeFence: 1,
+          text: 'Summarize the choices',
+          attachments: [],
+          onError
+        }
+        const canPlan = capabilities.interactionMode && capabilities.sendOptions
+        expect(
+          await sendMobileStructuredAgentSessionMessage({
+            ...args,
+            planSend: canPlan ? 'supported' : 'unsupported',
+            clientMessageId: 'phone-plan-send'
+          })
+        ).toBe(canPlan ? 'accepted' : 'rejected')
+        if (canPlan) {
+          expect(hostCalls.send).toHaveBeenCalledOnce()
+          const sent: SentMessage = hostCalls.send.mock.calls[0]?.[1]
+          expect(sent.options).toEqual({ interactionMode: 'plan' })
+          expect(await build.admitSend(sent)).toMatchObject({
+            ok: false,
+            refusal: { details: { reason: 'sessionNotAttached' } }
+          })
+        } else {
+          expect(onError).toHaveBeenCalledWith(expect.stringContaining('Your draft was not sent'))
+          expect(sendRequest).not.toHaveBeenCalled()
+          expect(
+            await sendMobileStructuredAgentSessionMessage({
+              ...args,
+              clientMessageId: 'phone-build-send'
+            })
+          ).toBe('accepted')
+          expect(hostCalls.send).toHaveBeenCalledOnce()
+          const sent: SentMessage = hostCalls.send.mock.calls[0]?.[1]
+          expect(sent.options).toBeUndefined()
+        }
+      } finally {
+        await build.installStructuredHost(null)
+      }
+    }
+  },
+  SUITE_TIMEOUT_MS
+)

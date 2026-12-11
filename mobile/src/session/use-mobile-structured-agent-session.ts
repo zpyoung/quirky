@@ -308,6 +308,8 @@ export function useMobileStructuredAgentSession(
     controller: sendController,
     onSendError,
     sendOptions: hostSupport?.sendOptions === true ? options.sendSelection : undefined,
+    supportsPlanSend: hostSupport?.interactionMode === true && hostSupport.sendOptions,
+    readInteractionMode: options.readInteractionMode,
     queuedAgent: activePick?.agent,
     queuedAgentSupported: hostSupport?.queuedAgent === true,
     clearMessagePick: () => setPick((current) => (current === activePick ? null : current)),

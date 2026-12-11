@@ -16,6 +16,10 @@ import {
   AGENT_SESSION_SEND_OPTIONS_RUNTIME_CAPABILITY,
   AGENT_SESSION_SEND_SKILLS_RUNTIME_CAPABILITY
 } from '../../../src/shared/agent-session-create-capabilities'
+import {
+  AGENT_SESSION_INTERACTION_MODE_RUNTIME_CAPABILITY,
+  AGENT_SESSION_QUEUED_AGENT_RUNTIME_CAPABILITY
+} from '../../../src/shared/agent-session-runtime-capabilities'
 import { AGENT_SESSION_SHARED_SKILLS_HOST_CAPABILITY } from '../../../src/shared/native-chat-shared-skills'
 import {
   structuredAgentSessionHostSupport,
@@ -285,6 +289,42 @@ describe('mobile structured send actions', () => {
     }
   })
 
+  it('keeps an open Plan draft off a paired host that silently strips the mode', async () => {
+    const capabilities = [AGENT_SESSION_SEND_OPTIONS_RUNTIME_CAPABILITY]
+    hostSupport = structuredAgentSessionHostSupport([
+      ...capabilities,
+      AGENT_SESSION_INTERACTION_MODE_RUNTIME_CAPABILITY
+    ])
+    sendRequest.mockImplementation(async (method) =>
+      method === 'agentSession.send'
+        ? sendResult('accepted')
+        : method === 'agentSession.options' && hostSupport?.interactionMode
+          ? ok({ models: [], offersInteractionMode: true, current: { interactionMode: 'plan' } })
+          : ok({ models: [], current: {} })
+    )
+    await mountSession()
+    await vi.waitFor(() =>
+      expect(hook!.optionSnapshot.find(({ id }) => id === 'interactionMode')).toMatchObject({
+        kind: { currentValue: 'plan' },
+        settable: true
+      })
+    )
+    await act(async () => {
+      expect(await hook!.sendWithOutcome('Check the plan')).toBe('accepted')
+    })
+    expect(fieldsOf(calls()[0]?.[1]).options).toEqual({ interactionMode: 'plan' })
+
+    sendRequest.mockClear()
+    hostSupport = structuredAgentSessionHostSupport(capabilities)
+    await act(async () => renderer?.update(createElement(Harness)))
+    expect(sendRequest.mock.calls.some(([method]) => method === 'agentSession.options')).toBe(true)
+    await act(async () => {
+      expect(await hook!.sendWithOutcome('Keep this draft in Plan')).toBe('rejected')
+    })
+    expect(calls()).toHaveLength(0)
+    expect(onSendError).toHaveBeenLastCalledWith(expect.stringContaining('Your draft was not sent'))
+  })
+
   it("keeps a chat's model its CLI stopped listing, and sends on it and its effort", async () => {
     agent = 'claude'
     hostSupport = structuredAgentSessionHostSupport([AGENT_SESSION_SEND_OPTIONS_RUNTIME_CAPABILITY])
@@ -549,6 +589,30 @@ describe('mobile structured send actions', () => {
         blocks: [{ type: 'text', text: '/quirk:brainstorming add CSV export' }],
         skills: [{ name: 'quirk:brainstorming', path: '/private/skills/brainstorming/SKILL.md' }]
       })
+    })
+
+    it('queues only the remaining prose when the picked agent drops the starting skill', async () => {
+      hostSupport = structuredAgentSessionHostSupport([
+        AGENT_SESSION_SHARED_SKILLS_HOST_CAPABILITY,
+        AGENT_SESSION_SEND_SKILLS_RUNTIME_CAPABILITY,
+        AGENT_SESSION_QUEUED_AGENT_RUNTIME_CAPABILITY
+      ])
+      skillCatalog = [unified]
+      sendRequest.mockImplementation(async (method) =>
+        method === 'agentSession.send' ? sendResult('accepted') : ok({ models: [], current: {} })
+      )
+      await mountSession()
+      await act(async () => hook!.pickMessageAgent('claude'))
+      await act(async () => {
+        expect(await hook!.sendWithOutcome('$quirk:brainstorming')).toBe('rejected')
+        expect(calls()).toHaveLength(0)
+        expect(await hook!.sendWithOutcome('$quirk:brainstorming add CSV export')).toBe('accepted')
+      })
+      expect(calls()[0]?.[1]).toMatchObject({
+        queuedAgent: 'claude',
+        body: { blocks: [{ type: 'text', text: 'add CSV export' }] }
+      })
+      expect(fieldsOf(calls()[0]?.[1]).body).not.toHaveProperty('skills')
     })
 
     it.each([

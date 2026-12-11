@@ -143,6 +143,7 @@ export function useMobileStructuredAgentOptions(args: {
     updateOptionState,
     onListingLanded
   })
+  const interactionModeHost = hostSupport ? hostSupport.interactionMode === true : undefined
 
   useEffect(() => {
     if (!client || !sessionId || !enabled || !optionCatalog) {
@@ -165,13 +166,20 @@ export function useMobileStructuredAgentOptions(args: {
         }
         if (!stale && optionMutationGeneration.current === readGeneration) {
           setConversationSupport({ sessionId, commands: result.conversationCommands ?? [] })
-          updateOptionState((current) =>
-            current.record === activeOptionRecordRef.current
-              ? applyStructuredAgentSessionOptions(current, optionCatalog, result, {
-                  newLaunch: createdHere !== undefined
-                })
-              : current
-          )
+          updateOptionState((current) => {
+            if (current.record !== activeOptionRecordRef.current) {
+              return current
+            }
+            const next = applyStructuredAgentSessionOptions(current, optionCatalog, result, {
+              newLaunch: createdHere !== undefined
+            })
+            // An older host omits the mode: that cannot confirm a previously shown Plan became Build.
+            return interactionModeHost !== true &&
+              next.interactionMode === undefined &&
+              current.interactionMode === 'plan'
+              ? { ...next, interactionMode: current.interactionMode }
+              : next
+          })
         }
       })
       .catch(() => undefined)
@@ -182,6 +190,7 @@ export function useMobileStructuredAgentOptions(args: {
     client,
     createdHere,
     enabled,
+    interactionModeHost,
     optionCatalog,
     optionStamp,
     listingsLanded,
@@ -200,7 +209,6 @@ export function useMobileStructuredAgentOptions(args: {
     !imageSupport.statesPermissionMode &&
     optionState.permissionMode === null
   const fullAccessRequiresDesktop = agentChatPermissionModes(agent ?? '')?.localExplicitFullAccess
-  const interactionModeHost = hostSupport ? hostSupport.interactionMode === true : undefined
   const optionSnapshot = useMemo(() => {
     const shown = structuredAgentSessionShownSnapshot({ ...optionState, interactionModeHost })
     if (legacyHostPermissions) {
@@ -347,6 +355,7 @@ export function useMobileStructuredAgentOptions(args: {
     () => structuredAgentSessionSendSelection(optionStateRef.current),
     []
   )
+  const readInteractionMode = useCallback(() => optionStateRef.current.interactionMode, [])
   const { optionPickerRequest, invokeStructuredOption, optionSurface } =
     useMobileStructuredOptionSurface({
       optionSnapshot,
@@ -368,6 +377,7 @@ export function useMobileStructuredAgentOptions(args: {
     setStructuredOption,
     invokeStructuredOption,
     sendSelection,
+    readInteractionMode,
     /** The chat serves another as its peer; null when it doesn't, undefined until the host says. */
     peerSession: peerAnswer?.sessionId === sessionId ? peerAnswer.peer : undefined,
     /** Reads the options answer again, as a Start fresh from this peer's own tab retires it. */

@@ -11,8 +11,8 @@ export function sharedSkillRefsForSend(
   text: string,
   catalog: readonly AgentSessionSlashCommand[] | undefined
 ): AgentJournalSkillRef[] {
-  const token = text.split(/\s/, 1)[0] ?? ''
-  if (!token.startsWith('/') || !catalog) {
+  const token = text.trimStart().split(/\s/, 1)[0] ?? ''
+  if ((token[0] !== '/' && token[0] !== '$') || !catalog) {
     return []
   }
   const name = token.slice(1)
@@ -25,4 +25,9 @@ export function sharedSkillRefsForSend(
       entry.name === name
   )
   return row?.path ? [{ name: row.name, path: row.path }] : []
+}
+
+export function withoutLeadingSharedSkill(text: string, skill: AgentJournalSkillRef): string {
+  const trimmed = text.trimStart()
+  return trimmed.slice(skill.name.length + 1).trimStart()
 }

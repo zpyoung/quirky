@@ -22,7 +22,7 @@ import { mobileStructuredSendDelivery } from './mobile-structured-send-delivery'
 import type { MobileNativeChatSendErrorReporter } from './use-mobile-native-chat-send-error'
 
 export async function sendMobileStructuredAgentSessionMessage(input: {
-  client: RpcClient
+  client: Pick<RpcClient, 'sendRequest'>
   sessionId: string
   expectedRuntimeFence: number
   text: string
@@ -32,6 +32,7 @@ export async function sendMobileStructuredAgentSessionMessage(input: {
   queuedAgent?: string
   /** Sent only when the host advertises `agent-session.send-options.v1`. */
   options?: Readonly<Record<string, string>>
+  planSend?: 'supported' | 'unsupported'
   usageLimitContinuationOfTurnItemId?: string
   /** Sent only when the host advertises `agent-session.send-skills.v1`. */
   skills?: readonly AgentJournalSkillRef[]
@@ -42,6 +43,10 @@ export async function sendMobileStructuredAgentSessionMessage(input: {
   onAccepted?: (cursor: AgentJournalCursor | undefined) => void
   onRefusal?: (refusal: AgentSessionRefusalReference) => void
 }): Promise<MobileNativeChatSendOutcome> {
+  if (input.planSend === 'unsupported') {
+    input.onError('Update the host to send in Plan mode. Your draft was not sent.')
+    return 'rejected'
+  }
   const timeoutMs = timeoutForDeadline(input.deadline)
   if (timeoutMs === null) {
     input.onError('Message not sent')
@@ -52,6 +57,8 @@ export async function sendMobileStructuredAgentSessionMessage(input: {
     input.onError(CHAT_MESSAGE_TOO_LARGE)
     return 'rejected'
   }
+  const options =
+    input.planSend === 'supported' ? { ...input.options, interactionMode: 'plan' } : input.options
   // Each Send is a new action, under one operation id.
   const result = await requestStructuredAgentSessionMutation<AgentSessionSendResult>({
     client: input.client,
@@ -63,7 +70,7 @@ export async function sendMobileStructuredAgentSessionMessage(input: {
       body,
       ...(input.delivery ? { delivery: input.delivery } : {}),
       ...(input.queuedAgent ? { queuedAgent: input.queuedAgent } : {}),
-      ...(input.options ? { options: input.options } : {}),
+      ...(options ? { options } : {}),
       ...(input.usageLimitContinuationOfTurnItemId
         ? { usageLimitContinuationOfTurnItemId: input.usageLimitContinuationOfTurnItemId }
         : {})

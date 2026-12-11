@@ -27,6 +27,13 @@ describe('sharedSkillRefsForSend', () => {
     ])
   })
 
+  it('recognizes an exact leading Codex skill token, not a longer literal', () => {
+    expect(sharedSkillRefsForSend('  $pdf merge these', catalog)).toEqual([
+      { name: 'pdf', path: '/skills/pdf/SKILL.md' }
+    ])
+    expect(sharedSkillRefsForSend('$pdf-invoice', catalog)).toEqual([])
+  })
+
   it('names nothing for prose, a command, a skill mentioned later, or no catalog', () => {
     expect(sharedSkillRefsForSend('merge /pdf', catalog)).toEqual([])
     expect(sharedSkillRefsForSend('/compact', catalog)).toEqual([])

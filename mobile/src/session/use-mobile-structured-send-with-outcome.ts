@@ -36,6 +36,8 @@ import {
   actionableStructuredApproval,
   actionableStructuredQuestion
 } from './mobile-structured-actionable-prompt'
+import { withoutLeadingSharedSkill } from './mobile-shared-skill-send-refs'
+import type { AgentSessionInteractionMode } from '../../../src/shared/agent-session-interaction-mode'
 
 /** Whether a send made now asks the host to queue it. The host's queue waits on any pending prompt;
  *  one this build cannot answer would hold the send forever, so it starts a turn instead. */
@@ -76,6 +78,8 @@ export function useMobileStructuredSendWithOutcome(args: {
   onSendError: MobileNativeChatSendErrorReporter
   /** The chat's own model and effort each send carries; absent for an older host, which takes neither. */
   sendOptions?: () => Readonly<Record<string, string>> | undefined
+  supportsPlanSend?: boolean
+  readInteractionMode?: () => AgentSessionInteractionMode | undefined
   queuedAgent?: string
   queuedAgentSupported?: boolean
   clearMessagePick?: () => void
@@ -109,6 +113,8 @@ export function useMobileStructuredSendWithOutcome(args: {
     queuedAgentSupported,
     clearMessagePick,
     sendOptions,
+    supportsPlanSend,
+    readInteractionMode,
     skillRefs,
     sessionId,
     stateRef,
@@ -182,12 +188,11 @@ export function useMobileStructuredSendWithOutcome(args: {
           imageAttachments.push(attachment)
         }
       }
-      const wireText = nativeChatTextWithFileReferences(text, files)
       const consultRoute = consult ? mobileConsultSendRoute(text, sendAttachments.length > 0) : null
       if (consult && consultRoute) {
         return dispatchMobileConsultSend({
           route: consultRoute,
-          text: wireText,
+          text: nativeChatTextWithFileReferences(text, files),
           images: imageAttachments.map((image) => ({
             type: 'image-ref' as const,
             path: image.path
@@ -201,9 +206,19 @@ export function useMobileStructuredSendWithOutcome(args: {
         clearMessagePick?.()
         return 'rejected'
       }
-      const skills = queuedAgent && queuedAgent !== agent ? [] : (skillRefs?.(wireText) ?? [])
+      const switchingAgent = Boolean(queuedAgent && queuedAgent !== agent)
+      const pickedSkills = skillRefs?.(text) ?? []
+      const droppedSkill = switchingAgent ? pickedSkills[0] : undefined
+      const wireText = nativeChatTextWithFileReferences(
+        droppedSkill ? withoutLeadingSharedSkill(text, droppedSkill) : text,
+        files
+      )
+      const skills = switchingAgent ? [] : pickedSkills
       const body = structuredAgentSessionSendBody(wireText, imageAttachments, skills)
       if (body.blocks.length === 0) {
+        if (droppedSkill) {
+          onSendError('Add a message after the skill before sending on another agent.')
+        }
         return 'rejected'
       }
       const queueChoice =
@@ -229,6 +244,8 @@ export function useMobileStructuredSendWithOutcome(args: {
         onSendError('This chat cannot queue the message right now. Your draft was not sent.')
         return 'rejected'
       }
+      const plan = !switchingAgent && readInteractionMode?.() === 'plan'
+      const options = switchingAgent ? undefined : sendOptions?.()
       // The host records it under this id, which is what settles it.
       const send = {
         clientMessageId: structuredSessionOperationId(),
@@ -236,8 +253,6 @@ export function useMobileStructuredSendWithOutcome(args: {
         queuedAt: Date.now(),
         ...(stopping ? { sentWhileStopping: true as const } : {})
       }
-      // A pick on its way holds the send, so the chat's values are what it holds.
-      const options = !queuedAgent || queuedAgent === agent ? sendOptions?.() : undefined
       const outcome = await sendMobileStructuredAgentSessionMessage({
         client,
         sessionId,
@@ -247,6 +262,9 @@ export function useMobileStructuredSendWithOutcome(args: {
         ...(queueDelivery ? { delivery: 'queue-if-active' as const } : {}),
         ...(queuedAgent ? { queuedAgent } : {}),
         ...(options ? { options } : {}),
+        ...(plan
+          ? { planSend: supportsPlanSend ? ('supported' as const) : ('unsupported' as const) }
+          : {}),
         ...(skills.length > 0 ? { skills } : {}),
         deadline,
         clientMessageId: send.clientMessageId,
@@ -280,6 +298,8 @@ export function useMobileStructuredSendWithOutcome(args: {
       queuedAgentSupported,
       clearMessagePick,
       sendOptions,
+      supportsPlanSend,
+      readInteractionMode,
       skillRefs,
       sessionId,
       stateRef,

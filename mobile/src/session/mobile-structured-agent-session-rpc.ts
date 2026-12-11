@@ -87,7 +87,7 @@ export function agentSessionReadFailureText(failure: unknown): string {
 }
 
 export async function callAgentSession<TResult>(
-  client: RpcClient,
+  client: Pick<RpcClient, 'sendRequest'>,
   method: string,
   params: unknown,
   timeoutMs = STRUCTURED_SEND_TIMEOUT_MS,
@@ -129,7 +129,7 @@ function phoneWriteKind(
 }
 
 export async function requestStructuredAgentSessionMutation<TValue>(args: {
-  client: RpcClient
+  client: Pick<RpcClient, 'sendRequest'>
   method: string
   fingerprintMethod: string
   sessionId: string
