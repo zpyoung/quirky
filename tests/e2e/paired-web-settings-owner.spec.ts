@@ -83,7 +83,7 @@ test('renders Settings on its paired owner without a local nesting fallback or a
     assertElectronResolvedIsolatedHome(paths.home, isolation)
     expect(paths.userData).toBe(profileDir)
     const desktop = await app.firstWindow()
-    await waitForSessionReady(desktop)
+    await desktop.waitForFunction(() => window.__store?.getState().workspaceSessionReady === true)
     expect(
       await desktop.evaluate(async () => {
         const { nestWorkspaces, nestedWorkerMaxDepth } = await window.api.settings.get()
@@ -158,7 +158,7 @@ test('renders Settings on its paired owner without a local nesting fallback or a
       await expect(search).toBeVisible()
       await expect(page.getByRole('combobox', { name: 'Host', exact: true })).toHaveCount(0)
       await search.fill('Nest Workspaces')
-      await page.getByRole('button', { name: /^Nest Workspaces\b/ }).click()
+      await page.getByRole('option', { name: /^Nest Workspaces\b/ }).click()
       const nesting = page.getByRole('switch', { name: 'Nest Workspaces', exact: true })
       await expect(nesting).toBeVisible()
       await expect(nesting).not.toBeChecked()
@@ -169,7 +169,7 @@ test('renders Settings on its paired owner without a local nesting fallback or a
       await expect(page.getByText(depthLabel, { exact: true })).toHaveCount(0)
       await search.fill(depthLabel)
       await expect(
-        page.getByText(`No settings found for "${depthLabel}"`, { exact: true })
+        page.getByRole('status').filter({ hasText: `No settings match “${depthLabel}”` })
       ).toBeVisible()
       await expect(refusal).not.toBeVisible()
       await expectLoopbackListener(endpoint, metadata.pid)
