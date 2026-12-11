@@ -75,14 +75,7 @@ let stopMemorySaverSync: (() => void) | undefined
 export function syncBrowserMemorySaverPolicy(store: BrowserMemorySaverSettingsSource): void {
   stopMemorySaverSync?.()
   const idleDiscard = getBrowserPageIdleDiscard()
-  const apply = (): void => {
-    const settings = store.getSettings()
-    const policy = readBrowserMemorySaverPolicy(settings)
-    const qualifyPairedGuest =
-      process.env.QUIRKY_E2E_PAIRED_GUEST_MEMORY_SAVER === '1' &&
-      settings?.browserMemorySaverHours === 1
-    idleDiscard.configure(qualifyPairedGuest ? { ...policy, idleMs: 3_000 } : policy)
-  }
+  const apply = (): void => idleDiscard.configure(readBrowserMemorySaverPolicy(store.getSettings()))
   apply()
   const stopSettings = store.onSettingsChanged?.((updates) => {
     if ('browserGuestWorktreeRetentionBudget' in updates || 'browserMemorySaverHours' in updates) {
