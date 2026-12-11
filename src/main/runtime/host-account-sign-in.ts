@@ -6,6 +6,7 @@ import {
 } from '../../shared/host-account-sign-in'
 
 const OWNER_SILENCE_MS = 90_000
+const MAX_SIGN_IN_MS = 10 * 60_000
 const FINISHED_RETENTION_MS = 60_000
 
 type Flow = {
@@ -14,6 +15,7 @@ type Flow = {
   provider: HostAccountSignInProvider
   state: HostAccountSignInState
   stop: AbortController
+  expiresAt: number
   sendCode: ((code: string) => void) | null
   timer?: ReturnType<typeof setTimeout>
 }
@@ -46,6 +48,7 @@ export class HostAccountSignIn {
       provider,
       state: { phase: 'starting' },
       stop: new AbortController(),
+      expiresAt: Date.now() + MAX_SIGN_IN_MS,
       sendCode: code.resolve
     }
     void code.promise.catch(() => {})
@@ -97,7 +100,8 @@ export class HostAccountSignIn {
   private touch(flow: Flow): void {
     if (this.active === flow && !flow.stop.signal.aborted) {
       clearTimeout(flow.timer)
-      flow.timer = setTimeout(() => flow.stop.abort(), OWNER_SILENCE_MS)
+      const delay = Math.min(OWNER_SILENCE_MS, flow.expiresAt - Date.now())
+      flow.timer = setTimeout(() => this.cancel(flow.owner, flow.id), delay)
       flow.timer.unref()
     }
   }

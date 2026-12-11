@@ -49,6 +49,33 @@ describe('paired account sign-in', () => {
     await vi.waitFor(() => expect(flows.status('desktop', 'flow')).toEqual({ phase: 'cancelled' }))
   })
 
+  it('expires an unfinished sign-in even when its owner keeps checking', async () => {
+    vi.useFakeTimers()
+    try {
+      const flows = new HostAccountSignIn(async (_, channel) => {
+        channel.onPrompt(claudePrompt)
+        const finished = Promise.withResolvers<never>()
+        channel.signal.addEventListener('abort', () => finished.reject(new Error('stopped')), {
+          once: true
+        })
+        return finished.promise
+      })
+      flows.start('desktop-a', 'old', 'claude')
+      for (let minute = 1; minute < 10; minute++) {
+        await vi.advanceTimersByTimeAsync(60_000)
+        expect(flows.status('desktop-a', 'old').phase).toBe('waiting')
+      }
+      await vi.advanceTimersByTimeAsync(60_000)
+
+      expect(flows.status('desktop-a', 'old')).toEqual({ phase: 'cancelled' })
+      expect(flows.start('desktop-b', 'new', 'claude').phase).toBe('waiting')
+      flows.cancel('desktop-b', 'new')
+      await vi.advanceTimersByTimeAsync(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('publishes a failure without the provider output or challenge', async () => {
     const flows = new HostAccountSignIn(async (_, channel) => {
       channel.onPrompt(claudePrompt)
