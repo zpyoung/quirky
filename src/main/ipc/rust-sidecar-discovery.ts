@@ -28,6 +28,9 @@ function rustWatcherEnabled(): boolean {
 
 function sidecarCandidates(): string[] {
   const { isPackaged, resourcesPath, moduleDir } = currentWorkerEntryLayout(__dirname)
+  if (isBunCompiledExecutable()) {
+    return [join(moduleDir, 'bin', SIDECAR)]
+  }
   const candidates: string[] = []
   if (resourcesPath) {
     candidates.push(join(resourcesPath, 'bin', SIDECAR))
@@ -63,7 +66,7 @@ export function probeRustSidecar(): Promise<void> | null {
         discoveredPath = candidate
         return
       } catch {
-        // An install without the optional native helper uses the Node child.
+        // Development and desktop builds without the Rust helper can use the Node child.
       }
     }
     discoveredPath = null
