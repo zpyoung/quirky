@@ -9,6 +9,7 @@ import {
   freshRetryAt,
   hostedReviewOptionArgs,
   isBackground,
+  isBudgetedBackground,
   isMergeabilityPendingOutcome,
   sameAliasRequestIdentity,
   validateCandidate,
@@ -216,10 +217,7 @@ export class PRRefreshQueueDrainer {
             this.schedule(Math.max(1_000, pausedUntil - Date.now()))
             continue
           }
-          if (
-            next.bypassBackgroundBudget !== true &&
-            (next.reason === 'visible' || next.reason === 'swr')
-          ) {
+          if (next.bypassBackgroundBudget !== true && isBudgetedBackground(next.reason)) {
             this.pacing.noteBackgroundStart()
           }
           if (usesActiveRefreshPacing(next)) {
@@ -283,7 +281,7 @@ export class PRRefreshQueueDrainer {
     }
     if (
       entry.bypassBackgroundBudget !== true &&
-      (entry.reason === 'visible' || entry.reason === 'swr') &&
+      isBudgetedBackground(entry.reason) &&
       this.pacing.nextBudgetDelay() > 0
     ) {
       this.events.record('background-pause', entry.reason)

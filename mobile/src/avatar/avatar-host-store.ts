@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { AVATAR_RUNTIME_CAPABILITY } from '../../../src/shared/avatar/avatar-capability'
+import { recordBotsCapability } from '../bots/bot-hosts'
 import { startRuntimeCapabilityProbe } from '../transport/runtime-capability-probe'
 import { loadHostCatalog } from '../transport/host-store'
 import type { RpcClient } from '../transport/rpc-client'
@@ -132,9 +133,10 @@ export function useAvatarCapabilityProbe(
   const connectedKey = connected.map((entry) => entry.hostId).join(',')
   useEffect(() => {
     const stops = connectedRef.current.map((entry) =>
-      startRuntimeCapabilityProbe(entry.client, (capabilities) =>
+      startRuntimeCapabilityProbe(entry.client, (capabilities) => {
         recordAvatarCapability(entry.hostId, capabilities.includes(AVATAR_RUNTIME_CAPABILITY))
-      )
+        recordBotsCapability(entry.hostId, capabilities)
+      })
     )
     return () => {
       for (const stop of stops) {

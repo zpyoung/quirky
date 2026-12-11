@@ -56,6 +56,8 @@ function blockObservedAt(
     case 'avatar-batch':
     case 'avatar-refreshed':
       return block.at
+    case 'avatar-bot-draft':
+      return block.draft.createdAt
     case 'avatar-rule-suggestion':
       return block.rule.createdAt
     case 'avatar-rule-confirm':

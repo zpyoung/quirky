@@ -99,6 +99,7 @@ vi.mock('react-native', () => ({
   View: 'View'
 }))
 vi.mock('lucide-react-native', () => ({
+  Bot: 'Bot',
   ChevronLeft: 'ChevronLeft',
   CircleCheck: 'CircleCheck',
   CircleX: 'CircleX',

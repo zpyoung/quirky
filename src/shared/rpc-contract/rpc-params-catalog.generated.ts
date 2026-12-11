@@ -205,6 +205,7 @@ import {
   AvatarSetEnabledParams
 } from './avatar-params'
 import {
+  BotsChatsParams,
   BotsCreateParams,
   BotsDeleteParams,
   BotsDraftCancelParams,
@@ -214,6 +215,7 @@ import {
   BotsGmailGrantParams,
   BotsItemParams,
   BotsItemResumeParams,
+  BotsLegacyPurgeParams,
   BotsListParams,
   BotsMemoryReviewParams,
   BotsMemoryUndoParams,
@@ -222,6 +224,7 @@ import {
   BotsSlackConfigureParams,
   BotsSlackConnectParams,
   BotsSlackDisconnectParams,
+  BotsSoulSettleParams,
   BotsUpdateParams
 } from './bots-params'
 import {
@@ -1146,6 +1149,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'avatarInbox.presence': AvatarInboxPresenceParams,
   'avatarInbox.release': AvatarInboxReleaseParams,
   'avatarInbox.subscribe': AvatarInboxSubscribeParams,
+  'bots.chats': BotsChatsParams,
   'bots.create': BotsCreateParams,
   'bots.delete': BotsDeleteParams,
   'bots.draftCancel': BotsDraftCancelParams,
@@ -1157,6 +1161,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.homeChat': BotsDeleteParams,
   'bots.item': BotsItemParams,
   'bots.itemResume': BotsItemResumeParams,
+  'bots.legacyPurge': BotsLegacyPurgeParams,
+  'bots.legacyRecords': BotsListParams,
   'bots.list': BotsListParams,
   'bots.memoryReview': BotsMemoryReviewParams,
   'bots.memoryUndo': BotsMemoryUndoParams,
@@ -1167,6 +1173,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.slackConfigure': BotsSlackConfigureParams,
   'bots.slackConnect': BotsSlackConnectParams,
   'bots.slackDisconnect': BotsSlackDisconnectParams,
+  'bots.soulApply': BotsSoulSettleParams,
+  'bots.soulDiscard': BotsSoulSettleParams,
   'bots.tidyNow': BotsDeleteParams,
   'bots.update': BotsUpdateParams,
   'browser.back': ExpectUrlBrowserTarget,

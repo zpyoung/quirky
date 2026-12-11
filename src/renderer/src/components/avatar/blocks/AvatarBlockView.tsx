@@ -1,3 +1,4 @@
+import { BotDraftCard } from '@/components/bots/BotCreateViews'
 import type { ChatBlock } from '../../chat/chat-turns'
 import { AvatarActionRow } from './AvatarActionRow'
 import { AvatarBatchCard } from './AvatarBatchCard'
@@ -7,24 +8,13 @@ import { AvatarRuleConfirm } from './AvatarRuleConfirm'
 import { AvatarRuleSuggestion } from './AvatarRuleSuggestion'
 import { AvatarSettledRow } from './AvatarSettledRow'
 
-export type AvatarChatBlock = Extract<
-  ChatBlock,
-  {
-    type:
-      | 'avatar-day'
-      | 'avatar-action'
-      | 'avatar-batch'
-      | 'avatar-settled'
-      | 'avatar-refreshed'
-      | 'avatar-rule-suggestion'
-      | 'avatar-rule-confirm'
-  }
->
+import type { AvatarChatBlock } from './avatar-chat-block'
 
 const AVATAR_BLOCK_TYPES: ReadonlySet<ChatBlock['type']> = new Set([
   'avatar-day',
   'avatar-action',
   'avatar-batch',
+  'avatar-bot-draft',
   'avatar-settled',
   'avatar-refreshed',
   'avatar-rule-suggestion',
@@ -44,6 +34,8 @@ export function AvatarBlockView({ block }: { block: AvatarChatBlock }): React.JS
       return <AvatarActionRow entry={block.entry} />
     case 'avatar-batch':
       return <AvatarBatchCard itemIds={block.itemIds} items={block.items} />
+    case 'avatar-bot-draft':
+      return <BotDraftCard draft={block.draft} />
     case 'avatar-settled':
       return <AvatarSettledRow entry={block.entry} reopened={block.reopened} />
     case 'avatar-refreshed':
