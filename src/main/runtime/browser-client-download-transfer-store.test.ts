@@ -107,3 +107,15 @@ describe('browser downloads into a server workspace', () => {
     expect(readdirSync(downloadsDir())).toEqual([])
   })
 })
+
+it.each(['', '/'])(
+  'does not delete the workspace root through a file command (%j)',
+  async (path) => {
+    const file = join(root, 'keep.txt')
+    writeFileSync(file, 'keep')
+    await expect(serverRuntime().deleteFileExplorerPath('id:wt-1', path, true)).rejects.toThrow(
+      'invalid_relative_path'
+    )
+    expect(readFileSync(file, 'utf8')).toBe('keep')
+  }
+)
