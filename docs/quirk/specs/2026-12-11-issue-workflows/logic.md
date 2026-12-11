@@ -136,7 +136,7 @@ Three success criteria drive most of these decisions: **never a duplicate run**,
 9. **SC-9 Already being worked by hand**
    - **Given** you started work on QRK-231 yourself with Start work, and its session is open
    - **When** QRK-231 starts matching "Hot bugs"
-   - **Then** "Hot bugs" is skipped and logged "Skipped: already being worked by your session", and its automatic run isn't used up. If instead a "Hot bugs" run was matched but hadn't launched yet when you pressed Start work, that run is dropped; one that had launched is left alone. Your Start work and an automated launch can never both start: whichever reserves the issue first wins.
+   - **Then** "Hot bugs" is skipped and logged "Skipped: already being worked by your session", and its automatic run isn't used up. If instead a "Hot bugs" run was matched but hadn't launched yet when you pressed Start work, that run is dropped. If it had already launched, Start work is refused with "Workflow Hot bugs is already working this issue" and a link to the run. Your Start work and an automated launch can never both start: whichever reserves the issue first wins.
 
 10. **SC-10 An "also runs" workflow can't start work**
     - **Given** you're editing "Notify on urgent" with Also runs on
@@ -249,7 +249,7 @@ Three success criteria drive most of these decisions: **never a duplicate run**,
 26. **SC-26 Feed a workstream**
     - **Given** "Test gaps" feeds workstream "Test gaps" and asks first
     - **When** you approve QRK-214
-    - **Then** QRK-214 becomes a todo in that workstream. No workflow cap applies, because the workstream's worker cap governs. The issue is claimed and linked to the workstream. Feeding counts toward no cap, including the host max. The step ends Done when the todo is done, or Failed if the workstream is archived first.
+    - **Then** QRK-214 becomes a todo in that workstream. No workflow cap applies, because the workstream's worker cap governs. The issue is claimed, and the banner and run view link to the workstream. No new kind of issue link is added, because older builds read issue links strictly. Feeding counts toward no cap, including the host max. The step ends Done when the todo is done, or Failed if the workstream is archived first.
 
 27. **SC-27 Hand to a bot**
     - **Given** "Stale ideas" hands issues to bot Scout with a cap of 3
@@ -304,7 +304,7 @@ Three success criteria drive most of these decisions: **never a duplicate run**,
 35. **SC-35 Retry or crash never duplicates work**
     - **Given** QRK-215's step "New workstream" was launching
     - **When** (a) Quirky crashes after the workstream was created but before the step recorded it; (b) the step failed, and you press Retry from this step
-    - **Then** in both cases the launch reconciles under the same step identity. It finds the workstream if one exists and carries on with it, and creates one only if none exists. There's never a second workstream, worktree, bot item or issue action.
+    - **Then** in both cases the launch reconciles under the same step identity. It finds the workstream if one exists and carries on with it, and creates one only if none exists. There's never a second workstream, worktree, bot item or issue action running at the same time or created by a crash. A one-off run or bot item that has already ended can't be reopened. In that case Retry starts the next one under the same step identity, only after the first one's end is recorded, and the run view shows both attempts.
     - **Data before:** **Step "New workstream" × QRK-215***: launching; **Workstream** qrk-215-settings-aliases*: created, not recorded
     - **Walkthrough:**
       1. Quirky restarts and finds the step still launching
@@ -630,3 +630,6 @@ The mock's neutral styling is only for review. The build uses STYLEGUIDE.md toke
   - **CLI changes are treated as an agent's.** Any CLI enable, or edit to an enabled workflow, becomes a proposal. So does a valid edit made outside the app to an enabled workflow's file (SC-42, SC-46).
   - **Approval offers.** An approval applies to the exact offer you saw, so a stale card is rejected (SC-49).
   - **Pinned revision numbers.** These come from workflow-owned pipeline snapshots, so they don't appear in Pipelines settings.
+  - **Start work on a launched run.** Start work on an issue whose automated run has already launched is refused, with a link to the run (SC-9).
+  - **Retry after the work ended.** For a one-off run or bot item that has ended, Retry starts the next attempt only after the first one's end is recorded (SC-35).
+  - **Workstream link.** A fed issue's workstream link is the run's resource, shown on the banner (SC-26).

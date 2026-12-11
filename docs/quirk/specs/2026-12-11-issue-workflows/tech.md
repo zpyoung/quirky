@@ -6,7 +6,7 @@ Logic spec: [logic.md](./logic.md). Mock: [mock/screens.md](./mock/screens.md). 
 
 Paths are relative to the repo root. Line numbers are from the tree at `3cc3a8d775` and drift, so find the symbol rather than trusting the number.
 
-The owner's 2026-12-11 amendments to the logic spec are the contract here: a stuck pipeline shows as Needs attention and keeps its slot, a skipped match does not use up the automatic run, workflows can be archived, every CLI caller is treated as an agent, and the launcher choices listed under [Launching and reconciling](#launching-and-reconciling) are accepted. Three smaller questions remain in [Open questions for the logic spec](#open-questions-for-the-logic-spec).
+The owner's 2026-12-11 amendments to the logic spec are the contract here: a stuck pipeline shows as Needs attention and keeps its slot, a skipped match does not use up the automatic run, workflows can be archived, every CLI caller is treated as an agent, and the launcher choices listed under [Launching and reconciling](#launching-and-reconciling) are accepted. The last three questions were settled the same day (see [Open questions for the logic spec](#open-questions-for-the-logic-spec)).
 
 ## Decisions on the deferred items
 
@@ -1510,8 +1510,8 @@ The logic spec's [non-goals](./logic.md#scope-and-non-goals) apply. Beyond them,
 
 ## Open questions for the logic spec
 
-The owner's 2026-12-11 amendments settled the earlier list: the stuck pipeline, skipped matches, archive, the CLI caller, the two-stage worktree run, pipeline snapshots, bots on serve hosts, the feed step's Failed case, manual Start work against a run that has not launched, outside edits to an enabled workflow, and feed steps and the caps. Three questions are left. None was resolved by editing `logic.md`.
+None. The owner settled the last three on 2026-12-11, and the logic spec records them as amendments:
 
-1. **Start work on an issue whose workflow run has launched.** The amendment leaves a launched run untouched. With one reservation per issue, this document refuses the manual start with "Workflow Hot bugs is already working this issue" and a link to the run. The alternative is to let a second worker start beside it. Today Start work never refuses.
-2. **Retry when the earlier one-off run or bot item has ended.** [SC-35](./logic.md#while-a-run-is-in-progress) says a retry "finds the workstream if one exists and carries on with it". A worktree is reused and an ordinary workstream is reopened. A one-off run and a closed bot item cannot be reopened, so a retry makes the next record under the same step key, on the same worktree or for the same bot, after the first one's end is recorded. If that counts as "a second workstream", Retry has to be unavailable for those two once the work has ended.
-3. **"Linked to the workstream"** in [SC-26](./logic.md#starting-work). The issue's linked work has no workstream kind, and adding one makes older builds fail to read the issue. Chosen: the link is the run's resource, shown on the banner and in the run view. The issue's own linked-work list gains nothing for a workstream or a bot item.
+1. **Start work after a run has launched** is refused with "Workflow Hot bugs is already working this issue" and a link to the run. This is new behavior, because Start work has never refused before.
+2. **Retry after a one-off run or bot item has ended** makes the next record under the same step key, and only once the first one's end is recorded. Two never run at once, and the run view shows both attempts.
+3. **The workstream link** is the run's resource, shown on the banner and in the run view. No issue link kind is added.
