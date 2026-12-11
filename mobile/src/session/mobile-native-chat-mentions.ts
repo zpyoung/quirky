@@ -25,6 +25,8 @@ export function mobileMentionDeliveryLabel(delivery: string | undefined): string
       return 'queued behind its current turn'
     case 'undelivered':
       return 'not delivered'
+    case 'unknown':
+      return 'delivery unconfirmed'
     default:
       return null
   }

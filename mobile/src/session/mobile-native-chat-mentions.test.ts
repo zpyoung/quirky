@@ -37,6 +37,12 @@ describe('mobileMentionHeading', () => {
     )
   })
 
+  it('distinguishes a receipt lost on restart from a confirmed failure', () => {
+    expect(mobileMentionHeading({ direction: 'outgoing', peer, delivery: 'unknown' })).toBe(
+      'To @@neon · delivery unconfirmed'
+    )
+  })
+
   it('draws a status a newer host adds as none', () => {
     const fromNewerHost: { delivery?: AgentJournalMentionItem['delivery'] } =
       JSON.parse('{"delivery":"bounced"}')

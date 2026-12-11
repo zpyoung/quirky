@@ -16,6 +16,8 @@ function mentionDeliveryLabel(delivery: string | undefined): string | null {
       return translate('components.chat.turn.mentionQueued', 'queued behind its current turn')
     case 'undelivered':
       return translate('components.chat.turn.mentionUndelivered', 'not delivered')
+    case 'unknown':
+      return translate('components.chat.turn.mentionUnconfirmed', 'delivery unconfirmed')
     case undefined:
     default:
       return null

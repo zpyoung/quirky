@@ -54,14 +54,14 @@ export type AgentMentionRenameInput =
 
 export type AgentMentionTurnDelivery = Exclude<AgentMentionDelivery, 'shown'>
 
-/** What became of a ping the target held (`queued` or `pending`): it reached the agent, or never will. */
-export type AgentMentionHeldFate = Extract<AgentMentionItemDelivery, 'accepted' | 'undelivered'>
+/** Progress of a ping the target has not yet acknowledged. */
+export type AgentMentionHeldFate = AgentMentionItemDelivery
 
 /** What the send path needs of the agent-session host and the terminal source. */
 export type AgentMentionHostPort = {
   /**
    * Sends a turn into a structured chat; throws `AgentMentionError` when nothing was handed over.
-   * After a `queued` answer, `onSettled` is called at most once, when the card leaves the queue.
+   * `onSettled` reports delivery changes for a queued or pending send, including a returned card.
    */
   sendTurn(input: {
     sessionId: string

@@ -128,7 +128,7 @@ export class StructuredAgentSessionHost {
     onOpened: (sessionId) => this.queued.onOpened(sessionId),
     now: () => this.now()
   })
-  /** Its `observeRows` reports each held chat's queued cards after every journal publish. */
+  /** Owns queued drafts and exposes journal activity to delivery observers. */
   readonly queued = wireStructuredAgentSessionQueuedMessages(
     this.sessions,
     () => this.mutationContext(),

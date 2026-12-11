@@ -27,13 +27,9 @@ import {
   republish,
   updateQueuedStructuredAgentMessage
 } from './structured-agent-session-queued-edit'
-import type { QueuedMessageRow } from '../agent-session-journal/queued-message-table'
+import type { AgentSessionJournal } from '../agent-session-journal/journal-store'
 
-/** Sees a held conversation's queued cards after each journal publish. */
-export type StructuredAgentSessionQueuedRowsObserver = (
-  sessionId: string,
-  rows: readonly QueuedMessageRow[]
-) => void
+type JournalObserver = (sessionId: string, journal: AgentSessionJournal) => void
 
 /** `sessions` are the live conversations (their `touch` is the idle sweep's activity renewal,
  *  which the drain's schedule rides); everything else comes from the host's mutation context,
@@ -65,21 +61,22 @@ export function wireStructuredAgentSessionQueuedMessages(
     // Read lazily, like the rest of this wiring: the host's deps are not assigned yet.
     logger: deferredStructuredAgentSessionLogger(() => context().deps.logger)
   })
-  const rowObservers = new Set<StructuredAgentSessionQueuedRowsObserver>()
-  const notifyRowObservers = (sessionId: string): void => {
-    if (rowObservers.size === 0) {
+  const deliveryObservers = new Set<JournalObserver>()
+  const openObservers = new Set<JournalObserver>()
+  const notifyObservers = (observers: ReadonlySet<JournalObserver>, sessionId: string): void => {
+    if (observers.size === 0) {
       return
     }
-    const rows = sessions.get(sessionId)?.journal.queuedMessages.list()
-    if (!rows) {
+    const journal = sessions.get(sessionId)?.journal
+    if (!journal) {
       return
     }
-    for (const observer of rowObservers) {
+    for (const observer of observers) {
       try {
-        observer(sessionId, rows)
+        observer(sessionId, journal)
       } catch (error) {
-        context().deps.logger.warn('a queued-card observer failed', {
-          scope: 'queued-rows-observer',
+        context().deps.logger.warn('a journal observer failed', {
+          scope: 'queued-delivery-observer',
           sessionId,
           error
         })
@@ -89,11 +86,16 @@ export function wireStructuredAgentSessionQueuedMessages(
   return {
     drain,
     onChildWorkChanged: (sessionId: string) => drain.schedule(sessionId),
-    /** Called after every journal publish of a held conversation; returns the unsubscribe. */
-    observeRows: (observer: StructuredAgentSessionQueuedRowsObserver): (() => void) => {
-      rowObservers.add(observer)
+    observeDelivery: (observer: JournalObserver): (() => void) => {
+      deliveryObservers.add(observer)
       return () => {
-        rowObservers.delete(observer)
+        deliveryObservers.delete(observer)
+      }
+    },
+    observeOpen: (observer: JournalObserver): (() => void) => {
+      openObservers.add(observer)
+      return () => {
+        openObservers.delete(observer)
       }
     },
     /** A conversation (re)opened: its edit leases wake the queue when a deadline passes. */
@@ -114,6 +116,7 @@ export function wireStructuredAgentSessionQueuedMessages(
             })
           )
       })
+      notifyObservers(openObservers, sessionId)
       drain.schedule(sessionId)
     },
     queuedMessageUpdate: (
@@ -132,7 +135,7 @@ export function wireStructuredAgentSessionQueuedMessages(
         sessions.touch(sessionId)
       }
       drain.schedule(sessionId)
-      notifyRowObservers(sessionId)
+      notifyObservers(deliveryObservers, sessionId)
     },
     queuedMessageSend: (
       caller: StructuredAgentSessionCaller,

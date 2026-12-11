@@ -10,6 +10,7 @@ import {
   type AgentJournalMentionItem
 } from '../../../shared/agent-session-mention-item'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/structured-agent-session-registry'
+import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/structured-agent-session-host'
 import {
   StructuredAgentSessionMentionWriteRefused,
   writeStructuredAgentSessionMention
@@ -23,12 +24,17 @@ import { resolveLineageRunningSession } from '../orchestration/structured-sessio
 import { AgentMentionDirectory } from './agent-mention-directory'
 import { AgentMentionError } from './agent-mention-error'
 import {
+  type AgentMentionHeldFate,
   AgentMentionService,
   type AgentMentionHostPort,
   type AgentMentionTurnDelivery
 } from './agent-mention-service'
 import { agentMentionTerminalSource } from './agent-mention-terminal-source'
-import { AgentMentionQueuedPingWatches } from './agent-mention-queued-ping-watch'
+import type { AgentMentionDeliveryReference } from './agent-mention-delivery-watch'
+import {
+  agentMentionDeliveryWatches,
+  terminalMentionDeliveryOwner
+} from './agent-mention-delivery-recovery'
 import { rewriteAgentMentionRecipient } from './agent-mention-recipient'
 import { terminalMentionHandleStore } from './terminal-mention-handle-store'
 import { normalizeSavedPeers } from '../../../shared/consult/consult-saved-peer'
@@ -57,9 +63,26 @@ function mentionIdentity(body: AgentJournalMentionItem) {
     : outgoingMentionItemIdentity(body.pingId)
 }
 
-export function createAgentMentionHostPort(
-  queuedPings = new AgentMentionQueuedPingWatches()
-): AgentMentionHostPort {
+function observeStructuredDelivery(
+  host: StructuredAgentSessionHost,
+  sessionId: string,
+  reference: AgentMentionDeliveryReference,
+  initial: 'queued' | 'pending',
+  report: ((fate: AgentMentionHeldFate) => void) | undefined
+): void {
+  if (report) {
+    const watches = agentMentionDeliveryWatches(host)
+    watches.watch(host.queued.observeDelivery, sessionId, reference, initial, report)
+    void host
+      .conversationJournal(sessionId)
+      .then((journal) => watches.refresh(sessionId, journal))
+      .catch((error: unknown) =>
+        host.deps.logger.warn('Could not observe ping delivery', { scope: 'agent-mention', error })
+      )
+  }
+}
+
+function createAgentMentionHostPort(): AgentMentionHostPort {
   return {
     async sendTurn({
       sessionId,
@@ -90,22 +113,29 @@ export function createAgentMentionHostPort(
           )
         case 'queued': {
           const { messageId, state } = outcome.queued
-          // a replayed send can find its card already handed over
-          if (state === 'dispatched') {
-            return 'accepted'
-          }
-          if (onSettled) {
-            queuedPings.watch(
-              { observeQueuedMessages: host.queued.observeRows },
-              { sessionId, messageId, onSettled }
-            )
-          }
-          return 'queued'
+          const initial = state === 'dispatched' ? 'pending' : 'queued'
+          observeStructuredDelivery(
+            host,
+            sessionId,
+            { kind: 'card', id: messageId },
+            initial,
+            onSettled
+          )
+          return initial
         }
         case 'sent': {
           const state = outcome.submission?.dispatchState
           if (state === 'rejected') {
             throw new AgentMentionError(CODES.undelivered, 'The chat rejected the ping.')
+          }
+          if (state !== 'accepted') {
+            observeStructuredDelivery(
+              host,
+              sessionId,
+              { kind: 'submission', id: outcome.clientMessageId },
+              'pending',
+              onSettled
+            )
           }
           return state === 'accepted' ? 'accepted' : 'pending'
         }
@@ -138,7 +168,10 @@ export function createAgentMentionHostPort(
           sessionId,
           journal: await host.conversationJournal(sessionId),
           identity: mentionIdentity(body),
-          body
+          body:
+            body.delivery === 'pending' && body.peer.terminalHandle
+              ? { ...body, terminalDeliveryOwner: terminalMentionDeliveryOwner }
+              : body
         })
       } catch (error) {
         if (error instanceof StructuredAgentSessionMentionWriteRefused) {

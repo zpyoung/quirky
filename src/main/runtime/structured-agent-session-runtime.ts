@@ -32,6 +32,7 @@ import {
 import { StructuredAgentSessionAdapterRouter } from '../native-chat/agent-session-wire/structured-agent-session-adapter-router'
 import { StructuredAgentRegistry } from '../native-chat/agent-session-wire/structured-agent-registry'
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-registry'
+import { installAgentMentionDeliveryRecovery } from './agent-mentions/agent-mention-delivery-recovery'
 import {
   installAgentSessionAttachments,
   stopAgentSessionAttachments
@@ -428,6 +429,7 @@ async function installOnJournal(
       environment: envResolvers
     }))
   })
+  const stopMentionRecovery = installAgentMentionDeliveryRecovery(host)
   if (deps.attentionDelivery) {
     const installed = host
     const delivery = deps.attentionDelivery
@@ -486,6 +488,7 @@ async function installOnJournal(
     setStructuredAgentSessionHost(host)
   } catch (error) {
     stopCommands()
+    stopMentionRecovery()
     throw error
   }
   for (const listener of hostInstalledListeners) {
@@ -504,6 +507,7 @@ async function installOnJournal(
       stopCommands()
       stopVisualsSweep?.()
       modelCatalog?.stop()
+      stopMentionRecovery()
     }
   }
 }
