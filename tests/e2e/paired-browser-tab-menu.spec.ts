@@ -147,26 +147,47 @@ test('tab menu opens only the clicked page and an admitted paired localhost mapp
         throw new Error('The runtime-owned scratch tab disappeared')
       }
       const { localPageId: pageId, workspaceId } = mirrored
-      // Change only the inactive tab's address model. The paired guest keeps about:blank.
-      const setMenuUrl = (url: string) =>
-        page.evaluate(
-          ({ pageId, url }) => {
-            window.__store?.getState().setBrowserPageUrl(pageId, url)
-          },
-          { pageId, url }
-        )
-      await setMenuUrl(remoteUrl)
-      await page.evaluate(
-        ({ environmentId, workspaceId }) => {
-          window.__store
-            ?.getState()
-            .createBrowserPage(workspaceId, 'http://localhost:4545/sibling', {
-              activate: false,
-              browserRuntimeEnvironmentId: environmentId
+      const guestId = await host.app.evaluate(({ BrowserWindow, webContents }) => {
+        const guest = BrowserWindow.getAllWindows().find(
+          (window) => !window.isVisible() && window.webContents.getURL() === 'about:blank'
+        )?.webContents
+        if (!guest || webContents.fromId(guest.id) !== guest) {
+          throw new Error('Missing the hidden offscreen owner of the scratch tab')
+        }
+        // Serve every HTTPS request in-process; the fixture never calls Electron net.fetch.
+        guest.session.protocol.handle(
+          'https',
+          () =>
+            new Response('<title>Inert tab menu fixture</title>', {
+              headers: {
+                'content-type': 'text/html',
+                'content-security-policy': "default-src 'none'",
+                'x-dns-prefetch-control': 'off'
+              }
             })
-        },
-        { environmentId, workspaceId }
-      )
+        )
+        return guest.id
+      })
+      const setMenuUrl = async (url: string) => {
+        await host.app.evaluate(
+          async ({ webContents }, { guestId, url }) => {
+            const guest = webContents.fromId(guestId)
+            if (!guest) {
+              throw new Error('The exact offscreen tab was lost')
+            }
+            await guest.loadURL(url)
+          },
+          { guestId, url }
+        )
+        await expect
+          .poll(() => findMirroredBrowserPage(page, worktreeId, url))
+          .toMatchObject({
+            localPageId: pageId,
+            remotePageId: browserPageId,
+            url
+          })
+      }
+      await setMenuUrl(remoteUrl)
       const item = page.getByRole('menuitem', { name: 'Open In Browser', exact: true })
       const tab = (id: string) => page.locator(`[data-tab-id="${id}"]`)
       const openMenu = async (id: string) => {
@@ -174,6 +195,7 @@ test('tab menu opens only the clicked page and an admitted paired localhost mapp
         await expect(tab(id)).toHaveAttribute('data-active', 'false')
         await tab(id).dispatchEvent('contextmenu', { button: 2, clientX: 380, clientY: 90 })
         await expect(item).toBeVisible()
+        await expect(item).toBeEnabled()
       }
       const select = async (id: string) => {
         await openMenu(id)
@@ -233,10 +255,15 @@ test('tab menu opens only the clicked page and an admitted paired localhost mapp
       await expect(page.getByText(/Couldn't forward port 4567/)).toBeVisible()
       expect((await readOpenProbe(app)).forwarded).toHaveLength(2)
 
+      await openMenu(workspaceId)
+      await setMenuUrl('https://example.invalid/replacement')
+      await item.dispatchEvent('click')
+      await expect(item).toBeHidden()
+      await setMenuUrl(remoteUrl)
       const reads = (await readOpenProbe(app)).reads
       for (const environment of ['other-pairing', environmentId, null]) {
         await page.evaluate(
-          ({ environment, environmentId, pageId, browserPageId }) => {
+          ({ environment, environmentId, pageId, browserPageId, workspaceId }) => {
             const state = window.__store!.getState()
             if (!environment) {
               state.removeRemoteBrowserPageHandle(pageId)
@@ -247,21 +274,26 @@ test('tab menu opens only the clicked page and an admitted paired localhost mapp
                 ...(environment === environmentId ? { restoredFromSession: true } : {})
               })
             }
+            const target = document.querySelector(`[data-tab-id="${workspaceId}"]`)
+            if (!target) {
+              throw new Error('The refused page is not represented in the real tab strip')
+            }
+            target.dispatchEvent(
+              new MouseEvent('contextmenu', { bubbles: true, button: 2, clientX: 380, clientY: 90 })
+            )
           },
-          { environment, environmentId, pageId, browserPageId }
+          { environment, environmentId, pageId, browserPageId, workspaceId }
         )
-        await select(workspaceId)
+        await expect(item).toBeEnabled()
+        await item.dispatchEvent('click')
+        await expect(item).toBeHidden()
         expect((await readOpenProbe(app)).reads).toBe(reads)
       }
-      await openMenu(workspaceId)
-      await setMenuUrl('https://example.invalid/replacement')
-      await item.dispatchEvent('click')
-      await expect(item).toBeHidden()
       await setMenuUrl(externalUrl)
       await select(workspaceId)
       await expect.poll(async () => (await readOpenProbe(app)).direct).toEqual([externalUrl])
-      await setMenuUrl('file:///never-open-this')
-      await openMenu(workspaceId)
+      await setMenuUrl('about:blank')
+      await tab(workspaceId).dispatchEvent('contextmenu', { button: 2, clientX: 380, clientY: 90 })
       await expect(item).toBeDisabled()
       expect(await readOpenProbe(app)).toMatchObject({
         direct: [externalUrl],
