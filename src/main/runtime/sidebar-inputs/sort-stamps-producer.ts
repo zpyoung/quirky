@@ -1,4 +1,5 @@
 import { parseExecutionHostId, type ExecutionHostId } from '../../../shared/execution-host'
+import type { AgentStatusIpcPayload } from '../../../shared/agent-status-types'
 import type { RuntimeClientEvent } from '../../../shared/runtime-client-events'
 import {
   isMainAgentWorking,
@@ -27,8 +28,6 @@ import {
   readSortStamps,
   readWorkspaceRecord,
   writeSortStamps,
-  writeUnreadFlag,
-  writeWorkspaceRecord,
   type SortStampsStore
 } from './sort-stamp-records'
 
@@ -62,9 +61,61 @@ export type SortStampsSources = {
 
 type TrackedPane = AgentPaneWorkspace & { state: AgentPaneState }
 
+type UnreadPaneOwner =
+  | { ptyId: string }
+  | Pick<
+      AgentStatusIpcPayload,
+      | 'agentType'
+      | 'terminalHandle'
+      | 'launchToken'
+      | 'runId'
+      | 'executionId'
+      | 'observation'
+      | 'stateStartedAt'
+    >
+
+function sameNewerOwner(prior: UnreadPaneOwner, current: UnreadPaneOwner): boolean {
+  if ('ptyId' in prior || 'ptyId' in current) {
+    return 'ptyId' in prior && 'ptyId' in current && prior.ptyId === current.ptyId
+  }
+  const before = prior.observation
+  const after = current.observation
+  return (
+    prior.agentType === current.agentType &&
+    prior.terminalHandle === current.terminalHandle &&
+    prior.launchToken === current.launchToken &&
+    prior.runId === current.runId &&
+    prior.executionId === current.executionId &&
+    current.stateStartedAt >= prior.stateStartedAt &&
+    (!before ||
+      (after?.authorityId === before.authorityId &&
+        after.incarnation === before.incarnation &&
+        after.revision > before.revision))
+  )
+}
+
+function unreadPaneOwner(
+  row: AgentStatusIpcPayload | null,
+  ptyId: string | undefined
+): UnreadPaneOwner | null {
+  if (!row) {
+    return ptyId === undefined ? null : { ptyId }
+  }
+  const {
+    agentType,
+    terminalHandle,
+    launchToken,
+    runId,
+    executionId,
+    observation,
+    stateStartedAt
+  } = row
+  return { agentType, terminalHandle, launchToken, runId, executionId, observation, stateStartedAt }
+}
+
 type UnreadAgentNews = {
   workspace: AgentPaneWorkspace
-  panes: Set<string>
+  panes: Map<string, UnreadPaneOwner>
   hasBell: boolean
 }
 
@@ -90,7 +141,6 @@ const SETTLED = { from: 'rest', to: 'rest', transition: null } as const
  */
 export class SortStampsProducer {
   private readonly panes = new Map<string, TrackedPane>()
-  private readonly workingLeads = new Set<string>()
   private readonly unreadAgentNews = new Map<string, UnreadAgentNews>()
 
   constructor(private readonly sources: SortStampsSources) {
@@ -202,22 +252,14 @@ export class SortStampsProducer {
   private applyPaneChange(change: AgentPaneChange, detector: AgentTransitionDetector): void {
     const { paneKey, workspace, at } = change
     const row = detector.latestRow(paneKey)
-    if (change.kind !== 'moved') {
-      const wasWorking = this.workingLeads.has(paneKey)
-      const working = row !== null && workspace !== null && isMainAgentWorking(row)
-      if (working) {
-        this.workingLeads.add(paneKey)
-      } else {
-        this.workingLeads.delete(paneKey)
-      }
-      if (
-        change.kind === 'observed' &&
-        working &&
-        !wasWorking &&
-        this.clearUnreadPane(workspace, paneKey)
-      ) {
-        this.writeAgentChange(workspace, SETTLED, at, null, true)
-      }
+    if (
+      change.kind === 'observed' &&
+      workspace &&
+      row &&
+      isMainAgentWorking(row) &&
+      this.clearUnreadPane(workspace, paneKey, row)
+    ) {
+      this.writeAgentChange(workspace, SETTLED, at, null, true)
     }
     if (change.kind === 'seeded') {
       // An agent idle at its first title has finished no turn, unless the record says it had.
@@ -229,7 +271,7 @@ export class SortStampsProducer {
           : change.phase
       this.seed(change.paneKey, change.workspace, phase, change.at)
     } else if (change.kind === 'moved') {
-      this.applyMove(change, row === null)
+      this.applyMove(change, row)
     }
   }
 
@@ -277,7 +319,10 @@ export class SortStampsProducer {
   }
 
   /** The detector moved one pane; the tier takes its phase as given. */
-  private applyMove(change: Extract<AgentPaneChange, { kind: 'moved' }>, hookless: boolean): void {
+  private applyMove(
+    change: Extract<AgentPaneChange, { kind: 'moved' }>,
+    row: AgentStatusIpcPayload | null
+  ): void {
     const { paneKey, workspace, from, to, at, transition } = change
     const state = enterAgentPaneState(this.panes.get(paneKey)?.state ?? REST_PANE, to, at)
     if (state.phase === 'rest') {
@@ -285,8 +330,10 @@ export class SortStampsProducer {
     } else {
       this.panes.set(paneKey, { ...workspace, state })
     }
-    const cleared = hookless && to === 'working' && this.clearUnreadPane(workspace, paneKey)
-    this.writeAgentChange(workspace, { from, to, transition }, at, paneKey, cleared)
+    const owner = unreadPaneOwner(row, change.ptyId)
+    const cleared =
+      !row && owner !== null && to === 'working' && this.clearUnreadPane(workspace, paneKey, owner)
+    this.writeAgentChange(workspace, { from, to, transition }, at, paneKey, cleared, owner)
   }
 
   private writeAgentChange(
@@ -294,7 +341,8 @@ export class SortStampsProducer {
     change: { from: AgentPhase; to: AgentPhase; transition: AgentTransition | null },
     now: number,
     paneKey: string | null = null,
-    unreadChanged = false
+    unreadChanged = false,
+    owner: UnreadPaneOwner | null = null
   ): void {
     const panes: AgentPaneState[] = []
     for (const pane of this.panes.values()) {
@@ -302,16 +350,26 @@ export class SortStampsProducer {
         panes.push(pane.state)
       }
     }
-    this.stamp(workspace, { kind: 'agent', ...change, panes }, now, paneKey, unreadChanged)
+    this.stamp(workspace, { kind: 'agent', ...change, panes }, now, paneKey, unreadChanged, owner)
   }
 
-  private clearUnreadPane(workspace: AgentPaneWorkspace, paneKey: string): boolean {
+  private clearUnreadPane(
+    workspace: AgentPaneWorkspace,
+    paneKey: string,
+    owner: UnreadPaneOwner
+  ): boolean {
     if (!workspace.sshHostId && this.sources.isWriteFenced(workspace.worktreeId)) {
       return false
     }
     const key = workspaceKey(workspace)
     const news = this.unreadAgentNews.get(key)
-    if (!news?.panes.delete(paneKey) || news.panes.size !== 0) {
+    const prior = news?.panes.get(paneKey)
+    if (!news || !prior || !sameNewerOwner(prior, owner)) {
+      return false
+    }
+    // The stored source is monotonic while unread; keep the independent bell until an explicit read.
+    news.panes.delete(paneKey)
+    if (news.panes.size !== 0 || news.hasBell) {
       return false
     }
     this.unreadAgentNews.delete(key)
@@ -319,10 +377,6 @@ export class SortStampsProducer {
     const record = readWorkspaceRecord(store, workspace)
     if (!record?.isUnread || record.unreadSource !== 'agent') {
       return false
-    }
-    if (news.hasBell) {
-      writeWorkspaceRecord(store, workspace, { isUnread: true, unreadSource: 'bell' })
-      return true
     }
     return writeUnreadFlag(store, workspace, false)
   }
@@ -333,7 +387,8 @@ export class SortStampsProducer {
     event: SortStampEvent,
     now = this.sources.now(),
     paneKey: string | null = null,
-    unreadChanged = false
+    unreadChanged = false,
+    owner: UnreadPaneOwner | null = null
   ): void {
     // A WSL move only takes this machine's projects.
     if (!workspace.sshHostId && this.sources.isWriteFenced(workspace.worktreeId)) {
@@ -357,13 +412,13 @@ export class SortStampsProducer {
         if (news) {
           news.hasBell = true
         }
-      } else if (paneKey !== null) {
+      } else if (paneKey !== null && owner !== null) {
         if (news) {
-          news.panes.add(paneKey)
+          news.panes.set(paneKey, owner)
         } else if (raised) {
           this.unreadAgentNews.set(key, {
             workspace,
-            panes: new Set([paneKey]),
+            panes: new Map([[paneKey, owner]]),
             hasBell: before?.isUnread === true && before.unreadSource === 'bell'
           })
         }

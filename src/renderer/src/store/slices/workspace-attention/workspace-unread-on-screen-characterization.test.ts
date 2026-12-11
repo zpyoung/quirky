@@ -287,6 +287,65 @@ describe('the flag follows its markers', () => {
     expect(dismissedPaneKeys()).toEqual([[pane.paneKey]])
   })
 
+  it('a stale working event does not read a finish, and a current turn only reads its own pane', () => {
+    const { store } = createAttentionStore({ experimental: true })
+    const first = addLiveTerminalTab(store, WS_A, 'tab-a1')
+    const second = addLiveTerminalTab(store, WS_A, 'tab-a2', LEAF_2)
+    for (const pane of [first, second]) {
+      store
+        .getState()
+        .setAgentStatus(
+          pane.paneKey,
+          { state: 'done', prompt: 'p', agentType: 'claude' },
+          'Claude',
+          { updatedAt: 1000, stateStartedAt: 1000 },
+          { tabId: pane.tabId, worktreeId: WS_A }
+        )
+      completeAgentTurn(store, pane)
+    }
+    reportAgentWorking(store, first, { updatedAt: 999 })
+    expect(Object.keys(store.getState().unreadAgentCompletionPanes)).toEqual([
+      first.paneKey,
+      second.paneKey
+    ])
+
+    reportAgentWorking(store, first, { updatedAt: 2000 })
+    expect(store.getState().unreadAgentCompletionPanes).toEqual({
+      [second.paneKey]: 'agent-completion'
+    })
+    expect(store.getState().worktreesByRepo.repo1[0]!.isUnread).toBe(true)
+    reportAgentWorking(store, second, { updatedAt: 2100 })
+    expect(store.getState().worktreesByRepo.repo1[0]!.isUnread).toBe(false)
+    expect(dismissedPaneKeys()).toEqual([[first.paneKey], [second.paneKey]])
+  })
+
+  it('leaves a same-pane bell marker and flag after the completion is superseded', () => {
+    const { store } = createAttentionStore({ experimental: true })
+    const pane = addLiveTerminalTab(store, WS_A, 'tab-a1')
+    ringBell(store, pane)
+    completeAgentTurn(store, pane)
+
+    reportAgentWorking(store, pane, { updatedAt: 2000 })
+    expect(store.getState().unreadAgentCompletionPanes).toEqual({})
+    expect(store.getState().unreadTerminalPanes).toEqual({ [pane.paneKey]: 'terminal-bell' })
+    expect(store.getState().worktreesByRepo.repo1[0]!.isUnread).toBe(true)
+    expect(dismiss).not.toHaveBeenCalled()
+  })
+
+  it('leaves a manual flag after the last prior completion marker is retired', () => {
+    const { store } = createAttentionStore()
+    const pane = addLiveTerminalTab(store, WS_A, 'tab-a1')
+    toggleUnreadByUser(store, store.getState().worktreesByRepo.repo1[0]!)
+    completeAgentTurn(store, pane)
+
+    reportAgentWorking(store, pane, { updatedAt: 2000 })
+    expect(store.getState().unreadAgentCompletionPanes).toEqual({})
+    expect(store.getState().worktreesByRepo.repo1[0]).toMatchObject({
+      isUnread: true,
+      unreadSource: 'user'
+    })
+  })
+
   it('background children working after the lead finished keep the finished turn unread', () => {
     const { store } = createAttentionStore()
     const pane = addLiveTerminalTab(store, WS_A, 'tab-a1')

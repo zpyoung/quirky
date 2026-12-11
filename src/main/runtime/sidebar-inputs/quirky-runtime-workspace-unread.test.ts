@@ -20,6 +20,7 @@ import {
   BROWSER_NETWORK_TUNNEL_RUNTIME_CAPABILITY
 } from '../../../shared/protocol-version'
 import type { HostWorktreeTarget } from '../../../shared/worktree/host-qualified-identity'
+import type { UnreadSource } from '../../../shared/worktree/unread-source'
 
 vi.mock('../../../shared/sidebar-inputs-switch', () => ({ QUIRKY_SIDEBAR_INPUTS_IS_MAIN: true }))
 
@@ -32,7 +33,7 @@ const LEAF = '22222222-2222-4222-8222-222222222222'
 const PANE = `tab-1:${LEAF}`
 const PHONE: RpcDispatchStreamingOptions = { clientKind: 'mobile', connectionId: 'phone-1' }
 
-type Flag = { lastActivityAt: number; isUnread: boolean }
+type Flag = { lastActivityAt: number; isUnread: boolean; unreadSource?: UnreadSource | null }
 
 /** What each kind of desktop socket sends: the request and subscription sockets, the browser host
  *  lease and network tunnel (which add only browser capabilities to the shared base), and the CLI. */
@@ -128,6 +129,14 @@ function createHeadlessHost() {
     hubMeta,
     folders,
     finishTurn,
+    startTurn: (worktreeId = WT, connectionId?: string) =>
+      server.ingestTerminalStatus({
+        paneKey: PANE,
+        tabId: 'tab-1',
+        worktreeId,
+        connectionId,
+        payload: { state: 'working', prompt: 'new fixture turn', agentType: 'claude' }
+      }),
     // The phone's session screen holds this stream while the workspace is open on it.
     openOnPhone: (worktreeId: string) =>
       dispatcher.dispatchStreaming(
@@ -157,6 +166,24 @@ afterEach(() => {
 })
 
 describe('workspace unread flag on a headless host', () => {
+  it('lowers the headless owner’s finish without a desktop or phone reading the workspace', () => {
+    vi.useFakeTimers({ now: 20_000, toFake: ['Date'] })
+    try {
+      const host = createHeadlessHost()
+      host.finishTurn()
+      expect(host.meta[WT]).toMatchObject({ isUnread: true, unreadSource: 'agent' })
+      vi.setSystemTime(22_000)
+      host.startTurn(SSH_WT, 'build-box')
+      expect(host.meta[WT].isUnread).toBe(true)
+      vi.setSystemTime(24_000)
+      host.startTurn()
+      expect(host.meta[WT]).toMatchObject({ isUnread: false, unreadSource: null })
+      expect(host.sshMeta[SSH_WT].isUnread).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('flags a finish no one sees, clears it when the phone opens it, and spares it while open', async () => {
     const host = createHeadlessHost()
     host.finishTurn()

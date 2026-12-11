@@ -3,7 +3,7 @@ import { structuredAgentSessionPaneKey } from '../../../../../shared/structured-
 import { collectLeafIds } from '../../../../../shared/terminal-pane-layout-tree'
 import type { AppState } from '../../types'
 import type { WorkspaceAttentionGet, WorkspaceAttentionSet } from './workspace-attention-contract'
-import { settleWorkspaceUnreadFlag } from './workspace-unread-flag'
+import { settleAgentTurnUnreadFlag, settleWorkspaceUnreadFlag } from './workspace-unread-flag'
 import { paneKeyTabId, workspaceMarkerTabs } from './workspace-live-markers'
 
 /** The state a marker removal is diffed against; any earlier `get()` satisfies it. */
@@ -123,7 +123,7 @@ export function settleAttentionRemovedBy(
   set: WorkspaceAttentionSet,
   get: WorkspaceAttentionGet,
   remove: () => void,
-  options?: { settleFlags?: boolean }
+  options?: { settleFlags?: boolean; agentTurn?: true }
 ): void {
   // Why a copy: inside an agent-status batch `get()` is the staged state, which `set()` mutates in place.
   const {
@@ -149,7 +149,23 @@ export function settleAttentionRemovedBy(
   }
   if (options?.settleFlags !== false) {
     for (const workspaceId of removed.workspaceIds) {
-      settleWorkspaceUnreadFlag(set, get, workspaceId)
+      if (options?.agentTurn) {
+        settleAgentTurnUnreadFlag(set, get, workspaceId)
+      } else {
+        settleWorkspaceUnreadFlag(set, get, workspaceId)
+      }
+    }
+  }
+  if (options?.agentTurn) {
+    const { unreadTerminalPanes, unreadTerminalTabs } = get()
+    for (const paneKey of removed.paneKeys) {
+      const tabId = paneKeyTabId(paneKey)
+      if (
+        unreadTerminalPanes[paneKey] ||
+        (tabId && unreadTerminalTabs[tabId] === 'terminal-bell')
+      ) {
+        removed.paneKeys.delete(paneKey)
+      }
     }
   }
   dismissReadNotifications(removed.paneKeys)

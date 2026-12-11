@@ -25,6 +25,7 @@ export function fakeClaude(providerSession: string) {
   let contextUsage: () => Promise<unknown> = async () => ({})
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fake answers every control request the session issues; the real opener's signature is what the runtime under test calls.
   const openConnection = (async (launch, handlers = {}) => {
+    let userMessages = 0
     const connection: FakeClaudeConnection = {
       launch,
       handlers,
@@ -89,7 +90,7 @@ export function fakeClaude(providerSession: string) {
         await beforeDispatch?.()
         connection.sent.push(message)
         if (message.type === 'user') {
-          handlers.onMessage?.({ ...message, uuid: 'user-1' })
+          handlers.onMessage?.({ ...message, uuid: `user-${++userMessages}` })
         }
       },
       exitVerdict: selfExit?.exitVerdict ?? { root: 'live', tree: 'unverifiable' },

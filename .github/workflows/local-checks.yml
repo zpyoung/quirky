@@ -31,7 +31,8 @@ on:
             mobile-badge-accounting,
             needs-you-claude-elicitation,
             native-chat-ask-dock,
-            coordinator-ask-routing
+            coordinator-ask-routing,
+            asks-unread-turn
           ]
         default: contracts
 permissions:
@@ -193,6 +194,53 @@ jobs:
           files=(
             src/renderer/src/store/slices/fork-ask-question-tool/asks.test.ts
             tests/e2e/coordinator-ask-routing.spec.ts
+          )
+          pnpm lint:files -- "${files[@]}"
+          pnpm typecheck:files -- "${files[@]}"
+
+  asks-unread-turn:
+    if: inputs.diagnostics == 'asks-unread-turn'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: git rev-parse HEAD
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+      - run: pnpm run build:packages
+      - name: Check the host producer, sidebar, and renderer fallback
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts
+          src/main/agent-hooks/agent-transition-detector.test.ts
+          src/main/runtime/sidebar-inputs/sort-stamps-producer.test.ts
+          src/main/runtime/sidebar-inputs/quirky-runtime-workspace-unread.test.ts
+          src/main/runtime/sidebar-inputs/workspace-rows-producer.test.ts
+          src/renderer/src/store/slices/workspace-attention/workspace-unread-on-screen-characterization.test.ts
+          src/renderer/src/store/slices/workspace-attention/workspace-unread-flag-host-raises.test.ts
+          src/renderer/src/store/slices/agent-status-batch.test.ts
+      - name: Dispatch an exact current native chat turn
+        run: >-
+          pnpm exec vitest run --config config/vitest.config.ts --project node
+          src/main/runtime/claude-structured-session-integration.test.ts
+          --testNamePattern 'reads the verified chat’s finish when its exact next turn is dispatched$'
+      - name: Lint and typecheck the named unread-turn files
+        run: |
+          files=(
+            src/main/agent-hooks/agent-transition-detector.ts
+            src/main/runtime/claude-structured-fake-connection-test-fixture.ts
+            src/main/runtime/claude-structured-session-integration.test.ts
+            src/main/runtime/sidebar-inputs/quirky-runtime-workspace-unread.test.ts
+            src/main/runtime/sidebar-inputs/sort-stamps-producer.ts
+            src/main/runtime/sidebar-inputs/sort-stamps-producer.test.ts
+            src/renderer/src/store/slices/agent-status-live-actions.ts
+            src/renderer/src/store/slices/workspace-attention/agent-turn-start.ts
+            src/renderer/src/store/slices/workspace-attention/attention-removal-follow-up.ts
+            src/renderer/src/store/slices/workspace-attention/workspace-unread-flag.ts
+            src/renderer/src/store/slices/workspace-attention/workspace-unread-on-screen-characterization.test.ts
           )
           pnpm lint:files -- "${files[@]}"
           pnpm typecheck:files -- "${files[@]}"

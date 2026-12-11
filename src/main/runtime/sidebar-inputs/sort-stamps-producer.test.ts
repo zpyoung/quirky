@@ -636,6 +636,69 @@ describe('SortStampsProducer: unread flag', () => {
     expect(h.meta.get(WT)).toMatchObject({ isUnread: false, unreadSource: null })
   })
 
+  it('keeps a completion unread for a replay or foreign generation at the same pane and host', () => {
+    const h = unwatched()
+    const relay = (
+      state: 'working' | 'done',
+      launchToken: string,
+      isReplay = false,
+      connectionId = 'build-box'
+    ): void => {
+      advance(2_000)
+      h.server.ingestRemote(
+        {
+          paneKey: PANE,
+          tabId: 'tab-a',
+          worktreeId: WT,
+          source: 'claude',
+          launchToken,
+          isReplay,
+          hookEventName: state === 'working' ? 'UserPromptSubmit' : 'Stop',
+          payload: { state, prompt: 'fixture turn', agentType: 'claude' }
+        },
+        connectionId
+      )
+    }
+    relay('working', 'fixture-current')
+    relay('done', 'fixture-current')
+    const finished = h.server.getStatusSnapshotForPane(PANE)[0]
+    expect(finished).toMatchObject({ state: 'done', turnStartedAt: expect.any(Number) })
+    expect(h.sshMeta.get(WT)).toMatchObject({ isUnread: true, unreadSource: 'agent' })
+
+    relay('working', 'fixture-retired', true)
+    expect(h.server.getStatusSnapshotForPane(PANE)[0]?.state).toBe('done')
+    relay('working', 'fixture-current', true)
+    expect(h.sshMeta.get(WT)?.isUnread).toBe(true)
+
+    relay('working', 'fixture-current', false, 'different-fixture-host')
+    expect(h.sshMeta.get(WT)?.isUnread).toBe(true)
+    relay('working', 'fixture-foreign')
+    expect(h.server.getStatusSnapshotForPane(PANE)[0]?.state).toBe('working')
+    expect(h.sshMeta.get(WT)?.isUnread).toBe(true)
+
+    relay('working', 'fixture-current')
+    const current = h.server.getStatusSnapshotForPane(PANE)[0]
+    expect(current?.turnStartedAt).toBe(Date.now())
+    expect(h.sshMeta.get(WT)).toMatchObject({ isUnread: false, unreadSource: null })
+    expect(h.meta.get(WT)?.isUnread).toBeUndefined()
+  })
+
+  it('does not let a replacement PTY consume the previous PTY’s unread finish', () => {
+    const h = unwatched()
+    h.sideEffects([title('Claude Code')])
+    advance(2_000)
+    h.sideEffects([title('✳ Claude Code')])
+    advance(2_000)
+    h.sideEffects([title('Claude Code')])
+    expect(h.meta.get(WT)?.isUnread).toBe(true)
+
+    advance(2_000)
+    h.sideEffects([title('Claude Code')], { ptyId: 'replacement' })
+    advance(2_000)
+    h.sideEffects([title('✳ Claude Code')], { ptyId: 'replacement' })
+    expect(h.meta.get(WT)?.isUnread).toBe(true)
+  })
+
   it('does not clear another pane’s unread news', () => {
     const h = unwatched()
     hook(h.server, 'waiting')
@@ -664,7 +727,13 @@ describe('SortStampsProducer: unread flag', () => {
     hook(h.server, 'waiting')
     advance(2_000)
     hook(h.server, 'working')
-    expect(h.meta.get(WT)).toMatchObject({ isUnread: true, unreadSource: 'bell' })
+    expect(h.meta.get(WT)?.isUnread).toBe(true)
+
+    // The remaining bell must still protect the flag after another turn in the same pane.
+    hook(h.server, 'waiting')
+    advance(2_000)
+    hook(h.server, 'working')
+    expect(h.meta.get(WT)?.isUnread).toBe(true)
 
     advance(2_000)
     hook(h.server, 'waiting')

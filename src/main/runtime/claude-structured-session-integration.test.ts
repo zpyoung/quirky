@@ -17,6 +17,13 @@ import { attachFingerprintFields } from '../native-chat/agent-session-wire/struc
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-registry'
 import type { StructuredAgentSessionStatusSink } from '../native-chat/agent-session-wire/structured-agent-session-status-feed'
 import { AgentHookServer, _internals } from '../agent-hooks/server'
+import { AgentTransitionDetector } from '../agent-hooks/agent-transition-detector'
+import { mergeWorktreeMetaForWrite } from '../persistence/loading-store/worktree-meta-write-normalization'
+import { SortStampsProducer } from './sidebar-inputs/sort-stamps-producer'
+import {
+  structuredAgentSessionPaneKey,
+  structuredAgentSessionTabId
+} from '../../shared/structured-agent-session-projection'
 import type { QuirkyRuntimeService } from './quirky-runtime'
 import type { RpcRequest, RpcResponse } from './rpc/core'
 import type { ClaudeStructuredAuthPolicy } from '../claude-accounts/claude-structured-auth-policy'
@@ -287,6 +294,69 @@ afterEach(async () => {
 })
 
 describe('a structured Claude session over agentSession.*', () => {
+  it('reads the verified chat’s finish when its exact next turn is dispatched', async () => {
+    let meta = mergeWorktreeMetaForWrite(undefined, { hostId: 'local' })
+    const transitions = new AgentTransitionDetector({
+      resolveTabWorktreeId: () => undefined,
+      subscribeToPtyExit: () => () => {},
+      now: Date.now
+    })
+    const producer = new SortStampsProducer({
+      store: () => ({
+        getRepos: () => [],
+        getAllWorktreeMeta: () => ({ [WORKSPACE]: meta }),
+        getWorktreeMeta: (id) => (id === WORKSPACE ? meta : undefined),
+        setWorktreeMeta: (target, updates) => {
+          expect(target).toMatchObject({ id: WORKSPACE, hostId: 'local' })
+          meta = mergeWorktreeMetaForWrite(meta, updates)
+        }
+      }),
+      isWriteFenced: () => false,
+      onClientEvent: () => () => {},
+      isViewing: () => false,
+      onStampsWritten: () => {},
+      now: Date.now
+    })
+    producer.attachAgentTransitions(transitions)
+    const detach = transitions.attach(hookServer)
+    try {
+      const created = await ok<{ fence: number }>('agentSession.create', createIntentParams())
+      expect(leaseOf(SESSION)).toMatchObject({ runtimeFence: created.fence, claimStatus: 'live' })
+      const paneKey = structuredAgentSessionPaneKey(structuredAgentSessionTabId(SESSION), SESSION)
+      const status = () => hookServer.getStatusSnapshotForPane(paneKey)[0]
+      const send = (text: string) => {
+        const body = { kind: 'message', role: 'user', blocks: [{ type: 'text', text }] }
+        return ok<{ submission: { dispatchState: string } }>('agentSession.send', {
+          envelope: envelope('agentSession.send', { body }, created.fence),
+          body
+        })
+      }
+
+      expect((await send('first fixture turn')).submission.dispatchState).toBe('accepted')
+      expect(status()).toMatchObject({ state: 'working', structuredHost: 'owned' })
+      claude.live().handlers.onMessage?.({
+        type: 'result',
+        subtype: 'success',
+        session_id: PROVIDER_SESSION,
+        uuid: 'unread-turn-result'
+      })
+      await getStructuredAgentSessionHost()?.flushStreamedEvents(SESSION)
+      expect(status()).toMatchObject({ state: 'done', prompt: 'first fixture turn' })
+      expect(meta).toMatchObject({ isUnread: true, unreadSource: 'agent' })
+
+      expect((await send('second fixture turn')).submission.dispatchState).toBe('accepted')
+      expect(status()).toMatchObject({
+        state: 'working',
+        prompt: 'second fixture turn',
+        structuredHost: 'owned'
+      })
+      expect(meta.isUnread).toBe(false)
+      expect(leaseOf(SESSION).runtimeFence).toBe(created.fence)
+    } finally {
+      detach()
+    }
+  })
+
   it("hands its subagents to the status sink under the session's own address", async () => {
     const created = await ok<{ fence: number }>('agentSession.create', createIntentParams())
     const body = { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Audit it' }] }

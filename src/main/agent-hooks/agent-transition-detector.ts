@@ -54,6 +54,7 @@ export type AgentPaneChange =
       to: AgentPhase
       at: number
       transition: AgentTransition | null
+      ptyId?: string
     }
 
 type TrackedPane = { workspace: AgentPaneWorkspace; phase: AgentPhase }
@@ -158,7 +159,7 @@ export class AgentTransitionDetector {
   ): void {
     const known = this.titlePanes.get(paneKey)
     if (known?.ptyId === ptyId) {
-      this.advance(paneKey, workspace, phase, this.deps.now(), agentPhaseTransition)
+      this.advance(paneKey, workspace, phase, this.deps.now(), agentPhaseTransition, ptyId)
       return
     }
     // A new PTY in the pane is a new agent; the last one left with its terminal.
@@ -217,7 +218,8 @@ export class AgentTransitionDetector {
     workspace: AgentPaneWorkspace | null,
     observed: AgentPhase,
     now: number,
-    transitionOf: (from: AgentPhase, to: AgentPhase) => AgentTransition | null
+    transitionOf: (from: AgentPhase, to: AgentPhase) => AgentTransition | null,
+    ptyId?: string
   ): void {
     this.leaveIfMoved(paneKey, workspace, now)
     if (!workspace) {
@@ -236,7 +238,8 @@ export class AgentTransitionDetector {
       from,
       to,
       at: now,
-      transition: transitionOf(from, to)
+      transition: transitionOf(from, to),
+      ...(ptyId === undefined ? {} : { ptyId })
     })
   }
 

@@ -189,7 +189,8 @@ export function clearWorkspaceUnreadFlag(
   get: WorkspaceAttentionGet,
   worktreeId: string,
   /** Folder rows share an id across hosts: the on-screen host's row, or null for every row. */
-  executionHostId?: ExecutionHostId | null
+  executionHostId?: ExecutionHostId | null,
+  requiredSource?: UnreadSource
 ): void {
   const workspaceScope = parseWorkspaceKey(worktreeId)
   if (workspaceScope?.type === 'folder') {
@@ -201,6 +202,7 @@ export function clearWorkspaceUnreadFlag(
       (workspace) =>
         workspace.id === folderWorkspaceId &&
         workspace.isUnread &&
+        (requiredSource === undefined || workspace.unreadSource === requiredSource) &&
         (!executionHostId || hostOf(workspace) === executionHostId)
     )
     if (cleared.length === 0) {
@@ -226,7 +228,10 @@ export function clearWorkspaceUnreadFlag(
   let shouldPersist = false
   set((s) => {
     const worktree = findKnownWorktreeById(s, worktreeId)
-    if (!worktree || !worktree.isUnread) {
+    if (
+      !worktree?.isUnread ||
+      (requiredSource !== undefined && worktree.unreadSource !== requiredSource)
+    ) {
       // Why: return `s` (not {}) to keep the object reference on a no-op, avoiding selector churn.
       return s
     }
@@ -280,6 +285,37 @@ export function settleWorkspaceUnreadFlag(
   if (!workspaceHasLiveMarker(get(), worktreeId)) {
     clearWorkspaceUnreadFlag(set, get, worktreeId, executionHostId)
   }
+}
+
+export function settleAgentTurnUnreadFlag(
+  set: WorkspaceAttentionSet,
+  get: WorkspaceAttentionGet,
+  worktreeId: string
+): void {
+  const settle = (): void => {
+    const state = get()
+    if (!workspaceHasLiveMarker(state, worktreeId)) {
+      const scope = parseWorkspaceKey(worktreeId)
+      if (
+        scope?.type === 'folder' &&
+        state.folderWorkspaces.filter((workspace) => workspace.id === scope.folderWorkspaceId)
+          .length > 1
+      ) {
+        return
+      }
+      clearWorkspaceUnreadFlag(set, get, worktreeId, undefined, 'agent')
+    }
+  }
+  if (!QUIRKY_SIDEBAR_INPUTS_IS_MAIN) {
+    settle()
+    return
+  }
+  // A client cannot account for markers the owner saw while this window was disconnected.
+  void ownerRaisesUnreadFlag(get(), worktreeId).then((ownerRaises) => {
+    if (!ownerRaises) {
+      settle()
+    }
+  })
 }
 
 /** The host whose row is on screen: the active workspace's, else null (every same-id row). */
