@@ -6,7 +6,7 @@ import type {
 } from '../../../../shared/automations-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host'
 import { buildAutomationRrule } from '../../../../shared/automation-schedule-occurrences'
-import { ensureHooksConfirmed } from '@/lib/ensure-hooks-confirmed'
+import { ensureHooksApproved } from '@/lib/ensure-hooks-confirmed'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/runtime-rpc-client'
 import { AUTOMATION_CHAT_LAUNCH_CAPABILITY } from '../../../../shared/automation-runtime-capabilities'
 import { translate } from '@/i18n/i18n'
@@ -122,16 +122,21 @@ export async function saveQuirkyAutomation(
         : null,
     draftSetupDecision: draft.setupDecision
   })
+  let approvedSetupHash: string | undefined
   if (setupDecision === 'run') {
-    const trustDecision = await ensureHooksConfirmed(
-      useAppStore.getState(),
+    const approval = await ensureHooksApproved(
+      useAppStore.getState,
       draft.projectId,
       'setup',
-      setupHostId
+      setupHostId,
+      undefined,
+      undefined,
+      { baseRef: draft.baseBranch.trim(), reviewOnly: true, automationSetup: true }
     )
-    if (trustDecision === 'skip') {
+    if (approval.decision === 'skip') {
       setupDecision = 'skip'
     }
+    approvedSetupHash = approval.approvedContentHash
   }
 
   const runContext = buildAutomationRunContextForRepo({
@@ -187,6 +192,9 @@ export async function saveQuirkyAutomation(
     workspaceId: draft.workspaceId,
     baseBranch: draft.baseBranch.trim() || null,
     setupDecision,
+    ...(approvedSetupHash || currentAutomation?.approvedSetupHash
+      ? { approvedSetupHash: approvedSetupHash ?? null }
+      : {}),
     reuseSession:
       draft.launchSurface !== 'chat' && draft.workspaceMode === 'existing' && draft.reuseSession,
     timezone,
@@ -210,6 +218,7 @@ export async function saveQuirkyAutomation(
     workspaceId: draft.workspaceId,
     baseBranch: draft.baseBranch.trim() || null,
     setupDecision,
+    ...(approvedSetupHash ? { approvedSetupHash } : {}),
     reuseSession:
       draft.launchSurface !== 'chat' && draft.workspaceMode === 'existing' && draft.reuseSession,
     timezone,

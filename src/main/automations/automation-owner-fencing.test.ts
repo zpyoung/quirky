@@ -21,6 +21,11 @@ import type { SshTarget } from '../../shared/ssh-types'
 import { getDefaultPersistedState } from '../../shared/constants'
 import { AUTOMATION_OWNER_CONFLICT_CODES } from '../../shared/automation-owner-conflict'
 import { installFakeAppEnvironment } from '../../../config/scripts/vitest-host-ports-setup'
+import {
+  checkCreatedWorktreeSetupTrust,
+  hashQuirkyHookTrustContent
+} from '../created-worktree-setup-trust'
+import { buildHeadlessAutomationWorktreeCreateArgs } from './headless-workspace-create'
 
 let hasCreatedStoreInCase = false
 
@@ -268,6 +273,76 @@ describe('owner-fenced mutations', () => {
       destination: { selector: { kind: 'ssh', targetId: 'ssh-1', targetGeneration: 7 } }
     })
     expect(created.executionTargetGeneration).toBe(7)
+  })
+})
+
+describe('automation setup approval', () => {
+  it('pins worktree setup to the approved content even after the selected branch advances', async () => {
+    const store = await createStore()
+    const approved = { scripts: { setup: 'printf approved' } }
+    const changed = { scripts: { setup: 'printf changed' } }
+    store.updateAutomation('local-1', {
+      setupDecision: 'run',
+      approvedSetupHash: hashQuirkyHookTrustContent(approved.scripts.setup)
+    })
+    const saved = store.updateAutomation('local-1', { name: 'Renamed' })
+    const repo = store.getRepos().find((entry) => entry.id === 'repo-local')!
+    const args = buildHeadlessAutomationWorktreeCreateArgs({
+      automation: saved,
+      repo,
+      run: { id: 'run-1', title: 'Nightly', scheduledFor: 0 }
+    })
+    expect(
+      checkCreatedWorktreeSetupTrust(repo, approved, args.setupDecision, args.approvedSetupHash)
+    ).toBeUndefined()
+    expect(
+      checkCreatedWorktreeSetupTrust(repo, changed, args.setupDecision, args.approvedSetupHash)
+    ).toMatchObject({ scriptContent: 'printf changed' })
+    expect(
+      store.updateAutomation(saved.id, { baseBranch: 'other' }).approvedSetupHash
+    ).toBeUndefined()
+  })
+
+  it('does not authorize shared setup from a legacy run choice without a reviewed hash', async () => {
+    const store = await createStore()
+    const saved = store.updateAutomation('local-1', { setupDecision: 'run' })
+    const repo = store.getRepos().find((entry) => entry.id === 'repo-local')!
+    const args = buildHeadlessAutomationWorktreeCreateArgs({
+      automation: saved,
+      repo,
+      run: { id: 'run-1', title: 'Nightly', scheduledFor: 0 }
+    })
+    expect(
+      checkCreatedWorktreeSetupTrust(
+        repo,
+        { scripts: { setup: 'printf shared' } },
+        args.setupDecision,
+        args.approvedSetupHash
+      )
+    ).toBeDefined()
+  })
+
+  it('remembers only the 20 most recent distinct approvals on the owning repository', async () => {
+    const store = await createStore()
+    const hashes = Array.from({ length: 21 }, (_, index) =>
+      hashQuirkyHookTrustContent(`printf ${index}`)
+    )
+    for (const approvedSetupHash of hashes) {
+      store.updateAutomation('local-1', { setupDecision: 'run', approvedSetupHash })
+    }
+    store.updateAutomation('local-1', { approvedSetupHash: hashes[1] })
+    // A stale UI snapshot cannot replace host approvals or plant them on a different repo.
+    store.updateUI({
+      trustedQuirkyHooks: {
+        'repo-ssh': { automationSetupByHost: { 'ssh:ssh-1': [hashes[0]] } }
+      }
+    })
+    const trusted = store.getUI().trustedQuirkyHooks ?? {}
+    expect(trusted['repo-local']?.automationSetupByHost?.local).toEqual([
+      hashes[1],
+      ...hashes.slice(2).toReversed()
+    ])
+    expect(trusted['repo-ssh']?.automationSetupByHost).toBeUndefined()
   })
 })
 

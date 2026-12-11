@@ -7,6 +7,7 @@ import type {
   AutomationUpdateInput
 } from '../../../shared/automations-types'
 import type { PersistedState } from '../../../shared/persisted-state-types'
+import { getRepoExecutionHostId } from '../../../shared/execution-host'
 import {
   foldLegacyLaunchAgentArgs,
   legacyLaunchOverridesAgentArgs,
@@ -50,9 +51,65 @@ import {
 export type AutomationDefinitionOperations = {
   state: PersistedState
   storageAuthority: AutomationStorageAuthority
-  flush: () => void
+  flush: (repoApprovalsChanged?: boolean) => void
   recordCreated: () => void
   recordAutomationRunsMutation?: (runs: readonly AutomationRun[]) => void
+}
+
+const MAX_AUTOMATION_SETUP_APPROVALS = 20
+
+function rememberSetupApproval(
+  state: PersistedState,
+  automation: Automation,
+  hash: string
+): boolean {
+  const repo = approvalRepo(state, automation)
+  if (!repo) {
+    return false
+  }
+  const host = getRepoExecutionHostId(repo)
+  const trusted = state.ui.trustedQuirkyHooks ?? {}
+  const grant = Object.hasOwn(trusted, repo.id) ? trusted[repo.id] : undefined
+  const previous = grant?.automationSetupByHost?.[host] ?? []
+  if (previous[0] === hash) {
+    return false
+  }
+  const hashes = [hash]
+  for (const prior of previous) {
+    if (hashes.length >= MAX_AUTOMATION_SETUP_APPROVALS) {
+      break
+    }
+    if (prior !== hash) {
+      hashes.push(prior)
+    }
+  }
+  state.ui = {
+    ...state.ui,
+    trustedQuirkyHooks: {
+      ...trusted,
+      [repo.id]: {
+        ...grant,
+        automationSetupByHost: { ...grant?.automationSetupByHost, [host]: hashes }
+      }
+    }
+  }
+  return true
+}
+
+function approvedSetupHashFor(
+  decision: Automation['setupDecision'],
+  hash: string | null | undefined
+): string | undefined {
+  return decision === 'run' && hash && /^[a-f0-9]{64}$/.test(hash) ? hash : undefined
+}
+
+function approvalRepo(state: PersistedState, automation: Automation) {
+  const repoId = automation.runContext?.repoId ?? automation.projectId
+  const hostId = automation.runContext?.hostId
+  const matches = state.repos.filter(
+    (entry) => entry.id === repoId && (!hostId || getRepoExecutionHostId(entry) === hostId)
+  )
+  return matches.length === 1 ? matches[0] : undefined
 }
 
 export function listAutomations(state: PersistedState): Automation[] {
@@ -139,10 +196,17 @@ export function createAutomation(
     createdAt: now,
     updatedAt: now
   }
+  const approvedSetupHash = approvedSetupHashFor(automation.setupDecision, input.approvedSetupHash)
+  if (approvedSetupHash) {
+    automation.approvedSetupHash = approvedSetupHash
+  }
   assertAutomationExtraAgentArgs(automation)
   operations.state.automations = [...(operations.state.automations ?? []), automation]
+  const repoApprovalsChanged = Boolean(
+    approvedSetupHash && rememberSetupApproval(operations.state, automation, approvedSetupHash)
+  )
   operations.recordCreated()
-  operations.flush()
+  operations.flush(repoApprovalsChanged)
   return automation
 }
 
@@ -202,9 +266,11 @@ export function updateAutomation(
       ? null
       : normalizeAutomationLaunchOverrides(definedUpdates.launchOverrides)
     : current.launchOverrides
+  const suppliedSetupHash = definedUpdates.approvedSetupHash
   const merged: Automation = {
     ...current,
     ...definedUpdates,
+    approvedSetupHash: undefined,
     name: updates.name !== undefined ? updates.name.trim() || 'Untitled automation' : current.name,
     precheck: Object.hasOwn(definedUpdates, 'precheck')
       ? normalizeAutomationPrecheck(definedUpdates.precheck)
@@ -260,6 +326,19 @@ export function updateAutomation(
       : current.nextRunAt,
     updatedAt: Date.now()
   }
+  const approvedSetupHash = approvedSetupHashFor(
+    merged.setupDecision,
+    suppliedSetupHash !== undefined
+      ? suppliedSetupHash
+      : merged.projectId === current.projectId && merged.baseBranch === current.baseBranch
+        ? current.approvedSetupHash
+        : undefined
+  )
+  if (approvedSetupHash) {
+    merged.approvedSetupHash = approvedSetupHash
+  } else {
+    delete merged.approvedSetupHash
+  }
   if (extraAgentArgs === undefined) {
     delete merged.extraAgentArgs
   } else {
@@ -292,7 +371,13 @@ export function updateAutomation(
   operations.state.automations = operations.state.automations.map((entry) =>
     entry.id === id ? updated : entry
   )
-  operations.flush()
+  operations.flush(
+    Boolean(
+      approvedSetupHash &&
+      suppliedSetupHash &&
+      rememberSetupApproval(operations.state, updated, approvedSetupHash)
+    )
+  )
   return updated
 }
 

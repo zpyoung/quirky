@@ -5,16 +5,12 @@ import { hasExtraAgentArgs } from '../../../../shared/automation-extra-agent-arg
 import { inheritAgentLaunchOptions } from '../../../../shared/fork-automation-launch-settings/agent-launch-overrides'
 import {
   resolveTuiAgentLaunchArgs,
-  resolveTuiAgentLaunchEnv,
-  tuiAgentArgsBypassPermissions
+  resolveTuiAgentLaunchEnv
 } from '../../../../shared/tui-agent-launch-defaults'
-import { YOLO_TUI_AGENT_ENV } from '../../../../shared/tui-agent-permissions'
+import { AUTO_TUI_AGENT_ARGS } from '../../../../shared/tui-agent-permissions'
 import { remoteRpcContentBudget } from '../../../../shared/remote-rpc-content-budget'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../core'
-import {
-  assertRpcLaunchPermissionMode,
-  isPairedLaunchCaller
-} from '../agent-launch-permission-admission'
+import { assertRpcLaunchPermissionMode } from '../agent-launch-permission-admission'
 import { previewAutomationRunsPage } from './automation-runs-preview-page'
 import {
   AutomationCreate,
@@ -47,7 +43,20 @@ function assertMobileAutomationDefinitionEdit(context: RpcContext): void {
   }
 }
 
-function assertPairedAutomationLaunch(
+function assertAutomationSetupReviewer(
+  context: RpcContext,
+  approvedSetupHash: string | null | undefined
+): void {
+  if (
+    approvedSetupHash &&
+    context.caller?.kind !== 'desktop' &&
+    !(context.caller?.kind === 'paired-device' && context.clientKind === 'runtime')
+  ) {
+    throw new InvalidArgumentError('Review automation setup commands on the desktop first.')
+  }
+}
+
+function assertMobileAutomationLaunch(
   context: RpcContext,
   id: string,
   expectedOwner: AutomationOwnerPrecondition | undefined
@@ -66,15 +75,14 @@ function assertPairedAutomationLaunch(
   if (automation.launchSurface === 'chat') {
     return
   }
-  const args = resolveTuiAgentLaunchArgs(agentId, settings.agentDefaultArgs)
+  const args = resolveTuiAgentLaunchArgs(agentId, settings.agentDefaultArgs).trim()
   const env = resolveTuiAgentLaunchEnv(agentId, settings.agentDefaultEnv)
-  const bypassEnv = YOLO_TUI_AGENT_ENV[agentId]
   if (
     automation.reuseSession ||
     hasExtraAgentArgs(automation.extraAgentArgs) ||
     settings.agentCmdOverrides?.[agentId]?.trim() ||
-    tuiAgentArgsBypassPermissions(agentId, args, 'posix') ||
-    (bypassEnv && Object.entries(bypassEnv).every(([key, value]) => env[key] === value))
+    (args !== '' && args !== AUTO_TUI_AGENT_ARGS[agentId]) ||
+    Object.keys(env).length > 0
   ) {
     throw new InvalidArgumentError('Run or enable this automation on the desktop.')
   }
@@ -107,6 +115,7 @@ export const AUTOMATION_METHODS = [
     params: AutomationCreate,
     handler: async (params, context) => {
       assertMobileAutomationDefinitionEdit(context)
+      assertAutomationSetupReviewer(context, params.approvedSetupHash)
       assertRpcLaunchPermissionMode(context, params.launchOverrides?.optionValues?.permissionMode)
       return { automation: await context.runtime.createAutomation(params) }
     }
@@ -128,12 +137,13 @@ export const AUTOMATION_METHODS = [
       ) {
         throw new InvalidArgumentError('Mobile can only enable or pause a saved automation.')
       }
+      assertAutomationSetupReviewer(context, params.updates.approvedSetupHash)
       assertRpcLaunchPermissionMode(
         context,
         params.updates.launchOverrides?.optionValues?.permissionMode
       )
-      if (isPairedLaunchCaller(context) && params.updates.enabled === true) {
-        assertPairedAutomationLaunch(context, params.id, params.expectedOwner)
+      if (context.clientKind === 'mobile' && params.updates.enabled === true) {
+        assertMobileAutomationLaunch(context, params.id, params.expectedOwner)
       }
       const { rrule, timezone } = params.updates
       const scheduleError =
@@ -172,11 +182,11 @@ export const AUTOMATION_METHODS = [
     permission: 'workspace',
     params: AutomationId,
     handler: async (params, context) => {
-      if (context.clientKind === 'mobile' && !params.expectedOwner) {
-        throw new InvalidArgumentError('Refresh this automation before running it.')
-      }
-      if (isPairedLaunchCaller(context)) {
-        assertPairedAutomationLaunch(context, params.id, params.expectedOwner)
+      if (context.clientKind === 'mobile') {
+        if (!params.expectedOwner) {
+          throw new InvalidArgumentError('Refresh this automation before running it.')
+        }
+        assertMobileAutomationLaunch(context, params.id, params.expectedOwner)
       }
       return {
         run: await context.runtime.runAutomationNow(

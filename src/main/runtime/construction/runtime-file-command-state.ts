@@ -277,7 +277,8 @@ export abstract class QuirkyRuntimeWithFileCommands extends QuirkyRuntimeWithPre
   protected readonly gitHubProjectCommands = new RuntimeGitHubProjectCommands()
 
   protected readonly repositoryHooks = new RuntimeRepositoryHooksCommands({
-    resolveRepo: (selector) => this.resolveRepoSelector(selector)
+    resolveRepo: (selector) => this.resolveRepoSelector(selector),
+    getTrustedHooks: () => this.store?.getUI?.().trustedQuirkyHooks
   })
 
   protected readonly repositoryIssueCommand = new RuntimeRepositoryIssueCommand({

@@ -234,8 +234,11 @@ export function getAutomationDefinitionOperations(
   return {
     state: owner[automationPersistenceContext].runtime.state,
     storageAuthority: owner[automationPersistenceContext].runtime.storageAuthority,
-    flush: () => {
+    flush: (repoApprovalsChanged) => {
       markAutomationDefinitionDomain(owner)
+      if (repoApprovalsChanged) {
+        owner[automationPersistenceContext].runtime.dirtyProfileStateDomains?.add('ui')
+      }
       owner[automationPersistenceContext].flushBarriers.flush()
     },
     recordCreated: () =>
