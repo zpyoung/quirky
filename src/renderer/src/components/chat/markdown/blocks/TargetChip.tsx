@@ -15,7 +15,7 @@ const ICONS: Record<NativeChatChipTarget['kind'], LucideIcon> = {
 /**
  * A resolved mention drawn as a chip showing exactly the text that was written, so selecting and
  * copying the reply reads the same as the prose. Clicking opens the target through the caller's
- * assets; a path opens at `line` when the resolver supplied one, else at its written line.
+ * assets; a path opens at `line` when the resolver supplied one, else at its written line and column.
  */
 export function TargetChip({
   text,
@@ -31,7 +31,8 @@ export function TargetChip({
   const open = () => {
     const assets = runtime.current.assets
     if (target.kind === 'path') {
-      assets?.openFile(target.path, line ?? target.line)
+      const at = line ?? target.line
+      assets?.openFile(target.path, at, at === target.line ? target.column : undefined)
       return
     }
     assets?.openChip?.(target)

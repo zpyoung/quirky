@@ -10,8 +10,8 @@ export type ChatMarkdownAssets = {
   resolveFiles(candidates: string[]): Promise<Record<string, { line?: number } | null>>
   /** Maps each image `src` as written to a displayable url, or null when it cannot be shown. Paths resolve inside the workspace only. */
   resolveImages(srcs: string[]): Promise<Record<string, string | null>>
-  /** Opens a resolved path in the editor; `path` is the candidate as written, relative to the workspace root. */
-  openFile(path: string, line?: number): void
+  /** Opens a resolved path in the editor; `path` is the candidate as written, relative to the workspace root. `column` only counts beside `line`. */
+  openFile(path: string, line?: number, column?: number): void
   /**
    * Maps each issue, pull request and commit target, keyed by `nativeChatChipKey`, to true when it
    * exists and can open from this chat. Missing, false, ambiguous and inaccessible all stay text.

@@ -90,7 +90,14 @@ export function useChatMarkdownWiring(tabId: string | undefined): Wiring {
         return found
       },
       resolveImages: async (srcs) => Object.fromEntries(srcs.map((src) => [src, null])),
-      openFile: (path, line) => openFile(line === undefined ? path : `${path}:${line}`),
+      openFile: (path, line, column) =>
+        openFile(
+          line === undefined
+            ? path
+            : column === undefined
+              ? `${path}:${line}`
+              : `${path}:${line}:${column}`
+        ),
       ...createNativeChatChipAssets(context)
     }
     const onOpenLink = (href: string): void => {
